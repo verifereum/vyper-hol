@@ -514,7 +514,7 @@ Definition compile_abi_decode_to_buf_def:
         emit_void ASSERT [ok];
         (if hi_op = Lit 0w then return ()
          else if load_opc = MLOAD then
-           do head_end <- emit_op ADD [src_addr; Lit 32w];
+           do head_end <- emit_op ADD [src_op; Lit 32w];
               item_end <- emit_op ADD [head_end; len_op];
               compile_abi_decode_end_check item_end hi_op
            od
@@ -569,7 +569,7 @@ Definition compile_abi_decode_to_buf_def:
          else if load_opc = MLOAD then
            do payload_sz <- emit_op MUL [clamp_cnt; Lit (n2w elem_abi_sz)];
               payload_len <- emit_op ADD [payload_sz; Lit 32w];
-              item_end <- emit_op ADD [src_addr; payload_len];
+              item_end <- emit_op ADD [src_op; payload_len];
               compile_abi_decode_end_check item_end hi_op
            od
          else
