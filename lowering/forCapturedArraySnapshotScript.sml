@@ -216,7 +216,7 @@ Theorem for_array_snapshot_length_setup:
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   vyperTypeContract$stmt_loop_calls_ok [(NONE,tops)] (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
@@ -530,7 +530,7 @@ Theorem for_array_snapshot_continue_full:
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\

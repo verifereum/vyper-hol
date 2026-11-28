@@ -48,7 +48,7 @@ Theorem compile_for_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (For id typ it n body) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (For id typ it n body) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     stmt_loop_calls_ok mods (For id typ it n body) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\

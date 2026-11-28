@@ -138,7 +138,10 @@ Proof
     end) >>
   rpt gen_tac >> simp[NoAsms, stmt_frag_full_pre_def] >> strip_tac >>
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- (rangeForDriverLib.range_driver_static_tac range_full_outer_env range_full_static_pre >>
+  >- (rangeForDriverLib.range_driver_static_tac range_full_outer_env
+        (BETA_RULE (Q.INST
+          [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+          range_full_static_pre)) >>
       rangeForDriverLib.range_driver_layout_tac
         (mp_tac range_full_round_with_entry >>
          impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>

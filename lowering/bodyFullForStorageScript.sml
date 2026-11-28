@@ -448,7 +448,7 @@ Theorem for_storage_body_invoke_full:
     supported_stmts tops bindings body /\
     (!target.
        supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     expr_sim_inv_mods mods bc cx (extend_local env id typ F)
       (ei with
        scopes :=

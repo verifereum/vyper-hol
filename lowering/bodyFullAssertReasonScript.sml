@@ -102,7 +102,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Raise (RaiseReason e)) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Raise (RaiseReason e)) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -127,7 +127,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Assert e (AssertReason se)) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Assert e (AssertReason se)) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -384,7 +384,7 @@ Theorem compile_assert_reason_frag_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Assert e (AssertReason se)) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Assert e (AssertReason se)) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\

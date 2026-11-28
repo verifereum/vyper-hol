@@ -70,7 +70,7 @@ Theorem for_captured_storage_continue_rounds_cut:
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
@@ -105,7 +105,7 @@ Theorem for_captured_storage_continue_rounds_cut:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     supported_stmts tops bindings loop_body /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) loop_body ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts (extend_local env id typ F) ret_ty loop_body = SOME env_b /\
     stmts_exprs_ok bc loop_body /\ call_evaluation_safe cx (int_calls_stmts loop_body) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
@@ -455,7 +455,7 @@ Resume for_captured_storage_continue_rounds_cut[source_body]:
   drule_then assume_tac bodySimDeclCasesTheory.body_for_exprs_ok >>
   drule_all_then assume_tac bodyExprPreFactsTheory.for_declare_stmts_exprs_ok >>
   `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) loop_body ==>
-     occurs_abi_decode_target target tops` by
+     EXISTS (occurs_abi_decode_target target o SND) mods` by
     (gen_tac >> disch_tac >>
      qpat_assum `!target. supported_stmt_expr_exists _ (For _ _ _ _ _) ==> _` irule >>
      simp[NoAsms,supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
@@ -913,6 +913,7 @@ Proof
     qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` (fn sources =>
       mp_tac (PURE_REWRITE_RULE [inv_eq, GSYM shadow_body_inv_split_def,
         GSYM gas_outcome_full_singleton_def,
+        listTheory.EXISTS_DEF, combinTheory.o_THM, pairTheory.SND, boolTheory.OR_CLAUSES,
         MATCH_MP bodyFullPredsModsTheory.body_for_full_ok_mods_singleton sources]
         (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
           for_captured_storage_continue_rounds_cut)))) >>
@@ -1103,7 +1104,7 @@ Theorem for_captured_storage_continue_full_mods:
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\

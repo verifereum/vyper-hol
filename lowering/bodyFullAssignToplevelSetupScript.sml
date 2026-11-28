@@ -95,7 +95,7 @@ Theorem body_assign_toplevel_word_full_setup:
   supported_stmt tops bindings (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
     (Assign (BaseTarget (TopLevelNameTarget nsid)) e) ==>
-    occurs_abi_decode_target target tops) /\
+    EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\

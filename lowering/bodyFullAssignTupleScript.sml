@@ -138,7 +138,7 @@ Theorem tuple_assignment_rhs_pre:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Assign (TupleTarget gs) e) ==> occurs_abi_decode_target target tops) /\
+     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
@@ -3060,7 +3060,7 @@ Theorem body_assign_tuple_targets_word_full:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -3119,7 +3119,7 @@ Theorem body_assign_tuple_locals_full:
     supported_stmt tops bindings (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -7568,7 +7568,7 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -11542,7 +11542,7 @@ Theorem tuple_assign_exact_store_entry:
   EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt
                       | TupleTarget ts => F) gs /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assign (TupleTarget gs) e) ==> occurs_abi_decode_target target tops) /\
+      (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
@@ -12807,7 +12807,7 @@ Theorem body_assign_tuple_other_full:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -13432,7 +13432,7 @@ Theorem tuple_widened_head_static:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env src /\
   supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Assign (TupleTarget gs) e) ==> occurs_abi_decode_target target tops) /\
+     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
@@ -13576,7 +13576,7 @@ Theorem tuple_widened_place_head_parts:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Assign (TupleTarget gs) e) ==> occurs_abi_decode_target target tops) /\
+     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
@@ -14519,7 +14519,7 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -18291,7 +18291,7 @@ Theorem body_assign_tuple_widened_full:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -18330,7 +18330,7 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -18403,7 +18403,7 @@ Theorem body_assign_tuple_nested_immutable_full:
     supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\

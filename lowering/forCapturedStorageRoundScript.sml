@@ -324,7 +324,7 @@ Theorem for_captured_storage_round_from_head:
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmts tops bindings stmts /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
-      occurs_abi_decode_target target tops) /\
+      EXISTS (occurs_abi_decode_target target o SND) mods) /\
   id NOTIN FDOM env.var_types /\ type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
   stmts_exprs_ok bc stmts /\ call_evaluation_safe cx (int_calls_stmts stmts) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\

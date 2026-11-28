@@ -51,7 +51,7 @@ Theorem assert_reason_false_source_ready:
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Assert e (AssertReason r)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertReason r)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Assert e (AssertReason r)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertReason r)) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason r))) /\
@@ -63,7 +63,7 @@ Theorem assert_reason_false_source_ready:
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Raise (RaiseReason r)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Raise (RaiseReason r)) ==> occurs_abi_decode_target target tops) /\
+      (Raise (RaiseReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Raise (RaiseReason r)) = SOME env /\
   stmt_exprs_ok cenv (Raise (RaiseReason r)) /\
   call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason r)))
@@ -146,7 +146,7 @@ Theorem assert_reason_condition_source_pre:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt tops bindings (Assert e (AssertReason r)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertReason r)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assert e (AssertReason r)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertReason r)) /\

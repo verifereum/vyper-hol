@@ -273,7 +273,7 @@ Theorem body_assign_local_memory_empty_full:
     supported_stmt tops bindings (Assign (BaseTarget (NameTarget id)) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (BaseTarget (NameTarget id)) e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree [(NONE,tops)] cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\

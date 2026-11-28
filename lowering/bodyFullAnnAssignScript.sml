@@ -61,7 +61,7 @@ Theorem annassign_full_declared_rhs_pre:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ supported_expr tops e /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-    (AnnAssign id typ e) ==> occurs_abi_decode_target target tops) /\
+    (AnnAssign id typ e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
   id NOTIN FDOM env.var_types /\ FLOOKUP cenv.ce_vars id = NONE /\
   stmt_exprs_ok cenv (AnnAssign id typ e) /\
@@ -110,7 +110,7 @@ Theorem annassign_word_full_source:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt tops bindings (AnnAssign id typ e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-    (AnnAssign id typ e) ==> occurs_abi_decode_target target tops) /\
+    (AnnAssign id typ e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (AnnAssign id typ e) = SOME env' /\
@@ -154,7 +154,7 @@ Theorem body_annassign_word_full:
     supported_stmt tops bindings (AnnAssign id typ e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -308,7 +308,7 @@ Theorem body_annassign_memory_full:
     supported_stmt tops bindings (AnnAssign id typ e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -395,7 +395,7 @@ Theorem body_annassign_widened_full:
     supported_stmt tops bindings (AnnAssign id typ e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -483,7 +483,7 @@ Theorem body_annassign_other_full:
     supported_stmt tops bindings (AnnAssign id typ e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\

@@ -474,7 +474,7 @@ Theorem for_nonslot_array_body_invoke:
   (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmts tops bindings body /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-    occurs_abi_decode_target target tops) /\
+    EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmts benv ret_ty body = SOME env' /\ stmts_exprs_ok bc body /\
   call_evaluation_safe cx (int_calls_stmts body) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
@@ -2881,7 +2881,7 @@ Theorem for_nonslot_array_scoped_body_at[local]:
   (contract_inv mods exps ctx bc cx /\
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmts tops bindings body /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-    occurs_abi_decode_target target tops) /\
+    EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmts benv ret_ty body = SOME env' /\ stmts_exprs_ok bc body /\
   benv = extend_local env id fty F /\ id NOTIN FDOM env.var_types /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\
@@ -3983,7 +3983,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
   for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em u /\
   stmt_loop_calls_ok mods (For id fty (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id fty (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -4055,7 +4055,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
      module_body_inv mods bc.ce_module tops bc cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
     supported_stmts tops bindings loop_body /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) loop_body ==>
-      occurs_abi_decode_target target tops) /\
+      EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts benv ret_ty loop_body = SOME env_b /\ stmts_exprs_ok bc loop_body /\
     call_evaluation_safe cx (int_calls_stmts loop_body) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
@@ -4419,7 +4419,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix[cons_static_body]:
   drule_all_then strip_assume_tac bodyFullForRangeTheory.range_body_static_transport >>
   drule_all_then (qspec_then `F` assume_tac) bodyExprPreFactsTheory.ce_locals_declared_declare_local >>
   `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) loop_body ==>
-      occurs_abi_decode_target target tops` by
+      EXISTS (occurs_abi_decode_target target o SND) mods` by
     (gen_tac >> disch_tac >>
      qpat_assum `!target. supported_stmt_expr_exists _ _ ==> _` irule >>
      simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def]) >>
@@ -4669,7 +4669,7 @@ Theorem for_nonslot_array_round_contracts_at:
   for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em u /\
   stmt_loop_calls_ok mods (For id fty (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id fty (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -4890,7 +4890,7 @@ Theorem for_nonslot_array_round_contracts:
    !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid) /\
   stmt_loop_calls_ok mods (For id fty (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id fty (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\

@@ -119,7 +119,7 @@ Theorem compile_raise_custom_frag_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     supported_stmt tops bindings (Raise (RaiseCustomError err)) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Raise (RaiseCustomError err)) ==> occurs_abi_decode_target target tops) /\
+       (Raise (RaiseCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\

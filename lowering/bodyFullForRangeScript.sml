@@ -194,7 +194,7 @@ Theorem range_full_static_pre:
   type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env' /\
   stmt_exprs_ok cenv (For id typ (Range e1 e2) n body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (For id typ (Range e1 e2) n body) ==> occurs_abi_decode_target target tops) /\
+     (For id typ (Range e1 e2) n body) ==> P target) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Range e1 e2) n body)) ==>
   env' = env /\ assignable_type env.type_defs typ /\ is_int_type typ /\
   well_typed_expr env e1 /\ well_typed_expr env e2 /\
@@ -211,11 +211,11 @@ Theorem range_full_static_pre:
   ~supported_expr_exists (\e. ~is_extcode e /\ ~byte_widths_expr e) e1 /\
   ~supported_expr_exists (\e. ~is_extcode e /\ ~byte_widths_expr e) e2 /\
   (!target. supported_expr_exists (expr_abi_decode_target_root target) e1 ==>
-      occurs_abi_decode_target target tops) /\
+      P target) /\
   (!target. supported_expr_exists (expr_abi_decode_target_root target) e2 ==>
-      occurs_abi_decode_target target tops) /\
+      P target) /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-      occurs_abi_decode_target target tops) /\
+      P target) /\
   call_evaluation_safe cx (int_calls_expr e1) /\
   call_evaluation_safe cx (int_calls_expr e2) /\
   call_evaluation_safe cx (int_calls_stmts body)
@@ -252,7 +252,7 @@ Theorem range_cons_source_pre:
     stmt_exprs_ok cenv (For id typ (Range e1 e2) bound body) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (For id typ (Range e1 e2) bound body) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
     body_for_full_ok_mods mods exps cx tyv id body
@@ -270,7 +270,7 @@ Theorem range_cons_source_pre:
     supported_stmts tops bindings body /\
     stmts_exprs_ok (cenv with ce_var_type updated_by (id =+ SOME typ)) body /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target)
-       body ==> occurs_abi_decode_target target tops) /\
+       body ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
     call_evaluation_safe cx (int_calls_stmts body) /\
     gas_admissible (eval_stmts cx body)
       (stmt_res_ok (InLoop exit_lbl incr_lbl))
@@ -280,7 +280,9 @@ Theorem range_cons_source_pre:
                   gas_obs := []|>)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all range_full_static_pre >> strip_tac >>
+  drule_all (BETA_RULE (Q.INST
+    [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+    range_full_static_pre)) >> strip_tac >>
   `a = Value (IntV (n1 + &k))` by
     (qpat_x_assum `a::rs = _` mp_tac >> simp[GENLIST_CONS]) >>
   `k < N /\ 0 < N` by gvs[] >>
@@ -2446,7 +2448,9 @@ Proof
        (ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals o MATCH_MP body_inv_contract)) >>
   `!c lc s t. compile_stmts c lc ret_ty body s = ((),t) ==> cs_extends s t` by
     metis_tac[cs_mono_def, cj 2 stmtLoweringMonoTheory.compile_stmt_cs_mono] >>
-  drule_all range_full_static_pre >> strip_tac >>
+  drule_all (BETA_RULE (Q.INST
+    [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+    range_full_static_pre)) >> strip_tac >>
   suspend "geometry"
 QED
 *)
@@ -2459,7 +2463,7 @@ Theorem range_full_body_entry:
     (!target.
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>
-       occurs_abi_decode_target target tops) /\ ce_locals_declared cenv env /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (For id typ (Range e1 e2) bound body) = SOME env' /\
     stmt_exprs_ok cenv (For id typ (Range e1 e2) bound body) /\
@@ -2596,7 +2600,7 @@ Theorem range_full_body_entry:
      module_body_inv mods bc.ce_module tops bc cx) /\ supported_stmts tops bindings body /\
       (!target.
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-         occurs_abi_decode_target target tops) /\ stmts_exprs_ok bc body /\
+         EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
       call_evaluation_safe cx (int_calls_stmts body) /\
       frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
@@ -5868,7 +5872,10 @@ Proof
     end) >>
   pure_once_rewrite_tac [bodySimFullTheory.stmt_frag_full_def] >>
   rpt gen_tac >> strip_tac >>
-  rangeForDriverLib.range_driver_static_tac range_full_outer_env range_full_static_pre >>
+  rangeForDriverLib.range_driver_static_tac range_full_outer_env
+    (BETA_RULE (Q.INST
+      [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+      range_full_static_pre)) >>
   rangeForDriverLib.range_driver_layout_tac
     (mp_tac range_full_round >>
      impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
@@ -6013,7 +6020,7 @@ Theorem compile_for_range_frag_full:
   supported_stmt tops bindings (For id typ (Range e1 e2) n body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id typ (Range e1 e2) n body) ==>
-      occurs_abi_decode_target target tops) /\
+      EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\

@@ -63,7 +63,7 @@ Theorem custom_error_raise_source:
   supported_stmt tops bindings (Raise (RaiseCustomError (CustomError id pos kw))) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Raise (RaiseCustomError (CustomError id pos kw))) ==>
-     occurs_abi_decode_target target tops) /\
+     EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Raise (RaiseCustomError (CustomError id pos kw))) = SOME env' /\
   stmt_exprs_ok cenv (Raise (RaiseCustomError (CustomError id pos kw))) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
@@ -217,7 +217,7 @@ Theorem assert_custom_false_source_ready:
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Assert e (AssertCustomError err)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertCustomError err)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Assert e (AssertCustomError err)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertCustomError err)) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) /\
@@ -228,7 +228,7 @@ expr_sim_inv_mods mods cenv cx env (mid with gas_obs := []) /\
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Raise (RaiseCustomError err)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Raise (RaiseCustomError err)) ==> occurs_abi_decode_target target tops) /\
+      (Raise (RaiseCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Raise (RaiseCustomError err)) = SOME env /\
   stmt_exprs_ok cenv (Raise (RaiseCustomError err)) /\
   call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err)))
@@ -261,7 +261,7 @@ Theorem assert_custom_condition_source_pre:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt tops bindings (Assert e (AssertCustomError err)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertCustomError err)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assert e (AssertCustomError err)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertCustomError err)) /\
