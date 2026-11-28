@@ -117,30 +117,6 @@ Proof
       type_stmt_assert_reason, int_calls_stmt_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  drule_then assume_tac body_inv_contract >>
-  `~supported_expr_exists (const_name_root cx) e` by
-    (drule_all body_inv_stmt_const_name_free >> simp[supported_stmt_expr_exists_def]) >>
-  drule_all_then assume_tac expr_sim_inv_no_unallocated_bare_globals >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[expr_sim_inv_split_def] >>
-  drule_all_then assume_tac
-    (SIMP_RULE (srw_ss()) [main_module_def, ALOOKUP_def]
-      (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-        assert_reason_condition_source_pre_mods)) >>
-  drule_then assume_tac contract_inv_type_env >>
-  fs[expr_body_pre_split_def, vyperContextTheory.type_env_all_modules_def,
-     vyperContextTheory.type_env_def, finite_mapTheory.FUNION_FEMPTY_2,
-     supported_stmt_expr_exists_def] >>
-  `supported_expr tops e` by
-    (fs[supported_stmt_assert_reason] >> simp[supportedExprsTheory.supported_expr_def]) >>
-  metis_tac[bodySingletonCallSupportTheory.body_inv_typed_calls_main,
-            expr_body_pre_mods_well_typed]
-QED
-*)
 Theorem assert_reason_condition_source_pre:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -157,5 +133,19 @@ Theorem assert_reason_condition_source_pre:
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason r))) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  cheat
+  strip_tac >>
+  `supported_expr tops e` by
+    (fs[supported_stmt_assert_reason] >> simp[supportedExprsTheory.supported_expr_def]) >>
+  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+  drule_then assume_tac contract_inv_type_env >>
+  `~supported_expr_exists (const_name_root_mods mods) e` by
+    (drule_then assume_tac contract_inv_cenv_modules >>
+     drule stmt_exprs_ok_module_const_name_free >>
+     simp[supported_stmt_expr_exists_def]) >>
+  `alloc_limits_expr cenv e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
+  irule stmt_expr_body_pre_mods >>
+  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
+      type_stmt_assert_reason, int_calls_stmt_def, EVERY_APPEND] >>
+  qexists_tac `int_calls_assert_reason (AssertReason r)` >> simp[]
 QED
