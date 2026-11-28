@@ -6,6 +6,7 @@ Ancestors
 (* Local support excludes the constructor's reserved name in every
    checked module. The qualified typing signature then selects an Internal
    declaration in the main module, even when the active module is imported. *)
+
 Theorem checked_linked_unqualified_call:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
