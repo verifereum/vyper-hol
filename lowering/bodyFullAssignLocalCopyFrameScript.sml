@@ -18,71 +18,6 @@ Ancestors
 Libs
   monadsyntax
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qpat_x_assum `lower_value compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
-  simp[lower_value_def, comp_bind_def] >>
-  Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa` >>
-  rename1 `_ = (vv',shadow_sV)` >>
-  simp[gasShadowCompileBaseTheory.unwrap_value_gas_shadow_env] >> strip_tac >>
-  `vv' = vv /\ gas_shadow_state sV shadow_sV` by
-    (`gas_shadow_compiles (compile_expr cenv (expr_type e) e)
-       (compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e))` by
-       irule (cj 1 gasShadowCompileTheory.gas_shadow_compile_expr_env |> SPEC_ALL |>
-              Q.INST [`shadow` |-> `T`] |> REWRITE_RULE [COND_CLAUSES]) >>
-     qpat_x_assum `gas_shadow_compiles _ _`
-       (qspecl_then [`sa`,`shadow_sa`] mp_tac o REWRITE_RULE [gas_shadow_compiles_def]) >>
-     simp[]) >>
-  gvs[] >>
-  qpat_assum `compile_expr cenv _ e sa = _`
-    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.compile_expr_extends) >>
-  qpat_assum `unwrap_value cenv vv sV = _`
-    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.unwrap_value_extends) >>
-  qpat_assum `compile_expr _ _ (gas_shadow_expr _) _ = _`
-    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.compile_expr_extends) >>
-  qpat_assum `unwrap_value _ _ shadow_sV = _`
-    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.unwrap_value_extends) >>
-  `fn_has_code sa sV func /\ fn_has_code sV sB func` by
-    (qspecl_then [`sa`,`sV`,`sB`,`func`] mp_tac fn_has_code_split >> simp[]) >>
-  `fn_has_code shadow_sa shadow_sV shadow_func` by
-    (qspecl_then [`shadow_sa`,`shadow_sV`,`shadow_sb`,`shadow_func`] mp_tac
-       fn_has_code_split >> simp[]) >>
-  `local_ptrs_reserved cenv sV` by metis_tac[local_ptrs_reserved_next_var] >>
-  `!x. vv_operand vv = Var x ==> not_fresh_at sV x` by
-    metis_tac[cj 1 exprOperandVarTheory.compiler_compile_var] >>
-  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
-  disch_then (qspecl_then
-    [`st0`,`sa`,`sV`,`shadow_sa`,`shadow_sV`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
-  >~ [`storage_trace_frame (eval_expr _ _)`]
-  >- simp[cj 5 evaluate_storage_trace_frame]
-  >~ [`!v. storage_trace_frame (read_result cx v)`]
-  >- simp[storage_trace_frame_read_result]
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> drule gas_exempt_cert_bind_result >> simp[] >>
-      disch_then irule >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> first_assum ACCEPT_TAC) >>
-  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
-  reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      first_assum (irule_at Any) >> simp[Abbr `childR`] >>
-      rpt gen_tac >> Cases_on `res` >>
-      simp[expr_exit_def] >>
-      ONCE_REWRITE_TAC [
-        INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type,
-        INST_TYPE [beta |-> ``:value``] halt_exit_INR_type] >>
-      simp[]) >>
-  suspend "read"
-QED
-*)
 Theorem body_assign_local_memory_rhs_frontier:
   (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
         ~is_word_type (post_value_type cenv e) ==>
@@ -140,10 +75,68 @@ Theorem body_assign_local_memory_rhs_frontier:
        expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `lower_value compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
+  simp[lower_value_def, comp_bind_def] >>
+  Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa` >>
+  rename1 `_ = (vv',shadow_sV)` >>
+  simp[gasShadowCompileBaseTheory.unwrap_value_gas_shadow_env] >> strip_tac >>
+  `vv' = vv /\ gas_shadow_state sV shadow_sV` by
+    (`gas_shadow_compiles (compile_expr cenv (expr_type e) e)
+       (compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e))` by
+       irule (cj 1 gasShadowCompileTheory.gas_shadow_compile_expr_env |> SPEC_ALL |>
+              Q.INST [`shadow` |-> `T`] |> REWRITE_RULE [COND_CLAUSES]) >>
+     qpat_x_assum `gas_shadow_compiles _ _`
+       (qspecl_then [`sa`,`shadow_sa`] mp_tac o REWRITE_RULE [gas_shadow_compiles_def]) >>
+     simp[]) >>
+  gvs[] >>
+  qpat_assum `compile_expr cenv _ e sa = _`
+    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.compile_expr_extends) >>
+  qpat_assum `unwrap_value cenv vv sV = _`
+    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.unwrap_value_extends) >>
+  qpat_assum `compile_expr _ _ (gas_shadow_expr _) _ = _`
+    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.compile_expr_extends) >>
+  qpat_assum `unwrap_value _ _ shadow_sV = _`
+    (strip_assume_tac o MATCH_MP exprSimUnwrapTheory.unwrap_value_extends) >>
+  `fn_has_code sa sV func /\ fn_has_code sV sB func` by
+    (qspecl_then [`sa`,`sV`,`sB`,`func`] mp_tac fn_has_code_split >> simp[]) >>
+  `fn_has_code shadow_sa shadow_sV shadow_func` by
+    (qspecl_then [`shadow_sa`,`shadow_sV`,`shadow_sb`,`shadow_func`] mp_tac
+       fn_has_code_split >> simp[]) >>
+  `local_ptrs_reserved cenv sV` by metis_tac[local_ptrs_reserved_next_var] >>
+  `!x. vv_operand vv = Var x ==> not_fresh_at sV x` by
+    metis_tac[cj 1 exprOperandVarTheory.compiler_compile_var] >>
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
+    (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >> simp[]) >>
+  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  disch_then (qspecl_then
+    [`st0`,`sa`,`sV`,`shadow_sa`,`shadow_sV`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> rpt conj_tac
+  >~ [`storage_trace_frame (eval_expr _ _)`]
+  >- simp[cj 5 evaluate_storage_trace_frame]
+  >~ [`!v. storage_trace_frame (read_result cx v)`]
+  >- simp[storage_trace_frame_read_result]
+  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> drule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >> simp[] >>
+      disch_then irule >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> first_assum ACCEPT_TAC) >>
+  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
+  reverse conj_tac
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      first_assum (irule_at Any) >> simp[Abbr `childR`] >>
+      rpt gen_tac >> Cases_on `res` >>
+      simp[expr_exit_def] >>
+      ONCE_REWRITE_TAC [
+        INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type,
+        INST_TYPE [beta |-> ``:value``] halt_exit_INR_type] >>
+      simp[]) >>
+  suspend "read"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_local_memory_rhs_frontier[read]:
   qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`s`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -170,22 +163,17 @@ Resume body_assign_local_memory_rhs_frontier[read]:
   (impl_tac >- simp[]) >>
   suspend "unwrap"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_local_memory_rhs_frontier[unwrap]:
-  strip_tac >> irule gas_outcome_full_pure >> simp[] >>
+  strip_tac >> irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx ee z` by fs[expr_post_def] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_assign_local_memory_rhs_frontier
-*)
 
 Theorem body_assign_local_memory_bytes_copy_effect:
   compile_store_bytestring (Var xs) (Var xd) sa = ((),sb) /\
