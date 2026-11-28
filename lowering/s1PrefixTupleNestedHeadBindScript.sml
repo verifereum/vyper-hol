@@ -14,7 +14,7 @@ Theorem tuple_widened_nested_head_bind:
     (eval_target_place cx head) (src,s,G,tn)
     (\H res mid Gp tp sp. ?path.
       res = INL (ImmutablePlace NONE id path) /\
-      imm_target_post H ctx func cenv cx src c place_cs s mid id path ty place_result sp /\
+      imm_target_post H ctx func cenv cx src c place_cs s mid NONE id path ty place_result sp /\
       expr_sim_inv cenv cx env mid /\ state_well_typed mid /\
       runtime_place_typed cx mid (ImmutablePlace NONE id path) tv /\
       runtime_place_writable cx mid (ImmutablePlace NONE id path) /\
@@ -37,7 +37,7 @@ Theorem tuple_widened_nested_head_bind:
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) marks (OK sp,Gp,tp)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
-      imm_target_post H ctx func cenv cx src c place_cs s mid id path ty place_result sp /\
+      imm_target_post H ctx func cenv cx src c place_cs s mid NONE id path ty place_result sp /\
       expr_sim_inv cenv cx env mid /\ state_well_typed mid /\
       runtime_place_typed cx mid (ImmutablePlace NONE id path) tv /\
       runtime_place_writable cx mid (ImmutablePlace NONE id path) /\

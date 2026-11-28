@@ -675,8 +675,8 @@ Theorem immutable_target_subscript_sim_full:
   ~target_subscript_overlap cenv bt e /\
   (!ix. expr_sim_inv_mods mods cenv cx env ix ==>
         expr_body_pre_mods mods cenv cx env e ix) /\
-  cx.in_deploy /\ immutable_root cx bt /\ ~cx_const_name cx (NONE,id) /\
-  target_root bt = TopLevelNameTarget (NONE,id) /\
+  cx.in_deploy /\ immutable_root cx bt /\ ~cx_const_name_mods mods (src,id) /\
+  target_root bt = TopLevelNameTarget (src,id) /\
   imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx env bt es ==>
   imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -780,10 +780,10 @@ Resume immutable_target_subscript_sim_full[index]:
   `valid_horizon cx st0 (storage_trace_horizon mid1.storage_trace)
      mid1.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-    (?id path. res = INL (ImmutablePlace NONE id path) /\ _) /\ _`
+    (?src id path. res = INL (ImmutablePlace src id path) /\ _) /\ _`
     (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
-  qabbrev_tac `p = ImmutablePlace NONE id path` >>
+  qabbrev_tac `p = ImmutablePlace src id path` >>
   `mid1 with gas_obs := [] = mid1` by
     simp[evaluation_state_component_equality] >>
   `eval_target_place cx bt
@@ -855,7 +855,7 @@ Resume immutable_target_subscript_sim_full[index_run]:
       >- metis_tac[not_fresh_at_mono] >>
       gen_tac >> strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-        imm_target_post H ctx func cenv cx es sa sm s0 mid1 id path _ rb t1 /\ _`
+        imm_target_post H ctx func cenv cx es sa sm s0 mid1 src id path _ rb t1 /\ _`
         (qspec_then `H` (drule_then strip_assume_tac)) >>
       fs[imm_target_post_def]) >>
   strip_tac >>
@@ -952,23 +952,23 @@ Resume immutable_target_subscript_sim_full[tail]:
        mp_tac (Q.GENL [`f`,`st`,`res`,`st'`] valid_horizon_frame) >>
      asm_rewrite_tac[] >> simp[evaluate_storage_trace_frame]) >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-    imm_target_post H ctx func cenv cx es sa sm s0 mid1 id path _ rb t1 /\ _`
+    imm_target_post H ctx func cenv cx es sa sm s0 mid1 src id path _ rb t1 /\ _`
     (qspec_then `storage_trace_horizon mid1.storage_trace` (drule_then
       (CONJUNCTS_THEN2 (strip_assume_tac o REWRITE_RULE[imm_target_post_def])
         assume_tac))) >>
   `IS_SOME (type_place_target env bt)` by simp[] >>
   drule_all_then (qx_choosel_then [`root_src`,`root`,`root_ty`] strip_assume_tac)
     typed_immutable_target_root >>
-  `root_src = NONE /\ root = id` by
+  `root_src = src /\ root = id` by
     (qpat_assum `target_root bt = TopLevelNameTarget (root_src,root)` mp_tac >>
-     qpat_assum `target_root bt = TopLevelNameTarget (NONE,id)` (fn th => simp[NoAsms,th])) >>
-  gvs[] >>
+     qpat_assum `target_root bt = TopLevelNameTarget (src,id)` (fn th => simp[NoAsms,th])) >>
+  qpat_x_assum `root_src = src` SUBST_ALL_TAC >> gvs[] >>
   `evaluate_type (get_tenv cx) root_ty = SOME itv` by
     (qunabbrev_tac `p` >>
      drule_all_then strip_assume_tac immutable_target_write_root >>
      first_assum ACCEPT_TAC) >>
   `off + type_memory_size itv < dimword (:256)` by
-    (mp_tac (Q.INST [`es` |-> `mid1`, `src` |-> `NONE`,
+    (mp_tac (Q.INST [`es` |-> `mid1`,
                    `ty` |-> `root_ty`, `tv` |-> `itv`] immutable_target_offset_bound) >>
      simp[]) >>
   `?raw. eval_expr cx e ix = (INL raw,mid2)` by
@@ -981,7 +981,7 @@ Resume immutable_target_subscript_sim_full[tail]:
 
   `expr_sim_inv_mods mods cenv cx env mid2 /\
     ?current a. FLOOKUP (case ALOOKUP mid2.immutables cx.txn.target of
-      NONE => FEMPTY | SOME imms => get_source_immutables NONE imms) id =
+      NONE => FEMPTY | SOME imms => get_source_immutables src imms) id =
       SOME (itv,current) /\ evaluate_subscripts itv current path = INL a` by
     (match_mp_tac (Q.INST [`es` |-> `ix`,`idx` |-> `e`,`ee` |-> `mid2`,
        `res` |-> `INL raw`,`v` |-> `base_v`,`old` |-> `iv`,
