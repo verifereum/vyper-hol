@@ -36,6 +36,13 @@ Proof
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
   `dead_lo_ok H0 (DF H0) lo cenv cx` by simp[] >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by
+    (drule_all bodyImmutableAugAssignFactsTheory.immutable_augassign_metadata >> simp[]) >>
   drule_all augassign_immutable_load_resources >>
   disch_then (qx_choosel_then [`off`,`ptv`,`cur`] strip_assume_tac) >>
   qpat_x_assum `aty = ity` (SUBST_ALL_TAC o SYM) >>

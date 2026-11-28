@@ -1376,9 +1376,9 @@ Theorem structlit_fields_bundled_full:
     compile_struct_lit compile_expr (gas_shadow_env T ce) (StructT nsid)
       (MAP (I ## gas_shadow_expr) fs) (Var root) off shadow_si = (out,shadow_sb) /\
     expr_sim_full_code (ctx,shadow_ctx,func,shadow_func) (si,sb,shadow_si,shadow_sb) /\
-    body_const_cells_agree [(NONE,cx_tops cx)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     (contract_inv mods exps ctx ce cx /\
-     module_body_inv mods ce.ce_module (cx_tops cx) ce cx) /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_exprs_full_ok_mods mods exps cx (MAP SND fs) /\
     (?Hbase. stmt_state_rel Hbase ctx func ce cx ees sf) /\
@@ -1466,9 +1466,9 @@ Theorem structlit_allocated_fields_bundled_full[local]:
   compile_struct_lit compile_expr (gas_shadow_env T ce) (StructT nsid)
     (MAP (I ## gas_shadow_expr) fs) (Var root) 0 shadow_sm = (out,shadow_sb) /\
   expr_sim_full_code (ctx,shadow_ctx,func,shadow_func) (sm,sb,shadow_sm,shadow_sb) /\
-  body_const_cells_agree [(NONE,cx_tops cx)] cx env es /\
+  body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx ce cx /\
-     module_body_inv mods ce.ce_module (cx_tops cx) ce cx) /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\ body_exprs_full_ok_mods mods exps cx (MAP SND fs) /\
   (?Hbase. stmt_state_rel Hbase ctx func ce cx es s0) /\
   LIST_REL (\t (name,e). ALOOKUP
@@ -1701,9 +1701,6 @@ Proof
        qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
          ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
            (LIST_CONJ [path,no_phi,safe]))))))) >>
-  `cx_tops cx = tops` by
-    metis_tac[body_inv_main_code] >>
-  `shadow_body_inv (cx_tops cx) ctx shadow_ctx` by simp[] >>
   mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `cx`, `DF`, `lo`, `d`, `es`,
     `sa`, `s0`, `G0`, `tn0`, `~expr_has_effect (StructLit v7 (src_id_opt,id) kes)`,
     `q`, `w`, `tvs`, `inv'`, `shadow_ctx`, `shadow_func`, `PG`, `env`, `st0`,
@@ -1711,7 +1708,8 @@ Proof
     `MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields
       (nsid_to_string (src_id_opt,id)))`, `sm`, `sb`, `shadow_sm`, `shadow_sb`,
     `u`, `t`, `G`, `tn`]
-    (INST_TYPE [alpha |-> ``:256``] structlit_allocated_fields_bundled_full)) >>
+    (Q.INST [`tops` |-> `tops`, `mods` |-> `mods`, `exps` |-> `exps`]
+       (INST_TYPE [alpha |-> ``:256``] structlit_allocated_fields_bundled_full))) >>
   (impl_tac >- (simp[expr_sim_full_code_def, expr_sim_full_endpoint_def,
                    GSYM CONJ_ASSOC] >> rpt conj_tac >>
     TRY (FIRST_ASSUM ACCEPT_TAC) >>

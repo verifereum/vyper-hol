@@ -46,10 +46,12 @@ Proof
 QED
 *)
 Theorem augassign_immutable_load_resources:
-  body_inv tops ctx cenv cx /\ cx.in_deploy /\
-  expr_sim_inv cenv cx env es /\
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods NONE tops cenv cx /\ cx.in_deploy /\
+  expr_sim_inv_mods mods cenv cx env es /\
   call_evaluation_safe cx [] /\
   supported_immutable_type tops (src,id) = SOME ity /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) /\
   type_stmt env ret_ty
     (AugAssign ty (TopLevelNameTarget (src,id)) bop e) = SOME env' /\
   stmt_exprs_ok cenv

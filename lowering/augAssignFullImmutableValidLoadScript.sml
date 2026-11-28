@@ -89,6 +89,12 @@ Proof
   qx_gen_tac `H` >> disch_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by simp[] >>
   drule_all augassign_immutable_load_resources >> strip_tac >>
   gvs[] >>
   `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)

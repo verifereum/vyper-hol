@@ -11,11 +11,17 @@ Ancestors
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
   strip_tac >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule gas_outcome_full_post_mono >>
-  irule_at Any (structlit_fields_bundled_full |> INST_TYPE [alpha |-> ``:256``] |>
-    Q.SPEC `inv'` |> UNDISCH |>
-    Q.SPECL [`[(fname,e)]`, `[fty]`, `[ftv]`] |>
-    SIMP_RULE (srw_ss()) [LIST_REL_CONS1, type_memory_size_list_sum]) >>
+  qpat_assum `ce.ce_modules = [(NONE,cx_tops cx)]` (fn modules =>
+    irule_at Any (structlit_fields_bundled_full |> INST_TYPE [alpha |-> ``:256``] |>
+      Q.INST [`tops` |-> `cx_tops cx`, `mods` |-> `[(NONE,cx_tops cx)]`, `exps` |-> `[]`] |>
+      Q.SPEC `inv'` |> UNDISCH |>
+      Q.SPECL [`[(fname,e)]`, `[fty]`, `[ftv]`] |>
+      SIMP_RULE (srw_ss()) [LIST_REL_CONS1, type_memory_size_list_sum, modules,
+        GSYM gas_outcome_full_singleton_def])) >>
   qpat_x_assum `inv' = _` kall_tac >>
   qpat_assum `compile_struct_lit _ ce _ _ _ _ _ = _` (irule_at Any) >>
   qpat_assum `compile_struct_lit _ _ _ [(fname,gas_shadow_expr e)]

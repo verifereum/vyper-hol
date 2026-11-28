@@ -2146,6 +2146,8 @@ Resume body_augassign_other_full[immutable]:
     stmt_state_rel H ctx func cenv cx es s0 /\
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `!H. dead_lo_ok_mods H (DF H) lo cenv cx` by
+    fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, bodyPtrDefsTheory.dead_lo_ok_def] >>
   drule_all augassign_immutable_entry_certificate >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
@@ -2197,6 +2199,7 @@ Resume body_augassign_other_full[immutable_load]:
   `valid_horizon cx st0 H0 es.storage_trace` by simp[Abbr `H0`] >>
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
     dead_lo_ok H (DF H) lo cenv cx /\ _` (qspec_then `H0` (drule_then strip_assume_tac)) >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by simp[] >>
   drule_all augassign_immutable_load_resources >>
   disch_then (qx_choosel_then [`off'`,`ptv'`,`cur'`] strip_assume_tac) >>
   `off' = off` by
