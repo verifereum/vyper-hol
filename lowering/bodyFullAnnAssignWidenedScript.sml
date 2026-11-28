@@ -14,19 +14,12 @@ Ancestors
   gasExemptCert vyperStorageTrace bodyMemoryDefs stmtLoweringMono freshWrites
   emitHelperProps fragExec allocaHistory typedMemoryCopy bodyDeclCopyMemory exprLowering stmtLowering
   immutableDeployAssignRanges annassignRelayoutContinue exprOpenTerminals
+  bodyAnnAssignRhsTypingMods bodyCopyReadPhysicalTypeMods internalReturnMemoryMem
+  exprSimIfExpCompat logArgumentTypeEval vyperTypeEvalCaseProofs
+  vyperTypeArgFits valueTypingMemoryProps
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all assign_relayout_source_classify >> strip_tac >>
-  `expr_sim_inv ce cx env es` by metis_tac[expr_body_pre_static_facts] >>
-  drule_all widening_memory_layout_bound >> strip_tac >>
-  `0 < type_memory_size stv` by
-    (irule strict_widening_source_positive >> metis_tac[]) >>
-  qexists_tac `stv` >> simp[] >> rpt strip_tac >>
-  metis_tac[annassign_relayout_read_layout]
-QED
-*)
+(* Classify the physical type with the linked expression invariant, then
+   use the same type to describe each successful read. *)
 Theorem annassign_widened_full_layout:
   expr_body_pre_mods mods ce cx env e es /\
   type_widens_to env.type_defs (expr_type e) typ /\ ~is_word_type typ /\
@@ -57,7 +50,53 @@ Theorem annassign_widened_full_layout:
       val_wf stv v /\ val_wf tyv v /\
       val_footprint stv v = type_memory_size stv)
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  drule_then assume_tac env_consistent_type_defs_get_tenv >>
+  drule_then strip_assume_tac expr_sim_inv_mods_memory_layout >>
+  `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
+    (irule copy_lowered_fits_mods >> qexistsl_tac [`cx`,`env`,`es`,`mods`] >> simp[]) >>
+  `type_widens_to (get_tenv cx) (lowered_value_type ce e) (expr_type e)` by
+    (drule_all checked_expr_type_well_formed >> fs[type_widens_to_def]) >>
+  `~is_word_type (expr_type e)` by metis_tac[return_source_word_widens_eq] >>
+  `~is_bytestring_type (expr_type e)` by
+    metis_tac[compileEnvTheory.arg_type_fits_bytestring_source] >>
+  `~is_word_type (lowered_value_type ce e) /\
+   ~is_bytestring_type (lowered_value_type ce e)` by
+    metis_tac[return_source_word_widens_eq,type_widens_from_bytestring] >>
+  `post_value_type ce e = lowered_value_type ce e` by
+    (`?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+       (qspecl_then [`ce`,`e`,`env`] mp_tac ifexp_lowered_type_classify >>
+        impl_tac
+        >- (simp[] >> conj_tac
+            >- (rpt strip_tac >> simp[well_formed_type_def] >>
+                metis_tac[env_consistent_var_type_evaluates]) >>
+            metis_tac[expr_sim_inv_mods_return_type]) >>
+        strip_tac >> fs[]) >>
+     gvs[vyperASTTheory.expr_type_def]) >>
+  `type_widens_to (get_tenv cx) (lowered_value_type ce e) typ` by
+    metis_tac[type_widens_to_trans] >>
+  `lowered_value_type ce e <> typ` by metis_tac[type_widens_to_antisym] >>
+  `~is_bytestring_type typ` by
+    (qpat_assum `type_widens_to _ (expr_type e) typ` mp_tac >>
+     pure_rewrite_tac[type_widens_to_def] >>
+     metis_tac[compileEnvTheory.arg_type_fits_bytestring_source]) >>
+  drule annassign_rhs_post_type_mods >> simp[] >> strip_tac >>
+  rename1 `evaluate_type _ (lowered_value_type ce e) = SOME stv` >>
+  `0 < type_memory_size stv` by metis_tac[strict_widening_source_positive] >>
+  `type_memory_bytes ce typ = type_memory_size tyv` by simp[] >>
+  `type_memory_bytes ce (lowered_value_type ce e) <= type_memory_bytes ce typ` by
+    fs[type_widens_to_def,arg_type_fits_memory_bytes_mono] >>
+  `type_memory_size stv < dimword (:256)` by
+    (simp[dimword_def] >> decide_tac) >>
+  `lowered_value_type ce e <> expr_type e` by metis_tac[] >>
+  qexists_tac `stv` >> simp[] >> rpt strip_tac >>
+  `evaluate_type (get_tenv cx) (post_value_type ce e) = SOME stv` by simp[] >>
+  `value_has_type stv v` by (drule_all annassign_rhs_read_type_mods >> simp[]) >>
+  `value_has_type tyv v` by (drule_all type_widens_to_value_has_type >> simp[]) >>
+  simp[value_has_type_memory_wf] >> metis_tac[nonbytes_evaluated_val_footprint]
 QED
 
 (* The strict physical layout supplies a real pointer variable and robust
