@@ -7,12 +7,12 @@
  * TOP-LEVEL: the body_*_full sub-shape theorems below.
  *)
 Theory bodyFullAssignTuple
-Ancestors bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
+Ancestors bodyActiveStmtCallsMods[qualified] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
   immutableWordStorePath[qualified,ignore_grammar]
   immutableDeployAssignPathGhost[qualified,ignore_grammar]
   bodyTypedTargetScope bodyFullShadowBodyInv bodyStorageCases[qualified,ignore_grammar]
   immutableRegionWriteProps[qualified,ignore_grammar]
-  bodyInvCodeProps[qualified,ignore_grammar]
+  bodyInvCodeProps[qualified,ignore_grammar] bodyInvMetadataProps[qualified]
   bodyInvExecutionProps[qualified,ignore_grammar] exprBodyPreProps[qualified,ignore_grammar]
   stmtExprAllocationPreProps[qualified,ignore_grammar] compileUnit alist
   targetPlaceSimCasesBase[qualified,ignore_grammar]
@@ -139,13 +139,37 @@ Theorem tuple_assignment_rhs_pre:
   supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `well_typed_expr env e` by gvs[type_stmt_assigntuple] >>
+  `supported_expr tops e` by
+    fs[Once supported_stmt_def, supported_assignment_def] >>
+  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+  drule_all_then (map_every assume_tac o CONJUNCTS)
+    bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
+    (qpat_assum `!bindings s ret env'. supported_stmt tops bindings s /\ _ ==> _`
+       (qspecl_then [`bindings`, `Assign (TupleTarget gs) e`, `ret_ty`, `env'`] mp_tac) >>
+     simp[int_calls_stmt_def, EVERY_APPEND]) >>
+  `call_evaluation_safe cx (int_calls_expr e)` by
+    (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
+     simp[int_calls_stmt_def] >>
+     metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]) >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `alloc_limits_expr cenv e` by
+    fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def] >>
+  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
+  qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`] mp_tac stmt_expr_body_pre_mods >>
+  fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, supported_assignment_exists_def]
 QED
 
 (* A local copy preserves the disjoint snapshot used by later tuple targets. *)

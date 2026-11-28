@@ -7,7 +7,7 @@
  * TOP-LEVEL: the body_*_full sub-shape theorems below.
  *)
 Theory bodyFullAssign
-Ancestors augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytestringPath bodyImmutableStoreMemory[qualified,ignore_grammar]
+Ancestors bodyActiveStmtCallsMods[qualified] augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytestringPath bodyImmutableStoreMemory[qualified,ignore_grammar]
   placeDestinationBounds[qualified,ignore_grammar]
   assignPlaceProvenance[qualified,ignore_grammar]
   exprSimLayoutTransport[qualified,ignore_grammar]
@@ -2219,12 +2219,36 @@ Theorem body_assign_empty_target_rhs_pre:
   supported_stmt tops bindings (Assign (BaseTarget t) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign (BaseTarget t) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
+  type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (BaseTarget t) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `supported_expr tops e` by
+    fs[Once supported_stmt_def, supported_assignment_def] >>
+  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+  drule_all_then (map_every assume_tac o CONJUNCTS)
+    bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
+    (qpat_assum `!bindings s ret env'. supported_stmt tops bindings s /\ _ ==> _`
+       (qspecl_then [`bindings`, `Assign (BaseTarget t) e`, `ret_ty`, `env'`] mp_tac) >>
+     simp[int_calls_stmt_def, EVERY_APPEND]) >>
+  `call_evaluation_safe cx (int_calls_expr e)` by
+    (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
+     simp[int_calls_stmt_def] >>
+     metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]) >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `alloc_limits_expr cenv e` by
+    fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def] >>
+  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
+  qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`] mp_tac stmt_expr_body_pre_mods >>
+  fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, supported_assignment_exists_def]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -2827,9 +2851,12 @@ Theorem body_assign_attr_local_rhs_pre:
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
     (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) ==>
     EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)) /\
   FLOOKUP env.var_types id = SOME (StructT sid) /\
   attribute_type env.type_defs (StructT sid) fld = SOME fty /\ is_word_type fty ==>
@@ -6094,6 +6121,7 @@ Theorem body_assign_immutable_bytes_restore[local]:
   (!H. P H ==> stmt_state_rel H ctx func ce cx es s /\
     ghost_inv_at (DF H) lo d ce cx es G tn s /\
     dead_lo_ok H (DF H) lo ce cx) /\
+  contract_inv mods exps ctx ce cx /\
   expr_sim_inv_mods mods ce cx env es /\
   immutable_section_layout_mods ce.ce_modules ce /\
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
@@ -13262,9 +13290,12 @@ Theorem body_assign_value_rhs_pre:
   supported_stmt tops bindings (Assign (BaseTarget t) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
     (Assign (BaseTarget t) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (BaseTarget t) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
@@ -13566,6 +13597,7 @@ Theorem body_assign_immutable_bytes_joint_frame[local]:
   (!H. P H ==> stmt_state_rel H ctx func ce cx es s /\
     ghost_inv_at (DF H) lo d ce cx es G tn s /\
     dead_lo_ok H (DF H) lo ce cx) /\
+  contract_inv mods exps ctx ce cx /\
   expr_sim_inv_mods mods ce cx env es /\
   immutable_section_layout_mods ce.ce_modules ce /\
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
