@@ -10,7 +10,9 @@ Ancestors
   stmtSimDeclSource stmtSimDeclStore bodyMemoryDefs logStoreDataOriginPtr bodyBinopFragMemory
   compileEnv exprLowering stmtLowering loweringPosts vyperTypeSystem vyperContext
   vyperInterpreter vyperState vyperValue vyperAST list finite_map
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] gasOutcomeInitialDomainMods
+  gasOutcomeFullZeroPrefixMods gasOutcomeFullBindMods gasExemptCertMods
+  augAssignFullRhsSaved[qualified]
 
 Theorem annassign_word_full_bind[local]:
   evaluate_type (get_tenv cx) typ = SOME tyv /\
@@ -832,15 +834,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  rename1 `compile_stmt _ _ _ (AnnAssign _ _ e) _ = ((),r'')` >>
-  rename1 `gas_shadow_state r'' shadow_sf` >>
-  suspend "execution"
-QED
-*)
 Theorem annassign_word_full_execution_sep:
   is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
@@ -902,43 +895,53 @@ Theorem annassign_word_full_execution_sep:
         (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
           allocas_below_fmp u))
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume annassign_word_full_execution_sep[execution]:
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_initial_domain >>
-  simp[] >> conj_tac
-  >- metis_tac[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
+  strip_tac >> irule gas_outcome_full_mods_initial_domain >> simp[] >> conj_tac
+  >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   strip_tac >>
   `?J:(bool # 256 word # type_value) list # num list.
      stmt_state_rel J ctx func cenv cx es s0` by
     (qexists_tac `storage_trace_horizon es.storage_trace` >>
      fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
   drule_all annassign_word_full_runtime_preparation >>
-  disch_then (qx_choosel_then [`p`, `sa'`, `sb`, `vop`, `w`, `t`, `G'`, `tn'`]
-    strip_assume_tac) >> suspend "compose"
+  disch_then (qx_choosel_then [`p`, `sa'`, `sb`, `vop`, `w`, `t`, `Ga`, `tna`]
+    strip_assume_tac) >>
+  `cenv'.ce_modules = cenv.ce_modules` by
+    (qpat_assum `cenv' with <|ce_vars := _; ce_dynarray_capacity := _;
+                             ce_var_type := _|> = cenv` mp_tac >>
+     simp[compile_env_component_equality]) >>
+  irule gas_outcome_full_mods_zero_prefix >>
+  qexistsl_tac [`Ga`, `t`, `tna`] >> conj_tac >- simp[] >>
+  drule eval_annassign_action >>
+  disch_then (qspecl_then [`id`, `e`] SUBST1_TAC) >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
+  >~ [`storage_trace_frame (bind _ _)`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
+          vyperStorageTraceTheory.evaluate_storage_trace_frame,
+          vyperStorageTraceTheory.storage_trace_frame_read_result]
+  >~ [`!v. storage_trace_frame (new_variable _ _ v)`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_new_variable] >>
+  qexists_tac `\H res ee G tn u. childQ H res ee G tn u /\
+    ~u.vs_halted /\ ee.gas_obs = []` >>
+  reverse conj_tac
+  >- (irule gas_outcome_full_mods_post_source >> qexistsl [`childQ`,`childR`] >>
+      simp[Abbr `childR`] >> reverse conj_tac
+      >- (qpat_assum `cenv'.ce_modules = cenv.ce_modules`
+            (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+      qx_genl_tac [`hor`,`res`,`ee`,`gt`,`exit`] >>
+      Cases_on `res` >- simp[exprSimDefsTheory.expr_exit_def] >>
+      strip_tac >> simp[] >>
+      irule augAssignFullRhsSavedTheory.augassign_expr_exit_to_stmt_exit >>
+      simp[] >> metis_tac[stmtSimPropsTheory.expr_exit_INR_type,
+                         haltExitProjTheory.halt_exit_INR_type]) >>
+  suspend "continuation"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
-Resume annassign_word_full_execution_sep[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule annassign_word_full_bind >> conj_tac
-  >- (rpt strip_tac >> simp[bodyPtrDefsTheory.stmt_exit_ptr_def,
-        exprSimDefsTheory.halt_exit_def] >>
-      fs[exprSimDefsTheory.halt_exit_def] >>
-      conj_tac >- metis_tac[stmtSimPropsTheory.expr_exit_INR_type] >>
-      strip_tac >> rpt strip_tac >> gvs[] >>
-      Cases_on `exc` >> fs[exprSimDefsTheory.expr_exit_def] >>
-      Cases_on `e'` >> fs[exprSimDefsTheory.expr_exit_def]) >>
-  qunabbrev_tac `childR` >>
-  goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >>
-  qexists_tac `tyv` >> simp[] >> suspend "continuation"
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_word_full_execution_sep[continuation]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `u`] >>
   BETA_TAC >> strip_tac >>
@@ -949,8 +952,5 @@ Resume annassign_word_full_execution_sep[continuation]:
   simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM] >>
   disch_then (fn th => disj1_tac >> irule th) >> simp[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise annassign_word_full_execution_sep
-*)
