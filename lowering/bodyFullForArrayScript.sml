@@ -21,7 +21,7 @@ Ancestors
   exprSimSubscriptArraySource exprSimSubscriptArrayOrigin
   targetSubscriptMemory stmtSimForArrayFrame vyperLocalAccessFrame exprSimIfExp[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
 
 (* The bytestring copy uses the padded live footprint, not the capacity of
    either type. The path and representation refer to the same raw run. *)
@@ -391,23 +391,6 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >> simp[CONJ_COMM]
 QED
 
-(* Apply the enabled Array iterator IH to the actual expression compilations.
-   Keep the full vv post, including aggregate ownership and exceptional exits. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     c cx (expr_type e) e es` by
-    (fs[body_iterator_full_ok_def, Once body_expr_full_ok_def] >>
-     first_x_assum drule_all >> simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
-  disch_then irule >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`shadow_sa`, `shadow_sb`] >> simp[]
-QED
-*)
 Theorem for_array_expr_prefix_full:
   body_iterator_full_ok_mods mods exps cx (Array e) /\
   body_const_cells_agree mods cx env es /\
@@ -465,7 +448,29 @@ Theorem for_array_expr_prefix_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))
 Proof
-  cheat
+  strip_tac >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    fs[bodyFullPredsModsTheory.body_iterator_full_ok_mods_def] >>
+  `cenv_module_pins_mods mods c` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     c cx (expr_type e) e es` by
+    (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     disch_then (fn th => rewrite_tac[GSYM th]) >>
+     qpat_assum `body_expr_full_ok_mods _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE
+          [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+          _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+       (mp_tac o SIMP_RULE bool_ss [FORALL_AND_THM, IMP_CONJ_THM]) >>
+     disch_then strip_assume_tac >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+          _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
+     simp[] >> metis_tac[]) >>
+  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  disch_then irule >> simp[] >>
+  conj_tac >- metis_tac[] >>
+  qexistsl_tac [`shadow_sa`, `shadow_sb`] >> simp[]
 QED
 
 (* A non-slot iterator materializes exactly the elements of its source read. *)

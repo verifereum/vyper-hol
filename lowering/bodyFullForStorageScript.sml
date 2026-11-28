@@ -52,8 +52,7 @@ Ancestors exprSimSubscriptArrayLiveStorageSuffix[qualified,ignore_grammar] exprP
   bodyFullForRounds[qualified] gasExemptCert[qualified] forStorageBodyLand[qualified] forStorageHeadFrame
   forConsBodyGas
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
-  vyperSubscriptOverlap[qualified]
+  gasOutcomeFullMods[qualified] vyperSubscriptOverlap[qualified] bodyForScopeMods
 Libs
   monadsyntax
 
@@ -770,140 +769,6 @@ Proof
 QED
 
 (* Interpret the existing copy endpoint; no execution witness is selected here. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
- rpt gen_tac >>
-  abbrev_lambda_tac "Fr" 5 0 `alloca_history func s /\ _` >>
-  qpat_abbrev_tac `eb = ei with scopes := (FEMPTY |+ (id, _)) :: ei.scopes` >>
- strip_tac >>
- `expr_sim_inv bc cx (extend_local env id typ F) eb` by
-   (simp[Abbr `eb`] >> irule expr_sim_inv_for_scope >> metis_tac[]) >>
- `ce_locals_declared bc (extend_local env id typ F)` by
-   (irule ce_locals_declared_declare_local >> metis_tac[]) >>
- `locals_alloc_ok bc (extend_local env id typ F)` by
-   (drule_all declare_local_memory_types_mem >> strip_tac >>
-    simp[locals_alloc_ok_def, vyperTypeSystemTheory.extend_local_def, FLOOKUP_UPDATE] >>
-    map_every qx_gen_tac [`nm`,`tv`] >> Cases_on `id = nm` >>
-    strip_tac >> gvs[locals_alloc_ok_def] >>
-    qpat_x_assum `!nm tv. FLOOKUP env.var_types nm = SOME tv ==> _` irule >>
-    qexists `nm` >> simp[]) >>
- `cenv_top_ext c0 bc (FEMPTY::ei.scopes) /\ cenv_top_ext c0 bc eb.scopes` by
-   (simp[Abbr `eb`] >> conj_tac >> irule cenv_top_ext_declare_local >> metis_tac[]) >>
- drule_all slot_copy_semantic_frame >> strip_tac >>
- `type_memory_size tyv = 32*n` by simp[type_memory_size_slots] >>
- `lookup_var p z = SOME dst` by metis_tac[] >>
- `stmt_state_rel H ctx func bc cx eb z` by
-   (qabbrev_tac `empty = ei with scopes := FEMPTY::ei.scopes` >>
-    `stmt_state_rel H ctx func bc cx empty u` by
-      (simp[Abbr `empty`] >> irule array_empty_scope_rel_transport >> metis_tac[]) >>
-    `eb = empty with scopes :=
-      (FEMPTY |+ (id,<|assignable:=F; type:=tyv; value:=v; popped:=[]|>))::ei.scopes` by
-      simp[Abbr `eb`, Abbr `empty`] >>
-    pop_assum SUBST1_TAC >> irule stmt_state_rel_declare_copy_frame >>
-    simp[Abbr `empty`,lookup_scopes_def] >>
-    qexistsl [`inst`,`u`,`sa`,`dst`] >>
-    simp[] >> conj_tac
-    >- (qpat_x_assum `slot_copy_runtime_frame _ _ _ _ _` mp_tac >>
-        simp[slot_copy_runtime_frame_def] >> metis_tac[ADD_COMM]) >>
-    qpat_x_assum `!mem. mem_agree_outside _ _ mem ==> _` irule >>
-    simp[mem_agree_outside_def]) >>
- `(!x. not_fresh_at sa x ==>
-     lookup_var x z = lookup_var x u /\ FLOOKUP Gf x = FLOOKUP Gu x /\
-     op_taint tnf (Var x) = op_taint tnu (Var x))` by
-   (rpt strip_tac >> drule slot_copy_not_fresh_external >> strip_tac >>
-    gvs[slot_copy_ghost_inv_def]) >>
- `z.vs_allocas = u.vs_allocas /\ z.vs_alloca_next = u.vs_alloca_next /\
-  z.vs_accounts = u.vs_accounts /\ z.vs_transient = u.vs_transient /\
-  z.vs_call_ctx = u.vs_call_ctx` by gvs[slot_copy_runtime_frame_def] >>
- `lo <= z.vs_alloca_next` by
-   (qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >> simp[ghost_inv_at_def]) >>
- `ghost_inv_at D lo d c0 cx ei Gf tnf z` by
-   (irule body_full_memory_ghost_frame >> simp[] >>
-    qexistsl [`Gu`,`u`,`sa`,`tnu`,`{i | w2n dst <= i /\ i < w2n dst+32*n}`] >>
-    simp[] >> conj_tac
-    >- (rpt gen_tac >> strip_tac >>
-        `local_region c0 ei.scopes u name (w2n w) sz` by
-          (simp[local_region_def] >> metis_tac[]) >>
-        Q.SUBGOAL_THEN
-          `w2n w + sz <= w2n dst \/ w2n dst + 32*n <= w2n w` assume_tac
-        >- (qpat_x_assum `!name b sz. local_region c0 _ _ _ _ _ ==> _` drule >>
-            decide_tac) >>
-        drule_all for_storage_outer_local_footprint >>
-        metis_tac[ADD_COMM]) >>
-    gvs[slot_copy_ghost_inv_def, slot_copy_runtime_frame_def] >>
-    rpt conj_tac >> rpt strip_tac >> metis_tac[ADD_COMM, DECIDE ``i < lo /\ lo <= a ==> ~(a <= i)``]) >>
- `ptr_covers Gf tnf p z nb` by
-   (drule copy_external_ptr_covers >>
-    disch_then (qspecl_then [`p`,`u`,`nb`] mp_tac) >>
-    simp[eval_operand_def]) >>
- drule_all declare_local_ptr >> strip_tac >>
- `bc.ce_return_buf = c0.ce_return_buf /\
-  bc.ce_return_pc = c0.ce_return_pc /\
-  bc.ce_imm_alloca = c0.ce_imm_alloca` by
-   (qpat_x_assum `bc with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = c0`
-      (fn th => once_rewrite_tac[GSYM th] >> simp[NoAsms])) >>
- `ghost_inv_at D lo d bc cx eb Gf tnf z` by
-   (qpat_x_assum `ghost_inv_at D lo d c0 cx ei Gf tnf z` mp_tac >>
-    simp[ghost_inv_at_def, Abbr `eb`, lookup_scopes_def, FLOOKUP_UPDATE] >>
-    strip_tac >> conj_tac
-    >- (rpt gen_tac >> Cases_on `name = id` >> simp[] >> strip_tac >> gvs[] >>
-        metis_tac[]) >>
-    Cases_on `d` >> gvs[return_buf_ptr_def] >>
-    rename1 `return_buf_ptr (SOME pair) _ _ _ _` >>
-    PairCases_on `pair` >> gvs[return_buf_ptr_def]) >>
- `ret_pc_ok bc sb0 z` by
-   (irule ret_pc_ok_frame >> qexistsl [`c0`,`u`,`sa0`] >>
-    simp[] >> metis_tac[]) >>
- `return_buf_frame d bc sb0 z` by
-   (irule return_buf_frame_frame >> qexistsl [`c0`,`u`,`sa0`] >>
-    simp[] >> metis_tac[]) >>
- `return_buf_sep d bc eb z` by
-   ((qpat_x_assum `FLOOKUP bc.ce_vars id = SOME (PtrVar (Var (STRING _ _)) _)` kall_tac >>
-    irule return_buf_sep_allocated_local >>
-    qpat_assum `FLOOKUP bc.ce_vars id = SOME _` (irule_at Any) >>
-    qexistsl_tac [`dst`, `sa`, `u`, `func`, `ei`, `cx`, `ctx`, `c0`,
-                  `inst.inst_id`, `H`] >>
-    simp[Abbr `eb`, lookup_scopes_def, FLOOKUP_UPDATE] >>
-    rpt strip_tac >> gvs[return_buf_sep_def, allocas_from_def] >> (metis_tac[Abbr `eb`, lookup_scopes_def, FLOOKUP_UPDATE, return_buf_sep_def, allocas_from_def, return_buf_sep_allocated_local]))) >>
- `alloca_frame c0 e0 sa0 s0 bc eb z` by
-   (simp[Abbr `eb`] >> irule for_storage_copy_alloca_frame >>
-    conj_tac >- simp[] >>
-    qexistsl [`inst.inst_id`,`c0`,`dst`,`nb`,`p`,`sa`,`u`] >>
-    qpat_x_assum `Fr c0 ei u Gu tnu` mp_tac >>
-    simp[Abbr `Fr`] >> strip_tac >>
-    rpt conj_tac
-    >- (rpt strip_tac >> Cases_on `name = id` >> gvs[]) >>
-    rpt strip_tac >> gvs[]) >>
- `Fr bc eb z Gf tnf` by
-   (qpat_x_assum `Fr c0 ei u Gu tnu` mp_tac >>
-    simp[Abbr `Fr`] >> strip_tac >> simp[] >>
-    rpt gen_tac >> strip_tac >>
-    `FLOOKUP u.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
-    `aid <> inst.inst_id` by decide_tac >>
-    qpat_x_assum `allocas_non_overlapping u` mp_tac >>
-    simp[venomMemDefsTheory.allocas_non_overlapping_def] >>
-    disch_then (qspecl_then [`aid`,`inst.inst_id`,`off`,`sz`,`w2n dst`,`nb`] mp_tac) >>
-    simp[] >> strip_tac >>
-    `~(w2n dst <= i /\ i < w2n dst + 32*n)` by decide_tac >>
-    `i IN tnu.t_mem` by
-      (qpat_x_assum `slot_copy_ghost_inv _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-       pure_rewrite_tac[slot_copy_ghost_inv_def] >> strip_tac >>
-       qpat_x_assum `!a. ~(_ /\ _) ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
-    qpat_x_assum `!aid off sz i. _` irule >>
-    metis_tac[]) >>
- simp[] >> conj_tac
- >- simp[Abbr `eb`,push_scope_with_var_def,return_def,
-         evaluation_state_component_equality,combinTheory.o_DEF] >>
- conj_tac
- >- (`storage_well_formed_on cx eb (FST H) <=>
-      storage_well_formed_on cx ei (FST H)` suffices_by simp[] >>
-     irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>
-     simp[Abbr `eb`]) >>
- qpat_x_assum `Fr c0 ei u Gu tnu` mp_tac >>
- simp[Abbr `Fr`]
-QED
-*)
 Theorem for_storage_copy_body_entry:
   !H D lo d ctx func cx c0 e0 sa0 s0 G0 tn0 ei env id typ tyv v sd st bc sa sb0
       inst p nb dst n src load u Gu tnu z Gf tnf idx k lvo len.
@@ -1041,7 +906,140 @@ Theorem for_storage_copy_body_entry:
     !aid b.
       FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP z.vs_allocas aid = SOME b
 Proof
-  cheat
+  rpt gen_tac >>
+  abbrev_lambda_tac "Fr" 5 0 `alloca_history func s /\ _` >>
+  qpat_abbrev_tac `eb = ei with scopes := (FEMPTY |+ (id, _)) :: ei.scopes` >>
+  strip_tac >>
+  `expr_sim_inv_mods mods bc cx (extend_local env id typ F) eb` by
+    (simp[Abbr `eb`] >> irule expr_sim_inv_mods_for_scope >> metis_tac[]) >>
+  `ce_locals_declared bc (extend_local env id typ F)` by
+    (irule ce_locals_declared_declare_local >> metis_tac[]) >>
+  `locals_alloc_ok bc (extend_local env id typ F)` by
+    (drule_all declare_local_memory_types_mem >> strip_tac >>
+     simp[locals_alloc_ok_def, vyperTypeSystemTheory.extend_local_def, FLOOKUP_UPDATE] >>
+     map_every qx_gen_tac [`nm`,`tv`] >> Cases_on `id = nm` >>
+     strip_tac >> gvs[locals_alloc_ok_def] >>
+     qpat_x_assum `!nm tv. FLOOKUP env.var_types nm = SOME tv ==> _` irule >>
+     qexists `nm` >> simp[]) >>
+  `cenv_top_ext c0 bc (FEMPTY::ei.scopes) /\ cenv_top_ext c0 bc eb.scopes` by
+    (simp[Abbr `eb`] >> conj_tac >> irule cenv_top_ext_declare_local >> metis_tac[]) >>
+  drule_all slot_copy_semantic_frame >> strip_tac >>
+  `type_memory_size tyv = 32*n` by simp[type_memory_size_slots] >>
+  `lookup_var p z = SOME dst` by metis_tac[] >>
+  `stmt_state_rel H ctx func bc cx eb z` by
+    (qabbrev_tac `empty = ei with scopes := FEMPTY::ei.scopes` >>
+     `stmt_state_rel H ctx func bc cx empty u` by
+       (simp[Abbr `empty`] >> irule array_empty_scope_rel_transport >> metis_tac[]) >>
+     `eb = empty with scopes :=
+       (FEMPTY |+ (id,<|assignable:=F; type:=tyv; value:=v; popped:=[]|>))::ei.scopes` by
+       simp[Abbr `eb`, Abbr `empty`] >>
+     pop_assum SUBST1_TAC >> irule stmt_state_rel_declare_copy_frame >>
+     simp[Abbr `empty`,lookup_scopes_def] >>
+     qexistsl [`inst`,`u`,`sa`,`dst`] >>
+     simp[] >> conj_tac
+     >- (qpat_x_assum `slot_copy_runtime_frame _ _ _ _ _` mp_tac >>
+         simp[slot_copy_runtime_frame_def] >> metis_tac[ADD_COMM]) >>
+     qpat_x_assum `!mem. mem_agree_outside _ _ mem ==> _` irule >>
+     simp[mem_agree_outside_def]) >>
+  `(!x. not_fresh_at sa x ==>
+       lookup_var x z = lookup_var x u /\ FLOOKUP Gf x = FLOOKUP Gu x /\
+       op_taint tnf (Var x) = op_taint tnu (Var x))` by
+    (rpt strip_tac >> drule slot_copy_not_fresh_external >> strip_tac >>
+     gvs[slot_copy_ghost_inv_def]) >>
+  `z.vs_allocas = u.vs_allocas /\ z.vs_alloca_next = u.vs_alloca_next /\
+   z.vs_accounts = u.vs_accounts /\ z.vs_transient = u.vs_transient /\
+   z.vs_call_ctx = u.vs_call_ctx` by gvs[slot_copy_runtime_frame_def] >>
+  `lo <= z.vs_alloca_next` by
+    (qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >> simp[ghost_inv_at_def]) >>
+  `ghost_inv_at D lo d c0 cx ei Gf tnf z` by
+    (irule body_full_memory_ghost_frame >> simp[] >>
+     qexistsl [`Gu`,`u`,`sa`,`tnu`,`{i | w2n dst <= i /\ i < w2n dst+32*n}`] >>
+     simp[] >> conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         `local_region c0 ei.scopes u name (w2n w) sz` by
+           (simp[local_region_def] >> metis_tac[]) >>
+         Q.SUBGOAL_THEN
+           `w2n w + sz <= w2n dst \/ w2n dst + 32*n <= w2n w` assume_tac
+         >- (qpat_x_assum `!name b sz. local_region c0 _ _ _ _ _ ==> _` drule >>
+             decide_tac) >>
+         drule_all for_storage_outer_local_footprint >>
+         metis_tac[ADD_COMM]) >>
+     gvs[slot_copy_ghost_inv_def, slot_copy_runtime_frame_def] >>
+     rpt conj_tac >> rpt strip_tac >> metis_tac[ADD_COMM, DECIDE ``i < lo /\ lo <= a ==> ~(a <= i)``]) >>
+  `ptr_covers Gf tnf p z nb` by
+    (drule copy_external_ptr_covers >>
+     disch_then (qspecl_then [`p`,`u`,`nb`] mp_tac) >>
+     simp[eval_operand_def]) >>
+  drule_all declare_local_ptr >> strip_tac >>
+  `bc.ce_return_buf = c0.ce_return_buf /\
+   bc.ce_return_pc = c0.ce_return_pc /\
+   bc.ce_imm_alloca = c0.ce_imm_alloca /\
+   bc.ce_modules = c0.ce_modules /\
+   bc.ce_module_vars = c0.ce_module_vars` by
+    (qpat_x_assum `bc with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = c0`
+       (fn th => once_rewrite_tac[GSYM th] >> simp[NoAsms])) >>
+  `ghost_inv_at D lo d bc cx eb Gf tnf z` by
+    (qpat_x_assum `ghost_inv_at D lo d c0 cx ei Gf tnf z` mp_tac >>
+     simp[ghost_inv_at_def, bodyInvSplitTheory.imm_section_dead_mods_def,
+          Abbr `eb`, lookup_scopes_def, FLOOKUP_UPDATE] >>
+     strip_tac >> conj_tac
+     >- (rpt gen_tac >> Cases_on `name = id` >> simp[] >> strip_tac >> gvs[] >>
+         metis_tac[]) >>
+     Cases_on `d` >> gvs[return_buf_ptr_def] >>
+     rename1 `return_buf_ptr (SOME pair) _ _ _ _` >>
+     PairCases_on `pair` >> gvs[return_buf_ptr_def]) >>
+  `ret_pc_ok bc sb0 z` by
+    (irule ret_pc_ok_frame >> qexistsl [`c0`,`u`,`sa0`] >>
+     simp[] >> metis_tac[]) >>
+  `return_buf_frame d bc sb0 z` by
+    (irule return_buf_frame_frame >> qexistsl [`c0`,`u`,`sa0`] >>
+     simp[] >> metis_tac[]) >>
+  `return_buf_sep d bc eb z` by
+    ((qpat_x_assum `FLOOKUP bc.ce_vars id = SOME (PtrVar (Var (STRING _ _)) _)` kall_tac >>
+     irule return_buf_sep_allocated_local >>
+     qpat_assum `FLOOKUP bc.ce_vars id = SOME _` (irule_at Any) >>
+     qexistsl_tac [`dst`, `sa`, `u`, `func`, `ei`, `cx`, `ctx`, `c0`,
+                   `inst.inst_id`, `H`] >>
+     simp[Abbr `eb`, lookup_scopes_def, FLOOKUP_UPDATE] >>
+     rpt strip_tac >> gvs[return_buf_sep_def, allocas_from_def] >>
+     metis_tac[Abbr `eb`, lookup_scopes_def, FLOOKUP_UPDATE, return_buf_sep_def,
+               allocas_from_def, return_buf_sep_allocated_local])) >>
+  `alloca_frame c0 e0 sa0 s0 bc eb z` by
+    (simp[Abbr `eb`] >> irule for_storage_copy_alloca_frame >>
+     conj_tac >- simp[] >>
+     qexistsl [`inst.inst_id`,`c0`,`dst`,`nb`,`p`,`sa`,`u`] >>
+     qpat_x_assum `Fr c0 ei u Gu tnu` mp_tac >>
+     simp[Abbr `Fr`] >> strip_tac >>
+     rpt conj_tac
+     >- (rpt strip_tac >> Cases_on `name = id` >> gvs[]) >>
+     rpt strip_tac >> gvs[]) >>
+  `Fr bc eb z Gf tnf` by
+    (qpat_x_assum `Fr c0 ei u Gu tnu` mp_tac >>
+     simp[Abbr `Fr`] >> strip_tac >> simp[] >>
+     rpt gen_tac >> strip_tac >>
+     `FLOOKUP u.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
+     `aid <> inst.inst_id` by decide_tac >>
+     qpat_x_assum `allocas_non_overlapping u` mp_tac >>
+     simp[venomMemDefsTheory.allocas_non_overlapping_def] >>
+     disch_then (qspecl_then [`aid`,`inst.inst_id`,`off`,`sz`,`w2n dst`,`nb`] mp_tac) >>
+     simp[] >> strip_tac >>
+     `~(w2n dst <= i /\ i < w2n dst + 32*n)` by decide_tac >>
+     `i IN tnu.t_mem` by
+       (qpat_x_assum `slot_copy_ghost_inv _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+        pure_rewrite_tac[slot_copy_ghost_inv_def] >> strip_tac >>
+        qpat_x_assum `!a. ~(_ /\ _) ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
+     qpat_x_assum `!aid off sz i. _` irule >>
+     metis_tac[]) >>
+  simp[] >> conj_tac
+  >- simp[Abbr `eb`,push_scope_with_var_def,return_def,
+          evaluation_state_component_equality,combinTheory.o_DEF] >>
+  conj_tac
+  >- (`storage_well_formed_on cx eb (FST H) <=>
+       storage_well_formed_on cx ei (FST H)` suffices_by simp[] >>
+      irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>
+      simp[Abbr `eb`]) >>
+  qpat_x_assum `Fr c0 ei u Gu tnu` mp_tac >>
+  simp[Abbr `Fr`]
 QED
 
 (* Pure scalar prefix steps have explicit finite ghost updates. *)
@@ -1397,56 +1395,6 @@ Finalise for_storage_array_head_prefix_at_prov
    register the one selected copy endpoint as the actual body entry. *)
 (* Interpret the selected scalar prefix and the counted copy at the same
    endpoints. No observation of the parent array is needed here. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  (* Fold the expanded frame and body-entry predicates just for this proof. *)
-  rpt gen_tac >>
-  qabbrev_tac `Fr = \c ee st G tn.
-    alloca_history func st /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp st) /\
-    s0.vs_alloca_next <= st.vs_alloca_next /\
-    (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>
-           lookup_var x st = SOME w) /\
-    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
-             FLOOKUP st.vs_allocas aid = SOME b) /\
-    (!x. not_fresh_at sa0 x ==>
-         FLOOKUP G x = FLOOKUP G0 x /\ op_taint tn (Var x) = op_taint tn0 (Var x)) /\
-    alloca_frame c0 e0 sa0 s0 c ee st /\
-    !aid off sz i.
-      FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa0.cs_next_id /\
-      (!name b sz'. local_region c0 e0.scopes s0 name b sz' ==>
-                    off + sz <= b \/ b + sz' <= off) /\
-      off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem` >>
-  qabbrev_tac `EB = \ee v. ee with scopes :=
-    (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
-    ee.scopes` >>
-  map_every (fn q => qpat_assum q (fn th => pure_rewrite_tac
-      [GSYM (BETA_RULE (PURE_REWRITE_RULE [markerTheory.Abbrev_def, FUN_EQ_THM] th))]))
-    [`Abbrev (Fr = _)`, `Abbrev (EB = _)`] >>
-  qabbrev_tac `Entry = \H ee v j z Gf tnf.
-    push_scope_with_var id tyv v ee = (INL (),EB ee v) /\
-    expr_sim_inv bc cx (extend_local env id typ F) (EB ee v) /\
-    ce_locals_declared bc (extend_local env id typ F) /\
-    locals_alloc_ok bc (extend_local env id typ F) /\
-    cenv_top_ext c0 bc (EB ee v).scopes /\
-    stmt_state_rel H ctx func bc cx (EB ee v) z /\
-    storage_well_formed_on cx (EB ee v) (FST H) /\
-    ghost_inv_at (DF H) lo d bc cx (EB ee v) Gf tnf z /\
-    ret_pc_ok bc sb0 z /\ return_buf_frame d bc sb0 z /\
-    return_buf_sep d bc (EB ee v) z /\ Fr bc (EB ee v) z Gf tnf /\
-    ~z.vs_halted /\ z.vs_current_bb = sb0.cs_current_bb /\
-    z.vs_inst_idx = LENGTH sb0.cs_current_insts /\
-    lookup_var idx z = SOME (n2w j) /\ FLOOKUP Gf idx = NONE /\
-    op_taint tnf (Var idx) = {} /\ lookup_var p z = SOME dst /\
-    eval_operand lvo z = SOME (n2w len) /\ op_prov Gf lvo = NONE /\
-    op_taint tnf lvo = {} /\ allocas_from lo z /\
-    FLOOKUP z.vs_allocas inst.inst_id = SOME (w2n dst,nb) /\
-    ptr_covers Gf tnf p z nb /\
-    !aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP z.vs_allocas aid = SOME b` >>
-  qpat_abbrev_tac `n = type_slot_size tyv` >> suspend "entry"
-QED
-*)
 Theorem for_storage_observed_head_from_prefix:
   !DF lo d ctx func cx RetQ lctx c0 e0 sa0 s0 G0 tn0 tr slot dst tyv typ
    vs len nb id env p idx lvo sd body st0 explicit PG ep exit incr sa st bc
@@ -1606,13 +1554,56 @@ Theorem for_storage_observed_head_from_prefix:
         (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==>
                                     allocas_below_fmp s))
 Proof
-  cheat
+  (* Factor the repeated allocation frame and pushed source state. *)
+  rpt gen_tac >>
+  qabbrev_tac `Fr = \c ee st G tn.
+    alloca_history func st /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp st) /\
+    s0.vs_alloca_next <= st.vs_alloca_next /\
+    (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>
+           lookup_var x st = SOME w) /\
+    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
+             FLOOKUP st.vs_allocas aid = SOME b) /\
+    (!x. not_fresh_at sa0 x ==>
+         FLOOKUP G x = FLOOKUP G0 x /\ op_taint tn (Var x) = op_taint tn0 (Var x)) /\
+    alloca_frame c0 e0 sa0 s0 c ee st /\
+    !aid off sz i.
+      FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa0.cs_next_id /\
+      (!name b sz'. local_region c0 e0.scopes s0 name b sz' ==>
+                    off + sz <= b \/ b + sz' <= off) /\
+      off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem` >>
+  qabbrev_tac `EB = \ee v. ee with scopes :=
+    (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+    ee.scopes` >>
+  map_every (fn q => qpat_assum q (fn th => pure_rewrite_tac
+      [GSYM (BETA_RULE (PURE_REWRITE_RULE [markerTheory.Abbrev_def, FUN_EQ_THM] th))]))
+    [`Abbrev (Fr = _)`, `Abbrev (EB = _)`] >>
+  qabbrev_tac `Entry = \H ee v j z Gf tnf.
+    push_scope_with_var id tyv v ee = (INL (),EB ee v) /\
+    expr_sim_inv_mods mods bc cx (extend_local env id typ F) (EB ee v) /\
+    ce_locals_declared bc (extend_local env id typ F) /\
+    locals_alloc_ok bc (extend_local env id typ F) /\
+    cenv_top_ext c0 bc (EB ee v).scopes /\
+    stmt_state_rel H ctx func bc cx (EB ee v) z /\
+    storage_well_formed_on cx (EB ee v) (FST H) /\
+    ghost_inv_at (DF H) lo d bc cx (EB ee v) Gf tnf z /\
+    ret_pc_ok bc sb0 z /\ return_buf_frame d bc sb0 z /\
+    return_buf_sep d bc (EB ee v) z /\ Fr bc (EB ee v) z Gf tnf /\
+    ~z.vs_halted /\ z.vs_current_bb = sb0.cs_current_bb /\
+    z.vs_inst_idx = LENGTH sb0.cs_current_insts /\
+    lookup_var idx z = SOME (n2w j) /\ FLOOKUP Gf idx = NONE /\
+    op_taint tnf (Var idx) = {} /\ lookup_var p z = SOME dst /\
+    eval_operand lvo z = SOME (n2w len) /\ op_prov Gf lvo = NONE /\
+    op_taint tnf lvo = {} /\ allocas_from lo z /\
+    FLOOKUP z.vs_allocas inst.inst_id = SOME (w2n dst,nb) /\
+    ptr_covers Gf tnf p z nb /\
+    !aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP z.vs_allocas aid = SOME b` >>
+  qpat_abbrev_tac `n = type_slot_size tyv` >> suspend "entry"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[entry]:
   strip_tac >>
-  rename1 `body_for_full_ok cx tyv id stmts vs` >>
+  rename1 `body_for_full_ok_mods mods exps cx tyv id stmts vs` >>
   qabbrev_tac `H0 = storage_trace_horizon ei.storage_trace` >>
   `valid_horizon cx st0 H0 ei.storage_trace` by
     fs[Abbr `H0`, storage_trace_domain_def] >>
@@ -1633,28 +1624,24 @@ Resume for_storage_observed_head_from_prefix[entry]:
      disch_then (qspec_then `id` (qx_choose_then `v` strip_assume_tac)) >>
      qexists `v` >> simp[Abbr `EB`]) >>
   conj_tac >- (qexists `v` >> first_assum ACCEPT_TAC) >>
-  `body_stmts_full_ok cx stmts` by suspend "activate" >>
+  `body_stmts_full_ok_mods mods exps cx stmts` by suspend "activate" >>
   `gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit incr))
      (EB (ei with gas_obs:=[]) v)` by suspend "body_gas" >>
   suspend "execute"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[activate]:
   reverse (Cases_on `k = 0`)
   >- (qpat_assum `k <> 0 ==> _` irule >> first_assum ACCEPT_TAC) >>
   `a::rs = vs` by
     (qpat_assum `a::rs = DROP k vs` mp_tac >> simp[]) >>
-  qpat_assum `body_for_full_ok _ _ _ _ _`
-    (MATCH_MP_TAC o REWRITE_RULE [body_for_full_ok_def]) >>
+  qpat_assum `body_for_full_ok_mods _ _ _ _ _ _ _`
+    (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
   qpat_assum `a::rs = vs` (SUBST1_TAC o SYM) >>
   qexistsl [`ei`,`v`,`ei`] >> rewrite_tac [NOT_CONS_NIL, HD] >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[body_gas]:
   simp[Abbr `EB`] >>
   irule forConsBodyGasTheory.captured_storage_body_admissible >>
@@ -1663,11 +1650,8 @@ Resume for_storage_observed_head_from_prefix[body_gas]:
   conj_tac >- simp[] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   first_assum ACCEPT_TAC
-
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[execute]:
   `ptr_covers Gu tnu p u (32*n)` by
     (irule reasonCopySourcePtrTheory.ptr_covers_mono >> qexists `nb` >> simp[]) >>
@@ -1708,9 +1692,7 @@ Resume for_storage_observed_head_from_prefix[execute]:
        Entry H (ei with gas_obs := []) v k z Gf tnf` by suspend "register" >>
   suspend "finish"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[copy_value]:
   `ptr_vv_ok cx typ (PlaceR (StoragePlace tr addr tyv))
       (LocatedValue typ (mk_ptr (Var ep) (slot_loc tr))) ei Gu tnu u` by
@@ -1731,9 +1713,7 @@ Resume for_storage_observed_head_from_prefix[copy_value]:
      simp[NoAsms]) >>
   qpat_assum `v = vv` SUBST1_TAC >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[copy_scalars]:
   `slot_copy_external sa (Var idx) /\ slot_copy_external sa lvo` by
     (conj_tac >- (irule slot_copy_not_fresh_external >> first_assum ACCEPT_TAC) >>
@@ -1755,9 +1735,7 @@ Resume for_storage_observed_head_from_prefix[copy_scalars]:
        (qspec_then `Var idx` mp_tac) >> simp[eval_operand_def]) >>
   simp[] >> Cases_on `lvo` >> gvs[op_prov_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[register]:
   qx_gen_tac `H` >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> storage_place_observed _ _ /\ _`
@@ -1769,7 +1747,7 @@ Resume for_storage_observed_head_from_prefix[register]:
   qmatch_goalsub_abbrev_tac `Entry H er v k z Gf tnf` >>
   `return_buf_sep d c0 er u /\ stmt_state_rel H ctx func c0 cx er u /\
    ghost_inv_at (DF H) lo d c0 cx er Gu tnu u /\
-   expr_sim_inv c0 cx env er /\ storage_well_formed_on cx er (FST H) /\
+   expr_sim_inv_mods mods c0 cx env er /\ storage_well_formed_on cx er (FST H) /\
    Fr c0 er u Gu tnu /\ lookup_scopes id er.scopes = NONE` by suspend "register_obs" >>
   `not_local_ptr bc (FEMPTY::er.scopes) p` by
     (qpat_assum `!scs. lookup_scopes id scs = NONE ==> _` irule >> simp[]) >>
@@ -1801,9 +1779,7 @@ Resume for_storage_observed_head_from_prefix[register]:
     simp[Q.SPECL [`w2n (dst:256 word)`,`nb`] arithmeticTheory.ADD_COMM])) >>
   simp[Abbr `Entry`, Abbr `EB`]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[register_obs]:
   rpt conj_tac
   >- simp[Abbr `er`, return_buf_sep_gas_obs]
@@ -1811,7 +1787,7 @@ Resume for_storage_observed_head_from_prefix[register_obs]:
   >- (qpat_assum `ghost_inv_at (DF H) lo d c0 cx ei Gu tnu u` mp_tac >>
       simp[NoAsms, Abbr `er`, ghost_inv_at_def] >>
       POP_ASSUM_LIST (K (metis_tac[])))
-  >- simp[Abbr `er`]
+  >- simp[Abbr `er`, bodyAppendLocalSourceTheory.expr_sim_inv_mods_update_gas_obs]
   >- (qpat_assum `storage_well_formed_on cx ei (FST H)` mp_tac >>
       simp[NoAsms, Abbr `er`, vyperStorageFootprintTheory.storage_well_formed_on_def,
            stmtSimAppendStorageComposeTheory.get_storage_gas_obs])
@@ -1820,11 +1796,9 @@ Resume for_storage_observed_head_from_prefix[register_obs]:
       POP_ASSUM_LIST (K (metis_tac[]))) >>
   simp[Abbr `er`]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_storage_observed_head_from_prefix[finish]:
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`Gf`,`EB ei v`,`INL ()`,`z`,`tnf`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -1841,8 +1815,5 @@ Resume for_storage_observed_head_from_prefix[finish]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> push_scope_with_var _ _ _ _ = _ /\ _`
     (qspec_then `H` mp_tac) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise for_storage_observed_head_from_prefix
-*)

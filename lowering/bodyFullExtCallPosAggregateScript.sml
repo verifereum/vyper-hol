@@ -15,7 +15,7 @@ Ancestors
   exprSimSend[qualified,ignore_grammar] abiBuiltinDispatchCorrect
   list[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodyCopyReadPhysicalTypeMods
 
 (* A stack result keeps its compiler tag when staged. The only forms
    with a narrowed physical type return a pointer or use the call's
@@ -160,42 +160,6 @@ QED
 (* The snapshot saves the read value, not the source place.  Retagging
    therefore retains the region/local value witness without retagging a
    memory path in the source store. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type ce e)` by
-    metis_tac[is_bytestring_word_type] >>
-  `(bind (eval_expr cx e) (read_result cx)) es = (INL v,ee)` by
-    simp[bind_def] >>
-  `?dst_tv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME dst_tv /\
-     value_has_type dst_tv v /\ val_wf dst_tv v` by
-    metis_tac[cj 3 abi_args_success_ready] >>
-  drule_all expr_body_pre_runtime_typed >> strip_tac >>
-  rename1 `evaluate_type (get_tenv cx) (expr_type e) = SOME src_tv` >>
-  rename1 `evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME dst_tv` >>
-  `value_has_type src_tv v` by metis_tac[] >>
-  `expr_val_at ce cx (expr_type e) sa sb ee v (vv_operand vv) s` by
-    (Cases_on `vv` >> gvs[vv_operand_def] >>
-     metis_tac[vv_at_def, vv_at_memory_val_at]) >>
-  `expr_val_rel cx (expr_type e) v (vv_operand vv) s` by
-    (Cases_on `vv` >> gvs[vv_operand_def, vv_holds_def, expr_val_rel_def] >> metis_tac[]) >>
-  `expr_val_at ce cx (lowered_value_type ce e) sa sb ee v (vv_operand vv) s /\
-   expr_val_rel cx (lowered_value_type ce e) v (vv_operand vv) s` by
-    metis_tac[abi_args_at_lowered_transport, abi_args_rel_lowered_transport] >>
-  gvs[ext_call_arg_value_def, vv_operand_def] >>
-  `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
-  (conj_tac >-
-     (simp[vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>
-  (conj_tac >-
-     (simp[vv_at_def] >>
-      qpat_assum `expr_val_at ce cx (lowered_value_type ce e) _ _ _ _ _ _`
-        (mp_tac o REWRITE_RULE [expr_val_at_def]) >> simp[])) >>
-  (conj_tac >-
-     (gvs[ptr_vv_ok_def, ptr_val_ok_def] >> metis_tac[snapshot_bytes_ptr_retag])) >>
-  gvs[vv_store_bound_def]
-QED
-*)
 Theorem snapshot_bytes_retag:
   expr_body_pre_mods mods ce cx env e es /\ post_value_type ce e = expr_type e /\
   is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
@@ -215,7 +179,44 @@ Theorem snapshot_bytes_retag:
   vv_store_bound cx (expr_type e) (lowered_value_type ce e) ee (Value v)
     (ext_call_arg_value (lowered_value_type ce e) vv) s
 Proof
-  cheat
+  strip_tac >>
+  `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type ce e)` by
+    metis_tac[is_bytestring_word_type] >>
+  `bind (eval_expr cx e) (read_result cx) es = (INL v,ee)` by
+    simp[bind_def] >>
+  drule_all copy_read_physical_type_mods >> simp[] >>
+  disch_then (qx_choose_then `sv` (qx_choose_then `dv` strip_assume_tac)) >>
+  `val_footprint sv v = val_footprint dv v` by
+    metis_tac[bytestring_val_footprint_eq] >>
+  `val_wf sv v /\ val_wf dv v` by
+    simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `!n k. local_val_at ce cx n k sv v ==> local_val_at ce cx n k dv v` by
+    (`?bt. sv = BaseTV bt` by metis_tac[bytestring_type_value] >>
+     `?bt. dv = BaseTV bt` by metis_tac[bytestring_type_value] >>
+     gvs[] >> metis_tac[local_val_at_base, arithmeticTheory.LESS_EQ_REFL]) >>
+  `expr_val_at ce cx (expr_type e) sa sb ee v (vv_operand vv) s` by
+    (gvs[vv_operand_def] >> metis_tac[vv_at_def, vv_at_memory_val_at]) >>
+  `expr_val_at ce cx (lowered_value_type ce e) sa sb ee v (vv_operand vv) s` by
+    (qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[expr_val_at_def] >> strip_tac >>
+     qexists `w` >> simp[] >> metis_tac[]) >>
+  `expr_val_rel cx (expr_type e) v (vv_operand vv) s` by
+    (gvs[vv_operand_def, vv_holds_def, expr_val_rel_def] >> metis_tac[]) >>
+  `expr_val_rel cx (lowered_value_type ce e) v (vv_operand vv) s` by
+    (qpat_x_assum `expr_val_rel _ _ _ _ _` mp_tac >>
+     simp[expr_val_rel_def] >> strip_tac >> qexists `w` >> simp[] >>
+     irule bytestring_val_in_memory_transfer >> simp[] >>
+     qexistsl [`expr_type e`, `lowered_value_type ce e`, `get_tenv cx`, `sv`] >> simp[]) >>
+  gvs[ext_call_arg_value_def, vv_operand_def] >>
+  `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
+  (conj_tac >- (simp[vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>
+  (conj_tac >-
+     (simp[vv_at_def] >>
+      qpat_assum `expr_val_at ce cx (lowered_value_type ce e) _ _ _ _ _ _`
+        (mp_tac o REWRITE_RULE [expr_val_at_def]) >> simp[])) >>
+  (conj_tac >-
+     (gvs[ptr_vv_ok_def, ptr_val_ok_def] >> metis_tac[snapshot_bytes_ptr_retag])) >>
+  gvs[vv_store_bound_def]
 QED
 
 Theorem extcall_horizon_gas[local]:

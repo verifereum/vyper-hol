@@ -2,6 +2,7 @@
 Theory bodyFullPredsMods
 Ancestors
   bodyCallSupport bodyFullPreds bodyFullPostsMods bodyFullShadowBodyInv bodyInvSplit bodySim
+  bodySingletonAllocationGuards
   exprSimHypsDefs exprSimMapDefs supportedStmts supportedProgram
   supportedExprTraverse allocLimits allocLimitsProps[qualified] placeTypingProps
   compileEnv exprLowering
@@ -337,50 +338,54 @@ Proof
   conj_tac >> gen_tac >> first_x_assum irule >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_stmt_full_ok_mods_singleton:
+  ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+  (body_stmt_full_ok_mods [(NONE,tops)] [] cx s <=>
+     body_stmt_full_ok cx s)
 Proof
   strip_tac >>
   qpat_assum `ALOOKUP cx.sources _ = SOME [(NONE,tops)]`
     (assume_tac o MATCH_MP body_inv_singleton) >>
   simp[body_stmt_full_ok_mods_def, body_stmt_full_ok_def,
        module_body_inv_def, ALOOKUP_def,
-       FORALL_OPTION, GSYM shadow_body_inv_split_def,
+       AllCaseEqs(), SF CONJ_ss, GSYM shadow_body_inv_split_def,
        GSYM AND_IMP_INTRO] >>
   once_rewrite_tac[contract_inv_singleton_guard] >>
   simp[expr_sim_inv_mods_singleton, frame_ret_ok_full_mods_singleton,
-       stmt_frag_full_mods_singleton]
-QED
-*)
-Theorem body_stmt_full_ok_mods_singleton:
-  ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-  (body_stmt_full_ok_mods [(NONE,tops)] [] cx s <=>
-     body_stmt_full_ok cx s)
-Proof
-  cheat
+       stmt_frag_full_mods_singleton] >>
+  eq_tac >> strip_tac >> rpt gen_tac >> rpt disch_tac
+  >- (`cenv.ce_modules = [(NONE,cx_tops cx)]` by simp[] >>
+      drule_all legacy_stmt_allocation_guards >> strip_tac >>
+      first_x_assum irule >> simp[] >> metis_tac[]) >>
+  first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_stmts_full_ok_mods_singleton:
+  ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+  (body_stmts_full_ok_mods [(NONE,tops)] [] cx ss <=>
+     body_stmts_full_ok cx ss)
 Proof
   strip_tac >>
-  qpat_assum `ALOOKUP cx.sources _ = SOME [(NONE,tops)]`
-    (assume_tac o MATCH_MP body_inv_singleton) >>
+  drule body_inv_singleton >> strip_tac >>
   simp[body_stmts_full_ok_mods_def, body_stmts_full_ok_def,
        module_body_inv_def, ALOOKUP_def,
        FORALL_OPTION, GSYM shadow_body_inv_split_def,
        GSYM AND_IMP_INTRO] >>
   once_rewrite_tac[contract_inv_singleton_guard] >>
   simp[expr_sim_inv_mods_singleton, frame_ret_ok_full_mods_singleton,
-       stmt_frag_full_mods_singleton]
-QED
-*)
-Theorem body_stmts_full_ok_mods_singleton:
-  ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-  (body_stmts_full_ok_mods [(NONE,tops)] [] cx ss <=>
-     body_stmts_full_ok cx ss)
-Proof
-  cheat
+       stmt_frag_full_mods_singleton] >>
+  ntac 2 (AP_TERM_TAC >> ABS_TAC) >> BINOP_TAC >>
+  rpt (AP_TERM_TAC >> ABS_TAC) >>
+  eq_tac >> disch_tac >> rpt disch_tac >>
+  `~supported_stmts_expr_exists (unallocated_bare_global_root cenv env) ss` by
+    (irule singleton_stmts_no_unallocated_globals >> simp[] >>
+     qexistsl [`cx`, `es`] >> simp[]) >>
+  `!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+             (vyperSubscriptOverlap$accesses_stmts ss) ==>
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)` by
+    (rpt strip_tac >> drule_all expr_sim_inv_assignable_global_allocated >> simp[]) >>
+  qpat_x_assum `contract_inv _ _ _ _ _ ==> _` mp_tac >> simp[]
 QED
 
 Theorem body_results_full_ok_mods_singleton:

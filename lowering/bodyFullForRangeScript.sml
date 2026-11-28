@@ -1130,43 +1130,6 @@ Proof
 QED
 
 (* Store while the loop id is inactive; only then expose its live scope. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> pure_rewrite_tac [LET_THM] >>
-  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
-  `!name off nb. local_region cenv e.scopes b name off nb ==>
-      off + nb <= w2n w \/ w2n w + 32 <= off` by
-    (rpt strip_tac >>
-     `regions_disjoint (w2n w) sz off nb` by
-       (irule local_ptrs_rel_alloca_disjoint >>
-        qexistsl_tac [`cenv`, `func`, `ainst`, `name`, `p`, `e.scopes`, `b`] >>
-        simp[]) >> fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  fs[compile_env_component_equality] >>
-  conj_tac >- suspend "declare" >>
-  `ghost_inv_at D lo d cenv cx e G
-     (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
-     (mstore (w2n w) (i2w z) b)` by
-    (irule ghost_inv_at_mstore_clean >> simp[] >>
-     conj_tac >- (rpt strip_tac >> first_x_assum drule >> decide_tac) >>
-     conj_tac >- (qexists_tac `func` >> simp[]) >>
-     qexists_tac `tn` >> simp[]) >>
-  `return_buf_ptr d bc G
-      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
-      (mstore (w2n w) (i2w z) b) =
-   return_buf_ptr d cenv G
-      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
-      (mstore (w2n w) (i2w z) b)` by
-    (Cases_on `d` >- simp[return_buf_ptr_def] >>
-     PairCases_on `x` >> simp[return_buf_ptr_def]) >>
-  fs[ghost_inv_at_def] >>
-  simp[ghost_inv_at_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `name = id` >- suspend "new_local" >>
-  gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
-  first_x_assum irule >> simp[] >> qexists_tac `name` >> simp[]
-QED
-*)
 Theorem range_entry_store_scope:
   !H ctx func cenv cx e b D lo d G tn id bc p sz w ainst tyv z.
     stmt_state_rel H ctx func cenv cx e b /\
@@ -1199,46 +1162,67 @@ Theorem range_entry_store_scope:
       (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
       (mstore (w2n w) (i2w z) b)
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume range_entry_store_scope[declare]:
-  `stmt_state_rel H ctx func bc cx (e with scopes := FEMPTY :: e.scopes) b` by
-    (simp[stmt_state_rel_push_scope] >> irule stmt_state_rel_cenv_cong >>
-     qexists_tac `cenv` >> simp[] >> rpt strip_tac >>
-     Cases_on `n = id` >> gvs[]) >>
-  qpat_x_assum `stmt_state_rel _ _ _ bc _ (_ with scopes := _) _`
-    (mp_then Any mp_tac stmt_state_rel_declare_store) >>
-  disch_then (irule o SRULE []) >>
-  simp[lookup_scopes_def] >>
-  conj_tac >- (qexists_tac `ainst` >> simp[]) >>
-  simp[GSYM val_to_w256_def, word_value_memory_rel, word_value_def]
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume range_entry_store_scope[new_local]:
-  gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
-  conj_tac
-  >- gvs[ptr_covers_def, op_taint_def, lookup_var_def, mstore_def] >>
   rpt gen_tac >> strip_tac >>
-  `mem_bytes_at (w2n w) 32 mem =
-   mem_bytes_at (w2n w) 32 (mstore (w2n w) (i2w z) b).vs_memory` by
-    (irule clean_memory_window >>
-     qexists_tac `tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32}` >>
-     simp[]) >>
-  irule val_in_memory_mem_agree >> simp[] >>
-  qexistsl_tac [`32`, `(mstore (w2n w) (i2w z) b).vs_memory`] >>
-  simp[valueEncodingDefsTheory.val_in_memory_def, mstore_mem_word_at_same,
-       val_to_w256_def]
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
+  `!name off nb. local_region cenv e.scopes b name off nb ==>
+      off + nb <= w2n w \/ w2n w + 32 <= off` by
+    (rpt strip_tac >>
+     `regions_disjoint (w2n w) sz off nb` by
+       (irule local_ptrs_rel_alloca_disjoint >>
+        qexistsl_tac [`cenv`, `func`, `ainst`, `name`, `p`, `e.scopes`, `b`] >>
+        simp[]) >> fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  fs[compile_env_component_equality] >>
+  conj_tac >-
+    (`stmt_state_rel H ctx func bc cx (e with scopes := FEMPTY :: e.scopes) b` by
+      (simp[stmt_state_rel_push_scope] >> irule stmt_state_rel_cenv_cong >>
+       qexists_tac `cenv` >> simp[] >> rpt strip_tac >>
+       Cases_on `n = id` >> gvs[]) >>
+     qpat_x_assum `stmt_state_rel _ _ _ bc _ (_ with scopes := _) _`
+       (mp_then Any mp_tac stmt_state_rel_declare_store) >>
+     disch_then (irule o SRULE []) >>
+     simp[lookup_scopes_def] >>
+     conj_tac >- (qexists_tac `ainst` >> simp[]) >>
+     simp[GSYM val_to_w256_def, word_value_memory_rel, word_value_def]) >>
+  `ghost_inv_at D lo d cenv cx e G
+     (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
+     (mstore (w2n w) (i2w z) b)` by
+    (irule ghost_inv_at_mstore_clean >> simp[] >>
+     conj_tac >- (rpt strip_tac >> first_x_assum drule >> decide_tac) >>
+     conj_tac >- (qexists_tac `func` >> simp[]) >>
+     qexists_tac `tn` >> simp[]) >>
+  `return_buf_ptr d bc G
+      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
+      (mstore (w2n w) (i2w z) b) =
+   return_buf_ptr d cenv G
+      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
+      (mstore (w2n w) (i2w z) b)` by
+    (Cases_on `d` >- simp[return_buf_ptr_def] >>
+     PairCases_on `x` >> simp[return_buf_ptr_def]) >>
+  qpat_x_assum `ghost_inv_at _ _ _ cenv _ _ _ _ (mstore _ _ _)`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  SIMP_TAC pure_ss [ghost_inv_at_def, vyperStateTheory.evaluation_state_accessors] >>
+  reverse conj_tac
+  >- (simp[] >> simp[imm_section_dead_mods_def] >>
+      qpat_assum `!i. _ ==> imm_section_dead_mods cenv _ i`
+        (mp_tac o REWRITE_RULE [imm_section_dead_mods_def]) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `name = id` >-
+    (gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
+     conj_tac
+     >- gvs[ptr_covers_def, op_taint_def, lookup_var_def, mstore_def] >>
+     rpt gen_tac >> strip_tac >> gvs[] >>
+     `mem_bytes_at (w2n w) 32 mem =
+      mem_bytes_at (w2n w) 32 (mstore (w2n w) (i2w z) b).vs_memory` by
+       (irule clean_memory_window >>
+        qexists_tac `tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32}` >>
+        simp[]) >>
+     irule val_in_memory_mem_agree >> simp[] >>
+     qexistsl_tac [`32`, `(mstore (w2n w) (i2w z) b).vs_memory`] >>
+     simp[valueEncodingDefsTheory.val_in_memory_def, mstore_mem_word_at_same,
+          val_to_w256_def]) >>
+  gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
+  first_x_assum irule >> simp[] >> qexists_tac `name` >> simp[]
 QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise range_entry_store_scope
-*)
-
 (* ===== Initialization: virtual allocation cut ===== *)
 
 Theorem range_alloc_buffer_code:

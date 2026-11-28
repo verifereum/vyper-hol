@@ -19,7 +19,7 @@ Ancestors bodyFullShadowBodyInv
   bodySimFull gasShadow bodySim exprSimHypsDefs supportedStmts
   vyperInterpreter vyperTypeSystem vyperState vyperAST list
   vyperTypeContract vyperTypeConstantFold alist finite_map
-  constSubstMods[qualified] vyperSubscriptOverlap[qualified]
+  constSubstMods[qualified] vyperSubscriptOverlap[qualified] bodyConstFoldFrame
 
 val _ = Parse.hide "body";
 
@@ -72,54 +72,96 @@ Proof
   rpt conj_tac >> irule body_const_cells_agree_immutables >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_const_cells_agree_def] >>
-  qexistsl_tac [`roots`, `art`, `imms`, `A`] >> simp[] >>
-  metis_tac[const_subst_context_expr_frame]
-QED
-*)
 Theorem body_const_cells_agree_expr:
   body_const_cells_agree mods cx env st /\
   (well_typed_expr env e \/ IS_SOME (type_place_expr env e)) /\
   eval_expr cx e st = (res,st') ==>
   body_const_cells_agree mods cx env st'
 Proof
-  cheat
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN assume_tac)) >>
+  qpat_x_assum `body_const_cells_agree _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[body_const_cells_agree_def]) >>
+  `!addr src id. checked_frame_context cx mods art src id env ==>
+                 protected_cell_frame addr src id st st'` by
+    (rpt strip_tac >>
+     metis_tac[cj 5 checked_protected_cell_frame_mutual_aux,
+               optionTheory.IS_SOME_EXISTS]) >>
+  pure_once_rewrite_tac[body_const_cells_agree_def] >>
+  qexistsl [`roots`,`art`,
+    `case ALOOKUP st'.immutables cx.txn.target of NONE => empty_immutables | SOME m => m`] >>
+  asm_rewrite_tac[] >> conj_tac
+  >- (`!src id. declared_constant mods src id ==>
+                protected_cell_frame cx.txn.target src id st st'` by
+        (rpt strip_tac >>
+         `checked_frame_context cx mods art src id env` by
+           (simp[checked_frame_context_def] >> metis_tac[]) >>
+         simp[]) >>
+      rpt gen_tac >> disch_tac >> irule checked_constant_folds_declared_frame >> simp[] >>
+      conj_tac
+      >- (qexists `st` >>
+          qpat_assum `imms = _` (once_rewrite_tac o single o SYM) >>
+          asm_rewrite_tac[]) >>
+      qexistsl [`art`,`cx.layouts`,`cx.in_deploy`] >> simp[]) >>
+  irule protected_cell_frame_cells_agree >>
+  qexists `st` >> simp[] >>
+  rpt strip_tac >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_const_cells_agree_def] >>
-  qexistsl_tac [`roots`, `art`, `imms`, `A`] >> simp[] >>
-  metis_tac[const_subst_context_exprs_frame]
-QED
-*)
 Theorem body_const_cells_agree_exprs:
   body_const_cells_agree mods cx env st /\
   well_typed_exprs env es /\ eval_exprs cx es st = (res,st') ==>
   body_const_cells_agree mods cx env st'
 Proof
-  cheat
+  simp[body_const_cells_agree_def] >>
+  disch_then (CONJUNCTS_THEN2
+    (qx_choose_then `roots` (qx_choose_then `art` strip_assume_tac))
+    strip_assume_tac) >>
+  `!addr src id. checked_frame_context cx mods art src id env ==>
+    protected_cell_frame addr src id st st'` by
+    (rpt strip_tac >>
+     drule_all checked_eval_exprs_protected_cell_frame >>
+     simp[state_rel_frame_result] >> disch_then drule >> simp[]) >>
+  `const_cells_agree roots st'` by
+    (irule protected_cell_frame_cells_agree >> qexists `st` >> simp[] >>
+     metis_tac[]) >>
+  qexistsl [`roots`,`art`] >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> irule checked_constant_folds_frame >>
+      simp[] >> qexistsl [`env`,`st`] >> simp[]) >>
+  rpt strip_tac >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_const_cells_agree_def] >>
-  qexistsl_tac [`roots`, `art`, `imms`, `A`] >> simp[] >>
-  metis_tac[const_subst_context_base_frame]
-QED
-*)
 Theorem body_const_cells_agree_base:
   body_const_cells_agree mods cx env st /\
   IS_SOME (type_place_target env bt) /\
   eval_base_place cx bt st = (res,st') ==>
   body_const_cells_agree mods cx env st'
 Proof
-  cheat
+  strip_tac >>
+  `!a addr src id. checked_frame_context cx mods a src id env ==>
+     protected_cell_frame addr src id st st'` by
+    (rpt strip_tac >> drule_all checked_eval_base_place_protected_cell_frame >>
+     simp[state_rel_frame_result] >> disch_then drule >> simp[]) >>
+  qpat_x_assum `body_const_cells_agree _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+  pure_once_rewrite_tac [body_const_cells_agree_def] >>
+  qexistsl [`roots`, `art`, `case ALOOKUP st'.immutables cx.txn.target of
+                      NONE => empty_immutables | SOME cells => cells`] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!src tops. MEM (src,tops) mods ==> _` drule >>
+      disch_then (qx_choose_then `A` strip_assume_tac) >>
+      qexists `A` >> irule checked_constant_folds_protected >>
+      qpat_assum `constants_fold_module _ _ _ _ _ = SOME _` (irule_at Any) >>
+      simp[] >> qexistsl [`st'`, `st`, `cx`, `art`] >> simp[] >>
+      rpt strip_tac >> first_x_assum irule >>
+      simp[checked_frame_context_def] >> metis_tac[]) >>
+  conj_tac >- (first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_tac >>
+      qpat_assum `!src id r. ALOOKUP _ (src,id) = SOME r ==> _` drule >> simp[]) >>
+  irule protected_cell_frame_cells_agree >> qexists `st` >>
+  simp[] >> metis_tac[]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -152,19 +194,6 @@ Proof
   metis_tac[body_const_cells_agree_expr, body_const_cells_agree_read]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_const_cells_agree_def] >>
-  qexistsl_tac [`roots`, `art`, `imms`, `A`] >> simp[] >>
-  irule protected_cell_frame_cells_agree >>
-  qexists_tac `st` >> simp[] >>
-  rpt strip_tac >>
-  qpat_assum `const_subst_context _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [const_subst_context_def]) >>
-  metis_tac[]
-QED
-*)
 Theorem body_const_cells_agree_frame[local]:
   body_const_cells_agree mods cx env st /\
   (!art addr src id.
@@ -172,7 +201,35 @@ Theorem body_const_cells_agree_frame[local]:
      protected_cell_frame addr src id st st') ==>
   body_const_cells_agree mods cx env st'
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `body_const_cells_agree _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+  qabbrev_tac `dst = case ALOOKUP st'.immutables cx.txn.target of
+                       NONE => empty_immutables | SOME m => m` >>
+  `!src id. declared_constant mods src id ==>
+    FLOOKUP (get_source_immutables src dst) id =
+    FLOOKUP (get_source_immutables src imms) id` by
+    (rpt strip_tac >>
+     `checked_frame_context cx mods art src id env` by
+       (simp[checked_frame_context_def] >> metis_tac[]) >>
+     `protected_cell_frame cx.txn.target src id st st'` by metis_tac[] >>
+     drule protected_cell_frame_account_lookup >> simp[Abbr `dst`]) >>
+  pure_once_rewrite_tac [body_const_cells_agree_def] >>
+  qexistsl [`roots`, `art`, `dst`] >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!src tops. MEM _ _ ==> ?A. _` drule >>
+      disch_then (qx_choose_then `A` strip_assume_tac) >>
+      qexists `A` >>
+      irule (INST_TYPE [alpha |-> ``:160 word``] checked_constant_fold_cells_frame) >>
+      conj_tac
+      >- (qexistsl [`cx.txn.target`, `art`, `cx.layouts`, `cx.in_deploy`] >> simp[]) >>
+      simp[] >> qexists `imms` >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac
+  >- (irule protected_cell_frame_cells_agree >>
+      qexists `st` >> simp[] >> rpt strip_tac >> metis_tac[]) >>
+  rpt strip_tac >> metis_tac[]
 QED
 
 Theorem body_const_cells_agree_target:
