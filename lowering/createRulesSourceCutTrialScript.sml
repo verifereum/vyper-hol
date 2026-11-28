@@ -404,3 +404,46 @@ Proof
   qpat_x_assum `inst = _` SUBST_ALL_TAC >>
   irule one_arg_assert_source_cut_memory >> metis_tac[]
 QED
+
+(* The clipped state at the issuing instruction supplies its own snapshot.
+   Only the issuing step is given the synthetic outcome. *)
+Theorem one_arg_assert_widened_request_cut:
+  raw_safe_rq_upto D 0 k ^ctx vs /\ raw_reachable vs ^ctx f inst s /\
+  LENGTH s.vs_requests = k /\ step_inst fuel ^ctx inst s = OK u /\
+  k < LENGTH u.vs_requests ==>
+  ?off cut rq post.
+    eval_operand (Var "%17") s = SOME off /\
+    cut = (s with vs_outcomes := []) /\
+    rq = venom_create_request cut 0w off 54w NONE /\
+    step_inst fuel ^ctx inst (cut with vs_outcomes := [failed_outcome rq]) =
+      OK (post with vs_inst_idx := cut.vs_inst_idx) /\
+    post.vs_inst_idx = SUC cut.vs_inst_idx /\
+    post.vs_outcomes = [] /\ post.vs_requests = cut.vs_requests ++ [rq] /\
+    active_inst ^func ^(List.nth (body_insts,23)) post /\
+    !g i t. frag_reachable ^ctx ^func post g i t ==> raw_mem_ok ^ctx g i t
+Proof
+  strip_tac >>
+  `f = ^func` by metis_tac[proxy_raw_single_function, EVAL ``(^ctx).ctx_functions``] >>
+  qpat_x_assum `f = _` SUBST_ALL_TAC >>
+  imp_res_tac raw_reachable_active >>
+  `LENGTH s.vs_requests < LENGTH u.vs_requests` by simp[] >>
+  drule_all proxy_request_is_create >> strip_tac >>
+  qpat_x_assum `inst = _` SUBST_ALL_TAC >>
+  drule one_arg_assert_failed_create_edge >> strip_tac >>
+  qabbrev_tac `cut = s with vs_outcomes := []` >>
+  qabbrev_tac `rq = venom_create_request cut 0w off 54w NONE` >>
+  `proxy_failed_successor rq cut = proxy_failed_successor rq s` by
+    simp[Abbr `cut`, proxy_failed_successor_def] >>
+  `step_inst fuel ^ctx ^(List.nth (body_insts,22))
+      (cut with vs_outcomes := [failed_outcome rq]) =
+    OK ((proxy_failed_successor rq cut) with vs_inst_idx := cut.vs_inst_idx)` by
+    (qpat_x_assum `!t. _ ==> _` (qspec_then `cut` mp_tac) >>
+     simp[Abbr `rq`, Abbr `cut`]) >>
+  `active_inst ^func ^(List.nth (body_insts,23)) (proxy_failed_successor rq s) /\
+    !g i t. frag_reachable ^ctx ^func (proxy_failed_successor rq s) g i t ==>
+      raw_mem_ok ^ctx g i t` by
+    (irule one_arg_assert_source_cut_memory >> metis_tac[]) >>
+  qexistsl [`off`, `cut`, `rq`, `proxy_failed_successor rq cut`] >>
+  asm_rewrite_tac[] >>
+  simp[Abbr `cut`, proxy_failed_successor_def, update_var_def]
+QED
