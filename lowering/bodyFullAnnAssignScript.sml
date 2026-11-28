@@ -140,72 +140,7 @@ fun annassign_rhs_sim_tac g =
    simp[]) g;
 
 (* A word local. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (AnnAssign id typ e))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
-  drule_all annassign_word_full_source >> strip_tac >>
-  drule_all_then strip_assume_tac bodySingletonCallSupportTheory.supported_singleton_expr_body_calls >>
-  rw[stmt_frag_full_def] >>
-  fs[stmt_env_def, declare_stmt_local_def, gas_shadow_stmt_def,
-     comp_bind_def, comp_ignore_bind_def, comp_return_def,
-     pairTheory.pair_case_thm] >>
-  Cases_on `declare_local cenv id (expr_type e) sa` >>
-  rename1 `declare_local _ _ _ sa = (decl_ce,r)` >>
-  Cases_on `declare_local (gas_shadow_env T cenv) id (expr_type e) shadow_sa` >>
-  rename1 `declare_local _ _ _ shadow_sa = (shadow_decl_ce,r')` >>
-  `shadow_decl_ce = gas_shadow_env T decl_ce /\ gas_shadow_state r r'` by
-    (mp_tac (Q.INST [`cenv` |-> `cenv`, `id` |-> `id`,
-       `ty` |-> `expr_type e`, `sd` |-> `T`]
-       (REWRITE_RULE [gasShadowCompileStmtBaseTheory.gas_shadow_compiles_env_def]
-         gasShadowCompileStmtBaseTheory.gas_shadow_compiles_env_declare_local)) >>
-     disch_then (qspecl_then [`sa`,`shadow_sa`] mp_tac) >> simp[]) >>
-  qpat_x_assum `shadow_decl_ce = _` SUBST_ALL_TAC >>
-  Cases_on `compile_stmt decl_ce lctx ret_ty (AnnAssign id (expr_type e) e) r` >>
-  Cases_on `compile_stmt (gas_shadow_env T decl_ce) lctx ret_ty
-              (AnnAssign id (expr_type e) (gas_shadow_expr e)) r'` >>
-  gvs[] >>
-  rename1 `declare_local _ _ _ sa = (rhs_ce,r)` >>
-  `FLOOKUP cenv.ce_vars id = NONE` by
-    (Cases_on `FLOOKUP cenv.ce_vars id` >> simp[] >>
-     fs[ce_locals_declared_def] >> metis_tac[]) >>
-  `body_stmt_safe tops (AnnAssign id (expr_type e) e)` by
-    metis_tac[supported_stmt_body_safe] >>
-  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      rhs_ce cx (expr_type e) e es` by
-    annassign_rhs_sim_tac >>
-  `lookup_scopes id es.scopes = NONE` by
-    (fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-         vyperTypeInvariantsTheory.env_scopes_consistent_def] >>
-     Cases_on `lookup_scopes id es.scopes` >> simp[] >>
-     qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
-       (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
-  `ctx_has_dalloca ctx ==>
-    (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-    (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s)` by
-    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
-  drule_all annassign_word_full_execution_sep >>
-  disch_then (qspec_then `RetQ` assume_tac) >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (fn outcome =>
-    qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
-      qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
-        mp_tac (MATCH_MP gas_outcome_full_return_buf_allocas
-          (LIST_CONJ [outcome,frame,sep]))))) >>
-  disch_then (fn th => irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-    irule_at Any th) >>
-  simp[] >> rpt strip_tac >> qexists_tac `ce` >> simp[] >>
-  conj_tac
-  >- first_assum (ACCEPT_TAC o MATCH_MP
-       bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-  first_assum ACCEPT_TAC
-QED
-*)
+
 Theorem body_annassign_word_full:
   !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
@@ -238,7 +173,72 @@ Theorem body_annassign_word_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `FLOOKUP cenv.ce_vars id = NONE` by
+    (irule declared_name_unbound >> metis_tac[]) >>
+  `well_typed_expr env e /\ assignable_type env.type_defs typ /\
+   expr_type e = typ /\ id NOTIN FDOM env.var_types` by
+    (gvs[type_stmt_annassign, AllCaseEqs()] >>
+     metis_tac[type_widens_to_word]) >>
+  drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >> strip_tac >>
+  `env.type_defs = get_tenv cx` by
+    metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
+    metis_tac[assignable_type_well_formed, well_formed_type_def,
+              optionTheory.IS_SOME_EXISTS] >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (first_x_assum irule >>
+     qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
+     simp[lift_option_type_def, return_def]) >>
+  `cenv.ce_alloca_locals` by metis_tac[bodyInvExecutionPropsTheory.contract_inv_alloca_locals] >>
+  `supported_expr tops e` by fs[supported_stmt_annassign] >>
+  `body_stmt_safe tops (AnnAssign id typ e)` by
+    metis_tac[supported_stmt_body_safe] >>
+  `lookup_scopes id es.scopes = NONE` by
+    (fs[env_consistent_def, env_scopes_consistent_def] >>
+     Cases_on `lookup_scopes id es.scopes` >> simp[] >>
+     qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
+       (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
+  rw[stmt_frag_full_def] >>
+  fs[stmt_env_def, declare_stmt_local_def, gas_shadow_stmt_def,
+     comp_bind_def, comp_ignore_bind_def, comp_return_def,
+     pairTheory.pair_case_thm] >>
+  Cases_on `declare_local cenv id (expr_type e) sa` >>
+  rename1 `declare_local _ _ _ sa = (decl_ce,r)` >>
+  Cases_on `declare_local (gas_shadow_env T cenv) id (expr_type e) shadow_sa` >>
+  rename1 `declare_local _ _ _ shadow_sa = (shadow_decl_ce,r')` >>
+  `shadow_decl_ce = gas_shadow_env T decl_ce /\ gas_shadow_state r r'` by
+    (mp_tac (Q.INST [`cenv` |-> `cenv`, `id` |-> `id`,
+       `ty` |-> `expr_type e`, `sd` |-> `T`]
+       (REWRITE_RULE [gasShadowCompileStmtBaseTheory.gas_shadow_compiles_env_def]
+         gasShadowCompileStmtBaseTheory.gas_shadow_compiles_env_declare_local)) >>
+     disch_then (qspecl_then [`sa`,`shadow_sa`] mp_tac) >> simp[]) >>
+  qpat_x_assum `shadow_decl_ce = _` SUBST_ALL_TAC >>
+  Cases_on `compile_stmt decl_ce lctx ret_ty (AnnAssign id (expr_type e) e) r` >>
+  Cases_on `compile_stmt (gas_shadow_env T decl_ce) lctx ret_ty
+              (AnnAssign id (expr_type e) (gas_shadow_expr e)) r'` >>
+  gvs[] >>
+  rename1 `declare_local _ _ _ sa = (rhs_ce,r)` >>
+  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
+  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      rhs_ce cx (expr_type e) e es` by
+    (qpat_assum `body_expr_full_ok_mods _ _ _ _`
+      (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func ce env ty es.
+                  _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+       (drule_all_then strip_assume_tac) >>
+     simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  `ctx_has_dalloca ctx ==>
+    (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+    (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s)` by
+    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
+  drule_all annassign_word_full_execution_sep >>
+  disch_then (qspec_then `RetQ` assume_tac) >>
+  drule_all gas_outcome_full_mods_return_buf_allocas >>
+  disch_then (fn th => irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+    irule_at Any th) >>
+  simp[] >> rpt strip_tac >> qexists_tac `ce` >> simp[] >>
+  metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]
 QED
 
 (* A memory local whose source is stored at its own layout. *)
