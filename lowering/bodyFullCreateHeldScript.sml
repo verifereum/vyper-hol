@@ -22,6 +22,8 @@ Ancestors
   bodyFullPreds bodyFullExprsListFacts bodyFullExprsSingleton
   exprListSplitProps[qualified,ignore_grammar]
   exprBodyPreProps bodyInvCodeProps[qualified,ignore_grammar]
+  bodyCopyReadPhysicalTypeMods[qualified] logArgumentTypeEval[qualified]
+  vyperTypeEvalCaseProofs[qualified]
   exprSimSend vyperLocalAccessFrame stateRelProj[qualified]
   exprLowering builtinCreate vyperInterpreter vyperCreate vyperTypeSystem
   vyperState vyperAST compileEnv
@@ -3442,42 +3444,6 @@ QED
 
 (* The physical rows and the source annotations yield the same ABI bytes.
    The bound here is for the physical allocation. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qabbrev_tac `tys = MAP (lowered_value_type ce) args` >>
-  qabbrev_tac `src = MAP expr_type args` >>
-  `?avs ats bytes.
-    vyper_to_abi_list (get_tenv cx) tys vs = SOME avs /\
-    ats = vyper_to_abi_types (get_tenv cx) tys /\
-    bytes = contractABI$enc (contractABI$Tuple ats) (contractABI$ListV avs) /\
-    build_ext_calldata (get_tenv cx) "" src vs =
-      SOME (function_selector "" (vyper_to_abi_types (get_tenv cx) src) ++ bytes) /\
-    LENGTH bytes <= abi_size_bound ce.ce_struct_fields (TupleT tys) /\
-    LIST_REL abi_encoder_layout_valid ats avs /\
-    LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
-                    abi_member_head_size at) (ZIP (vals,tys)) ats` by
-    (irule bodyFullExtCallDirectLayoutTheory.extcall_direct_args_layout >>
-     simp[Abbr `tys`, Abbr `src`] >> qx_gen_tac `i` >> strip_tac >> simp[EL_MAP] >>
-     `expr_body_pre ce cx env (EL i args) es` by fs[EVERY_EL] >>
-     drule exprSimHypsTheory.expr_body_pre_type_evaluates >>
-     simp[optionTheory.IS_SOME_EXISTS] >>
-     disch_then (qx_choose_then `ftv` assume_tac) >>
-     `i < LENGTH args` by decide_tac >>
-     qpat_assum `!i. i < LENGTH args ==> ?tv. _`
-       (qspec_then `i` (drule_then (qx_choose_then `tv` strip_assume_tac))) >>
-     qexistsl [`tv`,`ftv`] >> simp[] >>
-     metis_tac[exprSimHypsTheory.expr_body_pre_lowered_fits,
-               cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]) >>
-  qexistsl [`ats`,`avs`,`bytes`] >> fs[Abbr `tys`, Abbr `src`] >>
-  `TAKE (LENGTH vs) (MAP expr_type args) = MAP expr_type args` by simp[TAKE_LENGTH_ID_rwt] >>
-  qpat_x_assum `build_ext_calldata _ _ _ _ = SOME _` mp_tac >>
-  simp[vyperABITheory.build_ext_calldata_def, TAKE_LENGTH_ID_rwt,
-       encode_create_ctor_args_def] >>
-  Cases_on `vyper_to_abi_list (get_tenv cx) (MAP expr_type args) vs` >> simp[]
-QED
-*)
 Triviality create_encoded_rows_layout:
   EVERY (\e. expr_body_pre_mods mods ce cx env e es) args /\
   LENGTH args = LENGTH vs /\ LENGTH args = LENGTH (vals:vyper_value list) /\
@@ -3495,7 +3461,43 @@ Triviality create_encoded_rows_layout:
     LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
                          abi_member_head_size at) (ZIP (vals,MAP (lowered_value_type ce) args)) ats
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `tys = MAP (lowered_value_type ce) args` >>
+  qabbrev_tac `src = MAP expr_type args` >>
+  `?avs ats bytes.
+     vyper_to_abi_list (get_tenv cx) tys vs = SOME avs /\
+     ats = vyper_to_abi_types (get_tenv cx) tys /\
+     bytes = contractABI$enc (contractABI$Tuple ats) (contractABI$ListV avs) /\
+     build_ext_calldata (get_tenv cx) "" src vs =
+       SOME (function_selector "" (vyper_to_abi_types (get_tenv cx) src) ++ bytes) /\
+     LENGTH bytes <= abi_size_bound ce.ce_struct_fields (TupleT tys) /\
+     LIST_REL abi_encoder_layout_valid ats avs /\
+     LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
+                     abi_member_head_size at) (ZIP (vals,tys)) ats` by
+    (irule bodyFullExtCallDirectLayoutTheory.extcall_direct_args_layout >>
+     simp[Abbr `tys`, Abbr `src`] >> qx_gen_tac `i` >> strip_tac >> simp[EL_MAP] >>
+     `expr_body_pre_mods mods ce cx env (EL i args) es` by fs[EVERY_EL] >>
+     drule_then assume_tac expr_body_pre_mods_well_typed >>
+     drule_then assume_tac expr_body_pre_mods_inv >>
+     drule_then assume_tac expr_sim_inv_mods_env >>
+     drule_then assume_tac vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >>
+     `?ftv. evaluate_type (get_tenv cx) (expr_type (EL i args)) = SOME ftv` by
+       (drule_all logArgumentTypeEvalTheory.checked_expr_type_well_formed >>
+        simp[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+     drule_all bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >> strip_tac >>
+     `i < LENGTH args` by decide_tac >>
+     qpat_assum `!i. i < LENGTH args ==> ?tv. _`
+       (qspec_then `i` (drule_then (qx_choose_then `tv` strip_assume_tac))) >>
+     qexistsl [`tv`,`ftv`] >> simp[] >>
+     irule (cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >>
+     qexistsl [`lowered_value_type ce (EL i args)`,`get_tenv cx`,`tv`,
+               `expr_type (EL i args)`] >> simp[]) >>
+  qexistsl [`ats`,`avs`,`bytes`] >> fs[Abbr `tys`, Abbr `src`] >>
+  `TAKE (LENGTH vs) (MAP expr_type args) = MAP expr_type args` by simp[TAKE_LENGTH_ID_rwt] >>
+  qpat_x_assum `build_ext_calldata _ _ _ _ = SOME _` mp_tac >>
+  simp[vyperABITheory.build_ext_calldata_def, TAKE_LENGTH_ID_rwt,
+       encode_create_ctor_args_def] >>
+  Cases_on `vyper_to_abi_list (get_tenv cx) (MAP expr_type args) vs` >> simp[]
 QED
 
 (* Execute the final value-row encoder. se and s are at the end of
@@ -4230,44 +4232,6 @@ Finalise create_ctor_saved_row_suffix
 *)
 
 (* A copying snapshot carries its own allocation witness to the suffix. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `compile_expr _ _ e sa = _`
-    (mp_then Any mp_tac create_ctor_snapshot_retag) >> simp[] >>
-  disch_then (drule_then strip_assume_tac) >>
-  `~is_word_type (lowered_value_type cenv e)` by metis_tac[] >>
-  `?op. compile_materialize_vv cenv (lowered_value_type cenv e) vv sm = (op,ss) /\
-        compile_materialize_vv cenv (lowered_value_type cenv e) vv shm = (op,shs) /\
-        sv = LocatedValue (lowered_value_type cenv e) (mk_ptr op LocMemory)` by
-    (Cases_on `compile_materialize_vv cenv (lowered_value_type cenv e) vv sm` >>
-     Cases_on `compile_materialize_vv cenv (lowered_value_type cenv e) vv shm` >>
-     gvs[compile_snapshot_vv_def, comp_bind_def, comp_return_def, mk_ptr_def]) >>
-  `sa.cs_next_id <= sm.cs_next_id` by
-    (qpat_assum `compile_expr _ _ e sa = _`
-      (mp_then Any mp_tac exprSimUnwrapTheory.compile_expr_extends) >> simp[]) >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_initial_domain >>
-  simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
-       cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame,
-       vyperStorageTraceTheory.storage_trace_frame_read_result] >> disch_tac >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by
-    (`valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
-       fs[storage_trace_domain_def] >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac)) >>
-     drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-  irule_at Any bodyFullExtCallDefaultKeywordTheory.extcall_operand_materialized_full >>
-  qpat_assum `compile_materialize_vv _ _ _ sm = _` (irule_at Any) >>
-  qpat_assum `compile_materialize_vv _ _ _ shm = _` (irule_at Any) >>
-  qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
-  qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `gas_shadow_function _ _` (irule_at Any) >>
-  qpat_assum `return_buf_frame _ _ sa s0` (irule_at Any) >>
-  asm_simp_tac bool_ss [] >> suspend "post"
-QED
-*)
 Theorem create_ctor_materialized_head_outcome:
   body_const_cells_agree mods cx env es /\
   body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
@@ -4326,12 +4290,39 @@ Theorem create_ctor_materialized_head_outcome:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume create_ctor_materialized_head_outcome[post]:
-  qexists_tac `sh` >> simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `compile_expr _ _ e sa = _`
+    (mp_then Any mp_tac create_ctor_snapshot_retag) >> simp[] >>
+  disch_then (drule_then strip_assume_tac) >>
+  `~is_word_type (lowered_value_type cenv e)` by metis_tac[] >>
+  `?op. compile_materialize_vv cenv (lowered_value_type cenv e) vv sm = (op,ss) /\
+        compile_materialize_vv cenv (lowered_value_type cenv e) vv shm = (op,shs) /\
+        sv = LocatedValue (lowered_value_type cenv e) (mk_ptr op LocMemory)` by
+    (Cases_on `compile_materialize_vv cenv (lowered_value_type cenv e) vv sm` >>
+     Cases_on `compile_materialize_vv cenv (lowered_value_type cenv e) vv shm` >>
+     gvs[compile_snapshot_vv_def, comp_bind_def, comp_return_def, mk_ptr_def]) >>
+  `sa.cs_next_id <= sm.cs_next_id` by
+    (qpat_assum `compile_expr _ _ e sa = _`
+      (mp_then Any mp_tac exprSimUnwrapTheory.compile_expr_extends) >> simp[]) >>
+  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
+  simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
+       cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame,
+       vyperStorageTraceTheory.storage_trace_frame_read_result] >> disch_tac >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by
+    (`valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
+       fs[storage_trace_domain_def] >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac)) >>
+     drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  irule_at Any bodyFullExtCallDefaultKeywordTheory.extcall_operand_materialized_full >>
+  qpat_assum `compile_materialize_vv _ _ _ sm = _` (irule_at Any) >>
+  qpat_assum `compile_materialize_vv _ _ _ shm = _` (irule_at Any) >>
+  qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `gas_shadow_function _ _` (irule_at Any) >>
+  qpat_assum `return_buf_frame _ _ sa s0` (irule_at Any) >>
+  asm_simp_tac bool_ss [] >>
+  qexistsl [`tops`,`sh`,`exps`] >> simp[] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
   qexists_tac `v` >> simp[vv_location_def, vv_operand_def, mk_ptr_def] >>
@@ -4359,11 +4350,7 @@ Resume create_ctor_materialized_head_outcome[post]:
     (qspec_then `[]` (mp_then Any mp_tac stmtSimDefsTheory.eval_read_preserves_scopes_dom)) >>
   gvs[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise create_ctor_materialized_head_outcome
-*)
 
 (* All constructor heads use the same packet at the immediate-read cut.
    A private allocation is required only when a nonword snapshot copies. *)
@@ -8113,22 +8100,6 @@ QED
 Finalise create_rows_encoder_inputs
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all create_rows_encoder_inputs >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  drule expr_body_pre_static_facts >>
-  simp[alloc_limits_expr_def] >> strip_tac >>
-  `abi_size_bound ce.ce_struct_fields (TupleT (MAP expr_type ctor)) < 2**64` by
-    (qpat_assum `ext_call_alloc_ok _ _ _` mp_tac >>
-     Cases_on `salted` >> gvs[LENGTH_EQ_NUM_compute,ext_call_alloc_ok_def]) >>
-  drule dallocaBlueprintArgsTheory.create_ctor_args_abi_bound >> disch_tac >>
-  fs[] >> decide_tac
-QED
-*)
 Theorem blueprint_rows_encoder_inputs:
   expr_body_pre_mods mods ce cx env
     (Call ann (CreateTarget (CreateFromBlueprint F) salted rof ks)
@@ -8212,7 +8183,26 @@ Theorem blueprint_rows_encoder_inputs:
         | LocatedValue tag p => p.ptr_location = LocMemory) ==>
         ptr_buf_ok ce e (vv_operand saved) G t))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `abi_size_bound ce.ce_struct_fields (TupleT (MAP (lowered_value_type ce) ctor)) < 2**64` by
+    (`abi_size_bound ce.ce_struct_fields (TupleT (MAP expr_type ctor)) < 2**64` by
+      (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`
+         (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
+       qpat_assum `alloc_limits_expr _ (Call _ _ _ _)` mp_tac >>
+       Cases_on `salted` >>
+       gvs[LENGTH_EQ_NUM_compute, Once alloc_limits_expr_def, ext_call_alloc_ok_def]) >>
+     irule arithmeticTheory.LESS_EQ_LESS_TRANS >>
+     goal_assum (drule_at Any) >>
+     irule (cj 2 exprSimAbiEncodeArgsPhysicalCapacityTheory.abi_args_fits_size_bound) >>
+     simp[vyperTypeArgFitsTheory.arg_types_fit_LIST_REL, LIST_REL_EL_EQN, EL_MAP] >>
+     rpt strip_tac >>
+     qpat_assum `expr_sim_inv_mods mods ce cx env ee`
+       (mp_then Any irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods) >>
+     rename1 `well_typed_expr env (EL i ctor)` >>
+     qpat_x_assum `EVERY (\e. expr_body_pre_mods _ _ _ _ e ee) ctor`
+       (qspec_then `i` mp_tac o SIMP_RULE (srw_ss()) [EVERY_EL]) >>
+     simp[] >> disch_then (irule o MATCH_MP expr_body_pre_mods_well_typed)) >>
+  drule_all create_rows_encoder_inputs >> simp[]
 QED
 
 (* Start the encoder at the root of its registered buffer, before any
