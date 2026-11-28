@@ -495,7 +495,7 @@ Proof
   strip_tac >>
   qpat_x_assum `expr_sim_full_pre _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [expr_sim_full_pre_def]) >>
-  irule bool_chain_full_head >>
+  irule bool_chain_full_head_singleton >>
   qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
   qpat_assum `body_const_cells_agree [(NONE,tops)] cx env _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ (gas_shadow_expr e) _ = (op,shadow_sc)` (irule_at Any) >>

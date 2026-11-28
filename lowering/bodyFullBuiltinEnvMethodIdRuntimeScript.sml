@@ -99,7 +99,7 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
     st0 sa sm sb shadow_sa ss shadow_sb x op fixed s0 G0 tn0.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     expr_body_pre_mods mods cenv cx env (Builtin ann MethodId [e]) es /\
     method_id_literal e = NONE /\
     ann = BaseT (BytesT (if fixed then Fixed 4 else Dynamic 4)) /\

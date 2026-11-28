@@ -53,6 +53,7 @@ Ancestors exprSimSubscriptArrayLiveStorageSuffix[qualified,ignore_grammar] exprP
   forConsBodyGas
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified]
+  vyperSubscriptOverlap[qualified]
 Libs
   monadsyntax
 
@@ -457,7 +458,14 @@ Theorem for_storage_body_invoke_full:
     ce_locals_declared bc (extend_local env id typ F) /\
     locals_alloc_ok bc (extend_local env id typ F) /\
     type_stmts (extend_local env id typ F) ret_ty body = SOME env_b /\
-    stmts_exprs_ok bc body /\ call_evaluation_safe cx (int_calls_stmts body) /\
+    stmts_exprs_ok bc body /\
+    ~supported_stmts_expr_exists
+      (unallocated_bare_global_root bc (extend_local env id typ F)) body /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmts body) /\
+           IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmts body) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
       ret_ty /\ stmts_env bc (InLoop exit incr) ret_ty body sb0 = (bc1,sb1) /\
     stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt body)

@@ -1,6 +1,7 @@
 (* Static and compiler boundaries for the full Range body case. *)
 Theory bodyFullForRange
-Ancestors exprSimWordArgs[qualified,ignore_grammar] vyperLookup[qualified,ignore_grammar] vyperTypeEnvPreservation[qualified,ignore_grammar] vyperPlaceResultTyping[qualified,ignore_grammar]
+Ancestors
+  vyperSubscriptOverlap[qualified] exprSimWordArgs[qualified,ignore_grammar] vyperLookup[qualified,ignore_grammar] vyperTypeEnvPreservation[qualified,ignore_grammar] vyperPlaceResultTyping[qualified,ignore_grammar]
   bodyFullShadowBodyInv bodyInvSplit bodyInvExecutionProps bodyInvCodeProps forConsBodyGas[qualified,ignore_grammar]
   bodyFullPreds s1PrefixStmtFullApply[qualified,ignore_grammar]
   bodyFullForFacts bodySimDeclCases bodySim bodyExprPreFacts
@@ -2467,6 +2468,12 @@ Theorem range_full_body_entry:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (For id typ (Range e1 e2) bound body) = SOME env' /\
     stmt_exprs_ok cenv (For id typ (Range e1 e2) bound body) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (For id typ (Range e1 e2) bound body) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (For id typ (Range e1 e2) bound body)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
@@ -2601,6 +2608,12 @@ Theorem range_full_body_entry:
       (!target.
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
+      ~supported_stmts_expr_exists
+        (unallocated_bare_global_root bc (extend_local env id typ F)) body /\
+      (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                  (vyperSubscriptOverlap$accesses_stmts body) /\
+             IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+             IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
       frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
@@ -3238,6 +3251,11 @@ Resume range_full_body_entry[geometry]:
       (CONJUNCTS_THEN2 assume_tac
         (CONJUNCTS_THEN2 assume_tac
           (qx_choose_then `body_env'` assume_tac))))) >>
+  `bc.ce_module_vars = cenv.ce_module_vars` by
+    (qpat_assum `same_frame cenv bc`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE [same_frame_def]) >>
+     disch_then (mp_tac o AP_TERM ``\ce. ce.ce_module_vars``) >> simp[NoAsms]) >>
+  drule_all_then strip_assume_tac for_body_allocation_guards >>
   `bs0.cs_current_bb = body_lbl /\ bs0.cs_current_insts = sb0.cs_current_insts /\
    bs0.cs_next_var = sb0.cs_next_var` by simp[Abbr `bs0`] >>
   `sb.cs_next_var = bj.cs_next_var + 1` by
@@ -4879,6 +4897,12 @@ val range_full_round_statement = ``
       (!(target :type).
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
+      ~supported_stmts_expr_exists
+        (unallocated_bare_global_root bc (extend_local env id typ F)) body /\
+      (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                  (vyperSubscriptOverlap$accesses_stmts body) /\
+             IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+             IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
       frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
@@ -6026,6 +6050,12 @@ Theorem compile_for_range_frag_full:
   locals_alloc_ok cenv env /\
   type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env' /\
   stmt_exprs_ok cenv (For id typ (Range e1 e2) n body) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (For id typ (Range e1 e2) n body) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (For id typ (Range e1 e2) n body)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Range e1 e2) n body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx RetQ cenv ret_ty
