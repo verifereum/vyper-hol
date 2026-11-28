@@ -2566,39 +2566,6 @@ Proof
       exec_delegatecall_abort_iff]
 QED
 
-Theorem dft_swap_fail_class_revert_any[local]:
-  !op. (opcode_fail_class op = CanRevert ==> op = ASSERT) /\
-       (opcode_fail_class op = AnyFail ==> op = INVOKE)
-Proof
-  Cases >> simp[opcode_fail_class_def]
-QED
-
-(* A swap partner of an exceptionally halting RETURNDATACOPY, CREATE or
-   CREATE2 neither reverts nor invokes, and writes nothing they touch. *)
-Theorem dft_swap_exhalt_partner_class:
-  dft_gas_swap_pair x y /\
-  MEM x.inst_opcode [RETURNDATACOPY; CREATE; CREATE2] ==>
-  y.inst_opcode <> INVOKE /\ y.inst_opcode <> CODECOPY /\
-  ~dft_swap_runtime_error_opcode y.inst_opcode /\
-  (opcode_fail_class y.inst_opcode = NoFail \/
-   opcode_fail_class y.inst_opcode = CanExHalt)
-Proof
-  strip_tac >>
-  qpat_x_assum `MEM _ _` (strip_assume_tac o SIMP_RULE list_ss []) >>
-  `effects_independent x.inst_opcode y.inst_opcode /\
-   dft_abort_compatible x.inst_opcode y.inst_opcode` by
-    fs[dft_gas_swap_pair_def] >>
-  `y.inst_opcode <> INVOKE /\ y.inst_opcode <> ASSERT` by
-    (rpt strip_tac >>
-     gvs[dft_abort_compatible_def, dft_abort_kind_def]) >>
-  `y.inst_opcode <> CODECOPY /\ ~dft_swap_runtime_error_opcode y.inst_opcode` by
-    (simp[dft_swap_runtime_error_opcode_def] >> rpt strip_tac >>
-     gvs[effects_independent_def, read_effects_def, write_effects_def,
-         all_effects_def]) >>
-  simp[] >> Cases_on `opcode_fail_class y.inst_opcode` >> simp[] >>
-  metis_tac[dft_swap_fail_class_revert_any]
-QED
-
 Theorem dft_assert_total:
   inst_wf i /\ i.inst_opcode = ASSERT /\
   (!op. MEM op i.inst_operands ==> ?v. eval_operand op s = SOME v) ==>

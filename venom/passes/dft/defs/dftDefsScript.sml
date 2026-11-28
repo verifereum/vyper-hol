@@ -171,25 +171,21 @@ Definition is_fallible_def:
   is_fallible inst <=> opcode_fail_class inst.inst_opcode <> NoFail
 End
 
-(* DFT's own abort classes, for which instructions it may reorder: an
-   ASSERT reverts, ASSERT_UNREACHABLE and RETURNDATACOPY halt
-   exceptionally, and an INVOKE may end any way.  Unlike opcode_fail_class,
-   the state writes a static frame aborts (SSTORE, LOG, CALL, ...) and the
-   calls that abort when no outcome is left are none: those aborts are
-   ExHalt, and an output run may end any way where its input run halted
-   exceptionally (dead_result_rel). *)
+(* Abort classes for DFT scheduling, matching Vyper: ASSERT reverts,
+   ASSERT_UNREACHABLE and RETURNDATACOPY halt exceptionally, and INVOKE
+   may end any way. NoFail means that DFT adds no abort-order constraint
+   for the opcode. CREATE and CREATE2 can still halt exceptionally in
+   the execution semantics. *)
 Definition dft_abort_kind_def:
   dft_abort_kind ASSERT = CanRevert /\
   dft_abort_kind ASSERT_UNREACHABLE = CanExHalt /\
   dft_abort_kind RETURNDATACOPY = CanExHalt /\
-  dft_abort_kind CREATE = CanExHalt /\
-  dft_abort_kind CREATE2 = CanExHalt /\
   dft_abort_kind INVOKE = AnyFail /\
   dft_abort_kind _ = NoFail
 End
 
-(* Two instructions DFT may swap without changing how a run aborts: one
-   of them never aborts, or both abort the same way, other than any. *)
+(* Two opcodes need no abort-run edge between them if either is outside
+   the table or both belong to the same class other than AnyFail. *)
 Definition dft_abort_compatible_def:
   dft_abort_compatible op1 op2 <=>
     dft_abort_kind op1 = NoFail \/ dft_abort_kind op2 = NoFail \/
