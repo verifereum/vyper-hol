@@ -4,6 +4,7 @@ Ancestors
   forCapturedStorageContinue s1PrefixForCapturedStorageRound s1PrefixForRounds
   s1PrefixForStorage s1PrefixForHandlers s1PrefixPreds s1PrefixCompose
   s1PrefixFrame s1PrefixDefs stmtSimForRounds vyperInterpreter vyperState vyperStorageTrace
+  bodyFullForFacts[qualified] bodyInvCodeProps[qualified] exprSimHypsDefs[qualified]
 
 val _ = Parse.hide "body";
 
@@ -64,7 +65,7 @@ Proof
         (do v <- read_result cx a; push_scope_with_var id tyv v;
             finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
         (ei,s,G,tn)`]
-    for_captured_storage_continue_rounds_cut)) >>
+    for_captured_storage_continue_rounds_cut_singleton)) >>
   pure_rewrite_tac[boolTheory.FORALL_SIMP, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] >>
   (impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
@@ -124,6 +125,16 @@ QED
 (* Match the round contract against the actual captured head. *)
 Resume for_captured_storage_continue_prefix[round_prefix]:
   rpt gen_tac >> strip_tac >> disch_tac >>
+  qpat_assum `expr_body_pre c cx env e es`
+    (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
+  drule_all_then strip_assume_tac bodyFullForFactsTheory.singleton_for_allocation_guards >>
+  `bc.ce_module_vars = c.ce_module_vars` by
+    (qpat_assum `body_inv tops ctx c cx`
+       (assume_tac o CONJUNCT2 o MATCH_MP bodyInvCodePropsTheory.body_inv_module_locations) >>
+     qpat_assum `body_inv tops ctx bc cx`
+       (mp_tac o CONJUNCT2 o MATCH_MP bodyInvCodePropsTheory.body_inv_module_locations) >>
+     disch_then SUBST1_TAC >> first_assum (ACCEPT_TAC o SYM)) >>
+  drule_all_then strip_assume_tac bodyFullForFactsTheory.for_body_allocation_guards >>
   `cx_tops cx = tops` by
     (drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
      simp[gasContextTheory.cx_tops_def]) >>

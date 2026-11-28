@@ -13,29 +13,10 @@ Ancestors
   vyperTypeValues vyperTypeInvariants vyperTypeExprSoundness valueTypingMemoryProps
   compileEnv exprLowering stmtLowering vyperInterpreter vyperState
   vyperValue vyperAST finite_map list
-  bodyInvSplit[qualified]
+  bodyInvSplit[qualified] bodyCopyEqualRhsTypeMods internalReturnMemoryMem
+  exprBodyPreProps
 Libs monadsyntax
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_sim_inv ce cx env es` by fs[expr_body_pre_def] >>
-  `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
-    metis_tac[normalize_return_source_kinds] >>
-  `0 < type_memory_size stv` by metis_tac[normalize_return_source_positive] >>
-  `type_widens_to (get_tenv cx) (expr_type e) typ` by metis_tac[] >>
-  drule_all widening_memory_layout_bound >> strip_tac >>
-  simp[post_value_type_lowered] >> rpt gen_tac >> strip_tac >>
-  `expr_body_pre ce cx env e (es with gas_obs := gs)` by simp[] >>
-  `value_runtime_typed env (expr_type e) v /\ value_runtime_typed env typ v` by
-    metis_tac[memory_rhs_read_annotation_typed, memory_rhs_read_destination_typed] >>
-  `value_has_type stv v /\ value_has_type dtv v` by
-    gvs[value_runtime_typed_def] >>
-  simp[value_has_type_memory_wf] >>
-  metis_tac[normalize_nonbytes_footprint]
-QED
-*)
 Theorem annassign_other_typed_layout:
   expr_body_pre_mods mods ce cx env e es /\ env.type_defs = get_tenv cx /\
   type_widens_to env.type_defs (expr_type e) typ /\
@@ -57,7 +38,31 @@ Theorem annassign_other_typed_layout:
     val_wf stv v /\ val_wf dtv v /\
     val_footprint stv v = type_memory_size stv)
 Proof
-  cheat
+  strip_tac >>
+  `type_widens_to (get_tenv cx) (expr_type e) typ` by metis_tac[] >>
+  `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
+    metis_tac[normalize_return_source_kinds] >>
+  `0 < type_memory_size stv` by metis_tac[normalize_return_source_positive] >>
+  drule expr_body_pre_mods_inv >>
+  disch_then (strip_assume_tac o MATCH_MP expr_sim_inv_mods_memory_layout) >>
+  `type_memory_bytes ce (expr_type e) = type_memory_size stv /\
+   type_memory_bytes ce typ = type_memory_size dtv` by simp[] >>
+  `type_memory_bytes ce (expr_type e) <= type_memory_bytes ce typ` by
+    fs[vyperTypeSystemTheory.type_widens_to_def, arg_type_fits_memory_bytes_mono] >>
+  `type_memory_size stv <= type_memory_size dtv /\
+   type_memory_size stv < dimword (:256)` by
+    (fs[wordsTheory.dimword_def] >> decide_tac) >>
+  simp[post_value_type_lowered] >> rpt gen_tac >> strip_tac >>
+  `(expr_body_pre_mods mods ce cx env e (es with gas_obs := gs) <=>
+    expr_body_pre_mods mods ce cx env e es)` by
+    simp_tac (srw_ss()) [expr_body_pre_mods_def, expr_sim_inv_mods_def] >>
+  `expr_body_pre_mods mods ce cx env e (es with gas_obs := gs)` by metis_tac[] >>
+  `value_has_type stv v` by
+    (drule_all copy_equal_rhs_type_mods >> simp[]) >>
+  `value_has_type dtv v` by
+    (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
+  simp[value_has_type_memory_wf] >>
+  metis_tac[normalize_nonbytes_footprint]
 QED
 
 (* Adapt the actual nonbytes RHS, including a source in a live local, to

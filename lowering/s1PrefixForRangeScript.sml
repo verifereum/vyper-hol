@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullForRange. *)
 Theory s1PrefixForRange
 Ancestors
+  bodyFullForFacts[qualified]
   s1PrefixPreds bodyFullForRange s1PrefixDefs s1PrefixForRangeDriver
 
 val _ = Parse.hide "body";
@@ -9,6 +10,7 @@ val _ = Parse.hide "body";
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
   rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac bodyFullForFactsTheory.singleton_for_allocation_guards >>
   pure_once_rewrite_tac[stmt_frag_prefix_def] >> rpt gen_tac >> disch_tac >>
   irule range_frag_prefix_from_cons >>
   reverse (rpt conj_tac)

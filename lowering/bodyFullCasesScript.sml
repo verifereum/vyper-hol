@@ -8,7 +8,8 @@
  *)
 Theory bodyFullCases
 Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallSource
-  intCallResultsProps[qualified,ignore_grammar]
+  intCallResultsProps[qualified,ignore_grammar] constSubstMods finite_map[qualified]
+  whitelistCheckerDecls[qualified] vyperTypeInvariants[qualified] bodyFullPostsMods[qualified]
   bodyFullAssign bodyFullAssignTuple bodyFullAugAssign bodyFullAnnAssign
   bodyFullAppend bodyFullIfExp bodyFullAttribute
   bodyFullStmtsCons bodyFullFor bodyFullLog bodyFullRaiseReason
@@ -60,7 +61,7 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
   Cases_on `is_word_type typ`
   >- (irule body_annassign_word_full >> metis_tac[]) >>
   `0 < type_memory_bytes cenv typ` by
@@ -118,7 +119,7 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rpt strip_tac >> rewrite_tac[body_stmt_full_ok_def] >> rpt strip_tac >>
+  rpt strip_tac >> rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >> rpt strip_tac >>
   irule compile_assert_reason_frag_full >> metis_tac[]
 QED
 *)
@@ -143,11 +144,10 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   `struct_args_unique tops` by
-    (drule_then assume_tac body_inv_contract >>
-     drule_then assume_tac contract_inv_singleton_source_modules >>
-     metis_tac[]) >>
+    metis_tac[bodyInvSplitTheory.module_body_inv_def] >>
   Cases_on `?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
                     is_word_type ty`
   >- (gvs[] >> irule body_assign_local_word_full >> metis_tac[]) >>
@@ -177,6 +177,7 @@ Proof
   >- (gvs[] >> irule body_assign_toplevel_copy_full >> metis_tac[]) >>
   Cases_on `?nsid dty. t = TopLevelNameTarget nsid /\
                        supported_scalar_target tops nsid /\
+                       FLOOKUP env.bare_global_assignable nsid = NONE /\
                        type_place_target env t = SOME (Type dty) /\ is_word_type dty`
   >- (gvs[] >> irule body_assign_toplevel_word_full >> metis_tac[]) >>
   Cases_on `?id fld sid fty.
@@ -197,13 +198,13 @@ QED
 *)
 Theorem body_assign_case_full:
   !cx t e.
-    (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+    (!src tops. ALOOKUP mods src = SOME tops ==>
             struct_args_unique tops) /\
     (!s'' pv t' s'3' v t''.
        eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok_mods [(NONE,tops)] [] cx t) /\
-    body_expr_full_ok_mods [(NONE,tops)] [] cx e ==>
-    body_stmt_full_ok_mods [(NONE,tops)] [] cx (Assign (BaseTarget t) e)
+       body_base_target_full_ok_mods mods exps cx t) /\
+    body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (Assign (BaseTarget t) e)
 Proof
   cheat
 QED
@@ -212,7 +213,8 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   drule_all body_inv_stmt_const_name_free >> strip_tac >>
   Cases_on `EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs`
@@ -276,7 +278,8 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   Cases_on `?id. t = NameTarget id`
   >- (gvs[] >> irule body_augassign_local_full >> metis_tac[]) >>
   Cases_on `?nsid. t = TopLevelNameTarget nsid /\
@@ -709,10 +712,11 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rpt strip_tac >> rewrite_tac[body_stmt_full_ok_def] >> rpt strip_tac >>
-  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
-    (drule body_inv_contract >>
-     MATCH_ACCEPT_TAC contract_inv_singleton_source_modules) >>
+  rpt strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt strip_tac >>
+  `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   irule compile_for_frag_full >> metis_tac[]
 QED
 *)
@@ -724,15 +728,14 @@ Theorem body_for_case_full:
        (INL tyv,t) /\ eval_iterator cx it s'3' = (INL vs,t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods [(NONE,tops)] [] cx tyv id body vs) /\
+       body_for_full_ok_mods mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
        (INL tyv,t) ==>
-       body_iterator_full_ok_mods [(NONE,tops)] [] cx it) /\
-    (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-       stmt_loop_calls_ok [(NONE,tops)] (For id typ it n body)) ==>
-    body_stmt_full_ok_mods [(NONE,tops)] [] cx (For id typ it n body)
+       body_iterator_full_ok_mods mods exps cx it) /\
+    stmt_loop_calls_ok mods (For id typ it n body) ==>
+    body_stmt_full_ok_mods mods exps cx (For id typ it n body)
 Proof
   cheat
 QED
@@ -762,24 +765,6 @@ Proof
   ACCEPT_TAC bodyFullIfExpTheory.ifexp_expr_full_ok
 QED
 
-(* The frozen lifts still ask for a restricted Args rule. The concrete
-   rule is stronger: its header does not exclude msg.gas defaults. *)
-fun apply_case_lift lift =
-  mp_tac lift >>
-  (impl_tac >-
-    (rpt gen_tac >> strip_tac >>
-     qmatch_asmsub_rename_tac
-       `supported_exprs_exists expr_msg_gas_root (DROP _ defaults)` >>
-     MATCH_MP_TAC intcall_args_full >> qexists `defaults` >>
-     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  (impl_tac >- MATCH_ACCEPT_TAC intcall_callee_full_singleton) >>
-  disch_then (qspecl_then [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,
-                          `shadow_func`,`tops`,`cenv`,`cx`,`env`,`ty`,`v16`,
-                          `fn`,`es`,`v17`,`es'`,`mut`,`nr`,`args`,`ret`,`ss`,
-                          `rr`,`dflts`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC;
-
 Definition internal_defaults_const_names_def:
   internal_defaults_const_names tops <=>
     EXISTS (\top. case top of
@@ -789,62 +774,33 @@ Definition internal_defaults_const_names_def:
     | _ => F) tops
 End
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem typed_intcall_context_live[local]:
+  expr_body_pre_mods mods ce cx env (Call ann (IntCall (src,name)) args dflt) st ==>
+  context_function_live cx (src,name)
 Proof
-  rpt gen_tac >> strip_tac >>
-  ONCE_REWRITE_TAC[body_expr_full_ok_def] >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  drule_all body_intcall_source_selection >> strip_tac >>
-  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
-  `~MEM (src_id_opt,fn) cx.stk ==> body_exprs_full_ok cx es` by
-    (strip_tac >>
-     drule (Q.ISPEC `body_exprs_full_ok` intCallResultsPropsTheory.intcall_results_ih) >>
-     disch_then drule_all >>
-     simp[]) >>
-  `~MEM (src_id_opt,fn) cx.stk ==>
-     body_stmts_full_ok (cx with stk updated_by CONS (src_id_opt,fn))
-       (subst_consts_stmts (module_consts_env tops []) ss) /\
-     body_exprs_full_ok (cx with stk updated_by CONS (src_id_opt,fn))
-       (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
-         (subst_consts_exprs (module_consts_env tops []) dflts))` by
-    (strip_tac >>
-     qpat_assum `!ts mut nr args dflts ret ss. _ ==> _` drule_all >>
-     gvs[]) >>
-  `!s1 vs t1.
-     ~MEM (src_id_opt,fn) cx.stk /\ eval_exprs cx es s1 = (INL vs,t1) ==>
-     body_exprs_full_ok (cx with stk updated_by CONS (src_id_opt,fn))
-       (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
-         (subst_consts_exprs (module_consts_env tops []) dflts))` by metis_tac[] >>
-  `!s1 vs t1 sd dvs td penv rtv.
-       ~MEM (src_id_opt,fn) cx.stk /\
-       eval_exprs cx es s1 = (INL vs,t1) /\
-       eval_exprs (cx with stk updated_by CONS (src_id_opt,fn))
-         (DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts)
-         (sd with scopes := [FEMPTY]) = (INL dvs,td) /\
-       bind_arguments (get_tenv cx) args (vs ++ dvs) = SOME penv /\
-       evaluate_type (get_tenv cx) ret = SOME rtv /\
-       (nr ==> IS_SOME cx.nonreentrant_slot) /\
-       (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
-       body_stmts_full_ok (cx with stk updated_by CONS (src_id_opt,fn))
-         (subst_consts_stmts (module_consts_env tops []) ss)` by metis_tac[] >>
-  qpat_x_assum `src_id_opt = NONE` SUBST_ALL_TAC >>
-  conj_tac
-  >- apply_case_lift intcall_sim_full >>
-  apply_case_lift intcall_vv_full
+  strip_tac >>
+  fs[expr_body_pre_mods_def, expr_sim_inv_mods_def, vyperTypeInvariantsTheory.env_consistent_def,
+     vyperTypeInvariantsTheory.env_context_consistent_def] >>
+  drule (cj 1 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >>
+  simp[int_calls_expr_def, EVERY_APPEND] >> strip_tac >>
+  `?sig. FLOOKUP env.fn_sigs (src,name) = SOME sig` by simp[finite_mapTheory.FLOOKUP_DEF] >>
+  pop_assum strip_assume_tac >>
+  qpat_assum `fn_sigs_live _ _` (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
+  disch_then (qspecl_then [`(src,name)`, `sig`] mp_tac) >> simp[]
 QED
-*)
+
 Theorem body_intcall_case_full:
   !cx v16 src_id_opt fn es v17.
+    MEM (src_id_opt,fn) (linked_live_functions mods exps) /\
     (!ts mut nr args dflts ret ss.
        ~MEM (src_id_opt,fn) cx.stk /\
        get_module_code cx src_id_opt = SOME ts /\
        lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,ss) ==>
        body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
-         (subst_consts_stmts (module_consts_env (cx_tops cx) []) ss) /\
+         (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
        body_exprs_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
          (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
-           (subst_consts_exprs (module_consts_env (cx_tops cx) []) dflts))) /\
+           (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
     (!s'' x t s'3' ts t' s'4' tup t'' mut stup nr stup2 args sstup dflts sstup2
          ret body' s'5' x' t'3'.
        type_check (~MEM (src_id_opt,fn) cx.stk) "recursion" s'' = (INL x,t) /\
@@ -861,15 +817,58 @@ Theorem body_intcall_case_full:
        body_exprs_full_ok_mods mods exps cx es) ==>
     body_expr_full_ok_mods mods exps cx (Call v16 (IntCall (src_id_opt,fn)) es v17)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >> simp[] >>
+  map_every qx_gen_tac
+    [`DF`,`lo`,`d`,`PG`,`caller_src`,`caller_tops`,`ctx`,`shadow_ctx`,
+     `func`,`shadow_func`,`cenv`,`env`,`ty`,`st`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all body_intcall_source_selection_mods >> strip_tac >>
+  drule_then assume_tac typed_intcall_context_live >>
+  `nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot` by
+    (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
+     disch_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+     qpat_assum `!src tops vis mut nr rr name args dflts ret ss.
+       _ ==> function_mutability_ok _ _ _ _ _ _ /\ _`
+       (qspecl_then [`src_id_opt`,`callee_tops`,`vis`,`mut`,`nr`,`rr`,
+          `fn`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
+     simp[]) >>
+  `~MEM (src_id_opt,fn) cx.stk ==> body_exprs_full_ok_mods mods exps cx es` by
+    (strip_tac >>
+     drule (Q.ISPEC `body_exprs_full_ok_mods mods exps` intCallResultsPropsTheory.intcall_results_ih) >>
+     disch_then drule_all >> simp[]) >>
+  `~MEM (src_id_opt,fn) cx.stk ==>
+     body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
+       (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
+     body_exprs_full_ok_mods mods exps (cx with stk updated_by CONS (src_id_opt,fn))
+       (DROP (LENGTH dflts - (LENGTH args - LENGTH es))
+         (subst_consts_exprs_mods (consts_env_mods mods) dflts))` by
+    (strip_tac >>
+     qpat_assum `!ts mut nr args dflts ret ss. _ ==>
+         body_stmts_full_ok_mods _ _ _ _ /\ body_exprs_full_ok_mods _ _ _ _`
+       (qspecl_then [`callee_tops`,`mut`,`nr`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
+     simp[]) >>
+  let
+    fun apply_lift th =
+      qspecl_then [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`func`,`shadow_func`,
+         `mods`,`exps`,`caller_src`,`caller_tops`,`src_id_opt`,`callee_tops`,`vis`,`cenv`,`cx`,
+         `env`,`ty`,`v16`,`fn`,`es`,`v17`,`st`,`mut`,`nr`,`args`,`ret`,
+         `ss`,`rr`,`dflts`] mp_tac th >>
+      impl_tac >- (asm_simp_tac (srw_ss()) [] >> rpt strip_tac >> res_tac) >>
+      disch_then ACCEPT_TAC
+  in
+    conj_tac >- apply_lift intcall_sim_full >>
+    apply_lift intcall_vv_full
+  end
 QED
 
 (* Log, by bodyFullLog's joint fragment. *)
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
-  irule compile_log_frag_full >> metis_tac[]
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  irule compile_log_frag_full >> metis_tac[bodyInvSplitTheory.module_body_inv_def]
 QED
 *)
 Theorem body_log_case_full:
@@ -909,7 +908,7 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rpt strip_tac >> rewrite_tac[body_stmt_full_ok_def] >> rpt strip_tac >>
+  rpt strip_tac >> rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >> rpt strip_tac >>
   irule compile_raise_reason_frag_full >> metis_tac[]
 QED
 *)
@@ -1670,17 +1669,11 @@ Proof
   ACCEPT_TAC bodyFullCtrlCasesTheory.stmts_cons_full_ok
 QED
 
-(* The empty list, by stmtSimZero's joint fragment. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_stmts_full_ok_def, stmt_frag_nil_full]
-QED
-*)
 Theorem body_stmts_nil_case_full:
   !cx. body_stmts_full_ok_mods mods exps cx []
 Proof
-  cheat
+  simp[bodyFullPredsModsTheory.body_stmts_full_ok_mods_def,
+       bodyFullPostsModsTheory.stmt_frag_full_mods_widened, stmt_frag_nil_full]
 QED
 
 Theorem body_structlit_case_full:

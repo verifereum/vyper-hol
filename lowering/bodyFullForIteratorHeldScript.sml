@@ -1,5 +1,6 @@
 Theory bodyFullForIteratorHeld
 Ancestors
+  vyperSubscriptOverlap[qualified]
   contractInvContextProps
   bodyFullForArrayBranch forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
@@ -33,7 +34,7 @@ Proof
     (qpat_assum `em with gas_obs := [] = em` (fn eq =>
        qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
        simp[NoAsms,eq])) >>
-  `expr_body_pre cenv cx env e (es with gas_obs := obs)` by simp[] >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := obs)` by simp[] >>
   drule_at_then (Pat `eval_expr _ _ _ = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>
   disch_then (qx_choose_then `elem` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 mp_tac kall_tac))) >>
@@ -47,8 +48,6 @@ QED
 Theorem compile_for_storage_subplace_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-    ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-               supported_storage_value tops nid (ArrayT typ bd)) /\
     (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -65,25 +64,33 @@ Theorem compile_for_storage_subplace_array_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (For id typ (Array e) n body) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (For id typ (Array e) n body) ==>
-       occurs_abi_decode_target target tops) /\
-    stmt_loop_calls_ok [(NONE,tops)] (For id typ (Array e) n body) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    stmt_loop_calls_ok mods (For id typ (Array e) n body) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (For id typ (Array e) n body) = SOME env' /\
-    ~supported_expr_exists (const_name_root cx) e /\
+    ~supported_expr_exists (const_name_root_mods mods) e /\
     stmt_exprs_ok cenv (For id typ (Array e) n body) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (For id typ (Array e) n body) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (For id typ (Array e) n body)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n body)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?ty nid. e = TopLevelName ty nid) /\
-    (?tgt nid. loop_iterator_place e = SOME tgt /\
-       target_root tgt = TopLevelNameTarget nid /\
-       ((?vis kind ty slot.
-          supported_variable_decl tops nid = SOME (vis,kind,ty,SOME slot) /\
-          (kind = Storage \/ kind = Transient)) \/
-        (?vis transient kt vt slot.
-          supported_hashmap_decl tops nid = SOME (vis,transient,kt,vt,SOME slot)))) ==>
+    (?tgt src name ts. loop_iterator_place e = SOME tgt /\
+       target_root tgt = TopLevelNameTarget (src,name) /\
+       ALOOKUP mods src = SOME ts /\
+       ((?tr ty slot.
+           find_var_decl_by_name name ts = SOME (StorageVarDecl tr ty,name) /\
+           lookup_var_slot_from_layout cx tr src name = SOME slot) \/
+        (?tr kt vt slot.
+           find_var_decl_by_name name ts = SOME (HashMapVarDecl tr kt vt,name) /\
+           lookup_var_slot_from_layout cx tr src name = SOME slot))) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
@@ -125,7 +132,7 @@ QED
 (* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_storage_subplace_array_frag_full[storage]:
   qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
-  irule forCapturedStorageContinueTheory.for_captured_storage_continue_full >>
+  irule forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qexists `obs` >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -187,21 +194,21 @@ Proof
 QED
 *)
 Theorem selected_array_code_frame:
-  !body. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\
+  !body. ALOOKUP cx.sources cx.txn.target = SOME mods /\
   loop_iterator_place e = SOME tgt /\
   vyperTypeSystem$place_access tgt [] = (TopLevelNameTarget (src,name),attrs) /\
   vyperTypeSystem$iterator_unmodified (Array e) body /\
-  stmt_loop_calls_ok [(NONE,tops)] (For id typ (Array e) n body) /\
+  stmt_loop_calls_ok mods (For id typ (Array e) n body) /\
   path = MAP AttrSubscript attrs ++ tail /\
   lookup_immutable cx em src name = SOME (rt,old) /\
   evaluate_subscripts rt old (MAP AttrSubscript attrs) = INL (ArrayV pav) /\
   evaluate_subscripts rt old path = INL (ArrayV av) /\
-  expr_sim_inv_mods [(NONE,tops)] c cx env em /\ ~cx_const_name cx (src,name) /\
+  expr_sim_inv_mods mods c cx env em /\ ~cx_const_name_mods mods (src,name) /\
   runtime_place_typed cx em (ImmutablePlace src name path) (ArrayTV tyv bd) /\
   evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME (ArrayTV tyv bd) /\
   post_value_type c e = ArrayT typ bd ==>
   !a. read_result cx (PlaceR (ImmutablePlace src name path)) em = (INL (ArrayV a),em) ==>
-  for_nonslot_code_frame c cx env ctx func id e body
+  for_nonslot_code_frame mods c cx env ctx func id e body
     (case vv_location vv of NONE => LocMemory | SOME l => l)
     (PlaceR (ImmutablePlace src name path)) vv a em u
 Proof
@@ -228,7 +235,7 @@ Proof
     (qpat_assum `em with gas_obs := [] = em` (fn eq =>
        qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
        simp[NoAsms,Abbr `start`,eq])) >>
-  `expr_body_pre cenv cx env e start` by simp[Abbr `start`] >>
+  `expr_body_pre_mods mods cenv cx env e start` by simp[Abbr `start`] >>
   drule_at_then (Pat `eval_expr cx e start = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>
   disch_then (qx_choose_then `elem` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 kall_tac assume_tac))) >>
@@ -244,8 +251,6 @@ QED
 Theorem compile_for_immutable_subplace_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-    ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-               supported_storage_value tops nid (ArrayT typ bd)) /\
     (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
@@ -262,20 +267,23 @@ Theorem compile_for_immutable_subplace_array_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (For id typ (Array e) n body) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (For id typ (Array e) n body) ==>
-       occurs_abi_decode_target target tops) /\
-    stmt_loop_calls_ok [(NONE,tops)] (For id typ (Array e) n body) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    stmt_loop_calls_ok mods (For id typ (Array e) n body) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (For id typ (Array e) n body) = SOME env' /\
-    ~supported_expr_exists (const_name_root cx) e /\
+    ~supported_expr_exists (const_name_root_mods mods) e /\
     stmt_exprs_ok cenv (For id typ (Array e) n body) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (For id typ (Array e) n body) /\
     call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n body)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?ty nid. e = TopLevelName ty nid) /\
-    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
-       IS_SOME (supported_immutable_type tops nid)) ==>
+    (?tgt src name ts. loop_iterator_place e = SOME tgt /\
+       target_root tgt = TopLevelNameTarget (src,name) /\
+       ALOOKUP mods src = SOME ts /\ is_immutable_decl name ts) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
@@ -324,13 +332,22 @@ Resume compile_for_immutable_subplace_array_frag_full[frame]:
   qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
   qpat_x_assum `nid = (src,name)` SUBST_ALL_TAC >>
   drule_then strip_assume_tac bodyFullForFactsTheory.type_stmt_for_projection >>
-  drule_at_then (Pat `eval_expr cx e start = _`) drule_all exprSimSourceTheory.expr_body_pre_eval_result >>
+  drule_at_then (Pat `eval_expr cx e start = _`) drule_all
+    bodySimStmtFactsTheory.expr_body_pre_eval_result_mods >>
   strip_tac >>
-  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
-    (drule_then (MATCH_ACCEPT_TAC o MATCH_MP contract_inv_singleton_source_modules)
-       bodySimTheory.body_inv_contract) >>
-  `~cx_const_name cx (src,name)` by
-    (strip_tac >> drule_all_then strip_assume_tac bodySimTheory.body_inv_const_name_not_root >> fs[]) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  `~cx_const_name_mods mods (src,name)` by
+    (strip_tac >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env e start` mp_tac >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_mods_def] >>
+     qpat_assum `loop_iterator_place e = SOME tgt` mp_tac >>
+     qpat_assum `target_root tgt = TopLevelNameTarget (src,name)` mp_tac >>
+     qid_spec_tac `tgt` >> measureInduct_on `expr_size e` >> Cases_on `e` >>
+     simp[vyperTypeContractTheory.loop_iterator_place_def, targetPlaceSimTheory.target_root_def,
+          vyperASTTheory.expr_size_def, supportedExprTraverseTheory.supported_expr_exists_def,
+          exprSimHypsDefsTheory.const_name_root_mods_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[] >> metis_tac[]) >>
   `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME (ArrayTV tyv bd)` by
     (drule_at_then (Pat `eval_expr cx e start = _`) drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
      strip_tac >>

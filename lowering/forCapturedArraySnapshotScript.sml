@@ -14,6 +14,8 @@ Ancestors
   gasContext gasOutcomeFull bodyPtrDefs bodyMemoryDefs exprSimMemDefs
   venomState venomInst venomExecSemantics list arithmetic words
   supportedStmts bodyFullPreds bodyFullShadowBodyInv
+  bodyInvSplit[qualified] bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
+  gasOutcomeFullMods[qualified]
   vyperTypeContract[qualified,ignore_grammar]
   supportedExprTraverse[qualified,ignore_grammar]
 Libs monadsyntax
@@ -214,7 +216,7 @@ Theorem for_array_snapshot_length_setup:
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   vyperTypeContract$stmt_loop_calls_ok [(NONE,tops)] (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
@@ -235,7 +237,7 @@ Theorem for_array_snapshot_length_setup:
      stmt_state_rel H ctx func c cx es s0) /\
   ((?av. rv = Value (ArrayV av)) \/ (?src name path. rv = PlaceR (ImmutablePlace src name path))) /\
   (!av. read_result cx rv em = (INL (ArrayV av),em) ==>
-     for_nonslot_code_frame c cx env ctx func id e loop_body
+     for_nonslot_code_frame mods c cx env ctx func id e loop_body
        (case vv_location vv of NONE => LocMemory | SOME l => l) rv vv av em u) ==>
   ?she0 loc len_op sl bc saD saA xd capacity aidItem
    entry cond bod incr exit idx invalid valid done_var next_var
@@ -267,7 +269,7 @@ Theorem for_array_snapshot_length_setup:
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
        ?ent. lookup_scopes name em.scopes = SOME ent /\
          evaluate_subscripts ent.type ent.value path = INL (ArrayV av)) /\
-    for_nonslot_code_frame c cx env ctx func id e loop_body loc rv vv av em tL /\
+    for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em tL /\
     (!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t) /\
     return_buf_sep d c em tL /\
     eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\ op_taint tnL len_op = {} /\
@@ -462,10 +464,10 @@ Resume for_array_snapshot_length_setup[round_frame]:
      qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF H0` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
-  `for_nonslot_code_frame c cx env ctx func id e loop_body loc rv vv av em tL` by
-    (`for_nonslot_code_frame c cx env ctx func id e loop_body loc rv vv av em u` by
+  `for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em tL` by
+    (`for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em u` by
        (qpat_assum `loc = case vv_location vv of NONE => LocMemory | SOME l => l` SUBST1_TAC >> simp[]) >>
-     qpat_x_assum `for_nonslot_code_frame _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+     qpat_x_assum `for_nonslot_code_frame _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (mp_tac o REWRITE_RULE [for_nonslot_code_frame_def]) >>
      `vv_place_ptr c cx em u rv vv /\ vv_place_ptr c cx em tL rv vv` by
        (conj_tac >> fs[vv_post_def]) >>
@@ -520,21 +522,23 @@ Theorem for_array_snapshot_continue_full:
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
-  body_inv tops ctx c cx /\ shadow_body_inv tops ctx shadow_ctx /\
+  contract_inv mods exps ctx c cx /\
+  module_body_inv mods c.ce_module tops c cx /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (For id typ (Array e) n loop_body) /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
-  vyperTypeContract$stmt_loop_calls_ok [(NONE,tops)] (For id typ (Array e) n loop_body) /\
+  vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> occurs_abi_decode_target target tops) /\
+      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
+  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!H. dead_lo_ok H (DF H) lo c cx) /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
-  ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
+  ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
+  body_const_cells_agree mods cx env es /\
   expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
   storage_trace_domain cx st0 em.storage_trace /\
@@ -547,15 +551,15 @@ Theorem for_array_snapshot_continue_full:
      stmt_state_rel H ctx func c cx es s0) /\
   ((?av. rv = Value (ArrayV av)) \/ (?src name path. rv = PlaceR (ImmutablePlace src name path))) /\
   (!av. read_result cx rv em = (INL (ArrayV av),em) ==>
-     for_nonslot_code_frame c cx env ctx func id e loop_body
+     for_nonslot_code_frame mods c cx env ctx func id e loop_body
        (case vv_location vv of NONE => LocMemory | SOME l => l) rv vv av em u) /\
   (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-    body_for_full_ok cx tyv id loop_body vs /\
+    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
                          (eval_for cx tyv id loop_body items)))

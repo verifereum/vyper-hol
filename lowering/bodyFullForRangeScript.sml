@@ -1,6 +1,7 @@
 (* Static and compiler boundaries for the full Range body case. *)
 Theory bodyFullForRange
-Ancestors exprSimWordArgs[qualified,ignore_grammar] vyperLookup[qualified,ignore_grammar] vyperTypeEnvPreservation[qualified,ignore_grammar] vyperPlaceResultTyping[qualified,ignore_grammar]
+Ancestors
+  vyperSubscriptOverlap[qualified] exprSimWordArgs[qualified,ignore_grammar] vyperLookup[qualified,ignore_grammar] vyperTypeEnvPreservation[qualified,ignore_grammar] vyperPlaceResultTyping[qualified,ignore_grammar]
   bodyFullShadowBodyInv bodyInvSplit bodyInvExecutionProps bodyInvCodeProps forConsBodyGas[qualified,ignore_grammar]
   bodyFullPreds s1PrefixStmtFullApply[qualified,ignore_grammar]
   bodyFullForFacts bodySimDeclCases bodySim bodyExprPreFacts
@@ -194,7 +195,7 @@ Theorem range_full_static_pre:
   type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env' /\
   stmt_exprs_ok cenv (For id typ (Range e1 e2) n body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (For id typ (Range e1 e2) n body) ==> occurs_abi_decode_target target tops) /\
+     (For id typ (Range e1 e2) n body) ==> P target) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Range e1 e2) n body)) ==>
   env' = env /\ assignable_type env.type_defs typ /\ is_int_type typ /\
   well_typed_expr env e1 /\ well_typed_expr env e2 /\
@@ -211,11 +212,11 @@ Theorem range_full_static_pre:
   ~supported_expr_exists (\e. ~is_extcode e /\ ~byte_widths_expr e) e1 /\
   ~supported_expr_exists (\e. ~is_extcode e /\ ~byte_widths_expr e) e2 /\
   (!target. supported_expr_exists (expr_abi_decode_target_root target) e1 ==>
-      occurs_abi_decode_target target tops) /\
+      P target) /\
   (!target. supported_expr_exists (expr_abi_decode_target_root target) e2 ==>
-      occurs_abi_decode_target target tops) /\
+      P target) /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-      occurs_abi_decode_target target tops) /\
+      P target) /\
   call_evaluation_safe cx (int_calls_expr e1) /\
   call_evaluation_safe cx (int_calls_expr e2) /\
   call_evaluation_safe cx (int_calls_stmts body)
@@ -252,7 +253,7 @@ Theorem range_cons_source_pre:
     stmt_exprs_ok cenv (For id typ (Range e1 e2) bound body) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (For id typ (Range e1 e2) bound body) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
     body_for_full_ok_mods mods exps cx tyv id body
@@ -270,7 +271,7 @@ Theorem range_cons_source_pre:
     supported_stmts tops bindings body /\
     stmts_exprs_ok (cenv with ce_var_type updated_by (id =+ SOME typ)) body /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target)
-       body ==> occurs_abi_decode_target target tops) /\
+       body ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
     call_evaluation_safe cx (int_calls_stmts body) /\
     gas_admissible (eval_stmts cx body)
       (stmt_res_ok (InLoop exit_lbl incr_lbl))
@@ -280,7 +281,9 @@ Theorem range_cons_source_pre:
                   gas_obs := []|>)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all range_full_static_pre >> strip_tac >>
+  drule_all (BETA_RULE (Q.INST
+    [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+    range_full_static_pre)) >> strip_tac >>
   `a = Value (IntV (n1 + &k))` by
     (qpat_x_assum `a::rs = _` mp_tac >> simp[GENLIST_CONS]) >>
   `k < N /\ 0 < N` by gvs[] >>
@@ -1127,43 +1130,6 @@ Proof
 QED
 
 (* Store while the loop id is inactive; only then expose its live scope. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> pure_rewrite_tac [LET_THM] >>
-  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
-  `!name off nb. local_region cenv e.scopes b name off nb ==>
-      off + nb <= w2n w \/ w2n w + 32 <= off` by
-    (rpt strip_tac >>
-     `regions_disjoint (w2n w) sz off nb` by
-       (irule local_ptrs_rel_alloca_disjoint >>
-        qexistsl_tac [`cenv`, `func`, `ainst`, `name`, `p`, `e.scopes`, `b`] >>
-        simp[]) >> fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  fs[compile_env_component_equality] >>
-  conj_tac >- suspend "declare" >>
-  `ghost_inv_at D lo d cenv cx e G
-     (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
-     (mstore (w2n w) (i2w z) b)` by
-    (irule ghost_inv_at_mstore_clean >> simp[] >>
-     conj_tac >- (rpt strip_tac >> first_x_assum drule >> decide_tac) >>
-     conj_tac >- (qexists_tac `func` >> simp[]) >>
-     qexists_tac `tn` >> simp[]) >>
-  `return_buf_ptr d bc G
-      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
-      (mstore (w2n w) (i2w z) b) =
-   return_buf_ptr d cenv G
-      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
-      (mstore (w2n w) (i2w z) b)` by
-    (Cases_on `d` >- simp[return_buf_ptr_def] >>
-     PairCases_on `x` >> simp[return_buf_ptr_def]) >>
-  fs[ghost_inv_at_def] >>
-  simp[ghost_inv_at_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `name = id` >- suspend "new_local" >>
-  gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
-  first_x_assum irule >> simp[] >> qexists_tac `name` >> simp[]
-QED
-*)
 Theorem range_entry_store_scope:
   !H ctx func cenv cx e b D lo d G tn id bc p sz w ainst tyv z.
     stmt_state_rel H ctx func cenv cx e b /\
@@ -1196,46 +1162,67 @@ Theorem range_entry_store_scope:
       (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
       (mstore (w2n w) (i2w z) b)
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume range_entry_store_scope[declare]:
-  `stmt_state_rel H ctx func bc cx (e with scopes := FEMPTY :: e.scopes) b` by
-    (simp[stmt_state_rel_push_scope] >> irule stmt_state_rel_cenv_cong >>
-     qexists_tac `cenv` >> simp[] >> rpt strip_tac >>
-     Cases_on `n = id` >> gvs[]) >>
-  qpat_x_assum `stmt_state_rel _ _ _ bc _ (_ with scopes := _) _`
-    (mp_then Any mp_tac stmt_state_rel_declare_store) >>
-  disch_then (irule o SRULE []) >>
-  simp[lookup_scopes_def] >>
-  conj_tac >- (qexists_tac `ainst` >> simp[]) >>
-  simp[GSYM val_to_w256_def, word_value_memory_rel, word_value_def]
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume range_entry_store_scope[new_local]:
-  gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
-  conj_tac
-  >- gvs[ptr_covers_def, op_taint_def, lookup_var_def, mstore_def] >>
   rpt gen_tac >> strip_tac >>
-  `mem_bytes_at (w2n w) 32 mem =
-   mem_bytes_at (w2n w) 32 (mstore (w2n w) (i2w z) b).vs_memory` by
-    (irule clean_memory_window >>
-     qexists_tac `tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32}` >>
-     simp[]) >>
-  irule val_in_memory_mem_agree >> simp[] >>
-  qexistsl_tac [`32`, `(mstore (w2n w) (i2w z) b).vs_memory`] >>
-  simp[valueEncodingDefsTheory.val_in_memory_def, mstore_mem_word_at_same,
-       val_to_w256_def]
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
+  `!name off nb. local_region cenv e.scopes b name off nb ==>
+      off + nb <= w2n w \/ w2n w + 32 <= off` by
+    (rpt strip_tac >>
+     `regions_disjoint (w2n w) sz off nb` by
+       (irule local_ptrs_rel_alloca_disjoint >>
+        qexistsl_tac [`cenv`, `func`, `ainst`, `name`, `p`, `e.scopes`, `b`] >>
+        simp[]) >> fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  fs[compile_env_component_equality] >>
+  conj_tac >-
+    (`stmt_state_rel H ctx func bc cx (e with scopes := FEMPTY :: e.scopes) b` by
+      (simp[stmt_state_rel_push_scope] >> irule stmt_state_rel_cenv_cong >>
+       qexists_tac `cenv` >> simp[] >> rpt strip_tac >>
+       Cases_on `n = id` >> gvs[]) >>
+     qpat_x_assum `stmt_state_rel _ _ _ bc _ (_ with scopes := _) _`
+       (mp_then Any mp_tac stmt_state_rel_declare_store) >>
+     disch_then (irule o SRULE []) >>
+     simp[lookup_scopes_def] >>
+     conj_tac >- (qexists_tac `ainst` >> simp[]) >>
+     simp[GSYM val_to_w256_def, word_value_memory_rel, word_value_def]) >>
+  `ghost_inv_at D lo d cenv cx e G
+     (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
+     (mstore (w2n w) (i2w z) b)` by
+    (irule ghost_inv_at_mstore_clean >> simp[] >>
+     conj_tac >- (rpt strip_tac >> first_x_assum drule >> decide_tac) >>
+     conj_tac >- (qexists_tac `func` >> simp[]) >>
+     qexists_tac `tn` >> simp[]) >>
+  `return_buf_ptr d bc G
+      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
+      (mstore (w2n w) (i2w z) b) =
+   return_buf_ptr d cenv G
+      (tn with t_mem := tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32})
+      (mstore (w2n w) (i2w z) b)` by
+    (Cases_on `d` >- simp[return_buf_ptr_def] >>
+     PairCases_on `x` >> simp[return_buf_ptr_def]) >>
+  qpat_x_assum `ghost_inv_at _ _ _ cenv _ _ _ _ (mstore _ _ _)`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  SIMP_TAC pure_ss [ghost_inv_at_def, vyperStateTheory.evaluation_state_accessors] >>
+  reverse conj_tac
+  >- (simp[] >> simp[imm_section_dead_mods_def] >>
+      qpat_assum `!i. _ ==> imm_section_dead_mods cenv _ i`
+        (mp_tac o REWRITE_RULE [imm_section_dead_mods_def]) >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `name = id` >-
+    (gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
+     conj_tac
+     >- gvs[ptr_covers_def, op_taint_def, lookup_var_def, mstore_def] >>
+     rpt gen_tac >> strip_tac >> gvs[] >>
+     `mem_bytes_at (w2n w) 32 mem =
+      mem_bytes_at (w2n w) 32 (mstore (w2n w) (i2w z) b).vs_memory` by
+       (irule clean_memory_window >>
+        qexists_tac `tn.t_mem DIFF {i | w2n w <= i /\ i < w2n w + 32}` >>
+        simp[]) >>
+     irule val_in_memory_mem_agree >> simp[] >>
+     qexistsl_tac [`32`, `(mstore (w2n w) (i2w z) b).vs_memory`] >>
+     simp[valueEncodingDefsTheory.val_in_memory_def, mstore_mem_word_at_same,
+          val_to_w256_def]) >>
+  gvs[lookup_scopes_def, FLOOKUP_UPDATE] >>
+  first_x_assum irule >> simp[] >> qexists_tac `name` >> simp[]
 QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise range_entry_store_scope
-*)
-
 (* ===== Initialization: virtual allocation cut ===== *)
 
 Theorem range_alloc_buffer_code:
@@ -2446,7 +2433,9 @@ Proof
        (ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals o MATCH_MP body_inv_contract)) >>
   `!c lc s t. compile_stmts c lc ret_ty body s = ((),t) ==> cs_extends s t` by
     metis_tac[cs_mono_def, cj 2 stmtLoweringMonoTheory.compile_stmt_cs_mono] >>
-  drule_all range_full_static_pre >> strip_tac >>
+  drule_all (BETA_RULE (Q.INST
+    [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+    range_full_static_pre)) >> strip_tac >>
   suspend "geometry"
 QED
 *)
@@ -2459,10 +2448,16 @@ Theorem range_full_body_entry:
     (!target.
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>
-       occurs_abi_decode_target target tops) /\ ce_locals_declared cenv env /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (For id typ (Range e1 e2) bound body) = SOME env' /\
     stmt_exprs_ok cenv (For id typ (Range e1 e2) bound body) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (For id typ (Range e1 e2) bound body) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (For id typ (Range e1 e2) bound body)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx
       (int_calls_stmt (For id typ (Range e1 e2) bound body)) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv
@@ -2596,7 +2591,13 @@ Theorem range_full_body_entry:
      module_body_inv mods bc.ce_module tops bc cx) /\ supported_stmts tops bindings body /\
       (!target.
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-         occurs_abi_decode_target target tops) /\ stmts_exprs_ok bc body /\
+         EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
+      ~supported_stmts_expr_exists
+        (unallocated_bare_global_root bc (extend_local env id typ F)) body /\
+      (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                  (vyperSubscriptOverlap$accesses_stmts body) /\
+             IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+             IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
       frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
@@ -3234,6 +3235,11 @@ Resume range_full_body_entry[geometry]:
       (CONJUNCTS_THEN2 assume_tac
         (CONJUNCTS_THEN2 assume_tac
           (qx_choose_then `body_env'` assume_tac))))) >>
+  `bc.ce_module_vars = cenv.ce_module_vars` by
+    (qpat_assum `same_frame cenv bc`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE [same_frame_def]) >>
+     disch_then (mp_tac o AP_TERM ``\ce. ce.ce_module_vars``) >> simp[NoAsms]) >>
+  drule_all_then strip_assume_tac for_body_allocation_guards >>
   `bs0.cs_current_bb = body_lbl /\ bs0.cs_current_insts = sb0.cs_current_insts /\
    bs0.cs_next_var = sb0.cs_next_var` by simp[Abbr `bs0`] >>
   `sb.cs_next_var = bj.cs_next_var + 1` by
@@ -4711,7 +4717,7 @@ val range_full_round_statement = ``
     (!(target :type).
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>
-       occurs_abi_decode_target target tops) /\ ce_locals_declared cenv env /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (For id typ (Range e1 e2) bound body) = SOME env' /\
     stmt_exprs_ok cenv (For id typ (Range e1 e2) bound body) /\
@@ -4874,7 +4880,13 @@ val range_full_round_statement = ``
        module_body_inv mods bc.ce_module tops bc cx) /\ supported_stmts tops bindings body /\
       (!(target :type).
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
-         occurs_abi_decode_target target tops) /\ stmts_exprs_ok bc body /\
+         EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
+      ~supported_stmts_expr_exists
+        (unallocated_bare_global_root bc (extend_local env id typ F)) body /\
+      (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                  (vyperSubscriptOverlap$accesses_stmts body) /\
+             IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+             IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
       call_evaluation_safe cx (int_calls_stmts body) /\
       frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc
         ret_ty /\ local_ptrs_reserved bc sb0 /\ ~block_is_terminated sb0 /\
@@ -5868,7 +5880,10 @@ Proof
     end) >>
   pure_once_rewrite_tac [bodySimFullTheory.stmt_frag_full_def] >>
   rpt gen_tac >> strip_tac >>
-  rangeForDriverLib.range_driver_static_tac range_full_outer_env range_full_static_pre >>
+  rangeForDriverLib.range_driver_static_tac range_full_outer_env
+    (BETA_RULE (Q.INST
+      [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+      range_full_static_pre)) >>
   rangeForDriverLib.range_driver_layout_tac
     (mp_tac range_full_round >>
      impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
@@ -6013,12 +6028,18 @@ Theorem compile_for_range_frag_full:
   supported_stmt tops bindings (For id typ (Range e1 e2) n body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id typ (Range e1 e2) n body) ==>
-      occurs_abi_decode_target target tops) /\
+      EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
   type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env' /\
   stmt_exprs_ok cenv (For id typ (Range e1 e2) n body) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (For id typ (Range e1 e2) n body) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (For id typ (Range e1 e2) n body)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Range e1 e2) n body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx RetQ cenv ret_ty

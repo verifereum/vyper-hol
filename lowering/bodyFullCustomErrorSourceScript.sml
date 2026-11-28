@@ -63,15 +63,19 @@ Theorem custom_error_raise_source:
   supported_stmt tops bindings (Raise (RaiseCustomError (CustomError id pos kw))) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Raise (RaiseCustomError (CustomError id pos kw))) ==>
-     occurs_abi_decode_target target tops) /\
+     EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Raise (RaiseCustomError (CustomError id pos kw))) = SOME env' /\
   stmt_exprs_ok cenv (Raise (RaiseCustomError (CustomError id pos kw))) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Raise (RaiseCustomError (CustomError id pos kw))) /\
+  EVERY (source_body_call_supported cx)
+    (int_calls_stmt (Raise (RaiseCustomError (CustomError id pos kw)))) /\
   call_evaluation_safe cx
     (int_calls_stmt (Raise (RaiseCustomError (CustomError id pos kw)))) ==>
-  ?params args.
+  ?etops params args.
     args = custom_error_exprs (CustomError id pos kw) /\
-    get_module_code cx (FST id) = SOME tops /\
-    lookup_custom_error_args_in (SND id) tops = SOME params /\
+    get_module_code cx (FST id) = SOME etops /\
+    lookup_custom_error_args_in (SND id) etops = SOME params /\
     order_custom_error_args params (CustomError id pos kw) = SOME args /\
     cenv.ce_error_info (nsid_to_string id) = SOME params /\
     MAP expr_type args = MAP SND params /\
@@ -186,34 +190,13 @@ Proof
   pure_once_rewrite_tac[bind_def] >> simp[raise_def]
 QED
 
-(* Only the actual condition trace can activate the conditional reason IH. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  Cases_on `err` >>
-  qpat_assum `!tail. _ = _` (qspec_then `[]` assume_tac) >> fs[] >>
-  `expr_body_pre cenv cx env e (es with gas_obs := xs)` by simp[] >>
-  qpat_x_assum `expr_body_pre _ _ _ _ es` kall_tac >>
-  `expr_sim_inv cenv cx env (mid with gas_obs := [])` by
-    metis_tac[exprSimSourceTheory.expr_body_pre_eval] >>
-  gvs[supported_stmt_assert_custom, supported_stmt_raise_custom,
-      supported_assert_reason_def, supported_raise_reason_def,
-      supported_stmt_expr_exists_def, supported_assert_exists_def,
-      supported_raise_exists_def, type_stmt_assert_custom, type_stmt_raise_custom,
-      stmt_exprs_ok_def, alloc_limits_stmt_def, alloc_limits_assert_def,
-      alloc_limits_raise_def, int_calls_stmt_def, int_calls_raise_reason_def] >>
-  simp[stmt_valued_return_def] >>
-  gvs[int_calls_assert_reason_def] >>
-  metis_tac[call_evaluation_safe_append_right]
-QED
-*)
+(* The false condition trace supplies the linked invariant at the raise entry. *)
 Theorem assert_custom_false_source_ready:
   expr_body_pre_mods mods cenv cx env e es /\
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Assert e (AssertCustomError err)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertCustomError err)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Assert e (AssertCustomError err)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertCustomError err)) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) /\
@@ -224,12 +207,28 @@ expr_sim_inv_mods mods cenv cx env (mid with gas_obs := []) /\
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Raise (RaiseCustomError err)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Raise (RaiseCustomError err)) ==> occurs_abi_decode_target target tops) /\
+      (Raise (RaiseCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Raise (RaiseCustomError err)) = SOME env /\
   stmt_exprs_ok cenv (Raise (RaiseCustomError err)) /\
   call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err)))
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
+  simp[] >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := xs)` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  `expr_sim_inv_mods mods cenv cx env (mid with gas_obs := [])` by
+    (drule_all (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >> simp[]) >>
+  Cases_on `err` >>
+  gvs[supported_stmt_assert_custom, supported_stmt_raise_custom,
+      supported_assert_reason_def, supported_raise_reason_def,
+      supported_stmt_expr_exists_def, supported_assert_exists_def,
+      supported_raise_exists_def, type_stmt_assert_custom, type_stmt_raise_custom,
+      stmt_exprs_ok_def, alloc_limits_stmt_def, alloc_limits_assert_def,
+      alloc_limits_raise_def, int_calls_stmt_def, int_calls_raise_reason_def] >>
+  simp[stmt_valued_return_def] >>
+  gvs[int_calls_assert_reason_def] >>
+  metis_tac[call_evaluation_safe_append_right]
 QED
 
 
@@ -257,10 +256,14 @@ Theorem assert_custom_condition_source_pre:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt tops bindings (Assert e (AssertCustomError err)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertCustomError err)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assert e (AssertCustomError err)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertCustomError err)) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assert e (AssertCustomError err)) /\
+  EVERY (source_body_call_supported cx)
+    (int_calls_stmt (Assert e (AssertCustomError err))) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof

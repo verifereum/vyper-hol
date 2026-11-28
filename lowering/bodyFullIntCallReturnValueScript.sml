@@ -31,7 +31,7 @@ QED
 Theorem intcall_entry_invoke_continuation:
  !DF lo d H tops ctx func cenv cx tenv name es sa sm vv s0 es0 G0 tn0
    mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs bb inst.
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv s0 es0
+ intcall_entry_full_mods (DF,lo,d) H mods NONE tops ctx func cenv cx tenv name es sa sm vv s0 es0
    G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  fn_has_code sa sm func /\
  cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\
@@ -57,8 +57,8 @@ Theorem intcall_entry_invoke_continuation:
            (base_ptr rbuf))
 Proof
   rpt gen_tac >> strip_tac >>
-  qhdtm_x_assum `intcall_entry_full` mp_tac >>
-  pure_rewrite_tac[intcall_entry_full_def] >>
+  qhdtm_x_assum `intcall_entry_full_mods` mp_tac >>
+  pure_rewrite_tac[intcall_entry_full_mods_def] >>
   disch_then (strip_assume_tac o cj 14) >>
   qpat_x_assum `!callee setup use_trans nkeys imm_len dflts lbl' ce params has_rb is_nr key trans view ctor imm_len' ss' rt. _` kall_tac >>
   gvs[] >> rename1 `LENGTH inst.inst_outputs = nret` >>
@@ -126,7 +126,7 @@ Finalise intcall_entry_invoke_continuation
 Theorem intcall_entry_invoke_arity:
  !DF lo d H tops ctx func cenv cx tenv name es sa sm vv s0 es0 G0 tn0
    mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs bb inst.
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv s0 es0
+ intcall_entry_full_mods (DF,lo,d) H mods NONE tops ctx func cenv cx tenv name es sa sm vv s0 es0
    G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  fn_has_code sa sm func /\
  cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\
@@ -161,8 +161,8 @@ Proof
  `evaluate_type (get_tenv cx) ret = SOME rtv /\
   ?dflts. lookup_callable_function cx.in_deploy name tops =
     SOME (mut,nr,args,dflts,ret,ss)` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> metis_tac[]) >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]) >>
  drule_all_then strip_assume_tac body_inv_expr_body_pre_mods >>
  drule_then assume_tac bodySimTheory.body_inv_contract >>
  drule_all_then strip_assume_tac
@@ -172,20 +172,31 @@ Proof
 QED
 *)
 Theorem intcall_return_type_facts:
- !tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
+ !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn v.
  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+ ALOOKUP mods src = SOME callee_tops /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  safe_cast rtv v = SOME v ==>
- cenv.ce_func_return_type (nsid_to_string (NONE,name)) = ret /\
+ cenv.ce_func_return_type (nsid_to_string (src,name)) = ret /\
  evaluate_type (get_tenv cx) ret = SOME rtv /\ value_has_type rtv v /\
  type_widens_to (get_tenv cx) ret ann /\
- cenv.ce_struct_fields = make_struct_fields_map tops
+ cenv.ce_struct_fields = make_struct_fields_map_mods mods
 Proof
-  cheat
+ rpt strip_tac >>
+ `evaluate_type (get_tenv cx) ret = SOME rtv /\
+  ?dflts. lookup_callable_function cx.in_deploy name callee_tops =
+    SOME (mut,nr,args,dflts,ret,ss)` by
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >>
+    disch_then (fn th => CONJ_TAC >- ACCEPT_TAC (cj 3 th) >>
+      STRIP_ASSUME_TAC (cj 2 th)) >>
+    goal_assum (drule_at Any)) >>
+ drule_all_then strip_assume_tac intcall_return_type_facts_mods >>
+ simp[]
 QED
 
 
@@ -195,10 +206,10 @@ QED
 Proof
  rpt gen_tac >> strip_tac >> rename1 `0 < nret` >>
  drule_all intcall_return_type_facts >> strip_tac >>
- `?dflts. lookup_callable_function cx.in_deploy name tops =
+ `?dflts. lookup_callable_function cx.in_deploy name callee_tops =
     SOME (mut,nr,args,dflts,ret,ss)` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> metis_tac[]) >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]) >>
  drule_all callable_func_info_in_env >> strip_tac >>
  `returns_stack_count
    (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret =
@@ -220,23 +231,24 @@ Proof
 QED
 *)
 Theorem intcall_return_register_type_facts:
- !tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
+ !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs v.
  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+ ALOOKUP mods src = SOME callee_tops /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
- cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\ 0 < rc /\
+ cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
  safe_cast rtv v = SOME v ==>
- cenv.ce_func_return_type (nsid_to_string (NONE,name)) = ret /\
+ cenv.ce_func_return_type (nsid_to_string (src,name)) = ret /\
  evaluate_type (get_tenv cx) ret = SOME rtv /\ value_has_type rtv v /\
  type_memory_size rtv = 32 * rc /\ type_widens_to (get_tenv cx) ret ann /\
  ~is_bytestring_type ret /\
- post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt) = ret /\
+ post_value_type cenv (Call ann (IntCall (src,name)) es dflt) = ret /\
  0 < returns_stack_count
    (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret /\
- cenv.ce_struct_fields = make_struct_fields_map tops
+ cenv.ce_struct_fields = make_struct_fields_map_mods mods
 Proof
   cheat
 QED
@@ -273,8 +285,8 @@ Proof
  rpt gen_tac >> strip_tac >> rename1 `0 < nret` >>
  drule_all intcall_return_register_type_facts >> strip_tac >>
  `intret_vals_match rtv v ir.iret_values /\ LENGTH ir.iret_values = nret` by
-   (qhdtm_assum `intcall_callee_exit_full` mp_tac >>
-    pure_rewrite_tac[intcall_callee_exit_full_def, bodyIntCallSeamsTheory.intcall_callee_exit_def,
+   (qhdtm_assum `intcall_callee_exit_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_callee_exit_full_mods_def, bodyIntCallSeamsTheory.intcall_callee_exit_mods_def,
          exprSimDefsTheory.expr_exit_def] >> strip_tac >> gvs[]) >>
  `!mem. mem_agree_outside ts.t_mem stored.vs_memory mem ==>
     val_in_memory rtv v off mem` by suspend "robust" >>
@@ -296,16 +308,17 @@ Proof
 QED
 *)
 Theorem intcall_return_register_value_certificate:
- !tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
+ !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
   rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts.
  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+ ALOOKUP mods src = SOME callee_tops /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
- cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\ 0 < rc /\
- intcall_callee_exit_full (DF,lo) H func cenv cx mut nr rtv rc NONE
+ cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
+ intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc NONE
    sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
  safe_cast rtv v = SOME v /\
  FLOOKUP t.vs_allocas sa.cs_next_id = SOME (off,rbuf.buf_size) /\
@@ -313,7 +326,7 @@ Theorem intcall_return_register_value_certificate:
    (adopt_return_fmp ir (merge_callee_state t cs)) = SOME returned /\
  ~MEM root outs /\
  rbuf.buf_operand = Var root /\ rbuf.buf_size = 32 * rc /\
- vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (NONE,name))) (base_ptr rbuf) /\
+ vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf) /\
  eval_operand rbuf.buf_operand t = SOME (n2w off) /\
  off + rbuf.buf_size <= t.vs_alloca_next /\
  off + rbuf.buf_size < dimword (:256) /\
@@ -328,14 +341,14 @@ Theorem intcall_return_register_value_certificate:
      (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) (Var x)) /\
  (!mem i. mem_agree_outside ts.t_mem stored.vs_memory mem /\ i < LENGTH ir.iret_values ==>
    mem_word_at (off + 32 * i) mem = EL i ir.iret_values) ==>
- vv_holds cenv cx (cenv.ce_func_return_type (nsid_to_string (NONE,name)))
+ vv_holds cenv cx (cenv.ce_func_return_type (nsid_to_string (src,name)))
    (Value v) vv (out with scopes := prev)
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- vv_store_bound cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
-   (lowered_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+ vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+   (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt))
    (out with scopes := prev) (Value v) vv
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+ ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
    (Value v) vv (out with scopes := prev) Gs ts
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts)
 Proof
@@ -433,10 +446,10 @@ QED
 (* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_register_value_certificate[pointer]:
  `FLOOKUP G root = SOME (off,rbuf.buf_size) /\ op_taint tn (Var root) = {}` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> strip_tac >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
     qpat_x_assum `!ty p buf. _`
-      (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (NONE,name))`,
+      (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (src,name))`,
          `base_ptr rbuf`,`rbuf`] mp_tac) >>
     map_every (fn p => qpat_assum p mp_tac)
       [`vv = LocatedValue (cenv.ce_func_return_type _) (base_ptr rbuf)`,

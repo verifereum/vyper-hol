@@ -96,7 +96,7 @@ Theorem body_assign_toplevel_word_full_setup:
   supported_stmt tops bindings (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
     (Assign (BaseTarget (TopLevelNameTarget nsid)) e) ==>
-    occurs_abi_decode_target target tops) /\
+    EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
@@ -135,22 +135,10 @@ Proof
      fs[int_calls_stmt_def, int_calls_atarget_def, int_calls_expr_def,
         EVERY_APPEND] >>
      metis_tac[]) >>
-  drule_then assume_tac bodyInvModulePropsTheory.module_body_inv_lookup >>
-  `!target. supported_expr_exists (expr_abi_decode_target_root target) e ==>
-      occurs_abi_decode_target target tops` by
-    (gen_tac >> strip_tac >>
-     qpat_x_assum `!target. supported_stmt_expr_exists _ _ ==> _`
-       (qspecl_then [`target`] mp_tac) >>
-     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def] >>
-     metis_tac[]) >>
   `!target. supported_expr_exists (expr_abi_decode_target_root target) e ==>
       EXISTS (occurs_abi_decode_target target o SND) mods` by
-    (gen_tac >> strip_tac >>
-     `occurs_abi_decode_target target tops` by metis_tac[] >>
-     `MEM (cenv.ce_module,tops) mods` by
-       (irule ALOOKUP_MEM >> first_assum ACCEPT_TAC) >>
-     simp[EXISTS_MEM] >> qexists_tac `(cenv.ce_module,tops)` >> simp[] >>
-     first_assum ACCEPT_TAC) >>
+    (qpat_x_assum `!target. supported_stmt_expr_exists _ _ ==> _` mp_tac >>
+     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def]) >>
   drule_then assume_tac contract_inv_type_env >>
   `!target. is_dynamic (vyper_to_abi_type (get_tenv cx) target) ==>
       is_dynamic (vyper_to_abi_type (type_env_all_modules mods) target)` by

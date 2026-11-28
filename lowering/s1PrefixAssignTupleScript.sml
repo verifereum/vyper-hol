@@ -295,7 +295,7 @@ Proof
   >- (irule tuple_assign_exact_with_borrowed_frame_prefix >>
       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC))
       >- (rpt strip_tac >>
-          rename1 `imm_target_post _ _ _ _ _ src _ _ u mid _ _ _ _ t` >>
+          rename1 `imm_target_post _ _ _ _ _ src _ _ u mid NONE _ _ _ _ t` >>
           `locals_kept cenv src mid u t` by fs[imm_target_post_def] >>
           drule_all (SRULE [type_memory_size_def] tuple_borrow_locals_kept) >> simp[]) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>

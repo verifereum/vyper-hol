@@ -44,6 +44,8 @@ Ancestors exprSimAggregateNestedStore[qualified,ignore_grammar]
   bodyFullExtCallDirectEncode freshWrites
   logArgumentTyping assignPlaceOperandFacts exprSafeOperand loweringShapeRules
   aggregateEvaluatedLayout entryDecodeStaticProps wordArgsPtr
+  bodyCopyReadPhysicalTypeMods[qualified] internalReturnMemoryMem[qualified]
+  bodyLogCaptureOperandMods[qualified]
   placeRelayoutSemantic exprSimOperands abiEncodeValuesMetadata abiDecodeRanges
   logEmitStep rawLogPtrInst instMemFrontier venomInst venomExecSemantics
   ptrDiscipline ptrSafeRun emitHelper fragExec rich_list stmtSimLogEmit stmtSimLogTopics stmtSimProps
@@ -244,36 +246,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `arg_type_fits ty (expr_type e)` by metis_tac[expr_body_pre_lowered_fits] >>
-  conj_tac >- metis_tac[arg_type_fits_word_type] >>
-  reverse conj_tac
-  >- (qpat_x_assum `value_runtime_typed env ty v`
-         (qx_choose_then `tv` strip_assume_tac o REWRITE_RULE [value_runtime_typed_def]) >>
-      `evaluate_type (get_tenv cx) ty = SOME tv` by metis_tac[] >>
-      `type_memory_bytes cenv ty = type_memory_size tv` by
-        metis_tac[expr_sim_inv_memory_size, expr_body_pre_static_facts] >>
-      qexists_tac `tv` >> simp[] >> Cases_on `is_word_type ty` >>
-      fs[type_alloc_ok_def, cj 3 word_type_dec_sizes] >> decide_tac) >>
-  `!l. vv_operand vv <> Label l` by metis_tac[assign_place_operand_not_label] >>
-  `vv_operand (ext_call_arg_value ty vv) = vv_operand vv` by
-    (Cases_on `vv` >> simp[ext_call_arg_value_def, vv_operand_def]) >>
-  qpat_x_assum `compile_snapshot_vv _ _ _ _ = _` mp_tac >>
-  simp[compile_snapshot_vv_def] >> IF_CASES_TAC
-  >- (simp[comp_bind_def] >> pairarg_tac >> simp[comp_return_def] >>
-      strip_tac >> gvs[vv_operand_def] >> drule unwrap_value_not_label >> simp[]) >>
-  Cases_on `copy` >> simp[comp_bind_def, comp_return_def]
-  >- (pairarg_tac >> simp[] >> strip_tac >> gvs[vv_operand_def, mk_ptr_def] >>
-      qpat_x_assum `compile_materialize_vv _ _ _ _ = _` mp_tac >>
-      simp[compile_materialize_vv_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-      rpt (pairarg_tac >> simp[]) >> rpt strip_tac >> gvs[] >>
-      drule abi_builtin_alloc_buffer_shape >> simp[emit_op_eq]) >>
-  strip_tac >> gvs[]
-QED
-*)
 Theorem log_capture_type[local]:
   expr_body_pre_mods mods cenv cx env e es /\ env.type_defs = get_tenv cx /\
   ty = lowered_value_type cenv e /\ type_alloc_ok cenv ty /\
@@ -285,7 +257,25 @@ Theorem log_capture_type[local]:
   ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
     type_memory_bytes cenv ty = type_memory_size tv /\ type_memory_size tv < 2**64
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `ty = lowered_value_type cenv e` SUBST_ALL_TAC >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  conj_tac
+  >- (`arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
+        (drule_all bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >> simp[]) >>
+      drule arg_type_fits_word_type >> simp[]) >>
+  conj_tac
+  >- (drule_all bodyLogCaptureOperandModsTheory.log_capture_operand_not_label_mods >> simp[]) >>
+  qpat_assum `env.type_defs = _` (fn tenv_eq =>
+    qpat_x_assum `value_runtime_typed _ _ _`
+      (qx_choose_then `tv` strip_assume_tac o REWRITE_RULE
+         [value_runtime_typed_def, tenv_eq])) >>
+  `type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size tv` by
+    (drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >> simp[]) >>
+  qexists_tac `tv` >> simp[] >>
+  Cases_on `is_word_type (lowered_value_type cenv e)` >>
+  fs[type_alloc_ok_def, cj 3 word_type_dec_sizes]
 QED
 
 Definition log_saved_row_def:
@@ -1071,12 +1061,14 @@ Theorem compile_log_frag_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Log id args) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Log id args) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Log id args) = SOME env' /\
     stmt_exprs_ok cenv (Log id args) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Log id args) /\
     call_evaluation_safe cx (int_calls_stmt (Log id args)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
@@ -1796,12 +1788,14 @@ Theorem body_log_aggregate_full:
     ~EVERY supported_scalar_type (MAP (SND o FST) fields) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Log id args) ==>
-       occurs_abi_decode_target target tops) /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Log id args) = SOME env' /\
     stmt_exprs_ok cenv (Log id args) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Log id args) /\
     call_evaluation_safe cx (int_calls_stmt (Log id args)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>

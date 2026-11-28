@@ -34,7 +34,7 @@ Proof
   metis_tac[exprSimSourceTheory.expr_body_pre_eval_result]
 QED
 
-Theorem expr_sim_inv_mods_eval_result[local]:
+Theorem expr_sim_inv_mods_eval_result:
   expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
   call_evaluation_safe cx (int_calls_expr e) /\
   eval_expr cx e es = (res,es') ==>
@@ -57,6 +57,16 @@ Proof
      drule_then irule outcome_suffix_EVERY >> gvs[outcomes_accounts_typed_def]) >>
   Cases_on `res` >> gvs[] >>
   rpt strip_tac >> first_x_assum drule >> simp[]
+QED
+
+Theorem expr_body_pre_eval_result_mods:
+  expr_body_pre_mods mods cenv cx env e es /\
+  eval_expr cx e es = (res,es') ==>
+  expr_sim_inv_mods mods cenv cx env es'
+Proof
+  strip_tac >>
+  fs[expr_body_pre_mods_def] >>
+  metis_tac[expr_sim_inv_mods_eval_result]
 QED
 
 Theorem expr_body_pre_eval_mods:

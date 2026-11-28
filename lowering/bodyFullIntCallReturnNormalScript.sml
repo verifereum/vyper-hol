@@ -9,16 +9,16 @@ Ancestors context[qualified,ignore_grammar]
   valueEncodingProofs valueCopyBytes bodyFullIntCallReturnMetadata
   exprLoweringProps exprSimDefs exprSimAggregates
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodyFullPostsMods[qualified]
 
 Libs
   monadsyntax
 
 Theorem intcall_return_source[local]:
-  !cx name mut nr ss st v ee out prev rtv.
-    intcall_callee_src cx name mut nr ss st = (INL v,ee) /\
+  !cx src name mut nr ss st v ee out prev rtv.
+    intcall_callee_src_at cx src name mut nr ss st = (INL v,ee) /\
     unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),out) ==>
-    intcall_rest cx name mut nr ss prev rtv st =
+    intcall_rest_at cx src name mut nr ss prev rtv st =
       case safe_cast rtv v of
         NONE => (INR (Error (TypeError "IntCall cast ret")),out with scopes := prev)
       | SOME cv => (INL (Value cv),out with scopes := prev)
@@ -26,9 +26,9 @@ Proof
   rpt gen_tac >>
   Cases_on `lock_if_nr cx nr (is_view_mut mut) st` >>
   Cases_on `q` >>
-  simp[intcall_callee_src_def, ignore_bind_def, bind_def] >>
+  simp[intcall_callee_src_at_def, ignore_bind_def, bind_def] >>
   strip_tac >>
-  gvs[intcall_rest_def, ignore_bind_def, bind_def,
+  gvs[intcall_rest_at_def, ignore_bind_def, bind_def,
       finally_def, finally_unless_halt_def,
       pop_function_def, set_scopes_def,
       lift_option_type_def, lift_option_def, return_def] >>
@@ -73,14 +73,16 @@ Proof
 QED
 *)
 Theorem intcall_return_caller_frame[local]:
- !tops ctx func cenv cx tenv name es sa sm vv s0 es0 DF lo d H G0 tn0
+ !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv name es sa sm vv s0 es0 DF lo d H G0 tn0
   mut nr args ret ss rr prev penv rtv es1 t G tn rc rb v ee Gc tc ir cs
   out outs returned.
- body_inv tops ctx cenv cx /\
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv
+ (contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods caller_src caller_tops cenv cx) /\
+ ALOOKUP mods src = SOME callee_tops /\
+ intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  local_ptrs_reserved cenv sa /\
- intcall_callee_exit_full (DF,lo) H func cenv cx mut nr rtv rc rb
+ intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc rb
    sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
  unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),out) /\
  bind_outputs outs ir.iret_values
@@ -115,14 +117,14 @@ QED
 *)
 (* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[vars]:
- qhdtm_assum `intcall_entry_full` mp_tac >>
- pure_rewrite_tac[intcall_entry_full_def] >> metis_tac[]
+ qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+ pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]
 QED
 *)
 (* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[allocas]:
- qhdtm_assum `intcall_entry_full` mp_tac >>
- pure_rewrite_tac[intcall_entry_full_def] >> metis_tac[]
+ qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+ pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]
 QED
 *)
 (* SCRATCH MEASUREMENT: original continuation.
@@ -133,8 +135,8 @@ Resume intcall_return_caller_frame[bytes]:
   expr_sim_inv cenv cx tenv (es1 with scopes := prev) /\
   FLOOKUP t.vs_allocas aid = SOME (b,sz) /\
   mem_bytes_at b sz t.vs_memory = mem_bytes_at b sz s0.vs_memory` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> metis_tac[]) >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]) >>
  `alloca_inv t /\
   immutable_decl_sep cenv cx prev t.vs_vars t.vs_allocas t.vs_alloca_next` by
    (drule stmt_state_rel_local_ptrs_alloca >>
@@ -142,7 +144,7 @@ Resume intcall_return_caller_frame[bytes]:
     simp[immutable_alloca_sep_def]) >>
  `cenv.ce_is_ctor ==> imm_len (cx_tops cx) <= b` by
    (strip_tac >> `b <= b /\ b < b + sz` by simp[] >>
-    drule_all bodyFullIntCallReturnFrameTheory.intcall_alloca_immutable_prefix_disjoint >> simp[]) >>
+    drule_all bodyFullIntCallReturnFrameTheory.intcall_alloca_immutable_prefix_disjoint_mods >> simp[]) >>
  `b + sz <= t.vs_alloca_next` by
    metis_tac[allocaSiteResourceTheory.alloca_site_registered_below] >>
  `!id a len. FLOOKUP t.vs_allocas id = SOME (a,len) /\
@@ -170,7 +172,7 @@ Resume intcall_return_caller_frame[locals]:
   locals_kept cenv es0 (es1 with scopes := prev) s0 t /\
   (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
      lookup_var x t = SOME w)` by
-   (fs[intcall_entry_full_def] >> metis_tac[]) >>
+   (fs[intcall_entry_full_mods_def] >> metis_tac[]) >>
  `!x. not_fresh_at sa x ==> lookup_var x returned = lookup_var x t` by metis_tac[] >>
  irule exprBopSimPropsTheory.locals_kept_trans >>
  qexistsl_tac [`es1 with scopes := prev`,`sa`,`t`] >> simp[] >>
@@ -195,14 +197,14 @@ Resume intcall_return_caller_frame[locals]:
  `cenv.ce_is_ctor ==> imm_len (cx_tops cx) <= b` by
    (strip_tac >>
     `b <= b /\ b < b + sz` by simp[] >>
-    drule_all bodyFullIntCallReturnFrameTheory.intcall_local_immutable_prefix_disjoint >>
+    drule_all bodyFullIntCallReturnFrameTheory.intcall_local_immutable_prefix_disjoint_mods >>
     simp[]) >>
  `mem_bytes_at b sz cs.vs_memory = mem_bytes_at b sz t.vs_memory` by
    (qhdtm_assum `intcall_callee_exit_full` mp_tac >>
     pure_rewrite_tac[intcall_callee_exit_full_def,intcall_callee_exit_def] >>
     simp[exprSimDefsTheory.expr_exit_def] >> strip_tac >>
     first_x_assum irule >> simp[] >> rpt strip_tac >>
-    fs[intcall_entry_full_def] >> metis_tac[]) >>
+    fs[intcall_entry_full_mods_def] >> metis_tac[]) >>
  simp[]
 QED
 *)
@@ -240,8 +242,8 @@ Proof
     b + sz <= off \/ off + rbuf.buf_size <= b` by
    (map_every qx_gen_tac [`nm`,`b`,`sz`] >> strip_tac >>
     `local_region cenv prev t nm b sz` by metis_tac[] >>
-    qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> strip_tac >>
+    qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
     qpat_x_assum `!n lo sz aid off asz. _` drule >>
     disch_then (drule_at Any) >>
     simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
@@ -278,20 +280,21 @@ Proof
 QED
 *)
 Theorem intcall_return_register_frame_certificate:
- !tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0
+ !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
   rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts.
  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
- expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
- compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+ ALOOKUP mods src = SOME callee_tops /\
+ expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+ compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
  local_ptrs_reserved cenv sa /\ dead_lo_ok H (DF H) lo cenv cx /\
  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
- intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv
+ intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
- cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\ 0 < rc /\
- intcall_callee_exit_full (DF,lo) H func cenv cx mut nr rtv rc NONE
+ cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
+ intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc NONE
    sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
  unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),out) /\ safe_cast rtv v = SOME v /\
  bind_outputs outs ir.iret_values
@@ -303,7 +306,7 @@ Theorem intcall_return_register_frame_certificate:
    (DRESTRICT G (COMPL (set outs)))
    (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) returned /\
  rbuf.buf_operand = Var root /\ rbuf.buf_size = 32 * rc /\
- vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (NONE,name))) (base_ptr rbuf) /\
+ vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf) /\
  eval_operand rbuf.buf_operand t = SOME (n2w off) /\
  FLOOKUP t.vs_allocas sa.cs_next_id = SOME (off,rbuf.buf_size) /\
  sa.cs_next_id < sm.cs_next_id /\ lo <= off /\
@@ -326,13 +329,13 @@ Theorem intcall_return_register_frame_certificate:
  stmt_state_rel H ctx func cenv cx (out with scopes := prev)
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
  storage_well_formed_on cx (out with scopes := prev) (FST H) /\
- vv_at cenv cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+ vv_at cenv cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
    sa sm (out with scopes := prev) (Value v) vv
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- vv_own cenv cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+ vv_own cenv cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
    sa sm (out with scopes := prev) (Value v) vv
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- (~expr_has_effect (Call ann (IntCall (NONE,name)) es dflt) ==>
+ (~expr_has_effect (Call ann (IntCall (src,name)) es dflt) ==>
   vv_storage_live H cx vv (out with scopes := prev)
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
  (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
@@ -345,7 +348,7 @@ Theorem intcall_return_register_frame_certificate:
    mem_bytes_at b sz stored.vs_memory = mem_bytes_at b sz s0.vs_memory) /\
  locals_kept cenv es0 (out with scopes := prev) s0
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
- (~expr_has_effect (Call ann (IntCall (NONE,name)) es dflt) ==>
+ (~expr_has_effect (Call ann (IntCall (src,name)) es dflt) ==>
   pure_frame cenv func es0 sa s0
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
  ghost_inv_at (DF H) lo d cenv cx (out with scopes := prev) Gs ts
@@ -364,8 +367,8 @@ Resume intcall_return_register_frame_certificate[state]:
     simp[]) >>
  `?ai. MEM ai (fn_insts func) /\ ai.inst_opcode = ALLOCA /\
        ai.inst_id = sa.cs_next_id` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >>
     strip_tac >>
     qpat_x_assum `0 < _ \/ 0 < _ ==> _` mp_tac >>
     (impl_tac >- metis_tac[pairTheory.PAIR_EQ]) >>
@@ -489,8 +492,8 @@ Resume intcall_return_register_frame_certificate[bytes]:
  rpt strip_tac >>
  `FLOOKUP t.vs_allocas aid = SOME (b,sz)` by metis_tac[] >>
  `alloca_inv t` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >>
     disch_then (mp_tac o MATCH_MP stmt_state_rel_local_ptrs_alloca o cj 7) >>
     simp[]) >>
  `regions_disjoint b sz off rbuf.buf_size` by
@@ -627,22 +630,25 @@ Proof
 QED
 *)
 Theorem intcall_return_register_post:
-  !tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0
+  !mods exps caller_src caller_tops src callee_tops vis ctx func cenv cx
+   tenv ty ann name es dflt es0 sa sm vv s0
    DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
    rc rbs pvs v ee Gc tc ir cs returned out outs rbuf root off st4 stored Gs ts bb inst dflts.
   (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
-  compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+  ALOOKUP mods src = SOME callee_tops /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
+  compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
   fn_has_code sa sm func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\ dead_lo_ok H (DF H) lo cenv cx /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm vv
+  intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
     s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
-  cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\ 0 < rc /\
-  intcall_callee_exit_full (DF,lo) H func cenv cx mut nr rtv rc NONE
+  cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc NONE
     sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
   unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),out) /\ safe_cast rtv v = SOME v /\
   bind_outputs outs ir.iret_values
@@ -657,7 +663,7 @@ Theorem intcall_return_register_post:
     (DRESTRICT G (COMPL (set outs)))
     (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) /\
   rbuf.buf_operand = Var root /\ rbuf.buf_size = 32 * rc /\
-  vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (NONE,name))) (base_ptr rbuf) /\
+  vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf) /\
   eval_operand rbuf.buf_operand t = SOME (n2w off) /\
   FLOOKUP t.vs_allocas sa.cs_next_id = SOME (off,rbuf.buf_size) /\
   sa.cs_next_id < sm.cs_next_id /\ lo <= off /\
@@ -685,11 +691,11 @@ Theorem intcall_return_register_post:
      mem_word_at (off + 32 * i) mem = EL i ir.iret_values) /\
   (!a len. a + len <= off \/ off + 32 * rc <= a ==>
      mem_bytes_at a len stored.vs_memory = mem_bytes_at a len returned.vs_memory) ==>
-  vv_post H ctx func cenv cx (Call ann (IntCall (NONE,name)) es dflt)
+  vv_post_mods H ctx func cenv cx (Call ann (IntCall (src,name)) es dflt)
     es0 sa sm s0 (out with scopes := prev) (Value v) vv
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
-  vv_store_bound cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
-    (lowered_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+  vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+    (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt))
     (out with scopes := prev) (Value v) vv
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
   (stored with vs_inst_idx := LENGTH sm.cs_current_insts).vs_current_bb = sm.cs_current_bb /\
@@ -697,25 +703,25 @@ Theorem intcall_return_register_post:
   s0.vs_alloca_next <= stored.vs_alloca_next /\
   ghost_inv_at (DF H) lo d cenv cx (out with scopes := prev) Gs ts
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
-  ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+  ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
     (Value v) vv (out with scopes := prev) Gs ts
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
-  vv_own cenv cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+  vv_own cenv cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
     sa sm (out with scopes := prev) (Value v) vv
     (stored with vs_inst_idx := LENGTH sm.cs_current_insts) /\
   (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
    ?val. read_result cx (Value v) (out with scopes := prev) = (INL val,out with scopes := prev) /\
      !rt w. evaluate_type (get_tenv cx)
-       (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) = SOME rt /\
+       (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) = SOME rt /\
        eval_operand (vv_operand vv) (stored with vs_inst_idx := LENGTH sm.cs_current_insts) = SOME w ==>
        w2n w + type_memory_size rt <= lo /\
        (!mem. mem_agree_outside ts.t_mem stored.vs_memory mem ==> val_in_memory rt val (w2n w) mem)) /\
   (!ty' op. vv = StackValue ty' op /\
-    ~is_word_type (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) ==>
-    ptr_buf_ok cenv (Call ann (IntCall (NONE,name)) es dflt) op Gs
+    ~is_word_type (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
+    ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) op Gs
       (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
   (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
-    ptr_buf_ok cenv (Call ann (IntCall (NONE,name)) es dflt) p.ptr_operand Gs
+    ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) p.ptr_operand Gs
       (stored with vs_inst_idx := LENGTH sm.cs_current_insts)) /\
   ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gs ts
 Proof
@@ -756,7 +762,7 @@ Resume intcall_return_register_post[history]:
   `alloca_history func (t with vs_inst_idx := SUC t.vs_inst_idx)` by
     (irule allocaHistoryTheory.history_nonalloca_advance >>
      conj_tac >- (qexistsl [`bb`, `inst`] >> simp[]) >>
-     fs[intcall_entry_full_def]) >>
+     fs[intcall_entry_full_mods_def]) >>
   `returned.vs_current_bb = t.vs_current_bb` by
     (drule_all intCallStepTheory.bind_outputs_lookup >> strip_tac >>
      qpat_x_assum `returned = _` SUBST_ALL_TAC >>
@@ -794,7 +800,7 @@ Resume intcall_return_register_post[frontier]:
   drule intCallFrameTheory.invoke_return_frame >> strip_tac >>
   qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
     (assume_tac o SRULE [] o Q.AP_TERM `\z. z.vs_alloca_next`) >>
-  fs[intcall_entry_full_def]
+  fs[intcall_entry_full_mods_def]
 QED
 *)
 (* SCRATCH MEASUREMENT: original continuation.
@@ -814,10 +820,10 @@ Resume intcall_return_register_post[buffer]:
     metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size,
               exprSimHypsDefsTheory.expr_body_pre_def] >>
   `FLOOKUP G root = SOME (off,rbuf.buf_size)` by
-    (qhdtm_assum `intcall_entry_full` mp_tac >>
-     pure_rewrite_tac[intcall_entry_full_def] >> strip_tac >>
+    (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+     pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
      qpat_x_assum `!ty p buf. _`
-       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (NONE,name))`,
+       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (src,name))`,
                      `base_ptr rbuf`,`rbuf`] mp_tac) >>
      map_every (fn p => qpat_assum p mp_tac)
        [`vv = LocatedValue (cenv.ce_func_return_type _) (base_ptr rbuf)`,
@@ -899,17 +905,20 @@ Proof
 QED
 *)
 Theorem intcall_return_normal_owned:
-  !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv ty ann name
+  !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
+   src callee_tops vis cenv cx tenv ty ann name
    es dflt es0 st0 sa sm shadow_sa shadow_sm vv s0 G0 tn0 mut nr args ret ss
    rr prev penv rtv es1 t G tn rc rbs pvs callee entered bb inst lbl arg_ops argv dflts.
     (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
-    lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-    MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
-    compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+     module_body_inv mods caller_src caller_tops cenv cx) /\
+    ALOOKUP mods src = SOME callee_tops /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    lookup_callable_function cx.in_deploy name callee_tops = SOME (mut,nr,args,dflts,ret,ss) /\
+    (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+    MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops /\
+    compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
     compile_expr (gasShadowCompileBase$gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (NONE,name)) es dflt)) shadow_sa = (vv,shadow_sm) /\
+      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa = (vv,shadow_sm) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sm shadow_sm /\
     gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
     gas_shadow_function func shadow_func /\ MEM func ctx.ctx_functions /\
@@ -920,16 +929,16 @@ Theorem intcall_return_normal_owned:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!H. valid_horizon cx st0 H es1.storage_trace ==>
-       intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es
+       intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es
          sa sm vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn) /\
     (?H. valid_horizon cx st0 H es1.storage_trace) /\
-    cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\
+    cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\
     gas_invoke_entry (ctx,func) t callee entered /\
     lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
     get_instruction bb t.vs_inst_idx = SOME inst /\
     decode_invoke inst = SOME (lbl,arg_ops) /\ eval_operands arg_ops t = SOME argv /\
     (?marks res ee r Gc tc.
-       (!tail. intcall_callee_src cx name mut nr ss
+       (!tail. intcall_callee_src_at cx src name mut nr ss
           (es1 with gas_obs := gas_explicit marks entered.vs_gas_readings ++ tail) =
             (res,ee with gas_obs := tail)) /\
        storage_trace_domain cx st0 ee.storage_trace /\
@@ -939,41 +948,41 @@ Theorem intcall_return_normal_owned:
            (entered,FEMPTY,tn with t_var := FEMPTY) marks (r,Gc,tc) /\
          ((?u. r = OK u /\ F) \/
           (exit_result r /\ create_size_exit_ok ctx res r /\
-           intcall_callee_exit_full (DF,lo) H func cenv cx mut nr rtv rc
+           intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc
              (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sm.cs_next_id t tn res (ee with gas_obs := []) (Gc,tc) r))) ==>
     (fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func ==>
      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-       cenv.ce_modules cx st0 (intcall_rest cx name mut nr ss prev rtv) (es1,t,G,tn)
+       mods cx st0 (intcall_rest_at cx src name mut nr ss prev rtv) (es1,t,G,tn)
        (\H res ee G tn t'. ?tv. res = INL tv /\
-         vv_post H ctx func cenv cx (Call ann (IntCall (NONE,name)) es dflt)
+         vv_post_mods H ctx func cenv cx (Call ann (IntCall (src,name)) es dflt)
            es0 sa sm s0 ee tv vv t' /\
-         vv_store_bound cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
-           (lowered_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) ee tv vv t' /\
+         vv_store_bound cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
+           (lowered_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ee tv vv t' /\
          t'.vs_current_bb = sm.cs_current_bb /\ t'.vs_inst_idx = LENGTH sm.cs_current_insts /\
          alloca_history func t' /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\ s0.vs_alloca_next <= t'.vs_alloca_next /\
          ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
-         ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) tv vv ee G tn t' /\
+         ptr_vv_ok cx (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) tv vv ee G tn t' /\
          (!v. tv = Value v /\
               ~is_word_type
-                (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) /\
+                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) /\
               ~is_bytestring_type
-                (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) ==>
+                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
               vv_own cenv cx
-                (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt))
+                (post_value_type cenv (Call ann (IntCall (src,name)) es dflt))
                 sa sm ee tv vv t' /\
               (!ty' p. vv = LocatedValue ty' p ==> p.ptr_location = LocMemory)) /\
          (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
           ?val. read_result cx tv ee = (INL val,ee) /\
-            !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) = SOME rt /\
+            !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) = SOME rt /\
               eval_operand (vv_operand vv) t' = SOME w ==>
               w2n w + type_memory_size rt <= lo /\
               (!mem. mem_agree_outside tn.t_mem t'.vs_memory mem ==> val_in_memory rt val (w2n w) mem)) /\
-         (!ty' op. vv = StackValue ty' op /\ ~is_word_type (post_value_type cenv (Call ann (IntCall (NONE,name)) es dflt)) ==>
-            ptr_buf_ok cenv (Call ann (IntCall (NONE,name)) es dflt) op G t') /\
+         (!ty' op. vv = StackValue ty' op /\ ~is_word_type (post_value_type cenv (Call ann (IntCall (src,name)) es dflt)) ==>
+            ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) op G t') /\
          (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
-            ptr_buf_ok cenv (Call ann (IntCall (NONE,name)) es dflt) p.ptr_operand G t') /\
+            ptr_buf_ok cenv (Call ann (IntCall (src,name)) es dflt) p.ptr_operand G t') /\
          ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn)
        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)))
@@ -1061,7 +1070,7 @@ Resume intcall_return_normal_owned[intret]:
      strip_tac >> metis_tac[]) >>
   `gas_admissible (intcall_rest cx name mut nr ss prev rtv) expr_vv_res_ok es1` by
     (asm "entry" (qspec_then `H` mp_tac) >>
-     pure_rewrite_tac[intcall_entry_full_def] >>
+     pure_rewrite_tac[intcall_entry_full_mods_def] >>
      simp[] >> metis_tac[]) >>
   qpat_assum `!tail. intcall_callee_src _ _ _ _ _ _ = _`
     (qspec_then `[]` assume_tac) >>
@@ -1126,8 +1135,8 @@ Resume intcall_return_normal_owned[intret]:
      drule_all gas_origin_ptr_invoke_intret >>
      disch_then (qspec_then `PG` strip_assume_tac) >> gvs[]) >>
   drule_all intcall_entry_invoke_continuation >> strip_tac >>
-  qhdtm_assum `intcall_entry_full` (fn entry =>
-    let val th = PURE_REWRITE_RULE [intcall_entry_full_def] entry
+  qhdtm_assum `intcall_entry_full_mods` (fn entry =>
+    let val th = PURE_REWRITE_RULE [intcall_entry_full_mods_def] entry
     in map_every (assume_tac o (fn i => cj i th)) [17, 18, 20, 22] end) >>
   `!H'. valid_horizon cx st0 H' ee.storage_trace ==>
     ghost_kept_at lo cenv es0 sa G0 tn0 s0
@@ -1162,7 +1171,7 @@ Resume intcall_return_normal_owned[intret]:
    FLOOKUP G root = SOME (off,rbuf.buf_size) /\
    lo <= off /\ off + rbuf.buf_size <= t.vs_alloca_next` by
     (qpat_assum `!ty p buf. vv = LocatedValue ty p /\ _ ==> _`
-       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (NONE,name))`,
+       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (src,name))`,
                      `base_ptr rbuf`,`rbuf`] mp_tac) >>
      map_every (fn p => qpat_assum p mp_tac)
        [`vv = LocatedValue (cenv.ce_func_return_type _) (base_ptr rbuf)`,
@@ -1172,8 +1181,8 @@ Resume intcall_return_normal_owned[intret]:
      POP_ASSUM_LIST (K all_tac) >>
      simp[contextTheory.base_ptr_def] >> rpt strip_tac >> gvs[]) >>
   `off + rbuf.buf_size < dimword (:256)` by
-    (qhdtm_assum `intcall_entry_full` mp_tac >>
-     pure_rewrite_tac[intcall_entry_full_def] >>
+    (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+     pure_rewrite_tac[intcall_entry_full_mods_def] >>
      disch_then (assume_tac o cj 7) >>
      drule exprSimPropsTheory.stmt_state_rel_region_lt >>
      disch_then (fn th =>
@@ -1550,9 +1559,9 @@ Resume intcall_return_normal_owned[void_no_buffer]:
    (qpat_assum `cenv.ce_func_info _ = _` mp_tac >>
     qpat_assum `cenv.ce_func_return_type _ = _` mp_tac >>
     qpat_assum `rbs = 0` mp_tac >>
-    qhdtm_assum `intcall_entry_full` mp_tac >>
+    qhdtm_assum `intcall_entry_full_mods` mp_tac >>
     rpt (pop_assum kall_tac) >>
-    pure_rewrite_tac[intcall_entry_full_def] >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >>
     rpt strip_tac >>
     qpat_x_assum `_ = 0 /\ _ = 0 ==> _` mp_tac >>
     qpat_x_assum `cenv.ce_func_info _ = (0,_,_)` mp_tac >>
@@ -1560,7 +1569,7 @@ Resume intcall_return_normal_owned[void_no_buffer]:
     qpat_assum `cenv.ce_func_return_type _ = _` mp_tac >>
     qpat_assum `rbs = 0` mp_tac >>
     rpt (pop_assum kall_tac) >> simp[] >> metis_tac[]) >>
- `cenv.ce_func_info (nsid_to_string (NONE,name)) = (0,0,pvs)` by simp[] >>
+ `cenv.ce_func_info (nsid_to_string (src,name)) = (0,0,pvs)` by simp[] >>
  `ret = NoneT \/ type_memory_bytes cenv ret = 0` by
    (drule_all callable_func_info_in_env >>
     simp[compileEnvTheory.compute_func_info_def] >> Cases_on `ret` >> simp[]) >>
@@ -1695,7 +1704,7 @@ Resume intcall_return_normal_owned[void_buffer]:
     FLOOKUP t.vs_allocas sa.cs_next_id = SOME (off,rbuf.buf_size) /\
     HD argv = n2w off /\ type_memory_size rtv <= rbuf.buf_size /\
     w2n (HD argv) + type_memory_size rtv <= t.vs_alloca_next` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
     map_every (fn p => qpat_assum p mp_tac)
       [`cenv.ce_func_info _ = (0,rbs,pvs)`, `rbs <> 0`,
        `cenv.ce_func_return_type _ = ret`,
@@ -1704,8 +1713,8 @@ Resume intcall_return_normal_owned[void_buffer]:
        `decode_invoke inst = SOME (lbl,arg_ops)`,
        `eval_operands arg_ops t = SOME argv`] >>
     rpt (pop_assum kall_tac) >> rpt disch_tac >>
-    qhdtm_x_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> strip_tac >>
+    qhdtm_x_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
     map_every (fn p => qpat_assum p mp_tac)
       [`0 < _ \/ 0 < _ ==> _`,
        `cenv.ce_func_info _ = (rc',rbs',pvs')`,
@@ -1755,14 +1764,14 @@ Resume intcall_return_normal_owned[void_buffer]:
     b + sz <= off \/ off + rbuf.buf_size <= b` by
    (map_every qx_gen_tac [`nm`,`lb`,`sz`] >> strip_tac >>
     `local_region cenv prev t nm lb sz` by metis_tac[] >>
-    qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >> strip_tac >>
+    qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
     qpat_x_assum `!n lo sz aid off asz. _` drule >>
     disch_then (drule_at Any) >>
     simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
  `off + rbuf.buf_size < dimword (:256)` by
-   (qhdtm_assum `intcall_entry_full` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_def] >>
+   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+    pure_rewrite_tac[intcall_entry_full_mods_def] >>
     disch_then (assume_tac o cj 7) >>
     drule exprSimPropsTheory.stmt_state_rel_region_lt >>
     disch_then (mp_tac o cj 1) >>

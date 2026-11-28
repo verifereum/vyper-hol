@@ -2086,7 +2086,7 @@ Theorem append_nested_storage_cont_framed[local]:
  !DF lo d ctx shadow_ctx PG func cx st0 lctx RetQ cenv env sa sm sb s0 G0 tn0
    mid t G tn tr slot tv v bop vop w elem src_ty cap.
   (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module (cx_tops cx) cenv cx) /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   gas_admissible (append_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap))) v)
     (stmt_res_ok lctx) mid /\
   expr_sim_inv_mods mods cenv cx env mid /\ is_word_type elem /\
@@ -3511,7 +3511,7 @@ Theorem append_nested_memory_cont_full[local]:
   compile_dynarray_append cenv (Var p) src 32 (type_memory_size tv)
     elem elem cap F LocMemory sa = ((),sb) /\
   (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module (cx_tops cx) cenv cx) /\ expr_sim_inv_mods mods cenv cx env mid /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env mid /\
   gas_admissible (append_place cx (MemoryPlace id path) v) (stmt_res_ok lctx) mid /\
   lookup_scopes id mid.scopes = SOME entry /\
   subscripts_type entry.type path = SOME (ArrayTV tv (Dynamic cap)) /\
@@ -3795,7 +3795,7 @@ Theorem append_memory_copy_cont_full[local]:
   compile_dynarray_append cenv (Var p) (Var xs) 32 (type_memory_size tv)
     elem elem cap F LocMemory sa = ((),sb) /\
   (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module (cx_tops cx) cenv cx) /\ expr_sim_inv_mods mods cenv cx env mid /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env mid /\
   gas_admissible (append_place cx (MemoryPlace id path) v) (stmt_res_ok lctx) mid /\
   lookup_scopes id mid.scopes = SOME entry /\
   subscripts_type entry.type path = SOME (ArrayTV tv (Dynamic cap)) /\
@@ -3854,7 +3854,7 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`bp` |-> `(bp:bytes32)`, `cap` |-> `cap`, `elem` |-> `elem`,
     `entry` |-> `entry`, `p` |-> `p`, `src` |-> `Var xs`, `tv` |-> `tv`,
-    `vs` |-> `vs`, `env` |-> `env`] append_nested_memory_cont_full) >>
+    `vs` |-> `vs`, `env` |-> `env`, `tops` |-> `tops`] append_nested_memory_cont_full) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   simp[]
 QED
@@ -4022,7 +4022,7 @@ QED
 *)
 Theorem append_memory_local_inputs[local]:
   expr_sim_inv_mods mods cenv cx env es /\ (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module (cx_tops cx) cenv cx) /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   target_mutable env (NameTarget id) /\
   FLOOKUP env.var_types id = SOME (ArrayT elem (Dynamic cap)) /\
   FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
@@ -4114,7 +4114,7 @@ Theorem body_append_local_nonword_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (NameTarget id) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (NameTarget id) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (NameTarget id) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -4991,7 +4991,7 @@ Theorem body_append_nested_frag_full[local]:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append t e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append t e) ==> occurs_abi_decode_target target tops) /\
+     (Append t e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -6126,7 +6126,7 @@ Theorem body_append_nested_subscript_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (SubscriptTarget base key) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (SubscriptTarget base key) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (SubscriptTarget base key) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -6159,7 +6159,7 @@ Theorem body_append_nested_attribute_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (AttributeTarget base field) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (AttributeTarget base field) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (AttributeTarget base field) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -6220,7 +6220,7 @@ Theorem body_append_storage_word_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (TopLevelNameTarget nid) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -6625,7 +6625,7 @@ Resume body_append_storage_word_frag_full[word_operand]:
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      simp[venomStateTheory.eval_operand_def,ptrDisciplineTheory.op_taint_def] >>
      qexists_tac `env` >>
-     `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >> simp[]) >>
+     qexists_tac `tops` >> simp[]) >>
   rpt gen_tac >> disch_then (qx_choose_then `cenvf` strip_assume_tac) >>
   qexists_tac `cenvf` >> simp[] >>
   conj_tac >-
@@ -6677,7 +6677,7 @@ Theorem body_append_storage_aggregate_frag_full[local]:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (TopLevelNameTarget nid) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -7267,7 +7267,7 @@ Theorem body_append_storage_bytestring_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (TopLevelNameTarget nid) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -7297,7 +7297,7 @@ Theorem body_append_storage_flat_copy_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (TopLevelNameTarget nid) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -7327,7 +7327,7 @@ Theorem body_append_storage_typed_copy_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (TopLevelNameTarget nid) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
@@ -7358,7 +7358,7 @@ Theorem body_append_storage_tuple_layout_frag_full:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Append (TopLevelNameTarget nid) e) ==> occurs_abi_decode_target target tops) /\
+     (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\

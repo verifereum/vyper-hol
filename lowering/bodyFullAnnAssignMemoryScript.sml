@@ -25,6 +25,7 @@ Ancestors
   vyperInterpreter vyperState vyperValue vyperAST list finite_map
   bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
+  gasOutcomeFullBindMods bodyAnnAssignRhsTypingMods
 
 (* The physical source footprint is positive and fits in the destination;
    its runtime type is not identified with the destination runtime type. *)
@@ -374,8 +375,8 @@ Theorem annassign_memory_full_raw_rhs_from_entry[local]:
     FLOOKUP entry.vs_allocas ad = SOME ent) /\
   alloca_frame old es sa s0 ce es entry /\
   ghost_kept_at lo old es sa G0 tn0 s0 Ga tna ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_expr cx e) (es,entry,Ga,tna)
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    ce.ce_modules cx st0 (eval_expr cx e) (es,entry,Ga,tna)
     (\H res mid G tn u. ?tv. res = INL tv /\
       vv_post H ctx func ce cx e es a b entry mid tv vv u /\
       vv_store_bound cx (post_value_type ce e) (lowered_value_type ce e) mid tv vv u /\
@@ -492,31 +493,6 @@ Finalise annassign_memory_full_raw_rhs_from_entry
 
 (* Keep the physical frontier and unwrap origin at the very endpoint used by
    the successful source read.  The value-only judgment forgets these fields. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ci_mono sa a /\ ci_mono a b` by
-    metis_tac[ci_mono_compile_alloc_buffer,ci_mono_lower_value_compile_expr,
-              pairTheory.SND] >>
-  `sa.cs_next_var <= a.cs_next_var /\ a.cs_next_var <= b.cs_next_var /\
-   sa.cs_next_id <= a.cs_next_id` by fs[ci_mono_def] >>
-  `!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x` by
-    (rpt strip_tac >> metis_tac[not_fresh_at_mono,arithmeticTheory.LESS_EQ_TRANS]) >>
-  `not_fresh_at b p /\ local_ptrs_reserved ce b` by
-    (conj_tac >- metis_tac[not_fresh_at_mono] >>
-     irule local_ptrs_reserved_next_var >> qexists_tac `a` >> simp[]) >>
-  `ce.ce_is_ctor = old.ce_is_ctor /\
-   ce.ce_return_buf = old.ce_return_buf /\ ce.ce_return_pc = old.ce_return_pc` by
-    (qpat_assum `ce with <|ce_vars := _; ce_var_type := _;
-                         ce_dynarray_capacity := _|> = old` mp_tac >>
-     simp[compile_env_component_equality]) >>
-  `(!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
-   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x)` by
-    (fs[ret_pc_ok_def] >> metis_tac[]) >>
-  simp[] >> suspend "split"
-QED
-*)
 Theorem annassign_memory_full_physical_rhs_from_entry[local]:
   !DF lo d PG ctx shadow_ctx func shadow_func old ce cx es id typ e
    sa r a b shadow_a shadow_b p sz op s0 G0 tn0 lctx st0 w entry Ga tna env.
@@ -634,10 +610,33 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
       (\H res mid gt rr. expr_exit res rr /\ halt_exit H cx mid res rr /\
         (ctx_has_dalloca ctx ==> !s. rr = Halt s ==> allocas_below_fmp s))
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ci_mono sa a /\ ci_mono a b` by
+    metis_tac[ci_mono_compile_alloc_buffer,ci_mono_lower_value_compile_expr,
+              pairTheory.SND] >>
+  `sa.cs_next_var <= a.cs_next_var /\ a.cs_next_var <= b.cs_next_var /\
+   sa.cs_next_id <= a.cs_next_id` by fs[ci_mono_def] >>
+  `!x. not_fresh_at sa x ==> not_fresh_at a x /\ not_fresh_at b x` by
+    (rpt strip_tac >> metis_tac[not_fresh_at_mono,arithmeticTheory.LESS_EQ_TRANS]) >>
+  `not_fresh_at b p /\ local_ptrs_reserved ce b` by
+    (conj_tac >- metis_tac[not_fresh_at_mono] >>
+     irule local_ptrs_reserved_next_var >> qexists_tac `a` >> simp[]) >>
+  `ce.ce_is_ctor = old.ce_is_ctor /\ ce.ce_modules = old.ce_modules /\
+   ce.ce_return_buf = old.ce_return_buf /\ ce.ce_return_pc = old.ce_return_pc /\
+   ce.ce_imm_alloca = old.ce_imm_alloca` by
+    (qpat_assum `ce with <|ce_vars := _; ce_var_type := _;
+                         ce_dynarray_capacity := _|> = old` mp_tac >>
+     simp[compile_env_component_equality]) >>
+  `(!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
+   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x)` by
+    (fs[ret_pc_ok_def] >> metis_tac[]) >>
+  `(!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
+   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x)` by
+    (rpt conj_tac >> rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `a` >> simp[] >> metis_tac[]) >>
+  `!H. dead_lo_ok H (DF H) lo ce cx` by fs[dead_lo_ok_def] >>
+  simp[] >> suspend "split"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_memory_full_physical_rhs_from_entry[split]:
   qpat_x_assum `lower_value compile_expr ce (expr_type e) e a = _` mp_tac >>
   simp[lower_value_def,comp_bind_def] >>
@@ -665,42 +664,56 @@ Resume annassign_memory_full_physical_rhs_from_entry[split]:
     (qspecl_then [`shadow_a`,`shadow_sm`,`shadow_b`,`shadow_func`] mp_tac
       fn_has_code_split >> simp[]) >>
   `local_ptrs_reserved ce sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `(!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x) /\
-   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at a x)` by
-    (fs[ret_pc_ok_def] >> metis_tac[]) >>
   `return_buf_frame d ce a entry` by
     (irule return_buf_frame_frame >> qexistsl_tac [`old`,`s0`,`sa`] >>
      simp[] >> metis_tac[]) >>
-  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    (irule expr_body_pre_vv_gas_admissible >> goal_assum (drule_at Any)) >>
-  qpat_assum `expr_vv_sim_full _ ce cx _ e es`
-    (mp_then (Pat `expr_vv_sim_full _ _ _ _ _ _`) mp_tac
-      annassign_memory_full_raw_rhs_from_entry) >>
-  disch_then (drule_at (Pat `alloca_frame _ _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `compile_expr _ _ (gas_shadow_expr _) _ = _`)) >>
-  disch_then (drule_at (Pat `compile_expr _ _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `lookup_var _ _ = SOME _`)) >>
-  disch_then (drule_at (Pat `FLOOKUP _.vs_allocas _ = SOME _`)) >>
-  disch_then (qspecl_then [`type_memory_bytes old typ`,`st0`,`id`,`sa.cs_next_id`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >>
-    FIRST [first_assum ACCEPT_TAC, fs[dead_lo_ok_def,arithmeticTheory.ADD_COMM] >> NO_TAC])) >>
-  strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by suspend "admissible" >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp entry` by
+    (`stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es entry` by
+       metis_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+     drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
+  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[expr_vv_sim_full_def] >>
+  disch_then (qspecl_then [`st0`,`a`,`sm`,`shadow_a`,`shadow_sm`,
+    `vv`,`entry`,`Ga`,`tna`] mp_tac) >>
+  (impl_tac >- (asm_rewrite_tac[] >> rpt strip_tac >>
+                qpat_assum `!x. not_fresh_at sa x ==> not_fresh_at a x /\ _`
+                  (mp_tac o Q.SPEC `x`) >> metis_tac[])) >>
+  strip_tac >> suspend "bind"
+QED
+
+Resume annassign_memory_full_physical_rhs_from_entry[admissible]:
+  drule annassign_admissible_rhs >>
+  simp[gasContextTheory.gas_admissible_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >> Cases_on `res`
+  >- (Cases_on `x` >> simp[exprSimDefsTheory.expr_vv_res_ok_def] >>
+      qpat_x_assum `!gs res ee. vyperState$bind _ _ _ = _ ==> _`
+        (qspec_then `gs` mp_tac) >>
+      simp[Once bind_def,read_result_def,raise_def,exprSimDefsTheory.expr_res_ok_def]) >>
+  qpat_x_assum `!gs res ee. vyperState$bind _ _ _ = _ ==> _`
+    (qspec_then `gs` mp_tac) >>
+  simp[Once bind_def,exprSimDefsTheory.expr_res_ok_def,exprSimDefsTheory.expr_vv_res_ok_def]
+QED
+
+Resume annassign_memory_full_physical_rhs_from_entry[bind]:
+  qpat_assum `ce.ce_modules = old.ce_modules` (fn th =>
+    qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+      (assume_tac o REWRITE_RULE [th])) >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame]
   >~ [`!v. storage_trace_frame (read_result cx v)`]
   >- simp[vyperStorageTraceTheory.storage_trace_frame_read_result]
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_result >>
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
       qexistsl_tac [`mid`,`t`,`v`] >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_result >> simp[]) >>
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[]) >>
   qexists_tac `\H res mid G tn u. childQ H res mid G tn u /\ mid.gas_obs = []` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ childQ childR` (irule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >>
+      qexistsl_tac [`childQ`,`childR`] >>
       simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
       ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type] >>
@@ -710,46 +723,42 @@ Resume annassign_memory_full_physical_rhs_from_entry[split]:
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     qpat_assum `storage_trace_domain cx st0 mid.storage_trace`
       (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def]) >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> childQ _ _ _ _ _ _ /\ _`
     (drule_then mp_tac) >>
   simp[Abbr `childQ`,NoAsms] >> strip_tac >>
   qpat_x_assum `res = INL tv` SUBST_ALL_TAC >>
-  `mid.gas_obs = []` by metis_tac[] >>
+  `~s.vs_halted` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+       (drule_then (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec)) >>
+     simp[exit_result_def]) >>
   `eval_expr cx e (es with gas_obs := gas_explicit marks entry.vs_gas_readings) =
     (INL tv,mid)` by
-    (`mid with gas_obs := [] = mid` by
+    (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
+     pure_rewrite_tac[APPEND_NIL] >>
+     `mid with gas_obs := [] = mid` by
        (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
-     qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     pure_rewrite_tac[APPEND_NIL] >> asm_rewrite_tac[]) >>
-  drule_all post_type_evaluates >> strip_tac >>
-  drule body_post_type_allocation_bound >> disch_tac >>
-  `!v. read_result cx tv mid = (INL v,mid) ==> value_has_type tv' v` by
-    (rpt strip_tac >>
-     `expr_body_pre ce cx env e
-       (es with gas_obs := gas_explicit marks entry.vs_gas_readings)` by simp[] >>
-     `value_runtime_typed env (post_value_type ce e) v` by
-       (irule memory_rhs_read_post_typed >>
-        qexistsl_tac [`cx`,`es with gas_obs := gas_explicit marks entry.vs_gas_readings`,`mid`] >>
-        simp[bind_def]) >>
-     `env.type_defs = get_tenv cx` by
-       (qpat_assum `expr_body_pre ce cx env e es` mp_tac >>
-        pure_rewrite_tac[expr_body_pre_def,expr_sim_inv_def,
-          vyperTypeInvariantsTheory.env_consistent_def,
-          vyperTypeInvariantsTheory.env_context_consistent_def] >>
-        rpt disch_tac >> metis_tac[]) >>
-     gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+     asm_rewrite_tac[]) >>
+  suspend "unwrap_arguments"
+QED
+
+Resume annassign_memory_full_physical_rhs_from_entry[unwrap_arguments]:
+  `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
+    (drule vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom >> simp[]) >>
+  `lookup_scopes id mid.scopes = NONE` by
+    metis_tac[vyperEvalPreservesScopesTheory.lookup_scopes_none_map_fdom] >>
+  `not_local_ptr ce mid.scopes p` by suspend "local_ptr" >>
+  drule annassign_rhs_post_type_mods >> strip_tac >>
+  `!v. read_result cx tv mid = (INL v,mid) ==> value_has_type rt v` by
+    (rpt strip_tac >> irule annassign_rhs_read_type_mods >>
+     qexistsl_tac [`ce`,`cx`,`e`,`env`,`es`,`gas_explicit marks entry.vs_gas_readings`,`mid`,`mods`] >>
+     simp[bind_def]) >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
     metis_tac[cj 1 compiler_compile_var] >>
-  `!H. dead_lo_ok H (DF H) lo ce cx` by
-    (rewrite_tac[dead_lo_ok_def] >>
-     qpat_assum `ce.ce_is_ctor = old.ce_is_ctor` (fn ctor =>
-       qpat_assum `!H. dead_lo_ok H (DF H) lo old cx`
-         (ACCEPT_TAC o REWRITE_RULE [dead_lo_ok_def, GSYM ctor]))) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     vv_post H ctx func ce cx e es a sm entry mid tv vv s /\
     ghost_inv_at (DF H) lo d ce cx mid G1 tn1 s` by
     (rpt strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> childQ _ _ _ _ _ _ /\ _`
        (drule_then mp_tac) >> simp[NoAsms] >>
      rpt strip_tac >> gvs[]) >>
   qpat_assum `compile_expr ce (expr_type e) e a = (vv,sm)`
@@ -761,15 +770,32 @@ Resume annassign_memory_full_physical_rhs_from_entry[split]:
   disch_then (drule_at (Pat `vv_store_bound _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ (post_value_type ce e) = SOME _`)) >>
-  disch_then (qspecl_then [`tv'`,`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
-  (impl_tac >- (simp[arithmeticTheory.ADD_COMM] >> metis_tac[])) >>
+  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
+  (impl_tac >-
+    (rpt conj_tac >> simp[]
+     >- (strip_tac >> qpat_assum `~is_word_type (post_value_type ce e) ==> _ /\ _`
+           (drule_then (ACCEPT_TAC o numLib.REDUCE_RULE o CONJUNCT2)))
+     >> strip_tac
+     >> qpat_assum `ce.ce_is_ctor /\ vv_location vv = SOME LocCode ==> _` mp_tac
+     >> (impl_tac >- simp[])
+     >> disch_then (qx_choose_then `read_v` strip_assume_tac)
+     >> qexists_tac `read_v` >> simp[] >> rpt strip_tac
+     >> qpat_assum `!r w. evaluate_type _ _ = SOME r /\ _ ==> _`
+          (drule_all_then strip_assume_tac)
+     >> simp[arithmeticTheory.ADD_COMM])) >>
   strip_tac >> suspend "unwrap"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
+Resume annassign_memory_full_physical_rhs_from_entry[local_ptr]:
+  `~not_fresh_at sa p` by
+    (drule loweringHaltTheory.compile_alloc_buffer_parts >> simp[]) >>
+  `not_local_ptr old mid.scopes p` by metis_tac[exprSimOperandsTheory.fresh_not_local_ptr] >>
+  fs[not_local_ptr_def] >> rpt strip_tac >>
+  Cases_on `name = id` >> gvs[] >> metis_tac[]
+QED
+
 Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
-  simp[] >> irule gas_outcome_full_pure >> simp[] >>
+  simp[] >> irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`mid`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[read_result_gas_obs] >>
   rpt strip_tac >>
@@ -788,7 +814,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
   `return_buf_frame d ce b z` by
     (irule return_buf_frame_frame >> qexistsl_tac [`ce`,`entry`,`a`] >>
      fs[expr_post_def]) >>
-  `lookup_var p z = SOME w` by metis_tac[not_fresh_at_mono] >>
+  `lookup_var p z = SOME w` by suspend "lookup_p" >>
   `ptr_covers G' tn' p z (type_memory_bytes old typ)` by
     (irule ptr_covers_lookup_frame >> qexistsl_tac [`Ga`,`entry`,`tna`] >>
      `lookup_var p z = lookup_var p entry` by asm_rewrite_tac[] >>
@@ -797,16 +823,20 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap]:
         REWRITE_RULE [ghost_kept_at_def]) >>
      asm_rewrite_tac[]) >>
   `~z.vs_halted` by
-    (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
-     simp[exit_result_def] >> metis_tac[]) >>
+    (qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) [] (OK z,G',tn')`
+       (mp_tac o MATCH_MP fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec) >>
+     simp[exit_result_def]) >>
   suspend "physical_post"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
+Resume annassign_memory_full_physical_rhs_from_entry[lookup_p]:
+  qpat_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ z`
+    (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+  metis_tac[]
+QED
+
 Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
-  `mid with gas_obs := [] = mid` by
-    (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
+  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `!aid off len i.
     FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
     (!name x cap. local_region old es.scopes s0 name x cap ==>
@@ -856,26 +886,11 @@ Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
      qpat_assum `!x. not_fresh_at sa x ==> lookup_var x entry = lookup_var x s0 /\ _`
        (drule_then strip_assume_tac) >>
      asm_rewrite_tac[]) >>
-  `!aid off len i.
-    FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
-    (!name x cap. local_region old es.scopes s0 name x cap ==>
-      len+off <= x \/ cap+x <= off) /\
-    off <= i /\ i < len+off /\ i IN tn'.t_mem ==> i IN tn0.t_mem` by
-    (qpat_assum `!aid off len i.
-       FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
-       (!name x cap. local_region old es.scopes s0 name x cap ==>
-         off+len <= x \/ x+cap <= off) /\
-       off <= i /\ i < off+len /\ i IN tn'.t_mem ==> i IN tn0.t_mem` mp_tac >>
-     simp[NoAsms,arithmeticTheory.ADD_COMM]) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
-    qpat_assum `~is_word_type (post_value_type ce e) ==> !rt sw.
-       _ ==> _ \/ _ <= z.vs_alloca_next`
-      (fn th => mp_tac th >> simp[NoAsms,arithmeticTheory.ADD_COMM])]
+    first_assum (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_memory_full_physical_rhs_from_entry[physical_taint]:
   qpat_assum `ghost_kept_at lo old es sa G0 tn0 s0 Ga tna`
     (assume_tac o cj 2 o REWRITE_RULE [ghost_kept_at_def]) >>
@@ -888,11 +903,8 @@ Resume annassign_memory_full_physical_rhs_from_entry[physical_taint]:
   first_x_assum (qspecl_then [`aid`,`off`,`len`,`i`] mp_tac) >>
   simp[arithmeticTheory.ADD_COMM] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise annassign_memory_full_physical_rhs_from_entry
-*)
+Finalise annassign_memory_full_physical_rhs_from_entry[local]
 
 (* Complete consumer boundary.  Dispatch and installation are the two literal
    universal contracts; RHS induction is supplied for the declared environment. *)

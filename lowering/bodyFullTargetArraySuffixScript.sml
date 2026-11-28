@@ -1,6 +1,9 @@
 (* Array suffix on the frozen source and runtime contract. *)
 Theory bodyFullTargetArraySuffix
 Ancestors
+  bodySimStmtFacts[qualified] vyperTypeExprSoundness[qualified]
+  targetPlaceSim[qualified]
+  gasOutcomeFullMods[qualified] bodyInvSplit[qualified]
   bodyFullTargetSubscript bodyFullTargetArraySource bodyFullTargetArrayLoad
   bodyFullTargetArrayScalar bodyFullTargetAttribute targetSubscriptMemory
   targetSubscriptStorage bodyPtrDefs loweringPosts freshWrites fragGasOriginPtrDead
@@ -13,11 +16,12 @@ Ancestors
   exprSimHypsDefs[qualified]
 
 Definition array_tail_packet_def:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 <=>
-  body_inv tops ctx cenv cx /\
-  target_pre cenv cx env (SubscriptTarget bt e) es /\
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\
+  target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
   type_place_target env bt = SOME (Type (ArrayT et bd)) /\
   type_place_target env (SubscriptTarget bt e) = SOME vt /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb, sm) /\
@@ -30,7 +34,7 @@ Definition array_tail_packet_def:
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  expr_sim_inv cenv cx env mid1 /\ mid1.gas_obs = [] /\
+  expr_sim_inv_mods mods cenv cx env mid1 /\ mid1.gas_obs = [] /\
   eval_base_place cx bt (es with gas_obs := base_gas) = (INL pv, mid1) /\
   bind (eval_expr cx e) (read_result cx)
     (mid1 with gas_obs := index_gas) = (INL v, mid2) /\
@@ -62,7 +66,7 @@ Definition array_tail_packet_def:
 End
 
 Theorem array_tail_packet_base_at_index[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace ==>
@@ -81,7 +85,7 @@ Proof
     (irule target_place_ptr_values_frame >> qexistsl [`t1`, `sm`] >>
      fs[expr_post_def]) >>
   `!lbl. FST rb <> Label lbl` by
-    metis_tac[target_subscript_typed_base_not_label] >>
+    drule_all_then ACCEPT_TAC target_subscript_typed_base_not_label_mods >>
   Cases_on `FST rb` >> gvs[eval_operand_def, target_ptr_ok_def,
     op_taint_def, op_prov_def, ghost_kept_at_def, expr_post_def] >>
   metis_tac[]
@@ -101,31 +105,8 @@ Proof
   metis_tac[mem_path_offset_current_value]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[array_tail_packet_def] >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  drule_all target_array_source_cases >> strip_tac >>
-  simp[] >> conj_tac >- fs[expr_post_def] >>
-  `is_int_type (expr_type e)` by
-    gvs[type_place_target_SubscriptTarget, subscript_vtype_def, AllCaseEqs()] >>
-  fs[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def] >>
-  Cases_on `expr_type e` >> gvs[is_int_type_def] >>
-  rename1 `is_int_type (BaseT ity)` >> Cases_on `ity` >>
-  gvs[is_int_type_def, evaluate_type_def, value_has_type_def] >>
-  qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_post_def, expr_val_rel_def, evaluate_type_def, AllCaseEqs(),
-     is_word_type_def, typed_val_to_w256_def, val_to_w256_def,
-     post_value_type_def] >> strip_tac >>
-  mp_tac exprSimArithTheory.math_val_i2w >>
-  disch_then (qspec_then `expr_type e` (qspec_then `i` mp_tac)) >>
-  gvs[arithmeticPropsTheory.math_val_def, is_signed_type_def,
-      type_bits_def, within_int_bound_def]
-QED
-*)
 Theorem array_tail_packet_source_index:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace ==>
@@ -134,34 +115,25 @@ Theorem array_tail_packet_source_index:
   ?i iw. v = IntV i /\ eval_operand iop t2 = SOME iw /\
     i = (if is_signed_type (expr_type e) then w2i iw else &(w2n iw))
 Proof
-  cheat
+  simp[array_tail_packet_def] >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e (mid1 with gas_obs := index_gas)` by
+    fs[targetPlaceSimTheory.target_pre_mods_def,
+       targetPlaceSimTheory.target_indices_pre_mods_def] >>
+  drule_all (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+  strip_tac >>
+  simp[] >> conj_tac >- fs[expr_post_def] >>
+  `is_int_type (expr_type e)` by
+    gvs[type_place_target_SubscriptTarget, subscript_vtype_def, AllCaseEqs()] >>
+  `env.type_defs = get_tenv cx` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def, env_consistent_def, env_context_consistent_def] >>
+  `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
+    fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
+  drule_all target_subscript_index_word >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all array_tail_packet_source_index >> strip_tac >>
-  drule_all array_tail_packet_base_at_index >> strip_tac >>
-  gvs[] >>
-  `target_root bt = NameTarget id` by
-    (fs[array_tail_packet_def] >>
-     metis_tac[targetPlaceSimTheory.target_base_memory_root_ptr]) >>
-  `?entry live. lookup_scopes id mid2.scopes = SOME entry /\
-    evaluate_subscripts entry.type entry.value path = INL live` by
-    (fs[array_tail_packet_def] >>
-     drule_all target_array_source_cases >> simp[]) >>
-  `?etv. evaluate_type (get_tenv cx) et = SOME etv /\
-    evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd)` by
-    (fs[place_ptr_rel_def, evaluate_type_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all place_ptr_rel_memory_current >> strip_tac >>
-  Cases_on `live` >> gvs[value_has_type_def] >>
-  rename1 `value_has_type (ArrayTV etv bd) (ArrayV av)` >>
-  drule_all target_memory_array_length_bound >> simp[wordsTheory.dimword_def]
-QED
-*)
 Theorem array_tail_packet_memory_source[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -175,11 +147,32 @@ Theorem array_tail_packet_memory_source[local]:
     well_formed_type_value (ArrayTV etv bd) /\
     array_length (ArrayTV etv bd) av < dimword (:256)
 Proof
-  cheat
+  strip_tac >>
+  drule_all array_tail_packet_source_index >> strip_tac >>
+  drule_all array_tail_packet_base_at_index >> strip_tac >>
+  gvs[] >>
+  `target_root bt = NameTarget id` by
+    (fs[array_tail_packet_def] >>
+     metis_tac[targetPlaceSimTheory.target_base_memory_root_ptr]) >>
+  `?entry live. lookup_scopes id mid2.scopes = SOME entry /\
+    evaluate_subscripts entry.type entry.value path = INL live` by
+    (fs[array_tail_packet_def] >>
+     `target_pre_mods mods cenv cx env (SubscriptTarget bt e) (es with gas_obs := base_gas)` by
+       fs[targetPlaceSimTheory.target_pre_mods_def] >>
+     drule_all targetLocalLiveTheory.local_subscript_index_live_mods >> simp[]) >>
+  `?etv. evaluate_type (get_tenv cx) et = SOME etv /\
+    evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd)` by
+    (fs[place_ptr_rel_def, evaluate_type_def, AllCaseEqs()] >> metis_tac[]) >>
+  qpat_assum `expr_sim_inv_mods mods cenv cx env mid2`
+    (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+  drule_all place_ptr_rel_memory_current_typed >> strip_tac >>
+  Cases_on `live` >> gvs[value_has_type_def] >>
+  rename1 `value_has_type (ArrayTV etv bd) (ArrayV av)` >>
+  drule_all target_memory_array_length_bound >> simp[wordsTheory.dimword_def]
 QED
 
 Theorem array_tail_packet_storage_source[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -215,46 +208,8 @@ Proof
   drule_all eval_base_place_storage_ready >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all array_tail_packet_source_index >> strip_tac >>
-  simp[] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      drule_all array_tail_packet_memory_source >> strip_tac >>
-      qexistsl_tac [`entry`, `etv`, `av`] >> simp[] >>
-      `idx_in_range (is_signed_type (expr_type e)) iw
-         (n2w (array_length (ArrayTV etv bd) av)) <=>
-         0 <= i /\ Num i < array_length (ArrayTV etv bd) av` by
-        (drule exprSimSubscriptArraySuffixTheory.idx_in_range_integer >>
-         disch_then (qspecl_then [`iw`, `is_signed_type (expr_type e)`] mp_tac) >>
-         simp[] >> Cases_on `0 <= i` >> simp[] >>
-         metis_tac[integerTheory.NUM_LT, integerTheory.NUM_OF_INT,
-                   integerTheory.INT_POS]) >>
-      simp[] >> gvs[] >> irule extend_place_memory_array_index >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  drule_all array_tail_packet_storage_source >> strip_tac >>
-  qexists `etv` >> simp[] >>
-  qabbrev_tac `n = (case bd of Fixed cap => cap | Dynamic cap =>
-       w2n (lookup_storage slot (get_storage cx mid2 tr)))` >>
-  `n < dimword (:256)` by
-    (Cases_on `bd` >> fs[Abbr `n`, vyperASTTheory.bound_length_def] >> decide_tac) >>
-  simp[] >>
-  `idx_in_range (is_signed_type (expr_type e)) iw (n2w n) <=>
-     0 <= i /\ Num i < n` by
-    (drule exprSimSubscriptArraySuffixTheory.idx_in_range_integer >>
-     disch_then (qspecl_then [`iw`, `is_signed_type (expr_type e)`] mp_tac) >>
-     simp[] >> Cases_on `0 <= i` >> simp[] >>
-     metis_tac[integerTheory.NUM_LT, integerTheory.NUM_OF_INT,
-               integerTheory.INT_POS]) >>
-  simp[] >> gvs[] >>
-  simp[extend_place_storage_array_index] >>
-  Cases_on `bd` >> fs[Abbr `n`] >>
-  rpt IF_CASES_TAC >> gvs[] >> decide_tac
-QED
-*)
 Theorem array_tail_packet_source_bounds:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace ==>
@@ -295,7 +250,39 @@ Theorem array_tail_packet_source_bounds:
                 if 0 <= i /\ Num i < cap then "array dynamic length oob"
                 else "array dynamic capacity oob"))),mid2)))
 Proof
-  cheat
+  strip_tac >> drule_all array_tail_packet_source_index >> strip_tac >>
+  simp[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all array_tail_packet_memory_source >> strip_tac >>
+      qexistsl_tac [`entry`, `etv`, `av`] >> simp[] >>
+      `idx_in_range (is_signed_type (expr_type e)) iw
+         (n2w (array_length (ArrayTV etv bd) av)) <=>
+         0 <= i /\ Num i < array_length (ArrayTV etv bd) av` by
+        (drule exprSimSubscriptArraySuffixTheory.idx_in_range_integer >>
+         disch_then (qspecl_then [`iw`, `is_signed_type (expr_type e)`] mp_tac) >>
+         simp[] >> Cases_on `0 <= i` >> simp[] >>
+         metis_tac[integerTheory.NUM_LT, integerTheory.NUM_OF_INT,
+                   integerTheory.INT_POS]) >>
+      simp[] >> gvs[] >> irule extend_place_memory_array_index >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all array_tail_packet_storage_source >> strip_tac >>
+  qexists `etv` >> simp[] >>
+  qabbrev_tac `n = (case bd of Fixed cap => cap | Dynamic cap =>
+       w2n (lookup_storage slot (get_storage cx mid2 tr)))` >>
+  `n < dimword (:256)` by
+    (Cases_on `bd` >> fs[Abbr `n`, vyperASTTheory.bound_length_def] >> decide_tac) >>
+  simp[] >>
+  `idx_in_range (is_signed_type (expr_type e)) iw (n2w n) <=>
+     0 <= i /\ Num i < n` by
+    (drule exprSimSubscriptArraySuffixTheory.idx_in_range_integer >>
+     disch_then (qspecl_then [`iw`, `is_signed_type (expr_type e)`] mp_tac) >>
+     simp[] >> Cases_on `0 <= i` >> simp[] >>
+     metis_tac[integerTheory.NUM_LT, integerTheory.NUM_OF_INT,
+               integerTheory.INT_POS]) >>
+  simp[] >> gvs[] >>
+  simp[extend_place_storage_array_index] >>
+  Cases_on `bd` >> fs[Abbr `n`] >>
+  rpt IF_CASES_TAC >> gvs[] >> decide_tac
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -311,7 +298,7 @@ Proof
           bind_def, lift_option_type_def, lift_sum_def, return_def]) >>
   fs[array_tail_packet_def] >> first_x_assum drule >> strip_tac >>
   `!l. FST rb <> Label l` by
-    metis_tac[target_subscript_typed_base_not_label] >>
+    drule_all_then ACCEPT_TAC target_subscript_typed_base_not_label_mods >>
   `local_ptrs_reserved cenv sm` by
     metis_tac[local_ptrs_reserved_next_var] >>
   `MAP FDOM es.scopes = MAP FDOM mid1.scopes` by
@@ -334,7 +321,7 @@ Proof
 QED
 *)
 Theorem array_tail_packet_index_post:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace ==>
@@ -344,7 +331,7 @@ Proof
 QED
 
 Theorem array_tail_packet_index_kept:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace ==>
@@ -489,7 +476,7 @@ Proof
 QED
 *)
 Theorem array_tail_packet_memory_loader:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et (Dynamic cap)
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et (Dynamic cap)
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -570,7 +557,7 @@ Proof
 QED
 *)
 Theorem array_tail_packet_storage_loader:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et (Dynamic cap)
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et (Dynamic cap)
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -624,7 +611,7 @@ Proof
 QED
 
 Theorem array_tail_packet_compile_parts[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   ?loc len sl sc p.
@@ -660,7 +647,7 @@ Proof
 QED
 
 Theorem array_tail_packet_scalar_inputs[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   allocas_from lo t2 /\
@@ -685,7 +672,7 @@ Proof
 QED
 
 Theorem array_tail_packet_operands_old[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   (!x. FST rb = Var x ==> not_fresh_at sn x) /\
@@ -717,7 +704,7 @@ Proof
 QED
 
 Theorem array_tail_packet_dynamic_length[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et (Dynamic cap)
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et (Dynamic cap)
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca
@@ -815,7 +802,7 @@ Proof
 QED
 
 Theorem array_tail_packet_initialized_source:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   ?loc len sl sc p w t G tn b iw.
@@ -919,7 +906,7 @@ Proof
 QED
 
 Theorem array_tail_packet_initialized:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   ?loc len sl sc p w t G tn b iw.
@@ -1061,7 +1048,7 @@ Proof
 QED
 
 Theorem array_tail_packet_finite_source:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   ?loc b iw nw t3 G3 tn3.
@@ -1160,7 +1147,7 @@ Proof
 QED
 
 Theorem array_tail_packet_finite:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   ?loc b iw nw t3 G3 tn3.
@@ -1208,7 +1195,7 @@ Proof
 QED
 *)
 Theorem array_tail_packet_extend_result:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   eval_operand iop t2 = SOME iw /\
@@ -1231,7 +1218,7 @@ Proof
 QED
 
 Theorem array_tail_packet_endpoint_frame[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -1369,7 +1356,7 @@ Proof
 QED
 *)
 Theorem array_tail_packet_child_post[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -1408,7 +1395,7 @@ Proof
 QED
 *)
 Theorem array_tail_packet_child_ptr_ok[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   valid_horizon cx st0 H mid2.storage_trace /\
@@ -1422,7 +1409,7 @@ Proof
 QED
 
 Theorem array_tail_packet_code_frame[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
   sb.cs_current_bb = sn.cs_current_bb /\
@@ -1446,7 +1433,7 @@ Proof
 QED
 
 Theorem array_tail_packet_alloca_frame[local]:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
   u with <|vs_vars := t2.vs_vars; vs_inst_idx := t2.vs_inst_idx|> = t2 /\
@@ -1477,12 +1464,12 @@ Proof
 QED
 
 Theorem target_array_suffix_full:
-  array_tail_packet tops DF lo d ctx func cenv cx env bt e es et bd
+  array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 ==>
-  gas_outcome_full
+  gas_outcome_full_mods
     (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
-    (cx_tops cx) cx st0 (extend_place cx pv (ValueSubscript v))
+    cenv.ce_modules cx st0 (extend_place cx pv (ValueSubscript v))
     (mid2, t2, G2, tn2)
     (\H res ee G tn t. ?pv'. res = INL pv' /\
       target_post H ctx func cenv cx es sa sb s0 ee pv' vt r t /\
@@ -1499,7 +1486,7 @@ Proof
   drule_all array_tail_packet_extend_result >> strip_tac >>
   `storage_trace_domain cx st0 mid2.storage_trace /\ mid2.gas_obs = []` by
     fs[array_tail_packet_def] >>
-  simp[gas_outcome_full_def] >> qexists `[]` >> disj2_tac >> disj1_tac >>
+  simp[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >> qexists `[]` >> disj2_tac >> disj1_tac >>
   qexistsl [`res`, `mid2`,
     `if idx_in_range (is_signed_type (expr_type e)) iw nw then OK t3 else Abort Revert_abort t3`,
     `G3`, `tn3`] >>

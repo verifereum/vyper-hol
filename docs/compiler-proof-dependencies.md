@@ -67,7 +67,8 @@ non-exempt branch:
 
 clean generic e2e_vyper_to_evm (explicit stage premises, zero admission leaves)
   -> vyper_call_correct (seven public premises at Milestone 1; inherits exactly S1-S7)
-exempt branch: actual total run + exact decoder exemption, not invented safety
+source failures follow the ordinary result relation; recipient-overflow is
+excluded by the balance corollary, not by a decoder exemption
 ```
 
 The compiler is the actual `run_venom_pipeline ... o1_pipeline_spec`, not an
@@ -86,7 +87,7 @@ preserves its historical schema.
 |---|---|---|
 | `fin IN accepted_finalizers`, `compile_vyper fin policy tops = SOME (deploy_bc,runtime_bc)` | boundary | Caller supplies success; L1 (`compile_vyper_runtime_phases`, `K SOME`) or `compile_vyper_runtime_phases_asm_opt` extracts raw phases and the exact assembled runtime bytes (`assemble prog'` of the optimized `prog'` for `asm_opt_finalizer`). The runtime lowering (`lower_vyper_runtime_unit` and its `_mods` form) refuses an unfolded `sha256` in external defaults (`external_defaults_no_sha256`). No universal success producer. |
 | `source_typing_ok tops am tx` | boundary + environmental | `check_contract F` acceptance, `global_cells_typed`, the folded constants inside the target's constant cells (`constants_fold_module … = SOME cenv`, `cenv SUBMAP …`), `machine_well_typed am`, `call_tx_well_typed tx`. With `call_state_rel`'s `source_deployment_rel` it gives `supported_program tops` (`source_typing_ok_supported_program`, through `check_contract_supported_program`), so the whitelist is not a public premise. Checker artifact; partial `load_contract_establishes_checked_contract_runtime_ready`, `load_contract_establishes_machine_well_typed`, `checked_call_external_preserves_machine_well_typed`. No complete arbitrary-environment producer. |
-| `storage_ok H am tx`, `call_within H tops am tx es` | environmental storage horizon | The caller fixes the regions `H`. When calldata dispatch selects a function and the frame is not resource-starved, `call_result_rel H` gives `storage_ok H` again after the call. The deployment headline gives `storage_ok H` on `next_source_machine` for later transactions targeting the deployed address. No producer of `call_within`, and no general producer of `storage_ok`. |
+| `storage_ok H am tx`, `call_within H tops am tx es` | environmental storage horizon | The caller fixes the regions `H`. When calldata dispatch selects a function and the frame is not resource-starved, `call_result_rel H` gives `storage_ok H` again after the call. The deployment headline gives `deployed H` on `next_source_machine`, which includes `storage_ok H` for well-typed transactions to the deployed address. The caller supplies `call_within`. |
 | `call_state_rel tops runtime_bc am tx es` | environmental | No general producer or satisfiability theorem. L6/L8 **consume**, not produce, it; transaction corollary deferred to Milestone 7. |
 | `LENGTH (call_trace es) < 2 ** 64` | environmental call-count bound | No producer. The frame's observed calls, computed precompiles included, number fewer than `2 ** 64`. |
 
@@ -182,11 +183,11 @@ presumed or proved.
 Success relates `tx_return_bytes`, accounts after EVM pending deletions,
 transient storage modulo dead target storage, logs and the full request
 list (computed precompiles included) via `request_agree`. A source halt relates the same effects (`effects_agree`) with empty output. Requests and these effects are compared only on success or halt, never on failure; leftover outcomes are not final
-observations. Non-exempt source failure requires target failure, without
-revert-data/reason/general-kind equality. The sole exemption is exact
-`RuntimeError "abi_decode invalid"` with a dynamic target occurring in a function
-body (including a return rejection producing that same message); not arbitrary
-`ReturnReject`, static-only decoding or conversion failure.
+observations. Source failure requires target failure, without
+revert-data/reason/general-kind equality. The sole source exemption is exact
+`RuntimeError "transfer_value recipient overflow"`; the call and deployment
+state corollaries rule it out under their well-formed state hypotheses. Dynamic
+decoder failures, including `"abi_decode invalid"`, are not exempt.
 
 The resource alternative is frame OutOfGas/StackOverflow, not an existential gas
 threshold. Entry `cc_gas=0`; Venom GAS consumes the frame's gas readings,

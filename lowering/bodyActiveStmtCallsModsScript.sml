@@ -5,8 +5,11 @@ Ancestors
   bodyInvModuleProps
   bodyExprPreFacts supportedStmtTraverse exprSimHypsDefs
   whitelistCheckerDecls list pair
+  bodyStorageCases[qualified,ignore_grammar] bodySingletonCallSupport[qualified,ignore_grammar]
+  supportedExprTraverse[qualified,ignore_grammar] supportedExprs[qualified,ignore_grammar]
+  supportedStmts[qualified,ignore_grammar] vyperTypeCallGraph[qualified,ignore_grammar]
 
-Theorem active_calls_resolve_mods:
+Theorem active_calls_resolve_mods[local]:
   contract_inv mods exps ctx cenv cx /\
   module_body_inv mods src tops cenv cx /\
   expr_sim_inv_mods mods cenv cx env es /\
@@ -58,4 +61,40 @@ Proof
   drule_then assume_tac (cj 2 type_stmt_int_calls_fn_sigs) >>
   fs[body_stmts_safe_iff] >>
   drule_all_then ACCEPT_TAC active_calls_resolve_mods
+QED
+
+Theorem active_target_calls_resolve_mods:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  body_const_cells_agree mods cx env es /\
+  IS_SOME (type_place_target env t) /\
+  supported_target tops bindings t ==>
+  ~supported_target_exists expr_evm_run_root t /\
+  EVERY (source_body_call_supported cx) (int_calls_target t)
+Proof
+  strip_tac >> conj_tac
+  >- (mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
+        bodyStorageCasesTheory.supported_target_info_main_calls) >>
+      Cases_on `t` >>
+      gvs[supportedStmtsTheory.supported_target_def,
+          supportedExprTraverseTheory.supported_expr_exists_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def, supportedExprsTheory.target_indices_def] >>
+      rpt strip_tac >> metis_tac[])
+  >- (`EVERY (\c. c IN FDOM env.fn_sigs) (int_calls_target t)` by
+        (irule (cj 3 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >> simp[]) >>
+      `EVERY (\c. FST c = NONE ==>
+          IS_SOME (supported_function_decl tops c Internal))
+          (int_calls_target t)` by
+        (mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
+          bodyStorageCasesTheory.supported_target_info_main_calls) >>
+         Cases_on `t` >>
+         gvs[supportedStmtsTheory.supported_target_def,
+             supportedExprTraverseTheory.supported_expr_exists_def,
+             vyperTypeCallGraphTheory.int_calls_expr_def, EVERY_APPEND] >>
+         rpt strip_tac >>
+         drule_all_then assume_tac bodySingletonCallSupportTheory.body_inv_typed_target_calls_main >>
+         fs[EVERY_MEM] >> metis_tac[]) >>
+      irule active_calls_resolve_mods >>
+      simp[] >> metis_tac[])
 QED

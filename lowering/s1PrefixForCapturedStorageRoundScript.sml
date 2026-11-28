@@ -1,6 +1,7 @@
 (* The captured storage head supplies the scope and machine state of the body. *)
 Theory s1PrefixForCapturedStorageRound
 Ancestors
+  vyperSubscriptOverlap[qualified]
   forCapturedStorageRound forCapturedStorageLive forConsBodyGas bodyFullIfExpReach exprSimMemorySource
   s1PrefixPreds s1PrefixForStorage s1PrefixForHandlers s1PrefixCompose s1PrefixFrame
   s1PrefixInvalidTraceDomain s1PrefixProps vyperStorageTrace vyperStorageFootprint
@@ -45,7 +46,14 @@ Theorem for_captured_storage_round_from_head_prefix:
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
       occurs_abi_decode_target target (cx_tops cx)) /\
   type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
-  stmts_exprs_ok bc stmts /\ call_evaluation_safe cx (int_calls_stmts stmts) /\
+  stmts_exprs_ok bc stmts /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc (extend_local env id typ F)) stmts /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts stmts) /\
+         IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
+  call_evaluation_safe cx (int_calls_stmts stmts) /\
   frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = (bc1,sb1) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts)
@@ -72,7 +80,7 @@ Theorem for_captured_storage_round_from_head_prefix:
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (es with gas_obs := []) v /\
           read_result cx a es = (INL v,es) /\
-          for_captured_storage_round_entry (DF,lo,d,ctx,func)
+          for_captured_storage_round_entry [] (DF,lo,d,ctx,func)
             (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs)
@@ -136,7 +144,7 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
        (qspec_then `H` (drule_then mp_tac)) >>
      disch_then (strip_assume_tac o REWRITE_RULE[for_captured_storage_round_entry_def]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `for_captured_storage_round_entry _ _ _ _ _`
+  qpat_x_assum `for_captured_storage_round_entry _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[for_captured_storage_round_entry_def]) >>
   `body_const_cells_agree [(NONE,cx_tops cx)] cx env ei` by simp[Abbr `ei`] >>
   qpat_assum `eb = ei with scopes := _` (fn eq =>

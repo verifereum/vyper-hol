@@ -142,10 +142,8 @@ requires a `Reverted` frame outcome and `frame_raises es Reverted`, with any
 failed frame outcome allowed for `s = "UNREACHABLE"`. A source
 `Error (RevertData d)`, such as a bubbled `extcall` failure, also requires a
 `Reverted` frame outcome raised by the frame itself. For other source errors,
-both relations accept any failed frame outcome. When
-`unspecified_behaviour_exempt tops e` holds (see the exemption under
-[Observations, resources and limits](#observations-resources-and-limits)),
-any frame outcome is allowed. These relations quantify existentially over the
+both relations accept any failed frame outcome. These relations quantify
+existentially over the
 output bytes of `frame_outcome`. This leaves reason strings, custom error
 payloads and bubbled revert data unspecified. The one exception is
 calldata for which `calldata_dispatch tops tx.calldata = NONE`
@@ -166,7 +164,14 @@ deferred.
 
 ### Fixed storage regions
 
-The public single-call theorem `vyper_call_correct` quantifies over a fixed
+The single-module headline `vyper_call_correct_deployed` takes the installed
+contract as `deployed H`, which includes initial storage validity on `H`
+for well-typed transactions to the address. It gives back `deployed H`
+in the next transaction world after a root call whose target survives.
+`e2e_deploy_correctness_deployed` establishes the same predicate on
+successful deployment at a surviving target.
+
+The underlying theorem `vyper_call_correct` quantifies over a fixed
 set of storage regions and lock slots `H`. Its storage premises are
 `storage_ok H am tx`, which requires the initial source state to decode on
 those regions, and `call_within H tops am tx es`, which checks the dispatched
@@ -345,12 +350,11 @@ The result relation ties source gas observations to the frame's EVM gas readings
   escaped Break/Continue/Return control has no corresponding result clause.
   The pipeline is a forward simulation with deliberately weaker failure
   observations.
-- The sole exemption is exact `RuntimeError "abi_decode invalid"` when a function
-  body contains a dynamic ABI decode target. It is not arbitrary ReturnReject,
-  every decoder error, static-only decoding or `"abi_decode conversion"`.
-  Callee-return rejection can be exempt only when it produces that same message
-  in such a program. Exempt runs still have an actual EVM run but no result/effect
-  correspondence obligation.
+- The sole source exemption is exact `RuntimeError "transfer_value recipient overflow"`.
+  The call and deployment state corollaries rule this error out under their
+  well-formed state hypotheses, so the headline relations retain their full
+  failure obligations. `"abi_decode invalid"`, `"abi_decode conversion"` and
+  static-only decoder failures are not exempt.
 - The shared `frame_starved` alternative requires the frame to raise
   `OutOfGas` or `StackOverflow`. In the published call and deploy correctness theorems, StackOverflow
   requires that no fuel makes `bytecode_stack_check` pass at `stack_limit`
@@ -363,7 +367,7 @@ The result relation ties source gas observations to the frame's EVM gas readings
   success regardless of resources; the companion `vyper_call_gas_sufficient_deployed`
   guarantees a run with enough added gas. On unmatched calldata the entry
   frame cannot raise OutOfGas. When `calldata_dispatch` selects a source call, the same
-  holds for a fixed horizon with `storage_ok H` at entry and `call_within H`
+  holds for a fixed horizon with `deployed H` at entry and `call_within H`
   on the raised-gas run, with no exempt source observation
   (`~gas_source_exempt`) and fewer than 2⁶⁴ entries. The identity
   case composes proved lowering, O1 fuel/memory and codegen gas bounds. The
