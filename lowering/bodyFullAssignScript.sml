@@ -2003,7 +2003,7 @@ Theorem body_assign_topcopy_frontend[local]:
   stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) /\
   call_evaluation_safe cx
     (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) /\
-  supported_variable_decl tops (src,id) = SOME (Private, mut, ty, SOME ast_slot) /\
+  supported_variable_decl tops (NONE,id) = SOME (Private, mut, ty, SOME ast_slot) /\
   (mut = Storage \/ mut = Transient) /\
   ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
   expr_type e = ty ==>
@@ -2104,7 +2104,9 @@ Theorem body_assign_toplevel_copy_entry:
   stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
   call_evaluation_safe cx
     (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
-  supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME ast_slot) /\
+  (?src id. nsid = (src,id) /\
+     ALOOKUP mods src = SOME tops /\
+     supported_variable_decl tops (NONE,id) = SOME (Private, mut, ty, SOME ast_slot)) /\
   (mut = Storage \/ mut = Transient) /\ ~is_word_type ty /\
   ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
   0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
@@ -2120,12 +2122,12 @@ Theorem body_assign_toplevel_copy_entry:
   ce = cenv /\ expr_body_pre_mods mods cenv cx env e es /\
   ~is_bytestring_type ty /\
   gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
-  ?id tr id_str slot tv op sm shadow_sm.
-    nsid = (NONE,id) /\ get_module_code cx NONE = SOME tops /\
+  ?src id tr id_str slot tv op sm shadow_sm.
+    nsid = (src,id) /\ get_module_code cx src = SOME tops /\
     find_var_decl_by_name id tops = SOME (StorageVarDecl tr ty,id_str) /\
-    lookup_var_slot_from_layout cx tr NONE id_str = SOME slot /\
+    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
     evaluate_type (get_tenv cx) ty = SOME tv /\
-    storage_var_info cx NONE id = SOME (tr,slot,tv) /\
+    storage_var_info cx src id = SOME (tr,slot,tv) /\
     type_memory_bytes cenv ty = type_memory_size tv /\ 0 < type_slot_size tv /\
     lower_value compile_expr cenv (expr_type e) e sa = (op,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa =
@@ -2136,7 +2138,114 @@ Theorem body_assign_toplevel_copy_entry:
     fn_has_code sa sm func /\ fn_has_code sm sb func /\
     fn_has_code shadow_sa shadow_sm shadow_func
 Proof
-  cheat
+  Cases_on `nsid` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?src id. _` (qx_choosel_then [`src`,`id`] strip_assume_tac) >>
+  qpat_x_assum `(q,r) = (src,id)`
+    (strip_assume_tac o REWRITE_RULE[pairTheory.PAIR_EQ]) >>
+  qpat_x_assum `q = src` (SUBST_ALL_TAC) >>
+  qpat_x_assum `r = id` (SUBST_ALL_TAC) >>
+  mp_tac (Q.INST [`src` |-> `src`, `id` |-> `id`, `mut` |-> `mut`,
+                 `ty` |-> `ty`, `ast_slot` |-> `ast_slot`]
+                body_assign_topcopy_frontend) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  mp_tac (Q.INST [`src` |-> `src`, `id` |-> `id`, `mut` |-> `mut`,
+                 `ty` |-> `ty`, `ast_slot` |-> `ast_slot`]
+                topcopy_target_mods) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  `!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+      EVERY (\(fname,fty,sz). !tv.
+        evaluate_type (get_tenv cx) fty = SOME tv ==>
+          sz = type_memory_size tv) fields` by
+    (qpat_x_assum `expr_sim_inv_mods mods cenv cx env es`
+       (strip_assume_tac o REWRITE_RULE[expr_sim_inv_mods_def]) >>
+     rpt strip_tac >>
+     qpat_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==> _`
+       (qspecl_then [`name`,`fields`] mp_tac) >>
+     simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
+    (qpat_x_assum `expr_sim_inv_mods mods cenv cx env es`
+       (strip_assume_tac o REWRITE_RULE[expr_sim_inv_mods_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `type_memory_bytes cenv ty = type_memory_size tvt` by
+    (irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `0 < type_memory_size tvt` by metis_tac[] >>
+  `0 < type_slot_size tvt` by
+    (qpat_assum `0 < type_memory_size tvt` mp_tac >>
+     qspec_then `tvt` mp_tac (cj 1 type_memory_size_slots) >> decide_tac) >>
+  drule stmt_state_rel_vars_rels >> strip_tac >>
+  drule_all toplevel_storage_ce_vars >> strip_tac >>
+  drule body_assign_topcopy_slots_code >>
+  disch_then (qspecl_then [`expr_type e`,`tr`,`n2w off`,`func`] mp_tac) >>
+  (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
+  rename1 `lower_value compile_expr cenv (expr_type e) e sa = (op,sm)` >>
+  `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+       (gas_shadow_expr e) shadow_sa = (op,shadow_sm) /\
+       gas_shadow_state sm shadow_sm` by
+    (`FST (lower_value compile_expr cenv (expr_type e) e sa) =
+       FST (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+         (gas_shadow_expr e) shadow_sa) /\
+     gas_shadow_state (SND (lower_value compile_expr cenv (expr_type e) e sa))
+       (SND (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+         (gas_shadow_expr e) shadow_sa))` by
+       (irule (REWRITE_RULE [gas_shadow_compiles_def]
+          (Q.INST [`sd` |-> `T`] gas_shadow_stmt_lower_value_env)) >> simp[]) >>
+     Cases_on `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+       (gas_shadow_expr e) shadow_sa` >> gvs[]) >>
+  `fn_has_code shadow_sa shadow_sm shadow_func` by
+    (qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
+     simp[gas_shadow_stmt_def, gas_shadow_assignment_def, gas_shadow_expr_def] >> strip_tac >>
+     qpat_x_assum `stmt_env _ _ _ (Assign _ e) sa = _` kall_tac >>
+     `expr_type (gas_shadow_expr e) = expr_type e` by simp[gas_shadow_expr_type] >>
+     `lowered_value_type (gas_shadow_env T cenv) (gas_shadow_expr e) =
+        expr_type (gas_shadow_expr e)` by simp[gas_shadow_expr_type] >>
+     `FLOOKUP (gas_shadow_env T cenv).ce_module_vars (src,id) =
+        SOME (if tr then TransientLoc (n2w off) else StorageLoc (n2w off))` by simp[] >>
+     `(gas_shadow_env T cenv).ce_hashmap_info (src,id) = NONE` by simp[] >>
+     `(gas_shadow_env T cenv).ce_module_var_type (src,id) =
+        SOME (expr_type (gas_shadow_expr e))` by simp[gas_shadow_expr_type] >>
+     drule body_assign_topcopy_slots_code >>
+     disch_then (qspecl_then [`expr_type (gas_shadow_expr e)`,`tr`,`n2w off`,`shadow_func`] mp_tac) >>
+     (impl_tac >- simp[]) >> strip_tac >>
+     gvs[gas_shadow_expr_type]) >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
+    (rw[gas_admissible_def] >> rpt gen_tac >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env e es`
+       (strip_assume_tac o REWRITE_RULE[expr_body_pre_mods_def]) >>
+     qpat_assum `expr_sim_inv_mods mods cenv cx env es`
+       (strip_assume_tac o REWRITE_RULE[expr_sim_inv_mods_def]) >>
+     `well_typed_expr env e` by first_assum ACCEPT_TAC >>
+     `(expr_sim_inv_mods mods cenv cx env (es with gas_obs := gs) <=>
+       expr_sim_inv_mods mods cenv cx env es)` by
+       simp_tac (srw_ss()) [expr_sim_inv_mods_def] >>
+     `expr_sim_inv_mods mods cenv cx env (es with gas_obs := gs)` by simp[] >>
+     qpat_assum `expr_sim_inv_mods mods cenv cx env (es with gas_obs := gs)`
+       (strip_assume_tac o REWRITE_RULE[expr_sim_inv_mods_def]) >>
+     `env_consistent env cx (es with gas_obs := gs)` by first_assum ACCEPT_TAC >>
+     `state_well_typed (es with gas_obs := gs)` by first_assum ACCEPT_TAC >>
+     `accounts_well_typed (es with gas_obs := gs).accounts` by first_assum ACCEPT_TAC >>
+     `context_well_typed cx` by first_assum ACCEPT_TAC >>
+     `functions_well_typed cx` by first_assum ACCEPT_TAC >>
+     `call_evaluation_safe cx (int_calls_expr e)` by first_assum ACCEPT_TAC >>
+     `state_well_typed ee /\ no_type_error_result res /\
+        (case res of INL v => value_runtime_typed env (expr_type e) v | INR _ => T)` by
+       (mp_tac (Q.INST [`env` |-> `env`, `e` |-> `e`, `cx` |-> `cx`,
+                        `st` |-> `es with gas_obs := gs`, `res` |-> `res`,
+                        `st'` |-> `ee`]
+          (SRULE [SF ETA_ss]
+             vyperTypeEvalSoundnessTheory.eval_expr_read_type_sound)) >>
+        CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
+     `no_type_error_result res` by first_assum ACCEPT_TAC >>
+     Cases_on `res` >> gvs[expr_res_ok_def] >>
+     rename1 `INR exc` >>
+     `no_control_exc exc` by
+       (qpat_x_assum `bind _ _ _ = _` mp_tac >>
+        simp[bind_def, AllCaseEqs()] >> strip_tac >>
+        metis_tac[cj 1 eval_expr_no_control, read_result_no_control]) >>
+     Cases_on `exc` >> gvs[no_control_exc_def, no_type_error_result_def]
+     >~ [`Error err`] >- (Cases_on `err` >> gvs[])) >>
+  simp[storage_var_info_def] >>
+  qexistsl_tac [`op`,`sm`,`shadow_sm`] >> simp[]
 QED
 
 (* The RHS of a supported base-target assignment. *)
@@ -8025,16 +8134,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: module expression simulation supplies the linked
-   unallocated-global exclusion needed by target preconditions. *)
-Theorem body_assign_target_unallocated_free[local]:
-  expr_sim_inv_mods mods cenv cx env es /\
-  ~supported_target_exists (const_name_root_mods mods) t ==>
-  ~supported_target_exists (unallocated_bare_global_root cenv env) t
-Proof
-  cheat
-QED
-
 (* SCRATCH MEASUREMENT: preserve the checked target-width side condition
    while the linked target statement is repaired. *)
 Theorem body_assign_target_byte_widths[local]:
@@ -8045,7 +8144,10 @@ Theorem body_assign_target_byte_widths[local]:
           ~array_slot_base cenv e /\ ~alloc_limits_expr cenv e)) t ==>
   byte_widths_target t
 Proof
-  cheat
+  strip_tac >>
+  qspec_then `t` mp_tac body_assign_empty_target_widths >>
+  simp[DE_MORGAN_THM] >>
+  metis_tac[]
 QED
 
 Theorem body_assign_target_indices_pre:
@@ -8056,6 +8158,8 @@ Theorem body_assign_target_indices_pre:
      (Assign (BaseTarget t) e) ==> occurs_abi_decode_target target tops) /\
   expr_sim_inv_mods mods cenv cx env es /\ type_place_target env t = SOME (Type dty) /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+     (Assign (BaseTarget t) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
   alloc_limits_target cenv t /\
   (!e st. MEM e (target_indices t) /\
@@ -8081,8 +8185,6 @@ Proof
     (qpat_x_assum `~supported_stmt_expr_exists _ (Assign (BaseTarget t) e)` mp_tac >>
      simp[supported_stmt_expr_exists_def, supported_assignment_exists_def,
           const_name_root_mods_def, supported_target_exists_indices]) >>
-  `~supported_target_exists (unallocated_bare_global_root cenv env) t` by
-    (irule body_assign_target_unallocated_free >> simp[] >> metis_tac[]) >>
   `alloc_limits_target cenv t /\ byte_widths_target t` by
     (fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
         supported_assignment_exists_def, alloc_limits_stmt_def,
@@ -8111,6 +8213,11 @@ Proof
   `(!target. is_dynamic (vyper_to_abi_type (get_tenv cx) target) ==>
       is_dynamic (vyper_to_abi_type (type_env_all_modules mods) target))` by
     (drule_then assume_tac contract_inv_type_env >> simp[]) >>
+  `~supported_target_exists (unallocated_bare_global_root cenv env) t` by
+    (qpat_x_assum `~supported_stmt_expr_exists
+       (unallocated_bare_global_root cenv env) (Assign (BaseTarget t) e)` mp_tac >>
+     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def,
+          supported_target_exists_indices]) >>
   conj_tac
   >- first_assum ACCEPT_TAC
   >- (rpt gen_tac >> strip_tac >>
@@ -8136,6 +8243,8 @@ Theorem body_assign_empty_target_pre[local]:
      (Assign (BaseTarget t) e) ==> occurs_abi_decode_target target tops) /\
   expr_sim_inv_mods mods cenv cx env es /\ type_place_target env t = SOME (Type dty) /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+     (Assign (BaseTarget t) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
   ~immutable_root cx t ==>
   expr_sim_inv_mods mods cenv cx env es /\
@@ -8329,6 +8438,8 @@ Theorem body_assign_other_empty_target_full[local]:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -9201,6 +9312,8 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -12586,13 +12699,20 @@ Theorem body_assign_saved_target_pre[local]:
   expr_sim_inv_mods mods cenv cx env mid /\
   type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+     (Assign (BaseTarget t) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
   ~immutable_root cx t ==>
-  target_pre cenv cx env t mid
+  expr_sim_inv_mods mods cenv cx env mid /\
+  ~immutable_root cx t /\
+  alloc_limits_target cenv t /\
+  (!e st. MEM e (target_indices t) /\
+     expr_sim_inv_mods mods cenv cx env st ==>
+     expr_body_pre_mods mods cenv cx env e st)
 Proof
   strip_tac >>
   drule body_assign_saved_target_type >> strip_tac >>
-  metis_tac[body_assign_empty_target_pre]
+  drule_all body_assign_empty_target_pre >> simp[]
 QED
 
 *)
@@ -12606,11 +12726,20 @@ Theorem body_assign_saved_target_pre[local]:
   expr_sim_inv_mods mods cenv cx env mid /\
   type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+     (Assign (BaseTarget t) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
   ~immutable_root cx t ==>
-  target_pre cenv cx env t mid
+  expr_sim_inv_mods mods cenv cx env mid /\
+  ~immutable_root cx t /\
+  alloc_limits_target cenv t /\
+  (!e st. MEM e (target_indices t) /\
+     expr_sim_inv_mods mods cenv cx env st ==>
+     expr_body_pre_mods mods cenv cx env e st)
 Proof
-  cheat
+  strip_tac >>
+  drule body_assign_saved_target_type >> strip_tac >>
+  drule_all body_assign_empty_target_pre >> simp[]
 QED
 
 Theorem body_assign_saved_target_outcome[local]:
@@ -14211,7 +14340,7 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (BaseTarget t) e) ==>
        occurs_abi_decode_target target tops) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -14251,7 +14380,7 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
     immutable_root cx t ==>
     !src id ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
         s0 G0 tn0 marks v ee z G tn.
-      t = TopLevelNameTarget (src,id) /\ src = NONE /\ src = cenv.ce_module /\
+      t = TopLevelNameTarget (src,id) /\ src = cenv.ce_module /\
       cx.in_deploy /\ cenv.ce_is_ctor /\
       supported_immutable_type tops (src,id) = SOME ity /\
       ~cx_const_name cx (src,id) /\
@@ -14614,12 +14743,14 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (BaseTarget t) e) ==>
        occurs_abi_decode_target target tops) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -15577,6 +15708,8 @@ Theorem body_assign_other_saved_equal_slots_write_full[local]:
      (Assign (BaseTarget bt) e) ==> occurs_abi_decode_target target tops) /\
   type_stmt env ret_ty (Assign (BaseTarget bt) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget bt) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (BaseTarget bt) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget bt) e)) /\
   ~immutable_root cx bt /\ expr_sim_inv_mods mods cenv cx env mid /\
   expr_body_pre_mods mods cenv cx env e es /\
@@ -17412,6 +17545,8 @@ Theorem body_assign_other_nonempty_target_full[local]:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -19294,6 +19429,8 @@ Theorem body_assign_other_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\

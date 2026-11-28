@@ -60,11 +60,11 @@ Resume tuple_assign_widened_prefix_from_heads[nested_head]:
   `j < LENGTH tys /\ LENGTH gs = LENGTH tys /\ LENGTH gs = LENGTH vs` by decide_tac >>
   qpat_assum `tuple_widened_store_entry _ _ _ _ j _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [tuple_widened_store_entry_def]) >>
+  drule_all tuple_widened_head_const_cells >> strip_tac >>
   drule_all tuple_widened_head_static >>
   disch_then (qx_choose_then `bt` strip_assume_tac) >>
   `bt = head` by gvs[] >> pop_assum SUBST_ALL_TAC >>
   drule_all tuple_widened_head_source >> strip_tac >>
-  drule_all tuple_widened_head_const_cells >> strip_tac >>
   `IS_SOME (type_place_target env head)` by fs[well_typed_target_def] >>
   drule_all typed_immutable_target_root >>
   disch_then (qx_choosel_then [`id`,`root_ty`] strip_assume_tac) >>

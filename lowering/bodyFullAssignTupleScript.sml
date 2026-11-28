@@ -8,6 +8,9 @@
  *)
 Theory bodyFullAssignTuple
 Ancestors bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
+  whitelistCheckerDecls[qualified,ignore_grammar]
+  bodyLinkedCallResolution[qualified,ignore_grammar]
+  bodyLinkedUnqualifiedCallProps[qualified,ignore_grammar]
   immutableWordStorePath[qualified,ignore_grammar]
   immutableDeployAssignPathGhost[qualified,ignore_grammar]
   bodyTypedTargetScope bodyFullShadowBodyInv bodyStorageCases[qualified,ignore_grammar]
@@ -115,6 +118,36 @@ Proof
      supported_assignment_exists_def, allocLimitsTheory.alloc_limits_stmt_def,
      int_calls_stmt_def] >>
   metis_tac[call_evaluation_safe_append_right]
+QED
+
+Theorem tuple_active_calls_resolve_mods[local]:
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods src tops cenv cx /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  body_const_cells_agree mods cx env es /\
+  EVERY (\c. c IN FDOM env.fn_sigs) calls /\
+  EVERY (\c. FST c = NONE ==>
+             IS_SOME (supported_function_decl tops c Internal)) calls ==>
+  EVERY (source_body_call_supported cx) calls
+Proof
+  strip_tac >>
+  drule_then assume_tac bodyInvModulePropsTheory.module_body_inv_lookup >>
+  `linked_fn_sigs_declared mods cx env.fn_sigs` by fs[expr_sim_inv_mods_def] >>
+  `?art. check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art` by
+    (qpat_assum `body_const_cells_agree _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+     goal_assum drule) >>
+  pop_assum strip_assume_tac >>
+  `EVERY (\c. FST c = NONE ==>
+              IS_SOME (supported_function_decl (main_module mods) c Internal)) calls` by
+    (fs[EVERY_MEM, pairTheory.FORALL_PROD] >>
+     qx_gen_tac `name` >> strip_tac >>
+     `(NONE,name) IN FDOM env.fn_sigs` by (first_x_assum irule >> simp[]) >>
+     `IS_SOME (supported_function_decl tops (NONE,name) Internal)` by
+       (first_x_assum irule >> simp[]) >>
+     drule_all_then ACCEPT_TAC
+       bodyLinkedUnqualifiedCallPropsTheory.checked_linked_unqualified_call) >>
+  drule_all_then ACCEPT_TAC bodyLinkedCallResolutionTheory.supported_body_calls_resolve
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -6382,12 +6415,32 @@ QED
 Theorem tuple_assign_target_supported_calls[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
+  body_const_cells_agree mods cx env es /\
   IS_SOME (type_place_target env t) /\ supported_target tops bindings t ==>
   ~supported_target_exists expr_evm_run_root t /\
-  EVERY (\c. FST c = NONE /\
-             IS_SOME (supported_function_decl tops c Internal)) (int_calls_target t)
+  EVERY (source_body_call_supported cx) (int_calls_target t)
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
+        bodyStorageCasesTheory.supported_target_info_main_calls) >>
+      Cases_on `t` >>
+      gvs[supported_target_def, supportedExprTraverseTheory.supported_expr_exists_def,
+          int_calls_expr_def, supportedExprsTheory.target_indices_def] >>
+      rpt strip_tac >> metis_tac[])
+  >- (`EVERY (\c. c IN FDOM env.fn_sigs) (int_calls_target t)` by
+        (irule (cj 3 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >> simp[]) >>
+      `EVERY (\c. FST c = NONE ==>
+          IS_SOME (supported_function_decl tops c Internal))
+          (int_calls_target t)` by
+        (mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
+          bodyStorageCasesTheory.supported_target_info_main_calls) >>
+         Cases_on `t` >>
+         gvs[supported_target_def, supportedExprTraverseTheory.supported_expr_exists_def,
+             int_calls_expr_def, EVERY_APPEND] >>
+         rpt strip_tac >> drule_all_then assume_tac body_inv_typed_target_calls_main >>
+         fs[EVERY_MEM] >> metis_tac[]) >>
+      irule tuple_active_calls_resolve_mods >>
+      simp[] >> metis_tac[])
 QED
 
 Theorem tuple_assign_immutable_toplevel_type[local]:
@@ -13422,6 +13475,7 @@ QED
 Theorem tuple_widened_head_static:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env src /\
+  body_const_cells_agree mods cx env src /\
   supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign (TupleTarget gs) e) ==> occurs_abi_decode_target target tops) /\
@@ -13508,9 +13562,9 @@ Proof
   strip_tac >>
   qpat_x_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def]) >>
+  drule_all tuple_widened_head_const_cells >> strip_tac >>
   drule_all tuple_widened_head_static >> strip_tac >>
   drule_all tuple_widened_head_source >> strip_tac >>
-  drule_all tuple_widened_head_const_cells >> strip_tac >>
   `target_pre cenv cx env head src` by (simp[target_pre_def] >> metis_tac[]) >>
   `gas_admissible (eval_base_place cx head) target_res_ok src` by
     (qpat_assum `gas_admissible (eval_target_place _ _) _ _` mp_tac >>
@@ -14160,6 +14214,7 @@ Proof
             bind (write_place cx p (EL i vs)) (\u.
               assign_tuple_target_list cx (DROP (SUC i) gs) (DROP (SUC i) vs)))` by
     (rpt gen_tac >> strip_tac >>
+     drule_all tuple_widened_head_const_cells >> strip_tac >>
      drule_all tuple_widened_head_static >> strip_tac >>
      `LENGTH gs = LENGTH vs` by decide_tac >>
      drule_all tuple_widened_head_source >> strip_tac >>
