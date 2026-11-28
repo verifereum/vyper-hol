@@ -14029,7 +14029,8 @@ Proof
 QED
 *)
 Theorem tuple_widened_immutable_name_advance:
-  body_inv tops ctx cenv cx /\ MEM func ctx.ctx_functions /\
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\ MEM func ctx.ctx_functions /\
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   i < LENGTH gs /\ LENGTH gs = LENGTH tys /\ LENGTH elems = LENGTH tys /\
   LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs /\
@@ -14041,13 +14042,13 @@ Theorem tuple_widened_immutable_name_advance:
   assignable_type (get_tenv cx) dty /\
   type_widens_to (get_tenv cx) (EL i tys) dty /\
   evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs) /\
-  tupleWidenedStoreEntry$tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
+  tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
     (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs ==>
   ?write_cs shadow_write_cs ff q Gq tq.
     (!tail. assign_tuple_targets cx (BaseTarget (TopLevelNameTarget (ns,id))) (EL i vs)
       (src with gas_obs := tail) = (INL (),ff with gas_obs := tail)) /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK q,Gq,tq)) /\
-    tupleWidenedStoreEntry$tuple_widened_store_entry [] (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
+    tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
       (SUC i) write_cs shadow_write_cs ff q Gq tq obs
 Proof

@@ -1,5 +1,6 @@
 Theory forCapturedStorageRound
 Ancestors
+  bodyInvSplit[qualified] bodyFullPostsMods[qualified]
   bodyFullPredsMods[qualified]
   forCapturedStorageLive bodyFullForStorage bodyFullPreds bodyFullForFrame
   loweringStateRelDefs stmtSimDefs bodyPtrDefs allocaHistory ptrDiscipline
@@ -319,14 +320,14 @@ Proof
 QED
 *)
 Theorem for_captured_storage_round_from_head:
-  body_inv (cx_tops cx) ctx bc cx /\ shadow_body_inv (cx_tops cx) ctx shadow_ctx /\
-  supported_program (cx_tops cx) /\ get_module_code cx NONE = SOME (cx_tops cx) /\
-  supported_stmts (cx_tops cx) bindings stmts /\
+  (contract_inv mods exps ctx bc cx /\ module_body_inv mods bc.ce_module tops bc cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  supported_stmts tops bindings stmts /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
-      occurs_abi_decode_target target (cx_tops cx)) /\
+      occurs_abi_decode_target target tops) /\
   id NOTIN FDOM env.var_types /\ type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
   stmts_exprs_ok bc stmts /\ call_evaluation_safe cx (int_calls_stmts stmts) /\
-  frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
+  frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = (bc1,sb1) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts) shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\
   gas_shadow_state sb0 shadow_sb0 /\ gas_shadow_state sb1 shadow_sb1 /\
@@ -358,10 +359,10 @@ Theorem for_captured_storage_round_from_head:
     for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
-  body_const_cells_agree [(NONE,cx_tops cx)] cx env es /\
+  body_const_cells_agree mods cx env es /\
   gas_admissible (eval_for cx tyv id stmts (a::rs)) (stmt_res_ok lctx) es /\
   (storage_trace_domain cx st0 es.storage_trace ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (es,s,G,tn)
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (es with gas_obs := []) v /\
@@ -371,7 +372,7 @@ Theorem for_captured_storage_round_from_head:
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs)
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r)) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
     (bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v)
       (finally (try (ignore_bind (eval_stmts cx stmts) (return F)) handle_loop_exception) pop_scope)))
     (es,s,G,tn)
@@ -379,7 +380,7 @@ Theorem for_captured_storage_round_from_head:
       ?b. res = INL b /\
         (b ==> for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx
           (e0,sa0,s0,G0,tn0) sb H (INL ()) ee GG tt z) /\
-        (~b ==> body_const_cells_agree [(NONE,cx_tops cx)] cx env ee /\
+        (~b ==> body_const_cells_agree mods cx env ee /\
           ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
           (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
           (lvo,idx,cond) (p,dst,nb,sd) (H,j,rs,ee,GG,tt,z)))

@@ -298,7 +298,14 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
      strip_tac >>
      `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME tvt` by metis_tac[] >>
      drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> gvs[]) >>
-  gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC selected_array_code_frame
+  `cx_tops cx = tops` by
+    metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env em /\
+   ~cx_const_name_mods [(NONE,tops)] (src,name)` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def,
+       exprSimHypsDefsTheory.cx_const_name_split_def] >>
+  gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC
+    (Q.INST [`mods` |-> `[(NONE,tops)]`] selected_array_code_frame)
 QED
 *)
 

@@ -2145,23 +2145,26 @@ QED
 *)
 Theorem intcall_args_defaults_pre[local]:
   (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    module_body_inv mods caller_src caller_tops cenv cx) /\
   expr_sim_inv_mods mods cenv cx tenv ee /\
-  well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt) /\
+  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
   call_evaluation_safe cx
-    (int_calls_expr (Call ann (IntCall (NONE,name)) es dflt)) /\
+    (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) /\
+  ALOOKUP mods src = SOME tops /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   dflts' = subst_consts_exprs_mods (consts_env_mods mods) dflts /\
-  well_typed_exprs (defaults_env (tenv with current_src := NONE)) dflts' /\
+  well_typed_exprs (defaults_env (tenv with current_src := src)) dflts' /\
   supported_pure_exprs tops dflts' /\
   int_calls_exprs (DROP k dflts') = int_calls_exprs (DROP k dflts) /\
   ~supported_exprs_exists (const_name_root_mods mods) (DROP k dflts') /\
   (!target. supported_exprs_exists (expr_abi_decode_target_root target) dflts' ==>
     supported_exprs_exists (expr_abi_decode_target_root target) dflts) ==>
-  EVERY (\e. expr_body_pre_mods mods (cenv_without_defaults cenv name)
-      (cx with stk updated_by CONS (NONE,name))
-      (tenv with current_src := NONE) e ee) (DROP k dflts')
+  EVERY (\e. expr_body_pre_mods mods
+      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+      (cx with stk updated_by CONS (src,name))
+      (tenv with current_src := src) e ee) (DROP k dflts')
 Proof
   cheat
 QED
@@ -11400,14 +11403,15 @@ QED
 *)
 Theorem intcall_args_defaults_source_cong[local]:
   (contract_inv mods exps ctx cenv cx /\
-   module_body_inv mods NONE tops cenv cx) /\
+   module_body_inv mods caller_src caller_tops cenv cx) /\
+  ALOOKUP mods src = SOME tops /\
   body_const_cells_agree mods cx tenv ee /\
-  well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt) /\
+  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) ==>
-  !gs. eval_exprs (cx with stk updated_by CONS (NONE,name))
+  !gs. eval_exprs (cx with stk updated_by CONS (src,name))
           (DROP k (subst_consts_exprs_mods (consts_env_mods mods) dflts))
           (ee with gas_obs := gs) =
-       eval_exprs (cx with stk updated_by CONS (NONE,name)) (DROP k dflts)
+       eval_exprs (cx with stk updated_by CONS (src,name)) (DROP k dflts)
           (ee with gas_obs := gs)
 Proof
   cheat
@@ -11458,25 +11462,25 @@ QED
 Proof
   strip_tac >>
   drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
-  qpat_assum `body_const_cells_agree [(NONE,tops)] cx tenv es0`
+  qpat_assum `body_const_cells_agree mods cx tenv es0`
     (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
-  `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
-    (drule exprBodyPrePropsTheory.expr_body_pre_static_facts >> simp[]) >>
-  `call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (NONE,name)) es dflt))` by
-    (qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _`
-      (mp_tac o REWRITE_RULE [expr_body_pre_split_def, expr_body_pre_mods_def]) >> simp[]) >>
+  `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> simp[]) >>
+  `call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt))` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`
+      (mp_tac o REWRITE_RULE [expr_body_pre_mods_def]) >> simp[]) >>
   drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
   `constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A` by
     (qpat_assum `cx_tops cx = tops` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
   drule_all_then strip_assume_tac checked_const_substituted_defaults >>
   `env_context_consistent tenv cx` by
-    (qpat_assum `expr_sim_inv cenv cx tenv ee`
+    (qpat_assum `expr_sim_inv_mods mods cenv cx tenv ee`
        (strip_assume_tac o MATCH_MP args_stage_source_typing) >>
      qpat_assum `env_consistent tenv cx ee`
        (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def]) >>
      simp[]) >>
-  qabbrev_tac `compiled_dflts = subst_consts_exprs (module_consts_env tops []) dflts` >>
-  `well_typed_exprs (defaults_env (tenv with current_src := NONE)) compiled_dflts` by
+  qabbrev_tac `compiled_dflts = subst_consts_exprs_mods (consts_env_mods mods) dflts` >>
+  `well_typed_exprs (defaults_env (tenv with current_src := src)) compiled_dflts` by
     (simp[Abbr `compiled_dflts`] >>
      drule_all_then ACCEPT_TAC checked_const_substituted_defaults_typed) >>
   `supported_function_body tops Internal args ss /\ supported_pure_exprs tops dflts` by
@@ -11488,13 +11492,13 @@ Proof
          (Q.INST [`vis` |-> `Internal`,
                   `env` |-> `function_entry_env art [(NONE,tops)] NONE Internal args`]
             checked_const_substituted_function))) >>
-  `body_const_cells_agree [(NONE,tops)] cx tenv ee` by
+  `body_const_cells_agree mods cx tenv ee` by
     (`well_typed_exprs tenv es` by
        (rw[constSubstCorrectTheory.frame_well_typed_exprs_every, EVERY_MEM] >>
-        qpat_assum `EVERY (\e. expr_body_pre cenv cx tenv e es0) es`
+        qpat_assum `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es`
           (drule o BETA_RULE o REWRITE_RULE [EVERY_MEM]) >>
-        disch_then (ACCEPT_TAC o cj 2 o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_static_facts)) >>
-     `body_const_cells_agree [(NONE,tops)] cx tenv (ee with gas_obs := [])`
+        disch_then (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed)) >>
+     `body_const_cells_agree mods cx tenv (ee with gas_obs := [])`
        suffices_by simp[] >>
      irule body_const_cells_agree_exprs >>
      goal_assum (drule_at (Pat `eval_exprs _ _ _ = _`)) >> simp[]) >>
@@ -11502,25 +11506,23 @@ Proof
   conj_tac >- (pure_asm_rewrite_tac[] >> irule intcall_args_defaults_inv >> first_assum ACCEPT_TAC) >>
   conj_tac
   >- (pure_asm_rewrite_tac[] >> irule intcall_args_defaults_pre >>
-      qpat_assum `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` (irule_at Any) >>
+      qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` (irule_at Any) >>
       qpat_assum `lookup_callable_function cx.in_deploy name tops = SOME _` (irule_at Any) >>
-      qpat_assum `MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops` (irule_at Any) >>
-      qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
-      rpt conj_tac >> TRY (first_assum MATCH_ACCEPT_TAC)
-      >- (pure_rewrite_tac[GSYM const_name_root_mods_singleton] >>
-          qpat_assum `cx_tops cx = tops` SUBST1_TAC >>
-          irule bodyStorageCasesTheory.supported_exprs_exists_DROP >> first_assum ACCEPT_TAC)
-      >> simp_tac bool_ss [Abbr `compiled_dflts`, vyperTypeCallGraphTheory.int_calls_expr_def] >>
-      first_assum ACCEPT_TAC) >>
+      qpat_assum `MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops` (irule_at Any) >>
+      qpat_assum `ALOOKUP mods src = SOME tops` (irule_at Any) >>
+      qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+      qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` (irule_at Any) >>
+      simp[Abbr `compiled_dflts`] >>
+      metis_tac[bodyStorageCasesTheory.supported_exprs_exists_DROP]) >>
   conj_tac
   >- (pure_asm_rewrite_tac[] >> irule body_const_cells_agree_current_src >>
-      `cx with stk updated_by CONS (NONE,name) = cx with stk := (NONE,name)::cx.stk` by
+      `cx with stk updated_by CONS (src,name) = cx with stk := (src,name)::cx.stk` by
         simp[vyperContextTheory.evaluation_context_component_equality] >>
       pop_assum SUBST1_TAC >> irule body_const_cells_agree_stk >> first_assum ACCEPT_TAC) >>
   `!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
     eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)` by
     (rpt gen_tac >>
-     `body_const_cells_agree [(NONE,tops)] cx tenv (ee with scopes := scs)` by simp[] >>
+     `body_const_cells_agree mods cx tenv (ee with scopes := scs)` by simp[] >>
      `ee with <|gas_obs := gs; scopes := scs|> =
         (ee with scopes := scs) with gas_obs := gs` by
        simp[NoAsms, evaluation_state_component_equality] >>
@@ -11529,9 +11531,11 @@ Proof
      simp_tac bool_ss [Abbr `compiled_dflts`] >>
      irule intcall_args_defaults_source_cong >>
      qpat_assum `body_const_cells_agree _ cx tenv (ee with scopes := scs)` (irule_at Any) >>
-     qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
-     qpat_assum `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` (irule_at Any) >>
-     qpat_assum `lookup_callable_function _ _ _ = SOME _` (irule_at Any)) >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` (irule_at Any) >>
+     qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` (irule_at Any) >>
+     qpat_assum `lookup_callable_function _ _ _ = SOME _` (irule_at Any) >>
+     first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `supported_pure_exprs tops ds` by
     (qpat_assum `ds = _` SUBST1_TAC >>
@@ -11539,7 +11543,7 @@ Proof
      irule rich_listTheory.EVERY_DROP >>
      qpat_assum `supported_pure_exprs tops compiled_dflts`
        (ACCEPT_TAC o REWRITE_RULE [supportedExprsTheory.supported_pure_exprs_every])) >>
-  `well_typed_exprs (defaults_env (tenv with current_src := NONE)) ds` by
+  `well_typed_exprs (defaults_env (tenv with current_src := src)) ds` by
     (qpat_assum `ds = _` SUBST1_TAC >>
      irule vyperTypeEvalProofsTheory.well_typed_exprs_DROP >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>

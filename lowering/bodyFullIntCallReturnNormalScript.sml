@@ -823,7 +823,7 @@ Resume intcall_return_register_post[buffer]:
     (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
      pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
      qpat_x_assum `!ty p buf. _`
-       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (NONE,name))`,
+       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (src,name))`,
                      `base_ptr rbuf`,`rbuf`] mp_tac) >>
      map_every (fn p => qpat_assum p mp_tac)
        [`vv = LocatedValue (cenv.ce_func_return_type _) (base_ptr rbuf)`,
@@ -1171,7 +1171,7 @@ Resume intcall_return_normal_owned[intret]:
    FLOOKUP G root = SOME (off,rbuf.buf_size) /\
    lo <= off /\ off + rbuf.buf_size <= t.vs_alloca_next` by
     (qpat_assum `!ty p buf. vv = LocatedValue ty p /\ _ ==> _`
-       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (NONE,name))`,
+       (qspecl_then [`cenv.ce_func_return_type (nsid_to_string (src,name))`,
                      `base_ptr rbuf`,`rbuf`] mp_tac) >>
      map_every (fn p => qpat_assum p mp_tac)
        [`vv = LocatedValue (cenv.ce_func_return_type _) (base_ptr rbuf)`,
@@ -1569,7 +1569,7 @@ Resume intcall_return_normal_owned[void_no_buffer]:
     qpat_assum `cenv.ce_func_return_type _ = _` mp_tac >>
     qpat_assum `rbs = 0` mp_tac >>
     rpt (pop_assum kall_tac) >> simp[] >> metis_tac[]) >>
- `cenv.ce_func_info (nsid_to_string (NONE,name)) = (0,0,pvs)` by simp[] >>
+ `cenv.ce_func_info (nsid_to_string (src,name)) = (0,0,pvs)` by simp[] >>
  `ret = NoneT \/ type_memory_bytes cenv ret = 0` by
    (drule_all callable_func_info_in_env >>
     simp[compileEnvTheory.compute_func_info_def] >> Cases_on `ret` >> simp[]) >>
