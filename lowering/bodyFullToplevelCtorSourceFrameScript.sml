@@ -52,7 +52,7 @@ Theorem toplevel_ctor_source_frame:
   ALOOKUP es.immutables cx.txn.target = SOME imms /\
   FLOOKUP (get_source_immutables src imms) id = SOME (rt,v) /\
   evaluate_type (get_tenv cx) ann = SOME rt /\
-  cx_tops cx = tops /\ off + type_memory_size rt <= lo /\
+  off + type_memory_size rt <= lo /\
   tops = pre ++ VariableDecl vis Immutable id ann slot :: post /\
   off = compute_immutables_len
     (get_struct_fields (make_struct_fields_map tops)) pre /\

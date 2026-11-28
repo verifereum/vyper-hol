@@ -2200,7 +2200,7 @@ Proof
 QED
 *)
 Theorem create_operand_replay_midpoint:
-  body_const_cells_agree [(NONE,tops)] cx env es /\
+  body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\
   expr_body_pre_mods mods cenv cx env e es /\
@@ -2219,7 +2219,7 @@ Theorem create_operand_replay_midpoint:
     s.vs_alloca_next <= t.vs_alloca_next) ==>
   ~t.vs_halted /\ return_buf_frame d cenv sb t /\
   (!fn i z. frag_reachable ctx func t fn i z ==> dalloca_fmp_headroom i z) /\
-  body_const_cells_agree [(NONE,tops)] cx env ee /\
+  body_const_cells_agree mods cx env ee /\
   expr_sim_inv_mods mods cenv cx env ee /\ expr_result_typed env e (Value v) /\
   (?a tv b a' v' b'. eval_expr cx e a = (INL tv,b) /\
                       read_result cx tv a' = (INL v',b')) /\

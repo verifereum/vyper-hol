@@ -4891,6 +4891,8 @@ Theorem for_nonslot_array_round_contracts:
   stmt_loop_calls_ok mods (For id fty (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root c env)
+    (For id fty (Array e) n loop_body) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\

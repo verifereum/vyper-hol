@@ -4,7 +4,7 @@ Ancestors exprSimProps bodyPtrBytestringBuiltinsWindowGhost
   memoryValueEncoding valueEncodingDefs valueEncodingProps ptrDiscipline
   venomState bodySim exprSimHypsDefs stmtSimDefs bodyPtrDefs
   exprLoweringProps loweringStateRelDefs stateRelProj rich_list pred_set
-  bodyInvCodeProps gasContext immSectionDead
+  bodyInvCodeProps gasContext immSectionDead bodyInvSplit[qualified]
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
@@ -76,8 +76,9 @@ QED
 Theorem immutable_ctor_word_store_ghost:
   ghost_inv_at D lo d ce cx es G tn s /\
   dead_lo_ok H D lo ce cx /\ ce.ce_is_ctor /\
-  body_inv tops ctx ce cx /\
-  expr_sim_inv ce cx env es /\ stmt_state_rel H ctx func ce cx es s /\
+  (contract_inv mods exps ctx ce cx /\
+   module_body_inv mods ce.ce_module tops ce cx) /\
+  expr_sim_inv_mods mods ce cx env es /\ stmt_state_rel H ctx func ce cx es s /\
   local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x) /\
@@ -94,7 +95,7 @@ Theorem immutable_ctor_word_store_ghost:
   tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
   tf.t_mem SUBSET tn.t_mem /\
   (!i. i < lo /\ i IN tf.t_mem ==>
-    imm_section_dead (cx_tops cx) (mem_bytes_at 0 lo q.vs_memory) i) ==>
+    imm_section_dead_mods ce (mem_bytes_at 0 lo q.vs_memory) i) ==>
   ghost_inv_at D lo d ce cx ee Gf tf q
 Proof
   cheat

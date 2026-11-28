@@ -1,6 +1,7 @@
 (* Continuation of a storage-array For after evaluating its iterator place. *)
 Theory forCapturedStorageContinue
 Ancestors
+  vyperSubscriptOverlap[qualified]
   bodyInvExecutionProps bodyInvSplit bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
   contractInvContextProps[qualified] exprBodyPreProps[qualified]
   bodyFullForExprCut bodyFullForArrayRound bodyFullForRounds bodyFullForFacts
@@ -71,6 +72,12 @@ Theorem for_captured_storage_continue_rounds_cut:
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmt_expr_exists
+    (unallocated_bare_global_root c env) (For id typ (Array e) n loop_body) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (For id typ (Array e) n loop_body)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
@@ -416,6 +423,10 @@ Resume for_captured_storage_continue_rounds_cut[prepare_body]:
      qpat_assum `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x`
        (drule_then assume_tac) >>
      qpat_assum `!x. not_fresh_at sa x ==> _` (drule_then (ACCEPT_TAC o cj 3))) >>
+  `bc.ce_module_vars = c.ce_module_vars` by
+    (qpat_assum `bc with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = c`
+       (mp_tac o AP_TERM ``\env. env.ce_module_vars``) >> simp[NoAsms]) >>
+  drule_all_then strip_assume_tac for_body_allocation_guards >>
   `bc.ce_modules = c.ce_modules` by
     (qpat_assum `bc with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = c`
        (mp_tac o AP_TERM ``\env. env.ce_modules``) >> simp[NoAsms]) >>
@@ -908,6 +919,9 @@ Proof
      metis_tac[body_inv_contract, body_inv_module, module_body_inv_def,
                bodyInvCodePropsTheory.contract_inv_cenv_modules,
                contract_inv_immutable_section_layout]) >>
+  qpat_assum `expr_body_pre c cx env e es`
+    (strip_assume_tac o REWRITE_RULE [expr_body_pre_split_def]) >>
+  drule_all_then strip_assume_tac singleton_for_allocation_guards >>
   drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
   qpat_assum `!ce. _ <=> body_inv tops ctx ce cx` (fn inv_eq =>
     qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` (fn sources =>
@@ -1105,6 +1119,12 @@ Theorem for_captured_storage_continue_full_mods:
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmt_expr_exists
+    (unallocated_bare_global_root c env) (For id typ (Array e) n loop_body) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (For id typ (Array e) n loop_body)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\
