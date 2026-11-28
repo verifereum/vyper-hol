@@ -7,6 +7,7 @@ Ancestors
   supportedExprTraverse vyperTypeEnv vyperTypeSystem vyperTypeCallGraph
   allocLimits vyperStorageFootprint vyperState compileEnv finite_map words
   pred_set list arithmetic
+  bodyInvSplit[qualified] bodyFullShadowBodyInv[qualified] compileUnit[qualified]
 
 Theorem augassign_immutable_synthetic_pre:
   body_inv tops ctx cenv cx /\ cx.in_deploy /\
@@ -73,14 +74,15 @@ Proof
 QED
 *)
 Theorem augassign_immutable_entry_certificate:
-  body_inv tops ctx cenv cx /\ cx.in_deploy /\
-  expr_sim_inv cenv cx env es0 /\ call_evaluation_safe cx [] /\
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods NONE tops cenv cx /\ cx.in_deploy /\
+  expr_sim_inv_mods mods cenv cx env es0 /\ call_evaluation_safe cx [] /\
   supported_immutable_type tops (src,id) = SOME ity /\
   type_stmt env ret_ty
     (AugAssign ty (TopLevelNameTarget (src,id)) bop e) = SOME env' /\
   stmt_exprs_ok cenv (AugAssign ty (TopLevelNameTarget (src,id)) bop e) /\
   storage_trace_domain cx st0 es0.storage_trace /\
-  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!H. dead_lo_ok_mods H (DF H) lo cenv cx) /\
   (!H. valid_horizon cx st0 H es0.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es0 s0 /\
     ghost_inv_at (DF H) lo d cenv cx es0 G0 tn0 s0) /\
@@ -93,9 +95,11 @@ Theorem augassign_immutable_entry_certificate:
   cx_tops cx = tops /\ off + 32 <= lo /\ lo < dimword (:256) /\
   ?pre post vis slot.
     tops = pre ++ VariableDecl vis Immutable id ty slot :: post /\
-    off = compute_immutables_len
-      (get_struct_fields (make_struct_fields_map tops)) pre /\
-    type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ty =
+    (if mods = [(NONE,tops)] then
+       off = compute_immutables_len
+         (get_struct_fields (make_struct_fields_map_mods mods)) pre
+     else slot = SOME off) /\
+    type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ty =
       type_memory_size ptv
 Proof
   cheat
