@@ -273,9 +273,9 @@ QED
 Theorem immutable_toplevel_target_sim_full:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-  immutable_root cx (TopLevelNameTarget (NONE,id)) /\ ~cx_const_name cx (NONE,id) ==>
+  immutable_root cx (TopLevelNameTarget (src,id)) /\ ~cx_const_name_mods mods (src,id) ==>
   imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx env (TopLevelNameTarget (NONE,id)) es
+    cenv cx env (TopLevelNameTarget (src,id)) es
 Proof
   cheat
 QED

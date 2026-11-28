@@ -9271,10 +9271,10 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
     immutable_root cx t /\ (?nsid. t = TopLevelNameTarget nsid) /\
     (!src id ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
         s0 G0 tn0 marks v ee z G tn.
-      t = TopLevelNameTarget (src,id) /\ src = NONE /\ src = cenv.ce_module /\
+      t = TopLevelNameTarget (src,id) /\ src = cenv.ce_module /\
       cx.in_deploy /\ cenv.ce_is_ctor /\
-      supported_immutable_type tops (src,id) = SOME ity /\
-      ~cx_const_name cx (src,id) /\
+      supported_immutable_type tops (NONE,id) = SOME ity /\
+      ~cx_const_name_mods mods (src,id) /\
       assignable_type env.type_defs (expr_type e) /\
       type_widens_to env.type_defs (expr_type e) ity /\
       FLOOKUP env.bare_globals (src,id) = SOME ity /\
@@ -9371,7 +9371,7 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
            halt_exit H cx ff res r /\
            (ctx_has_dalloca ctx ==>
             !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
@@ -18248,6 +18248,8 @@ Theorem body_assign_nested_empty_immutable_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -18313,14 +18315,14 @@ Resume body_assign_nested_empty_immutable_full[write]:
      qpat_assum `eval_target_place _ _ _ = _`
        (mp_then (Pos (el 2)) mp_tac valid_horizon_frame) >>
      simp[cj 8 evaluate_storage_trace_frame]) >>
-  qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ u`
+  qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ u`
     (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
   `ptv = dtv` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `ptv = dtv` SUBST_ALL_TAC >>
   `cenv.ce_is_ctor` by
     (drule_then (assume_tac o MATCH_MP contract_inv_constructor) body_inv_contract >> simp[]) >>
   `?imms. ALOOKUP mid.immutables cx.txn.target = SOME imms /\
-    FLOOKUP (get_source_immutables NONE imms) id = SOME (itv,iv)` by
+    FLOOKUP (get_source_immutables src imms) id = SOME (itv,iv)` by
     (Cases_on `ALOOKUP mid.immutables cx.txn.target` >> gvs[]) >>
   `evaluate_type (get_tenv cx) ty = SOME itv` by
     (fs[expr_sim_inv_def, env_consistent_def, env_immutables_consistent_def] >>
@@ -18379,9 +18381,9 @@ QED
 
 (* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_nested_empty_immutable_full[write_post]:
-  qpat_x_assum `p = ImmutablePlace NONE id path` SUBST_ALL_TAC >>
-  Cases_on `write_place cx (ImmutablePlace NONE id path) (default_value dtv) mid` >>
-  rename1 `write_place cx (ImmutablePlace NONE id path) (default_value dtv) mid = (wr,ff)` >>
+  qpat_x_assum `p = ImmutablePlace src id path` SUBST_ALL_TAC >>
+  Cases_on `write_place cx (ImmutablePlace src id path) (default_value dtv) mid` >>
+  rename1 `write_place cx (ImmutablePlace src id path) (default_value dtv) mid = (wr,ff)` >>
   `stmt_res_ok lctx wr` by
     (`eval_stmt cx (Assign (BaseTarget t) e)
         (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (wr,ff)` by
@@ -18395,9 +18397,9 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
      metis_tac[gas_admissible_result]) >>
   drule_all immutable_augassign_path_write_source >>
   strip_tac >> gvs[] >>
-  `!tail. write_place cx (ImmutablePlace NONE id path) (default_value dtv)
+  `!tail. write_place cx (ImmutablePlace src id path) (default_value dtv)
       (mid with gas_obs := tail) = (INL (),ff with gas_obs := tail)` by
-    (qpat_assum `write_place cx (ImmutablePlace NONE id path) _ mid = _`
+    (qpat_assum `write_place cx (ImmutablePlace src id path) _ mid = _`
        (ACCEPT_TAC o MATCH_MP bodyImmutableAugAssignExecTheory.immutable_write_place_gas_obs)) >>
   `ff.scopes = mid.scopes /\ ff.storage_trace = mid.storage_trace /\
    ff.accounts = mid.accounts /\ ff.tStorage = mid.tStorage` by
@@ -18406,7 +18408,7 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
     (`mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
      qpat_assum `!tail. write_place _ _ _ _ = _` (qspec_then `[]` mp_tac) >>
      qpat_x_assum `mid with gas_obs := [] = mid` (rewrite_tac o single) >>
-     qpat_assum `write_place cx (ImmutablePlace NONE id path) _ mid = _`
+     qpat_assum `write_place cx (ImmutablePlace src id path) _ mid = _`
        (rewrite_tac o single) >> simp[]) >>
   qabbrev_tac `q = u' with vs_inst_idx := LENGTH sb.cs_current_insts` >>
   `q.vs_allocas = u.vs_allocas /\ q.vs_alloca_next = u.vs_alloca_next /\
@@ -18460,13 +18462,13 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
        qpat_assum `valid_horizon cx st0 H ff.storage_trace`
          (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
   qpat_assum `!h. valid_horizon cx st0 h mid.storage_trace ==>
-       imm_target_post h _ _ _ _ _ _ _ _ _ _ _ _ _ u /\ _`
+       imm_target_post h _ _ _ _ _ _ _ _ _ _ _ _ _ _ u /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
     (qspec_then `H` mp_tac) >> (impl_tac >- metis_tac[]) >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx mid u /\
    storage_well_formed_on cx mid (FST H)` by
-    (qpat_assum `imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ u`
+    (qpat_assum `imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ _ u`
        (mp_tac o REWRITE_RULE [imm_target_post_def]) >> simp[]) >>
   `stmt_state_rel H ctx func cenv cx ff q` by
     (mp_tac (Q.INST [`ce` |-> `cenv`,`es` |-> `mid`,`s` |-> `u`,
@@ -18527,14 +18529,14 @@ fun nested_immutable_target_post g =
   (qpat_x_assum `assign_target_post _ H0 _ _ _ _ _ _ _ _ ee p _ r _ _`
      (qx_choosel_then [`root_id`,`path`] strip_assume_tac o
       SIMP_RULE std_ss [assign_target_post_def]) >>
-   qpat_x_assum `imm_target_post H0 _ _ _ _ _ _ _ _ ee _ _ _ r _`
+   qpat_x_assum `imm_target_post H0 _ _ _ _ _ _ _ _ ee src _ _ _ r _`
      (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
    qpat_x_assum `p = ImmutablePlace _ _ _` SUBST_ALL_TAC) g;
 
 fun nested_immutable_target_eval g =
   (`ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
    `eval_target_place cx t (mid with gas_obs := target_gas) =
-      (INL (ImmutablePlace NONE root_id path),ee)` by
+      (INL (ImmutablePlace src root_id path),ee)` by
      (qpat_assum `!tail. eval_target_place _ _ _ = _`
         (qspec_then `[]` (mp_tac o REWRITE_RULE [APPEND_NIL])) >>
       qpat_assum `ee with gas_obs := [] = ee`
@@ -18543,7 +18545,7 @@ fun nested_immutable_target_eval g =
 fun nested_immutable_target_writable g =
   (rename1 `evaluate_subscripts itv iv path = INL stored` >>
    `expr_sim_inv cenv cx env ee /\
-    ?fin. write_place cx (ImmutablePlace NONE root_id path) v ee = (INL (),fin)` by
+    ?fin. write_place cx (ImmutablePlace src root_id path) v ee = (INL (),fin)` by
      (match_mp_tac (Q.INST [`mid` |-> `mid`,`bt` |-> `t`,`ty` |-> `ty`,
          `gs` |-> `target_gas`,`itv` |-> `itv`,`old` |-> `iv`,
          `k` |-> `k`,`tv` |-> `ptv`,`selected` |-> `stored`]
@@ -18552,7 +18554,7 @@ fun nested_immutable_target_writable g =
 
 fun nested_immutable_target_layout g =
   (`root_id = id /\ cenv.ce_module = NONE /\
-    cenv.ce_module_var_type (NONE,id) = SOME ity /\ evaluate_type (get_tenv cx) ity = SOME itv` by
+    cenv.ce_module_var_type (src,id) = SOME ity /\ evaluate_type (get_tenv cx) ity = SOME itv` by
      (match_mp_tac (Q.INST [`bt` |-> `t`,`es` |-> `mid with gas_obs := target_gas`,
         `ee` |-> `ee`,`env` |-> `env`,`path` |-> `path`,`old` |-> `iv`]
         bodyFullTargetImmutableWriteTheory.immutable_target_write_root) >>
@@ -18567,8 +18569,8 @@ fun nested_immutable_target_section g =
       qpat_assum `expr_sim_inv cenv cx env ee` mp_tac >>
       qpat_assum `cenv.ce_is_ctor` mp_tac >>
       qpat_assum `cenv.ce_module = NONE` mp_tac >>
-      qpat_assum `FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)` mp_tac >>
-      qpat_assum `cenv.ce_module_var_type (NONE,id) = SOME ity` mp_tac >>
+      qpat_assum `FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` mp_tac >>
+      qpat_assum `cenv.ce_module_var_type (src,id) = SOME ity` mp_tac >>
       qpat_assum `evaluate_type (get_tenv cx) ity = SOME itv` mp_tac >>
       POP_ASSUM_LIST kall_tac >>
       metis_tac[immutableDeployAssignPathGhostTheory.immutable_assign_section_root])) g;
@@ -18608,7 +18610,7 @@ fun nested_immutable_target_operands g =
       irule compiler_ci_mono_not_fresh >> qexists_tac `st` >> simp[]) >>
    `eval_operand (FST r) z = SOME (n2w (off+k)) /\
      op_prov Gz (FST r) = NONE /\ op_taint tnz (FST r) = {}` by
-     (qpat_assum `target_ptr_ok cenv (PlaceR (ImmutablePlace NONE id path)) r Gz tnz z`
+     (qpat_assum `target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r Gz tnz z`
         (strip_assume_tac o REWRITE_RULE [target_ptr_ok_def]) >>
       simp[arithmeticTheory.ADD_COMM])) g;
 
@@ -18995,6 +18997,8 @@ Theorem body_assign_nested_nonempty_immutable_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\

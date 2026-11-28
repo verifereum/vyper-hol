@@ -342,7 +342,7 @@ QED
 Proof
   strip_tac >> drule_all_then strip_assume_tac expr_body_pre_eval_result >> simp[] >>
   Cases_on `target_through_dynarray cenv bt`
-  >- (drule_all_then assume_tac immutable_target_index_frame >>
+  >- (drule_all_then assume_tac immutable_target_index_frame_mods >>
       qexistsl [`old`,`v`] >> simp[]) >>
   `fixed_shape_path itv path` by simp[] >>
   drule_all_then strip_assume_tac live_immutable_root_current >>
@@ -353,19 +353,19 @@ QED
 Theorem immutable_target_path_after_index:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_body_pre_mods mods cenv cx env idx es /\
-  target_root bt = TopLevelNameTarget (NONE,id) /\ ~cx_const_name cx (NONE,id) /\
+  target_root bt = TopLevelNameTarget (src,id) /\ ~cx_const_name_mods mods (src,id) /\
   ~target_subscript_overlap cenv bt idx /\
   eval_expr cx idx es = (res,ee) /\
-  FLOOKUP env.bare_globals (NONE,id) = SOME root_ty /\
+  FLOOKUP env.bare_globals (src,id) = SOME root_ty /\
   evaluate_type (get_tenv cx) root_ty = SOME itv /\
   FLOOKUP (case ALOOKUP es.immutables cx.txn.target of
-    NONE => FEMPTY | SOME imms => get_source_immutables NONE imms) id = SOME (itv,old) /\
+    NONE => FEMPTY | SOME imms => get_source_immutables src imms) id = SOME (itv,old) /\
   evaluate_subscripts itv old path = INL v /\
   (~target_through_dynarray cenv bt ==> fixed_shape_path itv path) ==>
   expr_sim_inv_mods mods cenv cx env ee /\
   ?current a.
     FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of
-      NONE => FEMPTY | SOME imms => get_source_immutables NONE imms) id =
+      NONE => FEMPTY | SOME imms => get_source_immutables src imms) id =
       SOME (itv,current) /\
     evaluate_subscripts itv current path = INL a
 Proof

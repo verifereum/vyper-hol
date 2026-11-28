@@ -84,17 +84,17 @@ End
 
 (* Constructor immutable targets address the immutable memory region. *)
 Definition imm_target_post_def:
-  imm_target_post H ctx func cenv cx es sa sb s0 ee id path ty
+  imm_target_post H ctx func cenv cx es sa sb s0 ee src id path ty
     (r : operand # data_location option # place_ty option) t <=>
     stmt_state_rel H ctx func cenv cx ee t /\
     storage_well_formed_on cx ee (FST H) /\
     FST (SND r) = SOME LocCode /\
     SND (SND r) = SOME (ValPT ty) /\
     (?off itv iv k ptv v.
-       FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc off) /\
+       FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
        FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of
                   NONE => FEMPTY
-                | SOME imms => get_source_immutables NONE imms) id =
+                | SOME imms => get_source_immutables src imms) id =
          SOME (itv,iv) /\
        mem_path_offset itv path = SOME (k,ptv) /\
        evaluate_type (get_tenv cx) ty = SOME ptv /\
@@ -146,20 +146,20 @@ Definition imm_target_place_sim_full_def:
       gas_outcome_full_mods
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
-        (\H res ee G tn t. ?id path. res = INL (ImmutablePlace NONE id path) /\
-          target_root bt = TopLevelNameTarget (NONE,id) /\
-          imm_target_post H ctx func cenv cx es sa sb s0 ee id path ty r t /\
+        (\H res ee G tn t. ?src id path. res = INL (ImmutablePlace src id path) /\
+          target_root bt = TopLevelNameTarget (src,id) /\
+          imm_target_post H ctx func cenv cx es sa sb s0 ee src id path ty r t /\
           t.vs_current_bb = sb.cs_current_bb /\
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-          target_ptr_ok cenv (PlaceR (ImmutablePlace NONE id path)) r G tn t /\
+          target_ptr_ok cenv (PlaceR (ImmutablePlace src id path)) r G tn t /\
           op_prov G (FST r) = NONE /\
           (!itv iv. ~target_through_dynarray cenv bt /\
              FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-               | SOME imms => get_source_immutables NONE imms) id = SOME (itv,iv)
+               | SOME imms => get_source_immutables src imms) id = SOME (itv,iv)
              ==> fixed_shape_path itv path) /\
           ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
         (\H res ee gt q.
@@ -280,8 +280,8 @@ End
 Definition assign_target_post_def:
   assign_target_post imm H ctx func ce cx es sa sb s0 ee p ty r G t <=>
     if imm then
-      ?id path. p = ImmutablePlace NONE id path /\
-        imm_target_post H ctx func ce cx es sa sb s0 ee id path ty r t /\
+      ?src id path. p = ImmutablePlace src id path /\
+        imm_target_post H ctx func ce cx es sa sb s0 ee src id path ty r t /\
         op_prov G (FST r) = NONE
     else target_post H ctx func ce cx es sa sb s0 ee (PlaceR p) (Type ty) r t
 End

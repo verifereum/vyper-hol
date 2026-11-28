@@ -338,7 +338,7 @@ Resume body_augassign_nested_immutable_prefix[endpoint]:
   `root = id` by fs[] >> qpat_x_assum `root = id` SUBST_ALL_TAC >>
   qpat_x_assum `p = ImmutablePlace _ _ _` SUBST_ALL_TAC >>
   qabbrev_tac `p = ImmutablePlace (NONE:num option) id path` >>
-  qpat_assum `imm_target_post H0 _ _ _ _ _ _ _ _ _ id path aty r v`
+  qpat_assum `imm_target_post H0 _ _ _ _ _ _ _ _ _ NONE id path aty r v`
     (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
   qpat_x_assum `_ \/ ?loc cur rhs result s1 s2 s3 ss1 ss2 ss3. _`
     (DISJ_CASES_THEN2 STRIP_ASSUME_TAC

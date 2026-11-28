@@ -397,7 +397,7 @@ Theorem immutable_target_field_source[local]:
   expr_sim_inv_mods mods cenv cx env ee /\
   attribute_type (get_tenv cx) (StructT sid) fld = SOME fty /\
   FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-     | SOME imms => get_source_immutables NONE imms) id = SOME (itv,iv) /\
+     | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) /\
   mem_path_offset itv path = SOME (k,ptv) /\
   evaluate_type (get_tenv cx) (StructT sid) = SOME ptv /\
   evaluate_subscripts itv iv path = INL v ==>
@@ -409,9 +409,9 @@ Theorem immutable_target_field_source[local]:
     evaluate_type (get_tenv cx) fty = SOME ftv /\
     mem_path_offset itv (path ++ [AttrSubscript fld]) = SOME (k+off,ftv) /\
     evaluate_subscripts itv iv (path ++ [AttrSubscript fld]) = INL fv /\
-    !gs. bind (extend_place cx (PlaceR (ImmutablePlace NONE id path))
+    !gs. bind (extend_place cx (PlaceR (ImmutablePlace src id path))
                  (AttrSubscript fld)) get_place (ee with gas_obs := gs) =
-         (INL (ImmutablePlace NONE id (path ++ [AttrSubscript fld])),
+         (INL (ImmutablePlace src id (path ++ [AttrSubscript fld])),
           ee with gas_obs := gs)
 Proof
   cheat
@@ -429,26 +429,26 @@ Theorem immutable_target_field_add[local]:
   s0.vs_alloca_next <= t.vs_alloca_next /\
   eval_operand (FST rb) t = SOME (n2w (off+k)) /\ op_taint tn (FST rb) = {} /\
   op_prov G (FST rb) = NONE /\
-  FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc off) /\
+  FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
   FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-    | SOME imms => get_source_immutables NONE imms) id = SOME (itv,iv) /\
+    | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) /\
   mem_path_offset itv path' = SOME (k+field_off,ftv) /\
   evaluate_type (get_tenv cx) fty = SOME ftv /\
   evaluate_subscripts itv iv path' = INL fv /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    imm_target_post H ctx func cenv cx es sa sm s0 ee id path bty rb t /\
+    imm_target_post H ctx func cenv cx es sa sm s0 ee src id path bty rb t /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) ==>
   ?u G' tn'.
     !H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK u,G',tn') /\
-      imm_target_post H ctx func cenv cx es sa sb s0 ee id path' fty
+      imm_target_post H ctx func cenv cx es sa sb s0 ee src id path' fty
         (dst,SOME LocCode,SOME (ValPT fty)) u /\
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       s0.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' u /\
-      target_ptr_ok cenv (PlaceR (ImmutablePlace NONE id path'))
+      target_ptr_ok cenv (PlaceR (ImmutablePlace src id path'))
         (dst,SOME LocCode,SOME (ValPT fty)) G' tn' u /\
       op_prov G' dst = NONE /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'
@@ -489,9 +489,9 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
   `?o' root curr delta leaf selected.
-     FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc o') /\
+     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc o') /\
      FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables NONE imms) id = SOME (root,curr) /\
+       | SOME imms => get_source_immutables src imms) id = SOME (root,curr) /\
      mem_path_offset root path' = SOME (delta,leaf) /\
      evaluate_type (get_tenv cx) fty = SOME leaf /\
      evaluate_subscripts root curr path' = INL selected /\
@@ -593,17 +593,17 @@ Resume immutable_target_attribute_sim_full[selected]:
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `eval_target_place cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
-    (INL (ImmutablePlace NONE id path),mid)` by
+    (INL (ImmutablePlace src id path),mid)` by
     (qpat_assum `!tail. eval_target_place _ _ _ = _`
        (qspec_then `[]` (mp_tac o REWRITE_RULE [listTheory.APPEND_NIL])) >>
      qpat_assum `mid with gas_obs := [] = mid` (fn th => rewrite_tac[th]) >> simp[]) >>
   `expr_sim_inv cenv cx env mid` by
     (mp_tac (Q.INST [`s` |-> `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,
-       `s'` |-> `mid`,`t` |-> `bt`,`r` |-> `INL (ImmutablePlace NONE id path)`]
+       `s'` |-> `mid`,`t` |-> `bt`,`r` |-> `INL (ImmutablePlace src id path)`]
        aug_place_target_inv) >> simp[expr_sim_inv_gas_obs]) >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
-  qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [imm_target_post_def]) >>
   drule_all_then strip_assume_tac immutable_target_field_source >>
   qpat_x_assum `target_ptr_ok _ _ _ _ _ _`
@@ -620,7 +620,7 @@ Resume immutable_target_attribute_sim_full[selected]:
       (drule_then strip_assume_tac) >> simp[])) >>
   strip_tac >>
   irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
-  qexistsl_tac [`G'`,`mid`,`INL (ImmutablePlace NONE id (path ++ [AttrSubscript fld]))`,
+  qexistsl_tac [`G'`,`mid`,`INL (ImmutablePlace src id (path ++ [AttrSubscript fld]))`,
     `u`,`tn'`] >> simp[target_root_def] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
       gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>

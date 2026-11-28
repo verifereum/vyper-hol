@@ -168,7 +168,7 @@ Resume tuple_assign_widened_prefix_from_heads[write]:
      TRY (FIRST [first_assum ACCEPT_TAC, REFL_TAC,
                  first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [LET_THM])] >> NO_TAC) >>
      gen_tac >> strip_tac >> qexists_tac `path` >> simp[] >>
-     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (drule_then strip_assume_tac) >> simp[]) >>
   qpat_x_assum `INL _ = INL _` (SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
   qexistsl_tac [`ff`,`q`,`Gq`,`tq`] >> rpt conj_tac

@@ -48,7 +48,7 @@ Proof
 QED
 
 Theorem body_imm_target_place_sim_full:
-  !bt DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es id.
+  !bt DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es src id.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_base_target_full_ok_mods mods exps cx bt /\
@@ -57,8 +57,8 @@ Theorem body_imm_target_place_sim_full:
     (!e ix. MEM e (target_indices bt) /\ expr_sim_inv_mods mods cenv cx env ix ==>
             expr_body_pre_mods mods cenv cx env e ix) /\
     cx.in_deploy /\ immutable_root cx bt /\
-    target_root bt = TopLevelNameTarget (NONE,id) /\
-    ~cx_const_name cx (NONE,id) ==>
+    target_root bt = TopLevelNameTarget (src,id) /\
+    ~cx_const_name_mods mods (src,id) ==>
     imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env bt es
 Proof

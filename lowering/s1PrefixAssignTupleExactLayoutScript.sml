@@ -82,7 +82,7 @@ Theorem tuple_assign_exact_with_borrowed_frame_prefix:
           !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb id path ty r obs name b cap p tvs.
             eval_target_place cx bt (src with gas_obs := obs) =
               (INL (ImmutablePlace NONE id path),mid) /\
-            bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid id path ty r t /\
+            bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid NONE id path ty r t /\
             local_region cenv src.scopes u name b cap /\
             b <= p /\ p + type_memory_size_list tvs <= b+cap /\
             local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
