@@ -6,6 +6,7 @@ Ancestors
   vyperStorageFootprint vyperStorageTrace
   exprLoweringProps loweringStateRelDefs exprSimHash venomState
   valueEncoding valueEncodingDefs valueEncodingProps memoryValueDefs words arithmetic
+  bodyPtrDefs ptrDiscipline pred_set
 Libs finite_mapLib computeLib intReduce
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset
@@ -131,6 +132,34 @@ Proof
   qpat_x_assum `ef = _` SUBST_ALL_TAC >>
   qpat_x_assum `rq = _` SUBST_ALL_TAC >>
   simp[stmt_state_rel_inst_idx, hash_returndata_state_rel]
+QED
+
+Theorem soft_create_runtime_ghost_post:
+  ghost_inv_at D 0 NONE cenv cx ee G tn s /\ ef.scopes = ee.scopes /\
+  cenv.ce_return_pc = NONE /\ not_local_ptr cenv ee.scopes out ==>
+  ghost_inv_at D 0 NONE cenv cx ef (DRESTRICT G (COMPL {out}))
+    (tn with <|t_var := tn.t_var |+ (out,{}); t_stor := {}; t_trans := {}|>)
+    (update_var out 0w (s with <|vs_outcomes := []; vs_requests := s.vs_requests ++ [rq'];
+        vs_returndata := []; vs_inst_idx := SUC s.vs_inst_idx|>))
+Proof
+  strip_tac >>
+  qabbrev_tac `post = update_var out 0w (s with <|vs_outcomes := [];
+     vs_requests := s.vs_requests ++ [rq']; vs_returndata := [];
+     vs_inst_idx := SUC s.vs_inst_idx|>)` >>
+  qabbrev_tac `tn' = tn with <|t_var := tn.t_var |+ (out,{}); t_stor := {}; t_trans := {}|>` >>
+  `!p. p <> out ==> lookup_var p post = lookup_var p s` by
+    simp[Abbr `post`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  `!p k. p <> out ==>
+     (ptr_covers (DRESTRICT G (COMPL {out})) tn' p post k <=> ptr_covers G tn p s k)` by
+    simp[ptr_covers_def, Abbr `tn'`, op_taint_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
+  fs[ghost_inv_at_def, return_buf_ptr_def] >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `p <> out` by metis_tac[not_local_ptr_def] >>
+      qpat_x_assum `!n e p k. _ ==> _`
+        (qspecl_then [`name`, `entry`, `p`, `sz`] mp_tac) >>
+      simp[Abbr `tn'`, Abbr `post`, update_var_def, lookup_var_def, FLOOKUP_UPDATE]) >>
+  fs[Abbr `tn'`, Abbr `post`, allocas_from_def, stor_taint_ok_at_def, update_var_def]
 QED
 
 Theorem rt_dyn_cmp_element_range_from_source_local:
