@@ -8187,38 +8187,6 @@ Proof
 QED
 
 (* The empty read changes neither state; its certificate prefix has no marks. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all assignPlaceEmptyTheory.assign_place_empty_source_action >>
-  disch_then (qspec_then `t` assume_tac) >>
-  irule (Q.INST_TYPE [`:'a` |-> `:unit`]
-    gasOutcomeFullStmtsTheory.gas_outcome_full_handler_transport) >>
-  qexistsl [`Q`,`R`,`es`,
-            `bind (eval_target_place cx t) (\p. write_place cx p (default_value dtv))`] >>
-  simp[] >> rpt conj_tac
-  >~ [`gas_bad_storage_at _ _ _ _ _ _`]
-  >- simp[gas_bad_storage_at_def]
-  >~ [`gas_origin_ptr_path _ _ _ _`]
-  >- (rpt gen_tac >> strip_tac >> qexistsl [`marks`,`res`,`ee`,`r`,`G'`,`tn'`] >> simp[]) >>
-  rpt strip_tac >> qexistsl [`err`,`ee`] >>
-  `gas_marked_exec T (ctx,func) (vyperState$bind (eval_expr cx e) (read_result cx))
-     (es,s) [] (INL (default_value dtv)) es (OK s)` by
-    (drule_all immutable_assign_empty_read >>
-     simp[gasSummaryTheory.gas_marked_exec_def, gasSummaryTheory.gas_explicit_def,
-          gas_marked_path_def, fragGasPathMemTheory.gas_path_mem_rules] >>
-     metis_tac[]) >>
-  `ignore_bind (eval_stmt cx (Assign (BaseTarget t) e)) (return ()) =
-   vyperState$bind (vyperState$bind (eval_expr cx e) (read_result cx))
-     (\v. ignore_bind (vyperState$bind (eval_target_place cx t) (\p. write_place cx p v))
-                        (return ()))` by
-    simp[Once evaluate_def, ignore_bind_def, bind_assoc] >>
-  pop_assum SUBST1_TAC >>
-  drule gas_exempt_cert_bind_value >> simp[] >> disch_then irule >>
-  drule gas_exempt_cert_start_gas_obs >> simp[]
-QED
-*)
 Theorem body_assign_empty_target_source[local]:
   expr_body_pre_mods mods cenv cx env e es /\ is_empty_value_expr e /\
   has_length_word (expr_type e) /\
@@ -8230,7 +8198,21 @@ Theorem body_assign_empty_target_source[local]:
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_stmt cx (Assign (BaseTarget t) e)) (es,s,G,tn) Q R
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then (assume_tac o MATCH_MP expr_sim_inv_mods_env)
+    expr_body_pre_mods_inv >>
+  `env.type_defs = get_tenv cx` by
+    fs[env_consistent_def, env_context_consistent_def] >>
+  irule gas_outcome_full_mods_source_cong >>
+  goal_assum (drule_at Any) >>
+  qx_gen_tac `gs` >>
+  `(do v <- eval_expr cx e; read_result cx v od) (es with gas_obs := gs) =
+     (INL (default_value dtv),es with gas_obs := gs)` by
+    (irule memory_rhs_empty_read_destination >> simp[] >>
+     qexistsl_tac [`env`,`dty`] >> simp[]) >>
+  simp[Once evaluate_def, GSYM bind_assoc] >>
+  simp[Once bind_def]
 QED
 
 (* Switch from the actual target endpoint to the default-value write. *)
