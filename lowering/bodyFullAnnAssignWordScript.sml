@@ -286,27 +286,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> gvs[] >>
-  `not_local_ptr ce scopes p` by
-    (irule local_ptrs_reserved_not_live >> conj_tac
-     >- (qexistsl_tac [`id`, `32`] >> simp[]) >>
-     qexists_tac `a` >> simp[]) >>
-  `local_ptrs_reserved ce b` by
-    (irule local_ptrs_reserved_next_var >> qexists_tac `a` >>
-     simp[] >> drule_all expr_body_pre_lower_value_word_shape >> simp[]) >>
-  `!q. q = p \/ ~not_local_ptr ce scopes q ==> not_fresh_at b q` by
-    (rpt strip_tac >- metis_tac[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
-     metis_tac[exprSimOperandsTheory.fresh_not_local_ptr]) >>
-  `a.cs_next_var <= b.cs_next_var` by
-    (drule_all expr_body_pre_lower_value_word_shape >> simp[]) >>
-  `sa.cs_next_var <= b.cs_next_var` by decide_tac >>
-  rpt conj_tac >> rpt strip_tac >>
-  metis_tac[freshWritesTheory.not_fresh_at_mono]
-QED
-*)
 Theorem annassign_word_full_store_freshness[local]:
   compile_stmt ce lctx ret_ty (AnnAssign id typ e) r = ((),sf) /\
   expr_body_pre_mods mods ce cx env e es /\ is_word_type typ /\ expr_type e = typ /\
@@ -323,7 +302,22 @@ Theorem annassign_word_full_store_freshness[local]:
   (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x)
 Proof
-  cheat
+  strip_tac >>
+  drule (CONJUNCT2 compile_expr_grows) >> strip_tac >>
+  `sa.cs_next_var <= b.cs_next_var` by decide_tac >>
+  `not_local_ptr ce scopes p` by metis_tac[local_ptrs_reserved_not_live] >>
+  `local_ptrs_reserved ce b` by metis_tac[local_ptrs_reserved_next_var] >>
+  `not_fresh_at b p` by
+    (qpat_x_assum `local_ptrs_reserved ce b` mp_tac >>
+     simp[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
+     metis_tac[]) >>
+  asm_rewrite_tac[] >>
+  conj_tac >-
+    (gen_tac >> disch_tac >>
+     Cases_on `q = p` >- simp[] >>
+     metis_tac[exprSimOperandsTheory.fresh_not_local_ptr]) >>
+  conj_tac >> rpt strip_tac >>
+  irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
