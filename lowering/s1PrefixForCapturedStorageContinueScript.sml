@@ -58,13 +58,13 @@ Theorem for_captured_storage_continue_prefix:
     (em,u,Gu,tu)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (BETA_RULE (Q.INST [`exps` |-> `[]`, `Extra` |->
+  mp_tac (BETA_RULE (Q.INST [`Extra` |->
     `\a rs ei s G tn. body_stmts_prefix_ok cx loop_body ==>
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
         (do v <- read_result cx a; push_scope_with_var id tyv v;
             finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)
         (ei,s,G,tn)`]
-    for_captured_storage_continue_rounds_cut)) >>
+    for_captured_storage_continue_rounds_cut_singleton)) >>
   pure_rewrite_tac[boolTheory.FORALL_SIMP, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] >>
   (impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>

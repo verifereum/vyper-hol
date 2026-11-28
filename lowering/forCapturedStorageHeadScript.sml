@@ -63,7 +63,7 @@ QED
 *)
 Theorem for_captured_storage_head_full:
   !body.
-  0 < type_slot_size tyv /\ body_for_full_ok cx tyv id body vs /\
+  0 < type_slot_size tyv /\ body_for_full_ok_mods c0.ce_modules exps cx tyv id body vs /\
   id NOTIN FDOM env.var_types /\
   declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
   type_memory_bytes c0 typ < 2 ** 64 /\
@@ -130,7 +130,7 @@ Theorem for_captured_storage_head_full:
     (INL (), (ei with scopes :=
       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
       ei.scopes) with gas_obs := tail)) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
     (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
     (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
       ?v k. eb = (ei with gas_obs := []) with scopes :=
@@ -141,7 +141,7 @@ Theorem for_captured_storage_head_full:
            (INL (), (ei with gas_obs := []) with scopes :=
              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
              (ei with gas_obs := []).scopes) /\
-         expr_sim_inv bc cx (extend_local env id typ F)
+         expr_sim_inv_mods c0.ce_modules bc cx (extend_local env id typ F)
            ((ei with gas_obs := []) with scopes :=
              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
              (ei with gas_obs := []).scopes) /\
@@ -198,7 +198,7 @@ Theorem for_captured_storage_head_full:
          !aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
                  FLOOKUP z.vs_allocas aid = SOME b) /\
         eval_operand bop z = SOME slot /\ op_taint tnf bop = {} /\ a::rs = DROP k vs /\
-        body_stmts_full_ok cx body /\
+        body_stmts_full_ok_mods c0.ce_modules exps cx body /\
         gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb)
     (\H res ee gt r. ?ex. res = INR ex /\
       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) (INR ex) gt r) /\

@@ -49,7 +49,7 @@ Theorem compile_for_frag_full:
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (For id typ it n body) ==>
        occurs_abi_decode_target target tops) /\
-    stmt_loop_calls_ok [(NONE,tops)] (For id typ it n body) /\
+    stmt_loop_calls_ok mods (For id typ it n body) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -88,21 +88,27 @@ QED
 (* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_frag_full[array]:
   rename1 `For id typ (Array e) n body` >>
-  Cases_on `?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-                     supported_storage_value tops nid (ArrayT typ bd)`
-  >- (pop_assum strip_assume_tac >>
-      qpat_assum `e = TopLevelName (ArrayT typ bd) nid` SUBST_ALL_TAC >>
+  Cases_on `?bd src name ts tr slot.
+    e = TopLevelName (ArrayT typ bd) (src,name) /\
+    ALOOKUP mods src = SOME ts /\
+    find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
+    lookup_var_slot_from_layout cx tr src name = SOME slot`
+  >- (pop_assum (qx_choosel_then [`bd`,`src`,`name`,`ts`,`tr`,`slot`]
+        (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `e = TopLevelName (ArrayT typ bd) (src,name)` SUBST_ALL_TAC >>
       qspecl_then
-        [`cx`,`id`,`typ`,`bd`,`nid`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,
+        [`cx`,`id`,`typ`,`bd`,`src`,`name`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,
          `bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,
          `ret_ty`,`lctx`,`RetQ`,`es`] MATCH_MP_TAC
         bodyFullForStorageRouteTheory.compile_for_storage_array_frag_full >>
       conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL stmtSimDefsTheory.alloca_frame_trans)) >>
       conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL bodySimFullTheory.alloca_taint_kept_trans)) >>
       conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL bodyFullForControlTheory.halt_exit_scopes_gas_obs)) >>
+      conj_tac >- (qexistsl [`ts`,`tr`,`slot`] >> simp[]) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `~supported_expr_exists (const_name_root cx) e` by
-    (drule_all bodySimTheory.body_inv_stmt_const_name_free >>
+  `~supported_expr_exists (const_name_root_mods mods) e` by
+    (drule bodySimTheory.stmt_exprs_ok_module_const_name_free >>
+     drule bodyInvCodePropsTheory.contract_inv_cenv_modules >>
      simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
           supportedStmtTraverseTheory.supported_iterator_exists_def]) >>
   Cases_on `~(?ty nid. e = TopLevelName ty nid) /\
@@ -129,19 +135,21 @@ Resume compile_for_frag_full[nested_array]:
      Cases_on `e` >> gvs[supportedStmtsTheory.supported_iterator_def,
                            vyperTypeContractTheory.loop_iterator_place_def,
                            targetPlaceSimTheory.target_root_def]) >>
-  drule_all_then strip_assume_tac bodyFullForIteratorRootTheory.supported_nested_iterator_root_kind
+  PairCases_on `nid` >>
+  drule_all bodyFullForIteratorRootTheory.supported_nested_iterator_root_kind >>
+  disch_then (qx_choose_then `ts` strip_assume_tac)
   >- (qspecl_then
         [`cx`,`id`,`typ`,`e`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
          `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
         MATCH_MP_TAC bodyFullForIteratorHeldTheory.compile_for_immutable_subplace_array_frag_full >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qexistsl [`tgt`,`nid`] >> simp[]) >>
+      qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> simp[]) >>
   qspecl_then
     [`cx`,`id`,`typ`,`e`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
      `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
     MATCH_MP_TAC bodyFullForIteratorHeldTheory.compile_for_storage_subplace_array_frag_full >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qexistsl [`tgt`,`nid`] >> simp[] >> metis_tac[]
+  qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> simp[] >> metis_tac[]
 QED
 *)
 

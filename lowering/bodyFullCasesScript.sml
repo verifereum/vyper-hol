@@ -710,10 +710,11 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rpt strip_tac >> rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >> rpt strip_tac >>
-  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
-    (drule body_inv_contract >>
-     MATCH_ACCEPT_TAC contract_inv_singleton_source_modules) >>
+  rpt strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt strip_tac >>
+  `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   irule compile_for_frag_full >> metis_tac[]
 QED
 *)
@@ -725,15 +726,14 @@ Theorem body_for_case_full:
        (INL tyv,t) /\ eval_iterator cx it s'3' = (INL vs,t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
-       body_for_full_ok_mods [(NONE,tops)] [] cx tyv id body vs) /\
+       body_for_full_ok_mods mods exps cx tyv id body vs) /\
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
        (INL tyv,t) ==>
-       body_iterator_full_ok_mods [(NONE,tops)] [] cx it) /\
-    (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
-       stmt_loop_calls_ok [(NONE,tops)] (For id typ it n body)) ==>
-    body_stmt_full_ok_mods [(NONE,tops)] [] cx (For id typ it n body)
+       body_iterator_full_ok_mods mods exps cx it) /\
+    stmt_loop_calls_ok mods (For id typ it n body) ==>
+    body_stmt_full_ok_mods mods exps cx (For id typ it n body)
 Proof
   cheat
 QED

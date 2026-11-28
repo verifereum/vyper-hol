@@ -245,6 +245,9 @@ Resume tuple_widened_prefix_from_nested_heads[direct_name]:
   `~s1.vs_halted` by
     (qpat_assum `tuple_widened_store_entry _ _ _ _ _ j _ _ src0 s1 _ _ _` mp_tac >>
      simp[NoAsms,tuple_widened_store_entry_def]) >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  `cenv.ce_module = NONE` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   drule_all tuple_widened_immutable_name_advance >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choosel_then [`wc`,`swc`,`ff`,`q`,`Gq`,`tq`] strip_assume_tac)) >>
