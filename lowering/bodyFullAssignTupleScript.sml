@@ -3082,12 +3082,20 @@ Theorem body_assign_tuple_targets_word_full:
                         FLOOKUP env.var_types id = SOME ty /\
                         0 < type_memory_bytes cenv ty) \/
                (?nsid dty. g = BaseTarget (TopLevelNameTarget nsid) /\
-                           supported_scalar_target tops nsid /\
+                           FLOOKUP env.bare_global_assignable nsid = NONE /\
+                           (?src id ts tr slot. nsid = (src,id) /\
+                             get_module_code cx src = SOME ts /\
+                             find_var_decl_by_name id ts = SOME (StorageVarDecl tr dty,id) /\
+                             lookup_var_slot_from_layout cx tr src id = SOME slot) /\
                            type_place_target env (TopLevelNameTarget nsid) = SOME (Type dty) /\
                            is_word_type dty) \/
                (?nsid fld fty.
                   g = BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld) /\
-                  supported_storage_field_write tops nsid fld /\
+                  FLOOKUP env.bare_global_assignable nsid = NONE /\
+                  (?src id ts tr slot sid. nsid = (src,id) /\
+                    get_module_code cx src = SOME ts /\
+                    find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+                    lookup_var_slot_from_layout cx tr src id = SOME slot) /\
                   type_place_target env
                     (AttributeTarget (TopLevelNameTarget nsid) fld) =
                     SOME (Type fty) /\ is_word_type fty)) gs ==>
@@ -3511,8 +3519,9 @@ QED
 Theorem tuple_immutable_word_head_joint[local]:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env st /\
-  cx.in_deploy /\ supported_immutable_type tops (src,id) = SOME ty /\
-  FLOOKUP env.bare_globals (src,id) = SOME ty /\ ~cx_const_name cx (src,id) /\
+  cx.in_deploy /\ ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME ty /\
+  FLOOKUP env.bare_globals (src,id) = SOME ty /\ ~cx_const_name_mods mods (src,id) /\
   ce.ce_is_ctor /\ evaluate_type (get_tenv cx) ty = SOME tv /\
   is_word_type ty /\ value_has_type tv vi /\
   stmt_state_rel H0 ctx fn ce cx st s /\ dead_lo_ok H0 D0 lo ce cx /\
@@ -6124,8 +6133,9 @@ QED
 Theorem body_assign_tuple_immutable_head_joint[local]:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env st /\
-  cx.in_deploy /\ supported_immutable_type tops (src,id) = SOME dty /\
-  ~cx_const_name cx (src,id) /\
+  cx.in_deploy /\ ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME dty /\
+  ~cx_const_name_mods mods (src,id) /\
   assignable_type (get_tenv cx) sty /\ type_widens_to (get_tenv cx) sty dty /\
   evaluate_type (get_tenv cx) sty = SOME stv /\ value_has_type stv vi /\
   compile_tuple_store_all ce [sty] [BaseTarget (TopLevelNameTarget (src,id))] [op] sa = ((),sb) /\
@@ -14057,7 +14067,8 @@ Theorem tuple_widened_immutable_name_advance:
   values_have_types tvs vs /\
   EL i gs = BaseTarget (TopLevelNameTarget (ns,id)) /\
   immutable_root cx (TopLevelNameTarget (ns,id)) /\
-  supported_target tops bindings (TopLevelNameTarget (ns,id)) /\
+  ALOOKUP mods ns = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME dty /\
   well_typed_target env (TopLevelNameTarget (ns,id)) dty /\
   assignable_type (get_tenv cx) dty /\
   type_widens_to (get_tenv cx) (EL i tys) dty /\

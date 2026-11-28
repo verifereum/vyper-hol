@@ -2026,10 +2026,14 @@ Theorem body_assign_topcopy_frontend[local]:
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) /\
   call_evaluation_safe cx
     (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) /\
-  supported_variable_decl tops (src,id) = SOME (Private, mut, ty, SOME ast_slot) /\
-  (mut = Storage \/ mut = Transient) /\
+  FLOOKUP env.bare_global_assignable (src,id) = NONE /\
+  get_module_code cx src = SOME ts /\
+  find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+  lookup_var_slot_from_layout cx tr src id = SOME slot /\
   ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
   expr_type e = ty ==>
   expr_body_pre_mods mods cenv cx env e es /\
@@ -2127,10 +2131,15 @@ Theorem body_assign_toplevel_copy_entry:
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
   call_evaluation_safe cx
     (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
-  supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME ast_slot) /\
-  (mut = Storage \/ mut = Transient) /\ ~is_word_type ty /\
+  FLOOKUP env.bare_global_assignable nsid = NONE /\
+  (?src id ts tr slot. nsid = (src,id) /\
+    get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+    lookup_var_slot_from_layout cx tr src id = SOME slot) /\ ~is_word_type ty /\
   ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
   0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
   lowered_value_type cenv e = expr_type e /\
@@ -2145,12 +2154,12 @@ Theorem body_assign_toplevel_copy_entry:
   ce = cenv /\ expr_body_pre_mods mods cenv cx env e es /\
   ~is_bytestring_type ty /\
   gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
-  ?id tr id_str slot tv op sm shadow_sm.
-    nsid = (NONE,id) /\ get_module_code cx NONE = SOME tops /\
-    find_var_decl_by_name id tops = SOME (StorageVarDecl tr ty,id_str) /\
-    lookup_var_slot_from_layout cx tr NONE id_str = SOME slot /\
+  ?src id ts tr slot tv op sm shadow_sm.
+    nsid = (src,id) /\ get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+    lookup_var_slot_from_layout cx tr src id = SOME slot /\
     evaluate_type (get_tenv cx) ty = SOME tv /\
-    storage_var_info cx NONE id = SOME (tr,slot,tv) /\
+    storage_var_info cx src id = SOME (tr,slot,tv) /\
     type_memory_bytes cenv ty = type_memory_size tv /\ 0 < type_slot_size tv /\
     lower_value compile_expr cenv (expr_type e) e sa = (op,sm) /\
     lower_value compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa =
@@ -2317,7 +2326,11 @@ Theorem body_assign_attr_storage_full:
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    supported_storage_field_write tops nsid fld /\
+    FLOOKUP env.bare_global_assignable nsid = NONE /\
+    (?src id ts tr slot sid. nsid = (src,id) /\
+      get_module_code cx src = SOME ts /\
+      find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+      lookup_var_slot_from_layout cx tr src id = SOME slot) /\
     type_place_target env (AttributeTarget (TopLevelNameTarget nsid) fld) =
       SOME (Type fty) /\
     is_word_type fty ==>
@@ -4773,9 +4786,10 @@ QED
 Theorem body_assign_immutable_typed[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-  supported_immutable_type tops nsid = SOME ity /\
+  nsid = (src,id) /\ ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME ity /\
   type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' ==>
-  cx.in_deploy /\ ~cx_const_name cx nsid /\
+  cx.in_deploy /\ ~cx_const_name_mods mods nsid /\
   assignable_type env.type_defs (expr_type e) /\
   type_widens_to env.type_defs (expr_type e) ity
 Proof
@@ -4859,7 +4873,8 @@ QED
 Theorem body_assign_immutable_target_replay[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ cx.in_deploy /\
-  supported_immutable_type tops (src,id) = SOME ity /\
+  ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME ity /\
   expr_body_pre_mods mods cenv cx env e es /\
   (!tail. bind (eval_expr cx e) (read_result cx)
       (es with gas_obs := xs ++ tail) = (INL v,ee with gas_obs := tail)) ==>
@@ -4938,7 +4953,8 @@ QED
 Theorem body_assign_immutable_bind[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ cx.in_deploy /\
-  supported_immutable_type tops (src,id) = SOME ity /\
+  ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME ity /\
   expr_body_pre_mods mods cenv cx env e es /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
@@ -8380,12 +8396,19 @@ Theorem body_assign_other_empty_target_full[local]:
                is_bytestring_type ty \/
                has_length_word (expr_type e) /\ is_empty_value_expr e)) /\
     ~(?nsid dty. t = TopLevelNameTarget nsid /\
-          supported_scalar_target tops nsid /\
+          FLOOKUP env.bare_global_assignable nsid = NONE /\
+          (?src id ts tr slot. nsid = (src,id) /\
+            get_module_code cx src = SOME ts /\
+            find_var_decl_by_name id ts = SOME (StorageVarDecl tr dty,id) /\
+            lookup_var_slot_from_layout cx tr src id = SOME slot) /\
           type_place_target env t = SOME (Type dty) /\ is_word_type dty) /\
-    ~(?nsid mut ty slot.
+    ~(?nsid ty.
         t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
+        FLOOKUP env.bare_global_assignable nsid = NONE /\
+        (?src id ts tr slot. nsid = (src,id) /\
+          get_module_code cx src = SOME ts /\
+          find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
         ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
         ~is_bytestring_type ty /\
         0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
@@ -8397,7 +8420,11 @@ Theorem body_assign_other_empty_target_full[local]:
         is_word_type fty) /\
     ~(?nsid fld fty.
         t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
+        FLOOKUP env.bare_global_assignable nsid = NONE /\
+        (?src id ts tr slot sid. nsid = (src,id) /\
+          get_module_code cx src = SOME ts /\
+          find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
         type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e /\ ~immutable_root cx t ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -9077,6 +9104,10 @@ Theorem body_assign_other_empty_immutable_full[local]:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget t) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -9090,23 +9121,11 @@ Theorem body_assign_other_empty_immutable_full[local]:
     ~(?nsid dty. t = TopLevelNameTarget nsid /\
           supported_scalar_target tops nsid /\
           type_place_target env t = SOME (Type dty) /\ is_word_type dty) /\
-    ~(?nsid mut ty slot.
-        t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
-        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-        ~is_bytestring_type ty /\
-        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-        lowered_value_type cenv e = expr_type e) /\
     ~(?id fld sid fty.
         t = AttributeTarget (NameTarget id) fld /\
         FLOOKUP env.var_types id = SOME (StructT sid) /\
         attribute_type env.type_defs (StructT sid) fld = SOME fty /\
         is_word_type fty) /\
-    ~(?nsid fld fty.
-        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
-        type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e /\ immutable_root cx t /\
     (?nsid. t = TopLevelNameTarget nsid) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -9256,30 +9275,19 @@ Theorem body_assign_other_immutable_frontier_bind[local]:
     ~(?nsid dty. t = TopLevelNameTarget nsid /\
           supported_scalar_target tops nsid /\
           type_place_target env t = SOME (Type dty) /\ is_word_type dty) /\
-    ~(?nsid mut ty slot.
-        t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
-        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-        ~is_bytestring_type ty /\
-        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-        lowered_value_type cenv e = expr_type e) /\
     ~(?id fld sid fty.
         t = AttributeTarget (NameTarget id) fld /\
         FLOOKUP env.var_types id = SOME (StructT sid) /\
         attribute_type env.type_defs (StructT sid) fld = SOME fty /\
         is_word_type fty) /\
-    ~(?nsid fld fty.
-        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
-        type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
     immutable_root cx t /\ (?nsid. t = TopLevelNameTarget nsid) /\
-    (!src id ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
+    (!src id ts ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
         s0 G0 tn0 marks v ee z G tn.
-      t = TopLevelNameTarget (src,id) /\ src = cenv.ce_module /\
+      t = TopLevelNameTarget (src,id) /\
       cx.in_deploy /\ cenv.ce_is_ctor /\
-      supported_immutable_type tops (NONE,id) = SOME ity /\
+      ALOOKUP mods src = SOME ts /\
+      supported_immutable_type ts (NONE,id) = SOME ity /\
       ~cx_const_name_mods mods (src,id) /\
       assignable_type env.type_defs (expr_type e) /\
       type_widens_to env.type_defs (expr_type e) ity /\
@@ -12285,31 +12293,20 @@ Theorem body_assign_other_immutable_word_write_full[local]:
     ~(?nsid dty. t = TopLevelNameTarget nsid /\
           supported_scalar_target tops nsid /\
           type_place_target env t = SOME (Type dty) /\ is_word_type dty) /\
-    ~(?nsid mut ty slot.
-        t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
-        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-        ~is_bytestring_type ty /\
-        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-        lowered_value_type cenv e = expr_type e) /\
     ~(?id fld sid fty.
         t = AttributeTarget (NameTarget id) fld /\
         FLOOKUP env.var_types id = SOME (StructT sid) /\
         attribute_type env.type_defs (StructT sid) fld = SOME fty /\
         is_word_type fty) /\
-    ~(?nsid fld fty.
-        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
-        type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
     immutable_root cx t ==>
-    !src id ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
+    !src id ts ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
         s0 G0 tn0 marks v ee z G tn.
       is_word_type ity /\
-      t = TopLevelNameTarget (src,id) /\ src = cenv.ce_module /\
+      t = TopLevelNameTarget (src,id) /\
       cx.in_deploy /\ cenv.ce_is_ctor /\
-      supported_immutable_type tops (NONE,id) = SOME ity /\
+      ALOOKUP mods src = SOME ts /\
+      supported_immutable_type ts (NONE,id) = SOME ity /\
       ~cx_const_name_mods mods (src,id) /\
       assignable_type env.type_defs (expr_type e) /\
       type_widens_to env.type_defs (expr_type e) ity /\
@@ -14677,7 +14674,7 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (BaseTarget t) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -14696,31 +14693,20 @@ Theorem body_assign_other_immutable_nonword_write_full[local]:
     ~(?nsid dty. t = TopLevelNameTarget nsid /\
           supported_scalar_target tops nsid /\
           type_place_target env t = SOME (Type dty) /\ is_word_type dty) /\
-    ~(?nsid mut ty slot.
-        t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
-        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-        ~is_bytestring_type ty /\
-        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-        lowered_value_type cenv e = expr_type e) /\
     ~(?id fld sid fty.
         t = AttributeTarget (NameTarget id) fld /\
         FLOOKUP env.var_types id = SOME (StructT sid) /\
         attribute_type env.type_defs (StructT sid) fld = SOME fty /\
         is_word_type fty) /\
-    ~(?nsid fld fty.
-        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
-        type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
     immutable_root cx t ==>
-    !src id ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
+    !src id ts ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
         s0 G0 tn0 marks v ee z G tn.
-      t = TopLevelNameTarget (src,id) /\ src = NONE /\ src = cenv.ce_module /\
+      t = TopLevelNameTarget (src,id) /\
       cx.in_deploy /\ cenv.ce_is_ctor /\
-      supported_immutable_type tops (src,id) = SOME ity /\
-      ~cx_const_name cx (src,id) /\
+      ALOOKUP mods src = SOME ts /\
+      supported_immutable_type ts (NONE,id) = SOME ity /\
+      ~cx_const_name_mods mods (src,id) /\
       assignable_type env.type_defs (expr_type e) /\
       type_widens_to env.type_defs (expr_type e) ity /\
       FLOOKUP env.bare_globals (src,id) = SOME ity /\
@@ -17489,12 +17475,19 @@ Theorem body_assign_other_nonempty_target_full[local]:
                is_bytestring_type ty \/
                has_length_word (expr_type e) /\ is_empty_value_expr e)) /\
     ~(?nsid dty. t = TopLevelNameTarget nsid /\
-          supported_scalar_target tops nsid /\
+          FLOOKUP env.bare_global_assignable nsid = NONE /\
+          (?src id ts tr slot. nsid = (src,id) /\
+            get_module_code cx src = SOME ts /\
+            find_var_decl_by_name id ts = SOME (StorageVarDecl tr dty,id) /\
+            lookup_var_slot_from_layout cx tr src id = SOME slot) /\
           type_place_target env t = SOME (Type dty) /\ is_word_type dty) /\
-    ~(?nsid mut ty slot.
+    ~(?nsid ty.
         t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
+        FLOOKUP env.bare_global_assignable nsid = NONE /\
+        (?src id ts tr slot. nsid = (src,id) /\
+          get_module_code cx src = SOME ts /\
+          find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
         ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
         ~is_bytestring_type ty /\
         0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
@@ -17506,7 +17499,11 @@ Theorem body_assign_other_nonempty_target_full[local]:
         is_word_type fty) /\
     ~(?nsid fld fty.
         t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
+        FLOOKUP env.bare_global_assignable nsid = NONE /\
+        (?src id ts tr slot sid. nsid = (src,id) /\
+          get_module_code cx src = SOME ts /\
+          find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
         type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
     ~immutable_root cx t ==>
@@ -18270,25 +18267,13 @@ Theorem body_assign_nested_empty_immutable_full:
               (expr_type e = ty \/ lowered_value_type cenv e = ty \/
                is_bytestring_type ty \/
                has_length_word (expr_type e) /\ is_empty_value_expr e)) /\
-    ~(?nsid. t = TopLevelNameTarget nsid /\ supported_scalar_target tops nsid) /\
-    ~(?nsid mut ty slot.
-        t = TopLevelNameTarget nsid /\
-        supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-        (mut = Storage \/ mut = Transient) /\
-        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-        lowered_value_type cenv e = expr_type e) /\
     ~(?id fld sid fty.
         t = AttributeTarget (NameTarget id) fld /\
         FLOOKUP env.var_types id = SOME (StructT sid) /\
         attribute_type env.type_defs (StructT sid) fld = SOME fty /\
         is_word_type fty) /\
-    ~(?nsid fld fty.
-        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        supported_storage_field_write tops nsid fld /\
-        type_place_target env t = SOME (Type fty) /\ is_word_type fty) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e /\ immutable_root cx t /\
-    ~supported_stmt_expr_exists (const_name_root cx) (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e) /\
     ~(?nsid. t = TopLevelNameTarget nsid) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -19494,8 +19479,11 @@ Theorem body_assign_toplevel_copy_full:
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-    (mut = Storage \/ mut = Transient) /\
+    FLOOKUP env.bare_global_assignable nsid = NONE /\
+    (?src id ts tr slot. nsid = (src,id) /\
+      get_module_code cx src = SOME ts /\
+      find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+      lookup_var_slot_from_layout cx tr src id = SOME slot) /\
     ~is_word_type ty /\
     ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
     0 < type_memory_bytes cenv ty /\
