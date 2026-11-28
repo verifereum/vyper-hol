@@ -952,24 +952,6 @@ QED
 (* The write cursor moves, but the allocation-ID cutoff for saved operands
    is fixed at the tuple row.  Old resource bytes and the tuple prefix
    are protected separately. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  map_every qid_spec_tac [`cb`,`ca`,`off`,`s`,`G`,`tn`,`tys`,`tvs`,`vs`] >>
-  Induct_on `svs`
-  >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-      gvs[compile_extcall_store_values_def, comp_return_def] >>
-      qexistsl [`s`,`G`,`tn`] >>
-      simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules, val_in_memory_tuple,
-           valueEncodingDefsTheory.val_in_memory_def, exprSimWordArgsTheory.wb_frame_refl,
-           wordArgsPtrTheory.ghost_kept_at_refl]) >>
-  rpt gen_tac >>
-  namedCases_on `tys` ["", "ty tys"] >> namedCases_on `tvs` ["", "tv tvs"] >>
-  namedCases_on `vs` ["", "v vs"] >>
-  simp[] >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  suspend "head"
-QED
-*)
 Theorem extcall_store_values_joint_all_dead:
   compile_extcall_store_values ce (ZIP (svs,tys)) (Var root) off ca = ((),cb) /\
   LENGTH svs = LENGTH tys /\ LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tys /\
@@ -1039,73 +1021,85 @@ Theorem extcall_store_values_joint_all_dead:
     (!i. w2n bw <= i /\ i < w2n bw+off /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK q,Gq,tq))
 Proof
-  cheat
+  map_every qid_spec_tac [`cb`,`ca`,`off`,`s`,`G`,`tn`,`tys`,`tvs`,`vs`] >>
+  Induct_on `svs`
+  >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      gvs[compile_extcall_store_values_def, comp_return_def] >>
+      qexistsl [`s`,`G`,`tn`] >>
+      simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules, val_in_memory_tuple,
+           valueEncodingDefsTheory.val_in_memory_def, exprSimWordArgsTheory.wb_frame_refl,
+           wordArgsPtrTheory.ghost_kept_at_refl])
+  >> rpt gen_tac
+  >> namedCases_on `tys` ["", "ty tys"] >> namedCases_on `tvs` ["", "tv tvs"]
+  >> namedCases_on `vs` ["", "v vs"]
+  >> simp[] >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac)
+  >> suspend "head"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_store_values_joint_all_dead[head]:
-  rename1 `compile_extcall_store_values ce ((h,ty)::ZIP (svs,rest)) (Var root) off ca = _` >>
-  rename1 `val_in_memory (TupleTV (tv::rts)) (ArrayV (TupleV (v::rvs))) _ _` >>
-  qpat_assum `!i. i < SUC (LENGTH rest) ==> _`
-    (qspec_then `0` (mp_tac o SIMP_RULE (srw_ss()) [])) >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN (fn th =>
-    let val choose = qx_choose_then `e` (qx_choose_then `si` (qx_choose_then `vv`
-          (qx_choose_then `sm` (qx_choose_then `ss` (qx_choose_then `raw`
-          (qx_choose_then `copy` (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))))
-    in choose th ORELSE assume_tac th end)) >>
-  drule_all extcall_tuple_cons_cuts >>
-  disch_then (qx_choose_then `dst` (qx_choose_then `su` (qx_choose_then `src`
-    (qx_choose_then `cw` (qx_choose_then `cm`
-      (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
-  qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace` >>
-  `valid_horizon cx st0 H0 ee.storage_trace` by
-    fs[Abbr `H0`, vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  `stmt_state_rel H0 ctx fn ce cx ee s /\ ghost_inv_at (DF H0) lo d ce cx ee G tn s` by
-    (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
-       (qspec_then `H0` mp_tac) >> simp[]) >>
-  `(ce.ce_is_ctor /\ vv_location h = SOME LocCode ==>
-    !w. eval_operand (vv_operand h) s = SOME w ==>
-      w2n w + type_memory_size tv <= lo /\
-      (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-        val_in_memory tv v (w2n w) mem))` by
-    (disch_then (CONJUNCTS_THEN assume_tac) >>
-     `body_inv tops ctx ce cx /\ expr_sim_inv ce cx env entry /\
-       ee.immutables = entry.immutables /\ dead_lo_ok H0 (DF H0) lo ce cx` by
-       (qpat_assum `ce.ce_is_ctor ==> _` (drule_then strip_assume_tac) >> simp[]) >>
-     Cases_on `h` >> gvs[vv_location_def, vv_operand_def] >>
-     `stmt_state_rel H0 ctx fn ce cx ee s /\ ghost_inv_at (DF H0) lo d ce cx ee G tn s` by simp[] >>
-     `dead_lo_ok H0 (DF H0) lo ce cx` by simp[] >>
-     rename1 `vv_holds ce cx tag raw (LocatedValue tag p) ee s` >>
-     `(?raw. read_result cx raw ee = (INL v,ee) /\ vv_holds ce cx tag raw (LocatedValue tag p) ee s)`
-       suffices_by (disch_tac >> gen_tac >> disch_tac >>
-         drule_all bodyFullExtCallPosTransportTheory.extcall_request_saved_ctor_read >>
-         simp[arithmeticTheory.ADD_COMM]) >>
-     qexists `raw` >> simp[]) >>
-  `off + type_memory_size tv <= cap /\ w2n bw + off < dimword (:256)` by
-    decide_tac >>
-  `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx fn ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
-    vv_storage_live H cx h ee s /\ ghost_inv_at (DF H) lo d ce cx ee G tn s` by simp[] >>
-  drule_all (REWRITE_RULE [EVAL ``2 ** 64:num``] extcall_tuple_slot_run) >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choose_then `z` (qx_choose_then `Gz` (qx_choose_then `tz`
-       (qx_choose_then `m` (qx_choose_then `Gm` (qx_choose_then `tm`
-         (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))))) >>
-  `!name p k. local_region ce ee.scopes s name p k ==>
-    w2n bw + cap <= p \/ p + k <= w2n bw` by
-    (rpt gen_tac >> disch_tac >>
-     qpat_assum `!name p k. local_region _ _ _ name p k ==> _` drule >> decide_tac) >>
-  drule_all_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) extcall_tuple_head_middle_post >>
-  `alloca_history fn m` by (drule_all extcall_tuple_slot_history >> simp[]) >>
-  qpat_x_assum `!vs tvs tys tn G s off ca cb. _`
-    (qspecl_then [`rvs`,`rts`,`rest`,`tm`,`Gm`,`m`,
-                  `off + type_memory_bytes ce ty`,`cm`,`cb`] mp_tac) >>
-  impl_tac >- suspend "tail_input" >>
-  suspend "join"
+  rename1 `compile_extcall_store_values ce ((h,ty)::ZIP (svs,rest)) (Var root) off ca = _`
+  >> rename1 `val_in_memory (TupleTV (tv::rts)) (ArrayV (TupleV (v::rvs))) _ _`
+  >> qpat_assum `!i. i < SUC (LENGTH rest) ==> _`
+       (qspec_then `0` (mp_tac o SIMP_RULE (srw_ss()) []))
+  >> disch_then (REPEAT_TCL CONJUNCTS_THEN (fn th =>
+       let val choose = qx_choose_then `e` (qx_choose_then `si` (qx_choose_then `vv`
+             (qx_choose_then `sm` (qx_choose_then `ss` (qx_choose_then `raw`
+             (qx_choose_then `copy` (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))))
+       in if boolSyntax.is_exists (concl th) then choose th else assume_tac th end))
+  >> drule_all extcall_tuple_cons_cuts
+  >> disch_then (qx_choose_then `dst` (qx_choose_then `su` (qx_choose_then `src`
+       (qx_choose_then `cw` (qx_choose_then `cm`
+         (REPEAT_TCL CONJUNCTS_THEN assume_tac))))))
+  >> qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace`
+  >> `valid_horizon cx st0 H0 ee.storage_trace` by
+       fs[Abbr `H0`, vyperStorageFootprintTheory.storage_trace_domain_def]
+  >> `stmt_state_rel H0 ctx fn ce cx ee s /\ ghost_inv_at (DF H0) lo d ce cx ee G tn s` by
+       (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+          (qspec_then `H0` mp_tac) >> simp[])
+  >> `(ce.ce_is_ctor /\ vv_location h = SOME LocCode ==>
+       !w. eval_operand (vv_operand h) s = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem))` by
+       (disch_then (CONJUNCTS_THEN assume_tac) >>
+        qpat_assum `ce.ce_is_ctor ==> _`
+          (drule_then (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+        Cases_on `h` >> gvs[vv_location_def, vv_operand_def] >>
+        `stmt_state_rel H0 ctx fn ce cx ee s /\ ghost_inv_at (DF H0) lo d ce cx ee G tn s` by simp[] >>
+        `dead_lo_ok H0 (DF H0) lo ce cx` by simp[] >>
+        rename1 `vv_holds ce cx tag raw (LocatedValue tag p) ee s` >>
+        `(?raw. read_result cx raw ee = (INL v,ee) /\ vv_holds ce cx tag raw (LocatedValue tag p) ee s)`
+          suffices_by (disch_tac >> gen_tac >> disch_tac >>
+            (* The core predicates now use the same linked immutable section. *)
+            drule_all (REWRITE_RULE
+              [bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,
+               bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def,
+               GSYM dead_lo_ok_def, GSYM ghost_inv_at_def]
+              bodyFullExtCallPosTransportTheory.extcall_request_saved_ctor_read_mods) >>
+            simp[arithmeticTheory.ADD_COMM]) >>
+        qexists `raw` >> simp[])
+  >> `off + type_memory_size tv <= cap /\ w2n bw + off < dimword (:256)` by decide_tac
+  >> `!H. valid_horizon cx st0 H ee.storage_trace ==>
+       stmt_state_rel H ctx fn ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
+       vv_storage_live H cx h ee s /\ ghost_inv_at (DF H) lo d ce cx ee G tn s` by simp[]
+  >> drule_all (REWRITE_RULE [EVAL ``2 ** 64:num``] extcall_tuple_slot_run)
+  >> disch_then (qspecl_then [`explicit`,`PG`]
+       (qx_choose_then `z` (qx_choose_then `Gz` (qx_choose_then `tz`
+          (qx_choose_then `m` (qx_choose_then `Gm` (qx_choose_then `tm`
+            (REPEAT_TCL CONJUNCTS_THEN assume_tac))))))))
+  >> `!name p k. local_region ce ee.scopes s name p k ==>
+       w2n bw + cap <= p \/ p + k <= w2n bw` by
+       (rpt gen_tac >> disch_tac >>
+        qpat_assum `!name p k. local_region _ _ _ name p k ==> _` drule >> decide_tac)
+  >> drule_all_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) extcall_tuple_head_middle_post
+  >> `alloca_history fn m` by (drule_all extcall_tuple_slot_history >> simp[])
+  >> qpat_x_assum `!vs tvs tys tn G s off ca cb. _`
+       (qspecl_then [`rvs`,`rts`,`rest`,`tm`,`Gm`,`m`,
+                     `off + type_memory_bytes ce ty`,`cm`,`cb`] mp_tac)
+  >> impl_tac >- suspend "tail_input"
+  >> suspend "join"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_store_values_joint_all_dead[tail_input]:
   `local_ptrs_reserved ce cm` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
@@ -1113,7 +1107,8 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `cw.cs_current_bb = cm.cs_current_bb` by metis_tac[] >>
   simp[] >>
-  rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE (rpt strip_tac >> decide_tac))) >>
+  rpt (conj_tac >- (simp[] >> rpt strip_tac >> decide_tac)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `i` >> disch_tac >>
   `SUC i < SUC (LENGTH rest)` by decide_tac >>
   qpat_assum `!j. j < SUC (LENGTH rest) ==> _`
@@ -1125,7 +1120,7 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
     let val choose = qx_choose_then `ei` (qx_choose_then `sii` (qx_choose_then `vvi`
           (qx_choose_then `smi` (qx_choose_then `ssi` (qx_choose_then `ri`
           (qx_choose_then `copy'` (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))))
-    in choose th ORELSE assume_tac th end)) >>
+    in if boolSyntax.is_exists (concl th) then choose th else assume_tac th end)) >>
   `!x. vv_operand saved = Var x ==> not_fresh_at ssi x` by
     (gen_tac >> disch_tac >>
      irule bodyFullExtCallSavedOperandTheory.extcall_saved_operand_not_fresh >>
@@ -1172,75 +1167,60 @@ Resume extcall_store_values_joint_all_dead[tail_input]:
   qexistsl [`ei`,`sii`,`vvi`,`smi`,`ssi`,`ri`,`copy'`] >>
   simp[] >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_store_values_joint_all_dead[join]:
   disch_then (qx_choose_then `q` (qx_choose_then `Gq` (qx_choose_then `tq`
-    (REPEAT_TCL CONJUNCTS_THEN assume_tac)))) >>
-  qexistsl [`q`,`Gq`,`tq`] >>
-  conj_tac
+       (REPEAT_TCL CONJUNCTS_THEN assume_tac))))
+  >> qexistsl [`q`,`Gq`,`tq`]
+  >> conj_tac
   >- (qx_gen_tac `H` >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (m,Gm,tm) _ _ /\ _`
-        (qspec_then `H` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >>
+        (qspec_then `H` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (s,G,tn) _ (OK m,Gm,tm) /\ stmt_state_rel _ _ _ _ _ _ m /\ _`
-        (qspec_then `H` mp_tac) >>
-      impl_tac >- first_assum ACCEPT_TAC >>
+        (qspec_then `H` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-      conj_tac >- (drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-                    disch_then ACCEPT_TAC) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (gen_tac >> disch_tac >>
-      once_rewrite_tac [arithmeticTheory.ADD_COMM] >>
-      irule extcall_tuple_robust_cons >>
-      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- (drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> disch_then ACCEPT_TAC) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)
+  >> conj_tac
+  >- (gen_tac >> disch_tac >> once_rewrite_tac [arithmeticTheory.ADD_COMM] >>
+      irule extcall_tuple_robust_cons >> conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl [`tm.t_mem`,`tq.t_mem`,`q.vs_memory`,`m.vs_memory`] >>
-      qpat_assum `type_memory_bytes ce ty = type_memory_size tv`
-        (once_rewrite_tac o single o GSYM) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE decide_tac)) >>
-  qabbrev_tac `cutA = ca with cs_next_id := aid` >>
-  qabbrev_tac `cutM = cm with cs_next_id := aid` >>
-  `cutA.cs_next_var <= cutM.cs_next_var /\ cutA.cs_next_id <= cutM.cs_next_id` by
-    simp[Abbr `cutA`, Abbr `cutM`] >>
-  `local_ptrs_reserved ce cutA` by
-    (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >>
-     qexists `ca` >> simp[Abbr `cutA`]) >>
-  conj_tac
+      qpat_assum `type_memory_bytes ce ty = type_memory_size tv` (once_rewrite_tac o single o GSYM) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)
+  >> ntac 3 (conj_tac >- first_assum ACCEPT_TAC)
+  >> conj_tac >- decide_tac
+  >> ntac 5 (conj_tac >- first_assum ACCEPT_TAC)
+  >> qabbrev_tac `cutA = ca with cs_next_id := aid`
+  >> qabbrev_tac `cutM = cm with cs_next_id := aid`
+  >> `cutA.cs_next_var <= cutM.cs_next_var /\ cutA.cs_next_id <= cutM.cs_next_id` by simp[Abbr `cutA`, Abbr `cutM`]
+  >> `local_ptrs_reserved ce cutA` by
+       (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >> qexists `ca` >> simp[Abbr `cutA`])
+  >> conj_tac
   >- (irule (INST_TYPE [alpha |-> ``:256``] exprSimWordArgsTheory.wb_frame_trans) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- (qexistsl [`ee`,`cutM`,`m`] >> simp[]) >>
-      qexistsl [`H0`,`ctx`,`cx`,`fn`] >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (irule wordArgsPtrTheory.ghost_kept_at_trans >>
-      qexistsl [`Gm`,`ee`,`m`,`cutM`,`tm`] >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac
+      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- (qexistsl [`ee`,`cutM`,`m`] >> simp[]) >>
+      qexistsl [`H0`,`ctx`,`cx`,`fn`] >> first_assum ACCEPT_TAC)
+  >> conj_tac
+  >- (irule wordArgsPtrTheory.ghost_kept_at_trans >> qexistsl [`Gm`,`ee`,`m`,`cutM`,`tm`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)
+  >> conj_tac
   >- (`mem_bytes_at (w2n bw) off m.vs_memory = mem_bytes_at (w2n bw) off q.vs_memory` by
         (qpat_assum `mem_bytes_at _ (off + _) q.vs_memory = _`
            (mp_tac o MATCH_MP valueEncodingProofsTheory.mem_bytes_at_agree_window) >>
-         disch_then (irule o CONJUNCT1) >> decide_tac) >>
-      metis_tac[]) >>
-  conj_tac
+         disch_then (irule o CONJUNCT1) >> decide_tac) >> metis_tac[])
+  >> conj_tac
   >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
       qpat_assum `!i. _ /\ _ /\ i IN tm.t_mem ==> _` irule >>
-      conj_tac >- decide_tac >>
-      conj_tac >- decide_tac >>
+      conj_tac >- decide_tac >> conj_tac >- decide_tac >>
       qpat_assum `!i. _ /\ _ /\ i IN tq.t_mem ==> _` irule >>
-      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE decide_tac)) >>
-  gen_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` assume_tac) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (m,Gm,tm) _ _` (qspec_then `D` assume_tac) >>
-  drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> simp[]
+      rpt conj_tac >> simp[] >> decide_tac)
+  >> gen_tac
+  >> qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) _ _` (qspec_then `D` assume_tac)
+  >> qpat_assum `!D. gas_origin_ptr_path _ (m,Gm,tm) _ _` (qspec_then `D` assume_tac)
+  >> drule_all fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise extcall_store_values_joint_all_dead
-*)
 
 Theorem extcall_store_values_joint:
   compile_extcall_store_values ce (ZIP (svs,tys)) (Var root) off ca = ((),cb) /\

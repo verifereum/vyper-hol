@@ -54,27 +54,7 @@ Proof
   rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
-(* Only the ExtCall typing clause is needed to seed the operand cuts. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[exprSimHypsDefsTheory.expr_body_pre_def,
-     cj 13 vyperTypeSystemTheory.well_typed_expr_def] >>
-  gvs[exprSimHypsDefsTheory.byte_widths_expr_def, allocLimitsTheory.alloc_limits_expr_def,
-      vyperTypeCallGraphTheory.int_calls_expr_def,
-      supportedExprTraverseTheory.expr_has_evm_run_thm,
-      supportedExprTraverseTheory.supported_expr_exists_def,
-      supportedExprTraverseTheory.supported_exprs_exists_every,
-      listTheory.EVERY_MEM, listTheory.EXISTS_MEM] >>
-  imp_res_tac exprSimSourceTheory.well_typed_exprs_member >>
-  imp_res_tac exprSimSourceTheory.byte_widths_exprs_mem >>
-  imp_res_tac exprSimSourceTheory.alloc_limits_exprs_mem >>
-  imp_res_tac exprSimSourceTheory.call_evaluation_safe_exprs_mem >>
-  gvs[GSYM listTheory.EVERY_MEM] >>
-  imp_res_tac exprSimSourceTheory.int_calls_exprs_every_mem >>
-  gvs[listTheory.EVERY_MEM, listTheory.EXISTS_MEM] >> metis_tac[]
-QED
-*)
+(* Invert ExtCall typing and inherit the source precondition at each operand. *)
 Theorem request_stage_source_boundary:
   expr_body_pre_mods mods cenv cx env
     (Call ann (ExtCall stat skip (name,ats,rt) opts) args dr) es ==>
@@ -86,7 +66,27 @@ Theorem request_stage_source_boundary:
   (!e st. MEM e args /\ expr_sim_inv_mods mods cenv cx env st ==>
     expr_body_pre_mods mods cenv cx env e st)
 Proof
-  cheat
+  strip_tac >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  simp[cj 13 vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
+  simp[] >> rpt strip_tac >>
+  fs[exprSimHypsDefsTheory.expr_body_pre_mods_def,
+     exprSimHypsDefsTheory.byte_widths_expr_def,
+     allocLimitsTheory.alloc_limits_expr_def,
+     vyperTypeCallGraphTheory.int_calls_expr_def,
+     supportedExprTraverseTheory.expr_has_evm_run_thm,
+     supportedExprTraverseTheory.supported_expr_exists_def,
+     supportedExprTraverseTheory.supported_exprs_exists_every] >>
+  drule_all_then assume_tac exprSimSourceTheory.well_typed_exprs_member >>
+  drule_all_then assume_tac exprSimSourceTheory.byte_widths_exprs_mem >>
+  drule_all_then assume_tac exprSimSourceTheory.alloc_limits_exprs_mem >>
+  drule_all_then assume_tac exprSimSourceTheory.call_evaluation_safe_exprs_mem >>
+  drule_all_then assume_tac exprSimSourceTheory.int_calls_exprs_every_mem >>
+  fs[EVERY_MEM, EXISTS_MEM, supportedProgramTheory.expr_abi_decode_target_root_def] >>
+  rpt strip_tac >>
+  qpat_assum `!t. (?x. MEM x args /\ _) ==> _` (qspec_then `target` mp_tac) >>
+  impl_tac >- (qexists `e` >> simp[]) >>
+  simp[]
 QED
 
 (* Pair the observed positional cuts using the compiler correspondence. *)

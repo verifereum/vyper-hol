@@ -35,7 +35,7 @@ Ancestors
   exprSimMemDefs bodyPtrDefs gasShadow fragGasOriginPtr ptrDiscipline loweringSlice
   bodyFullSimProjection bodyFullPreds bodySimFull bodySim exprSimHypsDefs compileEnv
   vyperContext vyperAST vyperInterpreter vyperState vyperValue venomState list
-  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullPredsMods bodyInvSplit[qualified] exprBodyPreProps vyperTypeEvalCaseProofs exprWordOperand logArgumentTypeEval constSubstCorrect gasOutcomeFullBindMods gasExemptCertMods bodyFullBopInLiteralExit bodySimFullMainWidenedScratch[ignore_grammar,qualified]
 
 val _ = Parse.hide "body";
 
@@ -65,53 +65,58 @@ fun operand_path_no_wrap horizon path =
 
 (* ===== Leaves ===== *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  conj_tac >- (Cases_on `is_word_type ann` >>
-    metis_tac[name_word_full, name_nonword_full]) >>
-  irule name_vv_full >> metis_tac[]
-QED
-*)
 Theorem name_expr_full_ok:
   !cx ann id. body_expr_full_ok_mods mods exps cx (Name ann id)
 Proof
-  cheat
+  simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
+       bodyFullPostsModsTheory.expr_sim_full_mods_widened] >> rpt gen_tac >> strip_tac >>
+  conj_tac >- (Cases_on `is_word_type ann` >>
+    metis_tac[bodyFullNameWordTheory.name_word_full,
+              bodyFullNameNonwordTheory.name_nonword_full]) >>
+  `cenv_module_pins_mods mods cenv` by
+    (qpat_x_assum `contract_inv mods exps ctx cenv cx`
+       (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+     metis_tac[]) >>
+  metis_tac[bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide,
+            bodyFullNameVVTheory.name_vv_full]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  conj_tac
-  >- (irule toplevel_name_value_full >> metis_tac[]) >>
-  irule toplevel_name_vv_full >> metis_tac[]
-QED
-*)
 Theorem toplevel_name_expr_full_ok:
   !cx ann nsid. body_expr_full_ok_mods mods exps cx (TopLevelName ann nsid)
 Proof
-  cheat
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  strip_tac >>
+  simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  conj_tac
+  >- (irule toplevel_name_value_full >> qexistsl_tac [`env`,`exps`,`mods`,`tops`] >>
+      simp[]) >>
+  irule toplevel_name_vv_full >> qexistsl_tac [`env`,`exps`,`mods`,`tops`] >>
+  simp[]
 QED
 
 (* A flag member compiles to StackValue (Lit _) and emits no instruction
    (compile_expr_def), in runtime and constructor frames alike; the source
    side is exprSimProps' eval_expr_flag_member_gas. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem flag_member_value_full[local]:
+  expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (FlagMember ann nsid mid) es
 Proof
   rw[expr_sim_full_def] >> PairCases_on `nsid` >>
   drule eval_expr_flag_member_gas >> strip_tac >>
   `cenv.ce_flag_member_id (nsid_to_string (nsid0,nsid1)) mid = i` by
-    (gvs[expr_body_pre_def, expr_sim_inv_def] >> metis_tac[]) >>
+    (gvs[expr_body_pre_mods_def, expr_sim_inv_mods_def] >> metis_tac[]) >>
   `ann = FlagT (nsid0,nsid1)` by
-    gvs[expr_body_pre_def, well_typed_expr_def] >>
+    gvs[expr_body_pre_mods_def, well_typed_expr_def] >>
   gvs[gas_shadow_expr_def] >>
   qpat_x_assum `lower_value _ _ _ _ sa = _` mp_tac >>
   simp[lower_value_def, compile_expr_def, comp_bind_def, comp_return_def,
        unwrap_value_def] >> strip_tac >> gvs[] >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`,
     `INL (FlagV (2 ** cenv.ce_flag_member_id (nsid_to_string (nsid0,nsid1)) mid))`,
@@ -135,17 +140,11 @@ Proof
   >- (gvs[op_taint_def] >> metis_tac[]) >>
   gvs[expr_type_def, is_word_type_def]
 QED
-*)
-Theorem flag_member_value_full[local]:
-  expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (FlagMember ann nsid mid) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem flag_member_vv_full[local]:
+  expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (FlagMember ann nsid mid) es
 Proof
   rw[expr_vv_sim_full_def] >> PairCases_on `nsid` >>
   `gas_admissible (bind (eval_expr cx (FlagMember ann (nsid0,nsid1) mid))
@@ -155,13 +154,13 @@ Proof
      rpt (BasicProvers.TOP_CASE_TAC >> simp[raise_def, return_def]) >> rw[]) >>
   drule eval_expr_flag_member_gas >> strip_tac >>
   `cenv.ce_flag_member_id (nsid_to_string (nsid0,nsid1)) mid = i` by
-    (gvs[expr_body_pre_def, expr_sim_inv_def] >> metis_tac[]) >>
+    (gvs[expr_body_pre_mods_def, expr_sim_inv_mods_def] >> metis_tac[]) >>
   `ann = FlagT (nsid0,nsid1)` by
-    gvs[expr_body_pre_def, well_typed_expr_def] >>
+    gvs[expr_body_pre_mods_def, well_typed_expr_def] >>
   gvs[gas_shadow_expr_def] >>
   qpat_x_assum `compile_expr _ _ _ sa = _` mp_tac >>
   simp[compile_expr_def, comp_return_def] >> strip_tac >> gvs[] >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`,
     `INL (Value (FlagV (2 ** cenv.ce_flag_member_id (nsid_to_string (nsid0,nsid1)) mid)))`,
@@ -188,26 +187,17 @@ Proof
   gvs[expr_type_def, is_word_type_def] >>
   gvs[contextTheory.vv_location_def]
 QED
-*)
-Theorem flag_member_vv_full[local]:
-  expr_body_pre_mods mods cenv cx env (FlagMember ann nsid mid) es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (FlagMember ann nsid mid) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[body_expr_full_ok_def] >> rpt strip_tac >>
-  metis_tac[flag_member_value_full, flag_member_vv_full]
-QED
-*)
 Theorem flag_member_expr_full_ok:
   !cx ann nsid mid. body_expr_full_ok_mods mods exps cx (FlagMember ann nsid mid)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >> rpt strip_tac
+  >- (simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+      drule flag_member_value_full >> simp[])
+  >- (`cenv_module_pins_mods mods cenv` by
+        fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      strip_tac >> simp[] >> drule flag_member_vv_full >> simp[])
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -219,10 +209,32 @@ Proof
   metis_tac[literal_nonword_value_full, literal_nonword_vv_full]
 QED
 *)
+
+Theorem literal_expr_full_ok_L0073:
+  !cx ann l. body_expr_full_ok_mods mods exps cx (Literal ann l)
+Proof
+  simp[body_expr_full_ok_mods_def] >> rpt gen_tac >> strip_tac >>
+  `cenv_module_pins_mods mods cenv` by
+    (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
+     simp[bodyInvSplitTheory.contract_inv_def,
+          bodyInvSplitTheory.cenv_module_pins_mods_def] >> (gvs[bodyInvSplitTheory.contract_inv_def, bodyInvSplitTheory.cenv_module_pins_mods_def])) >>
+  Cases_on `is_word_type ann`
+  >- (conj_tac
+      >- (rw[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+          metis_tac[literal_word_value_full])
+      >- (drule_all expr_vv_sim_full_mods_wide >>
+          metis_tac[literal_word_vv_full])) >>
+  conj_tac
+  >- (rw[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+      metis_tac[literal_nonword_value_full])
+  >- (drule_all expr_vv_sim_full_mods_wide >>
+      metis_tac[literal_nonword_vv_full])
+QED
+
 Theorem literal_expr_full_ok:
   !cx ann l. body_expr_full_ok_mods mods exps cx (Literal ann l)
 Proof
-  cheat
+  metis_tac[literal_expr_full_ok_L0073]
 QED
 
 (* ===== Binary operators =====
@@ -233,14 +245,54 @@ QED
 (* in and not in on an array literal of words, which the lowering unrolls
    to a comparison with each element, so it takes the elements'
    judgments where e1 evaluates and is read. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bop_in_literal_word_sim_full:
+  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
+   e1 a t n elems es.
+    (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
+    body_expr_full_ok_mods mods exps cx e1 /\
+    ((?s0 tv s1 s2 v s3. eval_expr cx e1 s0 = (INL tv, s1) /\
+                         read_result cx tv s2 = (INL v, s3)) ==>
+     builtin_args_length_ok (MakeArray t n) (LENGTH elems) ==>
+     body_exprs_full_ok_mods mods exps cx elems) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env
+      (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems]) es ==>
+    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems])
+      es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all literal_body_typing >> strip_tac >>
-  drule_all literal_body_evaluate_types >> strip_tac >>
-  `body_exprs_full_ok cx (e1::elems)` by
-    (simp[Once body_exprs_full_ok_def] >> rpt strip_tac >>
+  `ann = BaseT BoolT /\ a = ArrayT (expr_type e1) n /\
+   t = SOME (expr_type e1) /\ compatible_bound n (LENGTH elems) /\
+   EVERY (\e. expr_type e = expr_type e1) elems` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (fn th => assume_tac (MATCH_MP expr_body_pre_mods_well_typed th)) >>
+     qpat_x_assum `well_typed_expr _ (Builtin _ (Bop _) _)` mp_tac >>
+     simp[well_typed_expr_def, well_typed_builtin_app_def, expr_type_def] >>
+     metis_tac[literal_membership_typing]) >>
+  `?tv. evaluate_type (get_tenv cx) (expr_type e1) = SOME tv /\
+        evaluate_type (get_tenv cx) a = SOME (ArrayTV tv n)` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (fn th => assume_tac (MATCH_MP expr_body_pre_mods_inv th)) >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (fn th => assume_tac (MATCH_MP expr_sim_inv_mods_env th)) >>
+     `env.type_defs = get_tenv cx` by
+       metis_tac[env_consistent_type_defs_get_tenv] >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (fn th => assume_tac (MATCH_MP expr_body_pre_mods_well_typed th)) >>
+     `well_formed_type env.type_defs a` by
+       (qpat_x_assum `well_typed_expr _ (Builtin _ (Bop _) _)` mp_tac >>
+        simp[well_typed_expr_def]) >>
+     gvs[well_formed_type_def] >>
+     qpat_x_assum `IS_SOME _` mp_tac >>
+     simp[Once evaluate_type_def] >>
+     Cases_on `evaluate_type (get_tenv cx) (expr_type e1)` >> simp[] >>
+     simp[Once evaluate_type_def]) >>
+  `body_exprs_full_ok_mods mods exps cx (e1::elems)` by
+    (simp[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >> rpt strip_tac >>
      first_x_assum irule >> simp[builtin_args_length_ok_def] >> metis_tac[]) >>
   rewrite_tac[expr_sim_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -248,7 +300,18 @@ Proof
   `is_ArrayT a` by gvs[vyperASTTheory.is_ArrayT_def] >>
   drule_all literal_lower_value >> strip_tac >>
   `wb_args_shape cenv expr_type (e1::elems)` by
-    (irule literal_args_shape >> metis_tac[]) >>
+    (pure_rewrite_tac[wb_args_shape_def] >> rpt gen_tac >> strip_tac >>
+     `env_consistent env cx es` by
+       metis_tac[expr_body_pre_mods_inv, expr_sim_inv_mods_env] >>
+     `well_typed_expr env e1 /\ EVERY (well_typed_expr env) elems` by
+       (drule expr_body_pre_mods_well_typed >>
+        simp[well_typed_expr_def, well_typed_builtin_app_def,
+             frame_well_typed_exprs_every]) >>
+     `well_typed_expr env e /\ is_word_type (expr_type e)` by
+       (fs[EVERY_MEM] >> metis_tac[]) >>
+     irule lower_value_word_shape >>
+     qexistsl_tac [`cenv`,`e`,`env`,`expr_type e`] >>
+     metis_tac[consistent_variable_type_well_formed]) >>
   drule_all lower_word_args_shape_ready >> strip_tac >>
   `cs_extends sm sb` by
     (Cases_on `bop = In` >> gvs[] >>
@@ -278,23 +341,32 @@ Proof
         rpt gen_tac >> simp[lower_word_args_cons] >> rpt strip_tac >>
         metis_tac[cj 2 compile_expr_grows, compileEnvTheory.cs_extends_trans]) >>
      metis_tac[]) >>
-  `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
   `!e. MEM e (e1::elems) ==> MEM e (e1::elems)` by simp[] >>
   drule_all (Q.SPEC `e1::elems` bop_in_literal_operands_clean_full_halt) >>
-  disch_then (qspec_then `PG` (assume_tac o MATCH_MP gas_outcome_full_halt_room)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ PrefixPost _` >>
+  disch_then (qspec_then `PG` (assume_tac o MATCH_MP gas_outcome_full_mods_halt_room)) >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PrefixPost _` >>
   qpat_x_assum `ann = _` SUBST_ALL_TAC >>
   qpat_x_assum `a = _` SUBST_ALL_TAC >>
   qpat_x_assum `t = _` SUBST_ALL_TAC >>
-  drule_all literal_body_action_flat >> disch_then (fn th => rewrite_tac[th]) >>
-  irule gas_outcome_full_bind_all >> BETA_TAC >>
+  drule_all literal_membership_action >>
+  disch_then (fn th => rewrite_tac[th]) >>
+  `vyperState$bind (eval_exprs cx (e1::elems))
+     (\vs. vyperState$return (BoolV (if bop = In then MEM (HD vs) (TL vs)
+                                    else ~MEM (HD vs) (TL vs)))) =
+   vyperState$bind (vyperState$bind (eval_expr cx e1) (read_result cx))
+     (\v. vyperState$bind (eval_exprs cx elems)
+       (\vs. vyperState$return (BoolV (if bop = In then MEM v vs else ~MEM v vs))))` by
+    simp[eval_exprs_cons_action, vyperStateTheory.bind_assoc, vyperStateTheory.bind_return] >>
+  pop_assum (fn th => rewrite_tac[GSYM th]) >>
+  irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
   conj_tac >- simp[storage_trace_frame_return] >>
-  conj_tac >- (rpt strip_tac >> irule gas_exempt_cert_bind_values >> metis_tac[]) >>
-  conj_tac >- (rpt strip_tac >> irule gas_exempt_cert_error_values >> metis_tac[]) >>
+  conj_tac >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_values >> metis_tac[]) >>
+  conj_tac >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_values >> metis_tac[]) >>
   conj_tac >- simp[evaluate_storage_trace_frame] >>
   qexists_tac `\H res ee G tn u. PrefixPost H res ee G tn u /\
     ~u.vs_halted /\ ee.gas_obs = []` >> reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>
       BETA_TAC >> conj_tac >- simp[] >>
       rpt gen_tac >> disch_tac >> Cases_on `res` >>
       gvs[exprSimDefsTheory.expr_exit_INL, stmtSimPropsTheory.expr_exit_INR_type,
@@ -306,7 +378,7 @@ Proof
       mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (strip_assume_tac o BETA_RULE) >>
   qunabbrev_tac `PrefixPost` >> RULE_ASSUM_TAC BETA_RULE >>
   qpat_x_assum `(?vs. _)` strip_assume_tac >>
@@ -322,16 +394,17 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
     (qpat_assum `stmt_state_rel _ ctx func cenv cx mid s1`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  irule (SRULE [is_word_type_def] bop_in_literal_continuation_full_exit) >>
+  irule (SRULE [is_word_type_def] bop_in_literal_continuation_full_exit_mods) >>
   rpt conj_tac
   >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
   >- (`(mid with gas_obs := []) = mid` by
         simp[evaluation_state_component_equality] >>
       simp[] >> rpt gen_tac >> disch_tac >>
-      qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _` drule >>
-      simp[] >> strip_tac >>
-      simp[EXISTS_MEM, EVERY_MEM])
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+        (qspec_then `H` mp_tac) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      disch_then strip_assume_tac >> simp[])
   >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
@@ -343,28 +416,6 @@ Proof
       simp[NoAsms] >>
       gvs[is_word_type_def]) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Theorem bop_in_literal_word_sim_full:
-  !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
-   e1 a t n elems es.
-    (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
-    body_expr_full_ok_mods mods exps cx e1 /\
-    ((?s0 tv s1 s2 v s3. eval_expr cx e1 s0 = (INL tv, s1) /\
-                         read_result cx tv s2 = (INL v, s3)) ==>
-     builtin_args_length_ok (MakeArray t n) (LENGTH elems) ==>
-     body_exprs_full_ok_mods mods exps cx elems) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env
-      (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems]) es ==>
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin ann (Bop bop) [e1; Builtin a (MakeArray t n) elems])
-      es
-Proof
-  cheat
 QED
 
 (* == and != on bytestrings: keccak256 of each operand's bytes. *)
@@ -1448,3 +1499,4 @@ Theorem bop_rest_word_sim_full:
 Proof
   cheat
 QED
+
