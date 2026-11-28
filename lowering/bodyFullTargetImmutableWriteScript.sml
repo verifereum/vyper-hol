@@ -2,6 +2,7 @@
 Theory bodyFullTargetImmutableWrite
 Ancestors
   bodySimAugPlaceLoad exprSimPopNestedLocalSource exprSimSubscriptArrayLiveImmutableView
+  targetPlaceSim
   exprSimHypsDefs vyperTypeSystem vyperTypeInvariants vyperTargetPlaceWrite
   vyperPlaceWriteSoundness vyperInterpreter vyperState immutableDeployAssignMemoryFrame
   exprSimSource vyperTypeExprSoundness loweringPosts bodyFullTargetRoots tuplePlaceSourceHead
@@ -36,7 +37,7 @@ Proof
 QED
 *)
 Theorem immutable_target_write_entry:
-  expr_sim_inv_mods mods ce cx env mid /\ target_indices_pre ce cx env bt /\
+  expr_sim_inv_mods mods ce cx env mid /\ target_indices_pre_mods mods ce cx env bt /\
   type_place_target env bt = SOME (Type ty) /\
   call_evaluation_safe cx (int_calls_target bt) /\
   eval_target_place cx bt (mid with gas_obs := gs) =

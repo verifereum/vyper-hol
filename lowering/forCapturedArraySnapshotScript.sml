@@ -1,6 +1,7 @@
 (* Snapshot continuation of an array For, at the actual expression cut. *)
 Theory forCapturedArraySnapshot
 Ancestors
+  vyperSubscriptOverlap[qualified]
   exprBodyPreProps
   bodyFullForExprCut bodyFullForArray bodyFullForArrayRound bodyFullForRounds bodyFullIfExpReach
   bodyFullShared bodyFullTargetArrayLoad ptrDiscipline
@@ -531,6 +532,12 @@ Theorem for_array_snapshot_continue_full:
   vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root c env)
+    (For id typ (Array e) n loop_body) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (For id typ (Array e) n loop_body)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   c.ce_alloca_locals /\ local_ptrs_reserved c sa /\ ci_mono sa se /\

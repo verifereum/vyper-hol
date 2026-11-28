@@ -1,6 +1,7 @@
 (* A literal storage name uses the same loop as a captured storage place. *)
 Theory bodyFullForStorageRoute
 Ancestors
+  vyperSubscriptOverlap[qualified]
   bodyFullForArrayPreparedCut forStorageLiteralPre forStorageLiteralCapture
   forCapturedStorageContinue[qualified,ignore_grammar]
   bodyFullForExprCut bodySimFull bodySim bodyMemoryDefs loweringStateRelDefs
@@ -120,6 +121,10 @@ Theorem compile_for_storage_array_frag_full:
     vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt
       (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)

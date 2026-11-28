@@ -124,6 +124,8 @@ Theorem body_augassign_local_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (AugAssign aty (NameTarget id) bop e) = SOME env' /\
     stmt_exprs_ok cenv (AugAssign aty (NameTarget id) bop e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AugAssign aty (NameTarget id) bop e) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty (NameTarget id) bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
@@ -173,7 +175,11 @@ Theorem body_augassign_toplevel_word_full:
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty (TopLevelNameTarget nsid) bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    supported_scalar_target tops nsid ==>
+    FLOOKUP env.bare_global_assignable nsid = NONE /\
+    (?src id ts tr slot. nsid = (src,id) /\
+      get_module_code cx src = SOME ts /\
+      find_var_decl_by_name id ts = SOME (StorageVarDecl tr aty,id) /\
+      lookup_var_slot_from_layout cx tr src id = SOME slot) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (AugAssign aty (TopLevelNameTarget nsid) bop e))
@@ -266,7 +272,11 @@ Theorem body_augassign_attr_storage_full:
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    supported_storage_field_write tops nsid fld ==>
+    FLOOKUP env.bare_global_assignable nsid = NONE /\
+    (?src id ts tr slot sid. nsid = (src,id) /\
+      get_module_code cx src = SOME ts /\
+      find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+      lookup_var_slot_from_layout cx tr src id = SOME slot) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e))
@@ -376,15 +386,13 @@ Theorem body_augassign_nested_immutable_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
     stmt_exprs_ok cenv (AugAssign aty t bop e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AugAssign aty t bop e) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?id. t = NameTarget id) /\
-    ~(?nsid. t = TopLevelNameTarget nsid /\
-             supported_scalar_target tops nsid) /\
     ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
-    ~(?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-                 supported_storage_field_write tops nsid fld) /\
     immutable_root cx t /\ ~(?nsid. t = TopLevelNameTarget nsid) /\
     ~supported_stmt_expr_exists (const_name_root_mods mods) (AugAssign aty t bop e) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -1322,15 +1330,25 @@ Theorem body_augassign_other_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
     stmt_exprs_ok cenv (AugAssign aty t bop e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AugAssign aty t bop e) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~(?id. t = NameTarget id) /\
     ~(?nsid. t = TopLevelNameTarget nsid /\
-             supported_scalar_target tops nsid) /\
+             FLOOKUP env.bare_global_assignable nsid = NONE /\
+             (?src id ts tr slot. nsid = (src,id) /\
+               get_module_code cx src = SOME ts /\
+               find_var_decl_by_name id ts = SOME (StorageVarDecl tr aty,id) /\
+               lookup_var_slot_from_layout cx tr src id = SOME slot)) /\
     ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
     ~(?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-                 supported_storage_field_write tops nsid fld) ==>
+                 FLOOKUP env.bare_global_assignable nsid = NONE /\
+                 (?src id ts tr slot sid. nsid = (src,id) /\
+                   get_module_code cx src = SOME ts /\
+                   find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+                   lookup_var_slot_from_layout cx tr src id = SOME slot)) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
@@ -1610,6 +1628,8 @@ Theorem augassign_ordinary_full[local]:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
     stmt_exprs_ok cenv (AugAssign aty t bop e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AugAssign aty t bop e) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\

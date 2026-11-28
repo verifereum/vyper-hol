@@ -315,31 +315,6 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  strip_tac >> drule_then strip_assume_tac body_inv_main_code >>
-  drule_then assume_tac body_inv_contract >>
-  drule_all_then assume_tac body_inv_expr_body_pre_mods >>
-  irule immutable_target_index_frame_mods >>
-  qexistsl [`bt`,`cenv`,`ctx`,`env`,`[]`,`idx`,`[(NONE,tops)]`,`res`] >>
-  fs[cx_const_name_split_def]
-QED
-*)
-Theorem immutable_target_index_frame:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_body_pre_mods mods cenv cx env idx es /\
-  target_root bt = TopLevelNameTarget (NONE,id) /\ ~cx_const_name cx (NONE,id) /\
-  target_through_dynarray cenv bt /\ ~target_subscript_overlap cenv bt idx /\
-  eval_expr cx idx es = (res,ee) ==>
-  FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of
-    NONE => FEMPTY | SOME imms => get_source_immutables NONE imms) id =
-  FLOOKUP (case ALOOKUP es.immutables cx.txn.target of
-    NONE => FEMPTY | SOME imms => get_source_immutables NONE imms) id
-Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
   strip_tac >> drule_all_then strip_assume_tac expr_body_pre_eval_result >> simp[] >>
   Cases_on `target_through_dynarray cenv bt`
   >- (drule_all_then assume_tac immutable_target_index_frame_mods >>

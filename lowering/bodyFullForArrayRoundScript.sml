@@ -476,6 +476,12 @@ Theorem for_nonslot_array_body_invoke:
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
     EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmts benv ret_ty body = SOME env' /\ stmts_exprs_ok bc body /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc benv) body /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts body) /\
+         IS_SOME (FLOOKUP benv.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts body) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty body sbCopy = (bc',sbBody) /\
@@ -2889,6 +2895,12 @@ Theorem for_nonslot_array_scoped_body_at[local]:
   (?limit. stmt_loop_calls_ok mods (For id fty (Array e) limit body)) /\
   (?bb inst. lookup_block incr func.fn_blocks = SOME bb /\
     get_instruction bb 0 = SOME inst /\ inst.inst_opcode <> PHI) /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc benv) body /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts body) /\
+         IS_SOME (FLOOKUP benv.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmts body) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty body sbCopy = (bc',sbBody) /\
@@ -3984,6 +3996,12 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
   stmt_loop_calls_ok mods (For id fty (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc (extend_local env id fty F)) loop_body /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts loop_body) /\
+         IS_SOME (FLOOKUP (extend_local env id fty F).bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -4670,6 +4688,12 @@ Theorem for_nonslot_array_round_contracts_at:
   stmt_loop_calls_ok mods (For id fty (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc (extend_local env id fty F)) loop_body /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts loop_body) /\
+         IS_SOME (FLOOKUP (extend_local env id fty F).bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\

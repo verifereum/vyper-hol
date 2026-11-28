@@ -47,10 +47,11 @@ QED
 *)
 Theorem augassign_immutable_load_resources:
   contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods NONE tops cenv cx /\ cx.in_deploy /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\ cx.in_deploy /\
   expr_sim_inv_mods mods cenv cx env es /\
   call_evaluation_safe cx [] /\
-  supported_immutable_type tops (src,id) = SOME ity /\
+  ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME ity /\
   IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) /\
   type_stmt env ret_ty
     (AugAssign ty (TopLevelNameTarget (src,id)) bop e) = SOME env' /\
@@ -62,7 +63,7 @@ Theorem augassign_immutable_load_resources:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s)
   ==>
   ?off tv cur.
-    src = cenv.ce_module /\ cenv.ce_is_ctor /\ ty = ity /\
+    cenv.ce_is_ctor /\ ty = ity /\
     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
     cenv.ce_module_var_type (src,id) = SOME ty /\
     is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
