@@ -20,7 +20,7 @@ Ancestors
   gasOutcomeFullMods[qualified]
   gasOutcomeFullBindMods
   gasExemptCertMods
-  bodySliceCodeSourceMods
+  bodySliceCodeSourceMods bodySliceUintReadMods
 
 Theorem slice_builtin_external_vv_full_from_tail:
   (!query_op query_ops sa limit sc start cnt sd N out data se copy_op copy_ops sf sb

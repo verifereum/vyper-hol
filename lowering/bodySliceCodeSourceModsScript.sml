@@ -71,29 +71,6 @@ Proof
   drule_then mp_tac (REWRITE_RULE [ETA_AX] forced_eval_expr_preserves_scopes_dom) >> simp[]
 QED
 
-Theorem slice_uint_read_post_mods:
-  expr_body_pre_mods mods cenv cx env e es /\ expr_type e = BaseT (UintT 256) /\
-  bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL v,ee) /\
-  expr_post H ctx func cenv cx e es sa sb s ee v op t ==>
-  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  ?i. v = IntV (&i) /\ i < dimword (:256) /\ eval_operand op t = SOME (n2w i)
-Proof
-  strip_tac >> drule_all slice_read_success_mods >> strip_tac >> simp[] >>
-  qpat_x_assum `value_runtime_typed _ _ _` mp_tac >>
-  simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def,
-       vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
-       AllCaseEqs()] >> strip_tac >> gvs[] >>
-  Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def] >>
-  rename1 `0 <= j` >>
-  `?i:num. j = &i` by metis_tac[integerTheory.INT_OF_NUM] >> gvs[] >>
-  `word_value (IntV (&i))` by simp[loweringSliceTheory.word_value_def] >>
-  `eval_operand op t = SOME (val_to_w256 (IntV (&i)))` by
-    (drule expr_post_word_operand >>
-     simp[compileEnvTheory.is_word_type_def, vyperValueTheory.evaluate_type_def]) >>
-  gvs[valueEncodingTheory.val_to_w256_def, wordsTheory.dimword_def,
-      integer_wordTheory.i2w_def]
-QED
-
 Theorem slice_address_read_post_mods:
   expr_body_pre_mods mods cenv cx env e es /\ expr_type e = BaseT AddressT /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL v,ee) /\
