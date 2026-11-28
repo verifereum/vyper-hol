@@ -7,6 +7,7 @@ Ancestors
   exprLoweringProps loweringStateRelDefs exprSimHash venomState
   valueEncoding valueEncodingDefs valueEncodingProps memoryValueDefs words arithmetic
   bodyPtrDefs ptrDiscipline pred_set
+  unitMemInv unitTransformDefs contextCodegenRel codegenRel
 Libs finite_mapLib computeLib intReduce
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset
@@ -39,6 +40,11 @@ val instructions = EVAL ``MAP (\bb. (bb.bb_label, MAP
   (\i. (i.inst_opcode, i.inst_operands, i.inst_outputs)) bb.bb_instructions)) ^blocks``
 val _ = save_thm ("rt_dyn_cmp_raw_body", instructions)
 val _ = print_thm instructions
+
+val exact_blocks = rhs (concl (EVAL blocks))
+val exit_block = optionSyntax.dest_some
+  (rhs (concl (EVAL ``lookup_block "@dec_dyn_exit_2" ^exact_blocks``)))
+val element_load = rhs (concl (EVAL ``EL 19 (^exit_block).bb_instructions``))
 
 (* The synthetic failure adopts the live backend. Checking that backend at
    H is the obligation needed to extend validity to the two new observations. *)
@@ -186,4 +192,27 @@ Proof
   `w2n idx * 32 < dimword (:256) /\
    w2n addr + 32 + w2n idx * 32 + 32 <= s.vs_alloca_next` by decide_tac >>
   simp[word_add_def, word_mul_def, w2n_n2w, LESS_MOD] >> decide_tac
+QED
+
+(* At the load, the suffix has to supply its executed bounds check and
+   address calculation. The source local supplies the stored length and
+   the allocation bound. *)
+Theorem rt_dyn_cmp_element_raw_mem_ok:
+  stmt_state_rel H ctx f cenv cx es s /\
+  lookup_scopes "a" es.scopes = SOME entry /\
+  entry.type = ArrayTV (BaseTV AddressT) (Dynamic 4) /\
+  entry.value = ArrayV (DynArrayV elems) /\
+  FLOOKUP cenv.ce_vars "a" = SOME (PtrVar (Var "%13") 160) /\
+  lookup_var "%13" s = SOME addr /\
+  w2n idx < w2n (mload (w2n addr) s) /\
+  lookup_var "%53" s = SOME (addr + 32w + idx * 32w) /\
+  s.vs_alloca_next < dimword (:256) /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp ==>
+  raw_mem_ok ctx f ^element_load s
+Proof
+  strip_tac >>
+  `w2n (addr + 32w + idx * 32w) + 32 <= s.vs_alloca_next` by
+    metis_tac[rt_dyn_cmp_element_range_from_source_local] >>
+  simp[raw_mem_ok_def, inst_mem_ok_in_fn_def, dalloca_no_wrap_def,
+       inst_mem_below_frontiers_def, source_memory_read_ranges_def,
+       source_memory_write_ranges_def, eval_operand_def, memory_range_of_operands_def]
 QED
