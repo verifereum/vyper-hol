@@ -17,7 +17,8 @@ Ancestors
   emitHelperProps fragExec exprSimUnwrap
   loweringPosts compileEnv valueEncoding vyperTyping
   vyperInterpreter vyperState vyperAST
-  bodyFullPredsMods[qualified]
+  bodyFullPredsMods[qualified] bodyAttributePreMods bodyAttributeValueTyping
+  bodySimFullMainWidenedScratch bodyInvSplit bodyFullPostsMods
 
 val _ = Parse.hide "body";
 
@@ -413,35 +414,26 @@ Finalise attribute_vv_sim_full
 *)
 
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  drule attr_pre_base >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty e es` by
-    (drule_all body_expr_full_ok_simulations >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (Attribute v9 e id) es` by
-    (irule attribute_vv_sim_full >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (Attribute _ _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (Attribute v9 e id)
-     (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem attribute_expr_full_ok:
   !cx v9 e id. body_expr_full_ok_mods mods exps cx e ==> body_expr_full_ok_mods mods exps cx (Attribute v9 e id)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac attribute_pre_child_mods >>
+  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx ty e es` by
+    (qpat_assum `body_expr_full_ok_mods _ _ _ e`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     metis_tac[]) >>
+  `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
+  drule_all expr_vv_sim_full_mods_wide >> strip_tac >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx ty (Attribute v9 e id) es` by
+    (irule attribute_vv_sim_full >> metis_tac[]) >>
+  reverse conj_tac >- simp[] >>
+  simp[expr_sim_full_mods_widened] >>
+  drule_then strip_assume_tac attribute_value_of_vv_typing_mods >>
+  irule expr_sim_full_of_vv >>
+  simp[expr_type_def] >> metis_tac[]
 QED
