@@ -22,7 +22,7 @@ Ancestors gasContext[qualified,ignore_grammar] bodyFullShared[qualified,ignore_g
   forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] vyperSubscriptOverlap[qualified]
 Libs
   monadsyntax
 
@@ -4893,6 +4893,10 @@ Theorem for_nonslot_array_round_contracts:
       (For id fty (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root c env)
     (For id fty (Array e) n loop_body) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (For id fty (Array e) n loop_body)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP c.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (For id fty (Array e) n loop_body)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ c ret_ty /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
