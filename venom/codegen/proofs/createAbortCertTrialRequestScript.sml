@@ -188,9 +188,10 @@ Proof
   strip_tac >>
   `w2n sz <= 2 * max_code_size` by
     (qpat_x_assum `exec_create _ _ _ _ _ _ = _` mp_tac >>
-     simp[exec_create_def, AllCaseEqs()]) >>
+     simp[exec_create_def, AllCaseEqs()] >> rpt strip_tac >> fs[]) >>
   drule_all cert_create_request_agree >>
-  disch_then (qspecl_then [`SOME salt`, `v`] assume_tac) >>
+  disch_then (qspecl_then [`v`, `SOME salt`] assume_tac) >>
+  `t.as_outcomes = oc::rest` by simp[] >>
   drule_all cert_create2_step >>
   disch_then (qspecl_then [`otp`, `lo`] strip_assume_tac) >>
   drule_all cert_create2_venom_step >> strip_tac >>
