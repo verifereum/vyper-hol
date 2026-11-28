@@ -35,7 +35,7 @@ Ancestors
   exprSimMemDefs bodyPtrDefs gasShadow fragGasOriginPtr ptrDiscipline loweringSlice
   bodyFullSimProjection bodyFullPreds bodySimFull bodySim exprSimHypsDefs compileEnv
   vyperContext vyperAST vyperInterpreter vyperState vyperValue venomState list
-  bodyFullPredsMods bodyInvSplit[qualified] exprBodyPreProps vyperTypeEvalCaseProofs exprWordOperand logArgumentTypeEval constSubstCorrect gasOutcomeFullBindMods gasExemptCertMods bodyFullBopInLiteralExit bodySimFullMainWidenedScratch[ignore_grammar,qualified]
+  bodyFullPredsMods bodyInvSplit[qualified] exprBodyPreProps vyperTypeEvalCaseProofs exprWordOperand logArgumentTypeEval constSubstCorrect gasOutcomeFullBindMods gasExemptCertMods bodyFullBopInLiteralExit bodySimFullMainWidenedScratch
 
 val _ = Parse.hide "body";
 

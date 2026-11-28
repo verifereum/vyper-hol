@@ -2135,11 +2135,6 @@ Proof
   drule_all (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
   simp[] >> strip_tac >>
   conj_tac
-  >- (`expr_sim_inv_mods mods cenv cx env (ee with gas_obs := tail) <=>
-        expr_sim_inv_mods mods cenv cx env ee` by
-        simp_tac (srw_ss()) [expr_sim_inv_mods_def] >>
-      fs[]) >>
-  conj_tac
   >- fs[vyperTypeExprResultTheory.expr_result_typed_def, expr_runtime_typed_def,
         value_runtime_typed_def, value_result_typed_def] >>
   conj_tac
