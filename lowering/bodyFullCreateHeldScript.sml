@@ -22,6 +22,8 @@ Ancestors
   bodyFullPreds bodyFullExprsListFacts bodyFullExprsSingleton
   exprListSplitProps[qualified,ignore_grammar]
   exprBodyPreProps bodyInvCodeProps[qualified,ignore_grammar]
+  bodyCopyReadPhysicalTypeMods[qualified] logArgumentTypeEval[qualified]
+  vyperTypeEvalCaseProofs[qualified]
   exprSimSend vyperLocalAccessFrame stateRelProj[qualified]
   exprLowering builtinCreate vyperInterpreter vyperCreate vyperTypeSystem
   vyperState vyperAST compileEnv
@@ -3442,42 +3444,6 @@ QED
 
 (* The physical rows and the source annotations yield the same ABI bytes.
    The bound here is for the physical allocation. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qabbrev_tac `tys = MAP (lowered_value_type ce) args` >>
-  qabbrev_tac `src = MAP expr_type args` >>
-  `?avs ats bytes.
-    vyper_to_abi_list (get_tenv cx) tys vs = SOME avs /\
-    ats = vyper_to_abi_types (get_tenv cx) tys /\
-    bytes = contractABI$enc (contractABI$Tuple ats) (contractABI$ListV avs) /\
-    build_ext_calldata (get_tenv cx) "" src vs =
-      SOME (function_selector "" (vyper_to_abi_types (get_tenv cx) src) ++ bytes) /\
-    LENGTH bytes <= abi_size_bound ce.ce_struct_fields (TupleT tys) /\
-    LIST_REL abi_encoder_layout_valid ats avs /\
-    LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
-                    abi_member_head_size at) (ZIP (vals,tys)) ats` by
-    (irule bodyFullExtCallDirectLayoutTheory.extcall_direct_args_layout >>
-     simp[Abbr `tys`, Abbr `src`] >> qx_gen_tac `i` >> strip_tac >> simp[EL_MAP] >>
-     `expr_body_pre ce cx env (EL i args) es` by fs[EVERY_EL] >>
-     drule exprSimHypsTheory.expr_body_pre_type_evaluates >>
-     simp[optionTheory.IS_SOME_EXISTS] >>
-     disch_then (qx_choose_then `ftv` assume_tac) >>
-     `i < LENGTH args` by decide_tac >>
-     qpat_assum `!i. i < LENGTH args ==> ?tv. _`
-       (qspec_then `i` (drule_then (qx_choose_then `tv` strip_assume_tac))) >>
-     qexistsl [`tv`,`ftv`] >> simp[] >>
-     metis_tac[exprSimHypsTheory.expr_body_pre_lowered_fits,
-               cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]) >>
-  qexistsl [`ats`,`avs`,`bytes`] >> fs[Abbr `tys`, Abbr `src`] >>
-  `TAKE (LENGTH vs) (MAP expr_type args) = MAP expr_type args` by simp[TAKE_LENGTH_ID_rwt] >>
-  qpat_x_assum `build_ext_calldata _ _ _ _ = SOME _` mp_tac >>
-  simp[vyperABITheory.build_ext_calldata_def, TAKE_LENGTH_ID_rwt,
-       encode_create_ctor_args_def] >>
-  Cases_on `vyper_to_abi_list (get_tenv cx) (MAP expr_type args) vs` >> simp[]
-QED
-*)
 Triviality create_encoded_rows_layout:
   EVERY (\e. expr_body_pre_mods mods ce cx env e es) args /\
   LENGTH args = LENGTH vs /\ LENGTH args = LENGTH (vals:vyper_value list) /\
@@ -3495,7 +3461,43 @@ Triviality create_encoded_rows_layout:
     LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
                          abi_member_head_size at) (ZIP (vals,MAP (lowered_value_type ce) args)) ats
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `tys = MAP (lowered_value_type ce) args` >>
+  qabbrev_tac `src = MAP expr_type args` >>
+  `?avs ats bytes.
+     vyper_to_abi_list (get_tenv cx) tys vs = SOME avs /\
+     ats = vyper_to_abi_types (get_tenv cx) tys /\
+     bytes = contractABI$enc (contractABI$Tuple ats) (contractABI$ListV avs) /\
+     build_ext_calldata (get_tenv cx) "" src vs =
+       SOME (function_selector "" (vyper_to_abi_types (get_tenv cx) src) ++ bytes) /\
+     LENGTH bytes <= abi_size_bound ce.ce_struct_fields (TupleT tys) /\
+     LIST_REL abi_encoder_layout_valid ats avs /\
+     LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
+                     abi_member_head_size at) (ZIP (vals,tys)) ats` by
+    (irule bodyFullExtCallDirectLayoutTheory.extcall_direct_args_layout >>
+     simp[Abbr `tys`, Abbr `src`] >> qx_gen_tac `i` >> strip_tac >> simp[EL_MAP] >>
+     `expr_body_pre_mods mods ce cx env (EL i args) es` by fs[EVERY_EL] >>
+     drule_then assume_tac expr_body_pre_mods_well_typed >>
+     drule_then assume_tac expr_body_pre_mods_inv >>
+     drule_then assume_tac expr_sim_inv_mods_env >>
+     drule_then assume_tac vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >>
+     `?ftv. evaluate_type (get_tenv cx) (expr_type (EL i args)) = SOME ftv` by
+       (drule_all logArgumentTypeEvalTheory.checked_expr_type_well_formed >>
+        simp[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+     drule_all bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >> strip_tac >>
+     `i < LENGTH args` by decide_tac >>
+     qpat_assum `!i. i < LENGTH args ==> ?tv. _`
+       (qspec_then `i` (drule_then (qx_choose_then `tv` strip_assume_tac))) >>
+     qexistsl [`tv`,`ftv`] >> simp[] >>
+     irule (cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >>
+     qexistsl [`lowered_value_type ce (EL i args)`,`get_tenv cx`,`tv`,
+               `expr_type (EL i args)`] >> simp[]) >>
+  qexistsl [`ats`,`avs`,`bytes`] >> fs[Abbr `tys`, Abbr `src`] >>
+  `TAKE (LENGTH vs) (MAP expr_type args) = MAP expr_type args` by simp[TAKE_LENGTH_ID_rwt] >>
+  qpat_x_assum `build_ext_calldata _ _ _ _ = SOME _` mp_tac >>
+  simp[vyperABITheory.build_ext_calldata_def, TAKE_LENGTH_ID_rwt,
+       encode_create_ctor_args_def] >>
+  Cases_on `vyper_to_abi_list (get_tenv cx) (MAP expr_type args) vs` >> simp[]
 QED
 
 (* Execute the final value-row encoder. se and s are at the end of
