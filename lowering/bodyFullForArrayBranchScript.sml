@@ -510,6 +510,10 @@ Theorem compile_for_nonslot_array_frag_full:
     stmt_exprs_ok cenv (For id typ (Array e) n body) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (For id typ (Array e) n body) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (For id typ (Array e) n body)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     (~(?ty nid. e = TopLevelName ty nid) ==>
      !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid) /\
     stmt_loop_calls_ok mods (For id typ (Array e) n body) /\
