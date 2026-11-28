@@ -177,6 +177,7 @@ Proof
   >- (gvs[] >> irule body_assign_toplevel_copy_full >> metis_tac[]) >>
   Cases_on `?nsid dty. t = TopLevelNameTarget nsid /\
                        supported_scalar_target tops nsid /\
+                       FLOOKUP env.bare_global_assignable nsid = NONE /\
                        type_place_target env t = SOME (Type dty) /\ is_word_type dty`
   >- (gvs[] >> irule body_assign_toplevel_word_full >> metis_tac[]) >>
   Cases_on `?id fld sid fty.
