@@ -174,6 +174,11 @@ Theorem body_annassign_word_full:
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
   rpt gen_tac >> strip_tac >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (AnnAssign id typ e))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+     metis_tac[]) >>
   `FLOOKUP cenv.ce_vars id = NONE` by
     (irule declared_name_unbound >> metis_tac[]) >>
   `well_typed_expr env e /\ assignable_type env.type_defs typ /\
