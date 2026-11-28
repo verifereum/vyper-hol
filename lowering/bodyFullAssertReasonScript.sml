@@ -78,6 +78,11 @@ Theorem compile_assert_reason_frag_full_from_raise:
 Proof
   disch_then (markerLib.mk_asm "producer") >>
   rpt gen_tac >> strip_tac >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (Assert e (AssertReason se)))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+     metis_tac[]) >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (irule assert_reason_condition_source_pre >> metis_tac[]) >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_reason] >>
@@ -238,10 +243,12 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
   drule_all assert_reason_false_source_ready >> strip_tac >>
   `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
      (Raise (RaiseReason se))` by
-    (qpat_assum `~supported_stmt_expr_exists _ (Assert e (AssertReason se))` mp_tac >>
-     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+    (qpat_assum `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+                   (Assert e (AssertReason se))` mp_tac >>
+     PURE_REWRITE_TAC[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
           supportedStmtTraverseTheory.supported_assert_exists_def,
-          supportedStmtTraverseTheory.supported_raise_exists_def]) >>
+          supportedStmtTraverseTheory.supported_raise_exists_def] >>
+     DISCH_THEN (ACCEPT_TAC o CONJUNCT2 o PURE_REWRITE_RULE [DE_MORGAN_THM])) >>
   `body_const_cells_agree mods cx env (mid with gas_obs := [])` by
     (`well_typed_expr env e` by
        (metis_tac [exprBodyPrePropsTheory.expr_body_pre_mods_well_typed]) >>
