@@ -288,27 +288,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> gvs[] >>
-  `not_local_ptr ce scopes p` by
-    (irule local_ptrs_reserved_not_live >> conj_tac
-     >- (qexistsl_tac [`id`, `32`] >> simp[]) >>
-     qexists_tac `a` >> simp[]) >>
-  `local_ptrs_reserved ce b` by
-    (irule local_ptrs_reserved_next_var >> qexists_tac `a` >>
-     simp[] >> drule_all expr_body_pre_lower_value_word_shape >> simp[]) >>
-  `!q. q = p \/ ~not_local_ptr ce scopes q ==> not_fresh_at b q` by
-    (rpt strip_tac >- metis_tac[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
-     metis_tac[exprSimOperandsTheory.fresh_not_local_ptr]) >>
-  `a.cs_next_var <= b.cs_next_var` by
-    (drule_all expr_body_pre_lower_value_word_shape >> simp[]) >>
-  `sa.cs_next_var <= b.cs_next_var` by decide_tac >>
-  rpt conj_tac >> rpt strip_tac >>
-  metis_tac[freshWritesTheory.not_fresh_at_mono]
-QED
-*)
 Theorem annassign_word_full_store_freshness[local]:
   compile_stmt ce lctx ret_ty (AnnAssign id typ e) r = ((),sf) /\
   expr_body_pre_mods mods ce cx env e es /\ is_word_type typ /\ expr_type e = typ /\
@@ -325,7 +304,22 @@ Theorem annassign_word_full_store_freshness[local]:
   (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x) /\
   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at b x)
 Proof
-  cheat
+  strip_tac >>
+  drule (CONJUNCT2 compile_expr_grows) >> strip_tac >>
+  `sa.cs_next_var <= b.cs_next_var` by decide_tac >>
+  `not_local_ptr ce scopes p` by metis_tac[local_ptrs_reserved_not_live] >>
+  `local_ptrs_reserved ce b` by metis_tac[local_ptrs_reserved_next_var] >>
+  `not_fresh_at b p` by
+    (qpat_x_assum `local_ptrs_reserved ce b` mp_tac >>
+     simp[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
+     metis_tac[]) >>
+  asm_rewrite_tac[] >>
+  conj_tac >-
+    (gen_tac >> disch_tac >>
+     Cases_on `q = p` >- simp[] >>
+     metis_tac[exprSimOperandsTheory.fresh_not_local_ptr]) >>
+  conj_tac >> rpt strip_tac >>
+  irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -403,37 +397,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all declare_local_ptr >> strip_tac >>
-  `local_ptrs_reserved ce r` by metis_tac[declare_local_reserved] >>
-  `fn_has_code r sf func` by
-    fs[fragExecTheory.fn_has_code_def, fragExecTheory.emitted_blocks_def] >>
-  `~has_length_word (expr_type e)` by
-    metis_tac[stmtSimAssignTheory.is_word_type_no_length_word] >>
-  `!sa sb op. lower_value compile_expr ce (expr_type e) e sa = (op,sb) ==>
-      cs_extends sa sb` by metis_tac[expr_body_pre_lower_value_word_shape] >>
-  drule_all compile_annassign_word_parts >> strip_tac >>
-  `compile_alloc_buffer (type_memory_bytes old (expr_type e)) sa =
-      (<|buf_operand := Var (STRING #"%" (toString sa.cs_next_var));
-         buf_size := type_memory_bytes old (expr_type e)|>,sa')` by
-    (qpat_x_assum `emit_inst ALLOCA _ _ _ = _` mp_tac >>
-     qpat_x_assum `r = _` SUBST1_TAC >>
-     simp[contextTheory.compile_alloc_buffer_def, emitHelperTheory.emit_op_def,
-          emitHelperTheory.emit_inst_def, fresh_id_def, fresh_var_def,
-          comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          pairTheory.pair_case_thm] >> strip_tac >> gvs[]) >>
-  `cs_extends sa sa'` by metis_tac[loweringHaltTheory.compile_alloc_buffer_extends] >>
-  `fn_has_code sa sa' func` by
-    metis_tac[fragExecTheory.fn_has_code_split, cs_extends_trans] >>
-  `type_memory_bytes old (expr_type e) = 32` by
-    metis_tac[entryDecodeStaticPropsTheory.word_type_dec_sizes] >>
-  qexistsl_tac [`STRING #"%" (toString sa.cs_next_var)`, `sa'`, `sb`, `vop`] >>
-  gvs[]
-QED
-*)
 Theorem annassign_word_full_declared_layout:
   declare_local old id (expr_type e) sa = (ce,r) /\
   compile_stmt ce lctx ret_ty (AnnAssign id (expr_type e) e) r = ((),sf) /\
@@ -456,7 +419,33 @@ Theorem annassign_word_full_declared_layout:
     cs_extends sa a /\ fn_has_code sa a func /\
     type_memory_bytes old (expr_type e) = 32 /\ ~has_length_word (expr_type e)
 Proof
-  cheat
+  strip_tac >>
+  drule_all declare_local_ptr >> strip_tac >>
+  `local_ptrs_reserved ce r` by metis_tac[declare_local_reserved] >>
+  `fn_has_code r sf func` by
+    fs[fragExecTheory.fn_has_code_def, fragExecTheory.emitted_blocks_def] >>
+  `~has_length_word (expr_type e)` by
+    metis_tac[stmtSimAssignTheory.is_word_type_no_length_word] >>
+  `!sa sb op. lower_value compile_expr ce (expr_type e) e sa = (op,sb) ==>
+      cs_extends sa sb` by
+    (rpt strip_tac >> drule (cj 2 compile_expr_grows) >> simp[]) >>
+  drule_all compile_annassign_word_parts >> strip_tac >>
+  `compile_alloc_buffer (type_memory_bytes old (expr_type e)) sa =
+      (<|buf_operand := Var (STRING #"%" (toString sa.cs_next_var));
+         buf_size := type_memory_bytes old (expr_type e)|>,sa')` by
+    (qpat_x_assum `emit_inst ALLOCA _ _ _ = _` mp_tac >>
+     qpat_x_assum `r = _` SUBST1_TAC >>
+     simp[contextTheory.compile_alloc_buffer_def, emitHelperTheory.emit_op_def,
+          emitHelperTheory.emit_inst_def, fresh_id_def, fresh_var_def,
+          comp_bind_def, comp_ignore_bind_def, comp_return_def,
+          pairTheory.pair_case_thm] >> strip_tac >> gvs[]) >>
+  `cs_extends sa sa'` by metis_tac[loweringHaltTheory.compile_alloc_buffer_extends] >>
+  `fn_has_code sa sa' func` by
+    metis_tac[fragExecTheory.fn_has_code_split, cs_extends_trans] >>
+  `type_memory_bytes old (expr_type e) = 32` by
+    metis_tac[entryDecodeStaticPropsTheory.word_type_dec_sizes] >>
+  qexistsl_tac [`STRING #"%" (toString sa.cs_next_var)`, `sa'`, `sb`, `vop`] >>
+  gvs[]
 QED
 
 Theorem annassign_word_full_store_ready[local]:
