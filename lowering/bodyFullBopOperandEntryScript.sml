@@ -52,3 +52,27 @@ Proof
   Cases_on `exc` >> gvs[no_control_exc_def, no_type_error_result_def, expr_res_ok_def] >>
   Cases_on `e'` >> gvs[]
 QED
+
+Theorem bop_second_operand_source_mods:
+  body_exprs_full_ok_mods mods exps cx [e1;e2] /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env e1 (es with gas_obs := obs) /\
+  (!mid. expr_sim_inv_mods mods cenv cx env mid ==>
+         expr_body_pre_mods mods cenv cx env e2 mid) /\
+  bind (eval_expr cx e1) (read_result cx) (es with gas_obs := obs) = (INL v,mid) ==>
+  body_expr_full_ok_mods mods exps cx e2 /\
+  body_const_cells_agree mods cx env mid /\
+  expr_body_pre_mods mods cenv cx env e2 mid
+Proof
+  strip_tac >> conj_tac
+  >- (qpat_x_assum `body_exprs_full_ok_mods _ _ _ _` mp_tac >>
+      simp[body_exprs_full_ok_mods_def] >> strip_tac >> first_x_assum irule >>
+      qpat_x_assum `bind _ _ _ = _` mp_tac >>
+      simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
+  conj_tac
+  >- (irule body_const_cells_agree_expr_read >>
+      qpat_assum `bind _ _ _ = _` (irule_at Any) >>
+      fs[expr_body_pre_mods_def]) >>
+  first_x_assum irule >>
+  drule_all (REWRITE_RULE [ETA_THM] expr_body_pre_eval_mods) >> simp[]
+QED
