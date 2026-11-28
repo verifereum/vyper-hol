@@ -17,7 +17,7 @@ Ancestors
   reasonCodeResourcesPtr bodyPtrAttributeFields stateRelProj
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
-Theorem slice_memory_tail_full:
+Theorem slice_memory_tail_full_mods:
   compile_slice_data limit (Var src) start cnt N sa = (out,sb) /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\
@@ -61,7 +61,7 @@ Theorem slice_memory_tail_full:
     ((if i+k <= LENGTH bs then INL (Value result)
       else INR (Error (RuntimeError "evaluate_slice range"))),
      es with gas_obs := tail)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source
     (es,s,G,tn)
     (\H res ee HG tm t.
       res = INL (Value result) /\
@@ -253,7 +253,7 @@ Proof
   suspend "success_output"
 QED
 
-Resume slice_memory_tail_full[bounds_abort]:
+Resume slice_memory_tail_full_mods[bounds_abort]:
   qabbrev_tac `aborted = revert_state (set_returndata [] bound_state)` >>
   `run_inst_seq (emitted_insts sa sc) s = Abort Revert_abort aborted` by
     (simp[Abbr `aborted`] >> Cases_on `i+k < dimword (:256)` >> simp[]) >>
@@ -268,7 +268,7 @@ Resume slice_memory_tail_full[bounds_abort]:
     (simp[] >> qpat_assum `!op. MEM op [start;cnt;limit] ==> _` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[MEM] >> rpt strip_tac >> gvs[] >> metis_tac[])) >>
   disch_then (qx_choose_then `G6` (qx_choose_then `tn6` strip_assume_tac) o CONJUNCT2) >>
-  irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G6`,`es`,
     `Abort Revert_abort (aborted with vs_inst_idx := s.vs_inst_idx+5)`,
     `INR (Error (RuntimeError "evaluate_slice range"))`,`tn6`] >>
@@ -277,7 +277,7 @@ Resume slice_memory_tail_full[bounds_abort]:
     exprSimDefsTheory.halt_exit_def]
 QED
 
-Resume slice_memory_tail_full[success_output]:
+Resume slice_memory_tail_full_mods[success_output]:
   `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es v` by
     (qpat_assum `!H'. stmt_state_rel H' ctx func cenv cx es zb ==> _`
        (qspec_then `storage_trace_horizon es.storage_trace` match_mp_tac) >>
@@ -359,7 +359,7 @@ Resume slice_memory_tail_full[success_output]:
   suspend "source_offset"
 QED
 
-Resume slice_memory_tail_full[source_offset]:
+Resume slice_memory_tail_full_mods[source_offset]:
   `op_taint tn3 (Var copy_var) = {} /\
    tn3.t_mem = tn2.t_mem /\ tn3.t_stor = tn2.t_stor /\
    tn3.t_trans = tn2.t_trans /\
@@ -443,7 +443,7 @@ Resume slice_memory_tail_full[source_offset]:
   suspend "mcopy_checked"
 QED
 
-Resume slice_memory_tail_full[mcopy_checked]:
+Resume slice_memory_tail_full_mods[mcopy_checked]:
   `step_prov PG G2 offset_inst za = G3 /\ step_taint offset_inst v za tn2 = tn3` by
     simp[Abbr `G3`,Abbr `tn3`] >>
   `lookup_var root zc = SOME w /\ eval_operand cnt zc = SOME (n2w k) /\
@@ -581,7 +581,7 @@ Resume slice_memory_tail_full[mcopy_checked]:
   suspend "joint_path"
 QED
 
-Resume slice_memory_tail_full[joint_path]:
+Resume slice_memory_tail_full_mods[joint_path]:
   qabbrev_tac `copied = TAKE k (DROP i bs)` >>
   `LENGTH copied = k` by
     (simp[Abbr `copied`,listTheory.LENGTH_TAKE,listTheory.LENGTH_DROP] >> decide_tac) >>
@@ -687,7 +687,7 @@ Resume slice_memory_tail_full[joint_path]:
   suspend "memory_frames"
 QED
 
-Resume slice_memory_tail_full[memory_frames]:
+Resume slice_memory_tail_full_mods[memory_frames]:
   `local_ptrs_reserved cenv sd` by
     (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >>
      qexists_tac `sa` >> simp[]) >>
@@ -803,7 +803,7 @@ Resume slice_memory_tail_full[memory_frames]:
   suspend "semantic_frames"
 QED
 
-Resume slice_memory_tail_full[semantic_frames]:
+Resume slice_memory_tail_full_mods[semantic_frames]:
   `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
       FLOOKUP target.vs_allocas aid = SOME entry` by
     (qpat_assum `!aid e. FLOOKUP zb.vs_allocas aid = SOME e ==> _` mp_tac >>
@@ -926,7 +926,7 @@ Resume slice_memory_tail_full[semantic_frames]:
   suspend "typed_output"
 QED
 
-Resume slice_memory_tail_full[typed_output]:
+Resume slice_memory_tail_full_mods[typed_output]:
   `N = 32+32*word_size n /\ n < dimword (:256) /\ ~is_word_type a` by
     (qpat_assum `result_shape` mp_tac >>
      qpat_assum `N = type_memory_bytes cenv a` mp_tac >>
@@ -985,7 +985,7 @@ Resume slice_memory_tail_full[typed_output]:
   suspend "typed_pointer"
 QED
 
-Resume slice_memory_tail_full[typed_pointer]:
+Resume slice_memory_tail_full_mods[typed_pointer]:
   `ptr_mem_ok cx a result (Var root) G3 tm target` by
     (mp_tac (Q.INST [`ty` |-> `a`,`vt` |-> `vt`,`v` |-> `result`,
        `b` |-> `(w:bytes32)`,`root` |-> `root`,`s` |-> `target`,
@@ -1059,7 +1059,7 @@ Resume slice_memory_tail_full[typed_pointer]:
   suspend "normal_post"
 QED
 
-Resume slice_memory_tail_full[normal_post]:
+Resume slice_memory_tail_full_mods[normal_post]:
   `!H. valid_horizon cx st0 H es.storage_trace ==>
      vv_post H ctx func cenv cx (Builtin a (Slice n) args)
        es sa sb s es (Value result)
@@ -1121,9 +1121,74 @@ Resume slice_memory_tail_full[normal_post]:
   qpat_assum `ghost_kept_at lo cenv es sa G tn s G3 tm` mp_tac >>
   qpat_assum `out = Var root` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt disch_tac >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G3`,`es`,`INL (Value result)`,`target`,`tm`] >>
   conj_tac >- (qpat_assum `!tail. source _ = _` mp_tac >> simp[]) >> simp[]
 QED
 
-Finalise slice_memory_tail_full
+Finalise slice_memory_tail_full_mods
+
+(* The original single-file interface is the singleton instance. *)
+Theorem slice_memory_tail_full:
+  compile_slice_data limit (Var src) start cnt N sa = (out,sb) /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
+    s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
+  eval_operand limit s = SOME (n2w (LENGTH bs)) /\
+  lookup_var src s = SOME p /\ ptr_covers G tn src s (LENGTH bs) /\
+  op_prov G limit = NONE /\ op_taint tn limit = {} /\
+  eval_operand start s = SOME (n2w i) /\
+  eval_operand cnt s = SOME (n2w k) /\
+  op_prov G start = NONE /\ op_taint tn start = {} /\
+  op_prov G cnt = NONE /\ op_taint tn cnt = {} /\
+  (!op x. MEM op [limit;Var src;start;cnt] /\ op = Var x ==>
+    not_fresh_at sa x) /\
+  (!l. limit <> Label l /\ start <> Label l /\ cnt <> Label l) /\
+  mem_bytes_at (w2n p) (LENGTH bs) s.vs_memory = bs /\
+  (!j. w2n p <= j /\ j < w2n p + LENGTH bs ==> j NOTIN tn.t_mem) /\
+  w2n p + LENGTH bs < dimword (:256) /\
+  w2n p + LENGTH bs <= s.vs_alloca_next /\
+  i < dimword (:256) /\ k < dimword (:256) /\
+  (i+k <= LENGTH bs ==> k <= n) /\
+  ((a = BaseT (BytesT (Dynamic n)) /\
+      result = BytesV (TAKE k (DROP i bs))) \/
+   (?str. a = BaseT (StringT n) /\ bs = MAP (n2w o ORD) str /\
+      result = StringV (TAKE k (DROP i str)))) /\
+  e = Builtin a (Slice n) args /\
+  N = type_memory_bytes cenv a /\ 32+n <= N /\ N < dimword (:256) /\
+  storage_trace_domain cx st0 es.storage_trace /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
+  es.gas_obs = [] /\ alloca_history func s /\ ~s.vs_halted /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
+    not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
+    not_fresh_at sa x) /\
+  (!tail. source (es with gas_obs := tail) =
+    ((if i+k <= LENGTH bs then INL (Value result)
+      else INR (Error (RuntimeError "evaluate_slice range"))),
+     es with gas_obs := tail)) ==>
+  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
+    (es,s,G,tn)
+    (\H res ee HG tm t.
+      res = INL (Value result) /\
+      vv_post H ctx func cenv cx e es sa sb s ee (Value result)
+        (LocatedValue a (mk_ptr out LocMemory)) t /\
+      vv_store_bound cx a a ee (Value result)
+        (LocatedValue a (mk_ptr out LocMemory)) t /\
+      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
+      ptr_vv_ok cx a (Value result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
+      ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm)
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
+Proof
+  rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  MATCH_ACCEPT_TAC slice_memory_tail_full_mods
+QED
