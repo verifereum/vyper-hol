@@ -9032,15 +9032,6 @@ Proof
        vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant]
 QED
 
-Theorem intcall_args_halt_exit_pop[local]:
-  halt_exit H (cx with stk updated_by CONS (NONE,name)) es
-    (INR HaltException : 'a + exception) r ==>
-  halt_exit H cx es (INR HaltException : 'a + exception) r
-Proof
-  simp[exprSimDefsTheory.halt_exit_def, loweringStateRelDefsTheory.halt_rel_def,
-       loweringStateRelDefsTheory.accounts_rel_def]
-QED
-
 (* (a) Arguments and frame setup, at (DF H, lo).  The caller's code up to
    the INVOKE, then any code continuation kc, runs against the source up
    to push_function, then any source continuation f, on one witness: the
