@@ -3172,13 +3172,17 @@ QED
 Theorem tuple_immutable_slot_span[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env st /\
-  FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc off) /\
-  cenv.ce_module_var_type (NONE,id) = SOME ty /\
+  FLOOKUP cenv.ce_module_vars (msrc,id) = SOME (ImmutableLoc off) /\
+  cenv.ce_module_var_type (msrc,id) = SOME ty /\
   cenv.ce_is_ctor /\ dead_lo_ok H D lo cenv cx /\
   evaluate_type (get_tenv cx) ty = SOME tv ==>
   off + type_memory_size tv <= lo
 Proof
-  cheat
+  strip_tac >>
+  `dead_lo_ok_mods H D lo cenv cx` by
+    fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, bodyPtrDefsTheory.dead_lo_ok_def] >>
+  drule_all_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2)
+    immutableRegionWritePropsTheory.immutable_slot_span_mods
 QED
 
 (* Only the access checks: the range's byte and ghost effects come from
@@ -3407,8 +3411,8 @@ Theorem tuple_immutable_suffix_ghost_post[local]:
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env st /\
   stmt_state_rel H ctx func cenv cx st s /\ ghost_inv_at D lo d cenv cx st G tn s /\
   dead_lo_ok H D lo cenv cx /\ cenv.ce_is_ctor /\
-  FLOOKUP cenv.ce_module_vars (NONE,id) = SOME (ImmutableLoc off) /\
-  cenv.ce_module_var_type (NONE,id) = SOME ty /\
+  FLOOKUP cenv.ce_module_vars (msrc,id) = SOME (ImmutableLoc off) /\
+  cenv.ce_module_var_type (msrc,id) = SOME ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ st'.scopes = st.scopes /\
   local_ptrs_reserved cenv sa /\
   (!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
@@ -7588,6 +7592,8 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -12827,6 +12833,8 @@ Theorem body_assign_tuple_other_full:
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -14539,6 +14547,8 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -18311,6 +18321,8 @@ Theorem body_assign_tuple_widened_full:
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -18350,6 +18362,8 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\

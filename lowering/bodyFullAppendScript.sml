@@ -4121,6 +4121,8 @@ Theorem body_append_local_nonword_frag_full:
   type_stmt env ret_ty (Append (NameTarget id) e) = SOME env' /\
   type_place_target env (NameTarget id) = SOME (Type (ArrayT elem (Dynamic cap))) /\
   ~is_word_type elem /\ stmt_exprs_ok cenv (Append (NameTarget id) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (NameTarget id) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (NameTarget id) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -4998,6 +5000,8 @@ Theorem body_append_nested_frag_full[local]:
   type_stmt env ret_ty (Append t e) = SOME env' /\
   type_place_target env t = SOME (Type (ArrayT elem (Dynamic cap))) /\
   stmt_exprs_ok cenv (Append t e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append t e) /\
   call_evaluation_safe cx (int_calls_stmt (Append t e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6133,6 +6137,8 @@ Theorem body_append_nested_subscript_frag_full:
   type_stmt env ret_ty (Append (SubscriptTarget base key) e) = SOME env' /\
   type_place_target env (SubscriptTarget base key) = SOME (Type (ArrayT elem (Dynamic cap))) /\
   stmt_exprs_ok cenv (Append (SubscriptTarget base key) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (SubscriptTarget base key) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (SubscriptTarget base key) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6166,6 +6172,8 @@ Theorem body_append_nested_attribute_frag_full:
   type_stmt env ret_ty (Append (AttributeTarget base field) e) = SOME env' /\
   type_place_target env (AttributeTarget base field) = SOME (Type (ArrayT elem (Dynamic cap))) /\
   stmt_exprs_ok cenv (Append (AttributeTarget base field) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (AttributeTarget base field) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (AttributeTarget base field) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6228,6 +6236,8 @@ Theorem body_append_storage_word_frag_full:
   type_place_target env (TopLevelNameTarget nid) = SOME (Type (ArrayT elem (Dynamic cap))) /\
   is_word_type elem /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (TopLevelNameTarget nid) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6685,6 +6695,8 @@ Theorem body_append_storage_aggregate_frag_full[local]:
   type_place_target env (TopLevelNameTarget nid) = SOME (Type (ArrayT elem (Dynamic cap))) /\
   ~is_word_type elem /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (TopLevelNameTarget nid) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7275,6 +7287,8 @@ Theorem body_append_storage_bytestring_frag_full:
   type_place_target env (TopLevelNameTarget nid) = SOME (Type (ArrayT elem (Dynamic cap))) /\
   is_bytestring_type elem /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (TopLevelNameTarget nid) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7306,6 +7320,8 @@ Theorem body_append_storage_flat_copy_frag_full:
   ~is_word_type elem /\ ~is_bytestring_type elem /\
   elem = lowered_value_type cenv e /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (TopLevelNameTarget nid) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7337,6 +7353,8 @@ Theorem body_append_storage_typed_copy_frag_full:
   elem <> lowered_value_type cenv e /\
   ~tuple_memory_layout_eq elem (lowered_value_type cenv e) /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (TopLevelNameTarget nid) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7368,6 +7386,8 @@ Theorem body_append_storage_tuple_layout_frag_full:
   elem <> lowered_value_type cenv e /\
   tuple_memory_layout_eq elem (lowered_value_type cenv e) /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Append (TopLevelNameTarget nid) e) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)

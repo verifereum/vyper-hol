@@ -94,7 +94,8 @@ Proof
   drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
   `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
     fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
-  `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by simp[] >>
+  qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (NONE,id))` by simp[] >>
   drule_all augassign_immutable_load_resources >> strip_tac >>
   gvs[] >>
   `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
