@@ -2,7 +2,7 @@
 Theory bodyConstFoldFrame
 Ancestors
   constSubstCorrect vyperConstantFoldReplay vyperTypeContractStaticMaps
-  vyperTypeContract vyperState vyperAST alist finite_map pred_set list option
+  vyperTypeContract vyperTypeContractContext vyperState vyperAST alist finite_map pred_set list option
 
 Theorem constants_fold_module_key_invariant:
   !mods imms src tops acc out (P : string -> bool).

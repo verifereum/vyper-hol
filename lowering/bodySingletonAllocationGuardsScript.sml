@@ -1,8 +1,9 @@
 (* The legacy invariant allocates every assignable bare global. *)
 Theory bodySingletonAllocationGuards
 Ancestors
-  exprBodyPreProps exprSimHypsDefs loweringShapeSource bodySim vyperTypeInvariants
-  option pair
+  bodyExprPreFacts exprBodyPreProps exprSimHypsDefs loweringShapeSource bodySim
+  vyperTypeInvariants vyperAST vyperSubscriptOverlap[qualified]
+  finite_map option pair
 
 Theorem expr_sim_inv_bare_global_allocated:
   expr_sim_inv cenv cx env es /\
