@@ -2,7 +2,7 @@
 Theory createAbortFrameTrial
 Ancestors
   createAbortBlockTrial asmFrameRun asmFrameRel staticAbortFrameException
-  asmOpSim blockSimHelpers asmSem asmIR symbolResolve callTrace frameOutcome
+  asmOpSim blockSimHelpers asmSem asmIR asmWf symbolResolve callTrace frameOutcome
   vfmExecution venomExecSemantics venomCallOracleDefs venomState
   vfmConstants words list rich_list arithmetic
 
@@ -15,10 +15,8 @@ Proof
 QED
 
 Theorem create_trial_frame_request_at_cut:
-  asm_frame_prog_ok prog /\ asm_frame_rel prog data es start es /\
-  run_call es = SOME (r,final) /\ ~frame_resource_starved es r final /\
-  asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-    prog n start = AsmOK t /\ asm_block_at prog t.as_pc [AsmOp "CREATE"] /\
+  asm_frame_prog_ok prog /\ asm_frame_rel prog data es t cut_es /\
+  asm_block_at prog t.as_pc [AsmOp "CREATE"] /\
   t.as_stack = 0w::off::54w::stk /\ ~t.as_call_ctx.cc_static /\
   t.as_outcomes = oc::rest /\ s.vs_outcomes = oc::rest /\
   t.as_requests = s.vs_requests /\ k = LENGTH s.vs_requests /\
@@ -34,13 +32,13 @@ Proof
   drule_all create_trial_proxy_venom_step >> strip_tac >>
   drule_all create_trial_proxy_step >> disch_then (qspecl_then
     [`build_offset_to_pc prog`, `SND (compute_label_offsets prog)`] strip_assume_tac) >>
-  `asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-     prog (n + 1) start = AsmOK u` by
-    (irule asm_steps_compose_ok >> qexists_tac `t` >>
-     fs[create_at_pc]) >>
-  drule_all (REWRITE_RULE [asm_frame_rel_tail_nil]
-    (Q.SPEC `n + 1` asm_frame_prefix_progress_tail |> Q.SPEC `[]`)) >>
-  strip_tac >>
+  `t.as_pc < LENGTH prog /\ EL t.as_pc prog = AsmOp "CREATE"` by
+    (fs[asm_block_at_def] >> decide_tac) >>
+  `~is_data_inst (EL t.as_pc prog)` by simp[is_data_inst_def] >>
+  `call_requests cut_es <> []` by
+    (strip_tac >> fs[asm_frame_rel_def, call_requests_def]) >>
+  drule_all (cj 1 asm_frame_step) >>
+  simp[is_data_inst_def, asm_frame_step_ok_def] >> strip_tac >>
   `call_requests es = u.as_requests ++ call_requests es1` by
     fs[asm_frame_rel_def] >>
   simp[EL_APPEND_EQN]
