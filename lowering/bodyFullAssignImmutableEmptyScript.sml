@@ -112,24 +112,24 @@ QED
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
   strip_tac >>
-  `ce.ce_modules = [(NONE,tops)]` by
-    metis_tac[body_inv_contract, contract_inv_cenv_modules] >>
-  `cx_tops cx = tops` by metis_tac[body_inv_main_code, cx_tops_module] >>
   mp_tac (Q.INST [`word` |-> `0w`]
     immutableCtorWordStoreGhostTheory.immutable_ctor_word_store_ghost) >>
   impl_tac >-
     (simp[] >> rpt strip_tac >>
-     irule imm_section_dead_mstore_zero >>
      `i IN tn.t_mem` by
        (qpat_assum `tf.t_mem SUBSET tn.t_mem`
           (drule_then ACCEPT_TAC o REWRITE_RULE [SUBSET_DEF])) >>
      qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-     qpat_assum `ce.ce_modules = [(NONE,tops)]` (fn modules =>
-       qpat_assum `!i. i < lo /\ i IN tn.t_mem ==> _`
-         (qspec_then `i` (mp_tac o REWRITE_RULE
-           [MATCH_MP immSectionDeadTheory.imm_section_dead_mods_singleton modules]))) >>
-     asm_rewrite_tac[]) >>
+     Cases_on `?ts. ce.ce_modules = [(NONE,ts)]`
+     >- (qpat_x_assum `?ts. _` (qx_choose_then `ts` assume_tac) >>
+         qpat_assum `ce.ce_modules = [(NONE,ts)]`
+           (fn modules =>
+              let val dead = MATCH_MP imm_section_dead_mods_singleton modules in
+                RULE_ASSUM_TAC (REWRITE_RULE [dead]) >> REWRITE_TAC [dead]
+              end) >>
+         irule imm_section_dead_mstore_zero >> first_assum MATCH_ACCEPT_TAC) >>
+     suspend "empty_store_linked_dead") >>
   simp[]
 QED
 *)

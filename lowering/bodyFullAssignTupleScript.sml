@@ -3068,6 +3068,12 @@ Theorem body_assign_tuple_targets_word_full:
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
     ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (TupleTarget gs) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -3126,6 +3132,12 @@ Theorem body_assign_tuple_locals_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -11535,7 +11547,7 @@ Theorem tuple_assign_exact_store_entry:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\
   expr_body_pre_mods mods cenv cx env e es /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
+  body_const_cells_agree mods cx env es /\
   expr_type e = TupleT tys /\ lowered_value_type cenv e = TupleT tys /\
   assignable_type env.type_defs (TupleT tys) /\
   LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\

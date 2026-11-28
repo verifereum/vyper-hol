@@ -213,7 +213,8 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   drule_all body_inv_stmt_const_name_free >> strip_tac >>
   Cases_on `EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs`
@@ -277,7 +278,8 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   Cases_on `?id. t = NameTarget id`
   >- (gvs[] >> irule body_augassign_local_full >> metis_tac[]) >>
   Cases_on `?nsid. t = TopLevelNameTarget nsid /\

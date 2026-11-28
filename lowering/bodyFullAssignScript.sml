@@ -577,6 +577,12 @@ Theorem body_assign_local_word_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (NameTarget id)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -902,6 +908,12 @@ Theorem body_assign_local_widened_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (NameTarget id)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -1595,16 +1607,17 @@ QED
 Theorem body_assign_toplevel_word_full_framed_frame[local]:
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es /\ expr_body_pre_mods mods cenv cx env e es /\
-  get_module_code cx NONE = SOME tops /\
+  contract_inv mods exps ctx cenv cx /\
+  ALOOKUP mods src = SOME tops /\
   find_var_decl_by_name id tops = SOME (StorageVarDecl tr (expr_type e),id) /\
-  lookup_var_slot_from_layout cx tr NONE id = SOME slot /\
+  lookup_var_slot_from_layout cx tr src id = SOME slot /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\
-  cenv.ce_hashmap_info (NONE,id) = NONE /\
-  cenv.ce_module_var_type (NONE,id) = SOME (expr_type e) /\
+  cenv.ce_hashmap_info (src,id) = NONE /\
+  cenv.ce_module_var_type (src,id) = SOME (expr_type e) /\
   is_word_type (expr_type e) /\
-  stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (NONE,id))) e) sa = (ce,sb) /\
+  stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) sa = (ce,sb) /\
   stmt_env (gas_shadow_env T cenv) lctx ret_ty
-    (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (NONE,id))) e)) shadow_sa =
+    (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) shadow_sa =
       (gas_shadow_env T ce,shadow_sb) /\
   gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -1615,7 +1628,13 @@ Theorem body_assign_toplevel_word_full_framed_frame[local]:
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\ ret_pc_ok cenv sa s0 /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   ~block_is_terminated sa /\
-  gas_admissible (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (NONE,id))) e))
+  ~supported_stmt_expr_exists
+    (unallocated_bare_global_root cenv env) (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+  gas_admissible (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (stmt_res_ok lctx) es /\
   return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
@@ -1628,7 +1647,7 @@ Theorem body_assign_toplevel_word_full_framed_frame[local]:
   storage_trace_domain cx st0 es.storage_trace ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cenv.ce_modules cx st0
-    (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (NONE,id))) e)) (es,s0,G0,tn0)
+    (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
       (res = INL () ==> ~block_is_terminated sb /\ ce' = ce) /\
@@ -1690,6 +1709,12 @@ Theorem body_assign_toplevel_word_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -2283,6 +2308,12 @@ Theorem body_assign_attr_storage_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -2885,6 +2916,12 @@ Theorem body_assign_attr_local_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -3917,6 +3954,12 @@ Theorem body_assign_local_memory_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (NameTarget id)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -6038,9 +6081,12 @@ Theorem body_assign_immutable_bytes_restore[local]:
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
   FLOOKUP env.bare_globals (ce.ce_module,id) = SOME dty /\
   FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  tops = cx_tops cx /\ get_tenv cx = type_env tops /\ struct_args_unique tops /\
-  tops = pre ++ VariableDecl vis Immutable id dty slot :: post /\
-  off = compute_immutables_len (get_struct_fields (make_struct_fields_map tops)) pre /\
+  (!tops. ce.ce_modules = [(NONE,tops)] ==>
+     struct_args_unique tops /\
+     ?pre post vis slot.
+       tops = pre ++ VariableDecl vis Immutable id dty slot :: post /\
+       off = compute_immutables_len
+         (get_struct_fields (make_struct_fields_map tops)) pre) /\
   evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) dty = SOME dtv /\
   is_bytestring_type sty /\ is_bytestring_type dty /\
@@ -9021,7 +9067,7 @@ Theorem body_assign_other_empty_immutable_full[local]:
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (BaseTarget t) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -11978,15 +12024,9 @@ Theorem body_assign_nonmutating_target_rhs[local]:
   compile_expr cenv (expr_type e) e sa = (vv,sm) /\
   eval_expr cx e es = (INL tv,es1) /\ read_result cx tv es1 = (INL v,es1) /\
   ~expr_can_mutate cenv (target_to_expr bt) /\
-  cenv.ce_func_mutability = build_func_mutability (cx_tops cx) /\
-  (!vis mut nr rr fn args dflts ret body.
-    MEM (FunctionDecl vis mut nr rr fn args dflts ret body) (cx_tops cx) ==>
-    function_mutability_ok [(NONE,cx_tops cx)] vis mut nr dflts body) /\
-  get_module_code cx NONE = SOME (cx_tops cx) /\
-  EVERY (\c. FST c = NONE /\ supported_program (cx_tops cx) /\
-             IS_SOME (supported_function_decl (cx_tops cx) c Internal))
-    (int_calls_target bt) /\
-  target_indices_pre cenv cx env bt /\ expr_sim_inv_mods mods cenv cx env es1 /\ eval_base_place cx bt es1 = (INL (PlaceR p),ee) /\
+  EVERY (source_body_call_supported cx) (int_calls_target bt) /\
+  target_indices_pre_mods mods cenv cx env bt /\
+  expr_sim_inv_mods mods cenv cx env es1 /\ eval_base_place cx bt es1 = (INL (PlaceR p),ee) /\
   compile_get_target_ptr compile_expr cenv bt sm = (r,sb) /\
   unwrap_value cenv vv sb = (op,sc) /\
   fn_has_code sb sc func /\ fn_inst_ids_distinct func /\
@@ -12220,7 +12260,7 @@ Theorem body_assign_other_immutable_word_write_full[local]:
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (BaseTarget t) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+    body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
@@ -12261,10 +12301,10 @@ Theorem body_assign_other_immutable_word_write_full[local]:
     !src id ity off vv op st0 sa sm su sb shadow_sa shadow_su shadow_sb
         s0 G0 tn0 marks v ee z G tn.
       is_word_type ity /\
-      t = TopLevelNameTarget (src,id) /\ src = NONE /\ src = cenv.ce_module /\
+      t = TopLevelNameTarget (src,id) /\ src = cenv.ce_module /\
       cx.in_deploy /\ cenv.ce_is_ctor /\
-      supported_immutable_type tops (src,id) = SOME ity /\
-      ~cx_const_name cx (src,id) /\
+      supported_immutable_type tops (NONE,id) = SOME ity /\
+      ~cx_const_name_mods mods (src,id) /\
       assignable_type env.type_defs (expr_type e) /\
       type_widens_to env.type_defs (expr_type e) ity /\
       FLOOKUP env.bare_globals (src,id) = SOME ity /\
@@ -13630,6 +13670,24 @@ Proof
     (rpt strip_tac >>
      qpat_assum `!i. ~(_ /\ _) ==> (i IN tn_exit.t_mem <=> _)`
        (qspec_then `i` (drule_then mp_tac)) >> simp[]) >>
+  `!ts. ce.ce_modules = [(NONE,ts)] ==>
+     struct_args_unique ts /\
+     ?pre post vis slot.
+       ts = pre ++ VariableDecl vis Immutable id dty slot :: post /\
+       off = compute_immutables_len
+         (get_struct_fields (make_struct_fields_map ts)) pre` by
+    (gen_tac >> disch_tac >>
+     `get_module_code cx NONE = SOME ts` by
+       (qpat_assum `expr_sim_inv_mods mods ce cx env es`
+          (mp_tac o Q.SPEC `NONE` o el 5 o CONJUNCTS o
+           REWRITE_RULE [bare_globals_layout_def] o last o CONJUNCTS o
+           REWRITE_RULE [expr_sim_inv_mods_def]) >>
+        simp[ALOOKUP_def]) >>
+     `ts = tops` by metis_tac[cx_tops_module] >>
+     qpat_x_assum `ts = tops` SUBST_ALL_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`pre`,`post`,`vis`,`slot`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`n` |-> `1 + word_size len`, `t` |-> `t_exit`,
     `Gf` |-> `G_exit`, `tnf` |-> `tn_exit`, `marks` |-> `[]`]
     body_assign_immutable_bytes_restore) >>
@@ -13807,9 +13865,10 @@ Theorem body_assign_immutable_memory_joint[local]:
   FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ity /\
   FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
   ce.ce_module_var_type (ce.ce_module,id) = SOME ity /\
-  tops = cx_tops cx /\ get_tenv cx = type_env tops /\
-  tops = pre ++ VariableDecl vis Immutable id ity slot :: post /\
-  off = compute_immutables_len (get_struct_fields (make_struct_fields_map tops)) pre /\
+  ALOOKUP mods ce.ce_module = SOME (pre ++ VariableDecl vis Immutable id ity slot :: post) /\
+  (if mods = [(NONE,pre ++ VariableDecl vis Immutable id ity slot :: post)] then
+     off = compute_immutables_len (get_struct_fields (make_struct_fields_map_mods mods)) pre
+   else slot = SOME off) /\
   evaluate_type (get_tenv cx) ity = SOME itv /\
   evaluate_type (get_tenv cx) sty = SOME stv /\
   ~is_word_type ity /\ ~is_word_type sty /\ type_widens_to (get_tenv cx) sty ity /\
@@ -14756,10 +14815,11 @@ Proof
 QED
 
 Theorem body_assign_other_snapshot_equal_slots_write_full[local]:
-  body_inv tops ctx cenv cx /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   type_place_target env t = SOME (Type ty) /\
-  target_pre cenv cx env t mid /\
+  target_pre_mods mods cenv cx env t mid /\
   ty = lowered_value_type cenv e /\ ~is_word_type (lowered_value_type cenv e) /\
   (case FST (SND r) of
      SOME loc => compile_assign_value cenv (FST r) loc op
@@ -14804,8 +14864,8 @@ Theorem body_assign_other_snapshot_equal_slots_write_full[local]:
   (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off, sz) /\ aid < sa.cs_next_id /\
     (!n b sz'. local_region cenv es.scopes s0 n b sz' ==> off + sz <= b \/ b + sz' <= off) /\
     off <= i /\ i < off + sz /\ i IN tnz.t_mem ==> i IN tn0.t_mem) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (write_place cx (StoragePlace tr k dtv) v) (ee,z,Gz,tnz)
     (\H res ef G tn t. ?ce.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
       (res = INL () ==> ~block_is_terminated sb /\ ce = cenv) /\
@@ -19290,6 +19350,12 @@ Theorem body_assign_other_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget t) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget t) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -19405,6 +19471,12 @@ Theorem body_assign_toplevel_copy_full:
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
     stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    ~supported_stmt_expr_exists
+      (unallocated_bare_global_root cenv env) (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
