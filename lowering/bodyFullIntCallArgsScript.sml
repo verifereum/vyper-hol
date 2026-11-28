@@ -1869,8 +1869,8 @@ QED
 *)
 Theorem intcall_args_defaults_inv[local]:
   expr_sim_inv_mods mods ce cx env st ==>
-  expr_sim_inv_mods mods (cenv_without_defaults ce name)
-    (cx with stk updated_by CONS (NONE,name)) (env with current_src := NONE) st
+  expr_sim_inv_mods mods (cenv_without_defaults (ce with ce_module := src) (nsid_to_string (src,name)))
+    (cx with stk updated_by CONS (src,name)) (env with current_src := src) st
 Proof
   cheat
 QED

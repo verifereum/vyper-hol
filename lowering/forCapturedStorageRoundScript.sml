@@ -1,5 +1,6 @@
 Theory forCapturedStorageRound
 Ancestors
+  vyperSubscriptOverlap[qualified]
   bodyInvSplit[qualified] bodyFullPostsMods[qualified]
   bodyFullPredsMods[qualified]
   forCapturedStorageLive bodyFullForStorage bodyFullPreds bodyFullForFrame
@@ -326,7 +327,14 @@ Theorem for_captured_storage_round_from_head:
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
   id NOTIN FDOM env.var_types /\ type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
-  stmts_exprs_ok bc stmts /\ call_evaluation_safe cx (int_calls_stmts stmts) /\
+  stmts_exprs_ok bc stmts /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc (extend_local env id typ F)) stmts /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts stmts) /\
+         IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
+  call_evaluation_safe cx (int_calls_stmts stmts) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = (bc1,sb1) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts) shadow_sb0 = (gas_shadow_env T bc1,shadow_sb1) /\

@@ -1534,7 +1534,7 @@ Theorem compile_return_word_int_frag_full_taint:
    ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
      ~cx.txn.is_static) /\
    is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
-   expr_sim_inv cenv cx env es /\
+   expr_sim_inv_mods mods cenv cx env es /\
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
@@ -1592,7 +1592,8 @@ Proof
               imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i)` >>
   conj_tac >- simp[] >>
   irule compile_return_word_int_frag_full_taint >> simp[] >>
-  qexists_tac `env` >> simp[]
+  qexistsl_tac [`env`, `[(NONE,cx_tops cx)]`] >>
+  fs[exprSimHypsDefsTheory.expr_sim_inv_split_def]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body

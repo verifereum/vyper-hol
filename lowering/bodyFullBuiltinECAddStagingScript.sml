@@ -11,7 +11,7 @@ Theorem ecadd_staging_full:
   expr_type e2 = (if bt = ECAdd then a else BaseT (UintT 256)) /\
   body_exprs_full_ok_mods mods exps cx [e1;e2] /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
+  body_const_cells_agree mods cx env es /\
   expr_body_pre_mods mods cenv cx env (Builtin a bt [e1;e2]) es /\
   compile_expr cenv ty (Builtin a bt [e1;e2]) sa = (vv,sb) /\
   compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr (Builtin a bt [e1;e2]))

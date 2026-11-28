@@ -69,7 +69,7 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_assum `!fn. fn_has_code shadow_sa shadow_sb fn ==> _` (qspec_then `shadow_func` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  drule_all_then (qspec_then `PG` assume_tac) bool_chain_full_head >>
+  drule_all_then (qspec_then `PG` assume_tac) bool_chain_full_head_singleton >>
   irule gas_outcome_full_zero_suffix >>
   qexists_tac `\H res ee G1 tn1 u. ?b. res = INL (BoolV b) /\
     expr_post H ctx func cenv cx root es0 sa0 sc s0 ee (BoolV b) op u /\

@@ -144,11 +144,10 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   `struct_args_unique tops` by
-    (drule_then assume_tac body_inv_contract >>
-     drule_then assume_tac contract_inv_singleton_source_modules >>
-     metis_tac[]) >>
+    metis_tac[bodyInvSplitTheory.module_body_inv_def] >>
   Cases_on `?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
                     is_word_type ty`
   >- (gvs[] >> irule body_assign_local_word_full >> metis_tac[]) >>
@@ -198,13 +197,13 @@ QED
 *)
 Theorem body_assign_case_full:
   !cx t e.
-    (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+    (!src tops. ALOOKUP mods src = SOME tops ==>
             struct_args_unique tops) /\
     (!s'' pv t' s'3' v t''.
        eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok_mods [(NONE,tops)] [] cx t) /\
-    body_expr_full_ok_mods [(NONE,tops)] [] cx e ==>
-    body_stmt_full_ok_mods [(NONE,tops)] [] cx (Assign (BaseTarget t) e)
+       body_base_target_full_ok_mods mods exps cx t) /\
+    body_expr_full_ok_mods mods exps cx e ==>
+    body_stmt_full_ok_mods mods exps cx (Assign (BaseTarget t) e)
 Proof
   cheat
 QED
@@ -864,8 +863,9 @@ QED
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
-  rw[body_stmt_full_ok_def] >>
-  irule compile_log_frag_full >> metis_tac[]
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  irule compile_log_frag_full >> metis_tac[bodyInvSplitTheory.module_body_inv_def]
 QED
 *)
 Theorem body_log_case_full:
