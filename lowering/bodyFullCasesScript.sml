@@ -40,9 +40,7 @@ Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallS
   vyperAST vyperInterpreter vyperState vyperValue list
   selfdestructHalt bodyFullHashKeccakFixed gasOutcomeFullCompose gasExemptOrigin
   exprOperandVar exprCallbackContracts builtinSystem emitHelper allocLimits exprLowering exprLoweringProps gasShadowState compileEnv fragExec fragGasEmitCtrl vfmSameFrame ptrSafeRun ptrDiscipline gasEvents gasCount memSafeRun instMemFrontier venomExecSemantics venomInst venomState unitTransformDefs contextCodegenRel codegenRel bodyPtrDefs rich_list
-  bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
-  bodyFullBopOperandEntry[qualified] gasExemptCertMods[qualified]
-  gasExemptOriginMods[qualified] stateRelProj[qualified]
+  bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified] bodyFullAssignLocalLayout bodyFullBopOperandEntry[qualified] gasExemptCertMods[qualified] gasExemptOriginMods[qualified] stateRelProj[qualified]
 Libs
   pairLib
 
@@ -143,62 +141,7 @@ Proof
   ACCEPT_TAC bodyFullCtrlCasesTheory.assert_unreachable_stmt_full_ok
 QED
 
-(* Admitted: the joint twin of body_assign_case_ptr_at (bodyPtrAssignCases). *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  `struct_args_unique tops` by
-    metis_tac[bodyInvSplitTheory.module_body_inv_def] >>
-  Cases_on `?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
-                    is_word_type ty`
-  >- (gvs[] >> irule body_assign_local_word_full >> metis_tac[]) >>
-  Cases_on `?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
-                    ~is_word_type ty /\
-                    (expr_type e = ty \/ lowered_value_type cenv e = ty \/
-                     is_bytestring_type ty \/
-                     has_length_word (expr_type e) /\ is_empty_value_expr e)`
-  >- (`!id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty ==>
-              0 < type_memory_bytes cenv ty` by
-        (rpt strip_tac >> gvs[] >>
-         metis_tac[exprSimAggregateLayoutTheory.assign_local_memory_bytes_pos]) >>
-      Cases_on `(lowered_value_type cenv e = expr_type e \/
-     is_bytestring_type (expr_type e) /\
-     is_bytestring_type (lowered_value_type cenv e) /\
-     arg_type_fits (lowered_value_type cenv e) (expr_type e))`
-      >- (gvs[] >> irule body_assign_local_memory_full >> metis_tac[]) >>
-      gvs[] >> irule body_assign_local_widened_full >> metis_tac[]) >>
-  Cases_on `?nsid mut ty slot.
-              t = TopLevelNameTarget nsid /\
-              supported_variable_decl tops nsid = SOME (Private, mut, ty, SOME slot) /\
-              (mut = Storage \/ mut = Transient) /\
-              ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-              ~is_bytestring_type ty /\
-              0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-              lowered_value_type cenv e = expr_type e`
-  >- (gvs[] >> irule body_assign_toplevel_copy_full >> metis_tac[]) >>
-  Cases_on `?nsid dty. t = TopLevelNameTarget nsid /\
-                       supported_scalar_target tops nsid /\
-                       FLOOKUP env.bare_global_assignable nsid = NONE /\
-                       type_place_target env t = SOME (Type dty) /\ is_word_type dty`
-  >- (gvs[] >> irule body_assign_toplevel_word_full >> metis_tac[]) >>
-  Cases_on `?id fld sid fty.
-              t = AttributeTarget (NameTarget id) fld /\
-              FLOOKUP env.var_types id = SOME (StructT sid) /\
-              attribute_type env.type_defs (StructT sid) fld = SOME fty /\
-              is_word_type fty`
-  >- (gvs[] >> irule body_assign_attr_local_full >> metis_tac[]) >>
-  Cases_on `?nsid fld fty.
-              t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-              supported_storage_field_write tops nsid fld /\
-              type_place_target env t = SOME (Type fty) /\ is_word_type fty`
-  >- (gvs[] >> irule body_assign_attr_storage_full >> metis_tac[]) >>
-  irule body_assign_other_full >> simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`bindings`, `env`, `env'`, `tops`] >> gvs[]
-QED
-*)
+(* The joint twin of body_assign_case_ptr_at (bodyPtrAssignCases). *)
 Theorem body_assign_case_full:
   !cx t e.
     (!src tops. ALOOKUP mods src = SOME tops ==>
@@ -209,7 +152,59 @@ Theorem body_assign_case_full:
     body_expr_full_ok_mods mods exps cx e ==>
     body_stmt_full_ok_mods mods exps cx (Assign (BaseTarget t) e)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  `struct_args_unique tops` by
+    (qpat_assum `!s ts. ALOOKUP mods s = SOME ts ==> _` irule >>
+     qexists_tac `cenv.ce_module` >>
+     fs[bodyInvSplitTheory.module_body_inv_def]) >>
+  Cases_on `?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
+                    is_word_type ty`
+  >- (qpat_x_assum `?id ty. _` strip_assume_tac >>
+      qpat_x_assum `t = NameTarget _` SUBST_ALL_TAC >>
+      irule body_assign_local_word_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
+                    ~is_word_type ty /\
+                    (expr_type e = ty \/ lowered_value_type cenv e = ty \/
+                     is_bytestring_type ty \/
+                     has_length_word (expr_type e) /\ is_empty_value_expr e)`
+  >- (qpat_x_assum `?id ty. _`
+        (qx_choosel_then [`id`,`ty`] (map_every assume_tac o CONJUNCTS)) >>
+      qpat_x_assum `t = NameTarget _` SUBST_ALL_TAC >>
+      `0 < type_memory_bytes cenv ty` by
+        (irule assign_local_memory_bytes_pos_mods >>
+         rpt (CHANGED_TAC (first_assum (irule_at Any)))) >>
+      Cases_on `lowered_value_type cenv e = expr_type e \/
+                is_bytestring_type (expr_type e) /\
+                is_bytestring_type (lowered_value_type cenv e) /\
+                arg_type_fits (lowered_value_type cenv e) (expr_type e)`
+      >- (SUBGOAL_THEN
+            ``lowered_value_type cenv e = ty \/ is_bytestring_type ty \/
+              has_length_word (expr_type e) /\ is_empty_value_expr e`` ASSUME_TAC
+          >- metis_tac[] >>
+          irule body_assign_local_memory_full >>
+          rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      irule body_assign_local_widened_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?id fld sid fty.
+              t = AttributeTarget (NameTarget id) fld /\
+              FLOOKUP env.var_types id = SOME (StructT sid) /\
+              attribute_type env.type_defs (StructT sid) fld = SOME fty /\
+              is_word_type fty`
+  >- (qpat_x_assum `?id fld sid fty. _` strip_assume_tac >>
+      qpat_x_assum `t = AttributeTarget _ _` SUBST_ALL_TAC >>
+      irule body_assign_attr_local_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule body_assign_nonlocal_linked_full >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* Combine expression evaluation with assignment to a tuple target. *)
