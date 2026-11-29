@@ -103,36 +103,6 @@ QED
 (* Retagging a memory pointer changes its copy layout, but it does not
    change how unwrap reaches its source bytes. Other locations keep their
    original tag. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `well_typed_expr env e /\
-   (!id t. FLOOKUP env.var_types id = SOME t ==>
-     ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz))` by
-    fs[expr_body_pre_def, expr_sim_inv_def] >>
-  `vv_type vv = expr_type e \/ vv_type vv = lowered_value_type cenv e` by
-    (`reason_uniform_shape compile_expr cenv (expr_type e) e` by
-       metis_tac[compile_expr_reason_uniform] >>
-     qpat_x_assum `reason_uniform_shape _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [reason_uniform_shape_def]) >>
-     qpat_x_assum `!sa vv sb. _ ==> reason_result_shape _ _ _`
-       (drule_then assume_tac) >>
-     Cases_on `vv` >> gvs[reason_result_shape_def, vv_type_def]) >>
-  `is_word_type (lowered_value_type cenv e) <=> is_word_type (expr_type e)` by
-    metis_tac[expr_body_pre_lowered_fits, arg_type_fits_word_type] >>
-  `is_word_type (vv_type vv) <=> is_word_type (expr_type e)` by metis_tac[] >>
-  namedCases_on `vv` ["tag op", "tag p"] >>
-  fs[ext_call_arg_value_def, vv_type_def] >>
-  Cases_on `p.ptr_location = LocMemory`
-  >- simp[compile_materialize_vv_def, unwrap_value_def] >>
-  `lowered_value_type cenv e = expr_type e` by
-    (MATCH_MP_TAC (Q.INST [`ty` |-> `expr_type e`, `t` |-> `tag`,
-        `sa` |-> `sa`, `sm` |-> `sm`, `p` |-> `p`]
-       compile_nonmemory_lowered_value_type) >> simp[]) >>
-  gvs[compile_materialize_vv_def, unwrap_value_def]
-QED
-*)
 Theorem extcall_operand_materialize_retag:
   expr_body_pre_mods mods cenv cx env e es /\
   compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
@@ -143,7 +113,30 @@ Theorem extcall_operand_materialize_retag:
      (ext_call_arg_value (lowered_value_type cenv e) vv) =
    compile_materialize_vv cenv (lowered_value_type cenv e) vv)
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  `!id t. FLOOKUP env.var_types id = SOME t ==>
+     ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)` by
+    (rpt strip_tac >> drule_all targetPlaceSimTheory.expr_sim_inv_local_mods >> simp[]) >>
+  `vv_type vv = expr_type e \/ vv_type vv = lowered_value_type cenv e` by
+    (`reason_uniform_shape compile_expr cenv (expr_type e) e` by
+       metis_tac[compile_expr_reason_uniform] >>
+     qpat_x_assum `reason_uniform_shape _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [reason_uniform_shape_def]) >>
+     qpat_x_assum `!sa vv sb. _ ==> reason_result_shape _ _ _`
+       (drule_then assume_tac) >>
+     Cases_on `vv` >> gvs[reason_result_shape_def, vv_type_def]) >>
+  `is_word_type (lowered_value_type cenv e) <=> is_word_type (expr_type e)` by
+    (irule arg_type_fits_word_type >> drule_all copy_lowered_fits_mods >> simp[]) >>
+  `is_word_type (vv_type vv) <=> is_word_type (expr_type e)` by metis_tac[] >>
+  namedCases_on `vv` ["tag op", "tag p"] >>
+  fs[ext_call_arg_value_def, vv_type_def] >>
+  Cases_on `p.ptr_location = LocMemory`
+  >- simp[compile_materialize_vv_def, unwrap_value_def] >>
+  `lowered_value_type cenv e = expr_type e` by
+    (drule_all compile_nonmemory_lowered_value_type >> simp[]) >>
+  gvs[compile_materialize_vv_def, unwrap_value_def]
 QED
 
 Theorem snapshot_bytes_ptr_retag[local]:
