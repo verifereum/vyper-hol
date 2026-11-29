@@ -8,38 +8,8 @@ Ancestors
   bodySimStmtFacts bodyCopyReadPhysicalTypeMods exprBodyPreProps
   vyperTypeEvalCaseProofs vyperTypeExprSoundness loweringPosts
   exprSimAbiDecodeCompose bodyAnnAssignRhsTypingMods
+  bodyLiteralWordOperandPre[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!tail. _` (qspec_then `[]` assume_tac) >>
-  fs[] >>
-  `expr_body_pre cenv cx env e1 es` by
-    (irule expr_body_pre_builtin_arg >>
-     conj_tac >- fs[expr_body_pre_def] >>
-     qexistsl [`ann`, `[e1;e2]`, `Bop bop`, `es`] >> simp[]) >>
-  `expr_body_pre cenv cx env e1
-      (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by simp[] >>
-  `expr_sim_inv cenv cx env (mid with gas_obs := [])` by
-    metis_tac[expr_body_pre_eval] >>
-  conj_tac
-  >- (`well_typed_expr env e1` by fs[expr_body_pre_def] >>
-      `body_const_cells_agree mods cx env (mid with gas_obs := [])`
-        suffices_by simp[] >>
-      irule body_const_cells_agree_expr_read >>
-      goal_assum (drule_at (Pat `bind (eval_expr _ _) _ _ = _`)) >> simp[]) >>
-  conj_tac
-  >- (fs[body_exprs_full_ok_def] >>
-      drule (REWRITE_RULE [ETA_AX] eval_expr_read_INL) >>
-      strip_tac >> metis_tac[]) >>
-  conj_tac
-  >- (irule expr_body_pre_builtin_arg >>
-      conj_tac >- gvs[] >>
-      qexistsl [`ann`, `[e1;e2]`, `Bop bop`, `es`] >> simp[]) >>
-  drule (REWRITE_RULE [ETA_AX] bop_value_scopes_dom) >> simp[]
-QED
-*)
 Theorem rest_word_full_second_entry:
   expr_body_pre_mods mods' cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
   body_const_cells_agree mods cx env es /\
@@ -52,7 +22,37 @@ Theorem rest_word_full_second_entry:
   expr_body_pre_mods mods' cenv cx env e2 (mid with gas_obs := []) /\
   MAP FDOM es.scopes = MAP FDOM mid.scopes
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!tail. bind _ _ _ = _`
+    (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
+  `expr_sim_inv_mods mods' cenv cx env es` by
+    metis_tac[expr_body_pre_mods_inv] >>
+  `expr_body_pre_mods mods' cenv cx env e1
+     (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by
+    (simp[abi_decode_pre_mods_gas_obs] >>
+     irule bodyLiteralWordOperandPreTheory.expr_body_pre_mods_builtin_arg >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ (Bop _) _) _`
+       (irule_at Any) >> simp[]) >>
+  drule (REWRITE_RULE [ETA_AX] eval_expr_read_INL) >>
+  disch_then (qx_choose_then `tv` (qx_choose_then `st` strip_assume_tac)) >>
+  `st = mid with gas_obs := []` by metis_tac[read_result_state] >>
+  qpat_x_assum `st = _` SUBST_ALL_TAC >>
+  conj_tac
+  >- (`well_typed_expr env e1` by metis_tac[expr_body_pre_mods_well_typed] >>
+      `body_const_cells_agree mods cx env (mid with gas_obs := [])`
+        suffices_by simp[] >>
+      irule body_const_cells_agree_expr >>
+      qpat_assum `eval_expr cx e1 _ = _` (irule_at Any) >> simp[]) >>
+  conj_tac
+  >- (fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
+      first_x_assum irule >> metis_tac[]) >>
+  conj_tac
+  >- (`expr_sim_inv_mods mods' cenv cx env (mid with gas_obs := [])` by
+        (drule_all (REWRITE_RULE [ETA_AX] expr_body_pre_eval_mods) >> simp[]) >>
+      irule bodyLiteralWordOperandPreTheory.expr_body_pre_mods_builtin_arg >>
+      qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ (Bop _) _) _`
+        (irule_at Any) >> simp[]) >>
+  drule (REWRITE_RULE [ETA_AX] bop_value_scopes_dom) >> simp[]
 QED
 
 Theorem rest_word_full_array_read:

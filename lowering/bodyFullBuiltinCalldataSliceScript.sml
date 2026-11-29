@@ -444,30 +444,6 @@ QED
 
 Finalise calldata_slice_vv_sim_full
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Builtin ann (CalldataSlice n) args) es` by
-    (irule calldata_slice_vv_sim_full >> simp[] >>
-     qexistsl_tac [`env`, `tops`] >> simp[]) >>
-  irule bodyFullOfVVTheory.expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (Builtin _ (CalldataSlice _) _) _`
-    (mp_tac o MATCH_MP exprSimHypsTheory.expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >>
-  disch_then (qx_choose_then `rty` assume_tac) >>
-  qexists_tac `rty` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (Builtin ann (CalldataSlice n) args)
-      (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem calldata_slice_expr_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann n args es.
     (builtin_args_length_ok (CalldataSlice n) (LENGTH args) ==>
@@ -480,5 +456,50 @@ Theorem calldata_slice_expr_sim_full:
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (CalldataSlice n) args) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Builtin ann (CalldataSlice n) args) es` by
+    (irule calldata_slice_vv_sim_full >> simp[] >>
+     qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[]) >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  disch_then (strip_assume_tac o MATCH_MP calldata_slice_typing) >> gvs[] >>
+  qabbrev_tac `slice = Builtin (BaseT (BytesT (Dynamic m))) (CalldataSlice n) [e]` >>
+  `alloc_limits_expr cenv slice` by fs[expr_body_pre_mods_def] >>
+  `type_memory_bytes cenv (BaseT (BytesT (Dynamic m))) =
+       32 + 32 * word_size m` by
+    simp_tac bool_ss [type_memory_bytes_def,vfmConstantsTheory.word_size_def,MULT_COMM] >>
+  `32 + 32 * word_size m < 2 ** 64` by
+    (drule alloc_limits_expr_type_alloc_ok >>
+     simp[Abbr `slice`,expr_type_def,allocLimitsTheory.type_alloc_ok_def,is_word_type_def]) >>
+  `expr_type slice = BaseT (BytesT (Dynamic m))` by simp[Abbr `slice`,expr_type_def] >>
+  `post_value_type cenv slice = BaseT (BytesT (Dynamic m))` by simp[Abbr `slice`,expr_type_def] >>
+  `evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic m))) =
+       SOME (BaseTV (BytesT (Dynamic m)))` by
+    (simp[evaluate_type_def,type_slot_size_def,dimword_def] >>
+     qpat_assum `32 + 32 * word_size m < 2 ** 64` mp_tac >>
+     simp[NoAsms] >> decide_tac) >>
+  `!rt. evaluate_type (get_tenv cx) (post_value_type cenv slice) = SOME rt /\
+        ~is_word_type (post_value_type cenv slice) ==>
+        type_memory_bytes cenv (post_value_type cenv slice) = type_memory_size rt /\
+        type_memory_size rt < 2 ** 64` by
+    (simp[valueEncodingTheory.type_memory_size_def] >>
+     qpat_assum `32 + 32 * word_size m < 2 ** 64` mp_tac >>
+     simp[NoAsms] >> decide_tac) >>
+  `!gs tv ee v. eval_expr cx slice (es with gas_obs := gs) = (INL tv,ee) /\
+      read_result cx tv ee = (INL v,ee) ==>
+      value_has_type (BaseTV (BytesT (Dynamic m))) v` by
+    (rpt gen_tac >> strip_tac >>
+     `bind (eval_expr cx slice) (read_result cx) (es with gas_obs := gs) = (INL v,ee)` by
+       simp[bind_def] >>
+     drule_all linked_forced_expr_type_sound >> simp[]) >>
+  `evaluate_type (get_tenv cx) (post_value_type cenv slice) =
+       SOME (BaseTV (BytesT (Dynamic m)))` by simp[] >>
+  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_buffer >>
+  disch_then (qspec_then `BaseTV (BytesT (Dynamic m))`
+    (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  irule gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >> simp[] >>
+  rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
