@@ -3936,72 +3936,6 @@ QED
 Finalise append_aggregate_input[local]
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all_then (strip_assume_tac o CONJUNCT2) targetPlaceSimTheory.expr_sim_inv_local >>
-  `cenv.ce_var_type id = SOME (ArrayT elem (Dynamic cap))` by fs[expr_sim_inv_def] >>
-  `entry.assignable` by
-    (fs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-      vyperTypeInvariantsTheory.env_scopes_consistent_def, vyperTypeSystemTheory.target_mutable_def] >>
-     qpat_assum `!id. FLOOKUP env.var_assignable id = SOME T ==>
-        ?en. lookup_scopes id es.scopes = SOME en /\ en.assignable`
-       (qspec_then `id` (drule_then (qx_choose_then `en` strip_assume_tac))) >> gvs[]) >>
-  `value_has_type entry.type entry.value` by
-    (irule vyperTypeStatePreservationTheory.lookup_scopes_state_well_typed_value_has_type >>
-     qexistsl_tac [`id`,`es`] >> fs[expr_sim_inv_def]) >>
-  `evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME entry.type` by
-    (qpat_assum `!en. lookup_scopes id es.scopes = SOME en ==>
-       evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME en.type`
-       (qspec_then `entry` (drule_then ACCEPT_TAC))) >>
-  drule_then (qx_choose_then `tv` strip_assume_tac)
-    vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
-  `0 < type_slot_size tv` by
-    (Cases_on `0 < type_slot_size tv` >> simp[] >>
-     qpat_assum `evaluate_type _ (ArrayT elem _) = SOME entry.type`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [evaluate_type_def]) >>
-     simp[LET_THM]) >>
-  `0 < type_memory_size tv` by metis_tac[cj 1 valueEncodingPropsTheory.type_memory_size_pos] >>
-  `?vs. entry.value = ArrayV (DynArrayV vs)` by
-    (qpat_x_assum `value_has_type entry.type entry.value` mp_tac >> simp[] >>
-     Cases_on `entry.value` >> simp[vyperTypingTheory.value_has_type_def] >>
-     rename1 `ArrayV av` >> Cases_on `av` >> simp[vyperTypingTheory.value_has_type_def]) >>
-  drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> strip_tac >>
-  `?bp. lookup_var p s = SOME bp /\ w2n bp+sz <= s.vs_alloca_next /\
-        32+cap*type_memory_size tv <= sz` by
-    (qpat_assum `local_ptrs_rel _ _ _ _`
-       (qspecl_then [`id`,`entry`,`p`,`sz`] mp_tac o CONJUNCT1 o
-        REWRITE_RULE [local_ptrs_rel_def]) >>
-     simp[valueEncodingTheory.type_memory_size_def] >> strip_tac >>
-     qexists_tac `w` >> simp[]) >>
-  `local_region cenv es.scopes s id (w2n bp) sz` by simp[local_region_def] >>
-  `0 < sz` by decide_tac >>
-  `lo <= w2n bp` by
-    (irule bodyFullMemoryFramesTheory.body_full_local_region_lower_bound >>
-     goal_assum (drule_at Any) >>
-     qexistsl_tac [`D`,`H`,`cenv`,`ctx`,`cx`,`env`,`es`,`es`,`func`,`id`,`s`,`cx_tops cx`] >> simp[]) >>
-  `ptr_covers G tn p s sz /\
-   !mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-     val_in_memory entry.type entry.value (w2n bp) mem` by
-    (qpat_assum `ghost_inv_at D lo d cenv cx es G tn s`
-       (mp_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-     disch_then (mp_tac o CONJUNCT1) >>
-     disch_then (qspecl_then [`id`,`entry`,`p`,`sz`] mp_tac) >> simp[]) >>
-  qexistsl_tac [`entry`,`bp`,`tv`,`vs`] >>
-  fs[read_memory_path_def, evaluate_subscripts_def, subscripts_type_def] >>
-  conj_tac >- (pure_rewrite_tac[loweringPostsTheory.place_ptr_rel_def] >>
-    qexistsl_tac [`p`,`sz`,`bp`,`ArrayT elem (Dynamic cap)`,
-      `ArrayTV tv (Dynamic cap)`,`0`,`ArrayTV tv (Dynamic cap)`,`ArrayT elem (Dynamic cap)`] >>
-    simp[mem_path_offset_def, wordsTheory.WORD_ADD_0]) >>
-  conj_tac >- (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
-    qexists_tac `sz` >> simp[arithmeticTheory.ADD_COMM]) >>
-  qpat_assum `entry.type = ArrayTV tv (Dynamic cap)` (fn ty =>
-    qpat_assum `entry.value = ArrayV (DynArrayV vs)` (fn value =>
-      qpat_assum `!mem. mem_agree_outside _ _ mem ==> val_in_memory entry.type entry.value _ mem`
-        (ACCEPT_TAC o PURE_REWRITE_RULE [ty,value])))
-QED
-*)
 Theorem append_memory_local_inputs[local]:
   expr_sim_inv_mods mods cenv cx env es /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -4026,7 +3960,72 @@ Theorem append_memory_local_inputs[local]:
     (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
       val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n bp) mem)
 Proof
-  cheat
+  strip_tac >>
+  drule_all_then (strip_assume_tac o CONJUNCT2) targetPlaceSimTheory.expr_sim_inv_local_mods >>
+  `cenv.ce_var_type id = SOME (ArrayT elem (Dynamic cap))` by fs[expr_sim_inv_mods_def] >>
+  `entry.assignable` by
+    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     simp[vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_scopes_consistent_def] >>
+     fs[vyperTypeSystemTheory.target_mutable_def] >> strip_tac >>
+     qpat_assum `!i. FLOOKUP env.var_assignable i = SOME T ==> _`
+       (qspec_then `id` (drule_then strip_assume_tac)) >> gvs[]) >>
+  `value_has_type entry.type entry.value` by
+    (irule vyperTypeStatePreservationTheory.lookup_scopes_state_well_typed_value_has_type >>
+     qexistsl_tac [`id`,`es`] >> fs[expr_sim_inv_mods_def]) >>
+  `evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME entry.type` by
+    (first_x_assum irule >> simp[]) >>
+  drule_then (qx_choose_then `tv` strip_assume_tac)
+    vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
+  `0 < type_slot_size tv` by
+    (Cases_on `0 < type_slot_size tv` >> simp[] >>
+     qpat_assum `evaluate_type _ (ArrayT elem _) = SOME entry.type`
+       (mp_tac o PURE_ONCE_REWRITE_RULE [evaluate_type_def]) >>
+     simp[LET_THM]) >>
+  `0 < type_memory_size tv` by metis_tac[cj 1 valueEncodingPropsTheory.type_memory_size_pos] >>
+  `?vs. entry.value = ArrayV (DynArrayV vs)` by
+    (Cases_on `entry.value` >> gvs[vyperTypingTheory.value_has_type_def] >>
+     rename1 `entry.value = ArrayV av` >> Cases_on `av` >>
+     gvs[vyperTypingTheory.value_has_type_def]) >>
+  drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> strip_tac >>
+  `?bp. lookup_var p s = SOME bp /\ w2n bp+sz <= s.vs_alloca_next /\
+        32+cap*type_memory_size tv <= sz` by
+    (qpat_assum `local_ptrs_rel _ _ _ _`
+       (qspecl_then [`id`,`entry`,`p`,`sz`] mp_tac o CONJUNCT1 o
+        REWRITE_RULE [local_ptrs_rel_def]) >>
+     simp[valueEncodingTheory.type_memory_size_def] >> strip_tac >>
+     qexists_tac `w` >> simp[]) >>
+  `local_region cenv es.scopes s id (w2n bp) sz` by simp[local_region_def] >>
+  `0 < sz` by decide_tac >>
+  `lo <= w2n bp` by
+    (`dead_lo_ok_mods H D lo cenv cx` by
+       fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,dead_lo_ok_def] >>
+     `immutable_decl_sep_mods cenv cx es.scopes s.vs_vars s.vs_allocas s.vs_alloca_next` by
+       (rw[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
+        `immutable_alloca_sep func (cenv with ce_module := src) cx es s` by
+          (irule placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source >>
+           simp[] >> qexistsl_tac [`H`,`ctx`] >> simp[]) >>
+        fs[immutable_alloca_sep_def]) >>
+     drule_all_then ACCEPT_TAC bodyFullMemoryFramesTheory.body_full_local_region_lower_bound_mods) >>
+  `ptr_covers G tn p s sz /\
+   !mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+     val_in_memory entry.type entry.value (w2n bp) mem` by
+    (qpat_assum `ghost_inv_at D lo d cenv cx es G tn s`
+       (mp_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     disch_then (qspecl_then [`id`,`entry`,`p`,`sz`] mp_tac) >> simp[]) >>
+  qexistsl_tac [`entry`,`bp`,`tv`,`vs`] >>
+  fs[read_memory_path_def, evaluate_subscripts_def, subscripts_type_def] >>
+  conj_tac >- (pure_rewrite_tac[loweringPostsTheory.place_ptr_rel_def] >>
+    qexistsl_tac [`p`,`sz`,`bp`,`ArrayT elem (Dynamic cap)`,
+      `ArrayTV tv (Dynamic cap)`,`0`,`ArrayTV tv (Dynamic cap)`,`ArrayT elem (Dynamic cap)`] >>
+    simp[mem_path_offset_def, wordsTheory.WORD_ADD_0]) >>
+  conj_tac >- (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
+    qexists_tac `sz` >> simp[arithmeticTheory.ADD_COMM]) >>
+  qpat_assum `entry.type = ArrayTV tv (Dynamic cap)` (fn ty =>
+    qpat_assum `entry.value = ArrayV (DynArrayV vs)` (fn value =>
+      qpat_assum `!mem. mem_agree_outside _ _ mem ==> val_in_memory entry.type entry.value _ mem`
+        (ACCEPT_TAC o PURE_REWRITE_RULE [ty,value])))
 QED
 
 Theorem append_local_copy_return_sep[local]:
