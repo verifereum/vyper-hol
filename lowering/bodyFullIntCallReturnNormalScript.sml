@@ -212,73 +212,6 @@ QED
 Finalise intcall_return_caller_frame
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
- rpt gen_tac >> strip_tac >>
- `sa.cs_next_var <= st4.cs_next_var` by
-   (`?x. MEM x outs` by (Cases_on `outs` >> gvs[] >> metis_tac[]) >>
-    `~not_fresh_at sa x /\ not_fresh_at st4 x` by metis_tac[] >>
-    qpat_x_assum `~not_fresh_at sa x` mp_tac >>
-    pure_rewrite_tac[loweringStateRelDefsTheory.not_fresh_at_def] >>
-    simp_tac bool_ss [] >> strip_tac >>
-    qpat_x_assum `not_fresh_at st4 x` mp_tac >>
-    pure_rewrite_tac[loweringStateRelDefsTheory.not_fresh_at_def] >>
-    disch_then (qspec_then `n` mp_tac) >> simp[] >> decide_tac) >>
- `!x. not_fresh_at sa x ==> not_fresh_at st4 x` by
-   metis_tac[freshWritesTheory.not_fresh_at_mono] >>
- drule_all intcall_return_caller_frame >> strip_tac >>
- drule intCallFrameTheory.invoke_return_frame >> strip_tac >>
- `!p. not_fresh_at sa p ==> lookup_var p returned = lookup_var p t` by
-   metis_tac[] >>
- `!name entry p sz. lookup_scopes name prev = SOME entry /\
-    FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var p) sz) ==>
-    not_fresh_at sa p` by
-   (fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[]) >>
- `!name b sz. local_region cenv prev returned name b sz <=>
-              local_region cenv prev t name b sz` by
-   (irule loweringStateRelDefsTheory.local_region_lookup_cong >> metis_tac[]) >>
- `!name b sz. local_region cenv prev returned name b sz ==>
-    b + sz <= off \/ off + rbuf.buf_size <= b` by
-   (map_every qx_gen_tac [`nm`,`b`,`sz`] >> strip_tac >>
-    `local_region cenv prev t nm b sz` by metis_tac[] >>
-    qhdtm_assum `intcall_entry_full_mods` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
-    qpat_x_assum `!n lo sz aid off asz. _` drule >>
-    disch_then (drule_at Any) >>
-    simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
- drule_all intcall_return_register_type_facts >> strip_tac >>
- `val_wf rtv v` by
-   metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
- `val_footprint rtv v <= rbuf.buf_size` by
-   metis_tac[exprSimPropsTheory.val_footprint_le] >>
- `eval_operand rbuf.buf_operand stored = SOME (n2w off)` by
-   (`lookup_var root t = SOME (n2w off)` by
-      (qpat_x_assum `eval_operand rbuf.buf_operand t = _` mp_tac >>
-       simp[venomStateTheory.eval_operand_def]) >>
-    simp[venomStateTheory.eval_operand_def] >> metis_tac[]) >>
- `stored.vs_allocas = t.vs_allocas` by
-   (qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
-     (mp_tac o Q.AP_TERM `\s:venom_state. s.vs_allocas`) >> simp[]) >>
- `!name b sz. local_region cenv prev stored name b sz ==>
-    b + sz <= off \/ off + rbuf.buf_size <= b` by
-   (rpt strip_tac >>
-    `local_region cenv prev returned name' b sz` by
-      (fs[loweringStateRelDefsTheory.local_region_def,
-          venomStateTheory.lookup_var_def] >> metis_tac[]) >> metis_tac[]) >>
- conj_tac >- suspend "state" >>
- conj_tac >- suspend "storage" >>
- conj_tac >- suspend "at" >>
- conj_tac >- suspend "own" >>
- conj_tac >- simp[contextTheory.base_ptr_def] >>
- conj_tac >- suspend "vars" >>
- conj_tac >- suspend "allocas" >>
- conj_tac >- suspend "bytes" >>
- conj_tac >- suspend "locals" >>
- conj_tac >- simp[supportedExprTraverseTheory.expr_has_effect_def] >>
- suspend "ghost"
-QED
-*)
 Theorem intcall_return_register_frame_certificate:
  !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn
@@ -354,260 +287,281 @@ Theorem intcall_return_register_frame_certificate:
  ghost_inv_at (DF H) lo d cenv cx (out with scopes := prev) Gs ts
    (stored with vs_inst_idx := LENGTH sm.cs_current_insts)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `sa.cs_next_var <= st4.cs_next_var` by
+    (`?x. MEM x outs` by (Cases_on `outs` >> gvs[] >> metis_tac[]) >>
+     `~not_fresh_at sa x /\ not_fresh_at st4 x` by metis_tac[] >>
+     qpat_x_assum `~not_fresh_at sa x` mp_tac >>
+     pure_rewrite_tac[loweringStateRelDefsTheory.not_fresh_at_def] >>
+     simp_tac bool_ss [] >> strip_tac >>
+     qpat_x_assum `not_fresh_at st4 x` mp_tac >>
+     pure_rewrite_tac[loweringStateRelDefsTheory.not_fresh_at_def] >>
+     disch_then (qspec_then `n` mp_tac) >> simp[] >> decide_tac) >>
+  `!x. not_fresh_at sa x ==> not_fresh_at st4 x` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  drule_all intcall_return_caller_frame >> strip_tac >>
+  drule intCallFrameTheory.invoke_return_frame >> strip_tac >>
+  `!p. not_fresh_at sa p ==> lookup_var p returned = lookup_var p t` by
+    metis_tac[] >>
+  `!name entry p sz. lookup_scopes name prev = SOME entry /\
+     FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var p) sz) ==>
+     not_fresh_at sa p` by
+    (fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[]) >>
+  `!name b sz. local_region cenv prev returned name b sz <=>
+               local_region cenv prev t name b sz` by
+    (irule loweringStateRelDefsTheory.local_region_lookup_cong >> metis_tac[]) >>
+  `!name b sz. local_region cenv prev returned name b sz ==>
+     b + sz <= off \/ off + rbuf.buf_size <= b` by
+    (map_every qx_gen_tac [`nm`,`b`,`sz`] >> strip_tac >>
+     `local_region cenv prev t nm b sz` by metis_tac[] >>
+     qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+     pure_rewrite_tac[intcall_entry_full_mods_def] >> strip_tac >>
+     qpat_x_assum `!n lo sz aid off asz. _` drule >>
+     disch_then (drule_at Any) >>
+     simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
+  drule_all intcall_return_register_type_facts >> strip_tac >>
+  `val_wf rtv v` by
+    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  `val_footprint rtv v <= rbuf.buf_size` by
+    metis_tac[exprSimPropsTheory.val_footprint_le] >>
+  `eval_operand rbuf.buf_operand stored = SOME (n2w off)` by
+    (`lookup_var root t = SOME (n2w off)` by
+       (qpat_x_assum `eval_operand rbuf.buf_operand t = _` mp_tac >>
+        simp[venomStateTheory.eval_operand_def]) >>
+     simp[venomStateTheory.eval_operand_def] >> metis_tac[]) >>
+  `stored.vs_allocas = t.vs_allocas` by
+    (qpat_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
+      (mp_tac o Q.AP_TERM `\s:venom_state. s.vs_allocas`) >> simp[]) >>
+  `!name b sz. local_region cenv prev stored name b sz ==>
+     b + sz <= off \/ off + rbuf.buf_size <= b` by
+    (rpt strip_tac >>
+     `local_region cenv prev returned name' b sz` by
+       (fs[loweringStateRelDefsTheory.local_region_def,
+           venomStateTheory.lookup_var_def] >> metis_tac[]) >> metis_tac[]) >>
+  conj_tac >- suspend "state" >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- suspend "at" >>
+  conj_tac >- suspend "own" >>
+  conj_tac >- simp[contextTheory.base_ptr_def] >>
+  conj_tac >- suspend "vars" >>
+  conj_tac >- suspend "allocas" >>
+  conj_tac >- suspend "bytes" >>
+  conj_tac >- suspend "locals" >>
+  conj_tac >- simp[supportedExprTraverseTheory.expr_has_effect_def] >>
+  suspend "ghost"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_register_frame_certificate[state]:
- simp[exprLoweringPropsTheory.stmt_state_rel_inst_idx] >>
- `stored.vs_data_section = returned.vs_data_section /\
-  stored.vs_allocas = returned.vs_allocas` by
-   (qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
-     (mp_tac o Q.AP_TERM `\s:venom_state. (s.vs_data_section,s.vs_allocas)`) >>
-    simp[]) >>
- `?ai. MEM ai (fn_insts func) /\ ai.inst_opcode = ALLOCA /\
-       ai.inst_id = sa.cs_next_id` by
-   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_mods_def] >>
-    strip_tac >>
-    qpat_x_assum `0 < _ \/ 0 < _ ==> _` mp_tac >>
-    (impl_tac >- metis_tac[pairTheory.PAIR_EQ]) >>
-    strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
- `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
-    immutables_rel cenv cx.txn.target src cenv.ce_is_ctor
-      (out with scopes := prev) stored` by suspend "state_imm" >>
- irule intCallResultTheory.result_state_memory_frame >>
- conj_tac >- first_assum ACCEPT_TAC >>
- qexists_tac `returned with vs_inst_idx := SUC t.vs_inst_idx` >>
- simp[exprLoweringPropsTheory.stmt_state_rel_inst_idx] >>
- conj_tac >- (rpt strip_tac >>
-   `local_region cenv prev returned name' b sz` by
-     (fs[loweringStateRelDefsTheory.local_region_def,
-         venomStateTheory.lookup_var_def]) >>
-   qpat_x_assum `!a len. _ ==> mem_bytes_at a len stored.vs_memory = _` (qspecl_then [`b`,`sz`] mp_tac) >>
-   impl_tac >- metis_tac[] >> simp[]) >>
- conj_tac >- (rpt strip_tac >>
-   `not_fresh_at st4 p` by metis_tac[] >>
-   qpat_x_assum `!x. not_fresh_at st4 x ==> _` (qspec_then `p` mp_tac) >>
-   simp[venomStateTheory.lookup_var_def]) >>
- reverse conj_tac >-
-   (qpat_assum `returned.vs_memory = cs.vs_memory` (fn eq =>
-      qpat_assum `LENGTH returned.vs_memory <= LENGTH stored.vs_memory`
-        (assume_tac o PURE_REWRITE_RULE [eq])) >>
-    fs[venomStateTheory.venom_state_fupdcanon]) >> rpt strip_tac >>
- `not_fresh_at sa x` by
-   (fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[]) >>
- `not_fresh_at st4 x` by metis_tac[] >>
- qpat_x_assum `!x. not_fresh_at st4 x ==> _` (qspec_then `x` mp_tac) >>
- simp[venomStateTheory.lookup_var_def] >>
- qpat_x_assum `!p. not_fresh_at sa p ==> _` (qspec_then `x` mp_tac) >>
- simp[venomStateTheory.lookup_var_def]
+  simp[stmt_state_rel_inst_idx] >>
+  `stored.vs_data_section = returned.vs_data_section /\
+   stored.vs_allocas = returned.vs_allocas` by
+    (qpat_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
+       (mp_tac o Q.AP_TERM `\s:venom_state. (s.vs_data_section,s.vs_allocas)`) >> simp[]) >>
+  `?ai. MEM ai (fn_insts func) /\ ai.inst_opcode = ALLOCA /\
+        ai.inst_id = sa.cs_next_id` by
+    (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+     pure_rewrite_tac[intcall_entry_full_mods_def] >>
+     strip_tac >>
+     qpat_x_assum `0 < _ \/ 0 < _ ==> _` mp_tac >>
+     (impl_tac >- metis_tac[pairTheory.PAIR_EQ]) >>
+     strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor
+       (out with scopes := prev) stored` by suspend "state_imm" >>
+  irule intCallResultTheory.result_state_memory_frame >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `returned with vs_inst_idx := SUC t.vs_inst_idx` >>
+  simp[stmt_state_rel_inst_idx] >>
+  conj_tac >- (rpt strip_tac >>
+    `local_region cenv prev returned name' b sz` by
+      (fs[loweringStateRelDefsTheory.local_region_def, venomStateTheory.lookup_var_def]) >>
+    qpat_x_assum `!a len. _ ==> mem_bytes_at a len stored.vs_memory = _`
+      (qspecl_then [`b`,`sz`] mp_tac) >>
+    impl_tac >- metis_tac[] >> simp[]) >>
+  conj_tac >- (rpt strip_tac >>
+    `not_fresh_at st4 p` by metis_tac[] >>
+    qpat_x_assum `!x. not_fresh_at st4 x ==> _` (qspec_then `p` mp_tac) >>
+    simp[venomStateTheory.lookup_var_def]) >>
+  conj_tac
+  >- (gen_tac >> disch_tac >>
+      `not_fresh_at sa x` by fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
+      `not_fresh_at st4 x` by simp[] >>
+      qpat_assum `!x. not_fresh_at st4 x ==> _` (qspec_then `x` mp_tac) >>
+      simp_tac (srw_ss()) [venomStateTheory.lookup_var_def] >>
+      qpat_assum `not_fresh_at st4 x` (simp_tac bool_ss o single)) >>
+  fs[venomStateTheory.venom_state_fupdcanon]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[state_imm]:
- gen_tac >> disch_tac >>
- `immutables_rel cenv cx.txn.target src cenv.ce_is_ctor (out with scopes := prev) returned` by
-   (qpat_assum `stmt_state_rel H ctx func cenv cx (out with scopes := prev) returned`
-      (mp_tac o MATCH_MP stmt_state_rel_state_rel) >>
-    qpat_assum `src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)` mp_tac >>
-    POP_ASSUM_LIST (K ALL_TAC) >>
-    simp[loweringStateRelDefsTheory.state_rel_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
- irule loweringSliceTheory.immutables_rel_mem_agree >>
- qexists_tac `returned` >> simp[] >>
- disch_tac >> rpt gen_tac >> strip_tac >>
- `loweringStateRelDefs$regions_disjoint off' (type_memory_size tv) off rbuf.buf_size` by
-   (irule aggregate_alloca_immutable_sep_source >>
-    qpat_assum `stmt_state_rel H ctx func cenv cx (out with scopes := prev) returned` (irule_at Any) >>
-    qexistsl_tac [`src`, `name'`, `v'`, `ai`] >>
-    simp[]) >>
- qpat_assum `!a len. _ ==> mem_bytes_at a len stored.vs_memory = _`
-   (qspecl_then [`off'`, `type_memory_size tv`] mp_tac) >>
- gvs[loweringStateRelDefsTheory.regions_disjoint_def]
+  rename1 `ai.inst_id = sa.cs_next_id` >>
+  `FLOOKUP returned.vs_allocas ai.inst_id = SOME (off,rbuf.buf_size)` by simp[] >>
+  `!a n. a + n <= off \/ off + rbuf.buf_size <= a ==>
+     mem_bytes_at a n stored.vs_memory = mem_bytes_at a n returned.vs_memory` by
+    (qpat_assum `rbuf.buf_size = _` (pure_rewrite_tac o single) >>
+     first_assum ACCEPT_TAC) >>
+  gen_tac >> disch_tac >>
+  irule placeMemoryProtectedFrameTheory.stmt_state_rel_immutables_alloca_frame >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`H`,`off`,`ctx`,`func`,`ai`,`rbuf.buf_size`,`returned`,`rbuf.buf_size`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
-Resume intcall_return_register_frame_certificate[storage]:
- qhdtm_assum `intcall_callee_exit_full` mp_tac >>
- pure_rewrite_tac[intcall_callee_exit_full_def] >> strip_tac >>
- first_x_assum (qspecl_then [`v`,`ir`,`cs`] mp_tac) >>
- simp[] >> strip_tac >> gvs[] >>
- gvs[vyperStorageFootprintTheory.storage_well_formed_on_def,
-     vyperStorageBackendTheory.get_storage_def] >>
- rpt strip_tac >>
- qpat_x_assum `!b slot tv. MEM (b,slot,tv) _ ==> _`
-   (qspecl_then [`b`,`slot`,`tv`] mp_tac) >>
- Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def]
-QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[at]:
- simp[loweringPostsTheory.vv_at_def,contextTheory.base_ptr_def,
-      vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>
- rpt strip_tac >> gvs[] >>
- disj1_tac >>
- qexistsl_tac [`sa.cs_next_id`,`off`,`32 * LENGTH outs`] >>
- `off < dimword (:256)` by decide_tac >>
- simp[] >> rpt strip_tac >>
- `local_region cenv prev stored n lb lsz` by
-   (qpat_x_assum `local_region _ _ _ _ _ _` mp_tac >>
-    simp[loweringStateRelDefsTheory.local_region_def,venomStateTheory.lookup_var_def]) >>
- qpat_x_assum `!name b sz. local_region cenv prev stored name b sz ==> _`
-   (qspecl_then [`n`,`lb`,`lsz`] mp_tac) >> simp[]
+  simp[loweringPostsTheory.vv_at_def,contextTheory.base_ptr_def,
+       vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>
+  rpt strip_tac >> gvs[] >>
+  disj1_tac >>
+  qexistsl_tac [`sa.cs_next_id`,`off`,`32 * LENGTH outs`] >>
+  `off < dimword (:256)` by decide_tac >>
+  simp[] >> rpt strip_tac >>
+  `local_region cenv prev stored n lb lsz` by
+    (qpat_x_assum `local_region _ _ _ _ _ _` mp_tac >>
+     simp[loweringStateRelDefsTheory.local_region_def,venomStateTheory.lookup_var_def]) >>
+  qpat_x_assum `!name b sz. local_region cenv prev stored name b sz ==> _`
+    (qspecl_then [`n`,`lb`,`lsz`] mp_tac) >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[own]:
- simp[loweringPostsTheory.vv_own_def,contextTheory.base_ptr_def,
-      vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>
- rpt strip_tac >> gvs[] >> disj1_tac >>
- qexistsl_tac [`sa.cs_next_id`,`off`,`32 * LENGTH outs`] >>
- `off < dimword (:256)` by decide_tac >>
- simp[] >> rpt strip_tac >>
- `local_region cenv prev stored n lb lsz` by
-   (qpat_x_assum `local_region _ _ _ _ _ _` mp_tac >>
-    simp[loweringStateRelDefsTheory.local_region_def,venomStateTheory.lookup_var_def]) >>
- qpat_x_assum `!name b sz. local_region cenv prev stored name b sz ==> _`
-   (qspecl_then [`n`,`lb`,`lsz`] mp_tac) >> simp[]
+  simp[loweringPostsTheory.vv_own_def,contextTheory.base_ptr_def,
+       vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>
+  rpt strip_tac >> gvs[] >> disj1_tac >>
+  qexistsl_tac [`sa.cs_next_id`,`off`,`32 * LENGTH outs`] >>
+  `off < dimword (:256)` by decide_tac >>
+  simp[] >> rpt strip_tac >>
+  `local_region cenv prev stored n lb lsz` by
+    (qpat_x_assum `local_region _ _ _ _ _ _` mp_tac >>
+     simp[loweringStateRelDefsTheory.local_region_def,venomStateTheory.lookup_var_def]) >>
+  qpat_x_assum `!name b sz. local_region cenv prev stored name b sz ==> _`
+    (qspecl_then [`n`,`lb`,`lsz`] mp_tac) >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[vars]:
- rpt strip_tac >>
- `lookup_var x returned = SOME w` by metis_tac[] >>
- `not_fresh_at st4 x` by metis_tac[] >>
- `lookup_var x stored = lookup_var x returned` by metis_tac[] >>
- fs[venomStateTheory.lookup_var_def]
+  rpt strip_tac >>
+  `lookup_var x returned = SOME w` by metis_tac[] >>
+  `not_fresh_at st4 x` by metis_tac[] >>
+  `lookup_var x stored = lookup_var x returned` by metis_tac[] >>
+  fs[venomStateTheory.lookup_var_def]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[allocas]:
- qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
-   (mp_tac o Q.AP_TERM `\s:venom_state. s.vs_allocas`) >> simp[] >>
- metis_tac[]
+  metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[bytes]:
- rpt strip_tac >>
- `FLOOKUP t.vs_allocas aid = SOME (b,sz)` by metis_tac[] >>
- `alloca_inv t` by
-   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_mods_def] >>
-    disch_then (mp_tac o MATCH_MP stmt_state_rel_local_ptrs_alloca o cj 7) >>
-    simp[]) >>
- `regions_disjoint b sz off rbuf.buf_size` by
-   (qpat_assum `alloca_inv t` mp_tac >>
-    pure_rewrite_tac[venomMemDefsTheory.alloca_inv_def,
-      venomMemDefsTheory.allocas_non_overlapping_def] >> strip_tac >>
-    `aid <> sa.cs_next_id` by decide_tac >>
-    simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
- fs[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]
+  rpt strip_tac >>
+  `FLOOKUP t.vs_allocas aid = SOME (b,sz)` by metis_tac[] >>
+  `alloca_inv t` by
+    (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
+     pure_rewrite_tac[intcall_entry_full_mods_def] >>
+     disch_then (mp_tac o MATCH_MP stmt_state_rel_local_ptrs_alloca o cj 7) >>
+     simp[]) >>
+  `regions_disjoint b sz off rbuf.buf_size` by
+    (qpat_assum `alloca_inv t` mp_tac >>
+     pure_rewrite_tac[venomMemDefsTheory.alloca_inv_def,
+       venomMemDefsTheory.allocas_non_overlapping_def] >> strip_tac >>
+     `aid <> sa.cs_next_id` by decide_tac >>
+     simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
+  fs[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[locals]:
- irule exprBopSimPropsTheory.locals_kept_trans >>
- qexistsl_tac [`out with scopes := prev`,`sa`,`returned`] >> simp[] >>
- irule exprSimPropsTheory.locals_kept_regions_tail >>
- qexists_tac `returned` >> simp[] >> rpt strip_tac >>
- `local_region cenv prev returned n b sz` by simp[] >>
- metis_tac[]
+  irule exprBopSimPropsTheory.locals_kept_trans >>
+  qexistsl_tac [`out with scopes := prev`,`sa`,`returned`] >> simp[] >>
+  irule exprSimPropsTheory.locals_kept_regions_tail >>
+  qexists_tac `returned` >> simp[] >> rpt strip_tac >>
+  `local_region cenv prev returned n b sz` by simp[] >>
+  metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[ghost]:
- simp[bodyPtrDefsTheory.ghost_inv_at_def] >>
- conj_tac >- suspend "ghost_locals" >>
- conj_tac >- suspend "ghost_buffer" >>
- conj_tac >- suspend "ghost_pc" >>
- qhdtm_assum `ghost_inv_at` mp_tac >>
- pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >> strip_tac >>
- conj_tac >- suspend "ghost_stor" >>
- conj_tac >- (rpt strip_tac >>
-   qpat_x_assum `!i. i < lo /\ _ ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
- conj_tac >- suspend "ghost_imm" >>
- qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
-   (mp_tac o Q.AP_TERM `\s:venom_state. (s.vs_allocas,s.vs_alloca_next)`) >>
- simp[] >> strip_tac >>
- fs[ptrDisciplineTheory.allocas_from_def] >> metis_tac[]
+  simp[bodyPtrDefsTheory.ghost_inv_at_def] >>
+  conj_tac >- suspend "ghost_locals" >>
+  conj_tac >- suspend "ghost_buffer" >>
+  conj_tac >- suspend "ghost_pc" >>
+  qhdtm_assum `ghost_inv_at` mp_tac >>
+  pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >> strip_tac >>
+  conj_tac >- suspend "ghost_stor" >>
+  conj_tac >- suspend "ghost_dead" >>
+  conj_tac >- suspend "ghost_imm" >>
+  qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
+    (mp_tac o Q.AP_TERM `\s:venom_state. (s.vs_allocas,s.vs_alloca_next)`) >>
+  simp[] >> strip_tac >>
+  fs[ptrDisciplineTheory.allocas_from_def] >> metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[ghost_locals]:
- rpt gen_tac >> strip_tac >>
- `not_fresh_at sa p` by
-   (fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[]) >>
- `not_fresh_at st4 p` by metis_tac[] >>
- `ptr_covers (DRESTRICT G (COMPL (set outs)))
-   (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) p returned sz /\
-  !w mem. lookup_var p returned = SOME w /\
-    mem_agree_outside tc.t_mem returned.vs_memory mem ==>
-    val_in_memory entry.type entry.value (w2n w) mem` by
-   (fs[bodyPtrDefsTheory.ghost_inv_at_def] >> metis_tac[]) >>
- conj_tac
- >- (fs[bodyPtrDefsTheory.ptr_covers_def] >> metis_tac[]) >>
- rpt strip_tac >>
- `lookup_var p returned = SOME w` by
-   (fs[venomStateTheory.lookup_var_def] >> metis_tac[]) >>
- `local_region cenv prev returned name' (w2n w) sz` by
-   (simp[loweringStateRelDefsTheory.local_region_def] >> metis_tac[]) >>
- `mem_bytes_at (w2n w) sz stored.vs_memory =
-  mem_bytes_at (w2n w) sz returned.vs_memory` by metis_tac[] >>
- `val_wf entry.type entry.value /\ type_memory_size entry.type <= sz` by
-   (drule stmt_state_rel_local_ptrs_alloca >>
-    simp[loweringStateRelDefsTheory.local_ptrs_rel_def] >> strip_tac >>
-    qpat_x_assum `!name entry p sz. _ ==> ?w. _` drule_all >>
-    strip_tac >> gvs[]) >>
- irule bodyPtrMakeArrayMemoryFrameTheory.robust_val_in_memory_shrinking_frame >>
- conj_tac >- simp[] >>
- qexistsl_tac [`tc.t_mem`,`ts.t_mem`,`returned.vs_memory`,`stored.vs_memory`,`sz`] >>
- simp[] >> metis_tac[exprSimPropsTheory.val_footprint_le,arithmeticTheory.LESS_EQ_TRANS]
+  rpt gen_tac >> strip_tac >>
+  `not_fresh_at sa p` by metis_tac[] >>
+  `not_fresh_at st4 p` by metis_tac[] >>
+  `ptr_covers (DRESTRICT G (COMPL (set outs)))
+    (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) p returned sz /\
+   !w mem. lookup_var p returned = SOME w /\
+     mem_agree_outside tc.t_mem returned.vs_memory mem ==>
+     val_in_memory entry.type entry.value (w2n w) mem` by
+    (fs[bodyPtrDefsTheory.ghost_inv_at_def] >> metis_tac[]) >>
+  conj_tac
+  >- (fs[bodyPtrDefsTheory.ptr_covers_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  `lookup_var p returned = SOME w` by
+    (fs[venomStateTheory.lookup_var_def] >> metis_tac[]) >>
+  `local_region cenv prev returned name' (w2n w) sz` by
+    (simp[loweringStateRelDefsTheory.local_region_def] >> metis_tac[]) >>
+  `mem_bytes_at (w2n w) sz stored.vs_memory =
+   mem_bytes_at (w2n w) sz returned.vs_memory` by metis_tac[] >>
+  `val_wf entry.type entry.value /\ type_memory_size entry.type <= sz` by
+    (drule stmt_state_rel_local_ptrs_alloca >>
+     simp[loweringStateRelDefsTheory.local_ptrs_rel_def] >> strip_tac >>
+     qpat_x_assum `!name entry p sz. _ ==> ?w. _` drule_all >>
+     strip_tac >> gvs[]) >>
+  irule bodyPtrMakeArrayMemoryFrameTheory.robust_val_in_memory_shrinking_frame >>
+  conj_tac >- simp[] >>
+  qexistsl_tac [`tc.t_mem`,`ts.t_mem`,`returned.vs_memory`,`stored.vs_memory`,`sz`] >>
+  simp[] >> metis_tac[exprSimPropsTheory.val_footprint_le,arithmeticTheory.LESS_EQ_TRANS]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[ghost_buffer]:
- qhdtm_assum `ghost_inv_at` mp_tac >>
- pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >> strip_tac >>
- Cases_on `d` >- simp[bodyPtrDefsTheory.return_buf_ptr_def] >>
- rename1 `return_buf_ptr (SOME pair) _ _ _ _` >> PairCases_on `pair` >>
- fs[bodyPtrDefsTheory.return_buf_ptr_def] >>
- `not_fresh_at st4 x` by metis_tac[] >>
- simp[bodyPtrDefsTheory.return_buf_ptr_def,bodyPtrDefsTheory.ptr_covers_def] >>
- fs[bodyPtrDefsTheory.ptr_covers_def] >>
- qpat_x_assum `!x. not_fresh_at st4 x ==> _` (qspec_then `x` mp_tac) >>
- simp[venomStateTheory.lookup_var_def] >> gvs[]
+  qhdtm_assum `ghost_inv_at` mp_tac >>
+  pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >> strip_tac >>
+  Cases_on `d` >- simp[bodyPtrDefsTheory.return_buf_ptr_def] >>
+  rename1 `return_buf_ptr (SOME pair) _ _ _ _` >> PairCases_on `pair` >>
+  fs[bodyPtrDefsTheory.return_buf_ptr_def] >>
+  `not_fresh_at st4 x` by metis_tac[] >>
+  simp[bodyPtrDefsTheory.return_buf_ptr_def,bodyPtrDefsTheory.ptr_covers_def] >>
+  fs[bodyPtrDefsTheory.ptr_covers_def] >>
+  qpat_x_assum `!x. not_fresh_at st4 x ==> _` (qspec_then `x` mp_tac) >>
+  simp[venomStateTheory.lookup_var_def] >> gvs[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[ghost_pc]:
- rpt strip_tac >>
- `op_taint (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) (Var x) = {}` by
-   (fs[bodyPtrDefsTheory.ghost_inv_at_def] >> metis_tac[]) >>
- `not_fresh_at st4 x` by metis_tac[] >>
- metis_tac[]
+  rpt strip_tac >>
+  `op_taint (tc with t_var := DRESTRICT tn.t_var (COMPL (set outs))) (Var x) = {}` by
+    (fs[bodyPtrDefsTheory.ghost_inv_at_def] >> metis_tac[]) >>
+  `not_fresh_at st4 x` by metis_tac[] >>
+  metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Resume intcall_return_register_frame_certificate[ghost_stor]:
- qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
-   (mp_tac o Q.AP_TERM `\s:venom_state. (s.vs_accounts,s.vs_transient,s.vs_immutables,s.vs_call_ctx)`) >>
- simp[] >> strip_tac >>
- fs[bodyPtrDefsTheory.stor_taint_ok_at_def]
+  qpat_x_assum `stored with <|vs_vars := _; vs_memory := _|> = _`
+    (mp_tac o Q.AP_TERM `\s:venom_state. (s.vs_accounts,s.vs_transient,s.vs_immutables,s.vs_call_ctx)`) >>
+  simp[] >> strip_tac >>
+  fs[bodyPtrDefsTheory.stor_taint_ok_at_def]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
+Resume intcall_return_register_frame_certificate[ghost_dead]:
+  `mem_bytes_at 0 lo stored.vs_memory = mem_bytes_at 0 lo returned.vs_memory` by simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `!i. i < lo /\ _ ==> _` (qspec_then `i` mp_tac) >> simp[]
+QED
+
 Resume intcall_return_register_frame_certificate[ghost_imm]:
- rpt strip_tac >>
- `not_fresh_at sa x` by
-   (fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[]) >>
- `not_fresh_at st4 x` by metis_tac[] >>
- metis_tac[]
+  rpt strip_tac >>
+  `not_fresh_at sa x` by metis_tac[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
+  `not_fresh_at st4 x` by metis_tac[] >>
+  metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
+
 Finalise intcall_return_register_frame_certificate
-*)
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
