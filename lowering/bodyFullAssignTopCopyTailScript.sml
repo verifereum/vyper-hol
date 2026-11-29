@@ -367,30 +367,6 @@ QED
 
 (* The runtime copy may use a smaller source layout when both layouts have
    identical live encodings. The storage relation uses the declared layout. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  mp_tac (Q.INST [`tenv` |-> `get_tenv cx`] (SPEC_ALL compile_store_slots_origin_ptr_path)) >>
-  impl_tac >- (pure_asm_rewrite_tac[] >> simp[] >> decide_tac) >>
-  disch_then (qx_choose_then `t` (qx_choose_then `ks` (qx_choose_then `Gf`
-    (qx_choose_then `tnf` (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
-  qexistsl_tac [`t`,`ks`,`Gf`,`tnf`] >> asm_rewrite_tac[] >>
-  conj_tac >- (irule return_buf_frame_frame >> qexistsl_tac [`cenv`,`s`,`sa`] >> simp[]) >>
-  conj_tac >- (`gas_origin_ptr_path (ARB,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by simp[] >>
-               drule_all body_full_path_alloca_history >> simp[]) >>
-  conj_tac >- (drule store_slots_normalize_allocas_below_fmp >>
-               simp[store_slots_fold_allocas_below_fmp]) >>
-  map_every qx_gen_tac [`H`,`ee`,`env`,`rootk`,`root`,`path`,`delta`] >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `s.vs_call_ctx.cc_address = cx.txn.target /\ ~cx.txn.is_static` by
-    (drule stmt_state_rel_state_rel >> disch_then (mp_tac o MATCH_MP state_rel_call_ctx_rel) >>
-     simp[call_ctx_rel_def] >> metis_tac[]) >>
-  simp[write_storage_slot_eq] >>
-  Cases_on `type_slot_size dtv = 0`
-  >- suspend "zero" >> suspend "positive"
-QED
-*)
 Theorem body_assign_slots_full_layout_frame_path:
   acyclic_struct_metadata cenv.ce_struct_fields /\
   sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
@@ -449,10 +425,27 @@ Theorem body_assign_slots_full_layout_frame_path:
             stmt_state_rel H ctx func cenv cx ef t /\
             ghost_inv_at (DF H) lo d cenv cx ef Gf tnf t)
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  mp_tac (Q.INST [`tenv` |-> `get_tenv cx`] (SPEC_ALL compile_store_slots_origin_ptr_path)) >>
+  impl_tac >- (pure_asm_rewrite_tac[] >> simp[] >> decide_tac) >>
+  disch_then (qx_choose_then `t` (qx_choose_then `ks` (qx_choose_then `Gf`
+    (qx_choose_then `tnf` (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
+  qexistsl_tac [`t`,`ks`,`Gf`,`tnf`] >> asm_rewrite_tac[] >>
+  conj_tac >- (irule return_buf_frame_frame >> qexistsl_tac [`cenv`,`s`,`sa`] >> simp[]) >>
+  conj_tac >- (`gas_origin_ptr_path (ARB,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)` by simp[] >>
+               drule_all body_full_path_alloca_history >> simp[]) >>
+  conj_tac >- (drule store_slots_normalize_allocas_below_fmp >>
+               simp[store_slots_fold_allocas_below_fmp]) >>
+  map_every qx_gen_tac [`H`,`ee`,`env`,`rootk`,`root`,`path`,`delta`] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `s.vs_call_ctx.cc_address = cx.txn.target /\ ~cx.txn.is_static` by
+    (drule stmt_state_rel_state_rel >> disch_then (mp_tac o MATCH_MP state_rel_call_ctx_rel) >>
+     simp[call_ctx_rel_def] >> metis_tac[]) >>
+  simp[write_storage_slot_eq] >>
+  Cases_on `type_slot_size dtv = 0`
+  >- suspend "zero" >> suspend "positive"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_slots_full_layout_frame_path[zero]:
   `!i. MEM i (MAP FST writes) ==> i < type_slot_size dtv` by
     metis_tac[cj 1 vyperEncodeDecodeTheory.encode_writes_bounded] >>
@@ -479,9 +472,6 @@ Resume body_assign_slots_full_layout_frame_path[zero]:
   irule assign_slots_ghost_frame >> asm_rewrite_tac[] >>
   qexistsl_tac [`G`,`ee`,`s`,`sa`,`tn`] >> asm_rewrite_tac[]
 QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_slots_full_layout_frame_path[positive]:
   `0 < type_slot_size dtv` by decide_tac >>
   qpat_x_assum `0 < type_slot_size dtv ==> _` mp_tac >>
@@ -503,7 +493,7 @@ Resume body_assign_slots_full_layout_frame_path[positive]:
   >- (simp[Abbr `ef`] >>
       qpat_assum `dw = n2w start` (fn th => pure_once_rewrite_tac [th]) >>
       irule assign_slots_sparse_stmt_post >> asm_rewrite_tac[] >>
-      conj_tac >- (qexists `env` >> asm_rewrite_tac[]) >>
+      conj_tac >- (qexistsl_tac [`env`,`mods`] >> asm_rewrite_tac[]) >>
       qexistsl_tac [`delta`,`ks`,`w2n sw`,`path`,`root`,`rootk`,`s`,`sa`,`dtv`,`v`] >>
       asm "start" mp_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
   reverse (irule assign_slots_ghost_frame >> conj_tac)
@@ -529,11 +519,8 @@ Resume body_assign_slots_full_layout_frame_path[positive]:
   qexistsl_tac [`delta`,`path`,`root`,`rootk`,`s`,`dtv`,`v`] >>
   asm "start" mp_tac >> asm_rewrite_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_assign_slots_full_layout_frame_path
-*)
 
 Theorem body_assign_slots_full_frame_path:
   acyclic_struct_metadata cenv.ce_struct_fields /\
@@ -595,56 +582,6 @@ Proof
   simp[] >> disch_then match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> simp[] >>
-  `val_in_memory tv v off s.vs_memory` by metis_tac[mem_agree_outside_def] >>
-  `k = n2w (w2n k):bytes32` by simp[] >>
-  qabbrev_tac `start = w2n k` >>
-  `!i. k + n2w i = n2w (start+i)` by
-    (gen_tac >> qpat_assum `k = n2w start` (fn th => simp[Once th,wordsTheory.word_add_n2w])) >>
-  qpat_x_assum `start = w2n rootk + delta` (mk_asm "start") >>
-  `store_copy_normalize s t =
-   FOLDL (\q j. (if tr then tstore else sstore) (n2w (start+j))
-                (mload (off+32*j) s) q) s ks` by
-    (qpat_assum `!i. k + n2w i = _` (fn th =>
-       qpat_assum `store_copy_normalize s t = _`
-          (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
-  qmatch_goalsub_abbrev_tac `stmt_state_rel H ctx func cenv cx ef t` >>
-  conj_asm1_tac
-  >- (simp[Abbr `ef`] >>
-      qpat_assum `k = n2w start` (fn th => pure_once_rewrite_tac [th]) >>
-      irule assign_slots_sparse_stmt_post >> asm_rewrite_tac[] >>
-      conj_tac >- (qexists `env` >> asm_rewrite_tac[]) >>
-      qexistsl [`delta`,`ks`,`off`,`path`,`root`,`rootk`,`s`,`sa`,`tv`,`v`] >>
-      asm "start" mp_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
-  reverse (irule assign_slots_ghost_frame >> conj_tac)
-  >- (qexistsl [`G`,`ee`,`s`,`sa`,`tn`] >> asm_rewrite_tac[] >>
-      Cases_on `tr` >> simp[Abbr `ef`,set_storage_def]) >>
-  `s.vs_call_ctx.cc_address = cx.txn.target` by
-    (drule stmt_state_rel_state_rel >> disch_then (mp_tac o MATCH_MP state_rel_call_ctx_rel) >>
-     simp[call_ctx_rel_def]) >>
-  `t.vs_immutables = s.vs_immutables` by
-    (qpat_assum `store_copy_normalize s t = FOLDL _ _ _`
-       (mp_tac o BETA_RULE o AP_TERM ``\z:venom_state. z.vs_immutables``) >>
-     simp[NoAsms,store_copy_normalize_def,assign_slots_fold_immutables]) >>
-  `stor_taint_ok_at D tn s` by fs[ghost_inv_at_def] >>
-  irule assign_slots_post_stor_taint >> asm_rewrite_tac[] >>
-  qexistsl [`H`,`cenv`,`ctx`,`cx`,`ee`,`ef`,`func`,`lo`,`s`,`tn`,`tr`] >>
-  asm_rewrite_tac[] >> simp[Abbr `ef`,get_storage_after_set] >>
-  conj_tac >- (irule get_storage_after_set_other >> Cases_on `tr` >> simp[]) >>
-  disch_tac >> irule SUBSET_TRANS >>
-  qexists `FOLDL (\X j. key_update X (k+n2w j) (mem_word_taint tn.t_mem (off+32*j)))
-    (if tr then tn.t_trans else tn.t_stor) ks` >>
-  asm_rewrite_tac[] >>
-  qpat_assum `!i. k + n2w i = _` (fn th => pure_rewrite_tac[th]) >>
-  qpat_assum `k = n2w start` (fn th => pure_once_rewrite_tac[th]) >>
-  irule assign_slots_sparse_taint >> asm_rewrite_tac[] >>
-  qexistsl [`delta`,`path`,`root`,`rootk`,`s`,`tv`,`v`] >>
-  asm "start" mp_tac >> asm_rewrite_tac[]
-QED
-*)
 Theorem body_assign_slots_positive_endpoint_post:
   expr_sim_inv_mods mods cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
   ghost_inv_at D lo d cenv cx ee G tn s /\ dead_lo_ok H D lo cenv cx /\
@@ -676,5 +613,49 @@ Theorem body_assign_slots_positive_endpoint_post:
   ghost_inv_at D lo d cenv cx
     (set_storage cx ee tr (apply_writes k writes (get_storage cx ee tr))) Gf tnf t
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `val_in_memory tv v off s.vs_memory` by metis_tac[mem_agree_outside_def] >>
+  `k = n2w (w2n k):bytes32` by simp[] >>
+  qabbrev_tac `start = w2n k` >>
+  `!i. k + n2w i = n2w (start+i)` by
+    (gen_tac >> qpat_assum `k = n2w start` (fn th => simp[Once th,wordsTheory.word_add_n2w])) >>
+  qpat_x_assum `start = w2n rootk + delta` (mk_asm "start") >>
+  `store_copy_normalize s t =
+   FOLDL (\q j. (if tr then tstore else sstore) (n2w (start+j))
+                (mload (off+32*j) s) q) s ks` by
+    (qpat_assum `!i. k + n2w i = _` (fn th =>
+       qpat_assum `store_copy_normalize s t = _`
+          (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+  qmatch_goalsub_abbrev_tac `stmt_state_rel H ctx func cenv cx ef t` >>
+  conj_asm1_tac
+  >- (simp[Abbr `ef`] >>
+      qpat_assum `k = n2w start` (fn th => pure_once_rewrite_tac [th]) >>
+      irule assign_slots_sparse_stmt_post >> asm_rewrite_tac[] >>
+      conj_tac >- (qexistsl [`env`,`mods`] >> asm_rewrite_tac[]) >>
+      qexistsl [`delta`,`ks`,`off`,`path`,`root`,`rootk`,`s`,`sa`,`tv`,`v`] >>
+      asm "start" mp_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
+  reverse (irule assign_slots_ghost_frame >> conj_tac)
+  >- (qexistsl [`G`,`ee`,`s`,`sa`,`tn`] >> asm_rewrite_tac[] >>
+      Cases_on `tr` >> simp[Abbr `ef`,set_storage_def]) >>
+  `s.vs_call_ctx.cc_address = cx.txn.target` by
+    (drule stmt_state_rel_state_rel >> disch_then (mp_tac o MATCH_MP state_rel_call_ctx_rel) >>
+     simp[call_ctx_rel_def]) >>
+  `t.vs_immutables = s.vs_immutables` by
+    (qpat_assum `store_copy_normalize s t = FOLDL _ _ _`
+       (mp_tac o BETA_RULE o AP_TERM ``\z:venom_state. z.vs_immutables``) >>
+     simp[NoAsms,store_copy_normalize_def,assign_slots_fold_immutables]) >>
+  `stor_taint_ok_at D tn s` by fs[ghost_inv_at_def] >>
+  irule assign_slots_post_stor_taint >> asm_rewrite_tac[] >>
+  qexistsl [`H`,`cenv`,`ctx`,`cx`,`ee`,`ef`,`func`,`lo`,`s`,`tn`,`tr`] >>
+  asm_rewrite_tac[] >> simp[Abbr `ef`,get_storage_after_set] >>
+  conj_tac >- (irule get_storage_after_set_other >> Cases_on `tr` >> simp[]) >>
+  disch_tac >> irule SUBSET_TRANS >>
+  qexists `FOLDL (\X j. key_update X (k+n2w j) (mem_word_taint tn.t_mem (off+32*j)))
+    (if tr then tn.t_trans else tn.t_stor) ks` >>
+  asm_rewrite_tac[] >>
+  qpat_assum `!i. k + n2w i = _` (fn th => pure_rewrite_tac[th]) >>
+  qpat_assum `k = n2w start` (fn th => pure_once_rewrite_tac[th]) >>
+  irule assign_slots_sparse_taint >> asm_rewrite_tac[] >>
+  qexistsl [`delta`,`path`,`root`,`rootk`,`s`,`tv`,`v`] >>
+  asm "start" mp_tac >> asm_rewrite_tac[]
 QED
