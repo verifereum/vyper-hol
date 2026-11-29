@@ -238,7 +238,7 @@ Theorem erc20_deploy_within[local]:
   deploy_within ^erc20_horizon erc20_tops erc20_initial_machine
     erc20_deploy_tx erc20_es_dep
 Proof
-  simp[deploy_within_def, deploy_storage_trace_def,
+  simp[deploy_within_def,
        erc20_dep_trace, erc20_load_trace,
        erc20_sender_slot_def, erc20_sender_slot_eval,
        erc20_recipient_slot_eval,
@@ -431,7 +431,10 @@ Proof
   assume_tac (EQT_ELIM erc20_dep_source_facts) >>
   simp[deploy_result_rel_def, erc20_deploy_tx_def,
        vyperContextTheory.empty_call_txn_def] >>
-  simp[erc20_immutables_section, call_requests_def, erc20_dep_trace] >>
+  conj_tac
+  >- simp[immutableSectionRelTheory.installed_code_rel_def,
+          erc20_immutables_section] >>
+  simp[call_requests_def, erc20_dep_trace] >>
   fs[frame_outcome_def, erc20_es_dep_def, p23_frame_def] >>
   namedCases_on `erc20_es_dep_post.contexts` ["", "frame rest"] >>
   gvs[] >> PairCases_on `frame` >>

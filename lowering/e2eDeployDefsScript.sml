@@ -1,7 +1,6 @@
 (* PLAN 5.11 / D28: single-frame creation boundary, NOT a deployment proof.
  * TOP-LEVEL: constructor_args_encode, constructor_call_free, deploy_typing_ok,
  * deploy_storage_ok, deploy_state_rel, deploy_result_rel, deploy_call_result_rel.
- * Storage observations: deploy_storage_trace.
  * Helpers: constructor_call_root, deploy_evaluation_context.
  * DAG: e2eDefs + syntax traversal + source entry readiness -> e2eDeployDefs;
  * e2eDeployDefs -> clean e2eDeployChecks and e2eCorrectness's planned admission.
@@ -125,14 +124,6 @@ Proof
   metis_tac[]
 QED
 
-(* The storage observations of the constructor run at outcome oracle orc and
-   gas observations gobs: the deployment twin of source_storage_trace, over
-   the same load_contract run the deployment theorems state. *)
-Definition deploy_storage_trace_def:
-  deploy_storage_trace orc gobs am tx tops =
-    SND (load_contract_trace orc gobs am tx [(NONE, tops)] [])
-End
-
 (* The finite storage guard for the constructor run at callee outcomes os and
    gas observations gs:
    the roots it touches fit the slot space, are pairwise equal or disjoint,
@@ -141,7 +132,7 @@ End
 Definition deploy_storage_ok_def:
   deploy_storage_ok tops am tx os gs <=>
     let cx = deploy_evaluation_context tops am tx in
-    let obs = deploy_storage_trace (SOME os) gs am tx tops in
+    let obs = SND (load_contract_trace (SOME os) gs am tx [(NONE, tops)] []) in
     let (regions, locks) = storage_trace_horizon obs in
       storage_roots_fit obs /\ regions_consistent regions /\
       storage_locks_separated regions locks /\
@@ -215,21 +206,18 @@ Definition deploy_result_rel_def:
           MEM tx.target es'.rollback.toDelete /\
           effects_agree H tx (am', rqs) es es'
         else
-          ?section.
-            immutables_section_rel tops (account_immutables am' tx.target)
-              section /\
-            frame_outcome es r es' NONE (runtime_bc ++ section) am'.logs /\
-            (lookup_account tx.target es'.rollback.accounts).code =
-              runtime_bc ++ section /\
-            accounts_agree H tx.target am'.accounts
-              (process_deletions es'.rollback.toDelete
-                 (update_account tx.target
-                    (lookup_account tx.target es'.rollback.accounts with
-                       code := (lookup_account tx.target am'.accounts).code)
-                    es'.rollback.accounts)) /\
-            transient_agree H tx.target am'.tStorage es'.rollback.tStorage /\
-            LIST_REL (request_agree H tx.target) rqs (call_requests es)
-    | INR exc => exception_outcome_rel tops exc es r es'
+          let code = (lookup_account tx.target es'.rollback.accounts).code in
+          installed_code_rel tops runtime_bc (account_immutables am' tx.target) code /\
+          frame_outcome es r es' NONE code am'.logs /\
+          accounts_agree H tx.target am'.accounts
+            (process_deletions es'.rollback.toDelete
+               (update_account tx.target
+                  (lookup_account tx.target es'.rollback.accounts with
+                     code := (lookup_account tx.target am'.accounts).code)
+                  es'.rollback.accounts)) /\
+          transient_agree H tx.target am'.tStorage es'.rollback.tStorage /\
+          LIST_REL (request_agree H tx.target) rqs (call_requests es)
+    | INR exc => exception_outcome_rel exc es r es'
 End
 
 (* The deployment relation at every gas filling, with the source run on the
@@ -241,7 +229,8 @@ Definition deploy_call_result_rel_def:
     gas_readings_rel (gas_readings es)
       (\gs. deploy_storage_ok tops am tx os gs ==>
             deploy_result_rel
-              (storage_trace_horizon (deploy_storage_trace (SOME os) gs am tx tops))
+              (storage_trace_horizon
+                 (SND (load_contract_trace (SOME os) gs am tx [(NONE, tops)] [])))
               tops runtime_bc tx es r es'
               (load_contract (SOME os) gs am tx [(NONE, tops)] []))
 End

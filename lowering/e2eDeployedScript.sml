@@ -117,7 +117,7 @@ Definition deploy_result_rel_at_def:
     let os = MAP SND (call_trace es) in
     deploy_result_rel
       (storage_trace_horizon
-         (deploy_storage_trace (SOME os) gs am tx tops))
+         (SND (load_contract_trace (SOME os) gs am tx [(NONE, tops)] [])))
       tops runtime_bc tx es r es'
       (load_contract (SOME os) gs am tx [(NONE, tops)] [])
 End
@@ -168,8 +168,9 @@ Proof
   strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
   irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready) >>
   rpt (conj_tac >- simp[]) >>
-  qexistsl_tac [`storage_trace_horizon (deploy_storage_trace
-                   (SOME (MAP SND (call_trace es))) gs am tx tops)`,
+  qexistsl_tac [`storage_trace_horizon
+                  (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+                         [(NONE, tops)] []))`,
                 `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
                 `r`, `rqs`] >>
   gvs[]
@@ -187,8 +188,8 @@ Triviality deploy_post_storage_ok:
   storage_ok H am' tx
 Proof
   strip_tac >>
-  qabbrev_tac `obs = deploy_storage_trace
-    (SOME (MAP SND (call_trace es))) gs am tx tops` >>
+  qabbrev_tac `obs = SND (load_contract_trace
+    (SOME (MAP SND (call_trace es))) gs am tx [(NONE, tops)] [])` >>
   `?obs'. load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
       [(NONE, tops)] [] = (INL (am', rqs), obs')` by
     (qexists_tac `SND (load_contract_trace (SOME (MAP SND (call_trace es)))
@@ -197,7 +198,7 @@ Proof
     simp[load_contract_def] >>
     Cases_on `load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
       [(NONE, tops)] []` >> gvs[]) >>
-  `obs' = obs` by simp[Abbr `obs`, deploy_storage_trace_def] >>
+  `obs' = obs` by simp[Abbr `obs`] >>
   `load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
       [(NONE, tops)] [] = (INL (am', rqs), obs)` by
     (qpat_x_assum `load_contract_trace _ _ _ _ _ _ = _` mp_tac >>
@@ -207,7 +208,7 @@ Proof
     (simp[valid_horizon_def, storage_trace_horizon_def] >> BETA_TAC >>
     conj_tac >- (irule deploy_empty_storage_well_formed_on >> simp[]) >>
     qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
-    simp[deploy_within_def, Abbr `obs`]) >>
+    simp[deploy_within_deploy_context, Abbr `obs`]) >>
   `storage_well_formed_on (deploy_evaluation_context tops am tx)
       (initial_state am' []) (FST H)` by
     (simp[deploy_evaluation_context_def] >>
@@ -274,7 +275,8 @@ Proof
   `storage_ok H am' tx` by
     (irule deploy_post_storage_ok >> metis_tac[]) >>
   qabbrev_tac `H0 = storage_trace_horizon
-    (deploy_storage_trace (SOME (MAP SND (call_trace es))) gs am tx tops)` >>
+    (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+           [(NONE, tops)] []))` >>
   `accounts_agree H0 tx.target am'.accounts
       (process_deletions es'.rollback.toDelete
         (update_account tx.target
@@ -402,8 +404,8 @@ Theorem e2e_deploy_correctness_deployed:
       (frame_starved es r es' \/
        gas_readings_rel (gas_readings es)
          (\gs. deploy_result_rel_at gs tops runtime_bc am tx es r es' /\
-               (~MEM tx.target es'.rollback.toDelete ==>
-                !am' rqs.
+               (!am' rqs.
+                  ~MEM tx.target es'.rollback.toDelete /\
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     [(NONE, tops)] [] = INL (am', rqs) ==>
                   deployed H tops runtime_bc (next_source_machine am' es')
@@ -436,7 +438,7 @@ Proof
   qpat_x_assum `!gs. deploy_storage_ok _ _ _ _ gs`
     (qspecl_then [`gs`] assume_tac) >>
   conj_tac >- simp[] >>
-  strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
+  qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
   `call_ready tops runtime_bc (next_source_machine am' es') tx.target` by
     metis_tac[] >>
   `!tx'. tx'.target = tx.target ==>

@@ -297,7 +297,7 @@ QED
      gen_tac >> PURE_REWRITE_TAC [dep_load_trace_eval] >> REFL_TAC)
   fun dep_within horizon = prove
     (``deploy_within ^horizon ^tops ^am_dep ^tx_dep ^es_dep``,
-     simp[deploy_within_def, deploy_storage_trace_def,
+     simp[deploy_within_def,
           dep_trace, dep_load_trace,
           storage_observations_ok_def, storage_trace_regions_def,
           storage_trace_locks_def, storage_roots_fit_def,
