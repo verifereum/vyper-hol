@@ -7464,47 +7464,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> rw[body_stmt_full_ok_def] >>
-  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
-  rename1 `type_place_target env (TopLevelNameTarget nid) = SOME (Type (ArrayT elem (Dynamic lim)))` >>
-  Cases_on `is_word_type elem`
-  >- (
-    qspecl_then [`cx`,`nid`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-        `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-        `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-      body_append_storage_word_frag_full >>
-    simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  Cases_on `is_bytestring_type elem`
-  >- (
-    qspecl_then [`cx`,`nid`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-        `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-        `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-      body_append_storage_bytestring_frag_full >>
-    simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  Cases_on `elem = lowered_value_type cenv e`
-  >- (
-    qspecl_then [`cx`,`nid`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-        `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-        `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-      body_append_storage_flat_copy_frag_full >>
-    simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  Cases_on `tuple_memory_layout_eq elem (lowered_value_type cenv e)`
-  >- (
-    qspecl_then [`cx`,`nid`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-        `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-        `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-      body_append_storage_tuple_layout_frag_full >>
-    simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  qspecl_then [`cx`,`nid`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-      `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-      `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-    body_append_storage_typed_copy_frag_full >>
-  simp[] >> disch_then irule >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_append_storage_full:
   !cx nid e.
     (!s'' p t'.
@@ -7512,5 +7471,23 @@ Theorem body_append_storage_full:
        body_expr_full_ok_mods mods exps cx e) ==>
     body_stmt_full_ok_mods mods exps cx (Append (TopLevelNameTarget nid) e)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  rewrite_tac[bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rename1 `type_place_target env (TopLevelNameTarget nid) =
+           SOME (Type (ArrayT elem (Dynamic cap)))` >>
+  Cases_on `is_word_type elem`
+  >- (irule body_append_storage_word_frag_full >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      map_every qexists_tac [`bindings`,`cap`,`elem`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+      simp[] >> first_assum ACCEPT_TAC) >>
+  irule body_append_storage_aggregate_frag_full >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  map_every qexists_tac [`bindings`,`cap`,`elem`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+  simp[] >> first_assum ACCEPT_TAC
 QED
