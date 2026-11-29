@@ -15,9 +15,10 @@ they should. Four theorems state this for a single-module contract:
   ([`vyper_call_correct_deployed`](#thm-e2eDeployed-vyper_call_correct_deployed)):
   a later call to that contract, with any calldata, either gives the
   result the source semantics gives or stops by starvation (below), when
-  the call's own hypotheses hold; and, when it is the only frame running
-  and the contract isn't scheduled for deletion, the contract is still
-  deployed for the next call, storage condition included.
+  the call's own hypotheses hold; and, whether the frame is nested or the
+  whole transaction, when the contract isn't scheduled for deletion, the
+  contract is still deployed for the next call, storage condition
+  included.
 - **Gas sufficiency for deployment and for calls**
   ([`e2e_deploy_gas_sufficient`](#thm-e2eGasSufficientTop-e2e_deploy_gas_sufficient),
   [`vyper_call_gas_sufficient_deployed`](#thm-e2eDeployed-vyper_call_gas_sufficient_deployed)):
@@ -178,16 +179,32 @@ and either the frame is starved, or
     other runtime error of the source (an overflow, an index out of bounds)
     makes the frame fail. The revert data itself is not compared.
 
-Whether or not the frame starved, when the call is the only frame running
-and the contract is not scheduled for deletion afterwards, the contract is
-still `deployed H`, storage condition included, in the world the call
-leaves
-([`transaction_world`](#def-e2eTransactionWorld-transaction_world)):
-after a successful call, the state before it with the EVM run's accounts
-after deletions and with transient storage, logs and pending deletions
-cleared; after a failed one, the state before the call. So the call
-theorems apply again to the next call, whose other hypotheses still have
-to hold.
+Whether or not the frame starved, when the contract is not scheduled for
+deletion afterwards, it is still `deployed H`, storage condition included,
+in the source world after the call
+([`world_after_call`](#def-e2eDeployed-world_after_call)), for a nested
+frame as for a root one. So the call theorems apply again to the next
+call, whose other hypotheses still have to hold.
+
+- `run_call` returns `INL ()` when the frame was nested and control went
+  back to its caller, `INR NONE` when a root frame succeeded,
+  `INR (SOME exc)` when a root frame failed. `world_after_call` is the
+  source world in each case: for a nested frame, the starting world with
+  the EVM's current accounts, transient storage and deletion queue (what
+  the next frame's entry relation reads); for a successful root frame, the
+  next transaction's world; for a failed root frame, the starting world.
+- The nested case needs the caller's saved snapshot (the state the EVM
+  restores if the frame fails) to hold the accounts and transient storage
+  of the world the call started from, before its value transfer. Every
+  real call satisfies this; at a root frame the condition is vacuous.
+- A nested frame that fails restores that snapshot, so the contract is
+  back in its starting world, still deployed. The frame's result does not
+  say whether a nested frame succeeded, and the definition does not need
+  to know.
+- Not covered: between two calls in one transaction the caller's own code
+  runs. That code cannot change this contract's code or storage except by
+  calling it (verifereum proves this in rely form), but composing that
+  with this theorem is not stated here.
 
 <!-- dossier: thm-e2eDeployed-vyper_call_correct_deployed -->
 

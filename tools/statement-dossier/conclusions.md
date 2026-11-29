@@ -52,19 +52,23 @@ Or the run gives the source's result: if the calldata selects no function,
 the frame reverts with empty return data; otherwise the result matches the
 source run of the selected function on the decoded arguments.
 
-## LENGTH
-
-Whatever the result, when the call is the only frame running,
-
 ## IN
 
-the contract is not scheduled for deletion after the run,
+Whatever the result, when the contract is not scheduled for deletion
+after the run,
+
+## LENGTH
+
+and, if the frame is nested, the caller's saved snapshot (what the EVM
+restores if this frame fails) holds the accounts and transient storage of
+the world the call started from, before its value transfer (every real
+call satisfies this; for a root frame it says nothing),
 
 ## deployed
 
-then the same `deployed H`, storage condition included, holds in the world
-the call leaves: the EVM's accounts after a successful call, the world
-before it after a failed one.
+then the same `deployed H`, storage condition included, holds in the
+source world after the call (`world_after_call`), whether the frame was
+nested or the whole transaction.
 
 # e2e_deploy_gas_sufficient
 
