@@ -36,7 +36,7 @@ Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallS
   exprSimHyps exprSimAggregateLayout loweringPosts bodyExprPreFacts supportedStmts
   bodyInvCodeProps bodyInvExecutionProps contractInvContextProps exprBodyPreProps
   supportedExprs supportedStmtTraverse supportedExprTraverse
-  msgGasFull exprSimHypsDefs gasContext vyperTypeSystem vyperContext vyperTypeCallGraph
+  msgGasFull bodyMsgGasCaseMods[qualified] exprSimHypsDefs gasContext vyperTypeSystem vyperContext vyperTypeCallGraph
   vyperAST vyperInterpreter vyperState vyperValue list
   selfdestructHalt bodyFullHashKeccakFixed gasOutcomeFullCompose gasExemptOrigin
   exprOperandVar exprCallbackContracts builtinSystem emitHelper allocLimits exprLowering exprLoweringProps gasShadowState compileEnv fragExec fragGasEmitCtrl vfmSameFrame ptrSafeRun ptrDiscipline gasEvents gasCount memSafeRun instMemFrontier venomExecSemantics venomInst venomState unitTransformDefs contextCodegenRel codegenRel bodyPtrDefs rich_list
@@ -573,22 +573,16 @@ Proof
   cheat
 QED
 
-(* msg.gas, by msgGasFull's joint fragment: typing fixes the
-   annotation and the empty argument list. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_expr_full_ok_def] >>
-  `args = [] /\ ann = env_item_type MsgGas` by
-    (drule_then strip_assume_tac expr_body_pre_static_facts >>
-     gvs[well_typed_expr_def, well_typed_builtin_app_def]) >>
-  gvs[compile_msg_gas_sim_full]
-QED
-*)
+(* Typing fixes the annotation and empty argument list for msg.gas. *)
 Theorem body_msg_gas_full_case:
   !cx ann args. body_expr_full_ok_mods mods exps cx (Builtin ann (Env MsgGas) args)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  `args = [] /\ ann = env_item_type MsgGas` by
+    (drule_then mp_tac expr_body_pre_mods_well_typed >>
+     simp[well_typed_expr_def, well_typed_builtin_app_def]) >>
+  gvs[bodyMsgGasCaseModsTheory.msg_gas_value_sim_mods,
+      bodyMsgGasCaseModsTheory.msg_gas_vv_sim_mods]
 QED
 
 (* A builtin, split by family as body_builtin_case_ptr does. *)
@@ -1073,18 +1067,13 @@ Proof
 QED
 
 (* Return, by the frame's own joint Return fragment. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_stmt_full_ok_def, frame_ret_ok_full_def, gas_shadow_stmt_def] >>
-  first_x_assum (qspecl_then [`cenv`, `env`, `lctx`, `NONE`, `es`] mp_tac) >>
-  simp[same_frame_refl]
-QED
-*)
 Theorem body_return_none_case_full:
   !cx. body_stmt_full_ok_mods mods exps cx (Return NONE)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.frame_ret_ok_full_mods_def, gas_shadow_stmt_def] >>
+  first_x_assum (qspecl_then [`cenv`, `env`, `lctx`, `NONE`, `es`] mp_tac) >>
+  simp[same_frame_refl]
 QED
 
 (* Joint composition from the source, paired layout and terminal interfaces. *)
