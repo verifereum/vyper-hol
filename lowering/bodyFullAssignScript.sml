@@ -11597,7 +11597,8 @@ Theorem body_assign_nonmutating_target_rhs[local]:
   ~expr_can_mutate cenv (target_to_expr bt) /\
   EVERY (source_body_call_supported cx) (int_calls_target bt) /\
   target_indices_pre_mods mods cenv cx env bt /\
-  expr_sim_inv_mods mods cenv cx env es1 /\ eval_base_place cx bt es1 = (INL (PlaceR p),ee) /\
+  expr_sim_inv_mods mods cenv cx env es1 /\ body_const_cells_agree mods cx env es1 /\
+  eval_base_place cx bt es1 = (INL (PlaceR p),ee) /\
   compile_get_target_ptr compile_expr cenv bt sm = (r,sb) /\
   unwrap_value cenv vv sb = (op,sc) /\
   fn_has_code sb sc func /\ fn_inst_ids_distinct func /\
