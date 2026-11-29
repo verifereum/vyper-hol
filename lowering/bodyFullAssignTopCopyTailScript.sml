@@ -110,23 +110,8 @@ Proof
        exprSimDefsTheory.expr_exit_def, halt_exit_not_halt, halt_state_def, set_returndata_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  irule place_store_normalized_stmt_state >> qexistsl_tac [`s`,`sa`] >>
-  `start < dimword (:256)` by decide_tac >>
-  qpat_assum `store_copy_normalize s t = _` (fn th => pure_rewrite_tac [th]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- simp[] >>
-  ho_match_mp_tac placeStoreSlotsTheory.place_store_encoded_leaf_state_sparse >>
-  qexistsl_tac [`env`,`rootk`,`root`,`path`,`delta`,`tv`,`v`] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt strip_tac >> irule place_store_memory_live_at >>
-  metis_tac[]
-QED
-*)
+(* The initial statement relation gives storage agreement directly.  The
+   sparse fold preserves it on the live bytes, without a singleton invariant. *)
 Theorem assign_slots_sparse_stmt_post[local]:
   expr_sim_inv_mods mods cenv cx env ee /\
   stmt_state_rel H ctx func cenv cx ee s /\
@@ -145,7 +130,32 @@ Theorem assign_slots_sparse_stmt_post[local]:
   stmt_state_rel H ctx func cenv cx
     (set_storage cx ee tr (apply_writes (n2w start) writes (get_storage cx ee tr))) t
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule place_store_normalized_stmt_state >> qexistsl_tac [`s`,`sa`] >>
+  qpat_assum `store_copy_normalize s t = _` (fn th => pure_rewrite_tac [th]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  drule_all_then strip_assume_tac place_store_root_layout >>
+  drule_then (qspec_then `tr` assume_tac)
+    stmtSimAssignStorageCopyTheory.storage_copy_initial_agree >>
+  `start < dimword (:256)` by decide_tac >>
+  qabbrev_tac `rd = \i. mload (off+32*i) s` >>
+  qabbrev_tac `stor = apply_writes (n2w start) writes (get_storage cx ee tr)` >>
+  qabbrev_tac `mt = FOLDL (\st i. update_storage (n2w (start+i)) (rd i) st)
+                    (if tr then contract_transient s else contract_storage s) ks` >>
+  `storage_agree (storage_dead H tr stor) stor mt` by
+    (qunabbrev_tac `stor` >> qunabbrev_tac `mt` >>
+     ho_match_mp_tac placeStoreSlotsTheory.place_store_encoded_copy_agree_sparse >>
+     qexistsl_tac [`rootk`,`root`,`path`,`delta`,`tv`,`v`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >> qunabbrev_tac `rd` >> BETA_TAC >>
+     irule place_store_memory_live_at >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`tv`,`v`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_all_then mp_tac place_store_storage_replace >>
+  simp[Abbr `mt`, GSYM wordsTheory.word_add_n2w,
+       stmtSimAssignStorageCopyTheory.storage_copy_backend_fold, Abbr `rd`]
 QED
 
 Theorem assign_slots_robust_byte_clean[local]:
