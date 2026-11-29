@@ -6496,86 +6496,6 @@ Proof
 QED
 
 (* Reassemble the tuple-specific post from a shared physical write. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `bodyFullImmutablePathStore$immutable_path_store_post _ _ _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o
-     REWRITE_RULE [bodyFullImmutablePathStoreTheory.immutable_path_store_post_def]) >>
-  `q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
-   q.vs_fmp = s.vs_fmp /\ q.vs_initial_fmp = s.vs_initial_fmp /\
-   q.vs_call_ctx = s.vs_call_ctx /\
-   q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient` by
-    (qpat_assum `(q with <|vs_vars := _; vs_memory := _; vs_immutables := _;
-        vs_prev_bb := _; vs_current_bb := _; vs_inst_idx := _|>) = s` mp_tac >>
-     simp[venom_state_component_equality]) >>
-  `allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q)` by
-    (qpat_assum `q.vs_allocas = s.vs_allocas` (fn allocas =>
-       qpat_assum `q.vs_fmp = s.vs_fmp` (fn fmp =>
-         qpat_assum `q.vs_initial_fmp = s.vs_initial_fmp` (fn initial =>
-           PURE_REWRITE_TAC [allocas_from_def,allocas_below_fmp_def,allocas,fmp,initial]))) >>
-     conj_tac
-     >- (qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
-     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
-       (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
-  `val_in_memory ptv v (off+k) q.vs_memory` by
-    (qpat_assum `!m. mem_agree_outside tq.t_mem q.vs_memory m ==> _` irule >>
-     simp[mem_agree_outside_def]) >>
-  qpat_assum `write_place cx (ImmutablePlace msrc id path) v mid = (INL (),fin)`
-    (map_every assume_tac o CONJUNCTS o MATCH_MP vyperPlaceFramesTheory.write_immutable_place_frame) >>
-  (conj_tac >- first_assum ACCEPT_TAC) >>
-  (conj_tac >-
-    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     conj_tac
-     >- (`immutable_section_layout_mods ce.ce_modules ce` by
-           drule_then ACCEPT_TAC bodyInvCodePropsTheory.body_inv_unit_immutable_layout >>
-         irule immutableDeployAssignRestoreTheory.immutable_path_store_stmt_state_rel >>
-         rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
-     conj_tac
-     >- (`storage_well_formed_on cx fin (FST H) <=> storage_well_formed_on cx mid (FST H)` by
-           (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>
-            qpat_assum `?imms. fin = mid with immutables := imms`
-              (qx_choose_then `imms` SUBST1_TAC) >> simp[]) >> simp[]) >>
-     qpat_assum `ce.ce_module = NONE` (fn mod_eq =>
-       MATCH_MP_TAC (SIMP_RULE bool_ss [mod_eq] (Q.INST [
-         `tops` |-> `tops`,`ctx` |-> `ctx`,`func` |-> `func`,
-         `ee` |-> `mid`,`ce` |-> `ce`,`env` |-> `env`,`H` |-> `H : (bool # bytes32 # type_value) list # num list`,
-         `s` |-> `s`,`G` |-> `G`,`tn` |-> `tn`,`sa` |-> `sa`,
-         `id` |-> `id`,`ty` |-> `ity`,`off` |-> `off`,`k` |-> `k`,
-         `itv` |-> `itv`,`path` |-> `path`,`ptv` |-> `ptv`,`v` |-> `v`,
-         `tf` |-> `tq`,`Gf` |-> `Gq`]
-         (INST_TYPE [alpha |-> ``:256``]
-           immutableDeployAssignPathGhostTheory.immutable_path_store_ghost_inv)))) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     asm_simp_tac bool_ss [] >> simp[NoAsms])) >>
-  (conj_tac >-
-    (drule_then (map_every assume_tac o CONJUNCTS) exprSimPropsTheory.mem_path_offset_sound >>
-     qpat_assum `ce.ce_module = NONE` (fn mod_eq =>
-       MATCH_MP_TAC (SIMP_RULE bool_ss [mod_eq] (Q.INST [
-         `H` |-> `H0 : (bool # bytes32 # type_value) list # num list`,`ctx` |-> `ctx`,`func` |-> `func`,`su` |-> `sa`,
-         `ee` |-> `mid`,`off` |-> `off`,`id` |-> `id`,`ity` |-> `ity`,
-         `itv` |-> `itv`]
-         (INST_TYPE [alpha |-> ``:256``] immutable_assign_suffix_alloca_frame)))) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (qx_gen_tac `x` >> disch_tac >>
-          qpat_assum `!x. not_fresh_at sa x ==> lookup_var x q = _ /\ _`
-            (drule_then (ACCEPT_TAC o CONJUNCT1)) >> NO_TAC) >>
-     TRY (qpat_assum `?imms. fin = mid with immutables := imms`
-             (qx_choose_then `imms` SUBST1_TAC) >> simp[] >> NO_TAC) >>
-     rpt strip_tac >>
-     qpat_assum `!b n. regions_disjoint b n (off+k) (type_memory_size ptv) ==> _` irule >>
-     fs[regions_disjoint_def] >> decide_tac)) >>
-  `mem_bytes_at p n q.vs_memory = mem_bytes_at p n s.vs_memory /\
-   (!i. p <= i /\ i < p+n /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
-   (!aid a cap i. FLOOKUP s.vs_allocas aid = SOME (a,cap) /\
-     a <= i /\ i < a+cap /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
-   (!x cap. not_fresh_at sa x /\ ptr_covers G tn x s cap ==> ptr_covers Gq tq x q cap)` by
-    (match_mp_tac (Q.INST [`off` |-> `off+k`,`tv` |-> `ptv`] tuple_immutable_path_window) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Triviality tuple_immutable_path_store_success:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env mid /\
@@ -6613,7 +6533,72 @@ Triviality tuple_immutable_path_store_success:
   (!aid a cap i. aid < sa.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (a,cap) /\
       a <= i /\ i < a+cap /\ i IN tq.t_mem ==> i IN tn.t_mem)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `bodyFullImmutablePathStore$immutable_path_store_post _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o
+     REWRITE_RULE [bodyFullImmutablePathStoreTheory.immutable_path_store_post_def]) >>
+  `q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
+   q.vs_fmp = s.vs_fmp /\ q.vs_initial_fmp = s.vs_initial_fmp /\
+   q.vs_call_ctx = s.vs_call_ctx /\
+   q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient` by
+    (qpat_assum `(q with <|vs_vars := _; vs_memory := _; vs_immutables := _;
+        vs_prev_bb := _; vs_current_bb := _; vs_inst_idx := _|>) = s` mp_tac >>
+     simp[venom_state_component_equality]) >>
+  `allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q)` by
+    (qpat_assum `q.vs_allocas = s.vs_allocas` (fn allocas =>
+       qpat_assum `q.vs_fmp = s.vs_fmp` (fn fmp =>
+         qpat_assum `q.vs_initial_fmp = s.vs_initial_fmp` (fn initial =>
+           pure_rewrite_tac [allocas_from_def,allocas_below_fmp_def,allocas,fmp,initial]))) >>
+     conj_tac
+     >- (qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
+     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
+       (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
+  `s.vs_alloca_next <= q.vs_alloca_next` by simp[] >>
+  `fin.scopes = mid.scopes` by
+    (drule_then strip_assume_tac vyperPlaceFramesTheory.write_immutable_place_frame >> simp[]) >>
+  `val_in_memory ptv v (off+k) q.vs_memory` by
+    (qpat_assum `!m. mem_agree_outside tq.t_mem q.vs_memory m ==> _` irule >>
+     simp[mem_agree_outside_def]) >>
+  `!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s` by
+    (rpt strip_tac >> first_assum (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  `!a n. regions_disjoint a n off (type_memory_size itv) ==>
+         mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
+    (drule_then (assume_tac o CONJUNCT2) exprSimPropsTheory.mem_path_offset_sound >>
+     rpt strip_tac >>
+     qpat_assum `!b n. regions_disjoint b n (off+k) (type_memory_size ptv) ==> _` irule >>
+     fs[regions_disjoint_def] >> decide_tac) >>
+  `alloca_frame ce mid sa s ce fin q` by
+    (irule (INST_TYPE [alpha |-> ``:256``]
+       tupleImmutableHeadSourceTheory.immutable_assign_suffix_alloca_frame_linked) >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `stmt_post H ctx func cx NoLoop ce ce sa sb mid s (INL ()) fin q` by
+       (irule immutableLinkedPathFrameTheory.immutable_linked_path_stmt_post >>
+        rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+     qpat_assum `stmt_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [stmt_post_def]) >>
+     `off + type_memory_size itv <= lo /\
+      !i. i < lo /\ i IN tq.t_mem ==>
+        immSectionDead$imm_section_dead_mods ce (mem_bytes_at 0 lo q.vs_memory) i` by
+       (irule immutableLinkedPathFrameTheory.immutable_linked_path_section_dead >>
+        qpat_assum `ghost_inv_at D lo d ce cx mid G tn s` (irule_at Any) >>
+        qpat_assum `dead_lo_ok H D lo ce cx` (irule_at Any) >>
+        rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+     rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
+     irule immutableLinkedPathFrameTheory.immutable_linked_path_ghost_transport >>
+     qpat_assum `ghost_inv_at D lo d ce cx mid G tn s` (irule_at Any) >>
+     qpat_assum `dead_lo_ok H D lo ce cx` (irule_at Any) >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+  `mem_bytes_at p n q.vs_memory = mem_bytes_at p n s.vs_memory /\
+   (!i. p <= i /\ i < p+n /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
+   (!aid a cap i. FLOOKUP s.vs_allocas aid = SOME (a,cap) /\
+     a <= i /\ i < a+cap /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
+   (!x cap. not_fresh_at sa x /\ ptr_covers G tn x s cap ==> ptr_covers Gq tq x q cap)` by
+    (match_mp_tac (Q.INST [`off` |-> `off+k`,`tv` |-> `ptv`] tuple_immutable_path_window) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[] >> metis_tac[]
 QED
 
 Triviality tuple_immutable_pending_operands:
