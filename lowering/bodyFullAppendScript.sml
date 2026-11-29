@@ -7400,27 +7400,6 @@ Proof
   metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> rw[body_stmt_full_ok_def] >>
-  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
-  rename1 `type_place_target env (NameTarget id) = SOME (Type (ArrayT elem (Dynamic lim)))` >>
-  Cases_on `is_word_type elem`
-  >- (`elem = expr_type e` by metis_tac[bodyAppendStorageFactsTheory.type_widens_to_word] >>
-      qspecl_then [`cx`,`id`,`e`] mp_tac body_append_local_primitive_full >>
-      (impl_tac >- ((conj_tac >- metis_tac[]) >> first_assum ACCEPT_TAC)) >>
-      disch_then (mp_tac o REWRITE_RULE [body_stmt_full_ok_def]) >>
-      disch_then (qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-        `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-        `lctx`,`RetQ`,`es`] mp_tac) >> simp[]) >>
-  qspecl_then [`cx`,`id`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-      `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-      `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-    body_append_local_nonword_frag_full >>
-  simp[] >> disch_then irule >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_append_local_full:
   !cx id e.
     (!s'' p t'.
@@ -7428,7 +7407,18 @@ Theorem body_append_local_full:
        body_expr_full_ok_mods mods exps cx e) ==>
     body_stmt_full_ok_mods mods exps cx (Append (NameTarget id) e)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `is_word_type (expr_type e)`
+  >- (irule body_append_local_primitive_full >> simp[] >> first_assum ACCEPT_TAC) >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
+  rename1 `type_place_target env (NameTarget id) = SOME (Type (ArrayT elem (Dynamic cap)))` >>
+  `~is_word_type elem` by metis_tac[bodyAppendStorageFactsTheory.type_widens_to_word] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  qpat_x_assum `src = cenv.ce_module` SUBST_ALL_TAC >>
+  rewrite_tac[bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  irule body_append_local_nonword_frag_full >> simp[] >>
+  qexistsl_tac [`bindings`, `cap`, `elem`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  simp[] >> first_assum ACCEPT_TAC
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
