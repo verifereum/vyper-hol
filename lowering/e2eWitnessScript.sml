@@ -284,7 +284,7 @@ QED
 Theorem p23_deploy_within[local]:
   deploy_within ([], []) p23_tops initial_machine_state p23_deploy_tx p23_es_dep
 Proof
-  simp[deploy_within_def, deploy_storage_trace_def,
+  simp[deploy_within_def,
        p23_load, p23_load_trace, p23_dep_trace,
        storage_observations_ok_def, storage_trace_regions_def,
        storage_trace_locks_def, storage_roots_fit_def,
@@ -323,14 +323,16 @@ Proof
   assume_tac p23_immutables_section >>
   simp[deploy_call_result_rel_def, p23_dep_trace] >>
   irule gas_readings_rel_empty >> simp[p23_load, deploy_result_rel_def] >>
-  rpt strip_tac >> simp[p23_dep_sources_eval] >>
-  qexists `word_to_bytes (42w:bytes32) T` >>
-  conj_tac >- simp[] >>
+  rpt strip_tac >>
+  simp[p23_dep_sources_eval, GSYM (EQT_ELIM p23_dep_code_eval)] >>
+  conj_tac >- (
+    simp[installed_code_rel_def] >>
+    qexists `word_to_bytes (42w:bytes32) T` >> simp[]) >>
   conj_tac >- (
     simp[frame_outcome_def, p23_es_dep_def, p23_frame_def,
          p23_es_dep_post_def, p23_am_dep_post_def] >>
     EVAL_TAC >> simp[vfmContextTheory.transaction_parameters_component_equality]) >>
-  rewrite_tac[p23_dep_code_eval, p23_dep_evm_accts] >>
+  rewrite_tac[p23_dep_evm_accts] >>
   rewrite_tac[p23_dep_src_accts, p23_dep_src_ts, p23_dep_evm_ts] >>
   simp[loweringStateRelDefsTheory.accounts_agree_def,
        loweringStateRelDefsTheory.storage_agree_def,

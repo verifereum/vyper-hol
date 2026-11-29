@@ -776,18 +776,18 @@ Definition effects_agree_def:
 End
 
 Definition exception_outcome_rel_def:
-  (exception_outcome_rel (tops : toplevel list) (AssertException s) es r es' <=>
+  (exception_outcome_rel (AssertException s) es r es' <=>
      ?exc out lgs.
        frame_outcome es r es' (SOME exc) out lgs /\
        ((exc = Reverted /\ frame_raises es Reverted) \/ s = "UNREACHABLE")) /\
-  (exception_outcome_rel tops (Error e) es r es' <=>
+  (exception_outcome_rel (Error e) es r es' <=>
      ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs /\
                   (!d. e = RevertData d ==> exc = Reverted /\ frame_raises es Reverted)) /\
-  (exception_outcome_rel tops _ es r es' <=> F)
+  (exception_outcome_rel _ es r es' <=> F)
 End
 
 Theorem exception_outcome_rel_cases:
-  exception_outcome_rel tops exc es r es' <=>
+  exception_outcome_rel exc es r es' <=>
     case exc of
       AssertException s =>
         ?failure out lgs.
@@ -814,7 +814,7 @@ Definition call_result_rel_at_def:
                      effects_agree touched tx (am', rqs) es es'
     | INR HaltException => frame_outcome es r es' NONE [] am'.logs /\
                            effects_agree touched tx (am', rqs) es es'
-    | INR exc => exception_outcome_rel tops exc es r es'
+    | INR exc => exception_outcome_rel exc es r es'
 End
 
 Definition call_result_rel_guarded_def:
