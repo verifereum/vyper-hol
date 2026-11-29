@@ -10,7 +10,7 @@ Ancestors bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaise
   bodyFullCases bodyFullCreateHeld bodyFullIf bodyFullExprStmt bodyFullExits bodyFullPreds bodySimFull gasShadow bodySim supportedStmts
   vyperAST vyperInterpreter vyperState vyperTypeCallGraph typedCopyMetadata alist list
   vyperTypeContract[qualified,ignore_grammar] constSubst constSubstMods bodyLoopCalls
-  contractInvContextProps
+  contractInvContextProps bodyFullPredsMods bodyFullPostsMods bodyInvSplit[qualified]
   bodySimFullMainWidenedScratch[qualified]
 
 val _ = Parse.hide "body";
@@ -313,4 +313,49 @@ Proof
        (qpat_x_assum `ALOOKUP _ _ = SOME [(NONE,ts)]` mp_tac >> simp[]) >>
      simp[] >> first_assum ACCEPT_TAC) >>
   metis_tac[body_sim_full_mutual, body_stmts_full_ok_def]
+QED
+
+(* TRIAL SCAFFOLDING (top-layer transplant, never lands as is): the
+   statement-list judgment of a linked contract's active module, stated as
+   the main-step trial states it, admitted until that trial delivers. *)
+Theorem body_stmts_sim_full_mods:
+  !DF lo d PG mods exps src tops bindings ctx shadow_ctx func shadow_func
+    cenv cx env env' ret_ty lctx RetQ ss es.
+    contract_inv mods exps ctx cenv cx /\
+    module_body_inv mods src tops cenv cx /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    vyperTypeContract$exports_ok cx.layouts cx.txn.target mods exps /\
+    EVERY (struct_args_unique o SND) mods /\
+    (!sid ts vis mut nr raw fn args dflts ret body.
+       ALOOKUP mods sid = SOME ts /\
+       MEM (FunctionDecl vis mut nr raw fn args dflts ret body) ts ==>
+       stmts_loop_calls_ok mods
+         (subst_consts_stmts_mods (consts_env_mods mods) body)) /\
+    stmts_loop_calls_ok mods ss /\
+    EVERY (\k. MEM k (vyperTypeContract$linked_live_functions mods exps))
+      (int_calls_stmts ss) /\
+    supported_stmts tops bindings ss /\
+    (!target. supported_stmts_expr_exists
+       (expr_abi_decode_target_root target) ss ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmts env ret_ty ss = SOME env' /\
+    stmts_exprs_ok cenv ss /\
+    ~supported_stmts_expr_exists (unallocated_bare_global_root cenv env) ss /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmts ss) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmts ss) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty ==>
+    stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmts_env cenv lctx ret_ty ss)
+      (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
+      (eval_stmts cx ss) es
+Proof
+  cheat
 QED
