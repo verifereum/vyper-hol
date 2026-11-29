@@ -1511,8 +1511,90 @@ Proof
 QED
 (* Compose singleton stores over the fixed post-load snapshot.  The seed
    identifies the caller regions independently of the final trace horizon. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_assign_tuple_store_targets_full_path[local]:
+  !gs tys tvs vs ops k m b fulltys fullvs ctx func cenv cx es s st sf
+     tops env es0 eseed sseed Hseed Dseed lo G tn explicit PG RetQ RetP.
+    compile_tuple_store_all cenv tys gs ops st = ((),sf) /\
+    LENGTH gs = LENGTH tys /\ LENGTH tys = LENGTH tvs /\
+    LENGTH tvs = LENGTH vs /\ LENGTH ops = LENGTH vs /\
+    values_have_types tvs vs /\ tuple_val_wf vs tvs /\
+    (!i. i < LENGTH gs ==>
+      tuple_target_aligned cenv cx (EL i gs) (EL i tys) (EL i tvs) /\
+      tuple_target_layout es.scopes (EL i gs) (EL i tys) (EL i tvs) (EL i vs)) /\
+    (!i. i < LENGTH gs ==>
+      ?x. EL i ops = Var x /\ not_fresh_at st x /\ op_taint tn (Var x) = {} /\
+          (if is_word_type (EL i tys) then
+             lookup_var x s = SOME (typed_val_to_w256 (EL i tvs) (EL i vs))
+           else m /\
+             lookup_var x s = SOME (n2w (b + SUM (MAP type_memory_size (TAKE (k+i) fulltys)))) /\
+             ptr_covers G tn x s (type_memory_size (EL i tvs)))) /\
+    (m ==> DROP k fulltys = tvs /\ DROP k fullvs = vs /\
+           LENGTH fulltys = LENGTH fullvs /\ k <= LENGTH fulltys /\
+           b + type_memory_size (TupleTV fulltys) < dimword (:256) /\
+           b + type_memory_size (TupleTV fulltys) <= s.vs_alloca_next /\
+           val_wf (TupleTV fulltys) (ArrayV (TupleV fullvs)) /\
+           (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+                  val_in_memory (TupleTV fulltys) (ArrayV (TupleV fullvs)) b mem) /\
+           (!i id a cap. i < LENGTH gs /\ EL i gs = BaseTarget (NameTarget id) /\
+              local_region cenv es.scopes s id a cap ==>
+              b + type_memory_size (TupleTV fulltys) <= a \/
+              a + type_memory_size (EL i tvs) <= b)) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es0 /\
+    stmt_state_rel Hseed ctx func cenv cx eseed sseed /\ dead_lo_ok Hseed Dseed lo cenv cx /\
+    (!name a len. local_region cenv es.scopes s name a len <=>
+                   local_region cenv eseed.scopes sseed name a len) /\
+    (!name. OPTION_MAP (\e. (e.type,e.assignable)) (lookup_scopes name es.scopes) =
+            OPTION_MAP (\e. (e.type,e.assignable)) (lookup_scopes name eseed.scopes)) /\
+    (!x. not_fresh_at st x /\ (?id cap. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var x) cap)) ==>
+         lookup_var x s = lookup_var x sseed) /\
+    (!id entry x cap. lookup_scopes id es.scopes = SOME entry /\
+       FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var x) cap) ==> ptr_covers G tn x s cap) /\
+    local_ptrs_reserved cenv st /\
+    (!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at st x) /\
+    (!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at st x) /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+      ALL_DISTINCT (MAP FST fields) /\
+      EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+                                sz = type_memory_size tv) fields) /\
+    allocas_from lo s /\ lo <= s.vs_alloca_next /\
+    s.vs_alloca_next = sseed.vs_alloca_next /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    s.vs_call_ctx.cc_static = cx.txn.is_static /\
+    fn_has_code st sf func /\ fn_inst_ids_distinct func /\
+    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+    s.vs_inst_idx = LENGTH st.cs_current_insts ==>
+    ?res es' r Gf tf.
+      (!tail. assign_tuple_target_list cx gs vs (es with gas_obs := tail) =
+              (res,es' with gas_obs := tail)) /\
+      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
+      ((res = INL () /\ ?t. r = OK t /\
+          (gs <> [] \/ ~block_is_terminated st ==> ~block_is_terminated sf) /\
+          ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
+          t.vs_inst_idx = LENGTH sf.cs_current_insts /\
+          t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
+          (!x. not_fresh_at st x ==>
+            lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
+            op_taint tf (Var x) = op_taint tn (Var x)) /\
+          (!name a len. local_region cenv es'.scopes t name a len <=>
+                         local_region cenv es.scopes s name a len) /\
+          (!aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\
+            (!name a len. local_region cenv es.scopes s name a len ==>
+              off + sz <= a \/ a + len <= off) ==>
+            mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s.vs_memory /\
+            (!i. off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn.t_mem)) /\
+          (!st0 H. valid_horizon cx st0 H es'.storage_trace /\
+            storage_well_formed_on cx es (FST H) ==> storage_well_formed_on cx es' (FST H)) /\
+          (!st0 H D d. valid_horizon cx st0 H es'.storage_trace /\
+            dead_lo_ok H D lo cenv cx /\ stmt_state_rel H ctx func cenv cx es s /\
+            ghost_inv_at D lo d cenv cx es G tn s ==>
+            stmt_state_rel H ctx func cenv cx es' t /\ ghost_inv_at D lo d cenv cx es' Gf tf t)) \/
+       (res = INR (Error (RuntimeError "write in static context")) /\ exit_result r /\
+        ~oversized_create_abort ctx r /\
+        (!H tail. stmt_exit (RetQ H) (es' with gas_obs := tail) res r) /\
+        (!H tail. stmt_exit_ptr (RetP H) (es' with gas_obs := tail) res (Gf,tf) r)))
 Proof
   Induct
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1614,96 +1696,7 @@ Proof
     suspend "head" >>
   suspend "tail"
 QED
-*)
-Theorem body_assign_tuple_store_targets_full_path[local]:
-  !gs tys tvs vs ops k m b fulltys fullvs ctx func cenv cx es s st sf
-     tops env es0 eseed sseed Hseed Dseed lo G tn explicit PG RetQ RetP.
-    compile_tuple_store_all cenv tys gs ops st = ((),sf) /\
-    LENGTH gs = LENGTH tys /\ LENGTH tys = LENGTH tvs /\
-    LENGTH tvs = LENGTH vs /\ LENGTH ops = LENGTH vs /\
-    values_have_types tvs vs /\ tuple_val_wf vs tvs /\
-    (!i. i < LENGTH gs ==>
-      tuple_target_aligned cenv cx (EL i gs) (EL i tys) (EL i tvs) /\
-      tuple_target_layout es.scopes (EL i gs) (EL i tys) (EL i tvs) (EL i vs)) /\
-    (!i. i < LENGTH gs ==>
-      ?x. EL i ops = Var x /\ not_fresh_at st x /\ op_taint tn (Var x) = {} /\
-          (if is_word_type (EL i tys) then
-             lookup_var x s = SOME (typed_val_to_w256 (EL i tvs) (EL i vs))
-           else m /\
-             lookup_var x s = SOME (n2w (b + SUM (MAP type_memory_size (TAKE (k+i) fulltys)))) /\
-             ptr_covers G tn x s (type_memory_size (EL i tvs)))) /\
-    (m ==> DROP k fulltys = tvs /\ DROP k fullvs = vs /\
-           LENGTH fulltys = LENGTH fullvs /\ k <= LENGTH fulltys /\
-           b + type_memory_size (TupleTV fulltys) < dimword (:256) /\
-           b + type_memory_size (TupleTV fulltys) <= s.vs_alloca_next /\
-           val_wf (TupleTV fulltys) (ArrayV (TupleV fullvs)) /\
-           (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-                  val_in_memory (TupleTV fulltys) (ArrayV (TupleV fullvs)) b mem) /\
-           (!i id a cap. i < LENGTH gs /\ EL i gs = BaseTarget (NameTarget id) /\
-              local_region cenv es.scopes s id a cap ==>
-              b + type_memory_size (TupleTV fulltys) <= a \/
-              a + type_memory_size (EL i tvs) <= b)) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es0 /\
-    stmt_state_rel Hseed ctx func cenv cx eseed sseed /\ dead_lo_ok Hseed Dseed lo cenv cx /\
-    (!name a len. local_region cenv es.scopes s name a len <=>
-                   local_region cenv eseed.scopes sseed name a len) /\
-    (!name. OPTION_MAP (\e. (e.type,e.assignable)) (lookup_scopes name es.scopes) =
-            OPTION_MAP (\e. (e.type,e.assignable)) (lookup_scopes name eseed.scopes)) /\
-    (!x. not_fresh_at st x /\ (?id cap. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var x) cap)) ==>
-         lookup_var x s = lookup_var x sseed) /\
-    (!id entry x cap. lookup_scopes id es.scopes = SOME entry /\
-       FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var x) cap) ==> ptr_covers G tn x s cap) /\
-    local_ptrs_reserved cenv st /\
-    (!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at st x) /\
-    (!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at st x) /\
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
-    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-      ALL_DISTINCT (MAP FST fields) /\
-      EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
-                                sz = type_memory_size tv) fields) /\
-    allocas_from lo s /\ lo <= s.vs_alloca_next /\
-    s.vs_alloca_next = sseed.vs_alloca_next /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-    s.vs_call_ctx.cc_static = cx.txn.is_static /\
-    fn_has_code st sf func /\ fn_inst_ids_distinct func /\
-    ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
-    s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-    ?res es' r Gf tf.
-      (!tail. assign_tuple_target_list cx gs vs (es with gas_obs := tail) =
-              (res,es' with gas_obs := tail)) /\
-      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (r,Gf,tf)) /\
-      ((res = INL () /\ ?t. r = OK t /\
-          (gs <> [] \/ ~block_is_terminated st ==> ~block_is_terminated sf) /\
-          ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
-          t.vs_inst_idx = LENGTH sf.cs_current_insts /\
-          t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-          (!x. not_fresh_at st x ==>
-            lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-            op_taint tf (Var x) = op_taint tn (Var x)) /\
-          (!name a len. local_region cenv es'.scopes t name a len <=>
-                         local_region cenv es.scopes s name a len) /\
-          (!aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\
-            (!name a len. local_region cenv es.scopes s name a len ==>
-              off + sz <= a \/ a + len <= off) ==>
-            mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s.vs_memory /\
-            (!i. off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn.t_mem)) /\
-          (!st0 H. valid_horizon cx st0 H es'.storage_trace /\
-            storage_well_formed_on cx es (FST H) ==> storage_well_formed_on cx es' (FST H)) /\
-          (!st0 H D d. valid_horizon cx st0 H es'.storage_trace /\
-            dead_lo_ok H D lo cenv cx /\ stmt_state_rel H ctx func cenv cx es s /\
-            ghost_inv_at D lo d cenv cx es G tn s ==>
-            stmt_state_rel H ctx func cenv cx es' t /\ ghost_inv_at D lo d cenv cx es' Gf tf t)) \/
-       (res = INR (Error (RuntimeError "write in static context")) /\ exit_result r /\
-        ~oversized_create_abort ctx r /\
-        (!H tail. stmt_exit (RetQ H) (es' with gas_obs := tail) res r) /\
-        (!H tail. stmt_exit_ptr (RetP H) (es' with gas_obs := tail) res (Gf,tf) r)))
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_tuple_store_targets_full_path[head]:
   reverse (Cases_on `?id. bt = NameTarget id`)
   >- suspend "nonlocal" >>
@@ -1731,9 +1724,18 @@ Resume body_assign_tuple_store_targets_full_path[head]:
   `local_region cenv eseed.scopes sseed id (w2n dw) cap` by
     (simp[local_region_def] >> qexistsl [`p`,`dw`,`entry0`] >> simp[]) >>
   `0 < cap` by gvs[] >>
+  `dead_lo_ok_mods Hseed Dseed lo cenv cx` by
+    fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  `immutable_decl_sep_mods cenv cx eseed.scopes sseed.vs_vars sseed.vs_allocas
+     sseed.vs_alloca_next` by
+    (simp[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
+     map_every qx_gen_tac [`src`, `decs`] >> disch_tac >>
+     `immutable_alloca_sep func (cenv with ce_module := src) cx eseed sseed` by
+       (irule placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source >>
+        simp[] >> qexistsl [`Hseed`, `ctx`] >> simp[]) >>
+     fs[immutable_alloca_sep_def]) >>
   `lo <= w2n dw` by
-    (irule body_full_local_region_lower_bound >>
-     qexistsl [`Dseed`,`Hseed`,`cenv`,`ctx`,`cx`,`env`,`eseed`,`es0`,`func`,`id`,`cap`,`sseed`,`tops`] >> simp[]) >>
+    (drule_all bodyFullMemoryFramesTheory.body_full_local_region_lower_bound_mods >> simp[]) >>
   `sseed.vs_alloca_next < dimword (:256)` by
     (drule stmt_state_rel_alloca_room >>
      simp[exprLoweringPropsTheory.alloca_room_def] >> decide_tac) >>
@@ -1798,9 +1800,7 @@ Resume body_assign_tuple_store_targets_full_path[head]:
   disch_then (qx_choosel_then [`smach`,`Gm`,`tm`] (map_every assume_tac o CONJUNCTS)) >>
   suspend "local_join"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_tuple_store_targets_full_path[snapshot_member]:
   qpat_assum `~is_word_type ty` (fn mode =>
     qpat_assum `if is_word_type ty then lookup_var x s = _ else _`
@@ -1846,9 +1846,7 @@ Resume body_assign_tuple_store_targets_full_path[snapshot_member]:
   qpat_assum `m ==> b + type_memory_size (TupleTV fulltys) <= w2n dw \/ _`
     (mp_tac o UNDISCH) >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_tuple_store_targets_full_path[local_join]:
   qpat_assum `typed_copy_state_frame _ _ _ s smach`
     (strip_assume_tac o SRULE [typed_copy_state_frame_def,
@@ -1879,9 +1877,7 @@ Resume body_assign_tuple_store_targets_full_path[local_join]:
                         ghost_inv_at D lo d cenv cx es G tn s ==> _`
     (drule_all_then ACCEPT_TAC)
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_tuple_store_targets_full_path[nonlocal]:
   `!id. BaseTarget bt <> BaseTarget (NameTarget id)` by gvs[] >>
   `is_word_type ty` by
@@ -1935,9 +1931,7 @@ Resume body_assign_tuple_store_targets_full_path[nonlocal]:
     (qspecl_then [`st0`,`H`,`D`,`d`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_tuple_store_targets_full_path[tail]:
   `!g ty tv v. tuple_target_layout em.scopes g ty tv v <=>
                tuple_target_layout es.scopes g ty tv v` by
@@ -2065,11 +2059,8 @@ Resume body_assign_tuple_store_targets_full_path[tail]:
     (qspecl_then [`st0`,`H`,`D`,`d`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_assign_tuple_store_targets_full_path[local]
-*)
 
 
 (* The allocation packet transports the horizon type selected at its input. *)
@@ -6670,68 +6661,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `lo < dimword (:256)` by decide_tac >>
-  Cases_on `is_word_type sty`
-  >- (`sty = dty` by drule_all_then ACCEPT_TAC typedMemoryCopyTheory.return_source_word_widens_eq >>
-      `stv = dtv` by fs[] >>
-      qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
-      qpat_x_assum `stv = dtv` SUBST_ALL_TAC >>
-      `type_memory_size dtv = 32` by
-        drule_all_then ACCEPT_TAC localValueStorePropsTheory.evaluated_word_memory_size >>
-      `off+32 <= lo` by decide_tac >>
-      `!base. ce.ce_imm_alloca = SOME base ==> eval_operand base s = SOME 0w /\
-           op_taint tn base = {} /\ op_prov G base = NONE` by
-        (qx_gen_tac `base_op` >> disch_tac >>
-         qpat_assum `!base. ce.ce_imm_alloca = SOME base ==> _` (drule_then strip_assume_tac) >>
-         simp[]) >>
-      qpat_assum `if is_word_type dty then _ else _`
-        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
-      qpat_assum `compile_assign_value _ _ LocCode _ _ _ _ _ _ sa = _`
-        (assume_tac o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
-      match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`op` |-> `op`,
-        `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`sty` |-> `dty`,
-        `bytes` |-> `type_memory_bytes ce dty`,`tenv` |-> `get_tenv cx`]
-        bodyFullImmutablePathStoreTheory.immutable_path_store_word) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_assum `if is_word_type sty then _ else _`
-    (qx_choosel_then [`source_var`,`source_addr`] (map_every assume_tac o CONJUNCTS) o
-     REWRITE_RULE [ASSUME ``~is_word_type sty``]) >>
-  `source_addr+type_memory_size stv < dimword (:256)` by decide_tac >>
-  `eval_operand (Var source_var) s = SOME (n2w source_addr)` by
-    simp[venomStateTheory.eval_operand_def] >>
-  Cases_on `is_bytestring_type dty` >- suspend "bytes" >>
-  `sty = dty` by
-    (qpat_assum `~is_bytestring_type dty` (fn not_bytes =>
-       qpat_assum `sty = dty \/ is_bytestring_type dty` (fn layout =>
-         ACCEPT_TAC (MATCH_MP (tautLib.TAUT `~B /\ (A \/ B) ==> A`)
-                       (CONJ not_bytes layout))))) >>
-  `dtv = stv` by
-    (qpat_assum `evaluate_type (get_tenv cx) sty = SOME stv` mp_tac >>
-     qpat_assum `sty = dty` (fn eq =>
-       qpat_assum `evaluate_type (get_tenv cx) dty = SOME dtv`
-         (fn ty => simp[NoAsms,eq,ty]))) >>
-  `type_memory_bytes ce dty = type_memory_size dtv` by
-    drule_all_then ACCEPT_TAC exprSimHypsTheory.expr_sim_inv_memory_size >>
-  `0 < type_memory_size dtv` by
-    (drule_all_then (ACCEPT_TAC o CONJUNCT2)
-       immutableAssignRepresentationTheory.immutable_assign_widened_memory_positive) >>
-  qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
-  qpat_x_assum `dtv = stv` SUBST_ALL_TAC >>
-  qpat_x_assum `op = Var source_var` SUBST_ALL_TAC >>
-  qpat_assum `~is_word_type dty` (fn flag =>
-    qpat_assum `type_memory_bytes ce dty = type_memory_size stv` (fn size =>
-      qpat_assum `compile_assign_value ce dst LocCode (Var source_var) _ _ _ _ _ sa = _`
-        (assume_tac o REWRITE_RULE [flag,size]))) >>
-  match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`src` |-> `source_var`,
-    `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`a` |-> `source_addr`]
-    bodyFullImmutablePathStoreTheory.immutable_path_store_fixed) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]
-QED
-*)
 Theorem tuple_immutable_path_flat_store[local]:
   compile_assign_value ce dst LocCode op (is_word_type sty) NONE dty sty
     (type_memory_bytes ce dty) sa = ((),sb) /\
@@ -6759,10 +6688,56 @@ Theorem tuple_immutable_path_flat_store[local]:
   ?q Gf tf. bodyFullImmutablePathStore$immutable_path_store_post
     (lo,explicit,ctx,func,PG) off dtv v sa sb (s,G,tn) (q,Gf,tf)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `lo < dimword (:256)` by decide_tac >>
+  Cases_on `is_word_type sty`
+  >- (`sty = dty` by drule_all_then ACCEPT_TAC typedMemoryCopyTheory.return_source_word_widens_eq >>
+      `stv = dtv` by fs[] >>
+      qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
+      qpat_x_assum `stv = dtv` SUBST_ALL_TAC >>
+      `type_memory_size dtv = 32` by
+        drule_all_then ACCEPT_TAC localValueStorePropsTheory.evaluated_word_memory_size >>
+      `off+32 <= lo` by decide_tac >>
+      `!base. ce.ce_imm_alloca = SOME base ==> eval_operand base s = SOME 0w /\
+           op_taint tn base = {} /\ op_prov G base = NONE` by
+        (rpt strip_tac >> first_x_assum (drule_then strip_assume_tac) >> simp[]) >>
+      qpat_assum `if is_word_type dty then _ else _`
+        (strip_assume_tac o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
+      qpat_assum `compile_assign_value _ _ LocCode _ _ _ _ _ _ sa = _`
+        (assume_tac o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
+      match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`op` |-> `op`,
+        `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`sty` |-> `dty`,
+        `bytes` |-> `type_memory_bytes ce dty`,`tenv` |-> `get_tenv cx`]
+        bodyFullImmutablePathStoreTheory.immutable_path_store_word) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `if is_word_type sty then _ else _`
+    (qx_choosel_then [`source_var`,`source_addr`] (map_every assume_tac o CONJUNCTS) o
+     REWRITE_RULE [ASSUME ``~is_word_type sty``]) >>
+  `source_addr+type_memory_size stv < dimword (:256)` by decide_tac >>
+  `eval_operand (Var source_var) s = SOME (n2w source_addr)` by
+    simp[venomStateTheory.eval_operand_def] >>
+  Cases_on `is_bytestring_type dty` >- suspend "bytes" >>
+  `sty = dty` by fs[] >>
+  `dtv = stv` by fs[] >>
+  `type_memory_bytes ce dty = type_memory_size dtv` by
+    (drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+     strip_tac >> first_x_assum drule >> simp[]) >>
+  `0 < type_memory_size dtv` by
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2)
+       immutableAssignRepresentationTheory.immutable_assign_widened_memory_positive) >>
+  qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
+  qpat_x_assum `dtv = stv` SUBST_ALL_TAC >>
+  qpat_x_assum `op = Var source_var` SUBST_ALL_TAC >>
+  qpat_assum `~is_word_type dty` (fn flag =>
+    qpat_assum `type_memory_bytes ce dty = type_memory_size stv` (fn size =>
+      qpat_assum `compile_assign_value ce dst LocCode (Var source_var) _ _ _ _ _ sa = _`
+        (assume_tac o REWRITE_RULE [flag,size]))) >>
+  match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`src` |-> `source_var`,
+    `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`a` |-> `source_addr`]
+    bodyFullImmutablePathStoreTheory.immutable_path_store_fixed) >>
+  rpt conj_tac >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_path_flat_store[bytes]:
   `is_bytestring_type sty` by drule_all_then ACCEPT_TAC typedMemoryCopyTheory.typed_copy_bytestring_source >>
   `compile_store_immutable_bytestring ce.ce_imm_alloca (Var source_var) dst sa = ((),sb)` by
@@ -6781,13 +6756,10 @@ Resume tuple_immutable_path_flat_store[bytes]:
     `dst` |-> `dst`,`src` |-> `source_var`,`cx` |-> `cx`,`sty` |-> `sty`,
     `stv` |-> `stv`,`dty` |-> `dty`]
     immutableBytestringPathTheory.body_assign_immutable_bytes_path_store) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]
+  rpt conj_tac >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise tuple_immutable_path_flat_store[local]
-*)
 
 
 Theorem tuple_immutable_target_snapshot[local]:
