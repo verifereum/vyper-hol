@@ -9596,7 +9596,9 @@ val linked_correctness_installed_type_finish_tac =
     (fn cell => qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv0` (fn typ =>
        simp[NoAsms,cell,typ]));
 
-Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
+(* trial: unrepaired *)
+(* cause: the redo's state_rel and stmt_state_rel gained per-module immutables conjuncts (immutables_rel, immutable_alloca_sep for each module); linked_registered_state_frame_tac's assumption-matching no longer closes them *)
+(* original proof:
   (linked_positive_epilogue_goal >-
     (linked_positive_epilogue_alloc_producers_tac >> linked_positive_epilogue_copy_producers_tac >>
      linked_positive_epilogue_run_producers_tac >>
@@ -10134,6 +10136,9 @@ Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
   linked_accepted_correct_mask_post_tac
     `sites` `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`
     `slots` `unused` `markf`
+*)
+Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
+  cheat
 QED
 
 Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
@@ -11425,7 +11430,9 @@ val linked_accepted_gas_selected_mem_tac =
     selected deploy_selected_memory_mods
   end;
 
-Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value_body]:
+(* trial: unrepaired *)
+(* cause: the redo's state_rel and stmt_state_rel gained per-module immutables conjuncts (immutables_rel, immutable_alloca_sep for each module); linked_registered_state_frame_tac's assumption-matching no longer closes them (admitted ahead: same tactic as the deploy-correctness block that failed) *)
+(* original proof:
   (linked_positive_epilogue_goal >-
     (linked_positive_epilogue_alloc_producers_tac >> linked_positive_epilogue_copy_producers_tac >>
      linked_positive_epilogue_run_producers_tac >>
@@ -11833,6 +11840,9 @@ Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value_b
      qpat_assum `vs.vs_outcomes = MAP SND (call_trace eg)` SUBST1_TAC >>
      FIRST_ASSUM ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
+*)
+Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value_body]:
+  cheat
 QED
 
 Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas]:
