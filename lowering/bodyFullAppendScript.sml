@@ -5036,6 +5036,10 @@ Theorem body_append_nested_frag_full[local]:
   stmt_exprs_ok cenv (Append t e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append t e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append t e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append t e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6173,6 +6177,11 @@ Theorem body_append_nested_subscript_frag_full:
   stmt_exprs_ok cenv (Append (SubscriptTarget base key) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (SubscriptTarget base key) e) /\
+  (!write_key. MEM
+      (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef write_key))
+      (vyperSubscriptOverlap$accesses_stmt (Append (SubscriptTarget base key) e)) /\
+      IS_SOME (FLOOKUP env.bare_global_assignable write_key) ==>
+      IS_SOME (FLOOKUP cenv.ce_module_vars write_key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (SubscriptTarget base key) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6208,6 +6217,10 @@ Theorem body_append_nested_attribute_frag_full:
   stmt_exprs_ok cenv (Append (AttributeTarget base field) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (AttributeTarget base field) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (AttributeTarget base field) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (AttributeTarget base field) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6272,6 +6285,10 @@ Theorem body_append_storage_word_frag_full:
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (TopLevelNameTarget nid) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (TopLevelNameTarget nid) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -6731,6 +6748,10 @@ Theorem body_append_storage_aggregate_frag_full[local]:
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (TopLevelNameTarget nid) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (TopLevelNameTarget nid) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7323,6 +7344,10 @@ Theorem body_append_storage_bytestring_frag_full:
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (TopLevelNameTarget nid) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (TopLevelNameTarget nid) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7356,6 +7381,10 @@ Theorem body_append_storage_flat_copy_frag_full:
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (TopLevelNameTarget nid) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (TopLevelNameTarget nid) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7389,6 +7418,10 @@ Theorem body_append_storage_typed_copy_frag_full:
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (TopLevelNameTarget nid) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (TopLevelNameTarget nid) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -7422,6 +7455,10 @@ Theorem body_append_storage_tuple_layout_frag_full:
   stmt_exprs_ok cenv (Append (TopLevelNameTarget nid) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
     (Append (TopLevelNameTarget nid) e) /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmt (Append (TopLevelNameTarget nid) e)) /\
+         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
   call_evaluation_safe cx (int_calls_stmt (Append (TopLevelNameTarget nid) e)) /\
   frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
