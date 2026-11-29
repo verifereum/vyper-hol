@@ -15,8 +15,13 @@ Ancestors
 Libs
   monadsyntax
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem compile_loop_jump_frag_full_action:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
+    (st = Break \/ st = Continue) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ty st) shadow_action
+      (eval_stmt cx st) es
 Proof
   rpt gen_tac >>
   disch_then (DISJ_CASES_THEN SUBST_ALL_TAC) >> (
@@ -44,7 +49,7 @@ Proof
      simp[]) >>
   `alloca_history func (jump_to lbl s0)` by
     (irule alloca_history_jump >> simp[jump_to_def] >> metis_tac[]) >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`, `INR exc`, `jump_to lbl s0`, `tn0`] >>
   simp[raise_def] >> qx_gen_tac `H` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
@@ -69,20 +74,14 @@ Proof
        return_buf_frame_jump_to, return_buf_sep_jump, return_buf_sep_gas_obs] >>
   gvs[Abbr `lbl`, Abbr `exc`, Abbr `st`, jump_to_def, lookup_var_def])
 QED
-*)
-Theorem compile_loop_jump_frag_full_action:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty st es shadow_action.
-    (st = Break \/ st = Continue) ==>
+
+Theorem compile_raise_frag_full_action:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty rk es shadow_action.
+    (rk = RaiseBare \/ rk = RaiseUnreachable) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ty st) shadow_action
-      (eval_stmt cx st) es
-Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+      (stmt_env cenv lctx ty (Raise rk)) shadow_action
+      (eval_stmt cx (Raise rk)) es
 Proof
   rpt gen_tac >>
   disch_then (DISJ_CASES_THEN SUBST_ALL_TAC) >> (
@@ -104,7 +103,7 @@ Proof
   `create_size_exit_ok ctx (INR (AssertException msg) : unit + exception) (Abort a t)` by
     (irule emit_abort_create_size_exit_ok >>
      qexistsl_tac [`func`, `opc`, `ops`, `s0`, `sa`, `sb`] >> simp[]) >>
-  irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`, `Abort a t`, `INR (AssertException msg)`, `tn0`] >>
   simp[exit_result_def] >> qx_gen_tac `H` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
@@ -112,15 +111,4 @@ Proof
   `allocas_from lo s0` by fs[ghost_inv_at_def] >>
   conj_tac >- (irule emit_abort_origin_ptr >> simp[] >> metis_tac[]) >>
   gvs[stmt_exit_ptr_def, halt_exit_def])
-QED
-*)
-Theorem compile_raise_frag_full_action:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty rk es shadow_action.
-    (rk = RaiseBare \/ rk = RaiseUnreachable) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ty (Raise rk)) shadow_action
-      (eval_stmt cx (Raise rk)) es
-Proof
-  cheat
 QED
