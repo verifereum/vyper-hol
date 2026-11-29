@@ -265,7 +265,7 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-Theorem int_calls_window[local]:
+Theorem int_calls_window:
   EVERY P (int_calls_exprs xs) ==>
   EVERY P (int_calls_exprs (TAKE n xs)) /\
   EVERY P (int_calls_exprs (DROP n xs)) /\
@@ -274,7 +274,7 @@ Proof
   simp[int_calls_exprs_members] >> metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]
 QED
 
-Theorem int_calls_create_operands[local]:
+Theorem int_calls_create_operands:
   EVERY P (int_calls_exprs es) ==>
   EVERY P (int_calls_exprs (create_operand_order kind has_salt es))
 Proof

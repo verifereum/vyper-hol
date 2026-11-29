@@ -261,27 +261,6 @@ val syntax_calls =
    int_calls_atarget_def, int_calls_assert_reason_def, int_calls_raise_reason_def,
    GSYM vyperTypeEvalProofsTheory.int_calls_exprs_MAP_SND, EVERY_APPEND];
 
-Theorem int_calls_window[local]:
-  EVERY P (int_calls_exprs xs) ==>
-  EVERY P (int_calls_exprs (TAKE n xs)) /\
-  EVERY P (int_calls_exprs (DROP n xs)) /\
-  EVERY P (int_calls_exprs (TAKE m (DROP n xs)))
-Proof
-  simp[int_calls_exprs_members] >> metis_tac[MEM_TAKE, MEM_DROP_IMP]
-QED
-
-Theorem int_calls_create_operands[local]:
-  EVERY P (int_calls_exprs es) ==>
-  EVERY P (int_calls_exprs (create_operand_order kind has_salt es))
-Proof
-  Cases_on `kind` >> Cases_on `es` >>
-  simp[vyperCreateTheory.create_operand_order_def,
-       bodyStorageCasesTheory.body_exprs_main_calls_every,
-       EVERY_APPEND, EVERY_TAKE, EVERY_DROP] >>
-  Cases_on `t` >> simp[vyperCreateTheory.create_operand_order_def,
-       EVERY_APPEND, EVERY_TAKE, EVERY_DROP]
-QED
-
 val operand_calls =
   int_calls_create_operands ::
   map (DISCH (lhand (concl int_calls_window))) (CONJUNCTS (UNDISCH int_calls_window));
