@@ -807,38 +807,6 @@ QED
    stated; the vv judgment follows from it. *)
 
 (* Both operands of word_value_type. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  drule expr_body_pre_bop >> strip_tac >>
-  `is_word_type ann` by metis_tac[well_typed_binop_word_result] >>
-  `post_value_type cenv (Builtin ann (Bop bop) [e1;e2]) = ann` by
-    simp[post_value_type_word, expr_type_def] >>
-  simp[] >>
-  drule_all bop_word_full_layout >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q R` >>
-  irule gas_outcome_full_post_mono >>
-  qexistsl_tac [`Q`, `\H res ee gt r.
-    (expr_exit res r /\ halt_exit H cx ee res r) /\
-    (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h)`] >>
-  BETA_TAC >> simp[Abbr `R`] >>
-  irule (BETA_RULE (Q.SPEC
-    `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
-    (Q.GEN `R` gas_outcome_full_halt_room))) >>
-  irule (SRULE [LET_THM] bop_word_operands_full_cps_exit) >>
-  simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`cenv`, `d`, `env`, `s1`, `s2`, `sa`, `shadow_func`,
-    `shadow_s1`, `shadow_s2`, `shadow_sa`, `tops`, `x`, `y`] >>
-  simp[] >>
-  rpt gen_tac >> strip_tac >> simp[] >>
-  mp_tac (SRULE [LET_THM] bop_word_suffix_full_halt) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (expr_core_outcome_room_tac [Abbr `Q`, expr_type_def])
-QED
-*)
 Theorem bop_word_sim_full:
   !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop
    e1 e2 es.
@@ -852,7 +820,38 @@ Theorem bop_word_sim_full:
     expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin ann (Bop bop) [e1; e2]) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `well_typed_binop ann bop (expr_type e1) (expr_type e2)` by
+    (drule expr_body_pre_mods_well_typed >>
+     simp[NoAsms, well_typed_expr_def, well_typed_builtin_app_def]) >>
+  `is_word_type ann` by metis_tac[well_typed_binop_word_result] >>
+  `post_value_type cenv (Builtin ann (Bop bop) [e1;e2]) = ann` by
+    simp[post_value_type_word, expr_type_def] >>
+  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  drule_all bop_word_full_layout >> strip_tac >>
+  irule (REWRITE_RULE [GSYM CONJ_ASSOC] (BETA_RULE (Q.SPEC
+    `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
+    (Q.GEN `R` gas_outcome_full_mods_halt_room)))) >>
+  irule (SRULE [LET_THM] bop_word_operands_full_cps_exit) >>
+  simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac
+  >- (qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> simp[]) >>
+  qexistsl_tac [`d`, `s1`, `s2`, `sa`, `shadow_func`,
+    `shadow_s1`, `shadow_s2`, `shadow_sa`, `x`, `y`] >>
+  simp[] >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (SRULE [LET_THM] bop_word_suffix_full_halt) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (fn outcome =>
+    irule gas_outcome_full_mods_post_mono >>
+    irule_at Any (BETA_RULE outcome)) >>
+  simp[expr_type_def] >>
+  rpt gen_tac >> disch_then (qx_choose_then `v` strip_assume_tac) >>
+  qexists_tac `v` >> simp[] >>
+  qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
+  drule stmt_state_rel_allocas_below_fmp >> simp[]
 QED
 
 (* == and != on address and bytesN. *)
