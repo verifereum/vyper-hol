@@ -16,7 +16,8 @@ Ancestors
   gasShadowCompile gasShadowState gasShadow
   exprSendPtr exprSimSend exprSimHypsDefs bodySim
   exprLowering vyperAST vyperInterpreter list
-  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] bodyFullPostsMods[qualified]
+  bodySimFullMainWidenedScratch[qualified] exprBodyPreProps[qualified]
 
 val _ = Parse.hide "body";
 
@@ -891,21 +892,6 @@ Proof
 QED
 
 (* The send operands and CALL/ASSERT suffix share the joint witness. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_tac >> ONCE_REWRITE_TAC[body_expr_full_ok_def] >>
-  reverse conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
-  drule send_pre_types >> strip_tac >>
-  `body_exprs_full_ok cx es` by
-    (first_x_assum irule >>
-     simp[vyperStateTheory.type_check_def,vyperStateTheory.check_def,
-          vyperStateTheory.assert_def] >> metis_tac[]) >>
-  conj_tac
-  >- (irule send_expr_sim_full >> metis_tac[]) >>
-  irule send_expr_vv_sim_full >> metis_tac[]
-QED
-*)
 Theorem body_send_case_full:
   !cx v12 has_gas es v13.
     (!s'' x t.
@@ -914,5 +900,25 @@ Theorem body_send_case_full:
        body_exprs_full_ok_mods mods exps cx es) ==>
     body_expr_full_ok_mods mods exps cx (Call v12 (Send has_gas) es v13)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
+       bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `LENGTH es = (if has_gas then 3 else 2)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[Once vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
+     qpat_assum `MAP expr_type es = _` (mp_tac o AP_TERM ``LENGTH : type list -> num``) >>
+     Cases_on `has_gas` >> simp[]) >>
+  `body_exprs_full_ok_mods mods exps cx es` by
+    (first_x_assum irule >>
+     simp[vyperStateTheory.type_check_def, vyperStateTheory.check_def,
+          vyperStateTheory.assert_def]) >>
+  `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by simp[] >>
+  conj_tac
+  >- (irule send_expr_sim_full >> metis_tac[]) >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => rewrite_tac[th]) >>
+  irule send_expr_vv_sim_full >> metis_tac[]
 QED
