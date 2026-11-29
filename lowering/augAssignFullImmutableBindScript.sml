@@ -45,3 +45,34 @@ Proof
   >- simp[cj 8 evaluate_storage_trace_frame] >>
   qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC
 QED
+Theorem augassign_immutable_rhs_bind_mods:
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+    P (\H res ee gt r. ?exc. res = INR exc /\ R H (INR exc) ee gt r) /\
+  (!marks res mid G1 tn1 t.
+     (!tail. bind (eval_expr cx e) (read_result cx)
+        (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
+        (res,mid with gas_obs := tail)) /\
+     storage_trace_domain cx st0 mid.storage_trace /\
+     (!H. valid_horizon cx st0 H mid.storage_trace ==> P H res mid G1 tn1 t) ==>
+     (?rhs. res = INL rhs /\
+       gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+         (bind (lift_sum (evaluate_binop bound ptv bop cur rhs)) (write_place cx p))
+         (mid,t,G1,tn1) Q R) \/
+     (?exc. res = INR exc /\
+       !H. valid_horizon cx st0 H mid.storage_trace ==> Q H (INR exc) mid G1 tn1 t)) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    (bind (bind (eval_expr cx e) (read_result cx)) (\rhs.
+        bind (lift_sum (evaluate_binop bound ptv bop cur rhs)) (write_place cx p)))
+    (es,s,G,tn) Q R
+Proof
+  strip_tac >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
+  rpt conj_tac
+  >- simp[aug_place_store_trace_frame]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
+  >- simp[augassign_rhs_trace_frame] >>
+  qexists_tac `P` >> conj_tac >> first_assum ACCEPT_TAC
+QED
+

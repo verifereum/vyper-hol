@@ -6,7 +6,8 @@ Ancestors
   allocaHistoryFragment valueEncoding valueEncodingProofs exprSimUnopProps
   exprSimWordArgs loweringPosts finite_map exprSimMemDefs bodyPtrDefs vyperStorageBackend
   bodyFullExprGeneric bodyFullGhostFrame bodyFullPreds bodySimFull
-  gasOutcomeFullCompose fragGasSeqPtr builtinProps exprSimProps exprSimSource
+  gasOutcomeFullCompose gasOutcomeInitialDomainMods
+  fragGasSeqPtr builtinProps exprSimProps exprSimSource
   exprSimHypsDefs exprLowering exprLoweringProps emitHelperProps emitHelper
   vyperTypeBuiltins vyperTypeSystem vyperAST vyperInterpreter vyperContext
   venomExecSemantics venomInst venomState compileEnv list rich_list
@@ -15,20 +16,20 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem env_prevhash_value_full[local]:
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Builtin (env_item_type PrevHash) (Env PrevHash) []) es
 Proof
   rw[expr_sim_full_def] >>
-  irule gas_outcome_full_initial_domain >>
+  irule gas_outcome_full_mods_initial_domain >>
   simp[storage_trace_frame_bind, cj 5 evaluate_storage_trace_frame,
        storage_trace_frame_read_result] >>
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace)
      es.storage_trace` by gvs[storage_trace_domain_def] >>
-  `tx_env_ok cx.txn` by
-    (`call_ctx_rel cx.txn s0.vs_call_ctx s0.vs_tx_ctx s0.vs_block_ctx` by
-       metis_tac[stmt_state_rel_state_rel, state_rel_call_ctx_rel] >>
-     fs[call_ctx_rel_def]) >>
+  `call_ctx_rel cx.txn s0.vs_call_ctx s0.vs_tx_ctx s0.vs_block_ctx` by
+    metis_tac[stmt_state_rel_state_rel, state_rel_call_ctx_rel] >>
+  `tx_env_ok cx.txn` by fs[call_ctx_rel_def] >>
   drule lower_value_env >> strip_tac >>
   drule compile_prevhash_shape >> strip_tac >>
   `fresh_vars_wrt sa (drop_fresh sa s0)` by simp[fresh_vars_wrt_drop_fresh] >>
@@ -37,8 +38,6 @@ Proof
      (run_inst_seq (emitted_insts sa sb) s0)` by
     (irule run_inst_seq_vars_ext >> simp[vars_ext_drop_fresh] >> fs[EVERY_MEM]) >>
   gvs[vars_ext_result_def] >> rename1 `vars_ext tt t` >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by
-    metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp] >>
   drule_all env_prevhash_seq_ghosts >>
   disch_then (qspecl_then [`tn0`, `func`, `es`, `d`, `cx`, `PG`, `G0`] strip_assume_tac) >>
   `(?bb rest. lookup_block s0.vs_current_bb func.fn_blocks = SOME bb /\
@@ -46,7 +45,7 @@ Proof
     s0.vs_inst_idx + LENGTH (emitted_insts sa sb) = LENGTH sb.cs_current_insts` by
     (gvs[fragExecTheory.fn_has_code_def, IS_PREFIX_APPEND, emitted_insts_def] >>
      pure_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >> simp[]) >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G'`, `es`, `INL (BytesV (word_to_bytes_be (EL 0 cx.txn.block_hashes)))`,
     `t with vs_inst_idx := LENGTH sb.cs_current_insts`, `tn'`] >>
   conj_tac
@@ -79,8 +78,6 @@ Proof
            (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
          disch_then (qspec_then `i` mp_tac) >> simp[]) >>
       drule_all run_inst_seq_gas_origin_ptr_path >> simp[]) >>
-  `call_ctx_rel cx.txn s0.vs_call_ctx s0.vs_tx_ctx s0.vs_block_ctx` by
-    metis_tac[stmt_state_rel_state_rel, state_rel_call_ctx_rel] >>
   drule call_ctx_rel_prevhash >> strip_tac >>
   `eval_operand op t = SOME (HD cx.txn.block_hashes)` by
     (fs[vars_ext_def, drop_fresh_def] >>
@@ -91,7 +88,7 @@ Proof
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)` by fs[EVERY_MEM] >>
   drule_all alloca_history_run_inst_seq >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es t` by
-    (qpat_x_assum `t = s0 with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
+    (qpat_assum `t = s0 with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
      irule stmt_state_rel_vars_frame >> simp[] >> rpt strip_tac >>
      simp[lookup_var_def] >> first_x_assum irule >>
      fs[local_ptrs_reserved_def] >> metis_tac[]) >>
@@ -115,13 +112,6 @@ Proof
   conj_tac >- metis_tac[] >>
   conj_tac >- (fs[ghost_inv_at_def] >> metis_tac[]) >>
   simp[ghost_kept_at_def]
-QED
-*)
-Theorem env_prevhash_value_full[local]:
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Builtin (env_item_type PrevHash) (Env PrevHash) []) es
-Proof
-  cheat
 QED
 
 Theorem env_prevhash_sim_full:

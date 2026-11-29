@@ -11,41 +11,9 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
   contextRawReachable[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar]
   unitTransformDefs[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
-  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
-  gasOutcomeFullMapMods[qualified] bodyFullPostsMods[qualified]
-  bodyLiteralWordOperandPre[qualified] exprBodyPreProps[qualified]
-  bodyFullBopOperandEntry[qualified]
+  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods gasOutcomeFullMapMods[qualified] bodyFullPostsMods[qualified] bodyLiteralWordOperandPre[qualified] exprBodyPreProps[qualified] bodyFullBopOperandEntry[qualified] gasExemptCertMods bodyFullWordNotSource[qualified] forArrayIteratorSource[qualified]
 Libs pairLib
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_tac >> rpt gen_tac >> strip_tac >> simp_tac std_ss [LET_THM] >>
-  `post_value_type cenv e = expr_type e` by
-    (`expr_body_pre cenv cx env e es` by
-       (drule expr_body_pre_builtin_arg >> disch_then irule >>
-        gvs[expr_body_pre_def]) >>
-     `is_bytes_or_string_type (expr_type e)` by
-       (mp_tac (Q.INST [`b` |-> `MethodId`, `ty` |-> `ann`,
-          `ts` |-> `[expr_type e]`] hash_builtin_types) >>
-        gvs[expr_body_pre_def, cj 9 well_typed_expr_def] >> metis_tac[]) >>
-     `type_widens_to env.type_defs (post_value_type cenv e) (expr_type e)` by
-       (irule exprSimHypsTheory.post_value_type_widens >>
-        gvs[expr_body_pre_def] >> metis_tac[]) >>
-     Cases_on `expr_type e` >> gvs[is_bytes_or_string_type_def] >>
-     rename1 `expr_type e = BaseT bt` >> Cases_on `bt` >>
-     gvs[is_bytes_or_string_type_def, is_bytestring_type_def] >>
-     rename1 `BytesT bd` >> Cases_on `bd` >>
-     gvs[is_bytestring_type_def] >>
-     Cases_on `post_value_type cenv e` >>
-     gvs[type_widens_to_def, arg_type_fits_def] >>
-     rename1 `BaseT physical` >> Cases_on `physical` >>
-     gvs[arg_type_fits_def] >>
-     rename1 `BytesT physical_bytes` >> Cases_on `physical_bytes` >>
-     gvs[arg_type_fits_def]) >>
-  suspend "child_run"
-QED
-*)
 Theorem method_id_runtime_joint_outcome_from_suffix:
   (!DF lo d explicit ctx func PG tops cenv cx env ann e es sa sm sb s0 st0 mid v x s G0 tn0 G tn fixed op.
     (contract_inv mods exps ctx cenv cx /\
@@ -149,11 +117,30 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume method_id_runtime_joint_outcome_from_suffix[child_run]:
+  disch_then (mk_asm "suffix") >> rpt gen_tac >> strip_tac >>
+  simp_tac std_ss [LET_THM] >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ _ _) _`
+       (mp_then Any irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg) >>
+     simp[] >> drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >> simp[]) >>
+  `post_value_type cenv e = expr_type e` by
+    (`is_bytes_or_string_type (expr_type e)` by
+       (qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ _ _) _`
+          (mp_then Any mp_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
+        simp[cj 9 well_typed_expr_def] >> strip_tac >>
+        fs[well_typed_builtin_app_def]) >>
+     drule forArrayIteratorSourceTheory.linked_post_value_type_widens >> strip_tac >>
+     Cases_on `expr_type e` >> gvs[is_bytes_or_string_type_def] >>
+     rename1 `expr_type e = BaseT bt` >> Cases_on `bt` >>
+     gvs[is_bytes_or_string_type_def, is_bytestring_type_def] >>
+     rename1 `BytesT bd` >> Cases_on `bd` >>
+     gvs[is_bytestring_type_def] >>
+     Cases_on `post_value_type cenv e` >>
+     gvs[type_widens_to_def, arg_type_fits_def] >>
+     rename1 `BaseT physical` >> Cases_on `physical` >>
+     gvs[arg_type_fits_def] >>
+     rename1 `BytesT physical_bytes` >> Cases_on `physical_bytes` >>
+     gvs[arg_type_fits_def]) >>
   `cs_appends (compile_method_id_runtime (expr_type e) x fixed)` by
     simp[cj 5 hash_suffix_appends] >>
   drule_all hash_unary_suffix_cut >> strip_tac >>
@@ -175,44 +162,48 @@ Resume method_id_runtime_joint_outcome_from_suffix[child_run]:
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
   strip_tac >> suspend "bind_composition"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume method_id_runtime_joint_outcome_from_suffix[bind_composition]:
   `bind (eval_expr cx (Builtin ann MethodId [e])) (read_result cx) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v mid. (builtin_result cx mid.accounts ann MethodId [expr_type e] [v],mid))` by
     (mp_tac (Q.INST [`bi` |-> `MethodId`, `ann` |-> `ann`, `e` |-> `e`, `cx` |-> `cx`]
        exprSimUnopComposePropsTheory.eval_expr_unop_action_general) >>
-      simp[builtin_args_length_ok_def, is_self_codesize_def, builtin_result_def,
-           exprSimUnopPropsTheory.unop_result_def,
+     simp[builtin_args_length_ok_def, is_self_codesize_def, builtin_result_def,
+          exprSimUnopPropsTheory.unop_result_def,
           vyperInterpreterTheory.precompile_builtin_def]) >>
   pop_assum SUBST1_TAC >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_unary_value >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
-  reverse (rpt conj_tac)
-  >~ [`storage_trace_frame _`] >- simp[storage_trace_frame_def]
-  >~ [`!H res ee HG tm t. childQ H res ee HG tm t ==> ?v. res = INL v`]
-  >- (simp[Abbr `childQ`] >> rpt strip_tac >> goal_assum (drule_at Any))
-  >- (simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res` >>
-      gvs[exprSimDefsTheory.expr_exit_def, stmtSimPropsTheory.expr_exit_INR_type,
-          exprSimDefsTheory.halt_exit_def]) >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> BETA_TAC >> first_assum ACCEPT_TAC)
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
+  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
+  >- simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
+          storage_trace_frame_read_result]
+  >~ [`storage_trace_frame _`] >- simp[storage_trace_frame_def] >>
+  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
+  reverse conj_tac
+  >- (qunabbrev_tac `childR` >>
+      irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ _` (irule_at Any) >>
+      simp[exprSimDefsTheory.expr_exit_def] >>
+      rpt strip_tac >> Cases_on `res` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
+  qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
+  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
+     mid.storage_trace` by fs[storage_trace_domain_def] >>
+  qunabbrev_tac `childQ` >>
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+    (fn th => assume_tac (BETA_RULE th) >>
+              drule_then strip_assume_tac (BETA_RULE th)) >>
+  qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
+  disj1_tac >> qexists `v` >> conj_tac >- REFL_TAC >>
   suspend "successful_suffix"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
-  qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`,`v`] >>
-  BETA_TAC >> strip_tac >>
-  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
-     mid.storage_trace` by gvs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> childQ H res mid G1 tn1 t`
-    (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  qpat_assum `res = INL v` (fn eq => simp_tac (srw_ss()) [Abbr `childQ`,eq]) >>
-  strip_tac >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post H ctx func cenv cx e es sa sm s0 mid v x t /\
     expr_store_bound cx (expr_type e) v x t /\
@@ -221,30 +212,27 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
     ptr_val_ok cx (post_value_type cenv e) v x G1 tn1 t /\
     (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e x G1 t) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` by
-    (rpt strip_tac >>
-     qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> childQ H res mid G1 tn1 t`
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
        (qspec_then `H` mp_tac) >> gvs[]) >>
   Q.SUBGOAL_THEN `?xs. !tail. bind (eval_expr cx e) (read_result cx)
     (es with gas_obs := xs ++ tail) = (INL v, mid with gas_obs := tail)` assume_tac
-  >- (qexists_tac `gas_explicit marks s0.vs_gas_readings` >> gvs[]) >>
-  qpat_x_assum `!DF lo d explicit ctx func PG tops cenv cx env ann e es sa sm sb s0 st0 mid v x s G0 tn0 G tn fixed op. _`
-    (drule_all_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`]
-      (strip_assume_tac o SIMP_RULE std_ss [LET_THM]))) >>
-  irule gas_outcome_full_pure >>
+  >- (qexists `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>
+  asm_x "suffix"
+    (drule_all_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac)) >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`G'`, `mid`, `INL r`, `z`, `tn'`] >>
   `mid with gas_obs := [] = mid` by
-    (qpat_x_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
-  gvs[] >> qx_gen_tac `H` >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-    (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
+    (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
+  conj_tac >- (gen_tac >> gvs[]) >>
+  qx_gen_tac `H` >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qspec_then `H` mp_tac) >>
   Cases_on `fixed` >> gvs[expr_type_def, is_word_type_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise method_id_runtime_joint_outcome_from_suffix
-*)
 
 Theorem method_id_runtime_sim_full_from_suffix:
   (!DF lo d explicit ctx func PG tops cenv cx env ann e es sa sm sb s0 st0 mid v x s G0 tn0 G tn fixed op.

@@ -59,28 +59,6 @@ Proof
 QED
 
 (* Joint annotated declaration, split by the source and destination layouts. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
-  Cases_on `is_word_type typ`
-  >- (irule body_annassign_word_full >> metis_tac[]) >>
-  `0 < type_memory_bytes cenv typ` by
-    metis_tac[annassign_memory_bytes_pos_ptr] >>
-  Cases_on `expr_type e = typ \/ lowered_value_type cenv e = typ \/
-            is_bytestring_type typ \/
-            has_length_word typ /\ is_empty_value_expr e`
-  >- (Cases_on `(lowered_value_type cenv e = expr_type e \/
-     is_bytestring_type (expr_type e) /\
-     is_bytestring_type (lowered_value_type cenv e) /\
-     arg_type_fits (lowered_value_type cenv e) (expr_type e))`
-      >- (`lowered_value_type cenv e = typ \/ is_bytestring_type typ \/
-           has_length_word typ /\ is_empty_value_expr e` by metis_tac[] >>
-          irule body_annassign_memory_full >> fs[] >> metis_tac[]) >>
-      irule body_annassign_widened_full >> metis_tac[]) >>
-  irule body_annassign_other_full >> metis_tac[]
-QED
-*)
 Theorem body_annassign_case_full:
   !cx id typ e.
     (!tenv s'' tyv t.
@@ -90,7 +68,46 @@ Theorem body_annassign_case_full:
        body_expr_full_ok_mods mods exps cx e) ==>
     body_stmt_full_ok_mods mods exps cx (AnnAssign id typ e)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  Cases_on `is_word_type typ`
+  >- (irule body_annassign_word_full >> simp[] >>
+      qexistsl_tac [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+      simp[] >> first_assum ACCEPT_TAC) >>
+  Cases_on `expr_type e = typ \/ is_bytestring_type typ \/
+            has_length_word typ /\ is_empty_value_expr e`
+  >- (`0 < type_memory_bytes cenv typ` by
+        (`env.type_defs = get_tenv cx` by
+           (drule expr_sim_inv_mods_env >>
+            simp[vyperTypeInvariantsTheory.env_consistent_def,
+                 vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+         `assignable_type (get_tenv cx) typ` by
+           gvs[type_stmt_annassign, AllCaseEqs()] >>
+         `?tv. evaluate_type (get_tenv cx) typ = SOME tv` by
+           metis_tac[assignable_type_well_formed, well_formed_type_def,
+                     optionTheory.IS_SOME_EXISTS] >>
+         `type_memory_bytes cenv typ = type_memory_size tv` by
+           (drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+            simp[]) >>
+         simp[] >> irule (cj 1 valueEncodingPropsTheory.type_memory_size_pos) >>
+         metis_tac[assignable_type_slot_size_pos]) >>
+      Cases_on `lowered_value_type cenv e = expr_type e \/
+                is_bytestring_type (expr_type e) /\
+                is_bytestring_type (lowered_value_type cenv e) /\
+                arg_type_fits (lowered_value_type cenv e) (expr_type e)`
+      >- (`lowered_value_type cenv e = typ \/ is_bytestring_type typ \/
+           has_length_word typ /\ is_empty_value_expr e` by metis_tac[] >>
+          irule body_annassign_memory_full >> simp[] >>
+          qexistsl_tac [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+          simp[] >> first_assum ACCEPT_TAC) >>
+      irule body_annassign_widened_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >>
+      first_assum ACCEPT_TAC) >>
+  irule body_annassign_other_full >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >>
+  first_assum ACCEPT_TAC
 QED
 
 (* The joint Append case, by its storage, local and nested leaves. *)
@@ -117,20 +134,23 @@ QED
 
 (* The joint twin of body_assert_reason_case_ptr_at (bodyPtrExitCases),
    by its fragment in bodyFullAssertReason. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt strip_tac >> rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >> rpt strip_tac >>
-  irule compile_assert_reason_frag_full >> metis_tac[]
-QED
-*)
 Theorem body_assert_reason_case_full:
   !cx e se.
     (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx se) /\
     body_expr_full_ok_mods mods exps cx e ==>
     body_stmt_full_ok_mods mods exps cx (Assert e (AssertReason se))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  irule compile_assert_reason_frag_full >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* The joint twin of body_assert_unreachable_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
@@ -264,25 +284,7 @@ Proof
   ACCEPT_TAC bodyFullAttributeTheory.attribute_expr_full_ok
 QED
 
-(* Admitted: the joint twin of body_augassign_case_ptr_at (bodyPtrAssignCases). *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  Cases_on `?id. t = NameTarget id`
-  >- (gvs[] >> irule body_augassign_local_full >> metis_tac[]) >>
-  Cases_on `?nsid. t = TopLevelNameTarget nsid /\
-                   supported_scalar_target tops nsid`
-  >- (gvs[] >> irule body_augassign_toplevel_word_full >> metis_tac[]) >>
-  Cases_on `?id fld. t = AttributeTarget (NameTarget id) fld`
-  >- (gvs[] >> irule body_augassign_attr_local_full >> metis_tac[]) >>
-  Cases_on `?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-                       supported_storage_field_write tops nsid fld`
-  >- (gvs[] >> irule body_augassign_attr_storage_full >> metis_tac[]) >>
-  irule body_augassign_other_full >> metis_tac[]
-QED
-*)
+(* The joint twin of body_augassign_case_ptr_at (bodyPtrAssignCases). *)
 Theorem body_augassign_case_full:
   !cx ty t bop e.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
@@ -292,7 +294,45 @@ Theorem body_augassign_case_full:
        body_expr_full_ok_mods mods exps cx e) /\ body_base_target_full_ok_mods mods exps cx t ==>
     body_stmt_full_ok_mods mods exps cx (AugAssign ty t bop e)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  Cases_on `?id. t = NameTarget id`
+  >- (pop_assum (CHOOSE_THEN SUBST_ALL_TAC) >>
+      irule body_augassign_local_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?nsid. t = TopLevelNameTarget nsid /\
+                   FLOOKUP env.bare_global_assignable nsid = NONE /\
+                   (?s id ts tr slot. nsid = (s,id) /\
+                     get_module_code cx s = SOME ts /\
+                     find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+                     lookup_var_slot_from_layout cx tr s id = SOME slot)`
+  >- (pop_assum (CHOOSE_THEN
+        (CONJUNCTS_THEN2 SUBST_ALL_TAC (CONJUNCTS_THEN strip_assume_tac))) >>
+      irule body_augassign_toplevel_word_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?id fld. t = AttributeTarget (NameTarget id) fld`
+  >- (pop_assum (qx_choosel_then [`id`,`fld`] SUBST_ALL_TAC) >>
+      irule body_augassign_attr_local_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
+                       FLOOKUP env.bare_global_assignable nsid = NONE /\
+                       (?s id ts tr slot sid. nsid = (s,id) /\
+                         get_module_code cx s = SOME ts /\
+                         find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+                         lookup_var_slot_from_layout cx tr s id = SOME slot)`
+  >- (pop_assum (qx_choosel_then [`nsid`,`fld`]
+        (CONJUNCTS_THEN2 SUBST_ALL_TAC (CONJUNCTS_THEN strip_assume_tac))) >>
+      irule body_augassign_attr_storage_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule body_augassign_other_full >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* The joint twin of body_break_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
@@ -852,18 +892,20 @@ Proof
 QED
 
 (* Log, by bodyFullLog's joint fragment. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  irule compile_log_frag_full >> metis_tac[bodyInvSplitTheory.module_body_inv_def]
-QED
-*)
 Theorem body_log_case_full:
   !cx id es. body_exprs_full_ok_mods mods exps cx es ==> body_stmt_full_ok_mods mods exps cx (Log id es)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  irule compile_log_frag_full >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* Pass, by stmtSimPass's joint fragment. *)

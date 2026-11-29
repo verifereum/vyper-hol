@@ -13,19 +13,6 @@ Ancestors
   bodyFullWordNotSource exprBodyPreProps bodyFullPostsMods[qualified]
   gasOutcomeFullBindMods gasExemptCertMods exprSimUnopComposeProps
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `well_typed_builtin_app ann Not (MAP expr_type args)` by
-    gvs[expr_body_pre_def, well_typed_expr_def] >>
-  gvs[well_typed_builtin_app_def] >>
-  Cases_on `args` >> gvs[] >>
-  (irule expr_body_pre_builtin_arg >> simp[] >>
-   conj_tac >- gvs[expr_body_pre_def] >>
-   qexistsl_tac [`expr_type h`, `[h]`, `Not`, `es`] >> simp[])
-QED
-*)
 Theorem word_not_pre:
   expr_body_pre_mods mods cenv cx env (Builtin ann Not args) es ==>
   ?e. args = [e] /\ ann = expr_type e /\
@@ -33,7 +20,14 @@ Theorem word_not_pre:
       (is_bool_type ann \/ is_uint256_type ann \/
        is_bytes32_type ann \/ is_flag_type ann)
 Proof
-  cheat
+  strip_tac >> drule expr_body_pre_mods_well_typed >>
+  disch_then (qx_choose_then `e` (map_every assume_tac o CONJUNCTS) o
+              MATCH_MP not_typed_operand) >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (irule expr_body_pre_mods_builtin_arg >>
+     conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
+     qexistsl [`ann`,`args`,`Not`,`es`] >> simp[]) >>
+  qexists_tac `e` >> simp[]
 QED
 
 Theorem word_not_typed_suffix[local]:
