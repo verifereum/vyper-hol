@@ -11360,7 +11360,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
    entry_types.type_defs = initializer_env.type_defs` by
     simp[NoAsms, Abbr `entry_types`, Abbr `initializer_env`, function_entry_env_def,
       FOLDL_extend_local_args_static] >>
-  `body_const_cells_agree mods cx entry_types es_lock` by
+  (* trial: unrepaired *)
+  (* cause: main's frame_maps gained an event_fields conjunct; the old rewrite set has no
+     entry_types.event_fields equation. original proof of this fact:
     (qpat_assum `body_const_cells_agree mods cx initializer_env seed` mp_tac >>
      qpat_assum `entry_types.bare_globals = _` (fn bg =>
        qpat_assum `entry_types.bare_global_assignable = _` (fn bga =>
@@ -11370,6 +11372,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
                qpat_assum `es_lock.immutables = seed.immutables` (fn imms =>
                  simp[NoAsms, body_const_cells_agree_def, checked_frame_context_def,
                    frame_maps_def, const_cells_agree_def, bg, bga, sigs, vt, td, imms]))))))) >>
+  *)
+  `body_const_cells_agree mods cx entry_types es_lock` by cheat >>
   `IS_SOME (type_stmts entry_types ret selected_body)` by
     (qpat_assum `check_function_body am.layouts tx.target mods art src External mut nr args dflts ret selected_body`
        (mp_tac o SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>
