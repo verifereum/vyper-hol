@@ -321,3 +321,23 @@ Proof
   Cases_on `tops` >> simp[supported_variable_decl_def, supported_hashmap_decl_def,
                           supported_immutable_type_def]
 QED
+
+(* The linked storage route starts at a runtime declaration. In particular,
+   it does not require an AST slot annotation on the declaring module. *)
+Theorem nested_storage_array_capture_mods:
+  contract_inv mods exps ctx cenv cx /\ expr_body_pre_mods mods cenv cx env e es /\
+  expr_type e = ArrayT ty bd /\ evaluate_type (get_tenv cx) ty = SOME elem /\
+  loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget (src,name) /\
+  ALOOKUP mods src = SOME tops /\ IS_SOME (find_var_decl_by_name name tops) /\
+  eval_expr cx e es = (INL r,ee) ==>
+  (?av. r = Value (ArrayV av)) \/
+  (?tr loc. r = PlaceR (StoragePlace tr loc (ArrayTV elem bd)))
+Proof
+  strip_tac >> drule_all array_capture_typed_mods >> strip_tac >> gvs[] >>
+  drule_then (assume_tac o Q.SPEC `src`) contract_inv_module_codes >>
+  `get_module_code cx src = SOME tops` by simp[] >>
+  qpat_x_assum `IS_SOME _` (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+  rename1 `find_var_decl_by_name name tops = SOME p` >> PairCases_on `p` >>
+  drule_all nested_slot_capture >> strip_tac >>
+  gvs[eval_result_typed_def, read_result_def, return_def]
+QED
