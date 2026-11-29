@@ -3,6 +3,7 @@ Theory targetPureWalkSource
 Ancestors
   targetPureWalkInternalFrame targetPureWalkTraversal vyperCallOutcomeFrame
   bodySim bodyTypedTargetScope gasContext abiEncodeArgsScopes
+  bodyInvSplit bodyCallSupport bodyCallLiveness
 
 val _ = Parse.hide "body";
 
@@ -50,4 +51,50 @@ Proof
      conj_tac >- (qexists_tac `cenv` >> simp[] >> rpt strip_tac >>
        irule target_walk_internal_frame >> metis_tac[]) >> simp[]) >>
   gvs[state_rel_frame_def] >> first_x_assum (qspec_then `es` mp_tac) >> simp[]
+QED
+
+Theorem nonmutating_exprs_source_frame_mods:
+  contract_inv mods exps ctx cenv cx /\
+  body_const_cells_agree mods cx env s /\
+  ~exprs_can_mutate cenv es /\
+  EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
+    (int_calls_exprs es) /\
+  eval_exprs cx es s = (res,t) ==>
+  machine_frame (s with logs := t.logs) t /\ t.scopes = s.scopes
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule body_const_cells_agree_runtime_check >> simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+  `state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+       (eval_exprs cx es)` by
+    (irule exprs_source_frame_from_internal_mods >>
+     qexistsl_tac [`\c. source_body_call_supported cx c /\ context_function_live cx c`, `cenv`] >>
+     simp[] >> rpt strip_tac >>
+     irule target_walk_internal_frame_mods >>
+     rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `state_rel_frame _ _`
+       (mp_tac o Q.SPEC `s` o REWRITE_RULE [state_rel_frame_def]) >> simp[]) >>
+  metis_tac[eval_exprs_no_mutation_scopes]
+QED
+
+Theorem target_walk_source_frame_mods:
+  contract_inv mods exps ctx cenv cx /\
+  body_const_cells_agree mods cx env es /\
+  ~expr_can_mutate cenv (target_to_expr bt) /\
+  EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
+    (int_calls_target bt) /\
+  eval_base_place cx bt es = (INL pv,ee) ==>
+  machine_frame (es with logs := ee.logs) ee
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule body_const_cells_agree_runtime_check >> simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+  `state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+       (eval_base_place cx bt)` by
+    (irule target_walk_source_frame_from_internal_mods >>
+     qexistsl_tac [`\c. source_body_call_supported cx c /\ context_function_live cx c`, `cenv`] >>
+     simp[] >> rpt strip_tac >>
+     irule target_walk_internal_frame_mods >>
+     rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  qpat_assum `state_rel_frame _ _`
+    (mp_tac o Q.SPEC `es` o REWRITE_RULE [state_rel_frame_def]) >> simp[]
 QED

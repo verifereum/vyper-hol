@@ -5,6 +5,8 @@ Ancestors
   vyperCallOutcomeFrame vyperReadOnlyCalls vyperInterpreter vyperState
   vyperEvalFrame exprLowering compileVyper vyperTypeContract
   targetPureWalkTraversal list rich_list vyperTypeCallGraph
+  bodyInvSplit bodyInvCodeProps bodyCallSupport vyperContext finite_map alist
+  vyperTypeContractStaticMaps
 Libs monadsyntax
 
 val () = monadsyntax.enable_monad "vyper_evaluation";
@@ -46,35 +48,19 @@ Proof
      vyperTypeEvalProofsTheory.get_module_code_stk_irrelevant]
 QED
 
-Theorem target_walk_internal_frame:
-  cenv.ce_func_mutability = build_func_mutability (cx_tops cx) /\
-  (!vis mut nr rr fn args dflts ret body.
-     MEM (FunctionDecl vis mut nr rr fn args dflts ret body) (cx_tops cx) ==>
-     function_mutability_ok [(NONE,cx_tops cx)] vis mut nr dflts body) /\
-  get_module_code cx NONE = SOME (cx_tops cx) /\
-  (!src. get_module_code cx (SOME src) = NONE) ==>
-  !ty name actuals fallback.
-    supported_program (cx_tops cx) /\
-    IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
-    ~call_can_mutate cenv (IntCall (NONE,name)) /\
-    state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_exprs cx actuals) ==>
-    state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
-      (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))
+Theorem target_walk_internal_frame_from_callee[local]:
+  get_module_code cx src = SOME ts /\
+  lookup_callable_function cx.in_deploy name ts = SOME (mut,nr,args,dflts,ret,body) /\
+  (mut = View \/ mut = Pure) /\
+  (!f n.
+    state_rel_frame machine_frame (eval_exprs (cx with stk updated_by f) (DROP n dflts)) /\
+    state_rel_frame machine_frame (eval_stmts (cx with stk updated_by f) body)) /\
+  state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+    (eval_exprs cx actuals) ==>
+  state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+    (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))
 Proof
-  rpt strip_tac >>
-  Cases_on `lookup_callable_function cx.in_deploy name (cx_tops cx)`
-  >- (once_rewrite_tac[evaluate_def] >>
-      simp[ignore_bind_def, lift_option_type_def,
-           lift_option_def, bind_def, type_check_def, assert_def,
-           return_def, raise_def, state_rel_frame_def, machine_frame_def] >>
-      Cases_on `MEM (NONE,name) cx.stk` >> simp[]) >>
-  PairCases_on `x` >>
-  rename1 `lookup_callable_function cx.in_deploy name (cx_tops cx) =
-           SOME (mut,nr,args,dflts,ret,body)` >>
-  drule_all target_walk_callee_mutability >>
-  disch_then assume_tac >>
-  drule_all target_walk_callee_frames >> strip_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `mut = View \/ mut = Pure` strip_assume_tac >> gvs[] >> (
   simp[Once evaluate_def, ignore_bind_def] >>
   match_mp_tac walk_bind >>
@@ -86,7 +72,7 @@ Proof
   conj_tac >- (machine_leaf >> simp[machine_frame_primitives]) >>
   gen_tac >> suspend "after_lookup")
 QED
-Resume target_walk_internal_frame[after_lookup]:
+Resume target_walk_internal_frame_from_callee[after_lookup]:
   markerLib.RESUME_TAC >> rpt strip_tac >> BETA_TAC >> (
   match_mp_tac walk_bind >> conj_tac >- (first_assum ACCEPT_TAC) >>
   gen_tac >> BETA_TAC >> match_mp_tac walk_bind >>
@@ -126,7 +112,40 @@ Resume target_walk_internal_frame[after_lookup]:
   gen_tac >> BETA_TAC >> match_mp_tac machine_frame_bind >>
   simp[machine_frame_primitives])
 QED
-Finalise target_walk_internal_frame
+Finalise target_walk_internal_frame_from_callee[local]
+
+Theorem target_walk_internal_frame:
+  cenv.ce_func_mutability = build_func_mutability (cx_tops cx) /\
+  (!vis mut nr rr fn args dflts ret body.
+     MEM (FunctionDecl vis mut nr rr fn args dflts ret body) (cx_tops cx) ==>
+     function_mutability_ok [(NONE,cx_tops cx)] vis mut nr dflts body) /\
+  get_module_code cx NONE = SOME (cx_tops cx) /\
+  (!src. get_module_code cx (SOME src) = NONE) ==>
+  !ty name actuals fallback.
+    supported_program (cx_tops cx) /\
+    IS_SOME (supported_function_decl (cx_tops cx) (NONE,name) Internal) /\
+    ~call_can_mutate cenv (IntCall (NONE,name)) /\
+    state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+      (eval_exprs cx actuals) ==>
+    state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+      (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))
+Proof
+  rpt strip_tac >>
+  Cases_on `lookup_callable_function cx.in_deploy name (cx_tops cx)`
+  >- (once_rewrite_tac[evaluate_def] >>
+      simp[ignore_bind_def, lift_option_type_def,
+           lift_option_def, bind_def, type_check_def, assert_def,
+           return_def, raise_def, state_rel_frame_def, machine_frame_def] >>
+      Cases_on `MEM (NONE,name) cx.stk` >> simp[]) >>
+  PairCases_on `x` >>
+  rename1 `lookup_callable_function cx.in_deploy name (cx_tops cx) =
+           SOME (mut,nr,args,dflts,ret,body)` >>
+  drule_all target_walk_callee_mutability >>
+  disch_then assume_tac >>
+  drule_all target_walk_callee_frames >> strip_tac >>
+  irule target_walk_internal_frame_from_callee >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
+QED
 
 Theorem target_walk_internal_frame_nested:
   cenv.ce_func_mutability = build_func_mutability (cx_tops cx) /\
@@ -149,4 +168,63 @@ Theorem target_walk_internal_frame_nested:
       (eval_expr cx (Call ty (IntCall (NONE,name)) actuals fallback))
 Proof
   metis_tac[target_walk_internal_frame]
+QED
+
+Theorem target_walk_callee_frames_mods[local]:
+  check_contract F cx.layouts cx.txn.target mods = SOME art /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  context_function_live cx (src,name) /\
+  ALOOKUP mods src = SOME ts /\
+  lookup_callable_function F name ts = SOME (mut,nr,args,dflts,ret,body) /\
+  (mut = View \/ mut = Pure) ==>
+  !f n.
+    state_rel_frame machine_frame (eval_exprs (cx with stk updated_by f) (DROP n dflts)) /\
+    state_rel_frame machine_frame (eval_stmts (cx with stk updated_by f) body)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!src. get_module_code cx src = ALOOKUP mods src` by simp[get_module_code_def] >>
+  `(src,name) IN FDOM art.cta_fn_sigs` by
+    (drule check_contract_artifact_fields >> strip_tac >>
+     drule_all build_contract_type_artifact_fn_sigs_complete >> strip_tac >>
+     rfs[context_function_live_def, FLOOKUP_DEF, FDOM_DRESTRICT]) >>
+  mp_tac (Q.SPECL [`get_module_code cx`, `cx.in_deploy`, `mods`,
+    `\c. c IN FDOM art.cta_fn_sigs`] evaluate_read_only_calls) >>
+  impl_tac
+  >- (qx_genl_tac [`sid`, `callee`, `tops`] >> simp[] >> strip_tac >>
+      drule target_walk_checked_callee_context_mods >>
+      disch_then (qspecl_then [`sid`, `callee`, `tops`, `cx.in_deploy`] mp_tac) >>
+      simp[] >> strip_tac >>
+      qpat_x_assum `lookup_callable_function _ callee tops = _`
+        (fn eq => RULE_ASSUM_TAC (REWRITE_RULE [eq])) >>
+      first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  drule target_walk_checked_callee_context_mods >>
+  disch_then (qspecl_then [`src`, `name`, `ts`, `cx.in_deploy`] mp_tac) >>
+  simp[] >> strip_tac >> res_tac >>
+  rpt gen_tac >> conj_tac >> first_assum irule >>
+  fs[EVERY_DROP, int_calls_exprs_FLAT_MAP, EVERY_FLAT, EVERY_MAP, FUN_EQ_THM,
+     vyperTypeEvalProofsTheory.get_module_code_stk_irrelevant]
+QED
+
+Theorem target_walk_internal_frame_mods:
+  contract_inv mods exps ctx cenv cx /\
+  check_contract F cx.layouts cx.txn.target mods = SOME art /\
+  source_body_call_supported cx (src,name) /\
+  context_function_live cx (src,name) /\
+  ~call_can_mutate cenv (IntCall (src,name)) /\
+  state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+    (eval_exprs cx actuals) ==>
+  state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
+    (eval_expr cx (Call ty (IntCall (src,name)) actuals fallback))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all target_walk_callee_lookup_mods >> strip_tac >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by fs[contract_inv_def] >>
+  `!f n.
+     state_rel_frame machine_frame (eval_exprs (cx with stk updated_by f) (DROP n dflts)) /\
+     state_rel_frame machine_frame (eval_stmts (cx with stk updated_by f) ss)` by
+    (match_mp_tac (Q.INST [`body` |-> `ss`] target_walk_callee_frames_mods) >>
+     rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  irule target_walk_internal_frame_from_callee >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
 QED
