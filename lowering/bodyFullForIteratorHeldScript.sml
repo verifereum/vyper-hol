@@ -4,7 +4,7 @@ Ancestors
   contractInvContextProps
   bodyFullForArrayBranch forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
-  forCapturedArraySnapshot forSelectedImmutableLayout
+  forCapturedArraySnapshot forSelectedImmutableLayout forSelectedImmutableLinkedLayout
   forImmutableIteratorRoot bodyFullAssignAttrStorageSource[qualified]
   forCapturedStorageContinue[qualified,ignore_grammar]
   forImmutableBodyProjection[qualified,ignore_grammar]
@@ -151,42 +151,6 @@ QED
 Finalise compile_for_storage_subplace_array_frag_full
 
 (* A code-backed iterator needs only the selected array, not a frame for its root. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  gen_tac >> strip_tac >> gen_tac >> disch_tac >>
-  `a = av` by
-    (drule_then strip_assume_tac vyperTypeConstantFoldTheory.constant_immutable_read_inv >>
-     gvs[vyperBareGlobalNameTheory.lookup_immutable_def]) >>
-  pop_assum SUBST_ALL_TAC >>
-  rewrite_tac[bodyFullForArrayRoundTheory.for_nonslot_code_frame_def] >> disch_tac >>
-  `vv_location vv = SOME LocCode` by (Cases_on `vv_location vv` >> gvs[]) >>
-  qexistsl [`src`,`name`,`path`] >> simp[NoAsms] >> rpt gen_tac >> strip_tac >>
-  drule_at_then (Pat `read_result _ _ es = _`) strip_assume_tac
-    vyperTypeConstantFoldTheory.constant_immutable_read_inv >>
-  `lookup_immutable cx (eb with gas_obs := obs) src name = SOME (tv,root)` by
-    (`eb.immutables = es.immutables` by
-       gvs[vyperStateTheory.push_scope_with_var_def,vyperStateTheory.return_def] >>
-     simp[vyperBareGlobalNameTheory.lookup_immutable_def]) >>
-  drule_at_then (Pat `eval_stmts _ _ _ = _`) drule_all
-    forImmutableBodyProjectionTheory.for_selected_immutable_array_body_observation >> strip_tac >>
-  `lookup_immutable cx ep src name = SOME (tv,v')` by
-    (qpat_assum `lookup_immutable cx ef src name = SOME _`
-       (mp_tac o REWRITE_RULE [vyperBareGlobalNameTheory.lookup_immutable_def]) >>
-     simp[vyperBareGlobalNameTheory.lookup_immutable_def]) >>
-  conj_tac >-
-    (Cases_on `ALOOKUP ep.immutables cx.txn.target` >>
-     gvs[vyperBareGlobalNameTheory.lookup_immutable_def,vyperStateTheory.read_result_def,
-         vyperStateTheory.read_place_def,vyperStateTheory.get_immutables_def,
-         vyperStateTheory.get_address_immutables_def,vyperStateTheory.bind_def,
-         vyperStateTheory.lift_option_type_def,vyperStateTheory.lift_sum_def,vyperStateTheory.return_def]) >>
-  simp[] >>
-  drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`) selected_immutable_array_value_holds >>
-  disch_then irule >>
-  goal_assum (drule_at (Pat `vv_place_ptr _ _ _ _ _ _`)) >>
-  qexistsl [`env`,`tyv`] >> gvs[]
-QED
-*)
 Theorem selected_array_code_frame:
   !body. ALOOKUP cx.sources cx.txn.target = SOME mods /\
   loop_iterator_place e = SOME tgt /\
@@ -206,7 +170,34 @@ Theorem selected_array_code_frame:
     (case vv_location vv of NONE => LocMemory | SOME l => l)
     (PlaceR (ImmutablePlace src name path)) vv a em u
 Proof
-  cheat
+  gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  gen_tac >> disch_tac >>
+  `read_result cx (PlaceR (ImmutablePlace src name path)) em = (INL (ArrayV av),em)` by
+    drule_all_then ACCEPT_TAC immutable_lookup_read_path >>
+  `a = av` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  rewrite_tac[bodyFullForArrayRoundTheory.for_nonslot_code_frame_def] >> disch_tac >>
+  `vv_location vv = SOME LocCode` by (Cases_on `vv_location vv` >> gvs[]) >>
+  qexistsl [`src`,`name`,`path`] >> simp[NoAsms] >>
+  map_every qx_gen_tac [`es`,`eb`,`obs`,`raw`,`ef`,`ep`,`dtv`,`v`,`H`,`z`,`bw`] >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `read_result _ _ es = _`
+    (mp_then Any
+       (qx_choosel_then [`imms`,`tv`,`root`] strip_assume_tac o CONJUNCT2)
+       vyperTypeConstantFoldTheory.constant_immutable_read_inv) >>
+  `lookup_immutable cx (eb with gas_obs := obs) src name = SOME (tv,root)` by
+    (`eb.immutables = es.immutables` by
+       gvs[vyperStateTheory.push_scope_with_var_def,vyperStateTheory.return_def] >>
+     simp[immutable_lookup_cell]) >>
+  drule_at_then (Pat `eval_stmts _ _ _ = _`)
+    (drule_all_then (qx_choose_then `new_root` strip_assume_tac))
+    forImmutableBodyProjectionTheory.for_selected_immutable_array_body_observation_mods >>
+  `lookup_immutable cx ep src name = SOME (tv,new_root)` by
+    fs[immutable_lookup_cell] >>
+  conj_tac >- drule_all_then ACCEPT_TAC immutable_lookup_read_path >>
+  simp[] >>
+  irule selected_immutable_value_holds_mods >>
+  goal_assum (drule_at (Pat `vv_place_ptr _ _ _ _ _ _`)) >>
+  qexistsl [`env`,`mods`,`tv`,`new_root`,`ArrayTV tyv bd`] >> simp[]
 QED
 
 Theorem compile_for_immutable_subplace_array_frag_full:
