@@ -76,6 +76,8 @@ Ancestors
   bodyFullBopWordSuccess[qualified] bodyFullBopWordAbort[qualified] bodyPtrBopScalarOutcome[qualified]
   constSubstStmtsPreserve[qualified] vyperPinFoldProps[qualified]
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyCreateBorrowedLive[qualified,ignore_grammar]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified] bodyFullPostsMods[qualified] bodyCreateOperandReplay[qualified] gasOutcomeFullZeroPrefixMods[qualified] bodyCreateOperandPreMods[qualified] createSizeBlueprintOffsetElabMods[qualified] gasExemptCertMods[qualified] bodyCreateOperandSource[qualified] bodySimModsProps[qualified] createCtorSnapshotByteRetagMods[ignore_grammar,qualified] linkedExprReadAdmissible[qualified] vvStoreBoundRetag[qualified] createCtorEncoderReadMods[ignore_grammar,qualified] bodyFullIfExpReach[ignore_grammar,qualified] rawCreateOperandBounds[qualified] exprSimAbiDecodeCompose[qualified]
 Libs
   pairLib blastLib
@@ -3776,50 +3778,6 @@ QED
 
 (* Reading a borrowed aggregate adds no target instruction. Its source
    read still runs immediately, before evaluating any later argument. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    metis_tac[expr_body_pre_gas_admissible, exprSimMemorySourceTheory.forced_expr_admissible_raw] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    (qpat_x_assum `body_expr_full_ok cx e` mp_tac >>
-     rewrite_tac[Once body_expr_full_ok_def] >>
-     strip_tac >>
-     qpat_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
-       _ ==> expr_sim_full _ _ _ _ _ _ /\ expr_vv_sim_full _ _ _ _ _ _`
-       (qspecl_then [`DF`, `lo`, `d`, `PG`, `tops`, `ctx`, `shadow_ctx`,
-          `func`, `shadow_func`, `cenv`, `env`, `expr_type e`, `es`] mp_tac) >>
-     simp[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
-  disch_then (qspecl_then [`st0`,`sa`,`sb`,`sh`,`shb`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all >>
-  rpt conj_tac
-  >~ [`storage_trace_frame (eval_expr _ _)`]
-  >- simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame]
-  >~ [`!v. storage_trace_frame (read_result cx v)`]
-  >- simp[vyperStorageTraceTheory.storage_trace_frame_read_result]
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> drule gasExemptCertTheory.gas_exempt_cert_bind_result >> simp[] >>
-      disch_then irule >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_result >>
-      first_assum ACCEPT_TAC) >>
-  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
-  reverse conj_tac
-  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-      first_assum (irule_at Any) >> simp[Abbr `childR`] >>
-      rpt gen_tac >> Cases_on `res` >>
-      simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
-      ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type] >>
-      simp[]) >>
-  suspend "read"
-QED
-*)
 Theorem create_ctor_borrowed_head_outcome:
   body_const_cells_agree mods cx env es /\
   body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
@@ -3883,10 +3841,48 @@ Theorem create_ctor_borrowed_head_outcome:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
-  cheat
+  strip_tac >>
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
+    (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
+     drule_then ACCEPT_TAC bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible) >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (drule_all_then (fn th => rewrite_tac[GSYM th])
+       bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     qpat_x_assum `body_expr_full_ok_mods mods exps cx e`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es. _ ==> _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,
+         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
+  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
+  disch_then (qspecl_then [`st0`,`sa`,`sb`,`sh`,`shb`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
+  rpt conj_tac
+  >~ [`storage_trace_frame (eval_expr _ _)`]
+  >- simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame]
+  >~ [`!v. storage_trace_frame (read_result cx v)`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_read_result]
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >>
+      first_assum ACCEPT_TAC) >>
+  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
+  reverse conj_tac
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      first_assum (irule_at Any) >> simp[Abbr `childR`] >>
+      rpt gen_tac >> Cases_on `res` >>
+      simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
+      ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type] >>
+      simp[]) >>
+  suspend "read"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_borrowed_head_outcome[read]:
   qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`t`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -3895,26 +3891,16 @@ Resume create_ctor_borrowed_head_outcome[read]:
   qpat_assum `!H. _ ==> childQ H _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
   qunabbrev_tac `childQ` >> disch_then (strip_assume_tac o BETA_RULE) >>
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
   disj1_tac >> qexists `tv` >> conj_tac >- REFL_TAC >>
   `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
-  qpat_x_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
-  simp[] >> disch_tac >>
-  Cases_on `read_result cx tv ee` >>
-  rename1 `read_result cx tv ee = (read_res,read_state)` >>
-  drule_then SUBST_ALL_TAC read_result_state >>
-  Cases_on `read_res`
-  >- (rename1 `read_result cx tv ee = (INL v,ee)` >> suspend "package") >>
-  metis_tac[exprSimUnwrapTheory.vv_post_failed_read]
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume create_ctor_borrowed_head_outcome[package]:
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_pure >>
-  reverse conj_tac >- simp[] >>
+  qpat_assum `!tail. eval_expr _ _ _ = _`
+    (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
+  drule_then (qx_choose_then `v` assume_tac) exprSimAggregateSourceTheory.vv_post_materialises >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`G1`,`ee`,`INL v`,`t`,`tn1`] >>
   conj_tac
   >- drule_then ACCEPT_TAC exprSimMemorySourceTheory.read_result_gas_obs >>
@@ -3929,12 +3915,12 @@ Resume create_ctor_borrowed_head_outcome[package]:
     (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
   suspend "endpoint"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_borrowed_head_outcome[endpoint]:
   qabbrev_tac `entry = es with gas_obs := gas_explicit marks s0.vs_gas_readings` >>
-  `expr_body_pre cenv cx env e entry` by simp[Abbr `entry`] >>
+  `eval_expr cx e entry = (INL tv,ee)` by fs[] >>
+  `expr_body_pre_mods mods cenv cx env e entry` by
+    fs[Abbr `entry`,expr_body_pre_mods_def] >>
   `valid_horizon cx entry H ee.storage_trace` by
     (qpat_assum `eval_expr cx e entry = (INL tv,ee)`
        (mp_then Any mp_tac valid_horizon_frame) >>
@@ -3952,21 +3938,20 @@ Resume create_ctor_borrowed_head_outcome[endpoint]:
     (es with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|>)` by
     (strip_tac >> drule_all targetPureSourceFrameTheory.effect_free_source_projection >>
      simp[Abbr `entry`]) >>
-  `vv_storage_live H cx vv ee t` by
-    (`vv_post H ctx func cenv cx e entry sa sb s0 ee tv vv t` by
-       simp[Abbr `entry`,exprSimPropsTheory.vv_post_initial_gas] >>
-     qpat_assum `expr_body_pre cenv cx env e entry`
-       (strip_assume_tac o MATCH_MP expr_body_pre_static_facts) >>
-     qpat_assum `expr_body_pre cenv cx env e entry`
-       (assume_tac o MATCH_MP exprBodyPreCallSafetyPropsTheory.expr_body_pre_call_evaluation_safe) >>
-     `runtime_consistent env cx entry /\ functions_well_typed cx` by
-       fs[expr_sim_inv_def,runtime_consistent_def] >>
-     irule bodyFullAssignTheory.body_assign_rhs_storage_live >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`cenv`,`ctx`,`e`,`env`,`entry`,`func`,`tv`,`s0`,`sa`,`sb`,`tops`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [loweringPostsTheory.vv_post_def]) >>
+  `vv_storage_live H cx vv ee t` by
+    (irule bodyCreateBorrowedLiveTheory.create_borrowed_storage_live >>
+     qexistsl [`cenv`,`e`,`env`,`entry`,`mods`,`tv`] >>
+     reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qx_genl_tac [`borrowed_tag`,`borrowed_ptr`] >> disch_tac >>
+     qpat_assum `!gs pv ee tag p. eval_expr _ _ _ = _ /\ _ ==> _`
+       (qspecl_then [`gas_explicit marks s0.vs_gas_readings`,`tv`,`ee`,
+                     `borrowed_tag`,`borrowed_ptr`] mp_tac) >>
+     impl_tac
+     >- (conj_tac >- (qunabbrev_tac `entry` >> first_assum ACCEPT_TAC) >>
+         first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
   `wb_frame cenv es ee sa s0 t` by
     (rewrite_tac[loweringPostsTheory.wb_frame_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `return_buf_frame d cenv sb t` by
@@ -3977,10 +3962,19 @@ Resume create_ctor_borrowed_head_outcome[endpoint]:
   `sv = ext_call_arg_value (lowered_value_type cenv e) vv` by
     fs[compile_snapshot_vv_def, comp_return_def] >>
   `~is_word_type (post_value_type cenv e)` by
-    (drule exprSimHypsTheory.expr_body_pre_lowered_fits >> strip_tac >>
+    (`arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
+       (qpat_assum `expr_body_pre_mods mods cenv cx env e es`
+          (fn pre => assume_tac (MATCH_MP expr_body_pre_mods_inv pre) >>
+                     assume_tac (MATCH_MP expr_body_pre_mods_well_typed pre)) >>
+        irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
+        qexistsl [`cx`,`env`,`es`,`mods`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      `~is_word_type (expr_type e)` by metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
      drule_all (Q.SPECL [`cenv`,`e`] abiEncodeMaterializeTheory.materialize_post_lowered_classify) >>
      metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
+  suspend "retag"
+QED
+
+Resume create_ctor_borrowed_head_outcome[retag]:
   qpat_x_assum `!H. _ ==> (?p. INL tv = INL p /\ _) /\ _` kall_tac >>
   qpat_x_assum `!gs pv st tag p. eval_expr _ _ _ = _ /\ _ ==> _` kall_tac >>
   `((?tag op. sv = StackValue tag op) \/
@@ -3995,40 +3989,46 @@ Resume create_ctor_borrowed_head_outcome[endpoint]:
     suffices_by (disch_then (map_every assume_tac o CONJUNCTS) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >> suspend "representation") >>
-  match_mp_tac (Q.GENL [`env`,`es`,`raw`,`vv`] create_ctor_borrowed_row) >>
-  qexistsl [`env`,`entry`,`tv`] >> simp[]
+  match_mp_tac (Q.GENL [`mods`,`env`,`es`,`raw`,`vv`] create_ctor_borrowed_row) >>
+  qexistsl [`mods`,`env`,`entry`,`tv`] >> rewrite_tac[] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_borrowed_head_outcome[representation]:
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  map_every (fn pat => qpat_assum pat mp_tac)
-    [`sv = ext_call_arg_value _ vv`,
-     `vv_storage_live H cx vv ee t`,
-     `!tag op. vv = StackValue tag op /\ _ ==> ptr_buf_ok cenv e op G1 t`,
-     `!tag p. vv = LocatedValue tag p /\ _ ==> ptr_buf_ok cenv e p.ptr_operand G1 t`,
-     `~is_word_type (post_value_type cenv e)`,
-     `compile_expr cenv (expr_type e) e sa = (vv,sb)`,
-     `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-       ?v. read_result cx tv ee = (INL v,ee) /\ _`,
-     `read_result cx tv ee = (INL v,ee)`,
-     `(?tag op. sv = StackValue tag op) \/ _`,
-     `~expr_has_effect e ==> _ = _`] >>
-  rpt (pop_assum kall_tac) >> ntac 10 disch_tac >>
-  Cases_on `vv` >>
-  gvs[ext_call_arg_value_def,vv_operand_def,vv_location_def,
-      loweringPostsTheory.vv_storage_live_def] >>
-  strip_tac >>
-  qpat_assum `lowered_value_type cenv e = expr_type e`
-    (assume_tac o MATCH_MP (SPEC_ALL loweringPostsTheory.post_value_type_lowered)) >>
-  fs[arithmeticTheory.ADD_COMM]
+  rpt conj_tac
+  >~ [`vv_storage_live H cx sv ee t`]
+  >- (map_every (fn pat => qpat_assum pat mp_tac)
+        [`sv = ext_call_arg_value _ vv`, `vv_storage_live H cx vv ee t`,
+         `(?tag op. sv = StackValue tag op) \/ _`] >>
+      rpt (pop_assum kall_tac) >> ntac 3 disch_tac >> Cases_on `vv` >>
+      gvs[ext_call_arg_value_def] >>
+      Cases_on `p.ptr_location = LocMemory` >>
+      gvs[loweringPostsTheory.vv_storage_live_def])
+  >~ [`(case sv of StackValue _ _ => T | LocatedValue _ p => p.ptr_location = LocMemory) ==> _`]
+  >- (map_every (fn pat => qpat_assum pat mp_tac)
+        [`sv = ext_call_arg_value _ vv`,
+         `!tag op. vv = StackValue tag op /\ _ ==> ptr_buf_ok cenv e op G1 t`,
+         `!tag p. vv = LocatedValue tag p /\ _ ==> ptr_buf_ok cenv e p.ptr_operand G1 t`,
+         `~is_word_type (post_value_type cenv e)`] >>
+      rpt (pop_assum kall_tac) >> Cases_on `vv` >>
+      simp[ext_call_arg_value_def,vv_operand_def])
+  >~ [`cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==> _`]
+  >- (map_every (fn pat => qpat_assum pat mp_tac)
+        [`sv = ext_call_arg_value _ vv`,
+         `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v. read_result cx tv ee = (INL v,ee) /\ _`,
+         `read_result cx tv ee = (INL v,ee)`,
+         `(?tag op. sv = StackValue tag op) \/ _`,
+         `compile_expr cenv (expr_type e) e sa = (vv,sb)`] >>
+      rpt (pop_assum kall_tac) >> ntac 5 disch_tac >>
+      Cases_on `vv` >> gvs[ext_call_arg_value_def,vv_operand_def,vv_location_def] >>
+      strip_tac >>
+      qpat_assum `lowered_value_type cenv e = expr_type e`
+        (assume_tac o MATCH_MP (SPEC_ALL loweringPostsTheory.post_value_type_lowered)) >>
+      fs[]) >>
+  first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise create_ctor_borrowed_head_outcome
-*)
 
 (* The suffix changes the evaluation and machine endpoints, but not the
    compiler cuts of the immediate saved row. *)
