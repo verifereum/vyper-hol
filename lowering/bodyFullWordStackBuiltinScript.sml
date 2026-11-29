@@ -3,25 +3,9 @@ Theory bodyFullWordStackBuiltin
 Ancestors
   bodyFullPreds bodyFullExprGeneric exprLoweringProps loweringPosts
   exprLowering compileEnv vyperInterpreter vyperAST vyperTypeSystem
+  bodyFullWordStackMods bodyFullPostsMods[qualified]
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  once_rewrite_tac [body_expr_full_ok_def] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es. _`
-        (qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,`func`,
-                      `shadow_func`,`cenv`,`env`,`ty`,`es`] mp_tac) >>
-      simp[] >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      irule expr_vv_sim_stack_full >>
-      simp[post_value_type_word] >>
-      metis_tac[eval_expr_builtin_value])
-  >- (simp[])
-QED
-*)
 Theorem word_stack_builtin_body_full_intro:
   !cx ann bi args.
     (!t n. bi <> MakeArray t n) /\
@@ -38,5 +22,14 @@ Theorem word_stack_builtin_body_full_intro:
         cenv cx ty (Builtin ann bi args) es) ==>
     body_expr_full_ok_mods mods exps cx (Builtin ann bi args)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
+  qpat_x_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es. _`
+    (drule_all_then strip_assume_tac) >>
+  simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  irule expr_vv_sim_full_mods_of_word_stack >>
+  simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  metis_tac[eval_expr_builtin_value]
 QED

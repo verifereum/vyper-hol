@@ -12,6 +12,9 @@ Ancestors
   gasOutcomeFullCompose exprSimHyps exprSimSource exprSimExtract32Source
   vyperContext vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  bodySimFullMainWidenedScratch[qualified] bodyFullPostsMods[qualified]
+  exprSimExtract32ReadyFacts bodyFullBopRestWordSource[qualified]
+  bodyFullWordNotSource[qualified] gasOutcomeFullBindMods[qualified]
 Libs
   horizonTypeLib
 
@@ -556,36 +559,6 @@ QED
 Finalise extract32_vv_full
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  drule extract32_full_pre_shape >> strip_tac >> gvs[] >>
-  `body_exprs_full_ok cx [src;off]` by
-    (first_x_assum irule >>
-     simp[vyperStateTheory.type_check_def,
-          vyperContextTheory.type_builtin_args_length_ok_def,
-          vyperStateTheory.assert_def, vyperStateTheory.return_def]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) es'` by
-    (irule extract32_vv_full >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (TypeBuiltin _ _ _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env
-     (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off])
-     (es' with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem extract32_expr_full_ok:
   !cx v11 typ es.
     (!s'' x t.
@@ -594,5 +567,49 @@ Theorem extract32_expr_full_ok:
        body_exprs_full_ok_mods mods exps cx es) ==>
     body_expr_full_ok_mods mods exps cx (TypeBuiltin v11 Extract32 typ es)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  qx_genl_tac [`DF`,`lo`,`d`,`PG`,`src_id`,`tops`,`ctx`,`shadow_ctx`,
+    `func`,`shadow_func`,`cenv`,`env`,`ty`,`st`] >> strip_tac >>
+  drule extract32_full_pre_shape >> strip_tac >> gvs[] >>
+  `body_exprs_full_ok_mods mods exps cx [src;off]` by
+    (first_x_assum irule >>
+     simp[vyperStateTheory.type_check_def,
+          vyperContextTheory.type_builtin_args_length_ok_def,
+          vyperStateTheory.assert_def, vyperStateTheory.return_def]) >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx ty (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) st` by
+    (irule extract32_vv_full >> rpt (first_assum (irule_at Any))) >>
+  reverse conj_tac
+  >- (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
+  simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  qabbrev_tac `e = TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]` >>
+  `expr_type e = BaseT bt` by simp[Abbr `e`, vyperASTTheory.expr_type_def] >>
+  `evaluate_type (get_tenv cx) (BaseT bt) = SOME (BaseTV bt)` by
+    (drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+     Cases_on `bt` >> simp[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+     Cases_on `b` >> simp[vyperValueTheory.evaluate_type_def, AllCaseEqs()]) >>
+  `is_word_type (BaseT bt)` by metis_tac[extract32_ready_result_word] >>
+  `is_word_type (expr_type e)` by simp[] >>
+  `post_value_type cenv e = BaseT bt` by simp[loweringPostsTheory.post_value_type_word] >>
+  `!gs tv ee v. eval_expr cx e (st with gas_obs := gs) = (INL tv,ee) /\
+      read_result cx tv ee = (INL v,ee) ==> value_has_type (BaseTV bt) v` by
+    (rpt strip_tac >>
+     `bind (eval_expr cx e) (read_result cx) (st with gas_obs := gs) = (INL v,ee)` by
+       simp[vyperStateTheory.bind_def] >>
+     drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_word_value >> simp[]) >>
+  rewrite_tac[bodySimFullTheory.expr_sim_full_def] >> rpt strip_tac >>
+  qpat_assum `expr_vv_sim_full _ _ _ _ _ _`
+    (mp_then (Pat `expr_vv_sim_full _ _ _ _ _ _`) mp_tac
+      (Q.INST [`rty` |-> `BaseTV bt`] (SPEC_ALL expr_sim_full_of_vv_with_buffer))) >>
+  disch_then (qspecl_then
+    [`bt`,`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >> simp[] >>
+  rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
