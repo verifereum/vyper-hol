@@ -9,22 +9,33 @@ Ancestors bodyFullBuiltinConcatReady bodyFullBuiltinConcatHead
   loweringStateRelDefs loweringPosts compileEnv stateRelProj
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState
   venomState words list finite_map pred_set
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] bodyFullBopOperandEntry
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem concat_loop_head_entry:
+  concat_loop_ready (e::args) P k DF lo d ctx shadow_ctx PG
+    mods exps tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
+    s0 G0 tn0 dv ov ow binst B bsz oinst ==>
+  expr_body_pre_mods mods cenv cx env e es /\
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx (expr_type e) e es /\
+  ?op sc shadow_sc.
+    expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx (expr_type e) e es (st0,sa,sc,shadow_sa,shadow_sc,op,s0,G0,tn0)
 Proof
   pure_rewrite_tac [concat_loop_ready_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_body_pre cenv cx env e es` by
+  `expr_body_pre_mods mods cenv cx env e es` by
     (qpat_assum `!x st. MEM x (e::args) /\ _ ==> _`
        (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac
-  >- (`body_expr_full_ok cx e` by
-        (qpat_assum `body_exprs_full_ok cx (e::args)`
-           (ACCEPT_TAC o cj 1 o ONCE_REWRITE_RULE [body_exprs_full_ok_cons])) >>
-      irule (cj 1 body_expr_full_ok_simulations) >> asm_rewrite_tac[] >>
-      qexistsl_tac [`env`,`tops`] >> simp[]) >>
+  >- (`body_expr_full_ok_mods mods exps cx e` by
+        (qpat_assum `body_exprs_full_ok_mods mods exps cx (e::args)`
+           (strip_assume_tac o ONCE_REWRITE_RULE
+              [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+         first_assum ACCEPT_TAC) >>
+      irule bop_operand_sim_full_mods >>
+      qexistsl [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
   rename1 `lower_value _ _ _ _ sa = (op,sc)` >>
   `ci_mono sa sc` by
@@ -67,24 +78,10 @@ Proof
        mp_tac fragExecTheory.fn_has_code_mid >>
      (impl_tac >- fs[ci_mono_def,cs_extends_refl]) >> disch_then ACCEPT_TAC) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    (drule exprSimSourceTheory.expr_body_pre_gas_admissible >> simp[]) >>
+    (drule expr_body_pre_mods_value_admissible >> simp[]) >>
   qexistsl [`op`,`sc`,`shadow_sc`] >>
   pure_rewrite_tac [expr_sim_full_hypotheses_def,expr_sim_full_code_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem concat_loop_head_entry:
-  concat_loop_ready (e::args) P k DF lo d ctx shadow_ctx PG
-    mods exps tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
-    s0 G0 tn0 dv ov ow binst B bsz oinst ==>
-  expr_body_pre_mods mods cenv cx env e es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (expr_type e) e es /\
-  ?op sc shadow_sc.
-    expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx (expr_type e) e es (st0,sa,sc,shadow_sa,shadow_sc,op,s0,G0,tn0)
-Proof
-  cheat
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
