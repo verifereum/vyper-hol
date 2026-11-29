@@ -2159,6 +2159,10 @@ Theorem intcall_args_defaults_pre[local]:
   supported_pure_exprs tops dflts' /\
   int_calls_exprs (DROP k dflts') = int_calls_exprs (DROP k dflts) /\
   ~supported_exprs_exists (const_name_root_mods mods) (DROP k dflts') /\
+  ~supported_exprs_exists
+    (unallocated_bare_global_root
+       (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+       (tenv with current_src := src)) (DROP k dflts') /\
   (!target. supported_exprs_exists (expr_abi_decode_target_root target) dflts' ==>
     supported_exprs_exists (expr_abi_decode_target_root target) dflts) ==>
   EVERY (\e. expr_body_pre_mods mods
