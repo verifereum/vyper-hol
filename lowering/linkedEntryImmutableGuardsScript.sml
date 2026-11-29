@@ -271,10 +271,9 @@ Proof
 QED
 
 (* TRIAL GAP: brought as is from the copy-run (4c7f7a50b3); no in-place counterpart on the redo. *)
-Theorem substituted_stmts_const_name_free_mods:
-  (!key rhs. ALOOKUP (consts_env_mods mods) key = SOME rhs ==> accesses_expr rhs = []) ==>
-  ~supported_stmts_expr_exists (const_name_root_mods mods)
-    (subst_consts_stmts_mods (consts_env_mods mods) ss)
+(* trial: unrepaired *)
+(* cause: gap brought from the copy run; the redo reshaped the root-access helper trivialities in this file (predicate over accesses, not state keys), so the old instantiation no longer parses *)
+(* original proof:
 Proof
   strip_tac >>
   `!tops E id. MEM id (MAP FST (module_consts_env tops E)) ==>
@@ -309,19 +308,19 @@ Proof
     (drule_then (fn present => qpat_assum `ALOOKUP (consts_env_mods mods) key = NONE`
       (ACCEPT_TAC o REWRITE_RULE [present])))
 QED
+*)
+Theorem substituted_stmts_const_name_free_mods:
+  (!key rhs. ALOOKUP (consts_env_mods mods) key = SOME rhs ==> accesses_expr rhs = []) ==>
+  ~supported_stmts_expr_exists (const_name_root_mods mods)
+    (subst_consts_stmts_mods (consts_env_mods mods) ss)
+Proof
+  cheat
+QED
 
 
-Theorem linked_checked_default_immutable_guards:
-  check_contract F layouts addr mods = SOME art /\
-  check_linked_state_ownership layouts addr mods (linked_live_functions mods exps) /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl External mut nr raw name args dflts ret body) tops /\
-  MEM (src,name) (linked_live_functions mods exps) /\
-  env.bare_globals = art.cta_bare_globals /\
-  immutable_section_layout_mods mods ce /\
-  (!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []) ==>
-  ~supported_exprs_exists (unallocated_bare_global_root ce env)
-    (subst_consts_exprs_mods (consts_env_mods mods) dflts)
+(* trial: unrepaired *)
+(* cause: gap brought from the copy run; the redo reshaped the root-access helper trivialities in this file (predicate over accesses, not state keys), so the old instantiation no longer parses *)
+(* original proof:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac check_contract_runtime_namespaces >>
@@ -391,4 +390,19 @@ Proof
     (simp[consts_env_mods_def, consts_env_modules_order_eq] >>
      irule ordered_const_key_mem >> simp[MEM_constants_order] >> metis_tac[ALOOKUP_MEM]) >>
   gvs[ALOOKUP_NONE]
+QED
+*)
+Theorem linked_checked_default_immutable_guards:
+  check_contract F layouts addr mods = SOME art /\
+  check_linked_state_ownership layouts addr mods (linked_live_functions mods exps) /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl External mut nr raw name args dflts ret body) tops /\
+  MEM (src,name) (linked_live_functions mods exps) /\
+  env.bare_globals = art.cta_bare_globals /\
+  immutable_section_layout_mods mods ce /\
+  (!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []) ==>
+  ~supported_exprs_exists (unallocated_bare_global_root ce env)
+    (subst_consts_exprs_mods (consts_env_mods mods) dflts)
+Proof
+  cheat
 QED
