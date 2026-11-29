@@ -8714,7 +8714,19 @@ Theorem blueprint_offset_cut[local]:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
-  cheat
+  strip_tac >>
+  qspecl_then
+    [`\source entry. gas_outcome_full_mods
+        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        cenv.ce_modules cx st0 source entry Q
+        (\H (res:value + exception) ee gt r. expr_exit res r /\
+          halt_exit H cx ee res r /\
+          (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))`,
+     `\(e:expr). T`]
+    (irule o BETA_RULE) blueprint_offset_cut_by_operand >>
+  rpt (goal_assum (drule_at Any)) >> simp[] >>
+  rpt gen_tac >> strip_tac >> irule create_body_operand_cut_replay >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
 (* The size/count window is recovered at the actual endpoint of the
