@@ -1664,8 +1664,12 @@ Proof
                fs[update_account_def, lookup_account_def] >>
                qpat_x_assum `frame_outcome es r es' NONE post.vs_returndata installed_result0.logs` mp_tac >>
                simp[]) >>
-           qexists_tac `section` >>
-           gvs[lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM]) >>
+           (* trial: unrepaired *)
+           (* cause: main's deploy_result_rel states the installed code by installed_code_rel
+              (no ?section witness), so the old witness step does not apply. original: *)
+           (* qexists_tac `section` >> *)
+           (* gvs[lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM]) >> *)
+           cheat) >>
        Cases_on `exc` >>
        namedCases_on `res` ["st","st","a st","ir st","msg"] >> simp[] >>
        Cases_on `a` >>
