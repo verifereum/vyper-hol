@@ -8053,9 +8053,6 @@ Resume body_assign_empty_place_joint[immutable]:
        (mp_tac o AP_TERM ``\u:venom_state.
           u with <|vs_prev_bb := s.vs_prev_bb; vs_current_bb := s.vs_current_bb|>``) >>
      simp[]) >>
-  `immutable_section_layout_mods cenv.ce_modules cenv` by
-    (drule_then assume_tac contract_inv_cenv_modules >>
-     drule contract_inv_immutable_section_layout >> simp[]) >>
   conj_tac >- suspend "immutable_state" >>
   conj_tac >- metis_tac[storage_well_formed_on_backends] >>
   reverse conj_tac >-
@@ -8091,7 +8088,7 @@ Resume body_assign_empty_place_joint[immutable_state]:
      metis_tac[optionTheory.IS_SOME_EXISTS, pairTheory.pair_CASES]) >>
   irule (Q.INST [`ce` |-> `cenv`, `owner` |-> `cenv.ce_module`]
     immutable_empty_path_store_restore) >> simp[] >>
-  qexistsl_tac [`env`,`ee`,`id`,`imms`,`dtv`,`old`,`0`,`mods`,
+  qexistsl_tac [`env`,`ee`,`exps`,`id`,`imms`,`dtv`,`old`,`0`,`mods`,
                 `default_value dtv`,`w2n w`,`[]`,`dtv`,`dty`,`s`,`sa`,`dty`] >>
   simp[mem_path_offset_def,assign_subscripts_def] >>
   qpat_assum `(t with <|vs_vars := _; vs_memory := _; vs_immutables := _;
@@ -17695,8 +17692,7 @@ Resume body_assign_nested_empty_immutable_full[write]:
      simp[env_consistent_def,env_immutables_consistent_def] >>
      strip_tac >> qpat_assum `!src id ty tv v. _ ==> evaluate_type _ _ = _`
        (qspecl_then [`owner`,`root_id`,`root_ty`,`itv`,`iv`] mp_tac) >> simp[]) >>
-  `immutable_section_layout_mods mods cenv /\ cenv.ce_modules = mods` by
-    metis_tac[contract_inv_cenv_modules,contract_inv_immutable_section_layout] >>
+  drule_then assume_tac contract_inv_immutable_section_layout >>
   `off + type_memory_size itv <= lo` by
     (`?bytes. immutable_region_mods mods owner root_id off bytes` by
        (qpat_assum `immutable_section_layout_mods mods cenv`
@@ -17704,7 +17700,8 @@ Resume body_assign_nested_empty_immutable_full[write]:
            REWRITE_RULE [immutable_section_layout_mods_def]) >> simp[]) >>
      drule_all_then strip_assume_tac immutable_region_mods_type >>
      `bytes = type_memory_size itv` by metis_tac[optionTheory.SOME_11] >>
-     `lo = imm_len_mods mods` by fs[dead_lo_ok_def] >>
+     `lo = imm_len_mods mods` by
+       (drule_then assume_tac contract_inv_cenv_modules >> fs[dead_lo_ok_def]) >>
      qpat_assum `immutable_section_layout_mods mods cenv`
        (qspecl_then [`owner`,`root_id`,`off`,`bytes`] mp_tac o CONJUNCT1 o CONJUNCT2 o
         REWRITE_RULE [immutable_section_layout_mods_def]) >> simp[]) >>
@@ -17837,7 +17834,7 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
   `stmt_state_rel H ctx func cenv cx ff q` by
     (mp_tac (Q.INST [`ce` |-> `cenv`,`es` |-> `mid`,`s` |-> `u`,
                      `sa` |-> `st`,`root_ty` |-> `root_ty`,`ptv` |-> `dtv`,
-                     `mods` |-> `cenv.ce_modules`,`id` |-> `root_id`,
+                     `mods` |-> `mods`,`exps` |-> `exps`,`id` |-> `root_id`,
                      `ty` |-> `dty`,`ee` |-> `ff`]
        (INST_TYPE [alpha |-> ``:256``]
          bodyFullAssignImmutableEmptyTheory.immutable_empty_path_store_restore)) >>
@@ -17846,7 +17843,7 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
     (mp_tac (Q.INST [`ce` |-> `cenv`,`es` |-> `mid`,`s` |-> `u`,
                      `sa` |-> `st`,`off` |-> `off+k`,`tops` |-> `tops`,
                      `D` |-> `DF H`,`G` |-> `G1`,`tn` |-> `tn1`,
-                     `mods` |-> `cenv.ce_modules`,`ee` |-> `ff`]
+                     `mods` |-> `mods`,`exps` |-> `exps`,`ee` |-> `ff`]
        (INST_TYPE [alpha |-> ``:256``]
          bodyFullAssignImmutableEmptyTheory.immutable_empty_store_ghost)) >>
      simp[ADD_COMM]) >>
