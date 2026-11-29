@@ -6685,68 +6685,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `lo < dimword (:256)` by decide_tac >>
-  Cases_on `is_word_type sty`
-  >- (`sty = dty` by drule_all_then ACCEPT_TAC typedMemoryCopyTheory.return_source_word_widens_eq >>
-      `stv = dtv` by fs[] >>
-      qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
-      qpat_x_assum `stv = dtv` SUBST_ALL_TAC >>
-      `type_memory_size dtv = 32` by
-        drule_all_then ACCEPT_TAC localValueStorePropsTheory.evaluated_word_memory_size >>
-      `off+32 <= lo` by decide_tac >>
-      `!base. ce.ce_imm_alloca = SOME base ==> eval_operand base s = SOME 0w /\
-           op_taint tn base = {} /\ op_prov G base = NONE` by
-        (qx_gen_tac `base_op` >> disch_tac >>
-         qpat_assum `!base. ce.ce_imm_alloca = SOME base ==> _` (drule_then strip_assume_tac) >>
-         simp[]) >>
-      qpat_assum `if is_word_type dty then _ else _`
-        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
-      qpat_assum `compile_assign_value _ _ LocCode _ _ _ _ _ _ sa = _`
-        (assume_tac o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
-      match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`op` |-> `op`,
-        `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`sty` |-> `dty`,
-        `bytes` |-> `type_memory_bytes ce dty`,`tenv` |-> `get_tenv cx`]
-        bodyFullImmutablePathStoreTheory.immutable_path_store_word) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_assum `if is_word_type sty then _ else _`
-    (qx_choosel_then [`source_var`,`source_addr`] (map_every assume_tac o CONJUNCTS) o
-     REWRITE_RULE [ASSUME ``~is_word_type sty``]) >>
-  `source_addr+type_memory_size stv < dimword (:256)` by decide_tac >>
-  `eval_operand (Var source_var) s = SOME (n2w source_addr)` by
-    simp[venomStateTheory.eval_operand_def] >>
-  Cases_on `is_bytestring_type dty` >- suspend "bytes" >>
-  `sty = dty` by
-    (qpat_assum `~is_bytestring_type dty` (fn not_bytes =>
-       qpat_assum `sty = dty \/ is_bytestring_type dty` (fn layout =>
-         ACCEPT_TAC (MATCH_MP (tautLib.TAUT `~B /\ (A \/ B) ==> A`)
-                       (CONJ not_bytes layout))))) >>
-  `dtv = stv` by
-    (qpat_assum `evaluate_type (get_tenv cx) sty = SOME stv` mp_tac >>
-     qpat_assum `sty = dty` (fn eq =>
-       qpat_assum `evaluate_type (get_tenv cx) dty = SOME dtv`
-         (fn ty => simp[NoAsms,eq,ty]))) >>
-  `type_memory_bytes ce dty = type_memory_size dtv` by
-    drule_all_then ACCEPT_TAC exprSimHypsTheory.expr_sim_inv_memory_size >>
-  `0 < type_memory_size dtv` by
-    (drule_all_then (ACCEPT_TAC o CONJUNCT2)
-       immutableAssignRepresentationTheory.immutable_assign_widened_memory_positive) >>
-  qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
-  qpat_x_assum `dtv = stv` SUBST_ALL_TAC >>
-  qpat_x_assum `op = Var source_var` SUBST_ALL_TAC >>
-  qpat_assum `~is_word_type dty` (fn flag =>
-    qpat_assum `type_memory_bytes ce dty = type_memory_size stv` (fn size =>
-      qpat_assum `compile_assign_value ce dst LocCode (Var source_var) _ _ _ _ _ sa = _`
-        (assume_tac o REWRITE_RULE [flag,size]))) >>
-  match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`src` |-> `source_var`,
-    `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`a` |-> `source_addr`]
-    bodyFullImmutablePathStoreTheory.immutable_path_store_fixed) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]
-QED
-*)
 Theorem tuple_immutable_path_flat_store[local]:
   compile_assign_value ce dst LocCode op (is_word_type sty) NONE dty sty
     (type_memory_bytes ce dty) sa = ((),sb) /\
@@ -6774,10 +6712,56 @@ Theorem tuple_immutable_path_flat_store[local]:
   ?q Gf tf. bodyFullImmutablePathStore$immutable_path_store_post
     (lo,explicit,ctx,func,PG) off dtv v sa sb (s,G,tn) (q,Gf,tf)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `lo < dimword (:256)` by decide_tac >>
+  Cases_on `is_word_type sty`
+  >- (`sty = dty` by drule_all_then ACCEPT_TAC typedMemoryCopyTheory.return_source_word_widens_eq >>
+      `stv = dtv` by fs[] >>
+      qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
+      qpat_x_assum `stv = dtv` SUBST_ALL_TAC >>
+      `type_memory_size dtv = 32` by
+        drule_all_then ACCEPT_TAC localValueStorePropsTheory.evaluated_word_memory_size >>
+      `off+32 <= lo` by decide_tac >>
+      `!base. ce.ce_imm_alloca = SOME base ==> eval_operand base s = SOME 0w /\
+           op_taint tn base = {} /\ op_prov G base = NONE` by
+        (rpt strip_tac >> first_x_assum (drule_then strip_assume_tac) >> simp[]) >>
+      qpat_assum `if is_word_type dty then _ else _`
+        (strip_assume_tac o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
+      qpat_assum `compile_assign_value _ _ LocCode _ _ _ _ _ _ sa = _`
+        (assume_tac o REWRITE_RULE [ASSUME ``is_word_type dty``]) >>
+      match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`op` |-> `op`,
+        `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`sty` |-> `dty`,
+        `bytes` |-> `type_memory_bytes ce dty`,`tenv` |-> `get_tenv cx`]
+        bodyFullImmutablePathStoreTheory.immutable_path_store_word) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `if is_word_type sty then _ else _`
+    (qx_choosel_then [`source_var`,`source_addr`] (map_every assume_tac o CONJUNCTS) o
+     REWRITE_RULE [ASSUME ``~is_word_type sty``]) >>
+  `source_addr+type_memory_size stv < dimword (:256)` by decide_tac >>
+  `eval_operand (Var source_var) s = SOME (n2w source_addr)` by
+    simp[venomStateTheory.eval_operand_def] >>
+  Cases_on `is_bytestring_type dty` >- suspend "bytes" >>
+  `sty = dty` by fs[] >>
+  `dtv = stv` by fs[] >>
+  `type_memory_bytes ce dty = type_memory_size dtv` by
+    (drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+     strip_tac >> first_x_assum drule >> simp[]) >>
+  `0 < type_memory_size dtv` by
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2)
+       immutableAssignRepresentationTheory.immutable_assign_widened_memory_positive) >>
+  qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
+  qpat_x_assum `dtv = stv` SUBST_ALL_TAC >>
+  qpat_x_assum `op = Var source_var` SUBST_ALL_TAC >>
+  qpat_assum `~is_word_type dty` (fn flag =>
+    qpat_assum `type_memory_bytes ce dty = type_memory_size stv` (fn size =>
+      qpat_assum `compile_assign_value ce dst LocCode (Var source_var) _ _ _ _ _ sa = _`
+        (assume_tac o REWRITE_RULE [flag,size]))) >>
+  match_mp_tac (Q.INST [`ce` |-> `ce`,`dst` |-> `dst`,`src` |-> `source_var`,
+    `loc` |-> `NONE : data_location option`,`ty` |-> `dty`,`a` |-> `source_addr`]
+    bodyFullImmutablePathStoreTheory.immutable_path_store_fixed) >>
+  rpt conj_tac >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_path_flat_store[bytes]:
   `is_bytestring_type sty` by drule_all_then ACCEPT_TAC typedMemoryCopyTheory.typed_copy_bytestring_source >>
   `compile_store_immutable_bytestring ce.ce_imm_alloca (Var source_var) dst sa = ((),sb)` by
@@ -6796,13 +6780,10 @@ Resume tuple_immutable_path_flat_store[bytes]:
     `dst` |-> `dst`,`src` |-> `source_var`,`cx` |-> `cx`,`sty` |-> `sty`,
     `stv` |-> `stv`,`dty` |-> `dty`]
     immutableBytestringPathTheory.body_assign_immutable_bytes_path_store) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]
+  rpt conj_tac >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise tuple_immutable_path_flat_store[local]
-*)
 
 
 Theorem tuple_immutable_target_snapshot[local]:
