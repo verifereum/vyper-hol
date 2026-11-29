@@ -23,6 +23,8 @@ Ancestors
   loweringStateRelDefs bodyFullMemoryFrames
   stmtAppendStorageRunPtr payloadLoadStorePtr appendStorageGhostPtr
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullPostsMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyAnnAssignRhsTypingMods[qualified,ignore_grammar]
 
 val _ = Parse.hide "body";
 
@@ -2921,36 +2923,34 @@ Finalise pop_vv_full_of_target[local]
 
 (* The target producer selects one endpoint with its place and pointer.
    The pop suffix reads and updates the dynamic length at that pointer. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  `target_pre cenv cx env bt es` by
-    (irule pop_full_target_pre >> goal_assum (drule_at Any)) >>
-  `target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx env bt es` by
-    (irule body_target_place_sim_full >> simp[] >>
-     qexists_tac `tops` >> simp[]) >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (Pop v10 bt) es` by
-    (irule pop_vv_full_of_target >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (Pop _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (Pop v10 bt) (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem pop_expr_full_ok:
   !cx v10 bt. body_base_target_full_ok_mods mods exps cx bt ==> body_expr_full_ok_mods mods exps cx (Pop v10 bt)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  drule_then assume_tac pop_full_target_pre >>
+  `target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx env bt es` by
+    (irule body_target_place_sim_full >> qexistsl_tac [`exps`, `mods`, `tops`] >> simp[]) >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx ty (Pop v10 bt) es` by
+    (irule pop_vv_full_of_target >> metis_tac[]) >>
+  reverse conj_tac
+  >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      disch_then (fn th => simp[th])) >>
+  rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  drule_then strip_assume_tac bodyAnnAssignRhsTypingModsTheory.annassign_rhs_post_type_mods >>
+  `!gs tv ee v. eval_expr cx (Pop v10 bt) (es with gas_obs := gs) = (INL tv,ee) /\
+     read_result cx tv ee = (INL v,ee) ==> value_has_type rt v` by
+    (rpt gen_tac >> strip_tac >>
+     `bind (eval_expr cx (Pop v10 bt)) (read_result cx)
+        (es with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
+     drule_all_then ACCEPT_TAC bodyAnnAssignRhsTypingModsTheory.annassign_rhs_read_type_mods) >>
+  irule expr_sim_full_of_vv >> simp[] >>
+  conj_tac >- (rpt strip_tac >> gvs[]) >>
+  first_assum ACCEPT_TAC
 QED
