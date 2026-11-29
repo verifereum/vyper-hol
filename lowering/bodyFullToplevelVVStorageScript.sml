@@ -7,7 +7,7 @@ Ancestors
   vyperStorageFootprint vyperStorageBackend vyperTypeValues
   accountsRelProps fragGasPathPtr context words finite_map pred_set list
   vyperInterpreter vyperState vyperAST exprSimHyps exprSimDefs loweringStateRelDefs
-  fragGasOriginPtr exprSimMemDefs
+  fragGasOriginPtr exprSimMemDefs arraySlotBaseDeclMods
   bodyInvSplit[qualified]
 
 (* Needs no allocation bound on the variable's type: the read compiles to
@@ -147,8 +147,11 @@ Finalise toplevel_storage_vv_full
 
 (* A storage or transient array variable read as a subscript base
    (array_slot_base) is a storage variable (array_slot_base_storage_decl). *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem toplevel_slot_base_vv_full:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
+  well_typed_expr env e /\ ~const_name_root_mods mods e /\ array_slot_base cenv e ==>
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
   strip_tac >>
   `?ann src id. e = TopLevelName ann (src,id)` by
@@ -156,16 +159,7 @@ Proof
      rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >> simp[]) >>
   gvs[] >>
   Cases_on `get_module_code cx src`
-  >- (fs[expr_vv_sim_full_def] >> metis_tac[missing_module_not_gas_admissible]) >>
-  drule_all array_slot_base_storage_decl >> strip_tac >>
+  >- (drule missing_module_not_gas_admissible >> simp[expr_vv_sim_full_def]) >>
+  drule_all array_slot_base_storage_decl_mods >> strip_tac >>
   irule toplevel_storage_vv_full >> metis_tac[]
-QED
-*)
-Theorem toplevel_slot_base_vv_full:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-  well_typed_expr env e /\ ~const_name_root_mods mods e /\ array_slot_base cenv e ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
-Proof
-  cheat
 QED
