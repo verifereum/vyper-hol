@@ -2715,7 +2715,7 @@ QED
 Theorem for_nonslot_selected_immutable_holds[local]:
   expr_sim_inv_mods mods c cx env em /\
   FLOOKUP env.bare_globals (src,name) = SOME (ArrayT et bd) /\
-  ~cx_const_name cx (src,name) /\
+  ~cx_const_name_mods mods (src,name) /\
   read_result cx (PlaceR (ImmutablePlace src name [])) em = (INL (ArrayV av),em) /\
   vv_place_ptr c cx em u (PlaceR (ImmutablePlace src name [])) vv /\
   vv_location vv = SOME LocCode /\ eval_operand (vv_operand vv) u = SOME bw /\
@@ -2764,7 +2764,7 @@ QED
 Theorem for_nonslot_bare_immutable_lookup[local]:
   expr_sim_inv_mods mods c cx env es /\
   FLOOKUP env.bare_globals (src,name) = SOME (ArrayT et bd) /\
-  ~cx_const_name cx (src,name) /\
+  ~cx_const_name_mods mods (src,name) /\
   read_result cx (PlaceR (ImmutablePlace src name [])) es = (INL (ArrayV av),es) ==>
   ?tv. evaluate_type (get_tenv cx) (ArrayT et bd) = SOME tv /\
        lookup_immutable cx es src name = SOME (tv,ArrayV av)
@@ -2819,7 +2819,7 @@ Theorem for_nonslot_code_frame_bare[local]:
     e = TopLevelName (ArrayT et bd) (src,name) /\
     rv = PlaceR (ImmutablePlace src name []) /\
     FLOOKUP env.bare_globals (src,name) = SOME (ArrayT et bd) /\
-    ~cx_const_name cx (src,name) /\
+    ~cx_const_name_mods mods (src,name) /\
     vv_location vv = SOME LocCode /\ post_value_type c e = ArrayT et bd) ==>
   for_nonslot_code_frame mods c cx env ctx func id e body loc rv vv av em u
 Proof
@@ -4765,7 +4765,7 @@ Proof
      e = TopLevelName (ArrayT fty bd) (src,name) /\
      rv = PlaceR (ImmutablePlace src name []) /\
      FLOOKUP env.bare_globals (src,name) = SOME (ArrayT fty bd) /\
-     ~cx_const_name cx (src,name) /\ vv_location vv = SOME LocCode /\
+     ~cx_const_name_mods mods (src,name) /\ vv_location vv = SOME LocCode /\
      post_value_type c e = ArrayT fty bd` by
     (disch_tac >>
       `vv_location vv = SOME LocCode` by
@@ -4778,13 +4778,7 @@ Proof
       mp_tac (Q.INST [`et` |-> `fty`] for_nonslot_array_capture_classify_mods) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
-      qexistsl [`src`,`name`] >> simp[] >>
-      Cases_on `src` >> simp[exprSimHypsDefsTheory.cx_const_name_def] >>
-      `IS_SOME (ALOOKUP mods NONE)` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_then (qspec_then `NONE` assume_tac) bodyInvCodePropsTheory.contract_inv_module_codes >>
-      qpat_assum `~cx_const_name_mods mods (NONE,name)` mp_tac >>
-      Cases_on `ALOOKUP mods NONE` >>
-      fs[exprSimHypsDefsTheory.cx_const_name_mods_def, gasContextTheory.cx_tops_def]) >>
+      qexistsl [`src`,`name`] >> simp[]) >>
   irule for_nonslot_code_frame_bare >> simp[] >>
   metis_tac[]
 QED
