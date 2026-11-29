@@ -7,6 +7,7 @@
  *   pop_immutable_root_rejected — no pop of a target rooted at an
  *                             immutable meets expr_body_pre: allocLimits'
  *                             target_in_immutables rejects it
+ *   pop_immutable_root_rejected_mods — the same over expr_body_pre_mods
  *)
 
 Theory popTargetPre
@@ -231,6 +232,42 @@ Proof
   `?off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` by
     (`IS_SOME (FLOOKUP env.bare_global_assignable (src,id))` by fs[] >>
      fs[expr_sim_inv_def] >> metis_tac[]) >>
+  `target_in_immutables cenv.ce_module_vars bt` by
+    (simp[target_in_immutables_root] >> metis_tac[]) >>
+  fs[alloc_limits_expr_def]
+QED
+
+(* The module-list form of pop_immutable_root_rejected: expr_sim_inv_mods
+   places an assignable bare global at an ImmutableLoc once the unit
+   allocates it, and the pop's own guard says it does. *)
+Theorem pop_immutable_root_rejected_mods:
+  !mods cenv cx env es ann bt src id.
+    expr_body_pre_mods mods cenv cx env (Pop ann bt) es /\
+    target_root bt = TopLevelNameTarget (src,id) /\
+    (!ts. get_module_code cx src = SOME ts ==>
+          find_var_decl_by_name id ts = NONE) ==>
+    F
+Proof
+  rpt gen_tac >> strip_tac >>
+  `expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env (Pop ann bt) /\
+   alloc_limits_expr cenv (Pop ann bt)` by fs[expr_body_pre_mods_def] >>
+  `env_context_consistent env cx` by
+    fs[expr_sim_inv_mods_def, env_consistent_def] >>
+  `?ty. FLOOKUP env.bare_global_assignable (src,id) = SOME ty` by
+    (drule well_typed_expr_Pop_dynamic_target >> strip_tac >>
+     Cases_on `type_place_target env (TopLevelNameTarget (src,id))`
+     >- (qspecl_then [`env`, `bt`] mp_tac target_root_untyped >> simp[]) >>
+     gvs[type_place_target_TopLevelNameTarget] >>
+     rename1 `FLOOKUP env.toplevel_vtypes _ = SOME vt` >> Cases_on `vt` >>
+     fs[env_context_consistent_def] >> res_tac >> gvs[]) >>
+  `FLOOKUP env.bare_globals (src,id) = SOME ty` by
+    (fs[env_context_consistent_def] >> metis_tac[]) >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by
+    (irule pop_target_root_allocated_mods >>
+     qexistsl_tac [`ann`, `bt`, `cx`, `env`, `es`, `mods`] >> simp[]) >>
+  `?off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` by
+    (`IS_SOME (FLOOKUP env.bare_global_assignable (src,id))` by fs[] >>
+     fs[expr_sim_inv_mods_def] >> metis_tac[]) >>
   `target_in_immutables cenv.ce_module_vars bt` by
     (simp[target_in_immutables_root] >> metis_tac[]) >>
   fs[alloc_limits_expr_def]
