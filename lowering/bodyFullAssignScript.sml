@@ -2824,6 +2824,7 @@ Proof
   `t.vs_allocas = z.vs_allocas /\ t.vs_alloca_next = z.vs_alloca_next /\
    (!x. lookup_var x t = lookup_var x z)` by
     simp[Abbr `t`,mstore_def,lookup_var_def] >>
+  `t.vs_current_bb = sf.cs_current_bb` by simp[Abbr `t`,mstore_def] >>
   qexistsl_tac [`t`,`tf`] >> gvs[Abbr `t`,Abbr `tf`] >>
   conj_tac >- suspend "family" >>
   conj_tac >- suspend "return" >>
