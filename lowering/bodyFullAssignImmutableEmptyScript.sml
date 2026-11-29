@@ -9,13 +9,13 @@ Ancestors
   bodyFullMemoryFrames bodyPtrBytestringBuiltinsWindowGhost vyperPlaceFrames
   stmtSimAugAssignPlaceMemory vyperPlaceWriteSoundness
   immutableAssignEmpty immutableDeployAssignRestore immutableDeployAssignMemoryFrame
-  immutableCtorWordStoreGhost[qualified,ignore_grammar]
   exprSimProps alist compileEnv exprLoweringProps
   bodySim bodyInvCodeProps bodyStorageMetadata immutableRelation
   ctorDeployDeadSectionFrame compileVyper venomMemProps stateRelProj
   bodyPtrDefs stmtSimDefs vyperState vyperTyping vyperTypeEnv vyperTypeValues
   exprSimHypsDefs vyperContext finite_map
-  bodyInvSplit[qualified]
+  bodyInvSplit[qualified] bodyGhostWindowPrefix placeMemoryProtectedFrame
+  bodyFullShadowBodyInv immutableRegionDeadProps
 
 
 Theorem num_of_bytes_mono[local]:
@@ -108,31 +108,6 @@ Proof
   simp[mstore_mem_bytes_at_disjoint]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`word` |-> `0w`]
-    immutableCtorWordStoreGhostTheory.immutable_ctor_word_store_ghost) >>
-  impl_tac >-
-    (simp[] >> rpt strip_tac >>
-     `i IN tn.t_mem` by
-       (qpat_assum `tf.t_mem SUBSET tn.t_mem`
-          (drule_then ACCEPT_TAC o REWRITE_RULE [SUBSET_DEF])) >>
-     qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-     Cases_on `?ts. ce.ce_modules = [(NONE,ts)]`
-     >- (qpat_x_assum `?ts. _` (qx_choose_then `ts` assume_tac) >>
-         qpat_assum `ce.ce_modules = [(NONE,ts)]`
-           (fn modules =>
-              let val dead = MATCH_MP imm_section_dead_mods_singleton modules in
-                RULE_ASSUM_TAC (REWRITE_RULE [dead]) >> REWRITE_TAC [dead]
-              end) >>
-         irule imm_section_dead_mstore_zero >> first_assum MATCH_ACCEPT_TAC) >>
-     suspend "empty_store_linked_dead") >>
-  simp[]
-QED
-*)
 Theorem immutable_empty_store_ghost:
   ghost_inv_at D lo d ce cx es G tn s /\
   dead_lo_ok H D lo ce cx /\ ce.ce_is_ctor /\
@@ -156,7 +131,78 @@ Theorem immutable_empty_store_ghost:
   tf.t_mem SUBSET tn.t_mem ==>
   ghost_inv_at D lo d ce cx ee Gf tf q
 Proof
-  cheat
+  strip_tac >>
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
+  `bodyInvSplit$immutable_decl_sep_mods ce cx es.scopes
+      s.vs_vars s.vs_allocas s.vs_alloca_next` by
+    (rw[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
+     `immutable_alloca_sep func (ce with ce_module := src) cx es s` by
+       (irule stmt_state_rel_immutable_alloca_sep_source >>
+        simp[] >> qexistsl [`H`,`ctx`] >> simp[]) >>
+     fs[immutable_alloca_sep_def]) >>
+  `dead_lo_ok_mods H D lo ce cx` by fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  `!name b len. local_region ce es.scopes s name b len ==>
+     mem_bytes_at b len q.vs_memory = mem_bytes_at b len s.vs_memory` by
+    (rpt strip_tac >> Cases_on `len = 0` >- simp[mem_bytes_at_def] >>
+     `0 < len` by decide_tac >>
+     drule_all_then assume_tac body_full_local_region_lower_bound_mods >>
+     simp[] >> irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
+  `q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
+   q.vs_call_ctx = s.vs_call_ctx /\ q.vs_allocas = s.vs_allocas /\
+   q.vs_alloca_next = s.vs_alloca_next` by
+    (qpat_assum `_ with <|vs_vars := _; vs_memory := _; vs_immutables := _;
+        vs_prev_bb := _; vs_current_bb := _; vs_inst_idx := _|> = _` mp_tac >>
+     simp[venom_state_component_equality]) >>
+  qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  `stor_taint_ok_at D tf q` by
+    (`!im. D.d_imm im = UNIV` by fs[dead_lo_ok_def] >>
+     fs[stor_taint_ok_at_def]) >>
+  (* Every header word in the linked prefix can only decrease. *)
+  `!a. w2n (mem_word_at a (mem_bytes_at 0 lo q.vs_memory)) <=
+       w2n (mem_word_at a (mem_bytes_at 0 lo s.vs_memory))` by
+    (simp[] >> gen_tac >> irule mem_word_at_bytewise_mono >>
+     simp[LIST_REL_EL_EQN] >> qx_gen_tac `j` >> strip_tac >>
+     `!m. EL j (mem_bytes_at a 32 (mem_bytes_at 0 lo m)) =
+       if a+j < lo then EL (a+j) (mem_bytes_at 0 lo m) else 0w` by
+       metis_tac[EL_mem_bytes_at, LENGTH_mem_bytes_at] >>
+     Cases_on `a+j < lo` >> asm_rewrite_tac[] >> simp[] >>
+     `!m. EL (a+j) (mem_bytes_at 0 lo m) = EL 0 (mem_bytes_at (a+j) 1 m)` by
+       simp[EL_mem_bytes_at] >>
+     asm_rewrite_tac[] >>
+     Cases_on `off <= a+j /\ a+j < off+32`
+     >- (`a+j-off+1 <= 32` by decide_tac >>
+         drule abi_encoder_zero_subwindow >>
+         disch_then (qspecl_then [`s`, `off`] mp_tac) >>
+         `off+(a+j-off) = a+j` by decide_tac >>
+         `REPLICATE 1 (0w:byte) = [0w]` by EVAL_TAC >>
+         simp[w2n_n2w]) >>
+     `a+j+1 <= off \/ off+32 <= a+j` by decide_tac >>
+     simp[mstore_mem_bytes_at_disjoint]) >>
+  `!i. i < lo /\ i IN tf.t_mem ==>
+       imm_section_dead_mods ce (mem_bytes_at 0 lo q.vs_memory) i` by
+    (rpt strip_tac >>
+     `i IN tn.t_mem` by metis_tac[SUBSET_DEF] >>
+     `imm_section_dead_mods ce (mem_bytes_at 0 lo s.vs_memory) i` by
+       (first_x_assum irule >> simp[]) >>
+     drule_all_then (fn th =>
+       qpat_assum `imm_section_dead_mods _ _ _`
+         (strip_assume_tac o REWRITE_RULE [th]) >> REWRITE_TAC [th])
+       imm_section_dead_mods_regions >>
+     qexistsl [`src`,`id`,`off'`,`ty`,`tv`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     irule (cj 1 mem_dead_bytes_lengths_decrease) >>
+     qexists `mem_bytes_at 0 lo s.vs_memory` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `allocas_from lo q` by (fs[allocas_from_def] >> first_assum ACCEPT_TAC) >>
+  `lo <= q.vs_alloca_next` by simp[] >>
+  irule ghost_inv_at_local_window_with_dead_prefix >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`G`,`es`,`func`,`s`,`sa`,`tn`] >>
+  conj_tac >- (rpt strip_tac >> fs[]) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (rpt strip_tac >> fs[]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
