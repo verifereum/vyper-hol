@@ -2002,18 +2002,6 @@ QED
 
 Finalise body_assign_toplevel_copy_after_rhs_frame[local]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `supported_expr tops e` by
-    gvs[Once supported_stmt_def, supported_assignment_def] >>
-  `expr_body_pre cenv cx env e es` by
-    metis_tac[topcopy_rhs_pre_supported] >>
-  Cases_on `ty` >> gvs[has_length_word_def] >>
-  rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[has_length_word_def]
-QED
-*)
 Theorem body_assign_topcopy_frontend[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -2038,7 +2026,29 @@ Theorem body_assign_topcopy_frontend[local]:
   expr_body_pre_mods mods cenv cx env e es /\
   ~is_bytestring_type ty /\ ~has_length_word ty
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  reverse conj_tac
+  >- (Cases_on `ty` >> gvs[has_length_word_def] >>
+      rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[has_length_word_def]) >>
+  `supported_expr tops e` by
+    fs[Once supported_stmt_def, supported_assignment_def] >>
+  `well_typed_expr env e` by
+    fs[type_stmt_def, atarget_accepts_def, AllCaseEqs()] >>
+  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+  drule_all_then (map_every assume_tac o CONJUNCTS)
+    bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
+    (qpat_assum `!bindings s ret env'. supported_stmt tops bindings s /\ _ ==> _`
+       (qspecl_then [`bindings`, `Assign (BaseTarget (TopLevelNameTarget (src,id))) e`,
+                     `ret_ty`, `env'`] mp_tac) >>
+     simp[int_calls_stmt_def, int_calls_atarget_def, int_calls_expr_def]) >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `alloc_limits_expr cenv e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+  drule_then assume_tac alloc_limits_expr_not_extcode >>
+  qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`] mp_tac stmt_expr_body_pre_mods >>
+  fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, supported_assignment_exists_def,
+     int_calls_stmt_def, int_calls_atarget_def, int_calls_expr_def]
 QED
 
 Theorem body_assign_topcopy_slots_code[local]:
