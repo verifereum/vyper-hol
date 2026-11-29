@@ -38,7 +38,9 @@ Ancestors
   bodyFullIfExpReach[qualified,ignore_grammar]
   stmtSimDeclCompose[qualified,ignore_grammar] bodyFullForRounds
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  gasOutcomeFullPostPathMods gasOutcomeIfSuffixMods gasOutcomeFullBindMods bodyForRangePopTypingMods[qualified]
+  gasOutcomeFullBindLandsMods gasExemptCertMods
 Libs rangeForDriverLib rangeRoundEntryLib[qualified]
 
 val _ = Parse.hide "body";
@@ -5079,107 +5081,187 @@ val range_full_round_with_entry_statement =
       mk_imp (run_pre, list_mk_exists (layout, retain_entry round))))
   end;
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem range_full_round_with_entry:
+  ^range_full_round_with_entry_statement
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "entry")
     (CONJUNCTS_THEN2 (mk_asm "frame_compose")
       (CONJUNCTS_THEN2 (mk_asm "frame_pop")
-        (CONJUNCTS_THEN2 assume_tac (mk_asm "exit_scope"))))) >>
-  rpt gen_tac >> pure_rewrite_tac [LET_THM] >> BETA_TAC >>
+        (CONJUNCTS_THEN2 (mk_asm "loop_cleanup") (mk_asm "exit_scope"))))) >>
+  rpt gen_tac >> BETA_TAC >>
   disch_then (fn pre => strip_assume_tac pre >>
     asm_x "entry" (fn entry =>
-      rangeRoundEntryLib.choose_layout
-        (MATCH_MP (BETA_RULE (PURE_ONCE_REWRITE_RULE [LET_THM] entry))
-           (CONJUNCT2 pre)))) >>
+      rangeRoundEntryLib.choose_layout (MATCH_MP entry (CONJUNCT2 pre)))) >>
   qexistsl_tac rangeRoundEntryLib.layout_names >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   conj_tac >- asm "enter_cons" ACCEPT_TAC >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac >>
-  irule gas_outcome_full_initial_domain >> conj_tac
+  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >> conj_tac
   >- (irule storage_trace_frame_bind_all >>
       simp[storage_trace_frame_read_result] >> gen_tac >>
       irule storage_trace_frame_ignore_bind >>
       simp[storage_trace_frame_state_updates] >>
       irule storage_trace_frame_finally >> simp[storage_trace_frame_pop_scope] >>
       irule storage_trace_frame_try >>
-      simp[storage_trace_frame_loop_handler,
-           CONJUNCT1 (CONJUNCT2 evaluate_storage_trace_frame),
+      simp[storage_trace_frame_loop_handler, evaluate_storage_trace_frame,
            storage_trace_frame_return, storage_trace_frame_ignore_bind]) >>
   asm_rewrite_tac [] >> strip_tac >>
-  rangeRoundEntryLib.from_invariant
-    bodyFullSharedTheory.return_buf_allocas_path
-    bodyFullSharedTheory.return_buf_sep_allocated_local
-    (`stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-       cx (InLoop exit_lbl incr_lbl) RetQ bc
-       (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
-       (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
-          (MAP gas_shadow_stmt body))
-       (eval_stmts cx body) ep` by
-      (qpat_x_assum `body_stmts_full_ok cx body`
-        (irule o MATCH_MP s1PrefixStmtFullApplyTheory.body_stmts_full_ok_apply) >>
-       conj_tac >- first_assum ACCEPT_TAC >>
-       conj_tac >- first_assum ACCEPT_TAC >>
-       conj_tac
-       >- (qexistsl_tac [`bindings`, `extend_local env id typ F`, `body_env'`, `tops`] >>
-           simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-       first_assum ACCEPT_TAC) >>
-     qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
-       (qspecl_then [`st0`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
-                     `t`, `Gentry`, `tt`, `body_cenv`] mp_tac o
-        PURE_ONCE_REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_tac) >>
+  rangeRoundEntryLib.establish_invariant >> rangeRoundEntryLib.enter_round >>
+  qmatch_asmsub_abbrev_tac `expr_sim_inv_mods mods bc cx (extend_local env id typ F) ep` >>
+  qmatch_asmsub_abbrev_tac `ret_pc_ok bc sb0 t` >>
+  qabbrev_tac `s_eq = update_var dv (bool_to_word F) s` >>
+  qabbrev_tac `s_jnz = jump_to body_lbl (s_eq with vs_inst_idx := 1)` >>
+  qabbrev_tac `s_store = mstore (w2n w) (i2w (n1 + &k)) s_jnz` >>
+  qabbrev_tac `Gentry = step_prov PG
+      (step_prov PG (step_prov PG G (mk_inst j1 EQ [Var cv;Var ev] [dv]) s_eq)
+         (mk_inst j2 JNZ [Var dv;Label exit_lbl;Label body_lbl] []) s_jnz)
+      (mk_inst j3 MSTORE [Var p;Var cv] []) s_store` >>
+  qabbrev_tac `tt = step_taint (mk_inst j3 MSTORE [Var p;Var cv] []) s_jnz s_store
+      (step_taint (mk_inst j2 JNZ [Var dv;Label exit_lbl;Label body_lbl] [])
+         (s_eq with vs_inst_idx := 1) s_jnz
+         (step_taint (mk_inst j1 EQ [Var cv;Var ev] [dv]) s s_eq tn))` >>
+  `ep.storage_trace = es.storage_trace /\ ep.scopes <> [] /\ ep.gas_obs = []` by
+    simp[Abbr `ep`] >>
+  rangeRoundEntryLib.frame_at_horizons >>
+  `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) t` by
+    (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
+         gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt) /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gentry,tt)`
+       (mp_then (Pos hd) mp_tac bodyFullSharedTheory.return_buf_allocas_path) >>
+     disch_then (qspecl_then [`sb0`,`es`,`d`,`cenv`] mp_tac) >>
+     qpat_assum `return_buf_frame d cenv sb0 s` (fn frame =>
+       qpat_assum `return_buf_sep d cenv es s` (fn sep => rewrite_tac [frame,sep]))) >>
+  `cenv.ce_alloca_locals` by
+    (qpat_assum `contract_inv mods exps ctx cenv cx`
+       (ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals)) >>
+  drule_all_then strip_assume_tac stmtSimPropsTheory.declare_local_ptr >>
+  qpat_assum `for_code _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [for_code_def]) >>
+  `!x. x <> dv ==> lookup_var x t = lookup_var x s` by
+    simp[NoAsms, Abbr `t`, Abbr `s_store`, Abbr `s_jnz`, Abbr `s_eq`,
+         lookup_var_def, update_var_def, jump_to_def, mstore_def, FLOOKUP_UPDATE] >>
+  `!x v. not_fresh_at sa x /\ lookup_var x s = SOME v ==>
+         lookup_var x t = SOME v` by
+    (rpt strip_tac >>
+     `x <> dv` by (disch_then SUBST_ALL_TAC >>
+        qpat_assum `~not_fresh_at sa dv` (fn th => first_assum (CONTR_TAC o MATCH_MP th))) >>
+     qpat_assum `!x. x <> dv ==> lookup_var x t = _` (drule_then SUBST1_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  `FLOOKUP bc.ce_vars id = SOME (PtrVar (Var p) sz)` by
+    (qpat_assum `p = _` SUBST1_TAC >> qpat_assum `sz = _` SUBST1_TAC >>
+     first_assum ACCEPT_TAC) >>
+  `lookup_var p t = SOME w /\ FLOOKUP t.vs_allocas ainst.inst_id = SOME (w2n w,sz)` by
+    (`p <> dv` by (once_rewrite_tac[EQ_SYM_EQ] >> first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qpat_assum `!x. x <> dv ==> lookup_var x t = lookup_var x s`
+          (drule_then SUBST1_TAC) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `FLOOKUP s.vs_allocas ainst.inst_id = SOME (w2n w,sz)` mp_tac >>
+     simp[NoAsms, Abbr `t`, Abbr `s_store`, Abbr `s_jnz`, Abbr `s_eq`,
+          update_var_def, jump_to_def, mstore_def]) >>
+  `!nm entry. nm <> id /\ lookup_scopes nm ep.scopes = SOME entry ==>
+      IS_SOME (lookup_scopes nm es.scopes)` by
+    (simp[NoAsms, Abbr `ep`, lookup_scopes_def, FLOOKUP_UPDATE, EQ_SYM_EQ, SF CONJ_ss] >>
+     rpt strip_tac >> qpat_assum `SOME _ = lookup_scopes _ _` (SUBST1_TAC o SYM) >>
+     simp[NoAsms]) >>
+  `return_buf_sep d bc ep t` by
+    (irule (INST_TYPE [alpha |-> ``:256``] bodyFullSharedTheory.return_buf_sep_allocated_local) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`storage_trace_horizon es.storage_trace`, `ainst.inst_id`,
+                   `cenv`, `ctx`, `cx`, `es`, `func`, `id`, `p`, `s`, `sa`, `sz`, `w`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `body_const_cells_agree mods cx (extend_local env id typ F) ep` by
+    simp[body_const_cells_agree_extend_local, Abbr `ep`, body_const_cells_agree_state_updates] >>
+  `stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cx (InLoop exit_lbl incr_lbl) RetQ bc
+      (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
+      (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
+         (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
+    (qpat_assum `body_stmts_full_ok_mods mods exps cx body`
+       (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qexistsl_tac [`bindings`, `bc.ce_module`, `tops`] >>
+        conj_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _`
+    (qspecl_then [`st0`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
+                  `t`, `Gentry`, `tt`, `body_cenv`] mp_tac o
+     PURE_ONCE_REWRITE_RULE [bodyFullPostsModsTheory.stmt_frag_full_mods_def]) >>
+  (impl_tac >-
+    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (pure_rewrite_tac[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,
+                         GSYM dead_lo_ok_def] >> first_assum ACCEPT_TAC) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qx_gen_tac `H` >> strip_tac >>
+        qpat_assum `!H. valid_horizon cx st0 H ep.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+          (drule_then strip_assume_tac) >>
+        conj_tac >- first_assum ACCEPT_TAC >> conj_tac >-
+          (qpat_assum `stmt_state_rel H ctx func bc cx ep t`
+            (ACCEPT_TAC o MATCH_MP bodySimFullMainWidenedScratchTheory.stmt_state_rel_frame_wide)) >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        pure_rewrite_tac[bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def,
+                         GSYM ghost_inv_at_def] >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_tac >>
+  `bc.ce_modules = mods /\ cenv.ce_modules = mods` by
+    (conj_tac >> irule contract_inv_cenv_modules >>
+     qexistsl_tac [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `gas_outcome_full_mods _ bc.ce_modules _ _ _ _ _ _`
+    (fn th => qpat_assum `bc.ce_modules = mods` (fn eq =>
+      assume_tac (PURE_REWRITE_RULE [eq, bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def,
+                                     GSYM ghost_inv_at_def] th))) >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_stmts cx body) (ep,t,Gentry,tt) BQ BR` >>
+    `gas_outcome_full_mods _ mods _ _ (eval_stmts cx body) (ep,t,Gentry,tt) BQ BR` >>
   qabbrev_tac `SourceQ = \H res ee Gb tb u.
     (?xs. !tail. eval_stmts cx body (ep with gas_obs := xs ++ tail) =
                 (res,ee with gas_obs := tail)) /\
     ee.gas_obs = [] /\ BQ H res ee Gb tb u` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) SourceQ BR` by
-    (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-     simp[Abbr `SourceQ`]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ BQ BR` kall_tac >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     mods cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) SourceQ BR` by
+    (irule gas_outcome_full_mods_post_source >>
+     qpat_x_assum `gas_outcome_full_mods _ mods _ _ _ _ BQ BR` (irule_at Any) >>
+     simp[NoAsms, Abbr `SourceQ`] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
+    (qpat_assum `contract_inv mods exps ctx cenv cx`
+      (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
+     disch_then (qspec_then `func` mp_tac) >>
+     qpat_assum `MEM func ctx.ctx_functions` (fn th => simp[NoAsms, th])) >>
   qabbrev_tac `EnrichedQ = \H res ee Gb tb u.
     SourceQ H res ee Gb tb u /\
     (!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z)` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) EnrichedQ BR` by
-    (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_x_assum `gas_outcome_full _ _ _ _ _ _ SourceQ BR` (irule_at Any) >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     mods cx st0 (eval_stmts cx body) (ep,t,Gentry,tt) EnrichedQ BR` by
+    (irule gas_outcome_full_mods_post_path >>
+     qpat_x_assum `gas_outcome_full_mods _ mods _ _ _ _ SourceQ BR` (irule_at Any) >>
      simp[NoAsms, Abbr `EnrichedQ`] >> rpt strip_tac >>
      qpat_assum `gas_origin_ptr_path _ (t,Gentry,tt) _ (OK _,_,_)`
        (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac [] >> disch_then (drule_then ACCEPT_TAC)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ SourceQ BR` kall_tac >>
-  qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 tops0 cx0 st0 body0 es0 s G tn Q R. _`
-    (drule_all_then (mk_asm "popped_outcome")) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0
+  asm "loop_cleanup" (drule_all_then (mk_asm "popped_outcome")) >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     mods cx st0
      (finally (try (do eval_stmts cx body; return F od)
                    handle_loop_exception) pop_scope) (ep,t,Gentry,tt)
      (\H res ee G1 tn1 u. ee.gas_obs = [] /\ ~u.vs_halted /\
        ?b. res = INL b /\ (b ==> Done H ee G1 tn1 u) /\
        (~b ==> Inv H rs ee G1 tn1 u))
      (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)` by
-    (irule gas_outcome_full_zero_suffix_mono >>
-     asm_x "popped_outcome" (fn th => irule_at Any th) >>
+    (irule gas_outcome_full_mods_zero_suffix_mono >>
+     asm_x "popped_outcome" (irule_at Any) >>
      conj_tac >- suspend "exception_suffix" >> suspend "normal_suffix") >>
   pop_assum (mk_asm "clean_outcome") >>
   suspend "attach_prefix"
 QED
-*)
-Theorem range_full_round_with_entry:
-  ^range_full_round_with_entry_statement
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_full_round_with_entry[exception_suffix]:
   rpt gen_tac >> simp[Abbr `BR`] >> strip_tac >>
   rename1 `halt_exit H cx (ee with scopes := sc::ee.scopes) raw r` >>
@@ -5213,9 +5295,7 @@ Resume range_full_round_with_entry[exception_suffix]:
   irule bodyFullForControlTheory.halt_exit_scopes_gas_obs >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_full_round_with_entry[normal_suffix]:
   rpt gen_tac >> simp[NoAsms, Abbr `EnrichedQ`, Abbr `SourceQ`, Abbr `BQ`] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "body_post")) >>
@@ -5449,9 +5529,7 @@ Resume range_full_round_with_entry[normal_suffix]:
       simp[NoAsms]) >>
   suspend "backedge"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_full_round_with_entry[backedge]:
   qpat_assum `landing_raw <> INR BreakException` (fn th => simp[NoAsms, th]) >>
   qpat_assum `for_code _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -5622,42 +5700,38 @@ Resume range_full_round_with_entry[backedge]:
      asm_rewrite_tac [] >> disch_then irule >>
      qpat_assum `N = Num (n2 - n1)` (SUBST1_TAC o SYM) >>
      first_assum ACCEPT_TAC) >>
-  qabbrev_tac `esH = es with gas_obs := xs'` >>
-  `expr_sim_inv cenv cx env esH` by simp[Abbr `esH`] >>
-  `epH = esH with scopes :=
-    (FEMPTY |+ (id, <|assignable := F; type := tyv;
-                       value := IntV (n1 + &k); popped := []|>)) :: esH.scopes` by
-    simp[NoAsms, Abbr `epH`, Abbr `ep`, Abbr `esH`, evaluation_state_component_equality] >>
-  `body_const_cells_agree [(NONE,tops)] cx env ee` by
-    (`body_const_cells_agree [(NONE,tops)] cx (extend_local env id typ F) epH` by
-       simp[Abbr `epH`] >>
-     `body_const_cells_agree [(NONE,tops)] cx (extend_local env id typ F) prepop` by
+  `body_const_cells_agree mods cx env ee` by
+    (`body_const_cells_agree mods cx (extend_local env id typ F) epH` by
+       (qpat_assum `body_const_cells_agree mods cx (extend_local env id typ F) ep` mp_tac >>
+        simp[NoAsms, Abbr `epH`, body_const_cells_agree_state_updates]) >>
+     `body_const_cells_agree mods cx (extend_local env id typ F) prepop` by
        (irule body_const_cells_agree_stmts >>
         qpat_assum `eval_stmts cx body epH = (rawH,prepop)` (irule_at Any) >>
-        qexists_tac `ret_ty` >> simp[]) >>
+        qexists_tac `ret_ty` >> conj_tac >-
+          (qpat_assum `type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'`
+            (fn th => simp[NoAsms, th])) >>
+        first_assum ACCEPT_TAC) >>
      qpat_assum
        `body_const_cells_agree _ cx (extend_local env id typ F) prepop` mp_tac >>
      simp[NoAsms, Abbr `prepop`, body_const_cells_agree_extend_local,
           body_const_cells_agree_state_updates]) >>
-  `expr_sim_inv cenv cx env ee` by
-    (qpat_assum `prepop with scopes := ee.scopes = ee` (SUBST1_TAC o SYM) >>
-     irule bodyExprPreFactsTheory.expr_sim_inv_for_pop >>
-     conj_tac >- (qexists_tac `scH` >> simp[NoAsms, Abbr `prepop`]) >>
-     qexistsl_tac [`bindings`,`body`,`body_env'`,`esH`,`typ`,`id`,`rawH`,
-                  `ret_ty`,`tops`,`tyv`,`IntV (n1 + &k)`] >>
-     qpat_assum `type_stmt env ret_ty (For _ _ _ _ _) = SOME env'`
+  `expr_sim_inv_mods mods cenv cx env ee /\ lookup_scopes id ee.scopes = NONE` by
+    (qpat_assum `type_stmt env ret_ty (For _ _ _ _ _) = SOME env'`
        (mp_then Any strip_assume_tac type_stmt_for_projection) >>
-     qpat_assum `body_inv tops ctx cenv cx`
-       (strip_assume_tac o MATCH_MP body_inv_main_support) >>
-     qpat_assum `epH = esH with scopes := _` (SUBST1_TAC o SYM) >>
-     asm_rewrite_tac [] >> simp[Abbr `prepop`]) >>
-  `lookup_scopes id ee.scopes = NONE` by
-    (irule vyperEvalPreservesScopesTheory.lookup_scopes_none_map_fdom >>
-     qexists_tac `es.scopes` >> reverse conj_tac >- first_assum ACCEPT_TAC >>
-     qpat_assum `eval_stmts cx body epH = (rawH,prepop)`
-       (mp_then Any mp_tac vyperEvalPreservesScopesTheory.eval_stmts_preserves_scopes_dom) >>
-     simp[vyperEvalPreservesScopesTheory.preserves_scopes_dom_def,
-          Abbr `prepop`, Abbr `epH`, Abbr `ep`]) >>
+     `eval_stmts cx body
+       ((es with scopes := (FEMPTY |+ (id, <|assignable := F; type := tyv;
+         value := IntV (n1 + &k); popped := []|>)) :: es.scopes) with gas_obs := xs') =
+        (rawH,prepop)` by
+       (qpat_assum `eval_stmts cx body epH = (rawH,prepop)` mp_tac >>
+        simp[NoAsms, Abbr `epH`, Abbr `ep`, evaluation_state_component_equality]) >>
+     pop_assum (mp_then (Pat `eval_stmts _ _ _ = _`) mp_tac
+         bodyForRangePopTypingModsTheory.range_body_pop_typing_mods) >>
+     disch_then (qspecl_then [`scH`,`ret_ty`,`ee.scopes`,`mods`,`typ`,`body_env'`,`env`,`cenv`] mp_tac) >>
+     (impl_tac >-
+       (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+        conj_tac >- simp[NoAsms, Abbr `prepop`] >> first_assum ACCEPT_TAC)) >>
+     qpat_assum `prepop with scopes := ee.scopes = ee`
+       (fn th => simp[NoAsms, th])) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexists_tac `F` >> conj_tac
   >- (qpat_assum `rawH = landing_raw` (SUBST1_TAC o SYM) >>
@@ -5703,7 +5777,8 @@ Resume range_full_round_with_entry[backedge]:
           (fn th => simp[NoAsms, th, mk_inst_def])) >>
       pop_assum SUBST1_TAC >>
       qpat_assum `sz = type_memory_bytes cenv typ` (SUBST1_TAC o SYM) >>
-      first_assum ACCEPT_TAC) >>
+      qpat_assum `FLOOKUP t'.vs_allocas ainst.inst_id = SOME (w2n w,sz)`
+        (fn th => simp[NoAsms, mk_inst_def, th])) >>
   qpat_assum `countw + 1w = i2w (n1 + &(SUC k))` (SUBST1_TAC o SYM) >>
   qpat_assum `cv = STRING _ _` (SUBST1_TAC o SYM) >>
   qpat_assum `nv = STRING _ (toString sj.cs_next_var)` (fn nv_def =>
@@ -5713,9 +5788,7 @@ Resume range_full_round_with_entry[backedge]:
                         lookup_var x (jump_to _ _) = SOME v`
     (ACCEPT_TAC o SRULE [NoAsms])
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_full_round_with_entry[loop_registers]:
   `!x u. x <> dv /\ not_fresh_at sb0 x /\ lookup_var x s = SOME u ==>
     lookup_var x t' = SOME u /\ FLOOKUP G1 x = FLOOKUP G x /\
@@ -5765,9 +5838,7 @@ Resume range_full_round_with_entry[loop_registers]:
   conj_tac >- first_assum ACCEPT_TAC >> goal_assum (drule_at Any) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_full_round_with_entry[attach_prefix]:
   qabbrev_tac `head = bind (read_result cx a) (push_scope_with_var id tyv)` >>
   qabbrev_tac `clean =
@@ -5776,7 +5847,8 @@ Resume range_full_round_with_entry[attach_prefix]:
     (do v <- read_result cx a; push_scope_with_var id tyv v; clean od)` by
     simp[NoAsms, Abbr `head`, vyperStateTheory.bind_assoc, vyperStateTheory.ignore_bind_def] >>
   pop_assum (SUBST1_TAC o SYM) >>
-  irule gas_outcome_full_bind >> BETA_TAC >>
+  qpat_assum `cenv.ce_modules = mods` SUBST1_TAC >>
+  irule gas_outcome_full_mods_bind_lands >> BETA_TAC >>
   conj_tac
   >- (gen_tac >> simp[NoAsms, Abbr `clean`] >>
       irule storage_trace_frame_finally >> simp[NoAsms, storage_trace_frame_pop_scope] >>
@@ -5787,15 +5859,15 @@ Resume range_full_round_with_entry[attach_prefix]:
   conj_tac
   >- (qx_gen_tac `left` >> qx_gen_tac `value` >>
       qx_gen_tac `mid` >> qx_gen_tac `t_mid` >> rpt strip_tac >>
-      irule gas_exempt_cert_bind_unit >>
+      irule gas_exempt_cert_mods_bind_unit >>
       qexistsl [`mid`,`t_mid`,`value`] >> BETA_TAC >>
       conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_unit >> first_assum ACCEPT_TAC) >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_unit >> first_assum ACCEPT_TAC) >>
   conj_tac
   >- (simp[NoAsms, Abbr `head`] >> irule storage_trace_frame_bind_all >>
       simp[NoAsms, storage_trace_frame_read_result, storage_trace_frame_state_updates]) >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gentry`,`ep`,`INL ()`,`t`,`tt`] >>
   conj_tac
@@ -5811,8 +5883,9 @@ Resume range_full_round_with_entry[attach_prefix]:
                     (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC)) >>
       strip_tac >> first_assum ACCEPT_TAC) >>
   `ep with gas_obs := [] = ep` by simp[NoAsms, Abbr `ep`] >>
-  pop_assum SUBST1_TAC >> qexists_tac `()` >>
+  pop_assum SUBST1_TAC >> disj1_tac >> qexists_tac `()` >>
   conj_tac >- REFL_TAC >>
+  qunabbrev_tac `clean` >> BETA_TAC >>
   qpat_assum `Done = _` (fn done_eq =>
     qpat_assum `Inv = _` (fn inv_eq =>
       qpat_assum `R = _` (fn exit_eq =>
@@ -5831,11 +5904,8 @@ Resume range_full_round_with_entry[attach_prefix]:
             []
         end)))
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise range_full_round_with_entry
-*)
 
 Theorem range_full_round:
   ^range_full_round_statement
