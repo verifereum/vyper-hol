@@ -3869,6 +3869,7 @@ Theorem for_nonslot_actual_increment_live[local]:
   ~not_fresh_at saL idx /\ ~not_fresh_at saL out /\
   local_ptrs_reserved c saL /\ xd <> idx /\ xd <> out /\
   (!p. vv_operand vv = Var p \/ len_op = Var p ==> not_fresh_at saL p) /\
+  mods = c.ce_modules /\
   body_stmts_full_ok_mods mods exps cx loop_body /\
   for_nonslot_live exps (D,lo,d,ctx,func,cx,c,id,env,loop_body)
     (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
