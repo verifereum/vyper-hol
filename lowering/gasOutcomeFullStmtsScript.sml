@@ -149,7 +149,7 @@ Proof
   metis_tac[storage_trace_frame_preserves_bad_domain]
 QED
 
-Theorem scope_cleanup_bad_storage[local]:
+Theorem scope_cleanup_bad_storage:
   gas_bad_storage_at cx st0 (eval_stmts cx ss)
     (es with scopes := FEMPTY :: es.scopes) s0 marks /\ ~s0.vs_halted ==>
   gas_bad_storage_at cx st0
