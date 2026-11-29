@@ -6771,13 +6771,6 @@ Theorem immutable_word_store_endpoint:
   (!x. not_fresh_at su x ==> lookup_var x (u with vs_inst_idx := LENGTH sb.cs_current_insts) = lookup_var x s /\
     FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)) /\
   alloca_frame ce ee su s ce fin (u with vs_inst_idx := LENGTH sb.cs_current_insts) /\ ghost_kept_at lo ce ee su G tn s Gf tf
-(* SCRATCH MEASUREMENT: the singleton-only store endpoint proof is
-   inherited from the preparation branch and is admitted while imports
-   repairs are integrated. *)
-Proof
-  cheat
-QED
-(* Original proof and continuations retained for later repair.
 Proof
   strip_tac >>
   qpat_x_assum `sb.cs_current_insts = _ ++ _` (mk_asm "word_code") >> simp[] >>
@@ -6802,7 +6795,7 @@ Proof
   `!a k. regions_disjoint a k off 32 ==>
       mem_bytes_at a k u.vs_memory = mem_bytes_at a k s.vs_memory` by
     (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >>
-     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> (gvs[])) >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> gvs[]) >>
   `!i. ~(off <= i /\ i < off + 32) ==>
     mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory` by
     (rpt strip_tac >> first_x_assum irule >>
@@ -6821,23 +6814,25 @@ Proof
 QED
 
 Resume immutable_word_store_endpoint[word]:
+  markerLib.RESUME_TAC >>
   `eval_operand (Lit (n2w off)) s = SOME (n2w off)` by simp[eval_operand_def] >>
   drule_all immutable_assign_word_store >>
   disch_then (qspec_then `ctx` strip_assume_tac) >> gvs[]
 QED
 
 Resume immutable_word_store_endpoint[post]:
+  markerLib.RESUME_TAC >>
   `LENGTH s.vs_memory <= LENGTH u.vs_memory` by
     simp[venomMemPropsTheory.LENGTH_mstore_eq] >>
   `immutable_value_admissible itv v` by metis_tac[evaluated_immutable_admissible] >>
-  irule immutable_assign_suffix_stmt_post >>
+  irule immutable_assign_suffix_stmt_post_linked >>
   simp[IgnAsm `u.vs_memory = _`] >>
-  qexistsl_tac [`env`,`id`,`itv`,`ity`,`off`,`v`] >>
-  simp[IgnAsm `u.vs_memory = _`] >>
-  metis_tac[]
+  qexistsl_tac [`env`,`exps`,`id`,`itv`,`ity`,`mods`,`off`,`v`] >>
+  simp[IgnAsm `u.vs_memory = _`]
 QED
 
 Resume immutable_word_store_endpoint[ghost]:
+  markerLib.RESUME_TAC >>
   rewrite_tac[ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
   qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
@@ -6853,9 +6848,7 @@ Resume immutable_word_store_endpoint[ghost]:
      qpat_x_assum `return_buf_ptr _ _ _ _ _` mp_tac >>
      simp[return_buf_ptr_def,ptr_covers_def] >> metis_tac[]) >>
   `stor_taint_ok_at D tf u` by
-    (`!im. D.d_imm im = UNIV` by
-       (qpat_assum `dead_lo_ok _ _ _ _ _`
-          (strip_assume_tac o REWRITE_RULE [dead_lo_ok_def]) >> metis_tac[]) >>
+    (`!im. D.d_imm im = UNIV` by fs[dead_lo_ok_def] >>
      qpat_assum `stor_taint_ok_at _ _ _`
        (strip_assume_tac o REWRITE_RULE [stor_taint_ok_at_def]) >>
      simp[stor_taint_ok_at_def,pred_setTheory.SUBSET_UNIV]) >>
@@ -6865,15 +6858,12 @@ Resume immutable_word_store_endpoint[ghost]:
     (drule_all_then strip_assume_tac immutable_assign_declared_region >>
      metis_tac[]) >>
   simp[ghost_inv_at_def,ptrDisciplineTheory.allocas_from_def,
-       IgnAsm `u.vs_memory = _`, IgnAsm `off = _`, IgnAsm `tops = _`] >>
+       IgnAsm `u.vs_memory = _`] >>
   conj_tac >-
     (rpt gen_tac >> strip_tac >>
      `not_fresh_at su p` by metis_tac[local_ptrs_reserved_def] >>
      `lookup_var p u = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
       op_taint tf (Var p) = op_taint tn (Var p)` by simp[] >>
-     qpat_assum `fin.scopes = ee.scopes` (fn eq =>
-       qpat_assum `lookup_scopes name fin.scopes = SOME entry`
-         (assume_tac o REWRITE_RULE [eq])) >>
      qpat_assum `!name entry p sz. _ ==> ptr_covers _ _ _ _ _ /\ _`
        (drule_all_then strip_assume_tac) >>
      conj_tac >-
@@ -6898,12 +6888,12 @@ Resume immutable_word_store_endpoint[ghost]:
      conj_tac >- simp[] >>
      qexistsl_tac [`{j | off <= j /\ j < off + 32}`,`s.vs_memory`,
                    `u.vs_memory`,`tn.t_mem`,`tf.t_mem`] >>
-     simp[IgnAsm `u.vs_memory = _`, IgnAsm `off = _`, IgnAsm `tops = _`] >>
-     metis_tac[]) >>
+     simp[IgnAsm `u.vs_memory = _`] >> metis_tac[]) >>
   gvs[local_ptrs_reserved_def]
 QED
 
 Resume immutable_word_store_endpoint[return]:
+  markerLib.RESUME_TAC >>
   irule return_buf_frame_frame >> qexistsl_tac [`ce`,`s`,`su`] >> simp[] >>
   `compile_imm_store_word ce.ce_imm_alloca (Lit (n2w off)) op su = ((),sb)` by
     fs[compile_assign_value_def,comp_bind_def,comp_return_def] >>
@@ -6912,6 +6902,7 @@ Resume immutable_word_store_endpoint[return]:
 QED
 
 Resume immutable_word_store_endpoint[history]:
+  markerLib.RESUME_TAC >>
   `compile_imm_store_word ce.ce_imm_alloca (Lit (n2w off)) op su = ((),sb)` by
     fs[compile_assign_value_def,comp_bind_def,comp_return_def] >>
   `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts su sb)` by
@@ -6934,7 +6925,6 @@ Resume immutable_word_store_endpoint[history]:
 QED
 
 Finalise immutable_word_store_endpoint
-*)
 
 Theorem body_assign_immutable_word_endpoint_run[local]:
   contract_inv mods exps ctx ce cx /\

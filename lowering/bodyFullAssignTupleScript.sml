@@ -61,7 +61,7 @@ Ancestors bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_gra
   exprSimAbiDecodeEntryTyping[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
-  targetIndexPreProjection[qualified]
+  targetIndexPreProjection[qualified] immutableRootLinkedPost[qualified,ignore_grammar]
 
 
 val _ = Parse.hide "body";
@@ -4005,85 +4005,6 @@ QED
 (* Statement transport and the copied representation use the very endpoint
    selected by the annotated fixed-size suffix, before any deadness proof. *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `type_memory_size tv = 32 * type_slot_size tv` by simp[type_memory_size_slots] >>
-  `compile_imm_store_words ce.ce_imm_alloca (Var root) (Lit (n2w off))
-       (type_slot_size tv) 0 sa = ((),sb)` by
-    metis_tac[tuple_immutable_fixed_suffix] >>
-  drule (Q.INST [`k` |-> `type_memory_size tv`, `capacity` |-> `type_memory_size tv`]
-      tuple_immutable_copy_range_path) >>
-  disch_then (qspecl_then [`tv`,`tn`,`s`,`lo`,`fn`,`explicit`,`ctx`,`a`,`PG`,`G`,
-    `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`]
-    mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  `LENGTH s.vs_memory <= LENGTH u.vs_memory /\ sb.cs_current_bb = sa.cs_current_bb` by
-    (simp[same_blocks_def] >> metis_tac[run_inst_seq_memory_length,same_blocks_def]) >>
-  qpat_assum `u with <|vs_vars := _; vs_memory := _; vs_immutables := _|> = s`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality]) >>
-  `!p n. regions_disjoint p n off (type_memory_size tv) ==>
-    mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory` by
-    (rpt gen_tac >> simp[loweringStateRelDefsTheory.regions_disjoint_def] >>
-     qpat_assum `!p len. _ \/ _ ==> mem_bytes_at p len u.vs_memory = _`
-       (qspecl_then [`p`,`n`] mp_tac) >> simp[]) >>
-  `val_wf tv vi` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `!mem. mem_agree_outside tf.t_mem u.vs_memory mem ==> val_in_memory tv vi off mem` by
-    (rpt strip_tac >> irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
-     simp[] >> qexistsl_tac [`s.vs_memory`,`u.vs_memory`,`type_memory_size tv`,`a`,`tn.t_mem`,`tf.t_mem`] >>
-     simp[exprSimPropsTheory.val_footprint_le] >> rpt strip_tac >>
-     qpat_assum `!x. x IN tf.t_mem <=> _` (qspec_then `off+i` mp_tac) >>
-     simp[] >> decide_tac) >>
-  `val_in_memory tv vi off u.vs_memory` by metis_tac[mem_agree_outside_def] >>
-  `immutable_value_admissible tv vi` by metis_tac[evaluated_immutable_admissible] >>
-  `immutable_value_bytes_rel tv vi (mem_bytes_at off (type_memory_size tv) u.vs_memory)` by
-    metis_tac[immutable_memory_bytes,evaluate_type_well_formed_type_value] >>
-  `!i. off <= i /\ i < off + type_memory_size tv /\ i IN tf.t_mem ==>
-      mem_dead_bytes (mem_bytes_at 0 lo u.vs_memory) off tv i` by
-    (`well_formed_type_value tv` by metis_tac[evaluate_type_well_formed_type_value] >>
-     rpt strip_tac >> irule immutable_prefix_interior_dead >>
-     simp[] >> qexistsl_tac [`tf.t_mem`,`vi`] >> simp[]) >>
-  `ce.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
-  `fin.scopes = st.scopes` by
-    (drule vyperPlaceFramesTheory.write_immutable_place_frame >>
-     disch_then strip_assume_tac >> simp[]) >>
-  `lo <= u.vs_alloca_next` by simp[] >>
-  `!i. ~(off <= i /\ i < off + type_memory_size tv) ==>
-      mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory` by
-    (rpt strip_tac >> first_x_assum (irule o SIMP_RULE std_ss
-      [loweringStateRelDefsTheory.regions_disjoint_def]) >> decide_tac) >>
-  `!i. ~(off <= i /\ i < off + type_memory_size tv) /\ i IN tf.t_mem ==> i IN tn.t_mem` by (simp[] >> (metis_tac[])) >>
-  qexistsl_tac [`u with vs_inst_idx := LENGTH sb.cs_current_insts`,`Gf`,`tf`] >>
-  simp[ptr_covers_def,lookup_var_def,ptrDisciplineTheory.allocas_from_def,
-       ptrDisciplineTheory.allocas_below_fmp_def,ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
-  conj_tac
-  >- (gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
-      goal_assum (drule_at Any)) >>
-  conj_tac
-  >- (rpt strip_tac >>
-      drule_then assume_tac bodyInvCodePropsTheory.body_inv_unit_immutable_layout >>
-      irule immutable_assign_suffix_stmt_post >>
-      simp[GSYM lookup_var_def,venom_state_component_equality] >>
-      qexistsl_tac [`env`,`id`,`tv`,`ty`,`off`,`vi`] >> fs[]) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_assum `stmt_state_rel H ctx fn ce cx st s`
-        (mp_then Any mp_tac tuple_immutable_suffix_ghost_post) >>
-      disch_then (drule_at (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)) >>
-      disch_then (drule_at (Pat `expr_sim_inv _ _ _ _`)) >>
-      disch_then (drule_at (Pat `body_inv _ _ _ _`)) >>
-      disch_then irule >>
-      qpat_x_assum `!x. x IN tf.t_mem <=> _` kall_tac >>
-      simp[] >> conj_tac
-      >- (qexistsl_tac [`id`,`off`,`tv`,`ty`] >> gs[] >> metis_tac[]) >>
-      qexists_tac `sa` >> simp[]) >>
-  qx_gen_tac `x` >> strip_tac >>
-  qpat_assum `!p. not_fresh_at sa p ==> lookup_var p u = _ /\ _`
-    (drule_then (ACCEPT_TAC o CONJUNCT1) o
-     REWRITE_RULE [lookup_var_def] o Q.SPEC `x`)
-QED
-*)
 Theorem tuple_immutable_fixed_stmt_path[local]:
   compile_assign_value ce (Lit (n2w off)) LocCode (Var root) F NONE ty ty
     (type_memory_bytes ce ty) sa = ((),sb) /\
@@ -4135,7 +4056,81 @@ Theorem tuple_immutable_fixed_stmt_path[local]:
       if off <= x /\ x < off + type_memory_size tv then a+(x-off) IN tn.t_mem
       else x IN tn.t_mem)
 Proof
-  cheat
+  strip_tac >>
+  `type_memory_size tv = 32 * type_slot_size tv` by simp[type_memory_size_slots] >>
+  `compile_imm_store_words ce.ce_imm_alloca (Var root) (Lit (n2w off))
+       (type_slot_size tv) 0 sa = ((),sb)` by
+    metis_tac[tuple_immutable_fixed_suffix] >>
+  drule (Q.INST [`k` |-> `type_memory_size tv`, `capacity` |-> `type_memory_size tv`]
+      tuple_immutable_copy_range_path) >>
+  disch_then (qspecl_then [`tv`,`tn`,`s`,`lo`,`fn`,`explicit`,`ctx`,`a`,`PG`,`G`,
+    `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>`]
+    mp_tac) >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  `LENGTH s.vs_memory <= LENGTH u.vs_memory /\ sb.cs_current_bb = sa.cs_current_bb` by
+    (simp[same_blocks_def] >> metis_tac[run_inst_seq_memory_length,same_blocks_def]) >>
+  qpat_assum `u with <|vs_vars := _; vs_memory := _; vs_immutables := _|> = s`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality]) >>
+  `!p n. regions_disjoint p n off (type_memory_size tv) ==>
+    mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory` by
+    (rpt gen_tac >> simp[loweringStateRelDefsTheory.regions_disjoint_def] >>
+     qpat_assum `!p len. _ \/ _ ==> mem_bytes_at p len u.vs_memory = _`
+       (qspecl_then [`p`,`n`] mp_tac) >> simp[]) >>
+  `val_wf tv vi` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `!mem. mem_agree_outside tf.t_mem u.vs_memory mem ==> val_in_memory tv vi off mem` by
+    (rpt strip_tac >> irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
+     simp[] >> qexistsl_tac [`s.vs_memory`,`u.vs_memory`,`type_memory_size tv`,`a`,`tn.t_mem`,`tf.t_mem`] >>
+     simp[exprSimPropsTheory.val_footprint_le] >> rpt strip_tac >>
+     qpat_assum `!x. x IN tf.t_mem <=> _` (qspec_then `off+i` mp_tac) >>
+     simp[] >> decide_tac) >>
+  `val_in_memory tv vi off u.vs_memory` by metis_tac[mem_agree_outside_def] >>
+  `immutable_value_admissible tv vi` by metis_tac[evaluated_immutable_admissible] >>
+  `immutable_value_bytes_rel tv vi (mem_bytes_at off (type_memory_size tv) u.vs_memory)` by
+    metis_tac[immutable_memory_bytes,evaluate_type_well_formed_type_value] >>
+  `!i. off <= i /\ i < off + type_memory_size tv /\ i IN tf.t_mem ==>
+      mem_dead_bytes (mem_bytes_at 0 lo u.vs_memory) off tv i` by
+    (`well_formed_type_value tv` by metis_tac[evaluate_type_well_formed_type_value] >>
+     rpt strip_tac >> irule immutable_prefix_interior_dead >>
+     simp[] >> qexistsl_tac [`tf.t_mem`,`vi`] >> simp[]) >>
+  `fin.scopes = st.scopes` by
+    (drule vyperPlaceFramesTheory.write_immutable_place_frame >>
+     disch_then strip_assume_tac >> simp[]) >>
+  `lo <= u.vs_alloca_next` by simp[] >>
+  `!i. ~(off <= i /\ i < off + type_memory_size tv) ==>
+      mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory` by
+    (rpt strip_tac >> first_x_assum (irule o SIMP_RULE std_ss
+      [loweringStateRelDefsTheory.regions_disjoint_def]) >> decide_tac) >>
+  `!i. ~(off <= i /\ i < off + type_memory_size tv) /\ i IN tf.t_mem ==> i IN tn.t_mem` by
+    (rpt strip_tac >> qpat_assum `!x. x IN tf.t_mem <=> _` (qspec_then `i` mp_tac) >> simp[]) >>
+  qexistsl_tac [`u with vs_inst_idx := LENGTH sb.cs_current_insts`,`Gf`,`tf`] >>
+  simp[ptr_covers_def,lookup_var_def,ptrDisciplineTheory.allocas_from_def,
+       ptrDisciplineTheory.allocas_below_fmp_def,ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
+  conj_tac
+  >- (gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
+      goal_assum (drule_at Any)) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      irule immutableRootLinkedPostTheory.immutable_assign_suffix_stmt_post_linked >>
+      simp[GSYM lookup_var_def,venom_state_component_equality] >>
+      qexistsl_tac [`env`,`exps`,`id`,`tv`,`ty`,`mods`,`off`,`vi`] >>
+      simp[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `dead_lo_ok_mods H D lo ce cx` by fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+      `ghost_inv_at_mods D lo d ce cx st G tn s` by
+        (pure_rewrite_tac[ghost_inv_at_mods_def] >>
+         qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
+           (ACCEPT_TAC o REWRITE_RULE [ghost_inv_at_def])) >>
+      `ghost_inv_at_mods D lo d ce cx fin Gf tf u` suffices_by
+        (pure_rewrite_tac[ghost_inv_at_def] >>
+         disch_then (ACCEPT_TAC o REWRITE_RULE [ghost_inv_at_mods_def])) >>
+      irule (INST_TYPE [alpha |-> beta] tuple_immutable_suffix_ghost_post_mods) >>
+      qpat_x_assum `!x. x IN tf.t_mem <=> _` kall_tac >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+  qx_gen_tac `x` >> strip_tac >>
+  qpat_assum `!p. not_fresh_at sa p ==> lookup_var p u = _ /\ _`
+    (drule_then (ACCEPT_TAC o CONJUNCT1) o
+     REWRITE_RULE [lookup_var_def] o Q.SPEC `x`)
 QED
 
 (* Recover the compiler cursors of the non-bytes normalization, rewriting
@@ -5926,35 +5921,6 @@ QED
 
 (* The runtime physical representation and both posts refer to the exit of
    the annotated store, not to an independently run ordinary loop. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `val_in_memory stv vi a s.vs_memory` by metis_tac[mem_agree_outside_def] >>
-  `val_footprint stv vi <= type_memory_size stv` by
-    metis_tac[exprSimPropsTheory.val_footprint_le,valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `a + val_footprint stv vi < dimword (:256) /\
-   off + type_memory_size dtv < dimword (:256)` by decide_tac >>
-  mp_tac (Q.INST [`b` |-> `off`, `v` |-> `vi`, `tenv` |-> `get_tenv cx`]
-    immutableBytestringFootprintTheory.immutable_bytestring_runtime_transfer) >>
-  (impl_tac >- (simp[] >> disj2_tac >> decide_tac)) >>
-  disch_then (qx_choose_then `len` (map_every assume_tac o CONJUNCTS)) >>
-  `32 <= type_memory_size stv` by decide_tac >>
-  `!i. a <= i /\ i < a+32 ==> i NOTIN tn.t_mem` by
-    metis_tac[tuple_runtime_header_clean] >>
-  `compile_store_immutable_bytestring ce.ce_imm_alloca (Var root) (Lit (n2w off)) sa = ((),sb)` by
-    fs[stmtLoweringTheory.compile_assign_value_def,comp_bind_def,comp_return_def] >>
-  `w2n (n2w a : bytes32) = a` by simp[wordsTheory.w2n_n2w_compute] >>
-  (* Give the word-valued formal a different name from the numeric address. *)
-  mp_tac (Q.INST [`imm` |-> `ce.ce_imm_alloca`, `src` |-> `root`,
-                  `capacity` |-> `type_memory_size stv`, `a` |-> `n2w addr`]
-    tuple_runtime_compiled_store |> Q.INST [`addr` |-> `a`]) >>
-  (impl_tac >- suspend "compiled_inputs") >>
-  disch_then (qx_choose_then `q` (qx_choose_then `Gf` (qx_choose_then `tf`
-    (map_every assume_tac o CONJUNCTS)))) >>
-  suspend "physical_post"
-QED
-*)
 Theorem tuple_immutable_runtime_bytes_joint[local]:
   compile_assign_value ce (Lit (n2w off)) LocCode (Var root) F loc dty sty
     (type_memory_bytes ce dty) sa = ((),sb) /\
@@ -6005,10 +5971,31 @@ Theorem tuple_immutable_runtime_bytes_joint[local]:
     (!x. ~(off <= x /\ x < off + type_memory_size dtv) ==>
       (x IN tf.t_mem <=> x IN tn.t_mem))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `val_in_memory stv vi a s.vs_memory` by metis_tac[mem_agree_outside_def] >>
+  `val_footprint stv vi <= type_memory_size stv` by
+    metis_tac[exprSimPropsTheory.val_footprint_le,valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `a + val_footprint stv vi < dimword (:256) /\
+   off + type_memory_size dtv < dimword (:256)` by decide_tac >>
+  mp_tac (Q.INST [`b` |-> `off`, `v` |-> `vi`, `tenv` |-> `get_tenv cx`]
+    immutableBytestringFootprintTheory.immutable_bytestring_runtime_transfer) >>
+  (impl_tac >- (simp[] >> disj2_tac >> decide_tac)) >>
+  disch_then (qx_choose_then `len` (map_every assume_tac o CONJUNCTS)) >>
+  `32 <= type_memory_size stv` by decide_tac >>
+  `!i. a <= i /\ i < a+32 ==> i NOTIN tn.t_mem` by
+    metis_tac[tuple_runtime_header_clean] >>
+  `compile_store_immutable_bytestring ce.ce_imm_alloca (Var root) (Lit (n2w off)) sa = ((),sb)` by
+    fs[stmtLoweringTheory.compile_assign_value_def,comp_bind_def,comp_return_def] >>
+  `w2n (n2w a : bytes32) = a` by simp[wordsTheory.w2n_n2w_compute] >>
+  mp_tac (Q.INST [`imm` |-> `ce.ce_imm_alloca`, `src` |-> `root`,
+                  `capacity` |-> `type_memory_size stv`, `a` |-> `n2w addr`]
+    tuple_runtime_compiled_store |> Q.INST [`addr` |-> `a`]) >>
+  (impl_tac >- suspend "compiled_inputs") >>
+  disch_then (qx_choose_then `q` (qx_choose_then `Gf` (qx_choose_then `tf`
+    (map_every assume_tac o CONJUNCTS)))) >>
+  suspend "physical_post"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_runtime_bytes_joint[compiled_inputs]:
   `!region. ce.ce_imm_alloca = SOME region ==> copy_old_operand sa region /\
      eval_operand region s = SOME 0w /\ op_prov G region = NONE /\ op_taint tn region = {}` by
@@ -6017,9 +6004,7 @@ Resume tuple_immutable_runtime_bytes_joint[compiled_inputs]:
    a + 32*(1+word_size len) <= s.vs_alloca_next` by decide_tac >>
   asm_rewrite_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_runtime_bytes_joint[physical_post]:
   `q.vs_memory = (immutable_transfers T T (n2w a) (n2w off) (1+word_size len) 0 s).vs_memory` by
     (qpat_assum `store_copy_normalize s q = _`
@@ -6050,9 +6035,7 @@ Resume tuple_immutable_runtime_bytes_joint[physical_post]:
      simp[] >> decide_tac) >>
   suspend "joint_post"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_runtime_bytes_joint[joint_post]:
   `q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
    q.vs_fmp = s.vs_fmp /\ q.vs_initial_fmp = s.vs_initial_fmp /\
@@ -6074,9 +6057,7 @@ Resume tuple_immutable_runtime_bytes_joint[joint_post]:
   >- suspend "stmt_post" >>
   suspend "ghost_post"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   rpt strip_tac >>
   `(q with vs_inst_idx := LENGTH sb.cs_current_insts) = q` by
@@ -6094,15 +6075,12 @@ Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   `!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   qpat_x_assum `q.vs_memory = _` kall_tac >>
-  drule_then assume_tac bodyInvCodePropsTheory.body_inv_unit_immutable_layout >>
-  irule immutable_assign_suffix_stmt_post >> asm_rewrite_tac[] >>
-  qexistsl_tac [`env`,`id`,`dtv`,`dty`,`off`,`vi`] >> asm_rewrite_tac[]
+  irule immutableRootLinkedPostTheory.immutable_assign_suffix_stmt_post_linked >>
+  asm_rewrite_tac[] >>
+  qexistsl_tac [`env`,`exps`,`id`,`dtv`,`dty`,`mods`,`off`,`vi`] >> asm_rewrite_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume tuple_immutable_runtime_bytes_joint[ghost_post]:
-  `ce.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
   `fin.scopes = st.scopes` by metis_tac[vyperPlaceFramesTheory.write_immutable_place_scopes] >>
   `!i. ~(off <= i /\ i < off + type_memory_size dtv) ==>
       mem_bytes_at i 1 q.vs_memory = mem_bytes_at i 1 s.vs_memory` by
@@ -6113,22 +6091,31 @@ Resume tuple_immutable_runtime_bytes_joint[ghost_post]:
      rpt strip_tac >> irule immutable_prefix_interior_dead >>
      simp[] >> qexistsl_tac [`tf.t_mem`,`vi`] >> simp[]) >>
   rpt gen_tac >> strip_tac >>
+  `ghost_inv_at_mods D lo d ce cx st G tn s` by
+    (qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[ghost_inv_at_mods_def,ghost_inv_at_def] >> disch_then ACCEPT_TAC) >>
+  `dead_lo_ok_mods H D lo ce cx` by
+    (qpat_assum `dead_lo_ok _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[dead_lo_ok_mods_def,dead_lo_ok_def] >> disch_then ACCEPT_TAC) >>
+  `ghost_inv_at_mods D lo d ce cx fin Gf tf q` suffices_by
+    (pure_rewrite_tac[ghost_inv_at_mods_def,ghost_inv_at_def] >> disch_then ACCEPT_TAC) >>
+  `!i. ~(off <= i /\ i < off + type_memory_size dtv) /\ i IN tf.t_mem ==> i IN tn.t_mem` by
+    (rpt strip_tac >> qpat_assum `!x. ~(_ /\ _) ==> (_ IN tf.t_mem <=> _)`
+       (qspec_then `i` mp_tac) >> simp[]) >>
   qpat_assum `stmt_state_rel H ctx fn ce cx st s`
-    (mp_then Any mp_tac tuple_immutable_suffix_ghost_post) >>
-  disch_then (drule_at (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `expr_sim_inv _ _ _ _`)) >>
-  disch_then (drule_at (Pat `body_inv _ _ _ _`)) >>
+    (mp_then Any mp_tac tuple_immutable_suffix_ghost_post_mods) >>
+  disch_then (drule_at (Pat `ghost_inv_at_mods _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `contract_inv _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `expr_sim_inv_mods _ _ _ _ _`)) >>
   disch_then irule >>
+  qpat_x_assum `q.vs_memory = _` kall_tac >>
   qpat_x_assum `!x. x IN tf.t_mem <=> _` kall_tac >>
-  simp[] >> conj_tac
-  >- (qexistsl_tac [`id`,`off`,`dtv`,`dty`] >> gs[] >> metis_tac[]) >>
-  qexists_tac `sa` >> simp[]
+  asm_rewrite_tac[] >> conj_tac
+  >- (qexistsl_tac [`id`,`off`,`dtv`,`dty`] >> asm_rewrite_tac[]) >>
+  qexists_tac `sa` >> asm_rewrite_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise tuple_immutable_runtime_bytes_joint[local]
-*)
 
 Theorem tuple_immutable_head_outside_old_alloca[local]:
   allocas_from lo s /\ FLOOKUP s.vs_allocas aid = SOME (a,sz) /\
