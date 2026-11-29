@@ -9,7 +9,7 @@
 Theory bodyFullAugAssign
 Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_grammar]
   stateRelProj exprBodyPreProps[qualified,ignore_grammar]
-  bodyTypedTargetScope augAssignFullTargetRoutes augAssignFullEntryPre augAssignFullCodeStages
+  bodyTypedTargetScope augAssignFullTargetRoutes augAssignFullToplevelRoute augAssignFullEntryPre augAssignFullCodeStages
   augAssignFullBindStages augAssignFullSourceReplay augAssignFullRhsSaved
   augAssignFullLoad augAssignFullImmutableValidLoad augAssignFullImmutableCertificate
   augAssignFullStageFrames augAssignFullImmutableStageFrames augAssignFullWriteback
@@ -139,12 +139,6 @@ Proof
 QED
 
 (* A scalar top-level variable. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  suspend "use_ordinary"
-QED
-*)
 Theorem body_augassign_toplevel_word_full:
   !cx aty bop nsid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
@@ -186,7 +180,7 @@ Theorem body_augassign_toplevel_word_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty (TopLevelNameTarget nsid) bop e)))
       (eval_stmt cx (AugAssign aty (TopLevelNameTarget nsid) bop e)) es
 Proof
-  cheat
+  suspend "use_ordinary"
 QED
 
 (* A field of a struct local. *)
@@ -230,12 +224,6 @@ Proof
 QED
 
 (* A field of a storage struct. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  suspend "use_ordinary"
-QED
-*)
 Theorem body_augassign_attr_storage_full:
   !cx aty bop nsid fld e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
@@ -277,7 +265,7 @@ Theorem body_augassign_attr_storage_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)))
       (eval_stmt cx (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)) es
 Proof
-  cheat
+  suspend "use_ordinary"
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
@@ -2077,25 +2065,24 @@ QED
 
 Finalise body_augassign_local_full
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_augassign_toplevel_word_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
-  `FST nsid = NONE` by
-    (PairCases_on `nsid` >>
-     gvs[Once type_stmt_def, well_typed_target_def] >>
-     metis_tac[body_inv_toplevel_target_main, optionTheory.IS_SOME_EXISTS]) >>
-  drule_all (Q.INST [`bindings` |-> `bindings`] augassign_scalar_target_route) >>
-  disch_then strip_assume_tac >>
+  `~immutable_root cx (TopLevelNameTarget nsid)` by
+    fs[immutable_root_def, target_root_def] >>
+  `?pt. supported_target_info tops bindings (TopLevelNameTarget nsid) = SOME pt` by
+    (qpat_assum `supported_stmt _ _ _` mp_tac >>
+     simp[NoAsms, Once supported_stmt_def, supported_aug_target_def] >>
+     strip_tac
+     >- (irule supported_toplevel_target_info >> first_assum ACCEPT_TAC) >>
+     fs[optionTheory.IS_SOME_EXISTS]) >>
   irule augassign_ordinary_full >>
   qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
   qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  simp[] >> metis_tac[]
+  qexistsl_tac [`pt`,`mods`,`exps`] >>
+  gvs[] >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_augassign_toplevel_word_full
-*)
 
 Resume body_augassign_attr_local_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
@@ -2118,26 +2105,21 @@ QED
 
 Finalise body_augassign_attr_local_full
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_augassign_attr_storage_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
   `?pt. supported_target_info tops bindings
           (AttributeTarget (TopLevelNameTarget nsid) fld) = SOME pt` by
-    (irule bodyAugPlaceTargetTheory.aug_place_supported_stmt_target_info >>
-     qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
-     qpat_assum `body_inv _ _ _ _` (irule_at Any) >> simp[]) >>
+    gvs[GSYM optionTheory.IS_SOME_EXISTS, supported_stmt_def,
+        supported_target_def, supported_aug_target_def] >>
   `~immutable_root cx (AttributeTarget (TopLevelNameTarget nsid) fld)` by
-    metis_tac[bodyAugPlaceTargetTheory.aug_place_storage_field_root] >>
+    fs[immutable_root_def, target_root_def] >>
   irule augassign_ordinary_full >>
   qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
   qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  simp[] >> metis_tac[]
+  qexistsl_tac [`pt`, `mods`, `exps`] >> simp[] >> gvs[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_augassign_attr_storage_full
-*)
 
 (* SCRATCH MEASUREMENT: original continuation.
 Resume body_augassign_other_full[ordinary]:
