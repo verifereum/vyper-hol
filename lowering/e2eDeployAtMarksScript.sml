@@ -369,8 +369,8 @@ Theorem deploy_correct_at_tail[local]:
   creation_resource_starved es r es' \/
   deploy_result_rel
     (storage_trace_horizon
-       (deploy_storage_trace (SOME vs.vs_outcomes)
-          (gas_explicit marks vs.vs_gas_readings ++ tail) am txp tops))
+       (SND (load_contract_trace (SOME vs.vs_outcomes)
+          (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] [])))
     tops runtime_bc txp es r es'
     (load_contract (SOME vs.vs_outcomes)
        (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] [])
@@ -416,8 +416,8 @@ Proof
     mp_tac deploy_unit_exit_safe_runs >>
   impl_tac >- gvs[] >> strip_tac >>
   qabbrev_tac `H = storage_trace_horizon
-    (deploy_storage_trace (SOME vs.vs_outcomes)
-       (gas_explicit marks vs.vs_gas_readings ++ tail) am txp tops)` >>
+    (SND (load_contract_trace (SOME vs.vs_outcomes)
+       (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] []))` >>
   `w2n vs.vs_initial_fmp <= w2n vs.vs_fmp` by simp[] >>
   `raw_unit_memory_ok dunit.cu_context vs /\
    ptr_discipline (imm_len tops) dunit.cu_context vs /\

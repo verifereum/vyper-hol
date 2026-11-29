@@ -117,16 +117,16 @@ Theorem deploy_unit_exit_safe_runs:
       (!fuel. ptr_safe_blocks
          (deploy_dead
             (storage_trace_horizon
-               (deploy_storage_trace (SOME vs.vs_outcomes)
-                  (gas_explicit marks vs.vs_gas_readings ++ tail) am tx tops))
+               (SND (load_contract_trace (SOME vs.vs_outcomes)
+                  (gas_explicit marks vs.vs_gas_readings ++ tail) am tx [(NONE, tops)] [])))
             tops runtime_bc am tx)
          (imm_len tops) fuel unit.cu_context func [] FEMPTY entry_taint
          (vs with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                      vs_inst_idx := 0 |>)) /\
       deploy_venom_result_rel
         (storage_trace_horizon
-           (deploy_storage_trace (SOME vs.vs_outcomes)
-              (gas_explicit marks vs.vs_gas_readings ++ tail) am tx tops))
+           (SND (load_contract_trace (SOME vs.vs_outcomes)
+              (gas_explicit marks vs.vs_gas_readings ++ tail) am tx [(NONE, tops)] [])))
         tops runtime_bc tx
         (load_contract (SOME vs.vs_outcomes)
            (gas_explicit marks vs.vs_gas_readings ++ tail) am tx [(NONE, tops)] [])
@@ -142,9 +142,9 @@ Proof
     (qspec_then `tail` assume_tac) >> fs[] >>
   `load_contract (SOME vs.vs_outcomes) (gas_explicit marks vs.vs_gas_readings ++ tail)
      am tx [(NONE, tops)] [] = src /\
-   deploy_storage_trace (SOME vs.vs_outcomes)
-     (gas_explicit marks vs.vs_gas_readings ++ tail) am tx tops = obs` by
-    simp[load_contract_def, deploy_storage_trace_def] >>
+   SND (load_contract_trace (SOME vs.vs_outcomes)
+     (gas_explicit marks vs.vs_gas_readings ++ tail) am tx [(NONE, tops)] []) = obs` by
+    simp[load_contract_def] >>
   ntac 2 (pop_assum SUBST1_TAC) >>
   drule_all deploy_unit_exit_arm_runs >> strip_tac >>
   qexists_tac `fuel` >> simp[]
