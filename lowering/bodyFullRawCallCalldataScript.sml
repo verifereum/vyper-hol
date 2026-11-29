@@ -21,6 +21,9 @@ Ancestors
   vyperStorageFootprint exprSafeOperand stateRelProj loweringStateRelDefs allocaHistory
   finite_map pred_set arithmetic
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullPostsMods[qualified] bodySimFullMainWidenedScratch[qualified]
+  exprBodyPreProps bodyFullBopRestWordSource[qualified] bodySimStmtFacts[qualified]
+  typedMemoryCopy[qualified]
 Libs
   monadsyntax
 
@@ -1032,40 +1035,51 @@ QED
 Finalise raw_call_calldata_vv_full[local]
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  map_every qx_gen_tac [`cx`,`ann`,`flags`,`args`,`dflt`] >>
-  disch_tac >> simp[Once body_expr_full_ok_def] >>
-  map_every qx_gen_tac
-    [`DF`,`lo`,`dframe`,`PG`,`tops`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,
-     `cenv`,`env`,`ty`,`es`] >> strip_tac >>
-  reverse conj_asm2_tac
-  >- (qpat_assum `body_exprs_full_ok cx args` (fn args_ok =>
-      qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-      qpat_assum `shadow_body_inv tops ctx shadow_ctx` (fn shadow =>
-      qpat_assum `body_const_cells_agree [(NONE,tops)] cx env es` (fn cells =>
-      qpat_assum `expr_body_pre cenv cx env _ es` (fn pre =>
-        MATCH_ACCEPT_TAC (MATCH_MP raw_call_calldata_vv_full
-          (LIST_CONJ [args_ok,inv,shadow,cells,pre])))))))) >>
-  irule bodyFullOfVVTheory.expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all expr_body_pre_copy_ok >> simp[]) >>
-  drule expr_body_pre_type_evaluates >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists `x` >> simp[] >> rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (Call ann (RawCallCalldataTarget flags) args dflt)
-     (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem raw_call_calldata_expr_full_ok:
   !cx ty flags es v19.
     body_exprs_full_ok_mods mods exps cx es ==>
     body_expr_full_ok_mods mods exps cx (Call ty (RawCallCalldataTarget flags) es v19)
 Proof
-  cheat
+  map_every qx_gen_tac [`cx`,`ann`,`flags`,`args`,`dflt`] >> disch_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  map_every qx_gen_tac
+    [`DF`,`lo`,`dframe`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,
+     `cenv`,`env`,`ty`,`es`] >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
+  drule_all_then assume_tac raw_call_calldata_vv_full >>
+  conj_tac
+  >- (simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+      irule bodyFullOfVVTheory.expr_sim_full_of_vv >> simp[] >>
+      conj_tac
+      >- (rpt strip_tac >>
+          `type_memory_bytes cenv ann = type_memory_size rt` by
+            (irule typedMemoryCopyTheory.typed_copy_memory_size >>
+             qexists_tac `get_tenv cx` >> fs[vyperASTTheory.expr_type_def] >>
+             drule expr_body_pre_mods_inv >>
+             disch_then (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+             simp[] >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
+          `alloc_limits_expr cenv (Call ann (RawCallCalldataTarget flags) args dflt)` by
+            fs[expr_body_pre_mods_def] >>
+          drule alloc_limits_expr_type_alloc_ok >>
+          simp[vyperASTTheory.expr_type_def, allocLimitsTheory.type_alloc_ok_def]) >>
+      drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+      simp[optionTheory.IS_SOME_EXISTS, vyperASTTheory.expr_type_def] >> strip_tac >>
+      qexists_tac `x` >> simp[] >> rpt strip_tac >>
+      `env.type_defs = get_tenv cx` by
+        (drule expr_body_pre_mods_inv >>
+         disch_then (mp_tac o MATCH_MP expr_sim_inv_mods_env) >>
+         fs[vyperTypeInvariantsTheory.env_consistent_def,
+            vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+      `expr_body_pre_mods mods cenv cx env (Call ann (RawCallCalldataTarget flags) args dflt)
+        (es with gas_obs := gs)` by fs[expr_body_pre_mods_def] >>
+      `bind (eval_expr cx (Call ann (RawCallCalldataTarget flags) args dflt))
+         (read_result cx) (es with gas_obs := gs) = (INL v,ee)` by
+        simp[vyperStateTheory.bind_def] >>
+      drule_all (REWRITE_RULE [ETA_THM] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+      simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def,
+           vyperASTTheory.expr_type_def]) >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> simp[]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
