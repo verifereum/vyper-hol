@@ -405,20 +405,30 @@ Proof
   cheat
 QED
 
-(* Admitted: the joint twin of bodyPtrBop's bop_expr_ptr_ok. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+(* The joint twin of bodyPtrBop's bop_expr_ptr_ok. *)
+Theorem bop_expr_full_ok:
+  !cx ty bop es.
+    bop <> In /\ bop <> NotIn /\
+    (builtin_args_length_ok (Bop bop) (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
+    body_expr_full_ok_mods mods exps cx (Builtin ty (Bop bop) es)
 Proof
   rpt gen_tac >> strip_tac >>
-  ONCE_REWRITE_TAC [body_expr_full_ok_def] >> reverse conj_tac >- simp[] >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
-  drule expr_body_pre_bop_args >> strip_tac >> gvs[] >>
-  `body_exprs_full_ok cx [e1;e2]` by fs[builtin_args_length_ok_def] >>
-  drule expr_body_pre_bop >> strip_tac >>
+  `?e1 e2. es = [e1;e2]` by
+    (drule expr_body_pre_mods_well_typed >>
+     simp[well_typed_expr_def, well_typed_builtin_app_def] >> strip_tac >>
+     gvs[LENGTH_EQ_NUM_compute]) >>
+  gvs[] >>
+  `body_exprs_full_ok_mods mods exps cx [e1;e2]` by
+    fs[builtin_args_length_ok_def] >>
+  `well_typed_binop ty bop (expr_type e1) (expr_type e2)` by
+    (drule expr_body_pre_mods_well_typed >>
+     simp[well_typed_expr_def, well_typed_builtin_app_def]) >>
   `is_word_type ty` by
-    (qpat_assum `expr_body_pre _ _ _ (Builtin ty (Bop bop) [e1;e2]) _`
-       (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-     simp[expr_type_def, optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+    (`IS_SOME (evaluate_type (get_tenv cx) ty)` by
+       (drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+        simp[expr_type_def]) >>
      Cases_on `ty`
      >~ [`is_word_type (BaseT bt)`]
        >- (Cases_on `bt`
@@ -426,8 +436,7 @@ Proof
              >- (Cases_on `bd` >> Cases_on `bop` >>
                  gvs[well_typed_binop_def, is_numeric_type_def, is_int_type_def,
                      is_bool_type_def, is_flag_type_def, is_word_type_def,
-                     vyperValueTheory.evaluate_type_def,
-                     optionTheory.IF_EQUALS_OPTION]) >>
+                     evaluate_type_def, optionTheory.IF_EQUALS_OPTION]) >>
            Cases_on `bop` >>
            gvs[well_typed_binop_def, is_numeric_type_def, is_int_type_def,
                is_bool_type_def, is_flag_type_def, is_word_type_def]) >>
@@ -435,7 +444,10 @@ Proof
      gvs[well_typed_binop_def, is_numeric_type_def, is_int_type_def,
          is_bool_type_def, is_flag_type_def, is_word_type_def]) >>
   conj_asm1_tac
-  >- (Cases_on `(bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1)`
+  >- (simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+      `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+      pop_assum SUBST_ALL_TAC >>
+      Cases_on `(bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1)`
       >- (irule bop_bytestring_eqne_sim_full >> metis_tac[]) >>
       Cases_on `word_value_type (expr_type e1) /\ word_value_type (expr_type e2)`
       >- (irule bop_word_sim_full >> metis_tac[]) >>
@@ -444,18 +456,9 @@ Proof
                  ?m. expr_type e1 = BaseT (BytesT (Fixed m)))`
       >- (irule bop_bytes_eq_sim_full >> metis_tac[]) >>
       irule bop_rest_word_sim_full >> simp[] >> metis_tac[]) >>
-  match_mp_tac bodyFullExprGenericTheory.expr_vv_sim_stack_full >>
+  irule bodyFullWordStackModsTheory.expr_vv_sim_full_mods_of_word_stack >>
   simp[post_value_type_word, expr_type_def, compile_bop_stack] >>
   metis_tac[eval_expr_builtin_value]
-QED
-*)
-Theorem bop_expr_full_ok:
-  !cx ty bop es.
-    bop <> In /\ bop <> NotIn /\
-    (builtin_args_length_ok (Bop bop) (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
-    body_expr_full_ok_mods mods exps cx (Builtin ty (Bop bop) es)
-Proof
-  cheat
 QED
 
 (* Joint MakeArray execution and result ownership. *)
