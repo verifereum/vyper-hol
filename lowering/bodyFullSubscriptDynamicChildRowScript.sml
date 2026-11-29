@@ -9,20 +9,61 @@ Ancestors
   vyperPlaceResultTyping exprSimHypsDefs exprSimProps loweringPosts
   loweringStateRelDefs arithmetic words
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem subscript_dynamic_child_input:
+  expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
+  expr_type obj = ArrayT et (Dynamic cap) /\
+  eval_expr cx obj (es with gas_obs := gs1) =
+    (INL (PlaceR (MemoryPlace id path)),mid) /\
+  bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := gs2) =
+    (INL (IntV i),fin) /\
+  storage_trace_domain cx st0 fin.storage_trace /\
+  local_ptrs_reserved ce sa /\ local_ptrs_reserved ce sm /\
+  ghost_kept_at lo ce es sa G0 tn0 s0 Gm tnm /\
+  ghost_kept_at lo ce mid sm Gm tnm s Gi tni /\
+  (!H. valid_horizon cx st0 H fin.storage_trace ==>
+    stmt_state_rel H ctx fn ce cx es s0 /\
+    ghost_inv_at (DF H) lo d ce cx es G0 tn0 s0 /\
+    vv_post H ctx fn ce cx obj es sa sm s0 mid (PlaceR (MemoryPlace id path)) bvv s /\
+    expr_post H ctx fn ce cx idx mid sm sn s fin (IntV i) iop u /\
+    ghost_inv_at (DF H) lo d ce cx fin Gi tni u) /\
+  lookup_scopes id fin.scopes = SOME entry /\
+  runtime_place_typed cx fin (MemoryPlace id path) (ArrayTV tv (Dynamic cap)) /\
+  read_result cx (PlaceR (MemoryPlace id path)) fin = (INL (ArrayV (DynArrayV vs)),fin) /\
+  value_has_type (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
+  place_ptr_rel ce cx u (PlaceR (MemoryPlace id path)) a (SOME LocMemory)
+    (Type (ArrayT et (Dynamic cap))) /\
+  0 <= i /\ Num i < LENGTH vs ==>
+  ?v root ssz base rt k.
+    read_result cx (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV i)]))) fin =
+      (INL v,fin) /\ value_has_type tv v /\
+    (!m. mem_agree_outside tni.t_mem u.vs_memory m ==>
+      val_in_memory tv v (w2n a + 32 + Num i * type_memory_size tv) m) /\
+    FLOOKUP ce.ce_vars id = SOME (PtrVar (Var root) ssz) /\
+    lookup_var root u = SOME base /\
+    ce.ce_var_type id = SOME rt /\ evaluate_type (get_tenv cx) rt = SOME entry.type /\
+    mem_path_offset entry.type (path ++ [ValueSubscript (IntV i)]) = SOME (k,tv) /\
+    w2n a + 32 + Num i * type_memory_size tv = w2n base + k /\
+    k + type_memory_size tv <= ssz
 Proof
   strip_tac >>
   drule_all subscript_local_cut_returned_paths >> strip_tac >>
   qpat_x_assum `!cap etv vs i. _`
     (qspecl_then [`cap`, `tv`, `vs`, `i`] mp_tac) >> simp[] >> strip_tac >>
   `?events. entry_pop_trace initial events entry /\ entry_pop_trace_valid events` by
-    (qpat_assum `typed_scope_transition es fin` (strip_assume_tac o REWRITE_RULE [typed_scope_transition_def]) >>
+    (qpat_assum `typed_scope_transition es fin`
+       (strip_assume_tac o REWRITE_RULE [typed_scope_transition_def]) >>
      drule_all scope_pop_trace_lookup >> strip_tac >> gvs[] >>
      goal_assum (drule_at Any) >> irule entry_events_valid >> simp[]) >>
   drule entry_pop_trace_metadata >> strip_tac >>
-  `expr_sim_inv ce cx env es` by fs[expr_body_pre_def] >>
-  drule_all abi_args_local_type_coherent >> strip_tac >>
+  `?ty. ce.ce_var_type id = SOME ty /\ evaluate_type (get_tenv cx) ty = SOME initial.type` by
+    ((`expr_sim_inv_mods mods ce cx env es` by fs[expr_body_pre_mods_def] >>
+     qpat_x_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     qpat_x_assum `env_consistent env cx es`
+       (strip_assume_tac o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_scopes_consistent_def]) >>
+     `IS_SOME (FLOOKUP env.var_types id)` by (first_x_assum drule >> simp[]) >>
+     Cases_on `FLOOKUP env.var_types id` >> fs[] >> (metisTools.METIS_TAC []))) >>
   `well_formed_type_value initial.type /\ value_has_type initial.type initial.value /\
    value_has_type entry.type entry.value` by
     metis_tac[evaluate_type_well_formed_type_value, lookup_scopes_state_well_typed_value_has_type] >>
@@ -104,52 +145,19 @@ Proof
      qpat_assum `entry_pop_trace initial events entry` (irule_at Any) >>
      qpat_assum `lookup_var root u = SOME roww` (irule_at Any) >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  `w2n a + (Num i * type_memory_size tv + 32) = k + w2n roww` by
+  `w2n a + 32 + Num i * type_memory_size tv = w2n roww + k` by
     (qpat_assum `w2n a = w2n roww + j` SUBST1_TAC >>
-     simp[NoAsms, Abbr `k`]) >>
+     qunabbrev_tac `k` >> pure_rewrite_tac[ADD_ASSOC] >> REFL_TAC) >>
   qexistsl [`v`, `root`, `ssz`, `roww`, `ty`, `k`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+  qpat_assum `Abbrev (child = _)`
+    (pure_rewrite_tac o single o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
   >- (qpat_assum `!m. mem_agree_outside _ _ m ==> val_in_memory _ _ (w2n child_addr) m` mp_tac >>
-      qpat_assum `w2n child_addr = _` SUBST1_TAC >>
-      qpat_assum `w2n a + (_ + 32) = _` SUBST1_TAC >> simp[NoAsms]) >>
-  qpat_assum `entry.type = initial.type` SUBST1_TAC >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem subscript_dynamic_child_input:
-  expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
-  expr_type obj = ArrayT et (Dynamic cap) /\
-  eval_expr cx obj (es with gas_obs := gs1) =
-    (INL (PlaceR (MemoryPlace id path)),mid) /\
-  bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := gs2) =
-    (INL (IntV i),fin) /\
-  storage_trace_domain cx st0 fin.storage_trace /\
-  local_ptrs_reserved ce sa /\ local_ptrs_reserved ce sm /\
-  ghost_kept_at lo ce es sa G0 tn0 s0 Gm tnm /\
-  ghost_kept_at lo ce mid sm Gm tnm s Gi tni /\
-  (!H. valid_horizon cx st0 H fin.storage_trace ==>
-    stmt_state_rel H ctx fn ce cx es s0 /\
-    ghost_inv_at (DF H) lo d ce cx es G0 tn0 s0 /\
-    vv_post H ctx fn ce cx obj es sa sm s0 mid (PlaceR (MemoryPlace id path)) bvv s /\
-    expr_post H ctx fn ce cx idx mid sm sn s fin (IntV i) iop u /\
-    ghost_inv_at (DF H) lo d ce cx fin Gi tni u) /\
-  lookup_scopes id fin.scopes = SOME entry /\
-  runtime_place_typed cx fin (MemoryPlace id path) (ArrayTV tv (Dynamic cap)) /\
-  read_result cx (PlaceR (MemoryPlace id path)) fin = (INL (ArrayV (DynArrayV vs)),fin) /\
-  value_has_type (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
-  place_ptr_rel ce cx u (PlaceR (MemoryPlace id path)) a (SOME LocMemory)
-    (Type (ArrayT et (Dynamic cap))) /\
-  0 <= i /\ Num i < LENGTH vs ==>
-  ?v root ssz base rt k.
-    read_result cx (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV i)]))) fin =
-      (INL v,fin) /\ value_has_type tv v /\
-    (!m. mem_agree_outside tni.t_mem u.vs_memory m ==>
-      val_in_memory tv v (w2n a + 32 + Num i * type_memory_size tv) m) /\
-    FLOOKUP ce.ce_vars id = SOME (PtrVar (Var root) ssz) /\
-    lookup_var root u = SOME base /\
-    ce.ce_var_type id = SOME rt /\ evaluate_type (get_tenv cx) rt = SOME entry.type /\
-    mem_path_offset entry.type (path ++ [ValueSubscript (IntV i)]) = SOME (k,tv) /\
-    w2n a + 32 + Num i * type_memory_size tv = w2n base + k /\
-    k + type_memory_size tv <= ssz
-Proof
-  cheat
+      qpat_assum `w2n child_addr = _` (pure_rewrite_tac o single) >>
+      qpat_assum `w2n a + 32 + _ = _` mp_tac >> simp[NoAsms])
+  >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC
+  >- (qpat_assum `entry.type = initial.type` SUBST1_TAC >> first_assum ACCEPT_TAC)
+  >- first_assum ACCEPT_TAC
+  >- (qpat_assum `w2n a + 32 + _ = _` mp_tac >> simp[NoAsms]) >>
+  first_assum ACCEPT_TAC
 QED
