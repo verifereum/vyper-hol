@@ -4,18 +4,10 @@ Ancestors
   bodyFullBuiltinEnvReads bodyFullBuiltinEnvPrevHash
   bodyFullExprGeneric bodyFullPreds bodySimFull exprSimHypsDefs exprLowering
   vyperTypeBuiltins vyperTypeSystem vyperAST list
-  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprBodyPreProps
 
 val _ = Parse.hide "body";
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[expr_body_pre_def, cj 9 well_typed_expr_def] >>
-  drule well_typed_builtin_app_length >> simp[]
-QED
-*)
 Theorem env_family_bad_arity_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
     (bt = Len \/ bt = CalldataLen \/ (?i. bt = Env i /\ i <> MsgGas) \/
@@ -33,7 +25,10 @@ Theorem env_family_bad_arity_sim_full:
     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule expr_body_pre_mods_well_typed >>
+  simp[cj 9 well_typed_expr_def] >> strip_tac >>
+  drule well_typed_builtin_app_length >> simp[]
 QED
 
 Theorem env_item_sim_full:

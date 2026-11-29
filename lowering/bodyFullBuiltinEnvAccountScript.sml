@@ -8,32 +8,6 @@ Ancestors
   vyperAST list
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> gvs[] >>
-  `i <> Code` by
-    (gvs[expr_body_pre_def, alloc_limits_expr_def]) >>
-  `?e. args = [e] /\ a = account_item_type i /\
-       expr_type e = BaseT AddressT` by
-    (gvs[expr_body_pre_def, cj 9 well_typed_expr_def, well_typed_builtin_app_def] >>
-     Cases_on `args` >> gvs[] >> rename1 `h::t` >> Cases_on `t` >> gvs[]) >>
-  gvs[] >>
-  conj_asm1_tac
-  >- (irule account_full_from_suffix >>
-      conj_tac
-      >- (rpt gen_tac >> strip_tac >>
-          `ctx_has_dalloca ctx' ==> allocas_below_fmp s` by simp[] >>
-          drule_all account_suffix_full_run >>
-          disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
-          qexistsl_tac [`t`, `G'`, `tn'`] >> simp[]) >>
-      metis_tac[]) >>
-  irule expr_vv_sim_stack_full >>
-  simp[expr_type_def, account_item_type_word, compile_acc_stack] >>
-  rpt strip_tac >> irule exprLoweringPropsTheory.eval_expr_builtin_value >>
-  goal_assum (drule_at Any)
-QED
-*)
 Theorem account_builtin_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
     (?i. bt = Acc i) /\
@@ -52,5 +26,26 @@ Theorem account_builtin_sim_full:
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `i <> Code` by
+    fs[expr_body_pre_mods_def, alloc_limits_expr_def] >>
+  `?e. args = [e] /\ a = account_item_type i /\
+       expr_type e = BaseT AddressT` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[cj 9 well_typed_expr_def, well_typed_builtin_app_def] >>
+     Cases_on `args` >> simp[] >> rename1 `h::t` >> Cases_on `t` >> simp[]) >>
+  gvs[] >>
+  conj_asm1_tac
+  >- (irule account_full_from_suffix >>
+      conj_tac
+      >- (rpt gen_tac >> strip_tac >>
+          `ctx_has_dalloca ctx' ==> allocas_below_fmp s` by simp[] >>
+          drule_all account_suffix_full_run >>
+          disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
+          qexistsl_tac [`t`, `G'`, `tn'`] >> simp[]) >>
+      metis_tac[]) >>
+  irule expr_vv_sim_stack_full >>
+  simp[expr_type_def, account_item_type_word, compile_acc_stack] >>
+  rpt strip_tac >> irule exprLoweringPropsTheory.eval_expr_builtin_value >>
+  goal_assum (drule_at Any)
 QED
