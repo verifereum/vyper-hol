@@ -61,7 +61,7 @@ Ancestors bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_gra
   exprSimAbiDecodeEntryTyping[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
-  targetIndexPreProjection[qualified]
+  targetIndexPreProjection[qualified] tuplePlaceBorrowMods[qualified]
 
 
 val _ = Parse.hide "body";
@@ -5608,7 +5608,8 @@ Proof
   `lookup_var src r = SOME a /\ ptr_covers Gr tr src r capacity` by
     (qpat_assum `!p. p <> cv ==> _` (qspec_then `src` mp_tac) >>
      gvs[ptr_covers_def, Excl "isPREFIX"]) >>
-  drule_at (Pat `isPREFIX (mk_inst _ MUL _ _ :: _) _`) tuple_runtime_loop_suffix >>
+  qpat_assum `isPREFIX (mk_inst _ MUL _ _ :: _) _`
+    (mp_then (Pos (el 4)) mp_tac tuple_runtime_loop_suffix) >>
   suspend "apply_suffix"
 QED
 
@@ -18559,20 +18560,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-    `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
-    match_mp_tac body_assign_tuple_nested_immutable_conditional >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  rpt strip_tac >>
-  `locals_kept cenv src mid u t` by fs[bodyFullTargetDefsTheory.imm_target_post_def] >>
-  drule_all (SRULE [valueEncodingTheory.type_memory_size_def]
-    tuplePlaceBorrowTheory.tuple_borrow_locals_kept) >> simp[]
-QED
-*)
 Theorem body_assign_tuple_nested_immutable_full:
   !cx gs e DF lo d PG src tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
@@ -18610,5 +18597,16 @@ Theorem body_assign_tuple_nested_immutable_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+    `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
+    match_mp_tac body_assign_tuple_nested_immutable_conditional >>
+  rpt conj_tac >> asm_rewrite_tac [] >> rpt strip_tac >>
+  qhdtm_assum `bodyFullTargetDefs$imm_target_post`
+    (map_every assume_tac o CONJUNCTS o
+     REWRITE_RULE [bodyFullTargetDefsTheory.imm_target_post_def]) >>
+  drule_all (SRULE [valueEncodingTheory.type_memory_size_def]
+    tuplePlaceBorrowModsTheory.tuple_borrow_locals_kept_mods) >> simp[]
 QED
