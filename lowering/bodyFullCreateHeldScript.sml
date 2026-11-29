@@ -14123,45 +14123,6 @@ Finalise raw_create_encoded_args_cut
 
 (* The first bytecode read always uses the registered snapshot, even if
    the child was already represented by a pointer into ordinary memory. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `gas_admissible (eval_expr cx code) expr_vv_res_ok es` by
-    metis_tac[expr_body_pre_gas_admissible,exprSimMemorySourceTheory.forced_expr_admissible_raw] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type code) code es` by
-    (qpat_assum `body_expr_full_ok cx code` mp_tac >>
-     rewrite_tac[Once body_expr_full_ok_def] >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
-  disch_then (qspecl_then [`st0`,`sa`,`a`,`sh`,`sha`,`vv`,`s`,`G`,`tn`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-  rewrite_tac[bind_assoc] >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ (eval_expr cx code) _ childQ childR` >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all_path >> rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_result >>
-      qexistsl [`mid`,`t`,`v`] >> gvs[ignore_bind_def,bind_assoc])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_result >> simp[])
-  >~ [`storage_trace_frame (eval_expr _ _)`]
-  >- simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame]
-  >- (gen_tac >> BETA_TAC >> irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
-      simp[vyperStorageTraceTheory.storage_trace_frame_read_result]) >>
-  qexists `\H res ee G1 tn1 t. childQ H res ee G1 tn1 t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
-  reverse conj_tac
-  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ childQ childR` (irule_at Any) >>
-      simp[NoAsms,Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >>
-      simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
-      ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type] >>
-      simp[]) >>
-  qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`t`] >>
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >> disj1_tac >>
-  suspend "child_read"
-QED
-*)
 Theorem raw_create_bytecode_cut:
   body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx cenv cx /\
@@ -14226,12 +14187,51 @@ Theorem raw_create_bytecode_cut:
     (\H res ef gt r. expr_exit res r /\ halt_exit H cx ef res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `gas_admissible (eval_expr cx code) expr_vv_res_ok es` by
+    (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
+     drule_then ACCEPT_TAC linkedExprReadAdmissibleTheory.linked_expr_read_admissible) >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type code) code es` by
+    (drule_all_then (fn th => rewrite_tac[GSYM th])
+       bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     qpat_assum `body_expr_full_ok_mods mods exps cx code`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es. _ ==> _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,
+         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`expr_type code`,`es`] mp_tac) >> simp[]) >>
+  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[bodySimFullTheory.expr_vv_sim_full_def] >>
+  disch_then (qspecl_then [`st0`,`sa`,`a`,`sh`,`sha`,`vv`,`s`,`G`,`tn`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  rewrite_tac[bind_assoc] >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_expr cx code) _ childQ childR` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
+      qexistsl [`mid`,`t`,`v`] >> gvs[ignore_bind_def,bind_assoc])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[])
+  >~ [`storage_trace_frame (eval_expr _ _)`]
+  >- simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame]
+  >- (gen_tac >> BETA_TAC >> irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
+      simp[vyperStorageTraceTheory.storage_trace_frame_read_result]) >>
+  qexists `\H res ee G1 tn1 t. childQ H res ee G1 tn1 t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
+  reverse conj_tac
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` (irule_at Any) >>
+      simp[NoAsms,Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >>
+      simp[exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def] >>
+      ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:value``] stmtSimPropsTheory.expr_exit_INR_type] >>
+      simp[]) >>
+  qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`t`] >>
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >> disj1_tac >>
+  suspend "child_read"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[child_read]:
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr cx code) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_expr cx code) _ _ _` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     qpat_assum `storage_trace_domain cx st0 ee.storage_trace`
       (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def]) >>
@@ -14245,39 +14245,45 @@ Resume raw_create_bytecode_cut[child_read]:
   `!tail. read_result cx raw (ee with gas_obs := tail) = (INL v,ee with gas_obs := tail)` by
     (drule_then ACCEPT_TAC exprSimMemorySourceTheory.read_result_gas_obs) >>
   qexists `raw` >> simp[] >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_lands >> BETA_TAC >> rpt conj_tac
-  >- first_assum ACCEPT_TAC
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-      qexistsl [`mid`,`t'`,`v'`] >> BETA_TAC >>
-      rpt conj_tac >> first_assum ACCEPT_TAC)
+  irule (gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all
+    |> Q.INST [`Q1` |-> `\H r e g ta u. r = INL v /\ e = ee /\ g = G1 /\ ta = tn1 /\ u = t`]) >>
+  rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (read_result _ _)`]
   >- simp[vyperStorageTraceTheory.storage_trace_frame_read_result]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[]) >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_pure >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`G1`,`ee`,`INL v`,`t`,`tn1`] >>
-  simp[cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules,evaluation_state_component_equality] >>
-  gen_tac >> disch_then kall_tac >> suspend "snapshot_inputs"
+  >~ [`!v. storage_trace_frame (next v)`]
+  >- first_assum ACCEPT_TAC >>
+  qexistsl [`G1`,`ee`,`t`,`tn1`,`v`] >> reverse conj_tac
+  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
+      reverse conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`G1`,`ee`,`INL v`,`t`,`tn1`] >>
+      simp[cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules,evaluation_state_component_equality]) >>
+  BETA_TAC >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!H. valid_horizon _ _ H _ ==> _ = INL v /\ _`
+    (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+  (impl_tac >- fs[storage_trace_domain_def]) >>
+  disch_then (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  disj1_tac >> qexists `v` >> simp[NoAsms] >>
+  suspend "snapshot_inputs"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[snapshot_inputs]:
   `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
-  asm_rewrite_tac[] >>
   `!tail. bind (eval_expr cx code) (read_result cx)
       (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
        (INL v,ee with gas_obs := tail)` by (gen_tac >> simp[Once bind_def]) >>
-  `expr_body_pre cenv cx env code (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ [])` by
-    simp[] >>
+  `body_const_cells_agree mods cx env ee` by
+    drule_all_then ACCEPT_TAC create_operand_const_cells_replay >>
+  `expr_body_pre_mods mods cenv cx env code
+      (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ [])` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
   qpat_assum `ee with gas_obs := [] = ee` (fn eq =>
     qpat_assum `!tail. monad_bind (eval_expr cx code) _ _ = _`
       (qspec_then `[]` (assume_tac o REWRITE_RULE [eq]))) >>
-  `body_const_cells_agree [(NONE,tops)] cx env ee` by
-    (irule body_const_cells_agree_expr_read >>
-     qexistsl [`code`, `INL v`, `es with gas_obs := gas_explicit marks s.vs_gas_readings ++ []`] >>
-     qpat_assum `expr_body_pre cenv cx env code es`
-       (strip_assume_tac o MATCH_MP expr_body_pre_static_facts) >> simp[]) >>
   drule_all (REWRITE_RULE [exprSimPropsTheory.vv_post_initial_gas]
     (Q.INST [`es` |-> `es with gas_obs := gas_explicit marks s.vs_gas_readings ++ []`,
              `s` |-> `t`, `s0` |-> `s`] raw_create_bytecode_physical_input)) >>
@@ -14291,6 +14297,13 @@ Resume raw_create_bytecode_cut[snapshot_inputs]:
      conj_tac >- first_assum ACCEPT_TAC >> EVAL_TAC) >>
   `post_value_type cenv code = expr_type code` by
     simp[loweringPostsTheory.post_value_type_bytestring,is_bytestring_type_def] >>
+  `evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic bound))) =
+     SOME (BaseTV (BytesT (Dynamic bound))) /\
+   evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic k))) =
+     SOME (BaseTV (BytesT (Dynamic k)))` by
+    (`~is_word_type (expr_type code)` by simp[is_word_type_def] >>
+     drule_all bodyCopyReadPhysicalTypeModsTheory.copy_read_physical_type_mods >>
+     strip_tac >> fs[] >> metis_tac[abiValueEncodingTheory.evaluate_type_base_result]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     valid_horizon cx st0 H es.storage_trace` by
     (gen_tac >> disch_tac >>
@@ -14315,9 +14328,7 @@ Resume raw_create_bytecode_cut[snapshot_inputs]:
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   suspend "child_facts"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[child_facts]:
   qpat_x_assum `MAP FDOM (es with gas_obs := _).scopes = MAP FDOM ee.scopes`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
@@ -14337,8 +14348,6 @@ Resume raw_create_bytecode_cut[child_facts]:
      simp[]) >>
   `!x. vv_operand vv = Var x ==> not_fresh_at a x` by
     metis_tac[cj 1 exprOperandVarTheory.compiler_compile_var] >>
-  `!l. vv_operand vv <> Label l` by
-    (drule_all assignPlaceOperandFactsTheory.assign_place_operand_not_label >> simp[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ee t /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t` by
@@ -14374,9 +14383,7 @@ Resume raw_create_bytecode_cut[child_facts]:
         (t,G1,tn1) [] (OK u,Gu,tu))` by suspend "select_copy" >>
   suspend "header"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[select_copy]:
   Cases_on `vv_location vv = NONE \/ vv_location vv = SOME LocMemory`
   >- suspend "copy_memory" >>
@@ -14384,9 +14391,7 @@ Resume raw_create_bytecode_cut[select_copy]:
   >- suspend "copy_slot" >>
   suspend "copy_code"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[copy_memory]:
   qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace` >>
   `vv_post H0 ctx func cenv cx code es sa a s ee (Value (BytesV bs)) vv t` by
@@ -14406,12 +14411,6 @@ Resume raw_create_bytecode_cut[copy_memory]:
          first_assum ACCEPT_TAC)
      >- (qpat_assum `ptr_vv_ok _ _ _ _ _ _ _ _` (mp_tac o REWRITE_RULE [ptr_vv_ok_def]) >>
          qpat_assum `expr_type code = _` (fn th => simp[th,ptr_val_ok_def,is_word_type_def]))) >>
-  `evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic bound))) =
-      SOME (BaseTV (BytesT (Dynamic bound)))` by
-    (drule exprSimHypsTheory.expr_body_pre_type_evaluates >>
-     qpat_assum `expr_type code = _` (fn th => pure_rewrite_tac[th]) >>
-     Cases_on `evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic bound)))` >>
-     simp[] >> metis_tac[abiValueEncodingTheory.evaluate_type_base_result]) >>
   qpat_assum `post_value_type cenv code = expr_type code` (fn post_eq =>
     qpat_assum `expr_type code = _` (fn ann_eq =>
       qpat_assum `expr_post H0 ctx func cenv cx code es sa a s ee _ _ t`
@@ -14430,9 +14429,7 @@ Resume raw_create_bytecode_cut[copy_memory]:
   simp[wordsTheory.n2w_w2n,wordsTheory.w2n_lt] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[copy_slot]:
   qpat_x_assum `?tr. vv_location vv = SOME (slot_loc tr)` (qx_choose_then `tr` assume_tac) >>
   Cases_on `vv` >>
@@ -14472,9 +14469,7 @@ Resume raw_create_bytecode_cut[copy_slot]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   simp[read_result_def,return_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[copy_code]:
   `vv_location vv = SOME LocCode` by
     (qpat_assum `~(?tr. vv_location vv = SOME (slot_loc tr))` mp_tac >>
@@ -14514,11 +14509,6 @@ Resume raw_create_bytecode_cut[copy_code]:
      simp[exprSimCopyTheory.copy_old_operand_def]) >>
   `op_taint tn1 p.ptr_operand = {} /\ op_prov G1 p.ptr_operand = NONE` by
     (qpat_assum `ptr_vv_ok _ _ raw _ _ _ _ _` (mp_tac o REWRITE_RULE [ptr_vv_ok_def]) >> simp[]) >>
-  `evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic k))) =
-      SOME (BaseTV (BytesT (Dynamic k)))` by
-    (drule exprSimHypsTheory.expr_body_pre_lowered_evaluates >>
-     qpat_assum `lowered_value_type cenv code = _` (fn th => pure_rewrite_tac[th]) >>
-     strip_tac >> metis_tac[abiValueEncodingTheory.evaluate_type_base_result]) >>
   `post_value_type cenv code = BaseT (BytesT (Dynamic k))` by
     (qpat_assum `tag = post_value_type cenv code` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   `(cenv.ce_is_ctor ==> w2n src + cap <= lo /\
@@ -14554,9 +14544,7 @@ Resume raw_create_bytecode_cut[copy_code]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl [`k`,`p`,`src`,`tag`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[header]:
   qpat_x_assum `snap = Var owner` SUBST_ALL_TAC >>
   `ptr_covers Gu tu owner u (32 + LENGTH bs)` by
@@ -14631,9 +14619,7 @@ Resume raw_create_bytecode_cut[header]:
        ACCEPT_TAC (REWRITE_RULE[allocas_below_fmp_def] th))) >>
   suspend "header_paths"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[header_paths]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -14670,12 +14656,10 @@ Resume raw_create_bytecode_cut[header_paths]:
      qpat_assum `!H. _ ==> valid_horizon cx st0 H es.storage_trace /\ stmt_state_rel H ctx func cenv cx ee z /\ _`
        (drule_then strip_assume_tac) >>
      qpat_assum `gas_origin_ptr_path _ (s,G,tn) marks (OK z,Gz,tz)` (irule_at Any) >>
-     qexists `fn` >> simp[] >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi]) >>
+     qexists `fn` >> simp[] >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods]) >>
   suspend "header_cont"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_create_bytecode_cut[header_cont]:
   `LENGTH bs <= bytelike_type_bound (lowered_value_type cenv code)` by
     simp[vyperTypeSystemTheory.bytelike_type_bound_def,bound_length_def] >>
@@ -14694,29 +14678,29 @@ Resume raw_create_bytecode_cut[header_cont]:
     (qpat_assum `data = Var src` SUBST_ALL_TAC >>
      qpat_assum `eval_operand (Var src) z = SOME _`
        (ACCEPT_TAC o REWRITE_RULE[eval_operand_def])) >>
-  irule gasOutcomeFullGuardedTheory.gas_outcome_full_zero_prefix_guarded >>
+  `!x. len = Var x ==> not_fresh_at sb x` by simp[operand_11] >>
+  `FLOOKUP z.vs_allocas site.inst_id = SOME (pbase,cap)` by
+    (qpat_assum `z.vs_allocas = u.vs_allocas` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  `!l. len <> Label l` by simp[operand_11] >>
+  irule bodyAugGuardedPrefixModsTheory.augassign_zero_prefix_guarded_mods >>
   conj_tac >- (qpat_assum `!v. storage_trace_frame (next v)` (irule)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`Gz`,`z`,`tz`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!bs ee z Gz tz marks src owner pbase cap site. _ ==> gas_outcome_full _ _ _ _ (next (BytesV bs)) _ _ _`
+  qpat_assum `!bs ee z Gz tz marks src owner pbase cap site. _ ==> gas_outcome_full_mods _ _ _ _ (next (BytesV bs)) _ _ _`
     irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- simp[operand_11]
-  >- simp[operand_11]
-  >- (qexists `marks` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qexistsl [`cap`,`owner`,`pbase`,`site`,`src`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qpat_assum `z.vs_alloca_next = u.vs_alloca_next` SUBST1_TAC >> first_assum ACCEPT_TAC)
-  >- (pure_rewrite_tac[memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>
-      first_assum ACCEPT_TAC) >>
-  qpat_assum `z.vs_allocas = u.vs_allocas` SUBST1_TAC >> first_assum ACCEPT_TAC
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- (qexists `marks` >> rpt conj_tac >> first_assum ACCEPT_TAC)
+  >> FIRST [first_assum ACCEPT_TAC,
+       qexistsl [`cap`,`owner`,`pbase`,`site`,`src`] >>
+       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+         simp[memoryReadPropsTheory.read_memory_eq_mem_bytes_at]]]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise raw_create_bytecode_cut
-*)
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
