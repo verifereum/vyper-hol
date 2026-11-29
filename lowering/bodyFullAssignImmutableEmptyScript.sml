@@ -16,6 +16,7 @@ Ancestors
   exprSimHypsDefs vyperContext finite_map
   bodyInvSplit[qualified] bodyGhostWindowPrefix placeMemoryProtectedFrame
   bodyFullShadowBodyInv immutableRegionDeadProps
+  immutableRegionTypingProps[qualified] immutableRootLinkedPost[qualified]
 
 
 Theorem num_of_bytes_mono[local]:
@@ -205,43 +206,8 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `val_in_memory itv iv off s.vs_memory` by
-    (qpat_assum `stmt_state_rel _ _ _ _ _ es s`
-       (mp_tac o MATCH_MP state_rel_immutables_rel o MATCH_MP stmt_state_rel_state_rel) >>
-     simp[immutables_rel_def] >> metis_tac[]) >>
-  `state_well_typed es` by fs[expr_sim_inv_def] >>
-  drule_all state_well_typed_immutables_ALOOKUP >> strip_tac >>
-  drule_all imms_well_typed_get_source_immutables >> strip_tac >>
-  `mem_word_at (off+k) q.vs_memory = 0w` by simp[mstore_mem_word_at_same] >>
-  drule_all immutable_assign_empty_representation >> strip_tac >>
-  `value_has_type ptv (default_value ptv)` by
-    metis_tac[default_value_well_typed,evaluate_type_well_formed_type_value] >>
-  drule_all mem_path_offset_sound >> strip_tac >>
-  `!b n. off <= b /\ b+n <= off+type_memory_size itv /\
-      (b+n <= off+k \/ off+k+type_memory_size ptv <= b) ==>
-      mem_bytes_at b n q.vs_memory = mem_bytes_at b n s.vs_memory` by
-    (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
-  drule_all immutable_value_bytes_rel_replace_path >> strip_tac >>
-  `LENGTH s.vs_memory <= LENGTH q.vs_memory` by simp[LENGTH_mstore_eq] >>
-  `!a n. regions_disjoint a n off (type_memory_size itv) ==>
-      mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
-    (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >>
-     fs[regions_disjoint_def] >> decide_tac) >>
-  irule immutable_store_stmt_state_rel >>
-  qpat_assum `immutable_section_layout_mods _ _`
-    (fn layout => qpat_assum `ce.ce_is_ctor`
-      (fn ctor => REWRITE_TAC [layout,ctor])) >>
-  qexistsl_tac [`env`,`es`,`id`,`off`,`s`,`sa`,`ce.ce_module`,`itv`,`root_ty`,`new`] >>
-  qpat_x_assum `q.vs_memory = _` kall_tac >>
-  simp[]
-QED
-*)
 Theorem immutable_empty_path_store_restore:
-  bodyInvSplit$immutable_section_layout_mods ce.ce_modules ce /\
+  contract_inv mods exps ctx ce cx /\
   stmt_state_rel H ctx func ce cx es s /\ expr_sim_inv_mods mods ce cx env es /\
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
   FLOOKUP env.bare_globals (owner,id) = SOME root_ty /\
@@ -260,5 +226,40 @@ Theorem immutable_empty_path_store_restore:
   (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s) ==>
   stmt_state_rel H ctx func ce cx ee q
 Proof
-  cheat
+  strip_tac >>
+  `?bytes. bodyInvSplit$immutable_region_mods mods owner id off bytes` by
+    (drule_then (mp_tac o REWRITE_RULE [bodyInvSplitTheory.immutable_section_layout_mods_def])
+       bodyInvSplitTheory.contract_inv_immutable_section_layout >> metis_tac[]) >>
+  drule_all_then strip_assume_tac immutableRegionTypingPropsTheory.immutable_region_mods_type >>
+  `ce.ce_module_var_type (owner,id) = SOME root_ty` by metis_tac[optionTheory.SOME_11] >>
+  `?ts. ALOOKUP ce.ce_modules owner = SOME ts` by metis_tac[contract_inv_cenv_modules] >>
+  `immutables_rel ce cx.txn.target owner ce.ce_is_ctor es s` by
+    (drule_then (strip_assume_tac o REWRITE_RULE [state_rel_def]) stmt_state_rel_state_rel >>
+     first_assum (drule_then ACCEPT_TAC)) >>
+  `val_in_memory itv iv off s.vs_memory` by
+    (qpat_assum `immutables_rel _ _ owner _ es s`
+       (mp_tac o Q.SPECL [`id`,`itv`,`iv`,`off`] o BETA_RULE o
+        REWRITE_RULE [immutables_rel_def, LET_THM]) >> simp[]) >>
+  `state_well_typed es` by fs[expr_sim_inv_mods_def] >>
+  drule_all state_well_typed_immutables_ALOOKUP >> strip_tac >>
+  drule_all imms_well_typed_get_source_immutables >> strip_tac >>
+  `mem_word_at (off+k) q.vs_memory = 0w` by simp[mstore_mem_word_at_same] >>
+  drule_all immutable_assign_empty_representation >> strip_tac >>
+  `value_has_type ptv (default_value ptv)` by
+    metis_tac[default_value_well_typed,evaluate_type_well_formed_type_value] >>
+  drule_all mem_path_offset_sound >> strip_tac >>
+  `!b n. off <= b /\ b+n <= off+type_memory_size itv /\
+      (b+n <= off+k \/ off+k+type_memory_size ptv <= b) ==>
+      mem_bytes_at b n q.vs_memory = mem_bytes_at b n s.vs_memory` by
+    (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
+  drule_all immutable_value_bytes_rel_replace_path >> strip_tac >>
+  `LENGTH s.vs_memory <= LENGTH q.vs_memory` by simp[LENGTH_mstore_eq] >>
+  `!a n. regions_disjoint a n off (type_memory_size itv) ==>
+      mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
+    (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >>
+     fs[regions_disjoint_def] >> decide_tac) >>
+  irule immutableRootLinkedPostTheory.immutable_root_linked_state >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`env`,`es`,`exps`,`id`,`mods`,`off`,`owner`,`s`,`sa`,`itv`,`root_ty`,`new`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
