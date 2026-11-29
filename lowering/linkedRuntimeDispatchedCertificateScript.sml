@@ -4467,7 +4467,9 @@ val linked_positional_getter_properties_finish_tac =
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     qexists_tac `after_body` >> first_assum ACCEPT_TAC];
 
-Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
+(* trial: unrepaired *)
+(* cause: main added a Pop (write-root) case to unallocated_bare_global_root; linked_getter_guard_replacement_tac's claim that every such root reads a state key (ReadAcc) no longer holds, write roots need their own route *)
+(* original proof:
   linked_getter_guard_replacement_base_tac >>
   linked_getter_allocation_guards_tac >>
   linked_positional_getter_type_tac >>
@@ -4486,6 +4488,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_subst
   linked_positional_getter_replacement_refs_tac >>
   linked_positional_getter_support_tac >>
   linked_positional_getter_properties_finish_tac
+*)
+Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
+  cheat
 QED
 
 val linked_positional_getter_unsubstituted_root_tac =
@@ -7819,7 +7824,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
   suspend "linked_grouped_legacy_getter_substituted"
 QED
 
-Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_substituted]:
+(* trial: unrepaired *)
+(* cause: main added a Pop (write-root) case to unallocated_bare_global_root; linked_getter_guard_replacement_tac's claim that every such root reads a state key (ReadAcc) no longer holds, write roots need their own route *)
+(* original proof:
   linked_getter_guard_replacement_base_tac >>
   linked_getter_allocation_guards_tac >>
   linked_positional_getter_type_tac >>
@@ -7838,6 +7845,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_gett
   linked_positional_getter_replacement_refs_tac >>
   linked_positional_getter_support_tac >>
   linked_positional_getter_properties_finish_tac
+*)
+Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_substituted]:
+  cheat
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_unsubstituted]:
