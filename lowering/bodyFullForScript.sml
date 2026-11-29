@@ -21,14 +21,6 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `it`
-  >- suspend "array"
-  >- suspend "range"
-QED
-*)
 Theorem compile_for_frag_full:
   !cx id typ it n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -70,26 +62,32 @@ Theorem compile_for_frag_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ it n body)))
       (eval_stmt cx (For id typ it n body)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `it`
+  >- suspend "array"
+  >> suspend "range"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_frag_full[range]:
-  rename1 `For id typ (Range a b) n body` >>
-  qspecl_then
-    [`cx`,`id`,`typ`,`a`,`b`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
-     `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-     `lctx`,`RetQ`,`es`] (MATCH_MP_TAC)
-    bodyFullForRangeTheory.compile_for_range_frag_full >>
+  irule bodyFullForRangeTheory.compile_for_range_frag_full >>
+  conj_tac >- (simp[] >> MATCH_ACCEPT_TAC (SRULE [] for_full_exit_scopes_gas_obs)) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
+      disch_then (qspec_then `[(NONE,[])]` mp_tac) >>
+      rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+      disch_then (mp_then (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+        mp_tac for_body_cleanup_full) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+      disch_then (irule o MATCH_MP bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules)) >>
   conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_full_frame_compose) >>
   conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_full_frame_pop) >>
-  conj_tac >- ACCEPT_TAC for_body_cleanup_full >>
-  conj_tac >- (simp[] >> MATCH_ACCEPT_TAC (SRULE [] for_full_exit_scopes_gas_obs)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_frag_full[array]:
   rename1 `For id typ (Array e) n body` >>
   Cases_on `?bd src name ts tr slot.
@@ -97,22 +95,21 @@ Resume compile_for_frag_full[array]:
     ALOOKUP mods src = SOME ts /\
     find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
     lookup_var_slot_from_layout cx tr src name = SOME slot`
-  >- (pop_assum (qx_choosel_then [`bd`,`src`,`name`,`ts`,`tr`,`slot`]
-        (map_every assume_tac o CONJUNCTS)) >>
-      qpat_assum `e = TopLevelName (ArrayT typ bd) (src,name)` SUBST_ALL_TAC >>
-      qspecl_then
-        [`cx`,`id`,`typ`,`bd`,`src`,`name`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,
-         `bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,
-         `ret_ty`,`lctx`,`RetQ`,`es`] MATCH_MP_TAC
-        bodyFullForStorageRouteTheory.compile_for_storage_array_frag_full >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL stmtSimDefsTheory.alloca_frame_trans)) >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL bodySimFullTheory.alloca_taint_kept_trans)) >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL bodyFullForControlTheory.halt_exit_scopes_gas_obs)) >>
+  >- (pop_assum (qx_choosel_then [`bd`,`src`,`name`,`ts`,`tr`,`slot`] strip_assume_tac) >>
+      qpat_assum `e = TopLevelName _ _` SUBST_ALL_TAC >>
+      irule bodyFullForStorageRouteTheory.compile_for_storage_array_frag_full >>
+      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC stmtSimDefsTheory.alloca_frame_trans) >>
+      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC bodySimFullTheory.alloca_taint_kept_trans) >>
+      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC halt_exit_scopes_gas_obs) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
       conj_tac >- (qexistsl [`ts`,`tr`,`slot`] >> simp[]) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `~supported_expr_exists (const_name_root_mods mods) e` by
-    (drule bodySimTheory.stmt_exprs_ok_module_const_name_free >>
-     drule bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     drule bodySimTheory.stmt_exprs_ok_module_const_name_free >>
      simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
           supportedStmtTraverseTheory.supported_iterator_exists_def]) >>
   Cases_on `~(?ty nid. e = TopLevelName ty nid) /\
@@ -121,42 +118,30 @@ Resume compile_for_frag_full[array]:
   `~(?ty nid. e = TopLevelName ty nid) ==>
     !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid` by
     metis_tac[] >>
-  qspecl_then
-    [`cx`,`id`,`typ`,`e`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
-     `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-     `lctx`,`RetQ`,`es`] MATCH_MP_TAC
-    bodyFullForArrayBranchTheory.compile_for_nonslot_array_frag_full >>
+  irule bodyFullForArrayBranchTheory.compile_for_nonslot_array_frag_full >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_frag_full[nested_array]:
   `well_typed_expr env e` by
     fs[Once type_stmt_def, well_typed_iterator_def, AllCaseEqs()] >>
-  `supported_expr tops e` by
-    (drule_then strip_assume_tac bodyFullForFactsTheory.supported_stmt_for_projection >>
-     Cases_on `e` >> gvs[supportedStmtsTheory.supported_iterator_def,
-                           vyperTypeContractTheory.loop_iterator_place_def,
-                           targetPlaceSimTheory.target_root_def]) >>
   PairCases_on `nid` >>
   drule_all bodyFullForIteratorRootTheory.supported_nested_iterator_root_kind >>
-  disch_then (qx_choose_then `ts` strip_assume_tac)
-  >- (qspecl_then
-        [`cx`,`id`,`typ`,`e`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
-         `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
-        MATCH_MP_TAC bodyFullForIteratorHeldTheory.compile_for_immutable_subplace_array_frag_full >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> simp[]) >>
-  qspecl_then
-    [`cx`,`id`,`typ`,`e`,`n`,`body`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
-     `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
-    MATCH_MP_TAC bodyFullForIteratorHeldTheory.compile_for_storage_subplace_array_frag_full >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> simp[] >> metis_tac[]
+  disch_then (qx_choose_then `ts` (CONJUNCTS_THEN2 assume_tac DISJ_CASES_TAC))
+  >- (irule bodyFullForIteratorHeldTheory.compile_for_immutable_subplace_array_frag_full >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> simp[]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule bodyFullForIteratorHeldTheory.compile_for_storage_subplace_array_frag_full >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise compile_for_frag_full
-*)
