@@ -8,6 +8,7 @@ Ancestors
   exprLowering loweringPosts vyperAST context venomState ptrDiscipline
   exprLoweringProps bodySim
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
 
 (* The mapping declaration gives both the source reference and the compiled
    literal slot. Resolving it does not run an instruction or change a ghost. *)
@@ -70,16 +71,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule expr_map_pre_shape >> strip_tac >> gvs[]
-  >- (PairCases_on `id` >> irule toplevel_map_sim_full >> metis_tac[]) >>
-  qpat_x_assum `body_expr_full_ok _ _`
-    (mp_tac o CONJUNCT2 o CONJUNCT2 o ONCE_REWRITE_RULE [body_expr_full_ok_def]) >>
-  metis_tac[]
-QED
-*)
 Theorem body_expr_full_ok_map:
   body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
@@ -87,5 +78,20 @@ Theorem body_expr_full_ok_map:
   expr_map_pre_mods mods cenv cx env e es ==>
   expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es
 Proof
-  cheat
+  strip_tac >>
+  `(?ann src id. e = TopLevelName ann (src,id)) \/
+   (?ann obj idx. e = Subscript ann obj idx)` by
+    (`?kt vt. type_place_expr env e = SOME (HashMapT kt vt)` by
+       fs[expr_map_pre_mods_def] >>
+     Cases_on `e` >> gvs[Once vyperTypeSystemTheory.well_typed_expr_def] >>
+     qexistsl [`FST p`, `SND p`] >> simp[]) >>
+  gvs[]
+  >- (irule toplevel_map_sim_full >> metis_tac[]) >>
+  `bodyInvSplit$cenv_module_pins_mods mods cenv` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_map_sim_full_mods_wide >>
+  disch_then (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
+  pure_once_rewrite_tac [bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  strip_tac >> first_x_assum irule >> metis_tac[]
 QED
