@@ -19147,6 +19147,166 @@ Proof
   simp[SF CONJ_ss] >> first_assum ACCEPT_TAC
 QED
 
+
+(* The linked nonlocal dispatcher uses each declaration's owning module. Its
+   residual cases are selected by the actual storage metadata, not a
+   single-module whitelist query on the active module's declarations. *)
+Theorem body_assign_nonlocal_linked_full:
+    (!s'' pv t' s'3' v t''.
+       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
+       body_base_target_full_ok_mods mods exps cx t) /\
+    body_expr_full_ok_mods mods exps cx e /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    struct_args_unique tops /\
+    supported_stmt tops bindings (Assign (BaseTarget t) e) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (Assign (BaseTarget t) e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
+    stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (BaseTarget t) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    ~(?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
+              is_word_type ty) /\
+    ~(?id ty. t = NameTarget id /\ FLOOKUP env.var_types id = SOME ty /\
+              ~is_word_type ty /\
+              (expr_type e = ty \/ lowered_value_type cenv e = ty \/
+               is_bytestring_type ty \/
+               has_length_word (expr_type e) /\ is_empty_value_expr e)) /\
+    ~(?id fld sid fty.
+        t = AttributeTarget (NameTarget id) fld /\
+        FLOOKUP env.var_types id = SOME (StructT sid) /\
+        attribute_type env.type_defs (StructT sid) fld = SOME fty /\
+        is_word_type fty) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
+      (eval_stmt cx (Assign (BaseTarget t) e)) es
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cenv.ce_modules = mods` by drule_then ACCEPT_TAC contract_inv_cenv_modules >>
+  `~supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e)` by
+    (drule stmt_exprs_ok_module_const_name_free >> simp[]) >>
+  Cases_on `?nsid dty. t = TopLevelNameTarget nsid /\
+          FLOOKUP env.bare_global_assignable nsid = NONE /\
+          (?src id ts tr slot. nsid = (src,id) /\
+            get_module_code cx src = SOME ts /\
+            find_var_decl_by_name id ts = SOME (StorageVarDecl tr dty,id) /\
+            lookup_var_slot_from_layout cx tr src id = SOME slot) /\
+          type_place_target env t = SOME (Type dty) /\ is_word_type dty`
+  >- (qpat_x_assum `?nsid dty. _` strip_assume_tac >>
+      qpat_x_assum `nsid = (_,_)` SUBST_ALL_TAC >>
+      qpat_x_assum `t = TopLevelNameTarget _` SUBST_ALL_TAC >>
+      irule body_assign_linked_word_route >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?nsid fld fty.
+        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
+        FLOOKUP env.bare_global_assignable nsid = NONE /\
+        (?src id ts tr slot sid. nsid = (src,id) /\
+          get_module_code cx src = SOME ts /\
+          find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
+        type_place_target env t = SOME (Type fty) /\ is_word_type fty`
+  >- (qpat_x_assum `?nsid fld fty. _` strip_assume_tac >>
+      qpat_x_assum `t = AttributeTarget _ _` SUBST_ALL_TAC >>
+      irule body_assign_attr_storage_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?nsid ty.
+        t = TopLevelNameTarget nsid /\
+        FLOOKUP env.bare_global_assignable nsid = NONE /\
+        (?src id ts tr slot. nsid = (src,id) /\
+          get_module_code cx src = SOME ts /\
+          find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
+          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
+        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
+        ~is_bytestring_type ty /\
+        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
+        lowered_value_type cenv e = expr_type e`
+  >- (qpat_x_assum `?nsid ty. _` strip_assume_tac >>
+      qpat_x_assum `t = TopLevelNameTarget _` SUBST_ALL_TAC >>
+      irule body_assign_toplevel_copy_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
+  >- (qpat_x_assum `has_length_word _ /\ is_empty_value_expr _` strip_assume_tac >>
+      Cases_on `immutable_root cx t`
+      >- (Cases_on `?nsid. t = TopLevelNameTarget nsid`
+          >- (qspecl_then
+                [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+                 `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
+                 `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_other_empty_immutable_full >>
+              rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          irule body_assign_nested_empty_immutable_full >>
+          rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      irule body_assign_other_empty_target_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  reverse (Cases_on `immutable_root cx t`)
+  >- (irule body_assign_other_nonempty_target_full >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?nsid. t = TopLevelNameTarget nsid`
+  >- (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+      qspecl_then
+        [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
+         `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_other_immutable_frontier_bind >>
+      rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      Cases_on `is_word_type ity`
+      >- (irule body_assign_other_immutable_word_write_full >>
+          qpat_assum `supported_stmt tops bindings (Assign (BaseTarget t) e)` (irule_at Any) >>
+          qpat_assum `type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env'` (irule_at Any) >>
+          qpat_assum `compile_get_target_ptr compile_expr cenv t =
+            comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity))` (irule_at Any) >>
+          qpat_assum `compile_expr cenv (expr_type e) e sa = (vv,sm)` (irule_at Any) >>
+          qpat_assum `lower_value compile_expr _ _ (gas_shadow_expr _) _ = _` (irule_at Any) >>
+          qexistsl [`ts`,`su`,`shadow_sb`,`shadow_func`,`mods`,`marks`,`exps`] >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      irule body_assign_other_immutable_nonword_write_full >>
+      qpat_assum `supported_stmt tops bindings (Assign (BaseTarget t) e)` (irule_at Any) >>
+      qpat_assum `type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env'` (irule_at Any) >>
+      qpat_assum `compile_get_target_ptr compile_expr cenv t =
+        comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity))` (irule_at Any) >>
+      qpat_assum `compile_expr cenv (expr_type e) e sa = (vv,sm)` (irule_at Any) >>
+      qpat_assum `lower_value compile_expr _ _ (gas_shadow_expr _) _ = _` (irule_at Any) >>
+      qexistsl [`ts`,`su`,`shadow_sb`,`shadow_func`,`mods`,`marks`,`exps`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!a. const_name_root cx a ==> const_name_root_mods mods a` by
+    (drule_then (qspec_then `NONE` assume_tac) contract_inv_module_codes >>
+     `IS_SOME (ALOOKUP mods NONE)` by fs[contract_inv_def] >>
+     Cases_on `ALOOKUP mods NONE` >> gvs[] >>
+     drule_then assume_tac cx_tops_module >>
+     Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
+     rename1 `cx_const_name cx key` >> PairCases_on `key` >>
+     simp[cx_const_name_def,cx_const_name_mods_def] >> metis_tac[]) >>
+  `~supported_stmt_expr_exists (const_name_root cx) (Assign (BaseTarget t) e)` by
+    (strip_tac >>
+     `supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e)` by
+       (irule (cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
+        qexists `const_name_root cx` >> simp[]) >> fs[]) >>
+  irule body_assign_nested_nonempty_immutable_full >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+(* Compatibility for callers that still split the single-module guards. *)
 Theorem body_assign_other_full:
   !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' pv t' s'3' v t''.
@@ -19210,121 +19370,7 @@ Theorem body_assign_other_full:
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `cenv.ce_modules = mods` by drule_then ACCEPT_TAC contract_inv_cenv_modules >>
-  `~supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e)` by
-    (drule stmt_exprs_ok_module_const_name_free >> simp[]) >>
-  (* Dispatch on linked storage declarations, not on the old single-file guards. *)
-  Cases_on `?nsid dty. t = TopLevelNameTarget nsid /\
-          FLOOKUP env.bare_global_assignable nsid = NONE /\
-          (?src id ts tr slot. nsid = (src,id) /\
-            get_module_code cx src = SOME ts /\
-            find_var_decl_by_name id ts = SOME (StorageVarDecl tr dty,id) /\
-            lookup_var_slot_from_layout cx tr src id = SOME slot) /\
-          type_place_target env t = SOME (Type dty) /\ is_word_type dty`
-  >- (qpat_x_assum `?nsid dty. _` strip_assume_tac >>
-      qpat_x_assum `nsid = (_,_)` SUBST_ALL_TAC >>
-      qpat_x_assum `t = TopLevelNameTarget _` SUBST_ALL_TAC >>
-      irule body_assign_linked_word_route >>
-      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  Cases_on `?nsid fld fty.
-        t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-        FLOOKUP env.bare_global_assignable nsid = NONE /\
-        (?src id ts tr slot sid. nsid = (src,id) /\
-          get_module_code cx src = SOME ts /\
-          find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
-          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
-        type_place_target env t = SOME (Type fty) /\ is_word_type fty`
-  >- (qpat_x_assum `?nsid fld fty. _` strip_assume_tac >>
-      qpat_x_assum `t = AttributeTarget _ _` SUBST_ALL_TAC >>
-      qspecl_then
-        [`cx`,`nsid`,`fld`,`fty`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-         `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_attr_storage_full >>
-      rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      conj_tac
-      >- (qexistsl [`src`,`id`,`ts`,`tr`,`slot`,`sid`] >> simp[]) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  Cases_on `?nsid ty.
-        t = TopLevelNameTarget nsid /\
-        FLOOKUP env.bare_global_assignable nsid = NONE /\
-        (?src id ts tr slot. nsid = (src,id) /\
-          get_module_code cx src = SOME ts /\
-          find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
-          lookup_var_slot_from_layout cx tr src id = SOME slot) /\
-        ~is_word_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
-        ~is_bytestring_type ty /\
-        0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
-        lowered_value_type cenv e = expr_type e`
-  >- (qpat_x_assum `?nsid ty. _` strip_assume_tac >>
-      qpat_x_assum `t = TopLevelNameTarget _` SUBST_ALL_TAC >>
-      qspecl_then
-        [`cx`,`nsid`,`Storage`,`ty`,`slot`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,
-         `ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-         `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_toplevel_copy_full >>
-      rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      conj_tac >- (qexistsl [`src`,`id`,`ts`,`tr`,`slot`] >> simp[]) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
-  >- (qpat_x_assum `has_length_word _ /\ is_empty_value_expr _` strip_assume_tac >>
-      Cases_on `immutable_root cx t`
-      >- (Cases_on `?nsid. t = TopLevelNameTarget nsid`
-          >- (qspecl_then
-                [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-                 `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-                 `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_other_empty_immutable_full >>
-              rpt conj_tac >> first_assum ACCEPT_TAC) >>
-          qspecl_then
-            [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-             `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-             `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_nested_empty_immutable_full >>
-          rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      qspecl_then
-        [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-         `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_other_empty_target_full >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  reverse (Cases_on `immutable_root cx t`)
-  >- (qspecl_then
-        [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-         `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_other_nonempty_target_full >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  Cases_on `?nsid. t = TopLevelNameTarget nsid`
-  >- (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-      qspecl_then
-        [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-         `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_other_immutable_frontier_bind >>
-      rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      Cases_on `is_word_type ity`
-      >| [irule body_assign_other_immutable_word_write_full,
-          irule body_assign_other_immutable_nonword_write_full] >>
-      qpat_assum `supported_stmt tops bindings (Assign (BaseTarget t) e)` (irule_at Any) >>
-      qpat_assum `type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env'` (irule_at Any) >>
-      qpat_assum `compile_get_target_ptr compile_expr cenv t =
-        comp_return (Lit (n2w off),SOME LocCode,SOME (ValPT ity))` (irule_at Any) >>
-      qpat_assum `compile_expr cenv (expr_type e) e sa = (vv,sm)` (irule_at Any) >>
-      qpat_assum `lower_value compile_expr _ _ (gas_shadow_expr _) _ = _` (irule_at Any) >>
-      qexistsl [`ts`,`su`,`shadow_sb`,`shadow_func`,`mods`,`marks`,`exps`] >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!a. const_name_root cx a ==> const_name_root_mods mods a` by
-    (drule_then (qspec_then `NONE` assume_tac) contract_inv_module_codes >>
-     `IS_SOME (ALOOKUP mods NONE)` by fs[contract_inv_def] >>
-     Cases_on `ALOOKUP mods NONE` >> gvs[] >>
-     drule_then assume_tac cx_tops_module >>
-     Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
-     rename1 `cx_const_name cx key` >> PairCases_on `key` >>
-     simp[cx_const_name_def,cx_const_name_mods_def] >> metis_tac[]) >>
-  `~supported_stmt_expr_exists (const_name_root cx) (Assign (BaseTarget t) e)` by
-    (strip_tac >>
-     `supported_stmt_expr_exists (const_name_root_mods mods) (Assign (BaseTarget t) e)` by
-       (irule (cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
-        qexists `const_name_root cx` >> simp[]) >> fs[]) >>
-  qspecl_then
-    [`cx`,`t`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-     `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-     `lctx`,`RetQ`,`es`] MATCH_MP_TAC body_assign_nested_nonempty_immutable_full >>
+  irule body_assign_nonlocal_linked_full >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
