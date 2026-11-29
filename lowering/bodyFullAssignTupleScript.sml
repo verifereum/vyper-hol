@@ -3422,30 +3422,6 @@ Proof
   metis_tac[local_ptrs_reserved_imm_base]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_then assume_tac body_inv_contract >>
-  `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
-  `cenv.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
-  `cenv.ce_modules = [(NONE,tops)]` by
-    metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env st` by
-    fs[expr_sim_inv_split_def] >>
-  `dead_lo_ok_mods H D lo cenv cx` by metis_tac[dead_lo_ok_mods_singleton] >>
-  `ghost_inv_at_mods D lo d cenv cx st G tn s` by metis_tac[ghost_inv_at_mods_singleton] >>
-  `ghost_inv_at_mods D lo d cenv cx st' Gf tf q` suffices_by
-    metis_tac[ghost_inv_at_mods_singleton] >>
-  mp_tac (Q.INST [`ctx` |-> `ctx`, `env` |-> `env`, `exps` |-> `[]`,
-    `func` |-> `func`, `G` |-> `G`, `H` |-> `H`, `id` |-> `id`,
-    `mods` |-> `[(NONE,tops)]`, `off` |-> `off`, `s` |-> `s`, `sa` |-> `sa`,
-    `st` |-> `st`, `tn` |-> `tn`, `ty` |-> `ty`, `tv` |-> `tv`]
-    (SPEC_ALL tuple_immutable_suffix_ghost_post_mods)) >>
-  impl_tac >- simp[] >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem tuple_immutable_suffix_ghost_post[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env st /\
@@ -3469,7 +3445,55 @@ Theorem tuple_immutable_suffix_ghost_post[local]:
        mem_dead_bytes (mem_bytes_at 0 lo q.vs_memory) off tv i) ==>
   ghost_inv_at D lo d cenv cx st' Gf tf q
 Proof
-  cheat
+  strip_tac >>
+  `dead_lo_ok_mods H D lo cenv cx` by
+    fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  drule_all_then strip_assume_tac immutableRegionWritePropsTheory.immutable_slot_span_mods >>
+  `IS_SOME (ALOOKUP cenv.ce_modules msrc)` by
+    (drule_then SUBST1_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     fs[bodyInvSplitTheory.immutable_region_mods_def]) >>
+  `immutable_alloca_sep func (cenv with ce_module := msrc) cx st s` by
+    (irule placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source >>
+     simp[] >> goal_assum (drule_at Any)) >>
+  `!name b sz. local_region cenv st.scopes s name b sz ==>
+              regions_disjoint off (type_memory_size tv) b sz` by
+    (qpat_x_assum `immutable_alloca_sep _ _ _ _ _` mp_tac >>
+     simp[immutable_alloca_sep_def, immutable_decl_sep_alt,
+          loweringStateRelDefsTheory.local_region_def] >>
+     metis_tac[]) >>
+  drule_then strip_assume_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >>
+  qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  `!p n. not_fresh_at sa p /\ ptr_covers G tn p s n ==> ptr_covers Gf tf p q n` by
+    (rpt strip_tac >> fs[ptr_covers_def] >> metis_tac[]) >>
+  simp[ghost_inv_at_def] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `not_fresh_at sa p` by metis_tac[loweringStateRelDefsTheory.local_ptrs_reserved_def] >>
+      `ptr_covers G tn p s sz /\
+       (!w mem. lookup_var p s = SOME w /\ mem_agree_outside tn.t_mem s.vs_memory mem ==>
+               val_in_memory entry.type entry.value (w2n w) mem)` by metis_tac[] >>
+      conj_tac >- metis_tac[] >> rpt gen_tac >> strip_tac >>
+      `lookup_var p s = SOME w` by metis_tac[] >>
+      drule_all_then strip_assume_tac bodyPtrPrecompileBuiltinsFreshFrameTheory.scoped_footprint_exterior >>
+      irule ghostObservationPtrTheory.robust_val_in_memory_exterior_no_new_taint >> simp[] >>
+      qexistsl_tac [`{i | off <= i /\ i < off + type_memory_size tv}`,
+                    `s.vs_memory`,`q.vs_memory`,`tn.t_mem`,`tf.t_mem`] >> simp[]) >>
+  conj_tac
+  >- (Cases_on `d` >> fs[return_buf_ptr_def] >>
+      rename1 `return_buf_ptr (SOME r) _ _ _ _` >> PairCases_on `r` >>
+      fs[return_buf_ptr_def] >> metis_tac[]) >>
+  conj_tac >- gs[stor_taint_ok_at_def, dead_lo_ok_def] >>
+  conj_tac
+  >- (`!j. j < lo /\ ~(off <= j /\ j < off + type_memory_size tv) ==>
+          EL j (mem_bytes_at 0 lo q.vs_memory) = EL j (mem_bytes_at 0 lo s.vs_memory)` by
+        (rpt strip_tac >>
+         `mem_bytes_at j 1 q.vs_memory = mem_bytes_at j 1 s.vs_memory` by metis_tac[] >>
+         qpat_assum `mem_bytes_at j 1 _ = _`
+           (mp_tac o AP_TERM ``EL 0 : byte list -> byte``) >>
+         simp[valueEncodingProofsTheory.EL_mem_bytes_at]) >>
+      rpt strip_tac >> irule immutableRegionWritePropsTheory.immutable_section_replace_mods >>
+      rpt (goal_assum (drule_at Any)) >> simp[valueEncodingPropsTheory.LENGTH_mem_bytes_at]) >>
+  metis_tac[local_ptrs_reserved_imm_base]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
