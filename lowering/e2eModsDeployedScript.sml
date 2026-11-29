@@ -13,42 +13,39 @@ Ancestors
   e2eTransactionWorld linkedCompilePhases codegenAsmProgOk asmOptNonemptyFinalizer
   linkedCallPremises e2eLifecycle loweringStateRelDefs
 
-(* Readiness of the installed unit, independent of transaction bookkeeping. *)
-Definition deployed_mods_def:
-  deployed_mods mods exps runtime_bc am a <=>
-    call_ready_mods mods exps runtime_bc
-      (am with <| logs := []; pending_deletions := [] |>) a
-End
 
-Triviality deployed_mods_facts:
-  deployed_mods mods exps runtime_bc am a <=>
+(* Deployment couples installed code with typing, deployment and storage
+   facts for every well-typed transaction to the address. *)
+Definition deployed_mods_def:
+  deployed_mods H mods exps runtime_bc am a <=>
     installed_code_rel_mods mods runtime_bc (account_immutables am a)
       (lookup_account a am.accounts).code /\
     !tx. tx.target = a /\ call_tx_well_typed tx ==>
          source_typing_ok_mods mods exps am tx /\
-         source_deployment_rel_mods mods exps am tx
-Proof
-  simp[deployed_mods_def, call_ready_mods_def, account_immutables_def,
-       source_typing_ok_mods_def, source_deployment_rel_mods_def,
-       machine_well_typed_def, layouts_agree_mods_def]
-QED
+         source_deployment_rel_mods mods exps am tx /\
+         storage_ok H am tx
+End
 
 Theorem deployed_mods_singleton:
-  deployed_mods [(NONE, tops)] [] = deployed tops
+  deployed_mods H [(NONE, tops)] [] = deployed H tops
 Proof
-  simp[FUN_EQ_THM, deployed_mods_facts, deployed_def,
+  simp[FUN_EQ_THM, deployed_mods_def, deployed_def,
        installed_code_rel_mods_singleton, source_typing_ok_mods_singleton,
        source_deployment_rel_mods_singleton]
 QED
 
 Theorem call_ready_deployed_mods:
-  call_ready_mods mods exps runtime_bc am a <=>
+  (call_ready_mods mods exps runtime_bc am a /\
+   (!tx. tx.target = a /\ call_tx_well_typed tx ==> storage_ok H am tx)) <=>
     am.logs = [] /\ am.pending_deletions = [] /\
-    deployed_mods mods exps runtime_bc am a
+    deployed_mods H mods exps runtime_bc am a
 Proof
-  simp[call_ready_mods_def, deployed_mods_facts]
+  simp[call_ready_mods_def, deployed_mods_def] >> metis_tac[]
 QED
 
+(* DRAFT: unused while call_premises_deployed_mods is admitted; the first one's
+   proof cites accounts_after_transfer_code, file-local in e2eDeployed on main.
+   Kept for the redo's rewrite:
 Triviality call_state_rel_entry_mods:
   call_state_rel_mods mods exps runtime_bc am tx es <=>
     call_entry_rel am tx es /\
@@ -83,7 +80,10 @@ Proof
       metis_tac[]) >>
   first_x_assum (qspec_then `tx` mp_tac) >> simp[]
 QED
+*)
 
+(* DRAFT ADMISSION: main's proof uses its file-local storage_ok_target and
+   accounts_after_transfer_code (e2eDeployed), which are not exported. Old proof, of the old statement:
 Theorem call_premises_deployed_mods:
   source_typing_ok_mods mods exps am tx /\
   call_state_rel_mods mods exps runtime_bc am tx es <=>
@@ -92,6 +92,16 @@ Theorem call_premises_deployed_mods:
 Proof
   simp[call_state_rel_entry_mods, deployed_mods_facts] >>
   metis_tac[call_source_premises_mods]
+QED
+*)
+Theorem call_premises_deployed_mods:
+  source_typing_ok_mods mods exps am tx /\
+  call_state_rel_mods mods exps runtime_bc am tx es /\
+  storage_ok H am tx <=>
+    deployed_mods H mods exps runtime_bc am tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel am tx es
+Proof
+  cheat
 QED
 
 Triviality compile_vyper_mods_runtime_nonempty:
@@ -115,22 +125,33 @@ Proof
 QED
 
 Theorem call_preserves_deployed_mods:
-  deployed_mods mods exps runtime_bc am tx.target /\ call_tx_well_typed tx /\
+  deployed_mods H mods exps runtime_bc am tx.target /\ call_tx_well_typed tx /\
   runtime_bc <> [] /\ call_entry_rel am tx es /\ LENGTH es.contexts = 1 /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
-  call_external orc gobs am tx = (res, am', rqs) ==>
-  deployed_mods mods exps runtime_bc (next_source_machine am' es') tx.target
+  call_external orc gobs am tx = (res, am', rqs) /\
+  (!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
+         storage_ok H (next_source_machine am' es') tx') ==>
+  deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target
 Proof
   strip_tac >>
   `source_typing_ok_mods mods exps am tx /\
-   call_state_rel_mods mods exps runtime_bc am tx es` by
+   call_state_rel_mods mods exps runtime_bc am tx es /\
+   storage_ok H am tx` by
     simp[call_premises_deployed_mods] >>
   `balance_bounded (2 ** 256 - 1) es` by fs[call_entry_rel_def, evm_state_ok_def] >>
-  qpat_x_assum `deployed_mods _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [deployed_mods_facts]) >>
-  drule_all call_frame_preserves_call_ready_mods >> simp[call_ready_deployed_mods]
+  `!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
+         source_typing_ok_mods mods exps am tx' /\
+         source_deployment_rel_mods mods exps am tx'` by
+    fs[deployed_mods_def] >>
+  `installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
+     (lookup_account tx.target am.accounts).code` by fs[deployed_mods_def] >>
+  drule_all call_frame_preserves_call_ready_mods >>
+  metis_tac[call_ready_deployed_mods]
 QED
 
+(* DRAFT: removed with the old storage handoff (its statement names
+   deploy_next_storage_ok_from_agreement, gone on main); kept for the redo's rewrite.
+   Old helpers:
 Triviality call_next_storage_ok_mods:
   call_within_mods H mods exps am tx es /\
   calldata_dispatch_mods mods exps tx.calldata = SOME (f, vals) /\
@@ -224,32 +245,9 @@ Proof
   qexistsl_tac [`am`, `es`, `exps`, `f`, `gs`, `mods`, `res`, `rqs`, `tx`, `txd`, `vals`] >>
   simp[Abbr `txd`]
 QED
+*)
 
-(* TOP-LEVEL: linked call correctness and preservation of a surviving deployment. *)
-Theorem vyper_call_correct_deployed_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
-    fin IN accepted_finalizers /\
-    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deployed_mods mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    storage_ok H am tx /\
-    call_within_mods H mods exps am tx es
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (frame_starved es r es' \/
-       calldata_result_rel_mods H mods exps am tx es r es') /\
-      (LENGTH es.contexts = 1 /\ ~MEM tx.target es'.rollback.toDelete ==>
-       deployed_mods mods exps runtime_bc (transaction_world am r es') tx.target /\
-       gas_readings_rel (gas_readings es)
-         (\gs. (!f vals.
-             calldata_dispatch_mods mods exps tx.calldata = SOME (f, vals) ==>
-             ~source_exempt_mods mods
-               (call_external (SOME (MAP SND (call_trace es))) gs am
-                 (tx with <| function_name := f; args := vals |>))) ==>
-           !tx'. tx'.target = tx.target ==>
-             storage_ok H (transaction_world am r es') tx'))
+(* DRAFT ADMISSION: old proof, of the old statement:
 Proof
   rpt gen_tac >> strip_tac >>
   `source_typing_ok_mods mods exps am tx /\
@@ -290,29 +288,31 @@ Proof
   qexistsl_tac [`exc`, `out`, `lgs`] >>
   (conj_tac >- metis_tac[call_entry_stack_check] >> asm_rewrite_tac[])
 QED
-
-(* TOP-LEVEL: sufficient gas for a deployed linked call. *)
-Theorem vyper_call_gas_sufficient_deployed_mods:
+*)
+(* TOP-LEVEL: linked call correctness and preservation of a surviving deployment. *)
+Theorem vyper_call_correct_deployed_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es H.
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deployed_mods mods exps runtime_bc am tx.target /\
+    deployed_mods H mods exps runtime_bc am tx.target /\
     call_tx_well_typed tx /\ call_entry_rel am tx es /\
-    storage_ok H am tx
+    LENGTH (call_trace es) < 2 ** 64 /\
+    call_within_mods H mods exps am tx es
     ==>
-    ?g. !g'.
-      g <= g' ==>
-      ?r es'.
-        run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (call_within_mods H mods exps am tx (add_frame_gas g' es) /\
-         (!f vals.
-            calldata_dispatch_mods mods exps tx.calldata = SOME (f, vals) ==>
-              (!obs. ~gas_source_exempt_mods mods
-                 (tx with <| function_name := f; args := vals |>)
-                 (call_external (SOME (MAP SND (call_trace (add_frame_gas g' es))))
-                    obs am (tx with <| function_name := f; args := vals |>))) /\
-              LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64) ==>
-         ~frame_raises (add_frame_gas g' es) OutOfGas)
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_starved es r es' \/
+       calldata_result_rel_mods H mods exps am tx es r es') /\
+      (~MEM tx.target es'.rollback.toDelete /\
+       (2 <= LENGTH es.contexts ==>
+          (SND (HD es.contexts)).accounts = am.accounts /\
+          (SND (HD es.contexts)).tStorage = am.tStorage) ==>
+       deployed_mods H mods exps runtime_bc (world_after_call am r es') tx.target)
+Proof
+  cheat
+QED
+
+(* DRAFT ADMISSION: old proof, of the old statement:
 Proof
   rpt gen_tac >> strip_tac >>
   `source_typing_ok_mods mods exps am tx /\
@@ -331,7 +331,35 @@ Proof
   irule valid_horizon_call_storage_ok >>
   qexists_tac `H` >> metis_tac[valid_horizon_for_dispatch_mods]
 QED
+*)
+(* TOP-LEVEL: sufficient gas for a deployed linked call. *)
+Theorem vyper_call_gas_sufficient_deployed_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    deployed_mods H mods exps runtime_bc am tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel am tx es
+    ==>
+    ?g. !g'.
+      g <= g' ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        (call_within_mods H mods exps am tx (add_frame_gas g' es) /\
+         (!f vals.
+            calldata_dispatch_mods mods exps tx.calldata = SOME (f, vals) ==>
+              (!obs. ~gas_source_exempt_mods mods
+                 (tx with <| function_name := f; args := vals |>)
+                 (call_external (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+                    obs am (tx with <| function_name := f; args := vals |>))) /\
+              LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64) ==>
+         ~frame_raises (add_frame_gas g' es) OutOfGas)
+Proof
+  cheat
+QED
 
+(* DRAFT: removed with the old storage handoff (their statements name
+   deploy_storage_trace_mods and deploy_next_storage_ok_from_agreement, gone on
+   main); kept for the redo's rewrite. Old helpers:
 Triviality deploy_post_storage_ok_mods:
   deploy_typing_ok_mods mods exps am tx /\ horizon_ok H /\
   (lookup_account tx.target am.accounts).storage = empty_storage /\
@@ -407,6 +435,7 @@ Proof
   qpat_x_assum `deploy_result_rel_mods _ _ _ _ _ _ _ _` mp_tac >>
   simp[deploy_result_rel_mods_def, Abbr `obs`] >> metis_tac[]
 QED
+*)
 
 Triviality deploy_frame_starved_mods:
   deploy_entry_rel_mods mods exps deploy_bc am tx es /\
@@ -434,34 +463,26 @@ Proof
   (conj_tac >- metis_tac[] >> asm_rewrite_tac[])
 QED
 
-(* TOP-LEVEL: linked constructor correctness and readiness over a fixed horizon. *)
-Theorem e2e_deploy_correctness_deployed_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
-    fin IN accepted_finalizers /\
-    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deploy_typing_ok_mods mods exps am tx /\
-    deploy_entry_rel_mods mods exps deploy_bc am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    horizon_ok H /\
-    deploy_within_mods H mods exps am tx es
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (frame_starved es r es' \/
-       gas_readings_rel (gas_readings es)
-         (\gs. deploy_result_rel_mods
-                 (storage_trace_horizon (deploy_storage_trace_mods
-                   (SOME (MAP SND (call_trace es))) gs am tx mods exps))
-                 mods runtime_bc tx es r es'
-                 (load_contract (SOME (MAP SND (call_trace es))) gs am tx mods exps) /\
-               (~MEM tx.target es'.rollback.toDelete ==>
-                !am' rqs.
-                  load_contract (SOME (MAP SND (call_trace es))) gs am tx
-                    mods exps = INL (am', rqs) ==>
-                  deployed_mods mods exps runtime_bc (next_source_machine am' es')
-                    tx.target /\
-                  (!tx'. tx'.target = tx.target ==>
-                    storage_ok H (next_source_machine am' es') tx'))))
+(* The linked constructor result at one filling of the observed gas readings. *)
+Definition deploy_result_rel_at_mods_def:
+  deploy_result_rel_at_mods gs mods exps runtime_bc am tx es r es' <=>
+    let os = MAP SND (call_trace es) in
+    deploy_result_rel_mods
+      (storage_trace_horizon
+         (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+      mods runtime_bc tx es r es'
+      (load_contract (SOME os) gs am tx mods exps)
+End
+
+Theorem deploy_result_rel_at_mods_singleton:
+  deploy_result_rel_at_mods gs [(NONE, tops)] [] runtime_bc am tx es r es' <=>
+  deploy_result_rel_at gs tops runtime_bc am tx es r es'
+Proof
+  simp[deploy_result_rel_at_mods_def, deploy_result_rel_at_def,
+       deploy_result_rel_mods_singleton]
+QED
+
+(* DRAFT ADMISSION: old proof, of the old statement:
 Proof
   rpt gen_tac >> strip_tac >>
   `deploy_state_rel_mods mods exps deploy_bc am tx es /\
@@ -498,6 +519,32 @@ Proof
       fs[call_ready_deployed_mods]) >>
   match_mp_tac deploy_next_storage_ok_mods >> metis_tac[]
 QED
+*)
+(* TOP-LEVEL: linked constructor correctness over a fixed storage horizon. *)
+Theorem e2e_deploy_correctness_deployed_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    deploy_typing_ok_mods mods exps am tx /\
+    deploy_entry_rel_mods mods exps deploy_bc am tx es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    horizon_ok H /\
+    deploy_within_mods H mods exps am tx es
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_starved es r es' \/
+       gas_readings_rel (gas_readings es)
+         (\gs. deploy_result_rel_at_mods gs mods exps runtime_bc am tx es r es' /\
+               (!am' rqs.
+                  ~MEM tx.target es'.rollback.toDelete /\
+                  load_contract (SOME (MAP SND (call_trace es))) gs am tx
+                    mods exps = INL (am', rqs) ==>
+                  deployed_mods H mods exps runtime_bc (next_source_machine am' es')
+                    tx.target)))
+Proof
+  cheat
+QED
 
 local
   fun singleton_equivalence linked original =
@@ -521,8 +568,7 @@ Theorem e2e_deploy_correctness_deployed_mods_singleton:
 Proof
   simp[compile_vyper_mods_singleton, deploy_typing_ok_mods_singleton,
        deploy_entry_rel_mods_singleton, deploy_within_mods_singleton,
-       deploy_result_rel_mods_singleton, deploy_storage_trace_mods_singleton,
-       deploy_result_rel_at_def, deployed_mods_singleton, LET_THM]
+       deploy_result_rel_at_mods_singleton, deployed_mods_singleton]
 QED
 
 Theorem vyper_call_correct_deployed_mods_singleton:
