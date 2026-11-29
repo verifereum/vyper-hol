@@ -1317,9 +1317,13 @@ Resume intcall_return_normal_owned[register_post]:
   qpat_assum `!x. not_fresh_at st4 x ==> _`
     (assume_tac o PURE_REWRITE_RULE [GSYM venomStateTheory.lookup_var_def]) >>
   `off MOD dimword (:256) = off` by simp[arithmeticTheory.LESS_MOD] >>
-  drule_at (Pat `intcall_entry_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
-    intcall_return_register_post >>
-  disch_then (drule_at (Pat `intcall_callee_exit_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  qhdtm_assum `intcall_entry_full_mods`
+    (mp_then (Pat `intcall_entry_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+      mp_tac intcall_return_register_post) >>
+  disch_then (fn th =>
+    qhdtm_assum `intcall_callee_exit_full_mods`
+      (mp_then (Pat `intcall_callee_exit_full_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+        mp_tac th)) >>
   disch_then (fn th =>
     qpat_assum `bind_outputs inst.inst_outputs _ _ = SOME returned`
       (mp_then (Pat `bind_outputs _ _ _ = _`) mp_tac th)) >>
