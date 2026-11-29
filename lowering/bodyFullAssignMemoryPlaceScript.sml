@@ -1,7 +1,8 @@
 (* Joint execution and state updates for memory-place assignments. *)
 Theory bodyFullAssignMemoryPlace
 Ancestors
-  arithmetic assignTuplePtrCopyLen bodyFullHashKeccakFixed bodyFullMemoryStage
+  arithmetic assignPlaceMemoryCopyPost assignTuplePtrCopyLen
+  bodyFullHashKeccakFixed bodyFullMemoryStage
   bodyFullMemoryStore bodyFullPathHistory bodyFullTargetDefs bodyMemBopRestWordPath
   bodyMemoryDefs bodyPtrDefs compileEnv exprLoweringProps exprSimProps finite_map fragExec
   fragGasMode fragGasOrigin fragGasOriginPtr list loweringPosts loweringStateRelDefs
@@ -203,91 +204,6 @@ QED
 
 Finalise body_assign_memory_place_execution
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all memory_place_live_region >> strip_tac >>
-  `w2n dw + type_memory_size dtv <= s.vs_alloca_next` by
-    (drule_all body_local_region_frontier >> decide_tac) >>
-  `w2n dw + type_memory_size dtv < dimword (:256)` by
-    metis_tac[stmt_state_rel_alloca_room, alloca_room_next_lt, LESS_EQ_LESS_TRANS] >>
-  `ptr_covers G tn xd s (type_memory_size dtv)` by
-    (Cases_on `p` >>
-     gvs[place_ptr_rel_def, slot_loc_def, AllCaseEqs()] >>
-     drule write_memory_place_entry_update >> strip_tac >>
-     `local_ptrs_rel func cenv ee.scopes s` by
-       metis_tac[stmt_state_rel_local_ptrs_alloca] >>
-     fs[local_ptrs_rel_def] >>
-     qpat_x_assum `!name entry p sz. _ ==> ?w. _` (drule_all_then strip_assume_tac) >>
-     gvs[] >>
-     drule exprSimPropsTheory.mem_path_offset_sound >> strip_tac >>
-     `s.vs_alloca_next < dimword (:256)` by
-       metis_tac[stmt_state_rel_alloca_room, alloca_room_next_lt] >>
-     `w2n b' + k < dimword (:256)` by decide_tac >>
-     `k < dimword (:256)` by decide_tac >>
-     `w2n (b' + n2w k) = w2n b' + k` by
-       (`w2n (b' + n2w k) = w2n b' + w2n ((n2w k):bytes32)` suffices_by simp[] >>
-        irule w2n_add_2 >> simp[]) >>
-     fs[ghost_inv_at_def, target_ptr_ok_def, ptr_covers_def, op_prov_def] >>
-     qpat_x_assum `!name entry p sz. _` (drule_all_then strip_assume_tac) >>
-     gvs[] >>
-     qexistsl_tac [`b''`,`sz''`] >> simp[] >> decide_tac) >>
-  mp_tac (SPEC_ALL (INST_TYPE [alpha |-> ``:'h``, beta |-> ``:'h``] body_assign_memory_place_execution)) >>
-  (impl_tac >- (simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
-    qexistsl_tac [`name`,`b`,`len`] >> simp[ADD_COMM])) >>
-  disch_then (qx_choosel_then [`sc`,`u`,`Gu`,`tu`,`t`,`Gf`,`tf`] strip_assume_tac) >>
-  `place_ptr_rel cenv cx u (PlaceR p) dw (SOME LocMemory) (Type dty)` by
-    (irule place_ptr_rel_vars_frame >> metis_tac[]) >>
-  `!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sc x` by
-    metis_tac[] >>
-  `!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sc x` by
-    metis_tac[] >>
-  `!(H : (bool # 'h word # type_value) list # num list) D d. stmt_state_rel H ctx func cenv cx ee s /\
-    ghost_inv_at D lo d cenv cx ee G tn s ==>
-    stmt_state_rel H ctx func cenv cx ff t /\
-    ghost_inv_at D lo d cenv cx ff Gf tf t /\
-    alloca_frame cenv ee sc u cenv ff t /\
-    (!aid off sz i. FLOOKUP u.vs_allocas aid = SOME (off,sz) /\ aid < sc.cs_next_id /\
-      (!name a len. local_region cenv ee.scopes u name a len ==> off+sz <= a \/ a+len <= off) /\
-      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tu.t_mem)` by
-    (map_every qx_gen_tac [`H`,`D`,`d`] >> strip_tac >>
-     `stmt_state_rel H ctx func cenv cx ee u` by
-       (qpat_x_assum `!H. stmt_state_rel _ _ _ _ _ _ _ ==> _`
-          (qspec_then `H` mp_tac) >> simp[]) >>
-     `ghost_inv_at D lo d cenv cx ee Gu tu u` by metis_tac[] >>
-     irule body_assign_memory_place_store_post >>
-     simp[] >>
-     conj_tac >- (qexists_tac `env` >> first_assum ACCEPT_TAC) >>
-     conj_tac >- (qexistsl_tac [`dtv`,`dty`,`dw`,`p`,`sb`,`v`] >> simp[] >>
-       first_assum ACCEPT_TAC) >>
-     qexists_tac `Gu` >> simp[] >> metis_tac[]) >>
-  first_assum (qspecl_then [`H0`,`D0`,`d0`] mp_tac) >>
-  simp[] >> strip_tac >>
-  qexistsl_tac [`t`,`Gf`,`tf`] >>
-  simp[] >>
-  conj_tac >- metis_tac[] >>
-  drule typed_copy_effect_endpoint >> strip_tac >> simp[] >>
-  `t.vs_allocas = u.vs_allocas` by metis_tac[typed_copy_effect_allocas] >>
-  conj_tac >- metis_tac[] >>
-  conj_tac >- metis_tac[typed_copy_effect_lookup] >>
-  conj_tac >- (irule alloca_frame_trans >> metis_tac[]) >>
-  rpt strip_tac >>
-  `aid < sc.cs_next_id` by decide_tac >>
-  `FLOOKUP u.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
-  `i IN tu.t_mem` by
-    (qpat_assum `!aid off sz i. FLOOKUP u.vs_allocas aid = SOME (off,sz) /\ _ ==>
-        i IN tu.t_mem`
-      (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then ACCEPT_TAC) >>
-  qpat_assum `!aid off sz i. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ _ ==>
-      i IN tn.t_mem`
-    (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem body_assign_memory_place_joint:
   compile_assign_value cenv (Var xd) LocMemory (Var xs) F loc dty sty bytes sa = ((),sb) /\
   ~is_word_type dty /\ ~is_word_type sty /\
@@ -356,5 +272,85 @@ Theorem body_assign_memory_place_joint:
         off+sz <= a \/ a+len <= off) /\
       off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `state_well_typed ee` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >>
+  drule_all memory_place_live_region >> strip_tac >>
+  `w2n dw + type_memory_size dtv <= s.vs_alloca_next` by
+    (drule_all body_local_region_frontier >> decide_tac) >>
+  `w2n dw + type_memory_size dtv < dimword (:256)` by
+    metis_tac[stmt_state_rel_alloca_room, alloca_room_next_lt, LESS_EQ_LESS_TRANS] >>
+  `ptr_covers G tn xd s (type_memory_size dtv)` by
+    (Cases_on `p` >>
+     gvs[place_ptr_rel_def, slot_loc_def, AllCaseEqs()] >>
+     drule write_memory_place_entry_update >> strip_tac >>
+     `local_ptrs_rel func cenv ee.scopes s` by
+       metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+     fs[local_ptrs_rel_def] >>
+     qpat_x_assum `!name entry p sz. _ ==> ?w. _` (drule_all_then strip_assume_tac) >>
+     gvs[] >>
+     drule exprSimPropsTheory.mem_path_offset_sound >> strip_tac >>
+     `s.vs_alloca_next < dimword (:256)` by
+       metis_tac[stmt_state_rel_alloca_room, alloca_room_next_lt] >>
+     `w2n b' + k < dimword (:256)` by decide_tac >>
+     `k < dimword (:256)` by decide_tac >>
+     `w2n (b' + n2w k) = w2n b' + k` by
+       (`w2n (b' + n2w k) = w2n b' + w2n ((n2w k):bytes32)` suffices_by simp[] >>
+        irule w2n_add_2 >> simp[]) >>
+     fs[ghost_inv_at_def, target_ptr_ok_def, ptr_covers_def, op_prov_def] >>
+     qpat_x_assum `!name entry p sz. _` (drule_all_then strip_assume_tac) >>
+     gvs[] >>
+     qexistsl_tac [`b''`,`sz''`] >> simp[] >> decide_tac) >>
+  mp_tac (SPEC_ALL (INST_TYPE [alpha |-> ``:'h``, beta |-> ``:'h``] body_assign_memory_place_execution)) >>
+  (impl_tac >- (simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+    qexistsl_tac [`name`,`b`,`len`] >> simp[ADD_COMM])) >>
+  disch_then (qx_choosel_then [`sc`,`u`,`Gu`,`tu`,`t`,`Gf`,`tf`] strip_assume_tac) >>
+  `place_ptr_rel cenv cx u (PlaceR p) dw (SOME LocMemory) (Type dty)` by
+    (irule place_ptr_rel_vars_frame >> metis_tac[]) >>
+  `!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sc x` by
+    metis_tac[] >>
+  `!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sc x` by
+    metis_tac[] >>
+  `!(H : (bool # 'h word # type_value) list # num list) D d. stmt_state_rel H ctx func cenv cx ee s /\
+    ghost_inv_at D lo d cenv cx ee G tn s ==>
+    stmt_state_rel H ctx func cenv cx ff t /\
+    ghost_inv_at D lo d cenv cx ff Gf tf t /\
+    alloca_frame cenv ee sc u cenv ff t /\
+    (!aid off sz i. FLOOKUP u.vs_allocas aid = SOME (off,sz) /\ aid < sc.cs_next_id /\
+      (!name a len. local_region cenv ee.scopes u name a len ==> off+sz <= a \/ a+len <= off) /\
+      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tu.t_mem)` by
+    (map_every qx_gen_tac [`H`,`D`,`d`] >> strip_tac >>
+     `stmt_state_rel H ctx func cenv cx ee u` by
+       (qpat_x_assum `!H. stmt_state_rel _ _ _ _ _ _ _ ==> _`
+          (qspec_then `H` mp_tac) >> simp[]) >>
+     `ghost_inv_at D lo d cenv cx ee Gu tu u` by metis_tac[] >>
+     irule memory_place_copy_post_well_typed >>
+     simp[] >>
+     conj_tac >- (qexistsl_tac [`dtv`,`dty`,`dw`,`p`,`sb`,`v`] >> simp[] >>
+       first_assum ACCEPT_TAC) >>
+     qexists_tac `Gu` >> simp[] >> metis_tac[]) >>
+  first_assum (qspecl_then [`H0`,`D0`,`d0`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qexistsl_tac [`t`,`Gf`,`tf`] >>
+  simp[] >>
+  conj_tac >- metis_tac[] >>
+  drule typed_copy_effect_endpoint >> strip_tac >> simp[] >>
+  `t.vs_allocas = u.vs_allocas` by metis_tac[typed_copy_effect_allocas] >>
+  conj_tac >- metis_tac[] >>
+  conj_tac >- metis_tac[typed_copy_effect_lookup] >>
+  conj_tac >- (irule alloca_frame_trans >> metis_tac[]) >>
+  rpt strip_tac >>
+  `aid < sc.cs_next_id` by decide_tac >>
+  `FLOOKUP u.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
+  `i IN tu.t_mem` by
+    (qpat_assum `!aid off sz i. FLOOKUP u.vs_allocas aid = SOME (off,sz) /\ _ ==>
+        i IN tu.t_mem`
+      (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then ACCEPT_TAC) >>
+  qpat_assum `!aid off sz i. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ _ ==>
+      i IN tn.t_mem`
+    (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
 QED
