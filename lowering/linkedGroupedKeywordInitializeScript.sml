@@ -1,7 +1,7 @@
 (* Run the omitted suffix of a selected grouped entry initializer. *)
 Theory linkedGroupedKeywordInitialize
 Ancestors
-  groupedDefaultCode groupedDefaultEvaluation groupedKeywordOmitted
+  gasOutcomeFullBindMods groupedDefaultCode groupedDefaultEvaluation groupedKeywordOmitted
   bodyFullIfExpReach bodyFullPreds exprBodyPreProps
   exprSimSource exprSimDefs exprSimFullBundleProps exprSimWordArgs
   exprSimProps stmtSimProps valueEncoding ptrDiscipline

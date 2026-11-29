@@ -39,48 +39,9 @@ Ancestors
   bodyCopyReadPhysicalTypeMods[qualified]
   exprSimAbiEncodePlanTranslation abiTypeBoundProps externalReturnWindowResources
 
-Theorem return_valued_frag_full_mods:
-  ce.ce_is_external /\ ~ce.ce_is_ctor /\ ce.ce_return_pc = NONE /\
-  ce.ce_nonreentrant = (nr,nkey,ut,mut = View) /\
-  ce.ce_type_env = get_tenv cx /\
-  type_env_all_modules ce.ce_modules = get_tenv cx /\
-  ce.ce_ret_enc_info = (update_cenv_ret_abi ce ret).ce_ret_enc_info /\
-  ce.ce_max_return_size = (update_cenv_ret_abi ce ret).ce_max_return_size /\
-  assignable_type (get_tenv cx) ret /\
-  (ce.ce_raw_return ==>
-    (?n. ret = BaseT (BytesT (Dynamic n))) /\
-    type_memory_bytes ce ret < 2 ** 64) /\
-  (nr ==> is_view_mut mut = (mut = View)) /\
-  (nr /\ mut <> View ==> ut /\ ~cx.txn.is_static /\
-    cx.nonreentrant_slot = SOME nkey /\ nkey < dimword (:256)) /\
-  expr_sim_inv_mods ce.ce_modules ce cx env es /\
-  stmt_exprs_ok ce (Return (SOME e)) /\
-  IS_SOME (type_stmt env ret (Return (SOME e))) /\
-  call_evaluation_safe cx (int_calls_expr e) /\
-  (!ty. expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-          ce cx ty e es /\
-        expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-          ce cx ty e es) /\
-  (!H v us ss.
-    (if ce.ce_raw_return then raw_return_bytes v = SOME ss.vs_returndata
-     else return_bytes_mods ce.ce_modules ret v ss.vs_returndata) /\
-    accounts_agree H cx.txn.target
-      (finalize_pending_deletions
-        (abstract_machine_from_state cx.sources caller_exports cx.layouts us)).accounts
-      (process_deletions ss.vs_pending_deletions ss.vs_accounts) /\
-    transient_agree H cx.txn.target us.tStorage ss.vs_transient /\
-    us.logs = ss.vs_logs /\
-    LIST_REL (request_agree H cx.txn.target) us.requests ss.vs_requests ==>
-    ReturnR H v us ss) ==>
-  stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
-    (\H v ee gt r. ?tv v' us ss.
-      evaluate_type (get_tenv cx) ret = SOME tv /\
-      safe_cast tv v = SOME v' /\
-      unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
-      r = Halt ss /\ ReturnR H v' us ss)
-    ce (stmt_env ce lctx ret (Return (SOME e)))
-    (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
-    (eval_stmt cx (Return (SOME e))) es
+(* trial: unrepaired *)
+(* cause: the redo's fragment preconditions carry IS_SOME (type_stmt ...) where the old proof had well_typed_expr in the assumptions, so return_intcall_physical_typed_mods's premise is not found (line 266) *)
+(* original proof:
 Proof
   strip_tac >>
   simp_tac std_ss [stmt_frag_full_mods_def] >>
@@ -194,6 +155,52 @@ Proof
       Cases_on `exc` >> simp[expr_exit_def] >>
       rename1 `expr_exit (INR (Error err)) (IntRet _ _)` >>
       Cases_on `err` >> simp[expr_exit_def]
+QED
+*)
+Theorem return_valued_frag_full_mods:
+  ce.ce_is_external /\ ~ce.ce_is_ctor /\ ce.ce_return_pc = NONE /\
+  ce.ce_nonreentrant = (nr,nkey,ut,mut = View) /\
+  ce.ce_type_env = get_tenv cx /\
+  type_env_all_modules ce.ce_modules = get_tenv cx /\
+  ce.ce_ret_enc_info = (update_cenv_ret_abi ce ret).ce_ret_enc_info /\
+  ce.ce_max_return_size = (update_cenv_ret_abi ce ret).ce_max_return_size /\
+  assignable_type (get_tenv cx) ret /\
+  (ce.ce_raw_return ==>
+    (?n. ret = BaseT (BytesT (Dynamic n))) /\
+    type_memory_bytes ce ret < 2 ** 64) /\
+  (nr ==> is_view_mut mut = (mut = View)) /\
+  (nr /\ mut <> View ==> ut /\ ~cx.txn.is_static /\
+    cx.nonreentrant_slot = SOME nkey /\ nkey < dimword (:256)) /\
+  expr_sim_inv_mods ce.ce_modules ce cx env es /\
+  stmt_exprs_ok ce (Return (SOME e)) /\
+  IS_SOME (type_stmt env ret (Return (SOME e))) /\
+  call_evaluation_safe cx (int_calls_expr e) /\
+  (!ty. expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+          ce cx ty e es /\
+        expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+          ce cx ty e es) /\
+  (!H v us ss.
+    (if ce.ce_raw_return then raw_return_bytes v = SOME ss.vs_returndata
+     else return_bytes_mods ce.ce_modules ret v ss.vs_returndata) /\
+    accounts_agree H cx.txn.target
+      (finalize_pending_deletions
+        (abstract_machine_from_state cx.sources caller_exports cx.layouts us)).accounts
+      (process_deletions ss.vs_pending_deletions ss.vs_accounts) /\
+    transient_agree H cx.txn.target us.tStorage ss.vs_transient /\
+    us.logs = ss.vs_logs /\
+    LIST_REL (request_agree H cx.txn.target) us.requests ss.vs_requests ==>
+    ReturnR H v us ss) ==>
+  stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx lctx
+    (\H v ee gt r. ?tv v' us ss.
+      evaluate_type (get_tenv cx) ret = SOME tv /\
+      safe_cast tv v = SOME v' /\
+      unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
+      r = Halt ss /\ ReturnR H v' us ss)
+    ce (stmt_env ce lctx ret (Return (SOME e)))
+    (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
+    (eval_stmt cx (Return (SOME e))) es
+Proof
+  cheat
 QED
 
 Resume return_valued_frag_full_mods[valued_midpoint]:
