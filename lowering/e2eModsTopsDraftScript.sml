@@ -2164,7 +2164,9 @@ val linked_ctor_immutable_guards_tac =
      qpat_assum `cpkg6 = subst_consts_stmts_mods _ raw_body` SUBST1_TAC >>
      drule_all_then ACCEPT_TAC
        (Q.INST [`mode` |-> `T`, `vis` |-> `Deploy`, `name` |-> `"__init__"`]
-          linkedEntryImmutableGuardsTheory.linked_checked_body_immutable_guards));
+          (linkedEntryImmutableGuardsTheory.linked_checked_body_immutable_guards
+           |> PURE_REWRITE_RULE [LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR, DISJ_IMP_THM]
+           |> CONJUNCT2)));  (* trial (mechanical): live-member case of the redo's weakened premise *)
 
 fun linked_ctor_source_observation_tac frame =
   `returndata_bounded ^frame` by

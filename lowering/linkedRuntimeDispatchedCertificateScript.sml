@@ -2021,6 +2021,14 @@ val linked_declared_owner_live_tac =
     (PURE_REWRITE_TAC [linked_live_functions_def, linked_live_functions_from_def, LET_THM] >>
      BETA_TAC >> irule (cj 1 call_closure_from_roots) >> first_assum ACCEPT_TAC);
 
+(* Trial (mechanical): the redo weakened the liveness premise to
+   `mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)`;
+   this is its live-member case, the old statement. *)
+val linked_checked_body_immutable_guards_live =
+  linkedEntryImmutableGuardsTheory.linked_checked_body_immutable_guards
+  |> PURE_REWRITE_RULE [LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR, DISJ_IMP_THM]
+  |> CONJUNCT2;
+
 val linked_declared_immutable_guards_tac =
   `immutable_section_layout_mods mods registered_env` by
     drule_then ACCEPT_TAC contract_inv_immutable_section_layout >>
@@ -2033,7 +2041,7 @@ val linked_declared_immutable_guards_tac =
            IS_SOME (FLOOKUP registered_env.ce_module_vars key))` by
     (qpat_assum `Abbrev (body_code = _)`
        (PURE_ONCE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     drule_all_then ACCEPT_TAC linkedEntryImmutableGuardsTheory.linked_checked_body_immutable_guards);
+     drule_all_then ACCEPT_TAC linked_checked_body_immutable_guards_live);
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_exec]:
   linked_declared_exec_bindings_tac >>
@@ -5473,7 +5481,7 @@ val linked_empty_body_immutable_tac =
            IS_SOME (FLOOKUP fallback_types.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP ce.ce_module_vars key))` by
     (simp_tac bool_ss [Abbr `fallback_code`] >>
-     drule_all_then ACCEPT_TAC linkedEntryImmutableGuardsTheory.linked_checked_body_immutable_guards) >>
+     drule_all_then ACCEPT_TAC linked_checked_body_immutable_guards_live) >>
   `stmts_no_control_escape fbody` by
     (qpat_assum `check_function_body am.layouts tx.target mods art src
          External mut nr args [] ret fbody`
@@ -11677,7 +11685,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
        IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
        IS_SOME (FLOOKUP registered_env.ce_module_vars key))` by
     (simp_tac bool_ss [Abbr `body_code`] >>
-     drule_all_then ACCEPT_TAC linkedEntryImmutableGuardsTheory.linked_checked_body_immutable_guards) >>
+     drule_all_then ACCEPT_TAC linked_checked_body_immutable_guards_live) >>
   `ce_locals_declared registered_env entry_types` by
     (simp[NoAsms, ce_locals_declared_def, Abbr `entry_types`, function_entry_env_var_types_fdom] >>
      rpt strip_tac >> CCONTR_TAC >>
