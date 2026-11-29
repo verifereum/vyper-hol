@@ -24,16 +24,20 @@ Ancestors
 (* A stack result keeps its compiler tag when staged. The only forms
    with a narrowed physical type return a pointer or use the call's
    declared result type. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem extcall_operand_snapshot_type:
+  expr_body_pre_mods mods cenv cx env e es /\
+  compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
+  vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) =
+    lowered_value_type cenv e
 Proof
   strip_tac >> namedCases_on `vv` ["tag op", "tag p"] >>
   simp[ext_call_arg_value_def, vv_type_def] >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
   Cases_on `lowered_value_type cenv e = expr_type e`
-  >- (`well_typed_expr env e /\
-       (!id t. FLOOKUP env.var_types id = SOME t ==>
-         ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz))` by
-        fs[expr_body_pre_def, expr_sim_inv_def] >>
+  >- (`!id t. FLOOKUP env.var_types id = SOME t ==>
+         ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)` by
+        (rpt strip_tac >> drule_all targetPlaceSimTheory.expr_sim_inv_local_mods >> simp[]) >>
       `reason_uniform_shape compile_expr cenv (expr_type e) e` by
         metis_tac[compile_expr_reason_uniform] >>
       qpat_x_assum `reason_uniform_shape _ _ _ _`
@@ -62,7 +66,7 @@ Proof
                simp[vyperASTTheory.expr_type_def] >>
              irule vyperTypeArgFitsTheory.arg_type_fits_prim_word >>
              simp[membership_element_word_boundary] >>
-             irule expr_body_pre_lowered_fits >> metis_tac[]) >>
+             metis_tac[copy_lowered_fits_mods]) >>
          drule_all named_const_nonword_compile_shape >> simp[])
      >~ [`TypeBuiltin ann tb tys args`]
      >- (Cases_on `tb` >> simp[lowered_value_type_def]) >>
@@ -86,18 +90,9 @@ Proof
       rpt (pairarg_tac >> gvs[]) >>
       Cases_on `LENGTH args = 1 /\ ~en` >>
       Cases_on `is_word_type (expr_type (HD args))` >>
-      gvs[] >> drule as_ptr_val_result >> simp[])
-  >> (gvs[exprSimSendTheory.compile_expr_call] >>
-      drule reason_compile_call >> simp[reason_result_shape_def])
-QED
-*)
-Theorem extcall_operand_snapshot_type:
-  expr_body_pre_mods mods cenv cx env e es /\
-  compile_expr cenv (expr_type e) e sa = (vv,sm) ==>
-  vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) =
-    lowered_value_type cenv e
-Proof
-  cheat
+      gvs[] >> drule as_ptr_val_result >> simp[]) >>
+  gvs[exprSimSendTheory.compile_expr_call] >>
+  drule reason_compile_call >> simp[reason_result_shape_def]
 QED
 
 (* Retagging a memory pointer changes its copy layout, but it does not
