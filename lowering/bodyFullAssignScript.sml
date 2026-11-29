@@ -14955,7 +14955,7 @@ Resume body_assign_other_snapshot_normalized_slots_write_full[slots]:
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `op_taint tf (FST r) = {}` by
     (`op_taint tnz (FST r) = {}` by fs[target_ptr_ok_def] >>
-     Cases_on `FST r` >> gvs[op_taint_def] >> metis_tac[]) >>
+     Cases_on `FST r` >> simp[op_taint_def] >> metis_tac[]) >>
   `return_buf_frame d cenv sc q` by
     (irule return_buf_frame_frame >> qexistsl [`cenv`,`z`,`su`] >> simp[] >> metis_tac[]) >>
   suspend "frames"
