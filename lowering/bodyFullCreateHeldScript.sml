@@ -3409,46 +3409,47 @@ Resume proxy_expr_sim_from_parts[salt_dispatch]:
 QED
 Finalise proxy_expr_sim_from_parts
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_tac >> ONCE_REWRITE_TAC [body_expr_full_ok_def] >>
-  reverse conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
-  Q.SUBGOAL_THEN `ty = BaseT AddressT` SUBST_ALL_TAC
-  >- (drule proxy_pre_args >> simp[]) >>
-  conj_asm1_tac
-  >- (irule proxy_expr_sim_from_parts >>
-      reverse conj_tac >- (simp[] >> qexistsl [`env`,`tops`] >> simp[]) >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      qpat_x_assum `?p. _ = Var p /\ ptr_covers _ _ p _ 54 /\ _` strip_assume_tac >>
-      gvs[] >>
-      irule (Q.INST [`len` |-> `Lit 54w`,`sz` |-> `54w`]
-               create_dispatch_outcome_full) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      TRY (simp[eval_operand_def, op_taint_def, vfmConstantsTheory.max_code_size_def,
-          loweringPostsTheory.post_value_type_def, vyperASTTheory.expr_type_def,
-          supportedExprTraverseTheory.expr_has_effect_def,
-          supportedExprTraverseTheory.supported_expr_exists_def,
-          supportedExprTraverseTheory.expr_effect_root_def] >> NO_TAC) >>
-      qpat_assum `compile_create_dispatch _ _ _ _ _ _ = _` (irule_at Any) >>
-      qpat_assum `eval_operand (Var _) _ = SOME _` (irule_at Any) >>
-      qpat_assum `eval_operand amount _ = SOME _` (irule_at Any) >>
-      qexistsl [`sw`,`minimal_proxy_initcode addr`] >>
-      simp[vfmConstantsTheory.max_code_size_def] >>
-      conj_tac >- fs[ptr_covers_def] >>
-      Cases_on `sop` >> fs[] >> metis_tac[]) >>
-  irule bodyFullExprGenericTheory.expr_vv_sim_stack_full >>
-  simp[create_compile_stack,loweringPostsTheory.post_value_type_def,
-       vyperASTTheory.expr_type_def,is_word_type_def] >>
-  metis_tac[create_eval_value]
-QED
-*)
 Theorem create_minimal_proxy_expr_full_ok:
   !cx ty s r ks es d.
     body_exprs_full_ok_mods mods exps cx (create_operand_order CreateMinimalProxy s es) ==>
     body_expr_full_ok_mods mods exps cx (Call ty (CreateTarget CreateMinimalProxy s r ks) es d)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => rewrite_tac[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  `ty = BaseT AddressT` by (drule proxy_pre_args >> simp[]) >> gvs[] >>
+  conj_asm1_tac
+  >- (irule proxy_expr_sim_from_parts >>
+      reverse conj_tac >- (simp[] >> qexistsl [`env`,`exps`,`mods`,`tops`] >> simp[]) >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_x_assum `?p. _ = Var p /\ ptr_covers _ _ p _ 54 /\ _` strip_assume_tac >>
+      gvs[] >>
+      irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
+      qexists_tac `[(NONE,cx_tops cx)]` >>
+      rewrite_tac[GSYM gas_outcome_full_singleton_def] >>
+      irule (Q.INST [`len` |-> `Lit 54w`,`sz` |-> `54w`]
+               create_dispatch_outcome_full) >>
+      rpt conj_tac >> simp[eval_operand_def, op_taint_def, vfmConstantsTheory.max_code_size_def,
+          loweringPostsTheory.post_value_type_def, vyperASTTheory.expr_type_def,
+          supportedExprTraverseTheory.expr_has_effect_def,
+          supportedExprTraverseTheory.supported_expr_exists_def,
+          supportedExprTraverseTheory.expr_effect_root_def] >>
+      qpat_assum `compile_create_dispatch _ _ _ _ _ _ = _` (irule_at Any) >>
+      qpat_assum `eval_operand (Var _) _ = SOME _` (irule_at Any) >>
+      qpat_assum `eval_operand amount _ = SOME _` (irule_at Any) >>
+      qexistsl [`sw`,`p`] >>
+      simp[] >>
+      conj_tac >- fs[ptr_covers_def,op_taint_def] >>
+      Cases_on `sop` >> fs[op_taint_def] >> metis_tac[]) >>
+  irule bodyFullExprGenericTheory.expr_vv_sim_stack_full >>
+  simp[create_compile_stack,loweringPostsTheory.post_value_type_def,
+       vyperASTTheory.expr_type_def,is_word_type_def] >>
+  metis_tac[create_eval_value]
 QED
 
 (* The physical rows and the source annotations yield the same ABI bytes.
