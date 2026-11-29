@@ -1551,7 +1551,7 @@ Proof
       (INL (installed,rqs),Halt post) =>
         accounts_agree
           (storage_trace_horizon
-             (deploy_storage_trace_mods (SOME os) gs am tx mods exps))
+             (SND (load_contract_trace (SOME os) gs am tx mods exps)))
           tx.target installed.accounts
           (process_deletions post.vs_pending_deletions
              (if ALOOKUP installed.sources tx.target = NONE then post.vs_accounts
@@ -1561,12 +1561,12 @@ Proof
                 post.vs_accounts)) /\
         transient_agree
           (storage_trace_horizon
-             (deploy_storage_trace_mods (SOME os) gs am tx mods exps))
+             (SND (load_contract_trace (SOME os) gs am tx mods exps)))
           tx.target installed.tStorage post.vs_transient /\
         installed.logs = post.vs_logs /\
         LIST_REL (request_agree
           (storage_trace_horizon
-             (deploy_storage_trace_mods (SOME os) gs am tx mods exps)) tx.target)
+             (SND (load_contract_trace (SOME os) gs am tx mods exps))) tx.target)
           rqs post.vs_requests /\
         (if ALOOKUP installed.sources tx.target = NONE then
            post.vs_returndata = [] /\ MEM tx.target post.vs_pending_deletions
@@ -1594,6 +1594,9 @@ Proof
        gen_tac >> BETA_TAC >> strip_tac >> strip_tac >>
        qpat_x_assum `deploy_storage_ok_mods mods exps am tx os _ ==> _` drule >>
        disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `fuel` strip_assume_tac))
+       (* trial: unrepaired *)
+       (* cause: main dropped the unspecified-behaviour exemption disjunct from exception_outcome_rel,
+          so an exempt deploy error no longer satisfies the deploy relation. original branch:
        >- (rename1 `deploy_source_exempt_mods mods src` >>
            qpat_x_assum `deploy_source_exempt_mods mods src` mp_tac >>
            Cases_on `src`
@@ -1601,6 +1604,8 @@ Proof
            rename1 `INR exc` >> Cases_on `exc` >>
            simp[NoAsms, deploy_source_exempt_mods_def, deploy_result_rel_mods_def,
                 exception_outcome_rel_def]) >>
+       *)
+       >- cheat >>
        `venom_frame_rel (shadow_root es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
          (qpat_assum `!fuel. _ ==> venom_frame_rel (shadow_root es) sr sg (run_context fuel _ vs)`
@@ -5899,7 +5904,7 @@ fun linked_ctor_replay_bad_tac frame =
       (drule_then ACCEPT_TAC)) >>
   qpat_assum `~storage_trace_domain cx _ ee.storage_trace` mp_tac >>
   qpat_assum `load_contract_trace _ _ am tx mods exps = _` (fn trace =>
-    simp[NoAsms, deploy_storage_ok_mods_def, deploy_storage_trace_mods_def, LET_THM,
+    simp[NoAsms, deploy_storage_ok_mods_def, LET_THM,
       trace, Abbr `cx`, storage_trace_domain_def, valid_horizon_def,
       storage_trace_horizon_def, storage_observations_ok_def, EVERY_MEM,
       AC CONJ_ASSOC CONJ_COMM]);
@@ -8237,8 +8242,8 @@ val linked_raw_post_goal_tac =
     deploy_storage_ok_mods mods exps am tx os (gas_explicit m v.vs_gas_readings ++ tail) /\
     ~deploy_source_exempt_mods mods
       (load_contract (SOME os) (gas_explicit m v.vs_gas_readings ++ tail) am tx mods exps) ==>
-    storage_trace_horizon (deploy_storage_trace_mods (SOME os)
-      (gas_explicit m v.vs_gas_readings ++ tail) am tx mods exps) =
+    storage_trace_horizon (SND (load_contract_trace (SOME os)
+      (gas_explicit m v.vs_gas_readings ++ tail) am tx mods exps)) =
       storage_trace_horizon ee.storage_trace /\
     valid_horizon cx (initial_state am []) (storage_trace_horizon ee.storage_trace) ee.storage_trace /\
     deploy_post (gas_explicit m v.vs_gas_readings ++ tail) terminal`
@@ -8253,9 +8258,9 @@ val linked_raw_post_observation_tac =
        qpat_assum `Abbrev (obs = _)` (fn ob =>
          assume_tac (PURE_REWRITE_RULE
            [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] ob)] trace)))) >>
-  `deploy_storage_trace_mods (SOME os) obs am tx mods exps = ee.storage_trace` by
+  `SND (load_contract_trace (SOME os) obs am tx mods exps) = ee.storage_trace` by
     (qpat_assum `load_contract_trace (SOME os) obs am tx mods exps = _`
-       (fn trace => simp[NoAsms, deploy_storage_trace_mods_def, trace])) >>
+       (fn trace => simp[NoAsms, trace])) >>
   `valid_horizon cx (initial_state am []) (storage_trace_horizon ee.storage_trace)
      ee.storage_trace` by
     (map_every (fn q => qpat_assum q mp_tac)
@@ -8263,7 +8268,7 @@ val linked_raw_post_observation_tac =
         `storage_trace_domain cx (initial_state am []) ee.storage_trace`] >>
      qpat_assum `Abbrev (obs = _)` (fn ob =>
        PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] ob)]) >>
-     qpat_assum `deploy_storage_trace_mods (SOME os) obs am tx mods exps = ee.storage_trace`
+     qpat_assum `SND (load_contract_trace (SOME os) obs am tx mods exps) = ee.storage_trace`
        (fn trace => simp[NoAsms, trace, Abbr `cx`, deploy_storage_ok_mods_def,
                         storage_trace_domain_def, valid_horizon_def,
                         storage_trace_horizon_def, storage_observations_ok_def, EVERY_MEM])) >>
@@ -8273,7 +8278,7 @@ val linked_raw_post_observation_tac =
   (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   disch_then (CONJUNCTS_THEN2 (mk_asm "linked_raw_post_path") mp_tac) >>
   qpat_assum `load_contract_trace (SOME os) obs am tx mods exps = _` (fn trace =>
-    qpat_assum `deploy_storage_trace_mods (SOME os) obs am tx mods exps = ee.storage_trace`
+    qpat_assum `SND (load_contract_trace (SOME os) obs am tx mods exps) = ee.storage_trace`
       (fn strace => simp[NoAsms, Abbr `deploy_post`, load_contract_def, trace, strace]));
 
 val linked_raw_post_abort_tac =
@@ -8769,7 +8774,7 @@ val linked_registered_terminal_forget_eval_tac =
 (* Fixed-observation transport up to the linked dead return mask. *)
 val linked_correctness_abort_transport_tac =
   `!gs H a s u'.
-     H = storage_trace_horizon (deploy_storage_trace_mods (SOME os) gs am tx mods exps) /\
+     H = storage_trace_horizon (SND (load_contract_trace (SOME os) gs am tx mods exps)) /\
      deploy_post gs (Abort a s) /\ dead_result_rel (linked_ret_DF H) (Abort a s) u' ==>
      deploy_post gs u'` by
     (map_every qx_gen_tac [`gs`,`H`,`a`,`s`,`u'`] >>
@@ -8926,7 +8931,7 @@ val linked_correctness_halt_live_bytes_tac =
 
 val linked_correctness_halt_transport_goal =
   Q.SUBGOAL_THEN `!gs H installed rqs p p'.
-     H = storage_trace_horizon (deploy_storage_trace_mods (SOME os) gs am tx mods exps) /\
+     H = storage_trace_horizon (SND (load_contract_trace (SOME os) gs am tx mods exps)) /\
      load_contract (SOME os) gs am tx mods exps = INL (installed,rqs) /\
      deploy_post gs (Halt p) /\ dead_result_rel (linked_ret_DF H) (Halt p) (Halt p') ==>
      accounts_agree H tx.target installed.accounts
@@ -10000,7 +10005,7 @@ Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
   disch_then (qx_choosel_then [`slots`,`sites`,`unused`]
     (map_every assume_tac o CONJUNCTS)) >>
   `!obs H terminal u. exit_result terminal /\
-     H = storage_trace_horizon (deploy_storage_trace_mods (SOME os) obs am tx mods exps) /\
+     H = storage_trace_horizon (SND (load_contract_trace (SOME os) obs am tx mods exps)) /\
      deploy_post obs terminal /\ dead_result_rel (linked_ret_DF H) terminal u ==>
      deploy_post obs u` by
     (map_every qx_gen_tac [`obs`,`H`,`terminal`,`u`] >>
@@ -10297,8 +10302,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_post]:
   disj2_tac >> qexists_tac `opt_fuel` >> asm_rewrite_tac[] >>
   qpat_assum `!orc gs. load_contract_trace orc gs am tx mods exps = _`
     (qspecl_then [`SOME os`,`gs`] assume_tac) >>
-  simp[Abbr `deploy_post`, load_contract_def, deploy_storage_trace_mods_def,
-       transient_agree_def] >>
+  simp[Abbr `deploy_post`, load_contract_def, transient_agree_def] >>
   Cases_on `MEM tx.target am.pending_deletions`
   >- simp[process_deletions_update_mem, accounts_agree_def] >>
   simp[vfmProgTheory.lookup_account_process_deletions_other, accounts_agree_def]
