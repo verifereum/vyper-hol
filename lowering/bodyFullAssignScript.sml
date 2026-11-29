@@ -4886,21 +4886,6 @@ Proof
   qpat_assum `!src ts vis id ty init. _ ==> _` (drule_all_then assume_tac) >> gvs[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  PairCases_on `nsid` >> strip_tac >>
-  `nsid0 = NONE` by
-    (Cases_on `nsid0` >>
-     fs[supported_immutable_type_def, supported_lookup_other_module]) >>
-  gvs[] >>
-  drule_then assume_tac body_inv_contract >>
-  drule_then assume_tac body_inv_module >>
-  drule_then (assume_tac o cj 2) body_inv_main_code >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by gs[expr_sim_inv_split_def] >>
-  drule_all body_assign_immutable_typed_mods >> simp[cx_const_name_split_def]
-QED
-*)
 Theorem body_assign_immutable_typed[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
@@ -4911,7 +4896,34 @@ Theorem body_assign_immutable_typed[local]:
   assignable_type env.type_defs (expr_type e) /\
   type_widens_to env.type_defs (expr_type e) ity
 Proof
-  cheat
+  strip_tac >> gvs[] >>
+  qpat_x_assum `supported_immutable_type _ _ = _` mp_tac >>
+  simp[supported_immutable_type_def] >>
+  Cases_on `supported_variable_decl ts (NONE,id)` >> simp[] >>
+  rename1 `supported_variable_decl _ _ = SOME decl` >> PairCases_on `decl` >>
+  Cases_on `decl1` >> simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_then strip_assume_tac supported_variable_decl_mem >>
+  rename1 `MEM (VariableDecl _ Immutable id ity _) ts` >>
+  `~cx_const_name_mods mods (src,id)` by
+    (simp[cx_const_name_mods_def] >> strip_tac >> gvs[] >>
+     `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) ts))` by
+       (drule_then (qspecl_then [`src`,`ts`] mp_tac)
+          contract_inv_unqualified_variable_keys >> simp[]) >>
+     drule_all_then strip_assume_tac supportedNameRootTheory.distinct_module_consts_env_names_constant >>
+     gvs[]) >>
+  `FLOOKUP env.bare_globals (src,id) = SOME ity` by
+    drule_all_then ACCEPT_TAC immutable_decl_bare_global_mods >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  `get_module_code cx src = SOME ts` by
+    (drule_then (assume_tac o SPEC_ALL) contract_inv_module_codes >> simp[]) >>
+  `bare_global_assignable_complete env.bare_global_assignable cx` by
+    fs[env_consistent_def, env_context_consistent_def] >>
+  qpat_x_assum `type_stmt _ _ _ = SOME _` mp_tac >>
+  simp[Once type_stmt_def, atarget_accepts_def] >> strip_tac >>
+  Cases_on `type_place_target env (TopLevelNameTarget (src,id))` >> gvs[] >>
+  Cases_on `x` >> gvs[type_place_target_TopLevelNameTarget] >>
+  Cases_on `cx.in_deploy` >> gvs[bare_global_assignable_complete_def] >>
+  qpat_assum `!src ts vis id ty init. _ ==> _` (drule_all_then assume_tac) >> gvs[]
 QED
 
 Theorem body_assign_immutable_value_code[local]:
