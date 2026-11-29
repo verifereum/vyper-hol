@@ -57,12 +57,20 @@ source run of the selected function on the decoded arguments.
 Whatever the result, when the contract is not scheduled for deletion
 after the run,
 
-## LENGTH
+## NUMERAL
 
-and, if the frame is nested, the caller's saved snapshot (what the EVM
-restores if this frame fails) holds the accounts and transient storage of
-the world the call started from, before its value transfer (every real
-call satisfies this; for a root frame it says nothing),
+and, if the frame is nested (a caller's frame is below it), the caller's
+saved snapshot (what the EVM restores if this frame fails) holds
+
+## accounts
+
+the accounts
+
+## tStorage
+
+and the transient storage of the world the call started from, before its
+value transfer (every real call satisfies this; for a root frame it says
+nothing),
 
 ## deployed
 
