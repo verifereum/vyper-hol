@@ -1,6 +1,6 @@
 Theory bodySelectedLockedReplayMods
 Ancestors
-  bodyFullPredsMods linkedConstReplay constSubstCorrect constSubstMods
+  bodyFullPredsMods bodyFullPreds linkedConstReplay constSubstCorrect constSubstMods
   vyperCreate vyperInterpreter vyperState vyperTypeSystem list
 
 (* The offset premise is supplied by the shared blueprint-offset producer. *)

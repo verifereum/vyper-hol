@@ -1,7 +1,7 @@
 (* The linked source post of a runtime-constant default. *)
 Theory linkedRuntimeDefaultExpression
 Ancestors
-  gasOutcomeFullPostMods runtimeDefaultExpression bodySimStmtFacts
+  gasOutcomeFullPostMods gasOutcomeFullBindMods runtimeDefaultExpression bodySimStmtFacts
   abiEncodeArgsScopes vyperScopePreservation exprSimHypsDefs
   vyperTypeExprResult vyperTypeExprSoundness vyperTypeInvariants
   vyperInterpreter vyperState venomState

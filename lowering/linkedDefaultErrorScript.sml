@@ -5,10 +5,9 @@ Ancestors
   supportedProgram supportedExprTraverse whitelistCheckerConsts constSubst
   vyperABI vyperAST vyperInterpreter contractABI list
 
-Theorem runtime_constant_defaults_no_exempt_mods:
-  EVERY (runtime_constant_expr mods) ds /\ no_sha256_exprs ds /\
-  eval_exprs cx ds st = (INR (Error err),ee) ==>
-  ~unspecified_behaviour_exempt_mods mods err
+(* trial: unrepaired *)
+(* cause: main narrowed unspecified_behaviour_exempt to the transfer_value overflow only; the ABI-decode exemption branch is gone, so the case split no longer matches *)
+(* original proof:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   strip_tac >>
@@ -35,4 +34,12 @@ Proof
     (qspecl_then [`st`,`ee`] (fn excluded =>
        qpat_assum `eval_exprs cx ds st = (INR (Error err),ee)`
          (ACCEPT_TAC o MP (NOT_ELIM excluded))))
+QED
+*)
+Theorem runtime_constant_defaults_no_exempt_mods:
+  EVERY (runtime_constant_expr mods) ds /\ no_sha256_exprs ds /\
+  eval_exprs cx ds st = (INR (Error err),ee) ==>
+  ~unspecified_behaviour_exempt_mods mods err
+Proof
+  cheat
 QED

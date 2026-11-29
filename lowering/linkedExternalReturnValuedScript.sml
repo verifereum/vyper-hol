@@ -8,7 +8,7 @@ Ancestors
   exprPtrUnwrapFacts bytesSnapshotMemory typeLayoutProps
   reasonCopySourcePtr bodyCopyMemoryBase exprSimBufferStore valueEncodingProps
   valueCopy rawReturnValue
-  bodySimFull gasOutcomeFullCompose gasOutcomeFull
+  bodySimFull gasOutcomeFullCompose gasOutcomeFull gasOutcomeFullBindMods
   gasStorage gasExemptCert exprSimDefs bodyPtrDefs vyperStorageFootprint
   vyperStorageTrace externalReturnSiteSemantics assignRelayoutCaller
   vyperTypeSystem vyperTypeInvariants exprSimIfExpCompat exprSimSource

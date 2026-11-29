@@ -1,7 +1,7 @@
 (* Install the checked unit's qualified constant data in the body relation. *)
 Theory linkedBodyConstantCells
 Ancestors
-  bodyFullPredsMods constSubstCorrect constSubstMods constSubst
+  bodyFullPredsMods bodyFullPreds constSubstCorrect constSubstMods constSubst
   linkedConstantReplacementValue linkedConstantReplacementTyping linkedConstantReplacementEval
   vyperTypeContract vyperTypeContractStaticMaps vyperTypeConstantFold vyperTypeEnv
   vyperTypeSystem vyperInterpreter vyperState vyperContext vyperSubscriptOverlap

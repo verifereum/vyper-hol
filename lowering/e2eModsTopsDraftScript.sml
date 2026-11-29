@@ -839,7 +839,7 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
   >- (qpat_x_assum `source_exempt_mods mods _` mp_tac >>
       qpat_assum `vi.vs_outcomes = _` (fn outcomes =>
         PURE_REWRITE_TAC [outcomes, source_exempt_mods_def, call_result_rel_at_mods_def,
-                          exception_outcome_rel_mods_def, LET_THM]) >>
+                          exception_outcome_rel_def, LET_THM]) >>
       Cases_on `call_external (SOME (MAP SND (call_trace es))) gs am selected` >>
       rename1 `call_external _ _ _ _ = (result,rest_result)` >>
       Cases_on `rest_result` >> Cases_on `result` >> simp[] >>
@@ -1594,7 +1594,7 @@ Proof
            >- simp[NoAsms, deploy_source_exempt_mods_def] >>
            rename1 `INR exc` >> Cases_on `exc` >>
            simp[NoAsms, deploy_source_exempt_mods_def, deploy_result_rel_mods_def,
-                exception_outcome_rel_mods_def]) >>
+                exception_outcome_rel_def]) >>
        `venom_frame_rel (shadow_root es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
          (qpat_assum `!fuel. _ ==> venom_frame_rel (shadow_root es) sr sg (run_context fuel _ vs)`
@@ -1660,7 +1660,7 @@ Proof
        Cases_on `a` >>
        qpat_x_assum `venom_frame_rel (shadow_root es) sr sg _`
          (strip_assume_tac o SRULE [venom_frame_rel_def]) >>
-       simp[NoAsms, deploy_result_rel_mods_def, exception_outcome_rel_mods_def] >>
+       simp[NoAsms, deploy_result_rel_mods_def, exception_outcome_rel_def] >>
        rpt strip_tac >>
        drule_all deploy_frame_exception >>
        disch_then (qx_choose_then `out_state` strip_assume_tac) >>

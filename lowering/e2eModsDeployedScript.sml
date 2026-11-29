@@ -153,7 +153,7 @@ Proof
     (namedCases_on `res` ["v", "source_exc"] >>
      gvs[call_result_rel_at_mods_def, effects_agree_def, LET_THM, Abbr `obs`] >>
      Cases_on `source_exc` >>
-     gvs[exception_outcome_rel_mods_def, source_exempt_mods_def,
+     gvs[exception_outcome_rel_def, source_exempt_mods_def,
          frame_outcome_def, AllCaseEqs()]) >>
   `(lookup_account tx.target es'.rollback.accounts).code =
    (lookup_account tx.target am'.accounts).code` by

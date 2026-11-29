@@ -114,7 +114,7 @@ Proof
   >- (simp[venom_frame_rel_def] >> rpt strip_tac >>
       qexists_tac `v.vs_returndata` >>
       gvs[logs_correspond_def, LIST_REL_eq]) >>
-  Cases_on `y` >> simp[exception_outcome_rel_mods_def] >>
+  Cases_on `y` >> simp[exception_outcome_rel_def] >>
   rpt strip_tac >> gvs[]
   >~ [`unspecified_behaviour_exempt_mods _ _ \/ _`]
   >- (Cases_on `e` >> gvs[]
@@ -192,7 +192,7 @@ Proof
   PairCases_on `src` >> gvs[call_result_rel_at_mods_def] >>
   Cases_on `src0` >> gvs[external_call_result_rel_mods_def] >>
   rename1 `call_external _ _ _ _ = (INR source_exc,_,_)` >>
-  Cases_on `source_exc` >> gvs[exception_outcome_rel_mods_def] >>
+  Cases_on `source_exc` >> gvs[exception_outcome_rel_def] >>
   gvs[AllCaseEqs()]
   >- (Cases_on `e` >> gvs[] >> metis_tac[]) >>
   metis_tac[]
