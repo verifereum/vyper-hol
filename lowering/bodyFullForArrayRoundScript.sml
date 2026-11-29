@@ -1441,42 +1441,6 @@ QED
 Finalise for_nonslot_entry_control
 
 (* Place the chosen iterator capture at the condition label before the first round. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `for_nonslot_layout _ _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
-  `LENGTH vs <= bound_length bd /\ bound_length bd < dimword (:256)` by
-    (conj_tac
-     >- (Cases_on `bd` >> Cases_on `av` >>
-         gvs[value_has_type_inv, extract_elements_def, array_elements_def, bound_length_def]) >>
-     metis_tac[typedMemoryCopyTheory.typed_copy_array_count_bound]) >>
-  `sbExpr.cs_next_id <= saL.cs_next_id` by
-    (Cases_on `bd` >> fs[comp_return_def] >>
-     metis_tac[ci_mono_compile_ptr_load, pairTheory.SND, ci_mono_def]) >>
-  `sa0.cs_next_var <= saL.cs_next_var /\ lo <= u.vs_alloca_next /\
-   stmt_state_rel (storage_trace_horizon em.storage_trace) ctx func c cx em u` by
-    (fs[ci_mono_def, storage_trace_domain_def, vv_post_def] >>
-     metis_tac[ghost_inv_at_def]) >>
-  `capacity < dimword (:256)` by
-    (fs[bodySimTheory.stmt_exprs_ok_def, Once allocLimitsTheory.alloc_limits_stmt_def, dimword_def] >> decide_tac) >>
-  drule_all (INST_TYPE [beta |-> alpha] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
-  disch_then (qspecl_then [`tu`, `explicit`, `PG`, `Gu`]
-    (qx_choosel_then [`p`, `dw`, `a`, `Ga`, `ta`] (map_every assume_tac o CONJUNCTS))) >>
-  `p = xd` by fs[] >> pop_assum SUBST_ALL_TAC >>
-  `~a.vs_halted /\ a.vs_memory = u.vs_memory` by
-    (qpat_assum `a with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = u`
-       (mp_tac o AP_TERM ``\s:venom_state. (s.vs_halted,s.vs_memory)``) >> simp[]) >>
-  `stmt_state_rel (storage_trace_horizon em.storage_trace) ctx func c cx em a` by
-    (qpat_assum `!H'. stmt_state_rel H' _ _ _ _ _ u ==> _`
-       (qspec_then `storage_trace_horizon em.storage_trace` mp_tac) >> simp[]) >>
-  `(ctx_has_dalloca ctx ==> allocas_below_fmp a)` by
-    (qpat_assum `stmt_state_rel _ _ _ _ _ _ a`
-       (mp_then Any ACCEPT_TAC stmt_state_rel_allocas_below_fmp)) >>
-  suspend "entry_control"
-QED
-*)
 Theorem for_nonslot_array_entry_full:
   !c id fty e sty bd ret_ty body func shadow_func sa0 vv sbExpr shadow_sa0
    shadow_sbExpr loc len_op saL bc saD saA xd capacity aidItem entry cond bod incr
@@ -1545,10 +1509,43 @@ Theorem for_nonslot_array_entry_full:
         (es0,sa0,s0,G0,tn0) (e,sbExpr,saL,loc,vv,bd,stv,vs,rv,av,xs,em,u,Gu,tu)
         (len_op,idx,bw) (xd,dw,capacity,aidItem) (H,0,vs,em,c,em,G,tn,s))
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `for_nonslot_layout _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
+  `LENGTH vs <= bound_length bd /\ bound_length bd < dimword (:256)` by
+    (conj_tac
+     >- (Cases_on `bd` >> Cases_on `av` >>
+         gvs[value_has_type_inv, extract_elements_def, array_elements_def, bound_length_def]) >>
+     irule typedMemoryCopyTheory.typed_copy_array_count_bound >>
+     qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME _` mp_tac >>
+     simp[] >> metis_tac[]) >>
+  `sbExpr.cs_next_id <= saL.cs_next_id` by
+    (Cases_on `bd` >> fs[comp_return_def] >>
+     metis_tac[ci_mono_compile_ptr_load, pairTheory.SND, ci_mono_def]) >>
+  `sa0.cs_next_var <= saL.cs_next_var` by fs[ci_mono_def] >>
+  `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> _`
+    (drule_then strip_assume_tac) >>
+  `lo <= u.vs_alloca_next` by fs[ghost_inv_at_def] >>
+  `capacity < dimword (:256)` by
+    (fs[bodySimTheory.stmt_exprs_ok_def, Once allocLimitsTheory.alloc_limits_stmt_def, dimword_def] >> decide_tac) >>
+  drule_all (INST_TYPE [beta |-> alpha] bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
+  disch_then (qspecl_then [`tu`, `explicit`, `PG`, `Gu`]
+    (qx_choosel_then [`p`, `dw`, `a`, `Ga`, `ta`] (map_every assume_tac o CONJUNCTS))) >>
+  `p = xd` by fs[] >> pop_assum SUBST_ALL_TAC >>
+  `~a.vs_halted /\ a.vs_memory = u.vs_memory` by
+    (qpat_assum `a with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = u`
+       (mp_tac o AP_TERM ``\s:venom_state. (s.vs_halted,s.vs_memory)``) >> simp[]) >>
+  `stmt_state_rel (storage_trace_horizon em.storage_trace) ctx func c cx em a` by
+    (qpat_assum `!H'. stmt_state_rel H' _ _ _ _ _ u ==> _`
+       (qspec_then `storage_trace_horizon em.storage_trace` mp_tac) >> simp[]) >>
+  `(ctx_has_dalloca ctx ==> allocas_below_fmp a)` by
+    (qpat_assum `stmt_state_rel _ _ _ _ _ _ a`
+       (mp_then Any ACCEPT_TAC stmt_state_rel_allocas_below_fmp)) >>
+  suspend "entry_control"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_entry_full[entry_control]:
   `saA.cs_current_bb = saL.cs_current_bb` by
     (drule loweringHaltTheory.compile_alloc_buffer_insts >> simp[]) >>
@@ -1609,6 +1606,10 @@ Resume for_nonslot_array_entry_full[entry_control]:
      qpat_assum `lookup_block entry func.fn_blocks = SOME _` (irule_at Any) >>
      simp[Abbr `writes`] >>
      Cases_on `bd` >> simp[Abbr `dyn`,bound_length_def,ADD_ASSOC]) >>
+  suspend "control_transport"
+QED
+
+Resume for_nonslot_array_entry_full[control_transport]:
   `s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
    s.vs_memory = a.vs_memory /\ s.vs_allocas = a.vs_allocas /\
    s.vs_alloca_next = a.vs_alloca_next /\ s.vs_halted = a.vs_halted /\
@@ -1686,9 +1687,7 @@ Resume for_nonslot_array_entry_full[entry_control]:
      simp[] >> metis_tac[]) >>
   suspend "control_frame"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_entry_full[control_frame]:
   `stmt_state_rel H ctx func c cx em a` by
     (first_assum irule >> first_assum ACCEPT_TAC) >>
@@ -1737,9 +1736,7 @@ Resume for_nonslot_array_entry_full[control_frame]:
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   suspend "item_frame"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_entry_full[item_frame]:
   `alloca_frame c em saL u c em s` by
     (qpat_assum `stmt_state_rel H ctx func c cx em u`
@@ -1771,9 +1768,7 @@ Resume for_nonslot_array_entry_full[item_frame]:
     FLOOKUP s.vs_allocas aid = SOME row` by simp[] >>
   suspend "item_row_taint"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_entry_full[item_row_taint]:
   `!aid off sz. FLOOKUP u.vs_allocas aid = SOME (off,sz) ==>
       off + sz <= u.vs_alloca_next` by
@@ -1797,7 +1792,7 @@ Resume for_nonslot_array_entry_full[item_row_taint]:
        (qpat_assum `i < off + sz` mp_tac >>
         qpat_assum `off + sz <= u.vs_alloca_next` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
-qpat_assum `!i. i < u.vs_alloca_next ==> _`
+     qpat_assum `!i. i < u.vs_alloca_next ==> _`
        (qspec_then `i` mp_tac) >> simp[]) >>
   `!x. not_fresh_at sa0 x ==>
     FLOOKUP G x = FLOOKUP G0 x /\ op_taint tn (Var x) = op_taint tn0 (Var x)` by
@@ -1811,15 +1806,16 @@ qpat_assum `!i. i < u.vs_alloca_next ==> _`
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem` by
     (rpt strip_tac >>
      `FLOOKUP u.vs_allocas aid = SOME (off,sz)` by simp[] >>
-     `i IN tu.t_mem` by res_tac >>
+     `i IN tu.t_mem` by
+       (qpat_assum `!aid off sz i. FLOOKUP u.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
+          (drule_all_then ACCEPT_TAC)) >>
      qpat_assum `ghost_kept_at lo c es0 sa0 G0 tn0 s0 Gu tu`
        (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
-     res_tac) >>
+     qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ _ ==> i IN tn0.t_mem`
+       (drule_all_then ACCEPT_TAC)) >>
   suspend "item_separation"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_entry_full[item_separation]:
   `!name b len. local_region c em.scopes s name b len ==>
     w2n dw + capacity <= b \/ b + len <= w2n dw` by
@@ -1853,9 +1849,7 @@ Resume for_nonslot_array_entry_full[item_separation]:
        (qspecl_then [`name`,`root`,`sz`] mp_tac) >> simp[]) >>
   suspend "item_live"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_entry_full[item_live]:
   `loc = LocCode ==> !src name path. rv = PlaceR (ImmutablePlace src name path) ==>
      ?tv root. lookup_immutable cx em src name = SOME (tv,root) /\
@@ -1878,14 +1872,12 @@ Resume for_nonslot_array_entry_full[item_live]:
     simp[] >>
   `!x w. not_fresh_at saL x /\ lookup_var x u = SOME w ==> lookup_var x s = SOME w` by
     simp[] >>
+  `expr_sim_inv_mods c.ce_modules c cx env em` by metis_tac[] >>
   rewrite_tac[for_nonslot_live_def,stmtSimPropsTheory.cenv_top_ext_refl,DROP_0,ZERO_LESS_EQ] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise for_nonslot_array_entry_full
-*)
 
 Theorem for_nonslot_copy_open[local]:
   (loc = LocMemory \/ loc = LocCode) /\
