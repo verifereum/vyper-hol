@@ -37,7 +37,7 @@ deps = ["compilerNativeEmitTheory"]
 
 [dependencies.verifereum]
 git = "https://github.com/verifereum/verifereum.git"
-rev = "9809b7a89aff44a466eb8275fefdd30736dc094b"
+rev = "45c98f4c189ef351cc32fd157ef93b150ef1e184"
 
 # Functor parameter signatures are not inferred by HOL's module scanner.
 [actions.JsonASTDecodeFn]

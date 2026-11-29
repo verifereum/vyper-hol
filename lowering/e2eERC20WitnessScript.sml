@@ -238,7 +238,7 @@ Theorem erc20_deploy_within[local]:
   deploy_within ^erc20_horizon erc20_tops erc20_initial_machine
     erc20_deploy_tx erc20_es_dep
 Proof
-  simp[deploy_within_def, deploy_storage_trace_def,
+  simp[deploy_within_def,
        erc20_dep_trace, erc20_load_trace,
        erc20_sender_slot_def, erc20_sender_slot_eval,
        erc20_recipient_slot_eval,
@@ -431,7 +431,10 @@ Proof
   assume_tac (EQT_ELIM erc20_dep_source_facts) >>
   simp[deploy_result_rel_def, erc20_deploy_tx_def,
        vyperContextTheory.empty_call_txn_def] >>
-  simp[erc20_immutables_section, call_requests_def, erc20_dep_trace] >>
+  conj_tac
+  >- simp[immutableSectionRelTheory.installed_code_rel_def,
+          erc20_immutables_section] >>
+  simp[call_requests_def, erc20_dep_trace] >>
   fs[frame_outcome_def, erc20_es_dep_def, p23_frame_def] >>
   namedCases_on `erc20_es_dep_post.contexts` ["", "frame rest"] >>
   gvs[] >> PairCases_on `frame` >>
@@ -682,12 +685,24 @@ in
      simp[] >>
      disch_then (qspecl_then [`erc20_am_dep_post`, `[]`] mp_tac o CONJUNCT2) >>
      simp[erc20_load, erc20_am_call_def, erc20_transfer_target, erc20_dep_target])
-  val _ = MATCH_MP
+  val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `erc20_tops`,
       `erc20_deploy_bc`, `erc20_runtime_bc`, `erc20_am_call`,
       `erc20_transfer_tx`, `erc20_es_transfer`, `^erc20_horizon`] vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, erc20_compile, handoff] @ call_entry_premises @
                 [call_bound, erc20_call_within]))
+  val call_guard = prove
+    (``~MEM erc20_transfer_tx.target erc20_es_transfer_post.rollback.toDelete /\
+       ~(2 <= LENGTH erc20_es_transfer.contexts)``,
+     assume_tac (EQT_ELIM erc20_transfer_facts) >>
+     fs[erc20_transfer_target, erc20_es_transfer_def, LET_THM])
+  val call_handoff = CONJUNCT2 (SIMP_RULE (srw_ss())
+    ([erc20_transfer_run, pairTheory.PAIR_EQ, world_after_call_def] @
+     CONJUNCTS call_guard) call_result)
+  val _ = Lib.assert (aconv
+    ``deployed ^erc20_horizon erc20_tops erc20_runtime_bc
+        (next_source_machine erc20_am_call erc20_es_transfer_post)
+        erc20_transfer_tx.target``) (concl call_handoff)
 end
 
 Theorem erc20_deploy_transfer_lifecycle:

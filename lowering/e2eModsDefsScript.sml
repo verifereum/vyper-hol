@@ -382,30 +382,6 @@ Proof
        source_exempt_mods_singleton]
 QED
 
-Definition exception_outcome_rel_mods_def:
-  exception_outcome_rel_mods
-    (mods : (num option # toplevel list) list) exc es r es' <=>
-    case exc of
-      AssertException s =>
-        ?failure out lgs.
-          frame_outcome es r es' (SOME failure) out lgs /\
-          ((failure = Reverted /\ frame_raises es Reverted) \/ s = "UNREACHABLE")
-    | Error e =>
-        ?failure out lgs.
-          frame_outcome es r es' (SOME failure) out lgs /\
-          (!d. e = RevertData d ==> failure = Reverted /\ frame_raises es Reverted)
-    | _ => F
-End
-
-Theorem exception_outcome_rel_mods_singleton:
-  exception_outcome_rel_mods [(NONE, tops)] exc es r es' <=>
-    exception_outcome_rel tops exc es r es'
-Proof
-  simp[exception_outcome_rel_mods_def, exception_outcome_rel_cases,
-       unspecified_behaviour_exempt_mods_singleton] >>
-  BasicProvers.EVERY_CASE_TAC >> simp[]
-QED
-
 Definition call_result_rel_at_mods_def:
   call_result_rel_at_mods gobs mods exps am tx es r es' <=>
     let os = MAP SND (call_trace es) in
@@ -417,7 +393,7 @@ Definition call_result_rel_at_mods_def:
                      effects_agree touched tx (am', rqs) es es'
     | INR HaltException => frame_outcome es r es' NONE [] am'.logs /\
                            effects_agree touched tx (am', rqs) es es'
-    | INR exc => exception_outcome_rel_mods mods exc es r es'
+    | INR exc => exception_outcome_rel exc es r es'
 End
 
 Theorem call_result_rel_at_mods_singleton:
@@ -426,7 +402,7 @@ Theorem call_result_rel_at_mods_singleton:
 Proof
   simp[call_result_rel_at_mods_def, call_result_rel_at_def] >>
   pairarg_tac >>
-  simp[tx_return_bytes_mods_singleton, exception_outcome_rel_mods_singleton] >>
+  simp[tx_return_bytes_mods_singleton] >>
   BasicProvers.EVERY_CASE_TAC >> simp[]
 QED
 

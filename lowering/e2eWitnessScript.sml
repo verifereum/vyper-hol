@@ -284,7 +284,7 @@ QED
 Theorem p23_deploy_within[local]:
   deploy_within ([], []) p23_tops initial_machine_state p23_deploy_tx p23_es_dep
 Proof
-  simp[deploy_within_def, deploy_storage_trace_def,
+  simp[deploy_within_def,
        p23_load, p23_load_trace, p23_dep_trace,
        storage_observations_ok_def, storage_trace_regions_def,
        storage_trace_locks_def, storage_roots_fit_def,
@@ -323,14 +323,16 @@ Proof
   assume_tac p23_immutables_section >>
   simp[deploy_call_result_rel_def, p23_dep_trace] >>
   irule gas_readings_rel_empty >> simp[p23_load, deploy_result_rel_def] >>
-  rpt strip_tac >> simp[p23_dep_sources_eval] >>
-  qexists `word_to_bytes (42w:bytes32) T` >>
-  conj_tac >- simp[] >>
+  rpt strip_tac >>
+  simp[p23_dep_sources_eval, GSYM (EQT_ELIM p23_dep_code_eval)] >>
+  conj_tac >- (
+    simp[installed_code_rel_def] >>
+    qexists `word_to_bytes (42w:bytes32) T` >> simp[]) >>
   conj_tac >- (
     simp[frame_outcome_def, p23_es_dep_def, p23_frame_def,
          p23_es_dep_post_def, p23_am_dep_post_def] >>
     EVAL_TAC >> simp[vfmContextTheory.transaction_parameters_component_equality]) >>
-  rewrite_tac[p23_dep_code_eval, p23_dep_evm_accts] >>
+  rewrite_tac[p23_dep_evm_accts] >>
   rewrite_tac[p23_dep_src_accts, p23_dep_src_ts, p23_dep_evm_ts] >>
   simp[loweringStateRelDefsTheory.accounts_agree_def,
        loweringStateRelDefsTheory.storage_agree_def,
@@ -465,12 +467,24 @@ in
      simp[] >>
      disch_then (qspecl_then [`p23_am_dep_post`, `[]`] mp_tac o CONJUNCT2) >>
      simp[p23_load, p23_am_call_def, call_target])
-  val _ = MATCH_MP
+  val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
       `p23_deploy_bc`, `p23_runtime_bc`, `p23_am_call`, `p23_call_tx`,
       `p23_es_call`, `([], [])`] vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, p23_compile, handoff] @ call_entry_premises @
                 [call_bound, p23_call_within]))
+  val call_guard = prove
+    (``~MEM p23_call_tx.target p23_es_call_post.rollback.toDelete /\
+       ~(2 <= LENGTH p23_es_call.contexts)``,
+     simp[p23_call_tx_def, p23_es_call_post_def,
+          p23_es_call_from_post, p23_es_call_of_def])
+  val call_handoff = CONJUNCT2 (SIMP_RULE (srw_ss())
+    ([p23_call_run, pairTheory.PAIR_EQ, world_after_call_def] @
+     CONJUNCTS call_guard) call_result)
+  val _ = Lib.assert (aconv
+    ``deployed ([], []) p23_tops p23_runtime_bc
+        (next_source_machine p23_am_call p23_es_call_post) p23_call_tx.target``)
+    (concl call_handoff)
 end
 
 (* ===== The witness ===== *)
