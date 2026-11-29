@@ -23,7 +23,7 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
   bodySimFullMainWidenedScratch[qualified,ignore_grammar]
-  structFieldsProps[qualified,ignore_grammar] bodyFullStructLitRead[qualified,ignore_grammar]
+  structFieldsProps[qualified,ignore_grammar] bodyFullStructLitRead[qualified,ignore_grammar] gasOutcomeFullMapMods[qualified]
 
 val _ = Parse.hide "body";
 
@@ -491,7 +491,61 @@ Theorem structlit_fields_cons_continuation[local]:
       halt_exit H cx ee (INR exc : eval_result + exception) r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
+  gen_tac >> disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  strip_tac >>
+  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
+  (* The source read consumes no gas observations; its target prefix ends at u. *)
+  irule (gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all
+    |> Q.INST [`Q1` |-> `\H res ee G tn z.
+      res = INL v /\ ee = mid /\ G = G2 /\ tn = tn2 /\ z = u`]) >>
+  BETA_TAC >> rpt conj_tac
+  >~ [`storage_trace_frame (read_result _ _)`]
+  >- simp[storage_trace_frame_read_result]
+  >- (gen_tac >> irule storage_trace_frame_bind_all >>
+      simp[evaluate_storage_trace_frame, storage_trace_frame_return])
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
+  qexistsl_tac [`G2`,`mid`,`tn2`,`u`,`v`] >> reverse conj_tac
+  >- (irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+      qexistsl_tac [`G2`,`mid`,`INL v`,`u`,`tn2`] >>
+      simp[exprSimMemorySourceTheory.read_result_gas_obs]) >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `!H. valid_horizon cx st0 H reached.storage_trace ==> _ = INL v /\ _` >>
+  qpat_x_assum `!H. valid_horizon _ _ H reached.storage_trace ==> _ = INL v /\ _`
+    (qspec_then `storage_trace_horizon reached.storage_trace` mp_tac) >>
+  (impl_tac >- fs[storage_trace_domain_def]) >>
+  disch_then (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  disj1_tac >> qexists_tac `v` >> simp[NoAsms] >>
+  (* Cons changes only the successful source value, not the run or the exception. *)
+  qabbrev_tac `f = \(res : value list + exception).
+    case res of INL vs => INL (v::vs) | INR exc => INR exc` >>
+  `!es'. bind (eval_exprs cx (MAP SND fs)) (\vs. return (v::vs)) es' =
+          (f (FST (eval_exprs cx (MAP SND fs) es')), SND (eval_exprs cx (MAP SND fs) es'))` by
+    (gen_tac >> Cases_on `eval_exprs cx (MAP SND fs) es'` >>
+     rename1 `eval_exprs _ _ es' = (res,ee)` >>
+     Cases_on `res` >> simp[Abbr `f`, bind_def, return_def]) >>
+  drule_at Any (GEN_ALL gasOutcomeFullMapModsTheory.gas_outcome_full_mods_source_map) >>
+  simp[Abbr `f`] >>
+  disch_then drule >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind _ _) _ _ _` (irule_at Any) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> gvs[] >>
+      qexists_tac `(ftv,v,addr+off,type_memory_size ftv)::added` >>
+      conj_tac >-
+        (qpat_assum `inv' _ _ sb _ _ _ _ _` mp_tac >>
+         pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
+         simp[valueEncodingTheory.type_memory_size_def]) >>
+      rpt strip_tac >> simp[Once valueEncodingDefsTheory.val_in_memory_def, GSYM arithmeticTheory.ADD_ASSOC] >>
+      `literal_prefix_ok (cells ++ [(ftv,v,addr+off,type_memory_size ftv)] ++ added) tn' t'` by
+        (qpat_assum `inv' _ _ sb _ _ _ _ _` mp_tac >>
+         simp[Abbr `inv'`, NoAsms] >> strip_tac >> first_assum ACCEPT_TAC) >>
+      irule (cj 3 bodyPtrMakeArrayMemoryFrameTheory.literal_prefix_lookup) >>
+      goal_assum (drule_at Any) >> simp[] >> qexists_tac `type_memory_size ftv` >> simp[]) >>
+  rpt gen_tac >> strip_tac >> gvs[]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
