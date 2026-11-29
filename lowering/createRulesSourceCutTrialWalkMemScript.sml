@@ -237,3 +237,63 @@ Proof
   simp[Once walk_every_cons] >> conj_tac >- no_mem_tac >>
   simp walk_step_ss >> simp[trial_walk_trace_def]
 QED
+
+(* ===== Witness 2: the index itself from storage ===== *)
+
+(* `self.b ^ a[self.c]` after a create that failed softly.  Both storage
+   reads return arbitrary words; the index is the second one.  The same
+   general lemmas and step tactic as witness 1 close it: the bounds check
+   the code runs is all the index needs. *)
+Theorem walk_witness_storage_index:
+  MAP (\i. (i.inst_opcode,i.inst_operands,i.inst_outputs)) sfx =
+    [(SLOAD,[Lit 1w],["%29"]); (SLOAD,[Lit 0w],["%30"]);
+     (MLOAD,[Var "%10"],["%31"]); (LT,[Var "%30"; Var "%31"],["%32"]);
+     (ISZERO,[Var "%32"],["%33"]); (OR,[Lit 0w; Var "%33"],["%34"]);
+     (ISZERO,[Var "%34"],["%35"]); (ASSERT,[Var "%35"],[]);
+     (ADD,[Var "%10"; Lit 32w],["%36"]); (MUL,[Var "%30"; Lit 32w],["%37"]);
+     (ADD,[Var "%36"; Var "%37"],["%38"]); (MLOAD,[Var "%38"],["%39"]);
+     (XOR,[Var "%29"; Var "%39"],["%40"]); (EQ,[Var "%28"; Var "%40"],["%41"]);
+     (ISZERO,[Var "%41"],["%42"])] /\
+  stmt_state_rel H ctx f cenv cx ef s /\
+  w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
+  lookup_scopes "a" ef.scopes = SOME ea /\ ea.type = ArrayTV et (Dynamic 4) /\
+  FLOOKUP cenv.ce_vars "a" = SOME (PtrVar (Var "%10") 160) /\
+  EVERY (\i. EVERY (not_local_ptr cenv ef.scopes) i.inst_outputs) sfx ==>
+  !choose.
+    EVERY (\(i,u). stmt_state_rel H ctx f cenv cx ef u /\ raw_mem_ok ctx g i u)
+      (trial_walk_trace ctx choose sfx s)
+Proof
+  rpt strip_tac >>
+  qspecl_then [`"a"`,`ea`,`"%10"`,`160`] mp_tac walk_local_region >>
+  simp[] >> disch_then (qx_choose_then `ap` strip_assume_tac) >>
+  drule_then (drule_then mp_tac) walk_dynarray_length >> simp[] >>
+  strip_tac >>
+  `!k. w2n k < w2n (mem_word_at (w2n ap) s.vs_memory) ==>
+       w2n (ap + 32w + k * 32w) + 32 <= s.vs_alloca_next` by
+    (rpt strip_tac >> irule walk_dynarray_element_bound >> simp[] >>
+     qexists_tac `4` >> simp[] >> decide_tac) >>
+  gvs[MAP_EQ_CONS, lookup_var_def] >>
+  qmatch_goalsub_abbrev_tac `trial_walk_trace ctx choose walk s` >>
+  `EVERY (\(i,u). stmt_state_rel H ctx f cenv cx ef u)
+     (trial_walk_trace ctx choose walk s)` by
+    (qspecl_then [`walk`,`s`] mp_tac walk_trace_keeps_pair >>
+     simp[Abbr`walk`, walk_output_op_def] >>
+     simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  `EVERY (\(i,u). raw_mem_ok ctx g i u) (trial_walk_trace ctx choose walk s)`
+    suffices_by
+    (qpat_x_assum `EVERY (\(i,u). stmt_state_rel _ _ _ _ _ _ u) _` mp_tac >>
+     simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  simp[Abbr`walk`] >>
+  walk_next no_mem_tac >> walk_next no_mem_tac >> (* two arbitrary words *)
+  walk_next (mload_tac >> decide_tac) >> (* length of a *)
+  walk_next no_mem_tac >> walk_next no_mem_tac >> walk_next no_mem_tac >>
+  walk_next no_mem_tac >>
+  walk_next_with [COND_RAND, COND_RATOR] no_mem_tac >> (* ASSERT *)
+  walk_next no_mem_tac >> walk_next no_mem_tac >> walk_next no_mem_tac >>
+  walk_next mload_tac >> (* a[self.c] *)
+  walk_next no_mem_tac >>
+  simp[Once walk_every_cons] >> conj_tac >- no_mem_tac >>
+  Cases_on `FLOOKUP s.vs_vars "%28"` >> simp walk_step_ss >>
+  simp[Once walk_every_cons] >> conj_tac >- no_mem_tac >>
+  simp walk_step_ss >> simp[trial_walk_trace_def]
+QED
