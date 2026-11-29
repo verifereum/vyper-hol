@@ -86,29 +86,6 @@ Proof
   qexists_tac `mods` >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  recInduct base_assignment_target_induct >> rpt conj_tac >> rpt gen_tac
-  >- (rpt strip_tac >> irule target_name_sim_full >> simp[])
-  >- (PairCases_on `nsid` >> rpt strip_tac >>
-      irule target_toplevel_sim_full >> simp[])
-  >- (strip_tac >> rpt gen_tac >> strip_tac >>
-      `body_base_target_full_ok cx bt` by fs[body_base_target_full_ok_def] >>
-      `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
-      `target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-         cenv cx env bt es` by metis_tac[] >>
-      `subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-         cenv cx env bt e es` by metis_tac[subscript_tail_full_ok] >>
-      irule target_subscript_sim_full >> simp[] >> metis_tac[]) >>
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  `body_base_target_full_ok cx bt` by fs[body_base_target_full_ok_def] >>
-  `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
-  `target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-     cenv cx env bt es` by metis_tac[] >>
-  irule target_attribute_sim_full >> simp[]
-QED
-*)
 Theorem body_target_sim_full:
   !bt DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es.
     (contract_inv mods exps ctx cenv cx /\
@@ -120,7 +97,26 @@ Theorem body_target_sim_full:
     target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx env bt es
 Proof
-  cheat
+  recInduct base_assignment_target_induct >> rpt conj_tac >> rpt gen_tac
+  >- (strip_tac >> irule target_name_sim_full >> qexists_tac `mods` >> simp[])
+  >- (PairCases_on `nsid` >> strip_tac >> irule target_toplevel_sim_full >>
+      qexists_tac `mods` >> simp[])
+  >- (strip_tac >> rpt gen_tac >> strip_tac >>
+      `body_base_target_full_ok_mods mods exps cx bt` by
+        fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
+      `target_pre_mods mods cenv cx env bt es` by metis_tac[target_pre_mods_sub] >>
+      `target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         cenv cx env bt es` by (first_x_assum irule >> simp[] >> qexists_tac `tops` >> simp[]) >>
+      `subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+         cenv cx env bt e es` by metis_tac[subscript_tail_full_ok] >>
+      irule target_subscript_sim_full >> simp[] >> metis_tac[]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `body_base_target_full_ok_mods mods exps cx bt` by
+    fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
+  `target_pre_mods mods cenv cx env bt es` by metis_tac[target_pre_mods_sub] >>
+  `target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+     cenv cx env bt es` by (first_x_assum irule >> simp[] >> qexists_tac `tops` >> simp[]) >>
+  irule target_attribute_sim_full >> simp[] >> qexists_tac `mods` >> simp[]
 QED
 
 (* The place judgment from the base one: eval_target_place is

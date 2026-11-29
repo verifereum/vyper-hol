@@ -6,27 +6,8 @@ Ancestors
   loweringPosts bodyPtrDefs accountsRelProps fragGasPathPtr context words
   finite_map pred_set list vyperInterpreter vyperState vyperAST exprSimHyps
   exprSimDefs loweringStateRelDefs fragGasOriginPtr exprSimMemDefs
-  bodyInvSplit[qualified]
+  bodyInvSplit[qualified] bodyFullToplevelImmutableLinked bodyInvCodeProps exprBodyPreProps
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_sim_pre cenv cx env (TopLevelName ann (src,id)) es` by
-    simp[expr_sim_pre_body, vyperTypeCallGraphTheory.int_calls_expr_def] >>
-  rw[expr_vv_sim_full_def] >>
-  drule_all toplevel_immutable_lookup >> strip_tac >> gvs[] >>
-  drule compile_toplevel_immutable_ptr >>
-  disch_then (qspecl_then [`ty`, `sa`, `ann`] assume_tac) >> gvs[] >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
-  qexistsl [`G0`, `es`, `INL (PlaceR (ImmutablePlace cenv.ce_module id []))`, `s0`, `tn0`] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
-       get_immutables_def, get_address_immutables_def, lift_option_type_def,
-       return_def, raise_def] >> rpt strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _` drule >> strip_tac >>
-  suspend "posts"
-QED
-*)
 Theorem toplevel_immutable_vv_full_from_contract:
   (!tops ctx cenv cx env ann id es H D lo func s d G tn src off imms rt v.
     (contract_inv mods exps ctx cenv cx /\
@@ -50,45 +31,38 @@ Theorem toplevel_immutable_vv_full_from_contract:
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TopLevelName ann (src,id)) es
 Proof
-  cheat
+  (* The linked frame supplies the constructor read even at a non-active owner. *)
+  disch_then (strip_assume_tac o CONJUNCT2) >>
+  drule_all_then strip_assume_tac toplevel_immutable_lookup_mods >>
+  `ALOOKUP cenv.ce_modules src = SOME ts` by
+    metis_tac[contract_inv_cenv_modules, contract_inv_module_codes] >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  rw[expr_vv_sim_full_def] >>
+  drule compile_toplevel_immutable_ptr >>
+  disch_then (qspecl_then [`ty`,`sa`,`ann`] assume_tac) >> gvs[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  qexistsl [`G0`,`es`,`INL (PlaceR (ImmutablePlace src id []))`,`s0`,`tn0`] >>
+  conj_tac
+  >- simp[Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
+          get_immutables_def, get_address_immutables_def, lift_option_type_def,
+          return_def, raise_def] >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _` drule >> strip_tac >>
+  `vv_post H ctx func cenv cx (TopLevelName ann (src,id)) es sa sa s0
+     (es with gas_obs := []) (PlaceR (ImmutablePlace src id []))
+     (LocatedValue ann (mk_ptr (Lit (n2w off)) LocCode)) s0` by
+    (irule toplevel_immutable_post_qualified >> simp[] >> metis_tac[]) >>
+  `ghost_inv_at (DF H) lo d cenv cx (es with gas_obs := []) G0 tn0 s0` by
+    (fs[ghost_inv_at_def] >> metis_tac[]) >>
+  gvs[mk_ptr_def, vv_location_def, vv_operand_def, expr_type_def,
+      ghost_kept_at_def, gas_origin_ptr_path_rules, vv_store_bound_nonmem,
+      ptr_vv_ok_def, ptrDisciplineTheory.op_taint_def] >>
+  qpat_assum `!H. dead_lo_ok H (DF H) _ _ _` (qspec_then `H` assume_tac) >>
+  drule_all_then strip_assume_tac immutable_ctor_frame_qualified >>
+  `off < dimword (:256)` by decide_tac >>
+  qexists `v` >>
+  simp[read_result_def, read_place_def, get_immutables_def,
+       get_address_immutables_def, lift_option_type_def, bind_def, return_def,
+       evaluate_subscripts_def, lift_sum_def, venomStateTheory.eval_operand_def,
+       w2n_n2w, arithmeticTheory.LESS_MOD]
 QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume toplevel_immutable_vv_full_from_contract[posts]:
-  markerLib.RESUME_TAC >>
-  simp[mk_ptr_def, vv_location_def, vv_operand_def, expr_type_def,
-       ghost_kept_at_def, gas_origin_ptr_path_rules, vv_store_bound_nonmem,
-       ptr_vv_ok_def, ptrDisciplineTheory.op_taint_def] >>
-  all_tac >~ [`read_result _ _ _`]
-  >- (qpat_x_assum `!tops ctx cenv cx env ann id es H D lo func s d G tn off imms rt v. _` drule >>
-      disch_then drule >>
-      simp[] >>
-      strip_tac >>
-      qpat_x_assum `!H. dead_lo_ok H (DF H) _ _ _` (qspec_then `H` assume_tac) >>
-      `off + type_memory_size tv <= lo /\
-       !mem. mem_agree_outside tn0.t_mem s0.vs_memory mem ==>
-         val_in_memory tv v off mem` by
-        (first_x_assum irule >> goal_assum (drule_at Any) >>
-         qexistsl [`G0`, `d`, `func`] >> simp[]) >>
-      `off < dimword (:256)` by decide_tac >>
-      qexists `v` >>
-      simp[read_result_def, read_place_def, get_immutables_def,
-           get_address_immutables_def, lift_option_type_def, bind_def,
-           return_def, evaluate_subscripts_def, lift_sum_def,
-           venomStateTheory.eval_operand_def, w2n_n2w, arithmeticTheory.LESS_MOD]) >>
-  suspend "ordinary"
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume toplevel_immutable_vv_full_from_contract[ordinary]:
-  markerLib.RESUME_TAC >> gvs[mk_ptr_def] >>
-  all_tac >~ [`ghost_inv_at _ _ _ _ _ (es with gas_obs := []) _ _ _`]
-  >- (simp[ghost_inv_at_def] >> metis_tac[ghost_inv_at_def]) >>
-  irule (SRULE [mk_ptr_def] toplevel_immutable_post) >> simp[]
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise toplevel_immutable_vv_full_from_contract
-*)

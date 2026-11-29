@@ -29,19 +29,6 @@ Ancestors
 
 (* The physical source footprint is positive and fits in the destination;
    its runtime type is not identified with the destination runtime type. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `well_typed_expr env e` by fs[expr_body_pre_def] >>
-  `0 < type_memory_bytes ce (lowered_value_type ce e) /\
-   type_memory_bytes ce (lowered_value_type ce e) <= type_memory_bytes ce typ` by
-    metis_tac[memory_rhs_destination_bound] >>
-  `type_memory_bytes ce (lowered_value_type ce e) < 2 ** 64` by decide_tac >>
-  drule_all memory_rhs_lowered_runtime_layout >> strip_tac >>
-  qexists_tac `ltv` >> gvs[]
-QED
-*)
 Theorem annassign_memory_full_source_layout[local]:
   expr_body_pre_mods mods ce cx env e es /\
   type_widens_to env.type_defs (expr_type e) typ /\
@@ -56,7 +43,22 @@ Theorem annassign_memory_full_source_layout[local]:
     0 < type_memory_size stv /\
     type_memory_size stv <= type_memory_bytes ce typ
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_all memory_rhs_destination_bound >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `type_memory_bytes ce (lowered_value_type ce e) < 2 ** 64` by decide_tac >>
+  `?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv` by
+    (Cases_on `lowered_value_type ce e = expr_type e` >-
+       (drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+        simp[optionTheory.IS_SOME_EXISTS]) >>
+     irule bytestring_memory_bound_evaluates >>
+     conj_tac >- fs[] >> qexists_tac `ce` >> simp[]) >>
+  drule_then (mp_tac o cj 3 o MATCH_MP
+    internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout)
+    exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  disch_then (drule_then assume_tac) >>
+  qexists_tac `stv` >> fs[]
 QED
 
 (* The physical bytestring type can have a smaller capacity than its
