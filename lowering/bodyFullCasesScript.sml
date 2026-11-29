@@ -10,7 +10,8 @@ Theory bodyFullCases
 Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallSource
   intCallResultsProps[qualified,ignore_grammar] constSubstMods finite_map[qualified]
   whitelistCheckerDecls[qualified] vyperTypeInvariants[qualified] bodyFullPostsMods[qualified]
-  bodyFullAssign bodyFullAssignTuple bodyFullAugAssign bodyFullAnnAssign
+  bodyFullAssign bodyFullAssignTuple bodyFullTupleLocalLayout
+  bodyFullAugAssign bodyFullAnnAssign
   bodyFullAppend bodyFullIfExp bodyFullAttribute
   bodyFullStmtsCons bodyFullFor bodyFullLog bodyFullRaiseReason
   bodyFullAssertReason bodyFullPreds bodyFullSimProjection
@@ -210,53 +211,6 @@ Proof
 QED
 
 (* Combine expression evaluation with assignment to a tuple target. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  drule_all body_inv_stmt_const_name_free >> strip_tac >>
-  Cases_on `EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
-                    ~(?nsid. t = TopLevelNameTarget nsid)) gs`
-  >- (irule body_assign_tuple_nested_immutable_full >> metis_tac[]) >>
-  reverse (Cases_on `lowered_value_type cenv e = expr_type e`)
-  >- (irule body_assign_tuple_widened_full >> metis_tac[]) >>
-  Cases_on `?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
-                  EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids`
-  >- (gvs[] >> drule_all assign_tuple_locals_bytes_pos >> strip_tac >>
-      `EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty /\
-                        0 < type_memory_bytes cenv ty) ids` by
-        (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
-      irule body_assign_tuple_locals_full >> metis_tac[]) >>
-  Cases_on `EVERY (\g. (?id ty. g = BaseTarget (NameTarget id) /\
-                                FLOOKUP env.var_types id = SOME ty /\
-                                0 < type_memory_bytes cenv ty) \/
-                       (?nsid. g = BaseTarget (TopLevelNameTarget nsid) /\
-                               supported_scalar_target tops nsid) \/
-                       (?nsid fld fty.
-                          g = BaseTarget
-                                (AttributeTarget (TopLevelNameTarget nsid) fld) /\
-                          supported_storage_field_write tops nsid fld /\
-                          type_place_target env
-                            (AttributeTarget (TopLevelNameTarget nsid) fld) =
-                            SOME (Type fty) /\ is_word_type fty)) gs`
-  >- (Cases_on `EVERY (\g. (?id ty. g = BaseTarget (NameTarget id) /\
-                   FLOOKUP env.var_types id = SOME ty /\
-                   0 < type_memory_bytes cenv ty) \/
-                (?nsid dty. g = BaseTarget (TopLevelNameTarget nsid) /\
-                  supported_scalar_target tops nsid /\
-                  type_place_target env (TopLevelNameTarget nsid) = SOME (Type dty) /\
-                  is_word_type dty) \/
-                (?nsid fld fty.
-                   g = BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld) /\
-                   supported_storage_field_write tops nsid fld /\
-                   type_place_target env (AttributeTarget (TopLevelNameTarget nsid) fld) =
-                     SOME (Type fty) /\ is_word_type fty)) gs`
-      >- (irule body_assign_tuple_targets_word_full >> metis_tac[]) >>
-      irule body_assign_tuple_other_full >> metis_tac[]) >>
-  irule body_assign_tuple_other_full >> metis_tac[]
-QED
-*)
 Theorem body_assign_tuple_case_full:
   !cx gs e.
     (!s'' tv t s'3' v t'.
@@ -264,7 +218,46 @@ Theorem body_assign_tuple_case_full:
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\ body_expr_full_ok_mods mods exps cx e ==>
     body_stmt_full_ok_mods mods exps cx (Assign (TupleTarget gs) e)
 Proof
-  cheat
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  `~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e)` by
+    (`!x. const_name_root cx x ==> const_name_root_mods cenv.ce_modules x` by
+       (drule_then assume_tac contract_inv_cenv_modules >>
+        drule_then assume_tac contract_inv_module_codes >>
+        Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
+        rename1 `cx_const_name cx nsid` >> PairCases_on `nsid` >>
+        simp[cx_const_name_def,cx_const_name_mods_def] >>
+        Cases_on `ALOOKUP mods NONE` >>
+        fs[cx_tops_def,constSubstTheory.module_consts_env_def]) >>
+     strip_tac >> drule stmt_exprs_ok_module_const_name_free >> disch_then irule >>
+     irule (cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
+     qexists_tac `const_name_root cx` >> simp[]) >>
+  Cases_on `EXISTS (\g. ?t. g = BaseTarget t /\ immutable_root cx t /\
+                    ~(?nsid. t = TopLevelNameTarget nsid)) gs`
+  >- (irule body_assign_tuple_nested_immutable_full >> simp[] >>
+      qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `cenv.ce_module`, `tops`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `lowered_value_type cenv e = expr_type e`
+  >- (Cases_on `?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
+                      EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids`
+      >- (gvs[] >>
+          drule_all_then assume_tac assign_tuple_locals_bytes_pos_mods >>
+          `EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty /\
+                            0 < type_memory_bytes cenv ty) ids` by
+            (fs[EVERY_MEM] >> metis_tac[]) >>
+          irule body_assign_tuple_locals_full >> simp[] >>
+          qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      irule body_assign_tuple_other_full >>
+      rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+      qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule body_assign_tuple_widened_full >>
+  rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* Attribute's joint leaf is proved in bodyFullAttribute. *)
@@ -709,17 +702,6 @@ QED
 
 (* The joint twin of body_for_case_ptr_at (bodyPtrCtrlCases),
    by its fragment in bodyFullFor. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt strip_tac >>
-  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  rpt strip_tac >>
-  `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
-  irule compile_for_frag_full >> metis_tac[]
-QED
-*)
 Theorem body_for_case_full:
   !cx id typ it n body.
     (!tenv s'' tyv t s'3' vs t' s'4' x t''.
@@ -737,7 +719,17 @@ Theorem body_for_case_full:
     stmt_loop_calls_ok mods (For id typ it n body) ==>
     body_stmt_full_ok_mods mods exps cx (For id typ it n body)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  irule compile_for_frag_full >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* The joint twin of body_if_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
@@ -1004,40 +996,41 @@ Proof
 QED
 
 (* Return e, by the frame's own joint Return fragment and e's case. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_stmt_full_ok_def, frame_ret_ok_full_def, gas_shadow_stmt_def] >>
-  `supported_expr tops e` by gvs[supported_stmt_def] >>
-  `~supported_expr_exists (const_name_root cx) e` by
-    (drule_all body_inv_stmt_const_name_free >>
-     simp[supported_stmt_expr_exists_def, supported_expr_exists_def]) >>
-  `well_typed_expr env e` by fs[type_stmt_def] >>
-  drule_all_then strip_assume_tac bodySingletonCallSupportTheory.supported_singleton_expr_body_calls >>
-  `supported_program tops /\ get_module_code cx NONE = SOME tops` by
-    drule_then ACCEPT_TAC body_inv_main_support >>
-  `cx_tops cx = tops` by (drule_then (ACCEPT_TAC o CONJUNCT2) body_inv_main_code) >>
-  `alloc_limits_expr cenv e` by
-    gvs[stmt_exprs_ok_flat, alloc_limits_stmt_def, allocLimitsTheory.alloc_limits_expr_def] >>
-  `expr_body_pre cenv cx env e es` by
-    (irule (Q.SPECL [`cenv`, `cx`, `env`, `e`, `es`, `[]`]
-              stmt_expr_body_pre) >>
-     gvs[type_stmt_def, stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-         supported_expr_exists_def, int_calls_stmt_def, int_calls_expr_def] >>
-     conj_tac
-     >- (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_singleton_abi_types) >>
-     irule allocLimitsPropsTheory.alloc_limits_expr_not_extcode >>
-     qexists_tac `cenv` >>
-     fs[alloc_limits_stmt_def,alloc_limits_expr_def]) >>
-  first_x_assum (qspecl_then [`cenv`, `env`, `lctx`, `SOME e`, `es`] mp_tac) >>
-  simp[same_frame_refl] >> disch_then irule >>
-  gen_tac >> drule_all body_expr_full_ok_simulations >> simp[]
-QED
-*)
 Theorem body_return_case_full:
   !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Return (SOME e))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `EVERY (source_body_call_supported cx) (int_calls_stmt (Return (SOME e)))` by
+    (drule_all bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+     disch_then strip_assume_tac >>
+     qpat_assum `!bs st rt en. _ ==> EVERY _ (int_calls_stmt st)` irule >>
+     metis_tac[]) >>
+  `well_typed_expr env e` by fs[type_stmt_def] >>
+  `~expr_has_evm_run e` by
+    (irule supported_expr_no_evm_run >> qexists_tac `tops` >>
+     fs[Once supported_stmt_def]) >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `alloc_limits_expr cenv e` by
+    fs[stmt_exprs_ok_flat, alloc_limits_stmt_def, alloc_limits_expr_def] >>
+  drule_then assume_tac allocLimitsPropsTheory.alloc_limits_expr_not_extcode >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (irule stmt_expr_body_pre_mods >>
+     fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
+        supported_expr_exists_def, int_calls_stmt_def, int_calls_expr_def] >>
+     qexists_tac `[]` >> simp[]) >>
+  qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
+    (qspecl_then [`cenv`,`env`,`lctx`,`SOME e`,`es`] mp_tac o
+     REWRITE_RULE [bodyFullPostsModsTheory.frame_ret_ok_full_mods_def]) >>
+  simp[same_frame_refl, gas_shadow_stmt_def] >> disch_then irule >>
+  gen_tac >>
+  qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
+    (irule o cj 1 o ONCE_REWRITE_RULE [cj 1 bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+  simp[] >> conj_tac
+  >- (qexistsl_tac [`src`,`tops`] >> simp[]) >>
+  qexists_tac `env` >> simp[]
 QED
 
 (* Return, by the frame's own joint Return fragment. *)

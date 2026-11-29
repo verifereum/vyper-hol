@@ -5,6 +5,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar] bodyFullIfExpReach[qualified,ignore_grammar]
   exprSimAbiDecodeEntryTyping[qualified,ignore_grammar]
   exprSimConcatResult exprSimHyps exprSimSource exprSimHypsDefs
+  exprBodyPreProps bodyLiteralWordOperandPre[qualified]
   exprLowering exprLoweringProps allocLimits vyperTypeInvariants vyperTypeSystem
   vyperContext compileEnv emitHelperProps fragExec stateRelProj
   gasShadowCompile gasShadowCompileHelpers gasShadowState
@@ -12,50 +13,6 @@ Ancestors
   vfmConstants vyperAST words arithmetic list
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `!e st. MEM e args /\ expr_sim_inv cenv cx env st ==>
-          expr_body_pre cenv cx env e st` by
-    (rpt gen_tac >> strip_tac >>
-     irule exprSimSourceTheory.expr_body_pre_builtin_arg >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`a`,`args`,`Concat n`,`es`] >> simp[]) >>
-  `expr_sim_inv cenv cx env es /\ well_typed_expr env (Builtin a (Concat n) args) /\
-   alloc_limits_expr cenv (Builtin a (Concat n) args)` by fs[expr_body_pre_def] >>
-  `env.type_defs = get_tenv cx` by
-    metis_tac[exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env] >>
-  `2 <= LENGTH args /\ SUM (MAP bytelike_type_bound (MAP expr_type args)) <= n /\
-   well_formed_type env.type_defs a` by
-    (qpat_assum `well_typed_expr _ _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
-     simp[cj 9 well_typed_expr_def,well_typed_builtin_app_def] >>
-     rpt strip_tac >> fs[]) >>
-  `body_exprs_full_ok cx args` by
-    (qpat_assum `builtin_args_length_ok (Concat n) (LENGTH args) ==> _` irule >>
-     simp[builtin_args_length_ok_def]) >>
-  Q.SUBGOAL_THEN
-    `(a = BaseT (BytesT (Dynamic n)) /\
-      EVERY (\t. ?bd. t = BaseT (BytesT bd)) (MAP expr_type args)) \/
-     (a = BaseT (StringT n) /\
-      EVERY (\t. ?m. t = BaseT (StringT m)) (MAP expr_type args))` assume_tac
-  >- (qpat_assum `well_typed_expr _ _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
-     simp[cj 9 well_typed_expr_def,well_typed_builtin_app_def] >>
-     rpt strip_tac >> fs[]) >>
-  `?tvr. evaluate_type (get_tenv cx) a = SOME tvr` by
-    (qpat_x_assum `well_formed_type _ _` mp_tac >>
-     qpat_assum `env.type_defs = _`
-       (fn th => simp[th,well_formed_type_def,optionTheory.IS_SOME_EXISTS])) >>
-  `concat_alloc_size (MAP expr_type args) < 2 ** 64` by
-    (qpat_x_assum `alloc_limits_expr _ _` mp_tac >> simp[alloc_limits_expr_def]) >>
-  `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ s0 /\ _`
-    (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  suspend "allocate"
-QED
-*)
 Theorem concat_loop_initial_entry:
   (builtin_args_length_ok (Concat n) (LENGTH args) ==> body_exprs_full_ok_mods mods exps cx args) /\
   (contract_inv mods exps ctx cenv cx /\
@@ -123,10 +80,49 @@ Theorem concat_loop_initial_entry:
       mem_bytes_at p n t4.vs_memory = mem_bytes_at p n s0.vs_memory) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G4 tn4
 Proof
-  cheat
+  strip_tac >>
+  `!e st. MEM e args /\ expr_sim_inv_mods mods cenv cx env st ==>
+          expr_body_pre_mods mods cenv cx env e st` by
+    (rpt strip_tac >>
+     irule bodyLiteralWordOperandPreTheory.expr_body_pre_mods_builtin_arg >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ (Concat _) _) _` (irule_at Any) >>
+     simp[]) >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  `alloc_limits_expr cenv (Builtin a (Concat n) args)` by fs[expr_body_pre_mods_def] >>
+  `env.type_defs = get_tenv cx` by
+    fs[env_consistent_def, env_context_consistent_def] >>
+  `2 <= LENGTH args /\ SUM (MAP bytelike_type_bound (MAP expr_type args)) <= n /\
+   well_formed_type env.type_defs a` by
+    (qpat_assum `well_typed_expr _ _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+     simp[cj 9 well_typed_expr_def,well_typed_builtin_app_def] >>
+     rpt strip_tac >> fs[]) >>
+  `body_exprs_full_ok_mods mods exps cx args` by
+    (qpat_assum `builtin_args_length_ok (Concat n) (LENGTH args) ==> _` irule >>
+     simp[builtin_args_length_ok_def]) >>
+  Q.SUBGOAL_THEN
+    `(a = BaseT (BytesT (Dynamic n)) /\
+      EVERY (\t. ?bd. t = BaseT (BytesT bd)) (MAP expr_type args)) \/
+     (a = BaseT (StringT n) /\
+      EVERY (\t. ?m. t = BaseT (StringT m)) (MAP expr_type args))` assume_tac
+  >- (qpat_assum `well_typed_expr _ _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+      simp[cj 9 well_typed_expr_def,well_typed_builtin_app_def] >>
+      rpt strip_tac >> fs[]) >>
+  `?tvr. evaluate_type (get_tenv cx) a = SOME tvr` by
+    (qpat_x_assum `well_formed_type _ _` mp_tac >>
+     qpat_assum `env.type_defs = _`
+       (fn th => simp[th,well_formed_type_def,optionTheory.IS_SOME_EXISTS])) >>
+  `concat_alloc_size (MAP expr_type args) < 2 ** 64` by
+    (qpat_x_assum `alloc_limits_expr _ _` mp_tac >> simp[alloc_limits_expr_def]) >>
+  `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ s0 /\ _`
+    (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  suspend "allocate"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume concat_loop_initial_entry[allocate]:
   qpat_assum `compile_expr cenv ty (Builtin a (Concat n) args) sa = _`
     (strip_assume_tac o MATCH_MP exprSimConcatResultTheory.concat_compile_shape) >>
@@ -185,9 +181,7 @@ Resume concat_loop_initial_entry[allocate]:
       (map_every assume_tac o CONJUNCTS))) >>
   suspend "shadow"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume concat_loop_initial_entry[shadow]:
   qpat_assum `compile_expr _ ty (gas_shadow_expr (Builtin a (Concat n) args)) shadow_sa = _`
     (mp_tac o SIMP_RULE (srw_ss())
@@ -241,9 +235,7 @@ Resume concat_loop_initial_entry[shadow]:
      disch_then (qspecl_then [`s4`,`shadow_s4`] mp_tac) >> simp[]) >>
   suspend "shadow_code"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume concat_loop_initial_entry[shadow_code]:
   `ci_mono shadow_s4 shadow_s5` by
     (qpat_assum `compile_concat _ _ _ _ _ _ shadow_s4 = _` mp_tac >>
@@ -301,9 +293,7 @@ Resume concat_loop_initial_entry[shadow_code]:
        (qspec_then `H` mp_tac) >> simp[]) >>
   suspend "ready"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume concat_loop_initial_entry[ready]:
   `!name lb lsz. local_region cenv es.scopes t4 name lb lsz ==>
      local_region cenv es.scopes s0 name lb lsz` by
@@ -348,9 +338,9 @@ Resume concat_loop_initial_entry[ready]:
   `!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z` by
     (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >> qexists `sa` >> simp[]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi (CONJ inv member))))) >>
+    (qpat_assum `contract_inv _ _ _ _ _` (fn inv =>
+       qpat_assum `MEM func ctx.ctx_functions`
+         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
   `!fn inst z. frag_reachable ctx func t4 fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t4,G4,tn4)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
@@ -377,11 +367,10 @@ Resume concat_loop_initial_entry[ready]:
       rpt conj_tac >> asm_rewrite_tac[] >>> NTH_GOAL (metis_tac[]) 1 >>> NTH_GOAL (metis_tac[]) 1 >>
       qpat_assum `regions_disjoint B bsz (w2n ow) 64` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> simp[loweringStateRelDefsTheory.regions_disjoint_def]) >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-    simp[Abbr `bsz`,Abbr `binst`,Abbr `oinst`])
+  rpt conj_tac >> asm_rewrite_tac[] >> simp[Abbr `bsz`,Abbr `binst`,Abbr `oinst`] >>
+  qpat_assum `buf.buf_operand = Var bv` mp_tac >>
+  qpat_assum `buf.buf_operand = Var (STRING #"%" (toString shadow_sa.cs_next_var))`
+    (fn th => simp[NoAsms,th])
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise concat_loop_initial_entry
-*)

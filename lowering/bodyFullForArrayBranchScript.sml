@@ -156,28 +156,6 @@ Proof
   simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`tops` |-> `tops`, `ctx` |-> `ctx`, `cenv` |-> `c`,
-                   `s` |-> `For id typ (Array e) n loop_body`]
-            stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
-  simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-       supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-  disch_then irule >>
-  qpat_assum `body_inv tops ctx c cx`
-    (assume_tac o MATCH_MP contract_inv_cenv_modules o MATCH_MP body_inv_contract) >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`, `ctx` |-> `ctx`,
-                   `id` |-> `id`, `typ` |-> `typ`, `bd` |-> `bd`, `n` |-> `n`,
-                   `loop_body` |-> `loop_body`] nonslot_iterator_expr_pre_mods) >>
-  fs[compileUnitTheory.main_module_def, alistTheory.ALOOKUP_def,
-     stmt_exprs_ok_module_const_name_free,
-     supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-     supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-  strip_tac >> strip_tac >> first_x_assum irule >> simp[] >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem nonslot_iterator_expr_pre:
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ supported_iterator tops typ (Array e) n /\
@@ -192,7 +170,29 @@ Theorem nonslot_iterator_expr_pre:
       (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) ==>
   expr_body_pre_mods mods c cx env e es
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `~expr_has_evm_run e` by
+    (Cases_on `supported_expr tops e`
+     >- drule_then ACCEPT_TAC supportedExprTraverseTheory.supported_expr_no_evm_run >>
+     Cases_on `e` >>
+     gvs[supported_iterator_def, supportedExprTraverseTheory.expr_has_evm_run_thm]) >>
+  qpat_assum `stmt_exprs_ok c _` (strip_assume_tac o SIMP_RULE std_ss
+    [stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
+     allocLimitsTheory.alloc_limits_iterator_def,
+     supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+     supportedStmtTraverseTheory.supported_iterator_exists_def, DE_MORGAN_THM]) >>
+  drule_then assume_tac allocLimitsPropsTheory.alloc_limits_expr_not_extcode >>
+  drule_then assume_tac (cj 1 allocLimitsPropsTheory.alloc_limits_expr_exists) >>
+  qspecl_then [`mods`, `c`, `cx`, `env`, `e`, `es`, `int_calls_stmts loop_body`]
+    mp_tac stmt_expr_body_pre_mods >>
+  gvs[vyperTypeSystemTheory.well_typed_iterator_def,
+      LEFT_AND_OVER_OR, supportedExprTraverseTheory.supported_expr_exists_disj,
+      supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+      supportedStmtTraverseTheory.supported_iterator_exists_def,
+      vyperTypeCallGraphTheory.int_calls_stmt_def,
+      vyperTypeCallGraphTheory.int_calls_iterator_def, EVERY_APPEND]
 QED
 
 Theorem nonslot_iterator_bare_immutable_mods:

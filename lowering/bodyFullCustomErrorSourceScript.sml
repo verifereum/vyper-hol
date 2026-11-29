@@ -232,25 +232,6 @@ Proof
 QED
 
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `supported_expr tops e` by
-    (fs[supported_stmt_assert_custom] >> simp[supportedExprsTheory.supported_expr_def]) >>
-  `~supported_expr_exists (const_name_root cx) e` by
-    (drule_all body_inv_stmt_const_name_free >> simp[supported_stmt_expr_exists_def]) >>
-  `cx_tops cx = tops` by metis_tac[cx_tops_module, body_inv_def] >>
-  `well_typed_expr env e` by fs[type_stmt_assert_custom] >>
-  drule_all_then strip_assume_tac bodySingletonCallSupportTheory.supported_singleton_expr_body_calls >>
-  `alloc_limits_expr cenv e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
-  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
-  irule stmt_expr_body_pre >>
-  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-      type_stmt_assert_custom, int_calls_stmt_def, body_inv_def] >>
-  qexists_tac `int_calls_assert_reason (AssertCustomError err)` >> simp[]
-QED
-*)
 Theorem assert_custom_condition_source_pre:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -267,7 +248,21 @@ Theorem assert_custom_condition_source_pre:
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  cheat
+  strip_tac >>
+  `supported_expr tops e` by
+    (fs[supported_stmt_assert_custom] >> simp[supportedExprsTheory.supported_expr_def]) >>
+  drule_then assume_tac supported_expr_no_evm_run >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `~supported_expr_exists (const_name_root_mods mods) e` by
+    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     drule stmt_exprs_ok_module_const_name_free >>
+     simp[supported_stmt_expr_exists_def]) >>
+  `alloc_limits_expr cenv e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+  `~is_extcode e` by metis_tac[alloc_limits_expr_not_extcode] >>
+  irule stmt_expr_body_pre_mods >>
+  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
+      type_stmt_assert_custom, int_calls_stmt_def, EVERY_APPEND] >>
+  qexists_tac `int_calls_assert_reason (AssertCustomError err)` >> simp[]
 QED
 
 Theorem eval_raise_custom_non_normal:
