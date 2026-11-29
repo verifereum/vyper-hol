@@ -1,6 +1,7 @@
 (*
- * The installed code of a contract survives a transaction's EVM run: only a
- * creation frame's return deposits code, at an address with no code yet.
+ * Installed code survives a call frame and its descendants. Only a creation
+ * frame can deposit code, and a newly pushed creation frame cannot target an
+ * address with installed code.
  *)
 Theory e2eCodeFrame
 Ancestors
@@ -111,13 +112,13 @@ Proof
 QED
 
 Theorem step_installed_code_rollbacks[local]:
-  wf_state s /\ c <> [] /\
+  0 < d /\ d <= LENGTH s.contexts /\ wf_state s /\ c <> [] /\
   EVERY (\rb. (lookup_account a rb.accounts).code = c)
-    (active_rollbacks 1 s) /\
-  EVERY (\cr. (FST cr).msgParams.outputTo <> Code a) s.contexts /\
+    (active_rollbacks d s) /\
+  (FST (HD s.contexts)).msgParams.outputTo <> Code a /\
   step s = (r,t) ==>
   EVERY (\rb. (lookup_account a rb.accounts).code = c)
-    (active_rollbacks 1 t)
+    (active_rollbacks d t)
 Proof
   strip_tac >>
   `s.contexts <> [] /\ outputTo_consistent_stack s /\
@@ -127,11 +128,9 @@ Proof
   `(2 <= LENGTH s.contexts ==>
      (lookup_account a (SND (HD s.contexts)).accounts).code = c)` by
     (strip_tac >>
-     `MEM (SND (HD s.contexts)) (active_rollbacks 1 s)` by
+     `MEM (SND (HD s.contexts)) (active_rollbacks d s)` by
        (irule (cj 2 active_rollbacks_pop_sources) >> simp[]) >>
      gvs[EVERY_MEM]) >>
-  `(FST (HD s.contexts)).msgParams.outputTo <> Code a` by
-    (Cases_on `s.contexts` >> gvs[]) >>
   `(lookup_account a t.rollback.accounts).code = c` by
     (drule_all step_installed_code_current >> simp[]) >>
   Cases_on `LENGTH t.contexts = LENGTH s.contexts`
@@ -150,7 +149,6 @@ Proof
     `\x y. (lookup_account a y.accounts).code =
             (lookup_account a x.accounts).code`, `s`] >>
   simp[ADD1] >>
-  (reverse conj_tac >- (Cases_on `s.contexts` >> gvs[])) >>
   qx_gen_tac `i` >> strip_tac >>
   Cases_on `i`
   >- (simp[] >> drule_all step_growth_saved_head_nonce_code >>
@@ -162,33 +160,35 @@ Proof
      metis_tac[]) >> simp[]
 QED
 
-(* A step can push Code a only after the collision check has established
-   that a has no installed code. Existing frames retain their output target. *)
+(* Only the entry frame and its descendants can execute in this run. *)
 Theorem step_excludes_installed_code_frame[local]:
-  wf_state s /\
+  0 < d /\ d <= LENGTH s.contexts /\ wf_state s /\
   (lookup_account a s.rollback.accounts).code <> [] /\
-  EVERY (\cr. (FST cr).msgParams.outputTo <> Code a) s.contexts /\
+  EVERY (\mp. mp.outputTo <> Code a)
+    (MAP (\p. (FST p).msgParams) (TAKE (SUC (LENGTH s.contexts) - d) s.contexts)) /\
   step s = (r,t) ==>
-  EVERY (\cr. (FST cr).msgParams.outputTo <> Code a) t.contexts
+  EVERY (\mp. mp.outputTo <> Code a)
+    (MAP (\p. (FST p).msgParams) (TAKE (SUC (LENGTH t.contexts) - d) t.contexts))
 Proof
   strip_tac >>
   `s.contexts <> [] /\ outputTo_consistent_stack s /\
    EVERY (wf_context o FST) s.contexts` by gvs[wf_state_def] >>
-  Cases_on `LENGTH s.contexts < LENGTH t.contexts`
-  >- (suspend "growth") >>
   Cases_on `LENGTH t.contexts = LENGTH s.contexts`
-  >- (drule_all step_same_frame_foreign >> strip_tac >>
-      Cases_on `s.contexts` >> gvs[] >>
-      Cases_on `t.contexts` >> gvs[]) >>
-  `LENGTH t.contexts < LENGTH s.contexts` by decide_tac >>
-  drule_all step_pop_structure >> strip_tac >>
-  qpat_x_assum `EVERY (\cr. _ <> Code a) s.contexts` mp_tac >>
-  qpat_assum `s.contexts = _::_::_`
-    (fn th => pure_once_rewrite_tac[th]) >>
-  simp[] >> gvs[]
-QED
-
-Resume step_excludes_installed_code_frame[growth]:
+  >- (`same_frame_rel s t` by
+        (irule step_same_frame >>
+         metis_tac[outputTo_consistent_stack_imp_consistent]) >>
+      drule same_frame_saved_prefix >> simp[]) >>
+  Cases_on `LENGTH t.contexts < LENGTH s.contexts`
+  >- (drule_all step_pop_structure >> strip_tac >>
+      `LENGTH s.contexts = SUC (LENGTH t.contexts)` by
+        (qpat_assum `s.contexts = _::_::_`
+           (mp_tac o AP_TERM ``LENGTH : (context # rollback_state) list -> num``) >>
+         simp[]) >>
+      `SUC (LENGTH s.contexts) - d = SUC (SUC (LENGTH t.contexts) - d)`
+        by decide_tac >>
+      Cases_on `SUC (LENGTH t.contexts) - d` >>
+      Cases_on `s.contexts` >> gvs[]) >>
+  `LENGTH s.contexts < LENGTH t.contexts` by decide_tac >>
   `(FST (HD t.contexts)).msgParams.outputTo <> Code a` by
     (strip_tac >>
      `~account_already_created (lookup_account a s.rollback.accounts)` by
@@ -196,26 +196,75 @@ Resume step_excludes_installed_code_frame[growth]:
         qexistsl_tac [`r`, `s`, `t`] >> simp[]) >>
      gvs[account_already_created_def, listTheory.NULL_EQ]) >>
   drule step_push_structure >> (impl_tac >- simp[]) >> strip_tac >>
+  `SUC (LENGTH t.contexts) - d = SUC (SUC (LENGTH s.contexts) - d)`
+    by decide_tac >>
+  `0 < SUC (LENGTH s.contexts) - d` by decide_tac >>
+  Cases_on `SUC (LENGTH s.contexts) - d` >> gvs[] >>
   Cases_on `s.contexts` >> gvs[] >>
   Cases_on `t.contexts` >> gvs[] >>
-  rename1 `t.contexts = child::tail` >>
+  rename1 `t.contexts = child :: tail` >>
   Cases_on `tail` >> gvs[] >>
   rename1 `MAP FST new_tail = MAP FST old_tail` >>
-  `EVERY (\ctx. ctx.msgParams.outputTo <> Code a) (MAP FST new_tail)`
-    suffices_by simp[listTheory.EVERY_MAP, combinTheory.o_DEF] >>
-  qpat_assum `MAP FST new_tail = _` (fn th => rewrite_tac[th]) >>
-  simp[listTheory.EVERY_MAP, combinTheory.o_DEF]
+  `MAP (\p. (FST p).msgParams) new_tail =
+   MAP (\p. (FST p).msgParams) old_tail` by
+    (qpat_assum `MAP FST new_tail = _`
+       (mp_tac o AP_TERM ``MAP (\ctx:context. ctx.msgParams)``) >>
+     simp[MAP_MAP_o, combinTheory.o_DEF]) >>
+  metis_tac[MAP_TAKE]
 QED
 
-Finalise step_excludes_installed_code_frame
+Theorem run_call_preserves_installed_code_at_depth:
+  wf_state es /\
+  (lookup_account a es.rollback.accounts).code <> [] /\
+  (FST (HD es.contexts)).msgParams.outputTo <> Code a /\
+  (2 <= LENGTH es.contexts ==>
+   (lookup_account a (SND (HD es.contexts)).accounts).code =
+   (lookup_account a es.rollback.accounts).code) /\
+  run_call es = SOME (r, es') ==>
+  (lookup_account a es'.rollback.accounts).code =
+  (lookup_account a es.rollback.accounts).code
+Proof
+  strip_tac >>
+  `es.contexts <> []` by fs[wf_state_def] >>
+  qpat_x_assum `run_call es = _` mp_tac >> simp[run_call_def] >> strip_tac >>
+  qabbrev_tac `d = LENGTH es.contexts` >>
+  `0 < d` by simp[Abbr `d`, LENGTH_NON_NIL] >>
+  `(\p. wf_state (SND p) /\
+     EVERY (\rb. (lookup_account a rb.accounts).code =
+                    (lookup_account a es.rollback.accounts).code)
+       (active_rollbacks d (SND p)) /\
+     EVERY (\mp. mp.outputTo <> Code a)
+       (MAP (\cr. (FST cr).msgParams)
+         (TAKE (SUC (LENGTH (SND p).contexts) - d) (SND p).contexts))) (r,es')`
+    suffices_by simp[active_rollbacks_def] >>
+  irule (MP_CANON WhileTheory.OWHILE_INV_IND) >>
+  goal_assum $ drule_at Any >>
+  simp[] >> conj_tac
+  >- (simp[Abbr `d`] >>
+      conj_tac
+      >- (irule vfmAccountFrameTheory.active_rollbacks_initial >> simp[]) >>
+      Cases_on `es.contexts` >> gvs[]) >>
+  qx_gen_tac `p` >> PairCases_on `p` >> simp[] >> strip_tac >>
+  rename1 `LENGTH state.contexts >= d` >>
+  Cases_on `step state` >> simp[] >>
+  conj_tac
+  >- (drule step_preserves_wf_state >> simp[]) >>
+  rename1 `step state = (q,next)` >>
+  `(lookup_account a state.rollback.accounts).code =
+   (lookup_account a es.rollback.accounts).code` by fs[active_rollbacks_def] >>
+  `SUC (LENGTH state.contexts) - d <> 0` by decide_tac >>
+  `state.contexts <> []` by fs[wf_state_def] >>
+  `(FST (HD state.contexts)).msgParams.outputTo <> Code a` by
+    (qpat_x_assum `EVERY (\mp. mp.outputTo <> Code a) _` mp_tac >>
+     Cases_on `state.contexts` >> fs[] >>
+     Cases_on `SUC (SUC (LENGTH t)) - d` >> fs[]) >>
+  conj_tac
+  >- (irule step_installed_code_rollbacks >> simp[] >>
+      qexistsl_tac [`q`, `state`] >> simp[]) >>
+  irule step_excludes_installed_code_frame >> simp[] >>
+  qexistsl_tac [`q`, `state`] >> simp[]
+QED
 
-(* Intuition: code is written only by the deposit at the end of a frame whose
-   outputTo is Code b, and CREATE/CREATE2 push such a frame only when b is not
-   account_already_created, which nonempty code rules out. SELFDESTRUCT only
-   moves balance and queues a deletion (processed after run_call). Reverts
-   restore saved rollbacks taken during the run, which hold the same code.
-   At depth 1 a failure is reraised without restoring a rollback, which
-   touches no code either. *)
 Theorem run_call_preserves_installed_code:
   wf_state es /\ LENGTH es.contexts = 1 /\
   (lookup_account a es.rollback.accounts).code <> [] /\
@@ -224,26 +273,6 @@ Theorem run_call_preserves_installed_code:
   (lookup_account a es'.rollback.accounts).code =
   (lookup_account a es.rollback.accounts).code
 Proof
-  strip_tac >> gvs[run_call_def] >>
-  `(\p. wf_state (SND p) /\
-     EVERY (\rb. (lookup_account a rb.accounts).code =
-                    (lookup_account a es.rollback.accounts).code)
-       (active_rollbacks 1 (SND p)) /\
-     EVERY (\cr. (FST cr).msgParams.outputTo <> Code a)
-       (SND p).contexts) (r,es')` suffices_by
-    simp[active_rollbacks_def] >>
-  irule (MP_CANON WhileTheory.OWHILE_INV_IND) >>
-  goal_assum $ drule_at Any >>
-  simp[] >> conj_tac
-  >- (Cases_on `es.contexts` >> gvs[active_rollbacks_def]) >>
-  qx_gen_tac `p` >> PairCases_on `p` >> simp[] >> strip_tac >>
-  rename1 `LENGTH state.contexts >= 1` >>
-  Cases_on `step state` >> simp[] >>
-  conj_tac
-  >- (drule step_preserves_wf_state >> simp[]) >>
-  conj_tac
-  >- (irule step_installed_code_rollbacks >> metis_tac[]) >>
-  irule step_excludes_installed_code_frame >>
-  goal_assum $ drule_at Any >> simp[] >>
-  gvs[active_rollbacks_def]
+  strip_tac >> irule run_call_preserves_installed_code_at_depth >>
+  goal_assum $ drule_at Any >> simp[]
 QED

@@ -467,12 +467,24 @@ in
      simp[] >>
      disch_then (qspecl_then [`p23_am_dep_post`, `[]`] mp_tac o CONJUNCT2) >>
      simp[p23_load, p23_am_call_def, call_target])
-  val _ = MATCH_MP
+  val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
       `p23_deploy_bc`, `p23_runtime_bc`, `p23_am_call`, `p23_call_tx`,
       `p23_es_call`, `([], [])`] vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, p23_compile, handoff] @ call_entry_premises @
                 [call_bound, p23_call_within]))
+  val call_guard = prove
+    (``~MEM p23_call_tx.target p23_es_call_post.rollback.toDelete /\
+       ~(2 <= LENGTH p23_es_call.contexts)``,
+     simp[p23_call_tx_def, p23_es_call_post_def,
+          p23_es_call_from_post, p23_es_call_of_def])
+  val call_handoff = CONJUNCT2 (SIMP_RULE (srw_ss())
+    ([p23_call_run, pairTheory.PAIR_EQ, world_after_call_def] @
+     CONJUNCTS call_guard) call_result)
+  val _ = Lib.assert (aconv
+    ``deployed ([], []) p23_tops p23_runtime_bc
+        (next_source_machine p23_am_call p23_es_call_post) p23_call_tx.target``)
+    (concl call_handoff)
 end
 
 (* ===== The witness ===== *)
