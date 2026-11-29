@@ -273,11 +273,57 @@ QED
 Theorem immutable_toplevel_target_sim_full:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
-  immutable_root cx (TopLevelNameTarget (src,id)) /\ ~cx_const_name_mods mods (src,id) ==>
+  immutable_root cx (TopLevelNameTarget (src,id)) /\ ~cx_const_name_mods mods (src,id) /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) ==>
   imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx env (TopLevelNameTarget (src,id)) es
 Proof
-  cheat
+  strip_tac >> simp[imm_target_place_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  `IS_SOME (type_place_target env (TopLevelNameTarget (src,id)))` by simp[] >>
+  drule_all_then strip_assume_tac typed_immutable_target_root >>
+  gvs[target_root_def] >>
+  `FLOOKUP env.bare_globals (src,id) = SOME ty` by
+    fs[type_place_target_TopLevelNameTarget] >>
+  `cenv.ce_module_var_type (src,id) = SOME ty` by
+    (fs[expr_sim_inv_mods_def, bare_globals_layout_def] >> res_tac) >>
+  `?off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     qpat_assum `!src id ty. _ /\ _ ==> _ /\ _`
+       (qspecl_then [`src`,`id`,`ty`] mp_tac) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `compile_get_target_ptr _ _ (TopLevelNameTarget _) sa = _` mp_tac >>
+  simp[compile_get_target_ptr_def, LET_THM, comp_return_def] >> strip_tac >> gvs[] >>
+  rename1 `FLOOKUP env.bare_globals (src,id) = SOME ty` >>
+  `env_consistent env cx es` by fs[expr_sim_inv_mods_def] >>
+  drule_all_then strip_assume_tac env_consistent_bare_global_find_NONE >>
+  drule_all_then (assume_tac o cj 3) env_consistent_bare_global_ready_src >>
+  Cases_on `ALOOKUP es.immutables cx.txn.target`
+  >- fs[get_source_immutables_def] >>
+  rename1 `ALOOKUP es.immutables cx.txn.target = SOME imms` >>
+  Cases_on `FLOOKUP (get_source_immutables src imms) id` >- fs[] >>
+  rename1 `FLOOKUP (get_source_immutables src imms) id = SOME entry` >>
+  Cases_on `entry` >>
+  rename1 `FLOOKUP (get_source_immutables src imms) id = SOME (itv,iv)` >>
+  `evaluate_type (get_tenv cx) ty = SOME itv` by
+    (fs[env_consistent_def, env_immutables_consistent_def] >> res_tac) >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G0`,`es`,`INL (ImmutablePlace src id [])`,`s0`,`tn0`] >>
+  conj_tac >-
+    (simp[Once evaluate_def, bind_def] >>
+     simp[Once evaluate_def, lookup_global_def, get_immutables_def,
+          get_address_immutables_def, get_place_def, bind_def, return_def,
+          lift_option_type_def, lift_sum_def]) >>
+  rpt strip_tac >>
+  qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _` drule >>
+  strip_tac >>
+  `storage_well_formed_on cx (es with gas_obs := []) (FST H)` by
+    (fs[vyperStorageFootprintTheory.storage_well_formed_on_def] >>
+     rpt strip_tac >> res_tac >>
+     Cases_on `b` >> fs[vyperStorageBackendTheory.get_storage_def]) >>
+  simp[imm_target_post_def, gas_origin_ptr_path_rules, ghost_kept_at_def,
+       ghost_inv_at_gas_obs, target_ptr_ok_def, op_taint_def, op_prov_def,
+       stmt_state_rel_start_gas_obs, eval_operand_def, target_root_def,
+       mem_path_offset_def, evaluate_subscripts_def, fixed_shape_path_def]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body

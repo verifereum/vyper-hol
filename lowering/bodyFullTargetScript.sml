@@ -58,6 +58,7 @@ Theorem body_imm_target_place_sim_full:
             expr_body_pre_mods mods cenv cx env e ix) /\
     cx.in_deploy /\ immutable_root cx bt /\
     target_root bt = TopLevelNameTarget (src,id) /\
+    IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) /\
     ~cx_const_name_mods mods (src,id) ==>
     imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env bt es
