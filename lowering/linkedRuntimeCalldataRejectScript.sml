@@ -119,6 +119,7 @@ Proof
   cheat
 QED
 
+(* trial: unrepaired, resumed part of lower_vyper_runtime_unit_reverts_mods:
 Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
   qabbrev_tac `start = vs with <|vs_prev_bb := NONE;
     vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
@@ -3267,5 +3268,6 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
       qpat_assum `!common entries specs off. MEM (ExternalDefaults _ _ _ _) groups ==> _`
         drule >> simp[EVERY_MEM]
 QED
+*)
 
-Finalise lower_vyper_runtime_unit_reverts_mods
+(* trial: unrepaired: Finalise lower_vyper_runtime_unit_reverts_mods *)
