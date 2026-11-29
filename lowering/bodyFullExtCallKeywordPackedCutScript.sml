@@ -124,6 +124,7 @@ Theorem extcall_request_keyword_packed_cut:
   eval_operand ao u = SOME aw /\ safe_operand s1 ao /\
   ptr_val_ok cx (BaseT AddressT) v ao G1 tn1 t /\
   expr_sim_inv_mods mods cenv cx env mid /\ expr_sim_inv_mods mods cenv cx env ee /\
+  body_const_cells_agree mods cx env ee /\
   LENGTH av = LENGTH xs /\
   s0.vs_alloca_next <= u.vs_alloca_next /\
   wb_frame cenv mid ee s1 t u /\
