@@ -4801,57 +4801,6 @@ Proof
 QED
 
 (* The captured iterator's source facts are common to the full and prefix rounds. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_then (map_every assume_tac o CONJUNCTS) bodyFullForFactsTheory.type_stmt_for_projection >>
-  `expr_type e = ArrayT sty bd /\ loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` by
-    (qhdtm_assum `for_nonslot_layout` (mp_tac o REWRITE_RULE [for_nonslot_layout_def]) >> simp[]) >>
-  `expr_type e = ArrayT fty bd` by fs[well_typed_iterator_def] >>
-  qpat_assum `?obs. !tail. eval_expr _ _ _ = _` (qx_choose_then `obs` assume_tac) >>
-  qabbrev_tac `start = es0 with gas_obs := obs ++ em.gas_obs` >>
-  `eval_expr cx e start = (INL rv,em)` by
-    (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `em.gas_obs` mp_tac) >>
-     simp[Abbr `start`]) >>
-  `expr_body_pre_mods mods c cx env e start` by simp[Abbr `start`] >>
-  `?start. eval_expr cx e start = (INL rv,em) /\ expr_body_pre_mods mods c cx env e start` by
-    (qexists `start` >> simp[]) >>
-  conj_tac
-  >- (irule body_const_cells_agree_expr >>
-      qpat_assum `eval_expr cx e start = (INL rv,em)` (irule_at Any) >>
-      imp_res_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
-      simp[Abbr `start`]) >>
-  `expr_sim_inv_mods mods c cx env em` by
-    (drule_all_then ACCEPT_TAC bodySimStmtFactsTheory.expr_body_pre_eval_result_mods) >>
-  `vv_place_ptr c cx em u rv vv` by fs[vv_post_def] >>
-  `(!v ty p. rv = Value v /\ ~is_word_type (post_value_type c e) /\
-     ~is_bytestring_type (post_value_type c e) /\ vv = LocatedValue ty p ==>
-     p.ptr_location = LocMemory)` by
-    (rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >> simp[]) >>
-  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
-    fs[bodyInvSplitTheory.contract_inv_def] >>
-  irule for_nonslot_code_frame_bare >>
-  conj_tac >- (qexistsl [`bd`,`fty`] >> disch_tac >>
-    `vv_location vv = SOME LocCode` by
-      (qpat_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` mp_tac >>
-       Cases_on `vv_location vv` >> simp[]) >>
-    `type_widens_to env.type_defs (post_value_type c e) (expr_type e)` by
-      (irule post_value_type_widens >> conj_tac >- fs[well_typed_iterator_def] >>
-       qexistsl [`cx`,`em`] >> first_assum ACCEPT_TAC) >>
-    mp_tac (Q.INST [`et` |-> `fty`]
-              for_nonslot_array_capture_classify_mods) >>
-    (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-    strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
-    qexistsl [`src`,`name`] >> simp[] >>
-    qpat_assum `~cx_const_name_mods mods (src,name)` mp_tac >>
-    Cases_on `src` >>
-    simp[exprSimHypsDefsTheory.cx_const_name_def,
-         exprSimHypsDefsTheory.cx_const_name_mods_def, cx_tops_def,
-         vyperContextTheory.get_module_code_def]) >>
-  simp[] >> qexistsl [`fty`,`n`] >> simp[]
-QED
-*)
 Theorem for_nonslot_array_round_source_pre:
   for_nonslot_layout (c,id,fty,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
     (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,len_op,saL)
@@ -4879,7 +4828,64 @@ Theorem for_nonslot_array_round_source_pre:
   body_const_cells_agree mods cx env em /\
   for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em u
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  drule_then (map_every assume_tac o CONJUNCTS)
+    bodyFullForFactsTheory.type_stmt_for_projection >>
+  `expr_type e = ArrayT sty bd /\
+   loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` by
+    (qhdtm_assum `for_nonslot_layout`
+       (mp_tac o REWRITE_RULE [for_nonslot_layout_def]) >> simp[]) >>
+  `expr_type e = ArrayT fty bd /\ well_typed_expr env e /\ ~call_result_expr e` by
+    fs[well_typed_iterator_def] >>
+  qpat_assum `?obs. !tail. eval_expr _ _ _ = _`
+    (qx_choose_then `obs` assume_tac) >>
+  qabbrev_tac `start = es0 with gas_obs := obs ++ em.gas_obs` >>
+  `eval_expr cx e start = (INL rv,em)` by
+    (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `em.gas_obs` mp_tac) >>
+     simp[Abbr `start`]) >>
+  conj_tac
+  >- (irule body_const_cells_agree_expr >>
+      qpat_assum `eval_expr cx e start = (INL rv,em)` (irule_at Any) >>
+      simp[Abbr `start`,body_const_cells_agree_def]) >>
+  `expr_body_pre_mods mods c cx env e start` by
+    (qpat_assum `expr_body_pre_mods mods c cx env e es0` mp_tac >>
+     simp[NoAsms,Abbr `start`,exprSimHypsDefsTheory.expr_body_pre_mods_def,
+          exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+  `expr_sim_inv_mods mods c cx env em` by
+    drule_all_then ACCEPT_TAC bodySimStmtFactsTheory.expr_body_pre_eval_result_mods >>
+  `vv_place_ptr c cx em u rv vv` by fs[vv_post_def] >>
+  `(!v ty p. rv = Value v /\ ~is_word_type (post_value_type c e) /\
+     ~is_bytestring_type (post_value_type c e) /\ vv = LocatedValue ty p ==>
+     p.ptr_location = LocMemory)` by
+    (rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >> simp[]) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  `loc = LocCode ==> ?src name.
+     e = TopLevelName (ArrayT fty bd) (src,name) /\
+     rv = PlaceR (ImmutablePlace src name []) /\
+     FLOOKUP env.bare_globals (src,name) = SOME (ArrayT fty bd) /\
+     ~cx_const_name cx (src,name) /\ vv_location vv = SOME LocCode /\
+     post_value_type c e = ArrayT fty bd` by
+    (disch_tac >>
+      `vv_location vv = SOME LocCode` by
+        (qpat_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` mp_tac >>
+         Cases_on `vv_location vv` >> simp[]) >>
+      `type_widens_to env.type_defs (post_value_type c e) (expr_type e)` by
+        (`post_value_type c e = expr_type e` by
+           (irule post_value_type_not_int_call >> rpt strip_tac >> gvs[call_result_expr_def]) >>
+         simp[type_widens_to_def]) >>
+      mp_tac (Q.INST [`et` |-> `fty`] for_nonslot_array_capture_classify_mods) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
+      qexistsl [`src`,`name`] >> simp[] >>
+      Cases_on `src` >> simp[exprSimHypsDefsTheory.cx_const_name_def] >>
+      `IS_SOME (ALOOKUP mods NONE)` by fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_then (qspec_then `NONE` assume_tac) bodyInvCodePropsTheory.contract_inv_module_codes >>
+      qpat_assum `~cx_const_name_mods mods (NONE,name)` mp_tac >>
+      Cases_on `ALOOKUP mods NONE` >>
+      fs[exprSimHypsDefsTheory.cx_const_name_mods_def, gasContextTheory.cx_tops_def]) >>
+  irule for_nonslot_code_frame_bare >> simp[] >>
+  metis_tac[]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
