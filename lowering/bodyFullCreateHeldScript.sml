@@ -78,6 +78,7 @@ Ancestors
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
   bodySimFullMainWidenedScratch[qualified,ignore_grammar]
   bodyCreateBorrowedLive[qualified,ignore_grammar]
+  bodyCreateBlueprintRawTypeMods[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified] bodyFullPostsMods[qualified] bodyCreateOperandReplay[qualified] gasOutcomeFullZeroPrefixMods[qualified] bodyCreateOperandPreMods[qualified] createSizeBlueprintOffsetElabMods[qualified] gasExemptCertMods[qualified] bodyCreateOperandSource[qualified] bodySimModsProps[qualified] createCtorSnapshotByteRetagMods[ignore_grammar,qualified] linkedExprReadAdmissible[qualified] vvStoreBoundRetag[qualified] createCtorEncoderReadMods[ignore_grammar,qualified] bodyFullIfExpReach[ignore_grammar,qualified] rawCreateOperandBounds[qualified] exprSimAbiDecodeCompose[qualified]
 Libs
   pairLib blastLib
@@ -9348,46 +9349,6 @@ QED
 
 (* The raw snapshot is sized by the returned tag, not by the physical
    type of the source window. Both possible tags have their own fit proof. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `vv_type vv = expr_type e \/ vv_type vv = lowered_value_type ce e` by
-    (`well_typed_expr env e /\
-      (!id t. FLOOKUP env.var_types id = SOME t ==>
-         ?p sz. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz))` by
-       (drule_then strip_assume_tac expr_body_pre_static_facts >>
-        fs[expr_sim_inv_def]) >>
-     `reason_uniform_shape compile_expr ce (expr_type e) e` by
-       metis_tac[exprReasonOperandTheory.compile_expr_reason_uniform] >>
-     qpat_x_assum `reason_uniform_shape _ _ _ _`
-       (qx_choosel_then [`loc`,`t`] (map_every assume_tac o CONJUNCTS) o
-        REWRITE_RULE [exprReasonOperandTheory.reason_uniform_shape_def]) >>
-     qpat_x_assum `!sa vv sb. _ ==> reason_result_shape _ _ _` (drule_then assume_tac) >>
-     Cases_on `vv` >> gvs[exprReasonOperandTheory.reason_result_shape_def,vv_type_def]) >>
-  `~is_word_type (expr_type e)` by simp[is_word_type_def] >>
-  Cases_on `vv_type vv = expr_type e`
-  >- (drule_all exprSimHypsTheory.memory_rhs_read_annotation_typed >>
-      simp[value_runtime_typed_def] >> strip_tac >>
-      drule expr_body_pre_env_type_defs >> strip_tac >>
-      `evaluate_type (get_tenv cx) (expr_type e) = SOME tv` by metis_tac[] >>
-      drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> strip_tac >>
-      `tv = BaseTV (BytesT (Dynamic n))` by
-        metis_tac[abiValueEncodingTheory.evaluate_type_base_result] >>
-      gvs[vyperTypingTheory.value_has_type_def,valueEncodingTheory.type_memory_size_def]) >>
-  `?k. lowered_value_type ce e = BaseT (BytesT (Dynamic k))` by
-    (drule exprSimHypsTheory.expr_body_pre_lowered_fits >>
-     simp[] >> Cases_on `lowered_value_type ce e` >> simp[arg_type_fits_def] >>
-     rename1 `arg_type_fits (BaseT bt) _` >> Cases_on `bt` >> simp[arg_type_fits_def] >>
-     rename1 `arg_type_fits (BaseT (BytesT b)) _` >> Cases_on `b` >> simp[arg_type_fits_def]) >>
-  drule_all abiEncodeArgsCaseTheory.abi_args_success_ready >>
-  disch_then (mp_tac o CONJUNCT2 o CONJUNCT2) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  `tv = BaseTV (BytesT (Dynamic k))` by
-    metis_tac[abiValueEncodingTheory.evaluate_type_base_result] >>
-  gvs[vyperTypingTheory.value_has_type_def,valueEncodingTheory.type_memory_size_def]
-QED
-*)
 Theorem blueprint_raw_snapshot_type[local]:
   expr_body_pre_mods mods ce cx env e es /\ expr_type e = BaseT (BytesT (Dynamic n)) /\
   compile_expr ce (expr_type e) e sa = (vv,sm) /\
@@ -9398,7 +9359,13 @@ Theorem blueprint_raw_snapshot_type[local]:
     type_memory_bytes ce (vv_type vv) = type_memory_size (BaseTV (BytesT (Dynamic k))) /\
     0 < type_memory_bytes ce (vv_type vv) /\ type_memory_bytes ce (vv_type vv) < 2 ** 64
 Proof
-  cheat
+  strip_tac >>
+  `vyperState$bind (eval_expr cx e) (read_result cx) (es with gas_obs := es.gas_obs) =
+     (INL (BytesV bs),ee)` by (fs[ETA_AX] >> metis_tac[]) >>
+  drule_all bodyCreateBlueprintRawTypeModsTheory.blueprint_raw_read_tag_mods >>
+  strip_tac >>
+  rename1 `vv_type vv = BaseT (BytesT (Dynamic tag_cap))` >>
+  qexists `tag_cap` >> fs[]
 QED
 
 (* Uncopied bytes can point into the locals. Recover the original
