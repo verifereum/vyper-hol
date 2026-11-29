@@ -7,6 +7,8 @@ Ancestors
   vyperTypeStatePreservation vyperTypeExprSoundness vyperPlaceResultTyping
   vyperImmutableMetadataFrame vyperStatePreservation vyperState
   vyperPlaceTyping vyperValueOperation list
+  bodyFullSubscriptCutTyping exprBodyPreTypingProps
+  exprBodyPreCallSafetyProps
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
@@ -79,60 +81,6 @@ Proof
   >> irule entry_events_valid >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_body_pre cenv cx env obj es` by
-    (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) _`
-       (mp_then Any irule exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base_eval) >>
-     qpat_assum `eval_expr cx obj _ = (INL _,_)` (irule_at Any) >> simp[]) >>
-  drule_all marked_base_initial_local >> strip_tac >>
-  `expr_body_pre cenv cx env (Subscript ann obj idx) (es with gas_obs := gs1)` by simp[] >>
-  `expr_body_pre cenv cx env idx (mid with gas_obs := gs2)` by
-    (drule_all expr_body_pre_array_subscript_index_after_base >> simp[]) >>
-  `expr_body_pre cenv cx env obj (es with gas_obs := gs1)` by simp[] >>
-  dxrule_all marked_local_eval_facts >> strip_tac >>
-  dxrule vyperStatePreservationTheory.bind_split >>
-  disch_then (strip_assume_tac o SRULE [sumTheory.sum_distinct]) >>
-  drule read_result_state >> disch_then (SUBST_ALL_TAC o SYM) >>
-  drule_all marked_local_eval_facts >> strip_tac >>
-  `typed_scope_transition es (es with gas_obs := gs1) /\
-   typed_scope_transition mid (mid with gas_obs := gs2)` by
-    simp[typed_scope_transition_scopes] >>
-  `typed_scope_transition mid fin /\ typed_scope_transition es fin` by
-    metis_tac[typed_scope_transition_trans] >>
-  `immutable_metadata_frame mid fin` by
-    (irule immutable_metadata_frame_trans >>
-     qexists `mid with gas_obs := gs2` >>
-     simp[immutable_metadata_frame_eq] >>
-     drule eval_expr_immutable_metadata_frame >> simp[]) >>
-  `live_memory_result fin (PlaceR (MemoryPlace id path))` by
-    metis_tac[live_memory_result_transport] >>
-  `state_well_typed es /\ popped_keys_indexed es.scopes` by
-    (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) es` mp_tac >>
-     simp[NoAsms, expr_body_pre_def, expr_sim_inv_def]) >>
-  simp[] >> rpt gen_tac >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  qpat_x_assum `runtime_place_typed _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [runtime_place_typed_memory]) >>
-  `read_memory_path entry path = INL (ArrayV (DynArrayV vs))` by
-    (qpat_x_assum `read_result cx (PlaceR (MemoryPlace id path)) fin = _` mp_tac >>
-     simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-          lift_option_type_def, lift_sum_def] >>
-     Cases_on `read_memory_path entry path` >> simp[return_def, raise_def]) >>
-  `evaluate_subscripts (ArrayTV etv (Dynamic cap)) (ArrayV (DynArrayV vs))
-      [ValueSubscript (IntV i)] = INL (EL (Num i) vs)` by
-    simp[evaluate_subscripts_def, array_index_def, listTheory.oEL_THM] >>
-  conj_tac >- (drule_all local_cut_initial_extension >> simp[]) >>
-  `select_result cx (ArrayT et (Dynamic cap)) (PlaceR (MemoryPlace id path))
-     (ValueSubscript (IntV i)) fin =
-     (INL (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV i)]))),fin)` by
-    (drule_all select_memory_result >> simp[bind_def, lift_sum_def, return_def]) >>
-  irule transported_typed_result_extend_live >>
-  qpat_assum `eval_result_typed (_,cx,mid) _ _` (irule_at Any) >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-*)
 Theorem subscript_local_cut_returned_paths:
   expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
   expr_type obj = ArrayT et bd /\
@@ -151,5 +99,47 @@ Theorem subscript_local_cut_returned_paths:
                (path ++ [ValueSubscript (IntV i)]) = INL v1) /\
       live_memory_result fin (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV i)])))
 Proof
-  cheat
+  strip_tac >>
+  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
+  drule_all_then strip_assume_tac array_subscript_children_source_typing >>
+  `state_well_typed es /\ popped_keys_indexed es.scopes` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _` mp_tac >>
+     simp[NoAsms, expr_body_pre_mods_def, expr_sim_inv_mods_def]) >>
+  drule_all_then strip_assume_tac marked_eval_initial_memory_path >>
+  drule_all_then strip_assume_tac marked_eval_source_typing >>
+  dxrule vyperStatePreservationTheory.bind_split >>
+  disch_then (strip_assume_tac o SRULE [sumTheory.sum_distinct]) >>
+  drule read_result_state >> disch_then (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `eval_expr cx obj _ = _` kall_tac >>
+  drule_all_then strip_assume_tac marked_eval_source_typing >>
+  `state_well_typed fin` by fs[runtime_consistent_def] >>
+  `typed_scope_transition es fin` by metis_tac[typed_scope_transition_trans] >>
+  `immutable_metadata_frame mid fin` by
+    (irule immutable_metadata_frame_trans >>
+     qexists `mid with gas_obs := gs2` >>
+     simp[immutable_metadata_frame_eq] >>
+     drule eval_expr_immutable_metadata_frame >> simp[]) >>
+  `live_memory_result fin (PlaceR (MemoryPlace id path))` by
+    (irule live_memory_result_transport >> qexists `mid` >> simp[]) >>
+  simp[] >>
+  rpt gen_tac >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  qpat_x_assum `runtime_place_typed _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [runtime_place_typed_memory]) >>
+  `read_memory_path entry path = INL (ArrayV (DynArrayV vs))` by
+    (qpat_x_assum `read_result cx (PlaceR (MemoryPlace id path)) fin = _` mp_tac >>
+     simp[read_result_def, read_place_def, get_scopes_def, bind_def,
+          lift_option_type_def, lift_sum_def] >>
+     Cases_on `read_memory_path entry path` >> simp[return_def, raise_def]) >>
+  `evaluate_subscripts (ArrayTV etv (Dynamic cap)) (ArrayV (DynArrayV vs))
+      [ValueSubscript (IntV i)] = INL (EL (Num i) vs)` by
+    simp[evaluate_subscripts_def, array_index_def, listTheory.oEL_THM] >>
+  conj_tac >- (drule_all local_cut_initial_extension >> simp[]) >>
+  `select_result cx (ArrayT et (Dynamic cap)) (PlaceR (MemoryPlace id path))
+     (ValueSubscript (IntV i)) fin =
+     (INL (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV i)]))),fin)` by
+    (drule_all select_memory_result >> simp[bind_def, lift_sum_def, return_def]) >>
+  irule transported_typed_result_extend_live >>
+  qpat_assum `eval_result_typed (_,cx,mid) _ _` (irule_at Any) >>
+  goal_assum (drule_at Any) >> simp[]
 QED
