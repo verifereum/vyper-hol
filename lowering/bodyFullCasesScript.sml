@@ -478,26 +478,7 @@ Proof
   metis_tac[]
 QED
 
-(* Admitted: the joint twin of bodyPtrWordBuiltins's word_builtin_expr_ptr_ok. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  ONCE_REWRITE_TAC [body_expr_full_ok_def] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      irule word_builtin_sim_full >>
-      conj_tac
-      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-          irule expr_vv_sim_stack_full >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-          Cases_on `is_word_type (expr_type e)` >- simp[] >>
-          qpat_assum `~is_word_type (expr_type e) ==> _` drule >> simp[]) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl_tac [`env`, `tops`] >> asm_rewrite_tac[]) >>
-  rpt gen_tac >> strip_tac >> gvs[]
-QED
-*)
+(* Joint execution of the word-valued arithmetic builtins. *)
 Theorem word_builtin_expr_full_ok:
   !cx ty bt es.
     (bt = Not \/ bt = Neg \/ bt = Abs \/ (?d. bt = AsWeiValue d) \/ bt = Ceil \/
@@ -505,7 +486,24 @@ Theorem word_builtin_expr_full_ok:
     (builtin_args_length_ok bt (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
     body_expr_full_ok_mods mods exps cx (Builtin ty bt es)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  reverse conj_tac
+  >- (qpat_assum `bt = Not \/ _` strip_assume_tac >> gvs[]) >>
+  rpt gen_tac >> strip_tac >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  qpat_x_assum `src = cenv.ce_module` SUBST_ALL_TAC >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => simp[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  irule word_builtin_sim_full >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> irule expr_vv_sim_stack_full >> simp[] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      Cases_on `is_word_type (expr_type e)` >- simp[] >>
+      qpat_assum `~is_word_type (expr_type e) ==> _` drule >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> asm_rewrite_tac[]
 QED
 
 (* The joint hash producer supplies the same singleton-argument case. *)
