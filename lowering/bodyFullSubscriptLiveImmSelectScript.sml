@@ -23,6 +23,7 @@ Ancestors
   exprSimSubscriptArraySuffix gasOutcomeFullCompose compileEnv bodyPtrDefs
   freshWrites wordArgsPtr gasSummary fragExec exprSimMemDefs venomState
   gasOutcomeFullMods[qualified] exprSimAbiDecodeCompose[qualified]
+  tupleImmutableCursorSource[qualified]
 
 Theorem selected_constructor_code_read[local]:
   (contract_inv mods exps ctx cenv cx /\
@@ -312,19 +313,6 @@ Proof
   rpt gen_tac >> strip_tac >> drule_all_then ACCEPT_TAC immutable_index_callable_closed_mods
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all_then strip_assume_tac expr_body_pre_eval_result >> simp[] >>
-  Cases_on `target_through_dynarray cenv bt`
-  >- (drule_all_then assume_tac immutable_target_index_frame_mods >>
-      qexistsl [`old`,`v`] >> simp[]) >>
-  `fixed_shape_path itv path` by simp[] >>
-  drule_all_then strip_assume_tac live_immutable_root_current >>
-  drule_all_then strip_assume_tac current_immutable_fixed_path_live >>
-  metis_tac[]
-QED
-*)
 Theorem immutable_target_path_after_index:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_body_pre_mods mods cenv cx env idx es /\
@@ -344,7 +332,18 @@ Theorem immutable_target_path_after_index:
       SOME (itv,current) /\
     evaluate_subscripts itv current path = INL a
 Proof
-  cheat
+  strip_tac >>
+  drule_all_then assume_tac bodySimStmtFactsTheory.expr_body_pre_eval_result_mods >>
+  simp[] >>
+  Cases_on `target_through_dynarray cenv bt`
+  >- (drule_all_then assume_tac immutable_target_index_frame_mods >>
+      qexistsl [`old`,`v`] >> simp[]) >>
+  `fixed_shape_path itv path` by simp[] >>
+  drule_all_then (qx_choose_then `imms` (qx_choose_then `current` strip_assume_tac))
+    tupleImmutableCursorSourceTheory.tuple_immutable_source_lookup >>
+  qexists `current` >> simp[] >>
+  irule current_immutable_fixed_path_live >> simp[] >>
+  qexistsl [`cenv`, `cx`, `env`, `ee`, `id`, `mods`, `src`] >> simp[]
 QED
 
 Theorem immutable_typed_path[local]:
