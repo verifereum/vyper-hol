@@ -16,7 +16,7 @@ Ancestors gasContext[qualified,ignore_grammar] bodyFullShared[qualified,ignore_g
   unitTransformDefs contextCodegenRel codegenRel
   bodyFullForRange fragGasCopyLoop fragGasOriginPtrLoop augAssignPtrScalarCertificate rich_list
   exprPtrUnwrapCode exprSimProps bodyFullHashKeccakFixed
-  bodyExprPreFacts gasOriginPtrLabels
+  bodyExprPreFacts gasOriginPtrLabels bodyForScopeMods[qualified]
   gasOutcomeFullCompose gasOutcomeFullStmts bodyFullForHandlers haltExitProj
   vyperStorageTrace gasExemptCert bodyLoopImmutableFrame forConsBodyGas
   forNestedArrayCapture[qualified,ignore_grammar]
@@ -442,22 +442,6 @@ QED
 
 (* Keep the raw source result until the actual fallthrough/continue/break
    suffix is chosen. The source execution is available at the same post. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
-  qpat_x_assum `body_stmts_full_ok _ _`
-    (mp_then Any mp_tac s1PrefixStmtFullApplyTheory.body_stmts_full_ok_apply) >>
-  disch_then drule_all >> disch_then (qspec_then `InLoop exit incr` mp_tac) >>
-  rewrite_tac[stmt_frag_full_def] >>
-  disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
-    `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>
-  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem for_nonslot_array_body_invoke:
   !DF lo d ctx shadow_ctx func shadow_func PG cx RetQ c id env body
    original captured operands item bc benv sbCopy dtv v k a rs es eb G tn s
@@ -523,7 +507,27 @@ Theorem for_nonslot_array_body_invoke:
       (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
                                       allocas_below_fmp u))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rename1 `body_stmts_full_ok_mods mods exps cx stmts` >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) for_nonslot_array_body_exec_pre >>
+  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx
+    (InLoop exit incr) RetQ bc (stmts_env bc (InLoop exit incr) ret_ty stmts)
+    (stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts))
+    (eval_stmts cx stmts) eb` by
+    (rewrite_tac[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+     qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+       (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
+     disch_then irule >>
+     asm_rewrite_tac[] >> conj_tac
+     >- (qexistsl_tac [`benv`,`env'`] >> asm_rewrite_tac[]) >>
+     qexistsl_tac [`bindings`,`bc.ce_module`,`tops`] >> asm_rewrite_tac[]) >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
+  disch_then (qspecl_then [`st0`,`sbCopy`,`sbBody`,`shadow_sbCopy`,
+    `shadow_sbBody`,`s`,`G`,`tn`,`bc'`] mp_tac) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 (* A raw normal result executes the compiler's fallthrough jump.  The
@@ -1936,8 +1940,42 @@ Proof
 QED
 
 (* Execute the nonempty test and the actual indexed copy before calling the body. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem for_nonslot_array_head_full:
+  for_nonslot_layout (c, id, fty, e, sty, bd, ret_ty, loop_body)
+    (func, shadow_func)
+    (sa0, vv, sbExpr, shadow_sa0, shadow_sbExpr, loc, len_op, saL)
+    (bc, saD, saA, xd, capacity, aidItem)
+    (entry, cond, bod, incr, exit, idx, invalid, valid, done_var, next_var)
+    (sa, stride, off_op, sm, sum_op, sn, addr, saCopy, sbCopy)
+    (sbBody, sj, sb, shadow_sbCopy, shadow_sbBody) /\
+  (contract_inv mods exps ctx c cx /\
+     module_body_inv mods c.ce_module tops c cx) /\ c.ce_alloca_locals /\ fn_inst_ids_distinct func /\
+  supported_stmt tops bindings (For id fty (Array e) bound loop_body) /\
+  type_stmt env ret_ty (For id fty (Array e) bound loop_body) = SOME env' /\
+  stmt_exprs_ok c (For id fty (Array e) bound loop_body) /\
+  evaluate_type (get_tenv cx) fty = SOME dtv /\
+  body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
+  storage_trace_domain cx st0 es.storage_trace /\
+  return_buf_sep d c es s /\
+  s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    for_nonslot_live exps (DF H, lo, d, ctx, func, cx, c, id, env, loop_body)
+      (es0, sa0, s0, G0, tn0)
+      (e, sbExpr, saL, loc, vv, bd, stv, vs, rv, av, xs, em, u, Gu, tu)
+      (len_op, idx, bw) (xd, dw, capacity, aidItem)
+      (H, k, a::rs, es, c, es, G, tn, s)) ==>
+  ?v eb t Gf tnf.
+    read_result cx a es = (INL v,es) /\
+    push_scope_with_var id dtv v es = (INL (),eb) /\
+    value_has_type dtv v /\ val_wf dtv v /\
+    !H. valid_horizon cx st0 H es.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+      return_buf_sep d bc eb t /\
+      for_nonslot_body_entry exps (DF H, lo, d, ctx, func, cx, c, id, env, loop_body)
+        (es0, sa0, s0, G0, tn0)
+        (e, sbExpr, saL, loc, vv, bd, stv, vs, rv, av, xs, em, u, Gu, tu)
+        (len_op, idx, bw) (xd, dw, capacity, aidItem)
+        (bc, extend_local env id fty F, sbCopy, dtv, v) (H, k, a::rs, es, eb, Gf, tnf, t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `H0 = storage_trace_horizon es.storage_trace` >>
@@ -1952,6 +1990,8 @@ Proof
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_live_def]) >>
   qpat_x_assum `for_nonslot_layout _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
+  `c.ce_modules = mods` by
+    (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
   `LENGTH vs < dimword (:256)` by
     (irule LESS_EQ_LESS_TRANS >> qexists_tac `bound_length bd` >> simp[]) >>
   qabbrev_tac `p = jump_to bod (update_var done_var 0w s)` >>
@@ -2006,7 +2046,7 @@ Proof
      rpt strip_tac >>
      `id IN FDOM env.var_types` by metis_tac[bodySimTheory.ce_locals_declared_def] >>
      `?ty. FLOOKUP env.var_types id = SOME ty` by metis_tac[FLOOKUP_DEF] >>
-     drule_all targetPlaceSimTheory.expr_sim_inv_local >> simp[]) >>
+     drule_all targetPlaceSimTheory.expr_sim_inv_local_mods >> simp[]) >>
   `?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
       inst.inst_outputs = [xd] /\ inst.inst_id = aidItem` by
     (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])
@@ -2022,7 +2062,13 @@ Proof
      qpat_assum `ret_pc_ok c saL p`
        (qspecl_then [`x`,`sz`] mp_tac o REWRITE_RULE [ret_pc_ok_def]) >> simp[]) >>
   `capacity = type_memory_size dtv` by
-    (simp[] >> irule expr_sim_inv_memory_size >> qexistsl [`cx`,`env`,`es`] >> simp[]) >>
+    (simp[] >> irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     qexists_tac `get_tenv cx` >>
+     qpat_assum `expr_sim_inv_mods c.ce_modules c cx env es`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[] >> rpt strip_tac >>
+     qpat_assum `!name fields. FLOOKUP c.ce_struct_fields name = SOME fields ==> _`
+       (drule_then strip_assume_tac) >> simp[]) >>
   `!name root sz. FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) sz) ==>
      not_fresh_at saL root` by
     ((qpat_assum `local_ptrs_reserved c saL` mp_tac >>
@@ -2071,6 +2117,13 @@ Proof
   disch_then (qx_choose_then `v` (qx_choose_then `eb`
     (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
       (map_every assume_tac o CONJUNCTS)))))) >>
+  `body_stmts_full_ok_mods mods exps cx loop_body` by
+    (qpat_assum `body_for_full_ok_mods mods exps cx dtv id loop_body vs`
+       (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
+     `vs <> []` by (strip_tac >> gvs[]) >>
+     qexists_tac `es` >>
+     qpat_assum `vs = MAP Value xs` (once_rewrite_tac o single) >>
+     Cases_on `xs` >> fs[read_result_def,return_def]) >>
   qexistsl [`v`, `eb`, `t`, `Gf`, `tnf`] >>
   conj_tac >- (asm "head" (once_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -2085,51 +2138,11 @@ Proof
   conj_tac >- suspend "capture_frames" >>
   suspend "push_body_scope"
 QED
-*)
-Theorem for_nonslot_array_head_full:
-  for_nonslot_layout (c, id, fty, e, sty, bd, ret_ty, loop_body)
-    (func, shadow_func)
-    (sa0, vv, sbExpr, shadow_sa0, shadow_sbExpr, loc, len_op, saL)
-    (bc, saD, saA, xd, capacity, aidItem)
-    (entry, cond, bod, incr, exit, idx, invalid, valid, done_var, next_var)
-    (sa, stride, off_op, sm, sum_op, sn, addr, saCopy, sbCopy)
-    (sbBody, sj, sb, shadow_sbCopy, shadow_sbBody) /\
-  (contract_inv mods exps ctx c cx /\
-     module_body_inv mods c.ce_module tops c cx) /\ c.ce_alloca_locals /\ fn_inst_ids_distinct func /\
-  supported_stmt tops bindings (For id fty (Array e) bound loop_body) /\
-  type_stmt env ret_ty (For id fty (Array e) bound loop_body) = SOME env' /\
-  stmt_exprs_ok c (For id fty (Array e) bound loop_body) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\
-  body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
-  storage_trace_domain cx st0 es.storage_trace /\
-  return_buf_sep d c es s /\
-  s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    for_nonslot_live exps (DF H, lo, d, ctx, func, cx, c, id, env, loop_body)
-      (es0, sa0, s0, G0, tn0)
-      (e, sbExpr, saL, loc, vv, bd, stv, vs, rv, av, xs, em, u, Gu, tu)
-      (len_op, idx, bw) (xd, dw, capacity, aidItem)
-      (H, k, a::rs, es, c, es, G, tn, s)) ==>
-  ?v eb t Gf tnf.
-    read_result cx a es = (INL v,es) /\
-    push_scope_with_var id dtv v es = (INL (),eb) /\
-    value_has_type dtv v /\ val_wf dtv v /\
-    !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
-      return_buf_sep d bc eb t /\
-      for_nonslot_body_entry exps (DF H, lo, d, ctx, func, cx, c, id, env, loop_body)
-        (es0, sa0, s0, G0, tn0)
-        (e, sbExpr, saL, loc, vv, bd, stv, vs, rv, av, xs, em, u, Gu, tu)
-        (len_op, idx, bw) (xd, dw, capacity, aidItem)
-        (bc, extend_local env id fty F, sbCopy, dtv, v) (H, k, a::rs, es, eb, Gf, tnf, t)
-Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[prepare_inputs]:
   simp[exprSimPropsTheory.immutable_holds_memory_cong] >>
      rpt conj_tac
+     >- (qpat_assum `c.ce_modules = mods` (once_rewrite_tac o single o SYM) >>
+         first_assum ACCEPT_TAC)
      >- (qpat_assum `loc = _` (pure_rewrite_tac o single o SYM) >>
          strip_tac >>
          drule exprSimPropsTheory.immutable_holds_memory_cong >>
@@ -2157,9 +2170,7 @@ Resume for_nonslot_array_head_full[prepare_inputs]:
      >> simp[Abbr `p`, allocas_below_fmp_def, jump_to_def, update_var_def] >>
         fs[allocas_below_fmp_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[body_entry_separation]:
   qpat_assum `stmt_state_rel H0 ctx func c cx es s`
     (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule
@@ -2191,9 +2202,7 @@ Resume for_nonslot_array_head_full[body_entry_separation]:
        (drule_then strip_assume_tac) >> simp[]) >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[capture_frames]:
   `!x. not_fresh_at saL x ==> lookup_var x t = lookup_var x s /\
      FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)` by
@@ -2247,7 +2256,7 @@ Resume for_nonslot_array_head_full[capture_frames]:
      rpt strip_tac >>
      `id IN FDOM env.var_types` by metis_tac[bodySimTheory.ce_locals_declared_def] >>
      `?ty. FLOOKUP env.var_types id = SOME ty` by metis_tac[FLOOKUP_DEF] >>
-     drule_all targetPlaceSimTheory.expr_sim_inv_local >> simp[]) >>
+     drule_all targetPlaceSimTheory.expr_sim_inv_local_mods >> simp[]) >>
   `!x w. not_fresh_at sa0 x /\ lookup_var x s = SOME w ==>
           lookup_var x t = SOME w` by
     (rpt strip_tac >>
@@ -2340,10 +2349,8 @@ Resume for_nonslot_array_head_full[capture_frames]:
      qpat_assum `!x w. not_fresh_at saL x /\ lookup_var x u = SOME w ==> lookup_var x s = _`
        (drule_all_then ACCEPT_TAC)) >>
   pure_rewrite_tac[for_nonslot_live_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
-         (fn own => simp[NoAsms, own])) >>
-  TRY (first_assum (ACCEPT_TAC o GSYM))
+  asm_rewrite_tac[] >>
+  rpt conj_tac
   >~ [`!name path root sz w. rv = PlaceR (MemoryPlace name path) /\ FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) sz) /\ lookup_var root u = SOME w ==> lookup_var root t = SOME w`]
   >- (rpt strip_tac >>
       `not_fresh_at saL root` by
@@ -2353,23 +2360,15 @@ Resume for_nonslot_array_head_full[capture_frames]:
         (drule_then (rewrite_tac o single o cj 1)) >>
       qpat_assum `!name path root sz w. rv = PlaceR (MemoryPlace name path) /\ _ ==> _`
         (drule_all_then ACCEPT_TAC))
-  >> qpat_assum `!name b z. local_region c es.scopes t name b z <=> _`
-       (once_rewrite_tac o single) >>
-  qspecl_then [`capacity`,`w2n dw`] (once_rewrite_tac o single)
-    arithmeticTheory.ADD_COMM >>
-  first_assum ACCEPT_TAC
+  >> qpat_assum `!name b len. local_region c es.scopes s name b len ==> _`
+       mp_tac >> simp[]
 QED
-*)
 
-
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[body_position_reachable]:
   `~block_is_terminated saCopy` by
     (drule exprOpenPrimitivesTheory.emit_op_nonterminator_open >> simp[is_terminator_def]) >>
   `acyclic_struct_metadata c.ce_struct_fields` by
-    (qpat_assum `body_inv tops ctx c cx`
-       (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata
-         o MATCH_MP bodySimTheory.body_inv_contract)) >>
+    (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata) >>
   `~block_is_terminated sbCopy` by
     (irule for_nonslot_copy_open >>
      qexistsl [`addr`,`c`,`Var xd`,`fty`,`loc`,`saCopy`,`stride`,`sty`] >>
@@ -2388,9 +2387,7 @@ Resume for_nonslot_array_head_full[body_position_reachable]:
   rpt strip_tac >>
   drule contextRawReachableTheory.frag_reachable_trans >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[capture_copy_frame]:
   rewrite_tac[alloca_frame_def] >> rpt gen_tac >> strip_tac >>
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
@@ -2418,9 +2415,7 @@ Resume for_nonslot_array_head_full[capture_copy_frame]:
       first_assum ACCEPT_TAC) >>
   qpat_assum `!n b sz'. local_region c es.scopes p n b sz' ==> _` (drule_then ACCEPT_TAC)
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[capture_copy_taint]:
   rpt gen_tac >> strip_tac >>
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
@@ -2438,9 +2433,7 @@ Resume for_nonslot_array_head_full[capture_copy_taint]:
     (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
   simp[] >> disch_then irule >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume for_nonslot_array_head_full[push_body_scope]:
   drule bodyFullForFactsTheory.type_stmt_for_projection >> strip_tac >>
   `eb =
@@ -2450,11 +2443,13 @@ Resume for_nonslot_array_head_full[push_body_scope]:
     (qpat_assum `push_scope_with_var id dtv v es = (INL (),eb)` mp_tac >>
      simp[NoAsms, push_scope_with_var_def, return_def] >>
      disch_then (SUBST1_TAC o SYM) >> simp[evaluation_state_component_equality]) >>
-  `expr_sim_inv bc cx (extend_local env id fty F) eb` by
-    (simp[] >> irule bodyExprPreFactsTheory.expr_sim_inv_for_scope >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qexistsl [`c`,`saL`,`saD`] >> rpt conj_tac >>
-     first_assum ACCEPT_TAC) >>
+  `expr_sim_inv_mods c.ce_modules bc cx (extend_local env id fty F) eb` by
+    (qpat_assum `eb = es with scopes := _` (once_rewrite_tac o single) >>
+     irule bodyForScopeModsTheory.expr_sim_inv_mods_for_scope >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexistsl [`c`,`saL`,`saD`] >> simp[]) >>
   `ce_locals_declared bc (extend_local env id fty F)` by
     (irule bodyExprPreFactsTheory.ce_locals_declared_declare_local >>
      qexistsl [`c`,`saL`,`saD`] >> simp[]) >>
@@ -2467,12 +2462,6 @@ Resume for_nonslot_array_head_full[push_body_scope]:
      POP_ASSUM_LIST (K all_tac) >>
      simp[declare_local_def, fresh_var_def, comp_bind_def, comp_return_def, LET_THM] >>
      rpt strip_tac >> gvs[]) >>
-  `body_stmts_full_ok cx loop_body` by
-    (qpat_assum `body_for_full_ok cx dtv id loop_body vs`
-       (MATCH_MP_TAC o REWRITE_RULE [body_for_full_ok_def]) >>
-     qpat_assum `k < LENGTH vs` mp_tac >>
-     qpat_assum `vs = MAP Value xs` (once_rewrite_tac o single) >>
-     Cases_on `xs` >> simp[read_result_def,return_def]) >>
   `saL.cs_next_var <= sbCopy.cs_next_var` by
     (map_every (fn q => qpat_assum q mp_tac)
        [`saL.cs_next_var <= sa.cs_next_var`,
@@ -2496,11 +2485,8 @@ Resume for_nonslot_array_head_full[push_body_scope]:
   irule stmtSimPropsTheory.ret_pc_ok_frame >>
   qexistsl [`c`,`p`,`saL`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise for_nonslot_array_head_full
-*)
 
 (* The raw normal post has already run the required machine suffix.  Pop
    only the source scope, without losing the raw nonlocal exit witness. *)
@@ -4801,57 +4787,6 @@ Proof
 QED
 
 (* The captured iterator's source facts are common to the full and prefix rounds. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_then (map_every assume_tac o CONJUNCTS) bodyFullForFactsTheory.type_stmt_for_projection >>
-  `expr_type e = ArrayT sty bd /\ loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` by
-    (qhdtm_assum `for_nonslot_layout` (mp_tac o REWRITE_RULE [for_nonslot_layout_def]) >> simp[]) >>
-  `expr_type e = ArrayT fty bd` by fs[well_typed_iterator_def] >>
-  qpat_assum `?obs. !tail. eval_expr _ _ _ = _` (qx_choose_then `obs` assume_tac) >>
-  qabbrev_tac `start = es0 with gas_obs := obs ++ em.gas_obs` >>
-  `eval_expr cx e start = (INL rv,em)` by
-    (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `em.gas_obs` mp_tac) >>
-     simp[Abbr `start`]) >>
-  `expr_body_pre_mods mods c cx env e start` by simp[Abbr `start`] >>
-  `?start. eval_expr cx e start = (INL rv,em) /\ expr_body_pre_mods mods c cx env e start` by
-    (qexists `start` >> simp[]) >>
-  conj_tac
-  >- (irule body_const_cells_agree_expr >>
-      qpat_assum `eval_expr cx e start = (INL rv,em)` (irule_at Any) >>
-      imp_res_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
-      simp[Abbr `start`]) >>
-  `expr_sim_inv_mods mods c cx env em` by
-    (drule_all_then ACCEPT_TAC bodySimStmtFactsTheory.expr_body_pre_eval_result_mods) >>
-  `vv_place_ptr c cx em u rv vv` by fs[vv_post_def] >>
-  `(!v ty p. rv = Value v /\ ~is_word_type (post_value_type c e) /\
-     ~is_bytestring_type (post_value_type c e) /\ vv = LocatedValue ty p ==>
-     p.ptr_location = LocMemory)` by
-    (rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >> simp[]) >>
-  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
-    fs[bodyInvSplitTheory.contract_inv_def] >>
-  irule for_nonslot_code_frame_bare >>
-  conj_tac >- (qexistsl [`bd`,`fty`] >> disch_tac >>
-    `vv_location vv = SOME LocCode` by
-      (qpat_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` mp_tac >>
-       Cases_on `vv_location vv` >> simp[]) >>
-    `type_widens_to env.type_defs (post_value_type c e) (expr_type e)` by
-      (irule post_value_type_widens >> conj_tac >- fs[well_typed_iterator_def] >>
-       qexistsl [`cx`,`em`] >> first_assum ACCEPT_TAC) >>
-    mp_tac (Q.INST [`et` |-> `fty`]
-              for_nonslot_array_capture_classify_mods) >>
-    (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-    strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
-    qexistsl [`src`,`name`] >> simp[] >>
-    qpat_assum `~cx_const_name_mods mods (src,name)` mp_tac >>
-    Cases_on `src` >>
-    simp[exprSimHypsDefsTheory.cx_const_name_def,
-         exprSimHypsDefsTheory.cx_const_name_mods_def, cx_tops_def,
-         vyperContextTheory.get_module_code_def]) >>
-  simp[] >> qexistsl [`fty`,`n`] >> simp[]
-QED
-*)
 Theorem for_nonslot_array_round_source_pre:
   for_nonslot_layout (c,id,fty,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
     (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,len_op,saL)
@@ -4879,20 +4814,66 @@ Theorem for_nonslot_array_round_source_pre:
   body_const_cells_agree mods cx env em /\
   for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em u
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  drule_then (map_every assume_tac o CONJUNCTS)
+    bodyFullForFactsTheory.type_stmt_for_projection >>
+  `expr_type e = ArrayT sty bd /\
+   loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` by
+    (qhdtm_assum `for_nonslot_layout`
+       (mp_tac o REWRITE_RULE [for_nonslot_layout_def]) >> simp[]) >>
+  `expr_type e = ArrayT fty bd /\ well_typed_expr env e /\ ~call_result_expr e` by
+    fs[well_typed_iterator_def] >>
+  qpat_assum `?obs. !tail. eval_expr _ _ _ = _`
+    (qx_choose_then `obs` assume_tac) >>
+  qabbrev_tac `start = es0 with gas_obs := obs ++ em.gas_obs` >>
+  `eval_expr cx e start = (INL rv,em)` by
+    (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `em.gas_obs` mp_tac) >>
+     simp[Abbr `start`]) >>
+  conj_tac
+  >- (irule body_const_cells_agree_expr >>
+      qpat_assum `eval_expr cx e start = (INL rv,em)` (irule_at Any) >>
+      simp[Abbr `start`,body_const_cells_agree_def]) >>
+  `expr_body_pre_mods mods c cx env e start` by
+    (qpat_assum `expr_body_pre_mods mods c cx env e es0` mp_tac >>
+     simp[NoAsms,Abbr `start`,exprSimHypsDefsTheory.expr_body_pre_mods_def,
+          exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+  `expr_sim_inv_mods mods c cx env em` by
+    drule_all_then ACCEPT_TAC bodySimStmtFactsTheory.expr_body_pre_eval_result_mods >>
+  `vv_place_ptr c cx em u rv vv` by fs[vv_post_def] >>
+  `(!v ty p. rv = Value v /\ ~is_word_type (post_value_type c e) /\
+     ~is_bytestring_type (post_value_type c e) /\ vv = LocatedValue ty p ==>
+     p.ptr_location = LocMemory)` by
+    (rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >> simp[]) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  `loc = LocCode ==> ?src name.
+     e = TopLevelName (ArrayT fty bd) (src,name) /\
+     rv = PlaceR (ImmutablePlace src name []) /\
+     FLOOKUP env.bare_globals (src,name) = SOME (ArrayT fty bd) /\
+     ~cx_const_name cx (src,name) /\ vv_location vv = SOME LocCode /\
+     post_value_type c e = ArrayT fty bd` by
+    (disch_tac >>
+      `vv_location vv = SOME LocCode` by
+        (qpat_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` mp_tac >>
+         Cases_on `vv_location vv` >> simp[]) >>
+      `type_widens_to env.type_defs (post_value_type c e) (expr_type e)` by
+        (`post_value_type c e = expr_type e` by
+           (irule post_value_type_not_int_call >> rpt strip_tac >> gvs[call_result_expr_def]) >>
+         simp[type_widens_to_def]) >>
+      mp_tac (Q.INST [`et` |-> `fty`] for_nonslot_array_capture_classify_mods) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      strip_tac >> first_x_assum (drule_then strip_assume_tac) >>
+      qexistsl [`src`,`name`] >> simp[] >>
+      Cases_on `src` >> simp[exprSimHypsDefsTheory.cx_const_name_def] >>
+      `IS_SOME (ALOOKUP mods NONE)` by fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_then (qspec_then `NONE` assume_tac) bodyInvCodePropsTheory.contract_inv_module_codes >>
+      qpat_assum `~cx_const_name_mods mods (NONE,name)` mp_tac >>
+      Cases_on `ALOOKUP mods NONE` >>
+      fs[exprSimHypsDefsTheory.cx_const_name_mods_def, gasContextTheory.cx_tops_def]) >>
+  irule for_nonslot_code_frame_bare >> simp[] >>
+  metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then (map_every assume_tac o CONJUNCTS o Q.SPEC `av`)
-    for_nonslot_array_round_source_pre >>
-  mp_tac (SPEC_ALL for_nonslot_array_round_contracts_at) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem for_nonslot_array_round_contracts:
   for_nonslot_layout (c,id,fty,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
     (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,len_op,saL)
@@ -5022,5 +5003,21 @@ Theorem for_nonslot_array_round_contracts:
           off + sz <= base \/ base + len <= off) /\
         off <= i /\ i < off + sz /\ i IN tn1.t_mem ==> i IN tn0.t_mem))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then (strip_assume_tac o Q.SPEC `av`)
+    for_nonslot_array_round_source_pre >>
+  `declare_local c id fty saL = (bc,saD)` by
+    (qhdtm_assum `for_nonslot_layout`
+       (mp_tac o REWRITE_RULE [for_nonslot_layout_def]) >>
+     rpt strip_tac >> first_assum ACCEPT_TAC) >>
+  `bc.ce_module_vars = c.ce_module_vars` by
+    (qpat_x_assum `declare_local c id fty saL = (bc,saD)` mp_tac >>
+     Cases_on `c.ce_alloca_locals` >>
+     simp[declare_local_def, comp_bind_def, comp_return_def, fresh_var_def, LET_THM] >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `_ = (bc:compile_env)` (SUBST1_TAC o SYM) >> simp[]) >>
+  drule_all_then strip_assume_tac bodyFullForFactsTheory.for_body_allocation_guards >>
+  mp_tac (SPEC_ALL for_nonslot_array_round_contracts_at) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
 QED

@@ -41,6 +41,8 @@ Ancestors bodyFullIntCall bodyFullIntCallArgs bodyFullIntCallCallee bodyIntCallS
   selfdestructHalt bodyFullHashKeccakFixed gasOutcomeFullCompose gasExemptOrigin
   exprOperandVar exprCallbackContracts builtinSystem emitHelper allocLimits exprLowering exprLoweringProps gasShadowState compileEnv fragExec fragGasEmitCtrl vfmSameFrame ptrSafeRun ptrDiscipline gasEvents gasCount memSafeRun instMemFrontier venomExecSemantics venomInst venomState unitTransformDefs contextCodegenRel codegenRel bodyPtrDefs rich_list
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
+  bodyFullBopOperandEntry[qualified] gasExemptCertMods[qualified]
+  gasExemptOriginMods[qualified] stateRelProj[qualified]
 Libs
   pairLib
 
@@ -1049,24 +1051,6 @@ Proof
 QED
 
 (* Joint composition from the source, paired layout and terminal interfaces. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (mk_asm "source_contract") >>
-  disch_then (mk_asm "layout_contract") >>
-  disch_then (mk_asm "tail_contract") >> rpt gen_tac >> strip_tac >>
-  asm "source_contract" drule >> strip_tac >> gvs[] >>
-  `expr_body_pre cenv cx env e es` by
-    (first_x_assum irule >> metis_tac[expr_body_pre_static_facts]) >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx (expr_type e) e es` by
-    (gvs[body_exprs_full_ok_def] >>
-     qpat_x_assum `body_expr_full_ok cx e` mp_tac >>
-     simp[Once body_expr_full_ok_def] >> metis_tac[]) >>
-  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  suspend "compiler"
-QED
-*)
 Theorem selfdestruct_expr_full_from_interfaces:
   (!cenv cx env ann args dflt es.
     expr_body_pre_mods mods cenv cx env (Call ann SelfDestructTarget args dflt) es ==>
@@ -1119,10 +1103,27 @@ Theorem selfdestruct_expr_full_from_interfaces:
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Call ann SelfDestructTarget args dflt) es
 Proof
-  cheat
+  disch_then (mk_asm "source_contract") >>
+  disch_then (mk_asm "layout_contract") >>
+  disch_then (mk_asm "tail_contract") >> rpt gen_tac >> strip_tac >>
+  asm "source_contract" drule >> strip_tac >> gvs[] >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (first_x_assum irule >> metis_tac[expr_body_pre_mods_inv]) >>
+  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx (expr_type e) e es` by
+    (gvs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
+     `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+        cenv cx (expr_type e) e es /\
+      expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+        cenv cx (expr_type e) e es` suffices_by
+       simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+     qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     first_x_assum irule >> metis_tac[]) >>
+  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  suspend "compiler"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume selfdestruct_expr_full_from_interfaces[compiler]:
   `!ce child ss v st.
      compile_expr ce ty (Call NoneT SelfDestructTarget [child] NONE) ss = (v,st) ==>
@@ -1147,8 +1148,7 @@ Resume selfdestruct_expr_full_from_interfaces[compiler]:
        (gas_shadow_expr e))` by
     irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_lower_value_env >>
   asm "layout_contract" drule_all >> strip_tac >>
-  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    metis_tac[exprSimSourceTheory.expr_body_pre_gas_admissible] >>
+  drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
   qpat_x_assum `expr_sim_full _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `op'`,
@@ -1156,33 +1156,35 @@ Resume selfdestruct_expr_full_from_interfaces[compiler]:
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
   strip_tac >> suspend "compose"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume selfdestruct_expr_full_from_interfaces[compose]:
   asm_x "source_contract" kall_tac >> asm_x "layout_contract" kall_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ fullQ fullR` >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ fullQ _` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   `!v. storage_trace_frame (bind (selfdestruct_tail cx v) (read_result cx))` by
     (gen_tac >> irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
      simp[vyperStorageTraceTheory.storage_trace_frame_read_result,
           selfdestructHaltTheory.storage_trace_frame_selfdestruct_tail]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-    (strip_assume_tac o ONCE_REWRITE_RULE [gasOutcomeFullTheory.gas_outcome_full_def])
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (strip_assume_tac o ONCE_REWRITE_RULE [gasOutcomeFullModsTheory.gas_outcome_full_mods_def])
   >~ [`gas_bad_storage_at _ _ _ _ _ _`]
-  >- (rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_def] >>
+  >- (rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
       qexists `marks` >> disj1_tac >> reverse conj_tac >- metis_tac[] >>
       asm_rewrite_tac[] >> once_rewrite_tac[bind_assoc] >>
       irule gasStorageTheory.gas_bad_storage_at_bind_left >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_def] >>
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
       qexists `marks` >> disj2_tac >> disj2_tac >>
       qexistsl [`err`, `ee`, `leaf`, `leaf_pg`, `leaf_g`, `leaf_tn`, `finish'`] >>
       reverse conj_tac >- metis_tac[] >>
       asm_rewrite_tac[] >> rewrite_tac[ignore_bind_def] >>
       ntac 2 (once_rewrite_tac[bind_assoc]) >>
-      irule gasExemptCertTheory.gas_exempt_cert_error_value >>
+      irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >>
       asm_rewrite_tac[ignore_bind_def]) >>
+  suspend "child_complete"
+QED
+
+Resume selfdestruct_expr_full_from_interfaces[child_complete]:
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
      ee.storage_trace` by fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   Cases_on `exit_result r`
@@ -1190,11 +1192,10 @@ Resume selfdestruct_expr_full_from_interfaces[compose]:
         (qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _`
            (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
          (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-         gvs[Abbr `childQ`, Abbr `childR`, Abbr `fullR`,
-             fragExecTheory.exit_result_def] >>
+         gvs[Abbr `childQ`, Abbr `childR`, fragExecTheory.exit_result_def] >>
          Cases_on `res` >> gvs[]) >>
       gvs[] >>
-      rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_def] >>
+      rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
       qexists `marks` >> disj2_tac >> disj1_tac >>
       qexistsl [`INR ex`, `ee`, `r`, `G'`, `tn'`] >>
       conj_tac
@@ -1202,7 +1203,7 @@ Resume selfdestruct_expr_full_from_interfaces[compose]:
           irule gasSummaryComposeTheory.gas_source_bind_exception >> simp[]) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       rpt strip_tac >> first_x_assum drule >> strip_tac >>
-      gvs[Abbr `childQ`, fragExecTheory.exit_result_def]) >>
+      gvs[fragExecTheory.exit_result_def]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
@@ -1243,9 +1244,7 @@ Resume selfdestruct_expr_full_from_interfaces[compose]:
      gvs[bodyPtrDefsTheory.ptr_val_ok_def, is_word_type_def]) >>
   suspend "normal"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume selfdestruct_expr_full_from_interfaces[normal]:
   `bind (eval_expr cx e) (read_result cx)
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
@@ -1278,14 +1277,11 @@ Resume selfdestruct_expr_full_from_interfaces[normal]:
   `t.vs_call_ctx.cc_address = cx.txn.target /\
    t.vs_call_ctx.cc_created_in_tx = cx.txn.created_in_tx /\
    t.vs_call_ctx.cc_static = cx.txn.is_static` by
-    fs[expr_post_def, exprLoweringPropsTheory.stmt_state_rel_def,
-       loweringStateRelDefsTheory.state_rel_def,
-       loweringStateRelDefsTheory.call_ctx_rel_def] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     (qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
-     first_assum (ACCEPT_TAC o MATCH_MP
-       bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+     drule_then assume_tac stateRelProjTheory.stmt_state_rel_state_rel >>
+     drule stateRelProjTheory.state_rel_call_ctx_rel >>
+     simp[loweringStateRelDefsTheory.call_ctx_rel_def]) >>
   asm "tail_contract" drule_all >>
   disch_then (qspecl_then [`lo`, `d`, `cenv`, `cx`, `ee with gas_obs := []`,
     `gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac) >>
@@ -1294,14 +1290,12 @@ Resume selfdestruct_expr_full_from_interfaces[normal]:
       (w2w (typed_val_to_w256 (BaseTV AddressT) v)) ee.accounts`
   >- suspend "overflow" >> suspend "halt"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume selfdestruct_expr_full_from_interfaces[static]:
   `r = Abort ExHalt_abort (halt_state (set_returndata [] t))` by
     (qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
      simp[step_inst_base_opcode_eqs, mk_inst_def, eval_operands_def]) >>
-  gvs[] >> rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_def] >>
+  gvs[] >> rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists `marks` >> disj2_tac >> disj1_tac >>
   qexistsl [`INR (Error (RuntimeError "write in static context"))`,
     `ee`, `Abort ExHalt_abort (halt_state (set_returndata [] t))`, `G'`, `tn'`] >>
@@ -1329,11 +1323,9 @@ Resume selfdestruct_expr_full_from_interfaces[static]:
   disch_then (qspec_then `[]` mp_tac) >> simp[] >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume selfdestruct_expr_full_from_interfaces[overflow]:
-  rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_def] >>
+  rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists `marks` >> disj2_tac >> disj2_tac >>
   qexistsl [`RuntimeError "transfer_value recipient overflow"`,
     `ee`, `func`, `PG`, `G'`, `tn'`, `t`] >>
@@ -1341,9 +1333,9 @@ Resume selfdestruct_expr_full_from_interfaces[overflow]:
   >- (qpat_x_assum `eval_expr cx (Call _ _ _ _) = _` (assume_tac o SYM) >>
       asm_rewrite_tac[] >> rewrite_tac[ignore_bind_def] >>
       once_rewrite_tac[bind_assoc] >>
-      irule gasExemptCertTheory.gas_exempt_cert_error_result >>
-      irule gasExemptCertTheory.gas_exempt_cert_origin >>
-      rewrite_tac[gasExemptOriginTheory.gas_exempt_origin_def] >> disj2_tac >>
+      irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >>
+      irule gasExemptCertModsTheory.gas_exempt_cert_mods_origin >>
+      rewrite_tac[gasExemptOriginModsTheory.gas_exempt_origin_mods_def] >> disj2_tac >>
       qexistsl [`storage_trace_horizon ee.storage_trace`, `cenv`, `cx`, `ty`,
         `NoneT`, `e`, `NONE`, `sa`, `sb`, `sm`,
         `StackValue NoneT (Lit 0w)`, `op'`, `v`,
@@ -1354,9 +1346,7 @@ Resume selfdestruct_expr_full_from_interfaces[overflow]:
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume selfdestruct_expr_full_from_interfaces[halt]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      ?u. step_inst_base (mk_inst sm.cs_next_id SELFDESTRUCT [op'] []) t = Halt u /\
@@ -1367,7 +1357,7 @@ Resume selfdestruct_expr_full_from_interfaces[halt]:
              (ee with gas_obs := [])) u` by
     (rpt strip_tac >> irule step_selfdestruct_halt_rel >> simp[] >>
      irule halt_rel_from_state_rel >>
-     metis_tac[expr_post_def, exprLoweringPropsTheory.stmt_state_rel_def]) >>
+     metis_tac[expr_post_def, stateRelProjTheory.stmt_state_rel_state_rel]) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> ?u. _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
@@ -1380,7 +1370,7 @@ Resume selfdestruct_expr_full_from_interfaces[halt]:
      rpt (COND_CASES_TAC >> simp[LET_THM]) >>
      strip_tac >> disch_then (SUBST1_TAC o SYM) >>
      fs[allocas_below_fmp_def, halt_state_def, set_returndata_def] >> metis_tac[]) >>
-  rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_def] >>
+  rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists `marks` >> disj2_tac >> disj1_tac >>
   qexistsl [`INR HaltException`,
     `selfdestruct_final cx (w2w (typed_val_to_w256 (BaseTV AddressT) v)) ee`,
@@ -1411,11 +1401,8 @@ Resume selfdestruct_expr_full_from_interfaces[halt]:
   disch_then (qspec_then `[]` mp_tac) >> simp[] >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise selfdestruct_expr_full_from_interfaces
-*)
 
 (* A single mask-independent terminal result carries the child ghosts. *)
 Theorem selfdestruct_full_compiled_tail_joint:
