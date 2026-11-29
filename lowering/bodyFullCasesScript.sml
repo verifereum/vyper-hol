@@ -343,16 +343,6 @@ Proof
 QED
 
 (* Joint environment builtins, excluding Env MsgGas. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  ONCE_REWRITE_TAC [body_expr_full_ok_def] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> irule env_builtin_sim_full >>
-      gvs[type_check_def, assert_def] >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >> gvs[]
-QED
-*)
 Theorem env_builtin_expr_full_ok:
   !cx ty bt es.
     (bt = Len \/ bt = CalldataLen \/ (?i. bt = Env i /\ i <> MsgGas) \/
@@ -367,7 +357,17 @@ Theorem env_builtin_expr_full_ok:
        body_expr_full_ok_mods mods exps cx (HD es)) ==>
     body_expr_full_ok_mods mods exps cx (Builtin ty bt es)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  reverse conj_tac >- (rpt strip_tac >> gvs[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => rewrite_tac[th, bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  irule env_builtin_sim_full >>
+  gvs[type_check_def, vyperStateTheory.assert_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 (* Admitted: the joint twin of bodyPtrBopIn's bop_in_expr_ptr_ok. *)
