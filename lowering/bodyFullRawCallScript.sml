@@ -11,7 +11,7 @@ Ancestors
   gasOutcomeFullCompose vyperStorageTrace bodyFullIntCallReturnHalt exprLoweringProps
   bodyFullHashKeccakFixed bodyFullWordArgs
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodyRawRequestInputsMods bodyFullBopInLiteralExit gasOutcomeFullBindMods
 Libs
   monadsyntax horizonTypeLib
 
@@ -1499,27 +1499,28 @@ QED
 Finalise raw_call_prepared_action_full
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem raw_call_expr_vv_full:
+  body_exprs_full_ok_mods mods exps cx args /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
+  expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule raw_call_pre_operands >> strip_tac >>
-  drule raw_call_pre_flags >> strip_tac >> gvs[] >>
+  drule raw_call_pre_operands_flags_mods >>
+  disch_then (REPEAT_TCL (CONJUNCTS_THEN ORELSE_TCL CHOOSE_THEN) ASSUME_TAC) >>
+  qpat_x_assum `~(flags.rcf_is_delegate /\ flags.rcf_is_static)` kall_tac >>
+  gvs[] >>
   rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule compile_expr_raw_call >> strip_tac >>
-  drule raw_call_kwargs_types >> simp[] >> strip_tac >>
+  drule raw_call_kwargs_types >> strip_tac >>
   drule_all raw_call_kwargs_word_args >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q R` >>
-  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  qexistsl_tac [`Q`, `\H res ee gt r.
-    (expr_exit res r /\ halt_exit H cx ee res r) /\
-    (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h)`] >>
-  BETA_TAC >> simp[Abbr `R`] >>
-  qunabbrev_tac `Q` >>
-  irule (BETA_RULE (Q.SPEC
+  irule (PURE_REWRITE_RULE [GSYM CONJ_ASSOC] (BETA_RULE (Q.SPEC
     `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
-    (Q.GEN `R` gas_outcome_full_halt_room))) >>
+    (Q.GEN `R` gas_outcome_full_mods_halt_room)))) >>
   CONV_TAC (SIMP_CONV bool_ss [raw_call_eval_action]) >>
   irule (BETA_RULE (Q.ISPEC `\av dv kvs.
     do
@@ -1530,7 +1531,7 @@ Proof
       eval_raw_call cx flags target data amount (ext_call_kwarg EKGas flags.rcf_kws kvs)
     od` (Q.GEN `k` (SPEC_ALL raw_call_prefix_prepared_full)))) >>
   first_assum (irule_at (Pat `compile_expr _ _ (Call _ _ _ _) _ = _`)) >>
-  first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >>
+  first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
   first_assum (irule_at (Pat `lower_value _ _ _ a _ = _`)) >>
   first_assum (irule_at (Pat `lower_value _ _ _ d _ = _`)) >>
   first_assum (irule_at (Pat `emit_op MLOAD _ _ = _`)) >>
@@ -1541,12 +1542,16 @@ Proof
   first_assum (irule_at (Pat `compile_raw_call_finish _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
   first_assum (irule_at (Pat `compile_expr _ _ (gas_shadow_expr _) _ = _`)) >>
   first_assum (irule_at (Pat `return_buf_frame _ _ _ _`)) >>
-  first_assum (irule_at (Pat `body_inv _ _ _ _`)) >>
+  first_assum (irule_at (Pat `contract_inv _ _ _ _ _`)) >>
+  first_assum (irule_at (Pat `module_body_inv _ _ _ _ _`)) >>
   first_assum (irule_at (Pat `gas_shadow_function _ _`)) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]
+  simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
   >- (rpt gen_tac >> strip_tac >> conj_tac
       >- metis_tac[stmtSimPropsTheory.expr_exit_INR_type] >>
-      metis_tac[haltExitProjTheory.halt_exit_INR_type])
+      metis_tac[haltExitProjTheory.halt_exit_INR_type]) >>
+  conj_tac
   >- (rpt gen_tac >> irule storage_trace_frame_ignore_bind >>
       simp[storage_trace_frame_checks] >>
       irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >> gen_tac >>
@@ -1554,29 +1559,12 @@ Proof
       irule storage_trace_frame_bind_all >>
       simp[storage_trace_frame_lifts,storage_trace_frame_raw_call]) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  PURE_ONCE_REWRITE_TAC [Q.SPECL [`LENGTH flags.rcf_kws`,`2`] arithmeticTheory.ADD_COMM] >>
   mp_tac (SIMP_RULE (srw_ss()) [] raw_call_prepared_action_full) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    gen_tac >> disch_tac >>
+  (impl_tac >- (simp[] >> gen_tac >> disch_tac >>
     qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-      (drule_then (map_every assume_tac o CONJUNCTS)) >>
-    qpat_assum `vo = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
-    `b + 32 + LENGTH bs = b + (LENGTH bs + 32)` by decide_tac >>
-    pop_assum (fn eq => PURE_REWRITE_TAC [eq,
-      GSYM (Q.SPEC `32` arithmeticTheory.MULT_COMM)]) >>
-    rpt conj_tac >> TRY (first_assum ACCEPT_TAC))) >>
-  disch_then (mp_then Any irule gasOutcomeFullTheory.gas_outcome_full_post_mono) >>
+      (drule_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  PURE_ONCE_REWRITE_TAC [Q.SPECL [`LENGTH flags.rcf_kws`,`2`] arithmeticTheory.ADD_COMM] >>
+  disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
   simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def]
-QED
-*)
-Theorem raw_call_expr_vv_full:
-  body_exprs_full_ok_mods mods exps cx args /\
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  body_const_cells_agree mods cx env es /\
-  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
-  expr_vv_sim_full (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
-Proof
-  cheat
 QED

@@ -26,7 +26,7 @@ Proof
   rpt strip_tac >> res_tac >> decide_tac
 QED
 
-Theorem mem_word_at_bytewise_mono[local]:
+Theorem mem_word_at_bytewise_mono:
   LIST_REL (\x y. w2n x <= w2n y) (mem_bytes_at a 32 sec') (mem_bytes_at a 32 sec) ==>
   w2n (mem_word_at a sec') <= w2n (mem_word_at a sec)
 Proof
@@ -44,7 +44,7 @@ Proof
 QED
 
 (* Decreasing length words can only make more bytes dead. *)
-Theorem mem_dead_bytes_lengths_decrease[local]:
+Theorem mem_dead_bytes_lengths_decrease:
   (!sec off tv i. mem_dead_bytes sec off tv i ==>
     !sec'. (!a. w2n (mem_word_at a sec') <= w2n (mem_word_at a sec)) ==>
       mem_dead_bytes sec' off tv i) /\

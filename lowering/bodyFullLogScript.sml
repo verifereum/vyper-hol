@@ -54,6 +54,7 @@ Ancestors exprSimAggregateNestedStore[qualified,ignore_grammar]
   bodyFullAllocGeneric bodyCopyMemoryBase valueCopy valueCopyBytes representationCleanPtr
   immutableMemoryFrame exprSimProps valueEncoding venomState tuplePlaceZero exprPtrUnwrapFacts placeMemoryTypeInterfaces typedLogFieldChecked venomMemDefs bytesCopyProps vyperTyping
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
+  linkedLogTypeSupport eventTypeBound exprSimAbiEncodePlanTranslation option
 
 Libs horizonTypeLib
 
@@ -158,69 +159,6 @@ Proof
   simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qabbrev_tac `src = log_non_indexed_types flags atys` >>
-  qabbrev_tac `decl = log_non_indexed_types flags dtys` >>
-  qabbrev_tac `vs = log_non_indexed_values flags vals` >>
-  `LENGTH flags = LENGTH atys` by metis_tac[LIST_REL_LENGTH] >>
-  `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
-    src vs` by
-    (simp_tac bool_ss [Abbr `src`, Abbr `vs`, log_non_indexed_types_select,
-       log_non_indexed_values_select] >> irule select_log_args_rel >> simp[] >>
-     fs[LIST_REL_EL_EQN, EL_ZIP] >> metis_tac[]) >>
-  `LIST_REL event_arg_compatible decl src` by
-    (mp_tac (Q.INST [`R` |-> `event_arg_compatible`, `P` |-> `(\ty:type. T)`,
-       `Q` |-> `(\ty:type. T)`, `ftys` |-> `dtys`]
-       (SPEC_ALL log_non_indexed_types_preserve)) >>
-     simp[Abbr `decl`, Abbr `src`, EVERY_MEM]) >>
-  `arg_types_fit src decl` by
-    metis_tac[event_arg_compatible_list_alias_def, event_compatible_list_rel] >>
-  `?tvs. OPT_MMAP (evaluate_type (get_tenv cx)) src = SOME tvs` by
-    (simp[GSYM optionTheory.IS_SOME_EXISTS, listTheory.IS_SOME_OPT_MMAP, EVERY_EL] >>
-     fs[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  `?dtvs. OPT_MMAP (evaluate_type (get_tenv cx)) decl = SOME dtvs` by
-    metis_tac[cj 2 log_compatible_bounded_evaluation, optionTheory.IS_SOME_EXISTS] >>
-  `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
-     decl vs` by
-    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
-     fs[LIST_REL_EL_EQN] >> metis_tac[log_compatible_declared_value]) >>
-  `EVERY (well_formed_type (get_tenv cx)) src /\
-   EVERY (well_formed_type (get_tenv cx)) decl` by
-    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
-     fs[LIST_REL_EL_EQN, EVERY_EL, well_formed_type_def] >>
-     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  `get_tenv cx = type_env tops` by
-    (drule_then assume_tac body_inv_contract >>
-     drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-     fs[vyperContextTheory.type_env_all_modules_def, vyperContextTheory.type_env_def,
-        finite_mapTheory.FUNION_FEMPTY_2]) >>
-  `EVERY (assignable_type (get_tenv cx)) decl` by
-    (`EVERY (supported_nested_type supported_event_leaf_type (LENGTH tops) tops) decl` by
-       simp[Abbr `decl`] >>
-     fs[EVERY_MEM, well_formed_type_def] >> qx_gen_tac `ty` >> strip_tac >>
-     qspecl_then [`supported_event_leaf_type`,`LENGTH tops`,`tops`,`ty`] mp_tac
-       supported_nested_evaluated_assignable >> simp[] >>
-     disch_then (qspecl_then [`get_tenv cx`,`{}`] mp_tac) >>
-     fs[finite_mapTheory.DRESTRICT_UNIV] >>
-     metis_tac[optionTheory.IS_SOME_EXISTS, checkedTypeNamespaceTheory.type_env_struct_namespace]) >>
-  `EVERY (assignable_type (get_tenv cx)) src` by
-    metis_tac[cj 2 arg_type_fits_source_assignable] >>
-  `!ty. MEM ty src ==>
-    abi_enc_plan (get_tenv cx) ty (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)` by
-    (fs[EVERY_MEM] >> metis_tac[body_log_assignable_abi_plan]) >>
-  `event_arg_compatible_list decl src` by simp[event_compatible_list_rel] >>
-  `vyper_to_abi_types (get_tenv cx) decl = vyper_to_abi_types (get_tenv cx) src /\
-   vyper_to_abi_list (get_tenv cx) decl vs = vyper_to_abi_list (get_tenv cx) src vs` by
-    metis_tac[cj 2 event_arg_compatible_abi_type, cj 2 event_arg_compatible_abi_value] >>
-  qpat_assum `lookup_event_metadata (get_tenv cx) cx.sources cx.txn.target id = _`
-    (mp_tac o Q.INST [`ltys` |-> `atys`] o MATCH_MP
-       (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO)) log_full_compatible_source_event_encoded)) >>
-  simp[AND_IMP_INTRO, Abbr `src`, Abbr `decl`, Abbr `vs`]
-QED
-*)
 Theorem log_full_physical_source_encoding[local]:
   lookup_event_metadata (get_tenv cx) cx.sources cx.txn.target id = SOME (h,dtys,flags) /\
   LENGTH flags = LENGTH dtys /\ LIST_REL event_arg_compatible dtys atys /\
@@ -243,7 +181,58 @@ Theorem log_full_physical_source_encoding[local]:
     (!ty. MEM ty (log_non_indexed_types flags atys) ==>
       abi_enc_plan (get_tenv cx) ty (type_to_abi_enc_info cenv.ce_struct_fields cenv ty))
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `src = log_non_indexed_types flags atys` >>
+  qabbrev_tac `decl = log_non_indexed_types flags dtys` >>
+  qabbrev_tac `vs = log_non_indexed_values flags vals` >>
+  `LENGTH flags = LENGTH atys` by metis_tac[LIST_REL_LENGTH] >>
+  `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
+    src vs` by
+    (simp_tac bool_ss [Abbr `src`, Abbr `vs`, log_non_indexed_types_select,
+       log_non_indexed_values_select] >> irule select_log_args_rel >> simp[] >>
+     fs[LIST_REL_EL_EQN, EL_ZIP] >> metis_tac[]) >>
+  `LIST_REL event_arg_compatible decl src` by
+    (mp_tac (Q.INST [`R` |-> `event_arg_compatible`, `P` |-> `(\ty:type. T)`,
+       `Q` |-> `(\ty:type. T)`, `ftys` |-> `dtys`]
+       (SPEC_ALL log_non_indexed_types_preserve)) >>
+     simp[Abbr `decl`, Abbr `src`, EVERY_MEM]) >>
+  `arg_types_fit src decl` by
+    metis_tac[event_arg_compatible_list_alias_def, event_compatible_list_rel] >>
+  `?tvs. OPT_MMAP (evaluate_type (get_tenv cx)) src = SOME tvs` by
+    (simp[GSYM IS_SOME_EXISTS, IS_SOME_OPT_MMAP, EVERY_EL] >>
+     fs[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[IS_SOME_EXISTS]) >>
+  drule_then strip_assume_tac internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+  `?dtvs. OPT_MMAP (evaluate_type (get_tenv cx)) decl = SOME dtvs` by
+    metis_tac[cj 2 fitted_types_bounded_evaluation, IS_SOME_EXISTS] >>
+  `LIST_REL (\ty v. ?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v)
+     decl vs` by
+    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
+     fs[LIST_REL_EL_EQN] >> metis_tac[log_compatible_declared_value]) >>
+  `EVERY (well_formed_type (get_tenv cx)) src /\
+   EVERY (well_formed_type (get_tenv cx)) decl` by
+    (imp_res_tac vyperTypeABITheory.OPT_MMAP_LIST_REL >>
+     fs[LIST_REL_EL_EQN, EVERY_EL, well_formed_type_def] >> metis_tac[IS_SOME_EXISTS]) >>
+  `EVERY (assignable_type (get_tenv cx)) decl` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     irule supported_nested_linked_assignable >>
+     metis_tac[linked_log_struct_headers]) >>
+  `EVERY (assignable_type (get_tenv cx)) src` by
+    metis_tac[cj 2 arg_type_fits_source_assignable] >>
+  `!ty. MEM ty src ==>
+    abi_enc_plan (get_tenv cx) ty (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)` by
+    (fs[EVERY_MEM, well_formed_type_def, IS_SOME_EXISTS] >> rpt strip_tac >>
+     irule abi_encode_plan_upto >>
+     conj_tac >- metis_tac[] >>
+     conj_tac >- (qexists `get_tenv cx` >> simp[]) >>
+     simp[abi_sfields_consistent_upto_init] >> metis_tac[]) >>
+  `event_arg_compatible_list decl src` by simp[event_compatible_list_rel] >>
+  `vyper_to_abi_types (get_tenv cx) decl = vyper_to_abi_types (get_tenv cx) src /\
+   vyper_to_abi_list (get_tenv cx) decl vs = vyper_to_abi_list (get_tenv cx) src vs` by
+    metis_tac[cj 2 event_arg_compatible_abi_type, cj 2 event_arg_compatible_abi_value] >>
+  qpat_assum `lookup_event_metadata (get_tenv cx) cx.sources cx.txn.target id = _`
+    (mp_tac o Q.INST [`ltys` |-> `atys`] o MATCH_MP
+       (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO)) log_full_compatible_source_event_encoded)) >>
+  simp[AND_IMP_INTRO, Abbr `src`, Abbr `decl`, Abbr `vs`]
 QED
 
 Theorem log_capture_type[local]:
