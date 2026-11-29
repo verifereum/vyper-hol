@@ -6,6 +6,7 @@
 Theory createRulesSourceCutTrialWalkMem
 Ancestors
   createRulesSourceCutTrialWalk createRulesSourceCutTrialWalkBody
+  createRulesSourceCutTrialDynamic
   exprLoweringProps loweringStateRelDefs venomExecSemantics venomExecProofs
   venomState venomInst unitMemInv unitTransformDefs contextCodegenRel
   codegenRel memoryValueDefs valueEncodingDefs valueEncodingProps
@@ -296,4 +297,88 @@ Proof
   Cases_on `FLOOKUP s.vs_vars "%28"` >> simp walk_step_ss >>
   simp[Once walk_every_cons] >> conj_tac >- no_mem_tac >>
   simp walk_step_ss >> simp[trial_walk_trace_def]
+QED
+
+(* walk_witness_local_index from the request site's exported state: the source takes the
+   synthetic failed outcome at the create and stays at its paired post-state
+   ef; Venom walks on from the armed successor of the create. *)
+Theorem walk_witness_local_index_from_site:
+  stmt_state_rel H ctx f cenv cx ee t /\
+  accounts_runtime_well_typed ee.accounts /\
+  storage_well_formed_on cx ee (FST H) /\
+  valid_horizon cx st0 H ee.storage_trace /\
+  rq = create_outcome_request CreateCall value code ee /\
+  request_agree H cx.txn.target rq rq' /\
+  not_local_ptr cenv ee.scopes "%31" /\
+  w2n t.vs_initial_fmp <= w2n t.vs_fmp /\
+  MAP (\i. (i.inst_opcode,i.inst_operands,i.inst_outputs)) sfx =
+    [(SLOAD,[Lit 0w],["%32"]); (MLOAD,[Var "%23"],["%33"]);
+     (MLOAD,[Var "%10"],["%34"]); (LT,[Var "%33"; Var "%34"],["%35"]);
+     (ISZERO,[Var "%35"],["%36"]); (OR,[Lit 0w; Var "%36"],["%37"]);
+     (ISZERO,[Var "%37"],["%38"]); (ASSERT,[Var "%38"],[]);
+     (ADD,[Var "%10"; Lit 32w],["%39"]); (MUL,[Var "%33"; Lit 32w],["%40"]);
+     (ADD,[Var "%39"; Var "%40"],["%41"]); (MLOAD,[Var "%41"],["%42"]);
+     (XOR,[Var "%32"; Var "%42"],["%43"]); (EQ,[Var "%31"; Var "%43"],["%44"]);
+     (ISZERO,[Var "%44"],["%45"])] /\
+  lookup_scopes "a" ee.scopes = SOME ea /\ ea.type = ArrayTV et (Dynamic 4) /\
+  FLOOKUP cenv.ce_vars "a" = SOME (PtrVar (Var "%10") 160) /\
+  lookup_scopes "i" ee.scopes = SOME ei /\
+  FLOOKUP cenv.ce_vars "i" = SOME (PtrVar (Var "%23") 32) /\
+  EVERY (\i. EVERY (not_local_ptr cenv ee.scopes) i.inst_outputs) sfx ==>
+  ?ef.
+    create_oracle_result NONE value code F
+      (ee with outcomes := SOME [failed_outcome rq]) =
+      (INL (Value (AddressV 0w)), ef) /\
+    !choose.
+      EVERY (\(i,u). stmt_state_rel H ctx f cenv cx ef u /\
+                     raw_mem_ok ctx g i u)
+        (trial_walk_trace ctx choose sfx
+           (update_var "%31" 0w (t with <|vs_outcomes := [];
+              vs_requests := t.vs_requests ++ [rq']; vs_returndata := [];
+              vs_inst_idx := SUC t.vs_inst_idx|>)))
+Proof
+  strip_tac >> drule_all soft_create_local_paired_post >> strip_tac >>
+  qexists_tac `ef` >> simp[] >> gen_tac >>
+  irule walk_witness_local_index >> gvs[update_var_def]
+QED
+
+(* walk_witness_storage_index from the request site's exported state: the source takes the
+   synthetic failed outcome at the create and stays at its paired post-state
+   ef; Venom walks on from the armed successor of the create. *)
+Theorem walk_witness_storage_index_from_site:
+  stmt_state_rel H ctx f cenv cx ee t /\
+  accounts_runtime_well_typed ee.accounts /\
+  storage_well_formed_on cx ee (FST H) /\
+  valid_horizon cx st0 H ee.storage_trace /\
+  rq = create_outcome_request CreateCall value code ee /\
+  request_agree H cx.txn.target rq rq' /\
+  not_local_ptr cenv ee.scopes "%28" /\
+  w2n t.vs_initial_fmp <= w2n t.vs_fmp /\
+  MAP (\i. (i.inst_opcode,i.inst_operands,i.inst_outputs)) sfx =
+    [(SLOAD,[Lit 1w],["%29"]); (SLOAD,[Lit 0w],["%30"]);
+     (MLOAD,[Var "%10"],["%31"]); (LT,[Var "%30"; Var "%31"],["%32"]);
+     (ISZERO,[Var "%32"],["%33"]); (OR,[Lit 0w; Var "%33"],["%34"]);
+     (ISZERO,[Var "%34"],["%35"]); (ASSERT,[Var "%35"],[]);
+     (ADD,[Var "%10"; Lit 32w],["%36"]); (MUL,[Var "%30"; Lit 32w],["%37"]);
+     (ADD,[Var "%36"; Var "%37"],["%38"]); (MLOAD,[Var "%38"],["%39"]);
+     (XOR,[Var "%29"; Var "%39"],["%40"]); (EQ,[Var "%28"; Var "%40"],["%41"]);
+     (ISZERO,[Var "%41"],["%42"])] /\
+  lookup_scopes "a" ee.scopes = SOME ea /\ ea.type = ArrayTV et (Dynamic 4) /\
+  FLOOKUP cenv.ce_vars "a" = SOME (PtrVar (Var "%10") 160) /\
+  EVERY (\i. EVERY (not_local_ptr cenv ee.scopes) i.inst_outputs) sfx ==>
+  ?ef.
+    create_oracle_result NONE value code F
+      (ee with outcomes := SOME [failed_outcome rq]) =
+      (INL (Value (AddressV 0w)), ef) /\
+    !choose.
+      EVERY (\(i,u). stmt_state_rel H ctx f cenv cx ef u /\
+                     raw_mem_ok ctx g i u)
+        (trial_walk_trace ctx choose sfx
+           (update_var "%28" 0w (t with <|vs_outcomes := [];
+              vs_requests := t.vs_requests ++ [rq']; vs_returndata := [];
+              vs_inst_idx := SUC t.vs_inst_idx|>)))
+Proof
+  strip_tac >> drule_all soft_create_local_paired_post >> strip_tac >>
+  qexists_tac `ef` >> simp[] >> gen_tac >>
+  irule walk_witness_storage_index >> gvs[update_var_def]
 QED
