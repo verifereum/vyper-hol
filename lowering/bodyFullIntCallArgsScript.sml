@@ -11593,14 +11593,14 @@ Theorem intcall_args_defaults_source_setup[local]:
   ds = DROP length_skip (subst_consts_exprs_mods (consts_env_mods mods) dflts) /\
   ~supported_exprs_exists (const_name_root_mods mods) ds ==>
   contract_inv mods exps ctx
-    (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name))) cxd /\
+    (cenv with ce_module := src) cxd /\
   module_body_inv mods src tops
-    (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name))) cxd /\
+    (cenv with ce_module := src) cxd /\
   expr_sim_inv_mods mods
-    (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+    (cenv with ce_module := src)
     cxd (tenv with current_src := src) ee /\
   EVERY (\e. expr_body_pre_mods mods
-    (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+    (cenv with ce_module := src)
     cxd (tenv with current_src := src) e ee) ds /\
   body_const_cells_agree mods cxd (tenv with current_src := src) ee /\
   (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
@@ -11610,6 +11610,11 @@ Theorem intcall_args_defaults_source_setup[local]:
   (!s res fin. eval_exprs cxd ds s = (res,fin) ==> fin.scopes = s.scopes) /\
   (!s scs. eval_exprs cxd ds (s with scopes := scs) =
     (FST (eval_exprs cxd ds s), SND (eval_exprs cxd ds s) with scopes := scs)) /\
+  EVERY (runtime_constant_expr mods) ds /\
+  ~supported_exprs_exists (\e. case e of
+      Builtin _ bt args => ~builtin_args_length_ok bt (LENGTH args)
+    | TypeBuiltin _ bt _ args => ~type_builtin_args_length_ok bt (LENGTH args)
+    | _ => F) ds /\
   (!next gs.
     (bind get_scopes (\prev.
       bind (finally (ignore_bind (set_scopes [FEMPTY])
@@ -11706,7 +11711,13 @@ QED
 *)
 Theorem intcall_args_defaults_machine_setup[local]:
   cxd = cx with stk updated_by CONS (src,name) /\
-  dc = cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)) /\
+  dc = cenv with ce_module := src /\
+  IS_SOME (ALOOKUP cenv.ce_modules src) /\
+  EVERY (runtime_constant_expr mods) ds /\
+  ~supported_exprs_exists (\e. case e of
+      Builtin _ bt args => ~builtin_args_length_ok bt (LENGTH args)
+    | TypeBuiltin _ bt _ args => ~type_builtin_args_length_ok bt (LENGTH args)
+    | _ => F) ds /\
   compile_stage_intcall_args compile_expr cenv es supplied_flags supplied_tys st2 = (sup_ops,st2a) /\
   compile_stage_intcall_args compile_expr (cenv_without_defaults cenv (nsid_to_string (src,name)))
     ds flags (DROP (LENGTH es) (TAKE (LENGTH args)
@@ -11790,7 +11801,7 @@ Theorem intcall_args_defaults_stage_setup:
   eval_exprs cx es (es0 with gas_obs := obs) = (INL xs,ee with gas_obs := []) /\
   length_skip = LENGTH dflts - (LENGTH args - LENGTH es) /\
   cxd = cx with stk updated_by CONS (src,name) /\
-  dc = cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)) /\
+  dc = cenv with ce_module := src /\
   ds = DROP length_skip (subst_consts_exprs_mods (consts_env_mods mods) dflts) /\
   compile_stage_intcall_args compile_expr cenv es supplied_flags supplied_tys st2 = (sup_ops,st2a) /\
   compile_stage_intcall_args compile_expr (cenv_without_defaults cenv (nsid_to_string (src,name)))
@@ -14291,7 +14302,7 @@ Theorem intcall_args_after_defaults_data:
   gas_path ctx func t (LENGTH dm) (OK u) /\
   storage_trace_domain cxd st0 ed.storage_trace /\
   expr_sim_inv_mods mods
-    (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+    (cenv with ce_module := src)
     cxd (tenv with current_src := src) ed /\
   LENGTH wd = LENGTH ([] ++ sup_ops ++ def_ops) /\
   LENGTH (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args)) =
@@ -14326,7 +14337,7 @@ Theorem intcall_args_after_defaults_data:
         (!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
           val_in_memory rt (EL j (xs ++ dvs)) (w2n (EL j wd)) mem) /\
         (!n lb sz. local_region
-           (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+           (cenv with ce_module := src)
            ed.scopes u n lb sz ==> b+cap <= lb \/ lb+sz <= b) /\
         (case pin of NONE => T | SOME (rb,pb,pk) => b+cap <= pb \/ pb+pk <= b))) /\
   (case pin of NONE => T | SOME (rb,b,k) =>
@@ -14335,23 +14346,23 @@ Theorem intcall_args_after_defaults_data:
     sa.cs_next_id < st3.cs_next_id /\ lo <= b /\ b+k <= u.vs_alloca_next /\
     not_fresh_at st3 rb /\
     (!n lb sz. local_region
-       (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+       (cenv with ce_module := src)
        ed.scopes u n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
-  wb_frame (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+  wb_frame (cenv with ce_module := src)
     es0 ed sa s0 u /\
   ghost_kept_at lo
-    (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+    (cenv with ce_module := src)
     es0 sa G0 tn0 s0 Gd tnd /\
   alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
   ~u.vs_halted /\ u.vs_current_bb = st3.cs_current_bb /\
   u.vs_inst_idx = LENGTH st3.cs_current_insts /\
   (!H. valid_horizon cxd st0 H ed.storage_trace ==>
     stmt_state_rel H ctx func
-      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+      (cenv with ce_module := src)
       cxd ed u /\
     storage_well_formed_on cxd ed (FST H) /\
     ghost_inv_at (DF H) lo d
-      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+      (cenv with ce_module := src)
       cxd ed Gd tnd u) /\
   gas_admissible ((\dvs src. after_defaults src.scopes dvs src) dvs) P ed ==>
   ?penv tv.
@@ -14562,8 +14573,7 @@ Proof
   rename1 `eval_operands sup_ops t = SOME ws1` >>
   (* Evaluate the checked defaults with the callee module and stack. *)
   qabbrev_tac `cxd = cx with stk updated_by CONS (src,name)` >>
-  qabbrev_tac `dc = cenv_without_defaults (cenv with ce_module := src)
-                                            (nsid_to_string (src,name))` >>
+  qabbrev_tac `dc = cenv with ce_module := src` >>
   qabbrev_tac `length_skip = LENGTH dflts - (LENGTH args - LENGTH es)` >>
   `ds = DROP length_skip (subst_consts_exprs_mods (consts_env_mods mods) dflts)` by
     simp[Abbr `length_skip`] >>

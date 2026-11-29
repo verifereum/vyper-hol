@@ -307,7 +307,52 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
      (?H. valid_horizon cx st0 H ed.storage_trace) /\
      gas_admissible (bind (intcall_rest cx name mut nr ss ed.scopes tv) f)
        P (ed with scopes := [penv])` by
-    (drule_all_then
+    ((* The callee-module stage facts are stated over the retained table. *)
+     `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=>
+                   local_region cenv sc z n b k` by
+       simp[NoAsms, loweringStateRelDefsTheory.local_region_def, cenv_without_defaults_def] >>
+     `type_memory_bytes (cenv_without_defaults cenv name) = type_memory_bytes cenv` by
+       (irule type_memory_bytes_frame >> simp[NoAsms, cenv_without_defaults_def]) >>
+     `!ty sub. type_step_offset (cenv_without_defaults cenv name) ty sub =
+               type_step_offset cenv ty sub` by
+       (pop_assum (fn th => simp[NoAsms, th, cenv_without_defaults_def,
+          oneline loweringPostsTheory.type_step_offset_def])) >>
+     `!path ty. type_path_offset (cenv_without_defaults cenv name) ty path =
+                type_path_offset cenv ty path` by
+       (pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
+        Induct >> simp[loweringPostsTheory.type_path_offset_def]) >>
+     `!a e sa' s' t'. wb_frame (cenv_without_defaults cenv name) a e sa' s' t' =
+                      wb_frame cenv a e sa' s' t'` by
+       (pop_assum (fn off =>
+          qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+            (fn loc => simp[NoAsms, off, loc, loweringPostsTheory.wb_frame_def,
+               loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
+               loweringPostsTheory.dynarray_len_untupled_def, cenv_without_defaults_def]))) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     `!D p st G tn z. ghost_inv_at D lo d (cenv_without_defaults cenv name) p st G tn z =
+                      ghost_inv_at D lo d cenv p st G tn z` by
+       (POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >> TRY (PairCases_on `x`) >>
+        simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
+             bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def]) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     `!p env st. expr_sim_inv_mods [(NONE,tops)] (cenv_without_defaults cenv name) p env st =
+                 expr_sim_inv_mods [(NONE,tops)] cenv p env st` by
+       (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+        `place_map_tables_agree_on_defined (cenv_without_defaults cenv name) env =
+         place_map_tables_agree_on_defined cenv env` by
+          (irule placeTypingPropsTheory.place_map_tables_agree_on_defined_cong >>
+           simp[cenv_without_defaults_def]) >>
+        pop_assum (fn eq => simp[eq, expr_sim_inv_mods_def, bare_globals_layout_def,
+                                 cenv_without_defaults_def])) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     `ghost_kept_at lo (cenv_without_defaults cenv name) es0 sa G0 tn0 s0 Gd tnd =
+      ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gd tnd` by
+       (qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+          (fn loc => simp[NoAsms, loc, bodyPtrDefsTheory.ghost_kept_at_def])) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     qpat_x_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+       (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     drule_all_then
        (fn entry =>
          qpat_assum `cenv with ce_module := NONE = cenv` (fn repin =>
            irule (intcall_args_after_defaults_data
@@ -327,7 +372,13 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
         `st2`,`st2a`,`st3`,`sup_ops`,`t`,`tna`,`ws1`,`svs`]) >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      simp_tac bool_ss [nsid_to_string_def] >>
-     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def]))) >>
+     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def])) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon cxd st0 H ed.storage_trace ==> _`
+       (drule_then strip_assume_tac) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
+     first_assum (irule_at Any) >> simp[cenv_without_defaults_def]) >>
   suspend "continuation"
 QED
 
