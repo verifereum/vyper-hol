@@ -5064,48 +5064,6 @@ Proof
   BETA_TAC >> gvs[ignore_bind_def] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) =
-   bind (bind (eval_expr cx e) (read_result cx))
-     (\v. bind (eval_target_place cx (TopLevelNameTarget (src,id)))
-       (\p. write_place cx p v))` by simp[Once evaluate_def,bind_assoc] >>
-  pop_assum SUBST1_TAC >> irule gas_outcome_full_bind_all >> rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >> BETA_TAC >>
-      qexistsl_tac [`mid`,`t`,`v`] >> gvs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
-  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
-  >- simp[storage_trace_frame_bind_all,cj 5 evaluate_storage_trace_frame,
-          storage_trace_frame_read_result]
-  >- simp[storage_trace_frame_bind_all,cj 8 evaluate_storage_trace_frame,
-          storage_trace_frame_write_place] >>
-  qexists `\H res ee G tn z. (?v. res = INL v /\ N H v ee G tn z) /\
-                            ee.gas_obs = [] /\ ~z.vs_halted` >>
-  reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]) >>
-  qx_genl_tac [`marks`,`res`,`ee`,`G`,`tn`,`z`] >> BETA_TAC >> strip_tac >>
-  `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  first_assum drule >> strip_tac >> gvs[] >>
-  drule_all_then assume_tac body_assign_immutable_target_replay >>
-  `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
-  `expr_sim_inv cenv cx env ee` by
-    (qpat_assum `!tail. expr_sim_inv _ _ _ _ /\ _`
-       (qspec_then `[]` (assume_tac o CONJUNCT1)) >> gvs[]) >>
-  `gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
-     (write_place cx (ImmutablePlace src id []) v) (ee,z,G,tn) P R` by
-    (first_x_assum irule >> simp[] >> qexists `marks` >> simp[]) >>
-  qpat_assum `ee with gas_obs := [] = ee`
-    (fn eq => irule (REWRITE_RULE [eq]
-      (Q.INST [`ee` |-> `ee`] body_assign_immutable_pure_prefix))) >>
-  simp[] >> qexists `ImmutablePlace src id []` >> BETA_TAC >> metis_tac[]
-QED
-*)
 Theorem body_assign_immutable_bind[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ cx.in_deploy /\
@@ -5131,7 +5089,48 @@ Theorem body_assign_immutable_bind[local]:
     (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
     (es,s0,G0,tn0) P R
 Proof
-  cheat
+  strip_tac >>
+  `eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) =
+   bind (bind (eval_expr cx e) (read_result cx))
+     (\v. bind (eval_target_place cx (TopLevelNameTarget (src,id)))
+       (\p. write_place cx p v))` by simp[Once evaluate_def,bind_assoc] >>
+  pop_assum SUBST1_TAC >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (BETA_TAC >> rpt strip_tac >>
+      irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      BETA_TAC >> goal_assum (drule_at Any) >> first_assum ACCEPT_TAC)
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (BETA_TAC >> rpt strip_tac >>
+      irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >>
+      first_assum ACCEPT_TAC)
+  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
+  >- simp[storage_trace_frame_bind_all,cj 5 evaluate_storage_trace_frame,
+          storage_trace_frame_read_result]
+  >- simp[storage_trace_frame_bind_all,cj 8 evaluate_storage_trace_frame,
+          storage_trace_frame_write_place] >>
+  qexists_tac `\H res ee G tn z. (?v. res = INL v /\ N H v ee G tn z) /\
+                            ee.gas_obs = [] /\ ~z.vs_halted` >>
+  reverse conj_tac
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >> simp[]) >>
+  qx_genl_tac [`marks`,`res`,`ee`,`G`,`tn`,`z`] >> BETA_TAC >> strip_tac >>
+  `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  first_assum drule >> strip_tac >> gvs[] >>
+  drule_all_then assume_tac body_assign_immutable_target_replay >>
+  `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+     (write_place cx (ImmutablePlace src id []) v) (ee,z,G,tn) P R` by
+    (`ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
+     qpat_assum `!marks v ee G tn z. _` irule >> simp[] >>
+     conj_tac
+     >- (qpat_assum `ee with gas_obs := [] = ee` (fn eq =>
+          qpat_assum `!tail. expr_sim_inv_mods _ _ _ _ _ /\ _`
+            (qspec_then `[]` (ACCEPT_TAC o PURE_REWRITE_RULE [eq] o CONJUNCT1)))) >>
+     qexists_tac `marks` >> simp[]) >>
+  irule gas_outcome_full_mods_pure_place_prefix >>
+  simp[cj 8 evaluate_storage_trace_frame,storage_trace_frame_write_place] >>
+  qexists_tac `ImmutablePlace src id []` >> BETA_TAC >> simp[]
 QED
 
 Theorem assign_outcome_scopes[local]:
