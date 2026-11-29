@@ -12917,25 +12917,20 @@ Proof
   simp[allocLimitsTheory.tuple_assign_alloc_ok_def] >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rw[body_const_cells_agree_def] >>
-  qexistsl [`roots`, `art`, `imms`, `A`] >> simp[] >>
-  irule constSubstCorrectTheory.protected_cell_frame_cells_agree >>
-  qexists_tac `st` >> simp[] >>
-  rpt strip_tac >>
-  qpat_assum `const_subst_context _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [constSubstCorrectTheory.const_subst_context_def]) >>
-  metis_tac[cj 10 constSubstCorrectTheory.checked_protected_cell_frame_mutual]
-QED
-*)
 Theorem tuple_assign_prefix_preserves_const_cells[local]:
   body_const_cells_agree mods cx env st /\ EVERY (writable_atarget env) gs /\
   assign_tuple_target_list cx gs vs st = (res,st') ==>
   body_const_cells_agree mods cx env st'
 Proof
-  cheat
+  map_every qid_spec_tac [`st'`, `res`, `st`, `vs`] >> Induct_on `gs`
+  >- (Cases_on `vs` >> simp[Once evaluate_def, return_def, raise_def]) >>
+  Cases_on `vs`
+  >- simp[Once evaluate_def, raise_def] >>
+  simp[EVERY_DEF, assign_tuple_target_list_cons] >> rpt strip_tac >>
+  rename1 `assign_tuple_targets cx g v st = (r,mid)` >>
+  `body_const_cells_agree mods cx env mid` by
+    (irule body_const_cells_agree_assign_tuple >> metis_tac[]) >>
+  Cases_on `r` >> gvs[] >> metis_tac[]
 QED
 
 Theorem tuple_widened_rhs_code_parts:
