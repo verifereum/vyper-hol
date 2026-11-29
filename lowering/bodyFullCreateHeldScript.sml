@@ -8905,6 +8905,10 @@ Proof
         qpat_assum `expr_body_pre_mods _ _ _ _ offset es`
           (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
         simp[]) >>
+     qpat_x_assum `if salted then _ else _` mp_tac >>
+     qpat_x_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` mp_tac >>
+     qpat_x_assum `subst_consts_expr_mods _ offset = offset` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
      Cases_on `salted` >>
      gvs[blueprint_literal_offset_def,blueprintLiteralOffsetPropsTheory.blueprint_offset_form]) >>
   qpat_x_assum `body_exprs_full_ok_mods _ _ _ (amount::_)` mp_tac >>
@@ -9090,7 +9094,8 @@ Resume blueprint_scalar_suffix_cut_by_stages[scalar_offset]:
   `!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sn z` by
     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
   qpat_assum `!ee z J tz k. _ ==> Run (bind (bind (eval_expr _ offset) _) k) _` irule >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >>
+  ntac 8 (goal_assum (drule_at Any)) >> ntac 8 (goal_assum (drule_at Any)) >>
+  ntac 8 (goal_assum (drule_at Any)) >> rpt (goal_assum (drule_at Any)) >> simp[] >>
   map_every qx_gen_tac [`ov`,`ee`,`G1`,`tn1`,`t`,`ow`,`mo`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!tail. eval_exprs cx [offset]
@@ -9110,7 +9115,8 @@ Resume blueprint_scalar_suffix_cut_by_stages[scalar_offset]:
      >- (qexistsl [`storage_trace_horizon en.storage_trace`,`ctx`,`cx`,`func`] >> simp[]) >>
      qexistsl [`Gn`,`en`,`n`,`sn`,`tnn`] >> simp[]) >>
   `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
-    fs[loweringPostsTheory.wb_frame_def,loweringPostsTheory.locals_kept_def] >>
+    (qpat_x_assum `wb_frame cenv es ee sa s t` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+     simp[loweringPostsTheory.wb_frame_def,loweringPostsTheory.locals_kept_def]) >>
   `s.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     valid_horizon cx st0 H es.storage_trace /\ stmt_state_rel H ctx func cenv cx ee t /\
@@ -9283,10 +9289,16 @@ Proof
      `_ sn = (off,sb)`, `_ shn = (off,shb)`] >>
   qexistsl [`cnt`,`args_ptr`,`args`] >>
   pure_rewrite_tac[boolTheory.AND_CLAUSES,boolTheory.IMP_CLAUSES,boolTheory.FORALL_SIMP] >>
+  ntac 8 (goal_assum (drule_at Any)) >> ntac 8 (goal_assum (drule_at Any)) >>
+  ntac 8 (goal_assum (drule_at Any)) >> ntac 8 (goal_assum (drule_at Any)) >>
   rpt (goal_assum (drule_at Any)) >> conj_tac >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
-  >- (irule blueprint_offset_cut >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  irule create_body_operand_cut_replay >> rpt (goal_assum (drule_at Any)) >> simp[]
+  >- (irule blueprint_offset_cut >>
+      ntac 6 (goal_assum (drule_at Any)) >> ntac 6 (goal_assum (drule_at Any)) >>
+      ntac 6 (goal_assum (drule_at Any)) >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  irule create_body_operand_cut_replay >>
+  ntac 6 (goal_assum (drule_at Any)) >> ntac 6 (goal_assum (drule_at Any)) >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
 Theorem blueprint_raw_args_parts:

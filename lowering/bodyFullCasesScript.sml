@@ -1517,7 +1517,7 @@ Proof
   fs[ghost_inv_at_def, stor_taint_ok_at_def] >>
   simp[ptr_inst_ok_def, access_ok_def, taint_ok_def,
     source_memory_read_ranges_def, source_memory_write_ranges_def,
-    step_inst_non_invoke, step_inst_base_def, eval_operands_def] >>
+    step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operands_def] >>
   Cases_on `t.vs_call_ctx.cc_static` >> simp[] >>
   rpt strip_tac >> gvs[halt_state_def, set_returndata_def] >>
   simp[step_taint_def, adopt_reset_def, store_taint_def,
