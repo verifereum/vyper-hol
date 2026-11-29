@@ -7279,15 +7279,6 @@ QED
 
 Finalise create_blueprint_prepared_path
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule expr_body_pre_static_facts >>
-  Cases_on `salted` >>
-  simp[well_typed_expr_def, create_arg_types_ok_def, listTheory.MAP_EQ_CONS] >>
-  metis_tac[]
-QED
-*)
 Theorem copy_pre_args:
   expr_body_pre_mods mods cenv cx env
     (Call ann (CreateTarget CreateCopyOf salted rof ks) args dflt) es ==>
@@ -7300,7 +7291,10 @@ Theorem copy_pre_args:
        ?salt. salts = [salt] /\ expr_type salt = BaseT (BytesT (Fixed 32))
      else salts = [])
 Proof
-  cheat
+  strip_tac >> drule expr_body_pre_mods_well_typed >>
+  Cases_on `salted` >>
+  simp[well_typed_expr_def, create_arg_types_ok_def, listTheory.MAP_EQ_CONS] >>
+  metis_tac[]
 QED
 
 Theorem copy_cut_code:
@@ -7780,19 +7774,6 @@ QED
 Finalise create_copy_expr_full_ok
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule expr_body_pre_static_facts >>
-  Cases_on `salted` >>
-  simp[well_typed_expr_def, create_arg_types_ok_def, listTheory.MAP_EQ_CONS] >>
-  strip_tac >> gvs[]
-  >- (rename1 `expr_type salt = BaseT (BytesT (Fixed 32))` >>
-      qexists_tac `[salt]` >> simp[] >>
-      metis_tac[listTheory.MAP_EQ_CONS, listTheory.MAP_EQ_NIL]) >>
-  metis_tac[listTheory.MAP_EQ_CONS, listTheory.MAP_EQ_NIL]
-QED
-*)
 Theorem blueprint_pre_args:
   expr_body_pre_mods mods cenv cx env
     (Call ann (CreateTarget (CreateFromBlueprint raw) salted rof ks) args dflt) es ==>
@@ -7807,7 +7788,14 @@ Theorem blueprint_pre_args:
      else salts = []) /\
     (raw ==> ?e n. ctor = [e] /\ expr_type e = BaseT (BytesT (Dynamic n)))
 Proof
-  cheat
+  disch_then (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
+  Cases_on `salted` >>
+  simp[well_typed_expr_def, create_arg_types_ok_def, listTheory.MAP_EQ_CONS] >>
+  strip_tac >> gvs[]
+  >- (rename1 `expr_type salt = BaseT (BytesT (Fixed 32))` >>
+      qexists_tac `[salt]` >> simp[] >>
+      metis_tac[listTheory.MAP_EQ_CONS, listTheory.MAP_EQ_NIL]) >>
+  metis_tac[listTheory.MAP_EQ_CONS, listTheory.MAP_EQ_NIL]
 QED
 
 Theorem blueprint_read_prepared:
@@ -9191,36 +9179,6 @@ QED
 
 Finalise blueprint_scalar_suffix_cut_by_stages
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule (BETA_RULE (Q.INST
-    [`ListOK` |-> `\xs. T`, `HeadOK` |-> `\e. T`,
-     `Run` |-> `\act st. gas_outcome_full
-       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0 act st Q
-       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-         (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))`]
-    blueprint_scalar_suffix_cut_by_stages)) >>
-  map_every (fn pat => qpat_assum pat (irule_at Any))
-    [`expr_body_pre _ _ _ (Call _ _ _ _) _`,
-     `lower_value _ _ _ amount sa = _`,
-     `lower_value _ _ _ (gas_shadow_expr amount) sh = _`,
-     `compile_create_salt _ _ _ sm = _`,
-     `compile_create_salt _ _ _ shm = _`,
-     `gas_shadow_function func shadow_func`,
-     `return_buf_frame d cenv sa s`,
-     `eval_operand target s = SOME aw`,
-     `body_inv tops ctx cenv cx`,
-     `_ sn = (off,sb)`, `_ shn = (off,shb)`] >>
-  qexistsl [`cnt`,`args_ptr`,`args`] >>
-  pure_rewrite_tac[boolTheory.AND_CLAUSES,boolTheory.IMP_CLAUSES,boolTheory.FORALL_SIMP] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
-  >- (irule blueprint_offset_cut >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  irule create_body_operand_cut_replay >> rpt (goal_assum (drule_at Any)) >> simp[]
-QED
-*)
 Theorem blueprint_scalar_suffix_cut:
   body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx cenv cx /\
@@ -9323,7 +9281,33 @@ Theorem blueprint_scalar_suffix_cut:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule (BETA_RULE (Q.INST
+    [`ListOK` |-> `\xs. T`, `HeadOK` |-> `\e. T`,
+     `Run` |-> `\act st. gas_outcome_full_mods
+       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       cenv.ce_modules cx st0 act st Q
+       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+         (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))`]
+    blueprint_scalar_suffix_cut_by_stages)) >>
+  map_every (fn pat => qpat_assum pat (irule_at Any))
+    [`expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`,
+     `lower_value _ _ _ amount sa = _`,
+     `lower_value _ _ _ (gas_shadow_expr amount) sh = _`,
+     `compile_create_salt _ _ _ sm = _`,
+     `compile_create_salt _ _ _ shm = _`,
+     `gas_shadow_function func shadow_func`,
+     `return_buf_frame d cenv sa s`,
+     `eval_operand target s = SOME aw`,
+     `module_body_inv mods cenv.ce_module tops cenv cx`,
+     `contract_inv mods exps ctx cenv cx`,
+     `_ sn = (off,sb)`, `_ shn = (off,shb)`] >>
+  qexistsl [`cnt`,`args_ptr`,`args`] >>
+  pure_rewrite_tac[boolTheory.AND_CLAUSES,boolTheory.IMP_CLAUSES,boolTheory.FORALL_SIMP] >>
+  rpt (goal_assum (drule_at Any)) >> conj_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
+  >- (irule blueprint_offset_cut >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  irule create_body_operand_cut_replay >> rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
 Theorem blueprint_raw_args_parts:
