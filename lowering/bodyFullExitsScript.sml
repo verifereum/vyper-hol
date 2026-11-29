@@ -152,8 +152,17 @@ Proof
   gvs[bind_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem compile_assert_frag_full:
+  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty e ak es.
+    (ak = AssertBare \/ ak = AssertUnreachable) /\
+    expr_type e = BaseT BoolT /\
+    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx (BaseT BoolT) e es ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ty (Assert e ak))
+      (stmt_env (gas_shadow_env T cenv) lctx ty (Assert (gas_shadow_expr e) ak))
+      (eval_stmt cx (Assert e ak)) es
 Proof
   rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
@@ -181,19 +190,13 @@ Proof
     metis_tac[assert_expr_admissible] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  (* the condition, on the assertion's own input block *)
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `t1`, `op`, `s0`,
     `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (fn outcome =>
-    qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
-      qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
-        mp_tac (MATCH_MP gas_outcome_full_return_buf_allocas
-          (LIST_CONJ [outcome,frame,sep]))))) >>
-  strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
+  disch_tac >> drule_all_then assume_tac gas_outcome_full_mods_return_buf_allocas >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
   `eval_stmt cx (Assert e ak) =
      bind (bind (eval_expr cx e) (read_result cx))
        (\v. if v = BoolV T then return ()
@@ -203,14 +206,13 @@ Proof
             else raise (Error (TypeError "not BoolV")))` by
     (irule eval_assert_bind >> first_assum ACCEPT_TAC) >>
   pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
-  irule gas_outcome_full_bind_all >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
-      qexistsl_tac [`mid`, `t`, `v`] >> RULE_ASSUM_TAC BETA_RULE >>
-      BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC)
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> RULE_ASSUM_TAC BETA_RULE >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
       simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
@@ -221,36 +223,19 @@ Proof
   conj_tac
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
   fs[stmt_exit_ptr_def, expr_exit_INR_type, halt_exit_def] >>
   Cases_on `r` >> gvs[expr_exit_def]
 QED
-*)
-Theorem compile_assert_frag_full:
-  !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty e ak es.
-    (ak = AssertBare \/ ak = AssertUnreachable) /\
-    expr_type e = BaseT BoolT /\
-    expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx (BaseT BoolT) e es ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ty (Assert e ak))
-      (stmt_env (gas_shadow_env T cenv) lctx ty (Assert (gas_shadow_expr e) ak))
-      (eval_stmt cx (Assert e ak)) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_frag_full[selected]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
   qunabbrev_tac `condQ` >> RULE_ASSUM_TAC BETA_RULE >>
-  (* the condition's H-free facts, at the trace's own horizon *)
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
@@ -265,9 +250,6 @@ Resume compile_assert_frag_full[selected]:
      simp[valueEncodingTheory.val_to_w256_def]) >>
   `op_taint tn1 op = {} /\ allocas_from lo t` by
     metis_tac[ptr_val_ok_def, ghost_inv_at_def] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
-    metis_tac[expr_post_def, stmt_state_rel_allocas_below_fmp] >>
-  (* the JNZ to the continuation or the failure block *)
   `!D. gas_origin_ptr_path
          (D, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
          (t, G1, tn1) [] (OK (jump_to (if b then ok else fl) t), G1, tn1)` by
@@ -280,11 +262,9 @@ Resume compile_assert_frag_full[selected]:
   >- suspend "true" >>
   suspend "false"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_frag_full[true]:
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G1`, `mid`, `INL ()`, `jump_to ok t`, `tn1`] >>
   simp[return_def] >> qx_gen_tac `H` >> strip_tac >>
   conj_tac >- (first_x_assum (qspec_then `DF H` mp_tac) >> simp[]) >>
@@ -320,8 +300,8 @@ Resume compile_assert_frag_full[true]:
        (mp_then Any mp_tac expr_post_alloca_frame) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
-  `return_buf_sep d cenv (mid with gas_obs := []) (jump_to ok t)` by
-    (simp[return_buf_sep_jump, return_buf_sep_gas_obs] >>
+  `return_buf_sep d cenv mid (jump_to ok t)` by
+    (simp[return_buf_sep_jump] >>
      irule (INST_TYPE [alpha |-> ``:256``] return_buf_sep_locals_kept) >>
      conj_tac >- fs[] >>
      qexistsl_tac [`H`, `ctx`, `cx`, `es`, `func`, `s0`, `sa`] >>
@@ -330,17 +310,21 @@ Resume compile_assert_frag_full[true]:
     (mp_then Any mp_tac assert_success_post_mem) >> simp[] >>
   disch_then (qspecl_then [`sb`, `lctx`, `d`] mp_tac) >> simp[] >>
   strip_tac >>
+  `alloca_frame cenv es sa s0 cenv mid (jump_to ok t)` by
+    (irule alloca_frame_same_state >> qexists_tac `t` >> simp[jump_to_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp (jump_to ok t)` by
-    metis_tac[stmt_state_rel_allocas_below_fmp, stmt_state_rel_jump_to, expr_post_def] >>
-  gvs[ghost_inv_at_jump, ghost_kept_at_def, return_buf_sep_gas_obs] >>
-  rpt conj_tac >>
-  FIRST [first_assum ACCEPT_TAC,
-         irule alloca_frame_same_state >> qexists_tac `t` >>
-         simp[jump_to_def] >> first_assum ACCEPT_TAC]
+    (strip_tac >> qpat_assum `stmt_state_rel H _ _ _ _ mid (jump_to _ _)`
+       (mp_then Any mp_tac stmt_state_rel_allocas_below_fmp) >> simp[]) >>
+  qpat_assum `ghost_kept_at lo _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
+  simp[ghost_inv_at_jump] >> rpt strip_tac >>
+  rename1 `FLOOKUP s0.vs_allocas aid = SOME (off,sz)` >>
+  qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
+    (qspecl_then [`aid`, `off`, `sz`, `i`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_frag_full[false]:
   qabbrev_tac `opc = if ak = AssertBare then REVERT else INVALID` >>
   qabbrev_tac `ops = if ak = AssertBare then [Lit 0w; Lit 0w] else []` >>
@@ -355,7 +339,6 @@ Resume compile_assert_frag_full[false]:
   `create_size_exit_ok ctx (INR (AssertException msg) : unit + exception) (Abort a u)` by
     (irule emit_abort_create_size_exit_ok >>
      qexistsl_tac [`func`, `opc`, `ops`, `jump_to fl t`, `s5`, `s6`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      qpat_assum `ak = _ \/ _` strip_assume_tac >>
      simp[Abbr `opc`, Abbr `ops`, jump_to_def]) >>
   `!D. gas_origin_ptr_path
@@ -371,17 +354,14 @@ Resume compile_assert_frag_full[false]:
         qpat_x_assum `ak = _ \/ _` strip_assume_tac >>
         gvs[Abbr `opc`, Abbr `ops`, allocas_from_def, jump_to_def,
             allocas_below_fmp_def] >> metis_tac[]) >>
-     qpat_x_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `D` mp_tac) >>
+     qpat_x_assum `!D. gas_origin_ptr_path _ _ _ (OK _,_,_)` (qspec_then `D` mp_tac) >>
      simp[] >> strip_tac >>
      drule gas_origin_ptr_path_append >> simp[] >>
      disch_then drule >> simp[]) >>
-  irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G1`, `mid`, `Abort a u`, `INR (AssertException msg)`,
     `tn1`] >>
   simp[raise_def, exit_result_def, stmt_exit_ptr_def, halt_exit_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise compile_assert_frag_full
-*)

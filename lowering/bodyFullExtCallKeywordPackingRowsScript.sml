@@ -62,91 +62,6 @@ QED
 
 (* This is a one-horizon row. The selected witness serves the dynamic
    conjuncts; storage liveness can subsequently be projected at any horizon. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  namedCases_on `sv` ["tag op", "tag p"] >>
-  simp[vv_operand_def, vv_location_def, Excl "vv_storage_live_def"] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
-  >- (simp[vv_storage_live_def] >> irule extcall_request_saved_stack_endpoint >>
-      simp[ci_mono_refl] >> qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`ss`,`u`,`tp`] >>
-      Cases_on `is_word_type (lowered_value_type cenv e)` >>
-      simp[ci_mono_refl] >>
-      `~copy` by metis_tac[] >>
-      disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]) >>
-  `tag = lowered_value_type cenv e /\ ~is_word_type (lowered_value_type cenv e)` by
-    (qpat_assum `_ \/ _` mp_tac >> metis_tac[]) >>
-  qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
-  qpat_x_assum `_ \/ _` kall_tac >>
-  Cases_on `p.ptr_location = LocMemory`
-  >- (Cases_on `copy`
-      >- (qpat_assum `_ ==> ?x w tv. p.ptr_location = LocMemory /\ p.ptr_operand = Var x /\ _` mp_tac >>
-          impl_tac >- simp[] >>
-          disch_then (qx_choosel_then [`x`,`w`,`tv`] strip_assume_tac) >>
-          `vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) =
-             lowered_value_type cenv e` by
-            (Cases_on `is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))` >>
-             qpat_x_assum `compile_snapshot_vv cenv T _ sm = _` mp_tac >>
-             simp[compile_snapshot_vv_def, comp_bind_def, comp_return_def] >>
-             pairarg_tac >> simp[]) >>
-          `ptr_val_ok cx (lowered_value_type cenv e) v (Var x) Gp tp u /\
-           val_in_memory tv v (w2n w) u.vs_memory` by
-            (qpat_assum `?raw. read_result cx raw pos = (INL v,pos) /\ _`
-               (qx_choose_then `raw0` strip_assume_tac) >>
-             gvs[vv_holds_def, ptr_vv_ok_def, ptr_val_ok_def]) >>
-          `lookup_var x u = SOME w` by
-            (qpat_assum `p.ptr_operand = Var x` (fn eq =>
-               qpat_assum `eval_operand p.ptr_operand u = SOME w`
-                 (ACCEPT_TAC o REWRITE_RULE [eq, venomStateTheory.eval_operand_def]))) >>
-          `w2n w + type_memory_size tv <= u.vs_alloca_next` by
-            (irule allocaSiteResourceTheory.alloca_site_registered_below >> simp[] >>
-             qexists_tac `sm.cs_next_id` >> simp[]) >>
-          `ptr_buf_ok cenv e (Var x) Gp u` by
-            (qpat_assum `p.ptr_operand = Var x` (fn eq =>
-               qpat_assum `p.ptr_location = LocMemory` (fn loc =>
-                 qpat_assum `_ ==> ptr_buf_ok cenv e p.ptr_operand Gp u`
-                   (ACCEPT_TAC o REWRITE_RULE [eq] o C MP loc)))) >>
-          mp_tac (Q.INST [`cenv` |-> `cenv`, `e` |-> `e`, `cut` |-> `ss`,
-             `a` |-> `sm`, `si` |-> `si`, `ss` |-> `ss`,
-             `mid` |-> `pos`, `ee` |-> `ee`, `t` |-> `u`, `u` |-> `t`,
-             `G1` |-> `Gp`, `G2` |-> `G`, `tn1` |-> `tp`, `tn2` |-> `tn`,
-             `input` |-> `ext_call_arg_value (lowered_value_type cenv e) vv`,
-             `saved` |-> `LocatedValue (lowered_value_type cenv e) p`,
-             `x` |-> `x`, `w` |-> `w`, `tv` |-> `tv`, `aid` |-> `sm.cs_next_id`,
-             `sz` |-> `type_memory_size tv`, `lo` |-> `lo`, `cx` |-> `cx`,
-             `v` |-> `v`] extcall_request_materialized_endpoint) >>
-          simp[vv_operand_def, vv_storage_live_def, exprSimPropsTheory.val_footprint_le,
-               loweringStateRelDefsTheory.regions_disjoint_def] >>
-          impl_tac
-          >- (rpt strip_tac >>
-              `local_region cenv pos.scopes u n b len` by
-                (qpat_assum `!n b sz. local_region cenv pos.scopes u n b sz <=> _`
-                   (qspecl_then [`n`,`b`,`len`] mp_tac) >> simp[]) >>
-              qpat_assum `!n b len. local_region cenv pos.scopes u n b len ==> _`
-                (drule_then (mp_tac o REWRITE_RULE [loweringStateRelDefsTheory.regions_disjoint_def])) >>
-              decide_tac) >>
-          strip_tac >> simp[] >> qexists_tac `Value v` >> simp[]) >>
-      fs[vv_storage_live_def] >> irule extcall_request_saved_memory_endpoint >> simp[] >>
-      qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`ss`,`u`,`tp`] >>
-      simp[ci_mono_refl] >> conj_tac >- (qexists_tac `raw` >> simp[]) >>
-      disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]) >>
-  `~copy` by metis_tac[] >>
-  Cases_on `?tr. p.ptr_location = slot_loc tr`
-  >- (qpat_x_assum `?tr. p.ptr_location = slot_loc tr` (qx_choose_then `tr` assume_tac) >>
-      simp[Excl "vv_storage_live_def"] >> irule extcall_request_saved_slot_endpoint >>
-      simp[Excl "vv_storage_live_def"] >> conj_tac
-      >- (qexistsl_tac [`ctx`,`func`] >> simp[]) >>
-      qexistsl_tac [`D`,`Gp`,`d`,`lo`,`pos`,`ss`,`u`,`tp`,`tr`] >>
-      fs[Excl "vv_storage_live_def"] >> metis_tac[]) >>
-  Cases_on `p.ptr_location = LocCode`
-  >- (simp[vv_storage_live_def] >> irule (cj 1 extcall_request_saved_code_endpoint) >>
-      simp[] >> qexistsl_tac [`Gp`,`lo`,`pos`,`ss`,`u`,`tp`] >> fs[] >> metis_tac[]) >>
-  `p.ptr_location <> LocStorage /\ p.ptr_location <> LocTransient` by
-    (fs[slot_loc_def] >> metis_tac[]) >>
-  `p.ptr_location = LocCalldata` by (Cases_on `p.ptr_location` >> gvs[]) >>
-  fs[vv_holds_def]
-QED
-*)
 Theorem keyword_packing_row_endpoint[local]:
   compile_snapshot_vv cenv copy (ext_call_arg_value (lowered_value_type cenv e) vv)
     sm = (sv,ss) /\
@@ -201,7 +116,86 @@ Theorem keyword_packing_row_endpoint[local]:
     | LocatedValue tag p => p.ptr_location = LocMemory) ==>
     ptr_buf_ok cenv e (vv_operand sv) G t)
 Proof
-  cheat
+  namedCases_on `sv` ["tag op", "tag p"] >>
+  simp[vv_operand_def, vv_location_def, Excl "vv_storage_live_def"] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (simp[vv_storage_live_def] >> irule extcall_request_saved_stack_endpoint >>
+      simp[ci_mono_refl] >> qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`mods`,`ss`,`u`,`tp`] >>
+      Cases_on `is_word_type (lowered_value_type cenv e)` >>
+      simp[ci_mono_refl] >>
+      `~copy` by (Cases_on `copy` >> fs[]) >>
+      disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]) >>
+  `tag = lowered_value_type cenv e /\ ~is_word_type (lowered_value_type cenv e)` by
+    (qpat_assum `_ \/ _` mp_tac >> metis_tac[]) >>
+  qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
+  qpat_x_assum `_ \/ _` kall_tac >>
+  Cases_on `p.ptr_location = LocMemory`
+  >- (Cases_on `copy`
+      >- (qpat_assum `_ ==> ?x w tv. p.ptr_location = LocMemory /\ p.ptr_operand = Var x /\ _` mp_tac >>
+          impl_tac >- simp[] >>
+          disch_then (qx_choosel_then [`x`,`w`,`tv`] strip_assume_tac) >>
+          `vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) =
+             lowered_value_type cenv e` by
+            (Cases_on `is_word_type (vv_type (ext_call_arg_value (lowered_value_type cenv e) vv))` >>
+             qpat_x_assum `compile_snapshot_vv cenv T _ sm = _` mp_tac >>
+             simp[compile_snapshot_vv_def, comp_bind_def, comp_return_def] >>
+             pairarg_tac >> simp[]) >>
+          `ptr_val_ok cx (lowered_value_type cenv e) v (Var x) Gp tp u /\
+           val_in_memory tv v (w2n w) u.vs_memory` by
+            (qpat_assum `?raw. read_result cx raw pos = (INL v,pos) /\ _`
+               (qx_choose_then `raw0` strip_assume_tac) >>
+             gvs[vv_holds_def, ptr_vv_ok_def, ptr_val_ok_def]) >>
+          `lookup_var x u = SOME w` by
+            (qpat_assum `p.ptr_operand = Var x` (fn eq =>
+               qpat_assum `eval_operand p.ptr_operand u = SOME w`
+                 (ACCEPT_TAC o REWRITE_RULE [eq, venomStateTheory.eval_operand_def]))) >>
+          `w2n w + type_memory_size tv <= u.vs_alloca_next` by
+            (irule allocaSiteResourceTheory.alloca_site_registered_below >> simp[] >>
+             qexists_tac `sm.cs_next_id` >> simp[]) >>
+          `ptr_buf_ok cenv e (Var x) Gp u` by
+            (qpat_assum `p.ptr_operand = Var x` (fn eq =>
+               qpat_assum `p.ptr_location = LocMemory` (fn loc =>
+                 qpat_assum `_ ==> ptr_buf_ok cenv e p.ptr_operand Gp u`
+                   (ACCEPT_TAC o REWRITE_RULE [eq] o C MP loc)))) >>
+          mp_tac (Q.INST [`cenv` |-> `cenv`, `e` |-> `e`, `cut` |-> `ss`,
+             `a` |-> `sm`, `si` |-> `si`, `ss` |-> `ss`,
+             `mid` |-> `pos`, `ee` |-> `ee`, `t` |-> `u`, `u` |-> `t`,
+             `G1` |-> `Gp`, `G2` |-> `G`, `tn1` |-> `tp`, `tn2` |-> `tn`,
+             `input` |-> `ext_call_arg_value (lowered_value_type cenv e) vv`,
+             `saved` |-> `LocatedValue (lowered_value_type cenv e) p`,
+             `x` |-> `x`, `w` |-> `w`, `tv` |-> `tv`, `aid` |-> `sm.cs_next_id`,
+             `sz` |-> `type_memory_size tv`, `lo` |-> `lo`, `cx` |-> `cx`,
+             `v` |-> `v`] extcall_request_materialized_endpoint) >>
+          simp[vv_operand_def, vv_storage_live_def, exprSimPropsTheory.val_footprint_le,
+               loweringStateRelDefsTheory.regions_disjoint_def] >>
+          impl_tac
+          >- (rpt strip_tac >>
+              `local_region cenv pos.scopes u n b len` by
+                (qpat_assum `!n b sz. local_region cenv pos.scopes u n b sz <=> _`
+                   (qspecl_then [`n`,`b`,`len`] mp_tac) >> simp[]) >>
+              qpat_assum `!n b len. local_region cenv pos.scopes u n b len ==> _`
+                (drule_then (mp_tac o REWRITE_RULE [loweringStateRelDefsTheory.regions_disjoint_def])) >>
+              decide_tac) >>
+          strip_tac >> simp[] >> qexists_tac `Value v` >> simp[]) >>
+      fs[vv_storage_live_def] >> irule extcall_request_saved_memory_endpoint >> simp[] >>
+      qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`mods`,`ss`,`u`,`tp`] >>
+      simp[ci_mono_refl] >> conj_tac >- (qexists_tac `raw` >> simp[]) >>
+      disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]) >>
+  `~copy` by (Cases_on `copy` >> fs[]) >>
+  Cases_on `?tr. p.ptr_location = slot_loc tr`
+  >- (qpat_x_assum `?tr. p.ptr_location = slot_loc tr` (qx_choose_then `tr` assume_tac) >>
+      simp[Excl "vv_storage_live_def"] >> irule extcall_request_saved_slot_endpoint >>
+      simp[Excl "vv_storage_live_def"] >> conj_tac
+      >- (qexistsl_tac [`ctx`,`func`] >> simp[]) >>
+      qexistsl_tac [`D`,`Gp`,`d`,`lo`,`pos`,`ss`,`u`,`tp`,`tr`] >>
+      fs[Excl "vv_storage_live_def"] >> metis_tac[]) >>
+  Cases_on `p.ptr_location = LocCode`
+  >- (simp[vv_storage_live_def] >> irule (cj 1 extcall_request_saved_code_endpoint) >>
+      simp[] >> qexistsl_tac [`Gp`,`lo`,`pos`,`ss`,`u`,`tp`] >> fs[] >> metis_tac[]) >>
+  `p.ptr_location <> LocStorage /\ p.ptr_location <> LocTransient` by
+    (fs[slot_loc_def] >> metis_tac[]) >>
+  `p.ptr_location = LocCalldata` by (Cases_on `p.ptr_location` >> gvs[]) >>
+  fs[vv_holds_def]
 QED
 
 Theorem extcall_keyword_packing_rows:
