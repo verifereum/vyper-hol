@@ -10,41 +10,7 @@ Ancestors
   vyperTypeConstantFold[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?tgt nid. loop_iterator_place _ = _ /\ _`
-    (qx_choosel_then [`tgt`,`nid`] (map_every assume_tac o CONJUNCTS)) >>
-  irule for_array_expr_cut_frag_full >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`bindings`,`env`,`env'`,`tops`] >> asm_rewrite_tac[] >>
-  map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
-  `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
-    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-    (drule_then (map_every assume_tac o CONJUNCTS o
-       REWRITE_RULE [bodyFullForExprCutTheory.for_array_expr_endpoint_def])) >>
-  `em with gas_obs := [] = em` by simp[vyperStateTheory.evaluation_state_component_equality] >>
-  `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-       simp[NoAsms,eq])) >>
-  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := obs)` by simp[] >>
-  drule_at_then (Pat `eval_expr _ _ _ = _`) drule_all
-    forNestedArrayCaptureTheory.nested_array_capture_cases >>
-  disch_then (qx_choose_then `elem` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 mp_tac kall_tac))) >>
-  `elem = tyv` by metis_tac[optionTheory.SOME_11] >>
-  pop_assum SUBST_ALL_TAC >> impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (DISJ_CASES_THEN2 (qx_choose_then `av` assume_tac)
-    (qx_choosel_then [`tr`,`slot`] assume_tac))
-  >- suspend "snapshot" >> suspend "storage"
-QED
-*)
+
 Theorem compile_for_storage_subplace_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -97,10 +63,39 @@ Theorem compile_for_storage_subplace_array_frag_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
       (eval_stmt cx (For id typ (Array e) n body)) es
 Proof
-  cheat
+  rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?tgt src name ts. loop_iterator_place _ = _ /\ _`
+    (qx_choosel_then [`tgt`,`src`,`name`,`ts`] (map_every assume_tac o CONJUNCTS)) >>
+  `IS_SOME (find_var_decl_by_name name ts)` by
+    (qpat_x_assum `(?tr ty slot. _ /\ _) \/ _` strip_assume_tac >> simp[]) >>
+  irule for_array_expr_cut_frag_full >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >> asm_rewrite_tac[] >>
+  map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
+    `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
+  `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
+    (drule_then (map_every assume_tac o CONJUNCTS o
+       REWRITE_RULE [bodyFullForExprCutTheory.for_array_expr_endpoint_def])) >>
+  `em with gas_obs := [] = em` by simp[vyperStateTheory.evaluation_state_component_equality] >>
+  `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
+    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
+       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
+       simp[NoAsms,eq])) >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := obs)` by
+    (qpat_assum `expr_body_pre_mods mods cenv cx env e es` mp_tac >>
+     simp_tac (srw_ss()) [exprSimHypsDefsTheory.expr_body_pre_mods_def,
+                         exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+  drule_at_then (Pat `eval_expr cx e _ = _`) drule_all
+    forNestedArrayCaptureTheory.nested_storage_array_capture_mods >>
+  disch_then (DISJ_CASES_THEN2 (qx_choose_then `av` assume_tac)
+    (qx_choosel_then [`tr`,`slot`] assume_tac))
+  >- suspend "snapshot" >> suspend "storage"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_storage_subplace_array_frag_full[snapshot]:
   `post_value_type cenv e = ArrayT typ bd` by
     (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
@@ -117,7 +112,7 @@ Resume compile_for_storage_subplace_array_frag_full[snapshot]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (disj1_tac >> qexists `av` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`bd`,`bindings`,`env`,`env'`,`ret_ty`,`se`,`sha`,`shadow_func`,
+  qexistsl [`bd`,`bindings`,`env`,`env'`,`exps`,`mods`,`ret_ty`,`se`,`sha`,`shadow_func`,
             `shb`,`she`,`tops`,`typ`,`vv`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- simp[] >> conj_tac >-
@@ -127,15 +122,14 @@ Resume compile_for_storage_subplace_array_frag_full[snapshot]:
         compileEnvTheory.is_word_type_def,compileEnvTheory.is_bytestring_type_def]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_storage_subplace_array_frag_full[storage]:
   qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
+  drule_then (fn th => pure_once_rewrite_tac[th])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qexists `obs` >> first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
@@ -145,16 +139,15 @@ Resume compile_for_storage_subplace_array_frag_full[storage]:
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (qexistsl [`se`,`vv`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     disj2_tac >> qexistsl [`tgt`,`nid`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     disj2_tac >> qexistsl [`tgt`,`(src,name)`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`tops`,`typ`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise compile_for_storage_subplace_array_frag_full
-*)
 
 (* A code-backed iterator needs only the selected array, not a frame for its root. *)
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
