@@ -22,6 +22,8 @@ Ancestors
   bodyInvCodeProps exprBodyPreProps exprSimFullBundleProps
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
+  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  structFieldsProps[qualified,ignore_grammar] bodyFullStructLitRead[qualified,ignore_grammar]
 
 val _ = Parse.hide "body";
 
@@ -1798,35 +1800,27 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `body_exprs_full_ok cx (MAP SND kes)` by
-    (first_assum (qspec_then `MAP FST kes` mp_tac) >> simp[]) >>
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (StructLit v7 (src_id_opt,id) kes) es` by
-    (irule structlit_vv_sim_full >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[post_value_type_def] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (StructLit _ _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (StructLit v7 (src_id_opt,id) kes)
-     (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem structlit_expr_full_ok:
   !cx v7 src_id_opt id kes.
     (!ks. ks = MAP FST kes ==> body_exprs_full_ok_mods mods exps cx (MAP SND kes)) ==>
     body_expr_full_ok_mods mods exps cx (StructLit v7 (src_id_opt,id) kes)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  `body_exprs_full_ok_mods mods exps cx (MAP SND kes)` by
+    (first_x_assum (qspec_then `MAP FST kes` mp_tac) >> simp[]) >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       cenv cx ty (StructLit v7 (src_id_opt,id) kes) es` by
+    (irule structlit_vv_sim_full >>
+     qexistsl [`env`, `exps`, `mods`, `tops`] >> simp[]) >>
+  reverse conj_tac
+  >- (irule (iffRL bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide) >>
+      conj_tac
+      >- (qexistsl [`mods`, `cenv.ce_module`, `tops`] >> fs[bodyInvSplitTheory.contract_inv_def]) >>
+      first_assum ACCEPT_TAC) >>
+  drule_then (strip_assume_tac o MATCH_MP structFieldsPropsTheory.struct_literal_decl_types)
+    exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  gvs[] >> irule bodyFullStructLitReadTheory.structlit_value_read_full >> simp[]
 QED
