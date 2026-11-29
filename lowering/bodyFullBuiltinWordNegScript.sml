@@ -14,7 +14,9 @@ Ancestors
   exprSimUnopComposeProps gasShadowCompileStmtHelpers
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] bodyFullWordNotSource[qualified]
-  exprSimExtract32Post[qualified]
+  exprSimExtract32Post[qualified] exprBodyPreProps[qualified]
+  bodyFullExprModsProjection[qualified] bodyFullPostsMods[qualified]
+  gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
 
 Theorem word_neg_emission:
   !x ty sa op sb.
@@ -685,123 +687,6 @@ Proof
        createSizeExitTheory.oversized_create_abort_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> gvs[] >>
-  `MAP expr_type args = [a] /\ is_numeric_type a /\ ~is_uint_type a /\
-   well_formed_type env.type_defs a` by
-    gvs[expr_body_pre_def, well_typed_expr_def, well_typed_builtin_app_def,
-        Excl "is_numeric_type_def"] >>
-  Cases_on `args` >> gvs[Excl "is_numeric_type_def"] >>
-  rename1 `expr_body_pre _ _ _ (Builtin _ Neg [e]) _` >>
-  `expr_body_pre cenv cx env e es` by
-    (irule expr_body_pre_builtin_arg >> conj_tac
-     >- gvs[expr_body_pre_def] >>
-     qexistsl [`expr_type e`, `[e]`, `Neg`, `es`] >> simp[]) >>
-  `0 < type_bits (expr_type e) /\ type_bits (expr_type e) <= 256 /\
-   is_word_type (expr_type e)` by
-    (Cases_on `expr_type e` >>
-     gvs[is_numeric_type_def, is_int_type_def, is_uint_type_def] >>
-     rename1 `BaseT b` >> Cases_on `b` >>
-     gvs[is_numeric_type_def, is_int_type_def, is_uint_type_def, type_bits_def,
-         is_word_type_def, well_formed_type_def, evaluate_type_def,
-         expr_body_pre_def, well_typed_expr_def, well_typed_builtin_app_def]) >>
-  (`expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin (expr_type e) Neg [e]) es` suffices_by
-    (strip_tac >> gvs[] >> first_x_assum irule >>
-     simp[vyperASTTheory.expr_type_def, compile_neg_stack] >>
-     metis_tac[eval_expr_builtin_value]) >>
-  `body_expr_full_ok cx e` by
-    fs[builtin_args_length_ok_def, body_exprs_full_ok_def] >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx (expr_type e) e es` by
-    (drule_all body_expr_full_ok_simulations >> simp[]) >>
-  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  drule lower_value_neg >> strip_tac >>
-  rename1 `compile_neg x (expr_type e) s1 = (op,sb)` >>
-  Cases_on `lower_value compile_expr (gas_shadow_env T cenv)
-              (expr_type e) (gas_shadow_expr e) shadow_sa` >>
-  rename1 `lower_value _ _ _ _ shadow_sa = (shadow_x,shadow_s1)` >>
-  `gas_shadow_compiles (lower_value compile_expr cenv (expr_type e) e)
-     (lower_value compile_expr (gas_shadow_env T cenv)
-       (expr_type e) (gas_shadow_expr e))` by
-    irule gas_shadow_stmt_lower_value_env >>
-  `shadow_x = x /\ gas_shadow_state s1 shadow_s1` by
-    (qpat_x_assum `gas_shadow_compiles _ _`
-       (mp_tac o REWRITE_RULE [gasShadowStateTheory.gas_shadow_compiles_def]) >>
-     disch_then (qspecl_then [`sa`, `shadow_sa`] mp_tac) >> simp[]) >>
-  drule_all expr_body_pre_lower_value_word_shape >> strip_tac >>
-  `cs_extends s1 sb /\ s1.cs_next_var <= sb.cs_next_var` by
-    (qpat_assum `compile_neg _ _ _ = _`
-       (mp_then Any mp_tac straight_fresh_cs_extends) >>
-     simp[CONV_RULE (DEPTH_CONV ETA_CONV) straight_fresh_neg]) >>
-  `fn_has_code sa s1 func /\ fn_has_code s1 sb func` by
-    metis_tac[fragExecTheory.fn_has_code_split] >>
-  `fn_has_code shadow_sa shadow_s1 shadow_func` by
-    (qpat_assum `lower_value _ _ _ (gas_shadow_expr (Builtin _ Neg _)) _ = _`
-       (mp_tac o SIMP_RULE (srw_ss()) [gasShadowTheory.gas_shadow_expr_def,
-          gasShadowTheory.gas_shadow_builtin_def]) >>
-     disch_then (mp_then Any mp_tac lower_value_neg) >> strip_tac >>
-     gvs[] >>
-     qpat_assum `compile_neg _ _ _ = (_,shadow_sb)`
-       (mp_then Any mp_tac straight_fresh_cs_extends) >>
-     simp[CONV_RULE (DEPTH_CONV ETA_CONV) straight_fresh_neg] >>
-     strip_tac >>
-     qpat_assum `lower_value _ _ _ (gas_shadow_expr e) shadow_sa = _`
-       (mp_then Any strip_assume_tac (cj 2 exprLoweringPropsTheory.compile_expr_grows)) >>
-     irule (cj 1 fragExecTheory.fn_has_code_split) >>
-     (conj_tac >- (first_assum ACCEPT_TAC)) >>
-     (qexists_tac `shadow_sb` >>
-      (conj_tac >- (first_assum ACCEPT_TAC)) >>
-      first_assum ACCEPT_TAC)) >>
-  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    (irule unop_operand_admissible >>
-     qexistsl [`expr_type e`, `Neg`] >>
-     simp[builtin_args_length_ok_def, vyperInterpreterTheory.precompile_builtin_def,
-          vyperContextTheory.is_self_codesize_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e _`
-    (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
-  disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
-                           `x`, `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> disch_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ NegChildPost _` >>
-  simp[eval_expr_unop_action] >>
-  irule gas_outcome_full_bind_all >>
-  conj_tac
-  >- (gen_tac >> simp[vyperStorageTraceTheory.storage_trace_frame_def,
-                     unop_result_def]) >>
-  conj_tac
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-      metis_tac[]) >>
-  conj_tac
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_value >>
-      simp[]) >>
-  conj_tac
-  >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
-      simp[vyperStorageTraceTheory.evaluate_storage_trace_frame,
-           vyperStorageTraceTheory.storage_trace_frame_read_result]) >>
-  qexists_tac `\H res ee G tn t. NegChildPost H res ee G tn t /\ ~t.vs_halted` >>
-  reverse conj_tac
-  >- (qpat_assum `gas_outcome_full _ _ _ _ _ _ NegChildPost _`
-        (mp_then Any mp_tac gas_outcome_full_post_source) >>
-      disch_then irule >> simp[] >> rpt gen_tac >>
-      Cases_on `res` >> simp[]) >>
-  rpt gen_tac >> strip_tac >> disj1_tac >> BETA_TAC >>
-  irule word_neg_continuation_full >>
-  simp[Abbr `NegChildPost`, NoAsms] >>
-  asm_rewrite_tac[] >>
-  rpt conj_tac
-  >- (qexists_tac `marks` >> asm_rewrite_tac[])
-  >- gvs[]
-  >- (qexistsl_tac [`s1`, `x`] >> simp[] >>
-      rpt strip_tac >>
-      qpat_x_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> _`
-        (qspec_then `H` mp_tac) >>
-      simp[loweringPostsTheory.post_value_type_word] >> metis_tac[]) >>
-  qexists_tac `env` >> asm_rewrite_tac[])
-QED
-*)
 Theorem word_neg_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
     (!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es.
@@ -826,5 +711,130 @@ Theorem word_neg_sim_full:
     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> strip_tac >>
+  `MAP expr_type args = [a] /\ is_numeric_type a /\ ~is_uint_type a /\
+   well_formed_type env.type_defs a` by
+    gvs[well_typed_expr_def, well_typed_builtin_app_def,
+        Excl "is_numeric_type_def"] >>
+  Cases_on `args` >> gvs[Excl "is_numeric_type_def"] >>
+  rename1 `expr_body_pre_mods _ _ _ _ (Builtin _ Neg [e]) _` >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
+     conj_tac >- metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv] >>
+     qexistsl [`expr_type e`, `[e]`, `Neg`, `es`] >> simp[]) >>
+  `0 < type_bits (expr_type e) /\ type_bits (expr_type e) <= 256 /\
+   is_word_type (expr_type e)` by
+    (Cases_on `expr_type e` >>
+     gvs[is_numeric_type_def, is_int_type_def, is_uint_type_def] >>
+     rename1 `BaseT b` >> Cases_on `b` >>
+     gvs[is_numeric_type_def, is_int_type_def, is_uint_type_def, type_bits_def,
+         is_word_type_def, well_formed_type_def, evaluate_type_def,
+         well_typed_expr_def, well_typed_builtin_app_def]) >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    fs[builtin_args_length_ok_def, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
+  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx (expr_type e) e es` by
+    (irule (iffLR bodyFullPostsModsTheory.expr_sim_full_mods_widened) >>
+     irule (cj 1 bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations) >>
+     qexistsl [`env`, `exps`, `mods`, `cenv.ce_module`, `tops`] >> simp[]) >>
+  conj_asm1_tac
+  >- suspend "operand" >>
+  first_x_assum (irule o SPEC_ALL) >>
+  simp[vyperASTTheory.expr_type_def, compile_neg_stack] >>
+  metis_tac[eval_expr_builtin_value]
 QED
+
+Resume word_neg_sim_full[operand]:
+  rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  drule lower_value_neg >> strip_tac >>
+  rename1 `compile_neg x (expr_type e) s1 = (op,sb)` >>
+  Cases_on `lower_value compile_expr (gas_shadow_env T cenv)
+              (expr_type e) (gas_shadow_expr e) shadow_sa` >>
+  rename1 `lower_value _ _ _ _ shadow_sa = (shadow_x,shadow_s1)` >>
+  `gas_shadow_compiles (lower_value compile_expr cenv (expr_type e) e)
+     (lower_value compile_expr (gas_shadow_env T cenv)
+       (expr_type e) (gas_shadow_expr e))` by
+    irule gas_shadow_stmt_lower_value_env >>
+  `shadow_x = x /\ gas_shadow_state s1 shadow_s1` by
+    (qpat_x_assum `gas_shadow_compiles _ _`
+       (mp_tac o REWRITE_RULE [gasShadowStateTheory.gas_shadow_compiles_def]) >>
+     disch_then (qspecl_then [`sa`, `shadow_sa`] mp_tac) >> simp[]) >>
+  drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_lower_value_word_shape >>
+  strip_tac >>
+  `cs_extends s1 sb /\ s1.cs_next_var <= sb.cs_next_var` by
+    (qpat_assum `compile_neg _ _ _ = _`
+       (mp_then Any mp_tac straight_fresh_cs_extends) >>
+     simp[CONV_RULE (DEPTH_CONV ETA_CONV) straight_fresh_neg]) >>
+  `fn_has_code sa s1 func /\ fn_has_code s1 sb func` by
+    metis_tac[fragExecTheory.fn_has_code_split] >>
+  `fn_has_code shadow_sa shadow_s1 shadow_func` by
+    (qpat_assum `lower_value _ _ _ (gas_shadow_expr (Builtin _ Neg _)) _ = _`
+       (mp_tac o SIMP_RULE (srw_ss()) [gasShadowTheory.gas_shadow_expr_def,
+          gasShadowTheory.gas_shadow_builtin_def]) >>
+     disch_then (mp_then Any mp_tac lower_value_neg) >> strip_tac >>
+     gvs[] >>
+     qpat_assum `compile_neg _ _ _ = (_,shadow_sb)`
+       (mp_then Any mp_tac straight_fresh_cs_extends) >>
+     simp[CONV_RULE (DEPTH_CONV ETA_CONV) straight_fresh_neg] >>
+     strip_tac >>
+     qpat_assum `lower_value _ _ _ (gas_shadow_expr e) shadow_sa = _`
+       (mp_then Any strip_assume_tac (cj 2 exprLoweringPropsTheory.compile_expr_grows)) >>
+     irule (cj 1 fragExecTheory.fn_has_code_split) >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexists_tac `shadow_sb` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
+    (irule unop_operand_admissible >>
+     qexistsl [`expr_type e`, `Neg`] >>
+     simp[builtin_args_length_ok_def, vyperInterpreterTheory.precompile_builtin_def,
+          vyperContextTheory.is_self_codesize_def]) >>
+  qpat_x_assum `expr_sim_full _ _ _ _ e _`
+    (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `shadow_s1`,
+                           `x`, `s0`, `G0`, `tn0`] mp_tac) >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> disch_tac >>
+  suspend "bind"
+QED
+
+Resume word_neg_sim_full[bind]:
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  rewrite_tac[Q.INST [`bi` |-> `Neg`] eval_expr_unop_action |> SIMP_RULE (srw_ss()) []] >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
+  BETA_TAC >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
+  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
+          vyperStorageTraceTheory.evaluate_storage_trace_frame,
+          vyperStorageTraceTheory.storage_trace_frame_read_result]
+  >~ [`storage_trace_frame _`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_def, unop_result_def] >>
+  qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted` >>
+  reverse conj_tac
+  >- (qunabbrev_tac `childR` >>
+      irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      first_assum (irule_at Any) >> simp[exprSimDefsTheory.expr_exit_def] >>
+      rpt strip_tac >> Cases_on `res` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
+  rpt gen_tac >> strip_tac >> disj1_tac >> BETA_TAC >>
+  `post_value_type cenv (Builtin (expr_type e) Neg [e]) =
+     expr_type (Builtin (expr_type e) Neg [e])` by
+    (irule loweringPostsTheory.post_value_type_word >> simp[vyperASTTheory.expr_type_def]) >>
+  qpat_assum `post_value_type _ (Builtin _ Neg [_]) = _` (rewrite_tac o single) >>
+  qunabbrev_tac `childR` >>
+  irule word_neg_continuation_full >>
+  simp[Abbr `childQ`, NoAsms] >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- (qexists_tac `marks` >> first_assum ACCEPT_TAC)
+  >- (qpat_x_assum `is_numeric_type (expr_type e)` mp_tac >>
+      simp[is_numeric_type_def, is_uint_type_def])
+  >- (qexistsl_tac [`s1`, `x`] >> simp[] >> rpt strip_tac >>
+      qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+        (qspec_then `H` mp_tac) >>
+      simp[loweringPostsTheory.post_value_type_word] >> metis_tac[]) >>
+  qexistsl_tac [`env`, `mods`] >> simp[]
+QED
+
+Finalise word_neg_sim_full

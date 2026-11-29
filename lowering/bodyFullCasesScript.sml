@@ -459,23 +459,23 @@ Proof
 QED
 
 (* Joint MakeArray execution and result ownership. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt strip_tac >> gvs[] >>
-  ONCE_REWRITE_TAC [body_expr_full_ok_def] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> irule make_array_builtin_sim_full >>
-      metis_tac[]) >>
-  simp[]
-QED
-*)
 Theorem make_array_expr_full_ok:
   !cx ty bt es.
     (?t n. bt = MakeArray t n) /\
     (builtin_args_length_ok bt (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
     body_expr_full_ok_mods mods exps cx (Builtin ty bt es)
 Proof
-  cheat
+  rpt strip_tac >> gvs[] >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all_then (fn th => rewrite_tac[th])
+    bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  irule make_array_builtin_sim_full >>
+  metis_tac[]
 QED
 
 (* Admitted: the joint twin of bodyPtrWordBuiltins's word_builtin_expr_ptr_ok. *)
@@ -930,17 +930,20 @@ QED
 
 (* The joint twin of body_raise_reason_case_ptr_at (bodyPtrExitCases),
    by its fragment in bodyFullRaiseReason. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt strip_tac >> rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >> rpt strip_tac >>
-  irule compile_raise_reason_frag_full >> metis_tac[]
-QED
-*)
 Theorem body_raise_reason_case_full:
   !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Raise (RaiseReason e))
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+              bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  irule compile_raise_reason_frag_full >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* The joint twin of body_raise_unreachable_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
