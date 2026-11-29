@@ -7431,28 +7431,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> rw[body_stmt_full_ok_def] >>
-  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
-  rename1 `type_place_target env t = SOME (Type (ArrayT elem (Dynamic lim)))` >>
-  Cases_on `t` >> gvs[]
-  >- (
-    rename1 `supported_stmt _ _ (Append (SubscriptTarget b e2) e)` >>
-    qspecl_then [`cx`,`b`,`e2`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-        `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-        `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-      body_append_nested_subscript_frag_full >>
-    simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  rename1 `supported_stmt _ _ (Append (AttributeTarget b fld) e)` >>
-  qspecl_then [`cx`,`b`,`fld`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
-      `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,
-      `lctx`,`RetQ`,`es`,`elem`,`lim`] mp_tac
-    body_append_nested_attribute_frag_full >>
-  simp[] >> disch_then irule >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_append_nested_full:
   !cx t e.
     (!id. t <> NameTarget id) /\ (!nid. t <> TopLevelNameTarget nid) /\
@@ -7461,7 +7439,18 @@ Theorem body_append_nested_full:
     body_base_target_full_ok_mods mods exps cx t ==>
     body_stmt_full_ok_mods mods exps cx (Append t e)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
+  Cases_on `t` >> gvs[] >>
+  irule body_append_nested_frag_full >>
+  qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
+  qpat_assum `type_place_target _ _ = SOME (Type (ArrayT _ (Dynamic _)))` (irule_at Any) >>
+  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+  qexistsl_tac [`mods`, `exps`] >>
+  gvs[bodyInvSplitTheory.module_body_inv_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
