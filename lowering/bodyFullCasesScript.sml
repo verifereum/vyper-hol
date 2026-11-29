@@ -592,43 +592,6 @@ Proof
 QED
 
 (* A builtin, split by family as body_builtin_case_ptr does. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  Cases_on `bt = Env MsgGas` >- simp[body_msg_gas_full_case] >>
-  reverse (Cases_on `code_slice_source bt es`)
-  >- (rename1 `code_slice_source bt es = SOME src` >>
-      Cases_on `src` >> gvs[code_slice_source_SOME] >>
-      irule bytestring_builtin_expr_full_ok >>
-      gvs[code_slice_source_def, type_check_def, assert_def,
-          builtin_args_length_ok_def] >> metis_tac[]) >>
-  `builtin_args_length_ok bt (LENGTH es) /\ bt <> Len ==>
-   body_exprs_full_ok cx es` by
-    metis_tac[type_check_def, assert_def] >>
-  Cases_on `bt = NamedConst`
-  >- (gvs[] >> irule unary_builtin_expr_full_ok >>
-      gvs[builtin_args_length_ok_def, named_const_expr_full_ok]) >>
-  Cases_on `?is_and n. bt = BoolChain is_and n`
-  >- (gvs[] >> irule unary_builtin_expr_full_ok >>
-      gvs[builtin_args_length_ok_def] >> rpt strip_tac >>
-      irule bool_chain_expr_full_ok >>
-      irule body_expr_full_ok_bool_chain_operands >> simp[]) >>
-  Cases_on `bt = Len \/ bt = CalldataLen \/ (?i. bt = Env i) \/ (?i. bt = Acc i) \/
-             bt = BlockHash \/ bt = BlobHash \/ bt = MethodId`
-  >- (irule env_builtin_expr_full_ok >> rpt conj_tac >> gvs[] >>
-      metis_tac[]) >>
-  Cases_on `?bop. bt = Bop bop`
-  >- (gvs[] >> Cases_on `bop = In \/ bop = NotIn`
-      >- (irule bop_in_expr_full_ok >> gvs[]) >>
-      irule bop_expr_full_ok >> gvs[]) >>
-  Cases_on `bt` >> gvs[] >>
-  FIRST (map (fn th => irule th >> simp[] >> NO_TAC)
-    [make_array_expr_full_ok, word_builtin_expr_full_ok,
-     hash_builtin_expr_full_ok, bytestring_builtin_expr_full_ok,
-     precompile_builtin_expr_full_ok])
-QED
-*)
 Theorem body_builtin_case_full:
   !cx ty bt es.
     (!s'' x t v code_ty addr tail_s tail_vs t'.
@@ -655,7 +618,44 @@ Theorem body_builtin_case_full:
        body_expr_full_ok_mods mods exps cx (HD es)) ==>
     body_expr_full_ok_mods mods exps cx (Builtin ty bt es)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `bt = Env MsgGas` >- simp[body_msg_gas_full_case] >>
+  reverse (Cases_on `code_slice_source bt es`)
+  >- (rename1 `code_slice_source bt es = SOME src` >>
+      Cases_on `src` >> gvs[code_slice_source_SOME] >>
+      irule bytestring_builtin_expr_full_ok >>
+      gvs[code_slice_source_def, type_check_def, assert_def,
+          builtin_args_length_ok_def] >> metis_tac[]) >>
+  `builtin_args_length_ok bt (LENGTH es) /\ bt <> Len ==>
+   body_exprs_full_ok_mods mods exps cx es` by
+    metis_tac[type_check_def, assert_def] >>
+  Cases_on `bt = NamedConst`
+  >- (gvs[] >> irule unary_builtin_expr_full_ok >>
+      gvs[builtin_args_length_ok_def, named_const_expr_full_ok]) >>
+  Cases_on `?is_and n. bt = BoolChain is_and n`
+  >- (gvs[] >> irule unary_builtin_expr_full_ok >>
+      gvs[builtin_args_length_ok_def] >> rpt strip_tac >>
+      irule bool_chain_expr_full_ok >>
+      irule body_expr_full_ok_bool_chain_operands >> simp[]) >>
+  Cases_on `bt = Len \/ bt = CalldataLen \/ (?i. bt = Env i) \/ (?i. bt = Acc i) \/
+             bt = BlockHash \/ bt = BlobHash \/ bt = MethodId`
+  >- (irule env_builtin_expr_full_ok >> rpt conj_tac >> gvs[] >>
+      metis_tac[]) >>
+  Cases_on `?bop. bt = Bop bop`
+  >- (gvs[] >> Cases_on `bop = In \/ bop = NotIn`
+      >- (irule bop_in_expr_full_ok >> gvs[]) >>
+      irule bop_expr_full_ok >> gvs[]) >>
+  Cases_on `?t n. bt = MakeArray t n`
+  >- (irule make_array_expr_full_ok >> gvs[]) >>
+  Cases_on `bt = Not \/ bt = Neg \/ bt = Abs \/ (?d. bt = AsWeiValue d) \/
+             bt = Ceil \/ bt = Floor \/ bt = AddMod \/ bt = MulMod \/ bt = PowMod256`
+  >- (irule word_builtin_expr_full_ok >> rpt conj_tac >> gvs[]) >>
+  Cases_on `bt = Keccak256 \/ bt = Sha256`
+  >- (irule hash_builtin_expr_full_ok >> gvs[]) >>
+  Cases_on `(?n. bt = CalldataSlice n) \/ (?n. bt = Concat n) \/
+             (?n. bt = Slice n) \/ (?n. bt = Uint2Str n)`
+  >- (irule bytestring_builtin_expr_full_ok >> rpt conj_tac >> gvs[]) >>
+  Cases_on `bt` >> gvs[] >> irule precompile_builtin_expr_full_ok >> simp[]
 QED
 
 (* The joint twin of body_continue_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
