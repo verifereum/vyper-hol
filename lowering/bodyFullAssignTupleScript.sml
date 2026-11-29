@@ -6936,6 +6936,7 @@ Theorem tuple_immutable_head_target:
   expr_sim_inv_mods mods cenv cx env es /\
   target_indices_pre_mods mods cenv cx env bt /\ cx.in_deploy /\ immutable_root cx bt /\
   target_root bt = TopLevelNameTarget (msrc,id) /\ ~cx_const_name_mods mods (msrc,id) /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (msrc,id)) /\
   well_typed_target env bt ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
   call_evaluation_safe cx (int_calls_target bt) /\
   compile_get_target_ptr compile_expr cenv bt sa = (r,sb) /\
@@ -10618,6 +10619,9 @@ Theorem tuple_assign_exact_store_head_outcome:
   evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
   values_have_types tvs vs /\ val_wf (TupleTV tvs) (ArrayV (TupleV vs)) /\
   body_base_target_full_ok_mods mods exps cx bt /\
+  (!src id. target_root bt = TopLevelNameTarget (src,id) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))) /\
   (immutable_root cx bt /\ ~(?nsid. bt = TopLevelNameTarget nsid) ==>
     !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb msrc id path ty r obs name b cap p tvs.
       eval_target_place cx bt (src with gas_obs := obs) =
@@ -18047,6 +18051,29 @@ Resume tuple_assign_widened_with_immutable_paths[immutable_head]:
   `IS_SOME (type_place_target env head)` by simp[] >>
   drule_all bodyFullTargetRootsTheory.typed_immutable_target_root >>
   disch_then (qx_choosel_then [`msrc`,`id`,`root_ty`] (map_every assume_tac o CONJUNCTS)) >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (msrc,id))` by
+    (`MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef (msrc,id)))
+          (vyperSubscriptOverlap$accesses_target head)` by
+       (qpat_x_assum `target_root head = TopLevelNameTarget (msrc,id)` mp_tac >>
+        qid_spec_tac `head` >>
+        ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+        rw[target_root_def, vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+     `MEM (BaseTarget head) gs` by
+       (qpat_assum `EL i gs = BaseTarget head` (SUBST1_TAC o SYM) >>
+        simp[listTheory.EL_MEM]) >>
+     `!ts. MEM (BaseTarget head) ts ==>
+       MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef (msrc,id)))
+           (vyperSubscriptOverlap$accesses_atargets ts)` by
+       (qpat_assum `MEM _ (vyperSubscriptOverlap$accesses_target head)` mp_tac >>
+        POP_ASSUM_LIST kall_tac >> strip_tac >>
+        Induct >> simp[vyperSubscriptOverlapTheory.accesses_atarget_def] >>
+        metis_tac[vyperSubscriptOverlapTheory.accesses_atarget_def]) >>
+     qpat_assum `!ts. MEM (BaseTarget head) ts ==> _`
+       (qspec_then `gs` (drule_then assume_tac)) >>
+     qpat_assum `!key. MEM _ (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\ _ ==> _`
+       (qspec_then `(msrc,id)` mp_tac) >>
+     simp[vyperSubscriptOverlapTheory.accesses_stmt_def,
+          vyperSubscriptOverlapTheory.accesses_atarget_def]) >>
   drule_all tuple_immutable_head_target >> disch_then (qspec_then `PG` assume_tac) >>
   simp_tac bool_ss [Abbr `stmtR`] >>
   irule tupleWidenedStoreBindTheory.tuple_target_write_bind_mods >>
