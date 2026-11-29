@@ -509,29 +509,6 @@ QED
 Finalise compile_for_nonslot_array_frag_full
 
 (* Bind the two array-loop implementations at the same expression cut. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (For id typ (Array e) n loop_body))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
-  `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_then strip_assume_tac type_stmt_for_projection >>
-     drule_then strip_assume_tac supported_stmt_for_projection >>
-     `?bd. expr_type e = ArrayT typ bd` by
-       (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >>
-        simp[]) >>
-     irule nonslot_iterator_expr_pre >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`bd`,`ctx`,`id`,`loop_body`,`n`,`tops`,`typ`] >> simp[]) >>
-  irule for_array_prepared_expr_cut_frag_full >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem for_array_expr_cut_frag_full:
   !cx id typ e n loop_body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -615,5 +592,23 @@ Theorem for_array_expr_cut_frag_full:
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
     (eval_stmt cx (For id typ (Array e) n loop_body)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (For id typ (Array e) n loop_body))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+     metis_tac[]) >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (drule_then strip_assume_tac type_stmt_for_projection >>
+     drule_then strip_assume_tac supported_stmt_for_projection >>
+     `?bd. expr_type e = ArrayT typ bd` by
+       (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >>
+        simp[]) >>
+     irule nonslot_iterator_expr_pre >>
+     conj_tac >- (qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl [`bd`,`id`,`loop_body`,`n`,`tops`,`typ`] >> simp[]) >>
+  irule for_array_prepared_expr_cut_frag_full >>
+  qexistsl [`env`,`env'`,`exps`,`mods`,`tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
