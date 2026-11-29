@@ -9,17 +9,12 @@ Proof
   REFL_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  PURE_REWRITE_TAC[body_base_target_full_ok_def] >> REFL_TAC
-QED
-*)
 Theorem body_base_target_full_ok_subscript_projection:
   body_base_target_full_ok_mods mods exps cx (SubscriptTarget t e) =
     (body_base_target_full_ok_mods mods exps cx t /\
      ((?s pv s1. eval_base_place cx t s = (INL pv, s1)) ==>
       body_expr_full_ok_mods mods exps cx e))
 Proof
-  cheat
+  PURE_ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
+  REFL_TAC
 QED
