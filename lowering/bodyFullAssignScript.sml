@@ -244,7 +244,7 @@ Ancestors augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytes
   placeStoreStorage
   fragGasOriginPtrLoop
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
 Libs
   monadsyntax
 
@@ -2361,58 +2361,6 @@ Proof
 QED
 
 (* A word field of a storage struct. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> PairCases_on `nsid` >>
-  rename1 `supported_storage_field_write tops (src,id) fld` >>
-  `well_typed_expr env e /\ expr_type e = fty` by
-    (gvs[type_stmt_def, atarget_accepts_def] >> metis_tac[type_widens_to_word]) >>
-  `src = NONE` by metis_tac[body_inv_toplevel_target_main,
-    type_place_target_AttributeTarget, optionTheory.IS_SOME_EXISTS] >>
-  `src = NONE /\ find_var_decl_by_name id tops <> NONE /\
-   ?vis mut sid slot. MEM (VariableDecl vis mut id (StructT sid) slot) tops` by
-    (drule_all supported_storage_field_write_decl >> simp[]) >>
-  gvs[] >>
-  drule_then strip_assume_tac body_inv_main_support >>
-  drule_then assume_tac body_inv_contract >>
-  `ALOOKUP [((NONE:num option),tops)] NONE = SOME tops` by
-    simp[alistTheory.ALOOKUP_def] >>
-  `cenv.ce_hashmap_info (NONE,id) = NONE /\
-   cenv.ce_module_var_type (NONE,id) = SOME (StructT sid)` by
-    drule_all_then (fn th => simp[th]) contract_inv_variable_metadata >>
-  `env_consistent env cx es` by fs[expr_sim_inv_def] >>
-  gvs[type_place_target_AttributeTarget, type_place_target_TopLevelNameTarget]
-  >- (`?ts. get_module_code cx NONE = SOME ts /\
-              find_var_decl_by_name id ts = NONE` by
-        (fs[env_consistent_def, env_context_consistent_def] >>
-         first_x_assum drule >> strip_tac >>
-         metis_tac[optionTheory.SOME_11]) >>
-      metis_tac[optionTheory.SOME_11]) >>
-  drule_all env_consistent_toplevel_storage_static >> strip_tac >>
-  `ts = tops` by metis_tac[optionTheory.SOME_11] >>
-  qpat_x_assum `ts = tops` SUBST_ALL_TAC >>
-  `ALOOKUP [((NONE:num option),tops)] NONE = SOME tops` by
-    simp[alistTheory.ALOOKUP_def] >>
-  drule_all_then strip_assume_tac body_inv_storage_var_types_mods >> gvs[] >>
-  `env.type_defs = get_tenv cx` by
-    fs[env_consistent_def, env_context_consistent_def] >>
-  `?fsz. ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-              fld = SOME (expr_type e,fsz)` by
-    metis_tac[attribute_type_struct_field] >>
-  `expr_body_pre cenv cx env e es` by
-    drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    (drule body_assign_expr_vv_full >>
-     disch_then (qspecl_then [`DF`, `lo`, `d`, `PG`, `tops`, `ctx`,
-       `shadow_ctx`, `func`, `shadow_func`, `cenv`, `env`, `expr_type e`, `es`]
-       mp_tac) >> simp[]) >>
-  qpat_x_assum `IS_SOME (lookup_var_slot_from_layout _ _ _ _)`
-    (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
-  irule compile_assign_attr_storage_full >> simp[] >> metis_tac[]
-QED
-*)
 Theorem body_assign_attr_storage_full:
   !cx nsid fld fty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' pv t' s'3' v t''.
@@ -2455,7 +2403,39 @@ Theorem body_assign_attr_storage_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)))
       (eval_stmt cx (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> PairCases_on `nsid` >> gvs[] >>
+  rename1 `get_module_code cx src = SOME ts` >>
+  rename1 `find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id)` >>
+  `well_typed_expr env e /\ expr_type e = fty` by
+    (gvs[type_stmt_def, atarget_accepts_def] >> metis_tac[type_widens_to_word]) >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  `ALOOKUP mods src = SOME ts` by
+    (drule_then (qspec_then `src` assume_tac) contract_inv_module_codes >> metis_tac[]) >>
+  drule_all_then strip_assume_tac body_inv_storage_var_types_mods >>
+  qpat_x_assum `type_place_target _ (AttributeTarget _ _) = _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [type_place_target_AttributeTarget]) >>
+  gvs[type_place_target_TopLevelNameTarget] >>
+  drule_all env_consistent_toplevel_storage_static >> strip_tac >> gvs[] >>
+  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
+    (qpat_x_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >> simp[expr_sim_inv_mods_def]) >>
+  `env.type_defs = get_tenv cx` by fs[env_consistent_def, env_context_consistent_def] >>
+  `attribute_type (get_tenv cx) (StructT sid) fld = SOME (expr_type e)` by
+    (qpat_assum `env.type_defs = get_tenv cx` (rewrite_tac o single o SYM) >>
+     first_assum ACCEPT_TAC) >>
+  drule_all attribute_type_struct_field_consistent >> strip_tac >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (`cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
+     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     disch_then (fn th => simp[GSYM th]) >>
+     qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     first_x_assum (qspecl_then [`DF`, `lo`, `d`, `PG`, `cenv.ce_module`,
+       `tops`, `ctx`, `shadow_ctx`, `func`, `shadow_func`, `cenv`, `env`, `expr_type e`, `es`] mp_tac) >>
+     simp[]) >>
+  irule compile_assign_attr_storage_full >> simp[] >> metis_tac[]
 QED
 
 (* Assignment to a word field of a memory struct local. *)
