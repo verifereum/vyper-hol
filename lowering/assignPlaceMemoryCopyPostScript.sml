@@ -5,7 +5,7 @@ Ancestors
   bodyPtrMakeArrayCopyStateFrame bodyPtrBytestringBuiltinsCalldataReserved
   vyperTypeStatePreservation vyperTypeValues vyperPlaceFrames
   loweringPosts loweringStateRelDefs exprSimProps compileEnv venomState words
-  emptyPlaceMemoryPost bodyPtrDefs finite_map
+  emptyPlaceMemoryPost bodyPtrDefs ptrDiscipline arithmetic
 
 (* A memory copy needs the reached scope-entry typing, independent of the
    source-module layout used to establish it. *)
@@ -76,7 +76,7 @@ QED
 
 Finalise memory_place_copy_state_well_typed
 
-Theorem body_assign_memory_place_store_typed_post:
+Theorem memory_place_copy_post_well_typed:
   typed_copy_effect ctx func sa sb s t (w2n dw) (type_memory_size dtv) /\
   stmt_state_rel H ctx func cenv cx ee s /\
   ghost_inv_at D lo d cenv cx ee G tn s /\
@@ -106,19 +106,25 @@ Theorem body_assign_memory_place_store_typed_post:
       off+sz <= a \/ a+len <= off) /\
     off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `val_in_memory dtv v (w2n dw) t.vs_memory` by
-    (first_x_assum irule >> simp[mem_agree_outside_def]) >>
-  conj_tac >- (drule_all_then ACCEPT_TAC memory_place_copy_state_well_typed) >>
-  conj_tac >- (drule_all_then ACCEPT_TAC memory_place_copy_ghost_post) >>
-  drule_all memory_place_live_region >> strip_tac >>
+  strip_tac >> conj_tac
+  >- (`val_in_memory dtv v (w2n dw) t.vs_memory` by
+        (first_x_assum irule >> simp[mem_agree_outside_def]) >>
+      irule memory_place_copy_state_well_typed >> metis_tac[]) >>
   conj_tac
-  >- (irule alloca_frame_of_mem_frame >> simp[] >>
-      conj_tac >- metis_tac[typed_copy_effect_lookup] >>
+  >- (irule memory_place_copy_ghost_post >>
+      goal_assum (drule_at (Pat `typed_copy_effect _ _ _ _ _ _ _ _`)) >>
+      goal_assum (drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`)) >>
+      goal_assum (drule_at (Pat `write_place _ _ _ _ = _`)) >>
+      goal_assum (drule_at (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)) >>
+      goal_assum (drule_at (Pat `place_ptr_rel _ _ _ _ _ _ _`)) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_all memory_place_live_region >> strip_tac >> conj_tac
+  >- (irule alloca_frame_of_mem_frame >>
+      simp[] >> conj_tac >- metis_tac[typed_copy_effect_lookup] >>
       reverse conj_tac
       >- (conj_tac >- metis_tac[write_place_scopes_dom] >> metis_tac[]) >>
-      rpt gen_tac >> strip_tac >> irule typed_copy_effect_bytes >>
-      goal_assum (drule_at Any) >>
+      rpt gen_tac >> strip_tac >>
+      irule typed_copy_effect_bytes >> goal_assum (drule_at Any) >>
       qpat_x_assum `!n b sz'. local_region _ _ _ _ _ _ ==> _` drule >>
       simp[] >> decide_tac) >>
   rpt strip_tac >>

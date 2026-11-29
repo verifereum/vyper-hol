@@ -3709,7 +3709,7 @@ Resume append_nested_memory_cont_full[post]:
     `ee` |-> `mid`, `v` |-> `arr`, `D` |-> `DF H`,
     `dty` |-> `ArrayT elem (Dynamic cap)`, `dtv` |-> `ArrayTV tv (Dynamic cap)`]
     (INST_TYPE [alpha |-> ``:256``]
-      assignPlaceMemoryCopyPostTheory.body_assign_memory_place_store_typed_post)) >>
+      assignPlaceMemoryCopyPostTheory.memory_place_copy_post_well_typed)) >>
   (impl_tac >- (simp[valueEncodingTheory.type_memory_size_def,
      GSYM markerTheory.Abbrev_def] >> metis_tac[])) >>
   strip_tac >> suspend "finish"
@@ -4635,25 +4635,6 @@ Proof
   rpt (pairarg_tac >> simp[])
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_type e = elem` by metis_tac[compileEnvTheory.type_widens_to_word] >>
-  `is_word_type (expr_type e)` by simp[] >>
-  `post_value_type cenv e = expr_type e` by metis_tac[loweringPostsTheory.post_value_type_word] >>
-  `value_has_type tv v` by
-    (drule_all (SRULE [SF ETA_ss] exprSimSourceTheory.expr_body_pre_word_type_result) >>
-     simp[] >> metis_tac[]) >>
-  `eval_operand vop s = SOME (typed_val_to_w256 tv v)` by
-    metis_tac[exprSimPrecompilesTheory.expr_post_typed_stack_operand] >>
-  `(!x. vop = Var x ==> not_fresh_at sb x)` by
-    drule_all_then strip_assume_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape >>
-  simp[] >> metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
-    entryDecodeStaticPropsTheory.word_type_memory_size,exprSimUnwrapTheory.word_type_slot_size,
-    bodyPtrDefsTheory.ptr_val_ok_def]
-QED
-*)
 Theorem append_nested_word_input[local]:
   expr_body_pre_mods mods cenv cx env e es /\
   bind (eval_expr cx e) (read_result cx) es = (INL v,ee) /\
@@ -4666,7 +4647,22 @@ Theorem append_nested_word_input[local]:
   type_slot_size tv = 1 /\ eval_operand vop s = SOME (typed_val_to_w256 tv v) /\
   op_taint tn vop = {} /\ (!x. vop = Var x ==> not_fresh_at sb x)
 Proof
-  cheat
+  strip_tac >>
+  `expr_type e = elem` by metis_tac[compileEnvTheory.type_widens_to_word] >>
+  `is_word_type (expr_type e)` by simp[] >>
+  `env.type_defs = get_tenv cx` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+     disch_then (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
+     metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv]) >>
+  `value_has_type tv v` by
+    (drule_all (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+     simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+  `eval_operand vop s = SOME (typed_val_to_w256 tv v)` by
+    metis_tac[exprSimPrecompilesTheory.expr_post_typed_stack_operand] >>
+  drule_all_then strip_assume_tac bodyAppendLocalSourceTheory.expr_body_pre_mods_lower_value_word_shape >>
+  fs[bodyPtrDefsTheory.ptr_val_ok_def] >>
+  metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
+    entryDecodeStaticPropsTheory.word_type_memory_size, exprSimUnwrapTheory.word_type_slot_size]
 QED
 
 Theorem append_rhs_scope_facts_mods[local]:
