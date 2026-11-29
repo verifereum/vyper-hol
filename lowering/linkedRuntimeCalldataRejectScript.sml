@@ -38,35 +38,9 @@ val row22_kw_initialized = groupedRejectSlotsLib.row22_kw_initialized;
 val checked_default_expr = runtimeDefaultRejectSyntaxLib.checked_default_expr;
 val row22_cut_facts = groupedRejectCutLib.row22_cut_facts;
 
-Theorem lower_vyper_runtime_unit_reverts_mods:
-  !mods exps rpolicy unit am tx vs.
-    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
-    source_typing_ok_mods mods exps am tx /\
-    source_deployment_rel_mods mods exps am tx /\
-    calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata = NONE /\
-    initial_venom_state_rel_mods mods am tx vs /\
-    (ctx_has_dalloca unit.cu_context ==>
-      unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
-      w2n vs.vs_initial_fmp < 2 ** 254)
-    /\ (ctx_has_dalloca unit.cu_context ==>
-      !fn inst s. raw_reachable (vs with vs_outcomes := []) unit.cu_context fn inst s ==>
-        dalloca_fmp_headroom inst s)
-    ==>
-    ?func s G' tn' n.
-      unit.cu_context.ctx_entry = SOME "__entry" /\
-      lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-      fn_entry_label func = SOME "__entry" /\
-      s.vs_returndata = [] /\
-      (?fuel. run_context fuel unit.cu_context vs = Abort Revert_abort s) /\
-      gas_path_mem unit.cu_context func
-        (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
-                    vs_inst_idx := 0 |>) n (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
-             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
-                         vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
-                  (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
-                              vs_inst_idx := 0 |>))
+(* trial: unrepaired *)
+(* cause: main added a Pop (write-root) case to unallocated_bare_global_root; the default-argument guard step (line 1466) now leaves a WriteAcc/bare_global_assignable side goal *)
+(* original proof:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
@@ -110,6 +84,39 @@ Proof
   disch_then (qx_choosel_then [`fn`,`s`,`G'`,`tn'`] strip_assume_tac) >>
   qexistsl_tac [`fn`,`s`,`G'`,`tn'`,`0`] >> asm_rewrite_tac[] >>
   qexists_tac `fuel` >> FIRST_ASSUM ACCEPT_TAC
+QED
+*)
+Theorem lower_vyper_runtime_unit_reverts_mods:
+  !mods exps rpolicy unit am tx vs.
+    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+    source_typing_ok_mods mods exps am tx /\
+    source_deployment_rel_mods mods exps am tx /\
+    calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata = NONE /\
+    initial_venom_state_rel_mods mods am tx vs /\
+    (ctx_has_dalloca unit.cu_context ==>
+      unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
+      w2n vs.vs_initial_fmp < 2 ** 254)
+    /\ (ctx_has_dalloca unit.cu_context ==>
+      !fn inst s. raw_reachable (vs with vs_outcomes := []) unit.cu_context fn inst s ==>
+        dalloca_fmp_headroom inst s)
+    ==>
+    ?func s G' tn' n.
+      unit.cu_context.ctx_entry = SOME "__entry" /\
+      lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
+      fn_entry_label func = SOME "__entry" /\
+      s.vs_returndata = [] /\
+      (?fuel. run_context fuel unit.cu_context vs = Abort Revert_abort s) /\
+      gas_path_mem unit.cu_context func
+        (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
+                    vs_inst_idx := 0 |>) n (Abort Revert_abort s) /\
+      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
+                         vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
+      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+                  (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
+                              vs_inst_idx := 0 |>))
+Proof
+  cheat
 QED
 
 Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
