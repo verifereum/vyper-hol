@@ -17,6 +17,11 @@ End
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
   strip_tac >>
+  `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e)` by
+    (drule_then strip_assume_tac exprBodyPrePropsTheory.expr_body_pre_static_facts >>
+     drule_then assume_tac bodySingletonAllocationGuardsTheory.expr_sim_inv_unallocated_root_const >>
+     metis_tac[cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono]) >>
   `post_value_type cenv e = TupleT tys` by
     metis_tac[post_value_type_lowered] >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`

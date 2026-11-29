@@ -75,9 +75,9 @@ QED
 *)
 Theorem augassign_immutable_entry_certificate:
   contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods src tops cenv cx /\ cx.in_deploy /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\ cx.in_deploy /\
   expr_sim_inv_mods mods cenv cx env es0 /\ call_evaluation_safe cx [] /\
-  supported_immutable_type tops (NONE,id) = SOME ity /\
+  ALOOKUP mods src = SOME ts /\ supported_immutable_type ts (NONE,id) = SOME ity /\
   type_stmt env ret_ty
     (AugAssign ty (TopLevelNameTarget (src,id)) bop e) = SOME env' /\
   stmt_exprs_ok cenv (AugAssign ty (TopLevelNameTarget (src,id)) bop e) /\
@@ -86,16 +86,16 @@ Theorem augassign_immutable_entry_certificate:
   (!H. valid_horizon cx st0 H es0.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es0 s0 /\
     ghost_inv_at (DF H) lo d cenv cx es0 G0 tn0 s0) /\
-  src = cenv.ce_module /\ cenv.ce_is_ctor /\
+  cenv.ce_is_ctor /\
   FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
   ALOOKUP es0.immutables cx.txn.target = SOME imms /\
   FLOOKUP (get_source_immutables src imms) id = SOME (ptv,cur) /\
   evaluate_type (get_tenv cx) ty = SOME ptv /\ is_word_type ty
   ==>
-  get_module_code cx src = SOME tops /\ off + 32 <= lo /\ lo < dimword (:256) /\
+  get_module_code cx src = SOME ts /\ off + 32 <= lo /\ lo < dimword (:256) /\
   ?pre post vis slot.
-    tops = pre ++ VariableDecl vis Immutable id ty slot :: post /\
-    (if mods = [(NONE,tops)] then
+    ts = pre ++ VariableDecl vis Immutable id ty slot :: post /\
+    (if mods = [(NONE,ts)] then
        off = compute_immutables_len
          (get_struct_fields (make_struct_fields_map_mods mods)) pre
      else slot = SOME off) /\

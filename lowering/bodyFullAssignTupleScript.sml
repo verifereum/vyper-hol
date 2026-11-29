@@ -11598,6 +11598,8 @@ Theorem tuple_assign_exact_store_entry:
       (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
   (if is_memory_view e /\ vv_location vv = SOME LocMemory /\

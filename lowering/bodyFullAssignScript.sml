@@ -6811,6 +6811,7 @@ Finalise body_assign_snapshot_memory_alloc_joint[local]
 *)
 
 Theorem immutable_word_store_endpoint:
+  contract_inv mods exps ctx ce cx /\
   compile_assign_value ce (Lit (n2w off)) LocCode op T loc ity sty bytes su = ((),sb) /\
   fn_has_code su sb func /\ ~block_is_terminated sb /\
   ~s.vs_halted /\ s.vs_current_bb = su.cs_current_bb /\
@@ -7019,6 +7020,7 @@ Finalise immutable_word_store_endpoint
 *)
 
 Theorem body_assign_immutable_word_endpoint_run[local]:
+  contract_inv mods exps ctx ce cx /\
   compile_assign_value ce (Lit (n2w off)) LocCode op T loc ity sty bytes su = ((),sb) /\
   fn_has_code su sb func /\ ~block_is_terminated sb /\
   ~s.vs_halted /\ s.vs_current_bb = su.cs_current_bb /\

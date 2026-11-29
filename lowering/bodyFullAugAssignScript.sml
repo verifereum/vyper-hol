@@ -2177,6 +2177,9 @@ Resume body_augassign_other_full[immutable]:
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   `!H. dead_lo_ok_mods H (DF H) lo cenv cx` by
     fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, bodyPtrDefsTheory.dead_lo_ok_def] >>
+  `ALOOKUP mods src = SOME tops /\ supported_immutable_type tops (NONE,id) = SOME ity` by
+    (`cenv.ce_module = NONE` by metis_tac[] >>
+     fs[bodyInvSplitTheory.module_body_inv_def] >> metis_tac[]) >>
   drule_all augassign_immutable_entry_certificate >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
