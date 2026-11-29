@@ -20,16 +20,22 @@ Ancestors exprLowering[qualified,ignore_grammar]
 (* The allocation check rejects writes to the root of a popped array
    before the index is evaluated.  Preserve the entry, including its
    popped history, rather than requiring the captured path to be live. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem subscript_pop_local_frame[local]:
+  expr_body_pre_mods mods cenv cx env (Subscript ty obj idx) es /\
+  eval_expr cx obj es = (INL (PlaceR (MemoryPlace id path)),mid) /\
+  is_ArrayT (expr_type obj) /\ base_from_pop obj /\
+  eval_expr cx idx (mid with gas_obs := gs) = (res,fin) ==>
+  lookup_scopes id fin.scopes = lookup_scopes id mid.scopes
 Proof
   strip_tac >>
-  `!mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
-     MEM (LocalRef id) (nonconstant_reads mods accs)` by
+  `~pop_subscript_overlap cenv.ce_modules obj idx` by
+    fs[expr_body_pre_mods_def, alloc_limits_expr_def] >>
+  `!ms accs. MEM (ReadAcc (LocalRef id)) accs ==>
+     MEM (LocalRef id) (nonconstant_reads ms accs)` by
     (recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
      rpt (CASE_TAC >> gvs[]) >> metis_tac[]) >>
   `MEM (LocalRef id)
-     (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules obj))` by
+       (nonconstant_reads cenv.ce_modules (expr_accesses cenv.ce_modules obj))` by
     (first_x_assum irule >> simp[expr_accesses_def] >>
      metis_tac[eval_expr_memory_access]) >>
   `~MEM (WriteAcc (LocalRef id)) (accesses_expr idx)` suffices_by
@@ -38,21 +44,10 @@ Proof
        (mp_then Any mp_tac eval_expr_unwritten_local) >>
      simp[]) >>
   strip_tac >>
-  `pop_subscript_overlap cenv.ce_modules obj idx` by
-    (simp[pop_subscript_overlap_def, any_written_MEM] >>
-     conj_tac >- (strip_tac >> gvs[]) >>
-     disj1_tac >> qexists `LocalRef id` >> simp[expr_accesses_def]) >>
-  gvs[expr_body_pre_def, alloc_limits_expr_def]
-QED
-*)
-Theorem subscript_pop_local_frame[local]:
-  expr_body_pre_mods mods cenv cx env (Subscript ty obj idx) es /\
-  eval_expr cx obj es = (INL (PlaceR (MemoryPlace id path)),mid) /\
-  is_ArrayT (expr_type obj) /\ base_from_pop obj /\
-  eval_expr cx idx (mid with gas_obs := gs) = (res,fin) ==>
-  lookup_scopes id fin.scopes = lookup_scopes id mid.scopes
-Proof
-  cheat
+  qpat_x_assum `~pop_subscript_overlap _ _ _` mp_tac >>
+  simp[pop_subscript_overlap_def, any_written_MEM] >>
+  conj_tac >- (strip_tac >> gvs[]) >>
+  disj1_tac >> qexists `LocalRef id` >> simp[expr_accesses_def]
 QED
 
 Theorem captured_place_window[local]:
