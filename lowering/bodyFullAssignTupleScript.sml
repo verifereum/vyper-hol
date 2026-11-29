@@ -3311,6 +3311,7 @@ Proof
 QED
 *)
 Theorem tuple_immutable_word_stmt_post[local]:
+  contract_inv mods exps ctx ce cx /\
   stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
   immutable_section_layout_mods ce.ce_modules ce /\
   expr_sim_inv_mods mods ce cx env ee /\ local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
@@ -6160,6 +6161,7 @@ Theorem body_assign_tuple_immutable_head_joint[local]:
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env st /\
   cx.in_deploy /\ ALOOKUP mods src = SOME ts /\
   supported_immutable_type ts (NONE,id) = SOME dty /\
+  IS_SOME (FLOOKUP ce.ce_module_vars (src,id)) /\
   ~cx_const_name_mods mods (src,id) /\
   assignable_type (get_tenv cx) sty /\ type_widens_to (get_tenv cx) sty dty /\
   evaluate_type (get_tenv cx) sty = SOME stv /\ value_has_type stv vi /\
@@ -7456,6 +7458,31 @@ Proof
   simp[targetPlaceSimDefsTheory.target_res_ok_def,targetPlaceSimCasesTheory.target_place_res_ok_def]
 QED
 
+Triviality tuple_global_write_allocated:
+  MEM (BaseTarget (TopLevelNameTarget key)) gs /\
+  IS_SOME (FLOOKUP env.bare_global_assignable key) /\
+  (!k. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef k))
+            (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+       IS_SOME (FLOOKUP env.bare_global_assignable k) ==>
+       IS_SOME (FLOOKUP cenv.ce_module_vars k)) ==>
+  IS_SOME (FLOOKUP cenv.ce_module_vars key)
+Proof
+  strip_tac >>
+  `!ts. MEM (BaseTarget (TopLevelNameTarget key)) ts ==>
+    MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+        (vyperSubscriptOverlap$accesses_atargets ts)` by
+    (Induct >> simp[vyperSubscriptOverlapTheory.accesses_atarget_def] >>
+     rpt strip_tac >>
+     gvs[vyperSubscriptOverlapTheory.accesses_atarget_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def] >> metis_tac[]) >>
+  qpat_assum `!ts. MEM (BaseTarget _) ts ==> _`
+    (qspec_then `gs` (drule_then assume_tac)) >>
+  qpat_assum `!k. MEM _ (vyperSubscriptOverlap$accesses_stmt _) /\ _ ==> _`
+    (qspec_then `key` mp_tac) >>
+  simp[vyperSubscriptOverlapTheory.accesses_stmt_def,
+       vyperSubscriptOverlapTheory.accesses_atarget_def]
+QED
+
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
 Proof
@@ -7629,6 +7656,10 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assign (TupleTarget gs) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -7811,6 +7842,14 @@ Proof
            simp[] >> metis_tac[]) >>
        strip_tac >> gvs[])) >>>
   HEADGOAL (qpat_x_assum `dty = sty` SUBST_ALL_TAC) >>>
+  HEADGOAL (
+    `MEM (BaseTarget (TopLevelNameTarget (ns,id))) gs` by
+      (irule rich_listTheory.MEM_DROP_IMP >> qexists_tac `k` >>
+       qpat_assum `BaseTarget _ :: todo = DROP k gs`
+         (SUBST1_TAC o SYM) >> simp[]) >>
+    `IS_SOME (FLOOKUP cenv.ce_module_vars (ns,id))` by
+      (mp_tac (Q.INST [`gs` |-> `gs`, `e` |-> `e`, `env` |-> `env`]
+         tuple_global_write_allocated) >> simp[])) >>>
   HEADGOAL (
     `~cx_const_name cx (ns,id)` by
       (strip_tac >> drule_all bodySimTheory.body_inv_const_name_decl >> strip_tac >> gvs[]) >>
@@ -12872,6 +12911,10 @@ Theorem body_assign_tuple_other_full:
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assign (TupleTarget gs) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -14169,6 +14212,7 @@ Theorem tuple_widened_immutable_name_advance:
   immutable_root cx (TopLevelNameTarget (ns,id)) /\
   ALOOKUP mods ns = SOME ts /\
   supported_immutable_type ts (NONE,id) = SOME dty /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (ns,id)) /\
   well_typed_target env (TopLevelNameTarget (ns,id)) dty /\
   assignable_type (get_tenv cx) dty /\
   type_widens_to (get_tenv cx) (EL i tys) dty /\
@@ -14499,6 +14543,14 @@ Proof
      rpt (disch_then (map_every assume_tac o CONJUNCTS)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `LENGTH gs = LENGTH tys` by decide_tac >>
+  `IS_SOME (FLOOKUP cenv.ce_module_vars (ns,id))` by
+    (`IS_SOME (type_place_target env (TopLevelNameTarget (ns,id)))` by
+       fs[well_typed_target_def] >>
+     drule_all_then strip_assume_tac bodyFullTargetRootsTheory.typed_immutable_target_root >>
+     fs[target_root_def] >>
+     `MEM (BaseTarget (TopLevelNameTarget (ns,id))) gs` by metis_tac[EL_MEM] >>
+     mp_tac (Q.INST [`gs` |-> `gs`, `e` |-> `e`, `env` |-> `env`]
+       tuple_global_write_allocated) >> simp[]) >>
   drule_all tuple_widened_immutable_name_advance >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choosel_then [`wc`,`swc`,`ff`,`q`,`Gq`,`tq`] strip_assume_tac)) >>
@@ -14661,6 +14713,10 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assign (TupleTarget gs) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -18435,6 +18491,10 @@ Theorem body_assign_tuple_widened_full:
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assign (TupleTarget gs) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -18476,6 +18536,10 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
     stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (Assign (TupleTarget gs) e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\

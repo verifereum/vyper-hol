@@ -388,6 +388,10 @@ Theorem body_augassign_nested_immutable_full:
     stmt_exprs_ok cenv (AugAssign aty t bop e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AugAssign aty t bop e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty t bop e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
@@ -1332,6 +1336,10 @@ Theorem body_augassign_other_full:
     stmt_exprs_ok cenv (AugAssign aty t bop e) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
       (AugAssign aty t bop e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty t bop e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\

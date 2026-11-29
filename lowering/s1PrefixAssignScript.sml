@@ -1221,7 +1221,17 @@ Proof
     by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
     (qspec_then `storage_trace_horizon es.storage_trace` (drule_then strip_assume_tac)) >>
-  drule_all body_assign_toplevel_copy_entry >> strip_tac >> gnvs[] >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  `get_module_code cx NONE = SOME tops` by
+    metis_tac[bodyInvSplitTheory.contract_inv_module_code] >>
+  `cx_tops cx = tops` by simp[gasContextTheory.cx_tops_module] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    metis_tac[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  drule_all (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    body_assign_toplevel_copy_entry) >> strip_tac >> gnvs[] >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by metis_tac[body_expr_full_ok_simulations] >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
