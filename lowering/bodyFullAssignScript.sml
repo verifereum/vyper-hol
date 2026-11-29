@@ -15,6 +15,8 @@ Ancestors augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytes
   exprSimIfExpWidenedAggregate[qualified,ignore_grammar]
   bodyFullShadowBodyInv bodyFullIfExpReach bodyFullAssignImmutableEmpty
   immutableWordStorePath[qualified,ignore_grammar]
+  immutableRegionWriteProps[qualified,ignore_grammar]
+  immutableRegionDeadProps[qualified,ignore_grammar]
   bodyFullPreds bodySimFull bodyFullShared gasShadow bodySim exprSimHypsDefs supportedStmts
   compileEnv exprLowering stmtLowering vyperTypeSystem vyperContext
   vyperInterpreter vyperState vyperValue vyperAST list finite_map
@@ -5786,130 +5788,50 @@ Theorem body_assign_empty_immutable_ghost[local]:
   tf.t_imm = tn.t_imm /\ tf.t_mem SUBSET tn.t_mem /\
   (!i. off <= i /\ i < off+32 ==> i NOTIN tf.t_mem) ==>
   ghost_inv_at D lo d ce cx ee Gf tf q
-(* SCRATCH MEASUREMENT: singleton-only ghost proof invalidated by the
-   imported-module body invariant. *)
-Proof
-  cheat
-QED
-(* The original proof and its continuations are retained for later repair.
 Proof
   strip_tac >>
-  `ce.ce_modules = [(NONE,tops)]` by
-    metis_tac[body_inv_contract, contract_inv_cenv_modules] >>
-  `ce.ce_module = NONE /\ get_module_code cx NONE = SOME tops /\
-   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\
-   ce.ce_struct_fields = make_struct_fields_map tops` by
-    (drule_then strip_assume_tac body_inv_module_locations >>
-     drule_then strip_assume_tac body_inv_main_code >>
-     drule_then (assume_tac o SIMP_RULE (srw_ss()) [make_struct_fields_map_mods_singleton] o
-       MATCH_MP contract_inv_struct_fields) body_inv_contract >>
-     drule_then (assume_tac o MATCH_MP contract_inv_singleton_source_modules)
-       body_inv_contract >> simp[]) >>
-  `cx_tops cx = tops` by metis_tac[cx_tops_module] >>
-  `env_consistent env cx es` by fs[expr_sim_inv_def] >>
-  drule body_inv_immutable_section_layout >>
-  simp[immutable_section_layout_def] >>
-  `FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)` by metis_tac[] >>
-  disch_then (drule_then strip_assume_tac) >>
-  `bare_globals_complete env.bare_globals cx` by
-    fs[env_consistent_def, env_context_consistent_def] >>
-  `FLOOKUP env.bare_globals (NONE,id) = SOME ty'` by
-    (qpat_x_assum `bare_globals_complete _ _` mp_tac >>
-     rewrite_tac[bare_globals_complete_def] >>
-     disch_then (qspec_then `NONE` mp_tac) >>
-     disch_then (qspec_then `tops` mp_tac) >> simp[] >>
-     disch_then (qspec_then `vis` mp_tac) >>
-     disch_then (qspec_then `Immutable` mp_tac) >>
-     disch_then (qspec_then `id` mp_tac) >>
-     disch_then (qspec_then `ty'` mp_tac) >>
-     disch_then (qspec_then `slot` mp_tac) >> simp[]) >>
-  `ty' = ty` by metis_tac[optionTheory.SOME_11] >>
-  `get_tenv cx = type_env tops` by
-    simp[get_tenv_def, type_env_all_modules_def, GSYM type_env_def] >>
-  `type_memory_bytes ce ty = type_memory_size tv` by
-    (irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
-     fs[expr_sim_inv_def] >> metis_tac[]) >>
-  `type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ty =
-   type_memory_size tv` by metis_tac[type_mem_bytes_type_memory_bytes] >>
-  `lo = imm_len tops` by
-    fs[dead_lo_ok_def, immSectionDeadTheory.imm_len_mods_singleton] >>
-  `off + type_memory_size tv <= lo` by
-    (qpat_x_assum `lo = _` SUBST1_TAC >> simp[imm_len_def] >>
-     qpat_assum `tops = _` (fn th => once_rewrite_tac[th]) >>
-     simp[compute_immutables_len_append, compute_immutables_len_def] >> gvs[]) >>
-  `32 <= type_memory_size tv` by
-    (qspec_then `get_tenv cx` mp_tac memory_length_word_layout >>
-     disch_then (qspecl_then [`ty`,`tv`,`off`,`(mstore off 0w s).vs_memory`] mp_tac) >>
-     simp[mstore_mem_word_at_same]) >>
-  `!mem a n. a+n <= lo ==>
-     mem_bytes_at a n (mem_bytes_at 0 lo mem) = mem_bytes_at a n mem` by
-    ((rpt strip_tac >> irule LIST_EQ >> simp[] >> rpt strip_tac >>
-     rename1 `j < n` >> `a+j < lo` by decide_tac >> simp[EL_mem_bytes_at] >> (gvs[EL_mem_bytes_at, LIST_EQ]))) >>
-  `mem_word_at off (mem_bytes_at 0 lo q.vs_memory) = 0w` by
-    (`off+32 <= lo` by decide_tac >>
-     `mem_bytes_at off 32 (mem_bytes_at 0 lo q.vs_memory) =
-      word_to_bytes (0w:bytes32) T` by simp[mem_bytes_at_mstore_same] >>
-     pure_rewrite_tac[mem_word_at_def, GSYM mem_bytes_at_def] >>
-     pure_asm_rewrite_tac[] >> simp[word_of_bytes_word_to_bytes]) >>
-  `!i. ~(off <= i /\ i < off+32) ==>
-     mem_bytes_at i 1 q.vs_memory = mem_bytes_at i 1 s.vs_memory` by
-    (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >> (gvs[])) >>
-  `!i. ~(off <= i /\ i < off+32) ==>
-     mem_bytes_at i 1 (mem_bytes_at 0 lo q.vs_memory) =
-     mem_bytes_at i 1 (mem_bytes_at 0 lo s.vs_memory)` by
-    (rpt strip_tac >> Cases_on `i < lo` >- (simp[] >> (gvs[])) >>
-     `DROP i (mem_bytes_at 0 lo q.vs_memory) = [] /\
-      DROP i (mem_bytes_at 0 lo s.vs_memory) = []` by
-       (simp[DROP_EQ_NIL, LENGTH_mem_bytes_at] >> gvs[]) >>
-     pure_once_rewrite_tac[mem_bytes_at_def] >>
-     qpat_x_assum `DROP i (mem_bytes_at 0 lo q.vs_memory) = []` (fn th => rewrite_tac[th]) >>
-     qpat_x_assum `DROP i (mem_bytes_at 0 lo s.vs_memory) = []` (fn th => rewrite_tac[th])) >>
-  `!i. imm_section_dead tops (mem_bytes_at 0 lo s.vs_memory) i ==>
-     imm_section_dead tops (mem_bytes_at 0 lo q.vs_memory) i` by
-    ((rpt strip_tac >> irule body_assign_empty_immutable_dead >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`id`,`off`,`post`,`pre`,`mem_bytes_at 0 lo s.vs_memory`,
-                  `slot`,`tv`,`ty`,`vis`] >> gvs[] >> (gvs[body_assign_empty_immutable_dead]))) >>
-  `local_ptrs_rel func ce es.scopes s` by
-    metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+  `dead_lo_ok_mods H D lo ce cx` by
+    fs[dead_lo_ok_def, dead_lo_ok_mods_def] >>
+  drule_all_then strip_assume_tac
+    immutableRegionWritePropsTheory.immutable_slot_span_mods >>
+  drule_all_then strip_assume_tac immutable_assign_declared_region >>
+  `mem_word_at off q.vs_memory = 0w` by simp[mstore_mem_word_at_same] >>
+  drule_all_then strip_assume_tac memory_length_word_layout >>
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
   `ee.scopes = es.scopes` by metis_tac[write_immutable_place_scopes] >>
   `!name b len. local_region ce es.scopes s name b len ==>
      mem_bytes_at b len q.vs_memory = mem_bytes_at b len s.vs_memory` by
-    (rpt strip_tac >> Cases_on `len = 0` >- simp[mem_bytes_at_def] >>
-     `0 < len` by decide_tac >>
-     `lo <= b` by (drule_all body_full_local_region_lower_bound >> simp[]) >>
-     `off+32 <= b` by decide_tac >>
-     simp[] >> irule mstore_mem_bytes_at_disjoint >> gvs[]) >>
+    (rpt strip_tac >>
+     `regions_disjoint off (type_memory_size tv) b len` by metis_tac[] >>
+     simp[] >> irule mstore_mem_bytes_at_disjoint >>
+     fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
   `!x sz. not_fresh_at sa x /\ ptr_covers G tn x s sz ==>
-     ptr_covers Gf tf x q sz` by
-    (rw[ptr_covers_def] >> metis_tac[]) >>
+     ptr_covers Gf tf x q sz` by metis_tac[ptr_covers_lookup_frame] >>
   `q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
    q.vs_call_ctx = s.vs_call_ctx /\ q.vs_allocas = s.vs_allocas /\
    q.vs_alloca_next = s.vs_alloca_next` by
-    (qpat_x_assum `q with <|vs_vars := _; vs_memory := _;
+    (qpat_assum `q with <|vs_vars := _; vs_memory := _;
        vs_immutables := _; vs_prev_bb := _; vs_current_bb := _;
        vs_inst_idx := _|> = s` mp_tac >>
-     simp[venom_state_component_equality] >> metis_tac[]) >>
+     simp[venom_state_component_equality]) >>
   fs[ghost_inv_at_def] >>
-  qpat_assum `ce.ce_modules = [(NONE,_)]` (fn modules =>
-    let val singleton = MATCH_MP immSectionDeadTheory.imm_section_dead_mods_singleton modules
-    in RULE_ASSUM_TAC (REWRITE_RULE [singleton]) >> PURE_REWRITE_TAC [singleton] end) >>
   rpt conj_tac
   >- suspend "locals"
-  >- suspend "return"
-  >- suspend "storage"
+  >- (Cases_on `d` >> fs[return_buf_ptr_def] >>
+      rename1 `return_buf_ptr (SOME bc)` >> PairCases_on `bc` >>
+      fs[return_buf_ptr_def] >> metis_tac[])
+  >- fs[stor_taint_ok_at_def, dead_lo_ok_def]
   >- suspend "prefix"
-  >- suspend "base"
-  >> gvs[allocas_from_def] >> metis_tac[]
+  >- metis_tac[local_ptrs_reserved_def]
+  >> fs[allocas_from_def] >> metis_tac[]
 QED
 
 Resume body_assign_empty_immutable_ghost[locals]:
   rpt gen_tac >> strip_tac >>
   `not_fresh_at sa p` by metis_tac[local_ptrs_reserved_def] >>
+  `ptr_covers G tn p s sz` by metis_tac[] >>
   conj_tac >- metis_tac[] >>
   rpt gen_tac >> strip_tac >>
-  `ptr_covers G tn p s sz` by metis_tac[] >>
-  `?w0. lookup_var p s = SOME w0` by fs[ptr_covers_def] >>
   `lookup_var p s = SOME w` by metis_tac[] >>
   `val_wf entry.type entry.value /\ type_memory_size entry.type <= sz` by
     (fs[local_ptrs_rel_def] >> metis_tac[]) >>
@@ -5919,36 +5841,50 @@ Resume body_assign_empty_immutable_ghost[locals]:
     (simp[local_region_def] >> metis_tac[]) >>
   `!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
     val_in_memory entry.type entry.value (w2n w) m` by metis_tac[] >>
-  `mem_bytes_at (w2n w) sz q.vs_memory =
-   mem_bytes_at (w2n w) sz s.vs_memory` by metis_tac[] >>
-  `!i. w2n w <= i /\ i < w2n w+sz /\ i IN tf.t_mem ==>
-       i IN tn.t_mem` by (fs[SUBSET_DEF] >> metis_tac[]) >>
   irule robust_val_in_memory_window_transport >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`tn.t_mem`,`tf.t_mem`,`sz`,`s.vs_memory`,`q.vs_memory`] >>
-  gvs[] >> metis_tac[]
-QED
-
-Resume body_assign_empty_immutable_ghost[return]:
-  Cases_on `d` >> fs[return_buf_ptr_def] >>
-  rename1 `return_buf_ptr (SOME bc)` >> PairCases_on `bc` >>
-  fs[return_buf_ptr_def] >> metis_tac[]
-QED
-
-Resume body_assign_empty_immutable_ghost[storage]:
-  fs[stor_taint_ok_at_def, dead_lo_ok_def]
+  simp[] >> fs[SUBSET_DEF] >> metis_tac[]
 QED
 
 Resume body_assign_empty_immutable_ghost[prefix]:
-  gvs[SUBSET_DEF] >> metis_tac[]
-QED
-
-Resume body_assign_empty_immutable_ghost[base]:
-  metis_tac[local_ptrs_reserved_def]
+  rpt gen_tac >> strip_tac >>
+  `i IN tn.t_mem` by metis_tac[SUBSET_DEF] >>
+  `imm_section_dead_mods ce (mem_bytes_at 0 lo s.vs_memory) i` by metis_tac[] >>
+  drule_all_then assume_tac immutableRegionDeadPropsTheory.imm_section_dead_mods_regions >>
+  qpat_assum `!sec j. imm_section_dead_mods _ sec j <=> _` (fn regions =>
+    qpat_assum `imm_section_dead_mods ce (mem_bytes_at 0 lo s.vs_memory) i`
+      (strip_assume_tac o REWRITE_RULE [regions]) >> REWRITE_TAC [regions]) >>
+  rename1 `immutable_region_mods mods src' id' off' (type_memory_size tv')` >>
+  rename1 `FLOOKUP env.bare_globals (src',id') = SOME ty'` >>
+  qexistsl_tac [`src'`,`id'`,`off'`,`ty'`,`tv'`] >> simp[] >>
+  drule_then (strip_assume_tac o REWRITE_RULE [immutable_section_layout_mods_def])
+    contract_inv_immutable_section_layout >>
+  Cases_on `(src',id') = (ce.ce_module,id)`
+  >- (`off' = off` by metis_tac[optionTheory.SOME_11, compileEnvTheory.var_location_11] >>
+      `ty' = ty /\ tv' = tv` by (fs[] >> metis_tac[optionTheory.SOME_11]) >>
+      gvs[] >> irule body_assign_empty_dead_value >>
+      reverse conj_tac
+      >- (conj_tac >- (qexistsl_tac [`get_tenv cx`,`ty`] >> simp[]) >>
+          qexists_tac `mem_bytes_at 0 lo s.vs_memory` >> simp[]) >>
+      `off + 32 <= lo` by decide_tac >>
+      `mem_bytes_at off 32 (mem_bytes_at 0 lo (mstore off 0w s).vs_memory) =
+       mem_bytes_at off 32 (mstore off 0w s).vs_memory` by
+        (irule LIST_EQ >> simp[LENGTH_mem_bytes_at] >> rpt strip_tac >>
+         `off + x < lo` by decide_tac >> simp[EL_mem_bytes_at]) >>
+      fs[mem_word_at_def, GSYM mem_bytes_at_def]) >>
+  `regions_disjoint off (type_memory_size tv) off' (type_memory_size tv')` by metis_tac[] >>
+  `mem_dead_bytes (mem_bytes_at 0 lo (mstore off 0w s).vs_memory) off' tv' =
+   mem_dead_bytes (mem_bytes_at 0 lo s.vs_memory) off' tv'` by
+    (irule mem_dead_bytes_frame >> simp[] >> rpt strip_tac >>
+     `mem_bytes_at j 1 q.vs_memory = mem_bytes_at j 1 s.vs_memory` by
+       (simp[] >> irule mstore_mem_bytes_at_disjoint >>
+        fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     pop_assum (mp_tac o Q.AP_TERM `EL 0`) >> simp[EL_mem_bytes_at]) >>
+  simp[]
 QED
 
 Finalise body_assign_empty_immutable_ghost[local]
-*)
 
 Theorem body_assign_immutable_word_dead_frame[local]:
   struct_args_unique tops /\
