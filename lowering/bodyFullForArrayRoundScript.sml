@@ -1491,6 +1491,7 @@ Theorem for_nonslot_array_entry_full:
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   storage_trace_domain cx st0 em.storage_trace /\
+  mods = c.ce_modules /\
   expr_sim_inv_mods mods c cx env em /\ ce_locals_declared c env /\ locals_alloc_ok c env /\
   lookup_scopes id em.scopes = NONE /\
   vs = MAP Value xs /\ evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV stv bd) /\
