@@ -271,7 +271,7 @@ Theorem int_calls_window[local]:
   EVERY P (int_calls_exprs (DROP n xs)) /\
   EVERY P (int_calls_exprs (TAKE m (DROP n xs)))
 Proof
-  simp[int_calls_exprs_members] >> metis_tac[MEM_TAKE, rich_listTheory.MEM_DROP_IMP]
+  simp[int_calls_exprs_members] >> metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]
 QED
 
 Theorem int_calls_create_operands[local]:
@@ -406,11 +406,18 @@ Proof
            (simp[body_tuple_target_full_ok_mods_def, int_calls_atarget_def] >> metis_tac[])
       >- without_smaller_rank_mods
            (simp[body_tuple_target_full_ok_mods_def, int_calls_atarget_def] >> metis_tac[])
+      >- without_smaller_rank_mods
+           (simp[body_tuple_target_full_ok_mods_def, int_calls_atarget_def] >>
+            rpt strip_tac >> first_x_assum irule >> asm_rewrite_tac[])
       >- without_smaller_rank_mods (simp[body_tuple_target_full_ok_mods_def])
       >- without_smaller_rank_mods
-           (simp[body_tuple_target_full_ok_mods_def, int_calls_atarget_def, EVERY_APPEND] >>
-            rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[])
-      >- without_smaller_rank_mods (simp[body_tuple_target_full_ok_mods_def])
+           (rpt gen_tac >> rpt strip_tac >>
+            qpat_x_assum `EVERY _ (int_calls_atargets (_::_))`
+              (strip_assume_tac o
+               SIMP_RULE bool_ss [int_calls_atarget_def, EVERY_APPEND]) >>
+            simp_tac bool_ss [body_tuple_target_full_ok_mods_def] >> conj_tac
+            >- (first_x_assum irule >> asm_rewrite_tac[]) >>
+            rpt strip_tac >> first_x_assum (drule_then irule) >> asm_rewrite_tac[])
       >- without_smaller_rank_mods (simp[body_tuple_target_full_ok_mods_def])
       >> without_smaller_rank_mods (simp[body_tuple_target_full_ok_mods_def])) >>
   strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
@@ -426,7 +433,7 @@ Resume body_sim_full_mutual_ranked_mods_widened[builtin]:
          (strip_assume_tac o REWRITE_RULE [code_slice_source_SOME]) >>
        gvs[code_slice_source_def, int_calls_expr_def, EVERY_APPEND]) >>
   TRY (qpat_x_assum `bt = Len` SUBST_ALL_TAC >>
-       `LENGTH es = 1` by fs[type_check_def, assert_def, builtin_args_length_ok_def] >>
+       `LENGTH es = 1` by fs[type_check_def, assert_def, vyperContextTheory.builtin_args_length_ok_def] >>
        gvs[listTheory.LENGTH_EQ_1]) >>
   FIRST [ih_child, from_guard]
 QED
@@ -445,12 +452,15 @@ QED
 Resume body_sim_full_mutual_ranked_mods_widened[intcall]:
   rpt strip_tac >> full_simp_tac bool_ss mods_case_simps >>
   irule (SIMP_RULE bool_ss mods_case_simps body_intcall_case_full) >>
-  conj_tac >- fs[int_calls_expr_def] >>
-  conj_tac
+  rpt conj_tac
+  >~ [`body_exprs_full_ok_mods _ _ cx es`]
+  >- without_smaller_rank_mods (rpt strip_tac >> ih_child)
+  >~ [`lookup_callable_function _ _ _ = SOME _`]
   >- (rpt gen_tac >> strip_tac >>
       `ALOOKUP mods src_id_opt = SOME ts` by
         (qpat_assum `get_module_code _ _ = SOME _` mp_tac >>
-         simp[vyperContextTheory.get_module_code_def]) >>
+         qpat_assum `ALOOKUP cx.sources _ = SOME _` (fn th =>
+           simp_tac (srw_ss()) [vyperContextTheory.get_module_code_def, th])) >>
       `MEM (src_id_opt,fn) (vyperTypeContract$linked_live_functions mods exps)` by
         fs[int_calls_expr_def] >>
       `?art. vyperTypeContract$check_contract F cx.layouts cx.txn.target mods = SOME art` by
@@ -469,7 +479,7 @@ Resume body_sim_full_mutual_ranked_mods_widened[intcall]:
                         arithmeticTheory.LESS_EQ_REFL] >>
       rpt conj_tac >>
       FIRST [first_assum ACCEPT_TAC, first_assum MATCH_ACCEPT_TAC]) >>
-  without_smaller_rank_mods (rpt strip_tac >> ih_child)
+  fs[int_calls_expr_def]
 QED
 
 Finalise body_sim_full_mutual_ranked_mods_widened
