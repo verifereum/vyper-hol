@@ -12284,29 +12284,6 @@ QED
 
 Finalise raw_create_encoder_saved_prefix
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule expr_body_pre_static_facts >>
-  simp[well_typed_expr_def,create_arg_types_ok_def,listTheory.MAP_EQ_CONS] >>
-  strip_tac >>
-  `?code amount ctor salts bound.
-    args = code :: amount :: (ctor ++ salts) /\
-    expr_type code = BaseT (BytesT (Dynamic bound)) /\ bound <= 49152 /\
-    expr_type amount = BaseT (UintT 256) /\
-    MAP expr_type salts = (if salted then [BaseT (BytesT (Fixed 32))] else [])` by
-    (Cases_on `salted` >> fs[listTheory.MAP_EQ_APPEND] >> metis_tac[]) >>
-  `EVERY (\e. expr_body_pre ce cx env e es) args` by
-    (rewrite_tac[listTheory.EVERY_MEM] >> rpt strip_tac >>
-     drule_all create_operand_pre >> simp[]) >>
-  qexistsl [`code`,`amount`,`ctor`,`salts`,`bound`] >>
-  Cases_on `salted` >>
-  gvs[listTheory.MAP_EQ_CONS,listTheory.MAP_EQ_NIL,alloc_limits_expr_def,ext_call_alloc_ok_def,
-      vyperTypeSystemTheory.bytelike_type_bound_def,create_operand_order_def,
-      rich_listTheory.FRONT_APPEND,rich_listTheory.DROP_LENGTH_APPEND,
-      rich_listTheory.TAKE_LENGTH_APPEND]
-QED
-*)
 Theorem raw_create_pre_args:
   expr_body_pre_mods mods ce cx env (Call ann (CreateTarget RawCreate salted rof ks) args dflt) es ==>
   ann = BaseT AddressT /\
@@ -12320,7 +12297,28 @@ Theorem raw_create_pre_args:
     EVERY (\e. expr_body_pre_mods mods ce cx env e es) args /\
     (ctor <> [] ==> bound + abi_size_bound ce.ce_struct_fields (TupleT (MAP expr_type ctor)) < 2 ** 64)
 Proof
-  cheat
+  strip_tac >>
+  `alloc_limits_expr ce (Call ann (CreateTarget RawCreate salted rof ks) args dflt)` by
+    fs[expr_body_pre_mods_def] >>
+  `expr_sim_inv_mods mods ce cx env es` by metis_tac[expr_body_pre_mods_inv] >>
+  `EVERY (\e. expr_body_pre_mods mods ce cx env e es) args` by
+    (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     drule_all bodyCreateOperandPreModsTheory.create_operand_pre_mods >> simp[]) >>
+  drule expr_body_pre_mods_well_typed >>
+  simp[well_typed_expr_def,create_arg_types_ok_def,listTheory.MAP_EQ_CONS] >>
+  strip_tac >>
+  `?code amount ctor salts bound.
+    args = code :: amount :: (ctor ++ salts) /\
+    expr_type code = BaseT (BytesT (Dynamic bound)) /\ bound <= 49152 /\
+    expr_type amount = BaseT (UintT 256) /\
+    MAP expr_type salts = (if salted then [BaseT (BytesT (Fixed 32))] else [])` by
+    (Cases_on `salted` >> fs[listTheory.MAP_EQ_APPEND] >> metis_tac[]) >>
+  qexistsl [`code`,`amount`,`ctor`,`salts`,`bound`] >>
+  Cases_on `salted` >>
+  gvs[listTheory.MAP_EQ_CONS,listTheory.MAP_EQ_NIL,alloc_limits_expr_def,ext_call_alloc_ok_def,
+      vyperTypeSystemTheory.bytelike_type_bound_def,create_operand_order_def,
+      rich_listTheory.FRONT_APPEND,rich_listTheory.DROP_LENGTH_APPEND,
+      rich_listTheory.TAKE_LENGTH_APPEND]
 QED
 
 Theorem raw_create_read_prepared:
