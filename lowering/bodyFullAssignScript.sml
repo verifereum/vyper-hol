@@ -63,6 +63,7 @@ Ancestors bodyFullAssignImmutableFrontier augAssignFullImmutableDeadMask bodySin
   stmtSimAssignStorageCopy supportedProgram vyperLookupStorage option bodyDeclMemoryCore[qualified,ignore_grammar] stmtSimAssignStorageSparse[qualified,ignore_grammar]
   vyperStoragePlaceRegion[qualified,ignore_grammar]
   bodyFullAssignLocalEmpty bodyFullAssignLocalCopyFrame bodyFullAssignMemoryPlace
+  bodyFullAssignLocalHeader[qualified,ignore_grammar]
   emptyPlaceMemoryPost
   abiEncodeArgsSim aggregateEvaluatedLayout assignBasePtrBoundary[qualified,ignore_grammar]
   bodyFullPathHistory bodyFullStructLitPhysical bodyFullTargetDefs
@@ -1698,21 +1699,6 @@ Proof
 QED
 
 (* A scalar top-level variable. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all body_assign_toplevel_word_full_setup >> strip_tac >> gvs[] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by metis_tac[body_expr_full_ok_def] >>
-  rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
-  irule gas_outcome_full_initial_domain >>
-  conj_tac >- simp[evaluate_storage_trace_frame] >>
-  conj_tac >- simp[] >> strip_tac >>
-  irule body_assign_toplevel_word_full_framed_frame >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem body_assign_toplevel_word_full:
   !cx nsid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' pv t' s'3' v t''.
@@ -1751,7 +1737,27 @@ Theorem body_assign_toplevel_word_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
       (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all body_assign_toplevel_word_full_setup >> strip_tac >> gvs[] >>
+  `ALOOKUP mods src = SOME ts` by metis_tac[contract_inv_module_codes] >>
+  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (qpat_assum `body_expr_full_ok_mods mods exps cx e` mp_tac >>
+     once_rewrite_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+     strip_tac >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+                   _ ==> expr_sim_full_mods _ cenv cx ty e es /\ _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`cenv.ce_module`,`tops`,`ctx`,`shadow_ctx`,
+                     `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
+  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
+  conj_tac >- simp[evaluate_storage_trace_frame] >>
+  simp[] >> strip_tac >>
+  irule body_assign_toplevel_word_full_framed_frame >>
+  simp[] >> rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem body_assign_toplevel_copy_after_rhs_frame[local]:
@@ -4073,23 +4079,6 @@ Finalise body_assign_local_memory_nonempty_full
 *)
 
 (* A memory local whose source is stored at its own layout. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
-  >- (irule body_assign_local_memory_empty_full >>
-      simp[] >> rpt conj_tac
-      >- first_assum ACCEPT_TAC
-      >- metis_tac[] >>
-      qexistsl_tac [`env`, `env'`, `ty`] >> simp[]) >>
-  irule body_assign_local_memory_nonempty_full >>
-  simp[] >> rpt conj_tac
-  >- first_assum ACCEPT_TAC
-  >- metis_tac[] >>
-  qexistsl_tac [`bindings`, `env`, `env'`, `tops`, `ty`] >> simp[] >> metis_tac[]
-QED
-*)
 Theorem body_assign_local_memory_full:
   !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' pv t' s'3' v t''.
@@ -4133,7 +4122,31 @@ Theorem body_assign_local_memory_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
       (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
+  >- (drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+      `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ty` by
+        (gvs[type_stmt_def, atarget_accepts_def, well_typed_expr_def, AllCaseEqs()] >>
+         Cases_on `FLOOKUP env.var_assignable id` >> gvs[] >>
+         rename1 `FLOOKUP env.var_assignable id = SOME asg` >> Cases_on `asg` >> gvs[]) >>
+      `env.type_defs = get_tenv cx` by
+        fs[env_consistent_def, env_context_consistent_def] >>
+      `has_length_word ty` by metis_tac[type_widens_to_has_length_word] >>
+      `?ent. lookup_scopes id es.scopes = SOME ent /\
+             evaluate_type (get_tenv cx) ty = SOME ent.type` by
+        (fs[env_consistent_def, env_scopes_consistent_def, IS_SOME_EXISTS] >> metis_tac[]) >>
+      `?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)` by
+        (qpat_assum `expr_sim_inv_mods _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_inv_mods_def]) >>
+         simp[]) >>
+      `!gs. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =
+             (INL (default_value ent.type), es with gas_obs := gs)` by
+        (gen_tac >> metis_tac[memory_rhs_empty_read_destination]) >>
+      irule bodyFullAssignLocalHeaderTheory.assign_local_default_header_full >>
+      metis_tac[]) >>
+  irule body_assign_local_memory_nonempty_full >>
+  simp[] >> conj_tac >- (fs[] >> metis_tac[]) >>
+  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`, `ty`] >>
+  simp[] >> metis_tac[]
 QED
 
 
