@@ -148,7 +148,7 @@ Ancestors augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytes
   exprSimAggregateEncoding
   bodyDynArraySource
   vyperTypeArgFits
-  immutableAssignCompose immutableDeployAssignPathGhost immutableCopyWordsPath
+  immutableRootLinkedPost immutableAssignCompose immutableDeployAssignPathGhost immutableCopyWordsPath
   immutableAssignStore
   immutableDeployAssignRestore immutableRegionWriteProps[qualified,ignore_grammar]
   immutableRootStoreLinked[qualified,ignore_grammar]
