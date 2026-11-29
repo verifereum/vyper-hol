@@ -6842,7 +6842,7 @@ Resume immutable_word_store_endpoint[post]:
   `immutable_value_admissible itv v` by metis_tac[evaluated_immutable_admissible] >>
   irule immutable_assign_suffix_stmt_post_linked >>
   simp[IgnAsm `u.vs_memory = _`] >>
-  qexistsl_tac [`env`,`exps`,`id`,`itv`,`ity`,`mods`,`off`,`v`] >>
+  qexistsl_tac [`env`,`exps`,`id`,`itv`,`ity`,`mods`,`off`,`owner`,`v`] >>
   simp[IgnAsm `u.vs_memory = _`]
 QED
 
@@ -6870,7 +6870,7 @@ Resume immutable_word_store_endpoint[ghost]:
   `local_ptrs_rel func ce ee.scopes s` by
     metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `!n b k. local_region ce ee.scopes s n b k ==> regions_disjoint off 32 b k` by
-    (drule_all_then strip_assume_tac immutable_assign_declared_region >>
+    (drule_all_then strip_assume_tac immutableRootLinkedPostTheory.immutable_assign_declared_region_linked >>
      metis_tac[]) >>
   simp[ghost_inv_at_def,ptrDisciplineTheory.allocas_from_def,
        IgnAsm `u.vs_memory = _`] >>

@@ -3327,7 +3327,7 @@ Proof
        mp_tac >> simp[venom_state_component_equality]) >>
   irule immutableRootLinkedPostTheory.immutable_assign_suffix_stmt_post_linked >>
   simp[LENGTH_mstore_eq] >>
-  qexistsl_tac [`env`,`exps`,`id`,`tv`,`ty`,`mods`,`off`,`v`] >>
+  qexistsl_tac [`env`,`exps`,`id`,`tv`,`ty`,`mods`,`off`,`owner`,`v`] >>
   gvs[] >> rpt strip_tac >>
   fs[loweringStateRelDefsTheory.regions_disjoint_def,mstore_mem_bytes_at_disjoint]
 QED
@@ -3339,8 +3339,8 @@ Theorem tuple_immutable_suffix_ghost_post_mods[local]:
   contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env st /\
   stmt_state_rel H ctx func cenv cx st s /\ ghost_inv_at_mods D lo d cenv cx st G tn s /\
   dead_lo_ok_mods H D lo cenv cx /\ cenv.ce_is_ctor /\
-  FLOOKUP cenv.ce_module_vars (cenv.ce_module,id) = SOME (ImmutableLoc off) /\
-  cenv.ce_module_var_type (cenv.ce_module,id) = SOME ty /\
+  FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  cenv.ce_module_var_type (owner,id) = SOME ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ st'.scopes = st.scopes /\
   local_ptrs_reserved cenv sa /\
   (!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
@@ -3359,7 +3359,7 @@ Theorem tuple_immutable_suffix_ghost_post_mods[local]:
 Proof
   strip_tac >>
   drule_all_then strip_assume_tac immutableRegionWritePropsTheory.immutable_slot_span_mods >>
-  drule_all immutableDeployAssignFactsTheory.immutable_assign_declared_region >> strip_tac >>
+  drule_all immutableRootLinkedPostTheory.immutable_assign_declared_region_linked >> strip_tac >>
   drule_then strip_assume_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >>
   qpat_assum `ghost_inv_at_mods _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ghost_inv_at_mods_def]) >>
@@ -3405,7 +3405,7 @@ Proof
            (mp_tac o AP_TERM ``EL 0 : byte list -> byte``) >>
          simp[valueEncodingProofsTheory.EL_mem_bytes_at]) >>
       mp_tac (Q.INST [`ctx` |-> `ctx`, `env` |-> `env`, `es` |-> `st`,
-        `exps` |-> `exps`, `mods` |-> `mods`, `src` |-> `cenv.ce_module`,
+        `exps` |-> `exps`, `mods` |-> `mods`, `src` |-> `owner`,
         `id` |-> `id`, `off` |-> `off`, `ty` |-> `ty`, `tv` |-> `tv`,
         `lo` |-> `lo`, `sec1` |-> `mem_bytes_at 0 lo s.vs_memory`,
         `sec2` |-> `mem_bytes_at 0 lo q.vs_memory`,
@@ -4107,7 +4107,7 @@ Proof
   >- (rpt strip_tac >>
       irule immutableRootLinkedPostTheory.immutable_assign_suffix_stmt_post_linked >>
       simp[GSYM lookup_var_def,venom_state_component_equality] >>
-      qexistsl_tac [`env`,`exps`,`id`,`tv`,`ty`,`mods`,`off`,`vi`] >>
+      qexistsl_tac [`env`,`exps`,`id`,`tv`,`ty`,`mods`,`off`,`owner`,`vi`] >>
       simp[]) >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -6080,7 +6080,7 @@ Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   qpat_x_assum `q.vs_memory = _` kall_tac >>
   irule immutableRootLinkedPostTheory.immutable_assign_suffix_stmt_post_linked >>
   asm_rewrite_tac[] >>
-  qexistsl_tac [`env`,`exps`,`id`,`dtv`,`dty`,`mods`,`off`,`vi`] >> asm_rewrite_tac[]
+  qexistsl_tac [`env`,`exps`,`id`,`dtv`,`dty`,`mods`,`off`,`owner`,`vi`] >> asm_rewrite_tac[]
 QED
 
 Resume tuple_immutable_runtime_bytes_joint[ghost_post]:
@@ -6114,7 +6114,7 @@ Resume tuple_immutable_runtime_bytes_joint[ghost_post]:
   qpat_x_assum `q.vs_memory = _` kall_tac >>
   qpat_x_assum `!x. x IN tf.t_mem <=> _` kall_tac >>
   asm_rewrite_tac[] >> conj_tac
-  >- (qexistsl_tac [`id`,`off`,`dtv`,`dty`] >> asm_rewrite_tac[]) >>
+  >- (qexistsl_tac [`id`,`off`,`owner`,`dtv`,`dty`] >> asm_rewrite_tac[]) >>
   qexists_tac `sa` >> asm_rewrite_tac[]
 QED
 
