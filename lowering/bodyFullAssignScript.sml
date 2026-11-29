@@ -263,41 +263,6 @@ val _ = temp_delsimps ["mstore_control_fields"];
 (* The successful Assign RHS determines both the source local layout and
    the scalar operand used by the joint tail. *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all assign_local_continuation_all_tails >> strip_tac >>
-  qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >> strip_tac >>
-  `expr_body_pre cenv cx env e (es with gas_obs := gs ++ [])` by simp[] >>
-  drule exprSimSourceTheory.expr_body_pre_eval >>
-  disch_then (qspecl_then [`INL v`,`mid with gas_obs := []`] mp_tac) >>
-  (impl_tac >- (CONV_TAC (DEPTH_CONV ETA_CONV) >>
-    qpat_x_assum `bind _ _ _ = _` mp_tac >> simp[])) >> strip_tac >>
-  `lookup_scopes id mid.scopes = SOME entry` by
-    metis_tac[vyperLookupTheory.find_containing_scope_lookup] >>
-  `evaluate_type (get_tenv cx) (expr_type e) = SOME entry.type` by
-    (drule_all targetPlaceSimTheory.expr_sim_inv_local >> simp[] >> metis_tac[]) >>
-  `env.type_defs = get_tenv cx` by
-    fs[expr_sim_inv_def,env_consistent_def,env_context_consistent_def] >>
-  `value_has_type entry.type v` by
-    fs[vyperTypeExprResultTheory.expr_result_typed_def,
-       vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
-       vyperTypeInvariantsTheory.value_result_typed_def] >>
-  `store_lays_out entry.type entry.type v` by
-    metis_tac[stmtSimDeclStoreTheory.store_lays_out_typed] >>
-  `post_value_type cenv e = expr_type e` by simp[] >>
-  `eval_operand op t = SOME (typed_val_to_w256 entry.type v)` by
-    (fs[expr_post_def,expr_val_rel_def] >> metis_tac[]) >>
-  `op_taint tn op = {}` by fs[bodyPtrDefsTheory.ptr_val_ok_def] >>
-  `local_ptrs_rel func cenv mid.scopes t` by
-    (fs[expr_post_def] >>
-     metis_tac[stmt_state_rel_local_ptrs_alloca]) >>
-  `?dst. lookup_var p t = SOME dst` by
-    metis_tac[allocaFootprintTheory.local_ptr_below_frontier] >>
-  rename1 `find_containing_scope _ _ = SOME (_,sc,_,_)` >>
-  qexistsl_tac [`pre`,`sc`,`entry`,`rest`,`dst`] >> simp[]
-QED
-*)
 Theorem body_assign_local_word_full_rhs[local]:
   gas_admissible (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e))
     (stmt_res_ok lctx) es /\ expr_body_pre_mods mods cenv cx env e es /\
@@ -314,7 +279,30 @@ Theorem body_assign_local_word_full_rhs[local]:
     eval_operand op t = SOME (typed_val_to_w256 entry.type v) /\
     op_taint tn op = {} /\ lookup_var p t = SOME dst
 Proof
-  cheat
+  strip_tac >> drule_all assign_local_continuation_all_tails >> strip_tac >>
+  rename1 `find_containing_scope id mid.scopes = SOME (pre,sc,entry,rest)` >>
+  qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` assume_tac) >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := gs ++ [])` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  drule_all (REWRITE_RULE [ETA_THM] expr_body_pre_eval_mods) >> simp[] >> strip_tac >>
+  `lookup_scopes id mid.scopes = SOME entry` by
+    metis_tac[find_containing_scope_lookup] >>
+  `evaluate_type (get_tenv cx) (expr_type e) = SOME entry.type` by
+    (drule_all expr_sim_inv_local_mods >> simp[]) >>
+  `env.type_defs = get_tenv cx` by
+    (drule expr_sim_inv_mods_env >> simp[env_consistent_def,env_context_consistent_def]) >>
+  `value_has_type entry.type v` by fs[value_runtime_typed_def] >>
+  `store_lays_out entry.type entry.type v` by
+    (irule store_lays_out_typed >> simp[] >> qexistsl_tac [`expr_type e`,`get_tenv cx`] >> simp[]) >>
+  `post_value_type cenv e = expr_type e` by simp[] >>
+  `eval_operand op t = SOME (typed_val_to_w256 entry.type v)` by
+    (fs[expr_post_def,expr_val_rel_def] >>
+     qpat_x_assum `(if is_word_type _ then _ else _)` mp_tac >> simp[]) >>
+  `op_taint tn op = {}` by fs[ptr_val_ok_def] >>
+  `local_ptrs_rel func cenv mid.scopes t` by
+    (drule expr_post_state >> disch_then (mp_tac o MATCH_MP stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
+  drule_all allocaFootprintTheory.local_ptr_below_frontier >> strip_tac >>
+  qexists_tac `w` >> simp[]
 QED
 
 (* A single RHS endpoint is extended by the same scalar store at every horizon. *)
