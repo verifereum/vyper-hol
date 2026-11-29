@@ -2,7 +2,7 @@ Theory bodyFullRawCall
 Ancestors
   bodyFullShadowBodyInv
   bodyFullPreds bodySimFull bodyFullRawCallPrefix bodyFullRawCallFinishPost
-  bodyFullRawCallRequestGas bodyFullOfVV exprSimRawCallCalldata
+  bodyFullRawCallRequestGas bodyFullRawCallSourceAction bodyFullOfVV exprSimRawCallCalldata
   extCallOracleStep oracleCallStepPtr fragGasEmitCtrl instMemFrontier
   venomExecSemantics venomInst venomState words bodyPtrDefs ptrDiscipline
   memLocDefs fragGasOriginPtr fragExec memSafeRun gasEvents gasCount
@@ -1229,140 +1229,6 @@ Proof
 QED
 
 (* Finish the checked source action from the prepared operand boundary. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
-  impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t7` by
-    (qpat_assum `stmt_state_rel _ ctx func cenv cx esK t7`
-       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  drule_all raw_call_prefix_source_ready >> strip_tac >>
-  `!e. vyperState$assert T e = vyperState$return ()` by
-    simp[FUN_EQ_THM, vyperStateTheory.assert_def, vyperStateTheory.return_def] >>
-  simp[vyperStateTheory.type_check_def, vyperStateTheory.lift_option_type_def,
-       vyperValueTheory.dest_BytesV_def, vyperStateTheory.bind_return,
-       vyperStateTheory.ignore_bind_def] >>
-  `ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sa s7` by
-    (`ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\
-      ci_mono s3 s4 /\ ci_mono s4 s5 /\ ci_mono s5 s6 /\ ci_mono s6 s7` by
-       (rpt conj_tac
-        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
-        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
-        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
-        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
-        >- metis_tac[ci_mono_lower_word_args]
-        >- (qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = (gas,s6)` mp_tac >>
-            POP_ASSUM_LIST (K all_tac) >> Cases_on `go` >> simp[] >> strip_tac >>
-            metis_tac[ci_mono_emit_op,pairTheory.SND,ci_mono_refl]) >>
-        metis_tac[ci_mono_compile_raw_call_outbuf,pairTheory.SND]) >>
-     rpt (qhdtm_x_assum `ci_mono` mp_tac) >> POP_ASSUM_LIST (K all_tac) >>
-     metis_tac[ci_mono_trans]) >>
-  `expr_type a = BaseT AddressT /\ ?cap. expr_type d = BaseT (BytesT (Dynamic cap))` by
-    (drule raw_call_pre_operands >> simp[] >> metis_tac[]) >>
-  `expr_sim_inv cenv cx env es` by
-    (drule (cj 1 exprBodyPrePropsTheory.expr_body_pre_static_facts) >> simp[]) >>
-  `expr_body_pre cenv cx env a (es with gas_obs := gsA)` by
-    (irule expr_body_pre_raw_call_arg >>
-     first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
-  `expr_sim_inv cenv cx env esA` by
-    (irule (cj 1 exprSimHashTheory.expr_body_pre_base_result) >>
-     goal_assum (drule_at Any) >> simp[ETA_THM] >>
-     qexists_tac `INL av` >>
-     qpat_assum `bind (eval_expr cx a) (read_result cx) _ = (INL av,esA)` mp_tac >>
-     simp[NoAsms,vyperStateTheory.bind_def]) >>
-  `expr_body_pre cenv cx env d (esA with gas_obs := gsD)` by
-    (irule expr_body_pre_raw_call_arg >>
-     first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
-  `expr_sim_inv cenv cx env esD` by
-    (irule (cj 1 exprSimHashTheory.expr_body_pre_base_result) >>
-     goal_assum (drule_at Any) >> simp[ETA_THM] >>
-     qexists_tac `INL (BytesV bs)` >>
-     qpat_assum `bind (eval_expr cx d) (read_result cx) _ = (INL (BytesV bs),esD)` mp_tac >>
-     simp[NoAsms,vyperStateTheory.bind_def]) >>
-  `!p. ext_call_kwarg EKGas flags.rcf_kws xs = SOME p ==> gas = p` by
-    (qpat_assum `go = ext_call_kwarg EKGas flags.rcf_kws xs`
-       (fn th => rewrite_tac [GSYM th]) >>
-     qpat_x_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = _` mp_tac >>
-     Cases_on `go` >> simp[]) >>
-  `!g. OPTION_BIND (ext_call_kwarg EKGas flags.rcf_kws kvs) dest_NumV = SOME g ==>
-       g = w2n gw` by
-    (gen_tac >> disch_tac >>
-     irule (INST_TYPE [alpha |-> ``:256``] raw_call_request_gas_at_entry) >>
-     first_assum (irule_at (Pat `eval_exprs _ _ _ = _`)) >>
-     qpat_assum `typed_args_post _ ctx func cenv cx esD s4 t4 esK kws xs kvs tk`
-       (irule_at Any) >>
-     qpat_assum `eval_operand gas t7 = SOME gw`
-       (irule_at (Pat `eval_operand _ _ = _`)) >>
-     first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `expr_has_effect (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) /\
-    post_value_type cenv (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE)
-      = raw_call_return_type flags /\
-    lowered_value_type cenv (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE)
-      = raw_call_return_type flags /\
-    type_alloc_ok cenv (raw_call_return_type flags)` by
-    (simp[NoAsms,loweringPostsTheory.expr_has_effect_thm, loweringPostsTheory.post_value_type_def,
-          exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def] >>
-     qpat_assum `expr_body_pre _ _ _ (Call _ (RawCallTarget _) _ _) _` mp_tac >>
-     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_def,allocLimitsTheory.alloc_limits_expr_def]) >>
-  `~(flags.rcf_is_delegate /\ flags.rcf_is_static) /\
-    (flags.rcf_is_delegate ==> amount = 0)` by
-    (conj_tac >-
-      (qpat_assum `expr_body_pre _ _ _ (Call _ (RawCallTarget _) _ _) _` mp_tac >>
-       simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_def,vyperTypeSystemTheory.well_typed_expr_def]) >>
-     strip_tac >>
-     `~MEM EKValue flags.rcf_kws` by
-       (qpat_assum `raw_call_kws_ok flags kws`
-          (strip_assume_tac o REWRITE_RULE [vyperTypeSystemTheory.raw_call_kws_ok_def]) >>
-        qpat_assum `_ \/ _ ==> ~MEM EKValue flags.rcf_kws` irule >>
-        disj1_tac >> first_assum ACCEPT_TAC) >>
-     qpat_assum `~MEM EKValue flags.rcf_kws` (fn th =>
-       qpat_assum `raw_call_value flags.rcf_kws kvs = SOME amount` mp_tac >>
-       simp[NoAsms,vyperInterpreterTheory.raw_call_value_def,
-            MATCH_MP (SPEC_ALL vyperTypeExtCallSoundnessTheory.ext_call_kwarg_not_mem) th] >>
-       disch_then (ACCEPT_TAC o SYM))) >>
-  `fn_has_code s6 s7 func` by
-    (`cs_extends s7 sb` by metis_tac[ci_mono_compile_raw_call_finish,ci_mono_def,pairTheory.SND] >>
-     irule fn_has_code_mid >>
-     conj_tac >-
-       qpat_assum `ci_mono s6 s7` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
-     qexistsl [`sb`,`sa`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qpat_assum `ci_mono sa s6` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def])) >>
-  `!j. b + 32 <= j /\ j < b + 32 + LENGTH bs ==> j NOTIN tn7.t_mem` by
-    (qpat_assum `!mem. mem_agree_outside tn7.t_mem t7.vs_memory mem ==> _`
-       (mp_tac o MATCH_MP representationCleanPtrTheory.robust_mem_bytes_at_clean) >>
-     simp[]) >>
-  qpat_assum `EVERY (\x. op_taint tn7 x = {}) _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-  `bs <> [] ==> ?p. dp = Var p /\ ptr_covers G7 tn7 p t7 (LENGTH bs)` by
-    (strip_tac >> `LENGTH bs <> 0` by simp[] >>
-     qpat_assum `LENGTH bs <> 0 ==> _` drule >>
-     qpat_assum `eval_operand dp t7 = _` mp_tac >>
-     qpat_assum `op_taint tn7 dp = {}` mp_tac >>
-     qpat_assum `b + 32 < _` (mp_tac o REWRITE_RULE [GSYM (EVAL ``dimword (:256)``)]) >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `dp` >> simp[op_prov_def,eval_operand_def,ptr_covers_def,w2n_n2w] >>
-     rpt strip_tac >> simp[] >> decide_tac) >>
-  `read_memory (b + 32) (LENGTH bs) t7 = bs` by
-    simp[memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>
-  qpat_x_assum `vo = _` SUBST_ALL_TAC >>
-  qpat_x_assum `vv = _` SUBST_ALL_TAC >>
-  PURE_ONCE_REWRITE_TAC [Q.SPECL [`type_memory_size rt`,`w2n (w:bytes32)`]
-     arithmeticTheory.ADD_COMM] >>
-  mp_tac (REWRITE_RULE [loweringPostsTheory.post_value_type_def]
-    (Q.INST [`e` |-> `Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE`,
-      `vv` |-> `if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
-        else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)`,
-      `ib` |-> `b + 32`, `sout` |-> `s7`] raw_call_continuation_full)) >>
-  (impl_tac >- suspend "continuation") >>
-  simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def,
-       loweringPostsTheory.post_value_type_def]
-QED
-*)
 Theorem raw_call_prepared_action_full:
   expr_body_pre_mods mods cenv cx env
     (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) es /\
@@ -1476,28 +1342,119 @@ Theorem raw_call_prepared_action_full:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
+    (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
+  (impl_tac >- fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all raw_call_action_source_ready >> strip_tac >>
+  drule raw_call_pre_operands_flags_mods >>
+  disch_then (assume_tac o cj 5) >>
+  `!e. vyperState$assert T e = vyperState$return ()` by
+    simp[FUN_EQ_THM, vyperStateTheory.assert_def, vyperStateTheory.return_def] >>
+  simp[vyperStateTheory.type_check_def, vyperStateTheory.lift_option_type_def,
+       vyperValueTheory.dest_BytesV_def, vyperStateTheory.bind_return,
+       vyperStateTheory.ignore_bind_def] >>
+  `ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sa s7` by
+    (`ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\
+      ci_mono s3 s4 /\ ci_mono s4 s5 /\ ci_mono s5 s6 /\ ci_mono s6 s7` by
+       (rpt conj_tac
+        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
+        >- metis_tac[ci_mono_lower_value_compile_expr,pairTheory.SND]
+        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
+        >- metis_tac[ci_mono_emit_op,pairTheory.SND]
+        >- metis_tac[ci_mono_lower_word_args]
+        >- (qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = (gas,s6)` mp_tac >>
+            POP_ASSUM_LIST (K all_tac) >> Cases_on `go` >> simp[] >> strip_tac >>
+            metis_tac[ci_mono_emit_op,pairTheory.SND,ci_mono_refl]) >>
+        metis_tac[ci_mono_compile_raw_call_outbuf,pairTheory.SND]) >>
+     rpt (qhdtm_x_assum `ci_mono` mp_tac) >> POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[ci_mono_trans]) >>
+  `!p. ext_call_kwarg EKGas flags.rcf_kws xs = SOME p ==> gas = p` by
+    (qpat_assum `go = ext_call_kwarg EKGas flags.rcf_kws xs`
+       (fn th => rewrite_tac [GSYM th]) >>
+     qpat_assum `(case go of NONE => emit_op GAS [] s5 | SOME g => (g,s5)) = _` mp_tac >>
+     Cases_on `go` >> simp[NoAsms]) >>
+  `!g. OPTION_BIND (ext_call_kwarg EKGas flags.rcf_kws kvs) dest_NumV = SOME g ==>
+       g = w2n gw` by
+    (gen_tac >> disch_tac >>
+     irule (INST_TYPE [alpha |-> ``:256``] raw_call_request_gas_at_entry) >>
+     first_assum (irule_at (Pat `eval_exprs _ _ _ = _`)) >>
+     qpat_assum `typed_args_post _ ctx func cenv cx esD s4 t4 esK kws xs kvs tk`
+       (irule_at Any) >>
+     qpat_assum `eval_operand gas t7 = SOME gw`
+       (irule_at (Pat `eval_operand _ _ = _`)) >>
+     first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `type_alloc_ok cenv (raw_call_return_type flags)` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (RawCallTarget _) _ _) _` mp_tac >>
+     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_mods_def,allocLimitsTheory.alloc_limits_expr_def]) >>
+  `fn_has_code s6 s7 func` by
+    (`cs_extends s7 sb` by metis_tac[ci_mono_compile_raw_call_finish,ci_mono_def,pairTheory.SND] >>
+     irule fn_has_code_mid >>
+     conj_tac >-
+       qpat_assum `ci_mono s6 s7` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
+     qexistsl [`sb`,`sa`] >> rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- qpat_assum `ci_mono sa s6` (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ci_mono_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `!j. b + 32 <= j /\ j < b + 32 + LENGTH bs ==> j NOTIN tn7.t_mem` by
+    (qpat_assum `!mem. mem_agree_outside tn7.t_mem t7.vs_memory mem ==> _`
+       (mp_tac o MATCH_MP representationCleanPtrTheory.robust_mem_bytes_at_clean) >>
+     simp[]) >>
+  `bs <> [] ==> ?p. dp = Var p /\ ptr_covers G7 tn7 p t7 (LENGTH bs)` by
+    (strip_tac >> `LENGTH bs <> 0` by simp[] >>
+     qpat_assum `LENGTH bs <> 0 ==> _` drule >>
+     qpat_assum `eval_operand dp t7 = _` mp_tac >>
+     `op_taint tn7 dp = {}` by
+       (qpat_assum `EVERY (\x. op_taint tn7 x = {}) _` mp_tac >> simp[NoAsms]) >>
+     pop_assum mp_tac >>
+     qpat_assum `b + 32 < dimword (:256)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
+     Cases_on `dp` >> simp[op_prov_def,eval_operand_def,ptr_covers_def] >>
+     rpt strip_tac >> gvs[w2n_n2w_compute] >> metis_tac[]) >>
+  `read_memory (b + 32) (LENGTH bs) t7 = bs` by
+    simp[memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>
+  qpat_x_assum `vo = _` SUBST_ALL_TAC >>
+  qpat_x_assum `vv = _` SUBST_ALL_TAC >>
+  PURE_ONCE_REWRITE_TAC [Q.SPECL [`type_memory_size rt`,`w2n (w:bytes32)`]
+     arithmeticTheory.ADD_COMM] >>
+  mp_tac (REWRITE_RULE [loweringPostsTheory.post_value_type_def]
+    (Q.INST [`e` |-> `Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE`,
+      `vv` |-> `if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
+        else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)`,
+      `ib` |-> `b + 32`, `sout` |-> `s7`] raw_call_continuation_full)) >>
+  (impl_tac >- suspend "action_inputs") >>
+  simp[NoAsms, exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def,
+       loweringPostsTheory.post_value_type_def]
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
-Resume raw_call_prepared_action_full[continuation]:
+Resume raw_call_prepared_action_full[action_inputs]:
+  markerLib.RESUME_TAC >>
   PURE_REWRITE_TAC [Q.SPEC `32` arithmeticTheory.MULT_COMM] >>
   qpat_assum `~(flags.rcf_is_delegate /\ flags.rcf_is_static)`
     (assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
-  simp_tac bool_ss [ci_mono_refl, loweringPostsTheory.expr_has_effect_thm,
-     exprLoweringTheory.lowered_value_type_def, vyperASTTheory.expr_type_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (rpt gen_tac >> disch_tac >>
-       qpat_assum `!H. valid_horizon _ _ H _ ==> typed_args_post _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-         (drule_then (map_every assume_tac o CONJUNCTS)) >>
-       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
+  qpat_assum `(flags.rcf_is_delegate \/ flags.rcf_is_static) ==> amount = 0`
+    (strip_assume_tac o REWRITE_RULE [DISJ_IMP_THM]) >>
+  `(!H. valid_horizon cx st0 H esK.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx es s0) /\
+   (!H. valid_horizon cx st0 H esK.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx esK t7 /\
+         storage_well_formed_on cx esK (FST H) /\
+         ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7)` by
+    (conj_tac >> gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> typed_args_post _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  pop_assum (fn th => simp_tac bool_ss [th,ci_mono_refl,
+    loweringPostsTheory.expr_has_effect_thm,exprLoweringTheory.lowered_value_type_def,
+    vyperASTTheory.expr_type_def]) >>
+  qpat_assum `b + 32 + LENGTH bs <= t7.vs_alloca_next`
+    (fn th => simp_tac bool_ss [th]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise raw_call_prepared_action_full
-*)
 
 Theorem raw_call_expr_vv_full:
   body_exprs_full_ok_mods mods exps cx args /\
