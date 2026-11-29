@@ -4,7 +4,7 @@ Ancestors
   immutableAssignCompose immutableRegionTypingProps placeMemoryProtectedFrame
   vyperBareGlobalName stateRelProj exprBodyPreProps localPtrsProps
   immutableDeployAssignStateFrame immutableDeployAssignSourceFrame
-  vyperTypeInvariants vyperState finite_map alist bodyInvSplit exprSimHypsDefs
+  vyperTypeInvariants vyperState finite_map alist bodyInvSplit bodyInvCodeProps exprSimHypsDefs
   loweringStateRelDefs exprLoweringProps compileEnv venomState valueTypingMemoryProps
   valueEncodingProps vyperPlaceFrames vyperStorageFootprint stmtSimDefs stmtSimProps
   loweringPosts option vyperTypeEnv
@@ -117,14 +117,40 @@ Proof
   simp[local_ptrs_reserved_def]
 QED
 
-Theorem immutable_root_linked_state[local]:
+Theorem immutable_assign_declared_region_linked:
+  contract_inv mods exps ctx ce cx /\
+  stmt_state_rel H ctx func ce cx es s /\ ce.ce_is_ctor /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ty /\
+  evaluate_type (get_tenv cx) ty = SOME tv ==>
+  off + type_memory_size tv <= s.vs_alloca_next /\
+  (!aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
+     regions_disjoint off (type_memory_size tv) b sz) /\
+  (!n b sz. local_region ce es.scopes s n b sz ==>
+     regions_disjoint off (type_memory_size tv) b sz)
+Proof
+  strip_tac >>
+  `?size. immutable_region_mods mods owner id off size` by
+    (drule_then (mp_tac o REWRITE_RULE[immutable_section_layout_mods_def])
+       contract_inv_immutable_section_layout >> metis_tac[]) >>
+  `IS_SOME (ALOOKUP ce.ce_modules owner)` by
+    (drule_then assume_tac contract_inv_cenv_modules >>
+     fs[immutable_region_mods_def]) >>
+  `immutable_alloca_sep func (ce with ce_module := owner) cx es s` by
+    (irule stmt_state_rel_immutable_alloca_sep_source >> metis_tac[]) >>
+  qpat_x_assum `immutable_alloca_sep _ _ _ _ _` mp_tac >>
+  simp[immutable_alloca_sep_def, immutable_decl_sep_alt, local_region_def] >>
+  metis_tac[]
+QED
+
+Theorem immutable_root_linked_state:
   contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env es /\
   stmt_state_rel H ctx func ce cx es s /\ local_ptrs_reserved ce su /\
-  ce.ce_is_ctor /\ FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ty /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME ty /\
+  ce.ce_is_ctor /\ FLOOKUP env.bare_globals (owner,id) = SOME ty /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\
-  write_place cx (ImmutablePlace ce.ce_module id []) v es = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id []) v es = (INL (),fin) /\
   immutable_value_admissible tv v /\ val_in_memory tv v off q.vs_memory /\
   immutable_value_bytes_rel tv v (mem_bytes_at off (type_memory_size tv) q.vs_memory) /\
   (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -139,11 +165,11 @@ Proof
   strip_tac >>
   drule_then assume_tac expr_sim_inv_mods_env >>
   drule_all_then strip_assume_tac immutable_root_lookup_update >>
-  `immutable_region_mods mods ce.ce_module id off (type_memory_size tv)` by
+  `immutable_region_mods mods owner id off (type_memory_size tv)` by
     (irule immutable_linked_region_size >> simp[] >> metis_tac[]) >>
   `!src name rt w. lookup_immutable cx fin src name = SOME (rt,w) ==>
      ?old. lookup_immutable cx es src name = SOME (rt,old)` by
-    (rpt gen_tac >> Cases_on `(src,name) = (ce.ce_module,id)` >> gvs[] >> metis_tac[]) >>
+    (rpt gen_tac >> Cases_on `(src,name) = (owner,id)` >> gvs[] >> metis_tac[]) >>
   `?imms. fin = es with immutables := imms` by
     (drule write_immutable_place_frame >> simp[]) >>
   `q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
@@ -174,13 +200,17 @@ Proof
   `local_ptrs_rel func ce fin.scopes q` by
     (`local_ptrs_rel func ce es.scopes s` by
        (drule stmt_state_rel_local_ptrs_alloca >> simp[]) >>
-     `immutable_decl_sep ce cx es.scopes s.vs_vars s.vs_allocas s.vs_alloca_next` by
-       (`immutable_alloca_sep func (ce with ce_module := ce.ce_module) cx es s` by
-          (irule stmt_state_rel_immutable_alloca_sep_source >> simp[] >> metis_tac[]) >>
-        fs[compile_env_component_equality,immutable_alloca_sep_def]) >>
+     drule_all_then strip_assume_tac immutable_assign_declared_region_linked >>
      `local_ptrs_rel func ce es.scopes q` suffices_by simp[] >>
-     irule immutable_store_local_ptrs_frame >> simp[] >>
-     qexistsl [`cx`,`id`,`off`,`s`,`su`,`tv`,`ty`] >> simp[]) >>
+     irule local_ptrs_rel_mem_agree >> qexists_tac `s` >> simp[] >>
+     conj_tac
+     >- (rpt strip_tac >> sym_tac >>
+         qpat_assum `!b n. regions_disjoint b n off _ ==> _` irule >>
+         qpat_assum `!n b sz. local_region ce es.scopes s n b sz ==> _`
+           (drule_then mp_tac) >> simp[regions_disjoint_def, DISJ_COMM]) >>
+     conj_tac
+     >- (rpt strip_tac >> fs[local_ptrs_reserved_def] >> metis_tac[]) >>
+     rpt strip_tac >> fs[]) >>
   drule_then assume_tac stmt_state_rel_state_rel >>
   `!src. src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src) ==>
      immutables_rel ce cx.txn.target src ce.ce_is_ctor fin q` by
@@ -191,7 +221,7 @@ Proof
         qpat_x_assum `src = _ \/ _` strip_assume_tac >- gvs[] >>
         Cases_on `ALOOKUP ce.ce_modules src` >> gvs[]) >>
      asm_simp_tac bool_ss [] >> irule immutable_root_linked_mem >>
-     qexistsl [`ctx`,`env`,`es`,`exps`,`id`,`mods`,`off`,`ce.ce_module`,`s`,`tv`,`v`] >>
+     qexistsl [`ctx`,`env`,`es`,`exps`,`id`,`mods`,`off`,`owner`,`s`,`tv`,`v`] >>
      gvs[]) >>
   `state_rel H func ce cx fin q` by
     (qpat_assum `state_rel H func ce cx es s`
@@ -211,11 +241,11 @@ Theorem immutable_assign_suffix_stmt_post_linked:
   contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env ee /\
   stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
   local_ptrs_reserved ce su /\ ce.ce_is_ctor /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ity /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME ity /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ity /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ity /\
   evaluate_type (get_tenv cx) ity = SOME itv /\
-  write_place cx (ImmutablePlace ce.ce_module id []) v ee = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id []) v ee = (INL (),fin) /\
   immutable_value_admissible itv v /\ val_in_memory itv v off q.vs_memory /\
   immutable_value_bytes_rel itv v (mem_bytes_at off (type_memory_size itv) q.vs_memory) /\
   (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -241,8 +271,15 @@ Proof
       storage_well_formed_on cx ee (FST H)` by
        (irule storage_well_formed_on_backends >> simp[]) >> fs[]) >>
   `alloca_frame ce ee su s ce fin q` by
-    (irule immutable_assign_suffix_alloca_frame >>
-     goal_assum (drule_at Any) >> metis_tac[]) >>
+    (qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) mp_tac
+         immutable_assign_declared_region_linked) >>
+     disch_then (drule_all_then strip_assume_tac) >>
+     irule alloca_frame_of_mem_frame >> simp[] >>
+     reverse conj_tac >- metis_tac[] >>
+     rpt strip_tac >> first_x_assum irule >>
+     qpat_assum `!aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) ==> _`
+       (drule_then mp_tac) >> simp[regions_disjoint_def, DISJ_COMM]) >>
   simp[stmt_post_def,stmt_lands_def,cenv_top_ext_refl,stmt_state_rel_inst_idx] >>
   qpat_x_assum `_ = s` mp_tac >> simp[venom_state_component_equality] >>
   strip_tac >> gvs[lookup_var_def] >>

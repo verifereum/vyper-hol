@@ -10,7 +10,7 @@ Theory bodyFullAssignTuple
 Ancestors bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
   bodyActiveStmtCallsMods[qualified,ignore_grammar]
   immutableWordStorePath[qualified,ignore_grammar]
-  immutableDeployAssignPathGhost[qualified,ignore_grammar]
+  immutableDeployAssignPathGhost[qualified,ignore_grammar] immutableRootLinkedPost[qualified]
   bodyTypedTargetScope bodyFullShadowBodyInv bodyStorageCases[qualified,ignore_grammar]
   immutableRegionWriteProps[qualified,ignore_grammar]
   bodyInvCodeProps[qualified,ignore_grammar] bodyInvMetadataProps[qualified]
@@ -3321,11 +3321,11 @@ Theorem tuple_immutable_word_stmt_post[local]:
   stmt_state_rel H ctx func ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
   immutable_section_layout_mods ce.ce_modules ce /\
   expr_sim_inv_mods mods ce cx env ee /\ local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ty /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME ty /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ty /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ is_word_type ty /\ value_has_type tv v /\
-  write_place cx (ImmutablePlace ce.ce_module id []) v ee = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id []) v ee = (INL (),fin) /\
   (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
            vs_immutables := s.vs_immutables|>) = s /\
   u.vs_memory = (mstore off (typed_val_to_w256 tv v) s).vs_memory /\
@@ -4070,11 +4070,11 @@ Theorem tuple_immutable_fixed_stmt_path[local]:
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
   (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ty /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME ty /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ty /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv vi /\
-  write_place cx (ImmutablePlace ce.ce_module id []) vi st = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id []) vi st = (INL (),fin) /\
   not_fresh_at sa root /\ lookup_var root s = SOME (n2w a) /\
   (!base. ce.ce_imm_alloca = SOME base ==> eval_operand base s = SOME 0w /\
     copy_old_operand sa base /\ op_taint tn base = {} /\ op_prov G base = NONE) /\
@@ -4161,9 +4161,9 @@ Theorem tuple_immutable_normalized_fixed_joint[local]:
   fn_has_code sa sb fn /\ fn_inst_ids_distinct fn /\ ~block_is_terminated sb /\
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env st /\ ce.ce_is_ctor /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME dty /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME dty /\
+  FLOOKUP env.bare_globals (owner,id) = SOME dty /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME dty /\
   local_ptrs_reserved ce sa /\
   (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
@@ -4178,7 +4178,7 @@ Theorem tuple_immutable_normalized_fixed_joint[local]:
   type_widens_to (get_tenv cx) sty dty /\
   evaluate_type (get_tenv cx) sty = SOME stv /\ evaluate_type (get_tenv cx) dty = SOME dtv /\
   value_has_type stv v /\ value_has_type dtv v /\
-  write_place cx (ImmutablePlace ce.ce_module id []) v st = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id []) v st = (INL (),fin) /\
   stmt_state_rel (H0 : (bool # 'a word # type_value) list # num list) ctx fn ce cx st s /\
   not_fresh_at sa xs /\ lookup_var xs s = SOME sw /\
   ptr_covers G tn xs s (type_memory_size stv) /\
@@ -4297,7 +4297,7 @@ Resume tuple_immutable_normalized_fixed_joint[suffix]:
   qpat_assum `compile_assign_value ce _ LocCode (Var root) F NONE dty dty _ su = _`
     (mp_tac o MATCH_MP
       (tuple_immutable_fixed_stmt_path |> INST_TYPE [alpha |-> beta] |>
-       Q.INST [`s` |-> `t`, `G` |-> `G1`, `tn` |-> `tn1`,
+       Q.INST [`owner` |-> `owner`, `s` |-> `t`, `G` |-> `G1`, `tn` |-> `tn1`,
                `tv` |-> `dtv`, `vi` |-> `v`, `a` |-> `b`] |>
        CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO)))) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -4351,9 +4351,16 @@ Resume tuple_immutable_normalized_fixed_joint[frames]:
   `!x. not_fresh_at su x ==> lookup_var x q = lookup_var x t` by simp[] >>
   `alloca_frame ce st su t ce fin q` by
     (qpat_assum `stmt_state_rel _ ctx fn ce cx st t`
-       (mp_then Any mp_tac immutableAssignComposeTheory.immutable_assign_suffix_alloca_frame) >>
-     disch_then (drule_at (Pat `FLOOKUP ce.ce_module_vars _ = SOME (ImmutableLoc off)`)) >>
-     disch_then (drule_all_then ACCEPT_TAC)) >>
+       (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) mp_tac
+         immutableRootLinkedPostTheory.immutable_assign_declared_region_linked) >>
+     disch_then (drule_all_then strip_assume_tac) >>
+     qpat_assum `stmt_state_rel _ ctx fn ce cx st t`
+       (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule
+         alloca_frame_of_mem_frame) >> simp[] >>
+     rpt strip_tac >>
+     qpat_assum `!a n. regions_disjoint a n off _ ==> _` irule >>
+     qpat_assum `!aid b sz. FLOOKUP t.vs_allocas aid = SOME (b,sz) ==> _`
+       (drule_then mp_tac) >> simp[regions_disjoint_def, DISJ_COMM]) >>
   qpat_x_assum `!x. x IN tq.t_mem <=> _` kall_tac >>
   simp[] >> (conj_tac >- first_assum ACCEPT_TAC) >>
   irule stmtSimDefsTheory.alloca_frame_trans >>
@@ -5940,12 +5947,12 @@ Theorem tuple_immutable_runtime_bytes_joint[local]:
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
   (!x cap. ce.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
   (!x cap. ce.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME dty /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME dty /\
+  FLOOKUP env.bare_globals (owner,id) = SOME dty /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME dty /\
   evaluate_type (get_tenv cx) sty = SOME stv /\ value_has_type stv vi /\
   evaluate_type (get_tenv cx) dty = SOME dtv /\ value_has_type dtv vi /\
-  write_place cx (ImmutablePlace ce.ce_module id []) vi st = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id []) vi st = (INL (),fin) /\
   not_fresh_at sa root /\ lookup_var root s = SOME (n2w a) /\
   (!base. ce.ce_imm_alloca = SOME base ==> eval_operand base s = SOME 0w /\
     copy_old_operand sa base /\ op_taint tn base = {} /\ op_prov G base = NONE) /\

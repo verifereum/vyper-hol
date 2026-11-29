@@ -229,12 +229,12 @@ Theorem immutable_path_write_outcome:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\
   expr_sim_inv_mods mods ce cx env ee /\ local_ptrs_reserved ce su /\ ce.ce_is_ctor /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ity /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME ity /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ity /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ity /\
   evaluate_type (get_tenv cx) ity = SOME itv /\
   mem_path_offset itv path = SOME (k,ptv) /\
-  write_place cx (ImmutablePlace ce.ce_module id path) v ee = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id path) v ee = (INL (),fin) /\
   value_has_type ptv v /\
   (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory ptv v (off+k) m) /\
   (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -270,7 +270,7 @@ Theorem immutable_path_write_outcome:
     (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
     a <= i /\ i < a+n /\ i IN tn.t_mem ==> i IN tn0.t_mem) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
-    (write_place cx (ImmutablePlace ce.ce_module id path) v) (ee,s,G,tn)
+    (write_place cx (ImmutablePlace owner id path) v) (ee,s,G,tn)
     (\H res ef G' tn' t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
       (res = INL () ==> ~block_is_terminated sb /\ ce' = ce) /\
