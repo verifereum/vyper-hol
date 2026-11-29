@@ -244,28 +244,6 @@ Proof
   gvs[loweringPostsTheory.stmt_lands_def] >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `lookup_var p u = SOME w /\ FLOOKUP u.vs_allocas aid = SOME (w2n w,32)` by
-    (fs[expr_post_def] >> metis_tac[]) >>
-  `ptr_covers G1 tn1 p u 32` by
-    (qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ _ _` mp_tac >>
-     qpat_x_assum `ptr_covers Ga tna _ entry 32` mp_tac >>
-     simp[bodyPtrDefsTheory.ghost_kept_at_def, bodyPtrDefsTheory.ptr_covers_def] >>
-     metis_tac[]) >>
-  `eval_operand op u = SOME (typed_val_to_w256 tyv v)` by
-    (fs[expr_post_def, expr_val_rel_def, post_value_type_word] >> (gvs[])) >>
-  `value_has_type tyv v` by
-    (qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     simp[] >> strip_tac >> irule annassign_word_full_value_type >>
-     goal_assum (drule_at (Pat `bind _ _ _ = _`)) >>
-     goal_assum (drule_at (Pat `gas_admissible _ _ _`)) >>
-     goal_assum (drule_at (Pat `expr_body_pre _ _ _ _ _`)) >> simp[]) >>
-  drule_all annassign_continuation_all_tails >> metis_tac[]
-QED
-*)
 Theorem annassign_word_full_success[local]:
   gas_admissible (eval_stmt cx (AnnAssign id (expr_type e) e)) (stmt_res_ok lctx) es /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
@@ -285,7 +263,23 @@ Theorem annassign_word_full_success[local]:
         (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>))::rest)
           with gas_obs := tail)
 Proof
-  cheat
+  strip_tac >>
+  `lookup_var p u = SOME w /\ FLOOKUP u.vs_allocas aid = SOME (w2n w,32)` by
+    (fs[expr_post_def] >> metis_tac[]) >>
+  `ptr_covers G1 tn1 p u 32` by
+    (qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `ptr_covers Ga tna _ entry 32` mp_tac >>
+     simp[bodyPtrDefsTheory.ghost_kept_at_def, bodyPtrDefsTheory.ptr_covers_def] >>
+     metis_tac[]) >>
+  `eval_operand op u = SOME (typed_val_to_w256 tyv v)` by
+    gvs[expr_post_def, expr_val_rel_def, post_value_type_word] >>
+  `value_has_type tyv v` by
+    (qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
+     simp[] >> strip_tac >> irule annassign_word_full_value_type >>
+     goal_assum (drule_at (Pat `bind _ _ _ = _`)) >>
+     goal_assum (drule_at (Pat `gas_admissible _ _ _`)) >>
+     goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ _ _`)) >> simp[]) >>
+  drule_all annassign_continuation_all_tails >> simp[]
 QED
 
 Theorem annassign_word_full_store_freshness[local]:
@@ -322,32 +316,6 @@ Proof
   irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[expr_sim_full_def] >>
-  disch_then (qspecl_then [`st0`, `a`, `b`, `shadow_a`, `shadow_b`,
-     `op`, `t`, `G`, `tn`] mp_tac) >>
-  impl_tac >-
-    (asm_rewrite_tac[] >> rpt conj_tac
-     >- (qpat_x_assum `!H. dead_lo_ok H _ _ old _` mp_tac >>
-         simp[bodyPtrDefsTheory.dead_lo_ok_def])
-     >- (rpt strip_tac >> metis_tac[])
-     >- (rpt strip_tac >> fs[ret_pc_ok_def] >> metis_tac[])
-     >~ [`gas_admissible _ expr_res_ok es`]
-     >- (drule annassign_admissible_rhs >> simp[])
-     >~ [`return_buf_frame d ce a t`]
-     >- (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-         qexistsl_tac [`old`, `s0`, `sa`] >> simp[]) >>
-     simp[]) >>
-  simp[post_value_type_word] >> disch_tac >>
-  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  goal_assum (drule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)) >> simp[] >>
-  rpt strip_tac >> qexists_tac `v` >> simp[]
-QED
-*)
 Theorem annassign_word_full_rhs[local]:
   is_word_type (expr_type e) /\
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -394,7 +362,28 @@ Theorem annassign_word_full_rhs[local]:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
+  strip_tac >>
+  `!H. dead_lo_ok H (DF H) lo ce cx` by
+    (pure_rewrite_tac[bodyPtrDefsTheory.dead_lo_ok_def] >> asm_rewrite_tac[] >>
+     qpat_assum `!H. dead_lo_ok H _ _ old _`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [bodyPtrDefsTheory.dead_lo_ok_def])) >>
+  `!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x` by
+    (rpt strip_tac >> metis_tac[]) >>
+  `!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x` by
+    (rpt strip_tac >> fs[ret_pc_ok_def] >> metis_tac[]) >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
+    (drule annassign_admissible_rhs >> simp[]) >>
+  `return_buf_frame d ce a t` by
+    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+     qexistsl_tac [`old`, `s0`, `sa`] >> simp[]) >>
+  qpat_x_assum `expr_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  disch_then (qspecl_then [`st0`, `a`, `b`, `shadow_a`, `shadow_b`,
+                         `op`, `t`, `G`, `tn`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_tac >> irule gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >>
+  simp[post_value_type_word] >>
+  rpt strip_tac >> qexists_tac `v` >> simp[]
 QED
 
 Theorem annassign_word_full_declared_layout:

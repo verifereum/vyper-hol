@@ -15,18 +15,6 @@ Ancestors bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaise
 
 val _ = Parse.hide "body";
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[body_stmt_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  match_mp_tac (Q.SPECL [`cx`,`err`,`DF`,`lo`,`d`,`PG`,
-    `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
-    `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`] compile_raise_custom_frag_full) >>
-  asm_rewrite_tac[]
-QED
-*)
 Theorem body_raise_custom_case_full:
   !cx err.
     (!id positional kwargs tops params es.
@@ -37,22 +25,34 @@ Theorem body_raise_custom_case_full:
        body_exprs_full_ok cx es) ==>
     body_stmt_full_ok cx (Raise (RaiseCustomError err))
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[body_stmt_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  match_mp_tac (Q.SPECL [`cx`,`e`,`err`,`DF`,`lo`,`d`,`PG`,
-    `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
-    `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`] compile_assert_custom_frag_full_from_raise) >>
-  asm_rewrite_tac[] >>
-  rpt strip_tac >> irule body_raise_custom_case_full >> metis_tac[]
+  drule_all_then strip_assume_tac
+    bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] NONE tops cenv cx /\
+   cenv.ce_module = NONE` by
+    fs[body_inv_split_def, bodyInvSplitTheory.module_body_inv_def,
+       alistTheory.ALOOKUP_def] >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvSplitTheory.contract_inv_immutable_section_layout >>
+  `!id pos kw ts params args.
+     err = CustomError id pos kw /\ get_module_code cx (FST id) = SOME ts /\
+     lookup_custom_error_args_in (SND id) ts = SOME params /\
+     order_custom_error_args params err = SOME args ==>
+     body_exprs_full_ok_mods [(NONE,tops)] [] cx args` by
+    (drule_then (fn th => simp[th])
+       bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> gvs[]) >>
+  irule compile_raise_custom_frag_full >> simp[] >>
+  qexistsl_tac [`bindings`,`env`,`env'`,`[]`,`[(NONE,tops)]`,`tops`] >>
+  simp[GSYM shadow_body_inv_split_def,
+       bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
+       bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton] >>
+  first_assum ACCEPT_TAC
 QED
-*)
+
+
 Theorem body_assert_custom_case_full:
   !cx e err.
     (!s tv t id positional kwargs tops params es.
@@ -65,7 +65,28 @@ Theorem body_assert_custom_case_full:
     body_expr_full_ok cx e ==>
     body_stmt_full_ok cx (Assert e (AssertCustomError err))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[body_stmt_full_ok_def] >> rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac
+    bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac body_inv_module >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvSplitTheory.contract_inv_immutable_section_layout >>
+  drule_then (assume_tac o CONJUNCT1) bodyInvCodePropsTheory.body_inv_module_locations >>
+  match_mp_tac (Q.SPECL [`cx`,`e`,`err`,`DF`,`lo`,`d`,`PG`,
+      `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
+      `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
+    (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+      compile_assert_custom_frag_full_from_raise)) >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton,
+       bodyFullPredsModsTheory.body_stmt_full_ok_mods_singleton,
+       bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
+       bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton,
+       GSYM shadow_body_inv_split_def] >>
+  rpt strip_tac >> irule body_raise_custom_case_full >>
+  metis_tac[]
 QED
 
 Theorem callable_body_loop_calls_ok:

@@ -16,7 +16,8 @@ Ancestors
   bodyFullIfExpReach bodyFullHashKeccakFixed loweringPosts
   vyperTypeCallGraph supportedExprTraverse
   bodyFullPreds bodySimFull gasShadow bodySim exprSimHypsDefs supportedStmts
-  bodySimDeclCases bodyExprPreFacts exprSimHyps exprSimSource
+  bodySimDeclCases bodyExprPreFacts bodyDeclareLocalInvariant exprSimHyps exprSimSource
+  bodyInvMetadataProps allocLimitsProps
   supportedStmtTraverse vyperTypeArgFits
   compileEnv exprLowering stmtLowering vyperTypeSystem vyperContext
   vyperInterpreter vyperState vyperValue vyperAST list finite_map
@@ -41,21 +42,6 @@ Proof
   simp[Once supported_stmt_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `cenv.ce_alloca_locals` by fs[body_inv_def] >>
-  `same_frame cenv c` by
-    (drule_then irule declare_local_same_frame >> simp[]) >>
-  `body_inv tops ctx c cx` by metis_tac[body_inv_same_frame] >>
-  `stmt_exprs_ok c (AnnAssign id typ e)` by
-    metis_tac[annassign_declare_exprs_ok] >>
-  `expr_sim_inv c cx env es` by metis_tac[expr_sim_inv_declare_local] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  irule body_annassign_rhs_pre >> metis_tac[]
-QED
-*)
 Theorem annassign_full_declared_rhs_pre:
   body_stmt_safe tops (AnnAssign id typ e) /\
   (contract_inv mods exps ctx cenv cx /\
@@ -74,33 +60,33 @@ Theorem annassign_full_declared_rhs_pre:
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ expr_body_pre_mods mods c cx env e es
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac bodyInvExecutionPropsTheory.contract_inv_alloca_locals >>
+  `same_frame cenv c` by
+    (drule_then irule declare_local_same_frame >> simp[]) >>
+  `c.ce_module = cenv.ce_module /\ c.ce_module_vars = cenv.ce_module_vars` by
+    (fs[same_frame_def] >> qpat_x_assum `_ = cenv` (SUBST1_TAC o SYM) >>
+     simp[]) >>
+  drule_all_then strip_assume_tac body_inv_same_frame_mods >>
+  conj_tac >- simp[] >>
+  drule_all_then assume_tac expr_sim_inv_mods_declare_local >>
+  drule_all_then assume_tac annassign_declare_exprs_ok >>
+  qpat_assum `contract_inv _ _ _ c _`
+    (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
+  drule_then assume_tac contract_inv_type_env >>
+  drule_then assume_tac supported_expr_no_evm_run >>
+  fs[stmt_exprs_ok_def,supported_stmt_expr_exists_def,alloc_limits_stmt_def,
+     int_calls_stmt_def,compileVyperTheory.stmt_valued_return_def] >>
+  drule_then assume_tac alloc_limits_expr_not_extcode >>
+  `byte_widths_expr e` by
+    (CCONTR_TAC >>
+     qpat_x_assum `~supported_expr_exists (\x. ~is_extcode x /\ _) _` mp_tac >>
+     simp[] >> irule supported_expr_exists_root >> simp[]) >>
+  `unallocated_bare_global_root c env = unallocated_bare_global_root cenv env` by
+    (simp[FUN_EQ_THM] >> Cases >> simp[unallocated_bare_global_root_def]) >>
+  simp[expr_body_pre_mods_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `well_typed_expr env e /\ expr_type e = typ /\
-   id NOTIN FDOM env.var_types` by
-    (gvs[type_stmt_annassign, AllCaseEqs()] >>
-     metis_tac[type_widens_to_word]) >>
-  `cenv.ce_alloca_locals` by fs[body_inv_def] >>
-  `supported_expr tops e` by fs[supported_stmt_annassign] >>
-  `body_stmt_safe tops (AnnAssign id typ e)` by
-    metis_tac[supported_stmt_body_safe] >>
-  `expr_body_pre cenv cx env e es` by
-    metis_tac[body_annassign_rhs_pre] >>
-  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
-    (drule expr_body_pre_type_evaluates >>
-     simp[optionTheory.IS_SOME_EXISTS]) >>
-  `body_expr_full_ok cx e` by
-    (first_x_assum irule >>
-     qexistsl_tac [`es`, `es`, `get_tenv cx`, `tyv`] >>
-     simp[lift_option_type_def, return_def]) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem annassign_word_full_source:
   (!tenv s'' tyv t.
     tenv = get_tenv cx /\
@@ -127,7 +113,36 @@ Theorem annassign_word_full_source:
   body_expr_full_ok_mods mods exps cx e /\
   ?tyv. evaluate_type (get_tenv cx) typ = SOME tyv
 Proof
-  cheat
+  strip_tac >>
+  `well_typed_expr env e /\ assignable_type env.type_defs typ /\
+   expr_type e = typ /\ id NOTIN FDOM env.var_types` by
+    (gvs[type_stmt_annassign, AllCaseEqs()] >>
+     metis_tac[type_widens_to_word]) >>
+  `supported_expr tops e` by fs[supported_stmt_annassign] >>
+  `cenv.ce_alloca_locals` by
+    (drule_then ACCEPT_TAC bodyInvExecutionPropsTheory.contract_inv_alloca_locals) >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+     `alloc_limits_expr cenv e` by
+       fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+     `~is_extcode e` by
+       (drule_then ACCEPT_TAC allocLimitsPropsTheory.alloc_limits_expr_not_extcode) >>
+     irule stmt_expr_body_pre_mods >>
+     gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, int_calls_stmt_def] >>
+     qexists_tac `[]` >> simp[]) >>
+  drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >> strip_tac >>
+  `env.type_defs = get_tenv cx` by
+    metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
+    metis_tac[assignable_type_well_formed, well_formed_type_def,
+              optionTheory.IS_SOME_EXISTS] >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (first_x_assum irule >>
+     qexistsl_tac [`es`, `es`, `get_tenv cx`, `tyv`] >>
+     simp[lift_option_type_def, return_def]) >>
+  simp[]
 QED
 
 (* Use the RHS simulation clause with the real declaration's typing facts. *)
@@ -247,54 +262,6 @@ Proof
 QED
 
 (* A memory local whose source is stored at its own layout. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `well_typed_expr env e /\ assignable_type env.type_defs typ /\
-   type_widens_to env.type_defs (expr_type e) typ /\
-   id NOTIN FDOM env.var_types` by
-    gvs[type_stmt_annassign, AllCaseEqs()] >>
-  `FLOOKUP cenv.ce_vars id = NONE` by
-    (irule declared_name_unbound >> metis_tac[]) >>
-  `env.type_defs = get_tenv cx` by
-    gvs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
-  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
-    metis_tac[assignable_type_well_formed, well_formed_type_def,
-              optionTheory.IS_SOME_EXISTS] >>
-  `body_expr_full_ok cx e` by
-    (first_x_assum irule >>
-     qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
-     simp[lift_option_type_def, return_def]) >>
-  `supported_expr tops e` by fs[supported_stmt_annassign] >>
-  `body_stmt_safe tops (AnnAssign id typ e)` by
-    metis_tac[supported_stmt_body_safe] >>
-  `expr_body_pre cenv cx env e es` by metis_tac[body_annassign_rhs_pre] >>
-  `lookup_scopes id es.scopes = NONE` by
-    (fs[expr_sim_inv_def, env_consistent_def, env_scopes_consistent_def] >>
-     Cases_on `lookup_scopes id es.scopes` >> simp[] >>
-     qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
-       (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
-  `lowered_value_type cenv e = expr_type e \/
-   is_bytestring_type (expr_type e) \/
-   is_bytestring_type (lowered_value_type cenv e) \/
-   arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
-    (qpat_assum
-       `lowered_value_type cenv e = expr_type e \/ _ /\ _ /\ _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-  irule annassign_memory_full_execution >>
-  rpt (conj_tac ORELSE qexistsl_tac [`env`,`tops`]) >>
-  simp[] >>
-  rpt gen_tac >> disch_tac >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (AnnAssign id typ e))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
-  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
-  annassign_rhs_sim_tac
-QED
-*)
 Theorem body_annassign_memory_full:
   !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
@@ -334,54 +301,62 @@ Theorem body_annassign_memory_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
-  cheat
-QED
-
-(* A memory local whose source is a widened aggregate. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `FLOOKUP cenv.ce_vars id = NONE` by
-    (irule declared_name_unbound >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `well_typed_expr env e /\ assignable_type env.type_defs typ /\
    type_widens_to env.type_defs (expr_type e) typ /\
    id NOTIN FDOM env.var_types` by
     gvs[type_stmt_annassign, AllCaseEqs()] >>
+  `FLOOKUP cenv.ce_vars id = NONE` by
+    (irule declared_name_unbound >> metis_tac[]) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
   `env.type_defs = get_tenv cx` by
-    gvs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
+    metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
   `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
     metis_tac[assignable_type_well_formed, well_formed_type_def,
               optionTheory.IS_SOME_EXISTS] >>
-  `body_expr_full_ok cx e` by
+  `body_expr_full_ok_mods mods exps cx e` by
     (first_x_assum irule >>
-     qexistsl_tac [`es`, `es`, `get_tenv cx`, `tyv`] >>
+     qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
      simp[lift_option_type_def, return_def]) >>
   `supported_expr tops e` by fs[supported_stmt_annassign] >>
   `body_stmt_safe tops (AnnAssign id typ e)` by
     metis_tac[supported_stmt_body_safe] >>
-  `cenv.ce_alloca_locals` by fs[body_inv_def] >>
   `lookup_scopes id es.scopes = NONE` by
-    (fs[expr_sim_inv_def, env_consistent_def, env_scopes_consistent_def] >>
+    (fs[env_consistent_def, env_scopes_consistent_def] >>
      Cases_on `lookup_scopes id es.scopes` >> simp[] >>
      qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
        (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
-  `type_memory_bytes cenv typ < 2 ** 64` by
-    fs[stmt_exprs_ok_def, alloc_limits_stmt_def, type_alloc_ok_def] >>
-  irule annassign_widened_full_execution >>
-  simp[] >> qexistsl_tac [`env`, `tops`] >> simp[] >>
-  rpt gen_tac >> strip_tac >>
   `EVERY (source_body_call_supported cx)
      (int_calls_stmt (AnnAssign id typ e))` by
     (drule_all_then (mp_tac o CONJUNCT1)
        bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
      metis_tac[]) >>
-  drule_all annassign_full_declared_rhs_pre >> strip_tac >>
-  drule_all declare_local_memory_types_mem >> strip_tac >>
-  annassign_rhs_sim_tac >>
-  qpat_assum `~(lowered_value_type cenv e = _ \/ _)` mp_tac >> simp[]
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     drule_then assume_tac supported_expr_no_evm_run >>
+     `alloc_limits_expr cenv e` by
+       fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+     `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
+     irule (Q.INST [`calls` |-> `[]`] (SPEC_ALL stmt_expr_body_pre_mods)) >>
+     gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, int_calls_stmt_def]) >>
+  irule annassign_memory_full_execution >> simp[] >>
+  qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[] >>
+  rpt gen_tac >> disch_tac >>
+  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
+  qpat_assum `body_expr_full_ok_mods _ _ _ _`
+    (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+  disch_then (drule_all_then strip_assume_tac) >>
+  `cenv_module_pins_mods mods ce` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (qspecl_then [`ty`,`es`,`e`,
+    `(DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)`] assume_tac) >>
+  qpat_assum `!DF lo d PG func shadow_func ty. _ /\ _`
+    (qspecl_then [`DF`,`lo`,`d`,`PG`,`func`,`shadow_func`,`ty`] strip_assume_tac) >>
+  fs[bodyFullPostsModsTheory.expr_sim_full_mods_widened]
 QED
-*)
+
+(* A memory local whose source is a widened aggregate. *)
 Theorem body_annassign_widened_full:
   !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
@@ -419,7 +394,53 @@ Theorem body_annassign_widened_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `well_typed_expr env e /\ assignable_type env.type_defs typ /\
+   type_widens_to env.type_defs (expr_type e) typ /\
+   id NOTIN FDOM env.var_types` by
+    gvs[type_stmt_annassign, AllCaseEqs()] >>
+  `FLOOKUP cenv.ce_vars id = NONE` by
+    (irule declared_name_unbound >> metis_tac[]) >>
+  drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >> strip_tac >>
+  `env.type_defs = get_tenv cx` by
+    metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
+    metis_tac[assignable_type_well_formed, well_formed_type_def,
+              optionTheory.IS_SOME_EXISTS] >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (first_x_assum irule >>
+     qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
+     simp[lift_option_type_def, return_def]) >>
+  `supported_expr tops e` by fs[supported_stmt_annassign] >>
+  `body_stmt_safe tops (AnnAssign id typ e)` by
+    metis_tac[supported_stmt_body_safe] >>
+  drule_then assume_tac bodyInvExecutionPropsTheory.contract_inv_alloca_locals >>
+  `lookup_scopes id es.scopes = NONE` by
+    (fs[env_consistent_def, env_scopes_consistent_def] >>
+     Cases_on `lookup_scopes id es.scopes` >> simp[] >>
+     qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
+       (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
+  `type_memory_bytes cenv typ < 2 ** 64` by
+    fs[stmt_exprs_ok_def, alloc_limits_stmt_def, type_alloc_ok_def] >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (AnnAssign id typ e))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+     metis_tac[]) >>
+  irule annassign_widened_full_execution >> simp[] >>
+  qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
+  drule_all_then strip_assume_tac declare_local_memory_types_mem >>
+  simp[] >>
+  qpat_assum `body_expr_full_ok_mods _ _ _ _`
+    (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+  qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func ce env ty es.
+               _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+    (drule_all_then strip_assume_tac) >>
+  simp[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  qpat_assum `~(lowered_value_type cenv e = _ \/ _)` mp_tac >>
+  POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
 
 (* Any other declared type. *)
