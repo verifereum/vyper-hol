@@ -154,7 +154,8 @@ QED
 
 Theorem immutable_linked_path_section_dead:
   contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env ee /\
-  stmt_state_rel H ctx func ce cx ee s /\ ghost_inv_at D lo d ce cx ee G tn s /\
+  stmt_state_rel (H : (bool # 256 word # type_value) list # num list) ctx func ce cx ee s /\
+  ghost_inv_at D lo d ce cx ee G tn s /\
   dead_lo_ok H D lo ce cx /\ ce.ce_is_ctor /\
   FLOOKUP env.bare_globals (owner,id) = SOME ity /\
   FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
@@ -229,7 +230,8 @@ QED
 
 (* Transport the local ghost facts independently of the low-memory mask. *)
 Theorem immutable_linked_path_ghost_transport:
-  contract_inv mods exps ctx ce cx /\ stmt_state_rel H ctx func ce cx ee s /\
+  contract_inv mods exps ctx ce cx /\
+  stmt_state_rel (H : (bool # 256 word # type_value) list # num list) ctx func ce cx ee s /\
   ghost_inv_at D lo d ce cx ee G tn s /\ dead_lo_ok H D lo ce cx /\
   ce.ce_is_ctor /\ local_ptrs_reserved ce su /\
   FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
