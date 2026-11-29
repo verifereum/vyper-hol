@@ -7,6 +7,7 @@ Ancestors
   bodyMemoryDefs exprSimSource exprLoweringProps exprBodyPreProps
   vyperValue vyperStorageFootprint vyperStorageTrace exprBopSimProps
   exprSimHypsDefs compileEnv exprSimWordBuiltins gasOutcomeFull loweringPosts exprSimDefs
+  bodyPtrDefs
 
 Theorem modular_bind_read:
   expr_sim_full (DF,lo,d,ctx,shctx,PG,func,shfunc) cenv cx ty e es /\
@@ -72,25 +73,22 @@ Proof
     fs[expr_body_pre_mods_def] >>
   conj_tac
   >- (drule_all (REWRITE_RULE [ETA_AX] expr_body_pre_eval_mods) >> simp[]) >>
+  `(?pv mid. eval_expr cx e (es with gas_obs := obs) = (INL pv,mid) /\
+              read_result cx pv mid = (INL v,ee with gas_obs := obs'))` by
+    (drule (REWRITE_RULE [ETA_AX] vyperStatePreservationTheory.bind_split) >>
+     strip_tac >> gvs[] >> rpt (goal_assum (drule_at Any))) >>
+  pop_assum strip_assume_tac >>
   conj_tac
-  >- (`body_const_cells_agree mods cx env (ee with gas_obs := obs')` suffices_by simp[] >>
-      irule body_const_cells_agree_expr_read >>
-      qpat_assum `bind _ _ _ = _` (irule_at Any) >> simp[]) >>
+  >- (`body_const_cells_agree mods cx env mid` by
+        (irule body_const_cells_agree_expr >>
+         qpat_assum `eval_expr _ _ _ = _` (irule_at Any) >> simp[]) >>
+      `body_const_cells_agree mods cx env (ee with gas_obs := obs')` suffices_by fs[] >>
+      drule vyperStateTheory.read_result_state >> disch_then SUBST1_TAC >> simp[]) >>
   conj_tac
   >- (`is_word_type (expr_type e)` by simp[is_word_type_def] >>
       drule_all expr_body_pre_mods_word_value >> simp[evaluate_type_def] >>
       strip_tac >> irule uint_value_word_rep >> qexists `256` >> simp[]) >>
-  drule (REWRITE_RULE [ETA_AX] vyperStatePreservationTheory.bind_split) >> strip_tac >> gvs[] >>
   rpt (goal_assum (drule_at Any))
-QED
-
-Theorem modular_read_horizon:
-  bind (eval_expr cx e) (read_result cx) (es with gas_obs := obs) =
-    (INL v, ee with gas_obs := obs') /\ valid_horizon cx st0 H ee.storage_trace ==>
-  valid_horizon cx st0 H es.storage_trace
-Proof
-  strip_tac >> qpat_assum `bind _ _ _ = _` (mp_then Any mp_tac storage_trace_frame_prefix) >>
-  simp[storage_trace_frame_eval_read] >> metis_tac[valid_horizon_append]
 QED
 
 Theorem modular_read_next_entry:
@@ -136,4 +134,83 @@ Proof
   qpat_assum `!K. valid_horizon _ _ K _ ==> expr_sim_full_post _ _ _ _ _ K _ _ _ _ _`
     (qspec_then `H'` mp_tac) >>
   simp[NoAsms,expr_sim_full_post_def,expr_post_def] >> metis_tac[]
+QED
+
+Theorem modular_word_readback:
+  expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sb,s,x,G0,tn0)
+    H (INL v) ee G1 tn1 t /\
+  expr_type e = BaseT (UintT 256) /\
+  v = IntV (&w2n (val_to_w256 v)) ==>
+  eval_operand x t = SOME (val_to_w256 v) /\ op_taint tn1 x = {}
+Proof
+  strip_tac >> fs[expr_sim_full_post_def, is_word_type_def, ptr_val_ok_def] >>
+  irule expr_val_rel_word >> conj_tac
+  >- (simp[loweringSliceTheory.word_value_def] >> metis_tac[]) >>
+  qexistsl [`cx`,`BaseT (UintT 256)`] >>
+  fs[expr_post_def, is_word_type_def, evaluate_type_def]
+QED
+
+Theorem modular_word_transport:
+  expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sb,s,x,G0,tn0)
+    H (INL v) ee G1 tn1 t ==>
+  (!q. old = Var q ==> not_fresh_at sa q) /\ (!l. old <> Label l) /\
+  eval_operand old s = SOME w /\ op_taint tn0 old = {} ==>
+  eval_operand old t = SOME w /\ op_taint tn1 old = {}
+Proof
+  ntac 2 strip_tac >> fs[expr_sim_full_post_def] >>
+  conj_tac
+  >- (irule eval_operand_frame >> simp[] >> qexistsl [`sa`,`s`] >> fs[expr_post_def]) >>
+  Cases_on `old` >> fs[ghost_kept_at_def, ptrDisciplineTheory.op_taint_def]
+QED
+
+Theorem modular_next_root_frame:
+  expr_sim_full_hypotheses (DF,lo,d,ctx,shctx,PG,func,shfunc) cenv cx ty e es
+    (st0,sa,sb,sha,shb,x,s,G0,tn0) ==>
+  sb.cs_next_var >= sa.cs_next_var /\ sb.cs_next_id >= sa.cs_next_id /\
+  local_ptrs_reserved cenv sb /\ fn_inst_ids_distinct func /\
+  (!q sz. cenv.ce_return_buf = SOME (PtrVar (Var q) sz) ==> not_fresh_at sb q) /\
+  (!q sz. cenv.ce_return_pc = SOME (PtrVar (Var q) sz) ==> not_fresh_at sb q)
+Proof
+  simp[expr_sim_full_hypotheses_def, expr_sim_full_code_def] >> strip_tac >>
+  qpat_assum `lower_value _ cenv _ e sa = _`
+    (strip_assume_tac o MATCH_MP (cj 2 compile_expr_grows)) >>
+  simp[arithmeticTheory.GREATER_EQ] >> rpt conj_tac
+  >- (irule local_ptrs_reserved_next_var >> qexists `sa` >> simp[]) >>
+  rpt strip_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
+  qexists `sa` >> simp[]
+QED
+
+Theorem modular_post_suffix_fields:
+  expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sb,s,x,G0,tn0)
+    H (INL v) ee G1 tn1 t ==>
+  (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+  alloca_history func t /\ stmt_state_rel H ctx func cenv cx ee t /\
+  ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t
+Proof
+  simp[expr_sim_full_post_def, expr_sim_full_endpoint_def, expr_post_def]
+QED
+
+Theorem modular_bind_eval_action:
+  (bt = AddMod \/ bt = MulMod) ==>
+  bind (eval_expr cx (Builtin ann bt [e1;e2;e3])) (read_result cx) =
+  bind (bind (eval_expr cx e1) (read_result cx)) (\v1.
+    bind (bind (eval_expr cx e2) (read_result cx)) (\v2.
+      bind (bind (eval_expr cx e3) (read_result cx)) (\v3 s.
+        (builtin_result cx s.accounts ann bt [expr_type e1;expr_type e2;expr_type e3]
+          [v1;v2;v3],s))))
+Proof
+  strip_tac >> gvs[exprSimWordArgsTheory.eval_expr_builtin_action,
+    vyperContextTheory.is_self_codesize_def, vyperInterpreterTheory.precompile_builtin_def,
+    vyperInterpreterTheory.code_slice_source_def, vyperContextTheory.builtin_args_length_ok_def,
+    exprSimWordArgsTheory.eval_exprs_cons_action, vyperStateTheory.bind_assoc] >>
+  `eval_exprs cx [] = return []` by
+    simp[FUN_EQ_THM, exprSimWordArgsTheory.eval_exprs_nil, vyperStateTheory.return_def] >>
+  simp[vyperStateTheory.bind_return]
+QED
+
+Theorem modular_bind_eval_tail_frame:
+  storage_trace_frame (\s. (f s.accounts,s))
+Proof
+  simp[storage_trace_frame_def]
 QED
