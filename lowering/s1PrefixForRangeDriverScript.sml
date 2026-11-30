@@ -36,9 +36,19 @@ local
   val guards = List.take (List.drop (clauses, 4), 2)
   val invocation = rhs (concl (PURE_REWRITE_CONV [stmt_frag_prefix_def]
       (boolSyntax.list_mk_icomb (``stmt_frag_prefix``, actuals))))
+  (* The prefix tree is single-module: fix the module list to [(NONE,tops)]. *)
+  fun named name =
+    case List.filter (fn v => #1 (dest_var v) = name)
+           (free_vars (concl compile_for_range_frag_full) @ args) of
+      [v] => v
+    | _ => raise Fail ("Expected exactly one variable named " ^ name)
+  val (mods, exps, tops) = (named "mods", named "exps", named "tops")
+  val one_module = subst
+    [mods |-> ``[(NONE,^tops)] : ^(ty_antiq (type_of mods))``,
+     exps |-> ``[] : ^(ty_antiq (type_of exps))``]
 in
   val range_driver_prefix_statement = list_mk_forall (args,
-    mk_imp (list_mk_conj (clauses @ map prefix_guard guards), invocation))
+    one_module (mk_imp (list_mk_conj (clauses @ map prefix_guard guards), invocation)))
 end
 
 fun range_endpoint_prefix_tac child_ok source entry_args ready =

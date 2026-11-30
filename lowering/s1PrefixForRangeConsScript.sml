@@ -81,16 +81,20 @@ local
          (stmt_res_ok ^lctx) ^es``) (strip_conj cons_pre)) "wrong round guard"
   val (_, [_,_,_,_,_,_,vs]) =
     strip_comb (select (headed ``body_for_full_ok_mods``) (strip_conj geometry))
-  val module_vars = map (fn name => named name (free_vars entry_statement)) ["mods", "exps"]
-  val static_vars = module_vars @ static_vars
+  (* The prefix tree is single-module: fix the module list to [(NONE,tops)]. *)
+  val [mods, exps] = map (fn name => named name (free_vars entry_statement)) ["mods", "exps"]
+  val tops = lookup "tops"
+  val one_module = subst
+    [mods |-> ``[(NONE,^tops)] : ^(ty_antiq (type_of mods))``,
+     exps |-> ``[] : ^(ty_antiq (type_of exps))``]
   val vars = static_vars @ layout_vars @ range_vars @ [inv] @ cons_vars
   val _ = require (distinct vars) "duplicate binder"
-  val statement = list_mk_forall (static_vars,
+  val statement = list_mk_forall (static_vars, one_module (
     mk_imp (static, list_mk_forall (layout_vars, mk_imp (entry,
       list_mk_forall (range_vars @ [inv],
         mk_imp (``^geometry /\ body_for_prefix_ok ^cx ^tyv ^id ^body ^vs /\ ^inv_eq``,
           list_mk_forall (cons_vars,
-            mk_imp (cons_pre, ``gas_prefix_full ^params ^cx ^st0 ^source ^states``))))))))
+            mk_imp (cons_pre, ``gas_prefix_full ^params ^cx ^st0 ^source ^states``)))))))))
 in
   val range_cons_prefix_statement =
     (require (null (free_vars statement)) "a binder escaped"; statement)
