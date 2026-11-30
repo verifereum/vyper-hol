@@ -132,20 +132,15 @@ Theorem snapshot_length:
     sl.cs_current_insts = se.cs_current_insts ++ emitted_insts se sl /\
     EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts se sl)
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from snapshot_length_mods
-   at the one-module list builds.
-Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e start` by
-    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
-  drule_at_then (Pat `eval_expr _ _ _ = (INL _,_)`) drule_all
-    forArraySnapshotLengthModsTheory.snapshot_length_mods >>
-  simp[]
+    (qpat_assum `expr_body_pre _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE
+         [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
+     first_assum ACCEPT_TAC) >>
+  drule_then drule_all forArraySnapshotLengthModsTheory.snapshot_length_mods >>
+  disch_then (qspecl_then [`explicit`, `PG`] ACCEPT_TAC)
 QED
-*)
 
 Theorem for_array_snapshot_length_setup:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
