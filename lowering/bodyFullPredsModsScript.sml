@@ -213,7 +213,7 @@ Proof
   metis_tac[contract_inv_singleton_pins]
 QED
 
-Theorem body_inv_singleton[local]:
+Theorem body_inv_singleton:
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
   !ts ctx cenv. body_inv ts ctx cenv cx <=>
     ts = tops /\ contract_inv [(NONE,tops)] [] ctx cenv cx /\
