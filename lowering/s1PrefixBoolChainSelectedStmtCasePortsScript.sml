@@ -19,6 +19,7 @@ Ancestors
   supportedStmts vyperTypeSystem vyperTypeCallGraph vyperTypeCallStackSoundness
   loweringPosts exprLowering compileEnv gasContext vyperInterpreter vyperState
   stmtSimDefs exprSimDefs exprSimHypsDefs s1PrefixStmtFullApply bodyFullSimProjection list
+  bodyFullPredsMods bodyFullShadowBodyInv gasOutcomeFull
 Libs
   pairLib
 
@@ -238,8 +239,15 @@ Proof
   qexistsl_tac [`bindings`, `env`, `env'`, `tops`] >> asm_rewrite_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_append_case_prefix:
+  !cx t e.
+  (!s'' p t'.
+       eval_target_place cx t s'' = (INL p,t') ==> body_expr_full_ok cx e) /\
+  (!s'' p t'.
+       eval_target_place cx t s'' = (INL p,t') ==> body_expr_prefix_ok cx e) /\
+  body_base_target_full_ok cx t /\
+  body_base_target_prefix_ok cx t ==>
+  body_stmt_prefix_ok cx (Append t e)
 Proof
   rpt gen_tac >> strip_tac >>
   simp[body_stmt_prefix_ok_def, stmt_frag_prefix_def] >>
@@ -259,32 +267,29 @@ Proof
     suspend "place_admissible" >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (eval_target_place cx t) (es,s0,G0,tn0)` by suspend "place_prefix" >>
-  drule_all body_target_place_sim_full >>
-  disch_then (qspecl_then [`DF`,`lo`,`d`,`PG`,`func`,`shadow_func`] mp_tac) >>
-  rewrite_tac[target_place_sim_full_def] >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then (assume_tac o CONJUNCT1) body_inv_module_locations >>
+  drule body_inv_unit_immutable_layout >> simp[] >> strip_tac >>
+  `target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx env t es` by
+    (irule body_target_place_sim_full >>
+     qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >>
+     simp[body_base_target_full_ok_mods_singleton,
+          target_pre_mods_singleton, GSYM shadow_body_inv_split_def] >>
+     drule body_inv_module >> simp[]) >>
+  qpat_x_assum `target_place_sim_full _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [target_place_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`ArrayT elem (Dynamic cap)`,`sa`,`sp`,
     `shadow_sa`,`shadow_sp`,`r`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_tac >>
+  simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   suspend "resolved"
 QED
-*)
-Theorem body_append_case_prefix:
-  !cx t e.
-  (!s'' p t'.
-       eval_target_place cx t s'' = (INL p,t') ==> body_expr_full_ok cx e) /\
-  (!s'' p t'.
-       eval_target_place cx t s'' = (INL p,t') ==> body_expr_prefix_ok cx e) /\
-  body_base_target_full_ok cx t /\
-  body_base_target_prefix_ok cx t ==>
-  body_stmt_prefix_ok cx (Append t e)
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[toplevel]:
   gvs[] >> rename1 `TopLevelNameTarget nid` >>
   `sp = sa /\ shadow_sp = shadow_sa` by suspend "top_cut" >>
@@ -300,27 +305,21 @@ Resume body_append_case_prefix[toplevel]:
   simp[GSYM quantHeuristicsTheory.ISR_exists] >> qexists_tac `Q` >>
   simp[] >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[top_cut]:
   ntac 2 (qpat_x_assum `compile_get_target_ptr _ _ _ _ = _` mp_tac) >>
   Cases_on `FLOOKUP cenv.ce_module_vars nid` >>
   simp[gasShadowTheory.gas_shadow_expr_def, compile_get_target_ptr_def, comp_return_def] >>
   Cases_on `x` >> simp[comp_return_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[top_rhs_code]:
   rpt gen_tac >> strip_tac >>
   qpat_assum `!b loc elem cap. r = _ ==> _`
     (qspecl_then [`b`,`loc`,`elem`,`cap`] mp_tac) >>
   gvs[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[place_admissible]:
   rw[gas_admissible_def] >> Cases_on `res`
   >- simp[target_place_res_ok_def] >>
@@ -332,9 +331,7 @@ Resume body_append_case_prefix[place_admissible]:
   simp[Once evaluate_def, bind_def] >>
   gvs[stmt_res_ok_def, target_place_res_ok_def, no_control_exc_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[place_prefix]:
   `gas_admissible (eval_base_place cx t) target_res_ok es` by
     (irule get_place_base_admissible >> simp[GSYM eval_target_place_as_bind]) >>
@@ -344,7 +341,8 @@ Resume body_append_case_prefix[place_prefix]:
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`cenv`,`d`,`env`,`r`,`sa`,`sp`,`shadow_func`,`shadow_sa`,`shadow_sp`,
                    `tops`,`Type (ArrayT elem (Dynamic cap))`] >>
-     asm_simp_tac bool_ss [] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     asm_simp_tac bool_ss [] >>
+     rpt conj_tac >> asm_rewrite_tac[] >>
      rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
@@ -355,14 +353,12 @@ Resume body_append_case_prefix[place_prefix]:
      rename1 `get_place pv mid` >> Cases_on `pv` >> simp[get_place_def, return_def, raise_def]) >>
   drule gas_prefix_full_state_cong >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[resolved]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
+    tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
     (\H res ee G tn u. targetQ H res ee G tn u /\
       (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)) targetR` by
     (irule gas_outcome_full_post_path >>
@@ -372,26 +368,25 @@ Resume body_append_case_prefix[resolved]:
     ~u.vs_halted /\ ee.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0) cutQ
+    tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0) cutQ
     (\H res ee gt r. ISR res)` by
     (irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn u. _ /\ _) targetR`
        (irule_at Any) >>
      simp[Abbr `cutQ`, Abbr `targetR`] >>
      rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
-  irule (Q.INST [`QT` |-> `cutQ`, `tops` |-> `cx_tops cx`,
+  irule (Q.INST [`QT` |-> `cutQ`,
     `RT` |-> `\H res ee gt r. T`, `RV` |-> `\H res ee gt r. T`,
     `QV` |-> `\H res ee G tn v. ~v.vs_halted`] append_source_children_prefix) >>
-  simp[GSYM quantHeuristicsTheory.ISR_exists] >> qexists_tac `cutQ` >> simp[] >>
+  simp[GSYM quantHeuristicsTheory.ISR_exists] >> qexistsl_tac [`cutQ`,`tops`] >> simp[] >>
   qx_genl_tac [`marks`,`p`,`mid`,`G1`,`tn1`,`u`] >> strip_tac >>
+  drule_then (fn th => pure_once_rewrite_tac[GSYM (CONJUNCT2 th)]) body_inv_main_code >>
   qpat_assum `stmt_frag_full_pre _ _ _ _ _ _ _ _ _ _`
     (mp_then (Pat `stmt_frag_full_pre _ _ _ _ _ _ _ _ _ _`) irule
        append_replay_rhs_prefix_entry) >>
   simp[] >> suspend "resolved_entry"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_append_case_prefix[resolved_entry]:
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -409,11 +404,8 @@ Resume body_append_case_prefix[resolved_entry]:
     (qspecl_then [`b`,`loc`,`elem`,`cap`] mp_tac) >>
   simp[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_append_case_prefix
-*)
 
 Theorem body_assert_case_prefix:
   !cx e.

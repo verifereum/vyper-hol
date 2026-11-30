@@ -7,12 +7,25 @@ Ancestors
   gasOutcomeFullCompose exprSimDefs loweringPosts bodyMemoryDefs
   freshWrites vyperStorageFootprint vyperState exprBodyPreProps exprSimWordArgs
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bop_word_pair_value_prefix:
+  bop <> In /\ bop <> NotIn /\
+  ~((bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1)) /\
+  is_word_type ann /\ is_word_type (expr_type e1) /\ is_word_type (expr_type e2) /\
+  body_exprs_full_ok cx [e1;e2] /\ body_exprs_prefix_ok cx [e1;e2] /\
+  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
+  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   strip_tac >> rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
   drule_all bop_full_layout >> strip_tac >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodyInvCodePropsTheory.body_inv_main_code,
+              bodySimTheory.body_inv_contract,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   drule expr_body_pre_bop >> strip_tac >>
   `body_expr_full_ok cx e1 /\ body_expr_prefix_ok cx e1` by
     gvs[body_exprs_full_ok_cons, body_exprs_prefix_ok_def] >>
@@ -30,6 +43,10 @@ Proof
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   qpat_assum `expr_sim_full _ _ _ _ e1 es`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+      (assume_tac o REWRITE_RULE
+        [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
@@ -51,22 +68,7 @@ Proof
   >- (rpt gen_tac >> Cases_on `res` >> simp[]) >>
   suspend "right_entry"
 QED
-*)
-Theorem bop_word_pair_value_prefix:
-  bop <> In /\ bop <> NotIn /\
-  ~((bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1)) /\
-  is_word_type ann /\ is_word_type (expr_type e1) /\ is_word_type (expr_type e2) /\
-  body_exprs_full_ok cx [e1;e2] /\ body_exprs_prefix_ok cx [e1;e2] /\
-  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
-  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bop_word_pair_value_prefix[right_entry]:
   qx_genl_tac [`left`, `v1`, `mid`, `G1`, `tn1`, `t`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -111,9 +113,7 @@ Resume bop_word_pair_value_prefix[right_entry]:
      goal_assum (drule_at Any) >> goal_assum (drule_at Any)) >>
   suspend "right_prefix"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bop_word_pair_value_prefix[right_prefix]:
   `local_ptrs_reserved cenv s1` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
@@ -137,6 +137,10 @@ Resume bop_word_pair_value_prefix[right_prefix]:
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   qpat_assum `expr_sim_full _ _ _ _ e2 mid`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+      (assume_tac o REWRITE_RULE
+        [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) rightQ rightR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)
@@ -152,8 +156,5 @@ Resume bop_word_pair_value_prefix[right_prefix]:
   conj_tac >- (rpt gen_tac >> Cases_on `res` >> simp[]) >>
   simp[bop_result_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise bop_word_pair_value_prefix
-*)

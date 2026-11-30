@@ -7,28 +7,6 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperState ptrDiscipline words list
   option arithmetic
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `cx.txn.is_static /\ amount <> 0`
-  >- (`~flags.rcf_is_delegate /\ ~flags.rcf_is_static` by metis_tac[] >>
-      irule gas_prefix_full_no_outcome >>
-      asm_simp_tac bool_ss [storage_trace_frame_raw_call] >> rpt gen_tac >>
-      `eval_raw_call cx flags target cx.txn.calldata amount (ext_call_kwarg EKGas flags.rcf_kws kvs)
-          (esK with gas_obs := gobs) =
-        (INR (Error (RuntimeError "write in static context")),esK with gas_obs := gobs)` by
-        (irule raw_call_static_value_abort >> metis_tac[]) >>
-      asm_simp_tac (srw_ss()) [] >>
-      disch_then (SUBST1_TAC o SYM o CONJUNCT2) >> simp[DROP_LENGTH_NIL]) >>
-  `cx.txn.is_static ==> amount = 0` by metis_tac[] >>
-  drule raw_call_source_inv_facts >> strip_tac >>
-  irule raw_call_eval_prefix_from_take >> asm_simp_tac bool_ss [] >>
-  reverse conj_tac >- metis_tac[] >>
-  rpt gen_tac >> disch_tac >>
-  suspend "finish_entry"
-QED
-*)
 Theorem raw_call_calldata_prepared_tail_prefix:
   ~(flags.rcf_is_delegate /\ flags.rcf_is_static) /\
   ((flags.rcf_is_delegate \/ flags.rcf_is_static) ==> amount = 0) /\
@@ -84,10 +62,28 @@ Theorem raw_call_calldata_prepared_tail_prefix:
     (eval_raw_call cx flags target cx.txn.calldata amount (ext_call_kwarg EKGas flags.rcf_kws kvs))
     (esK,t7,G7,tn7)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `cx.txn.is_static /\ amount <> 0`
+  >- (`~flags.rcf_is_delegate /\ ~flags.rcf_is_static` by metis_tac[] >>
+      irule gas_prefix_full_no_outcome >>
+      asm_simp_tac bool_ss [storage_trace_frame_raw_call] >> rpt gen_tac >>
+      `eval_raw_call cx flags target cx.txn.calldata amount (ext_call_kwarg EKGas flags.rcf_kws kvs)
+          (esK with gas_obs := gobs) =
+        (INR (Error (RuntimeError "write in static context")),esK with gas_obs := gobs)` by
+        (irule raw_call_static_value_abort >> metis_tac[]) >>
+      asm_simp_tac (srw_ss()) [] >>
+      disch_then (SUBST1_TAC o SYM o CONJUNCT2) >> simp[DROP_LENGTH_NIL]) >>
+  `cx.txn.is_static ==> amount = 0` by metis_tac[] >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env esK` by
+    (qpat_assum `expr_sim_inv _ _ _ _` mp_tac >>
+     simp_tac bool_ss [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+  drule raw_call_source_inv_facts >> strip_tac >>
+  irule raw_call_eval_prefix_from_take >> asm_simp_tac bool_ss [] >>
+  reverse conj_tac >- metis_tac[] >>
+  rpt gen_tac >> disch_tac >>
+  suspend "finish_entry"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_calldata_prepared_tail_prefix[finish_entry]:
   `stmt_state_rel (storage_trace_horizon esK.storage_trace) ctx func cenv cx esK t7` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> _`
@@ -129,9 +125,7 @@ Resume raw_call_calldata_prepared_tail_prefix[finish_entry]:
      tautLib.TAUT_TAC) >>
   suspend "memory_ranges"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_calldata_prepared_tail_prefix[memory_ranges]:
   qabbrev_tac `ro = if cap = 0 then ob else ob + 32` >>
   `ro < dimword (:256) /\ (cap <> 0 ==> lo <= ro) /\
@@ -145,27 +139,24 @@ Resume raw_call_calldata_prepared_tail_prefix[memory_ranges]:
       FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
                | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
       off + type_memory_size tv <= ro \/ ro + cap <= off)` by
-    (irule raw_call_output_range >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qexistsl [`aid`,`payload`,`ob`] >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         asm_simp_tac bool_ss [Abbr `ro`, MULT_COMM]) >>
-     qexistsl [`storage_trace_horizon esK.storage_trace`,`ctx`,`func`] >>
-     first_assum ACCEPT_TAC) >>
+    (`ro = if cap = 0 then ob else ob + 32` by simp_tac bool_ss [Abbr `ro`] >>
+     `payload = if cap = 0 then 0 else ((cap + 31) DIV 32) * 32 + 32` by
+       asm_simp_tac bool_ss [MULT_COMM] >>
+     irule raw_call_output_range >>
+     first_assum (irule_at (Pat `op_prov G7 op = _`)) >>
+     first_assum (irule_at (Pat `FLOOKUP t7.vs_allocas _ = _`)) >>
+     first_assum (irule_at (Pat `stmt_state_rel _ _ _ cenv cx esK t7`)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `mem_safe_step 0 ctx inst t7` by
     (qunabbrev_tac `inst` >> qunabbrev_tac `ops` >> qunabbrev_tac `opc` >>
      irule raw_call_inst_mem_safe_at >>
      first_assum (irule_at (Pat `eval_operand dp _ = _`)) >>
      first_assum (irule_at (Pat `eval_operand len _ = _`)) >>
      first_assum (irule_at (Pat `eval_operand op _ = _`)) >>
-     simp_tac bool_ss [IS_SOME_EXISTS] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     goal_assum (drule_at Any)) >>
+     asm_simp_tac bool_ss [optionTheory.IS_SOME_DEF]) >>
   suspend "request_site"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_calldata_prepared_tail_prefix[request_site]:
   qabbrev_tac `bs = cx.txn.calldata` >>
   `w2n (n2w ro : bytes32) = ro /\ w2n (n2w ib : bytes32) = ib /\
@@ -196,24 +187,19 @@ Resume raw_call_calldata_prepared_tail_prefix[request_site]:
   qpat_assum `read_memory (w2n _) (w2n _) t7 = bs` (fn th => once_rewrite_tac[GSYM th]) >>
   qpat_assum `(call_ty = DelegateCall) = flags.rcf_is_delegate` (fn th => rewrite_tac[GSYM th]) >>
   irule raw_call_actual_call_mem_safe_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- asm_simp_tac bool_ss []
+  rpt conj_tac >> asm_simp_tac bool_ss []
   >- (qexistsl [`mid`,`outcome`,`rq`] >> asm_simp_tac bool_ss []) >>
   qexistsl [`w2w target : bytes32`,`cap`,`cenv`,`dframe`,`len`,`dp`,
-            `gw`,`gas`,`inst`,`ok`,`op`,`n2w ro : bytes32`,`s7`,`sc`,
+            `gw`,`gas`,`ok`,`op`,`n2w ro : bytes32`,`s7`,`sc`,
             `addr`,`vop`,`n2w amount : bytes32`] >>
-  qpat_assum `w2n (n2w ro : bytes32) = ro` (fn th => rewrite_tac[th]) >>
-  qpat_assum `w2n (n2w (LENGTH bs) : bytes32) = LENGTH bs` (fn th => rewrite_tac[th]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (rename1 `inst = mk_inst _ _ _ _` >>
-       simp_tac bool_ss [Abbr `inst`,Abbr `opc`,Abbr `ops`] >> NO_TAC) >>
-  TRY (rename1 `emit_op _ _ s7 = (ok,sc)` >>
-       qpat_assum `emit_op opc ops s7 = (ok,sc)` mp_tac >>
-       simp_tac bool_ss [Abbr `opc`,Abbr `ops`] >> NO_TAC) >>
-  qpat_assum `cap <> 0 ==> lo <= ro` mp_tac >> tautLib.TAUT_TAC
+  qpat_assum `Abbrev (ops = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (inst = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm_simp_tac bool_ss [] >> rpt conj_tac
+  >~ [`(_ : num) = 0 \/ _ <= _`] >-
+    (qpat_assum `cap <> 0 ==> lo <= ro` mp_tac >> tautLib.TAUT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise raw_call_calldata_prepared_tail_prefix
-*)

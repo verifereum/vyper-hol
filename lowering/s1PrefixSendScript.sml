@@ -7,9 +7,20 @@ Ancestors
   gasShadow gasShadowState fragExec compileEnv list vyperState
   vyperStorageTrace vyperStorageFootprint s1PrefixProps exprSimWordArgs
   exprSimPrecompiles exprSimDefs bodyPtrDefs venomState vyperValue
+  bodyInvCodeProps bodyFullSendSource gasOutcomeFull
+  bodyFullPredsMods[qualified] contractInvContextProps[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem send_expr_sim_prefix:
+  !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx env ty ann
+   has_gas args dflt es.
+  body_inv tops ctx cenv cx /\
+  shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Call ann (Send has_gas) args dflt) es /\
+  body_exprs_full_ok cx args /\
+  body_exprs_prefix_ok cx args ==>
+  expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Call ann (Send has_gas) args dflt) es
 Proof
   rpt gen_tac >> strip_tac >>
   drule send_pre_types >> strip_tac >> gvs[] >>
@@ -17,6 +28,18 @@ Proof
   `!e ee. MEM e args /\ expr_sim_inv cenv cx env ee ==>
        expr_body_pre cenv cx env e ee /\ is_word_type (expr_type e)` by
     (rpt strip_tac >- metis_tac[expr_body_pre_send_arg] >> fs[EVERY_MEM]) >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
+  `!e ee. MEM e args /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env ee ==>
+       expr_body_pre_mods [(NONE,tops)] cenv cx env e ee /\ is_word_type (expr_type e)` by
+    metis_tac[send_full_member_pre] >>
+  drule expr_body_pre_mods_inv >> strip_tac >>
+  drule (iffLR bodySimTheory.body_inv_split_def) >> strip_tac >>
+  drule (iffLR bodySimTheory.cenv_module_pins_split_def) >> strip_tac >>
+  drule contract_inv_cenv_modules >> strip_tac >>
+  drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> strip_tac >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx args` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  drule (iffLR bodyFullShadowBodyInvTheory.shadow_body_inv_split_def) >> strip_tac >>
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   qpat_assum `lower_value _ _ _ (Call _ _ _ _) _ = _`
@@ -47,23 +70,7 @@ Proof
    fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fn_has_code_split] >>
   suspend "operands"
 QED
-*)
-Theorem send_expr_sim_prefix:
-  !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx env ty ann
-   has_gas args dflt es.
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Call ann (Send has_gas) args dflt) es /\
-  body_exprs_full_ok cx args /\
-  body_exprs_prefix_ok cx args ==>
-  expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Call ann (Send has_gas) args dflt) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume send_expr_sim_prefix[operands]:
   (* Argument requests use the list prefix; the full list post is only
      needed when the source reaches the Send continuation. *)
@@ -89,25 +96,27 @@ Resume send_expr_sim_prefix[operands]:
      qpat_assum `return_buf_frame _ _ _ _` (irule_at Any) >>
      simp[] >> rpt strip_tac >> fs[EVERY_MEM] >> metis_tac[]) >>
   irule gas_prefix_full_bind_replay >>
-  irule_at Any lower_word_args_by_type_sim_full >>
-  qpat_assum `lower_word_args _ _ args sa = _` (irule_at Any) >>
+  (* The operand simulation is linked, but the replay uses singleton gas. *)
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+    qpat_assum `lower_word_args cenv _ args sa = _`
+      (mp_then Any (irule_at Any o REWRITE_RULE [pin, GSYM gas_outcome_full_singleton_def])
+        lower_word_args_by_type_sim_full)) >>
   qpat_assum `gas_shadow_state sm shadow_sm` (irule_at Any) >>
   qpat_assum `gas_shadow_state sa shadow_sa` (irule_at Any) >>
-  qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
   qpat_assum `body_const_cells_agree _ _ _ _` (irule_at Any) >>
+  qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
   qpat_assum `gas_shadow_function _ _` (irule_at Any) >>
   qpat_assum `return_buf_frame _ _ _ _` (irule_at Any) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_send, storage_trace_frame_read_result] >>
+  qexists `tops` >> simp[] >>
   conj_tac >- (rpt strip_tac >> fs[EVERY_MEM]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   reverse conj_tac
   >- (rpt gen_tac >> rename1 `_ ==> ISR res` >> Cases_on `res` >> simp[wb_args_exit_def]) >>
   suspend "call"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume send_expr_sim_prefix[call]:
   qx_genl_tac [`marks`,`vs`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -148,11 +157,8 @@ Resume send_expr_sim_prefix[call]:
        address_typed_dest, uint256_typed_dest, ptrDisciplineTheory.op_taint_def] >>
   qexistsl_tac [`d`,`cenv`] >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise send_expr_sim_prefix
-*)
 
 Theorem send_expr_vv_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx env ty ann

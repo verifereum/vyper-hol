@@ -229,52 +229,6 @@ Proof
 QED
 
 (* The same raw three-instruction run behind the cursor observation. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all window_emit_alloca32_sequence >> strip_tac >>
-  rename1 `window_seq st c1 s a` >>
-  `b < dimword (:256)` by (drule alloca_room_next_lt >> decide_tac) >>
-  `eval_operand count_op a = SOME (n2w n)` by metis_tac[window_seq_eval] >>
-  `eval_operand (Lit (n2w asz)) a = SOME (n2w asz)` by simp[eval_operand_def] >>
-  drule_all window_array_mul_pure_observed >> strip_tac >>
-  rename1 `window_pure_seq c1 c2 a u` >>
-  `window_seq c1 c2 a u /\ u.vs_allocas = a.vs_allocas /\
-   u.vs_alloca_next = a.vs_alloca_next /\ u.vs_inst_idx = a.vs_inst_idx /\
-   u.vs_halted = a.vs_halted /\ u.vs_current_bb = a.vs_current_bb` by
-    fs[window_pure_seq_def] >>
-  `eval_operand dp u = SOME (n2w b)` by metis_tac[window_seq_eval] >>
-  `eval_operand offset u = SOME (n2w (n*asz))` by fs[word_mul_n2w, MULT_COMM] >>
-  `FLOOKUP u.vs_allocas st.cs_next_id = SOME (b,32)` by simp[] >>
-  drule_all window_cursor_store_sequence >> strip_tac >>
-  `window_seq st en s (mstore b (n2w (n*asz)) u)` by
-    metis_tac[window_seq_chain] >>
-  qmatch_asmsub_abbrev_tac `window_seq st en s raw` >>
-  `alloca_room ctx func raw` by
-    (irule alloca_room_fields >> qexists_tac `a` >>
-     simp[Abbr `raw`, mstore_def, write_memory_with_expansion_def]) >>
-  `alloca_inv raw` by
-    (simp[Abbr `raw`, alloca_inv_def, allocas_non_overlapping_def,
-       alloca_next_valid_def, mstore_def, write_memory_with_expansion_def] >>
-     metis_tac[alloca_inv_def, allocas_non_overlapping_def, alloca_next_valid_def]) >>
-  `window_alloca_growth s raw` by
-    (simp[Abbr `raw`, window_alloca_growth_def, mstore_def,
-       write_memory_with_expansion_def] >> metis_tac[window_alloca_growth_def]) >>
-  `abi_encoder_registered_effect {st.cs_next_id} [] a u` by
-    metis_tac[window_pure_seq_registered_effect] >>
-  `abi_encoder_registered_effect {st.cs_next_id} [] s raw` by
-    metis_tac[abi_encoder_registered_effect_trans] >>
-  `raw.vs_inst_idx = s.vs_inst_idx /\ raw.vs_halted = s.vs_halted /\
-   raw.vs_current_bb = s.vs_current_bb` by
-    simp[Abbr `raw`, mstore_def, write_memory_with_expansion_def] >>
-  `fn_has_code st en func` by
-    (fs[window_seq_def, fn_has_code_def, emitted_blocks_def]) >>
-  `window_phase ctx func st en {st.cs_next_id} [] s
-    (raw with vs_inst_idx := LENGTH en.cs_current_insts)` by
-    (irule window_seq_phase >> asm_rewrite_tac[]) >>
-  suspend "observations"
-QED
-*)
 Theorem window_array_dynamic_cursor_sequence:
   emit_op ALLOCA [Lit 32w] st = (dp,c1) /\
   emit_op MUL [count_op;Lit (n2w asz)] c1 = (offset,c2) /\
@@ -300,14 +254,54 @@ Theorem window_array_dynamic_cursor_sequence:
     mem_word_at b t.vs_memory = n2w (n*asz) /\
     (!x. ~not_fresh_at en x ==> lookup_var x t = lookup_var x s)
 Proof
-  cheat
+  strip_tac >> drule_all window_emit_alloca32_sequence >> strip_tac >>
+  rename1 `window_seq st c1 s a` >>
+  `b < dimword (:256)` by
+    (qpat_assum `alloca_room ctx func a` (mp_tac o MATCH_MP alloca_room_next_lt) >>
+     decide_tac) >>
+  `eval_operand count_op a = SOME (n2w n)` by metis_tac[window_seq_eval] >>
+  `eval_operand (Lit (n2w asz)) a = SOME (n2w asz)` by simp[eval_operand_def] >>
+  drule_all window_array_mul_pure_observed >> strip_tac >>
+  rename1 `window_pure_seq c1 c2 a u` >>
+  `window_seq c1 c2 a u /\ u.vs_allocas = a.vs_allocas /\
+   u.vs_alloca_next = a.vs_alloca_next /\ u.vs_inst_idx = a.vs_inst_idx /\
+   u.vs_halted = a.vs_halted /\ u.vs_current_bb = a.vs_current_bb` by
+    fs[window_pure_seq_def] >>
+  `eval_operand dp u = SOME (n2w b)` by metis_tac[window_seq_eval] >>
+  `eval_operand offset u = SOME (n2w (n*asz))` by fs[word_mul_n2w, MULT_COMM] >>
+  `FLOOKUP u.vs_allocas st.cs_next_id = SOME (b,32)` by simp[] >>
+  drule_all window_cursor_store_sequence >> strip_tac >>
+  `window_seq st en s (mstore b (n2w (n*asz)) u)` by
+    metis_tac[window_seq_chain] >>
+  qmatch_asmsub_abbrev_tac `window_seq st en s raw` >>
+  `raw.vs_inst_idx = s.vs_inst_idx /\ raw.vs_halted = s.vs_halted /\
+   raw.vs_current_bb = s.vs_current_bb /\ raw.vs_allocas = a.vs_allocas /\
+   raw.vs_alloca_next = a.vs_alloca_next` by
+    (simp_tac bool_ss [Abbr `raw`, mstore_def, write_memory_with_expansion_def,
+       LET_THM, venom_state_accfupds] >> asm_rewrite_tac[]) >>
+  `alloca_room ctx func raw` by metis_tac[alloca_room_fields] >>
+  `alloca_inv raw` by metis_tac[localPtrsPropsTheory.alloca_inv_fields] >>
+  `window_alloca_growth s raw` by
+    (rewrite_tac [window_alloca_growth_def] >>
+     qpat_assum `raw.vs_allocas = _` (rewrite_tac o single) >>
+     qpat_assum `raw.vs_alloca_next = _` (rewrite_tac o single) >>
+     qpat_assum `window_alloca_growth s a`
+       (ACCEPT_TAC o REWRITE_RULE [window_alloca_growth_def])) >>
+  `abi_encoder_registered_effect {st.cs_next_id} [] a u` by
+    metis_tac[window_pure_seq_registered_effect] >>
+  `abi_encoder_registered_effect {st.cs_next_id} [] s raw` by
+    metis_tac[abi_encoder_registered_effect_trans] >>
+  `fn_has_code st en func` by fs[window_seq_def, fn_has_code_def, emitted_blocks_def] >>
+  `window_phase ctx func st en {st.cs_next_id} [] s
+    (raw with vs_inst_idx := LENGTH en.cs_current_insts)` by
+    (irule window_seq_phase >> asm_rewrite_tac[]) >>
+  suspend "observations"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume window_array_dynamic_cursor_sequence[observations]:
   qmatch_asmsub_abbrev_tac `window_phase ctx func st en {st.cs_next_id} [] s v` >>
   `v.vs_allocas = a.vs_allocas /\ v.vs_alloca_next = a.vs_alloca_next` by
-    simp[Abbr `v`, Abbr `raw`, mstore_def, write_memory_with_expansion_def] >>
+    asm_simp_tac bool_ss [Abbr `v`, venom_state_accfupds] >>
   `window_sizes32 {st.cs_next_id} v` by simp[window_sizes32_def] >>
   `abi_encoder_registered_effect {st.cs_next_id} [] s v` by
     metis_tac[window_phase_effect] >>
@@ -334,9 +328,7 @@ Resume window_array_dynamic_cursor_sequence[observations]:
   conj_tac >- simp[Abbr `v`, Abbr `raw`, mstore_mem_word_at_same] >>
   suspend "high"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume window_array_dynamic_cursor_sequence[high]:
   rpt strip_tac >>
   `~not_fresh_at c2 x /\ ~not_fresh_at c1 x` by
@@ -348,15 +340,16 @@ Resume window_array_dynamic_cursor_sequence[high]:
      asm_rewrite_tac[] >>
      irule abiEncoderWindowLookupTheory.abi_window_emit_register_bounds >>
      qexistsl_tac [`[Lit 32w]`, `ALLOCA`, `dp`] >> asm_rewrite_tac[] >> simp[]) >>
-  simp[Abbr `v`, Abbr `raw`, lookup_var_def, mstore_def,
-       write_memory_with_expansion_def] >>
-  metis_tac[lookup_var_def]
+  `lookup_var x v = lookup_var x u` by
+    simp_tac bool_ss [Abbr `v`, Abbr `raw`, lookup_var_def, mstore_def,
+      write_memory_with_expansion_def, LET_THM, venom_state_accfupds] >>
+  `lookup_var x u = lookup_var x a` by
+    (qpat_assum `!y. ~not_fresh_at c2 y ==> lookup_var y u = lookup_var y a` drule >>
+     disch_then ACCEPT_TAC) >>
+  asm_rewrite_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise window_array_dynamic_cursor_sequence
-*)
 
 Theorem window_array_dynamic_cursor_phase_observed:
   emit_op ALLOCA [Lit 32w] st = (dp,c1) /\

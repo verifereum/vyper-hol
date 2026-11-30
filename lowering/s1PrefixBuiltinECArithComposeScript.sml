@@ -9,10 +9,23 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullExprsListFacts bodyFullExprsSingleton bodyFullSimProjection
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem ec_arith_builtin_vv_sim_prefix:
+  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
+  (bt = ECAdd \/ bt = ECMul) /\
+  (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok cx args) /\
+  (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_prefix_ok cx args) /\
+  body_inv tops ctx cenv cx /\
+  shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Builtin a bt args) es ==>
+  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules,
+              bodyInvCodePropsTheory.body_inv_main_code] >>
   `a = ArrayT (BaseT (UintT 256)) (Fixed 2) /\
    ?e1 e2. args = [e1;e2] /\
      expr_type e1 = ArrayT (BaseT (UintT 256)) (Fixed 2) /\
@@ -28,23 +41,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   suspend "code_cuts"
 QED
-*)
-Theorem ec_arith_builtin_vv_sim_prefix:
-  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
-  (bt = ECAdd \/ bt = ECMul) /\
-  (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_full_ok cx args) /\
-  (builtin_args_length_ok bt (LENGTH args) ==> body_exprs_prefix_ok cx args) /\
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Builtin a bt args) es ==>
-  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Builtin a bt args) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ec_arith_builtin_vv_sim_prefix[code_cuts]:
   `?x y s1 s2 res.
     lower_value compile_expr cenv (expr_type e1) e1 sa = (x,s1) /\
@@ -100,9 +97,7 @@ Resume ec_arith_builtin_vv_sim_prefix[code_cuts]:
     (irule fragExecTheory.fn_has_code_split >> simp[]) >>
   suspend "first_operand"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ec_arith_builtin_vv_sim_prefix[first_operand]:
   `expr_body_pre cenv cx env e1 es` by
     (qpat_assum `expr_body_pre _ _ _ (Builtin _ _ [e1;e2]) _`
@@ -124,6 +119,8 @@ Resume ec_arith_builtin_vv_sim_prefix[first_operand]:
   qpat_x_assum `expr_sim_full _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
+  qpat_assum `cenv.ce_modules = _`
+    (fn modules => rewrite_tac[modules, GSYM gas_outcome_full_singleton_def]) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)` by
@@ -133,9 +130,7 @@ Resume ec_arith_builtin_vv_sim_prefix[first_operand]:
      simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
   suspend "first_bind"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ec_arith_builtin_vv_sim_prefix[first_bind]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
@@ -162,9 +157,7 @@ Resume ec_arith_builtin_vv_sim_prefix[first_bind]:
   >- (qx_gen_tac `hr` >> qx_gen_tac `rr` >> Cases_on `rr` >> simp[Abbr `childR`]) >>
   suspend "second_operand"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ec_arith_builtin_vv_sim_prefix[second_operand]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -207,9 +200,7 @@ Resume ec_arith_builtin_vv_sim_prefix[second_operand]:
      strip_tac >> first_x_assum drule_all >> simp[]) >>
   suspend "second_pre"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ec_arith_builtin_vv_sim_prefix[second_pre]:
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
         expr_post H ctx func cenv cx e1 es sa s1 s0 mid v x t /\
@@ -249,14 +240,14 @@ Resume ec_arith_builtin_vv_sim_prefix[second_pre]:
     metis_tac[exprSimSourceTheory.expr_body_pre_gas_admissible] >>
   suspend "second_bind"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ec_arith_builtin_vv_sim_prefix[second_bind]:
   qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`sh1`,`sh2`,`y`,`t`,`G1`,`tn1`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = _`
+    (fn modules => rewrite_tac[modules, GSYM gas_outcome_full_singleton_def]) >> strip_tac >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)` by
     (qpat_x_assum `expr_sim_prefix _ _ _ _ e2 _`
@@ -286,11 +277,8 @@ Resume ec_arith_builtin_vv_sim_prefix[second_bind]:
   qpat_assum `precompile_call_success _ _ _ = _`
     (mp_then Any mp_tac precompile_call_success_only_computed_outcomes) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise ec_arith_builtin_vv_sim_prefix
-*)
 
 Theorem ec_arith_builtin_sim_prefix:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.

@@ -5,47 +5,6 @@ Ancestors
   s1PrefixSubscriptCopiedChildren s1PrefixSubscriptNoCopyCore
   bodyFullSubscriptCopySnapshot exprSimSubscriptArraySource
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_then (qspecl_then [`e1`,`e2`] assume_tac)
-    bodySimTheory.body_inv_copies_subscript_base >>
-  Cases_on `subscript_reads_base cx e1 e2`
-  >- (`copies_subscript_base cenv e1 e2` by fs[] >>
-      irule (Q.SPEC `T` subscript_copied_children_prefix) >>
-      qpat_assum `expr_type e1 = ArrayT et bd` (irule_at Any) >>
-      qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
-      qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-      >- (rpt strip_tac >>
-          qpat_assum `!s r t s' r' t'. _ ==> body_expr_full_ok cx e2` irule >>
-          qexistsl [`raw`,`Value saved`,`s`,`mid`,`mid`,`mid`] >>
-          simp[vyperStateTheory.bind_def,vyperStateTheory.return_def])
-      >- (rpt strip_tac >>
-          qpat_assum `!s r t s' r' t'. _ ==> body_expr_prefix_ok cx e2` irule >>
-          qexistsl [`raw`,`Value saved`,`s`,`mid`,`mid`,`mid`] >>
-          simp[vyperStateTheory.bind_def,vyperStateTheory.return_def]) >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      drule_then assume_tac copies_subscript_base_not_array_slot_base >>
-      drule_all subscript_array_copy_snapshot_caller_frame >>
-      disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
-        strip_assume_tac) >>
-      qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]) >>
-  `~copies_subscript_base cenv e1 e2` by fs[] >>
-  irule subscript_nocopy_sim_prefix >>
-  qpat_assum `expr_type e1 = ArrayT et bd` (irule_at Any) >>
-  qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (rpt strip_tac >>
-      qpat_assum `!s r t s' r' t'. _ ==> body_expr_full_ok cx e2` irule >>
-      simp[vyperStateTheory.return_def] >> metis_tac[]) >>
-  rpt strip_tac >>
-  qpat_assum `!s r t s' r' t'. _ ==> body_expr_prefix_ok cx e2` irule >>
-  simp[vyperStateTheory.return_def] >> metis_tac[]
-QED
-*)
 Theorem subscript_unframed_array_vv_prefix:
   !cx v8 e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
   (!s'' res t s3 res' t'.
@@ -82,5 +41,44 @@ Theorem subscript_unframed_array_vv_prefix:
   expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript v8 e1 e2) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then (qspecl_then [`e1`,`e2`] assume_tac)
+    bodySimTheory.body_inv_copies_subscript_base >>
+  Cases_on `subscript_reads_base cx e1 e2`
+  >- (`copies_subscript_base cenv e1 e2` by fs[] >>
+      irule (Q.SPEC `T` subscript_copied_children_prefix) >>
+      qpat_assum `expr_type e1 = ArrayT et bd` (irule_at Any) >>
+      qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
+      rpt conj_tac
+      >- (rpt strip_tac >>
+          qpat_assum `!s r t s' r' t'. _ ==> body_expr_full_ok cx e2` irule >>
+          qexistsl [`raw`,`Value saved`,`s`,`mid`,`mid`,`mid`] >>
+          simp[vyperStateTheory.bind_def,vyperStateTheory.return_def])
+      >- (rpt strip_tac >>
+          qpat_assum `!s r t s' r' t'. _ ==> body_expr_prefix_ok cx e2` irule >>
+          qexistsl [`raw`,`Value saved`,`s`,`mid`,`mid`,`mid`] >>
+          simp[vyperStateTheory.bind_def,vyperStateTheory.return_def])
+      >~ [`ptr_covers _ _ _ _ _`]
+      >- (`expr_body_pre_mods [(NONE,tops)] cenv cx env (Subscript v8 e1 e2) es` by
+            (drule_all exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> simp[]) >>
+          rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          drule_then assume_tac copies_subscript_base_not_array_slot_base >>
+          drule_all subscript_array_copy_snapshot_caller_frame >>
+          disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
+            strip_assume_tac) >>
+          qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  `~copies_subscript_base cenv e1 e2` by fs[] >>
+  irule subscript_nocopy_sim_prefix >>
+  qpat_assum `expr_type e1 = ArrayT et bd` (irule_at Any) >>
+  qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
+  rpt conj_tac >> asm_rewrite_tac []
+  >- (rpt strip_tac >>
+      qpat_assum `!s r t s' r' t'. _ ==> body_expr_full_ok cx e2` irule >>
+      simp[vyperStateTheory.return_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!s r t s' r' t'. _ ==> body_expr_prefix_ok cx e2` irule >>
+  simp[vyperStateTheory.return_def] >> metis_tac[]
 QED

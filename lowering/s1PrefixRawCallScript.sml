@@ -10,6 +10,9 @@ Ancestors
   s1PrefixRawCallForcedArgs s1PrefixRawCallKeywordSuffix bodyFullRawCallKeywordSuffix
   exprSimRawCall s1PrefixInvalidTraceDomain vyperStorageTrace
   bodyFullRawCallPreparedEntry bodyFullRawCallGeneratedPrefix
+  bodySim[qualified] bodyInvCodeProps[qualified] contractInvContextProps[qualified]
+  bodyFullShadowBodyInv[qualified] bodyFullPredsMods[qualified]
+  exprSimHypsDefs[qualified] exprBodyPreProps[qualified]
 Libs
   monadsyntax
 
@@ -134,14 +137,36 @@ Proof
   fs[gas_origin_ptr_focus_nil, step_inst_non_invoke]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem raw_call_expr_vv_prefix:
+  body_exprs_full_ok cx args /\
+  body_exprs_prefix_ok cx args /\
+  body_inv tops ctx cenv cx /\
+  shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
+  expr_vv_sim_prefix (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  strip_tac >>
   drule raw_call_pre_operands >> strip_tac >>
   drule raw_call_pre_flags >> strip_tac >> gvs[] >>
+  (* The caller's body invariant pins the linked replay to one module. *)
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env
+     (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) es` by
+    (irule exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> simp[] >> metis_tac[]) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (qpat_assum `body_inv tops ctx cenv cx`
+       (strip_assume_tac o REWRITE_RULE
+          [bodySimTheory.body_inv_split_def, bodySimTheory.cenv_module_pins_split_def]) >>
+     simp[]) >>
+  drule bodyInvCodePropsTheory.contract_inv_cenv_modules >> strip_tac >>
+  drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> strip_tac >>
+  drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
   rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
   drule compile_expr_raw_call >> strip_tac >>
   drule raw_call_kwargs_types >> simp[] >> strip_tac >>
   drule_all raw_call_kwargs_word_args >> strip_tac >>
@@ -163,47 +188,59 @@ Proof
       irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts,storage_trace_frame_raw_call]) >>
   qx_genl_tac [`gsA`,`av`,`esA`,`tA`,`GA`,`tnA`,`gsD`,`bs`,`esD`,`tD`,`GD`,`tnD`] >>
   strip_tac >> conj_tac
-  >- (ho_match_mp_tac (GEN_ALL raw_call_forced_data_kwargs_full_from_action) >>
+  (* First replay the keyword evaluation and prepared action for full gas. *)
+  >- (rewrite_tac[gas_outcome_full_singleton_def] >>
+      qpat_assum `cenv.ce_modules = [(NONE,tops)]` (SUBST1_TAC o SYM) >>
+      ho_match_mp_tac (GEN_ALL raw_call_forced_data_kwargs_full_from_action) >>
       qexistsl_tac [`xs`,`tops`,`tA`,`shadow_func`,`sa`,`s5`,`s4`,`s3`,`s2`,
-        `s1`,`s0`,`len`,`h5`,`h4`,`flags`,`esA`,`es`,`env`,`dp`,`dframe`,
-        `data`,`d`,`cenv`,`n`,`bs`,`av`,`raw_call_return_type flags`,`addr`,`a`] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+        `s1`,`s0`,`[(NONE,tops)]`,`len`,`h5`,`h4`,`flags`,`[]`,`esA`,`es`,`env`,`dp`,
+        `dframe`,`data`,`d`,`n`,`bs`,`av`,`raw_call_return_type flags`,`addr`,`a`] >>
+      `expr_sim_inv_mods [(NONE,tops)] cenv cx env esD` by
+        (qpat_assum `cx_tops cx = tops` (SUBST1_TAC o SYM) >>
+         qpat_assum `expr_sim_inv cenv cx env esD`
+           (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+         first_assum ACCEPT_TAC) >>
+      `body_exprs_full_ok_mods [(NONE,tops)] [] cx kws` by
+        (drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> simp[]) >>
+      ASM_REWRITE_TAC [] >> BETA_TAC >>
+      conj_tac
       >- (gen_tac >> strip_tac >>
           qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
-            (drule_then (map_every assume_tac o CONJUNCTS)) >> simp[])
+            (drule_then strip_assume_tac) >> simp[]) >>
+      conj_tac
       >- (gen_tac >> irule storage_trace_frame_ignore_bind >> simp[storage_trace_frame_checks] >>
           rpt (irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >> gen_tac) >>
-          irule storage_trace_frame_raw_call)
-      >- simp[] >>
+          irule storage_trace_frame_raw_call) >>
       qx_genl_tac [`b`,`x`,`l`,`p`,`base_addr`,`extent`,`t4`,`G4`,`tn4`,
                    `marks`,`kvs`,`esK`,`tk`,`GK`,`tnK`] >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
+      strip_tac >>
       `esK with gas_obs := [] = esK` by
         simp[vyperStateTheory.evaluation_state_component_equality] >>
-      `eval_exprs cx kws (esD with gas_obs := gasSummary$gas_explicit marks t4.vs_gas_readings) =
-          (INL kvs,esK)` by
-        (qpat_assum `esK with gas_obs := [] = esK` (fn eq =>
-           qpat_assum `!tail. eval_exprs cx kws _ = _`
-             (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL,eq])))) >>
+      qpat_assum `!tail. eval_exprs cx kws _ = _`
+        (qspec_then `[]` (assume_tac o REWRITE_RULE [APPEND_NIL])) >>
       `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
         (qpat_assum `storage_trace_domain cx st0 esD.storage_trace`
           (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def])) >>
       qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
-        (drule_then (map_every assume_tac o CONJUNCTS)) >>
+        (drule_then strip_assume_tac) >>
       mp_tac (Q.INST [`ann` |-> `raw_call_return_type flags`, `cap` |-> `n`,
-        `base'` |-> `base_addr`, `cap'` |-> `extent`,
+        `mods` |-> `[(NONE,tops)]`, `base'` |-> `base_addr`, `cap'` |-> `extent`,
         `gsK` |-> `gasSummary$gas_explicit marks t4.vs_gas_readings`]
         raw_call_kwargs_prepared_entry) >>
-      (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      (impl_tac >- (ASM_REWRITE_TAC [] >> conj_tac
+        >- (gen_tac >> strip_tac >>
+            qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
+              (drule_then strip_assume_tac) >> simp[]) >>
         gen_tac >> strip_tac >>
-        first_assum (fn th =>
-          drule_then (map_every assume_tac o CONJUNCTS) th >>
-          rpt conj_tac >> first_assum ACCEPT_TAC))) >>
+        qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
+          (drule_then strip_assume_tac) >>
+        qpat_assum `data = Var x` (SUBST1_TAC o SYM) >> ASM_REWRITE_TAC [])) >>
       disch_then (qx_choose_then `t7` (qx_choose_then `G7` (qx_choose_then `tn7`
         (qx_choose_then `ng` (qx_choose_then `ob` (qx_choose_then `gw`
-          (map_every assume_tac o CONJUNCTS))))))) >>
+          strip_assume_tac)))))) >>
+      pure_rewrite_tac[GSYM gas_outcome_full_singleton_def] >>
       irule raw_call_generated_prefix_full >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      ASM_REWRITE_TAC [] >> conj_tac
       >- (irule storage_trace_frame_ignore_bind >> simp[storage_trace_frame_checks] >>
           rpt (irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >> gen_tac) >>
           irule storage_trace_frame_raw_call) >>
@@ -215,47 +252,32 @@ Proof
       suspend "prepared_action") >>
   mp_tac (BETA_RULE (Q.INST [`cap` |-> `n`, `Q` |-> `\H res ee G tn t. T`,
     `R` |-> `\H res ee gt r. T`] raw_call_forced_data_kwargs_prefix_from_action)) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  (impl_tac >- (ASM_REWRITE_TAC [] >> conj_tac
     >- (gen_tac >> strip_tac >>
         qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-          (drule_then (map_every assume_tac o CONJUNCTS)) >> first_assum ACCEPT_TAC)
+          (drule_then strip_assume_tac) >> simp[]) >>
+    conj_tac
     >- (gen_tac >> strip_tac >>
         qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
-          (drule_then (map_every assume_tac o CONJUNCTS)) >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          (drule_then strip_assume_tac) >> simp[]) >>
     qx_genl_tac [`gsK`,`kvs`,`esK`,`t4`,`tk`,`t7`,`G7`,`tn7`,`b`,`ob`,`gw`] >>
-    disch_then (map_every assume_tac o CONJUNCTS) >>
-    suspend "prepared_action")) >>
+    strip_tac >> suspend "prepared_action")) >>
   disch_then ACCEPT_TAC
 QED
-*)
-Theorem raw_call_expr_vv_prefix:
-  body_exprs_full_ok cx args /\
-  body_exprs_prefix_ok cx args /\
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Call ann (RawCallTarget flags) args dflt) es ==>
-  expr_vv_sim_prefix (DF,lo,dframe,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Call ann (RawCallTarget flags) args dflt) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_expr_vv_prefix[prepared_action]:
   markerLib.RESUME_TAC >>
-  mp_tac raw_call_prepared_action_full >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    gen_tac >> strip_tac >>
-    qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-      (drule_then (map_every assume_tac o CONJUNCTS)) >>
-    rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (mp_then Any irule gasOutcomeFullTheory.gas_outcome_full_post_mono) >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] raw_call_prepared_action_full) >>
+  (impl_tac >- (reverse (rpt conj_tac)
+    >- (gen_tac >> strip_tac >>
+        qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
+          (drule_then strip_assume_tac) >>
+        rpt conj_tac >> ASM_REWRITE_TAC []) >>
+    ASM_REWRITE_TAC [])) >>
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+    disch_then (mp_then Any irule gas_outcome_full_post_mono o
+      REWRITE_RULE [pin,GSYM gas_outcome_full_singleton_def])) >>
   simp[NoAsms]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise raw_call_expr_vv_prefix
-*)

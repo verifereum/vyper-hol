@@ -10,18 +10,6 @@ Ancestors
   bodyFullPreds bodyFullExprsListFacts stmtLoweringMono exprSimDefs vyperStorageFootprint
   vyperInterpreter vyperState vyperStorageTrace list
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (mk_asm "head_prefix") >>
-  map_every qid_spec_tac
-    [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
-  Induct_on `xs` >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
-  >- (irule gas_prefix_full_no_outcome >>
-      simp[evaluate_def, return_def, storage_trace_frame_return]) >>
-  suspend "cuts"
-QED
-*)
 Theorem extcall_request_keywords_prefix_from_head:
   (!k e es sa sb op dt shadow_sa shadow_sb s0 G0 tn0.
     body_expr_full_ok cx e /\ body_expr_prefix_ok cx e /\
@@ -83,10 +71,15 @@ Theorem extcall_request_keywords_prefix_from_head:
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (eval_exprs cx xs) (es,s0,G0,tn0)
 Proof
-  cheat
+  disch_then (mk_asm "head_prefix") >>
+  map_every qid_spec_tac
+    [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
+  Induct_on `xs` >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (irule gas_prefix_full_no_outcome >>
+      simp[evaluate_def, return_def, storage_trace_frame_return]) >>
+  suspend "cuts"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_request_keywords_prefix_from_head[cuts]:
   Cases_on `ks` >> fs[] >>
   rename1 `compile_ext_call_kwargs _ _ rt (k::ks) (e::xs) sa = _` >>
@@ -131,9 +124,7 @@ Resume extcall_request_keywords_prefix_from_head[cuts]:
     metis_tac[fn_has_code_split] >>
   suspend "compose"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_request_keywords_prefix_from_head[compose]:
   fs[body_exprs_full_ok_cons, Once (cj 2 body_exprs_prefix_ok_def)] >>
   `expr_body_pre cenv cx env e es` by metis_tac[] >>
@@ -141,8 +132,23 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
      cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)` by
     (asm "head_prefix" irule >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`dt`,`k`,`op`,`sa`,`sm`,`shadow_sa`,`shadow_sm`] >> simp[]) >>
-  drule_all extcall_keyword_head_outcome >>
-  disch_then (qspec_then `PG` assume_tac) >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  `cenv.ce_module = NONE` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by simp[] >>
+  `body_expr_full_ok_mods [(NONE,tops)] [] cx e` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    metis_tac[body_inv_expr_body_pre_mods] >>
+  drule_all (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    extcall_keyword_head_outcome) >>
+  disch_then (qspec_then `PG` mp_tac) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  disch_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ _` >>
   qabbrev_tac `Q = (\H (res:value + exception) mid G tn t.
     stmt_state_rel H ctx func cenv cx mid t /\
@@ -154,7 +160,7 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
     return_buf_frame d cenv sm t /\
     (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s))` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) Q
+    tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (irule gas_outcome_full_post_path >>
@@ -173,9 +179,7 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
   >- (rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   rpt gen_tac >> strip_tac >> suspend "tail"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_request_keywords_prefix_from_head[tail]:
   `bind (eval_expr cx e) (read_result cx)
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
@@ -220,8 +224,5 @@ Resume extcall_request_keywords_prefix_from_head[tail]:
     (gen_tac >> Cases_on `eval_exprs cx xs st` >> Cases_on `q` >> simp[bind_def, return_def]) >>
   drule gas_prefix_full_state_cong >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise extcall_request_keywords_prefix_from_head
-*)

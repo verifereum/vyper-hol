@@ -94,15 +94,42 @@ Proof
   irule s1PrefixBoolChainTheory.bool_chain_expr_prefix_ok >> simp[] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_extcall_case_prefix:
+  !cx v14 is_static skip_check sig opts es v15.
+  (!s'' target t nargs s'3' results t'.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) /\
+       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
+       body_exprs_full_ok cx (DROP (1 + nargs) es)) /\
+  (!s'' target t nargs s'3' results t'.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) /\
+       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
+       body_exprs_prefix_ok cx (DROP (1 + nargs) es)) /\
+  (!s'' target t nargs.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) ==>
+       body_exprs_full_ok cx (TAKE nargs (DROP 1 es))) /\
+  (!s'' target t nargs.
+       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
+       nargs = LENGTH (FST (SND sig)) ==>
+       body_exprs_prefix_ok cx (TAKE nargs (DROP 1 es))) /\
+  body_exprs_full_ok cx (TAKE 1 es) /\
+  body_exprs_prefix_ok cx (TAKE 1 es) ==>
+  body_expr_prefix_ok cx
+      (Call v14 (ExtCall is_static skip_check sig opts) es v15)
 Proof
   rpt gen_tac >> strip_tac >> PairCases_on `sig` >> fs[] >>
   once_rewrite_tac[body_expr_prefix_ok_def] >> simp[] >>
   rpt gen_tac >> strip_tac >>
   conj_asm2_tac >- (irule expr_sim_prefix_of_vv >> first_assum ACCEPT_TAC) >>
+  drule_then assume_tac body_inv_contract >>
   `acyclic_struct_metadata cenv.ce_struct_fields` by
-    metis_tac[body_inv_contract, contract_inv_acyclic_struct_metadata] >>
+    (drule_then ACCEPT_TAC contract_inv_acyclic_struct_metadata) >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule_then ACCEPT_TAC contract_inv_cenv_modules) >>
+  `cx_tops cx = tops` by drule_then (ACCEPT_TAC o CONJUNCT2) body_inv_main_code >>
+  drule_all_then assume_tac body_inv_expr_body_pre_mods >>
   pure_rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   ho_match_mp_tac (GEN_ALL extcall_request_prefix) >>
@@ -112,14 +139,17 @@ Proof
   rpt (goal_assum (drule_at Any)) >>
   qexists `\H res ee G tn t. T` >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac extcall_return_full >>
+      mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
       disch_then (fn th =>
-        mp_tac extcall_ready_return_outcome >>
+        mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_ready_return_outcome) >>
         (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
       disch_then (fn th =>
-        irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+        qpat_assum `cx_tops cx = _` (pure_rewrite_tac o single) >>
+        pure_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+        qpat_assum `cenv.ce_modules = _` (pure_rewrite_tac o single o SYM) >>
+        irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
         irule_at Any (SPEC_ALL th)) >>
       `TAKE (LENGTH sig1) (vs ++ kws) = vs` by
         (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
@@ -154,34 +184,6 @@ Proof
   qhdtm_assum `extcall_request_ready` (irule_at Any) >>
   rpt (goal_assum (drule_at Any)) >>
   simp[EVERY_DEF, optionTheory.OPTION_BIND_EQUALS_OPTION]
-QED
-*)
-Theorem body_extcall_case_prefix:
-  !cx v14 is_static skip_check sig opts es v15.
-  (!s'' target t nargs s'3' results t'.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) /\
-       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
-       body_exprs_full_ok cx (DROP (1 + nargs) es)) /\
-  (!s'' target t nargs s'3' results t'.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) /\
-       eval_exprs cx (TAKE nargs (DROP 1 es)) s'3' = (INL results,t') ==>
-       body_exprs_prefix_ok cx (DROP (1 + nargs) es)) /\
-  (!s'' target t nargs.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) ==>
-       body_exprs_full_ok cx (TAKE nargs (DROP 1 es))) /\
-  (!s'' target t nargs.
-       eval_exprs cx (TAKE 1 es) s'' = (INL target,t) /\
-       nargs = LENGTH (FST (SND sig)) ==>
-       body_exprs_prefix_ok cx (TAKE nargs (DROP 1 es))) /\
-  body_exprs_full_ok cx (TAKE 1 es) /\
-  body_exprs_prefix_ok cx (TAKE 1 es) ==>
-  body_expr_prefix_ok cx
-      (Call v14 (ExtCall is_static skip_check sig opts) es v15)
-Proof
-  cheat
 QED
 
 Theorem body_ifexp_case_prefix:
@@ -232,8 +234,11 @@ Proof
   simp[expr_sim_prefix_of_vv]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_raw_log_case_prefix:
+  !cx v20 es v21.
+  body_exprs_full_ok cx es /\
+  body_exprs_prefix_ok cx es ==>
+  body_expr_prefix_ok cx (Call v20 RawLog es v21)
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once body_expr_prefix_ok_def] >> rpt gen_tac >> strip_tac >>
@@ -247,21 +252,16 @@ Proof
      qexistsl [`env`, `tops`] >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >> conj_tac
-  >- metis_tac[raw_log_compile_stack] >>
+  >- (drule_all body_inv_expr_body_pre_mods >>
+      disch_then (irule o MATCH_MP raw_log_compile_stack)) >>
   metis_tac[raw_log_eval_value]
 QED
-*)
-Theorem body_raw_log_case_prefix:
-  !cx v20 es v21.
+
+Theorem body_raw_revert_case_prefix:
+  !cx v22 es v23.
   body_exprs_full_ok cx es /\
   body_exprs_prefix_ok cx es ==>
-  body_expr_prefix_ok cx (Call v20 RawLog es v21)
-Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+  body_expr_prefix_ok cx (Call v22 RawRevert es v23)
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once body_expr_prefix_ok_def] >> rpt gen_tac >> strip_tac >>
@@ -275,22 +275,17 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >>
   reverse conj_tac >- metis_tac[raw_revert_no_success] >>
-  drule raw_revert_source_pre >> strip_tac >> gvs[] >>
+  drule_all body_inv_expr_body_pre_mods >>
+  disch_then (strip_assume_tac o MATCH_MP raw_revert_source_pre) >> gvs[] >>
   gen_tac >> simp[Once compile_expr_def, compile_call_def] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[]
 QED
-*)
-Theorem body_raw_revert_case_prefix:
-  !cx v22 es v23.
+
+Theorem body_selfdestruct_case_prefix:
+  !cx v24 es v25.
   body_exprs_full_ok cx es /\
   body_exprs_prefix_ok cx es ==>
-  body_expr_prefix_ok cx (Call v22 RawRevert es v23)
-Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+  body_expr_prefix_ok cx (Call v24 SelfDestructTarget es v25)
 Proof
   rpt gen_tac >> strip_tac >>
   once_rewrite_tac[body_expr_prefix_ok_def] >> simp[] >>
@@ -300,7 +295,9 @@ Proof
     (irule s1PrefixSelfdestructTheory.selfdestruct_expr_prefix >> metis_tac[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >>
-  drule selfdestruct_full_source_pre >> strip_tac >> gvs[] >>
+  drule_all body_inv_expr_body_pre_mods >>
+  disch_then (strip_assume_tac o MATCH_MP selfdestruct_full_source_pre) >>
+  gvs[] >>
   conj_tac
   >- (gen_tac >> simp[Once compile_expr_def, compile_call_def, expr_type_def,
                       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
@@ -311,15 +308,6 @@ Proof
   qspecl_then [`cx`,`target`,`st`]
     (qx_choosel_then [`ex`,`out`] SUBST1_TAC) selfdestruct_tail_raises >>
   simp[]
-QED
-*)
-Theorem body_selfdestruct_case_prefix:
-  !cx v24 es v25.
-  body_exprs_full_ok cx es /\
-  body_exprs_prefix_ok cx es ==>
-  body_expr_prefix_ok cx (Call v24 SelfDestructTarget es v25)
-Proof
-  cheat
 QED
 
 Theorem body_intcall_case_prefix:

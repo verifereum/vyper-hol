@@ -2,25 +2,10 @@
 Theory s1PrefixBoolChainUseSite
 Ancestors
   bodyFullBoolChainOperands bodyFullPreds bodyFullExprsListFacts bodyFullBoolChain
+  bodyFullPredsMods bodyFullMismatchedSource
   s1PrefixPreds exprLowering
-  vyperInterpreter vyperContext vyperState vyperAST list
+  vyperInterpreter vyperContext vyperState vyperAST list alist
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `!s. type_check (builtin_args_length_ok (BoolChain p n) (LENGTH args))
-          "Builtin args" s = (INL (),s)` by simp[type_check_def,assert_def] >>
-  `body_exprs_full_ok cx args /\ body_exprs_prefix_ok cx args` by
-    (conj_tac
-     >- (first_x_assum irule >> simp[code_slice_source_def] >> metis_tac[]) >>
-     first_x_assum irule >> simp[code_slice_source_def] >> metis_tac[]) >>
-  `?e. args = [e]` by fs[builtin_args_length_ok_def,LENGTH_EQ_1] >>
-  qpat_x_assum `args = [_]` SUBST_ALL_TAC >>
-  fs[body_exprs_full_ok_cons,body_exprs_full_ok_nil,body_exprs_prefix_ok_def] >>
-  simp[body_expr_full_ok_bool_chain_operands]
-QED
-*)
 Theorem bool_chain_dispatch_observation:
   (!s'' x t.
      type_check (builtin_args_length_ok (BoolChain p n) (LENGTH args))
@@ -38,7 +23,20 @@ Theorem bool_chain_dispatch_observation:
   ?e. args = [e] /\ body_expr_prefix_ok cx e /\
       bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (bool_chain_operands p (n - 1) e)
 Proof
-  cheat
+  strip_tac >>
+  `!s. type_check (builtin_args_length_ok (BoolChain p n) (LENGTH args))
+          "Builtin args" s = (INL (),s)` by simp[type_check_def,assert_def] >>
+  `body_exprs_full_ok cx args /\ body_exprs_prefix_ok cx args` by
+    (conj_tac
+     >- (first_x_assum irule >> simp[code_slice_source_def] >> metis_tac[]) >>
+     first_x_assum irule >> simp[code_slice_source_def] >> metis_tac[]) >>
+  `?e. args = [e]` by fs[builtin_args_length_ok_def,LENGTH_EQ_1] >>
+  qpat_x_assum `args = [_]` SUBST_ALL_TAC >>
+  fs[body_exprs_full_ok_cons,body_exprs_full_ok_nil,body_exprs_prefix_ok_def] >>
+  irule body_expr_full_ok_bool_chain_operands >>
+  Cases_on `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,cx_tops cx)]`
+  >- fs[body_expr_full_ok_mods_singleton] >>
+  simp[body_full_ok_mods_mismatched_source]
 QED
 
 (* At a peeled test the full observation decomposes, while the prefix

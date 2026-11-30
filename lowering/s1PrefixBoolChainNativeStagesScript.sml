@@ -169,27 +169,6 @@ QED
    It is preserved only along a successful continuing test in the emitted
    code. Every reached head needs its request prefix; only a head with a
    nonempty tail needs a full outcome to reach the next test. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qpat_x_assum `!e rest sa sc shadow_sa shadow_sc es s G tn op.
-                  _ ==> gas_prefix_full _ _ _ _ _ /\ _`
-    (mk_asm "operand") >>
-  qpat_x_assum `!c rest sa sc shadow_sa shadow_sc es s G tn op sj sn lt lf st shadow_st marks mid G1 tn1 u.
-                  _ ==> reached _ _ _ _ _ _ _` (mk_asm "advance") >>
-  Induct_on `k`
-  >- (pure_rewrite_tac[bool_chain_operands_def, listTheory.MAP] >>
-      rpt strip_tac >> suspend "singleton") >>
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `expr_type x = BaseT BoolT`
-    (mp_then Any (qspecl_then [`k`,`p`] strip_assume_tac) bool_chain_residual_cases)
-  >- (qpat_assum `bool_chain_operands _ _ _ = [_]`
-        (fn th => RULE_ASSUM_TAC (SIMP_RULE bool_ss [th, listTheory.MAP])) >>
-      suspend "singleton") >>
-  suspend "test"
-QED
-*)
 Theorem bool_chain_ops_prefix_from_observations:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -260,10 +239,24 @@ Theorem bool_chain_ops_prefix_from_observations:
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (bind (eval_expr cx x) (read_result cx)) (es,s,G,tn)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `!e rest sa sc shadow_sa shadow_sc es s G tn op.
+                  _ ==> gas_prefix_full _ _ _ _ _ /\ _`
+    (mk_asm "operand") >>
+  qpat_x_assum `!c rest sa sc shadow_sa shadow_sc es s G tn op sj sn lt lf st shadow_st marks mid G1 tn1 u.
+                  _ ==> reached _ _ _ _ _ _ _` (mk_asm "advance") >>
+  Induct_on `k`
+  >- (pure_rewrite_tac[bool_chain_operands_def, listTheory.MAP] >>
+      rpt strip_tac >> suspend "singleton") >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `expr_type x = BaseT BoolT`
+    (mp_then Any (qspecl_then [`k`,`p`] strip_assume_tac) bool_chain_residual_cases)
+  >- (qpat_assum `bool_chain_operands _ _ _ = [_]`
+        (fn th => RULE_ASSUM_TAC (SIMP_RULE bool_ss [th, listTheory.MAP])) >>
+      suspend "singleton") >>
+  suspend "test"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_ops_prefix_from_observations[singleton]:
   markerLib.RESUME_TAC >>
   irule bool_chain_singleton_prefix >>
@@ -278,15 +271,40 @@ Resume bool_chain_ops_prefix_from_observations[singleton]:
      pure_rewrite_tac[expr_sim_full_pre_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   asm "operand" (drule_all_then (ACCEPT_TAC o CONJUNCT1))
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_ops_prefix_from_observations[test]:
   `?hd hs. bool_chain_operands p k tail = hd::hs` by simp[bool_chain_operands_cons] >>
   fs[] >>
   drule_all (SIMP_RULE bool_ss [listTheory.MAP] bool_chain_test_shadow_layout) >> strip_tac >>
   qpat_x_assum `x = IfExp _ _ _ _` SUBST_ALL_TAC >>
+  drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+  drule bodyInvCodePropsTheory.body_inv_module_locations >> strip_tac >>
+  drule bodySimTheory.body_inv_contract >> strip_tac >>
+  drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> strip_tac >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    metis_tac[bodyInvCodePropsTheory.body_inv_unit_immutable_layout,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `!e ee. expr_body_pre_mods [(NONE,tops)] cenv cx env e ee ==>
+           expr_body_pre cenv cx env e ee` by
+    (rpt gen_tac >> strip_tac >>
+     `expr_sim_inv cenv cx env ee` by
+       (drule_then assume_tac expr_body_pre_mods_inv >>
+        drule_all_then (fn th => drule_then ACCEPT_TAC (iffLR th))
+          bodyFullPostsModsTheory.expr_sim_inv_mods_singleton) >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+     qpat_x_assum `expr_body_pre_mods _ _ _ _ e ee` mp_tac >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_mods_def,
+          vyperContextTheory.type_env_def, vyperContextTheory.type_env_all_modules_def] >>
+     strip_tac >>
+     qpat_x_assum `EVERY (source_body_call_supported _) _` mp_tac >>
+     simp[EVERY_MEM, bodyCallSupportTheory.source_body_call_supported_def,
+          vyperContextTheory.get_module_code_def, alistTheory.ALOOKUP_def] >>
+     metis_tac[]) >>
+  drule_all_then assume_tac body_inv_expr_body_pre_mods >>
   drule ifexp_body_pre_children >> strip_tac >>
+  `expr_body_pre cenv cx env c es` by
+    (qpat_assum `!e ee. expr_body_pre_mods _ _ _ _ e ee ==> _` irule >>
+     first_assum ACCEPT_TAC) >>
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT BoolT) c es (st0,sa,sc,shadow_sa,shadow_sc,op,s,G,tn)` by
     (qpat_assum `expr_body_pre cenv cx env c es`
@@ -313,9 +331,7 @@ Resume bool_chain_ops_prefix_from_observations[test]:
       rpt strip_tac >> first_assum irule) >>
   suspend "selected"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_ops_prefix_from_observations[selected]:
   qx_genl_tac [`marks`,`b`,`mid`,`G1`,`tn1`,`u`] >>
   qabbrev_tac `z = jump_to (if b then (if p then st.cs_current_bb else ss.cs_current_bb)
@@ -324,9 +340,7 @@ Resume bool_chain_ops_prefix_from_observations[selected]:
   >- suspend "continue"
   >> suspend "short"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_ops_prefix_from_observations[continue]:
   qpat_x_assum `b = p` SUBST_ALL_TAC >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [REFL_CLAUSE, COND_CLAUSES]) >>
@@ -339,10 +353,22 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
      qpat_assum `bind (eval_expr cx c) _ _ = (_,mid)` (irule_at Any) >>
      simp[] >> metis_tac[expr_body_pre_static_facts]) >>
   `expr_body_pre cenv cx env tail mid /\ expr_type tail = BaseT BoolT` by
-    (qpat_assum `!es'. expr_sim_inv cenv cx env es' ==> _` (drule_then mp_tac) >>
-     qpat_assum `expr_type (if p then tail else _) = _` mp_tac >>
-     qpat_assum `expr_type (if p then _ else tail) = _` mp_tac >>
-     rpt (pop_assum kall_tac) >> Cases_on `p` >> simp[]) >>
+    (`expr_sim_inv_mods [(NONE,tops)] cenv cx env mid` by
+       (qpat_assum `expr_sim_inv cenv cx env mid` mp_tac >>
+        qpat_assum `cx_tops cx = tops` (fn th =>
+          pure_rewrite_tac[exprSimHypsDefsTheory.expr_sim_inv_split_def, th]) >>
+        strip_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!es'. expr_sim_inv_mods _ cenv cx env es' ==> _`
+       (qspec_then `mid` (drule_then strip_assume_tac)) >>
+     Cases_on `p`
+     >- (qpat_assum `expr_body_pre_mods _ _ _ _ (if T then tail else _) mid` mp_tac >>
+         qpat_assum `expr_type (if T then tail else _) = _` mp_tac >>
+         pure_rewrite_tac[COND_CLAUSES] >> strip_tac >> strip_tac >>
+         simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (if F then _ else tail) mid` mp_tac >>
+     qpat_assum `expr_type (if F then _ else tail) = _` mp_tac >>
+     pure_rewrite_tac[COND_CLAUSES] >> strip_tac >> strip_tac >>
+     simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
   `sa.cs_next_var <= st.cs_next_var` by
     (every_assum (fn th =>
        if can (match_term ``ci_mono _ _``) (concl th) then
@@ -367,23 +393,22 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
      qpat_assum `lower_value _ _ _ (gas_shadow_expr c) shadow_sa = _`
        (irule_at Any) >>
      qexistsl_tac [`tn`,`G`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac[] >>
      Cases_on `p` >> simp[]) >>
   `(if p then (if p then tail else Literal (BaseT BoolT) (BoolL T))
           else (if p then Literal (BaseT BoolT) (BoolL F) else tail)) = tail` by
     (Cases_on `p` >> simp[]) >>
   pop_assum (PURE_ONCE_REWRITE_TAC o single) >>
-  qpat_assum `!x' sa' shadow_sa' es' s' G' tn'. _ ==> gas_prefix_full _ _ _ _ _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- simp[jump_to_def] >>
-  qexistsl_tac [`st`,`shadow_st`] >>
-  qpat_assum `bool_chain_operands p k tail = _`
-    (fn th => pure_rewrite_tac [th, listTheory.MAP]) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  `~z.vs_halted` by simp[jump_to_def] >>
+  qpat_assum `!x' sa' shadow_sa' es' s' G' tn'. _ ==> gas_prefix_full _ _ _ _ _`
+    (qspecl_then [`tail`,`st`,`shadow_st`,`mid`,`z`,`G1`,`tn1`] mp_tac) >>
+  impl_tac
+  >- (qpat_assum `bool_chain_operands p k tail = _`
+        (fn th => pure_rewrite_tac [th, listTheory.MAP]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_ops_prefix_from_observations[short]:
   `(if b then (if p then tail else Literal (BaseT BoolT) (BoolL T))
           else (if p then Literal (BaseT BoolT) (BoolL F) else tail)) =
@@ -395,11 +420,8 @@ Resume bool_chain_ops_prefix_from_observations[short]:
        storage_trace_frame_read_result, Once evaluate_def, evaluate_literal_def,
        read_result_def, bind_return, return_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise bool_chain_ops_prefix_from_observations
-*)
 
 Theorem bool_chain_ops_prefix_from_reached:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\

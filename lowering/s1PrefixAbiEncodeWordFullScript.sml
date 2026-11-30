@@ -9,8 +9,16 @@ Ancestors
   gasShadow gasShadowState fragExec gasOutcomeFullCompose vyperStorageTrace
   vyperInterpreter vyperContext vyperAST list sum
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem abi_encode_word_vv_prefix_from_packaging:
+  body_inv tops ctx ce cx /\
+  expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode F mid) ty [e]) es /\
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    ce cx (expr_type e) e es /\
+  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    ce cx (expr_type e) e es /\
+  is_word_type (expr_type e) ==>
+  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    ce cx cty (TypeBuiltin ann (AbiEncode F mid) ty [e]) es
 Proof
   strip_tac >>
   rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
@@ -50,6 +58,10 @@ Proof
     (pop_assum (qspecl_then [`sa`,`shadow_sa`] mp_tac o
                 REWRITE_RULE[gas_shadow_compiles_def]) >>
      simp[] >> metis_tac[]) >>
+  suspend "package"
+QED
+
+Resume abi_encode_word_vv_prefix_from_packaging[package]:
   qabbrev_tac `pack = lower_abi_encode (OPTION_MAP bytes_method_id_word mid) 32
        (\dst. comp_ignore_bind (emit_void MSTORE [dst;op]) (comp_return (Lit 32w)))` >>
   `sb = SND (pack sm)` by
@@ -79,28 +91,19 @@ Proof
     metis_tac[expr_body_pre_gas_admissible] >>
   suspend "compose"
 QED
-*)
-Theorem abi_encode_word_vv_prefix_from_packaging:
-  body_inv tops ctx ce cx /\
-  expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode F mid) ty [e]) es /\
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    ce cx (expr_type e) e es /\
-  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    ce cx (expr_type e) e es /\
-  is_word_type (expr_type e) ==>
-  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    ce cx cty (TypeBuiltin ann (AbiEncode F mid) ty [e]) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume abi_encode_word_vv_prefix_from_packaging[compose]:
   qpat_x_assum `expr_sim_prefix _ _ _ _ e es`
     (drule_all o REWRITE_RULE[expr_sim_prefix_def, expr_sim_full_pre_def]) >>
   strip_tac >>
   qpat_x_assum `expr_sim_full _ _ _ _ e es`
     (drule_all o REWRITE_RULE[expr_sim_full_def]) >> strip_tac >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract,
+      bodyInvCodePropsTheory.contract_inv_cenv_modules,
+      bodyInvCodePropsTheory.body_inv_main_code] >>
+  qpat_x_assum `gas_outcome_full_mods _ ce.ce_modules _ _ _ _ _ _` mp_tac >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
@@ -115,8 +118,5 @@ Resume abi_encode_word_vv_prefix_from_packaging[compose]:
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result,
        storage_trace_frame_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise abi_encode_word_vv_prefix_from_packaging
-*)

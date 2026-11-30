@@ -1,18 +1,10 @@
 Theory s1PrefixBuiltinBytestringCalldataCase
 Ancestors
   s1PrefixPreds bodyFullBuiltinBytestringCalldataCase vyperContext list
+  exprBodyPreProps[qualified] exprOpenFirstOperand[qualified]
+  exprSimCalldataSlice[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all calldata_slice_body_operand_full >>
-  disch_then (qspecl_then [`shadow_func`,`lo`,`func`,`d`,`PG`,`DF`] strip_assume_tac) >>
-  gvs[] >>
-  `body_exprs_prefix_ok cx [e]` by fs[builtin_args_length_ok_def] >>
-  `body_expr_prefix_ok cx e` by fs[body_exprs_prefix_ok_def] >>
-  fs[body_expr_prefix_ok_def] >> metis_tac[]
-QED
-*)
+(* Typing identifies the unary operand; its prefix judgment supplies both runs. *)
 Theorem calldata_slice_body_operand_prefix:
   (builtin_args_length_ok (CalldataSlice n) (LENGTH args) ==>
      body_exprs_full_ok cx args) /\
@@ -30,5 +22,17 @@ Theorem calldata_slice_body_operand_prefix:
     expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es
 Proof
-  cheat
+  strip_tac >>
+  drule exprBodyPrePropsTheory.expr_body_pre_static_facts >> strip_tac >>
+  drule exprSimCalldataSliceTheory.calldata_slice_typing >> strip_tac >>
+  qpat_x_assum `args = [_]` SUBST_ALL_TAC >>
+  `n < 2 ** 256` by metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS] >>
+  `expr_body_pre cenv cx env e es` by
+    (drule exprOpenFirstOperandTheory.expr_body_pre_builtin_head >> simp[]) >>
+  `body_expr_prefix_ok cx e` by
+    fs[builtin_args_length_ok_def, body_exprs_prefix_ok_def] >>
+  qexistsl_tac [`e`, `m`] >> simp[] >>
+  qpat_x_assum `body_expr_prefix_ok cx e`
+    (strip_assume_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+  first_x_assum irule >> metis_tac[]
 QED

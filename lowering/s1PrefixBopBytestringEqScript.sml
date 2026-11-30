@@ -77,8 +77,14 @@ Proof
   metis_tac[body_expr_full_ok_simulations]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bop_bytestring_eqne_value_prefix:
+  (bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1) /\
+  body_exprs_full_ok cx [e1;e2] /\ body_exprs_prefix_ok cx [e1;e2] /\
+  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
+  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
+    (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule expr_body_pre_bop >> strip_tac >>
@@ -118,25 +124,17 @@ Proof
      first_assum ACCEPT_TAC) >>
   suspend "left_outcome"
 QED
-*)
-Theorem bop_bytestring_eqne_value_prefix:
-  (bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1) /\
-  body_exprs_full_ok cx [e1;e2] /\ body_exprs_prefix_ok cx [e1;e2] /\
-  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
-  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
-    (Builtin ann (Bop bop) [e1;e2]) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bop_bytestring_eqne_value_prefix[left_outcome]:
   (* The right operand starts after the selected left hash, not after
      lower_value on the left operand. *)
   qmatch_asmsub_abbrev_tac `gas_prefix_full params _ _ _ _` >>
-  `gas_outcome_full params (cx_tops cx) cx st0
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by metis_tac[bodySimTheory.body_inv_contract] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (drule bodySimTheory.body_inv_module >> simp[bodyInvSplitTheory.module_body_inv_def]) >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e1 es` by
+    metis_tac[body_inv_expr_body_pre_mods] >>
+  `gas_outcome_full_mods params cenv.ce_modules cx st0
      (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H res mid G1 tn1 t.
        stmt_state_rel H ctx func cenv cx mid t /\
@@ -146,10 +144,11 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
        wb_frame cenv es mid sa s0 t /\
        (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u))
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)` by
-    (simp[Abbr `params`] >> irule gas_outcome_full_post_path >>
-     irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (simp[Abbr `params`] >> irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_path >>
+     irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
        bop_bytestring_selected_child_full_halt >>
-     simp[] >> qexistsl_tac [`tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`, `h1`, `env`, `d`, `cenv`] >>
+     simp[] >> qexistsl_tac [`tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`,
+       `[(NONE,tops)]`, `h1`, `[]`, `env`, `d`] >>
      simp[] >> rpt conj_tac
      >- metis_tac[]
      >- (rpt gen_tac >> strip_tac >>
@@ -158,6 +157,10 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
          irule expr_body_pre_gas_admissible >> metis_tac[]) >>
      rpt gen_tac >> strip_tac >>
      drule gas_origin_ptr_path_dalloca_fmp_headroom >> simp[] >> metis_tac[body_inv_no_phi]) >>
+  `cenv.ce_modules = [(NONE,tops)]` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   qunabbrev_tac `params` >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (mp_then Any irule gas_prefix_full_bind) >>
@@ -171,9 +174,7 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
   >- (rpt gen_tac >> rename1 `expr_exit res r /\ _ ==> _` >> Cases_on `res` >> simp[]) >>
   suspend "right_prefix"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bop_bytestring_eqne_value_prefix[right_prefix]:
   qx_genl_tac [`marks`, `v1`, `mid`, `G1`, `tn1`, `t`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -230,8 +231,5 @@ Resume bop_bytestring_eqne_value_prefix[right_prefix]:
   gen_tac >> Cases_on `bind (eval_expr cx e2) (read_result cx) qe` >>
   rename1 `_ = (res,ee)` >> Cases_on `res` >> simp[bind_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise bop_bytestring_eqne_value_prefix
-*)

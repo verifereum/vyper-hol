@@ -20,8 +20,11 @@ Proof
   >> simp[expr_size_def] >> decide_tac
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bool_chain_ifexp_bad_child:
+  ~(body_expr_full_ok cx (IfExp ty c l r) /\
+    body_expr_prefix_ok cx (IfExp ty c l r)) ==>
+  ?a. bool_chain_tip_child cx (IfExp ty c l r) a /\
+      ~(body_expr_full_ok cx a /\ body_expr_prefix_ok cx a)
 Proof
   disch_tac >> CCONTR_TAC >>
   `!a. bool_chain_tip_child cx (IfExp ty c l r) a ==>
@@ -37,18 +40,22 @@ Proof
        (simp[bool_chain_tip_child_def] >> metis_tac[]) >>
      metis_tac[]) >>
   `body_expr_full_ok cx (IfExp ty c l r)` by
-    (irule ifexp_expr_full_ok >> metis_tac[]) >>
+    (Cases_on `?tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
+     >- (qpat_x_assum `?tops. _` (qx_choose_then `tops` assume_tac) >>
+         drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+         disch_then (fn th =>
+           once_rewrite_tac [GSYM (CONJUNCT1 th)] >>
+           irule ifexp_expr_full_ok >> rewrite_tac [CONJUNCT1 th]) >>
+         metis_tac[]) >>
+     simp[Once bodyFullPredsTheory.body_expr_full_ok_def] >>
+     reverse conj_tac >- metis_tac[] >>
+     rpt strip_tac >> drule bodySimTheory.body_inv_contract >>
+     disch_then (mp_tac o MATCH_MP
+       contractInvContextPropsTheory.contract_inv_singleton_source_modules) >>
+     fs[NOT_EXISTS_THM]) >>
   `body_expr_prefix_ok cx (IfExp ty c l r)` by
     (simp[Once body_expr_prefix_ok_def] >>
-     match_mp_tac ifexp_prefix_from_child_cases >> metis_tac[]) >>
+     qspecl_then [`cx`,`ty`,`c`,`l`,`r`] mp_tac ifexp_prefix_from_child_cases >>
+     (impl_tac >- metis_tac[]) >> metis_tac[]) >>
   metis_tac[]
-QED
-*)
-Theorem bool_chain_ifexp_bad_child:
-  ~(body_expr_full_ok cx (IfExp ty c l r) /\
-    body_expr_prefix_ok cx (IfExp ty c l r)) ==>
-  ?a. bool_chain_tip_child cx (IfExp ty c l r) a /\
-      ~(body_expr_full_ok cx a /\ body_expr_prefix_ok cx a)
-Proof
-  cheat
 QED

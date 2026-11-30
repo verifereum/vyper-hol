@@ -36,8 +36,13 @@ Proof
   metis_tac[pop_base_trace, SND]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem pop_vv_sim_prefix[local]:
+  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
+  body_base_target_full_ok cx bt /\ body_base_target_prefix_ok cx bt /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Pop ann bt) es ==>
+  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Pop ann bt) es
 Proof
   strip_tac >> simp[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
@@ -67,7 +72,10 @@ Proof
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (irule get_place_base_admissible >> rewrite_tac[GSYM eval_target_place_as_bind] >>
      drule nested_pop_target_admissible >> simp[]) >>
-  drule_then assume_tac pop_full_target_pre >>
+  `~immutable_root cx bt` by
+    (strip_tac >> gvs[targetPlaceSimTheory.immutable_root_def] >>
+     drule popTargetPreTheory.pop_immutable_root_rejected >> simp[]) >>
+  drule_all_then assume_tac popTargetPreTheory.target_pre_of_pop >>
   `?n. type_place_target env bt = SOME (Type (ArrayT ann (Dynamic n)))` by
     metis_tac[expr_body_pre_static_facts,well_typed_expr_Pop_dynamic_target] >>
   irule pop_prefix_from_base >>
@@ -76,17 +84,6 @@ Proof
   qexistsl_tac [`cenv`,`d`,`env`,`(rb0,rb1,rb2)`,`sa`,`sm`,
                 `shadow_func`,`shadow_sa`,`shadow_sm`,`tops`,
                 `Type (ArrayT ann (Dynamic n))`] >> simp[]
-QED
-*)
-Theorem pop_vv_sim_prefix[local]:
-  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  body_base_target_full_ok cx bt /\ body_base_target_prefix_ok cx bt /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Pop ann bt) es ==>
-  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Pop ann bt) es
-Proof
-  cheat
 QED
 
 Theorem body_pop_case_prefix:

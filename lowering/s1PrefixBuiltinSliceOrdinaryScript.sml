@@ -24,10 +24,37 @@ fun slice_child rule child =
 fun slice_use [] rule = mp_tac rule
   | slice_use (premise::rest) rule = qpat_assum premise (mp_then Any (slice_use rest) rule)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem slice_builtin_none_vv_prefix:
+  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a n args es.
+  (builtin_args_length_ok (Slice n) (LENGTH args) ==>
+       case code_slice_source (Slice n) args of
+         NONE => body_exprs_full_ok cx args
+       | SOME (code_ty,addr) =>
+           body_exprs_full_ok cx (TL args) /\
+           (!s tail_vs t.
+              eval_exprs cx (TL args) s = (INL tail_vs,t) ==>
+              body_exprs_full_ok cx [addr])) /\
+  (builtin_args_length_ok (Slice n) (LENGTH args) ==>
+       case code_slice_source (Slice n) args of
+         NONE => body_exprs_prefix_ok cx args
+       | SOME (code_ty,addr) =>
+           body_exprs_prefix_ok cx (TL args) /\
+           (!s tail_vs t.
+              eval_exprs cx (TL args) s = (INL tail_vs,t) ==>
+              body_exprs_prefix_ok cx [addr])) /\
+  body_inv tops ctx cenv cx /\
+  shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Builtin a (Slice n) args) es /\
+  code_slice_source (Slice n) args = NONE ==>
+  expr_vv_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cenv cx ty (Builtin a (Slice n) args) es
 Proof
   rpt gen_tac >> strip_tac >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+     drule bodySimTheory.body_inv_contract >>
+     disch_then (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >> simp[]) >>
   drule expr_body_pre_static_facts >> strip_tac >>
   drule slice_typed_args >>
   disch_then (qx_choosel_then [`src`,`start`,`len`]
@@ -75,6 +102,10 @@ Proof
   disch_then (qspecl_then [`st0`,`sa`,`st1`,`shadow_sa`,`shadow_s1`,
     `src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE
+        [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
     (mp_then Any mp_tac slice_operand_outcome_headroom) >>
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -178,37 +209,7 @@ Proof
      >- suspend "dynamic_capture" >> suspend "fixed_capture") >>
   suspend "bounds"
 QED
-*)
-Theorem slice_builtin_none_vv_prefix:
-  !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a n args es.
-  (builtin_args_length_ok (Slice n) (LENGTH args) ==>
-       case code_slice_source (Slice n) args of
-         NONE => body_exprs_full_ok cx args
-       | SOME (code_ty,addr) =>
-           body_exprs_full_ok cx (TL args) /\
-           (!s tail_vs t.
-              eval_exprs cx (TL args) s = (INL tail_vs,t) ==>
-              body_exprs_full_ok cx [addr])) /\
-  (builtin_args_length_ok (Slice n) (LENGTH args) ==>
-       case code_slice_source (Slice n) args of
-         NONE => body_exprs_prefix_ok cx args
-       | SOME (code_ty,addr) =>
-           body_exprs_prefix_ok cx (TL args) /\
-           (!s tail_vs t.
-              eval_exprs cx (TL args) s = (INL tail_vs,t) ==>
-              body_exprs_prefix_ok cx [addr])) /\
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Builtin a (Slice n) args) es /\
-  code_slice_source (Slice n) args = NONE ==>
-  expr_vv_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Builtin a (Slice n) args) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume slice_builtin_none_vv_prefix[dynamic_capture]:
   qpat_x_assum `if is_bytestring_type _ then _ else _` mp_tac >> simp[] >> strip_tac >>
   `?cap. bt = BytesT (Dynamic cap) \/ bt = StringT cap` by
@@ -236,9 +237,7 @@ Resume slice_builtin_none_vv_prefix[dynamic_capture]:
   qexistsl_tac [`u`,`Gu`,`tu`] >>
   simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume slice_builtin_none_vv_prefix[fixed_capture]:
   qpat_x_assum `if is_bytestring_type _ then _ else _` mp_tac >> simp[] >>
   disch_then (qx_choosel_then [`buf`,`sm`,`shadow_sm`] (map_every assume_tac o CONJUNCTS)) >>
@@ -270,21 +269,19 @@ Resume slice_builtin_none_vv_prefix[fixed_capture]:
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
   (impl_tac >- (conj_tac
     >- (rpt gen_tac >> strip_tac >> irule slice_fixed_capture_full_run >>
-        simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+        simp[] >> rpt conj_tac >> asm_rewrite_tac[]
         >- (qexists_tac `src_op` >> simp[] >> first_assum ACCEPT_TAC)
         >> goal_assum (drule_at Any)) >>
     simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`root`,`p`,`word`,`u`,`Gu`,`tu`]
     (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`u`,`Gu`,`tu`] >> simp[] >> rpt conj_tac >>
-  TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  asm_rewrite_tac[] >>
   gen_tac >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ u /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume slice_builtin_none_vv_prefix[bounds]:
   irule gas_prefix_full_zero_prefix_guarded >>
   simp[slice_read_frame,slice_terminal_source_frame,storage_trace_frame_bind_all] >>
@@ -306,7 +303,7 @@ Resume slice_builtin_none_vv_prefix[bounds]:
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx
      ty start mid (st0,sc,sd,shadow_sc,shadow_sd,start_op,u,Gu,tu)` by
-    (simp[expr_sim_full_pre_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    (simp[expr_sim_full_pre_def] >> rpt conj_tac >> asm_rewrite_tac[] >>
      gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
        (qspec_then `H` (drule_then strip_assume_tac)) >> simp[]) >>
@@ -319,6 +316,10 @@ Resume slice_builtin_none_vv_prefix[bounds]:
     `start_op`,`u`,`Gu`,`tu`] mp_tac) >>
   (impl_tac >- (qpat_assum `expr_sim_full_pre _ _ _ _ start _ _` mp_tac >>
      pure_rewrite_tac[expr_sim_full_pre_def] >> disch_then ACCEPT_TAC)) >> strip_tac >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE
+        [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx start) _) _ _ _`
     (mp_then Any mp_tac slice_operand_outcome_headroom) >>
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
@@ -336,8 +337,5 @@ Resume slice_builtin_none_vv_prefix[bounds]:
   >- (rpt gen_tac >> strip_tac >> qexists_tac `v'` >> simp[] >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_INL]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise slice_builtin_none_vv_prefix
-*)

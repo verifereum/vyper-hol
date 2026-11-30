@@ -9,6 +9,7 @@ Ancestors
   exprBodyPreProps exprSimSliceCompose stmtSimForRounds
   s1PrefixCheckedContextFull s1PrefixIntCallArgsSource
   gasContext fragGasPath contextRawReachable vyperStorageFootprint list pair
+  bodySim bodyInvCodeProps gasOutcomeFull exprSimHypsDefs
 
 Definition bool_chain_default_ready_def:
   bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,cx,env,st0)
@@ -47,50 +48,6 @@ QED
 
 (* The nonempty callback for the suffix fold. Only the reached read or VV
    observation is needed from the smaller-context proof. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rewrite_tac[bool_chain_default_ready_def] >> strip_tac >>
-  qpat_assum `compile_stage_intcall_args _ ce (a::rs) flags dtys si = (rest,sf)`
-    (mp_then (Pos (el 3)) mp_tac intcall_stage_cons_cut_elim) >>
-  disch_then irule >>
-  qpat_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr (a::rs)) flags dtys shi = (rest,shf)`
-    (irule_at Any) >>
-  qpat_assum `fn_has_code si sf func` (irule_at Any) >>
-  qpat_assum `fn_has_code shi shf shadow_func` (irule_at Any) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  map_every qx_gen_tac [`flag`,`fs`,`dt`,`ts`,`opnd`,`sm`,`shm`,`remain`] >>
-  strip_tac >> gvs[MAP] >>
-  drule_then strip_assume_tac checked_context_full_exprs >>
-  qpat_x_assum `gas_admissible (bind (eval_exprs cx (a::rs)) _) P es`
-    (assume_tac o REWRITE_RULE [bool_chain_default_bind_cons]) >>
-  `gas_admissible (eval_exprs cx [a])
-      (\res. !err. res = INR err ==> expr_vv_res_ok (INR err)) es` by
-    (drule slice_gas_admissible_bind_head >>
-     disch_then (qspec_then `\res:value list + exception.
-       !err. res = INR err ==> expr_vv_res_ok (INR err)` mp_tac) >> simp[]) >>
-  `flag ==> is_word_type dt` by
-    (qpat_assum `!j. _ /\ EL j (flag::fs) ==> is_word_type (EL j (dt::ts))`
-       (qspec_then `0` (mp_tac o SIMP_RULE std_ss [listTheory.EL, prim_recTheory.LESS_0])) >>
-     simp[NoAsms]) >>
-  `!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func ce cx es s /\ storage_well_formed_on cx es (FST H) /\
-    ghost_inv_at (DF H) lo d ce cx es G tn s` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
-       (drule_then (strip_assume_tac o REWRITE_RULE [intcall_args_stage_post_def])) >> simp[]) >>
-  `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >>
-     drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
-    (drule_then (strip_assume_tac o SIMP_RULE bool_ss
-       [intcall_args_stage_post_def,APPEND_NIL,sumTheory.INL_11,UNWIND_THM2])) >>
-  suspend "outcome"
-QED
-*)
 Theorem bool_chain_default_singleton_callback:
   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
     (vyperTypeCallGraph$int_calls_expr a) /\
@@ -140,10 +97,53 @@ Theorem bool_chain_default_singleton_callback:
         (sm,shm,fs,ts,ops ++ [opnd],vals ++ hs,ptys ++ [dt],pflags ++ [flag])
         (mid,t,G1,tn1))
 Proof
-  cheat
+  rewrite_tac[bool_chain_default_ready_def] >> strip_tac >>
+  drule_then strip_assume_tac body_inv_main_code >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac body_inv_module >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  qpat_assum `compile_stage_intcall_args _ ce (a::rs) flags dtys si = (rest,sf)`
+    (mp_then (Pos (el 3)) mp_tac intcall_stage_cons_cut_elim) >>
+  disch_then irule >>
+  qpat_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr (a::rs)) flags dtys shi = (rest,shf)`
+    (irule_at Any) >>
+  qpat_assum `fn_has_code si sf func` (irule_at Any) >>
+  qpat_assum `fn_has_code shi shf shadow_func` (irule_at Any) >>
+  rpt conj_tac >> simp[] >>
+  map_every qx_gen_tac [`flag`,`fs`,`dt`,`ts`,`opnd`,`sm`,`shm`,`remain`] >>
+  strip_tac >> gvs[MAP] >>
+  drule_then strip_assume_tac checked_context_full_exprs >>
+  qpat_x_assum `gas_admissible (bind (eval_exprs cx (a::rs)) _) P es`
+    (assume_tac o SIMP_RULE bool_ss
+      [Once intcall_stage_cons_source,bind_assoc,bind_return,APPEND_ASSOC]) >>
+  `gas_admissible (eval_exprs cx [a])
+      (\res. !err. res = INR err ==> expr_vv_res_ok (INR err)) es` by
+    (drule slice_gas_admissible_bind_head >>
+     disch_then (qspec_then `\res:value list + exception.
+       !err. res = INR err ==> expr_vv_res_ok (INR err)` mp_tac) >> simp[]) >>
+  `flag ==> is_word_type dt` by
+    (qpat_assum `!j. _ /\ EL j (flag::fs) ==> is_word_type (EL j (dt::ts))`
+       (qspec_then `0` (mp_tac o SIMP_RULE std_ss [listTheory.EL, prim_recTheory.LESS_0])) >>
+     simp[NoAsms]) >>
+  `!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func ce cx es s /\ storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d ce cx es G tn s` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
+       (drule_then (strip_assume_tac o REWRITE_RULE [intcall_args_stage_post_def])) >> simp[]) >>
+  `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >>
+     drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
+    (drule_then (strip_assume_tac o SIMP_RULE bool_ss
+       [intcall_args_stage_post_def,APPEND_NIL,sumTheory.INL_11,UNWIND_THM2])) >>
+  suspend "outcome"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_default_singleton_callback[outcome]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn)
@@ -153,22 +153,42 @@ Resume bool_chain_default_singleton_callback[outcome]:
       (\H res ee gt r. (?err. res = INR err) /\
         expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
-    (irule intcall_args_stage_left_outcome >>
-     qpat_assum `body_inv tops ctx ce cx` (irule_at Any) >>
+    (pure_rewrite_tac [gas_outcome_full_singleton_def] >>
+     qpat_assum `ce.ce_modules = [(NONE,cx_tops cx)]` (once_rewrite_tac o single o SYM) >>
+     irule intcall_args_stage_left_outcome >>
+     qpat_assum `contract_inv [(NONE,cx_tops cx)] [] ctx ce cx` (irule_at Any) >>
      qpat_assum `compile_stage_intcall_args _ ce [a] _ _ si = _` (irule_at Any) >>
      qpat_assum `gas_shadow_function func shadow_func` (irule_at Any) >>
      qpat_assum `eval_operands ops s = SOME _` (irule_at Any) >>
      qpat_assum `gas_admissible (eval_exprs cx [a]) _ es` (irule_at Any) >>
-     qexistsl_tac [`shi`,`shm`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     simp[MAP] >> TRY (first_assum ACCEPT_TAC) >>
-     rpt strip_tac >> drule_all intcall_args_aggregate_physical_type >> simp[]) >>
+     qexistsl_tac [`cx_tops cx`,`shi`,`shm`] >>
+     drule_then strip_assume_tac body_inv_module_locations >>
+     rpt conj_tac >> simp[MAP,bodyInvSplitTheory.module_body_inv_def]
+     >~ [`expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env es`]
+     >- (qpat_assum `ce.ce_modules = _` (fn pin =>
+           qpat_assum `expr_sim_inv_mods ce.ce_modules ce cx env es`
+             (ACCEPT_TAC o REWRITE_RULE [pin])))
+     >~ [`shadow_body_inv_mods _ [] ctx shadow_ctx`]
+     >- simp[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]
+     >~ [`body_exprs_full_ok_mods _ [] cx [a]`]
+     >- (simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton,
+              bodyFullPredsTheory.body_exprs_full_ok_def] >>
+         qpat_assum `!a. _ ==> body_expr_full_ok cx a` (qspec_then `a` mp_tac) >> simp[])
+     >~ [`expr_body_pre_mods _ ce cx env a es`]
+     >- (irule body_inv_expr_body_pre_mods >> simp[] >> qexists_tac `ctx` >> simp[])
+     >~ [`!e dty ee ci vv cm.
+           expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e ee /\
+           compile_expr ce (expr_type e) e ci = (vv,cm) /\
+           ~is_word_type dty /\ ~is_bytestring_type dty /\
+           type_widens_to (get_tenv cx) (expr_type e) dty ==>
+           vv_type vv = lowered_value_type ce e`]
+     >- (rpt strip_tac >> drule_all intcall_args_aggregate_physical_type_mods >> simp[])
+     >> first_assum ACCEPT_TAC) >>
   pop_assum (irule_at Any) >> simp[] >> conj_tac
   >- suspend "prefix"
   >> (conj_tac >- (rpt gen_tac >> strip_tac >> simp[]) >> suspend "advance")
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_default_singleton_callback[prefix]:
   irule intcall_stage_singleton_prefix_at_cut >>
   qpat_assum `compile_stage_intcall_args _ ce [a] _ _ si = _` (irule_at Any) >>
@@ -176,27 +196,41 @@ Resume bool_chain_default_singleton_callback[prefix]:
   qpat_assum `expr_body_pre ce cx env a es` (irule_at Any) >>
   qpat_assum `gas_shadow_function func shadow_func` (irule_at Any) >>
   qpat_assum `return_buf_frame d ce si s` (irule_at Any) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> simp[] >>
   Cases_on `flag` >> fs[] >> rpt strip_tac >> first_x_assum irule >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bool_chain_default_singleton_callback[advance]:
   rpt gen_tac >> strip_tac >>
   drule_all intcall_stage_replay_head_read >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
-  `expr_sim_inv ce cx env mid` by
+  `expr_sim_inv_mods ce.ce_modules ce cx env mid` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _`
-       (drule_then (strip_assume_tac o REWRITE_RULE [intcall_args_stage_post_def])) >> simp[]) >>
+       (drule_then (strip_assume_tac o REWRITE_RULE [intcall_args_stage_post_def])) >>
+     first_assum ACCEPT_TAC) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env mid` by
+    (qpat_assum `ce.ce_modules = _` (fn pin =>
+       qpat_assum `expr_sim_inv_mods ce.ce_modules ce cx env mid`
+         (ACCEPT_TAC o REWRITE_RULE [pin]))) >>
+  drule_then strip_assume_tac body_inv_module_locations >>
+  `immutable_section_layout_mods [(NONE,cx_tops cx)] ce` by
+    (drule body_inv_unit_immutable_layout >> simp[]) >>
+  `expr_sim_inv ce cx env mid` by
+    metis_tac[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
   `ci_mono si sm` by
     (mp_tac (MATCH_MP exprLoweringPropsTheory.ci_mono_compile_stage_intcall_args
        (CONJUNCT1 stmtLoweringMonoTheory.ci_mono_compile_expr_sa)) >>
      disch_then (qspecl_then [`ce`,`[a]`,`[flag]`,`[dt]`,`si`] mp_tac) >> simp[]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (simp[EVERY_MEM] >> rpt strip_tac >> irule intcall_args_pre_state >>
-      simp[] >> qexists_tac `es` >> fs[EVERY_MEM])
+  rpt conj_tac >> simp[]
+  >- (simp[EVERY_MEM] >> qx_gen_tac `x` >> disch_tac >>
+      `expr_body_pre ce cx env x es` by fs[EVERY_MEM] >>
+      `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env x es` by
+        (irule body_inv_expr_body_pre_mods >> simp[] >> qexists_tac `ctx` >> simp[]) >>
+      drule_all intcall_args_pre_state >> strip_tac >>
+      qpat_assum `expr_body_pre ce cx env x es`
+        (strip_assume_tac o REWRITE_RULE [expr_body_pre_split_def]) >>
+      simp[expr_body_pre_split_def])
   >- (qx_gen_tac `j` >>
       qpat_assum `!j. _ /\ EL j (flag::fs) ==> is_word_type (EL j (dt::ts))`
         (qspec_then `SUC j` (mp_tac o SIMP_RULE std_ss [listTheory.EL, prim_recTheory.LESS_MONO_EQ])) >>
@@ -218,12 +252,8 @@ Resume bool_chain_default_singleton_callback[advance]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> intcall_args_stage_post _ _ _ H (INL hs) _ _ _ _`
     (qspec_then `H` (drule_then mp_tac)) >>
   simp[NoAsms,intcall_args_stage_post_def] >> strip_tac >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qpat_assum `eval_operands (ops ++ [opnd]) t = SOME _` (irule_at Any) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise bool_chain_default_singleton_callback
-*)

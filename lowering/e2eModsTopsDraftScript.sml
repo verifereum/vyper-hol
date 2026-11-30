@@ -12235,7 +12235,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
            ret = NONE ∧ ghost.contexts = [(c,rb)] ⇒
            LENGTH c.returnData ≤ LENGTH runtime_bc + imm_len_mods mods)
 Proof
-  cheat
+  suspend "linked_accepted_value_gas_replay"
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods:
@@ -13228,9 +13228,8 @@ val linked_accepted_gas_selected_mem_tac =
     selected deploy_selected_memory_mods
   end;
 
-(* trial: unrepaired *)
-(* cause: the redo's state_rel and stmt_state_rel gained per-module immutables conjuncts (immutables_rel, immutable_alloca_sep for each module); linked_registered_state_frame_tac's assumption-matching no longer closes them (admitted ahead: same tactic as the deploy-correctness block that failed) *)
-(* original proof:
+Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[linked_accepted_value_gas_replay]:
+  rpt (disch_then assume_tac) >>
   (linked_positive_epilogue_goal >-
     (linked_positive_epilogue_alloc_producers_tac >> linked_positive_epilogue_copy_producers_tac >>
      linked_positive_epilogue_run_producers_tac >>
@@ -13440,7 +13439,8 @@ val linked_accepted_gas_selected_mem_tac =
   (linked_ctor_install_epilogue_open_tac >-
    (linked_ctor_install_epilogue_entry_tac >> linked_ctor_install_epilogue_horizon_tac >>
     (linked_ctor_install_epilogue_run_tac >-
-     (rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE asm "epilogue_entry_state_rel" ACCEPT_TAC))) >>
+     (asm "epilogue_entry_state_rel" assume_tac >>
+      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
     linked_ctor_install_epilogue_run_result_tac >>
     (linked_ctor_install_epilogue_ptr_goal >-
       (linked_ctor_install_epilogue_ptr_setup_tac >> Cases_on `imm_len_mods mods = 0`
@@ -13613,9 +13613,12 @@ val linked_accepted_gas_selected_mem_tac =
      conj_tac
      >- (irule o1_source_pre_walk_inv >>
          rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+         (Q.SUBGOAL_THEN
+            `?lo. fixed_region_reserved lo deploy_unit.cu_context /\
+                  ptr_discipline lo deploy_unit.cu_context vi` assume_tac >-
+           (qexists_tac `imm_len_mods mods` >> conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
          PURE_REWRITE_TAC [o1_src_inv_def] >>
-         rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC) >>
-         qexists_tac `imm_len_mods mods` >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+         rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
      FIRST_ASSUM ACCEPT_TAC) >>
   mp_tac (Q.INST [`mods` |-> `mods`, `exps` |-> `exps`, `am` |-> `am`,
     `tx` |-> `tx`, `rpolicy` |-> `rpolicy`, `unit` |-> `deploy_unit`,
@@ -13638,7 +13641,10 @@ val linked_accepted_gas_selected_mem_tac =
      qpat_assum `vs.vs_outcomes = MAP SND (call_trace eg)` SUBST1_TAC >>
      FIRST_ASSUM ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
-*)
+QED
+
+Finalise e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[local]
+
 Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value_body]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted)
 QED

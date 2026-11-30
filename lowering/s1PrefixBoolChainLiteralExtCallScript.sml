@@ -7,21 +7,38 @@ Ancestors
   abiDecodeRejectJoint exprSimExtCallCase bodyFullExprCore bodySim bodyInvCodeProps
   bodyFullPreds bodyFullExprsListFacts exprSimSource vyperInterpreter vyperAST vyperState list
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem literal_static_query_vv_prefix[local]:
+  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env
+    (Call (BaseT BoolT) (ExtCall T skip (fname,[],BaseT BoolT) [])
+      [Literal (BaseT AddressT) lit] NONE) es ==>
+  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx (BaseT BoolT)
+    (Call (BaseT BoolT) (ExtCall T skip (fname,[],BaseT BoolT) [])
+      [Literal (BaseT AddressT) lit] NONE) es
 Proof
   strip_tac >>
   pure_rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `body_expr_prefix_ok cx (Literal (BaseT AddressT) lit)` by
     simp[Once body_expr_prefix_ok_def, literal_word_value_prefix, literal_vv_prefix] >>
+  drule body_inv_contract >> strip_tac >>
+  drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> strip_tac >>
+  drule contract_inv_cenv_modules >> strip_tac >>
+  drule body_inv_main_code >> strip_tac >>
   `acyclic_struct_metadata cenv.ce_struct_fields` by
-    metis_tac[body_inv_contract, contract_inv_acyclic_struct_metadata] >>
+    metis_tac[contract_inv_acyclic_struct_metadata] >>
+  `body_expr_full_ok cx (Literal (BaseT AddressT) lit)` by
+    (drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+     disch_then (fn th => ONCE_REWRITE_TAC [GSYM (CONJUNCT1 th)]) >>
+     simp[literal_expr_full_ok]) >>
+  drule_all exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> strip_tac >>
   ho_match_mp_tac (GEN_ALL extcall_request_prefix) >>
   qexistsl [`vv`,`BaseT BoolT`,`tops`,`shadow_sb`,`shadow_sa`,`shadow_func`,
             `sb`,`sa`,`env`,`d`,`cenv`] >>
   simp[NoAsms, body_exprs_full_ok_cons, body_exprs_full_ok_nil,
-       body_exprs_prefix_ok_def, literal_expr_full_ok] >>
+       body_exprs_prefix_ok_def] >>
   rpt (goal_assum (drule_at Any)) >>
   qexists `\H res ee G tn t. T` >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -31,9 +48,13 @@ Proof
       disch_then (fn th =>
         mp_tac extcall_ready_return_outcome >>
         (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
+      pure_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+      qpat_assum `cx_tops cx = tops` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+      qpat_assum `cenv.ce_modules = [(NONE,tops)]`
+        (fn th => PURE_ONCE_REWRITE_TAC [SYM th]) >>
       disch_then (fn th =>
-        irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-        irule_at Any (SPEC_ALL th)) >>
+        irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+        irule_at Any (Q.INST [`mods` |-> `[(NONE,tops)]`] (SPEC_ALL th))) >>
       qhdtm_assum `extcall_request_ready` (irule_at Any) >>
       qexistsl [`vv`,`u`,`tn0`,`sr`,`NONE`,`sb`,`result`,`env`,`NONE`,`d`,
                 `[Literal (BaseT AddressT) lit]`,`BaseT BoolT`,`G0`] >>
@@ -49,20 +70,6 @@ Proof
   qhdtm_assum `extcall_request_ready` (irule_at Any) >>
   rpt (goal_assum (drule_at Any)) >>
   simp[EVERY_DEF, ext_call_kwarg_def, optionTheory.OPTION_BIND_EQUALS_OPTION]
-QED
-*)
-Theorem literal_static_query_vv_prefix[local]:
-  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env
-    (Call (BaseT BoolT) (ExtCall T skip (fname,[],BaseT BoolT) [])
-      [Literal (BaseT AddressT) lit] NONE) es ==>
-  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (BaseT BoolT)
-    (Call (BaseT BoolT) (ExtCall T skip (fname,[],BaseT BoolT) [])
-      [Literal (BaseT AddressT) lit] NONE) es
-Proof
-  cheat
 QED
 
 Theorem bool_chain_literal_extcall_head_prefix:

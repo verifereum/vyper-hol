@@ -9,11 +9,30 @@ Ancestors
   exprLoweringProps fragExec gasShadowCompileStmtHelpers gasShadowCompile gasShadowState
   exprSimVVFrame vyperStorageTrace vyperState vyperInterpreter bodyFullIfExpReach
   loweringPosts freshWrites compileEnv exprSimUnwrap gasShadow
+  bodyInvCodeProps bodySim exprSimHypsDefs gasOutcomeFull
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem subscript_nocopy_sim_prefix:
+  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
+  (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_full_ok cx e2) /\
+  (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_prefix_ok cx e2) /\
+  body_expr_full_ok cx e1 /\
+  body_expr_prefix_ok cx e1 /\
+  body_inv tops ctx cenv cx /\
+  shadow_body_inv tops ctx shadow_ctx /\
+  ~subscript_reads_base cx e1 e2 /\
+  ~copies_subscript_base cenv e1 e2 /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_body_pre cenv cx env (Subscript ann e1 e2) es /\
+  expr_type e1 = ArrayT et bd /\
+  place_type cenv e1 = ValPT (ArrayT et bd) /\
+  post_value_type cenv e1 = expr_type e1 ==>
+  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule body_inv_main_code >> strip_tac >>
+  `cenv.ce_modules = [(NONE,tops)] /\ cenv.ce_module = NONE` by
+    metis_tac[body_inv_split_def,cenv_module_pins_def] >>
   drule_all_then strip_assume_tac expr_body_pre_array_subscript_base_typed >>
   drule_all_then strip_assume_tac expr_body_pre_array_subscript_base_admissible >>
   `~array_slot_base cenv e1 ==> expr_body_pre cenv cx env e1 es` by
@@ -21,7 +40,13 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e1 es` by
     (Cases_on `array_slot_base cenv e1`
-     >- metis_tac[toplevel_slot_base_vv_full, expr_body_pre_array_subscript_slot_base] >>
+     >- (`~const_name_root cx e1` by
+           metis_tac[expr_body_pre_array_subscript_slot_base] >>
+         irule toplevel_slot_base_vv_full >> simp[] >>
+         qexistsl [`env`,`[]`,`[(NONE,tops)]`,`tops`] >>
+         fs[GSYM const_name_root_mods_singleton,
+            body_inv_split_def,expr_sim_inv_split_def] >>
+         qpat_assum `cx_tops cx = tops` (SUBST1_TAC o SYM) >> simp[]) >>
      irule (cj 2 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl [`env`,`tops`] >> simp[]) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -75,32 +100,11 @@ Proof
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   suspend "bind_base"
 QED
-*)
-Theorem subscript_nocopy_sim_prefix:
-  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
-  (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_full_ok cx e2) /\
-  (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_prefix_ok cx e2) /\
-  body_expr_full_ok cx e1 /\
-  body_expr_prefix_ok cx e1 /\
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  ~subscript_reads_base cx e1 e2 /\
-  ~copies_subscript_base cenv e1 e2 /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Subscript ann e1 e2) es /\
-  expr_type e1 = ArrayT et bd /\
-  place_type cenv e1 = ValPT (ArrayT et bd) /\
-  post_value_type cenv e1 = expr_type e1 ==>
-  expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Subscript ann e1 e2) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[shadow_extends]:
   conj_tac
   >- (qpat_assum `compile_expr _ _ (gas_shadow_expr e1) _ = _`
@@ -117,14 +121,12 @@ Resume subscript_nocopy_sim_prefix[shadow_extends]:
     (SUBST1_TAC o SYM o PURE_REWRITE_RULE [pairTheory.SND] o Q.AP_TERM `SND`) >>
   irule ci_mono_compile_array_subscript >> simp[ci_mono_compile_ptr_load]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[bind_base]:
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ _` >>
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_expr cx e1) (es,s0,G0,tn0)
+     tops cx st0 (eval_expr cx e1) (es,s0,G0,tn0)
      (\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = [] /\
          (!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u))
      baseR` by suspend "base_post" >>
@@ -140,9 +142,7 @@ Resume subscript_nocopy_sim_prefix[bind_base]:
   simp[Abbr `baseR`] >> qx_genl_tac [`H`, `res`, `ee`, `r`] >>
   Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[base_post]:
   irule gas_outcome_full_post_source >>
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\
@@ -158,9 +158,7 @@ Resume subscript_nocopy_sim_prefix[base_post]:
     (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >>
   simp[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[after_base]:
   qx_genl_tac [`marks`, `raw`, `mid`, `G1`, `tn1`, `s`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -191,9 +189,7 @@ Resume subscript_nocopy_sim_prefix[after_base]:
        (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >> metis_tac[]) >>
   suspend "index_start"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[index_start]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
     (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
@@ -222,17 +218,16 @@ Resume subscript_nocopy_sim_prefix[index_start]:
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `st2`, `shadow_sm`, `shadow_st2`,
                           `iop`, `s`, `G1`, `tn1`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   suspend "bind_index"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[bind_index]:
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (bind (eval_expr cx e2) _) _ indexQ _` >>
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ indexQ indexR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,s,G1,tn1)
+     tops cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,s,G1,tn1)
      (\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted) indexR` by
     (irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ indexQ indexR` (irule_at Any) >> simp[]) >>
@@ -247,9 +242,7 @@ Resume subscript_nocopy_sim_prefix[bind_index]:
   simp[Abbr `indexR`] >> qx_genl_tac [`H`, `res`, `ee`, `r`] >>
   Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_nocopy_sim_prefix[selection_no_outcome]:
   (* A selection may append a StorageRoot, but never a StorageOutcome. *)
   POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `raw` >>
@@ -272,8 +265,5 @@ Resume subscript_nocopy_sim_prefix[selection_no_outcome]:
   gvs[vyperStateTheory.evaluation_state_accfupds, combinTheory.K_THM,
       listTheory.DROP_APPEND1, listTheory.DROP_LENGTH_NIL, listTheory.EVERY_DEF]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise subscript_nocopy_sim_prefix
-*)

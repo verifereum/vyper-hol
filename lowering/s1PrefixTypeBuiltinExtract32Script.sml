@@ -9,12 +9,25 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperState vyperContext loweringPosts
   bodyFullExprsListFacts bodyFullSimProjection
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem extract32_expr_prefix_ok:
+  !cx v11 typ es.
+  (!s'' x t.
+       type_check (type_builtin_args_length_ok Extract32 (LENGTH es))
+         "TypeBuiltin args" s'' = (INL x,t) ==>
+       body_exprs_full_ok cx es) /\
+  (!s'' x t.
+       type_check (type_builtin_args_length_ok Extract32 (LENGTH es))
+         "TypeBuiltin args" s'' = (INL x,t) ==>
+       body_exprs_prefix_ok cx es) ==>
+  body_expr_prefix_ok cx (TypeBuiltin v11 Extract32 typ es)
 Proof
   rpt gen_tac >> strip_tac >> simp[Once body_expr_prefix_ok_def] >>
   rpt gen_tac >> strip_tac >>
-  drule extract32_full_pre_shape >> strip_tac >> gvs[] >>
+  drule_all exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+  disch_then (strip_assume_tac o MATCH_MP extract32_full_pre_shape) >> gvs[] >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule bodySimTheory.body_inv_contract >>
+     disch_then (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)) >>
   `body_exprs_full_ok cx [src;off] /\ body_exprs_prefix_ok cx [src;off]` by
     (conj_tac >> first_x_assum irule >>
      simp[type_check_def,type_builtin_args_length_ok_def,assert_def,return_def]) >>
@@ -67,30 +80,15 @@ Proof
   qpat_x_assum `expr_sim_full _ _ _ _ src _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`src_op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
-  suspend "source_bind"
-QED
-*)
-Theorem extract32_expr_prefix_ok:
-  !cx v11 typ es.
-  (!s'' x t.
-       type_check (type_builtin_args_length_ok Extract32 (LENGTH es))
-         "TypeBuiltin args" s'' = (INL x,t) ==>
-       body_exprs_full_ok cx es) /\
-  (!s'' x t.
-       type_check (type_builtin_args_length_ok Extract32 (LENGTH es))
-         "TypeBuiltin args" s'' = (INL x,t) ==>
-       body_exprs_prefix_ok cx es) ==>
-  body_expr_prefix_ok cx (TypeBuiltin v11 Extract32 typ es)
-Proof
-  cheat
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  strip_tac >> suspend "source_bind"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extract32_expr_prefix_ok[source_bind]:
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ srcQ srcR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
+     tops cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
      (\H res ee G tn z. srcQ H res ee G tn z /\
        ?ms. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) ms (OK z,G,tn)) srcR` by
@@ -100,7 +98,7 @@ Resume extract32_expr_prefix_ok[source_bind]:
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ srcQ srcR` kall_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ srcR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
+     tops cx st0 (bind (eval_expr cx src) (read_result cx)) (es',s0,G0,tn0)
      (\H res ee G tn z. pathQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []) srcR` by
     (irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ srcR` (irule_at Any) >> simp[]) >>
@@ -127,9 +125,7 @@ Resume extract32_expr_prefix_ok[source_bind]:
   >- (simp[Abbr `srcR`] >> rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_INL]) >>
   suspend "offset_entry"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extract32_expr_prefix_ok[offset_entry]:
   qx_genl_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -197,9 +193,7 @@ Resume extract32_expr_prefix_ok[offset_entry]:
   disch_then (qspecl_then [`shadow_ctx`,`PG`] strip_assume_tac) >>
   suspend "offset_prefix"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extract32_expr_prefix_ok[offset_prefix]:
   irule gas_prefix_full_zero_prefix_guarded >>
   simp[evaluate_storage_trace_frame,storage_trace_frame_bind_all,storage_trace_frame_read_result] >>
@@ -226,9 +220,7 @@ Resume extract32_expr_prefix_ok[offset_prefix]:
   disch_then (qspecl_then [`st0`,`s2`,`s3`,`sh2`,`sh3`,`off_op`,`u`,`G2`,`tn2`] mp_tac) >>
   (impl_tac >- suspend "offset_inputs") >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extract32_expr_prefix_ok[offset_inputs]:
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at s2 x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at s2 x)` by
@@ -274,8 +266,5 @@ Resume extract32_expr_prefix_ok[offset_inputs]:
     (mp_then Any strip_assume_tac fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
   metis_tac[fragGasSeqPtrTheory.gas_path_ptr_ok_not_halted]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise extract32_expr_prefix_ok
-*)

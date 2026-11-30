@@ -14,39 +14,7 @@ Ancestors
 
 (* The header runs without source observations.  The callback sees its
    actual endpoint and the replay and full post of the keyword evaluation. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_val_rel _ _ _ _ _ /\ _`
-    (drule_then strip_assume_tac) >>
-  `?b. eval_operand data tD = SOME (n2w b) /\ b+32+LENGTH bs < dimword (:256)` by
-    (qpat_assum `expr_val_rel cx _ _ data tD` mp_tac >>
-     qpat_assum `expr_store_bound cx _ _ data tD` mp_tac >>
-     drule stateRelProjTheory.stmt_state_rel_alloca_room >> strip_tac >>
-     qpat_x_assum `alloca_room _ _ _` mp_tac >>
-     qpat_assum `evaluate_type _ _ = SOME (BaseTV (BytesT (Dynamic cap)))` mp_tac >>
-     qpat_assum `~is_word_type (post_value_type cenv d)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[expr_val_rel_def,exprSimMemDefsTheory.expr_store_bound_def,alloca_room_def] >>
-     rpt strip_tac >> qexists_tac `w2n w` >>
-     gvs[exprSimPropsTheory.val_store_size_def,valueEncodingDefsTheory.val_in_memory_def] >>
-     qspec_then `LENGTH bs` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac) >>
-  drule_all raw_call_header_bytes_view >> strip_tac >>
-  `b < dimword (:256)` by decide_tac >>
-  drule_all hash_data_prefix_run >> strip_tac >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp tD` by
-    metis_tac[stmt_state_rel_allocas_below_fmp] >>
-  `allocas_from lo tD /\ lo <= tD.vs_alloca_next` by
-    fs[bodyPtrDefsTheory.ghost_inv_at_def] >>
-  drule_all raw_call_header_joint >>
-  disch_then (qspecl_then [`PG`,`esD`,`gas_explicit_sites ctx shadow_ctx`] mp_tac) >>
-  disch_then (qx_choose_then `t4` strip_assume_tac) >>
-  suspend "header_end"
-QED
-*)
+
 Theorem raw_call_keywords_prefix_from_entry:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env esD /\ expr_sim_inv cenv cx env esD /\
@@ -123,10 +91,38 @@ Theorem raw_call_keywords_prefix_from_entry:
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
     (bind (eval_exprs cx kws) (k av (BytesV bs))) (esD,tD,GD,tnD)
 Proof
-  cheat
+  strip_tac >>
+  `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_val_rel _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  `?b. eval_operand data tD = SOME (n2w b) /\ b+32+LENGTH bs < dimword (:256)` by
+    (qpat_assum `expr_val_rel cx _ _ data tD` mp_tac >>
+     qpat_assum `expr_store_bound cx _ _ data tD` mp_tac >>
+     drule stateRelProjTheory.stmt_state_rel_alloca_room >> strip_tac >>
+     qpat_x_assum `alloca_room _ _ _` mp_tac >>
+     qpat_assum `evaluate_type _ _ = SOME (BaseTV (BytesT (Dynamic cap)))` mp_tac >>
+     qpat_assum `~is_word_type (post_value_type cenv d)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[expr_val_rel_def,exprSimMemDefsTheory.expr_store_bound_def,alloca_room_def] >>
+     rpt strip_tac >> qexists_tac `w2n w` >>
+     gvs[exprSimPropsTheory.val_store_size_def,valueEncodingDefsTheory.val_in_memory_def] >>
+     qspec_then `LENGTH bs` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac) >>
+  drule_all raw_call_header_bytes_view >> strip_tac >>
+  `b < dimword (:256)` by decide_tac >>
+  drule_all hash_data_prefix_run >> strip_tac >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp tD` by
+    metis_tac[stmt_state_rel_allocas_below_fmp] >>
+  `allocas_from lo tD /\ lo <= tD.vs_alloca_next` by
+    fs[bodyPtrDefsTheory.ghost_inv_at_def] >>
+  drule_all raw_call_header_joint >>
+  disch_then (qspecl_then [`PG`,`esD`,`gas_explicit_sites ctx shadow_ctx`] mp_tac) >>
+  disch_then (qx_choose_then `t4` strip_assume_tac) >>
+  rename1 `ALL_DISTINCT [data_var; len_var; dp_var]` >>
+  rename1 `FLOOKUP G4 dp_var = SOME (root_base,root_extent)` >>
+  suspend "header_end"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_keywords_prefix_from_entry[header_end]:
   `s2.cs_next_var <= s4.cs_next_var` by decide_tac >>
   `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
@@ -144,7 +140,12 @@ Resume raw_call_keywords_prefix_from_entry[header_end]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst u. frag_reachable ctx func t4 fn inst u ==> dalloca_fmp_headroom inst u` by
-    metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom] >>
+    (mp_tac (GEN_ALL gas_origin_ptr_path_dalloca_fmp_headroom) >>
+     qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (tD,GD,tnD) [] (OK t4,G4,tn4)`
+       (qspec_then `DF (storage_trace_horizon esD.storage_trace)` mp_tac) >>
+     qpat_assum `!fn inst u. frag_reachable ctx func tD fn inst u ==> _` mp_tac >>
+     qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   `!e ee. MEM e kws /\ expr_sim_inv cenv cx env ee ==>
     expr_body_pre cenv cx env e ee /\ is_word_type (expr_type e)` by
     (rpt strip_tac
@@ -158,9 +159,7 @@ Resume raw_call_keywords_prefix_from_entry[header_end]:
   (conj_tac >- metis_tac[]) >>
   suspend "keywords"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_keywords_prefix_from_entry[keywords]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx kws) (esD,t4,G4,tn4)` by
@@ -171,18 +170,51 @@ Resume raw_call_keywords_prefix_from_entry[keywords]:
      qpat_assum `body_const_cells_agree [(NONE,tops)] cx env esD` (irule_at Any) >>
      qpat_assum `return_buf_frame dframe cenv s4 t4` (irule_at Any) >>
      qpat_assum `gas_shadow_function func shadow_func` (irule_at Any) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[K_DEF]) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[K_DEF]]) >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by simp[] >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es` by
+    (irule exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> metis_tac[]) >>
+  `!e ee. MEM e kws /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env ee ==>
+    expr_body_pre_mods [(NONE,tops)] cenv cx env e ee /\ is_word_type (expr_type e)` by
+    (rpt strip_tac
+     >- (irule bodyRawCallOperandPreModsTheory.expr_body_pre_mods_raw_call_arg >>
+         qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
+     fs[EVERY_MEM] >> metis_tac[compileEnvTheory.is_word_type_def]) >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx kws` by
+    metis_tac[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    (qpat_assum `shadow_body_inv tops ctx shadow_ctx` mp_tac >>
+     pure_rewrite_tac[shadow_body_inv_split_def] >> simp[]) >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env esD` by
+    (qpat_assum `expr_sim_inv cenv cx env esD` mp_tac >>
+     pure_rewrite_tac[exprSimHypsDefsTheory.expr_sim_inv_split_def] >> simp[]) >>
   qpat_assum `lower_word_args cenv (K _) kws s4 = _`
     (assume_tac o SIMP_RULE std_ss [K_DEF]) >>
   qpat_assum `lower_word_args _ (K _) (MAP gas_shadow_expr kws) h4 = _`
     (assume_tac o SIMP_RULE std_ss [K_DEF]) >>
   qspecl_then [`kws`,`DF`,`lo`,`dframe`,`ctx`,`shadow_ctx`,`PG`,`tops`,
     `func`,`shadow_func`,`cenv`,`env`,`cx`,`BaseT (UintT 256)`,
-    `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac lower_word_args_sim_full >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[GSYM K_DEF]])) >> strip_tac >>
+    `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac
+    (Q.INST [`mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`] lower_word_args_sim_full) >>
+  (impl_tac >-
+    (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
+  suspend "keyword_bind"
+QED
+
+Resume raw_call_keywords_prefix_from_entry[keyword_bind]:
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+    qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+      (assume_tac o REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ kwQ kwR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_exprs cx kws) (esD,t4,G4,tn4)
+    tops cx st0 (eval_exprs cx kws) (esD,t4,G4,tn4)
     (\H rr ee G tn t. kwQ H rr ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []) kwR` by
     (irule gas_outcome_full_post_source >>
      qpat_x_assum `gas_outcome_full _ _ _ _ _ _ kwQ kwR` (irule_at Any) >> simp[]) >>
@@ -192,9 +224,7 @@ Resume raw_call_keywords_prefix_from_entry[keywords]:
   reverse conj_tac >- (simp[Abbr `kwR`] >> Cases_on `res` >> simp[wb_args_exit_def, sumTheory.ISR]) >>
   suspend "callback"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume raw_call_keywords_prefix_from_entry[callback]:
   qx_genl_tac [`marks`,`kvs`,`esK`,`GK`,`tnK`,`tk`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon esK.storage_trace) esK.storage_trace` by
@@ -215,13 +245,10 @@ Resume raw_call_keywords_prefix_from_entry[callback]:
      simp[exprSimPrecompilesTheory.typed_args_post_def,NoAsms]) >>
   qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
        _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ gas_prefix_full _ _ _ _ _`
-    (qspecl_then [`b`,`x'`,`l`,`p`,`base''`,`cap''`,`t4`,`G4`,`tn4`,
+    (qspecl_then [`b`,`data_var`,`len_var`,`dp_var`,`root_base`,`root_extent`,`t4`,`G4`,`tn4`,
                    `marks`,`kvs`,`esK`,`tk`,`GK`,`tnK`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
-  simp[]
+  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise raw_call_keywords_prefix_from_entry
-*)
+

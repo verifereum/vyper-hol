@@ -9,8 +9,12 @@ Ancestors
   exprLoweringProps exprBodyPreProps fragExec compileEnv gasShadow gasShadowState
   vyperAST vyperContext vyperTypeSystem vyperInterpreter vyperState list
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bop_in_expr_prefix_ok:
+  !cx ty bop es.
+  (bop = In \/ bop = NotIn) /\
+  (builtin_args_length_ok (Bop bop) (LENGTH es) ==> body_exprs_full_ok cx es) /\
+  (builtin_args_length_ok (Bop bop) (LENGTH es) ==> body_exprs_prefix_ok cx es) ==>
+  body_expr_prefix_ok cx (Builtin ty (Bop bop) es)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   simp[Once body_expr_prefix_ok_def] >> rpt gen_tac >> strip_tac >>
@@ -33,23 +37,15 @@ Proof
   irule expr_vv_sim_stack_prefix >> simp[compile_bop_stack] >>
   metis_tac[eval_expr_builtin_value]
 QED
-*)
-Theorem bop_in_expr_prefix_ok:
-  !cx ty bop es.
-  (bop = In \/ bop = NotIn) /\
-  (builtin_args_length_ok (Bop bop) (LENGTH es) ==> body_exprs_full_ok cx es) /\
-  (builtin_args_length_ok (Bop bop) (LENGTH es) ==> body_exprs_prefix_ok cx es) ==>
-  body_expr_prefix_ok cx (Builtin ty (Bop bop) es)
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bop_in_expr_prefix_ok[flag]:
   qpat_x_assum `?fid. _` (qx_choose_then `fid` strip_assume_tac) >>
   `word_value_type (expr_type e1) /\ word_value_type (expr_type e2) /\
    is_word_type (expr_type e1) /\ is_word_type (expr_type e2)` by
     simp[word_value_type_def, is_flag_type_def, is_word_type_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env
+     (Builtin ty (Bop bop) [e1;e2]) es0` by
+    metis_tac[body_inv_expr_body_pre_mods] >>
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
   drule_all bop_word_full_layout >> strip_tac >>
@@ -87,9 +83,7 @@ Resume bop_in_expr_prefix_ok[flag]:
   irule exprSimSourceTheory.expr_body_pre_builtin_arg >>
   simp[] >> qexistsl_tac [`ty`,`[e1;e2]`,`Bop bop`,`es0`] >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume bop_in_expr_prefix_ok[literal]:
   qpat_x_assum `?a t n elems. _` (qx_choose_then `a`
     (qx_choose_then `t` (qx_choose_then `n` (qx_choose_then `elems` SUBST_ALL_TAC)))) >>
@@ -148,8 +142,5 @@ Resume bop_in_expr_prefix_ok[literal]:
   qexistsl_tac [`sm'`,`shadow_sa`,`shadow_func`] >>
   asm_rewrite_tac[] >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise bop_in_expr_prefix_ok
-*)

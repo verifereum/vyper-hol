@@ -9,75 +9,6 @@ Ancestors
 Libs
   monadsyntax
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _`
-    (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  `sa.cs_next_var <= s1.cs_next_var /\ s1.cs_next_var <= s2.cs_next_var /\
-   sa.cs_next_var <= s2.cs_next_var` by
-    fs[ci_mono_def] >>
-  `local_ptrs_reserved cenv s1 /\ local_ptrs_reserved cenv s2` by
-    metis_tac[local_ptrs_reserved_next_var] >>
-  `!z. data = Var z ==> not_fresh_at s2 z` by
-    metis_tac[compile_lower_value_var] >>
-  `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z) /\
-   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z)` by
-    metis_tac[not_fresh_at_mono] >>
-  `return_buf_frame dframe cenv s1 tA` by
-    (irule return_buf_frame_frame >>
-     qpat_assum `return_buf_frame dframe cenv sa s0` (irule_at Any) >>
-     qpat_assum `expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _`
-       (assume_tac o MATCH_MP expr_post_frame) >>
-     simp[] >> metis_tac[wb_frame_vars]) >>
-  `return_buf_frame dframe cenv s2 tD` by
-    (irule return_buf_frame_frame >>
-     qpat_assum `return_buf_frame dframe cenv s1 tA` (irule_at Any) >>
-     qpat_assum `expr_post _ _ _ _ _ d _ _ _ _ _ _ _ _`
-       (mp_tac o REWRITE_RULE [expr_post_def]) >>
-     simp[NoAsms] >> strip_tac >> simp[]) >>
-  `post_value_type cenv d = expr_type d` by
-    (irule post_value_type_bytestring >> simp[compileEnvTheory.is_bytestring_type_def]) >>
-  `evaluate_type (get_tenv cx) (post_value_type cenv d) = SOME (BaseTV (BytesT (Dynamic cap))) /\
-   ~is_word_type (post_value_type cenv d)` by
-    (`expr_body_pre cenv cx env d esD` by
-       (irule expr_body_pre_raw_call_arg >>
-        first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
-     drule_at (Pat `expr_body_pre _ _ _ d _`) exprSimHypsTheory.expr_body_pre_type_evaluates >>
-     simp[evaluate_type_def,compileEnvTheory.is_word_type_def]) >>
-  `!H. valid_horizon cx st0 H esD.storage_trace ==>
-    expr_post H ctx func cenv cx a es sa s1 s0 esA av addr tA /\
-    expr_post H ctx func cenv cx d esA s1 s2 tA esD (BytesV bs) data tD` by
-    (rpt strip_tac >> res_tac) >>
-  `!H. valid_horizon cx st0 H esD.storage_trace ==>
-    expr_val_rel cx (post_value_type cenv d) (BytesV bs) data tD /\
-    stmt_state_rel H ctx func cenv cx esD tD /\ storage_well_formed_on cx esD (FST H) /\
-    ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _`
-       (drule_then (mp_tac o CONJUNCT2)) >>
-     simp[expr_post_def,NoAsms] >> metis_tac[]) >>
-  irule (BETA_RULE (Q.INST [`k` |-> `\av dv. continuation`]
-    raw_call_keywords_prefix_from_entry)) >>
-  first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >>
-  first_assum (irule_at (Pat `body_const_cells_agree _ _ _ _`)) >>
-  first_assum (irule_at (Pat `gas_shadow_function _ _`)) >>
-  qpat_assum `return_buf_frame dframe cenv s2 tD` (irule_at Any) >>
-  first_assum (irule_at (Pat `emit_op MLOAD _ _ = _`)) >>
-  first_assum (irule_at (Pat `emit_op ADD _ _ = _`)) >>
-  first_assum (irule_at (Pat `ptr_val_ok _ _ (BytesV _) _ _ _ _`)) >>
-  qpat_assum `lower_word_args _ _ (MAP gas_shadow_expr kws) h4 = _` (irule_at Any) >>
-  qexistsl_tac [`s5`,`cap`,`R`,`Q`] >>
-  BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (gen_tac >> irule storage_trace_frame_ignore_bind >> simp[storage_trace_frame_checks] >>
-      rpt (irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >> gen_tac) >>
-      irule storage_trace_frame_raw_call) >>
-  suspend "keyword_success"
-QED
-*)
 Theorem raw_call_forced_data_kwargs_prefix_from_action:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   expr_body_pre cenv cx env
@@ -199,27 +130,129 @@ Theorem raw_call_forced_data_kwargs_prefix_from_action:
       eval_raw_call cx flags target bytes amount (ext_call_kwarg EKGas flags.rcf_kws kvs)
     od) (esD,tD,GD,tnD)
 Proof
-  cheat
+  strip_tac >>
+  `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  `sa.cs_next_var <= s1.cs_next_var /\ s1.cs_next_var <= s2.cs_next_var /\
+   sa.cs_next_var <= s2.cs_next_var` by fs[ci_mono_def] >>
+  `local_ptrs_reserved cenv s1 /\ local_ptrs_reserved cenv s2` by
+    metis_tac[local_ptrs_reserved_next_var] >>
+  `!z. data = Var z ==> not_fresh_at s2 z` by
+    (qpat_assum `lower_value compile_expr cenv (expr_type d) d s1 = _` mp_tac >>
+     qpat_assum `local_ptrs_reserved cenv s1` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[compile_lower_value_var]) >>
+  `(!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z) /\
+   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s2 z)` by
+    metis_tac[not_fresh_at_mono] >>
+  `return_buf_frame dframe cenv s1 tA` by
+    (irule return_buf_frame_frame >>
+     qpat_assum `return_buf_frame dframe cenv sa s0` (irule_at Any) >>
+     qpat_assum `expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _`
+       (assume_tac o MATCH_MP expr_post_frame) >>
+     simp[] >> drule wb_frame_vars >> simp[]) >>
+  `return_buf_frame dframe cenv s2 tD` by
+    (irule return_buf_frame_frame >>
+     qpat_assum `return_buf_frame dframe cenv s1 tA` (irule_at Any) >>
+     qpat_assum `expr_post _ _ _ _ _ d _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [expr_post_def]) >>
+     simp[NoAsms] >> strip_tac >> simp[]) >>
+  `post_value_type cenv d = expr_type d` by
+    (irule post_value_type_bytestring >> simp[compileEnvTheory.is_bytestring_type_def]) >>
+  `evaluate_type (get_tenv cx) (post_value_type cenv d) = SOME (BaseTV (BytesT (Dynamic cap))) /\
+   ~is_word_type (post_value_type cenv d)` by
+    (`expr_body_pre cenv cx env d esD` by
+       (irule expr_body_pre_raw_call_arg >>
+        first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
+     drule_at (Pat `expr_body_pre _ _ _ d _`) exprSimHypsTheory.expr_body_pre_type_evaluates >>
+     simp[evaluate_type_def,compileEnvTheory.is_word_type_def]) >>
+  suspend "keyword_entry"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
+Resume raw_call_forced_data_kwargs_prefix_from_action[keyword_entry]:
+  `!H. valid_horizon cx st0 H esD.storage_trace ==>
+    expr_post H ctx func cenv cx a es sa s1 s0 esA av addr tA /\
+    expr_post H ctx func cenv cx d esA s1 s2 tA esD (BytesV bs) data tD` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> simp[]) >>
+  `!H. valid_horizon cx st0 H esD.storage_trace ==>
+    expr_val_rel cx (post_value_type cenv d) (BytesV bs) data tD /\
+    stmt_state_rel H ctx func cenv cx esD tD /\ storage_well_formed_on cx esD (FST H) /\
+    ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `expr_post _ _ _ _ _ d _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_post_def]) >> simp[]) >>
+  irule (BETA_RULE (Q.INST [`k` |-> `\av dv. continuation`]
+    raw_call_keywords_prefix_from_entry)) >>
+  first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >>
+  first_assum (irule_at (Pat `body_const_cells_agree _ _ _ _`)) >>
+  first_assum (irule_at (Pat `gas_shadow_function _ _`)) >>
+  qpat_assum `return_buf_frame dframe cenv s2 tD` (irule_at Any) >>
+  first_assum (irule_at (Pat `emit_op MLOAD _ _ = _`)) >>
+  first_assum (irule_at (Pat `emit_op ADD _ _ = _`)) >>
+  first_assum (irule_at (Pat `ptr_val_ok _ _ (BytesV _) _ _ _ _`)) >>
+  qpat_assum `lower_word_args _ _ (MAP gas_shadow_expr kws) h4 = _` (irule_at Any) >>
+  qexistsl_tac [`s5`,`cap`,`R`,`Q`] >>
+  BETA_TAC >> asm_simp_tac bool_ss [] >> rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- (gen_tac >> irule storage_trace_frame_ignore_bind >> simp[storage_trace_frame_checks] >>
+      rpt (irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >> gen_tac) >>
+      irule storage_trace_frame_raw_call)
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- suspend "keyword_success" >>
+  qx_gen_tac `H` >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_val_rel _ _ _ _ _ /\ _`
+    (qspec_then `H` mp_tac) >> simp[]
+QED
+
 Resume raw_call_forced_data_kwargs_prefix_from_action[keyword_success]:
   qx_genl_tac [`b`,`x`,`l`,`p`,`base_addr`,`extent`,`t4`,`G4`,`tn4`,
                 `marks`,`kvs`,`esK`,`tk`,`GK`,`tnK`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  strip_tac >>
   `esK with gas_obs := [] = esK` by
     simp[vyperStateTheory.evaluation_state_component_equality] >>
   qpat_assum `!tail. eval_exprs cx kws _ = _`
     (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
-  mp_tac (Q.INST [`ann` |-> `raw_call_return_type flags`,
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env
+    (Call (raw_call_return_type flags) (RawCallTarget flags) (a::d::kws) NONE) es` by
+    (qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env esD` by
+    (qpat_assum `expr_sim_inv cenv cx env esD`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `!e ee. MEM e kws /\ expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env ee ==>
+    expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env e ee /\ is_word_type (expr_type e)` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (irule bodyRawRequestInputsModsTheory.request_operand_pre_mods >>
+         qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
+     qpat_assum `EVERY _ kws` mp_tac >> simp[EVERY_MEM,compileEnvTheory.is_word_type_def] >>
+     metis_tac[]) >>
+  mp_tac (Q.INST [`ann` |-> `raw_call_return_type flags`, `mods` |-> `[(NONE,cx_tops cx)]`,
     `base'` |-> `base_addr`, `cap'` |-> `extent`,
     `gsK` |-> `gasSummary$gas_explicit marks t4.vs_gas_readings`]
     raw_call_kwargs_prepared_entry) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    Cases_on `go` >> simp[])) >>
+  (impl_tac >-
+   (asm_simp_tac bool_ss [] >> rpt conj_tac
+    >- first_assum ACCEPT_TAC
+    >- first_assum ACCEPT_TAC
+    >- (rpt gen_tac >> strip_tac >>
+        qpat_assum `!e ee. MEM e kws /\ expr_sim_inv_mods _ _ _ _ ee ==> _`
+          (qspecl_then [`e`,`ee`] mp_tac) >> simp[]) >>
+    qpat_assum `!z. len = Var z \/ dp = Var z ==> not_fresh_at s4 z` mp_tac >>
+    simp[])) >>
   disch_then (qx_choose_then `t7` (qx_choose_then `G7` (qx_choose_then `tn7`
-    (qx_choose_then `n` (qx_choose_then `ob` (qx_choose_then `gw`
-      (map_every assume_tac o CONJUNCTS))))))) >>
+    (qx_choose_then `n` (qx_choose_then `ob` (qx_choose_then `gw` strip_assume_tac)))))) >>
+  suspend "action_replay"
+QED
+
+Resume raw_call_forced_data_kwargs_prefix_from_action[action_replay]:
   qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ action _ _ _` >>
   `storage_trace_frame action` by
     (simp[Abbr `action`,NoAsms] >> irule storage_trace_frame_ignore_bind >>
@@ -234,36 +267,41 @@ Resume raw_call_forced_data_kwargs_prefix_from_action[keyword_success]:
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   conj_tac
   >- (irule raw_call_generated_prefix_full >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl_tac [`G7`,`n`,`t7`,`tn7`] >>
-      (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
       qunabbrev_tac `action` >>
       qpat_assum `!gsK kvs esK t4 tk t7 G7 tn7 b ob gw. _ ==> gas_outcome_full _ _ _ _ _ _ Q R`
         (qspec_then `gasSummary$gas_explicit marks t4.vs_gas_readings` irule) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-      >- (qexistsl_tac [`b`,`gw`,`ob`,`t4`,`tk`] >> gen_tac >> strip_tac >>
+      rpt conj_tac
+      >- (qexistsl_tac [`b`,`gw`,`ob`,`t4`,`tk`] >> qx_gen_tac `H` >> strip_tac >>
           qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-            (drule_then (map_every assume_tac o CONJUNCTS)) >>
-          rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      qexistsl_tac [`marks`,`t4`] >> simp[]) >>
+            (qspec_then `H` mp_tac) >>
+          (impl_tac >- first_assum ACCEPT_TAC) >>
+          strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      asm_simp_tac bool_ss [] >> qexistsl_tac [`marks`,`t4`] >> simp[]) >>
   irule gas_prefix_full_generated_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`G7`,`n`,`t7`,`tn7`] >>
-  (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qunabbrev_tac `action` >>
   mp_tac (Q.INST [`ann` |-> `raw_call_return_type flags`,
     `gsK` |-> `gasSummary$gas_explicit marks t4.vs_gas_readings`] raw_call_prepared_tail_prefix) >>
   disch_then irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (gen_tac >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-        (drule_then (map_every assume_tac o CONJUNCTS)) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC) >>
-  simp[]
+  asm_simp_tac bool_ss [] >> rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `H` >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qspec_then `H` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  strip_tac >> asm_simp_tac bool_ss [] >>
+  qpat_x_assum `len = Var l` SUBST_ALL_TAC >>
+  qpat_x_assum `dp = Var p` SUBST_ALL_TAC >>
+  qpat_x_assum `vo = ext_call_kwarg _ _ _` SUBST_ALL_TAC >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise raw_call_forced_data_kwargs_prefix_from_action
-*)

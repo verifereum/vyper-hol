@@ -9,37 +9,8 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint loweringPosts exprLoweringProps
   gasShadow gasShadowState compileEnv codegenRel loweringShapeDefs
   fragGasOriginPtr venomState venomMemDefs ptrSafeRun ptrDiscipline bodyPtrDefs
-  vfmConstants words list bodyFullExprsListFacts
+  vfmConstants words list bodyFullExprsListFacts blueprintSelectedOperandPre
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (mk_asm "dispatch") >> rpt gen_tac >> strip_tac >>
-  rewrite_tac[body_expr_prefix_ok_def] >>
-  reverse conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
-  Q.SUBGOAL_THEN `ty = BaseT AddressT` SUBST_ALL_TAC
-  >- (drule proxy_pre_args >> simp[]) >>
-  conj_asm1_tac
-  >- (drule proxy_pre_args >> strip_tac >> gvs[] >>
-      `LENGTH salts = (if s then 1 else 0)` by (Cases_on `s` >> gvs[]) >>
-      rewrite_tac[expr_sim_prefix_def,expr_sim_full_pre_def] >>
-      rpt gen_tac >> strip_tac >>
-      rename1 `return_buf_frame rbf cenv sa s0` >>
-      drule_all proxy_compile_cuts >>
-      disch_then (qx_choosel_then
-        [`x`,`y`,`buf`,`sop`,`a`,`b`,`c`,`sm`,`a'`,`b'`,`c'`,`shm`]
-        strip_assume_tac) >>
-      qpat_assum `lower_value _ _ _ target sa = _`
-        (mp_then Any (drule_all_then strip_assume_tac) proxy_cut_code) >>
-      qpat_assum `lower_value _ _ _ (gas_shadow_expr target) shadow_sa = _`
-        (mp_then Any (drule_all_then strip_assume_tac) proxy_cut_code) >>
-      simp[NoAsms,create_eval_read,create_operand_order_def,expr_type_def,
-           post_value_type_def,is_word_type_def] >>
-      suspend "target") >>
-  irule expr_vv_sim_stack_prefix >> simp[create_compile_stack] >>
-  metis_tac[create_eval_value]
-QED
-*)
 Theorem proxy_expr_prefix_from_dispatch:
   (!codep len amount sop rof sm result sb func s ctx cx st0 ee cenv DF lo d
     G tn pv sz initcode aw sw source explicit PG.
@@ -77,15 +48,38 @@ Theorem proxy_expr_prefix_from_dispatch:
   body_exprs_prefix_ok cx (create_operand_order CreateMinimalProxy s es) ==>
   body_expr_prefix_ok cx (Call ty (CreateTarget CreateMinimalProxy s r ks) es d)
 Proof
-  cheat
+  disch_then (mk_asm "dispatch") >> rpt gen_tac >> strip_tac >>
+  rewrite_tac[body_expr_prefix_ok_def] >>
+  reverse conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
+  drule proxy_pre_args >> strip_tac >> gvs[] >>
+  conj_asm1_tac
+  >- (`LENGTH salts = (if s then 1 else 0)` by (Cases_on `s` >> gvs[]) >>
+      rewrite_tac[expr_sim_prefix_def,expr_sim_full_pre_def] >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `return_buf_frame rbf cenv sa s0` >>
+      drule_all proxy_compile_cuts >>
+      disch_then (qx_choosel_then
+        [`x`,`y`,`buf`,`sop`,`a`,`b`,`c`,`sm`,`a'`,`b'`,`c'`,`shm`]
+        strip_assume_tac) >>
+      qpat_assum `lower_value _ _ _ target sa = _`
+        (mp_then Any (drule_all_then strip_assume_tac) proxy_cut_code) >>
+      qpat_assum `lower_value _ _ _ (gas_shadow_expr target) shadow_sa = _`
+        (mp_then Any (drule_all_then strip_assume_tac) proxy_cut_code) >>
+      simp[NoAsms,create_eval_read,create_operand_order_def,expr_type_def,
+           post_value_type_def,is_word_type_def] >>
+      suspend "target") >>
+  irule expr_vv_sim_stack_prefix >> simp[create_compile_stack] >>
+  metis_tac[create_eval_value]
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume proxy_expr_prefix_from_dispatch[target]:
   `expr_body_pre cenv cx env target es'` by
-    (irule create_operand_pre >> simp[] >>
+    (irule create_selected_operand_pre_singleton >> simp[] >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >>
      drule expr_body_pre_static_facts >> simp[]) >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env target es'`
+    by (irule body_inv_expr_body_pre_mods >> conj_tac >- (qexists `ctx` >> simp[]) >> simp[]) >>
   qpat_x_assum `body_exprs_full_ok _ (create_operand_order _ _ _)`
     (mp_tac o REWRITE_RULE [create_operand_order_def, Once body_exprs_full_ok_cons]) >>
   qpat_x_assum `body_exprs_prefix_ok _ (create_operand_order _ _ _)`
@@ -97,20 +91,20 @@ Resume proxy_expr_prefix_from_dispatch[target]:
   qpat_assum `lower_value _ _ _ target sa = _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ (gas_shadow_expr target) shadow_sa = _` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`,`env`,`rbf`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- (gen_tac >> simp[NoAsms,storage_trace_frame_bind_all,evaluate_storage_trace_frame,
                       storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   suspend "amount"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume proxy_expr_prefix_from_dispatch[amount]:
   map_every qx_gen_tac [`tv`,`et`,`Gtar`,`tnt`,`st`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_body_pre cenv cx env amount et` by
-    (irule create_operand_pre >>
+    (irule create_selected_operand_pre_singleton >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env amount et`
+    by (irule body_inv_expr_body_pre_mods >> conj_tac >- (qexists `ctx` >> simp[]) >> simp[]) >>
   qpat_x_assum `_ ==> body_exprs_full_ok _ (amount::salts)` drule >>
   rewrite_tac[Once body_exprs_full_ok_cons] >> strip_tac >>
   qpat_x_assum `_ ==> body_exprs_prefix_ok _ (amount::salts)` drule >>
@@ -122,7 +116,7 @@ Resume proxy_expr_prefix_from_dispatch[amount]:
   qpat_assum `lower_value _ _ _ (gas_shadow_expr amount) a' = _` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`,`env`,`rbf`] >>
   `sa.cs_next_var <= a.cs_next_var` by fs[ci_mono_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- metis_tac[local_ptrs_reserved_next_var]
   >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[])
   >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[])
@@ -133,9 +127,7 @@ Resume proxy_expr_prefix_from_dispatch[amount]:
                       storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   suspend "buffer"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume proxy_expr_prefix_from_dispatch[buffer]:
   map_every qx_gen_tac [`av`,`ea`,`Gamt`,`tna`,`samt`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -163,9 +155,7 @@ Resume proxy_expr_prefix_from_dispatch[buffer]:
   >- suspend "salt_cut" >>
   suspend "no_salt"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume proxy_expr_prefix_from_dispatch[salt_cut]:
   Cases_on `lower_value compile_expr cenv (BaseT (BytesT (Fixed 32))) salt c` >>
   Cases_on `lower_value compile_expr (gas_shadow_env T cenv)
@@ -173,8 +163,10 @@ Resume proxy_expr_prefix_from_dispatch[salt_cut]:
   gvs[comp_bind_def,comp_return_def] >>
   rename1 `lower_value _ _ _ salt c = (salt_op,sm)` >>
   `expr_body_pre cenv cx env salt ea` by
-    (irule create_operand_pre >>
+    (irule create_selected_operand_pre_singleton >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env salt ea`
+    by (irule body_inv_expr_body_pre_mods >> conj_tac >- (qexists `ctx` >> simp[]) >> simp[]) >>
   fs[Once body_exprs_full_ok_cons,Once body_exprs_prefix_ok_def] >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
@@ -193,7 +185,7 @@ Resume proxy_expr_prefix_from_dispatch[salt_cut]:
        qpat_assum `expr_type salt = _`
          (fn ty => irule_at Any (REWRITE_RULE [GSYM ty] th))) >>
   qexistsl [`tops`,`shadow_func`,`env`,`rbf`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- (gen_tac >> simp[NoAsms,storage_trace_frame_bind_all,
                    storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   map_every qx_gen_tac [`sv`,`ew`,`Gsalt`,`tns`,`ssalt`] >>
@@ -209,12 +201,12 @@ Resume proxy_expr_prefix_from_dispatch[salt_cut]:
       (SIMP_RULE (srw_ss()) [] proxy_salt_dispatch_ready)) >>
   suspend "salt_dispatch"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume proxy_expr_prefix_from_dispatch[salt_dispatch]:
   `IS_SOME ew.outcomes /\ outcomes_accounts_typed ew.outcomes` by
-    (drule raw_call_source_inv_facts >> simp[]) >>
+    (qpat_assum `expr_sim_inv _ _ _ _`
+       (mp_tac o REWRITE_RULE [expr_sim_inv_split_def]) >>
+     strip_tac >> drule raw_call_source_inv_facts >> simp[]) >>
   `op_taint tns (Var pbuf) = {}` by fs[ptr_covers_def] >>
   asm "dispatch" (irule o Q.INST [`len` |-> `Lit 54w`,`sz` |-> `54w`] o SPEC_ALL) >>
   qpat_assum `compile_create_dispatch (Var pbuf) _ y (SOME salt_op) _ sm = _`
@@ -225,13 +217,13 @@ Resume proxy_expr_prefix_from_dispatch[salt_dispatch]:
   irule (SIMP_RULE (srw_ss()) [dest_optional_salt_def]
      (Q.INST [`salt` |-> `SOME sv`] create_proxy_read_prepared)) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume proxy_expr_prefix_from_dispatch[no_salt]:
   simp[NoAsms,Once evaluate_def,bind_return] >>
   `IS_SOME ea.outcomes /\ outcomes_accounts_typed ea.outcomes` by
-    (drule raw_call_source_inv_facts >> simp[]) >>
+    (qpat_assum `expr_sim_inv _ _ _ _`
+       (mp_tac o REWRITE_RULE [expr_sim_inv_split_def]) >>
+     strip_tac >> drule raw_call_source_inv_facts >> simp[]) >>
   `op_taint tnb (Var pbuf) = {}` by fs[ptr_covers_def] >>
   `ptr_covers Gbuf tnb pbuf sbuf 54` by
     (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
@@ -246,7 +238,4 @@ Resume proxy_expr_prefix_from_dispatch[no_salt]:
   irule (SIMP_RULE (srw_ss()) [dest_optional_salt_def]
      (Q.INST [`salt` |-> `NONE`] create_proxy_read_prepared)) >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise proxy_expr_prefix_from_dispatch
-*)

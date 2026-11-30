@@ -13,6 +13,9 @@ Ancestors
   targetSubscriptContinuation targetPlaceSimCasesBase tuplePlaceTargetGas
   tuplePlaceSourceHead exprSimSliceCompose exprSimSource
   vyperStorageTrace vyperInterpreter vyperState vyperTypeSystem
+  bodyInvCodeProps contractInvContextProps bodyInvSplit bodyFullPredsMods
+  bodyFullShadowBodyInv bodySingletonAllocationGuards targetIndexPreProjection
+  bodySim[qualified] bodyFullPostsMods[qualified]
   vyperPlaceFrames[qualified]
 
 Theorem immutable_extend_get_place_state[local]:
@@ -93,17 +96,6 @@ Proof
   drule gas_prefix_full_state_cong >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  recInduct base_assignment_target_induct >> rpt conj_tac >> rpt gen_tac
-  >- simp[target_root_def]
-  >- (PairCases_on `nsid` >> rpt strip_tac >>
-      irule immutable_toplevel_target_prefix >> simp[])
-  >- suspend "subscript" >>
-  suspend "attribute"
-QED
-*)
 Theorem immutable_target_place_prefix_ind[local]:
   !bt DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es id.
     body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
@@ -140,10 +132,14 @@ Theorem immutable_target_place_prefix_ind[local]:
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
 Proof
-  cheat
+  recInduct base_assignment_target_induct >> rpt conj_tac >> rpt gen_tac
+  >- simp[target_root_def]
+  >- (PairCases_on `nsid` >> rpt strip_tac >>
+      irule immutable_toplevel_target_prefix >> simp[])
+  >- suspend "subscript" >>
+  suspend "attribute"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_place_prefix_ind[attribute]:
   strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
@@ -170,19 +166,28 @@ Resume immutable_target_place_prefix_ind[attribute]:
      simp[immutable_target_attribute_source] >>
      disch_then (mp_then Any irule slice_gas_admissible_bind_head) >>
      simp[target_place_res_ok_def]) >>
-  fs[body_base_target_full_ok_attribute_projection,body_base_target_prefix_ok_def,
+  fs[body_base_target_full_ok_def,body_base_target_prefix_ok_def,
      target_indices_pre_def,target_root_def] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_place_prefix_ind[subscript]:
   disch_then (mk_asm "targetIH") >> rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
   qpat_assum `type_place_target _ (SubscriptTarget _ _) = _`
     (strip_assume_tac o REWRITE_RULE[type_place_target_SubscriptTarget]) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by metis_tac[bodySimTheory.body_inv_contract] >>
+  `cenv.ce_modules = [(NONE,tops)]` by metis_tac[contract_inv_cenv_modules] >>
+  `cenv.ce_module = NONE` by metis_tac[body_inv_module_locations] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    metis_tac[bodySimTheory.body_inv_module] >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    metis_tac[contract_inv_singleton_source_modules] >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    metis_tac[contract_inv_immutable_section_layout] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
   drule_all immutable_target_place_type >> strip_tac >> gvs[] >>
   drule_then strip_assume_tac target_subscript_compile_decompose >>
   qpat_assum `compile_get_target_ptr _ _ (gas_shadow_target _) _ = _`
@@ -225,37 +230,55 @@ Resume immutable_target_place_prefix_ind[subscript]:
     (qpat_assum `gas_admissible (bind (eval_target_place _ _) _) _ _`
        (mp_then Any irule slice_gas_admissible_bind_head) >>
      simp[target_place_res_ok_def]) >>
-  fs[body_base_target_full_ok_subscript_projection,body_base_target_prefix_ok_def,
+  fs[body_base_target_full_ok_def,body_base_target_prefix_ok_def,
      target_indices_pre_def,target_root_def] >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)` by
     (asm "targetIH" drule_all >> simp[]) >>
   `imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx env bt es` by (irule body_imm_target_place_sim_full >> metis_tac[]) >>
-  qpat_x_assum `imm_target_place_sim_full _ _ _ _ bt _`
-    (mp_tac o REWRITE_RULE [imm_target_place_sim_full_def]) >>
+     cenv cx env bt es` by
+    (`IS_SOME (type_place_target env bt)` by simp[] >>
+     qpat_assum `cenv.ce_module = NONE` (fn th =>
+       drule_all (REWRITE_RULE [th] typed_immutable_target_root)) >>
+     strip_tac >> gvs[] >>
+     `IS_SOME (FLOOKUP cenv.ce_module_vars (NONE,id))` by
+       (irule expr_sim_inv_bare_global_allocated >>
+        qexistsl_tac [`cx`,`env`,`es`] >> simp[]) >>
+     `target_indices_pre_mods [(NONE,tops)] cenv cx env bt` by
+       simp[target_indices_pre_mods_singleton] >>
+     irule body_imm_target_place_sim_full >>
+     simp[] >> qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >>
+     simp[GSYM shadow_body_inv_split_def,body_base_target_full_ok_mods_singleton] >>
+     metis_tac[target_indices_pre_mods_index]) >>
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn th =>
+    qpat_x_assum `imm_target_place_sim_full _ _ _ _ bt _`
+      (mp_tac o REWRITE_RULE [imm_target_place_sim_full_def, th,
+                            GSYM gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_rename_tac `type_place_target env bt = SOME (Type base_ty)` >>
   disch_then (qspecl_then [`st0`,`base_ty`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
     `rb`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   suspend "index_handoff"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_place_prefix_ind[index_handoff]:
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full _ _ _ _ (eval_target_place cx bt) _ baseQ baseR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
+      tops cx st0 (eval_target_place cx bt) (es,s0,G0,tn0)
       (\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\
         (!fn inst u. frag_reachable ctx func t fn inst u ==>
                      dalloca_fmp_headroom inst u)) baseR` by
-    (irule gas_outcome_full_post_path >> qexists_tac `baseQ` >> simp[] >>
-     rpt strip_tac
-     >- (drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
-     irule gas_origin_ptr_path_dalloca_fmp_headroom >>
-     metis_tac[body_inv_no_phi]) >>
+    (irule gas_outcome_full_post_path >> qexists_tac `baseQ` >>
+     simp[] >> rpt gen_tac >> strip_tac >>
+     reverse conj_tac
+     >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0`
+           by metis_tac[body_inv_no_phi] >>
+         qx_genl_tac [`fn`,`inst`,`u`] >> strip_tac >>
+         drule gas_origin_ptr_path_dalloca_fmp_headroom >>
+         disch_then (qspecl_then [`fn`,`inst`,`u`] mp_tac) >> simp[] >>
+         disch_then irule >> first_assum ACCEPT_TAC) >>
+     drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ baseQ baseR` kall_tac >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind) >>
@@ -268,9 +291,7 @@ Resume immutable_target_place_prefix_ind[index_handoff]:
   simp[Abbr `baseR`] >> rpt strip_tac >>
   rename1 `ISR ans` >> Cases_on `ans` >> gvs[expr_exit_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_place_prefix_ind[index]:
   rpt gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
@@ -320,11 +341,8 @@ Resume immutable_target_place_prefix_ind[index]:
     `ix`,`t`,`G1`,`tn1`] mp_tac) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise immutable_target_place_prefix_ind
-*)
+Finalise immutable_target_place_prefix_ind[local]
 
 Theorem immutable_target_place_prefix:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\

@@ -6,47 +6,6 @@ Ancestors
   bodyFullCustomErrorSource bodyFullCustomErrorLayout gasShadow s1PrefixExtCallPosList
   stmtSimDefs loweringPosts vyperState list pair
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `err` >> rename1 `CustomError id pos kw` >>
-  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
-  fs[bodySimTheory.body_inv_split_def, exprSimHypsDefsTheory.expr_sim_inv_split_def,
-     bodyInvSplitTheory.module_body_inv_def, alistTheory.ALOOKUP_def] >>
-  drule_all custom_error_raise_source >>
-  disch_then (qx_choosel_then [`etops`,`params`,`args`] strip_assume_tac) >>
-  `body_exprs_full_ok cx args /\ body_exprs_prefix_ok cx args` by metis_tac[] >>
-  pure_rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`
-    (assume_tac o PURE_REWRITE_RULE[gas_shadow_stmt_def, gas_shadow_raise_reason_def]) >>
-  drule_all (GEN_ALL (Q.INST [`tys` |-> `MAP (lowered_value_type ce) args`]
-    compile_raise_custom_layout_full |> SIMP_RULE bool_ss [])) >>
-  disch_then (qx_choosel_then [`saved`,`se`,`te`,`buf`,`sm`,`ss`]
-    strip_assume_tac) >>
-  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
-    metis_tac[ret_pc_ok_def] >>
-  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cx st0 (eval_exprs cx args) (es,s0,G0,tn0)` suffices_by
-    (qpat_assum `eval_stmt cx (Raise _) = _` (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
-     qmatch_goalsub_abbrev_tac `gas_prefix_full _ _ _ (bind (eval_exprs cx args) next) _` >>
-     `!qe. SND (eval_exprs cx args qe) = SND (bind (eval_exprs cx args) next qe)` by
-       (gen_tac >> Cases_on `eval_exprs cx args qe` >>
-        rename1 `eval_exprs cx args qe = (ans,mid)` >>
-        Cases_on `ans` >> simp[Abbr `next`, bind_def, lift_option_def, return_def, raise_def] >>
-        qmatch_goalsub_rename_tac `build_custom_error_data _ _ _ values` >>
-        Cases_on `build_custom_error_data (get_tenv cx) (SND id) (MAP SND params) values` >>
-        simp[raise_def, return_def]) >>
-     drule gas_prefix_full_state_cong >> simp[]) >>
-  irule extcall_request_positional_packing_prefix >>
-  simp[] >>
-  conj_tac >- metis_tac[] >>
-  map_every qexists_tac [`cenv`,`d`,`env`,`[]`,`sa`,`se`,`shadow_func`,
-                         `shadow_sa`,`te`,`saved`,`tops`] >>
-  fs[MAP_MAP_o, combinTheory.o_DEF, SF ETA_ss]
-QED
-*)
 Theorem compile_raise_custom_frag_prefix:
   !cx err DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env
     env' ret_ty lctx RetQ es.
@@ -83,5 +42,59 @@ Theorem compile_raise_custom_frag_prefix:
         (gas_shadow_stmt (Raise (RaiseCustomError err))))
       (eval_stmt cx (Raise (RaiseCustomError err))) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `err` >> rename1 `CustomError id pos kw` >>
+  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    fs[bodySimTheory.body_inv_split_def, bodyInvSplitTheory.module_body_inv_def] >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] custom_error_raise_source) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`etops`,`params`,`args`] strip_assume_tac) >>
+  `body_exprs_full_ok cx args /\ body_exprs_prefix_ok cx args` by metis_tac[] >>
+  `!e st. MEM e args /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st` by
+    (rpt gen_tac >> strip_tac >>
+     `expr_sim_inv_mods [(NONE,tops)] cenv cx env st` by
+       (qpat_assum `expr_sim_inv _ _ _ st` mp_tac >>
+        qpat_assum `cx_tops cx = tops` (fn th =>
+          simp_tac bool_ss [exprSimHypsDefsTheory.expr_sim_inv_split_def, th])) >>
+     `expr_body_pre_mods [(NONE,tops)] cenv cx env e st` by
+       (qpat_assum `!e st. MEM e args /\ _ ==> expr_body_pre_mods _ _ _ _ e st`
+          irule >> simp[]) >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_module_codes >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE[exprSimHypsDefsTheory.expr_body_pre_mods_def]) >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_split_def,
+          vyperContextTheory.type_env_all_modules_def, vyperContextTheory.type_env_def] >>
+     fs[EVERY_MEM, pairTheory.FORALL_PROD, bodyCallSupportTheory.source_body_call_supported_def,
+        vyperContextTheory.type_env_all_modules_def, finite_mapTheory.FUNION_FEMPTY_2] >>
+     rpt strip_tac >> res_tac >> gvs[alistTheory.ALOOKUP_def]) >>
+  pure_rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`
+    (assume_tac o PURE_REWRITE_RULE[gas_shadow_stmt_def, gas_shadow_raise_reason_def]) >>
+  drule_all (GEN_ALL (Q.INST [`tys` |-> `MAP (lowered_value_type ce) args`]
+    compile_raise_custom_layout_full |> SIMP_RULE bool_ss [])) >>
+  disch_then (qx_choosel_then [`saved`,`se`,`te`,`buf`,`sm`,`ss`]
+    strip_assume_tac) >>
+  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
+    metis_tac[ret_pc_ok_def] >>
+  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cx st0 (eval_exprs cx args) (es,s0,G0,tn0)` suffices_by
+    (qpat_assum `eval_stmt cx (Raise _) = _` (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
+     qmatch_goalsub_abbrev_tac `gas_prefix_full _ _ _ (bind (eval_exprs cx args) next) _` >>
+     `!qe. SND (eval_exprs cx args qe) = SND (bind (eval_exprs cx args) next qe)` by
+       (gen_tac >> Cases_on `eval_exprs cx args qe` >>
+        rename1 `eval_exprs cx args qe = (ans,mid)` >>
+        Cases_on `ans` >> simp[Abbr `next`, bind_def, lift_option_def, return_def, raise_def] >>
+        qmatch_goalsub_rename_tac `build_custom_error_data _ _ _ values` >>
+        Cases_on `build_custom_error_data (get_tenv cx) (SND id) (MAP SND params) values` >>
+        simp[raise_def, return_def]) >>
+     drule gas_prefix_full_state_cong >> simp[]) >>
+  irule extcall_request_positional_packing_prefix >>
+  simp[] >>
+  conj_tac >- metis_tac[] >>
+  map_every qexists_tac [`cenv`,`d`,`env`,`[]`,`sa`,`se`,`shadow_func`,
+                         `shadow_sa`,`te`,`saved`,`tops`] >>
+  fs[MAP_MAP_o, combinTheory.o_DEF, SF ETA_ss]
 QED

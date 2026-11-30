@@ -11,32 +11,6 @@ Ancestors
 val _ = Parse.hide "body";
 
 (* Both cuts are premises, specialized at the enclosing For statement. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (mk_asm "prepared") >> disch_then (mk_asm "snapshot") >>
-  strip_tac >>
-  drule_then strip_assume_tac type_stmt_for_projection >>
-  drule_then strip_assume_tac supported_stmt_for_projection >>
-  `?bd. expr_type e = ArrayT typ bd` by
-    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
-  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  `expr_body_pre cenv cx env e es` by
-    (mp_tac (Q.INST [`s` |-> `(For id typ (Array e) n body)`,
-                     `tops` |-> `tops`, `ctx` |-> `ctx`]
-        stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
-     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-          supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-     disch_then irule >> strip_tac >>
-     irule nonslot_iterator_expr_pre >>
-     fs[bodySimTheory.body_inv_split_def,
-        bodyInvSplitTheory.module_body_inv_def, alistTheory.ALOOKUP_def] >>
-     metis_tac[]) >>
-  asm_x "prepared" irule >> conj_tac
-  >- suspend "capture" >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -206,10 +180,31 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
     (eval_stmt cx (For id typ (Array e) n body)) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (mk_asm "prepared") >> disch_then (mk_asm "snapshot") >>
+  strip_tac >>
+  drule_then strip_assume_tac type_stmt_for_projection >>
+  drule_then strip_assume_tac supported_stmt_for_projection >>
+  `?bd. expr_type e = ArrayT typ bd` by
+    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
+  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  `cenv.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  `expr_body_pre cenv cx env e es` by
+    (mp_tac (Q.INST [`s` |-> `For id typ (Array e) n body`,
+                     `tops` |-> `tops`, `ctx` |-> `ctx`]
+        stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedStmtTraverseTheory.supported_iterator_exists_def] >>
+     disch_then irule >> strip_tac >>
+     irule nonslot_iterator_expr_pre >>
+     conj_tac >- (qexistsl [`ctx`,`[]`] >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl [`bd`,`id`,`body`,`n`,`tops`,`typ`] >> simp[]) >>
+  asm_x "prepared" irule >> conj_tac
+  >- suspend "capture" >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
     `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
@@ -234,19 +229,11 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
     (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
      irule loweringPostsTheory.post_value_type_not_int_call >> rpt strip_tac >>
      gvs[vyperTypeContractTheory.loop_iterator_place_def]) >>
-  suspend "snapshot"
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[snapshot]:
   qsuff_tac `(?av. rv = Value (ArrayV av)) \/
              (?src name path. rv = PlaceR (ImmutablePlace src name path))`
   >- (disch_tac >> suspend "apply_snapshot") >> gvs[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[apply_snapshot]:
   asm_x "snapshot" irule >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -266,9 +253,7 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[apply_snapshot
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
   qpat_assum `IS_SOME _ ==> _`
     (drule_then (DISJ_CASES_THEN2 (qx_choose_then `va` assume_tac)
@@ -307,8 +292,5 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
   gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC
     (Q.INST [`mods` |-> `[(NONE,tops)]`] selected_array_code_frame)
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise compile_for_immutable_subplace_array_frag_prefix_from_cuts
-*)

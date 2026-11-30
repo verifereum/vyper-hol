@@ -9,33 +9,6 @@ Ancestors
   loweringPosts loweringShapeDefs exprBodyPreProps exprSimDefs list pair sum
   bodyFullExprsListFacts[qualified] bodyFullSimProjection[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  Induct
-  >- (rpt strip_tac >> irule gas_prefix_full_no_outcome >>
-      simp[evaluate_storage_trace_frame, eval_exprs_nil]) >>
-  rpt gen_tac >> strip_tac >>
-  rename1 `body_exprs_full_ok cx (e::rest)` >>
-  `tyf (gas_shadow_expr e) = tyf e` by simp[] >>
-  gvs[lower_word_args_cons, MAP] >>
-  `gas_shadow_state s1 s1'` by
-    (`gas_shadow_state
-        (SND (lower_value compile_expr cenv (tyf e) e sa))
-        (SND (lower_value compile_expr (gas_shadow_env T cenv) (tyf e)
-          (gas_shadow_expr e) shadow_sa))` suffices_by simp[] >>
-     irule (cj 2 (REWRITE_RULE [gas_shadow_compiles_def] gas_shadow_stmt_lower_value_env)) >>
-     simp[]) >>
-  `ci_mono sa s1 /\ ci_mono shadow_sa s1'` by
-    metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
-  `ci_mono s1 sm /\ ci_mono s1' shadow_sm` by
-    (rpt conj_tac >> irule ci_mono_lower_word_args >> goal_assum (drule_at Any)) >>
-  `fn_has_code sa s1 func /\ fn_has_code s1 sm func /\
-   fn_has_code shadow_sa s1' shadow_func /\ fn_has_code s1' shadow_sm shadow_func` by
-    (fs[ci_mono_def] >> metis_tac[fn_has_code_mid, compileEnvTheory.cs_extends_refl]) >>
-  suspend "head"
-QED
-*)
 Theorem lower_word_args_by_type_prefix:
   !todo DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx tyf
     es st0 sa sm shadow_sa shadow_sm xs s0 G0 tn0.
@@ -70,10 +43,30 @@ Theorem lower_word_args_by_type_prefix:
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
 Proof
-  cheat
+  Induct
+  >- (rpt strip_tac >> irule gas_prefix_full_no_outcome >>
+      simp[evaluate_storage_trace_frame, eval_exprs_nil]) >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `body_exprs_full_ok cx (e::rest)` >>
+  `tyf (gas_shadow_expr e) = tyf e` by simp[] >>
+  gvs[lower_word_args_cons, MAP] >>
+  `gas_shadow_state s1 s1'` by
+    (`gas_shadow_state
+        (SND (lower_value compile_expr cenv (tyf e) e sa))
+        (SND (lower_value compile_expr (gas_shadow_env T cenv) (tyf e)
+          (gas_shadow_expr e) shadow_sa))` suffices_by simp[] >>
+     irule (cj 2 (REWRITE_RULE [gas_shadow_compiles_def] gas_shadow_stmt_lower_value_env)) >>
+     simp[]) >>
+  `ci_mono sa s1 /\ ci_mono shadow_sa s1'` by
+    metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
+  `ci_mono s1 sm /\ ci_mono s1' shadow_sm` by
+    (rpt conj_tac >> irule ci_mono_lower_word_args >> goal_assum (drule_at Any)) >>
+  `fn_has_code sa s1 func /\ fn_has_code s1 sm func /\
+   fn_has_code shadow_sa s1' shadow_func /\ fn_has_code s1' shadow_sm shadow_func` by
+    (fs[ci_mono_def] >> metis_tac[fn_has_code_mid, compileEnvTheory.cs_extends_refl]) >>
+  suspend "head"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume lower_word_args_by_type_prefix[head]:
   `expr_body_pre cenv cx env e es` by
     (qpat_assum `!e ee. _` (qspecl_then [`e`, `es`] mp_tac) >> simp[]) >>
@@ -88,17 +81,25 @@ Resume lower_word_args_by_type_prefix[head]:
   simp[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   `body_expr_full_ok cx e` by
     fs[Once bodyFullExprsListFactsTheory.body_exprs_full_ok_cons] >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
     (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+     drule_then assume_tac bodySimTheory.body_inv_contract >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >> simp[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[expr_sim_full_def] >>
+  rewrite_tac[expr_sim_full_eq] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
+  (impl_tac >- (simp[expr_sim_full_pre_def] >>
+                rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (fn th =>
+    qpat_assum `cenv.ce_modules = _` (fn pin =>
+      assume_tac (REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] th))) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
@@ -124,9 +125,7 @@ Resume lower_word_args_by_type_prefix[head]:
   irule gas_outcome_full_post_source >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume lower_word_args_by_type_prefix[tail]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx rest) (mid,t,G1,tn1)` suffices_by
@@ -155,9 +154,7 @@ Resume lower_word_args_by_type_prefix[tail]:
            (LIST_CONJ [path,no_phi,safe])))))) >>
   suspend "restart"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume lower_word_args_by_type_prefix[restart]:
   qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` assume_tac) >>
   `expr_sim_inv cenv cx env mid` by
@@ -203,8 +200,5 @@ Resume lower_word_args_by_type_prefix[restart]:
   rpt conj_tac >> rpt strip_tac >>
   qpat_assum `!e ee. _` (qspecl_then [`e'`,`ee`] mp_tac) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise lower_word_args_by_type_prefix
-*)
