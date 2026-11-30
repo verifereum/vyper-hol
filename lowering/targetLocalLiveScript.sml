@@ -90,18 +90,8 @@ Theorem local_target_place_type:
     type_place_target env bt = SOME bvt ==>
     ?ty. bvt = Type ty /\ target_place_type cenv bt = SOME (ValPT ty)
 Proof
-  cheat
+  suspend "singleton"
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from local_target_place_type_mods
-   at the one-module list builds.
-Proof
-  rpt strip_tac >> irule local_target_place_type_layout >>
-  conj_tac >- (qexists_tac `id` >> simp[]) >>
-  qexists_tac `env` >>
-  fs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def]
-QED
-*)
 
 (* The local keeps its type across states meeting expr_sim_inv. *)
 Theorem local_entry_type_kept[local]:
@@ -335,6 +325,14 @@ Proof
   qexists_tac `env` >>
   fs[expr_sim_inv_mods_def, env_consistent_def, env_context_consistent_def]
 QED
+
+Resume local_target_place_type[singleton]:
+  rpt strip_tac >>
+  qpat_x_assum `expr_sim_inv _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_split_def]) >>
+  metis_tac[local_target_place_type_mods]
+QED
+Finalise local_target_place_type
 
 Theorem local_entry_type_kept_mods[local]:
   expr_sim_inv_mods mods cenv cx env a /\ expr_sim_inv_mods mods cenv cx env b /\
