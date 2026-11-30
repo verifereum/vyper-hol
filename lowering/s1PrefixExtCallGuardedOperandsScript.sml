@@ -160,13 +160,25 @@ Proof
   qabbrev_tac `xs = TAKE (LENGTH arg_types) tail` >>
   qabbrev_tac `kws = DROP (LENGTH arg_types) tail` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP body_inv_no_phi (CONJ inv member))))) >>
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx /\
+   cenv.ce_modules = [(NONE,tops)]` by
+    fs[bodySimTheory.body_inv_split_def, bodySimTheory.cenv_module_pins_def] >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    metis_tac[contractInvContextPropsTheory.contract_inv_singleton_source_modules] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[shadow_body_inv_split_def] >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx [addr]` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env addr es` by
+    metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods] >>
   irule gas_prefix_full_bind >> irule_at Any operand_outcome_restart >>
-  irule_at Any extcall_request_head_halt_outcome >>
-  qrefinel [`_`,`shadow_sm`,`shadow_sa`,`_`,`sm`,`sa`] >>
-  rpt (goal_assum (drule_at Any)) >>
+  qpat_assum `cenv.ce_modules = _` (fn pin =>
+    irule_at Any (REWRITE_RULE [pin, GSYM gas_outcome_full_singleton_def]
+      (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+        extcall_request_head_halt_outcome))) >>
+  qexistsl [`shadow_sm`,`shadow_sa`,`shadow_func`,`sm`,`sa`,`env`,`d`,`ao`] >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all] >>
   rpt conj_tac
@@ -176,8 +188,12 @@ Proof
         irule >>
       simp[] >> (conj_tac >- first_assum ACCEPT_TAC) >>
       qexistsl_tac [`ao`,`cenv`,`d`,`env`,`sa`,`sm`,`shadow_func`,`shadow_sa`,`shadow_sm`,`tops`] >>
-      simp[] >> rpt strip_tac >> res_tac)
+      simp[] >> rpt strip_tac)
+  >~ [`gas_prefix_full _ _ _ (bind (eval_exprs cx xs) _) _`]
   >- suspend "head_restart"
+  >~ [`frag_reachable ctx func s0 _ _ _ ==> _`]
+  >- (rpt strip_tac >> qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _`
+        (drule_then ACCEPT_TAC))
   >> rpt gen_tac >> Cases_on `res` >> Cases_on `r` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
 
@@ -195,11 +211,18 @@ Resume extcall_guarded_operands_request_prefix[head_restart]:
     (qpat_assum `!tail. eval_exprs cx [addr] _ = _`
        (mp_tac o REWRITE_RULE [listTheory.APPEND_NIL] o Q.SPEC `[]`) >>
      pure_asm_rewrite_tac[] >> simp[]) >>
+  `expr_sim_inv cenv cx env mid` by
+    (qpat_assum `eval_exprs cx [addr] _ = (INL [v],mid)`
+       (strip_assume_tac o MATCH_MP exprSimWordArgsTheory.eval_exprs_cons_cases) >>
+     gvs[exprSimWordArgsTheory.eval_exprs_nil] >>
+     `expr_body_pre cenv cx env addr
+        (es with gas_obs := gas_explicit marks1 s0.vs_gas_readings)` by simp[] >>
+     drule_all bodySimStmtFactsTheory.expr_body_pre_eval >> simp[]) >>
+  `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
   `body_const_cells_agree [(NONE,tops)] cx env mid` by
     (irule body_const_cells_agree_exprs >>
      qpat_assum `eval_exprs cx [addr] _ = (INL [v],mid)` (irule_at Any) >>
-     qpat_assum `expr_body_pre _ cx env addr _`
-       (assume_tac o cj 2 o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_static_facts) >>
+     drule exprBodyPrePropsTheory.expr_body_pre_static_facts >>
      simp[vyperTypeSystemTheory.well_typed_expr_def]) >>
   `body_exprs_full_ok cx xs /\ body_exprs_prefix_ok cx xs` by
     (qpat_assum `!st target mid. eval_exprs cx [addr] st = (INL target,mid) ==> _`
@@ -217,11 +240,33 @@ Resume extcall_guarded_operands_request_prefix[head_restart]:
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (_ /\ ghost_inv_at _ _ _ _ _ mid _ _ _) /\ _`
        (drule_then strip_assume_tac) >> fs[expr_post_def]) >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx xs` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  (* The extra singleton allocation clause depends only on the environments,
+     so the invariant at mid supplies it at every positional callback state. *)
+  `!e st. MEM e xs /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+      expr_body_pre_mods [(NONE,tops)] cenv cx env e st` by
+    (rpt strip_tac >>
+     `expr_sim_inv cenv cx env st` by
+       (qpat_assum `expr_sim_inv cenv cx env mid`
+          (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+        pure_rewrite_tac[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+        conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==> _`
+       (drule_all_then assume_tac) >>
+     metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods]) >>
+  suspend "pos_bind"
+QED
+
+Resume extcall_guarded_operands_request_prefix[pos_bind]:
   irule gas_prefix_full_bind >> irule_at Any operand_outcome_restart >>
-  irule_at Any (Q.SPEC `F` extcall_request_positional_packing_outcome_named) >>
+  qpat_assum `cenv.ce_modules = _` (fn pin =>
+    irule_at Any (REWRITE_RULE [pin, GSYM gas_outcome_full_singleton_def]
+      (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+        (Q.SPEC `F` extcall_request_positional_packing_outcome_named)))) >>
   qpat_assum `compile_ext_call_args _ _ _ _ xs sm = _` (irule_at Any) >>
   qpat_assum `compile_ext_call_args _ _ _ _ (MAP _ xs) shadow_sm = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`shadow_func`,`env`,`d`] >>
+  qexistsl [`shadow_func`,`env`,`d`] >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>
   rpt conj_tac
   >~ [`gas_prefix_full _ _ _ (eval_exprs cx xs) _`]
@@ -230,14 +275,18 @@ Resume extcall_guarded_operands_request_prefix[head_restart]:
         irule >>
       qpat_assum `compile_ext_call_args _ _ _ _ xs sm = _` (irule_at Any) >>
       qpat_assum `compile_ext_call_args _ _ _ _ (MAP _ xs) shadow_sm = _` (irule_at Any) >>
-      qexistsl_tac [`tops`,`shadow_func`,`env`,`d`] >> simp[] >>
-      rpt strip_tac >>
-      (qpat_assum `!fn inst z. frag_reachable ctx func t fn inst z ==> _`
-         (drule_then ACCEPT_TAC) ORELSE
-       qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
-         (drule_then strip_assume_tac) >> simp[]))
-  >- first_assum ACCEPT_TAC
+      qexistsl [`tops`,`shadow_func`,`env`,`d`] >> simp[] >>
+      rpt conj_tac >> rpt strip_tac
+      >~ [`dalloca_fmp_headroom _ _`]
+      >- (qpat_assum `!fn inst z. frag_reachable ctx func t fn inst z ==> _`
+            (drule_then ACCEPT_TAC))
+      >> qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+           (drule_then strip_assume_tac) >> simp[])
+  >~ [`gas_prefix_full _ _ _ (k [v] _) _`]
   >- suspend "pos_restart"
+  >~ [`frag_reachable ctx func t _ _ _ ==> _`]
+  >- (rpt strip_tac >> qpat_assum `!fn inst z. frag_reachable ctx func t fn inst z ==> _`
+        (drule_then ACCEPT_TAC))
   >> rpt gen_tac >> Cases_on `res` >> Cases_on `r` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
 
@@ -257,8 +306,7 @@ Resume extcall_guarded_operands_request_prefix[pos_restart]:
   `body_exprs_full_ok cx kws /\ body_exprs_prefix_ok cx kws` by
     (qpat_assum `!st target mid st' vs ee. eval_exprs cx [addr] st = _ /\ eval_exprs cx xs st' = _ ==> _`
        (drule_all_then ACCEPT_TAC)) >>
-  qpat_x_assum `extcall_positional_post F _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [extcall_positional_post_def]) >>
+  qhdtm_x_assum `extcall_positional_post` (strip_assume_tac o REWRITE_RULE [extcall_positional_post_def]) >>
   `eval_operand ao u = SOME aw` by
     (Cases_on `ao` >> fs[safe_operand_def, venomStateTheory.eval_operand_def]) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (_ /\ ghost_inv_at _ _ _ _ _ mid _ _ _) /\ _`

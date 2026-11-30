@@ -12,11 +12,15 @@ Ancestors
   loweringPosts exprSimMemDefs allocaHistoryFragment bodyFullUnwrapRun
   gasOutcomeFull exprOperandVar exprLowering compileEnv vyperTyping
   vyperValue vyperInterpreter venomState words list vyperStorageFootprint
+  bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
+  gasOutcomeIfSuffixMods[qualified]
 Libs pairLib
 
 Theorem bop_bytestring_hash_post_view:
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
@@ -58,8 +62,19 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> gvs[] >>
   `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
         value_has_type tv v` by
-    (drule bop_typed_source_witness >>
-     disch_then (qspecl_then [`v`, `ee`] mp_tac) >> simp[] >> metis_tac[]) >>
+    (drule_then strip_assume_tac
+       exprBodyPreTypingPropsTheory.expr_body_pre_mods_runtime_typing >>
+     drule_then assume_tac
+       exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
+     fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+     drule_at (Pat `vyperState$bind _ _ _ = _`)
+       (REWRITE_RULE [ETA_AX] vyperTypeEvalSoundnessTheory.eval_expr_read_type_sound) >>
+     disch_then (qspec_then `env` mp_tac) >>
+     simp[vyperTypeInvariantsTheory.gas_obs_type_invariants] >> strip_tac >>
+     `env.type_defs = get_tenv cx` by
+       fs[vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_context_consistent_def] >>
+     fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
   `~is_word_type (expr_type e)` by
     (Cases_on `expr_type e` >> gvs[is_bytestring_type_def, is_word_type_def] >>
      rename1 `BaseT bt` >> Cases_on `bt` >>
@@ -108,8 +123,9 @@ QED
 
 Theorem bop_bytestring_hash_operational_certificate:
   ~t.vs_halted /\
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
@@ -282,8 +298,9 @@ Proof
 QED
 
 Theorem bop_bytestring_hash_suffix_frame_from_certificate:
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
@@ -407,8 +424,9 @@ QED
 
 Theorem bop_bytestring_hash_suffix_from_view:
   ~t.vs_halted /\
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
@@ -468,8 +486,9 @@ QED
 
 Theorem bop_bytestring_hash_suffix_full:
   ~t.vs_halted /\
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   lower_value compile_expr cenv (expr_type e) e sa = (m,cb) /\
   compile_bytestring_hash m cb = (h,sz) /\
   fn_has_code sa sz func /\ fn_inst_ids_distinct func /\
@@ -518,8 +537,9 @@ Theorem bop_bytestring_selected_hash_full_exit:
      NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e) e sa))
        (SND (lower_value compile_expr cenv (expr_type e) e sa))
    | SOME digest => (Lit digest,sa)) = (h,sz) /\
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\ fn_has_code sa sz func /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ fn_has_code sa sz func /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
   (!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
   (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
@@ -531,7 +551,7 @@ Theorem bop_bytestring_selected_hash_full_exit:
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
     lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa cb s ee v m t /\
@@ -544,7 +564,7 @@ Theorem bop_bytestring_selected_hash_full_exit:
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e m HG t) /\
         ghost_kept_at lo cenv es sa G tn s HG un)
       R) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/
@@ -563,16 +583,17 @@ Proof
   strip_tac >> Cases_on `bytestring_literal_hash e`
   >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
       rename1 `lower_value compile_expr cenv (expr_type e) e sa = (m,cb)` >> gvs[] >>
-      qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ J R` >>
-      qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ PostHash R` >>
-      `gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+      qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ J R` >>
+      qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ PostHash R` >>
+      `gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
         (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
         (\H res ee HG un t. J H res ee HG un t /\ ~t.vs_halted /\
           ee.gas_obs = [] /\ ?xs. !tail. bind (eval_expr cx e) (read_result cx)
             (es with gas_obs := xs ++ tail) = (res,ee with gas_obs := tail)) R` by
-        (irule gas_outcome_full_post_source >>
-         qexistsl_tac [`J`, `R`] >> simp[] >> metis_tac[]) >>
-      drule gas_outcome_full_zero_suffix_mono >>
+        (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+         qexistsl_tac [`J`,`R`] >> simp[] >> metis_tac[]) >>
+      pop_assum (mp_then Any mp_tac
+        gasOutcomeIfSuffixModsTheory.gas_outcome_full_mods_zero_suffix_mono) >>
       disch_then irule >> conj_tac >- (rpt strip_tac >> simp[]) >>
       rpt gen_tac >> strip_tac >>
       `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace)
@@ -592,7 +613,7 @@ Proof
       metis_tac[]) >>
   Cases_on `e` >> gvs[bytestring_literal_hash_def] >>
   rename1 `Literal ann lit` >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`G`, `es`, `INL (evaluate_literal lit)`, `s`, `tn`] >>
   simp[exprSimLiteralWordTheory.literal_read_all_tails] >>
@@ -611,8 +632,9 @@ Theorem bop_bytestring_selected_hash_full:
      NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e) e sa))
        (SND (lower_value compile_expr cenv (expr_type e) e sa))
    | SOME digest => (Lit digest,sa)) = (h,sz) /\
-  is_bytestring_type (expr_type e) /\ expr_body_pre cenv cx env e es /\
-  body_inv tops ctx cenv cx /\ fn_has_code sa sz func /\
+  is_bytestring_type (expr_type e) /\ expr_body_pre_mods mods cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ fn_has_code sa sz func /\
   fn_inst_ids_distinct func /\ ~ctx_has_dalloca ctx /\ local_ptrs_reserved cenv sa /\
   (!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
   (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
@@ -624,7 +646,7 @@ Theorem bop_bytestring_selected_hash_full:
     ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
   (!m cb. bytestring_literal_hash e = NONE /\
     lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
       (\H res ee HG un t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa cb s ee v m t /\
@@ -637,7 +659,7 @@ Theorem bop_bytestring_selected_hash_full:
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e m HG t) /\
         ghost_kept_at lo cenv es sa G tn s HG un)
       (\H res ee gt r. expr_exit res r)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
     (\H res ee HG un t. ?v contents. res = INL v /\
       (v = BytesV contents \/

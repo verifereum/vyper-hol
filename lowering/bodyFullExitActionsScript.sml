@@ -49,7 +49,7 @@ Proof
      simp[]) >>
   `alloca_history func (jump_to lbl s0)` by
     (irule alloca_history_jump >> simp[jump_to_def] >> metis_tac[]) >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`, `INR exc`, `jump_to lbl s0`, `tn0`] >>
   simp[raise_def] >> qx_gen_tac `H` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
@@ -103,7 +103,7 @@ Proof
   `create_size_exit_ok ctx (INR (AssertException msg) : unit + exception) (Abort a t)` by
     (irule emit_abort_create_size_exit_ok >>
      qexistsl_tac [`func`, `opc`, `ops`, `s0`, `sa`, `sb`] >> simp[]) >>
-  irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`, `Abort a t`, `INR (AssertException msg)`, `tn0`] >>
   simp[exit_result_def] >> qx_gen_tac `H` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>

@@ -23,13 +23,16 @@ Theorem log_buffer_immutable_footprint[local]:
   compile_alloc_buffer cap sa = (buf,sb) /\ fn_has_code sa sb func /\
   stmt_state_rel H ctx func ce cx es s /\
   FLOOKUP s.vs_allocas sa.cs_next_id = SOME (p,cap) ==>
-  ce.ce_is_ctor ==> !name tv v off.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+  ce.ce_is_ctor ==> !src_id name tv v off.
+    (src_id = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src_id)) /\
+    FLOOKUP ce.ce_module_vars (src_id,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src_id imms) name = SOME (tv,v) ==>
     abi_footprint_disjoint off (type_memory_size tv) [(p,cap)]
 Proof
-  rpt strip_tac >> simp[abi_footprint_disjoint_def] >>
+  strip_tac >> disch_tac >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  simp[abi_footprint_disjoint_def] >>
   drule_all log_buffer_clear_of_immutable >> simp[]
 QED
 
@@ -48,10 +51,11 @@ Theorem log_tuple_cursor_footprints[local]:
     (db+outcap <= p \/ p+32 <= db) /\
     (!name lo sz. local_region ce es.scopes s name lo sz ==>
       abi_footprint_disjoint lo sz [(p,32)]) /\
-    (ce.ce_is_ctor ==> !name tv v off.
-      FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+    (ce.ce_is_ctor ==> !src_id name tv v off.
+      (src_id = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src_id)) /\
+      FLOOKUP ce.ce_module_vars (src_id,name) = SOME (ImmutableLoc off) /\
       FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-        | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+        | SOME imms => get_source_immutables src_id imms) name = SOME (tv,v) ==>
       abi_footprint_disjoint off (type_memory_size tv) [(p,32)])
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -62,7 +66,7 @@ Proof
   `p+32 <= db \/ db+outcap <= p` by
     (qpat_assum `!id b sz. _` (qspec_then `dstid` mp_tac) >> simp[]) >>
   qexists_tac `p` >> simp[abi_footprint_disjoint_def] >>
-  rpt conj_tac >> rpt strip_tac >> first_x_assum drule_all >> simp[]
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem log_output_buffer_shape:
@@ -142,12 +146,15 @@ Proof
   `!name lo sz. local_region ce es.scopes initial name lo sz ==>
     abi_footprint_disjoint lo sz [(db,outcap)]` by
     (rpt strip_tac >> drule_all log_buffer_local_footprint >> simp[]) >>
-  `ce.ce_is_ctor ==> !name tv v off.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+  `ce.ce_is_ctor ==> !src_id name tv v off.
+    (src_id = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src_id)) /\
+    FLOOKUP ce.ce_module_vars (src_id,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src_id imms) name = SOME (tv,v) ==>
     abi_footprint_disjoint off (type_memory_size tv) [(db,outcap)]` by
-    (rpt strip_tac >> drule_all log_buffer_immutable_footprint >> simp[]) >>
+    (disch_tac >> rpt gen_tac >>
+     disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+     drule_all log_buffer_immutable_footprint >> simp[]) >>
   `sb+cap < dimword (:256)` by decide_tac >>
   qpat_x_assum `(?n. _) \/ (?infos. _)` strip_assume_tac
   >- (Q.SUBGOAL_THEN `?actual.
@@ -193,10 +200,11 @@ Resume log_tuple_encoder_owned[dynamic]:
     (db+outcap <= p \/ p+32 <= db) /\
     (!name lo sz. local_region ce es.scopes initial name lo sz ==>
       abi_footprint_disjoint lo sz [(p,32)]) /\
-    (ce.ce_is_ctor ==> !name tv v off.
-      FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+    (ce.ce_is_ctor ==> !src_id name tv v off.
+      (src_id = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src_id)) /\
+      FLOOKUP ce.ce_module_vars (src_id,name) = SOME (ImmutableLoc off) /\
       FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-        | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+        | SOME imms => get_source_immutables src_id imms) name = SOME (tv,v) ==>
       abi_footprint_disjoint off (type_memory_size tv) [(p,32)])`
     (qx_choose_then `p` (MAP_EVERY assume_tac o CONJUNCTS))
     >- (irule log_tuple_cursor_footprints >>
@@ -225,9 +233,11 @@ Resume log_tuple_encoder_owned[dynamic]:
   conj_tac >- (qpat_x_assum `!name entry v sz. _` mp_tac >> simp[]) >>
   conj_tac >- (qexists_tac `inst` >> simp[]) >>
   conj_tac
-  >- (rpt strip_tac >> irule log_two_footprints >>
+  >- (disch_tac >> qx_gen_tac `src_id` >> rpt gen_tac >>
+      disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+      irule log_two_footprints >>
       conj_tac >> first_assum irule >> simp[] >>
-      qexistsl_tac [`name`,`v`] >> simp[]) >>
+      qexistsl_tac [`name`,`src_id`,`v`] >> simp[]) >>
   conj_tac
   >- (qpat_x_assum `(FLOOKUP _ inst.inst_id = NONE /\ _) \/ _` mp_tac >> simp[]) >>
   qexistsl_tac [`cap`,`sb`] >> simp[]) >>

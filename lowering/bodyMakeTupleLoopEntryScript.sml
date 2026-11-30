@@ -6,7 +6,7 @@ Ancestors
   exprSimAggregateLayout exprSimHyps exprSimHypsDefs exprLoweringProps
   exprOperandVar gasShadowCompileContext gasShadowState gasShadow
   exprLowering compileEnv bodyPtrDefs valueEncoding vyperStorageFootprint
-  vyperState venomState venomInst
+  vyperState venomState venomInst exprBodyPreProps
 
 Theorem make_tuple_allocation_loop_entry:
   body_inv tops ctx cenv cx /\ MEM func ctx.ctx_functions /\
@@ -61,7 +61,9 @@ Theorem make_tuple_allocation_loop_entry:
       ghost_inv_at (DF H) lo d cenv cx es Gi tni si)
 Proof
   strip_tac >>
-  `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
+  `expr_sim_inv cenv cx env es` by
+    metis_tac[expr_body_pre_static_facts] >>
   drule_all tuple_body_allocation_layout >> strip_tac >> gvs[] >>
   `type_memory_bytes cenv (TupleT tys) = type_memory_size_list tvs` by
     simp[type_memory_bytes_def] >>
@@ -83,8 +85,8 @@ Proof
      disch_then (qspecl_then [`sa`,`shadow_sa`] mp_tac) >> simp[]) >> gvs[] >>
   mp_tac (Q.INST [`cap` |-> `type_memory_size_list tvs`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `PG` |-> `PG`,
-    `ann` |-> `TupleT tys`, `elem_opt` |-> `NONE`, `bnd` |-> `n`]
-    make_array_init_full) >>
+    `ann` |-> `TupleT tys`, `elem_opt` |-> `NONE`, `bnd` |-> `n`,
+    `mods` |-> `[(NONE,tops)]`] make_array_init_full) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choosel_then [`q`,`w`,`si`,`Gi`,`tni`] strip_assume_tac) >>
   `u = Var q /\ su = Var q` by metis_tac[compiler_make_tuple_result] >> gvs[] >>
@@ -102,12 +104,9 @@ Proof
     metis_tac[body_inv_no_phi] >>
   `!fn i z. frag_reachable ctx func si fn i z ==> dalloca_fmp_headroom i z` by
     (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
-       (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)` (fn path =>
-       qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
-         qpat_assum `!fn i z. frag_reachable ctx func s0 fn i z ==> _`
-           (ACCEPT_TAC o MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom o
-            CONJ path o CONJ no_phi)))) >>
+       (qspec_then `DF (storage_trace_horizon es.storage_trace)`
+          (mp_then Any mp_tac gas_origin_ptr_path_dalloca_fmp_headroom)) >>
+     asm_rewrite_tac[]) >>
   qexistsl_tac [`sm`,`ssm`,`q`,`w`,`si`,`Gi`,`tni`] >>
   fs[ci_mono_def] >> metis_tac[]
 QED

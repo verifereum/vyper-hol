@@ -20,6 +20,10 @@ Ancestors
   vyperTyping vyperInterpreter vyperState vyperAST list
   vyperStorageTrace vyperStorageFootprint venomExecProps
   bodyInvCodeProps exprBodyPreProps exprSimFullBundleProps
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  gasOutcomeFullMods[qualified]
+  bodyFullAssignImmutableFrontier[qualified] bodyCopyReadPhysicalTypeMods[qualified]
+  bodySimFullMainWidenedScratch[ignore_grammar,qualified] structFieldsProps[ignore_grammar,qualified] bodyFullStructLitRead[ignore_grammar,qualified] gasOutcomeFullMapMods[qualified] bodyStructFieldsCompileMods bodyStructFieldsLayoutMods bodyStructFieldPreMods gasOutcomeInitialDomainMods gasOutcomeFullZeroPrefixMods bodyStructOutcomeMapMods gasOutcomeFullBindMods
 
 val _ = Parse.hide "body";
 
@@ -379,63 +383,8 @@ Proof
   strip_tac >> simp[] >> decide_tac
 QED
 
-Theorem structlit_fields_cons_continuation[local]:
-  !inv'. inv' = (\H ee cs G tn s cells off.
-    stmt_state_rel H ctx func ce cx ee s /\
-    storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d ce cx ee G tn s /\
-    wb_frame ce ees ee fr sf s /\ ghost_kept_at lo ce ees fr Gf tnf sf G tn /\
-    MAP FDOM ees.scopes = MAP FDOM ee.scopes /\
-    ~s.vs_halted /\ s.vs_current_bb = cs.cs_current_bb /\
-    s.vs_inst_idx = LENGTH cs.cs_current_insts /\
-    alloca_history func s /\ sf.vs_alloca_next <= s.vs_alloca_next /\
-    not_fresh_at cs root /\ lookup_var root s = SOME (n2w addr) /\
-    ptr_covers G tn root s capacity /\
-    FLOOKUP s.vs_allocas aid = SOME (addr,capacity) /\
-    MEM (mk_inst aid ALLOCA [Lit(n2w capacity)] [root]) (fn_insts func) /\
-    lo <= addr /\ addr+capacity < dimword(:256) /\
-    fr.cs_next_id <= aid /\ aid < cs.cs_next_id /\
-    fr.cs_next_var <= cs.cs_next_var /\ off <= capacity /\
-    (!name p k. local_region ce ee.scopes s name p k ==>
-      addr+capacity <= p \/ p+k <= addr) /\
-    (!name p k. local_region ce ees.scopes sf name p k ==>
-      addr+capacity <= p \/ p+k <= addr) /\
-    (!old p k. FLOOKUP sf.vs_allocas old = SOME(p,k) /\ old < fr.cs_next_id ==>
-      addr+capacity <= p \/ p+k <= addr) /\
-    EVERY (\(tv,v,p,k). addr <= p /\ p+k <= addr+off) cells /\
-    literal_prefix_ok cells tn s /\
-    (pure ==> pure_frame ce func ees fr sf s)) ==>
-  read_result cx tv mid = (INL v,mid) /\ value_has_type ftv v /\
-  mid.gas_obs = [] /\ ~t.vs_halted /\
-  storage_trace_domain cx st0 mid.storage_trace /\
-  (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
-      (t,G1,tn1) [] (OK u,G2,tn2)) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
-    (eval_exprs cx (MAP SND fs)) (mid,u,G2,tn2)
-    (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv ce cx env ee /\
-      LIST_REL value_has_type tvs vs /\
-      inv' H ee sb G tn z
-        ((cells++[(ftv,v,addr+off,type_memory_size ftv)])++added)
-        ((off+type_memory_size ftv)+type_memory_size_list tvs) /\
-      (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
-        fields_in_memory (ZIP(MAP FST fs,vs)) (ZIP(MAP FST fs,tvs))
-          (addr+(off+type_memory_size ftv)) m))
-    (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
-      halt_exit H cx ee (INR exc : eval_result + exception) r /\
-      (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
-    (bind (read_result cx tv) (\v. bind (eval_exprs cx (MAP SND fs))
-      (\vs. return (v::vs)))) (mid,t,G1,tn1)
-    (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv ce cx env ee /\
-      LIST_REL value_has_type (ftv::tvs) vs /\
-      inv' H ee sb G tn z (cells++added) (off+type_memory_size_list (ftv::tvs)) /\
-      (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
-        fields_in_memory (ZIP(fname::MAP FST fs,vs))
-          (ZIP(fname::MAP FST fs,ftv::tvs)) (addr+off) m))
-    (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
-      halt_exit H cx ee (INR exc : eval_result + exception) r /\
-      (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
+(* SCRATCH MEASUREMENT: the original proof failed after widening the body
+   definitions. Temporarily admit it to test its downstream consumers.
 Proof
   gen_tac >> disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
   strip_tac >> irule gas_outcome_full_bind >>
@@ -483,6 +432,121 @@ Proof
   pure_once_rewrite_tac[valueEncodingDefsTheory.val_in_memory_def] >>
   simp[GSYM arithmeticTheory.ADD_ASSOC]
 QED
+*)
+Theorem structlit_fields_cons_continuation[local]:
+  !inv'. inv' = (\H ee cs G tn s cells off.
+    stmt_state_rel H ctx func ce cx ee s /\
+    storage_well_formed_on cx ee (FST H) /\
+    ghost_inv_at (DF H) lo d ce cx ee G tn s /\
+    wb_frame ce ees ee fr sf s /\ ghost_kept_at lo ce ees fr Gf tnf sf G tn /\
+    MAP FDOM ees.scopes = MAP FDOM ee.scopes /\
+    ~s.vs_halted /\ s.vs_current_bb = cs.cs_current_bb /\
+    s.vs_inst_idx = LENGTH cs.cs_current_insts /\
+    alloca_history func s /\ sf.vs_alloca_next <= s.vs_alloca_next /\
+    not_fresh_at cs root /\ lookup_var root s = SOME (n2w addr) /\
+    ptr_covers G tn root s capacity /\
+    FLOOKUP s.vs_allocas aid = SOME (addr,capacity) /\
+    MEM (mk_inst aid ALLOCA [Lit(n2w capacity)] [root]) (fn_insts func) /\
+    lo <= addr /\ addr+capacity < dimword(:256) /\
+    fr.cs_next_id <= aid /\ aid < cs.cs_next_id /\
+    fr.cs_next_var <= cs.cs_next_var /\ off <= capacity /\
+    (!name p k. local_region ce ee.scopes s name p k ==>
+      addr+capacity <= p \/ p+k <= addr) /\
+    (!name p k. local_region ce ees.scopes sf name p k ==>
+      addr+capacity <= p \/ p+k <= addr) /\
+    (!old p k. FLOOKUP sf.vs_allocas old = SOME(p,k) /\ old < fr.cs_next_id ==>
+      addr+capacity <= p \/ p+k <= addr) /\
+    EVERY (\(tv,v,p,k). addr <= p /\ p+k <= addr+off) cells /\
+    literal_prefix_ok cells tn s /\
+    (pure ==> pure_frame ce func ees fr sf s)) ==>
+  read_result cx tv mid = (INL v,mid) /\ value_has_type ftv v /\
+  mid.gas_obs = [] /\ ~t.vs_halted /\
+  storage_trace_domain cx st0 mid.storage_trace /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      (t,G1,tn1) [] (OK u,G2,tn2)) /\
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+    (eval_exprs cx (MAP SND fs)) (mid,u,G2,tn2)
+    (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
+      LIST_REL value_has_type tvs vs /\
+      inv' H ee sb G tn z
+        ((cells++[(ftv,v,addr+off,type_memory_size ftv)])++added)
+        ((off+type_memory_size ftv)+type_memory_size_list tvs) /\
+      (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
+        fields_in_memory (ZIP(MAP FST fs,vs)) (ZIP(MAP FST fs,tvs))
+          (addr+(off+type_memory_size ftv)) m))
+    (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
+      halt_exit H cx ee (INR exc : eval_result + exception) r /\
+      (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+    (bind (read_result cx tv) (\v. bind (eval_exprs cx (MAP SND fs))
+      (\vs. return (v::vs)))) (mid,t,G1,tn1)
+    (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
+      LIST_REL value_has_type (ftv::tvs) vs /\
+      inv' H ee sb G tn z (cells++added) (off+type_memory_size_list (ftv::tvs)) /\
+      (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
+        fields_in_memory (ZIP(fname::MAP FST fs,vs))
+          (ZIP(fname::MAP FST fs,ftv::tvs)) (addr+off) m))
+    (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
+      halt_exit H cx ee (INR exc : eval_result + exception) r /\
+      (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
+Proof
+  gen_tac >> disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  strip_tac >>
+  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
+  (* The source read consumes no gas observations; its target prefix ends at u. *)
+  irule (gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all
+    |> Q.INST [`Q1` |-> `\H res ee G tn z.
+      res = INL v /\ ee = mid /\ G = G2 /\ tn = tn2 /\ z = u`]) >>
+  BETA_TAC >> rpt conj_tac
+  >~ [`storage_trace_frame (read_result _ _)`]
+  >- simp[storage_trace_frame_read_result]
+  >- (gen_tac >> irule storage_trace_frame_bind_all >>
+      simp[evaluate_storage_trace_frame, storage_trace_frame_return])
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
+  qexistsl_tac [`G2`,`mid`,`tn2`,`u`,`v`] >> reverse conj_tac
+  >- (irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+      qexistsl_tac [`G2`,`mid`,`INL v`,`u`,`tn2`] >>
+      simp[exprSimMemorySourceTheory.read_result_gas_obs]) >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `!H. valid_horizon cx st0 H reached.storage_trace ==> _ = INL v /\ _` >>
+  qpat_x_assum `!H. valid_horizon _ _ H reached.storage_trace ==> _ = INL v /\ _`
+    (qspec_then `storage_trace_horizon reached.storage_trace` mp_tac) >>
+  (impl_tac >- fs[storage_trace_domain_def]) >>
+  disch_then (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  disj1_tac >> qexists_tac `v` >> simp[NoAsms] >>
+  (* Cons changes only the successful source value, not the run or the exception. *)
+  qabbrev_tac `f = \(res : value list + exception).
+    case res of INL vs => INL (v::vs) | INR exc => INR exc` >>
+  `!es'. bind (eval_exprs cx (MAP SND fs)) (\vs. return (v::vs)) es' =
+          (f (FST (eval_exprs cx (MAP SND fs) es')), SND (eval_exprs cx (MAP SND fs) es'))` by
+    (gen_tac >> Cases_on `eval_exprs cx (MAP SND fs) es'` >>
+     rename1 `eval_exprs _ _ es' = (res,ee)` >>
+     Cases_on `res` >> simp[Abbr `f`, bind_def, return_def]) >>
+  drule_at Any (GEN_ALL gasOutcomeFullMapModsTheory.gas_outcome_full_mods_source_map) >>
+  simp[Abbr `f`] >>
+  disch_then drule >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind _ _) _ _ _` (irule_at Any) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> gvs[] >>
+      qexists_tac `(ftv,v,addr+off,type_memory_size ftv)::added` >>
+      conj_tac >-
+        (qpat_assum `inv' _ _ sb _ _ _ _ _` mp_tac >>
+         pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
+         simp[valueEncodingTheory.type_memory_size_def]) >>
+      rpt strip_tac >> simp[Once valueEncodingDefsTheory.val_in_memory_def, GSYM arithmeticTheory.ADD_ASSOC] >>
+      `literal_prefix_ok (cells ++ [(ftv,v,addr+off,type_memory_size ftv)] ++ added) tn' t'` by
+        (qpat_assum `inv' _ _ sb _ _ _ _ _` mp_tac >>
+         simp[Abbr `inv'`, NoAsms] >> strip_tac >> first_assum ACCEPT_TAC) >>
+      irule (cj 3 bodyPtrMakeArrayMemoryFrameTheory.literal_prefix_lookup) >>
+      goal_assum (drule_at Any) >> simp[] >> qexists_tac `type_memory_size ftv` >> simp[]) >>
+  rpt gen_tac >> strip_tac >> gvs[]
+QED
 
 Theorem structlit_fields_bundled_full:
   !inv'. inv' = (\H ee cs G tn s cells off.
@@ -513,10 +577,11 @@ Theorem structlit_fields_bundled_full:
     compile_struct_lit compile_expr (gas_shadow_env T ce) (StructT nsid)
       (MAP (I ## gas_shadow_expr) fs) (Var root) off shadow_si = (out,shadow_sb) /\
     expr_sim_full_code (ctx,shadow_ctx,func,shadow_func) (si,sb,shadow_si,shadow_sb) /\
-    body_const_cells_agree [(NONE,cx_tops cx)] cx env es /\
-    body_inv (cx_tops cx) ctx ce cx /\
-    shadow_body_inv (cx_tops cx) ctx shadow_ctx /\
-    body_exprs_full_ok cx (MAP SND fs) /\
+    body_const_cells_agree mods cx env es /\
+    (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_exprs_full_ok_mods mods exps cx (MAP SND fs) /\
     (?Hbase. stmt_state_rel Hbase ctx func ce cx ees sf) /\
     LIST_REL (\t (name,e). ALOOKUP
       (get_struct_fields ce.ce_struct_fields (nsid_to_string nsid)) name =
@@ -529,25 +594,25 @@ Theorem structlit_fields_bundled_full:
     (!x sz. ce.ce_return_buf = SOME(PtrVar(Var x) sz) ==> not_fresh_at si x) /\
     (!x sz. ce.ce_return_pc = SOME(PtrVar(Var x) sz) ==> not_fresh_at si x) /\
     return_buf_frame d ce si s0 /\
-    (!e st. MEM e (MAP SND fs) /\ expr_sim_inv ce cx env st ==>
-      expr_body_pre ce cx env e st) /\
-    (pure ==> ~EXISTS expr_has_effect (MAP SND fs)) /\ expr_sim_inv ce cx env es /\
+    (!e st. MEM e (MAP SND fs) /\ expr_sim_inv_mods mods ce cx env st ==>
+      expr_body_pre_mods mods ce cx env e st) /\
+    (pure ==> ~EXISTS expr_has_effect (MAP SND fs)) /\ expr_sim_inv_mods mods ce cx env es /\
     storage_trace_domain cx st0 es.storage_trace /\
     off + type_memory_size_list tvs <= capacity /\
     gas_admissible (eval_exprs cx (MAP SND fs))
       (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       inv' H es si G0 tn0 s0 cells off) ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (eval_exprs cx (MAP SND fs)) (es,s0,G0,tn0)
-      (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv ce cx env ee /\
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      ce.ce_modules cx st0 (eval_exprs cx (MAP SND fs)) (es,s0,G0,tn0)
+      (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
         LIST_REL value_has_type tvs vs /\
         inv' H ee sb G tn z (cells++added) (off+type_memory_size_list tvs) /\
         (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
           fields_in_memory (ZIP(MAP FST fs,vs)) (ZIP(MAP FST fs,tvs)) (addr+off) m))
       (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
-      halt_exit H cx ee (INR exc : eval_result + exception) r /\
-      (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
+        halt_exit H cx ee (INR exc : eval_result + exception) r /\
+        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
   PURE_REWRITE_TAC [expr_sim_full_endpoint_def, GSYM CONJ_ASSOC] >>
   gen_tac >>
@@ -561,7 +626,7 @@ Proof
          qpat_x_assum `!H. valid_horizon _ _ H _ ==> _`
            (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
          simp[Abbr `inv'`]) >>
-      irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+      irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
       qexistsl_tac [`G0`, `es`, `INL []`, `s0`, `tn0`] >>
       conj_tac >- simp[Once vyperInterpreterTheory.evaluate_def, return_def] >>
       rpt gen_tac >> strip_tac >>
@@ -660,16 +725,26 @@ Proof
    fn_has_code shadow_su shadow_ss shadow_func /\
    fn_has_code shadow_ss shadow_sb shadow_func` by
     metis_tac[fn_has_code_split, cs_extends_trans] >>
-  `expr_body_pre ce cx env e es` by metis_tac[] >>
+  `expr_body_pre_mods mods ce cx env e es` by
+    (qpat_assum `!e' st. _ ==> expr_body_pre_mods _ _ _ _ e' st`
+       (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    metis_tac[expr_body_pre_vv_gas_admissible] >>
-  `body_expr_full_ok cx e` by
-    (qpat_assum `body_exprs_full_ok cx (e::_)`
-       (strip_assume_tac o REWRITE_RULE [body_exprs_full_ok_def]) >>
-     first_assum ACCEPT_TAC) >>
+    (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
+     drule_then ACCEPT_TAC linkedExprReadAdmissibleTheory.linked_expr_read_admissible) >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (qpat_assum `body_exprs_full_ok_mods _ _ _ (e::_)`
+       (mp_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
+     simp[]) >>
+  `cenv_module_pins_mods mods ce` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es` by
-    (drule_all body_expr_full_ok_simulations >> simp[]) >>
+    (drule_all_then (fn th => rewrite_tac[GSYM th])
+       bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     qpat_assum `body_expr_full_ok_mods mods exps cx e`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     qpat_assum `!A B C D E F G H I J K L M N. _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
+       (qspecl_then [`DF`,`lo`,`d`,`PG`,`ce.ce_module`,`tops`,`ctx`,
+         `shadow_ctx`,`func`,`shadow_func`,`ce`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
   `inv' (storage_trace_horizon es.storage_trace) es si G0 tn0 s0 cells off` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> inv' _ _ _ _ _ _ _ _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
@@ -682,31 +757,30 @@ Proof
      BETA_TAC >> disch_then (ACCEPT_TAC o MATCH_MP
        bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o CONJUNCT1)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv (cx_tops cx) ctx ce cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi (CONJ inv member))))) >>
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ e _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `si`, `sm`, `shadow_si`, `shadow_sm`,
                           `vv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> gvs[Abbr `inv'`] >> metis_tac[])) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[structlit_eval_exprs_cons, bind_assoc] >>
-  irule gas_outcome_full_bind_all_path >>
+  irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
+      qexistsl_tac [`mid`, `t`, `v`] >> fs[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[])
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[evaluate_storage_trace_frame]
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_result >>
-      qexistsl_tac [`mid`, `t`, `v`] >> fs[])
   >- (gen_tac >> simp[] >> irule storage_trace_frame_bind_all >>
       simp[storage_trace_frame_read_result] >> gen_tac >>
       irule storage_trace_frame_bind_all >>
-      simp[evaluate_storage_trace_frame, storage_trace_frame_return])
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_result >> simp[]) >>
+      simp[evaluate_storage_trace_frame, storage_trace_frame_return]) >>
   qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
+  >- (irule gas_outcome_full_mods_post_source >>
       first_assum (irule_at Any) >> simp[Abbr `childR`] >>
       rpt gen_tac >> Cases_on `res` >> simp[]) >>
   rpt gen_tac >> strip_tac >>
@@ -785,7 +859,6 @@ Proof
      disch_then (mp_then Any mp_tac fragGasPathTheory.gas_path_labels) >> simp[]) >>
   `eval_operand (vv_operand vv) t' = eval_operand (vv_operand vv) t` by
     (irule structlit_operand_frame >> simp[] >> metis_tac[]) >>
-  `expr_body_pre ce cx env e es` by metis_tac[] >>
   `si.cs_next_id <= sm.cs_next_id` by
     (qspec_then `ce` mp_tac (CONJUNCT1 compile_expr_ci_mono) >>
      disch_then (qspecl_then [`expr_type e`, `e`, `si`] mp_tac) >>
@@ -802,26 +875,16 @@ Proof
      pure_rewrite_tac[APPEND_NIL] >> asm_rewrite_tac[]) >>
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (drule vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom >> simp[]) >>
-  drule_all post_type_evaluates >> strip_tac >>
-  drule aggregateEvaluatedLayoutTheory.body_post_type_allocation_bound >> disch_tac >>
+  `expr_body_pre_mods mods ce cx env e es` by
+    (qpat_assum `!e' st. _ ==> expr_body_pre_mods _ _ _ _ e' st`
+       (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
+  drule_then (qx_choose_then `tv'` strip_assume_tac)
+    bodyFullAssignImmutableFrontierTheory.body_post_value_read_typed_mods >>
+  drule_then assume_tac bodyFullAssignImmutableFrontierTheory.body_post_type_allocation_bound_mods >>
   `!v. read_result cx tv mid = (INL v,mid) ==> value_has_type tv' v` by
     (rpt strip_tac >>
-     `expr_body_pre ce cx env e
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
-     `bind (eval_expr cx e) (read_result cx)
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL v,mid)` by
-       simp[bind_def] >>
-     `value_runtime_typed env (post_value_type ce e) v` by
-       (irule memory_rhs_read_post_typed >>
-        qexistsl_tac [`cx`, `es with gas_obs := gas_explicit marks s0.vs_gas_readings`, `mid`] >>
-        simp[bind_def]) >>
-     qpat_x_assum `value_runtime_typed _ _ _` mp_tac >>
-     pure_rewrite_tac[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-     `env.type_defs = get_tenv cx` by
-       (qpat_assum `expr_sim_inv ce cx env es` mp_tac >>
-        pure_rewrite_tac[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-          vyperTypeInvariantsTheory.env_context_consistent_def] >>
-        strip_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!gs tv ee v. _ ==> value_has_type tv' v`
+       (qspecl_then [`gas_explicit marks s0.vs_gas_readings`,`tv`,`mid`,`v`] mp_tac) >>
      simp[]) >>
   qpat_assum `compile_expr ce (expr_type e) e si = (vv,sm)`
     (mp_then Any mp_tac bodyFullUnwrapTheory.unwrap_value_origin_ptr) >>
@@ -937,6 +1000,20 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp z` by
     (qpat_assum `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func ce cx mid z`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+  `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
+    (irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
+     qexistsl [`cx`,`env`,`es`,`mods`] >>
+     simp[] >> drule_then ACCEPT_TAC expr_body_pre_mods_well_typed) >>
+  `type_widens_to (get_tenv cx) (lowered_value_type ce e) (expr_type e)` by
+    (simp[type_widens_to_def, well_formed_type_def] >>
+     drule_then mp_tac bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+     simp[]) >>
+  `post_value_type ce e = lowered_value_type ce e \/
+   is_bytestring_type (post_value_type ce e) /\ is_bytestring_type (lowered_value_type ce e)` by
+    (Cases_on `is_word_type (expr_type e)`
+     >- (`lowered_value_type ce e = expr_type e` by metis_tac[type_widens_to_word] >>
+         simp[post_value_type_word]) >>
+     drule_all abiEncodeMaterializeTheory.materialize_post_lowered_classify >> simp[]) >>
   `?u G2 tn2.
      (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (z,G'',tn'') [] (OK u,G2,tn2)) /\
@@ -952,10 +1029,7 @@ Proof
      (!p. not_fresh_at su p ==> FLOOKUP G2 p = FLOOKUP G'' p /\
        op_taint tn2 (Var p) = op_taint tn'' (Var p))` by
    (Cases_on `is_word_type (lowered_value_type ce e)`
-  >- (`type_widens_to (get_tenv cx) (lowered_value_type ce e) (expr_type e)` by
-        (irule immutableDeployPhysicalSourceTheory.immutable_rhs_physical_widens >>
-         qexistsl_tac [`env`, `es`] >> simp[type_widens_to_def]) >>
-      `is_word_type (expr_type e) /\ is_word_type fty` by
+  >- (`is_word_type (expr_type e) /\ is_word_type fty` by
         metis_tac[type_widens_to_def, aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
       `lowered_value_type ce e = expr_type e` by
         metis_tac[compileEnvTheory.type_widens_to_word] >>
@@ -972,8 +1046,7 @@ Proof
          gvs[is_word_type_def, is_bytestring_type_def] >>
          rename1 `BytesT bd` >> Cases_on `bd` >>
          gvs[is_word_type_def, is_bytestring_type_def]) >>
-      `post_value_type ce e = fty` by
-        metis_tac[immutableDeployPhysicalSourceTheory.immutable_rhs_post_physical_classify] >>
+      `post_value_type ce e = fty` by simp[] >>
       `value_has_type ftv v` by
         metis_tac[optionTheory.SOME_11] >>
       `val_wf ftv v` by metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
@@ -1021,9 +1094,6 @@ Proof
     qpat_assum `bind (eval_expr cx e) (read_result cx) _ = _` mp_tac >>
     CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[])) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  `type_widens_to (get_tenv cx) (lowered_value_type ce e) (expr_type e)` by
-    (irule immutableDeployPhysicalSourceTheory.immutable_rhs_physical_widens >>
-     qexistsl_tac [`env`, `es`] >> simp[type_widens_to_def]) >>
   `type_widens_to (get_tenv cx) (lowered_value_type ce e) fty` by
     (irule typedCopyCompatibilityTheory.type_widens_to_trans >>
      qexists_tac `expr_type e` >> simp[type_widens_to_def, well_formed_type_def]) >>
@@ -1035,17 +1105,24 @@ Proof
      simp[] >> strip_tac >>
      simp[cj 1 valueEncodingTypingTheory.value_has_type_val_wf]) >>
   `type_memory_bytes ce fty = type_memory_size ftv` by
-    (irule expr_sim_inv_memory_size >> qexistsl_tac [`cx`, `env`, `es`] >> simp[]) >>
+    (irule bodyFullIntCallReturnLayoutTheory.expr_body_pre_mods_memory_bytes >>
+     goal_assum (drule_at Any) >> simp[]) >>
   `sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
    (!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==>
      ALL_DISTINCT (MAP FST fields) /\
      EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
        sz = type_memory_size tv) fields)` by
-    (qpat_assum `expr_sim_inv ce cx env es` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[expr_sim_inv_def] >> metis_tac[]) >>
+    (qpat_assum `expr_sim_inv_mods mods ce cx env es` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> simp[expr_sim_inv_mods_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
   `acyclic_struct_metadata ce.ce_struct_fields` by
-    (drule_then (ACCEPT_TAC o MATCH_MP contract_inv_acyclic_struct_metadata)
-       bodySimTheory.body_inv_contract) >>
+    (drule_then ACCEPT_TAC contract_inv_acyclic_struct_metadata) >>
+  `sn.cs_next_var <= su.cs_next_var` by
+    (qspec_then `ce` mp_tac ci_mono_unwrap_value >>
+     disch_then (qspecl_then [`vv`, `sn`] mp_tac) >> simp[ci_mono_def]) >>
+  `not_fresh_at su (STRING #"%" (toString sm.cs_next_var))` by
+    (irule loweringShapeDefsTheory.not_fresh_at_mono >>
+     qexists_tac `sn` >> simp[]) >>
   Cases_on `type_memory_size stv = 0`
   >- (`lowered_value_type ce e = fty` by
         metis_tac[wideningZeroLayoutTheory.type_widens_to_zero_layout] >>
@@ -1066,11 +1143,6 @@ Proof
         [`lo` |-> `lo`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `PG` |-> `PG`,
          `ctx` |-> `ctx`, `tn` |-> `tn''`, `G` |-> `G''`, `dtv` |-> `ftv`] o SPEC_ALL) >>
       (impl_tac >- (simp[wordsTheory.w2n_lt] >>
-        TRY (conj_tac >- (irule loweringShapeDefsTheory.not_fresh_at_mono >>
-          qexists_tac `sn` >> simp[] >>
-          qspec_then `ce` mp_tac ci_mono_unwrap_value >>
-          disch_then (qspecl_then [`vv`, `sn`] mp_tac) >>
-          simp[ci_mono_def])) >>
         qpat_assum `Abbrev (inv' = _)` (fn eq =>
           qpat_assum `!H. valid_horizon _ _ H _ ==> inv' H mid su _ _ _ _ _`
             (qspec_then `storage_trace_horizon mid.storage_trace`
@@ -1168,8 +1240,7 @@ Proof
       POP_ASSUM_LIST (K all_tac) >> simp[]) >>
   `~is_bytestring_type (lowered_value_type ce e)` by
     metis_tac[typedMemoryCopyTheory.type_widens_from_bytestring] >>
-  `post_value_type ce e = lowered_value_type ce e` by
-    metis_tac[immutableDeployPhysicalSourceTheory.immutable_rhs_post_physical_classify] >>
+  `post_value_type ce e = lowered_value_type ce e` by simp[] >>
   `val_footprint stv v = type_memory_size stv` by
     metis_tac[exprSimAggregateChildrenTheory.evaluated_nonbytes_footprint] >>
   `expr_val_at ce cx (lowered_value_type ce e) si su mid v op z` by
@@ -1262,38 +1333,41 @@ Proof
          simp[loweringStateRelDefsTheory.not_fresh_at_def]) >>
      metis_tac[local_ptrs_reserved_imm_base]) >>
   `type_memory_bytes ce fty = type_memory_size ftv` by
-    (irule expr_sim_inv_memory_size >> qexistsl_tac [`cx`, `env`, `es`] >> simp[]) >>
+    (irule bodyFullIntCallReturnLayoutTheory.expr_body_pre_mods_memory_bytes >>
+     goal_assum (drule_at Any) >> simp[]) >>
   `allocas_from lo t` by
     (qpat_assum `ghost_inv_at _ lo d ce cx mid G1 tn1 t`
        (mp_tac o SIMP_RULE (srw_ss()) [ghost_inv_at_def]) >>
      POP_ASSUM_LIST (K all_tac) >> simp[]) >>
-  `gas_origin_ptr_path (DF (storage_trace_horizon mid.storage_trace),lo,
-      gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2)` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
-       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (t,G1,tn1) [] (OK u,G2,tn2)` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (t',_,_) _ _ /\ _`
+       (qspec_then `H` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >>
      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl_tac [`G'`, `t'`, `tn'`] >> conj_tac
      >- (qpat_assum `!D lo' explicit. allocas_from lo' t ==> _`
-          (qspecl_then [`DF (storage_trace_horizon mid.storage_trace)`, `lo`,
-                        `gas_explicit_sites ctx shadow_ctx`] mp_tac) >>
-         simp[ghost_inv_at_def]) >>
+          (qspecl_then [`DF H`, `lo`, `gas_explicit_sites ctx shadow_ctx`] mp_tac) >> simp[]) >>
      irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
      qexistsl_tac [`G''`, `z`, `tn''`] >> simp[]) >>
+  `gas_origin_ptr_path (DF (storage_trace_horizon mid.storage_trace),lo,
+      gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2)` by simp[] >>
   `!fn inst s. frag_reachable ctx func u fn inst s ==> dalloca_fmp_headroom inst s` by
     (qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
        qpat_assum `!fn inst s. frag_reachable ctx func t fn inst s ==> _` (fn safe =>
          ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
            (LIST_CONJ [path,no_phi,safe])))))) >>
-  `body_const_cells_agree [(NONE,cx_tops cx)] cx env mid` by
-    (`well_typed_expr env e` by
-       qpat_assum `expr_body_pre _ cx env e _`
-         (ACCEPT_TAC o cj 2 o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_static_facts) >>
-     qpat_assum `!tail. eval_expr cx e _ = _`
-       (qspec_then `mid.gas_obs` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
-     irule body_const_cells_agree_expr >>
-     goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >> simp[]) >>
+  `body_const_cells_agree mods cx env mid` by
+    (irule body_const_cells_agree_expr >>
+     goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >> simp[] >>
+     disj1_tac >> drule_then ACCEPT_TAC expr_body_pre_mods_well_typed) >>
+  `expr_sim_inv_mods mods ce cx env mid` by
+    (irule bodySimStmtFactsTheory.expr_body_pre_eval_result_mods >>
+     goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+     fs[expr_body_pre_mods_def]) >>
   qpat_assum `!tys tvs' es' si' sb' shadow_si' shadow_sb' s0' G0' tn0' cells' off' out'. _`
     (fn ih => qpat_assum `compile_struct_lit compile_expr ce (StructT nsid) fs (Var root) _ ss = _`
       (mp_then Any mp_tac ih)) >>
@@ -1315,12 +1389,11 @@ Proof
   (impl_tac >- (simp[GSYM typeLayoutPropsTheory.type_memory_size_list_sum] >>
     rpt conj_tac
     >- metis_tac[]
-    >- (qpat_assum `body_exprs_full_ok cx (e::_)` mp_tac >>
-        pure_rewrite_tac[body_exprs_full_ok_def] >> strip_tac >>
-        qpat_x_assum `( ?s tv t s1 v t1. _) ==> body_exprs_full_ok _ _` irule >>
-        qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-        qpat_assum `read_result cx tv mid = (INL v,mid)` mp_tac >>
-        POP_ASSUM_LIST (K all_tac) >> metis_tac[])
+    >- (qpat_assum `body_exprs_full_ok_mods _ _ _ (e::_)` mp_tac >>
+        pure_rewrite_tac[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >> strip_tac >>
+        qpat_x_assum `( ?s tv t s1 v t1. _) ==> body_exprs_full_ok_mods _ _ _ _` irule >>
+        qpat_assum `eval_expr cx e (es with gas_obs := _) = (INL tv,mid)` (irule_at Any) >>
+        goal_assum (drule_at Any))
     >- (irule local_ptrs_reserved_next_var >> qexists_tac `si` >> simp[])
     >- FIRST_ASSUM ACCEPT_TAC
     >- (rpt strip_tac >> simp[loweringStateRelDefsTheory.not_fresh_at_def] >>
@@ -1349,11 +1422,6 @@ Proof
             qpat_assum `typed_copy_state_frame su _ _ z u`
               (mp_tac o SIMP_RULE (srw_ss()) [typedMemoryCopyTheory.typed_copy_state_frame_def]) >>
             simp[loweringStateRelDefsTheory.not_fresh_at_def] >> metis_tac[]))
-    >- (`expr_body_pre ce cx env e es` by metis_tac[] >>
-        `expr_body_pre ce cx env e
-          (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ [])` by simp[] >>
-        qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` assume_tac) >>
-        drule_all exprSimSourceTheory.expr_body_pre_eval_result >> simp[])
     >- (qpat_assum `off + type_memory_size_list (ftv::rest_tvs) <= capacity` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
         simp[typeLayoutPropsTheory.type_memory_size_list_sum] >> decide_tac)
@@ -1366,41 +1434,23 @@ Proof
        qexistsl_tac [`e`, `es`, `gas_explicit marks s0.vs_gas_readings`, `v`] >>
        simp[bind_def] >> metis_tac[exprSimMemorySourceTheory.read_result_gas_obs])) >>
   strip_tac >>
+  `value_has_type ftv v` by
+    (`expr_body_pre_mods mods ce cx env e
+        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by fs[expr_body_pre_mods_def] >>
+     drule_all_then strip_assume_tac (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+     `env.type_defs = get_tenv cx` by
+       (drule_then (ACCEPT_TAC o MATCH_MP vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv)
+         expr_sim_inv_mods_env) >>
+     qpat_x_assum `!w. INL v = INL w ==> value_runtime_typed _ _ _` (qspec_then `v` mp_tac) >>
+     simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> strip_tac >>
+     drule_all (cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >> simp[]) >>
   qspec_then `inv'` mp_tac
     (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
              `tvs` |-> `rest_tvs`] structlit_fields_cons_continuation) >>
   (impl_tac >- simp[Abbr `inv'`]) >>
   disch_then (irule o PURE_REWRITE_RULE [LIST_REL_CONS1, ZIP]) >>
-  simp[] >>
-  reverse conj_tac
-  >- (`expr_body_pre ce cx env e es` by metis_tac[] >>
-      `expr_body_pre ce cx env e
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ [])` by simp[] >>
-      qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` assume_tac) >>
-      drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-      strip_tac >>
-      qpat_assum `read_result cx tv mid = (INL v,mid)` mp_tac >>
-      qpat_assum `!v'. read_result cx tv _ = _ ==> _` mp_tac >>
-      qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME _` mp_tac >>
-      qpat_assum `evaluate_type (get_tenv cx) fty = SOME ftv` mp_tac >>
-      qpat_assum `arg_type_fits (expr_type e) fty` mp_tac >>
-      qpat_assum `mid.gas_obs = []` mp_tac >>
-      POP_ASSUM_LIST (K all_tac) >> simp[] >>
-      rpt strip_tac >>
-      `mid with gas_obs := [] = mid` by
-        (qpat_x_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >> gvs[] >>
-      drule_all (cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >> simp[]) >>
-  rpt strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
-    (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
-  irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-  qexistsl_tac [`G'`, `t'`, `tn'`] >> conj_tac
-  >- (qpat_assum `!D lo' explicit. allocas_from lo' t ==> _`
-        (qspecl_then [`DF H`, `lo`, `gas_explicit_sites ctx shadow_ctx`] mp_tac) >> simp[]) >>
-  irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
-  qexistsl_tac [`G''`, `z`, `tn''`] >> simp[]
+  simp[]
 QED
-
 Theorem structlit_allocated_fields_bundled_full[local]:
   !ctx func ce cx DF lo d es sa s0 G0 tn0 pure root w tvs inv'
     shadow_ctx shadow_func PG env st0 nsid fs tys sm sb shadow_sm shadow_sb
@@ -1433,9 +1483,10 @@ Theorem structlit_allocated_fields_bundled_full[local]:
   compile_struct_lit compile_expr (gas_shadow_env T ce) (StructT nsid)
     (MAP (I ## gas_shadow_expr) fs) (Var root) 0 shadow_sm = (out,shadow_sb) /\
   expr_sim_full_code (ctx,shadow_ctx,func,shadow_func) (sm,sb,shadow_sm,shadow_sb) /\
-  body_const_cells_agree [(NONE,cx_tops cx)] cx env es /\
-  body_inv (cx_tops cx) ctx ce cx /\
-  shadow_body_inv (cx_tops cx) ctx shadow_ctx /\ body_exprs_full_ok cx (MAP SND fs) /\
+  body_const_cells_agree mods cx env es /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\ body_exprs_full_ok_mods mods exps cx (MAP SND fs) /\
   (?Hbase. stmt_state_rel Hbase ctx func ce cx es s0) /\
   LIST_REL (\t (name,e). ALOOKUP
     (get_struct_fields ce.ce_struct_fields (nsid_to_string nsid)) name =
@@ -1448,9 +1499,9 @@ Theorem structlit_allocated_fields_bundled_full[local]:
   (!x sz. ce.ce_return_buf = SOME(PtrVar(Var x) sz) ==> not_fresh_at sm x) /\
   (!x sz. ce.ce_return_pc = SOME(PtrVar(Var x) sz) ==> not_fresh_at sm x) /\
   return_buf_frame d ce sm t /\
-  (!e st. MEM e (MAP SND fs) /\ expr_sim_inv ce cx env st ==>
-    expr_body_pre ce cx env e st) /\
-  (pure ==> ~EXISTS expr_has_effect (MAP SND fs)) /\ expr_sim_inv ce cx env es /\
+  (!e st. MEM e (MAP SND fs) /\ expr_sim_inv_mods mods ce cx env st ==>
+    expr_body_pre_mods mods ce cx env e st) /\
+  (pure ==> ~EXISTS expr_has_effect (MAP SND fs)) /\ expr_sim_inv_mods mods ce cx env es /\
   storage_trace_domain cx st0 es.storage_trace /\
   gas_admissible (eval_exprs cx (MAP SND fs))
     (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es /\
@@ -1473,9 +1524,9 @@ Theorem structlit_allocated_fields_bundled_full[local]:
     w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) /\
   (!old p k. FLOOKUP s0.vs_allocas old = SOME(p,k) /\ old < sa.cs_next_id ==>
     w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_exprs cx (MAP SND fs)) (es,t,G,tn)
-    (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv ce cx env ee /\
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    ce.ce_modules cx st0 (eval_exprs cx (MAP SND fs)) (es,t,G,tn)
+    (\H res ee G tn z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods ce cx env ee /\
       LIST_REL value_has_type tvs vs /\
       inv' H ee sb G tn z ([]++added) (0+type_memory_size_list tvs) /\
       (!m. mem_agree_outside tn.t_mem z.vs_memory m ==>
@@ -1485,18 +1536,19 @@ Theorem structlit_allocated_fields_bundled_full[local]:
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
   rpt gen_tac >> strip_tac >>
-  irule (Q.INST [`ees` |-> `es`, `sf` |-> `s0`, `fr` |-> `sa`,
-    `Gf` |-> `G0`, `tnf` |-> `tn0`, `aid` |-> `sa.cs_next_id`,
-    `addr` |-> `w2n (w:bytes32)`, `capacity` |-> `type_memory_size_list tvs`]
-    structlit_fields_bundled_full |> Q.SPEC `inv'` |> UNDISCH) >>
-  simp[] >> conj_tac >- metis_tac[] >>
-  conj_tac >- metis_tac[NOT_EXISTS] >>
+  drule structlit_fields_bundled_full >> disch_then irule >>
+  simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (qexists `Hbase` >> simp[]) >>
   conj_tac >-
     (qpat_assum `pure ==> ~EXISTS expr_has_effect (MAP SND fs)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
      simp[EXISTS_MEM, EVERY_MEM, combinTheory.o_THM]) >>
-  qexistsl_tac [`nsid`, `out`, `shadow_func`, `shadow_sb`, `shadow_sm`, `sm`, `tys`] >>
-  simp[arithmeticTheory.ADD_COMM] >> metis_tac[arithmeticTheory.ADD_COMM]
+  conj_tac >-
+    (qexistsl_tac [`nsid`, `out`, `shadow_func`, `shadow_sb`, `shadow_sm`, `sm`, `tys`] >>
+     fs[arithmeticTheory.ADD_COMM] >>
+     gen_tac >> disch_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists `exps` >> simp[]) >>
+  qexists `tops` >> simp[]
 QED
 
 Theorem structlit_endpoint_full_post[local]:
@@ -1578,90 +1630,71 @@ QED
 Theorem structlit_vv_sim_full[local]:
   !cx v7 src_id_opt id kes DF lo d PG tops ctx shadow_ctx func shadow_func
      cenv env ty es.
-    body_exprs_full_ok cx (MAP SND kes) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (StructLit v7 (src_id_opt,id) kes) es ==>
+    body_exprs_full_ok_mods mods exps cx (MAP SND kes) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (StructLit v7 (src_id_opt,id) kes) es ==>
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (StructLit v7 (src_id_opt,id) kes) es
 Proof
   rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac struct_fields_layout_mods >> gvs[] >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  drule compile_struct_literal_inv >> strip_tac >> gvs[] >>
-  drule struct_literal_lookup_types >> strip_tac >>
-  drule struct_literal_evaluated_layout >> strip_tac >>
-  drule_then strip_assume_tac expr_body_pre_static_facts >>
-  `!e st. MEM e (MAP SND kes) /\ expr_sim_inv cenv cx env st ==>
-    expr_body_pre cenv cx env e st` by metis_tac[expr_body_pre_struct_field] >>
-  `v7 = StructT (src_id_opt,id)` by fs[well_typed_expr_def] >>
-  `type_memory_size_list tvs < dimword(:256)` by
-    (fs[alloc_limits_expr_def, type_memory_bytes_def] >>
-     simp[wordsTheory.dimword_def] >> decide_tac) >>
-  `compile_alloc_buffer (type_memory_size_list tvs) sa = (ba,sm)` by metis_tac[] >>
-  `cs_extends sa sm /\ cs_extends sm sb` by
-    (drule compile_alloc_buffer_extends >> strip_tac >>
-     mp_tac (Q.SPECL [`compile_expr`, `cenv`, `StructT (src_id_opt,id)`,
-       `kes`, `ba.buf_operand`, `0`, `sm`] ci_mono_compile_struct_lit_cfn) >>
-     simp[ci_mono_def] >>
-     (impl_tac >- (rpt gen_tac >> Cases_on `compile_expr cenv' ty' e' sa'` >>
-       drule (cj 1 compile_expr_grows) >> simp[])) >> simp[]) >>
-  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
-    (drule_all fn_has_code_split >> simp[]) >>
-  irule gas_outcome_full_initial_domain >>
-  conj_tac >- simp[evaluate_storage_trace_frame] >>
-  conj_tac >- simp[] >> strip_tac >>
-  `?Hbase:((bool # bytes32 # type_value) list # num list).
-       stmt_state_rel Hbase ctx func cenv cx es s0` by
-    (qexists_tac `storage_trace_horizon es.storage_trace` >>
+  qabbrev_tac `n = type_memory_size_list tvs` >>
+  `expr_sim_full_code (ctx,shadow_ctx,func,shadow_func)
+    (sa,sb,shadow_sa,shadow_sb)` by simp[expr_sim_full_code_def] >>
+  drule_all_then strip_assume_tac struct_literal_paired_compile >>
+  rename1 `compile_alloc_buffer n sa = (ba,sm)` >>
+  `fn_has_code sa sm func /\ sm.cs_next_var <= sb.cs_next_var /\
+   sm.cs_next_id <= sb.cs_next_id` by fs[expr_sim_full_code_def, ci_mono_def] >>
+  irule gas_outcome_full_mods_initial_domain >>
+  simp[evaluate_storage_trace_frame] >> strip_tac >>
+  `?(Hbase:(bool # bytes32 # type_value) list # num list).
+     stmt_state_rel Hbase ctx func cenv cx es s0` by
+    (qexists `storage_trace_horizon es.storage_trace` >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
-     gvs[storage_trace_domain_def]) >>
+     fs[storage_trace_domain_def]) >>
+  `n < dimword(:256)` by simp[] >>
   drule_all structlit_alloc_init_full >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`] strip_assume_tac) >>
-  `?shadow_sm. compile_alloc_buffer (type_memory_size_list tvs) shadow_sa = (ba,shadow_sm) /\
-      gas_shadow_state sm shadow_sm` by
-    (mp_tac (Q.SPEC `type_memory_size_list tvs`
-       bodyFullExprGenericTheory.gas_shadow_compiles_alloc_buffer) >>
-     simp[gasShadowStateTheory.gas_shadow_compiles_def] >>
-     disch_then (qspecl_then [`sa`, `shadow_sa`] mp_tac) >> simp[] >>
-     Cases_on `compile_alloc_buffer (type_memory_size_list tvs) shadow_sa` >> gvs[]) >>
-  `compile_struct_lit compile_expr (gas_shadow_env T cenv) (StructT (src_id_opt,id))
-     (MAP (I ## gas_shadow_expr) kes) (Var q) 0 shadow_sm = (u,shadow_sb)` by
-    (qpat_assum `compile_expr _ _ (gas_shadow_expr _) _ = _`
-       (strip_assume_tac o MATCH_MP compile_struct_literal_inv o
-        REWRITE_RULE [gasShadowTheory.gas_shadow_expr_def]) >>
-     gvs[] >> imp_res_tac exprOperandVarTheory.compiler_struct_lit_result >> gvs[]) >>
-  `fn_has_code shadow_sm shadow_sb shadow_func` by
-    (drule compile_alloc_buffer_extends >> strip_tac >>
-     `cs_extends shadow_sm shadow_sb` by
-       (mp_tac (Q.SPECL [`compile_expr`, `gas_shadow_env T cenv`, `StructT (src_id_opt,id)`,
-          `MAP (I ## gas_shadow_expr) kes`, `Var q`, `0`, `shadow_sm`]
-          ci_mono_compile_struct_lit_cfn) >> simp[ci_mono_def] >>
-        (impl_tac >- (rpt gen_tac >> Cases_on `compile_expr cenv' ty' e' sa'` >>
-          drule (cj 1 compile_expr_grows) >> simp[])) >> simp[]) >>
-     drule_all fn_has_code_split >> simp[]) >>
+  rename1 `ba.buf_operand = Var root` >>
   `local_ptrs_reserved cenv sm` by
-    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
-  `(!x sz. cenv.ce_return_buf = SOME(PtrVar(Var x) sz) ==> not_fresh_at sm x) /\
-   (!x sz. cenv.ce_return_pc = SOME(PtrVar(Var x) sz) ==> not_fresh_at sm x)` by
+    (irule local_ptrs_reserved_next_var >> qexists `sa` >> simp[]) >>
+  `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
+   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
     (fs[loweringStateRelDefsTheory.not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   `return_buf_frame d cenv sm t` by
     (irule return_buf_frame_frame >> qexistsl_tac [`cenv`, `s0`, `sa`] >>
      simp[] >> metis_tac[]) >>
-  qabbrev_tac `inv' = (\H ee cs G tn s cells off.
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
+  `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
+    (qpat_assum `!D. gas_origin_ptr_path _ _ [] (OK t,G,tn)`
+       (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
+     rpt strip_tac >>
+     drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
+  `!e st. MEM e (MAP SND kes) /\ expr_sim_inv_mods mods cenv cx env st ==>
+    expr_body_pre_mods mods cenv cx env e st` by
+    (rpt strip_tac >> irule struct_field_pre_mods >> simp[] >>
+     qexistsl_tac [`StructT (src_id_opt,id)`, `es`, `kes`, `(src_id_opt,id)`] >> simp[]) >>
+  `gas_admissible (eval_exprs cx (MAP SND kes))
+    (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es` by
+    (drule_then ACCEPT_TAC structlit_list_admissible) >>
+  unabbrev_all_tac >>
+  qabbrev_tac `inv' = (\H ee cs Gh th s cells off.
     stmt_state_rel H ctx func cenv cx ee s /\
     storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
-    wb_frame cenv es ee sa s0 s /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    ghost_inv_at (DF H) lo d cenv cx ee Gh th s /\
+    wb_frame cenv es ee sa s0 s /\ ghost_kept_at lo cenv es sa G0 tn0 s0 Gh th /\
     MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-    ~s.vs_halted /\ s.vs_current_bb = cs.cs_current_bb /\
-    s.vs_inst_idx = LENGTH cs.cs_current_insts /\
-    alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
-    not_fresh_at cs q /\ lookup_var q s = SOME (n2w (w2n w)) /\
-    ptr_covers G tn q s (type_memory_size_list tvs) /\
+    ~s.vs_halted /\ expr_sim_full_endpoint func cs s0 s /\
+    not_fresh_at cs root /\ lookup_var root s = SOME (n2w (w2n w)) /\
+    ptr_covers Gh th root s (type_memory_size_list tvs) /\
     FLOOKUP s.vs_allocas sa.cs_next_id = SOME (w2n w,type_memory_size_list tvs) /\
-    MEM (mk_inst sa.cs_next_id ALLOCA [Lit(n2w (type_memory_size_list tvs))] [q])
+    MEM (mk_inst sa.cs_next_id ALLOCA [Lit(n2w (type_memory_size_list tvs))] [root])
       (fn_insts func) /\
     lo <= w2n w /\ w2n w+type_memory_size_list tvs < dimword(:256) /\
     sa.cs_next_id <= sa.cs_next_id /\ sa.cs_next_id < cs.cs_next_id /\
@@ -1670,82 +1703,70 @@ Proof
       w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) /\
     (!name p k. local_region cenv es.scopes s0 name p k ==>
       w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) /\
-    (!old p k. FLOOKUP s0.vs_allocas old = SOME(p,k) /\ old < sa.cs_next_id ==>
+    (!old p k. FLOOKUP s0.vs_allocas old = SOME (p,k) /\ old < sa.cs_next_id ==>
       w2n w+type_memory_size_list tvs <= p \/ p+k <= w2n w) /\
     EVERY (\(tv,v,p,k). w2n w <= p /\ p+k <= w2n w+off) cells /\
-    literal_prefix_ok cells tn s /\
-    (~expr_has_effect (StructLit v7 (src_id_opt,id) kes) ==>
+    literal_prefix_ok cells th s /\
+    (~expr_has_effect (StructLit (StructT (src_id_opt,id)) (src_id_opt,id) kes) ==>
       pure_frame cenv func es sa s0 s))` >>
-  pop_assum (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi (CONJ inv member))))) >>
-  `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,G,tn)` (qspec_then `DF (storage_trace_horizon es.storage_trace)` (fn path =>
-       qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
-       qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
-           (LIST_CONJ [path,no_phi,safe]))))))) >>
-  `cx_tops cx = tops` by
-    metis_tac[body_inv_main_code] >>
-  `shadow_body_inv (cx_tops cx) ctx shadow_ctx` by simp[] >>
-  mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `cx`, `DF`, `lo`, `d`, `es`,
-    `sa`, `s0`, `G0`, `tn0`, `~expr_has_effect (StructLit v7 (src_id_opt,id) kes)`,
-    `q`, `w`, `tvs`, `inv'`, `shadow_ctx`, `shadow_func`, `PG`, `env`, `st0`,
-    `(src_id_opt,id)`, `kes`,
-    `MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields
-      (nsid_to_string (src_id_opt,id)))`, `sm`, `sb`, `shadow_sm`, `shadow_sb`,
-    `u`, `t`, `G`, `tn`]
-    (INST_TYPE [alpha |-> ``:256``] structlit_allocated_fields_bundled_full)) >>
-  (impl_tac >- (simp[expr_sim_full_code_def, expr_sim_full_endpoint_def,
-                   GSYM CONJ_ASSOC] >> rpt conj_tac >>
-    TRY (FIRST_ASSUM ACCEPT_TAC) >>
-    TRY (qexists_tac `Hbase` >> FIRST_ASSUM ACCEPT_TAC) >>
-    TRY (qpat_assum `ba.buf_operand = Var q` (fn eq =>
-      qpat_assum `compile_struct_lit compile_expr cenv _ kes ba.buf_operand 0 sm = _`
-        (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
-    TRY (irule structlit_list_admissible >>
-      qexistsl_tac [`v7`, `(src_id_opt,id)`] >> first_assum ACCEPT_TAC) >>
-    TRY (qpat_assum `type_memory_size_list tvs = _` (fn size =>
-      PURE_REWRITE_TAC [GSYM (REWRITE_RULE [combinTheory.o_DEF] size)]) >>
-      rpt gen_tac >> strip_tac >>
-      FIRST [
-        qpat_assum `!n p sz. local_region cenv es.scopes t n p sz ==> _` (drule_then strip_assume_tac),
-        qpat_assum `!n p sz. local_region cenv es.scopes s0 n p sz ==> _` (drule_then strip_assume_tac),
-        qpat_assum `!old p k. FLOOKUP s0.vs_allocas old = SOME (p,k) /\ _ ==> _` (drule_all_then strip_assume_tac)] >>
-      decide_tac) >>
-    simp[EVERY_MAP, combinTheory.o_DEF])) >>
-  strip_tac >>
-  drule_at Any gasOutcomeFullStmtsTheory.gas_outcome_full_zero_prefix >>
-  disch_then (mp_tac o Q.INST [`s0'` |-> `s0`, `G0'` |-> `G0`, `tn0'` |-> `tn0`] o SPEC_ALL) >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (eval_exprs cx (MAP SND kes)) (es,t,G,tn)
+    (\H res ee Gh th z. ?vs added. res = INL vs /\ expr_sim_inv_mods mods cenv cx env ee /\
+      LIST_REL value_has_type tvs vs /\ inv' H ee sb Gh th z added (type_memory_size_list tvs) /\
+      (!m. mem_agree_outside th.t_mem z.vs_memory m ==>
+         fields_in_memory (ZIP (MAP FST kes,vs)) (ZIP (MAP FST kes,tvs)) (w2n w) m))
+    (\H res ee gt r. ?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r /\
+      halt_exit H cx ee (INR exc : eval_result + exception) r /\
+      (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
+    (irule (PURE_REWRITE_RULE [APPEND, arithmeticTheory.ADD_CLAUSES, wordsTheory.n2w_w2n]
+       (INST_TYPE [alpha |-> ``:256``] structlit_allocated_fields_bundled_full)) >>
+     `expr_sim_inv_mods mods cenv cx env es` by
+       (drule_then ACCEPT_TAC expr_body_pre_mods_inv) >>
+     qpat_x_assum `type_memory_size_list tvs = SUM _` kall_tac >>
+     asm_rewrite_tac[AND_CLAUSES] >>
+     conj_tac >- (qexists `exps` >> simp[]) >>
+     conj_tac >- (qexists `tops` >> simp[]) >>
+     qexistsl_tac [`G0`, `d`, `(src_id_opt,id)`, `Var root`,
+       `~expr_has_effect (StructLit (StructT (src_id_opt,id)) (src_id_opt,id) kes)`,
+       `root`, `s0`, `sa`, `shadow_func`, `shadow_sb`, `m'`, `sm`, `tn0`,
+       `MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields
+                         (nsid_to_string (src_id_opt,id)))`] >>
+     qpat_assum `ba.buf_operand = Var root` (fn eq =>
+       qpat_assum `compile_struct_lit compile_expr cenv _ kes ba.buf_operand 0 sm = _`
+         (assume_tac o PURE_REWRITE_RULE [eq]) >>
+       qpat_assum `compile_struct_lit compile_expr (gas_shadow_env T cenv) _ _ ba.buf_operand 0 m' = _`
+         (assume_tac o PURE_REWRITE_RULE [eq])) >>
+     qpat_assum `Abbrev (inv' = _)`
+       (fn eq => pure_rewrite_tac [REWRITE_RULE [markerTheory.Abbrev_def] eq,
+          wordsTheory.n2w_w2n, REFL_CLAUSE, AND_CLAUSES]) >>
+     asm_rewrite_tac[AND_CLAUSES] >>
+     simp[expr_sim_full_endpoint_def, EVERY_MAP, combinTheory.o_DEF] >>
+     qexists `Hbase` >> simp[]) >>
+  drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+    gas_outcome_full_mods_zero_prefix >>
+  disch_then (mp_tac o Q.INST [`s0` |-> `s0`, `G0` |-> `G0`, `tn0` |-> `tn0`] o SPEC_ALL) >>
   (impl_tac >- (gen_tac >> first_x_assum (qspec_then `DF H` ACCEPT_TAC))) >>
   strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ (es,t,G,tn) _ _` kall_tac >>
-  drule_at Any (INST_TYPE [alpha |-> ``:eval_result``] gas_outcome_full_source_map) >>
-  disch_then (mp_tac o Q.INST
-    [`source'` |-> `eval_expr cx (StructLit (StructT (src_id_opt,id)) (src_id_opt,id) kes)`,
-     `f'` |-> `(\res. case res of INL vs => INL (Value (StructV (ZIP(MAP FST kes,vs)))) | INR exc => INR exc)`] o SPEC_ALL) >>
-  (impl_tac >- (simp[] >> gen_tac >>
-    Cases_on `eval_exprs cx (MAP SND kes) es'` >>
-    drule aggregate_eval_struct >>
-    disch_then (qspecl_then [`(src_id_opt,id)`, `StructT (src_id_opt,id)`] mp_tac) >> simp[])) >>
-  strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_exprs _ _) _ _ _` kall_tac >>
-  qpat_assum `v7 = StructT (src_id_opt,id)` SUBST_ALL_TAC >>
-  irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-  goal_assum (drule_at Any) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (es,t,G,tn) _ _` kall_tac >>
+  drule_then assume_tac (Q.INST
+    [`ann` |-> `StructT (src_id_opt,id)`, `nsid` |-> `(src_id_opt,id)`]
+    gas_outcome_full_mods_struct_lit) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs _ _) _ _ _` kall_tac >>
+  qpat_x_assum `!sid name. gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (qspecl_then [`src_id_opt`, `id`] assume_tac) >>
+  drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
+    gas_outcome_full_mods_post_mono >>
+  disch_then irule >>
   reverse conj_tac >- (rpt gen_tac >> simp[] >> strip_tac >> gvs[]) >>
-  rpt gen_tac >> simp[] >> strip_tac >> gvs[] >>
+  rpt gen_tac >> simp[] >> strip_tac >> gvs[Abbr `inv'`, expr_sim_full_endpoint_def] >>
+  rename1 `wb_frame cenv es ee sa s0 z` >>
+  rename1 `ghost_inv_at (DF H) lo d cenv cx ee Gz tz z` >>
   `LENGTH kes = LENGTH tvs` by
     (qpat_assum `LIST_REL (\t (name,e). _) _ kes`
        (mp_tac o MATCH_MP LIST_REL_LENGTH) >>
      drule vyperTypeABITheory.OPT_MMAP_LENGTH >> simp[]) >>
   `type_memory_bytes cenv (StructT (src_id_opt,id)) = type_memory_size_list tvs` by
     simp[compileEnvTheory.type_memory_bytes_def] >>
-  `~expr_has_effect (StructLit (StructT (src_id_opt,id)) (src_id_opt,id) kes) ==>
-     pure_frame cenv func es sa s0 t'` by
-    simp[EVERY_MAP, combinTheory.o_DEF, GSYM EVERY_NOT_EXISTS] >>
   drule_at (Pat `wb_frame _ _ _ _ _ _`)
     (SIMP_RULE (srw_ss()) [] (INST_TYPE [alpha |-> ``:256``] structlit_endpoint_full_post)) >>
   disch_then (drule_at (Pat `evaluate_type _ _ = _`)) >>
@@ -1753,12 +1774,12 @@ Proof
   disch_then (drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `_.buf_operand = Var _`)) >>
   simp[] >>
-  disch_then (qspecl_then [`vs`, `sb`, `G'`, `tn'`] mp_tac) >>
+  disch_then (qspecl_then [`vs`, `sb`, `Gz`, `tz`] mp_tac) >>
   (impl_tac >- (simp[] >>
-    qpat_assum `!name p k. local_region cenv ee.scopes t' name p k ==> _` mp_tac >>
+    qpat_assum `!name p k. local_region cenv ee.scopes z name p k ==> _` mp_tac >>
     simp[NoAsms, arithmeticTheory.ADD_COMM])) >> strip_tac >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t'` by
-    (qpat_assum `stmt_state_rel _ ctx func cenv cx ee t'`
+  `ctx_has_dalloca ctx ==> allocas_below_fmp z` by
+    (qpat_assum `stmt_state_rel H ctx func cenv cx ee z`
       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   simp[contextTheory.base_ptr_def, contextTheory.vv_location_def] >>
   simp[vv_own_def, post_value_type_def, expr_type_def,
@@ -1771,34 +1792,31 @@ Proof
   >- simp[val_footprint_def,
           valueEncodingTheory.type_memory_size_def, struct_layout_size_zip] >>
   rpt strip_tac >>
-  qpat_x_assum `!name p k. local_region cenv ee.scopes t' name p k ==> _`
+  qpat_x_assum `!name p k. local_region cenv ee.scopes z name p k ==> _`
     (drule_then mp_tac) >> decide_tac
-
 QED
 
 Theorem structlit_expr_full_ok:
   !cx v7 src_id_opt id kes.
-    (!ks. ks = MAP FST kes ==> body_exprs_full_ok cx (MAP SND kes)) ==>
-    body_expr_full_ok cx (StructLit v7 (src_id_opt,id) kes)
+    (!ks. ks = MAP FST kes ==> body_exprs_full_ok_mods mods exps cx (MAP SND kes)) ==>
+    body_expr_full_ok_mods mods exps cx (StructLit v7 (src_id_opt,id) kes)
 Proof
+  rpt gen_tac >> disch_tac >>
+  `body_exprs_full_ok_mods mods exps cx (MAP SND kes)` by
+    (first_x_assum (qspec_then `MAP FST kes` mp_tac) >> simp[]) >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
-  `body_exprs_full_ok cx (MAP SND kes)` by
-    (first_assum (qspec_then `MAP FST kes` mp_tac) >> simp[]) >>
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (StructLit v7 (src_id_opt,id) kes) es` by
-    (irule structlit_vv_sim_full >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[post_value_type_def] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (StructLit _ _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (StructLit v7 (src_id_opt,id) kes)
-     (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
+       cenv cx ty (StructLit v7 (src_id_opt,id) kes) es` by
+    (irule structlit_vv_sim_full >>
+     qexistsl [`env`, `exps`, `mods`, `tops`] >> simp[]) >>
+  reverse conj_tac
+  >- (irule (iffRL bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide) >>
+      conj_tac
+      >- (qexistsl [`mods`, `cenv.ce_module`, `tops`] >> fs[bodyInvSplitTheory.contract_inv_def]) >>
+      first_assum ACCEPT_TAC) >>
+  drule_then (strip_assume_tac o MATCH_MP structFieldsPropsTheory.struct_literal_decl_types)
+    exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  gvs[] >> irule bodyFullStructLitReadTheory.structlit_value_read_full >> simp[]
 QED

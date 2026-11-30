@@ -12,11 +12,19 @@ Ancestors bodyFullSubscriptLocalCutOrigin[qualified,ignore_grammar] abiEncodeArg
   vyperStorageTrace vyperStorageFootprint bodyPtrDefs loweringPosts compileEnv
   vyperInterpreter vyperState vyperAST context exprSimWordArgs wordArgsPtr
   exprReasonOperand exprSimHyps bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyInvSplit[qualified]
+  gasOutcomeFullMods[qualified]
+  bodyFullSubscriptSlotSource[qualified] bodyFullSubscriptLocalViewSource[qualified]
+  exprSimSubscriptMap[qualified] exprBodyPreProps[qualified]
+  exprSimAbiDecodeCompose[qualified] bodySimStmtFacts[qualified]
+  bodyFullIntCallReturnLayout[qualified] tuplePlaceLinkedSource[qualified]
+  bodyFullTargetDefs[qualified]
 
 Theorem subscript_nocopy_memory_place_select_full:
-  body_inv tops ctx cenv cx /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   ~subscript_reads_base cx e1 e2 /\ ~copies_subscript_base cenv e1 e2 /\
-  expr_body_pre cenv cx env (Subscript ann e1 e2) es /\
+  expr_body_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
   expr_type e1 = ArrayT et bd /\ place_type cenv e1 = ValPT (ArrayT et bd) /\
   post_value_type cenv e1 = expr_type e1 /\
   ~(?n i p. bd = Fixed n /\ PlaceR (MemoryPlace id path) = PlaceR (MemoryPlace i p) /\ base_from_pop e1) /\
@@ -77,8 +85,8 @@ Theorem subscript_nocopy_memory_place_select_full:
     ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 s /\
     expr_post H ctx func cenv cx e2 mid sm st2 s fin key iop it /\
     ghost_inv_at (DF H) lo d cenv cx fin Gi tni it) ==>
-  gas_outcome_full
-    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
     (select_result cx (ArrayT et bd) (PlaceR (MemoryPlace id path)) (ValueSubscript key)) (fin,it,Gi,tni)
     (\H res ee G tn t. ?tv. res = INL tv /\
       vv_post H ctx func cenv cx (Subscript ann e1 e2) es sa sb s0 ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
@@ -117,12 +125,11 @@ Proof
     fs[Abbr `H0`, storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  `expr_body_pre cenv cx env e1 es` by
-    (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) _`
-       (mp_then Any irule exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base_eval) >>
-     qpat_assum `eval_expr cx e1 _ = (INL _,_)` (irule_at Any) >> simp[]) >>
-  `expr_body_pre cenv cx env e1 (es with gas_obs := gs1)` by simp[] >>
-  drule_all_then strip_assume_tac expr_body_pre_runtime_typed >>
+  drule_all_then strip_assume_tac
+    bodyFullSubscriptLocalViewSourceTheory.subscript_local_view_source >>
+  drule_all_then strip_assume_tac bodyFullSubscriptSlotSourceTheory.linked_array_subscript_base_typed >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
   `?etv. evaluate_type (get_tenv cx) et = SOME etv /\
      evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd)` by
     (qpat_assum `evaluate_type (get_tenv cx) (expr_type e1) = _` mp_tac >>
@@ -135,26 +142,22 @@ Proof
        (mp_tac o PURE_REWRITE_RULE [vv_post_def, vv_at_def]) >>
      simp[is_word_type_def] >> metis_tac[]) >>
   `ann = et` by
-    (`well_typed_expr env (Subscript ann e1 e2)` by fs[expr_body_pre_def] >>
-     `well_typed_expr env e1` by fs[expr_body_pre_def] >>
-     drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
+    (drule_all vyperTypeConstantFoldTheory.constant_subscript_type_ok >>
      simp[vyperTypeSystemTheory.subscript_type_ok_def]) >>
-  `?tvi. evaluate_type (get_tenv cx) (expr_type e2) = SOME tvi /\
-         value_has_type tvi key` by
-    (`expr_body_pre cenv cx env (Subscript ann e1 e2) (es with gas_obs := gs1)` by simp[] >>
-     drule_all_then assume_tac expr_body_pre_array_subscript_index_after_base >>
-     `?ir. eval_expr cx e2 (mid with gas_obs := gs2) = (INL ir,fin) /\
-           read_result cx ir fin = (INL key,fin)` by
-       (drule_then strip_assume_tac vyperStatePreservationTheory.bind_split
-        >- (rename1 `read_result cx ir _ = (INL key,fin)` >>
-            qpat_assum `read_result cx ir _ = _`
-              (SUBST_ALL_TAC o MATCH_MP vyperStateTheory.read_result_state) >>
-            qexists `ir` >> simp[])
-        >> gvs[]) >>
-     `expr_body_pre cenv cx env e2 (mid with gas_obs := gs2)` by simp[] >>
-     drule_all_then strip_assume_tac expr_body_pre_runtime_typed >>
-     metis_tac[]) >>
-  drule_all_then strip_assume_tac framed_array_index_post_view >>
+  `is_int_type (expr_type e2)` by
+    metis_tac[bodyFullSubscriptSlotSourceTheory.typed_array_subscript_index] >>
+  `expr_body_pre_mods mods cenv cx env e2 (mid with gas_obs := gs2)` by
+    (simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+     irule exprSimSubscriptMapTheory.expr_subscript_pre_index_mods >> simp[] >>
+     qexistsl [`ann`,`es`,`e1`] >> simp[]) >>
+  drule_all_then strip_assume_tac
+    (REWRITE_RULE [ETA_THM] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+  `?tvi. evaluate_type (get_tenv cx) (expr_type e2) = SOME tvi /\ value_has_type tvi key` by
+    (`env.type_defs = get_tenv cx` by
+       metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_env,
+                 vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+     fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+  drule_all_then strip_assume_tac bodyFullSubscriptSlotSourceTheory.int_index_post_view >>
   `loc = LocMemory /\ vv_operand bvv = p.ptr_operand` by simp[vv_operand_def, vv_location_def] >>
   `!x. p.ptr_operand = Var x ==> not_fresh_at sm x` by metis_tac[cj 1 compiler_compile_var] >>
   `!x. p.ptr_operand = Var x ==> not_fresh_at st2 x` by
@@ -163,27 +166,15 @@ Proof
   `!l. p.ptr_operand <> Label l` by
     (`!id t. FLOOKUP env.var_types id = SOME t ==>
         ?x sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var x) sz)` by
-       (qpat_assum `expr_body_pre cenv cx env e1 es` mp_tac >>
-        rewrite_tac[expr_body_pre_def, expr_sim_inv_def] >>
-        rpt strip_tac >> first_x_assum drule >> simp[]) >>
+       fs[expr_sim_inv_mods_def] >>
      `reason_uniform_shape compile_expr cenv ty e1` by
-       (irule compile_expr_reason_uniform >> qexists `env` >> fs[expr_body_pre_def]) >>
+       (irule compile_expr_reason_uniform >> metis_tac[]) >>
      qpat_x_assum `reason_uniform_shape _ _ _ _` mp_tac >>
      simp[reason_uniform_shape_def] >> strip_tac >>
      first_x_assum drule >> simp[reason_result_shape_def]) >>
   `type_memory_bytes cenv et = type_memory_size etv` by
-    (irule expr_sim_inv_memory_size >> simp[] >>
-     qexistsl [`cx`,`env`,`es`] >> fs[expr_body_pre_def]) >>
-  `is_int_type (expr_type e2)` by
-    (`well_typed_expr env (Subscript ann e1 e2)` by fs[expr_body_pre_def] >>
-     pop_assum mp_tac >>
-     simp[Once (cj 7 vyperTypeSystemTheory.well_typed_expr_def)] >>
-     strip_tac >> gvs[vyperTypeSystemTheory.subscript_type_ok_def] >>
-     drule vyperTypeSystemTheory.type_place_expr_vtype_annotation >>
-     rename1 `type_place_expr env e1 = SOME pty` >>
-     strip_tac >> Cases_on `pty` >>
-     gvs[vyperTypeSystemTheory.vtype_annotation_ok_def,
-         vyperTypeSystemTheory.subscript_vtype_def, AllCaseEqs()]) >>
+    (irule bodyFullIntCallReturnLayoutTheory.expr_body_pre_mods_memory_bytes >>
+     goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ _ _`)) >> simp[]) >>
   `is_word_type (expr_type e2)` by
     (Cases_on `expr_type e2` >> gvs[vyperTypeSystemTheory.is_int_type_def] >>
      rename1 `is_word_type (BaseT ibt)` >> Cases_on `ibt` >>
@@ -236,78 +227,97 @@ Proof
   qpat_x_assum `key = IntV i` SUBST_ALL_TAC >>
   qpat_x_assum `bvv = LocatedValue bt p` SUBST_ALL_TAC >>
   qpat_x_assum `loc = LocMemory` SUBST_ALL_TAC >>
-  PURE_REWRITE_TAC [LET_THM] >>
-  Cases_on `bd` >-
-    (`~base_from_pop e1` by fs[] >>
-     drule_all_then (map_every strip_assume_tac o CONJUNCTS) subscript_live_local_index_view >>
-     `etv' = etv` by fs[] >> qpat_x_assum `etv' = etv` SUBST_ALL_TAC >>
-     `?kvs. v = ArrayV (SArrayV kvs)` by
-       (irule typedArrayLoopValuesTheory.value_has_type_sarray_cases >>
-        goal_assum (drule_at Any)) >>
-     qpat_x_assum `v = ArrayV (SArrayV kvs)` SUBST_ALL_TAC >>
-     `n < dimword (:256)` by
-       (drule targetSubscriptStorageTheory.target_storage_array_type_bound >>
-        simp[vyperASTTheory.bound_length_def]) >>
-     `type_memory_size (ArrayTV etv (Fixed n)) = n * type_memory_size etv` by
-       simp[valueEncodingTheory.type_memory_size_def] >>
-     `local_region cenv fin.scopes it id (w2n B) sz` by
-       fs[loweringStateRelDefsTheory.local_region_def,
-          vyperPlaceTypingTheory.runtime_place_typed_memory] >>
-     `stmt_state_rel H0 ctx func cenv cx fin it` by metis_tac[expr_post_state] >>
-     `w2n B + sz <= it.vs_alloca_next` by
-       (drule_all bodyMemoryDefsTheory.body_local_region_frontier >> simp[]) >>
-     `w2n a + n * type_memory_size etv <= it.vs_alloca_next` by decide_tac >>
-     `place_ptr_rel cenv cx it (PlaceR (MemoryPlace id path)) a (SOME LocMemory)
-          (Type (ArrayT et (Fixed n)))` by metis_tac[] >>
-     `vv_at cenv cx (ArrayT et (Fixed n)) sa st2 fin (PlaceR (MemoryPlace id path))
-        (LocatedValue bt (mk_ptr p.ptr_operand LocMemory)) it` by
-       (simp[vv_at_def, mk_ptr_def, val_footprint_def] >>
-        disj2_tac >> disj1_tac >> qexistsl [`id`,`w2n B`,`sz`] >>
-        simp[local_val_at_def, local_place_at_def, local_path_at_def] >>
-        `w2n B + k - w2n B = k` by decide_tac >> simp[] >>
-        drule_all_then strip_assume_tac
-          bodyFullSubscriptLocalCutOriginTheory.subscript_local_cut_returned_paths >>
-        `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
-        drule_all_then strip_assume_tac abiEncodeArgsSimTheory.abi_args_local_type_coherent >>
-        `local_ptrs_rel func cenv es.scopes s0` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
-        drule_all_then strip_assume_tac nameLoweringPropsTheory.local_ptrs_rel_value >>
-        `w2n B + sz < dimword (:256)` by
-          metis_tac[stmt_state_rel_region_lt] >>
-        qpat_assum `place_ptr_rel _ _ _ _ _ _ (Type (ArrayT et (Fixed n)))`
-          (mp_tac o REWRITE_RULE [place_ptr_rel_def]) >>
-        simp[] >> strip_tac >> rename1 `mem_path_offset _ path = SOME (j,_)` >>
-        `j + type_memory_size (ArrayTV etv (Fixed n)) <= sz` by
-          (drule mem_path_offset_sound >> strip_tac >> decide_tac) >>
-        `j < dimword (:256) /\ w2n B + j < dimword (:256)` by decide_tac >>
-        `w2n (B + n2w j) = w2n B + j` by simp[wordsTheory.w2n_add_2, wordsTheory.w2n_n2w] >>
-        `j = k` by
-          (qpat_assum `a = B + n2w j` (fn th =>
-             qpat_assum `w2n a = w2n B + k` (mp_tac o REWRITE_RULE [th])) >> simp[]) >>
-        simp[] >> qexists `path` >> simp[]) >>
-     `type_memory_size etv <> 0 ==>
-        ?b sz. op_prov Gi p.ptr_operand = SOME (b,sz) /\ b <= w2n a /\
-               w2n a + n * type_memory_size etv <= b + sz` by
-       (strip_tac >>
-        `n <> 0` by
-          (Cases_on `n` >> simp[] >>
-           qpat_x_assum `evaluate_type _ (ArrayT et (Fixed 0)) = SOME _` mp_tac >>
-           simp[Once vyperValueTheory.evaluate_type_def]) >>
-        `ptr_mem_ok cx (ArrayT et (Fixed n)) (ArrayV (SArrayV kvs)) p.ptr_operand Gi tni it` by
-          fs[ptr_vv_ok_def] >>
-        `val_footprint (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) <> 0` by
-          simp[val_footprint_def] >>
-        drule_all_then strip_assume_tac bodyPtrBopHashFootprintTheory.ptr_mem_ok_bounds >>
-        qpat_x_assum `op_prov Gi _ = op_prov G1 _` kall_tac >>
-        simp[ptrDisciplineTheory.op_prov_def] >>
-        fs[val_store_size_def] >> decide_tac) >>
-     qpat_assum `type_memory_bytes cenv et = _` (fn sz_th =>
-       qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
-         (assume_tac o SRULE [vv_operand_def, word_scale_def, elem_size_in_location_def,
-                              is_slot_addressed_def, sz_th])) >>
-     BETA_TAC >> irule subscript_fixed_memory_select_full >>
-     simp[IgnAsm `i = _`] >>
-     goal_assum (drule_at (Pat `compile_array_subscript _ _ _ _ _ _ _ _ _ = _`)) >>
-     qexistsl [`iw`,`bt`] >> simp[IgnAsm `op_prov Gi _ = op_prov G1 _`]) >>
+  irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
+  qexists `[(NONE,cx_tops cx)]` >>
+  once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  Cases_on `bd` >- suspend "fixed" >> suspend "dynamic"
+QED
+
+Resume subscript_nocopy_memory_place_select_full[fixed]:
+  `~base_from_pop e1` by fs[] >>
+  drule_all_then (map_every strip_assume_tac o CONJUNCTS) subscript_live_local_index_view >>
+  `etv' = etv` by fs[] >> qpat_x_assum `etv' = etv` SUBST_ALL_TAC >>
+  `?kvs. v = ArrayV (SArrayV kvs)` by
+    (irule typedArrayLoopValuesTheory.value_has_type_sarray_cases >>
+     goal_assum (drule_at Any)) >>
+  qpat_x_assum `v = ArrayV (SArrayV kvs)` SUBST_ALL_TAC >>
+  `n < dimword (:256)` by
+    (drule targetSubscriptStorageTheory.target_storage_array_type_bound >>
+     simp[vyperASTTheory.bound_length_def]) >>
+  `type_memory_size (ArrayTV etv (Fixed n)) = n * type_memory_size etv` by
+    simp[valueEncodingTheory.type_memory_size_def] >>
+  `local_region cenv fin.scopes it id (w2n B) sz` by
+    fs[loweringStateRelDefsTheory.local_region_def,
+       vyperPlaceTypingTheory.runtime_place_typed_memory] >>
+  `stmt_state_rel H0 ctx func cenv cx fin it` by metis_tac[expr_post_state] >>
+  `w2n B + sz <= it.vs_alloca_next` by
+    (drule_all bodyMemoryDefsTheory.body_local_region_frontier >> simp[]) >>
+  `w2n a + n * type_memory_size etv <= it.vs_alloca_next` by decide_tac >>
+  `place_ptr_rel cenv cx it (PlaceR (MemoryPlace id path)) a (SOME LocMemory)
+       (Type (ArrayT et (Fixed n)))` by metis_tac[] >>
+  `vv_at cenv cx (ArrayT et (Fixed n)) sa st2 fin (PlaceR (MemoryPlace id path))
+     (LocatedValue bt (mk_ptr p.ptr_operand LocMemory)) it` by
+    (simp[vv_at_def, mk_ptr_def, val_footprint_def] >>
+     disj2_tac >> disj1_tac >> qexistsl [`id`,`w2n B`,`sz`] >>
+     simp[local_val_at_def, local_place_at_def, local_path_at_def] >>
+     `w2n B + k - w2n B = k` by decide_tac >> simp[] >>
+     `w2n B + sz < dimword (:256)` by metis_tac[stmt_state_rel_region_lt] >>
+     qpat_assum `place_ptr_rel _ _ _ _ _ _ (Type (ArrayT et (Fixed n)))`
+       (mp_tac o REWRITE_RULE [place_ptr_rel_def]) >>
+     simp[] >> strip_tac >> rename1 `mem_path_offset _ path = SOME (j,_)` >>
+     `?entry. lookup_scopes id fin.scopes = SOME entry` by
+       fs[vyperPlaceTypingTheory.runtime_place_typed_memory] >>
+     rename1 `evaluate_type (get_tenv cx) root_ty = SOME rt` >>
+     `rt = entry.type` by
+       (`evaluate_type (get_tenv cx) root_ty = SOME entry.type` by
+          (irule tuplePlaceLinkedSourceTheory.tuple_place_linked_entry_type >>
+           goal_assum (drule_at (Pat `cenv.ce_var_type id = SOME _`)) >>
+           goal_assum (drule_at (Pat `lookup_scopes id fin.scopes = SOME _`)) >>
+           qexistsl [`env`,`mods`] >> simp[]) >> fs[]) >>
+     `type_memory_size entry.type <= sz` by
+       (`local_ptrs_rel func cenv fin.scopes it` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+        drule_all_then strip_assume_tac nameLoweringPropsTheory.local_ptrs_rel_value >> simp[]) >>
+     `j + type_memory_size (ArrayTV etv (Fixed n)) <= sz` by
+       (qpat_x_assum `rt = entry.type` SUBST_ALL_TAC >>
+        drule mem_path_offset_sound >> strip_tac >>
+        fs[valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
+     `j < dimword (:256) /\ w2n B + j < dimword (:256)` by decide_tac >>
+     `w2n (B + n2w j) = w2n B + j` by simp[wordsTheory.w2n_add_2, wordsTheory.w2n_n2w] >>
+     `j = k` by
+       (qpat_assum `a = B + n2w j` (fn th =>
+          qpat_assum `w2n a = w2n B + k` (mp_tac o REWRITE_RULE [th])) >> simp[]) >>
+     qpat_assum `j = k` (fn eq =>
+       qpat_assum `mem_path_offset _ path = SOME (j,_)`
+         (assume_tac o REWRITE_RULE [eq])) >>
+     qpat_x_assum `rt = entry.type` SUBST_ALL_TAC >>
+     simp[IgnAsm `j = k`] >> qexists `path` >> simp[IgnAsm `j = k`]) >>
+  `type_memory_size etv <> 0 ==>
+     ?b sz. op_prov Gi p.ptr_operand = SOME (b,sz) /\ b <= w2n a /\
+            w2n a + n * type_memory_size etv <= b + sz` by
+    (strip_tac >>
+     `n <> 0` by
+       (Cases_on `n` >> simp[] >>
+        qpat_x_assum `evaluate_type _ (ArrayT et (Fixed 0)) = SOME _` mp_tac >>
+        simp[Once vyperValueTheory.evaluate_type_def]) >>
+     `ptr_mem_ok cx (ArrayT et (Fixed n)) (ArrayV (SArrayV kvs)) p.ptr_operand Gi tni it` by
+       fs[ptr_vv_ok_def] >>
+     `val_footprint (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) <> 0` by
+       simp[val_footprint_def] >>
+     drule_all_then strip_assume_tac bodyPtrBopHashFootprintTheory.ptr_mem_ok_bounds >>
+     qpat_x_assum `op_prov Gi _ = op_prov G1 _` kall_tac >>
+     simp[ptrDisciplineTheory.op_prov_def] >>
+     fs[val_store_size_def] >> decide_tac) >>
+  qpat_assum `type_memory_bytes cenv et = _` (fn sz_th =>
+    qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
+      (assume_tac o SRULE [vv_operand_def, word_scale_def, elem_size_in_location_def,
+                           is_slot_addressed_def, sz_th])) >>
+  BETA_TAC >> irule subscript_fixed_memory_select_full >>
+  simp[IgnAsm `i = _`] >>
+  goal_assum (drule_at (Pat `compile_array_subscript _ _ _ _ _ _ _ _ _ = _`)) >>
+  qexistsl [`iw`,`bt`] >> simp[IgnAsm `op_prov Gi _ = op_prov G1 _`]
+QED
+
+Resume subscript_nocopy_memory_place_select_full[dynamic]:
   `?a vs x b sz.
      read_result cx (PlaceR (MemoryPlace id path)) fin = (INL (ArrayV (DynArrayV vs)),fin) /\
      runtime_place_typed cx fin (MemoryPlace id path) (ArrayTV etv (Dynamic n)) /\
@@ -322,7 +332,8 @@ Proof
      w2n a + 32 + n * type_memory_size etv < dimword (:256) /\
      op_taint tni p.ptr_operand = {} /\ mem_word_taint tni.t_mem (w2n a) = {}` by
     (Cases_on `base_from_pop e1` >-
-       (`expr_body_pre cenv cx env (Subscript et e1 e2) (es with gas_obs := gs1)` by simp[] >>
+       (`expr_body_pre_mods mods cenv cx env (Subscript et e1 e2) (es with gas_obs := gs1)` by
+          simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
         `vv_post H0 ctx func cenv cx e1 (es with gas_obs := gs1) sa sm s0 mid
            (PlaceR (MemoryPlace id path)) (LocatedValue bt p) s` by
           (qpat_assum `vv_post H0 _ _ _ _ _ es _ _ _ _ _ _ _` mp_tac >>
@@ -343,7 +354,7 @@ Proof
      qpat_x_assum `!cap. Dynamic n = Dynamic cap ==> _` (qspec_then `n` mp_tac) >>
      simp[] >> strip_tac >> qexistsl [`vs`,`x`,`b`,`n'`] >>
      gvs[valueEncodingTheory.type_memory_size_def, IgnAsm `op_prov Gi _ = op_prov G1 _`]) >>
-  qpat_assum `runtime_place_typed _ _ _ _`
+  qpat_assum `runtime_place_typed cx fin _ _`
     (strip_assume_tac o REWRITE_RULE [vyperPlaceTypingTheory.runtime_place_typed_memory]) >>
   `read_memory_path entry path = INL (ArrayV (DynArrayV vs))` by
     (qpat_x_assum `read_result cx (PlaceR (MemoryPlace id path)) fin = _` mp_tac >>
@@ -359,7 +370,8 @@ Proof
        (strip_assume_tac o REWRITE_RULE [place_ptr_rel_def]) >>
      rename [`FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var root) rs)`,
              `lookup_var root it = SOME B`, `a = B + n2w k`,
-             `mem_path_offset rt path = SOME (k,_)`] >>
+             `mem_path_offset rt path = SOME (k,_)`,
+             `evaluate_type (get_tenv cx) root_ty = SOME rt`] >>
      `local_region cenv fin.scopes it id (w2n B) rs` by
        (simp[loweringStateRelDefsTheory.local_region_def] >> metis_tac[]) >>
      `w2n B + rs <= it.vs_alloca_next` by
@@ -369,22 +381,19 @@ Proof
        metis_tac[stmt_state_rel_local_ptrs_alloca] >>
      `type_memory_size entry.type <= rs` by
        (drule_all_then strip_assume_tac nameLoweringPropsTheory.local_ptrs_rel_value >> simp[]) >>
-     `rt = entry.type` by
-       ((drule_all_then (map_every strip_assume_tac o CONJUNCTS)
-          bodyFullSubscriptLocalCutOriginTheory.subscript_local_cut_returned_paths >>
-        `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
-        drule_all_then strip_assume_tac abiEncodeArgsSimTheory.abi_args_local_type_coherent >>
-        qpat_assum `typed_scope_transition es fin`
-          (strip_assume_tac o REWRITE_RULE [vyperTypeEvalProofsTheory.typed_scope_transition_def]) >>
-        drule_all_then strip_assume_tac vyperPlaceResultTypingTheory.scope_pop_trace_lookup >>
-        drule_then strip_assume_tac vyperPlaceResultTypingTheory.entry_pop_trace_metadata >> fs[] >> (gvs[expr_body_pre_def, bodyFullSubscriptLocalCutOriginTheory.subscript_local_cut_returned_paths, abiEncodeArgsSimTheory.abi_args_local_type_coherent, vyperPlaceResultTypingTheory.scope_pop_trace_lookup, vyperPlaceResultTypingTheory.entry_pop_trace_metadata]))) >>
+     `evaluate_type (get_tenv cx) root_ty = SOME entry.type` by
+       (irule tuplePlaceLinkedSourceTheory.tuple_place_linked_entry_type >>
+        goal_assum (drule_at (Pat `cenv.ce_var_type id = SOME _`)) >>
+        goal_assum (drule_at (Pat `lookup_scopes id fin.scopes = SOME _`)) >>
+        qexistsl [`env`,`mods`] >> simp[]) >>
+     `rt = entry.type` by metis_tac[optionTheory.SOME_11] >>
      `k + type_memory_size (ArrayTV etv (Dynamic n)) <= rs` by
-       (drule mem_path_offset_sound >> strip_tac >>
-        `tv = ArrayTV etv (Dynamic n)` by
+       (qpat_x_assum `rt = entry.type` SUBST_ALL_TAC >>
+        drule mem_path_offset_sound >> strip_tac >>
+        `tv' = ArrayTV etv (Dynamic n)` by
           metis_tac[optionTheory.SOME_11] >>
-        qpat_x_assum `tv = ArrayTV etv (Dynamic n)` SUBST_ALL_TAC >>
-        qpat_x_assum `rt = entry.type` SUBST_ALL_TAC >>
-        decide_tac) >>
+        qpat_x_assum `tv' = ArrayTV etv (Dynamic n)` SUBST_ALL_TAC >>
+        fs[valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
      `k < dimword (:256) /\ w2n B + k < dimword (:256)` by decide_tac >>
      `w2n a = w2n B + k` by simp[wordsTheory.w2n_add_2, wordsTheory.w2n_n2w] >>
      fs[valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
@@ -410,7 +419,7 @@ Proof
   goal_assum (drule_at (Pat `bind _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `place_ptr_rel _ _ _ _ _ _ _`)) >>
   simp[IgnAsm `i = _`] >>
-  goal_assum (drule_at (Pat `expr_body_pre _ _ _ (Subscript _ _ _) _`)) >>
+  goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ (Subscript _ _ _) _`)) >>
   qpat_x_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 Gi tni` kall_tac >>
   goal_assum (drule_at (Pat `ghost_kept_at _ _ es _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `ghost_kept_at _ _ mid _ _ _ _ _ _`)) >>
@@ -424,3 +433,5 @@ Proof
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
   simp[IgnAsm `i = _`]
 QED
+
+Finalise subscript_nocopy_memory_place_select_full

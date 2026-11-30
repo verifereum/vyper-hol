@@ -1,6 +1,6 @@
 (* The head field's full endpoint is after its store, where the tail starts. *)
 Theory s1PrefixStructLitFieldOutcome
-Ancestors
+Ancestors exprSimHypsDefs[qualified,ignore_grammar]
   bodyFullStructLit bodyFullPreds bodySimFull gasOutcomeFull gasContext
   exprSimDefs exprSimFullBundleProps bodyPtrMakeArrayEmission bodyMemoryDefs
   loweringPosts compileEnv exprLoweringProps gasShadowCompile fragExec
@@ -71,11 +71,26 @@ Theorem structlit_single_field_store_outcome:
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
   strip_tac >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  `ce.ce_module = NONE` by
+    metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,cx_tops cx)]` by
+    metis_tac[contractInvContextPropsTheory.contract_inv_singleton_source_modules] >>
+  `immutable_section_layout_mods [(NONE,cx_tops cx)] ce` by
+    metis_tac[bodyInvSplitTheory.contract_inv_immutable_section_layout] >>
+  `!st. expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env st <=>
+        expr_sim_inv ce cx env st` by
+    simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
   irule gas_outcome_full_post_mono >>
-  irule_at Any (structlit_fields_bundled_full |> INST_TYPE [alpha |-> ``:256``] |>
-    Q.SPEC `inv'` |> UNDISCH |>
-    Q.SPECL [`[(fname,e)]`, `[fty]`, `[ftv]`] |>
-    SIMP_RULE (srw_ss()) [LIST_REL_CONS1, type_memory_size_list_sum]) >>
+  qpat_assum `ce.ce_modules = [(NONE,cx_tops cx)]` (fn modules =>
+    irule_at Any (structlit_fields_bundled_full |> INST_TYPE [alpha |-> ``:256``] |>
+      Q.INST [`tops` |-> `cx_tops cx`, `mods` |-> `[(NONE,cx_tops cx)]`, `exps` |-> `[]`] |>
+      Q.SPEC `inv'` |> UNDISCH |>
+      Q.SPECL [`[(fname,e)]`, `[fty]`, `[ftv]`] |>
+      SIMP_RULE (srw_ss()) [LIST_REL_CONS1, type_memory_size_list_sum, modules,
+        GSYM gas_outcome_full_singleton_def])) >>
   qpat_x_assum `inv' = _` kall_tac >>
   qpat_assum `compile_struct_lit _ ce _ _ _ _ _ = _` (irule_at Any) >>
   qpat_assum `compile_struct_lit _ _ _ [(fname,gas_shadow_expr e)]
@@ -85,5 +100,15 @@ Proof
   qpat_assum `ALOOKUP _ _ = SOME (_,_)` (irule_at Any) >>
   qpat_assum `evaluate_type _ _ = SOME _` (irule_at Any) >>
   qexistsl_tac [`cells`, `Hbase`] >>
-  simp[] >> rpt strip_tac >> gvs[] >> metis_tac[]
+  simp[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def,
+       bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  rpt strip_tac >> gvs[]
+  >~ [`expr_body_pre_mods _ _ _ _ _ _`] >-
+   (irule exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+    (conj_tac >- (qexists_tac `ctx` >> simp[])) >>
+    rename1 `expr_body_pre ce cx env e st` >>
+    qpat_assum `!s. expr_sim_inv ce cx env s ==> _` (qspec_then `st` mp_tac) >> simp[])
+  >~ [`dalloca_fmp_headroom inst s`] >-
+   (qpat_assum `!fn inst s. frag_reachable _ _ _ fn inst s ==> _` drule >> simp[]) >>
+  qpat_assum `inv' _ _ _ _ _ _ (cells ++ added) _` (irule_at Any)
 QED

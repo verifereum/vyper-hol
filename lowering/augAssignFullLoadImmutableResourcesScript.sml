@@ -2,6 +2,8 @@
 Theory augAssignFullLoadImmutableResources
 Ancestors
   augAssignFullImmutableCertificate
+  augAssignFullImmutableSetup augAssignLinkedImmutableEntry
+  augAssignLinkedLoadResources augAssignFullLinkedEntry targetPlaceSim
   bodyImmutableAugAssignFacts bodyFullToplevelCtorSourceLayout
   bodyFullToplevelCtorSourceFrame bodyPtrDefs stateRelProj
   assignTuplePtrLoadStep exprSimHypsDefs stmtSimAugAssignPlace
@@ -21,10 +23,13 @@ val load_steps = LIST_CONJ (List.filter (fn th =>
   end) (CONJUNCTS step_inst_base_opcode_eqs));
 
 Theorem augassign_immutable_load_resources:
-  body_inv tops ctx cenv cx /\ cx.in_deploy /\
-  expr_sim_inv cenv cx env es /\
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\ cx.in_deploy /\
+  expr_sim_inv_mods mods cenv cx env es /\
   call_evaluation_safe cx [] /\
-  supported_immutable_type tops (src,id) = SOME ity /\
+  ALOOKUP mods src = SOME ts /\
+  supported_immutable_type ts (NONE,id) = SOME ity /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)) /\
   type_stmt env ret_ty
     (AugAssign ty (TopLevelNameTarget (src,id)) bop e) = SOME env' /\
   stmt_exprs_ok cenv
@@ -35,7 +40,7 @@ Theorem augassign_immutable_load_resources:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s)
   ==>
   ?off tv cur.
-    src = cenv.ce_module /\ cenv.ce_is_ctor /\ ty = ity /\
+    cenv.ce_is_ctor /\ ty = ity /\
     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
     cenv.ce_module_var_type (src,id) = SOME ty /\
     is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
@@ -54,33 +59,32 @@ Theorem augassign_immutable_load_resources:
       (mk_inst iid MLOAD [Lit (n2w off)] [out]) s)
 Proof
   strip_tac >>
-  drule_all immutable_augassign_metadata >> strip_tac >>
-  drule_all immutable_augassign_entry >> strip_tac >>
-  drule_all augassign_immutable_synthetic_pre >> strip_tac >>
-  drule_all immutable_augassign_source_prefix >> strip_tac >>
-  drule_all toplevel_ctor_source_layout >> strip_tac >>
-  qpat_x_assum `ty' = ty` SUBST_ALL_TAC >>
-  `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-     val_in_memory tv v off mem` by
-    metis_tac[toplevel_ctor_source_frame] >>
+  drule_all_then strip_assume_tac augassign_immutable_place_mods >>
+  drule_then assume_tac (cj 1 aug_place_typing) >>
+  `ty = ity` by gvs[type_place_target_TopLevelNameTarget] >>
+  qpat_x_assum `ty = ity` SUBST_ALL_TAC >>
+  drule_all_then strip_assume_tac aug_place_typing_word_mods >>
+  drule_all augassign_linked_immutable_value >>
+  disch_then (qx_choosel_then [`owner`,`imms`,`tv`,`v`] strip_assume_tac) >>
+  `immutable_root cx (TopLevelNameTarget (src,id))` by
+    (simp[immutable_root_def, target_root_def] >> metis_tac[]) >>
+  `(IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
+    IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)))` by simp[] >>
+  drule_all_then strip_assume_tac augassign_linked_immutable_root >>
+  drule_all_then strip_assume_tac immutable_augassign_source_prefix >>
+  drule_all_then strip_assume_tac augassign_immutable_root_frame_mods >>
   `type_memory_size tv = 32` by metis_tac[word_tv_memory_size] >>
-  drule_all robust_typed_word_clean >> strip_tac >>
-  qexistsl_tac [`off`, `tv`, `v`] >>
-  suspend "finish"
-QED
-
-Resume augassign_immutable_load_resources[finish]:
-  `off + 32 < dimword (:256)` by metis_tac[] >>
+  drule_all_then strip_assume_tac robust_typed_word_clean >>
+  `lo <= s.vs_alloca_next /\ allocas_from lo s` by fs[ghost_inv_at_def] >>
+  `s.vs_alloca_next < dimword (:256)` by
+    metis_tac[stmt_state_rel_alloca_room, alloca_room_next_lt] >>
+  `off + 32 <= lo /\ off + 32 <= s.vs_alloca_next` by decide_tac >>
   `off < dimword (:256)` by decide_tac >>
   `mload off s = typed_val_to_w256 tv v` by
-    (qpat_x_assum `!m. _ ==> mem_word_at _ _ = _`
-       (qspec_then `s.vs_memory` mp_tac) >>
-     simp[mem_agree_outside_def, mem_word_at_eq_mload]) >>
-  `lo <= s.vs_alloca_next /\ allocas_from lo s` by
-    fs[ghost_inv_at_def] >>
-  `off + 32 <= lo /\ off + 32 <= s.vs_alloca_next` by decide_tac >>
-  qpat_x_assum `off = compute_immutables_len _ _` kall_tac >>
-  qpat_x_assum `tops = _ ++ _` kall_tac >>
+    (qpat_assum `!m. _ ==> mem_word_at _ _ = _`
+      (qspec_then `s.vs_memory` mp_tac) >>
+     simp_tac bool_ss [mem_agree_outside_def, mem_word_at_eq_mload]) >>
+  qexistsl_tac [`off`, `tv`, `v`] >>
   simp[eval_operand_def, op_taint_def, w2n_n2w] >> rpt gen_tac >>
   simp[ptr_inst_ok_def, mk_inst_def] >>
   conj_tac
@@ -91,8 +95,6 @@ Resume augassign_immutable_load_resources[finish]:
   simp[step_inst_non_invoke, load_steps, mk_inst_def, exec_read1_def,
        eval_operand_def, update_var_def, AllCaseEqs()]
 QED
-
-Finalise augassign_immutable_load_resources
 
 Theorem augassign_immutable_path_load_resources:
   body_inv tops ctx cenv cx /\ expr_sim_inv cenv cx env es /\

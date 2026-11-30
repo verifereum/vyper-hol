@@ -224,9 +224,19 @@ Resume ifexp_widen_copy_endpoint_posts[state]:
   conj_tac >- (rpt strip_tac >>
     qpat_x_assum `local_ptrs_reserved ce sn` mp_tac >>
     simp[local_ptrs_reserved_def] >> metis_tac[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `ce.ce_is_ctor ==> _` drule >>
-  disch_then drule >> strip_tac >>
+  disch_tac >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `regions_disjoint off (type_memory_size tv') (w2n dw) N` by
+    (`immutable_alloca_sep func (ce with ce_module := src') cx ee s` by
+       (fs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >>
+        Cases_on `src' = ce.ce_module` >>
+        gvs[compileEnvTheory.compile_env_component_equality] >> metis_tac[]) >>
+     qpat_x_assum `immutable_alloca_sep _ _ _ _ _`
+       (mp_tac o CONJUNCT2 o REWRITE_RULE [immutable_alloca_sep_def]) >>
+     simp[] >> disch_then (drule_all_then strip_assume_tac) >>
+     qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> regions_disjoint _ _ b sz`
+       (qspecl_then [`inst`, `w2n (dw:bytes32)`, `N`] mp_tac) >>
+     simp[]) >>
   irule mem_bytes_at_mcopy_disjoint >> gvs[regions_disjoint_def] >> decide_tac
 QED
 

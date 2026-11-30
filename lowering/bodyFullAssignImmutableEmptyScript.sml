@@ -1,7 +1,7 @@
 Theory bodyFullAssignImmutableEmpty
 Ancestors
   vfmBuffer[qualified,ignore_grammar]
-  ctorDeployDeadSection immSectionDead valueEncodingDefs valueEncodingProps
+  ctorDeployDeadSection immSectionDead gasContext valueEncodingDefs valueEncodingProps
   valueEncodingProofs abiEncoderMemory cv_std byte words divides arithmetic list
   ptrDiscipline context emitHelper fragExec
   venomState venomInst venomExecSemantics loweringStateRelDefs
@@ -9,12 +9,14 @@ Ancestors
   bodyFullMemoryFrames bodyPtrBytestringBuiltinsWindowGhost vyperPlaceFrames
   stmtSimAugAssignPlaceMemory vyperPlaceWriteSoundness
   immutableAssignEmpty immutableDeployAssignRestore immutableDeployAssignMemoryFrame
-  immutableCtorWordStoreGhost[qualified,ignore_grammar]
   exprSimProps alist compileEnv exprLoweringProps
   bodySim bodyInvCodeProps bodyStorageMetadata immutableRelation
   ctorDeployDeadSectionFrame compileVyper venomMemProps stateRelProj
   bodyPtrDefs stmtSimDefs vyperState vyperTyping vyperTypeEnv vyperTypeValues
   exprSimHypsDefs vyperContext finite_map
+  bodyInvSplit[qualified] bodyGhostWindowPrefix placeMemoryProtectedFrame
+  bodyFullShadowBodyInv immutableRegionDeadProps
+  immutableRegionTypingProps[qualified] immutableRootLinkedPost[qualified]
 
 
 Theorem num_of_bytes_mono[local]:
@@ -25,7 +27,7 @@ Proof
   rpt strip_tac >> res_tac >> decide_tac
 QED
 
-Theorem mem_word_at_bytewise_mono[local]:
+Theorem mem_word_at_bytewise_mono:
   LIST_REL (\x y. w2n x <= w2n y) (mem_bytes_at a 32 sec') (mem_bytes_at a 32 sec) ==>
   w2n (mem_word_at a sec') <= w2n (mem_word_at a sec)
 Proof
@@ -43,7 +45,7 @@ Proof
 QED
 
 (* Decreasing length words can only make more bytes dead. *)
-Theorem mem_dead_bytes_lengths_decrease[local]:
+Theorem mem_dead_bytes_lengths_decrease:
   (!sec off tv i. mem_dead_bytes sec off tv i ==>
     !sec'. (!a. w2n (mem_word_at a sec') <= w2n (mem_word_at a sec)) ==>
       mem_dead_bytes sec' off tv i) /\
@@ -110,8 +112,9 @@ QED
 Theorem immutable_empty_store_ghost:
   ghost_inv_at D lo d ce cx es G tn s /\
   dead_lo_ok H D lo ce cx /\ ce.ce_is_ctor /\
-  body_inv tops ctx ce cx /\
-  expr_sim_inv ce cx env es /\ stmt_state_rel H ctx func ce cx es s /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+  expr_sim_inv_mods mods ce cx env es /\ stmt_state_rel H ctx func ce cx es s /\
   local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x) /\
@@ -130,32 +133,91 @@ Theorem immutable_empty_store_ghost:
   ghost_inv_at D lo d ce cx ee Gf tf q
 Proof
   strip_tac >>
-  mp_tac (Q.INST [`word` |-> `0w`]
-    immutableCtorWordStoreGhostTheory.immutable_ctor_word_store_ghost) >>
-  impl_tac >-
-    (simp[] >> rpt strip_tac >>
-     irule imm_section_dead_mstore_zero >>
-     `i IN tn.t_mem` by
-       (qpat_assum `tf.t_mem SUBSET tn.t_mem`
-          (drule_then ACCEPT_TAC o REWRITE_RULE [SUBSET_DEF])) >>
-     qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-     qpat_assum `!i. i < lo /\ i IN tn.t_mem ==> _`
-       (qspec_then `i` mp_tac) >> simp[]) >>
-  simp[]
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
+  `bodyInvSplit$immutable_decl_sep_mods ce cx es.scopes
+      s.vs_vars s.vs_allocas s.vs_alloca_next` by
+    (rw[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
+     `immutable_alloca_sep func (ce with ce_module := src) cx es s` by
+       (irule stmt_state_rel_immutable_alloca_sep_source >>
+        simp[] >> qexistsl [`H`,`ctx`] >> simp[]) >>
+     fs[immutable_alloca_sep_def]) >>
+  `dead_lo_ok_mods H D lo ce cx` by fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  `!name b len. local_region ce es.scopes s name b len ==>
+     mem_bytes_at b len q.vs_memory = mem_bytes_at b len s.vs_memory` by
+    (rpt strip_tac >> Cases_on `len = 0` >- simp[mem_bytes_at_def] >>
+     `0 < len` by decide_tac >>
+     drule_all_then assume_tac body_full_local_region_lower_bound_mods >>
+     simp[] >> irule mstore_mem_bytes_at_disjoint >> decide_tac) >>
+  `q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
+   q.vs_call_ctx = s.vs_call_ctx /\ q.vs_allocas = s.vs_allocas /\
+   q.vs_alloca_next = s.vs_alloca_next` by
+    (qpat_assum `_ with <|vs_vars := _; vs_memory := _; vs_immutables := _;
+        vs_prev_bb := _; vs_current_bb := _; vs_inst_idx := _|> = _` mp_tac >>
+     simp[venom_state_component_equality]) >>
+  qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  `stor_taint_ok_at D tf q` by
+    (`!im. D.d_imm im = UNIV` by fs[dead_lo_ok_def] >>
+     fs[stor_taint_ok_at_def]) >>
+  (* Every header word in the linked prefix can only decrease. *)
+  `!a. w2n (mem_word_at a (mem_bytes_at 0 lo q.vs_memory)) <=
+       w2n (mem_word_at a (mem_bytes_at 0 lo s.vs_memory))` by
+    (simp[] >> gen_tac >> irule mem_word_at_bytewise_mono >>
+     simp[LIST_REL_EL_EQN] >> qx_gen_tac `j` >> strip_tac >>
+     `!m. EL j (mem_bytes_at a 32 (mem_bytes_at 0 lo m)) =
+       if a+j < lo then EL (a+j) (mem_bytes_at 0 lo m) else 0w` by
+       metis_tac[EL_mem_bytes_at, LENGTH_mem_bytes_at] >>
+     Cases_on `a+j < lo` >> asm_rewrite_tac[] >> simp[] >>
+     `!m. EL (a+j) (mem_bytes_at 0 lo m) = EL 0 (mem_bytes_at (a+j) 1 m)` by
+       simp[EL_mem_bytes_at] >>
+     asm_rewrite_tac[] >>
+     Cases_on `off <= a+j /\ a+j < off+32`
+     >- (`a+j-off+1 <= 32` by decide_tac >>
+         drule abi_encoder_zero_subwindow >>
+         disch_then (qspecl_then [`s`, `off`] mp_tac) >>
+         `off+(a+j-off) = a+j` by decide_tac >>
+         `REPLICATE 1 (0w:byte) = [0w]` by EVAL_TAC >>
+         simp[w2n_n2w]) >>
+     `a+j+1 <= off \/ off+32 <= a+j` by decide_tac >>
+     simp[mstore_mem_bytes_at_disjoint]) >>
+  `!i. i < lo /\ i IN tf.t_mem ==>
+       imm_section_dead_mods ce (mem_bytes_at 0 lo q.vs_memory) i` by
+    (rpt strip_tac >>
+     `i IN tn.t_mem` by metis_tac[SUBSET_DEF] >>
+     `imm_section_dead_mods ce (mem_bytes_at 0 lo s.vs_memory) i` by
+       (first_x_assum irule >> simp[]) >>
+     drule_all_then (fn th =>
+       qpat_assum `imm_section_dead_mods _ _ _`
+         (strip_assume_tac o REWRITE_RULE [th]) >> REWRITE_TAC [th])
+       imm_section_dead_mods_regions >>
+     qexistsl [`src`,`id`,`off'`,`ty`,`tv`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     irule (cj 1 mem_dead_bytes_lengths_decrease) >>
+     qexists `mem_bytes_at 0 lo s.vs_memory` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `allocas_from lo q` by (fs[allocas_from_def] >> first_assum ACCEPT_TAC) >>
+  `lo <= q.vs_alloca_next` by simp[] >>
+  irule ghost_inv_at_local_window_with_dead_prefix >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`G`,`es`,`func`,`s`,`sa`,`tn`] >>
+  conj_tac >- (rpt strip_tac >> fs[]) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (rpt strip_tac >> fs[]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem immutable_empty_path_store_restore:
-  stmt_state_rel H ctx func ce cx es s /\ expr_sim_inv ce cx env es /\
+  contract_inv mods exps ctx ce cx /\
+  stmt_state_rel H ctx func ce cx es s /\ expr_sim_inv_mods mods ce cx env es /\
   local_ptrs_reserved ce sa /\ ce.ce_is_ctor /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME root_ty /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
+  FLOOKUP env.bare_globals (owner,id) = SOME root_ty /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
   evaluate_type (get_tenv cx) root_ty = SOME itv /\
   ALOOKUP es.immutables cx.txn.target = SOME imms /\
-  FLOOKUP (get_source_immutables ce.ce_module imms) id = SOME (itv,iv) /\
+  FLOOKUP (get_source_immutables owner imms) id = SOME (itv,iv) /\
   mem_path_offset itv path = SOME (k,ptv) /\
   assign_subscripts itv iv path (Replace (default_value ptv)) = INL new /\
-  write_place cx (ImmutablePlace ce.ce_module id []) new es = (INL (),ee) /\
+  write_place cx (ImmutablePlace owner id []) new es = (INL (),ee) /\
   has_length_word ty /\ evaluate_type (get_tenv cx) ty = SOME ptv /\
   q.vs_memory = (mstore (off+k) 0w s).vs_memory /\
   (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -165,11 +227,20 @@ Theorem immutable_empty_path_store_restore:
   stmt_state_rel H ctx func ce cx ee q
 Proof
   strip_tac >>
+  `?bytes. bodyInvSplit$immutable_region_mods mods owner id off bytes` by
+    (drule_then (mp_tac o REWRITE_RULE [bodyInvSplitTheory.immutable_section_layout_mods_def])
+       bodyInvSplitTheory.contract_inv_immutable_section_layout >> metis_tac[]) >>
+  drule_all_then strip_assume_tac immutableRegionTypingPropsTheory.immutable_region_mods_type >>
+  `ce.ce_module_var_type (owner,id) = SOME root_ty` by metis_tac[optionTheory.SOME_11] >>
+  `?ts. ALOOKUP ce.ce_modules owner = SOME ts` by metis_tac[contract_inv_cenv_modules] >>
+  `immutables_rel ce cx.txn.target owner ce.ce_is_ctor es s` by
+    (drule_then (strip_assume_tac o REWRITE_RULE [state_rel_def]) stmt_state_rel_state_rel >>
+     first_assum (drule_then ACCEPT_TAC)) >>
   `val_in_memory itv iv off s.vs_memory` by
-    (qpat_assum `stmt_state_rel _ _ _ _ _ es s`
-       (mp_tac o MATCH_MP state_rel_immutables_rel o MATCH_MP stmt_state_rel_state_rel) >>
-     simp[immutables_rel_def] >> metis_tac[]) >>
-  `state_well_typed es` by fs[expr_sim_inv_def] >>
+    (qpat_assum `immutables_rel _ _ owner _ es s`
+       (mp_tac o Q.SPECL [`id`,`itv`,`iv`,`off`] o BETA_RULE o
+        REWRITE_RULE [immutables_rel_def, LET_THM]) >> simp[]) >>
+  `state_well_typed es` by fs[expr_sim_inv_mods_def] >>
   drule_all state_well_typed_immutables_ALOOKUP >> strip_tac >>
   drule_all imms_well_typed_get_source_immutables >> strip_tac >>
   `mem_word_at (off+k) q.vs_memory = 0w` by simp[mstore_mem_word_at_same] >>
@@ -187,8 +258,8 @@ Proof
       mem_bytes_at a n q.vs_memory = mem_bytes_at a n s.vs_memory` by
     (rpt strip_tac >> simp[] >> irule mstore_mem_bytes_at_disjoint >>
      fs[regions_disjoint_def] >> decide_tac) >>
-  irule immutable_store_stmt_state_rel >>
+  irule immutableRootLinkedPostTheory.immutable_root_linked_state >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`env`,`es`,`id`,`off`,`s`,`sa`,`ce.ce_module`,`itv`,`root_ty`,`new`] >>
-  simp[]
+  qexistsl [`env`,`es`,`exps`,`id`,`mods`,`off`,`owner`,`s`,`sa`,`itv`,`root_ty`,`new`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED

@@ -11,7 +11,8 @@ Ancestors
   stmtSimExpr stmtSimProps stmtSimDefs bodyMemoryDefs bodyPtrDefs
   exprSimDefs gasShadow gasShadowState loweringPosts exprLoweringProps
   stmtLowering compileEnv loweringStateRelDefs vyperInterpreter vyperState
-  vyperAST list gasShadowCompileStmtHelpers
+  vyperAST list gasShadowCompileStmtHelpers gasOutcomeInitialDomainMods
+  gasOutcomeExprStmtSourceMods stateRelProj
 
 (* Expr e is e followed by a source-only HashMapRef check: the marks, the
    target path and its endpoint stay the expression's. *)
@@ -34,7 +35,7 @@ Theorem compile_expr_stmt_frag_ok_full:
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[stmt_frag_full_def] >>
   rpt gen_tac >> strip_tac >>
-  irule gas_outcome_full_initial_domain >>
+  irule gas_outcome_full_mods_initial_domain >>
   conj_tac >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   conj_tac >- simp[] >> strip_tac >>
   qpat_x_assum `stmt_env _ _ _ (Expr e) _ = _` mp_tac >>
@@ -61,51 +62,38 @@ Proof
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s0` by
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
-     simp[]) >>
+       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >> simp[]) >>
+  drule_then strip_assume_tac stmt_state_rel_vars_rels >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `vv`,
                            `s0`, `G0`, `tn0`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (fn outcome =>
-    qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
-      qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
-        mp_tac (MATCH_MP gas_outcome_full_return_buf_allocas
-          (LIST_CONJ [outcome,frame,sep]))))) >>
+  disch_then assume_tac >>
+  drule_all_then mp_tac gas_outcome_full_mods_return_buf_allocas >>
   disch_then (irule o MATCH_MP
-    (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_outcome_full_expr_stmt)) >>
+    (REWRITE_RULE [GSYM AND_IMP_INTRO] gas_outcome_full_mods_expr_stmt_post_source)) >>
   rpt conj_tac
   >- (rpt strip_tac >> drule_all expr_stmt_not_hashmap >> simp[])
   >- (rpt strip_tac >> gvs[] >>
-      `storage_vars_rel cenv cx /\ transient_vars_rel cenv cx` by
-        fs[vv_post_def, stmt_state_rel_def, state_rel_def] >>
       `~block_is_terminated sm` by metis_tac[] >>
       `sa.cs_next_var <= sm.cs_next_var` by metis_tac[compile_expr_grows] >>
       `return_buf_frame d cenv sm t` by
-        (qpat_x_assum `return_buf_frame _ _ sa s0` mp_tac >>
-         rpt (pop_assum mp_tac) >> rpt strip_tac >>
-         drule_then irule return_buf_frame_frame >> fs[vv_post_def]) >>
-      fs[vv_post_def, ghost_kept_at_def, stmt_lands_def, cenv_top_ext_refl] >>
+        (drule return_buf_frame_frame >> disch_then irule >> fs[vv_post_def]) >>
       `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
-        (qpat_assum `locals_kept _ _ _ _ _`
-           (strip_assume_tac o REWRITE_RULE [locals_kept_def]) >>
-         first_assum ACCEPT_TAC) >>
+        fs[vv_post_def,locals_kept_def] >>
       `return_buf_sep d cenv ee t` by
         (irule (INST_TYPE [alpha |-> ``:256``] return_buf_sep_locals_kept) >>
          conj_tac >- fs[] >>
          qexistsl_tac [`storage_trace_horizon es.storage_trace`, `ctx`,
-                       `cx`, `es`, `func`, `s0`, `sa`] >> simp[]) >>
-      rpt conj_tac >>
-      FIRST [first_assum ACCEPT_TAC,
-             irule (INST_TYPE [alpha |-> ``:256``] alloca_frame_of_mem_frame) >>
-             rpt conj_tac >>
-             FIRST [first_assum ACCEPT_TAC,
-                    qexistsl_tac [`storage_trace_horizon es.storage_trace`, `ctx`,
-                                  `cx`, `func`] >>
-                    qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-                      (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
-                    simp[]]]) >>
+                       `cx`, `es`, `func`, `s0`, `sa`] >> fs[vv_post_def]) >>
+      `alloca_frame cenv es sa s0 cenv ee t` by
+        (irule (INST_TYPE [alpha |-> ``:256``] alloca_frame_of_mem_frame) >>
+         fs[vv_post_def] >> conj_tac >- first_assum ACCEPT_TAC >>
+         qexistsl_tac [`storage_trace_horizon es.storage_trace`, `ctx`, `cx`, `func`] >>
+         fs[]) >>
+      fs[vv_post_def, ghost_kept_at_def, stmt_lands_def, cenv_top_ext_refl] >>
+      first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >> Cases_on `res` >> fs[expr_exit_def] >>
   rename1 `expr_exit (INR exc) r` >> simp[stmt_exit_ptr_def] >>
   Cases_on `r` >> Cases_on `exc` >> gvs[expr_exit_def, halt_exit_def] >>

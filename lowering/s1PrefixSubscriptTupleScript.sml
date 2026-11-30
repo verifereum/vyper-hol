@@ -8,6 +8,7 @@ Ancestors
   emitHelperProps fragExec
   gasOutcomeFullCompose exprSimDefs exprSimUnwrap compileEnv
   vyperStorageTrace vyperStorageFootprint vyperState sum
+  s1PrefixLinkedBind gasOutcomeFullBindMods exprSimAbiDecodeCompose
 
 Theorem subscript_tuple_vv_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann obj idx es tys.
@@ -63,15 +64,15 @@ Proof
     (res : eval_result + exception) ee (G : string |-> num # num) (tn : taint) t.
     ?v. res = INL v /\ ~t.vs_halted /\ ee.gas_obs = [] /\
     vv_post H ctx func cenv cx obj es sa st1 s0 ee v bvv t` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (eval_expr cx obj) (es,s0,G0,tn0)
      Q (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-       (mp_then Any irule gas_outcome_full_post_source) >>
+    (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+       (mp_then Any irule gas_outcome_full_mods_post_source) >>
      simp[Abbr `Q`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   simp[tuple_source] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ Q _`
-    (mp_then Any irule gas_prefix_full_bind) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ Q _`
+    (mp_then Any irule gas_prefix_full_bind_mods) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_select] >>
   rpt gen_tac >> strip_tac >>
@@ -90,8 +91,11 @@ Proof
     (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
      qpat_assum `mid with gas_obs := [] = mid` (fn th =>
        pure_rewrite_tac[listTheory.APPEND_NIL,th]) >> simp[]) >>
-  `expr_body_pre cenv cx env (Subscript (EL k tys) obj (Literal ity (IntL (&k))))
-      (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env
+     (Subscript (EL k tys) obj (Literal ity (IntL (&k))))
+     (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
+    (simp[abi_decode_pre_mods_gas_obs] >>
+     fs[exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
   drule_all tuple_selected_marked_source >> strip_tac >> gvs[] >>
   irule gas_prefix_full_no_outcome >> simp[storage_trace_frame_select] >>
   rpt gen_tac >> strip_tac >> drule tuple_select_gas_obs >>

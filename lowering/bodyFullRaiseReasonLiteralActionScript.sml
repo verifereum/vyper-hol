@@ -12,23 +12,25 @@ Ancestors
   loweringPosts gasContext gasShadowState gasShadow bodyPtrDefs exprSimDefs stmtSimDefs stmtSimProps
   vyperStorageTrace vyperStorageFootprint fragGasOriginPtrLoop fragExec
   vyperInterpreter vyperState vyperAST list
+  bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
 val _ = Parse.hide "body";
 
 Theorem compile_raise_reason_literal_frag_full_action:
   !cx ml str DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es shadow_m.
-    body_expr_full_ok cx (Literal (BaseT (StringT ml)) (StringL str)) /\
-    body_inv tops ctx cenv cx /\ supported_stmt tops bindings (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))) /\
+    body_expr_full_ok_mods mods exps cx (Literal (BaseT (StringT ml)) (StringL str)) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ supported_stmt tops bindings (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))) ==>
-       occurs_abi_decode_target target tops) /\
-    expr_sim_inv cenv cx env es /\ ce_locals_declared cenv env /\
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))) = SOME env' /\
     stmt_exprs_ok cenv (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str))))) /\
-    frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -37,30 +39,25 @@ Theorem compile_raise_reason_literal_frag_full_action:
       (eval_stmt cx (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str))))) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `supported_string_reason tops (Literal (BaseT (StringT ml)) (StringL str))` by
-    gvs[supported_stmt_raise_reason, supported_raise_reason_def] >>
-  drule_then strip_assume_tac
-    (SIMP_RULE (srw_ss()) [int_calls_expr_def]
-      (Q.SPEC `tops` supported_string_reason_body_calls
-         |> Q.SPEC `Literal (BaseT (StringT ml)) (StringL str)`)) >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  drule_then assume_tac body_inv_contract >>
-  `get_tenv cx = type_env tops` by
-    (drule_then assume_tac contract_inv_type_env >>
-     fs[vyperContextTheory.type_env_all_modules_def, vyperContextTheory.type_env_def,
-        finite_mapTheory.FUNION_FEMPTY_2]) >>
-  `expr_body_pre cenv cx env (Literal (BaseT (StringT ml)) (StringL str)) es` by
-    (irule stmt_expr_body_pre >>
-     gvs[type_stmt_raise_reason, stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-         supported_raise_exists_def, int_calls_stmt_def,
-         int_calls_raise_reason_def, int_calls_expr_def,
-         exprLoweringTheory.is_extcode_def, expr_has_evm_run_def,
-         supported_expr_exists_def, expr_evm_run_root_def,
-         allocLimitsTheory.array_slot_base_def] >>
-     simp[supported_expr_exists_def, const_name_root_def, int_calls_expr_def] >>
-     metis_tac[]) >>
+  drule_then assume_tac contract_inv_type_env >>
+  `expr_body_pre_mods mods cenv cx env (Literal (BaseT (StringT ml)) (StringL str)) es` by
+    (irule stmt_expr_body_pre_mods >>
+     fs[type_stmt_raise_reason, stmt_exprs_ok_flat, int_calls_stmt_def,
+        int_calls_raise_reason_def, int_calls_expr_def, expr_type_def] >>
+     simp[exprLoweringTheory.is_extcode_def, expr_has_evm_run_def,
+          supported_expr_exists_def, expr_evm_run_root_def,
+          allocLimitsTheory.array_slot_base_def, const_name_root_mods_def,
+          unallocated_bare_global_root_def,
+          supportedProgramTheory.expr_abi_decode_target_root_def] >>
+     fs[supported_stmt_expr_exists_def, supported_expr_exists_def,
+        exprLoweringTheory.is_extcode_def, allocLimitsTheory.array_slot_base_def,
+        supported_raise_exists_def, allocLimitsTheory.alloc_limits_stmt_def,
+        allocLimitsTheory.alloc_limits_raise_def] >>
+     qexists_tac `[]` >> simp[]) >>
   `type_alloc_ok cenv (BaseT (StringT ml))` by
-    metis_tac[expr_body_pre_static_facts, alloc_limits_expr_type_alloc_ok, expr_type_def] >>
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
+     drule alloc_limits_expr_type_alloc_ok >> simp[expr_type_def]) >>
   `64 + type_memory_bytes cenv (BaseT (StringT ml)) < dimword(:256)` by
     metis_tac[reason_encoder_allocation_limit] >>
   pure_rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
@@ -68,19 +65,18 @@ Proof
   drule compile_raise_reason_parts >> strip_tac >> gvs[] >>
   drule compile_reason_message_cases >> strip_tac >> gvs[] >>
   drule_all raise_reason_compiler_code >> strip_tac >>
-  suspend "entry"
-QED
-
-Resume compile_raise_reason_literal_frag_full_action[entry]:
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
   >- suspend "domain" >>
-  irule gas_outcome_full_bad_nil >> simp[eval_raise_string_literal_reason]
+  irule gas_outcome_full_mods_bad_nil >> simp[eval_raise_string_literal_reason]
 QED
 
 Resume compile_raise_reason_literal_frag_full_action[domain]:
-  drule literal_reason_source_resources >> strip_tac >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
     metis_tac[ret_pc_ok_def] >>
+  `32 + 32 * word_size ml < dimword (:256)` by
+    (qpat_assum `type_memory_bytes _ _ + 64 < _` mp_tac >>
+     simp_tac std_ss [type_memory_bytes_def, vfmConstantsTheory.word_size_def,
+                      arithmeticTheory.MULT_COMM] >> decide_tac) >>
   drule_all reason_literal_message_full_entry >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     strip_assume_tac) >>
@@ -109,7 +105,7 @@ Resume compile_raise_reason_literal_frag_full_action[encoder]:
 QED
 
 Resume compile_raise_reason_literal_frag_full_action[exit]:
-  irule gas_outcome_full_exit >>
+  irule gas_outcome_full_mods_exit >>
   conj_tac >- (qexistsl_tac [`Gz`,`es`,`Abort Revert_abort z`,
                             `INR (AssertException str)`,`tz`] >>
     simp[eval_raise_string_literal_reason, exit_result_def,

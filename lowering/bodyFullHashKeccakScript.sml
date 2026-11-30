@@ -10,10 +10,12 @@ Ancestors
   exprLoweringProps exprLowering loweringPosts compileEnv vyperTyping
   vyperInterpreter vyperContext vyperState vyperAST vyperTypeSystem
   stmtSimProps gasExemptCert vyperStorageTrace vyperStorageFootprint
+  gasOutcomeFullBindMods gasExemptCertMods bodyFullWordNotSource exprBodyPreProps
+  bodyFullBopOperandEntry bodySimStmtFacts exprSimAbiDecodeCompose
 
 Theorem keccak_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann e es.
-    expr_body_pre cenv cx env (Builtin ann Keccak256 [e]) es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann Keccak256 [e]) es /\
     expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -21,13 +23,19 @@ Theorem keccak_vv_sim_full:
 Proof
   rpt gen_tac >> strip_tac >>
   `is_bytes_or_string_type (expr_type e) /\ ann = BaseT (BytesT (Fixed 32))` by
-    (irule (SRULE [] (Q.INST [`b` |-> `Keccak256`,
-       `ts` |-> `[expr_type e]`] hash_builtin_types)) >>
-     gvs[expr_body_pre_def, well_typed_expr_def]) >>
-  gvs[] >> simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `compile_expr cenv ty (Builtin _ _ _) sa = _` mp_tac >>
-  simp[compile_hash_singleton] >> pairarg_tac >> strip_tac >>
+    (drule expr_body_pre_mods_well_typed >> simp[well_typed_expr_def] >>
+     strip_tac >>
+     drule (SRULE [] (Q.INST [`b` |-> `Keccak256`,
+       `ts` |-> `[expr_type e]`] hash_builtin_types)) >> simp[]) >>
   gvs[] >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (drule expr_body_pre_mods_builtin_arg >> simp[] >>
+     metis_tac[expr_body_pre_mods_inv]) >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
+    (irule expr_body_pre_mods_value_admissible >> goal_assum (drule_at Any)) >>
+  simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `compile_expr cenv ty (Builtin _ _ _) sa = _` mp_tac >>
+  simp[compile_hash_singleton] >> pairarg_tac >> strip_tac >> gvs[] >>
   `cs_extends sa sm` by
     (drule (cj 2 compile_expr_grows) >> simp[]) >>
   `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
@@ -66,33 +74,28 @@ Proof
      rpt strip_tac >> metis_tac[hash_suffix_appends, cs_appends_def]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fn_has_code_split] >>
-  `expr_body_pre cenv cx env e es` by
-    (drule expr_body_pre_builtin_arg >> disch_then irule >>
-     gvs[expr_body_pre_def]) >>
-  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    metis_tac[expr_body_pre_gas_admissible] >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `v`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Builtin (BaseT (BytesT (Fixed 32))) Keccak256 [e]) =
    bind (bind (eval_expr cx e) (read_result cx))
      (\v es. ((case builtin_result cx es.accounts (BaseT (BytesT (Fixed 32)))
        Keccak256 [expr_type e] [v] of INL w => INL (Value w) | INR exc => INR exc),es))` by
     (irule eval_expr_unary_builtin_action >>
      simp[vyperContextTheory.builtin_args_length_ok_def, is_self_codesize_def]) >>
-  asm_rewrite_tac[] >> irule gas_outcome_full_bind_all >>
+  asm_rewrite_tac[] >> irule gas_outcome_full_mods_bind_all >>
   `!res : value + exception. !r.
      (?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r) <=> expr_exit res r` by
     (Cases >> simp[expr_exit_INR_type]) >>
   simp[] >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
       qexistsl_tac [`mid`, `t`, `v'`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind, evaluate_storage_trace_frame,
           storage_trace_frame_read_result]
@@ -100,8 +103,8 @@ Proof
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac
   >- suspend "hashed" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- (simp[Abbr `baseR`] >> rpt strip_tac >> Cases_on `res` >>
     gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
     metis_tac[expr_exit_INR_type]) >>
@@ -127,7 +130,9 @@ Resume keccak_vv_sim_full[hashed]:
     (qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >> simp[] >>
      `mid with gas_obs := [] = mid` by
        (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >> simp[]) >>
-  `expr_body_pre cenv cx env e (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
+  `expr_body_pre_mods mods cenv cx env e
+    (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
+    simp[abi_decode_pre_mods_gas_obs] >>
   `storage_trace_frame (bind (eval_expr cx e) (read_result cx))` by
     simp[storage_trace_frame_bind, evaluate_storage_trace_frame,
       storage_trace_frame_read_result] >>
@@ -139,8 +144,16 @@ Resume keccak_vv_sim_full[hashed]:
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (drule (CONV_RULE (DEPTH_CONV ETA_CONV)
       exprSimWordArgsTheory.forced_eval_expr_preserves_scopes_dom) >> simp[]) >>
-  drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) expr_body_pre_base_result) >>
-  strip_tac >> gvs[] >>
+  `env.type_defs = get_tenv cx` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ e es`
+       (mp_tac o MATCH_MP expr_body_pre_mods_inv) >>
+     disch_then (mp_tac o MATCH_MP expr_sim_inv_mods_env) >> strip_tac >>
+     metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv]) >>
+  `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v'` by
+    (drule_all (CONV_RULE (DEPTH_CONV ETA_CONV) expr_body_pre_eval_mods) >>
+     simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+  `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV bty) /\ value_has_type (BaseTV bty) v'` by
+    gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
   Cases_on `bty` >> gvs[is_bytes_or_string_type_def]
   >- suspend "string" >>
   rename1 `expr_type e = BaseT (BytesT bd)` >>
@@ -154,9 +167,7 @@ Resume keccak_vv_sim_full[string]:
   Cases_on `v'` >> gvs[vyperTypingTheory.value_has_type_def] >>
   `expr_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx e es sa sm s0 mid
      (StringV s') v s` by metis_tac[] >>
-  `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (StringT n))` by
-    (drule expr_body_pre_type_evaluates >>
-     simp[vyperValueTheory.evaluate_type_def] >> strip_tac >> gvs[]) >>
+  `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (StringT n))` by simp[] >>
   drule_all hash_string_post_view >> strip_tac >>
   qpat_x_assum `as_stack_val _ _ = _` mp_tac >>
   Cases_on `compile_keccak256_bytes v sm` >>
@@ -164,7 +175,7 @@ Resume keccak_vv_sim_full[string]:
   `~is_word_type (BaseT (StringT n))` by simp[is_word_type_def] >>
   drule_all hash_string_operand >> strip_tac >>
   `!z. v = Var z ==> not_fresh_at sm z` by
-    (metis_tac[compile_lower_value_var]) >>
+    metis_tac[compile_lower_value_var] >>
   gvs[ptr_covers_def, eval_operand_def] >>
   `b < dimword (:256)` by decide_tac >>
   `b + 32 + LENGTH s' <= s.vs_alloca_next` by
@@ -211,7 +222,7 @@ Resume keccak_vv_sim_full[string]:
   drule_all (SRULE [eval_operand_def] hash_bytes_keccak_joint_run) >>
   disch_then (qspecl_then [`PG`, `cx`, `mid`, `d`,
     `gas_explicit_sites ctx shadow_ctx`] strip_assume_tac) >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gf`, `mid`,
     `INL (Value (BytesV (Keccak_256_w64 (MAP (n2w o ORD) s'))))`,
@@ -260,10 +271,6 @@ QED
 
 Resume keccak_vv_sim_full[fixed]:
   rename1 `expr_type e = BaseT (BytesT (Fixed m))` >>
-  `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (BytesT (Fixed m)))` by
-    (qpat_assum `expr_body_pre cenv cx env e es`
-      (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-     simp[vyperValueTheory.evaluate_type_def] >> strip_tac >> gvs[AllCaseEqs()]) >>
   `m <= 32` by gvs[vyperValueTheory.evaluate_type_def] >>
   Cases_on `v'` >> fs[vyperTypingTheory.value_has_type_def] >>
   rename1 `expr_post _ _ _ _ _ e es sa sm s0 mid (BytesV bs) v s` >>
@@ -315,7 +322,7 @@ Resume keccak_vv_sim_full[fixed]:
   drule_all (Q.INST [`PG` |-> `PG`, `G` |-> `G1`, `d` |-> `d`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] hash_fixed_keccak_joint_run) >>
   disch_then (qspecl_then [`shadow_ctx`, `d`, `PG`, `G1`] strip_assume_tac) >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gf`, `mid`, `INL (Value (BytesV (Keccak_256_w64 bs)))`,
     `u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sm sn)`, `tnf`] >>
   conj_tac >- simp[exprSimWordArgsTheory.builtin_result_def,
@@ -366,10 +373,8 @@ Resume keccak_vv_sim_full[dynamic]:
   Cases_on `v'` >> gvs[vyperTypingTheory.value_has_type_def] >>
   rename1 `expr_post _ _ _ _ _ e es sa sm s0 mid (BytesV bs) v s` >>
   `expr_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx e es sa sm s0 mid
-     (BytesV bs) v s` by metis_tac[] >>
-  `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (BytesT (Dynamic cap)))` by
-    (drule expr_body_pre_type_evaluates >>
-     simp[vyperValueTheory.evaluate_type_def] >> strip_tac >> gvs[]) >>
+    (BytesV bs) v s` by metis_tac[] >>
+  `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (BytesT (Dynamic cap)))` by simp[] >>
   drule_all hash_dynamic_post_view >> strip_tac >>
   qpat_x_assum `as_stack_val _ _ = _` mp_tac >>
   Cases_on `compile_keccak256_bytes v sm` >>
@@ -377,7 +382,7 @@ Resume keccak_vv_sim_full[dynamic]:
   `~is_word_type (BaseT (BytesT (Dynamic cap)))` by simp[is_word_type_def] >>
   drule_all hash_dynamic_bytes_operand >> strip_tac >>
   `!z. v = Var z ==> not_fresh_at sm z` by
-    (metis_tac[compile_lower_value_var]) >>
+    metis_tac[compile_lower_value_var] >>
   gvs[ptr_covers_def, eval_operand_def] >>
   `b < dimword (:256)` by decide_tac >>
   `b + 32 + LENGTH bs <= s.vs_alloca_next` by
@@ -417,14 +422,13 @@ Resume keccak_vv_sim_full[dynamic]:
    (!i. b <= i /\ i < b + 32 + LENGTH bs ==>
       i NOTIN tn1.t_mem) /\
    mem_word_at b s.vs_memory = n2w (LENGTH bs) /\
-   mem_bytes_at (b+32) (LENGTH bs) s.vs_memory =
-     bs` by
-    (simp[listTheory.LENGTH_MAP] >> rpt strip_tac >> gvs[] >>
+   mem_bytes_at (b+32) (LENGTH bs) s.vs_memory = bs` by
+    (rpt strip_tac >> gvs[] >>
      `b + 32 + LENGTH bs = b + (LENGTH bs + 32)` by decide_tac >> metis_tac[]) >>
   drule_all (SRULE [eval_operand_def] hash_bytes_keccak_joint_run) >>
   disch_then (qspecl_then [`PG`, `cx`, `mid`, `d`,
     `gas_explicit_sites ctx shadow_ctx`] strip_assume_tac) >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gf`, `mid`,
     `INL (Value (BytesV (Keccak_256_w64 bs)))`,
@@ -443,8 +447,8 @@ Resume keccak_vv_sim_full[dynamic]:
     (qpat_assum `expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
        (mp_then Any mp_tac keccak_memory_post_run) >>
      simp[eval_operand_def] >> strip_tac >> gvs[] >>
-     first_x_assum irule >> simp[listTheory.LENGTH_MAP] >>
-     qexists_tac `b` >> simp[]) >>
+     first_x_assum irule >> simp[] >>
+     qexists_tac `b` >> simp[arithmeticTheory.LESS_MOD]) >>
   simp[vyperASTTheory.expr_type_def, exprSimMemDefsTheory.vv_store_bound_stack_word,
     compileEnvTheory.is_word_type_def, bodyPtrDefsTheory.ptr_vv_ok_def,
     bodyPtrDefsTheory.ptr_val_ok_def, contextTheory.vv_location_def,

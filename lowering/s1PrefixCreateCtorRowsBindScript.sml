@@ -108,48 +108,48 @@ Theorem create_ctor_rows_bind_prefix_from_traversal:
     cx st0 (bind (eval_exprs cx xs) next) (es,s0,G0,tn0)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac bodyFullCreateHeldTheory.create_ctor_rows_outcome >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
+  drule bodySimTheory.body_inv_contract >> strip_tac >>
+  drule bodyInvCodePropsTheory.contract_inv_cenv_modules >> strip_tac >>
+  drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    fs[bodySimTheory.body_inv_split_def, bodyInvSplitTheory.module_body_inv_def] >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx xs` by
+    (`ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+       metis_tac[contractInvContextPropsTheory.contract_inv_singleton_source_modules] >>
+     drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> simp[]) >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  (* The extra bare-global clause depends on the environment, not the state. *)
+  `!st. expr_sim_inv_mods [(NONE,tops)] cenv cx env st <=> expr_sim_inv cenv cx env st` by
+    (qpat_x_assum `expr_sim_inv cenv cx env es`
+       (strip_assume_tac o REWRITE_RULE[expr_sim_inv_split_def]) >>
+     qpat_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _`
+       (fn th => simp[expr_sim_inv_split_def, EQT_INTRO th])) >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by simp[] >>
+  `!e st. MEM e xs /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+    expr_body_pre_mods [(NONE,tops)] cenv cx env e st` by
+    (simp[] >> rpt strip_tac >> irule body_inv_expr_body_pre_mods >>
+     metis_tac[]) >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+            bodyFullCreateHeldTheory.create_ctor_rows_outcome) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ rowQ rowR` >>
-  (* Resolve the callback while the outcome still exposes its path and
-     all-tail replay together. The bind rule then uses the resulting post. *)
-  qabbrev_tac `continue = \(H : (bool # 256 word # type_value) list # num list)
-    (res : value list + vyperState$exception) ee G tn t.
-    !vs. res = INL vs ==>
-      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-        cx st0 (next vs) (ee,t,G,tn)` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_exprs cx xs) (es,s0,G0,tn0) continue rowR` by
-    (qpat_x_assum `gas_outcome_full _ _ _ _ _ _ rowQ rowR`
-       (qx_choose_then `marks` strip_assume_tac o
-        ONCE_REWRITE_RULE[gas_outcome_full_def]) >>
-     ONCE_REWRITE_TAC[gas_outcome_full_def] >> qexists `marks`
-     >- (disj1_tac >> simp[] >> metis_tac[])
-     >- (disj2_tac >> disj1_tac >> qexistsl [`res`,`ee`,`r`,`G'`,`tn'`] >>
-         simp[] >> Cases_on `r` >> gvs[exit_result_def, Abbr `continue`] >>
-         rpt strip_tac >>
-         FIRST [first_assum ACCEPT_TAC,
-          (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
-             (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC),
-          (qpat_assum `!marks' vs ee' G tn t. _ ==> gas_prefix_full _ _ _ _ _` irule >>
-           simp[] >> reverse conj_tac
-           >- (qexists `marks` >> simp[] >> metis_tac[]) >>
-           qx_gen_tac `horizon` >> strip_tac >>
-           qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
-             (qspec_then `horizon` mp_tac) >>
-           (impl_tac >- first_assum ACCEPT_TAC) >>
-           disch_then (assume_tac o CONJUNCT2) >> fs[Abbr `rowQ`])]) >>
-     disj2_tac >> disj2_tac >>
-     rename1 `gas_origin_ptr_focus (DF horizon,_,_,_,_,_) _ _ (leaf,leaf_pg,leaf_g,leaf_tn,end_state)` >>
-     qexistsl [`err`,`ee`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`end_state`] >>
-     simp[] >> qexists `horizon` >> simp[]) >>
-  irule gas_prefix_full_bind >>
+  irule gas_prefix_full_bind_replay >>
   simp[evaluate_requests_outcomes_frame, evaluate_storage_trace_frame] >>
-  qexistsl [`continue`, `rowR`, `cx_tops cx`] >>
-  simp[Abbr `continue`, Abbr `rowR`] >>
+  qexistsl [`rowQ`, `rowR`, `tops`] >>
+  simp[Abbr `rowR`] >>
   conj_tac
-  >- (rpt strip_tac >> first_x_assum irule >> fs[storage_trace_domain_def] >>
-      metis_tac[]) >>
-  rpt gen_tac >> Cases_on `res` >>
-  simp[exprSimDefsTheory.halt_exit_def]
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `!marks vs ee G tn t. _ ==> gas_prefix_full _ _ _ _ _` irule >>
+      reverse conj_tac
+      >- (simp[] >> qexists `marks` >> simp[] >>
+          rpt strip_tac >>
+          qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+            (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+      qx_gen_tac `H` >> strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+        (drule_then strip_assume_tac) >>
+      fs[Abbr `rowQ`]) >>
+  rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.halt_exit_def]
 QED

@@ -52,10 +52,11 @@ Theorem raw_call_calldata_prepared_tail_prefix:
   op_prov G7 op = SOME (ob,payload) /\ op_taint tn7 op = {} /\
   (!name lb sz. local_region cenv esK.scopes t7 name lb sz ==>
     regions_disjoint ob payload lb sz) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
-         | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+         | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     regions_disjoint off (type_memory_size tv) ob payload) ==>
   gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
     (eval_raw_call cx flags target cx.txn.calldata amount (ext_call_kwarg EKGas flags.rcf_kws kvs))
@@ -73,6 +74,9 @@ Proof
       asm_simp_tac (srw_ss()) [] >>
       disch_then (SUBST1_TAC o SYM o CONJUNCT2) >> simp[DROP_LENGTH_NIL]) >>
   `cx.txn.is_static ==> amount = 0` by metis_tac[] >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env esK` by
+    (qpat_assum `expr_sim_inv _ _ _ _` mp_tac >>
+     simp_tac bool_ss [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
   drule raw_call_source_inv_facts >> strip_tac >>
   irule raw_call_eval_prefix_from_take >> asm_simp_tac bool_ss [] >>
   reverse conj_tac >- metis_tac[] >>
@@ -129,27 +133,27 @@ Resume raw_call_calldata_prepared_tail_prefix[memory_ranges]:
    (cap <> 0 ==> ?p. op = Var p /\ ptr_covers G7 tn7 p t7 cap) /\
    (!name lb sz. local_region cenv esK.scopes t7 name lb sz ==>
      regions_disjoint ro cap lb sz) /\
-   (cenv.ce_is_ctor ==> !name tv v off.
-      FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+   (cenv.ce_is_ctor ==> !src name tv v off.
+      (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+      FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
       FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
-               | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+               | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
       off + type_memory_size tv <= ro \/ ro + cap <= off)` by
-    (irule raw_call_output_range >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qexistsl [`aid`,`payload`,`ob`] >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         asm_simp_tac bool_ss [Abbr `ro`, MULT_COMM]) >>
-     qexistsl [`storage_trace_horizon esK.storage_trace`,`ctx`,`func`] >>
-     first_assum ACCEPT_TAC) >>
+    (`ro = if cap = 0 then ob else ob + 32` by simp_tac bool_ss [Abbr `ro`] >>
+     `payload = if cap = 0 then 0 else ((cap + 31) DIV 32) * 32 + 32` by
+       asm_simp_tac bool_ss [MULT_COMM] >>
+     irule raw_call_output_range >>
+     first_assum (irule_at (Pat `op_prov G7 op = _`)) >>
+     first_assum (irule_at (Pat `FLOOKUP t7.vs_allocas _ = _`)) >>
+     first_assum (irule_at (Pat `stmt_state_rel _ _ _ cenv cx esK t7`)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `mem_safe_step 0 ctx inst t7` by
     (qunabbrev_tac `inst` >> qunabbrev_tac `ops` >> qunabbrev_tac `opc` >>
      irule raw_call_inst_mem_safe_at >>
      first_assum (irule_at (Pat `eval_operand dp _ = _`)) >>
      first_assum (irule_at (Pat `eval_operand len _ = _`)) >>
      first_assum (irule_at (Pat `eval_operand op _ = _`)) >>
-     simp_tac bool_ss [IS_SOME_EXISTS] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     goal_assum (drule_at Any)) >>
+     asm_simp_tac bool_ss [optionTheory.IS_SOME_DEF]) >>
   suspend "request_site"
 QED
 
@@ -183,21 +187,19 @@ Resume raw_call_calldata_prepared_tail_prefix[request_site]:
   qpat_assum `read_memory (w2n _) (w2n _) t7 = bs` (fn th => once_rewrite_tac[GSYM th]) >>
   qpat_assum `(call_ty = DelegateCall) = flags.rcf_is_delegate` (fn th => rewrite_tac[GSYM th]) >>
   irule raw_call_actual_call_mem_safe_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- asm_simp_tac bool_ss []
+  rpt conj_tac >> asm_simp_tac bool_ss []
   >- (qexistsl [`mid`,`outcome`,`rq`] >> asm_simp_tac bool_ss []) >>
   qexistsl [`w2w target : bytes32`,`cap`,`cenv`,`dframe`,`len`,`dp`,
-            `gw`,`gas`,`inst`,`ok`,`op`,`n2w ro : bytes32`,`s7`,`sc`,
+            `gw`,`gas`,`ok`,`op`,`n2w ro : bytes32`,`s7`,`sc`,
             `addr`,`vop`,`n2w amount : bytes32`] >>
-  qpat_assum `w2n (n2w ro : bytes32) = ro` (fn th => rewrite_tac[th]) >>
-  qpat_assum `w2n (n2w (LENGTH bs) : bytes32) = LENGTH bs` (fn th => rewrite_tac[th]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (rename1 `inst = mk_inst _ _ _ _` >>
-       simp_tac bool_ss [Abbr `inst`,Abbr `opc`,Abbr `ops`] >> NO_TAC) >>
-  TRY (rename1 `emit_op _ _ s7 = (ok,sc)` >>
-       qpat_assum `emit_op opc ops s7 = (ok,sc)` mp_tac >>
-       simp_tac bool_ss [Abbr `opc`,Abbr `ops`] >> NO_TAC) >>
-  qpat_assum `cap <> 0 ==> lo <= ro` mp_tac >> tautLib.TAUT_TAC
+  qpat_assum `Abbrev (ops = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum `Abbrev (inst = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm_simp_tac bool_ss [] >> rpt conj_tac
+  >~ [`(_ : num) = 0 \/ _ <= _`] >-
+    (qpat_assum `cap <> 0 ==> lo <= ro` mp_tac >> tautLib.TAUT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise raw_call_calldata_prepared_tail_prefix

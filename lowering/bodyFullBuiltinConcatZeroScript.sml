@@ -32,7 +32,8 @@ Theorem concat_offset_zero_full:
       stmt_state_rel H ctx func cenv cx es s /\
       (!name b sz. local_region cenv es.scopes s name b sz ==>
         regions_disjoint (w2n ow) 64 b sz) /\
-      immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es t ==>
+      (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+        immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t) ==>
       stmt_state_rel H ctx func cenv cx es t)
 Proof
   strip_tac >> Cases_on `u` >>
@@ -108,8 +109,9 @@ Proof
     stmt_state_rel H ctx func cenv cx es s /\
     (!name b sz. local_region cenv es.scopes s name b sz ==>
       regions_disjoint (w2n ow) 64 b sz) /\
-    immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
-      (raw with vs_inst_idx := LENGTH sc'.cs_current_insts) ==>
+    (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+      immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es
+        (raw with vs_inst_idx := LENGTH sc'.cs_current_insts)) ==>
     stmt_state_rel H ctx func cenv cx es (raw with vs_inst_idx := LENGTH sc'.cs_current_insts)` by
     (rpt strip_tac >> rewrite_tac[stmt_state_rel_inst_idx] >>
      qpat_assum `raw = mstore _ _ s` SUBST_ALL_TAC >>
@@ -118,7 +120,7 @@ Proof
      conj_tac
      >- (rpt strip_tac >> first_x_assum drule >>
          simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
-     qpat_x_assum `immutables_rel _ _ _ _ _ _` mp_tac >>
+     qpat_x_assum `!src. _ ==> immutables_rel _ _ _ _ _ _` mp_tac >>
      simp[venomMemPropsTheory.mstore_eq_write_mem,
           loweringStateRelDefsTheory.immutables_rel_def,
           venomStateTheory.write_memory_with_expansion_def]) >>

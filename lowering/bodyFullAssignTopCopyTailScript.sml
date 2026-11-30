@@ -13,6 +13,7 @@ Ancestors
   bodyFullGhostFrame placeStoreStorage haltExitProj stmtSimStoreCopy stateRelProj stateRelProjStorage
   exprSimDefs[qualified,ignore_grammar] placeStoreSlots[qualified,ignore_grammar] representationCleanPtr[qualified,ignore_grammar] sourceUnitExecution[qualified,ignore_grammar] valueEncodingDefs[qualified,ignore_grammar] valueEncodingProofs[qualified,ignore_grammar]
   valueEncodingProps[qualified,ignore_grammar] venomMemProofs[qualified,ignore_grammar] vyperStorage[qualified,ignore_grammar] vyperStorageFrame[qualified,ignore_grammar] vyperStoragePlaceRegion[qualified,ignore_grammar] vyperTypeValues[qualified,ignore_grammar]
+  exprSimHypsDefs[qualified]
 
 Theorem body_assign_slots_full_static_exit:
   acyclic_struct_metadata cenv.ce_struct_fields /\
@@ -109,8 +110,10 @@ Proof
        exprSimDefsTheory.expr_exit_def, halt_exit_not_halt, halt_state_def, set_returndata_def]
 QED
 
+(* The initial statement relation gives storage agreement directly.  The
+   sparse fold preserves it on the live bytes, without a singleton invariant. *)
 Theorem assign_slots_sparse_stmt_post[local]:
-  expr_sim_inv cenv cx env ee /\
+  expr_sim_inv_mods mods cenv cx env ee /\
   stmt_state_rel H ctx func cenv cx ee s /\
   MEM (tr,rootk,root) (FST H) /\ regions_consistent (FST H) /\
   storage_locks_separated (FST H) (SND H) /\
@@ -127,18 +130,32 @@ Theorem assign_slots_sparse_stmt_post[local]:
   stmt_state_rel H ctx func cenv cx
     (set_storage cx ee tr (apply_writes (n2w start) writes (get_storage cx ee tr))) t
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   irule place_store_normalized_stmt_state >> qexistsl_tac [`s`,`sa`] >>
-  `start < dimword (:256)` by decide_tac >>
   qpat_assum `store_copy_normalize s t = _` (fn th => pure_rewrite_tac [th]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- simp[] >>
-  ho_match_mp_tac placeStoreSlotsTheory.place_store_encoded_leaf_state_sparse >>
-  qexistsl_tac [`env`,`rootk`,`root`,`path`,`delta`,`tv`,`v`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt strip_tac >> irule place_store_memory_live_at >>
-  metis_tac[]
+  drule_all_then strip_assume_tac place_store_root_layout >>
+  drule_then (qspec_then `tr` assume_tac)
+    stmtSimAssignStorageCopyTheory.storage_copy_initial_agree >>
+  `start < dimword (:256)` by decide_tac >>
+  qabbrev_tac `rd = \i. mload (off+32*i) s` >>
+  qabbrev_tac `stor = apply_writes (n2w start) writes (get_storage cx ee tr)` >>
+  qabbrev_tac `mt = FOLDL (\st i. update_storage (n2w (start+i)) (rd i) st)
+                    (if tr then contract_transient s else contract_storage s) ks` >>
+  `storage_agree (storage_dead H tr stor) stor mt` by
+    (qunabbrev_tac `stor` >> qunabbrev_tac `mt` >>
+     ho_match_mp_tac placeStoreSlotsTheory.place_store_encoded_copy_agree_sparse >>
+     qexistsl_tac [`rootk`,`root`,`path`,`delta`,`tv`,`v`] >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >> qunabbrev_tac `rd` >> BETA_TAC >>
+     irule place_store_memory_live_at >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`tv`,`v`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_all_then mp_tac place_store_storage_replace >>
+  simp[Abbr `mt`, GSYM wordsTheory.word_add_n2w,
+       stmtSimAssignStorageCopyTheory.storage_copy_backend_fold, Abbr `rd`]
 QED
 
 Theorem assign_slots_robust_byte_clean[local]:
@@ -398,7 +415,7 @@ Theorem body_assign_slots_full_layout_frame_path:
     return_buf_frame d cenv sb t /\ alloca_history func t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     (!H ee env rootk root path delta.
-       expr_sim_inv cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
+       expr_sim_inv_mods mods cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
        dead_lo_ok H (DF H) lo cenv cx /\ ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
        (0 < type_slot_size dtv ==>
           MEM (tr,rootk,root) (FST H) /\ regions_consistent (FST H) /\
@@ -455,7 +472,6 @@ Resume body_assign_slots_full_layout_frame_path[zero]:
   irule assign_slots_ghost_frame >> asm_rewrite_tac[] >>
   qexistsl_tac [`G`,`ee`,`s`,`sa`,`tn`] >> asm_rewrite_tac[]
 QED
-
 Resume body_assign_slots_full_layout_frame_path[positive]:
   `0 < type_slot_size dtv` by decide_tac >>
   qpat_x_assum `0 < type_slot_size dtv ==> _` mp_tac >>
@@ -477,7 +493,7 @@ Resume body_assign_slots_full_layout_frame_path[positive]:
   >- (simp[Abbr `ef`] >>
       qpat_assum `dw = n2w start` (fn th => pure_once_rewrite_tac [th]) >>
       irule assign_slots_sparse_stmt_post >> asm_rewrite_tac[] >>
-      conj_tac >- (qexists `env` >> asm_rewrite_tac[]) >>
+      conj_tac >- (qexistsl_tac [`env`,`mods`] >> asm_rewrite_tac[]) >>
       qexistsl_tac [`delta`,`ks`,`w2n sw`,`path`,`root`,`rootk`,`s`,`sa`,`dtv`,`v`] >>
       asm "start" mp_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
   reverse (irule assign_slots_ghost_frame >> conj_tac)
@@ -549,7 +565,7 @@ Theorem body_assign_slots_full_frame_path:
     return_buf_frame d cenv sb t /\ alloca_history func t /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     (!H ee env rootk root path delta.
-       expr_sim_inv cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
+       expr_sim_inv_mods mods cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
        dead_lo_ok H (DF H) lo cenv cx /\ ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
        (0 < type_slot_size tv ==>
           MEM (tr,rootk,root) (FST H) /\ regions_consistent (FST H) /\
@@ -567,7 +583,7 @@ Proof
 QED
 
 Theorem body_assign_slots_positive_endpoint_post:
-  expr_sim_inv cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
+  expr_sim_inv_mods mods cenv cx env ee /\ stmt_state_rel H ctx func cenv cx ee s /\
   ghost_inv_at D lo d cenv cx ee G tn s /\ dead_lo_ok H D lo cenv cx /\
   MEM (tr,rootk,root) (FST H) /\ regions_consistent (FST H) /\
   storage_locks_separated (FST H) (SND H) /\ storage_subregion root path delta tv /\
@@ -597,7 +613,7 @@ Theorem body_assign_slots_positive_endpoint_post:
   ghost_inv_at D lo d cenv cx
     (set_storage cx ee tr (apply_writes k writes (get_storage cx ee tr))) Gf tnf t
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> simp[] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `val_in_memory tv v off s.vs_memory` by metis_tac[mem_agree_outside_def] >>
   `k = n2w (w2n k):bytes32` by simp[] >>
   qabbrev_tac `start = w2n k` >>
@@ -615,7 +631,7 @@ Proof
   >- (simp[Abbr `ef`] >>
       qpat_assum `k = n2w start` (fn th => pure_once_rewrite_tac [th]) >>
       irule assign_slots_sparse_stmt_post >> asm_rewrite_tac[] >>
-      conj_tac >- (qexists `env` >> asm_rewrite_tac[]) >>
+      conj_tac >- (qexistsl [`env`,`mods`] >> asm_rewrite_tac[]) >>
       qexistsl [`delta`,`ks`,`off`,`path`,`root`,`rootk`,`s`,`sa`,`tv`,`v`] >>
       asm "start" mp_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
   reverse (irule assign_slots_ghost_frame >> conj_tac)

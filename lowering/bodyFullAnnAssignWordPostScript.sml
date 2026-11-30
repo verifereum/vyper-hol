@@ -61,26 +61,21 @@ Proof
 QED
 
 Theorem annassign_word_full_value_type:
-  expr_body_pre cenv cx env e es /\
+  expr_body_pre_mods mods cenv cx env e es /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\ expr_type e = typ /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL v,mid) /\
   gas_admissible (eval_stmt cx (AnnAssign id typ e)) (stmt_res_ok lctx) es ==>
   value_has_type tyv v
 Proof
   strip_tac >>
-  `expr_body_pre cenv cx env e (es with gas_obs := gs)` by simp[] >>
-  drule_at (Pat `bind _ _ _ = _`)
-    (SIMP_RULE (srw_ss() ++ ETA_ss) [] exprSimSourceTheory.expr_body_pre_eval) >>
-  disch_then (qspecl_then [`cenv`, `env`] mp_tac) >> simp[] >>
-  simp[vyperTypeExprResultTheory.expr_result_typed_def,
-       vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
-       vyperTypeInvariantsTheory.value_result_typed_def] >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := gs)` by
+    fs[expr_body_pre_mods_def, expr_sim_inv_mods_gas_obs] >>
+  drule_all (REWRITE_RULE [ETA_THM] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+  simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> strip_tac >>
   `env.type_defs = get_tenv cx` by
-    (qpat_assum `expr_sim_inv cenv cx env mid` mp_tac >>
-     pure_rewrite_tac[expr_sim_inv_def,
-       vyperTypeInvariantsTheory.env_consistent_def,
-       vyperTypeInvariantsTheory.env_context_consistent_def] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     disch_then (irule o MATCH_MP
+       vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv)) >>
   gvs[]
 QED
 

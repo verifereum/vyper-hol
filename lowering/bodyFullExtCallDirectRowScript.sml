@@ -13,6 +13,7 @@ Ancestors
   contractABI vyperABI vyperValue vyperTyping venomState venomInst
   finite_map pred_set list arithmetic pair words
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 Libs pureFrameLib
 
 Theorem abi_encode_values_translated_window_input[local]:
@@ -60,7 +61,8 @@ Theorem abi_encode_saved_row_open_pure:
     stmt_state_rel H ctx func ce cx ee s /\ vv_storage_live H cx saved ee s) /\
   (?H. valid_horizon cx st0 H ee.storage_trace) /\
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  body_inv tops ctx ce cx /\ expr_sim_inv ce cx env ee /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env ee /\
   storage_trace_domain cx st0 ee.storage_trace /\
   fn_inst_ids_distinct func /\
   fn_has_code su en func /\
@@ -94,18 +96,20 @@ Proof
   drule_all abi_encode_saved_state_resources >> strip_tac >>
   qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
-  qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace` (qx_choose_then `hz` assume_tac) >>
+  qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
+    (qx_choose_then `hz` assume_tac) >>
   `stmt_state_rel hz ctx func ce cx ee u` by
     (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee u /\ _`
        (drule_then (ACCEPT_TAC o cj 1))) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-    (drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s` by
     (gen_tac >> disch_tac >> first_assum (drule_then (ACCEPT_TAC o cj 1))) >>
   `hl <= off /\ pbase+dst_offset+h <= pbase+capacity /\ pbase+dst_offset+off <= pbase+capacity` by decide_tac >>
   `pbase+capacity <= u.vs_alloca_next` by metis_tac[alloca_site_registered_below] >>
-  `~is_abi_dynamic ce.ce_struct_fields ty <=> ~is_dynamic at` by
-    metis_tac[abi_encode_translated_dynamic] >>
+  `shared <> loc /\ se.cs_next_id <= loc` by decide_tac >>
+  pop_assum strip_assume_tac >>
+  `is_abi_dynamic ce.ce_struct_fields ty = is_dynamic at` by
+    (qpat_assum `at = vyper_to_abi_type _ _` (fn th => pure_rewrite_tac[th]) >>
+     irule abi_encode_translated_dynamic >> goal_assum (drule_at Any) >> simp[]) >>
   Cases_on `is_word_type ty`
   >- (`?tag src. saved = StackValue tag src` by metis_tac[] >>
       mp_tac (Q.INST [`a` |-> `su`] extcall_direct_word_source) >>
@@ -113,7 +117,7 @@ Proof
       qpat_assum `saved = StackValue tag src` SUBST_ALL_TAC >>
       mp_tac (Q.INST [`a` |-> `su`,`c` |-> `en`]
         abi_encode_saved_word_row_pure) >>
-      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then ACCEPT_TAC) >>
   Cases_on `is_dynamic at`
   >- suspend "dynamic" >>
@@ -133,7 +137,7 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
     `bound` |-> `capacity-dst_offset`,`st` |-> `su`,`en` |-> `su1`,
     `ops` |-> `(head_op,offset,tail_op)`,`s` |-> `u`,`G` |-> `Gu`,`tn` |-> `tu`]
     window_child_prefix_joint) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
   disch_then (qx_choosel_then [`u1`,`G1`,`t1`,`hp`,`tp`]
     (strip_assume_tac o SIMP_RULE bool_ss [FST,SND])) >>
   `(pure_frame ce func ee se u u1 /\ wb_frame ce ee ee se u u1) /\
@@ -149,7 +153,7 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
      qexistsl_tac [`tu`,`Gu`] >> asm_rewrite_tac[]) >>
   mp_tac (Q.INST [`su` |-> `su1`,`sb` |-> `su2`,`cursor` |-> `Var p`,
     `u` |-> `u1`,`Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
   disch_then (qx_choosel_then [`u2`,`G2`,`t2`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_x_assum `head_op = Var hp` SUBST_ALL_TAC >>
   qpat_x_assum `tail_op = Var tp` SUBST_ALL_TAC >>
@@ -175,7 +179,7 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
     (mp_tac (Q.INST [`st` |-> `su1`,`op` |-> `offset`,`s` |-> `u1`,`t` |-> `u2`,
        `G` |-> `G1`,`G'` |-> `G2`,`tn` |-> `t1`,`tn'` |-> `t2`]
        (INST_TYPE [alpha |-> ``:num # num``] extcall_direct_unwrap_operand)) >>
-     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >>
        gen_tac >> disch_tac >>
        qpat_assum `!x. Var hp = Var x \/ offset = Var x \/ Var tp = Var x ==> _`
          (qspec_then `x` irule) >> asm_rewrite_tac[]) >>
@@ -187,8 +191,13 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
      metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   `!t u. evaluate_type (get_tenv cx) t = SOME u ==>
       type_memory_bytes ce t = type_memory_size u` by
-    (rpt gen_tac >> disch_tac >> drule_all expr_sim_inv_memory_size >>
-     disch_then ACCEPT_TAC) >>
+    (rpt gen_tac >> disch_tac >> irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     qexists_tac `get_tenv cx` >> simp[] >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     rpt gen_tac >> disch_tac >>
+     qpat_assum `!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==> _`
+       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `!sb. (!mem. mem_agree_outside t2.t_mem u2.vs_memory mem ==>
        val_in_memory tv v sb mem) ==>
      abi_encoder_admissible (type_to_abi_enc_info ce.ce_struct_fields ce ty) /\
@@ -205,20 +214,22 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
     `head` |-> `hp`,`tail` |-> `tp`,
     `ei` |-> `type_to_abi_enc_info ce.ce_struct_fields ce ty`]
     abi_encode_saved_store_dynamic_input_pure) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
+  `off + LENGTH (enc at av) <= capacity-dst_offset` by
+    (qpat_assum `is_dynamic at ==> _` (drule_then ACCEPT_TAC)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
   `(pure_frame ce func ee se u u2 /\ wb_frame ce ee ee se u u2)` by
     (mp_tac (Q.INST [`H` |-> `hz`,`a` |-> `su1`,`v` |-> `u1`,`z` |-> `u2`]
        (INST_TYPE [alpha |-> ``:num # num``] abi_encode_saved_frames_trans)) >>
      impl_tac >-
        (qpat_assum `ci_mono su su1` (strip_assume_tac o REWRITE_RULE [ci_mono_def]) >>
-        rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+        rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
      disch_then ACCEPT_TAC) >>
   `pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z` by
     (mp_tac (Q.INST [`H` |-> `hz`,`a` |-> `se`,`v` |-> `u2`]
        (INST_TYPE [alpha |-> ``:num # num``] abi_encode_saved_frames_trans)) >>
      asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL]) >>
-  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
   gen_tac >> irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`G1`,`u1`,`t1`] >> asm_rewrite_tac[] >>
   irule gas_origin_ptr_path_trans >> qexistsl_tac [`G2`,`u2`,`t2`] >> asm_rewrite_tac[]
@@ -230,10 +241,13 @@ Resume abi_encode_saved_row_open_pure[static]:
   disch_then (qx_choosel_then [`head_op`,`su1`,`src`,`su2`] strip_assume_tac) >>
   qabbrev_tac `hs = abi_member_head_size at` >>
   `hs = abi_member_head_size at` by simp[NoAsms, Abbr `hs`] >>
+  `h + hs <= capacity-dst_offset /\ pbase+dst_offset+(capacity-dst_offset) <= u.vs_alloca_next` by
+    decide_tac >>
+  pop_assum strip_assume_tac >>
   mp_tac (Q.INST [`b` |-> `pbase+dst_offset`,`off` |-> `h`,`n` |-> `hs`,
     `cap` |-> `capacity-dst_offset`,`st` |-> `su`,`en` |-> `su1`,`head` |-> `head_op`,
     `s` |-> `u`,`G` |-> `Gu`,`tn` |-> `tu`] abi_encode_values_head_address) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`hp`,`u1`,`G1`,`t1`] strip_assume_tac) >>
   `(pure_frame ce func ee se u u1 /\ wb_frame ce ee ee se u u1) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
@@ -248,7 +262,7 @@ Resume abi_encode_saved_row_open_pure[static]:
      qexistsl_tac [`tu`,`Gu`] >> asm_rewrite_tac[]) >>
   mp_tac (Q.INST [`su` |-> `su1`,`sb` |-> `su2`,`u` |-> `u1`,
     `Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
   disch_then (qx_choosel_then [`u2`,`G2`,`t2`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_x_assum `head_op = Var hp` SUBST_ALL_TAC >>
   `eval_operand (Var hp) u2 = SOME (n2w (pbase+dst_offset+h)) /\ ptr_covers G2 t2 hp u2 hs` by
@@ -258,23 +272,29 @@ Resume abi_encode_saved_row_open_pure[static]:
     (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `su1` >>
      qpat_assum `ci_mono su1 su2` (assume_tac o cj 2 o REWRITE_RULE [ci_mono_def]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Q.SUBGOAL_THEN
+    `?first last. expr_val_at ce cx ty first last ee v src u2 /\
+       (shared < first.cs_next_id \/ last.cs_next_id <= shared)` assume_tac
+  >- (qpat_assum `?first last. expr_val_at _ _ _ _ _ _ _ _ _ /\ _`
+        (qx_choosel_then [`first`,`last`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+      qexistsl_tac [`first`,`last`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`a` |-> `su2`,`c` |-> `en`,
     `u` |-> `u2`,`Gu` |-> `G2`,`tu` |-> `t2`,`head` |-> `hp`]
     abi_encode_saved_store_static_pure) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY decide_tac >> metis_tac[]) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
   `(pure_frame ce func ee se u u2 /\ wb_frame ce ee ee se u u2)` by
     (mp_tac (Q.INST [`H` |-> `hz`,`a` |-> `su1`,`v` |-> `u1`,`z` |-> `u2`]
        (INST_TYPE [alpha |-> ``:num # num``] abi_encode_saved_frames_trans)) >>
      impl_tac >-
        (qpat_assum `ci_mono su su1` (strip_assume_tac o REWRITE_RULE [ci_mono_def]) >>
-        rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+        rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
      disch_then ACCEPT_TAC) >>
   `pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z` by
     (mp_tac (Q.INST [`H` |-> `hz`,`a` |-> `se`,`v` |-> `u2`]
        (INST_TYPE [alpha |-> ``:num # num``] abi_encode_saved_frames_trans)) >>
      asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL]) >>
-  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
   gen_tac >> irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`G1`,`u1`,`t1`] >> asm_rewrite_tac[] >>
   irule gas_origin_ptr_path_trans >> qexistsl_tac [`G2`,`u2`,`t2`] >> asm_rewrite_tac[]
@@ -309,7 +329,8 @@ Theorem abi_encode_saved_row_pure:
     stmt_state_rel H ctx func ce cx ee s /\ vv_storage_live H cx saved ee s) /\
   (?H. valid_horizon cx st0 H ee.storage_trace) /\
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  body_inv tops ctx ce cx /\ expr_sim_inv ce cx env ee /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env ee /\
   storage_trace_domain cx st0 ee.storage_trace /\
   fn_inst_ids_distinct func /\
   fn_has_code su en func /\
@@ -377,7 +398,8 @@ Theorem abi_encode_direct_row:
     stmt_state_rel H ctx func ce cx ee s /\ vv_storage_live H cx saved ee s) /\
   (?H. valid_horizon cx st0 H ee.storage_trace) /\
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  body_inv tops ctx ce cx /\ expr_sim_inv ce cx env ee /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env ee /\
   storage_trace_domain cx st0 ee.storage_trace /\
   fn_inst_ids_distinct func /\
   fn_has_code su en func /\
@@ -447,7 +469,8 @@ Theorem extcall_direct_row:
     stmt_state_rel H ctx func ce cx ee s /\ vv_storage_live H cx saved ee s) /\
   (?H. valid_horizon cx st0 H ee.storage_trace) /\
   (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  body_inv tops ctx ce cx /\ expr_sim_inv ce cx env ee /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env ee /\
   storage_trace_domain cx st0 ee.storage_trace /\
   fn_inst_ids_distinct func /\
   fn_has_code su en func /\

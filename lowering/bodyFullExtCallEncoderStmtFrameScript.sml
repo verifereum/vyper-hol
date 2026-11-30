@@ -3,7 +3,8 @@ Theory bodyFullExtCallEncoderStmtFrame
 Ancestors
   exprSimAbiEncodeStateTransport allocationGrowth stateRelProj
   bodyFullIntCallReturnFrame loweringStateRelDefs exprLoweringProps
-  compileEnv venomInst venomState finite_map alist words list
+  placeMemoryProtectedFrame compileEnv venomInst venomState
+  finite_map alist words list
 
 Theorem extcall_encoder_stmt_frame:
   stmt_state_rel (H:(bool # bytes32 # type_value) list # num list)
@@ -16,10 +17,11 @@ Theorem extcall_encoder_stmt_frame:
     lookup_var x t = SOME w) /\
   (!name b n. local_region cenv ee.scopes q name b n ==>
     mem_bytes_at b n t.vs_memory = mem_bytes_at b n q.vs_memory) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     mem_bytes_at off (type_memory_size tv) t.vs_memory =
       mem_bytes_at off (type_memory_size tv) q.vs_memory) /\
   (!inst n b sz. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
@@ -27,7 +29,7 @@ Theorem extcall_encoder_stmt_frame:
     FLOOKUP q.vs_allocas inst.inst_id = NONE ==> sz = w2n n) ==>
   stmt_state_rel H ctx func cenv cx ee t
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
   drule_then assume_tac stmt_state_rel_state_rel >>
   drule_then assume_tac stmt_state_rel_alloca_room >>
@@ -58,14 +60,22 @@ Proof
   `immutable_alloca_sep func cenv cx ee t` by
     (irule abi_encode_caller_immutable_separation >> qexists `q` >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+    immutable_alloca_sep func (cenv with ce_module := src) cx ee t` by
+    (rpt strip_tac >>
+     `immutable_alloca_sep func (cenv with ce_module := src) cx ee q` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx ee q`
+          (mp_then Any mp_tac stmt_state_rel_immutable_alloca_sep_source) >>
+        disch_then (qspec_then `src` mp_tac) >> simp[]) >>
+     irule abi_encode_caller_immutable_separation >> qexists `q` >>
+     simp[] >> conj_tac >> first_assum ACCEPT_TAC) >>
   `immutable_base_zero cenv t` by
     (irule abi_encode_caller_immutable_base >> qexists `q` >> simp[] >>
      metis_tac[local_ptrs_reserved_imm_base]) >>
   `alloca_room ctx func t /\ fmp_room ctx func t` by
     (irule abi_encode_caller_resource_room >>
      qpat_assum `abi_encode_exec_frame func q t` (irule_at Any) >>
-     rpt conj_tac >> TRY (rpt strip_tac >> first_assum ACCEPT_TAC) >>
-     metis_tac[]) >>
+     rpt conj_tac >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
   irule stmt_state_rel_intro >> asm_rewrite_tac[] >>
   rpt strip_tac >> Cases_on `FLOOKUP q.vs_allocas inst.inst_id`
   >- (first_assum (drule_all_then ACCEPT_TAC)) >>

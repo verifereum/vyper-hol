@@ -17,7 +17,7 @@ Theorem augassign_mstore_ghost_transport:
       mem_agree_outside tn'.t_mem u.vs_memory mem ==>
       val_in_memory entry.type entry.value (w2n v) mem) /\
   (!q. q < lo /\ q IN tn'.t_mem ==>
-    imm_section_dead (cx_tops cx) (mem_bytes_at 0 lo u.vs_memory) q) ==>
+    imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) q) ==>
   ghost_inv_at D lo d cenv cx es' G tn' u
 Proof
   strip_tac >> gvs[] >>

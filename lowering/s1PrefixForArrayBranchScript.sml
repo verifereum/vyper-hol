@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullForArrayBranch. *)
 Theory s1PrefixForArrayBranch
 Ancestors
+  bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds bodyFullForArrayBranch s1PrefixDefs
   s1PrefixForArrayRound s1PrefixForRounds s1PrefixCompose s1PrefixOfVV
   bodyTypedTargetScope[qualified,ignore_grammar] bodyInvCodeProps
@@ -78,7 +79,15 @@ Proof
     (qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
      simp[gas_shadow_stmt_def,loweringPostsTheory.stmt_env_def,declare_stmt_local_def,
           comp_bind_def,comp_ignore_bind_def,comp_return_def] >> pairarg_tac >> simp[]) >>
-  drule_then (assume_tac o MATCH_MP contract_inv_alloca_locals) body_inv_contract >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac body_inv_module >>
+  drule_then (assume_tac o CONJUNCT1) body_inv_module_locations >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then (assume_tac o CONJUNCT2) body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  drule_then assume_tac contract_inv_alloca_locals >>
   drule_then strip_assume_tac type_stmt_for_projection >>
   drule_then strip_assume_tac supported_stmt_for_projection >>
   `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
@@ -86,11 +95,29 @@ Proof
      simp[bound_length_def]) >>
   `!nid. e = TopLevelName (expr_type e) nid ==> FST nid = NONE` by
     suspend "toplevel_scope" >>
+  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
   `!nid. e = TopLevelName (expr_type e) nid ==>
      IS_SOME (supported_immutable_type tops nid)` by suspend "toplevel_immutable" >>
-  `expr_body_pre cenv cx env e es` by
-    (irule nonslot_iterator_expr_pre >> goal_assum (drule_at Any) >>
-     qexistsl_tac [`bd`,`ctx`,`id`,`loop_body`,`n`,`tops`,`typ`] >> simp[]) >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by suspend "iterator_pre_mods" >>
+  `expr_body_pre cenv cx env e es` by suspend "iterator_pre" >>
+  suspend "iterator_layout"
+QED
+
+Resume compile_for_nonslot_array_frag_prefix[iterator_pre_mods]:
+  mp_tac (Q.INST [`c` |-> `cenv`, `loop_body` |-> `loop_body`, `mods` |-> `[(NONE,tops)]`,
+                   `exps` |-> `[]`, `ctx` |-> `ctx`, `id` |-> `id`, `n` |-> `n`,
+                   `typ` |-> `typ`, `bd` |-> `bd`] nonslot_iterator_expr_pre) >>
+  simp[alistTheory.ALOOKUP_def]
+QED
+
+Resume compile_for_nonslot_array_frag_prefix[iterator_pre]:
+  mp_tac (Q.INST [`s` |-> `(For id typ (Array e) n loop_body)`,
+                   `tops` |-> `tops`, `ctx` |-> `ctx`]
+      stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+  simp[]
+QED
+
+Resume compile_for_nonslot_array_frag_prefix[iterator_layout]:
   mp_tac (Q.INST [`c` |-> `cenv`,`sty` |-> `typ`,`fty` |-> `typ`,
       `loop_body` |-> `loop_body`,`sa0` |-> `sa`,`shadow_sa0` |-> `shadow_sa`]
       for_nonslot_array_layout_full) >>
@@ -107,6 +134,8 @@ Proof
   `body_iterator_full_ok cx (Array e)` by
     (first_assum irule >> qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
      simp[lift_option_type_def,return_def]) >>
+  `body_iterator_full_ok_mods [(NONE,tops)] [] cx (Array e)` by
+    simp[bodyFullPredsModsTheory.body_iterator_full_ok_mods_singleton] >>
   `body_iterator_prefix_ok cx (Array e)` by
     (first_assum irule >> qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
      simp[lift_option_type_def,return_def]) >>
@@ -118,12 +147,25 @@ Proof
   drule_then assume_tac exprSimHypsTheory.expr_body_pre_vv_gas_admissible >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
      (eval_iterator cx (Array e)) (es,s0,G0,tn0)` by suspend "iterator_prefix" >>
+  suspend "iterator_outcome"
+QED
+
+Resume compile_for_nonslot_array_frag_prefix[iterator_outcome]:
+  `!src name. e = TopLevelName (expr_type e) (src,name) ==>
+     ?ts. ALOOKUP [(NONE,tops)] src = SOME ts /\
+       IS_SOME (supported_immutable_type ts (NONE,name))` by
+    (rpt strip_tac >>
+     `src = NONE` by
+       (qpat_assum `!nid. e = TopLevelName _ nid ==> FST nid = NONE`
+          (qspec_then `(src,name)` mp_tac) >> simp[]) >>
+     gvs[alistTheory.ALOOKUP_def]) >>
   mp_tac (Q.INST [`PG` |-> `PG`,`st0` |-> `st0`,`c` |-> `cenv`,
       `elem` |-> `typ`,`s` |-> `s0`,`G` |-> `G0`,`tn` |-> `tn0`,
-      `sb` |-> `sbExpr`,`shadow_sb` |-> `shadow_sbExpr`,`sc` |-> `saL`]
+      `sb` |-> `sbExpr`,`shadow_sb` |-> `shadow_sbExpr`,`sc` |-> `saL`,
+      `mods` |-> `[(NONE,tops)]`,`exps` |-> `[]`]
       for_nonslot_array_prefix_full) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  strip_tac >>
+  (impl_tac >- asm_rewrite_tac[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
+  asm_rewrite_tac[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`,`cenv` |-> `cenv`,`sa` |-> `sa`]
        gas_outcome_full_return_buf_allocas) >>
@@ -154,21 +196,29 @@ Resume compile_for_nonslot_array_frag_prefix[toplevel_scope]:
 QED
 
 Resume compile_for_nonslot_array_frag_prefix[toplevel_immutable]:
-  drule_then assume_tac body_inv_contract >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
-                   `c` |-> `cenv`, `bd` |-> `bd`, `n` |-> `n`,
-                   `ctx` |-> `ctx`, `typ` |-> `typ`]
-            nonslot_iterator_bare_immutable_mods) >>
-  fs[compileUnitTheory.main_module_def, alistTheory.ALOOKUP_def,
-     GSYM exprSimHypsDefsTheory.const_name_root_mods_singleton] >>
-  strip_tac >> rpt gen_tac >> strip_tac >>
+  rpt strip_tac >>
   `FST nid = NONE` by
     (qpat_assum `!nid. e = TopLevelName (expr_type e) nid ==> FST nid = NONE`
        (qspec_then `nid` mp_tac) >> simp[]) >>
-  qpat_assum `!nid. _ ==> IS_SOME (supported_immutable_type tops (NONE,SND nid))`
-    (qspec_then `nid` mp_tac) >>
-  PairCases_on `nid` >> gvs[]
+  PairCases_on `nid` >> gvs[] >>
+  `supported_constant_type (cx_tops cx) (NONE,nid1) <> SOME (ArrayT typ bd)` by
+    (simp[supportedDeclsTheory.supported_constant_type_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[] >>
+     drule_then strip_assume_tac bodyStorageMetadataTheory.supported_variable_decl_mem >>
+     `declared_constant [(NONE:num option,cx_tops cx)] NONE nid1` by
+       (simp[vyperTypeContractTheory.declared_constant_def] >> metis_tac[]) >>
+     `vyperSubscriptOverlap$constant_decl nid1 (cx_tops cx)` by
+       (mp_tac (Q.INST [`mods` |-> `[(NONE:num option,cx_tops cx)]`,
+                         `src` |-> `NONE:num option`, `id` |-> `nid1`]
+          (INST_TYPE [``:'a`` |-> ``:num option``]
+             constSubstCorrectTheory.declared_constant_overlap_test)) >>
+        simp[alistTheory.ALOOKUP_def]) >>
+     drule_then assume_tac
+       (Q.SPECL [`cx_tops cx`,`[]`] bodyFullSubscriptLiveImmSelectTheory.constant_decl_mem_consts) >>
+     fs[supportedExprTraverseTheory.supported_expr_exists_def,
+        exprSimHypsDefsTheory.const_name_root_def, exprSimHypsDefsTheory.cx_const_name_def]) >>
+  qpat_x_assum `supported_iterator _ _ (Array _) _` mp_tac >>
+  simp[supportedStmtsTheory.supported_iterator_def]
 QED
 
 Resume compile_for_nonslot_array_frag_prefix[iterator_prefix]:
@@ -231,6 +281,10 @@ Resume compile_for_nonslot_array_frag_prefix[rounds]:
            (drule_all_then ACCEPT_TAC)) >>
      qpat_assum `!tenv a b c d e f g h i. _ ==> body_for_prefix_ok _ _ _ _ _`
        (drule_all_then ACCEPT_TAC)) >>
+  suspend "round_resources"
+QED
+
+Resume compile_for_nonslot_array_frag_prefix[round_resources]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
         stmt_state_rel H ctx func cenv cx em u /\
         storage_well_formed_on cx em (FST H) /\
@@ -269,9 +323,13 @@ Resume compile_for_nonslot_array_frag_prefix[rounds]:
     (mp_then (Pos hd) (mp_tac o SPEC_ALL)
       (Q.INST [`es0` |-> `es`,`dtv` |-> `tyv`,`stv` |-> `et`]
          (SPEC_ALL for_nonslot_array_round_prefix_contracts))) >>
-  (impl_tac >- (unabbrev_all_tac >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (unabbrev_all_tac >> asm_rewrite_tac[])) >>
   disch_then (qx_choosel_then [`s`,`G`,`tn`,`Inv`,`Done`]
     (map_every assume_tac o CONJUNCTS)) >>
+  suspend "round_replay"
+QED
+
+Resume compile_for_nonslot_array_frag_prefix[round_replay]:
   qpat_assum `check _ _ = return ()`
     (fn th => simp[NoAsms,th,ignore_bind_def,bind_return]) >>
   irule gas_prefix_full_zero_prefix_guarded >>

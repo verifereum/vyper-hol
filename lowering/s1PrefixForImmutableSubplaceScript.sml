@@ -1,6 +1,7 @@
 (* Route a nested immutable iterator through its selected-array snapshot. *)
 Theory s1PrefixForImmutableSubplace
 Ancestors
+  bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld
   bodyFullForArrayBranch bodyFullForArrayRound bodyFullForExprCut
   bodyFullForFacts contractInvContextProps
@@ -125,7 +126,7 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
        stmt_state_rel H ctx func cenv cx es s0) /\
     ((?av. rv = Value (ArrayV av)) \/ (?src name path. rv = PlaceR (ImmutablePlace src name path))) /\
     (!av. read_result cx rv em = (INL (ArrayV av),em) ==>
-       for_nonslot_code_frame cenv cx env ctx func id e body
+       for_nonslot_code_frame [(NONE,tops)] cenv cx env ctx func id e body
          (case vv_location vv of NONE => LocMemory | SOME l => l) rv vv av em u) /\
     (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                     (INL vs,em with gas_obs := tail)) /\
@@ -181,14 +182,24 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
 Proof
   rpt gen_tac >> disch_then (mk_asm "prepared") >> disch_then (mk_asm "snapshot") >>
   strip_tac >>
+  drule_then strip_assume_tac type_stmt_for_projection >>
+  drule_then strip_assume_tac supported_stmt_for_projection >>
+  `?bd. expr_type e = ArrayT typ bd` by
+    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
+  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  `cenv.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
   `expr_body_pre cenv cx env e es` by
-    (drule_then strip_assume_tac type_stmt_for_projection >>
-     drule_then strip_assume_tac supported_stmt_for_projection >>
-     `?bd. expr_type e = ArrayT typ bd` by
-       (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
+    (mp_tac (Q.INST [`s` |-> `For id typ (Array e) n body`,
+                     `tops` |-> `tops`, `ctx` |-> `ctx`]
+        stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedStmtTraverseTheory.supported_iterator_exists_def] >>
+     disch_then irule >> strip_tac >>
      irule nonslot_iterator_expr_pre >>
+     conj_tac >- (qexistsl [`ctx`,`[]`] >> first_assum ACCEPT_TAC) >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`bd`,`ctx`,`id`,`body`,`n`,`tops`,`typ`] >> simp[]) >>
+     qexistsl [`bd`,`id`,`body`,`n`,`tops`,`typ`] >> simp[]) >>
   asm_x "prepared" irule >> conj_tac
   >- suspend "capture" >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -218,10 +229,6 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
     (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
      irule loweringPostsTheory.post_value_type_not_int_call >> rpt strip_tac >>
      gvs[vyperTypeContractTheory.loop_iterator_place_def]) >>
-  suspend "snapshot"
-QED
-
-Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[snapshot]:
   qsuff_tac `(?av. rv = Value (ArrayV av)) \/
              (?src name path. rv = PlaceR (ImmutablePlace src name path))`
   >- (disch_tac >> suspend "apply_snapshot") >> gvs[]
@@ -276,7 +283,14 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
      strip_tac >>
      `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME tvt` by metis_tac[] >>
      drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> gvs[]) >>
-  gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC selected_array_code_frame
+  `cx_tops cx = tops` by
+    metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env em /\
+   ~cx_const_name_mods [(NONE,tops)] (src,name)` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def,
+       exprSimHypsDefsTheory.cx_const_name_split_def] >>
+  gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC
+    (Q.INST [`mods` |-> `[(NONE,tops)]`] selected_array_code_frame)
 QED
 
 Finalise compile_for_immutable_subplace_array_frag_prefix_from_cuts

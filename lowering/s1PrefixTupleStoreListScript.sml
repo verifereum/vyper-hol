@@ -38,7 +38,8 @@ Proof
   rpt gen_tac >>
   qmatch_goalsub_rename_tac `assign_tuple_target_list _ (g::gs) (v::vs)` >>
   strip_tac >>
-  dxrule_then strip_assume_tac body_tuple_targets_full_ok_cons_parts >>
+  qpat_x_assum `body_tuple_targets_full_ok _ (_::_) (_::_)`
+    (strip_assume_tac o ONCE_REWRITE_RULE[body_tuple_target_full_ok_def]) >>
   qpat_x_assum `body_tuple_targets_prefix_ok _ (_::_) (_::_)`
     (strip_assume_tac o ONCE_REWRITE_RULE[body_tuple_target_prefix_ok_def]) >>
   asm "head" (drule_all_then strip_assume_tac) >>

@@ -1,6 +1,7 @@
 (* The captured storage head supplies the scope and machine state of the body. *)
 Theory s1PrefixForCapturedStorageRound
 Ancestors
+  vyperSubscriptOverlap[qualified]
   forCapturedStorageRound forCapturedStorageLive forConsBodyGas bodyFullIfExpReach exprSimMemorySource
   s1PrefixPreds s1PrefixForStorage s1PrefixForHandlers s1PrefixCompose s1PrefixFrame
   s1PrefixInvalidTraceDomain s1PrefixProps vyperStorageTrace vyperStorageFootprint
@@ -12,7 +13,14 @@ Theorem for_captured_storage_round_from_head_prefix:
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
       occurs_abi_decode_target target (cx_tops cx)) /\
   type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
-  stmts_exprs_ok bc stmts /\ call_evaluation_safe cx (int_calls_stmts stmts) /\
+  stmts_exprs_ok bc stmts /\
+  ~supported_stmts_expr_exists
+    (unallocated_bare_global_root bc (extend_local env id typ F)) stmts /\
+  (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+              (vyperSubscriptOverlap$accesses_stmts stmts) /\
+         IS_SOME (FLOOKUP (extend_local env id typ F).bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP bc.ce_module_vars key)) /\
+  call_evaluation_safe cx (int_calls_stmts stmts) /\
   frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty /\
   stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = (bc1,sb1) /\
   stmts_env (gas_shadow_env T bc) (InLoop exit incr) ret_ty (MAP gas_shadow_stmt stmts)
@@ -39,7 +47,7 @@ Theorem for_captured_storage_round_from_head_prefix:
       (\H res eb GG tt z. res = INL () /\ eb.gas_obs = [] /\
         ?v j. eb = for_captured_storage_round_scope id tyv (es with gas_obs := []) v /\
           read_result cx a es = (INL v,es) /\
-          for_captured_storage_round_entry (DF,lo,d,ctx,func)
+          for_captured_storage_round_entry [] (DF,lo,d,ctx,func)
             (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs)
@@ -127,30 +135,74 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
        (qspec_then `H` (drule_then mp_tac)) >>
      disch_then (strip_assume_tac o REWRITE_RULE[for_captured_storage_round_entry_def]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `for_captured_storage_round_entry _ _ _ _ _`
+  qpat_x_assum `for_captured_storage_round_entry _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[for_captured_storage_round_entry_def]) >>
   `body_const_cells_agree [(NONE,cx_tops cx)] cx env ei` by simp[Abbr `ei`] >>
-  qpat_assum `eb = ei with scopes := _` (fn eq =>
-    qpat_assum `expr_sim_inv bc cx _ eb` (assume_tac o PURE_REWRITE_RULE[eq])) >>
   simp[Abbr `clean`] >> irule for_body_cleanup_prefix >>
   conj_tac >- (qpat_assum `eb = ei with scopes := _` SUBST1_TAC >> simp[]) >>
+  suspend "singleton"
+QED
+
+Resume for_captured_storage_round_from_head_prefix[singleton]:
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
+  drule_then assume_tac bodyInvCodePropsTheory.body_inv_unit_immutable_layout >>
+  `module_body_inv [(NONE,cx_tops cx)] bc.ce_module (cx_tops cx) bc cx` by
+    (drule bodySimTheory.body_inv_module >> simp[]) >>
+  `immutable_section_layout_mods [(NONE,cx_tops cx)] bc` by
+    (qpat_assum `bc.ce_modules = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `c0.ce_modules = [(NONE,cx_tops cx)]` by
+    (qpat_assum `cenv_top_ext c0 bc eb.scopes`
+       (mp_tac o REWRITE_RULE [loweringPostsTheory.cenv_top_ext_def]) >>
+     disch_then (mp_tac o AP_TERM ``compile_env_ce_modules`` o CONJUNCT1) >>
+     simp[]) >>
+  `frame_ret_ok_full_mods [(NONE,cx_tops cx)]
+    (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by
+    (drule_all_then (fn th => REWRITE_TAC[th])
+       bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >>
+     first_assum ACCEPT_TAC) >>
+  qpat_assum `shadow_body_inv _ _ _`
+    (assume_tac o REWRITE_RULE[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
+  qpat_assum `c0.ce_modules = _` (fn modules =>
+    qpat_assum `body_stmts_full_ok_mods c0.ce_modules [] cx stmts`
+      (assume_tac o PURE_REWRITE_RULE[modules]) >>
+    qpat_assum `expr_sim_inv_mods c0.ce_modules bc cx _ eb`
+      (assume_tac o PURE_REWRITE_RULE[modules])) >>
+  `body_stmts_full_ok cx stmts` by
+    (drule_then (fn th => ONCE_REWRITE_TAC[GSYM th])
+       bodyFullPredsModsTheory.body_stmts_full_ok_mods_singleton >>
+     first_assum ACCEPT_TAC) >>
+  `expr_sim_inv bc cx (extend_local env id typ F) eb` by
+    (drule_all_then (fn th => ONCE_REWRITE_TAC[GSYM th])
+       bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >>
+     first_assum ACCEPT_TAC) >>
+  qpat_assum `eb = ei with scopes := _` (fn eq =>
+    qpat_assum `expr_sim_inv bc cx _ eb`
+      (assume_tac o PURE_REWRITE_RULE[eq]) >>
+    qpat_assum `expr_sim_inv_mods [(NONE,cx_tops cx)] bc cx _ eb`
+      (assume_tac o PURE_REWRITE_RULE[eq])) >>
   suspend "invoke"
 QED
 
 Resume for_captured_storage_round_from_head_prefix[invoke]:
   conj_tac >>
   (fn g =>
-    let
-      val rule = if boolSyntax.is_exists (snd g) then
-          BETA_RULE bodyFullForStorageTheory.for_storage_body_invoke_full
-        else for_storage_body_invoke_prefix
-    in
-      qpat_assum `frame_ret_ok_full _ _ _ _ _`
-        (mp_then (Pat `frame_ret_ok_full _ _ _ _ _`) mp_tac rule) g
-    end) >>
-  disch_then (fn th =>
-    qpat_assum `expr_sim_inv bc cx _ (ei with scopes := _)`
-      (mp_then (Pat `expr_sim_inv _ _ _ _`) mp_tac th)) >>
+    if boolSyntax.is_exists (snd g) then
+      (qpat_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
+        (mp_then (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`) mp_tac
+          (BETA_RULE bodyFullForStorageTheory.for_storage_body_invoke_full)) >>
+       disch_then (fn th => qpat_assum `expr_sim_inv_mods _ bc cx _ (ei with scopes := _)`
+         (mp_then (Pat `expr_sim_inv_mods _ _ _ _ _`) mp_tac th)) >>
+       disch_then (fn th => qpat_assum `shadow_body_inv_mods _ [] _ _`
+         (mp_then (Pat `shadow_body_inv_mods _ _ _ _`) mp_tac th))) g
+    else
+      (qpat_assum `frame_ret_ok_full _ _ _ _ _`
+        (mp_then (Pat `frame_ret_ok_full _ _ _ _ _`) mp_tac
+          for_storage_body_invoke_prefix) >>
+       disch_then (fn th => qpat_assum `expr_sim_inv bc cx _ (ei with scopes := _)`
+         (mp_then (Pat `expr_sim_inv _ _ _ _`) mp_tac th))) g) >>
   disch_then (fn th =>
     qpat_assum `supported_stmts (cx_tops cx) bindings stmts`
       (mp_then (Pat `supported_stmts _ _ _`) mp_tac th)) >>
@@ -169,12 +221,18 @@ Resume for_captured_storage_round_from_head_prefix[invoke]:
   qpat_assum `eb = ei with scopes := _` (fn eq =>
     disch_then (mp_tac o PURE_REWRITE_RULE[GSYM eq])) >>
   disch_then (qspecl_then [`st0`,`GG`,`tt`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  qpat_assum `eb = ei with scopes := _` (fn eq =>
-    disch_then (assume_tac o PURE_REWRITE_RULE[eq])) >>
-  FIRST [first_assum ACCEPT_TAC,
-    qpat_x_assum `gas_outcome_full _ _ _ _ (eval_stmts _ _) _ _ _` mp_tac >>
-    POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]]
+  (impl_tac >-
+    (pure_rewrite_tac[listTheory.EXISTS_DEF,combinTheory.o_THM,pairTheory.SND,
+                      boolTheory.OR_CLAUSES] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `eb = ei with scopes := _` (fn eq => ONCE_REWRITE_TAC[GSYM eq]) >>
+  disch_then (fn outcome => fn g =>
+    if boolSyntax.is_exists (snd g) then
+      (qpat_assum `bc.ce_modules = _` (fn modules =>
+         mp_tac (PURE_REWRITE_RULE
+           [modules, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] outcome)) >>
+       POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) g
+    else ACCEPT_TAC outcome g)
 QED
 
 Finalise for_captured_storage_round_from_head_prefix

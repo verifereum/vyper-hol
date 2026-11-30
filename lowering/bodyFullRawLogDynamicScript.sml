@@ -9,6 +9,7 @@ Ancestors
   loweringPosts bodyPtrDefs loweringShapeDefs
   vyperInterpreter vyperState vyperValue vyperEvent venomState
   words list rich_list arithmetic
+  gasOutcomeFullBindMods gasExemptCertMods[qualified]
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem raw_log_dynamic_data_full:
@@ -60,9 +61,9 @@ Theorem raw_log_dynamic_data_full:
   emit_op ADD [data_op;Lit 32w] s1 = (ptr_op,s2) /\
   emit_inst LOG (Lit (n2w (LENGTH ops)) :: REVERSE ops ++ [len_op;ptr_op]) [] s2 = ((),sb) /\
   fn_has_code sm sb func ==>
-  gas_outcome_full
+  gas_outcome_full_mods
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0
+    cenv.ce_modules cx st0
     (bind (bind (eval_expr cx data) (read_result cx))
       (\v. do bs <- lift_option_type (dest_BytesV v) "raw_log data";
               type_check (LENGTH vals <= 4) "raw_log too many topics";
@@ -88,45 +89,37 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
     `data_op`, `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >>
-    FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ dataQ dataR` >>
-  irule gas_outcome_full_bind_all >>
-  rpt conj_tac
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ dataQ dataR` >>
+  irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
-      qexistsl_tac [`mid`, `t`, `v`] >>
-      qpat_x_assum `gas_exempt_cert _ _ _ _ _ _ _ _` mp_tac >>
-      qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _` mp_tac >>
-      rpt (pop_assum kall_tac) >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >>
+      qpat_x_assum `gas_exempt_cert_mods _ _ _ _ _ _ _ _`
+        (mp_tac o BETA_RULE) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
       simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
   >~ [`storage_trace_frame _`]
-  >- suspend "suffix_frame" >>
-  qexists_tac `\H res ee G tn t. dataQ H res ee G tn t /\ ~t.vs_halted` >>
-  conj_tac
-  >~ [`storage_trace_domain _ _ _`]
-  >- suspend "selected" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
-  conj_tac >- simp[] >>
-  simp[Abbr `dataR`] >> rpt gen_tac >> Cases_on `res` >>
-  simp[expr_exit_def, halt_exit_def]
+  >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
+      reverse conj_tac >- simp[storage_trace_frame_lifts] >>
+      gen_tac >> BETA_TAC >> irule storage_trace_frame_ignore_bind >>
+      conj_tac >- simp[storage_trace_frame_checks] >>
+      irule storage_trace_frame_ignore_bind >>
+      conj_tac >- simp[storage_trace_frame_check_not_static] >>
+      irule storage_trace_frame_ignore_bind >>
+      simp[storage_trace_frame_state_updates, storage_trace_frame_return]) >>
+  qexists_tac `\H res ee G tn t. dataQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
+  reverse conj_tac
+  >- (irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+      simp[Abbr `dataR`] >> rpt gen_tac >> Cases_on `res` >>
+      simp[expr_exit_def, halt_exit_def]) >>
+  suspend "selected"
 QED
 
-Resume raw_log_dynamic_data_full[suffix_frame]:
-  gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
-  reverse conj_tac >- simp[storage_trace_frame_lifts] >>
-  gen_tac >> BETA_TAC >> irule storage_trace_frame_ignore_bind >>
-  conj_tac >- simp[storage_trace_frame_checks] >>
-  irule storage_trace_frame_ignore_bind >>
-  conj_tac >- simp[storage_trace_frame_check_not_static] >>
-  irule storage_trace_frame_ignore_bind >>
-  simp[storage_trace_frame_state_updates, storage_trace_frame_return]
-QED
 Resume raw_log_dynamic_data_full[selected]:
   rpt gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
@@ -135,7 +128,8 @@ Resume raw_log_dynamic_data_full[selected]:
   qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
-  BETA_TAC >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `Abbrev (dataR = _)` kall_tac >>
   `?bs. v = BytesV bs` by
     (Cases_on `dest_BytesV v`
      >- (qpat_x_assum `gas_admissible (bind (bind _ _) _) _ _`
@@ -145,14 +139,15 @@ Resume raw_log_dynamic_data_full[selected]:
            (qspec_then `[]` assume_tac) >>
          simp[bind_def, lift_option_type_def, lift_option_def, raise_def,
               expr_res_ok_def]) >>
-     Cases_on `v` >> gvs[dest_BytesV_def]) >> gvs[] >>
-  `ci_mono sa sm` by
+     qpat_x_assum `dest_BytesV v = SOME _` mp_tac >>
+     rpt (pop_assum kall_tac) >> Cases_on `v` >> simp[dest_BytesV_def]) >>
+  qpat_x_assum `v = BytesV bs` SUBST_ALL_TAC >>
+  `sa.cs_next_var <= sm.cs_next_var` by
     (qspec_then `sa` mp_tac (Q.SPECL [`cenv`, `BaseT (BytesT (Dynamic cap))`, `data`]
-      ci_mono_lower_value_compile_expr) >> simp[]) >>
-  `sa.cs_next_var <= sm.cs_next_var` by fs[ci_mono_def] >>
+      ci_mono_lower_value_compile_expr) >> simp[ci_mono_def]) >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
   `!x. data_op = Var x ==> not_fresh_at sm x` by
-    (metis_tac[compile_lower_value_var]) >>
+    metis_tac[compile_lower_value_var] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
       eval_operands ops t = SOME (MAP event_value_to_word vals) /\
       EVERY (\op. op_taint tn1 op = {}) ops` by
@@ -164,7 +159,7 @@ Resume raw_log_dynamic_data_full[selected]:
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` by
     metis_tac[] >>
   `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) (data_op::ops)` by
-    (gvs[EVERY_MEM] >> metis_tac[]) >>
+    (fs[EVERY_MEM] >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post H ctx func cenv cx data es sa sm s0 mid (BytesV bs) data_op t /\
     expr_store_bound cx (expr_type data) (BytesV bs) data_op t /\
@@ -178,97 +173,23 @@ Resume raw_log_dynamic_data_full[selected]:
     ~t.vs_halted /\ t.vs_current_bb = sm.cs_current_bb /\
     t.vs_inst_idx = LENGTH sm.cs_current_insts` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >>
-     qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> eval_operands _ _ = _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> eval_operands _ _ = _ /\ _`
        (qspec_then `H` mp_tac) >> simp[compileEnvTheory.is_word_type_def]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
-    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
-       expr_post H ctx func cenv cx data es sa sm s0 mid (BytesV bs) data_op t /\ _`
-       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-     impl_tac >- first_assum ACCEPT_TAC >>
-     disch_then
-       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
-        CONJUNCT1 o MATCH_MP (iffLR expr_post_def) o CONJUNCT1)) >>
-  Cases_on `cx.txn.is_static`
-  >- (`?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
-      u.vs_call_ctx.cc_static /\
-      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-        (t,G1,tn1) [] (Abort ExHalt_abort u,G2,tn2)` by
-      (match_mp_tac bodyFullRawLogDynamicTailPathTheory.raw_log_dynamic_static_tail_path >>
-       simp[] >>
-       fs[EVERY_DEF, compileEnvTheory.is_word_type_def] >>
-       rpt strip_tac >>
-       qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-         (qspec_then `H` mp_tac) >> simp[]) >>
-      irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>
-      qexistsl [`G2`, `mid`, `Abort ExHalt_abort u`,
-        `INR (Error (RuntimeError "write in static context"))`, `tn2`] >>
-      simp[bind_def, lift_option_type_def, lift_option_def, dest_BytesV_def,
-           ignore_bind_def, type_check_def, assert_def, return_def,
-           fragExecTheory.exit_result_def, expr_exit_def, halt_exit_def, Abbr `dataR`] >>
-      rpt strip_tac >> res_tac >> simp[]) >>
-  `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
-    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (t,G1,tn1) [] (OK u,G2,tn2) /\
-    expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
-      (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs])
-      NoneV (Lit 0w) u /\
-    expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) NoneV (Lit 0w) u /\
-    u.vs_current_bb = sb.cs_current_bb /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
-    ghost_inv_at (DF H) lo d cenv cx
-      (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs]) G2 tn2 u /\
-    ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
-    (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
-      ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
-    (irule raw_log_dynamic_tail_full >> simp[] >>
-     qexistsl [`cap`, `data`, `data_op`, `len_op`, `ops`, `ptr_op`, `s1`, `s2`, `sm`] >>
-     fs[EVERY_DEF, compileEnvTheory.is_word_type_def] >>
-     rpt strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-       (qspec_then `H` mp_tac) >> simp[]) >>
-  irule gas_outcome_full_intro >>
-  qexistsl [`G2`,
-    `mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs]`,
-    `[]`, `OK u`, `INL NoneV`, `tn2`] >>
-  simp[lift_option_type_def, lift_option_def, dest_BytesV_def,
-       bind_def, ignore_bind_def, type_check_def, push_log_def, return_def] >>
-  conj_tac >- simp[assert_def, return_def] >>
-  gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ _ mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-    (qspec_then `H` mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  conj_tac
-  >- (qpat_x_assum `expr_post H _ _ _ _ (Call _ RawLog _ _) _ _ _ _ _ _ _ _` mp_tac >>
-      qpat_x_assum `expr_type (Call _ RawLog _ _) = NoneT` mp_tac >>
-      rpt (pop_assum kall_tac) >>
-      simp[expr_post_def, expr_val_at_def, locals_kept_def, popped_kept_def,
-           storage_well_formed_on_def, evaluation_state_fupdcanon,
-           stmt_state_rel_start_gas_obs] >>
-      once_rewrite_tac [GSYM evaluation_state_fupdcanon] >>
-      simp[stmt_state_rel_start_gas_obs] >>
-      simp[oneline vyperStorageBackendTheory.get_storage_def] >>
-      rpt strip_tac >> metis_tac[]) >>
-  fs[] >>
-  qpat_assum `expr_type (Call _ RawLog _ _) = NoneT` SUBST_ALL_TAC >>
-  simp[] >>
-  qpat_x_assum `ghost_inv_at (DF H) _ _ _ _ _ G2 tn2 u` mp_tac >>
-  rpt (pop_assum kall_tac) >> simp[ghost_inv_at_def] >>
-  strip_tac >> first_assum ACCEPT_TAC
+  Cases_on `cx.txn.is_static` >- suspend "static" >>
+  suspend "normal"
 QED
+
 Resume raw_log_dynamic_data_full[topics_kept]:
   gen_tac >> strip_tac >>
   `storage_trace_frame (bind (eval_expr cx data) (read_result cx))` by
     (irule storage_trace_frame_bind_all >>
      simp[evaluate_storage_trace_frame, storage_trace_frame_read_result]) >>
-  qpat_assum `!tail. bind (eval_expr _ _) _ _ = _`
-    (qspec_then `[]` assume_tac) >>
-  drule_all storage_trace_frame_prefix >> simp[] >> strip_tac >>
   `valid_horizon cx st0 H es.storage_trace` by
-    metis_tac[valid_horizon_append] >>
+    (qpat_assum `!tail. bind (eval_expr _ _) _ _ = _`
+       (qspec_then `[]` assume_tac) >>
+     drule valid_horizon_frame >> disch_then drule >> simp[]) >>
   qpat_assum `!H. valid_horizon _ _ _ es.storage_trace ==> eval_operands _ _ = _ /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
@@ -287,8 +208,70 @@ Resume raw_log_dynamic_data_full[topics_kept]:
       rpt gen_tac >> Cases_on `h` >>
       simp[eval_operands_def, eval_operand_def, AllCaseEqs()] >>
       metis_tac[]) >>
-  gvs[EVERY_MEM] >> rpt strip_tac >>
+  fs[EVERY_MEM] >> rpt strip_tac >>
   first_x_assum drule >> strip_tac >>
   Cases_on `op` >> gvs[ptrDisciplineTheory.op_taint_def] >> metis_tac[]
 QED
+
+Resume raw_log_dynamic_data_full[static]:
+  `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
+      u.vs_call_ctx.cc_static /\
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (t,G1,tn1) [] (Abort ExHalt_abort u,G2,tn2)` by
+    (irule raw_log_dynamic_static_tail_path >> conj_tac >- simp[] >>
+     qexistsl_tac [`G0`,`ann`,`bs`,`cap`,`cenv`,`d`,`data`,`data_op`,`dflt`,
+       `es`,`es_call`,`len_op`,`ops`,`ptr_op`,`s0`,`s1`,`s2`,`sa`,`sb`,`sm`,`tn0`,`vals`] >>
+     simp[] >> gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ expr_store_bound _ _ _ _ _ /\ _`
+       (qspec_then `H` mp_tac) >> simp[]) >>
+  irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G2`, `mid`, `Abort ExHalt_abort u`,
+    `INR (Error (RuntimeError "write in static context"))`, `tn2`] >>
+  simp[bind_def, lift_option_type_def, lift_option_def, dest_BytesV_def,
+       ignore_bind_def, type_check_def, assert_def, return_def,
+       fragExecTheory.exit_result_def, expr_exit_def, halt_exit_def] >>
+  rpt strip_tac >> res_tac >> simp[]
+QED
+
+Resume raw_log_dynamic_data_full[normal]:
+  `?u G2 tn2. !H. valid_horizon cx st0 H mid.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (t,G1,tn1) [] (OK u,G2,tn2) /\
+    expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
+      (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs])
+      NoneV (Lit 0w) u /\
+    expr_store_bound cx (expr_type (Call ann RawLog es_call dflt)) NoneV (Lit 0w) u /\
+    u.vs_current_bb = sb.cs_current_bb /\
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+    ghost_inv_at (DF H) lo d cenv cx
+      (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs]) G2 tn2 u /\
+    ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
+    (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
+      ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
+    (irule raw_log_dynamic_tail_full >> simp[] >>
+     qexistsl_tac [`cap`, `data`, `data_op`, `len_op`, `ops`, `ptr_op`, `s1`, `s2`, `sm`] >>
+     fs[EVERY_DEF, compileEnvTheory.is_word_type_def] >>
+     gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> eval_operands _ _ = _ /\ _`
+       (qspec_then `H` mp_tac) >> simp[]) >>
+  qabbrev_tac `logged = mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs]` >>
+  `logged with gas_obs := [] = logged` by
+    simp[Abbr `logged`, evaluation_state_component_equality] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G2`, `logged`, `INL NoneV`, `u`, `tn2`] >>
+  conj_tac
+  >- simp[Abbr `logged`, lift_option_type_def, lift_option_def, dest_BytesV_def,
+          bind_def, ignore_bind_def, type_check_def, push_log_def, return_def, assert_def] >>
+  qpat_assum `logged with gas_obs := [] = logged` (fn th => pure_rewrite_tac[th]) >>
+  qx_gen_tac `H` >> strip_tac >>
+  `valid_horizon cx st0 H mid.storage_trace` by fs[Abbr `logged`] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (qspec_then `H` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  fs[Abbr `logged`, post_value_type_def, vyperASTTheory.expr_type_def] >>
+  qpat_assum `ann = NoneT` SUBST_ALL_TAC >> simp[]
+QED
+
 Finalise raw_log_dynamic_data_full

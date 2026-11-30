@@ -61,7 +61,7 @@ Proof
 QED
 
 Theorem abi_decode_body_caller_success:
-  expr_body_pre ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty [e]) es /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty [e]) es /\
   expr_post H ctx func ce cx e es sa start s0 es1 (BytesV bs) data s /\
   MAP FDOM es.scopes = MAP FDOM es1.scopes /\ local_ptrs_reserved ce sa /\
   lower_value compile_expr ce (expr_type e) e sa = (data,start) /\
@@ -92,9 +92,8 @@ Proof
   qpat_x_assum `ann = ty` SUBST_ALL_TAC >>
   `sa.cs_next_var <= start.cs_next_var /\ sa.cs_next_id <= start.cs_next_id` by
     (drule (cj 2 compile_expr_grows) >> simp[]) >>
-  `abi_decode_root_metadata ce (get_tenv cx)` by
-    (irule abi_decode_root_metadata_inv >> qexistsl_tac [`env`, `es`] >>
-     fs[expr_body_pre_def]) >>
+  `expr_sim_inv_mods mods ce cx env es` by fs[expr_body_pre_mods_def] >>
+  drule_then assume_tac abi_decode_root_metadata_inv >>
   `type_memory_bytes ce ty = type_memory_size tv` by
     (irule abi_decode_descended_memory_size >>
      qexistsl_tac [`get_tenv cx`, `get_tenv cx`] >> simp[]) >>

@@ -3,6 +3,7 @@ Theory bodyFullForArrayElementPrepare
 Ancestors bodyInvSplit bodyInvCodeProps bodyInvMetadataProps bodyInvExecutionProps compileUnit alist exprSimHyps[qualified,ignore_grammar]
   bodySingletonCallSupport vyperTypeCallGraph[qualified,ignore_grammar]
   bodyFullForMemoryElementDispatch bodyFullForImmutableElementInput bodyFullForArray
+  immutableRegionDeadProps immutableRegionTypingProps immutableSectionScopeFrame
   typedCopyOriginPtrBase typedMemoryCopy stmtReasonLitFragMemory
   stmtSimForArrayLoop whitelistForIterDynLoop fragGasSeqPtr fragExecMem fragExec
   ptrDiscipline ptrSafeRun unitTransformDefs memSafeRun context
@@ -10,6 +11,7 @@ Ancestors bodyInvSplit bodyInvCodeProps bodyInvMetadataProps bodyInvExecutionPro
   compileEnv exprLoweringProps exprOperandVar finite_map list words arithmetic
   vyperTypeEnv[qualified,ignore_grammar] vyperPlaceTyping[qualified,ignore_grammar]
   stmtLoweringMono[qualified,ignore_grammar]
+  exprSimHypsDefs[qualified]
 
 (* When a dead byte depends on a dynamic header, that header ends before
    the byte. No agreement at or beyond the byte under test is needed. *)
@@ -400,7 +402,8 @@ QED
 (* The expression/length endpoint (em,u,Gu,tu) is the capture anchor.
    (es0,sa0,s0,G0,tn0) is the older anchor of the whole For fragment. *)
 Theorem for_nonslot_array_element_prepare_full:
-  body_inv tops ctx c cx /\ expr_sim_inv c cx env es /\
+  (contract_inv mods exps ctx c cx /\
+     module_body_inv mods c.ce_module tops c cx) /\ expr_sim_inv_mods mods c cx env es /\
   supported_stmt tops bindings (For id fty (Array e) bound loop_body) /\
   type_stmt env ret_ty (For id fty (Array e) bound loop_body) = SOME env' /\
   stmt_exprs_ok c (For id fty (Array e) bound loop_body) /\
@@ -568,36 +571,24 @@ Resume for_nonslot_array_element_prepare_full[at_copy]:
   `vs = MAP Value (array_elements (ArrayTV stv bd) av)` by
     fs[vyperValueOperationTheory.extract_elements_def] >>
   drule bodyFullForFactsTheory.type_stmt_for_projection >> strip_tac >>
+  `post_value_type c e = expr_type e` by
+    (irule loweringPostsTheory.post_value_type_not_int_call >>
+     rpt strip_tac >>
+     qpat_assum `well_typed_iterator _ _ _`
+       (mp_tac o REWRITE_RULE [vyperTypeSystemTheory.well_typed_iterator_def]) >>
+     gvs[vyperTypeSystemTheory.call_result_expr_def]) >>
   `sty = fty` by
     (qpat_x_assum `well_typed_iterator _ _ _` mp_tac >>
      simp[vyperTypeSystemTheory.well_typed_iterator_def]) >>
   `stv = dtv` by
     (drule memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result >>
      fs[] >> metis_tac[]) >>
-  `post_value_type c e = expr_type e` by
-    (drule bodyFullForFactsTheory.supported_stmt_for_projection >> strip_tac >>
-     irule bodySimDeclCasesTheory.post_value_type_declared_return >>
-     qexists_tac `tops` >>
-     `supported_program tops /\ c.ce_func_return_type = build_func_return_type tops` by
-       (drule_then assume_tac bodySimTheory.body_inv_contract >>
-        drule_then assume_tac bodySimTheory.body_inv_module >>
-        drule_all_then strip_assume_tac contract_inv_module_gate >>
-        drule_then assume_tac contract_inv_return_types >>
-        fs[compileUnitTheory.build_func_return_type_mods_singleton]) >> simp[] >>
-     rpt gen_tac >> disch_then SUBST_ALL_TAC >>
-     `well_typed_expr env (Call t (IntCall fid) args drv)` by
-       fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
-     `FST fid = NONE` by
-       (drule_all_then mp_tac (Q.INST [`e` |-> `Call t (IntCall fid) args drv`]
-          body_inv_typed_calls_main) >>
-        simp[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
-     qpat_x_assum `supported_iterator _ _ (Array _) _` mp_tac >>
-     Cases_on `supported_function_decl tops fid Internal` >>
-     simp[supportedStmtsTheory.supported_iterator_def] >>
-     rename1 `supported_function_decl _ _ _ = SOME decl` >>
-     PairCases_on `decl` >> simp[]) >>
   `type_memory_bytes c fty = type_memory_size dtv` by
-    ((drule_all exprSimHypsTheory.expr_sim_inv_memory_size >> simp[] >> (metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size]))) >>
+    (irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>
+     simp[NoAsms, exprSimHypsDefsTheory.expr_sim_inv_mods_def] >>
+     strip_tac >> simp[] >>
+     rpt gen_tac >> disch_tac >> first_x_assum drule >> simp[]) >>
   `stride = type_memory_size dtv` by
     (qpat_assum `loc = LocMemory \/ loc = LocCode` (DISJ_CASES_THEN SUBST1_TAC) >>
      fs[elem_size_in_location_def,is_slot_addressed_def]) >>
@@ -716,6 +707,12 @@ Resume for_nonslot_array_element_prepare_full[immutable_input]:
     simp[elem_size_in_location_def,is_slot_addressed_def] >>
   `read_result cx (Value (ArrayV av)) es = (INL (ArrayV av),es)` by
     simp[vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>
+  `immutable_holds c cx (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy` by
+    (qpat_assum `immutable_holds _ _ (post_value_type _ _) _ _ _ sCopy` mp_tac >>
+     qpat_assum `post_value_type c e = expr_type e`
+       (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `expr_type e = ArrayT sty bd` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[]) >>
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
   `expr_type e = ArrayT fty bd /\ sty = fty /\
    evaluate_type (get_tenv cx) fty = SOME stv /\
@@ -737,15 +734,19 @@ Resume for_nonslot_array_element_prepare_full[immutable_input]:
          op_taint tnCopy region = {} /\ op_prov GCopy region = NONE) /\
      (~c.ce_is_ctor ==>
        w2n a + stride <= LENGTH sCopy.vs_data_section /\ w2n a + stride < dimword (:256))`
-    >- (drule_then strip_assume_tac body_inv_main_code >>
-     `expr_sim_inv_mods [(NONE,tops)] c cx env es` by
-       fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
-     irule (INST_TYPE [alpha |-> ``:256``] for_immutable_element_copy_input_mods) >>
-     simp[elem_size_in_location_def,is_slot_addressed_def] >> rpt conj_tac
+    >- (
+     (* The input lemma uses syntactic support only to connect the two
+        array types. A typed Name supplies that witness in any module. *)
+     irule (for_immutable_element_copy_input_mods |>
+       INST_TYPE [alpha |-> ``:256``] |>
+       Q.INST [`e` |-> `Name (ArrayT fty bd) id`, `arr_elem_ty` |-> `sty`,
+               `id` |-> `id`, `n` |-> `bound_length bd`, `loop_body` |-> `[]`]) >>
+     simp[elem_size_in_location_def,is_slot_addressed_def,
+          vyperASTTheory.expr_type_def, supportedStmtsTheory.supported_stmt_def] >>
+     rpt conj_tac
      >- (qexists_tac `aidItem` >> simp[])
-     >- (qexistsl [`av`,`bindings`,`e`,`env`,`id`,`loop_body`,
-                    `[(NONE,tops)]`,`bound`,`Value (ArrayV av)`] >>
-         simp[main_module_def, ALOOKUP_def])
+     >- (qexistsl [`av`,`env`,`id`,`mods`,`Value (ArrayV av)`] >>
+         Cases_on `bd` >> simp[supportedStmtsTheory.supported_iterator_def])
      >- (qexistsl [`H`,`ctx`,`func`] >> simp[])
      >> qexistsl [`D`,`d`] >> simp[]) >>
   suspend "immutable_binding"
@@ -1103,7 +1104,7 @@ QED
 Resume for_nonslot_array_element_prepare_full[immutable_robust_ctor_source]:
   qpat_assum `immutable_holds c cx fty (Value v) a es sCopy`
     (mp_tac o REWRITE_RULE [loweringPostsTheory.immutable_holds_def]) >>
-  disch_then (qx_choosel_then [`root`,`ro`,`rt`,`rvRoot`,`ra`,`ctv`,`cv`]
+  disch_then (qx_choosel_then [`src`,`root`,`ro`,`rt`,`rvRoot`,`ra`,`ctv`,`cv`]
     (map_every assume_tac o CONJUNCTS)) >>
   `ctv = dtv` by
     (qpat_assum `evaluate_type (get_tenv cx) fty = SOME ctv` mp_tac >>
@@ -1112,50 +1113,48 @@ Resume for_nonslot_array_element_prepare_full[immutable_robust_ctor_source]:
   `cv = v` by
     (qpat_assum `read_result cx (Value v) es = (INL cv,es)` mp_tac >>
      simp[vyperStateTheory.read_result_def,vyperStateTheory.return_def,NoAsms]) >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  `c.ce_module = NONE` by metis_tac[body_inv_module_locations] >>
-  `get_tenv cx = type_env tops` by
-    (drule_then assume_tac bodySimTheory.body_inv_contract >>
-     drule_then assume_tac contract_inv_type_env >>
-     fs[vyperContextTheory.type_env_all_modules_def, vyperContextTheory.type_env_def]) >>
-  `immutable_value_admissible rt rvRoot /\ val_in_memory rt rvRoot ro sCopy.vs_memory` by
+  `immutables_rel c cx.txn.target src c.ce_is_ctor es sCopy` by
     (qpat_assum `stmt_state_rel H ctx func c cx es sCopy`
-       (mp_tac o MATCH_MP stateRelProjTheory.state_rel_immutables_rel o
-        MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
+       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
+     simp[state_rel_def, NoAsms] >>
+     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+  `immutable_value_admissible rt rvRoot /\ val_in_memory rt rvRoot ro sCopy.vs_memory` by
+    (qpat_assum `immutables_rel c cx.txn.target src c.ce_is_ctor es sCopy` mp_tac >>
      simp[immutables_rel_def,NoAsms] >>
      disch_then (qspecl_then [`root`,`rt`,`rvRoot`,`ro`] mp_tac) >> simp[]) >>
-  drule bodySimTheory.body_inv_immutable_section_layout >>
-  simp[immutableRelationTheory.immutable_section_layout_def,NoAsms] >>
-  disch_then (qspecl_then [`root`,`ro`] mp_tac) >>
-  (impl_tac >-
-     (qpat_assum `FLOOKUP c.ce_module_vars (c.ce_module,root) = SOME (ImmutableLoc ro)` mp_tac >>
-      qpat_assum `c.ce_module = NONE` SUBST1_TAC >> simp[NoAsms])) >>
-  disch_then (qx_choosel_then [`pre`,`post`,`vis`,`rty`,`slot`] strip_assume_tac) >>
-  `env_context_consistent env cx /\ env_immutables_consistent env cx es` by
-    (qpat_assum `expr_sim_inv c cx env es` mp_tac >>
-     simp[exprSimHypsDefsTheory.expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-          NoAsms]) >>
-  `FLOOKUP env.bare_globals (NONE,root) = SOME rty` by
-    (`MEM (VariableDecl vis Immutable root rty slot) tops` by
-       (qpat_assum `tops = _` SUBST1_TAC >> simp[]) >>
-     qpat_assum `env_context_consistent env cx` mp_tac >>
-     simp[vyperTypeInvariantsTheory.env_context_consistent_def,
-          vyperTypeInvariantsTheory.bare_globals_complete_def, NoAsms] >>
+  drule_then assume_tac contract_inv_immutable_section_layout >>
+  `?bytes. immutable_region_mods mods src root ro bytes` by
+    (qpat_assum `immutable_section_layout_mods mods c`
+       (mp_tac o REWRITE_RULE [immutable_section_layout_mods_def]) >>
      strip_tac >>
-     qpat_assum `!src ts vis mut id ty init. _ ==> FLOOKUP env.bare_globals (src,id) = SOME ty`
-       (qspecl_then [`NONE`,`tops`,`vis`,`Immutable`,`root`,`rty`,`slot`] mp_tac) >>
-     simp[]) >>
-  `evaluate_type (type_env tops) rty = SOME rt` by
-    (`FLOOKUP (get_source_immutables NONE
-        (case ALOOKUP es.immutables cx.txn.target of SOME m => m | NONE => [])) root =
-        SOME (rt,rvRoot)` by
-       (qpat_assum `FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY | SOME imms => _) root = SOME (rt,rvRoot)` mp_tac >>
-        qpat_assum `c.ce_module = NONE` SUBST1_TAC >>
+     qpat_assum `!src name off. FLOOKUP c.ce_module_vars (src,name) = _ <=> _`
+       (qspecl_then [`src`,`root`,`ro`] (drule_then ACCEPT_TAC o iffLR))) >>
+  pop_assum strip_assume_tac >>
+  drule_all_then strip_assume_tac immutable_region_mods_type >>
+  rename1 `FLOOKUP env.bare_globals (src,root) = SOME rty` >>
+  `evaluate_type (get_tenv cx) rty = SOME rt` by
+    (`FLOOKUP (get_source_immutables src
+         (case ALOOKUP es.immutables cx.txn.target of SOME m => m | NONE => [])) root =
+         SOME (rt,rvRoot)` by
+       (qpat_assum `FLOOKUP (case ALOOKUP es.immutables cx.txn.target of _ => _ | _ => _) root = _`
+          mp_tac >>
         Cases_on `ALOOKUP es.immutables cx.txn.target` >>
-        simp[vyperStateTheory.get_source_immutables_def,NoAsms]) >>
+        simp[NoAsms, FLOOKUP_EMPTY]) >>
+     drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     qpat_assum `env_consistent env cx es`
+       (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def]) >>
+     strip_tac >>
      qpat_assum `env_immutables_consistent env cx es`
-       (mp_tac o cj 2 o SRULE [vyperTypeInvariantsTheory.env_immutables_consistent_def]) >>
-     disch_then drule_all >> simp[]) >>
+       (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.env_immutables_consistent_def]) >>
+     strip_tac >> first_x_assum (drule_all_then ACCEPT_TAC)) >>
+  `immutable_region_mods mods src root ro (type_memory_size rt)` by
+    (`tv = rt` by
+       (qpat_assum `evaluate_type (get_tenv cx) rty = SOME tv` mp_tac >>
+        qpat_assum `evaluate_type (get_tenv cx) rty = SOME rt`
+          (fn th => simp[NoAsms, th])) >>
+     qpat_assum `immutable_region_mods mods src root ro bytes` mp_tac >>
+     qpat_assum `bytes = type_memory_size tv` (fn th => PURE_REWRITE_TAC [th]) >>
+     simp[]) >>
   suspend "immutable_robust_ctor_decl"
 QED
 
@@ -1197,65 +1196,52 @@ Resume for_nonslot_array_element_prepare_full[immutable_robust_ctor_decl]:
 QED
 
 Resume for_nonslot_array_element_prepare_full[immutable_robust_ctor_padded]:
-  `c.ce_struct_fields = make_struct_fields_map tops` by
-    (drule_then assume_tac bodySimTheory.body_inv_contract >>
-     drule_then assume_tac contract_inv_struct_fields >>
-     fs[compileUnitTheory.make_struct_fields_map_mods_singleton]) >>
-  `!ty tv. evaluate_type (type_env tops) ty = SOME tv ==>
-    type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ty = type_memory_size tv` by
-    (qpat_assum `c.ce_struct_fields = _` (SUBST1_TAC o SYM) >>
-     qpat_assum `get_tenv cx = type_env tops` (SUBST1_TAC o SYM) >>
-     simp[structFieldsPropsTheory.type_mem_bytes_type_memory_bytes,NoAsms] >>
-     rpt strip_tac >> drule_all exprSimHypsTheory.expr_sim_inv_memory_size >> simp[]) >>
   qabbrev_tac `short = mem_bytes_at 0 lo sCopy.vs_memory` >>
-  `!j. j < lo /\ j IN tnCopy.t_mem ==> imm_section_dead tops short j` by
+  `!j. j < lo /\ j IN tnCopy.t_mem ==> imm_section_dead_mods c short j` by
     (qpat_assum `ghost_inv_at D lo d c cx es GCopy tnCopy sCopy`
        (mp_tac o cj 5 o REWRITE_RULE [bodyPtrDefsTheory.ghost_inv_at_def]) >>
      simp[Abbr`short`]) >>
-  `!j. ro <= j /\ j < ro + type_memory_size rt /\ imm_section_dead tops short j ==>
+  qpat_assum `immutable_section_layout_mods mods c`
+    (strip_assume_tac o REWRITE_RULE [immutable_section_layout_mods_def]) >>
+  `!j. ro <= j /\ j < ro + type_memory_size rt /\ imm_section_dead_mods c short j ==>
        mem_dead_bytes short ro rt j` by
     (qx_gen_tac `j` >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-     qpat_x_assum `imm_section_dead tops short j`
-       (mp_tac o REWRITE_RULE [immSectionDeadTheory.imm_section_dead_def]) >>
-     disch_then (qx_choosel_then [`pre'`,`vis'`,`root'`,`rty'`,`slot'`,`post'`,`rt'`]
+     drule_all_then (fn th => qpat_x_assum `imm_section_dead_mods c short j`
+       (mp_tac o REWRITE_RULE [th])) imm_section_dead_mods_regions >>
+     disch_then (qx_choosel_then [`src'`,`root'`,`ro'`,`rty'`,`rt'`]
        (map_every assume_tac o CONJUNCTS)) >>
-     qabbrev_tac `sf = get_struct_fields (make_struct_fields_map tops)` >>
-     qabbrev_tac `ro' = compute_immutables_len sf pre'` >>
      drule (cj 1 ctorDeployDeadSectionTheory.mem_dead_bytes_range) >> strip_tac >>
-     `type_mem_bytes sf rty = type_memory_size rt` by
-       (qpat_assum `!ty tv. evaluate_type (type_env tops) ty = SOME tv ==> _`
-         irule >> first_assum ACCEPT_TAC) >>
-     `type_mem_bytes sf rty' = type_memory_size rt'` by
-       (qpat_assum `!ty tv. evaluate_type (type_env tops) ty = SOME tv ==> _`
-         irule >> first_assum ACCEPT_TAC) >>
-     `pre ++ VariableDecl vis Immutable root rty slot :: post =
-      pre' ++ VariableDecl vis' Immutable root' rty' slot' :: post'` by
-       (qpat_assum `tops = pre ++ [VariableDecl vis Immutable root rty slot] ++ post` mp_tac >>
-        qpat_assum `tops = pre' ++ VariableDecl vis' Immutable root' rty' slot' :: post'`
-          (fn th => simp[th,NoAsms,EQ_SYM_EQ])) >>
-     first_assum (mp_tac o MATCH_MP
-       (Q.INST [`sft` |-> `sf`] ctorDeployDeadSectionFrameTheory.imm_frame_occurrence_separation)) >>
-     qpat_assum `Abbrev (ro' = _)` (fn th => REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-     qpat_assum `ro = compute_immutables_len sf pre` (SUBST1_TAC o SYM) >>
-     strip_tac
-     >- (qpat_assum `pre = pre'` (SUBST_ALL_TAC o SYM) >>
-         qpat_assum `pre ++ VariableDecl vis Immutable root rty slot :: post = _` mp_tac >>
-         simp[APPEND_11,NoAsms] >> strip_tac >>
-         qpat_assum `rty = rty'` (SUBST_ALL_TAC o SYM) >>
-         `rt = rt'` by
-           (qpat_assum `evaluate_type (type_env tops) rty = SOME rt` mp_tac >>
-            qpat_assum `evaluate_type (type_env tops) rty = SOME rt'` (fn th => simp[th,NoAsms])) >>
-         qpat_assum `rt = rt'` (SUBST_ALL_TAC o SYM) >>
-         qpat_assum `ro = compute_immutables_len sf pre` SUBST1_TAC >>
-         simp[Abbr`ro'`])
-     >- (qpat_assum `ro + type_mem_bytes sf rty <= ro'` mp_tac >>
-         qpat_assum `type_mem_bytes sf rty = type_memory_size rt` SUBST1_TAC >>
-         qpat_assum `j < ro + type_memory_size rt` mp_tac >>
-         qpat_assum `ro' <= j` mp_tac >> decide_tac) >>
-     qpat_assum `ro' + type_mem_bytes sf rty' <= ro` mp_tac >>
-     qpat_assum `type_mem_bytes sf rty' = type_memory_size rt'` SUBST1_TAC >>
+     Cases_on `(src',root') = (src,root)`
+     >- (qpat_x_assum `(src',root') = (src,root)` (strip_assume_tac o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
+         `ro' = ro` by
+           (qpat_assum `!src name off. _ <=> ?size. immutable_region_mods _ _ _ _ size`
+              (qspecl_then [`src'`,`root'`,`ro'`] (mp_tac o iffRL)) >>
+            impl_tac
+            >- (qexists_tac `type_memory_size rt'` >> first_assum ACCEPT_TAC) >>
+            qpat_assum `FLOOKUP c.ce_module_vars (src,root) = SOME (ImmutableLoc ro)` mp_tac >>
+            qpat_assum `src' = src` SUBST1_TAC >> qpat_assum `root' = root` SUBST1_TAC >>
+            simp[NoAsms] >> disch_then (fn th => simp[th,NoAsms])) >>
+         `rty' = rty` by
+           (qpat_assum `FLOOKUP env.bare_globals (src',root') = SOME rty'` mp_tac >>
+            qpat_assum `src' = src` SUBST1_TAC >> qpat_assum `root' = root` SUBST1_TAC >>
+            qpat_assum `FLOOKUP env.bare_globals (src,root) = SOME rty`
+              (fn th => simp[th,NoAsms])) >>
+         `rt' = rt` by
+           (qpat_assum `evaluate_type (get_tenv cx) rty' = SOME rt'` mp_tac >>
+            qpat_assum `rty' = rty` SUBST1_TAC >>
+            qpat_assum `evaluate_type (get_tenv cx) rty = SOME rt`
+              (fn th => simp[th,NoAsms])) >>
+         qpat_assum `mem_dead_bytes short ro' rt' j` mp_tac >>
+         qpat_assum `ro' = ro` SUBST1_TAC >> qpat_assum `rt' = rt` SUBST1_TAC >> simp[]) >>
+     `regions_disjoint ro (type_memory_size rt) ro' (type_memory_size rt')` by
+       (qpat_assum `!src name off size src' name' off' size'. _ ==> regions_disjoint _ _ _ _`
+         (qspecl_then [`src`,`root`,`ro`,`type_memory_size rt`,
+                       `src'`,`root'`,`ro'`,`type_memory_size rt'`] mp_tac) >>
+        simp[EQ_SYM_EQ]) >>
+     qpat_assum `regions_disjoint ro _ ro' _` (mp_tac o REWRITE_RULE[regions_disjoint_def]) >>
+     qpat_assum `j < ro + type_memory_size rt` mp_tac >>
      qpat_assum `j < ro' + type_memory_size rt'` mp_tac >>
-     qpat_assum `ro <= j` mp_tac >> decide_tac) >>
+     qpat_assum `ro <= j` mp_tac >> qpat_assum `ro' <= j` mp_tac >> decide_tac) >>
   suspend "immutable_robust_ctor_restrict"
 QED
 
@@ -1273,7 +1259,7 @@ Resume for_nonslot_array_element_prepare_full[immutable_robust_ctor_restrict]:
        (qpat_assum `w2n a = ro + ra` mp_tac >>
         qpat_assum `ra + stride <= type_memory_size rt` mp_tac >>
         qpat_assum `w2n a + stride <= lo` mp_tac >> decide_tac) >>
-     `imm_section_dead tops short j` by
+     `imm_section_dead_mods c short j` by
        (qpat_assum `!i. i < lo /\ i IN tnCopy.t_mem ==> _` irule >> simp[]) >>
      `mem_dead_bytes short ro rt j` by
        (qpat_assum `!i. ro <= i /\ i < ro + type_memory_size rt /\ _ ==> _`
@@ -1357,7 +1343,7 @@ Resume for_nonslot_array_element_prepare_full[immutable_robust_ctor_splice]:
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
     `val_in_memory rt rvRoot ro spliced`
   >- (irule ctorDeployDeadSectionRelTheory.section_evaluated_value_memory_frame >>
-      qpat_assum `evaluate_type (type_env tops) rty = SOME rt` (irule_at Any) >>
+      qpat_assum `evaluate_type (get_tenv cx) rty = SOME rt` (irule_at Any) >>
       qpat_assum `LENGTH spliced = LENGTH padded` (irule_at Any) >>
       qpat_assum `val_in_memory rt rvRoot ro padded` (irule_at Any) >>
       `ro + type_memory_size rt <= LENGTH padded` by decide_tac >>
@@ -1673,10 +1659,16 @@ Resume for_nonslot_array_element_prepare_full[immutable_ghost_low]:
     (simp[Abbr `t`,NoAsms] >>
      qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory = _`
        (qspecl_then [`0`,`lo`] mp_tac) >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
+  qx_gen_tac `i` >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `~(w2n dw <= i)` by decide_tac >>
-  qpat_assum `!i. i < lo /\ i IN tnCopy.t_mem ==> _`
-    (qspec_then `i` mp_tac) >> fs[] >> metis_tac[]
+  `i IN tnCopy.t_mem` by
+    (qpat_assum `!j. j IN tnf.t_mem <=> _` (qspec_then `i` mp_tac) >> fs[]) >>
+  `imm_section_dead_mods c (mem_bytes_at 0 lo sCopy.vs_memory) i` by
+    (qpat_assum `!i. i < lo /\ i IN tnCopy.t_mem ==> _`
+       (qspec_then `i` irule) >> simp[]) >>
+  drule_then (fn th => PURE_REWRITE_TAC[th]) imm_section_dead_mods_top_ext >>
+  qpat_assum `mem_bytes_at 0 lo t.vs_memory = _` SUBST1_TAC >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume for_nonslot_array_element_prepare_full[immutable_ghost_locals]:
@@ -2013,9 +2005,7 @@ Resume for_nonslot_array_element_prepare_full[memory_owned_cover]:
   simp[NoAsms, bodyPtrDefsTheory.ptr_covers_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`bw + n2w off`,`b`,`len`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (qpat_assum `FLOOKUP GCopy out = FLOOKUP Gu x` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  qpat_assum `w2n (bw + n2w off) = w2n bw + off` SUBST1_TAC >> decide_tac
+  rpt conj_tac >> simp[] >> decide_tac
 QED
 
 Resume for_nonslot_array_element_prepare_full[memory_place]:
@@ -2087,11 +2077,9 @@ Resume for_nonslot_array_element_prepare_full[memory_dispatch]:
      ALL_DISTINCT (MAP FST fields) /\
      EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
        sz = type_memory_size tv) fields)` by
-    (drule_then assume_tac bodySimTheory.body_inv_contract >>
-     drule_then assume_tac contract_inv_acyclic_struct_metadata >>
-     qpat_assum `expr_sim_inv c cx env es`
-       (map_every assume_tac o CONJUNCTS o
-        REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_def]) >>
+    (drule_then assume_tac contract_inv_acyclic_struct_metadata >>
+     qpat_assum `expr_sim_inv_mods mods c cx env es`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `allocas_from lo sCopy /\ (ctx_has_dalloca ctx ==> allocas_below_fmp sCopy)` by
     (`allocas_from lo sCopy = allocas_from lo s /\
@@ -2117,12 +2105,10 @@ Resume for_nonslot_array_element_prepare_full[memory_dispatch]:
      `explicit` |-> `explicit`, `PG` |-> `PG`]
     (SPEC_ALL for_memory_element_dispatch_joint_frame)) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  >- (rpt conj_tac >> simp[vyperTypeArgFitsTheory.type_widens_to_refl] >>
       qpat_assum `stv = dtv` SUBST1_TAC >>
-      TRY (first_assum ACCEPT_TAC) >>
       qpat_assum `stride = type_memory_size dtv` (SUBST1_TAC o SYM) >>
-      TRY (first_assum ACCEPT_TAC) >>
-      simp[vyperTypeArgFitsTheory.type_widens_to_refl]) >>
+      simp[] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `n` (qx_choose_then `t` (qx_choose_then `Gf`
     (qx_choose_then `tnf` (map_every assume_tac o CONJUNCTS))))) >>
   suspend "memory_frame"
@@ -2304,8 +2290,7 @@ Resume for_nonslot_array_element_prepare_full[memory_outer_frames]:
     (irule typed_copy_frame_subinterval >> qexistsl [`w2n dw`,`n`] >>
      qpat_assum `sCopy.vs_memory = s.vs_memory` (SUBST1_TAC o SYM) >>
      simp[typed_copy_frame_def, NoAsms] >>
-     rpt conj_tac >>
-     TRY (first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> simp[IgnAsm `sCopy.vs_memory = s.vs_memory`] >>
      qx_gen_tac `offset` >> qx_gen_tac `length` >> disch_tac >>
      qpat_assum `!a n'. _ ==> mem_bytes_at a n' t.vs_memory = _`
        (qspecl_then [`offset`,`length`] MATCH_MP_TAC) >> decide_tac) >>
@@ -2371,7 +2356,7 @@ Resume for_nonslot_array_element_prepare_full[memory_alloca_frame]:
      simp[Abbr `empty`]) >>
   irule stmtSimDefsTheory.alloca_frame_trans >>
   qexistsl [`bc`,`empty`,`sCopy`,`sa0`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
+  rpt conj_tac >> simp[] >>
   `alloca_frame bc empty sa0 sCopy bc empty sCopy` by
     (irule stmtSimDefsTheory.alloca_frame_same >> simp[NoAsms]) >>
   `!aid off z'. FLOOKUP sCopy.vs_allocas aid = SOME (off,z') /\
@@ -2388,7 +2373,9 @@ Resume for_nonslot_array_element_prepare_full[memory_alloca_frame]:
   irule stmtSimDeclComposeTheory.alloca_frame_declare_store >>
   qexistsl [`aidItem`,`entry`,`empty`,`id`,`xd`,`es.scopes`,
            `sCopy`,`sa0`,`saCopy`,`FEMPTY`,`dw`,`capacity`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[Abbr `empty`]
+  rpt conj_tac >> simp[Abbr `empty`,
+    IgnAsm `sCopy.vs_memory = s.vs_memory`, IgnAsm `sCopy.vs_allocas = s.vs_allocas`] >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume for_nonslot_array_element_prepare_full[memory_ghost]:
@@ -2442,6 +2429,7 @@ Resume for_nonslot_array_element_prepare_full[memory_ghost]:
       `i IN tnCopy.t_mem` by
         (qpat_assum `!i. _ ==> (i IN tnf.t_mem <=> _)` (qspec_then `i` mp_tac) >> simp[]) >>
       qpat_assum `mem_bytes_at 0 lo t.vs_memory = _` SUBST1_TAC >>
+      drule_then (fn th => PURE_REWRITE_TAC[th]) imm_section_dead_mods_top_ext >>
       qpat_assum `!i. i < lo /\ i IN tnCopy.t_mem ==> _`
         (qspec_then `i` MATCH_MP_TAC) >>
       conj_tac >> first_assum ACCEPT_TAC) >>
@@ -2495,7 +2483,7 @@ Resume for_nonslot_array_element_prepare_full[memory_ghost_locals]:
   >- (qspecl_then [`func`,`c`,`es.scopes`,`sCopy`,`itemInst`,`xd`,
                     `w2n dw`,`capacity`,`name`,`w2n w`,`cap`]
         mp_tac localPtrsPropsTheory.local_ptrs_rel_alloca_disjoint >>
-      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+      impl_tac >- (rpt conj_tac >> simp[]) >>
       simp[NoAsms,loweringStateRelDefsTheory.regions_disjoint_def, DISJ_COMM]) >>
   Q.SUBGOAL_THEN
     `w2n w + cap <= w2n dw \/ w2n dw + n <= w2n w` ASSUME_TAC
@@ -2549,9 +2537,8 @@ Resume for_nonslot_array_element_prepare_full[memory_place_child]:
       qpat_assum `lookup_scopes name em.scopes = SOME initialEntry`
         (fn th => REWRITE_TAC [th]) >>
       Cases_on `lookup_scopes name es.scopes` >> simp[NoAsms]) >>
-  qpat_assum `expr_sim_inv c cx env es`
-    (map_every assume_tac o CONJUNCTS o
-     REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_def]) >>
+  qpat_assum `expr_sim_inv_mods mods c cx env es`
+    (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
   qpat_assum `env_consistent env cx es`
     (map_every assume_tac o CONJUNCTS o
      REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def,

@@ -16,6 +16,12 @@ Ancestors
   bodyFullIfExpReach
   contextRawReachable[qualified,ignore_grammar]
   unitTransformDefs[qualified,ignore_grammar]
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified]
+  copiedArraySubscriptSource bodyFullExprModsProjection
+  exprVvLinkedProjection bodyFullPostsMods[qualified]
+  bodyFullAssignAttrStorageSource[qualified] bodyCreateOperandReplay[qualified]
+  gasOutcomeFullBindMods gasOutcomeFullBindLandsMods[qualified] gasExemptCertMods
 
 Theorem compile_expr_copied_array_subscript[local]:
   compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
@@ -177,11 +183,12 @@ QED
 Theorem subscript_copied_bind_caller_frames:
   !frames cx ann obj idx DF lo d PG tops ctx shadow_ctx func shadow_func ce env ty es et bd.
     (!s raw mid saved. eval_expr cx obj s = (INL raw,mid) /\
-       read_result cx raw mid = (INL saved,mid) ==> body_expr_full_ok cx idx) /\
-    body_expr_full_ok cx obj /\ body_inv tops ctx ce cx /\ shadow_body_inv tops ctx shadow_ctx /\
+       read_result cx raw mid = (INL saved,mid) ==> body_expr_full_ok_mods mods exps cx idx) /\
+    body_expr_full_ok_mods mods exps cx obj /\ (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
     subscript_reads_base cx obj idx /\ copies_subscript_base ce obj idx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre ce cx env (Subscript ann obj idx) es /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
     expr_type obj = ArrayT et bd /\ place_type ce obj = ValPT (ArrayT et bd) /\
     post_value_type ce obj = expr_type obj /\
     (!st0 sa sm sc bvv cvv shm s0 G0 tn0 gs raw mid saved s G1 tn1.
@@ -276,7 +283,7 @@ Theorem subscript_copied_bind_caller_frames:
        lookup_var q z = SOME w /\ not_fresh_at si q /\ ptr_covers Gi tni q z (type_memory_size atv) /\
        (!m. mem_agree_outside tni.t_mem z.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
        vv_own ce cx (ArrayT et bd) sm sc fin (Value saved) cvv z ==>
-       gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
+       gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) ce.ce_modules cx st0
          (select_result cx (ArrayT et bd) (Value saved) (ValueSubscript key)) (fin,z,Gi,tni)
          (\H res ee G tn t. ?tv. res = INL tv /\
            vv_post H ctx func ce cx (Subscript ann obj idx) es sa sb s0 ee tv vv t /\
@@ -306,17 +313,15 @@ Theorem subscript_copied_bind_caller_frames:
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty (Subscript ann obj idx) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_body_pre ce cx env obj es` by
-    metis_tac[exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base,
-              exprSimSubscriptArraySourceTheory.copies_subscript_base_not_array_slot_base] >>
+  drule_all_then assume_tac copied_array_subscript_base_pre_mods >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty obj es` by
-    (drule_all body_expr_full_ok_simulations >> simp[]) >>
+    (irule expr_vv_sim_full_mods_imp >>
+     drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
   drule_all copied_array_cuts >> strip_tac >>
   `cs_extends sm sb /\ cs_extends sc sb /\
    cs_extends shm shadow_sb /\ cs_extends shc shadow_sb` by
-    (rpt (qpat_x_assum `!x y z w v. _ ==> _` kall_tac) >>
-     rpt conj_tac >> irule cs_extends_trans
+    (rpt conj_tac >> irule cs_extends_trans
      >- (qexists `sc` >> simp[] >> irule cs_extends_trans >> qexists `si` >> simp[])
      >- (qexists `si` >> simp[])
      >- (qexists `shc` >> simp[] >> irule cs_extends_trans >> qexists `shi` >> simp[])
@@ -326,31 +331,31 @@ Proof
    fn_has_code shc shi shadow_func` by
     (imp_res_tac fn_has_code_split >> simp[]) >>
   `gas_admissible (eval_expr cx obj) expr_vv_res_ok es` by
-    (drule expr_body_pre_vv_gas_admissible >> simp[]) >>
+    (drule bodyFullAssignAttrStorageSourceTheory.assign_attr_rhs_admissible_mods >> simp[]) >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
   qpat_assum `subscript_reads_base _ _ _` (fn th =>
     pure_once_rewrite_tac[MATCH_MP eval_expr_subscript_copied_bind th]) >>
-  irule gas_outcome_full_bind_all_path >>
+  irule gas_outcome_full_mods_bind_all_path >>
   `!res : eval_result + exception. !r.
      (?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r) <=> expr_exit res r` by
     (Cases >> simp[]) >> simp[] >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_result >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_result >>
       qexistsl [`mid`,`t`,`v`] >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_result >> simp[])
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[cj 5 evaluate_storage_trace_frame]
   >- (gen_tac >> simp[storage_trace_frame_bind_all, storage_trace_frame_select,
           cj 5 evaluate_storage_trace_frame, storage_trace_frame_read_result]) >>
   qexists `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- suspend "base_success" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def]
 QED
@@ -382,21 +387,13 @@ Resume subscript_copied_bind_caller_frames[base_success]:
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`bvv`,`cvv`,`shm`,`s0`,`G0`,`tn0`,
                   `gas_explicit marks s0.vs_gas_readings`,`tv`,`mid`,`saved`,`t`,`G1`,`tn1`] mp_tac) >>
   impl_tac >- simp[is_word_type_def] >> strip_tac >>
-  `body_expr_full_ok cx idx` by
+  `body_expr_full_ok_mods mods exps cx idx` by
     (qpat_assum `!s raw ee saved. eval_expr _ _ _ = _ /\ read_result _ _ _ = _ ==> _`
        drule_all >> simp[]) >>
-  `body_const_cells_agree [(NONE,tops)] cx env mid` by
-    (`well_typed_expr env obj` by
-       qpat_assum `expr_body_pre _ cx env obj _`
-         (ACCEPT_TAC o cj 2 o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_static_facts) >>
-     irule body_const_cells_agree_expr >>
-     goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >> simp[]) >>
-  `expr_body_pre ce cx env idx mid` by
-    (`expr_body_pre ce cx env (Subscript ann obj idx)
-         (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
-     drule_all expr_body_pre_array_subscript_index_after_base >> simp[]) >>
+  drule_all_then strip_assume_tac copied_array_subscript_index_pre_mods >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty idx mid` by
-    (drule_all body_expr_full_ok_simulations >> simp[]) >>
+    (drule_all body_expr_full_ok_mods_simulations >>
+     simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   `sa.cs_next_var <= sc.cs_next_var /\ sc.cs_next_var <= si.cs_next_var` by
     (mp_tac (Q.SPECL [`ce`,`ty`,`obj`,`sa`] (cj 1 compile_expr_ci_mono)) >>
      mp_tac (Q.SPECL [`ce`,`T`,`bvv`,`sm`] ci_mono_compile_snapshot_vv) >>
@@ -407,14 +404,12 @@ Resume subscript_copied_bind_caller_frames[base_success]:
     (rpt conj_tac >> rpt strip_tac >>
      irule freshWritesTheory.not_fresh_at_mono >> qexists `sa` >> simp[]) >>
   `gas_admissible (bind (eval_expr cx idx) (read_result cx)) expr_res_ok mid` by
-    (drule exprSimSourceTheory.expr_body_pre_gas_admissible >> simp[]) >>
+    (drule bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible >> simp[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ idx _` (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sc`,`si`,`shc`,`shi`,`iop`,`u`,`Gc`,`tnc`] mp_tac) >>
   (impl_tac >-
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-       (qpat_assum `body_inv tops ctx ce cx` (fn inv =>
-          qpat_assum `MEM func ctx.ctx_functions`
-            (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv))) >>
+       (drule_then (drule_then ACCEPT_TAC) (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO] body_inv_no_phi_mods)) >>
      qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
      `gas_origin_ptr_path (DF H0,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s0,G0,tn0) marks (OK t,G1,tn1)` by
@@ -437,27 +432,28 @@ Resume subscript_copied_bind_caller_frames[base_success]:
      simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_x_assum `cvv = LocatedValue _ _` SUBST_ALL_TAC >>
   fs[contextTheory.vv_location_def, contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >>
-  irule gas_outcome_full_bind >> rpt conj_tac
+  irule gasOutcomeFullBindLandsModsTheory.gas_outcome_full_mods_bind_lands >>
+  rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
-            qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` (irule_at Any) >> gvs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
+      qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` (irule_at Any) >> gvs[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (read_result _ _)`]
   >- simp[storage_trace_frame_read_result]
   >- (gen_tac >> simp[storage_trace_frame_bind_all, storage_trace_frame_select,
           cj 5 evaluate_storage_trace_frame, storage_trace_frame_read_result]) >>
-  irule gas_outcome_full_pure >> simp[] >>
-  qexistsl [`Gc`, `mid`, `INL saved`, `u`, `tnc`] >>
+  irule gas_outcome_full_mods_pure >> simp[] >>
+  qexistsl [`Gc`,`mid`,`INL saved`,`u`,`tnc`] >>
   simp[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (bind (eval_expr cx idx) _) _ indexQ indexR` >>
-  irule gas_outcome_full_bind_all >> simp[] >> rpt conj_tac
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx idx) _) _ indexQ indexR` >>
+  irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
       qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` (irule_at Any) >> gvs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind_all, cj 5 evaluate_storage_trace_frame,
           storage_trace_frame_read_result]
@@ -465,8 +461,8 @@ Resume subscript_copied_bind_caller_frames[base_success]:
   >- simp[storage_trace_frame_select] >>
   qexists `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
       simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
       gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def] >>
       rpt strip_tac
@@ -497,7 +493,7 @@ Resume subscript_copied_bind_caller_frames[index_success]:
     (qpat_assum `!tail. bind (eval_expr cx idx) _ _ = _`
        (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL])) >>
      `fin with gas_obs := [] = fin` by simp[vyperStateTheory.evaluation_state_component_equality] >>
-     metis_tac[]) >>
+     gvs[]) >>
   `MAP FDOM mid.scopes = MAP FDOM fin.scopes` by
     (drule (SRULE [SF ETA_ss] exprSimWordArgsTheory.forced_eval_expr_preserves_scopes_dom) >> simp[]) >>
   `!H'. valid_horizon cx st0 H' fin.storage_trace ==>
@@ -578,7 +574,7 @@ Resume subscript_copied_bind_caller_frames[index_success]:
        (assume_tac o cj 1 o REWRITE_RULE [wb_frame_def]) >>
      irule exprSimPropsTheory.pure_frame_trans >> simp[] >>
      qexistsl [`mid`,`sc`,`u`] >> simp[]) >>
-  first_assum irule >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  first_assum irule >> rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
   goal_assum (drule_at (Pat `compile_expr ce ty obj sa = _`)) >>
   goal_assum (drule_at (Pat `compile_snapshot_vv ce T bvv sm = _`)) >>
   rpt (goal_assum (drule_at Any)) >> simp[contextTheory.mk_ptr_def] >>
@@ -588,139 +584,3 @@ Resume subscript_copied_bind_caller_frames[index_success]:
 QED
 
 Finalise subscript_copied_bind_caller_frames
-
-Theorem subscript_copied_bind_full:
-  !cx ann obj idx DF lo d PG tops ctx shadow_ctx func shadow_func ce env ty es et bd.
-    (!s raw mid saved. eval_expr cx obj s = (INL raw,mid) /\
-       read_result cx raw mid = (INL saved,mid) ==> body_expr_full_ok cx idx) /\
-    body_expr_full_ok cx obj /\ body_inv tops ctx ce cx /\ shadow_body_inv tops ctx shadow_ctx /\
-    subscript_reads_base cx obj idx /\ copies_subscript_base ce obj idx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre ce cx env (Subscript ann obj idx) es /\
-    expr_type obj = ArrayT et bd /\ place_type ce obj = ValPT (ArrayT et bd) /\
-    post_value_type ce obj = expr_type obj /\
-    (!st0 sa sm sc bvv cvv shm s0 G0 tn0 gs raw mid saved s G1 tn1.
-       eval_expr cx obj (es with gas_obs := gs) = (INL raw,mid) /\
-       read_result cx raw mid = (INL saved,mid) /\
-       compile_expr ce ty obj sa = (bvv,sm) /\
-       compile_snapshot_vv ce T bvv sm = (cvv,sc) /\ gas_shadow_state sm shm /\
-       fn_has_code sm sc func /\ fn_inst_ids_distinct func /\ local_ptrs_reserved ce sa /\
-       (!H. dead_lo_ok H (DF H) lo ce cx) /\
-       (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-       (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-       return_buf_frame d ce sa s0 /\ storage_trace_domain cx st0 mid.storage_trace /\
-       (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func ce cx es s0) /\
-       (!H. valid_horizon cx st0 H mid.storage_trace ==>
-          vv_post H ctx func ce cx obj es sa sm s0 mid raw bvv s /\
-          ghost_inv_at (DF H) lo d ce cx mid G1 tn1 s) /\
-       vv_store_bound cx (post_value_type ce obj) (lowered_value_type ce obj) mid raw bvv s /\
-       ptr_vv_ok cx (post_value_type ce obj) raw bvv mid G1 tn1 s /\
-       (!t op. bvv = StackValue t op ==> ptr_buf_ok ce obj op G1 s) /\
-       (!t p. bvv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
-              ptr_buf_ok ce obj p.ptr_operand G1 s) /\
-       (ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==>
-         ?v. read_result cx raw mid = (INL v,mid) /\
-           !rt w. evaluate_type (get_tenv cx) (post_value_type ce obj) = SOME rt /\
-                  eval_operand (vv_operand bvv) s = SOME w ==>
-             w2n w + type_memory_size rt <= lo /\
-             !m. mem_agree_outside tn1.t_mem s.vs_memory m ==> val_in_memory rt v (w2n w) m) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
-       alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
-       ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
-       s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
-       ?u Gc tnc q w atv.
-         cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-         evaluate_type (get_tenv cx) (ArrayT et bd) = SOME atv /\ val_wf atv saved /\
-         value_has_type atv saved /\ lookup_var q u = SOME w /\ not_fresh_at sc q /\
-         ptr_covers Gc tnc q u (type_memory_size atv) /\
-         (!m. mem_agree_outside tnc.t_mem u.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
-         vv_own ce cx (ArrayT et bd) sm sc mid (Value saved) cvv u /\
-         (!H. valid_horizon cx st0 H mid.storage_trace ==>
-           gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-              (s,G1,tn1) [] (OK u,Gc,tnc) /\
-           stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
-           ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
-         ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\ return_buf_frame d ce sc u /\
-         local_ptrs_reserved ce sc /\ alloca_history func u /\ allocas_from lo u /\
-         (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ s.vs_alloca_next <= u.vs_alloca_next /\
-         (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s /\
-             FLOOKUP Gc x = FLOOKUP G1 x /\ op_taint tnc (Var x) = op_taint tn1 (Var x)) /\
-         (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==> FLOOKUP u.vs_allocas aid = SOME entry) /\
-         u.vs_labels = s.vs_labels /\ ~u.vs_halted /\ u.vs_current_bb = sc.cs_current_bb /\
-         u.vs_inst_idx = LENGTH sc.cs_current_insts) /\
-    (!st0 sa sm sc si sb bvv cvv vv iop dst s0 G0 tn0 gs raw mid saved s gc ic u
-       key fin z Gi tni q w atv.
-       eval_expr cx obj (es with gas_obs := gs) = (INL raw,mid) /\
-       read_result cx raw mid = (INL saved,mid) /\
-       bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := ic) = (INL key,fin) /\
-       compile_expr ce ty obj sa = (bvv,sm) /\
-       compile_snapshot_vv ce T bvv sm = (cvv,sc) /\
-       lower_value compile_expr ce ty idx sc = (iop,si) /\
-       compile_expr ce ty (Subscript ann obj idx) sa = (vv,sb) /\
-       cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-       vv = LocatedValue ann (mk_ptr dst LocMemory) /\
-       compile_array_subscript (Var q) iop
-         (case bd of Fixed _ => F | Dynamic _ => T)
-         (case bd of Fixed n => n | Dynamic _ => 0)
-         (word_scale LocMemory) (elem_size_in_location ce LocMemory et)
-         (is_signed_type (expr_type idx))
-         (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca LocMemory) si = (dst,sb) /\
-       fn_has_code si sb func /\ fn_inst_ids_distinct func /\
-       cs_extends sa sm /\ cs_extends sm sc /\ cs_extends sc si /\ cs_extends si sb /\
-       local_ptrs_reserved ce si /\
-       (!H. dead_lo_ok H (DF H) lo ce cx) /\
-       (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-       (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-       return_buf_frame d ce sa s0 /\ storage_trace_domain cx st0 fin.storage_trace /\
-       fin.gas_obs = [] /\ ~z.vs_halted /\ z.vs_current_bb = si.cs_current_bb /\
-       z.vs_inst_idx = LENGTH si.cs_current_insts /\ alloca_history func z /\
-       s0.vs_alloca_next <= z.vs_alloca_next /\
-       (!H. valid_horizon cx st0 H fin.storage_trace ==>
-          stmt_state_rel H ctx func ce cx es s0 /\
-          vv_post H ctx func ce cx obj es sa sm s0 mid raw bvv s /\
-          expr_post H ctx func ce cx idx mid sc si u fin key iop z /\
-          ghost_inv_at (DF H) lo d ce cx fin Gi tni z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gi tni /\
-       ptr_val_ok cx (post_value_type ce idx) key iop Gi tni z /\
-       evaluate_type (get_tenv cx) (ArrayT et bd) = SOME atv /\
-       val_wf atv saved /\ value_has_type atv saved /\
-       lookup_var q z = SOME w /\ not_fresh_at si q /\ ptr_covers Gi tni q z (type_memory_size atv) /\
-       (!m. mem_agree_outside tni.t_mem z.vs_memory m ==> val_in_memory atv saved (w2n w) m) /\
-       vv_own ce cx (ArrayT et bd) sm sc fin (Value saved) cvv z ==>
-       gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
-         (select_result cx (ArrayT et bd) (Value saved) (ValueSubscript key)) (fin,z,Gi,tni)
-         (\H res ee G tn t. ?tv. res = INL tv /\
-           vv_post H ctx func ce cx (Subscript ann obj idx) es sa sb s0 ee tv vv t /\
-           vv_store_bound cx (post_value_type ce (Subscript ann obj idx))
-             (lowered_value_type ce (Subscript ann obj idx)) ee tv vv t /\
-           t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-           alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-           s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d ce cx ee G tn t /\
-           ptr_vv_ok cx (post_value_type ce (Subscript ann obj idx)) tv vv ee G tn t /\
-           (!v. tv = Value v /\ ~is_word_type (post_value_type ce (Subscript ann obj idx)) /\
-             ~is_bytestring_type (post_value_type ce (Subscript ann obj idx)) ==>
-             vv_own ce cx (post_value_type ce (Subscript ann obj idx)) sa sb ee tv vv t /\
-             (!t' p. vv = LocatedValue t' p ==> p.ptr_location = LocMemory)) /\
-           (ce.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-             ?v. read_result cx tv ee = (INL v,ee) /\
-              !rt base. evaluate_type (get_tenv cx) (post_value_type ce (Subscript ann obj idx)) = SOME rt /\
-                        eval_operand (vv_operand vv) t = SOME base ==>
-                w2n base + type_memory_size rt <= lo /\
-                (!m. mem_agree_outside tn.t_mem t.vs_memory m ==> val_in_memory rt v (w2n base) m)) /\
-           (!t' op. vv = StackValue t' op /\ ~is_word_type (post_value_type ce (Subscript ann obj idx)) ==>
-             ptr_buf_ok ce (Subscript ann obj idx) op G t) /\
-           (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
-             ptr_buf_ok ce (Subscript ann obj idx) p.ptr_operand G t) /\
-           ghost_kept_at lo ce es sa G0 tn0 s0 G tn)
-         (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-           (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty (Subscript ann obj idx) es
-Proof
-  rpt gen_tac >> strip_tac >>
-  MATCH_MP_TAC (REWRITE_RULE [boolTheory.F_IMP, boolTheory.AND_CLAUSES]
-                 (Q.SPEC `F` subscript_copied_bind_caller_frames)) >>
-  qexistsl [`tops`,`env`,`et`,`bd`] >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >> first_assum MATCH_MP_TAC >>
-  rpt (goal_assum (drule_at Any)) >> simp[]
-QED

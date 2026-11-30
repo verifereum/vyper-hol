@@ -132,6 +132,8 @@ Theorem raw_call_forced_args_prefix:
     (es,s0,G0,tn0)
 Proof
   strip_tac >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    metis_tac[bodySimTheory.body_inv_contract,bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   drule expr_body_pre_static_facts >> strip_tac >>
@@ -158,15 +160,17 @@ Proof
   qpat_x_assum `expr_sim_full _ _ _ _ a _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`shadow_s1`,
                            `addr`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  (impl_tac >- (simp[] >> metis_tac[])) >>
+  asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx a) _) _ _ _`
     (mp_then Any irule forced_prefix_bind) >>
   simp[evaluate_storage_trace_frame, storage_trace_frame_read_result,
        storage_trace_frame_bind_all, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- suspend "address" >>
-  rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  reverse conj_tac >-
+    (rpt strip_tac >> rename1 `ISR result` >> Cases_on `result` >> fs[expr_exit_def]) >>
+  suspend "address"
 QED
 
 Resume raw_call_forced_args_prefix[address]:
@@ -231,15 +235,17 @@ Resume raw_call_forced_args_prefix[address]:
   qpat_x_assum `expr_sim_full _ _ _ _ d _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                            `data`,`tA`,`GA`,`tnA`] mp_tac) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  (impl_tac >- (simp[] >> metis_tac[])) >>
+  asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx d) _) _ _ _`
     (mp_then Any irule forced_prefix_bind) >>
   simp[evaluate_storage_trace_frame, storage_trace_frame_read_result,
        storage_trace_frame_bind_all, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- suspend "data" >>
-  rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  reverse conj_tac >-
+    (rpt strip_tac >> rename1 `ISR result` >> Cases_on `result` >> fs[expr_exit_def]) >>
+  suspend "data"
 QED
 
 Resume raw_call_forced_args_prefix[data]:

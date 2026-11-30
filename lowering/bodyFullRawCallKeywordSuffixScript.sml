@@ -8,12 +8,16 @@ Ancestors
   gasShadowState representationCleanPtr gasExemptCert bodyMemoryDefs
   exprLoweringProps exprSimWordArgs fragExec list gasShadow vyperStorageTrace
   loweringPosts
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified] bodyRawRequestInputsMods bodyAugGuardedPrefixMods
+  gasOutcomeFullBindMods gasExemptCertMods bodyFullBopRestWordSource
 
 Theorem raw_call_forced_data_kwargs_full_from_action:
-  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env esD /\
-  expr_sim_inv cenv cx env esD /\ body_exprs_full_ok cx kws /\
-  expr_body_pre cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env esD /\
+  expr_sim_inv_mods mods cenv cx env esD /\ body_exprs_full_ok_mods mods exps cx kws /\
+  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
   EVERY (\e. expr_type e = BaseT (UintT 256)) kws /\
   expr_type d = BaseT (BytesT (Dynamic cap)) /\
   lower_value compile_expr cenv (expr_type d) d s1 = (data,s2) /\
@@ -72,8 +76,8 @@ Theorem raw_call_forced_data_kwargs_full_from_action:
       ghost_kept_at lo cenv es0 sa G0 tn0 s0 G4 tn4) /\
     (!sa es0 s0. sa.cs_next_var <= s2.cs_next_var /\ wb_frame cenv es0 esD sa s0 tD ==>
       wb_frame cenv es0 esD sa s0 t4) /\
-    (!e ee. MEM e kws /\ expr_sim_inv cenv cx env ee ==>
-      expr_body_pre cenv cx env e ee /\ is_word_type (expr_type e)) /\
+    (!e ee. MEM e kws /\ expr_sim_inv_mods mods cenv cx env ee ==>
+      expr_body_pre_mods mods cenv cx env e ee /\ is_word_type (expr_type e)) /\
     (!tail. eval_exprs cx kws (esD with gas_obs := gas_explicit marks t4.vs_gas_readings ++ tail) =
       (INL kvs,esK with gas_obs := tail)) /\
     storage_trace_domain cx st0 esK.storage_trace /\ esK.gas_obs = [] /\
@@ -85,15 +89,15 @@ Theorem raw_call_forced_data_kwargs_full_from_action:
     tk.vs_inst_idx = LENGTH s5.cs_current_insts /\ alloca_history func tk /\
     t4.vs_alloca_next <= tk.vs_alloca_next /\ ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
     EVERY (\x. op_taint tnK x = {}) xs ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (next kvs) (esK,tk,GK,tnK) Q R) ==>
-  gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (bind (eval_exprs cx kws) next) (esD,tD,GD,tnD) Q R
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      cenv.ce_modules cx st0 (next kvs) (esK,tk,GK,tnK) Q R) ==>
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (bind (eval_exprs cx kws) next) (esD,tD,GD,tnD) Q R
 Proof
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
+  qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   `sa.cs_next_var <= s1.cs_next_var /\ s1.cs_next_var <= s2.cs_next_var /\
    sa.cs_next_var <= s2.cs_next_var /\ s2.cs_next_var <= s4.cs_next_var` by
@@ -106,7 +110,7 @@ Proof
      qpat_assum `return_buf_frame dframe cenv sa s0` (irule_at Any) >>
      qpat_assum `expr_post _ ctx func cenv cx a es sa s1 s0 esA av addr tA`
        (assume_tac o MATCH_MP expr_post_frame) >>
-     simp[] >> metis_tac[wb_frame_vars]) >>
+     simp[] >> drule wb_frame_vars >> simp[]) >>
   `return_buf_frame dframe cenv s2 tD` by
     (irule return_buf_frame_frame >>
      qpat_assum `return_buf_frame dframe cenv s1 tA` (irule_at Any) >>
@@ -117,10 +121,10 @@ Proof
     (irule post_value_type_bytestring >> simp[compileEnvTheory.is_bytestring_type_def]) >>
   `evaluate_type (get_tenv cx) (post_value_type cenv d) =
      SOME (BaseTV (BytesT (Dynamic cap))) /\ ~is_word_type (post_value_type cenv d)` by
-    (`expr_body_pre cenv cx env d esD` by
-       (irule expr_body_pre_raw_call_arg >>
-        first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
-     drule_at (Pat `expr_body_pre _ _ _ d _`) exprSimHypsTheory.expr_body_pre_type_evaluates >>
+    (`expr_body_pre_mods mods cenv cx env d esD` by
+       (irule request_operand_pre_mods >>
+        qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
+     drule expr_body_pre_mods_type_evaluates >>
      simp[vyperValueTheory.evaluate_type_def,compileEnvTheory.is_word_type_def]) >>
   `stmt_state_rel (storage_trace_horizon esD.storage_trace) ctx func cenv cx esD tD /\
    expr_val_rel cx (post_value_type cenv d) (BytesV bs) data tD` by
@@ -159,16 +163,20 @@ Resume raw_call_forced_data_kwargs_full_from_action[header]:
   drule_all raw_call_header_joint >>
   disch_then (qspecl_then [`PG`,`esD`,`gas_explicit_sites ctx shadow_ctx`] mp_tac) >>
   disch_then (qx_choose_then `t4` strip_assume_tac) >>
-  irule (Q.INST [`n` |-> `0`] raw_call_generated_prefix_full) >>
+  irule augassign_zero_prefix_guarded_mods >>
   conj_tac >- (irule storage_trace_frame_bind_all >> simp[cj 6 evaluate_storage_trace_frame]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`G4`,`t4`,`tn4`] >> conj_tac
   >- (simp[NoAsms] >> rpt strip_tac >> first_assum irule) >>
+  suspend "entry"
+QED
+
+Resume raw_call_forced_data_kwargs_full_from_action[entry]:
   `!H. valid_horizon cx st0 H esD.storage_trace ==>
     stmt_state_rel H ctx func cenv cx esD t4 /\
     storage_well_formed_on cx esD (FST H) /\
     ghost_inv_at (DF H) lo dframe cenv cx esD G4 tn4 t4` by
-    (qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _` mp_tac >>
+    (qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> expr_post _ _ _ _ _ a _ _ _ _ _ _ _ _ /\ _` mp_tac >>
      qpat_assum `!H D d. stmt_state_rel _ _ _ _ _ _ tD /\ _ ==> _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> first_x_assum drule >>
      simp[expr_post_def] >> metis_tac[]) >>
@@ -179,16 +187,16 @@ Resume raw_call_forced_data_kwargs_full_from_action[header]:
    (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z)` by
     metis_tac[loweringShapeDefsTheory.not_fresh_at_mono] >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[body_inv_no_phi] >>
+    metis_tac[body_inv_no_phi_mods] >>
   `!fn inst u. frag_reachable ctx func t4 fn inst u ==> dalloca_fmp_headroom inst u` by
     metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t4` by
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
-  `!e ee. MEM e kws /\ expr_sim_inv cenv cx env ee ==>
-    expr_body_pre cenv cx env e ee /\ is_word_type (expr_type e)` by
-    (rpt strip_tac
-     >- (irule expr_body_pre_raw_call_arg >>
-         first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
+  `!e ee. MEM e kws /\ expr_sim_inv_mods mods cenv cx env ee ==>
+    expr_body_pre_mods mods cenv cx env e ee /\ is_word_type (expr_type e)` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (irule request_operand_pre_mods >>
+         qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
      fs[EVERY_MEM] >> metis_tac[compileEnvTheory.is_word_type_def]) >>
   suspend "keywords"
 QED
@@ -202,23 +210,23 @@ Resume raw_call_forced_data_kwargs_full_from_action[keywords]:
      `func`,`shadow_func`,`cenv`,`env`,`cx`,`BaseT (UintT 256)`,
      `esD`,`st0`,`s4`,`s5`,`h4`,`h5`,`xs`,`t4`,`G4`,`tn4`] mp_tac
     lower_word_args_sim_full >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ kwQ kwR` >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ kwQ kwR` >>
+  irule gas_outcome_full_mods_bind_all >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-      irule gas_exempt_cert_bind_values >>
-      qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` (irule_at Any) >> gvs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_values >> simp[])
+      irule gas_exempt_cert_mods_bind_values >>
+      goal_assum (drule_at (Pat `gas_marked_exec _ _ _ _ _ _ _ _`)) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_values >> simp[])
   >~ [`storage_trace_frame (eval_exprs _ _)`]
   >- simp[cj 6 evaluate_storage_trace_frame]
   >~ [`storage_trace_frame _`]
   >- first_assum ACCEPT_TAC >>
   qexists_tac `\H rr ee G tn t. kwQ H rr ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ kwQ kwR` (irule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ kwQ kwR` (irule_at Any) >>
       simp[Abbr `kwR`,NoAsms] >>
       qpat_assum `!H exc ee gt r. _ ==> R H _ _ _ _` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -242,13 +250,14 @@ Resume raw_call_forced_data_kwargs_full_from_action[keywords]:
      simp[exprSimPrecompilesTheory.typed_args_post_def,NoAsms]) >>
   disj1_tac >> qexists_tac `kvs` >> simp[] >>
   qpat_assum `!b x l p base extent t4 G4 tn4 marks kvs esK tk GK tnK.
-    _ ==> gas_outcome_full _ _ _ _ _ _ _ _` irule >>
+    _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` irule >>
   rename1 `FLOOKUP G4 px = SOME (header_base,header_extent)` >>
-  (rpt conj_tac >> TRY (first_assum ACCEPT_TAC))
-  >- (qpat_assum `data = Var _` mp_tac >> POP_ASSUM_LIST (K all_tac) >> metis_tac[])
-  >- (qpat_assum `len = Var _` mp_tac >> POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-  qexistsl_tac [`G4`,`b`,`header_base`,`header_extent`,`marks`,`px`,`t4`,`tn4`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  reverse (rpt conj_tac)
+  >- (qexistsl_tac [`G4`,`b`,`header_base`,`header_extent`,`marks`,`px`,`t4`,`tn4`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)
+  >~ [`?v. _ = Var v`] >- simp[]
+  >~ [`?v. _ = Var v`] >- simp[] >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise raw_call_forced_data_kwargs_full_from_action

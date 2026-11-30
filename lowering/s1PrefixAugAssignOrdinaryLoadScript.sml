@@ -174,9 +174,15 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
     (qpat_x_assum `body_expr_prefix_ok _ _`
        (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
      metis_tac[]) >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule bodySimTheory.body_inv_contract >>
+     disch_then (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)) >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
-  disch_then drule_all >> disch_tac >>
+  disch_then drule_all >>
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+    disch_then (assume_tac o REWRITE_RULE
+      [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   disch_then drule >> strip_tac >>
@@ -193,7 +199,7 @@ Resume augassign_ordinary_load_rhs_prefix[finish_rhs]:
      >- (qx_gen_tac `H` >> disch_tac >> asm "loadPost" (drule_then strip_assume_tac) >> simp[]) >>
      simp[Abbr `goRhs`] >> irule augassign_rhs_bind_prefix >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`cx_tops cx`] >>
+     qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>

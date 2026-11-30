@@ -1,15 +1,9 @@
-(*
- * The statement-list cons case of the full body induction, over the
- * finite-horizon joint judgment: the head's joint fragment and the tail's,
- * composed through one source/memory/pointer witness, the head's landing
- * state feeding the tail's entry.
- *
- * TOP-LEVEL:
- *   stmt_frag_full_cons_env -- body_stmts_cons_case_full's composition
- *)
+(* Composition of a statement-list head and tail through their common
+   source state, pointer state, and finite-horizon trace. *)
 Theory bodyFullStmtsCons
 Ancestors
   bodySimFull gasOutcomeFullCompose gasOutcomeFullStmts fragGasOriginPtr
+  gasOutcomeFullBindMods gasExemptCertMods
   bodyFullIfExpReach
   gasShadowState gasShadowCompileBase gasShadowStmtEnv gasShadowCompileStmtBase bodyFullShared
   stmtFragPtr stmtSimSeqEnv stmtSimProps stmtSimDefs
@@ -19,21 +13,6 @@ Ancestors
   vyperEvalPreservesScopes vyperStorageFootprint contextRawReachable unitMemInv
   ptrDiscipline list
 
-(* Notes for the proof (may be ignored):
-   - A pre-horizon proof of this composition, over a generic shadow
-     statement with two shadow premises, is in git at 53fe3b2d9
-     (lowering/bodyFullStmtsConsScript.sml).  Under the horizon its
-     gas_outcome_full_bind_lands step no longer fits: the tail's input
-     block is guarded by every horizon valid for the head's end trace.
-     bodyFullIf's compile_if_stmt_frag_full composes the same way through
-     gas_outcome_full_bind_all, reading H-free facts of the midpoint at
-     storage_trace_horizon mid.storage_trace.
-   - The shadow head is live by gas_shadow_terminated (bodyFullShared).
-     Its returned environment and compile state are related to the original
-     results by gas_shadow_stmt_env_env; the shadow tail starts from those
-     returned values.
-   - dead_lo_ok depends on the environment only through ce_is_ctor, which
-     cenv_top_ext preserves (cenv_top_ext_is_ctor). *)
 Theorem stmt_frag_full_cons_env:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty
    stmt ss es.
@@ -110,33 +89,26 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `s0`,
                            `G0`, `tn0`, `c`] mp_tac) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
-     (\H res ee G tn t. headQ H res ee G tn t /\
-       ?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-         (s0,G0,tn0) cm (OK t,G,tn)) headR` by
-    (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
-     rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
   simp[Once evaluate_def, ignore_bind_def] >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
+  irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec`]
-  >- (rpt strip_tac >> irule (cj 2 gas_exempt_cert_rules) >> simp[] >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_unit >> simp[] >>
       qexistsl_tac [`mid`, `t`] >> Cases_on `v` >> fs[])
-  >~ [`gas_exempt_cert _ _ _ (ignore_bind (eval_stmt _ _) _)`]
-  >- (rpt strip_tac >> irule (cj 3 gas_exempt_cert_rules) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ (bind (eval_stmt _ _) _)`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_unit >> simp[])
   >~ [`storage_trace_frame (eval_stmt _ _)`]
   >- simp[evaluate_storage_trace_frame]
   >~ [`storage_trace_frame _`]
   >- simp[evaluate_storage_trace_frame] >>
-  qexists_tac `\H res ee G tn t. pathQ H res ee G tn t /\
-                    ~t.vs_halted /\ ee.gas_obs = []` >>
-  conj_tac >- suspend "continue" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qexists_tac `\H res ee G tn t. headQ H res ee G tn t /\ ee.gas_obs = []` >>
+  reverse conj_tac >- suspend "head_exit" >>
+  suspend "continue"
+QED
+
+Resume stmt_frag_full_cons_env[head_exit]:
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `headR`] >> rpt strip_tac >>
   Cases_on `res` >> simp[halt_exit_def] >>
@@ -149,10 +121,10 @@ QED
 Resume stmt_frag_full_cons_env[continue]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >>
-  qunabbrev_tac `pathQ` >> qunabbrev_tac `headQ` >> RULE_ASSUM_TAC BETA_RULE >>
+  qunabbrev_tac `headQ` >> RULE_ASSUM_TAC BETA_RULE >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?cfin. _) /\ mid.gas_obs = []`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   Cases_on `res`
@@ -160,9 +132,9 @@ Resume stmt_frag_full_cons_env[continue]:
       suspend "tail") >>
   rename1 `INR exc` >> disj2_tac >> qexists_tac `exc` >> simp[] >>
   rpt strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+  qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?cfin. _) /\ mid.gas_obs = []`
     (qspec_then `H` mp_tac) >> simp[] >>
-  disch_then (CONJUNCTS_THEN2 (qx_choose_then `cfin` strip_assume_tac) (K all_tac)) >>
+  disch_then (qx_choose_then `cfin` strip_assume_tac) >>
   qexists_tac `cfin` >> fs[stmt_lands_def] >>
   `return_buf_frame d cfin sb t` by
     (irule return_buf_frame_frame >>
@@ -174,11 +146,14 @@ Resume stmt_frag_full_cons_env[tail]:
   `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
     (Cases_on `ctx_has_dalloca ctx`
      >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)` (fn path =>
-         qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
-         qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _`
-           (fn safe => ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
-             (LIST_CONJ [path,no_phi,safe])))))) >>
+         qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+           (qspec_then `storage_trace_horizon mid.storage_trace`
+             (drule_then assume_tac)) >>
+         qpat_assum `gas_origin_ptr_path _ _ _ _` mp_tac >>
+         qpat_assum `!bb. MEM bb func.fn_blocks ==> _` mp_tac >>
+         qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` mp_tac >>
+         rpt (pop_assum kall_tac) >>
+         metis_tac[gas_origin_ptr_path_dalloca_fmp_headroom]) >>
      rpt strip_tac >> drule_all frag_reachable_members >> strip_tac >>
      simp[unitTransformDefsTheory.dalloca_fmp_headroom_def] >> strip_tac >>
      `ctx_has_dalloca ctx` by
@@ -200,6 +175,9 @@ Resume stmt_frag_full_cons_env[tail]:
    (c.ce_is_ctor <=> cenv.ce_is_ctor)` by
     metis_tac[cenv_top_ext_return_pc, cenv_top_ext_return_buf,
               cenv_top_ext_is_ctor] >>
+  `c.ce_modules = cenv.ce_modules` by
+    (qpat_assum `cenv_top_ext cenv c mid.scopes` mp_tac >>
+     simp[NoAsms, cenv_top_ext_def, compile_env_component_equality]) >>
   `!H. dead_lo_ok H (DF H) lo c cx` by fs[dead_lo_ok_def] >>
   `ret_pc_ok c sm t` by (irule ret_pc_ok_frame >> metis_tac[]) >>
   `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` by
@@ -214,8 +192,8 @@ Resume stmt_frag_full_cons_env[tail]:
   disch_then (qspecl_then [`st0`, `sm`, `sb`, `shadow_sm`, `shadow_sb`, `t`, `G1`,
                            `tn1`, `cenv'`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_stmts _ _) _ _ _` (irule_at Any) >>
   conj_tac >- suspend "post" >> simp[]
 QED
 
@@ -228,7 +206,7 @@ Resume stmt_frag_full_cons_env[post]:
   `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
   qexists_tac `cfin` >> simp[] >>
-  `sa.cs_next_id <= sm.cs_next_id` by 
+  `sa.cs_next_id <= sm.cs_next_id` by
     (qspecl_then [`cenv`, `lctx`, `ty`, `stmt`, `sa`, `c`, `sm`] mp_tac
        stmt_env_next_id >> simp[]) >>
   rpt conj_tac

@@ -52,6 +52,8 @@ Theorem raw_payload_snapshot_no_copy[local]:
     cm = cn
 Proof
   strip_tac >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e p` by
+    fs[expr_body_pre_split_def] >>
   drule_all bodyFullExtCallPosAggregateTheory.extcall_operand_snapshot_type >>
   strip_tac >>
   qpat_x_assum `compile_snapshot_vv _ _ _ _ = _` mp_tac >>

@@ -6,6 +6,9 @@ Ancestors
   bodyPtrBopHashFootprint exprSimSubscriptArraySuffix exprSimSubscriptArraySource
   exprSimSource typedCopyLayoutPtr valueEncodingProps ptrDiscipline bodyPtrDefs
   loweringPosts exprSimProps venomState valueEncoding words finite_map list
+  exprSimHypsDefs[qualified] bodyFullSubscriptSlotSource bodyFullSubscriptCutTyping
+  exprBodyPreTypingProps vyperTypeEvalProofs vyperTypeExprSoundness
+  vyperTypeEvalCaseProofs[qualified]
 
 Theorem captured_dynamic_memory_input[local]:
   ptr_vv_ok cx ty raw (LocatedValue t p) fin G tn u /\
@@ -40,7 +43,7 @@ Proof
 QED
 
 Theorem subscript_dynamic_header_at_index:
-  expr_body_pre ce cx env (Subscript ty obj idx) es /\
+  expr_body_pre_mods mods ce cx env (Subscript ty obj idx) es /\
   eval_expr cx obj es = (INL raw,mid) /\
   expr_type obj = ArrayT et (Dynamic cap) /\
   post_value_type ce obj = expr_type obj /\
@@ -83,7 +86,21 @@ Theorem subscript_dynamic_header_at_index:
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   `evaluate_type (get_tenv cx) (post_value_type ce obj) = SOME (ArrayTV etv (Dynamic cap))` by
-    (simp[] >> (gvs[])) >>
+    metis_tac[] >>
+  (* Type the read at the evaluated base, before transporting it past the index. *)
+  `!v. read_result cx raw mid = (INL v,mid) ==>
+       value_has_type (ArrayTV etv (Dynamic cap)) v` by
+    (drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
+     drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+     `eval_expr cx obj (es with gas_obs := es.gas_obs) = (INL raw,mid)` by simp[] >>
+     drule_all_then strip_assume_tac marked_eval_source_typing >>
+     qpat_x_assum `runtime_consistent env cx mid`
+       (strip_assume_tac o REWRITE_RULE [runtime_consistent_def]) >>
+     rpt strip_tac >> drule_all_then mp_tac read_live_result_success_type >>
+     `env.type_defs = get_tenv cx` by
+       metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+     pure_rewrite_tac[value_runtime_typed_def] >>
+     strip_tac >> metis_tac[optionTheory.SOME_11]) >>
   `p.ptr_location = LocMemory /\
    ptr_vv_ok cx (expr_type obj) raw (LocatedValue t p) fin G' tn' u /\
    ?a v. read_result cx raw mid = (INL v,mid) /\ read_result cx raw fin = (INL v,fin) /\
@@ -102,13 +119,11 @@ Proof
          qpat_x_assum `raw = Value _` SUBST_ALL_TAC >>
          drule_all_then strip_assume_tac subscript_owned_value_transport >>
          gvs[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >> metis_tac[]) >>
-  `expr_body_pre ce cx env obj es` by
-    (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) _`
-       (mp_then Any irule exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base_eval) >>
-     qpat_assum `eval_expr cx obj _ = (INL _,_)` (irule_at Any) >> simp[]) >>
-  drule_all_then strip_assume_tac expr_body_pre_runtime_typed >>
-  `value_has_type (ArrayTV etv (Dynamic cap)) v` by metis_tac[optionTheory.SOME_11] >>
-  drule_all_then assume_tac vv_post_memory_footprint_bound >>
+  `value_has_type (ArrayTV etv (Dynamic cap)) v` by metis_tac[] >>
+  `w2n a + val_footprint (ArrayTV etv (Dynamic cap)) v < dimword (:256)` by
+    (irule vv_post_memory_footprint_bound >>
+     qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+     metis_tac[]) >>
   drule_then strip_assume_tac typedMemoryCopyTheory.typed_copy_dynarray_typed_value >>
   gvs[] >>
   drule_all_then strip_assume_tac captured_dynamic_memory_input >>

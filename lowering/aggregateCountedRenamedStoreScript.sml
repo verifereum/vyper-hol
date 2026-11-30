@@ -100,10 +100,11 @@ Theorem aggregate_typed_sarray_renamed_body_run:
   w2n w + type_memory_size tv < dimword (:256) /\
   (!name a len. local_region ce es'.scopes r name a len ==>
     a+len <= w2n w \/ w2n w + type_memory_size tv <= a) /\
-  (ce.ce_is_ctor ==> !name itv iv off.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+  (ce.ce_is_ctor ==> !src name itv iv off.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es'.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (itv,iv) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
     regions_disjoint off (type_memory_size itv) (w2n w) (type_memory_size tv)) /\
   ~s.vs_halted /\ s.vs_inst_idx = LENGTH su.cs_current_insts ==>
   !L ids fn'. LENGTH ids = LENGTH su.cs_current_insts /\

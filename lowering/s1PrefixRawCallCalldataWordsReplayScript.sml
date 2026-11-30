@@ -7,6 +7,10 @@ Ancestors
   gasShadowCompileStmtHelpers gasShadowState loweringPosts loweringShapeDefs
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState
   fragExec list pair
+  bodyInvCodeProps[qualified] contractInvContextProps[qualified]
+  bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
+  bodyFullShadowBodyInv[qualified] exprBodyPreProps[qualified]
+  gasOutcomeFull[qualified] bodySim[qualified]
 
 Theorem raw_call_calldata_words_prefix_replay_by:
   body_exprs_full_ok cx (a::kws) /\ body_exprs_prefix_ok cx (a::kws) /\
@@ -70,6 +74,18 @@ Proof
      qpat_assum `return_buf_frame dframe cenv sa s0` (irule_at Any) >>
      qpat_assum `gas_shadow_function func shadow_func` (irule_at Any) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] NONE tops cenv cx /\ cenv.ce_module = NONE` by
+    fs[bodySimTheory.body_inv_split_def, bodySimTheory.cenv_module_pins_split_def] >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    drule_then ACCEPT_TAC bodyInvSplitTheory.contract_inv_immutable_section_layout >>
+  `!ee. expr_sim_inv_mods [(NONE,tops)] cenv cx env ee <=> expr_sim_inv cenv cx env ee` by
+    simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx (a::kws)) (es,s0,G0,tn0)
      (\H rr mid G tn t. ?vs. rr = INL vs /\
@@ -82,12 +98,25 @@ Proof
        EVERY (\x. op_taint tn x = {}) (addr::xs))
      (\H rr mid gt r. wb_args_exit rr r /\ halt_exit H cx mid rr r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
-    (irule lower_word_args_by_type_sim_full >>
+    (pure_once_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+     qpat_assum `cx_tops cx = tops` (pure_once_rewrite_tac o single) >>
+     qpat_assum `cenv.ce_modules = _` (pure_once_rewrite_tac o single o SYM) >>
+     irule (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+       lower_word_args_by_type_sim_full) >>
      qpat_assum `lower_word_args cenv tyf (a::kws) sa = _` (irule_at Any) >>
      qpat_assum `lower_word_args _ tyf (MAP gas_shadow_expr _) _ = _` (irule_at Any) >>
      qpat_assum `body_const_cells_agree [(NONE,tops)] cx env es` (irule_at Any) >>
      qpat_assum `gas_shadow_function func shadow_func` (irule_at Any) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton,
+          GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+     qexists_tac `tops` >> simp[] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!e ee. MEM e _ /\ expr_sim_inv _ _ _ _ ==> _`
+       (qspecl_then [`e`,`ee`] mp_tac) >>
+     (impl_tac >- simp[]) >> strip_tac >> simp[] >>
+     drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+     gvs[]) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ wordQ wordR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx (a::kws)) (es,s0,G0,tn0)

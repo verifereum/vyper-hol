@@ -122,15 +122,34 @@ Proof
 QED
 
 Resume raw_create_scalar_operands_prefix[amount_cut]:
+  drule bodySimTheory.body_inv_contract >> strip_tac >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then assume_tac
+    contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+  qpat_assum `shadow_body_inv _ _ _`
+    (assume_tac o REWRITE_RULE [bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
+  simp[gas_outcome_full_singleton_def] >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (bind (bind (eval_expr cx amount) (read_result cx)) return)
+    (es,s,G,tn) Q
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+      (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))`
+    suffices_by simp[] >>
   irule create_body_operand_cut_replay >>
-  rpt (goal_assum (drule_at Any)) >> simp[storage_trace_frame_return] >>
-  qexistsl [`cenv`,`d`,`env`,`y`,`sa`,`sm`,`sh`,`shadow_func`,`shm`,`tops`] >>
-  simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (qmatch_goalsub_rename_tac `lower_value _ _ _ _ _` >>
-       qpat_assum `expr_type amount = _` (fn th => once_rewrite_tac [GSYM th]) >>
-       first_assum ACCEPT_TAC) >>
+  simp[storage_trace_frame_return] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`d`,`env`,`[]`,`[(NONE,tops)]`,`y`,`sa`,`sm`,`sh`,`shadow_func`,`shm`,`tops`] >>
+  fs[storage_trace_frame_return,bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  reverse conj_tac
+  >- (qpat_assum `expr_type amount = _` (fn th => once_rewrite_tac [GSYM th]) >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
   map_every qx_gen_tac [`av`,`em`,`Gm`,`tm`,`m`] >>
   strip_tac >>
+  fs[GSYM gas_outcome_full_singleton_def] >>
   irule gas_outcome_full_pure >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`Gm`,`em`,`INL av`,`m`,`tm`] >>
@@ -159,6 +178,11 @@ Resume raw_create_scalar_operands_prefix[salt_some]:
   gvs[exprLoweringTheory.compile_create_salt_def,comp_bind_def,comp_return_def] >>
   rename1 `lower_value _ _ _ salt sm = (sop1,sb)` >>
   rename1 `lower_value _ _ _ (gas_shadow_expr salt) _ = (sop1,shb)` >>
+  `expr_sim_inv cenv cx env em` by
+    (`immutable_section_layout_mods [(NONE,cx_tops cx)] cenv` by
+       (drule bodyInvCodePropsTheory.body_inv_unit_immutable_layout >> simp[]) >>
+     drule_all bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >>
+     disch_then (qspecl_then [`em`,`env`] (fn th => simp[GSYM th]))) >>
   `expr_body_pre cenv cx env salt em` by (first_assum irule >> first_assum ACCEPT_TAC) >>
   `local_ptrs_reserved cenv sm` by
     metis_tac[ci_mono_def,local_ptrs_reserved_next_var] >>
@@ -176,11 +200,11 @@ Resume raw_create_scalar_operands_prefix[salt_some]:
   fs[Once body_exprs_prefix_ok_def] >>
   irule create_operand_prefix_apply >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`cenv`,`d`,`env`,`sop1`,`sm`,`sb`,`shm`,`shadow_func`,`shb`,`tops`,
+  qexistsl [`cenv`,`d`,`env`,`sop1`,`sm`,`sb`,`shm`,`shadow_func`,`shb`,`cx_tops cx`,
             `BaseT (BytesT (Fixed 32))`] >>
   simp[expr_sim_full_pre_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  drule expr_body_pre_gas_admissible >> simp[]
+  drule_then assume_tac expr_body_pre_gas_admissible >> simp[] >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise raw_create_scalar_operands_prefix

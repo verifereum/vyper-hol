@@ -157,6 +157,8 @@ Proof
   Cases_on `name = id` >> gvs[] >> metis_tac[]
 QED
 
+(* A successful module lookup in this single-module body can only name
+   the active module, so the widened clauses use the same store facts. *)
 Theorem immutable_augassign_store:
   body_inv tops ctx cenv cx /\ cx.in_deploy /\
   expr_sim_inv cenv cx env es /\ stmt_state_rel H ctx func cenv cx es ss /\
@@ -195,6 +197,12 @@ Proof
      metis_tac[stmt_state_rel_def]) >>
   `fmp_room ctx func (mstore off (typed_val_to_w256 tv v) ss)` by
     (irule fmp_room_mstore >> fs[stmt_state_rel_def]) >>
+  `!src ts. ALOOKUP cenv.ce_modules src = SOME ts ==>
+      src = cenv.ce_module` by
+    (imp_res_tac body_inv_modules_aligned >>
+     `!src ts. get_module_code cx src = SOME ts ==> src = NONE` by
+       fs[body_inv_def] >>
+     metis_tac[]) >>
   fs[stmt_state_rel_def, state_rel_def] >>
   gvs[stmt_state_rel_def, state_rel_def, venomStateTheory.mstore_def,
        storage_rel_def, transient_rel_def, accounts_rel_def, logs_rel_def,

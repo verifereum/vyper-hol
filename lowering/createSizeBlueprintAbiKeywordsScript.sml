@@ -252,11 +252,12 @@ Resume create_blueprint_abi_keyword_entry[fetch]:
   `?j. ctor_segment_fetch func (St i) = SOME j /\ (C i).cs_next_id <= j.inst_id` by
     (irule blueprint_abi_rows_fetch >>
      qexistsl [`Chunk`,`M`,`Mid`,`LENGTH ctors`,`Snap`,`ctx`,`gas_explicit_sites ctx shctx`,`LENGTH ctors - i`] >>
-     rpt conj_tac >> TRY (decide_tac >> NO_TAC) >>
-     TRY (qx_gen_tac `row` >> disch_tac >>
-          qpat_assum `!i. i < LENGTH ctors ==> compile_expr _ _ _ _ = _ /\ _`
-            (qspec_then `row` (drule_then (map_every assume_tac o CONJUNCTS))) >>
-          simp[] >> NO_TAC) >>
+     rpt conj_tac
+     >~ [`i + _ = LENGTH ctors`] >- decide_tac
+     >- (qx_gen_tac `row` >> disch_tac >>
+        qpat_assum `!i. i < LENGTH ctors ==> compile_expr _ _ _ _ = _ /\ _`
+          (qspec_then `row` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+        simp[]) >>
      metis_tac[]) >>
   qpat_x_assum `ctor_segment_fetch func (St i) = SOME j'` (fn th =>
     qexists_tac `j'` >> conj_tac >- ACCEPT_TAC th >> simp[] >> mp_tac th) >>
@@ -265,26 +266,27 @@ Resume create_blueprint_abi_keyword_entry[fetch]:
 QED
 
 Resume create_blueprint_abi_keyword_entry[row_pre]:
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  qx_gen_tac `i` >> disch_tac >>
-  qpat_assum `!i. i < LENGTH ctors ==> compile_expr _ _ _ _ = _ /\ _`
-    (qspec_then `i` (drule_then (map_every assume_tac o CONJUNCTS))) >>
-  `!x. not_fresh_at (C 0) x ==> not_fresh_at (C i) x` by
-     metis_tac[ci_mono_def,not_fresh_at_mono] >>
-  `local_ptrs_reserved ce (C i)` by metis_tac[ci_mono_def,local_ptrs_reserved_next_var] >>
-  `SUC i <= LENGTH ctors` by decide_tac >>
-  qpat_assum `!i. i <= LENGTH ctors ==> ?j. _` (qspec_then `SUC i` (drule_then strip_assume_tac)) >>
-  qmatch_asmsub_rename_tac `ctor_segment_fetch func (St (SUC i)) = SOME next` >>
-  qpat_assum `!i. i < LENGTH ctors ==> (C i).cs_next_id <= _ /\ _`
-    (qspec_then `i` (drule_then strip_assume_tac)) >>
-  simp[APPEND_ASSOC] >>
-  conj_tac
-  >- (disch_tac >> res_tac >> simp[] >>
-      irule raw_observed_prefix_join >> simp[] >>
-      qexistsl_tac [`M i`,`Mid i`] >> simp[]) >>
-  disch_tac >> res_tac >> simp[] >> rpt disch_tac >>
-  irule blueprint_abi_silent_band >>
-  qexistsl_tac [`M i`,`C (SUC i)`,`ctx`,`gas_explicit_sites ctx shctx`,`func`,`Mid i`,`St (SUC i)`] >> simp[]
+  rpt conj_tac >> asm_simp_tac bool_ss []
+  >- (qx_gen_tac `i` >> disch_tac >>
+   qpat_assum `!i. i < LENGTH ctors ==> compile_expr _ _ _ _ = _ /\ _`
+     (qspec_then `i` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+   `!x. not_fresh_at (C 0) x ==> not_fresh_at (C i) x` by
+      metis_tac[ci_mono_def,not_fresh_at_mono] >>
+   `local_ptrs_reserved ce (C i)` by metis_tac[ci_mono_def,local_ptrs_reserved_next_var] >>
+   `SUC i <= LENGTH ctors` by decide_tac >>
+   qpat_assum `!i. i <= LENGTH ctors ==> ?j. _` (qspec_then `SUC i` (drule_then strip_assume_tac)) >>
+   qmatch_asmsub_rename_tac `ctor_segment_fetch func (St (SUC i)) = SOME next` >>
+   qpat_assum `!i. i < LENGTH ctors ==> (C i).cs_next_id <= _ /\ _`
+     (qspec_then `i` (drule_then strip_assume_tac)) >>
+   simp[APPEND_ASSOC] >>
+   conj_tac
+   >- (disch_tac >> res_tac >> simp[] >>
+       irule raw_observed_prefix_join >> simp[] >>
+       qexistsl_tac [`M i`,`Mid i`] >> simp[]) >>
+   disch_tac >> res_tac >> simp[] >> rpt disch_tac >>
+   irule blueprint_abi_silent_band >>
+   qexistsl_tac [`M i`,`C (SUC i)`,`ctx`,`gas_explicit_sites ctx shctx`,`func`,`Mid i`,`St (SUC i)`] >> simp[])
+  >> first_assum ACCEPT_TAC
 QED
 
 Resume create_blueprint_abi_keyword_entry[payload]:
@@ -332,10 +334,9 @@ Resume create_blueprint_abi_keyword_entry[producer_pre]:
   `(!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
    (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x)` by simp[] >>
   `compile_create_ctor_args compile_expr ce ctors (C 0) = (svs,C (LENGTH ctors))` by gvs[] >>
-  simp[PAIR_EQ] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  TRY (qexists_tac `H` >> first_assum ACCEPT_TAC >> NO_TAC)
-  >- suspend "producer_row" >>
-  suspend "producer_callback"
+  simp[PAIR_EQ] >> rpt conj_tac >> asm_simp_tac bool_ss []
+  >~ [`?H. valid_horizon _ _ H _`] >- (qexists_tac `H` >> first_assum ACCEPT_TAC)
+  >> suspend "producer_row"
 QED
 
 Resume create_blueprint_abi_keyword_entry[producer_row]:
@@ -356,21 +357,20 @@ Resume create_blueprint_abi_keyword_entry[producer_row]:
       simp[GSYM PAIR_EQ,GSYM IMP_DISJ_THM] >>
       drule blueprint_ctor_segment_rtc >> simp[PAIR_EQ]) >>
   `vv_type (ext_call_arg_value (lowered_value_type ce (EL i ctors)) (V i)) =
-     lowered_value_type ce (EL i ctors)` by metis_tac[extcall_operand_snapshot_type] >>
+     lowered_value_type ce (EL i ctors)` by
+    (irule extcall_operand_snapshot_type >> simp[] >> conj_tac
+     >- (qexistsl_tac [`C i`,`M i`] >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`cx`,`env`,`E i`,`[(NONE,cx_tops cx)]`] >>
+     qpat_assum `!i. i < LENGTH ctors ==> monad_bind _ _ _ = _ /\ _`
+       (qspec_then `i` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+     qpat_x_assum `expr_body_pre ce cx env (EL i ctors) (E i)`
+       (mp_tac o PURE_REWRITE_RULE[expr_body_pre_split_def]) >> simp[]) >>
   `C (SUC i) = M i` by
     (qpat_assum `compile_snapshot_vv _ _ _ (M i) = _`
         (mp_tac o PURE_REWRITE_RULE[compile_snapshot_vv_def]) >>
      simp[comp_return_def] >> metis_tac[]) >>
   qpat_assum `create_expr_prefix (M i) (C (SUC i)) _ _ _ _ _ _` mp_tac >>
   simp[] >> metis_tac[create_prefix_empty]
-QED
-
-Resume create_blueprint_abi_keyword_entry[producer_callback]:
-  map_every qx_gen_tac [`i`,`g`,`h`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!i. i < LENGTH ctors ==> monad_bind _ _ _ = _ /\ _`
-    (qspec_then `i` (drule_then (mp_tac o List.last o CONJUNCTS))) >>
-  disch_then (qspecl_then [`g`,`h`] (drule_then ACCEPT_TAC))
 QED
 
 Resume create_blueprint_abi_keyword_entry[finish]:
@@ -400,8 +400,8 @@ Resume create_blueprint_abi_keyword_entry[finish]:
   `local_ptrs_reserved ce en` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `C 0` >> simp[]) >>
   disj2_tac >> qexistsl_tac [`cvs`,`ee`,`geout`,`teout`] >>
-  gvs[Abbr `k`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  qexists_tac `bs` >> simp[]
+  gvs[Abbr `k`] >> rpt conj_tac >> asm_simp_tac bool_ss [] >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume create_blueprint_abi_keyword_entry[exit_labels]:

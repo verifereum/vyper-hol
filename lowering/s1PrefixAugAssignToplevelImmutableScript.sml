@@ -60,6 +60,23 @@ Proof
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
   `dead_lo_ok H0 (DF H0) lo cenv cx` by simp[] >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  `src = NONE /\ src = cenv.ce_module /\ IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by
+    (drule_all bodyImmutableAugAssignFactsTheory.immutable_augassign_metadata >> strip_tac >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     simp[IgnAsm `src = NONE`, IgnAsm `src = cenv.ce_module`]) >>
+  `ALOOKUP [(NONE,tops)] src = SOME tops /\ supported_immutable_type tops (NONE,id) = SOME ity /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (qpat_x_assum `src = cenv.ce_module` kall_tac >>
+     qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
+     drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >> simp[]) >>
+  qpat_x_assum `src = NONE` kall_tac >>
   drule_all augassign_immutable_load_resources >>
   disch_then (qx_choosel_then [`off`,`ptv`,`cur`] strip_assume_tac) >>
   qpat_x_assum `aty = ity` (SUBST_ALL_TAC o SYM) >>
@@ -165,8 +182,8 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
   asm "loadPost" (qspec_then `H0` (drule_then strip_assume_tac)) >>
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx aty e es
     (st0,cb,cc,shadow_cb,shadow_cc,rhsop,u,Gload,tnload)` by
-    (simp[expr_sim_full_pre_def] >> rpt conj_tac >>
-     TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    (simp[expr_sim_full_pre_def] >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
      rpt strip_tac >> asm "loadPost" (drule_then strip_assume_tac) >> simp[]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     (conj_tac >> first_assum irule >> rpt (first_assum (irule_at Any))) >>
@@ -180,6 +197,8 @@ Resume augassign_toplevel_immutable_prefix[rhs]:
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   disch_then (drule_then assume_tac) >>
+  qpat_x_assum `gas_outcome_full_mods _ cenv.ce_modules _ _ _ _ _ _` mp_tac >>
+  simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   disch_then (drule_then assume_tac) >> suspend "join"
@@ -198,7 +217,7 @@ Resume augassign_toplevel_immutable_prefix[join]:
      qexistsl_tac [`Gload`,`u`,`tnload`] >> simp[Abbr `goRhs`] >>
      irule augassign_rhs_bind_prefix >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
-     qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`cx_tops cx`] >>
+     qexistsl_tac [`\H v ee G tn t. ~t.vs_halted`, `\H res ee gt r. T`,`tops`] >>
      simp[] >> irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) _) _ _ _` (irule_at Any) >>
      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]) >>

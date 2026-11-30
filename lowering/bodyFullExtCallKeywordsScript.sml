@@ -5,14 +5,20 @@ Ancestors
   exprSimSource exprSimWordArgs exprLoweringProps contextRawReachable
   ptrDiscipline unitMemInv exprLowering compileEnv gasOutcomeFull loweringPosts
   exprSimSend vyperValue vyperState vyperTyping venomState words
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
+  bodyFullBopOperandEntry[qualified] exprBodyPreTypingProps[qualified]
+  exprBodyPreCallSafetyProps[qualified] vyperTypeEvalSoundness[qualified]
+  vyperTypeExprSoundness
 
 (* Scalar keywords use the child's lower_value endpoint, without another
    machine step. Keep its frame and exit so the remainder can compose. *)
 Theorem extcall_kwarg_scalar_full:
-  body_expr_full_ok cx e /\ body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env e es /\ ~(k = EKDefault /\ ~is_word_type rt) /\
+  body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env e es /\ ~(k = EKDefault /\ ~is_word_type rt) /\
   compile_ext_call_kwarg compile_expr cenv rt k e sa = ((op,rt),sb) /\
   compile_ext_call_kwarg compile_expr (gas_shadow_env T cenv) rt k
     (gas_shadow_expr e) shadow_sa = ((op,rt),shadow_sb) /\
@@ -34,9 +40,9 @@ Theorem extcall_kwarg_scalar_full:
     ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full
+  gas_outcome_full_mods
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+    cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\
       expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
       expr_store_bound cx (post_value_type cenv e) v op t /\
@@ -65,12 +71,13 @@ Proof
           comp_return_def, pairTheory.pair_case_thm] >>
      pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es` by
-    (qpat_x_assum `body_expr_full_ok cx e` mp_tac >>
-     simp[Once body_expr_full_ok_def] >> metis_tac[]) >>
-  drule expr_body_pre_gas_admissible >> strip_tac >>
+    (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >>
+     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  drule bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >> strip_tac >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
-  irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >>
   simp[] >> rpt gen_tac >> strip_tac >> gvs[] >>
   conj_tac
   >- (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
@@ -82,12 +89,18 @@ Proof
   strip_tac >>
   qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
   simp[] >> strip_tac >>
-  `expr_body_pre cenv cx env e (es with gas_obs := xs)` by simp[] >>
-  `is_word_type (expr_type e)` by simp[is_word_type_def] >>
-  drule_at (Pat `bind _ _ _ = (INL _,_)`)
-    (CONV_RULE (DEPTH_CONV ETA_CONV) expr_body_pre_word_value) >>
-  disch_then (qspecl_then [`cenv`,`env`] mp_tac) >>
-  simp[evaluate_type_def] >> strip_tac >>
+  drule exprBodyPreTypingPropsTheory.expr_body_pre_mods_runtime_typing >>
+  strip_tac >>
+  drule exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
+  strip_tac >>
+  `value_runtime_typed env (expr_type e) v` by
+    (drule_at (Pat `bind _ _ _ = _`)
+       (SRULE [SF ETA_ss] vyperTypeEvalSoundnessTheory.eval_expr_read_type_sound) >>
+     disch_then (qspec_then `env` mp_tac) >>
+     (impl_tac >- fs[runtime_consistent_def]) >> simp[]) >>
+  `value_has_type (BaseTV (UintT 256)) v` by
+    (qpat_x_assum `value_runtime_typed _ _ _` mp_tac >>
+     simp[value_runtime_typed_def, evaluate_type_def]) >>
   qhdtm_x_assum `expr_post` mp_tac >>
   simp[expr_post_def, expr_val_rel_def, is_word_type_def,
        evaluate_type_def, uint256_typed_dest]

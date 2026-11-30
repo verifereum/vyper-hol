@@ -44,8 +44,14 @@ Proof
   >- (strip_tac >>
       qpat_x_assum `b = Literal _ _` SUBST_ALL_TAC >>
       qpat_x_assum `~(body_expr_full_ok cx (Literal _ _) /\ _)` mp_tac >>
-      simp[literal_expr_full_ok, Once body_expr_prefix_ok_def,
-           literal_word_value_prefix, literal_vv_prefix])
+      simp[Once body_expr_prefix_ok_def, literal_word_value_prefix, literal_vv_prefix] >>
+      Cases_on `?tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
+      >- (qpat_x_assum `?tops. _` strip_assume_tac >>
+          drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+          disch_then (qspec_then `Literal ty lit` mp_tac o CONJUNCT1) >>
+          simp[literal_expr_full_ok]) >>
+      irule bodySimFullMainWidenedScratchTheory.body_expr_no_singleton_source_wide >>
+      fs[])
   >- (strip_tac >>
       qpat_x_assum `b = Call _ _ _ _` SUBST_ALL_TAC >>
       drule bool_chain_extcall_bad_child >> metis_tac[])

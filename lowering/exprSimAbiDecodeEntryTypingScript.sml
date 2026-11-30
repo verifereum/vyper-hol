@@ -17,9 +17,9 @@ Proof
 QED
 
 Theorem abi_decode_inv_type_env:
-  expr_sim_inv ce cx env es ==> env.type_defs = get_tenv cx
+  expr_sim_inv_mods mods ce cx env es ==> env.type_defs = get_tenv cx
 Proof
-  simp[expr_sim_inv_def, env_consistent_def, env_context_consistent_def]
+  simp[expr_sim_inv_mods_def, env_consistent_def, env_context_consistent_def]
 QED
 
 Theorem abi_decode_wrapped_type:
@@ -62,7 +62,7 @@ Theorem abi_decode_pre_target:
   ann = ty /\ assignable_type (get_tenv cx) ty /\
   abi_decode_bytes_widths (get_tenv cx) ty
 Proof
-  simp_tac bool_ss [expr_sim_pre_def] >> strip_tac >>
+  simp_tac bool_ss [expr_sim_pre_def, expr_sim_inv_split_def] >> strip_tac >>
   drule abi_decode_inv_type_env >> strip_tac >>
   drule abi_decode_parent_type >> metis_tac[]
 QED
@@ -79,9 +79,9 @@ Proof
   disch_then (qspec_then `unwrap /\ needs_external_call_wrap ty` assume_tac) >>
   drule abi_decode_wrapped_assignable >>
   disch_then (qspec_then `unwrap /\ needs_external_call_wrap ty` assume_tac) >>
-  `abi_decode_root_metadata ce (get_tenv cx)` by
-    (irule abi_decode_root_metadata_inv >> qexistsl_tac [`env`, `es`] >>
-     gvs[expr_sim_pre_def]) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env es` by
+    fs[expr_sim_pre_def, expr_sim_inv_split_def] >>
+  drule_then assume_tac abi_decode_root_metadata_inv >>
   drule_all abi_decode_root_coherent >> metis_tac[]
 QED
 

@@ -7,6 +7,8 @@ Ancestors
   stmtFragPtr stmtSimSeqEnv stmtSimProps loweringPosts bodyPtrDefs bodyExprPreFacts
   stmtLoweringMono fragExec exprSimDefs compileEnv stmtLowering
   vyperState vyperStorageFootprint contextRawReachable ptrDiscipline
+  s1PrefixLinkedBind gasOutcomeFullPostPathMods gasOutcomeFullBindMods
+  vyperInterpreter vyperStorageTrace s1PrefixProps
 
 Theorem stmt_frag_prefix_cons_env:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty
@@ -73,14 +75,18 @@ Proof
   qspecl_then [`cenv`, `lctx`, `ty`, `stmt`, `sa`, `c`, `sm`] mp_tac
     stmt_env_reserved >>
   simp[cj 1 compile_stmt_cs_mono] >> strip_tac >>
-  `cs_extends sm sb` by metis_tac[stmts_env_cs_mono, cs_mono_def] >>
+  `cs_extends sm sb` by
+    (qspecl_then [`c`, `lctx`, `ty`, `ss`] mp_tac stmts_env_cs_mono >>
+     simp[cs_mono_def] >> metis_tac[]) >>
   `cs_extends shadow_sa shadow_sm` by
     (`stmts_env (gas_shadow_env T cenv) lctx ty [gas_shadow_stmt stmt] shadow_sa =
         (gas_shadow_env T c, shadow_sm)` by
        simp[stmts_env_cons, comp_bind_def, stmts_env_def, comp_return_def] >>
-     metis_tac[stmts_env_cs_mono, cs_mono_def]) >>
+     qspecl_then [`gas_shadow_env T cenv`, `lctx`, `ty`, `[gas_shadow_stmt stmt]`] mp_tac
+       stmts_env_cs_mono >> simp[cs_mono_def] >> metis_tac[]) >>
   `cs_extends shadow_sm shadow_sb` by
-    metis_tac[stmts_env_cs_mono, cs_mono_def] >>
+    (qspecl_then [`gas_shadow_env T c`, `lctx`, `ty`, `MAP gas_shadow_stmt ss`] mp_tac
+       stmts_env_cs_mono >> simp[cs_mono_def] >> metis_tac[]) >>
   `fn_has_code sa sm func /\ fn_has_code sm sb func` by
     metis_tac[fn_has_code_split] >>
   `fn_has_code shadow_sa shadow_sm shadow_func /\
@@ -104,25 +110,26 @@ Proof
 QED
 
 Resume stmt_frag_prefix_cons_env[compose]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. headQ H res ee G tn t /\
        ?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK t,G,tn)) headR` by
-    (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+    (irule gas_outcome_full_mods_post_path >>
+     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (eval_stmt cx stmt) (es,s0,G0,tn0)
      (\H res ee G tn t. pathQ H res ee G tn t /\ ee.gas_obs = []) headR` by
-    (irule gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ midQ headR` >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ midQ headR`
-    (mp_then Any irule gas_prefix_full_stmts_cons) >>
-  simp[] >> reverse conj_tac
+    (irule gas_outcome_full_mods_post_source >>
+     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ headR` (irule_at Any) >> simp[]) >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ midQ headR` >>
+  rewrite_tac[Once evaluate_def, ignore_bind_def] >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ midQ headR`
+    (mp_then Any irule gas_prefix_full_bind_mods) >>
+  simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >> reverse conj_tac
   >- (simp[Abbr `headR`, stmt_exit_ptr_def, expr_exit_def] >>
       rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
   suspend "tail"
@@ -166,6 +173,9 @@ Resume stmt_frag_prefix_cons_env[tail]:
    (c.ce_is_ctor <=> cenv.ce_is_ctor)` by
     metis_tac[cenv_top_ext_return_pc, cenv_top_ext_return_buf,
               cenv_top_ext_is_ctor] >>
+  `c.ce_modules = cenv.ce_modules` by
+    (qpat_assum `cenv_top_ext cenv c mid.scopes` mp_tac >>
+     simp[NoAsms, cenv_top_ext_def, compile_env_component_equality]) >>
   `!H. dead_lo_ok H (DF H) lo c cx` by fs[dead_lo_ok_def] >>
   `ret_pc_ok c sm t` by (irule ret_pc_ok_frame >> metis_tac[]) >>
   `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` by

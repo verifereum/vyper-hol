@@ -17,7 +17,7 @@ Theorem vv_post_code_source:
 Proof
   strip_tac >> gvs[vv_post_def, vv_holds_def, immutable_holds_def,
     read_result_def, return_def] >>
-  qexistsl [`name`, `off`, `itv`, `iv`, `k`] >> simp[]
+  (metis_tac[])
 QED
 
 Theorem unwrap_code_word_post:

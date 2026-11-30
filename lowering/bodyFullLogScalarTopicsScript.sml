@@ -11,28 +11,31 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperEvent
   exprLoweringProps exprSafeOperand exprSimWordArgs wordArgsPtr
   eventLoweringStructure freshWrites arithmetic
+  exprSimHypsDefs[qualified] bodySlicePayloadFrameMods localPathLengthSeparationMods
 Libs horizonTypeLib
 
 Theorem log_arg_clear_event:
-  expr_sim_inv cenv cx env es /\ supported_event_leaf_type ty ==>
+  expr_sim_inv_mods mods cenv cx env es /\ supported_event_leaf_type ty ==>
   log_arg_clear cenv cx ty v
 Proof
   Cases_on `ty` >>
   simp[supported_event_leaf_type_def, supported_scalar_type_def,
        supported_word_type_def, supported_string_type_def]
-  >- metis_tac[log_arg_clear_base] >>
+  >- metis_tac[slice_log_arg_clear_base_mods] >>
   rw[log_arg_clear_def] >>
   gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
   `dynarray_free (FlagTV m)` by
-    (rw[loweringPostsTheory.dynarray_free_def] >> Cases_on `path` >>
-     simp[loweringPostsTheory.mem_path_offset_def, AllCaseEqs(),
-          optionTheory.OPTION_MAP_EQ_SOME, pairTheory.EXISTS_PROD, PULL_EXISTS] >>
+    (rw[dynarray_free_def] >> Cases_on `path` >>
+     simp[mem_path_offset_def, AllCaseEqs(), optionTheory.OPTION_MAP_EQ_SOME,
+          pairTheory.EXISTS_PROD, PULL_EXISTS] >>
      rpt strip_tac >> drule mem_step_offset_shape >> simp[]) >>
-  drule_all exprSimAttributeFieldsTheory.local_val_at_dynarray_apart >> simp[]
+  fs[local_val_at_def] >>
+  drule_all localPathLengthSeparationModsTheory.local_path_at_dynarray_apart_mods >>
+  drule val_footprint_le >> decide_tac
 QED
 
 Theorem compile_log_saved_topic_hash:
-  local_ptrs_reserved cenv sm /\ expr_sim_inv cenv cx env es /\
+  local_ptrs_reserved cenv sm /\ expr_sim_inv_mods mods cenv cx env es /\
   expr_val_rel cx ty v src s /\ expr_val_at cenv cx ty sa sm es v src s /\
   supported_event_leaf_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
   value_has_type tv v /\ encode_event_topic ty v = SOME topic /\

@@ -16,6 +16,11 @@ Ancestors
   reasonCodeResourcesPtr bodyPtrAttributeFields exprLoweringProps stateRelProj
   bodyFullIfExpReach
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods
+  gasExemptCertMods[qualified] exprBodyPreProps bodySliceCodeOperandPreMods
+  bodySimStmtFacts[qualified] bodySliceUintReadMods exprSimSliceCompose
+  stmtSimForRounds[qualified] bodySliceConstantFrame
 
 Theorem slice_self_compilation_context[local]:
   lower_value compile_expr cenv ty start sa = (start_op,s1) /\
@@ -100,7 +105,7 @@ Theorem slice_builtin_self_vv_full_from_tail:
       ((case evaluate_slice (BytesV code) (IntV (&i)) (IntV (&k)) n of
           INL v => INL (Value v) | INR err => INR (Error err)),
        es with gas_obs := tail)) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn)
+    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0 source (es,s,G,tn)
       (\H res ee HG tm t.
         res = INL (Value (BytesV (TAKE k (DROP i code)))) /\
         vv_post H ctx func cenv cx e es sa sb s ee
@@ -119,26 +124,28 @@ Theorem slice_builtin_self_vv_full_from_tail:
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
          (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))) /\
   (!cenv cx env a n ct addr start len es ee e tops ctx DF lo d shadow_ctx PG func shadow_func ty.
-    expr_body_pre cenv cx env
+    expr_body_pre_mods mods cenv cx env
       (Builtin a (Slice n) [Builtin ct (Acc Code) [addr];start;len]) es /\
-    body_const_cells_agree [(NONE,tops)] cx env ee /\
-    expr_sim_inv cenv cx env ee /\ (e = start \/ e = len \/ e = addr) /\
-    body_expr_full_ok cx e /\ body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx  ==>
+    body_const_cells_agree mods cx env ee /\
+    expr_sim_inv_mods mods cenv cx env ee /\ (e = start \/ e = len \/ e = addr) /\
+    body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx  ==>
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee /\
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e ee) ==>
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a n args es code_ty addr.
     (builtin_args_length_ok (Slice n) (LENGTH args) ==>
        case code_slice_source (Slice n) args of
-         NONE => body_exprs_full_ok cx args
+         NONE => body_exprs_full_ok_mods mods exps cx args
        | SOME (code_ty,addr) =>
-           body_exprs_full_ok cx (TL args) /\
+           body_exprs_full_ok_mods mods exps cx (TL args) /\
            (!s tail_vs t. eval_exprs cx (TL args) s = (INL tail_vs,t) ==>
-              body_exprs_full_ok cx [addr])) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (Builtin a (Slice n) args) es /\
+              body_exprs_full_ok_mods mods exps cx [addr])) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a (Slice n) args) es /\
     code_slice_source (Slice n) args = SOME (code_ty,addr) /\
     is_self_code (Builtin code_ty (Acc Code) [addr]) ==>
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
@@ -146,16 +153,17 @@ Theorem slice_builtin_self_vv_full_from_tail:
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "tail_run") (mk_asm "child_run")) >>
   rpt gen_tac >> strip_tac >>
-  qpat_assum `code_slice_source _ _ = SOME _`
-    (strip_assume_tac o REWRITE_RULE [code_slice_source_SOME]) >>
+  drule_all slice_code_operand_pre_mods >> strip_tac >>
   gvs[] >> fs[vyperContextTheory.builtin_args_length_ok_def] >>
   rw[expr_vv_sim_full_def] >>
-  `body_expr_full_ok cx start` by fs[body_exprs_full_ok_def] >>
+  `expr_sim_inv_mods mods cenv cx env es` by
+    (drule expr_body_pre_mods_inv >> simp[]) >>
+  `body_expr_full_ok_mods mods exps cx start` by
+    fs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty start es` by
-    (`expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
-     asm "child_run" (irule o cj 1) >>
-     simp[] >> qexistsl_tac [`a`, `addr`, `code_ty`, `env`, `es`,
-                   `len`, `n`, `start`, `tops`] >> simp[]) >>
+    (asm "child_run" (irule o cj 1) >> simp[] >>
+     conj_tac >- (qexists `tops` >> simp[]) >>
+     qexistsl_tac [`a`, `addr`, `code_ty`, `env`, `es`, `len`, `n`, `start`] >> simp[]) >>
   `?self_ty. addr = Builtin self_ty (Env SelfAddr) []` by
     (qpat_x_assum `is_self_code _` mp_tac >> rpt (pop_assum kall_tac) >>
      rewrite_tac[Once (oneline is_self_code_def)] >>
@@ -163,7 +171,7 @@ Proof
   gvs[] >>
   `well_typed_expr env
       (Builtin a (Slice n) [Builtin code_ty (Acc Code) [Builtin self_ty (Env SelfAddr) []];start;len])` by
-    fs[expr_body_pre_def] >>
+    (drule expr_body_pre_mods_well_typed >> simp[]) >>
   `well_typed_expr env (Builtin code_ty (Acc Code) [Builtin self_ty (Env SelfAddr) []])` by
     (qpat_x_assum `well_typed_expr env (Builtin _ (Slice _) _)`
        (assume_tac o MATCH_MP (cj 1 (iffLR (cj 9 vyperTypeSystemTheory.well_typed_expr_def)))) >>
@@ -220,24 +228,18 @@ Proof
      simp[] >> irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_lower_value_env) >>
   gvs[] >>
   rewrite_tac[exprSimSliceSelfCodeTheory.slice_self_code_actions] >>
-  `expr_body_pre cenv cx env start es` by
-    (`well_typed_expr env
-        (Builtin (BaseT (BytesT (Dynamic n))) (Slice n) [Builtin (BaseT (BytesT (Dynamic 24576))) (Acc Code)
-          [Builtin (BaseT AddressT) (Env SelfAddr) []];start;len])` by
-       fs[expr_body_pre_def] >>
-     drule slice_typed_args >> strip_tac >> gvs[] >>
-     `expr_type start <> BaseT (BytesT (Dynamic 24576))` by simp[] >>
-     `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
-     drule exprSimSourceTheory.expr_body_pre_builtin_typed_arg >>
-     disch_then (qspecl_then [`start`,`es`] mp_tac) >> simp[]) >>
+  `expr_body_pre_mods mods cenv cx env start es` by
+    (first_x_assum irule >> simp[]) >>
+  qpat_assum `gas_admissible (eval_expr cx (Builtin _ (Slice _) _)) _ _`
+    (assume_tac o REWRITE_RULE [exprSimSliceSelfCodeTheory.slice_self_code_actions]) >>
   `gas_admissible (bind (eval_expr cx start) (read_result cx)) expr_res_ok es` by
-    (drule exprSimSourceTheory.expr_body_pre_gas_admissible >> simp[]) >>
+    (irule slice_gas_admissible_expr_head >> goal_assum (drule_at Any)) >>
   qpat_x_assum `expr_sim_full _ _ _ _ start _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule >> simp[] >>
   disch_then drule_all >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ child_post _` >>
-  irule gas_outcome_full_bind_all_path >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ child_post _` >>
+  irule gas_outcome_full_mods_bind_all_path >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >>
     rpt (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
          simp[vyperStorageTraceTheory.storage_trace_frame_state_reads,
@@ -245,23 +247,20 @@ Proof
               vyperStorageTraceTheory.storage_trace_frame_return,
               exprSimSliceOrdinaryContinueTheory.slice_read_frame] >> rpt gen_tac)) >>
   conj_tac >- (rpt strip_tac >>
-    irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-    qexistsl_tac [`mid`,`t`,`v`] >> fs[]) >>
+    irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+    qexistsl_tac [`mid`,`t`,`v`] >> fs[SF ETA_ss]) >>
   conj_tac >- (rpt strip_tac >>
-    irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[]) >>
+    irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
   conj_tac >- simp[exprSimSliceOrdinaryContinueTheory.slice_read_frame] >>
   qexists `\H res ee G tn t. child_post H res ee G tn t /\
     ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> Cases_on `res` >>
-          fs[exprSimDefsTheory.expr_exit_INL,exprSimDefsTheory.halt_exit_def] >>
-          rename1 `expr_exit (INR exc) exit_r` >>
-          qspec_then `Value` (qspec_then `INR exc`
-            (fn th => simp[SIMP_RULE (srw_ss()) [] th]))
-            exprSimDefsTheory.expr_exit_success_map) >>
+          gvs[exprSimDefsTheory.expr_exit_INL,exprSimDefsTheory.halt_exit_def] >>
+          irule exprSimHashTheory.expr_exit_INR_cast >> simp[]) >>
       simp[]) >>
   rpt gen_tac >> strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -275,45 +274,40 @@ Proof
   simp[Abbr `child_post`, NoAsms] >> strip_tac >> gvs[] >>
   `mid with gas_obs := [] = mid` by
     (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
-  `expr_sim_inv cenv cx env (mid with gas_obs := [])` by
-    (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     strip_tac >>
-     `expr_body_pre cenv cx env start
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ [])` by simp[] >>
-     qspecl_then [`cenv`,`cx`,`env`,`start`,
-       `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ []`,
-       `INL v`,`mid with gas_obs := []`] mp_tac
-       exprSimSourceTheory.expr_body_pre_eval >> fs[SF ETA_ss]) >>
-  `expr_sim_inv cenv cx env mid` by fs[] >>
-  `body_const_cells_agree [(NONE,tops)] cx env mid` by
-    (`body_const_cells_agree [(NONE,tops)] cx env (mid with gas_obs := [])`
+  `expr_sim_inv_mods mods cenv cx env mid` by
+    (irule (cj 1 (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods)) >>
+     qexistsl_tac [`start`, `es with gas_obs := gas_explicit marks s0.vs_gas_readings`, `INL v`] >>
+     simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+     qpat_assum `mid with gas_obs := [] = mid` (fn obs =>
+       qpat_assum `!tail. bind (eval_expr cx start) _ _ = _`
+         (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL,obs])))) >>
+  `well_typed_expr env start` by
+    (irule expr_body_pre_mods_well_typed >>
+     qexistsl_tac [`cenv`,`cx`,`es`,`mods`] >> first_x_assum irule >> simp[]) >>
+  `body_const_cells_agree mods cx env mid` by
+    (`body_const_cells_agree mods cx env (mid with gas_obs := [])`
        suffices_by simp[] >>
-     irule body_const_cells_agree_expr_read >>
+     irule slice_const_cells_agree_typed_expr_read >>
      qpat_assum `!tail. bind (eval_expr cx start) _ _ = _`
-       (qspec_then `[]` (irule_at Any)) >> fs[expr_body_pre_def]) >>
-  `body_expr_full_ok cx len` by
-    (qpat_x_assum `body_exprs_full_ok cx [start;len]` mp_tac >>
-     simp[body_exprs_full_ok_def] >> strip_tac >>
+       (qspec_then `[]` (irule_at Any)) >>
+     simp[]) >>
+  `body_expr_full_ok_mods mods exps cx len` by
+    (qpat_x_assum `body_exprs_full_ok_mods mods exps cx [start;len]` mp_tac >>
+     simp[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >> strip_tac >>
      first_x_assum irule >>
      qpat_assum `!tail. bind _ _ _ = _`
        (qspec_then `[]` (mp_tac o MATCH_MP vyperStatePreservationTheory.bind_split)) >>
      rpt (pop_assum kall_tac) >> simp[] >> metis_tac[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty len (mid with gas_obs := [])` by
+      cenv cx ty len mid` by
     (asm "child_run" (irule o cj 1) >> simp[] >>
+     conj_tac >- (qexists `tops` >> simp[]) >>
      qexistsl_tac [`BaseT (BytesT (Dynamic n))`,
        `Builtin (BaseT AddressT) (Env SelfAddr) []`,
        `BaseT (BytesT (Dynamic 24576))`, `env`, `es`,
-       `len`, `n`, `start`, `tops`] >> simp[]) >>
-  `expr_body_pre cenv cx env len mid` by
-    (`well_typed_expr env
-        (Builtin (BaseT (BytesT (Dynamic n))) (Slice n) [Builtin (BaseT (BytesT (Dynamic 24576))) (Acc Code)
-          [Builtin (BaseT AddressT) (Env SelfAddr) []];start;len])` by
-       fs[expr_body_pre_def] >>
-     drule slice_typed_args >> strip_tac >> gvs[] >>
-     `expr_type len <> BaseT (BytesT (Dynamic 24576))` by simp[] >>
-     drule exprSimSourceTheory.expr_body_pre_builtin_typed_arg >>
-     disch_then (qspecl_then [`len`,`mid`] mp_tac) >> fs[]) >>
+       `len`, `n`, `start`] >> simp[]) >>
+  `expr_body_pre_mods mods cenv cx env len mid` by
+    (first_x_assum irule >> simp[]) >>
   `len_op' = len_op /\ gas_shadow_state st2 st2'` by
     (irule bodyFullSharedTheory.gas_shadow_step >>
      qpat_assum `lower_value _ _ _ len st1 = _` (irule_at Any) >>
@@ -346,12 +340,15 @@ Proof
        (qspec_then `H` (mp_tac o REWRITE_RULE [loweringPostsTheory.expr_post_def])) >>
      simp[]) >>
   `gas_admissible (bind (eval_expr cx len) (read_result cx)) expr_res_ok mid` by
-    (drule exprSimSourceTheory.expr_body_pre_gas_admissible >> simp[]) >>
+    (`gas_admissible (bind (eval_expr cx len) (read_result cx)) expr_res_ok
+         (mid with gas_obs := [])` suffices_by simp[] >>
+     irule slice_gas_admissible_expr_head >>
+     drule_all stmtSimForRoundsTheory.gas_admissible_bind_tail >>
+     BETA_TAC >> disch_then (irule_at Any)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi
-           (CONJ inv member))))) >>
+    (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `MEM func ctx.ctx_functions` (irule_at Any) >> simp[]) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
     (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)` (fn path =>
        qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
@@ -362,8 +359,8 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then drule >> simp[] >>
   disch_then drule_all >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) len_post _` >>
-  BETA_TAC >> irule gas_outcome_full_bind_all >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ (mid,t,G1,tn1) len_post _` >>
+  BETA_TAC >> irule gas_outcome_full_mods_bind_all >>
   conj_tac >- (rpt gen_tac >> BETA_TAC >>
     rpt (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
          simp[vyperStorageTraceTheory.storage_trace_frame_state_reads,
@@ -371,24 +368,21 @@ Proof
               vyperStorageTraceTheory.storage_trace_frame_return,
               exprSimSliceOrdinaryContinueTheory.slice_read_frame] >> rpt gen_tac)) >>
   conj_tac >- (rpt strip_tac >>
-    irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-    goal_assum (drule_at Any) >> fs[]) >>
+    irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+    goal_assum (drule_at Any) >> fs[SF ETA_ss]) >>
   conj_tac >- (rpt strip_tac >>
-    irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[]) >>
+    irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[]) >>
   conj_tac >- simp[exprSimSliceOrdinaryContinueTheory.slice_read_frame] >>
   qexists `\H res ee G tn u. len_post H res ee G tn u /\
     ee.gas_obs = [] /\ ~u.vs_halted` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
+  >- (irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx len) _) _ _ _`
         (irule_at Any) >>
       reverse conj_tac
       >- (rpt strip_tac >> Cases_on `res` >>
-          fs[exprSimDefsTheory.expr_exit_INL,exprSimDefsTheory.halt_exit_def] >>
-          rename1 `expr_exit (INR exc) exit_r` >>
-          qspec_then `Value` (qspec_then `INR exc`
-            (fn th => simp[SIMP_RULE (srw_ss()) [] th]))
-            exprSimDefsTheory.expr_exit_success_map) >>
+          gvs[exprSimDefsTheory.expr_exit_INL,exprSimDefsTheory.halt_exit_def] >>
+          irule exprSimHashTheory.expr_exit_INR_cast >> simp[]) >>
       simp[]) >>
   qx_genl_tac [`len_marks`,`len_res`,`len_mid`,`G2`,`tn2`,`u`] >>
   strip_tac >> RULE_ASSUM_TAC BETA_RULE >>
@@ -415,27 +409,29 @@ Proof
   `MAP FDOM es.scopes = MAP FDOM mid.scopes /\
    ?i. v = IntV (&i) /\ i < dimword (:256) /\
        eval_operand start_op t = SOME (n2w i)` by
-    (qpat_assum `!tail. bind (eval_expr cx start) _ _ = _`
-       (qspec_then `[]` assume_tac) >> fs[] >>
+    (`expr_body_pre_mods mods cenv cx env start es` by
+       (first_x_assum irule >> simp[]) >>
+     qpat_assum `mid with gas_obs := [] = mid` (fn obs =>
+       qpat_assum `!tail. bind (eval_expr cx start) _ _ = _`
+         (qspec_then `[]` (assume_tac o REWRITE_RULE [listTheory.APPEND_NIL,obs]))) >>
      qpat_assum `expr_post _ _ _ _ _ start _ _ _ _ _ _ _ _`
-       (mp_then Any mp_tac exprSimSliceOrdinaryContinueTheory.slice_uint_read_post) >>
-     disch_then (qspecl_then [`gas_explicit marks s0.vs_gas_readings`,`env`] mp_tac) >>
-     simp[]) >>
+       (mp_then Any (fn th => drule_all th) slice_uint_read_post_mods) >> simp[]) >>
   rename1 `v = IntV (&i)` >> gvs[] >>
   `expr_post (storage_trace_horizon len_mid.storage_trace) ctx func cenv cx len
       mid st1 st2 t len_mid lv len_op u` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ len _ _ _ _ _ _ _ _`
        (qspec_then `storage_trace_horizon len_mid.storage_trace` mp_tac) >> simp[]) >>
-  `expr_sim_inv cenv cx env len_mid /\
+  `expr_sim_inv_mods mods cenv cx env len_mid /\
    MAP FDOM mid.scopes = MAP FDOM len_mid.scopes /\
    ?k. lv = IntV (&k) /\ k < dimword (:256) /\
        eval_operand len_op u = SOME (n2w k)` by
-    (qpat_assum `!tail. bind (eval_expr cx len) _ _ = _`
-       (qspec_then `[]` assume_tac) >> fs[] >>
+    (`expr_body_pre_mods mods cenv cx env len mid` by
+       (first_x_assum irule >> simp[]) >>
+     qpat_assum `len_mid with gas_obs := [] = len_mid` (fn obs =>
+       qpat_assum `!tail. bind (eval_expr cx len) _ _ = _`
+         (qspec_then `[]` (assume_tac o REWRITE_RULE [listTheory.APPEND_NIL,obs]))) >>
      qpat_assum `expr_post _ _ _ _ _ len _ _ _ _ _ _ _ _`
-       (mp_then Any mp_tac exprSimSliceOrdinaryContinueTheory.slice_uint_read_post) >>
-     disch_then (qspecl_then [`gas_explicit len_marks t.vs_gas_readings`,`env`] mp_tac) >>
-     simp[]) >>
+       (mp_then Any (fn th => drule_all th) slice_uint_read_post_mods) >> simp[]) >>
   rename1 `lv = IntV (&k)` >> gvs[] >>
   `0 < k /\ k <= n` by
     (qpat_x_assum `!tail. bind (eval_expr cx len) _ _ = _`
@@ -447,7 +443,7 @@ Proof
      strip_tac >> gvs[] >>
      drule exprSimSliceCapacityReadTheory.slice_literal_read_length >> intLib.ARITH_TAC) >>
   `type_memory_bytes cenv (BaseT (BytesT (Dynamic n))) < dimword (:256)` by
-    (fs[expr_body_pre_def,allocLimitsTheory.alloc_limits_expr_def,
+    (fs[expr_body_pre_mods_def,allocLimitsTheory.alloc_limits_expr_def,
        allocLimitsTheory.type_alloc_ok_def,compileEnvTheory.is_word_type_def] >>
      simp[wordsTheory.dimword_def] >> decide_tac) >>
   `32+n <= type_memory_bytes cenv (BaseT (BytesT (Dynamic n)))` by
@@ -455,15 +451,17 @@ Proof
      simp[compileEnvTheory.type_memory_bytes_def,vfmConstantsTheory.word_size_def]) >>
   `(!x. start_op = Var x ==> not_fresh_at st1 x) /\
    (!l. start_op <> Label l)` by
-    (qpat_assum `lower_value _ _ _ start _ = _`
-       (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
-     disch_then (qspecl_then [`cx`,`env`,`es`] mp_tac) >>
-     simp[compileEnvTheory.is_word_type_def]) >>
+    (`expr_body_pre_mods mods cenv cx env start es` by
+       (first_x_assum irule >> simp[]) >>
+     irule lower_value_word_shape_mods >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env start es` (irule_at Any) >>
+     simp[compileEnvTheory.is_word_type_def] >> goal_assum (drule_at Any)) >>
   `(!x. len_op = Var x ==> not_fresh_at st2 x) /\ (!l. len_op <> Label l)` by
-    (qpat_assum `lower_value _ _ _ len _ = _`
-       (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
-     disch_then (qspecl_then [`cx`,`env`,`mid`] mp_tac) >>
-     simp[compileEnvTheory.is_word_type_def]) >>
+    (`expr_body_pre_mods mods cenv cx env len mid` by
+       (first_x_assum irule >> simp[]) >>
+     irule lower_value_word_shape_mods >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env len mid` (irule_at Any) >>
+     simp[compileEnvTheory.is_word_type_def] >> goal_assum (drule_at Any)) >>
   `!x. start_op = Var x ==> not_fresh_at st2 x` by
     (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
      qexists_tac `st1` >> fs[exprLoweringPropsTheory.ci_mono_def]) >>
@@ -507,13 +505,14 @@ Proof
         stmt_state_rel _ _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon len_mid.storage_trace` mp_tac) >>
      (impl_tac >- simp[]) >>
-     disch_then (ACCEPT_TAC o
-       MATCH_MP (cj 3 (iffLR loweringStateRelDefsTheory.accounts_rel_def)) o
-       MATCH_MP (cj 6 (iffLR loweringStateRelDefsTheory.state_rel_def)) o
-       MATCH_MP stmt_state_rel_state_rel o CONJUNCT1)) >>
+     strip_tac >> drule stmt_state_rel_state_rel >>
+     simp[loweringStateRelDefsTheory.state_rel_def,
+          loweringStateRelDefsTheory.accounts_rel_def]) >>
   `LENGTH cx.txn.code < dimword (:256)` by
-    (fs[exprSimHypsDefsTheory.expr_sim_inv_def,
-        vyperTypeInvariantsTheory.context_well_typed_def,wordsTheory.dimword_def]) >>
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env es` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     simp[exprSimHypsDefsTheory.expr_sim_inv_mods_def,
+          vyperTypeInvariantsTheory.context_well_typed_def,wordsTheory.dimword_def]) >>
   `step_inst_base (mk_inst st2.cs_next_id CODESIZE []
       [STRING #"%" (toString st2.cs_next_var)]) u =
     OK (update_var (STRING #"%" (toString st2.cs_next_var))
@@ -554,8 +553,8 @@ Proof
          (CONJUNCT1 th)) >>
        mp_tac (MATCH_MP stmt_state_rel_fmp_room (CONJUNCT1 th))) >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[exprLoweringPropsTheory.fmp_room_def] >> decide_tac) >>
-  rpt (qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac) >>
-  irule gas_outcome_full_post_source >>
+  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
+  irule gas_outcome_full_mods_post_source >>
   asm "tail_run" (irule_at Any) >>
   qpat_assum `emit_op CODESIZE [] st2 = _` (irule_at Any) >>
   qpat_assum `compile_assert_slice_bounds start_op len_op src_len sc = _` (irule_at Any) >>

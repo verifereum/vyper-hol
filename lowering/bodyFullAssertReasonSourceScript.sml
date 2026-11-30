@@ -8,6 +8,7 @@ Ancestors
   vyperInterpreter vyperState vyperTypeSystem vyperAST list
   bodyInvCodeProps bodyInvSplit bodyInvMetadataProps exprSimHypsDefs exprBodyPreProps
   bodySingletonCallSupport compileUnit alist
+  bodyFullPredsMods[qualified]
 
 Theorem type_stmt_assert_reason:
   type_stmt env ret_ty (Assert e (AssertReason r)) =
@@ -45,38 +46,38 @@ QED
 
 (* Only the actual condition trace can activate the conditional reason IH. *)
 Theorem assert_reason_false_source_ready:
-  (!s tv t. eval_expr cx e s = (INL tv,t) ==> body_expr_full_ok cx r) /\
-  expr_body_pre cenv cx env e es /\
+  (!s tv t. eval_expr cx e s = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx r) /\
+  expr_body_pre_mods mods cenv cx env e es /\
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Assert e (AssertReason r)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertReason r)) ==> occurs_abi_decode_target target tops) /\
+      (Assert e (AssertReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Assert e (AssertReason r)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertReason r)) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason r))) /\
   (!tail. bind (eval_expr cx e) (read_result cx)
      (es with gas_obs := xs ++ tail) =
        (INL (BoolV F), mid with gas_obs := tail)) ==>
-  body_expr_full_ok cx r /\
-  expr_sim_inv cenv cx env (mid with gas_obs := []) /\
+  body_expr_full_ok_mods mods exps cx r /\
+  expr_sim_inv_mods mods cenv cx env (mid with gas_obs := []) /\
   ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\
   supported_stmt tops bindings (Raise (RaiseReason r)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Raise (RaiseReason r)) ==> occurs_abi_decode_target target tops) /\
+      (Raise (RaiseReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   type_stmt env ret_ty (Raise (RaiseReason r)) = SOME env /\
   stmt_exprs_ok cenv (Raise (RaiseReason r)) /\
   call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason r)))
 Proof
   strip_tac >>
-  qpat_assum `!tail. _ = _` (qspec_then `[]` assume_tac) >> fs[] >>
-  `expr_body_pre cenv cx env e (es with gas_obs := xs)` by simp[] >>
-  qpat_x_assum `expr_body_pre _ _ _ _ es` kall_tac >>
-  `expr_sim_inv cenv cx env (mid with gas_obs := [])` by
-    metis_tac[exprSimSourceTheory.expr_body_pre_eval] >>
-  `?tv t. eval_expr cx e (es with gas_obs := xs) = (INL tv,t)` by
+  qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
+  simp[] >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := xs)` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  `expr_sim_inv_mods mods cenv cx env (mid with gas_obs := [])` by
+    (drule_all (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >> simp[]) >>
+  `body_expr_full_ok_mods mods exps cx r` by
     (qpat_x_assum `bind _ _ _ = _` mp_tac >>
      simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
-  `body_expr_full_ok cx r` by metis_tac[] >>
   gvs[supported_stmt_assert_reason, supported_stmt_raise_reason,
       supported_assert_reason_def, supported_raise_reason_def,
       supported_stmt_expr_exists_def, supported_assert_exists_def,
@@ -117,33 +118,34 @@ Proof
 QED
 
 Theorem assert_reason_condition_source_pre:
-  body_inv tops ctx cenv cx /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
   supported_stmt tops bindings (Assert e (AssertReason r)) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertReason r)) ==> occurs_abi_decode_target target tops) /\
-  expr_sim_inv cenv cx env es /\
+      (Assert e (AssertReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assert e (AssertReason r)) = SOME env' /\
   stmt_exprs_ok cenv (Assert e (AssertReason r)) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assert e (AssertReason r)) /\
+  EVERY (source_body_call_supported cx)
+    (int_calls_stmt (Assert e (AssertReason r))) /\
   call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason r))) ==>
-  expr_body_pre cenv cx env e es
+  expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  drule_then assume_tac body_inv_contract >>
-  `~supported_expr_exists (const_name_root cx) e` by
-    (drule_all body_inv_stmt_const_name_free >> simp[supported_stmt_expr_exists_def]) >>
-  drule_all_then assume_tac expr_sim_inv_no_unallocated_bare_globals >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[expr_sim_inv_split_def] >>
-  drule_all_then assume_tac
-    (SIMP_RULE (srw_ss()) [main_module_def, ALOOKUP_def]
-      (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-        assert_reason_condition_source_pre_mods)) >>
-  drule_then assume_tac contract_inv_type_env >>
-  fs[expr_body_pre_split_def, vyperContextTheory.type_env_all_modules_def,
-     vyperContextTheory.type_env_def, finite_mapTheory.FUNION_FEMPTY_2,
-     supported_stmt_expr_exists_def] >>
   `supported_expr tops e` by
     (fs[supported_stmt_assert_reason] >> simp[supportedExprsTheory.supported_expr_def]) >>
-  metis_tac[bodySingletonCallSupportTheory.body_inv_typed_calls_main,
-            expr_body_pre_mods_well_typed]
+  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+  drule_then assume_tac contract_inv_type_env >>
+  `~supported_expr_exists (const_name_root_mods mods) e` by
+    (drule_then assume_tac contract_inv_cenv_modules >>
+     drule stmt_exprs_ok_module_const_name_free >>
+     simp[supported_stmt_expr_exists_def]) >>
+  `alloc_limits_expr cenv e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
+  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
+  irule stmt_expr_body_pre_mods >>
+  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
+      type_stmt_assert_reason, int_calls_stmt_def, EVERY_APPEND] >>
+  qexists_tac `int_calls_assert_reason (AssertReason r)` >> simp[]
 QED

@@ -1,7 +1,10 @@
 (* Join the saved argument values and the custom-error exit at one horizon. *)
 Theory bodyFullRaiseCustomError
 Ancestors
+  bodyActiveStmtCallsMods[qualified]
   bodyFullCustomErrorSource bodyFullCustomErrorLayout bodyFullCustomErrorExit
+  bodyFullCustomErrorTailMods gasOutcomeFullBindMods gasExemptCertMods
+  createCtorEncoderReadMods bodyFullBopRestWordSource
   bodyFullCustomErrorEncode bodyFullExtCallPosList bodyFullExtCallBufferSetup
   bodyFullExtCallRequestPostGasPacking bodyFullHashKeccakFixed[qualified,ignore_grammar]
   contractABI abiDecoderMembers vyperTypeSystem gasContext
@@ -17,6 +20,7 @@ Ancestors
   vyperContext selectorDispatch selectorCompilerProps valueEncoding
   ptrDiscipline venomMemDefs fragGasOriginPtrLoop fragExec
   list pair words arithmetic
+  bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
 Theorem custom_error_tail_outcome[local]:
   build_custom_error_data tenv name formals vs = SOME data /\
@@ -48,19 +52,22 @@ Theorem compile_raise_custom_frag_full:
        get_module_code cx (FST id) = SOME error_tops /\
        lookup_custom_error_args_in (SND id) error_tops = SOME params /\
        order_custom_error_args params err = SOME args ==>
-       body_exprs_full_ok cx args) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
+       body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
     supported_stmt tops bindings (Raise (RaiseCustomError err)) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Raise (RaiseCustomError err)) ==> occurs_abi_decode_target target tops) /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_sim_inv cenv cx env es /\ ce_locals_declared cenv env /\
+       (Raise (RaiseCustomError err)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty (Raise (RaiseCustomError err)) = SOME env' /\
     stmt_exprs_ok cenv (Raise (RaiseCustomError err)) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Raise (RaiseCustomError err)) /\
     call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err))) /\
-    frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
@@ -70,9 +77,15 @@ Theorem compile_raise_custom_frag_full:
       (eval_stmt cx (Raise (RaiseCustomError err))) es
 Proof
   rpt gen_tac >> strip_tac >> Cases_on `err` >> rename1 `CustomError id pos kw` >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (Raise (RaiseCustomError (CustomError id pos kw))))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
+     metis_tac[]) >>
   drule_all custom_error_raise_source >>
-  disch_then (qx_choosel_then [`params`,`args`] strip_assume_tac) >>
-  `body_exprs_full_ok cx args` by metis_tac[] >>
+  disch_then (qx_choosel_then [`etops`,`params`,`args`] strip_assume_tac) >>
+  `body_exprs_full_ok_mods mods exps cx args` by metis_tac[] >>
+  `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   pure_rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
   fs[gas_shadow_stmt_def, gas_shadow_raise_reason_def] >>
   qabbrev_tac `tys = MAP (lowered_value_type cenv) args` >>
@@ -80,7 +93,7 @@ Proof
     `tb` |-> `shadow_sb`, `sfunc` |-> `shadow_func`, `ty` |-> `ret_ty`,
     `ca` |-> `cenv'`, `ct` |-> `gas_shadow_env T cenv'`]
     compile_raise_custom_layout_full) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[Abbr `tys`]) >>
+  impl_tac >- simp[Abbr `tys`] >>
   disch_then (qx_choosel_then [`saved`,`se`,`te`,`buf`,`sm`,`ss`]
     strip_assume_tac) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
@@ -89,13 +102,14 @@ Proof
      `svs` |-> `saved`, `sb` |-> `se`, `shadow_sb` |-> `te`]
      (Q.SPEC `F` extcall_request_positional_packing_outcome_named)) >>
   simp[NoAsms, MAP_MAP_o, combinTheory.o_DEF, SF ETA_ss] >>
-  impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     fs[Abbr `tys`, MAP_MAP_o, combinTheory.o_DEF, SF ETA_ss]) >>
-  strip_tac >>
+  impl_tac
+  >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `tys`])) >>
+  disch_then (fn th =>
+    qpat_assum `cenv.ce_modules = mods`
+      (fn hm => assume_tac (PURE_REWRITE_RULE [hm] th))) >>
   qpat_assum `eval_stmt cx (Raise (RaiseCustomError _)) = _`
     (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-  irule gas_outcome_full_bind_all >>
+  irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_exprs _ _)`]
   >- simp[cj 6 evaluate_storage_trace_frame]
@@ -103,17 +117,17 @@ Proof
   >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
       simp[storage_trace_frame_lifts, storage_trace_frame_raise])
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_values >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_values >>
       goal_assum (drule_at Any) >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_values >> simp[]) >>
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_values >> simp[]) >>
   qexists_tac `extcall_positional_post F DF lo d ctx func cenv cx env
     [] args saved sa se es s0 G0 tn0` >>
   reverse conj_tac
   >- (qpat_assum `args = custom_error_exprs _`
         (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
-      irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+      irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>
       rpt gen_tac >> strip_tac >> Cases_on `res`
       >- fs[expr_exit_def] >>
@@ -152,15 +166,13 @@ Resume compile_raise_custom_frag_full[arguments]:
    (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x)` by
     metis_tac[local_ptrs_reserved_next_var, freshWritesTheory.not_fresh_at_mono] >>
-  `get_tenv cx = type_env tops` by
-    (drule_then assume_tac body_inv_contract >>
-     drule_then assume_tac contract_inv_type_env >>
-     fs[type_env_all_modules_def, type_env_def, finite_mapTheory.FUNION_FEMPTY_2]) >>
   qabbrev_tac `selector = function_selector (SND id)
     (vyper_to_abi_types (get_tenv cx) (MAP SND params))` >>
   `LENGTH selector = 4` by simp[Abbr `selector`, function_selector_length] >>
   `n2w (cenv.ce_method_id (SND id) (MAP SND params)) = calldata_method_id selector` by
-    fs[body_inv_def, cenv_module_pins_def, Abbr `selector`] >>
+    (drule_then assume_tac contract_inv_type_env >>
+     fs[bodyInvSplitTheory.contract_inv_def, bodyInvSplitTheory.cenv_module_pins_mods_def,
+        Abbr `selector`]) >>
   qabbrev_tac `abi = abi_size_bound cenv.ce_struct_fields (TupleT tys)` >>
   qabbrev_tac `n = abi + 32` >>
   `32 <= n /\ n < dimword (:256)` by
@@ -177,7 +189,6 @@ Resume compile_raise_custom_frag_full[arguments]:
         strip_assume_tac o REWRITE_RULE [nonempty])) >>
   suspend "payload"
 QED
-
 Resume compile_raise_custom_frag_full[nullary]:
   `args = []` by fs[NULL_EQ] >>
   `vs = []` by
@@ -219,14 +230,13 @@ Resume compile_raise_custom_frag_full[nullary]:
      `ptr_covers Gv tv root v 32` by metis_tac[ptr_covers_mono] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
-  irule custom_error_tail_outcome >>
+  irule custom_error_tail_outcome_mods >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >~ [`?data. build_custom_error_data _ _ _ _ = SOME data`]
   >- (qexists_tac `selector` >>
-      qpat_assum `get_tenv cx = type_env tops` (fn htenv =>
-        qpat_assum `params = []` (fn hparams =>
-          qpat_assum `build_custom_error_data (get_tenv cx) _ _ _ = SOME selector`
-            (ACCEPT_TAC o REWRITE_RULE [htenv, hparams, MAP])))) >>
+      qpat_assum `params = []` (fn hp =>
+        qpat_assum `build_custom_error_data _ _ _ _ = SOME selector`
+          (ACCEPT_TAC o REWRITE_RULE [hp, MAP]))) >>
   qexistsl_tac [`Gexit`,`t`,`tt`] >>
   gen_tac >>
   match_mp_tac (Q.INST [`s1` |-> `v`, `G1` |-> `Gv`, `tn1` |-> `tv`] gas_origin_ptr_path_trans) >>
@@ -251,25 +261,22 @@ fun push_saved_row () =
       end));
 
 Resume compile_raise_custom_frag_full[payload]:
+  `expr_sim_inv_mods mods cenv cx env mid` by
+    (qpat_assum `cenv.ce_modules = mods` (fn hm =>
+       qpat_assum `expr_sim_inv_mods cenv.ce_modules cenv cx env mid`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [hm]))) >>
   `env.type_defs = get_tenv cx` by
-    fs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
+    (drule_then assume_tac expr_sim_inv_mods_env >>
+     drule_then ACCEPT_TAC vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv) >>
   `LIST_REL (\e v. value_runtime_typed env (lowered_value_type cenv e) v) args vs` by
-    (qspecl_then [`args`,`es with gas_obs := gas_explicit marks s0.vs_gas_readings`,
-         `vs`,`mid with gas_obs := []`] mp_tac
-       (Q.INST [`ce` |-> `cenv`] eval_exprs_physical_runtime_typed) >>
-     impl_tac
-     >- (rpt conj_tac
-         >- (simp[EVERY_MEM] >> rpt strip_tac >>
-             qpat_assum `!e st. MEM e args /\ expr_sim_inv cenv cx env st ==> _`
-               (qspecl_then [`e`,`es with gas_obs := gas_explicit marks s0.vs_gas_readings`] irule) >>
-             simp[])
-         >- (qpat_assum `args = custom_error_exprs _`
-               (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
-             qpat_assum `!tail. eval_exprs cx args _ = _`
-               (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND_NIL] o Q.SPEC `[]`))
-         >- (rpt strip_tac >> irule expr_sim_inv_read_lowered_typed >>
-             fs[expr_body_pre_def] >> metis_tac[])) >>
-     disch_then ACCEPT_TAC) >>
+    (irule ctor_eval_exprs_lowered_typed_mods >>
+     qexistsl_tac [`cx`,`es with gas_obs := gas_explicit marks s0.vs_gas_readings`,
+                   `mid with gas_obs := []`,`mods`] >>
+     reverse conj_tac
+     >- (simp[EVERY_MEM] >> rpt strip_tac >>
+         first_x_assum irule >> simp[]) >>
+     qpat_assum `!tail. eval_exprs cx args _ = _`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND_NIL] o Q.SPEC `[]`)) >>
   `LENGTH args = LENGTH vs /\ LENGTH args = LENGTH (MAP SND params)` by
     (drule LIST_REL_LENGTH >> simp[] >>
      qpat_assum `MAP expr_type args = _`
@@ -280,10 +287,12 @@ Resume compile_raise_custom_frag_full[payload]:
   `EVERY (well_formed_type (get_tenv cx)) (MAP SND params)` by
     (qpat_assum `MAP expr_type args = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      simp[NoAsms, EVERY_MAP, EVERY_MEM, well_formed_type_def] >>
-     rpt strip_tac >> irule expr_body_pre_type_evaluates >>
-     qexistsl_tac [`cenv`,`env`,`es`] >> metis_tac[]) >>
+     rpt strip_tac >> irule expr_body_pre_mods_type_evaluates >>
+     qexistsl_tac [`cenv`,`env`,`es`,`mods`] >> metis_tac[]) >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
-    metis_tac[custom_error_invariant_layout] >>
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`xs` |-> `args`, `vs` |-> `vs`, `av` |-> `saved`,
      `ats` |-> `MAP SND (params : (string # type) list)`, `pos` |-> `es`, `ee` |-> `mid`, `t` |-> `u`,
      `G` |-> `G1`, `tn` |-> `tn1`] post_gas_indexed_rows) >>
@@ -322,7 +331,10 @@ Resume compile_raise_custom_frag_full[payload]:
     custom_error_encode_payload) >>
   impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     fs[Abbr `selector`, Abbr `n`, Abbr `abi`, Abbr `tys`]) >>
+     TRY (first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
+     TRY (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
+       qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+     decide_tac) >>
   disch_then (qx_choosel_then [`root`,`w`,`bytes`,`q`,`Gq`,`tq`] strip_assume_tac) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   `ptr_covers Gq tq root q (LENGTH bytes + 32)` by
@@ -334,7 +346,7 @@ Resume compile_raise_custom_frag_full[payload]:
   simp[NoAsms] >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
-  irule custom_error_tail_outcome >>
+  irule custom_error_tail_outcome_mods >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >~ [`?data. build_custom_error_data _ _ _ _ = SOME data`]
   >- (qexists_tac `selector ++ bytes` >>
