@@ -2694,24 +2694,6 @@ Proof
   simp[] >> metis_tac[optionTheory.SOME_11]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all whitelistForIterImmSourceTheory.immutable_array_source_ready >>
-  strip_tac >>
-  Cases_on `vv` >>
-  gvs[vv_location_def, vv_place_ptr_def, vv_operand_def, mem_path_offset_def] >>
-  gvs[read_result_def,read_place_def,get_immutables_def,get_address_immutables_def,
-      evaluate_subscripts_def,bind_def,lift_option_type_def,lift_sum_def,
-      return_def,raise_def] >>
-  Cases_on `ALOOKUP ep.immutables cx.txn.target` >>
-  gvs[vyperBareGlobalNameTheory.lookup_immutable_def] >>
-  simp[immutable_holds_def,read_result_def,return_def] >>
-  qexistsl [`name`,`off`,`atv`,`ArrayV av`,`0`] >>
-  simp[sub_layout_def]
-QED
-*)
 Theorem for_nonslot_selected_immutable_holds[local]:
   expr_sim_inv_mods mods c cx env em /\
   FLOOKUP env.bare_globals (src,name) = SOME (ArrayT et bd) /\
@@ -2722,7 +2704,38 @@ Theorem for_nonslot_selected_immutable_holds[local]:
   lookup_immutable cx ep src name = lookup_immutable cx em src name ==>
   immutable_holds c cx (ArrayT et bd) (Value (ArrayV av)) bw ep t
 Proof
-  cheat
+  Cases_on `vv` >- simp[vv_location_def] >>
+  simp[vv_location_def,vv_operand_def,vv_place_ptr_def,mem_path_offset_def] >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?off itv iv. _`
+    (qx_choosel_then [`off`,`itv`,`iv`] (map_every assume_tac o CONJUNCTS)) >>
+  `lookup_immutable cx em src name = SOME (itv,iv)` by
+    (Cases_on `ALOOKUP em.immutables cx.txn.target` >>
+     fs[vyperBareGlobalNameTheory.lookup_immutable_def] >> gvs[]) >>
+  `iv = ArrayV av` by
+    fs[forNestedArrayCaptureTheory.read_result_immutable_place,evaluate_subscripts_def] >>
+  `evaluate_type (get_tenv cx) (ArrayT et bd) = SOME itv` by
+    (drule_then mp_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     Cases_on `ALOOKUP em.immutables cx.txn.target` >>
+     fs[vyperBareGlobalNameTheory.lookup_immutable_def,
+        vyperTypeInvariantsTheory.env_consistent_def,
+        vyperTypeInvariantsTheory.env_immutables_consistent_def] >>
+     metis_tac[]) >>
+  `off + type_memory_size itv < dimword (:256)` by
+    (qpat_x_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>
+     simp[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >> strip_tac >>
+     qpat_x_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _`
+       (qspecl_then [`src`,`name`,`ArrayT et bd`] mp_tac) >> simp[]) >>
+  `value_has_type itv (ArrayV av)` by
+    (`state_well_typed em` by fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >>
+     Cases_on `ALOOKUP em.immutables cx.txn.target` >> gvs[] >>
+     drule_all_then assume_tac vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >>
+     drule_all_then strip_assume_tac vyperTypeEnvTheory.imms_well_typed_get_source_immutables >>
+     simp[]) >>
+  simp[immutable_holds_def] >>
+  qexistsl [`src`,`name`,`off`,`itv`,`ArrayV av`,`0`] >>
+  Cases_on `ALOOKUP ep.immutables cx.txn.target` >>
+  gvs[vyperBareGlobalNameTheory.lookup_immutable_def,sub_layout_def,read_result_def,return_def]
 QED
 
 (* A code-backed iterator retains the captured path and address, not the
