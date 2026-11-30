@@ -81,8 +81,26 @@ Proof
       vv_store_bound_def, read_result_def, return_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem ctor_retained_representation[local]:
+  expr_body_pre ce cx env e es /\
+  ~is_word_type (lowered_value_type ce e) /\
+  compile_expr ce (expr_type e) e sa = (vv,sb) /\
+  eval_expr cx e es = (INL raw,ee) /\ read_result cx raw ee = (INL v,ee) /\
+  vv_holds ce cx (post_value_type ce e) raw vv ee t /\
+  vv_at ce cx (post_value_type ce e) sa sb ee raw vv t /\
+  ptr_vv_ok cx (post_value_type ce e) raw vv ee G tn t /\
+  vv_store_bound cx (post_value_type ce e) (lowered_value_type ce e) ee raw vv t /\
+  (!tv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv ==> val_wf tv v) /\
+  sv = ext_call_arg_value (lowered_value_type ce e) vv ==>
+  ((?tag op. sv = StackValue tag op) \/
+   (?p. sv = LocatedValue (lowered_value_type ce e) p /\ p.ptr_location = LocMemory) \/
+   (?p. sv = LocatedValue (lowered_value_type ce e) p /\ p.ptr_location <> LocMemory /\
+        lowered_value_type ce e = expr_type e /\ sv = vv)) /\
+  ?saved. read_result cx saved ee = (INL v,ee) /\
+    vv_holds ce cx (lowered_value_type ce e) saved sv ee t /\
+    vv_at ce cx (lowered_value_type ce e) sa sb ee saved sv t /\
+    ptr_vv_ok cx (lowered_value_type ce e) saved sv ee G tn t /\
+    vv_store_bound cx (lowered_value_type ce e) (lowered_value_type ce e) ee saved sv t
 Proof
   strip_tac >>
   drule expr_body_pre_lowered_fits >> strip_tac >>
@@ -106,47 +124,23 @@ Proof
      gvs[post_value_type_def, vyperASTTheory.expr_type_def] >> IF_CASES_TAC >> gvs[]) >>
   `is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e)` by
     metis_tac[materialize_post_lowered_classify] >>
-  Q.SUBGOAL_THEN
-    `(?tag op. vv = StackValue tag op) \/ (?tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory)`
-    ASSUME_TAC >- (Cases_on `vv` >> gvs[]) >>
-  drule_at (Pat `eval_expr _ _ _ = _`) snapshot_bytes_retag >>
-  disch_then (drule_at (Pat `read_result _ _ _ = _`)) >>
-  disch_then assume_tac >>
+  `(?tag op. vv = StackValue tag op) \/ (?tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory)` by
+    (Cases_on `vv` >> gvs[]) >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
+    fs[expr_body_pre_split_def] >>
   `vv_holds ce cx (lowered_value_type ce e) (Value v) sv ee t /\
    vv_at ce cx (lowered_value_type ce e) sa sb ee (Value v) sv t /\
    ptr_vv_ok cx (lowered_value_type ce e) (Value v) sv ee G tn t /\
    vv_store_bound cx (expr_type e) (lowered_value_type ce e) ee (Value v) sv t` by
-    metis_tac[] >>
+    (simp[] >> irule snapshot_bytes_retag >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
+     qexists_tac `raw` >> fs[]) >>
   `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
   `vv_store_bound cx (lowered_value_type ce e) (lowered_value_type ce e) ee (Value v) sv t` by
     (irule extcall_saved_physical_store_bound >> conj_tac
      >- (qexists_tac `v` >> simp[]) >> qexists_tac `expr_type e` >> simp[]) >>
   Cases_on `vv` >> gvs[ext_call_arg_value_def] >>
   qexists_tac `Value v` >> simp[]
-QED
-*)
-Theorem ctor_retained_representation[local]:
-  expr_body_pre ce cx env e es /\
-  ~is_word_type (lowered_value_type ce e) /\
-  compile_expr ce (expr_type e) e sa = (vv,sb) /\
-  eval_expr cx e es = (INL raw,ee) /\ read_result cx raw ee = (INL v,ee) /\
-  vv_holds ce cx (post_value_type ce e) raw vv ee t /\
-  vv_at ce cx (post_value_type ce e) sa sb ee raw vv t /\
-  ptr_vv_ok cx (post_value_type ce e) raw vv ee G tn t /\
-  vv_store_bound cx (post_value_type ce e) (lowered_value_type ce e) ee raw vv t /\
-  (!tv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv ==> val_wf tv v) /\
-  sv = ext_call_arg_value (lowered_value_type ce e) vv ==>
-  ((?tag op. sv = StackValue tag op) \/
-   (?p. sv = LocatedValue (lowered_value_type ce e) p /\ p.ptr_location = LocMemory) \/
-   (?p. sv = LocatedValue (lowered_value_type ce e) p /\ p.ptr_location <> LocMemory /\
-        lowered_value_type ce e = expr_type e /\ sv = vv)) /\
-  ?saved. read_result cx saved ee = (INL v,ee) /\
-    vv_holds ce cx (lowered_value_type ce e) saved sv ee t /\
-    vv_at ce cx (lowered_value_type ce e) sa sb ee saved sv t /\
-    ptr_vv_ok cx (lowered_value_type ce e) saved sv ee G tn t /\
-    vv_store_bound cx (lowered_value_type ce e) (lowered_value_type ce e) ee saved sv t
-Proof
-  cheat
 QED
 
 Theorem ctor_retained_storage_live[local]:
