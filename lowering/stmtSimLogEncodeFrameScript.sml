@@ -3,7 +3,7 @@ Theory stmtSimLogEncodeFrame
 Ancestors
   valueEncodingDefs stmtSimLogScalarEncode stmtSimLogAllocResource stmtSimLogEncodeFields
   stmtSimLogExecFields localPtrsProps loweringSlice abiDecoderFrame
-  valueEncodingProps compileEnv loweringStateRelDefs exprLoweringProps venomState venomMemProps
+  valueEncodingProps compileEnv loweringStateRelDefs exprLoweringProps stateRelProj venomState venomMemProps
   venomExecSemantics venomInst venomMemDefs abiBuiltinAllocation finite_map words list arithmetic
 
 Theorem log_encode_local_frame[local]:
@@ -228,72 +228,6 @@ Proof
   rpt strip_tac >> drule_all log_encode_allocate_sizes >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `(!aid r. FLOOKUP s.vs_allocas aid = SOME r ==> FLOOKUP t.vs_allocas aid = SOME r) /\
-   (!aid b sz. FLOOKUP t.vs_allocas aid = SOME (b,sz) /\
-     FLOOKUP s.vs_allocas aid = NONE ==> s.vs_alloca_next <= b) /\
-   s.vs_alloca_next <= t.vs_alloca_next` by
-    (Cases_on `dyn` >> gvs[] >>
-     qspecl_then [`inst.inst_id`,`n`,`s`] mp_tac (GEN_ALL log_encode_allocate_metadata) >>
-     simp[] >> metis_tac[]) >>
-  `state_rel H func ce cx es s /\ immutable_alloca_sep func ce cx es s` by
-    fs[stmt_state_rel_def] >>
-  `state_rel H func ce cx es t` by
-    (qpat_x_assum `t.vs_allocas = _` kall_tac >>
-     qpat_x_assum `t.vs_alloca_next = _` kall_tac >>
-     irule log_encode_state_frame >> qexistsl_tac [`fp`,`s`] >>
-     asm_simp_tac (srw_ss()) [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!name lo sz. local_region ce es.scopes t name lo sz ==>
-    local_region ce es.scopes s name lo sz` by
-    (drule local_region_lookup_cong >> metis_tac[]) >>
-  `immutable_alloca_sep func ce cx es t` by
-    (qpat_x_assum `t.vs_allocas = _` kall_tac >>
-     qpat_x_assum `t.vs_alloca_next = _` kall_tac >>
-     irule log_encode_immutable_sep_frame >> qexists_tac `s` >>
-     asm_simp_tac bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!src tops. ALOOKUP ce.ce_modules src = SOME tops ==>
-    immutable_alloca_sep func (ce with ce_module := src) cx es t` by
-    (qpat_x_assum `t.vs_allocas = _` kall_tac >>
-     qpat_x_assum `t.vs_alloca_next = _` kall_tac >>
-     rpt gen_tac >> disch_tac >>
-     `immutable_alloca_sep func (ce with ce_module := src) cx es s` by
-       (fs[stmt_state_rel_def] >>
-        qpat_assum `!src tops. ALOOKUP ce.ce_modules src = SOME tops ==> _` irule >>
-        goal_assum ACCEPT_TAC) >>
-     irule log_encode_immutable_sep_frame >> qexists_tac `s` >>
-     asm_simp_tac bool_ss [] >> rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-            qpat_x_assum `!name lo sz. local_region ce es.scopes t name lo sz ==> _` mp_tac >>
-            simp[local_region_def]]) >>
-  `immutable_base_zero ce t` by
-    (`immutable_base_zero ce s` by fs[stmt_state_rel_def] >>
-     irule exprLoweringPropsTheory.immutable_base_zero_frame >>
-     qexists_tac `s` >>
-     qpat_x_assum `log_encode_external t = _`
-       (mp_tac o Q.AP_TERM `\x. x.vs_labels`) >>
-     simp[log_encode_external_def]) >>
-  `t.vs_initial_fmp = s.vs_initial_fmp` by
-    (qpat_x_assum `log_encode_external t = _`
-       (mp_tac o Q.AP_TERM `\x. x.vs_initial_fmp`) >>
-     simp[log_encode_external_def]) >>
-  Cases_on `dyn` >> gvs[]
-  >- (irule log_encode_allocation_frame >> asm_simp_tac bool_ss [] >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl_tac [`inst`,`n`,`s`] >> simp[] >>
-      qpat_x_assum `log_encode_external t = _`
-        (mp_tac o Q.AP_TERM `\x. x.vs_fmp`) >>
-      simp[log_encode_external_def]) >>
-  irule stmt_state_rel_allocas_frame >> asm_simp_tac bool_ss [] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`es`,`s`] >> simp[] >>
-  qpat_x_assum `log_encode_external t = _`
-    (mp_tac o Q.AP_TERM `\x. x.vs_fmp`) >>
-  simp[log_encode_external_def]
-QED
-*)
 Theorem log_encode_continuation:
   stmt_state_rel H ctx func ce cx es s /\
   log_encode_external t = log_encode_external s /\
@@ -317,7 +251,50 @@ Theorem log_encode_continuation:
       inst.inst_operands = [Lit (n2w n)] /\ inst.inst_id = site /\ n < dimword (:256)) ==>
   stmt_state_rel H ctx func ce cx es t
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `(!aid r. FLOOKUP s.vs_allocas aid = SOME r ==>
+      FLOOKUP t.vs_allocas aid = SOME r) /\
+   (!aid b sz. FLOOKUP t.vs_allocas aid = SOME (b,sz) /\
+      FLOOKUP s.vs_allocas aid = NONE ==> s.vs_alloca_next <= b) /\
+   s.vs_alloca_next <= t.vs_alloca_next` by
+    (qpat_x_assum `dyn ==> _` kall_tac >> Cases_on `dyn` >> gvs[]
+     >- (rpt (pop_assum kall_tac) >>
+         mp_tac (Q.SPECL [`site`,`n`,`s`] log_encode_allocate_metadata) >>
+         rewrite_tac[arithmeticTheory.GREATER_EQ] >> metis_tac[]) >>
+     rpt strip_tac >> gvs[]) >>
+  `state_rel H func ce cx es t` by
+    (qpat_x_assum `t.vs_allocas = _` kall_tac >>
+     qpat_x_assum `t.vs_alloca_next = _` kall_tac >>
+     irule log_encode_state_frame >> qexistsl_tac [`fp`,`s`] >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC, drule stmt_state_rel_state_rel >> simp[]]) >>
+  `!ce'. ce'.ce_vars = ce.ce_vars ==>
+     !name lo sz. local_region ce' es.scopes t name lo sz ==>
+       local_region ce' es.scopes s name lo sz` by
+    (rpt gen_tac >> disch_tac >> rpt gen_tac >>
+     drule local_region_lookup_cong >> simp[local_region_def]) >>
+  `!ce'. ce'.ce_vars = ce.ce_vars /\ immutable_alloca_sep func ce' cx es s ==>
+         immutable_alloca_sep func ce' cx es t` by
+    (qpat_x_assum `t.vs_allocas = _` kall_tac >>
+     qpat_x_assum `t.vs_alloca_next = _` kall_tac >>
+     rpt strip_tac >> irule log_encode_immutable_sep_frame >> qexists_tac `s` >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  `immutable_alloca_sep func ce cx es t` by
+    (first_x_assum irule >> simp[] >> fs[stmt_state_rel_def]) >>
+  `!src tops. ALOOKUP ce.ce_modules src = SOME tops ==>
+    immutable_alloca_sep func (ce with ce_module := src) cx es t` by
+    (rpt strip_tac >> first_x_assum irule >> simp[] >> fs[stmt_state_rel_def]) >>
+  drule log_encode_external_fields >> strip_tac >>
+  `immutable_base_zero ce t` by
+    (irule immutable_base_zero_frame >> qexists_tac `s` >>
+     simp[] >> drule stmt_state_rel_immutable_base_zero >> simp[]) >>
+  Cases_on `dyn` >> gvs[]
+  >- (irule log_encode_allocation_frame >> asm_simp_tac bool_ss [] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`inst`,`n`,`s`] >> simp[]) >>
+  irule stmt_state_rel_allocas_frame >> asm_simp_tac bool_ss [] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`es`,`s`] >> simp[]
 QED
 
 Theorem log_encode_local_operands[local]:
