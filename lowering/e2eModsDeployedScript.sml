@@ -76,7 +76,7 @@ Proof
   qpat_assum `!tx'. _ ==> _` (qspec_then `tx` mp_tac) >> simp[]
 QED
 
-Triviality compile_vyper_mods_runtime_nonempty:
+Theorem compile_vyper_mods_runtime_nonempty:
   fin IN accepted_finalizers /\
   compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) ==>
   runtime_bc <> []
