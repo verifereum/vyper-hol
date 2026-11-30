@@ -925,16 +925,8 @@ Theorem internal_return_memory_full_robust_taint:
     (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   pure_rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
-  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
-    fs[body_inv_def, cenv_module_pins_def, gasContextTheory.cx_tops_module] >>
   `ce.ce_nonreentrant = cenv.ce_nonreentrant` by
     fs[same_frame_def, compile_env_component_equality] >>
   `?bp cap. cenv.ce_return_buf = SOME (PtrVar (Var bp) cap) /\
@@ -972,10 +964,10 @@ Proof
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                            `op`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` (fn outcome =>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (fn outcome =>
     qpat_assum `return_buf_frame _ cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep _ cenv es s0` (fn sep =>
-        assume_tac (MATCH_MP gas_outcome_full_return_buf_allocas
+        assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
   `eval_stmt cx (Return (SOME e)) =
    bind (bind (eval_expr cx e) (read_result cx))
@@ -983,7 +975,7 @@ Proof
     (simp[FUN_EQ_THM, eval_return_forced] >>
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   pop_assum SUBST1_TAC >>
-  irule gas_outcome_full_bind_all >>
+  irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- (irule storage_trace_frame_bind_all >>
@@ -991,9 +983,9 @@ Proof
   >~ [`storage_trace_frame _`]
   >- simp[storage_trace_frame_raise]
   >~ [`gas_marked_exec`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >> metis_tac[])
-  >~ [`gas_exempt_cert _ _ _ (bind _ _)`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >> metis_tac[])
+  >~ [`gas_exempt_cert_mods _ _ _ (bind _ _)`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
   >> qexists_tac `\H res mid G1 tn1 t. ?v. res = INL v /\
      expr_post H ctx func cenv cx e es sa sm s0 mid v op t /\
      expr_store_bound cx (post_value_type cenv e) v op t /\
@@ -1008,7 +1000,7 @@ Proof
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted /\
      allocas_from (w2n bw + type_memory_size tv) t` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>
       simp[] >> conj_tac
       >- (rpt strip_tac >> fs[arithmeticTheory.ADD_COMM] >>
           qexists_tac `v` >> asm_rewrite_tac[]) >>
@@ -1018,6 +1010,8 @@ Proof
       rename1 `Error err` >> Cases_on `err` >> simp[expr_exit_def]) >>
   (* the value is on hand: release, copy and RET *)
   rpt strip_tac >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    fs[body_inv_def, cenv_module_pins_def, gasContextTheory.cx_tops_module] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) _`
@@ -1101,8 +1095,7 @@ Proof
        `es`,`sa`,`sm`,`s0`,`mid`,`v`,`op`,`t`,`G1`,`tn1`,
        `lowered_value_type cenv e`,`post_value_type cenv e`,`stv`,`ptv`]
        (INST_TYPE [alpha |-> ``:256``] internal_return_memory_value_inputs_lowered)) >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-                    simp[])) >>
+     (impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> simp[])) >>
      simp[]) >>
   qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
   `ptr_covers G1 tn1 bp t (type_memory_size tv) /\
@@ -1158,11 +1151,10 @@ Proof
     `stv` |-> `stv`, `tv` |-> `tv`]
       return_buffer_relayout_suffix) >>
   (impl_tac >- (
-    drule return_site_copy_metadata >> strip_tac >>
-    rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    TRY (fs[body_inv_def, expr_sim_inv_def] >> NO_TAC) >>
-    TRY (fs[compile_return_unlock_shape,not_fresh_at_def] >> NO_TAC) >>
-    metis_tac[typed_copy_bytestring_source])) >> strip_tac >>
+    drule_then strip_assume_tac return_site_copy_metadata >>
+    rpt conj_tac >> asm_rewrite_tac[]
+    >~ [`acyclic_struct_metadata _`] >- fs[body_inv_def]
+    >> metis_tac[typed_copy_bytestring_source])) >> strip_tac >>
   rename1 `val_in_memory tv v (w2n bw) copied.vs_memory` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp copied` by
     (disch_tac >>
@@ -1181,11 +1173,11 @@ Proof
        (ACCEPT_TAC o EQ_MP eq))) >>
   disj1_tac >> qexists_tac `v` >> simp[] >>
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
-           gas_outcome_full_exit) >>
+           gas_outcome_full_mods_exit) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
-  rpt conj_tac >> TRY (asm_rewrite_tac [] >> NO_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
   gen_tac >> disch_tac >>
   conj_tac
   >- (gen_tac >> simp[stmt_exit_ptr_def, expr_exit_def] >>
@@ -1265,7 +1257,6 @@ Proof
       qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp copied`
         (ACCEPT_TAC o SIMP_RULE (srw_ss()) [allocas_below_fmp_def]))
 QED
-*)
 Theorem expr_sim_inv_mods_memory_layout:
   expr_sim_inv_mods mods cenv cx env es ==>
   sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
