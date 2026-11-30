@@ -1716,7 +1716,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              (qpat_assum `EVERY (runtime_constant_expr mods) ds` (drule_then ACCEPT_TAC o REWRITE_RULE [EVERY_MEM])) >>
            `int_calls_expr e = []` by
              (qpat_assum `!e. runtime_constant_expr mods e ==> _` (drule_then ACCEPT_TAC)) >>
-           qspecl_then [`mods`,`exps`] (map_every assume_tac o CONJUNCTS) bodySimFullMainWidenedScratchTheory.body_sim_full_mutual_mods_widened >>
+           qspecl_then [`mods`,`exps`] (map_every assume_tac o CONJUNCTS) bodySimFullMainTheory.body_sim_full_mutual_mods_widened >>
            qpat_assum `!cx e. _ ==> body_expr_full_ok_mods mods exps cx e` irule >>
            qpat_assum `int_calls_expr e = []` (fn eq => simp[NoAsms, eq]) >>
            rpt conj_tac >> first_assum ACCEPT_TAC) >>

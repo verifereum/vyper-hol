@@ -9241,7 +9241,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
          (drule_then ACCEPT_TAC)) >>
      `int_calls_expr e = []` by drule_then ACCEPT_TAC groupedDefaultPreTheory.runtime_constant_expr_no_internal_calls >>
      qspecl_then [`mods`,`exps`] (map_every assume_tac o CONJUNCTS)
-       bodySimFullMainWidenedScratchTheory.body_sim_full_mutual_mods_widened >>
+       bodySimFullMainTheory.body_sim_full_mutual_mods_widened >>
      qpat_assum `!cx e. _ ==> body_expr_full_ok_mods mods exps cx e` irule >>
      qpat_assum `int_calls_expr e = []` (fn eq => simp[NoAsms, eq]) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
