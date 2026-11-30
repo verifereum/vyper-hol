@@ -1,7 +1,7 @@
 (* Supported bodies and parameter types for the selected external entry,
    including synthesized getters of admitted public declarations. *)
 Theory supportedGetterProps
-Ancestors
+Ancestors linkedGetterConstantSubstitution[qualified]
   supportedProgram supportedDecls supportedExprForms supportedExprs
   supportedNames supportedTypes supportedPlaceAssignable supportedStmts supportedStmtTraverse supportedExprTraverse
   e2eDefs vyperTypeContractGetter vyperTypeContractContext bodyStorageMetadata

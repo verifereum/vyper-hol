@@ -18,7 +18,7 @@
  *     filling, from the facts above
  *)
 Theory e2eDeployAtMarks
-Ancestors
+Ancestors linkedDeployEntry[qualified]
   codegenLabelDisciplined fnPlanPlaceRevertPostamble finite_map
   ownSymSrcUnit gasFocusOptLabelFlow[qualified,ignore_grammar] codegenSymOwnRel ctorDeployRawEntryFacts
   e2eDeployDefs e2eDefs ctorDeployDefs deployUnitExecution deployUnitExitSafe

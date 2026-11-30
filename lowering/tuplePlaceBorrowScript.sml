@@ -1,6 +1,6 @@
 (* Borrowed tuple bytes: pointer evaluation is distinct from writes. *)
 Theory tuplePlaceBorrow
-Ancestors
+Ancestors tuplePlaceBorrowMods[qualified]
   supportedExprTraverse
   tuplePlaceSnapshot tuplePlaceSource supportedTargets bodySimAugPlaceScopes
   vyperPlaceFrames vyperInterpreter vyperState vyperMisc vyperValue

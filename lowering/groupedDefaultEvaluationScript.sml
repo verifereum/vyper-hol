@@ -1,6 +1,6 @@
 (* Compose the counted initializer runs in the order of source defaults. *)
 Theory groupedDefaultEvaluation
-Ancestors
+Ancestors linkedDefaultEvaluation[qualified]
   gasOutcomeFullCompose gasExemptCert exprSimWordArgs
   vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
 

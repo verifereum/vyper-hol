@@ -1,6 +1,6 @@
 (* Calling convention and typed value facts for the selected return. *)
 Theory bodyFullIntCallReturnValue
-Ancestors context[qualified,ignore_grammar]
+Ancestors bodyFullIntCallInvokeContinuation[qualified] context[qualified,ignore_grammar]
   bodyFullIntCallDefs bodyFullIntCallReturnMetadata bodyIntCallRegisterCount
   bodyFullIntCallReturnLayout
   fragGasOriginPtrInvoke intCallResultFull

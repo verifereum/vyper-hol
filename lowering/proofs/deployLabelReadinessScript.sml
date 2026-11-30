@@ -1,6 +1,6 @@
 (* Raw deployment instruction checks allow the epilogue's runtime_begin copy. *)
 Theory deployLabelReadiness
-Ancestors
+Ancestors linkedDeployLabelReadiness[qualified]
   deployLabelRunners runtimeLabelReadiness runtimeLabelInvariant
   compileVyper compileEnv venomInst list
 

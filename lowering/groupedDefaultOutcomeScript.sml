@@ -1,7 +1,7 @@
 (* Checked default expressions leave the storage trace unchanged. The
    initializer's normal or exceptional endpoint therefore has a horizon. *)
 Theory groupedDefaultOutcome
-Ancestors
+Ancestors linkedGroupedDefaultOutcome[qualified]
   gasOutcomeFull gasStorage gasExemptCert gasSummary groupedDefaultHorizon
   vyperStorageFootprint vyperInterpreter vyperState vyperEvalReadingErrors fragExec list
 

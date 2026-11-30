@@ -2,7 +2,7 @@
    A horizon valid for the composed trace is valid for the left trace,
    since the right computation only appends storage observations. *)
 Theory gasOutcomeFullCompose
-Ancestors
+Ancestors linkedDefaultOutcomeSource[qualified]
   gasOutcomeFullMods createSizeExit gasOutcomeFull fragGasOriginPtr fragGasOrigin gasOutcome gasExemptCert
   gasStorage gasSummaryCompose gasSummary fragGasPathPtr fragGasPathMem
   fragGasPath fragGasMode fragExec

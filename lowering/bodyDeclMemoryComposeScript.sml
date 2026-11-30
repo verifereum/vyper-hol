@@ -3,7 +3,7 @@
    The memory-mode twins of stmtSimDeclCompose's annassign_rhs_outcome and
    annassign_outcome_entry_prefix. *)
 Theory bodyDeclMemoryCompose
-Ancestors
+Ancestors gasOutcomeFullZeroPrefixMods[qualified]
   stmtSimDeclCompose stmtSimDeclGas stmtSimDeclSource gasSummary
   gasSummaryCompose gasOutcome gasStorage gasExemptCert fragGasMode fragGasPathMem
   vyperStorageTrace vyperStorageFootprint

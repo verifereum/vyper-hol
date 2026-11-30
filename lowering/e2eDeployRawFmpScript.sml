@@ -1,6 +1,6 @@
 (* Deployment certificates and source hypotheses at the raw unit's entry. *)
 Theory e2eDeployRawFmp
-Ancestors
+Ancestors linkedDeployEntry[qualified]
   e2eDeployDefs ctorDeployDefs ctorDeployInitcode ctorDeployInitcodeAsm
   deployUnitExecution deployUnitExecutionBoundary compileVyper o1PassContract lowerDloadDefs e2eEntry
   asmOptimizer vyperTypeContractSoundness vyperCompiler stackPlanGen list arithmetic

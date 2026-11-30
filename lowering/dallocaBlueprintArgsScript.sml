@@ -1,5 +1,5 @@
 Theory dallocaBlueprintArgs
-Ancestors
+Ancestors rawCreateOperandBounds[qualified]
   dallocaCreateBlueprint builtinCreate context exprLowering exprLoweringProps
   emitHelper emitHelperProps compileEnv loweringStateRelDefs loweringPosts
   createMemoryInterface valueEncodingProps vyperTyping vyperValue exprBopSimProps

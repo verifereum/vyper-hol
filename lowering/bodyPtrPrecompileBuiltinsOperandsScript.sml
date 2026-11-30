@@ -1,5 +1,5 @@
 Theory bodyPtrPrecompileBuiltinsOperands
-Ancestors bodyPtrPrecompileBuiltinsGhost exprSimAttributeFields exprSimProps
+Ancestors bodyFullBuiltinECPointClean[qualified] bodyPtrPrecompileBuiltinsGhost exprSimAttributeFields exprSimProps
           exprSimDefs loweringPosts valueEncoding compileEnv vyperTyping
           vyperValue bodyPtrDefs representationCleanPtr vyperABI contractABI
 

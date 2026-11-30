@@ -1,6 +1,6 @@
 (* Joint loop induction over the remaining source iterator results. *)
 Theory bodyFullForRounds
-Ancestors
+Ancestors bodyFullForArrayComposeMods[qualified]
   gasOutcomeFullCompose gasOutcomeFull fragGasOriginPtr stmtSimForRounds
   vyperInterpreter vyperState vyperStorageTrace vyperStorageFootprint
   gasContext gasSummary gasEvents gasExemptCert gasStorage list
