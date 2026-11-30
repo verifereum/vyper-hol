@@ -399,6 +399,7 @@ Theorem linked_checked_default_immutable_guards:
   MEM (FunctionDecl External mut nr raw name args dflts ret body) tops /\
   MEM (src,name) (linked_live_functions mods exps) /\
   env.bare_globals = art.cta_bare_globals /\
+  env.bare_global_assignable = FEMPTY /\
   immutable_section_layout_mods mods ce /\
   (!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []) ==>
   ~supported_exprs_exists (unallocated_bare_global_root ce env)
