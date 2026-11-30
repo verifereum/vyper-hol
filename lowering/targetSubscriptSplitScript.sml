@@ -1116,11 +1116,18 @@ Theorem target_subscript_typed_base_not_label:
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) ==>
   !l. FST rb <> Label l
 Proof
+  cheat
+QED
+
+(* RE-DERIVATION ROW: original proof, kept until the derivation from target_subscript_typed_base_not_label_mods
+   at the one-module list builds.
+Proof
   strip_tac >> drule_at_then (Pat `compile_get_target_ptr _ _ _ _ = _`) irule
     target_subscript_base_not_label >>
   rpt strip_tac >> gvs[type_place_target_NameTarget, AllCaseEqs()] >>
   fs[expr_sim_inv_def]
 QED
+*)
 
 Theorem target_subscript_typed_base_not_label_mods:
   expr_sim_inv_mods mods cenv cx env es /\

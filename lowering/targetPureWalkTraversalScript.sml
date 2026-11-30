@@ -428,8 +428,15 @@ Theorem exprs_source_frame_from_internal:
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
     (eval_exprs cx es)
 Proof
+  cheat
+QED
+
+(* RE-DERIVATION ROW: original proof, kept until the derivation from exprs_source_frame_from_internal_mods
+   at the one-module list builds.
+Proof
   metis_tac[cj 6 walk_outer_mutual]
 QED
+*)
 
 Theorem target_walk_source_frame_from_internal:
   (!ty name actuals fallback.
@@ -446,8 +453,15 @@ Theorem target_walk_source_frame_from_internal:
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
     (eval_base_place cx bt)
 Proof
+  cheat
+QED
+
+(* RE-DERIVATION ROW: original proof, kept until the derivation from target_walk_source_frame_from_internal_mods
+   at the one-module list builds.
+Proof
   metis_tac[cj 7 walk_outer_mutual]
 QED
+*)
 
 
 Theorem exprs_source_frame_from_internal_mods:

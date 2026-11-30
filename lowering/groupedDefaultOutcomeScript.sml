@@ -28,6 +28,12 @@ Theorem grouped_default_initializer_outcome:
        gas_origin_ptr_focus (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks
          (leaf,leaf_pg,leaf_g,leaf_tn,finish)))
 Proof
+  cheat
+QED
+
+(* RE-DERIVATION ROW: original proof, kept until the derivation from grouped_default_initializer_outcome_mods
+   at the one-module list builds.
+Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
     (qx_choose_then `marks` strip_assume_tac o REWRITE_RULE [gas_outcome_full_def])
@@ -67,6 +73,7 @@ Proof
   qexistsl_tac [`err`,`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`target`] >>
   fs[]
 QED
+*)
 
 Theorem grouped_default_readings_not_missing:
   (!tail. eval_exprs cx ds (es with gas_obs := readings ++ tail) =

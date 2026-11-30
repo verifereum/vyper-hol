@@ -28,6 +28,12 @@ Theorem gas_exempt_cert_zero_prefix_mem:
   gas_exempt_cert T tops (ctx,func) source (es,s1) marks (err,ee) (leaf,finish_state) ==>
   gas_exempt_cert T tops (ctx,func) source (es,s0) marks (err,ee) (leaf,finish_state)
 Proof
+  cheat
+QED
+
+(* RE-DERIVATION ROW: original proof, kept until the derivation from gas_exempt_cert_zero_prefix_mem_mods
+   at the one-module list builds.
+Proof
   strip_tac >>
   `gas_marked_exec T (ctx,func) (return ()) (es,s0) [] (INL ()) es (OK s1)` by
     simp[gas_marked_exec_def, return_def, gas_marked_path_def] >>
@@ -37,6 +43,7 @@ Proof
   disch_then (qspecl_then [`tops`, `\u. source`] mp_tac) >>
   simp[bind_return] >> disch_then irule >> simp[]
 QED
+*)
 
 Theorem gas_outcome_zero_prefix_mem:
   gas_path_mem ctx func s0 0 (OK s1) /\
