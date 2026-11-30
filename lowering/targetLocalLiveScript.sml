@@ -148,21 +148,15 @@ QED
 
 (* An index of a target whose base passes through a dynamic-array element
    leaves the base's root local as it was. *)
-Theorem dynarray_index_keeps_local[local]:
-  target_pre cenv cx env (SubscriptTarget bt e) s /\
+Theorem dynarray_index_keeps_local_mods[local]:
+  target_pre_mods mods cenv cx env (SubscriptTarget bt e) s /\
   target_root bt = NameTarget id /\ target_through_dynarray cenv bt /\
   bind (eval_expr cx e) (read_result cx) a = (INL key,b) ==>
   lookup_scopes id b.scopes = lookup_scopes id a.scopes
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from dynarray_index_keeps_local_mods
-   at the one-module list builds.
-Proof
   rpt strip_tac >>
   `~target_subscript_overlap cenv bt e` by
-    fs[target_pre_def, target_indices_pre_def] >>
+    fs[target_pre_mods_def, target_indices_pre_mods_def] >>
   `~MEM (WriteAcc (LocalRef id)) (expr_accesses cenv.ce_modules e)` by
     metis_tac[target_subscript_overlap_unwritten,
               target_root_local_nonconstant_read] >>
@@ -172,7 +166,33 @@ Proof
   irule eval_expr_unwritten_local >>
   gvs[expr_accesses_def] >> metis_tac[]
 QED
-*)
+
+Theorem dynarray_index_keeps_local[local]:
+  target_pre cenv cx env (SubscriptTarget bt e) s /\
+  target_root bt = NameTarget id /\ target_through_dynarray cenv bt /\
+  bind (eval_expr cx e) (read_result cx) a = (INL key,b) ==>
+  lookup_scopes id b.scopes = lookup_scopes id a.scopes
+Proof
+  `!t cenv cx env st.
+     target_pre cenv cx env t st ==>
+     target_pre_mods [(NONE,cx_tops cx)] cenv cx env t st` suffices_by
+    metis_tac[dynarray_index_keeps_local_mods] >>
+  rpt gen_tac >> rewrite_tac[target_pre_def, target_pre_mods_def] >>
+  strip_tac >>
+  (* The extra singleton invariant is independent of the evaluation state. *)
+  `!s. expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env s <=>
+       expr_sim_inv cenv cx env s` by
+    (qpat_assum `expr_sim_inv _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_split_def]) >>
+     rewrite_tac[expr_sim_inv_split_def] >> metis_tac[]) >>
+  simp[] >>
+  `!u. target_indices_pre cenv cx env u ==>
+       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env u` suffices_by
+    metis_tac[] >>
+  ho_match_mp_tac base_assignment_target_induct >>
+  simp[target_indices_pre_def, target_indices_pre_mods_def] >>
+  metis_tac[expr_body_pre_split_def]
+QED
 
 (* A live base place stays live across any successful run of the index. *)
 Theorem index_keeps_live[local]:
@@ -213,18 +233,8 @@ Theorem local_subscript_index_live:
       lookup_scopes id fin.scopes = SOME entry /\
       evaluate_subscripts entry.type entry.value path = INL v
 Proof
-  cheat
+  suspend "singleton"
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from local_subscript_index_live_mods
-   at the one-module list builds.
-Proof
-  rpt strip_tac >>
-  `target_pre cenv cx env bt s` by metis_tac[target_pre_sub] >>
-  drule_all local_base_place_live >> strip_tac >> gvs[] >>
-  drule_all index_keeps_live >> strip_tac >> metis_tac[]
-QED
-*)
 
 (* Liveness for linked index evaluation. *)
 
@@ -442,25 +452,6 @@ Resume local_base_fixed_shape[singleton]:
 QED
 Finalise local_base_fixed_shape[local]
 
-Theorem dynarray_index_keeps_local_mods[local]:
-  target_pre_mods mods cenv cx env (SubscriptTarget bt e) s /\
-  target_root bt = NameTarget id /\ target_through_dynarray cenv bt /\
-  bind (eval_expr cx e) (read_result cx) a = (INL key,b) ==>
-  lookup_scopes id b.scopes = lookup_scopes id a.scopes
-Proof
-  rpt strip_tac >>
-  `~target_subscript_overlap cenv bt e` by
-    fs[target_pre_mods_def, target_indices_pre_mods_def] >>
-  `~MEM (WriteAcc (LocalRef id)) (expr_accesses cenv.ce_modules e)` by
-    metis_tac[target_subscript_overlap_unwritten,
-              target_root_local_nonconstant_read] >>
-  qpat_x_assum `bind _ _ _ = _` mp_tac >>
-  simp[bind_def, AllCaseEqs()] >> rpt strip_tac >>
-  imp_res_tac read_result_state >> gvs[] >>
-  irule eval_expr_unwritten_local >>
-  gvs[expr_accesses_def] >> metis_tac[]
-QED
-
 Theorem index_keeps_live_mods[local]:
   target_pre_mods mods cenv cx env (SubscriptTarget bt e) s /\
   type_place_target env bt = SOME bvt /\ target_root bt = NameTarget id /\
@@ -627,3 +618,21 @@ Proof
   drule_all local_base_place_live_mods >> strip_tac >> gvs[] >>
   drule_all index_keeps_live_mods >> strip_tac >> metis_tac[]
 QED
+
+Resume local_subscript_index_live[singleton]:
+  rpt strip_tac >>
+  (* The additional single-module invariant clause is state independent. *)
+  `!st. expr_sim_inv cenv cx env st <=>
+        expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env st` by
+    (fs[target_pre_def, expr_sim_inv_split_def] >> metis_tac[]) >>
+  `!t. target_indices_pre cenv cx env t ==>
+       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env t` by
+    (recInduct base_assignment_target_induct >>
+     simp[target_indices_pre_def, target_indices_pre_mods_def,
+          expr_body_pre_split_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `target_pre_mods [(NONE,cx_tops cx)] cenv cx env (SubscriptTarget bt e) s` by
+    metis_tac[target_pre_def, target_pre_mods_def] >>
+  metis_tac[local_subscript_index_live_mods]
+QED
+Finalise local_subscript_index_live

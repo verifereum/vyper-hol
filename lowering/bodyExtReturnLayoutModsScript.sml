@@ -76,6 +76,15 @@ Proof
   irule LESS_EQ_LESS_TRANS >> goal_assum (drule_at Any) >> simp[]
 QED
 
+Theorem extcall_linked_return_annotation:
+  expr_body_pre_mods mods ce cx env
+    (Call ann (ExtCall stat skip (fname,arg_types,ty) opts) args dflt) es ==>
+  ann = ty
+Proof
+  strip_tac >> drule expr_body_pre_mods_well_typed >>
+  simp[Once well_typed_expr_def]
+QED
+
 Theorem extcall_return_layout_mods:
   expr_body_pre_mods mods ce cx env
     (Call ann (ExtCall stat skip (fname,arg_types,ty) opts) args dflt) es /\
