@@ -374,6 +374,9 @@ QED
         [vfmContextTheory.execution_state_accessors,
          vfmContextTheory.execution_state_accfupds, combinTheory.K_THM,
          listTheory.LENGTH] THENC EVAL) ``~(2 <= LENGTH (^es).contexts)``)
+      val call_entered = prove
+        (``frame_entered_at ^am_call ^es``,
+         SIMP_TAC bool_ss [frame_entered_at_def, call_depth])
       val _ = prove
         (``deployed ^horizon ^tops ^runtime_bc
              (next_source_machine ^am_call ^post) (^tx).target``,
@@ -384,7 +387,7 @@ QED
                [run, optionTheory.SOME_11, pairTheory.PAIR_EQ] o SYM)
              (mp_tac o CONJUNCT2))) >>
          ASM_SIMP_TAC bool_ss
-           [call_survives, call_depth, world_after_call_def,
+           [call_survives, call_entered, world_after_call_def,
             sumTheory.sum_case_def, optionTheory.option_case_def])
       val _ = MATCH_MP
         (SPECL (args @ [horizon]) vyper_call_gas_sufficient_deployed)
