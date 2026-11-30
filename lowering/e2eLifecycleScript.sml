@@ -238,8 +238,6 @@ Proof
   gvs[]
 QED
 
-(* The guarded form: the finite storage guard stays inside the filling. *)
-
 (* ===== Call to call ===== *)
 
 Theorem call_frame_preserves_call_ready:

@@ -1128,4 +1128,3 @@ QED
 
 Finalise slice_memory_tail_full_mods
 
-(* The original single-file interface is the singleton instance. *)

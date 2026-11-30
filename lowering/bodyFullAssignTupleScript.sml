@@ -6396,18 +6396,6 @@ Proof
   metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
-    bodyStorageCasesTheory.supported_target_info_main_calls) >>
-  Cases_on `t` >>
-  gvs[supported_target_def, supportedExprTraverseTheory.supported_expr_exists_def, int_calls_expr_def] >>
-  rpt strip_tac >> drule_all_then assume_tac body_inv_typed_target_calls_main >>
-  fs[EVERY_MEM, int_calls_expr_def] >> metis_tac[]
-QED
-*)
-
 Theorem tuple_assign_immutable_toplevel_type[local]:
   body_inv tops ctx cenv cx /\ supported_target tops bindings bt /\
   immutable_root cx bt /\ (?nsid. bt = TopLevelNameTarget nsid) ==>

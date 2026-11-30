@@ -2482,9 +2482,6 @@ QED
 
 Finalise for_nonslot_array_head_full
 
-(* The raw normal post has already run the required machine suffix.  Pop
-   only the source scope, without losing the raw nonlocal exit witness. *)
-
 val _ = Parse.hide "body";
 
 (* The source run determines the popped scope and supplies the domain

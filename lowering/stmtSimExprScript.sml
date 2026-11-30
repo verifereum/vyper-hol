@@ -187,6 +187,3 @@ Proof
   metis_tac[expr_stmt_exempt]
 QED
 
-(* The same, with the expression's fragment leaving its block open from
-   every start. *)
-

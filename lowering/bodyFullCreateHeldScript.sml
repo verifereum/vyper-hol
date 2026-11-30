@@ -1918,9 +1918,6 @@ Proof
   Cases_on `cx.txn.is_static` >> simp[]
 QED
 
-(* A child exit is already a proxy exit. On a continuing child, expose
-   both the replay and its joint path at the same endpoint. *)
-
 (* Pair the same operand cuts in the real and shadow compiler runs. *)
 Theorem proxy_shadow_salt[local]:
   gas_shadow_compiles (compile_create_salt compile_expr cenv salt)

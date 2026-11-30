@@ -8093,38 +8093,6 @@ Proof
   simp[supported_stmt_expr_exists_def, supported_assignment_exists_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `supported_target tops bindings t` by
-    fs[Once supported_stmt_def, supported_assignment_def] >>
-  `IS_SOME (type_place_target env t)` by simp[] >>
-  `~supported_target_exists expr_evm_run_root t /\
-   EVERY (\c. FST c = NONE /\
-              IS_SOME (supported_function_decl tops c Internal)) (int_calls_target t)` by
-    (mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
-        bodyStorageCasesTheory.supported_target_info_main_calls) >>
-     `IS_SOME (type_place_target env t)` by simp[] >>
-     drule_all_then assume_tac body_inv_typed_target_calls_main >>
-     Cases_on `t` >>
-     gvs[supported_target_def, supported_expr_exists_def, int_calls_expr_def,
-         EVERY_MEM] >> metis_tac[]) >>
-  drule_all body_assign_empty_target_no_const >> strip_tac >>
-  `cx_tops cx = tops` by drule_then (ACCEPT_TAC o cj 2) body_inv_main_code >>
-  drule_then strip_assume_tac body_inv_main_support >>
-  drule_then assume_tac body_assign_main_type_env >>
-  irule popTargetPreTheory.target_indices_pre_of_body >>
-  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-      supported_assignment_exists_def, alloc_limits_stmt_def, alloc_limits_assignment_def,
-      int_calls_stmt_def, int_calls_atarget_def] >>
-  rpt conj_tac
-  >- (irule body_assign_empty_target_widths >> qexists_tac `cenv` >> simp[])
-  >- metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_left] >>
-  gvs[EVERY_MEM] >> metis_tac[]
-QED
-*)
-
 Theorem body_assign_target_byte_widths[local]:
   alloc_limits_target cenv t /\
   ~supported_target_exists

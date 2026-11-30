@@ -378,8 +378,6 @@ Proof
   simp[]
 QED
 
-(* A conditional's test is ok, and its arms are when the test evaluates. *)
-
 Definition body_stmt_full_ok_def:
   body_stmt_full_ok cx s <=>
     !DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env

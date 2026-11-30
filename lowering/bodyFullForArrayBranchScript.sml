@@ -21,8 +21,6 @@ Ancestors
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullForIteratorRoot[qualified]
 
-(* The loop continuation starts at the iterator's own captured endpoint. *)
-
 Theorem nonslot_iterator_expr_pre_mods[local]:
   contract_inv mods exps ctx c cx /\
   supported_iterator (main_module mods) typ (Array e) n /\

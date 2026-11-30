@@ -526,6 +526,3 @@ Proof
   fs[EVERY_MAP, EVERY_MEM, runtime_constant_expr_gas_shadow]
 QED
 
-(* The syntax test is unchanged at the gas-shadow expression seam; the
-   statement compiler uses gas_shadow_stmt_compile_expr_env when its
-   compilation environment is itself shadowed. *)

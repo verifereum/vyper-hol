@@ -729,9 +729,6 @@ QED
 
 *)
 
-(* entry_venom_state_initial_venom_state_rel for opt_entry_state.  Stated
-   here rather than in e2eEntry because the proof uses e2eProducers. *)
-
 (* generated_entry_code_layout_shape for opt_entry_state.  Stated here
    rather than in e2eEntry because the proof uses e2eProducers and
    immutableCodeLayout. *)

@@ -157,4 +157,3 @@ Proof
   simp[Once evaluate_def, bind_assoc]
 QED
 
-(* Binding the source at the expression cut requires no array-kind facts. *)

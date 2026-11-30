@@ -1460,9 +1460,6 @@ Resume range_literal_entry_full[literal_frame]:
 QED
 Finalise range_literal_entry_full
 
-(* Ordered forced endpoints. The continuation receives one common endpoint
-   and its posts at every valid horizon, never horizon-dependent witnesses. *)
-
 (* Executed bodies cannot introduce shadowing between their head and tail. *)
 Theorem range_full_body_no_shadow:
   !cx body ei res ee sc rest.

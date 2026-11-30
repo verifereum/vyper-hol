@@ -1794,8 +1794,6 @@ Proof
   gvs[reason_result_shape_def, vv_type_def]
 QED
 
-(* Defaults retain the caller frame and erase only their recursive table entry. *)
-
 Theorem intcall_args_defaults_inv[local]:
   expr_sim_inv_mods mods ce cx env st ==>
   expr_sim_inv_mods mods (cenv_without_defaults (ce with ce_module := src) (nsid_to_string (src,name)))

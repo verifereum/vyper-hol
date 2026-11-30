@@ -36,8 +36,6 @@ Proof
   simp[cj 13 well_typed_expr_def]
 QED
 
-(* Allocation rows come from the same marked physical execution as the post. *)
-
 Theorem extcall_keyword_outcome_allocations_mods[local]:
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn)
