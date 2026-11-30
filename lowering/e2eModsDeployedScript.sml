@@ -284,26 +284,6 @@ Proof
   cheat
 QED
 
-(* DRAFT ADMISSION: old proof, of the old statement:
-Proof
-  rpt gen_tac >> strip_tac >>
-  `source_typing_ok_mods mods exps am tx /\
-   call_state_rel_mods mods exps runtime_bc am tx es` by
-    simp[call_premises_deployed_mods] >>
-  drule_all e2eModsTopsDraftTheory.vyper_call_gas_sufficient_mods >>
-  disch_then (qx_choose_then `g` assume_tac) >>
-  qexists_tac `g` >> rpt strip_tac >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  qexistsl_tac [`r`, `es'`] >> simp[] >> strip_tac >>
-  first_x_assum irule >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!f vals. calldata_dispatch_mods _ _ _ = _ ==> _`
-    (drule_then strip_assume_tac) >>
-  simp[] >> gen_tac >>
-  irule valid_horizon_call_storage_ok >>
-  qexists_tac `H` >> metis_tac[valid_horizon_for_dispatch_mods]
-QED
-*)
 (* TOP-LEVEL: sufficient gas for a deployed linked call. *)
 Theorem vyper_call_gas_sufficient_deployed_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es H.
@@ -326,7 +306,25 @@ Theorem vyper_call_gas_sufficient_deployed_mods:
               LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64) ==>
          ~frame_raises (add_frame_gas g' es) OutOfGas)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `source_typing_ok_mods mods exps am tx /\
+   call_state_rel_mods mods exps runtime_bc am tx es /\
+   storage_ok H am tx` by simp[call_premises_deployed_mods] >>
+  pop_assum strip_assume_tac >>
+  drule_all e2eModsTopsDraftTheory.vyper_call_gas_sufficient_mods >>
+  disch_then (qx_choose_then `g` assume_tac) >>
+  qexists_tac `g` >> rpt strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  qexistsl_tac [`r`, `es'`] >> simp[] >> strip_tac >>
+  first_x_assum irule >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!f vals. calldata_dispatch_mods _ _ _ = _ ==> _`
+    (drule_then strip_assume_tac) >>
+  simp[] >> gen_tac >>
+  irule valid_horizon_call_storage_ok >>
+  qexists_tac `H` >> irule valid_horizon_for_dispatch_mods >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`exps`, `mods`] >> simp[]
 QED
 
 (* DRAFT: removed with the old storage handoff (their statements name
