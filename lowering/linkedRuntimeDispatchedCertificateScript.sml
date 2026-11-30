@@ -4979,13 +4979,13 @@ val linked_positional_static_maps_tac =
     (qpat_assum `entry_types.fn_sigs = art.cta_fn_sigs` SUBST1_TAC >>
      drule_then ACCEPT_TAC check_contract_linked_fn_sigs_declared);
 
-(* trial: unrepaired *)
-(* cause: main's frame_maps gained an event_fields conjunct; no entry_types.event_fields = art.cta_event_fields
-   fact is in scope, so checked_body_const_cells_agree_mods's frame_maps premise is not discharged.
-   Only this one fact is admitted; both users of the tactic keep the rest of their proof. original:
 val linked_positional_const_cells_tac =
   `body_const_cells_agree mods cx entry_types es0` by
-    (`(case ALOOKUP es0.immutables cx.txn.target of
+    (`frame_maps entry_types art` by
+       (qpat_assum `Abbrev (entry_types = _)`
+          (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        MATCH_ACCEPT_TAC constSubstCorrectTheory.frame_maps_function_entry) >>
+     `(case ALOOKUP es0.immutables cx.txn.target of
           NONE => empty_immutables | SOME cells => cells) =
          account_immutables am tx.target` by
        (qpat_assum `es0.immutables = am.immutables` (fn imms =>
@@ -4996,11 +4996,7 @@ val linked_positional_const_cells_tac =
      FIRST [first_assum ACCEPT_TAC,
        qexists_tac `account_immutables am tx.target` >>
          simp[NoAsms] >> first_assum ACCEPT_TAC,
-       qexists_tac `art` >> PURE_REWRITE_TAC [frame_maps_def] >>
-         rpt conj_tac >> first_assum ACCEPT_TAC]) >>
-*)
-val linked_positional_const_cells_tac =
-  `body_const_cells_agree mods cx entry_types es0` by cheat >>
+       qexists_tac `art` >> rpt conj_tac >> first_assum ACCEPT_TAC]) >>
   `outcomes_accounts_typed es0.outcomes /\ IS_SOME es0.outcomes` by
     asm_rewrite_tac[optionTheory.IS_SOME_DEF];
 
