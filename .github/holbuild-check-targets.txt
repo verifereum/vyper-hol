@@ -147,6 +147,7 @@ deepDupCallerSimTheory:do_dup_two_growth_apply_inclusion
 e2eBoundaryTestTheory
 e2eCompositionTheory:external_call_dead_observations
 e2eDeployDefsTheory
+e2eDeployHandoffTheory
 e2eERC20WitnessTheory
 e2eModsWitnessTheory
 e2eNonreentrantWitnessTheory
