@@ -44,6 +44,7 @@ Ancestors
   entryModuleLocations bodySim bodySimEntry whitelistCheckerDecls
   vyperContext vyperState vyperTypeContractFunction bodyCallSupport linkedBodyConstantCells constSubstCorrect e2eDefs
   linkedEntryImmutableGuards[qualified] groupedDefaultPre[qualified] callRejectMemory[qualified]
+  linkedGetterReplacementGuards[qualified]
   bodyFullIfExpReach[qualified] deployBodyReachability[qualified]
   contextRawReachable[qualified] unitTransformDefs[qualified] contextCodegenRel[qualified] supportedExprTraverse[qualified]
   exprSimSource[qualified] runtimeDefaultCompile[qualified] gasShadowCompileBase[qualified]
@@ -1185,7 +1186,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
          (args ⧺ supported_stmts_bindings T body_code ⧺
           supported_stmts_bindings F body_code) body_code)
 Proof
-  cheat
+  rpt disch_tac >> suspend "linear_getter_properties"
 QED
 
 Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local]:
@@ -7923,10 +7924,19 @@ val linked_positional_getter_properties_finish_tac =
   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     qexists_tac `after_body` >> first_assum ACCEPT_TAC];
 
-(* trial: unrepaired *)
-(* cause: main added a Pop (write-root) case to unallocated_bare_global_root; linked_getter_guard_replacement_tac's claim that every such root reads a state key (ReadAcc) no longer holds, write roots need their own route *)
-(* original proof:
-  linked_getter_guard_replacement_base_tac >>
+Resume linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[linear_getter_properties]:
+  `~supportedExprTraverse$supported_expr_exists
+      (unallocated_bare_global_root registered_env entry_types) replacement` by
+    (irule (cj 1 linkedGetterReplacementGuardsTheory.risky_only_no_unallocated_bare_global_root) >>
+     simp[NoAsms, EVERY_MEM] >> first_assum ACCEPT_TAC) >>
+  `!ty. ~supportedExprTraverse$supported_expr_exists
+      (unallocated_bare_global_root registered_env entry_types)
+      (subst_consts_expr_mods (consts_env_mods mods)
+        (TopLevelName ty (src,tx.function_name)))` by
+    (gen_tac >>
+     qpat_assum `ALOOKUP (consts_env_mods mods) (src,tx.function_name) = SOME replacement`
+       (fn found => simp[NoAsms, subst_consts_expr_mods_def, found]) >>
+     first_assum ACCEPT_TAC) >>
   linked_getter_allocation_guards_tac >>
   linked_positional_getter_type_tac >>
   linked_positional_getter_lock_tac >>
@@ -7944,7 +7954,10 @@ val linked_positional_getter_properties_finish_tac =
   linked_positional_getter_replacement_refs_tac >>
   linked_positional_getter_support_tac >>
   linked_positional_getter_properties_finish_tac
-*)
+QED
+
+Finalise linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[local]
+
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted)
 QED
