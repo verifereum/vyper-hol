@@ -11735,58 +11735,6 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* trial: unrepaired *)
-(* cause: cause not pinned: the storage-root branch (line ~10428) no longer turns get_storage under initial_evaluation_context into get_storage under deploy_evaluation_context_mods; the definitions of get_storage, horizon_ok, initial_evaluation_context and deploy_evaluation_context_mods are unchanged, so a simp-set or helper lemma moved on the redo/main *)
-(* original proof:
-Proof
-  simp[e2eCorrectnessTheory.horizon_ok_def] >> strip_tac >> qx_gen_tac `gs` >>
-  rw[deploy_storage_ok_mods_def] >>
-  simp[deploy_within_mods_def, storage_trace_horizon_def, LET_THM] >>
-  conj_tac
-  >- (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-      simp[deploy_within_mods_def, storage_observations_ok_def, storage_trace_horizon_def,
-           storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
-      metis_tac[]) >>
-  conj_tac
-  >- (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-      simp[deploy_within_mods_def, storage_observations_ok_def, storage_trace_horizon_def,
-           storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
-      metis_tac[regions_consistent_def]) >>
-  conj_tac
-  >- (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-      simp[deploy_within_mods_def, storage_observations_ok_def, storage_trace_horizon_def,
-           storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
-      metis_tac[storage_locks_separated_def]) >>
-  conj_tac
-  >- (irule empty_storage_well_formed_on >>
-      Cases >> gvs[get_storage_def, deploy_evaluation_context_mods_def,
-                   initial_evaluation_context_def,
-                   vyperInterpreterTheory.initial_state_def, lookup_account_def]) >>
-  qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-  simp[deploy_within_mods_def, storage_observations_ok_def,
-       storage_trace_backends_well_formed_def, storage_well_formed_on_def,
-       storage_trace_regions_def, listTheory.EVERY_MEM,
-       storage_trace_horizon_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-  strip_tac >> gen_tac >> strip_tac >>
-  Cases_on `observation` >> simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `!gs. _` (qspecl_then [`gs`] mp_tac) >> strip_tac >>
-  Cases_on `observation` >> gvs[]
-  >- (rename1 `StorageRoot b n t` >>
-      rename1 `StorageBackend f f0` >>
-      qpat_x_assum `!region. _` (qspecl_then [`(b,n2w n,t)`] mp_tac) >>
-      impl_tac >- (qexists_tac `[(b,n2w n,t)]` >> conj_tac
-                   >- (qexists_tac `StorageRoot b n t` >> simp[])
-                   >> simp[]) >>
-      simp[] >>
-      qpat_x_assum `!observation. _`
-        (qspecl_then [`StorageBackend f f0`] mp_tac) >>
-      simp[] >> strip_tac >>
-      qpat_x_assum `!b slot tv. _`
-        (qspecl_then [`b`,`n2w n`,`t`] mp_tac) >> simp[])
-  >> metis_tac[]
-QED
-*)
 Theorem deploy_storage_ok_from_within_mods:
   horizon_ok H /\
   (lookup_account tx.target am.accounts).storage = empty_storage /\
@@ -11794,7 +11742,38 @@ Theorem deploy_storage_ok_from_within_mods:
   deploy_within_mods H mods exps am tx es ==>
   !gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace es)) gs
 Proof
-  cheat
+  simp[e2eCorrectnessTheory.horizon_ok_def, deploy_within_mods_def,
+       deploy_storage_ok_mods_def] >>
+  strip_tac >> qx_gen_tac `gs` >>
+  qabbrev_tac `cx = deploy_evaluation_context_mods mods am tx` >>
+  qabbrev_tac `obs = SND (load_contract_trace
+    (SOME (MAP SND (call_trace es))) gs am tx mods exps)` >>
+  `storage_observations_ok cx H obs` by
+    (`storage_observations_ok cx H obs <=>
+      storage_observations_ok
+        (initial_evaluation_context am.sources am.layouts tx NONE) H obs` by
+       (irule vyperCallFiniteStorageSupportTheory.storage_observations_ok_target >>
+        simp[Abbr `cx`, deploy_evaluation_context_mods_def,
+             initial_evaluation_context_def]) >>
+     simp[Abbr `obs`]) >>
+  qpat_x_assum `!gs. storage_observations_ok _ _ _` kall_tac >>
+  qpat_x_assum `storage_observations_ok _ _ _`
+    (strip_assume_tac o REWRITE_RULE [storage_observations_ok_def, EVERY_MEM]) >>
+  simp[storage_trace_horizon_def] >>
+  conj_tac
+  >- (gvs[regions_consistent_def] >> metis_tac[]) >>
+  conj_tac
+  >- (gvs[storage_locks_separated_def] >> metis_tac[]) >>
+  conj_tac
+  >- (irule empty_storage_well_formed_on >>
+      Cases >> gvs[Abbr `cx`, get_storage_def, deploy_evaluation_context_mods_def,
+                   initial_evaluation_context_def,
+                   vyperInterpreterTheory.initial_state_def, lookup_account_def]) >>
+  qpat_x_assum `storage_trace_backends_well_formed _ _ _` mp_tac >>
+  simp[storage_trace_backends_well_formed_def, EVERY_MEM] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  Cases_on `observation` >> simp[] >>
+  first_x_assum drule >> simp[storage_well_formed_on_def] >> metis_tac[]
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[local]:
