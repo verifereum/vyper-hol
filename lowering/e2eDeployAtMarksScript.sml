@@ -127,30 +127,13 @@ Theorem opt_deploy_asm_rels_own:
         (shadow_root es))
       (shadow_root es)
 Proof
-  cheat
+  rpt gen_tac >>
+  qspecl_then [`[(NONE,tops)]`, `[]`, `prog`, `prog'`, `am`, `tx`, `es`,
+               `cplan`, `opt_deploy_entry_state_own prog prog' cplan tops es`]
+    mp_tac linkedDeployEntryTheory.opt_deploy_asm_rels_own_mods >>
+  simp[e2eDeployModsDefsTheory.deploy_state_rel_mods_singleton,
+       immSectionDeadTheory.imm_len_mods_singleton, opt_deploy_entry_state_own_def]
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from opt_deploy_asm_rels_own_mods
-   at the one-module list builds.
-Proof
-  rpt strip_tac >>
-  `wf_state (shadow_root es)` by fs[deploy_state_rel_def, shadow_root_wf_state] >>
-  fs[deploy_state_rel_def] >>
-  drule shadow_root_single >> strip_tac >>
-  `es.txParams.blockNumber < dimword (:256)` by
-    (fs[e2eDefsTheory.tx_block_fields_rel_def, tx_env_ok_def] >>
-     irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-  simp[codegen_asm_entry_rel_reloc_def, asm_frame_rel_def, asm_evm_rel_def,
-       entry_asm_state_def, shared_state_rel_def, venom_asm_terminal_rel_def,
-       opt_deploy_entry_state_own_def, opt_entry_state_own_def,
-       data_suffix_assemble, asm_pc_to_offset_zero, entry_venom_state_frame_fields,
-       finite_mapTheory.FLOOKUP_o_f] >>
-  gvs[entry_venom_state_def, venomStateTheory.init_venom_state_def,
-      contextCodegenRelTheory.context_memory_rel_def, wordsTheory.w2n_n2w,
-      listTheory.DROP_APPEND, CONJ_ASSOC] >>
-  gen_tac >> Cases_on `FLOOKUP (lo_reloc prog prog') l` >> simp[]
-QED
-*)
 
 Theorem deploy_venom_result_rel_code_update[local]:
   deploy_venom_result_rel H tops runtime_bc (tx with code := c) src vr =
