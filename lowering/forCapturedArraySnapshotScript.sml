@@ -37,34 +37,12 @@ Theorem snapshot_read:
     (!tr slot etv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV etv b))) /\
     LENGTH xs <= bound_length bd
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from snapshot_read_mods
-   at the one-module list builds.
-Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all expr_body_pre_runtime_typed >> strip_tac >>
-  `tvt = ArrayTV tyv bd` by
-    (`evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME tvt` by metis_tac[] >>
-     drule_then strip_assume_tac evaluate_type_ArrayT_cases >> fs[]) >>
-  qpat_x_assum `tvt = ArrayTV _ _` SUBST_ALL_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  drule_then strip_assume_tac stmtReasonVvMemoryTheory.vv_post_read_ok >>
-  `value_has_type (ArrayTV tyv bd) v` by simp[] >>
-  `?av. v = ArrayV av` by (Cases_on `bd` >> Cases_on `v` >> fs[value_has_type_def]) >>
-  pop_assum SUBST_ALL_TAC >>
-  `!tr slot etv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV etv b))` by
-    (qpat_assum `(?av. rv = _) \/ _` strip_assume_tac >> simp[]) >>
-  drule_then assume_tac read_result_gas_obs >>
-  qexistsl [`av`,`array_elements (ArrayTV tyv bd) av`] >>
-  simp[extract_elements_def, array_iterator_results_copy, bind_def, lift_option_type_def,
-       return_def] >>
-  conj_tac >-
-    (qpat_assum `(?av. rv = _) \/ _` strip_assume_tac >> fs[read_result_def, return_def]) >>
-  Cases_on `bd` >> Cases_on `av` >> gvs[value_has_type_inv, array_elements_def, bound_length_def]
+  `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e start` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+  drule_all forArraySnapshotLengthModsTheory.snapshot_read_mods >>
+  simp[]
 QED
-*)
 
 Theorem snapshot_location:
   expr_body_pre c cx env e es /\ expr_type e = ArrayT typ bd /\
