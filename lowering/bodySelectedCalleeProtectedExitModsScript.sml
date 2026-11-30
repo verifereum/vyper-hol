@@ -1,5 +1,0 @@
-Theory bodySelectedCalleeProtectedExitMods
-Ancestors bodyFullIntCallCallee[qualified]
-
-Theorem selected_callee_protected_exit_mods =
-  bodyFullIntCallCalleeTheory.selected_callee_protected_exit_mods;

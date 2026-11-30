@@ -62,6 +62,13 @@ Ancestors
   nonreentrantEntry nonreentrantSource nonreentrantExit
   builtinBytesMemory concatMemory exprSimConvertFromBytes
   stmtSimReturnWiden
+  (* log data packing, snapshot separation for effectful index targets, and
+     the bool-chain direct-call prefix pieces: kept checked after their last
+     rooted importer stopped citing them *)
+  logDataPacking[qualified,ignore_grammar]
+  assignEffectfulIndexSnapshotSeparation[qualified,ignore_grammar]
+  s1PrefixBoolChainDirectCall[qualified,ignore_grammar]
+  s1PrefixBoolChainInvokeSite[qualified,ignore_grammar]
   (* body memory pieces kept for the builtin and raw_call lanes, and the S1
      statement reason theories *)
   bodyMemArrayLayout bodyMemTupleLayout bodyMemBiMethodIdEndpoint
