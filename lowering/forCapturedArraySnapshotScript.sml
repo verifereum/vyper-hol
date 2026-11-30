@@ -84,25 +84,6 @@ Proof
                       vv_post_def,vv_place_ptr_def,vv_at_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `dynamic = case bd of Fixed _ => F | Dynamic _ => T` >>
-  qabbrev_tac `cnt = case bd of Fixed k => k | Dynamic k => k` >>
-  `(if dynamic then compile_ptr_load c.ce_is_ctor c.ce_imm_alloca loc (vv_operand vv)
-    else comp_return (Lit (n2w cnt))) se = (len_op,sl)` by
-    (Cases_on `bd` >> gvs[Abbr `dynamic`,Abbr `cnt`]) >>
-  `dynamic = (case bd of Fixed _ => F | Dynamic _ => T) /\
-   cnt = (case bd of Fixed k => k | Dynamic k => k)` by simp[Abbr `dynamic`,Abbr `cnt`] >>
-  drule_at_then (Pat `eval_expr _ _ _ = (INL _,_)`) drule_all
-    (REWRITE_RULE [] (Q.INST [`addr` |-> `vv_operand vv`]
-      (SPEC_ALL for_nonslot_array_length_observation))) >>
-  disch_then (CONJUNCTS_THEN2 kall_tac
-    (qx_choosel_then [`av`,`xs`,`pty`,`pbd`,`pet`,`a`] (map_every assume_tac o CONJUNCTS))) >>
-  suspend "run"
-QED
-*)
 Theorem snapshot_length:
   expr_body_pre c cx env e start /\ eval_expr cx e start = (INL rv,em) /\
   expr_type e = ArrayT typ bd /\ evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
@@ -137,70 +118,13 @@ Theorem snapshot_length:
     sl.cs_current_insts = se.cs_current_insts ++ emitted_insts se sl /\
     EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts se sl)
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e start` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+  drule_at_then (Pat `eval_expr _ _ _ = (INL _,_)`) drule_all
+    forArraySnapshotLengthModsTheory.snapshot_length_mods >>
+  simp[]
 QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume snapshot_length[run]:
-  qpat_x_assum `dynamic = (case bd of Fixed _ => _ | Dynamic _ => _)` kall_tac >>
-  qpat_x_assum `cnt = (case bd of Fixed _ => _ | Dynamic _ => _)` kall_tac >>
-  qpat_x_assum `loc = (case vv_location vv of NONE => _ | SOME _ => _)` kall_tac >>
-  qpat_x_assum `vs = MAP Value xs` kall_tac >>
-  `dynamic ==> eval_operand (vv_operand vv) u = SOME a` by
-    (disch_tac >> first_assum ACCEPT_TAC) >>
-  `dynamic /\ loc = LocCode /\ c.ce_is_ctor /\ c.ce_imm_alloca <> NONE ==>
-    eval_operand (THE c.ce_imm_alloca) u = SOME 0w` by
-    (qpat_assum `dynamic /\ loc = LocCode ==> _` mp_tac >>
-     Cases_on `c.ce_imm_alloca` >> simp[NoAsms] >> metis_tac[]) >>
-  drule_then drule_all for_nonslot_array_length_run >>
-  disch_then (qspec_then `ctx` (qx_choosel_then [`z`,`t`] (map_every assume_tac o CONJUNCTS))) >>
-  `allocas_from lo u` by fs[ghost_inv_at_def] >>
-  `dynamic ==> eval_operand (vv_operand vv) u = SOME a /\
-    (if loc = LocCode /\ ~c.ce_is_ctor then
-      word_of_bytes T (0w:bytes32)
-        (TAKE 32 (DROP (w2n a) u.vs_data_section ++ REPLICATE 32 0w))
-     else mload (w2n a) u) = n2w (LENGTH vs)` by (strip_tac >> fs[]) >>
-  `dynamic /\ loc = LocCode ==>
-    op_taint tu (vv_operand vv) = {} /\ op_prov Gu (vv_operand vv) = NONE /\
-    (if c.ce_is_ctor then
-       mem_word_taint tu.t_mem (w2n a) = {} /\
-       w2n a + 32 <= lo /\ lo <= u.vs_alloca_next /\
-       (!rb. c.ce_imm_alloca = SOME rb ==> eval_operand rb u = SOME 0w /\
-         op_taint tu rb = {} /\ op_prov Gu rb = NONE)
-     else w2n a + 32 <= LENGTH u.vs_data_section)` by
-    (qpat_assum `dynamic /\ loc = LocCode ==> _ /\ _ /\ (_ ==> _) /\ _`
-       (fn th => POP_ASSUM_LIST (K (mp_tac th))) >> Cases_on `c.ce_is_ctor` >> simp[]) >>
-  drule_then drule_all for_nonslot_array_length_checked >>
-  qpat_assum `t = z with vs_inst_idx := _` (ONCE_REWRITE_TAC o single o GSYM) >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choosel_then [`G'`,`tn'`] (map_every assume_tac o CONJUNCTS))) >>
-  qexistsl [`t`,`G'`,`tn'`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  suspend "code"
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume snapshot_length[code]:
-  qpat_assum `(if dynamic then _ else _) se = _` mp_tac >>
-  qpat_assum `loc = LocMemory \/ loc = LocCode` mp_tac >>
-  POP_ASSUM_LIST (K all_tac) >>
-  reverse (Cases_on `dynamic`) >> simp[]
-  >- (simp[comp_return_def] >> strip_tac >> simp[ci_mono_refl,emitted_insts_def]) >>
-  disch_tac >> disch_tac >>
-  `loc <> LocCalldata` by (qpat_assum `loc = _ \/ loc = _` strip_assume_tac >> simp[]) >>
-  drule_all exprSimBopRestWordLoadPathTheory.rest_word_ptr_load_code >> strip_tac >>
-  conj_tac >-
-    (qspecl_then [`c.ce_is_ctor`,`c.ce_imm_alloca`,`loc`,`vv_operand vv`,`se`]
-       mp_tac ci_mono_compile_ptr_load >> simp[]) >>
-  simp[EVERY_MEM] >> qx_gen_tac `i` >> disch_tac >>
-  qpat_assum `EVERY _ _` (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-  simp[] >> strip_tac >> simp[]
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise snapshot_length
-*)
 
 Theorem for_array_snapshot_length_setup:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\

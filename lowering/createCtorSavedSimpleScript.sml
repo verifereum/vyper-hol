@@ -162,15 +162,46 @@ Proof
   simp[vv_post_initial_gas]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem ctor_saved_head_retained:
+  body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
+  ~is_word_type (lowered_value_type ce e) /\ ~exprs_can_mutate ce xs /\
+  compile_expr ce (expr_type e) e sa = (vv,sm) /\
+  compile_snapshot_vv ce (exprs_can_mutate ce xs)
+    (ext_call_arg_value (lowered_value_type ce e) vv) sm = (sv,sb) /\
+  eval_expr cx e (es with gas_obs := gs) = (INL raw,ee) /\
+  read_result cx raw ee = (INL v,ee) /\
+  valid_horizon cx (es with gas_obs := gs) H ee.storage_trace /\
+  local_ptrs_reserved ce sa /\
+  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  return_buf_frame d ce sa s0 /\ ~t.vs_halted /\
+  t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+  vv_post H ctx func ce cx e es sa sm s0 ee raw vv t /\
+  vv_store_bound cx (post_value_type ce e) (lowered_value_type ce e) ee raw vv t /\
+  ptr_vv_ok cx (post_value_type ce e) raw vv ee G tn t /\
+  alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+  ghost_inv_at (DF H) lo d ce cx ee G tn t /\
+  ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+  (!tag op. vv = StackValue tag op ==> ptr_buf_ok ce e op G t) /\
+  (!tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
+           ptr_buf_ok ce e p.ptr_operand G t) /\
+  (ce.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+    !rt w. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME rt /\
+           eval_operand (vv_operand vv) t = SOME w ==>
+       w2n w + type_memory_size rt <= lo /\
+       (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==> val_in_memory rt v (w2n w) mem)) ==>
+  extcall_positional_post T DF lo d ctx func ce cx env xs [e] [sv]
+    sa sb es s0 G0 tn0 H (INL [v]) ee G tn t
 Proof
   strip_tac >>
   `~is_word_type (expr_type e)` by
     metis_tac[expr_body_pre_lowered_fits, arg_type_fits_word_type] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
+    fs[expr_body_pre_split_def] >>
+  drule_all extcall_operand_snapshot_type >> strip_tac >>
   `sm = sb /\ sv = ext_call_arg_value (lowered_value_type ce e) vv` by
-    (drule_all extcall_operand_snapshot_type >> strip_tac >>
-     gvs[compile_snapshot_vv_def, comp_return_def]) >>
+    (qpat_x_assum `compile_snapshot_vv _ _ _ _ = _` mp_tac >>
+     simp[compile_snapshot_vv_def, COND_RATOR, comp_return_def, Once EQ_SYM_EQ]) >>
   qpat_x_assum `sm = sb` SUBST_ALL_TAC >>
   qpat_x_assum `sv = _` SUBST_ALL_TAC >>
   `expr_body_pre ce cx env e (es with gas_obs := gs)` by simp[] >>
@@ -203,49 +234,16 @@ Proof
      `post_value_type ce e = expr_type e` by simp[post_value_type_lowered] >>
      rename1 `compile_expr _ _ _ _ = (LocatedValue tag p,sb)` >>
      `tag = expr_type e` by fs[vv_holds_def] >> gvs[]) >>
-  `expr_body_pre ce cx env e (es with gas_obs := gs)` by simp[] >>
   `sv = ext_call_arg_value (lowered_value_type ce e) vv` by simp[Abbr `sv`] >>
   drule_at (Pat `eval_expr _ _ _ = _`) ctor_retained_representation >>
-  disch_then drule_all >> suspend "saved"
-QED
-*)
-Theorem ctor_saved_head_retained:
-  body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
-  ~is_word_type (lowered_value_type ce e) /\ ~exprs_can_mutate ce xs /\
-  compile_expr ce (expr_type e) e sa = (vv,sm) /\
-  compile_snapshot_vv ce (exprs_can_mutate ce xs)
-    (ext_call_arg_value (lowered_value_type ce e) vv) sm = (sv,sb) /\
-  eval_expr cx e (es with gas_obs := gs) = (INL raw,ee) /\
-  read_result cx raw ee = (INL v,ee) /\
-  valid_horizon cx (es with gas_obs := gs) H ee.storage_trace /\
-  local_ptrs_reserved ce sa /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  return_buf_frame d ce sa s0 /\ ~t.vs_halted /\
-  t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  vv_post H ctx func ce cx e es sa sm s0 ee raw vv t /\
-  vv_store_bound cx (post_value_type ce e) (lowered_value_type ce e) ee raw vv t /\
-  ptr_vv_ok cx (post_value_type ce e) raw vv ee G tn t /\
-  alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
-  ghost_inv_at (DF H) lo d ce cx ee G tn t /\
-  ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
-  (!tag op. vv = StackValue tag op ==> ptr_buf_ok ce e op G t) /\
-  (!tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
-           ptr_buf_ok ce e p.ptr_operand G t) /\
-  (ce.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-    !rt w. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME rt /\
-           eval_operand (vv_operand vv) t = SOME w ==>
-       w2n w + type_memory_size rt <= lo /\
-       (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==> val_in_memory rt v (w2n w) mem)) ==>
-  extcall_positional_post T DF lo d ctx func ce cx env xs [e] [sv]
-    sa sb es s0 G0 tn0 H (INL [v]) ee G tn t
-Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume ctor_saved_head_retained[saved]:
+  disch_then (drule_all o REWRITE_RULE [expr_body_pre_gas_obs]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env ee` by
+    (qpat_x_assum `expr_sim_inv ce cx env ee` mp_tac >>
+     simp[expr_sim_inv_split_def]) >>
   qpat_x_assum `Abbrev _` kall_tac >>
   `compile_snapshot_vv ce F (ext_call_arg_value (lowered_value_type ce e) vv) sb = (sv,sb)` by
     (qpat_x_assum `sv = _` (fn th => once_rewrite_tac [GSYM th]) >> gvs[]) >>
@@ -255,11 +253,6 @@ Resume ctor_saved_head_retained[saved]:
   >- (map_every qexists_tac [`sa`,`sb`,`sb`,`vv`,`saved`,`F`] >> simp[]) >>
   qpat_x_assum `_ /\ vv_location sv = SOME LocCode ==> _` mp_tac >> simp[]
 QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise ctor_saved_head_retained[local]
-*)
 
 (* Use the scalar completed cut for words and the VV completed cut for
    retained aggregates. In the latter case the two target PCs coincide
