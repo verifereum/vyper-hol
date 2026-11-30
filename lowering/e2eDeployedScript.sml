@@ -9,7 +9,9 @@ Ancestors
   vyperInterpreter vyperStorageFootprint stackBoundSoundness stackBoundDefs
   vfmConstants vfmExecutionProp frameRunRaises guardSourceAlignment
   e2eTransactionWorld e2eProducers asmOptNonemptyFinalizer
-  totalBalanceOverflowCore
+  totalBalanceOverflowCore guardTerminalBackend e2eCodeFrame
+  callPremiseDispatch vyperBalanceOverflow vyperCallFiniteStorageSupport
+  vyperTypeInitialState vfmContextLength
 
 (* Deployment couples installed code with typing, deployment and storage
    facts for every well-typed transaction to the address. *)
@@ -117,7 +119,7 @@ Definition deploy_result_rel_at_def:
     let os = MAP SND (call_trace es) in
     deploy_result_rel
       (storage_trace_horizon
-         (deploy_storage_trace (SOME os) gs am tx tops))
+         (SND (load_contract_trace (SOME os) gs am tx [(NONE, tops)] [])))
       tops runtime_bc tx es r es'
       (load_contract (SOME os) gs am tx [(NONE, tops)] [])
 End
@@ -168,8 +170,9 @@ Proof
   strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
   irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready) >>
   rpt (conj_tac >- simp[]) >>
-  qexistsl_tac [`storage_trace_horizon (deploy_storage_trace
-                   (SOME (MAP SND (call_trace es))) gs am tx tops)`,
+  qexistsl_tac [`storage_trace_horizon
+                  (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+                         [(NONE, tops)] []))`,
                 `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
                 `r`, `rqs`] >>
   gvs[]
@@ -187,8 +190,8 @@ Triviality deploy_post_storage_ok:
   storage_ok H am' tx
 Proof
   strip_tac >>
-  qabbrev_tac `obs = deploy_storage_trace
-    (SOME (MAP SND (call_trace es))) gs am tx tops` >>
+  qabbrev_tac `obs = SND (load_contract_trace
+    (SOME (MAP SND (call_trace es))) gs am tx [(NONE, tops)] [])` >>
   `?obs'. load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
       [(NONE, tops)] [] = (INL (am', rqs), obs')` by
     (qexists_tac `SND (load_contract_trace (SOME (MAP SND (call_trace es)))
@@ -197,7 +200,7 @@ Proof
     simp[load_contract_def] >>
     Cases_on `load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
       [(NONE, tops)] []` >> gvs[]) >>
-  `obs' = obs` by simp[Abbr `obs`, deploy_storage_trace_def] >>
+  `obs' = obs` by simp[Abbr `obs`] >>
   `load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
       [(NONE, tops)] [] = (INL (am', rqs), obs)` by
     (qpat_x_assum `load_contract_trace _ _ _ _ _ _ = _` mp_tac >>
@@ -207,7 +210,7 @@ Proof
     (simp[valid_horizon_def, storage_trace_horizon_def] >> BETA_TAC >>
     conj_tac >- (irule deploy_empty_storage_well_formed_on >> simp[]) >>
     qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
-    simp[deploy_within_def, Abbr `obs`]) >>
+    simp[deploy_within_deploy_context, Abbr `obs`]) >>
   `storage_well_formed_on (deploy_evaluation_context tops am tx)
       (initial_state am' []) (FST H)` by
     (simp[deploy_evaluation_context_def] >>
@@ -274,7 +277,8 @@ Proof
   `storage_ok H am' tx` by
     (irule deploy_post_storage_ok >> metis_tac[]) >>
   qabbrev_tac `H0 = storage_trace_horizon
-    (deploy_storage_trace (SOME (MAP SND (call_trace es))) gs am tx tops)` >>
+    (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+           [(NONE, tops)] []))` >>
   `accounts_agree H0 tx.target am'.accounts
       (process_deletions es'.rollback.toDelete
         (update_account tx.target
@@ -402,8 +406,8 @@ Theorem e2e_deploy_correctness_deployed:
       (frame_starved es r es' \/
        gas_readings_rel (gas_readings es)
          (\gs. deploy_result_rel_at gs tops runtime_bc am tx es r es' /\
-               (~MEM tx.target es'.rollback.toDelete ==>
-                !am' rqs.
+               (!am' rqs.
+                  ~MEM tx.target es'.rollback.toDelete /\
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     [(NONE, tops)] [] = INL (am', rqs) ==>
                   deployed H tops runtime_bc (next_source_machine am' es')
@@ -436,7 +440,7 @@ Proof
   qpat_x_assum `!gs. deploy_storage_ok _ _ _ _ gs`
     (qspecl_then [`gs`] assume_tac) >>
   conj_tac >- simp[] >>
-  strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
+  qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
   `call_ready tops runtime_bc (next_source_machine am' es') tx.target` by
     metis_tac[] >>
   `!tx'. tx'.target = tx.target ==>
@@ -693,6 +697,165 @@ Proof
   >- first_assum ACCEPT_TAC
 QED
 
+(* A nested call returns to the live world. A root call establishes the
+   next transaction's world on success and keeps the entry world on failure. *)
+Definition world_after_call_def:
+  world_after_call am r es' =
+    case r of
+      INL () =>
+        am with <| accounts := es'.rollback.accounts;
+                   tStorage := es'.rollback.tStorage;
+                   pending_deletions := es'.rollback.toDelete |>
+    | INR NONE => next_source_machine am es'
+    | INR (SOME _) => am
+End
+
+Triviality nested_failed_call_deployed:
+  deployed H tops runtime_bc am a /\
+  2 <= LENGTH es.contexts /\
+  (SND (HD es.contexts)).accounts = am.accounts /\
+  (SND (HD es.contexts)).tStorage = am.tStorage /\
+  frame_outcome es r es' (SOME exc) out lgs ==>
+  deployed H tops runtime_bc (world_after_call am r es') a
+Proof
+  strip_tac >> drule_all guard_nested_frame_outcome >> strip_tac >>
+  Cases_on `r` >> gvs[world_after_call_def] >>
+  gvs[deployed_def, account_immutables_def, source_typing_ok_def,
+      source_deployment_rel_def, layouts_agree_def, machine_well_typed_def,
+      storage_ok_def, vyperInterpreterTheory.initial_state_def] >>
+  rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  simp[] >>
+  irule (iffRL storage_well_formed_on_backends) >>
+  goal_assum $ drule_at Any >> simp[]
+QED
+
+Triviality call_at_has_frame_outcome:
+  call_result_rel_at gs tops am tx es r es' /\
+  call_external (SOME (MAP SND (call_trace es))) gs am tx = (res,am',rqs) ==>
+  ?exc out lgs. frame_outcome es r es' exc out lgs
+Proof
+  Cases_on `res` >> simp[call_result_rel_at_def] >> strip_tac >> gvs[]
+  >- metis_tac[] >>
+  Cases_on `y` >>
+  gvs[exception_outcome_rel_def] >>
+  metis_tac[]
+QED
+
+Triviality nested_dispatched_storage_ok:
+  source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
+  storage_ok H am tx /\ call_within H tops am tx es /\
+  calldata_dispatch tops tx.calldata = SOME (f,vals) /\
+  call_result_rel H tops am (tx with <|function_name := f; args := vals|>) es r es' /\
+  2 <= LENGTH es.contexts /\
+  (SND (HD es.contexts)).accounts = am.accounts /\
+  (SND (HD es.contexts)).tStorage = am.tStorage /\
+  ~MEM tx.target es'.rollback.toDelete ==>
+  r = INL () /\
+  !tx'. tx'.target = tx.target ==>
+    storage_ok H (world_after_call am r es') tx'
+Proof
+  strip_tac >>
+  qabbrev_tac `txd = tx with <|function_name := f; args := vals|>` >>
+  `txd.target = tx.target` by simp[Abbr `txd`] >>
+  `call_state_rel tops runtime_bc am txd es` by
+    fs[Abbr `txd`, call_premises_dispatch_invariant] >>
+  qpat_x_assum `call_result_rel _ _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o
+     REWRITE_RULE [call_result_rel_def, LET_THM, gas_readings_rel_def]) >>
+  qabbrev_tac `gs = MAP (\slot. case slot of NONE => 0w | SOME w => w) slots` >>
+  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) slots gs` by
+    simp[Abbr `gs`, list_rel_option_fill] >>
+  `?res am' rqs obs. call_external_trace (SOME (MAP SND (call_trace es)))
+     gs am txd = (res,am',rqs,obs)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
+  drule call_external_trace_result >> strip_tac >>
+  qpat_x_assum `!gobs tail. _` (qspecl_then [`gs`, `[]`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `source_result_ok res` by
+    metis_tac[call_state_rel_no_recipient_overflow_public] >>
+  `~source_exempt tops (res,am',rqs)` by
+    (Cases_on `res` >- simp[source_exempt_def] >>
+     Cases_on `y` >>
+     gvs[source_exempt_def, unspecified_behaviour_exempt_def, source_result_ok_def] >>
+     Cases_on `e` >> gvs[source_result_ok_def]) >>
+  `?exc out lgs. frame_outcome es r es' exc out lgs` by
+    metis_tac[call_at_has_frame_outcome] >>
+  `r = INL ()` by
+    (drule_all guard_nested_frame_outcome >> Cases_on `r` >> simp[]) >>
+  simp[] >>
+  qabbrev_tac `cx = initial_evaluation_context am.sources am.layouts tx NONE` >>
+  `cx.txn.target = tx.target` by simp[Abbr `cx`, initial_evaluation_context_def] >>
+  `storage_observations_ok cx H obs` by
+    (fs[call_within_def, Abbr `cx`, Abbr `txd`] >>
+     qpat_x_assum `!gobs. storage_observations_ok _ _ _`
+       (qspec_then `gs` mp_tac) >> simp[]) >>
+  `horizon_ok H /\ storage_well_formed_on cx (initial_state am []) (FST H)` by
+    fs[storage_ok_def, Abbr `cx`] >>
+  `storage_well_formed_on cx (initial_state am' []) (FST H)` by
+    (qpat_x_assum `storage_ok H am' txd` mp_tac >> simp[storage_ok_def] >>
+     strip_tac >>
+     irule (iffLR storage_well_formed_on_target) >>
+     goal_assum $ drule_at Any >>
+     simp[Abbr `cx`, initial_evaluation_context_def]) >>
+  `storage_well_formed_on cx
+     (empty_state with <|accounts := (SND (HD es.contexts)).accounts;
+                         tStorage := (SND (HD es.contexts)).tStorage|>) (FST H)` by
+    (irule (iffRL storage_well_formed_on_backends) >>
+     qexists_tac `initial_state am []` >>
+     simp[vyperInterpreterTheory.initial_state_def]) >>
+  `storage_well_formed_on cx
+     (empty_state with <|accounts := es'.rollback.accounts;
+                         tStorage := es'.rollback.tStorage|>) (FST H)` by
+    (irule guard_terminal_backend_well_formed >>
+     conj_tac >- fs[horizon_ok_def] >>
+     qexistsl_tac [`am`, `am'`, `es`, `gs`, `obs`, `r`, `res`, `rqs`, `tops`, `txd`] >>
+     fs[horizon_ok_def, storage_observations_ok_def]) >>
+  rpt strip_tac >>
+  simp[storage_ok_def, world_after_call_def] >>
+  irule (iffRL storage_well_formed_on_target) >>
+  qexists_tac `cx` >>
+  simp[initial_evaluation_context_def] >>
+  irule (iffRL storage_well_formed_on_backends) >>
+  qexists_tac `empty_state with <|accounts := es'.rollback.accounts;
+                                  tStorage := es'.rollback.tStorage|>` >>
+  simp[vyperInterpreterTheory.initial_state_def]
+QED
+
+Triviality deployed_after_nested_call:
+  runtime_bc <> [] /\ deployed H tops runtime_bc am tx.target /\
+  call_entry_rel am tx es /\ 2 <= LENGTH es.contexts /\
+  (SND (HD es.contexts)).accounts = am.accounts /\
+  run_call es = SOME (INL (),es') /\
+  (!tx'. tx'.target = tx.target ==> storage_ok H (world_after_call am (INL () : unit + vfmExecution$exception option) es') tx') ==>
+  deployed H tops runtime_bc (world_after_call am (INL () : unit + vfmExecution$exception option) es') tx.target
+Proof
+  strip_tac >>
+  `wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
+   (?mr. (FST (HD es.contexts)).msgParams.outputTo = Memory mr) /\
+   es.rollback.accounts = accounts_after_transfer tx am.accounts` by
+    fs[call_entry_rel_def, evm_state_ok_def, world_rel_def] >>
+  `accounts_well_typed es'.rollback.accounts` by
+    metis_tac[run_call_accounts_well_typed] >>
+  `(lookup_account tx.target es.rollback.accounts).code =
+   (lookup_account tx.target am.accounts).code` by simp[accounts_after_transfer_code] >>
+  `(lookup_account tx.target es.rollback.accounts).code <> []` by
+    fs[deployed_def, installed_code_rel_def] >>
+  `(lookup_account tx.target es'.rollback.accounts).code =
+   (lookup_account tx.target es.rollback.accounts).code` by
+    (irule run_call_preserves_installed_code_at_depth >>
+     goal_assum $ drule_at Any >> simp[]) >>
+  qpat_x_assum `deployed _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [deployed_def]) >>
+  simp[deployed_def, world_after_call_def] >>
+  conj_tac >- fs[account_immutables_def] >>
+  qx_gen_tac `tx'` >> strip_tac >>
+  qpat_x_assum `!tx'. tx'.target = tx.target ==> _` drule >>
+  simp[world_after_call_def] >> strip_tac >>
+  qpat_x_assum `!tx. _ /\\ _ ==> _` drule_all >> strip_tac >>
+  fs[source_deployment_rel_def, layouts_agree_def, source_typing_ok_def,
+     machine_well_typed_def, account_immutables_def] >>
+  metis_tac[]
+QED
+
 (* TOP-LEVEL: call correctness and preservation of a surviving deployment. *)
 Theorem vyper_call_correct_deployed:
   !fin policy tops deploy_bc runtime_bc am tx es H.
@@ -707,8 +870,11 @@ Theorem vyper_call_correct_deployed:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel H tops am tx es r es') /\
-      (LENGTH es.contexts = 1 /\ ~MEM tx.target es'.rollback.toDelete ==>
-       deployed H tops runtime_bc (transaction_world am r es') tx.target)
+      (~MEM tx.target es'.rollback.toDelete /\
+       (2 <= LENGTH es.contexts ==>
+          (SND (HD es.contexts)).accounts = am.accounts /\
+          (SND (HD es.contexts)).tStorage = am.tStorage) ==>
+       deployed H tops runtime_bc (world_after_call am r es') tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
   `runtime_bc <> []` by
@@ -722,10 +888,26 @@ Proof
   drule_all e2eCorrectnessTheory.vyper_call_correct >>
   disch_then (qx_choosel_then [`r`, `es'`]
     (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
-  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >>
-  reverse conj_tac
-  >- (strip_tac >> Cases_on `r = INR NONE`
-      >- (simp[transaction_world_def] >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >> conj_tac
+  >- (qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac >>
+     asm_rewrite_tac[] >>
+     DISJ1_TAC >>
+     qpat_x_assum `frame_resource_starved _ _ _`
+       (strip_assume_tac o REWRITE_RULE [frame_resource_starved_def]) >>
+     PURE_REWRITE_TAC [frame_starved_def] >>
+     qexistsl_tac [`exc`, `out`, `lgs`] >>
+     (conj_tac >- metis_tac[call_entry_stack_check] >> asm_rewrite_tac[])) >>
+  strip_tac >>
+  `wf_state es /\ es.contexts <> []` by
+    fs[call_entry_rel_def, evm_state_ok_def] >>
+  Cases_on `LENGTH es.contexts = 1`
+  >- (`~ISL r` by
+        (Cases_on `r` >> simp[] >>
+         Cases_on `x` >> drule_all run_call_inl_length >> strip_tac >>
+         drule_all run_call_preserves_wf_state >>
+         Cases_on `es'.contexts` >> fs[wf_state_def]) >>
+      Cases_on `r = INR NONE`
+      >- (simp[world_after_call_def] >>
           qpat_x_assum `frame_resource_starved es r es' \/
              calldata_result_rel H tops am tx es r es'`
             (strip_assume_tac o REWRITE_RULE [frame_resource_starved_def]) >>
@@ -740,16 +922,24 @@ Proof
           `!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
                  storage_ok H (next_source_machine am_out es') tx'` by
             metis_tac[call_success_storage_ok] >>
-          drule_all call_preserves_deployed >> simp[])
-      >- simp[transaction_world_def]) >>
-  qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac >>
-  asm_rewrite_tac[] >>
-  DISJ1_TAC >>
-  qpat_x_assum `frame_resource_starved _ _ _`
-    (strip_assume_tac o REWRITE_RULE [frame_resource_starved_def]) >>
-  PURE_REWRITE_TAC [frame_starved_def] >>
-  qexistsl_tac [`exc`, `out`, `lgs`] >>
-  (conj_tac >- metis_tac[call_entry_stack_check] >> asm_rewrite_tac[])
+          drule_all call_preserves_deployed >> simp[]) >>
+      Cases_on `r` >> gvs[world_after_call_def] >>
+      Cases_on `y` >> gvs[world_after_call_def]) >>
+  `2 <= LENGTH es.contexts` by
+    (Cases_on `es.contexts` >> fs[] >> Cases_on `t` >> fs[]) >>
+  `(SND (HD es.contexts)).accounts = am.accounts /\
+   (SND (HD es.contexts)).tStorage = am.tStorage` by fs[] >>
+  qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac
+  >- (fs[frame_resource_starved_def] >>
+      drule_all nested_failed_call_deployed >> simp[]) >>
+  Cases_on `calldata_dispatch tops tx.calldata`
+  >- (fs[calldata_result_rel_def] >>
+      drule_all nested_failed_call_deployed >> simp[]) >>
+  rename1 `calldata_dispatch tops tx.calldata = SOME entry` >>
+  PairCases_on `entry` >> fs[calldata_result_rel_def] >>
+  drule_all nested_dispatched_storage_ok >> strip_tac >> gvs[] >>
+  irule deployed_after_nested_call >> simp[] >>
+  qexists_tac `es` >> simp[]
 QED
 
 (* TOP-LEVEL: the sufficient-gas companion for a deployed call. *)

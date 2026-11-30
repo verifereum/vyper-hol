@@ -44,7 +44,8 @@ QED
 Theorem deploy_storage_ok_domain:
   deploy_storage_ok tops am tx os gs ==>
   storage_trace_domain (deploy_evaluation_context tops am tx)
-    (initial_state am []) (deploy_storage_trace (SOME os) gs am tx tops)
+    (initial_state am [])
+    (SND (load_contract_trace (SOME os) gs am tx [(NONE, tops)] []))
 Proof
   simp[deploy_storage_ok_def, storage_trace_domain_def, valid_horizon_def,
        storage_trace_horizon_def, storage_observations_ok_def, EVERY_MEM]
@@ -452,7 +453,7 @@ Proof
     (qspecl_then [`SOME vs.vs_outcomes`, `gx`, `res`, `st`] mp_tac) >>
   impl_tac >- gvs[] >> strip_tac >>
   drule deploy_storage_ok_domain >>
-  simp[deploy_storage_trace_def] >> strip_tac >>
+  strip_tac >>
   qpat_x_assum `gas_bad_storage_at _ _ _ _ _ _`
     (qspec_then `tail` mp_tac o REWRITE_RULE [gas_bad_storage_at_def]) >>
   gvs[Abbr `gx`]

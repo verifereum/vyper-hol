@@ -999,7 +999,7 @@ Proof
         (load_contract (SOME vi.vs_outcomes) obs am tx [(NONE,tops)] [])
         (run_context vf dunit.cu_context vi)` by
     (qexists_tac `storage_trace_horizon
-       (deploy_storage_trace (SOME vi.vs_outcomes) obs am tx tops)` >>
+       (SND (load_contract_trace (SOME vi.vs_outcomes) obs am tx [(NONE, tops)] []))` >>
      conj_tac >> first_assum ACCEPT_TAC) >>
   `w2n vi.vs_initial_fmp <= w2n vi.vs_fmp` by simp[] >>
   `raw_unit_memory_ok dunit.cu_context vi /\

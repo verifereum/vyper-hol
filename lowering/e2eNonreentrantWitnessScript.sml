@@ -297,7 +297,7 @@ QED
      gen_tac >> PURE_REWRITE_TAC [dep_load_trace_eval] >> REFL_TAC)
   fun dep_within horizon = prove
     (``deploy_within ^horizon ^tops ^am_dep ^tx_dep ^es_dep``,
-     simp[deploy_within_def, deploy_storage_trace_def,
+     simp[deploy_within_def,
           dep_trace, dep_load_trace,
           storage_observations_ok_def, storage_trace_regions_def,
           storage_trace_locks_def, storage_roots_fit_def,
@@ -348,24 +348,53 @@ QED
     (LIST_CONJ (common_premises @ [optimized_getters_deploy_typing,
                                    dep_entry, dep_horizon get_horizon]))
 
-  fun check_call (horizon, tx, es, entry_facts, bound, storage, within) =
+  fun check_call (horizon, tx, es, run, entry_facts, bound, storage, within) =
     let
       val args = compiler_args @ [am_call, tx, es]
       val call_entry_premises = CONJUNCTS (CONJUNCT2
         (REWRITE_RULE [call_premises_deployed] (LIST_CONJ (entry_facts @ [storage]))))
       val handoff = deploy_handoff (horizon, tx)
       val premises = common_premises @ [handoff] @ call_entry_premises
-      val _ = MATCH_MP (SPECL (args @ [horizon]) vyper_call_correct_deployed)
+      val call_result = MATCH_MP
+        (SPECL (args @ [horizon]) vyper_call_correct_deployed)
         (LIST_CONJ (premises @ [bound, within]))
+      val post = run_post run
+      (* Project out the guard fields before evaluating. The unused fields
+         include the compiled code and the full account maps. *)
+      val call_target = REWRITE_CONV
+        [p23_call_tx_def, vyperContextTheory.call_txn_accfupds, combinTheory.K_THM]
+        ``(^tx).target``
+      val call_survives = EQT_ELIM ((REWRITE_CONV
+        [call_target, vfmContextTheory.execution_state_accessors,
+         vfmContextTheory.execution_state_accfupds,
+         vfmContextTheory.rollback_state_accessors,
+         vfmContextTheory.rollback_state_accfupds, combinTheory.K_THM] THENC EVAL)
+        ``~MEM (^tx).target (^post).rollback.toDelete``)
+      val call_depth = EQT_ELIM ((REWRITE_CONV
+        [vfmContextTheory.execution_state_accessors,
+         vfmContextTheory.execution_state_accfupds, combinTheory.K_THM,
+         listTheory.LENGTH] THENC EVAL) ``~(2 <= LENGTH (^es).contexts)``)
+      val _ = prove
+        (``deployed ^horizon ^tops ^runtime_bc
+             (next_source_machine ^am_call ^post) (^tx).target``,
+         mp_tac call_result >>
+         disch_then (qx_choosel_then [`r`, `es'`]
+           (CONJUNCTS_THEN2
+             (strip_assume_tac o PURE_REWRITE_RULE
+               [run, optionTheory.SOME_11, pairTheory.PAIR_EQ] o SYM)
+             (mp_tac o CONJUNCT2))) >>
+         ASM_SIMP_TAC bool_ss
+           [call_survives, call_depth, world_after_call_def,
+            sumTheory.sum_case_def, optionTheory.option_case_def])
       val _ = MATCH_MP
         (SPECL (args @ [horizon]) vyper_call_gas_sufficient_deployed)
         (LIST_CONJ premises)
     in
       ()
     end
-  val () = check_call (get_horizon, get_tx, get_es, get_facts, get_bound,
+  val () = check_call (get_horizon, get_tx, get_es, get_run, get_facts, get_bound,
                       get_storage, get_within)
-  val () = check_call (locked_horizon, locked_tx, locked_es, locked_facts,
+  val () = check_call (locked_horizon, locked_tx, locked_es, locked_run, locked_facts,
                       locked_bound, locked_storage, locked_within)
 
   val witnesses = [

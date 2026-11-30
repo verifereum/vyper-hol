@@ -145,8 +145,8 @@ Proof
   irule gas_readings_rel_mono >> goal_assum (drule_at Any) >>
   rw[] >> irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready_mods) >>
   rpt (conj_tac >- simp[]) >>
-  qexistsl_tac [`storage_trace_horizon (deploy_storage_trace_mods
-                   (SOME (MAP SND (call_trace es))) gs am tx mods exps)`,
+  qexistsl_tac [`storage_trace_horizon
+                   (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx mods exps))`,
                 `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
                 `r`, `rqs`] >>
   gvs[]
@@ -388,7 +388,7 @@ Resume transaction_world_storage_handoff_mods[committed_accounts]:
   namedCases_on `res` ["v", "source_exc"] >>
   gvs[call_result_rel_at_mods_def, effects_agree_def, LET_THM] >>
   Cases_on `source_exc` >>
-  gvs[exception_outcome_rel_mods_def, source_exempt_mods_def,
+  gvs[exception_outcome_rel_cases, source_exempt_mods_def,
       frameOutcomeTheory.frame_outcome_def, AllCaseEqs()]
 QED
 

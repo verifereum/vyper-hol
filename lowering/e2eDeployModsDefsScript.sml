@@ -62,22 +62,10 @@ Proof
   metis_tac[check_contract_single_module_exports_ok]
 QED
 
-Definition deploy_storage_trace_mods_def:
-  deploy_storage_trace_mods orc gobs am tx mods exps =
-    SND (load_contract_trace orc gobs am tx mods exps)
-End
-
-Theorem deploy_storage_trace_mods_singleton:
-  deploy_storage_trace_mods orc gobs am tx [(NONE, tops)] [] =
-  deploy_storage_trace orc gobs am tx tops
-Proof
-  simp[deploy_storage_trace_mods_def, deploy_storage_trace_def]
-QED
-
 Definition deploy_storage_ok_mods_def:
   deploy_storage_ok_mods mods exps am tx os gs <=>
     let cx = deploy_evaluation_context_mods mods am tx in
-    let obs = deploy_storage_trace_mods (SOME os) gs am tx mods exps in
+    let obs = SND (load_contract_trace (SOME os) gs am tx mods exps) in
     let (regions, locks) = storage_trace_horizon obs in
       storage_roots_fit obs /\ regions_consistent regions /\
       storage_locks_separated regions locks /\
@@ -90,7 +78,7 @@ Theorem deploy_storage_ok_mods_singleton:
   deploy_storage_ok tops am tx os gs
 Proof
   simp[deploy_storage_ok_mods_def, deploy_storage_ok_def,
-       deploy_evaluation_context_mods_singleton, deploy_storage_trace_mods_singleton]
+       deploy_evaluation_context_mods_singleton]
 QED
 
 Definition deploy_state_rel_mods_def:
@@ -142,21 +130,18 @@ Definition deploy_result_rel_mods_def:
           MEM tx.target es'.rollback.toDelete /\
           effects_agree H tx (am', rqs) es es'
         else
-          ?section.
-            immutables_section_rel_mods mods (account_immutables am' tx.target)
-              section /\
-            frame_outcome es r es' NONE (runtime_bc ++ section) am'.logs /\
-            (lookup_account tx.target es'.rollback.accounts).code =
-              runtime_bc ++ section /\
-            accounts_agree H tx.target am'.accounts
-              (process_deletions es'.rollback.toDelete
-                 (update_account tx.target
-                    (lookup_account tx.target es'.rollback.accounts with
-                       code := (lookup_account tx.target am'.accounts).code)
-                    es'.rollback.accounts)) /\
-            transient_agree H tx.target am'.tStorage es'.rollback.tStorage /\
-            LIST_REL (request_agree H tx.target) rqs (call_requests es)
-    | INR exc => exception_outcome_rel_mods mods exc es r es'
+          let code = (lookup_account tx.target es'.rollback.accounts).code in
+          installed_code_rel_mods mods runtime_bc (account_immutables am' tx.target) code /\
+          frame_outcome es r es' NONE code am'.logs /\
+          accounts_agree H tx.target am'.accounts
+            (process_deletions es'.rollback.toDelete
+               (update_account tx.target
+                  (lookup_account tx.target es'.rollback.accounts with
+                     code := (lookup_account tx.target am'.accounts).code)
+                  es'.rollback.accounts)) /\
+          transient_agree H tx.target am'.tStorage es'.rollback.tStorage /\
+          LIST_REL (request_agree H tx.target) rqs (call_requests es)
+    | INR exc => exception_outcome_rel exc es r es'
 End
 
 Theorem deploy_result_rel_mods_singleton:
@@ -164,8 +149,7 @@ Theorem deploy_result_rel_mods_singleton:
   deploy_result_rel H tops runtime_bc tx es r es' src
 Proof
   simp[deploy_result_rel_mods_def, deploy_result_rel_def,
-       immutables_section_rel_mods_singleton, exception_outcome_rel_mods_singleton] >>
-  BasicProvers.EVERY_CASE_TAC >> simp[]
+       installed_code_rel_mods_singleton]
 QED
 
 Definition deploy_call_result_rel_mods_def:
@@ -174,7 +158,8 @@ Definition deploy_call_result_rel_mods_def:
     gas_readings_rel (gas_readings es)
       (\gs. deploy_storage_ok_mods mods exps am tx os gs ==>
             deploy_result_rel_mods
-              (storage_trace_horizon (deploy_storage_trace_mods (SOME os) gs am tx mods exps))
+              (storage_trace_horizon
+                 (SND (load_contract_trace (SOME os) gs am tx mods exps)))
               mods runtime_bc tx es r es'
               (load_contract (SOME os) gs am tx mods exps))
 End
@@ -184,8 +169,7 @@ Theorem deploy_call_result_rel_mods_singleton:
   deploy_call_result_rel tops runtime_bc am tx es r es'
 Proof
   simp[deploy_call_result_rel_mods_def, deploy_call_result_rel_def,
-       deploy_storage_ok_mods_singleton, deploy_result_rel_mods_singleton,
-       deploy_storage_trace_mods_singleton]
+       deploy_storage_ok_mods_singleton, deploy_result_rel_mods_singleton]
 QED
 
 Definition deploy_source_exempt_mods_def:
@@ -247,15 +231,15 @@ QED
 (* One storage horizon covers every filling of the constructor readings. *)
 Definition deploy_within_mods_def:
   deploy_within_mods H mods exps am tx es <=>
-    let cx = deploy_evaluation_context_mods mods am tx in
+    let cx = initial_evaluation_context am.sources am.layouts tx NONE in
     !gs. storage_observations_ok cx H
-      (deploy_storage_trace_mods (SOME (MAP SND (call_trace es))) gs am tx mods exps)
+      (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+              mods exps))
 End
 
 Theorem deploy_within_mods_singleton:
   deploy_within_mods H [(NONE, tops)] [] am tx es <=>
   e2eDeployEntry$deploy_within H tops am tx es
 Proof
-  simp[deploy_within_mods_def, e2eDeployEntryTheory.deploy_within_def,
-       deploy_evaluation_context_mods_singleton, deploy_storage_trace_mods_singleton]
+  simp[deploy_within_mods_def, e2eDeployEntryTheory.deploy_within_def]
 QED

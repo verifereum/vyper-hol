@@ -256,8 +256,8 @@ Proof
   irule gas_readings_rel_mono >> goal_assum (drule_at Any) >>
   rw[] >> irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready) >>
   rpt (conj_tac >- simp[]) >>
-  qexistsl_tac [`storage_trace_horizon (deploy_storage_trace
-                   (SOME (MAP SND (call_trace es))) gs am tx tops)`,
+  qexistsl_tac [`storage_trace_horizon
+                   (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx [(NONE, tops)] []))`,
                 `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
                 `r`, `rqs`] >>
   gvs[]

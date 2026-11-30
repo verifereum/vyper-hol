@@ -4,6 +4,7 @@ Ancestors
   e2eDefs e2eDeployDefs e2eCorrectness e2eLifecycle
   callTrace vyperStorageFootprint frameGas vfmState vfmExecutionProp
   vfmCalldataBound vfmReturndataBound
+  vyperCallFiniteStorageSupport vyperInterpreter vyperContext
 
 (* The target has no source installation and starts with empty persistent and
    transient storage.  The creation account fact itself is part of
@@ -81,10 +82,25 @@ QED
    horizon.  The starting storage is supplied separately by the headline. *)
 Definition deploy_within_def:
   deploy_within H tops am tx es <=>
-    let cx = deploy_evaluation_context tops am tx in
+    let cx = initial_evaluation_context am.sources am.layouts tx NONE in
     !gs. storage_observations_ok cx H
-      (deploy_storage_trace (SOME (MAP SND (call_trace es))) gs am tx tops)
+      (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+              [(NONE, tops)] []))
 End
+
+Theorem deploy_within_deploy_context:
+  deploy_within H tops am tx es <=>
+  !gs. storage_observations_ok (deploy_evaluation_context tops am tx) H
+    (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+           [(NONE, tops)] []))
+Proof
+  `!obs. storage_observations_ok (deploy_evaluation_context tops am tx) H obs <=>
+         storage_observations_ok
+           (initial_evaluation_context am.sources am.layouts tx NONE) H obs` by
+    (gen_tac >> irule storage_observations_ok_target >>
+     simp[deploy_evaluation_context_def, initial_evaluation_context_def]) >>
+  simp[deploy_within_def]
+QED
 
 Theorem deploy_storage_ok_from_within:
   horizon_ok H /\
@@ -95,26 +111,26 @@ Theorem deploy_storage_ok_from_within:
 Proof
   simp[horizon_ok_def] >> strip_tac >> qx_gen_tac `gs` >>
   rw[deploy_storage_ok_def] >>
-  simp[deploy_within_def, storage_trace_horizon_def, LET_THM] >>
+  simp[deploy_within_deploy_context, storage_trace_horizon_def, LET_THM] >>
   conj_tac
   >- (qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
-      simp[deploy_within_def, storage_observations_ok_def, storage_trace_horizon_def,
+      simp[deploy_within_deploy_context, storage_observations_ok_def, storage_trace_horizon_def,
            storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
       metis_tac[]) >>
   conj_tac
   >- (qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
-      simp[deploy_within_def, storage_observations_ok_def, storage_trace_horizon_def,
+      simp[deploy_within_deploy_context, storage_observations_ok_def, storage_trace_horizon_def,
            storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
       metis_tac[regions_consistent_def]) >>
   conj_tac
   >- (qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
-      simp[deploy_within_def, storage_observations_ok_def, storage_trace_horizon_def,
+      simp[deploy_within_deploy_context, storage_observations_ok_def, storage_trace_horizon_def,
            storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
       metis_tac[storage_locks_separated_def]) >>
   conj_tac
   >- (irule deploy_empty_storage_well_formed_on >> simp[]) >>
   qpat_x_assum `deploy_within _ _ _ _ _` mp_tac >>
-  simp[deploy_within_def, storage_observations_ok_def,
+  simp[deploy_within_deploy_context, storage_observations_ok_def,
        storage_trace_backends_well_formed_def, storage_well_formed_on_def,
        storage_trace_regions_def, listTheory.EVERY_MEM,
        storage_trace_horizon_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>

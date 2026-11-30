@@ -193,9 +193,10 @@ Proof
           >- (disj1_tac >> irule creation_resource_starved_single_transfer >>
               metis_tac[]) >>
           disj2_tac >> simp[deploy_result_rel_def] >>
-          qexists_tac `section` >>
           gvs[lookup_account_def, update_account_def,
               combinTheory.APPLY_UPDATE_THM] >>
+          conj_tac
+          >- (rw[installed_code_rel_def] >> qexists_tac `section` >> simp[]) >>
           irule frame_outcome_single_transfer_none >> metis_tac[]) >>
       Cases_on `y` >>
       gvs[deploy_venom_result_rel_def, deploy_result_rel_def,
