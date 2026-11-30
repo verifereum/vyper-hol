@@ -39,6 +39,220 @@ Ancestors
   bodyCopyReadPhysicalTypeMods[qualified]
   exprSimAbiEncodePlanTranslation abiTypeBoundProps externalReturnWindowResources
 
+Theorem return_valued_frag_full_mods_valued_midpoint_lifted[local]:
+  (ce.ce_is_external) ⇒
+  (¬ce.ce_is_ctor) ⇒
+  (ce.ce_return_pc = NONE) ⇒
+  (ce.ce_nonreentrant = (nr,nkey,ut,mut = View)) ⇒
+  (ce.ce_type_env = get_tenv cx) ⇒
+  (type_env_all_modules ce.ce_modules = get_tenv cx) ⇒
+  (ce.ce_ret_enc_info = (update_cenv_ret_abi ce ret).ce_ret_enc_info) ⇒
+  (ce.ce_max_return_size = (update_cenv_ret_abi ce ret).ce_max_return_size) ⇒
+  (assignable_type (get_tenv cx) ret) ⇒
+  (ce.ce_raw_return ⇒
+       (∃n. ret = BaseT (BytesT (Dynamic n))) ∧
+       type_memory_bytes ce ret < 2 ** 64) ⇒
+  (nr ⇒ (is_view_mut mut ⇔ mut = View)) ⇒
+  (nr ∧ mut ≠ View ⇒
+       ut ∧ ¬cx.txn.is_static ∧ cx.nonreentrant_slot = SOME nkey ∧
+       nkey < dimword (:256)) ⇒
+  (expr_sim_inv_mods ce.ce_modules ce cx env es) ⇒
+  (stmt_exprs_ok ce (Return (SOME e))) ⇒
+  (IS_SOME (type_stmt env ret (Return (SOME e)))) ⇒
+  (call_evaluation_safe cx (int_calls_expr e)) ⇒
+  (∀H v us ss.
+         (if ce.ce_raw_return then raw_return_bytes v = SOME ss.vs_returndata
+          else return_bytes_mods ce.ce_modules ret v ss.vs_returndata) ∧
+         accounts_agree H cx.txn.target
+           (finalize_pending_deletions
+              (abstract_machine_from_state cx.sources caller_exports cx.layouts
+                 us)).accounts
+           (process_deletions ss.vs_pending_deletions ss.vs_accounts) ∧
+         transient_agree H cx.txn.target us.tStorage ss.vs_transient ∧
+         us.logs = ss.vs_logs ∧
+         LIST_REL (request_agree H cx.txn.target) us.requests ss.vs_requests ⇒
+         ReturnR H v us ss) ⇒
+  (stmt_env ce lctx ret (Return (SOME e)) sa = (cenv',sb)) ⇒
+  (stmt_env (gas_shadow_env T ce) lctx ret
+         (Return (SOME (gas_shadow_expr e))) shadow_sa =
+       (gas_shadow_env T cenv',shadow_sb)) ⇒
+  (gas_shadow_state sa shadow_sa) ⇒
+  (gas_shadow_state sb shadow_sb) ⇒
+  (gas_shadow_context ctx shadow_ctx) ⇒
+  (ctx_inst_ids_distinct ctx) ⇒
+  (gas_shadow_function func shadow_func) ⇒
+  (MEM func ctx.ctx_functions) ⇒
+  (MEM shadow_func shadow_ctx.ctx_functions) ⇒
+  (fn_has_code sa sb func) ⇒
+  (fn_has_code shadow_sa shadow_sb shadow_func) ⇒
+  (∀H. dead_lo_ok_mods H (DF H) lo ce cx) ⇒
+  (fn_inst_ids_distinct func) ⇒
+  (local_ptrs_reserved ce sa) ⇒
+  (ret_pc_ok ce sa s0) ⇒
+  (∀x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ⇒ not_fresh_at sa x) ⇒
+  (¬block_is_terminated sa) ⇒
+  (gas_admissible (eval_stmt cx (Return (SOME e))) (stmt_res_ok lctx) es) ⇒
+  (return_buf_frame d ce sa s0) ⇒
+  (return_buf_sep d ce es s0) ⇒
+  (alloca_history func s0) ⇒
+  (ctx_has_dalloca ctx ⇒ allocas_below_fmp s0) ⇒
+  (∀fn inst s.
+         frag_reachable ctx func s0 fn inst s ⇒ dalloca_fmp_headroom inst s) ⇒
+  (∀H. valid_horizon cx st0 H es.storage_trace ⇒
+           stmt_state_rel H ctx func ce cx es s0 ∧
+           immutable_frame_mods func ce cx es s0 ∧
+           storage_well_formed_on cx es (FST H) ∧
+           ghost_inv_at_mods (DF H) lo d ce cx es G0 tn0 s0) ⇒
+  (¬s0.vs_halted) ⇒
+  (s0.vs_current_bb = sa.cs_current_bb) ⇒
+  (s0.vs_inst_idx = LENGTH sa.cs_current_insts) ⇒
+  (lo = 0) ⇒
+  (∀H. dead_lo_ok H (DF H) lo ce cx) ⇒
+  (lower_value compile_expr ce ret e sa = (op,sm)) ⇒
+  (lower_value compile_expr (gas_shadow_env T ce) ret (gas_shadow_expr e)
+         shadow_sa = (op,shadow_sm)) ⇒
+  (gas_shadow_state sm shadow_sm) ⇒
+  (cs_extends sm sb) ⇒
+  (cs_extends shadow_sm shadow_sb) ⇒
+  (cs_extends sa sm) ⇒
+  (cs_extends shadow_sa shadow_sm) ⇒
+  (fn_has_code sa sm func) ⇒
+  (fn_has_code shadow_sa shadow_sm shadow_func) ⇒
+  (gas_admissible (monad_bind (eval_expr cx e) (read_result cx))
+         expr_res_ok es) ⇒
+  (∀x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ⇒ not_fresh_at sa x) ⇒
+  (expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx
+         ret e es) ⇒
+  (gas_outcome_full_mods
+         (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) ce.ce_modules cx
+         st0 (monad_bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+         (λH res ee G tn t.
+            ∃v. res = INL v ∧
+                expr_post_mods H ctx func ce cx e es sa sm s0 ee v op t ∧
+                expr_store_bound cx (post_value_type ce e) v op t ∧
+                t.vs_current_bb = sm.cs_current_bb ∧
+                t.vs_inst_idx = LENGTH sm.cs_current_insts ∧
+                alloca_history func t ∧
+                (ctx_has_dalloca ctx ⇒ allocas_below_fmp t) ∧
+                s0.vs_alloca_next ≤ t.vs_alloca_next ∧
+                ghost_inv_at_mods (DF H) lo d ce cx ee G tn t ∧
+                ptr_val_ok cx (post_value_type ce e) v op G tn t ∧
+                (¬is_word_type (post_value_type ce e) ⇒ ptr_buf_ok ce e op G t) ∧
+                ghost_kept_at lo ce es sa G0 tn0 s0 G tn)
+         (λH res ee gt r.
+            expr_exit res r ∧ halt_exit H cx ee res r ∧
+            (ctx_has_dalloca ctx ⇒ ∀s. r = Halt s ⇒ allocas_below_fmp s))) ⇒
+  (∀marks res mid G1 tn1 t.
+         (∀tail.
+            monad_bind (eval_expr cx e) (read_result cx)
+              (es with gas_obs := gas_explicit marks s0.vs_gas_readings ⧺ tail) =
+            (res,mid with gas_obs := tail)) ∧
+         storage_trace_domain cx st0 mid.storage_trace ∧
+         (∀H. valid_horizon cx st0 H mid.storage_trace ⇒
+              (λH res mid G1 tn1 t.
+                 ∃v. res = INL v ∧
+                     expr_post H ctx func ce cx e es sa sm s0 mid v op t ∧
+                     expr_store_bound cx (post_value_type ce e) v op t ∧
+                     s0.vs_alloca_next ≤ t.vs_alloca_next ∧
+                     ghost_inv_at (DF H) lo d ce cx mid G1 tn1 t ∧
+                     ptr_val_ok cx (post_value_type ce e) v op G1 tn1 t ∧
+                     (¬is_word_type (post_value_type ce e) ⇒
+                      ptr_buf_ok ce e op G1 t) ∧ alloca_history func t ∧
+                     t.vs_current_bb = sm.cs_current_bb ∧
+                     t.vs_inst_idx = LENGTH sm.cs_current_insts ∧ ¬t.vs_halted)
+                H res mid G1 tn1 t) ∧
+         (∀H. valid_horizon cx st0 H mid.storage_trace ⇒
+              gas_origin_ptr_path
+                (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+                (s0,G0,tn0) marks (OK t,G1,tn1)) ⇒
+         (∃v. res = INL v ∧
+              gas_outcome_full_mods
+                (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+                ce.ce_modules cx st0 ((λv. raise (ReturnException v)) v)
+                (mid,t,G1,tn1)
+                (λH res ee G tn t.
+                   ∃cenv''.
+                     stmt_lands lctx sb res t ∧ ¬t.vs_halted ∧
+                     (res = INL () ⇒ ¬block_is_terminated sb ∧ cenv'' = cenv') ∧
+                     cenv_top_ext ce cenv'' ee.scopes ∧
+                     stmt_state_rel H ctx func cenv'' cx ee t ∧
+                     immutable_frame_mods func cenv'' cx ee t ∧
+                     storage_well_formed_on cx ee (FST H) ∧
+                     return_buf_frame d cenv'' sb t ∧ alloca_history func t ∧
+                     return_buf_sep d cenv'' ee t ∧
+                     (ctx_has_dalloca ctx ⇒ allocas_below_fmp t) ∧
+                     s0.vs_alloca_next ≤ t.vs_alloca_next ∧
+                     ghost_inv_at_mods (DF H) lo d cenv'' cx ee G tn t ∧
+                     (∀x w.
+                        not_fresh_at sa x ∧ lookup_var x s0 = SOME w ⇒
+                        lookup_var x t = SOME w) ∧
+                     (∀aid b.
+                        FLOOKUP s0.vs_allocas aid = SOME b ⇒
+                        FLOOKUP t.vs_allocas aid = SOME b) ∧
+                     (∀x. not_fresh_at sa x ⇒
+                          FLOOKUP G x = FLOOKUP G0 x ∧
+                          op_taint tn (Var x) = op_taint tn0 (Var x)) ∧
+                     alloca_frame ce es sa s0 cenv'' ee t ∧
+                     ∀aid off sz i.
+                       FLOOKUP s0.vs_allocas aid = SOME (off,sz) ∧
+                       aid < sa.cs_next_id ∧
+                       (∀n b sz'.
+                          local_region ce es.scopes s0 n b sz' ⇒
+                          off + sz ≤ b ∨ b + sz' ≤ off) ∧ off ≤ i ∧
+                       i < off + sz ∧ i ∈ tn.t_mem ⇒
+                       i ∈ tn0.t_mem)
+                (λH res ee gt r.
+                   (∀tail.
+                      stmt_exit_ptr
+                        (λv ee gt r.
+                           ∃tv v' us ss.
+                             evaluate_type (get_tenv cx) ret = SOME tv ∧
+                             safe_cast tv v = SOME v' ∧
+                             unlock_if_nr cx nr (is_view_mut mut) ee =
+                             (INL (),us) ∧ r = Halt ss ∧ ReturnR H v' us ss)
+                        (ee with gas_obs := tail) res gt r) ∧
+                   halt_exit H cx ee res r ∧
+                   (ctx_has_dalloca ctx ⇒
+                    ∀s. r = Halt s ∨ (∃ir. r = IntRet ir s) ⇒
+                        allocas_below_fmp s))) ∨
+         ∃exc.
+           res = INR exc ∧
+           ∀H. valid_horizon cx st0 H mid.storage_trace ⇒
+               (λH res ee G tn t.
+                  ∃cenv''.
+                    stmt_lands lctx sb res t ∧ ¬t.vs_halted ∧
+                    (res = INL () ⇒ ¬block_is_terminated sb ∧ cenv'' = cenv') ∧
+                    cenv_top_ext ce cenv'' ee.scopes ∧
+                    stmt_state_rel H ctx func cenv'' cx ee t ∧
+                    immutable_frame_mods func cenv'' cx ee t ∧
+                    storage_well_formed_on cx ee (FST H) ∧
+                    return_buf_frame d cenv'' sb t ∧ alloca_history func t ∧
+                    return_buf_sep d cenv'' ee t ∧
+                    (ctx_has_dalloca ctx ⇒ allocas_below_fmp t) ∧
+                    s0.vs_alloca_next ≤ t.vs_alloca_next ∧
+                    ghost_inv_at_mods (DF H) lo d cenv'' cx ee G tn t ∧
+                    (∀x w.
+                       not_fresh_at sa x ∧ lookup_var x s0 = SOME w ⇒
+                       lookup_var x t = SOME w) ∧
+                    (∀aid b.
+                       FLOOKUP s0.vs_allocas aid = SOME b ⇒
+                       FLOOKUP t.vs_allocas aid = SOME b) ∧
+                    (∀x. not_fresh_at sa x ⇒
+                         FLOOKUP G x = FLOOKUP G0 x ∧
+                         op_taint tn (Var x) = op_taint tn0 (Var x)) ∧
+                    alloca_frame ce es sa s0 cenv'' ee t ∧
+                    ∀aid off sz i.
+                      FLOOKUP s0.vs_allocas aid = SOME (off,sz) ∧
+                      aid < sa.cs_next_id ∧
+                      (∀n b sz'.
+                         local_region ce es.scopes s0 n b sz' ⇒
+                         off + sz ≤ b ∨ b + sz' ≤ off) ∧ off ≤ i ∧
+                      i < off + sz ∧ i ∈ tn.t_mem ⇒
+                      i ∈ tn0.t_mem) H (INR exc) mid G1 tn1 t)
+Proof
+  cheat
+QED
+
 Theorem return_valued_frag_full_mods:
   ce.ce_is_external /\ ~ce.ce_is_ctor /\ ce.ce_return_pc = NONE /\
   ce.ce_nonreentrant = (nr,nkey,ut,mut = View) /\
@@ -275,7 +489,7 @@ QED
   suspend "valued_buffered_return"
 *)
 Resume return_valued_frag_full_mods[valued_midpoint]:
-  cheat
+  (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC return_valued_frag_full_mods_valued_midpoint_lifted)
 QED
 
 Resume return_valued_frag_full_mods[valued_raw_return]:
