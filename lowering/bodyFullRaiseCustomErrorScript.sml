@@ -331,7 +331,10 @@ Resume compile_raise_custom_frag_full[payload]:
     custom_error_encode_payload) >>
   impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     fs[Abbr `selector`, Abbr `n`, Abbr `abi`, Abbr `tys`]) >>
+     TRY (first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
+     TRY (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
+       qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+     decide_tac) >>
   disch_then (qx_choosel_then [`root`,`w`,`bytes`,`q`,`Gq`,`tq`] strip_assume_tac) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   `ptr_covers Gq tq root q (LENGTH bytes + 32)` by
