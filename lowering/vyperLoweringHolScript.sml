@@ -16,6 +16,7 @@ Ancestors
   e2eModsLifecycle
   e2eCodeFrame ownSymSrcUnit
   runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements
+  e2eTransactionBoundary
   (* definitions *)
   moduleLowering compileUnit
   (* property statements and proofs *)
