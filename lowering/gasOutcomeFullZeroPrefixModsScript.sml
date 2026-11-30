@@ -4,7 +4,7 @@ Ancestors
   gasOutcomeFullMods gasExemptCertMods gasSummary fragGasMode fragGasOrigin
   fragGasOriginPtr fragGasPathMem gasStorage vyperState vyperInterpreter
 
-Theorem gas_exempt_cert_zero_prefix_mem_mods[local]:
+Theorem gas_exempt_cert_zero_prefix_mem_mods:
   gas_path_mem ctx func s0 0 (OK s1) /\
   gas_exempt_cert_mods T mods (ctx,func) source (es,s1) marks (err,ee)
     (leaf,terminal) ==>

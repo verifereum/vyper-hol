@@ -17,8 +17,10 @@ or disjoint within each storage kind. The starting storage decodes on those
 regions. The transient regions are disjoint from the transient lock slots.
 The theorem gives back `deployed H` in `world_after_call`, the world the caller
 or the next transaction continues in, when the target is absent from the
-deletion queue and, for a nested frame, the caller's saved snapshot holds the
-starting accounts and transient storage.
+deletion queue and `frame_entered_at am es` holds. For a nested frame,
+`frame_entered_at` means the caller's saved snapshot holds the starting
+accounts and transient storage. It holds for a root frame without a snapshot
+condition.
 
 ## call_tx_well_typed
 

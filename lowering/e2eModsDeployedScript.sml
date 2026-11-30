@@ -233,10 +233,7 @@ Theorem vyper_call_correct_deployed_mods:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel_mods H mods exps am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\
-       (2 <= LENGTH es.contexts ==>
-          (SND (HD es.contexts)).accounts = am.accounts /\
-          (SND (HD es.contexts)).tStorage = am.tStorage) ==>
+      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
        deployed_mods H mods exps runtime_bc (world_after_call am r es') tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -250,7 +247,7 @@ Proof
   qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >> conj_tac
   >- (qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac >>
       simp[] >> drule_all call_entry_resource_starved >> simp[]) >>
-  strip_tac >>
+  PURE_REWRITE_TAC [frame_entered_at_def] >> strip_tac >>
   `storage_ok H (world_after_call am r es') tx` by
     (qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac
      >- (fs[frame_resource_starved_def] >> drule_all failed_call_world_storage_ok >> simp[]) >>

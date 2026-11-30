@@ -1116,10 +1116,7 @@ Theorem target_subscript_typed_base_not_label:
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) ==>
   !l. FST rb <> Label l
 Proof
-  strip_tac >> drule_at_then (Pat `compile_get_target_ptr _ _ _ _ = _`) irule
-    target_subscript_base_not_label >>
-  rpt strip_tac >> gvs[type_place_target_NameTarget, AllCaseEqs()] >>
-  fs[expr_sim_inv_def]
+  suspend "singleton"
 QED
 
 Theorem target_subscript_typed_base_not_label_mods:
@@ -1133,6 +1130,12 @@ Proof
   rpt strip_tac >> gvs[type_place_target_NameTarget, AllCaseEqs()] >>
   fs[expr_sim_inv_mods_def]
 QED
+
+Resume target_subscript_typed_base_not_label[singleton]:
+  simp[expr_sim_inv_split_def] >> strip_tac >>
+  drule_all_then ACCEPT_TAC target_subscript_typed_base_not_label_mods
+QED
+Finalise target_subscript_typed_base_not_label
 
 Theorem target_subscript_index_source_diagnostic:
   expr_body_pre cenv cx env e s /\

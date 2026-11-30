@@ -1,6 +1,6 @@
 (* A saved head is transported across the actual successful suffix. *)
 Theory createCtorSavedCons
-Ancestors
+Ancestors exprSimHypsDefs[qualified,ignore_grammar]
   bodyFullExtCallPosList bodyFullExtCallPosTransport bodyFullExtCallPosAggregate
   bodyInvCodeProps targetPureWalkSource vyperMachineFrame exprSimWordArgs
   allocaSiteResource freshWrites vyperStorageFootprint vyperStorageTrace
@@ -9,8 +9,27 @@ Ancestors
   exprLowering venomState loweringStateRelDefs context bodyFullExtCallSavedOperand
   ptrDiscipline exprSimUnwrap
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem ctor_saved_rows_cons:
+  body_inv tops ctx cenv cx /\ expr_body_pre cenv cx env e es /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv cut /\
+  ci_mono sa cut /\ ci_mono cut sb /\ u.vs_labels = t.vs_labels /\
+  (!K. dead_lo_ok K (DF K) lo cenv cx) /\
+  EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal))
+    (int_calls_exprs xs) /\
+  eval_exprs cx xs (mid with gas_obs := obs) = (INL vs,ee with gas_obs := out) /\
+  (!K. valid_horizon cx st0 K es.storage_trace ==>
+       stmt_state_rel K ctx func cenv cx es s0) /\
+  (!K. valid_horizon cx st0 K mid.storage_trace ==>
+       valid_horizon cx st0 K es.storage_trace) /\
+  (!K. valid_horizon cx st0 K mid.storage_trace ==>
+       extcall_positional_post T DF lo d ctx func cenv cx env
+         xs [e] [sv] sa cut es s0 G0 tn0 K (INL [v]) mid G1 tn1 t) /\
+  (!K. valid_horizon cx st0 K ee.storage_trace ==>
+       extcall_positional_post T DF lo d ctx func cenv cx env
+         [] xs svs cut sb mid t G1 tn1 K (INL vs) ee G2 tn2 u) /\
+  valid_horizon cx st0 H ee.storage_trace ==>
+  extcall_positional_post T DF lo d ctx func cenv cx env
+    [] (e::xs) (sv::svs) sa sb es s0 G0 tn0 H (INL (v::vs)) ee G2 tn2 u
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 H mid.storage_trace` by
@@ -88,34 +107,10 @@ Proof
   >- suspend "vars"
   >> metis_tac[]
 QED
-*)
-Theorem ctor_saved_rows_cons:
-  body_inv tops ctx cenv cx /\ expr_body_pre cenv cx env e es /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv cut /\
-  ci_mono sa cut /\ ci_mono cut sb /\ u.vs_labels = t.vs_labels /\
-  (!K. dead_lo_ok K (DF K) lo cenv cx) /\
-  EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal))
-    (int_calls_exprs xs) /\
-  eval_exprs cx xs (mid with gas_obs := obs) = (INL vs,ee with gas_obs := out) /\
-  (!K. valid_horizon cx st0 K es.storage_trace ==>
-       stmt_state_rel K ctx func cenv cx es s0) /\
-  (!K. valid_horizon cx st0 K mid.storage_trace ==>
-       valid_horizon cx st0 K es.storage_trace) /\
-  (!K. valid_horizon cx st0 K mid.storage_trace ==>
-       extcall_positional_post T DF lo d ctx func cenv cx env
-         xs [e] [sv] sa cut es s0 G0 tn0 K (INL [v]) mid G1 tn1 t) /\
-  (!K. valid_horizon cx st0 K ee.storage_trace ==>
-       extcall_positional_post T DF lo d ctx func cenv cx env
-         [] xs svs cut sb mid t G1 tn1 K (INL vs) ee G2 tn2 u) /\
-  valid_horizon cx st0 H ee.storage_trace ==>
-  extcall_positional_post T DF lo d ctx func cenv cx env
-    [] (e::xs) (sv::svs) sa sb es s0 G0 tn0 H (INL (v::vs)) ee G2 tn2 u
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[head]:
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env e es` by
+    (fs[exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
   `vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) =
       lowered_value_type cenv e` by drule_all_then ACCEPT_TAC extcall_operand_snapshot_type >>
   `si.cs_next_var <= ss.cs_next_var /\ si.cs_next_id <= sm.cs_next_id` by
@@ -137,23 +132,26 @@ Resume ctor_saved_rows_cons[head]:
      (rpt conj_tac
       >- (qpat_assum `wb_frame cenv mid ee cut t u`
             (strip_assume_tac o REWRITE_RULE [wb_frame_def]) >>
-          rewrite_tac[wb_frame_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+          rewrite_tac[wb_frame_def] >> rpt conj_tac
           >- (rpt strip_tac >> rename1 `lookup_var x u = SOME w` >>
-              `not_fresh_at cut x` by simp[] >> simp[]) >>
-          qx_genl_tac [`aid`,`off`,`sz`] >> strip_tac >>
-          `aid < cut.cs_next_id` by decide_tac >>
-          qpat_assum `!aid off sz. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
-            (qspecl_then [`aid`,`off`,`sz`] mp_tac) >>
-          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[])
+              `not_fresh_at cut x` by simp[] >> simp[])
+          >- first_assum ACCEPT_TAC
+          >- (qx_genl_tac [`aid`,`off`,`sz`] >> strip_tac >>
+              `aid < cut.cs_next_id` by decide_tac >>
+              qpat_assum `!aid off sz. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
+                (qspecl_then [`aid`,`off`,`sz`] mp_tac) >>
+              (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+          first_assum ACCEPT_TAC)
       >- (qpat_assum `ghost_kept_at lo cenv mid cut G1 tn1 t G2 tn2`
             (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
-          rewrite_tac[ghost_kept_at_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-          >- (qx_gen_tac `x` >> strip_tac >> `not_fresh_at cut x` by simp[] >> simp[]) >>
-          qx_genl_tac [`aid`,`off`,`sz`,`i`] >> strip_tac >>
-          `aid < cut.cs_next_id` by decide_tac >>
-          qpat_assum `!aid off sz i. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
-            (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
-          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+          rewrite_tac[ghost_kept_at_def] >> rpt conj_tac
+          >- (qx_gen_tac `x` >> strip_tac >> `not_fresh_at cut x` by simp[] >> simp[])
+          >- (qx_genl_tac [`aid`,`off`,`sz`,`i`] >> strip_tac >>
+              `aid < cut.cs_next_id` by decide_tac >>
+              qpat_assum `!aid off sz i. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
+                (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
+              (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+          first_assum ACCEPT_TAC) >>
       rpt strip_tac >> rename1 `lookup_var x u = SOME w` >>
       `not_fresh_at cut x` by simp[] >> simp[]) >>
   namedCases_on `sv` ["tag op", "tag p"]
@@ -172,11 +170,9 @@ Resume ctor_saved_rows_cons[head]:
   >> `p.ptr_location = LocCalldata` by (Cases_on `p.ptr_location` >> fs[] >> metis_tac[slot_loc_def]) >>
   fs[vv_holds_def]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[stack]:
   simp[vv_location_def, vv_storage_live_def] >>
-  irule extcall_request_saved_stack_endpoint >>
+  irule (Q.INST [`mods` |-> `cenv.ce_modules`] extcall_request_saved_stack_endpoint) >>
   simp[] >> qexistsl_tac [`G1`,`func`,`lo`,`mid`,`ss`,`t`,`tn1`] >>
   fs[vv_operand_def, ci_mono_refl] >> conj_tac
   >- (qexists_tac `raw` >> simp[]) >>
@@ -184,8 +180,6 @@ Resume ctor_saved_rows_cons[stack]:
   `~copy` by (Cases_on `copy` >> fs[vv_location_def]) >>
   disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[copy]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
   qpat_assum `_ ==> ?x w tv. vv_location (LocatedValue _ p) = SOME LocMemory /\ _`
@@ -225,19 +219,15 @@ Resume ctor_saved_rows_cons[copy]:
      fs[vv_operand_def, regions_disjoint_def] >> metis_tac[]) >>
   simp[] >> qexists_tac `Value v` >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[retain_memory]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
   simp[vv_location_def, vv_storage_live_def] >>
-  irule extcall_request_saved_memory_endpoint >>
+  irule (Q.INST [`mods` |-> `cenv.ce_modules`] extcall_request_saved_memory_endpoint) >>
   simp[] >> qexistsl_tac [`G1`,`func`,`lo`,`mid`,`ss`,`t`,`tn1`] >>
   fs[vv_operand_def, ci_mono_refl] >> conj_tac
   >- (qexists_tac `raw` >> simp[]) >>
   disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[slot]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
   qpat_x_assum `?tr. p.ptr_location = slot_loc tr` (qx_choose_then `tr` assume_tac) >>
@@ -251,8 +241,6 @@ Resume ctor_saved_rows_cons[slot]:
   qexists_tac `tr` >> simp[vv_operand_def, Excl "vv_storage_live_def"] >>
   qexists_tac `raw` >> simp[GSYM AND_IMP_INTRO] >> metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[code]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
   simp[vv_location_def, vv_storage_live_def, vv_operand_def] >>
@@ -276,18 +264,24 @@ Resume ctor_saved_rows_cons[code]:
     (qpat_assum `?r. read_result cx r ee = (INL v,ee) /\ _`
        (qx_choose_then `r` strip_assume_tac) >> qexists_tac `r` >> simp[]) >>
   rpt gen_tac >> strip_tac >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (imp_res_tac bodySimTheory.body_inv_contract >>
+     imp_res_tac bodySimTheory.body_inv_module >>
+     imp_res_tac body_inv_module_locations >> simp[]) >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env mid` by
+    (imp_res_tac contract_inv_cenv_modules >> fs[]) >>
   irule (INST_TYPE [alpha |-> ``:256``] extcall_request_saved_ctor_read) >>
   qpat_assum `stmt_state_rel H ctx func cenv cx ee u` (irule_at Any) >>
   qpat_assum `ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u` (irule_at Any) >>
-  qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
-  qpat_assum `expr_sim_inv cenv cx env mid` (irule_at Any) >>
+  qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
+  qpat_assum `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` (irule_at Any) >>
+  qpat_assum `expr_sim_inv_mods [(NONE,tops)] cenv cx env mid` (irule_at Any) >>
   qpat_assum `eval_operand p.ptr_operand u = SOME _` (irule_at Any) >>
   qpat_assum `evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME _`
     (irule_at Any) >>
   simp[] >> qexists_tac `r` >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[row]:
   qexistsl_tac [`si`,`sm`,`ss`,`vv`,`r`,`copy`] >> simp[] >>
   `sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -302,8 +296,6 @@ Resume ctor_saved_rows_cons[row]:
   qpat_assum `!n b sz. local_region cenv mid.scopes t n b sz ==> _`
     (drule_then ACCEPT_TAC)
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[tail]:
   irule LIST_REL_mono >>
   qpat_assum `LIST_REL _ (ZIP (xs,svs)) vs` (irule_at Any) >>
@@ -317,14 +309,10 @@ Resume ctor_saved_rows_cons[tail]:
     (K ALL_TAC)) >>
   qexistsl_tac [`si`,`sm`,`ss`,`vv`,`raw`,`copy`] >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[pure]:
   strip_tac >> irule pure_frame_trans >> simp[] >>
   qexistsl_tac [`mid`,`cut`,`t`] >> fs[ci_mono_def] >> simp[EQ_SYM_EQ]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_saved_rows_cons[vars]:
   rpt strip_tac >>
   rename1 `lookup_var x u = SOME w` >>
@@ -332,7 +320,4 @@ Resume ctor_saved_rows_cons[vars]:
     (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> fs[ci_mono_def]) >>
   `lookup_var x t = SOME w` by simp[] >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise ctor_saved_rows_cons
-*)

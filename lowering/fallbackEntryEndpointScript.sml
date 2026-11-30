@@ -25,142 +25,6 @@ Ancestors
   entryReachBodyFmp acceptedContextPhi venomWf venomInst
   runtimeBodyStartDefs runtimeFallbackPackageEnvironment
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule vyperLoweringCorrectTheory.lower_vyper_runtime_unit_context_entry >> strip_tac >>
-  `?elbl. fn_entry_label fn = SOME elbl` by
-    (drule vyperCompilerTheory.lowering_context_ok_bridge >>
-     simp[listTheory.EVERY_MEM] >> strip_tac >>
-     `fn_has_entry fn` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-     Cases_on `fn.fn_blocks` >>
-     gvs[venomWfTheory.fn_has_entry_def, venomInstTheory.fn_entry_label_def,
-         venomInstTheory.entry_block_def]) >>
-  drule_all default_dispatch_cases >> strip_tac >>
-  `elbl = "__entry"` by
-    (drule emitHelperPropsTheory.fresh_label_props >>
-     simp[vyperCompilerTheory.initial_compile_state_def] >> metis_tac[]) >>
-  `pay = (mut = Payable)` by
-    (qpat_x_assum `set_external_package_target _ _ = _` mp_tac >>
-     simp[compileVyperTheory.package_external_fn_def,
-          compileVyperTheory.set_external_package_target_def]) >>
-  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`)
-    default_entry_prefix_resources >>
-  disch_then (drule_at (Pat `new_block _ _ = _`)) >>
-  disch_then (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
-  disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `compile_entry_checks _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `venomInst$lookup_function _ _ = _`)) >>
-  simp[] >>
-  disch_then (drule_at (Pat `lower_vyper_runtime_unit _ _ = _`)) >>
-  simp[] >> disch_then (qspec_then `ARB` strip_assume_tac) >>
-  `?types. OPT_MMAP (evaluate_type (type_env tops)) (MAP SND args) = SOME types /\
-    calldata_decode_args vs.vs_call_ctx.cc_calldata types 0 = SOME tx.args` by
-    metis_tac[vyperCalldataTheory.calldata_decode_args_def,
-      listTheory.OPT_MMAP_def, listTheory.MAP] >>
-  pop_assum strip_assume_tac >>
-  drule_all default_entry_source_preparation >> strip_tac >>
-  drule_all default_entry_package_preparation >> strip_tac >>
-  `default_registration_invariant tops
-     (initial_evaluation_context am.sources am.layouts tx NONE)
-     unit.cu_context fn ARB 0 vs ce st args types pa ce' body_st
-     ce st 4 pa types s G tn [] /\
-   EVERY (\tv. type_memory_size tv < dimword (:256)) types` by
-    (Cases_on `ce = ce_ext`
-     >- (qpat_x_assum `ce = ce_ext` SUBST_ALL_TAC >>
-         drule_all default_registration_package_initial >>
-         disch_then (qspec_then `G` assume_tac) >>
-         drule_at (Pat `default_registration_invariant _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
-           default_registration_capacity_from_lowering >>
-         disch_then (drule_at (Pat `lower_vyper_runtime_unit _ _ = _`)) >>
-         disch_then (drule_at (Pat `set_external_package_target _ _ = _`)) >>
-         simp[] >> disch_tac >>
-         Cases_on `classify_functions tops` >> PairCases_on `r` >>
-         gvs[] >> metis_tac[]) >>
-     ((qpat_x_assum `ce = ce_ext` (fn th => fs[th]) >> NO_TAC) ORELSE
-     (`args = [] /\ types = [] /\ pa = [] /\ ce.ce_vars = FEMPTY /\
-      (ce_ext with <|ce_ret_enc_info := ce.ce_ret_enc_info;
-                    ce_ret_dec_info := ce.ce_ret_dec_info;
-                    ce_max_return_size := ce.ce_max_return_size|>) = ce` by
-       metis_tac[listTheory.OPT_MMAP_def, listTheory.MAP,
-         optionTheory.SOME_11] >>
-     `ce.ce_module = NONE /\ ~ce.ce_is_ctor /\ ce.ce_imm_alloca = NONE /\
-      ce.ce_return_pc = NONE /\ ce.ce_return_buf = NONE /\
-      storage_vars_rel ce (initial_evaluation_context am.sources am.layouts tx NONE) /\
-      transient_vars_rel ce (initial_evaluation_context am.sources am.layouts tx NONE) /\
-      immutable_section_layout ce tops` by
-       (qpat_x_assum `ce_ext = if _ then _ else _` kall_tac >>
-        qpat_assum `(_ with <|ce_ret_enc_info := _; ce_ret_dec_info := _;
-          ce_max_return_size := _|>) = ce`
-          (fn th => once_rewrite_tac[GSYM th]) >>
-        gvs[loweringStateRelDefsTheory.storage_vars_rel_def,
-            loweringStateRelDefsTheory.transient_vars_rel_def,
-            immutableRelationTheory.immutable_section_layout_def]) >>
-     conj_tac
-     >- (irule defaultConcreteRegistrationDefsTheory.default_registration_invariant_initial >>
-         simp[defaultConcreteRegistrationDefsTheory.default_registration_ptr_reservation_def] >>
-         metis_tac[]) >> simp[]))) >>
-  pop_assum strip_assume_tac >>
-  `fn_inst_ids_distinct fn` by
-    (`ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
-       metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn,
-         vyperCompilerTheory.lowering_context_ok_static_integrity,
-         venomInstTheory.lookup_function_MEM] >>
-     gvs[venomWfTheory.fn_inst_ids_distinct_def, venomInstTheory.fn_insts_def,
-         venomInstIdsPropsTheory.fn_insts_blocks_map_id]) >>
-  `fn.fn_name = "__entry"` by
-    metis_tac[vyperCompilerTheory.lookup_function_result_name] >>
-  drule_at (Pat `default_registration_invariant _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
-    default_registration_concrete_fold >>
-  disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `initial_venom_state_rel _ _ _ _`)) >>
-  disch_then (drule_at (Pat `bind_arguments _ _ _ = _`)) >>
-  disch_then (drule_at (Pat `calldata_decode_args _ _ _ = _`)) >>
-  simp[vyperInterpreterTheory.initial_evaluation_context_def] >>
-  disch_then (qspecl_then [`0`,`[]`] mp_tac) >>
-  (impl_tac >-
-    (rpt gen_tac >> Cases_on `prim` >> strip_tac
-     >- (irule default_registration_word_head >> simp[] >>
-         goal_assum $ drule_at Any >> simp[]) >>
-     irule default_registration_bytes_head >> simp[] >>
-     goal_assum $ drule_at Any >> simp[])) >>
-  strip_tac >>
-  drule default_registration_terminal_reserved >> strip_tac >>
-  `default_registration_entry_frame vs out /\
-   out.vs_current_bb = body_st.cs_current_bb /\
-   out.vs_inst_idx = LENGTH body_st.cs_current_insts` by
-    (qpat_x_assum `default_registration_invariant _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ [] [] out _ _ _`
-       mp_tac >>
-     simp[defaultConcreteRegistrationDefsTheory.default_registration_invariant_def,
-          defaultConcreteRegistrationDefsTheory.default_registration_resources_def]) >>
-  `~block_is_terminated checks` by
-    (drule emitHelperPropsTheory.new_block_props >>
-     simp[compileEnvTheory.block_is_terminated_def]) >>
-  `~block_is_terminated body_st` by
-    metis_tac[selectedEntryPrefixCodeTheory.compile_entry_checks_open, argumentRegistrationOpenTheory.compile_register_positional_args_open] >>
-  `?bb. lookup_block "__entry" fn.fn_blocks = SOME bb` by
-    (Cases_on `fn.fn_blocks` >>
-     gvs[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
-         venomInstTheory.lookup_block_def, listTheory.FIND_thm]) >>
-  `phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[acceptedContextPhiTheory.lower_vyper_runtime_unit_block_phi] >>
-  irule default_entry_endpoint_from_certificates >>
-  goal_assum $ drule_at Any >>
-  simp[runtimeBodyStartDefsTheory.runtime_entry_body_start_def,
-       vyperInterpreterTheory.initial_evaluation_context_def] >>
-  goal_assum $ drule_at Any >> simp[] >>
-  goal_assum $ drule_at Any >> simp[] >>
-  goal_assum $ drule_at Any >> simp[] >>
-  goal_assum $ drule_at Any >> simp[] >>
-  goal_assum $ drule_at (Pat `compile_register_positional_args _ _ _ _ = _`) >>
-  simp[] >>
-  goal_assum $ drule_at (Pat `gas_path_mem _ _ _ 0 (OK out)`) >> simp[]
-  >- (qexistsl [`G`,`tn`] >> gvs[])
-  >- (qexistsl [`G`,`tn`] >> gvs[]) >>
-  gvs[] >> qexistsl [`G`,`tn`] >> simp[]
-QED
-*)
 Theorem dispatched_entry_endpoint_default:
   !tops rpolicy unit am tx ret vs mut args fbody env es0.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -186,7 +50,151 @@ Theorem dispatched_entry_endpoint_default:
     runtime_entry_endpoint tops rpolicy unit am tx vs es0 mut args ret
       (subst_consts_stmts (module_consts_env tops []) fbody)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule vyperLoweringCorrectTheory.lower_vyper_runtime_unit_context_entry >> strip_tac >>
+  `?elbl. fn_entry_label fn = SOME elbl` by
+    (drule vyperCompilerTheory.lowering_context_ok_bridge >>
+     simp[listTheory.EVERY_MEM] >> strip_tac >>
+     `fn_has_entry fn` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+     Cases_on `fn.fn_blocks` >>
+     gvs[venomWfTheory.fn_has_entry_def, venomInstTheory.fn_entry_label_def,
+         venomInstTheory.entry_block_def]) >>
+  drule_all default_dispatch_cases >> strip_tac >>
+  `elbl = "__entry"` by
+    (drule emitHelperPropsTheory.fresh_label_props >>
+     simp[vyperCompilerTheory.initial_compile_state_def] >> metis_tac[]) >>
+  `pay = (mut = Payable)` by
+    (qpat_assum `set_external_package_target _ _ = _` mp_tac >>
+     simp_tac (srw_ss()) [package_external_fn_def,
+          set_external_package_target_def, LET_THM]) >>
+  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`)
+    default_entry_prefix_resources >>
+  disch_then (drule_at (Pat `new_block _ _ = _`)) >>
+  disch_then (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
+  disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `compile_entry_checks _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `venomInst$lookup_function _ _ = _`)) >>
+  simp[] >>
+  disch_then (drule_at (Pat `lower_vyper_runtime_unit _ _ = _`)) >>
+  simp[] >> disch_then (qspec_then `ARB` strip_assume_tac) >>
+  `?types. OPT_MMAP (evaluate_type (type_env tops)) (MAP SND args) = SOME types /\
+    calldata_decode_args vs.vs_call_ctx.cc_calldata types 0 = SOME tx.args` by
+    metis_tac[vyperCalldataTheory.calldata_decode_args_def,
+      listTheory.OPT_MMAP_def, listTheory.MAP] >>
+  pop_assum strip_assume_tac >>
+  drule_all default_entry_source_preparation >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all default_entry_package_preparation >> strip_tac >>
+  `ce_ext.ce_modules = [(NONE,tops)]` by
+    (qpat_assum `set_external_package_target _ _ = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     Cases_on `ret = NoneT` >>
+     simp[package_external_fn_def, set_external_package_target_def,
+          update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+          LET_THM, build_compile_env_ce_modules] >>
+     strip_tac >> qpat_assum `_ = ce_ext` (SUBST1_TAC o SYM) >>
+     simp[build_compile_env_ce_modules]) >>
+  `ce.ce_modules = [(NONE,tops)]` by
+    (FIRST [qpat_assum `ce = ce_ext` SUBST1_TAC,
+            qpat_assum `(_ with <|ce_ret_enc_info := _; ce_ret_dec_info := _;
+               ce_max_return_size := _|>) = ce` (SUBST1_TAC o SYM)] >> simp[]) >>
+  `ce'.ce_modules = [(NONE,tops)]` by
+    (qpat_assum `compile_register_positional_args ce _ _ _ = (ce',_)`
+       (SUBST1_TAC o CONJUNCT1 o MATCH_MP compile_register_positional_args_cenv) >>
+     simp[]) >>
+  `default_registration_invariant tops
+     (initial_evaluation_context am.sources am.layouts tx NONE)
+     unit.cu_context fn ARB 0 vs ce st args types pa ce' body_st
+     ce st 4 pa types s G tn [] /\
+   EVERY (\tv. type_memory_size tv < dimword (:256)) types` by
+    (Cases_on `ce = ce_ext`
+     >- (qpat_x_assum `ce = ce_ext` SUBST_ALL_TAC >>
+         conj_asm1_tac >- (drule_all default_registration_package_initial >>
+           disch_then (qspec_then `G` ACCEPT_TAC)) >>
+         drule_at (Pat `default_registration_invariant _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+           default_registration_capacity_from_lowering >>
+         disch_then (drule_at (Pat `lower_vyper_runtime_unit _ _ = _`)) >>
+         disch_then (drule_at (Pat `set_external_package_target _ _ = _`)) >>
+         disch_then (qspec_then
+           `lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` mp_tac) >>
+         Cases_on `classify_functions tops` >> PairCases_on `r` >>
+         qpat_assum `MEM _ _ \/ _ = SOME _` mp_tac >>
+         qpat_assum `tx.function_name = _` (fn th =>
+           simp_tac (srw_ss()) [th])) >>
+     FIRST [qpat_assum `ce = ce_ext` (fn eq =>
+              qpat_assum `ce <> ce_ext` (CONTR_TAC o C MATCH_MP eq)),
+            ALL_TAC] >>
+     qpat_assum `args = []` SUBST_ALL_TAC >>
+     qpat_assum `pa = []` SUBST_ALL_TAC >>
+     `types = []` by fs[listTheory.OPT_MMAP_def] >>
+     `ce.ce_module = NONE /\ ~ce.ce_is_ctor /\ ce.ce_imm_alloca = NONE /\
+      ce.ce_return_pc = NONE /\ ce.ce_return_buf = NONE /\
+      storage_vars_rel ce (initial_evaluation_context am.sources am.layouts tx NONE) /\
+      transient_vars_rel ce (initial_evaluation_context am.sources am.layouts tx NONE) /\
+      immutable_section_layout ce tops` by
+       (qpat_x_assum `ce_ext = if _ then _ else _` kall_tac >>
+        qpat_assum `(_ with <|ce_ret_enc_info := _; ce_ret_dec_info := _;
+          ce_max_return_size := _|>) = ce`
+          (fn th => once_rewrite_tac[GSYM th]) >>
+        gvs[loweringStateRelDefsTheory.storage_vars_rel_def,
+            loweringStateRelDefsTheory.transient_vars_rel_def,
+            immutableRelationTheory.immutable_section_layout_def]) >>
+     simp[] >> irule default_registration_invariant_initial >>
+     simp[default_registration_ptr_reservation_def]) >>
+  pop_assum strip_assume_tac >>
+  `fn_inst_ids_distinct fn` by
+    metis_tac[lowered_runtime_function_inst_ids_distinct, venomInstTheory.lookup_function_MEM] >>
+  `fn.fn_name = "__entry"` by
+    metis_tac[vyperCompilerTheory.lookup_function_result_name] >>
+  drule_at (Pat `default_registration_invariant _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
+    default_registration_concrete_fold >>
+  disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `initial_venom_state_rel _ _ _ _`)) >>
+  disch_then (drule_at (Pat `bind_arguments _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `calldata_decode_args _ _ _ = _`)) >>
+  simp[vyperInterpreterTheory.initial_evaluation_context_def] >>
+  disch_then (qspecl_then [`0`,`[]`] mp_tac) >>
+  (impl_tac >-
+    (rpt gen_tac >> Cases_on `prim` >> strip_tac
+     >- (irule default_registration_word_head >> simp[] >>
+         goal_assum $ drule_at Any >> simp[]) >>
+     irule default_registration_bytes_head >> simp[] >>
+     goal_assum $ drule_at Any >> simp[])) >>
+  strip_tac >>
+  drule default_registration_terminal_reserved >> strip_tac >>
+  `default_registration_entry_frame vs out /\
+   out.vs_current_bb = body_st.cs_current_bb /\
+   out.vs_inst_idx = LENGTH body_st.cs_current_insts` by
+    (qpat_assum `default_registration_invariant _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ [] [] out _ _ _`
+       (mp_tac o REWRITE_RULE [default_registration_invariant_def,
+                              default_registration_resources_def]) >>
+     simp_tac (srw_ss()) []) >>
+  `~block_is_terminated checks` by
+    (drule emitHelperPropsTheory.new_block_props >>
+     simp[compileEnvTheory.block_is_terminated_def]) >>
+  `~block_is_terminated body_st` by
+    metis_tac[selectedEntryPrefixCodeTheory.compile_entry_checks_open,
+              argumentRegistrationOpenTheory.compile_register_positional_args_open] >>
+  `?bb. lookup_block "__entry" fn.fn_blocks = SOME bb` by
+    (Cases_on `fn.fn_blocks` >>
+     gvs[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+         venomInstTheory.lookup_block_def, listTheory.FIND_thm]) >>
+  `phi_prefix_length bb.bb_instructions = 0` by
+    metis_tac[acceptedContextPhiTheory.lower_vyper_runtime_unit_block_phi] >>
+  irule default_entry_endpoint_from_certificates >>
+  goal_assum $ drule_at Any >>
+  simp[runtimeBodyStartDefsTheory.runtime_entry_body_start_def,
+       vyperInterpreterTheory.initial_evaluation_context_def] >>
+  goal_assum $ drule_at Any >> simp[] >>
+  goal_assum $ drule_at Any >> simp[] >>
+  goal_assum $ drule_at Any >> simp[] >>
+  goal_assum $ drule_at Any >> simp[] >>
+  goal_assum $ drule_at (Pat `compile_register_positional_args _ _ _ _ = _`) >>
+  simp[] >>
+  (goal_assum $ drule_at (Pat `gas_path_mem _ _ _ 0 (OK out)`) >> simp[])
+  >- (qexistsl [`G`,`tn`] >> gvs[]) >>
+  qexistsl [`G`,`ce_ext`,`key`,`lbl`,`mc`,`pay`,`rt`,`st'`,`tn`,`ut`,`iv`] >>
+  gvs[]
 QED
 
 Theorem fallback_empty_environment:
@@ -266,8 +274,62 @@ QED
 
 (* A raw miss or short calldata runs the fallback's payable check. With no
    arguments to register, that endpoint is the start of the guarded body. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem fallback_entry_registration_joint:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  supported_program tops /\ source_typing_ok tops am tx /\
+  ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
+  source_deployment_rel tops am tx /\ initial_venom_state_rel tops am tx vs /\
+  (ctx_has_dalloca unit.cu_context ==>
+    unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
+    w2n vs.vs_initial_fmp < 2 ** 254) /\
+  calldata_dispatch tops vs.vs_call_ctx.cc_calldata =
+    SOME (tx.function_name,tx.args) /\
+  (LENGTH vs.vs_call_ctx.cc_calldata < 4 \/
+   FIND (\(name,tys). abi_method_id (type_env tops) name tys =
+       cd_selector vs.vs_call_ctx.cc_calldata) (abi_external_signatures tops) = NONE) /\
+  vyperInterpreter$lookup_function NONE tx.function_name External tops =
+    SOME (mut,T,args,[],ret,fbody) /\
+  bind_arguments (type_env tops) args tx.args = SOME env /\
+  send_call_value mut
+    (initial_evaluation_context am.sources am.layouts tx NONE)
+    (initial_state am [env] with
+      <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),es0) ==>
+  ?cenv sa st' func s0 G0 tn0 rt.
+    rt = (if ret = NoneT then NONE else SOME ret) /\
+    runtime_fallback_body_start tops rpolicy
+      ("fn___default__",cenv,[],4,mut = Payable,T,global_nonreentrant_slot,
+       T,mut = View,subst_consts_stmts (module_consts_env tops []) fbody,rt) sa /\
+    compile_guarded_body cenv T global_nonreentrant_slot T (mut = View)
+      (subst_consts_stmts (module_consts_env tops []) fbody) rt sa =
+      ((),st') /\
+    fn_has_code sa st' func /\ fn_inst_ids_distinct func /\
+    local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\
+    unit.cu_context.ctx_entry = SOME "__entry" /\
+    venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
+    fn_entry_label func = SOME "__entry" /\
+    (?bb. lookup_block "__entry" func.fn_blocks = SOME bb /\
+      phi_prefix_length bb.bb_instructions = 0) /\
+    gas_path_mem unit.cu_context func
+      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
+      0 (OK s0) /\
+    alloca_history func s0 /\ fresh_vars_wrt sa s0 /\
+    cenv.ce_return_pc = NONE /\ return_buf_frame NONE cenv sa s0 /\
+    ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
+    s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
+    s0.vs_gas_readings = vs.vs_gas_readings /\
+    s0.vs_code = vs.vs_code /\ s0.vs_labels = vs.vs_labels /\
+    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context func [] G0 tn0 s0) ==>
+      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+        (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\
+    (!H : (bool # bytes32 # type_value) list # num list.
+      stmt_state_rel H unit.cu_context func cenv
+        (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
+      ghost_inv H NONE cenv
+        (initial_evaluation_context am.sources am.layouts tx NONE) es0 G0 tn0 s0) /\
+    !D explicit.
+      gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
+        (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
+         FEMPTY,entry_taint) [] (OK s0,G0,tn0)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EXISTS is_default_decl tops /\ tx.function_name = "__default__" /\ tx.args = []` by
@@ -328,6 +390,14 @@ Proof
         gvs[fn_entry_label_def, entry_block_def, lookup_block_def, listTheory.FIND_thm]) >>
      metis_tac[lower_vyper_runtime_unit_block_phi]) >>
   drule_all fallback_empty_environment >> strip_tac >>
+  `ce.ce_modules = [(NONE,tops)]` by
+    (qpat_assum `set_fallback_package_target _ (package_fallback_fn _ _ _ (SOME _)) = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     Cases_on `ret = NoneT` >>
+     rw[package_fallback_fn_def, set_fallback_package_target_def,
+        update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+        compile_env_accfupds, build_compile_env_ce_modules] >>
+     simp[compile_env_accfupds, build_compile_env_ce_modules]) >>
   drule_at (Pat `default_registration_resources _ _ _ _ _ _ _`)
     fallback_empty_registration_state >>
   disch_then (drule_at (Pat `send_call_value _ _ _ = _`)) >>
@@ -341,64 +411,4 @@ Proof
      local_ptrs_reserved_def, Abbr `rt`] >>
   qpat_assum `runtime_fallback_body_start _ _ _ _` mp_tac >>
   simp_tac std_ss [runtime_fallback_body_start_def]
-QED
-*)
-Theorem fallback_entry_registration_joint:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
-  source_deployment_rel tops am tx /\ initial_venom_state_rel tops am tx vs /\
-  (ctx_has_dalloca unit.cu_context ==>
-    unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
-    w2n vs.vs_initial_fmp < 2 ** 254) /\
-  calldata_dispatch tops vs.vs_call_ctx.cc_calldata =
-    SOME (tx.function_name,tx.args) /\
-  (LENGTH vs.vs_call_ctx.cc_calldata < 4 \/
-   FIND (\(name,tys). abi_method_id (type_env tops) name tys =
-       cd_selector vs.vs_call_ctx.cc_calldata) (abi_external_signatures tops) = NONE) /\
-  vyperInterpreter$lookup_function NONE tx.function_name External tops =
-    SOME (mut,T,args,[],ret,fbody) /\
-  bind_arguments (type_env tops) args tx.args = SOME env /\
-  send_call_value mut
-    (initial_evaluation_context am.sources am.layouts tx NONE)
-    (initial_state am [env] with
-      <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),es0) ==>
-  ?cenv sa st' func s0 G0 tn0 rt.
-    rt = (if ret = NoneT then NONE else SOME ret) /\
-    runtime_fallback_body_start tops rpolicy
-      ("fn___default__",cenv,[],4,mut = Payable,T,global_nonreentrant_slot,
-       T,mut = View,subst_consts_stmts (module_consts_env tops []) fbody,rt) sa /\
-    compile_guarded_body cenv T global_nonreentrant_slot T (mut = View)
-      (subst_consts_stmts (module_consts_env tops []) fbody) rt sa =
-      ((),st') /\
-    fn_has_code sa st' func /\ fn_inst_ids_distinct func /\
-    local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\
-    unit.cu_context.ctx_entry = SOME "__entry" /\
-    venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-    fn_entry_label func = SOME "__entry" /\
-    (?bb. lookup_block "__entry" func.fn_blocks = SOME bb /\
-      phi_prefix_length bb.bb_instructions = 0) /\
-    gas_path_mem unit.cu_context func
-      (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
-      0 (OK s0) /\
-    alloca_history func s0 /\ fresh_vars_wrt sa s0 /\
-    cenv.ce_return_pc = NONE /\ return_buf_frame NONE cenv sa s0 /\
-    ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
-    s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
-    s0.vs_gas_readings = vs.vs_gas_readings /\
-    s0.vs_code = vs.vs_code /\ s0.vs_labels = vs.vs_labels /\
-    (!D. (!fuel. ptr_safe_run D 0 fuel unit.cu_context func [] G0 tn0 s0) ==>
-      !fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
-        (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) /\
-    (!H : (bool # bytes32 # type_value) list # num list.
-      stmt_state_rel H unit.cu_context func cenv
-        (initial_evaluation_context am.sources am.layouts tx NONE) es0 s0 /\
-      ghost_inv H NONE cenv
-        (initial_evaluation_context am.sources am.layouts tx NONE) es0 G0 tn0 s0) /\
-    !D explicit.
-      gas_origin_ptr_path (D,0,explicit,unit.cu_context,func,[])
-        (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>,
-         FEMPTY,entry_taint) [] (OK s0,G0,tn0)
-Proof
-  cheat
 QED
