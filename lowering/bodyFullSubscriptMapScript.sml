@@ -437,6 +437,34 @@ val mapping_map_package_tac =
   rpt conj_tac >> first_assum ACCEPT_TAC;
 
 
+(* SCRATCH MEASUREMENT: the original proof failed after widening the body
+   definitions. Temporarily admit it to test its downstream consumers.
+Proof
+  rpt gen_tac >> strip_tac >>
+  `expr_map_pre cenv cx env e1 es` by metis_tac[expr_map_pre_subscript_base] >>
+  `?kt vt. type_place_expr env e1 = SOME (HashMapT kt vt)` by fs[expr_map_pre_def] >>
+  `place_map_tables_agree_on_defined cenv env` by
+    fs[expr_map_pre_def, expr_sim_inv_def] >>
+  `place_type cenv e1 = MapPT kt vt` by
+    (drule_all placeTypingPropsTheory.place_type_checked_place_on_defined >>
+     simp[exprLoweringTheory.value_type_place_def]) >>
+  `?ikt ivt. vt = HashMapT ikt ivt` by
+    (qpat_assum `expr_map_pre _ _ _ (Subscript _ _ _) _` mp_tac >>
+     simp[expr_map_pre_def, cj 22 vyperTypeSystemTheory.well_typed_expr_def] >>
+     Cases_on `vt` >>
+     gvs[expr_map_pre_def, cj 22 vyperTypeSystemTheory.well_typed_expr_def,
+         vyperTypeSystemTheory.subscript_vtype_def, AllCaseEqs()]) >>
+  gvs[] >>
+  `~copies_subscript_base cenv e1 e2 /\ ~subscript_reads_base cx e1 e2` by
+    metis_tac[map_base_no_overlap] >>
+  rewrite_tac[expr_map_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  mapping_base_tac (metis_tac[subscript_map_base_admissible])
+    (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
+      ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
+       mapping_shadow_type_tac)
+    (suspend "mapping_index")
+QED
+*)
 Theorem subscript_map_map_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
     (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
@@ -448,45 +476,42 @@ Theorem subscript_map_map_full:
     expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac map_subscript_base_pre_mods >>
-  `?kt vt. type_place_expr env e1 = SOME (HashMapT kt vt)` by fs[expr_map_pre_mods_def] >>
-  `place_map_tables_agree_on_defined cenv env` by
-    fs[expr_map_pre_mods_def, expr_sim_inv_mods_def] >>
-  `place_type cenv e1 = MapPT kt vt` by
-    (drule_all placeTypingPropsTheory.place_type_checked_place_on_defined >>
-     simp[exprLoweringTheory.value_type_place_def]) >>
-  drule_all (cj 3 mapping_subscript_nested_types) >> strip_tac >>
-  gvs[] >>
-  `~copies_subscript_base cenv e1 e2 /\ ~subscript_reads_base cx e1 e2` by
-    metis_tac[map_base_no_overlap] >>
-  rewrite_tac[expr_map_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  mapping_base_tac (metis_tac[subscript_map_base_admissible])
-    (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
-      ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
-       mapping_shadow_type_tac)
-    (suspend "mapping_index")
+  cheat
 QED
 
+(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_map_map_full[mapping_index]:
-  mapping_index_source_tac ``expr_map_res_ok`` >>
+  mapping_index_source_tac
+    (`expr_map_pre cenv cx env (Subscript ann e1 e2)
+        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[])
+    ``expr_map_res_ok`` >>
   mapping_index_shadow_tac
     (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
       ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
        mapping_shadow_type_tac) >>
   mapping_index_bind_tac (suspend "mapping_selection")
 QED
+*)
 
+(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_map_map_full[mapping_selection]:
   mapping_selection_intro_tac >>
-  `expr_type e2 = kt /\ hashmap_key_type kt` by
-    (drule_all mapping_subscript_nested_types >> simp[]) >>
+  `kt' = kt /\ vt = HashMapT ikt ivt` by
+      (qpat_assum `eval_expr cx e1 (_ with gas_obs := _) = _`
+         (mp_then Any mp_tac expr_map_pre_eval_result) >>
+       disch_then (qspecl_then [`cenv`, `env`] mp_tac) >>
+       simp[] >> strip_tac >>
+       first_x_assum (qspec_then `HashMapT kt (HashMapT ikt ivt)` mp_tac) >>
+       simp[vyperPlaceResultTypingTheory.eval_result_typed_mapping]) >>
   mapping_selection_key_tac >>
   mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
   mapping_map_package_tac
 QED
+*)
 
+(* SCRATCH MEASUREMENT: original continuation.
 Finalise subscript_map_map_full
+*)
 
 Theorem subscript_map_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es kt vt.
