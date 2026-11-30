@@ -62,6 +62,9 @@ Ancestors
   nonreentrantEntry nonreentrantSource nonreentrantExit
   builtinBytesMemory concatMemory exprSimConvertFromBytes
   stmtSimReturnWiden
+  (* log data packing, and snapshot separation for effectful index targets *)
+  logDataPacking[qualified,ignore_grammar]
+  assignEffectfulIndexSnapshotSeparation[qualified,ignore_grammar]
   (* body memory pieces kept for the builtin and raw_call lanes, and the S1
      statement reason theories *)
   bodyMemArrayLayout bodyMemTupleLayout bodyMemBiMethodIdEndpoint
