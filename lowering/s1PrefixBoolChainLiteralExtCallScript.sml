@@ -7,6 +7,13 @@ Ancestors
   abiDecodeRejectJoint exprSimExtCallCase bodyFullExprCore bodySim bodyInvCodeProps
   bodyFullPreds bodyFullExprsListFacts exprSimSource vyperInterpreter vyperAST vyperState list
 
+(* The two external-call lemmas leave the module list free; this proof uses
+   them at the single-module list, fixed before they are assumed. *)
+val extcall_return_full_one =
+  Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full;
+val extcall_ready_return_outcome_one =
+  Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_ready_return_outcome;
+
 Theorem literal_static_query_vv_prefix[local]:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
@@ -42,11 +49,11 @@ Proof
   rpt (goal_assum (drule_at Any)) >>
   qexists `\H res ee G tn t. T` >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac extcall_return_full >>
+      mp_tac extcall_return_full_one >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
       disch_then (fn th =>
-        mp_tac extcall_ready_return_outcome >>
+        mp_tac extcall_ready_return_outcome_one >>
         (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
       pure_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
       qpat_assum `cx_tops cx = tops` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
@@ -54,7 +61,7 @@ Proof
         (fn th => PURE_ONCE_REWRITE_TAC [SYM th]) >>
       disch_then (fn th =>
         irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-        irule_at Any (Q.INST [`mods` |-> `[(NONE,tops)]`] (SPEC_ALL th))) >>
+        irule_at Any (SPEC_ALL th)) >>
       qhdtm_assum `extcall_request_ready` (irule_at Any) >>
       qexistsl [`vv`,`u`,`tn0`,`sr`,`NONE`,`sb`,`result`,`env`,`NONE`,`d`,
                 `[Literal (BaseT AddressT) lit]`,`BaseT BoolT`,`G0`] >>
