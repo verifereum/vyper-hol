@@ -259,11 +259,13 @@ QED
 
 Resume extcall_return_full[has_horizon]:
       drule_all extcall_return_layout_mods >>
-      disch_then (CONJUNCTS_THEN2 assume_tac
-        (qx_choose_then `actual_tv` (qx_choose_then `rt`
-          (qx_choose_then `rtv` strip_assume_tac)))) >>
-      qpat_assum `rt = (if needs_external_call_wrap ret_type then _ else _)`
-        (fn th => rule_assum_tac (PURE_ONCE_REWRITE_RULE [GSYM th]) >> assume_tac th) >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `actual_tv` strip_assume_tac)) >>
+      qabbrev_tac `rt = if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type` >>
+      qabbrev_tac `rtv = if needs_external_call_wrap ret_type then TupleTV [actual_tv] else actual_tv` >>
+      `rt = (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` by
+        simp[Abbr `rt`] >>
+      qpat_x_assum `Abbrev (rt = _)` kall_tac >>
+      qpat_x_assum `Abbrev (rtv = _)` kall_tac >>
       `type_memory_bytes cenv ret_type < dimword (:256)` by decide_tac >>
       namedCases_on `compile_alloc_buffer (type_memory_bytes cenv ret_type) sr`
         ["buf ar"] >>

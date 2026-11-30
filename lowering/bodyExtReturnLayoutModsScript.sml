@@ -90,29 +90,39 @@ Theorem extcall_return_layout_mods:
     (Call ann (ExtCall stat skip (fname,arg_types,ty) opts) args dflt) es /\
   ty <> NoneT ==>
   ann = ty /\
-  ?actual_tv rt tv.
-    rt = (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
-    tv = (if needs_external_call_wrap ty then TupleTV [actual_tv] else actual_tv) /\
+  ?actual_tv.
     evaluate_type (get_tenv cx) ty = SOME actual_tv /\
     type_memory_bytes ce ty = type_memory_size actual_tv /\
     type_memory_size actual_tv + 64 < dimword (:256) /\
-    assignable_type (get_tenv cx) rt /\
-    abi_decode_bytes_widths (get_tenv cx) rt /\
-    evaluate_type (get_tenv cx) rt = SOME tv /\
-    abi_decoder_coherent ce (get_tenv cx) ce.ce_struct_fields rt tv /\
-    abi_static_size ce.ce_struct_fields rt =
-      abi_static_length (vyper_to_abi_type (get_tenv cx) rt) /\
-    type_memory_bytes ce rt = type_memory_bytes ce ty /\
-    abi_size_bound ce.ce_struct_fields rt = vyper_abi_size_bound (get_tenv cx) rt /\
-    0 < abi_static_size ce.ce_struct_fields rt /\
-    0 < abi_size_bound ce.ce_struct_fields rt /\
-    abi_static_size ce.ce_struct_fields rt <= abi_size_bound ce.ce_struct_fields rt /\
-    abi_static_size ce.ce_struct_fields rt < dimword (:256) /\
-    abi_size_bound ce.ce_struct_fields rt < dimword (:256) /\
-    type_memory_size tv < dimword (:256) /\
-    (~is_dynamic (vyper_to_abi_type (get_tenv cx) rt) ==>
-      abi_size_bound ce.ce_struct_fields rt =
-        static_length (vyper_to_abi_type (get_tenv cx) rt))
+    assignable_type (get_tenv cx) (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
+    abi_decode_bytes_widths (get_tenv cx) (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
+    evaluate_type (get_tenv cx) (if needs_external_call_wrap ty then TupleT [ty] else ty) =
+      SOME (if needs_external_call_wrap ty then TupleTV [actual_tv] else actual_tv) /\
+    abi_decoder_coherent ce (get_tenv cx) ce.ce_struct_fields
+      (if needs_external_call_wrap ty then TupleT [ty] else ty)
+      (if needs_external_call_wrap ty then TupleTV [actual_tv] else actual_tv) /\
+    abi_static_size ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) =
+      abi_static_length (vyper_to_abi_type (get_tenv cx)
+        (if needs_external_call_wrap ty then TupleT [ty] else ty)) /\
+    type_memory_bytes ce (if needs_external_call_wrap ty then TupleT [ty] else ty) =
+      type_memory_bytes ce ty /\
+    abi_size_bound ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) =
+      vyper_abi_size_bound (get_tenv cx) (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
+    0 < abi_static_size ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
+    0 < abi_size_bound ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
+    abi_static_size ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) <=
+      abi_size_bound ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) /\
+    abi_static_size ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) <
+      dimword (:256) /\
+    abi_size_bound ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) <
+      dimword (:256) /\
+    type_memory_size (if needs_external_call_wrap ty then TupleTV [actual_tv] else actual_tv) <
+      dimword (:256) /\
+    (~is_dynamic (vyper_to_abi_type (get_tenv cx)
+        (if needs_external_call_wrap ty then TupleT [ty] else ty)) ==>
+      abi_size_bound ce.ce_struct_fields (if needs_external_call_wrap ty then TupleT [ty] else ty) =
+        static_length (vyper_to_abi_type (get_tenv cx)
+          (if needs_external_call_wrap ty then TupleT [ty] else ty)))
 Proof
   strip_tac >> drule extcall_linked_root_metadata >> strip_tac >>
   drule_all extcall_linked_return_type >> strip_tac >> simp[] >>
