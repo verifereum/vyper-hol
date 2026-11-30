@@ -54,22 +54,6 @@ Proof
   cheat
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  measureInduct_on `expr_size x` >> strip_tac >>
-  Cases_on `?ty lit. x = Literal ty lit`
-  >- (gvs[] >> simp[literal_expr_full_ok, Once body_expr_prefix_ok_def,
-                    literal_word_value_prefix, literal_vv_prefix]) >>
-  Cases_on `?ann stat skip sig opts args dr. x = Call ann (ExtCall stat skip sig opts) args dr`
-  >- (gvs[] >> PairCases_on `sig` >> irule bool_chain_extcall_contracts >>
-      gen_tac >> disch_tac >>
-      qpat_assum `!y. expr_size y < _ ==> _` (qspec_then `a` mp_tac) >>
-      (impl_tac >- (drule bool_chain_ext_arg_smaller >> simp[])) >>
-      disch_then match_mp_tac >> metis_tac[RTC_rules]) >>
-  metis_tac[RTC_REFL]
-QED
-*)
 Theorem bool_chain_ext_arg_descent[local]:
   !x. (!a. RTC (bool_chain_ext_arg cx) x a /\
       ~(?ann stat skip sig opts args dr. a = Call ann (ExtCall stat skip sig opts) args dr) /\
@@ -77,7 +61,27 @@ Theorem bool_chain_ext_arg_descent[local]:
       body_expr_full_ok cx a /\ body_expr_prefix_ok cx a) ==>
     body_expr_full_ok cx x /\ body_expr_prefix_ok cx x
 Proof
-  cheat
+  measureInduct_on `expr_size x` >> strip_tac >>
+  Cases_on `?ty lit. x = Literal ty lit`
+  >- (gvs[] >> conj_tac
+      >- (Cases_on `?tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
+          >- (qpat_x_assum `?tops. _` (qx_choose_then `tops` assume_tac) >>
+              drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+              disch_then (qspec_then `Literal ty lit` mp_tac o CONJUNCT1) >>
+              simp[literal_expr_full_ok]) >>
+          simp[Once bodyFullPredsTheory.body_expr_full_ok_def] >>
+          rpt strip_tac >> drule bodySimTheory.body_inv_contract >>
+          disch_then (mp_tac o MATCH_MP contractInvContextPropsTheory.contract_inv_singleton_source_modules) >>
+          fs[NOT_EXISTS_THM]) >>
+      simp[Once body_expr_prefix_ok_def, literal_word_value_prefix,
+           literal_vv_prefix]) >>
+  Cases_on `?ann stat skip sig opts args dr. x = Call ann (ExtCall stat skip sig opts) args dr`
+  >- (gvs[] >> PairCases_on `sig` >> irule bool_chain_extcall_contracts >>
+      gen_tac >> disch_tac >>
+      qpat_assum `!y. expr_size y < _ ==> _` (qspec_then `a` mp_tac) >>
+      (impl_tac >- (drule bool_chain_ext_arg_smaller >> simp[])) >>
+      disch_then match_mp_tac >> metis_tac[RTC_rules]) >>
+  metis_tac[RTC_REFL]
 QED
 
 Theorem bool_chain_extcall_prefix_or_tip:
