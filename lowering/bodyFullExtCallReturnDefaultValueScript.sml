@@ -14,7 +14,8 @@ Ancestors
   annassignRelayoutPost[qualified,ignore_grammar]
   aggregateEvaluatedLayout[qualified,ignore_grammar]
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] exprBodyPreProps[qualified]
+  internalReturnMemoryMem[qualified]
 
 Theorem extcall_default_copy_ghost_local[local]:
   typed_copy_state_frame ds off n u z /\
@@ -180,31 +181,6 @@ fun default_value_fmp_at state =
          MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
          CONJUNCT1 o (fn related => MATCH_MP related horizon))));
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[comp_bind_def] >> pairarg_tac >> gvs[] >>
-  rename1 `compile_alloc_buffer _ sr = (buf,ar)` >>
-  drule extcallReturnDefaultRoutingTheory.return_default_path_intervals >> strip_tac >>
-  qpat_assum `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [extcall_returned_def]) >>
-  Cases_on `default_opt` >- gvs[extcall_default_ready_def] >>
-  rename1 `extcall_default_ready cx ret_type T default_op default_ty (SOME dv) t` >>
-  qpat_x_assum `extcall_default_ready _ _ _ _ _ _ _` mp_tac >>
-  simp[extcall_default_ready_def] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-  qexists_tac `if skip \/ ext_call_has_code target ee.accounts then INL (Value dv)
-    else INR (Error (RuntimeError "ExtCall target has no code"))` >>
-  simp[vyperStateTheory.get_accounts_def, vyperStateTheory.bind_def,
-    vyperStateTheory.ignore_bind_def, vyperStateTheory.return_def,
-    vyperStateTheory.check_def, vyperStateTheory.assert_def,
-    COND_RAND, COND_RATOR] >>
-  Cases_on `?H. valid_horizon cx st0 H ee.storage_trace`
-  >- suspend "entry" >>
-  metis_tac[]
-QED
-*)
 Theorem extcall_return_full_default_value:
   !DF lo d explicit ctx PG func cenv cx env es ann is_static skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sr result_op vv
@@ -344,9 +320,28 @@ Theorem extcall_return_full_default_value:
          ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  gvs[comp_bind_def] >> pairarg_tac >> gvs[] >>
+  rename1 `compile_alloc_buffer _ sr = (buf,ar)` >>
+  drule extcallReturnDefaultRoutingTheory.return_default_path_intervals >> strip_tac >>
+  qpat_assum `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [extcall_returned_def]) >>
+  Cases_on `default_opt` >- gvs[extcall_default_ready_def] >>
+  rename1 `extcall_default_ready cx ret_type T default_op default_ty (SOME dv) t` >>
+  qpat_x_assum `extcall_default_ready _ _ _ _ _ _ _` mp_tac >>
+  simp[extcall_default_ready_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  qexists_tac `if skip \/ ext_call_has_code target ee.accounts then INL (Value dv)
+    else INR (Error (RuntimeError "ExtCall target has no code"))` >>
+  simp[vyperStateTheory.get_accounts_def, vyperStateTheory.bind_def,
+    vyperStateTheory.ignore_bind_def, vyperStateTheory.return_def,
+    vyperStateTheory.check_def, vyperStateTheory.assert_def,
+    COND_RAND, COND_RATOR] >>
+  Cases_on `?H. valid_horizon cx st0 H ee.storage_trace`
+  >- suspend "entry" >>
+  qexistsl_tac [`OK t`,`G`,`tn`] >>
+  Cases_on `skip \/ ext_call_has_code target ee.accounts` >> gvs[]
 QED
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[entry]:
   `cs_extends sr ar /\ cs_extends ar sb` by
     metis_tac[exprLoweringPropsTheory.ci_mono_compile_alloc_buffer,
@@ -355,10 +350,24 @@ Resume extcall_return_full_default_value[entry]:
   `fn_has_code sr ar func /\ fn_has_code ar sb func` by
     metis_tac[fragExecTheory.fn_has_code_mid, cs_extends_refl] >>
   drule_all extcallReturnDefaultRoutingTheory.return_default_intervals_code >> strip_tac >>
-  `type_memory_bytes cenv ret_type = type_memory_size rtv` by
-    metis_tac[extcallReturnInterfaceTheory.extcall_return_memory_size] >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >> strip_tac >>
+  drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >> strip_tac >>
+  `type_memory_bytes cenv ret_type = type_memory_size rtv` by simp[] >>
+  `type_memory_bytes cenv default_ty = type_memory_size tv` by simp[] >>
+  qpat_x_assum `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+    type_memory_bytes cenv ty = type_memory_size tv` kall_tac >>
+  `type_alloc_ok cenv ret_type` by
+    (`ann = ret_type` by
+       (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+        simp[NoAsms, cj 13 vyperTypeSystemTheory.well_typed_expr_def]) >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _` mp_tac >>
+     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_mods_def,
+          allocLimitsTheory.alloc_limits_expr_def] >> strip_tac >> gvs[]) >>
   `type_memory_size rtv + 64 < dimword (:256)` by
-    metis_tac[extcallReturnInterfaceTheory.extcall_return_store_bound] >>
+    (Cases_on `is_word_type ret_type`
+     >- (drule_all abiValueEncodingTheory.abi_word_type_size >> simp[dimword_def]) >>
+     qpat_x_assum `type_alloc_ok cenv ret_type` mp_tac >>
+     simp[allocLimitsTheory.type_alloc_ok_def,dimword_def] >> decide_tac) >>
   `type_memory_bytes cenv ret_type < dimword (:256)` by decide_tac >>
   drule_all extcall_default_return_alloc_cut >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
@@ -480,16 +489,12 @@ Resume extcall_return_full_default_value[entry]:
     p.vs_inst_idx = LENGTH de.cs_current_insts` by suspend "payload" >>
   suspend "after_payload"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[payload]:
   Cases_on `is_word_type ret_type` >- suspend "word_store" >>
   suspend "nonword_store"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[word_store]:
   `default_ty = ret_type` by metis_tac[compileEnvTheory.type_widens_to_word] >>
   `type_memory_size rtv = 32` by metis_tac[abiValueEncodingTheory.abi_word_type_size] >>
@@ -504,9 +509,7 @@ Resume extcall_return_full_default_value[word_store]:
     (qx_choose_then `p` (qx_choose_then `Gp` (qx_choose_then `tp` strip_assume_tac)))) >>
   qexistsl_tac [`p`, `Gp`, `tp`] >> simp[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[nonword_store]:
   `~is_word_type default_ty` by
     metis_tac[vyperTypeSystemTheory.type_widens_to_def,
@@ -520,14 +523,6 @@ Resume extcall_return_full_default_value[nonword_store]:
      >- (rpt strip_tac >> qpat_assum `!x. not_fresh_at sr x ==> _`
            (qspec_then `x` mp_tac) >> simp[]) >>
      gvs[] >> decide_tac) >>
-  `type_memory_bytes cenv default_ty = type_memory_size tv` by
-    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
-     qexists_tac `get_tenv cx` >>
-     qpat_assum `expr_body_pre _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE
-         [exprSimHypsDefsTheory.expr_body_pre_def,
-          exprSimHypsDefsTheory.expr_sim_inv_def]) >>
-     simp[] >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
   `type_memory_size tv <> 0 ==>
      (?x. default_op = Var x /\ ptr_covers Gu tu x u (type_memory_size tv)) /\
      w2n w + type_memory_size tv <= u.vs_alloca_next` by
@@ -546,9 +541,7 @@ Resume extcall_return_full_default_value[nonword_store]:
   Cases_on `default_ty <> ret_type` >- suspend "widened_store" >>
   suspend "flat_store"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[bytes_store]:
   `is_bytestring_type default_ty` by
     metis_tac[vyperTypeSystemTheory.type_widens_to_def,
@@ -578,9 +571,7 @@ Resume extcall_return_full_default_value[bytes_store]:
   `i < w2n dw \/ w2n dw + type_memory_size rtv <= i` by decide_tac >>
   qpat_assum `!i. i < w2n dw \/ _ ==> _` (qspec_then `i` mp_tac) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[widened_store]:
   `0 < type_memory_size tv` by
     metis_tac[annassignRelayoutPostTheory.strict_widening_source_positive] >>
@@ -607,15 +598,6 @@ Resume extcall_return_full_default_value[widened_store]:
   `!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
        val_in_memory tv dv (w2n w) mem` by
     (rpt strip_tac >> drule_all bodyPtrBopHashFootprintTheory.ptr_mem_ok_robust >> simp[]) >>
-  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
-   (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-     ALL_DISTINCT (MAP FST fields) /\
-     EVERY (\(fname,fty,sz). !rt. evaluate_type (get_tenv cx) fty = SOME rt ==>
-       sz = type_memory_size rt) fields)` by
-    (qhdtm_assum `expr_body_pre` mp_tac >>
-     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_def,
-          exprSimHypsDefsTheory.expr_sim_inv_def] >>
-     strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
   `alloca_room ctx func u` by
     (qpat_x_assum `?H. valid_horizon _ _ H _` (qx_choose_then `h` assume_tac) >>
      qpat_assum `!H. _ ==> stmt_state_rel H _ _ _ _ _ u /\ _`
@@ -638,15 +620,13 @@ Resume extcall_return_full_default_value[widened_store]:
      `G` |-> `Gu`, `tn` |-> `tu`, `sw` |-> `w`]
     logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path) >>
   (impl_tac >-
-     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
+     (rpt conj_tac >> asm_rewrite_tac[] >> simp[] >>
       qpat_assum `loweringStateRelDefs$regions_disjoint _ _ _ _` mp_tac >>
       simp[NoAsms,loweringStateRelDefsTheory.regions_disjoint_def,DISJ_COMM])) >>
   disch_then (qx_choosel_then [`p`,`Gp`,`tp`] strip_assume_tac) >>
   qexistsl_tac [`p`,`Gp`,`tp`] >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[flat_store]:
   `default_ty = ret_type` by metis_tac[] >>
   `tv = rtv` by metis_tac[optionTheory.SOME_11] >>
@@ -671,9 +651,7 @@ Resume extcall_return_full_default_value[flat_store]:
     (qx_choose_then `p` (qx_choose_then `Gp` (qx_choose_then `tp` strip_assume_tac)))) >>
   qexistsl_tac [`p`,`Gp`,`tp`] >> simp[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[after_payload]:
   `eval_operand addr_op p = SOME aw` by
     (drule_all typedMemoryCopyTheory.typed_copy_state_frame_operand >> simp[]) >>
@@ -777,8 +755,6 @@ Resume extcall_return_full_default_value[after_payload]:
   qpat_assum `!D. gas_origin_ptr_path _ (p,Gp,tp) [] _` (qspec_then `DF H'` mp_tac) >>
   simp[Abbr `z`, Abbr `Gcheck`, Abbr `tcheck`, Abbr `out`]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[default_success]:
   qabbrev_tac `out = STRING #"%" (toString de.cs_next_var)` >>
   qabbrev_tac `cw:bytes32 = n2w (LENGTH (lookup_account (w2w aw) p.vs_accounts).code)` >>
@@ -953,9 +929,7 @@ Resume extcall_return_full_default_value[default_success]:
     ghost_inv_at (DF H) lo d cenv cx ee Gc tc z` by suspend "default_ghost" >>
   suspend "default_owned_post"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[default_ghost]:
   qx_gen_tac `h` >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ u /\ _`
@@ -970,9 +944,7 @@ Resume extcall_return_full_default_value[default_ghost]:
   qpat_assum `!name b len. local_region cenv ee.scopes u name b len ==> _`
     (drule_then strip_assume_tac) >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[default_owned_post]:
   `!aid b len. aid < sr.cs_next_id /\ FLOOKUP t.vs_allocas aid = SOME (b,len) ==>
     w2n dw + type_memory_size rtv <= b \/ b + len <= w2n dw` by
@@ -1010,11 +982,8 @@ Resume extcall_return_full_default_value[default_owned_post]:
   `is_word_type ret_type ==> mem_word_at (w2n dw) z.vs_memory = typed_val_to_w256 rtv dv` by
     metis_tac[exprSimPropsTheory.val_in_memory_word_type] >>
   `ann = ret_type` by
-    (qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` mp_tac >>
-     POP_ASSUM_LIST kall_tac >>
-     simp[exprSimHypsDefsTheory.expr_body_pre_def,
-          cj 13 vyperTypeSystemTheory.well_typed_expr_def] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[NoAsms, cj 13 vyperTypeSystemTheory.well_typed_expr_def]) >>
   qabbrev_tac `e = Call ann (ExtCall is_static' skip (fname,arg_types,ret_type) opts) args dflt` >>
   `lowered_value_type cenv e = ret_type /\ post_value_type cenv e = ret_type /\ expr_type e = ret_type /\
    expr_has_effect e` by
@@ -1031,9 +1000,7 @@ Resume extcall_return_full_default_value[default_owned_post]:
   simp[mk_ptr_def, vv_location_def] >>
   suspend "default_located"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[default_located]:
   `!name b len. local_region cenv ee.scopes z name b len ==>
     w2n dw + type_memory_size rtv <= b \/ b + len <= w2n dw` by
@@ -1083,14 +1050,12 @@ Resume extcall_return_full_default_value[default_located]:
          first_assum (drule_all_then ACCEPT_TAC),
          first_assum (drule_then ACCEPT_TAC)]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[default_writeback]:
   irule exprSimHashTheory.wb_frame_allocating_tail >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`t`,`ee.scopes`,`sr`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> simp[IgnAsm `z.vs_memory = _`, IgnAsm `u.vs_memory = _`]
   >- (rpt strip_tac >>
       qpat_assum `!name b len. local_region cenv ee.scopes t name b len ==> _`
         (drule_then assume_tac) >>
@@ -1115,9 +1080,7 @@ Resume extcall_return_full_default_value[default_writeback]:
   qpat_assum `!aid e. FLOOKUP t.vs_allocas aid = SOME e ==> _`
     (drule_then assume_tac) >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full_default_value[default_kept]:
   qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu`
     (strip_assume_tac o REWRITE_RULE[ghost_kept_at_def]) >>
@@ -1156,7 +1119,4 @@ Resume extcall_return_full_default_value[default_kept]:
   qpat_assum `!n b sz i. local_region cenv es.scopes s0 n b sz /\ _ ==> _`
     (qspecl_then [`n`,`b`,`sz`,`i`] mp_tac) >> simp[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise extcall_return_full_default_value
-*)
