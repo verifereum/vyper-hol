@@ -692,51 +692,6 @@ Proof
 QED
 
 (* Compose the counted request with its return and ABI decoder outcomes. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> PairCases_on `sig` >> fs[] >>
-  irule extcall_body_full_ok_of_vv >> rpt gen_tac >> strip_tac >>
-  `acyclic_struct_metadata cenv.ce_struct_fields` by
-    metis_tac[body_inv_contract, contract_inv_acyclic_struct_metadata] >>
-  rewrite_tac [expr_vv_sim_full_def] >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q R` >>
-  irule gas_outcome_full_post_mono >>
-  qexistsl_tac [`Q`, `\H res ee gt r.
-    (expr_exit res r /\ halt_exit H cx ee res r) /\
-    (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h)`] >>
-  BETA_TAC >> simp[Abbr `R`] >>
-  qunabbrev_tac `Q` >>
-  irule (BETA_RULE (Q.SPEC
-        `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
-        (Q.GEN `R` bodyFullIntCallReturnHaltTheory.gas_outcome_full_halt_room))) >>
-      ho_match_mp_tac (GEN_ALL (SIMP_RULE bool_ss [LET_THM] extcall_request_full)) >>
-      rpt (goal_assum (drule_at Any)) >>
-      conj_tac
-      >- qpat_assum `!st target mid src vs ee. _ ==>
-           body_exprs_full_ok cx (DROP (LENGTH sig1 + 1) es)`
-           (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]) >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac extcall_return_full >>
-      (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
-      (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
-      disch_then (fn th =>
-        mp_tac extcall_ready_return_outcome >>
-        (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
-      disch_then ho_match_mp_tac >>
-      `TAKE (LENGTH sig1) (vs ++ kws) = vs` by
-        (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
-         simp[TAKE_APPEND1,TAKE_LENGTH_ID]) >>
-      `DROP (LENGTH sig1) (vs ++ kws) = kws` by
-        (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
-         simp[DROP_APPEND]) >>
-      simp[LENGTH_APPEND] >>
-      qhdtm_assum `extcall_request_ready` (irule_at Any) >>
-      rpt (goal_assum (drule_at Any)) >>
-      fs[]
-QED
-*)
 Theorem body_extcall_case_full:
   !cx v14 is_static skip_check sig opts es v15.
     (!s'' target t nargs s'3' results t'.
@@ -752,7 +707,48 @@ Theorem body_extcall_case_full:
     body_expr_full_ok_mods mods exps cx
       (Call v14 (ExtCall is_static skip_check sig opts) es v15)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> PairCases_on `sig` >> fs[] >>
+  irule extcall_body_full_ok_of_vv >> rpt gen_tac >> strip_tac >>
+  `acyclic_struct_metadata cenv.ce_struct_fields` by
+    (irule contract_inv_acyclic_struct_metadata >> goal_assum (drule_at Any)) >>
+  rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  qexistsl_tac [`Q`, `\H res ee gt r.
+    (expr_exit res r /\ halt_exit H cx ee res r) /\
+    (ctx_has_dalloca ctx ==> !h. r = Halt h ==> allocas_below_fmp h)`] >>
+  BETA_TAC >> simp[Abbr `R`] >>
+  qunabbrev_tac `Q` >>
+  irule (BETA_RULE (Q.SPEC
+    `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
+    (Q.GEN `R` bodyFullBopInLiteralExitTheory.gas_outcome_full_mods_halt_room))) >>
+  ho_match_mp_tac (GEN_ALL extcall_request_full) >>
+  qexistsl_tac [`vv`, `ty`, `tops`, `shadow_sb`, `shadow_sa`, `shadow_func`,
+                `sb`, `sa`, `mods`, `exps`, `env`, `d`] >>
+  conj_tac >- simp[] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  conj_tac >- (rpt strip_tac >> gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac extcall_return_full >>
+  (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
+  (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
+  disch_then (fn th =>
+    mp_tac extcall_ready_return_outcome >>
+    (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
+  disch_then ho_match_mp_tac >>
+  `TAKE (LENGTH sig1) (vs ++ kws) = vs` by
+    (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
+     simp[TAKE_APPEND1,TAKE_LENGTH_ID]) >>
+  `DROP (LENGTH sig1) (vs ++ kws) = kws` by
+    (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
+     simp[DROP_APPEND]) >>
+  simp[LENGTH_APPEND] >>
+  qexistsl_tac [`env`, `sp`, `sr`, `u`, `result`, `addr`, `value`, `gas`,
+                `buf`, `off`, `len`, `hasdef`, `def`, `dt`] >>
+  gvs[]
 QED
 
 (* The joint twin of body_for_case_ptr_at (bodyPtrCtrlCases),
