@@ -331,7 +331,7 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
      `!D p st G tn z. ghost_inv_at D lo d (cenv_without_defaults cenv name) p st G tn z =
                       ghost_inv_at D lo d cenv p st G tn z` by
-       (POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >> TRY (PairCases_on `x`) >>
+       (POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >> TRY (rename1 `SOME p` >> PairCases_on `p`) >>
         simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
              bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def]) >>
      pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
