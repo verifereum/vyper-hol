@@ -6,6 +6,8 @@ Ancestors
   gasOutcomeFullCompose abiEncodeArgsScopes vyperScopePreservation
   bodySimFull targetPureSourceFrame supportedExprTraverse
   vyperInterpreter vyperState vyperAST vyperContext arithmetic list pair
+  runtimeConstantFullCases bodyFullPredsMods[qualified]
+  bodySimFullMainWidenedScratch[qualified]
 
 Theorem every_body_expr_full_ok[local]:
   EVERY (body_expr_full_ok cx) es ==> body_exprs_full_ok cx es
@@ -16,44 +18,16 @@ QED
 Theorem runtime_constant_expr_body_full_ok:
   runtime_constant_expr mods e ==> body_expr_full_ok cx e
 Proof
-  completeInduct_on `expr_size e` >> Cases_on `e` >> rpt strip_tac >>
-  gvs[PULL_FORALL, runtime_constant_expr_def, EVERY_MEM] >>
-  TRY (irule body_expr_full_ok_leaf >> simp[] >> NO_TAC) >>
-  TRY (irule body_ifexp_case_full >> rpt strip_tac >>
-       first_x_assum irule >> simp[] >> NO_TAC)
-  >~ [`body_expr_full_ok _ (Subscript _ _ _)`]
-  >- (irule body_subscript_case_full >> rpt strip_tac >>
-      first_x_assum irule >> simp[])
-  >~ [`body_expr_full_ok _ (Attribute _ _ _)`]
-  >- (irule body_attribute_case_full >> rpt strip_tac >>
-      first_x_assum irule >> simp[])
-  >~ [`body_expr_full_ok _ (StructLit _ _ _)`]
-  >- (rename1 `StructLit ann nsid fs` >> PairCases_on `nsid` >>
-      irule body_structlit_case_full >> rpt strip_tac >>
-      irule every_body_expr_full_ok >> simp[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
-      rpt strip_tac >> first_x_assum irule >>
-      conj_tac
-      >- (drule expr_struct_field_bound >> simp[]) >>
-      first_x_assum irule >> simp[MEM_MAP, EXISTS_PROD] >>
-      qexists_tac `p_1` >> simp[])
-  >~ [`body_expr_full_ok _ (TypeBuiltin _ _ _ _)`]
-  >- (irule body_type_builtin_case_full >> rpt strip_tac >>
-      irule every_body_expr_full_ok >> simp[EVERY_MEM] >>
-      rpt strip_tac >> first_x_assum irule >>
-      drule expr_list_member_bound >> simp[expr_size_def]) >>
-  rename1 `Builtin ann bt es` >>
-  `EVERY (body_expr_full_ok cx) es` by
-    (simp[EVERY_MEM] >> rpt strip_tac >> first_x_assum irule >>
-     rpt conj_tac >- (drule expr_list_member_bound >> simp[expr_size_def]) >>
-     metis_tac[constant_expr_runtime_constant]) >>
-  `!ct addr. code_slice_source bt es <> SOME (ct,addr)` by
-    (simp[code_slice_source_SOME] >> rpt strip_tac >>
-     gvs[runtime_constant_builtin_def, constant_builtin_def]) >>
-  irule body_builtin_case_full >> rpt strip_tac >> gvs[every_body_expr_full_ok] >>
-  Cases_on `es` >> fs[builtin_args_length_ok_def, type_check_def, assert_def]
+  strip_tac >> Cases_on `?tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
+  >- (qpat_x_assum `?tops. _` strip_assume_tac >>
+      drule_then (fn th => rewrite_tac[GSYM (cj 1 th)])
+        bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+      irule runtime_constant_expr_body_full_ok_mods >> qexists `mods` >> simp[]) >>
+  irule bodySimFullMainWidenedScratchTheory.body_expr_no_singleton_source_wide >>
+  fs[]
 QED
 
-Theorem runtime_constant_expr_no_mutation[local]:
+Theorem runtime_constant_expr_no_mutation:
   runtime_constant_expr mods e ==> ~expr_can_mutate ce e
 Proof
   completeInduct_on `expr_size e` >> Cases_on `e` >> rpt strip_tac >>
@@ -98,11 +72,16 @@ Proof
   `body_expr_full_ok cx e` by metis_tac[runtime_constant_expr_body_full_ok] >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,fn,shadow_fn) ce cx ty e es` by
     (drule_all body_expr_full_ok_simulations >> simp[]) >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules,
+              bodyInvCodePropsTheory.body_inv_main_code] >>
   qpat_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o ONCE_REWRITE_RULE[expr_sim_full_via_bundle]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,
     `op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  asm_rewrite_tac[] >> disch_tac >>
+  asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  disch_tac >>
   irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >> simp[] >>
   rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >>
   qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>

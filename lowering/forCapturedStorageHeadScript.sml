@@ -10,7 +10,7 @@ Ancestors
 
 Theorem for_captured_storage_head_full:
   !body.
-  0 < type_slot_size tyv /\ body_for_full_ok cx tyv id body vs /\
+  0 < type_slot_size tyv /\ body_for_full_ok_mods c0.ce_modules exps cx tyv id body vs /\
   id NOTIN FDOM env.var_types /\
   declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
   type_memory_bytes c0 typ < 2 ** 64 /\
@@ -68,7 +68,7 @@ Theorem for_captured_storage_head_full:
   sbExpr.cs_next_var <= sa.cs_next_var /\ local_ptrs_reserved c0 sa0 /\
   storage_trace_domain cx st0 ei.storage_trace /\
   (!H. valid_horizon cx st0 H ei.storage_trace ==>
-       ?k. for_captured_storage_live (DF,lo,d,ctx,func,cx,c0,id,env,typ,body)
+       ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,body)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
          (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s)) /\
   gas_admissible (eval_for cx tyv id body (a::rs)) (stmt_res_ok lctx) ei ==>
@@ -77,7 +77,7 @@ Theorem for_captured_storage_head_full:
     (INL (), (ei with scopes :=
       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
       ei.scopes) with gas_obs := tail)) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
     (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
     (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
       ?v k. eb = (ei with gas_obs := []) with scopes :=
@@ -88,7 +88,7 @@ Theorem for_captured_storage_head_full:
            (INL (), (ei with gas_obs := []) with scopes :=
              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
              (ei with gas_obs := []).scopes) /\
-         expr_sim_inv bc cx (extend_local env id typ F)
+         expr_sim_inv_mods c0.ce_modules bc cx (extend_local env id typ F)
            ((ei with gas_obs := []) with scopes :=
              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
              (ei with gas_obs := []).scopes) /\
@@ -145,7 +145,7 @@ Theorem for_captured_storage_head_full:
          !aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
                  FLOOKUP z.vs_allocas aid = SOME b) /\
         eval_operand bop z = SOME slot /\ op_taint tnf bop = {} /\ a::rs = DROP k vs /\
-        body_stmts_full_ok cx body /\
+        body_stmts_full_ok_mods c0.ce_modules exps cx body /\
         gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr)) eb)
     (\H res ee gt r. ?ex. res = INR ex /\
       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) (INR ex) gt r) /\
@@ -154,19 +154,17 @@ Theorem for_captured_storage_head_full:
                                   allocas_below_fmp s))
 Proof
   gen_tac >> strip_tac >>
-  qmatch_asmsub_rename_tac `body_for_full_ok cx tyv id loop_body vs` >>
-  mp_tac (Q.INST [`saCopy` |-> `sa`]
-    (CONV_RULE (REDEPTH_CONV (FIRST_CONV [REWR_CONV LET_THM,BETA_CONV]))
-      for_captured_storage_head_prefix)) >>
+  qmatch_asmsub_rename_tac `body_for_full_ok_mods c0.ce_modules exps cx tyv id loop_body vs` >>
+  mp_tac (Q.INST [`saCopy` |-> `sa`] for_captured_storage_head_prefix) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choose_then `k` (qx_choose_then `u`
     (qx_choose_then `Gu` (qx_choose_then `tnu` strip_assume_tac)))) >>
   qabbrev_tac `H0 = storage_trace_horizon ei.storage_trace` >>
   `valid_horizon cx st0 H0 ei.storage_trace` by
     simp[Abbr `H0`, GSYM storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> for_captured_storage_live _ _ _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> for_captured_storage_live _ _ _ _ _ _ _ /\ _`
     (qspec_then `H0` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qpat_assum `for_captured_storage_live _ _ _ _ _ (H0,k,_,_,_,_,_)`
+  qpat_assum `for_captured_storage_live _ _ _ _ _ _ (H0,k,_,_,_,_,_)`
     (strip_assume_tac o REWRITE_RULE [for_captured_storage_live_def]) >>
   `return_buf_sep d c0 ei u` by
     (irule return_buf_sep_transport >> conj_tac
@@ -177,8 +175,7 @@ Proof
      qexistsl [`c0`,`ei`,`s`] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `!name b sz. local_region c0 ei.scopes u name b sz <=> _`
        (rewrite_tac o single)) >>
-  MATCH_MP_TAC (CONV_RULE (REDEPTH_CONV (FIRST_CONV [REWR_CONV LET_THM,BETA_CONV]))
-    for_storage_observed_head_from_prefix) >>
+  MATCH_MP_TAC for_storage_observed_head_from_prefix >>
   qmatch_asmsub_abbrev_tac `eval_operand (Var ep) u = SOME addr` >>
   qexistsl [`lctx`,`tr`,`sd`,`ep`,`sa`,`st`,`k`,`addr`,`u`,`Gu`,`tnu`] >>
   `k < LENGTH vs` by
@@ -197,7 +194,7 @@ Proof
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
   >- (gen_tac >> disch_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> for_captured_storage_live _ _ _ _ _ _ /\ _`
+      qpat_assum `!H. valid_horizon _ _ H _ ==> for_captured_storage_live _ _ _ _ _ _ _ /\ _`
         (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC

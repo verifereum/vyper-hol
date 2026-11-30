@@ -10,6 +10,9 @@ Ancestors
   exprBodyPreProps vyperValue vyperContext exprSimDefs bodyFullPreds
   bodyFullHashKeccakFixed exprLoweringProps bodyMemoryDefs loweringPosts
   exprSimSliceCompose gasContext bodyFullSimProjection
+  contractInvContextProps bodyInvCodeProps bodyFullPostsMods[qualified]
+  bodyFullPredsMods[qualified] gasOutcomeFull bodySim bodyInvSplit[qualified]
+  bodyFullShadowBodyInv
 
 Theorem raw_log_expr_sim_prefix:
   (!ce ty e. gas_shadow_compiles (lower_value compile_expr ce ty e)
@@ -43,6 +46,24 @@ Proof
      gvs[well_typed_expr_def, well_typed_builtin_app_def,
          compatible_bound_def, builtin_args_length_ok_def]) >> gvs[] >>
   drule_all raw_log_prefix_arg_judgments >> strip_tac >>
+  suspend "topics"
+QED
+
+Resume raw_log_expr_sim_prefix[topics]:
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac body_inv_module >>
+  drule_then strip_assume_tac body_inv_module_locations >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvSplitTheory.contract_inv_immutable_section_layout >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
+  qpat_assum `shadow_body_inv _ _ _`
+    (assume_tac o REWRITE_RULE [shadow_body_inv_split_def]) >>
+  drule_then strip_assume_tac bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+  qabbrev_tac `args = [Builtin (ArrayT (BaseT (BytesT (Fixed 32))) (Dynamic n))
+    (MakeArray (SOME (BaseT (BytesT (Fixed 32)))) (Dynamic n)) topics; data]` >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx args` by simp[] >>
+  qunabbrev_tac `args` >>
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
   drule_all (Q.INST [`shadow_defaults` |-> `T`] raw_log_full_layout_shadow) >>
@@ -57,8 +78,11 @@ Proof
                 push_log (encode_raw_event_values cx.txn.target vs bs);
                 return NoneV od))` by
     simp[Abbr `source`, raw_log_eval, compatible_bound_def, bind_assoc, SF ETA_ss] >>
-  mp_tac raw_log_topics_full >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] raw_log_topics_full) >>
   (impl_tac >- MATCH_ACCEPT_TAC raw_log_full_data_reached_ready) >>
+  disch_then (drule_at (Pat
+    `compile_multi_exprs compile_expr (gas_shadow_env T _) (MAP gas_shadow_expr _) _ = _`)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >>
   disch_then drule_all >> disch_then (qspec_then `PG` assume_tac) >>
   qpat_assum `source = _` (fn th => rewrite_tac[th]) >>
   irule gas_prefix_full_bind_replay >>
@@ -92,6 +116,14 @@ Resume raw_log_expr_sim_prefix[data]:
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
     gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
+  `expr_body_pre cenv cx env data mid` by
+    (irule bodyRawLogArgPreTheory.expr_body_pre_raw_log_arg >>
+     conj_tac
+     >- (qpat_assum `expr_body_pre_mods _ _ _ _ data mid`
+           (mp_tac o MATCH_MP expr_body_pre_mods_inv) >>
+         simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton]) >>
+     goal_assum (drule_at (Pat `expr_body_pre _ _ _ (Call _ RawLog _ _) _`)) >>
+     simp[]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
@@ -124,12 +156,7 @@ Resume raw_log_expr_sim_prefix[data]:
      drule_all gas_admissible_bind_tail >> simp[Abbr `data_source`]) >>
   `gas_admissible (bind (eval_expr cx data) (read_result cx)) expr_res_ok mid` by
     (qunabbrev_tac `data_source` >>
-     qpat_assum `gas_admissible (bind (bind _ _) _) _ mid` mp_tac >>
-     pure_rewrite_tac[gas_admissible_def] >>
-     disch_then (fn adm =>
-       qx_genl_tac [`gs`,`r`,`ee`] >> strip_tac >>
-       Cases_on `r` >- simp[expr_res_ok_def] >>
-       qspec_then `gs` mp_tac adm >> simp[bind_def] >> metis_tac[])) >>
+     drule slice_gas_admissible_value_head >> simp[]) >>
   `sa.cs_next_var <= sm.cs_next_var` by fs[ci_mono_def] >>
   `return_buf_frame d cenv sm t` by
     (irule return_buf_frame_frame >>

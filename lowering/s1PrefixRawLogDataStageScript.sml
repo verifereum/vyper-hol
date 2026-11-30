@@ -1,7 +1,7 @@
 (* The RawLog data expression starts after the topics and any scratch alloca. *)
 Theory s1PrefixRawLogDataStage
 Ancestors
-  s1PrefixDefs s1PrefixCompose s1PrefixProps exprSimDefs
+  s1PrefixDefs s1PrefixCompose s1PrefixTracePreservingBind s1PrefixProps exprSimDefs
   bodyFullRawLogFixedAlloc bodyFullIfExpReach
   bodyFullHashKeccakFixed gasOutcomeFullCompose exprLoweringProps
   vyperStorageFootprint vyperStorageTrace vyperState vyperValue gasContext rich_list
@@ -53,22 +53,10 @@ Theorem raw_log_data_at_entry_prefix[local]:
               return NoneV od)) (mid,u,Gu,tnu)
 Proof
   strip_tac >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
-  irule gas_prefix_full_bind_no_outcome >>
-  simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
-       storage_trace_frame_read_result, raw_log_tail_frame,
-       requests_outcomes_frame_bind_all, evaluate_requests_outcomes_frame,
-       requests_outcomes_frame_read_result] >>
-  conj_tac
-  >- (rpt strip_tac >> drule raw_log_tail_trace >> simp[]) >>
-  qexistsl [`\H res ee G tn (t:venom_state). ~t.vs_halted`,
-    `\H res ee gt r. ISR res`, `cx_tops cx`] >>
-  simp[] >>
-  irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-  simp[] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]
+  irule gas_prefix_full_bind_trace_preserving >>
+  simp[] >> metis_tac[raw_log_tail_trace]
 QED
 
 Theorem raw_log_data_stage_prefix:

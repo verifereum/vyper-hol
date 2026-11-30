@@ -172,8 +172,24 @@ Resume create_ctor_rows_operand_prefix[head_prefix]:
 QED
 
 Resume create_ctor_rows_operand_prefix[bind_rows]:
-  mp_tac (Q.INST [`sh` |-> `shadow_sa`] create_ctor_head_outcome) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    fs[bodySimTheory.body_inv_split_def,bodySimTheory.cenv_module_pins_split_def] >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  `body_expr_full_ok_mods [(NONE,tops)] [] cx e` by
+    (drule_then strip_assume_tac bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> simp[]) >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (drule_all exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> simp[]) >>
+  mp_tac (Q.INST [`sh` |-> `shadow_sa`, `mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    create_ctor_head_outcome) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]`
+    (fn pin => rewrite_tac[pin,GSYM gas_outcome_full_singleton_def]) >>
+  disch_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi >>
@@ -186,7 +202,7 @@ Resume create_ctor_rows_operand_prefix[bind_rows]:
     (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z))` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) rowQ headR` by
-    (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
+    (simp[] >> irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      qunabbrev_tac `headQ` >> RULE_ASSUM_TAC BETA_RULE >>
@@ -221,7 +237,9 @@ Resume create_ctor_rows_operand_prefix[tail_prefix]:
         (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
      drule_all (REWRITE_RULE [ETA_AX] exprSimSourceTheory.expr_body_pre_eval) >> simp[]) >>
   `body_const_cells_agree [(NONE,tops)] cx env mid` by
-    (irule create_operand_const_cells_replay >> rpt (goal_assum (drule_at Any))) >>
+    (irule create_operand_const_cells_replay >>
+     qpat_assum `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` (irule_at Any) >>
+     rpt (goal_assum (drule_at Any))) >>
   `body_exprs_full_ok cx xs /\ body_exprs_prefix_ok cx xs` by
     (drule_at (Pat `bind _ _ _ = _`) (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL) >>
      strip_tac >> fs[Once body_exprs_full_ok_cons,Once body_exprs_prefix_ok_def] >> metis_tac[]) >>

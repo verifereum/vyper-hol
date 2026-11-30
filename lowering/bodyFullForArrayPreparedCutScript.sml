@@ -8,6 +8,9 @@ Ancestors
   stmtLowering loweringPosts compileEnv gasShadow exprSimHyps emitHelper
   exprSimAbiDecodeEntryTyping vyperTypeSystem vyperInterpreter vyperState
   vyperStorageTrace vyperStorageFootprint vyperEvalExprPreservesScopesDom list
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods
+  bodyFullForArrayExprCompose exprSimMemorySource bodyFullBopOperandEntry
 
 Theorem for_array_prepared_expr_cut_frag_full:
   !cx id typ e n loop_body DF lo d PG tops ctx shadow_ctx func
@@ -17,14 +20,15 @@ Theorem for_array_prepared_expr_cut_frag_full:
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
      eval_iterator cx (Array e) s'3' = (INL vs,t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
-     body_for_full_ok cx tyv id loop_body vs) /\
+     body_for_full_ok_mods mods exps cx tyv id loop_body vs) /\
   (!tenv s'' tyv t.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) ==>
-     body_iterator_full_ok cx (Array e)) /\
-  body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_sim_inv cenv cx env es /\ expr_body_pre cenv cx env e es /\
+     body_iterator_full_ok_mods mods exps cx (Array e)) /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_sim_inv_mods mods cenv cx env es /\ expr_body_pre_mods mods cenv cx env e es /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u.
      compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
@@ -43,7 +47,7 @@ Theorem for_array_prepared_expr_cut_frag_full:
      ret_pc_ok cenv sa s0 /\ return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
      expr_type e = ArrayT typ bd /\ bound_length bd = n /\
      evaluate_type (get_tenv cx) typ = SOME tyv /\
-     expr_body_pre cenv cx env e es /\
+     expr_body_pre_mods mods cenv cx env e es /\
      (!tail. eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
                              (INL rv,em with gas_obs := tail)) /\
      storage_trace_domain cx st0 em.storage_trace /\
@@ -67,10 +71,10 @@ Theorem for_array_prepared_expr_cut_frag_full:
      (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
             check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
-            body_for_full_ok cx tyv id loop_body vs /\
+            body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
             gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
-     gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-       (cx_tops cx) cx st0
+     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+       cenv.ce_modules cx st0
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
                           (eval_for cx tyv id loop_body vs)))
@@ -92,9 +96,7 @@ Proof
     (qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
      simp[gas_shadow_stmt_def,stmt_env_def,declare_stmt_local_def,
           comp_bind_def,comp_ignore_bind_def,comp_return_def] >> pairarg_tac >> simp[]) >>
-  `cenv.ce_alloca_locals` by
-    (drule_then (MATCH_ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals)
-       body_inv_contract) >>
+  drule_then assume_tac contract_inv_alloca_locals >>
   drule_then strip_assume_tac type_stmt_for_projection >>
   `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
     (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
@@ -102,33 +104,31 @@ Proof
     (drule_then assume_tac abi_decode_inv_type_env >>
      drule assignable_type_well_formed >>
      simp[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
-  `body_iterator_full_ok cx (Array e)` by
-    (qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok _ _` irule >>
+  `body_iterator_full_ok_mods mods exps cx (Array e)` by
+    (qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _` irule >>
      qexistsl [`es`,`es`,`get_tenv cx`,`tyv`] >> simp[lift_option_type_def,return_def]) >>
   `!x z. cenv.ce_return_pc = SOME (PtrVar (Var x) z) ==> not_fresh_at sa x` by
     (rpt strip_tac >> qpat_assum `ret_pc_ok cenv sa s0`
       (drule_then (ACCEPT_TAC o CONJUNCT1) o REWRITE_RULE [ret_pc_ok_def])) >>
   drule_all for_array_expr_compile_cuts >>
   disch_then (qx_choosel_then [`vv`,`se`,`she`] strip_assume_tac) >>
-  drule_then assume_tac expr_body_pre_vv_gas_admissible >>
-  suspend "compose"
-QED
-
-Resume for_array_prepared_expr_cut_frag_full[compose]:
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_stmt cx (For id typ (Array e) n loop_body)) (es,s0,G0,tn0)
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
+    (irule forced_expr_admissible_raw >>
+     drule_then ACCEPT_TAC expr_body_pre_mods_value_admissible) >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (eval_stmt cx (For id typ (Array e) n loop_body)) (es,s0,G0,tn0)
      (for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb)
      (for_array_loop_exit ctx cx RetQ)` suffices_by
-    (strip_tac >> irule gas_outcome_full_post_mono >> goal_assum (drule_at Any) >>
+    (strip_tac >> irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
      BETA_TAC >> conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_array_loop_post_witness) >>
      rewrite_tac[for_array_loop_exit_def] >> rpt gen_tac >> disch_tac >>
      first_assum ACCEPT_TAC) >>
-  irule for_array_expr_finish >>
+  irule for_array_expr_finish_mods >>
   qexistsl [`cenv`,`d`,`lctx`,`sa`,`se`,`tyv`,`vv`] >>
   conj_tac >- suspend "normal" >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  irule gas_outcome_full_post_source >>
+  irule gas_outcome_full_mods_post_source >>
   drule_all (Q.INST [`sb` |-> `se`,`PG` |-> `PG`] for_array_expr_prefix_full) >>
   disch_then (irule_at Any) >> simp[for_array_expr_endpoint_def] >>
   rpt gen_tac >> strip_tac >> qexists_tac `tv` >> simp[]
@@ -154,7 +154,7 @@ Resume for_array_prepared_expr_cut_frag_full[normal]:
   qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> gas_origin_ptr_path _ _ _ _`
     (qspec_then `H0` (drule_then assume_tac)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (drule body_inv_no_phi >> disch_then (qspec_then `func` mp_tac) >> simp[]) >>
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi_mods) >>
   `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
     (rpt gen_tac >> strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
      goal_assum (drule_at (Pat `gas_origin_ptr_path _ _ _ _`)) >>
@@ -187,7 +187,7 @@ Resume for_array_prepared_expr_cut_frag_full[loop_ih]:
            simp[] >> metis_tac[]) >>
         `lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" es = (INL tyv,es)` by
           simp[lift_option_type_def,return_def] >>
-        qpat_assum `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok _ _ _ _ _`
+        qpat_assum `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _`
           (qspec_then `get_tenv cx` (drule_all o SRULE [])) >> simp[]) >>
      `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
        fs[check_def,assert_def,return_def,raise_def,FUN_EQ_THM] >>

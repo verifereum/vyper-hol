@@ -7,9 +7,11 @@ Ancestors
 
 val _ = Parse.hide "body";
 
+val accept_input = FIRST [first_assum ACCEPT_TAC, ALL_TAC]
+
 val prepared_array_cut_tac =
   rpt strip_tac >> irule for_array_prepared_expr_cut_frag_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   qexistsl [`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 
 Theorem compile_for_frag_prefix:
@@ -69,7 +71,13 @@ QED
 Resume compile_for_frag_prefix[range]:
   irule compile_for_range_frag_prefix >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  suspend "range_inputs"
+  rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+         rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_compose,
+         rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_pop,
+         ACCEPT_TAC bodyFullForHandlersTheory.for_body_cleanup_full,
+         simp[] >> MATCH_ACCEPT_TAC (SRULE [] bodyFullForHandlersTheory.for_full_exit_scopes_gas_obs),
+         qexistsl [`bindings`,`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC]
 QED
 
 Resume compile_for_frag_prefix[array]:
@@ -103,34 +111,25 @@ Resume compile_for_frag_prefix[nested]:
                            vyperTypeContractTheory.loop_iterator_place_def,
                            targetPlaceSimTheory.target_root_def]) >>
   drule_all_then (DISJ_CASES_THEN2 assume_tac assume_tac)
-    bodyFullForIteratorRootTheory.supported_nested_iterator_root_kind
+    bodyFullForIteratorRootTheory.singleton_supported_nested_iterator_root_kind
   >- suspend "immutable"
   >> suspend "storage_subplace"
 QED
 
-Resume compile_for_frag_prefix[range_inputs]:
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  FIRST [rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_compose,
-         rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_pop,
-         ACCEPT_TAC bodyFullForHandlersTheory.for_body_cleanup_full,
-         simp[] >> MATCH_ACCEPT_TAC (SRULE [] bodyFullForHandlersTheory.for_full_exit_scopes_gas_obs),
-         qexistsl [`bindings`,`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC]
-QED
-
 Resume compile_for_frag_prefix[storage_name]:
   irule compile_for_storage_array_frag_prefix_from_continue >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   qexistsl [`bd`,`bindings`,`env`,`env'`,`nid`,`tops`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> accept_input
   >- (rpt gen_tac >> strip_tac >> suspend "literal_live_cut")
   >> prepared_array_cut_tac
 QED
 
 Resume compile_for_frag_prefix[immutable]:
   irule compile_for_immutable_subplace_array_frag_prefix_from_cuts >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   qexistsl [`bindings`,`env`,`env'`,`tops`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> accept_input
   >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_array_snapshot_continue_prefix)
   >- (qexistsl [`tgt`,`nid`] >> simp[])
   >> prepared_array_cut_tac
@@ -138,32 +137,32 @@ QED
 
 Resume compile_for_frag_prefix[storage_subplace]:
   irule compile_for_storage_subplace_array_frag_prefix_from_cuts >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   qexistsl [`bindings`,`env`,`env'`,`tops`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> accept_input
   >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
       suspend "nested_live_cut")
   >- (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
       suspend "nested_snapshot_cut")
-  >- prepared_array_cut_tac
-  >> qexistsl [`tgt`,`nid`] >> simp[]
+  >- (qexistsl [`tgt`,`nid`] >> simp[])
+  >> prepared_array_cut_tac
 QED
 
 Resume compile_for_frag_prefix[literal_live_cut]:
   irule for_captured_storage_continue_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   rpt (goal_assum (drule_at Any)) >> disj1_tac >> qexists `w` >> first_assum ACCEPT_TAC
 QED
 
 Resume compile_for_frag_prefix[nested_live_cut]:
   irule for_captured_storage_continue_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   rpt (goal_assum (drule_at Any)) >> first_assum ACCEPT_TAC
 QED
 
 Resume compile_for_frag_prefix[nested_snapshot_cut]:
   irule for_array_snapshot_continue_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> accept_input >>
   rpt (goal_assum (drule_at Any)) >> first_assum ACCEPT_TAC
 QED
 

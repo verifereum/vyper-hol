@@ -43,6 +43,9 @@ Resume bop_in_expr_prefix_ok[flag]:
   `word_value_type (expr_type e1) /\ word_value_type (expr_type e2) /\
    is_word_type (expr_type e1) /\ is_word_type (expr_type e2)` by
     simp[word_value_type_def, is_flag_type_def, is_word_type_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env
+     (Builtin ty (Bop bop) [e1;e2]) es0` by
+    metis_tac[body_inv_expr_body_pre_mods] >>
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
   drule_all bop_word_full_layout >> strip_tac >>

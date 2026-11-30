@@ -505,34 +505,43 @@ Theorem erc20_call_state:
   call_state_rel erc20_tops erc20_runtime_bc erc20_am_call
     erc20_transfer_tx erc20_es_transfer
 Proof
-  rewrite_tac[call_state_rel_def, frame_fresh_def, frame_tx_rel_def,
-              world_rel_def, evm_state_ok_def, erc20_call_bounds] >>
-  simp[erc20_es_transfer_def, EQT_ELIM erc20_committed_accounts_eval,
-       LET_THM, erc20_call_machine, p23_frame_def, erc20_transfer_tx_def,
-       vyperContextTheory.empty_call_txn_def, erc20_am_dep_post_def,
-       value_transfer_ok_def, accounts_after_transfer_def,
-       tx_block_fields_rel_def, p23_tx_params_def,
-       loweringStateRelDefsTheory.tx_env_ok_def] >>
-  simp[vfmExecutionPropTheory.wf_state_def,
-       vfmExecutionPropTheory.wf_context_def,
-       vfmExecutionPropTheory.all_accounts_def,
-       vfmExecutionPropTheory.stack_room_ok_def,
-       vfmExecutionPropTheory.gas_stack_ok_def,
-       vfmExecutionPropTheory.outputTo_consistent_stack_def,
-       vfmExecutionPropTheory.outputTo_consistent_ctx_def,
-       account_immutables_def, source_deployment_rel_def,
-       layouts_agree_def, erc20_runtime_code_length,
-       erc20_deployed_accounts_def, vfmStateTheory.update_account_def,
-       vfmStateTheory.lookup_account_def, vfmStateTheory.empty_accounts_def,
-       vfmStateTheory.empty_account_state_def] >>
-  simp[vfmExecutionPropTheory.wf_accounts_def,
-       vfmExecutionPropTheory.wf_account_state_def,
-       immutableSectionRelTheory.installed_code_rel_def,
-       erc20_immutables_section, erc20_runtime_code_length] >>
-  rpt conj_tac
-  >- (qx_gen_tac `address` >> Cases_on `2w = address` >> simp[] >>
-      EVAL_TAC >> simp[]) >>
-  rpt gen_tac >> EVAL_TAC >> simp[]
+  `(lookup_account 2w erc20_deployed_accounts).code = erc20_runtime_bc` by
+    simp[erc20_deployed_accounts_def, vfmProgTheory.lookup_account_update_account_same] >>
+  `wf_accounts erc20_deployed_accounts` by
+    (rw[erc20_deployed_accounts_def] >>
+     irule vfmExecutionPropTheory.wf_accounts_update_account >>
+     simp[vfmExecutionPropTheory.wf_accounts_def,
+          vfmExecutionPropTheory.wf_account_state_def,
+          vfmStateTheory.empty_accounts_def, vfmStateTheory.empty_account_state_def,
+          erc20_runtime_code_length]) >>
+  `~NULL erc20_runtime_bc` by
+    (rewrite_tac[listTheory.NULL_LENGTH, erc20_runtime_code_length] >> decide_tac) >>
+  `evm_state_ok erc20_es_transfer` by
+    (simp[evm_state_ok_def, erc20_call_bounds] >>
+     simp[erc20_es_transfer_def, EQT_ELIM erc20_committed_accounts_eval, LET_THM,
+          vfmExecutionPropTheory.wf_state_def,
+          vfmExecutionPropTheory.wf_context_def,
+          vfmExecutionPropTheory.all_accounts_def,
+          vfmExecutionPropTheory.stack_room_ok_def,
+          vfmExecutionPropTheory.gas_stack_ok_def,
+          vfmExecutionPropTheory.outputTo_consistent_stack_def,
+          vfmExecutionPropTheory.outputTo_consistent_ctx_def, p23_frame_def]) >>
+  simp[call_state_rel_def, erc20_es_transfer_def,
+       EQT_ELIM erc20_committed_accounts_eval, LET_THM,
+       frame_fresh_def, p23_frame_def] >>
+  conj_tac
+  >- simp[frame_tx_rel_def, p23_frame_def, erc20_transfer_tx_def,
+          vyperContextTheory.empty_call_txn_def, vfmStateTheory.account_empty_def,
+          tx_block_fields_rel_def, p23_tx_params_def,
+          loweringStateRelDefsTheory.tx_env_ok_def] >>
+  conj_tac
+  >- simp[world_rel_def, erc20_call_machine, erc20_transfer_tx_def,
+          vyperContextTheory.empty_call_txn_def, value_transfer_ok_def,
+          accounts_after_transfer_def] >>
+  simp[immutableSectionRelTheory.installed_code_rel_def, erc20_immutables_section,
+       erc20_transfer_tx_def, p23_frame_def] >>
+  simp[source_deployment_rel_def, layouts_agree_def,
+       erc20_call_machine, erc20_am_dep_post_def, erc20_tops_def]
 QED
 
 val erc20_dep_target = EVAL ``erc20_deploy_tx.target``;

@@ -217,6 +217,7 @@ Resume blueprint_ctor_vv_row[read]:
   qexistsl [`tv`,`ann`] >> simp[] >>
   suspend "advance"
 QED
+
 Resume blueprint_ctor_vv_row[advance]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (fs[expr_sim_full_code_def] >> metis_tac[body_inv_no_phi]) >>
@@ -227,9 +228,13 @@ Resume blueprint_ctor_vv_row[advance]:
   >- suspend "copy" >>
   suspend "retain"
 QED
+
 Resume blueprint_ctor_vv_row[retain]:
-  `vv_type (ext_call_arg_value (lowered_value_type ce e) vv) = lowered_value_type ce e`
-     by metis_tac[extcall_operand_snapshot_type] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e p` by
+    (qpat_assum `expr_body_pre ce cx env e p`
+       (mp_tac o REWRITE_RULE [expr_body_pre_split_def]) >> simp[]) >>
+  `vv_type (ext_call_arg_value (lowered_value_type ce e) vv) = lowered_value_type ce e` by
+    (drule_all extcall_operand_snapshot_type >> simp[]) >>
   `b = m` by
     (qpat_x_assum `compile_snapshot_vv _ _ _ _ = _` mp_tac >>
      simp[compile_snapshot_vv_def,comp_return_def]) >>
@@ -252,6 +257,7 @@ Resume blueprint_ctor_vv_row[retain]:
   simp_tac (srw_ss()) [ghost_inv_at_def,ghost_inv_def,local_region_def] >>
   strip_tac >> first_assum ACCEPT_TAC
 QED
+
 Resume blueprint_ctor_vv_row[copy]:
   qpat_x_assum `exprs_can_mutate ce xs ==> _` (drule_then strip_assume_tac) >>
   qpat_assum `create_expr_prefix m b _ _ _ mid snap t`
@@ -286,10 +292,14 @@ Resume blueprint_ctor_vv_row[copy]:
          (!mem. mem_agree_outside tn'.t_mem mid.vs_memory mem ==>
                 val_in_memory rt val (w2n w) mem)` by fs[read_result_success_gas_iff] >>
   `fn_inst_ids_distinct func` by fs[expr_sim_full_code_def] >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   drule_all (INST_TYPE [alpha |-> ``:exception``] ctor_private_snapshot_actual) >>
   disch_then (strip_assume_tac o SPEC_ALL) >>
   suspend "copied_entry"
 QED
+
 Resume blueprint_ctor_vv_row[copied_entry]:
   qmatch_asmsub_rename_tac `gas_origin_ptr_path _ (mid,G',tn') [] (OK t,Gout,tout)` >>
   qpat_assum `!h. _ ==> gas_origin_ptr_path _ (mid,_,_) [] _ /\ _`
@@ -327,4 +337,5 @@ Resume blueprint_ctor_vv_row[copied_entry]:
         (drule_then strip_assume_tac) >> gvs[]) >>
   first_assum ACCEPT_TAC
 QED
+
 Finalise blueprint_ctor_vv_row

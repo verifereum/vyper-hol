@@ -449,6 +449,7 @@ Theorem for_body_entry_alloca[local]:
     FLOOKUP bc.ce_vars id = SOME (PtrVar (Var p) sz) /\
     (!n. n <> id ==> FLOOKUP bc.ce_vars n = FLOOKUP cenv.ce_vars n) /\
     bc.ce_module_vars = cenv.ce_module_vars /\
+    bc.ce_modules = cenv.ce_modules /\
     bc.ce_module = cenv.ce_module /\ bc.ce_is_ctor = cenv.ce_is_ctor /\
     bc.ce_imm_alloca = cenv.ce_imm_alloca /\
     bc.ce_module_var_type = cenv.ce_module_var_type /\
@@ -558,6 +559,7 @@ Theorem for_body_entry:
     FLOOKUP bc.ce_vars id = SOME (PtrVar (Var p) sz) /\
     (!n. n <> id ==> FLOOKUP bc.ce_vars n = FLOOKUP cenv.ce_vars n) /\
     bc.ce_module_vars = cenv.ce_module_vars /\
+    bc.ce_modules = cenv.ce_modules /\
     bc.ce_module = cenv.ce_module /\ bc.ce_is_ctor = cenv.ce_is_ctor /\
     bc.ce_imm_alloca = cenv.ce_imm_alloca /\
     bc.ce_module_var_type = cenv.ce_module_var_type /\
@@ -868,6 +870,7 @@ Proof
   strip_tac >> fs[for_code_def] >>
   `stmt_state_rel H0 ctx func cenv cx esk cc` by metis_tac[] >>
   `bc.ce_module_vars = cenv.ce_module_vars /\
+   bc.ce_modules = cenv.ce_modules /\
    bc.ce_module = cenv.ce_module /\ bc.ce_is_ctor = cenv.ce_is_ctor /\
    bc.ce_imm_alloca = cenv.ce_imm_alloca /\
    bc.ce_module_var_type = cenv.ce_module_var_type` by

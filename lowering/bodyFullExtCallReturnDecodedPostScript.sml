@@ -10,6 +10,7 @@ Ancestors loweringStateRelDefs[qualified,ignore_grammar]
   loweringPosts exprSimMemDefs exprSimProps exprLowering compileEnv
   context venomState vyperState vyperABI valueEncoding words
   finite_map pred_set arithmetic
+  exprSimHypsDefs[qualified]
 
 Theorem decoded_local_byte_exterior[local]:
   alloca_inv s /\ fn_inst_ids_distinct func /\ local_ptrs_rel func ce scopes s /\
@@ -213,7 +214,7 @@ QED
 
 (* Package the witness returned by the decoder before any control-flow join. *)
 Theorem extcall_return_decoded_post:
-  expr_body_pre cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)
+  expr_body_pre_mods mods cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)
     es /\
   ret_type <> NoneT /\
   evaluate_type (get_tenv cx) ret_type = SOME actual_tv /\
@@ -270,13 +271,25 @@ Theorem extcall_return_decoded_post:
   ghost_kept_at lo cenv es sa G0 tn0 s0 Gd td /\
   s0.vs_alloca_next <= decoded.vs_alloca_next
 Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
-  drule extcall_return_type_bounds >> strip_tac >>
+  strip_tac >>
+  `ann = ret_type` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_mods_def]) >>
+     qpat_x_assum `well_typed_expr _ _` mp_tac >>
+     simp[vyperTypeSystemTheory.well_typed_expr_def]) >>
+  `type_memory_bytes cenv ret_type = type_memory_size actual_tv` by
+    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     qexists `get_tenv cx` >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE
+          [exprSimHypsDefsTheory.expr_body_pre_mods_def,
+           exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[] >> rpt strip_tac >>
+     qpat_x_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = _ ==> _` drule >>
+     simp[]) >>
   `type_memory_bytes cenv (if needs_external_call_wrap ret_type
        then TupleT [ret_type] else ret_type) = type_memory_bytes cenv ret_type` by
-    (drule (cj 6 return_default_wrapped_types) >>
-     disch_then (drule_at (Pat `evaluate_type _ _ = _`)) >> simp[]) >>
-  drule_all extcall_return_memory_size >> strip_tac >>
+    (Cases_on `needs_external_call_wrap ret_type` >> simp[type_memory_bytes_def]) >>
   drule_all return_default_source_success >> strip_tac >>
   qabbrev_tac `n = type_memory_bytes cenv
     (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` >>
@@ -311,7 +324,7 @@ Proof
   `!id b cap. id IN sites /\ FLOOKUP u.vs_allocas id = SOME (b,cap) ==>
      ?inst q. MEM inst (fn_insts func) /\ inst.inst_id = id /\
        inst.inst_outputs = [q] /\ not_local_ptr cenv ee.scopes q` by
-    ((metis_tac[return_decoder_scratch_owned])) >>
+    metis_tac[return_decoder_scratch_owned] >>
   drule_all return_allocated_wb_frame >> strip_tac >>
   `expr_has_effect (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)` by
     simp[expr_has_effect_def, Once supported_expr_exists_def, expr_effect_root_def] >>
@@ -324,9 +337,7 @@ Proof
   rpt conj_tac
   >- (fs[vv_post_def, wb_frame_def, post_value_type_def, vyperASTTheory.expr_type_def] >>
       first_assum ACCEPT_TAC)
-  >- (drule_all (PURE_REWRITE_RULE [DE_MORGAN_THM] decoded_ghost_frame) >>
-      disch_then ACCEPT_TAC)
-  >- (drule_all (PURE_REWRITE_RULE [DE_MORGAN_THM] decoded_ghost_kept) >>
-      disch_then ACCEPT_TAC) >>
+  >- (drule_all decoded_ghost_frame >> disch_then ACCEPT_TAC)
+  >- (drule_all decoded_ghost_kept >> disch_then ACCEPT_TAC) >>
   decide_tac
 QED

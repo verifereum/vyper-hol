@@ -526,11 +526,33 @@ Proof
      impl_tac >- (fs[stmt_state_rel_def, state_rel_def] >>
                   metis_tac[not_local_ptr_scope]) >> simp[]) >>
   `alloca_inv s1` by metis_tac[alloca_inv_exec_alloca, stmt_state_rel_def] >>
-  `immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es s1` by
-    (irule immutable_relation_same_bytes >> qexists_tac `s` >>
-     qpat_x_assum `exec_alloca _ _ _ = _` mp_tac >>
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+      immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es s1` by
+    (rpt strip_tac >>
+     `immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es s` by
+       (fs[stmt_state_rel_def, state_rel_def] >>
+        Cases_on `src = cenv.ce_module` >> gvs[] >>
+        Cases_on `ALOOKUP cenv.ce_modules src` >> gvs[] >>
+        first_assum ACCEPT_TAC) >>
+     `s1.vs_data_section = s.vs_data_section` by
+       (qpat_assum `exec_alloca _ _ _ = _` mp_tac >>
+        simp[exec_alloca_def, AllCaseEqs(), update_var_def, LET_THM] >> rw[] >>
+        fs[] >> gvs[exec_alloca_def, AllCaseEqs(), update_var_def, LET_THM]) >>
+     irule immutable_relation_same_bytes >> qexists_tac `s` >>
+     qpat_assum `exec_alloca _ _ _ = _` mp_tac >>
      simp[exec_alloca_def, AllCaseEqs(), update_var_def, LET_THM] >> rw[] >>
-     fs[stmt_state_rel_def, state_rel_def]) >>
+     fs[stmt_state_rel_def, state_rel_def] >>
+     metis_tac[exec_alloca_preserves_memory]) >>
+  `!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+      immutable_alloca_sep func (cenv with ce_module := src) cx es s1` by
+    (rpt strip_tac >>
+     irule immutable_alloca_sep_exec_alloca >>
+     qexistsl_tac [`inst`, `n`, `s`] >>
+     fs[stmt_state_rel_def] >>
+     `not_local_ptr (cenv with ce_module := src) es.scopes p` by
+       fs[not_local_ptr_def] >>
+     rpt strip_tac >> qexists_tac `id` >>
+     drule_all local_region_exec_alloca >> simp[]) >>
   `state_rel H func cenv cx es s1` by
     (irule state_rel_frame >> conj_tac >- simp[] >>
      qexistsl_tac [`es`, `s`] >>
@@ -592,7 +614,8 @@ Theorem stmt_state_rel_declare_memory:
     t.vs_pending_deletions = s.vs_pending_deletions /\
     t.vs_data_section = s.vs_data_section /\ t.vs_labels = s.vs_labels /\
     t.vs_code = s.vs_code /\
-    immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es t /\
+    (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+       immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t) /\
     (!q. q = p \/ ~not_local_ptr cenv es.scopes q ==>
          lookup_var q t = lookup_var q s) /\
     (!n b sz'. n <> id /\ local_region cenv es.scopes s n b sz' ==>
@@ -639,7 +662,7 @@ Proof
     (irule state_rel_frame >> conj_tac >- simp[] >>
      qexists_tac `es` >> qexists_tac `s` >>
      simp[vyperStateTheory.evaluation_state_component_equality] >>
-     fs[stmt_state_rel_def]) >>
+     fs[stmt_state_rel_def] >> first_assum ACCEPT_TAC) >>
   `alloca_inv t` by (irule alloca_inv_fields >> qexists_tac `s` >> simp[]) >>
   `alloca_room ctx func t` by
     (irule alloca_room_fields >> qexists_tac `s` >> fs[stmt_state_rel_def]) >>
@@ -657,6 +680,16 @@ Proof
      `local_region cenv (sc :: rest) s j b len` by
        (gvs[local_region_def] >> metis_tac[]) >>
      metis_tac[]) >>
+  `!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+     immutable_alloca_sep func (cenv with ce_module := src) cx
+       (es with scopes := scs') t` by
+    (rpt strip_tac >> irule immutable_alloca_sep_frame >>
+     qexistsl_tac [`s`, `es`] >>
+     simp[] >> reverse conj_tac
+     >- metis_tac[stmt_state_rel_def] >>
+     simp[local_region_def] >> rpt gen_tac >> strip_tac >>
+     rename1 `lookup_scopes j scs' = _` >>
+     Cases_on `j = id` >> gvs[] >> metis_tac[]) >>
   `immutable_base_zero cenv t` by
     (irule exprLoweringPropsTheory.immutable_base_zero_frame >> qexists_tac `s` >>
      rpt conj_tac
@@ -700,17 +733,28 @@ Proof
      `b + sz' <= w2n w \/ w2n w + 32 <= b` by
        (fs[regions_disjoint_def] >> DECIDE_TAC) >>
      irule EQ_SYM >> irule mstore_mem_bytes_at_disjoint >> simp[]) >>
-  `immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
-     (mstore (w2n w) x s)` by
-    (irule immutables_rel_mstore_alloca >>
-     reverse conj_tac >- fs[stmt_state_rel_def, state_rel_def] >>
-     qexistsl_tac [`w2n w`, `func`, `inst`, `sz`] >>
-     fs[stmt_state_rel_def, state_rel_def]) >>
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es (mstore (w2n w) x s)` by
+    (gen_tac >> disch_tac >>
+     `immutable_alloca_sep func (cenv with ce_module := src) cx es s` by
+       (fs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >>
+        Cases_on `src = cenv.ce_module` >>
+        gvs[compileEnvTheory.compile_env_component_equality] >> metis_tac[]) >>
+     `!t. immutables_rel (cenv with ce_module := src) cx.txn.target src
+             cenv.ce_is_ctor es t <=>
+           immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t` by
+       simp[immutables_rel_def] >>
+     mp_tac (Q.SPECL [`func`, `cenv with ce_module := src`, `cx`, `es`,
+                      `s`, `inst`, `w2n (w:bytes32)`, `sz`, `w2n (w:bytes32)`, `x`]
+       immutables_rel_mstore_alloca) >>
+     simp[] >>
+     metis_tac[stmt_state_rel_def, state_rel_def, optionTheory.IS_SOME_EXISTS]) >>
   `(mstore (w2n w) x s).vs_initial_fmp = s.vs_initial_fmp /\
    LENGTH s.vs_memory <= LENGTH (mstore (w2n w) x s).vs_memory` by
     (conj_tac >- simp[mstore_def] >>
      simp[venomMemPropsTheory.mstore_memory_nondecreasing]) >>
   irule stmt_state_rel_declare_memory >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`inst`, `s`, `w`] >>
   fs[mstore_def, LET_THM, lookup_var_def] >> gs[] >> first_assum ACCEPT_TAC
 QED

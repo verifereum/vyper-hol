@@ -153,9 +153,7 @@ Proof
      qpat_assum `compile_create_blueprint_args _ _ T _ [gas_shadow_expr e] _ = _` (irule_at Any) >>
      qpat_assum `expr_body_pre cenv cx env e es` (irule_at Any) >>
      qexists `shadow_func` >> simp[] >> qexists `d` >> simp[] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (rpt strip_tac >> first_assum (drule_then strip_assume_tac) >>
-          first_assum ACCEPT_TAC >> NO_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `body_expr_prefix_ok cx e`
        (mp_tac o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
      strip_tac >>
@@ -175,17 +173,14 @@ Proof
         cx st0 (next [v]) (ee,u,Gu,tu)`,
     `\H (res:value + exception) ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z)`,
-    `cx_tops cx`] >>
+    `tops`] >>
   BETA_TAC >> rpt conj_tac
   >- (rpt strip_tac >>
       qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
         (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
       fs[storage_trace_domain_def])
   >- (rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
-  suspend "return_value"
-QED
-
-Resume blueprint_raw_ctor_cut_prefix[return_value]:
+  (* Replay the cut with a pure return, leaving the scalar suffix untouched. *)
   `bind (eval_exprs cx [e]) (\vs. return (HD vs)) =
      bind (eval_expr cx e) (read_result cx)` by
     (simp [abi_args_singleton_source,bind_assoc,bind_return,FUN_EQ_THM] >>
@@ -195,25 +190,41 @@ Resume blueprint_raw_ctor_cut_prefix[return_value]:
      Cases_on `read_result cx raw ee` >> rename1 `read_result _ _ _ = (ans,ef)` >>
      Cases_on `ans` >> simp[return_def]) >>
   pop_assum (fn th => once_rewrite_tac [GSYM th]) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by metis_tac[bodySimTheory.body_inv_contract] >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    (drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> simp[]) >>
+  `cenv.ce_modules = [(NONE,tops)]` by (drule bodyInvCodePropsTheory.contract_inv_cenv_modules >> simp[]) >>
+  `cenv.ce_module = NONE` by (drule bodyInvCodePropsTheory.body_inv_module_locations >> simp[]) >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (drule bodySimTheory.body_inv_module >> simp[]) >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    (drule bodyInvSplitTheory.contract_inv_immutable_section_layout >> simp[]) >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (drule_all body_inv_expr_body_pre_mods >> simp[]) >>
+  `body_expr_full_ok_mods [(NONE,tops)] [] cx e` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  once_rewrite_tac [gas_outcome_full_singleton_def] >>
+  qpat_assum `cenv.ce_modules = _` (once_rewrite_tac o single o SYM) >>
   ho_match_mp_tac (GEN_ALL blueprint_raw_args_cut) >>
   qpat_assum `compile_create_blueprint_args _ _ T later [e] _ = _` (irule_at Any) >>
   qpat_assum `compile_create_blueprint_args _ _ T _ [gas_shadow_expr e] _ = _` (irule_at Any) >>
-  qpat_assum `expr_body_pre cenv cx env e es` (irule_at Any) >>
-  qpat_assum `expr_type e = _` (irule_at Any) >>
-  qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
+  qpat_assum `expr_body_pre_mods _ cenv cx env e es` (irule_at Any) >>
   qpat_assum `return_buf_frame _ _ sa s` (irule_at Any) >>
-  qexists `shadow_func` >> simp[storage_trace_frame_return] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qx_genl_tac [`bs`,`ee`,`Gu`,`tu`,`u`,`marks`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule gas_outcome_full_pure >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`Gu`,`ee`,`INL (BytesV bs)`,`u`,`tu`] >>
-  simp[return_def,cj 1 gas_origin_ptr_path_rules] >>
-  gen_tac >> disch_tac >> irule blueprint_prefix_set_gas_obs >>
-  qpat_assum `!bs ee Gu tu u marks. _ ==> gas_prefix_full _ _ _ (next [BytesV bs]) _`
-    (qspecl_then [`bs`,`ee`,`Gu`,`tu`,`u`,`marks`] mp_tac) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
+  qpat_assum `contract_inv _ _ ctx cenv cx` (irule_at Any) >>
+  qexistsl [`tops`,`shadow_func`,`cap`] >> reverse (rpt conj_tac)
+  >- (qx_genl_tac [`bs`,`ee`,`Gu`,`tu`,`u`,`marks`] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      irule gas_outcome_full_mods_pure >>
+      reverse conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`Gu`,`ee`,`INL (BytesV bs)`,`u`,`tu`] >>
+      simp[return_def,cj 1 gas_origin_ptr_path_rules] >>
+      gen_tac >> disch_tac >> irule blueprint_prefix_set_gas_obs >>
+      `expr_sim_inv cenv cx env ee` by
+        metis_tac[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton] >>
+      qpat_assum `!bs ee Gu tu u marks. _ ==> gas_prefix_full _ _ _ (next [BytesV bs]) _`
+        (qspecl_then [`bs`,`ee`,`Gu`,`tu`,`u`,`marks`] mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+  simp[storage_trace_frame_return] >> first_assum ACCEPT_TAC
 QED
-
-Finalise blueprint_raw_ctor_cut_prefix

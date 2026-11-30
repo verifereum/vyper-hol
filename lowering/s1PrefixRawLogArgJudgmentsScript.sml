@@ -1,7 +1,7 @@
 (* Literal topics are evaluated before the RawLog data expression. *)
 Theory s1PrefixRawLogArgJudgments
 Ancestors
-  s1PrefixPreds bodyFullRawLogReadiness exprSimAggregateSource
+  s1PrefixPreds bodyFullPreds bodyFullRawLogReadiness exprSimAggregateSource
   vyperContext vyperInterpreter vyperValue vyperState vyperAST
 
 Theorem raw_log_prefix_arg_judgments:
@@ -23,9 +23,10 @@ Theorem raw_log_prefix_arg_judgments:
   (!gs vs mid. eval_exprs cx topics (es with gas_obs := gs) = (INL vs,mid) ==>
     body_expr_prefix_ok cx data)
 Proof
-  strip_tac >> drule_all raw_log_full_children_ready >> strip_tac >>
-  qpat_x_assum `body_exprs_prefix_ok _ [_; _]` mp_tac >>
-  simp[body_exprs_prefix_ok_def] >> strip_tac >> simp[] >>
+  simp[body_exprs_full_ok_def, body_exprs_prefix_ok_def] >> strip_tac >>
+  conj_tac
+  >- (drule body_make_array_children_full_ok >>
+      simp[builtin_args_length_ok_def, compatible_bound_def]) >>
   conj_tac
   >- (drule body_make_array_children_prefix_ok >>
       simp[builtin_args_length_ok_def, compatible_bound_def]) >>

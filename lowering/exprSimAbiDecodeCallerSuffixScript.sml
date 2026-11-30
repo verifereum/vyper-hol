@@ -10,7 +10,7 @@ Ancestors
   vyperTypeSystem exprSafeOperand exprSimHyps exprOpenFirstOperand
 
 Theorem abi_decode_caller_suffix_summary:
-  expr_body_pre ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty [e]) es /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty [e]) es /\
   expr_type e = BaseT (BytesT (Dynamic n)) /\
   expr_post (H:(bool # bytes32 # type_value) list # num list) ctx func ce cx e es sa start s0 (ee with gas_obs := []) (BytesV bs) data s /\
   MAP FDOM es.scopes = MAP FDOM ee.scopes /\ local_ptrs_reserved ce sa /\
@@ -55,12 +55,8 @@ Proof
     (drule abi_decode_body_output_bound >> simp[wordsTheory.dimword_def] >> decide_tac) >>
   `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (BytesT (Dynamic n))) /\
     ~is_word_type (expr_type e)` by
-    (`well_typed_expr env e /\ env.type_defs = get_tenv cx` by
-       metis_tac[expr_body_pre_def, abi_decode_parent_type, abi_decode_inv_type_env,
-         listTheory.CONS_11] >>
-     `IS_SOME (evaluate_type (get_tenv cx) (expr_type e))` by
-       metis_tac[expr_body_pre_type_builtin_head, expr_body_pre_type_evaluates] >>
-     gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs(), compileEnvTheory.is_word_type_def]) >>
+    (drule_all abi_decode_body_operand_evaluates >>
+     simp[compileEnvTheory.is_word_type_def]) >>
   drule_all abi_decode_caller_resources >> strip_tac >>
   `abi_decoder_operand_live start.cs_next_var data` by
     (`!x. data = Var x ==> not_fresh_at start x` by
@@ -68,9 +64,9 @@ Proof
      Cases_on `data` >> gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
        not_fresh_at_def]) >>
   `data <> Label start.cs_current_bb` by
-    (`expr_body_pre ce cx env e es` by metis_tac[expr_body_pre_type_builtin_head] >>
-     irule lower_compile_expr_not_label >> goal_assum (drule_at Any) >>
-     qexists_tac `env` >> fs[expr_body_pre_def, expr_sim_inv_def]) >>
+    (irule lower_compile_expr_not_label >> goal_assum (drule_at Any) >>
+     qexists_tac `env` >> fs[expr_body_pre_mods_def, expr_sim_inv_mods_def] >>
+     metis_tac[abi_decode_parent_type, listTheory.CONS_11]) >>
   `immutable_alloca_sep func ce cx (ee with gas_obs := []) s` by
     (fs[loweringPostsTheory.expr_post_def, stmt_state_rel_def,
        immutable_alloca_sep_def, local_region_def] >> metis_tac[]) >>

@@ -9,25 +9,46 @@ Ancestors vyperCreate[qualified,ignore_grammar] rich_list[qualified,ignore_gramm
 
 Theorem bool_chain_head_other_call_prefix_ok:
   !cx ann target args dr.
+    (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+      EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
+        (vyperTypeCallGraph$int_calls_expr (Call ann target args dr))) /\
     (!fid. target <> IntCall fid) /\
     (!stat skip fsig opts. target <> ExtCall stat skip fsig opts) /\
-    (!a. expr_size a < expr_size (Call ann target args dr) ==>
+    (!a. expr_size a < expr_size (Call ann target args dr) /\
+         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
+           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
+             (vyperTypeCallGraph$int_calls_expr a)) ==>
          body_expr_prefix_ok cx a) ==>
     body_expr_prefix_ok cx (Call ann target args dr)
 Proof
-  rpt gen_tac >> strip_tac >> simp[Once body_expr_prefix_ok_def] >>
   rpt gen_tac >> strip_tac >>
+  `!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
+       (vyperTypeCallGraph$int_calls_exprs args)` by
+    (Cases_on `target` >> gvs[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   `!a. MEM a args ==> body_expr_prefix_ok cx a` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!a. expr_size a < _ ==> body_expr_prefix_ok cx a` irule >>
+     qpat_assum `!a. expr_size a < _ /\ _ ==> body_expr_prefix_ok cx a` irule >>
+     conj_tac
+     >- (gen_tac >> strip_tac >>
+         qpat_assum `!tops. _ ==> EVERY _ (vyperTypeCallGraph$int_calls_exprs _)`
+           (drule_then assume_tac) >>
+         metis_tac[exprSimSourceTheory.int_calls_exprs_every_mem]) >>
      irule expr_call_arg_bound >> first_assum ACCEPT_TAC) >>
   `body_exprs_prefix_ok cx args` by
     (irule s1PrefixBoolChainHeadMakeArrayTheory.prefix_list_from_members >>
      first_assum ACCEPT_TAC) >>
-  drule_then strip_assume_tac checked_context_full_exprs >>
+  simp[Once body_expr_prefix_ok_def] >> rpt gen_tac >> strip_tac >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    (drule_then assume_tac bodySimTheory.body_inv_contract >>
+     drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_singleton_source_modules) >>
+  drule_then (assume_tac o CONJUNCT2) checked_context_full_exprs >>
+  `body_exprs_full_ok cx args` by metis_tac[] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env (Call ann target args dr) es` by
+    (irule exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> metis_tac[]) >>
   Cases_on `target` >> gvs[]
   >- (`body_expr_prefix_ok cx (Call ann (Send b) args dr)` by
-        (irule body_send_case_prefix >> metis_tac[]) >>
+        (irule body_send_case_prefix >> simp[]) >>
       qpat_assum `body_expr_prefix_ok cx (Call ann (Send b) args dr)`
         (mp_tac o REWRITE_RULE [body_expr_prefix_ok_def]) >> simp[] >>
       metis_tac[])
@@ -49,7 +70,7 @@ Proof
          qexistsl [`env`,`tops`] >> simp[]) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       irule s1PrefixOfVVTheory.expr_vv_sim_stack_prefix >> simp[] >> conj_tac
-      >- metis_tac[raw_log_compile_stack]
+      >- (drule raw_log_compile_stack >> simp[])
       >- metis_tac[raw_log_eval_value])
   >- (`expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
           cenv cx ty (Call ann RawRevert args dr) es` by
@@ -88,13 +109,15 @@ Proof
          Cases_on `t` >> simp[vyperCreateTheory.create_operand_order_def] >>
          rpt gen_tac >> rpt strip_tac >>
          Cases_on `x = h` >> gvs[] >> rpt strip_tac >> gvs[] >>
-         (drule rich_listTheory.MEM_DROP_IMP ORELSE
-          drule rich_listTheory.MEM_TAKE) >> (simp[vyperCreateTheory.create_operand_order_def, rich_listTheory.MEM_DROP_IMP, rich_listTheory.MEM_TAKE]))) >>
+         imp_res_tac rich_listTheory.MEM_DROP_IMP >>
+         imp_res_tac rich_listTheory.MEM_TAKE >> fs[])) >>
       `body_exprs_prefix_ok cx (create_operand_order c b args)` by
         (irule s1PrefixBoolChainHeadMakeArrayTheory.prefix_list_from_members >>
-         gen_tac >> strip_tac >>
-         qpat_assum `!a. MEM a args ==> body_expr_prefix_ok cx a` irule >>
-         first_x_assum irule >> first_assum ACCEPT_TAC) >>
+         metis_tac[]) >>
+      `body_exprs_full_ok cx (create_operand_order c b args)` by
+        (first_x_assum irule >>
+         simp[s1PrefixSyntaxCallsTheory.int_calls_exprs_members] >>
+         metis_tac[exprSimSourceTheory.int_calls_exprs_every_mem]) >>
       `body_expr_prefix_ok cx (Call ann (CreateTarget c b b0 l) args dr)` by
         (Cases_on `c` >-
            (irule create_minimal_proxy_expr_prefix_ok >> simp[]) >-

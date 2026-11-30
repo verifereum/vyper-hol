@@ -5,7 +5,8 @@ Ancestors
   externalReturnPackage entryStateRel rawReturnHeader
   stmtSimReturn nonreentrantExit nonreentrantEntryEquiv loweringHalt
   bodySimFull bodyPtrDefs stmtSimDefs exprSimDefs exprSimHypsDefs bodySim e2eDefs
-  gasOutcomeFullCompose fragGasOriginPtr fragGasOriginPtrExec fragGasEmitCtrl
+  gasOutcomeFullCompose gasOutcomeFullIntroMods createSizeExit stateRelProj
+  fragGasOriginPtr fragGasOriginPtrExec fragGasEmitCtrl
   fragGasPathPtr fragGasPathMem fragExec gasCount gasEvents
   accountsRelProps sourceUnitExecution loweringStateRelDefs
   stmtLowering moduleLowering moduleLoweringProps compileVyper compileEnv context
@@ -102,22 +103,23 @@ Proof
      Cases_on `emit_inst STOP [] [] su` >>
      rename1 `emit_inst STOP [] [] su = (answer,stop_state)` >>
      Cases_on `answer` >> gvs[]) >>
-  `compile_return_unlock ce sa = ((),su)` by simp[compile_return_unlock_def] >>
-  drule compile_return_unlock_shape >> strip_tac >>
-  `cs_extends su sb` by metis_tac[cs_extends_emit_inst] >>
+  `cs_extends sa su` by
+    (`compile_return_unlock ce sa = ((),su)` by simp[compile_return_unlock_def] >>
+     drule compile_return_unlock_shape >> simp[]) >>
+  `cs_extends su sb` by (drule cs_extends_emit_inst >> simp[]) >>
   `fn_has_code sa su func /\ fn_has_code su sb func` by
-    metis_tac[fn_has_code_split] >>
+    (irule fn_has_code_split >> simp[]) >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
-  >- (irule gas_outcome_full_bad_nil >> simp[Once evaluate_def, raise_def]) >>
+  >- (irule gas_outcome_full_mods_bad_nil >> simp[Once evaluate_def, raise_def]) >>
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace)
       es.storage_trace` by fs[storage_trace_domain_def] >>
   `nr /\ mut <> View ==> ~s0.vs_call_ctx.cc_static` by
-    (first_x_assum (drule_then strip_assume_tac) >>
-     fs[stmt_state_rel_def, state_rel_def, call_ctx_rel_def]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by
-    (`stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es s0`
-       by metis_tac[] >>
-     first_assum (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+    (strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+       (drule_then strip_assume_tac) >>
+     drule_then (mp_tac o MATCH_MP state_rel_call_ctx_rel)
+       stmt_state_rel_state_rel >>
+     simp[call_ctx_rel_def]) >>
   mp_tac (Q.INST [`st` |-> `sa`, `su` |-> `su`, `sb` |-> `sb`,
     `nkey` |-> `global_nonreentrant_slot`, `iv` |-> `mut = View`,
     `lo` |-> `0:num`, `s` |-> `s0`, `G` |-> `G0`, `tn` |-> `tn0`,
@@ -131,25 +133,27 @@ Proof
      Cases_on `nr /\ mut <> View` >>
      simp[ptrDisciplineTheory.allocas_below_fmp_def, halt_state_def, tstore_def] >>
      metis_tac[]) >>
-  irule gas_outcome_full_intro >>
-  qexistsl_tac [`G0`, `es`, `[]`,
-    `Halt ss`,
-    `INR (ReturnException NoneV)`, `tn'`] >>
+  irule gas_outcome_full_mods_intro >>
+  qexistsl_tac [`G0`, `es`, `[]`, `Halt ss`, `INR (ReturnException NoneV)`, `tn'`] >>
   conj_tac >- simp[Once evaluate_def, raise_def] >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `H` >> strip_tac >>
-  `stmt_state_rel H ctx func ce cx es s0 /\
-   ghost_inv_at (DF H) 0 d ce cx es G0 tn0 s0` by metis_tac[] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   conj_tac
   >- (first_assum irule >> fs[ghost_inv_at_def]) >>
   simp[NoAsms, exit_result_def, stmt_exit_ptr_def, expr_exit_def,
-       halt_exit_def] >>
+       halt_exit_def, create_size_exit_ok_def, oversized_create_abort_def] >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   simp[] >> gen_tac >>
   `state_rel H func ce cx
     (es with <| scopes := []; gas_obs := tail |>) s0` by
-    (fs[stmt_state_rel_def] >>
-     metis_tac[state_rel_scopes_nil, state_rel_gas_obs]) >>
+    (drule stmt_state_rel_state_rel >>
+     disch_then (mp_tac o MATCH_MP state_rel_scopes_nil) >>
+     `es with <| scopes := []; gas_obs := tail |> =
+      (es with scopes := []) with gas_obs := tail` by
+        simp[evaluation_state_component_equality] >>
+     pop_assum (fn th => pure_once_rewrite_tac [th]) >>
+     rewrite_tac[state_rel_gas_obs]) >>
   `?ee'. (if nr /\ mut <> View then
             release_nonreentrant_lock cx.txn.target global_nonreentrant_slot
           else vyperState$return ())

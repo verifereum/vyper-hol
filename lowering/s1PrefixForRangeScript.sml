@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullForRange. *)
 Theory s1PrefixForRange
 Ancestors
+  bodyFullForFacts[qualified]
   s1PrefixPreds bodyFullForRange s1PrefixDefs s1PrefixForRangeDriver
 
 val _ = Parse.hide "body";
@@ -169,11 +170,26 @@ Theorem compile_for_range_frag_prefix:
    (eval_stmt cx (For id typ (Range e1 e2) n body)) es
 Proof
   rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac bodyFullForFactsTheory.singleton_for_allocation_guards >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvSplitTheory.contract_inv_immutable_section_layout >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then (assume_tac o CONJUNCT1) bodyInvCodePropsTheory.body_inv_module_locations >>
   pure_once_rewrite_tac[stmt_frag_prefix_def] >> rpt gen_tac >> disch_tac >>
-  irule range_frag_prefix_from_cons >>
+  irule (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    (SPEC_ALL range_frag_prefix_from_cons)) >>
   reverse (rpt conj_tac)
   >- (qexistsl [`RetQ`,`bindings`,`cenv`,`cenv'`,`d`,`env`,`env'`,`lctx`,
                `ret_ty`,`sa`,`sb`,`shadow_func`,`shadow_sa`,`shadow_sb`,`tops`] >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt conj_tac >>
+      simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def,
+           GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def,
+           bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
+           bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton,
+           bodyFullPredsModsTheory.body_for_full_ok_mods_singleton,
+           bodyFullPredsModsTheory.body_iterator_full_ok_mods_singleton] >>
+      first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])) >>
   first_assum ACCEPT_TAC
 QED

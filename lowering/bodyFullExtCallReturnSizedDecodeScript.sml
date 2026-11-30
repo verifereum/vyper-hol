@@ -3,10 +3,11 @@ Theory bodyFullExtCallReturnSizedDecode
 Ancestors
   bodyFullExtCallReturnDecoderEntry bodyFullExtCallReturnDecodedPost
   abiValidAllocatedContract abiMalformedRecursiveInterface abiDecodePtrMemberFrame
-  extcallReturnDefaultTypes stateRelProj fragGasOriginPtr fragGasPathMem
+  bodyExtReturnLayoutMods stateRelProj fragGasOriginPtr fragGasPathMem
   bodyPtrDefs loweringPosts loweringStateRelDefs[qualified,ignore_grammar]
   ptrDiscipline compileEnv exprLowering vyperStorageFootprint vyperABIValid
   vyperABI vyperAST vyperState venomState venomMemDefs words finite_map pred_set list
+  exprSimHypsDefs[qualified]
 
 Theorem extcall_return_sized_decode:
   (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi pos output
@@ -70,7 +71,7 @@ Theorem extcall_return_sized_decode:
       u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (Abort Revert_abort u,G',tn'))) ==>
-  expr_body_pre cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)
+  expr_body_pre_mods mods cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)
     es /\
   ret_type <> NoneT /\
   evaluate_type (get_tenv cx) ret_type = SOME actual_tv /\
@@ -145,14 +146,17 @@ Theorem extcall_return_sized_decode:
         s0.vs_alloca_next <= z.vs_alloca_next)
 Proof
   disch_then (mk_asm "valid") >> disch_then (mk_asm "reject") >>
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   qabbrev_tac `rt = if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type` >>
   qabbrev_tac `tv = if needs_external_call_wrap ret_type then TupleTV [actual_tv] else actual_tv` >>
   `rt = (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type) /\
    tv = (if needs_external_call_wrap ret_type then TupleTV [actual_tv] else actual_tv)`
     by simp[Abbr `rt`,Abbr `tv`] >>
-  drule_all return_default_wrapped_types >> strip_tac >>
-  drule_all return_default_decode_bounds >> strip_tac >>
+  drule_all extcall_return_layout_mods >>
+  qpat_assum `evaluate_type _ _ = SOME actual_tv` (fn aty =>
+    qpat_assum `rt = _` (fn wrap => qpat_assum `tv = _` (fn tvwrap =>
+      disch_then (strip_assume_tac o SIMP_RULE bool_ss
+        [LET_THM,pairTheory.UNCURRY,optionTheory.SOME_11,aty,GSYM wrap,GSYM tvwrap])))) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> abi_malformed_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (drule_then assume_tac) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> storage_well_formed_on _ _ _ /\ _`
@@ -162,9 +166,11 @@ Proof
      strip_tac >> drule stmt_state_rel_local_ptrs_alloca >> simp[]) >>
   `gas_path_mem ctx func u 0 (OK u)` by simp[gas_path_mem_rules] >>
   qpat_x_assum `cap = abi_size_bound _ _` SUBST_ALL_TAC >>
-  drule_all (SIMP_RULE bool_ss [LET_THM]
-    (Q.INST [`entry` |-> `u`, `GP` |-> `Gf`, `tp` |-> `tm`]
-      extcall_return_allocated_decoder_entry)) >>
+  drule_at (Pat `abi_malformed_entry`)
+    (SIMP_RULE bool_ss []
+      (Q.INST [`entry` |-> `u`, `GP` |-> `Gf`, `tp` |-> `tm`]
+        extcall_return_allocated_decoder_entry)) >>
+  disch_then (drule_at_then (Pat `abi_decoder_coherent`) drule_all) >>
   qpat_assum `rt = _` (fn wrap =>
     qpat_assum `abi_size_bound _ _ = vyper_abi_size_bound _ _` (fn bound =>
       disch_then (strip_assume_tac o PURE_REWRITE_RULE [GSYM wrap,GSYM bound]))) >>
@@ -190,9 +196,10 @@ Proof
       qpat_x_assum `!H. valid_horizon _ _ H _ ==> storage_well_formed_on _ _ _ /\ _`
         (qspec_then `H` (drule_then strip_assume_tac)) >>
       qpat_assum `rt = _` (fn wrap => qpat_assum `tv = _` (fn tvwrap =>
-        drule_all (SIMP_RULE bool_ss [LET_THM,GSYM wrap,GSYM tvwrap,DE_MORGAN_THM]
-          extcall_return_decoded_post))) >>
-      disch_then ACCEPT_TAC) >>
+        drule_at (Pat `abi_valid_allocated_post`)
+          (SIMP_RULE bool_ss [GSYM wrap,GSYM tvwrap,DE_MORGAN_THM]
+            extcall_return_decoded_post))) >>
+      disch_then drule_all >> disch_then ACCEPT_TAC) >>
   rename1 `evaluate_abi_decode_return _ _ _ = INR err` >>
   qpat_x_assum `!err. INR _ = INR err ==> _`
     (qspec_then `err` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [])) >>

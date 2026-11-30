@@ -3,16 +3,19 @@ Theory bodyFullBuiltinPrecompileRecoveryArgs
 Ancestors
   bodyFullShadowBodyInv
   bodyFullWordArgs exprSimPrecompiles exprSimSource list
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified] bodyECRecoverOperandReadyMods[qualified]
 
 (* Original application anchors typing; the suffix post uses its own start. *)
 Theorem ecrecover_args_suffix_full:
   !todo DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty
     ann args done entry es st0 sa sm shadow_sa shadow_sm xs s0 G0 tn0.
-    expr_body_pre cenv cx env (Builtin ann ECRecover args) entry /\
-    args = done ++ todo /\ body_exprs_full_ok cx todo /\
-    body_inv tops ctx cenv cx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    shadow_body_inv tops ctx shadow_ctx /\ expr_sim_inv cenv cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann ECRecover args) entry /\
+    args = done ++ todo /\ body_exprs_full_ok_mods mods exps cx todo /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    body_const_cells_agree mods cx env es /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_sim_inv_mods mods cenv cx env es /\
     lower_word_args cenv (\e. ty) todo sa = (xs,sm) /\
     lower_word_args (gas_shadow_env T cenv) (\e. ty) (MAP gas_shadow_expr todo) shadow_sa =
       (xs,shadow_sm) /\
@@ -34,9 +37,9 @@ Theorem ecrecover_args_suffix_full:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
     ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full
+    gas_outcome_full_mods
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
+      cenv.ce_modules cx st0 (eval_exprs cx todo) (es,s0,G0,tn0)
       (\H rr mid G tn t. ?vs. rr = INL vs /\
         typed_args_post H ctx func cenv cx es sa s0 mid todo xs vs t /\
         t.vs_current_bb = sm.cs_current_bb /\
@@ -49,12 +52,16 @@ Theorem ecrecover_args_suffix_full:
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
   rpt gen_tac >> strip_tac >>
+  `!e ee. MEM e todo /\ expr_sim_inv_mods mods cenv cx env ee ==>
+          expr_body_pre_mods mods cenv cx env e ee /\ is_word_type (expr_type e)` by
+    (rpt gen_tac >> strip_tac >>
+     drule_then strip_assume_tac
+       bodyECRecoverOperandReadyModsTheory.ecrecover_operand_ready_mods >>
+     `MEM e args` by fs[MEM_APPEND] >>
+     qpat_x_assum `!e. MEM e args ==> _` drule >> simp[]) >>
   irule lower_word_args_sim_full >> simp[] >> rpt conj_tac
   >- first_assum ACCEPT_TAC
   >- (qexistsl_tac [`shadow_func`, `shadow_sa`, `shadow_sm`, `ty`] >> simp[]) >>
-  qexistsl_tac [`env`, `tops`] >> simp[] >>
-  rpt strip_tac
-  >- (drule expr_body_pre_builtin_arg >>
-      disch_then (qspecl_then [`e`, `ee`] mp_tac) >> simp[]) >>
-  drule ecrecover_pre_types >> simp[EVERY_MEM] >> metis_tac[]
+  qexistsl_tac [`env`, `exps`, `mods`, `tops`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED

@@ -159,7 +159,7 @@ Theorem grouped_fallback_empty_body_state[local]:
   (ctx_has_dalloca ctx ==> unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) /\
   unit_alloca_budget ctx < dimword (:256) /\
-  ce.ce_vars = FEMPTY /\ ce.ce_module = NONE /\ ~ce.ce_is_ctor /\
+  ce.ce_vars = FEMPTY /\ ce.ce_modules = [(NONE,tops)] /\ ce.ce_module = NONE /\ ~ce.ce_is_ctor /\
   ce.ce_imm_alloca = NONE /\ ce.ce_return_pc = NONE /\ ce.ce_return_buf = NONE /\
   immutable_section_layout ce tops /\ storage_vars_rel ce cx /\ transient_vars_rel ce cx ==>
   return_buf_frame NONE ce st t /\
@@ -177,7 +177,7 @@ Proof
   `!H:(bool # bytes32 # type_value) list # num list.
     state_rel H fn ce (initial_evaluation_context am.sources am.layouts tx NONE) es t` by
     (gen_tac >> irule body_entry_state_rel_runtime >> simp[initial_evaluation_context_def] >>
-     qexistsl_tac [`am`,`FEMPTY`,`mut`,`tops`,`vs`] >> fs[initial_evaluation_context_def]) >>
+     qexistsl_tac [`am`,`FEMPTY`,`mut`,`vs`] >> fs[initial_evaluation_context_def]) >>
   qpat_assum `selected_registration_resources _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [selected_registration_resources_def]) >>
   `alloca_room ctx fn t` by metis_tac[registration_frontier_alloca_room] >>
@@ -246,8 +246,7 @@ Proof
     (ctx_has_dalloca unit.cu_context ==> allocas_below_fmp s /\
      s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp)` by
     (qexists_tac `ARB` >> irule grouped_dispatch_initial_resources >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     simp[Abbr `s`] >> metis_tac[]) >>
+     rpt conj_tac >> simp[Abbr `s`] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   suspend "guard"
 QED
@@ -342,12 +341,12 @@ Resume grouped_fallback_call_route[body]:
     fs[selected_registration_frame_def, Abbr `s`] >>
   `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
      (s,FEMPTY,entry_taint) [] (OK u,J,tz)` by
-     (rpt gen_tac >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK t,G,tn)`
-        (qspecl_then [`D`,`explicit`] mp_tac) >>
-      qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK u,J,tz)`
-        (qspecl_then [`D`,`explicit`] mp_tac) >>
-      rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
+    (rpt gen_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK t,G,tn)`
+       (qspecl_then [`D`,`explicit`] mp_tac) >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK u,J,tz)`
+       (qspecl_then [`D`,`explicit`] mp_tac) >>
+     rpt (pop_assum kall_tac) >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
   `u.vs_initial_fmp = vs.vs_initial_fmp` by
     (qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ (OK u,J,tz)`
       (qspecl_then [`ARB`,`{}`] assume_tac) >>
@@ -357,6 +356,14 @@ Resume grouped_fallback_call_route[body]:
     qpat_assum `fall = set_fallback_package_target _ _` (fn pkg_eq =>
       qpat_assum `fall = SOME _` (assume_tac o SUBS [fb_eq] o SUBS [pkg_eq]))) >>
   drule_all fallback_empty_environment >> strip_tac >>
+  `ce.ce_modules = [(NONE,tops)]` by
+    (qpat_assum `set_fallback_package_target _ (package_fallback_fn _ _ _ (SOME _)) = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     Cases_on `ret = NoneT` >>
+     rw[package_fallback_fn_def, set_fallback_package_target_def,
+        update_cenv_nonreentrant_def, update_cenv_ret_abi_def,
+        compile_env_accfupds, build_compile_env_ce_modules] >>
+     simp[compile_env_accfupds, build_compile_env_ce_modules]) >>
   drule fallback_empty_source_external_package >> strip_tac >>
   `~block_is_terminated sa` by metis_tac[compile_entry_checks_open] >>
   `local_ptrs_reserved ce sa` by simp[local_ptrs_reserved_def] >>
@@ -382,17 +389,33 @@ Resume grouped_fallback_call_route[body]:
       (D,0,gas_explicit_sites unit.cu_context shadow_unit.cu_context,unit.cu_context,fn,[])
       (s,FEMPTY,entry_taint) [] (OK u,J,tz)` by
     (rpt gen_tac >> first_x_assum irule) >>
+  `s = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` by
+    simp[Abbr `s`] >>
   qunabbrev_tac `rt` >>
   irule (Q.INST [`marks` |-> `[]`, `ce0` |-> `ce`] grouped_registered_body_endpoint) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qexists_tac `fbody` >> simp[Abbr `stmts`]) >>
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- (qexists_tac `fbody` >> simp[Abbr `stmts`])
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`J`,`bb`,`ce`,`cx`,`se`,`fn`,`mut = Payable`,`mut = View`,
     `"fn_" ++ "__default__"`,`4`,`global_nonreentrant_slot`,`[]`,
     `if ret = NoneT then NONE else SOME ret`,`s`,`sa`,`she`,`shadow_fn`,`sha`,`shadow_unit`,
     `u`,`tz`,`T`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[constSubstCorrectTheory.subst_consts_exprs_map] >>
-  simp[GSYM compile_env_component_equality, Abbr `s`]
+  qpat_assum `ce.ce_vars = FEMPTY` (fn vars =>
+    qpat_assum `tx.function_name = "__default__"` (fn name =>
+      qpat_assum `set_external_package_target _ _ = _` (fn pkg =>
+        qpat_assum `fresh_vars_wrt sa u` (fn fresh =>
+          simp_tac (srw_ss()) [vars,name,pkg,fresh,
+            GSYM compile_env_component_equality,
+            constSubstCorrectTheory.subst_consts_exprs_map])))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume grouped_fallback_call_route[rejected]:

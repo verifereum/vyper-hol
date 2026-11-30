@@ -18,6 +18,8 @@
  *)
 Theory exprSimAggregateLoops
 Ancestors
+  exprSimAggregateBodyFrames
+  exprSimAggregateBodyHeader
   exprSimHashBoundary fragGasPathMem
   exprBopSimProps
   exprSimSource
@@ -157,40 +159,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem aggregate_tuple_marked_footprint[local]:
-  expr_body_pre ce cx env e es /\
-  gas_marked_exec F (ctx,func) (eval_expr cx e) (es,s0)
-    marks (INL tv) mid (OK t) /\
-  (ce.ce_is_ctor ==> !name itv iv io.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc io) /\
-    FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name =
-        SOME (itv,iv) ==>
-    regions_disjoint io (type_memory_size itv) b n) ==>
-  (ce.ce_is_ctor ==> !name itv iv io.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc io) /\
-    FLOOKUP (case ALOOKUP mid.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name =
-        SOME (itv,iv) ==>
-    regions_disjoint io (type_memory_size itv) b n)
-Proof
-  strip_tac >> drule_all aggregate_tuple_marked_child_source >> strip_tac >>
-  rpt strip_tac >>
-  Cases_on `ALOOKUP mid.immutables cx.txn.target` >> gvs[] >>
-  Cases_on `ALOOKUP es.immutables cx.txn.target`
-  >- (fs[vyperImmutableMetadataFrameTheory.immutable_metadata_frame_def] >>
-      qpat_x_assum `!addr. IS_SOME _ <=> IS_SOME _`
-        (qspec_then `cx.txn.target` mp_tac) >> simp[]) >>
-  gvs[vyperImmutableMetadataFrameTheory.immutable_metadata_frame_def] >>
-  rename1 `ALOOKUP es.immutables cx.txn.target = SOME old` >>
-  qpat_x_assum `!addr imms imms' src id. _`
-    (drule_all_then (qspecl_then [`ce.ce_module`, `name`] mp_tac)) >>
-  Cases_on `FLOOKUP (get_source_immutables ce.ce_module old) name` >>
-  simp[] >>
-  rename1 `FLOOKUP (get_source_immutables ce.ce_module old) name = SOME entry` >>
-  PairCases_on `entry` >> simp[] >> strip_tac >> gvs[] >> metis_tac[]
-QED
-
 Theorem aggregate_tuple_store_no_gas[local]:
   compile_store_memory ce src dst ty ty sa = ((),sb) ==>
   FILTER (\i. i.inst_opcode = GAS) (emitted_insts sa sb) = []
@@ -321,10 +289,11 @@ Theorem aggregate_store_compatible_rebased_slice_run[local]:
   stmt_state_rel H ctx func ce cx es' r /\
   (!n b k. local_region ce es'.scopes r n b k ==>
     b + k <= w2n w \/ w2n w + type_memory_size dtv <= b) /\
-  (ce.ce_is_ctor ==> !name itv iv off.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+  (ce.ce_is_ctor ==> !src name itv iv off.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es'.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (itv,iv) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
     regions_disjoint off (type_memory_size itv) (w2n w) (type_memory_size dtv)) ==>
   ?q. (!aid b. FLOOKUP s.vs_allocas aid = SOME b ==>
       FLOOKUP q.vs_allocas aid = SOME b) /\
@@ -430,10 +399,11 @@ Theorem aggregate_tuple_store_compatible_marked[local]:
   stmt_state_rel H ctx func ce cx es' r /\
   (!n b k. local_region ce es'.scopes r n b k ==>
     b + k <= w2n w \/ w2n w + type_memory_size dtv <= b) /\
-  (ce.ce_is_ctor ==> !name itv iv off.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+  (ce.ce_is_ctor ==> !src name itv iv off.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es'.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (itv,iv) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
     regions_disjoint off (type_memory_size itv) (w2n w) (type_memory_size dtv)) /\
   fn_has_code su sb func /\ ~s.vs_halted /\
   s.vs_current_bb = su.cs_current_bb /\
@@ -533,10 +503,11 @@ Theorem aggregate_tuple_store_member_marked[local]:
   stmt_state_rel H ctx func ce cx es' r /\
   (!n b k. local_region ce es'.scopes r n b k ==>
     b + k <= w2n w \/ w2n w + type_memory_size dtv <= b) /\
-  (ce.ce_is_ctor ==> !name itv iv off.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc off) /\
+  (ce.ce_is_ctor ==> !src name itv iv off.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es'.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (itv,iv) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
     regions_disjoint off (type_memory_size itv) (w2n w) (type_memory_size dtv)) /\
   fn_has_code su sb func /\ ~s.vs_halted /\
   s.vs_current_bb = su.cs_current_bb /\
@@ -570,8 +541,7 @@ Proof
   Cases_on `dty = expr_type e \/
     is_bytestring_type dty /\ is_bytestring_type (expr_type e)`
   >- (mp_tac (SPEC_ALL aggregate_tuple_store_compatible_marked) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      simp[]) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
   `dty <> expr_type e /\ ~is_bytestring_type dty /\
    acyclic_struct_metadata ce.ce_struct_fields` by
     metis_tac[compileEnvTheory.arg_type_fits_bytestring_source] >>
@@ -581,18 +551,20 @@ Proof
   `~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e)` by
     metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq,
               typedMemoryCopyTheory.type_widens_from_bytestring] >>
+  `well_typed_expr env e` by fs[expr_body_pre_def] >>
   `lowered_value_type ce e = expr_type e` by
-    metis_tac[aggregate_nested_lowered_post, expr_body_pre_def] >>
+    metis_tac[aggregate_nested_lowered_post] >>
   `compile_store_memory ce op (Var x) dty (lowered_value_type ce e) su =
      ((),sb)` by asm_rewrite_tac[] >>
   mp_tac (Q.INST [`tv` |-> `dtv:type_value`, `es` |-> `es0:evaluation_state`,
                   `b` |-> `bb:num`, `k` |-> `kk:num`]
             (SPEC_ALL aggregate_store_nested_path)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >> qexists_tac `q` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >> qexists_tac `q` >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt strip_tac >>
   `stmt_state_rel H' ctx func ce cx es' s` by
-    (qpat_x_assum `expr_post H' _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (qpat_assum `expr_post H' _ _ _ _ _ _ _ _ _ _ _ _ _`
        (mp_tac o REWRITE_RULE [expr_post_def]) >> simp[]) >>
   irule exprLoweringPropsTheory.stmt_state_rel_fields_transport >>
   conj_tac >- (qexists_tac `H` >> first_assum ACCEPT_TAC) >>
@@ -809,11 +781,12 @@ Theorem aggregate_make_tuple_member_full_exit_sim[local]:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -970,11 +943,17 @@ Resume aggregate_make_tuple_member_full_exit_sim[child_success]:
   drule_all aggregate_tuple_marked_child_source >>
   asm_rewrite_tac[] >> strip_tac >>
   rename1 `evaluate_type (get_tenv cx) (expr_type h) = SOME stv` >>
-  drule_at (Pat `gas_marked_exec _ _ _ _ _ _ _ _`)
-    aggregate_tuple_marked_footprint >>
-  disch_then (qpat_assum `expr_body_pre ce cx env h es` o mp_then Any mp_tac) >>
-  disch_then (qpat_assum `ce.ce_is_ctor ==> _` o mp_then Any mp_tac) >>
-  asm_rewrite_tac[] >> strip_tac >>
+  `immutable_metadata_frame es es1` by
+    (fs[vyperImmutableMetadataFrameTheory.immutable_metadata_frame_def] >>
+     metis_tac[]) >>
+  `ce.ce_is_ctor ==> !src name itv iv io.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
+    FLOOKUP (case ALOOKUP es1.immutables cx.txn.target of NONE => FEMPTY
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
+    regions_disjoint io (type_memory_size itv) (b+off) (type_memory_size_list tvs)` by
+    (disch_tac >> ho_match_mp_tac immutable_metadata_frame_linked_property >>
+     simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
   `?v. read_result cx tv es1 = (INL v,es1)` by metis_tac[vv_post_materialises] >>
   `value_has_type stv v /\ val_wf stv v` by
     metis_tac[aggregate_materialised_child_typed, aggregate_materialised_child_wf] >>
@@ -1096,8 +1075,8 @@ Resume aggregate_make_tuple_member_full_exit_sim[unwrap_store]:
   (impl_tac >- (asm_rewrite_tac[] >> fs[ci_mono_def] >> rpt conj_tac >>
      rpt strip_tac >> fs[]
      >>~- ([`regions_disjoint _ _ _ _`],
-       (qpat_assum `!n1 i1 v1 o1. _ /\ FLOOKUP (case ALOOKUP es1.immutables _ of NONE => _ | SOME imms => _) _ = _ ==> _`
-          (qspecl_then [`name`, `itv`, `iv`, `off'`]
+       (qpat_assum `!src n1 i1 v1 o1. _ /\ _ /\ FLOOKUP (case ALOOKUP es1.immutables _ of NONE => _ | SOME imms => _) _ = _ ==> _`
+          (qspecl_then [`src`, `name`, `itv`, `iv`, `off'`]
              (mp_tac o REWRITE_RULE [regions_disjoint_def, type_memory_size_def])) >>
         asm_rewrite_tac[] >>
         simp_tac std_ss [regions_disjoint_def, type_memory_size_def] >>
@@ -1152,9 +1131,10 @@ Resume aggregate_make_tuple_member_full_exit_sim[rest]:
     gnvs[ci_mono_def, type_memory_size_def] >> conj_tac
     >- metis_tac[] >>
     rpt strip_tac >>
-    qpat_assum `!n1 i1 v1 o1. ce.ce_is_ctor /\ _ ==> _`
-      (qspecl_then [`name`, `itv`, `iv`, `io`]
-        (mp_tac o REWRITE_RULE [regions_disjoint_def])) >>
+    qpat_assum `ce.ce_is_ctor ==> !src n1 i1 v1 o1.
+      _ /\ _ /\ FLOOKUP (case ALOOKUP es1.immutables _ of NONE => _ | SOME imms => _) _ = _ ==> _`
+      (drule_then (qspecl_then [`src`, `name`, `itv`, `iv`, `io`]
+        (mp_tac o REWRITE_RULE [regions_disjoint_def]))) >>
     asm_rewrite_tac[] >> simp_tac std_ss [regions_disjoint_def] >> decide_tac)) >>
   strip_tac >>
   BETA_TAC >> irule aggregate_tuple_values_outcome >>
@@ -1403,11 +1383,12 @@ Theorem aggregate_make_tuple_flat_full_exit_sim[local]:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -1478,11 +1459,12 @@ Theorem aggregate_make_tuple_full_exit_sim[local]:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -1560,11 +1542,12 @@ Theorem aggregate_make_tuple_nested_full_exit_sim[local]:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -1656,11 +1639,12 @@ Theorem aggregate_make_tuple_fits_full_exit_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -1760,11 +1744,12 @@ Theorem aggregate_struct_fields_full_exit_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -1849,43 +1834,15 @@ Theorem array_header_store_state_rel:
   stmt_state_rel H ctx func ce cx es s /\
   (!name lo sz. local_region ce es.scopes s name lo sz ==>
      lo + sz <= b \/ b + 32 <= lo) /\
-  (ce.ce_is_ctor ==> !name tv v io.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc io) /\
+  (ce.ce_is_ctor ==> !src name tv v io.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     regions_disjoint io (type_memory_size tv) b 32) ==>
   stmt_state_rel H ctx func ce cx es (mstore b w s)
 Proof
-  strip_tac >>
-  `local_ptrs_rel func ce es.scopes (mstore b w s)` by
-    (irule localPtrsPropsTheory.local_ptrs_rel_mstore >>
-     gvs[stmt_state_rel_def, state_rel_def] >> metis_tac[]) >>
-  `immutables_rel ce cx.txn.target ce.ce_module ce.ce_is_ctor es (mstore b w s)` by
-    (irule loweringSliceTheory.immutables_rel_mem_agree >>
-     qexists_tac `s` >> conj_tac
-     >- (simp[immutableMemoryFrameTheory.immutable_mstore_capacity,
-               arithmeticTheory.MAX_DEF] >> IF_CASES_TAC >> decide_tac) >>
-     conj_tac >- simp[mstore_def] >>
-     reverse conj_tac >- gvs[stmt_state_rel_def, state_rel_def] >>
-     rpt strip_tac >> first_x_assum drule_all >>
-     simp[regions_disjoint_def] >> strip_tac >>
-     irule valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >> simp[]) >>
-  irule stmt_state_rel_allocas_frame >> conj_tac
-  >- (irule immutable_base_zero_frame >> qexists_tac `s` >>
-      gvs[stmt_state_rel_def, mstore_def, lookup_var_def]) >>
-  conj_tac
-  >- (irule immutable_alloca_sep_fields >> qexistsl_tac [`s`, `es`] >>
-      gvs[stmt_state_rel_def, mstore_def, local_region_def, lookup_var_def] >>
-      metis_tac[]) >>
-  conj_tac
-  >- (irule state_rel_frame >> conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl_tac [`es`, `s`] >>
-      gvs[stmt_state_rel_def, mstore_def]) >>
-  qexistsl_tac [`es`, `s`] >> simp[] >> reverse conj_tac
-  >- (disch_tac >> conj_tac
-      >- simp[mstore_def, write_memory_with_expansion_def] >>
-      simp[venomMemPropsTheory.mstore_memory_nondecreasing]) >>
-  simp[mstore_def]
+  ACCEPT_TAC aggregate_body_header_state_rel
 QED
 
 Theorem array_header_store_boundary:
@@ -1893,10 +1850,11 @@ Theorem array_header_store_boundary:
   MEM inst (fn_insts func) /\ inst.inst_outputs = [x] /\
   not_local_ptr ce es.scopes x /\
   FLOOKUP s.vs_allocas inst.inst_id = SOME (b,asz) /\ 32 <= asz /\
-  (ce.ce_is_ctor ==> !name tv v io.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc io) /\
+  (ce.ce_is_ctor ==> !src name tv v io.
+    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     regions_disjoint io (type_memory_size tv) b 32) ==>
   stmt_state_rel H ctx func ce cx es (mstore b w s) /\
   locals_kept ce es es s (mstore b w s) /\
@@ -1944,11 +1902,12 @@ Theorem aggregate_make_array_elems_full_exit_sim[local]:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + LENGTH args * type_memory_size tv <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (LENGTH args * type_memory_size tv)) /\
@@ -2006,10 +1965,11 @@ Proof
     (gvs[] >> metis_tac[]) >>
   `off + type_memory_size_list (REPLICATE (LENGTH args) tv) <= asz` by
     gvs[type_memory_size_list_replicate] >>
-  `ce.ce_is_ctor ==> !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc io) /\
+  `ce.ce_is_ctor ==> !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (itv,iv) ==>
+       | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list (REPLICATE (LENGTH args) tv))` by
     (gvs[type_memory_size_list_replicate] >> metis_tac[]) >>
@@ -2060,11 +2020,12 @@ Theorem aggregate_make_array_start_full_exit_sim[local]:
   (if header then 32 else 0) + LENGTH args * type_memory_size tv <= asz /\
   b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+(if header then 32 else 0))
        (LENGTH args * type_memory_size tv)) /\
@@ -2156,11 +2117,12 @@ Theorem aggregate_make_array_full_exit_sim:
   (if header then 32 else 0) + LENGTH args * type_memory_size tv <= asz /\
   b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) b
        ((if header then 32 else 0) + LENGTH args * type_memory_size tv)) /\
@@ -2242,7 +2204,10 @@ Proof
      mem_bytes_at p n s0.vs_memory)` by
     (gen_tac >> strip_tac >> irule array_header_store_boundary >>
      simp[] >> conj_tac
-     >- (rpt strip_tac >> first_x_assum drule_all >>
+     >- (disch_tac >> rpt gen_tac >>
+         disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+         qpat_x_assum `ce.ce_is_ctor ==> _` drule >>
+         disch_then drule_all >>
          simp[regions_disjoint_def] >> decide_tac) >>
      qexistsl_tac [`asz`, `inst`, `x`] >> simp[]) >>
   `sm.cs_current_bb = sa.cs_current_bb /\
@@ -2284,8 +2249,10 @@ Proof
        (simp[Abbr `sh`, mstore_def, lookup_var_def] >>
         gvs[lookup_var_def]) >>
      simp[] >> reverse conj_tac
-     >- (rpt strip_tac >> first_x_assum drule_all >>
-         simp[regions_disjoint_def] >> decide_tac) >>
+     >- (rpt strip_tac >>
+         qpat_x_assum `ce.ce_is_ctor ==> !src name itv iv io. _` drule >>
+         disch_then (qspecl_then [`src`, `name`, `itv`, `iv`, `io`]
+           mp_tac) >> simp[regions_disjoint_def] >> decide_tac) >>
      metis_tac[])) >>
   strip_tac >> conj_tac >- simp[] >>
   irule gas_outcome_zero_prefix >> qexists_tac `sh` >> simp[] >>
@@ -2454,11 +2421,12 @@ Theorem aggregate_make_tuple_member_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -2531,11 +2499,12 @@ Theorem aggregate_make_tuple_flat_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -2605,11 +2574,12 @@ Theorem aggregate_make_tuple_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -2683,11 +2653,12 @@ Theorem aggregate_make_tuple_nested_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -2760,11 +2731,12 @@ Theorem aggregate_make_tuple_fits_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -2840,11 +2812,12 @@ Theorem aggregate_struct_fields_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + type_memory_size_list tvs <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (type_memory_size_list tvs)) /\
@@ -2920,11 +2893,12 @@ Theorem aggregate_make_array_elems_sim:
   FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,asz) /\
   off + LENGTH args * type_memory_size tv <= asz /\ b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+off)
        (LENGTH args * type_memory_size tv)) /\
@@ -2999,11 +2973,12 @@ Theorem aggregate_make_array_start_sim:
   (if header then 32 else 0) + LENGTH args * type_memory_size tv <= asz /\
   b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) (b+(if header then 32 else 0))
        (LENGTH args * type_memory_size tv)) /\
@@ -3079,11 +3054,12 @@ Theorem aggregate_make_array_sim:
   (if header then 32 else 0) + LENGTH args * type_memory_size tv <= asz /\
   b + asz < dimword (:256) /\
   (ce.ce_is_ctor ==>
-   !name itv iv io.
-     FLOOKUP ce.ce_module_vars (ce.ce_module,name) =
+   !src name itv iv io.
+     (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
+     FLOOKUP ce.ce_module_vars (src,name) =
        SOME (ImmutableLoc io) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables ce.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (itv,iv) ==>
      regions_disjoint io (type_memory_size itv) b
        ((if header then 32 else 0) + LENGTH args * type_memory_size tv)) /\

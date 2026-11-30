@@ -2,6 +2,7 @@ Theory bodyFullExtCallReturnVoid
 Ancestors
   exprSimExtCallCase extcallReturnInterface fragGasOriginPtr bodyPtrDefs
   exprSimMemDefs exprLowering vyperInterpreter vyperAST list createSizeExit
+  exprSimHypsDefs[qualified]
 
 val _ = Parse.hide "body";
 
@@ -11,7 +12,7 @@ Theorem extcall_return_step_void:
    addr_op buf_op cap target has_default default_op default_ty default_opt
    returnData ee t G tn.
     ret_type = NoneT /\
-    expr_body_pre cenv cx env
+    expr_body_pre_mods mods cenv cx env
       (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
          args dflt) es /\
     cap = abi_size_bound cenv.ce_struct_fields
@@ -134,7 +135,8 @@ Theorem extcall_return_step_void:
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
 Proof
   rpt gen_tac >> strip_tac >>
-  drule extcallReturnInterfaceTheory.extcall_return_type_bounds >> strip_tac >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  rewrite_tac[vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
   gvs[extcall_returned_def, extcall_default_ready_def, compileEnvTheory.comp_return_def] >>
   simp[vyperABITheory.evaluate_abi_decode_return_def,
        vyperABITheory.needs_external_call_wrap_def,

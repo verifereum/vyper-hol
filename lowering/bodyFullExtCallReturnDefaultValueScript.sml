@@ -14,6 +14,8 @@ Ancestors
   annassignRelayoutPost[qualified,ignore_grammar]
   aggregateEvaluatedLayout[qualified,ignore_grammar]
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  exprSimHypsDefs[qualified] exprBodyPreProps[qualified]
+  internalReturnMemoryMem[qualified]
 
 Theorem extcall_default_copy_ghost_local[local]:
   typed_copy_state_frame ds off n u z /\
@@ -185,7 +187,7 @@ Theorem extcall_return_full_default_value:
    addr_op buf_op cap target has_default default_op default_ty default_opt
    returnData ee t G tn.
     ret_type <> NoneT /\ has_default /\ returnData = [] /\
-    expr_body_pre cenv cx env
+    expr_body_pre_mods mods cenv cx env
       (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
          args dflt) es /\
     acyclic_struct_metadata cenv.ce_struct_fields /\
@@ -337,7 +339,8 @@ Proof
     COND_RAND, COND_RATOR] >>
   Cases_on `?H. valid_horizon cx st0 H ee.storage_trace`
   >- suspend "entry" >>
-  metis_tac[]
+  qexistsl_tac [`OK t`,`G`,`tn`] >>
+  Cases_on `skip \/ ext_call_has_code target ee.accounts` >> gvs[]
 QED
 Resume extcall_return_full_default_value[entry]:
   `cs_extends sr ar /\ cs_extends ar sb` by
@@ -347,10 +350,24 @@ Resume extcall_return_full_default_value[entry]:
   `fn_has_code sr ar func /\ fn_has_code ar sb func` by
     metis_tac[fragExecTheory.fn_has_code_mid, cs_extends_refl] >>
   drule_all extcallReturnDefaultRoutingTheory.return_default_intervals_code >> strip_tac >>
-  `type_memory_bytes cenv ret_type = type_memory_size rtv` by
-    metis_tac[extcallReturnInterfaceTheory.extcall_return_memory_size] >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >> strip_tac >>
+  drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >> strip_tac >>
+  `type_memory_bytes cenv ret_type = type_memory_size rtv` by simp[] >>
+  `type_memory_bytes cenv default_ty = type_memory_size tv` by simp[] >>
+  qpat_x_assum `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+    type_memory_bytes cenv ty = type_memory_size tv` kall_tac >>
+  `type_alloc_ok cenv ret_type` by
+    (`ann = ret_type` by
+       (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+        simp[NoAsms, cj 13 vyperTypeSystemTheory.well_typed_expr_def]) >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _` mp_tac >>
+     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_mods_def,
+          allocLimitsTheory.alloc_limits_expr_def] >> strip_tac >> gvs[]) >>
   `type_memory_size rtv + 64 < dimword (:256)` by
-    metis_tac[extcallReturnInterfaceTheory.extcall_return_store_bound] >>
+    (Cases_on `is_word_type ret_type`
+     >- (drule_all abiValueEncodingTheory.abi_word_type_size >> simp[dimword_def]) >>
+     qpat_x_assum `type_alloc_ok cenv ret_type` mp_tac >>
+     simp[allocLimitsTheory.type_alloc_ok_def,dimword_def] >> decide_tac) >>
   `type_memory_bytes cenv ret_type < dimword (:256)` by decide_tac >>
   drule_all extcall_default_return_alloc_cut >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
@@ -506,14 +523,6 @@ Resume extcall_return_full_default_value[nonword_store]:
      >- (rpt strip_tac >> qpat_assum `!x. not_fresh_at sr x ==> _`
            (qspec_then `x` mp_tac) >> simp[]) >>
      gvs[] >> decide_tac) >>
-  `type_memory_bytes cenv default_ty = type_memory_size tv` by
-    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
-     qexists_tac `get_tenv cx` >>
-     qpat_assum `expr_body_pre _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE
-         [exprSimHypsDefsTheory.expr_body_pre_def,
-          exprSimHypsDefsTheory.expr_sim_inv_def]) >>
-     simp[] >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
   `type_memory_size tv <> 0 ==>
      (?x. default_op = Var x /\ ptr_covers Gu tu x u (type_memory_size tv)) /\
      w2n w + type_memory_size tv <= u.vs_alloca_next` by
@@ -589,15 +598,6 @@ Resume extcall_return_full_default_value[widened_store]:
   `!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
        val_in_memory tv dv (w2n w) mem` by
     (rpt strip_tac >> drule_all bodyPtrBopHashFootprintTheory.ptr_mem_ok_robust >> simp[]) >>
-  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
-   (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
-     ALL_DISTINCT (MAP FST fields) /\
-     EVERY (\(fname,fty,sz). !rt. evaluate_type (get_tenv cx) fty = SOME rt ==>
-       sz = type_memory_size rt) fields)` by
-    (qhdtm_assum `expr_body_pre` mp_tac >>
-     simp[NoAsms,exprSimHypsDefsTheory.expr_body_pre_def,
-          exprSimHypsDefsTheory.expr_sim_inv_def] >>
-     strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
   `alloca_room ctx func u` by
     (qpat_x_assum `?H. valid_horizon _ _ H _` (qx_choose_then `h` assume_tac) >>
      qpat_assum `!H. _ ==> stmt_state_rel H _ _ _ _ _ u /\ _`
@@ -620,7 +620,7 @@ Resume extcall_return_full_default_value[widened_store]:
      `G` |-> `Gu`, `tn` |-> `tu`, `sw` |-> `w`]
     logStoreDataOriginPtrTheory.compile_store_memory_origin_ptr_path) >>
   (impl_tac >-
-     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
+     (rpt conj_tac >> asm_rewrite_tac[] >> simp[] >>
       qpat_assum `loweringStateRelDefs$regions_disjoint _ _ _ _` mp_tac >>
       simp[NoAsms,loweringStateRelDefsTheory.regions_disjoint_def,DISJ_COMM])) >>
   disch_then (qx_choosel_then [`p`,`Gp`,`tp`] strip_assume_tac) >>
@@ -982,11 +982,8 @@ Resume extcall_return_full_default_value[default_owned_post]:
   `is_word_type ret_type ==> mem_word_at (w2n dw) z.vs_memory = typed_val_to_w256 rtv dv` by
     metis_tac[exprSimPropsTheory.val_in_memory_word_type] >>
   `ann = ret_type` by
-    (qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` mp_tac >>
-     POP_ASSUM_LIST kall_tac >>
-     simp[exprSimHypsDefsTheory.expr_body_pre_def,
-          cj 13 vyperTypeSystemTheory.well_typed_expr_def] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[NoAsms, cj 13 vyperTypeSystemTheory.well_typed_expr_def]) >>
   qabbrev_tac `e = Call ann (ExtCall is_static' skip (fname,arg_types,ret_type) opts) args dflt` >>
   `lowered_value_type cenv e = ret_type /\ post_value_type cenv e = ret_type /\ expr_type e = ret_type /\
    expr_has_effect e` by
@@ -1058,7 +1055,7 @@ Resume extcall_return_full_default_value[default_writeback]:
   irule exprSimHashTheory.wb_frame_allocating_tail >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`t`,`ee.scopes`,`sr`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> simp[IgnAsm `z.vs_memory = _`, IgnAsm `u.vs_memory = _`]
   >- (rpt strip_tac >>
       qpat_assum `!name b len. local_region cenv ee.scopes t name b len ==> _`
         (drule_then assume_tac) >>

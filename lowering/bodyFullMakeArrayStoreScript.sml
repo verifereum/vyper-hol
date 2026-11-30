@@ -14,15 +14,55 @@ Ancestors
   logBytesRobustSeqPtr bodyCopyMemoryBase fragGasCopyLoop fragGasOriginPtrDead
   fragGasCopySeqLiftProps
   exprSimBufferStore reasonCopySourcePtr
-  bodyMemAggregatePath fragGasPathFrameMem logValueFramePtr internalReturnImmutableTypes
-  bodyFullBuiltinWordPowCompose stateRelProj immutableDeployAssignFacts
+  bodyMemAggregatePath fragGasPathFrameMem logValueFramePtr bodyInvSplit
+  bodyFullBuiltinWordPowCompose stateRelProj immutableRegionTypingProps
+  placeMemoryProtectedFrame vyperTypeInvariants
+  bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
+  gasOutcomeFullMods[qualified]
+  bodySimFullMainWidenedScratch[qualified] bodyFullPostsMods
+  gasOutcomeInitialDomainMods gasOutcomeFullBindMods gasExemptCertMods
+  bodyFullAssignImmutableFrontier[qualified] bodyCopyReadPhysicalTypeMods[qualified]
+  bodySimStmtFacts[qualified] exprSimMemorySource[qualified]
+  internalReturnMemoryMem[qualified] exprSimAbiDecodeCompose[qualified]
 
 val _ = Parse.hide "base";
 
+Theorem make_array_alloca_immutable_disjoint[local]:
+  contract_inv mods exps ctx cenv cx /\
+  expr_sim_inv_mods mods cenv cx env ebase /\
+  env_consistent env cx ee /\ stmt_state_rel H ctx func cenv cx ee z /\
+  FLOOKUP z.vs_allocas aid = SOME (base,cap) /\ cenv.ce_is_ctor /\
+  (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+  FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
+  FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
+    | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
+  regions_disjoint io (type_memory_size itv) base cap
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then (strip_assume_tac o REWRITE_RULE [immutable_section_layout_mods_def])
+    contract_inv_immutable_section_layout >>
+  `?bytes. immutable_region_mods mods src name io bytes` by metis_tac[] >>
+  drule_all_then strip_assume_tac immutable_region_mods_type >>
+  `evaluate_type (get_tenv cx) ty = SOME itv` by
+    (qpat_assum `env_consistent env cx ee`
+       (mp_tac o cj 3 o REWRITE_RULE [env_consistent_def]) >>
+     simp[env_immutables_consistent_def] >>
+     disch_then (mp_tac o Q.SPECL [`src`,`name`,`ty`,`itv`,`iv`] o cj 2) >>
+     Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[]) >>
+  drule_all_then mp_tac stmt_state_rel_immutable_alloca_sep_source >>
+  simp[immutable_alloca_sep_def, immutable_decl_sep_alt] >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  disch_then (qspecl_then [`name`, `ty`, `itv`, `io`] mp_tac) >>
+  simp[] >> impl_tac >- (qexists_tac `bytes` >> simp[]) >> strip_tac >>
+  qpat_x_assum `!aid b sz. FLOOKUP z.vs_allocas aid = _ ==> _` drule >>
+  simp[]
+QED
+
 Theorem make_array_slot_full_bundled:
     (
-        body_inv tops ctx cenv cx /\
-        shadow_body_inv tops ctx shadow_ctx /\ expr_sim_inv cenv cx env ebase /\
+        (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+        shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_sim_inv_mods mods cenv cx env ebase /\
         csbase.cs_next_id <= aid /\ csbase.cs_next_id <= sa.cs_next_id /\
         csbase.cs_next_var <= sa.cs_next_var /\
         local_ptrs_reserved cenv csbase /\ local_ptrs_reserved cenv sa /\
@@ -33,8 +73,8 @@ Theorem make_array_slot_full_bundled:
         (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==>
                not_fresh_at csbase x) /\
         (!H. valid_horizon cx st0 H ebase.storage_trace ==>
-             stmt_state_rel H ctx func cenv cx ebase sbase)) /\ body_expr_full_ok cx e /\ expr_body_pre cenv cx env e es /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+             stmt_state_rel H ctx func cenv cx ebase sbase)) /\ body_expr_full_ok_mods mods exps cx e /\ expr_body_pre_mods mods cenv cx env e es /\
+    body_const_cells_agree mods cx env es /\
     arg_type_fits (expr_type e) dty /\
     evaluate_type (get_tenv cx) dty = SOME dtv /\
     type_memory_bytes cenv dty = type_memory_size dtv /\
@@ -78,9 +118,9 @@ Theorem make_array_slot_full_bundled:
      od) shadow_sa = ((),shadow_sb) /\
     expr_sim_full_code (ctx,shadow_ctx,func,shadow_func)
       (sa,sb,shadow_sa,shadow_sb) ==>
-    gas_outcome_full
+    gas_outcome_full_mods
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx))
+      cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,s,G,tn)
       (\H res ee Gf tnf t.
         ?v. res = INL v /\ value_has_type dtv v /\ val_wf dtv v /\
@@ -127,11 +167,12 @@ Theorem make_array_slot_full_bundled:
 Proof
   REWRITE_TAC [expr_sim_full_code_def, expr_sim_full_endpoint_def] >>
   BETA_TAC >> strip_tac >>
-  irule gas_outcome_full_initial_domain >>
+  irule gas_outcome_full_mods_initial_domain >>
   simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
        cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame,
        storage_trace_frame_read_result] >>
   strip_tac >>
+  `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (`valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
@@ -146,12 +187,12 @@ Proof
   Cases_on `unwrap_value cenv vv sn` >>
   rename1 `unwrap_value cenv vv sn = (src,sc)` >>
   gvs[comp_bind_def] >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
-    (qpat_x_assum `body_expr_full_ok cx e`
-       (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_def]) >>
-     qpat_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
-         _ ==> expr_sim_full _ _ _ _ _ _ /\ expr_vv_sim_full _ _ _ _ _ _`
+    (qpat_assum `body_expr_full_ok_mods mods exps cx e`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+         _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
        drule_all >> simp[]) >>
   `gas_shadow_compiles (compile_expr cenv (expr_type e) e)
      (compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e))` by
@@ -193,30 +234,34 @@ Proof
   `cs_extends shadow_sm shadow_sb` by metis_tac[cs_extends_trans] >>
   `fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fn_has_code_split] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    metis_tac[expr_body_pre_vv_gas_admissible] >>
+    metis_tac[exprSimMemorySourceTheory.forced_expr_admissible_raw] >>
   `!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
+  `!D ee P tt t. ghost_inv_at_mods D lo d cenv cx ee P tt t =
+                    ghost_inv_at D lo d cenv cx ee P tt t` by
+    simp[ghost_inv_at_mods_def, ghost_inv_at_def] >>
+  qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [expr_vv_sim_full_mods_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s`,`G`,`tn`] mp_tac) >>
-  simp[] >>
+  simp[dead_lo_ok_mods_def, GSYM dead_lo_ok_def,
+       bodySimFullMainWidenedScratchTheory.stmt_state_rel_frame_conj_wide] >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame]
   >~ [`!v. storage_trace_frame (read_result cx v)`]
   >- simp[storage_trace_frame_read_result]
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> drule gas_exempt_cert_bind_result >> simp[] >>
+  >- (rpt strip_tac >> drule gas_exempt_cert_mods_bind_result >> simp[] >>
       disch_then irule >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> first_assum ACCEPT_TAC) >>
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_result >> first_assum ACCEPT_TAC) >>
   qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
+  >- (irule gas_outcome_full_mods_post_source >>
       first_assum (irule_at Any) >> simp[Abbr `childR`] >>
       rpt strip_tac >>
       qpat_x_assum `expr_exit res r` mp_tac >>
@@ -240,8 +285,20 @@ Resume make_array_slot_full_bundled[slot]:
     (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
   `ee with gas_obs := [] = ee` by
     simp[vyperStateTheory.evaluation_state_component_equality] >> gvs[] >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+       vv_post H ctx func cenv cx e es sa sm s ee tv vv t` by
+    (qx_gen_tac `hh` >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >>
+     `vv_post_mods hh ctx func cenv cx e es sa sm s ee tv vv t <=>
+      vv_post hh ctx func cenv cx e es sa sm s ee tv vv t` by
+       (irule bodySimFullMainWidenedScratchTheory.vv_post_mods_wide >>
+        qexistsl_tac [`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
+     qpat_x_assum `vv_post_mods hh _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
+  qunabbrev_tac `childR` >>
   `vv_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e es sa sm s ee tv vv t` by
-    metis_tac[] >>
+    simp[] >>
   `lookup_var q t = SOME (n2w base)` by
     metis_tac[vv_post_def] >>
   `ptr_covers G1 tn1 q t cap` by
@@ -299,8 +356,13 @@ Resume make_array_slot_full_bundled[slot]:
     metis_tac[exprOperandVarTheory.compiler_compile_var] >>
   `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
     (drule vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom >> simp[]) >>
-  drule post_type_evaluates >> strip_tac >>
-  rename1 `evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv` >>
+  drule_then (qx_choose_then `ptv` strip_assume_tac)
+    bodyFullAssignImmutableFrontierTheory.body_post_value_read_typed_mods >>
+  `!v. read_result cx tv ee = (INL v,ee) ==> value_has_type ptv v` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!gs tv0 ee0 v0. _ ==> value_has_type ptv v0`
+       (qspecl_then [`gas_explicit marks s.vs_gas_readings`,`tv`,`ee`,`v`] mp_tac) >>
+     simp[]) >>
   `sn.cs_current_bb = sm.cs_current_bb` by
     (qpat_x_assum `emit_op _ _ sm = _` mp_tac >>
      simp[emit_op_def,comp_bind_def,fresh_var_def,fresh_id_def,
@@ -345,33 +407,35 @@ Resume make_array_slot_full_bundled[unwrap]:
            (mp_tac o MATCH_MP emitHelperPropsTheory.emitted_insts_emit_op) >> simp[])
      >- (qpat_assum `emit_op _ _ sm = _`
            (mp_tac o MATCH_MP emitHelperPropsTheory.emitted_insts_emit_op) >> simp[])
-     >- (drule aggregateEvaluatedLayoutTheory.body_post_type_allocation_bound >>
+     >- (qpat_assum `expr_body_pre_mods mods cenv cx env e es`
+           (mp_tac o MATCH_MP bodyFullAssignImmutableFrontierTheory.body_post_type_allocation_bound_mods) >>
          disch_then (qspec_then `ptv` mp_tac) >> simp[])
-     >- (rpt strip_tac >>
-         `value_runtime_typed env (post_value_type cenv e) v` by
-           (irule memory_rhs_read_post_typed >>
-            qexistsl_tac [`cx`,`es with gas_obs := gas_explicit marks s.vs_gas_readings`,`ee`] >>
-            simp[vyperStateTheory.bind_def,exprSimSourceTheory.expr_body_pre_gas_obs]) >>
-         `env.type_defs = get_tenv cx` by
-           metis_tac[expr_body_pre_env_type_defs] >>
-         gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def])
      >- (qpat_x_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> _` mp_tac >>
          simp[update_var_def])
      ) >>
   strip_tac >>
-  `expr_body_pre cenv cx env e (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by
-    simp[exprSimSourceTheory.expr_body_pre_gas_obs] >>
+  `expr_body_pre_mods mods cenv cx env e (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
   `bind (eval_expr cx e) (read_result cx)
      (es with gas_obs := gas_explicit marks s.vs_gas_readings) = (INL v,ee)` by
     simp[vyperStateTheory.bind_def] >>
   `env.type_defs = get_tenv cx` by
-    metis_tac[expr_body_pre_env_type_defs] >>
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env ebase`
+       (ACCEPT_TAC o MATCH_MP vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv o
+        MATCH_MP expr_sim_inv_mods_env)) >>
   `value_runtime_typed env (lowered_value_type cenv e) v` by
-    (irule memory_rhs_read_lowered_typed_unwidened >>
-     qexistsl_tac [`cx`,`es with gas_obs := gas_explicit marks s.vs_gas_readings`,`ee`] >> simp[vyperStateTheory.bind_def]) >>
-  `value_runtime_typed env (expr_type e) v` by
-    (irule memory_rhs_read_annotation_typed >>
-     qexistsl_tac [`cenv`,`cx`,`es with gas_obs := gas_explicit marks s.vs_gas_readings`,`ee`] >> simp[vyperStateTheory.bind_def]) >>
+    (qpat_assum `expr_body_pre_mods mods cenv cx env e (es with gas_obs := _)` mp_tac >>
+     qpat_assum `bind (eval_expr cx e) (read_result cx) _ = (INL v,ee)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_mods_def] >> strip_tac >> strip_tac >>
+     irule bodyCopyReadPhysicalTypeModsTheory.copy_read_lowered_type_mods >> simp[] >>
+     qexistsl_tac [`cx`,`ee`,`es with gas_obs := gas_explicit marks s.vs_gas_readings`,`mods`] >> simp[]) >>
+  `expr_sim_inv_mods mods cenv cx env ee /\ value_runtime_typed env (expr_type e) v` by
+    (qpat_assum `expr_body_pre_mods mods cenv cx env e (es with gas_obs := _)` mp_tac >>
+     qpat_assum `bind (eval_expr cx e) (read_result cx) _ = (INL v,ee)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods]) >>
+  `value_runtime_typed env (expr_type e) v` by simp[] >>
   qpat_x_assum `value_runtime_typed env (lowered_value_type cenv e) v` mp_tac >>
   qpat_x_assum `value_runtime_typed env (expr_type e) v` mp_tac >>
   simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
@@ -380,7 +444,9 @@ Resume make_array_slot_full_bundled[unwrap]:
   `value_has_type dtv v` by
     metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type] >>
   `type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size stv` by
-    metis_tac[expr_sim_inv_memory_size] >>
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env ebase`
+       (strip_assume_tac o MATCH_MP internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
+     simp[]) >>
   `val_wf dtv v /\ val_wf stv v` by
     metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
   `fn_has_code sc sb func` by metis_tac[fn_has_code_split,cs_extends_trans] >>
@@ -408,7 +474,10 @@ Resume make_array_slot_full_bundled[unwrap]:
      simp[ptr_covers_def,ptrDisciplineTheory.op_prov_def] >> rpt strip_tac >>
      qexistsl_tac [`b`,`sz'`] >> simp[] >> decide_tac) >>
   `arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
-    metis_tac[expr_body_pre_lowered_fits] >>
+    (qpat_assum `expr_body_pre_mods mods cenv cx env e es` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[expr_body_pre_mods_inv,expr_body_pre_mods_well_typed,
+       bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods]) >>
   `arg_type_fits (lowered_value_type cenv e) dty` by
     metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv e) dty` by
@@ -510,7 +579,12 @@ Resume make_array_slot_full_bundled[memory_store]:
   `~is_word_type (expr_type e)` by
     metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
   `~is_word_type (post_value_type cenv e)` by
-    metis_tac[exprSimIfExpWidenedPhysicalTypeTheory.post_value_type_nonword] >>
+    (qpat_assum `~is_word_type (expr_type e)` mp_tac >>
+     qpat_assum `arg_type_fits (lowered_value_type cenv e) (expr_type e)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[abiEncodeMaterializeTheory.materialize_post_lowered_classify,
+       aggregateEvaluatedLayoutTheory.arg_type_fits_word_type,
+       valueCopyBytesTheory.is_bytestring_word_type]) >>
   `?sw. eval_operand src z = SOME sw` by
     (qpat_assum `expr_post (storage_trace_horizon ee.storage_trace)
        ctx func cenv cx e es sa sc s ee v src z`
@@ -834,18 +908,16 @@ Resume make_array_slot_full_bundled[aggregate_store]:
      POP_ASSUM_LIST (K all_tac) >>
      simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac)) >>
   `acyclic_struct_metadata cenv.ce_struct_fields` by
-    (qpat_assum `body_inv tops ctx cenv cx`
-       (ACCEPT_TAC o MATCH_MP contract_inv_acyclic_struct_metadata o
-        MATCH_MP bodySimTheory.body_inv_contract)) >>
+    (qpat_assum `contract_inv mods exps ctx cenv cx`
+       (ACCEPT_TAC o MATCH_MP contract_inv_acyclic_struct_metadata)) >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
    (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
      ALL_DISTINCT (MAP FST fields) /\
      EVERY (\(fname,fty,sz). !rt. evaluate_type (get_tenv cx) fty = SOME rt ==>
        sz = type_memory_size rt) fields)` by
-    (qpat_assum `expr_sim_inv cenv cx env ebase` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     REWRITE_TAC[exprSimHypsDefsTheory.expr_sim_inv_def] >>
-     strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env ebase`
+       (strip_assume_tac o MATCH_MP internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `compile_store_memory cenv (Var xs) (Var out) dty (lowered_value_type cenv e) sc = ((),sb)` by
     (qpat_assum `compile_store_memory cenv (Var xs) dst dty (lowered_value_type cenv e) sc = ((),sb)` mp_tac >>
      qpat_assum `dst = Var out` mp_tac >>
@@ -912,7 +984,7 @@ Resume make_array_slot_full_bundled[finish]:
        (qspec_then `DF H` mp_tac) >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
-  irule gas_outcome_full_pure >> simp[] >>
+  irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`Gf`,`ee`,`INL v`,`u`,`tnf`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >> simp[] >>
@@ -1206,44 +1278,19 @@ Resume make_array_slot_full_bundled[finish_post]:
     (mp_tac (Q.SPECL [`d`,`cenv`,`cenv`,`sa`,`sb`,`s`,`u`]
       bodyMemoryDefsTheory.return_buf_frame_frame) >>
      (impl_tac >- simp[]) >> simp[]) >>
-  `expr_sim_inv cenv cx env ee` by
-    (qpat_assum `expr_body_pre cenv cx env e (es with gas_obs := _)` mp_tac >>
-     qpat_assum `bind (eval_expr cx e) (read_result cx) _ = (INL v,ee)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[exprSimSourceTheory.expr_body_pre_eval]) >>
   `env_consistent env cx ee` by
-    (qpat_assum `expr_sim_inv cenv cx env ee` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[exprSimHypsDefsTheory.expr_sim_inv_def]) >>
-  `cenv.ce_module = NONE /\ cenv.ce_module_vars =
-    add_immutable_locations (get_struct_fields (make_struct_fields_map tops))
-      tops 0 (add_module_var_locations tops FEMPTY)` by
-    (drule body_inv_module_locations >> simp[]) >>
-  `cenv.ce_is_ctor ==> !nm io ity itv.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,nm) = SOME (ImmutableLoc io) /\
-    cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
-    evaluate_type (get_tenv cx) ity = SOME itv ==>
-    loweringStateRelDefs$regions_disjoint io (type_memory_size itv) base cap` by
-    (qpat_assum `stmt_state_rel (storage_trace_horizon ee.storage_trace)
-       ctx func cenv cx ee z` mp_tac >>
-     qpat_assum `FLOOKUP z.vs_allocas aid = SOME (base,cap)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     metis_tac[immutable_assign_declared_region]) >>
-  `cenv.ce_is_ctor ==> !name itv iv io.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc io) /\
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env ee`
+       (ACCEPT_TAC o MATCH_MP expr_sim_inv_mods_env)) >>
+  `cenv.ce_is_ctor ==> !src name itv iv io.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
     FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (itv,iv) ==>
-    loweringStateRelDefs$regions_disjoint io (type_memory_size itv)
-      (base+off) (type_memory_size dtv)` by
-    (strip_tac >>
-     mp_tac (Q.INST [`es` |-> `ebase`, `b` |-> `base+off`,
-       `cap` |-> `type_memory_size dtv`] internal_return_immutable_separation) >>
-     (impl_tac >-
-       (simp[] >> rpt strip_tac >>
-        `loweringStateRelDefs$regions_disjoint io (type_memory_size itv) base cap` by
-          metis_tac[] >>
-        qpat_assum `loweringStateRelDefs$regions_disjoint io (type_memory_size itv) base cap` mp_tac >>
-        qpat_assum `off+type_memory_size dtv <= cap` mp_tac >>
-        POP_ASSUM_LIST (K all_tac) >>
-        REWRITE_TAC[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac)) >> simp[]) >>
+      | SOME imms => get_source_immutables src imms) name = SOME (itv,iv) ==>
+    regions_disjoint io (type_memory_size itv) (base+off) (type_memory_size dtv)` by
+    (disch_tac >> rpt gen_tac >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
+     drule_all_then assume_tac make_array_alloca_immutable_disjoint >>
+     fs[regions_disjoint_def] >> decide_tac) >>
   `stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx ee u` by
     (mp_tac (Q.INST [`H` |-> `storage_trace_horizon ee.storage_trace`,
        `s` |-> `z`, `q` |-> `u`, `ce` |-> `cenv`, `es` |-> `ee`,
@@ -1262,7 +1309,7 @@ Resume make_array_slot_full_bundled[finish_post]:
         qpat_assum `!name b n. local_region cenv ee.scopes z name b n ==>
           b+n <= base+off \/ _` mp_tac >>
         qpat_assum `LENGTH z.vs_memory <= LENGTH u.vs_memory` mp_tac >>
-        qpat_assum `cenv.ce_is_ctor ==> !name itv iv io. _ ==>
+        qpat_assum `cenv.ce_is_ctor ==> !src name itv iv io. _ ==>
           loweringStateRelDefs$regions_disjoint io (type_memory_size itv)
             (base+off) (type_memory_size dtv)` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> REWRITE_TAC[arithmeticTheory.ADD_ASSOC] >>
@@ -1392,8 +1439,9 @@ Finalise make_array_slot_full_bundled
 
 Theorem make_array_slot_full:
     (
-        body_inv tops ctx cenv cx /\
-        shadow_body_inv tops ctx shadow_ctx /\ expr_sim_inv cenv cx env ebase /\
+        (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+        shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_sim_inv_mods mods cenv cx env ebase /\
         csbase.cs_next_id <= aid /\ csbase.cs_next_id <= sa.cs_next_id /\
         csbase.cs_next_var <= sa.cs_next_var /\
         local_ptrs_reserved cenv csbase /\ local_ptrs_reserved cenv sa /\
@@ -1408,8 +1456,8 @@ Theorem make_array_slot_full:
         (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==>
                not_fresh_at csbase x) /\
         (!H. valid_horizon cx st0 H ebase.storage_trace ==>
-             stmt_state_rel H ctx func cenv cx ebase sbase)) /\ body_expr_full_ok cx e /\ expr_body_pre cenv cx env e es /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
+             stmt_state_rel H ctx func cenv cx ebase sbase)) /\ body_expr_full_ok_mods mods exps cx e /\ expr_body_pre_mods mods cenv cx env e es /\
+    body_const_cells_agree mods cx env es /\
     arg_type_fits (expr_type e) dty /\
     evaluate_type (get_tenv cx) dty = SOME dtv /\
     type_memory_bytes cenv dty = type_memory_size dtv /\
@@ -1455,9 +1503,9 @@ Theorem make_array_slot_full:
      od) shadow_sa = ((),shadow_sb) /\
     gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
     fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
-    gas_outcome_full
+    gas_outcome_full_mods
       (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx))
+      cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
       (es,s,G,tn)
       (\H res ee Gf tnf t.
         ?v. res = INL v /\ value_has_type dtv v /\ val_wf dtv v /\

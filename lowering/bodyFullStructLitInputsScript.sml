@@ -4,10 +4,11 @@ Ancestors
   bodyFullStructLitPhysical bodyFullStructLitAdd bodyFullUnwrap
   assignBasePtrBoundary exprSimMemDefs bodyPtrDefs
   loweringStateRelDefs loweringPosts
+  exprSimHypsDefs[qualified] exprBodyPreProps bodyCopyReadPhysicalTypeMods
+  createCtorEncoderReadMods aggregateEvaluatedLayout
 Libs monadsyntax
-
 Theorem structlit_unwrapped_physical_inputs:
-  expr_body_pre ce cx env e es /\
+  expr_body_pre_mods mods ce cx env e es /\
   (do pv <- eval_expr cx e; read_result cx pv od) es = (INL v,ee) /\
   expr_post H ctx func ce cx e es si su s0 ee v op s /\
   ptr_val_ok cx (post_value_type ce e) v op G tn s /\
@@ -29,18 +30,30 @@ Theorem structlit_unwrapped_physical_inputs:
      ?src. op = Var src /\ ptr_covers G tn src s (type_memory_size stv))
 Proof
   strip_tac >>
-  drule_all immutableDeployPhysicalSourceTheory.immutable_rhs_physical_typed >> strip_tac >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  `value_runtime_typed env (lowered_value_type ce e) v` by
+    (qpat_assum `bind _ _ _ = _`
+       (assume_tac o CONV_RULE (DEPTH_CONV ETA_CONV)) >>
+     fs[exprSimHypsDefsTheory.expr_body_pre_mods_def] >>
+     drule_all copy_read_lowered_type_mods >> simp[]) >>
+  drule_all ctor_encoder_lowered_layout_mods >>
+  disch_then (qx_choose_then `stv` strip_assume_tac) >>
+  `~is_word_type (expr_type e)` by
+    metis_tac[copy_lowered_fits_mods, arg_type_fits_word_type] >>
   `~is_word_type (post_value_type ce e)` by
-    (drule immutableDeployPhysicalSourceTheory.immutable_rhs_post_physical_classify >>
-     metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
-  drule_all structlit_child_physical_robust >> strip_tac >>
-  qexistsl_tac [`stv`, `w`] >> simp[] >>
-  conj_tac >- gvs[ptr_val_ok_def] >>
+    (Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv` >-
+       (gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
+        rw[] >> simp[]) >>
+     metis_tac[post_value_type_not_int_call]) >>
+  drule_all structlit_child_physical_robust >>
+  disch_then (qx_choose_then `sw` strip_assume_tac) >>
+  `op_taint tn op = {}` by fs[ptr_val_ok_def] >>
+  qexistsl_tac [`stv`, `sw`] >>
+  simp[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   strip_tac >>
-  irule ptr_buf_ok_read_covers >>
-  conj_tac >- gvs[ptr_val_ok_def] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`ce`, `e`] >> simp[]
+  irule assignBasePtrBoundaryTheory.ptr_buf_ok_read_covers >>
+  simp[] >> qexistsl_tac [`ce`, `e`] >> simp[]
 QED
 
 Theorem structlit_physical_footprint_bounds:

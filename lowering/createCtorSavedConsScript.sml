@@ -1,6 +1,6 @@
 (* A saved head is transported across the actual successful suffix. *)
 Theory createCtorSavedCons
-Ancestors
+Ancestors exprSimHypsDefs[qualified,ignore_grammar]
   bodyFullExtCallPosList bodyFullExtCallPosTransport bodyFullExtCallPosAggregate
   bodyInvCodeProps targetPureWalkSource vyperMachineFrame exprSimWordArgs
   allocaSiteResource freshWrites vyperStorageFootprint vyperStorageTrace
@@ -109,6 +109,8 @@ Proof
 QED
 
 Resume ctor_saved_rows_cons[head]:
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env e es` by
+    (fs[exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
   `vv_type (ext_call_arg_value (lowered_value_type cenv e) vv) =
       lowered_value_type cenv e` by drule_all_then ACCEPT_TAC extcall_operand_snapshot_type >>
   `si.cs_next_var <= ss.cs_next_var /\ si.cs_next_id <= sm.cs_next_id` by
@@ -130,23 +132,26 @@ Resume ctor_saved_rows_cons[head]:
      (rpt conj_tac
       >- (qpat_assum `wb_frame cenv mid ee cut t u`
             (strip_assume_tac o REWRITE_RULE [wb_frame_def]) >>
-          rewrite_tac[wb_frame_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+          rewrite_tac[wb_frame_def] >> rpt conj_tac
           >- (rpt strip_tac >> rename1 `lookup_var x u = SOME w` >>
-              `not_fresh_at cut x` by simp[] >> simp[]) >>
-          qx_genl_tac [`aid`,`off`,`sz`] >> strip_tac >>
-          `aid < cut.cs_next_id` by decide_tac >>
-          qpat_assum `!aid off sz. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
-            (qspecl_then [`aid`,`off`,`sz`] mp_tac) >>
-          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[])
+              `not_fresh_at cut x` by simp[] >> simp[])
+          >- first_assum ACCEPT_TAC
+          >- (qx_genl_tac [`aid`,`off`,`sz`] >> strip_tac >>
+              `aid < cut.cs_next_id` by decide_tac >>
+              qpat_assum `!aid off sz. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
+                (qspecl_then [`aid`,`off`,`sz`] mp_tac) >>
+              (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+          first_assum ACCEPT_TAC)
       >- (qpat_assum `ghost_kept_at lo cenv mid cut G1 tn1 t G2 tn2`
             (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
-          rewrite_tac[ghost_kept_at_def] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-          >- (qx_gen_tac `x` >> strip_tac >> `not_fresh_at cut x` by simp[] >> simp[]) >>
-          qx_genl_tac [`aid`,`off`,`sz`,`i`] >> strip_tac >>
-          `aid < cut.cs_next_id` by decide_tac >>
-          qpat_assum `!aid off sz i. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
-            (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
-          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+          rewrite_tac[ghost_kept_at_def] >> rpt conj_tac
+          >- (qx_gen_tac `x` >> strip_tac >> `not_fresh_at cut x` by simp[] >> simp[])
+          >- (qx_genl_tac [`aid`,`off`,`sz`,`i`] >> strip_tac >>
+              `aid < cut.cs_next_id` by decide_tac >>
+              qpat_assum `!aid off sz i. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ _ ==> _`
+                (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >>
+              (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+          first_assum ACCEPT_TAC) >>
       rpt strip_tac >> rename1 `lookup_var x u = SOME w` >>
       `not_fresh_at cut x` by simp[] >> simp[]) >>
   namedCases_on `sv` ["tag op", "tag p"]
@@ -167,7 +172,7 @@ Resume ctor_saved_rows_cons[head]:
 QED
 Resume ctor_saved_rows_cons[stack]:
   simp[vv_location_def, vv_storage_live_def] >>
-  irule extcall_request_saved_stack_endpoint >>
+  irule (Q.INST [`mods` |-> `cenv.ce_modules`] extcall_request_saved_stack_endpoint) >>
   simp[] >> qexistsl_tac [`G1`,`func`,`lo`,`mid`,`ss`,`t`,`tn1`] >>
   fs[vv_operand_def, ci_mono_refl] >> conj_tac
   >- (qexists_tac `raw` >> simp[]) >>
@@ -217,7 +222,7 @@ QED
 Resume ctor_saved_rows_cons[retain_memory]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
   simp[vv_location_def, vv_storage_live_def] >>
-  irule extcall_request_saved_memory_endpoint >>
+  irule (Q.INST [`mods` |-> `cenv.ce_modules`] extcall_request_saved_memory_endpoint) >>
   simp[] >> qexistsl_tac [`G1`,`func`,`lo`,`mid`,`ss`,`t`,`tn1`] >>
   fs[vv_operand_def, ci_mono_refl] >> conj_tac
   >- (qexists_tac `raw` >> simp[]) >>
@@ -259,11 +264,19 @@ Resume ctor_saved_rows_cons[code]:
     (qpat_assum `?r. read_result cx r ee = (INL v,ee) /\ _`
        (qx_choose_then `r` strip_assume_tac) >> qexists_tac `r` >> simp[]) >>
   rpt gen_tac >> strip_tac >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (imp_res_tac bodySimTheory.body_inv_contract >>
+     imp_res_tac bodySimTheory.body_inv_module >>
+     imp_res_tac body_inv_module_locations >> simp[]) >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env mid` by
+    (imp_res_tac contract_inv_cenv_modules >> fs[]) >>
   irule (INST_TYPE [alpha |-> ``:256``] extcall_request_saved_ctor_read) >>
   qpat_assum `stmt_state_rel H ctx func cenv cx ee u` (irule_at Any) >>
   qpat_assum `ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u` (irule_at Any) >>
-  qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
-  qpat_assum `expr_sim_inv cenv cx env mid` (irule_at Any) >>
+  qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
+  qpat_assum `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` (irule_at Any) >>
+  qpat_assum `expr_sim_inv_mods [(NONE,tops)] cenv cx env mid` (irule_at Any) >>
   qpat_assum `eval_operand p.ptr_operand u = SOME _` (irule_at Any) >>
   qpat_assum `evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME _`
     (irule_at Any) >>

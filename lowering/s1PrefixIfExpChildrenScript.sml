@@ -26,7 +26,7 @@ Theorem ifexp_prefix_from_child_cases:
 Proof
   rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac >>
-  drule bodyFullIfExpPrepareTheory.ifexp_body_pre_children >> strip_tac >>
+  drule exprSimOperatorsTheory.expr_body_pre_ifexp >> strip_tac >>
   `expr_sim_inv cenv cx env es /\ well_typed_expr env e1` by
     metis_tac[exprBodyPrePropsTheory.expr_body_pre_static_facts] >>
   drule_all immutable_assign_copy_metadata >> strip_tac >>
@@ -74,9 +74,9 @@ Proof
      qpat_x_assum `bind (eval_expr cx e1) _ _ = _` mp_tac >>
      simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
   irule ifexp_vv_prefix_root_uniform >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- suspend "arm_prefix" >>
-  qexistsl [`env`,`rty`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  qexistsl [`env`,`rty`] >> rpt conj_tac >> asm_rewrite_tac[]
   >- suspend "arm_step" >>
   suspend "arm_full"
 QED
@@ -99,11 +99,15 @@ Resume ifexp_prefix_from_child_cases[arm_step]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_type e = v5 /\ expr_body_pre cenv cx env e es` by metis_tac[] >>
-  qpat_assum `expr_body_pre _ _ _ e es`
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (irule body_inv_expr_body_pre_mods >> simp[] >> metis_tac[]) >>
+  qpat_assum `expr_body_pre_mods _ _ _ _ e es`
     (mp_then Any (map_every assume_tac o CONJUNCTS)
       bodyFullIfExpPrepareTheory.ifexp_body_arm_kind) >>
+  qpat_assum `evaluate_type (get_tenv cx) v5 = SOME rty`
+    (fn th => pure_once_rewrite_tac[GSYM th]) >>
   irule bodyFullIfExpPrepareTheory.ifexp_selected_arm_step_full >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac[] >>
   qexistsl [`e`,`env`,`rty`,`sm`,`ty`,`av`] >> simp[] >>
   Cases_on `same_memory_layout cenv (lowered_value_type cenv e) v5` >>
   Cases_on `post_value_type cenv e = v5` >> gvs[] >> metis_tac[]

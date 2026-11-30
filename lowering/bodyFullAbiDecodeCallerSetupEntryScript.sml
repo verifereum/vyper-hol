@@ -7,6 +7,7 @@ Ancestors
   exprLoweringProps representationCleanPtr exprSimAbiDecodeEntryTyping
   exprSimHyps vyperValue compileEnv exprOperandVar exprSimAbiDecodeLiveFrame
   exprSafeOperand exprSimHypsDefs exprOpenFirstOperand
+  bodyInvSplit[qualified]
 
 val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b data_var d.
   abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
@@ -42,8 +43,9 @@ val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b dat
      SOME (d,outsz))``;
 
 Theorem abi_decode_body_setup_entry:
-  body_inv tops ctx ce cx /\
-  expr_body_pre ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty [e]) es0 /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty [e]) es0 /\
   expr_type e = BaseT (BytesT (Dynamic n)) /\
   wty = (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty) /\
   min_size = abi_static_size ce.ce_struct_fields wty /\
@@ -86,9 +88,7 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `evaluate_type (get_tenv cx) (expr_type e) =
     SOME (BaseTV (BytesT (Dynamic n)))` by
-    (`IS_SOME (evaluate_type (get_tenv cx) (expr_type e))` by
-       metis_tac[expr_body_pre_type_builtin_head, expr_body_pre_type_evaluates] >>
-     gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()]) >>
+    (drule_all abi_decode_body_operand_evaluates >> simp[]) >>
   `~is_word_type (expr_type e)` by simp[compileEnvTheory.is_word_type_def] >>
   qpat_x_assum `min_size = _` SUBST_ALL_TAC >>
   qpat_x_assum `max_size = _` SUBST_ALL_TAC >>

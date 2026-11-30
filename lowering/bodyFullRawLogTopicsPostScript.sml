@@ -5,9 +5,11 @@ Ancestors
   exprSimWordArgs loweringPosts bodyPtrDefs exprLoweringProps
   vyperInterpreter vyperState vyperAST list finite_map
   loweringStateRelDefs loweringShapeDefs compileEnv vyperValue
+  bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  bodyFullWordNotSource[qualified]
 
 Theorem raw_log_topics_ghost_cons[local]:
-  expr_body_pre cenv cx env
+  expr_body_pre_mods mods cenv cx env
     (Call ann RawLog
       [Builtin a (MakeArray elem bd) (pre ++ e::rest); data] dflt) es /\
   (!tail. bind (eval_expr cx e) (read_result cx)
@@ -56,13 +58,14 @@ Theorem raw_log_topics_post_cons:
   !tops ctx func cenv cx env ann n pre e rest data dflt
    sa sm sb shadow_sa shadow_sm shadow_sb op ops
    H DF lo d es s G0 tn0 xs mid v u G1 tn1 ys ee vs t G tn.
-  body_inv tops ctx cenv cx /\
-  expr_body_pre cenv cx env
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  expr_body_pre_mods mods cenv cx env
     (Call ann RawLog
       [Builtin (ArrayT (BaseT (BytesT (Fixed 32))) (Dynamic n))
         (MakeArray (SOME (BaseT (BytesT (Fixed 32)))) (Dynamic n))
         (pre ++ e::rest); data] dflt) es /\
-  expr_body_pre cenv cx env e es /\
+  expr_body_pre_mods mods cenv cx env e es /\
   expr_type e = BaseT (BytesT (Fixed 32)) /\
   lower_value compile_expr cenv (expr_type e) e sa = (op,sm) /\
   compile_multi_exprs compile_expr cenv rest sm = (ops,sb) /\
@@ -123,12 +126,11 @@ Proof
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
      strip_tac >> drule (CONV_RULE (DEPTH_CONV ETA_CONV) forced_eval_expr_preserves_scopes_dom) >> simp[]) >>
+  `is_word_type (expr_type e)` by simp[is_word_type_def] >>
   `value_has_type (BaseTV (BytesT (Fixed 32))) v` by
-    (qpat_x_assum `!tail. bind _ _ _ = _` (qspec_then `[]` assume_tac) >>
-     `expr_body_pre cenv cx env e (es with gas_obs := xs ++ [])` by simp[] >>
-     drule (CONV_RULE (DEPTH_CONV ETA_CONV) expr_body_pre_word_value) >>
-     disch_then (qspecl_then [`v`, `mid with gas_obs := []`] mp_tac) >>
-     simp[is_word_type_def, evaluate_type_def]) >>
+    (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` assume_tac) >>
+     drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_word_value >>
+     simp[evaluate_type_def]) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s G tn` by
     (drule_all raw_log_topics_ghost_cons >> simp[]) >>
   `wb_frame cenv es mid sa s u` by
@@ -141,7 +143,6 @@ Proof
     (strip_tac >> fs[expr_post_def, wb_frame_def] >>
      drule_all pure_frame_trans >> simp[]) >>
   simp[] >>
-  `is_word_type (expr_type e)` by simp[is_word_type_def] >>
   `post_value_type cenv e = expr_type e` by simp[] >>
   `eval_operand op u = SOME (event_value_to_word v)` by
     (fs[expr_post_def, expr_val_rel_def, evaluate_type_def, is_word_type_def] >>

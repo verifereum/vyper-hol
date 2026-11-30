@@ -22,16 +22,23 @@ Ancestors
   exprSimMemDefs bodyPtrDefs loweringPosts exprLowering exprLoweringProps
   typedCopyDomain vyperTypeSystem compileEnv context vyperAST
   vyperInterpreter vyperState venomState
+  bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
+  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyInvCodeProps[qualified] exprBodyPreProps[qualified]
+  bodySimStmtFacts[qualified] exprSimAbiDecodeCompose[qualified]
+  bodyFullIfExpSourceTyping[qualified] internalReturnMemoryMem[qualified,ignore_grammar]
+  bodyFullBopRestWordSource[qualified] allocLimits[qualified] exprSimHyps[qualified]
 
 val _ = Parse.hide "body";
 
-(* Select the simulation field, without unfolding the child judgments. *)
+(* Use only the simulation clause of the linked child judgment. *)
 fun use_ifexp_child child =
-  qpat_assum child
-    (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_def]) >>
-  qpat_x_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
-      _ ==> expr_sim_full _ _ _ _ _ _ /\ _` mp_tac >>
-  metis_tac[];
+  qpat_assum child (strip_assume_tac o ONCE_REWRITE_RULE
+    [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+  qpat_x_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+      _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+    (mp_tac o SIMP_RULE bool_ss [IMP_CONJ_THM, FORALL_AND_THM]) >>
+  strip_tac >> first_x_assum irule >> metis_tac[];
 
 Theorem ifexp_expr_full_ok_from_root[local]:
   (!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env.
@@ -75,107 +82,104 @@ Theorem ifexp_expr_full_ok_from_root[local]:
           value_has_type ptv v') ==>
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty (IfExp t c a b) es) ==>
   !cx v5 e1 e2 e3.
-    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok cx e2) /\
-    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok cx e3) /\
-    body_expr_full_ok cx e1 ==>
-    body_expr_full_ok cx (IfExp v5 e1 e2 e3)
+    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
+    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e3) /\
+    body_expr_full_ok_mods mods exps cx e1 ==>
+    body_expr_full_ok_mods mods exps cx (IfExp v5 e1 e2 e3)
 Proof
   disch_then (assume_tac o GEN_ALL) >> rpt gen_tac >> strip_tac >>
-  once_rewrite_tac [bodyFullPredsTheory.body_expr_full_ok_def] >> simp[] >>
-  reverse conj_tac
-  >- (rpt strip_tac >> first_x_assum irule >> rpt (goal_assum (drule_at Any))) >>
-  rpt gen_tac >> strip_tac >>
-  drule ifexp_body_pre_children >> strip_tac >>
-  `expr_sim_inv cenv cx env es` by fs[exprSimHypsDefsTheory.expr_body_pre_def] >>
-  `?rty. evaluate_type (get_tenv cx) v5 = SOME rty` by
-    (qpat_assum `expr_body_pre _ _ _ (IfExp _ _ _ _) _`
-       (mp_then Any mp_tac exprSimHypsTheory.expr_body_pre_type_evaluates) >>
-     simp[expr_type_def, optionTheory.IS_SOME_EXISTS]) >>
-  reverse conj_asm2_tac
-  >- (qpat_x_assum `!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env. _` irule >>
-      simp[] >>
-      conj_tac >- (rpt gen_tac >> strip_tac >>
-        `expr_body_pre cenv cx env e es` by metis_tac[] >>
-        drule ifexp_body_arm_kind >> gvs[]) >>
-      conj_tac >- fs[exprSimHypsDefsTheory.expr_sim_inv_def] >>
-      conj_tac >- (rpt strip_tac >> irule typedMemoryCopyTheory.typed_copy_memory_size >>
-        fs[exprSimHypsDefsTheory.expr_sim_inv_def] >> metis_tac[]) >>
-      conj_tac >- (strip_tac >>
-        qpat_assum `expr_body_pre _ _ _ (IfExp _ _ _ _) _`
-          (mp_then Any mp_tac exprSimHypsTheory.expr_body_pre_copy_ok) >>
-        simp[expr_type_def]) >>
-      conj_tac >- fs[bodySimTheory.body_inv_def] >>
-      conj_tac >- suspend "arms" >>
-      conj_tac >- fs[exprSimHypsDefsTheory.expr_sim_inv_def] >>
-      use_ifexp_child `body_expr_full_ok cx e1`) >>
-  qpat_x_assum `!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env. _` kall_tac >>
-  irule bodyFullOfVVTheory.expr_sim_full_of_vv >>
-  simp[post_value_type_def, expr_type_def] >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   conj_tac
-  >- (strip_tac >>
-      qpat_assum `expr_body_pre _ _ _ (IfExp _ _ _ _) _`
-        (mp_then Any mp_tac exprSimHypsTheory.expr_body_pre_copy_ok) >>
+  >- (rpt gen_tac >> strip_tac >>
+      drule_then strip_assume_tac ifexp_body_pre_children >>
+      `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      disch_then (fn th => rewrite_tac[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+      qpat_assum `expr_body_pre_mods _ _ _ _ (IfExp _ _ _ _) _`
+        (strip_assume_tac o MATCH_MP internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout o
+          MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_inv) >>
+      `?rty. evaluate_type (get_tenv cx) v5 = SOME rty` by
+        (qpat_assum `expr_body_pre_mods _ _ _ _ (IfExp _ _ _ _) _`
+           (mp_tac o MATCH_MP bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates) >>
+         simp[expr_type_def, optionTheory.IS_SOME_EXISTS]) >>
+      `type_memory_bytes cenv v5 = type_memory_size rty` by
+        (qpat_assum `!ty tv. evaluate_type _ ty = _ ==> type_memory_bytes _ _ = _`
+           (drule_then ACCEPT_TAC)) >>
+      `!rt. evaluate_type (get_tenv cx) v5 = SOME rt /\ ~is_word_type v5 ==>
+         type_memory_size rt < 2 ** 64` by
+        (qpat_assum `expr_body_pre_mods _ _ _ _ (IfExp _ _ _ _) _` mp_tac >>
+         simp[NoAsms, exprSimHypsDefsTheory.expr_body_pre_mods_def] >> strip_tac >>
+         drule exprSimHypsTheory.alloc_limits_expr_type_alloc_ok >>
+         simp[expr_type_def, allocLimitsTheory.type_alloc_ok_def]) >>
+      reverse conj_asm2_tac
+      >- (qpat_x_assum `!c a b t cenv cx rty DF lo d ctx shadow_ctx PG func shadow_func es ty env. _` irule >>
+          drule_then assume_tac bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >>
+          simp[] >> conj_tac
+          >- (rpt gen_tac >> strip_tac >>
+              `expr_body_pre_mods mods cenv cx env e es` by
+                metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv] >>
+              drule ifexp_body_arm_kind >> gvs[]) >>
+          conj_tac
+          >- (rpt gen_tac >> strip_tac >>
+              qpat_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = _ ==> _`
+                (drule_then ACCEPT_TAC)) >>
+          conj_tac
+          >- (qexists `env` >> suspend "arms") >>
+          rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+          use_ifexp_child `body_expr_full_ok_mods mods exps cx e1`) >>
+      irule bodyFullOfVVTheory.expr_sim_full_of_vv >>
+      simp[post_value_type_def, expr_type_def] >>
+      rpt gen_tac >> strip_tac >>
+      `expr_body_pre_mods mods cenv cx env (IfExp v5 e1 e2 e3) (es with gas_obs := gs)` by
+        simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+      `bind (eval_expr cx (IfExp v5 e1 e2 e3)) (read_result cx)
+         (es with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
+      drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >>
       simp[expr_type_def]) >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (IfExp v5 e1 e2 e3) (es with gas_obs := gs)` by
-    metis_tac[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-  `bind (eval_expr cx (IfExp v5 e1 e2 e3)) (read_result cx)
-     (es with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
-  qpat_assum `expr_body_pre _ _ _ (IfExp _ _ _ _) (_ with gas_obs := _)`
-    (mp_then Any mp_tac exprSimIfExpTheory.ifexp_body_pre_read_typed) >>
-  simp[expr_type_def] >> metis_tac[]
+  metis_tac[]
 QED
 
 Resume ifexp_expr_full_ok_from_root[arms]:
-  qexists `env` >>
   rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env e1 (es with gas_obs := gs)` by simp[] >>
-  `expr_sim_inv cenv cx env es1` by
-    (qpat_assum `expr_body_pre _ _ _ e1 (_ with gas_obs := _)`
-       (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_eval) >>
-     simp[] >> metis_tac[]) >>
-  `well_typed_expr env e1` by fs[exprSimHypsDefsTheory.expr_body_pre_def] >>
-  `body_const_cells_agree [(NONE,tops)] cx env es1` by
+  `expr_body_pre_mods mods cenv cx env e1 (es with gas_obs := gs)` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  `expr_sim_inv_mods mods cenv cx env es1` by
+    (drule_all (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >> simp[]) >>
+  `body_const_cells_agree mods cx env es1` by
     (irule body_const_cells_agree_expr_read >>
-     qpat_assum `bind (eval_expr cx e1) _ _ = (_,es1)` (irule_at Any) >> simp[]) >>
-  `expr_body_pre cenv cx env e2 es1 /\ expr_body_pre cenv cx env e3 es1` by metis_tac[] >>
-  `body_expr_full_ok cx e2 /\ body_expr_full_ok cx e3` by
-    (qpat_x_assum `bind _ _ _ = _` mp_tac >>
-     simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
-  conj_tac >- use_ifexp_child `body_expr_full_ok cx e2` >>
-  conj_tac >- use_ifexp_child `body_expr_full_ok cx e3` >>
+     qpat_assum `bind (eval_expr cx e1) _ _ = (_,es1)` (irule_at Any) >>
+     simp[] >> metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_well_typed]) >>
+  `expr_body_pre_mods mods cenv cx env e2 es1 /\ expr_body_pre_mods mods cenv cx env e3 es1` by simp[] >>
+  `body_expr_full_ok_mods mods exps cx e2 /\ body_expr_full_ok_mods mods exps cx e3` by
+    (drule (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL) >> metis_tac[]) >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => rewrite_tac[GSYM th]) >>
+  conj_tac >- use_ifexp_child `body_expr_full_ok_mods mods exps cx e2` >>
+  conj_tac >- use_ifexp_child `body_expr_full_ok_mods mods exps cx e3` >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >>
-      `expr_body_pre cenv cx env e (es1 with gas_obs := gs')` by
-        metis_tac[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-      drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-      strip_tac >> first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env e (es1 with gas_obs := gs')` by metis_tac[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-  (conj_tac
-   >- (qpat_assum `expr_body_pre _ _ _ e (_ with gas_obs := _)`
-         (mp_then Any mp_tac exprSimIfExpTheory.ifexp_body_pre_read_typed) >>
-       simp[] >> metis_tac[]) >>
-   `env.type_defs = get_tenv cx` by
-     (qpat_assum `expr_body_pre _ _ _ e (_ with gas_obs := _)`
-        (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_env_type_defs)) >>
-   qpat_assum `expr_body_pre _ _ _ e (_ with gas_obs := _)`
-     (mp_then Any mp_tac exprSimHypsTheory.memory_rhs_read_post_typed) >>
-   disch_then (qspecl_then [`v'`,`es2`] mp_tac) >>
-   gvs[SF ETA_ss, vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-   strip_tac >> rpt strip_tac >> gvs[])
+      irule bodyFullIfExpSourceTypingTheory.ifexp_linked_eval_typed >>
+      goal_assum (drule_at Any) >>
+      simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+  `expr_body_pre_mods mods cenv cx env e (es1 with gas_obs := gs')` by
+    (simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>
+  conj_tac
+  >- (`expr_type e = v5` by metis_tac[] >>
+      drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >> fs[]) >>
+  rpt strip_tac >> drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_post_typed >> simp[]
 QED
 
-Finalise ifexp_expr_full_ok_from_root
+Finalise ifexp_expr_full_ok_from_root[local]
 
 (* body_inv and expr_body_pre, the word agreement by the contrapositive of
    post_value_type_nonword. *)
 Theorem ifexp_expr_full_ok:
   !cx v5 e1 e2 e3.
-    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok cx e2) /\
-    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok cx e3) /\
-    body_expr_full_ok cx e1 ==>
-    body_expr_full_ok cx (IfExp v5 e1 e2 e3)
+    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
+    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e3) /\
+    body_expr_full_ok_mods mods exps cx e1 ==>
+    body_expr_full_ok_mods mods exps cx (IfExp v5 e1 e2 e3)
 Proof
   match_mp_tac ifexp_expr_full_ok_from_root >>
   rpt gen_tac >> strip_tac >> irule ifexp_vv_full_root_uniform >>

@@ -13,7 +13,7 @@ Ancestors
   s1PrefixBlueprintRawCtor s1PrefixBlueprintScalarSuffix s1PrefixBlueprintFinish
   s1PrefixRawCreateCompose s1PrefixCreateOutcomeTyping
   words finite_map vyperTyping vyperValue bodySingletonCallSupport
-  bodyFullExprsListFacts bodyFullExprsSingleton
+  bodyFullExprsListFacts bodyFullExprsSingleton bodyCreateOperandPreSingleton createSizeOperandPre[qualified]
 
 Theorem create_minimal_proxy_expr_prefix_ok:
   !cx ty s r ks es d.
@@ -41,6 +41,7 @@ Proof
   pop_assum (mk_asm "oracle_fields") >>
   rewrite_tac[body_expr_prefix_ok_def] >>
   reverse conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
   Q.SUBGOAL_THEN `ty = BaseT AddressT` SUBST_ALL_TAC
   >- (drule copy_pre_args >> simp[]) >>
   conj_asm1_tac
@@ -62,7 +63,7 @@ QED
 
 Resume create_copy_expr_prefix_ok[target]:
   `expr_body_pre cenv cx env target es'` by
-    (irule create_operand_pre >> simp[] >>
+    (irule createSizeOperandPreTheory.create_call_operand_body_pre >> simp[] >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >>
      drule expr_body_pre_static_facts >> simp[]) >>
   qpat_x_assum `body_exprs_full_ok _ (create_operand_order _ _ _)`
@@ -76,7 +77,7 @@ Resume create_copy_expr_prefix_ok[target]:
   qpat_assum `lower_value _ _ _ target sa = _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ (gas_shadow_expr target) shadow_sa = _` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`,`env`,`d'`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- (gen_tac >> simp[NoAsms,storage_trace_frame_bind_all,evaluate_storage_trace_frame,
                       storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   suspend "amount"
@@ -86,7 +87,7 @@ Resume create_copy_expr_prefix_ok[amount]:
   map_every qx_gen_tac [`tv`,`et`,`Gtar`,`tnt`,`st`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_body_pre cenv cx env amount et` by
-    (irule create_operand_pre >>
+    (irule createSizeOperandPreTheory.create_call_operand_body_pre >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
   qpat_x_assum `_ ==> body_exprs_full_ok _ (amount::salts)` drule >>
   rewrite_tac[Once body_exprs_full_ok_cons] >> strip_tac >>
@@ -99,7 +100,7 @@ Resume create_copy_expr_prefix_ok[amount]:
   qpat_assum `lower_value _ _ _ (gas_shadow_expr amount) a' = _` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`,`env`,`d'`] >>
   `sa.cs_next_var <= a.cs_next_var` by fs[ci_mono_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- metis_tac[local_ptrs_reserved_next_var]
   >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[])
   >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[])
@@ -117,6 +118,8 @@ Resume create_copy_expr_prefix_ok[scalar_frames]:
   qpat_x_assum `_ ==> body_exprs_full_ok _ salts` (drule_then assume_tac) >>
   qpat_x_assum `_ ==> body_exprs_prefix_ok _ salts` (drule_then assume_tac) >>
   `is_word_type (BaseT AddressT) /\ is_word_type (BaseT (UintT 256))` by simp[is_word_type_def] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env target es' /\
+   expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env amount et` by fs[expr_body_pre_split_def] >>
   qpat_assum `lower_value _ _ _ target sa = _`
     (mp_then Any (drule_all_then strip_assume_tac) create_word_cut_frame_facts) >>
   qpat_assum `lower_value _ _ _ amount a = _`
@@ -138,9 +141,9 @@ Resume create_copy_expr_prefix_ok[scalar_frames]:
   `(!z n. cenv.ce_return_buf = SOME (PtrVar (Var z) n) ==> not_fresh_at b z) /\
    (!z n. cenv.ce_return_pc = SOME (PtrVar (Var z) n) ==> not_fresh_at b z) /\
    (!z. x = Var z ==> not_fresh_at b z)` by
-    (rpt strip_tac >> irule not_fresh_at_mono >>
-     FIRST [qexists `sa` >> simp[] >> NO_TAC,
-            qexists `a` >> fs[ci_mono_def]]) >>
+    (conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[]) >>
+     conj_tac >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists `sa` >> simp[]) >>
+     rpt strip_tac >> irule not_fresh_at_mono >> qexists `a` >> fs[ci_mono_def]) >>
   `?bs. tv = BytesV bs /\ LENGTH bs = 20` by
     (qpat_x_assum `value_has_type (BaseTV AddressT) tv` mp_tac >>
      Cases_on `tv` >> simp[vyperTypingTheory.value_has_type_def]) >>
@@ -174,7 +177,7 @@ Resume create_copy_expr_prefix_ok[salt_cut]:
   gvs[comp_bind_def,comp_return_def] >>
   rename1 `lower_value _ _ _ salt b = (salt_op,c)` >>
   `expr_body_pre cenv cx env salt ea` by
-    (irule create_operand_pre >>
+    (irule createSizeOperandPreTheory.create_call_operand_body_pre >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
   fs[Once body_exprs_full_ok_cons,Once body_exprs_prefix_ok_def] >>
   rewrite_tac[Once exprSimWordArgsTheory.eval_exprs_cons_action] >>
@@ -187,7 +190,7 @@ Resume create_copy_expr_prefix_ok[salt_cut]:
   qpat_assum `lower_value _ _ (expr_type salt) salt b = _` (irule_at Any) >>
   qpat_assum `lower_value _ _ (expr_type salt) (gas_shadow_expr salt) b' = _` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`,`env`,`d'`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- (gen_tac >> simp[NoAsms,storage_trace_frame_bind_all,
                       storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   suspend "salt_frames"
@@ -197,6 +200,7 @@ Resume create_copy_expr_prefix_ok[salt_frames]:
   map_every qx_gen_tac [`sv`,`ew`,`Gsalt`,`tns`,`ssalt`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `is_word_type (BaseT (BytesT (Fixed 32)))` by simp[is_word_type_def] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env salt ea` by fs[expr_body_pre_split_def] >>
   qpat_assum `lower_value _ _ (expr_type salt) salt b = _`
     (mp_then Any (drule_all_then strip_assume_tac) create_word_cut_frame_facts) >>
   `valid_horizon cx st0 (storage_trace_horizon ew.storage_trace) ew.storage_trace`
@@ -267,10 +271,7 @@ Resume create_copy_expr_prefix_ok[salt_finish]:
                    `code` |-> `(lookup_account (word_of_bytes_be bs) (ew:evaluation_state).accounts).code`]
             copy_read_prepared)] >>
       simp[vyperValueTheory.dest_AddressV_def]) >>
-  rpt strip_tac >>
-  (first_assum ACCEPT_TAC ORELSE first_assum (drule_then ACCEPT_TAC) ORELSE
-   (qpat_assum `!z. x = Var z \/ y = Var z ==> _`
-      (qspec_then `x'` irule) >> simp[]))
+  rpt strip_tac >> gs[DISJ_IMP_THM] >> first_assum (drule_then ACCEPT_TAC)
 QED
 
 Resume create_copy_expr_prefix_ok[no_salt]:
@@ -307,6 +308,7 @@ Resume create_copy_expr_prefix_ok[no_salt]:
       simp[vyperValueTheory.dest_AddressV_def]) >>
   rpt strip_tac >> first_assum (drule_then ACCEPT_TAC)
 QED
+
 Finalise create_copy_expr_prefix_ok
 
 Theorem create_blueprint_expr_prefix_ok:
@@ -318,10 +320,11 @@ Theorem create_blueprint_expr_prefix_ok:
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[body_expr_prefix_ok_def] >>
   reverse conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
-  Q.SUBGOAL_THEN `ty = BaseT AddressT` SUBST_ALL_TAC
-  >- (drule blueprint_pre_args >> simp[]) >>
+  drule_all body_inv_expr_body_pre_mods >>
+  disch_then (strip_assume_tac o MATCH_MP (GEN_ALL blueprint_pre_args)) >>
+  qpat_x_assum `ty = BaseT AddressT` SUBST_ALL_TAC >>
   conj_asm1_tac
-  >- (drule blueprint_pre_args >> strip_tac >> gvs[] >>
+  >- (gvs[] >>
       `LENGTH salts = (if s then 1 else 0)` by (Cases_on `s` >> gvs[]) >>
       `create_operand_order (CreateFromBlueprint b) s (target::amount::(salts ++ offset::ctor)) =
        target::(ctor ++ amount::(salts ++ [offset]))` by
@@ -342,7 +345,7 @@ QED
 
 Resume create_blueprint_expr_prefix_ok[target]:
   `expr_body_pre cenv cx env target es'` by
-    (irule create_operand_pre >> simp[] >>
+    (irule create_operand_pre_singleton >> simp[] >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >>
      drule expr_body_pre_static_facts >> simp[]) >>
   qpat_assum `create_operand_order _ _ _ = _` (fn order_th =>
@@ -358,7 +361,7 @@ Resume create_blueprint_expr_prefix_ok[target]:
   qpat_assum `lower_value _ _ _ target sa = _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ (gas_shadow_expr target) shadow_sa = _` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`,`env`,`d'`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (gen_tac >> simp[NoAsms,storage_trace_frame_bind_all,evaluate_storage_trace_frame,
        storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   suspend "ctor"
@@ -368,13 +371,15 @@ Resume create_blueprint_expr_prefix_ok[ctor]:
   qx_genl_tac [`tv`,`et`,`Gtar`,`tnt`,`st`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `_ ==> body_exprs_full_ok _ (ctor ++ _)`
-    (drule_then (strip_assume_tac o MATCH_MP create_body_exprs_split)) >>
+    (drule_then (strip_assume_tac o MATCH_MP body_exprs_full_ok_append_split)) >>
   qpat_assum `_ ==> body_exprs_prefix_ok _ (ctor ++ _)`
     (drule_then (strip_assume_tac o MATCH_MP create_prefix_exprs_split)) >>
   rename1 `compile_create_blueprint_args _ _ b _ ctor a = ((p,n),ca)` >>
   rename1 `compile_create_blueprint_args _ _ b _ (MAP gas_shadow_expr ctor) a' = ((p,n),sha)` >>
   rename1 `compile_create_salt _ _ _ c = (sop,cs)` >>
   `is_word_type (BaseT AddressT)` by simp[is_word_type_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env target es'` by
+    (irule body_inv_expr_body_pre_mods >> simp[] >> qexists `ctx` >> simp[]) >>
   qpat_assum `lower_value _ _ _ target sa = _`
     (mp_then Any (drule_all_then strip_assume_tac) create_word_cut_frame_facts) >>
   `local_ptrs_reserved cenv a /\
@@ -432,7 +437,7 @@ Resume create_blueprint_expr_prefix_ok[ctor]:
   qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
   qpat_assum `return_buf_frame _ _ a st` (irule_at Any) >>
   qexists `shadow_func` >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (gen_tac >> simp[NoAsms,Abbr `src_action`,storage_trace_frame_bind_all,
         evaluate_storage_trace_frame,storage_trace_frame_read_result,storage_trace_frame_create_operands])
   >- suspend "ctor_rows" >>
@@ -443,7 +448,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_rows]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule create_ctor_rows_operand_prefix >>
   rpt (goal_assum (drule_at Any)) >>
-  rpt gen_tac >> strip_tac >> irule create_operand_pre >>
+  rpt gen_tac >> strip_tac >> irule create_operand_pre_singleton >>
   qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]
 QED
 
@@ -451,7 +456,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_encoded]:
   qx_genl_tac [`vs`,`bytes`,`eu`,`Gu`,`tu`,`u`,`ctor_marks`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!vs bytes eu Gu tu u. _ ==> gas_prefix_full _ _ _ _ _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> goal_term (fn w => FILTER_ASM_REWRITE_TAC (aconv w) [])
   >- (gen_tac >> disch_tac >> first_assum (drule_then strip_assume_tac) >> simp[])
   >- (qexists `ctor_marks` >> first_assum ACCEPT_TAC) >>
   qexists `bytes` >> pure_rewrite_tac[COND_CLAUSES] >> rpt conj_tac >> first_assum ACCEPT_TAC
@@ -466,7 +471,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_values]:
     (simp[constSubstCorrectTheory.frame_well_typed_exprs_every,EVERY_MEM] >>
      qx_gen_tac `arg` >> strip_tac >>
      `expr_body_pre cenv cx env arg et` by
-       (irule create_operand_pre >>
+       (irule create_operand_pre_singleton >>
         qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
      drule_then strip_assume_tac expr_body_pre_static_facts >> simp[]) >>
   `body_const_cells_agree [(NONE,tops)] cx env eu` by
@@ -502,7 +507,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_values]:
   `eval_operand x u = SOME (typed_val_to_w256 (BaseTV AddressT) tv) /\ op_taint tu x = {}` by
     (qpat_assum `wb_frame cenv et eu a st u`
       (mp_then Any (drule_all_then ACCEPT_TAC) create_operand_cut_frame)) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (gen_tac >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H eu.storage_trace ==> _`
         (drule_then (map_every assume_tac o CONJUNCTS)) >> simp[])
@@ -600,7 +605,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_raw]:
   qpat_x_assum `T ==> ?e cap. _` (strip_assume_tac o REWRITE_RULE []) >>
   qpat_x_assum `ctor = [e]` SUBST_ALL_TAC >>
   `expr_body_pre cenv cx env e et` by
-    (irule create_operand_pre >>
+    (irule create_operand_pre_singleton >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     fs[body_exprs_full_ok_singleton, Once body_exprs_prefix_ok_def] >>
@@ -622,17 +627,17 @@ Resume create_blueprint_expr_prefix_ok[ctor_raw]:
   qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
   qpat_assum `return_buf_frame _ _ a st` (irule_at Any) >>
   qexists `shadow_func` >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (gen_tac >> simp[NoAsms,Abbr `src_action`,storage_trace_frame_bind_all,
         evaluate_storage_trace_frame,storage_trace_frame_read_result,storage_trace_frame_create_operands]) >>
   qx_genl_tac [`bytes`,`eu`,`Gu`,`tu`,`u`,`ctor_marks`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!vs bytes eu Gu tu u. _ ==> gas_prefix_full _ _ _ _ _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> goal_term (fn w => FILTER_ASM_REWRITE_TAC (aconv w) [])
   >- (gen_tac >> disch_tac >> first_assum (drule_then strip_assume_tac) >> simp[])
   >- (qexists `ctor_marks` >> first_assum ACCEPT_TAC) >>
   qexists `bytes` >> pure_rewrite_tac[COND_CLAUSES] >>
-  rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)
+  asm_rewrite_tac []
 QED
 
 Resume create_blueprint_expr_prefix_ok[ctor_empty]:

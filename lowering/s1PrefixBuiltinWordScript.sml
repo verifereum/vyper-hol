@@ -39,7 +39,9 @@ Proof
   >- (irule word_not_sim_prefix >> metis_tac[])
   >- (irule word_neg_sim_prefix >> metis_tac[])
   >- (irule word_abs_sim_prefix >> metis_tac[])
-  >- (drule as_wei_value_argument_shape >> strip_tac >> gvs[] >>
+  >- (`expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env
+         (Builtin a (AsWeiValue dn) args) es` by fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+      drule as_wei_value_argument_shape >> strip_tac >> gvs[] >>
       conj_asm1_tac
       >- (irule word_wei_sim_prefix >> qexists_tac `env` >> simp[] >>
           disch_tac >>

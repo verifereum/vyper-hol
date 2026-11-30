@@ -35,7 +35,10 @@ Proof
     venomMemDefsTheory.alloca_next_valid_def,
     alloca_room_def, pending_alloca_size_def, fmp_room_def,
     immutable_base_zero_alt] >>
-  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+  strip_tac >> asm_rewrite_tac[] >>
+  rpt gen_tac >> disch_tac >>
+  qpat_x_assum `!src tops. _ ==> immutable_decl_sep _ _ _ _ _ _ /\ _`
+    drule >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem compile_log_emit_run:

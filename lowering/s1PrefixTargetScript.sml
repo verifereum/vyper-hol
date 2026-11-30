@@ -4,7 +4,7 @@ Ancestors
   s1PrefixPreds bodyFullTarget s1PrefixDefs s1PrefixTargetSubscript
   s1PrefixNames s1PrefixCompose s1PrefixFrame s1PrefixProps
   bodyFullTargetSubscript bodyFullTargetDefs bodyFullPreds bodyFullShared
-  bodyFullBaseTargetProjection
+  bodySim bodyFullShadowBodyInv
   bodyFullIfExpReach targetPlaceSimCasesBase targetPlaceSim targetPlaceSimDefs
   gasShadowCompileStmtHelpers gasShadowCompileHelpers gasShadowState gasShadow
   stmtLoweringMono emitHelperProps gasOutcomeFullCompose gasContext
@@ -54,7 +54,6 @@ Theorem body_target_sim_prefix:
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cx st0 (eval_base_place cx bt) (es, s0, G0, tn0)
 Proof
-  (* Extending a place can record a storage root but cannot issue a request. *)
   `!cx pv sub st res ee. extend_place cx pv sub st = (res,ee) ==>
      EVERY (\ob. !rq oc. ob = StorageOutcome rq oc ==> computed_precompile rq)
        (DROP (LENGTH st.storage_trace) ee.storage_trace)` by
@@ -81,12 +80,27 @@ QED
 Resume body_target_sim_prefix[subscript]:
   strip_tac >> rpt gen_tac >> strip_tac >>
   `body_base_target_full_ok cx bt /\ body_base_target_prefix_ok cx bt` by
-    fs[body_base_target_full_ok_subscript_projection,body_base_target_prefix_ok_def] >>
+    fs[body_base_target_full_ok_def,body_base_target_prefix_ok_def] >>
   `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx /\
+   cenv.ce_module = NONE` by
+    fs[body_inv_split_def,bodyInvSplitTheory.module_body_inv_def] >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule bodyInvCodePropsTheory.body_inv_unit_immutable_layout >> strip_tac >>
+  `target_pre_mods [(NONE,tops)] cenv cx env (SubscriptTarget bt e) es /\
+   target_pre_mods [(NONE,tops)] cenv cx env bt es` by
+    (qpat_x_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es. _` kall_tac >>
+     metis_tac[bodyFullPredsModsTheory.target_pre_mods_singleton]) >>
+  `body_base_target_full_ok_mods [(NONE,tops)] [] cx bt` by
+    simp[bodyFullPredsModsTheory.body_base_target_full_ok_mods_singleton] >>
   match_mp_tac (Q.INST [`tops` |-> `tops`, `env` |-> `env`] target_subscript_sim_prefix) >>
   asm_rewrite_tac[] >> rpt conj_tac
-  >- (irule body_target_sim_full >> metis_tac[])
-  >- (irule subscript_tail_full_ok >> metis_tac[])
+  >- (irule body_target_sim_full >>
+      qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >> fs[shadow_body_inv_split_def])
+  >- (irule subscript_tail_full_ok >>
+      qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >> simp[])
   >- (qpat_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es.
                     body_inv tops ctx cenv cx /\ _ ==> _`
         (qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,`func`,
@@ -102,7 +116,7 @@ Resume body_target_sim_prefix[attribute]:
   strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   fs[type_place_target_AttributeTarget] >>
   `body_base_target_full_ok cx bt /\ body_base_target_prefix_ok cx bt` by
-    fs[body_base_target_full_ok_attribute_projection,body_base_target_prefix_ok_def] >>
+    fs[body_base_target_full_ok_def,body_base_target_prefix_ok_def] >>
   `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
   drule_then strip_assume_tac compile_get_target_ptr_attr >> gvs[] >>
   qpat_assum `compile_get_target_ptr _ _ (gas_shadow_target (AttributeTarget _ _)) _ = _`
@@ -142,13 +156,28 @@ Resume body_target_sim_prefix[attribute_bind]:
      disch_then (qspecl_then [`st0`,`Type bty`,`sa`,`sm`,`shadow_sa`,
                               `shadow_sm`,`rb`,`s0`,`G0`,`tn0`] mp_tac) >>
      asm_rewrite_tac[]) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx /\
+   cenv.ce_module = NONE` by
+    fs[body_inv_split_def,bodyInvSplitTheory.module_body_inv_def] >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule bodyInvCodePropsTheory.body_inv_unit_immutable_layout >> strip_tac >>
+  drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+  `target_pre_mods [(NONE,tops)] cenv cx env bt es` by
+    (qpat_x_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env es. _` kall_tac >>
+     metis_tac[bodyFullPredsModsTheory.target_pre_mods_singleton]) >>
+  `body_base_target_full_ok_mods [(NONE,tops)] [] cx bt` by
+    simp[bodyFullPredsModsTheory.body_base_target_full_ok_mods_singleton] >>
   `target_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx env bt es` by
-    (irule body_target_sim_full >> metis_tac[]) >>
+    (irule body_target_sim_full >> qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >>
+     fs[shadow_body_inv_split_def]) >>
   qpat_x_assum `target_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [target_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`Type bty`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`rb`,
                            `s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -159,10 +188,10 @@ Resume body_target_sim_prefix[attribute_bind]:
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. childQ H res ee G tn t /\ _) _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[evaluate_requests_outcomes_frame,evaluate_storage_trace_frame,
-       storage_trace_frame_extend_place] >> rpt conj_tac >>
-  TRY (rpt gen_tac >> disch_tac >>
+       storage_trace_frame_extend_place] >> conj_tac
+  >- (rpt gen_tac >> disch_tac >>
        qpat_assum `!cx pv sub st res ee. extend_place cx pv sub st = (res,ee) ==> _`
-         (drule_then mp_tac) >> simp[] >> NO_TAC) >>
+         (drule_then mp_tac) >> simp[]) >>
   simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]
 QED
 

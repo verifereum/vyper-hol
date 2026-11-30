@@ -11,7 +11,8 @@ Ancestors exprSimDefs[qualified,ignore_grammar]
   s1PrefixDefs s1PrefixPreds s1PrefixOfVV s1PrefixCompose s1PrefixProps
   exprSimHyps
   vyperStorageTrace vyperStorageFootprint vyperState list pair sum arithmetic
-  fragExec freshWrites gasOutcomeFull exprBodyPreProps
+  fragExec freshWrites gasOutcomeFull exprBodyPreProps bodySim bodyInvCodeProps
+  exprSimHypsDefs contractInvContextProps[qualified]
 
 val _ = Parse.hide "base";
 
@@ -230,12 +231,31 @@ QED
 Resume make_tuple_slot_cons_prefix[compose]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[expr_body_pre_gas_admissible] >>
-  mp_tac (Q.INST [`sb` |-> `st`, `shadow_sb` |-> `st'`] make_array_slot_full) >>
+  drule body_inv_contract >> strip_tac >>
+  drule body_inv_main_code >> strip_tac >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule contract_inv_cenv_modules >> simp[]) >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    fs[body_inv_split_def, bodyInvSplitTheory.module_body_inv_def] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env ebase` by
+    fs[expr_sim_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (irule body_inv_expr_body_pre_mods >> conj_tac
+     >- (qexists_tac `ctx` >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!e' ee. _ ==> expr_body_pre _ _ _ e' ee`
+       (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
+  `body_expr_full_ok_mods [(NONE,tops)] [] cx e` by
+    (drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+     simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton]) >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+                 `sb` |-> `st`, `shadow_sb` |-> `st'`] make_array_slot_full) >>
   (impl_tac >-
     (simp[make_tuple_buffer_def,make_tuple_saved_slots_def,comp_bind_def] >>
      gvs[make_tuple_buffer_def,make_tuple_saved_slots_def,typeLayoutPropsTheory.type_memory_size_list_sum] >>
      conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then assume_tac >>
+  simp[GSYM gas_outcome_full_singleton_def] >> disch_then assume_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Qslot Rslot` >>
   qabbrev_tac `Ready = \H res mid G1 tn1 t.
     Qslot H res mid G1 tn1 t /\
@@ -252,7 +272,7 @@ Resume make_tuple_slot_cons_prefix[compose]:
 QED
 
 Resume make_tuple_slot_cons_prefix[slot_headroom]:
-  irule gas_outcome_full_post_path >> goal_assum (drule_at Any) >>
+  irule gas_outcome_full_post_path >> qexists_tac `Qslot` >>
   simp[Abbr `Ready`] >> rpt strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>

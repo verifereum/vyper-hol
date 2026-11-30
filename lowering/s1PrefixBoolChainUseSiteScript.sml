@@ -2,8 +2,9 @@
 Theory s1PrefixBoolChainUseSite
 Ancestors
   bodyFullBoolChainOperands bodyFullPreds bodyFullExprsListFacts bodyFullBoolChain
+  bodyFullPredsMods bodyFullMismatchedSource
   s1PrefixPreds exprLowering
-  vyperInterpreter vyperContext vyperState vyperAST list
+  vyperInterpreter vyperContext vyperState vyperAST list alist
 
 Theorem bool_chain_dispatch_observation:
   (!s'' x t.
@@ -20,7 +21,7 @@ Theorem bool_chain_dispatch_observation:
      body_exprs_prefix_ok cx args) /\
   builtin_args_length_ok (BoolChain p n) (LENGTH args) ==>
   ?e. args = [e] /\ body_expr_prefix_ok cx e /\
-      bool_chain_full_ok cx (bool_chain_operands p (n - 1) e)
+      bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (bool_chain_operands p (n - 1) e)
 Proof
   strip_tac >>
   `!s. type_check (builtin_args_length_ok (BoolChain p n) (LENGTH args))
@@ -32,7 +33,10 @@ Proof
   `?e. args = [e]` by fs[builtin_args_length_ok_def,LENGTH_EQ_1] >>
   qpat_x_assum `args = [_]` SUBST_ALL_TAC >>
   fs[body_exprs_full_ok_cons,body_exprs_full_ok_nil,body_exprs_prefix_ok_def] >>
-  simp[body_expr_full_ok_bool_chain_operands]
+  irule body_expr_full_ok_bool_chain_operands >>
+  Cases_on `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,cx_tops cx)]`
+  >- fs[body_expr_full_ok_mods_singleton] >>
+  simp[body_full_ok_mods_mismatched_source]
 QED
 
 (* At a peeled test the full observation decomposes, while the prefix
@@ -43,10 +47,10 @@ Theorem bool_chain_dispatch_observation_at_test:
    else
      e = IfExp (BaseT BoolT) c (Literal (BaseT BoolT) (BoolL T)) residual) /\
   body_expr_prefix_ok cx e /\
-  bool_chain_full_ok cx (bool_chain_operands p (SUC k) e) ==>
-  body_expr_full_ok cx c /\
+  bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (bool_chain_operands p (SUC k) e) ==>
+  body_expr_full_ok_mods [(NONE,cx_tops cx)] [] cx c /\
   ((?s tv s'. eval_expr cx c s = (INL tv,s')) ==>
-   bool_chain_full_ok cx (bool_chain_operands p k residual)) /\
+   bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (bool_chain_operands p k residual)) /\
   body_expr_prefix_ok cx e
 Proof
   Cases_on `p` >> fs[] >> strip_tac >>

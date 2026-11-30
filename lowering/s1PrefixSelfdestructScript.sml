@@ -17,9 +17,22 @@ Theorem selfdestruct_expr_prefix:
       cenv cx ty (Call ann SelfDestructTarget args dflt) es
 Proof
   rpt gen_tac >> strip_tac >> irule expr_sim_prefix_of_vv >>
-  drule selfdestruct_full_source_pre >> strip_tac >> gvs[] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env
+      (Call ann SelfDestructTarget args dflt) es` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+  drule_then strip_assume_tac selfdestruct_full_source_pre >> gvs[] >>
   `expr_body_pre cenv cx env e es` by
-    (first_x_assum irule >> metis_tac[expr_body_pre_static_facts]) >>
+    (`expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env e es` by
+       (qpat_assum `!s. expr_sim_inv_mods _ _ _ _ s ==> _` irule >>
+        fs[exprSimHypsDefsTheory.expr_body_pre_split_def,
+           exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+     qpat_x_assum `expr_body_pre _ _ _ (Call _ _ _ _) _`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
+     fs[exprSimHypsDefsTheory.expr_body_pre_split_def,
+        vyperTypeCallGraphTheory.int_calls_expr_def,
+        supportedExprTraverseTheory.supported_expr_exists_def,
+        supportedExprTraverseTheory.supported_exprs_exists_every] >>
+     metis_tac[]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (fs[body_exprs_prefix_ok_def] >>

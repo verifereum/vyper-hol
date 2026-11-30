@@ -7,9 +7,11 @@ Ancestors
   exprSimSource wordArgsPtr gasShadowState representationCleanPtr
   vyperEvalExprPreservesScopesDom exprLoweringProps exprSimWordArgs
   fragExec list gasShadow vyperStorageTrace
+  exprSimHypsDefs[qualified] exprBodyPreProps exprWordOperand[qualified]
+  bodyFullWordNotSource[qualified]
 
 Theorem raw_call_kwargs_prepared_entry:
-  expr_body_pre cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
+  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
   expr_type a = BaseT AddressT /\ expr_type d = BaseT (BytesT (Dynamic cap)) /\
   post_value_type cenv d = expr_type d /\
   evaluate_type (get_tenv cx) (post_value_type cenv d) = SOME (BaseTV (BytesT (Dynamic cap))) /\
@@ -34,12 +36,12 @@ Theorem raw_call_kwargs_prepared_entry:
   (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
   (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at s4 z) /\
   return_buf_frame dframe cenv sa s0 /\
-  (!e ee. MEM e kws /\ expr_sim_inv cenv cx env ee ==>
-    expr_body_pre cenv cx env e ee /\ is_word_type (expr_type e)) /\
+  (!e ee. MEM e kws /\ expr_sim_inv_mods mods cenv cx env ee ==>
+    expr_body_pre_mods mods cenv cx env e ee /\ is_word_type (expr_type e)) /\
   bind (eval_expr cx a) (read_result cx) (es with gas_obs := gsA) = (INL av,esA) /\
   bind (eval_expr cx d) (read_result cx) (esA with gas_obs := gsD) = (INL (BytesV bs),esD) /\
   eval_exprs cx kws (esD with gas_obs := gsK) = (INL kvs,esK) /\
-  expr_sim_inv cenv cx env esD /\
+  expr_sim_inv_mods mods cenv cx env esD /\
   storage_trace_domain cx st0 es.storage_trace /\
   storage_trace_domain cx st0 esD.storage_trace /\
   storage_trace_domain cx st0 esK.storage_trace /\
@@ -81,7 +83,7 @@ Theorem raw_call_kwargs_prepared_entry:
   ghost_kept_at lo cenv esD s4 G4 tn4 t4 GK tnK /\
   EVERY (\x. op_taint tnK x = {}) xs ==>
   ?t7 G7 tn7 n ob gw.
-    expr_sim_inv cenv cx env esK /\
+    expr_sim_inv_mods mods cenv cx env esK /\
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tk,GK,tnK) (REPLICATE n F) (OK t7,G7,tn7) /\
@@ -142,23 +144,21 @@ Theorem raw_call_kwargs_prepared_entry:
 Proof
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon esK.storage_trace) esK.storage_trace` by
-    (fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   `valid_horizon cx st0 (storage_trace_horizon esD.storage_trace) esD.storage_trace` by
-    (fs[vyperStorageFootprintTheory.storage_trace_domain_def]) >>
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H esK.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon esK.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+    (drule_then strip_assume_tac) >>
   qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon esD.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  `expr_sim_inv cenv cx env esK /\ MAP FDOM esK.scopes = MAP FDOM esD.scopes` by
+    (drule_then strip_assume_tac) >>
+  `expr_sim_inv_mods mods cenv cx env esK /\ MAP FDOM esK.scopes = MAP FDOM esD.scopes` by
     (qpat_assum `eval_exprs cx kws _ = _` mp_tac >>
-     qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` mp_tac >>
-     qpat_assum `expr_sim_inv cenv cx env esD` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env (Call _ _ _ _) _` mp_tac >>
+     qpat_assum `expr_sim_inv_mods mods cenv cx env esD` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> ntac 3 strip_tac >>
      drule_at (Pat `eval_exprs _ _ _ = _`) raw_call_kwargs_source_inv >>
-     disch_then (qspecl_then [`cenv`,`env`,`ann`,`flags`,`a::d::kws`,`NONE`,`es`] mp_tac) >>
-     simp[EVERY_MEM]) >>
+     disch_then (qspecl_then [`mods`,`cenv`,`env`,`ann`,`flags`,`a::d::kws`,`NONE`,`es`] mp_tac) >>
+     simp[EVERY_MEM, exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
   suspend "keyword_frames"
 QED
 
@@ -306,17 +306,25 @@ Resume raw_call_kwargs_prepared_entry[keyword_operands]:
      qpat_assum `post_value_type cenv a = _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[bodyPtrDefsTheory.ptr_val_ok_def,compileEnvTheory.is_word_type_def]) >>
-  `expr_body_pre cenv cx env a es` by
-    (irule exprSimRawCallTheory.expr_body_pre_raw_call_arg >>
-     first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >>
-     fs[exprSimHypsDefsTheory.expr_body_pre_def]) >>
-  `!l. addr <> Label l` by
+  `!lab. addr <> Label lab` by
     (qpat_assum `lower_value compile_expr cenv (BaseT AddressT) a sa = _` mp_tac >>
-     qpat_assum `expr_body_pre cenv cx env a es` mp_tac >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env (Call _ _ _ _) es` mp_tac >>
      qpat_assum `expr_type a = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     POP_ASSUM_LIST (K all_tac) >> ntac 3 strip_tac >>
      `is_word_type (expr_type a)` by simp[compileEnvTheory.is_word_type_def] >>
-     drule_all expr_body_pre_lower_value_word_shape >> simp[]) >>
+     `well_typed_expr env a` by
+       (drule expr_body_pre_mods_well_typed >>
+        simp[Once vyperTypeSystemTheory.well_typed_expr_def] >>
+        metis_tac[well_typed_exprs_member, MEM]) >>
+     `env_consistent env cx es` by
+       metis_tac[expr_body_pre_mods_inv, expr_sim_inv_mods_env] >>
+     `env.type_defs = get_tenv cx` by
+       fs[vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_context_consistent_def] >>
+     `!id ty. FLOOKUP env.var_types id = SOME ty ==> well_formed_type env.type_defs ty` by
+       (simp[vyperTypeSystemTheory.well_formed_type_def] >>
+        metis_tac[env_consistent_var_type_evaluates]) >>
+     drule_all exprWordOperandTheory.lower_value_word_shape >> simp[]) >>
   `!w. eval_operand addr tA = SOME w ==> eval_operand addr tk = SOME w` by
     (qpat_assum `wb_frame cenv esA esK s1 tA tk`
        (mp_tac o REWRITE_RULE [loweringPostsTheory.wb_frame_def]) >>
@@ -425,11 +433,13 @@ Resume raw_call_kwargs_prepared_entry[outbuf_stage]:
        ((flags.rcf_max_outsize+31) DIV 32)*32+32) < dimword (:256)` by
     (Cases_on `flags.rcf_max_outsize = 0` >- simp[] >>
      qpat_assum `flags.rcf_max_outsize <> 0` mp_tac >>
-     qpat_assum `expr_body_pre cenv cx env (Call ann (RawCallTarget flags) _ _) es` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     drule exprSimRawCallTheory.raw_call_pre_flags >> strip_tac >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) _ _) es` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> ntac 2 strip_tac >>
+     `ann = raw_call_return_type flags` by
+       (drule expr_body_pre_mods_well_typed >>
+        simp[Once vyperTypeSystemTheory.well_typed_expr_def]) >>
      `type_alloc_ok cenv ann` by
-       fs[exprSimHypsDefsTheory.expr_body_pre_def,allocLimitsTheory.alloc_limits_expr_def] >>
+       fs[exprSimHypsDefsTheory.expr_body_pre_mods_def, Once allocLimitsTheory.alloc_limits_expr_def] >>
      Cases_on `flags.rcf_revert_on_failure` >>
      gvs[vyperTypeSystemTheory.raw_call_return_type_def,allocLimitsTheory.type_alloc_ok_def,
          compileEnvTheory.is_word_type_def,compileEnvTheory.type_memory_bytes_def] >>
@@ -532,9 +542,9 @@ Resume raw_call_kwargs_prepared_entry[ready_operands]:
   `EVERY (safe_operand s5) xs` by
     (`wb_args_shape cenv (K (BaseT (UintT 256))) kws` by
       (qpat_assum `!e ee. MEM e kws /\ _ ==> _` mp_tac >>
-       qpat_assum `expr_sim_inv cenv cx env esK` mp_tac >>
+       qpat_assum `expr_sim_inv_mods mods cenv cx env esK` mp_tac >>
        POP_ASSUM_LIST (K all_tac) >> simp[wb_args_shape_def] >> rpt strip_tac >>
-       drule expr_body_pre_lower_value_word_shape >> metis_tac[]) >>
+       drule bodyFullWordNotSourceTheory.expr_body_pre_mods_lower_value_word_shape >> metis_tac[]) >>
      qpat_assum `wb_args_shape cenv _ kws` mp_tac >>
      qpat_assum `lower_word_args cenv _ kws s4 = (xs,s5)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> drule_all lower_word_args_shape_ready >>

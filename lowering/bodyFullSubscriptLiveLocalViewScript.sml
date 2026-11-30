@@ -10,9 +10,10 @@ Ancestors
   loweringPosts loweringStateRelDefs ptrDiscipline vyperPlaceTyping vyperTypeStatePreservation
   vyperPlaceResultTyping vyperTypeEvalProofs vyperTypeValues vyperState
   vyperTyping vyperValue context venomState words finite_map arithmetic
+  bodyFullSubscriptLocalViewSource tuplePlaceLinkedSource exprBodyPreProps
 
 Theorem subscript_live_local_index_view:
-  expr_body_pre ce cx env (Subscript ann obj idx) es /\
+  expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
   expr_type obj = ArrayT et bd /\ ~base_from_pop obj /\
   post_value_type ce obj = expr_type obj /\
   eval_expr cx obj (es with gas_obs := gs1) = (INL (PlaceR (MemoryPlace id path)),mid) /\
@@ -56,35 +57,17 @@ Theorem subscript_live_local_index_view:
         w2n a + 32 + cap * type_memory_size etv <= b + n /\ ptr_covers Gi tni x u 32)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac subscript_local_view_source >>
   drule_all_then strip_assume_tac subscript_local_cut_returned_paths >>
-  `expr_body_pre ce cx env obj (es with gas_obs := gs1)` by
-    (`expr_body_pre ce cx env obj es` suffices_by simp[] >>
-     (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) _`
-        (mp_then Any irule exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base_eval) >>
-      qpat_assum `eval_expr cx obj _ = (INL _,_)` (irule_at Any) >> simp[])) >>
-  drule_all_then strip_assume_tac expr_body_pre_place_metadata >>
-  `expr_body_pre ce cx env (Subscript ann obj idx) (es with gas_obs := gs1)` by simp[] >>
-  `expr_body_pre ce cx env idx (mid with gas_obs := gs2)` by
-    (drule_all expr_body_pre_array_subscript_index_after_base >> simp[]) >>
-  `popped_keys_indexed fin.scopes` by
-    (qpat_assum `bind _ _ _ = _` (mp_then Any mp_tac vyperStatePreservationTheory.bind_split) >>
-     simp[sumTheory.sum_distinct] >> strip_tac >>
-     drule read_result_state >> disch_then (SUBST_ALL_TAC o SYM) >>
-     metis_tac[expr_body_pre_popped_keys_indexed]) >>
-  `expr_sim_inv ce cx env es` by fs[expr_body_pre_def] >>
-  drule_all_then strip_assume_tac abi_args_local_type_coherent >>
-  qpat_x_assum `typed_scope_transition es fin` (strip_assume_tac o REWRITE_RULE [typed_scope_transition_def]) >>
+  `expr_sim_inv_mods mods ce cx env es` by metis_tac[expr_body_pre_mods_inv] >>
+  qpat_x_assum `typed_scope_transition es fin`
+    (strip_assume_tac o REWRITE_RULE [typed_scope_transition_def]) >>
   drule_all_then strip_assume_tac scope_pop_trace_lookup >>
   drule_then strip_assume_tac entry_pop_trace_metadata >>
   drule_all_then assume_tac entry_events_valid >>
   qpat_x_assum `runtime_place_typed cx mid _ _`
     (strip_assume_tac o REWRITE_RULE [runtime_place_typed_memory]) >>
   rename1 `lookup_scopes id mid.scopes = SOME em` >>
-  `em.type = initial.type` by
-    (`expr_body_pre ce cx env idx mid` by metis_tac[expr_body_pre_gas_obs] >>
-     `expr_sim_inv ce cx env mid` by fs[expr_body_pre_def] >>
-     `?ty'. ce.ce_var_type id = SOME ty' /\ evaluate_type (get_tenv cx) ty' = SOME em.type` by
-       (irule abi_args_local_type_coherent >> metis_tac[]) >> gvs[]) >>
   qhdtm_assum `vv_post`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   qhdtm_assum `expr_post`
@@ -93,6 +76,14 @@ Proof
     (strip_assume_tac o SRULE [vv_place_ptr_def]) >>
   rename1 `FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz)` >>
   rename1 `lookup_var q s = SOME B` >>
+  rename1 `ce.ce_var_type id = SOME root_ty` >>
+  `evaluate_type (get_tenv cx) root_ty = SOME initial.type` by
+    (irule tuple_place_linked_entry_type >>
+     qexistsl [`ce`,`env`,`id`,`mods`,`es`] >> simp[]) >>
+  `evaluate_type (get_tenv cx) root_ty = SOME em.type` by
+    (irule tuple_place_linked_entry_type >>
+     qexistsl [`ce`,`env`,`id`,`mods`,`mid`] >> simp[]) >>
+  `em.type = initial.type` by metis_tac[optionTheory.SOME_11] >>
   `mem_path_offset initial.type path = SOME (k,tvk)` by metis_tac[optionTheory.SOME_11] >>
   drule_then strip_assume_tac mem_path_offset_sound >>
   `tvk = tv` by metis_tac[optionTheory.SOME_11] >>

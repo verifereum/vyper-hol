@@ -43,7 +43,9 @@ Theorem immutable_holds_read_value:
   immutable_holds cenv cx ty (Value v) A es s
 Proof
   simp[immutable_holds_def, read_result_def, return_def] >>
-  rpt strip_tac >> gvs[] >> qexistsl [`name`,`off`,`itv`,`iv`,`k`] >> simp[]
+  rpt strip_tac
+  >- (qexistsl [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`] >> gvs[])
+  >- (qexistsl [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`] >> gvs[])
 QED
 
 Theorem compile_expr_old_operand:

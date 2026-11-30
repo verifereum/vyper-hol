@@ -104,7 +104,7 @@ Theorem keyword_packing_row_endpoint[local]:
              local_region cenv ee.scopes t n b sz) /\
   stmt_state_rel H ctx func cenv cx pos u /\
   stmt_state_rel H ctx func cenv cx ee t /\
-  local_ptrs_reserved cenv ss /\ expr_sim_inv cenv cx env pos /\
+  local_ptrs_reserved cenv ss /\ expr_sim_inv_mods mods cenv cx env pos /\
   ghost_inv_at D lo d cenv cx ee G tn t /\ dead_lo_ok H D lo cenv cx ==>
   (?raw. read_result cx raw ee = (INL v,ee) /\
          vv_holds cenv cx (lowered_value_type cenv e) raw sv ee t /\
@@ -120,10 +120,10 @@ Proof
   simp[vv_operand_def, vv_location_def, Excl "vv_storage_live_def"] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS)
   >- (simp[vv_storage_live_def] >> irule extcall_request_saved_stack_endpoint >>
-      simp[ci_mono_refl] >> qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`ss`,`u`,`tp`] >>
+      simp[ci_mono_refl] >> qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`mods`,`ss`,`u`,`tp`] >>
       Cases_on `is_word_type (lowered_value_type cenv e)` >>
       simp[ci_mono_refl] >>
-      `~copy` by metis_tac[] >>
+      `~copy` by (Cases_on `copy` >> fs[]) >>
       disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]) >>
   `tag = lowered_value_type cenv e /\ ~is_word_type (lowered_value_type cenv e)` by
     (qpat_assum `_ \/ _` mp_tac >> metis_tac[]) >>
@@ -178,10 +178,10 @@ Proof
               decide_tac) >>
           strip_tac >> simp[] >> qexists_tac `Value v` >> simp[]) >>
       fs[vv_storage_live_def] >> irule extcall_request_saved_memory_endpoint >> simp[] >>
-      qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`ss`,`u`,`tp`] >>
+      qexistsl_tac [`Gp`,`func`,`lo`,`pos`,`mods`,`ss`,`u`,`tp`] >>
       simp[ci_mono_refl] >> conj_tac >- (qexists_tac `raw` >> simp[]) >>
       disj2_tac >> qexistsl_tac [`env`,`H`,`H`,`ctx`] >> simp[]) >>
-  `~copy` by metis_tac[] >>
+  `~copy` by (Cases_on `copy` >> fs[]) >>
   Cases_on `?tr. p.ptr_location = slot_loc tr`
   >- (qpat_x_assum `?tr. p.ptr_location = slot_loc tr` (qx_choose_then `tr` assume_tac) >>
       simp[Excl "vv_storage_live_def"] >> irule extcall_request_saved_slot_endpoint >>
@@ -209,7 +209,7 @@ Theorem extcall_keyword_packing_rows:
   (!aid row. FLOOKUP u.vs_allocas aid = SOME row ==> FLOOKUP t.vs_allocas aid = SOME row) /\
   u.vs_alloca_next <= t.vs_alloca_next /\ t.vs_labels = u.vs_labels /\
   MAP FDOM ee.scopes = MAP FDOM pos.scopes /\
-  expr_sim_inv cenv cx env pos /\
+  expr_sim_inv_mods mods cenv cx env pos /\
   (~exprs_can_mutate cenv kw_es ==> ee.scopes = pos.scopes /\ ee.immutables = pos.immutables /\
      (!tr. get_storage cx ee tr = get_storage cx pos tr)) /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
@@ -347,17 +347,19 @@ Proof
         simp[EL_ZIP, Abbr `sv`, Excl "vv_storage_live_def"]) >>
      irule keyword_packing_row_endpoint >>
      simp[Excl "vv_storage_live_def"] >>
-     qexistsl_tac [`DF H`,`Gp`,`copy`,`ctx`,`d`,`env`,`func`,`lo`,`pos`,`sm`,`tp`,`u`,`vv`] >>
+     qexistsl_tac [`DF H`,`Gp`,`copy`,`ctx`,`d`,`env`,`func`,`lo`,`mods`,`pos`,`sm`,`tp`,`u`,`vv`] >>
      simp[Excl "vv_storage_live_def"] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qexists_tac `old_raw` >> simp[]) >>
-     disch_tac >>
-     qpat_assum `copy /\ ~is_word_type (lowered_value_type cenv e)` (fn premise =>
-       qpat_assum `_ ==> ?x w tv. vv_location sv = SOME LocMemory /\ _`
-         (qx_choosel_then [`x`,`w`,`tv`] strip_assume_tac o C MATCH_MP premise)) >>
-     qexistsl_tac [`x`,`w`,`tv`] >> simp[] >>
-     qpat_assum `!n b len. local_region cenv pos.scopes u n b len ==> regions_disjoint _ _ _ _`
-       mp_tac >> simp[]) >>
+     rpt conj_tac
+     >- (qexists_tac `old_raw` >> simp[])
+     >~ [`copy /\ ~is_word_type _ ==> _`] >-
+       (disch_tac >>
+        qpat_assum `copy /\ ~is_word_type (lowered_value_type cenv e)` (fn premise =>
+          qpat_assum `_ ==> ?x w tv. vv_location sv = SOME LocMemory /\ _`
+            (qx_choosel_then [`x`,`w`,`tv`] strip_assume_tac o C MATCH_MP premise)) >>
+        qexistsl_tac [`x`,`w`,`tv`] >> simp[] >>
+        qpat_assum `!n b len. local_region cenv pos.scopes u n b len ==> regions_disjoint _ _ _ _`
+          mp_tac >> simp[]) >>
+     first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> (?raw. _) /\ _`
     (qspec_then `H0` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>

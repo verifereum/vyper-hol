@@ -8,6 +8,10 @@ Ancestors
   bodyPtrHashBuiltinsCases gasShadowCompile gasShadowState
   loweringPosts exprLowering exprLoweringProps compileEnv valueEncoding
   vyperTyping vyperTypeSystem vyperInterpreter vyperState vyperAST
+  bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
+  bodyFullBopOperandEntry[qualified] bodyFullWordNotSource[qualified]
+  bodySimFullMainWidenedScratch[qualified] bodyInvSplit[qualified]
+  exprBodyPreProps[qualified] exprSimHash[qualified]
 
 val _ = Parse.hide "body";
 
@@ -17,7 +21,7 @@ val _ = Parse.hide "body";
 Theorem hash_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann bt e es.
     (bt = Keccak256 \/ bt = Sha256) /\
-    expr_body_pre cenv cx env (Builtin ann bt [e]) es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann bt [e]) es /\
     expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx (expr_type e) e es ==>
     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -29,43 +33,59 @@ QED
 Theorem hash_expr_full_ok:
   !cx ty bt es.
     (bt = Keccak256 \/ bt = Sha256) /\
-    (builtin_args_length_ok bt (LENGTH es) ==> body_exprs_full_ok cx es) ==>
-    body_expr_full_ok cx (Builtin ty bt es)
+    (builtin_args_length_ok bt (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
+    body_expr_full_ok_mods mods exps cx (Builtin ty bt es)
 Proof
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-  ONCE_REWRITE_TAC [body_expr_full_ok_def] >>
+  ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   reverse conj_tac
-  >- (qpat_x_assum `bt = Keccak256 \/ bt = Sha256` strip_assume_tac >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  `LENGTH es = 1` by metis_tac[hash_body_pre_arity] >>
-  `?e. es = [e]` by (Cases_on `es` >> gvs[listTheory.LENGTH_EQ_NUM]) >>
+  >- (qpat_assum `bt = Keccak256 \/ bt = Sha256` strip_assume_tac >> simp[]) >>
+  qx_genl_tac [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
+               `func`,`shadow_func`,`cenv`,`env`,`result_ty`,`st`] >>
+  strip_tac >>
+  `well_typed_builtin_app ty bt (MAP expr_type es)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[well_typed_expr_def]) >>
+  `?e. es = [e] /\ ty = BaseT (BytesT (Fixed 32))` by
+    (drule_at Any exprSimHashTheory.hash_builtin_types >>
+     (impl_tac >- metis_tac[]) >>
+     `bt <> MethodId` by
+       (qpat_assum `bt = Keccak256 \/ bt = Sha256` strip_assume_tac >> simp[]) >>
+     Cases_on `es` >> simp[] >> Cases_on `t` >> simp[]) >>
   qpat_x_assum `es = [e]` SUBST_ALL_TAC >>
+  qpat_x_assum `ty = BaseT (BytesT (Fixed 32))` SUBST_ALL_TAC >>
   `builtin_args_length_ok bt 1` by
     (qpat_assum `bt = Keccak256 \/ bt = Sha256` strip_assume_tac >>
-     gvs[vyperContextTheory.builtin_args_length_ok_def]) >>
-  `body_expr_full_ok cx e` by
-    (qpat_x_assum `builtin_args_length_ok _ _ ==> body_exprs_full_ok _ _` mp_tac >>
-     simp[body_exprs_full_ok_def]) >>
-  `expr_body_pre cenv cx env e es'` by
-    (drule expr_body_pre_builtin_arg >> disch_then irule >>
-     gvs[expr_body_pre_def]) >>
+     simp[vyperContextTheory.builtin_args_length_ok_def]) >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (qpat_x_assum `builtin_args_length_ok _ _ ==> _` mp_tac >>
+     simp[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
+  `expr_body_pre_mods mods cenv cx env e st` by
+    (`expr_sim_inv_mods mods cenv cx env st` by
+       (drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_body_pre_mods_inv) >>
+     irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ bt _) _` (irule_at Any) >>
+     qpat_assum `bt = Keccak256 \/ bt = Sha256` strip_assume_tac >> gvs[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (expr_type e) e es'` by
-    (drule_all body_expr_full_ok_simulations >> simp[]) >>
+     cenv cx (expr_type e) e st` by
+    (irule bodyFullBopOperandEntryTheory.bop_operand_sim_full_mods >> metis_tac[]) >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty' (Builtin ty bt [e]) es'` by
+     cenv cx result_ty (Builtin (BaseT (BytesT (Fixed 32))) bt [e]) st` by
     (irule hash_vv_sim_full >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (Builtin _ _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
+  reverse conj_tac
+  >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      disch_then (fn th => simp[th])) >>
+  rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+  irule expr_sim_full_of_vv >>
+  simp[post_value_type_def, expr_type_def, is_word_type_def] >>
+  qexists_tac `BaseTV (BytesT (Fixed 32))` >>
+  simp[vyperValueTheory.evaluate_type_def] >>
   rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (Builtin ty bt [e])
-    (es' with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
+  `bind (eval_expr cx (Builtin (BaseT (BytesT (Fixed 32))) bt [e]))
+     (read_result cx) (st with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
+  `is_word_type (expr_type (Builtin (BaseT (BytesT (Fixed 32))) bt [e]))` by
+    simp[expr_type_def, is_word_type_def] >>
+  drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_word_value >>
+  simp[expr_type_def, vyperValueTheory.evaluate_type_def]
 QED

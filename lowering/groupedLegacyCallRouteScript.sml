@@ -11,7 +11,7 @@ Ancestors
   ptrDiscipline venomState venomInst list words entryStateRel vyperInterpreter
   sourceUnitExecution gasSummary vyperABI
   groupedLegacyPairedCode groupedLegacyRegistrationMetadata groupedLegacyCheckSeam
-  groupedLegacyCheckedRoute groupedLegacyBoundRegistration groupedRuntimeEndpoint groupedDefaultArguments
+  groupedLegacyCheckedRouteModules groupedLegacyBoundRegistration groupedRuntimeEndpoint groupedDefaultArguments
   fragGasOriginPtr venomExecSemantics selectedAcceptedFold constSubst
   gasShadowRuntimeBodies gasShadowModuleDefs gasShadow
   entryValueRejectFacts loweringStateRelDefs vyperState vyperCall finite_map
@@ -69,15 +69,15 @@ Proof
      qpat_assum `OPT_MMAP _ tys = _` (mp_tac o MATCH_MP vyperTypeABITheory.OPT_MMAP_LENGTH) >>
      simp[]) >>
   qpat_x_assum `tys = MAP SND args` SUBST_ALL_TAC >>
-  irule grouped_legacy_checked_route >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qexists_tac `env` >> first_assum ACCEPT_TAC)
-  >- (qexists_tac `tvs` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  irule grouped_legacy_checked_route_with_modules >>
+  rpt conj_tac >> asm_rewrite_tac[]
+  >- (qexists_tac `env` >> REFL_TAC)
+  >- (qexists_tac `tvs` >> asm_rewrite_tac[] >>
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       `calldata_decode_args u.vs_call_ctx.cc_calldata tvs 0 = SOME tx.args` by simp[] >>
       drule_all_then ACCEPT_TAC
         (REWRITE_RULE [] (Q.INST [`cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`]
-          (SPEC_ALL grouped_legacy_bound_registration)))) >>
+         (SPEC_ALL grouped_legacy_bound_registration)))) >>
   qexistsl_tac [`lbl`,`pkg`,`post`,`pre`,`z`] >>
   asm_rewrite_tac[]
 QED

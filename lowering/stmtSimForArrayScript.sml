@@ -1,6 +1,7 @@
 (* Array iteration boundaries shared by loop simulation and body adapters. *)
 Theory stmtSimForArray
 Ancestors
+  placeMemoryProtectedFrame
   supportedStmts vyperTypeSystem vyperTypeValues vyperValue
   arithmetic words vyperAST vyperInterpreter vyperState vyperValueOperation
   vyperArray vyperTypeEnv vyperTypeInvariants vyperTyping exprSimHyps
@@ -8,7 +9,7 @@ Ancestors
   emitHelperProps exprLoweringProps venomState emitHelper rich_list
   immutableMemoryFrame stmtSimDeclStore loweringSlice localPtrsProps
   stmtSimForArrayFrame valueEncodingTyping memoryValueEncoding list alist pair
-  exprSimHypsDefs exprSimProps
+  exprSimHypsDefs exprSimProps stateRelProj finite_map
 
 Theorem array_for_hypotheses:
   !tops bindings id ty e n body env ret_ty env' m arr.
@@ -311,12 +312,20 @@ Proof
         fs[stmt_state_rel_def, state_rel_def]) >>
      irule EQ_SYM >> first_x_assum irule >>
      fs[regions_disjoint_def] >> decide_tac) >>
-  `immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es t` by
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t` by
     (`t.vs_data_section = s.vs_data_section` by
-       (qpat_x_assum `_ with <|vs_vars := _; vs_memory := _|> = _` mp_tac >>
+       (qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = s` mp_tac >>
         simp[venom_state_component_equality]) >>
-     drule_all array_iter_copy_immutables >> simp[]) >>
+     gen_tac >> disch_tac >>
+     irule (Q.INST [`b` |-> `w2n (w:bytes32)`, `len` |-> `type_memory_size tv`]
+              stmt_state_rel_immutables_alloca_frame) >> simp[] >>
+     qexistsl_tac [`H`, `ctx`, `func`, `inst`, `s`, `sz`, `tv`, `w`] >>
+     simp[] >> rpt gen_tac >> disch_tac >>
+     qpat_x_assum `!b n. _ ==> mem_bytes_at b n t.vs_memory = _` irule >>
+     decide_tac) >>
   irule stmt_state_rel_declare_memory >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`inst`, `s`, `w`] >> simp[] >>
   qpat_x_assum `_ with <|vs_vars := _; vs_memory := _|> = _` mp_tac >>
   simp[venom_state_component_equality] >> metis_tac[]

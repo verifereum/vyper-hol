@@ -14,6 +14,7 @@ Ancestors
 Libs horizonTypeLib
 
 Theorem ctor_private_snapshot_actual:
+  ce.ce_modules = [(NONE,cx_tops cx)] /\
   compile_expr ce (expr_type e) e sa = (vv,sm) /\
   compile_snapshot_vv ce T (ext_call_arg_value (lowered_value_type ce e) vv) sm = (saved,sb) /\
   expr_body_pre ce cx env e es /\ ~is_word_type (lowered_value_type ce e) /\
@@ -72,7 +73,10 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qabbrev_tac `input = ext_call_arg_value (lowered_value_type ce e) vv` >>
   `vv_type input = lowered_value_type ce e` by
-    (simp[Abbr `input`] >> drule_all extcall_operand_snapshot_type >> simp[]) >>
+    (`expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
+       (qpat_assum `expr_body_pre ce cx env e es` mp_tac >>
+        simp_tac bool_ss [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
+     simp[Abbr `input`] >> drule_all_then ACCEPT_TAC extcall_operand_snapshot_type) >>
   `?dst. compile_materialize_vv ce (lowered_value_type ce e) input sm = (dst,sb) /\
     saved = LocatedValue (lowered_value_type ce e) (mk_ptr dst LocMemory)` by
     (qpat_x_assum `compile_snapshot_vv ce T input sm = _` mp_tac >>
@@ -285,10 +289,14 @@ Resume ctor_private_snapshot_actual[result]:
      disch_then (ACCEPT_TAC o cj 2 o REWRITE_RULE [vv_post_def] o cj 1)) >>
   qpat_assum `!h. HP h ==> stmt_state_rel h ctx func ce cx ee u /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env ee` by
+    (qpat_assum `expr_sim_inv ce cx env ee` mp_tac >>
+     simp_tac bool_ss [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
   simp[extcall_positional_post_def,vv_location_def,vv_operand_def,mk_ptr_def,eval_operand_def] >>
   conj_tac >-
     (qexistsl_tac [`sa`,`sm`,`sb`,`vv`,`Value v`,`T`] >>
      gvs[mk_ptr_def,ci_mono_def] >> first_assum ACCEPT_TAC) >>
   fs[wb_frame_def]
 QED
+
 Finalise ctor_private_snapshot_actual

@@ -72,7 +72,10 @@ Proof
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (irule get_place_base_admissible >> rewrite_tac[GSYM eval_target_place_as_bind] >>
      drule nested_pop_target_admissible >> simp[]) >>
-  drule_then assume_tac pop_full_target_pre >>
+  `~immutable_root cx bt` by
+    (strip_tac >> gvs[targetPlaceSimTheory.immutable_root_def] >>
+     drule popTargetPreTheory.pop_immutable_root_rejected >> simp[]) >>
+  drule_all_then assume_tac popTargetPreTheory.target_pre_of_pop >>
   `?n. type_place_target env bt = SOME (Type (ArrayT ann (Dynamic n)))` by
     metis_tac[expr_body_pre_static_facts,well_typed_expr_Pop_dynamic_target] >>
   irule pop_prefix_from_base >>

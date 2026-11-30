@@ -5,9 +5,13 @@ Ancestors
   exprLowering loweringPosts exprSimMemDefs bodyPtrDefs gasShadow fragGasOriginPtr
   ptrDiscipline compileEnv context valueEncoding vyperTyping vyperTypeSystem
   vyperContext vyperValueOperation vyperAST vyperInterpreter vyperState venomState
+  bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
+  bodySimFullMainWidenedScratch[qualified] bodyInvSplit[qualified]
+  exprBodyPreProps[qualified] exprWordOperand[qualified]
+  bodyFullBopRestWordSource[qualified] bodyFullWordNotSource[qualified]
 
 Theorem type_builtin_literal_vv_full:
-  expr_body_pre cenv cx env (TypeBuiltin ann tb typ args) es /\
+  expr_body_pre_mods mods cenv cx env (TypeBuiltin ann tb typ args) es /\
   is_word_type ann /\
   (!gs. eval_expr cx (TypeBuiltin ann tb typ args) (es with gas_obs := gs) =
         (INL (Value v), es with gas_obs := gs)) /\
@@ -21,7 +25,7 @@ Proof
   strip_tac >> rw[expr_vv_sim_full_def] >>
   qpat_x_assum `!sa. compile_expr _ _ _ sa = _`
     (qspec_then `sa` assume_tac) >> gvs[] >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`G0`, `es`, `INL (Value v)`, `s0`, `tn0`] >>
   simp[] >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
@@ -46,17 +50,19 @@ QED
 
 Theorem bound_builtin_vv_full[local]:
   MEM tb [MaxValue; MinValue; Epsilon] /\
-  expr_body_pre cenv cx env (TypeBuiltin ann tb typ args) es ==>
+  expr_body_pre_mods mods cenv cx env (TypeBuiltin ann tb typ args) es ==>
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann tb typ args) es
 Proof
   strip_tac >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> strip_tac >>
   `args = [] /\ ann = typ /\ is_numeric_type typ /\
    (tb = Epsilon ==> typ = BaseT DecimalT)` by
     (Cases_on `tb` >>
-     gvs[expr_body_pre_def, well_typed_expr_def,
-         well_typed_type_builtin_args_def, type_builtin_result_ok_def]) >>
-  drule expr_body_pre_type_evaluates >> simp[expr_type_def] >> strip_tac >>
+     gvs[well_typed_expr_def, well_typed_type_builtin_args_def,
+         type_builtin_result_ok_def, is_numeric_type_def]) >>
+  drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+  simp[expr_type_def, optionTheory.IS_SOME_EXISTS] >> strip_tac >>
   `(?n. typ = BaseT (UintT n)) \/ (?n. typ = BaseT (IntT n)) \/
    typ = BaseT DecimalT` by
     (Cases_on `typ` >> gvs[] >> rename1 `BaseT bt` >> Cases_on `bt` >> gvs[]) >>
@@ -78,24 +84,30 @@ QED
 Theorem bound_builtin_expr_full_ok:
   !cx ann tb typ args.
     MEM tb [MaxValue; MinValue; Epsilon] ==>
-    body_expr_full_ok cx (TypeBuiltin ann tb typ args)
+    body_expr_full_ok_mods mods exps cx (TypeBuiltin ann tb typ args)
 Proof
+  rpt gen_tac >> disch_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def,
+       bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   rpt gen_tac >> strip_tac >>
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (TypeBuiltin ann tb typ args) es` by
     (irule bound_builtin_vv_full >> metis_tac[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  irule expr_sim_full_of_vv >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[]) >>
-  qpat_assum `expr_body_pre _ _ _ (TypeBuiltin _ _ _ _) _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  qexists_tac `x` >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (TypeBuiltin ann tb typ args)
-     (es with gas_obs := gs)` by simp[] >>
-  drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-  strip_tac >> gvs[] >> metis_tac[]
+  reverse conj_tac
+  >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      disch_then (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
+  `is_word_type ann` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> strip_tac >>
+     CCONTR_TAC >> drule_all exprWordOperandTheory.nonword_type_builtin_cases >>
+     gvs[]) >>
+  irule expr_sim_full_of_vv >> simp[expr_type_def] >>
+  drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+  simp[expr_type_def, optionTheory.IS_SOME_EXISTS] >> strip_tac >>
+  qexists_tac `x` >> simp[] >> rpt strip_tac >>
+  `bind (eval_expr cx (TypeBuiltin ann tb typ args)) (read_result cx)
+     (es with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
+  `is_word_type (expr_type (TypeBuiltin ann tb typ args))` by simp[expr_type_def] >>
+  drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_word_value >>
+  simp[expr_type_def]
 QED

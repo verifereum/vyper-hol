@@ -6,7 +6,7 @@ Ancestors
   exprOperandVar bodyMemArrayLayout
   gasShadowState gasShadow gasShadowCompileContext exprLoweringProps
   emitHelperProps exprSimDefs[qualified,ignore_grammar] bodyFullPreds
-  bodyFullIfExpReach fragGasOriginPtrLoop rich_list list
+  bodyFullIfExpReach fragGasOriginPtrLoop rich_list list exprBodyPreProps
 
 val _ = Parse.hide "base";
 
@@ -70,7 +70,9 @@ Theorem make_array_header_loop_entry:
       base <= p /\ p + m <= base + off /\
       (!mem. mem_agree_outside tnj.t_mem sj.vs_memory mem ==> val_in_memory rt v p mem)) ps
 Proof
-  strip_tac >> drule_all array_body_allocation_layout >> strip_tac >> gvs[] >>
+  strip_tac >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
+  drule_all array_body_allocation_layout >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `compile_make_array compile_expr cenv args et _ header _ _` >>
   `?sba ssm su.
     compile_alloc_buffer (type_memory_bytes cenv (ArrayT et n)) shadow_sa = (sba,ssm) /\
@@ -86,7 +88,8 @@ Proof
       gas_shadow_compiles_alloc_buffer) >>
      rewrite_tac[gas_shadow_compiles_def] >>
      disch_then (qspecl_then [`sa`,`shadow_sa`] mp_tac) >> simp[]) >> gvs[] >>
-  mp_tac (Q.INST [`cap` |-> `type_memory_bytes cenv (ArrayT et n)`,
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`,
+    `cap` |-> `type_memory_bytes cenv (ArrayT et n)`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `PG` |-> `PG`,
     `ann` |-> `ArrayT et n`, `elem_opt` |-> `SOME et`, `bnd` |-> `n`]
     make_array_init_full) >>
@@ -213,9 +216,9 @@ Resume make_array_header_loop_entry[entry]:
   `ci_mono sa sh` by (irule ci_mono_trans >> qexists_tac `sm` >> simp[]) >>
   qexistsl_tac [`q`,`w2n w`,`ps`,`sh`,`ssh`,`sj`,`Gj`,`tnj`] >>
   fs[ci_mono_def,type_memory_size_list_replicate,LIST_REL_REPLICATE_same,arithmeticTheory.ADD_SYM] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  rpt strip_tac >> qpat_assum `!name b m. local_region _ _ sj name b m ==> _` irule >>
-  qexists_tac `name` >> simp[]
+  simp[] >>
+  conj_tac >- (qpat_assum `!fn i z. frag_reachable ctx func sj fn i z ==> _` ACCEPT_TAC) >>
+  qpat_assum `!name b m. local_region _ _ sj name b m ==> _` ACCEPT_TAC
 QED
 
 Finalise make_array_header_loop_entry

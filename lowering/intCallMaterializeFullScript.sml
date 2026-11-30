@@ -32,7 +32,7 @@ Proof
         fs[FLOOKUP_UPDATE] >>
       qpat_x_assum `!name entry p sz. lookup_scopes _ _ = SOME _ /\ _ ==> _`
         (qspecl_then [`nm`, `ent`, `q`, `span`] mp_tac) >> simp[]) >>
-  Cases_on `d` >> gvs[return_buf_ptr_def] >>
+  Cases_on `d` >> gvs[return_buf_ptr_def, immSectionDeadTheory.imm_section_dead_mods_def] >>
   rename1 `return_buf_ptr (SOME buf) _ _ _ _` >>
   PairCases_on `buf` >> gvs[return_buf_ptr_def]
 QED

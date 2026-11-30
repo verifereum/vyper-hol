@@ -2,7 +2,9 @@ Theory bodyFullRawCallRequestGas
 Ancestors
   exprSimRawCall exprSimHypsDefs exprSimPrecompiles exprSimSend loweringPosts
   vyperAST vyperInterpreter vyperValue valueEncodingDefs venomExecSemantics
-  compileEnv list option words
+  compileEnv list option words exprBodyPreProps exprBodyPreCallSafetyProps
+  bodyAppendLocalSource exprSimAbiEncodeRuntimeInputs vyperTypeEvalProofs
+  vyperTypeSystem vyperTypeExprSoundness
 
 (* The selected word is already at the call cursor; the list relation
    packages source uint256 range and operand preservation together. *)
@@ -20,8 +22,8 @@ Proof
 QED
 
 Theorem raw_call_request_gas_at_entry:
-  expr_body_pre cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
-  expr_sim_inv cenv cx env esD /\
+  expr_body_pre_mods mods cenv cx env (Call ann (RawCallTarget flags) (a::d::kws) NONE) es /\
+  expr_sim_inv_mods mods cenv cx env esD /\
   eval_exprs cx kws (esD with gas_obs := gsK) = (INL kvs,esK) /\
   typed_args_post H ctx func cenv cx esD s4 t4 esK kws xs kvs tk /\
   (!x w. MEM x xs /\ eval_operand x tk = SOME w ==> eval_operand x t7 = SOME w) /\
@@ -31,24 +33,34 @@ Theorem raw_call_request_gas_at_entry:
       g = w2n gw
 Proof
   strip_tac >>
-  drule raw_call_keywords_pre >> strip_tac >>
-  `LIST_REL (\e v. ?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
-                        value_has_type tv v) kws kvs` by
-    (irule stack_args_values_typed_body >>
-     goal_assum (drule_at Any) >> simp[] >>
-     qexistsl [`cenv`,`env`] >> simp[] >> rpt strip_tac >>
-     `expr_type e = BaseT (UintT 256) /\
-      !st. expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st` by
-       fs[EVERY_MEM] >>
-     simp[is_word_type_def]) >>
+  `raw_call_kws_ok flags kws /\ well_typed_exprs env kws` by
+    (drule expr_body_pre_mods_well_typed >> simp[well_typed_expr_def]) >>
+  `EVERY (\e. expr_type e = BaseT (UintT 256)) kws` by
+    (drule raw_call_kwargs_types >> simp[]) >>
+  `call_evaluation_safe cx (int_calls_exprs kws)` by
+    (drule expr_body_pre_mods_call_evaluation_safe >>
+     disch_then (mp_tac o MATCH_MP rawcall_call_evaluation_safe_args) >>
+     metis_tac[exprs_cons_call_evaluation_safe_tail]) >>
+  `expr_sim_inv_mods mods cenv cx env (esD with gas_obs := gsK)` by
+    simp[expr_sim_inv_mods_update_gas_obs] >>
+  `runtime_consistent env cx (esD with gas_obs := gsK) /\ functions_well_typed cx` by
+    ((qpat_assum `expr_sim_inv_mods _ _ _ _ (esD with gas_obs := _)` mp_tac >>
+     simp[expr_sim_inv_mods_def, runtime_consistent_def] >> (gvs[expr_sim_inv_mods_def, runtime_consistent_def]))) >>
+  drule_all abi_encode_eval_exprs_runtime_typed >> strip_tac >>
+  `EVERY (value_has_type (BaseTV (UintT 256))) kvs` by
+    (fs[exprs_runtime_typed_def, LIST_REL_EL_EQN, EVERY_EL] >>
+     qx_gen_tac `n` >> strip_tac >>
+     `expr_type (EL n kws) = BaseT (UintT 256)` by simp[] >>
+     `EL n tvs = BaseTV (UintT 256)` by
+       (qpat_x_assum `!i. i < LENGTH kws ==> _` (qspec_then `n` mp_tac) >>
+        simp[vyperValueTheory.evaluate_type_def]) >>
+     qpat_x_assum `!i. i < LENGTH tvs ==> _` (qspec_then `n` mp_tac) >> simp[]) >>
   `LIST_REL (\x v. ?w. eval_operand x t7 = SOME w /\
                        dest_NumV v = SOME (w2n w)) xs kvs` by
     (fs[typed_args_post_def, LIST_REL_EL_EQN, LENGTH_ZIP, EVERY_EL] >>
-     rpt strip_tac >>
+     qx_gen_tac `n` >> strip_tac >>
      `expr_type (EL n kws) = BaseT (UintT 256)` by simp[] >>
-     `value_has_type (BaseTV (UintT 256)) (EL n kvs)` by
-       (qpat_x_assum `!i. i < LENGTH kws ==> ?tv. _` (qspec_then `n` mp_tac) >>
-        simp[vyperValueTheory.evaluate_type_def]) >>
+     `value_has_type (BaseTV (UintT 256)) (EL n kvs)` by simp[] >>
      `eval_operand (EL n xs) tk =
       SOME (typed_val_to_w256 (BaseTV (UintT 256)) (EL n kvs))` by
        (qpat_x_assum `!i. i < LENGTH xs ==> _` (qspec_then `n` mp_tac) >>

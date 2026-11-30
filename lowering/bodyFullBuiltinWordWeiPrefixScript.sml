@@ -3,17 +3,19 @@ Theory bodyFullBuiltinWordWeiPrefix
 Ancestors
   exprSimWordBuiltins exprSimWordArgs exprSimHypsDefs
   gasShadow bodyFullPreds gasOutcomeFullCompose gasShadowCompileStmtHelpers gasShadowState
-  vyperTypeSystem vyperAST vyperInterpreter vyperContext vyperState list
+  vyperTypeSystem vyperAST vyperInterpreter vyperContext vyperState list exprBodyPreProps
 
 Theorem as_wei_value_argument_shape:
   !cenv cx env ann dn args es.
-    expr_body_pre cenv cx env (Builtin ann (AsWeiValue dn) args) es ==>
+    expr_body_pre_mods mods cenv cx env (Builtin ann (AsWeiValue dn) args) es ==>
     ?e k. args = [e] /\ expr_type e = BaseT (UintT k) /\
           ann = BaseT (UintT 256)
 Proof
-  rpt strip_tac >>
-  gvs[expr_body_pre_def, well_typed_expr_def, well_typed_builtin_app_def,
-      LENGTH_EQ_NUM_compute, is_uint_type_def]
+  rpt gen_tac >>
+  disch_then (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
+  simp[well_typed_expr_def, well_typed_builtin_app_def,
+       LENGTH_EQ_NUM_compute, is_uint_type_def] >>
+  strip_tac >> gvs[]
 QED
 
 Theorem as_wei_value_source_bind:
