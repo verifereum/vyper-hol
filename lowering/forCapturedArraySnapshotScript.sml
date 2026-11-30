@@ -207,12 +207,6 @@ Theorem for_array_snapshot_length_setup:
     (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
       ptr_buf_ok c e p.ptr_operand GL tL)
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from for_array_snapshot_length_setup_mods
-   at the one-module list builds.
-Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all_then (qx_choosel_then [`vv0`,`se0`,`she0`,`loc`,`len_op`,`sl`] assume_tac)
     (Q.INST [`sty` |-> `typ`] for_nonslot_array_layout_full) >>
@@ -253,9 +247,7 @@ Proof
   drule_all snapshot_location >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qmatch_asmsub_abbrev_tac `INL (vs : eval_result list)` >> suspend "length"
 QED
-*)
 
-(* RE-DERIVATION ROW: original continuation.
 Resume for_array_snapshot_length_setup[length]:
   `!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
      (INL vs,em with gas_obs := tail)` by simp[Abbr `vs`] >>
@@ -289,9 +281,7 @@ Resume for_array_snapshot_length_setup[length]:
   drule_all_then (assume_tac o REWRITE_RULE [copy_old_operand_def])
     reasonEndpointResourcesPtrTheory.compile_expr_old_operand >> suspend "transport"
 QED
-*)
 
-(* RE-DERIVATION ROW: original continuation.
 Resume for_array_snapshot_length_setup[transport]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
     stmt_state_rel H ctx func c cx em tL /\ storage_well_formed_on cx em (FST H) /\
@@ -328,9 +318,7 @@ Resume for_array_snapshot_length_setup[transport]:
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   suspend "round_frame"
 QED
-*)
 
-(* RE-DERIVATION ROW: original continuation.
 Resume for_array_snapshot_length_setup[transport_at_horizon]:
   gen_tac >> disch_tac >>
   `valid_horizon cx st0 H es.storage_trace` by simp[] >>
@@ -355,9 +343,7 @@ Resume for_array_snapshot_length_setup[transport_at_horizon]:
      pop_assum SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* RE-DERIVATION ROW: original continuation.
 Resume for_array_snapshot_length_setup[round_frame]:
   qpat_assum `array_length_frame _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [array_length_frame_def]) >>
@@ -394,9 +380,7 @@ Resume for_array_snapshot_length_setup[round_frame]:
      simp[for_nonslot_code_frame_def]) >>
   suspend "package"
 QED
-*)
 
-(* RE-DERIVATION ROW: original continuation.
 Resume for_array_snapshot_length_setup[package]:
   `vs = MAP Value xs` by simp[Abbr `vs`] >>
   `loc = LocMemory ==> rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)` by simp[] >>
@@ -412,11 +396,8 @@ Resume for_array_snapshot_length_setup[package]:
   qexistsl [`xs`,`vs`,`tnL`,`tL`,`av`,`GL`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* RE-DERIVATION ROW: original continuation.
 Finalise for_array_snapshot_length_setup
-*)
 
 Theorem for_array_snapshot_continue_full:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\

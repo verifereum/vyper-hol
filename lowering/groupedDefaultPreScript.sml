@@ -43,12 +43,6 @@ Theorem runtime_constant_expr_body_pre:
   get_tenv cx = type_env (cx_tops cx) ==>
   expr_body_pre ce cx env e es
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from runtime_constant_expr_body_pre_mods
-   at the one-module list builds.
-Proof
   strip_tac >>
   `!target. ~supported_expr_exists expr_internal_call_root e /\
     ~supported_expr_exists (expr_abi_decode_target_root target) e /\ ~expr_has_evm_run e` by
@@ -60,7 +54,6 @@ Proof
   `int_calls_expr e = []` by drule_then ACCEPT_TAC runtime_constant_expr_no_internal_calls >>
   simp[expr_body_pre_def]
 QED
-*)
 
 Theorem runtime_constant_expr_body_pre_mods:
   runtime_constant_expr mods e /\ expr_sim_inv_mods mods ce cx env es /\

@@ -1,7 +1,7 @@
 (* Checked default expressions leave the storage trace unchanged. The
    initializer's normal or exceptional endpoint therefore has a horizon. *)
 Theory groupedDefaultOutcome
-Ancestors linkedGroupedDefaultOutcome[qualified]
+Ancestors
   gasOutcomeFull gasStorage gasExemptCert gasSummary groupedDefaultHorizon
   vyperStorageFootprint vyperInterpreter vyperState vyperEvalReadingErrors fragExec list
 
@@ -27,12 +27,6 @@ Theorem grouped_default_initializer_outcome:
        valid_horizon cx st0 H es.storage_trace /\
        gas_origin_ptr_focus (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) marks
          (leaf,leaf_pg,leaf_g,leaf_tn,finish)))
-Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from grouped_default_initializer_outcome_mods
-   at the one-module list builds.
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
@@ -73,7 +67,6 @@ Proof
   qexistsl_tac [`err`,`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`target`] >>
   fs[]
 QED
-*)
 
 Theorem grouped_default_readings_not_missing:
   (!tail. eval_exprs cx ds (es with gas_obs := readings ++ tail) =
