@@ -2747,20 +2747,6 @@ Definition for_nonslot_code_frame_def:
         immutable_holds c cx (post_value_type c e) (Value (ArrayV av)) bw ep z)
 End
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all whitelistForIterImmSourceTheory.immutable_array_source_ready >>
-  strip_tac >>
-  qpat_x_assum `src = c.ce_module` kall_tac >>
-  `lookup_immutable cx es src name = SOME (atv,ArrayV av')` by
-    simp[vyperBareGlobalNameTheory.lookup_immutable_def] >>
-  qpat_assum `read_result _ (PlaceR _) _ = _`
-    (mp_tac o REWRITE_RULE [forNestedArrayCaptureTheory.read_result_immutable_place]) >>
-  simp[evaluate_subscripts_def]
-QED
-*)
 Theorem for_nonslot_bare_immutable_lookup[local]:
   expr_sim_inv_mods mods c cx env es /\
   FLOOKUP env.bare_globals (src,name) = SOME (ArrayT et bd) /\
@@ -2769,47 +2755,17 @@ Theorem for_nonslot_bare_immutable_lookup[local]:
   ?tv. evaluate_type (get_tenv cx) (ArrayT et bd) = SOME tv /\
        lookup_immutable cx es src name = SOME (tv,ArrayV av)
 Proof
-  cheat
+  simp[forNestedArrayCaptureTheory.read_result_immutable_place,
+       evaluate_subscripts_def] >>
+  strip_tac >> qexists_tac `tv` >> simp[] >>
+  drule_then mp_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+  Cases_on `ALOOKUP es.immutables cx.txn.target` >>
+  fs[vyperBareGlobalNameTheory.lookup_immutable_def,
+     vyperTypeInvariantsTheory.env_consistent_def,
+     vyperTypeInvariantsTheory.env_immutables_consistent_def] >>
+  metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> simp[for_nonslot_code_frame_def] >> disch_tac >>
-  qpat_assum `loc = LocCode ==> ?src name. _`
-    (drule_then (qx_choosel_then [`src`,`name`] strip_assume_tac)) >>
-  qexistsl [`src`,`name`,`[]`] >> asm_rewrite_tac[] >>
-  rpt gen_tac >> strip_tac >>
-  `eb.immutables = es.immutables` by gvs[push_scope_with_var_def,return_def] >>
-  drule_all_then strip_assume_tac for_nonslot_bare_immutable_lookup >>
-  `lookup_immutable cx em src name = lookup_immutable cx es src name` by
-    (qpat_assum `read_result cx (PlaceR _) em = _`
-       (mp_then Any mp_tac for_nonslot_bare_immutable_lookup) >>
-     disch_then (drule_at (Pat `expr_sim_inv_mods _ _ _ _ em`)) >> simp[]) >>
-  qpat_assum `evaluate_type _ (ArrayT et bd) = SOME _`
-    (strip_assume_tac o MATCH_MP vyperTypeValuesTheory.evaluate_type_ArrayT_cases) >>
-  `lookup_immutable cx (eb with gas_obs := obs) src name = lookup_immutable cx es src name` by
-    (qpat_assum `eb.immutables = es.immutables` (fn eq =>
-       simp[NoAsms,vyperBareGlobalNameTheory.lookup_immutable_def,eq])) >>
-  `lookup_immutable cx (eb with gas_obs := obs) src name = SOME (ArrayTV elem_tv bd,ArrayV av)` by simp[] >>
-  `stmt_loop_calls_ok mods
-     (For id et (Array (TopLevelName (ArrayT et bd) (src,name))) n body)` by
-    (qpat_assum `e = TopLevelName _ _` (fn eq =>
-       qpat_assum `stmt_loop_calls_ok _ _` (mp_tac o REWRITE_RULE [eq])) >>
-     simp[NoAsms,vyperTypeContractTheory.stmt_loop_calls_ok_def]) >>
-  `iterator_unmodified (Array (TopLevelName (ArrayT et bd) (src,name))) body` by
-    (qpat_assum `e = TopLevelName _ _` (fn eq =>
-       qpat_assum `iterator_unmodified _ _` (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
-  `lookup_immutable cx ef src name = lookup_immutable cx (eb with gas_obs := obs) src name` by
-    drule_all_then ACCEPT_TAC bodyLoopImmutableFrameTheory.for_bare_immutable_array_body_observation >>
-  `lookup_immutable cx ep src name = lookup_immutable cx ef src name` by
-    (qpat_assum `ep.immutables = ef.immutables` (fn eq =>
-       simp[NoAsms,vyperBareGlobalNameTheory.lookup_immutable_def,eq])) >>
-  conj_tac >- (simp[forNestedArrayCaptureTheory.read_result_immutable_place,evaluate_subscripts_def] >> metis_tac[]) >>
-  irule for_nonslot_selected_immutable_holds >>
-  qexistsl [`em`,`env`,`name`,`src`,`u`,`vv`] >> simp[]
-QED
-*)
 Theorem for_nonslot_code_frame_bare[local]:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   iterator_unmodified (Array e) body /\
@@ -2823,7 +2779,35 @@ Theorem for_nonslot_code_frame_bare[local]:
     vv_location vv = SOME LocCode /\ post_value_type c e = ArrayT et bd) ==>
   for_nonslot_code_frame mods c cx env ctx func id e body loc rv vv av em u
 Proof
-  cheat
+  strip_tac >> simp[for_nonslot_code_frame_def] >> disch_tac >>
+  qpat_assum `loc = LocCode ==> ?src name. _`
+    (drule_then (qx_choosel_then [`src`,`name`] strip_assume_tac)) >>
+  qexistsl [`src`,`name`,`[]`] >> asm_rewrite_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  `eb.immutables = es.immutables` by gvs[push_scope_with_var_def,return_def] >>
+  qpat_assum `read_result cx (PlaceR _) es = _`
+    (mp_then Any mp_tac for_nonslot_bare_immutable_lookup) >>
+  disch_then (drule_at (Pat `expr_sim_inv_mods _ _ _ _ es`)) >>
+  simp[] >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
+  `lookup_immutable cx em src name = lookup_immutable cx es src name` by
+    (qpat_assum `read_result cx (PlaceR _) em = _`
+       (mp_then Any mp_tac for_nonslot_bare_immutable_lookup) >>
+     disch_then (drule_at (Pat `expr_sim_inv_mods _ _ _ _ em`)) >> simp[]) >>
+  `lookup_immutable cx (eb with gas_obs := obs) src name = SOME (tv,ArrayV av)` by
+    (qpat_assum `lookup_immutable cx es src name = _`
+       (mp_tac o REWRITE_RULE [vyperBareGlobalNameTheory.lookup_immutable_def]) >>
+     simp[vyperBareGlobalNameTheory.lookup_immutable_def]) >>
+  `lookup_immutable cx ef src name = lookup_immutable cx (eb with gas_obs := obs) src name` by
+    (qpat_x_assum `e = TopLevelName _ _` SUBST_ALL_TAC >>
+     drule_all_then ACCEPT_TAC
+       forBareImmutableBodyProjectionTheory.for_bare_immutable_array_body_observation_mods) >>
+  `lookup_immutable cx ep src name = lookup_immutable cx ef src name` by
+    (qpat_assum `ep.immutables = ef.immutables` (fn eq =>
+       simp[NoAsms,vyperBareGlobalNameTheory.lookup_immutable_def,eq])) >>
+  conj_tac
+  >- simp[forNestedArrayCaptureTheory.read_result_immutable_place,evaluate_subscripts_def] >>
+  irule for_nonslot_selected_immutable_holds >>
+  qexistsl [`em`,`env`,`mods`,`name`,`src`,`u`,`vv`] >> simp[]
 QED
 
 (* Finish the prepared round with one target suffix for all storage horizons. *)

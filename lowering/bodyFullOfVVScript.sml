@@ -180,21 +180,6 @@ QED
 
 Finalise expr_sim_full_of_vv_with_buffer
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
-  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_buffer) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qspecl_then
-    [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  strip_tac >>
-  irule gas_outcome_full_post_mono >>
-  goal_assum (drule_at Any) >> simp[] >>
-  rpt strip_tac >> qexists_tac `v` >> simp[]
-QED
-*)
 Theorem expr_sim_full_of_vv:
   (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
         ~is_word_type (post_value_type cenv e) ==>
@@ -206,5 +191,14 @@ Theorem expr_sim_full_of_vv:
   expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es ==>
   expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es
 Proof
-  cheat
+  strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
+  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_buffer) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then
+    [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >>
+  irule gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >> simp[] >>
+  rpt strip_tac >> qexists_tac `v` >> simp[]
 QED

@@ -14,7 +14,7 @@ Ancestors
   context ptrDiscipline ptrSafeRun venomInst venomInstProofs venomExecSemantics
   venomState vyperState vyperLookup finite_map pred_set list rich_list words
   bodyFullHashKeccakFixed bodyInvSplit bodyInvCodeProps bodyFullShadowBodyInv
-  immutableRegionTypingProps alist
+  immutableRegionTypingProps alist placeMemoryProtectedFrame
 
 (* A live local is disjoint from every allocated immutable region. *)
 Theorem body_full_local_region_lower_bound_mods:
@@ -46,22 +46,6 @@ Proof
   fs[regions_disjoint_def] >> decide_tac
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_then assume_tac body_inv_contract >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  drule_then strip_assume_tac body_inv_module_locations >>
-  `cenv.ce_modules = [(NONE,tops)]` by metis_tac[contract_inv_cenv_modules] >>
-  `cenv with ce_module := NONE = cenv` by simp[compile_env_component_equality] >>
-  `immutable_decl_sep_mods cenv cx es.scopes s.vs_vars s.vs_allocas s.vs_alloca_next` by
-    (simp[immutable_decl_sep_mods_def, ALOOKUP_def, optionTheory.FORALL_OPTION] >>
-     fs[stmt_state_rel_def, immutable_alloca_sep_def]) >>
-  `dead_lo_ok_mods H D lo cenv cx` by metis_tac[dead_lo_ok_mods_singleton] >>
-  fs[expr_sim_inv_split_def] >>
-  drule_all body_full_local_region_lower_bound_mods >> simp[]
-QED
-*)
 Theorem body_full_local_region_lower_bound:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es0 /\
@@ -69,7 +53,13 @@ Theorem body_full_local_region_lower_bound:
   local_region cenv es.scopes s id b n /\ 0 < n /\
   dead_lo_ok H D lo cenv cx ==> lo <= b
 Proof
-  cheat
+  strip_tac >>
+  `immutable_decl_sep_mods cenv cx es.scopes s.vs_vars s.vs_allocas s.vs_alloca_next` by
+    (rw[immutable_decl_sep_mods_def] >>
+     drule stmt_state_rel_immutable_alloca_sep_source >>
+     disch_then (qspec_then `src` mp_tac) >> simp[immutable_alloca_sep_def]) >>
+  `dead_lo_ok_mods H D lo cenv cx` by fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  drule_all_then ACCEPT_TAC body_full_local_region_lower_bound_mods
 QED
 
 Theorem body_full_local_scope_ghost_post:

@@ -21,13 +21,16 @@ Libs pairLib
 
 val _ = Parse.hide "body";
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem raw_log_compile_stack:
+  expr_body_pre_mods mods cenv cx env (Call ann RawLog args dflt) es ==>
+  !sa. ?t op sb. compile_expr cenv ty (Call ann RawLog args dflt) sa =
+                (StackValue t op,sb)
 Proof
   strip_tac >>
   `LENGTH args = 2` by
-    (qpat_x_assum `expr_body_pre _ _ _ _ _` mp_tac >>
-     simp[expr_body_pre_def, Once well_typed_expr_def]) >>
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     disch_then (mp_tac o MATCH_MP vyperTypeEvalCaseProofsTheory.raw_log_well_typed_args) >>
+     simp[]) >>
   gvs[LENGTH_EQ_NUM_compute] >> gen_tac >>
   pure_once_rewrite_tac [CONJUNCT1 compile_expr_raw_def] >>
   pure_rewrite_tac [compile_expr_body_def, expr_type_def, LET_THM] >>
@@ -35,14 +38,6 @@ Proof
   simp[compile_call_child_calls, compile_call_def] >>
   pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[] >>
   rpt (pairarg_tac >> simp[])
-QED
-*)
-Theorem raw_log_compile_stack:
-  expr_body_pre_mods mods cenv cx env (Call ann RawLog args dflt) es ==>
-  !sa. ?t op sb. compile_expr cenv ty (Call ann RawLog args dflt) sa =
-                (StackValue t op,sb)
-Proof
-  cheat
 QED
 
 Theorem raw_log_expr_full_ok:

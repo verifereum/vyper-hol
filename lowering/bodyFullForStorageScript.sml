@@ -374,19 +374,6 @@ QED
 
 Finalise for_storage_array_nil_core
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> drule_all expr_sim_inv_memory_size >> strip_tac >>
-  conj_tac >- (Cases_on `tr` >>
-    simp[elem_size_in_location_def, is_slot_addressed_def,
-      slot_count_of_memory_size]) >>
-  conj_tac >- simp[type_memory_size_slots] >>
-  strip_tac >> drule unwrap_typed_buffer_count_bound >> strip_tac >>
-  simp[]
-  >> (gvs[])
-QED
-*)
 Theorem for_storage_element_layout:
   expr_sim_inv_mods mods cenv cx env es /\
   evaluate_type (get_tenv cx) et = SOME tv ==>
@@ -397,7 +384,22 @@ Theorem for_storage_element_layout:
     type_slot_size tv < 2**256 /\
     type_memory_bytes cenv et + 64 < 2**256)
 Proof
-  cheat
+  strip_tac >>
+  `type_memory_bytes cenv et = type_memory_size tv` by
+    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     qexists_tac `get_tenv cx` >>
+     qpat_x_assum `expr_sim_inv_mods _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     strip_tac >> simp[] >> rpt gen_tac >> disch_tac >>
+     qpat_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==> _`
+       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (Cases_on `tr` >>
+     simp[elem_size_in_location_def,is_slot_addressed_def,
+          slot_count_of_memory_size]) >>
+  conj_tac >- simp[type_memory_size_slots] >>
+  strip_tac >> conj_tac >- (irule unwrap_typed_buffer_count_bound >> simp[]) >>
+  qpat_x_assum `type_memory_size tv < 2**64` mp_tac >> simp[] >> decide_tac
 QED
 
 (* Invoke the body at its actual compiler age.  The non-Label fact is

@@ -12,7 +12,7 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   abiEncoderProps[qualified,ignore_grammar]
   bodyFullIntCallDefs bodyFullIntCallByteFrame[qualified,ignore_grammar]
   bodyInvIntCallPinsProps
-  bodyIntCallDefaultView[qualified]
+  bodyIntCallDefaultView[qualified] bodyIntCallDefaultsReplay[qualified]
   bodyIntCallSeams bodyFullPreds bodySimFull bodyFullUnwrap
   constSubst constSubstStmtsPreserve
   gasOutcomeFull bodyPtrDefs gasShadow gasShadowShape gasContext exprSimHypsDefs
@@ -1813,67 +1813,12 @@ Proof
   rpt strip_tac >> gvs[] >> res_tac >> fs[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  `functions_well_typed (cx with stk updated_by CONS (NONE,name)) =
-   functions_well_typed cx` by
-    simp[vyperTypeInvariantsTheory.functions_well_typed_def,
-         vyperTypeInvariantsTheory.fn_sigs_consistent_def,
-         vyperTypeInvariantsTheory.fn_sigs_declared_complete_def,
-         vyperTypeInvariantsTheory.toplevel_vtypes_complete_def,
-         vyperTypeInvariantsTheory.bare_globals_complete_def,
-         vyperTypeInvariantsTheory.bare_global_assignable_complete_def,
-         vyperTypeInvariantsTheory.flag_members_complete_def,
-         vyperContextTheory.get_module_code_def,
-         vyperContextTheory.get_tenv_def] >>
-  `env_consistent env cx st ==>
-   env_consistent (env with current_src := NONE)
-      (cx with stk updated_by CONS (NONE,name)) st` by
-    (simp[vyperTypeInvariantsTheory.env_consistent_def,
-         vyperTypeInvariantsTheory.env_context_consistent_def,
-         vyperTypeInvariantsTheory.env_scopes_consistent_def,
-         vyperTypeInvariantsTheory.env_immutables_consistent_def,
-         vyperTypeInvariantsTheory.fn_sigs_consistent_def,
-         vyperTypeInvariantsTheory.fn_sigs_declared_complete_def,
-         vyperTypeInvariantsTheory.toplevel_vtypes_complete_def,
-         vyperTypeInvariantsTheory.bare_globals_complete_def,
-         vyperTypeInvariantsTheory.bare_global_assignable_complete_def,
-         vyperTypeInvariantsTheory.flag_members_complete_def,
-         vyperContextTheory.get_module_code_def,
-         vyperContextTheory.get_tenv_def,
-         vyperContextTheory.current_module_def] >>
-     strip_tac >> gvs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!src. get_module_code (cx with stk updated_by CONS (NONE,name)) src =
-         get_module_code cx src` by simp[vyperContextTheory.get_module_code_def] >>
-  `get_tenv (cx with stk updated_by CONS (NONE,name)) = get_tenv cx` by
-    simp[vyperContextTheory.get_tenv_def] >>
-  `context_well_typed (cx with stk updated_by CONS (NONE,name)) =
-   context_well_typed cx` by simp[vyperTypeInvariantsTheory.context_well_typed_def] >>
-  `place_map_tables_agree_on_defined (cenv_without_defaults ce name)
-      (env with current_src := NONE) = place_map_tables_agree_on_defined ce env` by
-    (match_mp_tac placeTypingPropsTheory.place_map_tables_agree_on_defined_cong >>
-     simp[cenv_without_defaults_def]) >>
-  pure_rewrite_tac[expr_sim_inv_def] >> strip_tac >> rpt conj_tac >>
-  TRY (simp[cenv_without_defaults_def] >> first_assum ACCEPT_TAC) >>
-  TRY (first_assum ACCEPT_TAC) >>
-  TRY (first_assum irule >> first_assum ACCEPT_TAC)
-  >- (`cx_tops (cx with stk updated_by CONS (NONE,name)) = cx_tops cx` by
-        simp[gasContextTheory.cx_tops_def] >>
-      qpat_x_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _`
-        mp_tac >> simp[cenv_without_defaults_def, cx_const_name_def] >>
-      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  qpat_x_assum `bare_globals_layout _ _ _ _ cx _ _` mp_tac >>
-  simp[cenv_without_defaults_def, bare_globals_layout_def] >>
-  strip_tac >> conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem intcall_args_defaults_inv[local]:
   expr_sim_inv_mods mods ce cx env st ==>
   expr_sim_inv_mods mods (cenv_without_defaults (ce with ce_module := src) (nsid_to_string (src,name)))
     (cx with stk updated_by CONS (src,name)) (env with current_src := src) st
 Proof
-  cheat
+  MATCH_ACCEPT_TAC bodyIntCallDefaultViewTheory.expr_sim_inv_mods_defaults_view
 QED
 
 val local_default_pop =
@@ -10617,27 +10562,6 @@ Proof
   metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qpat_x_assum `expr_sim_inv ce cx env before`
-    (strip_assume_tac o REWRITE_RULE
-       [expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def]) >>
-  qpat_x_assum `expr_sim_inv (cenv_without_defaults ce name) _ _ after`
-    (strip_assume_tac o SIMP_RULE (srw_ss())
-       [expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-        vyperTypeInvariantsTheory.env_scopes_consistent_def,
-        vyperTypeInvariantsTheory.env_immutables_consistent_def,
-        vyperContextTheory.get_module_code_def, vyperContextTheory.get_tenv_def]) >>
-  pure_rewrite_tac[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[NoAsms, vyperTypeInvariantsTheory.env_scopes_consistent_def,
-       vyperTypeInvariantsTheory.env_immutables_consistent_def,
-       vyperContextTheory.get_tenv_def, vyperContextTheory.get_module_code_def] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem args_defaults_restore_expr_sim_inv[local]:
   expr_sim_inv_mods mods ce cx env before /\
   expr_sim_inv_mods mods
@@ -10645,7 +10569,26 @@ Theorem args_defaults_restore_expr_sim_inv[local]:
     (cx with stk updated_by CONS (src,name)) (env with current_src := src) after ==>
   expr_sim_inv_mods mods ce cx env after
 Proof
-  cheat
+  strip_tac >>
+  (* Restore the caller's static context; use the reached state's scopes
+     and qualified immutables from the defaults view. *)
+  `env_consistent env cx after` by
+    (qpat_assum `expr_sim_inv_mods mods ce cx env before`
+       (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
+     qpat_assum `expr_sim_inv_mods mods (cenv_without_defaults _ _) _ _ after`
+       (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
+     simp[vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_scopes_consistent_def,
+          vyperTypeInvariantsTheory.env_immutables_consistent_def,
+          get_tenv_stk_irrelevant, get_module_code_stk_irrelevant] >>
+     ntac 2 strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  (* The caller's compile-time tables do not depend on the reached state. *)
+  qpat_x_assum `expr_sim_inv_mods mods ce cx env before`
+    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+  qpat_x_assum `expr_sim_inv_mods mods (cenv_without_defaults _ _) _ _ after`
+    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+  pure_rewrite_tac[expr_sim_inv_mods_def] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem args_fresh_outputs_code[local]:
@@ -10759,18 +10702,6 @@ Proof
   simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret =
-    type_memory_size tv` by
-    (drule_all expr_sim_inv_memory_size >>
-     simp[GSYM structFieldsPropsTheory.type_mem_bytes_type_memory_bytes]) >>
-  Cases_on `ret = NoneT` >> gvs[compute_func_info_def, returns_stack_count_def] >>
-  Cases_on `nrc = 0` >> gvs[] >> Cases_on `ret` >> gvs[]
-QED
-*)
 Theorem args_return_buffer_geometry[local]:
   (ret <> NoneT ==> 0 < type_memory_size tv) /\
   get_module_code cx src = SOME tops /\
@@ -10784,7 +10715,23 @@ Theorem args_return_buffer_geometry[local]:
   ((nrc = 0 /\ ret <> NoneT) <=> nrc = 0 /\ 0 < rbs) /\
   (nrc = 0 /\ 0 < rbs ==> rbs = type_memory_size tv)
 Proof
-  cheat
+  strip_tac >>
+  `type_memory_bytes ce ret = type_memory_size tv` by
+    (qpat_x_assum `ce.ce_struct_fields = _` kall_tac >>
+     irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
+     qpat_assum `expr_sim_inv_mods mods ce cx env es`
+       (strip_assume_tac o PURE_REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     simp[] >> rpt strip_tac >>
+     qpat_assum `!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==> _`
+       (drule_then strip_assume_tac) >> simp[]) >>
+  `type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret =
+   type_memory_size tv` by
+    (qpat_assum `ce.ce_struct_fields = _` (SUBST1_TAC o SYM) >>
+     pure_rewrite_tac[structFieldsPropsTheory.type_mem_bytes_type_memory_bytes] >>
+     first_assum ACCEPT_TAC) >>
+  Cases_on `ret = NoneT`
+  >- gvs[compute_func_info_def] >>
+  Cases_on `nrc = 0` >> Cases_on `ret` >> gvs[compute_func_info_def]
 QED
 
 Theorem args_enter_invoke[local]:
@@ -11383,21 +11330,6 @@ Proof
     (fn th => rewrite_tac[th])
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
-  qpat_x_assum `body_const_cells_agree [(NONE,tops)] cx tenv ee`
-    (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
-  gen_tac >>
-  irule constSubstStmtsTheory.module_consts_intcall_defaults >>
-  conj_tac
-  >- (qexistsl_tac [`args`,`mut`,`nr`,`ret`,`ss`,`tops`] >> simp[]) >>
-  qexistsl_tac [`A`,`art`,`dflt`,`tenv`,`es`,`imms`,`[(NONE,tops)]`,`roots`,`ann`] >>
-  gvs[constSubstCorrectTheory.const_cells_agree_def]
-QED
-*)
 Theorem intcall_args_defaults_source_cong[local]:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
@@ -11411,7 +11343,7 @@ Theorem intcall_args_defaults_source_cong[local]:
        eval_exprs (cx with stk updated_by CONS (src,name)) (DROP k dflts)
           (ee with gas_obs := gs)
 Proof
-  cheat
+  strip_tac >> drule_all bodyIntCallDefaultsReplayTheory.body_intcall_defaults_replay_mods >> simp[]
 QED
 
 
@@ -11441,17 +11373,11 @@ Proof
     pairTheory.UNCURRY, evaluation_state_component_equality]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[expr_sim_inv_def]
-QED
-*)
 Theorem args_stage_source_typing:
   expr_sim_inv_mods mods ce cx env st ==>
   env_consistent env cx st /\ state_well_typed st /\ functions_well_typed cx
 Proof
-  cheat
+  simp[expr_sim_inv_mods_def]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body

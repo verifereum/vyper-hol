@@ -200,31 +200,6 @@ QED
 (* Fold the concrete keyword compiler and evaluator over the same suffix.
    The selected operands match source first-occurrence selection; evaluating
    a later duplicate still contributes its gas marks and frame. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  map_every qid_spec_tac
-    [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
-  Induct_on `xs` >> rpt gen_tac >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
-  >- (gvs[compile_ext_call_kwargs_def, comp_return_def] >>
-      irule (Q.INST [`res` |-> `INL ([] : value list)`, `ee` |-> `es`,
-                    `t` |-> `s0`, `G'` |-> `G0`, `tn'` |-> `tn0`]
-        (INST_TYPE [alpha |-> ``:value list``] gas_outcome_full_pure)) >>
-      simp[evaluate_def, return_def] >>
-      qexistsl [`G0`, `s0`, `tn0`] >>
-      simp[gas_origin_ptr_path_rules, ghost_kept_at_refl, ext_call_kwarg_def] >>
-      qx_gen_tac `H` >> strip_tac >>
-      `storage_well_formed_on cx (es with gas_obs := []) (FST H) <=>
-       storage_well_formed_on cx es (FST H)` by
-        (irule storage_well_formed_on_backends >> simp[]) >>
-      qpat_x_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
-        (qspec_then `H` mp_tac) >>
-      simp[] >> strip_tac >> gvs[ghost_inv_at_def, wb_frame_refl] >>
-      first_assum ACCEPT_TAC) >>
-  suspend "cons"
-QED
-*)
 Theorem extcall_request_keywords_owned_outcome:
   body_exprs_full_ok_mods mods exps cx xs /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -302,10 +277,29 @@ Theorem extcall_request_keywords_owned_outcome:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
-  cheat
+  map_every qid_spec_tac
+    [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`dopt`,`go`,`vo`,`ks`] >>
+  Induct_on `xs` >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
+  >- (gvs[compile_ext_call_kwargs_def, comp_return_def] >>
+      irule (Q.INST [`res` |-> `INL ([] : value list)`, `ee` |-> `es`,
+                    `t` |-> `s0`, `G'` |-> `G0`, `tn'` |-> `tn0`]
+        (INST_TYPE [alpha |-> ``:value list``] gas_outcome_full_mods_pure)) >>
+      simp[evaluate_def, return_def] >>
+      qexistsl [`G0`, `s0`, `tn0`] >>
+      simp[gas_origin_ptr_path_rules, ghost_kept_at_refl, ext_call_kwarg_def,
+           exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs] >>
+      qx_gen_tac `H` >> strip_tac >>
+      `storage_well_formed_on cx (es with gas_obs := []) (FST H) <=>
+       storage_well_formed_on cx es (FST H)` by
+        (irule storage_well_formed_on_backends >> simp[]) >>
+      qpat_x_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
+        (qspec_then `H` mp_tac) >>
+      simp[] >> strip_tac >> gvs[ghost_inv_at_def, wb_frame_refl] >>
+      first_assum ACCEPT_TAC) >>
+  suspend "cons"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_request_keywords_owned_outcome[cons]:
   Cases_on `ks` >> fs[] >>
   rename1 `compile_ext_call_kwargs _ _ rt (k::ks) (e::xs) sa = _` >>
@@ -348,18 +342,20 @@ Resume extcall_request_keywords_owned_outcome[cons]:
   `fn_has_code sa sm func /\ fn_has_code sm sb func /\
    fn_has_code shadow_sa shadow_sm shadow_func /\ fn_has_code shadow_sm shadow_sb shadow_func` by
     metis_tac[fn_has_code_split] >>
-  gvs[body_exprs_full_ok_def] >>
-  `expr_body_pre cenv cx env e es` by metis_tac[] >>
+  gvs[bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (first_x_assum irule >> simp[]) >>
   drule_all extcall_keyword_head_outcome >>
   disch_then (qspec_then `PG` assume_tac) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ _` >>
-  rewrite_tac[eval_exprs_cons_action] >> irule gas_outcome_full_bind_all_path >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ _` >>
+  rewrite_tac[eval_exprs_cons_action] >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
       qexistsl [`mid`,`t`,`v`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
       simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
@@ -370,15 +366,13 @@ Resume extcall_request_keywords_owned_outcome[cons]:
   conj_tac
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "tail" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ _` (irule_at Any) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def] >>
   gvs[expr_exit_INR_type,halt_exit_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_request_keywords_owned_outcome[tail]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   strip_tac >> disj1_tac >>
@@ -386,15 +380,14 @@ Resume extcall_request_keywords_owned_outcome[tail]:
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[storage_trace_domain_def] >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
+    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
   `!fn inst u. frag_reachable ctx func t fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)` (fn path =>
-     qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
-     qpat_assum `!fn i v. frag_reachable ctx func s0 fn i v ==> _`
-       (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
-        CONJ path o CONJ no_phi)))) >>
+    (drule bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >>
+     rpt strip_tac >> first_x_assum irule >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     (metisTools.METIS_TAC [])) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
@@ -407,18 +400,21 @@ Resume extcall_request_keywords_owned_outcome[tail]:
        (INL v, mid with gas_obs := [])` by
     (qpat_assum `!tail. bind _ _ _ = _`
        (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL]))) >>
-  `body_const_cells_agree [(NONE,tops)] cx env mid` by
-    (`body_const_cells_agree [(NONE,tops)] cx env (mid with gas_obs := [])`
+  `expr_body_pre_mods mods cenv cx env e
+       (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_mods_def,
+       exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs] >>
+  `body_const_cells_agree mods cx env mid` by
+    (`body_const_cells_agree mods cx env (mid with gas_obs := [])`
        suffices_by simp[] >>
      irule body_const_cells_agree_expr_read >>
      qpat_assum `bind (eval_expr cx e) _ _ = (INL v,mid with gas_obs := [])`
-       (irule_at Any) >> imp_res_tac exprBodyPrePropsTheory.expr_body_pre_static_facts >> simp[]) >>
-  `expr_sim_inv cenv cx env mid` by
-    (`expr_body_pre cenv cx env e
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
-       simp[expr_body_pre_gas_obs] >>
-     drule_all (REWRITE_RULE [ETA_AX] exprSimSourceTheory.expr_body_pre_eval) >> simp[]) >>
-  `body_exprs_full_ok cx xs` by
+       (irule_at Any) >>
+     drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> simp[]) >>
+  `expr_sim_inv_mods mods cenv cx env mid` by
+    (drule_all (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+     simp[exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+  `body_exprs_full_ok_mods mods exps cx xs` by
     (drule_at (Pat `bind _ _ _ = _`) (REWRITE_RULE [ETA_AX] eval_expr_read_INL) >>
      strip_tac >> metis_tac[]) >>
   `ci_mono sa sm` by
@@ -429,7 +425,7 @@ Resume extcall_request_keywords_owned_outcome[tail]:
   `sa.cs_next_var <= sm.cs_next_var` by fs[ci_mono_def] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
   qpat_x_assum `!ks' vo' go' dopt' sa' sb' shadow_sa' shadow_sb' es' s0' G0' tn0'.
-                 _ ==> gas_outcome_full _ _ _ _ (eval_exprs cx xs) _ _ _`
+                 _ ==> gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
     (qspecl_then [`ks`,`vot`,`got`,`dopt_t`,`sm`,`sb`,`shadow_sm`,`shadow_sb`,
                   `mid`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >-
@@ -447,16 +443,16 @@ Resume extcall_request_keywords_owned_outcome[tail]:
     (gen_tac >> Cases_on `eval_exprs cx xs src` >>
      rename1 `eval_exprs cx xs src = (rs,ee)` >>
      Cases_on `rs` >> simp[bind_def, return_def, sumTheory.SUM_MAP_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_exprs cx xs) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
     (mp_then (Pos last)
        (mp_tac o BETA_RULE o Q.ISPECL
          [`bind (eval_exprs cx xs) (\vs. return ((v:value)::vs))`,
           `sum$SUM_MAP (CONS (v:value)) (I : exception -> exception)`])
-       gas_outcome_full_source_map) >>
+       gasOutcomeFullMapModsTheory.gas_outcome_full_mods_source_map) >>
   (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[sumTheory.SUM_MAP_def])) >>
   disch_tac >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _`
     (irule_at Any) >>
   reverse conj_tac
   >- (rpt gen_tac >> simp[sumTheory.SUM_MAP_def] >>
@@ -468,6 +464,10 @@ Resume extcall_request_keywords_owned_outcome[tail]:
       (CONJUNCTS_THEN2 assume_tac
         (qx_choose_then `orig` (CONJUNCTS_THEN2 assume_tac
           (qx_choose_then `vs` (MAP_EVERY assume_tac o CONJUNCTS)))))))) >>
+  suspend "frames"
+QED
+
+Resume extcall_request_keywords_owned_outcome[frames]:
   `MAP FDOM ee.scopes = MAP FDOM mid.scopes /\
    MAP FDOM mid.scopes = MAP FDOM es.scopes` by simp[] >>
   `stmt_state_rel H ctx func cenv cx es s0` by
@@ -523,11 +523,12 @@ Resume extcall_request_keywords_owned_outcome[tail]:
      simp[ptrDisciplineTheory.op_taint_def]) >>
   `!x. op = Var x ==> not_fresh_at sb x` by metis_tac[not_fresh_at_mono] >>
   Cases_on `k` >> gvs[ext_call_kwarg_def] >>
-  TRY (qpat_x_assum `!w. eval_operand op t = SOME w ==> _` (fn th =>
-    qpat_assum `eval_operand op t = SOME _` (mp_tac o MATCH_MP th)) >> strip_tac) >>
-  TRY (goal_assum (drule_at Any) >> simp[]) >>
   Cases_on `is_word_type rt` >> gvs[]
   >- (fs[expr_val_rel_def, bodyPtrDefsTheory.ptr_val_ok_def] >> metis_tac[]) >>
+  suspend "default_memory"
+QED
+
+Resume extcall_request_keywords_owned_outcome[default_memory]:
   (* The head allocation survives the suffix, with its bytes and taint frame. *)
   `eval_operand op u = SOME w` by simp[] >>
   `FLOOKUP u.vs_allocas aid = SOME (w2n w,type_memory_size tv)` by simp[] >>
@@ -568,8 +569,5 @@ Resume extcall_request_keywords_owned_outcome[tail]:
       gvs[] >> strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
   qexists `aid` >> simp[] >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise extcall_request_keywords_owned_outcome
-*)

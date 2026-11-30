@@ -23,7 +23,8 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
-  forArrayIteratorSource bodyFullAssignAttrStorageSource[qualified]
+  forArrayIteratorSource linkedExprResultTyping[qualified]
+  bodyFullAssignAttrStorageSource[qualified]
   vyperTypeInvariants[qualified] vyperTypeEvalCaseProofs[qualified]
 
 (* The bytestring copy uses the padded live footprint, not the capacity of
@@ -499,121 +500,6 @@ QED
 
 (* The actual source list and the header observation share the expression
    endpoint. A fixed array contributes its dense, type-indexed element list. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all for_array_copy_read >> disch_then
-    (CONJUNCTS_THEN2 SUBST_ALL_TAC
-      (qx_choose_then `av` (qx_choose_then `xs` strip_assume_tac))) >>
-  `type_widens_to env.type_defs (post_value_type c e) (ArrayT ty bd)` by
-    (qpat_assum `expr_type e = _` (SUBST1_TAC o SYM) >>
-     drule_then strip_assume_tac expr_body_pre_static_facts >>
-     drule_all post_value_type_widens >> simp[]) >>
-  `?pty pbd. post_value_type c e = ArrayT pty pbd /\
-     (case bd of Fixed n => pbd = Fixed n | Dynamic n => ?m. pbd = Dynamic m /\ m <= n)` by
-    (qpat_x_assum `type_widens_to _ _ _` mp_tac >> simp[type_widens_to_def] >>
-     disch_then strip_assume_tac
-     >- (qexistsl_tac [`ty`, `bd`] >> Cases_on `bd` >> simp[]) >>
-     Cases_on `post_value_type c e` >> fs[arg_type_fits_def] >>
-     rename1 `arg_type_fits (ArrayT pty pbd) (ArrayT ty bd)` >>
-     Cases_on `pbd` >> Cases_on `bd` >> gvs[arg_type_fits_def] >>
-     metis_tac[]) >>
-  drule post_type_evaluates >> strip_tac >>
-  `?pet. evaluate_type (get_tenv cx) (post_value_type c e) = SOME (ArrayTV pet pbd)` by
-    (qpat_x_assum `evaluate_type _ (post_value_type c e) = SOME _` mp_tac >>
-     simp[] >> metis_tac[evaluate_type_ArrayT_cases]) >>
-  qhdtm_assum `vv_post`
-    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
-  `?a. eval_operand addr s = SOME a /\
-       (loc = LocMemory ==>
-         val_in_memory (ArrayTV pet pbd) (ArrayV av) (w2n a) s.vs_memory /\
-         op_taint tn addr = {} /\ ptr_mem_ok cx (post_value_type c e) (ArrayV av) addr G tn s) /\
-       (loc = LocCode ==>
-         vv_location vv = SOME LocCode /\
-         immutable_holds c cx (post_value_type c e) rv a ee s /\
-         op_taint tn addr = {} /\ op_prov G addr = NONE)` by
-    (Cases_on `vv` >> gvs[vv_holds_def, vv_operand_def, vv_location_def,
-      ptr_vv_ok_def, ptr_val_ok_def, expr_val_rel_def, is_word_type_def,
-      is_bytestring_type_def] >>
-     rename1 `case p.ptr_location of _ => _` >>
-     Cases_on `p.ptr_location` >> gvs[]) >>
-  `loc = LocMemory ==> val_wf (ArrayTV pet pbd) (ArrayV av) /\
-    (!i. w2n a <= i /\ i < w2n a + val_footprint (ArrayTV pet pbd) (ArrayV av) ==>
-         i < s.vs_alloca_next)` by
-    (strip_tac >>
-     `!t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory` by
-       (Cases_on `vv` >> gvs[vv_location_def]) >>
-     `~is_word_type (post_value_type c e)` by simp[is_word_type_def] >>
-     `eval_operand (vv_operand vv) s = SOME a` by
-       (qpat_assum `addr = vv_operand vv` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-     drule_all bodyPtrIfExpAllocSourceTheory.vv_at_memory_footprint >> simp[]) >>
-  `loc = LocCode ==> value_has_type (ArrayTV pet pbd) (ArrayV av)` by
-    (strip_tac >>
-     `immutable_holds c cx (post_value_type c e) rv a ee s` by fs[] >>
-     qhdtm_x_assum `immutable_holds` (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
-     gvs[]) >>
-  `val_wf (ArrayTV pet pbd) (ArrayV av)` by
-    (qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac >>
-     fs[valueEncodingTypingTheory.value_has_type_val_wf]) >>
-  qpat_x_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` kall_tac >>
-  conj_tac >- REFL_TAC >>
-  qexistsl_tac [`av`, `xs`, `pty`, `pbd`, `pet`, `a`] >> simp[] >>
-  namedCases_on `bd` ["cap", "cap"] >> gns[]
-  >- (Cases_on `av` >> gvs[val_wf_def, extract_elements_def, array_elements_def,
-                            array_length_def]) >>
-  qpat_x_assum `?m. pbd = Dynamic m /\ _`
-    (qx_choose_then `pc` (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
-  namedCases_on `av` ["ds", "ks", "ts"] >> gnvs[val_wf_def, extract_elements_def,
-    array_elements_def, array_length_def] >>
-  qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac >> gvs[]
-  >- (conj_tac
-      >- fs[valueEncodingPropsTheory.val_in_memory_dynarray,
-            valueEncodingPropsTheory.mem_word_at_eq_mload] >>
-      qhdtm_x_assum `ptr_mem_ok` (mp_tac o REWRITE_RULE [ptr_mem_ok_def]) >>
-      disch_then (qspecl_then [`ArrayTV pet (Dynamic pc)`, `a`] mp_tac) >>
-      simp[val_footprint_def, type_memory_size_def, exprSimPropsTheory.val_store_size_def] >>
-      strip_tac >>
-      conj_tac
-      >- (qexists_tac `x` >> fs[ptr_covers_def, eval_operand_def]) >>
-      conj_tac
-      >- (irule bodyPtrBopInMemoryContentsTheory.dynarray_memory_header_clean >>
-           qexistsl_tac [`pc`, `s.vs_memory`, `pet`, `ds`] >> simp[]) >>
-      qpat_x_assum `!i. w2n a <= i /\ _ ==> i < s.vs_alloca_next`
-        (qspec_then `w2n a + 31` mp_tac) >>
-      simp[val_footprint_def, type_memory_size_def]) >>
-  conj_tac
-  >- (`immutable_holds c cx (ArrayT pty (Dynamic pc)) (Value (ArrayV (DynArrayV ds))) a ee s` by
-        (drule_all reasonEndpointResourcesPtrTheory.immutable_holds_read_value >> simp[]) >>
-      `evaluate_type (get_tenv cx) pty = SOME pet` by
-        (qpat_assum `evaluate_type _ (ArrayT pty (Dynamic pc)) = _`
-           (mp_then Any mp_tac evaluate_type_ArrayT_cases) >> simp[]) >>
-      drule_all exprSimBopRestWordLoadsTheory.rest_word_array_immutable_header >>
-      Cases_on `c.ce_is_ctor` >> simp[array_length_def]) >>
-  reverse (Cases_on `c.ce_is_ctor`) >> gvs[]
-  >- (qhdtm_x_assum `immutable_holds`
-        (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
-      `state_rel H func c cx ee s` by fs[Once stmt_state_rel_def] >>
-      drule stateRelProjTheory.state_rel_immutables_rel >>
-      simp[immutables_rel_def] >> strip_tac >>
-      rename1 `a = n2w (off + k)` >>
-      rename1 `sub_layout itv iv k _ _` >>
-      `off + type_memory_size itv <= LENGTH s.vs_data_section` by
-        (first_x_assum (drule_all_then strip_assume_tac) >> simp[]) >>
-      gnvs[sub_layout_def, type_memory_size_def] >>
-      `off + k < dimword (:256)` by decide_tac >>
-      simp[w2n_n2w] >> decide_tac) >>
-  conj_tac
-  >- (irule bodyPtrBopInMemoryContentsTheory.dynarray_memory_header_clean >>
-      qexistsl_tac [`pc`, `s.vs_memory`, `pet`, `ds`] >> simp[]) >>
-  `w2n a + 32 <= lo` by fs[type_memory_size_def] >>
-  `lo <> 0` by decide_tac >>
-  `immutable_base_zero c s` by fs[Once stmt_state_rel_def] >>
-  qhdtm_x_assum `ghost_inv_at` (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-  fs[immutable_base_zero_def] >>
-  Cases >> simp[op_taint_def, op_prov_def]
-QED
-*)
 Theorem for_nonslot_array_length_observation:
   expr_body_pre_mods mods c cx env e es0 /\
   expr_type e = ArrayT ty bd /\
@@ -668,7 +554,107 @@ Theorem for_nonslot_array_length_observation:
           eval_operand region s = SOME 0w /\ op_taint tn region = {} /\
           op_prov G region = NONE))
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  drule_all for_array_copy_read >> disch_then
+    (CONJUNCTS_THEN2 SUBST_ALL_TAC
+      (qx_choose_then `av` (qx_choose_then `xs` strip_assume_tac))) >>
+  `type_widens_to env.type_defs (post_value_type c e) (ArrayT ty bd)` by
+    (drule linked_post_value_type_widens >> simp[]) >>
+  `?pty pbd. post_value_type c e = ArrayT pty pbd /\
+     (case bd of Fixed n => pbd = Fixed n | Dynamic n => ?m. pbd = Dynamic m /\ m <= n)` by
+    (qpat_x_assum `type_widens_to _ _ _` mp_tac >> simp[type_widens_to_def] >>
+     disch_then strip_assume_tac
+     >- (qexistsl_tac [`ty`, `bd`] >> Cases_on `bd` >> simp[]) >>
+     Cases_on `post_value_type c e` >> fs[arg_type_fits_def] >>
+     rename1 `arg_type_fits (ArrayT pty pbd) (ArrayT ty bd)` >>
+     Cases_on `pbd` >> Cases_on `bd` >> gvs[arg_type_fits_def] >>
+     metis_tac[]) >>
+  drule linkedExprResultTypingTheory.linked_expr_post_type_evaluates >> strip_tac >>
+  `?pet. evaluate_type (get_tenv cx) (post_value_type c e) = SOME (ArrayTV pet pbd)` by
+    (qpat_x_assum `evaluate_type _ (post_value_type c e) = SOME _` mp_tac >>
+     simp[] >> metis_tac[evaluate_type_ArrayT_cases]) >>
+  qhdtm_assum `vv_post`
+    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `?a. eval_operand addr s = SOME a /\
+       (loc = LocMemory ==>
+         val_in_memory (ArrayTV pet pbd) (ArrayV av) (w2n a) s.vs_memory /\
+         op_taint tn addr = {} /\ ptr_mem_ok cx (post_value_type c e) (ArrayV av) addr G tn s) /\
+       (loc = LocCode ==>
+         vv_location vv = SOME LocCode /\
+         immutable_holds c cx (post_value_type c e) rv a ee s /\
+         op_taint tn addr = {} /\ op_prov G addr = NONE)` by
+    (Cases_on `vv` >> gvs[vv_holds_def, vv_operand_def, vv_location_def,
+      ptr_vv_ok_def, ptr_val_ok_def, expr_val_rel_def, is_word_type_def,
+      is_bytestring_type_def] >>
+     rename1 `case p.ptr_location of _ => _` >>
+     Cases_on `p.ptr_location` >> gvs[]) >>
+  `loc = LocMemory ==> val_wf (ArrayTV pet pbd) (ArrayV av) /\
+    (!i. w2n a <= i /\ i < w2n a + val_footprint (ArrayTV pet pbd) (ArrayV av) ==>
+         i < s.vs_alloca_next)` by
+    (strip_tac >>
+     `!t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory` by
+       (Cases_on `vv` >> gvs[vv_location_def]) >>
+     `~is_word_type (post_value_type c e)` by simp[is_word_type_def] >>
+     `eval_operand (vv_operand vv) s = SOME a` by
+       (qpat_assum `addr = vv_operand vv` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+     drule_all bodyPtrIfExpAllocSourceTheory.vv_at_memory_footprint >> simp[]) >>
+  `loc = LocCode ==> value_has_type (ArrayTV pet pbd) (ArrayV av)` by
+    (strip_tac >>
+     `immutable_holds c cx (post_value_type c e) rv a ee s` by fs[] >>
+     qhdtm_x_assum `immutable_holds` (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
+     gvs[]) >>
+  `val_wf (ArrayTV pet pbd) (ArrayV av)` by
+    (qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac >>
+     fs[valueEncodingTypingTheory.value_has_type_val_wf]) >>
+  qpat_x_assum `loc = (case vv_location vv of NONE => LocMemory | SOME l => l)` kall_tac >>
+  conj_tac >- REFL_TAC >>
+  qexistsl_tac [`av`, `xs`, `pty`, `pbd`, `pet`, `a`] >> simp[] >>
+  namedCases_on `bd` ["cap", "cap"] >> gns[]
+  >- (Cases_on `av` >> gvs[val_wf_def, extract_elements_def, array_elements_def,
+                           array_length_def]) >>
+  qpat_x_assum `?m. pbd = Dynamic m /\ _`
+    (qx_choose_then `pc` (CONJUNCTS_THEN2 SUBST_ALL_TAC assume_tac)) >>
+  namedCases_on `av` ["ds", "ks", "ts"] >> gnvs[val_wf_def, extract_elements_def,
+    array_elements_def, array_length_def] >>
+  qpat_x_assum `loc = LocMemory \/ loc = LocCode` strip_assume_tac >> gvs[]
+  >- (conj_tac
+      >- fs[valueEncodingPropsTheory.val_in_memory_dynarray,
+            valueEncodingPropsTheory.mem_word_at_eq_mload] >>
+      qhdtm_x_assum `ptr_mem_ok` (mp_tac o REWRITE_RULE [ptr_mem_ok_def]) >>
+      disch_then (qspecl_then [`ArrayTV pet (Dynamic pc)`, `a`] mp_tac) >>
+      simp[val_footprint_def, type_memory_size_def, exprSimPropsTheory.val_store_size_def] >>
+      strip_tac >>
+      conj_tac
+      >- (qexists_tac `x` >> fs[ptr_covers_def, eval_operand_def]) >>
+      conj_tac
+      >- (irule bodyPtrBopInMemoryContentsTheory.dynarray_memory_header_clean >>
+           qexistsl_tac [`pc`, `s.vs_memory`, `pet`, `ds`] >> simp[]) >>
+      qpat_x_assum `!i. w2n a <= i /\ _ ==> i < s.vs_alloca_next`
+        (qspec_then `w2n a + 31` mp_tac) >>
+      simp[val_footprint_def, type_memory_size_def]) >>
+  `immutable_holds c cx (ArrayT pty (Dynamic pc)) (Value (ArrayV (DynArrayV ds))) a ee s` by
+    (drule_all reasonEndpointResourcesPtrTheory.immutable_holds_read_value >> simp[]) >>
+  conj_tac
+  >- (`evaluate_type (get_tenv cx) pty = SOME pet` by
+        (qpat_assum `evaluate_type _ (ArrayT pty (Dynamic pc)) = _`
+           (mp_then Any mp_tac evaluate_type_ArrayT_cases) >> simp[]) >>
+      drule_all exprSimBopRestWordLoadsTheory.rest_word_array_immutable_header >>
+      Cases_on `c.ce_is_ctor` >> simp[array_length_def]) >>
+  reverse (Cases_on `c.ce_is_ctor`) >> gvs[]
+  >- (drule_all exprSimBopRestWordLoadSafetyTheory.rest_word_immutable_region_bound >>
+      strip_tac >>
+      drule_all exprSimCopyTheory.immutable_holds_bounds >> strip_tac >>
+      qpat_x_assum `_ <= if c.ce_is_ctor then _ else _` mp_tac >>
+      fs[type_memory_size_def] >> decide_tac) >>
+  conj_tac
+  >- (irule bodyPtrBopInMemoryContentsTheory.dynarray_memory_header_clean >>
+      qexistsl_tac [`pc`, `s.vs_memory`, `pet`, `ds`] >> simp[]) >>
+  `w2n a + 32 <= lo` by fs[type_memory_size_def] >>
+  `lo <> 0` by decide_tac >>
+  drule stateRelProjTheory.stmt_state_rel_immutable_base_zero >> strip_tac >>
+  qhdtm_x_assum `ghost_inv_at` (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+  fs[immutable_base_zero_def] >>
+  Cases >> simp[op_taint_def, op_prov_def]
 QED
 
 (* Actual non-slot length slice.  The header observation is an input here;

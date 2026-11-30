@@ -11,22 +11,26 @@ Ancestors
   gasOutcomeFull gasExemptCert exprSimDefs vyperState stmtSimProps
   vyperTypeInvariants exprLowering compileEnv vyperEvalExprPreservesScopesDom
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  exprBodyPreTypingProps logArgumentTypeEval constSubstCorrect
 Libs pairLib
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem raw_log_topics_operands_shape[local]:
+  expr_body_pre_mods mods cenv cx env
+    (Call ann RawLog [Builtin a (MakeArray elem bd) topics; data] dflt) es /\
+  EVERY (\e. MEM e topics) suffix /\
+  compile_multi_exprs compile_expr cenv suffix sa = (ops,sm) ==>
+  EVERY (\op. (!x. op = Var x ==> not_fresh_at sm x) /\
+               (!l. op <> Label l)) ops
 Proof
   strip_tac >>
+  drule expr_body_pre_mods_runtime_typing >> strip_tac >>
   `EVERY (well_typed_expr env) topics /\
    EVERY (\e. is_word_type (expr_type e)) topics` by
-    (qpat_x_assum `expr_body_pre _ _ _ _ _` mp_tac >>
-     simp[expr_body_pre_def, Once well_typed_expr_def] >> strip_tac >>
+    (qpat_x_assum `well_typed_expr env (Call _ RawLog _ _)` mp_tac >>
+     simp[Once well_typed_expr_def] >> strip_tac >>
      gvs[well_typed_expr_def, expr_type_def] >>
-     Cases_on `elem` >>
-     gvs[well_typed_builtin_app_def] >>
-     (conj_tac
-      >- (qpat_x_assum `well_typed_exprs env topics` mp_tac >>
-          qid_spec_tac `topics` >> Induct >> simp[well_typed_expr_def])) >>
+     Cases_on `elem` >> gvs[well_typed_builtin_app_def] >>
+     simp[GSYM frame_well_typed_exprs_every, SimpLHS] >>
      fs[EVERY_MAP, EVERY_MEM] >> rpt strip_tac >>
      `expr_type e = BaseT (BytesT (Fixed 32))` by
        (irule arg_type_fits_prim_word >>
@@ -34,13 +38,8 @@ Proof
      simp[is_word_type_def]) >>
   `!id t. FLOOKUP env.var_types id = SOME t ==>
      well_formed_type env.type_defs t` by
-    (fs[expr_body_pre_def, expr_sim_inv_def, well_formed_type_def] >>
-     `env.type_defs = get_tenv cx` by
-       gvs[env_consistent_def, env_context_consistent_def] >>
-     rpt strip_tac >>
-     fs[env_consistent_def, env_scopes_consistent_def] >>
-     Cases_on `lookup_scopes id es.scopes` >> gvs[] >>
-     metis_tac[optionTheory.IS_SOME_DEF]) >>
+    (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+     metis_tac[consistent_variable_type_well_formed]) >>
   qpat_x_assum `compile_multi_exprs _ _ _ _ = _` mp_tac >>
   qpat_x_assum `EVERY (\e. MEM e topics) suffix` mp_tac >>
   map_every qid_spec_tac [`sm`,`ops`,`sa`,`suffix`] >>
@@ -57,17 +56,6 @@ Proof
   conj_tac >- (rpt strip_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
               qexists_tac `cs'` >> metis_tac[]) >>
   metis_tac[]
-QED
-*)
-Theorem raw_log_topics_operands_shape[local]:
-  expr_body_pre_mods mods cenv cx env
-    (Call ann RawLog [Builtin a (MakeArray elem bd) topics; data] dflt) es /\
-  EVERY (\e. MEM e topics) suffix /\
-  compile_multi_exprs compile_expr cenv suffix sa = (ops,sm) ==>
-  EVERY (\op. (!x. op = Var x ==> not_fresh_at sm x) /\
-               (!l. op <> Label l)) ops
-Proof
-  cheat
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body

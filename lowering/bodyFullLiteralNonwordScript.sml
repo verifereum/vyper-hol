@@ -10,6 +10,7 @@ Ancestors
   vyperValueOperation valueEncoding gasShadowCompileStmtHelpers gasShadowState gasContext exprSimDefs
   exprSimPtrLiteralBuffer exprSimLiteralBuffer bodyPtrMakeArrayAllocBuffer
   exprSimPtrLiteralPayload venomInst venomExecSemantics exprSimMemDefs ptrDiscipline
+  gasOutcomeInitialDomainMods[qualified] exprBodyPreProps
 
 Theorem literal_bytelike_full_static_frame:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
@@ -45,24 +46,6 @@ Proof
   simp[Once venom_state_component_equality] >> strip_tac >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> rw[expr_vv_sim_full_def] >>
-  qpat_x_assum `!sa vv sb. _` drule >> strip_tac >> gvs[] >>
-  irule gas_outcome_full_initial_domain >>
-  simp[storage_trace_frame_def] >> strip_tac >>
-  `!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es s0 /\
-    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0` by metis_tac[] >>
-  drule_all (SPEC_ALL (SRULE [Once arithmeticTheory.ADD_COMM] literal_bytelike_full_run)) >>
-  disch_then (qspec_then `PG` strip_assume_tac) >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
-  qexistsl_tac [`G'`, `es`, `INL (Value v)`,
-    `t with vs_inst_idx := LENGTH sb.cs_current_insts`, `tn'`] >>
-  simp[] >> gen_tac >> strip_tac >> suspend "posts"
-QED
-*)
 Theorem literal_buffer_full_vv:
   post_value_type cenv (Literal ann l) = ann /\ ~is_word_type ann /\
   (!sa vv sb. compile_expr cenv ty (Literal ann l) sa = (vv,sb) ==>
@@ -82,10 +65,20 @@ Theorem literal_buffer_full_vv:
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
-  cheat
+  strip_tac >> rw[expr_vv_sim_full_def] >>
+  qpat_x_assum `!sa vv sb. _` drule >> strip_tac >> gvs[] >>
+  irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
+  simp[storage_trace_frame_def] >> strip_tac >>
+  `!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0` by metis_tac[] >>
+  drule_all (SPEC_ALL (SRULE [Once arithmeticTheory.ADD_COMM] literal_bytelike_full_run)) >>
+  disch_then (qspec_then `PG` strip_assume_tac) >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G'`, `es`, `INL (Value v)`,
+    `t with vs_inst_idx := LENGTH sb.cs_current_insts`, `tn'`] >>
+  simp[] >> gen_tac >> strip_tac >> suspend "posts"
 QED
-
-(* SCRATCH MEASUREMENT: original continuation.
 Resume literal_buffer_full_vv[posts]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _ /\ _`
     (qspec_then `H` (fn th => mp_tac th >> impl_tac >- simp[] >> strip_tac)) >>
@@ -157,11 +150,8 @@ Resume literal_buffer_full_vv[posts]:
   irule exprPtrCleanBufferPostTheory.clean_window_memory_agree >>
   goal_assum (drule_at Any) >> simp[] >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise literal_buffer_full_vv
-*)
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.
@@ -244,24 +234,27 @@ QED
 Finalise literal_nonword_vv_full
 *)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_sim_pre cenv cx env (Literal ann l) es` by
-    gvs[expr_sim_pre_def, expr_body_pre_def, int_calls_expr_def] >>
-  drule_all literal_nonword_classify >> strip_tac >> gvs[] >>
-  simp[compile_expr_def, compile_literal_vv_def, comp_bind_def,
-       comp_return_def, is_word_type_def, base_ptr_def, expr_type_def] >>
-  pairarg_tac >> simp[base_ptr_def]
-QED
-*)
 Theorem literal_nonword_memory_compile[local]:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
   ?p sb. compile_expr cenv ty (Literal ann l) sa = (LocatedValue ann p,sb) /\
     p.ptr_location = LocMemory
 Proof
-  cheat
+  strip_tac >> dxrule expr_body_pre_mods_well_typed >>
+  simp[well_typed_expr_def] >> strip_tac >>
+  Cases_on `l` >> gvs[well_typed_literal_def, is_word_type_def] >>
+  Cases_on `ann` >> gvs[well_typed_literal_def, is_word_type_def] >>
+  rename1 `BaseT bt` >> Cases_on `bt` >>
+  gvs[well_typed_literal_def, is_word_type_def]
+  >~ [`StringL _`] >-
+    (simp[compile_expr_def, compile_literal_vv_def, comp_bind_def,
+          comp_return_def, expr_type_def] >>
+     pairarg_tac >> simp[base_ptr_def]) >>
+  rename1 `BytesT bd` >> Cases_on `bd` >>
+  gvs[well_typed_literal_def, is_word_type_def, well_formed_type_def,
+      vyperValueTheory.evaluate_type_def] >>
+  simp[compile_expr_def, compile_literal_vv_def, comp_bind_def,
+       comp_return_def, expr_type_def] >>
+  pairarg_tac >> simp[base_ptr_def]
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body

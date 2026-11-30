@@ -137,8 +137,11 @@ Proof
   Cases_on `e` >> simp[oneline named_const_operand_def, post_value_type_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem named_const_vv_full[local]:
+  well_typed_expr env (Builtin ann NamedConst [e]) /\
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
+  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Builtin ann NamedConst [e]) es
 Proof
   strip_tac >>
   drule_then assume_tac lowered_value_type_named_const >>
@@ -177,10 +180,11 @@ Proof
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`raw`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  irule gas_outcome_full_post_mono >> goal_assum (drule_at Any) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >>
   simp[expr_type_def] >>
   rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
   Cases_on `is_word_type (expr_type e)` >> fs[] >>
   Cases_on `raw` >> gvs[vv_location_def, vv_operand_def, mk_ptr_def] >>
   gvs[vv_post_def, vv_holds_def, vv_at_def, vv_place_ptr_def, vv_storage_live_def,
@@ -189,15 +193,6 @@ Proof
   qpat_assum `!aid off sz. _ ==> mem_bytes_at _ _ _ = _`
     (qspecl_then [`aid`,`off`,`sz`] irule) >>
   rpt conj_tac >>> NTH_GOAL (metis_tac[]) 2 >>> NTH_GOAL (metis_tac[]) 3 >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem named_const_vv_full[local]:
-  well_typed_expr env (Builtin ann NamedConst [e]) /\
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
-  expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Builtin ann NamedConst [e]) es
-Proof
-  cheat
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body

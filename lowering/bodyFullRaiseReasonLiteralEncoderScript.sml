@@ -28,53 +28,6 @@ Proof
   rpt strip_tac >> gvs[is_word_type_def] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule reason_literal_encoder_memory_layout >>
-  disch_then (qx_choose_then `sb` strip_assume_tac) >>
-  `cs_extends sm sb /\ cs_extends sb sf` by
-    simp[cs_extends_def, IS_PREFIX_APPEND] >>
-  `fn_has_code sm sb func /\ fn_has_code sb sf func` by
-    metis_tac[fn_has_code_split] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> _`
-    (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
-  impl_tac >- fs[storage_trace_domain_def] >> strip_tac >>
-  `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s` by
-    fs[expr_post_def] >>
-  `alloca_room ctx func s /\ alloca_next_valid s` by
-    (qpat_assum `stmt_state_rel _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[stmt_state_rel_def, alloca_inv_def] >> metis_tac[]) >>
-  `allocas_from lo s /\ lo <= s.vs_alloca_next` by
-    fs[ghost_inv_at_def] >>
-  `sb.cs_current_bb = sm.cs_current_bb /\
-   sb.cs_current_insts = sm.cs_current_insts ++ reason_head sm.cs_next_id sm.cs_next_var M` by
-    simp[reason_head_def, revert_reason_prefix_def] >>
-  drule_all fn_has_code_code >> strip_tac >>
-  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (64+M))]
-      ["%" ++ toString sm.cs_next_var]) (fn_insts func) /\
-   MEM (mk_inst (sm.cs_next_id+3) ALLOCA [Lit (n2w M)]
-      ["%" ++ toString (sm.cs_next_var+2)]) (fn_insts func)` by
-    (conj_tac >> first_x_assum irule >> simp[reason_head_def]) >>
-  `M < dimword(:256)` by decide_tac >>
-  `(!x. FLOOKUP s.vs_allocas sm.cs_next_id = SOME x ==> SND x = 64+M) /\
-   (!x. FLOOKUP s.vs_allocas (sm.cs_next_id+3) = SOME x ==> SND x = M)` by
-    (drule_all (Q.INST [`id` |-> `sm.cs_next_id`, `n` |-> `64+M`]
-       stmt_state_rel_alloca_bounds) >> strip_tac >>
-     drule_all (Q.INST [`id` |-> `sm.cs_next_id+3`, `n` |-> `M`]
-       stmt_state_rel_alloca_bounds) >> strip_tac >>
-     conj_tac >> gen_tac >> PairCases_on `x` >> simp[NoAsms] >>
-     strip_tac >> metis_tac[ADD_COMM]) >>
-  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-   isPREFIX (reason_head sm.cs_next_id sm.cs_next_var M)
-     (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
-  drule_all reason_head_origin_ptr_path >>
-  disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
-    (qx_choosel_then [`th`,`Gh`,`thn`,`B`,`TP`] strip_assume_tac)) >>
-  suspend "resources"
-QED
-*)
 Theorem reason_literal_encoder_origin_ptr:
   compile_bytelike_literal (MAP (n2w o ORD) str) ml sa = (buf,sm) /\
   compile_revert_with_reason cenv
@@ -105,10 +58,50 @@ Theorem reason_literal_encoder_origin_ptr:
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
-  cheat
+  strip_tac >>
+  drule reason_literal_encoder_memory_layout >>
+  disch_then (qx_choose_then `sb` strip_assume_tac) >>
+  `cs_extends sm sb /\ cs_extends sb sf` by
+    simp[cs_extends_def, IS_PREFIX_APPEND] >>
+  `fn_has_code sm sb func /\ fn_has_code sb sf func` by
+    metis_tac[fn_has_code_split] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+    (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
+  impl_tac >- fs[storage_trace_domain_def] >> strip_tac >>
+  `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s` by
+    fs[expr_post_def] >>
+  drule stateRelProjTheory.stmt_state_rel_alloca_room >> strip_tac >>
+  drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> strip_tac >>
+  `alloca_next_valid s` by fs[alloca_inv_def] >>
+  `allocas_from lo s /\ lo <= s.vs_alloca_next` by
+    fs[ghost_inv_at_def] >>
+  `sb.cs_current_bb = sm.cs_current_bb /\
+   sb.cs_current_insts = sm.cs_current_insts ++ reason_head sm.cs_next_id sm.cs_next_var M` by
+    simp[reason_head_def, revert_reason_prefix_def] >>
+  drule_all fn_has_code_code >> strip_tac >>
+  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (64+M))]
+      ["%" ++ toString sm.cs_next_var]) (fn_insts func) /\
+   MEM (mk_inst (sm.cs_next_id+3) ALLOCA [Lit (n2w M)]
+      ["%" ++ toString (sm.cs_next_var+2)]) (fn_insts func)` by
+    (conj_tac >> first_x_assum irule >> simp[reason_head_def]) >>
+  `M < dimword(:256)` by decide_tac >>
+  `(!x. FLOOKUP s.vs_allocas sm.cs_next_id = SOME x ==> SND x = 64+M) /\
+   (!x. FLOOKUP s.vs_allocas (sm.cs_next_id+3) = SOME x ==> SND x = M)` by
+    (drule_all (Q.INST [`id` |-> `sm.cs_next_id`, `n` |-> `64+M`]
+       stmt_state_rel_alloca_bounds) >> strip_tac >>
+     drule_all (Q.INST [`id` |-> `sm.cs_next_id+3`, `n` |-> `M`]
+       stmt_state_rel_alloca_bounds) >> strip_tac >>
+     conj_tac >> gen_tac >> PairCases_on `x` >> simp[NoAsms] >>
+     strip_tac >> metis_tac[ADD_COMM]) >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+   isPREFIX (reason_head sm.cs_next_id sm.cs_next_var M)
+     (DROP s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
+  drule_all reason_head_origin_ptr_path >>
+  disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
+    (qx_choosel_then [`th`,`Gh`,`thn`,`B`,`TP`] strip_assume_tac)) >>
+  suspend "resources"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume reason_literal_encoder_origin_ptr[resources]:
   `vv_post (storage_trace_horizon es.storage_trace) ctx func cenv cx
     (Literal (BaseT (StringT ml)) (StringL str)) es sa sm s0 es
@@ -116,14 +109,12 @@ Resume reason_literal_encoder_origin_ptr[resources]:
     (irule reason_literal_annotated_vv_post >> simp[]) >>
   `evaluate_type (get_tenv cx) (BaseT (StringT ml)) = SOME (BaseTV (StringT ml)) /\
    value_has_type (BaseTV (StringT ml)) (StringV str)` by
-    (drule expr_body_pre_runtime_typed >>
-     simp[evaluate_def, vyperValueOperationTheory.evaluate_literal_def, return_def, read_result_def,
-       vyperASTTheory.expr_type_def] >>
-     strip_tac >> gvs[evaluate_type_def, AllCaseEqs()]) >>
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[Once well_typed_expr_def, well_typed_literal_def,
+          well_formed_type_def, evaluate_type_def, value_has_type_def]) >>
   `val_wf (BaseTV (StringT ml)) (StringV str)` by
     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `alloca_inv s /\ alloca_inv th` by
-    metis_tac[stmt_state_rel_def, run_inst_seq_alloca_inv] >>
+  `alloca_inv th` by metis_tac[run_inst_seq_alloca_inv] >>
   `!k. k < 3 ==> not_local_ptr cenv es.scopes
     (STRING #"%" (toString (sm.cs_next_var+k)))` by
     (rpt strip_tac >> irule local_ptrs_reserved_fresh >> qexists_tac `sm` >> simp[]) >>
@@ -149,9 +140,7 @@ Resume reason_literal_encoder_origin_ptr[resources]:
      >- (once_rewrite_tac[ADD_COMM] >> simp[]) >> gvs[ADD_COMM]) >>
   suspend "pointer"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume reason_literal_encoder_origin_ptr[pointer]:
   `ptr_vv_ok cx (BaseT (StringT ml)) (Value (StringV str))
     (LocatedValue (BaseT (StringT ml)) (mk_ptr (Var p) LocMemory)) es Gh thn th` by
@@ -164,9 +153,7 @@ Resume reason_literal_encoder_origin_ptr[pointer]:
        is_word_type_def, ADD_COMM]) >>
   suspend "tail"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume reason_literal_encoder_origin_ptr[tail]:
   `LENGTH str <= ml` by fs[value_has_type_def] >>
   `evaluate_type (get_tenv cx) (BaseT (StringT (LENGTH str))) =
@@ -209,9 +196,7 @@ Resume reason_literal_encoder_origin_ptr[tail]:
     simp[NoAsms, ADD_COMM]) >> strip_tac >>
   suspend "apply_tail"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume reason_literal_encoder_origin_ptr[apply_tail]:
   qmatch_asmsub_abbrev_tac `OK sh` >>
   `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es sh` by
@@ -250,8 +235,5 @@ Resume reason_literal_encoder_origin_ptr[apply_tail]:
   qexistsl_tac [`Gh`,`sh`,`thn`] >> conj_tac >- metis_tac[] >>
   metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise reason_literal_encoder_origin_ptr
-*)

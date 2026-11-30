@@ -60,18 +60,6 @@ Proof
   simp[contextCodegenRelTheory.enters_block_def] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
- rpt gen_tac >> strip_tac >>
- drule intCallFrameTheory.invoke_return_frame >> strip_tac >>
- conj_tac >- suspend "storage" >>
- conj_tac >- suspend "vars" >>
- conj_tac >- suspend "allocas" >>
- conj_tac >- suspend "bytes" >>
- suspend "locals"
-QED
-*)
 Theorem intcall_return_caller_frame[local]:
  !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv name es sa sm vv s0 es0 DF lo d H G0 tn0
   mut nr args ret ss rr prev penv rtv es1 t G tn rc rb v ee Gc tc ir cs
@@ -99,52 +87,68 @@ Theorem intcall_return_caller_frame[local]:
    mem_bytes_at b sz returned.vs_memory = mem_bytes_at b sz s0.vs_memory) /\
  locals_kept cenv es0 (out with scopes := prev) s0 returned
 Proof
-  cheat
+ rpt gen_tac >> strip_tac >>
+ drule intCallFrameTheory.invoke_return_frame >> strip_tac >>
+ `stmt_state_rel H ctx func cenv cx (es1 with scopes := prev) t` by
+   fs[intcall_entry_full_mods_def] >>
+ drule stmt_state_rel_local_ptrs_alloca >> simp[] >> strip_tac >>
+ `expr_sim_inv_mods mods cenv cx tenv (es1 with scopes := prev)` by
+   fs[intcall_entry_full_mods_def] >>
+ `immutable_decl_sep_mods cenv cx prev t.vs_vars t.vs_allocas t.vs_alloca_next` by
+   (simp[bodyInvSplitTheory.immutable_decl_sep_mods_def] >> rpt strip_tac >>
+    rename1 `ALOOKUP cenv.ce_modules owner = SOME owner_tops` >>
+    `immutable_alloca_sep func (cenv with ce_module := owner) cx
+       (es1 with scopes := prev) t` by
+      (irule placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source >>
+       simp[] >> metis_tac[]) >>
+    fs[immutable_alloca_sep_def]) >>
+ `!b sz. (cenv.ce_is_ctor ==> imm_len_mods mods <= b) /\
+          b + sz <= t.vs_alloca_next /\
+          (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
+                         sa.cs_next_id <= aid /\ aid < sm.cs_next_id ==>
+                         regions_disjoint b sz off asz) ==>
+          mem_bytes_at b sz cs.vs_memory = mem_bytes_at b sz t.vs_memory` by
+   (qhdtm_assum `intcall_callee_exit_full_mods` mp_tac >>
+    simp_tac bool_ss [intcall_callee_exit_full_mods_def, intcall_callee_exit_mods_def,
+      exprSimDefsTheory.expr_exit_def] >> simp[] >> metis_tac[]) >>
+ conj_tac >- suspend "storage" >>
+ conj_tac >- suspend "vars" >>
+ conj_tac >- suspend "allocas" >>
+ conj_tac >- suspend "bytes" >>
+ suspend "locals"
 QED
-(* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[storage]:
- qhdtm_assum `intcall_callee_exit_full` mp_tac >>
- pure_rewrite_tac[intcall_callee_exit_full_def] >> strip_tac >>
- first_x_assum (qspecl_then [`v`,`ir`,`cs`] mp_tac) >>
- simp[] >> strip_tac >> gvs[] >>
- gvs[vyperStorageFootprintTheory.storage_well_formed_on_def,
-     vyperStorageBackendTheory.get_storage_def] >>
+ qhdtm_assum `intcall_callee_exit_full_mods` mp_tac >>
+ pure_rewrite_tac[intcall_callee_exit_full_mods_def] >> strip_tac >>
+ qpat_x_assum `!v ir s. INL _ = INL v /\ IntRet _ _ = IntRet ir s ==> _`
+   (qspecl_then [`v`,`ir`,`cs`] mp_tac) >>
+ simp[] >> strip_tac >>
+ `storage_well_formed_on cx out (FST H)` by metis_tac[] >>
+ fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
+    vyperStorageBackendTheory.get_storage_def] >>
  rpt strip_tac >>
  qpat_x_assum `!b slot tv. MEM (b,slot,tv) _ ==> _`
    (qspecl_then [`b`,`slot`,`tv`] mp_tac) >>
  Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[vars]:
  qhdtm_assum `intcall_entry_full_mods` mp_tac >>
  pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[allocas]:
  qhdtm_assum `intcall_entry_full_mods` mp_tac >>
  pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[bytes]:
  rpt strip_tac >>
  Cases_on `sz = 0` >- simp[valueEncodingDefsTheory.mem_bytes_at_def] >>
- `stmt_state_rel H ctx func cenv cx (es1 with scopes := prev) t /\
-  expr_sim_inv cenv cx tenv (es1 with scopes := prev) /\
-  FLOOKUP t.vs_allocas aid = SOME (b,sz) /\
+ `FLOOKUP t.vs_allocas aid = SOME (b,sz) /\
   mem_bytes_at b sz t.vs_memory = mem_bytes_at b sz s0.vs_memory` by
    (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
     pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]) >>
- `alloca_inv t /\
-  immutable_decl_sep cenv cx prev t.vs_vars t.vs_allocas t.vs_alloca_next` by
-   (drule stmt_state_rel_local_ptrs_alloca >>
-    drule return_stmt_immutable_sep >>
-    simp[immutable_alloca_sep_def]) >>
- `cenv.ce_is_ctor ==> imm_len (cx_tops cx) <= b` by
+ `cenv.ce_is_ctor ==> imm_len_mods mods <= b` by
    (strip_tac >> `b <= b /\ b < b + sz` by simp[] >>
-    drule_all bodyFullIntCallReturnFrameTheory.intcall_alloca_immutable_prefix_disjoint_mods >> simp[]) >>
+    drule_all intcall_alloca_immutable_prefix_disjoint_mods >> simp[]) >>
  `b + sz <= t.vs_alloca_next` by
    metis_tac[allocaSiteResourceTheory.alloca_site_registered_below] >>
  `!id a len. FLOOKUP t.vs_allocas id = SOME (a,len) /\
@@ -156,34 +160,17 @@ Resume intcall_return_caller_frame[bytes]:
     pure_rewrite_tac[venomMemDefsTheory.alloca_inv_def,
       venomMemDefsTheory.allocas_non_overlapping_def] >> strip_tac >>
     simp[loweringStateRelDefsTheory.regions_disjoint_def] >> metis_tac[]) >>
- `mem_bytes_at b sz cs.vs_memory = mem_bytes_at b sz t.vs_memory` by
-   (qhdtm_assum `intcall_callee_exit_full` mp_tac >>
-    pure_rewrite_tac[intcall_callee_exit_full_def,intcall_callee_exit_def] >>
-    simp[exprSimDefsTheory.expr_exit_def] >> strip_tac >>
-    qpat_x_assum `!b sz. _ ==> mem_bytes_at b sz cs.vs_memory = _`
-      (qspecl_then [`b`,`sz`] mp_tac) >> simp[] >> metis_tac[]) >>
- simp[]
+ metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
 Resume intcall_return_caller_frame[locals]:
- `stmt_state_rel H ctx func cenv cx (es1 with scopes := prev) t /\
-  expr_sim_inv cenv cx tenv (es1 with scopes := prev) /\
-  locals_kept cenv es0 (es1 with scopes := prev) s0 t /\
+ `locals_kept cenv es0 (es1 with scopes := prev) s0 t /\
   (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-     lookup_var x t = SOME w)` by
-   (fs[intcall_entry_full_mods_def] >> metis_tac[]) >>
- `!x. not_fresh_at sa x ==> lookup_var x returned = lookup_var x t` by metis_tac[] >>
+     lookup_var x t = SOME w)` by fs[intcall_entry_full_mods_def] >>
  irule exprBopSimPropsTheory.locals_kept_trans >>
  qexistsl_tac [`es1 with scopes := prev`,`sa`,`t`] >> simp[] >>
  irule exprSimPropsTheory.locals_kept_regions_tail >>
  qexists_tac `t` >> simp[] >>
  rpt gen_tac >> strip_tac >>
- `local_ptrs_rel func cenv prev t /\
-  immutable_decl_sep cenv cx prev t.vs_vars t.vs_allocas t.vs_alloca_next` by
-   (drule stmt_state_rel_local_ptrs_alloca >>
-    drule return_stmt_immutable_sep >>
-    simp[immutable_alloca_sep_def]) >>
  `b + sz <= t.vs_alloca_next` by
    (qpat_assum `local_region cenv prev t n b sz` mp_tac >>
     pure_rewrite_tac[loweringStateRelDefsTheory.local_region_def] >>
@@ -194,23 +181,13 @@ Resume intcall_return_caller_frame[locals]:
     qpat_x_assum `!name entry p sz. _ ==> ?w. _` drule_all >>
     strip_tac >> gvs[]) >>
  Cases_on `sz = 0` >- simp[valueEncodingDefsTheory.mem_bytes_at_def] >>
- `cenv.ce_is_ctor ==> imm_len (cx_tops cx) <= b` by
-   (strip_tac >>
-    `b <= b /\ b < b + sz` by simp[] >>
-    drule_all bodyFullIntCallReturnFrameTheory.intcall_local_immutable_prefix_disjoint_mods >>
-    simp[]) >>
- `mem_bytes_at b sz cs.vs_memory = mem_bytes_at b sz t.vs_memory` by
-   (qhdtm_assum `intcall_callee_exit_full` mp_tac >>
-    pure_rewrite_tac[intcall_callee_exit_full_def,intcall_callee_exit_def] >>
-    simp[exprSimDefsTheory.expr_exit_def] >> strip_tac >>
-    first_x_assum irule >> simp[] >> rpt strip_tac >>
-    fs[intcall_entry_full_mods_def] >> metis_tac[]) >>
- simp[]
+ `cenv.ce_is_ctor ==> imm_len_mods mods <= b` by
+   (strip_tac >> `b <= b /\ b < b + sz` by simp[] >>
+    drule_all intcall_local_immutable_prefix_disjoint_mods >> simp[]) >>
+ first_x_assum irule >> simp[] >> rpt strip_tac >>
+ fs[intcall_entry_full_mods_def] >> metis_tac[]
 QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise intcall_return_caller_frame
-*)
+Finalise intcall_return_caller_frame[local]
 
 Theorem intcall_return_register_frame_certificate:
  !mods exps caller_src caller_tops src callee_tops ctx func cenv cx tenv ty ann name es dflt es0 sa sm vv s0

@@ -1,7 +1,8 @@
 (* Calling convention and typed value facts for the selected return. *)
 Theory bodyFullIntCallReturnValue
 Ancestors context[qualified,ignore_grammar]
-  bodyFullIntCallDefs bodyFullIntCallReturnMetadata
+  bodyFullIntCallDefs bodyFullIntCallReturnMetadata bodyIntCallRegisterCount
+  bodyFullIntCallReturnLayout
   fragGasOriginPtrInvoke intCallResultFull
   vyperInterpreter vyperState vyperAST vyperTyping bodyFullIntCallReturnTyping
   valueEncodingProofs valueCopyBytes exprLoweringProps
@@ -201,35 +202,6 @@ QED
 
 
 (* Typed interpretation of the words in the selected return buffer. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
- rpt gen_tac >> strip_tac >> rename1 `0 < nret` >>
- drule_all intcall_return_type_facts >> strip_tac >>
- `?dflts. lookup_callable_function cx.in_deploy name callee_tops =
-    SOME (mut,nr,args,dflts,ret,ss)` by
-   (qhdtm_assum `intcall_entry_full_mods` mp_tac >>
-    pure_rewrite_tac[intcall_entry_full_mods_def] >> metis_tac[]) >>
- drule_all callable_func_info_in_env >> strip_tac >>
- `returns_stack_count
-   (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret =
-   nret` by
-   (qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _`
-      (mp_tac o Q.AP_TERM `FST`) >>
-    qpat_assum `cenv.ce_func_info _ = (nret,rbs,pvs)` mp_tac >>
-    simp[compileEnvTheory.compute_func_info_def]) >>
- `0 < returns_stack_count
-    (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret` by simp[] >>
- `~is_bytestring_type ret` by suspend "not_bytes" >>
- `type_memory_size rtv = 32 * nret` by
-   (`expr_sim_inv cenv cx tenv es0` by metis_tac[expr_body_pre_static_facts] >>
-    `type_memory_bytes cenv ret = type_memory_size rtv` by
-      metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size] >>
-    drule_all returns_stack_extent >> pure_asm_rewrite_tac[] >>
-    disch_then (ACCEPT_TAC o SYM)) >>
- simp[] >> suspend "post_type"
-QED
-*)
 Theorem intcall_return_register_type_facts:
  !caller_src caller_tops src callee_tops ctx func cenv cx tenv ann name es dflt es0 sa sm vv s0
   DF lo d H G0 tn0 mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs v.
@@ -250,34 +222,36 @@ Theorem intcall_return_register_type_facts:
    (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret /\
  cenv.ce_struct_fields = make_struct_fields_map_mods mods
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rename1 `0 < nret` >>
+  drule_all intcall_return_type_facts >> strip_tac >>
+  `returns_stack_count
+     (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret = nret` by
+    (drule_all intcall_register_count_mods >>
+     qpat_assum `cenv.ce_func_return_type _ = ret` (fn th => simp[NoAsms, th])) >>
+  `0 < returns_stack_count
+     (\n. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields n)) ret` by simp[] >>
+  `~is_bytestring_type ret` by
+    (Cases_on `ret` >>
+     gvs[compileEnvTheory.is_bytestring_type_def,
+         compileEnvTheory.returns_stack_count_def] >>
+     Cases_on `b` >> gvs[compileEnvTheory.returns_stack_count_def,
+                         compileEnvTheory.is_bytestring_type_def,
+                         compileEnvTheory.is_word_type_def] >>
+     rename1 `BytesT bd` >> Cases_on `bd` >>
+     gvs[compileEnvTheory.returns_stack_count_def,
+         compileEnvTheory.is_bytestring_type_def, compileEnvTheory.is_word_type_def]) >>
+  `type_memory_size rtv = 32 * nret` by
+    (`type_memory_bytes cenv ret = type_memory_size rtv` by
+       (drule_all expr_body_pre_mods_memory_bytes >> simp[]) >>
+     drule expr_body_pre_mods_inv >> strip_tac >>
+     drule_all returns_stack_extent >> simp[]) >>
+  `~is_bytestring_type ann` by
+    metis_tac[vyperTypeSystemTheory.type_widens_to_def,
+              compileEnvTheory.arg_type_fits_bytestring_source] >>
+  Cases_on `is_word_type ann`
+  >- (drule_all compileEnvTheory.type_widens_to_word >> strip_tac >> gvs[]) >>
+  gvs[exprLoweringTheory.lowered_value_type_def]
 QED
-(* SCRATCH MEASUREMENT: original continuation.
-Resume intcall_return_register_type_facts[not_bytes]:
- Cases_on `ret` >>
- gvs[compileEnvTheory.is_bytestring_type_def,
-     compileEnvTheory.returns_stack_count_def] >>
- Cases_on `b` >> gvs[compileEnvTheory.returns_stack_count_def,
-                            compileEnvTheory.is_bytestring_type_def,
-                            compileEnvTheory.is_word_type_def] >>
- rename1 `BytesT bd` >> Cases_on `bd` >>
- gvs[compileEnvTheory.returns_stack_count_def,
-     compileEnvTheory.is_bytestring_type_def, compileEnvTheory.is_word_type_def]
-QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
-Resume intcall_return_register_type_facts[post_type]:
- `~is_bytestring_type ann` by
-   metis_tac[vyperTypeSystemTheory.type_widens_to_def,
-             compileEnvTheory.arg_type_fits_bytestring_source] >>
- Cases_on `is_word_type ann`
- >- (drule_all compileEnvTheory.type_widens_to_word >> strip_tac >> gvs[]) >>
- gvs[exprLoweringTheory.lowered_value_type_def]
-QED
-*)
-(* SCRATCH MEASUREMENT: original continuation.
-Finalise intcall_return_register_type_facts
-*)
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
    definitions. Temporarily admit it to test its downstream consumers.

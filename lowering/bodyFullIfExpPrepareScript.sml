@@ -14,7 +14,7 @@ Ancestors
   exprSimMemDefs bodyPtrDefs loweringPosts exprLowering exprLoweringProps
   typedCopyDomain vyperTypeSystem vyperTypeInvariants compileEnv context vyperAST
   vyperInterpreter vyperState venomState
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] assignRelayoutLinkedTyping[qualified] forArrayIteratorSource[qualified] bodyFullBopRestWordSource[qualified]
 
 val _ = Parse.hide "body";
 
@@ -999,25 +999,13 @@ Finalise ifexp_arm_outcome_full_conditional[local]
 
 (* The ternary's root from the condition's value judgment and the arms'
    vv judgments.  Each arm is one of the three arm steps' kinds. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> Cases_on `post_value_type ce e = expr_type e`
-  >- gvs[] >>
-  `~is_bytestring_type (expr_type e)` by
-    metis_tac[post_value_type_bytestring] >>
-  `?ann fid args drv. e = Call ann (IntCall fid) args drv` by
-    metis_tac[post_value_type_not_int_call] >>
-  gvs[expr_type_def] >>
-  drule_all exprSimHypsTheory.ifexp_intcall_copy_source >> strip_tac >>
-  fs[type_widens_to_def] >> metis_tac[exprSimLayoutTransportTheory.compatible_word_type]
-QED
-*)
 Theorem ifexp_body_post_nonword[local]:
   expr_body_pre_mods mods ce cx env e es /\ ~is_word_type (expr_type e) ==>
   ~is_word_type (post_value_type ce e)
 Proof
-  cheat
+  strip_tac >> drule forArrayIteratorSourceTheory.linked_post_value_type_widens >>
+  simp[type_widens_to_def] >> strip_tac >>
+  metis_tac[exprSimLayoutTransportTheory.compatible_word_type]
 QED
 
 Theorem ifexp_body_punnable_refl[local]:
@@ -1050,45 +1038,6 @@ Proof
   disch_then (mp_tac o MATCH_MP exprSimPropsTheory.word_size_monotone) >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> conj_tac >- metis_tac[ifexp_body_post_nonword] >>
-  Cases_on `is_word_type (expr_type e)` >- simp[] >>
-  Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-  >- (Cases_on `is_bytestring_type (expr_type e)`
-      >- (gvs[expr_type_def] >>
-          drule exprSimHypsTheory.ifexp_body_pre_intcall_physical >> strip_tac >>
-          Cases_on `same_memory_layout ce (lowered_value_type ce (Call ann (IntCall fid) args drv)) ann` >>
-          simp[] >> Cases_on `ann` >>
-          gvs[is_bytestring_type_def, arg_type_fits_def] >>
-          Cases_on `lowered_value_type ce (Call (BaseT b) (IntCall fid) args drv)` >>
-          gvs[arg_type_fits_def, is_bytestring_type_def] >>
-          Cases_on `b` >> gvs[is_bytestring_type_def, arg_type_fits_def] >>
-          Cases_on `b'` >> gvs[is_bytestring_type_def, arg_type_fits_def] >>
-          rename1 `arg_type_fits (BaseT (BytesT src)) (BaseT (BytesT dst))` >>
-          Cases_on `src` >> Cases_on `dst` >>
-          gvs[is_bytestring_type_def, is_word_type_def, arg_type_fits_def]) >>
-      gvs[expr_type_def] >> drule_all exprSimHypsTheory.ifexp_intcall_copy_source >> simp[]) >>
-  `lowered_value_type ce e = expr_type e \/
-   is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
-   arg_type_fits (lowered_value_type ce e) (expr_type e)` by
-    (drule exprSimSourceTheory.expr_body_pre_var_types_well_formed >> disch_then assume_tac >>
-     mp_tac exprSimIfExpCompatTheory.ifexp_lowered_type_classify >>
-     disch_then (qspecl_then [`ce`, `e`, `env`] mp_tac) >>
-     gvs[exprSimHypsDefsTheory.expr_body_pre_def, exprSimHypsDefsTheory.expr_sim_inv_def,
-       vyperTypeInvariantsTheory.env_consistent_def,
-       vyperTypeInvariantsTheory.env_context_consistent_def] >>
-     disch_then irule >> first_assum ACCEPT_TAC) >>
-  `post_value_type ce e = expr_type e` by metis_tac[post_value_type_not_int_call] >>
-  drule exprSimHypsTheory.expr_body_pre_type_evaluates >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  Cases_on `same_memory_layout ce (lowered_value_type ce e) (expr_type e)`
-  >- (drule ifexp_body_pre_lowered_type_compatible >> simp[] >>
-      metis_tac[ifexp_body_bytestring_evaluates]) >>
-  gvs[] >> metis_tac[same_memory_layout_def, ifexp_body_punnable_refl]
-QED
-*)
 Theorem ifexp_body_arm_kind:
   expr_body_pre_mods mods ce cx env e es ==>
   (is_word_type (post_value_type ce e) ==> is_word_type (expr_type e)) /\
@@ -1104,24 +1053,46 @@ Theorem ifexp_body_arm_kind:
      type_widens_to (get_tenv cx) (lowered_value_type ce e) (expr_type e) /\
      (?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv))
 Proof
-  cheat
+  strip_tac >>
+  conj_tac
+  >- (drule forArrayIteratorSourceTheory.linked_post_value_type_widens >>
+      simp[type_widens_to_def] >>
+      metis_tac[exprSimLayoutTransportTheory.compatible_word_type]) >>
+  Cases_on `is_word_type (expr_type e)` >- simp[] >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+  `env.type_defs = get_tenv cx` by
+    metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
+  >- (pop_assum (qx_choosel_then [`ann`,`fid`,`args`,`drv`] SUBST_ALL_TAC) >>
+      PairCases_on `fid` >>
+      qpat_assum `well_typed_expr _ _` mp_tac >>
+      simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
+      rename1 `FLOOKUP env.fn_sigs _ = SOME sg` >>
+      drule_all_then strip_assume_tac
+        assignRelayoutLinkedTypingTheory.linked_signature_return_evaluates >>
+      drule_all_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_return_type >>
+      Cases_on `is_bytestring_type ann` >>
+      fs[post_value_type_def, expr_type_def, lowered_value_type_def]
+      >- (disj1_tac >>
+          `arg_type_fits sg.ret_ty ann` by metis_tac[type_widens_to_def, arg_type_fits_refl] >>
+          metis_tac[arg_type_fits_bytestring_source]) >>
+      metis_tac[]) >>
+  `!id t. FLOOKUP env.var_types id = SOME t ==> well_formed_type env.type_defs t` by
+    (simp[well_formed_type_def] >> metis_tac[exprSimSourceTheory.env_consistent_var_type_evaluates]) >>
+  drule_then strip_assume_tac internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+  drule exprSimIfExpCompatTheory.ifexp_lowered_type_classify >>
+  disch_then (qspec_then `ce` mp_tac) >>
+  (impl_tac >- metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_return_type]) >>
+  `post_value_type ce e = expr_type e` by metis_tac[post_value_type_not_int_call] >>
+  drule bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates >>
+  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >> strip_tac
+  >- gvs[same_memory_layout_def, ifexp_body_punnable_refl] >>
+  Cases_on `same_memory_layout ce (lowered_value_type ce e) (expr_type e)` >>
+  fs[] >> metis_tac[ifexp_body_bytestring_evaluates]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >>
-  simp[exprSimHypsDefsTheory.expr_body_pre_def, vyperTypeSystemTheory.well_typed_expr_def,
-       vyperTypeCallGraphTheory.int_calls_expr_def,
-       exprSimHypsDefsTheory.byte_widths_expr_def, allocLimitsTheory.alloc_limits_expr_def,
-       supportedExprTraverseTheory.expr_has_evm_run_def,
-       supportedExprTraverseTheory.supported_expr_exists_def,
-       supportedExprTraverseTheory.expr_evm_run_root_def, listTheory.EVERY_APPEND] >>
-  strip_tac >>
-  metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_left,
-            vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]
-QED
-*)
 Theorem ifexp_body_pre_children:
   !cenv cx env t c a b es.
     expr_body_pre_mods mods cenv cx env (IfExp t c a b) es ==>
@@ -1130,7 +1101,16 @@ Theorem ifexp_body_pre_children:
     !es'. expr_sim_inv_mods mods cenv cx env es' ==>
           expr_body_pre_mods mods cenv cx env a es' /\ expr_body_pre_mods mods cenv cx env b es'
 Proof
-  cheat
+  rpt gen_tac >>
+  simp[exprSimHypsDefsTheory.expr_body_pre_mods_def, vyperTypeSystemTheory.well_typed_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       exprSimHypsDefsTheory.byte_widths_expr_def, allocLimitsTheory.alloc_limits_expr_def,
+       supportedExprTraverseTheory.expr_has_evm_run_def,
+       supportedExprTraverseTheory.supported_expr_exists_def,
+       supportedExprTraverseTheory.expr_evm_run_root_def, listTheory.EVERY_APPEND] >>
+  strip_tac >>
+  metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_left,
+            vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]
 QED
 
 Theorem ifexp_root_jnz_origin_path:

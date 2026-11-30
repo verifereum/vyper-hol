@@ -20,7 +20,7 @@ Ancestors
   gasShadowCompile gasShadowState gasShadow fragGasOriginPtr
   vyperStorageFootprint exprSafeOperand stateRelProj loweringStateRelDefs allocaHistory
   finite_map pred_set arithmetic bodyEvalExprsTypingMods exprBodyPreProps
-  exprBodyPreCallSafetyProps vyperTypeBindArguments
+  exprBodyPreCallSafetyProps vyperTypeBindArguments bodyRawRequestInputsMods[qualified]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullPostsMods[qualified] bodySimFullMainWidenedScratch[qualified]
   bodyFullBopRestWordSource[qualified] bodySimStmtFacts[qualified]
@@ -55,12 +55,6 @@ Proof
   Cases_on `flags.rcf_max_outsize = 0` >> gvs[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  Cases_on `args` >> simp[expr_body_pre_def, well_typed_expr_def]
-QED
-*)
 Theorem raw_call_calldata_pre:
   expr_body_pre_mods mods cenv cx env (Call ann (RawCallCalldataTarget flags) args dflt) es ==>
   ?a kws. args = a::kws /\ expr_type a = BaseT AddressT /\
@@ -69,7 +63,8 @@ Theorem raw_call_calldata_pre:
     ~(flags.rcf_is_delegate /\ flags.rcf_is_static) /\
     flags.rcf_max_outsize < dimword (:256)
 Proof
-  cheat
+  disch_then (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
+  Cases_on `args` >> simp[well_typed_expr_def]
 QED
 
 Theorem raw_call_calldata_word_args:
@@ -83,28 +78,19 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  conj_tac
-  >- (irule expr_body_pre_raw_call_target_arg >> simp[] >>
-      qexistsl [`ann`,`a::kws`,`NONE`,`es`,`flags`,`RawCallCalldataTarget flags`] >>
-      simp[]) >>
-  drule raw_call_calldata_pre >> simp[] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule raw_call_kwargs_types >> strip_tac >>
-  qpat_assum `MEM e (a::kws)` (strip_assume_tac o REWRITE_RULE [MEM]) >>
-  fs[is_word_type_def, EVERY_MEM]
-QED
-*)
 Theorem raw_call_calldata_args_ready:
   expr_body_pre_mods mods cenv cx env
     (Call ann (RawCallCalldataTarget flags) (a::kws) NONE) es ==>
   !e ee. MEM e (a::kws) /\ expr_sim_inv_mods mods cenv cx env ee ==>
     expr_body_pre_mods mods cenv cx env e ee /\ is_word_type (expr_type e)
 Proof
-  cheat
+  rpt strip_tac
+  >- metis_tac[bodyRawRequestInputsModsTheory.request_operand_pre_mods] >>
+  drule expr_body_pre_mods_well_typed >>
+  simp[Once well_typed_expr_def] >> strip_tac >>
+  drule_then strip_assume_tac raw_call_kwargs_types >>
+  qpat_assum `MEM e (a::kws)` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+  fs[is_word_type_def, EVERY_MEM]
 QED
 
 Theorem raw_call_calldata_source_ready:
@@ -190,16 +176,11 @@ Proof
   simp[Once evaluate_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[expr_sim_inv_def,vyperTypeInvariantsTheory.context_well_typed_def,dimword_def]
-QED
-*)
 Theorem raw_call_calldata_input_bound[local]:
   expr_sim_inv_mods mods cenv cx env es ==> LENGTH cx.txn.calldata < dimword (:256)
 Proof
-  cheat
+  simp[expr_sim_inv_mods_def, vyperTypeInvariantsTheory.context_well_typed_def,
+       dimword_def]
 QED
 
 (* Share the exact finish-entry contract with the full continuation. *)

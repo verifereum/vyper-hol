@@ -5,7 +5,7 @@ Ancestors
   vyperInterpreter vyperTypeContractStaticMaps stmtSimReturn exprSimHyps
   vyperValue vyperTyping valueEncoding
   bodySim bodyInvSplit bodyInvCodeProps compileUnit
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] internalReturnMemoryMem[qualified]
 
 Theorem build_func_info_distinct[local]:
   !tops sft vis mut nr rr name args dflts ret stmts.
@@ -56,26 +56,36 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem returns_stack_extent:
+  !ce cx env es ty tv.
+    expr_sim_inv_mods mods ce cx env es /\
+    evaluate_type (get_tenv cx) ty = SOME tv /\
+    0 < returns_stack_count
+      (\n. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields n)) ty ==>
+    32 * returns_stack_count
+      (\n. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields n)) ty =
+    type_memory_bytes ce ty
 Proof
   rpt gen_tac >> strip_tac >>
-  `type_memory_bytes ce ty = type_memory_size tv` by
-    metis_tac[expr_sim_inv_memory_size] >>
+  drule_then strip_assume_tac
+    internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+  `type_memory_bytes ce ty = type_memory_size tv` by simp[] >>
+  pop_assum (once_rewrite_tac o single) >>
   Cases_on `ty` >>
-  gvs[returns_stack_count_def, is_word_type_def]
-  >~ [`BaseT bt`] >- (Cases_on `bt` >>
-    gvs[is_word_type_def, evaluate_type_def, type_memory_size_def, AllCaseEqs()] >>
-    Cases_on `b` >> gvs[is_word_type_def, type_memory_size_def])
-  >~ [`FlagT nsid`] >- gvs[evaluate_type_def, AllCaseEqs(), type_memory_size_def]
+  fs[returns_stack_count_def]
+  >~ [`BaseT bt`]
+  >- (Cases_on `is_word_type (BaseT bt)` >> fs[] >>
+      metis_tac[entryDecodeStaticPropsTheory.word_type_memory_size])
+  >~ [`FlagT nsid`]
+  >- (Cases_on `is_word_type (FlagT nsid)` >> fs[] >>
+      metis_tac[entryDecodeStaticPropsTheory.word_type_memory_size])
+  >~ [`ArrayT t b`] >- fs[is_word_type_def]
   >~ [`TupleT tys`] >- (
     gvs[tuple_like_stack_count_def, AllCaseEqs(), evaluate_type_def] >>
     IF_CASES_TAC >> gvs[] >>
     gvs[evaluate_types_OPT_MMAP] >>
     drule vyperTypeABITheory.OPT_MMAP_LIST_REL >> strip_tac >>
     drule_all word_tuple_size >> simp[type_memory_size_def]) >>
-  `sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx)` by
-    gvs[exprSimHypsDefsTheory.expr_sim_inv_def] >>
   gvs[evaluate_type_def, AllCaseEqs()] >>
   qpat_x_assum `sfields_tenv_consistent _ _` mp_tac >>
   simp[sfields_tenv_consistent_def] >> strip_tac >>
@@ -88,19 +98,6 @@ Proof
     metis_tac[listTheory.LENGTH_MAP, listTheory.LIST_REL_LENGTH] >>
   drule_all word_tuple_size >>
   simp[type_memory_size_def, struct_layout_size_zip]
-QED
-*)
-Theorem returns_stack_extent:
-  !ce cx env es ty tv.
-    expr_sim_inv_mods mods ce cx env es /\
-    evaluate_type (get_tenv cx) ty = SOME tv /\
-    0 < returns_stack_count
-      (\n. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields n)) ty ==>
-    32 * returns_stack_count
-      (\n. MAP (FST o SND) (get_struct_fields ce.ce_struct_fields n)) ty =
-    type_memory_bytes ce ty
-Proof
-  cheat
 QED
 
 Theorem callable_func_info_in_env:

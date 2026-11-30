@@ -107,39 +107,6 @@ QED
 
 (* This is the successful slot branch of the full expression post. Its
    operand may have been computed by a subscript or a field selection. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_then assume_tac storage_expr_post_value_type >>
-  drule_all expr_body_pre_eval_result >> strip_tac >>
-  `env.type_defs = get_tenv cx` by
-    gvs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
-  `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV et bd) /\
-   well_formed_type_value (ArrayTV et bd)` by
-    gvs[eval_result_typed_def, runtime_place_typed_def, place_type_value_def,
-        return_def] >>
-  `~is_word_type (expr_type e)` by
-    (`?ty b. expr_type e = ArrayT ty b` by
-       (spose_not_then strip_assume_tac >>
-        metis_tac[evaluate_type_not_ArrayT_imp_not_ArrayTV]) >>
-     simp[is_word_type_def]) >>
-  Cases_on `vv` >> gvs[vv_post_def, vv_at_def, vv_place_ptr_def] >>
-  rename1 `ptr_vv_ok _ _ _ (LocatedValue ann p) _ _ _ _` >>
-  `ann = expr_type e /\ storage_holds cx tr (expr_type e)
-       (PlaceR (StoragePlace tr slot (ArrayTV et bd))) slot ee s` by
-    (Cases_on `tr` >> gvs[vv_holds_def, slot_loc_def]) >>
-  `op_taint tn p.ptr_operand = {}` by fs[ptr_vv_ok_def] >>
-  simp[] >> Cases_on `bd` >> simp[] >> conj_tac
-  >- (irule located_dynamic_header_clean >>
-      qpat_assum `ptr_vv_ok _ _ _ _ _ _ _ _` (irule_at Any) >>
-      simp[GSYM slot_loc_def]) >>
-  qpat_x_assum `storage_holds _ _ _ _ _ _ _` mp_tac >>
-  simp[storage_holds_def, type_slot_size_def] >> strip_tac >>
-  drule storage_range_agree_head >>
-  simp[type_slot_size_def] >> Cases_on `tr` >> simp[sload_def, tload_def]
-QED
-*)
 Theorem for_storage_iterator_operand:
   expr_body_pre_mods mods c cx env e es /\
   eval_expr cx e es = (INL (PlaceR (StoragePlace tr slot (ArrayTV et bd))),ee) /\
@@ -159,7 +126,37 @@ Theorem for_storage_iterator_operand:
        (if tr then tload slot s else sload slot s) =
          lookup_storage slot (get_storage cx ee tr))
 Proof
-  cheat
+  strip_tac >>
+  drule_then assume_tac storage_expr_post_value_type >>
+  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
+  drule_all_then strip_assume_tac
+    vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
+  `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV et bd) /\
+   well_formed_type_value (ArrayTV et bd)` by
+    (drule vyperTypeExtCallCoreTheory.runtime_consistent_get_tenv >>
+     disch_then SUBST1_TAC >>
+     gvs[eval_result_typed_def, runtime_place_typed_def, place_type_value_def,
+         return_def]) >>
+  `~is_word_type (expr_type e)` by
+    (`?ty b. expr_type e = ArrayT ty b` by
+       (spose_not_then strip_assume_tac >>
+        metis_tac[evaluate_type_not_ArrayT_imp_not_ArrayTV]) >>
+     simp[is_word_type_def]) >>
+  Cases_on `vv` >> gvs[vv_post_def, vv_at_def, vv_place_ptr_def] >>
+  rename1 `ptr_vv_ok _ _ _ (LocatedValue ann p) _ _ _ _` >>
+  `ann = expr_type e /\ storage_holds cx tr (expr_type e)
+       (PlaceR (StoragePlace tr slot (ArrayTV et bd))) slot ee s` by
+    (Cases_on `tr` >> gvs[vv_holds_def, slot_loc_def]) >>
+  `op_taint tn p.ptr_operand = {}` by fs[ptr_vv_ok_def] >>
+  simp[] >> Cases_on `bd` >> simp[] >> conj_tac
+  >- (irule located_dynamic_header_clean >>
+      qpat_assum `ptr_vv_ok _ _ _ _ _ _ _ _` (irule_at Any) >>
+      simp[GSYM slot_loc_def]) >>
+  qpat_x_assum `storage_holds _ _ _ _ _ _ _` mp_tac >>
+  simp[storage_holds_def, type_slot_size_def] >> strip_tac >>
+  drule storage_range_agree_head >>
+  simp[type_slot_size_def] >> Cases_on `tr` >> simp[sload_def, tload_def]
 QED
 
 (* The dynamic array's header load can follow any expression operand. The
