@@ -60,6 +60,16 @@ Proof
   `x IN FDOM A` by metis_tac[FLOOKUP_DEF, optionTheory.NOT_SOME_NONE] >> metis_tac[]
 QED
 
+Theorem protected_cells_lookup_frame[local]:
+  protected_cell_frame addr src id st st' ==>
+  FLOOKUP (get_source_immutables src
+    (case ALOOKUP st'.immutables addr of NONE => empty_immutables | SOME m => m)) id =
+  FLOOKUP (get_source_immutables src
+    (case ALOOKUP st.immutables addr of NONE => empty_immutables | SOME m => m)) id
+Proof
+  Cases_on `ALOOKUP st.immutables addr` >> Cases_on `ALOOKUP st'.immutables addr` >>
+  simp[protected_cell_frame_def, empty_immutables_def, get_source_immutables_def]
+QED
 
 Theorem slice_const_cells_agree_typed_expr_read:
   body_const_cells_agree mods cx env st /\ well_typed_expr env e /\

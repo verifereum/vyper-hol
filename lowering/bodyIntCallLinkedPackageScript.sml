@@ -72,6 +72,17 @@ Proof
   irule module_functions_by_name >> qexists_tac `tops` >> simp[]
 QED
 
+Theorem linked_package_labels[local]:
+  EVERY (\d. internal_label_ok (FST d))
+    (internal_fn_descriptors
+      (MAP (set_internal_package_target target o
+        package_internal_fn_unit mods trans nkeys is_ctor cap) fs))
+Proof
+  simp_tac std_ss [internal_fn_descriptors_map, EVERY_MAP, combinTheory.o_DEF] >>
+  simp[EVERY_MEM] >> qx_gen_tac `source` >> PairCases_on `source` >> strip_tac >>
+  simp[package_internal_fn_unit_def, set_internal_package_target_def,
+       internal_label_ok_def, internal_fn_label_def]
+QED
 
 Theorem linked_compiled_package_list[local]:
   contract_inv mods exps ctx cenv cx /\

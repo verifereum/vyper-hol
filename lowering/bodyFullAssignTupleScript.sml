@@ -6396,6 +6396,28 @@ Proof
   metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode]
 QED
 
+(* SCRATCH MEASUREMENT: the original proof failed after widening the body
+   definitions. Temporarily admit it to test its downstream consumers.
+Proof
+  mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
+    bodyStorageCasesTheory.supported_target_info_main_calls) >>
+  Cases_on `t` >>
+  gvs[supported_target_def, supportedExprTraverseTheory.supported_expr_exists_def, int_calls_expr_def] >>
+  rpt strip_tac >> drule_all_then assume_tac body_inv_typed_target_calls_main >>
+  fs[EVERY_MEM, int_calls_expr_def] >> metis_tac[]
+QED
+*)
+Theorem tuple_assign_target_supported_calls[local]:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env es /\
+  body_const_cells_agree mods cx env es /\
+  IS_SOME (type_place_target env t) /\ supported_target tops bindings t ==>
+  ~supported_target_exists expr_evm_run_root t /\
+  EVERY (source_body_call_supported cx) (int_calls_target t)
+Proof
+  ACCEPT_TAC bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods
+QED
+
 Theorem tuple_assign_immutable_toplevel_type[local]:
   body_inv tops ctx cenv cx /\ supported_target tops bindings bt /\
   immutable_root cx bt /\ (?nsid. bt = TopLevelNameTarget nsid) ==>
@@ -7355,6 +7377,30 @@ Proof
   simp[targetPlaceSimDefsTheory.target_res_ok_def,targetPlaceSimCasesTheory.target_place_res_ok_def]
 QED
 
+Triviality tuple_global_write_allocated:
+  MEM (BaseTarget (TopLevelNameTarget key)) gs /\
+  IS_SOME (FLOOKUP env.bare_global_assignable key) /\
+  (!k. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef k))
+            (vyperSubscriptOverlap$accesses_stmt (Assign (TupleTarget gs) e)) /\
+       IS_SOME (FLOOKUP env.bare_global_assignable k) ==>
+       IS_SOME (FLOOKUP cenv.ce_module_vars k)) ==>
+  IS_SOME (FLOOKUP cenv.ce_module_vars key)
+Proof
+  strip_tac >>
+  `!ts. MEM (BaseTarget (TopLevelNameTarget key)) ts ==>
+    MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+        (vyperSubscriptOverlap$accesses_atargets ts)` by
+    (Induct >> simp[vyperSubscriptOverlapTheory.accesses_atarget_def] >>
+     rpt strip_tac >>
+     gvs[vyperSubscriptOverlapTheory.accesses_atarget_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def] >> metis_tac[]) >>
+  qpat_assum `!ts. MEM (BaseTarget _) ts ==> _`
+    (qspec_then `gs` (drule_then assume_tac)) >>
+  qpat_assum `!k. MEM _ (vyperSubscriptOverlap$accesses_stmt _) /\ _ ==> _`
+    (qspec_then `key` mp_tac) >>
+  simp[vyperSubscriptOverlapTheory.accesses_stmt_def,
+       vyperSubscriptOverlapTheory.accesses_atarget_def]
+QED
 
 (* The head simulation has no dependence on the suffix simulation or on
    admissibility of that suffix. Its common post is the next store cursor. *)

@@ -9,6 +9,20 @@ Ancestors
   vyperTypeContract vyperTypeContractStaticMaps vyperAST vyperContext
   finite_map alist list pair option rich_list
 
+Theorem global_roots_module_const_keys[local]:
+  !tops src acc owner vis e id ty slot.
+    (owner = src /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) \/
+    MEM (owner,id) (MAP FST acc) ==>
+    MEM (owner,id) (MAP FST (module_consts_env_mods src tops acc))
+Proof
+  Induct >> simp[module_consts_env_mods_def] >>
+  Cases_on `h` >> simp[module_consts_env_mods_def] >>
+  TRY (first_assum ACCEPT_TAC) >>
+  rename1 `VariableDecl _ mut _ _ _` >> Cases_on `mut` >>
+  simp[module_consts_env_mods_def] >> TRY (first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >> first_x_assum irule >>
+  simp[MAP_APPEND] >> metis_tac[]
+QED
 
 Theorem global_roots_declared_constant_root[local]:
   !mods src id.

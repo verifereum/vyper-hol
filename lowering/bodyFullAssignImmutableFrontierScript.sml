@@ -134,6 +134,14 @@ Proof
   `post_value_type ce e = expr_type e` by metis_tac[post_value_type_not_int_call] >> simp[]
 QED
 
+Theorem linked_post_memory_size[local]:
+  expr_sim_inv_mods mods ce cx env es /\
+  evaluate_type (get_tenv cx) ty = SOME rt ==>
+  type_memory_bytes ce ty = type_memory_size rt
+Proof
+  strip_tac >> irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
+  fs[expr_sim_inv_mods_def] >> metis_tac[]
+QED
 
 Theorem body_post_type_allocation_bound_mods:
   expr_body_pre_mods mods ce cx env e es ==>

@@ -219,6 +219,13 @@ Resume augassign_memory_writeback_mods[endpoint]:
   suspend "post"
 QED
 
+Theorem aug_memory_input_frame[local]:
+  stmt_state_rel H ctx func cenv cx es s ==>
+  immutable_frame_mods func cenv cx es s
+Proof
+  simp[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def,
+       immutable_frame_mods_def, immutables_rel_mods_def, immutable_alloca_sep_mods_def]
+QED
 
 Theorem aug_memory_source_rebuild[local]:
   stmt_state_rel H ctx func cenv cx es s /\
