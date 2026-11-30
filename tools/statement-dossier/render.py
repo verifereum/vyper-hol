@@ -3,8 +3,6 @@
 
 import argparse
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
-import hashlib
 import html
 from pathlib import Path
 import re
@@ -14,14 +12,22 @@ import tempfile
 
 CONFIG = Path(__file__).resolve().parent
 ROOT = CONFIG.parent.parent
-THEORY = "compilerCorrectnessDossierTarget"
 VYPER_URL = "https://github.com/verifereum/vyper-hol"
-PROVED = ["e2eDeployed", "e2eGasSufficientTop"]
+PROVED = ["e2eDeployed", "e2eGasSufficientTop", "e2eModsDeployed", "e2eModsTopsDraft"]
 # The overview says these are proved with no admitted step.
-PUBLIC_THEOREMS = ["e2eDeployedTheory:e2e_deploy_correctness_deployed",
+SINGLE_THEOREMS = ["e2eDeployedTheory:e2e_deploy_correctness_deployed",
                    "e2eDeployedTheory:vyper_call_correct_deployed",
                    "e2eGasSufficientTopTheory:e2e_deploy_gas_sufficient",
                    "e2eDeployedTheory:vyper_call_gas_sufficient_deployed"]
+MODS_THEOREMS = ["e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods",
+                 "e2eModsDeployedTheory:vyper_call_correct_deployed_mods",
+                 "e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods",
+                 "e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods"]
+# --preview-mods puts this at the top of the page and on each module-list theorem.
+PREVIEW_NOTICE = ('<p><strong>Not yet proved: preview.</strong> The module-list theorems still rest '
+                  'on admitted steps at this commit, and <code>holbuild check</code> does not report '
+                  'them clean. Where this page says the theorems are proved, that holds for the four '
+                  'single-module theorems only.</p>\n')
 
 
 def output(*command: str) -> str:
@@ -56,47 +62,6 @@ def source_links(root: Path, base: str) -> Iterator[tuple[str, str]]:
         path = script.relative_to(root)
         if not any(part.startswith(".") for part in path.parts):
             yield script.name.removesuffix("Script.sml"), f"{base}/{path.as_posix()}"
-
-
-def code_lines(source: str) -> str:
-    """Mask nested comments while retaining line boundaries and offsets."""
-    masked = list(source)
-    depth = 0
-    cursor = 0
-    markers = re.compile(r'\(\*|\*\)|"')
-    quoted = re.compile(r'"(?:[^"\\]|\\[\s\S])*"')
-    while marker := markers.search(source, cursor):
-        if not depth and marker[0] == '"':
-            literal = quoted.match(source, marker.start())
-            cursor = literal.end() if literal else marker.end()
-            continue
-        if marker[0] == "(*":
-            if not depth:
-                start = marker.start()
-            depth += 1
-        elif marker[0] == "*)" and depth:
-            depth -= 1
-            if not depth:
-                masked[start:marker.end()] = ["\n" if c == "\n" else " " for c in source[start:marker.end()]]
-        cursor = marker.end()
-    if depth:
-        raise SystemExit("unterminated comment in the module-list draft")
-    return "".join(masked)
-
-
-def draft_statement(spec: str) -> tuple[str, str]:
-    revision, separator, path = spec.partition(":")
-    if not (revision and separator and path):
-        raise SystemExit("--draft expects REVISION:path/to/e2eModsTopsDraftScript.sml")
-    commit = output("git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}")
-    source = output("git", "show", f"{commit}:{path}")
-    matches = list(re.finditer(r"^Theorem vyper_call_correct_mods:\n(.*?)^Proof\b", code_lines(source), re.M | re.S))
-    if len(matches) != 1:
-        raise SystemExit("expected exactly one live Theorem vyper_call_correct_mods declaration followed by Proof")
-    term = source[matches[0].start(1):matches[0].end(1)]
-    digest = hashlib.sha256(term.encode()).hexdigest()
-    statement = f"Theorem vyper_call_correct_mods:\n{term}Proof\n  cheat\nQED\n"
-    return statement, f"Draft source: `{commit}:{path}`. Statement SHA-256: `{digest}`."
 
 
 def public_expansion() -> tuple[list[str], list[tuple[str, str]]]:
@@ -164,7 +129,7 @@ def conclusion_lists(parts: str) -> dict[str, str]:
     return lists
 
 
-def compose_public(dossier: str, conclusions: str) -> str:
+def compose_public(dossier: str, conclusions: str, preview_mods: bool) -> str:
     """Place overview.md's sections around the dossier's theorem sections.
 
     overview.md marks where each dossier part goes with a
@@ -180,10 +145,16 @@ def compose_public(dossier: str, conclusions: str) -> str:
     parts["index"] = dossier[index:end]
     for theorem, items in conclusion_lists(conclusions).items():
         parts[next(p for p in parts if p.endswith("-" + theorem))] += items
+    head = dossier[:starts[0]]
+    if preview_mods:
+        head += PREVIEW_NOTICE
+        for name in MODS_THEOREMS:
+            anchor = "thm-" + name.replace("Theory:", "-")
+            parts[anchor] = parts[anchor].replace("</h2>", "</h2>\n" + PREVIEW_NOTICE, 1)
     markers = re.findall(r"<!-- dossier: (\S+) -->", prose)
     if sorted(markers) != sorted(parts):
         raise SystemExit("overview.md must place each of these exactly once: " + ", ".join(sorted(parts)))
-    page = dossier[:starts[0]] + re.sub(r"<!-- dossier: (\S+) -->", lambda m: parts[m[1]], prose) + dossier[end:]
+    page = head + re.sub(r"<!-- dossier: (\S+) -->", lambda m: parts[m[1]], prose) + dossier[end:]
     ids = set(re.findall(r'\bid="([^"]+)"', page))
 
     def link(match: re.Match) -> str:
@@ -200,23 +171,26 @@ def compose_public(dossier: str, conclusions: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--draft", metavar="REVISION:PATH", help="render the module-list target from a Git object")
     parser.add_argument("--exporter", type=Path, help="use statementDossierLib.sml from this HOL checkout's HEAD")
     output_arg = parser.add_mutually_exclusive_group(required=True)
     output_arg.add_argument("--output", type=Path, help="HTML file to write")
     output_arg.add_argument("--public", metavar="DIR", type=Path,
                             help="write the public page, index.html: overview.md's explanations around the "
                                  "theorems, expanding only the definitions public-expand.txt lists")
+    parser.add_argument("--preview-mods", action="store_true",
+                        help="with --public, render the module-list theorems before they are proved, "
+                             "marked as a preview")
     parser.add_argument("--depth", type=int,
                         help="expand only definitions this many steps below the theorems (default 4)")
     args = parser.parse_args()
-    if args.public and (args.draft or args.depth is not None):
-        raise SystemExit("--public takes neither --draft nor --depth")
+    if args.public and args.depth is not None:
+        raise SystemExit("--public takes no --depth")
+    if args.preview_mods and not args.public:
+        raise SystemExit("--preview-mods needs --public")
     if args.depth is None:
         args.depth = 4
     if args.depth < 1:
         raise SystemExit(f"--depth must be at least 1, not {args.depth}")
-    target, draft_source = draft_statement(args.draft) if args.draft else ("", "")
     patch = ""
     exporter_revision = ""
     if args.exporter:
@@ -236,16 +210,15 @@ def main() -> None:
     public_theories, public_consts = public_expansion() if args.public else ([], [])
     public_dir = args.public.resolve() if args.public else None
     destination = public_dir / "index.html" if public_dir else args.output.resolve()
-    scratch = target_script(target) if target else nullcontext()
-    with tempfile.TemporaryDirectory(prefix=".compiler-dossier-", dir=destination.parent) as temp, scratch:
+    with tempfile.TemporaryDirectory(prefix=".compiler-dossier-", dir=destination.parent) as temp:
         html = Path(temp) / "dossier.html"
         conclusions = Path(temp) / "conclusions.tsv"
-        theories = [THEORY] if target else PROVED
-        subprocess.run(["holbuild", "-j4", "build", *[thy + "Theory" for thy in theories]],
+        subprocess.run(["holbuild", "-j4", "build", *[thy + "Theory" for thy in PROVED]],
                        cwd=ROOT, check=True)
         if args.public:
-            subprocess.run(["holbuild", "check", *PUBLIC_THEOREMS], cwd=ROOT, check=True)
-        objects = [ROOT / ".holbuild" / "obj" / "lowering" / (thy + "Theory") for thy in theories]
+            checked = SINGLE_THEOREMS if args.preview_mods else SINGLE_THEOREMS + MODS_THEOREMS
+            subprocess.run(["holbuild", "check", *checked], cwd=ROOT, check=True)
+        objects = [ROOT / ".holbuild" / "obj" / "lowering" / (thy + "Theory") for thy in PROVED]
         loads = ",\n  ".join(map(sml_string, objects))
         script = f"""val () = Globals.print_thy_loads := false;
 val () = List.app load [
@@ -261,8 +234,6 @@ val conclusionsOutput = {sml_string(conclusions)}
 val sourceRevision = {sml_string(revision)}
 val holRevision = {sml_string(hol_revision)}
 val exporterRevision = {sml_string(exporter_revision)}
-val draftSource = {sml_string(draft_source)}
-val draftTheory = {sml_string(THEORY)}
 val depth = {args.depth}
 val public = {"true" if args.public else "false"}
 val publicTheories = [{", ".join(map(sml_string, public_theories))}]
@@ -276,27 +247,9 @@ val theorySources = [
         subprocess.run([hol / "bin" / "hol", "--maxheap", "4096", "--gcthreads", "1",
                         "run", driver], cwd=ROOT, check=True)
         if args.public:
-            html.write_text(compose_public(html.read_text(), conclusions.read_text()), encoding="utf-8")
+            html.write_text(compose_public(html.read_text(), conclusions.read_text(), args.preview_mods),
+                            encoding="utf-8")
         html.replace(destination)
-
-
-@contextmanager
-def target_script(target: str) -> Iterator[None]:
-    scratch = ROOT / "lowering" / f"{THEORY}Script.sml"
-    stream = scratch.open("x", encoding="utf-8")
-    try:
-        with stream:
-            stream.write(f"""Theory {THEORY}
-Ancestors
-  e2eModsDefs e2eCorrectness[qualified] e2eDefs compileUnit compileVyper
-  vyperInterpreter frameOutcome frameGas callTrace vfmExecution vfmConstants
-  vfmContext
-
-(* Presentation only. This scratch theory is never committed. *)
-{target}""")
-        yield
-    finally:
-        scratch.unlink()
 
 
 if __name__ == "__main__":
