@@ -287,22 +287,11 @@ Theorem build_getter_subst:
     !E. build_getter (subst_consts_expr E e) kt vt n =
       (args,ret,subst_consts_expr E exp)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >> gen_tac >>
+  drule linkedGetterConstantSubstitutionTheory.build_getter_subst_mods >>
+  disch_then (qspec_then `MAP (\(id,v). ((NONE,id),v)) E` mp_tac) >>
+  simp[subst_consts_mods_singleton]
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from build_getter_subst_mods
-   at the one-module list builds.
-Proof
-  recInduct build_getter_ind >> conj_tac >> rpt gen_tac >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `build_getter _ _ _ _ = _`
-    (mp_tac o ONCE_REWRITE_RULE [build_getter_def]) >>
-  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  simp[Once build_getter_def, subst_consts_expr_def] >>
-  gvs[subst_consts_expr_def]
-QED
-*)
 
 Theorem public_constant_getter_body_support[local]:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
