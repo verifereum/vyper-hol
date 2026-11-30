@@ -171,110 +171,8 @@ Theorem local_base_fixed_shape[local]:
   ?tv. evaluate_type env.type_defs ty = SOME tv /\
        subscripts_type entry.type path = SOME tv
 Proof
-  cheat
+  suspend "singleton"
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from local_base_fixed_shape_mods
-   at the one-module list builds.
-Proof
-  recInduct base_assignment_target_induct >> rpt conj_tac
-  >- (rpt gen_tac >>
-      simp[target_root_def, Once well_typed_expr_def, Once evaluate_def,
-           bind_def, ignore_bind_def, get_scopes_def, type_check_def,
-           assert_def, check_def, return_def, raise_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >>
-      fs[target_pre_def, expr_sim_inv_def, env_consistent_def,
-         env_context_consistent_def, env_scopes_consistent_def,
-         subscripts_type_def, fixed_shape_path_def] >>
-      qpat_x_assum `!i ty en. _ /\ lookup_scopes i s.scopes = SOME en ==> _`
-        drule_all >> simp[])
-  >- simp[target_root_def]
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      `target_pre cenv cx env bt s` by metis_tac[target_pre_sub] >>
-      qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >>
-      Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
-      `expr_sim_inv cenv cx env bs` by metis_tac[eval_base_place_sim_inv] >>
-      Cases_on `br` >> simp[] >>
-      rename1 `eval_base_place cx bt s = (INL pv0,bs)` >>
-      `expr_body_pre cenv cx env e bs` by
-        fs[target_pre_def, target_indices_pre_def] >>
-      Cases_on `eval_expr cx e bs` >> rename1 `(er,ms)` >>
-      `expr_sim_inv cenv cx env ms` by
-        metis_tac[exprSimSourceTheory.expr_body_pre_eval_result] >>
-      Cases_on `er` >> simp[] >>
-      rename1 `eval_expr cx e bs = (INL index,ms)` >>
-      Cases_on `read_result cx index ms` >> rename1 `(rr,rs)` >>
-      imp_res_tac read_result_state >> gvs[] >>
-      Cases_on `rr` >> simp[] >> strip_tac >>
-      drule extend_place_memory_origin >> strip_tac >>
-      gvs[] >> imp_res_tac extend_place_state >> gvs[] >>
-      `target_root bt = NameTarget id /\ ~target_through_dynarray cenv bt` by
-        fs[target_root_def, target_through_dynarray_def] >>
-      `?bvt. type_place_target env bt = SOME bvt` by
-        fs[Once well_typed_expr_def, AllCaseEqs()] >>
-      `expr_sim_inv cenv cx env s` by fs[target_pre_def] >>
-      drule_all local_target_place_type >> strip_tac >> gvs[] >>
-      rename1 `type_place_target env bt = SOME (Type bty)` >>
-      `expr_sim_inv cenv cx env s'` by
-        (qpat_x_assum `s' = _` SUBST1_TAC >>
-         simp[exprSimHypsDefsTheory.expr_sim_inv_storage_trace] >>
-         first_assum ACCEPT_TAC) >>
-      `?oldentry. lookup_scopes id bs.scopes = SOME oldentry /\
-                  oldentry.type = entry.type` by
-        (mp_tac (Q.INST [`a` |-> `s'`, `b` |-> `bs`, `ea` |-> `entry`]
-                   local_entry_type_kept) >>
-         simp[]) >>
-      first_x_assum drule_all >> strip_tac >> gvs[] >>
-      `state_well_typed ms` by
-        (qpat_assum `expr_sim_inv cenv cx env ms`
-           (strip_assume_tac o PURE_REWRITE_RULE [expr_sim_inv_def]) >>
-         first_assum ACCEPT_TAC) >>
-      `s'.scopes = ms.scopes` by
-        (qpat_x_assum `s' = _` (fn th => simp[Once th])) >>
-      `lookup_scopes id ms.scopes = SOME entry` by gvs[] >>
-      drule_all fixed_extension_step >> strip_tac >> gvs[] >>
-      gvs[Once well_typed_expr_def, subscript_vtype_def, AllCaseEqs()] >>
-      Cases_on `bty` >> gvs[subscript_vtype_def] >>
-      gvs[target_through_dynarray_def] >>
-      Cases_on `b` >> gvs[] >>
-      gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
-      drule subscript_type_value_int_shape >> strip_tac >> gvs[] >>
-      gvs[subscript_type_def] >>
-      simp[fixed_shape_path_append,
-           vyperPlaceStatePreservationTheory.subscripts_type_append,
-           fixed_shape_path_def, subscripts_type_def, subscript_type_def,
-           vyperASTTheory.bound_length_def]) >>
-  qx_gen_tac `bt` >> qx_gen_tac `attr` >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  `target_pre cenv cx env bt s` by metis_tac[target_pre_sub] >>
-  qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
-  `expr_sim_inv cenv cx env bs` by metis_tac[eval_base_place_sim_inv] >>
-  Cases_on `br` >> simp[] >> strip_tac >>
-  drule extend_place_memory_origin >> strip_tac >>
-  gvs[] >> imp_res_tac extend_place_state >> gvs[] >>
-  `target_root bt = NameTarget id /\ ~target_through_dynarray cenv bt` by
-    fs[target_root_def, target_through_dynarray_def] >>
-  `?bvt. type_place_target env bt = SOME bvt` by
-    fs[Once well_typed_expr_def, AllCaseEqs()] >>
-  drule_all local_target_type_only >> strip_tac >> gvs[] >>
-  `s'.scopes = bs.scopes` by
-    (qpat_x_assum `s' = _` (fn th => simp[Once th])) >>
-  `lookup_scopes id bs.scopes = SOME entry` by gvs[] >>
-  first_x_assum drule_all >> strip_tac >>
-  `state_well_typed bs` by fs[expr_sim_inv_def] >>
-  drule_all fixed_extension_step >> strip_tac >> gvs[] >>
-  gvs[Once well_typed_expr_def, AllCaseEqs()] >>
-  drule_all attribute_type_runtime_step >> strip_tac >>
-  Cases_on `ty'` >> gvs[attribute_type_def] >>
-  gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
-  simp[fixed_shape_path_append,
-       vyperPlaceStatePreservationTheory.subscripts_type_append,
-       fixed_shape_path_def, subscripts_type_def]
-QED
-*)
 
 (* ===== Liveness across an index ===== *)
 
@@ -570,6 +468,24 @@ Proof
        vyperPlaceStatePreservationTheory.subscripts_type_append,
        fixed_shape_path_def, subscripts_type_def]
 QED
+
+Resume local_base_fixed_shape[singleton]:
+  rpt gen_tac >> strip_tac >>
+  `expr_sim_inv cenv cx env s` by fs[target_pre_def] >>
+  `!es. expr_sim_inv cenv cx env es <=>
+        expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env es` by
+    (fs[expr_sim_inv_split_def] >> metis_tac[]) >>
+  `!t. target_indices_pre cenv cx env t ==>
+       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env t` by
+    (recInduct base_assignment_target_induct >>
+     simp[target_indices_pre_def, target_indices_pre_mods_def,
+          expr_body_pre_split_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `target_pre_mods [(NONE,cx_tops cx)] cenv cx env bt s` by
+    (fs[target_pre_def, target_pre_mods_def] >> metis_tac[]) >>
+  drule_all local_base_fixed_shape_mods >> simp[]
+QED
+Finalise local_base_fixed_shape[local]
 
 Theorem dynarray_index_keeps_local_mods[local]:
   target_pre_mods mods cenv cx env (SubscriptTarget bt e) s /\
