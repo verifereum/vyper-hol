@@ -2,6 +2,7 @@
 Theory bodyFullExtCallReturn
 Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyExtReturnLayoutMods
   bodyFullExtCallReturnSizedDecode bodyFullExtCallReturnSizeRoute
   bodyFullExtCallReturnDefaultValue bodyFullExtCallReturnVoid
   bodyFullExtCallReturnSource extcallReturnEntryBridge extcallReturnDefaultRouting
@@ -18,49 +19,6 @@ Ancestors
   vyperABIValid vyperAST words finite_map pred_set list createSizeExit
   exprSimHypsDefs[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (mk_asm "valid") >> disch_then (mk_asm "reject") >>
-  rpt gen_tac >> strip_tac >>
-  rename1 `expr_body_pre cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt) es` >>
-  Cases_on `ret_type = NoneT`
-  >- (drule extcall_return_type_bounds >> strip_tac >>
-      `result_op = Lit 0w` by
-        (gvs[comp_return_def]) >>
-      `vv = StackValue NoneT (Lit 0w)` by simp[] >>
-      `!tv z. vv_own cenv cx
-        (post_value_type cenv (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts)
-          args dflt)) sa sb (ee with gas_obs := []) tv vv z` by
-        (simp[post_value_type_def, expr_type_def, vv_own_def,
-              expr_val_own_def, eval_operand_def] >>
-         rpt strip_tac >> Cases_on `v` >>
-         simp[val_footprint_def, valueEncodingTheory.type_memory_size_def]) >>
-      qpat_assum `!tv z. vv_own _ _ (post_value_type _ _) _ _ _ tv _ z`
-        (fn th => pure_rewrite_tac [th, boolTheory.AND_CLAUSES]) >>
-      match_mp_tac extcall_return_step_void >>
-      goal_assum (drule_at (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      qexists_tac `env` >> gvs[] >> rpt strip_tac >>
-      qpat_x_assum `!dv. default_opt = SOME dv /\ _ ==> _`
-        (drule_all_then strip_assume_tac) >>
-      qpat_x_assum `type_memory_bytes cenv default_ty <> 0 ==> _`
-        (drule_then strip_assume_tac) >>
-      goal_assum (drule_at Any) >> simp[]) >>
-  Cases_on `has_default /\ returnData = []`
-  >- (match_mp_tac extcall_return_full_default_value >>
-      goal_assum (drule_at (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      qexists_tac `env` >> gvs[]) >>
-  qspecl_then [`cx`,`ret_type`,`returnData`,`default_opt`,`skip`,`target`,`ee`]
-    (qx_choose_then `res` assume_tac) extcall_return_source_tail >>
-  qexists_tac `res` >> simp[] >>
-  Cases_on `?H. valid_horizon cx st0 H ee.storage_trace`
-  >- suspend "has_horizon" >>
-  qexistsl_tac [`OK t`,`G`,`tn`] >>
-  qpat_assum `~(?H. valid_horizon cx st0 H _)`
-    (mp_tac o CONV_RULE NOT_EXISTS_CONV) >>
-  disch_then (fn th => gen_tac >> simp_tac bool_ss [th])
-QED
-*)
 Theorem extcall_return_full:
   (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi pos output
     B L xs p d dstid live ceiling s G tn lo PG.
@@ -260,19 +218,54 @@ Theorem extcall_return_full:
          ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
 Proof
-  cheat
+  disch_then (mk_asm "valid") >> disch_then (mk_asm "reject") >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `expr_body_pre_mods mods cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt) es` >>
+  Cases_on `ret_type = NoneT`
+  >- (drule extcall_linked_return_annotation >> strip_tac >>
+      `result_op = Lit 0w` by gvs[comp_return_def] >>
+      `vv = StackValue NoneT (Lit 0w)` by simp[] >>
+      `!tv z. vv_own cenv cx
+        (post_value_type cenv (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts)
+          args dflt)) sa sb (ee with gas_obs := []) tv vv z` by
+        (simp[post_value_type_def, expr_type_def, vv_own_def,
+              expr_val_own_def, eval_operand_def] >>
+         rpt strip_tac >> Cases_on `v` >>
+         simp[val_footprint_def, valueEncodingTheory.type_memory_size_def]) >>
+      qpat_assum `!tv z. vv_own _ _ (post_value_type _ _) _ _ _ tv _ z`
+        (fn th => pure_rewrite_tac [th, boolTheory.AND_CLAUSES]) >>
+      match_mp_tac extcall_return_step_void >>
+      goal_assum (drule_at (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+      qexistsl_tac [`env`, `result_op`] >> gvs[] >> rpt strip_tac >>
+      qpat_x_assum `!dv. default_opt = SOME dv /\ _ ==> _`
+        (drule_all_then strip_assume_tac) >>
+      qpat_x_assum `type_memory_bytes cenv default_ty <> 0 ==> _`
+        (drule_then strip_assume_tac) >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  Cases_on `has_default /\ returnData = []`
+  >- (match_mp_tac extcall_return_full_default_value >>
+      goal_assum (drule_at (Pat `extcall_returned _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+      qexistsl_tac [`env`, `result_op`] >> gvs[]) >>
+  qspecl_then [`cx`,`ret_type`,`returnData`,`default_opt`,`skip`,`target`,`ee`]
+    (qx_choose_then `res` assume_tac) extcall_return_source_tail >>
+  qexists_tac `res` >> simp[] >>
+  Cases_on `?H. valid_horizon cx st0 H ee.storage_trace`
+  >- suspend "has_horizon" >>
+  qexistsl_tac [`OK t`,`G`,`tn`] >>
+  qpat_assum `~(?H. valid_horizon cx st0 H _)`
+    (mp_tac o CONV_RULE NOT_EXISTS_CONV) >>
+  disch_then (fn th => gen_tac >> simp_tac bool_ss [th])
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full[has_horizon]:
-      drule extcall_return_type_bounds >> strip_tac >>
-      `?actual_tv. evaluate_type (get_tenv cx) ret_type = SOME actual_tv` by
-        (drule exprSimHypsTheory.expr_body_pre_type_evaluates >>
-         simp[expr_type_def, optionTheory.IS_SOME_EXISTS]) >>
-      `type_memory_bytes cenv ret_type = type_memory_size actual_tv` by
-        (drule_all extcall_return_memory_size >> simp[]) >>
-      `type_memory_size actual_tv + 64 < dimword (:256)` by
-        (drule_all extcall_return_store_bound >> simp[]) >>
+      drule_all extcall_return_layout_mods >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `actual_tv` strip_assume_tac)) >>
+      qabbrev_tac `rt = if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type` >>
+      qabbrev_tac `rtv = if needs_external_call_wrap ret_type then TupleTV [actual_tv] else actual_tv` >>
+      `rt = (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` by
+        simp[Abbr `rt`] >>
+      qpat_x_assum `Abbrev (rt = _)` kall_tac >>
+      qpat_x_assum `Abbrev (rtv = _)` kall_tac >>
       `type_memory_bytes cenv ret_type < dimword (:256)` by decide_tac >>
       namedCases_on `compile_alloc_buffer (type_memory_bytes cenv ret_type) sr`
         ["buf ar"] >>
@@ -305,37 +298,8 @@ Resume extcall_return_full[has_horizon]:
       disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
       qhdtm_assum `extcall_returned`
         (strip_assume_tac o REWRITE_RULE [extcall_returned_def]) >>
-      qabbrev_tac `rt = if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type` >>
-      qabbrev_tac `rtv = if needs_external_call_wrap ret_type then TupleTV [actual_tv] else actual_tv` >>
-      `rt = (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type) /\
-       rtv = (if needs_external_call_wrap ret_type then TupleTV [actual_tv] else actual_tv)` by
-        simp[Abbr `rt`, Abbr `rtv`] >>
-      drule_all extcallReturnDefaultTypesTheory.return_default_wrapped_types >> strip_tac >>
-      drule_all extcallReturnDefaultTypesTheory.return_default_decode_bounds >> strip_tac >>
-      `cap < dimword (:256)` by
-        (qpat_assum `rt = _` (fn th => fs[GSYM th])) >>
-      `?tys. rt = TupleT tys` by
-        (qpat_assum `rt = _` (SUBST1_TAC) >>
-         PURE_REWRITE_TAC [needs_external_call_wrap_extcall] >>
-         Cases_on `ret_type` >> simp[] >> IF_CASES_TAC >> simp[]) >>
-      `cap <> 0` by
-        (rename1 `rt = TupleT tys` >>
-         `0 < abi_static_size cenv.ce_struct_fields rt` suffices_by
-           (qpat_assum `cap = abi_size_bound _ rt` mp_tac >>
-            qpat_assum `abi_static_size _ rt <= _` mp_tac >> decide_tac) >>
-         qpat_x_assum `rt = TupleT tys` SUBST_ALL_TAC >>
-         qpat_assum `assignable_type (get_tenv cx) (TupleT tys)` mp_tac >>
-         qpat_assum `abi_decoder_coherent _ _ _ (TupleT tys) _` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >>
-         Cases_on `tys` >>
-         simp[vyperTypeSystemTheory.assignable_type_def,
-              abiDecoderCoherenceTheory.abi_decoder_coherent_tuple_iff] >>
-         strip_tac >> Cases_on `tvs` >> gvs[] >> strip_tac >>
-         rename1 `abi_decoder_coherent _ _ _ hd _` >>
-         `0 < abi_embedded_static_size cenv.ce_struct_fields hd` by
-           (irule exprSimAbiDecodeComplexOutcomeTheory.abi_decode_assignable_embedded_head_positive >>
-            goal_assum (drule_at Any) >> simp[SF SFY_ss]) >>
-         simp[abi_static_size_def, GSYM abi_embedded_static_size_def]) >>
+      `cap < dimword (:256) /\ cap <> 0` by
+        (qpat_assum `rt = _` (fn th => fs[GSYM th]) >> decide_tac) >>
       `(if returnData = [] then default_opt else NONE) = NONE` by
         (qhdtm_assum `extcall_default_ready` mp_tac >>
          qpat_assum `~(has_default /\ returnData = [])` mp_tac >>
@@ -682,9 +646,7 @@ Resume extcall_return_full[has_horizon]:
            qpat_assum `buf_op = Var source` (fn src => rewrite_tac [bo,src]))) >>
       suspend "after_size"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full[after_size]:
       asm "valid" (fn valid => asm "reject" (fn reject =>
         qpat_assum `rt = (if needs_external_call_wrap ret_type then _ else _)` (fn wrap =>
@@ -701,7 +663,7 @@ Resume extcall_return_full[after_size]:
       map_every (fn pat => disch_then (fn th => qpat_assum pat (mp_then Any mp_tac th)))
         [`!H. valid_horizon _ _ H _ ==> abi_malformed_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`,
          `eval_operand (Var source) t = SOME ro`, `op_taint tn (Var source) = {}`,
-         `expr_body_pre _ _ _ _ es`, `wb_frame cenv es ee sa s0 u`,
+         `expr_body_pre_mods _ _ _ _ _ es`, `wb_frame cenv es ee sa s0 u`,
          `ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu`,
          `!H. valid_horizon cx st0 H _ ==> storage_well_formed_on cx ee (FST H) /\ ghost_inv_at _ lo d cenv cx ee Gu tu u`,
          `evaluate_type (get_tenv cx) ret_type = SOME actual_tv`,
@@ -715,9 +677,7 @@ Resume extcall_return_full[after_size]:
       >- suspend "decode_reject" >>
       suspend "decode_success"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full[decode_reject]:
       disch_then (qx_choose_then `z` (qx_choose_then `Gd` (qx_choose_then `td` assume_tac))) >>
           qexistsl_tac [`Abort Revert_abort z`,`Gd`,`td`] >>
@@ -734,9 +694,7 @@ Resume extcall_return_full[decode_reject]:
           qpat_x_assum `INR _ = res` (SUBST1_TAC o SYM) >>
           simp[create_size_exit_ok_non_exhalt,expr_exit_def,exit_result_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full[decode_success]:
       disch_then (qx_choose_then `z` (qx_choose_then `Gd` (qx_choose_then `td` strip_assume_tac))) >>
       qpat_x_assum `!tail. bind _ _ (ee with gas_obs := tail) = _`
@@ -789,9 +747,7 @@ Resume extcall_return_full[decode_success]:
       qexistsl_tac [`OK zf`,`Gd`,`td`] >>
       suspend "success_post"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume extcall_return_full[success_post]:
       qx_gen_tac `Hpost` >> disch_tac >> conj_tac >- simp[] >>
       disj1_tac >> qexists_tac `zf` >> conj_tac >- REFL_TAC >>
@@ -843,8 +799,5 @@ Resume extcall_return_full[success_post]:
             (ACCEPT_TAC o SIMP_RULE (srw_ss()) defs)
        end)
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise extcall_return_full
-*)
