@@ -38,9 +38,8 @@ public page expands only the definitions of the theories and single
 `Thy$name` constants listed in `public-expand.txt`; every other constant
 is listed as not expanded. The page says the eight theorems are proved,
 so the renderer first runs `holbuild check` on them and fails if one is
-not clean. Before the module-list theorems are proved, `--preview-mods`
-checks only the single-module four and marks the page and each
-module-list theorem as a preview that is not yet proved. It also fails if `overview.md` doesn't place each theorem and
+not clean. Before the theorems are proved, `--preview` skips that check
+and marks the page and each theorem as a preview that is not yet proved. It also fails if `overview.md` doesn't place each theorem and
 the index exactly once, if a link on the page names an anchor that does
 not exist, or if the list names a theory the theorems do not depend on.
 

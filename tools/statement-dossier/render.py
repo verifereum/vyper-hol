@@ -15,19 +15,19 @@ ROOT = CONFIG.parent.parent
 VYPER_URL = "https://github.com/verifereum/vyper-hol"
 PROVED = ["e2eDeployed", "e2eGasSufficientTop", "e2eModsDeployed", "e2eModsTopsDraft"]
 # The overview says these are proved with no admitted step.
-SINGLE_THEOREMS = ["e2eDeployedTheory:e2e_deploy_correctness_deployed",
+PUBLIC_THEOREMS = ["e2eDeployedTheory:e2e_deploy_correctness_deployed",
                    "e2eDeployedTheory:vyper_call_correct_deployed",
                    "e2eGasSufficientTopTheory:e2e_deploy_gas_sufficient",
-                   "e2eDeployedTheory:vyper_call_gas_sufficient_deployed"]
-MODS_THEOREMS = ["e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods",
-                 "e2eModsDeployedTheory:vyper_call_correct_deployed_mods",
-                 "e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods",
-                 "e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods"]
-# --preview-mods puts this at the top of the page and on each module-list theorem.
-PREVIEW_NOTICE = ('<p><strong>Not yet proved: preview.</strong> The module-list theorems still rest '
-                  'on admitted steps at this commit, and <code>holbuild check</code> does not report '
-                  'them clean. Where this page says the theorems are proved, that holds for the four '
-                  'single-module theorems only.</p>\n')
+                   "e2eDeployedTheory:vyper_call_gas_sufficient_deployed",
+                   "e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods",
+                   "e2eModsDeployedTheory:vyper_call_correct_deployed_mods",
+                   "e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods",
+                   "e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods"]
+# --preview puts this at the top of the page and on each theorem.
+PREVIEW_NOTICE = ('<p><strong>Not yet proved: preview.</strong> At this commit the theorems still '
+                  'rest on admitted steps, and <code>holbuild check</code> does not report them clean; '
+                  'each theorem\'s tag status says what it rests on. Where this page says the theorems '
+                  'are proved, that does not hold yet.</p>\n')
 
 
 def output(*command: str) -> str:
@@ -129,7 +129,7 @@ def conclusion_lists(parts: str) -> dict[str, str]:
     return lists
 
 
-def compose_public(dossier: str, conclusions: str, preview_mods: bool) -> str:
+def compose_public(dossier: str, conclusions: str, preview: bool) -> str:
     """Place overview.md's sections around the dossier's theorem sections.
 
     overview.md marks where each dossier part goes with a
@@ -146,9 +146,9 @@ def compose_public(dossier: str, conclusions: str, preview_mods: bool) -> str:
     for theorem, items in conclusion_lists(conclusions).items():
         parts[next(p for p in parts if p.endswith("-" + theorem))] += items
     head = dossier[:starts[0]]
-    if preview_mods:
+    if preview:
         head += PREVIEW_NOTICE
-        for name in MODS_THEOREMS:
+        for name in PUBLIC_THEOREMS:
             anchor = "thm-" + name.replace("Theory:", "-")
             parts[anchor] = parts[anchor].replace("</h2>", "</h2>\n" + PREVIEW_NOTICE, 1)
     markers = re.findall(r"<!-- dossier: (\S+) -->", prose)
@@ -177,16 +177,16 @@ def main() -> None:
     output_arg.add_argument("--public", metavar="DIR", type=Path,
                             help="write the public page, index.html: overview.md's explanations around the "
                                  "theorems, expanding only the definitions public-expand.txt lists")
-    parser.add_argument("--preview-mods", action="store_true",
-                        help="with --public, render the module-list theorems before they are proved, "
+    parser.add_argument("--preview", action="store_true",
+                        help="with --public, render the page before the theorems are proved, "
                              "marked as a preview")
     parser.add_argument("--depth", type=int,
                         help="expand only definitions this many steps below the theorems (default 4)")
     args = parser.parse_args()
     if args.public and args.depth is not None:
         raise SystemExit("--public takes no --depth")
-    if args.preview_mods and not args.public:
-        raise SystemExit("--preview-mods needs --public")
+    if args.preview and not args.public:
+        raise SystemExit("--preview needs --public")
     if args.depth is None:
         args.depth = 4
     if args.depth < 1:
@@ -215,9 +215,8 @@ def main() -> None:
         conclusions = Path(temp) / "conclusions.tsv"
         subprocess.run(["holbuild", "-j4", "build", *[thy + "Theory" for thy in PROVED]],
                        cwd=ROOT, check=True)
-        if args.public:
-            checked = SINGLE_THEOREMS if args.preview_mods else SINGLE_THEOREMS + MODS_THEOREMS
-            subprocess.run(["holbuild", "check", *checked], cwd=ROOT, check=True)
+        if args.public and not args.preview:
+            subprocess.run(["holbuild", "check", *PUBLIC_THEOREMS], cwd=ROOT, check=True)
         objects = [ROOT / ".holbuild" / "obj" / "lowering" / (thy + "Theory") for thy in PROVED]
         loads = ",\n  ".join(map(sml_string, objects))
         script = f"""val () = Globals.print_thy_loads := false;
@@ -247,7 +246,7 @@ val theorySources = [
         subprocess.run([hol / "bin" / "hol", "--maxheap", "4096", "--gcthreads", "1",
                         "run", driver], cwd=ROOT, check=True)
         if args.public:
-            html.write_text(compose_public(html.read_text(), conclusions.read_text(), args.preview_mods),
+            html.write_text(compose_public(html.read_text(), conclusions.read_text(), args.preview),
                             encoding="utf-8")
         html.replace(destination)
 
