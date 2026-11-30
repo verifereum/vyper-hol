@@ -154,34 +154,38 @@ QED
 
 Finalise literal_buffer_full_vv
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_sim_pre cenv cx env (Literal ann l) es` by
-    gvs[expr_sim_pre_def, expr_body_pre_def, int_calls_expr_def] >>
-  drule_all literal_nonword_classify >>
-  disch_then (DISJ_CASES_THEN2
-    (qx_choosel_then [`bs`, `n`] (CONJUNCTS_THEN2 assume_tac SUBST_ALL_TAC))
-    strip_assume_tac)
-  >- suspend "bytes"
-  >> gvs[] >> suspend "string"
-QED
-*)
 Theorem literal_nonword_vv_full:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Literal ann l) es
 Proof
-  cheat
+  strip_tac >>
+  drule expr_body_pre_mods_well_typed >> simp[well_typed_expr_def] >> strip_tac >>
+  `alloc_limits_expr cenv (Literal ann l)` by fs[expr_body_pre_mods_def] >>
+  qpat_x_assum `expr_body_pre_mods _ _ _ _ _ _` kall_tac >>
+  SUBGOAL_THEN
+    ``(?bs n. (l = BytesL bs \/ l = HexBytesL bs) /\
+              ann = BaseT (BytesT (Dynamic n))) \/
+      (?str n. l = StringL str /\ ann = BaseT (StringT n))`` assume_tac
+  >- (Cases_on `l` >> gvs[well_typed_literal_def, is_word_type_def] >>
+      Cases_on `ann` >> gvs[well_typed_literal_def, is_word_type_def] >>
+      rename1 `BaseT bt` >> Cases_on `bt` >>
+      gvs[well_typed_literal_def, is_word_type_def] >>
+      rename1 `BytesT bd` >> Cases_on `bd` >>
+      gvs[well_typed_literal_def, is_word_type_def, well_formed_type_def,
+          vyperValueTheory.evaluate_type_def]) >>
+  pop_assum (DISJ_CASES_THEN2
+    (qx_choosel_then [`bs`, `n`] (CONJUNCTS_THEN2 assume_tac SUBST_ALL_TAC))
+    strip_assume_tac)
+  >- suspend "bytes" >>
+  gvs[] >> suspend "string"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume literal_nonword_vv_full[bytes]:
   qpat_x_assum `l = BytesL bs \/ l = HexBytesL bs` STRIP_ASSUME_TAC >> (
-    gvs[expr_sim_pre_def, well_typed_expr_def, well_typed_literal_def,
-        alloc_limits_expr_def, literal_alloc_ok_def, compatible_bound_def,
-        well_formed_type_def, vyperValueTheory.evaluate_type_def] >>
+    gvs[well_typed_literal_def, alloc_limits_expr_def, literal_alloc_ok_def,
+        compatible_bound_def, type_alloc_ok_def, is_word_type_def,
+        type_memory_bytes_def, GSYM vfmConstantsTheory.word_size_def] >>
     irule literal_buffer_full_vv >>
     simp[is_word_type_def, post_value_type_def, expr_type_def] >>
     qexistsl_tac [`bs`, `BaseTV (BytesT (Dynamic n))`, `BytesV bs`] >>
@@ -196,19 +200,17 @@ Resume literal_nonword_vv_full[bytes]:
         Cases_on `compile_bytelike_literal bs (LENGTH bs) sa` >> simp[])
     >- simp[Once evaluate_def, return_def, evaluate_literal_def]
     >- (simp[val_in_memory_def] >> metis_tac[])
-    >> gvs[vfmConstantsTheory.word_size_def] >>
+    >> gvs[type_slot_size_def, vfmConstantsTheory.word_size_def] >>
     simp[wordsTheory.dimword_def] >>
     mp_tac (Q.SPEC `n` le_word_size_mul) >>
     mp_tac (Q.SPEC `LENGTH (bs:word8 list)` le_word_size_mul) >>
     simp[vfmConstantsTheory.word_size_def] >> decide_tac)
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume literal_nonword_vv_full[string]:
-  gvs[expr_sim_pre_def, well_typed_expr_def, well_typed_literal_def,
-      alloc_limits_expr_def, literal_alloc_ok_def, compatible_bound_def,
-      well_formed_type_def, vyperValueTheory.evaluate_type_def] >>
+  gvs[well_typed_literal_def, alloc_limits_expr_def, literal_alloc_ok_def,
+      compatible_bound_def, type_alloc_ok_def, is_word_type_def,
+      type_memory_bytes_def, GSYM vfmConstantsTheory.word_size_def] >>
   irule literal_buffer_full_vv >>
   simp[is_word_type_def, post_value_type_def, expr_type_def] >>
   qexistsl_tac [`MAP (n2w o ORD) str`, `BaseTV (StringT n)`, `StringV str`] >>
@@ -223,17 +225,14 @@ Resume literal_nonword_vv_full[string]:
       Cases_on `compile_bytelike_literal (MAP (n2w o ORD) str) (LENGTH str) sa` >> simp[])
   >- simp[Once evaluate_def, return_def, evaluate_literal_def]
   >- (simp[val_in_memory_def] >> metis_tac[])
-  >> gvs[vfmConstantsTheory.word_size_def] >>
+  >> gvs[type_slot_size_def, vfmConstantsTheory.word_size_def] >>
   simp[wordsTheory.dimword_def] >>
   mp_tac (Q.SPEC `n` le_word_size_mul) >>
   mp_tac (Q.SPEC `LENGTH (str:string)` le_word_size_mul) >>
   simp[vfmConstantsTheory.word_size_def] >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise literal_nonword_vv_full
-*)
 
 Theorem literal_nonword_memory_compile[local]:
   expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>

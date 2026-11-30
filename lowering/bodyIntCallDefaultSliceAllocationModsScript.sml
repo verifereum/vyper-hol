@@ -1,7 +1,7 @@
 (* Allocation at the selected default slice, without changing the run pin. *)
 Theory bodyIntCallDefaultSliceAllocationMods
 Ancestors
-  bodyFullIntCallArgs intCallAllocationProps vyperTypeContractStaticMaps
+  bodyIntCallDefaultAllocationFrame intCallAllocationProps vyperTypeContractStaticMaps
   vyperTypeContract bodyInvSplit compileUnit compileEnv constSubstMods
   allocLimits loweringShapeProps alist list vyperContext vyperTypeSystem
 

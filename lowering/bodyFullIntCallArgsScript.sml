@@ -13,6 +13,9 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   bodyFullIntCallDefs bodyFullIntCallByteFrame[qualified,ignore_grammar]
   bodyInvIntCallPinsProps
   bodyIntCallDefaultView[qualified] bodyIntCallDefaultsReplay[qualified]
+  bodyIntCallDefaultPushedInvMods[qualified] bodyIntCallDefaultSlicePreMods[qualified]
+  bodyIntCallDefaultAllocationFrame[qualified]
+  exprBodyPreCallSafetyProps[qualified]
   bodyIntCallSeams bodyFullPreds bodySimFull bodyFullUnwrap
   constSubst constSubstStmtsPreserve
   gasOutcomeFull bodyPtrDefs gasShadow gasShadowShape gasContext exprSimHypsDefs
@@ -1822,129 +1825,6 @@ Proof
   MATCH_ACCEPT_TAC bodyIntCallDefaultViewTheory.expr_sim_inv_mods_defaults_view
 QED
 
-val local_default_pop =
-  ``\e. ?ty bt id. e = Pop ty bt /\ base_target_root bt = NameTarget id``;
-
-Theorem intcall_args_typed_no_local_pop[local]:
-  (!env e. well_typed_expr env e ==> env.var_types = FEMPTY ==>
-     ~supported_expr_exists ^local_default_pop e) /\
-  (!env e vt. type_place_expr env e = SOME vt ==> env.var_types = FEMPTY ==>
-     ~supported_expr_exists ^local_default_pop e) /\
-  (!env bt vt. type_place_target env bt = SOME vt ==> env.var_types = FEMPTY ==>
-     ~supported_target_exists ^local_default_pop bt) /\
-  (!env es. well_typed_exprs env es ==> env.var_types = FEMPTY ==>
-     ~supported_exprs_exists ^local_default_pop es) /\
-  (!env opt. well_typed_opt env opt ==> env.var_types = FEMPTY ==>
-     ~supported_opt_exists ^local_default_pop opt) /\
-  (!env kes. well_typed_named_exprs env kes ==> env.var_types = FEMPTY ==>
-     ~supported_fields_exists ^local_default_pop kes)
-Proof
-  ho_match_mp_tac well_typed_expr_ind >> rpt conj_tac >> rpt gen_tac >>
-  rpt strip_tac >>
-  gvs[well_typed_expr_def, supportedExprTraverseTheory.supported_expr_exists_def, AllCaseEqs()] >>
-  rpt (qpat_x_assum `_ \/ _` strip_assume_tac) >>
-  res_tac >> gvs[] >>
-  `IS_SOME (type_place_target env bt)` by simp[] >>
-  drule constSubstCorrectTheory.type_place_target_root >>
-  gvs[optionTheory.IS_SOME_EXISTS, Once well_typed_expr_def]
-QED
-
-Theorem intcall_args_target_overlap_frame[local]:
-  c'.ce_struct_fields = c.ce_struct_fields /\
-  c'.ce_modules = c.ce_modules /\
-  c'.ce_hashmap_info = c.ce_hashmap_info /\
-  c'.ce_module_var_type = c.ce_module_var_type ==>
-  !bt idx. (!id. base_target_root bt <> NameTarget id) ==>
-      target_subscript_overlap c' bt idx = target_subscript_overlap c bt idx
-Proof
-  strip_tac >>
-  `!bt. (!id. base_target_root bt <> NameTarget id) ==>
-      target_place_type c' bt = target_place_type c bt` by
-    (recInduct constSubstCorrectTheory.base_target_root_ind >>
-     simp[constSubstCorrectTheory.base_target_root_def,
-                    allocLimitsTheory.target_place_type_def]) >>
-  `!bt. (!id. base_target_root bt <> NameTarget id) ==>
-      target_through_dynarray c' bt = target_through_dynarray c bt` by
-    (recInduct constSubstCorrectTheory.base_target_root_ind >>
-     simp[constSubstCorrectTheory.base_target_root_def,
-                    allocLimitsTheory.target_through_dynarray_def]) >>
-  simp[allocLimitsTheory.target_subscript_overlap_def]
-QED
-
-Theorem intcall_args_extcode_no_local_pop[local]:
-  !es. es <> [] /\ is_extcode (HD es) /\
-       ~supported_exprs_exists ^local_default_pop es ==>
-       ~supported_exprs_exists ^local_default_pop (extcode_addr_expr (HD es) :: TL es)
-Proof
-  Cases >> simp[] >> rename1 `is_extcode h` >>
-  Cases_on `h` >> simp[exprLoweringTheory.is_extcode_def] >>
-  rename1 `Builtin _ b l` >> Cases_on `b` >>
-  simp[exprLoweringTheory.is_extcode_def] >>
-  rename1 `Acc a` >> Cases_on `a` >>
-  simp[exprLoweringTheory.is_extcode_def] >>
-  Cases_on `l` >> simp[exprLoweringTheory.is_extcode_def] >>
-  rename1 `_ :: tl` >> Cases_on `tl` >>
-  simp[exprLoweringTheory.is_extcode_def, exprLoweringTheory.extcode_addr_expr_def,
-       supportedExprTraverseTheory.supported_expr_exists_def]
-QED
-
-val default_alloc_fields =
-  ``c'.ce_struct_fields = c.ce_struct_fields /\
-    c'.ce_func_return_type = c.ce_func_return_type /\
-    c'.ce_modules = c.ce_modules /\
-    c'.ce_hashmap_info = c.ce_hashmap_info /\
-    c'.ce_module_var_type = c.ce_module_var_type /\
-    c'.ce_module_vars = c.ce_module_vars``;
-
-Theorem intcall_args_pure_alloc_mutual[local]:
-  (!c e c'. ^default_alloc_fields ==>
-         ~supported_expr_exists ^local_default_pop e ==>
-         alloc_limits_expr c' e = alloc_limits_expr c e) /\
-  (!c bt c'. ^default_alloc_fields ==>
-         (!id. base_target_root bt <> NameTarget id) /\
-         ~supported_target_exists ^local_default_pop bt ==>
-         alloc_limits_target c' bt = alloc_limits_target c bt) /\
-  (!c es c'. ^default_alloc_fields ==>
-         ~supported_exprs_exists ^local_default_pop es ==>
-         alloc_limits_exprs c' es = alloc_limits_exprs c es) /\
-  (!c de c'. ^default_alloc_fields ==>
-         ~supported_opt_exists ^local_default_pop de ==>
-         alloc_limits_opt c' de = alloc_limits_opt c de) /\
-  (!c kes c'. ^default_alloc_fields ==>
-         ~supported_fields_exists ^local_default_pop kes ==>
-         alloc_limits_named_exprs c' kes = alloc_limits_named_exprs c kes)
-Proof
-  ho_match_mp_tac allocLimitsTheory.alloc_limits_expr_ind >>
-  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
-  drule compileEnvTheory.type_memory_bytes_frame >> strip_tac >>
-  drule allocLimitsPropsTheory.ext_call_alloc_ok_struct_fields >> strip_tac >>
-  qmatch_asmsub_rename_tac `updated.ce_struct_fields = original.ce_struct_fields` >>
-  mp_tac (Q.INST [`c'` |-> `updated`, `c` |-> `original`]
-             intcall_args_target_overlap_frame) >>
-  simp[] >> strip_tac >>
-  `lowered_value_type updated = lowered_value_type original` by
-    (simp[FUN_EQ_THM] >> metis_tac[allocLimitsPropsTheory.lowered_value_type_struct_fields]) >>
-  `type_alloc_ok updated = type_alloc_ok original` by
-    simp[FUN_EQ_THM, allocLimitsTheory.type_alloc_ok_def] >>
-  `array_slot_base updated = array_slot_base original` by
-    metis_tac[allocLimitsPropsTheory.array_slot_base_frame] >>
-  gvs[allocLimitsTheory.alloc_limits_expr_def, allocLimitsTheory.type_alloc_ok_def,
-       exprLoweringTheory.copies_subscript_base_def,
-       supportedExprTraverseTheory.supported_expr_exists_def, constSubstCorrectTheory.base_target_root_def] >>
-  TRY COND_CASES_TAC >> gvs[] >>
-  metis_tac[intcall_args_extcode_no_local_pop]
-QED
-
-Theorem intcall_args_pure_allocs_frame:
-  ^default_alloc_fields /\ well_typed_exprs (defaults_env env) ds ==>
-  alloc_limits_exprs c' ds = alloc_limits_exprs c ds
-Proof
-  strip_tac >>
-  drule (cj 4 intcall_args_typed_no_local_pop) >>
-  simp[defaults_env_def] >> strip_tac >>
-  irule (cj 3 intcall_args_pure_alloc_mutual) >> simp[]
-QED
-
 Theorem intcall_args_defaults_alloc_mods[local]:
   contract_inv mods exps ctx cenv cx /\
   MEM (src,(mut,nr,rr,name,args,defaults,ret,ss))
@@ -1964,7 +1844,7 @@ Proof
   `alloc_limits_exprs (cenv_without_defaults cenv key) (DROP k defaults) =
    alloc_limits_exprs fn_env (DROP k defaults)` suffices_by
     (disch_then SUBST1_TAC >> simp[]) >>
-  irule intcall_args_pure_allocs_frame >>
+  irule bodyIntCallDefaultAllocationFrameTheory.intcall_args_pure_allocs_frame >>
   fs[bodyInvSplitTheory.contract_inv_def, bodyInvSplitTheory.cenv_module_pins_mods_def,
      cenv_without_defaults_def, Abbr `fn_env`, build_compile_env_unit_def] >>
   rpt (pairarg_tac >> gvs[]) >>
@@ -2020,7 +1900,7 @@ Proof
        (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds)) =
    alloc_limits_exprs (cenv_without_defaults ce key)
        (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds))` suffices_by simp[] >>
-  irule intcall_args_pure_allocs_frame >> simp[cenv_without_defaults_def] >>
+  irule bodyIntCallDefaultAllocationFrameTheory.intcall_args_pure_allocs_frame >> simp[cenv_without_defaults_def] >>
   qexists_tac `env` >> first_assum ACCEPT_TAC
 QED
 
@@ -11381,108 +11261,32 @@ Proof
   simp[expr_sim_inv_mods_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+(* Replay the original slice under the interpreter's temporary empty scope;
+   evaluation of the prepared slice itself preserves the caller's scope. *)
+Theorem intcall_args_default_scope_replay[local]:
+  supported_pure_exprs tops ds /\ well_typed_exprs (defaults_env ed) ds /\
+  (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
+    eval_exprs cxd raw (ee with <|gas_obs := gs; scopes := scs|>)) ==>
+  (!s res fin. eval_exprs cxd ds s = (res,fin) ==> fin.scopes = s.scopes) /\
+  (!s scs. eval_exprs cxd ds (s with scopes := scs) =
+    (FST (eval_exprs cxd ds s), SND (eval_exprs cxd ds s) with scopes := scs)) /\
+  (!next gs.
+    (bind get_scopes (\prev.
+      bind (finally (ignore_bind (set_scopes [FEMPTY]) (eval_exprs cxd raw))
+                   (set_scopes prev)) (next prev))
+      (ee with gas_obs := gs) : ('r + exception) # evaluation_state) =
+    bind (eval_exprs cxd ds) (\vs src. next src.scopes vs src)
+      (ee with gas_obs := gs))
 Proof
-  strip_tac >>
-  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
-  qpat_assum `body_const_cells_agree mods cx tenv es0`
-    (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
-  `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` by
-    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> simp[]) >>
-  `call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt))` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`
-      (mp_tac o REWRITE_RULE [expr_body_pre_mods_def]) >> simp[]) >>
-  drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
-  `constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A` by
-    (qpat_assum `cx_tops cx = tops` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
-  drule_all_then strip_assume_tac checked_const_substituted_defaults >>
-  `env_context_consistent tenv cx` by
-    (qpat_assum `expr_sim_inv_mods mods cenv cx tenv ee`
-       (strip_assume_tac o MATCH_MP args_stage_source_typing) >>
-     qpat_assum `env_consistent tenv cx ee`
-       (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def]) >>
-     simp[]) >>
-  qabbrev_tac `compiled_dflts = subst_consts_exprs_mods (consts_env_mods mods) dflts` >>
-  `well_typed_exprs (defaults_env (tenv with current_src := src)) compiled_dflts` by
-    (simp[Abbr `compiled_dflts`] >>
-     drule_all_then ACCEPT_TAC checked_const_substituted_defaults_typed) >>
-  `supported_function_body tops Internal args ss /\ supported_pure_exprs tops dflts` by
-    (drule_all bodyIntCallSourceTheory.body_intcall_source_selection >> simp[] >> metis_tac[]) >>
-  `supported_pure_exprs tops compiled_dflts` by
-    (qunabbrev_tac `compiled_dflts` >>
-     drule_all_then (ACCEPT_TAC o cj 5)
-       (SIMP_RULE (srw_ss()) []
-         (Q.INST [`vis` |-> `Internal`,
-                  `env` |-> `function_entry_env art [(NONE,tops)] NONE Internal args`]
-            checked_const_substituted_function))) >>
-  `body_const_cells_agree mods cx tenv ee` by
-    (`well_typed_exprs tenv es` by
-       (rw[constSubstCorrectTheory.frame_well_typed_exprs_every, EVERY_MEM] >>
-        qpat_assum `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es`
-          (drule o BETA_RULE o REWRITE_RULE [EVERY_MEM]) >>
-        disch_then (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed)) >>
-     `body_const_cells_agree mods cx tenv (ee with gas_obs := [])`
-       suffices_by simp[] >>
-     irule body_const_cells_agree_exprs >>
-     goal_assum (drule_at (Pat `eval_exprs _ _ _ = _`)) >> simp[]) >>
-  conj_tac >- (pure_asm_rewrite_tac[] >> irule intcall_args_defaults_body_inv >> first_assum ACCEPT_TAC) >>
-  conj_tac >- (pure_asm_rewrite_tac[] >> irule intcall_args_defaults_inv >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (pure_asm_rewrite_tac[] >> irule intcall_args_defaults_pre >>
-      qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` (irule_at Any) >>
-      qpat_assum `lookup_callable_function cx.in_deploy name tops = SOME _` (irule_at Any) >>
-      qpat_assum `MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops` (irule_at Any) >>
-      qpat_assum `ALOOKUP mods src = SOME tops` (irule_at Any) >>
-      qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
-      qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` (irule_at Any) >>
-      simp[Abbr `compiled_dflts`] >>
-      metis_tac[bodyStorageCasesTheory.supported_exprs_exists_DROP]) >>
-  conj_tac
-  >- (pure_asm_rewrite_tac[] >> irule body_const_cells_agree_current_src >>
-      `cx with stk updated_by CONS (src,name) = cx with stk := (src,name)::cx.stk` by
-        simp[vyperContextTheory.evaluation_context_component_equality] >>
-      pop_assum SUBST1_TAC >> irule body_const_cells_agree_stk >> first_assum ACCEPT_TAC) >>
-  `!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
-    eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)` by
-    (rpt gen_tac >>
-     `body_const_cells_agree mods cx tenv (ee with scopes := scs)` by simp[] >>
-     `ee with <|gas_obs := gs; scopes := scs|> =
-        (ee with scopes := scs) with gas_obs := gs` by
-       simp[NoAsms, evaluation_state_component_equality] >>
-     pop_assum SUBST1_TAC >>
-     map_every (fn q => qpat_assum q SUBST1_TAC) [`ds = _`, `cxd = _`] >>
-     simp_tac bool_ss [Abbr `compiled_dflts`] >>
-     irule intcall_args_defaults_source_cong >>
-     qpat_assum `body_const_cells_agree _ cx tenv (ee with scopes := scs)` (irule_at Any) >>
-     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
-     qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` (irule_at Any) >>
-     qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` (irule_at Any) >>
-     qpat_assum `lookup_callable_function _ _ _ = SOME _` (irule_at Any) >>
-     first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  `supported_pure_exprs tops ds` by
-    (qpat_assum `ds = _` SUBST1_TAC >>
-     pure_rewrite_tac[supportedExprsTheory.supported_pure_exprs_every] >>
-     irule rich_listTheory.EVERY_DROP >>
-     qpat_assum `supported_pure_exprs tops compiled_dflts`
-       (ACCEPT_TAC o REWRITE_RULE [supportedExprsTheory.supported_pure_exprs_every])) >>
-  `well_typed_exprs (defaults_env (tenv with current_src := src)) ds` by
-    (qpat_assum `ds = _` SUBST1_TAC >>
-     irule vyperTypeEvalProofsTheory.well_typed_exprs_DROP >> first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  drule_all intcall_args_defaults_scope_action >>
+  strip_tac >> drule_all intcall_args_defaults_scope_action >>
   disch_then (qspec_then `cxd` assume_tac) >>
   conj_tac
   >- (rpt strip_tac >>
-      `s with scopes := s.scopes = s` by
-        simp[NoAsms, evaluation_state_component_equality] >>
-      qpat_assum `!s scs. eval_exprs cxd ds _ = _`
+      `s with scopes := s.scopes = s` by simp[evaluation_state_component_equality] >>
+      qpat_assum `!s scs. eval_exprs cxd ds (s with scopes := scs) = _`
         (qspecl_then [`s`,`s.scopes`] (mp_tac o Q.AP_TERM `\p. (SND p).scopes`)) >>
       qpat_assum `s with scopes := s.scopes = s` (fn update =>
-        qpat_assum `eval_exprs cxd ds s = (res,fin)` (fn eval =>
-          simp[NoAsms, update, eval]))) >>
+        qpat_assum `eval_exprs cxd ds s = (res,fin)` (fn eval => simp[NoAsms, update, eval]))) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   drule_all intcall_default_scopes_bind >> strip_tac >>
   rpt gen_tac >>
@@ -11490,17 +11294,14 @@ Proof
   simp_tac bool_ss [vyperStateTheory.bind_def, get_scopes_def, finally_def,
     ignore_bind_apply, set_scopes_def, return_def] >>
   `eval_exprs cxd ds ((ee with gas_obs := gs) with scopes := [FEMPTY]) =
-    eval_exprs cxd (DROP length_skip dflts)
-      ((ee with gas_obs := gs) with scopes := [FEMPTY])` suffices_by
-    simp[NoAsms] >>
+    eval_exprs cxd raw ((ee with gas_obs := gs) with scopes := [FEMPTY])`
+    suffices_by simp[NoAsms] >>
   `(ee with gas_obs := gs) with scopes := [FEMPTY] =
-     (ee with scopes := [FEMPTY]) with gas_obs := gs` by
+     ee with <|gas_obs := gs; scopes := [FEMPTY]|>` by
     simp[evaluation_state_component_equality] >>
-  pop_assum SUBST1_TAC >>
-  qpat_assum `!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) = _`
-    (qspecl_then [`gs`,`[FEMPTY]`] ACCEPT_TAC)
+  pop_assum SUBST1_TAC >> first_assum MATCH_ACCEPT_TAC
 QED
-*)
+
 Theorem intcall_args_defaults_source_setup[local]:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
@@ -11550,7 +11351,65 @@ Theorem intcall_args_defaults_source_setup[local]:
     bind (eval_exprs cxd ds) (\vs src. next src.scopes vs src)
       (ee with gas_obs := gs))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
+   call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt))` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`
+       (fn th => conj_tac >- ACCEPT_TAC (MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed th) >>
+         ACCEPT_TAC (MATCH_MP exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe th))) >>
+  `get_module_code cx src = SOME tops /\ supported_pure_exprs tops dflts` by
+    (drule_all_then (qx_choose_then `selected_tops` strip_assume_tac)
+       bodyIntCallSourceTheory.body_intcall_source_selection_mods >>
+     `selected_tops = tops` by
+       (qpat_assum `ALOOKUP mods src = SOME selected_tops` mp_tac >>
+        qpat_assum `ALOOKUP mods src = SOME tops` (fn th => simp[NoAsms, th])) >>
+     gvs[] >>
+     qpat_x_assum `lookup_callable_function cx.in_deploy name tops = SOME (_,_,_,_,_,_)` mp_tac >>
+     simp[]) >>
+  `well_typed_exprs tenv es` by
+    (rw[constSubstCorrectTheory.frame_well_typed_exprs_every, EVERY_MEM] >>
+     qpat_assum `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es`
+       (drule o BETA_RULE o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed)) >>
+  `body_const_cells_agree mods cx tenv ee` by
+    (`body_const_cells_agree mods cx tenv (ee with gas_obs := [])` suffices_by simp[] >>
+     irule body_const_cells_agree_exprs >>
+     goal_assum (drule_at (Pat `eval_exprs _ _ _ = _`)) >> simp[]) >>
+  SUBGOAL_THEN
+    ``mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)``
+    ASSUME_TAC >- metis_tac[] >>
+  drule_all_then (qspec_then `name` mp_tac)
+    (SIMP_RULE std_ss [LET_THM]
+       bodyIntCallDefaultPushedInvModsTheory.intcall_default_pushed_inv_retained_mods) >>
+  qpat_assum `cxd = _` (fn th => simp_tac bool_ss [GSYM th]) >>
+  strip_tac >>
+  qabbrev_tac `ed = tenv with current_src := src` >>
+  qabbrev_tac `cd = cenv with ce_module := src` >>
+  `ed = tenv with current_src := src` by simp[Abbr `ed`] >>
+  `cd = cenv with ce_module := src` by simp[Abbr `cd`] >>
+  drule_all bodyIntCallDefaultSlicePreModsTheory.intcall_default_slice_pre_mods >>
+  disch_then (qspec_then `length_skip` mp_tac) >>
+  qpat_assum `ds = _` (fn th => simp_tac bool_ss [LET_THM, GSYM th]) >>
+  strip_tac >>
+  `!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
+    eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)` by
+    (rpt gen_tac >>
+     `body_const_cells_agree mods cx tenv (ee with scopes := scs)` by simp[] >>
+     `ee with <|gas_obs := gs; scopes := scs|> =
+        (ee with scopes := scs) with gas_obs := gs` by
+       simp[NoAsms, evaluation_state_component_equality] >>
+     pop_assum SUBST1_TAC >>
+     map_every (fn q => qpat_assum q SUBST1_TAC) [`ds = _`, `cxd = _`] >>
+     irule intcall_args_defaults_source_cong >>
+     qpat_assum `body_const_cells_agree _ cx tenv (ee with scopes := scs)` (irule_at Any) >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` (irule_at Any) >>
+     qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` (irule_at Any) >>
+     qpat_assum `lookup_callable_function _ _ _ = SOME _` (irule_at Any) >>
+     first_assum ACCEPT_TAC) >>
+  `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
+  drule_all_then strip_assume_tac intcall_args_default_scope_replay >>
+  rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
 (* SCRATCH MEASUREMENT: the original proof failed after widening the body
