@@ -73,6 +73,8 @@ Theorem pow_mod256_sim_prefix_from_suffix:
         cenv cx ty (Builtin a PowMod256 args) es
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    metis_tac[bodySimTheory.body_inv_contract, bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   drule expr_body_pre_static_facts >> strip_tac >>
   `well_typed_builtin_app a PowMod256 (MAP expr_type args)` by
     fs[well_typed_expr_def] >>
@@ -176,6 +178,8 @@ Resume pow_mod256_sim_prefix_from_suffix[bind]:
   qpat_x_assum `!DF lo explicit ctx func PG d cenv cx st0 ee sm sb x y op t G1 tn1 ann ts va vb. _` kall_tac >>
   qpat_x_assum `!DF lo d ctx shadow_ctx PG func shadow_func cenv cx ty e es.
      _ ==> expr_vv_sim_full _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` mp_tac >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full cfg tops0 cx st0 src start leftQ leftR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      tops0 cx st0 src (es,s0,G0,tn0)

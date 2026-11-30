@@ -114,7 +114,7 @@ Proof
   simp[vv_post_def, vv_holds_def, vv_at_def, immutable_holds_def,
        contextTheory.mk_ptr_def, eval_operand_def, locals_kept_mem,
        vyperASTTheory.expr_type_def] >>
-  qexistsl_tac [`id`, `off`, `tv`, `v`, `0`] >>
+  qexistsl_tac [`src`, `id`, `off`, `tv`, `v`, `0`] >>
   fs[sub_layout_def, read_result_def, read_place_def, get_immutables_def,
      get_address_immutables_def, lift_option_type_def, bind_def,
      return_def, evaluate_subscripts_def, lift_sum_def] >>

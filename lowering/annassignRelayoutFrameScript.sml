@@ -1,6 +1,7 @@
 (* Install a reserved declaration after an arbitrary multi-block typed copy. *)
 Theory annassignRelayoutFrame
 Ancestors
+  placeMemoryProtectedFrame
   stmtSimDeclStore placeMemoryCopyEffect localPtrsProps loweringSlice
   exprLoweringProps venomState valueEncoding compileEnv loweringStateRelDefs
   memoryValueEncoding
@@ -27,19 +28,14 @@ Proof
   simp[venom_state_component_equality] >> strip_tac >>
   `LENGTH s.vs_memory <= LENGTH t.vs_memory` by
     metis_tac[typed_copy_effect_length] >>
-  `immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es t` by
-    (irule immutables_rel_mem_agree >> qexists_tac `s` >>
-     conj_tac
-     >- fs[stmt_state_rel_def, state_rel_def] >>
-     simp[] >> reverse conj_tac
-     >- fs[stmt_state_rel_def, state_rel_def] >>
-     fs[stmt_state_rel_def, immutable_alloca_sep_def] >>
-     rpt strip_tac >> irule typed_copy_effect_bytes >>
-     goal_assum (drule_at Any) >>
-     qpat_x_assum `cenv.ce_is_ctor ==> _` drule >>
-     disch_then drule_all >> strip_tac >>
-     qpat_x_assum `!inst b sz. _` drule_all >>
-     simp[regions_disjoint_def]) >>
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t` by
+    (gen_tac >> disch_tac >>
+     irule (Q.INST [`b` |-> `w2n (w:bytes32)`, `len` |-> `sz`]
+              stmt_state_rel_immutables_alloca_frame) >> simp[] >>
+     qexistsl_tac [`H`, `ctx`, `func`, `inst`, `s`, `sz`, `w`] >>
+     simp[] >>
+     rpt strip_tac >> irule typed_copy_effect_bytes >> goal_assum (drule_at Any) >> simp[]) >>
   `memory_value_rel tyv v (w2n w) t.vs_memory` by
     metis_tac[val_in_memory_memory_value_rel] >>
   irule stmt_state_rel_declare_memory >>

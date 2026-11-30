@@ -143,10 +143,10 @@ Theorem for_captured_storage_initial_full:
   (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   nb < dimword (:256) /\ 32 * type_slot_size tyv <= nb /\
   bound_length bd < dimword (:256) /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
-  expr_body_pre c cx env e e0 /\
+  expr_body_pre_mods c.ce_modules c cx env e e0 /\
   eval_expr cx e e0 = (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em) /\
   storage_trace_domain cx st0 em.storage_trace /\
-  lookup_scopes id em.scopes = NONE /\ expr_sim_inv c cx env em /\
+  lookup_scopes id em.scopes = NONE /\ expr_sim_inv_mods c.ce_modules c cx env em /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
     vv_post H ctx func c cx e e0 sa0 sbExpr s0 em
@@ -166,7 +166,7 @@ Theorem for_captured_storage_initial_full:
     len = LENGTH vs /\ len <= bound_length bd /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
-      for_captured_storage_live (DF,lo,d,ctx,func,cx,c,id,env,typ,loop_body)
+      for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,typ,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
         (lvo,idx,cond) (p,dst,nb,sd) (H,0,vs,em,G1,tn1,t))
 Proof

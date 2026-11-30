@@ -11,6 +11,7 @@ Ancestors
   revertAllocationPtr stmtReasonLitFragMemory abiPathAllocInv
   vyperTypeSystem vyperTypeValues valueEncoding vyperValue vyperTyping
   valueEncodingDefs exprSimSource
+  exprSimHypsDefs[qualified]
 
 Theorem reason_literal_annotated_vv_post[local]:
   expr_post H ctx func cenv cx (Literal (BaseT (StringT ml)) (StringL str))
@@ -34,7 +35,7 @@ Theorem reason_literal_encoder_origin_ptr:
     (BaseT (StringT ml)) M sm = ((),sf) /\
   M = type_memory_bytes cenv (BaseT (StringT ml)) /\
   64+M < dimword(:256) /\
-  expr_body_pre cenv cx env (Literal (BaseT (StringT ml)) (StringL str)) es /\
+  expr_body_pre_mods mods cenv cx env (Literal (BaseT (StringT ml)) (StringL str)) es /\
   buf.buf_operand = Var p /\ not_fresh_at sm p /\
   local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
@@ -69,9 +70,9 @@ Proof
   impl_tac >- fs[storage_trace_domain_def] >> strip_tac >>
   `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s` by
     fs[expr_post_def] >>
-  `alloca_room ctx func s /\ alloca_next_valid s` by
-    (qpat_assum `stmt_state_rel _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[stmt_state_rel_def, alloca_inv_def] >> metis_tac[]) >>
+  drule stateRelProjTheory.stmt_state_rel_alloca_room >> strip_tac >>
+  drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> strip_tac >>
+  `alloca_next_valid s` by fs[alloca_inv_def] >>
   `allocas_from lo s /\ lo <= s.vs_alloca_next` by
     fs[ghost_inv_at_def] >>
   `sb.cs_current_bb = sm.cs_current_bb /\
@@ -108,14 +109,12 @@ Resume reason_literal_encoder_origin_ptr[resources]:
     (irule reason_literal_annotated_vv_post >> simp[]) >>
   `evaluate_type (get_tenv cx) (BaseT (StringT ml)) = SOME (BaseTV (StringT ml)) /\
    value_has_type (BaseTV (StringT ml)) (StringV str)` by
-    (drule expr_body_pre_runtime_typed >>
-     simp[evaluate_def, vyperValueOperationTheory.evaluate_literal_def, return_def, read_result_def,
-       vyperASTTheory.expr_type_def] >>
-     strip_tac >> gvs[evaluate_type_def, AllCaseEqs()]) >>
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[Once well_typed_expr_def, well_typed_literal_def,
+          well_formed_type_def, evaluate_type_def, value_has_type_def]) >>
   `val_wf (BaseTV (StringT ml)) (StringV str)` by
     metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
-  `alloca_inv s /\ alloca_inv th` by
-    metis_tac[stmt_state_rel_def, run_inst_seq_alloca_inv] >>
+  `alloca_inv th` by metis_tac[run_inst_seq_alloca_inv] >>
   `!k. k < 3 ==> not_local_ptr cenv es.scopes
     (STRING #"%" (toString (sm.cs_next_var+k)))` by
     (rpt strip_tac >> irule local_ptrs_reserved_fresh >> qexists_tac `sm` >> simp[]) >>

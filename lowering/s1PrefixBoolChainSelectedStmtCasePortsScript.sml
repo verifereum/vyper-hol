@@ -19,6 +19,7 @@ Ancestors
   supportedStmts vyperTypeSystem vyperTypeCallGraph vyperTypeCallStackSoundness
   loweringPosts exprLowering compileEnv gasContext vyperInterpreter vyperState
   stmtSimDefs exprSimDefs exprSimHypsDefs s1PrefixStmtFullApply bodyFullSimProjection list
+  bodyFullPredsMods bodyFullShadowBodyInv gasOutcomeFull
 Libs
   pairLib
 
@@ -266,13 +267,24 @@ Proof
     suspend "place_admissible" >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (eval_target_place cx t) (es,s0,G0,tn0)` by suspend "place_prefix" >>
-  drule_all body_target_place_sim_full >>
-  disch_then (qspecl_then [`DF`,`lo`,`d`,`PG`,`func`,`shadow_func`] mp_tac) >>
-  rewrite_tac[target_place_sim_full_def] >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then (assume_tac o CONJUNCT1) body_inv_module_locations >>
+  drule body_inv_unit_immutable_layout >> simp[] >> strip_tac >>
+  `target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx env t es` by
+    (irule body_target_place_sim_full >>
+     qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >>
+     simp[body_base_target_full_ok_mods_singleton,
+          target_pre_mods_singleton, GSYM shadow_body_inv_split_def] >>
+     drule body_inv_module >> simp[]) >>
+  qpat_x_assum `target_place_sim_full _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [target_place_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`ArrayT elem (Dynamic cap)`,`sa`,`sp`,
     `shadow_sa`,`shadow_sp`,`r`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_tac >>
+  simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   suspend "resolved"
@@ -329,7 +341,8 @@ Resume body_append_case_prefix[place_prefix]:
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`cenv`,`d`,`env`,`r`,`sa`,`sp`,`shadow_func`,`shadow_sa`,`shadow_sp`,
                    `tops`,`Type (ArrayT elem (Dynamic cap))`] >>
-     asm_simp_tac bool_ss [] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     asm_simp_tac bool_ss [] >>
+     rpt conj_tac >> asm_rewrite_tac[] >>
      rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
@@ -345,7 +358,7 @@ Resume body_append_case_prefix[resolved]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
+    tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
     (\H res ee G tn u. targetQ H res ee G tn u /\
       (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)) targetR` by
     (irule gas_outcome_full_post_path >>
@@ -355,18 +368,19 @@ Resume body_append_case_prefix[resolved]:
     ~u.vs_halted /\ ee.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func u fn i z ==> dalloca_fmp_headroom i z)` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0) cutQ
+    tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0) cutQ
     (\H res ee gt r. ISR res)` by
     (irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn u. _ /\ _) targetR`
        (irule_at Any) >>
      simp[Abbr `cutQ`, Abbr `targetR`] >>
      rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
-  irule (Q.INST [`QT` |-> `cutQ`, `tops` |-> `cx_tops cx`,
+  irule (Q.INST [`QT` |-> `cutQ`,
     `RT` |-> `\H res ee gt r. T`, `RV` |-> `\H res ee gt r. T`,
     `QV` |-> `\H res ee G tn v. ~v.vs_halted`] append_source_children_prefix) >>
-  simp[GSYM quantHeuristicsTheory.ISR_exists] >> qexists_tac `cutQ` >> simp[] >>
+  simp[GSYM quantHeuristicsTheory.ISR_exists] >> qexistsl_tac [`cutQ`,`tops`] >> simp[] >>
   qx_genl_tac [`marks`,`p`,`mid`,`G1`,`tn1`,`u`] >> strip_tac >>
+  drule_then (fn th => pure_once_rewrite_tac[GSYM (CONJUNCT2 th)]) body_inv_main_code >>
   qpat_assum `stmt_frag_full_pre _ _ _ _ _ _ _ _ _ _`
     (mp_then (Pat `stmt_frag_full_pre _ _ _ _ _ _ _ _ _ _`) irule
        append_replay_rhs_prefix_entry) >>

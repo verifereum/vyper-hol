@@ -11,11 +11,11 @@ Libs
 
 Theorem raw_revert_source_pre:
   !cenv cx env ann args dflt es.
-    expr_body_pre cenv cx env (Call ann RawRevert args dflt) es ==>
+    expr_body_pre_mods mods cenv cx env (Call ann RawRevert args dflt) es ==>
     ?e n. args = [e] /\ ann = NoneT /\ dflt = NONE /\
       expr_type e = BaseT (BytesT (Dynamic n)) /\
-      (!es'. expr_sim_inv cenv cx env es' ==>
-         expr_body_pre cenv cx env e es') /\
+      (!es'. expr_sim_inv_mods mods cenv cx env es' ==>
+         expr_body_pre_mods mods cenv cx env e es') /\
       eval_expr cx (Call ann RawRevert args dflt) =
         bind (bind (eval_expr cx e) (read_result cx))
           (\v. bind (lift_option_type (dest_BytesV v) "raw_revert data")
@@ -24,10 +24,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   `?e n. args = [e] /\ ann = NoneT /\ dflt = NONE /\
            expr_type e = BaseT (BytesT (Dynamic n))` by
-    gvs[expr_body_pre_def, well_typed_expr_def, LENGTH_EQ_NUM_compute] >>
+    gvs[expr_body_pre_mods_def, well_typed_expr_def, LENGTH_EQ_NUM_compute] >>
   gvs[] >> conj_tac
-  >- (rw[expr_body_pre_def] >>
-      gvs[expr_body_pre_def, well_typed_expr_def, byte_widths_expr_def,
+  >- (rw[expr_body_pre_mods_def] >>
+      gvs[expr_body_pre_mods_def, well_typed_expr_def, byte_widths_expr_def,
           alloc_limits_expr_def, int_calls_expr_def,
           expr_has_evm_run_thm, supported_expr_exists_def,
           supported_exprs_exists_every]) >>

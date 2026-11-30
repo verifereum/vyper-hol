@@ -128,6 +128,11 @@ Theorem bop_operands_prefix_cps_exit:
       (es,s0,G0,tn0)
 Proof
   strip_tac >> drule expr_body_pre_bop >> strip_tac >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+     drule bodySimTheory.body_inv_contract >>
+     disch_then (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
+     simp[]) >>
   `body_expr_full_ok cx e1` by
     (qpat_assum `body_exprs_full_ok cx [e1;e2]` mp_tac >>
      simp[NoAsms, body_exprs_full_ok_cons, body_exprs_full_ok_nil]) >>
@@ -145,14 +150,16 @@ Proof
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   qpat_assum `expr_sim_full _ _ _ _ e1 es`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ fullQ headR` >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (es,s0,G0,tn0) _ _` mp_tac >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (es,s0,G0,tn0) fullQ headR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. fullQ H rr ee G tn u /\ ~u.vs_halted /\ ee.gas_obs = []) headR` by
     (qpat_assum `gas_outcome_full _ _ _ _ _ _ fullQ headR`
        (mp_then Any irule gas_outcome_full_post_source) >> simp[]) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ fullQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (es,s0,G0,tn0) headQ headR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)
      (\H rr ee G tn u. headQ H rr ee G tn u /\
@@ -162,7 +169,7 @@ Proof
        (mp_then Any irule gas_outcome_full_post_path) >>
      simp[] >> metis_tac[]) >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ headR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (es,s0,G0,tn0) pathQ headR` >>
   rewrite_tac[REWRITE_RULE [ETA_THM] eval_expr_bop_bind] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ headR`
     (mp_then Any irule gas_prefix_full_bind) >>
@@ -256,6 +263,8 @@ Resume bop_operands_prefix_cps_exit[compose_result]:
     (drule_then assume_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
   qpat_assum `expr_sim_full _ _ _ _ e2 mid`
     (drule_then assume_tac o REWRITE_RULE [expr_sim_full_eq]) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ (mid,t,G1,tn1) _ _` mp_tac >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ (mid,t,G1,tn1) rightQ rightR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)
@@ -285,17 +294,19 @@ Resume bop_operands_prefix_cps_exit[compose_result]:
   `post_value_type cenv e2 = expr_type e2` by simp[post_value_type_word] >>
   unabbrev_all_tac >> BETA_TAC >>
   (impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qx_gen_tac `H` >> disch_tac
-     >- (asm "left_post" (qspec_then `H` mp_tac) >>
-         (impl_tac >- first_assum ACCEPT_TAC) >>
-         simp[NoAsms, post_value_type_word] >> strip_tac >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         metis_tac[]) >>
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >-
+       (qx_gen_tac `H` >> disch_tac >>
+        asm "left_post" (qspec_then `H` mp_tac) >>
+        (impl_tac >- first_assum ACCEPT_TAC) >>
+        simp[NoAsms, post_value_type_word] >> strip_tac >> gvs[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qx_gen_tac `H` >> disch_tac >>
      asm "right_post" (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
-     simp[NoAsms, post_value_type_word] >> strip_tac >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
+     simp[NoAsms, post_value_type_word] >> strip_tac >> gvs[])) >>
   simp[]
 QED
 

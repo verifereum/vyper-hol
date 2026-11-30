@@ -16,6 +16,8 @@ Ancestors
   vyperStorageRegionWrite vyperStorageBackend accountsRelProps
   vyperEvalExprPreservesScopesDom vyperInterpreter vyperState vyperValue
   venomState venomInst ptrDiscipline context list finite_map pred_set
+  bodyFullAssignAttrStorageSource gasOutcomeInitialDomainMods gasOutcomeFullBindMods
+  gasExemptCertMods haltExitProj createSizeExit stateRelProj
 Libs monadsyntax
 
 Theorem compile_assign_attr_storage_full:
@@ -30,7 +32,7 @@ Theorem compile_assign_attr_storage_full:
       SOME (fty,fsz) /\ is_word_type fty /\ expr_type e = fty /\
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es /\
-    expr_body_pre cenv cx env e es ==>
+    expr_body_pre_mods mods cenv cx env e es ==>
     stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ty
@@ -43,7 +45,7 @@ Theorem compile_assign_attr_storage_full:
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[stmt_frag_full_def] >>
   rpt gen_tac >> strip_tac >>
-  irule gas_outcome_full_initial_domain >>
+  irule gas_outcome_full_mods_initial_domain >>
   simp[evaluate_storage_trace_frame] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace)
      es.storage_trace` by fs[storage_trace_domain_def] >>
@@ -51,8 +53,8 @@ Proof
      ctx func cenv cx es s0` by metis_tac[] >>
   `FLOOKUP cenv.ce_module_vars (src,id) =
      SOME (if tr then TransientLoc (n2w slot) else StorageLoc (n2w slot))` by
-    (irule toplevel_storage_ce_vars >>
-     gvs[stmt_state_rel_def, state_rel_def] >> metis_tac[]) >>
+    (drule_then strip_assume_tac stmt_state_rel_vars_rels >>
+     drule_all toplevel_storage_ce_vars >> simp[]) >>
   `is_word_type (expr_type e)` by simp[] >>
   drule_all assign_attr_storage_code_parts >> strip_tac >> gvs[] >>
   rename1 `emit_void _ _ su = ((),sb)` >>
@@ -93,7 +95,7 @@ Proof
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
           not_fresh_at sa x` by fs[ret_pc_ok_def] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    metis_tac[expr_body_pre_vv_gas_admissible] >>
+    (drule assign_attr_rhs_admissible_mods >> simp[]) >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`, `vv`,
@@ -102,17 +104,16 @@ Proof
   disch_then (fn outcome =>
     qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
-        assume_tac (MATCH_MP gas_outcome_full_return_buf_allocas
+        assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   rewrite_tac[eval_assign_attr_toplevel_action] >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_result >>
-      qexistsl_tac [`mid`, `t`, `v`] >> RULE_ASSUM_TAC BETA_RULE >>
-      BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC)
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> simp[])
+  irule gas_outcome_full_mods_bind_all >> rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> ho_match_mp_tac gas_exempt_cert_mods_bind_result >>
+      qexistsl [`v`,`mid`,`t`] >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_result >> simp[])
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[evaluate_storage_trace_frame]
   >~ [`storage_trace_frame _`]
@@ -123,24 +124,24 @@ Proof
   qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\
                     ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- suspend "continue" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
-  simp[Abbr `childR`] >> rpt strip_tac >>
-  Cases_on `res` >- fs[expr_exit_def] >>
-  simp[stmt_exit_ptr_def] >>
-  conj_tac
+  simp[Abbr `childR`] >> rpt gen_tac >> Cases_on `res` >- simp[expr_exit_def] >>
+  strip_tac >> rename1 `expr_exit (INR exc) r` >>
+  qexists `exc` >> simp[stmt_exit_ptr_def] >> conj_tac
   >- (qpat_assum `expr_exit (INR _) _` mp_tac >>
       rpt (pop_assum kall_tac) >> metis_tac[expr_exit_INR_type]) >>
-  conj_tac >- gvs[halt_exit_def] >>
+  conj_tac >- metis_tac[halt_exit_INR_type] >>
   rpt strip_tac >> gvs[] >>
   qpat_x_assum `expr_exit (INR _) _` mp_tac >>
-  Cases_on `y` >> simp[expr_exit_def]
+  Cases_on `exc` >> simp[expr_exit_def]
 QED
+
 Resume compile_assign_attr_storage_full[continue]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
   qunabbrev_tac `childQ` >> RULE_ASSUM_TAC BETA_RULE >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
@@ -160,8 +161,7 @@ Resume compile_assign_attr_storage_full[continue]:
     (drule eval_expr_preserves_scopes_dom >> simp[]) >>
   `?rty. evaluate_type (get_tenv cx) (expr_type e) = SOME rty /\
      !v. read_result cx tv mid = (INL v,mid) ==> value_has_type rty v` by
-    (drule_at (Pat `eval_expr _ _ _ = _`) expr_body_pre_runtime_typed >>
-     simp[] >> metis_tac[]) >>
+    (drule_all assign_attr_rhs_typed_mods >> simp[] >> metis_tac[]) >>
   `sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
    sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id <= sn.cs_next_id` by
     fs[ci_mono_def] >>
@@ -212,8 +212,8 @@ Resume compile_assign_attr_storage_full[continue]:
   (impl_tac >- simp[]) >> strip_tac >>
   mp_tac (Q.INST [`fty` |-> `expr_type e`, `raw` |-> `tv`, `ee` |-> `mid`,
     `gs` |-> `gas_explicit marks s0.vs_gas_readings`]
-    assign_attr_storage_source_counted) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+    assign_attr_storage_source_counted_mods) >>
+  (impl_tac >- (simp[] >> goal_assum (drule_at Any))) >> strip_tac >>
   rename1 `write_storage_slot _ _ _ _ _ _ = (result,ff)` >>
   `type_slot_size ftv = 1` by metis_tac[word_type_slot_size] >>
   `well_formed_type_value ftv` by
@@ -223,7 +223,7 @@ Resume compile_assign_attr_storage_full[continue]:
   `~z.vs_halted` by
     metis_tac[gas_origin_ptr_path_projections, gas_origin_path_erase,
               gas_marked_path_exec, gas_path_normal] >>
-  `alloca_inv z` by fs[stmt_state_rel_def] >>
+  `alloca_inv z` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp z` by
     (drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
   `eval_operand op z = SOME (typed_val_to_w256 ftv v)` by
@@ -236,45 +236,57 @@ Resume compile_assign_attr_storage_full[continue]:
      simp[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
      metis_tac[]) >>
   Cases_on `cx.txn.is_static`
-  >- (`z.vs_call_ctx.cc_static` by
-        fs[stmt_state_rel_def, state_rel_def, call_ctx_rel_def] >>
-      `result = INR (Error (RuntimeError "write in static context")) /\
-       ff.gas_obs = [] /\
-       ff.storage_trace = mid.storage_trace ++ [StorageRoot tr slot (StructTV fs)]` by
-        (fs[write_storage_slot_eq] >> gvs[]) >>
-      qpat_x_assum `result = _` SUBST_ALL_TAC >>
-      irule gas_outcome_full_exit >> reverse conj_tac >- simp[] >>
-      qexistsl_tac [`Gu`, `ff`,
-        `Abort ExHalt_abort (halt_state (set_returndata [] z))`,
-        `INR (Error (RuntimeError "write in static context"))`, `tu`] >>
-      simp[exit_result_def] >>
-      qx_gen_tac `H` >> strip_tac >>
-      `valid_horizon cx st0 H mid.storage_trace` by
-        metis_tac[valid_horizon_append] >>
-      `ghost_inv_at (DF H) lo d cenv cx mid Gu tu z` by metis_tac[] >>
-      `allocas_from lo z /\ op_taint tu op = {}` by
-        fs[ghost_inv_at_def, ptr_val_ok_def] >>
-      `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-         (z,Gu,tu) []
-         (Abort ExHalt_abort (halt_state (set_returndata [] z)),Gu,tu)` by
-        (irule storage_emit_static_origin_ptr >> simp[] >>
-         qexistsl_tac [`n2w slot + n2w off`, `dst`, `su`, `sb`, `tr`, `op`,
-           `typed_val_to_w256 ftv v`] >> simp[]) >>
-      conj_tac
-      >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
-            (qspec_then `DF H` assume_tac) >>
-          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
-            (qspec_then `H` mp_tac) >>
-          (impl_tac >- simp[]) >> strip_tac >>
-          qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK q,HG,tf)` mp_tac >>
-          qpat_assum `gas_origin_ptr_path _ (q,HG,tf) [] (OK z,Gu,tu)` mp_tac >>
-          qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
-          rpt (pop_assum kall_tac) >> rpt strip_tac >>
-          metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-      conj_tac >- simp[halt_state_def, set_returndata_def] >>
-      simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_def]) >>
+  >- suspend "static" >>
+  suspend "store"
+QED
+
+Resume compile_assign_attr_storage_full[static]:
+  `z.vs_call_ctx.cc_static` by
+    (qpat_assum `stmt_state_rel _ ctx func cenv cx mid z`
+       (mp_tac o MATCH_MP state_rel_call_ctx_rel o MATCH_MP stmt_state_rel_state_rel) >>
+     simp[call_ctx_rel_def]) >>
+  `result = INR (Error (RuntimeError "write in static context")) /\
+   ff.gas_obs = [] /\
+   ff.storage_trace = mid.storage_trace ++ [StorageRoot tr slot (StructTV fs)]` by
+    (fs[write_storage_slot_eq] >> gvs[]) >>
+  qpat_x_assum `result = _` SUBST_ALL_TAC >>
+  irule gas_outcome_full_mods_exit >> reverse conj_tac >- simp[] >>
+  qexistsl [`Gu`, `ff`,
+    `Abort ExHalt_abort (halt_state (set_returndata [] z))`,
+    `INR (Error (RuntimeError "write in static context"))`, `tu`] >>
+  simp[exit_result_def] >>
+  qx_gen_tac `H` >> strip_tac >>
+  `valid_horizon cx st0 H mid.storage_trace` by
+    metis_tac[valid_horizon_append] >>
+  `ghost_inv_at (DF H) lo d cenv cx mid Gu tu z` by metis_tac[] >>
+  `allocas_from lo z /\ op_taint tu op = {}` by
+    fs[ghost_inv_at_def, ptr_val_ok_def] >>
+  `gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (z,Gu,tu) []
+     (Abort ExHalt_abort (halt_state (set_returndata [] z)),Gu,tu)` by
+    (irule storage_emit_static_origin_ptr >> simp[] >>
+     qexistsl [`n2w slot + n2w off`, `dst`, `su`, `sb`, `tr`, `op`,
+       `typed_val_to_w256 ftv v`] >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
+        (qspec_then `DF H` assume_tac) >>
+      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _ /\ _`
+        (qspec_then `H` mp_tac) >>
+      (impl_tac >- simp[]) >> strip_tac >>
+      qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK q,HG,tf)` mp_tac >>
+      qpat_assum `gas_origin_ptr_path _ (q,HG,tf) [] (OK z,Gu,tu)` mp_tac >>
+      qpat_assum `gas_origin_ptr_path _ (z,Gu,tu) [] _` mp_tac >>
+      rpt (pop_assum kall_tac) >> rpt strip_tac >>
+      metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
+  simp[halt_state_def, set_returndata_def, stmt_exit_ptr_def, expr_exit_def,
+       halt_exit_def, create_size_exit_ok_static]
+QED
+
+Resume compile_assign_attr_storage_full[store]:
   `~z.vs_call_ctx.cc_static` by
-    fs[stmt_state_rel_def, state_rel_def, call_ctx_rel_def] >>
+    (qpat_assum `stmt_state_rel _ ctx func cenv cx mid z`
+       (mp_tac o MATCH_MP state_rel_call_ctx_rel o MATCH_MP stmt_state_rel_state_rel) >>
+     simp[call_ctx_rel_def]) >>
   `result = INL ()` by
     (qpat_x_assum `write_storage_slot _ _ _ _ _ _ = _` mp_tac >>
      simp[write_storage_slot_eq]) >>
@@ -284,18 +296,15 @@ Resume compile_assign_attr_storage_full[continue]:
     (qpat_x_assum `write_storage_slot _ _ _ _ _ _ = _` mp_tac >>
      simp[write_storage_slot_eq] >> Cases_on `tr` >>
      simp[set_storage_def] >> strip_tac >> gvs[]) >>
-  `ff with gas_obs := [] = ff` by
-    simp[evaluation_state_component_equality] >>
+  `ff with gas_obs := [] = ff` by simp[evaluation_state_component_equality] >>
   qabbrev_tac `u = if tr then tstore (n2w slot + n2w off)
       (typed_val_to_w256 ftv v) z
     else sstore (n2w slot + n2w off) (typed_val_to_w256 ftv v) z` >>
   qabbrev_tac `tnf = step_taint
     (mk_inst su.cs_next_id (if tr then TSTORE else SSTORE) [dst;op] []) z u tu` >>
   qabbrev_tac `stored_state = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
-  irule (Q.INST [`t` |-> `stored_state`, `G'` |-> `Gu`, `tn'` |-> `tnf`,
-                 `ee` |-> `ff`, `res` |-> `INL ()`]
-    (INST_TYPE [alpha |-> ``:unit``] gas_outcome_full_pure)) >> simp[] >>
-  qexistsl_tac [`Gu`, `ff`, `stored_state`, `tnf`] >> simp[] >>
+  irule gas_outcome_full_mods_pure >> simp[] >>
+  qexistsl [`Gu`, `ff`, `INL ()`, `stored_state`, `tnf`] >> simp[] >>
   qx_gen_tac `H` >> strip_tac >>
   `valid_horizon cx st0 H mid.storage_trace /\
    MEM (tr,n2w slot,StructTV fs) (FST H) /\ regions_consistent (FST H)` by
@@ -307,7 +316,7 @@ Resume compile_assign_attr_storage_full[continue]:
     metis_tac[expr_post_def] >>
   `allocas_from lo z` by fs[ghost_inv_at_def] >>
   `op_taint tu op = {}` by fs[ptr_val_ok_def] >>
-  `dead_lo_ok H (DF H) lo cenv cx` by metis_tac[] >>
+  `dead_lo_ok H (DF H) lo cenv cx` by simp[] >>
   drule_all (Q.INST [`D` |-> `DF H`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
                     `PG` |-> `PG`, `root` |-> `n2w slot`,
                     `es` |-> `mid`, `es'` |-> `ff`, `G` |-> `Gu`, `tn` |-> `tu`]
@@ -346,7 +355,7 @@ Resume compile_assign_attr_storage_full[continue]:
      irule contained_write_preserves_storage_well_formed_on >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any) >> simp[] >>
-     qexistsl_tac [`v`, `n2w slot + n2w off`, `ftv`] >> simp[] >> decide_tac) >>
+     qexistsl [`v`, `n2w slot + n2w off`, `ftv`] >> simp[] >> decide_tac) >>
   `tnf.t_var = tu.t_var` by
     (simp[Abbr `tnf`] >> irule (cj 2 clean_storage_step_taint_ptr) >>
      Cases_on `tr` >> simp[Abbr `u`, tstore_def, sstore_def] >>

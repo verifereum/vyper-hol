@@ -1,6 +1,7 @@
 (* Tuple and struct returns load their word members before RET. *)
 Theory internalReturnStackAggregate
 Ancestors
+  bodyFullPostsMods[qualified]
   stmtSimReturn stmtLowering exprLowering exprLoweringProps emitHelperProps
   compileEnv fragExec gasShadowCompileStmtOps gasShadowCompileStmtHelpers
   gasShadowCompilePure gasShadowState intCallReturnMem internalReturnMemoryFrame
@@ -11,9 +12,11 @@ Ancestors
   vyperState venomState list rich_list valueEncodingDefs valueEncoding ptrDiscipline
   decoderGhostFramePtr bodySimFull bodySim bodyPtrDefs exprSimDefs
   exprSimHypsDefs exprSimHyps exprOperandVar internalReturnMemoryInputs
-  stmtSimReturnWiden gasOutcomeFullCompose gasExemptCert
+  stmtSimReturnWiden gasOutcomeFullCompose gasExemptCert exprVvLinkedProjection
   vyperStorageTrace vyperStorageFootprint allocLimits vyperTypeSystem
-  vyperTypeInvariants freshWrites
+  vyperTypeInvariants freshWrites bodyFullLinkedUnaryValue
+  bodySelectedReturnWeakLayoutMods externalReturnCopyRecursive exprBodyPreProps
+  typedCopyPtr
 Libs
   monadsyntax
 
@@ -297,7 +300,7 @@ Proof
 QED
 
 (* The unlock and member loads share one endpoint for every dead mask. *)
-Theorem return_stack_aggregate_suffix[local]:
+Theorem return_stack_aggregate_suffix:
   compile_return_unlock cenv sm = ((),su) /\
   compile_tuple_load_all cenv (Var root) tys 0 su = (elems,sl) /\
   emit_inst RET (elems ++ [Var rpc]) [] sl = ((),sb) /\
@@ -384,6 +387,7 @@ Proof
 QED
 
 
+(* Compose the linked operand simulation with the unlock, loads and RET. *)
 Theorem compile_return_stack_aggregate_frag_full_taint[local]:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx cenv ty tv es e env
    rpc rsz.
@@ -394,7 +398,7 @@ Theorem compile_return_stack_aggregate_frag_full_taint[local]:
    ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
      ~cx.txn.is_static) /\
    ~is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
-   expr_sim_inv cenv cx env es /\
+   expr_sim_inv_mods mods cenv cx env es /\
    stmt_exprs_ok cenv (Return (SOME e)) /\
    IS_SOME (type_stmt env ty (Return (SOME e))) /\
    call_evaluation_safe cx (int_calls_stmt (Return (SOME e))) /\
@@ -409,7 +413,7 @@ Theorem compile_return_stack_aggregate_frag_full_taint[local]:
            FST (SND (SND cenv.ce_nonreentrant))) ==>
          stor_taint_ok_at (DF H) (SND gt) u /\
          (!i. i < lo /\ i IN (SND gt).t_mem ==>
-              imm_section_dead (cx_tops cx) (mem_bytes_at 0 lo u.vs_memory) i)) cenv
+              imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i)) cenv
      (stmt_env cenv lctx ty (Return (SOME e)))
      (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
      (eval_stmt cx (Return (SOME e))) es
@@ -469,72 +473,46 @@ Proof
     (simp[FUN_EQ_THM, eval_return_forced] >>
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   pop_assum SUBST1_TAC >>
-  irule gas_outcome_full_bind_all >>
-  rpt conj_tac
-  >~ [`storage_trace_frame (bind _ _)`]
-  >- (irule storage_trace_frame_bind_all >>
-      simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
-  >~ [`storage_trace_frame _`]
-  >- simp[storage_trace_frame_raise]
-  >~ [`gas_marked_exec`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >> metis_tac[])
-  >~ [`gas_exempt_cert _ _ _ (bind _ _)`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[]) >>
-  qexists_tac `\H res mid G1 tn1 t. ?v. res = INL v /\
-     expr_post H ctx func cenv cx e es sa sm s0 mid v shadow_op t /\
-     expr_store_bound cx (post_value_type cenv e) v shadow_op t /\
-     ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
-     ptr_val_ok cx (post_value_type cenv e) v shadow_op G1 tn1 t /\
-     (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e shadow_op G1 t) /\
-     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-     t.vs_current_bb = sm.cs_current_bb /\
-     t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted` >>
+  (* Keep the operand's exits; only the normal value reaches the RET suffix. *)
+  irule gas_outcome_full_mods_unary_value >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  simp[storage_trace_frame_raise] >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-      simp[] >> conj_tac
-      >- (rpt strip_tac >> fs[arithmeticTheory.ADD_COMM] >>
-          qexists_tac `v` >> asm_rewrite_tac[]) >>
+  >- (conj_tac >- metis_tac[] >>
       rpt gen_tac >> Cases_on `res` >> Cases_on `r` >>
       simp[expr_exit_def, stmt_exit_ptr_def, halt_exit_def] >>
       Cases_on `y` >> simp[expr_exit_def] >>
       rename1 `Error err` >> Cases_on `err` >> simp[expr_exit_def]) >>
-  rpt strip_tac >>
+  rpt gen_tac >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
   `valid_horizon cx st0 H0 mid.storage_trace` by
     fs[Abbr `H0`, storage_trace_domain_def] >>
   qpat_assum `valid_horizon cx st0 H0 mid.storage_trace`
     (fn vh => qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
-      (qspec_then `H0` (strip_assume_tac o BETA_RULE o C MP vh))) >>
-  qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
-  disj1_tac >> qexists_tac `v` >> simp[] >>
+      (qspec_then `H0` (strip_assume_tac o C MP vh))) >>
   `bind (eval_expr cx e) (read_result cx)
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
      (INL v,mid with gas_obs := [])` by
-    (qpat_assum `!tail. bind _ _ _ = _`
-       (qspec_then `[]` assume_tac) >> fs[]) >>
-  `alloc_limits_expr cenv e` by
-    fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
-       Once allocLimitsTheory.alloc_limits_expr_def] >>
-  mp_tac (Q.INST [`ret` |-> `ty`, `g` |-> `gas_explicit marks s0.vs_gas_readings`,
-    `ee` |-> `mid with gas_obs := []`] internal_return_buffer_value_layout_typed) >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then (qx_choosel_then [`stv`,`ptv`]
-    (map_every assume_tac o CONJUNCTS)) >>
+    qpat_assum `!tail. bind _ _ _ = _`
+      (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL])) >>
+  (* The reached value has the linked layout; a stack return cannot widen it. *)
+  drule_all_then (qx_choosel_then [`stv`,`ptv`]
+    (map_every assume_tac o CONJUNCTS)) selected_return_weak_layout_mods >>
   `lowered_value_type cenv e = ty` by
     metis_tac[stmtSimReturnWidenTheory.stack_return_widens_eq] >>
-  `env.type_defs = get_tenv cx` by
-    fs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
   `expr_type e = ty` by
-    (fs[type_stmt_def, AllCaseEqs()] >>
+    (qpat_assum `IS_SOME (type_stmt _ _ _)`
+       (strip_assume_tac o REWRITE_RULE [type_stmt_return_some_iff]) >>
      metis_tac[stmtSimReturnWidenTheory.stack_return_widens_eq]) >>
   `post_value_type cenv e = ty` by metis_tac[post_value_type_lowered] >>
-  `value_has_type tv v` by
-    (qpat_assum `lowered_value_type cenv e = ty` (fn eq =>
-       qpat_assum `evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME _`
-         (mp_tac o REWRITE_RULE [eq])) >>
-     simp[]) >>
-  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
-    fs[expr_sim_inv_def] >>
+  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+   (!sty stv. evaluate_type (get_tenv cx) sty = SOME stv ==>
+      type_memory_bytes cenv sty = type_memory_size stv)` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[expr_sim_inv_mods_def] >> strip_tac >> simp[] >>
+     rpt strip_tac >> irule return_copy_memory_size >>
+     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   mp_tac (Q.INST [`tenv` |-> `get_tenv cx`, `ret_count` |-> `cenv.ce_returns_count`]
     return_stack_aggregate_layout) >>
   impl_tac >- asm_rewrite_tac[] >>
@@ -544,56 +522,49 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `type_memory_size tv = 32 * LENGTH tys` by metis_tac[word_tuple_size] >>
   `0 < type_memory_size tv` by simp[] >>
-  `type_memory_bytes cenv ty = type_memory_size tv` by
-    metis_tac[expr_sim_inv_memory_size] >>
+  `type_memory_bytes cenv ty = type_memory_size tv` by simp[] >>
   `LIST_REL (\ty tv. type_memory_bytes cenv ty = type_memory_size tv) tys tvs` by
     (irule LIST_REL_mono >>
      qexists_tac `\sty stv. evaluate_type (get_tenv cx) sty = SOME stv` >>
-     simp[] >> rpt strip_tac >>
-     qpat_assum `expr_sim_inv cenv cx env es` mp_tac >>
-     qpat_assum `evaluate_type (get_tenv cx) x = SOME y` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     metis_tac[expr_sim_inv_memory_size]) >>
-  `ptr_buf_ok cenv e shadow_op G1 t` by
-    metis_tac[] >>
+     simp[]) >>
+  `ptr_buf_ok cenv e shadow_op HG t` by fs[] >>
   mp_tac (Q.SPECL [`H0`,`ctx`,`func`,`cenv`,`cx`,`e`,
-    `es`,`sa`,`sm`,`s0`,`mid`,`v`,`shadow_op`,`t`,`G1`,`tn1`,`ty`,`tv`]
+    `es`,`sa`,`sm`,`s0`,`mid`,`v`,`shadow_op`,`t`,`HG`,`tm`,`ty`,`tv`]
     (INST_TYPE [alpha |-> ``:256``] internal_return_memory_value_inputs)) >>
-  impl_tac >- asm_simp_tac (srw_ss()) [] >> strip_tac >>
+  impl_tac >- fs[] >> strip_tac >>
   qpat_x_assum `shadow_op = Var src` SUBST_ALL_TAC >>
   `not_fresh_at sm src /\ not_fresh_at sm rpc /\ local_ptrs_reserved cenv sm` by
     metis_tac[compile_lower_value_var, not_fresh_at_mono, compile_expr_grows,
               local_ptrs_reserved_next_var] >>
   `lookup_var rpc t = SOME pc /\ stmt_state_rel H0 ctx func cenv cx mid t` by
     fs[expr_post_def] >>
-  `op_taint tn1 (Var rpc) = {} /\ allocas_from lo t` by fs[ghost_inv_at_def] >>
+  `op_taint tm (Var rpc) = {} /\ allocas_from lo t` by fs[ghost_inv_at_def] >>
   `((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
      ~t.vs_call_ctx.cc_static)` by
-    (imp_res_tac stmt_state_rel_state_rel >>
-     imp_res_tac state_rel_call_ctx_rel >> fs[call_ctx_rel_def]) >>
+    (drule_then assume_tac stmt_state_rel_state_rel >>
+     drule_then assume_tac state_rel_call_ctx_rel >> fs[call_ctx_rel_def]) >>
   `t.vs_alloca_next < dimword (:256)` by
     metis_tac[stmt_state_rel_alloca_room, alloca_room_next_lt] >>
   `w2n a + type_memory_size tv <= t.vs_alloca_next` by
-    (qpat_assum `val_store_size tv v = type_memory_size tv` (fn size_eq =>
-       qpat_assum `w2n a + val_store_size tv v <= t.vs_alloca_next`
-         (ACCEPT_TAC o REWRITE_RULE [size_eq]))) >>
+    fs[] >>
   `w2n a + type_memory_size tv < dimword (:256)` by
     decide_tac >>
-  `!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
+  `!mem. mem_agree_outside tm.t_mem t.vs_memory mem ==>
      tuple_in_memory vs tvs (w2n a) mem` by
     (rpt strip_tac >>
      qpat_assum `!a mem. val_in_memory _ _ a mem <=> _`
        (rewrite_tac o single o GSYM) >>
      first_assum irule >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
-    `G` |-> `G1`, `tn` |-> `tn1`, `s` |-> `t`, `root` |-> `src`,
+    `G` |-> `HG`, `tn` |-> `tm`, `s` |-> `t`, `root` |-> `src`,
     `w` |-> `a`, `capacity` |-> `type_memory_size tv`]
       return_stack_aggregate_suffix) >>
   impl_tac >- asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL] >>
   disch_then (qx_choosel_then [`fin`,`Gf`,`tf`]
     (map_every assume_tac o CONJUNCTS)) >>
+  (* No further gas observations: certify the return and taint at each horizon. *)
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
-           gas_outcome_full_exit) >>
+           gas_outcome_full_mods_exit) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`,`mid`,
     `IntRet <|iret_values := MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs));
@@ -613,38 +584,34 @@ Proof
   gen_tac >>
   qpat_assum `valid_horizon cx st0 H mid.storage_trace`
     (fn vh => qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
-      (qspec_then `H` (strip_assume_tac o BETA_RULE o C MP vh))) >>
+      (qspec_then `H` (strip_assume_tac o C MP vh))) >>
   simp[stmt_exit_ptr_def, expr_exit_def] >>
   conj_tac
-  >- (mp_tac (Q.INST [`ctx` |-> `ctx`, `id` |-> `sm.cs_next_id`,
-        `s` |-> `t`, `n` |-> `fin.vs_inst_idx`, `vars` |-> `fin.vs_vars`,
-        `loaded` |-> `fin`, `ee` |-> `mid`,
-        `vals` |-> `MAP (\(tv,v). typed_val_to_w256 tv v) (ZIP (tvs,vs))`]
-        (INST_TYPE [alpha |-> ``:256``] return_stack_aggregate_exit)) >>
-      impl_tac
-      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-          >- (qpat_assum `expr_post H ctx func cenv cx e es sa sm s0 mid _ (Var src) t`
-                (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
-              first_assum ACCEPT_TAC)
-          >- (rpt strip_tac >>
-              `not_fresh_at sa p` by fs[local_ptrs_reserved_def] >>
-              `not_fresh_at sm p` by
-                metis_tac[not_fresh_at_mono,compile_expr_grows] >>
-              `lookup_var p fin = lookup_var p t` by metis_tac[] >>
-              qpat_assum `fin = _`
-                (fn eq => pop_assum (mp_tac o REWRITE_RULE [Once eq, lookup_var_def])) >>
-              simp[NoAsms, lookup_var_def])
-          >- (`LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs` by
-                metis_tac[LIST_REL_LENGTH, values_have_types_length] >>
-              simp[LENGTH_ZIP])) >>
-      disch_then (qspec_then `tail` mp_tac) >> simp[NoAsms]) >>
+  >- (`stmt_state_rel H ctx func cenv cx mid t` by fs[expr_post_def] >>
+      `!p. cenv.ce_imm_alloca = SOME (Var p) ==>
+        lookup_var p (t with vs_vars := fin.vs_vars) = lookup_var p t` by
+        (rpt strip_tac >>
+         `not_fresh_at sa p` by fs[local_ptrs_reserved_def] >>
+         `not_fresh_at sm p` by
+           metis_tac[not_fresh_at_mono, compile_expr_grows] >>
+         `lookup_var p fin = lookup_var p t` by
+           (qpat_assum `!x. not_fresh_at sm x ==> _` drule >> simp[]) >>
+         qpat_assum `fin = _`
+           (fn eq => pop_assum (mp_tac o REWRITE_RULE [Once eq, lookup_var_def])) >>
+         simp[NoAsms, lookup_var_def]) >>
+      `LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs` by
+        metis_tac[LIST_REL_LENGTH, values_have_types_length] >>
+      irule (GEN_ALL return_stack_aggregate_exit) >>
+      simp[LENGTH_ZIP] >>
+      qexistsl_tac [`ctx`, `sm.cs_next_id`, `fin.vs_inst_idx`, `t`, `fin.vs_vars`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
   Q.SUBGOAL_THEN `dead_lo_ok H (DF H) lo cenv cx /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       FST (SND (SND cenv.ce_nonreentrant))) /\
-    tf.t_stor = tn1.t_stor /\ tf.t_trans SUBSET tn1.t_trans /\
-    tf.t_imm = tn1.t_imm /\ tf.t_mem = tn1.t_mem /\
-    ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t`
+    tf.t_stor = tm.t_stor /\ tf.t_trans SUBSET tm.t_trans /\
+    tf.t_imm = tm.t_imm /\ tf.t_mem = tm.t_mem /\
+    ghost_inv_at (DF H) lo d cenv cx mid HG tm t`
     (mp_tac o MATCH_MP (GEN_ALL return_unlock_exit_taint))
   >- fs[] >>
   qpat_assum `fin = _` (fn eq => once_rewrite_tac [eq]) >>
@@ -660,7 +627,7 @@ Theorem internal_frame_ret_stack_aggregate_full_taint:
     ~is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
     ((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       ~cx.txn.is_static) ==>
-    frame_ret_ok_full
+    frame_ret_ok_full_mods mods
       (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cx
       (\H v ee gt r. intret_q H func cenv cx tv v ee r /\
         !ir u. r = IntRet ir u /\
@@ -668,11 +635,12 @@ Theorem internal_frame_ret_stack_aggregate_full_taint:
             FST (SND (SND cenv.ce_nonreentrant))) ==>
           stor_taint_ok_at (DF H) (SND gt) u /\
           (!i. i < lo /\ i IN (SND gt).t_mem ==>
-               imm_section_dead (cx_tops cx) (mem_bytes_at 0 lo u.vs_memory) i)) cenv ty
+               imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i)) cenv ty
 Proof
   rpt gen_tac >> strip_tac >>
   `ty <> NoneT` by (strip_tac >> fs[returns_stack_count_def]) >>
-  pure_rewrite_tac[frame_ret_ok_full_def] >> rpt gen_tac >> strip_tac >>
+  pure_rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
+  rpt gen_tac >> strip_tac >>
   Cases_on `eo` >- gvs[type_stmt_def] >>
   rename1 `Return (SOME e)` >>
   `cenv'.ce_return_pc = SOME (PtrVar (Var rpc) rsz) /\
@@ -680,16 +648,28 @@ Proof
    cenv'.ce_struct_fields = cenv.ce_struct_fields /\
    cenv'.ce_nonreentrant = cenv.ce_nonreentrant` by
     fs[bodySimTheory.same_frame_def, compile_env_component_equality] >>
+  `imm_section_dead_mods cenv' = imm_section_dead_mods cenv` by
+    fs[bodySimTheory.same_frame_def, compile_env_component_equality,
+       FUN_EQ_THM, immSectionDeadTheory.imm_section_dead_mods_def] >>
+  simp[bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   mp_tac (Q.SPECL
     [`DF`, `lo`, `d`, `ctx`, `shadow_ctx`, `PG`, `func`, `shadow_func`,
      `cx`, `lctx`, `cenv'`, `ty`, `tv`, `es`, `e`, `env`, `rpc`, `rsz`]
     compile_return_stack_aggregate_frag_full_taint) >>
-  simp[] >>
+  simp[] >> impl_tac
+  >- (qx_gen_tac `ety` >>
+      qpat_assum `!e' ty. SOME e = SOME e' ==> _`
+        (strip_assume_tac o SIMP_RULE bool_ss [optionTheory.SOME_11] o
+         Q.SPECL [`e`, `ety`]) >>
+      conj_tac
+      >- (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+          first_assum ACCEPT_TAC) >>
+      irule expr_vv_sim_full_mods_imp >> first_assum ACCEPT_TAC) >>
   pure_rewrite_tac[stmt_frag_full_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
-  irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-  simp[] >> rpt gen_tac >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[] >> rpt gen_tac >> strip_tac >>
   conj_tac
   >- (gen_tac >>
       first_x_assum (qspec_then `tail` mp_tac) >>

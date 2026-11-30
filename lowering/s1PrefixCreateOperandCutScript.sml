@@ -107,15 +107,22 @@ Theorem create_body_operand_cut_prefix_replay:
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (bind (bind (eval_expr cx e) (read_result cx)) next) (es,s,G,tn)
 Proof
-  strip_tac >> drule_all create_operand_body_judgments >>
+  strip_tac >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx /\
+   cenv.ce_modules = [(NONE,tops)] /\ cenv.ce_module = NONE` by
+    fs[bodySimTheory.body_inv_split_def, bodySimTheory.cenv_module_pins_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods] >>
+  drule_all create_operand_body_judgments >>
   disch_then (qspecl_then [`expr_type e`,`shadow_func`,`lo`,`func`,`d`,`PG`,`DF`]
     strip_assume_tac) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_sim_full_via_bundle]) >>
+    (mp_tac o REWRITE_RULE [bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`sh`,`shb`,`op`,`s`,`G`,`tn`] mp_tac) >>
-  (impl_tac >- (simp[expr_sim_full_hypotheses_def,expr_sim_full_code_def] >>
-                first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >>
   disch_then (assume_tac o MATCH_MP create_operand_outcome_replay) >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
@@ -128,34 +135,30 @@ Proof
        evaluate_requests_outcomes_frame,requests_outcomes_frame_read_result] >>
   goal_assum (drule_at Any) >>
   (reverse conj_tac >- (rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def])) >>
-  simp[expr_sim_full_post_def,expr_sim_full_endpoint_def] >>
-  rpt gen_tac >> strip_tac >>
+  simp[] >> rpt gen_tac >> strip_tac >>
   rename1 `storage_trace_domain cx st0 ee.storage_trace` >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
     by fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_assum `!H. _ ==> (_ /\ _) /\ ?ms. _`
-    (drule_then strip_assume_tac) >>
-  qpat_assum `!H. _ ==> gas_origin_ptr_path _ _ _ _` (drule_then assume_tac) >>
-  `~t.vs_halted` by
-    (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
-     simp[fragExecTheory.exit_result_def]) >>
-  `return_buf_frame d cenv sb t` by
-    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-     qpat_assum `return_buf_frame d cenv sa s` (irule_at Any) >>
-     drule_then assume_tac exprSimWordArgsTheory.expr_post_frame >>
-     simp[] >> metis_tac[exprSimWordArgsTheory.wb_frame_vars,
-                        ci_mono_lower_value_compile_expr,ci_mono_def,pairTheory.SND]) >>
-  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
-  `!f i z. frag_reachable ctx func t f i z ==> dalloca_fmp_headroom i z` by
-    (rpt gen_tac >> strip_tac >>
-     drule_all bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
-  `body_const_cells_agree [(NONE,tops)] cx env ee` by
-    (irule bodyFullCreateHeldTheory.create_operand_const_cells_replay >>
-     rpt (goal_assum (drule_at Any))) >>
-  qpat_assum `!tail. _ = (INL _,_)` (qspec_then `[]` assume_tac) >>
-  drule_all bodyFullCreateHeldTheory.create_operand_read_post >> simp[] >>
-  disch_then (qspec_then `st0` strip_assume_tac) >>
+    (drule_then (CONJUNCTS_THEN2 strip_assume_tac
+      (qx_choose_then `replay_marks` strip_assume_tac))) >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+     expr_post H ctx func cenv cx e es sa sb s ee v op t /\
+     s.vs_alloca_next <= t.vs_alloca_next`
+    by (rpt gen_tac >> strip_tac >>
+        qpat_assum `!H. _ ==> (_ /\ _) /\ ?ms. _`
+          (drule_then strip_assume_tac) >> simp[]) >>
+  drule_all bodyFullCreateHeldTheory.create_operand_replay_midpoint >>
+  strip_tac >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    metis_tac[contractInvContextPropsTheory.contract_inv_singleton_source_modules] >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    metis_tac[bodyInvSplitTheory.contract_inv_immutable_section_layout] >>
+  `expr_sim_inv cenv cx env ee` by
+    (drule_all bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >>
+     disch_then (qspecl_then [`ee`,`env`] mp_tac) >> simp[]) >>
   qpat_assum `!v ee G1 tn1 t. _ ==> gas_prefix_full _ _ _ _ _` irule >>
-  simp[] >> metis_tac[]
+  simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  qexists_tac `replay_marks` >> conj_tac >> first_assum ACCEPT_TAC
 QED

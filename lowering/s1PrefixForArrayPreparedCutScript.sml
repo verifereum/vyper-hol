@@ -120,9 +120,11 @@ Proof
   drule_then strip_assume_tac type_stmt_for_projection >>
   `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
     (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
+  `env.type_defs = get_tenv cx` by
+    (qpat_assum `expr_sim_inv _ _ _ _` (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+     drule_then ACCEPT_TAC abi_decode_inv_type_env) >>
   `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
-    (drule_then assume_tac abi_decode_inv_type_env >>
-     drule assignable_type_well_formed >>
+    (drule assignable_type_well_formed >>
      simp[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
   `body_iterator_full_ok cx (Array e)` by
     (qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok _ _` irule >>
@@ -160,10 +162,25 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
            (eval_for cx tyv id loop_body vs)))` by
     (simp[evaluate_def, lift_option_type_def, bind_return, bind_assoc]) >>
   pop_assum SUBST_ALL_TAC >>
-  drule_all for_array_expr_prefix_full >> disch_then (qspec_then `PG` assume_tac) >>
+  qpat_assum `body_inv _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
+  `cenv.ce_module = NONE` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `body_iterator_full_ok_mods [(NONE,tops)] [] cx (Array e)` by
+    (drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+     simp[bodyFullPredsModsTheory.body_iterator_full_ok_mods_singleton]) >>
+  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+  qpat_assum `shadow_body_inv _ _ _`
+    (assume_tac o REWRITE_RULE [bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
+  qpat_assum `contract_inv _ _ _ _ _`
+    (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
+  qpat_assum `cenv.ce_module = NONE`
+    (fn pin => drule_all (REWRITE_RULE [pin] (Q.INST [`c` |-> `cenv`]
+       for_array_expr_prefix_full))) >>
+  disch_then (qspec_then `PG` mp_tac) >>
+  simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q1 R1` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_expr cx e) (es,s0,G0,tn0)
+     tops cx st0 (eval_expr cx e) (es,s0,G0,tn0)
      (\H res ee G tn u. ?rv. res = INL rv /\
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
           (es,sa,s0,G0,tn0) (vv,se) H rv ee G tn u) R1` by

@@ -7,6 +7,7 @@
        mapping *)
 Theory bodyFullTargetMapping
 Ancestors
+  bodyInvSplit[qualified]
   bodyFullTargetSubscript bodyFullTargetDefs bodySimFull targetPlaceSim
   bodyFullTargetMappingFacts bodyFullTargetMappingKey bodyFullTargetMappingScratch
   bodyFullTargetMappingRep bodyFullTargetMappingRun bodyFullTargetMappingOutcome
@@ -15,62 +16,52 @@ Ancestors
   vyperTypeSystem vyperInterpreter vyperState
   bodyPtrDefs exprOperandVar exprLoweringProps compileEnv ptrDiscipline loweringStateRelDefs
   stmtLoweringMono vyperEvalExprPreservesScopesDom exprSimWordArgs
+  bodyFullTargetMappingInput bodyInvCodeProps freshWrites
 
 Theorem target_mapping_tail_full:
-  body_inv tops ctx cenv cx /\
-  target_pre cenv cx env (SubscriptTarget bt e) es /\
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\
+  target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
   type_place_target env bt = SOME (HashMapT kt vt) ==>
   subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx env bt e es
 Proof
-  strip_tac >> simp[subscript_tail_full_def] >> rpt gen_tac >> strip_tac >>
+  strip_tac >> drule_then assume_tac contract_inv_cenv_modules >>
+  simp[subscript_tail_full_def] >> rpt gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace)
-     mid2.storage_trace` by gvs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
+     mid2.storage_trace` by fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
-  drule_all target_mapping_source_cut >> strip_tac >> gvs[] >>
+  drule_all target_mapping_linked_source_cut >> strip_tac >> gvs[] >>
   drule_all target_mapping_compile_cut >> strip_tac >>
-  Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
-    (ValueSubscript v) mid2` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
-  `!H. valid_horizon cx st0 H ee.storage_trace ==>
-     storage_well_formed_on cx mid2 (FST H)` by
-    (rpt strip_tac >>
-     `valid_horizon cx st0 H mid2.storage_trace` by
-       metis_tac[valid_horizon_frame, storage_trace_frame_extend_place] >>
-     qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
-       (qspec_then `H` mp_tac) >>
-     (impl_tac >- simp[]) >> strip_tac >> gvs[expr_post_def]) >>
-  suspend "join"
+  suspend "execution"
 QED
 
-Resume target_mapping_tail_full[join]:
-  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
+Resume target_mapping_tail_full[execution]:
+  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   drule_all (SRULE [] (Q.INST [`kt` |-> `expr_type e`] mapping_index_key_input)) >> strip_tac >>
   `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv sn` by
     metis_tac[local_ptrs_reserved_next_var] >>
+  `!x. bop = Var x ==> not_fresh_at sm x` by fs[target_post_def] >>
   `!x. iop = Var x \/ bop = Var x ==> not_fresh_at sn x` by
-    (rpt strip_tac
-     >- metis_tac[compile_lower_value_var] >>
-     `not_fresh_at sm x` by gvs[target_post_def] >>
-     gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]) >>
+    metis_tac[compile_lower_value_var, not_fresh_at_mono] >>
   `op_taint tn2 bop = {}` by
-    (`!x. bop = Var x ==> not_fresh_at sm x` by gvs[target_post_def] >>
-     Cases_on `bop` >> gvs[op_taint_def, target_ptr_ok_def, ghost_kept_at_def] >>
+    (Cases_on `bop` >> fs[op_taint_def, target_ptr_ok_def, ghost_kept_at_def] >>
      metis_tac[]) >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sn x)` by
-    (gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_LESS_EQ_TRANS]) >>
-  `allocas_from lo t2 /\ lo <= t2.vs_alloca_next` by gvs[ghost_inv_at_def] >>
+    metis_tac[not_fresh_at_mono] >>
+  `allocas_from lo t2 /\ lo <= t2.vs_alloca_next` by fs[ghost_inv_at_def] >>
   `!H. valid_horizon cx st0 H mid2.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid2 t2 /\
     ghost_inv_at (DF H) lo d cenv cx mid2 G2 tn2 t2` by
     (rpt strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `H` mp_tac) >>
-     (impl_tac >- simp[]) >> strip_tac >> gvs[expr_post_def]) >>
+     (impl_tac >- simp[]) >> strip_tac >> metis_tac[expr_post_state]) >>
   `?t HG tm.
     eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key (expr_type e) v)) /\
     op_taint tm slot = {} /\ op_prov HG slot = NONE /\
@@ -91,6 +82,10 @@ Resume target_mapping_tail_full[join]:
     (qspecl_then [`iop`, `storage_trace_horizon mid2.storage_trace`]
        ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run) >>
      simp[] >> first_assum ACCEPT_TAC) >>
+  suspend "frames"
+QED
+
+Resume target_mapping_tail_full[frames]:
   `sa.cs_next_id <= sm.cs_next_id /\ sm.cs_next_id <= sn.cs_next_id` by
     (mp_tac (Q.SPECL [`bt`, `cenv`, `sa`] ci_mono_compile_get_target_ptr) >>
      mp_tac (Q.SPECL [`cenv`, `expr_type e`, `e`, `sm`] ci_mono_lower_value_compile_expr) >>
@@ -120,10 +115,7 @@ Resume target_mapping_tail_full[join]:
        (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
           (strip_assume_tac o PURE_REWRITE_RULE [target_post_def]) >>
         PURE_REWRITE_TAC [wb_frame_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-          (strip_assume_tac o PURE_REWRITE_RULE [expr_post_def]) >>
-        PURE_REWRITE_TAC [wb_frame_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (drule expr_post_frame >> simp[]) >>
      qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
      simp[]) >>
@@ -134,14 +126,29 @@ Resume target_mapping_tail_full[join]:
      qexistsl_tac [`G1`, `mid1`, `t1`, `sm`, `tn1`] >> simp[]) >>
   `wb_frame cenv es mid2 sa s0 t /\
    ghost_kept_at lo cenv es sa G0 tn0 s0 HG tm` by
-    (irule (INST_TYPE [Type.beta |-> ``:256``] mapping_suffix_frames_join) >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+    (irule (INST_TYPE [Type.beta |-> ``:256``] mapping_suffix_frames_join) >> simp[] >>
+     conj_tac >- (qexistsl_tac [`storage_trace_horizon mid2.storage_trace`, `ctx`, `cx`, `func`] >> simp[]) >>
+     qexistsl_tac [`G2`, `mid2`, `t2`, `sn`, `tn2`] >> simp[] >>
+     metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  suspend "outcome"
+QED
+
+Resume target_mapping_tail_full[outcome]:
+  Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+    (ValueSubscript v) mid2` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+     valid_horizon cx st0 H mid2.storage_trace` by
+    metis_tac[valid_horizon_frame, storage_trace_frame_extend_place] >>
+  `s0.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
   qpat_x_assum `r = _` SUBST_ALL_TAC >>
   irule mapping_extension_full_outcome >>
   simp[] >> qexistsl_tac [`HG`, `t`, `tm`] >>
   simp[] >> rpt strip_tac >>
-  `valid_horizon cx st0 H mid2.storage_trace` by
-    metis_tac[valid_horizon_frame, storage_trace_frame_extend_place] >>
-  metis_tac[]
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _` drule >>
+  strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
+  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _` drule >>
+  rpt strip_tac >> fs[expr_post_def]
 QED
 
 Finalise target_mapping_tail_full

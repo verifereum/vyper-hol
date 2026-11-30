@@ -81,17 +81,25 @@ Resume lower_word_args_by_type_prefix[head]:
   simp[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   `body_expr_full_ok cx e` by
     fs[Once bodyFullExprsListFactsTheory.body_exprs_full_ok_cons] >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (tyf e) e es` by
     (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+     drule_then assume_tac bodySimTheory.body_inv_contract >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >> simp[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[expr_sim_full_def] >>
+  rewrite_tac[expr_sim_full_eq] >>
   disch_then (qspecl_then [`st0`, `sa`, `s1`, `shadow_sa`, `s1'`, `x`,
     `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >> strip_tac >>
+  (impl_tac >- (simp[expr_sim_full_pre_def] >>
+                rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (fn th =>
+    qpat_assum `cenv.ce_modules = _` (fn pin =>
+      assume_tac (REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] th))) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)

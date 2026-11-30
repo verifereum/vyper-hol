@@ -462,6 +462,8 @@ Definition stmt_state_rel_def:
     state_rel H func cenv cx vs ss ∧ alloca_inv ss ∧ alloca_room ctx func ss ∧
     fmp_room ctx func ss ∧
     immutable_alloca_sep func cenv cx vs ss ∧ immutable_base_zero cenv ss ∧
+    (∀src tops. ALOOKUP cenv.ce_modules src = SOME tops ⇒
+       immutable_alloca_sep func (cenv with ce_module := src) cx vs ss) ∧
     ∀inst n base sz.
       MEM inst (fn_insts func) ∧ inst.inst_opcode = ALLOCA ∧
       inst.inst_operands = [Lit n] ∧
@@ -513,7 +515,7 @@ Proof
     simp[fmp_room_def, pending_alloca_size_def] >>
   strip_tac >>
   gvs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def,
-      immutable_base_zero_alt, immutable_alloca_sep_def,
+      immutable_base_zero_alt, immutable_alloca_sep_def, immutable_decl_sep_def,
       loweringStateRelDefsTheory.local_ptrs_rel_def,
       loweringStateRelDefsTheory.local_region_def,
       loweringStateRelDefsTheory.local_backed_def,
@@ -609,6 +611,8 @@ Theorem stmt_state_rel_allocas_frame:
   !func cenv cx es s es' s' ctx.
     stmt_state_rel H ctx func cenv cx es s /\ state_rel H func cenv cx es' s' /\
     immutable_alloca_sep func cenv cx es' s' /\
+    (!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+       immutable_alloca_sep func (cenv with ce_module := src) cx es' s') /\
     s'.vs_allocas = s.vs_allocas /\ s'.vs_alloca_next = s.vs_alloca_next /\
     s'.vs_fmp = s.vs_fmp /\ immutable_base_zero cenv s' /\
     ((ctx_has_dalloca ctx \/
@@ -986,7 +990,8 @@ Theorem state_rel_frame:
   !H.
   !func cenv cx es es' s s'.
     state_rel H func cenv cx es s /\ local_ptrs_rel func cenv es'.scopes s' /\
-    immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es s' /\
+    (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+       immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es s') /\
     es' = es with scopes := es'.scopes /\
     s'.vs_accounts = s.vs_accounts /\ s'.vs_transient = s.vs_transient /\
     s'.vs_call_ctx = s.vs_call_ctx /\ s'.vs_tx_ctx = s.vs_tx_ctx /\
@@ -1004,7 +1009,7 @@ Proof
   gvs[state_rel_def, storage_rel_def, transient_rel_def, accounts_rel_def,
       immutables_rel_def, logs_rel_def, call_ctx_rel_def, contract_storage_def,
       contract_transient_def] >>
-  first_assum ACCEPT_TAC
+  metis_tac[optionTheory.IS_SOME_EXISTS]
 QED
 
 Theorem stmt_state_rel_jump_to:
@@ -1090,13 +1095,14 @@ Theorem stmt_state_rel_pop_scope:
     (!n. n IN FDOM sc ==> lookup_scopes n rest = NONE) ==>
     stmt_state_rel H ctx func cenv cx (es with scopes := rest) s
 Proof
-  gen_tac >>
-  rw[stmt_state_rel_def]
-  >- (irule state_rel_pop_scope >> metis_tac[])
-  >- (irule immutable_alloca_sep_fields >> qexistsl_tac [`s`, `es`] >>
-      simp[] >> rpt strip_tac >> qexists_tac `id` >>
-      gvs[] >> irule local_region_pop_scope >> metis_tac[]) >>
-  metis_tac[]
+  rpt gen_tac >> rewrite_tac[stmt_state_rel_def] >> strip_tac >>
+  conj_tac >- (irule state_rel_pop_scope >> metis_tac[]) >>
+  `!ce. immutable_alloca_sep func ce cx es s ==>
+        immutable_alloca_sep func ce cx (es with scopes := rest) s` by
+    (rpt strip_tac >> irule immutable_alloca_sep_fields >>
+     qexistsl_tac [`s`, `es`] >> simp[] >> rpt strip_tac >>
+     qexists_tac `id` >> simp[] >> irule local_region_pop_scope >> simp[]) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem local_ptrs_rel_cenv_cong:
@@ -1111,6 +1117,15 @@ QED
 
 (* state_rel reads cenv through the locals in scope and its other
    (storage, transient, immutable) bindings. *)
+Theorem immutables_rel_cenv_transfer[local]:
+  immutables_rel cenv' addr src is_ctor vs ss /\
+  (!name off. FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) ==>
+     FLOOKUP cenv'.ce_module_vars (src,name) = SOME (ImmutableLoc off)) ==>
+  immutables_rel cenv addr src is_ctor vs ss
+Proof
+  simp[immutables_rel_def, LET_THM] >> metis_tac[]
+QED
+
 Theorem state_rel_cenv_cong:
   !H.
   !func cenv cenv' cx vs ss.
@@ -1121,6 +1136,8 @@ Theorem state_rel_cenv_cong:
            FLOOKUP cenv'.ce_module_vars n = SOME l) /\
     (!n l. FLOOKUP cenv'.ce_module_vars n = SOME l /\ (!p sz. l <> PtrVar p sz) ==>
            FLOOKUP cenv.ce_module_vars n = SOME l) /\
+    (!src. IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+       src = cenv'.ce_module \/ IS_SOME (ALOOKUP cenv'.ce_modules src)) /\
     cenv'.ce_module = cenv.ce_module /\ cenv'.ce_is_ctor = cenv.ce_is_ctor ==>
     state_rel H func cenv cx vs ss
 Proof
@@ -1128,7 +1145,7 @@ Proof
   rw[state_rel_def]
   >- metis_tac[local_ptrs_rel_cenv_cong]
   >- (simp[storage_vars_rel_def] >> conj_tac >> rpt strip_tac
-      >- (`FLOOKUP cenv'.ce_module_vars (cenv.ce_module,name) =
+      >- (`FLOOKUP cenv'.ce_module_vars (src,name) =
            SOME (StorageLoc slot)` by
             (qpat_x_assum `!n l. FLOOKUP cenv.ce_module_vars n = SOME l /\ _ ==> _`
                irule >> simp[]) >>
@@ -1138,7 +1155,7 @@ Proof
       simp[] >> qpat_x_assum `storage_vars_rel cenv' cx` mp_tac >>
       simp[storage_vars_rel_def] >> metis_tac[])
   >- (simp[transient_vars_rel_def] >> conj_tac >> rpt strip_tac
-      >- (`FLOOKUP cenv'.ce_module_vars (cenv.ce_module,name) =
+      >- (`FLOOKUP cenv'.ce_module_vars (src,name) =
            SOME (TransientLoc slot)` by
             (qpat_x_assum `!n l. FLOOKUP cenv.ce_module_vars n = SOME l /\ _ ==> _`
                irule >> simp[]) >>
@@ -1147,11 +1164,19 @@ Proof
       qpat_x_assum `!n l. FLOOKUP cenv'.ce_module_vars n = SOME l /\ _ ==> _` irule >>
       simp[] >> qpat_x_assum `transient_vars_rel cenv' cx` mp_tac >>
       simp[transient_vars_rel_def] >> metis_tac[])
-  >- (fs[immutables_rel_def, LET_THM] >> Cases_on `cenv.ce_is_ctor` >>
-      gvs[] >> rpt strip_tac >>
-      `FLOOKUP cenv'.ce_module_vars (cenv.ce_module,name) =
-       SOME (ImmutableLoc byte_offset)` by (first_x_assum irule >> simp[]) >>
-      metis_tac[]) >>
+  >- (irule immutables_rel_cenv_transfer >> qexists_tac `cenv'` >>
+      fs[] >> rpt strip_tac >>
+      qpat_assum `!n l. FLOOKUP cenv.ce_module_vars n = SOME l /\ _ ==> _`
+        irule >> simp[])
+  >- (irule immutables_rel_cenv_transfer >> qexists_tac `cenv'` >>
+      conj_tac
+      >- (rpt strip_tac >>
+          qpat_assum `!n l. FLOOKUP cenv.ce_module_vars n = SOME l /\ _ ==> _`
+            irule >> simp[]) >>
+      Cases_on `src = cenv'.ce_module` >> fs[] >>
+      qpat_x_assum `!src. IS_SOME (ALOOKUP cenv.ce_modules src) ==> _`
+        (qspec_then `src` mp_tac) >>
+      simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
   fs[logs_rel_def, listTheory.LIST_REL_EL_EQN, log_entry_equiv_def]
 QED
 
@@ -1167,21 +1192,38 @@ Theorem stmt_state_rel_cenv_cong:
            FLOOKUP cenv'.ce_module_vars n = SOME l) /\
     (!n l. FLOOKUP cenv'.ce_module_vars n = SOME l /\ (!p sz. l <> PtrVar p sz) ==>
            FLOOKUP cenv.ce_module_vars n = SOME l) /\
+    (!src. IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+       src = cenv'.ce_module \/ IS_SOME (ALOOKUP cenv'.ce_modules src)) /\
     cenv'.ce_module = cenv.ce_module /\ cenv'.ce_is_ctor = cenv.ce_is_ctor /\
     cenv'.ce_module_var_type = cenv.ce_module_var_type /\
     cenv'.ce_imm_alloca = cenv.ce_imm_alloca ==>
     stmt_state_rel H ctx func cenv cx es ss
 Proof
-  gen_tac >>
-  rw[stmt_state_rel_def] >- (irule state_rel_cenv_cong >> metis_tac[])
+  gen_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `stmt_state_rel _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[stmt_state_rel_def]) >>
+  simp[stmt_state_rel_def] >> rpt conj_tac
+  >- (irule state_rel_cenv_cong >> qexists_tac `cenv'` >> simp[])
   >- (irule immutable_alloca_sep_cenv_cong >> qexists_tac `cenv'` >>
-      simp[] >> rpt strip_tac >> qexists_tac `id` >>
-      fs[local_region_def] >> metis_tac[])
-  >~ [`immutable_base_zero _ _`] >- gvs[immutable_base_zero_def] >>
-  res_tac
+      simp[] >> rpt strip_tac >> gvs[local_region_def] >>
+      metis_tac[compileEnvTheory.var_location_distinct])
+  >- gvs[immutable_base_zero_def]
+  >- (rpt strip_tac >> irule immutable_alloca_sep_cenv_cong >>
+      qexists_tac `cenv' with ce_module := src` >> simp[] >>
+      conj_tac
+      >- (rw[local_region_def] >> qexists_tac `id` >>
+          metis_tac[]) >>
+      Cases_on `src = cenv'.ce_module`
+      >- (`cenv' with ce_module := src = cenv'` by
+            simp[compileEnvTheory.compile_env_component_equality] >> fs[]) >>
+      qpat_x_assum `!src. IS_SOME (ALOOKUP cenv.ce_modules src) ==> _`
+        (qspec_then `src` mp_tac) >>
+      simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 (* Assigning a variable that is no live local's pointer. *)
+
 Theorem stmt_state_rel_update_var:
   !H.
   !func cenv cx es s x w ctx.
@@ -1200,8 +1242,13 @@ Proof
          finite_mapTheory.FLOOKUP_UPDATE] >> metis_tac[])
   >- (irule immutable_base_zero_frame >> qexists_tac `s` >>
       fs[not_local_ptr_def, update_var_def, lookup_var_def,
-         finite_mapTheory.FLOOKUP_UPDATE] >> rw[] >> gvs[]) >>
-  simp[update_var_def] >> metis_tac[]
+         finite_mapTheory.FLOOKUP_UPDATE] >> rw[] >> gvs[])
+  >- (rpt strip_tac >>
+      irule immutable_alloca_sep_fields >> qexistsl_tac [`s`, `es`] >>
+      simp[update_var_def] >> rpt strip_tac >> qexists_tac `id` >>
+      fs[local_region_def, lookup_var_def, not_local_ptr_def,
+         finite_mapTheory.FLOOKUP_UPDATE] >> metis_tac[])
+  >- (simp[update_var_def] >> metis_tac[])
 QED
 
 Theorem local_ptrs_reserved_next_var:

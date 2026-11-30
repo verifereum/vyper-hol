@@ -472,6 +472,8 @@ Theorem body_inv_same_frame:
     body_inv tops ctx c cx
 Proof
   simp[body_inv_split_def] >> rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac body_inv_same_frame_mods >>
+  simp[] >>
   drule_then (fn th => simp[th]) body_invariants_same_frame
 QED
 

@@ -49,21 +49,22 @@ Proof
     metis_tac[body_inv_no_phi] >>
   `!fn inst z. frag_reachable ctx func entry fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
-       (qspec_then `ARB` (fn path =>
-       qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
-       qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _` (fn safe =>
-       ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
-         (LIST_CONJ [path,phi,safe]))))))) >>
+       (qspec_then `ARB` assume_tac) >>
+     drule gas_origin_ptr_path_dalloca_fmp_headroom >> simp[] >>
+     metis_tac[]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp entry` by
     (strip_tac >>
      `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func ce cx es entry` by
        metis_tac[] >>
      drule_all_then ACCEPT_TAC stmt_state_rel_allocas_below_fmp) >>
-  `ce.ce_is_ctor = cenv.ce_is_ctor` by
+  `ce.ce_is_ctor = cenv.ce_is_ctor /\ ce.ce_modules = cenv.ce_modules` by
     (qpat_assum `ce with <|ce_vars := _; ce_var_type := _;
-                          ce_dynarray_capacity := _|> = cenv`
-       (mp_tac o AP_TERM ``\c:compile_env. c.ce_is_ctor``) >> simp[]) >>
-  `!H. dead_lo_ok H (DF H) lo ce cx` by fs[dead_lo_ok_def] >>
+                          ce_dynarray_capacity := _|> = cenv` mp_tac >>
+     simp[compileEnvTheory.compile_env_component_equality]) >>
+  `!H. dead_lo_ok H (DF H) lo ce cx` by
+    (qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx`
+       (mp_tac o REWRITE_RULE [dead_lo_ok_def]) >>
+     simp[dead_lo_ok_def]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[annassign_admissible_rhs] >>
   irule gas_prefix_full_zero_prefix_guarded >>

@@ -8,6 +8,7 @@ Ancestors
   gasShadowCompile exprSimMemorySource exprSimDefs gasExemptCert
   exprLoweringProps exprLowering compileEnv loweringPosts
   bodyPtrDefs exprSimMemDefs vyperStorageFootprint vyperAST context
+  bodyInvSplit[qualified] exprSimHypsDefs[qualified] bodyFullBopRestWordSource bodyFullConvertDynamicSource
 
 Theorem toplevel_word_force_full:
   compile_expr cenv ty (TopLevelName ann nsid) sa =
@@ -221,36 +222,22 @@ QED
 
 Theorem toplevel_name_value_full:
   !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann nsid es.
-    body_inv tops ctx cenv cx /\
-    expr_body_pre cenv cx env (TopLevelName ann nsid) es ==>
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    expr_body_pre_mods mods cenv cx env (TopLevelName ann nsid) es ==>
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (TopLevelName ann nsid) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `expr_sim_pre cenv cx env (TopLevelName ann nsid) es` by
-    simp[exprSimSourceTheory.expr_sim_pre_body, vyperTypeCallGraphTheory.int_calls_expr_def] >>
-  drule exprSimHypsTheory.well_typed_expr_type_evaluates >>
-  simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
-  irule (Q.INST [`rty` |-> `x`] (SPEC_ALL toplevel_name_value_from_vv)) >>
+  drule expr_body_pre_mods_type_evaluates >> simp[optionTheory.IS_SOME_EXISTS] >>
+  disch_then (qx_choose_then `rty` assume_tac) >>
+  irule (Q.INST [`rty` |-> `rty`] (SPEC_ALL toplevel_name_value_from_vv)) >>
   simp[post_value_type_def] >> rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> gvs[post_value_type_def] >>
-      drule_all exprSimHypsTheory.expr_body_pre_copy_ok >> simp[])
+  >- (rpt gen_tac >> strip_tac >>
+      drule_all convert_operand_mods_copy_ok >> simp[])
   >- (rpt strip_tac >>
-      `expr_body_pre cenv cx env (TopLevelName ann nsid) (es with gas_obs := gs)` by
-        simp[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-      drule exprSimSourceTheory.expr_body_pre_eval >>
-      disch_then (qspecl_then [`INL v`,`ee`] mp_tac) >>
-      simp[vyperStateTheory.bind_def] >> strip_tac >>
-      qpat_x_assum `expr_sim_inv _ _ _ ee`
-        (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE
-          [exprSimHypsDefsTheory.expr_sim_inv_def]) >>
-      disch_then (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE
-        [vyperTypeInvariantsTheory.env_consistent_def]) >>
-      disch_then (assume_tac o CONJUNCT1 o PURE_REWRITE_RULE
-        [vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-      qpat_x_assum `expr_result_typed _ _ _` mp_tac >>
-      simp[vyperTypeExprResultTheory.expr_result_typed_def,
-           vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
-           vyperTypeInvariantsTheory.value_result_typed_def])
+      `bind (eval_expr cx (TopLevelName ann nsid)) (read_result cx)
+         (es with gas_obs := gs) = (INL v,ee)` by simp[vyperStateTheory.bind_def] >>
+      drule_all convert_operand_mods_read_typed >> simp[])
   >- (irule toplevel_name_vv_full >> metis_tac[])
 QED

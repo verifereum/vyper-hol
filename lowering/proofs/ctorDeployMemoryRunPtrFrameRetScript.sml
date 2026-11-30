@@ -974,7 +974,6 @@ Proof
   simp[run_from_def, Once exec_block_def]
 QED
 
-(* The epilogue's pointer check from the frame's ghost invariant. *)
 Theorem epilogue_ptr_safe_at[local]:
   !H tops runtime_bc am tx imm st st' func ctx cenv cx es s d G tn.
   compile_constructor_epilogue (LENGTH runtime_bc) (imm_len tops) imm st =
@@ -982,7 +981,7 @@ Theorem epilogue_ptr_safe_at[local]:
   fn_has_code st st' func /\ fn_inst_ids_distinct func /\
   ~block_is_terminated st /\
   stmt_state_rel H ctx func cenv cx es s /\ cenv.ce_is_ctor /\
-  cx_tops cx = tops /\
+  cx_tops cx = tops /\ cenv.ce_modules = [(NONE,tops)] /\
   LENGTH runtime_bc + imm_len tops < dimword(:256) /\
   (imm_len tops <> 0 ==>
     cenv.ce_imm_alloca = SOME imm /\
@@ -1005,7 +1004,7 @@ Proof
       metis_tac[epilogue_ptr_safe]) >>
   `deploy_ptr_inv H tops runtime_bc am tx imm G tn s` by
     (fs[deploy_ptr_inv_def, ghost_inv_at_def, stor_taint_ok_at_def] >>
-     metis_tac[]) >>
+     metis_tac[immSectionDeadTheory.imm_section_dead_mods_singleton]) >>
   metis_tac[epilogue_ptr_safe]
 QED
 
@@ -1019,6 +1018,7 @@ Theorem constructor_epilogue_origin_ptr_path:
       ((), st') /\
     fn_has_code st st' func /\ fn_inst_ids_distinct func /\
     ~block_is_terminated st /\ cenv.ce_is_ctor /\ cx_tops cx = tops /\
+    cenv.ce_modules = [(NONE,tops)] /\
     LENGTH runtime_bc + imm_len tops < dimword(:256) /\
     (imm_len tops <> 0 ==>
       cenv.ce_imm_alloca = SOME imm /\
@@ -1084,6 +1084,7 @@ Theorem constructor_return_none_frag_full:
     cx = deploy_evaluation_context tops am tx /\
     cenv.ce_is_ctor /\ cenv.ce_return_pc = NONE /\
     cenv.ce_ctor_exit_label = SOME exit_lbl /\
+    cenv.ce_modules = [(NONE,tops)] /\
     same_frame cenv body_cenv /\
     st_exit.cs_current_bb = exit_lbl /\
     st_exit.cs_current_insts = [] /\
@@ -1112,8 +1113,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `nr = F` by fs[] >> pop_assum SUBST_ALL_TAC >>
   `st_epilogue = st_exit` by
-    (qpat_x_assum `(if F then _ else _) _ = _` mp_tac >>
-     simp[comp_return_def]) >>
+    (qpat_x_assum `(if F then _ else _) _ = _` mp_tac >> simp[comp_return_def]) >>
   pop_assum SUBST_ALL_TAC >>
   `cx_tops cx = tops` by
     simp[deploy_evaluation_context_def, gasContextTheory.cx_tops_def,
@@ -1122,6 +1122,7 @@ Proof
   qpat_x_assum `cx = _` kall_tac >>
   `body_cenv.ce_is_ctor /\ body_cenv.ce_return_pc = NONE /\
    body_cenv.ce_ctor_exit_label = SOME exit_lbl /\
+   body_cenv.ce_modules = [(NONE,tops)] /\
    (imm_len tops <> 0 ==> body_cenv.ce_imm_alloca = SOME imm /\
      (!x. imm = Var x ==> not_fresh_at st_exit x))` by
     gvs[same_frame_def, compile_env_component_equality] >>
@@ -1131,7 +1132,7 @@ Proof
      (INR (ReturnException NoneV), es with gas_obs := tail)` by
     simp[Once evaluate_def, raise_def] >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
-  >- (irule gas_outcome_full_bad_nil >> simp[]) >>
+  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_bad_nil >> simp[]) >>
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace)
      es.storage_trace` by fs[storage_trace_domain_def] >>
   `cenv' = body_cenv /\ emit_inst JMP [Label exit_lbl] [] sa = ((), sb)` by
@@ -1165,27 +1166,20 @@ Proof
   impl_tac >- simp[comp_return_def] >> strip_tac >>
   `final' = final` by metis_tac[gas_path_halt_unique] >>
   pop_assum SUBST_ALL_TAC >>
-  pure_rewrite_tac[gas_outcome_full_def] >> qexists_tac `[]` >>
-  disj2_tac >> disj1_tac >>
-  qexistsl_tac [`INR (ReturnException NoneV)`, `es`, `Halt final`, `G'`,
-                `tn'`] >>
-  conj_tac >- simp[gasSummaryTheory.gas_explicit_def] >>
-  conj_tac >- simp[] >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
+  reverse conj_tac >- simp[] >>
+  qexistsl_tac [`G'`, `es`, `Halt final`, `INR (ReturnException NoneV)`, `tn'`] >>
+  simp[exit_result_def] >>
   qx_gen_tac `H` >> strip_tac >> conj_tac
   >- (`allocas_from (imm_len tops) s0` by metis_tac[] >>
-      `(ctx_has_dalloca ctx ==> allocas_below_fmp s0)` by
-        (rw[allocas_below_fmp_def] >>
-         `stmt_state_rel H ctx func body_cenv cx es s0` by metis_tac[] >>
-         fs[stmt_state_rel_def, fmp_room_def, venomMemDefsTheory.alloca_inv_def,
-            venomMemDefsTheory.alloca_next_valid_def] >> res_tac >> decide_tac) >>
       `gas_origin_ptr_path (deploy_dead H tops runtime_bc am tx,
          imm_len tops, gas_explicit_sites ctx shadow_ctx, ctx, func, [])
          (s0, G0, tn0) [] (OK sx, G0, tn0)` by
         (simp[Abbr `sx`] >> irule emit_jmp_origin_ptr >> simp[] >>
-         metis_tac[]) >>
+         qexistsl_tac [`sa`, `sb`] >> simp[]) >>
       drule gas_origin_ptr_path_append >> simp[] >>
       disch_then irule >> metis_tac[]) >>
-  disj2_tac >> simp[exit_result_def, stmt_exit_ptr_def, exprSimDefsTheory.halt_exit_def] >>
+  simp[stmt_exit_ptr_def, exprSimDefsTheory.halt_exit_def] >>
   gen_tac >>
   `constructor_return_q H func cenv cx (LENGTH runtime_bc) (imm_len tops) F
      nkey NoneV ((es with scopes := []) with gas_obs := tail) (Halt final)` by
@@ -1201,6 +1195,7 @@ Theorem constructor_frame_ret_ok_full:
     cx = deploy_evaluation_context tops am tx /\
     cenv.ce_is_ctor /\ cenv.ce_return_pc = NONE /\
     cenv.ce_ctor_exit_label = SOME exit_lbl /\
+    cenv.ce_modules = [(NONE,tops)] /\
     st_exit.cs_current_bb = exit_lbl /\ st_exit.cs_current_insts = [] /\
     (if nr then compile_nonreentrant_unlock nkey ut F else comp_return ())
       st_exit = ((), st_epilogue) /\

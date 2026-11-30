@@ -8,7 +8,8 @@ Ancestors
   exprPtrUnwrapFacts bytesSnapshotMemory typeLayoutProps
   reasonCopySourcePtr bodyCopyMemoryBase exprSimBufferStore valueEncodingProps
   valueCopy rawReturnValue
-  bodySimFull gasOutcomeFullCompose gasOutcomeFull
+  bodySimFull gasOutcomeFullCompose gasOutcomeFull gasOutcomeFullBindMods
+  gasOutcomeFullMods gasExemptCertMods
   gasStorage gasExemptCert exprSimDefs bodyPtrDefs vyperStorageFootprint
   vyperStorageTrace externalReturnSiteSemantics assignRelayoutCaller
   vyperTypeSystem vyperTypeInvariants exprSimIfExpCompat exprSimSource
@@ -30,57 +31,9 @@ Ancestors
   fragGasEmitCtrl instMemFrontier fragGasOriginPtrLoop
   fragGasOriginPtr[qualified,ignore_grammar]
   abiEncodeMaterialize aggregateEvaluatedLayout exprSimAbiEncodeArgsPhysicalCapacity
-  externalReturnSupport placeRelayoutSemantic retAbiPlanProps
+  externalReturnSupport placeRelayoutSemantic retAbiPlanProps externalReturnBufferedMetadata
 
   vyperLoweringCorrect
-
-Theorem return_source_abi_fields[local]:
-  (update_cenv_ret_abi ce ty).ce_ret_enc_info =
-    type_to_abi_enc_info ce.ce_struct_fields ce
-      (if needs_external_call_wrap ty /\ is_abi_dynamic ce.ce_struct_fields ty
-       then TupleT [ty] else ty) /\
-  (update_cenv_ret_abi ce ty).ce_max_return_size =
-    abi_size_bound ce.ce_struct_fields
-      (if needs_external_call_wrap ty /\ is_abi_dynamic ce.ce_struct_fields ty
-       then TupleT [ty] else ty)
-Proof
-  simp[compileVyperTheory.update_cenv_ret_abi_def, external_return_needs_wrap_eq] >>
-  IF_CASES_TAC >> gvs[] >>
-  simp[Once exprLoweringTheory.type_to_abi_enc_info_def,
-       Once abi_size_bound_def, is_abi_dynamic_def, abi_embedded_static_size_def]
-QED
-
-Theorem return_wrap_fits[local]:
-  !t u. arg_type_fits t u ==> needs_external_call_wrap t = needs_external_call_wrap u
-Proof
-  Cases >> Cases >> simp[arg_type_fits_def, vyperABITheory.needs_external_call_wrap_def] >>
-  metis_tac[vyperTypeArgFitsTheory.arg_types_fit_LENGTH]
-QED
-
-Theorem return_abi_size_fits[local]:
-  arg_type_fits t u /\ ce.ce_struct_fields = ce'.ce_struct_fields ==>
-  (update_cenv_ret_abi ce t).ce_max_return_size <=
-    (update_cenv_ret_abi ce' u).ce_max_return_size
-Proof
-  strip_tac >> drule return_wrap_fits >> strip_tac >>
-  `is_abi_dynamic ce'.ce_struct_fields t = is_abi_dynamic ce'.ce_struct_fields u` by
-    metis_tac[cj 1 abi_args_fits_static_shape] >>
-  `arg_type_fits (TupleT [t]) (TupleT [u])` by simp[arg_type_fits_def] >>
-  asm_simp_tac bool_ss [return_source_abi_fields] >> IF_CASES_TAC >>
-  metis_tac[cj 1 abi_args_fits_size_bound]
-QED
-
-Theorem valued_return_compiler_transient[local]:
-  (nr /\ ~iv ==> ut) ==>
-  compile_external_return rv prim raw ei msz nr nkey ut iv =
-  compile_external_return rv prim raw ei msz nr nkey T iv
-Proof
-  strip_tac >> Cases_on `nr /\ ~iv`
-  >- fs[] >>
-  `nr ==> iv` by (Cases_on `nr` >> fs[]) >>
-  PURE_REWRITE_TAC [compile_external_return_def] >>
-  simp[optional_unlock_view]
-QED
 
 Theorem valued_return_code_extends[local]:
   compile_external_return rv prim raw ei msz nr nkey ut iv st = ((),st') ==>
@@ -231,7 +184,7 @@ Proof
     (simp[FUN_EQ_THM, eval_return_forced] >>
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   pop_assum SUBST1_TAC >>
-  irule gas_outcome_full_bind_all >>
+  irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
@@ -239,9 +192,9 @@ Proof
   >~ [`storage_trace_frame _`]
   >- simp[storage_trace_frame_raise]
   >~ [`gas_marked_exec`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >> metis_tac[])
-  >~ [`gas_exempt_cert _ _ _ (bind _ _)`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[]) >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >> metis_tac[])
+  >~ [`gas_exempt_cert_mods _ _ _ (bind _ _)`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[]) >>
   qexists_tac `\H res mid G1 tn1 t. ?v. res = INL v /\
      expr_post H ctx func ce cx e es sa sm s0 mid v op t /\
      expr_store_bound cx (post_value_type ce e) v op t /\
@@ -253,7 +206,7 @@ Proof
      t.vs_current_bb = sm.cs_current_bb /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>
       simp[] >> rpt strip_tac >> fs[] >>
       Cases_on `res`
       >- (qpat_assum `expr_exit (INL _) _` mp_tac >>
@@ -623,7 +576,7 @@ Resume return_selected_valued_frag_full_core[buffered_direct_widened_source]:
 QED
 
 Resume return_selected_valued_frag_full_core[buffered_finish]:
-  rewrite_tac[gas_outcome_full_def] >>
+  rewrite_tac[gas_outcome_full_mods_def] >>
   qexists_tac `[]` >> disj2_tac >> disj1_tac >>
   qexistsl_tac [`INR (ReturnException v)`,`mid`,`Halt buffered_ss`,
     `buffered_Gf`,`buffered_tf`] >>
@@ -653,8 +606,8 @@ QED
 Resume return_selected_valued_frag_full_core[buffered_post]:
   `state_rel H func ce cx mid t` by
     (qpat_assum `expr_post H ctx func ce cx e es sa sm s0 mid _ op t`
-      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [stmt_state_rel_def] o
-       CONJUNCT1 o REWRITE_RULE [expr_post_def])) >>
+      (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel o
+       MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
   `~lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by
     (qpat_assum `ce.ce_raw_return = lookup_raw_return_or_F
        (NONE:num option) tx.function_name External tops`
@@ -1910,7 +1863,7 @@ Resume return_selected_valued_frag_full_core[word_resources]:
 QED
 
 Resume return_selected_valued_frag_full_core[word_finish]:
-  rewrite_tac[gas_outcome_full_def] >>
+  rewrite_tac[gas_outcome_full_mods_def] >>
   qexists_tac `[]` >> disj2_tac >> disj1_tac >>
   qexistsl_tac [`INR (ReturnException v)`,`mid`,`Halt ss`,`G'`,`tn'`] >>
   conj_tac
@@ -1942,8 +1895,8 @@ QED
 Resume return_selected_valued_frag_full_core[word_post]:
   `state_rel H func ce cx mid t` by
     (qpat_assum `expr_post H ctx func ce cx e es sa sm s0 mid _ op t`
-      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [stmt_state_rel_def] o
-       CONJUNCT1 o REWRITE_RULE [expr_post_def])) >>
+      (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel o
+       MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
   `~lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by
     (qpat_assum `ce.ce_raw_return = lookup_raw_return_or_F
        (NONE:num option) tx.function_name External tops`
@@ -2636,7 +2589,7 @@ Resume return_selected_valued_frag_full_core[raw_path_compose]:
 QED
 
 Resume return_selected_valued_frag_full_core[raw_finish]:
-  rewrite_tac[gas_outcome_full_def] >>
+  rewrite_tac[gas_outcome_full_mods_def] >>
   qexists_tac `[]` >> disj2_tac >> disj1_tac >>
   qexistsl_tac [`INR (ReturnException v)`,`mid`,`Halt raw_ss`,
     `raw_final_G`,`raw_final_tn`] >>
@@ -2666,8 +2619,8 @@ QED
 Resume return_selected_valued_frag_full_core[raw_post]:
   `state_rel H func ce cx mid t` by
     (qpat_assum `expr_post H ctx func ce cx e es sa sm s0 mid _ op t`
-      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [stmt_state_rel_def] o
-       CONJUNCT1 o REWRITE_RULE [expr_post_def])) >>
+      (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel o
+       MATCH_MP exprSimWordArgsTheory.expr_post_state)) >>
   `lookup_raw_return_or_F (NONE:num option) tx.function_name External tops` by
     (qpat_assum `ce.ce_raw_return = lookup_raw_return_or_F
        (NONE:num option) tx.function_name External tops`
@@ -2697,7 +2650,7 @@ Resume return_selected_valued_frag_full_core[raw_post]:
   gvs[unlock_if_nr_def,vyperInterpreterTheory.is_view_mut_def]
 QED
 
-Finalise return_selected_valued_frag_full_core
+Finalise return_selected_valued_frag_full_core[local]
 
 Theorem return_selected_valued_frag_full:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\ supported_program tops /\

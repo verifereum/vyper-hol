@@ -7,6 +7,7 @@ Ancestors
 
 (* The scalar traversal is shared with the full outcome proof. Only the
    judgment at each cut changes: its continuation follows request prefixes. *)
+
 Theorem blueprint_scalar_suffix_prefix_from_replay:
   body_const_cells_agree [(NONE,tops)] cx env es /\
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
@@ -106,13 +107,44 @@ Theorem blueprint_scalar_suffix_prefix_from_replay:
     (es,s,G,tn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    (drule_then mp_tac bodyInvCodePropsTheory.body_inv_unit_immutable_layout >> simp[]) >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then strip_assume_tac bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+  `!z. expr_sim_inv_mods [(NONE,tops)] cenv cx env z <=> expr_sim_inv cenv cx env z` by
+    (rpt gen_tac >> irule bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >> simp[]) >>
+  `!e z. expr_body_pre_mods [(NONE,tops)] cenv cx env e z <=> expr_body_pre cenv cx env e z` by
+    (rpt gen_tac >> eq_tac
+     >- (strip_tac >>
+         `EVERY (\c. FST c = NONE) (int_calls_expr e)` by
+           (qpat_assum `expr_body_pre_mods _ _ _ _ e z`
+              (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_mods_def]) >>
+            qpat_x_assum `EVERY (source_body_call_supported _) _` mp_tac >>
+            simp[listTheory.EVERY_MEM,bodyCallSupportTheory.source_body_call_supported_def,
+                 vyperContextTheory.get_module_code_def,AllCaseEqs()] >> metis_tac[]) >>
+         qpat_x_assum `expr_body_pre_mods _ _ _ _ e z` mp_tac >>
+         simp[exprSimHypsDefsTheory.expr_body_pre_split_def,
+              exprSimHypsDefsTheory.expr_body_pre_mods_def,
+              vyperContextTheory.type_env_def,vyperContextTheory.type_env_all_modules_def,
+              finite_mapTheory.FUNION_FEMPTY_2]) >>
+     strip_tac >> irule exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+     qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >> simp[]) >>
+  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
   irule (BETA_RULE (Q.INST
-    [`ListOK` |-> `body_exprs_prefix_ok cx`, `HeadOK` |-> `body_expr_prefix_ok cx`,
+    [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+     `ListOK` |-> `body_exprs_prefix_ok cx`, `HeadOK` |-> `body_expr_prefix_ok cx`,
      `Run` |-> `gas_prefix_full
        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0`]
     blueprint_scalar_suffix_cut_by_stages)) >>
+  (conj_tac >- (simp[Once body_exprs_prefix_ok_def] >> rpt gen_tac >>
+                disch_then (mp_tac o CONJUNCT2) >> simp[])) >>
   map_every (fn pat => qpat_assum pat (irule_at Any))
-    [`expr_body_pre _ _ _ (Call _ _ _ _) _`,
+    [`expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`,
      `lower_value _ _ _ amount sa = _`,
      `lower_value _ _ _ (gas_shadow_expr amount) sh = _`,
      `compile_create_salt _ _ _ sm = _`,
@@ -120,19 +152,28 @@ Proof
      `gas_shadow_function func shadow_func`,
      `return_buf_frame d cenv sa s`,
      `eval_operand target s = SOME aw`,
-     `body_inv tops ctx cenv cx`,
-     `_ sn = (off,sb)`, `_ shn = (off,shb)`] >>
-  qexistsl [`cnt`,`args_ptr`,`args`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (rpt gen_tac >> rename1 `body_exprs_prefix_ok cx (e::xs) ==> _` >>
-       simp[Once body_exprs_prefix_ok_def] >> metis_tac[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
-  >- (qspecl_then
+     `_ sn = (off,sb)`, `_ shn = (off,shb)`,
+     `LENGTH args < _`] >>
+  qexistsl [`cnt`,`args_ptr`] >>
+  qpat_assum `shadow_body_inv _ _ _`
+    (assume_tac o REWRITE_RULE [bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
+  pure_asm_rewrite_tac[AND_CLAUSES,FORALL_SIMP,NOT_CLAUSES,REFL_CLAUSE] >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      qspecl_then
         [`gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0`,
          `body_expr_prefix_ok cx`]
-        (irule o BETA_RULE) blueprint_offset_cut_by_operand >>
-      rpt (goal_assum (drule_at Any)) >> simp[] >>
-      rpt gen_tac >> strip_tac >> irule create_body_operand_cut_prefix_replay >>
-      rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  irule create_body_operand_cut_prefix_replay >> rpt (goal_assum (drule_at Any)) >> simp[]
+        (irule o BETA_RULE)
+        (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+          blueprint_offset_cut_by_operand) >>
+      rpt (goal_assum (drule_at Any)) >>
+      pure_asm_rewrite_tac[AND_CLAUSES,FORALL_SIMP,NOT_CLAUSES,REFL_CLAUSE] >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      irule create_body_operand_cut_prefix_replay >>
+      rpt (goal_assum (drule_at Any)) >>
+      pure_asm_rewrite_tac[AND_CLAUSES,FORALL_SIMP,NOT_CLAUSES,REFL_CLAUSE]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule create_body_operand_cut_prefix_replay >>
+  rpt (goal_assum (drule_at Any)) >>
+  pure_asm_rewrite_tac[AND_CLAUSES,FORALL_SIMP,NOT_CLAUSES,REFL_CLAUSE]
 QED

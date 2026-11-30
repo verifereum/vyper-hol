@@ -50,7 +50,7 @@ Proof
       qpat_assum `expr_type e1 = ArrayT et bd` (irule_at Any) >>
       qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
       qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      rpt conj_tac
       >- (rpt strip_tac >>
           qpat_assum `!s r t s' r' t'. _ ==> body_expr_full_ok cx e2` irule >>
           qexistsl [`raw`,`Value saved`,`s`,`mid`,`mid`,`mid`] >>
@@ -58,19 +58,23 @@ Proof
       >- (rpt strip_tac >>
           qpat_assum `!s r t s' r' t'. _ ==> body_expr_prefix_ok cx e2` irule >>
           qexistsl [`raw`,`Value saved`,`s`,`mid`,`mid`,`mid`] >>
-          simp[vyperStateTheory.bind_def,vyperStateTheory.return_def]) >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      drule_then assume_tac copies_subscript_base_not_array_slot_base >>
-      drule_all subscript_array_copy_snapshot_caller_frame >>
-      disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
-        strip_assume_tac) >>
-      qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]) >>
+          simp[vyperStateTheory.bind_def,vyperStateTheory.return_def])
+      >~ [`ptr_covers _ _ _ _ _`]
+      >- (`expr_body_pre_mods [(NONE,tops)] cenv cx env (Subscript v8 e1 e2) es` by
+            (drule_all exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >> simp[]) >>
+          rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+          drule_then assume_tac copies_subscript_base_not_array_slot_base >>
+          drule_all subscript_array_copy_snapshot_caller_frame >>
+          disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
+            strip_assume_tac) >>
+          qexistsl [`u`,`Gc`,`tnc`,`q`,`w`,`atv`] >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
   `~copies_subscript_base cenv e1 e2` by fs[] >>
   irule subscript_nocopy_sim_prefix >>
   qpat_assum `expr_type e1 = ArrayT et bd` (irule_at Any) >>
   qpat_assum `expr_body_pre _ _ _ _ _` (irule_at Any) >>
   qpat_assum `body_inv _ _ _ _` (irule_at Any) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac []
   >- (rpt strip_tac >>
       qpat_assum `!s r t s' r' t'. _ ==> body_expr_full_ok cx e2` irule >>
       simp[vyperStateTheory.return_def] >> metis_tac[]) >>

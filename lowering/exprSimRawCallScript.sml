@@ -855,10 +855,11 @@ Theorem raw_call_kind_memory_oracle_exec[local]:
     (INL (rq,outcome),es1) /\
   (!name b sz. local_region cenv es.scopes s name b sz ==>
      b + sz <= w2n ro \/ w2n ro + w2n rz <= b) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     off + type_memory_size tv <= w2n ro \/ w2n ro + w2n rz <= off) ==>
   ?t. (if call_ty = DelegateCall then
          exec_delegatecall inst s gas aw ao az ro rz
@@ -898,7 +899,8 @@ Proof
       (TAKE (w2n rz) outcome.co_returnData) s).vs_memory /\
     t.vs_returndata = outcome.co_returnData /\
     (local_ptrs_rel func cenv es.scopes t /\
-     immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es t ==>
+     (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+        immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es t) ==>
      state_rel H func cenv cx (SND (adopt_call_outcome rq outcome es1)) t)` by
     (Cases_on `call_ty` >> fs[] >>
      FIRST [irule (SIMP_RULE (srw_ss()) [] exec_delegate_call_oracle_step),
@@ -908,17 +910,23 @@ Proof
   qabbrev_tac `payload = TAKE (w2n rz) outcome.co_returnData` >>
   qabbrev_tac `dst = w2n ro` >>
   `LENGTH payload <= w2n rz` by simp[Abbr `payload`, LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF] >>
-  `immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
-     (write_memory_with_expansion dst payload s)` by
-    (irule immutables_rel_mem_agree >> qexists_tac `s` >>
+  `!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+    immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es
+      (write_memory_with_expansion dst payload s)` by
+    (gen_tac >> disch_tac >>
+     irule immutables_rel_mem_agree >> qexists_tac `s` >>
      conj_tac >- simp[immutableMemoryFrameTheory.immutable_write_memory_capacity] >>
      conj_tac >- simp[write_memory_with_expansion_def, LET_THM] >>
-     reverse conj_tac >- fs[state_rel_def] >>
+     reverse conj_tac
+     >- (fs[state_rel_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
      rpt strip_tac >> irule hash_write_memory_disjoint >>
-     first_x_assum drule_all >> decide_tac) >>
+     qpat_x_assum `cenv.ce_is_ctor ==> !src name tv v off. _` drule >>
+     disch_then (qspecl_then [`src`, `name`, `tv`, `v`, `off`] mp_tac) >>
+     simp[Abbr `dst`] >> decide_tac) >>
   `stmt_state_rel H ctx func cenv cx es (write_memory_with_expansion dst payload s)` by
     (irule write_memory_stmt_state_rel >> simp[] >>
-     rpt strip_tac >> first_x_assum drule >> simp[Abbr `dst`] >> decide_tac) >>
+     conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[Abbr `dst`] >> decide_tac) >>
+     first_assum ACCEPT_TAC) >>
   `s' = (write_memory_with_expansion dst payload s) with
     <| vs_outcomes := s'.vs_outcomes; vs_requests := s'.vs_requests;
        vs_accounts := s'.vs_accounts; vs_transient := s'.vs_transient;
@@ -931,14 +939,16 @@ Proof
      rpt (pop_assum kall_tac) >>
      simp[venom_state_component_equality, write_memory_with_expansion_def, LET_THM]) >>
   `local_ptrs_rel func cenv es.scopes s' /\
-   immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es s'` by
+   (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+     immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es s')` by
     (qpat_x_assum `stmt_state_rel H _ _ _ _ _ (write_memory_with_expansion _ _ _)` mp_tac >>
      qpat_x_assum `_ = _ with <| vs_outcomes := _; vs_requests := _;
        vs_accounts := _; vs_transient := _; vs_logs := _;
        vs_pending_deletions := _; vs_returndata := _ |>` mp_tac >>
      rpt (pop_assum kall_tac) >> strip_tac >> once_asm_rewrite_tac[] >>
      simp[local_ptrs_rel_oracle_fields, stmt_state_rel_def, state_rel_def,
-          immutables_rel_def] >> strip_tac >> simp[]) >>
+          immutables_rel_def] >> strip_tac >> simp[] >>
+     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
   qexists_tac `s'` >> simp[hash_write_memory_read_self] >>
   metis_tac[]
 QED
@@ -990,15 +1000,27 @@ Proof
   strip_tac >>
   `es'.scopes = es.scopes /\ es'.immutables = es.immutables` by
     (drule raw_call_kind_take_adopt_fields >> simp[]) >>
+  `!ce id b sz. local_region ce es'.scopes t id b sz <=>
+                local_region ce es.scopes s id b sz` by
+    simp[local_region_def, lookup_var_def] >>
+  `!ce. immutable_alloca_sep func ce cx es s ==>
+        immutable_alloca_sep func ce cx es' t` by
+    (rpt strip_tac >> irule immutable_alloca_sep_fields >>
+     qexistsl_tac [`s`,`es`] >> simp[] >> metis_tac[]) >>
   `immutable_base_zero cenv t` by
     (irule immutable_base_zero_frame >> qexists_tac `s` >>
-     fs[stmt_state_rel_def, lookup_var_def]) >>
+     simp[lookup_var_def] >>
+     drule stateRelProjTheory.stmt_state_rel_immutable_base_zero >> simp[]) >>
+  `immutable_alloca_sep func cenv cx es s /\
+   (!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+      immutable_alloca_sep func (cenv with ce_module := src) cx es s)` by
+    (qpat_assum `stmt_state_rel H ctx func cenv cx es s` mp_tac >>
+     pure_rewrite_tac[stmt_state_rel_def] >> strip_tac >> simp[]) >>
+  `immutable_alloca_sep func cenv cx es' t` by metis_tac[] >>
+  `!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+     immutable_alloca_sep func (cenv with ce_module := src) cx es' t` by
+    (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
   irule stmt_state_rel_allocas_frame >> simp[] >>
-  conj_tac
-  >- (irule immutable_alloca_sep_fields >>
-      qexistsl_tac [`s`,`es`] >> gvs[] >>
-      reverse conj_tac >- fs[stmt_state_rel_def] >>
-      simp[local_region_def, lookup_var_def] >> metis_tac[]) >>
   qexistsl_tac [`es`,`s`] >> simp[] >> first_assum ACCEPT_TAC
 QED
 
@@ -1201,10 +1223,11 @@ Theorem raw_call_kind_oracle_emit_run_aged:
     (INL (rq,outcome),es1) /\
   (!name b sz. local_region cenv es.scopes s name b sz ==>
     b + sz <= w2n ro \/ w2n ro + w2n (n2w cap : bytes32) <= b) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     off + type_memory_size tv <= w2n ro \/
       w2n ro + w2n (n2w cap : bytes32) <= off) ==>
   ?t u. run_inst_seq (emitted_insts sa sb) s = OK u /\
@@ -1315,10 +1338,11 @@ Theorem raw_call_oracle_emit_run_aged:
     (INL (rq,outcome),es1) /\
   (!name b sz. local_region cenv es.scopes s name b sz ==>
     b + sz <= w2n ro \/ w2n ro + w2n (n2w cap : bytes32) <= b) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     off + type_memory_size tv <= w2n ro \/
       w2n ro + w2n (n2w cap : bytes32) <= off) ==>
   ?t u. run_inst_seq (emitted_insts sa sb) s = OK u /\
@@ -1441,6 +1465,28 @@ Proof
   simp[vfmConstantsTheory.word_size_def] >> decide_tac
 QED
 
+
+Theorem raw_call_outbuf_alloca_inst:
+  compile_raw_call_outbuf cap sa = ((ov,op),sm) /\ fn_has_code sa sm func ==>
+  ?alloc. MEM alloc (fn_insts func) /\ alloc.inst_opcode = ALLOCA /\
+    alloc.inst_id = sa.cs_next_id
+Proof
+  strip_tac >>
+  `?alloc. MEM alloc (emitted_insts sa sm) /\ alloc.inst_opcode = ALLOCA /\
+    alloc.inst_id = sa.cs_next_id` by
+    (Cases_on `cap = 0`
+     >- (gvs[compile_raw_call_outbuf_def, contextTheory.compile_alloc_buffer_def,
+              emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+              fresh_id_def, fresh_var_def, emit_def, emitted_insts_def,
+              rich_listTheory.DROP_LENGTH_APPEND, mk_inst_def]) >>
+     `0 < cap` by decide_tac >>
+     drule_all raw_call_outbuf_positive_code >> strip_tac >>
+     qexists_tac `mk_inst sa.cs_next_id ALLOCA
+       [Lit (n2w (((cap+31) DIV 32)*32+32))]
+       [STRING #"%" (toString sa.cs_next_var)]` >>
+     asm_rewrite_tac[] >> simp[mk_inst_def]) >>
+  metis_tac[exprSimHashTheory.hash_emitted_inst_mem]
+QED
 
 Theorem raw_call_outbuf_allocation_site:
   0 < cap /\ compile_raw_call_outbuf cap sa = ((ov,op),sm) /\

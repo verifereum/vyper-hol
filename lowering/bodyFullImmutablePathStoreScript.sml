@@ -3,7 +3,7 @@ Theory bodyFullImmutablePathStore
 Ancestors
   immutableDeployAssignPathGhost immutableAssignCompose
   bodyImmutableAugAssignExec bodyFullPathHistory bodyFullHashKeccakFixed
-  stmtSimDefs exprLoweringProps loweringPosts gasOutcomeFullCompose gasSummary fragExec
+  stmtSimDefs exprLoweringProps loweringPosts gasOutcomeFullCompose gasSummary fragExec bodyInvCodeProps
   freshWrites bodyPtrDefs bodySim vyperPlaceFrames
   vyperStorageFootprint gasContext venomState
   immutableWordStorePath stmtSimDeclStore stmtLowering context
@@ -15,6 +15,8 @@ Ancestors
   bodySimAugPlaceLoad exprSimPopNestedLocalSource exprSimSubscriptArrayLiveImmutableView
   exprSimHypsDefs vyperTypeSystem vyperTypeInvariants vyperTargetPlaceWrite
   vyperPlaceWriteSoundness vyperInterpreter vyperState
+  bodyInvSplit[qualified]
+  gasOutcomeFullMods[qualified] immutableLinkedPathFrame
 
 (* The executor fixes the write's byte window before source-state restoration. *)
 Definition immutable_path_store_post_def:
@@ -158,14 +160,15 @@ Proof
 QED
 
 Theorem immutable_path_write_outcome:
-  body_inv tops ctx ce cx /\
-  expr_sim_inv ce cx env ee /\ local_ptrs_reserved ce su /\ ce.ce_is_ctor /\
-  FLOOKUP env.bare_globals (ce.ce_module,id) = SOME ity /\
-  FLOOKUP ce.ce_module_vars (ce.ce_module,id) = SOME (ImmutableLoc off) /\
-  ce.ce_module_var_type (ce.ce_module,id) = SOME ity /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+  expr_sim_inv_mods mods ce cx env ee /\ local_ptrs_reserved ce su /\ ce.ce_is_ctor /\
+  FLOOKUP env.bare_globals (owner,id) = SOME ity /\
+  FLOOKUP ce.ce_module_vars (owner,id) = SOME (ImmutableLoc off) /\
+  ce.ce_module_var_type (owner,id) = SOME ity /\
   evaluate_type (get_tenv cx) ity = SOME itv /\
   mem_path_offset itv path = SOME (k,ptv) /\
-  write_place cx (ImmutablePlace ce.ce_module id path) v ee = (INL (),fin) /\
+  write_place cx (ImmutablePlace owner id path) v ee = (INL (),fin) /\
   value_has_type ptv v /\
   (!m. mem_agree_outside tf.t_mem q.vs_memory m ==> val_in_memory ptv v (off+k) m) /\
   (q with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory;
@@ -200,8 +203,8 @@ Theorem immutable_path_write_outcome:
   (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa.cs_next_id /\
     (!name b cap. local_region ce es.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
     a <= i /\ i < a+n /\ i IN tn.t_mem ==> i IN tn0.t_mem) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
-    (write_place cx (ImmutablePlace ce.ce_module id path) v) (ee,s,G,tn)
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) ce.ce_modules cx st0
+    (write_place cx (ImmutablePlace owner id path) v) (ee,s,G,tn)
     (\H res ef G' tn' t. ?ce'.
       stmt_lands lctx sb res t /\ ~t.vs_halted /\
       (res = INL () ==> ~block_is_terminated sb /\ ce' = ce) /\
@@ -221,46 +224,48 @@ Theorem immutable_path_write_outcome:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac immutable_write_place_gas_obs >>
-  `fin.gas_obs = [] /\ fin.storage_trace = ee.storage_trace` by
+  `fin.gas_obs = [] /\ fin.storage_trace = ee.storage_trace /\ fin.scopes = ee.scopes` by
     (drule_then strip_assume_tac write_immutable_place_frame >> simp[]) >>
   `fin with gas_obs := [] = fin` by simp[evaluation_state_component_equality] >>
   `q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
    q.vs_call_ctx = s.vs_call_ctx /\ q.vs_accounts = s.vs_accounts /\
-   q.vs_transient = s.vs_transient` by
+   q.vs_transient = s.vs_transient /\ ~s.vs_halted` by
     (qpat_assum `(q with <|vs_vars := _; vs_memory := _; vs_immutables := _;
           vs_prev_bb := _; vs_current_bb := _; vs_inst_idx := _|>) = s` mp_tac >>
-     simp[venom_state_component_equality]) >>
+     simp[venom_state_component_equality] >> metis_tac[]) >>
   `val_in_memory ptv v (off+k) q.vs_memory` by
     (first_assum irule >> simp[mem_agree_outside_def]) >>
   `!x. not_fresh_at sa x ==> not_fresh_at su x` by
     metis_tac[not_fresh_at_mono] >>
   `return_buf_frame d ce sb q` by
-    (irule return_buf_frame_frame >> qexistsl [`ce`,`s`,`su`] >> simp[] >>
-     metis_tac[]) >>
-  irule gas_outcome_full_intro >>
-  qexistsl [`Gf`,`fin`,`[]`,`OK q`,`INL ()`,`tf`] >>
-  simp[gas_explicit_def,exit_result_def] >>
+    (irule return_buf_frame_frame >> qexistsl [`ce`,`s`,`su`] >> simp[]) >>
+  irule gas_outcome_full_mods_pure >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`Gf`,`fin`,`INL ()`,`q`,`tf`] >> simp[] >>
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  simp[] >>
   `stmt_post H ctx func cx lctx ce ce su sb ee s (INL ()) fin q` by
-    (`q with vs_inst_idx := LENGTH sb.cs_current_insts = q` by
-       simp[venom_state_component_equality] >>
-     qpat_assum `q with vs_inst_idx := LENGTH sb.cs_current_insts = q`
-       (fn eq => mp_tac
-         (REWRITE_RULE [eq] (Q.INST [`q` |-> `q`,`sb` |-> `sb`]
-            (INST_TYPE [alpha |-> ``:256``] immutable_path_assign_suffix_stmt_post)))) >>
-     simp[] >> disch_then match_mp_tac >> simp[]) >>
+    (irule immutable_linked_path_stmt_post >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+  `off + type_memory_size itv <= lo /\
+   !i. i < lo /\ i IN tf.t_mem ==>
+     immSectionDead$imm_section_dead_mods ce (mem_bytes_at 0 lo q.vs_memory) i` by
+    (irule immutable_linked_path_section_dead >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >>
+     qexistsl [`func`, `H`] >> simp[]) >>
   `allocas_from lo s` by fs[ghost_inv_at_def] >>
   `allocas_from lo q` by
-    (qpat_assum `q.vs_allocas = s.vs_allocas` (fn eq => REWRITE_TAC [allocas_from_def,eq]) >>
-     qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
+    (qpat_assum `allocas_from lo s` mp_tac >>
+     qpat_assum `q.vs_allocas = s.vs_allocas` (fn th => pure_rewrite_tac[allocas_from_def,th]) >>
+     disch_then ACCEPT_TAC) >>
   `s.vs_alloca_next <= q.vs_alloca_next` by simp[] >>
-  drule_all_then assume_tac immutable_path_store_ghost_inv >>
-  drule_then strip_assume_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >>
+  `ghost_inv_at (DF H) lo d ce cx fin Gf tf q` by
+    (irule immutable_linked_path_ghost_transport >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]) >>
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
   drule_all_then assume_tac body_full_path_alloca_history >>
-  `off + type_memory_size itv <= lo` by
-    (drule_all immutable_assign_section_root >> strip_tac >> first_assum ACCEPT_TAC) >>
   drule_then strip_assume_tac exprSimPropsTheory.mem_path_offset_sound >>
   qpat_assum `stmt_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [stmt_post_def]) >>
@@ -269,8 +274,7 @@ Proof
     (qpat_assum `stmt_state_rel H ctx func ce cx fin q`
       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
   conj_tac >-
-    (irule alloca_frame_trans >> qexistsl [`ce`,`ee`,`s`,`su`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    (irule alloca_frame_trans >> qexistsl [`ce`,`ee`,`s`,`su`] >> simp[]) >>
   rpt strip_tac >>
   `lo <= a` by
     (qpat_assum `allocas_from lo s0` (mp_tac o REWRITE_RULE [allocas_from_def]) >>

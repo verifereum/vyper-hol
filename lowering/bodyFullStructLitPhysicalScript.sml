@@ -2,11 +2,13 @@
 Theory bodyFullStructLitPhysical
 Ancestors
   immutableDeployPhysicalSource bodyPtrDefs
-  loweringPosts valueCopyBytes
+  loweringPosts valueCopyBytes bodyCopyReadPhysicalTypeMods
+  exprBodyPreProps exprSimLayoutTransport
+  exprSimHypsDefs[qualified]
 Libs monadsyntax
 
 Theorem structlit_child_physical_robust:
-  expr_body_pre ce cx env e es /\
+  expr_body_pre_mods mods ce cx env e es /\
   (do pv <- eval_expr cx e; read_result cx pv od) es = (INL v,ee) /\
   expr_post H ctx func ce cx e es sa sb s0 ee v op s /\
   ptr_val_ok cx (post_value_type ce e) v op G tn s /\
@@ -17,14 +19,16 @@ Theorem structlit_child_physical_robust:
             val_in_memory stv v (w2n w) mem
 Proof
   strip_tac >>
-  drule_all immutable_rhs_physical_typed >> strip_tac >> gvs[] >>
-  drule_all immutable_rhs_physical_memory >> strip_tac >>
-  drule immutable_rhs_post_physical_classify >> strip_tac
-  >- (gvs[ptr_val_ok_def, ptr_mem_ok_def] >> metis_tac[]) >>
-  `~is_word_type (post_value_type ce e)` by
-    metis_tac[is_bytestring_word_type] >>
+  `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
+    (irule copy_lowered_fits_mods >>
+     metis_tac[expr_body_pre_mods_inv, expr_body_pre_mods_well_typed]) >>
+  `~is_word_type (expr_type e)` by metis_tac[compatible_word_type] >>
+  qpat_x_assum `bind _ _ _ = _` (assume_tac o REWRITE_RULE[ETA_AX]) >>
+  `?w. eval_operand op s = SOME w` by
+    (qhdtm_x_assum `expr_post` mp_tac >>
+     simp[expr_post_def, expr_val_rel_def] >> metis_tac[]) >>
   qexists_tac `w` >> simp[] >> rpt strip_tac >>
-  `val_in_memory ptv v (w2n w) mem` by
-    metis_tac[ptr_val_ok_def, ptr_mem_ok_def] >>
+  drule_all copy_read_physical_type_mods >> strip_tac >> gvs[] >>
+  fs[ptr_val_ok_def, ptr_mem_ok_def] >>
   metis_tac[bytestring_val_in_memory_transfer]
 QED

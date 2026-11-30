@@ -95,16 +95,33 @@ QED
 
 Resume precompile_builtin_expr_prefix_ok[recovery_tail]:
   qpat_x_assum `ty = BaseT AddressT` SUBST_ALL_TAC >>
+  drule_then strip_assume_tac body_inv_main_code >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then strip_assume_tac body_inv_module_locations >>
+  `module_body_inv [(NONE,tops)] NONE tops cenv cx` by fs[body_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env (Builtin (BaseT AddressT) ECRecover es) es'` by
+    (irule body_inv_expr_body_pre_mods >> metis_tac[]) >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es'` by fs[expr_sim_inv_split_def] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx es` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx es) (es',s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted)
      (\H res ee gt r. wb_args_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
+     asm_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+     qpat_assum `cenv.ce_modules = [(NONE,tops)]`
+       (fn pin => pure_rewrite_tac[GSYM pin]) >>
      qpat_assum `lower_word_args cenv _ _ sa = _`
        (mp_then Any (irule_at Any) bodyFullBuiltinPrecompileRecoveryArgsTheory.ecrecover_args_suffix_full) >>
      simp[] >>
-     qexistsl_tac [`tops`,`shm`,`shadow_sa`,`shadow_func`,`env`,`es'`,`[]`,`d`,`BaseT AddressT`] >>
+     qexistsl_tac [`tops`,`shm`,`shadow_sa`,`shadow_func`,`[(NONE,tops)]`,`[]`,
+                   `env`,`es'`,`[]`,`d`,`BaseT AddressT`] >>
      simp[] >> rpt conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >> drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >>
      simp[fragExecTheory.exit_result_def]) >>

@@ -11,6 +11,7 @@ Ancestors
   gasShadowCompile exprSimMemorySource exprSimDefs exprLowering
   exprLoweringProps loweringPosts compileEnv context vyperTypeSystem
   vyperAST vyperInterpreter vyperState venomState
+  gasOutcomeFullBindMods gasExemptCertMods[qualified]
 
 val _ = Parse.hide "body";
 
@@ -45,8 +46,8 @@ Theorem expr_sim_full_of_vv_with_buffer:
       ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\ ~s0.vs_halted /\
     s0.vs_current_bb = sa.cs_current_bb /\
     s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-    gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
       (\H res ee G tn t. ?v. res = INL v /\
         expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
         expr_store_bound cx (post_value_type cenv e) v op t /\
@@ -107,20 +108,21 @@ Proof
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_bind_all >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame]
   >~ [`!v. storage_trace_frame (read_result cx v)`]
   >- simp[vyperStorageTraceTheory.storage_trace_frame_read_result]
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> drule gasExemptCertTheory.gas_exempt_cert_bind_result >> simp[] >>
-      disch_then irule >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_result >> first_assum ACCEPT_TAC) >>
-  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >> reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> simp[]) >>
+  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
+  reverse conj_tac
+  >- (irule gas_outcome_full_mods_post_source >>
       first_assum (irule_at Any) >> simp[Abbr `childR`] >>
       rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def] >>
@@ -133,11 +135,13 @@ Resume expr_sim_full_of_vv_with_buffer[read]:
   qx_genl_tac [`marks`,`res`,`ee`,`G1`,`tn1`,`s`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` kall_tac >>
+  qunabbrev_tac `childQ` >>
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
-  qunabbrev_tac `childQ` >> disch_then (strip_assume_tac o BETA_RULE) >> gvs[] >>
-
+  disch_then (strip_assume_tac o BETA_RULE) >>
+  gvs[] >>
   qpat_assum `!tail. eval_expr _ _ _ = _`
     (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL])) >>
   `ee with gas_obs := [] = ee` by
@@ -150,16 +154,23 @@ Resume expr_sim_full_of_vv_with_buffer[read]:
       vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
       ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 s` by
     (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  mp_tac (Q.INST [`sb` |-> `sm`, `sc` |-> `sb`, `G` |-> `G1`,
-    `tn` |-> `tn1`, `Gi` |-> `G0`, `ti` |-> `tn0`,
-    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    (SPEC_ALL unwrap_value_origin_ptr)) >>
-  impl_tac >- simp[] >>
+  qpat_assum `compile_expr cenv ty e sa = (vv,sm)`
+    (mp_then Any mp_tac unwrap_value_origin_ptr) >>
+  disch_then (fn th => qpat_assum `unwrap_value cenv vv sm = (op,sb)`
+    (mp_then (Pat `unwrap_value _ _ _ = _`) mp_tac th)) >>
+  disch_then (fn th => qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
+    vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ ghost_inv_at _ _ _ _ _ _ _ _ _`
+    (mp_then Any mp_tac th)) >>
+  disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `evaluate_type _ (post_value_type cenv e) = SOME _`)) >>
+  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
+  (impl_tac >- simp[]) >>
   suspend "unwrap"
 QED
 
 Resume expr_sim_full_of_vv_with_buffer[unwrap]:
-  strip_tac >> irule gas_outcome_full_pure >> simp[] >>
+  strip_tac >>
+  irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[read_result_gas_obs] >>
   rpt strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
@@ -187,7 +198,7 @@ Proof
     [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  irule gas_outcome_full_post_mono >>
+  irule gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
 QED

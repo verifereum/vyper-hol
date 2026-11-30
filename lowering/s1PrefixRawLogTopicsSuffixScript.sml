@@ -136,7 +136,12 @@ Resume raw_log_topics_suffix_acc_prefix[head]:
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`op`,`s`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules,
+              bodyInvCodePropsTheory.body_inv_main_code] >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   suspend "compose"
 QED
 
@@ -247,7 +252,7 @@ Resume raw_log_topics_suffix_acc_prefix[frame]:
   simp[] >> metis_tac[]
 QED
 
-Finalise raw_log_topics_suffix_acc_prefix
+Finalise raw_log_topics_suffix_acc_prefix[local]
 
 Theorem raw_log_topics_suffix_prefix:
   !rest pre topics DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx

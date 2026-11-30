@@ -6,6 +6,8 @@ Ancestors
   gasOutcome gasNormalPrefix vyperState vyperTypeExprResult vyperTypeExprSoundness
   vyperTypeInvariants vyperTyping vyperValue compileEnv loweringPosts
   exprSimMemDefs vyperStorageFootprint gasStorage fragGasMode fragGasPath
+  exprSimAbiDecodeBodyEntry vyperTypeEvalSoundness vyperTypeSystem allocLimits
+  vyperTypeCallGraph vyperTypeCallStackSoundness
 
 (* The decode step reads the forced bytes and leaves the state alone. *)
 Theorem abi_decode_value_state[local]:
@@ -14,11 +16,30 @@ Proof
   Cases_on `x` >> simp[bind_def, lift_sum_def, return_def, raise_def]
 QED
 
+Theorem abi_decode_operand_pre_mods:
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiDecode unwrap) ty (e::es)) st ==>
+  expr_body_pre_mods mods ce cx env e st
+Proof
+  simp[expr_body_pre_mods_def, well_typed_expr_def, byte_widths_expr_def,
+       alloc_limits_expr_def, int_calls_expr_def,
+       supportedExprTraverseTheory.expr_has_evm_run_thm,
+       supportedExprTraverseTheory.supported_expr_exists_def,
+       supportedExprTraverseTheory.call_operands_effect_root_def] >>
+  metis_tac[call_evaluation_safe_append_left]
+QED
+
+Theorem abi_decode_pre_mods_gas_obs:
+  expr_body_pre_mods mods ce cx env e (es with gas_obs := gs) <=>
+  expr_body_pre_mods mods ce cx env e es
+Proof
+  simp[expr_body_pre_mods_def, expr_sim_inv_mods_def]
+QED
+
 (* The decode continuation after the forced operand, in the guarded
    horizon form: the operand's post holds at every valid horizon, and the
    decoder's post is moved from one horizon to all of them. *)
 Theorem abi_decode_suffix_outcome:
-  expr_body_pre ce cx env (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es /\
   expr_type e = BaseT (BytesT (Dynamic n)) /\ local_ptrs_reserved ce sa /\
   lower_value compile_expr ce (expr_type e) e sa = (data,start) /\
   lower_abi_decode data
@@ -53,27 +74,25 @@ Proof
     metis_tac[gas_marked_exec_def, gas_marked_path_exec, gas_path_normal] >>
   `?H0. valid_horizon cx st0 H0 ee.storage_trace` by
     metis_tac[storage_trace_domain_def] >>
-  `expr_body_pre ce cx env e es` by
-    metis_tac[expr_body_pre_type_builtin_head] >>
+  `expr_body_pre_mods mods ce cx env e es` by
+    metis_tac[abi_decode_operand_pre_mods] >>
   `evaluate_type (get_tenv cx) (expr_type e) =
     SOME (BaseTV (BytesT (Dynamic n)))` by
-    (drule expr_body_pre_type_evaluates >>
-     simp[vyperValueTheory.evaluate_type_def, AllCaseEqs()]) >>
+    (drule_all abi_decode_body_operand_evaluates >> simp[]) >>
   `bind (eval_expr cx e) (read_result cx)
     (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
     (INL v, ee with gas_obs := [])` by
     (qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _`
       (mp_tac o REWRITE_RULE [gas_marked_exec_def]) >>
      strip_tac >> first_x_assum (qspec_then `[]` mp_tac) >> simp[]) >>
-  `expr_result_typed env e (Value v)` by
-    (irule (cj 3 expr_body_pre_eval) >>
-     qexistsl_tac [`ce`, `cx`,
-       `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,
-       `ee with gas_obs := []`] >> fs[bind_def]) >>
+  `value_runtime_typed env (expr_type e) v` by
+    (drule_at (Pat `bind _ _ _ = _`) (REWRITE_RULE [ETA_THM] eval_expr_read_type_sound) >>
+     disch_then (qspec_then `env` mp_tac) >>
+     gvs[expr_body_pre_mods_def, expr_sim_inv_mods_def]) >>
   `?bs. v = BytesV bs` by
     (`env.type_defs = get_tenv cx` by
-       metis_tac[abi_decode_inv_type_env, expr_body_pre_def] >>
-     fs[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def] >>
+       metis_tac[abi_decode_inv_type_env, expr_body_pre_mods_def] >>
+     fs[value_runtime_typed_def] >>
      Cases_on `v` >> gvs[value_has_type_def]) >> gvs[] >>
   `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
     (drule abi_decode_observed_scopes_dom >> simp[]) >>
@@ -120,7 +139,7 @@ QED
 (* The decode continuation cannot produce HaltException; retain this fact
    alongside its ordinary exit relation for finite-horizon consumers. *)
 Theorem abi_decode_suffix_full_exit_outcome:
-  expr_body_pre ce cx env (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ty (AbiDecode unwrap) ty [e]) es /\
   expr_type e = BaseT (BytesT (Dynamic n)) /\ local_ptrs_reserved ce sa /\
   lower_value compile_expr ce (expr_type e) e sa = (data,start) /\
   lower_abi_decode data

@@ -4,6 +4,7 @@ Ancestors
   exprSimVVFrame exprOperandVar exprLowering loweringStateRelDefs
   venomState venomInst bodyPtrDefs abiEncodeMaterialize exprSimHyps
   valueCopyBytes bodyPtrMakeArrayAddFrame decoderGhostFramePtr exprSimMemDefs
+  exprSimHypsDefs[qualified] exprBodyPreProps bodyCopyReadPhysicalTypeMods[qualified]
 
 val _ = Parse.hide "base";
 
@@ -27,7 +28,7 @@ Proof
 QED
 
 Theorem make_array_physical_store_input:
-  expr_body_pre ce cx env e es /\
+  expr_body_pre_mods mods ce cx env e es /\
   ~is_word_type (expr_type e) /\
   ~is_word_type (post_value_type ce e) /\
   ptr_val_ok cx (post_value_type ce e) v (Var xs) G tn z /\
@@ -47,7 +48,8 @@ Proof
     (gvs[ptr_val_ok_def, ptr_mem_ok_def] >> metis_tac[]) >>
   conj_tac
   >- (`arg_type_fits (lowered_value_type ce e) (expr_type e)` by
-        metis_tac[expr_body_pre_lowered_fits] >>
+        (irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
+         metis_tac[expr_body_pre_mods_inv, expr_body_pre_mods_well_typed]) >>
       drule_all materialize_post_lowered_classify >> strip_tac
       >- gvs[] >>
       rpt strip_tac >> irule bytestring_val_in_memory_transfer >>

@@ -3,7 +3,7 @@ Theory s1PrefixBuiltinSliceCode
 Ancestors
   s1PrefixPreds bodyFullBuiltinSliceCode s1PrefixDefs
   s1PrefixBuiltinSliceCodeSelfCompose s1PrefixBuiltinSliceCodeExternalCompose
-  s1PrefixBuiltinSliceChildPre bodyFullBuiltinSliceCodeTail bodyFullBuiltinSliceOperands
+  s1PrefixBuiltinSliceChildPre bodyFullBuiltinSliceCodeTail sliceCodeChildFullSingleton
 
 Theorem slice_builtin_some_vv_prefix:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a n args es code_ty addr.
@@ -34,7 +34,7 @@ Proof
       mp_tac rule >>
       (impl_tac >- (
         conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC slice_code_tail_full) >>
-        conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC slice_code_child_full) >>
+        conj_tac >- MATCH_ACCEPT_TAC slice_code_child_full_singleton >>
         rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
         drule_all slice_code_child_body_pre >> strip_tac >>
         qpat_x_assum `body_expr_prefix_ok _ _`

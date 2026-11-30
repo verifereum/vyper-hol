@@ -2,6 +2,7 @@ Theory bodyFullConvertEndpointPosts
 Ancestors
   bodyFullConvertScalarFrame exprSimHyps vyperFiniteStoragePreservation
   exprSimMemDefs bodyPtrDefs exprLoweringProps vyperInterpreter vyperState vyperAST
+  exprSimHypsDefs[qualified] exprBodyPreTypingProps exprBodyPreCallSafetyProps
 
 Theorem dynamic_word_vv_post:
   expr_post H ctx func cenv cx (TypeBuiltin typ Convert typ [e])
@@ -55,20 +56,17 @@ Proof
 QED
 
 Theorem dynamic_read_storage_well_formed:
-  expr_body_pre cenv cx env e s /\
+  expr_body_pre_mods mods cenv cx env e s /\
   storage_well_formed_on cx s (FST H) /\
   valid_horizon cx st0 H mid.storage_trace /\
   bind (eval_expr cx e) (read_result cx) s = (INL v,mid) ==>
   storage_well_formed_on cx mid (FST H)
 Proof
   strip_tac >>
-  `well_typed_expr env e /\ runtime_consistent env cx s /\
-   functions_well_typed cx /\ call_evaluation_safe cx (int_calls_expr e)` by
-    gvs[exprSimHypsDefsTheory.expr_body_pre_def,
-        exprSimHypsDefsTheory.expr_sim_inv_def,
-        vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+  drule expr_body_pre_mods_runtime_typing >> strip_tac >>
+  drule expr_body_pre_mods_call_evaluation_safe >> strip_tac >>
   gvs[bind_def, AllCaseEqs()] >>
   drule read_result_state >> strip_tac >> gvs[] >>
-  gvs[vyperStorageFootprintTheory.valid_horizon_def] >>
+  fs[vyperStorageFootprintTheory.valid_horizon_def] >>
   drule_all (cj 5 (SPEC_ALL eval_storage_well_formed_on_mutual)) >> simp[]
 QED

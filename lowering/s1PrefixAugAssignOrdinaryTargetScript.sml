@@ -9,6 +9,8 @@ Ancestors
   supportedStmts s1PrefixPreds vyperTypeSystem
   vyperStorageFootprint vyperInterpreter vyperState vyperValue vyperAST
   bodyPtrDefs[qualified,ignore_grammar]
+  bodySim bodyInvCodeProps contractInvContextProps bodyFullPredsMods
+  bodyFullShadowBodyInv gasOutcomeFull
 
 Theorem augassign_ordinary_prefix_from_target_cont:
   !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func
@@ -110,9 +112,18 @@ Theorem augassign_ordinary_prefix_from_target_cont:
 Proof
   rpt gen_tac >> strip_tac >> disch_then (mk_asm "cont") >>
   `target_pre cenv cx env t es` by (drule_all augassign_entry_target_pre >> simp[]) >>
+  drule body_inv_contract >> strip_tac >>
+  drule contract_inv_cenv_modules >> strip_tac >>
+  drule contract_inv_singleton_source_modules >> strip_tac >>
+  drule body_inv_module_locations >> strip_tac >>
+  drule body_inv_unit_immutable_layout >> simp[] >> strip_tac >>
   `target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env t es` by
-    (irule body_target_place_sim_full >> simp[] >> qexists_tac `tops` >> simp[]) >>
+    (irule body_target_place_sim_full >>
+     qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >>
+     simp[body_base_target_full_ok_mods_singleton,
+          target_pre_mods_singleton, GSYM shadow_body_inv_split_def] >>
+     drule body_inv_module >> simp[]) >>
   simp[stmt_frag_prefix_def] >> rpt gen_tac >> disch_tac >>
   qpat_assum `stmt_frag_full_pre _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [stmt_frag_full_pre_def]) >>
@@ -136,13 +147,14 @@ Proof
     (mp_tac o REWRITE_RULE [target_place_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`aty`,`sa`,`ca`,`shadow_sa`,`shadow_ca`,
                            `r`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >> disch_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full _ _ _ _ (eval_target_place cx t) _ targetQ targetR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[body_inv_no_phi] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
+     tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
      (\H res ee G tn v. targetQ H res ee G tn v /\
        (!fn i z. frag_reachable ctx func v fn i z ==> dalloca_fmp_headroom i z))
      targetR` by
@@ -154,7 +166,7 @@ Proof
     ~v.vs_halted /\ ee.gas_obs = [] /\
     (!fn i z. frag_reachable ctx func v fn i z ==> dalloca_fmp_headroom i z)` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
+     tops cx st0 (eval_target_place cx t) (es,s0,G0,tn0)
      cutQ (\H res ee gt r. ?exc. res = INR exc)` by
     (irule gas_outcome_full_post_source >>
      qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn v. _ /\ _) targetR`
@@ -162,15 +174,14 @@ Proof
      simp[Abbr `cutQ`, Abbr `targetR`] >>
      rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   rewrite_tac[augassign_source_bind] >>
-  irule (Q.INST [`Q1` |-> `cutQ`, `tops` |-> `cx_tops cx`,
-                  `R` |-> `\H res ee gt r. T`] augassign_target_bind_prefix) >>
+  irule (Q.INST [`R` |-> `\H res ee gt r. T`] augassign_target_bind_prefix) >>
   BETA_TAC >>
   conj_tac
   >- (qpat_assum `!st0 sa ca shadow_sa shadow_ca r s0 G0 tn0.
           _ ==> gas_prefix_full _ _ _ (eval_target_place cx t) _`
         (qspecl_then [`st0`,`sa`,`ca`,`shadow_sa`,`shadow_ca`,`r`,`s0`,`G0`,`tn0`] mp_tac) >>
       (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
-  qexists_tac `cutQ` >> reverse conj_tac >- simp[] >>
+  qexistsl_tac [`cutQ`,`tops`] >> reverse conj_tac >- simp[] >>
   qx_genl_tac [`marks`,`p`,`mid`,`G1`,`tn1`,`u`] >> strip_tac >>
   asm "cont" irule >>
   simp[] >>

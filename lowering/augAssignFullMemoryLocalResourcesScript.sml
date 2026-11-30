@@ -7,7 +7,7 @@ Ancestors
   loweringStateRelDefs exprLoweringProps exprSimProps exprSimHypsDefs
   bodyPtrDefs vyperState vyperTypeSystem stmtSimDeclStore valueEncodingProps
   vyperTypeInvariants
-  finite_map pred_set words
+  finite_map pred_set words bodySim bodyInvCodeProps
 
 Theorem augassign_memory_place_layout[local]:
   stmt_state_rel H ctx func cenv cx es s /\
@@ -130,6 +130,11 @@ Proof
     (simp[local_region_def] >> metis_tac[]) >>
   `type_memory_size ptv = 32` by fs[store_lays_out_def] >>
   `0 < sz` by decide_tac >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by metis_tac[body_inv_contract] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    metis_tac[body_inv_module, body_inv_module_locations] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    (drule body_inv_main_code >> strip_tac >> fs[expr_sim_inv_split_def]) >>
   `lo <= w2n b` by
     (irule body_full_local_region_lower_bound >> metis_tac[]) >>
   gvs[] >> irule mstore_mem_bytes_at_disjoint >> decide_tac

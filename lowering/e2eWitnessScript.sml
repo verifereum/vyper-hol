@@ -465,8 +465,8 @@ in
                 [call_bound, p23_call_within]))
   val call_guard = prove
     (``~MEM p23_call_tx.target p23_es_call_post.rollback.toDelete /\
-       ~(2 <= LENGTH p23_es_call.contexts)``,
-     simp[p23_call_tx_def, p23_es_call_post_def,
+       frame_entered_at p23_am_call p23_es_call``,
+     simp[frame_entered_at_def, p23_call_tx_def, p23_es_call_post_def,
           p23_es_call_from_post, p23_es_call_of_def])
   val call_handoff = CONJUNCT2 (SIMP_RULE (srw_ss())
     ([p23_call_run, pairTheory.PAIR_EQ, world_after_call_def] @

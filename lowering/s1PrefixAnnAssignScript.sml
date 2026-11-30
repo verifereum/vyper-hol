@@ -1,11 +1,12 @@
 (* Request-prefix companion to bodyFullAnnAssign. *)
 Theory s1PrefixAnnAssign
 Ancestors
+  bodySingletonStmtGuards[qualified]
   s1PrefixPreds bodyFullAnnAssign s1PrefixDefs
   s1PrefixAnnAssignAllocRhs s1PrefixAnnAssignEmptyRhs s1PrefixAnnAssignSourceTrace
   s1PrefixInvalidTraceDomain s1PrefixAnnAssignWord exprBodyPreProps bodySimDeclCases bodyExprPreFacts
   allocLimits vyperTypeInvariants s1PrefixAnnAssignMemory exprSimInvScopeAbsence vyperStorageTrace words bodyFullSimProjection
-  bodySim exprSimHypsDefs vyperTypeSystem bodyFullIfExpReach gasShadowCompileStmtBase vyperState finite_map loweringPosts stmtLowering gasShadow compileEnv bodyFullPreds
+  bodySim exprSimHypsDefs vyperTypeSystem bodyFullIfExpReach gasShadowCompileStmtBase vyperState finite_map loweringPosts stmtLowering gasShadow compileEnv bodyFullPreds s1PrefixAnnAssignOther[qualified]
 
 Theorem body_annassign_word_prefix:
   !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -42,23 +43,27 @@ Theorem body_annassign_word_prefix:
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac annassign_word_full_source >>
-  `body_expr_prefix_ok cx e` by
-    (first_x_assum irule >>
-     qexistsl_tac [`es`, `es`, `get_tenv cx`, `tyv`] >>
-     simp[lift_option_type_def, return_def]) >>
-  `body_stmt_safe tops (AnnAssign id typ e)` by
-    metis_tac[supported_stmt_body_safe] >>
-  `FLOOKUP cenv.ce_vars id = NONE` by
-    (irule declared_name_unbound >> metis_tac[]) >>
+  `well_typed_expr env e /\ assignable_type env.type_defs typ /\
+   expr_type e = typ /\ id NOTIN FDOM env.var_types` by
+    (gvs[type_stmt_annassign, AllCaseEqs()] >> metis_tac[type_widens_to_word]) >>
+  `supported_expr tops e` by fs[supported_stmt_annassign] >>
+  drule_then assume_tac supported_stmt_body_safe >>
+  `cenv.ce_alloca_locals` by
+    metis_tac[bodySimTheory.body_inv_split_def,
+              bodyInvExecutionPropsTheory.contract_inv_alloca_locals] >>
+  `FLOOKUP cenv.ce_vars id = NONE` by metis_tac[declared_name_unbound] >>
   `lookup_scopes id es.scopes = NONE` by
-    (drule_all_then assume_tac body_inv_expr_body_pre_mods >>
-     drule_then assume_tac expr_body_pre_mods_inv >>
-     drule_then assume_tac expr_sim_inv_mods_env >>
-     fs[env_consistent_def, env_scopes_consistent_def] >>
-     Cases_on `lookup_scopes id es.scopes` >> simp[] >>
-     qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
-       (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
+    metis_tac[expr_sim_inv_scope_lookup_none] >>
+  `expr_body_pre cenv cx env e es` by
+    (irule body_annassign_rhs_pre >> simp[] >> qexistsl_tac [`ctx`,`id`,`tops`,`typ`] >> simp[]) >>
+  drule_then assume_tac expr_body_pre_env_type_defs >>
+  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
+    metis_tac[assignable_type_well_formed, well_formed_type_def,
+              optionTheory.IS_SOME_EXISTS] >>
+  `lift_option_type (evaluate_type (get_tenv cx) typ)
+     "AnnAssign evaluate_type" es = (INL tyv,es)` by
+    simp[lift_option_type_def, return_def] >>
+  `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by metis_tac[] >>
   rw[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
   fs[stmt_env_def, declare_stmt_local_def, gas_shadow_stmt_def,
      comp_bind_def, comp_ignore_bind_def, comp_return_def,
@@ -78,7 +83,15 @@ Proof
   Cases_on `compile_stmt (gas_shadow_env T rhs_ce) lctx ret_ty
               (AnnAssign id (expr_type e) (gas_shadow_expr e)) r'` >>
   gvs[] >>
-  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
+  rename1 `declare_local cenv id (expr_type e) sa = (rhs_ce,r)` >>
+  `same_frame cenv rhs_ce` by
+    (qpat_assum `declare_local cenv _ _ _ = _`
+       (mp_then (Pos hd) irule declare_local_same_frame) >> simp[]) >>
+  drule_all_then assume_tac body_inv_same_frame >>
+  drule_all_then assume_tac expr_sim_inv_declare_local >>
+  drule_all_then assume_tac annassign_declare_exprs_ok >>
+  `expr_body_pre rhs_ce cx env e es` by
+    (irule body_annassign_rhs_pre >> simp[] >> qexistsl_tac [`ctx`,`id`,`tops`,`expr_type e`] >> simp[]) >>
   drule_all_then strip_assume_tac
     bodyFullSimProjectionTheory.body_expr_full_ok_simulations >>
   qpat_assum `body_expr_prefix_ok _ _`
@@ -89,6 +102,7 @@ Proof
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0`
     by metis_tac[body_inv_no_phi] >>
   irule annassign_word_prefix_execution_sep >>
+  qpat_assum `declare_local cenv _ _ sa = _` (irule_at Any) >>
   rpt (first_assum (irule_at Any)) >> simp[] >>
   disch_tac >> first_assum ACCEPT_TAC
 QED
@@ -154,11 +168,25 @@ Proof
      "AnnAssign evaluate_type" es = (INL tyv,es)` by
     simp[lift_option_type_def, return_def] >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by metis_tac[] >>
-  irule annassign_memory_prefix_execution >>
-  rpt (conj_tac ORELSE qexistsl_tac [`env`,`tops`]) >> simp[] >>
-  rpt gen_tac >> disch_tac >>
-  drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
-  simp[]
+  `cenv.ce_alloca_locals` by
+    (drule_then assume_tac body_inv_contract >>
+     drule_then ACCEPT_TAC bodyInvExecutionPropsTheory.contract_inv_alloca_locals) >>
+  `!sa ce r. declare_local cenv id typ sa = (ce,r) ==>
+     body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es` by
+    (rpt gen_tac >> strip_tac >>
+     `same_frame cenv ce` by (drule_then irule declare_local_same_frame >> simp[]) >>
+     `body_inv tops ctx ce cx` by metis_tac[body_inv_same_frame] >>
+     `expr_sim_inv ce cx env es` by
+       (drule_all_then ACCEPT_TAC expr_sim_inv_declare_local) >>
+     `stmt_exprs_ok ce (AnnAssign id typ e)` by
+       (drule_all_then ACCEPT_TAC annassign_declare_exprs_ok) >>
+     simp[] >> irule body_annassign_rhs_pre >>
+     simp[] >> qexistsl_tac [`ctx`, `id`, `tops`, `typ`] >> simp[]) >>
+  irule annassign_memory_prefix_execution >> simp[] >>
+  qexistsl_tac [`env`, `tops`] >> simp[] >> conj_tac >>
+  (rpt gen_tac >> disch_tac >>
+   qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
+     (drule_then strip_assume_tac) >> simp[])
   >- (irule bodyFullSimProjectionTheory.body_expr_full_ok_simulations >> metis_tac[]) >>
   qpat_assum `body_expr_prefix_ok _ _`
     (strip_assume_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
@@ -204,11 +232,12 @@ Theorem body_annassign_widened_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `FLOOKUP cenv.ce_vars id = NONE` by
-    (irule declared_name_unbound >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
   `well_typed_expr env e /\ assignable_type env.type_defs typ /\
    id NOTIN FDOM env.var_types` by gvs[type_stmt_annassign, AllCaseEqs()] >>
+  `FLOOKUP cenv.ce_vars id = NONE` by metis_tac[declared_name_unbound] >>
+  `lookup_scopes id es.scopes = NONE` by
+    metis_tac[expr_sim_inv_scope_lookup_none] >>
   `supported_expr tops e` by fs[supported_stmt_annassign] >>
   `body_stmt_safe tops (AnnAssign id typ e)` by
     metis_tac[supported_stmt_body_safe] >>
@@ -220,17 +249,23 @@ Proof
   `body_expr_prefix_ok cx e` by
     (first_x_assum irule >> qexistsl_tac [`es`,`es`,`get_tenv cx`,`dtv`] >>
      simp[lift_option_type_def, return_def]) >>
-  `lookup_scopes id es.scopes = NONE` by
-    metis_tac[expr_sim_inv_scope_lookup_none] >>
   `type_memory_bytes cenv typ < dimword (:256)` by
     (fs[stmt_exprs_ok_def, alloc_limits_stmt_def, type_alloc_ok_def,
         dimword_def] >> decide_tac) >>
+  `cenv.ce_alloca_locals` by
+    metis_tac[body_inv_contract, bodyInvExecutionPropsTheory.contract_inv_alloca_locals] >>
   `!sta ce r. declare_local cenv id typ sta = (ce,r) ==>
      expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        ce cx (expr_type e) e es` by
-    (rpt gen_tac >> strip_tac >>
-     drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
-     metis_tac[CONJUNCT1 body_expr_prefix_ok_def]) >>
+    (rpt strip_tac >>
+     `same_frame cenv ce` by (drule_then irule declare_local_same_frame >> simp[]) >>
+     drule_all_then assume_tac body_inv_same_frame >>
+     drule_all_then assume_tac expr_sim_inv_declare_local >>
+     drule_all_then assume_tac annassign_declare_exprs_ok >>
+     `expr_body_pre ce cx env e es` by metis_tac[body_annassign_rhs_pre] >>
+     qpat_assum `body_expr_prefix_ok _ _`
+       (strip_assume_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+     first_x_assum drule_all >> simp[]) >>
   rewrite_tac[stmt_frag_prefix_def] >> rpt gen_tac >> strip_tac >>
   `~s0.vs_halted` by fs[stmt_frag_full_pre_def] >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
@@ -285,21 +320,14 @@ Proof
   `~is_bytestring_type (expr_type e)` by
     metis_tac[typedMemoryCopyTheory.type_widens_from_bytestring] >>
   Cases_on `lowered_value_type cenv e = expr_type e`
-  >- (`FLOOKUP cenv.ce_vars id = NONE` by
-        (irule declared_name_unbound >> metis_tac[]) >>
+  >- (`FLOOKUP cenv.ce_vars id = NONE` by metis_tac[declared_name_unbound] >>
       `supported_expr tops e` by fs[supported_stmt_annassign] >>
       `body_stmt_safe tops (AnnAssign id typ e)` by
         metis_tac[supported_stmt_body_safe] >>
       `expr_body_pre cenv cx env e es` by metis_tac[body_annassign_rhs_pre] >>
       `env.type_defs = get_tenv cx` by metis_tac[expr_body_pre_env_type_defs] >>
       `lookup_scopes id es.scopes = NONE` by
-        (drule_all_then assume_tac body_inv_expr_body_pre_mods >>
-         drule_then assume_tac expr_body_pre_mods_inv >>
-         drule_then assume_tac expr_sim_inv_mods_env >>
-         fs[env_consistent_def, env_scopes_consistent_def] >>
-         Cases_on `lookup_scopes id es.scopes` >> simp[] >>
-         qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
-           (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
+        metis_tac[expr_sim_inv_scope_lookup_none] >>
       `?stv. evaluate_type (get_tenv cx) (expr_type e) = SOME stv` by
         metis_tac[exprSimHypsTheory.expr_body_pre_type_evaluates, optionTheory.IS_SOME_EXISTS] >>
       `?dtv. evaluate_type (get_tenv cx) typ = SOME dtv` by
@@ -308,21 +336,36 @@ Proof
       `lift_option_type (evaluate_type (get_tenv cx) typ) "AnnAssign evaluate_type" es = (INL dtv,es)` by
         simp[lift_option_type_def, return_def] >>
       `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by metis_tac[] >>
+      `cenv.ce_alloca_locals` by
+        (drule_then (mp_tac o MATCH_MP bodyInvExecutionPropsTheory.contract_inv_alloca_locals)
+           body_inv_contract >> simp[]) >>
+      `!sa ce r. declare_local cenv id typ sa = (ce,r) ==>
+         body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es` by
+        (rpt strip_tac >>
+         `same_frame cenv ce` by (drule_then irule declare_local_same_frame >> simp[]) >>
+         `body_inv tops ctx ce cx` by metis_tac[body_inv_same_frame] >>
+         `stmt_exprs_ok ce (AnnAssign id typ e)` by metis_tac[annassign_declare_exprs_ok] >>
+         `expr_sim_inv ce cx env es` by metis_tac[expr_sim_inv_declare_local] >>
+         metis_tac[body_annassign_rhs_pre]) >>
+      `~is_bytestring_type typ /\ ~(has_length_word typ /\ is_empty_value_expr e) /\
+       expr_type e <> typ` by metis_tac[] >>
       irule s1PrefixAnnAssignOtherTheory.annassign_other_typed_prefix_execution >>
-      `~is_bytestring_type typ /\ ~(has_length_word typ /\ is_empty_value_expr e) /\ expr_type e <> typ`
-        by metis_tac[] >>
-      simp[] >>
-      (conj_tac >- metis_tac[]) >>
+      simp[] >> (conj_tac >- metis_tac[]) >>
       qexistsl_tac [`env`,`tops`] >> simp[] >>
-      conj_tac >> rpt gen_tac >> disch_tac >>
-      drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
-      metis_tac[body_expr_full_ok_simulations, CONJUNCT1 body_expr_prefix_ok_def]) >>
-  `0 < type_memory_bytes cenv typ` by
-    metis_tac[exprSimAggregateLayoutTheory.annassign_memory_bytes_pos_ptr] >>
-  `~(lowered_value_type cenv e = expr_type e \/
-      is_bytestring_type (expr_type e) /\
-      is_bytestring_type (lowered_value_type cenv e) /\
-      arg_type_fits (lowered_value_type cenv e) (expr_type e))` by metis_tac[] >>
+      conj_tac
+      >- (rpt gen_tac >> disch_tac >>
+          qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
+            (drule_then strip_assume_tac) >>
+          simp[] >> metis_tac[body_expr_full_ok_simulations]) >>
+      rpt gen_tac >> disch_tac >>
+      qpat_assum `!sa ce r. declare_local _ _ _ _ = _ ==> _`
+        (drule_then strip_assume_tac) >> simp[] >>
+      qpat_assum `body_expr_prefix_ok _ _`
+        (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+      qpat_assum `!DF lo d PG tops ctx sc f sf ce env ty es.
+                    _ ==> expr_sim_prefix _ _ _ _ _ _ /\ expr_vv_sim_prefix _ _ _ _ _ _`
+        (drule_all_then strip_assume_tac) >> simp[]) >>
   irule body_annassign_widened_prefix >>
-  rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[]
+  rpt (first_assum (irule_at Any)) >> simp[] >>
+  metis_tac[exprSimAggregateLayoutTheory.annassign_memory_bytes_pos_ptr]
 QED

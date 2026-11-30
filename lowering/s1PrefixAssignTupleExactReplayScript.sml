@@ -42,7 +42,7 @@ Theorem tuple_assign_exact_residual_store_prefix:
       !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb id path ty r obs name b cap p tvs.
         eval_target_place cx bt (src with gas_obs := obs) =
           (INL (ImmutablePlace NONE id path),mid) /\
-        imm_target_post H ctx func cenv cx src sa sb u mid id path ty r t /\
+        imm_target_post H ctx func cenv cx src sa sb u mid NONE id path ty r t /\
         local_region cenv src.scopes u name b cap /\
         b <= p /\ p + type_memory_size_list tvs <= b+cap /\
         local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
@@ -69,21 +69,48 @@ Proof
   Cases_on `vs1` >> fs[] >> Cases_on `ops1` >> fs[] >>
   qmatch_asmsub_rename_tac `tuple_exact_store_cursor _ _ _ _ _
      (BaseTarget bt::todo,sty::tys_tail,stv::tvs_tail,vi::vs_tail,op0::ops_tail,k,p) _` >>
-  dxrule_then strip_assume_tac body_tuple_targets_full_ok_cons_parts >>
+  qpat_assum `body_inv tops ctx cenv cx`
+    (strip_assume_tac o REWRITE_RULE[bodySimTheory.body_inv_split_def,
+                                    bodySimTheory.cenv_module_pins_def]) >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  drule_then assume_tac bodyInvSplitTheory.contract_inv_immutable_section_layout >>
+  qpat_assum `shadow_body_inv _ _ _`
+    (assume_tac o REWRITE_RULE[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def]) >>
+  qpat_x_assum `body_tuple_targets_full_ok _ (_::_) (_::_)`
+    (strip_assume_tac o ONCE_REWRITE_RULE[body_tuple_target_full_ok_def]) >>
   qpat_x_assum `body_tuple_targets_prefix_ok _ (_::_) (_::_)`
     (strip_assume_tac o ONCE_REWRITE_RULE[body_tuple_target_prefix_ok_def]) >>
-  drule_then assume_tac body_tuple_target_full_ok_base >>
+  `body_base_target_full_ok_mods [(NONE,tops)] [] cx bt` by
+    (`body_tuple_target_full_ok_mods [(NONE,tops)] [] cx (BaseTarget bt) vi` by
+       simp[bodyFullPredsModsTheory.body_tuple_target_full_ok_mods_singleton] >>
+     drule_then ACCEPT_TAC body_tuple_target_full_ok_base) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (assign_tuple_targets cx (BaseTarget bt) vi) (src,u,Gu,tu)` by
     (drule_all tuple_assign_exact_store_head_prefix >> simp[]) >>
+  suspend "head_outcome"
+QED
+
+Resume tuple_assign_exact_residual_store_prefix[head_outcome]:
+  `!key. IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+         IS_SOME (FLOOKUP cenv.ce_module_vars key)` by
+    (qx_gen_tac `key` >> strip_tac >>
+     irule bodySingletonAllocationGuardsTheory.expr_sim_inv_assignable_global_allocated >>
+     qexistsl_tac [`cx`,`env`,`src`] >>
+     qpat_assum `tuple_exact_store_cursor _ _ _ _ _ _ _`
+       (mp_tac o PURE_REWRITE_RULE[tuple_exact_store_cursor_def,tuple_exact_cursor_common_def]) >>
+     simp[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton]) >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by simp[] >>
   qpat_assum `tuple_exact_store_cursor _ _ _ _ _ _ _`
-    (mp_then Any (qspecl_then [`shadow_ctx`,`ARB`,`PG`] mp_tac)
-       tuple_assign_exact_store_head_outcome) >>
+    (mp_then Any (qspecl_then [`shadow_ctx`,`[]`,`ARB`,`PG`] mp_tac)
+       (Q.INST [`mods` |-> `[(NONE,tops)]`] tuple_assign_exact_store_head_outcome)) >>
   (impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qpat_assum `!bt'. _ /\ immutable_root cx bt' /\ _ ==> _`
-       (qspec_then `bt` mp_tac) >> simp[NoAsms])) >>
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC]
+     >- (rpt strip_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
+     suspend "immutable_frame")) >>
   disch_then (qx_choosel_then [`sm`,`shadow_sm`] strip_assume_tac) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (mp_tac o PURE_REWRITE_RULE [GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def]) >>
+  asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   `assign_tuple_target_list cx (BaseTarget bt::todo) (vi::vs_tail) =
      ignore_bind (assign_tuple_targets cx (BaseTarget bt) vi)
        (assign_tuple_target_list cx todo vs_tail)` by simp[Once evaluate_def] >>
@@ -92,6 +119,27 @@ Proof
   simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame] >> conj_tac
   >- suspend "tail" >>
   simp[quantHeuristicsTheory.ISR_exists]
+QED
+
+Resume tuple_assign_exact_residual_store_prefix[immutable_frame]:
+  rpt strip_tac >>
+  `target_root bt = constSubstCorrect$base_target_root bt` by
+    (qid_spec_tac `bt` >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     recInduct constSubstCorrectTheory.base_target_root_ind >>
+     simp[targetPlaceSimTheory.target_root_def,constSubstCorrectTheory.base_target_root_def]) >>
+  drule_then assume_tac constSubstCorrectTheory.eval_target_place_immutable_root >>
+  `msrc = NONE` by
+    (irule bodyTypedTargetScopeTheory.body_inv_immutable_target_main >>
+     qexistsl_tac [`cenv`,`ctx`,`cx`,`id`,`bt`,`tops`] >> simp[]) >>
+  qpat_x_assum `msrc = NONE` SUBST_ALL_TAC >>
+  qpat_assum `!bt'. _ /\ immutable_root cx bt' /\ _ ==> _`
+    (qspec_then `bt` mp_tac) >> simp[] >>
+  disch_then irule >> conj_tac
+  >- (qpat_assum `~(?nsid. bt = TopLevelNameTarget nsid)` mp_tac >> simp[]) >>
+  rename1 `imm_target_post H ctx func cenv cx st head_a head_b initial mid NONE id path ty op t` >>
+  qexistsl_tac [`H`,`b`,`cap`,`id`,`mid`,`name`,`obs`,`path`,`op`,`head_a`,`head_b`,`st`,`ty`] >>
+  simp[]
 QED
 
 Resume tuple_assign_exact_residual_store_prefix[tail]:
