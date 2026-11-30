@@ -44,6 +44,17 @@ Theorem deploy_ptr_entry_actual_state_rel:
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all ctorDeployMemoryRunMemEntryLandingTheory.ctor_task_landing_layout >> strip_tac >>
+  drule ctorDeployLoweringFrameTheory.deploy_ctor_module_locations >> strip_tac >>
+  `ce.ce_modules = [(NONE,tops)]` by
+    (qpat_x_assum `deploy_ctor_code _ _ _ _ _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[ctorDeployLoweringDefsTheory.deploy_ctor_code_def] >> strip_tac >>
+     drule ctorDeployLoweringFrameTheory.deploy_frame_register_static_fields >> strip_tac >>
+     PairCases_on `cf` >>
+     gvs[compileVyperTheory.set_constructor_package_target_def,
+         compileVyperTheory.package_constructor_def, compileVyperTheory.update_cenv_nonreentrant_def] >>
+     simp[compileVyperTheory.build_compile_env_ce_modules]) >>
+  qpat_x_assum `deploy_ctor_code _ _ _ _ _` kall_tac >>
   drule_all deploy_ctor_source_start_fields >> strip_tac >>
   drule_all deploy_ptr_entry_source_accounts >> strip_tac >>
   gvs[state_rel_def, storage_rel_def, transient_rel_def, accounts_rel_def,

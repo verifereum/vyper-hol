@@ -85,7 +85,7 @@ val range_checked_shadow_edges_tac =
     qpat_x_assum `op2 = shadow_op2` (SUBST_ALL_TAC o SYM)
   end;
 
-val range_checked_code_tac =
+fun range_checked_code_with_tac alloca_locals =
   let
     fun grows eq = qpat_assum eq
       (mp_then Any strip_assume_tac (cj 2 compile_expr_grows))
@@ -112,9 +112,7 @@ val range_checked_code_tac =
      qpat_assum `lower_value _ _ _ (gas_shadow_expr e1) shadow_sa = _`
        (mp_then Any irule compile_stmt_for_range_checked) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `cenv.ce_alloca_locals` by
-    (qpat_assum `body_inv tops ctx cenv cx`
-       (ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals o MATCH_MP body_inv_contract)) >>
+  `cenv.ce_alloca_locals` by alloca_locals >>
   `!c lc s t. compile_stmts c lc ret_ty (MAP gas_shadow_stmt body) s = ((),t) ==>
                cs_extends s t` by
     (rpt gen_tac >> strip_tac >>
@@ -136,6 +134,11 @@ val range_checked_code_tac =
     split `shadow_sa` `shadow_st` `shadow_sb` `shadow_func` >>
     split `shadow_sa` `shadow_s1` `shadow_st` `shadow_func`
   end;
+
+val range_checked_code_tac =
+  range_checked_code_with_tac
+    (qpat_assum `body_inv tops ctx cenv cx`
+       (ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals o MATCH_MP body_inv_contract));
 
 val range_checked_source_tac =
   `supported_pure_expr tops e1 /\ supported_pure_expr tops e2` by
@@ -290,7 +293,7 @@ val range_second_pre_tac =
      qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC]);
 
-val range_second_entry_tac =
+fun range_second_entry_with_tac gas_ready =
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
   impl_tac >- (qpat_assum `storage_trace_domain cx st0 mid1.storage_trace`
@@ -301,13 +304,16 @@ val range_second_entry_tac =
     irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[],
     gen_tac >> gen_tac >> disch_tac >> irule freshWritesTheory.not_fresh_at_mono >>
       qexists_tac `sa` >> simp[],
-    irule exprSimSourceTheory.expr_body_pre_gas_admissible >>
-      goal_assum (drule_at Any),
+    gas_ready,
     qx_gen_tac `H` >> disch_tac >>
     qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _ /\ _`
       (qspec_then `H` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
     disch_then (strip_assume_tac o PURE_ONCE_REWRITE_RULE [expr_post_def]) >>
     rpt conj_tac >> first_assum ACCEPT_TAC];
+
+val range_second_entry_tac =
+  range_second_entry_with_tac
+    (irule exprSimSourceTheory.expr_body_pre_gas_admissible >> goal_assum (drule_at Any));
 
 (* Two successful reads yield the integer endpoints and the snapshots used
    for the checked initializer. These are the endpoints' actual bind states. *)
@@ -413,7 +419,7 @@ val range_checked_frame_tac =
      qpat_assum `!x. not_fresh_at s1 x ==> FLOOKUP G2 x = _ /\ _`
        (drule_then strip_assume_tac) >> asm_rewrite_tac []);
 
-val range_checked_operands_tac =
+fun range_checked_operands_with_tac word_shapes =
   `is_word_type typ` by
     (qpat_assum `is_int_type typ` mp_tac >> Cases_on `typ` >> simp[NoAsms] >>
      rename1 `is_int_type (BaseT bt) ==> _` >> Cases_on `bt` >>
@@ -429,14 +435,7 @@ val range_checked_operands_tac =
     word `eval_operand op1 t1 = SOME (i2w n1)` `expr_val_rel _ _ _ op1 t1` >>
     word `eval_operand op2 t2 = SOME (i2w n2)` `expr_val_rel _ _ _ op2 t2`
   end >>
-  qpat_assum `lower_value _ _ _ e1 sa = (op1,s1)`
-    (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
-  disch_then (qspecl_then [`cx`,`env`,`es`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_assum `lower_value _ _ _ e2 s1 = (op2,st)`
-    (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
-  disch_then (qspecl_then [`cx`,`env`,`mid1`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
+  word_shapes >>
   `eval_operand op1 t2 = SOME (i2w n1)` by
     (MATCH_MP_TAC (Q.SPECL [`op1`,`s1`,`t1`,`t2`,`i2w n1`]
        exprBopSimPropsTheory.eval_operand_frame) >>
@@ -467,14 +466,23 @@ val range_checked_operands_tac =
      qpat_assum `op2 = Var x` (SUBST1_TAC o SYM) >>
      rpt conj_tac >> first_assum ACCEPT_TAC);
 
+val range_checked_operands_tac = range_checked_operands_with_tac
+  (qpat_assum `lower_value _ _ _ e1 sa = (op1,s1)`
+     (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
+   disch_then (qspecl_then [`cx`,`env`,`es`] mp_tac) >>
+   impl_tac >- simp[] >> strip_tac >>
+   qpat_assum `lower_value _ _ _ e2 s1 = (op2,st)`
+     (mp_then Any mp_tac exprSimSourceTheory.expr_body_pre_lower_value_word_shape) >>
+   disch_then (qspecl_then [`cx`,`env`,`mid1`] mp_tac) >>
+   impl_tac >- simp[] >> strip_tac);
+
 (* Prepares a single invariant and its full round continuations for either driver. *)
 
-val range_join_rounds_invariants_tac =
-  qabbrev_tac `Inv = \H rs ee G tn s. ?k.
+fun range_join_rounds_invariants_with_tac inv_static =
+  qabbrev_tac (`Inv = \H rs ee G tn s. ?k.
     k + LENGTH rs = Num (n2 - n1) /\
-    rs = GENLIST (\j. Value (IntV (n1 + &(k+j)))) (LENGTH rs) /\
-    body_const_cells_agree [(NONE,tops)] cx env ee /\
-    expr_sim_inv cenv cx env ee /\ lookup_scopes id ee.scopes = NONE /\
+    rs = GENLIST (\j. Value (IntV (n1 + &(k+j)))) (LENGTH rs) /\ ` @
+    inv_static @ ` /\ lookup_scopes id ee.scopes = NONE /\
     s.vs_current_bb = cond_lbl /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
     stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ret_pc_ok cenv sa s /\ return_buf_frame d cenv sb0 s /\ return_buf_sep d cenv ee s /\
@@ -494,7 +502,7 @@ val range_join_rounds_invariants_tac =
     alloca_frame cenv es sa s0 cenv ee s /\
     (!aid off z i. FLOOKUP s0.vs_allocas aid = SOME (off,z) /\ aid < sa.cs_next_id /\
       (!nm b z'. local_region cenv es.scopes s0 nm b z' ==> off+z <= b \/ b+z' <= off) /\
-      off <= i /\ i < off+z /\ i IN tn.t_mem ==> i IN tn0.t_mem)` >>
+      off <= i /\ i < off+z /\ i IN tn.t_mem ==> i IN tn0.t_mem)`) >>
   qabbrev_tac `Done = \H ee G tn s.
     stmt_lands lctx sb (INL ()) s /\ ~s.vs_halted /\ ~block_is_terminated sb /\
     cenv_top_ext cenv cenv ee.scopes /\ stmt_state_rel H ctx func cenv cx ee s /\
@@ -515,6 +523,10 @@ val range_join_rounds_invariants_tac =
     halt_exit H cx ee (INR ex : unit + exception) r /\
     (ctx_has_dalloca ctx ==> !s.
       (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`;
+
+val range_join_rounds_invariants_tac =
+  range_join_rounds_invariants_with_tac
+    `body_const_cells_agree [(NONE,tops)] cx env ee /\ expr_sim_inv cenv cx env ee`;
 
 fun range_fresh_scope_tac source =
   let
@@ -593,7 +605,7 @@ val range_literal_code_tac =
     (qspecl_then [`a1`,`n1`,`a2`,`n2`] mp_tac) >>
   impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac;
 
-fun range_literal_bounds_tac end_words =
+fun range_literal_bounds_with_scope_tac end_words scope =
   `n1 <= n2 /\ n = Num (n2 - n1)` by
     (qpat_assum `supported_iterator _ _ _ _` mp_tac >>
      qpat_assum `e1 = Literal a1 (IntL n1)` SUBST1_TAC >>
@@ -616,7 +628,10 @@ fun range_literal_bounds_tac end_words =
   end >>
   `n < dimword (:256)` by
     (qspecl_then [`get_tenv cx`,`typ`,`tyv`,`n1`,`n2`] mp_tac end_words >> simp[]) >>
-  range_init_size_tac >> range_fresh_scope_tac `es`;
+  range_init_size_tac >> scope;
+
+fun range_literal_bounds_tac end_words =
+  range_literal_bounds_with_scope_tac end_words (range_fresh_scope_tac `es`);
 
 fun range_literal_init_tac initializer =
   `alloca_frame cenv es sa s0 cenv es s0` by (irule alloca_frame_same >> simp[]) >>
@@ -761,15 +776,12 @@ fun range_join_rounds_source_tac body_ok guard =
      conj_tac >- (qexistsl [`es`,`es`,`()`] >> first_assum ACCEPT_TAC) >>
      qexistsl [`es`,`es`,`get_tenv cx`] >> simp[]);
 
-val range_join_rounds_entry_tac =
+fun range_join_rounds_entry_with_tac no_phi =
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
                 (?rs. _) /\ (!bw capacity. _ ==> allocas_from _ t)`
     (drule_then strip_assume_tac) >>
-  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions`
-         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv))) >>
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by no_phi >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
                   gas_origin_ptr_path _ _ _ (OK t,_,_)`
@@ -778,6 +790,12 @@ val range_join_rounds_entry_tac =
      disch_then (mp_then (Pos hd) mp_tac
        bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
      asm_rewrite_tac []);
+
+val range_join_rounds_entry_tac =
+  range_join_rounds_entry_with_tac
+    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
+       qpat_assum `MEM func ctx.ctx_functions`
+         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv)));
 
 val range_join_rounds_sep_tac =
   `return_buf_sep d cenv mid t` by

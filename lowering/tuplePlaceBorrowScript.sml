@@ -1,6 +1,6 @@
 (* Borrowed tuple bytes: pointer evaluation is distinct from writes. *)
 Theory tuplePlaceBorrow
-Ancestors
+Ancestors tuplePlaceBorrowMods[qualified]
   supportedExprTraverse
   tuplePlaceSnapshot tuplePlaceSource supportedTargets bodySimAugPlaceScopes
   vyperPlaceFrames vyperInterpreter vyperState vyperMisc vyperValue
@@ -276,8 +276,6 @@ Theorem tuple_borrow_locals_kept:
   mem_bytes_at off (type_memory_size (TupleTV tvs)) s0.vs_memory
 Proof
   strip_tac >>
-  qpat_x_assum `locals_kept _ _ _ _ _`
-    (mp_tac o CONJUNCT1 o REWRITE_RULE [locals_kept_def]) >>
-  disch_then irule >> qexistsl_tac [`b`, `id`, `sz`] >> simp[] >>
-  rpt strip_tac >> drule_all tuple_borrow_untupled_header_apart >> decide_tac
+  fs[expr_sim_inv_split_def] >>
+  drule_all tuplePlaceBorrowModsTheory.tuple_borrow_locals_kept_mods >> simp[]
 QED

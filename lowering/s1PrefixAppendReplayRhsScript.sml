@@ -126,9 +126,15 @@ Resume append_replay_rhs_prefix_entry[rhs_full]:
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx elem e mid` by
     (irule (cj 1 body_expr_full_ok_simulations) >>
      simp[] >> qexistsl_tac [`env`,`tops`] >> simp[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (drule_then (mp_then Any irule gas_outcome_full_post_source) o
-     REWRITE_RULE [expr_sim_full_eq]) >>
+  `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    metis_tac[bodySimTheory.body_inv_contract,bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  qpat_assum `cx_tops cx = tops` (fn th => rewrite_tac[th]) >>
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+    qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+      (drule_then (mp_then Any irule gas_outcome_full_post_source) o
+       REWRITE_RULE [expr_sim_full_eq, pin,
+         GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   simp[] >> rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]
 QED
 

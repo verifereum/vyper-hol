@@ -155,6 +155,14 @@ Theorem deploy_ctor_entry_body_state_rel:
    (es0 with outcomes := SOME vs.vs_outcomes) actual
 Proof
  rpt gen_tac >> strip_tac >>
+ `cenv.ce_modules = [(NONE,tops)]` by
+   (qpat_x_assum `cenv = ce1 with ce_ctor_exit_label := SOME lbl` kall_tac >>
+    qpat_x_assum `deploy_ctor_code _ _ _ _ _` mp_tac >>
+    simp[deploy_ctor_code_def] >> strip_tac >>
+    drule deploy_frame_register_static_fields >> strip_tac >>
+    PairCases_on `cf` >>
+    gvs[set_constructor_package_target_def, package_constructor_def,
+        update_cenv_nonreentrant_def, build_compile_env_ce_modules]) >>
  drule deploy_ctor_entry_immutable_layout >> strip_tac >>
  drule deploy_ctor_entry_immutable_config >> strip_tac >>
  drule deploy_ctor_module_locations >> strip_tac >>
@@ -188,5 +196,6 @@ Proof
       accountsRelPropsTheory.storage_agree_refl,
       accountsRelPropsTheory.accounts_agree_refl,
       accountsRelPropsTheory.transient_agree_refl,
-      accounts_agree_def, transient_agree_def, storage_agree_def]
+      accounts_agree_def, transient_agree_def, storage_agree_def] >>
+ rpt strip_tac >> gvs[alistTheory.ALOOKUP_def, AllCaseEqs()]
 QED

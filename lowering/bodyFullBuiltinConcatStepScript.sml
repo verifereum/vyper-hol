@@ -9,12 +9,13 @@ Ancestors bodyFullBuiltinConcatReady bodyFullBuiltinConcatHead
   loweringStateRelDefs loweringPosts compileEnv stateRelProj
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState
   venomState words list finite_map pred_set
+  exprSimHypsDefs[qualified] bodyFullBopOperandEntry
 
 Theorem concat_loop_head_entry:
   concat_loop_ready (e::args) P k DF lo d ctx shadow_ctx PG
-    tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
+    mods exps tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
     s0 G0 tn0 dv ov ow binst B bsz oinst ==>
-  expr_body_pre cenv cx env e es /\
+  expr_body_pre_mods mods cenv cx env e es /\
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es /\
   ?op sc shadow_sc.
@@ -23,15 +24,18 @@ Theorem concat_loop_head_entry:
 Proof
   pure_rewrite_tac [concat_loop_ready_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_body_pre cenv cx env e es` by
+  `expr_body_pre_mods mods cenv cx env e es` by
     (qpat_assum `!x st. MEM x (e::args) /\ _ ==> _`
        (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac
-  >- (`body_expr_full_ok cx e` by
-        (qpat_assum `body_exprs_full_ok cx (e::args)`
-           (ACCEPT_TAC o cj 1 o ONCE_REWRITE_RULE [body_exprs_full_ok_cons])) >>
-      irule (cj 1 body_expr_full_ok_simulations) >> asm_rewrite_tac[] >>
-      qexistsl_tac [`env`,`tops`] >> simp[]) >>
+  >- (`body_expr_full_ok_mods mods exps cx e` by
+        (qpat_assum `body_exprs_full_ok_mods mods exps cx (e::args)`
+           (strip_assume_tac o ONCE_REWRITE_RULE
+              [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+         first_assum ACCEPT_TAC) >>
+      irule bop_operand_sim_full_mods >>
+      qexistsl [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
   rename1 `lower_value _ _ _ _ sa = (op,sc)` >>
   `ci_mono sa sc` by
@@ -74,7 +78,7 @@ Proof
        mp_tac fragExecTheory.fn_has_code_mid >>
      (impl_tac >- fs[ci_mono_def,cs_extends_refl]) >> disch_then ACCEPT_TAC) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    (drule exprSimSourceTheory.expr_body_pre_gas_admissible >> simp[]) >>
+    (drule expr_body_pre_mods_value_admissible >> simp[]) >>
   qexistsl [`op`,`sc`,`shadow_sc`] >>
   pure_rewrite_tac [expr_sim_full_hypotheses_def,expr_sim_full_code_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -82,9 +86,9 @@ QED
 
 Theorem concat_loop_copy_entry:
   concat_loop_ready (e::args) P k DF lo d ctx shadow_ctx PG
-    tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
+    mods exps tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
     s0 G0 tn0 dv ov ow binst B bsz oinst /\
-  expr_body_pre cenv cx env e es /\
+  expr_body_pre_mods mods cenv cx env e es /\
   expr_sim_full_hypotheses (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es (st0,sa,sc,shadow_sa,shadow_sc,op,s0,G0,tn0) /\
   (!tail. bind (eval_expr cx e) (read_result cx)
@@ -100,7 +104,7 @@ Theorem concat_loop_copy_entry:
   ?s2 shadow_s2 u G2 tn2.
     concat_loop_ready args (P+concat_payload_capacity (expr_type e))
       (k+LENGTH (case v of BytesV bs => bs | StringV str => MAP (n2w o ORD) str | _ => []))
-      DF lo d ctx shadow_ctx PG tops func shadow_func cenv cx env st0 ee s2 sb
+      DF lo d ctx shadow_ctx PG mods exps tops func shadow_func cenv cx env st0 ee s2 sb
       shadow_s2 shadow_sb u G2 tn2 dv ov ow binst B bsz oinst /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -135,7 +139,7 @@ Theorem concat_loop_copy_entry:
             regions_disjoint p n b sz) ==>
          mem_bytes_at p n u.vs_memory = mem_bytes_at p n s0.vs_memory))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  strip_tac >>
   qhdtm_assum `concat_loop_ready`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [concat_loop_ready_def]) >>
   qhdtm_assum `expr_sim_full_hypotheses`
@@ -146,32 +150,42 @@ Proof
       [expr_sim_full_post_def,expr_sim_full_endpoint_def,sumTheory.INL_11,UNWIND_THM1]) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
     (drule_then strip_assume_tac) >>
-  qpat_assum `!tail. bind (eval_expr cx e) (read_result cx) _ = _`
+  qpat_assum `!tail. bind _ _ _ = _`
     (qspec_then `[]` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
-  `expr_body_pre cenv cx env e
+  `expr_body_pre_mods mods cenv cx env e
       (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
-    simp[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-  `body_const_cells_agree [(NONE,tops)] cx env ee` by
-    (`well_typed_expr env e` by
-       qpat_assum `expr_body_pre _ cx env e _`
-         (ACCEPT_TAC o cj 2 o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_static_facts) >>
-     `body_const_cells_agree [(NONE,tops)] cx env (ee with gas_obs := [])`
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  `well_typed_expr env e` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> simp[]) >>
+  `body_const_cells_agree mods cx env ee` by
+    (`body_const_cells_agree mods cx env (ee with gas_obs := [])`
        suffices_by simp[] >>
-     irule body_const_cells_agree_expr_read >>
-     qpat_assum `bind (eval_expr cx e) _ _ = (_, ee with gas_obs := [])`
-       (irule_at Any) >> simp[]) >>
-  drule_all concat_head_typed >>
-  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     drule_then strip_assume_tac
+       (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL) >>
+     drule_then (SUBST_ALL_TAC o SYM) read_result_state >>
+     irule body_const_cells_agree_expr >>
+     qpat_assum `eval_expr cx e _ = _` (irule_at Any) >> simp[]) >>
+  `expr_sim_inv_mods mods cenv cx env ee` by
+    (drule_all (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+     simp[exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+  drule_all_then strip_assume_tac bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >>
   rename1 `evaluate_type (get_tenv cx) (expr_type e) = SOME tv` >>
+  `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
+    (drule (REWRITE_RULE [ETA_AX] exprSimWordArgsTheory.forced_eval_expr_preserves_scopes_dom) >> simp[]) >>
+  `body_exprs_full_ok_mods mods exps cx args` by
+    (qpat_assum `body_exprs_full_ok_mods mods exps cx (e::args)`
+       (mp_tac o REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
+     drule (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL) >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   `post_value_type cenv e = expr_type e` by
     (Cases_on `is_bytestring_type (expr_type e)`
      >- (irule loweringPostsTheory.post_value_type_bytestring >> first_assum ACCEPT_TAC) >>
      `?m. expr_type e = BaseT (BytesT (Fixed m))` by fs[listTheory.EVERY_DEF] >>
      rename1 `expr_type e = BaseT (BytesT (Fixed m))` >>
      `m <= 32` by
-       (qpat_assum `evaluate_type _ (expr_type e) = SOME tv` mp_tac >>
+       (qpat_assum `evaluate_type _ (expr_type e) = SOME _` mp_tac >>
         qpat_assum `expr_type e = BaseT (BytesT (Fixed m))` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
         gvs[vyperValueTheory.evaluate_type_def,AllCaseEqs()]) >>
@@ -184,12 +198,6 @@ Proof
     (drule_all vyperStorageTraceTheory.storage_trace_frame_prefix >> simp[]) >>
   `storage_trace_domain cx st0 es.storage_trace` by
     metis_tac[vyperStorageFootprintTheory.storage_trace_domain_prefix] >>
-  `body_exprs_full_ok cx args` by
-    (qpat_assum `body_exprs_full_ok cx (e::args)`
-       (mp_tac o ONCE_REWRITE_RULE [body_exprs_full_ok_cons]) >>
-     qpat_assum `eval_expr cx e _ = (INL _,_)` mp_tac >>
-     qpat_assum `read_result cx _ _ = (INL _,_)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> metis_tac[]) >>
   suspend "arm"
 QED
 
@@ -207,16 +215,10 @@ Resume concat_loop_copy_entry[arm]:
        (qspec_then `H` mp_tac) >> simp[])) >>
   disch_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv _ ctx _ cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi (CONJ inv member))))) >>
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
-    (qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)`
-       (fn path => qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
-          qpat_assum `!fn inst z. frag_reachable ctx func _ fn inst z ==> _`
-            (fn safe => ACCEPT_TAC (MATCH_MP
-               bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
-               (LIST_CONJ [path,no_phi,safe])))))) >>
+    (rpt strip_tac >>
+     drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t,G1,tn1) [] (OK u,G2,tn2)` by
@@ -228,17 +230,13 @@ Resume concat_loop_copy_entry[arm]:
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
          gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
        (drule_then assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2)`
-       (fn path => qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
-          qpat_assum `!fn inst z. frag_reachable ctx func t fn inst z ==> _`
-            (fn safe => ACCEPT_TAC (MATCH_MP
-               bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
-               (LIST_CONJ [path,no_phi,safe])))))) >>
+     rpt strip_tac >>
+     drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK u,G2,tn2) /\ _`
-       (fn th => qpat_assum `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
-         (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
-          CONJUNCT1 o CONJUNCT2 o MATCH_MP th))) >>
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
+         gas_origin_ptr_path _ _ [] _ /\ _` (drule_then strip_assume_tac) >>
+     qpat_assum `stmt_state_rel _ ctx func cenv cx ee u`
+       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   suspend "ready"
 QED
 
@@ -270,7 +268,7 @@ Resume concat_loop_copy_entry[ready]:
       >~ [`dalloca_fmp_headroom inst z`]
       >- (qpat_assum `!fn inst z. frag_reachable ctx func u fn inst z ==> _` irule >>
           goal_assum (drule_at Any))
-      >~ [`expr_body_pre cenv cx env x st`]
+      >~ [`expr_body_pre_mods mods cenv cx env x st`]
       >- (qpat_assum `!x st. MEM x (e::args) /\ _ ==> _`
             (qspecl_then [`x`,`st`] mp_tac) >> simp[])
       >~ [`not_fresh_at s2 z`, `cenv.ce_return_buf = SOME (PtrVar (Var z) sz)`]
@@ -280,12 +278,12 @@ Resume concat_loop_copy_entry[ready]:
       >- (qpat_assum `!z sz. cenv.ce_return_pc = _ ==> not_fresh_at s2 z`
             (qspecl_then [`z`,`sz`] mp_tac) >> simp[])
       >~ [`B+bsz <= lb \/ lb+lsz <= B`]
-      >- (qpat_assum `!name lb lsz. local_region cenv es.scopes s0 name lb lsz ==> _`
+      >- (qpat_assum `!name lb lsz. local_region cenv ee.scopes u name lb lsz ==> _`
             (qspecl_then [`name`,`lb`,`lsz`] mp_tac) >> simp[])
       >~ [`w2n ow+64 <= lb \/ lb+lsz <= w2n ow`]
-      >- (qpat_assum `!name lb lsz. local_region cenv es.scopes s0 name lb lsz ==> _`
+      >- (qpat_assum `!name lb lsz. local_region cenv ee.scopes u name lb lsz ==> _`
             (qspecl_then [`name`,`lb`,`lsz`] mp_tac) >> simp[])) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac[] >>
   qexists `tv` >> asm_rewrite_tac[]
 QED
 

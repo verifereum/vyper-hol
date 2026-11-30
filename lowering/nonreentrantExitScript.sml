@@ -327,6 +327,7 @@ Proof
   irule cs_extends_same_block >> simp[IS_PREFIX_APPEND]
 QED
 
+
 Theorem optional_transient_unlock_stmt_state_rel:
   unlock_if_nr cx nr iv es = (INL (),us) /\
   (nr /\ ~iv ==> cx.nonreentrant_slot = SOME nkey /\
@@ -359,6 +360,17 @@ Proof
       `immutable_alloca_sep func cenv cx us (tstore (n2w nkey) 0w s)` by
         (match_mp_tac (Q.SPECL [`func`, `cenv`, `cx`, `es`, `us`, `s`,
            `tstore (n2w nkey) 0w s`] immutable_alloca_sep_fields) >>
+         simp[tstore_def] >>
+         rpt strip_tac >> qexists_tac `id` >>
+         fs[local_region_def, lookup_var_def]) >>
+      `!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
+          immutable_alloca_sep func (cenv with ce_module := src) cx us
+            (tstore (n2w nkey) 0w s)` by
+        (rpt strip_tac >>
+         irule immutable_alloca_sep_fields >>
+         qexistsl_tac [`s`,`es`] >>
+         qpat_assum `stmt_state_rel H ctx func cenv cx es s`
+           (strip_assume_tac o REWRITE_RULE[stmt_state_rel_def]) >>
          simp[tstore_def] >>
          rpt strip_tac >> qexists_tac `id` >>
          fs[local_region_def, lookup_var_def]) >>

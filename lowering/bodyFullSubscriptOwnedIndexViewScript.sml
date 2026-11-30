@@ -5,6 +5,9 @@ Ancestors
   bodyFullSubscriptCapturedEndpoint loweringPosts exprSimMemDefs exprSimProps
   bodyPtrDefs bodyPtrBopHashFootprint logValueFramePtr
   context exprLoweringProps compileEnv vyperState vyperValue words
+  exprSimHypsDefs[qualified] bodyFullSubscriptSlotSource bodyFullSubscriptCutTyping
+  exprBodyPreTypingProps vyperTypeExprSoundness vyperTypeInvariants
+  vyperTypeEvalCaseProofs[qualified]
 
 Theorem owned_stack_memory_post[local]:
   vv_post H ctx fn ce cx obj es sa sm s0 mid (Value av) (StackValue t op) s /\
@@ -49,7 +52,7 @@ Proof
 QED
 
 Theorem subscript_owned_array_index_view:
-  expr_body_pre ce cx env (Subscript ann obj idx) es /\
+  expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
   eval_expr cx obj es = (INL (Value av),mid) /\
   expr_type obj = ArrayT et bd /\
   post_value_type ce obj = expr_type obj /\
@@ -94,13 +97,15 @@ Proof
   drule_all_then assume_tac owned_value_memory_post >>
   drule_all_then strip_assume_tac owned_value_memory_guarantees >>
   `evaluate_type (get_tenv cx) (post_value_type ce obj) = SOME (ArrayTV etv bd)` by gvs[] >>
-  `expr_body_pre ce cx env obj es` by
-    (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) _`
-       (mp_then Any irule exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base_eval) >>
-     qpat_assum `eval_expr cx obj _ = (INL _,_)` (irule_at Any) >> simp[]) >>
+  (* Type the owned value at the base evaluation, without a singleton module pin. *)
   `value_has_type (ArrayTV etv bd) av` by
-    (drule_all_then strip_assume_tac exprSimSourceTheory.expr_body_pre_runtime_typed >>
-     gvs[read_result_def, return_def]) >>
+    (drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
+     drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+     `eval_expr cx obj (es with gas_obs := es.gas_obs) = (INL (Value av),mid)` by simp[] >>
+     drule_all_then strip_assume_tac marked_eval_source_typing >>
+     `env.type_defs = get_tenv cx` by
+       metis_tac[runtime_consistent_def,vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+     gvs[eval_result_typed_def]) >>
   qabbrev_tac `p = mk_ptr (vv_operand vv) LocMemory` >>
   `p.ptr_location = LocMemory /\ p.ptr_operand = vv_operand vv` by
     simp[Abbr `p`, mk_ptr_def] >>

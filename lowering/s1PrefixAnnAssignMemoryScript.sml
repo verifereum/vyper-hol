@@ -6,7 +6,8 @@ Ancestors
   bodyFullIfExpReach bodyFullHashKeccakFixed bodyFullExtCallPackingReady
   bodySim bodyExprPreFacts exprLoweringProps vyperState
 
-Theorem annassign_memory_prefix_execution:
+
+Theorem annassign_memory_prefix_execution_L0011:
   body_inv tops ctx cenv cx /\
   expr_sim_inv cenv cx env es /\
   expr_body_pre cenv cx env e es /\
@@ -51,7 +52,7 @@ Proof
   disch_then (qx_choosel_then
     [`r`,`shadow_r`,`p`,`sz`,`a`,`shadow_a`,`vv`,`sv`,`shadow_sv`,`op`,`b`,`shadow_b`]
     strip_assume_tac) >>
-  qpat_assum `!sa ce r ty. declare_local _ _ _ _ = _ ==> _ /\ _ /\ expr_sim_prefix _ _ _ _ _ _ /\ _`
+  qpat_assum `!sa ce r ty. declare_local _ _ _ _ = _ ==> _ /\ _ /\ _ /\ _`
     (drule_then (qspec_then `expr_type e` strip_assume_tac)) >>
   `sz < dimword (:256)` by
     (qpat_assum `sz = _` SUBST1_TAC >>
@@ -85,11 +86,11 @@ Proof
   suspend "source_trace"
 QED
 
-Resume annassign_memory_prefix_execution[outside_domain]:
+Resume annassign_memory_prefix_execution_L0011[outside_domain]:
   simp[gas_prefix_full_def] >> qexists_tac `[]` >> conj_tac
   >- (qexistsl_tac [`storage_trace_horizon es.storage_trace`,`func`,`PG`,`G0`,`tn0`,`s0`] >>
-      simp[gasOutcomeFullTheory.gas_origin_ptr_focus_nil]) >>
-  rpt gen_tac >> strip_tac >>
+      simp[gasOutcomeFullTheory.gas_origin_ptr_focus_nil])
+  >> rpt gen_tac >> strip_tac >>
   `storage_trace_frame (eval_stmt cx (AnnAssign id typ e))` by
     simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   `?suffix. ee.storage_trace = es.storage_trace ++ suffix` by
@@ -108,7 +109,7 @@ Resume annassign_memory_prefix_execution[outside_domain]:
                      extcall_packing_observed_domain]
 QED
 
-Resume annassign_memory_prefix_execution[rhs]:
+Resume annassign_memory_prefix_execution_L0011[rhs]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp entry` by
     (strip_tac >>
      `stmt_state_rel (storage_trace_horizon es.storage_trace)
@@ -119,6 +120,8 @@ Resume annassign_memory_prefix_execution[rhs]:
     (qpat_assum `cenv' with <|ce_vars := _; ce_var_type := _;
        ce_dynarray_capacity := _|> = cenv`
        (mp_tac o Q.AP_TERM `\ce. ce.ce_is_ctor`) >> simp[]) >>
+  `cenv'.ce_modules = cenv.ce_modules` by
+    fs[bodySimTheory.body_inv_def, bodySimTheory.cenv_module_pins_def] >>
   `!H. dead_lo_ok H (DF H) lo cenv' cx` by
     fs[bodyPtrDefsTheory.dead_lo_ok_def] >>
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
@@ -144,8 +147,7 @@ Resume annassign_memory_prefix_execution[rhs]:
   disch_then ACCEPT_TAC
 QED
 
-Resume annassign_memory_prefix_execution[source_trace]:
-  (* Reading the value and declaring the source local add no requests. *)
+Resume annassign_memory_prefix_execution_L0011[source_trace]:
   `!gs. (SND (eval_stmt cx (AnnAssign id typ e) (es with gas_obs := gs))).storage_trace =
         (SND (eval_expr cx e (es with gas_obs := gs))).storage_trace` by
     (qx_gen_tac `gs` >>
@@ -173,9 +175,40 @@ Resume annassign_memory_prefix_execution[source_trace]:
      qpat_x_assum `!gs. (SND (eval_stmt _ _ _)).storage_trace = _`
        (qspec_then `gas_explicit marks entry.vs_gas_readings ++ tail` mp_tac) >>
      simp[]) >>
-  qpat_x_assum `!tail res ee obs_pre rq outcome sfx H. _ ==> request_site _ _ _ _ _ _ _`
-    irule >>
+  first_x_assum irule >>
   simp[] >> qexistsl_tac [`rhs_end`,`rhs_res`,`sfx`,`tail`] >> simp[]
 QED
-
-Finalise annassign_memory_prefix_execution
+Finalise annassign_memory_prefix_execution_L0011
+Theorem annassign_memory_prefix_execution:
+  body_inv tops ctx cenv cx /\
+  expr_sim_inv cenv cx env es /\
+  expr_body_pre cenv cx env e es /\
+  FLOOKUP cenv.ce_vars id = NONE /\
+  lookup_scopes id es.scopes = NONE /\
+  type_widens_to env.type_defs (expr_type e) typ /\
+  assignable_type env.type_defs typ /\
+  stmt_exprs_ok cenv (AnnAssign id typ e) /\
+  ~is_word_type typ /\
+  0 < type_memory_bytes cenv typ /\
+  (lowered_value_type cenv e = typ \/ is_bytestring_type typ \/
+    has_length_word typ /\ is_empty_value_expr e) /\
+  (lowered_value_type cenv e = expr_type e \/
+    is_bytestring_type (expr_type e) /\
+    is_bytestring_type (lowered_value_type cenv e) /\
+    arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
+  (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
+    body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
+    expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) /\
+  (!sa ce r ty. declare_local cenv id typ sa = (ce,r) ==>
+    body_inv tops ctx ce cx /\ expr_body_pre ce cx env e es /\
+    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
+    expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
+  stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cx lctx RetQ cenv
+    (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+    (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
+    (eval_stmt cx (AnnAssign id typ e)) es
+Proof
+  ACCEPT_TAC annassign_memory_prefix_execution_L0011
+QED

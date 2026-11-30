@@ -31,6 +31,24 @@ Proof
 QED
 
 Resume concat_sim_prefix[domain]:
+  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    (qpat_assum `body_inv _ _ _ _` mp_tac >>
+     pure_rewrite_tac[bodySimTheory.body_inv_def] >> strip_tac >>
+     first_assum ACCEPT_TAC) >>
+  `builtin_args_length_ok (Concat n) (LENGTH args) ==>
+     body_exprs_full_ok_mods [(NONE,tops)] [] cx args` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)]` by
+    (qpat_assum `body_inv _ _ _ _` mp_tac >>
+     pure_rewrite_tac[bodySimTheory.body_inv_split_def,bodySimTheory.cenv_module_pins_def] >>
+     strip_tac >> simp[]) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    (drule_then assume_tac bodySimTheory.body_inv_contract >>
+     drule_then assume_tac bodySimTheory.body_inv_module >> simp[]) >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    simp[GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
   drule_all concat_loop_initial_entry >>
   disch_then (qspec_then `PG` (qx_choosel_then
     [`s4`,`s5`,`shadow_s4`,`shadow_s5`,`t4`,`G4`,`tn4`,`dp`,`ov`,`ow`,
@@ -43,8 +61,15 @@ Resume concat_sim_prefix[domain]:
   simp[evaluate_storage_trace_frame] >>
   qexistsl_tac [`G4`,`t4`,`tn4`] >> conj_tac >- simp[] >>
   drule_all concat_args_sim_prefix >> strip_tac >>
-  drule (PURE_ONCE_REWRITE_RULE [GSYM concat_loop_ready_def] concat_args_sim_full) >>
-  disch_tac >>
+  qhdtm_assum `concat_loop_ready`
+    (fn ready =>
+       let val ready' = REWRITE_RULE [concat_loop_ready_def,GSYM CONJ_ASSOC] ready
+       in
+         qspec_then `PG` assume_tac
+           (MATCH_MP (REWRITE_RULE [GSYM CONJ_ASSOC] concat_args_sim_full) ready')
+       end) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (mp_tac) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> disch_tac >>
   drule_then (fn th => rewrite_tac[th]) eval_expr_concat_bind >>
   qhdtm_assum `gas_outcome_full` (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
   simp[evaluate_storage_trace_frame,evaluate_requests_outcomes_frame,

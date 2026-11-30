@@ -369,6 +369,11 @@ Resume grouped_default_call_route[alloca]:
 QED
 
 Resume grouped_default_call_route[guarded_state]:
+  `(^c0).ce_modules = [(NONE,tops)]` by
+    (qpat_assum `body_inv tops _ ^c0 _`
+       (mp_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
+     disch_then (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
+     simp[]) >>
   `(^cx).txn = tx` by simp_tac (srw_ss()) [initial_evaluation_context_def] >>
   `(^c0).ce_vars = FEMPTY /\ ~(^c0).ce_is_ctor /\ (^c0).ce_imm_alloca = NONE /\
    (^c0).ce_return_buf = NONE /\ (^ce).ce_return_pc = NONE` by
@@ -749,21 +754,29 @@ Resume grouped_default_call_route[enter]:
            (drule_then ACCEPT_TAC)) >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (t,J,tz) marks _ /\ _`
        (drule_then (map_every assume_tac o CONJUNCTS)) >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `DROP ^pos tvs = MAP (\(_,_,_,tv). tv) slots` by
+    (sym_tac >> first_assum ACCEPT_TAC) >>
+  `LENGTH (TAKE ^pos args) = LENGTH (TAKE ^pos tvs)` by
+    (qpat_assum `LENGTH tvs = LENGTH args`
+       (fn th => simp_tac bool_ss [LENGTH_TAKE_EQ,th])) >>
+  `calldata_decode_args u.vs_call_ctx.cc_calldata (TAKE ^pos tvs) 0 =
+     SOME (TAKE ^pos tx.args)` by
+    (qpat_assum `u.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   irule (INST_TYPE [``:'a`` |-> ``:expr``] grouped_default_normal_bound_entry) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qexists_tac `art` >> first_assum ACCEPT_TAC)
-  >- (qexists_tac `fbody` >> conj_tac >- REFL_TAC >> first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`Gu`,`bb`,`ce`,`^ce`,`common`,`^ctx`,`sb`,`^cx`,`ee`,`entries`,`entry`,
-    `^explicit`,`done`,`fn`,`key`,`DROP ^pos args`,`DROP ^pos tvs`,`DROP ^pos tx.args ++ values`,
-    `lbl`,`marks`,`mc`,`off`,`pa`,`pay`,`TAKE ^pos args`,`TAKE ^pos tvs`,`TAKE ^pos tx.args`,
-    `rt`,`s`,`ev`,`sa`,`sf`,`shdone`,`shfn`,`shsa`,`shadow_unit`,`ARB:instruction`,`slots`,
-    `specs`,`term`,`tu`,`u`,`ut`,`values`,`vars`,`view`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp_tac bool_ss [TAKE_DROP,listTheory.APPEND_ASSOC] >> TRY (first_assum ACCEPT_TAC)
-  >- (sym_tac >> first_assum ACCEPT_TAC)
-  >- (qpat_assum `LENGTH tvs = LENGTH args`
-        (fn th => simp_tac bool_ss [LENGTH_TAKE_EQ,th])) >>
-  qpat_assum `u.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >> first_assum ACCEPT_TAC
+  (rpt conj_tac >|
+    [first_assum ACCEPT_TAC, first_assum ACCEPT_TAC, first_assum ACCEPT_TAC,
+     first_assum ACCEPT_TAC,
+     qexists_tac `art` >> first_assum ACCEPT_TAC,
+     qexists_tac `fbody` >> (conj_tac >- REFL_TAC) >> first_assum ACCEPT_TAC,
+     first_assum ACCEPT_TAC, first_assum ACCEPT_TAC, first_assum ACCEPT_TAC,
+     first_assum ACCEPT_TAC,
+     qexistsl_tac [`Gu`,`bb`,`ce`,`^ce`,`common`,`^ctx`,`sb`,`^cx`,`ee`,`entries`,`entry`,
+       `^explicit`,`done`,`fn`,`key`,`DROP ^pos args`,`DROP ^pos tvs`,`DROP ^pos tx.args ++ values`,
+       `lbl`,`marks`,`mc`,`off`,`pa`,`pay`,`TAKE ^pos args`,`TAKE ^pos tvs`,`TAKE ^pos tx.args`,
+       `rt`,`s`,`ev`,`sa`,`sf`,`shdone`,`shfn`,`shsa`,`shadow_unit`,`ARB:instruction`,`slots`,
+       `specs`,`term`,`tu`,`u`,`ut`,`values`,`vars`,`view`] >>
+     rpt conj_tac >> simp_tac bool_ss [TAKE_DROP,listTheory.APPEND_ASSOC] >>
+     first_assum ACCEPT_TAC])
 QED
 
 Finalise grouped_default_call_route

@@ -621,3 +621,67 @@ Proof
      simp[FUN_EQ_THM, get_module_code_def]) >>
   drule_all state_rel_frame_at >> simp[]
 QED
+
+Theorem guarded_immutable_body_observation_mods[local]:
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  loop_iterator_place e = SOME p /\
+  FST (place_access p []) = TopLevelNameTarget nid /\
+  iterator_unmodified (Array e) ss /\
+  stmt_loop_calls_ok mods (For id et (Array e) bound ss) /\
+  (!cy target s pl t.
+    cy.txn.target = cx.txn.target /\ callee_write_ok p target /\
+    eval_target_place cy target s = (INL pl,t) /\
+    obs s.immutables /\ obs t.immutables ==>
+    (!v. state_rel_frame (\x y. obs x.immutables ==> obs y.immutables)
+            (write_place cy pl v)) /\
+    (!v. state_rel_frame (\x y. obs x.immutables ==> obs y.immutables)
+            (append_place cy pl v)) /\
+    state_rel_frame (\x y. obs x.immutables ==> obs y.immutables)
+      (pop_place cy pl)) /\
+  obs st.immutables /\ eval_stmts cx ss st = (res,st') ==>
+  obs st'.immutables
+Proof
+  simp[iterator_unmodified_def, stmt_loop_calls_ok_def] >> rpt strip_tac >>
+  qpat_x_assum `case loop_iterator_place e of NONE => T | SOME _ => _` mp_tac >>
+  simp[] >> strip_tac >> drule loop_calls_reachable_writes >> strip_tac >>
+  `stmts_writes_ok (callee_write_ok p) ss` by
+    (drule callee_write_ok_global >> disch_then SUBST1_TAC >>
+     fs[EVERY_MEM] >> metis_tac[loop_iterator_place_in_expr_places]) >>
+  `state_rel_frame (\s t. obs s.immutables ==> obs t.immutables)
+     (eval_stmts cx ss)` by
+    (irule (cj 2 reachable_guarded_immutable_frame) >>
+     qexistsl [`cx.txn.target`,`cx.in_deploy`,`mods`,`p`,`reached`] >>
+     simp[FUN_EQ_THM,get_module_code_def] >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     rpt strip_tac >>
+     qpat_assum `!sid fn ts deploy mut nr args dflts ret body. _`
+       (drule_all_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  drule_all state_rel_frame_at >> simp[]
+QED
+
+Theorem for_selected_immutable_body_frame_from_guard_mods:
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  loop_iterator_place e = SOME p /\
+  FST (place_access p []) = TopLevelNameTarget (src,name) /\
+  iterator_unmodified (Array e) ss /\
+  stmt_loop_calls_ok mods (For id et (Array e) bound ss) /\
+  (!cx' target s pl t.
+      cx'.txn.target = cx.txn.target /\ callee_write_ok p target /\
+      eval_target_place cx' target s = (INL pl,t) /\
+      (?v. lookup_immutable cx s src name = SOME (root_ty,v) /\
+           evaluate_subscripts root_ty v path = INL selected) /\
+      (?v. lookup_immutable cx t src name = SOME (root_ty,v) /\
+           evaluate_subscripts root_ty v path = INL selected) ==>
+      (!v. state_rel_frame ^selected_relation (write_place cx' pl v)) /\
+      (!v. state_rel_frame ^selected_relation (append_place cx' pl v)) /\
+      state_rel_frame ^selected_relation (pop_place cx' pl)) /\
+  (?v. lookup_immutable cx st src name = SOME (root_ty,v) /\
+       evaluate_subscripts root_ty v path = INL selected) /\
+  eval_stmts cx ss st = (res,st') ==>
+  ?v. lookup_immutable cx st' src name = SOME (root_ty,v) /\
+      evaluate_subscripts root_ty v path = INL selected
+Proof
+  mp_tac (Q.INST [`obs` |-> `\imm. ^selected_cell (st with immutables := imm)`,
+                  `nid` |-> `(src,name)`] guarded_immutable_body_observation_mods) >>
+  simp[lookup_immutable_def]
+QED

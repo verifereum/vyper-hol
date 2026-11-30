@@ -7,7 +7,7 @@ Ancestors
  ctorDeployLoweringEntryTransport entryStateRel compileEnv compileVyper
  ctorDeployDefs e2eDeployDefs e2eDefs vyperContext vyperTypeContract finite_map list
  supportedProgram vyperTypeContractContext vyperInterpreter immutableLocationProps immutableRelation
- ctorDeployMemoryRunMemEntryTaskInputs ctorDeployLoweringEntrySourceFrame ctorRegisterArgs
+ ctorDeployMemoryRunMemEntryTaskInputs ctorDeployLoweringEntrySourceFrame ctorRegisterArgs bodySim
 
 Theorem ctor_landing_storage_layout:
  !tops am tx cenv cx.
@@ -124,6 +124,9 @@ Proof
  drule_all ctor_source_landing_world >>
  disch_then strip_assume_tac >>
  drule_all ctor_source_start_world_fields >> strip_tac >>
+ `cenv.ce_modules = [(NONE,tops)]` by
+   (drule_all deploy_ctor_body_inv >>
+    fs[body_inv_def, cenv_module_pins_def]) >>
  `call_ctx_rel (tx with created_in_tx := T) actual.vs_call_ctx
     actual.vs_tx_ctx actual.vs_block_ctx` by fs[call_ctx_rel_def, tx_env_ok_def] >>
  simp[state_rel_def, logs_rel_def] >>
@@ -215,3 +218,4 @@ Theorem ctor_landing_package_result_fields:
 Proof
  simp[compileVyperTheory.package_constructor_def] >> metis_tac[]
 QED
+

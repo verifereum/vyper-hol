@@ -8,49 +8,49 @@ Ancestors
   exprLowering loweringPosts bodyPtrDefs compileEnv vyperInterpreter
   vyperAST vyperState vyperStorageFootprint stmtSimProps
   bodyFullIfExpReach contextRawReachable unitMemInv
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullBopRestWordSource bodyFullAssignAttrStorageSource
+  bodyFullPostsMods bodySimFullMainWidenedScratch gasOutcomeFullBindMods
+  gasExemptCertMods gasOutcomeFullMods
 
 Theorem compile_rest_word_membership_full:
   !DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ty ann bop e1 e2 bd es.
   (bop = In \/ bop = NotIn) /\ is_word_type (expr_type e1) /\
   expr_type e2 = ArrayT (expr_type e1) bd /\
   (!a t n elems. e2 <> Builtin a (MakeArray t n) elems) /\
-  body_exprs_full_ok cx [e1;e2] /\ body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
+  body_exprs_full_ok_mods mods exps cx [e1;e2] /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es ==>
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Builtin ann (Bop bop) [e1;e2]) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_body_pre cenv cx env e1 es` by
-    (irule expr_body_pre_builtin_arg >>
-     conj_tac >- fs[expr_body_pre_def] >>
-     qexistsl [`ann`, `[e1;e2]`, `Bop bop`, `es`] >> simp[]) >>
-  `body_expr_full_ok cx e1` by
-    (qpat_assum `body_exprs_full_ok cx [e1;e2]` mp_tac >>
-     pure_once_rewrite_tac[body_exprs_full_ok_def] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+  drule rest_word_first_pre_mods >> strip_tac >>
+  `body_expr_full_ok_mods mods exps cx e1` by
+    fs[Once bodyFullPredsModsTheory.body_exprs_full_ok_mods_def] >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
-    metis_tac[body_expr_full_ok_simulations] >>
+    (qpat_assum `body_expr_full_ok_mods _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     rewrite_tac[GSYM expr_sim_full_mods_widened] >> metis_tac[]) >>
   rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (mp_tac (Q.INST [`fn` |-> `func`, `ctx` |-> `ctx`, `tops` |-> `tops`,
-        `cenv` |-> `cenv`, `cx` |-> `cx`] bodyFullIfExpReachTheory.body_inv_no_phi) >>
-     simp[]) >>
+    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   drule_all rest_word_full_compile_layout >> strip_tac >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     metis_tac[bop_first_admissible] >>
   qpat_x_assum `expr_sim_full _ _ _ _ e1 _` mp_tac >>
   rewrite_tac[expr_sim_full_def] >> disch_then drule_all >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ needleQ needleR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ needleQ needleR` >>
   pure_once_rewrite_tac[REWRITE_RULE [ETA_AX] eval_expr_bop_bind] >>
-  irule gas_outcome_full_bind_all_path >> rpt conj_tac
+  irule gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
       qexistsl [`mid`, `t`, `v`] >> gvs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
       simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
@@ -63,8 +63,8 @@ Proof
   conj_tac
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "after_needle" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >> simp[Abbr `needleR`] >>
   rpt strip_tac >> Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_def] >>
   metis_tac[]
@@ -83,11 +83,26 @@ Resume compile_rest_word_membership_full[after_needle]:
         cenv cx (expr_type e2) e2 mid` by
         (`mid with gas_obs := [] = mid` by
            simp[evaluation_state_component_equality] >>
-         metis_tac[body_expr_full_ok_simulations]) >>
+         `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+         `expr_body_pre_mods mods cenv cx env e2 mid` by fs[] >>
+         qpat_assum `body_expr_full_ok_mods _ _ _ e2`
+           (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+         qmatch_goalsub_abbrev_tac `expr_vv_sim_full cfg cenv cx ety e2 mid` >>
+         `expr_vv_sim_full_mods cfg cenv cx ety e2 mid <=>
+          expr_vv_sim_full cfg cenv cx ety e2 mid` by
+           (irule expr_vv_sim_full_mods_wide >> metis_tac[]) >>
+         pop_assum (rewrite_tac o single o SYM) >>
+         simp[Abbr `cfg`, Abbr `ety`] >>
+         qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+           _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
+           (mp_tac o SIMP_RULE bool_ss [FORALL_AND_THM, IMP_CONJ_THM]) >>
+         disch_then strip_assume_tac >>
+         qpat_assum `!DF lo d PG src tops ctx shadow_ctx func shadow_func cenv env ty es.
+           _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
+         simp[] >> metis_tac[]) >>
       `gas_admissible (eval_expr cx e2) expr_vv_res_ok mid` by
-        (qpat_assum `expr_body_pre _ _ _ e2 _`
-           (mp_tac o MATCH_MP exprSimHypsTheory.expr_body_pre_vv_gas_admissible) >>
-         simp[GSYM evaluation_state_component_equality]) >>
+        (qpat_assum `expr_body_pre_mods _ _ _ _ e2 _`
+           (mp_tac o MATCH_MP assign_attr_rhs_admissible_mods) >> fs[]) >>
       `return_buf_frame d cenv s1 t` by
         (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
          qexistsl [`cenv`, `s0`, `sa`] >>
@@ -120,14 +135,14 @@ Resume compile_rest_word_membership_full[after_needle]:
       rewrite_tac[expr_vv_sim_full_def] >>
       disch_then (qspecl_then [`st0`, `s1`, `sm`, `sh1`, `shm`, `vv`, `t`, `G1`, `tn1`] mp_tac) >>
       (impl_tac >- (fs[Abbr `needleQ`] >> metis_tac[])) >> strip_tac >>
-      qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (eval_expr cx e2) _ arrayQ arrayR` >>
+      qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_expr cx e2) _ arrayQ arrayR` >>
       pure_rewrite_tac[bind_assoc] >>
-      irule gas_outcome_full_bind_all >> rpt conj_tac
+      irule gas_outcome_full_mods_bind_all >> rpt conj_tac
       >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-      >- (rpt strip_tac >> irule gas_exempt_cert_bind_result >>
+      >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_result >>
           qexistsl [`mid'`, `t'`, `v`] >> gvs[])
-      >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-      >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> simp[])
+      >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+      >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_result >> simp[])
       >~ [`storage_trace_frame (eval_expr _ _)`]
       >- simp[evaluate_storage_trace_frame]
       >~ [`storage_trace_frame _`]
@@ -138,8 +153,8 @@ Resume compile_rest_word_membership_full[after_needle]:
       conj_tac
       >~ [`storage_trace_domain _ _ _`]
       >- suspend "after_array" >>
-      irule gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ (eval_expr cx e2) _ _ _` (irule_at Any) >>
+      irule gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_expr cx e2) _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >> simp[Abbr `arrayR`, Abbr `needleR`] >>
       rpt strip_tac >> Cases_on `res` >- fs[exprSimDefsTheory.expr_exit_def] >>
       qexists `y` >> simp[] >>
@@ -187,7 +202,7 @@ Resume compile_rest_word_membership_full[after_array]:
          qexistsl [`cx`, `expr_type e1`] >>
          fs[Abbr `needleQ`, expr_post_def]) >>
       `(!z. needle = Var z ==> not_fresh_at s1 z) /\ (!l. needle <> Label l)` by
-        metis_tac[expr_body_pre_lower_value_word_shape] >>
+        metis_tac[rest_word_needle_operand_shape] >>
       `eval_operand needle t' = SOME (typed_val_to_w256 et x)` by
         (qpat_assum `arrayQ (storage_trace_horizon _) _ _ _ _ _` mp_tac >>
          simp_tac bool_ss [Abbr `arrayQ`, vv_post_def] >> strip_tac >>
@@ -258,17 +273,11 @@ Resume compile_rest_word_membership_full[after_array]:
             qpat_assum `mid' with gas_obs := [] = mid'`
               (fn th => rewrite_tac [th]))) >>
          rpt conj_tac >> metis_tac[arithmeticTheory.ADD_COMM]) >>
-      `ann = BaseT BoolT` by
-        (qpat_assum `expr_body_pre _ _ _ (Builtin _ _ _) _` mp_tac >>
-         qpat_assum `bop = In \/ bop = NotIn` mp_tac >>
-         POP_ASSUM_LIST (K all_tac) >>
-         simp[expr_body_pre_def, vyperTypeSystemTheory.well_typed_expr_def,
-              vyperTypeSystemTheory.well_typed_builtin_app_def] >>
-         Cases_on `bop` >> simp[vyperTypeSystemTheory.well_typed_binop_def] >> metis_tac[]) >>
+      `ann = BaseT BoolT` by (drule_all rest_word_membership_annotation >> simp[]) >>
       qmatch_asmsub_abbrev_tac `eval_operand op q = SOME (bool_to_word answer)` >>
       `evaluate_type (get_tenv cx) (ArrayT (expr_type e1) bd) = SOME (ArrayTV et bd)` by
-        (qpat_assum `expr_body_pre _ _ _ e2 _`
-           (mp_tac o MATCH_MP exprSimHypsTheory.expr_body_pre_type_evaluates) >>
+        (qpat_assum `expr_body_pre_mods _ _ _ _ e2 _`
+           (mp_tac o MATCH_MP expr_body_pre_mods_type_evaluates) >>
          simp[vyperValueTheory.evaluate_type_def, AllCaseEqs()]) >>
       `!ee. bop_result cx ann bop [expr_type e1; ArrayT (expr_type e1) bd]
         x (ArrayV av) ee = INL (BoolV answer)` by
@@ -277,8 +286,9 @@ Resume compile_rest_word_membership_full[after_array]:
              vyperContextTheory.evaluate_builtin_def, LET_THM,
          vyperValueOperationTheory.evaluate_binop_def,
          vyperValueOperationTheory.binop_negate_def]) >>
-      irule gas_outcome_full_intro >>
-      qexistsl [`Gt'`, `mid'`, `[]`, `OK q`, `INL (BoolV answer)`, `Tt`] >>
+      rewrite_tac[gas_outcome_full_mods_def] >>
+      qexists `[]` >> disj2_tac >> disj1_tac >>
+      qexistsl [`INL (BoolV answer)`, `mid'`, `OK q`, `Gt'`, `Tt`] >>
       conj_tac
       >- (gen_tac >> pure_rewrite_tac[gas_explicit_def, listTheory.MAP, listTheory.FLAT, listTheory.APPEND, bind_def] >>
           qpat_assum `!tail. read_result cx x' _ = _`

@@ -42,7 +42,7 @@ Ancestors
   exprSimHypsDefs vyperTypeInvariants
   stmtSimProps stmtsEnvRetTy gasSummary
   constSubst constSubstStmtsPreserve
-  externalCallSelected externalBodySourceOk bodySimFullMain bodySimFull bodyFullPreds bodyLoopCalls
+  externalCallSelected externalBodySourceOk bodySimFullMain bodySimFull bodyFullPreds bodyLoopCalls bodyCallLiveness
   entryStateRel entryReachBodyFmp entryReachBodyRuntimeResources
   bodyAbiDecodeTarget rawReturnHeader loweringHalt gasContext bodyPtrDefs
   gasOutcomeFull fragGasOriginPtr loweringPosts stmtSimDefs exprSimDefs
@@ -60,6 +60,7 @@ Ancestors
   registrationRejectMetadata rejectPrefixSourceShape entryRejectAllocationIds
   defaultDispatchFacts groupedCanonicalCallRoute groupedDefaultCallRoute
   groupedFallbackCallRoute groupedLegacyCallRoute runtimeBodyComposeCreateSize
+  runtimeBoundLockDomain
 Libs
   runtimeBodyEndpointPrepareLib[qualified]
 
@@ -461,61 +462,20 @@ Theorem runtime_selected_body_frag_full[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all runtime_selected_body_loop_calls_ok >> strip_tac >>
+  `IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)])` by
+    gvs[source_typing_ok_def, initial_evaluation_context_def,
+        optionTheory.IS_SOME_EXISTS] >>
+  `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
+      (vyperTypeCallGraph$int_calls_stmts ss)` by
+    (qpat_assum `ss = subst_consts_stmts _ _` SUBST1_TAC >>
+     qpat_assum `source_typing_ok tops am tx`
+       (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >>
+     drule_then (rewrite_tac o single o CONJUNCT2)
+       checked_singleton_subst_int_calls >>
+     drule_then ACCEPT_TAC singleton_external_body_calls_live) >>
   qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,`shadow_ctx`,
     `func`,`shadow_func`,`cenv`,`cx`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,
     `ss`,`es`] mp_tac body_stmts_sim_full >>
-  asm_rewrite_tac[]
-QED
-
-Theorem runtime_selected_body_internal_constant_defaults:
-  !am tx mut nr args dflts fbody os gs es0 DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv cx env env'
-   ret_ty lctx RetQ ss es.
-    source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
-    internal_defaults_const_names tops /\
-    cx = initial_evaluation_context am.sources am.layouts tx NONE /\
-    lookup_function NONE tx.function_name External tops =
-      SOME (mut,nr,args,dflts,ret_ty,fbody) /\
-    external_entry_bound tops am tx os gs mut args dflts es0 /\
-    lock_if_nr cx nr (is_view_mut mut) es0 = (INL (),es) /\
-    ss = subst_consts_stmts (module_consts_env tops []) fbody /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\ struct_args_unique tops /\
-    supported_stmts tops bindings ss /\
-    (!target. supported_stmts_expr_exists
-       (expr_abi_decode_target_root target) ss ==>
-       occurs_abi_decode_target target tops) /\
-    expr_sim_inv cenv cx env es /\ ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmts env ret_ty ss = SOME env' /\
-    stmts_exprs_ok cenv ss /\
-    call_evaluation_safe cx (int_calls_stmts ss) /\
-    frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmts_env cenv lctx ret_ty ss)
-      (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
-      (eval_stmts cx ss) es
-Proof
-  rpt gen_tac >> strip_tac >>
-  `~cx.in_deploy` by simp[initial_evaluation_context_def] >>
-  `?rpolicy unit. lower_vyper_runtime_unit tops rpolicy = SOME unit` by
-    (drule bodySimTheory.body_inv_contract >>
-     simp[bodyInvSplitTheory.contract_inv_def,
-          compileUnitTheory.lower_vyper_runtime_unit_mods_singleton] >>
-     metis_tac[]) >>
-  pop_assum strip_assume_tac >>
-  `env_context_consistent env cx` by fs[expr_sim_inv_def, env_consistent_def] >>
-  `es.immutables = am.immutables` by
-    (drule_all external_entry_bound_source_frame >> strip_tac >>
-     drule_all_then strip_assume_tac external_body_lock_frame >> simp[]) >>
-  `body_const_cells_agree [(NONE,tops)] cx env es` by
-    (qpat_x_assum `cx = initial_evaluation_context _ _ _ _` SUBST_ALL_TAC >>
-     drule_all_then ACCEPT_TAC external_source_body_const_cells_checked) >>
-  qspecl_then [`am`,`tx`,`mut`,`nr`,`args`,`dflts`,`fbody`,`os`,`gs`,`es0`,
-    `DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,
-    `shadow_func`,`cenv`,`cx`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`ss`,`es`]
-    mp_tac runtime_selected_body_frag_full >>
   asm_rewrite_tac[]
 QED
 
@@ -535,7 +495,7 @@ fun runtime_selected_body_frag_tac nr defaults readings endpoint =
         mp_tac runtime_selected_body_frag_full
     end) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  >- (rpt conj_tac >> asm_rewrite_tac[] >>
       fs[Abbr `cx`, Abbr `compiled_body`]);
 
 val runtime_plain_entry_bound_tac =
@@ -809,54 +769,6 @@ Proof
   runtimeBodyEndpointPrepareLib.lock_inv_tac ()
 QED
 
-Theorem runtime_bound_lock_outside_domain[local]:
-  cx = initial_evaluation_context am.sources am.layouts tx NONE /\
-  source_deployment_rel tops am tx /\
-  lookup_function NONE tx.function_name External tops =
-    SOME (mut,nr,args,dflts,ret,fbody) /\
-  (!gx. external_entry_bound tops am tx os (prefix ++ gx) mut args dflts
-    (es0 with gas_obs := gx)) /\
-  lock_if_nr cx nr (is_view_mut mut) es0 = (INL (),es_lock) /\
-  (nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot) /\
-  ~storage_trace_domain cx (initial_state am []) es_lock.storage_trace ==>
-  !tail. ~call_storage_ok am tx os (prefix ++ tail)
-Proof
-  strip_tac >> gen_tac >> strip_tac >>
-  drule source_storage_guards_domain >>
-  qpat_x_assum `cx = _` (fn eq => PURE_REWRITE_TAC [GSYM eq] >>
-    SUBST_ALL_TAC eq) >>
-  Cases_on `eval_stmts
-    (initial_evaluation_context am.sources am.layouts tx NONE)
-    fbody (es_lock with gas_obs := tail)` >>
-  rename1 `_ = (res,ee)` >>
-  `?eu.
-     unlock_if_nr (initial_evaluation_context am.sources am.layouts tx NONE)
-       nr (is_view_mut mut) ee = (INL (),eu) /\
-     ?extra. eu.storage_trace = ee.storage_trace ++ extra` by
-    (reverse (Cases_on `nr`) >-
-       (qexists_tac `ee` >> simp[unlock_if_nr_def, return_def] >>
-        qexists_tac `[]` >> simp[]) >>
-     mp_tac (Q.INST [`nr` |-> `T`, `iv` |-> `is_view_mut mut`,
-       `cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`,
-       `es` |-> `ee`, `key` |-> `global_nonreentrant_slot`]
-       (SPEC_ALL unlock_if_nr_success_trace)) >>
-     impl_tac >- fs[] >> strip_tac >> qexists_tac `se` >> simp[] >>
-     qexists_tac `if is_view_mut mut then []
-       else [StorageLock global_nonreentrant_slot]` >> simp[]) >>
-  pop_assum strip_assume_tac >>
-  qpat_assum `!gx. external_entry_bound _ _ _ _ _ _ _ _ _`
-    (qspec_then `tail` assume_tac) >>
-  drule_all selected_call_trace_result_nr >> strip_tac >>
-  `?extra. ee.storage_trace = es_lock.storage_trace ++ extra` by
-    (qpat_assum `eval_stmts _ fbody _ = (res,ee)`
-       (mp_then (Pat `f st = _`) mp_tac storage_trace_frame_prefix) >>
-     simp[evaluate_storage_trace_frame]) >>
-  qpat_assum `call_external_trace _ _ _ _ = _`
-    (fn th => PURE_REWRITE_TAC [GSYM call_external_trace_observations,th,pairTheory.SND]) >>
-  Cases_on `res = INL () \/ (?v. res = INR (ReturnException v))` >>
-  fs[] >> metis_tac[storage_trace_domain_prefix]
-QED
-
 val runtime_locked_eval_tac =
   `eval_stmts cx fbody (es_lock with gas_obs := gx) =
      (res, ee with gas_obs := [])` by
@@ -978,8 +890,7 @@ Proof
            `s0` |-> `s0`, `G0` |-> `G0`, `tn0` |-> `tn0`,
            `explicit` |-> `explicit`]
            (SPEC_ALL external_entry_abort_from_registration)) >>
-         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-           fs[Abbr `entry`]) >>
+         impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> fs[Abbr `entry`]) >>
          disch_then (qx_choosel_then [`a`,`s`,`G`,`tn`]
            (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
          `create_size_exit_ok unit.cu_context (INR exc : unit + exception)
@@ -998,16 +909,15 @@ Proof
         `marks0` |-> `marks0`, `a` |-> `a`, `bb` |-> `bb`]
         (SPEC_ALL runtime_lock_abort_result_with)) >>
       impl_tac
-      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      >- (rpt conj_tac >> asm_rewrite_tac[] >>
           fs[Abbr `cx`, Abbr `explicit`, Abbr `prefix`, Abbr `entry`] >>
           Cases_on `mut` >> gvs[]) >>
       metis_tac[]) >>
   rename1 `_ = (INL answer,es_lock)` >> Cases_on `answer` >>
   reverse (Cases_on `storage_trace_domain cx (initial_state am []) es_lock.storage_trace`)
   >- (`!tail. ~call_storage_ok am tx vs.vs_outcomes (prefix ++ tail)` by
-        (mp_tac (Q.INST [`os` |-> `vs.vs_outcomes`] (SPEC_ALL runtime_bound_lock_outside_domain)) >>
-         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-           fs[Abbr `cx`, Abbr `prefix`] >> Cases_on `nr` >> Cases_on `mut` >> gvs[]) >>
+        (mp_tac (Q.INST [`os` |-> `vs.vs_outcomes`] runtime_bound_lock_outside_domain) >>
+         impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> simp[Abbr `cx`]) >>
          disch_then ACCEPT_TAC) >>
       qexistsl_tac [`shadow_unit`,`marks0`] >>
       simp[Abbr `prefix`] >>
@@ -1037,7 +947,13 @@ Proof
     rpt strip_tac >> asm_simp_tac std_ss [] >>
     qpat_assum `!fn inst s. frag_reachable _ _ s_b fn inst s ==> _`
       (fn nowrap => first_assum (ACCEPT_TAC o MATCH_MP nowrap))) >>
-  qpat_assum `cx_tops _ = tops` (fn th => REWRITE_TAC [th]) >>
+  (* The external entry pins the module table used by the linked body;
+     the runtime composer still takes a singleton outcome. *)
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule bodyInvIntCallPinsPropsTheory.intcall_args_body_inv_pins >>
+     simp[bodySimTheory.cenv_module_pins_def]) >>
+  qpat_assum `cenv.ce_modules = _` (fn th => REWRITE_TAC [th]) >>
+  PURE_REWRITE_TAC [GSYM gas_outcome_full_singleton_def] >>
   strip_tac >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
     (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_create_size]) >>
@@ -1091,7 +1007,7 @@ Proof
               mp_tac (PURE_REWRITE_RULE
                 [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)] th))) >>
           impl_tac
-          >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+          >- (rpt conj_tac >> asm_rewrite_tac[]
               >- (strip_tac >> fs[]) >>
               qpat_assum `!gas. eval_stmts _ compiled_body _ = eval_stmts _ fbody _`
                 (qspec_then `gx ++ tail` (fn eq => PURE_REWRITE_TAC [GSYM eq])) >>
@@ -1135,9 +1051,11 @@ Proof
           simp[exit_result_def, createSizeExitTheory.create_size_exit_ok_non_exhalt] >>
           qx_genl_tac [`H1`, `G1`, `tn1`] >> strip_tac >>
           `nr /\ mut <> View ==> ~t.vs_call_ctx.cc_static` by
-            fs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def,
-               loweringStateRelDefsTheory.call_ctx_rel_def,
-               Abbr `cx`, initial_evaluation_context_def] >>
+            (qpat_assum `stmt_state_rel _ _ _ _ _ _ t`
+               (mp_tac o MATCH_MP stateRelProjTheory.state_rel_call_ctx_rel o
+                MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
+             simp[loweringStateRelDefsTheory.call_ctx_rel_def,
+                  Abbr `cx`, initial_evaluation_context_def]) >>
           (* The halt state of this fixed instruction suffix precedes H and ghosts. *)
           mp_tac (Q.INST [`nr` |-> `nr`, `iv` |-> `mut = View`,
                `nkey` |-> `global_nonreentrant_slot`, `st` |-> `sb`,
@@ -1181,7 +1099,10 @@ Proof
             `mut = View`,`tops`,`tx`,`am.sources`,`am.exports`,`am.layouts`] mp_tac
               external_halt_success_unlock >>
           impl_tac
-          >- (conj_tac >- fs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_gas_obs] >>
+          >- (conj_tac >-
+                (simp[loweringStateRelDefsTheory.state_rel_gas_obs] >>
+                 qpat_assum `stmt_state_rel H1 _ func cenv' cx ee t`
+                   (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel)) >>
               `cx.sources = am.sources /\ cx.layouts = am.layouts /\ cx.txn = tx` by
                 simp[Abbr `cx`,initial_evaluation_context_def] >>
               asm_simp_tac bool_ss [] >>

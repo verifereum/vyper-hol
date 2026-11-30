@@ -3,6 +3,7 @@ Theory bodyFullSubscriptArrayMemoryFrame
 Ancestors
   exprSimSubscriptArrayFrame exprBopSimProps bodyPtrBopRepresentationFrame
   bodyPtrDefs loweringPosts vyperValue vyperState exprSimProps
+  exprSimHypsDefs[qualified] bodyFullSubscriptCapturedMemoryBytes stateRelProj
 
 Theorem captured_array_window_taint[local]:
   vv_at cenv cx ty sa sb t r (LocatedValue ty p) u /\
@@ -39,7 +40,7 @@ Theorem captured_memory_base_transport:
   (!l. p.ptr_operand <> Label l) /\
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
   t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
-  expr_sim_inv cenv cx env t /\ local_ptrs_reserved cenv sb /\
+  expr_sim_inv_mods mods cenv cx env t /\ local_ptrs_reserved cenv sb /\
   sb.cs_next_id <= sc.cs_next_id ==>
   vv_holds cenv cx (ArrayT et (Fixed n)) r
     (LocatedValue (ArrayT et (Fixed n)) p) t' v /\
@@ -50,53 +51,50 @@ Theorem captured_memory_base_transport:
   ptr_buf_ok cenv obj p.ptr_operand G v
 Proof
   strip_tac >>
-  `evaluate_type (get_tenv cx) et = SOME etv` by
-    (drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> simp[]) >>
-  `vv_holds cenv cx (ArrayT et (Fixed n)) r
-     (LocatedValue (ArrayT et (Fixed n)) p) t' v /\
-   vv_at cenv cx (ArrayT et (Fixed n)) sa sc t' r
-     (LocatedValue (ArrayT et (Fixed n)) p) v` by
-    (irule framed_array_base_transport >> simp[] >>
-     goal_assum (drule_at (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     qexists_tac `env` >> simp[]) >>
   `wb_frame cenv t t' sb u v` by
-    (drule exprSimWordArgsTheory.expr_post_frame >> simp[]) >>
-  qpat_x_assum `ptr_vv_ok _ _ _ _ t _ _ _` mp_tac >>
-  simp[bodyPtrDefsTheory.ptr_vv_ok_def] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `av` strip_assume_tac)) >>
+    (fs[expr_post_def, wb_frame_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `local_ptrs_rel func cenv t.scopes u` by
+    (fs[vv_post_def] >> drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> simp[]) >>
   `vv_at cenv cx (ArrayT et (Fixed n)) sa sb t r
-     (LocatedValue (ArrayT et (Fixed n)) p) u` by
-    fs[vv_post_def] >>
-  `val_wf (ArrayTV etv (Fixed n)) av /\ ?w. eval_operand p.ptr_operand u = SOME w` by
-    (qpat_assum `vv_at _ _ _ _ sb t _ _ u`
-       (mp_tac o CONJUNCT2 o REWRITE_RULE [vv_at_def]) >>
-     impl_tac >- simp[] >>
-     disch_then (qspecl_then [`av`, `ArrayTV etv (Fixed n)`] mp_tac) >>
-     simp[] >> metis_tac[]) >>
+     (LocatedValue (ArrayT et (Fixed n)) p) u` by fs[vv_post_def] >>
+  qpat_x_assum `ptr_vv_ok _ _ _ _ t _ _ _` mp_tac >>
+  simp[ptr_vv_ok_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `av` strip_assume_tac)) >>
+  `val_wf (ArrayTV etv (Fixed n)) av /\
+   ?w. eval_operand p.ptr_operand u = SOME w` by
+    (qpat_x_assum `vv_at _ _ _ _ sb t _ _ u` mp_tac >>
+     simp[vv_at_def] >> metis_tac[]) >>
   `eval_operand p.ptr_operand v = eval_operand p.ptr_operand u` by
-    (simp[] >> irule eval_operand_frame >> simp[] >> qexistsl_tac [`sb`, `u`] >>
-     fs[wb_frame_def]) >>
+    (simp[] >> irule eval_operand_frame >> simp[] >>
+     qexistsl_tac [`sb`, `u`] >> fs[wb_frame_def]) >>
   `read_result cx r t' = (INL av,t')` by
     (`FST (read_result cx r t') = FST (read_result cx r t)` by
        (irule exprSimSubscriptArraySourceTheory.read_result_nonstorage_frame >> simp[]) >>
      Cases_on `read_result cx r t'` >> gvs[] >>
      drule vyperStateTheory.read_result_state >> simp[]) >>
+  `mem_bytes_at (w2n w) (val_footprint (ArrayTV etv (Fixed n)) av) v.vs_memory =
+   mem_bytes_at (w2n w) (val_footprint (ArrayTV etv (Fixed n)) av) u.vs_memory` by
+    (irule vv_at_memory_bytes_same_scopes >>
+     goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
+     qexists_tac `t'` >> simp[]) >>
+  conj_tac
+  >- (`vv_holds cenv cx (ArrayT et (Fixed n)) r
+         (LocatedValue (ArrayT et (Fixed n)) p) t u` by fs[vv_post_def] >>
+      gvs[vv_holds_def, compileEnvTheory.is_word_type_def] >>
+      irule val_in_memory_footprint_agree >> simp[] >>
+      qexists_tac `u.vs_memory` >> simp[]) >>
+  conj_tac
+  >- (drule vv_at_located_frame >> disch_then irule >> simp[] >>
+      metis_tac[]) >>
   `(!x. p.ptr_operand = Var x ==> FLOOKUP G x = FLOOKUP G0 x) /\
    op_taint tn p.ptr_operand = op_taint tn0 p.ptr_operand` by
     (Cases_on `p.ptr_operand` >>
-     fs[bodyPtrDefsTheory.ghost_kept_at_def, ptrDisciplineTheory.op_taint_def] >>
-     metis_tac[]) >>
-  simp[bodyPtrDefsTheory.ptr_vv_ok_def] >> conj_tac
+     fs[ghost_kept_at_def, ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
+  simp[ptr_vv_ok_def] >> conj_tac
   >- (irule bop_ptr_mem_ok_frame >>
       goal_assum (drule_at (Pat `ptr_mem_ok _ _ _ _ _ _ _`)) >>
       qexists_tac `ArrayTV etv (Fixed n)` >> simp[] >>
-      rpt strip_tac
-      >- (irule vv_at_memory_bytes_frame >> simp[exprSimPropsTheory.dynarray_free_fixed] >>
-          goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >>
-          goal_assum (drule_at (Pat `wb_frame _ _ _ _ _ _`)) >>
-          qexists_tac `env` >> simp[]) >>
-      drule_all captured_array_window_taint >> simp[]) >>
+      rpt strip_tac >> drule_all captured_array_window_taint >> simp[]) >>
   qpat_x_assum `ptr_buf_ok _ _ _ G0 _` mp_tac >>
-  simp[bodyPtrDefsTheory.ptr_buf_ok_def] >> metis_tac[]
+  simp[ptr_buf_ok_def] >> metis_tac[]
 QED

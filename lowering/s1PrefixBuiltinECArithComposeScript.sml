@@ -22,6 +22,10 @@ Theorem ec_arith_builtin_vv_sim_prefix:
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules,
+              bodyInvCodePropsTheory.body_inv_main_code] >>
   `a = ArrayT (BaseT (UintT 256)) (Fixed 2) /\
    ?e1 e2. args = [e1;e2] /\
      expr_type e1 = ArrayT (BaseT (UintT 256)) (Fixed 2) /\
@@ -115,6 +119,8 @@ Resume ec_arith_builtin_vv_sim_prefix[first_operand]:
   qpat_x_assum `expr_sim_full _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`s1`,`shadow_sa`,`sh1`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
+  qpat_assum `cenv.ce_modules = _`
+    (fn modules => rewrite_tac[modules, GSYM gas_outcome_full_singleton_def]) >>
   simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)` by
@@ -239,7 +245,9 @@ Resume ec_arith_builtin_vv_sim_prefix[second_bind]:
   qpat_x_assum `expr_sim_full _ _ _ _ e2 _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`s1`,`s2`,`sh1`,`sh2`,`y`,`t`,`G1`,`tn1`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = _`
+    (fn modules => rewrite_tac[modules, GSYM gas_outcome_full_singleton_def]) >> strip_tac >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)` by
     (qpat_x_assum `expr_sim_prefix _ _ _ _ e2 _`

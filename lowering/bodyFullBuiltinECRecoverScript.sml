@@ -1,7 +1,7 @@
 (* ECRecover's joint value and stack judgments. *)
 Theory bodyFullBuiltinECRecover
 Ancestors
-  bodyFullShadowBodyInv
+  bodyFullShadowBodyInv bodyFullECRecoverSourceTyping gasOutcomeFullIntroMods
   bodyFullExprGeneric bodyFullPreds bodySimFull
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   bodyFullBuiltinPrecompileRecoveryArgs bodyFullBuiltinPrecompileRecoveryBuffers
@@ -21,25 +21,31 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperContext
   vyperCallOutcome vyperCallOutcomeProps
   vyperAST vyperTyping vyperValue vyperTypeSystem valueEncodingProps list finite_map
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 Libs
   monadsyntax
 
 Theorem ecrecover_expr_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a args es.
     (builtin_args_length_ok ECRecover (LENGTH args) ==>
-      body_exprs_full_ok cx args) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (Builtin a ECRecover args) es ==>
+      body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a ECRecover args) es ==>
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a ECRecover args) es
 Proof
   rpt gen_tac >> strip_tac >>
+  `well_typed_builtin_app a ECRecover (MAP expr_type args)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[well_typed_expr_def]) >>
   `a = BaseT AddressT /\ LENGTH args = 4 /\
    EVERY (\e. is_word_type (expr_type e)) args` by
-    metis_tac[ecrecover_pre_types] >>
-  `body_exprs_full_ok cx args` by
+    (drule ecrecover_typing >> simp[] >> strip_tac >>
+     gvs[LENGTH_EQ_NUM_compute,is_word_type_def]) >>
+  `body_exprs_full_ok_mods mods exps cx args` by
     fs[builtin_args_length_ok_def] >>
   rw[expr_sim_full_def] >>
   drule_all lower_value_ecrecover_args >>
@@ -79,24 +85,26 @@ Proof
   `fn_has_code sa sf func /\ fn_has_code sf sb func /\
    fn_has_code shadow_sa shadow_sf shadow_func` by
     metis_tac[fn_has_code_mid,cs_extends_refl] >>
-  `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  simp[] >>
   mp_tac (Q.SPECL [`args`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`tops`,
     `func`,`shadow_func`,`cenv`,`env`,`cx`,`ty`,`BaseT AddressT`,`args`,
     `[]`,`es`,`es`,`st0`,`sa`,`sf`,`shadow_sa`,`shadow_sf`,
     `[h;v;r;sig]`,`s0`,`G0`,`tn0`] ecrecover_args_suffix_full) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _
     (eval_exprs cx args) _ argsQ argsR` >>
   qpat_assum `LENGTH args = 4`
     (fn length => rewrite_tac [MATCH_MP eval_expr_ecrecover_read_action length]) >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> BETA_TAC >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >>
       rename1 `gas_marked_exec _ _ _ _ _ (INL vals) mid (OK t)` >>
-      irule gas_exempt_cert_bind_values >>
+      irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_values >>
       qexistsl_tac [`mid`,`t`,`vals`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_values >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_values >> simp[])
   >~ [`storage_trace_frame (eval_exprs _ _)`]
   >- simp[evaluate_storage_trace_frame]
   >- (qx_gen_tac `vs` >>
@@ -113,10 +121,15 @@ Proof
       simp[]) >>
   qexists_tac `(\H rr ee G tn t. argsQ H rr ee G tn t /\ ~t.vs_halted)` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      simp[] >> qexistsl_tac [`argsQ`,`argsR`] >>
       conj_tac >- simp[] >>
-      simp[Abbr `argsR`,wb_args_exit_def,expr_exit_def] >>
-      Cases_on `res` >> simp[exprSimDefsTheory.halt_exit_def]) >>
+      conj_tac
+      >- (qx_genl_tac [`H`,`raw`,`ee`,`gt`,`result`] >> Cases_on `raw` >>
+          simp[Abbr `argsR`,wb_args_exit_def,exprSimDefsTheory.halt_exit_def] >>
+          metis_tac[]) >>
+      qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [SYM eq]) >>
+      first_assum ACCEPT_TAC) >>
   BETA_TAC >> qx_genl_tac [`marks`,`rr`,`mid`,`G1`,`tn1`,`sarg`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
@@ -168,11 +181,12 @@ Proof
   rename1 `compile_alloc_buffer 32 sp = (ob,cm)` >>
   `wb_args_shape cenv (\e. ty) args` by
     (simp[wb_args_shape_def] >> rpt gen_tac >> strip_tac >>
-     `expr_body_pre cenv cx env e es` by
-       (drule expr_body_pre_builtin_arg >>
-        disch_then (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
+     `expr_body_pre_mods mods cenv cx env e es` by
+       (irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        qexistsl_tac [`BaseT AddressT`,`args`,`ECRecover`,`es`] >> simp[]) >>
      `is_word_type (expr_type e)` by fs[EVERY_MEM] >>
-     metis_tac[expr_body_pre_lower_value_word_shape]) >>
+     drule_all bodyFullWordNotSourceTheory.expr_body_pre_mods_lower_value_word_shape >> simp[]) >>
   drule_all lower_word_args_shape_ready >> strip_tac >>
   `EVERY (\x. op_taint tn1 x = {} /\ (!l. x <> Label l) /\
      (!q. x = Var q ==> not_fresh_at sf q)) [h;v;r;sig]` by
@@ -269,16 +283,9 @@ Proof
   `LIST_REL (\e v. ?tv.
      evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v)
      args vals` by
-    (irule stack_args_values_typed_body >>
-     qexistsl_tac [`cenv`,`env`,
-       `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ []`,
-       `mid with gas_obs := []`] >> simp[] >>
-     qx_genl_tac [`e`,`ee`] >> strip_tac >> conj_tac
-     >- (drule expr_body_pre_builtin_arg >>
-         disch_then (qspecl_then [`e`,`ee`] mp_tac) >> simp[]) >>
-     fs[EVERY_MEM]) >>
-  `well_typed_builtin_app (BaseT AddressT) ECRecover (MAP expr_type args)` by
-    fs[expr_body_pre_def,well_typed_expr_def] >>
+    (qpat_assum `!tail. eval_exprs cx args _ = _`
+       (qspec_then `[]` (assume_tac o REWRITE_RULE [APPEND_NIL])) >>
+     drule_all ecrecover_eval_args_typed_mods >> simp[]) >>
   `builtin_result cx mid.accounts (BaseT AddressT) ECRecover
       (MAP expr_type args) vals =
      INL (AddressV (case vfmExecution$ecrecover wh (w2n wv) (w2n wr) (w2n ws) of
@@ -566,7 +573,7 @@ Proof
               in ACCEPT_TAC (SIMP_RULE (srw_ss()) [APPEND] total) end))) >>
       (fn (asl,goal) => let
          val actualSource = List.nth (snd (strip_comb goal),4);
-         val th = gas_outcome_full_intro;
+         val th = gas_outcome_full_mods_intro;
          val sv = valOf (List.find (fn v => fst (dest_var v) = "source") (free_vars (concl th)));
          val typed = INST_TYPE (match_type (type_of sv) (type_of actualSource)) th;
          val sv = valOf (List.find (fn v => fst (dest_var v) = "source") (free_vars (concl typed)));
@@ -643,7 +650,10 @@ Proof
            ghost_inv_at _ _ _ _ _ _ Gbuf tnbuf sbuf /\ _`
            (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
              (strip_assume_tac o MATCH_MP th)) >> simp[] >>
-         rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+         rpt conj_tac
+         >- first_assum ACCEPT_TAC
+         >- first_assum ACCEPT_TAC
+         >> gvs[])) >>
       disch_then (qx_choose_then `scall` (qx_choose_then `Gc`
         (qx_choose_then `tnc` (fn suffix =>
           qpat_assum `precompile_input ECRecover vals = _`
@@ -1141,7 +1151,7 @@ Proof
           NONE => 0w | SOME addr => addr)` >>
       (fn (asl,goal) => let
          val actualSource = List.nth (snd (strip_comb goal),4);
-         val th = gas_outcome_full_intro;
+         val th = gas_outcome_full_mods_intro;
          val sv = valOf (List.find (fn v => fst (dest_var v) = "source")
            (free_vars (concl th)));
          val typed = INST_TYPE (match_type (type_of sv) (type_of actualSource)) th;
@@ -1298,7 +1308,7 @@ Proof
           in ACCEPT_TAC (SIMP_RULE (srw_ss()) [APPEND] total) end))) >>
   (fn (asl,goal) => let
      val actualSource = List.nth (snd (strip_comb goal),4);
-     val th = gas_outcome_full_intro;
+     val th = gas_outcome_full_mods_intro;
      val sv = valOf (List.find (fn v => fst (dest_var v) = "source") (free_vars (concl th)));
      val typed = INST_TYPE (match_type (type_of sv) (type_of actualSource)) th;
      val sv = valOf (List.find (fn v => fst (dest_var v) = "source") (free_vars (concl typed)));
@@ -1340,27 +1350,30 @@ QED
 Theorem ecrecover_builtin_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a args es.
     (builtin_args_length_ok ECRecover (LENGTH args) ==>
-      body_exprs_full_ok cx args) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (Builtin a ECRecover args) es ==>
+      body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a ECRecover args) es ==>
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a ECRecover args) es /\
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin a ECRecover args) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (Builtin a ECRecover args) es` by
-    (MATCH_MP_TAC (Q.SPECL [`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`tops`,
-       `func`,`shadow_func`,`cenv`,`env`,`cx`,`ty`,`a`,`args`,`es`]
-       ecrecover_expr_sim_full) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  drule ecrecover_pre_types >> strip_tac >>
+  conj_asm1_tac
+  >- (irule ecrecover_expr_sim_full >>
+      qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[]) >>
+  `well_typed_builtin_app a ECRecover (MAP expr_type args)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[well_typed_expr_def]) >>
+  `a = BaseT AddressT /\ LENGTH args = 4` by
+    (drule ecrecover_typing >> simp[]) >>
+  gvs[] >>
   irule expr_vv_sim_stack_full >>
   simp[vyperASTTheory.expr_type_def,is_word_type_def] >> conj_tac
-  >- (gen_tac >> Cases_on `compile_expr cenv ty (Builtin a ECRecover args) sa` >>
+  >- (gen_tac >> Cases_on `compile_expr cenv ty (Builtin (BaseT AddressT) ECRecover args) sa` >>
       drule_all compile_ecrecover_stack >> simp[] >> metis_tac[]) >>
   metis_tac[eval_expr_builtin_value]
 QED

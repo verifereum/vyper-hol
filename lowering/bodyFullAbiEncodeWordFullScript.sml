@@ -12,28 +12,40 @@ Ancestors
   gasOutcomeFullCompose gasShadowCompilePure gasShadowState exprLowering compileEnv vyperContext vyperState
   exprLoweringProps exprBopSimProps exprBopLowering abiBuiltinAllocation abiBuiltinEncodeWord
   emitHelper vyperAST list loweringPosts abiBuiltinEncodeSource exprSimProps fragExec
+  bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  bodyTypeBuiltinAbiMods exprBodyPreProps bodyCopyReadPhysicalTypeMods
+  bodyFullBopOperandEntry bodyFullWordNotSource abiEncodeEndpointMetadata
+  haltExitProj gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
 
 Theorem abi_encode_word_vv_full_from_packaging:
-  body_inv tops ctx ce cx /\
-  expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode F mid) ty [e]) es /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode F mid) ty [e]) es /\
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx (expr_type e) e es /\ is_word_type (expr_type e)
   ==> expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx cty (TypeBuiltin ann (AbiEncode F mid) ty [e]) es
 Proof
   strip_tac >> rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  `expr_body_pre ce cx env e es` by
-    (irule abi_encode_body_arg_pre >> goal_assum (drule_at Any) >> simp[]) >>
+  `expr_body_pre_mods mods ce cx env e es` by
+    (irule type_builtin_body_arg_pre_mods >>
+     conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
+     qexistsl_tac [`ann`,`[e]`,`es`,`AbiEncode F mid`,`ty`] >> simp[]) >>
+  `expr_sim_inv_mods mods ce cx env es` by metis_tac[expr_body_pre_mods_inv] >>
+  `well_typed_expr env e` by metis_tac[expr_body_pre_mods_well_typed] >>
   Cases_on `lower_value compile_expr ce (expr_type e) e sa` >>
   rename1 `lower_value _ _ _ e sa = (op,sm)` >>
+  `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
+    metis_tac[copy_lowered_fits_mods] >>
   `lowered_value_type ce e = expr_type e` by
-    metis_tac[expr_body_pre_lowered_fits, arg_type_fits_prim_word,
-              membership_element_word_boundary] >>
-  `abi_size_bound ce.ce_struct_fields (lowered_value_type ce e) = 32` by
+    metis_tac[arg_type_fits_prim_word, membership_element_word_boundary] >>
+  `abi_size_bound ce.ce_struct_fields (expr_type e) = 32` by
     metis_tac[abi_encode_word_size_bound] >>
   `reason_uniform_shape compile_expr ce (expr_type e) e` by
-    (irule compile_expr_reason_uniform >> qexists_tac `env` >>
-     fs[exprSimHypsDefsTheory.expr_body_pre_def, exprSimHypsDefsTheory.expr_sim_inv_def]) >>
+    (irule compile_expr_reason_uniform >> qexists_tac `env` >> simp[] >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     first_assum ACCEPT_TAC) >>
   `?loc. reason_result_shape (expr_type e) loc (FST (compile_expr ce (expr_type e) e sa))` by
     (qpat_assum `reason_uniform_shape _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE [reason_uniform_shape_def]) >>
@@ -64,6 +76,10 @@ Proof
     (match_mp_tac (Q.SPECL [`sa`,`sm`,`final`,`func`] fn_has_code_split) >>
      qpat_assum `ci_mono sm final` (strip_assume_tac o PURE_REWRITE_RULE [ci_mono_def]) >>
      asm_rewrite_tac[]) >>
+  suspend "shadow_child"
+QED
+
+Resume abi_encode_word_vv_full_from_packaging[shadow_child]:
   Cases_on `lower_value compile_expr (gas_shadow_env T ce) (expr_type e)
              (gas_shadow_expr e) shadow_sa` >>
   rename1 `lower_value _ _ _ (gas_shadow_expr e) shadow_sa = (shop,shadow_sm)` >>
@@ -86,7 +102,6 @@ Proof
     (qpat_assum `FST (compile_expr ce (expr_type e) e sa) = _` (fn th =>
        rewrite_tac[GSYM th]) >>
      first_assum ACCEPT_TAC) >>
-  `abi_size_bound ce.ce_struct_fields (expr_type e) = 32` by metis_tac[] >>
   `compile_expr (gas_shadow_env T ce) cty
       (gas_shadow_expr (TypeBuiltin ann (AbiEncode F mid) ty [e])) shadow_sa =
       as_ptr_val ann LocMemory (lower_abi_encode meth 32 encode shadow_sm)` by
@@ -115,36 +130,38 @@ Proof
        fn_has_code_split) >> asm_rewrite_tac[] >>
      disch_then (ACCEPT_TAC o cj 1)) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    metis_tac[expr_body_pre_gas_admissible] >>
+    metis_tac[expr_body_pre_mods_value_admissible] >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_full_def] >> disch_then drule_all >>
   simp[] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
+  suspend "bind_word"
+QED
+
+Resume abi_encode_word_vv_full_from_packaging[bind_word]:
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   simp[exprSimAbiEncodeNonwordCaseTheory.eval_expr_singleton_type_builtin_action,
        type_builtin_args_length_ok_def] >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
-  >~ [`storage_trace_frame (bind _ _)`]
-  >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
-      simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame,
-           vyperStorageTraceTheory.storage_trace_frame_read_result])
-  >- simp[vyperStorageTraceTheory.storage_trace_frame_def]
-  >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> drule gas_exempt_cert_bind_value >> simp[] >>
-      disch_then irule >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >>
-      first_assum ACCEPT_TAC) >>
-  qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
-  reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> first_assum (irule_at Any) >>
-      simp[Abbr `childR`, exprSimDefsTheory.halt_exit_def] >> rpt strip_tac >>
-      qpat_x_assum `expr_exit res r` mp_tac >>
-      Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_def] >>
-      Cases_on `r` >> Cases_on `y` >>
-      simp[exprSimDefsTheory.expr_exit_def] >> gvs[] >>
-      rename1 `Error err` >> Cases_on `err` >>
-      simp[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]) >>
-  suspend "word_continuation"
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> BETA_TAC >>
+  rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
+  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_bind,
+       cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame,
+       vyperStorageTraceTheory.storage_trace_frame_read_result]
+  >~ [`storage_trace_frame _`]
+  >- simp[vyperStorageTraceTheory.storage_trace_frame_def] >>
+  qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\
+    ~t.vs_halted /\ ee.gas_obs = []` >> conj_tac
+  >- suspend "word_continuation" >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[] >>
+  rpt gen_tac >> Cases_on `res` >> simp[Abbr `childR`] >>
+  POP_ASSUM_LIST (K all_tac) >>
+  metis_tac[stmtSimPropsTheory.expr_exit_INR_type, halt_exit_INR_type]
 QED
 
 Resume abi_encode_word_vv_full_from_packaging[word_continuation]:
@@ -171,10 +188,7 @@ Resume abi_encode_word_vv_full_from_packaging[word_continuation]:
     (rpt strip_tac >> simp[] >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
        (qspec_then `H` mp_tac) >> simp[]) >>
-  `expr_body_pre ce cx env e (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
-  drule_at (Pat `bind _ _ _ = _`)
-    (CONV_RULE (DEPTH_CONV ETA_CONV) abi_encode_operand_success_type) >>
-  disch_then (qspecl_then [`env`,`ce`] mp_tac) >> simp[] >>
+  drule_all expr_body_pre_mods_word_value >>
   disch_then (qx_choose_then `rt` strip_assume_tac) >>
   `?av. vyper_to_abi (get_tenv cx) (expr_type e) v = SOME av` by
     metis_tac[cj 1 vyper_to_abi_total] >>
@@ -213,6 +227,10 @@ Resume abi_encode_word_vv_full_from_packaging[word_continuation]:
    (!x. lo <> 0 /\ ce.ce_imm_alloca = SOME (Var x) ==> not_fresh_at sm x)` by
     metis_tac[compile_lower_value_var, not_fresh_at_mono, local_ptrs_reserved_imm_base] >>
   `allocas_from lo t /\ lo <= t.vs_alloca_next` by fs[ghost_inv_at_def] >>
+  suspend "word_pack"
+QED
+
+Resume abi_encode_word_vv_full_from_packaging[word_pack]:
   qunabbrev_tac `encode` >>
   drule_all abi_encode_word_pack_origin >>
   disch_then (qspecl_then [`d`,`gas_explicit_sites ctx shadow_ctx`,`PG`]
@@ -220,9 +238,28 @@ Resume abi_encode_word_vv_full_from_packaging[word_continuation]:
       (qx_choose_then `Gp` (qx_choose_then `tnp` strip_assume_tac)))) o
       BETA_RULE o PURE_REWRITE_RULE [LET_THM])) >>
   qunabbrev_tac `meth` >>
-  `evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME rt` by simp[] >>
-  drule_all abi_encode_nonword_result_bound >>
-  disch_then (qx_choose_then `N` strip_assume_tac) >>
+  `sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx)` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `vyper_abi_size_bound (get_tenv cx) (expr_type e) = 32` by
+    metis_tac[abi_encode_evaluated_metadata] >>
+  `env.type_defs = get_tenv cx` by
+    metis_tac[expr_sim_inv_mods_env,
+      vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  `?N. expr_type (TypeBuiltin ann (AbiEncode F mid) ty [e]) =
+          BaseT (BytesT (Dynamic N)) /\
+        ty = TupleT [expr_type e] /\
+        LENGTH (abi_encode_method_id_bytes mid ++ enc ct rv) <= N` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (TypeBuiltin _ _ _ _) _`
+       (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
+     simp[Once vyperTypeSystemTheory.well_typed_expr_def,
+          vyperTypeSystemTheory.type_builtin_result_ok_def,
+          vyperTypeSystemTheory.abi_encode_size_ok_def,
+          vyperTypeSystemTheory.abi_encode_method_id_size_def,
+          LENGTH_APPEND, arithmeticTheory.ADD_COMM] >>
+     strip_tac >> gvs[expr_type_def]) >>
+  rename1 `expr_type (TypeBuiltin ann (AbiEncode F mid) ty [e]) = BaseT (BytesT (Dynamic N))` >>
   `evaluate_type_builtin cx (AbiEncode F mid) ty [expr_type e] [v] =
     INL (BytesV (abi_encode_method_id_bytes mid ++ enc ct rv))` by
     (qpat_assum `enc ct rv = _` (fn th => simp[evaluate_type_builtin_def,
@@ -233,11 +270,9 @@ QED
 
 Resume abi_encode_word_vv_full_from_packaging[word_resources]:
   `well_typed_type_builtin_args (AbiEncode F mid) ty [expr_type e]` by
-    (qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann _ _ _) es` mp_tac >>
-     simp[NoAsms, exprSimHypsDefsTheory.expr_body_pre_def,
-       Once vyperTypeSystemTheory.well_typed_expr_def]) >>
-  `LENGTH (abi_encode_method_id_bytes mid ++ enc ct rv) <= N` by
-    (qunabbrev_tac `ct` >> first_assum ACCEPT_TAC) >>
+    (qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+       (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
+     simp[NoAsms, Once vyperTypeSystemTheory.well_typed_expr_def]) >>
   qabbrev_tac `k = case OPTION_MAP bytes_method_id_word mid of NONE => 0 | SOME _ => 4` >>
   qabbrev_tac `cap = 32 + 32 * word_size (32 + k)` >>
   `LENGTH (abi_encode_method_id_bytes mid) = k` by
@@ -290,7 +325,7 @@ Resume abi_encode_word_vv_full_from_packaging[word_resources]:
 QED
 
 Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
-  irule gas_outcome_full_pure >> simp[] >>
+  irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl [`Gp`,`ee`,`INL (Value (BytesV payload))`,`packed`,`tnp`] >>
   simp[] >> qx_gen_tac `H` >> strip_tac >>
   `stmt_state_rel H ctx func ce cx ee t /\
@@ -332,7 +367,7 @@ Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
   irule (REWRITE_RULE [expr_type_def] (Q.INST
     [`e` |-> `TypeBuiltin ann (AbiEncode F mid) (TupleT [expr_type e]) [e]`,
      `result` |-> `Value (BytesV payload)`] abi_encode_bytes_vv_post)) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  asm_rewrite_tac[] >> rpt conj_tac
   >~ [`read_result _ _ _ = _`]
   >- simp[read_result_def, return_def]
   >~ [`~expr_has_effect _ ==> pure_frame _ _ _ _ _ _`]
@@ -340,7 +375,7 @@ Resume abi_encode_word_vv_full_from_packaging[word_outcome]:
       qpat_assum `pure_frame ce func es sa s0 t ==> _` irule >>
       first_assum irule >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`N`,`sm.cs_next_id`,`p`,`cap`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  asm_rewrite_tac[] >> rpt conj_tac
   >- (qpat_assum `out = Var dst` (fn eq =>
        qpat_assum `eval_operand out packed = SOME _`
          (ACCEPT_TAC o REWRITE_RULE [eq]))) >>

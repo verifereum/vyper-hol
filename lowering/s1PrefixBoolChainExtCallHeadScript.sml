@@ -32,9 +32,12 @@ Theorem extcall_head_vv_prefix:
     cenv cx ty (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr) es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `acyclic_struct_metadata cenv.ce_struct_fields` by
-    (drule_then assume_tac body_inv_contract >>
-     drule_then ACCEPT_TAC contract_inv_acyclic_struct_metadata) >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac contract_inv_acyclic_struct_metadata >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule_then strip_assume_tac body_inv_main_code >>
+     drule_then assume_tac contract_inv_cenv_modules >> simp[]) >>
+  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
   pure_rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   ho_match_mp_tac (GEN_ALL extcall_request_prefix) >>
@@ -46,15 +49,17 @@ Proof
   qexists `\H res ee G tn t. T` >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac extcall_return_full >>
+      mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
       disch_then (fn th =>
-        mp_tac extcall_ready_return_outcome >>
+        mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_ready_return_outcome) >>
         (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
       disch_then (fn th =>
-        irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
-        irule_at Any (SPEC_ALL th)) >>
+        qpat_assum `cenv.ce_modules = _` (fn pin =>
+          irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+          irule_at Any (REWRITE_RULE [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def]
+            (SPEC_ALL th)))) >>
       `TAKE (LENGTH ats) (vs ++ kws) = vs /\ DROP (LENGTH ats) (vs ++ kws) = kws` by
         (qpat_assum `LENGTH vs = LENGTH ats` (SUBST1_TAC o SYM) >>
          simp[TAKE_LENGTH_APPEND,DROP_LENGTH_APPEND]) >>

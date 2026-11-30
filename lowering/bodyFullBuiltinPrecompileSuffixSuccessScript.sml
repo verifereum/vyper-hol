@@ -58,10 +58,11 @@ Theorem precompile_suffix_success_full_family:
       regions_disjoint (w2n wo) (w2n rn) b sz) /\
     (!aid b sz. aid < sf.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
       regions_disjoint (w2n wo) (w2n rn) b sz) /\
-    (cenv.ce_is_ctor ==> !name tv iv off.
-      FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+    (cenv.ce_is_ctor ==> !src_id name tv iv off.
+      (src_id = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src_id)) /\
+      FLOOKUP cenv.ce_module_vars (src_id,name) = SOME (ImmutableLoc off) /\
       FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-        | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,iv) ==>
+        | SOME imms => get_source_immutables src_id imms) name = SOME (tv,iv) ==>
       regions_disjoint (w2n wo) (w2n rn) off (type_memory_size tv))) ==>
   ?t G' tn'. t = (q with vs_inst_idx := s.vs_inst_idx + 3) /\
     G' = G2 /\ tn' = tn2 /\

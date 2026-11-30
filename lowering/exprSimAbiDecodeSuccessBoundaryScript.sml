@@ -108,9 +108,8 @@ Proof
     metis_tac[eval_expr_preserves_scopes_dom] >>
   `sa.cs_next_var <= start.cs_next_var /\ sa.cs_next_id <= start.cs_next_id` by
     (drule (cj 2 compile_expr_grows) >> simp[]) >>
-  `abi_decode_root_metadata ce (get_tenv cx)` by
-    (irule abi_decode_root_metadata_inv >> qexistsl_tac [`env`, `es`] >>
-     fs[expr_sim_pre_def]) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env es` by fs[expr_sim_pre_def, expr_sim_inv_split_def] >>
+  drule_then assume_tac abi_decode_root_metadata_inv >>
   `type_memory_bytes ce ty = type_memory_size tv` by
     (irule abi_decode_descended_memory_size >>
      qexistsl_tac [`get_tenv cx`, `get_tenv cx`] >> simp[]) >>

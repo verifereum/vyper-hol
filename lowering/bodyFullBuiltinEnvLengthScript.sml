@@ -1,7 +1,7 @@
 (* Joint finite-horizon simulation for Len and CalldataLen. *)
 Theory bodyFullBuiltinEnvLength
 Ancestors
-  bodyFullShadowBodyInv
+  bodyFullShadowBodyInv gasOutcomeInitialDomainMods[qualified]
   bodyFullBuiltinEnvLen
   bodyFullExprGeneric bodyFullPreds bodyFullGhostFrame gasOutcomeFullCompose
   bodySimFull exprSimHypsDefs vyperInterpreter vyperStorageTrace exprLoweringProps
@@ -14,6 +14,7 @@ Ancestors
   vyperTypeSystem vyperTypeBuiltins list finite_map emitHelper compileEnv
   fragExec venomInst venomState
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
 Theorem calldatalen_full_path:
   lower_value compile_expr cenv ty (Builtin (BaseT (UintT 256)) CalldataLen []) sa = (op,sb) /\
@@ -56,43 +57,45 @@ Theorem calldatalen_builtin_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
     bt = CalldataLen /\ builtin_args_length_ok bt (LENGTH args) /\
     (builtin_args_length_ok bt (LENGTH args) /\ bt <> Len ==>
-     body_exprs_full_ok cx args) /\
+     body_exprs_full_ok_mods mods exps cx args) /\
     (builtin_args_length_ok bt (LENGTH args) /\ bt = Len ==>
-     body_expr_full_ok cx (HD args)) /\
-    body_inv tops ctx cenv cx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (Builtin a bt args) es ==>
+     body_expr_full_ok_mods mods exps cx (HD args)) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
     expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
   `args = [] /\ a = BaseT (UintT 256)` by
-    gvs[expr_body_pre_def, expr_sim_pre_def, cj 9 well_typed_expr_def,
-        well_typed_builtin_app_def] >>
+    fs[cj 9 well_typed_expr_def, well_typed_builtin_app_def] >>
   gvs[] >>
   conj_asm1_tac
   >- (rw[expr_sim_full_def] >>
-      irule gas_outcome_full_initial_domain >>
+      irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
       simp[storage_trace_frame_bind, cj 5 evaluate_storage_trace_frame,
            storage_trace_frame_read_result] >>
       strip_tac >>
       `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
-        gvs[storage_trace_domain_def] >>
-      `allocas_from lo s0` by metis_tac[ghost_inv_at_def] >>
+        fs[storage_trace_domain_def] >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> _`
+        (drule_then strip_assume_tac) >>
+      `allocas_from lo s0` by fs[ghost_inv_at_def] >>
       `call_ctx_rel cx.txn s0.vs_call_ctx s0.vs_tx_ctx s0.vs_block_ctx` by
         metis_tac[stateRelProjTheory.stmt_state_rel_state_rel,
                   stateRelProjTheory.state_rel_call_ctx_rel] >>
       `!out. step_inst_base (mk_inst sa.cs_next_id CALLDATASIZE [] [out]) s0 =
          OK (update_var out (val_to_w256 (IntV &LENGTH cx.txn.calldata)) s0)` by
         (simp[step_inst_base_opcode_eqs, exec_read0_def, mk_inst_def] >>
-         fs[call_ctx_rel_def,
-            val_to_w256_def, integer_wordTheory.i2w_def] >> metis_tac[]) >>
+         fs[call_ctx_rel_def, val_to_w256_def, integer_wordTheory.i2w_def]) >>
       drule_all calldatalen_full_path >>
       disch_then (qspecl_then [`tn0`, `gas_explicit_sites ctx shadow_ctx`, `PG`, `G0`]
         strip_assume_tac) >>
-      irule gas_outcome_full_pure >> simp[] >>
+      irule gas_outcome_full_mods_pure >> simp[] >>
       qexistsl_tac [`G'`, `es`, `INL (IntV &LENGTH cx.txn.calldata)`, `t`, `tn'`] >>
       simp[calldata_source_all_tails] >>
       qx_gen_tac `H` >> strip_tac >>
@@ -120,7 +123,7 @@ Resume calldatalen_builtin_sim_full[word_post]:
   irule expr_post_word_intro >>
   simp[vyperASTTheory.expr_type_def, is_word_type_def, word_value_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  simp[pure_frame_def] >>
+  simp[pure_frame_def, wb_frame_gas_obs] >>
   conj_tac
   >- (gvs[storage_well_formed_on_def] >>
       rpt gen_tac >> Cases_on `b`
@@ -186,19 +189,22 @@ Theorem length_builtin_sim_full:
     (bt = Len \/ bt = CalldataLen) /\
     builtin_args_length_ok bt (LENGTH args) /\
     (builtin_args_length_ok bt (LENGTH args) /\ bt <> Len ==>
-     body_exprs_full_ok cx args) /\
+     body_exprs_full_ok_mods mods exps cx args) /\
     (builtin_args_length_ok bt (LENGTH args) /\ bt = Len ==>
-     body_expr_full_ok cx (HD args)) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (Builtin a bt args) es ==>
+     body_expr_full_ok_mods mods exps cx (HD args)) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin a bt args) es ==>
     expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es /\
     expr_vv_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx ty (Builtin a bt args) es
 Proof
-  rpt gen_tac >> strip_tac
-  >- (irule len_builtin_sim_full >> simp[] >> metis_tac[])
-  >> irule calldatalen_builtin_sim_full >> simp[] >> metis_tac[]
+  rpt gen_tac >> strip_tac >> gvs[]
+  >- (irule len_builtin_sim_full >> simp[] >>
+      qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[]) >>
+  irule calldatalen_builtin_sim_full >> simp[] >>
+  qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[]
 QED

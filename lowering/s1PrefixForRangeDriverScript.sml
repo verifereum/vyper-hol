@@ -8,6 +8,7 @@ Ancestors
   vyperInterpreter vyperAST gasOutcomeFull gasShadow gasCount gasEvents
   fragGasOriginPtr fragGasPathPtr vyperStorageFootprint venomState
   loweringStateRelDefs stmtSimForParts list
+  bodyFullPredsMods[qualified]
 Libs rangeForDriverLib[qualified] rangeRoundEntryLib[qualified]
 
 val _ = Parse.hide "body";
@@ -27,17 +28,27 @@ local
       val (ante, result) = dest_imp conditional
       val (pred, xs) = strip_comb result
       val prefix =
-        if same_const pred ``body_for_full_ok`` then ``body_for_prefix_ok``
-        else if same_const pred ``body_iterator_full_ok`` then ``body_iterator_prefix_ok``
+        if same_const pred ``body_for_full_ok_mods`` then ``body_for_prefix_ok``
+        else if same_const pred ``body_iterator_full_ok_mods`` then ``body_iterator_prefix_ok``
         else raise Fail "Expected a guarded Range IH"
-    in list_mk_forall (vars, mk_imp (ante, list_mk_comb (prefix, xs))) end
+    in list_mk_forall (vars, mk_imp (ante, list_mk_comb (prefix, List.drop (xs, 2)))) end
   val clauses = strip_conj pre
   val guards = List.take (List.drop (clauses, 4), 2)
   val invocation = rhs (concl (PURE_REWRITE_CONV [stmt_frag_prefix_def]
       (boolSyntax.list_mk_icomb (``stmt_frag_prefix``, actuals))))
+  (* The prefix tree is single-module: fix the module list to [(NONE,tops)]. *)
+  fun named name =
+    case List.filter (fn v => #1 (dest_var v) = name)
+           (free_vars (concl compile_for_range_frag_full) @ args) of
+      [v] => v
+    | _ => raise Fail ("Expected exactly one variable named " ^ name)
+  val (mods, exps, tops) = (named "mods", named "exps", named "tops")
+  val one_module = subst
+    [mods |-> ``[(NONE,^tops)] : ^(ty_antiq (type_of mods))``,
+     exps |-> ``[] : ^(ty_antiq (type_of exps))``]
 in
   val range_driver_prefix_statement = list_mk_forall (args,
-    mk_imp (list_mk_conj (clauses @ map prefix_guard guards), invocation))
+    one_module (mk_imp (list_mk_conj (clauses @ map prefix_guard guards), invocation)))
 end
 
 fun range_endpoint_prefix_tac child_ok source entry_args ready =
@@ -68,7 +79,7 @@ fun range_storage_frame_tac g =
           simp[NoAsms, evaluate_storage_trace_frame, storage_trace_frame_read_result,
               storage_trace_frame_lifts, storage_trace_frame_checks, storage_trace_frame_return] >> NO_TAC,
           irule storage_trace_frame_bind_all >> conj_tac >>
-            TRY gen_tac >> BETA_TAC >> range_storage_frame_tac,
+            rpt gen_tac >> BETA_TAC >> range_storage_frame_tac,
           irule storage_trace_frame_ignore_bind >> conj_tac >> range_storage_frame_tac]) g;
 
 fun range_prefix_bind_tac outcome prefix exceptional requests =
@@ -101,6 +112,28 @@ fun range_normal_post_tac source states =
     qpat_x_assum outcome kall_tac >> unabbrev_all_tac
   end;
 
+(* The prefix bind replay still consumes a single-file outcome. *)
+fun range_singleton_outcome_tac source =
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn modules =>
+    qpat_assum `cx_tops cx = tops` (fn tops =>
+      qpat_x_assum (`gas_outcome_full_mods _ cenv.ce_modules cx st0 (` @ source @ `) _ _ _`)
+        (assume_tac o PURE_REWRITE_RULE [GSYM tops] o
+         PURE_REWRITE_RULE [modules, GSYM gas_outcome_full_singleton_def])));
+
+fun range_endpoint_with_headroom_tac endpoint source code_args (s,G,tn) ready =
+  let
+    val reader = `bind (eval_expr cx ` @ endpoint @ `) (read_result cx)`
+    val states = `(` @ source @ `,` @ s @ `,` @ G @ `,` @ tn @ `)`
+    val outcome = `gas_outcome_full cfg tops' cx st0 (` @ reader @ `) ` @ states
+  in
+    rangeForDriverLib.range_endpoint_full_tac endpoint source (code_args @ [s,G,tn]) ready >>
+    range_singleton_outcome_tac reader >>
+    rangeForDriverLib.range_endpoint_headroom_tac
+      (outcome @ ` Q0 R0`)
+      (outcome @ ` (\H res ee G tn t. Q0 H res ee G tn t /\
+        (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z)) R0`)
+  end;
+
 val range_endpoint_requests_tac =
   irule requests_outcomes_frame_bind_all >>
   simp[evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result];
@@ -129,30 +162,88 @@ Theorem range_frag_prefix_from_cons:
   ^range_driver_prefix_statement
 Proof
   rpt gen_tac >>
-  (* The generated statement quantifies both the outer and invocation variables
-     on opposite sides of the outer implication. *)
   disch_then (fn th =>
     let val clauses = CONJUNCTS th in
       EVERY (map assume_tac clauses) >> mk_asm "frame_comp" (hd clauses)
     end) >>
   rpt gen_tac >> simp[NoAsms, stmt_frag_full_pre_def] >> strip_tac >>
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- (rangeForDriverLib.range_driver_static_tac range_full_outer_env range_full_static_pre >>
-      rangeForDriverLib.range_driver_layout_tac
-        (mp_tac range_full_round_with_entry >>
-         impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
-                      rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  >- (rangeForDriverLib.range_driver_static_tac range_full_outer_env
+        (BETA_RULE (Q.INST
+          [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) [(NONE,tops)]`]
+          range_full_static_pre)) >>
+      `cenv.ce_modules = [(NONE,tops)]` by
+        (qpat_assum `contract_inv _ _ ctx cenv cx`
+           (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)) >>
+      `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+        (drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_singleton_source_modules) >>
+      `cenv.ce_module = NONE` by
+        (qpat_assum `module_body_inv _ cenv.ce_module _ cenv cx`
+           (mp_tac o MATCH_MP bodyInvModulePropsTheory.module_body_inv_lookup) >>
+         Cases_on `cenv.ce_module` >> simp[]) >>
+      `body_inv tops ctx cenv cx` by
+        (drule_then (fn single => PURE_REWRITE_TAC [single])
+           bodyFullPredsModsTheory.body_inv_singleton >> simp[]) >>
+      `cx_tops cx = tops` by
+        (drule_then (ACCEPT_TAC o CONJUNCT2) bodyInvCodePropsTheory.body_inv_main_code) >>
+      `immutable_section_layout_mods [(NONE,tops)] cenv` by
+        (drule_then ACCEPT_TAC bodyInvSplitTheory.contract_inv_immutable_section_layout) >>
+      drule_all_then (fn single => qpat_assum `expr_sim_inv_mods _ cenv cx env es`
+          (assume_tac o PURE_REWRITE_RULE [single]))
+        bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >>
+      qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
+                    _ ==> gas_outcome_full_mods _ cenv.ce_modules _ _ (finally _ pop_scope) _ _ _`
+        (fn transport => qpat_assum `cenv.ce_modules = [(NONE,tops)]`
+          (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
+      (let val one = Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] in
+         rangeForDriverLib.range_driver_layout_tac
+           (mp_tac (one range_full_round_with_entry) >>
+            impl_tac >- (conj_tac >- ACCEPT_TAC (one range_full_body_entry) >>
+                         rpt conj_tac >> first_assum ACCEPT_TAC))
+       end) >>
       range_driver_prefix_cons_tac >>
       rangeForDriverLib.range_driver_cases_tac (suspend "literal") (suspend "computed")) >>
   irule gas_prefix_full_invalid_trace_domain >>
   asm_rewrite_tac [] >> simp[evaluate_storage_trace_frame]
 QED
 
+(* Endpoint tactics do not need the large, fixed-layout round rules. *)
+fun without_range_rounds tac =
+  asm_x "round_cons" (fn cons => asm_x "round_prefix" (fn prefix =>
+    tac >> mk_asm "round_prefix" prefix >> mk_asm "round_cons" cons));
+
 Resume range_frag_prefix_from_cons[computed]:
   rangeForDriverLib.range_checked_shadow_edges_tac >>
   rangeForDriverLib.range_checked_code_tac >>
-  rangeForDriverLib.range_checked_source_tac >>
-  rangeForDriverLib.range_first_endpoint_tac >> range_first_prefix_tac >>
+  (let fun abi e = qpat_assum
+       (`!target. supported_expr_exists (expr_abi_decode_target_root target) ` @ e @ ` ==> EXISTS _ _`)
+       (assume_tac o SIMP_RULE std_ss [listTheory.EXISTS_DEF,combinTheory.o_THM,pairTheory.SND])
+   in abi `e1` >> abi `e2` end) >>
+  without_range_rounds rangeForDriverLib.range_checked_source_tac >>
+  `shadow_body_inv tops ctx shadow_ctx` by
+    simp[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _`
+    (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`] mp_tac) >>
+  impl_tac >- simp[lift_option_type_def, return_def] >>
+  disch_then (mp_then Any strip_assume_tac
+    bodyFullRangeProjectionTheory.body_iterator_full_ok_range) >>
+  drule_then (fn single =>
+    qpat_assum `body_expr_full_ok_mods _ _ cx e1` (assume_tac o PURE_REWRITE_RULE [single]) >>
+    qpat_assum `(?s tv t s1 v t1. eval_expr cx e1 s = _ /\ _) ==> body_expr_full_ok_mods _ _ cx e2`
+      (assume_tac o PURE_REWRITE_RULE [single]))
+    bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+  `expr_body_pre cenv cx env e1 es` by
+    (qpat_assum `!ee. _ ==> expr_body_pre _ _ _ e1 ee`
+       (qspec_then `es` mp_tac) >> simp[]) >>
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
+       qpat_assum `MEM func ctx.ctx_functions`
+         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv))) >>
+  range_endpoint_with_headroom_tac `e1` `es`
+    [`sa`,`s1`,`shadow_sa`,`shadow_s1`,`op1`] (`s0`,`G0`,`tn0`)
+    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+         irule exprSimSourceTheory.expr_body_pre_gas_admissible >> goal_assum (drule_at Any)]) >>
+  range_first_prefix_tac >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `sa`]
        bodyFullSharedTheory.gas_outcome_full_return_buf_allocas) >>
@@ -176,7 +267,9 @@ Resume range_frag_prefix_from_cons[second]:
     (rangeForDriverLib.range_second_guard_tac
       `(?s tv t s1 v t1. eval_expr cx e1 s = _ /\ _) ==> body_expr_prefix_ok cx e2`) >>
   rangeForDriverLib.range_second_pre_tac >>
-  rangeForDriverLib.range_second_endpoint_tac rangeForDriverLib.range_second_entry_tac >>
+  range_endpoint_with_headroom_tac `e2` `mid1`
+    [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`] (`t1`,`G1`,`tn1`)
+    rangeForDriverLib.range_second_entry_tac >>
   range_endpoint_prefix_tac `body_expr_prefix_ok cx e2` `mid1`
     [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`]
     rangeForDriverLib.range_second_entry_tac >>
@@ -189,9 +282,9 @@ Resume range_frag_prefix_from_cons[second]:
     (first_assum ACCEPT_TAC) range_endpoint_exit_tac range_endpoint_requests_tac >>
   map_every qx_gen_tac [`marks2`,`v2`,`mid2`,`G2`,`tn2`,`t2`] >> strip_tac >>
   range_split_midpoint_tac >>
-  rangeForDriverLib.range_checked_read_tac >>
+  without_range_rounds rangeForDriverLib.range_checked_read_tac >>
   rangeForDriverLib.range_checked_frame_tac >>
-  rangeForDriverLib.range_checked_operands_tac >>
+  without_range_rounds rangeForDriverLib.range_checked_operands_tac >>
   rangeForDriverLib.range_fresh_scope_tac `mid2` >>
   rpt (qpat_x_assum `gas_outcome_full _ _ _ _ (bind (eval_expr _ _) _) _ _ _` kall_tac) >>
   rpt (qpat_x_assum `gas_prefix_full _ _ _ (bind (eval_expr _ _) _) _` kall_tac) >>
@@ -248,7 +341,8 @@ fun range_specialize_init_tac entry =
     ([`DF`,`lo`,`gas_explicit_sites ctx shadow_ctx`,`d`,`ctx`,`func`,`PG`,
       `cx_tops cx`,`cx`,`st0`,`RetQ`,`cenv`,`env`,`es`,`sa`,`s0`,`G0`,`tn0`] @
       entry @ [`st`,`sb0`,`entry_lbl`,`cond_lbl`,`p`,`cv`,`ev`,
-               `n`,`typ`,`tyv`,`n1`,`n2`,`sz`,`id`]) mp_tac range_full_init >>
+               `n`,`typ`,`tyv`,`n1`,`n2`,`sz`,`id`]) mp_tac
+    (Q.INST [`mods` |-> `[(NONE,tops)]`] range_full_init) >>
   simp[NoAsms, LET_THM];
 
 val range_abbrev_init_tac =
@@ -277,7 +371,7 @@ Resume range_frag_prefix_from_cons[literal_apply]:
         qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC,
         decide_tac]) >>
   disch_then (qx_choose_then `w` assume_tac) >>
-  range_abbrev_init_tac >>
+  range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
   `eval_iterator cx (Range e1 e2) =
      return (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))` by
     (qpat_assum `e1 = Literal a1 (IntL n1)` SUBST1_TAC >>
@@ -313,22 +407,24 @@ fun range_prefix_init_tac source =
       (simp[NoAsms, Abbr `init`, storage_trace_frame_def, get_range_limits_def,
          lift_sum_def, bind_def, ignore_bind_def, check_def, assert_def, raise_def, return_def] >>
        rpt (COND_CASES_TAC >> simp[NoAsms, raise_def, return_def])) >>
-    qpat_assum (`gas_outcome_full _ _ _ _ init (` @ source @ `,_,_,_) _ _`)
-      (mp_then Any irule gas_prefix_full_bind_replay) >> BETA_TAC >>
-    reverse (rpt conj_tac)
-    >- (irule gas_prefix_full_no_outcome >> rpt conj_tac >>
-       TRY (first_assum ACCEPT_TAC) >>
-       map_every qx_gen_tac [`gobs`,`res`,`ee`] >> strip_tac >>
-       sg (`ee = ` @ source @ ` with gas_obs := gobs`) >-
-         (qpat_assum run (qspec_then (source @ ` with gas_obs := gobs`) mp_tac) >>
-          qpat_assum `init _ = (res,ee)` (fn eq => simp[NoAsms, eq])) >>
-       pop_assum SUBST1_TAC >> simp[NoAsms])
-    >- first_assum ACCEPT_TAC
-    >- (qpat_assum run (fn eq => simp[NoAsms, eq, requests_outcomes_frame_def,
-         vyperCallOutcomeFrameTheory.state_rel_frame_def]))
-    >- (POP_ASSUM_LIST (K ALL_TAC) >> metis_tac [quantHeuristicsTheory.ISR_exists])
-    >- simp[NoAsms, evaluate_storage_trace_frame] >>
-    SIMP_TAC std_ss [sumTheory.INL_11]
+    irule gas_prefix_full_bind_replay >>
+    conj_tac >- simp[NoAsms, evaluate_storage_trace_frame] >>
+    conj_tac >-
+      (qpat_assum run (fn eq => simp[NoAsms, eq, requests_outcomes_frame_def,
+         vyperCallOutcomeFrameTheory.state_rel_frame_def])) >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >-
+      (irule gas_prefix_full_no_outcome >> conj_tac >-
+         (map_every qx_gen_tac [`gobs`,`res`,`ee`] >> disch_tac >>
+          sg (`ee = ` @ source @ ` with gas_obs := gobs`) >-
+            (qpat_assum run (qspec_then (source @ ` with gas_obs := gobs`) mp_tac) >>
+             qpat_assum `init _ = (res,ee)` (fn eq => simp[NoAsms, eq])) >>
+          pop_assum SUBST1_TAC >> simp[NoAsms]) >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    asm "init_buffer" (irule_at Any) >> BETA_TAC >>
+    reverse conj_tac
+    >- (POP_ASSUM_LIST (K ALL_TAC) >> metis_tac [quantHeuristicsTheory.ISR_exists]) >>
+    SIMP_TAC std_ss [sumTheory.INL_11, UNWIND_THM2]
   end;
 
 fun range_init_replay_tac source =
@@ -379,6 +475,7 @@ Resume range_frag_prefix_from_cons[literal_init]:
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `sa`]
        bodyFullSharedTheory.gas_outcome_full_return_buf_allocas) >>
+  pop_assum (mk_asm "init_buffer") >>
   range_prefix_init_tac `es` >> range_init_replay_tac `es` >>
   `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s0` by
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> stmt_state_rel _ _ _ _ _ es s0 /\ _`
@@ -391,6 +488,10 @@ Resume range_frag_prefix_from_cons[literal_init]:
 QED
 
 Resume range_frag_prefix_from_cons[checked_init]:
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env mid2` by
+    (qpat_assum `expr_sim_inv cenv cx env mid2`
+       (mp_tac o PURE_ONCE_REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
+     qpat_assum `cx_tops cx = tops` (fn th => simp[NoAsms, th])) >>
   `local_ptrs_reserved cenv st` by
     (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >> qexists_tac `sa` >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -435,7 +536,7 @@ Resume range_frag_prefix_from_cons[checked_apply]:
                DISJ_IMP_THM,FORALL_AND_THM]) >>
       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>
   disch_then (qx_choose_then `w` assume_tac) >>
-  range_abbrev_init_tac >>
+  range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
   `bind (lift_sum (get_range_limits v1 v2))
      (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
        (eval_for cx tyv id body (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
@@ -446,6 +547,7 @@ Resume range_frag_prefix_from_cons[checked_apply]:
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `st`]
        bodyFullSharedTheory.gas_outcome_full_return_buf_allocas_from) >>
+  pop_assum (mk_asm "init_buffer") >>
   range_prefix_init_tac `mid2` >> range_init_replay_tac `mid2` >>
   asm "computed_eval" (fn eq =>
     qpat_assum `gas_admissible (eval_stmt cx (For _ _ _ _ _)) _ es`
@@ -473,8 +575,8 @@ QED
 
 val range_round_guards_tac =
   rangeForDriverLib.range_join_rounds_source_tac
-    `body_for_full_ok cx tyv id body rs`
-    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok _ _ _ _ _` >>
+    `body_for_full_ok_mods [(NONE,tops)] [] cx tyv id body rs`
+    `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _` >>
   rangeForDriverLib.range_join_rounds_source_tac
     `body_for_prefix_ok cx tyv id body rs`
     `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_prefix_ok _ _ _ _ _`;
@@ -493,7 +595,12 @@ val range_round_cons_tac =
       >- (simp[NoAsms,Abbr `Inv`,Abbr `Done`,Abbr `R`,FUN_EQ_THM] >>
           POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
           metis_tac[haltExitProjTheory.halt_exit_INR_type]) >>
-      disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (fn round =>
+        qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn modules =>
+          qpat_assum `cx_tops cx = tops` (fn tops =>
+            irule (PURE_REWRITE_RULE [GSYM tops]
+              (PURE_REWRITE_RULE [modules, GSYM gas_outcome_full_singleton_def] round))))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   asm "round_prefix"
     (qspecl_then [`st0`,`es`,`s0`,`G0`,`tn0`,`n1`,`n2`,`Num (n2-n1)`,`w`,`Inv`] mp_tac) >>
   impl_tac
@@ -547,18 +654,22 @@ val range_round_entry_tac =
       (fn th => simp[NoAsms,th,venomInstTheory.mk_inst_def])) >>
   qpat_assum `p = STRING _ _` SUBST1_TAC >>
   qpat_assum `ainst.inst_id = st.cs_next_id` SUBST1_TAC >>
-  rpt conj_tac >> first_assum ACCEPT_TAC;
+  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    qpat_assum `cx_tops cx = tops` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC];
 
-val range_round_join_tac =
-  range_round_guards_tac >> rangeForDriverLib.range_join_rounds_invariants_tac >>
-  range_round_apply_tac >> range_round_entry_tac;
+val range_round_invariants_tac =
+  rangeForDriverLib.range_join_rounds_invariants_with_tac
+    `body_const_cells_agree [(NONE,tops)] cx env ee /\
+     expr_sim_inv_mods [(NONE,tops)] cenv cx env ee`;
 
 Resume range_frag_prefix_from_cons[literal_rounds]:
-  range_round_join_tac
+  range_round_guards_tac >> range_round_invariants_tac >>
+  range_round_apply_tac >> range_round_entry_tac
 QED
 
 Resume range_frag_prefix_from_cons[computed_rounds]:
-  range_round_join_tac
+  range_round_guards_tac >> range_round_invariants_tac >>
+  range_round_apply_tac >> range_round_entry_tac
 QED
 
 Finalise range_frag_prefix_from_cons

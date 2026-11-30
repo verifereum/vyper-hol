@@ -2,7 +2,7 @@
 Theory groupedCanonicalCallRoute
 Ancestors
   groupedCanonicalLegacySelection groupedCanonicalLegacyInputs
-  groupedCanonicalBoundRegistration groupedLegacyCheckedRoute
+  groupedCanonicalBoundRegistration groupedLegacyCheckedRoute groupedLegacyCheckedRouteModules
   e2eDefs entryStateRel runtimeEntryEndpoint sourceUnitExecution
   compileVyper venomState vyperInterpreter vyperCall gasSummary words list
 
@@ -48,7 +48,8 @@ Proof
      qpat_x_assum `_ = set_external_package_target _ _` (assume_tac o SYM) >>
      drule_all grouped_canonical_legacy_inputs >>
      disch_then (qx_choosel_then [`envb`,`tvs`] (map_every assume_tac o CONJUNCTS)) >>
-     qexistsl_tac [`envb`,`tvs`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`envb`,`tvs`] >>
+     asm_rewrite_tac[] >>
      qpat_assum `_ = 4 + SUM _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   `(?es. runtime_body_endpoint tops rpolicy unit am tx vs es mut F args [] ret
        (subst_consts_stmts (module_consts_env tops []) fbody)) \/
@@ -66,10 +67,11 @@ Proof
     (strip_tac
      >- (disj1_tac >> qexists_tac `es` >> first_assum ACCEPT_TAC) >>
      disj2_tac >> qexists_tac `marks` >> asm_rewrite_tac[]) >>
-  irule grouped_legacy_checked_route >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qexists_tac `envb` >> first_assum ACCEPT_TAC)
-  >- (qexists_tac `tvs` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  irule grouped_legacy_checked_route_with_modules >>
+  asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- (qexists_tac `envb` >> REFL_TAC)
+  >- (qexists_tac `tvs` >> asm_rewrite_tac[] >>
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       `calldata_encodes (type_env tops) tx.function_name (MAP SND args)
         tx.args u.vs_call_ctx.cc_calldata` by simp[] >>
@@ -77,5 +79,5 @@ Proof
         (REWRITE_RULE [] (Q.INST [`cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`]
           (SPEC_ALL grouped_canonical_bound_registration)))) >>
   qexistsl_tac [`lbl`,`pkg`,`post`,`pre`,`z`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  simp[]
 QED

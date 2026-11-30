@@ -2,7 +2,9 @@
 Theory s1PrefixRawRevertValue
 Ancestors
   bodyFullExprsListFacts bodyFullSimProjection
-  s1PrefixPreds bodyFullRawRevertValue s1PrefixDefs s1PrefixCompose s1PrefixFrame s1PrefixProps bodyFullRawRevertInterfaces bodyFullPreds bodySimFull exprSimHypsDefs exprSimSource exprLowering gasOutcomeFullCompose gasShadowCompileStmtHelpers exprSimProps exprSimDefs exprLoweringProps loweringPosts bodyPtrDefs exprSimMemDefs gasExemptCert gasShadow gasShadowState vyperSystemControl vyperStorageFootprint vyperAST vyperInterpreter vyperState compileEnv
+  s1PrefixPreds bodyFullRawRevertValue s1PrefixDefs s1PrefixCompose s1PrefixFrame s1PrefixProps bodyFullRawRevertInterfaces bodyFullPreds bodySimFull exprSimHypsDefs exprSimSource exprLowering gasOutcomeFullCompose gasShadowCompileStmtHelpers exprSimProps exprSimDefs exprLoweringProps loweringPosts bodyPtrDefs exprSimMemDefs gasExemptCert gasShadow gasShadowState vyperSystemControl vyperStorageFootprint vyperAST vyperInterpreter vyperState compileEnv bodySim bodyInvCodeProps exprBodyPreProps gasOutcomeFull supportedExprTraverse vyperTypeCallGraph
+Libs
+  pairLib
 
 Theorem raw_revert_value_prefix_from_tail:
   (!(H : (bool # 256 word # type_value) list # num list) ctx func cenv cx e es (sa:compile_state) (sm:compile_state)
@@ -35,10 +37,19 @@ Theorem raw_revert_value_prefix_from_tail:
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx ty (Call ann RawRevert args dflt) es
 Proof
-  disch_then (mk_asm "tail_contract") >> rpt gen_tac >> strip_tac >>
+  disch_tac >> rpt gen_tac >> strip_tac >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
   drule raw_revert_source_pre >> strip_tac >> gvs[] >>
+  `cx_tops cx = tops` by (drule body_inv_main_code >> simp[]) >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule body_inv_contract >> disch_then (irule o MATCH_MP contract_inv_cenv_modules)) >>
   `expr_body_pre cenv cx env e es` by
-    (first_x_assum irule >> gvs[expr_body_pre_def]) >>
+    (qpat_assum `expr_body_pre cenv cx env (Call _ RawRevert _ _) es`
+       (mp_tac o REWRITE_RULE [expr_body_pre_split_def]) >>
+     simp[expr_body_pre_split_def, int_calls_expr_def,
+          supported_expr_exists_def, supported_exprs_exists_every] >>
+     strip_tac >> rpt conj_tac >- metis_tac[expr_sim_inv_split_def] >>
+     metis_tac[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (gvs[body_exprs_full_ok_cons, body_exprs_full_ok_nil] >>
@@ -80,28 +91,18 @@ Proof
   rewrite_tac[expr_sim_full_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `data`,
     `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >>
-     (first_assum ACCEPT_TAC ORELSE
-      (qpat_assum `lower_value compile_expr cenv (expr_type e) e sa = _`
-         ACCEPT_TAC ORELSE
-       qpat_assum `lower_value compile_expr _
-           (expr_type e) (gas_shadow_expr e) shadow_sa = (_,ssm)` ACCEPT_TAC)))) >>
-  strip_tac >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ e _` mp_tac >>
   rewrite_tac[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ssm`, `data`,
     `s0`, `G0`, `tn0`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  strip_tac >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-    (fn th => assume_tac th) >>
-  qpat_assum `gas_prefix_full _ _ _ _ _`
-    (fn th => assume_tac th) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_assum `eval_expr cx (Call _ RawRevert _ _) = _`
     (fn th => once_rewrite_tac[th]) >>
   once_rewrite_tac[bind_assoc] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+     tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted)
      (\H res ee gt r. ISR res)` by
     (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`

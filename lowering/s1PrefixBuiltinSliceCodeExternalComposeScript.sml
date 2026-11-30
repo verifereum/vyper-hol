@@ -130,6 +130,10 @@ Proof
   qpat_assum `code_slice_source _ _ = SOME _`
     (strip_assume_tac o REWRITE_RULE [code_slice_source_SOME]) >>
   gvs[] >> fs[vyperContextTheory.builtin_args_length_ok_def] >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule_then (assume_tac o cj 2) bodyInvCodePropsTheory.body_inv_main_code >>
+     drule_then (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)
+       bodySimTheory.body_inv_contract >> simp[]) >>
   drule expr_body_pre_static_facts >> strip_tac >>
   `body_expr_full_ok cx start` by fs[Once body_exprs_full_ok_cons] >>
   `body_expr_prefix_ok cx start` by fs[body_exprs_prefix_ok_def] >>
@@ -206,7 +210,10 @@ Resume slice_builtin_external_vv_prefix_from_tail[start]:
      simp[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `expr_sim_full _ _ _ _ start _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`sh_sm`,`sh_start_op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    disch_then (assume_tac o REWRITE_RULE
+      [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ startQ startR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx start) (read_result cx)) (es,s0,G0,tn0)
@@ -325,7 +332,10 @@ Resume slice_builtin_external_vv_prefix_from_tail[length_bind]:
      simp[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `expr_sim_full _ _ _ _ len _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`sh_sm`,`sh_sn`,`len_op`,`t`,`G1`,`tn1`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    disch_then (assume_tac o REWRITE_RULE
+      [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ lenQ lenR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx len) (read_result cx)) (mid,t,G1,tn1)
@@ -437,7 +447,10 @@ Resume slice_builtin_external_vv_prefix_from_tail[address_bind]:
      simp[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `expr_sim_full _ _ _ _ addr _` (mp_tac o REWRITE_RULE[bodySimFullTheory.expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sn`,`sp`,`sh_sn`,`sh_sp`,`addr_op`,`u`,`G2`,`tn2`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    disch_then (assume_tac o REWRITE_RULE
+      [pin, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx addr) (read_result cx)) (mid2,u,G2,tn2)
      (\H r ee G tn z. ~z.vs_halted) (\H res ee gt r. ISR res)` by

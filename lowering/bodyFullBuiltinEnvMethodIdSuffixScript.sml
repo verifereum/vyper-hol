@@ -13,11 +13,13 @@ Ancestors
   vyperValue vyperAST vyperInterpreter vyperState vyperTyping vyperContext
   vyperStorageTrace vyperStorageFootprint vyperTypeSystem exprSimHypsDefs exprSimHyps
   venomState vfmConstants finite_map list words arithmetic
+  bodyInvSplit[qualified]
 
 Theorem method_id_runtime_full_suffix:
  !DF lo d explicit ctx func PG tops cenv cx env ann e es sa sm sb s0 st0 mid v x s G0 tn0 G tn fixed op.
-    body_inv tops ctx cenv cx /\
-    expr_body_pre cenv cx env (Builtin ann MethodId [e]) es /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann MethodId [e]) es /\
     ann = BaseT (BytesT (if fixed then Fixed 4 else Dynamic 4)) /\
     lower_value compile_expr cenv (expr_type e) e sa = (x,sm) /\
     compile_method_id_runtime (expr_type e) x fixed sm = (op,sb) /\
@@ -56,19 +58,22 @@ Theorem method_id_runtime_full_suffix:
         (~fixed ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G' z) /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
 Proof
-  rpt gen_tac >> strip_tac >> simp[LET_THM] >>
-  `expr_body_pre cenv cx env e es` by
-    (irule expr_body_pre_builtin_arg >>
-     first_assum (irule_at (Pat `expr_body_pre _ _ _ _ _`)) >>
-     gvs[expr_body_pre_def]) >>
+  rpt gen_tac >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (irule bodyLiteralWordOperandPreTheory.expr_body_pre_mods_builtin_arg >>
+     conj_tac >- metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv] >>
+     qexistsl_tac [`ann`,`[e]`,`MethodId`,`es`] >> simp[]) >>
   `is_bytes_or_string_type (expr_type e)` by
-    (mp_tac (Q.INST [`b` |-> `MethodId`, `ty` |-> `ann`,
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ _ _) _`
+       (assume_tac o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
+     mp_tac (Q.INST [`b` |-> `MethodId`, `ty` |-> `ann`,
        `ts` |-> `[expr_type e]`] hash_builtin_types) >>
-     gvs[expr_body_pre_def, cj 9 well_typed_expr_def] >> metis_tac[]) >>
+     fs[cj 9 well_typed_expr_def]) >>
   `?bty. expr_type e = BaseT bty` by
     (Cases_on `expr_type e` >> gvs[is_bytes_or_string_type_def]) >>
   `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV bty)` by
-    (drule expr_body_pre_type_evaluates >>
+    (qpat_assum `expr_body_pre_mods mods cenv cx env e es`
+       (assume_tac o MATCH_MP bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates) >>
      Cases_on `bty` >> gvs[is_bytes_or_string_type_def,
        vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
      rename1 `expr_type e = BaseT (BytesT bd)` >>
@@ -79,14 +84,16 @@ Proof
        (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
      simp[]) >>
   `value_has_type (BaseTV bty) v` by
-    (mp_tac (Q.INST [`es` |-> `es with gas_obs := xs`, `es'` |-> `mid`,
-       `res` |-> `INL v`, `bt` |-> `bty`]
-       (CONV_RULE (DEPTH_CONV ETA_CONV) expr_body_pre_base_result)) >>
-     simp[]) >>
+    (`expr_body_pre_mods mods cenv cx env e (es with gas_obs := xs)` by
+       fs[expr_body_pre_mods_def] >>
+     drule_all_then strip_assume_tac
+       (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+     drule_then strip_assume_tac exprBodyPreTypingPropsTheory.expr_body_pre_mods_runtime_typing >>
+     drule_then assume_tac vyperTypeExtCallCoreTheory.runtime_consistent_get_tenv >>
+     fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> gvs[]) >>
   `MAP FDOM es.scopes = MAP FDOM mid.scopes` by
     (qpat_assum `bind _ _ (es with gas_obs := xs) = (INL v,mid)` mp_tac >>
-     drule (CONV_RULE (DEPTH_CONV ETA_CONV)
-       forced_eval_expr_preserves_scopes_dom) >> simp[]) >>
+     drule (REWRITE_RULE [ETA_AX] forced_eval_expr_preserves_scopes_dom) >> simp[]) >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
@@ -161,7 +168,7 @@ Resume method_id_runtime_full_suffix[cut]:
      disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
      qexistsl [`u`, `Gh`, `tnh`, `bs`] >> simp[] >>
      conj_tac >- (rpt strip_tac >> Cases_on `entry` >> metis_tac[]) >>
-         metis_tac[]) >>
+     metis_tac[]) >>
   suspend "frames"
 QED
 
@@ -257,7 +264,7 @@ Resume method_id_runtime_full_suffix[hash_ghost]:
              `FLOOKUP s.vs_allocas aid = SOME (off,sz)` by
                (qpat_assum `expr_post (storage_trace_horizon _) _ _ _ _ _ _ _ _ _ _ _ _ _`
                   mp_tac >> simp[NoAsms,expr_post_def] >> metis_tac[]) >>
-             `aid < sm.cs_next_id` by decide_tac >> simp[] >> (metis_tac[NoAsms, expr_post_def]))) >>
+             `aid < sm.cs_next_id` by decide_tac >> simp[] >> metis_tac[NoAsms, expr_post_def])) >>
          qpat_x_assum `~!n b sz'. local_region cenv mid.scopes s n b sz' ==> _`
            (strip_assume_tac o SIMP_RULE (srw_ss()) [NOT_FORALL_THM,NOT_IMP]) >>
          `off = b /\ sz = sz'` by metis_tac[] >> gvs[] >>
@@ -390,8 +397,9 @@ Resume method_id_runtime_full_suffix[dynamic_output]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp selected /\
     selected.vs_alloca_next + pending_alloca_size func selected <= w2n selected.vs_initial_fmp` by
     (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx mid selected`
-       (assume_tac o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-     fs[stmt_state_rel_def, fmp_room_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
+       (fn th => assume_tac (MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp th) >>
+                 mp_tac (MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room th)) >>
+     simp[fmp_room_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
   drule_all method_id_output_buffer_full_run >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   rename1 `eval_operand op z = SOME p` >>
@@ -452,6 +460,7 @@ Resume method_id_runtime_full_suffix[dynamic_posts]:
      suspend "dynamic_disjoint") >>
   suspend "dynamic_finish"
 QED
+
 Resume method_id_runtime_full_suffix[dynamic_disjoint]:
   qexists_tac `p` >> simp[] >> conj_tac
   >- (qpat_assum `!n b sz. local_region cenv mid.scopes t n b sz ==> _` mp_tac >>
@@ -503,4 +512,5 @@ Resume method_id_runtime_full_suffix[dynamic_bounds]:
   simp[ptr_buf_ok_def,lowered_value_type_def,expr_type_def,type_memory_bytes_def,
        vyperValueTheory.type_slot_size_def,word_size_def]
 QED
+
 Finalise method_id_runtime_full_suffix

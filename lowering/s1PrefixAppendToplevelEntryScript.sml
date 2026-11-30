@@ -212,9 +212,13 @@ Resume append_toplevel_prefix_entry[rhs_sim]:
   reverse conj_tac
   >- (qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
         (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >> disch_then drule >> simp[]) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract, contract_inv_cenv_modules,
+              body_inv_main_code] >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
-  disch_then drule_all >> strip_tac >>
+  disch_then drule_all >>
+  asm_rewrite_tac[GSYM gas_outcome_full_singleton_def] >> strip_tac >>
   irule gas_outcome_full_post_source >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[] >> rpt gen_tac >> Cases_on `res` >> simp[]

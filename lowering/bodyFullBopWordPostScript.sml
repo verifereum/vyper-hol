@@ -6,10 +6,11 @@ Ancestors
   loweringPosts exprLoweringProps freshWrites compileEnv ptrDiscipline
   venomState vyperState finite_map pred_set allocaHistory valueEncoding loweringStateRelDefs ghostPcTransportPtr
   augAssignPtrCompiler vyperTypeSystem bodyFullUnwrapRun exprSimHyps instIdxIndep
+  exprSimHypsDefs[qualified] exprBodyPreProps
 
 Theorem bop_suffix_success_post:
   is_word_type (expr_type e1) /\ is_word_type (expr_type e2) /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
+  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
   lower_value compile_expr cenv (expr_type e1) e1 sa = (x,s1) /\
   lower_value compile_expr cenv (expr_type e1) e2 s1 = (y,s2) /\
   lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1)
@@ -73,7 +74,7 @@ Theorem bop_suffix_success_post:
       ptr_buf_ok cenv (Builtin ann (Bop bop) [e1;e2]) op G' (r with vs_inst_idx := u.vs_inst_idx + LENGTH (emitted_insts s2 sb))) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
 Proof
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >> gvs[] >>
+  strip_tac >> gvs[] >>
   drule_all bop_scalar_seq_runtime_frame >> strip_tac >>
   `local_ptrs_reserved cenv s1 /\ local_ptrs_reserved cenv s2` by
     metis_tac[local_ptrs_reserved_next_var] >>
@@ -84,17 +85,14 @@ Proof
   `fin with gas_obs := [] = fin` by
     simp[evaluation_state_component_equality] >>
   `sa.cs_next_id <= s1.cs_next_id` by
-    (drule expr_body_pre_bop >> strip_tac >>
-     metis_tac[expr_body_pre_lower_value_word_shape]) >>
+    (qpat_assum `lower_value compile_expr _ _ e1 sa = _`
+       (mp_tac o MATCH_MP (cj 2 compile_expr_grows)) >> simp[]) >>
   `expr_val_rel cx ann v op
      (r with vs_inst_idx := u.vs_inst_idx + LENGTH (emitted_insts s2 sb))` by
-    (qpat_x_assum `expr_val_rel cx ann v op r` mp_tac >>
-     simp[expr_val_rel_def, eval_op_inst_idx]) >>
-  simp[] >> conj_tac
+    (qpat_assum `expr_val_rel cx ann v op r` mp_tac >>
+     simp[NoAsms, expr_val_rel_def, eval_op_inst_idx]) >>
+  gvs[] >> conj_tac
   >- (irule expr_post_bop_rel >> simp[] >>
-      conj_tac
-      >- (qpat_assum `expr_val_rel cx ann v op r` mp_tac >>
-          simp[NoAsms, expr_val_rel_def, eval_op_inst_idx]) >>
       conj_tac
       >- (qpat_x_assum `r = _` (fn th => once_rewrite_tac[th]) >>
           simp[stmt_state_rel_inst_idx]) >>
@@ -104,10 +102,9 @@ Proof
   `MEM bop [Add; Sub; Mul; Div; Mod; UnsafeAdd; UnsafeSub; UnsafeMul;
     UnsafeDiv; And; Or; XOr; ShL; ShR; Eq; NotEq; Lt; LtE; Gt; GtE;
     Exp; Min; Max; In; NotIn]` by
-    (drule expr_body_pre_bop >> strip_tac >>
-     qpat_x_assum `well_typed_binop _ _ _ _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> Cases_on `bop` >>
-     simp[well_typed_binop_def]) >>
+    (drule expr_body_pre_mods_well_typed >>
+     simp[NoAsms, well_typed_expr_def, well_typed_builtin_app_def] >>
+     Cases_on `bop` >> simp[well_typed_binop_def]) >>
   drule compile_binop_straight_fresh_ptr >>
   simp[straight_fresh_def] >> disch_then drule >> strip_tac >>
   simp[vyperASTTheory.expr_type_def, exprSimMemDefsTheory.expr_store_bound_word,
@@ -132,7 +129,7 @@ Proof
   >- (irule ghost_inv_at_exterior_frame >>
       qexistsl_tac [`G2`,`fin`,`u`,`s2`,`tn2`] >>
       simp[lookup_var_def, op_taint_def] >>
-      qpat_x_assum `r = _` (fn th => once_rewrite_tac[th]) >>
+      qpat_assum `r = _` (fn th => once_rewrite_tac[th]) >>
       simp[lookup_var_def] >> conj_tac >> rpt strip_tac >>
       rename1 `not_fresh_at s2 z` >>
       `not_fresh_at sa z` by metis_tac[] >>
@@ -140,8 +137,8 @@ Proof
       qexists_tac `sa` >> simp[]) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
     (`wb_frame cenv es mid sa s0 t` by metis_tac[expr_post_frame] >>
-     `MAP FDOM es.scopes = MAP FDOM mid.scopes` by metis_tac[] >>
-     drule_all ghost_kept_at_wb_trans >> strip_tac >> simp[]) >>
+     `MAP FDOM es.scopes = MAP FDOM mid.scopes` by simp[] >>
+     drule_all ghost_kept_at_wb_trans >> simp[]) >>
   irule ghost_kept_at_clean_suffix >>
   goal_assum (drule_at Any) >> simp[op_taint_def] >>
   rpt strip_tac >>
@@ -152,7 +149,7 @@ QED
 
 Theorem bop_word_suffix_success_post:
   word_value_type (expr_type e1) /\ word_value_type (expr_type e2) /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
+  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
   lower_value compile_expr cenv (expr_type e1) e1 sa = (x,s1) /\
   lower_value compile_expr cenv (expr_type e1) e2 s1 = (y,s2) /\
   lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1)

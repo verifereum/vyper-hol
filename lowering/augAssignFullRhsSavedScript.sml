@@ -1,7 +1,8 @@
 (* The full RHS keeps the captured AugAssign operands at its one endpoint. *)
 Theory augAssignFullRhsSaved
 Ancestors
-  bodyFullShadowBodyInv
+  bodyFullShadowBodyInv bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  gasOutcomeFullMods[qualified] bodyFullExprModsProjection bodyFullPostsMods[qualified]
   augAssignFullSaved bodyFullPreds stmtSimAugAssignPlaceMemory
   stmtSimProps haltExitProj bodyPtrDefs exprSimDefs bodySimFull
   gasOutcomeFull fragGasOriginPtr fragGasOrigin loweringPosts
@@ -29,13 +30,15 @@ Theorem augassign_rhs_saved_outcome:
      eval_target_place cx target s'' = (INL p,t') /\
      read_place cx p s3 = (INL cur,t'') /\
      place_type_value cx p s4 = (INL ptv,t3) ==>
-     body_expr_full_ok cx e) /\
+     body_expr_full_ok_mods mods exps cx e) /\
   eval_target_place cx target es0 = (INL p,st) /\
   read_place cx p sr = (INL cur,tr) /\
   place_type_value cx p sty = (INL ptv,tty) /\
-  body_inv tops ctx cenv cx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  shadow_body_inv tops ctx shadow_ctx /\ expr_body_pre cenv cx env e es /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  body_const_cells_agree mods cx env es /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  expr_body_pre_mods mods cenv cx env e es /\
   lower_value compile_expr cenv ty e sa = (op,sb) /\
   lower_value compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa =
     (op,shadow_sb) /\
@@ -66,9 +69,9 @@ Theorem augassign_rhs_saved_outcome:
   eval_operand old s0 = SOME word /\
   target_ptr_ok cenv (PlaceR p) place G0 tn0 s0 /\
   op_taint tn0 old = {} /\ op_prov G0 old = NONE ==>
-  gas_outcome_full
+  gas_outcome_full_mods
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx))
+    cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
     (es,s0,G0,tn0)
     (\H res ee G tn t. ?v. res = INL v /\
       expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
@@ -97,15 +100,16 @@ Theorem augassign_rhs_saved_outcome:
          !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
   strip_tac >>
-  `body_expr_full_ok cx e` by metis_tac[] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `body_expr_full_ok_mods mods exps cx e` by metis_tac[] >>
+  `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e es` by
-    (qpat_x_assum `body_expr_full_ok _ _` mp_tac >>
-     simp[Once body_expr_full_ok_def] >> metis_tac[]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+    (drule_all body_expr_full_ok_mods_simulations >> simp[]) >>
+  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE
+       [bodyFullPostsModsTheory.expr_sim_full_mods_widened,expr_sim_full_def]) >>
   disch_then drule_all >>
-  simp[gas_outcome_full_def] >> strip_tac >> qexists_tac `marks`
+  simp[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
+  strip_tac >> qexists_tac `marks`
   >- metis_tac[]
   >- (disj2_tac >> disj1_tac >>
       qexistsl_tac [`res`,`ee`,`r`,`G'`,`tn'`] >> simp[] >>

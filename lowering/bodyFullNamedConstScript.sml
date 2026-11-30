@@ -10,6 +10,10 @@ Ancestors
   abiEmptyDispatch abiEmptyAllocate exprSafeOperand compileEnv context
   bodySimFull bodyPtrDefs gasOutcomeFull gasShadowState gasShadow
   exprSimHypsDefs vyperAST exprCallBounds
+  bodyFullPredsMods[qualified] bodyFullPostsMods[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedScratch[qualified] bodyFullExprModsProjection[qualified]
+  bodyFullWordNotSource[qualified] bodyFullBopRestWordSource[qualified]
+  bodyFullConvertDynamicSource[qualified]
 Libs
   pairLib
 
@@ -179,10 +183,11 @@ Proof
   disch_then (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`raw`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
-  irule gas_outcome_full_post_mono >> goal_assum (drule_at Any) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >>
   simp[expr_type_def] >>
   rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
   Cases_on `is_word_type (expr_type e)` >> fs[] >>
   Cases_on `raw` >> gvs[vv_location_def, vv_operand_def, mk_ptr_def] >>
   gvs[vv_post_def, vv_holds_def, vv_at_def, vv_place_ptr_def, vv_storage_live_def,
@@ -194,26 +199,48 @@ Proof
 QED
 
 Theorem named_const_expr_full_ok:
-  !cx ann e. body_expr_full_ok cx e ==> body_expr_full_ok cx (Builtin ann NamedConst [e])
+  !cx ann e. body_expr_full_ok_mods mods exps cx e ==> body_expr_full_ok_mods mods exps cx (Builtin ann NamedConst [e])
 Proof
-  rpt gen_tac >> strip_tac >> simp[Once body_expr_full_ok_def] >>
-  rpt gen_tac >> strip_tac >> reverse conj_asm2_tac
-  >- (drule_then strip_assume_tac expr_body_pre_static_facts >>
-      `expr_body_pre cenv cx env e es` by
-        (irule expr_body_pre_builtin_arg >> simp[] >>
-         goal_assum (drule_at Any) >> simp[]) >>
-      irule named_const_vv_full >> conj_tac
-      >- (qexists_tac `env` >> simp[]) >>
-      qpat_x_assum `body_expr_full_ok _ _`
-        (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_def]) >>
-      metis_tac[]) >>
-  irule expr_sim_full_of_vv >> simp[post_value_type_def, expr_type_def] >> conj_tac
-  >- (rpt strip_tac >>
-      drule_then (mp_tac o REWRITE_RULE [expr_type_def]) expr_body_pre_copy_ok >> simp[]) >>
-  drule expr_body_pre_type_evaluates >>
+  rpt gen_tac >> strip_tac >>
+  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (mk_asm "vv_wide") >>
+  `well_typed_expr env (Builtin ann NamedConst [e])` by
+    metis_tac[expr_body_pre_mods_well_typed] >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (irule bodyFullWordNotSourceTheory.expr_body_pre_mods_builtin_arg >>
+     conj_tac >- metis_tac[expr_body_pre_mods_inv] >>
+     qexistsl_tac [`ann`,`[e]`,`NamedConst`,`es`] >> simp[]) >>
+  `expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty e es /\
+   expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty e es` by
+    (irule bodyFullExprModsProjectionTheory.body_expr_full_ok_mods_simulations >>
+     qexistsl_tac [`env`,`exps`,`mods`,`src`,`tops`] >> simp[]) >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Builtin ann NamedConst [e]) es` by
+    (irule named_const_vv_full >> conj_tac
+     >- (qexists_tac `env` >> simp[]) >>
+     asm "vv_wide" (fn th => simp[GSYM th])) >>
+  asm "vv_wide" (fn th => simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened, th]) >>
+  irule expr_sim_full_of_vv >> simp[post_value_type_def, expr_type_def] >>
+  conj_tac
+  >- (qx_gen_tac `rt` >> strip_tac >>
+      qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ NamedConst _) _`
+        (mp_then (Pat `expr_body_pre_mods _ _ _ _ _ _`) mp_tac
+          bodyFullConvertDynamicSourceTheory.convert_operand_mods_copy_ok) >>
+      disch_then (qspec_then `rt` mp_tac) >> simp[expr_type_def]) >>
+  qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ NamedConst _) _`
+    (mp_tac o MATCH_MP bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates) >>
   simp[optionTheory.IS_SOME_EXISTS, expr_type_def] >>
-  disch_then (qx_choose_then `tv` assume_tac) >>
-  qexists_tac `tv` >> simp[] >> rpt gen_tac >> strip_tac >>
-  `expr_body_pre cenv cx env (Builtin ann NamedConst [e]) (es with gas_obs := gs)` by simp[] >>
-  drule_all expr_body_pre_runtime_typed >> strip_tac >> gvs[expr_type_def] >> metis_tac[]
+  disch_then (qx_choose_then `rt` assume_tac) >> qexists_tac `rt` >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `bind (eval_expr cx (Builtin ann NamedConst [e])) (read_result cx)
+       (es with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
+  irule bodyFullConvertDynamicSourceTheory.convert_operand_mods_read_typed >>
+  goal_assum (drule_at (Pat `bind _ _ _ = _`)) >>
+  goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ _ _`)) >>
+  simp[expr_type_def]
 QED

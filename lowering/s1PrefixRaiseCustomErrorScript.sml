@@ -1,6 +1,7 @@
 (* Request-prefix companion to bodyFullRaiseCustomError. *)
 Theory s1PrefixRaiseCustomError
 Ancestors
+  bodySingletonStmtGuards[qualified]
   s1PrefixPreds bodyFullRaiseCustomError s1PrefixDefs s1PrefixOfVV
   bodyFullCustomErrorSource bodyFullCustomErrorLayout gasShadow s1PrefixExtCallPosList
   stmtSimDefs loweringPosts vyperState list pair
@@ -42,9 +43,32 @@ Theorem compile_raise_custom_frag_prefix:
       (eval_stmt cx (Raise (RaiseCustomError err))) es
 Proof
   rpt gen_tac >> strip_tac >> Cases_on `err` >> rename1 `CustomError id pos kw` >>
-  drule_all custom_error_raise_source >>
-  disch_then (qx_choosel_then [`params`,`args`] strip_assume_tac) >>
+  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by
+    fs[bodySimTheory.body_inv_split_def, bodyInvSplitTheory.module_body_inv_def] >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] custom_error_raise_source) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`etops`,`params`,`args`] strip_assume_tac) >>
   `body_exprs_full_ok cx args /\ body_exprs_prefix_ok cx args` by metis_tac[] >>
+  `!e st. MEM e args /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st` by
+    (rpt gen_tac >> strip_tac >>
+     `expr_sim_inv_mods [(NONE,tops)] cenv cx env st` by
+       (qpat_assum `expr_sim_inv _ _ _ st` mp_tac >>
+        qpat_assum `cx_tops cx = tops` (fn th =>
+          simp_tac bool_ss [exprSimHypsDefsTheory.expr_sim_inv_split_def, th])) >>
+     `expr_body_pre_mods [(NONE,tops)] cenv cx env e st` by
+       (qpat_assum `!e st. MEM e args /\ _ ==> expr_body_pre_mods _ _ _ _ e st`
+          irule >> simp[]) >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_module_codes >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE[exprSimHypsDefsTheory.expr_body_pre_mods_def]) >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_split_def,
+          vyperContextTheory.type_env_all_modules_def, vyperContextTheory.type_env_def] >>
+     fs[EVERY_MEM, pairTheory.FORALL_PROD, bodyCallSupportTheory.source_body_call_supported_def,
+        vyperContextTheory.type_env_all_modules_def, finite_mapTheory.FUNION_FEMPTY_2] >>
+     rpt strip_tac >> res_tac >> gvs[alistTheory.ALOOKUP_def]) >>
   pure_rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`

@@ -1,12 +1,14 @@
 (* The terminal default stage continues at the caller's actual INVOKE. *)
 Theory s1PrefixBoolChainDefaultsToInvoke
 Ancestors
+  bodyCallLiveness bodyInvCodeProps bodySim bodyInvSplit exprSimHypsDefs gasContext
   s1PrefixBoolChainPushedLockedRun s1PrefixBoolChainDefaultCallback
   s1PrefixIntCallArgsSource s1PrefixOfVV bodyFullIntCall bodyFullIntCallArgsTrace
   bodyFullIntCallReturnSource bodyFullIntCallDefs fragGasFocus ptrSafeRun
   s1PrefixBoolChainSelectedLockedLift s1PrefixFrame
   s1PrefixDefs s1PrefixIntCallStageList vyperInterpreter vyperStorageTrace vyperState
   exprLowering compileEnv vyperStorageFootprint bodyFullIntCallArgs exprBodyPreProps list
+  contractInvContextProps compileUnit[qualified] bodyIntCallSeams[qualified] alist
 
 Theorem selected_entry_rest_prefix[local]:
   body_inv tops ctx cenv cx /\
@@ -28,9 +30,12 @@ Theorem selected_entry_rest_prefix[local]:
      (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
      body_stmts_full_ok (cx with stk updated_by CONS (NONE,name))
        (subst_consts_stmts (module_consts_env tops []) ss)) /\
+  MEM (NONE,name) (vyperTypeContract$linked_live_functions [(NONE,tops)] []) /\
   LENGTH (remcode cx) <= rank /\
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
+        EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
+          (vyperTypeCallGraph$int_calls_stmts ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
      body_stmts_prefix_ok c ys) /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -52,6 +57,13 @@ Proof
   `intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es
      sa sm vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn` by
     (first_assum irule >> first_assum ACCEPT_TAC) >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then assume_tac contract_inv_immutable_section_layout >>
+  `cenv.ce_module = NONE` by (drule body_inv_module_locations >> simp[]) >>
+  `intcall_entry_full_mods (DF,lo,d) H [(NONE,tops)] NONE tops ctx func cenv cx tenv name es
+     sa sm vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn` by
+    asm_simp_tac bool_ss [intcall_entry_full_mods_singleton] >>
   `((nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
       body_stmts_full_ok (cx with stk updated_by CONS (NONE,name))
         (subst_consts_stmts (module_consts_env tops []) ss))` by
@@ -86,6 +98,12 @@ Proof
     (`(dflts,ss) <> ([],[])` by simp[] >>
      drule_all bodySimFullMainTheory.callable_remcode_decreases >>
      qpat_assum `pushed = _` SUBST1_TAC >> decide_tac) >>
+  drule_then assume_tac body_const_cells_agree_runtime_check >>
+  `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
+      (int_calls_stmts compiled)` by
+    (qpat_assum `compiled = _` SUBST1_TAC >>
+     fs[optionTheory.IS_SOME_EXISTS] >>
+     drule_all_then (ACCEPT_TAC o CONJUNCT1) callable_compiled_calls_live) >>
   qpat_x_assum `body_pg = _` SUBST_ALL_TAC >>
   drule_all_then ACCEPT_TAC bool_chain_pushed_locked_run_compiled
 QED
@@ -212,9 +230,12 @@ Theorem bool_chain_defaults_to_invoke_projected_prefix:
      (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
      body_stmts_full_ok (cx with stk updated_by CONS (NONE,name))
        (subst_consts_stmts (module_consts_env tops []) ss)) /\
+  MEM (NONE,name) (vyperTypeContract$linked_live_functions [(NONE,tops)] []) /\
   LENGTH (remcode cx) <= rank /\
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
+        EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
+          (vyperTypeCallGraph$int_calls_stmts ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
      body_stmts_prefix_ok c ys) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -246,6 +267,26 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
     [`ops = _`,`vals = _`,`ptys = _`,`pflags = _`,`dc = _`] >>
   `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
     (drule expr_body_pre_static_facts >> simp[]) >>
+  `cx_tops cx = tops` by drule_then (ACCEPT_TAC o CONJUNCT2) body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx tenv es0` by
+    (qpat_assum `expr_sim_inv cenv cx tenv es0` (fn th =>
+       qpat_assum `cx_tops cx = tops` (fn code =>
+         ACCEPT_TAC (CONJUNCT1 (REWRITE_RULE [expr_sim_inv_split_def,code] th))))) >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx tenv ee` by
+    (qpat_assum `expr_sim_inv cenv cx tenv ee` (fn th =>
+       qpat_assum `cx_tops cx = tops` (fn code =>
+         ACCEPT_TAC (CONJUNCT1 (REWRITE_RULE [expr_sim_inv_split_def,code] th))))) >>
+  `expr_sim_inv_mods [(NONE,tops)] (cenv_without_defaults cenv name) cxd
+      (tenv with current_src := NONE) ed` by
+    (drule_then
+       (assume_tac o MATCH_MP contract_inv_cenv_modules) body_inv_contract >>
+     gvs[cenv_without_defaults_def]) >>
+  `cenv.ce_module = NONE` by
+    fs[body_inv_split_def, cenv_module_pins_split_def, cenv_module_pins_mods_def] >>
+  `cenv with ce_module := NONE = cenv` by simp[compile_env_component_equality] >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac contract_inv_singleton_source_modules >>
+  drule_then assume_tac contract_inv_immutable_section_layout >>
   `?penv tv.
      ~u.vs_halted /\
      compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
@@ -266,20 +307,78 @@ Resume bool_chain_defaults_to_invoke_projected_prefix[native_entry]:
      (?H. valid_horizon cx st0 H ed.storage_trace) /\
      gas_admissible (bind (intcall_rest cx name mut nr ss ed.scopes tv) f)
        P (ed with scopes := [penv])` by
-    (irule (PURE_REWRITE_RULE [APPEND] intcall_args_after_defaults_data) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-     >- (qexists_tac `rtv` >> first_assum ACCEPT_TAC) >>
-     qpat_assum `lookup_callable_function cx.in_deploy name tops = SOME _` (irule_at Any) >>
-     qpat_assum `compile_stage_intcall_args _ cenv es _ _ st2 = (sup_ops,st2a)` (irule_at Any) >>
-     qpat_assum `compile_stage_intcall_args _ _ ds _ _ st2a = (def_ops,st3)` (irule_at Any) >>
-     qpat_assum `eval_operands _ u = SOME _` (irule_at Any) >>
-     qpat_assum `gas_path ctx func entry (LENGTH marks) (OK t)` (irule_at Any) >>
-     qpat_assum `gas_path ctx func t (LENGTH dm) (OK u)` (irule_at Any) >>
-     qpat_assum `expr_sim_inv cenv cx tenv ee` (irule_at Any) >>
-     qpat_assum `expr_sim_inv (cenv_without_defaults cenv name) cxd _ ed` (irule_at Any) >>
-     qpat_assum `cenv.ce_func_info _ = (result_count,rbs,pvs)` (irule_at Any) >>
-     qexistsl_tac [`svs`,`tna`,`pin`,`ilabel`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`Ga`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    ((* The callee-module stage facts are stated over the retained table. *)
+     `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=>
+                   local_region cenv sc z n b k` by
+       simp[NoAsms, loweringStateRelDefsTheory.local_region_def, cenv_without_defaults_def] >>
+     `type_memory_bytes (cenv_without_defaults cenv name) = type_memory_bytes cenv` by
+       (irule type_memory_bytes_frame >> simp[NoAsms, cenv_without_defaults_def]) >>
+     `!ty sub. type_step_offset (cenv_without_defaults cenv name) ty sub =
+               type_step_offset cenv ty sub` by
+       (pop_assum (fn th => simp[NoAsms, th, cenv_without_defaults_def,
+          oneline loweringPostsTheory.type_step_offset_def])) >>
+     `!path ty. type_path_offset (cenv_without_defaults cenv name) ty path =
+                type_path_offset cenv ty path` by
+       (pop_assum mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
+        Induct >> simp[loweringPostsTheory.type_path_offset_def]) >>
+     `!a e sa' s' t'. wb_frame (cenv_without_defaults cenv name) a e sa' s' t' =
+                      wb_frame cenv a e sa' s' t'` by
+       (pop_assum (fn off =>
+          qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+            (fn loc => simp[NoAsms, off, loc, loweringPostsTheory.wb_frame_def,
+               loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
+               loweringPostsTheory.dynarray_len_untupled_def, cenv_without_defaults_def]))) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     `!D p st G tn z. ghost_inv_at D lo d (cenv_without_defaults cenv name) p st G tn z =
+                      ghost_inv_at D lo d cenv p st G tn z` by
+       (POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `d` >> TRY (rename1 `SOME p` >> PairCases_on `p`) >>
+        simp[bodyPtrDefsTheory.ghost_inv_at_def, bodyPtrDefsTheory.return_buf_ptr_def,
+             bodyInvSplitTheory.imm_section_dead_mods_def, cenv_without_defaults_def]) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     `!p env st. expr_sim_inv_mods [(NONE,tops)] (cenv_without_defaults cenv name) p env st =
+                 expr_sim_inv_mods [(NONE,tops)] cenv p env st` by
+       (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+        `place_map_tables_agree_on_defined (cenv_without_defaults cenv name) env =
+         place_map_tables_agree_on_defined cenv env` by
+          (irule placeTypingPropsTheory.place_map_tables_agree_on_defined_cong >>
+           simp[cenv_without_defaults_def]) >>
+        pop_assum (fn eq => simp[eq, expr_sim_inv_mods_def, bare_globals_layout_def,
+                                 cenv_without_defaults_def])) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     `ghost_kept_at lo (cenv_without_defaults cenv name) es0 sa G0 tn0 s0 Gd tnd =
+      ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gd tnd` by
+       (qpat_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+          (fn loc => simp[NoAsms, loc, bodyPtrDefsTheory.ghost_kept_at_def])) >>
+     pop_assum (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     qpat_x_assum `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=> _`
+       (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
+     drule_all_then
+       (fn entry =>
+         qpat_assum `cenv with ce_module := NONE = cenv` (fn repin =>
+           irule (intcall_args_after_defaults_data
+             |> Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+                         `caller_src` |-> `NONE`, `caller_tops` |-> `tops`,
+                         `src` |-> `NONE`, `vis` |-> `Internal`]
+             |> PURE_REWRITE_RULE [APPEND, ALOOKUP_def,
+                  compileUnitTheory.make_struct_fields_map_mods_singleton,
+                  GSYM bodyIntCallSeamsTheory.intcall_rest_singleton_def, entry, repin])))
+       intcall_entry_full_mods_singleton >>
+     drule_then assume_tac body_inv_module >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     TRY (qexists_tac `rtv` >> first_assum ACCEPT_TAC >> NO_TAC) >>
+     TRY (map_every qexists_tac
+       [`Ga`,`PG`,`cxd`,`def_ops`,`dflts`,`dm`,`ds`,`ee`,`entry`,
+        `gas_explicit_sites ctx shadow_ctx`,`ilabel`,`marks`,`pin`,`pvs`,`rbs`,`result_count`,
+        `st2`,`st2a`,`st3`,`sup_ops`,`t`,`tna`,`ws1`,`svs`]) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     simp_tac bool_ss [nsid_to_string_def] >>
+     TRY (first_assum (ACCEPT_TAC o REWRITE_RULE [nsid_to_string_def])) >>
+     gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon cxd st0 H ed.storage_trace ==> _`
+       (drule_then strip_assume_tac) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
+     first_assum (irule_at Any) >> simp[cenv_without_defaults_def]) >>
   suspend "continuation"
 QED
 
@@ -458,9 +557,12 @@ Theorem bool_chain_defaults_to_invoke_prefix:
      (nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
      body_stmts_full_ok (cx with stk updated_by CONS (NONE,name))
        (subst_consts_stmts (module_consts_env tops []) ss)) /\
+  MEM (NONE,name) (vyperTypeContract$linked_live_functions [(NONE,tops)] []) /\
   LENGTH (remcode cx) <= rank /\
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
+        EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
+          (vyperTypeCallGraph$int_calls_stmts ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
      body_stmts_prefix_ok c ys) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

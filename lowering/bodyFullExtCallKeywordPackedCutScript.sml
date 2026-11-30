@@ -7,20 +7,22 @@ Ancestors
   gasShadowCompileHelpers gasShadowCompileStmtHelpers
   entryReachBodyFirstEmissionExprSupport entryReachBodyFirstEmissionExpr
   externalEntryShape gasShadowState gasShadowCompileConvert list
+  bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 Libs
   pairLib
 
 (* The source is already at eval_ext_call.  Separate the optional generated
    GAS from the physical ABI packing, which consumes no gas observations. *)
 Theorem extcall_request_keyword_packed_cut:
-  body_inv tops ctx cenv cx /\
-  expr_body_pre cenv cx env
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  expr_body_pre_mods mods cenv cx env
     (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
   xs = TAKE (LENGTH ats) tail /\
   arg_types_fit (MAP expr_type xs) ats /\ ext_call_opts_ok stat opts /\
   MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
-  (!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
-  (!e st. MEM e kw_es /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
+  (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   lower_value compile_expr cenv (BaseT AddressT) addr sa = (ao,s1) /\
   compile_ext_call_args compile_expr cenv kw_es
     (MAP (lowered_value_type cenv) xs) xs s1 = (av,s2) /\
@@ -58,7 +60,8 @@ Theorem extcall_request_keyword_packed_cut:
   dest_AddressV v = SOME (w2w (aw:256 word) : 160 word) /\
   eval_operand ao u = SOME aw /\ safe_operand s1 ao /\
   ptr_val_ok cx (BaseT AddressT) v ao G1 tn1 t /\
-  expr_sim_inv cenv cx env mid /\ expr_sim_inv cenv cx env ee /\
+  expr_sim_inv_mods mods cenv cx env mid /\ expr_sim_inv_mods mods cenv cx env ee /\
+  body_const_cells_agree mods cx env ee /\
   LENGTH av = LENGTH xs /\
   s0.vs_alloca_next <= u.vs_alloca_next /\
   wb_frame cenv mid ee s1 t u /\
@@ -116,7 +119,7 @@ Theorem extcall_request_keyword_packed_cut:
     (ee with gas_obs := gas_explicit kw_marks u.vs_gas_readings ++ tail) =
     (INL kws,ke with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H ke.storage_trace ==>
-    expr_sim_inv cenv cx env ke /\
+    expr_sim_inv_mods mods cenv cx env ke /\
     stmt_state_rel H ctx func cenv cx ke z /\ storage_well_formed_on cx ke (FST H) /\
     z.vs_current_bb = s3.cs_current_bb /\ z.vs_inst_idx = LENGTH s3.cs_current_insts /\
     ~z.vs_halted /\ alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
@@ -232,7 +235,7 @@ Proof
   `valid_horizon cx st0 (storage_trace_horizon ke.storage_trace) ke.storage_trace` by
     (qpat_assum `storage_trace_domain _ _ ke.storage_trace`
        (mp_tac o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def]) >> simp[]) >>
-  qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> expr_sim_inv _ _ _ ke /\ _`
+  qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> expr_sim_inv_mods _ _ _ _ ke /\ _`
     (qspec_then `storage_trace_horizon ke.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -249,12 +252,13 @@ Proof
   `!H. valid_horizon cx st0 H ke.storage_trace ==>
        valid_horizon cx st0 H ee.storage_trace` by
     metis_tac[gasOutcomeFullTheory.valid_horizon_append] >>
+  qpat_x_assum `ke.storage_trace = ee.storage_trace ++ _` kall_tac >>
   `!H. valid_horizon cx st0 H ke.storage_trace ==>
        stmt_state_rel H ctx func cenv cx ke z /\
        storage_well_formed_on cx ke (FST H) /\
        ghost_inv_at (DF H) lo d cenv cx ke G3 tn3 z` by
     (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!h. valid_horizon _ _ h ke.storage_trace ==> expr_sim_inv _ _ _ ke /\ _`
+     qpat_assum `!h. valid_horizon _ _ h ke.storage_trace ==> expr_sim_inv_mods _ _ _ _ ke /\ _`
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -287,7 +291,6 @@ Proof
      qexists_tac `s2` >> simp[]) >>
   suspend "generated_gas"
 QED
-
 Resume extcall_request_keyword_packed_cut[generated_gas]:
   qabbrev_tac `source_gas = ext_call_kwarg EKGas opts kws` >>
   `(!g. go = SOME g ==> ?w. eval_operand g z = SOME w /\ op_taint tn3 g = {} /\
@@ -327,10 +330,8 @@ Resume extcall_request_keyword_packed_cut[generated_gas]:
             qpat_assum `shadow_go = NONE` (fn eq =>
               qpat_assum `(case shadow_go of NONE => _ | SOME _ => _) = (gas',s5')`
                 (assume_tac o SIMP_RULE std_ss [eq])) >>
-            simp_tac std_ss [] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-            qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==>
-                stmt_state_rel _ _ _ _ _ ke z /\ storage_well_formed_on _ _ _ /\ _` mp_tac >>
-            POP_ASSUM_LIST (K all_tac) >> metis_tac[])) >>
+            simp_tac std_ss [] >> rpt conj_tac >> asm_simp_tac std_ss [] >>
+            first_assum ACCEPT_TAC)) >>
          disch_then (qx_choose_then `zg0` (qx_choose_then `Gg0`
            (qx_choose_then `tng0` (qx_choose_then `gw0`
              (strip_assume_tac o SIMP_RULE (srw_ss()) []))))) >>
@@ -339,9 +340,13 @@ Resume extcall_request_keyword_packed_cut[generated_gas]:
            (qpat_assum `!k. OPTION_BIND source_gas dest_NumV = SOME k ==> IS_SOME NONE` mp_tac >>
             simp_tac std_ss [optionTheory.IS_SOME_DEF]) >>
          `REPLICATE 1 F = [F]` by EVAL_TAC >>
-         pop_assum (fn th => rewrite_tac [th]) >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         pure_once_asm_rewrite_tac[] >> simp[venomStateTheory.update_var_def] >>
-         qpat_assum `!k. OPTION_BIND source_gas dest_NumV <> SOME k` (fn th => simp_tac std_ss [th])) >>
+         pop_assum (fn th => rewrite_tac [th]) >>
+         `zg0.vs_labels = z.vs_labels` by
+           (qpat_assum `zg0 = _` (fn th => simp[NoAsms, th, venomStateTheory.update_var_def])) >>
+         `!k. OPTION_BIND source_gas dest_NumV = SOME k ==> k = w2n gw0` by
+           (qpat_assum `!k. OPTION_BIND source_gas dest_NumV <> SOME k`
+             (fn th => simp_tac std_ss [th])) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `(case SOME _ of NONE => _ | SOME _ => _) = (gas,s5)` mp_tac >>
      simp_tac std_ss [] >> disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC SUBST_ALL_TAC) >>
      qpat_assum `!g. SOME _ = SOME g ==> _` (qspec_then `gas` mp_tac) >>
@@ -384,21 +389,34 @@ Resume extcall_request_keyword_packed_cut[packing_rows]:
      ke.scopes = ee.scopes /\ ke.immutables = ee.immutables /\
      (!tr. get_storage cx ke tr = get_storage cx ee tr)` by
     (strip_tac >>
-     `get_module_code cx NONE = SOME tops` by
-       (qpat_assum `body_inv tops ctx cenv cx`
-          (ACCEPT_TAC o cj 3 o REWRITE_RULE [bodySimTheory.body_inv_def])) >>
-     `EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal))
+     `EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
         (int_calls_exprs kw_es)` by
-       (simp[bodyStorageCasesTheory.body_exprs_main_calls_every, listTheory.EVERY_MEM] >>
-        rpt strip_tac >>
-        `expr_body_pre cenv cx env e ee` by
-          (qpat_assum `!e st. MEM e kw_es /\ _ ==> _`
-             (qspecl_then [`e`,`ee`] mp_tac) >> simp[]) >>
-        qpat_assum `expr_body_pre cenv cx env e ee`
-          (mp_tac o Q.SPEC `c` o REWRITE_RULE [listTheory.EVERY_MEM] o cj 8 o
-           REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_def]) >>
-        simp[]) >>
-     drule_all targetPureWalkSourceTheory.nonmutating_exprs_source_frame >>
+       (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP, EVERY_MEM, MEM_FLAT,
+             MEM_MAP, PULL_EXISTS] >>
+        qx_genl_tac [`c`, `e'`] >> strip_tac >>
+        `expr_body_pre_mods mods cenv cx env e' ee` by
+          (qpat_assum `!arg st. MEM arg kw_es /\ _ ==> _`
+             (qspecl_then [`e'`, `ee`] mp_tac) >> simp[]) >>
+        conj_tac
+        >- (qpat_assum `expr_body_pre_mods mods cenv cx env e' ee`
+              (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_int_calls) >>
+            simp[EVERY_MEM]) >>
+        `fn_sigs_live env.fn_sigs cx` by
+          (qpat_assum `expr_sim_inv_mods mods cenv cx env ee`
+             (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
+           simp[NoAsms, vyperTypeInvariantsTheory.env_consistent_def,
+                vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+        qpat_assum `expr_body_pre_mods mods cenv cx env e' ee`
+          (mp_tac o MATCH_MP (cj 1 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) o
+           MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
+        simp[EVERY_MEM] >> strip_tac >>
+        qpat_assum `!c. MEM c (int_calls_expr e') ==> _` (drule_then assume_tac) >>
+        qpat_assum `fn_sigs_live env.fn_sigs cx`
+          (irule o REWRITE_RULE [vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
+        qexists_tac `env.fn_sigs ' c` >> simp[finite_mapTheory.FLOOKUP_DEF]) >>
+     `body_const_cells_agree mods cx env
+        (ee with gas_obs := gas_explicit kw_marks u.vs_gas_readings)` by simp[] >>
+     drule_all targetPureWalkSourceTheory.nonmutating_exprs_source_frame_mods >>
      simp[vyperMachineFrameTheory.machine_frame_def] >> strip_tac >>
      gen_tac >> Cases_on `tr` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
   `MAP FDOM ke.scopes = MAP FDOM ee.scopes` by
@@ -411,9 +429,8 @@ Resume extcall_request_keyword_packed_cut[packing_rows]:
            `pos` |-> `ee`, `ee` |-> `ke`, `t` |-> `zg`, `Gp` |-> `G2`,
            `tp` |-> `tn2`, `G` |-> `Gg`, `tn` |-> `tng`]
     extcall_keyword_packing_rows) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >~ [`?H. valid_horizon cx st0 H ke.storage_trace`]
-     >- (qexists_tac `storage_trace_horizon ke.storage_trace` >> first_assum ACCEPT_TAC) >>
+  (impl_tac >- (rpt conj_tac >> asm_simp_tac std_ss []
+     >- (qexists_tac `storage_trace_horizon ke.storage_trace` >> simp[]) >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> stmt_state_rel _ _ _ _ _ ee u /\ _`
        mp_tac >>
      simp[NoAsms, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM])) >>
@@ -460,9 +477,12 @@ Resume extcall_request_keyword_packed_cut[buffer_layout]:
                       irule comp_bind_labels >> conj_tac >> rpt gen_tac,
                       irule comp_ignore_bind_labels >> conj_tac >> rpt gen_tac] >>
             BETA_TAC >> simp[emit_inst_labels,emit_op_labels,emit_void_labels,
-                             compile_alloc_buffer_labels]) >>
-          TRY (irule new_block_action_labels >> simp[]) >>
-          IF_CASES_TAC >> simp[emit_op_labels,comp_return_labels,compile_extcodesize_check_labels]) >>
+                             compile_alloc_buffer_labels])
+          >- (IF_CASES_TAC >>
+              simp[emit_op_labels,comp_return_labels,compile_extcodesize_check_labels]) >>
+          all_tac >- (irule new_block_action_labels >> simp[]) >>
+          all_tac >- (irule new_block_action_labels >> simp[]) >>
+          IF_CASES_TAC >> simp[emit_op_labels]) >>
       first_x_assum (qspec_then `sp` (ACCEPT_TAC o CONJUNCT1))) >>
   sg `cs_extends sr sb`
   >- (qpat_assum `(if rt = NoneT then _ else _) sr = (_,sb)`
@@ -539,40 +559,26 @@ Resume extcall_request_keyword_packed_cut[packed]:
       `obs3` |-> `gas_explicit kw_marks u.vs_gas_readings`]
       (INST_TYPE [alpha |-> ``:160``] extcall_request_post_gas_packing)))) >>
   (impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (asm "packing_rows" ACCEPT_TAC) >> TRY REFL_TAC
-     >~ [`compile_alloc_buffer _ s5 = _`]
-     >- (qpat_assum `compile_alloc_buffer _ s5 = _` mp_tac >>
-         simp[NoAsms, Abbr `tys`, Abbr `cap`, Abbr `rty`])
-     >~ [`(if av = [] then _ else _) sb2 = _`]
-     >- (qpat_assum `(if av = [] then _ else _) sb2 = _` mp_tac >>
-         simp[NoAsms, Abbr `tys`, listTheory.MAP_MAP_o, combinTheory.o_DEF])
-     >~ [`stmt_state_rel entry_h _ _ _ _ es s0`]
-     >- (qpat_assum `!K. valid_horizon _ _ K es.storage_trace ==> _`
-           (qspec_then `entry_h` mp_tac) >> simp[])
-     >- (rpt strip_tac >> qpat_assum
-           `!K. valid_horizon _ _ K ke.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-           drule >> simp[])
-     >~ [`rt = NoneT ==> _`]
-     >- (qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _`
-           (mp_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_def,
-             cj 13 vyperTypeSystemTheory.well_typed_expr_def]) >>
-         strip_tac >> simp[vyperTypeExtCallSoundnessTheory.ext_call_kwarg_not_mem]) >>
-     simp[Abbr `source_gas`, Abbr `pack_h`])) >>
+    (asm "packing_rows" (fn th =>
+       CONV_TAC (ONCE_DEPTH_CONV (REWR_CONV (EQT_INTRO th)))) >>
+     rpt conj_tac >> asm_simp_tac std_ss []
+     >- first_assum ACCEPT_TAC >>
+     all_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`
+       (mp_tac o REWRITE_RULE [cj 13 vyperTypeSystemTheory.well_typed_expr_def] o
+         MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
+     strip_tac >> simp[vyperTypeExtCallSoundnessTheory.ext_call_kwarg_not_mem])) >>
   disch_then (mk_asm "packed") >>
   qexistsl [`sp`,`sr`,`u_ret`,`value_op`,`ba.buf_operand`,`off`,`len`,
             `has_def`,`def_op`,`def_ty`,`w2w (aw:256 word) : 160 word`,
             `value_opt`,`n`,`zg`,`Gg`,`tng`,`gw`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_simp_tac std_ss []
   >- (qpat_assum `comp_ignore_bind _ _ sp = (_,sr)` mp_tac >>
       simp[NoAsms, Abbr `value_op`, Abbr `cap`, Abbr `rty`] >>
       POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `vo` >> simp[combinTheory.I_THM])
-  >- (simp[NoAsms, Abbr `value_opt`] >> Cases_on `ext_call_kwarg EKValue opts kws` >> simp[NoAsms])
-  >- (rpt strip_tac >> qpat_assum
-        `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-        drule >> simp[]) >>
+  >- (simp[NoAsms, Abbr `value_opt`] >> Cases_on `ext_call_kwarg EKValue opts kws` >> simp[NoAsms]) >>
   asm "packed" mp_tac >>
-  simp[NoAsms, Abbr `value_op`, Abbr `value_opt`, Abbr `has_def`, Abbr `def_op`,
+  simp[Abbr `value_op`, Abbr `value_opt`, Abbr `has_def`, Abbr `def_op`,
        Abbr `def_ty`, Abbr `cap`, Abbr `rty`, Abbr `source_gas`]
 QED
 

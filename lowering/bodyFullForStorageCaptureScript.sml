@@ -54,7 +54,7 @@ Proof
 QED
 
 Theorem for_storage_iterator_capture:
-  expr_body_pre c cx env e es /\
+  expr_body_pre_mods mods c cx env e es /\
   eval_expr cx e es = (INL (PlaceR (StoragePlace tr slot (ArrayTV et bd))),ee) /\
   valid_horizon cx st0 H ee.storage_trace /\
   storage_well_formed_on cx es (FST H) /\
@@ -108,7 +108,7 @@ QED
 (* This is the successful slot branch of the full expression post. Its
    operand may have been computed by a subscript or a field selection. *)
 Theorem for_storage_iterator_operand:
-  expr_body_pre c cx env e es /\
+  expr_body_pre_mods mods c cx env e es /\
   eval_expr cx e es = (INL (PlaceR (StoragePlace tr slot (ArrayTV et bd))),ee) /\
   vv_post H ctx func c cx e es sa sb s0 ee
     (PlaceR (StoragePlace tr slot (ArrayTV et bd))) vv s /\
@@ -128,13 +128,16 @@ Theorem for_storage_iterator_operand:
 Proof
   strip_tac >>
   drule_then assume_tac storage_expr_post_value_type >>
-  drule_all expr_body_pre_eval_result >> strip_tac >>
-  `env.type_defs = get_tenv cx` by
-    gvs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def] >>
+  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
+  drule_all_then strip_assume_tac
+    vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
   `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV et bd) /\
    well_formed_type_value (ArrayTV et bd)` by
-    gvs[eval_result_typed_def, runtime_place_typed_def, place_type_value_def,
-        return_def] >>
+    (drule vyperTypeExtCallCoreTheory.runtime_consistent_get_tenv >>
+     disch_then SUBST1_TAC >>
+     gvs[eval_result_typed_def, runtime_place_typed_def, place_type_value_def,
+         return_def]) >>
   `~is_word_type (expr_type e)` by
     (`?ty b. expr_type e = ArrayT ty b` by
        (spose_not_then strip_assume_tac >>

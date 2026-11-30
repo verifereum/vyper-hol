@@ -10,7 +10,7 @@ Ancestors
   valueEncoding valueEncodingDefs valueEncodingProofs vyperTypeSystem vyperTyping
   venomExecSemantics venomInst venomState
   vyperLookupStorage vyperStorageBackend vyperEvalPreservesScopes
-  vyperPlaceStatePreservation vyperStoragePlaceProvenance
+  vyperPlaceStatePreservation vyperStoragePlaceProvenance stateRelProj
 Libs
   pairLib
 
@@ -646,11 +646,19 @@ Theorem immutable_holds_sub:
     read_result cx tv' es = (INL fv, es) ==>
     immutable_holds cenv cx ft tv' (w + n2w j) es s
 Proof
-  rpt strip_tac >> fs[immutable_holds_def] >> gvs[] >>
-  qexistsl [`name`, `off`, `itv`, `iv`, `k + j`] >>
-  simp[wordsTheory.word_add_n2w] >>
-  fs[sub_layout_def] >> rpt strip_tac >> TRY decide_tac >>
-  res_tac >> res_tac >> fs[]
+  rpt gen_tac >> rewrite_tac[immutable_holds_def] >>
+  disch_then (CONJUNCTS_THEN2
+    (REPEAT_TCL CHOOSE_THEN (CONJUNCTS_THEN2 assume_tac strip_assume_tac))
+    strip_assume_tac) >>
+  qexistsl [`src`, `name`, `off`, `itv`, `iv`, `k + j`, `ftv`, `fv`] >>
+  asm_simp_tac bool_ss [wordsTheory.word_add_n2w, arithmeticTheory.ADD_ASSOC] >>
+  qpat_x_assum `src = _ \/ _` kall_tac >>
+  gvs[sub_layout_def] >>
+  rpt strip_tac >>
+  `b + (j + k) = (b + k) + j` by decide_tac >>
+  pop_assum SUBST1_TAC >>
+  `val_in_memory stv sv (b + k) mem` by metis_tac[] >>
+  metis_tac[]
 QED
 
 Theorem val_footprint_le_store_size:
@@ -756,11 +764,15 @@ Proof
     (irule alloca_room_fields >> qexists_tac `s` >> fs[stmt_state_rel_def]) >>
   `fmp_room ctx func (s with vs_vars := V)` by
     (irule fmp_room_fields >> qexists_tac `s` >> fs[stmt_state_rel_def]) >>
-  `immutable_alloca_sep func cenv cx es (s with vs_vars := V)` by
-    (irule immutable_alloca_sep_fields >> qexistsl_tac [`s`, `es`] >>
-     fs[stmt_state_rel_def] >>
-     rpt strip_tac >> qexists_tac `id` >>
-     fs[local_region_def] >> metis_tac[]) >>
+  `!ce id b sz. ce.ce_vars = cenv.ce_vars /\
+       local_region ce es.scopes (s with vs_vars := V) id b sz ==>
+       local_region ce es.scopes s id b sz` by
+    (rpt strip_tac >> fs[local_region_def] >> metis_tac[]) >>
+  `!ce. ce.ce_vars = cenv.ce_vars /\
+       immutable_alloca_sep func ce cx es s ==>
+       immutable_alloca_sep func ce cx es (s with vs_vars := V)` by
+    (rpt strip_tac >> irule immutable_alloca_sep_fields >>
+     qexistsl_tac [`s`, `es`] >> simp[] >> metis_tac[]) >>
   fs[stmt_state_rel_def, state_rel_def,
      storage_rel_def, transient_rel_def,
      immutables_rel_def, logs_rel_def, contract_storage_def,

@@ -8,6 +8,10 @@ Ancestors
   gasShadowCompileStmtHelpers gasShadowState gasShadow stmtLoweringMono
   fragExec exprLowering stmtLowering targetPlaceSimDefs
   vyperTypeSystem vyperTypeArgFits vyperInterpreter vyperState option pair
+  bodySingletonStmtGuards bodySingletonCallSupport bodyInvCodeProps
+  bodyInvExecutionProps bodyFullPredsMods
+  bodySim bodyInvSplit supportedStmts targetPlaceSim
+  targetPlaceSimCasesBase allocLimits supportedExprs
 
 Theorem body_assign_residual_empty_from_target:
   !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func
@@ -65,7 +69,34 @@ Theorem body_assign_residual_empty_from_target:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then strip_assume_tac body_assign_empty_target_typing >>
-  drule_all_then assume_tac body_assign_empty_target_rhs_pre >>
+  drule_then strip_assume_tac body_inv_main_code >>
+  qpat_assum `body_inv _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
+  `cenv.ce_module = NONE` by fs[module_body_inv_def] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by simp[] >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\
+   immutable_section_layout_mods [(NONE,tops)] cenv` by fs[contract_inv_def] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[expr_sim_inv_split_def] >>
+  drule_all_then strip_assume_tac singleton_stmt_expr_guards >>
+  `!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+     (Assign (BaseTarget t) e) ==>
+     EXISTS (occurs_abi_decode_target target o SND) [(NONE,tops)]` by simp[] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (irule body_assign_empty_target_rhs_pre >> simp[] >>
+     conj_tac >- (qexistsl_tac [`ctx`,`[]`] >> simp[]) >>
+     qexistsl_tac [`bindings`,`env'`,`ret_ty`,`t`,`tops`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `supported_expr tops e` by
+    fs[Once supported_stmt_def, supported_assignment_def] >>
+  drule_all_then strip_assume_tac supported_singleton_expr_body_calls >>
+  `expr_body_pre cenv cx env e es` by
+    (simp[expr_body_pre_split_def] >>
+     conj_tac
+     >- (qpat_assum `expr_body_pre_mods _ _ _ _ e _`
+           (strip_assume_tac o REWRITE_RULE [expr_body_pre_mods_def]) >>
+         rpt strip_tac >> first_x_assum drule >> simp[]) >>
+     metis_tac[body_inv_singleton_abi_types]) >>
   drule_then assume_tac abi_decode_inv_type_env >>
   drule_then assume_tac expr_body_pre_type_evaluates >>
   `?dtv. evaluate_type (get_tenv cx) dty = SOME dtv` by
@@ -74,7 +105,27 @@ Proof
     (drule_all immutable_assign_empty_read >>
      disch_then (qspec_then `es.gas_obs` mp_tac) >>
      simp[bind_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all_then assume_tac body_assign_target_indices_pre >>
+  `alloc_limits_target cenv t /\
+   (!i st. MEM i (target_indices t) /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+           expr_body_pre_mods [(NONE,tops)] cenv cx env i st)` by
+    (irule body_assign_target_indices_pre >>
+     conj_tac >- (qexists_tac `dty` >> simp[]) >>
+     conj_tac >- (qexistsl_tac [`ctx`,`[]`] >> simp[]) >>
+     conj_tac >- (qexists_tac `es` >> simp[]) >>
+     qexistsl_tac [`bindings`,`e`,`tops`] >> simp[]) >>
+  `target_indices_pre cenv cx env t` by
+    (mp_tac (Q.INST [`tops` |-> `tops`, `cenv` |-> `cenv`,
+                     `cx` |-> `cx`, `env` |-> `env`] target_indices_pre_mods_singleton) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qspec_then `t` (fn th => once_rewrite_tac[GSYM th])) >>
+     `!bt. alloc_limits_target cenv bt /\
+       (!i st. MEM i (target_indices bt) /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+               expr_body_pre_mods [(NONE,tops)] cenv cx env i st) ==>
+       target_indices_pre_mods [(NONE,tops)] cenv cx env bt` by
+       (recInduct base_assignment_target_induct >>
+        simp[target_indices_pre_mods_def, target_indices_def, alloc_limits_expr_def] >>
+        metis_tac[]) >>
+     first_x_assum irule >> simp[]) >>
   drule_all_then assume_tac (Q.INST [`bt` |-> `t`] assign_place_empty_source_action) >>
   pure_rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

@@ -20,6 +20,8 @@ Ancestors
   vyperInterpreter vyperState vyperValue
   venomExecSemantics venomExecProofs venomInst venomState
   list rich_list finite_map pred_set pair
+  bodyIfSelectedOutcomeMods bodyIfArmEntryMods bodyFullPostsMods
+  gasOutcomeFullPostPathMods gasOutcomeFullBindMods gasExemptCertMods
 
 (* ----- The If's compiled layout, paired with its shadow ----- *)
 
@@ -464,7 +466,8 @@ Theorem compile_if_stmt_frag_full:
             (MAP gas_shadow_stmt ss2)))
       (eval_stmt cx (If c ss1 ss2)) es
 Proof
-  rpt gen_tac >> strip_tac >> rewrite_tac[stmt_frag_full_def] >>
+  rewrite_tac[GSYM expr_sim_full_mods_widened, GSYM stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >> rewrite_tac[stmt_frag_full_mods_def] >>
   rpt gen_tac >> strip_tac >>
   `ctx_has_dalloca ctx ==> !bb. MEM bb func.fn_blocks ==>
       phi_prefix_length bb.bb_instructions = 0` by
@@ -480,46 +483,38 @@ Proof
     (irule if_condition_admissible >> metis_tac[]) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
      not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  irule gas_outcome_full_initial_domain >>
-  conj_tac >- simp[evaluate_storage_trace_frame] >>
-  conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-  `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s0` by
-    (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
-     simp[]) >>
-  (* the condition, on the If's own input block *)
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[expr_sim_full_def] >>
+  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
+    (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  qpat_x_assum `expr_sim_full_mods _ _ _ _ _ _` mp_tac >>
+  rewrite_tac[expr_sim_full_mods_def] >>
   disch_then (qspecl_then [`st0`, `sa`, `cond`, `shadow_sa`, `scond`, `op`,
     `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (fn outcome =>
     qpat_assum `return_buf_frame d cenv sa s0` (fn frame =>
       qpat_assum `return_buf_sep d cenv es s0` (fn sep =>
-        mp_tac (MATCH_MP gas_outcome_full_return_buf_allocas
+        assume_tac (MATCH_MP gas_outcome_full_mods_return_buf_allocas
           (LIST_CONJ [outcome,frame,sep]))))) >>
-  strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
-     (\H rr ee G tn u. condQ H rr ee G tn u /\
-       ?cm. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-         (s0,G0,tn0) cm (OK u,G,tn)) condR` by
-    (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ condQ condR` (irule_at Any) >>
-     rpt strip_tac >> simp[] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ condQ condR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ condR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx)) (es,s0,G0,tn0)
+     (\H res ee G tn t. condQ H res ee G tn t /\
+        (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s)) condR` by
+    (irule gas_outcome_full_mods_post_path >> goal_assum (drule_at Any) >>
+     rpt strip_tac >> simp[] >>
+     rpt gen_tac >> disch_tac >> irule if_entry_headroom >>
+     qpat_assum `gas_origin_ptr_path _ _ _ _` (irule_at Any) >>
+     simp[] >> qexists_tac `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
   rewrite_tac[eval_stmt_if_forced] >>
-  irule gas_outcome_full_bind_all >>
+  irule gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
       qexistsl_tac [`mid`, `t`, `v`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>
       simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
@@ -529,13 +524,12 @@ Proof
       simp[storage_trace_frame_state_updates] >>
       irule storage_trace_frame_finally >>
       simp[storage_trace_frame_pop_scope, evaluate_storage_trace_frame]) >>
-  qexists_tac `\H res ee G' tn' t. pathQ H res ee G' tn' t /\ ~t.vs_halted /\
-                 ee.gas_obs = []` >>
+  qexists_tac `\H res ee G tn t. pathQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
@@ -549,444 +543,42 @@ Resume compile_if_stmt_frag_full[selected]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
   qunabbrev_tac `pathQ` >> qunabbrev_tac `condQ` >> RULE_ASSUM_TAC BETA_RULE >>
-  (* the condition's H-free facts, at the trace's own horizon *)
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
-  `(!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-          lookup_var x t = SOME w) /\
-   (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
-            FLOOKUP t.vs_allocas aid = SOME b)` by fs[expr_post_def] >>
   drule_all if_full_condition_bool >> strip_tac >>
   qpat_x_assum `v = BoolV _` SUBST_ALL_TAC >>
   qexists_tac `BoolV b` >> conj_tac >- simp[] >>
-  rewrite_tac[if_next_selected] >>
-  qpat_x_assum `!b. ?entry last after sentry slast cenvb. _`
-    (qspec_then `b` strip_assume_tac) >>
-  `eval_operand op t = SOME (if b then 1w else 0w)` by
-    (drule_all if_condition_operand >>
-     simp[valueEncodingTheory.val_to_w256_def]) >>
-  `op_taint tn1 op = {} /\ allocas_from lo t` by
-    metis_tac[ptr_val_ok_def, ghost_inv_at_def] >>
-  (* the JNZ into the selected branch *)
-  `!H. gas_origin_ptr_path
-         (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
-         (t, G1, tn1) [] (OK (jump_to (if b then tl else el) t), G1, tn1)` by
-    (gen_tac >>
-     qpat_assum `emit_inst JNZ _ _ _ = _`
-       (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-                            emit_jnz_origin_ptr)) >>
-     fs[]) >>
-  qpat_assum `!H. gas_origin_ptr_path _ (t,G1,tn1) [] _`
-    (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-                                    gas_outcome_full_zero_prefix)) >>
+  BETA_TAC >> rewrite_tac[if_next_selected] >>
+  `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   `bind (eval_expr cx c) (read_result cx)
      (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
      (INL (BoolV b), mid)` by
-    (`mid with gas_obs := [] = mid` by
-       fs[evaluation_state_component_equality] >>
-     qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     pop_assum (fn th => rewrite_tac [th, APPEND_NIL])) >>
-  `gas_admissible (eval_stmts cx (if b then ss1 else ss2)) (stmt_res_ok lctx)
-     (mid with scopes := FEMPTY :: mid.scopes)` by
-    (drule_all if_branch_admissible >> simp[]) >>
-  (* the selected branch, on the condition's posts *)
-  qpat_x_assum `!gs b es1. _`
-    (qspecl_then [`gas_explicit marks s0.vs_gas_readings`, `b`, `mid`]
-       mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  rewrite_tac[stmt_frag_full_def] >>
-  disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
-    `jump_to (if b then tl else el) t`, `G1`, `tn1`, `cenvb`] mp_tac) >>
-  (impl_tac >- suspend "entry") >>
-  strip_tac >>
-  `~(jump_to (if b then tl else el) t).vs_halted` by simp[jump_to_def] >>
-  drule gas_outcome_full_scope_cleanup >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (ignore_bind _ _) _ _ _`
-    (mp_then Any irule gas_outcome_full_zero_suffix_mono) >>
-  reverse conj_tac >- suspend "finish" >>
-  rpt gen_tac >> BETA_TAC >> strip_tac >> conj_tac
-  >- (gen_tac >> first_x_assum (qspec_then `tail` mp_tac) >>
-      `(ee with scopes := sc :: ee.scopes) with gas_obs := tail =
-       (ee with gas_obs := tail) with scopes := sc :: ee.scopes` by
-        simp[evaluation_state_component_equality] >>
-      pop_assum SUBST1_TAC >> simp[stmt_exit_ptr_def]) >>
-  conj_tac
-  >- fs[halt_exit_def, loweringStateRelDefsTheory.halt_rel_def,
-        loweringStateRelDefsTheory.accounts_rel_def] >>
-  first_assum ACCEPT_TAC
-QED
-
-Resume compile_if_stmt_frag_full[entry]:
-  `~ctx_has_dalloca ctx ==> !from fn inst s.
-     frag_reachable ctx func from fn inst s ==> dalloca_fmp_headroom inst s` by
-    (rpt strip_tac >> drule_all frag_reachable_members >> strip_tac >>
-     simp[unitTransformDefsTheory.dalloca_fmp_headroom_def] >> strip_tac >>
-     `ctx_has_dalloca ctx` by
-       (simp_tac bool_ss [ctx_has_dalloca_def, EXISTS_MEM] >>
-        qexists_tac `fn` >> conj_tac >- first_assum ACCEPT_TAC >>
-        qexists_tac `inst` >> simp[]) >> fs[]) >>
-  `!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s` by
-    (Cases_on `ctx_has_dalloca ctx`
-     >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) _ (OK t,G1,tn1)` (fn path =>
-         qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
-         qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _`
-           (fn safe => ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
-             (LIST_CONJ [path,no_phi,safe])))))) >>
-     qpat_assum `~ctx_has_dalloca ctx ==> !from fn inst s. _` drule >>
-     disch_then (qspec_then `t` ACCEPT_TAC)) >>
-  `!fn inst s.
-     frag_reachable ctx func (jump_to (if b then tl else el) t) fn inst s ==>
-     dalloca_fmp_headroom inst s` by
-    (Cases_on `ctx_has_dalloca ctx`
-     >- (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by fs[] >>
-         qpat_assum `!H. gas_origin_ptr_path _ (t,G1,tn1) [] _`
-           (qspec_then `storage_trace_horizon mid.storage_trace` (fn path =>
-         qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn no_phi =>
-         qpat_assum `!fn inst s. frag_reachable ctx func t fn inst s ==> _`
-           (fn safe => ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
-             (LIST_CONJ [path,no_phi,safe]))))))) >>
-     qpat_assum `~ctx_has_dalloca ctx ==> !from fn inst s. _` drule >>
-     disch_then (qspec_then `jump_to (if b then tl else el) t` ACCEPT_TAC)) >>
-  `!H. valid_horizon cx st0 H
-         (mid with scopes := FEMPTY :: mid.scopes).storage_trace ==>
-       stmt_state_rel H ctx func cenv cx
-         (mid with scopes := FEMPTY :: mid.scopes)
-         (jump_to (if b then tl else el) t) /\
-       storage_well_formed_on cx (mid with scopes := FEMPTY :: mid.scopes)
-         (FST H) /\
-       ghost_inv_at (DF H) lo d cenv cx
-         (mid with scopes := FEMPTY :: mid.scopes) G1 tn1
-         (jump_to (if b then tl else el) t)` by
-    (gen_tac >> simp[] >> strip_tac >>
-     qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-       (qspec_then `H` mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
-     `stmt_state_rel H ctx func cenv cx mid t /\
-      storage_well_formed_on cx mid (FST H)` by fs[expr_post_def] >>
-     simp[stmt_state_rel_jump_to, stmt_state_rel_push_scope,
-          ghost_inv_at_jump] >>
-     conj_tac >- fs[storage_well_formed_on_def, get_storage_scopes] >>
-     irule ghost_inv_at_push >> first_assum ACCEPT_TAC) >>
-  `alloca_history func (jump_to (if b then tl else el) t)` by
-    (irule alloca_history_jump >> conj_tac >- simp[jump_to_def] >>
-     qexists_tac `t` >> simp[jump_to_def]) >>
-  `ret_pc_ok cenv entry t` by
-    (qspecl_then [`cenv`, `cenv`, `sa`, `entry`, `s0`, `t`] mp_tac
-       ret_pc_ok_frame >> impl_tac >- fs[] >> simp[]) >>
-  `return_buf_frame d cenv entry t` by
-    (qspecl_then [`d`, `cenv`, `cenv`, `sa`, `entry`, `s0`, `t`] mp_tac
-       return_buf_frame_frame >> impl_tac >- fs[] >> simp[]) >>
-  `local_ptrs_reserved cenv entry` by
-    metis_tac[local_ptrs_reserved_next_var] >>
-  `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
-     not_fresh_at entry x` by metis_tac[not_fresh_at_mono] >>
-  `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
-    (drule eval_read_preserves_scopes_dom >> simp[]) >>
-  `return_buf_sep d cenv mid t` by
-    (irule (INST_TYPE [alpha |-> ``:256``] return_buf_sep_locals_kept) >>
-     conj_tac >- fs[] >>
-     qexistsl_tac [`storage_trace_horizon es.storage_trace`, `ctx`, `cx`,
-                   `es`, `func`, `s0`, `sa`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp (jump_to (if b then tl else el) t)` by
-    (strip_tac >> `allocas_below_fmp t` by
-       (qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ t`
-          (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
-        qpat_assum `stmt_state_rel _ _ _ _ _ mid t`
-          (mp_tac o MATCH_MP stmt_state_rel_allocas_below_fmp) >> simp[]) >>
-     fs[allocas_below_fmp_def, jump_to_def] >> first_assum ACCEPT_TAC) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[return_buf_sep_jump, return_buf_sep_push,
-       ret_pc_ok_jump_to, return_buf_frame_jump_to, block_is_terminated_def,
-       jump_to_def] >>
-  fs[allocas_below_fmp_def]
-QED
-
-(* TEMPORARILY CHEATED - the statement now carries alloca_frame and the
-   older allocations' taint clause in its normal post; the finishing step
-   and its helper below (if_full_post_finish, with full_post_scope_pop)
-   pass the post through the scope pop and the exit jump without them.
-   Original helper and proof:
-
-(* The optional exit jump, and the condition's frame before the branch,
-   at one horizon; the endpoint does not depend on the horizon. *)
-Theorem if_full_post_finish[local]:
-  !D lo d explicit ctx func PG cx lctx cenv H es sa sb s0 G0 tn0 t G1 tn1
-   lbl entry last after xl res ee u G tn.
-  (?cenv''.
-     stmt_lands lctx last res u /\ ~u.vs_halted /\
-     (res = INL () ==> ~block_is_terminated last /\ cenv'' = cenv) /\
-     cenv_top_ext cenv cenv'' ee.scopes /\
-     stmt_state_rel H ctx func cenv'' cx ee u /\
-     storage_well_formed_on cx ee (FST H) /\
-     return_buf_frame d cenv'' last u /\ alloca_history func u /\
-     (jump_to lbl t).vs_alloca_next <= u.vs_alloca_next /\
-     ghost_inv_at D lo d cenv'' cx ee G tn u /\
-     (!x w. not_fresh_at entry x /\ lookup_var x (jump_to lbl t) = SOME w ==>
-            lookup_var x u = SOME w) /\
-     (!aid b. FLOOKUP (jump_to lbl t).vs_allocas aid = SOME b ==>
-              FLOOKUP u.vs_allocas aid = SOME b) /\
-     (!x. not_fresh_at entry x ==>
-          FLOOKUP G x = FLOOKUP G1 x /\
-          op_taint tn (Var x) = op_taint tn1 (Var x))) /\
-  ~ctx_has_dalloca ctx /\
-  (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-         lookup_var x t = SOME w) /\
-  (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
-           FLOOKUP t.vs_allocas aid = SOME b) /\
-  s0.vs_alloca_next <= t.vs_alloca_next /\
-  ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
-  sa.cs_next_var <= entry.cs_next_var /\
-  last.cs_next_var <= sb.cs_next_var /\
-  (~block_is_terminated last ==>
-     emit_inst JMP [Label xl] [] last = ((), after) /\
-     fn_has_code last after func /\
-     sb.cs_current_bb = xl /\ sb.cs_current_insts = []) ==>
-  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
-    (u, G, tn) [] (OK (if res = INL () then jump_to xl u else u), G, tn) /\
-  ?cenv''.
-    stmt_lands lctx sb res (if res = INL () then jump_to xl u else u) /\
-    ~(if res = INL () then jump_to xl u else u).vs_halted /\
-    (res = INL () ==> ~block_is_terminated sb /\ cenv'' = cenv) /\
-    cenv_top_ext cenv cenv'' ee.scopes /\
-    stmt_state_rel H ctx func cenv'' cx ee
-      (if res = INL () then jump_to xl u else u) /\
-    storage_well_formed_on cx ee (FST H) /\
-    return_buf_frame d cenv'' sb (if res = INL () then jump_to xl u else u) /\
-    alloca_history func (if res = INL () then jump_to xl u else u) /\
-    s0.vs_alloca_next <=
-      (if res = INL () then jump_to xl u else u).vs_alloca_next /\
-    ghost_inv_at D lo d cenv'' cx ee G tn
-      (if res = INL () then jump_to xl u else u) /\
-    (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-           lookup_var x (if res = INL () then jump_to xl u else u) = SOME w) /\
-    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
-             FLOOKUP (if res = INL () then jump_to xl u else u).vs_allocas aid =
-               SOME b) /\
-    (!x. not_fresh_at sa x ==>
-         FLOOKUP G x = FLOOKUP G0 x /\
-         op_taint tn (Var x) = op_taint tn0 (Var x))
-Proof
-  rpt gen_tac >> strip_tac >>
-  `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-         lookup_var x u = SOME w` by
-    (rpt strip_tac >>
-     `lookup_var x t = SOME w` by metis_tac[] >>
-     `not_fresh_at entry x` by metis_tac[not_fresh_at_mono] >>
-     fs[lookup_var_def, jump_to_def]) >>
-  `!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
-           FLOOKUP u.vs_allocas aid = SOME b` by
-    (rpt strip_tac >> fs[jump_to_def]) >>
-  `s0.vs_alloca_next <= u.vs_alloca_next` by fs[jump_to_def] >>
-  `!x. not_fresh_at sa x ==>
-       FLOOKUP G x = FLOOKUP G0 x /\
-       op_taint tn (Var x) = op_taint tn0 (Var x)` by
-    (rpt gen_tac >> strip_tac >>
-     `not_fresh_at entry x` by metis_tac[not_fresh_at_mono] >>
-     fs[ghost_kept_at_def]) >>
-  `return_buf_frame d cenv'' sb u` by
-    (qspecl_then [`d`, `cenv''`, `cenv''`, `last`, `sb`, `u`, `u`] mp_tac
-       return_buf_frame_frame >> simp[]) >>
-  Cases_on `res = INL ()`
-  >- (qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
-      `~block_is_terminated last` by fs[] >>
-      `cenv'' = cenv` by fs[] >> pop_assum SUBST_ALL_TAC >>
-      `emit_inst JMP [Label xl] [] last = ((), after) /\
-       fn_has_code last after func /\
-       sb.cs_current_bb = xl /\ sb.cs_current_insts = []` by fs[] >>
-      `u.vs_current_bb = last.cs_current_bb /\
-       u.vs_inst_idx = LENGTH last.cs_current_insts` by
-        (qpat_x_assum `stmt_lands _ _ _ _` mp_tac >> simp[stmt_lands_def]) >>
-      `allocas_from lo u` by fs[ghost_inv_at_def] >>
-      `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
-         (u, G, tn) [] (OK (jump_to xl u), G, tn)` by
-        (qpat_assum `emit_inst JMP _ _ _ = _`
-           (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-                                emit_jmp_origin_ptr)) >>
-         simp[]) >>
-      `alloca_history func (jump_to xl u)` by
-        (irule alloca_history_jump >> conj_tac >- simp[jump_to_def] >>
-         qexists_tac `u` >> simp[jump_to_def]) >>
-      `!x. lookup_var x (jump_to xl u) = lookup_var x u` by
-        simp[lookup_var_def, jump_to_def] >>
-      conj_tac >- simp[] >> qexists_tac `cenv` >>
-      simp[stmt_lands_def, stmt_state_rel_jump_to, block_is_terminated_def,
-           return_buf_frame_jump_to, ghost_inv_at_jump] >>
-      simp[jump_to_def]) >>
-  `stmt_lands lctx sb res u` by
-    (qpat_x_assum `stmt_lands _ _ _ _` mp_tac >> simp[stmt_lands_def]) >>
-  asm_simp_tac std_ss [] >>
-  conj_tac >- (irule (cj 1 gas_origin_ptr_path_rules) >> simp[]) >>
-  qexists_tac `cenv''` >> simp[]
-QED
-
-Resume compile_if_stmt_frag_full[finish]:
-  qx_genl_tac [`res`, `ee`, `G`, `tn`, `u`] >> strip_tac >>
-  qexistsl_tac [`if res = INL () then jump_to xl u else u`, `G`, `tn`] >>
-  qx_gen_tac `H` >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
-    (qspec_then `H` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> BETA_TAC >>
-  disch_then (qx_choose_then `sc` (CONJUNCTS_THEN2
-    (assume_tac o BETA_RULE) assume_tac)) >>
-  `(ee with scopes := sc::ee.scopes).scopes = sc::ee.scopes` by simp[] >>
-  pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
-  qpat_assum `~ctx_has_dalloca ctx`
-    (fn th => qpat_x_assum `?cenv''. stmt_lands _ _ _ _ /\ _`
-      (assume_tac o SIMP_RULE (srw_ss()) [th])) >>
-  drule_all full_post_scope_pop >> disch_then assume_tac >>
+    (qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
+     qpat_assum `mid with gas_obs := [] = mid`
+       (fn th => pure_rewrite_tac[listTheory.APPEND_NIL, th]) >> simp[]) >>
+  qpat_assum `!gs b es1. _` (drule_then assume_tac) >>
+  qpat_x_assum `!b. ?entry last after sentry slast cenvb. _`
+    (qspec_then `b` strip_assume_tac) >>
   `~block_is_terminated last ==>
-   emit_inst JMP [Label xl] [] last = ((), after) /\
-   fn_has_code last after func /\
-   sb.cs_current_bb = xl /\ sb.cs_current_insts = []` by
+     emit_inst JMP [Label xl] [] last = ((),after) /\ fn_has_code last after func /\
+     sb.cs_current_bb = xl /\ sb.cs_current_insts = []` by
     (strip_tac >> fs[]) >>
-  qspecl_then [`DF H`, `lo`, `d`, `gas_explicit_sites ctx shadow_ctx`, `ctx`,
-    `func`, `PG`, `cx`, `lctx`, `cenv`, `H`, `es`, `sa`, `sb`, `s0`, `G0`,
-    `tn0`, `t`, `G1`, `tn1`, `if b then tl else el`, `entry`, `last`,
-    `after`, `xl`, `res`, `ee`, `u`, `G`, `tn`] mp_tac if_full_post_finish >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  BETA_TAC >> simp[]
-QED
-*)
-Resume compile_if_stmt_frag_full[finish]:
-  qx_genl_tac [`res`, `ee`, `G`, `tn`, `u`] >> strip_tac >>
-  qexistsl_tac [`if res = INL () then jump_to xl u else u`, `G`, `tn`] >>
-  qx_gen_tac `H` >> strip_tac >>
-  qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
-    (qspec_then `H` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> BETA_TAC >>
-  disch_then (qx_choose_then `sc` (CONJUNCTS_THEN2
-    (assume_tac o BETA_RULE) assume_tac)) >>
-  qpat_x_assum `?cenv''. stmt_lands _ _ _ _ /\ _`
-    (qx_choose_then `cb` strip_assume_tac) >>
-  `stmt_state_rel H ctx func cenv cx ee u` by
-    (qpat_assum `stmt_state_rel H ctx func cb cx _ u`
-       (mp_then Any mp_tac stmt_state_rel_pop_top_ext) >>
-     disch_then (qspecl_then [`cenv`, `sc`, `ee.scopes`] mp_tac) >>
-     simp[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-    (qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
-       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  `ghost_inv_at (DF H) lo d cenv cx ee G tn u` by
-    (qpat_assum `ghost_inv_at (DF H) lo d cb cx _ G tn u`
-       (mp_then Any mp_tac ghost_inv_at_pop) >>
-     disch_then (qspecl_then [`cenv`, `sc`, `ee.scopes`] mp_tac) >>
-     simp[]) >>
-  `alloca_frame cenv mid entry (jump_to (if b then tl else el) t)
-     cenv ee u` by
-    (qpat_assum `alloca_frame _ _ _ _ cb _ u`
-       (mp_then Any mp_tac alloca_frame_pop) >>
-     disch_then (qspecl_then [`sc`, `ee.scopes`, `cenv`] mp_tac) >>
-     simp[alloca_frame_push_pre]) >>
-  `storage_trace_frame (bind (eval_expr cx c) (read_result cx))` by
-    (irule storage_trace_frame_bind_all >>
-     simp[evaluate_storage_trace_frame, storage_trace_frame_read_result]) >>
-  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
-     es.storage_trace` by
-    (qpat_assum `bind _ _ _ = (INL (BoolV b), mid)`
-       (mp_then Any mp_tac valid_horizon_frame) >>
-     simp[] >> disch_then irule >> simp[]) >>
-  `stmt_state_rel (storage_trace_horizon mid.storage_trace)
-     ctx func cenv cx es s0` by
-    (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[]) >>
-  `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
-    (drule eval_read_preserves_scopes_dom >> simp[]) >>
-  `alloca_frame cenv es sa s0 cenv mid t` by
-    (drule_all expr_post_alloca_frame >> simp[]) >>
-  `alloca_frame cenv es sa s0 cenv mid (jump_to (if b then tl else el) t)` by
-    (irule alloca_frame_same_state >> qexists_tac `t` >> simp[jump_to_def]) >>
-  `alloca_frame cenv es sa s0 cenv ee u` by
-    (irule alloca_frame_trans >>
-     qexistsl_tac [`cenv`, `mid`, `jump_to (if b then tl else el) t`, `entry`] >>
-     simp[jump_to_def]) >>
-  `!aid off sz i.
-     FLOOKUP s0.vs_allocas aid = SOME (off, sz) /\ aid < sa.cs_next_id /\
-     (!n ba sz'. local_region cenv es.scopes s0 n ba sz' ==>
-                off + sz <= ba \/ ba + sz' <= off) /\
-     off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem` by
-    (match_mp_tac (Q.INST
-       [`c1` |-> `cenv`, `e1` |-> `mid with scopes := FEMPTY :: mid.scopes`,
-        `s1` |-> `jump_to (if b then tl else el) t`, `sa1` |-> `entry`,
-        `tn1` |-> `tn1`] alloca_taint_kept_trans) >>
-     conj_tac
-     >- (qpat_assum `alloca_frame cenv es sa s0 cenv mid t` mp_tac >>
-         simp[NoAsms, alloca_frame_def, loweringStateRelDefsTheory.local_region_def,
-              lookup_scopes_def, lookup_var_def, jump_to_def]) >>
-     conj_tac >- simp[] >>
-     conj_tac >- simp[jump_to_def] >>
-     conj_tac >- fs[ghost_kept_at_def] >>
-     qpat_assum `!aid off sz i. FLOOKUP (jump_to _ t).vs_allocas _ = _ /\ _ ==> _`
-       mp_tac >>
-     simp[]) >>
-  `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-         lookup_var x u = SOME w` by
-    (rpt strip_tac >>
-     `lookup_var x t = SOME w` by metis_tac[] >>
-     `not_fresh_at entry x` by metis_tac[not_fresh_at_mono] >>
-     fs[lookup_var_def, jump_to_def]) >>
-  `!aid ba. FLOOKUP s0.vs_allocas aid = SOME ba ==>
-           FLOOKUP u.vs_allocas aid = SOME ba` by
-    (rpt strip_tac >> fs[jump_to_def]) >>
-  `s0.vs_alloca_next <= u.vs_alloca_next` by fs[jump_to_def] >>
-  `!x. not_fresh_at sa x ==>
-       FLOOKUP G x = FLOOKUP G0 x /\
-       op_taint tn (Var x) = op_taint tn0 (Var x)` by
-    (rpt gen_tac >> strip_tac >>
-     `not_fresh_at entry x` by metis_tac[not_fresh_at_mono] >>
-     fs[ghost_kept_at_def]) >>
-  `return_buf_sep d cenv ee u` by
-    (irule return_buf_sep_pop >> qexistsl_tac [`cb`, `sc`] >> fs[]) >>
-  `return_buf_frame d cenv last u` by
-    (`cb.ce_return_buf = cenv.ce_return_buf` by
-       fs[cenv_top_ext_def, compile_env_component_equality] >>
-     qpat_x_assum `return_buf_frame d cb last u` mp_tac >>
-     Cases_on `d` >> simp[return_buf_frame_def] >>
-     rename1 `SOME dd` >> PairCases_on `dd` >> simp[return_buf_frame_def]) >>
-  `return_buf_frame d cenv sb u` by
-    (qspecl_then [`d`, `cenv`, `cenv`, `last`, `sb`, `u`, `u`] mp_tac
-       return_buf_frame_frame >> simp[]) >>
-  Cases_on `res = INL ()`
-  >- (qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
-      `~block_is_terminated last` by fs[] >>
-      `emit_inst JMP [Label xl] [] last = ((), after)` by fs[] >>
-      `u.vs_current_bb = last.cs_current_bb /\
-       u.vs_inst_idx = LENGTH last.cs_current_insts` by
-        (qpat_x_assum `stmt_lands _ _ _ _` mp_tac >> simp[stmt_lands_def]) >>
-      `allocas_from lo u` by fs[ghost_inv_at_def] >>
-      `gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
-         (u, G, tn) [] (OK (jump_to xl u), G, tn)` by
-        (qpat_assum `emit_inst JMP [Label xl] [] last = _`
-           (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-                                emit_jmp_origin_ptr)) >> simp[]) >>
-      `alloca_history func (jump_to xl u)` by
-        (irule alloca_history_jump >> conj_tac >- simp[jump_to_def] >>
-         qexists_tac `u` >> simp[jump_to_def]) >>
-      `alloca_frame cenv es sa s0 cenv ee (jump_to xl u)` by
-        (irule alloca_frame_same_state >> qexists_tac `u` >> simp[jump_to_def]) >>
-      `ctx_has_dalloca ctx ==> allocas_below_fmp (jump_to xl u)` by
-        (strip_tac >> `allocas_below_fmp u` by fs[] >>
-         fs[allocas_below_fmp_def, jump_to_def] >> first_assum ACCEPT_TAC) >>
-      conj_tac >- simp[] >> qexists_tac `cenv` >>
-      simp[stmt_lands_def, stmt_state_rel_jump_to, block_is_terminated_def,
-           return_buf_frame_jump_to, return_buf_sep_jump,
-           ghost_inv_at_jump, cenv_top_ext_refl,
-           lookup_var_def] >>
-      fs[jump_to_def, storage_well_formed_on_def, get_storage_scopes, lookup_var_def] >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `stmt_lands lctx sb res u` by
-    (qpat_x_assum `stmt_lands _ _ _ _` mp_tac >> simp[stmt_lands_def]) >>
-  asm_simp_tac std_ss [] >>
-  conj_tac >- (irule (cj 1 gas_origin_ptr_path_rules) >> simp[]) >>
-  qexists_tac `cenv` >> simp[cenv_top_ext_refl] >>
-  fs[storage_well_formed_on_def, get_storage_scopes] >>
-  first_assum ACCEPT_TAC
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+    expr_post_mods H ctx func cenv cx c es sa cond s0 mid (BoolV b) op t /\
+    t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    s0.vs_alloca_next <= t.vs_alloca_next /\
+    ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
+    ptr_val_ok cx (post_value_type cenv c) (BoolV b) op G1 tn1 t /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` by
+    (gen_tac >> disch_tac >>
+     qpat_x_assum `!HH. valid_horizon _ _ HH mid.storage_trace ==> _`
+       (qspec_then `H` mp_tac) >> simp[]) >>
+  drule_all if_selected_outcome_mods >> disch_then MATCH_ACCEPT_TAC
 QED
 
 Finalise compile_if_stmt_frag_full

@@ -90,13 +90,18 @@ Theorem mapping_subscript_children_prefix:
     cx st0 (eval_expr cx (Subscript ann e1 e2)) (es,s0,G0,tn0)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules,
+              bodyInvCodePropsTheory.body_inv_main_code] >>
   `gas_admissible (eval_expr cx e1) expr_map_res_ok es` by
     (irule subscript_result_base_admissible >> goal_assum (drule_at Any) >> simp[]) >>
   qpat_x_assum `expr_map_sim_full _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_map_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                           `bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >> strip_tac >>
+  (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_expr cx e1) (es,s0,G0,tn0)` by
     (qpat_x_assum `expr_map_sim_prefix _ _ _ _ e1 _`
@@ -212,7 +217,7 @@ Resume mapping_subscript_children_prefix[key_bind]:
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,
                           `key`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
-  strip_tac >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (bind _ _) _ keyQ keyR` >>
   irule gas_prefix_full_bind_no_outcome >>
   simp[storage_trace_frame_bind_all,storage_trace_frame_select,storage_trace_frame_read_result,

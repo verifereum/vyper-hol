@@ -805,8 +805,8 @@ Theorem immutable_value_holds_transport:
 Proof
   simp[cenv_top_ext_def] >> strip_tac >>
   qpat_x_assum `_ = cenv` (SUBST_ALL_TAC o SYM) >>
-  gvs[immutable_holds_def, read_result_def, return_def] >>
-  qexistsl_tac [`name`, `off`, `itv`, `iv`, `k`] >> simp[]
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
+  simp[immutable_holds_def, read_result_def, return_def]
 QED
 
 Theorem immutable_iter_copy_top_ext:

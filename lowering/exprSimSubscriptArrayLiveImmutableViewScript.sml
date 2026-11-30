@@ -75,7 +75,7 @@ Proof
      irule mem_path_offset_current_value >> goal_assum (drule_at Any) >>
      qexists_tac `path` >> simp[]) >>
   simp[immutable_holds_def] >>
-  qexistsl_tac [`id`, `off`, `itv`, `iv`, `k`, `v`] >> simp[] >>
+  qexistsl_tac [`cenv.ce_module`, `id`, `off`, `itv`, `iv`, `k`, `v`] >> simp[] >>
   Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
   simp[read_result_def, read_place_def, get_immutables_def,
        get_address_immutables_def, bind_def, lift_option_type_def,
@@ -123,10 +123,8 @@ Proof
     (qpat_assum `src = cenv.ce_module` SUBST_ALL_TAC >>
      drule_all live_immutable_path_holds >> simp[]) >>
   qexistsl_tac [`iv`, `v`] >> simp[vv_place_ptr_def] >>
-  conj_tac
-  >- (Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
-      simp[read_result_def, read_place_def, get_immutables_def,
-           get_address_immutables_def, bind_def, lift_option_type_def,
-           lift_sum_def, return_def]) >>
-  qexistsl_tac [`off`, `itv`, `iv`, `k`, `ArrayTV etv bd`] >> gvs[]
+  Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
+  simp[read_result_def, read_place_def, get_immutables_def,
+       get_address_immutables_def, bind_def, lift_option_type_def,
+       lift_sum_def, return_def]
 QED
