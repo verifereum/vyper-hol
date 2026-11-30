@@ -2211,7 +2211,18 @@ Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
                   (lookup_account tx.target post.vs_accounts with
                    code := runtime_bc ⧺ section) post.vs_accounts))))
 Proof
-  cheat
+  rpt disch_tac >>
+  simp[NoAsms, vfmProgTheory.lookup_account_update_account_same,
+       installed_code_rel_mods_def] >>
+  conj_tac
+  >- (FIRST_ASSUM ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `frame_outcome es r es' NONE post.vs_returndata _` mp_tac >>
+      qpat_assum `post.vs_returndata = _` (fn ret =>
+        qpat_assum `installed_result0.logs = _` (fn logs =>
+          simp[NoAsms, ret, logs]))) >>
+  qpat_assum `accounts_agree _ _ _ _` mp_tac >>
+  simp[NoAsms, vfmStateTheory.update_account_def, combinTheory.UPDATE_EQ]
 QED
 
 Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]:
@@ -3014,11 +3025,6 @@ Proof
                fs[update_account_def, lookup_account_def] >>
                qpat_x_assum `frame_outcome es r es' NONE post.vs_returndata installed_result0.logs` mp_tac >>
                simp[]) >>
-           (* trial: unrepaired *)
-           (* cause: main's deploy_result_rel states the installed code by installed_code_rel
-              (no ?section witness), so the old witness step does not apply. original: *)
-           (* qexists_tac `section` >> *)
-           (* gvs[lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM]) >> *)
            (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_installed_code_lifted)) >>
        Cases_on `exc` >>
        namedCases_on `res` ["st","st","a st","ir st","msg"] >> simp[] >>
