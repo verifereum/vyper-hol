@@ -3,7 +3,7 @@
 Theory e2eWitness
 Ancestors
   e2eWitnessCompute e2eDefs e2eDeployDefs
-  e2eDeployed e2eDeployEntry
+  e2eDeployed e2eDeployEntry e2eDeployHandoff
   immutableSectionRel alist integer_word option vyperStorageFootprint
   compileVyper e2eProducers e2eCorrectness callTrace frameOutcome
   vyperCalldata vyperInterpreter
@@ -429,9 +429,6 @@ local
      simp[p23_deploy_tx_def, vyperContextTheory.empty_call_txn_def,
           vyperInterpreterTheory.initial_machine_state_def,
           vfmContextTheory.empty_transient_storage_def])
-  val dep_not_starved = prove
-    (``~frame_starved p23_es_dep (INR NONE) p23_es_dep_post``,
-     simp[frame_starved_def, frame_outcome_def, p23_es_dep_def])
   val dep_survives = prove
     (``~MEM p23_deploy_tx.target p23_es_dep_post.rollback.toDelete``,
      simp[p23_deploy_tx_def, vyperContextTheory.empty_call_txn_def,
@@ -441,32 +438,25 @@ local
      simp[p23_call_tx_def, p23_deploy_tx_def,
           vyperContextTheory.empty_call_txn_def])
 in
-  val dep_thm = SIMP_RULE (srw_ss()) [] (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
-      `p23_deploy_bc`, `p23_runtime_bc`, `initial_machine_state`,
-      `p23_deploy_tx`, `p23_es_dep`, `([], [])`] e2e_deploy_correctness_deployed)
+  val dep_thm = SIMP_RULE (srw_ss()) [] (Q.SPECL
+    [`K SOME`, `o1_policy all_capabilities`, `p23_tops`, `p23_deploy_bc`,
+     `p23_runtime_bc`, `initial_machine_state`, `p23_deploy_tx`, `p23_es_dep`,
+     `([], [])`, `p23_es_dep_post`] e2e_deploy_handoff)
   val dep_entry = prove
     (``deploy_entry_rel p23_tops p23_deploy_bc initial_machine_state
         p23_deploy_tx p23_es_dep``,
      rewrite_tac[deploy_entry_rel_state] >>
      metis_tac[p23_deploy_state, dep_evm_state, dep_h_storage, dep_h_transient])
   val dep_prem = SIMP_RULE (srw_ss()) [] (LIST_CONJ [accepted, p23_compile,
-                p23_deploy_typing, dep_entry, dep_bound, dep_horizon, p23_deploy_within])
+                p23_deploy_typing, dep_entry, dep_bound, dep_horizon,
+                p23_deploy_within, p23_dep_run, dep_survives])
   val dep_result = MATCH_MP dep_thm dep_prem
   val handoff = prove
     (``deployed ([], []) p23_tops p23_runtime_bc p23_am_call p23_call_tx.target``,
      mp_tac dep_result >>
-     simp[p23_dep_run, p23_dep_trace, dep_not_starved, dep_survives,
-          pairTheory.PAIR_EQ] >>
-     disch_then (mp_tac o REWRITE_RULE [gas_readings_rel_def]) >>
-     (* Fill the observed slots with their values and use an empty tail. *)
-     disch_then (qx_choosel_then [`slots`, `unused`]
-       (qspecl_then [`MAP THE slots`, `[]`] mp_tac o CONJUNCT2)) >>
-     impl_tac
-     >- (simp[listTheory.LIST_REL_MAP2] >> irule listTheory.EVERY2_refl >>
-         Cases >> simp[]) >>
-     simp[] >>
-     disch_then (qspecl_then [`p23_am_dep_post`, `[]`] mp_tac o CONJUNCT2) >>
-     simp[p23_load, p23_am_call_def, call_target])
+     simp[p23_dep_trace, p23_load, pairTheory.PAIR_EQ, p23_am_call_def,
+          call_target] >>
+     strip_tac >> first_assum ACCEPT_TAC)
   val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
       `p23_deploy_bc`, `p23_runtime_bc`, `p23_am_call`, `p23_call_tx`,
