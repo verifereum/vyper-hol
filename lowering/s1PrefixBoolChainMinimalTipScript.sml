@@ -15,8 +15,14 @@ Proof
   fs[bool_chain_tip_child_def] >> metis_tac[bool_chain_extcall_contracts]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bool_chain_bad_tip_minimal[local]:
+  (?a. TC (bool_chain_tip_child cx) h a /\
+       ~(body_expr_full_ok cx a /\ body_expr_prefix_ok cx a)) ==>
+  ?b. TC (bool_chain_tip_child cx) h b /\
+    ~(?ty lit. b = Literal ty lit) /\
+    ~(?ann stat skip sig opts xs dr. b = Call ann (ExtCall stat skip sig opts) xs dr) /\
+    ~(?ty c l r. b = IfExp ty c l r) /\
+    ~(body_expr_full_ok cx b /\ body_expr_prefix_ok cx b)
 Proof
   disch_tac >>
   qspecl_then
@@ -38,8 +44,14 @@ Proof
   >- (strip_tac >>
       qpat_x_assum `b = Literal _ _` SUBST_ALL_TAC >>
       qpat_x_assum `~(body_expr_full_ok cx (Literal _ _) /\ _)` mp_tac >>
-      simp[literal_expr_full_ok, Once body_expr_prefix_ok_def,
-           literal_word_value_prefix, literal_vv_prefix])
+      simp[Once body_expr_prefix_ok_def, literal_word_value_prefix, literal_vv_prefix] >>
+      Cases_on `?tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
+      >- (qpat_x_assum `?tops. _` strip_assume_tac >>
+          drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
+          disch_then (qspec_then `Literal ty lit` mp_tac o CONJUNCT1) >>
+          simp[literal_expr_full_ok]) >>
+      irule bodySimFullMainWidenedScratchTheory.body_expr_no_singleton_source_wide >>
+      fs[])
   >- (strip_tac >>
       qpat_x_assum `b = Call _ _ _ _` SUBST_ALL_TAC >>
       drule bool_chain_extcall_bad_child >> metis_tac[])
@@ -47,18 +59,6 @@ Proof
       qpat_x_assum `b = IfExp _ _ _ _` SUBST_ALL_TAC >>
       drule bool_chain_ifexp_bad_child >> metis_tac[])
   >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem bool_chain_bad_tip_minimal[local]:
-  (?a. TC (bool_chain_tip_child cx) h a /\
-       ~(body_expr_full_ok cx a /\ body_expr_prefix_ok cx a)) ==>
-  ?b. TC (bool_chain_tip_child cx) h b /\
-    ~(?ty lit. b = Literal ty lit) /\
-    ~(?ann stat skip sig opts xs dr. b = Call ann (ExtCall stat skip sig opts) xs dr) /\
-    ~(?ty c l r. b = IfExp ty c l r) /\
-    ~(body_expr_full_ok cx b /\ body_expr_prefix_ok cx b)
-Proof
-  cheat
 QED
 
 Theorem bool_chain_extcall_prefix_or_minimal_tip:
