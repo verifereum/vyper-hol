@@ -27,12 +27,28 @@ Proof
   fs[bool_chain_ext_arg_def] >> qexistsl [`pre`,`post`] >> metis_tac[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem bool_chain_extcall_contracts:
+  (!a. bool_chain_ext_arg cx
+      (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr) a ==>
+    body_expr_full_ok cx a /\ body_expr_prefix_ok cx a) ==>
+  body_expr_full_ok cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr) /\
+  body_expr_prefix_ok cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr)
 Proof
   disch_then (strip_assume_tac o MATCH_MP (GEN_ALL bool_chain_ext_arg_windows)) >>
   conj_tac
-  >- (irule body_extcall_case_full >> fs[] >> metis_tac[]) >>
+  >- (Cases_on `?tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]`
+      >- (qpat_x_assum `?tops. _` strip_assume_tac >>
+          drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> strip_tac >>
+          qpat_assum `!e. body_expr_full_ok_mods _ _ _ e <=> _`
+            (once_rewrite_tac o single o GSYM) >>
+          irule body_extcall_case_full >> simp[] >>
+          conj_tac
+          >- (rpt gen_tac >> strip_tac >>
+              pure_once_rewrite_tac[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+          metis_tac[]) >>
+      once_rewrite_tac[bodyFullPredsTheory.body_expr_full_ok_def] >> simp[] >>
+      metis_tac[bodySimTheory.body_inv_contract,
+                contractInvContextPropsTheory.contract_inv_singleton_source_modules]) >>
   simp[Once body_expr_prefix_ok_def] >> rpt gen_tac >> strip_tac >>
   conj_asm2_tac >- metis_tac[expr_sim_prefix_of_vv] >>
   irule extcall_head_vv_prefix >> fs[] >>
@@ -42,16 +58,6 @@ Proof
   >- metis_tac[]
   >- metis_tac[] >>
   qexistsl [`env`,`tops`] >> simp[]
-QED
-*)
-Theorem bool_chain_extcall_contracts:
-  (!a. bool_chain_ext_arg cx
-      (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr) a ==>
-    body_expr_full_ok cx a /\ body_expr_prefix_ok cx a) ==>
-  body_expr_full_ok cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr) /\
-  body_expr_prefix_ok cx (Call ann (ExtCall stat skip (fname,ats,rt) opts) args dr)
-Proof
-  cheat
 QED
 
 Theorem bool_chain_ext_arg_descent[local]:
