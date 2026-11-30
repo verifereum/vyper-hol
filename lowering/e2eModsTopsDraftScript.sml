@@ -4096,13 +4096,15 @@ val linked_ctor_return_hit_tac =
    (qmatch_goalsub_rename_tac `include_fn_sig T head_vis` >>
     Cases_on `head_vis` >> simp[include_fn_sig_def] >> rpt strip_tac >>
     gvs[include_fn_sig_def] >>
-    ((FIRST_ASSUM irule >> metis_tac[]) ORELSE
-     (IF_CASES_TAC >-
-        (qmatch_asmsub_rename_tac `nsid_to_string (sid,nm) = nsid_to_string (sid,head_nm)` >>
-         `(sid,nm) = (sid,head_nm)` by
-           (irule linkedNsidPropsTheory.nsid_to_string_dot_free_injective >> simp[]) >>
-         gvs[] >> metis_tac[]) >>
-      FIRST_ASSUM irule >> metis_tac[]))));
+    (fn g as (_, w) =>
+       (if can (find_term boolSyntax.is_cond) w then
+          IF_CASES_TAC >-
+            (qmatch_asmsub_rename_tac `nsid_to_string (sid,nm) = nsid_to_string (sid,head_nm)` >>
+             `(sid,nm) = (sid,head_nm)` by
+               (irule linkedNsidPropsTheory.nsid_to_string_dot_free_injective >> simp[]) >>
+             gvs[] >> metis_tac[]) >>
+          FIRST_ASSUM irule >> metis_tac[]
+        else FIRST_ASSUM irule >> metis_tac[]) g)));
 
 val linked_ctor_return_checked_keys_tac =
   `ALL_DISTINCT (contract_keys (fn_sig_keys_toplevel T) mods)` by
