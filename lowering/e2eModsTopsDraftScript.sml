@@ -48,6 +48,7 @@ Ancestors
   entryCreateReject[qualified] acceptedContextPhi[qualified] venomRunBounded
   vyperTypeContractModes[qualified] e2eDeployEntry[qualified,ignore_grammar]
   vyperImportRefsProps vyperCallFiniteStorage vyperStorageBackend frameRunRaises
+  totalBalanceOverflow[qualified] vyperBalanceOverflow[qualified] sourceExemptMods[qualified]
 
 val linked_runtime_rejection_tac = fn tx_quote =>
   qspecl_then [`mods`,`exps`,`rpolicy`,`runtime_unit`,`am`,tx_quote,`vi`]
@@ -1875,7 +1876,23 @@ Theorem e2e_deploy_correctness_mods_exempt_case_lifted[local]:
             (SND (load_contract_trace (SOME os) gs am tx mods exps))) mods
          runtime_bc tx es r es' (load_contract (SOME os) gs am tx mods exps))
 Proof
-  cheat
+  rpt disch_tac >>
+  (* Entry and replay outcomes are balance-bounded, excluding the only
+     exempt source error (recipient overflow). *)
+  `source_result_ok (load_contract (SOME os) gs am tx mods exps)` by
+    (qpat_assum `deploy_state_rel_mods mods exps deploy_bc am tx es`
+       (mp_tac o GEN_ALL o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          totalBalanceOverflowTheory.deploy_state_rel_mods_no_recipient_overflow_public)) >>
+     simp[Abbr `os`] >> disch_then (qspec_then `gs` ACCEPT_TAC)) >>
+  qpat_x_assum `deploy_source_exempt_mods mods _` mp_tac >>
+  qpat_x_assum `source_result_ok _` mp_tac >>
+  qabbrev_tac `src = load_contract (SOME os) gs am tx mods exps` >>
+  Cases_on `src` >> simp[NoAsms, deploy_source_exempt_mods_def] >>
+  rename1 `INR exc` >> Cases_on `exc` >>
+  simp[NoAsms, sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def] >>
+  disch_tac >> disch_then SUBST_ALL_TAC >>
+  qpat_x_assum `source_result_ok _` mp_tac >>
+  simp[NoAsms, vyperBalanceOverflowTheory.source_result_ok_def]
 QED
 
 Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
@@ -2944,17 +2961,6 @@ Proof
        gen_tac >> BETA_TAC >> strip_tac >> strip_tac >>
        qpat_x_assum `deploy_storage_ok_mods mods exps am tx os _ ==> _` drule >>
        disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `fuel` strip_assume_tac))
-       (* trial: unrepaired *)
-       (* cause: main dropped the unspecified-behaviour exemption disjunct from exception_outcome_rel,
-          so an exempt deploy error no longer satisfies the deploy relation. original branch:
-       >- (rename1 `deploy_source_exempt_mods mods src` >>
-           qpat_x_assum `deploy_source_exempt_mods mods src` mp_tac >>
-           Cases_on `src`
-           >- simp[NoAsms, deploy_source_exempt_mods_def] >>
-           rename1 `INR exc` >> Cases_on `exc` >>
-           simp[NoAsms, deploy_source_exempt_mods_def, deploy_result_rel_mods_def,
-                exception_outcome_rel_def]) >>
-       *)
        >- (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_exempt_case_lifted) >>
        `venom_frame_rel (shadow_root es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
