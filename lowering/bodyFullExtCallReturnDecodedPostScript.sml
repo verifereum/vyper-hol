@@ -213,70 +213,6 @@ Proof
 QED
 
 (* Package the witness returned by the decoder before any control-flow join. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp_tac bool_ss [LET_THM] >> strip_tac >>
-  drule extcall_return_type_bounds >> strip_tac >>
-  `type_memory_bytes cenv (if needs_external_call_wrap ret_type
-       then TupleT [ret_type] else ret_type) = type_memory_bytes cenv ret_type` by
-    (drule (cj 6 return_default_wrapped_types) >>
-     disch_then (drule_at (Pat `evaluate_type _ _ = _`)) >> simp[]) >>
-  drule_all extcall_return_memory_size >> strip_tac >>
-  drule_all return_default_source_success >> strip_tac >>
-  qabbrev_tac `n = type_memory_bytes cenv
-    (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` >>
-  qhdtm_x_assum `abi_malformed_entry`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [abi_malformed_entry_def]) >>
-  qhdtm_x_assum `abi_valid_allocated_post`
-    (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_post_def]) >>
-  qabbrev_tac `sites = abi_malformed_scratch_sites st en func` >>
-  `allocas_from lo u /\ lo <= u.vs_alloca_next` by fs[ghost_inv_at_def] >>
-  drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
-  `stmt_state_rel H ctx func cenv cx ee decoded /\
-   eval_operand (Var output) decoded = SOME (n2w dest) /\
-   u.vs_alloca_next <= decoded.vs_alloca_next` by
-    (qhdtm_assum `abi_malformed_resource_post`
-       (strip_assume_tac o PURE_REWRITE_RULE [abi_malformed_resource_post_def]) >>
-     rpt conj_tac >> first_assum (irule_at Any) >> simp[]) >>
-  `?b cap. FLOOKUP decoded.vs_allocas dstid = SOME (b,cap) /\
-    b <= dest /\ dest+n <= b+cap /\ b+cap <= decoded.vs_alloca_next /\
-    (!name off sz. local_region cenv ee.scopes decoded name off sz ==>
-       b+cap <= off \/ off+sz <= b)` by
-    (drule_all abi_malformed_resource_destination >> disch_then assume_tac >>
-     drule_all (Q.INST [`t` |-> `decoded`] decoded_destination_at) >>
-     disch_then ACCEPT_TAC) >>
-  `w2n (n2w dest : bytes32) = dest` by
-    (`dest < dimword (:256)` by decide_tac >> simp[w2n_n2w, LESS_MOD]) >>
-  `val_in_memory actual_tv value dest decoded.vs_memory /\
-   (!mem. mem_agree_outside td.t_mem decoded.vs_memory mem ==>
-      val_in_memory actual_tv value dest mem)` by
-    (Cases_on `needs_external_call_wrap ret_type` >> fs[val_in_memory_singleton_tuple]) >>
-  `!id. id IN sites ==> sa.cs_next_id <= id` by
-    (simp[Abbr `sites`, abi_malformed_scratch_sites_def] >> decide_tac) >>
-  `!id b cap. id IN sites /\ FLOOKUP u.vs_allocas id = SOME (b,cap) ==>
-     ?inst q. MEM inst (fn_insts func) /\ inst.inst_id = id /\
-       inst.inst_outputs = [q] /\ not_local_ptr cenv ee.scopes q` by
-    ((metis_tac[return_decoder_scratch_owned])) >>
-  drule_all return_allocated_wb_frame >> strip_tac >>
-  `expr_has_effect (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)` by
-    simp[expr_has_effect_def, Once supported_expr_exists_def, expr_effect_root_def] >>
-  `n = type_memory_size actual_tv` by simp[] >>
-  qpat_assum `w2n (n2w dest : bytes32) = dest` (fn address =>
-    drule_all (SIMP_RULE bool_ss [address, LET_THM]
-      (Q.INST [`w` |-> `n2w dest`, `t` |-> `decoded`] decoded_located_value))) >>
-  strip_tac >>
-  simp[lowered_value_type_def, post_value_type_def, vyperASTTheory.expr_type_def] >>
-  rpt conj_tac
-  >- (fs[vv_post_def, wb_frame_def, post_value_type_def, vyperASTTheory.expr_type_def] >>
-      first_assum ACCEPT_TAC)
-  >- (drule_all (PURE_REWRITE_RULE [DE_MORGAN_THM] decoded_ghost_frame) >>
-      disch_then ACCEPT_TAC)
-  >- (drule_all (PURE_REWRITE_RULE [DE_MORGAN_THM] decoded_ghost_kept) >>
-      disch_then ACCEPT_TAC) >>
-  decide_tac
-QED
-*)
 Theorem extcall_return_decoded_post:
   expr_body_pre_mods mods cenv cx env (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)
     es /\
@@ -335,5 +271,73 @@ Theorem extcall_return_decoded_post:
   ghost_kept_at lo cenv es sa G0 tn0 s0 Gd td /\
   s0.vs_alloca_next <= decoded.vs_alloca_next
 Proof
-  cheat
+  strip_tac >>
+  `ann = ret_type` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_mods_def]) >>
+     qpat_x_assum `well_typed_expr _ _` mp_tac >>
+     simp[vyperTypeSystemTheory.well_typed_expr_def]) >>
+  `type_memory_bytes cenv ret_type = type_memory_size actual_tv` by
+    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     qexists `get_tenv cx` >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE
+          [exprSimHypsDefsTheory.expr_body_pre_mods_def,
+           exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[] >> rpt strip_tac >>
+     qpat_x_assum `!name fields. FLOOKUP cenv.ce_struct_fields name = _ ==> _` drule >>
+     simp[]) >>
+  `type_memory_bytes cenv (if needs_external_call_wrap ret_type
+       then TupleT [ret_type] else ret_type) = type_memory_bytes cenv ret_type` by
+    (Cases_on `needs_external_call_wrap ret_type` >> simp[type_memory_bytes_def]) >>
+  drule_all return_default_source_success >> strip_tac >>
+  qabbrev_tac `n = type_memory_bytes cenv
+    (if needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)` >>
+  qhdtm_x_assum `abi_malformed_entry`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [abi_malformed_entry_def]) >>
+  qhdtm_x_assum `abi_valid_allocated_post`
+    (strip_assume_tac o PURE_REWRITE_RULE [abi_valid_allocated_post_def]) >>
+  qabbrev_tac `sites = abi_malformed_scratch_sites st en func` >>
+  `allocas_from lo u /\ lo <= u.vs_alloca_next` by fs[ghost_inv_at_def] >>
+  drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
+  `stmt_state_rel H ctx func cenv cx ee decoded /\
+   eval_operand (Var output) decoded = SOME (n2w dest) /\
+   u.vs_alloca_next <= decoded.vs_alloca_next` by
+    (qhdtm_assum `abi_malformed_resource_post`
+       (strip_assume_tac o PURE_REWRITE_RULE [abi_malformed_resource_post_def]) >>
+     rpt conj_tac >> first_assum (irule_at Any) >> simp[]) >>
+  `?b cap. FLOOKUP decoded.vs_allocas dstid = SOME (b,cap) /\
+    b <= dest /\ dest+n <= b+cap /\ b+cap <= decoded.vs_alloca_next /\
+    (!name off sz. local_region cenv ee.scopes decoded name off sz ==>
+       b+cap <= off \/ off+sz <= b)` by
+    (drule_all abi_malformed_resource_destination >> disch_then assume_tac >>
+     drule_all (Q.INST [`t` |-> `decoded`] decoded_destination_at) >>
+     disch_then ACCEPT_TAC) >>
+  `w2n (n2w dest : bytes32) = dest` by
+    (`dest < dimword (:256)` by decide_tac >> simp[w2n_n2w, LESS_MOD]) >>
+  `val_in_memory actual_tv value dest decoded.vs_memory /\
+   (!mem. mem_agree_outside td.t_mem decoded.vs_memory mem ==>
+      val_in_memory actual_tv value dest mem)` by
+    (Cases_on `needs_external_call_wrap ret_type` >> fs[val_in_memory_singleton_tuple]) >>
+  `!id. id IN sites ==> sa.cs_next_id <= id` by
+    (simp[Abbr `sites`, abi_malformed_scratch_sites_def] >> decide_tac) >>
+  `!id b cap. id IN sites /\ FLOOKUP u.vs_allocas id = SOME (b,cap) ==>
+     ?inst q. MEM inst (fn_insts func) /\ inst.inst_id = id /\
+       inst.inst_outputs = [q] /\ not_local_ptr cenv ee.scopes q` by
+    metis_tac[return_decoder_scratch_owned] >>
+  drule_all return_allocated_wb_frame >> strip_tac >>
+  `expr_has_effect (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt)` by
+    simp[expr_has_effect_def, Once supported_expr_exists_def, expr_effect_root_def] >>
+  `n = type_memory_size actual_tv` by simp[] >>
+  qpat_assum `w2n (n2w dest : bytes32) = dest` (fn address =>
+    drule_all (SIMP_RULE bool_ss [address, LET_THM]
+      (Q.INST [`w` |-> `n2w dest`, `t` |-> `decoded`] decoded_located_value))) >>
+  strip_tac >>
+  simp[lowered_value_type_def, post_value_type_def, vyperASTTheory.expr_type_def] >>
+  rpt conj_tac
+  >- (fs[vv_post_def, wb_frame_def, post_value_type_def, vyperASTTheory.expr_type_def] >>
+      first_assum ACCEPT_TAC)
+  >- (drule_all decoded_ghost_frame >> disch_then ACCEPT_TAC)
+  >- (drule_all decoded_ghost_kept >> disch_then ACCEPT_TAC) >>
+  decide_tac
 QED
