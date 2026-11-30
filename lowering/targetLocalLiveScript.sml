@@ -361,77 +361,7 @@ Theorem local_base_place_live:
       lookup_scopes id t.scopes = SOME entry /\
       evaluate_subscripts entry.type entry.value path = INL v
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from local_base_place_live_mods
-   at the one-module list builds.
-Proof
-  recInduct base_assignment_target_induct >> rpt conj_tac
-  >- (rpt gen_tac >>
-      simp[target_root_def, Once evaluate_def, bind_def, ignore_bind_def,
-           get_scopes_def, type_check_def, assert_def, check_def,
-           return_def, raise_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >>
-      Cases_on `lookup_scopes id t.scopes` >>
-      gvs[evaluate_subscripts_def, optionTheory.IS_SOME_EXISTS])
-  >- simp[target_root_def]
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      `target_pre cenv cx env bt s` by metis_tac[target_pre_sub] >>
-      `target_root bt = NameTarget id` by fs[target_root_def] >>
-      `?basevt. type_place_target env bt = SOME basevt` by
-        fs[Once well_typed_expr_def, AllCaseEqs()] >>
-      qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >>
-      Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
-      Cases_on `br` >> simp[] >>
-      rename1 `eval_base_place cx bt s = (INL basepv,bs)` >>
-      `?path entry v. basepv = PlaceR (MemoryPlace id path) /\
-        lookup_scopes id bs.scopes = SOME entry /\
-        evaluate_subscripts entry.type entry.value path = INL v` by
-        (first_x_assum drule_all >> simp[]) >> gvs[] >>
-      Cases_on `eval_expr cx e bs` >> rename1 `(er,ms)` >>
-      Cases_on `er` >> simp[] >>
-      Cases_on `read_result cx x ms` >> rename1 `(rr,rs)` >>
-      imp_res_tac read_result_state >> gvs[] >>
-      Cases_on `rr` >> simp[] >> strip_tac >>
-      `bind (eval_expr cx e) (read_result cx) (bs with gas_obs := bs.gas_obs) =
-        (INL x',ms)` by simp[bind_def] >>
-      drule_all index_keeps_live >> strip_tac >>
-      drule_all extend_place_memory_live >> strip_tac >> gvs[] >>
-      metis_tac[]) >>
-  qx_gen_tac `bt` >> qx_gen_tac `attr` >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  `target_pre cenv cx env bt s` by metis_tac[target_pre_sub] >>
-  `target_root bt = NameTarget id` by fs[target_root_def] >>
-  `?basevt. type_place_target env bt = SOME basevt` by
-    fs[Once well_typed_expr_def, AllCaseEqs()] >>
-  qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
-  Cases_on `br` >> simp[] >> strip_tac >>
-  `?path entry v. x = PlaceR (MemoryPlace id path) /\
-    lookup_scopes id bs.scopes = SOME entry /\
-    evaluate_subscripts entry.type entry.value path = INL v` by
-    (first_x_assum drule_all >> simp[]) >> gvs[] >>
-  drule_all extend_place_memory_live >> strip_tac >> gvs[] >>
-  metis_tac[]
-QED
-*)
-
-Theorem local_target_live:
-  !cenv cx env s bt vt id path t entry.
-    target_pre cenv cx env bt s /\ type_place_target env bt = SOME vt /\
-    target_root bt = NameTarget id /\
-    eval_target_place cx bt s = (INL (MemoryPlace id path),t) /\
-    lookup_scopes id t.scopes = SOME entry ==>
-    ?live. evaluate_subscripts entry.type entry.value path = INL live
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  drule_all local_base_place_live >> strip_tac >>
-  gvs[get_place_def, return_def, raise_def]
+  suspend "singleton"
 QED
 
 Theorem local_subscript_index_live:
@@ -755,6 +685,39 @@ Proof
     (first_x_assum drule_all >> simp[]) >> gvs[] >>
   drule_all extend_place_memory_live >> strip_tac >> gvs[] >>
   metis_tac[]
+QED
+
+Resume local_base_place_live[singleton]:
+  simp[target_pre_def] >> rpt strip_tac >>
+  (* The additional single-module invariant clause is independent of the state. *)
+  `!st. expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env st ==>
+        expr_sim_inv cenv cx env st` by
+    (fs[expr_sim_inv_split_def] >> metis_tac[]) >>
+  `!b. target_indices_pre cenv cx env b ==>
+       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env b` by
+    (recInduct base_assignment_target_induct >>
+     simp[target_indices_pre_def, target_indices_pre_mods_def,
+          expr_body_pre_split_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `target_pre_mods [(NONE,cx_tops cx)] cenv cx env bt s` by
+    (simp[target_pre_mods_def] >> fs[expr_sim_inv_split_def]) >>
+  drule_all local_base_place_live_mods >> simp[]
+QED
+Finalise local_base_place_live
+
+Theorem local_target_live:
+  !cenv cx env s bt vt id path t entry.
+    target_pre cenv cx env bt s /\ type_place_target env bt = SOME vt /\
+    target_root bt = NameTarget id /\
+    eval_target_place cx bt s = (INL (MemoryPlace id path),t) /\
+    lookup_scopes id t.scopes = SOME entry ==>
+    ?live. evaluate_subscripts entry.type entry.value path = INL live
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
+  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all local_base_place_live >> strip_tac >>
+  gvs[get_place_def, return_def, raise_def]
 QED
 
 Theorem local_subscript_index_live_mods:
