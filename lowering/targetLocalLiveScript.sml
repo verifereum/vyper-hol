@@ -109,28 +109,8 @@ Theorem local_entry_type_kept[local]:
   lookup_scopes id a.scopes = SOME ea ==>
   ?eb. lookup_scopes id b.scopes = SOME eb /\ eb.type = ea.type
 Proof
-  cheat
+  suspend "singleton"
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from local_entry_type_kept_mods
-   at the one-module list builds.
-Proof
-  rpt strip_tac >>
-  `env_scopes_consistent env cx a /\ env_scopes_consistent env cx b` by
-    fs[expr_sim_inv_def, env_consistent_def] >>
-  qpat_x_assum `expr_sim_inv _ _ _ a` kall_tac >>
-  qpat_x_assum `expr_sim_inv _ _ _ b` kall_tac >>
-  fs[env_scopes_consistent_def] >>
-  `IS_SOME (FLOOKUP env.var_types id)` by metis_tac[] >>
-  Cases_on `FLOOKUP env.var_types id` >> gvs[] >>
-  `IS_SOME (lookup_scopes id b.scopes)` by metis_tac[] >>
-  Cases_on `lookup_scopes id b.scopes` >> gvs[] >>
-  qpat_x_assum `!i ty en. _ /\ lookup_scopes i a.scopes = SOME en ==> _`
-    (qspecl_then [`id`, `x`, `ea`] mp_tac) >>
-  qpat_x_assum `!i ty en. _ /\ lookup_scopes i b.scopes = SOME en ==> _`
-    (qspecl_then [`id`, `x`, `x'`] mp_tac) >> simp[]
-QED
-*)
 
 Theorem fixed_extension_step[local]:
   state_well_typed st /\ lookup_scopes id st.scopes = SOME entry /\
@@ -528,6 +508,13 @@ Proof
   qpat_x_assum `!i ty en. _ /\ lookup_scopes i b.scopes = SOME en ==> _`
     (qspecl_then [`id`, `x`, `x'`] mp_tac) >> simp[]
 QED
+
+Resume local_entry_type_kept[singleton]:
+  strip_tac >>
+  fs[expr_sim_inv_split_def] >>
+  metis_tac[local_entry_type_kept_mods]
+QED
+Finalise local_entry_type_kept[local]
 
 Theorem local_base_fixed_shape_mods[local]:
   !bt mods cenv cx env s ty id path s' entry.
