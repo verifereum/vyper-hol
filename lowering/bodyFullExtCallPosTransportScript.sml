@@ -459,21 +459,6 @@ Proof
   rpt strip_tac >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  drule_then assume_tac body_inv_contract >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  fs[expr_sim_inv_split_def, GSYM dead_lo_ok_mods_singleton,
-     GSYM ghost_inv_at_mods_singleton] >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-            extcall_request_saved_ctor_read_mods) >>
-  simp[] >> impl_tac >- (qexists_tac `raw` >> simp[]) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem extcall_request_saved_ctor_read:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env entry /\
@@ -488,5 +473,11 @@ Theorem extcall_request_saved_ctor_read:
     (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
            val_in_memory rt v (w2n w) mem)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `dead_lo_ok_mods H D lo cenv cx` by
+    fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  `ghost_inv_at_mods D lo d cenv cx ee G tn u` by
+    (pure_rewrite_tac[ghost_inv_at_mods_def, GSYM ghost_inv_at_def] >>
+     first_assum ACCEPT_TAC) >>
+  metis_tac[extcall_request_saved_ctor_read_mods]
 QED

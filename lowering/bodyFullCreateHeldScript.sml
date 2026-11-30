@@ -78,8 +78,7 @@ Ancestors
   bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
   bodySimFullMainWidenedScratch[qualified,ignore_grammar]
   bodyCreateBorrowedLive[qualified,ignore_grammar]
-  bodyCreateBlueprintRawTypeMods[qualified]
-  gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified] bodyFullPostsMods[qualified] bodyCreateOperandReplay[qualified] gasOutcomeFullZeroPrefixMods[qualified] bodyCreateOperandPreMods[qualified] createSizeBlueprintOffsetElabMods[qualified] gasExemptCertMods[qualified] bodyCreateOperandSource[qualified] bodySimModsProps[qualified] createCtorSnapshotByteRetagMods[ignore_grammar,qualified] linkedExprReadAdmissible[qualified] vvStoreBoundRetag[qualified] createCtorEncoderReadMods[ignore_grammar,qualified] bodyFullIfExpReach[ignore_grammar,qualified] rawCreateOperandBounds[qualified] exprSimAbiDecodeCompose[qualified]
+  bodyCreateBlueprintRawTypeMods[qualified] gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified] bodyFullPostsMods[qualified] bodyCreateOperandReplay[qualified] gasOutcomeFullZeroPrefixMods[qualified] bodyCreateOperandPreMods[qualified] createSizeBlueprintOffsetElabMods[qualified] gasExemptCertMods[qualified] bodyCreateOperandSource[qualified] bodySimModsProps[qualified] createCtorSnapshotByteRetagMods[ignore_grammar,qualified] linkedExprReadAdmissible[qualified] vvStoreBoundRetag[qualified] createCtorEncoderReadMods[ignore_grammar,qualified] bodyFullIfExpReach[ignore_grammar,qualified] rawCreateOperandBounds[qualified] exprSimAbiDecodeCompose[qualified] gasOutcomeFullMapMods[qualified] gasOutcomeFullPostPathMods[qualified]
 Libs
   pairLib blastLib
 
@@ -4456,15 +4455,6 @@ Finalise create_ctor_head_outcome
 
 (* Constructor operands are read before evaluating the suffix. Their row
    witnesses refer to the original compiler cuts and the final runtime cut. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  map_every qid_spec_tac [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`svs`] >>
-  Induct_on `xs` >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
-  >- suspend "nil" >>
-  suspend "cons"
-QED
-*)
 Theorem create_ctor_rows_outcome:
   body_const_cells_agree mods cx env es /\
   body_exprs_full_ok_mods mods exps cx xs /\ (contract_inv mods exps ctx cenv cx /\
@@ -4553,13 +4543,15 @@ Theorem create_ctor_rows_outcome:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
-  cheat
+  map_every qid_spec_tac [`tn0`,`G0`,`s0`,`es`,`shadow_sb`,`shadow_sa`,`sb`,`sa`,`svs`] >>
+  Induct_on `xs` >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
+  >- suspend "nil" >>
+  suspend "cons"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[nil]:
   gvs[compile_create_ctor_args_def,comp_return_def] >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_pure >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
   simp[vyperInterpreterTheory.evaluate_def,return_def] >>
   qexistsl [`G0`,`es`,`INL ([]:value list)`,`s0`,`tn0`] >>
   simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules,
@@ -4573,13 +4565,16 @@ Resume create_ctor_rows_outcome[nil]:
   fs[bodyPtrDefsTheory.ghost_inv_at_def,exprSimWordArgsTheory.wb_frame_refl] >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[cons]:
-  qmatch_asmsub_rename_tac `body_exprs_full_ok cx (e::xs)` >>
-  `body_expr_full_ok cx e /\ expr_body_pre cenv cx env e es` by
-    (fs[Once body_exprs_full_ok_def] >> metis_tac[]) >>
+  qmatch_asmsub_rename_tac `body_exprs_full_ok_mods mods exps cx (e::xs)` >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (qpat_assum `body_exprs_full_ok_mods _ _ _ (e::xs)`
+       (mp_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
+     simp[]) >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (qpat_assum `!e st. MEM e (e'::xs) /\ _ ==> _`
+       (qspecl_then [`e`,`es`] mp_tac) >> simp[]) >>
   qabbrev_tac `copy = exprs_can_mutate cenv xs` >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr cenv (expr_type e) e sa = (vv,sm)` >>
@@ -4648,23 +4643,19 @@ Resume create_ctor_rows_outcome[cons]:
      qexists `sa` >> fs[ci_mono_def]) >>
   suspend "head_code"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[head_code]:
   mp_tac (Q.INST [`sh` |-> `shadow_sa`] create_ctor_head_outcome) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (mk_asm "head_outcome") >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ rowsQ rowsR` >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ rowsQ rowsR` >>
   rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action] >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all_path >> rpt conj_tac
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
       qexistsl [`mid`,`t`,`v`] >> gvs[ignore_bind_def])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >>
-      qpat_assum `gas_exempt_cert T _ _ (ignore_bind _ (return ())) _ _ _ _`
-        (MATCH_ACCEPT_TAC o MATCH_MP gasExemptCertTheory.gas_exempt_cert_error_value))
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
       simp[cj 5 vyperStorageTraceTheory.evaluate_storage_trace_frame,
@@ -4674,17 +4665,17 @@ Resume create_ctor_rows_outcome[head_code]:
       simp[cj 6 vyperStorageTraceTheory.evaluate_storage_trace_frame,
            vyperStorageTraceTheory.storage_trace_frame_return]) >>
   asm_x "head_outcome" assume_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ headR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` >>
   qexists `headQ` >> reverse conj_tac
-  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-      qpat_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` (irule_at Any) >>
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+      qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
       simp[Abbr `headR`,Abbr `rowsR`] >> rpt gen_tac >> Cases_on `res` >>
       simp[exprSimDefsTheory.halt_exit_def] >>
       ONCE_REWRITE_TAC [INST_TYPE [beta |-> ``:value list``] stmtSimPropsTheory.expr_exit_INR_type] >>
       simp[]) >>
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >> disj1_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ headQ headR` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` kall_tac >>
   qunabbrev_tac `headR` >> qunabbrev_tac `headQ` >> RULE_ASSUM_TAC BETA_RULE >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     qpat_assum `storage_trace_domain cx st0 mid.storage_trace`
@@ -4694,31 +4685,31 @@ Resume create_ctor_rows_outcome[head_code]:
   qexists `v` >> simp[] >>
   suspend "tail_at_cut"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[tail_at_cut]:
   `bind (eval_expr cx e) (read_result cx)
       (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
       (INL v,mid with gas_obs := [])` by
     (qpat_assum `!tail. bind _ _ _ = _`
        (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL]))) >>
-  `expr_sim_inv cenv cx env mid` by
-    (`expr_body_pre cenv cx env e
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
-     drule_all (REWRITE_RULE [ETA_AX] exprSimSourceTheory.expr_body_pre_eval) >> simp[]) >>
-  `body_const_cells_agree [(NONE,tops)] cx env mid`
-    by (irule create_operand_const_cells_replay >> rpt (goal_assum (drule_at Any))) >>
-  `body_exprs_full_ok cx xs` by
-    (qpat_assum `body_exprs_full_ok cx (e::xs)`
-       (irule o cj 2 o ONCE_REWRITE_RULE [body_exprs_full_ok_def]) >>
+  `expr_sim_inv_mods mods cenv cx env mid` by
+    (`expr_body_pre_mods mods cenv cx env e
+        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
+       simp[expr_body_pre_mods_def] >>
+     drule_all (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >> simp[]) >>
+  `body_const_cells_agree mods cx env mid` by
+    (irule create_operand_const_cells_replay >> rpt (goal_assum (drule_at Any))) >>
+  `body_exprs_full_ok_mods mods exps cx xs` by
+    (qpat_assum `body_exprs_full_ok_mods _ _ _ (e::xs)`
+       (irule o cj 2 o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
      qpat_assum `bind (eval_expr cx e) (read_result cx) _ = _`
        (mp_tac o MATCH_MP (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL)) >>
      disch_then (qx_choosel_then [`raw`,`read_es`] strip_assume_tac) >>
      rpt (goal_assum (drule_at Any))) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi >>
-     qexistsl [`cenv`,`ctx`,`cx`,`func`,`tops`] >> simp[]) >>
+    (qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
+         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods (CONJ inv member))))) >>
   `!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
@@ -4726,7 +4717,7 @@ Resume create_ctor_rows_outcome[tail_at_cut]:
      qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t,G1,tn1)` (irule_at Any) >>
      qexists `fn` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!svs' sa' sb' sh' shb' es' s' g' tn'. _ ==>
-      gas_outcome_full _ _ _ _ (eval_exprs cx xs) _ _ _`
+      gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
     (qspecl_then [`tail_svs`,`ss`,`sc`,`shs`,`shc`,`mid`,`t`,`G1`,`tn1`] mp_tac) >>
   (impl_tac >- (simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
     rpt strip_tac >>
@@ -4735,33 +4726,31 @@ Resume create_ctor_rows_outcome[tail_at_cut]:
   disch_tac >>
   suspend "tail_mapped"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[tail_mapped]:
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ (eval_exprs cx xs) _ tailQ tailR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_exprs cx xs) (mid,t,G1,tn1)
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ tailQ tailR` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (eval_exprs cx xs) (mid,t,G1,tn1)
      (\H res ee G tn u. tailQ H res ee G tn u /\ u.vs_labels = t.vs_labels) tailR` by
-    (irule bodyFullIfExpReachTheory.gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ tailQ tailR` (irule_at Any) >> simp[] >>
+    (irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_path >>
+     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ tailQ tailR` (irule_at Any) >> simp[] >>
      rpt strip_tac >> drule gasOriginPtrLabelsTheory.gas_origin_ptr_path_preserves_labels >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ tailQ tailR` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ tailQ tailR` kall_tac >>
   `!src. bind (eval_exprs cx xs) (\vs. return (v::vs)) src =
      (sum$SUM_MAP (CONS v) I (FST (eval_exprs cx xs src)), SND (eval_exprs cx xs src))` by
     (gen_tac >> Cases_on `eval_exprs cx xs src` >>
      rename1 `eval_exprs cx xs src = (rs,ee)` >>
      Cases_on `rs` >> simp[bind_def,return_def,sumTheory.SUM_MAP_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (eval_exprs cx xs) _ _ _`
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (eval_exprs cx xs) _ _ _`
     (mp_then (Pos last)
        (mp_tac o BETA_RULE o Q.ISPECL
          [`bind (eval_exprs cx xs) (\vs. return ((v:value)::vs))`,
           `sum$SUM_MAP (CONS (v:value)) (I : exception -> exception)`])
-       gasOutcomeFullComposeTheory.gas_outcome_full_source_map) >>
+       gasOutcomeFullMapModsTheory.gas_outcome_full_mods_source_map) >>
   (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> simp[sumTheory.SUM_MAP_def])) >>
   disch_tac >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _` (irule_at Any) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _` (irule_at Any) >>
   reverse conj_tac
   >- (simp[Abbr `tailR`,sumTheory.SUM_MAP_def,Abbr `rowsR`] >> rpt gen_tac >>
       disch_then (qx_choose_then `orig` (mp_tac o BETA_RULE)) >>
@@ -4772,13 +4761,11 @@ Resume create_ctor_rows_outcome[tail_mapped]:
   disch_then (CONJUNCTS_THEN2 (qx_choose_then `obs` assume_tac)
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
       (CONJUNCTS_THEN2 assume_tac (qx_choose_then `orig` (map_every assume_tac o CONJUNCTS)))))) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_exprs cx xs) _) _ _ _` kall_tac >>
   qunabbrev_tac `tailR` >>
   suspend "tail_endpoint"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[tail_endpoint]:
   `?rs. eval_exprs cx xs (mid with gas_obs := obs) = (rs,ee)` by
     (qpat_assum `!src. bind (eval_exprs cx xs) _ src = _` (fn mapped =>
@@ -4809,50 +4796,57 @@ Resume create_ctor_rows_outcome[tail_endpoint]:
   qpat_x_assum `orig = INL vs` SUBST_ALL_TAC >>
   suspend "rows_frame"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[rows_frame]:
   `sa.cs_next_var <= ss.cs_next_var /\ sa.cs_next_id <= ss.cs_next_id /\
     sa.cs_next_id <= sm.cs_next_id /\ ss.cs_next_var <= sc.cs_next_var /\
     ss.cs_next_id <= sc.cs_next_id /\ sm.cs_next_var <= sc.cs_next_var /\
     sm.cs_next_id <= sc.cs_next_id` by fs[ci_mono_def] >>
-  `wb_frame cenv es ee sa s0 u` by
-    (irule (INST_TYPE [alpha |-> ``:256``] exprSimWordArgsTheory.wb_frame_trans) >>
-     qpat_assum `stmt_state_rel H ctx func cenv cx es s0` (irule_at Any) >>
-     qpat_assum `wb_frame cenv es mid sa s0 t` (irule_at Any) >>
-     qpat_assum `wb_frame cenv mid ee ss t u` (irule_at Any) >> simp[]) >>
-  `ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
-    (irule (INST_TYPE [beta |-> ``:256``] wordArgsPtrTheory.ghost_kept_at_wb_trans) >>
-     qpat_assum `stmt_state_rel H ctx func cenv cx es s0` (irule_at Any) >>
-     qpat_assum `ghost_kept_at lo cenv mid ss G1 tn1 t G2 tn2` (irule_at Any) >>
-     qpat_assum `wb_frame cenv es mid sa s0 t` (irule_at Any) >> simp[]) >>
+  `wb_frame cenv es ee sa s0 u /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
+    (irule (INST_TYPE [alpha |-> ``:256``] create_cut_frames_trans) >> simp[] >> conj_tac
+     >- (qexistsl [`H`,`ctx`,`cx`,`func`] >> first_assum ACCEPT_TAC) >>
+     qexistsl [`G1`,`mid`,`t`,`ss`,`tn1`] >> simp[]) >>
   `!n b sz. local_region cenv mid.scopes t n b sz <=> local_region cenv ee.scopes u n b sz` by
     (irule (INST_TYPE [alpha |-> ``:256``] wordArgsPtrTheory.wb_frame_local_regions) >>
      qpat_assum `stmt_state_rel H ctx func cenv cx mid t` (irule_at Any) >>
      qpat_assum `wb_frame cenv mid ee ss t u` (irule_at Any) >> simp[]) >>
-  (* The source frame is used only for the uncopied head's backing. *)
+  (* Only a borrowed row needs the source contents at the original backing. *)
   `~copy ==> ee.scopes = mid.scopes /\ ee.immutables = mid.immutables /\
      !tr. get_storage cx ee tr = get_storage cx mid tr` by
     (strip_tac >>
-     `EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal)) (int_calls_exprs xs)` by
-       (simp[bodyStorageCasesTheory.body_exprs_main_calls_every,EVERY_MEM] >> rpt strip_tac >>
-        `expr_body_pre cenv cx env e' mid` by
-          (qpat_assum `!e' st. MEM e' (e::xs) /\ _ ==> _`
-             (qspecl_then [`e'`,`mid`] mp_tac) >> simp[]) >>
-        drule_all_then assume_tac body_inv_expr_pre_calls >>
-        qpat_assum `EVERY _ (int_calls_expr e')`
-          (drule_then (strip_assume_tac o BETA_RULE) o REWRITE_RULE [EVERY_MEM]) >>
-        conj_tac >> first_assum ACCEPT_TAC) >>
+     `EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
+        (int_calls_exprs xs)` by
+       (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP, EVERY_MEM, MEM_FLAT,
+             MEM_MAP, PULL_EXISTS] >>
+        qx_genl_tac [`c`, `e'`] >> strip_tac >>
+        `expr_body_pre_mods mods cenv cx env e' mid` by
+          (qpat_assum `!arg st. MEM arg (e::xs) /\ _ ==> _`
+             (qspecl_then [`e'`, `mid`] mp_tac) >> simp[]) >>
+        conj_tac
+        >- (qpat_assum `expr_body_pre_mods mods cenv cx env e' mid`
+              (mp_tac o MATCH_MP expr_body_pre_mods_int_calls) >>
+            simp[EVERY_MEM]) >>
+        `fn_sigs_live env.fn_sigs cx` by
+          (qpat_assum `expr_sim_inv_mods mods cenv cx env mid`
+             (mp_tac o MATCH_MP expr_sim_inv_mods_env) >>
+           simp[vyperTypeInvariantsTheory.env_consistent_def,
+                vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+        qpat_assum `expr_body_pre_mods mods cenv cx env e' mid`
+          (mp_tac o MATCH_MP (cj 1 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) o
+           MATCH_MP expr_body_pre_mods_well_typed) >>
+        simp[EVERY_MEM] >> strip_tac >>
+        qpat_assum `!c. MEM c (int_calls_expr e') ==> _` (drule_then assume_tac) >>
+        qpat_assum `fn_sigs_live env.fn_sigs cx`
+          (irule o REWRITE_RULE [vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
+        qexists_tac `env.fn_sigs ' c` >> simp[finite_mapTheory.FLOOKUP_DEF]) >>
      `~exprs_can_mutate cenv xs` by fs[Abbr `copy`] >>
-     drule_all targetPureWalkSourceTheory.nonmutating_exprs_source_frame >>
+     `body_const_cells_agree mods cx env (mid with gas_obs := obs)` by simp[] >>
+     drule_all targetPureWalkSourceTheory.nonmutating_exprs_source_frame_mods >>
      simp[vyperMachineFrameTheory.machine_frame_def] >> strip_tac >> gen_tac >>
      Cases_on `tr` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
   suspend "rows_head"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[rows_head]:
   `!tag p. sv = LocatedValue tag p ==> tag = lowered_value_type cenv e /\
       ~is_word_type (lowered_value_type cenv e)` by
@@ -4870,8 +4864,11 @@ Resume create_ctor_rows_outcome[rows_head]:
                 | LocatedValue _ p => p.ptr_location = LocMemory) ==>
       ptr_buf_ok cenv e (vv_operand sv) G2 u)` by
     (mp_tac (Q.INST [`si` |-> `sa`, `D` |-> `DF H`] create_ctor_saved_row_suffix) >>
-     impl_tac >- (simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-       strip_tac >> first_x_assum drule >> simp[]) >> simp[]) >>
+     (impl_tac >- (simp[] >> rpt conj_tac
+       >- (qpat_assum `!n b sz. local_region cenv mid.scopes t n b sz <=> _`
+             (fn eq => qpat_assum `copy /\ ~is_word_type _ ==> ?x w tv. _`
+               (mp_tac o PURE_REWRITE_RULE [eq])) >> simp[]) >>
+       simp[])) >> simp[]) >>
   qpat_assum `wb_frame cenv es ee sa s0 u`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [loweringPostsTheory.wb_frame_def]) >>
   `(!x. vv_operand sv = Var x ==> not_fresh_at sc x) /\
@@ -4881,9 +4878,7 @@ Resume create_ctor_rows_outcome[rows_head]:
      fs[]) >>
   suspend "rows_pack"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[rows_pack]:
   `(copy /\ ~is_word_type (lowered_value_type cenv e) ==>
     ?p w tv. vv_location sv = SOME LocMemory /\ vv_operand sv = Var p /\
@@ -4928,11 +4923,13 @@ Resume create_ctor_rows_outcome[rows_pack]:
        w2n w + type_memory_size rt <= lo /\
        !mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
          val_in_memory rt v (w2n w) mem` suffices_by simp[arithmeticTheory.ADD_COMM] >>
-     MATCH_MP_TAC (Q.INST [`H` |-> `H`, `D` |-> `DF H`, `G` |-> `G2`,
-                           `entry` |-> `mid`, `env` |-> `env`, `d` |-> `d`,
-                           `ctx` |-> `ctx`, `func` |-> `func`, `tops` |-> `tops`]
-       (INST_TYPE [alpha |-> ``:256``] bodyFullExtCallPosTransportTheory.extcall_request_saved_ctor_read)) >>
-     simp[] >> qexists `raw` >> simp[]) >>
+     rpt gen_tac >> strip_tac >>
+     irule (INST_TYPE [alpha |-> ``:256``] bodyFullExtCallPosTransportTheory.extcall_request_saved_ctor_read) >>
+     qpat_assum `expr_sim_inv_mods mods cenv cx env mid` (irule_at Any) >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qpat_assum `ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u` (irule_at Any) >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx ee u` (irule_at Any) >>
+     simp[] >> qexistsl [`lowered_value_type cenv e`,`tops`,`raw`,`p`] >> simp[]) >>
   simp[Abbr `rowsQ`,sumTheory.SUM_MAP_def,listTheory.ZIP] >>
   conj_tac
   >- (qexistsl [`sa`,`sm`,`ss`,`vv`,`raw`,`copy`] >> simp[]) >>
@@ -4953,9 +4950,7 @@ Resume create_ctor_rows_outcome[rows_pack]:
       simp[] >> disch_then (qspecl_then [`rt`,`w`] mp_tac) >> simp[]) >>
   suspend "rows_list"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume create_ctor_rows_outcome[rows_list]:
   irule listTheory.LIST_REL_mono >>
   qpat_assum `LIST_REL _ (ZIP (xs,tail_svs)) vs` (irule_at Any) >>
@@ -4966,11 +4961,8 @@ Resume create_ctor_rows_outcome[rows_list]:
        (map_every assume_tac o CONJUNCTS)) >>
   qexistsl [`si`,`sm1`,`ss1`,`vv1`,`raw1`,`copy1`] >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise create_ctor_rows_outcome
-*)
 
 (* The continuation starts only after all constructor arguments were read.
    The row relation describes the actual saved values at the common cut. *)
