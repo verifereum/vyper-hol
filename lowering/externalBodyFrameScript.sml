@@ -5,6 +5,7 @@ Ancestors
   bodyFullPreds gasContext supportedGetterProps externalRawReturnType externalReturnPackage externalEntryBound
   externalBodyWidths externalBodySupport memoryLocalRhsProps
   bodyQualifiedStmtSupport linkedConstAnnotations constSubstMods
+  externalConstantCellReplay
   stmtSimProps stmtSimDefs exprSimDefs exprSimHypsDefs exprSimHyps
   loweringPosts
   list pair finite_map alist arithmetic combin integer option pred_set rich_list
@@ -821,50 +822,6 @@ QED
    lock. expr_sim_inv's storage-variable clause (each storage variable has
    its declared module type and no hash-map info) follows from body_inv
    and the single-module fact via body_inv_storage_var_types. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  Cases_on `classify_functions tops` >>
-  rename1 `classify_functions tops = (exts,tail)` >> PairCases_on `tail` >>
-  drule_all lower_vyper_runtime_unit_consts_guard >> strip_tac >>
-  drule source_typing_ok_consts_ready >> strip_tac >>
-  `ALOOKUP am.sources tx.target = SOME [(NONE,tops)]` by
-    fs[source_deployment_rel_def] >>
-  mp_tac (Q.INST
-    [`cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`,
-     `mods` |-> `[(NONE,tops)]`, `imms` |-> `account_immutables am tx.target`,
-     `artifact` |-> `art`, `A` |-> `A`,
-     `sc` |-> `[]`, `current_src` |-> `NONE`]
-    constSubstCorrectTheory.checked_module_consts_subst_context) >>
-  impl_tac >- gvs[initial_evaluation_context_def] >>
-  strip_tac >>
-  `cx_tops (initial_evaluation_context am.sources am.layouts tx NONE) = tops` by
-    simp[cx_tops_def, get_module_code_def, initial_evaluation_context_def,
-         ALOOKUP_def] >>
-  `frame_maps env art` by simp[] >>
-  `const_subst_context roots
-      (initial_evaluation_context am.sources am.layouts tx NONE) env
-      (module_consts_env tops []) [(NONE,tops)] art` by
-    (irule const_subst_context_static >> goal_assum (drule_at Any) >>
-     gvs[function_entry_env_def, artifact_env_def,
-         vyperTypeContractContextTheory.FOLDL_extend_local_args_static]) >>
-  `const_cells_agree roots es` by
-    fs[const_cells_agree_def, initial_state_def] >>
-  pure_once_rewrite_tac [body_const_cells_agree_def] >>
-  qexistsl_tac [`roots`, `art`, `account_immutables am tx.target`, `A`] >>
-  qpat_assum `cx_tops (initial_evaluation_context am.sources am.layouts tx NONE) = tops`
-    (fn th => pure_rewrite_tac [th]) >>
-  conj_tac
-  >- qpat_assum `check_contract F am.layouts tx.target [(NONE,tops)] = SOME art`
-       (fn th => simp[NoAsms, initial_evaluation_context_def, th]) >>
-  conj_tac
-  >- qpat_assum `ALOOKUP am.sources tx.target = SOME [(NONE,tops)]`
-       (fn th => simp[NoAsms, initial_evaluation_context_def, th]) >>
-  conj_tac >- simp[NoAsms] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem external_source_body_const_cells[local]:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
@@ -874,7 +831,37 @@ Theorem external_source_body_const_cells[local]:
   body_const_cells_agree [(NONE,tops)]
     (initial_evaluation_context am.sources am.layouts tx NONE) env es
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `classify_functions tops` >>
+  rename1 `classify_functions tops = (exts,tail)` >> PairCases_on `tail` >>
+  drule_all lower_vyper_runtime_unit_consts_guard >> strip_tac >>
+  drule source_typing_ok_consts_ready >> strip_tac >>
+  `ALOOKUP am.sources tx.target = SOME [(NONE,tops)]` by
+    fs[source_deployment_rel_def] >>
+  `A SUBMAP get_source_immutables NONE (account_immutables am tx.target)` by
+    (qpat_assum `source_typing_ok _ _ _`
+       (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >> gvs[]) >>
+  mp_tac (Q.INST
+    [`cx` |-> `initial_evaluation_context am.sources am.layouts tx NONE`,
+     `mods` |-> `[(NONE,tops)]`, `imms` |-> `account_immutables am tx.target`,
+     `artifact` |-> `art`, `A` |-> `A`,
+     `sc` |-> `[]`, `current_src` |-> `NONE`]
+    constSubstCorrectTheory.checked_module_consts_subst_context) >>
+  impl_tac >- gvs[initial_evaluation_context_def] >>
+  strip_tac >>
+  `frame_maps env art` by (gvs[] >> simp[]) >>
+  `const_subst_context roots
+      (initial_evaluation_context am.sources am.layouts tx NONE) env
+      (module_consts_env tops []) [(NONE,tops)] art` by
+    (irule const_subst_context_static >> goal_assum (drule_at Any) >>
+     gvs[function_entry_env_def, artifact_env_def,
+         vyperTypeContractContextTheory.FOLDL_extend_local_args_static]) >>
+  `const_cells_agree roots es` by fs[const_cells_agree_def, initial_state_def] >>
+  irule singleton_const_context_body_entry >>
+  `art' = art` by fs[] >>
+  fs[initial_evaluation_context_def] >> conj_tac
+  >- (qexistsl [`A`,`am`] >> simp[]) >>
+  qexists `roots` >> gvs[]
 QED
 
 Theorem runtime_context_bare_globals[local]:
