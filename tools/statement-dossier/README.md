@@ -24,7 +24,9 @@ checked-out commit. A depth past the deepest definition, such as
 `--depth 1000`, renders the full index.
 
 For readers outside the project, `--public DIR` writes one page,
-`index.html`, into an existing directory. It puts the explanations in
+`index.html`, into an existing directory. It shows only the four
+module-list theorems, a single-file contract being the case of one module
+and no exports. It puts the explanations in
 `overview.md` around the dossier's parts: each
 `<!-- dossier: thm-Thy-name -->` line in `overview.md` is replaced by
 that theorem's statement and hypotheses, and `<!-- dossier: index -->`
@@ -36,7 +38,7 @@ note from that theorem's `## key` section in `conclusions.md`; a missing,
 extra or duplicate section fails the run. Instead of a depth, the
 public page expands only the definitions of the theories and single
 `Thy$name` constants listed in `public-expand.txt`; every other constant
-is listed as not expanded. The page says the eight theorems are proved,
+is listed as not expanded. The page says the four theorems are proved,
 so the renderer first runs `holbuild check` on them and fails if one is
 not clean. It also fails if `overview.md` doesn't place each theorem and
 the index exactly once, if a link on the page names an anchor that does
