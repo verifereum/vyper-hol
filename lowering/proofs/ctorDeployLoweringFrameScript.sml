@@ -1,5 +1,4 @@
-(* A piece of deploy_unit_execution_correct (ctorDeployLowering).
-   ADMITTED until proved. *)
+(* Constructor body frame for deploy_unit_execution_correct (ctorDeployLowering). *)
 Theory ctorDeployLoweringFrame
 Ancestors
   bodySimStmtFacts
@@ -22,6 +21,7 @@ Ancestors
   bodyExprPreFacts immutableLocationProps entryStateRel entryDispatchProps
   ctorDeployLoweringEntrySelection ctorDeployLoweringArms constSubstStmtsPreserve constSubst
   bodyFullPreds constSubstStmts constSubstCorrect
+  ctorDeployConstantFrame vyperLinkedConstantInstall
 Libs
   monadsyntax
 
@@ -1405,8 +1405,34 @@ Proof
   qexists_tac `roots` >> fs[Abbr `cx`, const_cells_agree_def, initial_state_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem deploy_ctor_body_frame:
+  !policy tops runtime_bc rpolicy dunit dout prog prog' cplan am tx es vs
+   body cenv nr nkey ut imm exit_lbl sa sb sj st_exit st_epilogue st_final func mut source_body am_c es0.
+    deploy_phases policy tops (assemble prog, runtime_bc)
+      (rpolicy, dunit, dout, prog, cplan) /\
+    deploy_source_ok tops am tx /\
+    deploy_state_rel tops (assemble prog') am tx es /\
+    call_outcomes_ok am tx vs.vs_outcomes /\
+    deploy_ctor_code tops rpolicy runtime_bc dunit
+      (body, cenv, nr, nkey, ut, imm, exit_lbl, sa, sb, sj, st_exit,
+       st_epilogue, st_final, func) /\
+    deploy_ctor_start tops am tx (mut, nr, source_body, am_c, es0) ==>
+    body_inv tops dunit.cu_context cenv (deploy_evaluation_context tops am tx) /\
+    cenv.ce_is_ctor /\ cenv.ce_return_pc = NONE /\
+    LENGTH runtime_bc + imm_len tops < dimword(:256) /\
+    (imm_len tops <> 0 ==>
+       cenv.ce_imm_alloca = SOME imm /\
+       !x. imm = Var x ==> not_fresh_at st_epilogue x) /\
+    ?bindings env_t env'.
+      supported_stmts tops bindings body /\
+      body_const_cells_agree [(NONE,tops)]
+        (deploy_evaluation_context tops am tx) env_t es0 /\
+      expr_sim_inv cenv (deploy_evaluation_context tops am tx) env_t
+        (es0 with outcomes := SOME vs.vs_outcomes) /\
+      ce_locals_declared cenv env_t /\ locals_alloc_ok cenv env_t /\
+      type_stmts env_t NoneT body = SOME env' /\
+      stmts_exprs_ok cenv body /\
+      call_evaluation_safe (deploy_evaluation_context tops am tx) (int_calls_stmts body)
 Proof
   rpt gen_tac >> strip_tac >>
   `body_inv tops dunit.cu_context cenv (deploy_evaluation_context tops am tx)` by
@@ -1449,19 +1475,39 @@ Proof
       (deploy_evaluation_context tops am tx) env_t es0` by
     (`lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME dunit` by
        fs[deploy_phases_def] >>
-     `cx_tops (deploy_evaluation_context tops am tx) = tops` by
-       simp[deploy_evaluation_context_def, initial_evaluation_context_def,
-            gasContextTheory.cx_tops_def, get_module_code_def] >>
      drule_all deploy_ctor_body_subst_context >>
      disch_then (qx_choose_then `roots` strip_assume_tac) >>
-     `frame_maps env_t deploy_art` by simp[] >>
-     pure_once_rewrite_tac [body_const_cells_agree_def] >>
-     qexistsl_tac [`roots`, `deploy_art`, `imms`, `A`] >>
-     qpat_assum `cx_tops (deploy_evaluation_context tops am tx) = tops`
-       (fn th => pure_rewrite_tac [th]) >>
-     rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-       simp[deploy_evaluation_context_def, initial_evaluation_context_def]]) >>
+     qabbrev_tac `cx = deploy_evaluation_context tops am tx` >>
+     `cx.in_deploy /\ cx.txn.target = tx.target /\ cx.layouts = am.layouts /\
+      ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+       simp[Abbr `cx`, deploy_evaluation_context_def, initial_evaluation_context_def] >>
+     `EVERY (no_sha256_expr o SND) (module_consts_env tops [])` by
+       (Cases_on `classify_functions tops` >> PairCases_on `r` >>
+        drule_all lower_vyper_deploy_unit_consts_guard >> simp[]) >>
+     qpat_assum `deploy_ctor_start _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [deploy_ctor_start_def]) >>
+     `es0.immutables = am_c.immutables` by
+       (gvs[lock_if_nr_def, ignore_bind_def, bind_def, return_def, AllCaseEqs()] >>
+        drule send_call_value_preserves_immutables >> simp[initial_state_def]) >>
+     rename1 `initial_immutables _ _ = SOME init` >>
+     qabbrev_tac `am_i = am with <|immutables updated_by CONS (tx.target,init);
+                                   exports updated_by CONS (tx.target,[])|>` >>
+     `ALOOKUP am_i.immutables cx.txn.target = SOME init /\
+      evaluate_all_constants cx am_i cx.txn.target [(NONE,tops)] = SOME am_c` by
+       gvs[Abbr `am_i`, Abbr `cx`] >>
+     `?last. constants_fold [(NONE,tops)] init (constants_order [(NONE,tops)]) = SOME last /\
+             ALOOKUP am_c.immutables cx.txn.target = SOME last` by
+       (irule (INST_TYPE [alpha |-> ``:160 word``] checked_constants_installed_fold) >>
+        rpt (goal_assum (drule_at Any)) >> conj_tac
+        >- (qexistsl_tac [`tx.target`, `deploy_art`, `am.layouts`, `T`] >> simp[]) >>
+        qexists_tac `am_i` >> simp[]) >>
+     pop_assum strip_assume_tac >>
+     fs[constants_order_def, constants_fold_def, AllCaseEqs()] >>
+     irule singleton_ctor_const_cells_agree >>
+     rpt (goal_assum (drule_at Any)) >>
+     simp[vyperTypeConstantFoldTheory.constant_machine_immutables_def] >> conj_tac
+     >- (qexists_tac `am_c` >> gvs[]) >>
+     qexists_tac `roots` >> gvs[]) >>
   qpat_x_assum `env_t = function_entry_env _ _ _ _ _` kall_tac >>
   `qualified_stmts_decls_ok cenv.ce_modules compiled_body` by
     (`cenv.ce_modules = [(NONE,tops)]` by fs[body_inv_def, cenv_module_pins_def] >>
@@ -1577,36 +1623,4 @@ Proof
   qexistsl_tac [`cenv`, `deploy_evaluation_context tops am tx`,
                 `id1`, `id2`, `tops`, `ty1`, `ty2`] >>
   fs[]
-QED
-*)
-Theorem deploy_ctor_body_frame:
-  !policy tops runtime_bc rpolicy dunit dout prog prog' cplan am tx es vs
-   body cenv nr nkey ut imm exit_lbl sa sb sj st_exit st_epilogue st_final func mut source_body am_c es0.
-    deploy_phases policy tops (assemble prog, runtime_bc)
-      (rpolicy, dunit, dout, prog, cplan) /\
-    deploy_source_ok tops am tx /\
-    deploy_state_rel tops (assemble prog') am tx es /\
-    call_outcomes_ok am tx vs.vs_outcomes /\
-    deploy_ctor_code tops rpolicy runtime_bc dunit
-      (body, cenv, nr, nkey, ut, imm, exit_lbl, sa, sb, sj, st_exit,
-       st_epilogue, st_final, func) /\
-    deploy_ctor_start tops am tx (mut, nr, source_body, am_c, es0) ==>
-    body_inv tops dunit.cu_context cenv (deploy_evaluation_context tops am tx) /\
-    cenv.ce_is_ctor /\ cenv.ce_return_pc = NONE /\
-    LENGTH runtime_bc + imm_len tops < dimword(:256) /\
-    (imm_len tops <> 0 ==>
-       cenv.ce_imm_alloca = SOME imm /\
-       !x. imm = Var x ==> not_fresh_at st_epilogue x) /\
-    ?bindings env_t env'.
-      supported_stmts tops bindings body /\
-      body_const_cells_agree [(NONE,tops)]
-        (deploy_evaluation_context tops am tx) env_t es0 /\
-      expr_sim_inv cenv (deploy_evaluation_context tops am tx) env_t
-        (es0 with outcomes := SOME vs.vs_outcomes) /\
-      ce_locals_declared cenv env_t /\ locals_alloc_ok cenv env_t /\
-      type_stmts env_t NoneT body = SOME env' /\
-      stmts_exprs_ok cenv body /\
-      call_evaluation_safe (deploy_evaluation_context tops am tx) (int_calls_stmts body)
-Proof
-  cheat
 QED
