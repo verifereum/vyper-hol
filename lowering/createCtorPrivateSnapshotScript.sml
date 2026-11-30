@@ -74,9 +74,8 @@ Proof
   qabbrev_tac `input = ext_call_arg_value (lowered_value_type ce e) vv` >>
   `vv_type input = lowered_value_type ce e` by
     (`expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
-       (qpat_assum `expr_body_pre ce cx env e es`
-          (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE
-            [exprSimHypsDefsTheory.expr_body_pre_split_def])) >>
+       (qpat_assum `expr_body_pre ce cx env e es` mp_tac >>
+        simp_tac bool_ss [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
      simp[Abbr `input`] >> drule_all_then ACCEPT_TAC extcall_operand_snapshot_type) >>
   `?dst. compile_materialize_vv ce (lowered_value_type ce e) input sm = (dst,sb) /\
     saved = LocatedValue (lowered_value_type ce e) (mk_ptr dst LocMemory)` by
@@ -291,9 +290,8 @@ Resume ctor_private_snapshot_actual[result]:
   qpat_assum `!h. HP h ==> stmt_state_rel h ctx func ce cx ee u /\ _`
     (qspec_then `H` (drule_then strip_assume_tac)) >>
   `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env ee` by
-    (qpat_assum `expr_sim_inv ce cx env ee`
-       (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE
-         [exprSimHypsDefsTheory.expr_sim_inv_split_def])) >>
+    (qpat_assum `expr_sim_inv ce cx env ee` mp_tac >>
+     simp_tac bool_ss [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
   simp[extcall_positional_post_def,vv_location_def,vv_operand_def,mk_ptr_def,eval_operand_def] >>
   conj_tac >-
     (qexistsl_tac [`sa`,`sm`,`sb`,`vv`,`Value v`,`T`] >>
