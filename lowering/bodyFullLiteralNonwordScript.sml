@@ -11,6 +11,7 @@ Ancestors
   exprSimPtrLiteralBuffer exprSimLiteralBuffer bodyPtrMakeArrayAllocBuffer
   exprSimPtrLiteralPayload venomInst venomExecSemantics exprSimMemDefs ptrDiscipline
   gasOutcomeInitialDomainMods[qualified] exprBodyPreProps
+  gasOutcomeFullBindMods gasOutcomeFullMapMods
 
 Theorem literal_bytelike_full_static_frame:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
@@ -257,8 +258,10 @@ Proof
   pairarg_tac >> simp[base_ptr_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem literal_nonword_value_full:
+  expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
+  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx ty (Literal ann l) es
 Proof
   strip_tac >>
   drule_all literal_nonword_vv_full >>
@@ -288,25 +291,16 @@ Proof
   first_x_assum drule_all >> disch_then (qspec_then `PG` assume_tac) >>
   suspend "value"
 QED
-*)
-Theorem literal_nonword_value_full:
-  expr_body_pre_mods mods cenv cx env (Literal ann l) es /\ ~is_word_type ann ==>
-  expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Literal ann l) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume literal_nonword_value_full[value]:
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ Q R` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_expr cx (Literal ann l)) (es,s0,G0,tn0)
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Q R` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (eval_expr cx (Literal ann l)) (es,s0,G0,tn0)
      (\H res ee G tn t. Q H res ee G tn t /\ res = INL (Value (evaluate_literal l))) R` by
-    (irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >> simp[] >>
+    (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >> simp[] >>
      rpt strip_tac >> first_x_assum (qspec_then `[]` mp_tac) >> simp[]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx (Literal ann l)) (read_result cx))
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (bind (eval_expr cx (Literal ann l)) (read_result cx))
      (es,s0,G0,tn0)
      (\H raw ee G tn t. ?res.
        raw = (case res of INL raw => INL (evaluate_literal l) | INR ex => INR ex) /\
@@ -314,18 +308,16 @@ Resume literal_nonword_value_full[value]:
      (\H raw ee gt r. ?res.
        raw = (case res of INL raw => INL (evaluate_literal l) | INR ex => INR ex) /\
        R H res ee gt r)` by
-    (ho_match_mp_tac (Q.ISPEC `eval_expr cx (Literal ann l)`
-       (Q.GEN `source` (SPEC_ALL gas_outcome_full_source_map))) >>
-     simp[bind_def, read_result_def, return_def] >> goal_assum (drule_at Any)) >>
-  irule gas_outcome_full_post_mono >> goal_assum (drule_at Any) >>
+    (ho_match_mp_tac (GEN_ALL gas_outcome_full_mods_source_map) >>
+     qexists `eval_expr cx (Literal ann l)` >>
+     simp[bind_def, read_result_def, return_def]) >>
+  irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
   conj_tac >- suspend "post" >>
   simp[Abbr `R`] >> rpt strip_tac >> gvs[] >>
   simp[expr_exit_success_map] >>
   Cases_on `res'` >> gvs[halt_exit_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume literal_nonword_value_full[post]:
   simp[Abbr `Q`] >> rpt strip_tac >> gvs[]
   >~ [`expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`] >-
@@ -335,8 +327,5 @@ Resume literal_nonword_value_full[post]:
      metis_tac[]) >>
   gvs[ptr_vv_ok_def, ptr_val_ok_def, read_result_def, return_def, expr_type_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise literal_nonword_value_full
-*)
