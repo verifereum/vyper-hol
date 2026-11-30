@@ -446,7 +446,7 @@ Theorem target_walk_source_frame_from_internal:
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
     (eval_base_place cx bt)
 Proof
-  cheat
+  (metis_tac [fetch "targetPureWalkTraversal" "walk_outer_mutual"])
 QED
 
 (* RE-DERIVATION ROW: original proof, kept until the derivation from target_walk_source_frame_from_internal_mods
