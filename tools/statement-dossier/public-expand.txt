@@ -11,6 +11,9 @@ callTrace
 loweringStateRelDefs
 vyperStorageFootprint
 immutableSectionRel
+e2eModsDeployed
+e2eModsDefs
+e2eDeployModsDefs
 # Single constants from other theories.
 asmOptimizer$accepted_finalizers
 asmOptimizer$asm_opt_finalizer
@@ -18,3 +21,4 @@ vyperTypeContractSoundness$call_tx_well_typed
 vyperTypeInitialState$machine_well_typed
 ctorDeployDefs$deploy_source_exempt
 vyperCalldata$calldata_dispatch
+sourceExemptMods$unspecified_behaviour_exempt_mods
