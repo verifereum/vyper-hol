@@ -80,23 +80,6 @@ QED
 
 (* The saved list is evaluated in s; the encoder cursor and destination
    evolve from u. The destination may be anywhere in the output allocation. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!H. _ ==> extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ H _ _ _ _ _`
-       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def, sumTheory.INL_11])) >>
-     first_assum ACCEPT_TAC) >>
-  irule abi_encode_saved_values_execute_pure >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qexists_tac `inst` >> simp[]) >>
-  qexistsl_tac [`ats`,`avs`,`head_lengths ats 0`,`rows`,`st`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY REFL_TAC >>
-  suspend "row"
-QED
-*)
 Theorem ctor_encoder_length_witness:
   body_inv tops ctx ce cx /\
   (!e. MEM e args ==> ?es'. expr_body_pre ce cx env e es') /\
@@ -137,16 +120,29 @@ Theorem ctor_encoder_length_witness:
     (!j. pbase+dst_offset <= j /\ j < pbase+dst_offset + LENGTH bytes ==> j NOTIN tz.t_mem) /\
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. _ ==> extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ H _ _ _ _ _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def, sumTheory.INL_11])) >>
+     first_assum ACCEPT_TAC) >>
+  irule abi_encode_saved_values_execute_pure >>
+  qpat_x_assum `rows = ZIP _` (mk_asm "saved_rows_eq") >>
+  qpat_x_assum `ats = vyper_to_abi_types _ _` (mk_asm "saved_types_eq") >>
+  rpt conj_tac >> asm_rewrite_tac[]
+  >- (qexists_tac `inst` >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`ats`,`avs`,`head_lengths ats 0`,`rows`,`st`] >>
+  rpt conj_tac >> asm_rewrite_tac[] >>
+  asm_x "saved_rows_eq" assume_tac >> asm_x "saved_types_eq" assume_tac >>
+  suspend "row"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_encoder_length_witness[row]:
   qx_genl_tac [`ci`,`cr`] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qx_genl_tac [`i`,`a`,`c`,`r`,`Gr`,`tr`,`cursor`,`slot`] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `LENGTH svs = LENGTH args` by
-    (qpat_x_assum `?H. valid_horizon cx st0 H ee.storage_trace`
+    (qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
        (qx_choose_then `H0` assume_tac) >>
      qpat_assum `!H. _ ==> extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ H _ _ _ _ _`
        (drule_then (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def, sumTheory.INL_11])) >>
@@ -173,13 +169,14 @@ Resume ctor_encoder_length_witness[row]:
    (~is_dynamic (EL i ats) ==> LENGTH (enc (EL i ats) (EL i avs)) = abi_member_head_size (EL i ats)) /\
    abi_encoder_layout_valid (EL i ats) (EL i avs) /\
    LIST_REL abi_encoder_layout_valid (TAKE i ats) (TAKE i avs)` by
-    (irule (INST_TYPE [alpha |-> ``:vyper_value``, beta |-> ``:string``, gamma |-> ``:num``]
-       abi_encode_values_index_bounds) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (simp_tac bool_ss [Abbr `off`] >> NO_TAC) >>
-     TRY (simp[] >> NO_TAC) >>
-     qexistsl_tac [`rows`,`ce.ce_struct_fields`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp_tac bool_ss [Abbr `h`]) >>
+    (irule (Q.INST [`rows` |-> `rows`, `sf` |-> `ce.ce_struct_fields`]
+       (INST_TYPE [alpha |-> ``:vyper_value``, beta |-> ``:string``, gamma |-> ``:num``]
+          abi_encode_values_index_bounds)) >>
+     rpt conj_tac >> simp_tac bool_ss [Abbr `off`, Abbr `h`]
+     >~ [`LENGTH bytes = _`] >-
+       (qpat_assum `bytes = _` (simp_tac bool_ss o single))
+     >- first_assum ACCEPT_TAC >>
+     (metisTools.METIS_TAC [])) >>
   `off <= capacity-dst_offset /\
    (is_dynamic (EL i ats) ==> off + LENGTH (enc (EL i ats) (EL i avs)) <= capacity-dst_offset)` by
     (conj_tac >- decide_tac >> strip_tac >>
@@ -199,9 +196,7 @@ Resume ctor_encoder_length_witness[row]:
      conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "execute_row"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume ctor_encoder_length_witness[execute_row]:
   qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
     (qx_choose_then `H0` assume_tac) >>
@@ -212,15 +207,14 @@ Resume ctor_encoder_length_witness[execute_row]:
   disch_then (CONJUNCTS_THEN2 kall_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 kall_tac (qx_choosel_then [`si`,`sm`,`ss`,`vv`,`raw`,`copy`]
       (MAP_EVERY assume_tac o CONJUNCTS))))) >>
-  `expr_sim_inv ce cx env ee` by
-    (qpat_assum `body_inv _ _ _ _` (assume_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
-     qpat_assum `body_inv _ _ _ _` (strip_assume_tac o
-       MATCH_MP bodyInvCodePropsTheory.body_inv_module_locations) >>
-     `ce.ce_modules = [(NONE,tops)] /\ ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
-       metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules,
-                 contractInvContextPropsTheory.contract_inv_singleton_source_modules] >>
-     fs[bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
-        bodyInvCodePropsTheory.body_inv_unit_immutable_layout]) >>
+  `contract_inv [(NONE,tops)] [] ctx ce cx /\
+   module_body_inv [(NONE,tops)] ce.ce_module tops ce cx` by
+    metis_tac[bodySimTheory.body_inv_contract, bodySimTheory.body_inv_module,
+              bodyInvCodePropsTheory.body_inv_module_locations] >>
+  `expr_sim_inv_mods [(NONE,tops)] ce cx env ee` by
+    (drule_then (fn eq =>
+       qpat_assum `expr_sim_inv_mods ce.ce_modules _ _ _ _`
+         (ACCEPT_TAC o REWRITE_RULE [eq])) bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
   `MEM e args` by simp[Abbr `e`, EL_MEM] >>
   qpat_assum `!e. MEM e args ==> _` (drule_then strip_assume_tac) >>
   qpat_assum `!i. i < LENGTH args ==> ?tv ann. _`
@@ -239,11 +233,11 @@ Resume ctor_encoder_length_witness[execute_row]:
        (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
      first_assum ACCEPT_TAC) >>
   irule abi_encode_saved_row_open_pure >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC)
   >- (qexists_tac `inst` >> asm_rewrite_tac[])
   >- (qexistsl_tac [`ci`,`cr`] >> asm_rewrite_tac[])
-  >- (qexists_tac `tops` >> first_assum ACCEPT_TAC)
-  >- (qexists_tac `env` >> first_assum ACCEPT_TAC) >>
+  >- (qexistsl_tac [`env`,`[]`,`[(NONE,tops)]`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `compile_abi_encode_value_rows _ _ _ _ [EL i rows] _ = _` kall_tac >>
   goal_assum (drule_at (Pat `compile_abi_encode_value_rows _ _ _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `compile_expr _ _ _ _ = _`)) >>
@@ -251,11 +245,7 @@ Resume ctor_encoder_length_witness[execute_row]:
   goal_assum (drule_at (Pat `read_result _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `evaluate_type _ _ = _`)) >>
   qexistsl_tac [`EL i ats`,`EL i avs`,`off`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (simp_tac bool_ss [Abbr `off`] >> NO_TAC) >> REFL_TAC
+  rpt conj_tac >> simp_tac bool_ss [Abbr `off`] >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise ctor_encoder_length_witness
-*)
