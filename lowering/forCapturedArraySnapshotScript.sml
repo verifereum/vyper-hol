@@ -37,34 +37,12 @@ Theorem snapshot_read:
     (!tr slot etv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV etv b))) /\
     LENGTH xs <= bound_length bd
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from snapshot_read_mods
-   at the one-module list builds.
-Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all expr_body_pre_runtime_typed >> strip_tac >>
-  `tvt = ArrayTV tyv bd` by
-    (`evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME tvt` by metis_tac[] >>
-     drule_then strip_assume_tac evaluate_type_ArrayT_cases >> fs[]) >>
-  qpat_x_assum `tvt = ArrayTV _ _` SUBST_ALL_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  drule_then strip_assume_tac stmtReasonVvMemoryTheory.vv_post_read_ok >>
-  `value_has_type (ArrayTV tyv bd) v` by simp[] >>
-  `?av. v = ArrayV av` by (Cases_on `bd` >> Cases_on `v` >> fs[value_has_type_def]) >>
-  pop_assum SUBST_ALL_TAC >>
-  `!tr slot etv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV etv b))` by
-    (qpat_assum `(?av. rv = _) \/ _` strip_assume_tac >> simp[]) >>
-  drule_then assume_tac read_result_gas_obs >>
-  qexistsl [`av`,`array_elements (ArrayTV tyv bd) av`] >>
-  simp[extract_elements_def, array_iterator_results_copy, bind_def, lift_option_type_def,
-       return_def] >>
-  conj_tac >-
-    (qpat_assum `(?av. rv = _) \/ _` strip_assume_tac >> fs[read_result_def, return_def]) >>
-  Cases_on `bd` >> Cases_on `av` >> gvs[value_has_type_inv, array_elements_def, bound_length_def]
+  `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e start` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+  drule_all forArraySnapshotLengthModsTheory.snapshot_read_mods >>
+  simp[]
 QED
-*)
 
 Theorem snapshot_location:
   expr_body_pre c cx env e es /\ expr_type e = ArrayT typ bd /\
@@ -77,26 +55,12 @@ Theorem snapshot_location:
   loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>
   (loc = LocMemory \/ loc = LocCode) /\ (loc = LocMemory ==> rv = Value (ArrayV av))
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from snapshot_location_mods
-   at the one-module list builds.
-Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_then strip_assume_tac expr_body_pre_static_facts >>
-  `?pty pbd. post_value_type c e = ArrayT pty pbd` by
-    (`type_widens_to env.type_defs (post_value_type c e) (ArrayT typ bd)` by
-       (qpat_assum `expr_type e = _` (SUBST1_TAC o SYM) >>
-        irule post_value_type_widens >> simp[] >>
-        qexistsl [`cx`,`es`] >> simp[]) >>
-     pop_assum mp_tac >> simp[vyperTypeSystemTheory.type_widens_to_def] >>
-     Cases_on `post_value_type c e` >> simp[vyperTypeSystemTheory.arg_type_fits_def]) >>
-  qpat_x_assum `rv = _ \/ _` strip_assume_tac >>
-  Cases_on `vv` >> gvs[vv_location_def,is_word_type_def,is_bytestring_type_def,
-                      vv_post_def,vv_place_ptr_def,vv_at_def]
+  `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e es` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+  drule_all forArraySnapshotLengthModsTheory.snapshot_location_mods >>
+  simp[]
 QED
-*)
 
 Theorem snapshot_length:
   expr_body_pre c cx env e start /\ eval_expr cx e start = (INL rv,em) /\
@@ -132,20 +96,15 @@ Theorem snapshot_length:
     sl.cs_current_insts = se.cs_current_insts ++ emitted_insts se sl /\
     EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts se sl)
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from snapshot_length_mods
-   at the one-module list builds.
-Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e start` by
-    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
-  drule_at_then (Pat `eval_expr _ _ _ = (INL _,_)`) drule_all
-    forArraySnapshotLengthModsTheory.snapshot_length_mods >>
-  simp[]
+    (qpat_assum `expr_body_pre _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE
+         [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
+     first_assum ACCEPT_TAC) >>
+  drule_then drule_all forArraySnapshotLengthModsTheory.snapshot_length_mods >>
+  disch_then (qspecl_then [`explicit`, `PG`] ACCEPT_TAC)
 QED
-*)
 
 Theorem for_array_snapshot_length_setup:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
