@@ -1,3 +1,8 @@
+(* Frame entry and transaction history for the deployed-account proof.
+   Exported results: entry_into_reaches, entry_into_nested_snapshot,
+   run_create_entry_into_invariants, run_transaction_preserves_account,
+   history_preserves_account.
+   Local helpers handle the reach invariants and successful settlement. *)
 Theory e2eTransactionHistory
 Ancestors
   arithmetic list pair combin words pred_set finite_map
@@ -197,33 +202,6 @@ Proof
   drule_all step_create_push_new_frame >> simp[]
 QED
 
-Triviality run_create_history_contract:
-  run_create dom F chainId ph blk accs tx = SOME (INR (acc, s, p)) /\
-  (lookup_account a accs).code <> [] /\
-  ~is_delegation (lookup_account a accs).code ==>
-  (lookup_account a acc).code = (lookup_account a accs).code /\
-  (lookup_account a acc).storage = (lookup_account a accs).storage /\
-  (lookup_account a s.rollback.accounts).code = (lookup_account a accs).code /\
-  (lookup_account a s.rollback.accounts).storage = (lookup_account a accs).storage /\
-  ~account_empty (lookup_account a s.originalAccounts)
-Proof
-  strip_tac >> drule run_create_entry >> strip_tac >>
-  drule vfmProgTheory.pre_transaction_updates_contract >>
-  disch_then (qspec_then `a` strip_assume_tac) >>
-  `lookup_account a acc = lookup_account a debited` by
-    (drule vfmProgTheory.process_authorizations_contract >> simp[NULL_EQ]) >>
-  Cases_on `tx.to` >> gvs[]
-  >- (
-    `a <> ctxt.msgParams.callee` by
-      (strip_tac >> gvs[account_already_created_def, NULL_EQ]) >>
-    fs[transfer_value_preserves_code, transfer_value_preserves_storage,
-       account_empty_def, NULL_EQ] >>
-    gvs[lookup_account_def, increment_nonce_def, clear_storage_apply,
-        update_account_def, APPLY_UPDATE_THM, account_empty_def]) >>
-  gvs[transfer_value_preserves_code, transfer_value_preserves_storage,
-      account_empty_def, NULL_EQ]
-QED
-
 (* Reuse the full live and saved rollback invariant from verifereum. *)
 val root_deletion_inv =
   Q.INST [`s` |-> `root`] deletion_run_inv_initial
@@ -278,7 +256,7 @@ Proof
   drule_all run_create_wf_state >> strip_tac >>
   drule_all run_create_evm_state_ok >> strip_tac >>
   drule_all run_create_entry_bounds >> strip_tac >>
-  drule_all run_create_history_contract >> strip_tac >>
+  drule_all run_create_contract_fields >> strip_tac >>
   `s.msdomain = Collect d` by simp[] >>
   `run_call_reaches s e` by metis_tac[entry_into_reaches] >>
   drule_all run_call_reaches_entry_context >> strip_tac >>
@@ -404,7 +382,7 @@ QED
 Resume run_transaction_preserves_account[evm_frame]:
   fs[] >>
   drule run_create_entry >> strip_tac >>
-  drule_all run_create_history_contract >> strip_tac >>
+  drule_all run_create_contract_fields >> strip_tac >>
   drule_all run_create_wf_state >> strip_tac >>
   `LENGTH s.contexts = 1` by simp[] >>
   `P (lookup_account a acc, empty_transient_storage a)` by
@@ -417,7 +395,10 @@ Resume run_transaction_preserves_account[evm_frame]:
      `run s = run_call s` by metis_tac[run_call_eq_run_single_context] >>
      Cases_on `run_call s` >- simp[run_transaction_def] >>
      simp[run_transaction_def] >>
-     PairCases_on `x` >> Cases_on `x0` >> simp[]) >>
+     rename1 `run_call s = SOME frame_result` >>
+     PairCases_on `frame_result` >>
+     rename1 `run_call s = SOME (outcome, final_state)` >>
+     Cases_on `outcome` >> simp[]) >>
   Cases_on `exc`
   >- suspend "evm_success" >>
   drule post_transaction_accounting_lookup >>
@@ -471,10 +452,11 @@ Theorem history_preserves_account:
 Proof
   strip_tac >> ho_match_mp_tac history_ind >> simp[] >>
   conj_tac >> rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
-  qpat_x_assum `wf_accounts accs' /\ _ ==> wf_accounts accs'' /\ _` irule
+  rename1 `wf_accounts next /\ _ ==> wf_accounts final /\ _` >>
+  qpat_x_assum `wf_accounts next /\ _ ==> wf_accounts final /\ _` irule
   >- (mp_tac (Q.INST [`dom` |-> `dom`, `chainId` |-> `chainId`, `ph` |-> `ph`,
         `blk` |-> `blk`, `tx` |-> `tx`, `a` |-> `a`, `accs` |-> `accs`,
-        `accs'` |-> `accs'`, `tr` |-> `r`, `P` |-> `P`] run_transaction_preserves_account) >>
+        `accs'` |-> `next`, `tr` |-> `r`, `P` |-> `P`] run_transaction_preserves_account) >>
       simp[] >> impl_tac >-
         (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
          rpt gen_tac >> strip_tac >>
