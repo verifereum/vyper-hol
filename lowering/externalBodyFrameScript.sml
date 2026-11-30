@@ -932,8 +932,15 @@ Proof
   metis_tac[optionTheory.SOME_11, optionTheory.NOT_NONE_SOME]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem external_source_body_const_cells_checked:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
+  env_context_consistent env (initial_evaluation_context am.sources am.layouts tx NONE) /\
+  (!art. check_contract F am.layouts tx.target [(NONE,tops)] = SOME art ==>
+         env.event_fields = art.cta_event_fields) /\
+  es.immutables = am.immutables ==>
+  body_const_cells_agree [(NONE,tops)]
+    (initial_evaluation_context am.sources am.layouts tx NONE) env es
 Proof
   strip_tac >>
   drule source_typing_ok_consts_ready >> strip_tac >>
@@ -943,8 +950,7 @@ Proof
   qabbrev_tac `canonical_env = artifact_env art [(NONE,tops)] NONE` >>
   `~cx.in_deploy` by simp[Abbr `cx`, initial_evaluation_context_def] >>
   `env_context_consistent canonical_env cx` by
-    (unabbrev_all_tac >> irule check_contract_env_context_consistent_initial_NONE >>
-     simp[]) >>
+    (unabbrev_all_tac >> irule check_contract_env_context_consistent_initial_NONE >> simp[]) >>
   `body_const_cells_agree [(NONE,tops)] cx canonical_env es` by
     (unabbrev_all_tac >> irule external_source_body_const_cells >>
      asm_rewrite_tac[] >> conj_tac
@@ -959,47 +965,26 @@ Proof
   `env.bare_global_assignable = canonical_env.bare_global_assignable` by
     fs[env_context_consistent_def, bare_global_assignable_complete_def] >>
   `env.type_defs = get_tenv cx` by fs[env_context_consistent_def] >>
-  `!id ty. FLOOKUP env.bare_globals (NONE,id) = SOME ty ==>
-            FLOOKUP env.toplevel_vtypes (NONE,id) = SOME (Type ty)` by
-    (rpt strip_tac >>
-     drule_all_then strip_assume_tac env_context_consistent_bare_global_find_NONE >>
-     first_assum ACCEPT_TAC) >>
   qpat_x_assum `body_const_cells_agree _ cx canonical_env es`
-    (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
-  rewrite_tac [body_const_cells_agree_def] >>
-  qexistsl [`roots`,`art'`,`imms`,`A'`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp[ALOOKUP_def] >> NO_TAC)
-  >- fs[frame_maps_def] >>
-  qpat_x_assum `const_subst_context roots cx canonical_env _ _ art'`
-    (strip_assume_tac o REWRITE_RULE [const_subst_context_def]) >>
-  rewrite_tac [const_subst_context_def] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
+    (qx_choosel_then [`roots`, `checked_art`, `imms`] strip_assume_tac o
+     REWRITE_RULE [body_const_cells_agree_def]) >>
+  `frame_maps env checked_art` by fs[frame_maps_def] >>
+  pure_once_rewrite_tac [body_const_cells_agree_def] >>
+  qexistsl_tac [`roots`, `checked_art`, `imms`] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >>
       qpat_assum `!a s n t e. MEM (a,s,n,t,e) roots ==> _`
         (drule_then (strip_assume_tac o REWRITE_RULE [checked_frame_context_def])) >>
-      simp[checked_frame_context_def, frame_maps_def] >>
-      conj_tac >- (qexists_tac `mode` >> fs[]) >> fs[frame_maps_def]) >>
+      simp[checked_frame_context_def] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >>
-  qpat_assum `!i e. ALOOKUP (module_consts_env _ []) i = SOME e ==> _`
+  qpat_assum `!s i r. ALOOKUP (consts_env_mods _) (s,i) = SOME r ==> _`
     (drule_then strip_assume_tac) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (simp[] >> NO_TAC) >>
-  TRY (qpat_assum `!id ty. FLOOKUP env.bare_globals (NONE,id) = SOME ty ==> _`
-         irule >> simp[] >> NO_TAC) >>
-  metis_tac[]
-QED
-*)
-Theorem external_source_body_const_cells_checked:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
-  env_context_consistent env (initial_evaluation_context am.sources am.layouts tx NONE) /\
-  (!art. check_contract F am.layouts tx.target [(NONE,tops)] = SOME art ==>
-         env.event_fields = art.cta_event_fields) /\
-  es.immutables = am.immutables ==>
-  body_const_cells_agree [(NONE,tops)]
-    (initial_evaluation_context am.sources am.layouts tx NONE) env es
-Proof
-  cheat
+  simp[] >>
+  `FLOOKUP env.bare_globals (src,id) = SOME (expr_type r)` by simp[] >>
+  qpat_assum `env_context_consistent env cx`
+    (mp_tac o GEN_ALL o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      env_context_consistent_bare_global_find_NONE)) >>
+  disch_then (drule_then strip_assume_tac) >> simp[]
 QED
 
 Theorem external_source_body_frame_nr:
