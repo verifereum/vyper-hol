@@ -48,6 +48,7 @@ Ancestors
   entryCreateReject[qualified] acceptedContextPhi[qualified] venomRunBounded
   vyperTypeContractModes[qualified] e2eDeployEntry[qualified,ignore_grammar]
   vyperImportRefsProps vyperCallFiniteStorage vyperStorageBackend frameRunRaises
+  totalBalanceOverflow[qualified] vyperBalanceOverflow[qualified] sourceExemptMods[qualified]
 
 val linked_runtime_rejection_tac = fn tx_quote =>
   qspecl_then [`mods`,`exps`,`rpolicy`,`runtime_unit`,`am`,tx_quote,`vi`]
@@ -1875,7 +1876,23 @@ Theorem e2e_deploy_correctness_mods_exempt_case_lifted[local]:
             (SND (load_contract_trace (SOME os) gs am tx mods exps))) mods
          runtime_bc tx es r es' (load_contract (SOME os) gs am tx mods exps))
 Proof
-  cheat
+  rpt disch_tac >>
+  (* Entry and replay outcomes are balance-bounded, excluding the only
+     exempt source error (recipient overflow). *)
+  `source_result_ok (load_contract (SOME os) gs am tx mods exps)` by
+    (qpat_assum `deploy_state_rel_mods mods exps deploy_bc am tx es`
+       (mp_tac o GEN_ALL o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+          totalBalanceOverflowTheory.deploy_state_rel_mods_no_recipient_overflow_public)) >>
+     simp[Abbr `os`] >> disch_then (qspec_then `gs` ACCEPT_TAC)) >>
+  qpat_x_assum `deploy_source_exempt_mods mods _` mp_tac >>
+  qpat_x_assum `source_result_ok _` mp_tac >>
+  qabbrev_tac `src = load_contract (SOME os) gs am tx mods exps` >>
+  Cases_on `src` >> simp[NoAsms, deploy_source_exempt_mods_def] >>
+  rename1 `INR exc` >> Cases_on `exc` >>
+  simp[NoAsms, sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def] >>
+  disch_tac >> disch_then SUBST_ALL_TAC >>
+  qpat_x_assum `source_result_ok _` mp_tac >>
+  simp[NoAsms, vyperBalanceOverflowTheory.source_result_ok_def]
 QED
 
 Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
@@ -2211,7 +2228,18 @@ Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
                   (lookup_account tx.target post.vs_accounts with
                    code := runtime_bc ⧺ section) post.vs_accounts))))
 Proof
-  cheat
+  rpt disch_tac >>
+  simp[NoAsms, vfmProgTheory.lookup_account_update_account_same,
+       installed_code_rel_mods_def] >>
+  conj_tac
+  >- (FIRST_ASSUM ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `frame_outcome es r es' NONE post.vs_returndata _` mp_tac >>
+      qpat_assum `post.vs_returndata = _` (fn ret =>
+        qpat_assum `installed_result0.logs = _` (fn logs =>
+          simp[NoAsms, ret, logs]))) >>
+  qpat_assum `accounts_agree _ _ _ _` mp_tac >>
+  simp[NoAsms, vfmStateTheory.update_account_def, combinTheory.UPDATE_EQ]
 QED
 
 Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]:
@@ -2944,17 +2972,6 @@ Proof
        gen_tac >> BETA_TAC >> strip_tac >> strip_tac >>
        qpat_x_assum `deploy_storage_ok_mods mods exps am tx os _ ==> _` drule >>
        disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `fuel` strip_assume_tac))
-       (* trial: unrepaired *)
-       (* cause: main dropped the unspecified-behaviour exemption disjunct from exception_outcome_rel,
-          so an exempt deploy error no longer satisfies the deploy relation. original branch:
-       >- (rename1 `deploy_source_exempt_mods mods src` >>
-           qpat_x_assum `deploy_source_exempt_mods mods src` mp_tac >>
-           Cases_on `src`
-           >- simp[NoAsms, deploy_source_exempt_mods_def] >>
-           rename1 `INR exc` >> Cases_on `exc` >>
-           simp[NoAsms, deploy_source_exempt_mods_def, deploy_result_rel_mods_def,
-                exception_outcome_rel_def]) >>
-       *)
        >- (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_exempt_case_lifted) >>
        `venom_frame_rel (shadow_root es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
@@ -3014,11 +3031,6 @@ Proof
                fs[update_account_def, lookup_account_def] >>
                qpat_x_assum `frame_outcome es r es' NONE post.vs_returndata installed_result0.logs` mp_tac >>
                simp[]) >>
-           (* trial: unrepaired *)
-           (* cause: main's deploy_result_rel states the installed code by installed_code_rel
-              (no ?section witness), so the old witness step does not apply. original: *)
-           (* qexists_tac `section` >> *)
-           (* gvs[lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM]) >> *)
            (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_installed_code_lifted)) >>
        Cases_on `exc` >>
        namedCases_on `res` ["st","st","a st","ir st","msg"] >> simp[] >>
@@ -11735,58 +11747,6 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* trial: unrepaired *)
-(* cause: cause not pinned: the storage-root branch (line ~10428) no longer turns get_storage under initial_evaluation_context into get_storage under deploy_evaluation_context_mods; the definitions of get_storage, horizon_ok, initial_evaluation_context and deploy_evaluation_context_mods are unchanged, so a simp-set or helper lemma moved on the redo/main *)
-(* original proof:
-Proof
-  simp[e2eCorrectnessTheory.horizon_ok_def] >> strip_tac >> qx_gen_tac `gs` >>
-  rw[deploy_storage_ok_mods_def] >>
-  simp[deploy_within_mods_def, storage_trace_horizon_def, LET_THM] >>
-  conj_tac
-  >- (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-      simp[deploy_within_mods_def, storage_observations_ok_def, storage_trace_horizon_def,
-           storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
-      metis_tac[]) >>
-  conj_tac
-  >- (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-      simp[deploy_within_mods_def, storage_observations_ok_def, storage_trace_horizon_def,
-           storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
-      metis_tac[regions_consistent_def]) >>
-  conj_tac
-  >- (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-      simp[deploy_within_mods_def, storage_observations_ok_def, storage_trace_horizon_def,
-           storage_trace_regions_def, storage_trace_locks_def, listTheory.EVERY_MEM] >>
-      metis_tac[storage_locks_separated_def]) >>
-  conj_tac
-  >- (irule empty_storage_well_formed_on >>
-      Cases >> gvs[get_storage_def, deploy_evaluation_context_mods_def,
-                   initial_evaluation_context_def,
-                   vyperInterpreterTheory.initial_state_def, lookup_account_def]) >>
-  qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-  simp[deploy_within_mods_def, storage_observations_ok_def,
-       storage_trace_backends_well_formed_def, storage_well_formed_on_def,
-       storage_trace_regions_def, listTheory.EVERY_MEM,
-       storage_trace_horizon_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-  strip_tac >> gen_tac >> strip_tac >>
-  Cases_on `observation` >> simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `!gs. _` (qspecl_then [`gs`] mp_tac) >> strip_tac >>
-  Cases_on `observation` >> gvs[]
-  >- (rename1 `StorageRoot b n t` >>
-      rename1 `StorageBackend f f0` >>
-      qpat_x_assum `!region. _` (qspecl_then [`(b,n2w n,t)`] mp_tac) >>
-      impl_tac >- (qexists_tac `[(b,n2w n,t)]` >> conj_tac
-                   >- (qexists_tac `StorageRoot b n t` >> simp[])
-                   >> simp[]) >>
-      simp[] >>
-      qpat_x_assum `!observation. _`
-        (qspecl_then [`StorageBackend f f0`] mp_tac) >>
-      simp[] >> strip_tac >>
-      qpat_x_assum `!b slot tv. _`
-        (qspecl_then [`b`,`n2w n`,`t`] mp_tac) >> simp[])
-  >> metis_tac[]
-QED
-*)
 Theorem deploy_storage_ok_from_within_mods:
   horizon_ok H /\
   (lookup_account tx.target am.accounts).storage = empty_storage /\
@@ -11794,7 +11754,38 @@ Theorem deploy_storage_ok_from_within_mods:
   deploy_within_mods H mods exps am tx es ==>
   !gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace es)) gs
 Proof
-  cheat
+  simp[e2eCorrectnessTheory.horizon_ok_def, deploy_within_mods_def,
+       deploy_storage_ok_mods_def] >>
+  strip_tac >> qx_gen_tac `gs` >>
+  qabbrev_tac `cx = deploy_evaluation_context_mods mods am tx` >>
+  qabbrev_tac `obs = SND (load_contract_trace
+    (SOME (MAP SND (call_trace es))) gs am tx mods exps)` >>
+  `storage_observations_ok cx H obs` by
+    (`storage_observations_ok cx H obs <=>
+      storage_observations_ok
+        (initial_evaluation_context am.sources am.layouts tx NONE) H obs` by
+       (irule vyperCallFiniteStorageSupportTheory.storage_observations_ok_target >>
+        simp[Abbr `cx`, deploy_evaluation_context_mods_def,
+             initial_evaluation_context_def]) >>
+     simp[Abbr `obs`]) >>
+  qpat_x_assum `!gs. storage_observations_ok _ _ _` kall_tac >>
+  qpat_x_assum `storage_observations_ok _ _ _`
+    (strip_assume_tac o REWRITE_RULE [storage_observations_ok_def, EVERY_MEM]) >>
+  simp[storage_trace_horizon_def] >>
+  conj_tac
+  >- (gvs[regions_consistent_def] >> metis_tac[]) >>
+  conj_tac
+  >- (gvs[storage_locks_separated_def] >> metis_tac[]) >>
+  conj_tac
+  >- (irule empty_storage_well_formed_on >>
+      Cases >> gvs[Abbr `cx`, get_storage_def, deploy_evaluation_context_mods_def,
+                   initial_evaluation_context_def,
+                   vyperInterpreterTheory.initial_state_def, lookup_account_def]) >>
+  qpat_x_assum `storage_trace_backends_well_formed _ _ _` mp_tac >>
+  simp[storage_trace_backends_well_formed_def, EVERY_MEM] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  Cases_on `observation` >> simp[] >>
+  first_x_assum drule >> simp[storage_well_formed_on_def] >> metis_tac[]
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[local]:
