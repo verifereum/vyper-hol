@@ -1,14 +1,18 @@
 fun section thy name file =
   {theorem = {Thy = thy, Name = name}, prose = OS.Path.concat (configDir, file)}
-val sections =
+val singleSections =
   [section "e2eDeployed" "e2e_deploy_correctness_deployed" "deploy.md",
    section "e2eDeployed" "vyper_call_correct_deployed" "single.md",
    section "e2eGasSufficientTop" "e2e_deploy_gas_sufficient" "deploy-gas.md",
-   section "e2eDeployed" "vyper_call_gas_sufficient_deployed" "call-gas.md",
-   section "e2eModsDeployed" "e2e_deploy_correctness_deployed_mods" "deploy-mods.md",
+   section "e2eDeployed" "vyper_call_gas_sufficient_deployed" "call-gas.md"]
+val modsSections =
+  [section "e2eModsDeployed" "e2e_deploy_correctness_deployed_mods" "deploy-mods.md",
    section "e2eModsDeployed" "vyper_call_correct_deployed_mods" "call-mods.md",
    section "e2eModsTopsDraft" "e2e_deploy_gas_sufficient_mods" "deploy-gas-mods.md",
    section "e2eModsDeployed" "vyper_call_gas_sufficient_deployed_mods" "call-gas-mods.md"]
+(* The public page shows only the module-list theorems: a single-file
+   contract is the case of one module and no exports. *)
+val sections = if public then modsSections else singleSections @ modsSections
 
 val projectTheories = statementDossierLib.script_theories [projectRoot]
 val ancestors = Theory.ancestry "-"
