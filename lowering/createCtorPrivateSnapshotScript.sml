@@ -50,6 +50,7 @@ Proof
 QED
 *)
 Theorem ctor_private_snapshot_actual:
+  ce.ce_modules = [(NONE,cx_tops cx)] /\
   compile_expr ce (expr_type e) e sa = (vv,sm) /\
   compile_snapshot_vv ce T (ext_call_arg_value (lowered_value_type ce e) vv) sm = (saved,sb) /\
   expr_body_pre ce cx env e es /\ ~is_word_type (lowered_value_type ce e) /\
