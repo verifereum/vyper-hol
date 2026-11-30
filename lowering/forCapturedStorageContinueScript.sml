@@ -5,6 +5,8 @@ Ancestors
   bodyInvExecutionProps bodyInvSplit bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
   contractInvContextProps[qualified] exprBodyPreProps[qualified]
   bodyFullForExprCut bodyFullForArrayRound bodyFullForRounds bodyFullForFacts
+  bodyFullForArrayComposeMods bodyAugGuardedPrefixMods
+  gasOutcomeInitialDomainMods gasOutcomeFullBindMods
   forCapturedStorageCode forCapturedStorageEntry forCapturedStorageHead forCapturedStorageRound
   bodyFullForStorage bodyFullForStorageCapture bodyFullForRange bodyFullIfExpReach
   bodyFullShared bodySim bodySimFull bodyFullPreds bodyFullShadowBodyInv
@@ -1161,5 +1163,61 @@ Theorem for_captured_storage_continue_full_mods:
     (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
     (for_array_loop_exit ctx cx RetQ)
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (BETA_RULE (Q.INST [`Extra` |-> `\a rs ei s G tn. T`]
+    for_captured_storage_continue_rounds_cut)) >>
+  pure_rewrite_tac[boolTheory.FORALL_SIMP, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`vs`,`z`,`G`,`tn`,`Inv`,`Done`] strip_assume_tac) >>
+  irule gas_outcome_full_mods_source_cong >>
+  qexists_tac `eval_for cx tyv id loop_body vs` >>
+  conj_tac >-
+    (qx_gen_tac `gs` >>
+     qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (qspec_then `gs` assume_tac) >>
+     asm_simp_tac bool_ss [bind_def, sumTheory.sum_case_def, pairTheory.pair_case_def,
+       ignore_bind_def, return_def]) >>
+  irule augassign_zero_prefix_guarded_mods >>
+  conj_tac >- simp[cj 4 evaluate_storage_trace_frame] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`G`,`z`,`tn`] >>
+  conj_tac >-
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  qabbrev_tac `Round = \a. do v <- read_result cx a; push_scope_with_var id tyv v;
+    finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od` >>
+  qabbrev_tac `Exit = \H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    mods cx st0 (eval_for cx tyv id loop_body vs) (em,z,G,tn)
+    (\H res ee GG tt t. res = INL () /\ Done H ee GG tt t)
+    (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` by
+    (irule eval_for_rounds_full_mods >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`Inv`,`stmt_res_ok lctx`,`Round`] >>
+     conj_tac >-
+       (rpt gen_tac >> strip_tac >> irule gas_outcome_full_mods_initial_domain >>
+        conj_tac >-
+          (simp[NoAsms,Abbr `Round`] >> irule storage_trace_frame_bind_all >>
+           simp[NoAsms,storage_trace_frame_read_result,storage_trace_frame_ignore_bind,
+             storage_trace_frame_state_updates,storage_trace_frame_finally,
+             storage_trace_frame_try,storage_trace_frame_return,storage_trace_frame_loop_handler,
+             storage_trace_frame_pop_scope,evaluate_storage_trace_frame]) >>
+        conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+        simp[NoAsms,Abbr `Round`,Abbr `Exit`] >>
+        qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+          (drule_all_then ACCEPT_TAC)) >>
+     conj_tac >- simp[Abbr `Round`] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >-
+       (gen_tac >> disch_tac >>
+        qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+     first_assum ACCEPT_TAC) >>
+  irule gas_outcome_full_mods_post_mono >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_for _ _ _ _ _) (em,z,G,tn) _ _`
+    (irule_at Any) >>
+  BETA_TAC >> conj_tac >-
+    (rpt gen_tac >> strip_tac >> qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
+     first_assum (drule_then ACCEPT_TAC)) >>
+  simp[NoAsms,Abbr `Exit`] >> rpt strip_tac >>
+  qpat_x_assum `res = INR _` SUBST_ALL_TAC >> first_assum ACCEPT_TAC
 QED
