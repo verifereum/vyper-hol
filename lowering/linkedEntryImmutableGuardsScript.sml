@@ -5,6 +5,7 @@ Ancestors
   exprSimHypsDefs supportedStmtTraverse supportedExprTraverse
   vyperTypeContractStaticMaps vyperTypeContract vyperSubscriptOverlap
   vyperInterpreter constSubstMods constSubst compileEnv vyperAST alist finite_map list pair
+  supportedNameRoot
 
 val _ = Parse.hide "body";
 
@@ -270,51 +271,28 @@ Proof
     (qspec_then `key` mp_tac) >> asm_rewrite_tac[] >> simp[]
 QED
 
-(* TRIAL GAP: brought as is from the copy-run (4c7f7a50b3); no in-place counterpart on the redo. *)
-(* trial: unrepaired *)
-(* cause: gap brought from the copy run; the redo reshaped the root-access helper trivialities in this file (predicate over accesses, not state keys), so the old instantiation no longer parses *)
-(* original proof:
+Theorem substituted_stmts_const_name_free_mods:
+  (!key rhs. ALOOKUP (consts_env_mods mods) key = SOME rhs ==> accesses_expr rhs = []) ==>
+  ~supported_stmts_expr_exists (const_name_root_mods mods)
+    (subst_consts_stmts_mods (consts_env_mods mods) ss)
 Proof
   strip_tac >>
-  `!tops E id. MEM id (MAP FST (module_consts_env tops E)) ==>
-    MEM id (MAP FST E) \/
-    ?vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops` by
-    (ho_match_mp_tac constSubstTheory.module_consts_env_ind >>
-     simp[constSubstTheory.module_consts_env_def, MEM_APPEND] >> metis_tac[]) >>
   `!key. cx_const_name_mods mods key ==>
     ALOOKUP (consts_env_mods mods) key <> NONE` by
     (gen_tac >> PairCases_on `key` >>
      simp[NoAsms, cx_const_name_mods_def, ALOOKUP_NONE, consts_env_mods_def,
           consts_env_modules_order_eq] >>
      disch_then (qx_choose_then `decls` strip_assume_tac) >>
-     `MEM (key0,decls) mods` by (irule ALOOKUP_MEM >> first_assum ACCEPT_TAC) >>
-     qpat_assum `!tops E id. MEM id (MAP FST (module_consts_env tops E)) ==> _`
-       (qspecl_then [`decls`,`[]`,`key1`] (fn origin =>
-          qpat_assum `MEM key1 (MAP FST (module_consts_env decls []))`
-            (strip_assume_tac o SIMP_RULE (srw_ss()) [] o MATCH_MP origin))) >>
+     drule_then strip_assume_tac module_consts_env_names_MEM >> gvs[] >>
      irule ordered_const_key_mem >> simp[MEM_constants_order] >>
-     metis_tac[]) >>
+     metis_tac[ALOOKUP_MEM]) >>
   mp_tac (Q.INST [`p` |-> `const_name_root_mods mods`,
-                  `P` |-> `cx_const_name_mods mods`,
+                  `P` |-> `\a:var_access. F`,
+                  `R` |-> `cx_const_name_mods mods`,
                   `E` |-> `consts_env_mods mods`] substituted_stmt_roots_keep_access) >>
-  impl_tac
-  >- (conj_tac >- (Cases >> simp[const_name_root_mods_def]) >>
-      first_assum ACCEPT_TAC) >>
-  disch_then (qspec_then `ss` (fn roots =>
-    strip_tac >>
-    qpat_assum `supported_stmts_expr_exists (const_name_root_mods mods) _`
-      (qx_choose_then `key` strip_assume_tac o MATCH_MP roots))) >>
-  qpat_assum `!key. cx_const_name_mods mods key ==> _`
-    (drule_then (fn present => qpat_assum `ALOOKUP (consts_env_mods mods) key = NONE`
-      (ACCEPT_TAC o REWRITE_RULE [present])))
-QED
-*)
-Theorem substituted_stmts_const_name_free_mods:
-  (!key rhs. ALOOKUP (consts_env_mods mods) key = SOME rhs ==> accesses_expr rhs = []) ==>
-  ~supported_stmts_expr_exists (const_name_root_mods mods)
-    (subst_consts_stmts_mods (consts_env_mods mods) ss)
-Proof
-  cheat
+  simp[] >> impl_tac
+  >- (conj_tac >- (Cases >> simp[const_name_root_mods_def]) >> metis_tac[]) >>
+  disch_then (qspec_then `ss` ACCEPT_TAC)
 QED
 
 
