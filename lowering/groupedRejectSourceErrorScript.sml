@@ -290,11 +290,13 @@ Theorem grouped_read_extend_storage[local]:
     extend_storage_place cx tr slot tv sb st <> (INR (Error err),ee)
 Proof
   strip_tac >> drule grouped_read_storage_element >> strip_tac >>
+  gvs[unspecified_behaviour_exempt_def] >>
   rpt gen_tac >> Cases_on `tv` >> Cases_on `sb` >>
   TRY (rename1 `extend_storage_place _ _ _ _ (ValueSubscript v) _ <> _` >>
        Cases_on `v`) >>
-  simp[oneline vyperStateTheory.extend_storage_place_def, vyperStateTheory.lift_option_type_def,
-       vyperStateTheory.bind_def, vyperStateTheory.ignore_bind_def, vyperStateTheory.check_def,
+  simp[vyperStateTheory.extend_storage_place_def, vyperStateTheory.raise_def] >>
+  simp[vyperStateTheory.lift_option_type_def, vyperStateTheory.bind_def,
+       vyperStateTheory.ignore_bind_def, vyperStateTheory.check_def,
        vyperStateTheory.assert_def, vyperStateTheory.return_def, vyperStateTheory.raise_def,
        vyperMiscTheory.option_CASE_rator, vyperMiscTheory.sum_CASE_rator, vyperMiscTheory.prod_CASE_rator,
        COND_RATOR, UNCURRY, AllCaseEqs()] >>
