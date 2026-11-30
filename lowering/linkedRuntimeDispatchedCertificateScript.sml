@@ -517,6 +517,3462 @@ val linked_unlock_at_empty_gas_tac =
   qpat_assum `!ee. ?eu. unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),eu)`
     (qspec_then `ee with gas_obs := []` (qx_choose_then `eu` assume_tac));
 
+Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted[local]:
+  (selected_decl :-
+         tx.function_name ≠ "__default__" ∧
+         MEM
+           (FunctionDecl External mut nr raw tx.function_name args [] ret fbody)
+           tops ∨
+         is_public_getter_decl tx.function_name top ∧
+         external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit) ⇒
+  (source_typing_ok_mods mods exps am tx) ⇒
+  (source_deployment_rel_mods mods exps am tx) ⇒
+  (classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors)) ⇒
+  (compute_immutables_len_unit
+         (get_struct_fields (make_struct_fields_map_mods mods)) mods < 24576) ⇒
+  (EVERY external_return_buffer_ok packs) ⇒
+  (OPTION_ALL
+         (λ(cenv,pay,nr,nkey,ut,iv,body,ret_opt).
+            external_return_buffer_ok
+              ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
+  (EVERY (fn_allocs_ok_unit mods) exts) ⇒
+  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
+  (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
+  (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) exts) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) ints) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) (case fb of NONE => [] | SOME sf => [sf])) ⇒
+  (EVERY ($¬ ∘ external_has_defaults ∘ SND) exts) ⇒
+  (run_lowering sels packs ips fall rpolicy 0 0 [] info "__entry" =
+       SOME unit) ⇒
+  (Abbrev
+         (ips =
+          MAP
+            (set_internal_package_target rpolicy.rpol_target ∘
+             package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
+            (order_internals_unit
+               (runtime_internal_order_unit (exported_runtime_fns mods exps)
+                  (main_module mods) ints) ints))) ⇒
+  (Abbrev (info = build_dense_entry_info sels packs)) ⇒
+  (Abbrev
+         (packs =
+          MAP
+            (set_external_package_target rpolicy.rpol_target ∘
+             package_external_fn_unit mods T (K global_nonreentrant_slot)) exts)) ⇒
+  (Abbrev
+         (fall =
+          set_fallback_package_target rpolicy.rpol_target
+            (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb))) ⇒
+  (Abbrev
+         (sels = build_selectors (type_env_all_modules mods) (MAP SND exts))) ⇒
+  (run_lowering sels (MAP gas_shadow_external_package packs)
+         (MAP gas_shadow_internal_package ips)
+         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy 0 0 [] info
+         "__entry" = SOME shadow_unit) ⇒
+  (unit.cu_data_segment = shadow_unit.cu_data_segment) ⇒
+  (gas_shadow_context unit.cu_context shadow_unit.cu_context) ⇒
+  (calldata_dispatch_mods mods exps cd = SOME (name,tx.args)) ⇒
+  (LENGTH cd < 18446744073709551616) ⇒
+  (initial_venom_state_rel_mods mods am tx vs) ⇒
+  (outcomes_accounts_typed (SOME vs.vs_outcomes)) ⇒
+  (LENGTH vs.vs_outcomes < 18446744073709551616) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+       ∀fn inst s.
+         raw_reachable vs unit.cu_context fn inst s ⇒
+         dalloca_fmp_headroom inst s) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+       unit_alloca_budget unit.cu_context ≤ w2n vs.vs_initial_fmp ∧
+       w2n vs.vs_initial_fmp <
+       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
+  (check_contract F am.layouts tx.target mods = SOME art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (global_cells_typed_mods mods art.cta_bare_globals
+         (account_immutables am tx.target)) ⇒
+  (∀src tops.
+         MEM (src,tops) mods ⇒
+         ∃cenv.
+           constants_fold_module mods (account_immutables am tx.target) src
+             tops FEMPTY = SOME cenv ∧
+           cenv ⊑ get_source_immutables src (account_immutables am tx.target)) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (ALOOKUP am.sources tx.target = SOME mods) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (ALOOKUP am.exports tx.target = SOME exps ∨
+       exps = [] ∧ ALOOKUP am.exports tx.target = NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (o1_source_unit_ok unit) ⇒
+  (unit_entry_no_params unit) ⇒
+  (∀sid ts vis mut nr raw name args dflts ret body.
+         ALOOKUP mods sid = SOME ts ∧
+         MEM (FunctionDecl vis mut nr raw name args dflts ret body) ts ⇒
+         stmts_loop_calls_ok mods
+           (subst_consts_stmts_mods (consts_env_mods mods) body)) ⇒
+  (Abbrev (src = ALOOKUP exps name)) ⇒
+  (Abbrev (cx = initial_evaluation_context am.sources am.layouts tx src)) ⇒
+  (∀mut args ret stmts.
+         contract_inv mods exps unit.cu_context
+           (build_compile_env_unit mods src External mut name args ret stmts T with
+            ce_target := rpolicy.rpol_target) cx) ⇒
+  (¬EXISTS (external_has_defaults ∘ SND) exts) ⇒
+  (shadow_body_inv_mods mods exps unit.cu_context shadow_unit.cu_context) ⇒
+  (ALOOKUP mods (ALOOKUP exps name) = SOME tops) ⇒
+  (lookup_function (ALOOKUP exps name) name External tops =
+       SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (external_return_type_mods mods exps name = ret) ⇒
+  (bind_arguments (type_env_all_modules mods) args tx.args = SOME env) ⇒
+  (send_call_value mut cx
+         (initial_state am [env] with
+          <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),es0)) ⇒
+  (mut = Payable ∨ cx.txn.value = 0) ⇒
+  (Abbrev (cd = vs.vs_call_ctx.cc_calldata)) ⇒
+  (¬(LENGTH cd < 4)) ⇒
+  (FIND
+         (λ(name,tys).
+            abi_method_id (type_env_all_modules mods) name tys = cd_selector cd)
+         (abi_deployed_signatures mods exps) = SOME (name,MAP SND args)) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND args) =
+       SOME decoded_tys) ⇒
+  (4 + SUM (MAP tv_abi_size decoded_tys) ≤ LENGTH cd) ⇒
+  (calldata_decode_args cd decoded_tys 0 = SOME tx.args) ⇒
+  (4 ≤ LENGTH cd) ⇒
+  (MEM (name,MAP SND args) (abi_deployed_signatures mods exps)) ⇒
+  (MEM top tops) ⇒
+  (MEM (name,MAP SND args) (abi_decl_signatures top)) ⇒
+  (ALL_DISTINCT
+         (FLAT (MAP (external_name_keys_toplevel (ALOOKUP exps name)) tops))) ⇒
+  (name ≠ "__default__" ∧
+       (∃rr. top = FunctionDecl External mut nr rr name args [] ret fbody) ∨
+       public_getter_src (ALOOKUP exps name) top =
+       SOME (mut,nr,F,name,args,[],ret,fbody)) ⇒
+  (name ≠ "__default__" ∧
+       top = FunctionDecl External mut nr raw name args [] ret fbody ∨
+       public_getter_src (ALOOKUP exps name) top =
+       SOME (mut,nr,raw,name,args,[],ret,fbody)) ⇒
+  (Abbrev (name = tx.function_name)) ⇒
+  (Abbrev
+         (body_code = subst_consts_stmts_mods (consts_env_mods mods) fbody)) ⇒
+  (MEM (src,mut,nr,raw,name,args,[],ret,body_code) exts) ⇒
+  (params_ok (type_env_all_modules mods) args) ⇒
+  (contract_namespaces_ok F mods) ⇒
+  (fn_allocs_ok_unit mods (src,mut,nr,raw,name,args,[],ret,body_code)) ⇒
+  (set_external_package_target rpolicy.rpol_target
+         (package_external_fn_unit mods T (K global_nonreentrant_slot)
+            (src,mut,nr,raw,name,args,[],ret,body_code)) =
+       (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (lbl = STRCAT "fn_" name) ⇒
+  (ALL_DISTINCT (MAP FST args)) ⇒
+  (pos = build_positional_args ce args) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND args) =
+       SOME decoded_tys) ⇒
+  (mc = 4 + SUM (MAP tv_abi_size decoded_tys)) ⇒
+  (mc < dimword (:256)) ⇒
+  (LIST_REL
+         (λ(argname,ty) (ty',tv).
+            ty = ty' ∧
+            abi_decoder_coherent ce (type_env_all_modules mods)
+              ce.ce_struct_fields ty tv ∧
+            (∃loc.
+               FLOOKUP ce.ce_vars argname = SOME loc ∧
+               var_location_memory_size loc = SOME (type_memory_size tv)) ∧
+            type_memory_size tv < dimword (:256)) args
+         (ZIP (MAP SND args,decoded_tys))) ⇒
+  (unit.cu_context.ctx_entry = SOME "__entry") ⇒
+  (lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn) ⇒
+  (fn_entry_label fn = SOME "__entry") ⇒
+  (fn_inst_ids_distinct fn) ⇒
+  (fresh_label "fallback" (initial_compile_state "__entry") = (fl,ds)) ⇒
+  (compile_selector_dispatch_linear selectors fl ds = ((),de)) ⇒
+  (fn_has_code ds de fn) ⇒
+  (cs_extends de opened) ⇒
+  (de.cs_next_var ≤ opened.cs_next_var) ⇒
+  (ds.cs_current_bb = "__entry") ⇒
+  (ds.cs_current_insts = []) ⇒
+  (ds.cs_next_var = 0) ⇒
+  (opened.cs_current_bb = lbl) ⇒
+  (opened.cs_current_insts = []) ⇒
+  (¬block_is_terminated opened) ⇒
+  (compile_entry_checks mc pay opened = ((),checked)) ⇒
+  (compile_register_positional_args ce pos 4 checked =
+        (registered_env,registered)) ⇒
+  (compile_guarded_body registered_env nr key tr view body_code rt
+          registered = ((),last)) ⇒
+  (fn_has_code opened checked fn) ⇒
+  (fn_has_code checked registered fn) ⇒
+  (fn_has_code registered last fn) ⇒
+  (cs_extends opened checked) ⇒
+  (cs_extends checked registered) ⇒
+  (MAP
+          (set_external_package_target rpolicy.rpol_target ∘
+           package_external_fn_unit mods T (K global_nonreentrant_slot)) exts =
+        pre ⧺ (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post) ⇒
+  (compile_external_fn_bodies pre de = ((),before)) ⇒
+  (new_block lbl before = (before.cs_current_bb,opened)) ⇒
+  (lowering_context_ok unit.cu_context) ⇒
+  (unit_defs_reach_uses unit) ⇒
+  (EVERY (λfn. fn.fn_eom = NONE) unit.cu_context.ctx_functions) ⇒
+  (unit_fmp_unsealed unit) ⇒
+  (Abbrev
+          (selectors =
+           MAP (λ(sel,l,z). (sel,l))
+             (build_selectors (type_env_all_modules mods) (MAP SND exts)))) ⇒
+  (EVERY (λ(sel,l). sel < 2 ** 32) selectors) ⇒
+  (linear_dispatch_target cd selectors fl = lbl) ⇒
+  (entry_prov fn
+          (vs with
+           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
+          FEMPTY = FEMPTY) ⇒
+  (entry_taint_vars fn
+          (vs with
+           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
+          entry_taint = entry_taint) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (vs with
+             <|vs_prev_bb := NONE; vs_current_bb := "__entry";
+               vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK p,G0,tn0)) ⇒
+  (vars_pc_only vs p) ⇒
+  (fresh_vars_wrt de p) ⇒
+  (¬p.vs_halted) ⇒
+  (p.vs_current_bb =
+        linear_dispatch_target vs.vs_call_ctx.cc_calldata selectors fl) ⇒
+  (p.vs_inst_idx = 0) ⇒
+  (p.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (LENGTH p.vs_call_ctx.cc_calldata < dimword (:256)) ⇒
+  (allocas_from 0 p) ⇒
+  (allocas_below_fmp p) ⇒
+  (tn0.t_mem = ∅) ⇒
+  (tn0.t_stor = ∅) ⇒
+  (tn0.t_trans = ∅) ⇒
+  (tn0.t_imm = ∅) ⇒
+  (fresh_vars_wrt opened p) ⇒
+  (p.vs_current_bb = opened.cs_current_bb) ⇒
+  (pay ⇔ mut = Payable) ⇒
+  (p.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
+  (cx.txn = tx) ⇒
+  (pay ∨ p.vs_call_ctx.cc_callvalue = 0w) ⇒
+  (mc ≤ LENGTH p.vs_call_ctx.cc_calldata) ⇒
+  (gas_path_mem unit.cu_context fn p 0 (OK u)) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (p,G0,tn0)
+            [] (OK u,G1,tn1)) ⇒
+  (vars_pc_only p u) ⇒
+  (fresh_vars_wrt checked u) ⇒
+  (¬u.vs_halted) ⇒
+  (u.vs_current_bb = checked.cs_current_bb) ⇒
+  (u.vs_inst_idx = LENGTH checked.cs_current_insts) ⇒
+  (allocas_from 0 u) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp u) ⇒
+  (tn1.t_mem = tn0.t_mem) ⇒
+  (tn1.t_stor = tn0.t_stor) ⇒
+  (tn1.t_trans = tn0.t_trans) ⇒
+  (tn1.t_imm = tn0.t_imm) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
+            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G0 tn0 p) ⇒
+  (vars_pc_only vs u) ⇒
+  (Abbrev (site = ARB)) ⇒
+  (default_registration_resources unit.cu_context fn site 0 checked u tn1) ⇒
+  (default_registration_entry_frame vs u) ⇒
+  (u.vs_accounts = vs.vs_accounts) ⇒
+  (u.vs_transient = vs.vs_transient) ⇒
+  (u.vs_logs = vs.vs_logs) ⇒
+  (u.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (u.vs_tx_ctx = vs.vs_tx_ctx) ⇒
+  (u.vs_block_ctx = vs.vs_block_ctx) ⇒
+  (u.vs_outcomes = vs.vs_outcomes) ⇒
+  (u.vs_requests = vs.vs_requests) ⇒
+  (u.vs_pending_deletions = vs.vs_pending_deletions) ⇒
+  (u.vs_code = vs.vs_code) ⇒
+  (u.vs_labels = vs.vs_labels) ⇒
+  (u.vs_data_section = vs.vs_data_section) ⇒
+  (u.vs_gas_readings = vs.vs_gas_readings) ⇒
+  (calldata_decode_args u.vs_call_ctx.cc_calldata decoded_tys 0 =
+        SOME tx.args) ⇒
+  (∀lbl bb.
+          lookup_block lbl fn.fn_blocks = SOME bb ⇒
+          phi_prefix_length bb.bb_instructions = 0) ⇒
+  (LENGTH args = LENGTH decoded_tys) ⇒
+  (LENGTH args = LENGTH tx.args) ⇒
+  (LIST_REL
+          (λty tv. evaluate_type (type_env_all_modules mods) ty = SOME tv)
+          (MAP SND args) decoded_tys) ⇒
+  (∀i. i < LENGTH args ⇒
+            abi_decoder_coherent ce (type_env_all_modules mods)
+              ce.ce_struct_fields (SND args❲i❳) decoded_tys❲i❳ ∧
+            (∃loc.
+               FLOOKUP ce.ce_vars (FST args❲i❳) = SOME loc ∧
+               var_location_memory_size loc =
+               SOME (type_memory_size decoded_tys❲i❳)) ∧
+            type_memory_size decoded_tys❲i❳ < dimword (:256)) ⇒
+  (∀ce' i.
+          i < LENGTH args ∧ ce' = ce with ce_vars := ce'.ce_vars ⇒
+          selected_slot_accepts ce' (type_env_all_modules mods)
+            ce'.ce_struct_fields (SND args❲i❳) decoded_tys❲i❳ ∧
+          abi_decoder_coherent ce' (type_env_all_modules mods)
+            ce'.ce_struct_fields (SND args❲i❳) decoded_tys❲i❳) ⇒
+  (ce.ce_imm_alloca = NONE) ⇒
+  (ce.ce_vars =
+        FST
+          (allocate_args (get_struct_fields (make_struct_fields_map_mods mods))
+             args 0 FEMPTY)) ⇒
+  (∀k. ¬MEM k (MAP FST args) ⇒ FLOOKUP ce.ce_vars k = NONE) ⇒
+  (EVERY
+          (λa.
+             ∃off.
+               FLOOKUP ce.ce_vars (FST a) =
+               SOME
+                 (MemLoc off
+                    (type_mem_bytes
+                       (get_struct_fields (make_struct_fields_map_mods mods))
+                       (SND a)))) args) ⇒
+  (compile_register_positional_args ce (build_positional_args ce args) 4
+          checked = (registered_env,registered)) ⇒
+  (∀n p sz. FLOOKUP ce.ce_vars n ≠ SOME (PtrVar (Var p) sz)) ⇒
+  (local_ptrs_reserved registered_env registered) ⇒
+  (u.vs_allocas = FEMPTY) ⇒
+  (alloca_inv u) ⇒
+  (alloca_frontier_inv_from 0 unit.cu_context fn site u) ⇒
+  (0 + unit_alloca_budget unit.cu_context < dimword (:256)) ⇒
+  (alloca_history fn u) ⇒
+  (abi_alloca_history (fn_insts fn) u) ⇒
+  (alloca_room unit.cu_context fn u) ⇒
+  (fmp_room unit.cu_context fn u) ⇒
+  (∀id r. FLOOKUP u.vs_allocas id = SOME r ⇒ id < checked.cs_next_id) ⇒
+  (tn1.t_mem = ∅) ⇒
+  (tn1.t_stor = ∅) ⇒
+  (tn1.t_trans = ∅) ⇒
+  (tn1.t_imm = ∅) ⇒
+  (alloca_frontier_inv unit.cu_context fn site u) ⇒
+  (selected_registration_resources unit.cu_context fn site 0 checked u) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp u ∧
+        u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ⇒
+  (fresh_vars_wrt registered u) ⇒
+  (local_ptrs_rel fn registered_env [env] s0) ⇒
+  (selected_registration_owners fn (MAP FST args) decoded_tys tx.args
+          (LENGTH args) registered_env registered s0 G2 tn2) ⇒
+  (registered_env = ce with ce_vars := registered_env.ce_vars) ⇒
+  (selected_registration_resources unit.cu_context fn site 0 registered s0) ⇒
+  (fresh_vars_wrt registered s0) ⇒
+  (selected_registration_frame u tn1 s0 tn2) ⇒
+  (alloca_history fn s0) ⇒
+  (gas_path_mem unit.cu_context fn u 0 (OK s0)) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
+            [] (OK s0,G2,tn2)) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
+  (lookup_function src tx.function_name External tops =
+        SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (ALL_DISTINCT (FLAT (MAP (external_name_keys_toplevel src) tops))) ⇒
+  (lookup_raw_return_or_F src tx.function_name External tops ⇔ raw) ⇒
+  (∀id entry.
+          FLOOKUP s0.vs_allocas id = SOME entry ⇒ id < registered.cs_next_id) ⇒
+  (∀inst w b n.
+          MEM inst (fn_insts fn) ∧ inst.inst_opcode = ALLOCA ∧
+          inst.inst_operands = [Lit w] ∧
+          FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ⇒
+          n = w2n w) ⇒
+  (alloca_inv s0) ⇒
+  (alloca_frontier_inv unit.cu_context fn site s0) ⇒
+  (allocas_from 0 s0) ⇒
+  (0 ≤ s0.vs_alloca_next) ⇒
+  (¬s0.vs_halted) ⇒
+  (s0.vs_current_bb = registered.cs_current_bb) ⇒
+  (s0.vs_inst_idx = LENGTH registered.cs_current_insts) ⇒
+  (s0.vs_call_ctx = u.vs_call_ctx) ⇒
+  (s0.vs_data_section = u.vs_data_section) ⇒
+  (s0.vs_code = u.vs_code) ⇒
+  (s0.vs_accounts = u.vs_accounts) ⇒
+  (s0.vs_transient = u.vs_transient) ⇒
+  (s0.vs_logs = u.vs_logs) ⇒
+  (s0.vs_outcomes = u.vs_outcomes) ⇒
+  (s0.vs_requests = u.vs_requests) ⇒
+  (s0.vs_pending_deletions = u.vs_pending_deletions) ⇒
+  (s0.vs_tx_ctx = u.vs_tx_ctx) ⇒
+  (s0.vs_block_ctx = u.vs_block_ctx) ⇒
+  (s0.vs_fmp = u.vs_fmp) ⇒
+  (s0.vs_gas_readings = u.vs_gas_readings) ⇒
+  (tn2.t_stor = tn1.t_stor) ⇒
+  (tn2.t_trans = tn1.t_trans) ⇒
+  (tn2.t_imm = tn1.t_imm) ⇒
+  (tn2.t_stor = ∅) ⇒
+  (tn2.t_trans = ∅) ⇒
+  (tn2.t_imm = ∅) ⇒
+  (∀j. j < LENGTH args ⇒
+            ∃aid q p n.
+              FLOOKUP s0.vs_allocas aid = SOME (p,n) ∧
+              FLOOKUP registered_env.ce_vars (FST args❲j❳) =
+              SOME (PtrVar (Var q) n) ∧ lookup_var q s0 = SOME (n2w p) ∧
+              ptr_covers G2 tn2 q s0 n ∧
+              ∀mem.
+                mem_agree_outside tn2.t_mem s0.vs_memory mem ⇒
+                val_in_memory decoded_tys❲j❳ tx.args❲j❳ p mem) ⇒
+  (s0.vs_initial_fmp = u.vs_initial_fmp) ⇒
+  (u.vs_initial_fmp = vs.vs_initial_fmp) ⇒
+  (u.vs_fmp = vs.vs_fmp) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (fmp_room unit.cu_context fn s0) ⇒
+  (vars_pc_only
+          (vs with
+           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
+          u) ⇒
+  (ALOOKUP mods src = SOME tops) ⇒
+  (src = ALOOKUP exps tx.function_name) ⇒
+  (set_external_package_target rpolicy.rpol_target
+          (package_external_fn_unit mods T (K global_nonreentrant_slot)
+             (src,
+              subst_consts_fn_mods (consts_env_mods mods)
+                (mut,nr,
+                 lookup_raw_return_or_F src tx.function_name External tops,
+                 tx.function_name,args,[],ret,fbody))) =
+        (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (vs.vs_accounts = accounts_after_transfer tx am.accounts) ⇒
+  (vs.vs_transient = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (vs.vs_logs = []) ⇒
+  (tx_env_ok tx) ⇒
+  (venom_env_rel tx vs) ⇒
+  (vs.vs_vars = FEMPTY) ⇒
+  (¬vs.vs_halted) ⇒
+  (vs.vs_memory = []) ⇒
+  (vs.vs_allocas = FEMPTY) ⇒
+  (vs.vs_alloca_next = 0) ⇒
+  (vs.vs_returndata = []) ⇒
+  (vs.vs_requests = []) ⇒
+  (vs.vs_pending_deletions = am.pending_deletions) ⇒
+  (immutables_section_rel_mods mods (account_immutables am tx.target)
+          vs.vs_data_section) ⇒
+  (send_call_value mut
+          (initial_evaluation_context am.sources am.layouts tx src)
+          (initial_state am [env] with
+           <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),es0)) ⇒
+  (∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
+            ghost_inv H NONE registered_env cx es0 G2 tn2 s0) ⇒
+  (Abbrev
+          (base_env =
+           build_compile_env_unit mods src External mut name args ret body_code
+             T)) ⇒
+  (contract_inv mods exps unit.cu_context
+          (base_env with ce_target := rpolicy.rpol_target) cx) ⇒
+  (ce =
+        update_cenv_nonreentrant
+          (if ret = NoneT then base_env with ce_raw_return := raw
+           else update_cenv_ret_abi (base_env with ce_raw_return := raw) ret)
+          nr global_nonreentrant_slot T (mut = View) with
+        ce_target := rpolicy.rpol_target) ⇒
+  (key = global_nonreentrant_slot) ⇒
+  (tr) ⇒
+  (view ⇔ mut = View) ⇒
+  (rt = if ret = NoneT then NONE else SOME ret) ⇒
+  (module_body_inv mods src tops registered_env cx) ⇒
+  (contract_inv mods exps unit.cu_context registered_env cx) ⇒
+  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
+          registered = ((),locked)) ⇒
+  (compile_stmts registered_env NoLoop
+          (case rt of NONE => BaseT BoolT | SOME ty => ty) body_code locked =
+        ((),body_end)) ⇒
+  (fn_has_code registered locked fn) ⇒
+  (fn_has_code locked body_end fn) ⇒
+  (fn_has_code body_end last fn) ⇒
+  (get_module_code cx src = SOME tops) ⇒
+  (es0.scopes = [env]) ⇒
+  (es0.immutables = am.immutables) ⇒
+  (es0.outcomes = SOME vs.vs_outcomes) ⇒
+  (es0.requests = []) ⇒
+  (state_well_typed es0) ⇒
+  (accounts_well_typed es0.accounts) ⇒
+  (popped_keys_indexed es0.scopes) ⇒
+  (module_allocated am.layouts tx.target src tops) ⇒
+  (int_calls_stmts body_code = int_calls_stmts fbody) ⇒
+  (Abbrev (entry_types = function_entry_env art mods src External args)) ⇒
+  (∀fn.
+          MEM (FunctionDecl External mut nr raw fn args [] ret fbody) tops ⇒
+          check_function_body am.layouts tx.target mods art src External mut nr
+            args [] ret fbody) ⇒
+  (call_evaluation_safe cx (int_calls_stmts body_code)) ⇒
+  (∀f. MEM (FunctionDecl External mut nr raw f args [] ret fbody) tops ⇒
+            ∃types_after.
+              type_stmts entry_types ret body_code = SOME types_after) ⇒
+  (compile_external_fn_bodies (MAP gas_shadow_external_package pre) de =
+        (answer,shadow_before)) ⇒
+  (gas_shadow_state before shadow_before) ⇒
+  (compile_external_fn_bodies (MAP gas_shadow_external_package pre) de =
+        ((),shadow_before)) ⇒
+  (new_block lbl shadow_before = (old_label,shadow_opened)) ⇒
+  (old_label = shadow_before.cs_current_bb) ⇒
+  (new_block lbl shadow_before =
+        (shadow_before.cs_current_bb,shadow_opened)) ⇒
+  (gas_shadow_state opened shadow_opened) ⇒
+  (compile_entry_checks mc pay shadow_opened = ((),shadow_checked)) ⇒
+  (gas_shadow_state checked shadow_checked) ⇒
+  (compile_register_positional_args (gas_shadow_env T ce) pos 4
+          shadow_checked = (gas_shadow_env T registered_env,shadow_registered)) ⇒
+  (gas_shadow_state registered shadow_registered) ⇒
+  (compile_guarded_body (gas_shadow_env T registered_env) nr key tr view
+          (MAP gas_shadow_stmt body_code) rt shadow_registered =
+        ((),shadow_last)) ⇒
+  (gas_shadow_state last shadow_last) ⇒
+  (packs =
+        MAP
+          (set_external_package_target rpolicy.rpol_target ∘
+           package_external_fn_unit mods T (K global_nonreentrant_slot)) exts) ⇒
+  (ips =
+        MAP
+          (set_internal_package_target rpolicy.rpol_target ∘
+           package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
+          (order_internals_unit
+             (runtime_internal_order_unit (exported_runtime_fns mods exps)
+                (main_module mods) ints) ints)) ⇒
+  (sels = build_selectors (type_env_all_modules mods) (MAP SND exts)) ⇒
+  (EVERY (λ(l,c,p,m,py,n,k,t,v,b,r). jump_label_ok l)
+          (MAP gas_shadow_external_package packs)) ⇒
+  (EVERY (λd. internal_label_ok (FST d))
+          (internal_fn_descriptors (MAP gas_shadow_internal_package ips))) ⇒
+  (packs = pre ⧺ (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post) ⇒
+  (run_lowering sels
+          (MAP gas_shadow_external_package pre ⧺
+           (lbl,gas_shadow_env T ce,pos,mc,pay,nr,key,tr,view,
+            MAP gas_shadow_stmt body_code,rt)::
+             MAP gas_shadow_external_package post)
+          (MAP gas_shadow_internal_package ips)
+          (OPTION_MAP gas_shadow_fallback_package fall) rpolicy 0 0 [] info
+          "__entry" = SOME shadow_unit) ⇒
+  (EVERY (λ(l,c,p,m,py,n,k,t,v,b,r). jump_label_ok l)
+          (MAP gas_shadow_external_package pre ⧺
+           (lbl,gas_shadow_env T ce,pos,mc,pay,nr,key,tr,view,
+            MAP gas_shadow_stmt body_code,rt)::
+             MAP gas_shadow_external_package post)) ⇒
+  (compile_selector_dispatch_linear (MAP (λ(sel,l,z). (sel,l)) sels) fl ds =
+        ((),de)) ⇒
+  (lookup_function "__entry" shadow_unit.cu_context.ctx_functions =
+        SOME shadow_fn) ⇒
+  (MEM shadow_fn shadow_unit.cu_context.ctx_functions) ⇒
+  (fn_has_code shadow_registered shadow_last shadow_fn) ⇒
+  (gas_shadow_function fn shadow_fn) ⇒
+  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
+          shadow_registered = ((),shadow_locked)) ⇒
+  (compile_stmts (gas_shadow_env T registered_env) NoLoop
+          (case rt of NONE => BaseT BoolT | SOME ty => ty)
+          (MAP gas_shadow_stmt body_code) shadow_locked = ((),shadow_body_end)) ⇒
+  (fn_has_code shadow_registered shadow_locked shadow_fn) ⇒
+  (fn_has_code shadow_locked shadow_body_end shadow_fn) ⇒
+  (fn_has_code shadow_body_end shadow_last shadow_fn) ⇒
+  (EVERY (λk. MEM k (linked_live_functions mods exps))
+          (int_calls_stmts body_code)) ⇒
+  (stmts_loop_calls_ok mods body_code) ⇒
+  (checked_contract_runtime_ready art mods am tx) ⇒
+  (∀id ty.
+          MEM (id,ty) args ⇒
+          FLOOKUP entry_types.var_types id = SOME ty ∧
+          IS_SOME (FLOOKUP entry_types.var_assignable id)) ⇒
+  (∀n ty.
+          FLOOKUP entry_types.var_types n = SOME ty ⇒
+          ∃id. MEM (id,ty) args ∧ n = id) ⇒
+  (∀n b.
+          FLOOKUP entry_types.var_assignable n = SOME b ⇒
+          ∃id ty. MEM (id,ty) args ∧ n = id) ⇒
+  (get_tenv cx = type_env_all_modules mods) ⇒
+  (env_scopes_consistent entry_types cx es0) ⇒
+  (env_context_consistent entry_types cx) ⇒
+  (immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes cx
+          am.immutables) ⇒
+  (env_immutables_consistent entry_types cx es0) ⇒
+  (env_consistent entry_types cx es0) ⇒
+  (context_well_typed cx) ⇒
+  (functions_well_typed cx) ⇒
+  (entry_types.bare_globals = art.cta_bare_globals) ⇒
+  (entry_types.bare_global_assignable = art.cta_bare_global_assignable) ⇒
+  (entry_types.toplevel_vtypes = art.cta_toplevel_vtypes) ⇒
+  (entry_types.fn_sigs = art.cta_fn_sigs) ⇒
+  (entry_types.type_defs = get_tenv cx) ⇒
+  (entry_types.current_src = src) ⇒
+  (check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art) ⇒
+  (ALOOKUP cx.sources cx.txn.target = SOME mods) ⇒
+  (linked_fn_sigs_declared mods cx entry_types.fn_sigs) ⇒
+  (body_const_cells_agree mods cx entry_types es0) ⇒
+  (outcomes_accounts_typed es0.outcomes) ⇒
+  (IS_SOME es0.outcomes) ⇒
+  (∀id ty.
+          FLOOKUP entry_types.var_types id = SOME ty ⇒
+          ∃p sz. FLOOKUP registered_env.ce_vars id = SOME (PtrVar (Var p) sz)) ⇒
+  (ce_locals_declared registered_env entry_types) ⇒
+  (registered_env.ce_struct_fields = make_struct_fields_map_mods mods) ⇒
+  (registered_env.ce_var_type =
+        (λn. ALOOKUP (REVERSE (args ⧺ collect_locals body_code)) n)) ⇒
+  (Abbrev
+          (alloc_env =
+           build_compile_env_unit mods src Internal mut name args ret body_code
+             F)) ⇒
+  (type_memory_bytes registered_env = type_memory_bytes alloc_env) ⇒
+  (EVERY (λ(_0,ty). type_memory_bytes alloc_env ty < 2 ** 64) args) ⇒
+  (locals_alloc_ok registered_env entry_types) ⇒
+  (∀id.
+          MEM id (MAP FST args) ⇒ ¬MEM id (MAP FST (collect_locals body_code))) ⇒
+  (∀id ty.
+          FLOOKUP entry_types.var_types id = SOME ty ⇒
+          registered_env.ce_var_type id = SOME ty) ⇒
+  (¬cx.in_deploy) ⇒
+  (check_contract F cx.layouts cx.txn.target mods = SOME art) ⇒
+  (entry_types.bare_global_assignable = FEMPTY) ⇒
+  (imm_len_mods mods < 24576) ⇒
+  (expr_sim_inv_mods mods registered_env cx entry_types es0) ⇒
+  (∀key r.
+          ALOOKUP (consts_env_mods mods) key = SOME r ⇒ accesses_expr r = []) ⇒
+  (¬supported_stmts_expr_exists (const_name_root_mods mods) body_code) ⇒
+  (∀env_after.
+          type_stmts entry_types ret body_code = SOME env_after ⇒
+          ¬supported_stmts_expr_exists (λe. ¬byte_widths_expr e) body_code) ⇒
+  (MEM
+          (FunctionDecl External mut nr raw tx.function_name args [] ret fbody)
+          tops ⇒
+        qualified_stmts_decls_ok mods body_code) ⇒
+  (alloc_env_agree alloc_env base_env) ⇒
+  (alloc_env_agree alloc_env registered_env) ⇒
+  (alloc_limits_stmts registered_env body_code) ⇒
+  (external_return_buffer_ok
+          (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (stmts_valued_return body_code ∧ ¬registered_env.ce_raw_return ⇒
+        return_buffer_ok registered_env) ⇒
+  (is_public_getter_decl tx.function_name top) ⇒
+  (external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (type_stmts entry_types ret fbody = SOME env_after) ⇒
+  (fbody = [Return (SOME getter_value)]) ⇒
+  (body_code =
+        [Return
+           (SOME (subst_consts_expr_mods (consts_env_mods mods) getter_value))]) ⇒
+  (ALOOKUP (consts_env_mods mods) (src,tx.function_name) =
+        SOME replacement) ⇒
+  (well_typed_expr (artifact_env art mods src) replacement) ⇒
+  (ALOOKUP mods src = SOME tops) ⇒
+  (MEM
+          (VariableDecl (Public getter_guard) (Constant initializer)
+             tx.function_name const_ty slot) tops) ⇒
+  (expr_type replacement = const_ty) ⇒
+  (constant_expr mods replacement) ⇒
+  (∀a. MEM a (accesses_expr replacement) ⇒ a = RiskyAcc) ⇒
+  (evaluate_type (type_env_all_modules mods) const_ty = SOME const_tv) ⇒
+  (FLOOKUP (get_source_immutables src (account_immutables am tx.target))
+          tx.function_name = SOME (const_tv,const_value)) ⇒
+  (constant_value mods (account_immutables am tx.target) replacement =
+        SOME const_value) ⇒
+  (top =
+        VariableDecl (Public getter_guard) (Constant initializer)
+          tx.function_name const_ty slot) ⇒
+  (well_typed_expr entry_types replacement) ⇒
+  (well_formed_type entry_types.type_defs const_ty) ⇒
+  (∀id ty. MEM (id,ty) args ⇒ FLOOKUP entry_types.var_types id = SOME ty) ⇒
+  (type_stmts entry_types ret body_code = SOME env_after') ⇒
+  ((∃after_body. type_stmts entry_types ret body_code = SOME after_body) ∧
+       IS_SOME (type_stmts entry_types ret fbody) ∧ ret ≠ NoneT ∧
+       stmts_no_control_escape fbody ∧
+       qualified_stmts_decls_ok mods body_code ∧
+       (raw ⇒ ∃n. ret = BaseT (BytesT (Dynamic n))) ∧
+       (nr ⇒
+        cx.nonreentrant_slot = SOME global_nonreentrant_slot ∧
+        (is_view_mut mut ⇔ mut = View)) ∧
+       (ret ≠ NoneT ⇒ assignable_type (get_tenv cx) ret) ∧
+       ¬supported_stmts_expr_exists
+         (unallocated_bare_global_root registered_env entry_types) body_code ∧
+       (∀key.
+          MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) ∧
+          IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ⇒
+          IS_SOME (FLOOKUP registered_env.ce_module_vars key)) ∧
+       supported_stmts tops
+         (args ⧺ supported_stmts_bindings T body_code ⧺
+          supported_stmts_bindings F body_code) body_code)
+Proof
+  cheat
+QED
+
+Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted[local]:
+  (selected_decl :-
+         tx.function_name ≠ "__default__" ∧
+         MEM
+           (FunctionDecl External mut nr raw tx.function_name args [] ret fbody)
+           tops ∨
+         is_public_getter_decl tx.function_name top ∧
+         external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit) ⇒
+  (source_typing_ok_mods mods exps am tx) ⇒
+  (source_deployment_rel_mods mods exps am tx) ⇒
+  (classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors)) ⇒
+  (compute_immutables_len_unit
+         (get_struct_fields (make_struct_fields_map_mods mods)) mods < 24576) ⇒
+  (EVERY external_return_buffer_ok
+         (MAP
+            (set_external_package_target rpolicy.rpol_target ∘
+             package_external_fn_unit mods T (K global_nonreentrant_slot)) exts)) ⇒
+  (OPTION_ALL
+         (λ(cenv,pay,nr,nkey,ut,iv,body,ret_opt).
+            external_return_buffer_ok
+              ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
+  (EVERY (fn_allocs_ok_unit mods) exts) ⇒
+  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
+  (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
+  (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) exts) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) ints) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) (case fb of NONE => [] | SOME sf => [sf])) ⇒
+  (EXISTS (external_has_defaults ∘ SND) exts) ⇒
+  (EVERY (external_defaults_no_sha256 ∘ SND) exts) ⇒
+  (run_grouped_lowering groups ips fall rpolicy "__entry" = SOME unit) ⇒
+  (Abbrev
+         (ips =
+          MAP
+            (set_internal_package_target rpolicy.rpol_target ∘
+             package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
+            (order_internals_unit
+               (runtime_internal_order_unit (exported_runtime_fns mods exps)
+                  (main_module mods) ints) ints))) ⇒
+  (Abbrev
+         (groups =
+          MAP
+            (package_external_group_unit mods rpolicy.rpol_target T
+               (K global_nonreentrant_slot)) exts)) ⇒
+  (Abbrev
+         (fall =
+          set_fallback_package_target rpolicy.rpol_target
+            (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb))) ⇒
+  (run_grouped_lowering
+         (MAP
+            (λgroup.
+               case group of
+                 ExternalSingle selector package =>
+                   ExternalSingle selector
+                     (gas_shadow_external_package package)
+               | ExternalDefaults common entries specs head_offset =>
+                 ExternalDefaults
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                   (MAP (λ(name,ty,e). (name,ty,gas_shadow_expr e)) specs)
+                   head_offset) groups) (MAP gas_shadow_internal_package ips)
+         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy "__entry" =
+       SOME shadow_unit) ⇒
+  (unit.cu_data_segment = shadow_unit.cu_data_segment) ⇒
+  (gas_shadow_context unit.cu_context shadow_unit.cu_context) ⇒
+  (calldata_dispatch_mods mods exps cd = SOME (name,tx.args)) ⇒
+  (LENGTH cd < 18446744073709551616) ⇒
+  (initial_venom_state_rel_mods mods am tx vs) ⇒
+  (outcomes_accounts_typed (SOME vs.vs_outcomes)) ⇒
+  (LENGTH vs.vs_outcomes < 18446744073709551616) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+       ∀fn inst s.
+         raw_reachable vs unit.cu_context fn inst s ⇒
+         dalloca_fmp_headroom inst s) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+       unit_alloca_budget unit.cu_context ≤ w2n vs.vs_initial_fmp ∧
+       w2n vs.vs_initial_fmp <
+       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
+  (check_contract F am.layouts tx.target mods = SOME art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (global_cells_typed_mods mods art.cta_bare_globals
+         (account_immutables am tx.target)) ⇒
+  (∀src tops.
+         MEM (src,tops) mods ⇒
+         ∃cenv.
+           constants_fold_module mods (account_immutables am tx.target) src
+             tops FEMPTY = SOME cenv ∧
+           cenv ⊑ get_source_immutables src (account_immutables am tx.target)) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (ALOOKUP am.sources tx.target = SOME mods) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (ALOOKUP am.exports tx.target = SOME exps ∨
+       exps = [] ∧ ALOOKUP am.exports tx.target = NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (o1_source_unit_ok unit) ⇒
+  (unit_entry_no_params unit) ⇒
+  (∀sid ts vis mut nr raw name args dflts ret body.
+         ALOOKUP mods sid = SOME ts ∧
+         MEM (FunctionDecl vis mut nr raw name args dflts ret body) ts ⇒
+         stmts_loop_calls_ok mods
+           (subst_consts_stmts_mods (consts_env_mods mods) body)) ⇒
+  (Abbrev (src = ALOOKUP exps name)) ⇒
+  (Abbrev (cx = initial_evaluation_context am.sources am.layouts tx src)) ⇒
+  (∀mut args ret stmts.
+         contract_inv mods exps unit.cu_context
+           (build_compile_env_unit mods src External mut name args ret stmts T with
+            ce_target := rpolicy.rpol_target) cx) ⇒
+  (EVERY group_entry_labels_ok groups) ⇒
+  (EVERY (λd. internal_label_ok (FST d)) (internal_fn_descriptors ips)) ⇒
+  (compile_generate_grouped_runtime groups [] fall
+         (initial_compile_state "__entry") = ((),compiled)) ⇒
+  (compile_internal_fn_bodies ips compiled = ((),final)) ⇒
+  (extract_context_with_internals "__entry" ips final =
+       SOME (unit.cu_context,data)) ⇒
+  (lowering_context_ok unit.cu_context) ⇒
+  (EVERY (λbb. ¬internal_label_ok bb.bb_label) (all_blocks compiled)) ⇒
+  (unit.cu_context.ctx_entry = SOME "__entry") ⇒
+  (lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn) ⇒
+  (fn_entry_label fn = SOME "__entry") ⇒
+  (run_grouped_lowering
+         (MAP
+            (λgroup.
+               case group of
+                 ExternalSingle selector package =>
+                   ExternalSingle selector
+                     (gas_shadow_external_package package)
+               | ExternalDefaults common entries specs off =>
+                 ExternalDefaults
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                   (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+            groups) (MAP gas_shadow_internal_package ips)
+         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy "__entry" =
+       SOME shadow_unit) ⇒
+  (gas_shadow_unit unit shadow_unit) ⇒
+  (lookup_function "__entry" shadow_unit.cu_context.ctx_functions =
+       SOME shadow_fn) ⇒
+  (gas_shadow_function fn shadow_fn) ⇒
+  (fresh_label "fallback" (initial_compile_state "__entry") = (fall_lbl,sf)) ⇒
+  (sf.cs_current_bb = "__entry") ⇒
+  (sf.cs_current_insts = []) ⇒
+  (sf.cs_next_var = 0) ⇒
+  (sf.cs_next_id = 0) ⇒
+  (compile_group_dispatch_linear groups fall_lbl sf = (jobs,sd)) ⇒
+  (fn_has_code sf sd fn) ⇒
+  (compile_group_dispatch_linear
+         (MAP
+            (λgroup.
+               case group of
+                 ExternalSingle selector package =>
+                   ExternalSingle selector
+                     (gas_shadow_external_package package)
+               | ExternalDefaults common entries specs off =>
+                 ExternalDefaults
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                   (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+            groups) fall_lbl sf =
+       (MAP
+          (λjob.
+             case job of
+               ExternalLegacyJob package =>
+                 ExternalLegacyJob (gas_shadow_external_package package)
+             | ExternalCommonJob common kwvars =>
+               ExternalCommonJob
+                 (common with
+                  <|ec_env := gas_shadow_env T common.ec_env;
+                    ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                 (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs,
+        shd)) ⇒
+  (fn_has_code sf shd shadow_fn) ⇒
+  (gas_shadow_state sd shd) ⇒
+  (compile_external_jobs jobs sd = ((),sx)) ⇒
+  (compile_external_jobs
+         (MAP
+            (λjob.
+               case job of
+                 ExternalLegacyJob package =>
+                   ExternalLegacyJob (gas_shadow_external_package package)
+               | ExternalCommonJob common kwvars =>
+                 ExternalCommonJob
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                   (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs)
+         shd = ((),shx)) ⇒
+  (EVERY group_job_label_ok jobs) ⇒
+  (EVERY group_job_label_ok
+         (MAP
+            (λjob.
+               case job of
+                 ExternalLegacyJob package =>
+                   ExternalLegacyJob (gas_shadow_external_package package)
+               | ExternalCommonJob common kwvars =>
+                 ExternalCommonJob
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                   (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs)) ⇒
+  (cs_extends sx se) ⇒
+  (cs_extends shx she) ⇒
+  (∀bb.
+         MEM bb (all_blocks se) ⇒
+         lookup_block bb.bb_label fn.fn_blocks = SOME bb) ⇒
+  (∀bb.
+         MEM bb (all_blocks she) ⇒
+         lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) ⇒
+  (new_block fall_lbl sx = (sx.cs_current_bb,sn)) ⇒
+  (sn.cs_current_bb = fall_lbl) ⇒
+  (sn.cs_current_insts = []) ⇒
+  ((case fall of
+          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se)) ⇒
+  (fn_has_code sn se fn) ⇒
+  (new_block fall_lbl shx = (shx.cs_current_bb,shn)) ⇒
+  (shn.cs_current_bb = fall_lbl) ⇒
+  (shn.cs_current_insts = []) ⇒
+  ((case OPTION_MAP gas_shadow_fallback_package fall of
+          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she)) ⇒
+  (fn_has_code shn she shadow_fn) ⇒
+  (gas_shadow_state sn shn) ⇒
+  (Abbrev (cd = vs.vs_call_ctx.cc_calldata)) ⇒
+  ((if LENGTH cd < 4 then NONE
+        else
+          FIND
+            (λ(name,tys).
+               abi_method_id (type_env_all_modules mods) name tys =
+               cd_selector cd) (abi_deployed_signatures mods exps)) =
+       SOME (name,tys)) ⇒
+  (4 ≤ LENGTH cd) ⇒
+  (FIND
+         (λ(name,tys).
+            abi_method_id (type_env_all_modules mods) name tys = cd_selector cd)
+         (abi_deployed_signatures mods exps) = SOME (name,tys)) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) tys =
+       SOME decoded_tys) ⇒
+  (4 + SUM (MAP tv_abi_size decoded_tys) ≤ LENGTH cd) ⇒
+  (calldata_decode_args cd decoded_tys 0 = SOME tx.args) ⇒
+  (MEM (name,tys) (abi_deployed_signatures mods exps)) ⇒
+  (ALOOKUP mods (ALOOKUP exps name) = SOME tops) ⇒
+  (MEM top tops) ⇒
+  (name ≠ "__default__" ∧
+        top = FunctionDecl External mut nr raw name args [] ret fbody ∨
+        public_getter_src (ALOOKUP exps name) top =
+        SOME (mut,nr,raw,name,args,[],ret,fbody)) ⇒
+  (abi_decl_signatures top = abi_function_signatures name args []) ⇒
+  (MEM (prefix,k) (abi_entries args [])) ⇒
+  (tys = MAP SND prefix) ⇒
+  (MEM
+          (ALOOKUP exps name,
+           subst_consts_fn_mods (consts_env_mods mods)
+             (mut,nr,raw,name,args,[],ret,fbody)) exts) ⇒
+  (ALOOKUP mods src = SOME tops) ⇒
+  (MEM (name,tys) (abi_decl_signatures top)) ⇒
+  (ALL_DISTINCT (FLAT (MAP (external_name_keys_toplevel src) tops))) ⇒
+  (lookup_function src name External tops =
+        SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (external_return_type_mods mods exps name = ret) ⇒
+  (params_ok (type_env_all_modules mods) args) ⇒
+  (k ≤ LENGTH []) ⇒
+  (prefix = TAKE (LENGTH args − LENGTH [] + k) args) ⇒
+  (abi_method_id (type_env_all_modules mods) name tys = cd_selector cd) ⇒
+  (Abbrev
+          (entry_key =
+           (src,
+            subst_consts_fn_mods (consts_env_mods mods)
+              (mut,nr,raw,name,args,[],ret,fbody)))) ⇒
+  (MEM entry_key exts) ⇒
+  (Abbrev
+          (group =
+           package_external_group_unit mods rpolicy.rpol_target T
+             (K global_nonreentrant_slot) entry_key)) ⇒
+  (exts = pkeys ⧺ entry_key::skeys) ⇒
+  (Abbrev
+          (pre =
+           MAP
+             (package_external_group_unit mods rpolicy.rpol_target T
+                (K global_nonreentrant_slot)) pkeys)) ⇒
+  (Abbrev
+          (post =
+           MAP
+             (package_external_group_unit mods rpolicy.rpol_target T
+                (K global_nonreentrant_slot)) skeys)) ⇒
+  (groups = pre ⧺ group::post) ⇒
+  (∀src mut nr rr name args ds ret code.
+          MAP FST
+            (external_group_selectors
+               (package_external_group_unit mods rpolicy.rpol_target T
+                  (K global_nonreentrant_slot)
+                  (src,mut,nr,rr,name,args,ds,ret,code))) =
+          MAP (λ(nm,tys). abi_method_id (type_env_all_modules mods) nm tys)
+            (abi_function_signatures name args ds)) ⇒
+  (∀keys id.
+          MEM id
+            (MAP FST
+               (grouped_selectors
+                  (MAP
+                     (package_external_group_unit mods rpolicy.rpol_target T
+                        (K global_nonreentrant_slot)) keys))) ⇒
+          ∃key nm ts pref j.
+            MEM key keys ∧ fn_decl_name (SND key) = nm ∧ ts = MAP SND pref ∧
+            (∃sid m n r aa ds rt code.
+               key = (sid,m,n,r,nm,aa,ds,rt,code) ∧
+               MEM (pref,j) (abi_entries aa ds)) ∧
+            id = abi_method_id (type_env_all_modules mods) nm ts) ⇒
+  (∀nm ts.
+          MEM (nm,ts) (abi_deployed_signatures mods exps) ∧
+          abi_method_id (type_env_all_modules mods) nm ts = cd_selector cd ⇒
+          nm = name ∧ ts = tys) ⇒
+  (ALL_DISTINCT (MAP (fn_decl_name ∘ SND) exts)) ⇒
+  (fn_decl_name (SND entry_key) = name) ⇒
+  (∀x. MEM x pkeys ⇒ MEM x exts) ⇒
+  (¬MEM (cd_selector cd) (MAP FST (grouped_selectors pre))) ⇒
+  (cd_selector cd = w2n (calldata_method_id cd)) ⇒
+  (∀keys.
+          EVERY (λ(sel,_0,_1). sel < dimword (:256))
+            (grouped_selectors
+               (MAP
+                  (package_external_group_unit mods rpolicy.rpol_target T
+                     (K global_nonreentrant_slot)) keys))) ⇒
+  (EVERY
+          (λg.
+             case g of
+               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
+             | ExternalDefaults v2 entries v4 v5 =>
+               FIND (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel) entries =
+               NONE) pre) ⇒
+  (Abbrev
+          (start =
+           vs with
+           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) ⇒
+  (∀label bb.
+          lookup_block label fn.fn_blocks = SOME bb ⇒
+          phi_prefix_length bb.bb_instructions = 0) ⇒
+  (start.vs_current_bb = "__entry") ⇒
+  (start.vs_inst_idx = 0) ⇒
+  (start.vs_allocas = FEMPTY) ⇒
+  (start.vs_alloca_next = 0) ⇒
+  (allocas_below_fmp start) ⇒
+  (allocas_from 0 start) ⇒
+  (¬start.vs_halted) ⇒
+  (fresh_vars_wrt sf start) ⇒
+  (start.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (entry_prov fn start FEMPTY = FEMPTY) ⇒
+  (entry_taint_vars fn start entry_taint = entry_taint) ⇒
+  (alloca_frontier_inv unit.cu_context fn ARB start) ⇒
+  (unit_alloca_budget unit.cu_context < dimword (:256)) ⇒
+  (alloca_inv start) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 sf start) ⇒
+  (fn_inst_ids_distinct fn) ⇒
+  (4 ≤ LENGTH start.vs_call_ctx.cc_calldata) ⇒
+  (LENGTH start.vs_call_ctx.cc_calldata < dimword (:256)) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp start ∧
+        start.vs_alloca_next + pending_alloca_size fn start ≤
+        w2n start.vs_initial_fmp) ⇒
+  (compile_external_groups (Var mid) groups prelude = (jobs,dispatch_end)) ⇒
+  (fn_has_code prelude dispatch_end fn) ⇒
+  (ci_mono dispatch_end sd) ⇒
+  (cs_extends dispatch_end sd) ⇒
+  (lookup_block dispatch_end.cs_current_bb fn.fn_blocks = SOME br) ⇒
+  (get_instruction br (LENGTH dispatch_end.cs_current_insts) =
+        SOME (mk_inst dispatch_end.cs_next_id JMP [Label fall_lbl] [])) ⇒
+  (∀other other_jobs other_end other_fn.
+          compile_group_dispatch_linear other fall_lbl sf =
+          (other_jobs,other_end) ∧ fn_has_code sf other_end other_fn ∧
+          EVERY group_entry_labels_ok other ⇒
+          ∃rr.
+            compile_external_groups (Var mid) other prelude = (other_jobs,rr) ∧
+            fn_has_code prelude rr other_fn) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 prelude
+          dispatch_u) ⇒
+  (selected_registration_frame start entry_taint dispatch_u tnu) ⇒
+  (dispatch_u.vs_memory = start.vs_memory) ⇒
+  (not_fresh_at prelude mid) ⇒
+  (eval_operand (Var mid) dispatch_u =
+        SOME (calldata_method_id start.vs_call_ctx.cc_calldata)) ⇒
+  (op_taint tnu (Var mid) = ∅) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp dispatch_u ∧
+        dispatch_u.vs_alloca_next + pending_alloca_size fn dispatch_u ≤
+        w2n dispatch_u.vs_initial_fmp) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK dispatch_u,Gu,tnu)) ⇒
+  (∀D. (∀fuel.
+               ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
+            ∀fuel.
+              ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+                start) ⇒
+  (∀common entries specs off.
+          MEM (ExternalDefaults common entries specs off) groups ⇒
+          EVERY
+            (λ(_0,ty,_1). type_memory_bytes common.ec_env ty < dimword (:256))
+            specs) ⇒
+  (EVERY
+          (λg.
+             case g of
+               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
+             | ExternalDefaults common entries specs v5 =>
+               FIND (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel) entries =
+               NONE ∧
+               EVERY
+                 (λ(_3,ty,_4).
+                    type_memory_bytes common.ec_env ty < dimword (:256)) specs)
+          pre) ⇒
+  (Abbrev
+          (body_code = subst_consts_stmts_mods (consts_env_mods mods) fbody)) ⇒
+  (Abbrev ([] = subst_consts_exprs_mods (consts_env_mods mods) [])) ⇒
+  (entry_key = (src,mut,nr,raw,name,args,[],ret,body_code)) ⇒
+  (LENGTH [] = LENGTH []) ⇒
+  (MEM (prefix,k) (abi_entries args [])) ⇒
+  (abi_method_id (type_env_all_modules mods) name (MAP SND prefix) =
+        cd_selector cd) ⇒
+  (calldata_method_id cd = n2w (cd_selector cd)) ⇒
+  (eval_operand (Var mid) dispatch_u = SOME (calldata_method_id cd)) ⇒
+  (prefix = args) ⇒
+  (k = 0) ⇒
+  (Abbrev
+          (pkg =
+           set_external_package_target rpolicy.rpol_target
+             (package_external_fn_unit mods T (K global_nonreentrant_slot)
+                (src,mut,nr,raw,name,args,[],ret,body_code)))) ⇒
+  (group =
+        ExternalSingle
+          (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+          pkg) ⇒
+  (compile_external_groups (Var mid)
+          (pre ⧺
+           ExternalSingle
+             (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+             pkg::post) prelude = (jobs,dispatch_end)) ⇒
+  (EVERY group_entry_labels_ok
+          (pre ⧺
+           ExternalSingle
+             (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+             pkg::post)) ⇒
+  (MEM (ExternalLegacyJob pkg) jobs) ⇒
+  (compile_external_groups (Var mid) pre prelude =
+        (prefix_jobs,before_select)) ⇒
+  (compile_selector_checks (Var mid) [(cd_selector cd,lbl)] before_select =
+        ((),after_select)) ⇒
+  (hit.vs_current_bb = lbl) ⇒
+  (hit.vs_inst_idx = 0) ⇒
+  (¬hit.vs_halted) ⇒
+  (∀id entry.
+          FLOOKUP hit.vs_allocas id = SOME entry ⇒
+          id < before_select.cs_next_id) ⇒
+  (∀inst w b n.
+          MEM inst (fn_insts fn) ∧ inst.inst_opcode = ALLOCA ∧
+          inst.inst_operands = [Lit w] ∧
+          FLOOKUP hit.vs_allocas inst.inst_id = SOME (b,n) ⇒
+          n = w2n w) ⇒
+  (alloca_inv hit) ⇒
+  (alloca_frontier_inv unit.cu_context fn ARB hit) ⇒
+  (allocas_from 0 hit) ⇒
+  (0 ≤ hit.vs_alloca_next) ⇒
+  (fresh_vars_wrt after_select hit) ⇒
+  (selected_registration_frame dispatch_u tnu hit tnh) ⇒
+  (hit.vs_memory = dispatch_u.vs_memory) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp hit ∧
+        hit.vs_alloca_next + pending_alloca_size fn hit ≤
+        w2n hit.vs_initial_fmp) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (dispatch_u,Gu,tnu) [] (OK hit,Gh,tnh)) ⇒
+  (∀D. (∀fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
+            ∀fuel.
+              ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
+  (pkg = (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (MEM (ExternalLegacyJob (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt))
+          jobs) ⇒
+  (opened.cs_current_bb = lbl) ⇒
+  (opened.cs_current_insts = []) ⇒
+  (ci_mono sd opened) ⇒
+  (compile_entry_checks mc pay opened = ((),checked)) ⇒
+  (fn_has_code opened checked fn) ⇒
+  (compile_register_positional_args ce pos 4 checked =
+        (registered_env,registered)) ⇒
+  (fn_has_code checked registered fn) ⇒
+  (¬block_is_terminated registered) ⇒
+  (compile_guarded_body registered_env nr key tr view body_code rt
+          registered = ((),last)) ⇒
+  (fn_has_code registered last fn) ⇒
+  (gas_shadow_state registered shadow_registered) ⇒
+  (compile_guarded_body (gas_shadow_env T registered_env) nr key tr view
+          (MAP gas_shadow_stmt body_code) rt shadow_registered =
+        ((),shadow_last)) ⇒
+  (fn_has_code shadow_registered shadow_last shadow_fn) ⇒
+  (pay ⇔ mut = Payable) ⇒
+  (EVERY group_entry_labels_ok post) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)) ⇒
+  (selected_registration_frame vs entry_taint hit tnh) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (start =
+        vs with
+        <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 opened hit) ⇒
+  ((pay ∨ hit.vs_call_ctx.cc_callvalue = 0w) ∧
+        mc ≤ LENGTH hit.vs_call_ctx.cc_calldata ∧
+        LENGTH hit.vs_call_ctx.cc_calldata < dimword (:256) ⇒
+        ∃u G tn.
+          selected_registration_resources unit.cu_context fn ARB 0 checked u ∧
+          default_registration_resources unit.cu_context fn ARB 0 checked u
+            (tn with t_mem := ∅) ∧
+          selected_registration_frame vs entry_taint u tn ∧
+          (ctx_has_dalloca unit.cu_context ⇒
+           allocas_below_fmp u ∧
+           u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ∧
+          ∀D explicit.
+            gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+              (start,FEMPTY,entry_taint) [] (OK u,G,tn)) ⇒
+  (hit.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (hit.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
+  (tx.value < dimword (:256)) ⇒
+  (¬(mut ≠ Payable ∧ tx.value ≠ 0)) ⇒
+  (set_external_package_target rpolicy.rpol_target
+          (package_external_fn_unit mods T (K global_nonreentrant_slot)
+             (src,mut,nr,raw,name,args,[],ret,body_code)) =
+        (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (fn_allocs_ok_unit mods (src,mut,nr,raw,name,args,[],ret,body_code)) ⇒
+  (contract_namespaces_ok F mods) ⇒
+  (ALL_DISTINCT (MAP FST args)) ⇒
+  (pos = build_positional_args ce args) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND args) =
+        SOME decoded_tys) ⇒
+  (mc = 4 + SUM (MAP tv_abi_size decoded_tys)) ⇒
+  (mc < dimword (:256)) ⇒
+  (LIST_REL
+          (λ(argname,ty) (ty',tv).
+             ty = ty' ∧
+             abi_decoder_coherent ce (type_env_all_modules mods)
+               ce.ce_struct_fields ty tv ∧
+             (∃loc.
+                FLOOKUP ce.ce_vars argname = SOME loc ∧
+                var_location_memory_size loc = SOME (type_memory_size tv)) ∧
+             type_memory_size tv < dimword (:256)) args
+          (ZIP (MAP SND args,decoded_tys))) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND args) =
+        SOME decoded_tys) ⇒
+  (hit.vs_call_ctx.cc_calldata = cd) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 checked u) ⇒
+  (default_registration_resources unit.cu_context fn ARB 0 checked u
+          (tn1 with t_mem := ∅)) ⇒
+  (selected_registration_frame vs entry_taint u tn1) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp u ∧
+        u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK u,G1,tn1)) ⇒
+  (u.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (u.vs_data_section = vs.vs_data_section) ⇒
+  (u.vs_code = vs.vs_code) ⇒
+  (u.vs_accounts = vs.vs_accounts) ⇒
+  (u.vs_transient = vs.vs_transient) ⇒
+  (u.vs_logs = vs.vs_logs) ⇒
+  (u.vs_outcomes = vs.vs_outcomes) ⇒
+  (u.vs_requests = vs.vs_requests) ⇒
+  (u.vs_pending_deletions = vs.vs_pending_deletions) ⇒
+  (u.vs_tx_ctx = vs.vs_tx_ctx) ⇒
+  (u.vs_block_ctx = vs.vs_block_ctx) ⇒
+  (u.vs_fmp = vs.vs_fmp) ⇒
+  (u.vs_gas_readings = vs.vs_gas_readings) ⇒
+  (tn1.t_stor = entry_taint.t_stor) ⇒
+  (tn1.t_trans = entry_taint.t_trans) ⇒
+  (tn1.t_imm = entry_taint.t_imm) ⇒
+  (calldata_decode_args u.vs_call_ctx.cc_calldata decoded_tys 0 =
+        SOME tx.args) ⇒
+  (bind_arguments (type_env_all_modules mods) args tx.args = SOME env) ⇒
+  (alloca_history fn start) ⇒
+  (alloca_history fn u) ⇒
+  (LENGTH args = LENGTH decoded_tys) ⇒
+  (LENGTH args = LENGTH tx.args) ⇒
+  (LIST_REL
+          (λty tv. evaluate_type (type_env_all_modules mods) ty = SOME tv)
+          (MAP SND args) decoded_tys) ⇒
+  (∀i. i < LENGTH args ⇒
+            abi_decoder_coherent ce (type_env_all_modules mods)
+              ce.ce_struct_fields (SND args❲i❳) decoded_tys❲i❳ ∧
+            (∃loc.
+               FLOOKUP ce.ce_vars (FST args❲i❳) = SOME loc ∧
+               var_location_memory_size loc =
+               SOME (type_memory_size decoded_tys❲i❳)) ∧
+            type_memory_size decoded_tys❲i❳ < dimword (:256)) ⇒
+  (∀ce' i.
+          i < LENGTH args ∧ ce' = ce with ce_vars := ce'.ce_vars ⇒
+          selected_slot_accepts ce' (type_env_all_modules mods)
+            ce'.ce_struct_fields (SND args❲i❳) decoded_tys❲i❳ ∧
+          abi_decoder_coherent ce' (type_env_all_modules mods)
+            ce'.ce_struct_fields (SND args❲i❳) decoded_tys❲i❳) ⇒
+  (ce.ce_imm_alloca = NONE) ⇒
+  (ce.ce_vars =
+        FST
+          (allocate_args (get_struct_fields (make_struct_fields_map_mods mods))
+             args 0 FEMPTY)) ⇒
+  (∀k. ¬MEM k (MAP FST args) ⇒ FLOOKUP ce.ce_vars k = NONE) ⇒
+  (EVERY
+          (λa.
+             ∃off.
+               FLOOKUP ce.ce_vars (FST a) =
+               SOME
+                 (MemLoc off
+                    (type_mem_bytes
+                       (get_struct_fields (make_struct_fields_map_mods mods))
+                       (SND a)))) args) ⇒
+  (∀n p sz. FLOOKUP ce.ce_vars n ≠ SOME (PtrVar (Var p) sz)) ⇒
+  (compile_register_positional_args ce (build_positional_args ce args) 4
+          checked = (registered_env,registered)) ⇒
+  (local_ptrs_reserved registered_env registered) ⇒
+  (4 + SUM (MAP tv_abi_size decoded_tys) < dimword (:256)) ⇒
+  (fresh_vars_wrt checked u) ⇒
+  (fresh_vars_wrt registered u) ⇒
+  (local_ptrs_rel fn registered_env [env] s0) ⇒
+  (selected_registration_owners fn (MAP FST args) decoded_tys tx.args
+          (LENGTH args) registered_env registered s0 G2 tn2) ⇒
+  (registered_env = ce with ce_vars := registered_env.ce_vars) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 registered s0) ⇒
+  (fresh_vars_wrt registered s0) ⇒
+  (selected_registration_frame u tn1 s0 tn2) ⇒
+  (alloca_history fn s0) ⇒
+  (gas_path_mem unit.cu_context fn u 0 (OK s0)) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,G1,tn1)
+            [] (OK s0,G2,tn2)) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G1 tn1 u) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)) ⇒
+  (s0.vs_call_ctx = u.vs_call_ctx) ⇒
+  (s0.vs_data_section = u.vs_data_section) ⇒
+  (s0.vs_code = u.vs_code) ⇒
+  (s0.vs_accounts = u.vs_accounts) ⇒
+  (s0.vs_transient = u.vs_transient) ⇒
+  (s0.vs_logs = u.vs_logs) ⇒
+  (s0.vs_outcomes = u.vs_outcomes) ⇒
+  (s0.vs_requests = u.vs_requests) ⇒
+  (s0.vs_pending_deletions = u.vs_pending_deletions) ⇒
+  (s0.vs_tx_ctx = u.vs_tx_ctx) ⇒
+  (s0.vs_block_ctx = u.vs_block_ctx) ⇒
+  (s0.vs_fmp = u.vs_fmp) ⇒
+  (s0.vs_gas_readings = u.vs_gas_readings) ⇒
+  (tn2.t_stor = tn1.t_stor) ⇒
+  (tn2.t_trans = tn1.t_trans) ⇒
+  (tn2.t_imm = tn1.t_imm) ⇒
+  (selected_registration_frame vs entry_taint s0 tn2) ⇒
+  (s0.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (s0.vs_data_section = vs.vs_data_section) ⇒
+  (s0.vs_code = vs.vs_code) ⇒
+  (s0.vs_accounts = vs.vs_accounts) ⇒
+  (s0.vs_transient = vs.vs_transient) ⇒
+  (s0.vs_logs = vs.vs_logs) ⇒
+  (s0.vs_outcomes = vs.vs_outcomes) ⇒
+  (s0.vs_requests = vs.vs_requests) ⇒
+  (s0.vs_pending_deletions = vs.vs_pending_deletions) ⇒
+  (s0.vs_tx_ctx = vs.vs_tx_ctx) ⇒
+  (s0.vs_block_ctx = vs.vs_block_ctx) ⇒
+  (s0.vs_fmp = vs.vs_fmp) ⇒
+  (s0.vs_gas_readings = vs.vs_gas_readings) ⇒
+  (tn2.t_stor = entry_taint.t_stor) ⇒
+  (tn2.t_trans = entry_taint.t_trans) ⇒
+  (tn2.t_imm = entry_taint.t_imm) ⇒
+  (tn2.t_stor = ∅) ⇒
+  (tn2.t_trans = ∅) ⇒
+  (tn2.t_imm = ∅) ⇒
+  (s0.vs_initial_fmp = vs.vs_initial_fmp) ⇒
+  (∀id entry.
+          FLOOKUP s0.vs_allocas id = SOME entry ⇒ id < registered.cs_next_id) ⇒
+  (∀inst w b n.
+          MEM inst (fn_insts fn) ∧ inst.inst_opcode = ALLOCA ∧
+          inst.inst_operands = [Lit w] ∧
+          FLOOKUP s0.vs_allocas inst.inst_id = SOME (b,n) ⇒
+          n = w2n w) ⇒
+  (alloca_inv s0) ⇒
+  (alloca_frontier_inv unit.cu_context fn ARB s0) ⇒
+  (allocas_from 0 s0) ⇒
+  (0 ≤ s0.vs_alloca_next) ⇒
+  (¬s0.vs_halted) ⇒
+  (s0.vs_current_bb = registered.cs_current_bb) ⇒
+  (s0.vs_inst_idx = LENGTH registered.cs_current_insts) ⇒
+  (fmp_room unit.cu_context fn s0) ⇒
+  (∀j. j < LENGTH args ⇒
+            ∃aid q p n.
+              FLOOKUP s0.vs_allocas aid = SOME (p,n) ∧
+              FLOOKUP registered_env.ce_vars (FST args❲j❳) =
+              SOME (PtrVar (Var q) n) ∧ lookup_var q s0 = SOME (n2w p) ∧
+              ptr_covers G2 tn2 q s0 n ∧
+              ∀mem.
+                mem_agree_outside tn2.t_mem s0.vs_memory mem ⇒
+                val_in_memory decoded_tys❲j❳ tx.args❲j❳ p mem) ⇒
+  (lookup_function src name External tops =
+        SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (src = ALOOKUP exps name) ⇒
+  (lookup_raw_return_or_F src name External tops ⇔ raw) ⇒
+  (set_external_package_target rpolicy.rpol_target
+          (package_external_fn_unit mods T (K global_nonreentrant_slot)
+             (src,
+              subst_consts_fn_mods (consts_env_mods mods)
+                (mut,nr,lookup_raw_return_or_F src name External tops,name,
+                 args,[],ret,fbody))) =
+        (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (vs.vs_accounts = accounts_after_transfer tx am.accounts) ⇒
+  (vs.vs_transient = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (vs.vs_logs = []) ⇒
+  (tx_env_ok tx) ⇒
+  (venom_env_rel tx vs) ⇒
+  (vs.vs_vars = FEMPTY) ⇒
+  (¬vs.vs_halted) ⇒
+  (vs.vs_memory = []) ⇒
+  (vs.vs_allocas = FEMPTY) ⇒
+  (vs.vs_alloca_next = 0) ⇒
+  (vs.vs_returndata = []) ⇒
+  (vs.vs_requests = []) ⇒
+  (vs.vs_pending_deletions = am.pending_deletions) ⇒
+  (immutables_section_rel_mods mods (account_immutables am tx.target)
+          vs.vs_data_section) ⇒
+  (send_call_value mut cx
+          (initial_state am [env] with
+           <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),es0)) ⇒
+  (send_call_value mut
+          (initial_evaluation_context am.sources am.layouts tx src)
+          (initial_state am [env] with
+           <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),es0)) ⇒
+  (vars_pc_only
+          (vs with
+           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
+          vs) ⇒
+  (∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
+            ghost_inv H NONE registered_env cx es0 G2 tn2 s0) ⇒
+  (shadow_body_inv_mods mods exps unit.cu_context shadow_unit.cu_context) ⇒
+  (MEM (src,mut,nr,raw,name,args,[],ret,body_code) exts) ⇒
+  (Abbrev (lbl = STRCAT "fn_" name)) ⇒
+  (Abbrev (name = tx.function_name)) ⇒
+  (external_return_buffer_ok
+          (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (src = ALOOKUP exps tx.function_name) ⇒
+  (lookup_function src tx.function_name External tops =
+        SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (lookup_raw_return_or_F src tx.function_name External tops ⇔ raw) ⇒
+  (cx.txn = tx) ⇒
+  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
+          registered = ((),locked)) ⇒
+  (compile_stmts registered_env NoLoop
+          (case rt of NONE => BaseT BoolT | SOME ty => ty) body_code locked =
+        ((),body_end)) ⇒
+  (fn_has_code registered locked fn) ⇒
+  (fn_has_code locked body_end fn) ⇒
+  (fn_has_code body_end last fn) ⇒
+  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
+          shadow_registered = ((),shadow_locked)) ⇒
+  (compile_stmts (gas_shadow_env T registered_env) NoLoop
+          (case rt of NONE => BaseT BoolT | SOME ty => ty)
+          (MAP gas_shadow_stmt body_code) shadow_locked = ((),shadow_body_end)) ⇒
+  (fn_has_code shadow_registered shadow_locked shadow_fn) ⇒
+  (fn_has_code shadow_locked shadow_body_end shadow_fn) ⇒
+  (fn_has_code shadow_body_end shadow_last shadow_fn) ⇒
+  (Abbrev
+          (explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context)) ⇒
+  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+              (start,FEMPTY,entry_taint) [] (OK s0,G2,tn2)) ⇒
+  (gas_path_mem unit.cu_context fn start 0 (OK s0)) ⇒
+  (s0.vs_gas_readings = start.vs_gas_readings) ⇒
+  (lookup_block "__entry" fn.fn_blocks = SOME entry_bb) ⇒
+  (phi_prefix_length entry_bb.bb_instructions = 0) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+            ∀fuel.
+              ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+                start) ⇒
+  (Abbrev
+          (base_env =
+           build_compile_env_unit mods src External mut name args ret body_code
+             T)) ⇒
+  (contract_inv mods exps unit.cu_context
+          (base_env with ce_target := rpolicy.rpol_target) cx) ⇒
+  (ce =
+        update_cenv_nonreentrant
+          (if ret = NoneT then base_env with ce_raw_return := raw
+           else update_cenv_ret_abi (base_env with ce_raw_return := raw) ret)
+          nr global_nonreentrant_slot T (mut = View) with
+        ce_target := rpolicy.rpol_target) ⇒
+  (key = global_nonreentrant_slot) ⇒
+  (tr) ⇒
+  (view ⇔ mut = View) ⇒
+  (rt = if ret = NoneT then NONE else SOME ret) ⇒
+  (module_body_inv mods src tops registered_env cx) ⇒
+  (contract_inv mods exps unit.cu_context registered_env cx) ⇒
+  (get_module_code cx src = SOME tops) ⇒
+  (es0.scopes = [env]) ⇒
+  (es0.immutables = am.immutables) ⇒
+  (es0.outcomes = SOME vs.vs_outcomes) ⇒
+  (es0.requests = []) ⇒
+  (state_well_typed es0) ⇒
+  (accounts_well_typed es0.accounts) ⇒
+  (popped_keys_indexed es0.scopes) ⇒
+  (module_allocated am.layouts tx.target src tops) ⇒
+  (int_calls_stmts body_code = int_calls_stmts fbody) ⇒
+  (MEM shadow_fn shadow_unit.cu_context.ctx_functions) ⇒
+  (Abbrev (entry_types = function_entry_env art mods src External args)) ⇒
+  (∀fn.
+          MEM (FunctionDecl External mut nr raw fn args [] ret fbody) tops ⇒
+          check_function_body am.layouts tx.target mods art src External mut nr
+            args [] ret fbody) ⇒
+  (call_evaluation_safe cx (int_calls_stmts body_code)) ⇒
+  (∀f. MEM (FunctionDecl External mut nr raw f args [] ret fbody) tops ⇒
+            ∃types_after.
+              type_stmts entry_types ret body_code = SOME types_after) ⇒
+  (EVERY (λk. MEM k (linked_live_functions mods exps))
+          (int_calls_stmts body_code)) ⇒
+  (stmts_loop_calls_ok mods body_code) ⇒
+  (checked_contract_runtime_ready art mods am tx) ⇒
+  (∀id ty.
+          MEM (id,ty) args ⇒
+          FLOOKUP entry_types.var_types id = SOME ty ∧
+          IS_SOME (FLOOKUP entry_types.var_assignable id)) ⇒
+  (∀n ty.
+          FLOOKUP entry_types.var_types n = SOME ty ⇒
+          ∃id. MEM (id,ty) args ∧ n = id) ⇒
+  (∀n b.
+          FLOOKUP entry_types.var_assignable n = SOME b ⇒
+          ∃id ty. MEM (id,ty) args ∧ n = id) ⇒
+  (get_tenv cx = type_env_all_modules mods) ⇒
+  (env_scopes_consistent entry_types cx es0) ⇒
+  (env_context_consistent entry_types cx) ⇒
+  (immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes cx
+          am.immutables) ⇒
+  (env_immutables_consistent entry_types cx es0) ⇒
+  (env_consistent entry_types cx es0) ⇒
+  (context_well_typed cx) ⇒
+  (functions_well_typed cx) ⇒
+  (entry_types.bare_globals = art.cta_bare_globals) ⇒
+  (entry_types.bare_global_assignable = art.cta_bare_global_assignable) ⇒
+  (entry_types.toplevel_vtypes = art.cta_toplevel_vtypes) ⇒
+  (entry_types.fn_sigs = art.cta_fn_sigs) ⇒
+  (entry_types.type_defs = get_tenv cx) ⇒
+  (entry_types.current_src = src) ⇒
+  (check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art) ⇒
+  (ALOOKUP cx.sources cx.txn.target = SOME mods) ⇒
+  (linked_fn_sigs_declared mods cx entry_types.fn_sigs) ⇒
+  (body_const_cells_agree mods cx entry_types es0) ⇒
+  (outcomes_accounts_typed es0.outcomes) ⇒
+  (IS_SOME es0.outcomes) ⇒
+  (∀id ty.
+          FLOOKUP entry_types.var_types id = SOME ty ⇒
+          ∃p sz. FLOOKUP registered_env.ce_vars id = SOME (PtrVar (Var p) sz)) ⇒
+  (ce_locals_declared registered_env entry_types) ⇒
+  (registered_env.ce_struct_fields = make_struct_fields_map_mods mods) ⇒
+  (registered_env.ce_var_type =
+        (λn. ALOOKUP (REVERSE (args ⧺ collect_locals body_code)) n)) ⇒
+  (Abbrev
+          (alloc_env =
+           build_compile_env_unit mods src Internal mut name args ret body_code
+             F)) ⇒
+  (type_memory_bytes registered_env = type_memory_bytes alloc_env) ⇒
+  (EVERY (λ(_0,ty). type_memory_bytes alloc_env ty < 2 ** 64) args) ⇒
+  (locals_alloc_ok registered_env entry_types) ⇒
+  (∀id.
+          MEM id (MAP FST args) ⇒ ¬MEM id (MAP FST (collect_locals body_code))) ⇒
+  (∀id ty.
+          FLOOKUP entry_types.var_types id = SOME ty ⇒
+          registered_env.ce_var_type id = SOME ty) ⇒
+  (¬cx.in_deploy) ⇒
+  (check_contract F cx.layouts cx.txn.target mods = SOME art) ⇒
+  (entry_types.bare_global_assignable = FEMPTY) ⇒
+  (imm_len_mods mods < 24576) ⇒
+  (expr_sim_inv_mods mods registered_env cx entry_types es0) ⇒
+  (∀key r.
+          ALOOKUP (consts_env_mods mods) key = SOME r ⇒ accesses_expr r = []) ⇒
+  (¬supported_stmts_expr_exists (const_name_root_mods mods) body_code) ⇒
+  (∀env_after.
+          type_stmts entry_types ret body_code = SOME env_after ⇒
+          ¬supported_stmts_expr_exists (λe. ¬byte_widths_expr e) body_code) ⇒
+  (MEM
+          (FunctionDecl External mut nr raw tx.function_name args [] ret fbody)
+          tops ⇒
+        qualified_stmts_decls_ok mods body_code) ⇒
+  (alloc_env_agree alloc_env base_env) ⇒
+  (alloc_env_agree alloc_env registered_env) ⇒
+  (alloc_limits_stmts registered_env body_code) ⇒
+  (stmts_valued_return body_code ∧ ¬registered_env.ce_raw_return ⇒
+        return_buffer_ok registered_env) ⇒
+  (is_public_getter_decl tx.function_name top) ⇒
+  (external_getter_tuple src top = SOME (mut,nr,args,[],ret,fbody)) ⇒
+  (type_stmts entry_types ret fbody = SOME env_after) ⇒
+  (fbody = [Return (SOME getter_value)]) ⇒
+  (body_code =
+        [Return
+           (SOME (subst_consts_expr_mods (consts_env_mods mods) getter_value))]) ⇒
+  (ALOOKUP (consts_env_mods mods) (src,tx.function_name) =
+        SOME replacement) ⇒
+  (well_typed_expr (artifact_env art mods src) replacement) ⇒
+  (ALOOKUP mods src = SOME tops) ⇒
+  (MEM
+          (VariableDecl (Public getter_guard) (Constant initializer)
+             tx.function_name const_ty slot) tops) ⇒
+  (expr_type replacement = const_ty) ⇒
+  (constant_expr mods replacement) ⇒
+  (∀a. MEM a (accesses_expr replacement) ⇒ a = RiskyAcc) ⇒
+  (evaluate_type (type_env_all_modules mods) const_ty = SOME const_tv) ⇒
+  (FLOOKUP (get_source_immutables src (account_immutables am tx.target))
+          tx.function_name = SOME (const_tv,const_value)) ⇒
+  (constant_value mods (account_immutables am tx.target) replacement =
+        SOME const_value) ⇒
+  (top =
+        VariableDecl (Public getter_guard) (Constant initializer)
+          tx.function_name const_ty slot) ⇒
+  (well_typed_expr entry_types replacement) ⇒
+  (well_formed_type entry_types.type_defs const_ty) ⇒
+  (∀id ty. MEM (id,ty) args ⇒ FLOOKUP entry_types.var_types id = SOME ty) ⇒
+  (type_stmts entry_types ret body_code = SOME env_after') ⇒
+  ((∃after_body. type_stmts entry_types ret body_code = SOME after_body) ∧
+       IS_SOME (type_stmts entry_types ret fbody) ∧ ret ≠ NoneT ∧
+       stmts_no_control_escape fbody ∧
+       qualified_stmts_decls_ok mods body_code ∧
+       (raw ⇒ ∃n. ret = BaseT (BytesT (Dynamic n))) ∧
+       (nr ⇒
+        cx.nonreentrant_slot = SOME global_nonreentrant_slot ∧
+        (is_view_mut mut ⇔ mut = View)) ∧
+       (ret ≠ NoneT ⇒ assignable_type (get_tenv cx) ret) ∧
+       ¬supported_stmts_expr_exists
+         (unallocated_bare_global_root registered_env entry_types) body_code ∧
+       (∀key.
+          MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) ∧
+          IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ⇒
+          IS_SOME (FLOOKUP registered_env.ce_module_vars key)) ∧
+       supported_stmts tops
+         (args ⧺ supported_stmts_bindings T body_code ⧺
+          supported_stmts_bindings F body_code) body_code)
+Proof
+  cheat
+QED
+
+Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_default_lock_success_lifted[local]:
+  (supplied_alloc :-
+         compile_create_kwarg_allocas common.ec_env specs kwalloc_start =
+         (vars,kwalloc_end)) ⇒
+  (default_lock_replay :-
+         ∀defaults envb lock_err es_lock.
+           init_res = INL defaults ∧
+           bind_arguments (type_env_all_modules mods) args (tx.args ⧺ defaults) =
+           SOME envb ∧
+           lock_if_nr cx nr (is_view_mut mut) (seed with scopes := [envb]) =
+           (INR lock_err,es_lock) ∧
+           (lock_err = Error (RuntimeError "nonreentrant lock") ∨
+            lock_err = Error (RuntimeError "write in static context")) ⇒
+           ∀tail.
+             call_external_trace (SOME vs.vs_outcomes)
+               (gas_explicit init_marks vs.vs_gas_readings ⧺ tail) am tx =
+             (INR lock_err,am,es_lock.requests,es_lock.storage_trace)) ⇒
+  (registered_state :-
+         ∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
+             ghost_inv_at (cx_dead H cx) 0 NONE registered_env cx es0 G2 tn2 s0) ⇒
+  (group_fields :-
+         (common.ec_nonreentrant ⇔ nr) ∧
+         common.ec_nkey = global_nonreentrant_slot ∧ common.ec_transient ∧
+         (common.ec_view ⇔ mut = View) ∧ common.ec_body = body_code ∧
+         common.ec_return = if ret = NoneT then NONE else SOME ret) ⇒
+  (before_lock_stmtghost :-
+         ∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
+             ghost_inv H NONE registered_env cx es0 G2 tn2 s0) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit) ⇒
+  (source_typing_ok_mods mods exps am tx) ⇒
+  (source_deployment_rel_mods mods exps am tx) ⇒
+  (classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors)) ⇒
+  (compute_immutables_len_unit
+         (get_struct_fields (make_struct_fields_map_mods mods)) mods < 24576) ⇒
+  (EVERY external_return_buffer_ok
+         (MAP
+            (set_external_package_target rpolicy.rpol_target ∘
+             package_external_fn_unit mods T (K global_nonreentrant_slot)) exts)) ⇒
+  (OPTION_ALL
+         (λ(cenv,pay,nr,nkey,ut,iv,body,ret_opt).
+            external_return_buffer_ok
+              ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
+  (EVERY (fn_allocs_ok_unit mods) exts) ⇒
+  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
+  (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
+  (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) exts) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) ints) ⇒
+  (EVERY (no_neg_exp_fn ∘ SND) (case fb of NONE => [] | SOME sf => [sf])) ⇒
+  (EXISTS (external_has_defaults ∘ SND) exts) ⇒
+  (EVERY (external_defaults_no_sha256 ∘ SND) exts) ⇒
+  (run_grouped_lowering groups ips fall rpolicy "__entry" = SOME unit) ⇒
+  (Abbrev
+         (ips =
+          MAP
+            (set_internal_package_target rpolicy.rpol_target ∘
+             package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
+            (order_internals_unit
+               (runtime_internal_order_unit (exported_runtime_fns mods exps)
+                  (main_module mods) ints) ints))) ⇒
+  (Abbrev
+         (groups =
+          MAP
+            (package_external_group_unit mods rpolicy.rpol_target T
+               (K global_nonreentrant_slot)) exts)) ⇒
+  (Abbrev
+         (fall =
+          set_fallback_package_target rpolicy.rpol_target
+            (package_fallback_fn_unit mods T (K global_nonreentrant_slot) fb))) ⇒
+  (run_grouped_lowering
+         (MAP
+            (λgroup.
+               case group of
+                 ExternalSingle selector package =>
+                   ExternalSingle selector
+                     (gas_shadow_external_package package)
+               | ExternalDefaults common entries specs head_offset =>
+                 ExternalDefaults
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                   (MAP (λ(name,ty,e). (name,ty,gas_shadow_expr e)) specs)
+                   head_offset) groups) (MAP gas_shadow_internal_package ips)
+         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy "__entry" =
+       SOME shadow_unit) ⇒
+  (unit.cu_data_segment = shadow_unit.cu_data_segment) ⇒
+  (gas_shadow_context unit.cu_context shadow_unit.cu_context) ⇒
+  (calldata_dispatch_mods mods exps cd = SOME (tx.function_name,tx.args)) ⇒
+  (LENGTH cd < 18446744073709551616) ⇒
+  (initial_venom_state_rel_mods mods am tx vs) ⇒
+  (outcomes_accounts_typed (SOME vs.vs_outcomes)) ⇒
+  (LENGTH vs.vs_outcomes < 18446744073709551616) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+       ∀fn inst s.
+         raw_reachable vs unit.cu_context fn inst s ⇒
+         dalloca_fmp_headroom inst s) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+       unit_alloca_budget unit.cu_context ≤ w2n vs.vs_initial_fmp ∧
+       w2n vs.vs_initial_fmp <
+       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
+  (check_contract F am.layouts tx.target mods = SOME art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (global_cells_typed_mods mods art.cta_bare_globals
+         (account_immutables am tx.target)) ⇒
+  (∀src tops.
+         MEM (src,tops) mods ⇒
+         ∃cenv.
+           constants_fold_module mods (account_immutables am tx.target) src
+             tops FEMPTY = SOME cenv ∧
+           cenv ⊑ get_source_immutables src (account_immutables am tx.target)) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (ALOOKUP am.sources tx.target = SOME mods) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (ALOOKUP am.exports tx.target = SOME exps ∨
+       exps = [] ∧ ALOOKUP am.exports tx.target = NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (o1_source_unit_ok unit) ⇒
+  (unit_entry_no_params unit) ⇒
+  (∀sid ts vis mut nr raw name args dflts ret body.
+         ALOOKUP mods sid = SOME ts ∧
+         MEM (FunctionDecl vis mut nr raw name args dflts ret body) ts ⇒
+         stmts_loop_calls_ok mods
+           (subst_consts_stmts_mods (consts_env_mods mods) body)) ⇒
+  (Abbrev (src = ALOOKUP exps tx.function_name)) ⇒
+  (Abbrev (cx = initial_evaluation_context am.sources am.layouts tx src)) ⇒
+  (∀mut args ret stmts.
+         contract_inv mods exps unit.cu_context
+           (build_compile_env_unit mods src External mut tx.function_name args
+              ret stmts T with ce_target := rpolicy.rpol_target) cx) ⇒
+  (EVERY group_entry_labels_ok groups) ⇒
+  (EVERY (λd. internal_label_ok (FST d)) (internal_fn_descriptors ips)) ⇒
+  (compile_generate_grouped_runtime groups [] fall
+         (initial_compile_state "__entry") = ((),compiled)) ⇒
+  (compile_internal_fn_bodies ips compiled = ((),final)) ⇒
+  (extract_context_with_internals "__entry" ips final =
+       SOME (unit.cu_context,data)) ⇒
+  (lowering_context_ok unit.cu_context) ⇒
+  (EVERY (λbb. ¬internal_label_ok bb.bb_label) (all_blocks compiled)) ⇒
+  (unit.cu_context.ctx_entry = SOME "__entry") ⇒
+  (lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn) ⇒
+  (fn_entry_label fn = SOME "__entry") ⇒
+  (run_grouped_lowering
+         (MAP
+            (λgroup.
+               case group of
+                 ExternalSingle selector package =>
+                   ExternalSingle selector
+                     (gas_shadow_external_package package)
+               | ExternalDefaults common entries specs off =>
+                 ExternalDefaults
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                   (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+            groups) (MAP gas_shadow_internal_package ips)
+         (OPTION_MAP gas_shadow_fallback_package fall) rpolicy "__entry" =
+       SOME shadow_unit) ⇒
+  (gas_shadow_unit unit shadow_unit) ⇒
+  (lookup_function "__entry" shadow_unit.cu_context.ctx_functions =
+       SOME shfn) ⇒
+  (gas_shadow_function fn shfn) ⇒
+  (fresh_label "fallback" (initial_compile_state "__entry") = (fall_lbl,sf)) ⇒
+  (sf.cs_current_bb = "__entry") ⇒
+  (sf.cs_current_insts = []) ⇒
+  (sf.cs_next_var = 0) ⇒
+  (sf.cs_next_id = 0) ⇒
+  (compile_group_dispatch_linear groups fall_lbl sf = (jobs,sd)) ⇒
+  (fn_has_code sf sd fn) ⇒
+  (compile_group_dispatch_linear
+         (MAP
+            (λgroup.
+               case group of
+                 ExternalSingle selector package =>
+                   ExternalSingle selector
+                     (gas_shadow_external_package package)
+               | ExternalDefaults common entries specs off =>
+                 ExternalDefaults
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                   (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+            groups) fall_lbl sf =
+       (MAP
+          (λjob.
+             case job of
+               ExternalLegacyJob package =>
+                 ExternalLegacyJob (gas_shadow_external_package package)
+             | ExternalCommonJob common kwvars =>
+               ExternalCommonJob
+                 (common with
+                  <|ec_env := gas_shadow_env T common.ec_env;
+                    ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                 (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs,
+        shd)) ⇒
+  (fn_has_code sf shd shfn) ⇒
+  (gas_shadow_state sd shd) ⇒
+  (compile_external_jobs jobs sd = ((),sx)) ⇒
+  (compile_external_jobs
+         (MAP
+            (λjob.
+               case job of
+                 ExternalLegacyJob package =>
+                   ExternalLegacyJob (gas_shadow_external_package package)
+               | ExternalCommonJob common kwvars =>
+                 ExternalCommonJob
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                   (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs)
+         shd = ((),shx)) ⇒
+  (EVERY group_job_label_ok jobs) ⇒
+  (EVERY group_job_label_ok
+         (MAP
+            (λjob.
+               case job of
+                 ExternalLegacyJob package =>
+                   ExternalLegacyJob (gas_shadow_external_package package)
+               | ExternalCommonJob common kwvars =>
+                 ExternalCommonJob
+                   (common with
+                    <|ec_env := gas_shadow_env T common.ec_env;
+                      ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                   (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs)) ⇒
+  (cs_extends sx se) ⇒
+  (cs_extends shx she) ⇒
+  (∀bb.
+         MEM bb (all_blocks se) ⇒
+         lookup_block bb.bb_label fn.fn_blocks = SOME bb) ⇒
+  (∀bb.
+         MEM bb (all_blocks she) ⇒
+         lookup_block bb.bb_label shfn.fn_blocks = SOME bb) ⇒
+  (new_block fall_lbl sx = (sx.cs_current_bb,sn)) ⇒
+  (sn.cs_current_bb = fall_lbl) ⇒
+  (sn.cs_current_insts = []) ⇒
+  ((case fall of
+          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se)) ⇒
+  (fn_has_code sn se fn) ⇒
+  (new_block fall_lbl shx = (shx.cs_current_bb,shn)) ⇒
+  (shn.cs_current_bb = fall_lbl) ⇒
+  (shn.cs_current_insts = []) ⇒
+  ((case OPTION_MAP gas_shadow_fallback_package fall of
+          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she)) ⇒
+  (fn_has_code shn she shfn) ⇒
+  (gas_shadow_state sn shn) ⇒
+  (Abbrev (cd = vs.vs_call_ctx.cc_calldata)) ⇒
+  ((if LENGTH cd < 4 then NONE
+        else
+          FIND (λ(name,tys). abi_method_id tenv name tys = cd_selector cd)
+            (abi_deployed_signatures mods exps)) = SOME (tx.function_name,tys)) ⇒
+  (4 ≤ LENGTH cd) ⇒
+  (FIND (λ(name,tys). abi_method_id tenv name tys = cd_selector cd)
+         (abi_deployed_signatures mods exps) = SOME (tx.function_name,tys)) ⇒
+  (OPT_MMAP (evaluate_type tenv) tys = SOME decoded_tys) ⇒
+  (4 + SUM (MAP tv_abi_size decoded_tys) ≤ LENGTH cd) ⇒
+  (calldata_decode_args cd decoded_tys 0 = SOME tx.args) ⇒
+  (MEM (tx.function_name,tys) (abi_deployed_signatures mods exps)) ⇒
+  (ALOOKUP mods (ALOOKUP exps tx.function_name) = SOME selected_tops) ⇒
+  (MEM top selected_tops) ⇒
+  (tx.function_name ≠ "__default__" ∧
+        top =
+        FunctionDecl External mut nr selected_raw tx.function_name args dflts
+          ret selected_body ∨
+        public_getter_src (ALOOKUP exps tx.function_name) top =
+        SOME
+          (mut,nr,selected_raw,tx.function_name,args,dflts,ret,selected_body)) ⇒
+  (abi_decl_signatures top =
+        abi_function_signatures tx.function_name args dflts) ⇒
+  (MEM (prefix,k) (abi_entries args dflts)) ⇒
+  (tys = MAP SND prefix) ⇒
+  (MEM
+          (ALOOKUP exps tx.function_name,
+           subst_consts_fn_mods (consts_env_mods mods)
+             (mut,nr,selected_raw,tx.function_name,args,dflts,ret,selected_body))
+          exts) ⇒
+  (ALOOKUP mods src = SOME selected_tops) ⇒
+  (MEM (tx.function_name,tys) (abi_decl_signatures top)) ⇒
+  (ALL_DISTINCT
+          (FLAT (MAP (external_name_keys_toplevel src) selected_tops))) ⇒
+  (lookup_function src tx.function_name External selected_tops =
+        SOME (mut,nr,args,dflts,ret,selected_body)) ⇒
+  (external_return_type_mods mods exps tx.function_name = ret) ⇒
+  (params_ok tenv args) ⇒
+  (k ≤ LENGTH dflts) ⇒
+  (prefix = TAKE (LENGTH args − LENGTH dflts + k) args) ⇒
+  (abi_method_id tenv tx.function_name tys = cd_selector cd) ⇒
+  (Abbrev
+          (entry_key =
+           (src,
+            subst_consts_fn_mods (consts_env_mods mods)
+              (mut,nr,selected_raw,tx.function_name,args,dflts,ret,
+               selected_body)))) ⇒
+  (MEM entry_key exts) ⇒
+  (Abbrev
+          (group =
+           package_external_group_unit mods rpolicy.rpol_target T
+             (K global_nonreentrant_slot) entry_key)) ⇒
+  (exts = pkeys ⧺ entry_key::skeys) ⇒
+  (Abbrev
+          (pre =
+           MAP
+             (package_external_group_unit mods rpolicy.rpol_target T
+                (K global_nonreentrant_slot)) pkeys)) ⇒
+  (Abbrev
+          (post =
+           MAP
+             (package_external_group_unit mods rpolicy.rpol_target T
+                (K global_nonreentrant_slot)) skeys)) ⇒
+  (groups = pre ⧺ group::post) ⇒
+  (∀src mut nr rr name args ds ret code.
+          MAP FST
+            (external_group_selectors
+               (package_external_group_unit mods rpolicy.rpol_target T
+                  (K global_nonreentrant_slot)
+                  (src,mut,nr,rr,name,args,ds,ret,code))) =
+          MAP (λ(nm,tys). abi_method_id tenv nm tys)
+            (abi_function_signatures name args ds)) ⇒
+  (∀keys id.
+          MEM id
+            (MAP FST
+               (grouped_selectors
+                  (MAP
+                     (package_external_group_unit mods rpolicy.rpol_target T
+                        (K global_nonreentrant_slot)) keys))) ⇒
+          ∃key nm ts pref j.
+            MEM key keys ∧ fn_decl_name (SND key) = nm ∧ ts = MAP SND pref ∧
+            (∃sid m n r aa ds rt code.
+               key = (sid,m,n,r,nm,aa,ds,rt,code) ∧
+               MEM (pref,j) (abi_entries aa ds)) ∧
+            id = abi_method_id tenv nm ts) ⇒
+  (∀nm ts.
+          MEM (nm,ts) (abi_deployed_signatures mods exps) ∧
+          abi_method_id tenv nm ts = cd_selector cd ⇒
+          nm = tx.function_name ∧ ts = tys) ⇒
+  (ALL_DISTINCT (MAP (fn_decl_name ∘ SND) exts)) ⇒
+  (fn_decl_name (SND entry_key) = tx.function_name) ⇒
+  (∀x. MEM x pkeys ⇒ MEM x exts) ⇒
+  (¬MEM (cd_selector cd) (MAP FST (grouped_selectors pre))) ⇒
+  (cd_selector cd = w2n (calldata_method_id cd)) ⇒
+  (∀keys.
+          EVERY (λ(sel,_0,_1). sel < dimword (:256))
+            (grouped_selectors
+               (MAP
+                  (package_external_group_unit mods rpolicy.rpol_target T
+                     (K global_nonreentrant_slot)) keys))) ⇒
+  (EVERY
+          (λg.
+             case g of
+               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
+             | ExternalDefaults v2 entries v4 v5 => FIND test entries = NONE)
+          pre) ⇒
+  (Abbrev
+          (start =
+           vs with
+           <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) ⇒
+  (∀label bb.
+          lookup_block label fn.fn_blocks = SOME bb ⇒
+          phi_prefix_length bb.bb_instructions = 0) ⇒
+  (start.vs_current_bb = "__entry") ⇒
+  (start.vs_inst_idx = 0) ⇒
+  (start.vs_allocas = FEMPTY) ⇒
+  (start.vs_alloca_next = 0) ⇒
+  (allocas_below_fmp start) ⇒
+  (allocas_from 0 start) ⇒
+  (¬start.vs_halted) ⇒
+  (fresh_vars_wrt sf start) ⇒
+  (start.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (entry_prov fn start FEMPTY = FEMPTY) ⇒
+  (entry_taint_vars fn start entry_taint = entry_taint) ⇒
+  (alloca_frontier_inv unit.cu_context fn ARB start) ⇒
+  (unit_alloca_budget unit.cu_context < dimword (:256)) ⇒
+  (alloca_inv start) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 sf start) ⇒
+  (fn_inst_ids_distinct fn) ⇒
+  (4 ≤ LENGTH start.vs_call_ctx.cc_calldata) ⇒
+  (LENGTH start.vs_call_ctx.cc_calldata < dimword (:256)) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp start ∧
+        start.vs_alloca_next + pending_alloca_size fn start ≤
+        w2n start.vs_initial_fmp) ⇒
+  (compile_external_groups (Var mid) groups prelude = (jobs,dispatch_end)) ⇒
+  (fn_has_code prelude dispatch_end fn) ⇒
+  (ci_mono dispatch_end sd) ⇒
+  (cs_extends dispatch_end sd) ⇒
+  (lookup_block dispatch_end.cs_current_bb fn.fn_blocks = SOME br) ⇒
+  (get_instruction br (LENGTH dispatch_end.cs_current_insts) =
+        SOME (mk_inst dispatch_end.cs_next_id JMP [Label fall_lbl] [])) ⇒
+  (∀other other_jobs other_end other_fn.
+          compile_group_dispatch_linear other fall_lbl sf =
+          (other_jobs,other_end) ∧ fn_has_code sf other_end other_fn ∧
+          EVERY group_entry_labels_ok other ⇒
+          ∃rr.
+            compile_external_groups (Var mid) other prelude = (other_jobs,rr) ∧
+            fn_has_code prelude rr other_fn) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 prelude u) ⇒
+  (selected_registration_frame start entry_taint u tnu) ⇒
+  (u.vs_memory = start.vs_memory) ⇒
+  (not_fresh_at prelude mid) ⇒
+  (eval_operand (Var mid) u =
+        SOME (calldata_method_id start.vs_call_ctx.cc_calldata)) ⇒
+  (op_taint tnu (Var mid) = ∅) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp u ∧
+        u.vs_alloca_next + pending_alloca_size fn u ≤ w2n u.vs_initial_fmp) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK u,Gu,tnu)) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu u) ⇒
+            ∀fuel.
+              ptr_safe_run D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+                start) ⇒
+  (∀common entries specs off.
+          MEM (ExternalDefaults common entries specs off) groups ⇒
+          EVERY
+            (λ(_0,ty,_1). type_memory_bytes common.ec_env ty < dimword (:256))
+            specs) ⇒
+  (EVERY
+          (λg.
+             case g of
+               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
+             | ExternalDefaults common entries specs v5 =>
+               FIND test entries = NONE ∧
+               EVERY
+                 (λ(_3,ty,_4).
+                    type_memory_bytes common.ec_env ty < dimword (:256)) specs)
+          pre) ⇒
+  (Abbrev
+          (body_code =
+           subst_consts_stmts_mods (consts_env_mods mods) selected_body)) ⇒
+  (Abbrev (ds = subst_consts_exprs_mods (consts_env_mods mods) dflts)) ⇒
+  (entry_key =
+        (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code)) ⇒
+  (LENGTH ds = LENGTH dflts) ⇒
+  (MEM (prefix,k) (abi_entries args ds)) ⇒
+  (abi_method_id tenv tx.function_name (MAP SND prefix) = cd_selector cd) ⇒
+  (calldata_method_id cd = n2w (cd_selector cd)) ⇒
+  (eval_operand (Var mid) u = SOME (calldata_method_id cd)) ⇒
+  (ds ≠ []) ⇒
+  (group = ExternalDefaults common entries specs off) ⇒
+  (package_external_group_unit mods rpolicy.rpol_target T
+          (K global_nonreentrant_slot)
+          (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code) =
+        ExternalDefaults common entries specs off) ⇒
+  (MEM (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code)
+          exts) ⇒
+  (ds ≠ []) ⇒
+  (specs = MAP (λ((n,ty),e). (n,ty,e)) (ZIP (kw,ds))) ⇒
+  (fn_allocs_ok_unit mods
+          (src,mut,nr,selected_raw,tx.function_name,args,ds,ret,body_code)) ⇒
+  (no_sha256_exprs ds) ⇒
+  (alloc_limits_exprs default_env ds) ⇒
+  (MEM
+          (FunctionDecl External mut nr selected_raw tx.function_name args
+             dflts ret selected_body) selected_tops) ⇒
+  (module_allocated am.layouts tx.target src selected_tops) ⇒
+  (ds = subst_consts_exprs_mods (consts_env_mods mods) dflts) ⇒
+  (LENGTH ds ≤ LENGTH args) ⇒
+  (MAP expr_type ds = MAP SND kw) ⇒
+  (EVERY (runtime_constant_expr mods) ds) ⇒
+  (well_typed_exprs initializer_env ds) ⇒
+  (Abbrev (tenv = type_env_all_modules mods)) ⇒
+  (entries =
+        MAP
+          (λ(p,j).
+             (abi_method_id tenv tx.function_name (MAP SND p),
+              external_prefix_label tx.function_name j,
+              min_calldata_size common.ec_env p 0,j)) (abi_entries args ds)) ⇒
+  (Abbrev
+          (selected =
+           (cd_selector cd,external_prefix_label tx.function_name k,
+            min_calldata_size common.ec_env prefix 0,k))) ⇒
+  (MEM selected entries) ⇒
+  (∀p j.
+          MEM (p,j) (abi_entries args ds) ∧
+          calldata_method_id cd =
+          n2w (abi_method_id tenv tx.function_name (MAP SND p)) ⇒
+          p = prefix ∧ j = k) ⇒
+  (Abbrev (test = (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel))) ⇒
+  (test selected) ⇒
+  (∀e. MEM e entries ∧ test e ⇒ e = selected) ⇒
+  (FIND test entries = SOME selected) ⇒
+  (compile_external_groups (Var mid)
+          (pre ⧺ ExternalDefaults common entries specs off::post) prelude =
+        (jobs,dispatch_end)) ⇒
+  (EVERY group_entry_labels_ok
+          (pre ⧺ ExternalDefaults common entries specs off::post)) ⇒
+  (MEM (ExternalDefaults common entries specs off) groups) ⇒
+  (FIND (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel) entries =
+        SOME
+          (cd_selector cd,external_prefix_label tx.function_name k,
+           min_calldata_size common.ec_env prefix 0,k)) ⇒
+  (EVERY
+          (λ(_0,ty,_1). type_memory_bytes common.ec_env ty < dimword (:256))
+          specs) ⇒
+  (EVERY
+          (λg.
+             case g of
+               ExternalSingle (v6,v7) v1 => calldata_method_id cd ≠ n2w v6
+             | ExternalDefaults common entries specs v5 =>
+               FIND (λ(sel,_0,_1,_2). calldata_method_id cd = n2w sel) entries =
+               NONE ∧
+               EVERY
+                 (λ(_3,ty,_4).
+                    type_memory_bytes common.ec_env ty < dimword (:256)) specs)
+          pre) ⇒
+  (MEM (ExternalCommonJob common vars) jobs) ⇒
+  (∃alloc_start alloc_end.
+          compile_create_kwarg_allocas common.ec_env specs alloc_start =
+          (vars,alloc_end)) ⇒
+  (opened.cs_current_bb = external_prefix_label tx.function_name k) ⇒
+  (opened.cs_current_insts = []) ⇒
+  (compile_entry_checks (min_calldata_size common.ec_env prefix 0)
+          common.ec_payable opened = ((),init)) ⇒
+  (fn_has_code opened init fn) ⇒
+  (compile_entry_point_kwargs common.ec_env vars off k
+          common.ec_common_label init = ((),initialised)) ⇒
+  (fn_has_code init initialised fn) ⇒
+  (cs_extends initialised dispatch_end) ⇒
+  (ci_mono initialised dispatch_end) ⇒
+  (∀sha shb shfn shjobs.
+          gas_shadow_state prelude sha ∧
+          compile_external_groups (Var mid)
+            (MAP
+               (λgroup.
+                  case group of
+                    ExternalSingle selector package =>
+                      ExternalSingle selector
+                        (gas_shadow_external_package package)
+                  | ExternalDefaults common entries specs off =>
+                    ExternalDefaults
+                      (common with
+                       <|ec_env := gas_shadow_env T common.ec_env;
+                         ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                      entries (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs)
+                      off)
+               (pre ⧺ ExternalDefaults common entries specs off::post)) sha =
+          (shjobs,shb) ∧ fn_has_code sha shb shfn ∧
+          EVERY group_entry_labels_ok
+            (MAP
+               (λgroup.
+                  case group of
+                    ExternalSingle selector package =>
+                      ExternalSingle selector
+                        (gas_shadow_external_package package)
+                  | ExternalDefaults common entries specs off =>
+                    ExternalDefaults
+                      (common with
+                       <|ec_env := gas_shadow_env T common.ec_env;
+                         ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                      entries (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs)
+                      off)
+               (pre ⧺ ExternalDefaults common entries specs off::post)) ⇒
+          ∃shinit shdone.
+            compile_entry_point_kwargs (gas_shadow_env T common.ec_env)
+              (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) vars) off k
+              common.ec_common_label shinit = ((),shdone) ∧
+            fn_has_code shinit shdone shfn ∧ gas_shadow_state init shinit) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 opened hit) ⇒
+  (selected_registration_frame u tnu hit tnh) ⇒
+  (hit.vs_memory = u.vs_memory) ⇒
+  (∀name op ty e.
+          MEM (name,op,ty,e) vars ⇒
+          ∃id q base.
+            op = Var q ∧ not_fresh_at opened q ∧
+            lookup_var q hit = SOME (n2w base) ∧
+            MEM
+              (mk_inst id ALLOCA
+                 [Lit (n2w (type_memory_bytes common.ec_env ty))] [q])
+              (fn_insts fn) ∧
+            FLOOKUP hit.vs_allocas id =
+            SOME (base,type_memory_bytes common.ec_env ty) ∧
+            id < opened.cs_next_id ∧
+            base + type_memory_bytes common.ec_env ty < dimword (:256) ∧
+            ptr_covers Gh tnh q hit (type_memory_bytes common.ec_env ty)) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp hit ∧
+        hit.vs_alloca_next + pending_alloca_size fn hit ≤
+        w2n hit.vs_initial_fmp) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (u,Gu,tnu)
+            [] (OK hit,Gh,tnh)) ⇒
+  (∀D. (∀fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
+            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu u) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK hit,Gh,tnh)) ⇒
+  (common.ec_payable ⇔ mut = Payable) ⇒
+  (hit.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (hit.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
+  (tx.value < dimword (:256)) ⇒
+  (¬(mut ≠ Payable ∧ tx.value ≠ 0)) ⇒
+  (set_external_package_target rpolicy.rpol_target
+          (package_external_fn_unit mods T (K global_nonreentrant_slot)
+             (src,mut,nr,selected_raw,tx.function_name,args,[],ret,body_code)) =
+        (STRCAT "fn_" tx.function_name,common.ec_env,full_pos,full_min,
+         common.ec_payable,nr,common.ec_nkey,common.ec_transient,
+         common.ec_view,body_code,common.ec_return)) ⇒
+  (contract_namespaces_ok F mods) ⇒
+  (params_ok (type_env_all_modules mods) args) ⇒
+  (STRCAT "fn_" tx.function_name = STRCAT "fn_" tx.function_name) ⇒
+  (ALL_DISTINCT (MAP FST args)) ⇒
+  (full_pos = build_positional_args common.ec_env args) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND args) =
+        SOME all_tvs) ⇒
+  (full_min = 4 + SUM (MAP tv_abi_size all_tvs)) ⇒
+  (full_min < dimword (:256)) ⇒
+  (LIST_REL
+          (λ(argname,ty) (ty',tv).
+             ty = ty' ∧
+             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
+               common.ec_env.ce_struct_fields ty tv ∧
+             (∃loc.
+                FLOOKUP common.ec_env.ce_vars argname = SOME loc ∧
+                var_location_memory_size loc = SOME (type_memory_size tv)) ∧
+             type_memory_size tv < dimword (:256)) args
+          (ZIP (MAP SND args,all_tvs))) ⇒
+  (LENGTH all_tvs = LENGTH args) ⇒
+  (LIST_REL
+          (λarg tv.
+             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
+               common.ec_env.ce_struct_fields (SND arg) tv) args all_tvs) ⇒
+  (k ≤ LENGTH ds) ⇒
+  (prefix = TAKE (LENGTH args − LENGTH ds + k) args) ⇒
+  (decoded_tys = TAKE (LENGTH args − LENGTH ds + k) all_tvs) ⇒
+  (min_calldata_size common.ec_env prefix 0 ≤ LENGTH cd) ⇒
+  (common.ec_payable ∨ hit.vs_call_ctx.cc_callvalue = 0w) ⇒
+  (hit.vs_call_ctx.cc_calldata = cd) ⇒
+  (LENGTH hit.vs_call_ctx.cc_calldata < dimword (:256)) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 init
+          decode_start) ⇒
+  (selected_registration_frame hit tnh decode_start tndecode) ⇒
+  (decode_start.vs_memory = hit.vs_memory) ⇒
+  (decode_start.vs_allocas = hit.vs_allocas) ⇒
+  (tndecode.t_mem = tnh.t_mem) ⇒
+  (∀p. not_fresh_at opened p ⇒
+            not_fresh_at init p ∧
+            lookup_var p decode_start = lookup_var p hit ∧
+            FLOOKUP Gdecode p = FLOOKUP Gh p ∧
+            op_taint tndecode (Var p) = op_taint tnh (Var p)) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp decode_start ∧
+        decode_start.vs_alloca_next + pending_alloca_size fn decode_start ≤
+        w2n decode_start.vs_initial_fmp) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[]) (hit,Gh,tnh)
+            [] (OK decode_start,Gdecode,tndecode)) ⇒
+  (∀D. (∀fuel.
+               ptr_safe_run D 0 fuel unit.cu_context fn [] Gdecode tndecode
+                 decode_start) ⇒
+            ∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
+  (off = min_calldata_size common.ec_env pos 0) ⇒
+  (off = 4 + SUM (MAP tv_abi_size ptvs)) ⇒
+  (compile_init_kwargs common.ec_env vars off k (Lit 0w) init =
+        ((),keyword_end)) ⇒
+  (fn_has_code init keyword_end fn) ⇒
+  (fn_has_code keyword_end initialised fn) ⇒
+  (emit_inst JMP [Label common.ec_common_label] [] keyword_end =
+        ((),initialised)) ⇒
+  (EVERY group_entry_labels_ok
+          (MAP
+             (λgroup.
+                case group of
+                  ExternalSingle selector package =>
+                    ExternalSingle selector
+                      (gas_shadow_external_package package)
+                | ExternalDefaults common entries specs off =>
+                  ExternalDefaults
+                    (common with
+                     <|ec_env := gas_shadow_env T common.ec_env;
+                       ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                    (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+             groups)) ⇒
+  (compile_external_groups (Var mid)
+          (MAP
+             (λgroup.
+                case group of
+                  ExternalSingle selector package =>
+                    ExternalSingle selector
+                      (gas_shadow_external_package package)
+                | ExternalDefaults common entries specs off =>
+                  ExternalDefaults
+                    (common with
+                     <|ec_env := gas_shadow_env T common.ec_env;
+                       ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                    (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+             groups) prelude =
+        (MAP
+           (λjob.
+              case job of
+                ExternalLegacyJob package =>
+                  ExternalLegacyJob (gas_shadow_external_package package)
+              | ExternalCommonJob common kwvars =>
+                ExternalCommonJob
+                  (common with
+                   <|ec_env := gas_shadow_env T common.ec_env;
+                     ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                  (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs,
+         shadow_dispatch_end)) ⇒
+  (fn_has_code prelude shadow_dispatch_end shfn) ⇒
+  (compile_entry_point_kwargs (gas_shadow_env T common.ec_env)
+          (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) vars) off k
+          common.ec_common_label shadow_init = ((),shadow_initialised)) ⇒
+  (fn_has_code shadow_init shadow_initialised shfn) ⇒
+  (gas_shadow_state init shadow_init) ⇒
+  (compile_init_kwargs (gas_shadow_env T common.ec_env)
+          (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) vars) off k (Lit 0w)
+          shadow_init = ((),shadow_keyword_end)) ⇒
+  (fn_has_code shadow_init shadow_keyword_end shfn) ⇒
+  (fn_has_code shadow_keyword_end shadow_initialised shfn) ⇒
+  (emit_inst JMP [Label common.ec_common_label] [] shadow_keyword_end =
+        ((),shadow_initialised)) ⇒
+  (4 + SUM (MAP tv_abi_size all_tvs) < dimword (:256)) ⇒
+  (calldata_decode_args decode_start.vs_call_ctx.cc_calldata decoded_tys 0 =
+        SOME tx.args) ⇒
+  (opened.cs_next_id ≤ init.cs_next_id) ⇒
+  (∀name op ty e.
+          MEM (name,op,ty,e) vars ⇒
+          ∃id q base.
+            op = Var q ∧ not_fresh_at init q ∧
+            lookup_var q decode_start = SOME (n2w base) ∧
+            MEM
+              (mk_inst id ALLOCA
+                 [Lit (n2w (type_memory_bytes common.ec_env ty))] [q])
+              (fn_insts fn) ∧
+            FLOOKUP decode_start.vs_allocas id =
+            SOME (base,type_memory_bytes common.ec_env ty) ∧
+            base + type_memory_bytes common.ec_env ty < dimword (:256) ∧
+            id < init.cs_next_id ∧
+            ptr_covers Gdecode tndecode q decode_start
+              (type_memory_bytes common.ec_env ty)) ⇒
+  (OPT_MMAP (evaluate_type (type_env_all_modules mods)) (MAP SND prefix) =
+        SOME decoded_tys) ⇒
+  (ALL_DISTINCT (MAP FST slots)) ⇒
+  (MAP (λ(_0,_1,_2,tv). tv) slots = kwtvs) ⇒
+  (LIST_REL
+          (λ(name,op,ty,e) (id,q,base,tv).
+             op = Var q ∧
+             type_memory_bytes common.ec_env ty = type_memory_size tv ∧
+             not_fresh_at init q ∧
+             lookup_var q decode_start = SOME (n2w base) ∧
+             MEM (mk_inst id ALLOCA [Lit (n2w (type_memory_size tv))] [q])
+               (fn_insts fn) ∧
+             FLOOKUP decode_start.vs_allocas id =
+             SOME (base,type_memory_size tv) ∧
+             base + type_memory_size tv < dimword (:256) ∧
+             id < init.cs_next_id ∧
+             ptr_covers Gdecode tndecode q decode_start (type_memory_size tv))
+          vars slots) ⇒
+  (MAP (λ(name,_3,ty,_4). (name,ty)) vars = kw) ⇒
+  (MAP (λ(_5,_6,_7,e). e) vars = ds) ⇒
+  (LENGTH tx.args = LENGTH args − LENGTH ds + k) ⇒
+  (calldata_decode_args decode_start.vs_call_ctx.cc_calldata ptvs 0 =
+        SOME pvals) ⇒
+  (compile_init_kwargs common.ec_env (DROP k vars)
+          (4 + SUM (MAP tv_abi_size ptvs) +
+           SUM (MAP tv_abi_size (TAKE k kwtvs))) 0 (Lit 0w) supplied_end =
+        ((),keyword_end)) ⇒
+  (compile_init_kwargs (gas_shadow_env T common.ec_env)
+          (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) (DROP k vars))
+          (4 + SUM (MAP tv_abi_size ptvs) +
+           SUM (MAP tv_abi_size (TAKE k kwtvs))) 0 (Lit 0w) shadow_supplied_end =
+        ((),shadow_keyword_end)) ⇒
+  (fn_has_code supplied_end keyword_end fn) ⇒
+  (fn_has_code shadow_supplied_end shadow_keyword_end shfn) ⇒
+  (gas_shadow_state supplied_end shadow_supplied_end) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 supplied_end
+          supplied) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp supplied ∧
+        supplied.vs_alloca_next + pending_alloca_size fn supplied ≤
+        w2n supplied.vs_initial_fmp) ⇒
+  (EVERY
+          (λ(id,q,base,tv).
+             id < supplied_end.cs_next_id ∧ not_fresh_at supplied_end q ∧
+             base < dimword (:256) ∧
+             FLOOKUP supplied.vs_allocas id = SOME (base,type_memory_size tv) ∧
+             lookup_var q supplied = SOME (n2w base) ∧
+             ptr_covers Gsupplied tnsupplied q supplied (type_memory_size tv))
+          (DROP k slots)) ⇒
+  (LIST_REL
+          (λ(id,q,base,tv) v.
+             id < supplied_end.cs_next_id ∧ not_fresh_at supplied_end q ∧
+             base < dimword (:256) ∧
+             FLOOKUP supplied.vs_allocas id = SOME (base,type_memory_size tv) ∧
+             lookup_var q supplied = SOME (n2w base) ∧
+             ptr_covers Gsupplied tnsupplied q supplied (type_memory_size tv) ∧
+             value_has_type tv v ∧
+             ∀mem.
+               mem_agree_outside tnsupplied.t_mem supplied.vs_memory mem ⇒
+               val_in_memory tv v base mem) (TAKE k slots) values) ⇒
+  (selected_registration_frame decode_start tndecode supplied tnsupplied) ⇒
+  (tnsupplied.t_mem ⊆ tndecode.t_mem) ⇒
+  (∀D exp.
+          gas_origin_ptr_path (D,0,exp,unit.cu_context,fn,[])
+            (decode_start,Gdecode,tndecode) []
+            (OK supplied,Gsupplied,tnsupplied)) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (start,FEMPTY,entry_taint) [] (OK supplied,Gsupplied,tnsupplied)) ⇒
+  (MAP (λ(_0,_1,_2,e). e) (DROP k vars) = DROP k ds) ⇒
+  (EVERY (runtime_constant_expr mods)
+          (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
+  (no_sha256_exprs (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
+  (well_typed_exprs initializer_env (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
+  (∀id entry.
+          FLOOKUP supplied.vs_allocas id = SOME entry ⇒
+          id < supplied_end.cs_next_id) ⇒
+  (∀inst w b n.
+          MEM inst (fn_insts fn) ∧ inst.inst_opcode = ALLOCA ∧
+          inst.inst_operands = [Lit w] ∧
+          FLOOKUP supplied.vs_allocas inst.inst_id = SOME (b,n) ⇒
+          n = w2n w) ⇒
+  (alloca_inv supplied) ⇒
+  (alloca_frontier_inv unit.cu_context fn ARB supplied) ⇒
+  (allocas_from 0 supplied) ⇒
+  (0 ≤ supplied.vs_alloca_next) ⇒
+  (fresh_vars_wrt supplied_end supplied) ⇒
+  (¬supplied.vs_halted) ⇒
+  (supplied.vs_current_bb = supplied_end.cs_current_bb) ⇒
+  (supplied.vs_inst_idx = LENGTH supplied_end.cs_current_insts) ⇒
+  (supplied.vs_call_ctx = decode_start.vs_call_ctx) ⇒
+  (supplied.vs_data_section = decode_start.vs_data_section) ⇒
+  (supplied.vs_code = decode_start.vs_code) ⇒
+  (supplied.vs_accounts = decode_start.vs_accounts) ⇒
+  (supplied.vs_transient = decode_start.vs_transient) ⇒
+  (supplied.vs_logs = decode_start.vs_logs) ⇒
+  (supplied.vs_outcomes = decode_start.vs_outcomes) ⇒
+  (supplied.vs_requests = decode_start.vs_requests) ⇒
+  (supplied.vs_pending_deletions = decode_start.vs_pending_deletions) ⇒
+  (supplied.vs_tx_ctx = decode_start.vs_tx_ctx) ⇒
+  (supplied.vs_block_ctx = decode_start.vs_block_ctx) ⇒
+  (supplied.vs_fmp = decode_start.vs_fmp) ⇒
+  (supplied.vs_gas_readings = decode_start.vs_gas_readings) ⇒
+  (tnsupplied.t_stor = tndecode.t_stor) ⇒
+  (tnsupplied.t_trans = tndecode.t_trans) ⇒
+  (tnsupplied.t_imm = tndecode.t_imm) ⇒
+  (alloca_history fn start) ⇒
+  (alloca_history fn supplied) ⇒
+  (Abbrev
+          (empty_entry =
+           initial_state am [FEMPTY] with
+           <|outcomes := SOME vs.vs_outcomes; requests := []|>)) ⇒
+  (value_transfer_ok cx.txn empty_entry.accounts) ⇒
+  (send_call_value mut cx empty_entry = (INL (),seed)) ⇒
+  (seed with accounts := am.accounts = empty_entry) ⇒
+  (seed.scopes = [FEMPTY]) ⇒
+  (seed.immutables = am.immutables) ⇒
+  (seed.outcomes = SOME vs.vs_outcomes) ⇒
+  (seed.requests = []) ⇒
+  (seed.gas_obs = []) ⇒
+  (seed.storage_trace = []) ⇒
+  (accounts_well_typed seed.accounts) ⇒
+  (state_well_typed seed) ⇒
+  (checked_contract_runtime_ready art mods am tx) ⇒
+  (context_well_typed cx) ⇒
+  (immutables_ready art.cta_bare_globals art.cta_toplevel_vtypes cx
+          seed.immutables) ⇒
+  (env_consistent initializer_env cx seed) ⇒
+  (functions_well_typed cx) ⇒
+  (Abbrev (default_env = common.ec_env with ce_vars := FEMPTY)) ⇒
+  (Abbrev
+          (grouped_base =
+           build_compile_env_unit mods src External mut tx.function_name args
+             ret body_code T)) ⇒
+  (contract_inv mods exps unit.cu_context
+          (grouped_base with ce_target := rpolicy.rpol_target) cx) ⇒
+  (common.ec_env =
+        update_cenv_nonreentrant
+          (if ret = NoneT then grouped_base with ce_raw_return := selected_raw
+           else
+             update_cenv_ret_abi
+               (grouped_base with ce_raw_return := selected_raw) ret) nr
+          global_nonreentrant_slot T (mut = View) with
+        ce_target := rpolicy.rpol_target) ⇒
+  (module_body_inv mods src selected_tops default_env cx) ⇒
+  (contract_inv mods exps unit.cu_context default_env cx) ⇒
+  (shadow_body_inv_mods mods exps unit.cu_context shadow_unit.cu_context) ⇒
+  (Abbrev (initializer_env = artifact_env art mods src)) ⇒
+  (get_tenv cx = type_env_all_modules mods) ⇒
+  (ALOOKUP cx.sources cx.txn.target = SOME mods) ⇒
+  (¬cx.in_deploy) ⇒
+  (check_contract F cx.layouts cx.txn.target mods = SOME art) ⇒
+  (frame_maps initializer_env art) ⇒
+  (initializer_env.toplevel_vtypes = art.cta_toplevel_vtypes) ⇒
+  (initializer_env.type_defs = get_tenv cx) ⇒
+  (initializer_env.current_src = src) ⇒
+  (imm_len_mods mods < 24576) ⇒
+  (popped_keys_indexed seed.scopes) ⇒
+  (IS_SOME seed.outcomes) ⇒
+  (outcomes_accounts_typed seed.outcomes) ⇒
+  (body_const_cells_agree mods cx initializer_env seed) ⇒
+  (art.cta_bare_global_assignable = FEMPTY) ⇒
+  (initializer_env.fn_sigs = art.cta_fn_sigs) ⇒
+  (initializer_env.bare_globals = art.cta_bare_globals) ⇒
+  (initializer_env.bare_global_assignable = FEMPTY) ⇒
+  (initializer_env.var_types = FEMPTY) ⇒
+  (∀id ty.
+          FLOOKUP initializer_env.var_types id = SOME ty ⇒
+          ∃p sz. FLOOKUP default_env.ce_vars id = SOME (PtrVar (Var p) sz)) ⇒
+  (∀id ty.
+          FLOOKUP initializer_env.var_types id = SOME ty ⇒
+          default_env.ce_var_type id = SOME ty) ⇒
+  (expr_sim_inv_mods mods default_env cx initializer_env seed) ⇒
+  (selected_registration_frame vs entry_taint supplied tnsupplied) ⇒
+  (supplied.vs_initial_fmp = start.vs_initial_fmp) ⇒
+  (supplied.vs_fmp = supplied.vs_initial_fmp) ⇒
+  (fmp_room unit.cu_context fn supplied) ⇒
+  (¬default_env.ce_is_ctor) ⇒
+  (default_env.ce_imm_alloca = NONE) ⇒
+  (default_env.ce_return_pc = NONE) ⇒
+  (default_env.ce_return_buf = NONE) ⇒
+  (default_env.ce_vars = FEMPTY) ⇒
+  (immutable_section_layout_mods mods default_env) ⇒
+  (ALL_DISTINCT (MAP FST mods)) ⇒
+  (ALL_DISTINCT (contract_keys toplevel_vtype_keys_toplevel mods)) ⇒
+  (storage_vars_rel default_env cx) ⇒
+  (transient_vars_rel default_env cx) ⇒
+  (abi_alloca_history (fn_insts fn) supplied) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (vs.vs_accounts = accounts_after_transfer tx am.accounts) ⇒
+  (vs.vs_transient = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (vs.vs_logs = []) ⇒
+  (tx_env_ok tx) ⇒
+  (venom_env_rel tx vs) ⇒
+  (vs.vs_vars = FEMPTY) ⇒
+  (¬vs.vs_halted) ⇒
+  (vs.vs_memory = []) ⇒
+  (vs.vs_allocas = FEMPTY) ⇒
+  (vs.vs_alloca_next = 0) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (vs.vs_returndata = []) ⇒
+  (vs.vs_requests = []) ⇒
+  (vs.vs_pending_deletions = am.pending_deletions) ⇒
+  (immutables_section_rel_mods mods (account_immutables am tx.target)
+          vs.vs_data_section) ⇒
+  (supplied.vs_call_ctx = vs.vs_call_ctx) ⇒
+  (supplied.vs_data_section = vs.vs_data_section) ⇒
+  (supplied.vs_code = vs.vs_code) ⇒
+  (supplied.vs_accounts = vs.vs_accounts) ⇒
+  (supplied.vs_transient = vs.vs_transient) ⇒
+  (supplied.vs_logs = vs.vs_logs) ⇒
+  (supplied.vs_outcomes = vs.vs_outcomes) ⇒
+  (supplied.vs_requests = vs.vs_requests) ⇒
+  (supplied.vs_pending_deletions = vs.vs_pending_deletions) ⇒
+  (supplied.vs_tx_ctx = vs.vs_tx_ctx) ⇒
+  (supplied.vs_block_ctx = vs.vs_block_ctx) ⇒
+  (supplied.vs_fmp = vs.vs_fmp) ⇒
+  (supplied.vs_gas_readings = vs.vs_gas_readings) ⇒
+  (tnsupplied.t_stor = ∅) ⇒
+  (tnsupplied.t_trans = ∅) ⇒
+  (tnsupplied.t_imm = ∅) ⇒
+  (local_ptrs_rel fn default_env [FEMPTY] supplied) ⇒
+  (send_call_value mut cx
+          (initial_state am [FEMPTY] with
+           <|outcomes := SOME vs.vs_outcomes; requests := []|>) = (INL (),seed)) ⇒
+  (∀H. stmt_state_rel H unit.cu_context fn default_env cx seed supplied) ⇒
+  (immutable_frame_mods fn default_env cx seed supplied) ⇒
+  (∀D. ghost_inv_at D 0 NONE default_env cx seed Gsupplied tnsupplied
+              supplied) ⇒
+  (∀regions.
+          storage_well_formed_on cx (initial_state am []) regions ⇒
+          storage_well_formed_on cx seed regions) ⇒
+  (∀key rhs.
+          ALOOKUP (consts_env_mods mods) key = SOME rhs ⇒
+          accesses_expr rhs = []) ⇒
+  (∀sid id vt.
+          FLOOKUP initializer_env.toplevel_vtypes (sid,id) = SOME vt ⇒
+          well_formed_vtype initializer_env.type_defs vt) ⇒
+  (LIST_REL
+          (λarg tv.
+             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
+               common.ec_env.ce_struct_fields (SND arg) tv) kw kwtvs) ⇒
+  (LIST_REL
+          (λ(_0,_1,ty,_2) tv.
+             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
+               common.ec_env.ce_struct_fields ty tv) vars
+          (MAP (λ(_3,_4,_5,tv). tv) slots)) ⇒
+  (check_linked_state_ownership am.layouts tx.target mods
+          (linked_live_functions mods exps)) ⇒
+  (src = ALOOKUP exps tx.function_name) ⇒
+  (MEM (src,tx.function_name)
+          (linked_main_roots mods ⧺ linked_export_roots exps)) ⇒
+  (MEM (src,tx.function_name) (linked_live_functions mods exps)) ⇒
+  (¬supported_exprs_exists
+          (unallocated_bare_global_root default_env initializer_env) ds) ⇒
+  (∀e. MEM e ds ⇒
+            ¬supported_expr_exists
+              (unallocated_bare_global_root default_env initializer_env) e) ⇒
+  (∀e. MEM e ds ⇒ ¬supported_expr_exists (const_name_root_mods mods) e) ⇒
+  (call_evaluation_safe cx []) ⇒
+  (∀e es'.
+          MEM e (DROP k ds) ⇒
+          expr_sim_inv_mods mods default_env cx initializer_env es' ⇒
+          expr_body_pre_mods mods default_env cx initializer_env e es') ⇒
+  (∀H. dead_lo_ok H (cx_dead H cx) 0 default_env cx) ⇒
+  (storage_trace_domain cx (initial_state am []) seed.storage_trace) ⇒
+  (∀H. valid_horizon cx (initial_state am []) H seed.storage_trace ⇒
+            stmt_state_rel H unit.cu_context fn default_env cx seed supplied ∧
+            immutable_frame_mods fn default_env cx seed supplied ∧
+            storage_well_formed_on cx seed (FST H) ∧
+            ghost_inv_at (cx_dead H cx) 0 NONE default_env cx seed Gsupplied
+              tnsupplied supplied) ⇒
+  (∀i. active_inst fn i supplied ⇒
+            raw_reachable vs unit.cu_context fn i supplied) ⇒
+  (∀callee inst w.
+          frag_reachable unit.cu_context fn supplied callee inst w ⇒
+          dalloca_fmp_headroom inst w) ⇒
+  (Abbrev
+          (allocation_env =
+           build_compile_env_unit mods src Internal mut tx.function_name args
+             ret body_code F)) ⇒
+  (type_memory_bytes common.ec_env = type_memory_bytes allocation_env) ⇒
+  (∀n ty. MEM (n,ty) args ⇒ type_memory_bytes common.ec_env ty < 2 ** 64) ⇒
+  (∀n dst ty e.
+          MEM (n,dst,ty,e) vars ⇒ MEM (n,ty) args ∧ MEM e ds ∧ expr_type e = ty) ⇒
+  (LIST_REL
+          (λ(_0,_1,ty,_2) tv.
+             abi_decoder_coherent common.ec_env (type_env_all_modules mods)
+               common.ec_env.ce_struct_fields ty tv) (DROP k vars)
+          (DROP k (MAP (λ(_3,_4,_5,tv). tv) slots))) ⇒
+  (LIST_REL
+          (λ(n,dst,ty,e) (aid,p,base,tv).
+             dst = Var p ∧ runtime_constant_expr mods e ∧ expr_type e = ty ∧
+             (∀es'.
+                expr_sim_inv_mods mods default_env cx initializer_env es' ⇒
+                expr_body_pre_mods mods default_env cx initializer_env e es') ∧
+             lower_value compile_expr default_env ty e =
+             lower_value compile_expr common.ec_env ty e ∧
+             lower_value compile_expr (gas_shadow_env T default_env) ty
+               (gas_shadow_expr e) =
+             lower_value compile_expr (gas_shadow_env T common.ec_env) ty
+               (gas_shadow_expr e) ∧ evaluate_type (get_tenv cx) ty = SOME tv ∧
+             type_memory_bytes common.ec_env ty = type_memory_size tv ∧
+             type_memory_size tv + 64 < dimword (:256)) (DROP k vars)
+          (DROP k slots)) ⇒
+  (EVERY (struct_args_unique ∘ SND) mods) ⇒
+  (exports_ok cx.layouts cx.txn.target mods exps) ⇒
+  (IS_SOME (check_contract F cx.layouts cx.txn.target mods)) ⇒
+  (EVERY (body_expr_full_ok_mods mods exps cx)
+          (MAP (λ(_0,_1,_2,e). e) (DROP k vars))) ⇒
+  (ctx_inst_ids_distinct unit.cu_context) ⇒
+  (MEM fn unit.cu_context.ctx_functions) ⇒
+  (MEM shfn shadow_unit.cu_context.ctx_functions) ⇒
+  (∀bb. MEM bb fn.fn_blocks ⇒ phi_prefix_length bb.bb_instructions = 0) ⇒
+  (Abbrev (values = DROP (LENGTH args − LENGTH ds) tx.args)) ⇒
+  (Abbrev
+          (kept =
+           MAP (λ((aid,p,base,tv),v). (aid,p,base,tv,v))
+             (ZIP (TAKE k slots,values)))) ⇒
+  (LENGTH (TAKE k slots) = LENGTH values) ⇒
+  (MAP FST kept = MAP FST (TAKE k slots)) ⇒
+  (ALL_DISTINCT (MAP FST (DROP k slots) ⧺ MAP FST kept)) ⇒
+  (EVERY
+          (λ(aid,p,base,tv,v).
+             aid < supplied_end.cs_next_id ∧ not_fresh_at supplied_end p ∧
+             base < dimword (:256) ∧
+             FLOOKUP supplied.vs_allocas aid = SOME (base,type_memory_size tv) ∧
+             lookup_var p supplied = SOME (n2w base) ∧
+             ptr_covers Gsupplied tnsupplied p supplied (type_memory_size tv) ∧
+             value_has_type tv v ∧
+             ∀mem.
+               mem_agree_outside tnsupplied.t_mem supplied.vs_memory mem ⇒
+               val_in_memory tv v base mem) kept) ⇒
+  (¬common.ec_env.ce_is_ctor) ⇒
+  (common.ec_env.ce_imm_alloca = NONE) ⇒
+  (common.ec_env.ce_return_pc = NONE) ⇒
+  (common.ec_env.ce_return_buf = NONE) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp supplied) ⇒
+  (LENGTH tx.args = LENGTH args − LENGTH dflts + k) ⇒
+  (LENGTH tx.args ≤ LENGTH args) ⇒
+  (LENGTH args − LENGTH tx.args ≤ LENGTH dflts) ⇒
+  (LENGTH dflts − (LENGTH args − LENGTH tx.args) = k) ⇒
+  (EVERY (runtime_constant_expr mods) dflts) ⇒
+  (well_typed_exprs initializer_env dflts) ⇒
+  (MAP (λ(_0,_1,_2,e). e) (DROP k vars) =
+        subst_consts_exprs_mods (consts_env_mods mods) (DROP k dflts)) ⇒
+  (∀gs.
+          eval_external_defaults cx (DROP k dflts) (seed with gas_obs := gs) =
+          eval_exprs cx (MAP (λ(_0,_1,_2,e). e) (DROP k vars))
+            (seed with gas_obs := gs)) ⇒
+  (∀gs.
+          (SND
+             (eval_exprs cx (MAP (λ(_0,_1,_2,e). e) (DROP k vars))
+                (seed with gas_obs := gs))).storage_trace = seed.storage_trace) ⇒
+  (∀tail.
+          eval_exprs cx (MAP (λ(_6,_7,_8,e). e) (DROP k vars))
+            (seed with
+             gas_obs := gas_explicit init_marks supplied.vs_gas_readings ⧺ tail) =
+          (init_res,init_ee with gas_obs := tail)) ⇒
+  (storage_trace_domain cx (initial_state am []) init_ee.storage_trace) ⇒
+  (∀H. valid_horizon cx (initial_state am []) H init_ee.storage_trace ⇒
+            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
+              (supplied,Gsupplied,tnsupplied) init_marks
+              (init_result,Ginit,tninit) ∧
+            ((∃t. init_result = OK t ∧
+                  ∃values.
+                    init_res = INL values ∧
+                    LIST_REL
+                      (λ(aid,p,base,tv) v.
+                         (λ(aid,p,base,tv,v).
+                            (λ(aid,p,base,tv).
+                               aid < keyword_end.cs_next_id ∧
+                               not_fresh_at keyword_end p ∧
+                               base < dimword (:256) ∧
+                               FLOOKUP t.vs_allocas aid =
+                               SOME (base,type_memory_size tv) ∧
+                               lookup_var p t = SOME (n2w base) ∧
+                               ptr_covers Ginit tninit p t
+                                 (type_memory_size tv)) (aid,p,base,tv) ∧
+                            value_has_type tv v ∧
+                            ∀mem.
+                              mem_agree_outside tninit.t_mem t.vs_memory mem ⇒
+                              val_in_memory tv v base mem) (aid,p,base,tv,v))
+                      (DROP k slots) values ∧
+                    EVERY
+                      (λ(aid,p,base,tv,v).
+                         (λ(aid,p,base,tv).
+                            aid < keyword_end.cs_next_id ∧
+                            not_fresh_at keyword_end p ∧
+                            base < dimword (:256) ∧
+                            FLOOKUP t.vs_allocas aid =
+                            SOME (base,type_memory_size tv) ∧
+                            lookup_var p t = SOME (n2w base) ∧
+                            ptr_covers Ginit tninit p t (type_memory_size tv))
+                           (aid,p,base,tv) ∧ value_has_type tv v ∧
+                         ∀mem.
+                           mem_agree_outside tninit.t_mem t.vs_memory mem ⇒
+                           val_in_memory tv v base mem) kept ∧
+                    stmt_state_rel H unit.cu_context fn default_env cx
+                      (init_ee with gas_obs := []) t ∧
+                    immutable_frame_mods fn default_env cx
+                      (init_ee with gas_obs := []) t ∧
+                    storage_well_formed_on cx (init_ee with gas_obs := [])
+                      (FST H) ∧
+                    ghost_inv_at (cx_dead H cx) 0 NONE default_env cx
+                      (init_ee with gas_obs := []) Ginit tninit t ∧
+                    (init_ee with gas_obs := []).scopes = seed.scopes ∧
+                    alloca_history fn t ∧
+                    (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp t) ∧
+                    ¬t.vs_halted ∧
+                    t.vs_current_bb = keyword_end.cs_current_bb ∧
+                    t.vs_inst_idx = LENGTH keyword_end.cs_current_insts) ∨
+             exit_result init_result ∧
+             create_size_exit_ok unit.cu_context init_res init_result ∧
+             ∃ex.
+               init_res = INR ex ∧ expr_exit (INR ex) init_result ∧
+               halt_exit H cx (init_ee with gas_obs := []) (INR ex) init_result ∧
+               (ctx_has_dalloca unit.cu_context ⇒
+                ∀u. init_result = Halt u ⇒ allocas_below_fmp u))) ⇒
+  (cs_extends opened init) ⇒
+  (ci_mono keyword_end sd) ⇒
+  (state_insts sf = []) ⇒
+  (ALL_DISTINCT (fn_labels fn)) ⇒
+  (no_phi_fn fn) ⇒
+  (acyclic_struct_metadata common.ec_env.ce_struct_fields) ⇒
+  (cs_extends sd se) ⇒
+  (compiled = se) ⇒
+  (ALL_DISTINCT (MAP (λbb. bb.bb_label) (all_blocks se))) ⇒
+  (EVERY (external_group_shape_mode_ok F) groups) ⇒
+  (shape_state sd) ⇒
+  (Abbrev
+          (unknown_default_root =
+           (λz.
+              case z of
+                Name v35 v36 => F
+              | TopLevelName v37 (owner,id) =>
+                ¬(declared_constant mods owner id ∨
+                 declared_immutable mods owner id)
+              | FlagMember v39 v40 v41 => F
+              | IfExp v42 v43 v44 v45 => F
+              | Literal v46 v47 => F
+              | StructLit v48 v49 v50 => F
+              | Subscript v51 v52 v53 => F
+              | Attribute v54 v55 v56 => F
+              | Builtin v57 v58 v59 => F
+              | TypeBuiltin v60 v61 v62 v63 => F
+              | Pop v64 v65 => F
+              | Call v66 v67 v68 v69 => F))) ⇒
+  (∀e. runtime_constant_expr mods e ⇒
+            ¬supported_expr_exists unknown_default_root e) ⇒
+  (∀owner id.
+          declared_constant mods owner id ⇒ cx_const_name_mods mods (owner,id)) ⇒
+  (∀read_key.
+          MEM (ReadAcc (StateRef read_key)) (accesses_exprs dflts) ⇒
+          (∃ts. mods = [(NONE,ts)]) ∨
+          linked_state_ref_allocated am.layouts tx.target mods read_key) ⇒
+  (immutable_section_layout_mods mods common.ec_env) ⇒
+  (∀owner id.
+          declared_immutable mods owner id ∧
+          MEM (ReadAcc (StateRef (owner,id))) (accesses_exprs ds) ⇒
+          ∃i. FLOOKUP common.ec_env.ce_module_vars (owner,id) =
+              SOME (ImmutableLoc i)) ⇒
+  (Abbrev
+          (bad_immutable_root =
+           (λz.
+              case z of
+                Name v35 v36 => F
+              | TopLevelName v37 (owner,id) =>
+                declared_immutable mods owner id ∧
+                ¬∃i. FLOOKUP common.ec_env.ce_module_vars (owner,id) =
+                    SOME (ImmutableLoc i)
+              | FlagMember v39 v40 v41 => F
+              | IfExp v42 v43 v44 v45 => F
+              | Literal v46 v47 => F
+              | StructLit v48 v49 v50 => F
+              | Subscript v51 v52 v53 => F
+              | Attribute v54 v55 v56 => F
+              | Builtin v57 v58 v59 => F
+              | TypeBuiltin v60 v61 v62 v63 => F
+              | Pop v64 v65 => F
+              | Call v66 v67 v68 v69 => F))) ⇒
+  (∀p P.
+          (∀e. p e ⇒
+               ∃key. P key ∧ MEM (ReadAcc (StateRef key)) (accesses_expr e)) ⇒
+          ∀es.
+            supported_exprs_exists p es ⇒
+            ∃key. P key ∧ MEM (ReadAcc (StateRef key)) (accesses_exprs es)) ⇒
+  (∀z. bad_immutable_root z ⇒
+            ∃key.
+              (λ(owner,id).
+                 declared_immutable mods owner id ∧
+                 ¬∃i. FLOOKUP common.ec_env.ce_module_vars (owner,id) =
+                     SOME (ImmutableLoc i)) key ∧
+              MEM (ReadAcc (StateRef key)) (accesses_expr z)) ⇒
+  (¬supported_exprs_exists bad_immutable_root ds) ⇒
+  (∀e. MEM e ds ⇒ ¬supported_expr_exists bad_immutable_root e) ⇒
+  (Abbrev
+          (sha_root =
+           (λz.
+              case z of
+                Name v35 v36 => F
+              | TopLevelName v37 v38 => F
+              | FlagMember v39 v40 v41 => F
+              | IfExp v42 v43 v44 v45 => F
+              | Literal v46 v47 => F
+              | StructLit v48 v49 v50 => F
+              | Subscript v51 v52 v53 => F
+              | Attribute v54 v55 v56 => F
+              | Builtin v57 Len v59 => F
+              | Builtin v57 CalldataLen v59 => F
+              | Builtin v57 (CalldataSlice v82) v59 => F
+              | Builtin v57 Not v59 => F
+              | Builtin v57 Neg v59 => F
+              | Builtin v57 Abs v59 => F
+              | Builtin v57 Keccak256 v59 => F
+              | Builtin v57 Sha256 v59 => T
+              | Builtin v57 (AsWeiValue v83) v59 => F
+              | Builtin v57 (Concat v84) v59 => F
+              | Builtin v57 (Slice v85) v59 => F
+              | Builtin v57 (Uint2Str v86) v59 => F
+              | Builtin v57 (MakeArray v87 v88) v59 => F
+              | Builtin v57 Ceil v59 => F
+              | Builtin v57 Floor v59 => F
+              | Builtin v57 AddMod v59 => F
+              | Builtin v57 MulMod v59 => F
+              | Builtin v57 (Bop v89) v59 => F
+              | Builtin v57 BlockHash v59 => F
+              | Builtin v57 BlobHash v59 => F
+              | Builtin v57 (Env v90) v59 => F
+              | Builtin v57 (Acc v91) v59 => F
+              | Builtin v57 MethodId v59 => F
+              | Builtin v57 ECRecover v59 => F
+              | Builtin v57 ECAdd v59 => F
+              | Builtin v57 ECMul v59 => F
+              | Builtin v57 PowMod256 v59 => F
+              | Builtin v57 NamedConst v59 => F
+              | Builtin v57 (BoolChain v92 v93) v59 => F
+              | TypeBuiltin v60 v61 v62 v63 => F
+              | Pop v64 v65 => F
+              | Call v66 v67 v68 v69 => F))) ⇒
+  (∀e. MEM e ds ⇒ ¬supported_expr_exists sha_root e) ⇒
+  (Abbrev
+          (arity_root =
+           (λz.
+              case z of
+                Name v35 v36 => F
+              | TopLevelName v37 v38 => F
+              | FlagMember v39 v40 v41 => F
+              | IfExp v42 v43 v44 v45 => F
+              | Literal v46 v47 => F
+              | StructLit v48 v49 v50 => F
+              | Subscript v51 v52 v53 => F
+              | Attribute v54 v55 v56 => F
+              | Builtin v57 b xs => ¬builtin_args_length_ok b (LENGTH xs)
+              | TypeBuiltin v60 b' v62 xs' =>
+                ¬type_builtin_args_length_ok b' (LENGTH xs')
+              | Pop v64 v65 => F
+              | Call v66 v67 v68 v69 => F))) ⇒
+  (∀e. MEM e ds ⇒ ¬supported_expr_exists arity_root e) ⇒
+  (∀z. (λce e.
+               case e of
+                 Name v35 v36 => F
+               | TopLevelName v37 nsid =>
+                 ¬∃offset.
+                   FLOOKUP ce.ce_module_vars nsid = SOME (ImmutableLoc offset)
+               | FlagMember v39 v40 v41 => F
+               | IfExp v42 v43 v44 v45 => F
+               | Literal v46 v47 => F
+               | StructLit v48 v49 v50 => F
+               | Subscript v51 v52 v53 => F
+               | Attribute v54 v55 v56 => F
+               | Builtin v57 bi args =>
+                 bi = Sha256 ∨ ¬builtin_args_length_ok bi (LENGTH args)
+               | TypeBuiltin v60 tb v62 args' =>
+                 ¬type_builtin_args_length_ok tb (LENGTH args')
+               | Pop v64 v65 => F
+               | Call v66 v67 v68 v69 => F) common.ec_env z ⇒
+            unknown_default_root z ∨ bad_immutable_root z ∨
+            const_name_root_mods mods z ∨ sha_root z ∨ arity_root z) ⇒
+  (EVERY
+          (λ(_0,_1,_2,e).
+             runtime_constant_expr mods e ∧
+             ¬supported_expr_exists
+               ((λce e.
+                   case e of
+                     Name v35 v36 => F
+                   | TopLevelName v37 nsid =>
+                     ¬∃offset.
+                       FLOOKUP ce.ce_module_vars nsid =
+                       SOME (ImmutableLoc offset)
+                   | FlagMember v39 v40 v41 => F
+                   | IfExp v42 v43 v44 v45 => F
+                   | Literal v46 v47 => F
+                   | StructLit v48 v49 v50 => F
+                   | Subscript v51 v52 v53 => F
+                   | Attribute v54 v55 v56 => F
+                   | Builtin v57 bi args =>
+                     bi = Sha256 ∨ ¬builtin_args_length_ok bi (LENGTH args)
+                   | TypeBuiltin v60 tb v62 args' =>
+                     ¬type_builtin_args_length_ok tb (LENGTH args')
+                   | Pop v64 v65 => F
+                   | Call v66 v67 v68 v69 => F) common.ec_env) e) vars) ⇒
+  (∀common_entry.
+          ci_mono sd common_entry ⇒
+          ∀w. (λu v.
+                 ¬at_point keyword_end u ∧
+                 ∃j. gas_path_edge unit.cu_context fn u j (OK v))꙳ decode_start
+                w ∧ at_point keyword_end w ⇒
+              fresh_vars_wrt common_entry w ∧
+              w.vs_call_ctx = decode_start.vs_call_ctx ∧
+              ∀id e.
+                FLOOKUP w.vs_allocas id = SOME e ⇒ id < common_entry.cs_next_id) ⇒
+  (eval_exprs cx
+          (MAP
+             (λx.
+                (λ_6 x. (λ_7 x. (λ_8 e. e) (FST x) (SND x)) (FST x) (SND x))
+                  (FST x) (SND x)) (DROP k vars))
+          (seed with
+           gas_obs := gas_explicit init_marks supplied.vs_gas_readings ⧺ []) =
+        (init_res,init_ee with gas_obs := [])) ⇒
+  (init_ee with gas_obs := [] = seed) ⇒
+  (∀tail.
+          eval_external_defaults cx
+            (DROP (LENGTH dflts − (LENGTH args − LENGTH tx.args)) dflts)
+            (seed with
+             gas_obs := gas_explicit init_marks vs.vs_gas_readings ⧺ tail) =
+          (init_res,seed with gas_obs := tail)) ⇒
+  (∀H. valid_horizon cx (initial_state am []) H seed.storage_trace ⇒
+            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
+              (start,FEMPTY,entry_taint) init_marks (init_result,Ginit,tninit)) ⇒
+  (∀P defaults.
+          EVERY (λ(aid,p,base,tv,v). P (aid,p,base,tv) v) kept ∧
+          LIST_REL P (DROP k slots) defaults ⇒
+          LIST_REL P slots (values ⧺ defaults)) ⇒
+  (find_function_module am tx.target tx.function_name = src) ⇒
+  (get_module_code cx src = SOME selected_tops) ⇒
+  (lookup_exported_function cx am tx.function_name =
+        SOME (mut,nr,args,dflts,ret,selected_body)) ⇒
+  (∀gs.
+          send_call_value mut cx
+            (initial_state am [FEMPTY] with
+             <|outcomes := SOME vs.vs_outcomes; requests := []; gas_obs := gs;
+               storage_trace := []|>) = (INL (),seed with gas_obs := gs)) ⇒
+  (tx.args = pvals ⧺ values) ⇒
+  (Abbrev (entry_types = function_entry_env art mods src External args)) ⇒
+  (check_function_body am.layouts tx.target mods art src External mut nr
+          args dflts ret selected_body) ⇒
+  (IS_SOME (type_stmts entry_types ret body_code)) ⇒
+  (stmts_no_control_escape selected_body) ⇒
+  (ret ≠ NoneT ⇒ stmts_no_fallthrough selected_body) ⇒
+  (custom_errors_stmts_ok mods body_code) ⇒
+  (init_ee.storage_trace = []) ⇒
+  (valid_horizon cx (initial_state am []) ([],[]) init_ee.storage_trace) ⇒
+  (gas_origin_ptr_path
+          (cx_dead ([],[]) cx,0,explicit,unit.cu_context,fn,[])
+          (supplied,Gsupplied,tnsupplied) init_marks (init_result,Ginit,tninit)) ⇒
+  (init_result = OK keyword_state) ⇒
+  (init_res = INL defaults) ⇒
+  (LIST_REL
+          (λ(aid,p,base,tv) v.
+             (λ(aid,p,base,tv,v).
+                (λ(aid,p,base,tv).
+                   aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
+                   base < dimword (:256) ∧
+                   FLOOKUP keyword_state.vs_allocas aid =
+                   SOME (base,type_memory_size tv) ∧
+                   lookup_var p keyword_state = SOME (n2w base) ∧
+                   ptr_covers Ginit tninit p keyword_state
+                     (type_memory_size tv)) (aid,p,base,tv) ∧
+                value_has_type tv v ∧
+                ∀mem.
+                  mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
+                  val_in_memory tv v base mem) (aid,p,base,tv,v))
+          (DROP k slots) defaults) ⇒
+  (EVERY
+          (λ(aid,p,base,tv,v).
+             (λ(aid,p,base,tv).
+                aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
+                base < dimword (:256) ∧
+                FLOOKUP keyword_state.vs_allocas aid =
+                SOME (base,type_memory_size tv) ∧
+                lookup_var p keyword_state = SOME (n2w base) ∧
+                ptr_covers Ginit tninit p keyword_state (type_memory_size tv))
+               (aid,p,base,tv) ∧ value_has_type tv v ∧
+             ∀mem.
+               mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
+               val_in_memory tv v base mem) kept) ⇒
+  (stmt_state_rel ([],[]) unit.cu_context fn default_env cx
+          (init_ee with gas_obs := []) keyword_state) ⇒
+  (immutable_frame_mods fn default_env cx (init_ee with gas_obs := [])
+          keyword_state) ⇒
+  (storage_well_formed_on cx (init_ee with gas_obs := []) (FST ([],[]))) ⇒
+  (ghost_inv_at (cx_dead ([],[]) cx) 0 NONE default_env cx
+          (init_ee with gas_obs := []) Ginit tninit keyword_state) ⇒
+  ((init_ee with gas_obs := []).scopes = seed.scopes) ⇒
+  (alloca_history fn keyword_state) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒ allocas_below_fmp keyword_state) ⇒
+  (¬keyword_state.vs_halted) ⇒
+  (keyword_state.vs_current_bb = keyword_end.cs_current_bb) ⇒
+  (keyword_state.vs_inst_idx = LENGTH keyword_end.cs_current_insts) ⇒
+  (jobs = before_common ⧺ ExternalCommonJob common vars::after_common) ⇒
+  (compile_external_jobs
+          (before_common ⧺ ExternalCommonJob common vars::after_common) sd =
+        ((),sx)) ⇒
+  (compile_external_jobs
+          (MAP
+             (λjob.
+                case job of
+                  ExternalLegacyJob package =>
+                    ExternalLegacyJob (gas_shadow_external_package package)
+                | ExternalCommonJob common kwvars =>
+                  ExternalCommonJob
+                    (common with
+                     <|ec_env := gas_shadow_env T common.ec_env;
+                       ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                    (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars))
+             (before_common ⧺ ExternalCommonJob common vars::after_common)) shd =
+        ((),shx)) ⇒
+  (EVERY group_job_label_ok
+          (before_common ⧺ ExternalCommonJob common vars::after_common)) ⇒
+  (EVERY group_job_label_ok
+          (MAP
+             (λjob.
+                case job of
+                  ExternalLegacyJob package =>
+                    ExternalLegacyJob (gas_shadow_external_package package)
+                | ExternalCommonJob common kwvars =>
+                  ExternalCommonJob
+                    (common with
+                     <|ec_env := gas_shadow_env T common.ec_env;
+                       ec_body := MAP gas_shadow_stmt common.ec_body|>)
+                    (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars))
+             (before_common ⧺ ExternalCommonJob common vars::after_common))) ⇒
+  (compile_external_jobs before_common sd = ((),job_start)) ⇒
+  (new_block common.ec_common_label job_start =
+        (job_start.cs_current_bb,common_entry)) ⇒
+  (cs_extends sd common_entry) ⇒
+  (cs_extends common_entry body_end) ⇒
+  (common_entry.cs_current_bb = common.ec_common_label) ⇒
+  (common_entry.cs_current_insts = []) ⇒
+  (compile_register_positional_args cekw common.ec_pos_args 4 common_entry =
+        (registered_env,registered)) ⇒
+  (fn_has_code common_entry registered fn) ⇒
+  (compile_guarded_body registered_env common.ec_nonreentrant
+          common.ec_nkey common.ec_transient common.ec_view common.ec_body
+          common.ec_return registered = ((),body_end)) ⇒
+  (fn_has_code registered body_end fn) ⇒
+  (shadow_common_entry.cs_current_bb = common.ec_common_label) ⇒
+  (shadow_common_entry.cs_current_insts = []) ⇒
+  (compile_register_positional_args (gas_shadow_env T cekw)
+          common.ec_pos_args 4 shadow_common_entry =
+        (gas_shadow_env T registered_env,shadow_registered)) ⇒
+  (fn_has_code shadow_common_entry shadow_registered shfn) ⇒
+  (compile_guarded_body (gas_shadow_env T registered_env)
+          common.ec_nonreentrant common.ec_nkey common.ec_transient
+          common.ec_view (MAP gas_shadow_stmt common.ec_body) common.ec_return
+          shadow_registered = ((),shadow_body_end)) ⇒
+  (fn_has_code shadow_registered shadow_body_end shfn) ⇒
+  (gas_shadow_state common_entry shadow_common_entry) ⇒
+  (gas_shadow_state registered shadow_registered) ⇒
+  (Abbrev
+          (row_ok =
+           (λ(aid,p,base,tv) v.
+              aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
+              base < dimword (:256) ∧
+              FLOOKUP keyword_state.vs_allocas aid =
+              SOME (base,type_memory_size tv) ∧
+              lookup_var p keyword_state = SOME (n2w base) ∧
+              ptr_covers Ginit tninit p keyword_state (type_memory_size tv) ∧
+              value_has_type tv v ∧
+              ∀mem.
+                mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
+                val_in_memory tv v base mem))) ⇒
+  (LIST_REL row_ok slots kwvals) ⇒
+  (at_point keyword_end keyword_state) ⇒
+  (emit_inst JMP [Label common_entry.cs_current_bb] [] keyword_end =
+        ((),initialised)) ⇒
+  (at_point common_entry landed) ⇒
+  (∀D exp.
+          gas_origin_ptr_path (D,0,exp,unit.cu_context,fn,[])
+            (keyword_state,Ginit,tninit) [] (OK landed,Ginit,tninit)) ⇒
+  (Abbrev (landed = jump_to common_entry.cs_current_bb keyword_state)) ⇒
+  (ci_mono sd common_entry) ⇒
+  (ci_mono keyword_end common_entry) ⇒
+  (landed.vs_gas_readings = DROP (LENGTH init_marks) vs.vs_gas_readings) ⇒
+  (callees_stable callee_bound unit.cu_context fn) ⇒
+  (cenv_ptrs_below 0 common.ec_env) ⇒
+  (common.ec_env.ce_ctor_exit_label = NONE) ⇒
+  (ALL_DISTINCT (MAP (λbb. bb.bb_label) (all_blocks se))) ⇒
+  (cs_extends initialised common_entry) ⇒
+  (init.cs_next_var ≤ common_entry.cs_next_var) ⇒
+  (cs_extends body_end sx) ⇒
+  (cs_extends body_end se) ⇒
+  (fn_has_code common_entry body_end fn) ⇒
+  (ALL_DISTINCT (MAP (λbb. bb.bb_label) (all_blocks body_end))) ⇒
+  (cenv_ptrs_below common_entry.cs_next_var cekw) ⇒
+  (MEM keyword_state.vs_current_bb
+          (MAP (λbb. bb.bb_label) common_entry.cs_blocks)) ⇒
+  (∀v m.
+          v.vs_current_bb = common_entry.cs_current_bb ∧ v.vs_inst_idx = 0 ⇒
+          ¬gas_path unit.cu_context fn v m (OK keyword_state)) ⇒
+  (gas_origin_ptr_path
+          (cx_dead ([],[]) cx,0,explicit,unit.cu_context,fn,[])
+          (supplied,Gsupplied,tnsupplied) init_marks
+          (OK keyword_state,Ginit,tninit)) ⇒
+  (gas_path unit.cu_context fn decode_start (LENGTH init_marks)
+          (OK keyword_state)) ⇒
+  ((λu v.
+           ¬at_point keyword_end u ∧
+           ∃j. gas_path_edge unit.cu_context fn u j (OK v))꙳ decode_start
+          keyword_state) ⇒
+  (fresh_vars_wrt common_entry keyword_state) ⇒
+  (keyword_state.vs_call_ctx = decode_start.vs_call_ctx) ⇒
+  (∀id e.
+          FLOOKUP keyword_state.vs_allocas id = SOME e ⇒
+          id < common_entry.cs_next_id) ⇒
+  (selected_registration_resources unit.cu_context fn ARB 0 common_entry
+          landed) ⇒
+  (stmt_state_rel ([],[]) unit.cu_context fn default_env cx
+          (init_ee with gas_obs := []) landed) ⇒
+  (selected_registration_frame keyword_state tninit landed tninit) ⇒
+  (landed.vs_call_ctx = decode_start.vs_call_ctx) ⇒
+  (fresh_vars_wrt common_entry landed) ⇒
+  (fresh_vars_wrt registered landed) ⇒
+  (Abbrev (pos = TAKE (LENGTH args − LENGTH ds) args)) ⇒
+  (Abbrev (kw = DROP (LENGTH args − LENGTH ds) args)) ⇒
+  (Abbrev (ptvs = TAKE (LENGTH args − LENGTH ds) all_tvs)) ⇒
+  (Abbrev (kwtvs = DROP (LENGTH args − LENGTH ds) all_tvs)) ⇒
+  (Abbrev (pvals = TAKE (LENGTH args − LENGTH ds) tx.args)) ⇒
+  (Abbrev (kwvals = values ⧺ defaults)) ⇒
+  (Abbrev (cekw = compile_register_kwarg_vars common.ec_env vars)) ⇒
+  (pos = TAKE (LENGTH args − LENGTH ds) args) ⇒
+  (kw = DROP (LENGTH args − LENGTH ds) args) ⇒
+  (ptvs = TAKE (LENGTH args − LENGTH ds) all_tvs) ⇒
+  (kwtvs = DROP (LENGTH args − LENGTH ds) all_tvs) ⇒
+  (pvals = TAKE (LENGTH args − LENGTH ds) tx.args) ⇒
+  (kwvals = values ⧺ defaults) ⇒
+  (cekw = compile_register_kwarg_vars common.ec_env vars) ⇒
+  (landed = jump_to common_entry.cs_current_bb keyword_state) ⇒
+  (pos ⧺ kw = args) ⇒
+  (kwtvs = MAP (λ(_0,_1,_2,tv). tv) slots) ⇒
+  (LIST_REL
+          (λ(aid,p,base,tv) v.
+             aid < keyword_end.cs_next_id ∧ not_fresh_at keyword_end p ∧
+             base < dimword (:256) ∧
+             FLOOKUP keyword_state.vs_allocas aid =
+             SOME (base,type_memory_size tv) ∧
+             lookup_var p keyword_state = SOME (n2w base) ∧
+             ptr_covers Ginit tninit p keyword_state (type_memory_size tv) ∧
+             value_has_type tv v ∧
+             ∀mem.
+               mem_agree_outside tninit.t_mem keyword_state.vs_memory mem ⇒
+               val_in_memory tv v base mem) slots kwvals) ⇒
+  (OPT_MMAP (evaluate_type tenv) (MAP SND args) = SOME all_tvs) ⇒
+  (LIST_REL
+          (λarg tv.
+             abi_decoder_coherent common.ec_env tenv
+               common.ec_env.ce_struct_fields (SND arg) tv) args all_tvs) ⇒
+  (ptvs ⧺ kwtvs = all_tvs) ⇒
+  (LIST_REL (λty tv. evaluate_type tenv ty = SOME tv) (MAP SND (pos ⧺ kw))
+          (ptvs ⧺ kwtvs)) ⇒
+  (LENGTH pos = LENGTH ptvs) ⇒
+  (LENGTH kw = LENGTH kwtvs) ⇒
+  (ALL_DISTINCT (MAP FST (pos ⧺ kw))) ⇒
+  (calldata_decode_args landed.vs_call_ctx.cc_calldata ptvs 0 = SOME pvals) ⇒
+  (EVERY cd_cast_domain ptvs) ⇒
+  (LIST_REL value_has_type ptvs pvals) ⇒
+  (LENGTH pos = LENGTH pvals) ⇒
+  (LENGTH kw = LENGTH kwvals) ⇒
+  (EVERY (λtv. type_memory_size tv < dimword (:256)) (ptvs ⧺ kwtvs)) ⇒
+  (4 + SUM (MAP tv_abi_size ptvs) < dimword (:256)) ⇒
+  (cekw with ce_vars := common.ec_env.ce_vars = common.ec_env) ⇒
+  (cekw.ce_imm_alloca = NONE) ⇒
+  (MAP FST kw = MAP (λ(name,_0,_1,_2). name) vars) ⇒
+  (LENGTH kw = LENGTH vars) ⇒
+  (bind_arguments tenv (pos ⧺ kw) (pvals ⧺ kwvals) = SOME envb) ⇒
+  (∀c arg tv.
+          MEM (arg,tv) (ZIP (pos ⧺ kw,ptvs ⧺ kwtvs)) ∧
+          c = cekw with ce_vars := c.ce_vars ⇒
+          selected_slot_accepts c tenv c.ce_struct_fields (SND arg) tv ∧
+          abi_decoder_coherent c tenv c.ce_struct_fields (SND arg) tv) ⇒
+  (LIST_REL
+          (λ(name,dst,ty,e) (aid,q,p,tv).
+             dst = Var q ∧
+             type_memory_bytes common.ec_env ty = type_memory_size tv ∧
+             MEM (mk_inst aid ALLOCA [Lit (n2w (type_memory_size tv))] [q])
+               (fn_insts fn)) vars slots) ⇒
+  (keyword_end.cs_next_id ≤ common_entry.cs_next_id) ⇒
+  (selected_registration_owners fn (MAP FST kw) kwtvs kwvals (LENGTH kw)
+          cekw common_entry landed Ginit tninit) ⇒
+  (common.ec_pos_args = build_positional_args common.ec_env pos) ⇒
+  (∀arg. MEM arg pos ⇒ ¬MEM (FST arg) (MAP FST kw)) ⇒
+  (common.ec_env.ce_vars =
+        FST
+          (allocate_args (get_struct_fields (make_struct_fields_map_mods mods))
+             args 0 FEMPTY)) ⇒
+  (∀id.
+          ¬MEM id (MAP FST (pos ⧺ kw)) ⇒
+          FLOOKUP common.ec_env.ce_vars id = NONE) ⇒
+  (∀id.
+          FLOOKUP common.ec_env.ce_vars id = NONE ∨
+          ∃off sz. FLOOKUP common.ec_env.ce_vars id = SOME (MemLoc off sz)) ⇒
+  (LIST_REL
+          (λ(name,ty) tv.
+             ∃loc.
+               FLOOKUP common.ec_env.ce_vars name = SOME loc ∧
+               var_location_memory_size loc = SOME (type_memory_size tv)) args
+          all_tvs) ⇒
+  (LIST_REL
+          (λ(name,ty) tv.
+             ∃loc.
+               FLOOKUP common.ec_env.ce_vars name = SOME loc ∧
+               var_location_memory_size loc = SOME (type_memory_size tv)) pos
+          ptvs) ⇒
+  (Abbrev
+          (kwmap =
+           MAP
+             (λ(id,op,ty,e).
+                (id,PtrVar op (type_memory_bytes common.ec_env ty)))
+             (REVERSE vars))) ⇒
+  (MAP FST kwmap = REVERSE (MAP FST kw)) ⇒
+  (∀id.
+          FLOOKUP cekw.ce_vars id =
+          case ALOOKUP kwmap id of
+            NONE => FLOOKUP common.ec_env.ce_vars id
+          | SOME loc => SOME loc) ⇒
+  (∀id.
+          ¬MEM id (MAP FST kw) ⇒
+          FLOOKUP cekw.ce_vars id = FLOOKUP common.ec_env.ce_vars id) ⇒
+  (∀id. MEM id (MAP FST pos) ⇒ ¬MEM id (MAP FST kw)) ⇒
+  (LIST_REL
+          (λ(name,ty) tv.
+             ∃loc.
+               FLOOKUP cekw.ce_vars name = SOME loc ∧
+               var_location_memory_size loc = SOME (type_memory_size tv)) pos
+          ptvs) ⇒
+  (common.ec_pos_args = build_positional_args cekw pos) ⇒
+  (compile_register_positional_args cekw (build_positional_args cekw pos)
+          4 common_entry = (registered_env,registered)) ⇒
+  (∀id. ¬MEM id (MAP FST (pos ⧺ kw)) ⇒ FLOOKUP cekw.ce_vars id = NONE) ⇒
+  (∀id.
+          ¬MEM id (MAP FST (pos ⧺ kw)) ⇒
+          FLOOKUP registered_env.ce_vars id = NONE) ⇒
+  (ALL_DISTINCT (MAP (λ(_0,op,_1,_2). op) vars)) ⇒
+  (keyword_end.cs_next_var ≤ common_entry.cs_next_var) ⇒
+  (∀id op ty e.
+          MEM (id,op,ty,e) vars ⇒ ∃p. op = Var p ∧ not_fresh_at common_entry p) ⇒
+  (∀id loc.
+          ALOOKUP kwmap id = SOME loc ⇒
+          ∃op ty e.
+            MEM (id,op,ty,e) vars ∧
+            loc = PtrVar op (type_memory_bytes common.ec_env ty)) ⇒
+  (∀id p sz.
+          FLOOKUP cekw.ce_vars id = SOME (PtrVar (Var p) sz) ⇒
+          ∃ty e. MEM (id,Var p,ty,e) vars) ⇒
+  (∀id1 ty1 e1 id2 ty2 e2 p.
+          MEM (id1,Var p,ty1,e1) vars ∧ MEM (id2,Var p,ty2,e2) vars ⇒ id1 = id2) ⇒
+  (∀id z n.
+          FLOOKUP cekw.ce_vars id = SOME (MemLoc z n) ⇒ MEM id (MAP FST pos)) ⇒
+  (∀id1 id2 p sz1 sz2.
+          FLOOKUP cekw.ce_vars id1 = SOME (PtrVar (Var p) sz1) ⇒
+          not_fresh_at common_entry p ∧
+          (FLOOKUP cekw.ce_vars id2 = SOME (PtrVar (Var p) sz2) ⇒ id1 = id2)) ⇒
+  (local_ptrs_reserved registered_env registered) ⇒
+  (∀n. (∃off sz. FLOOKUP cekw.ce_vars n = SOME (MemLoc off sz)) ∨
+            (∃p sz. FLOOKUP cekw.ce_vars n = SOME (PtrVar (Var p) sz)) ⇒
+            ∃p sz. FLOOKUP registered_env.ce_vars n = SOME (PtrVar (Var p) sz)) ⇒
+  (registered_env = cekw with ce_vars := registered_env.ce_vars) ⇒
+  (registered_env = common.ec_env with ce_vars := registered_env.ce_vars) ⇒
+  (registered_env with ce_vars := FEMPTY = default_env) ⇒
+  (¬registered_env.ce_is_ctor) ⇒
+  (registered_env.ce_imm_alloca = NONE) ⇒
+  (registered_env.ce_return_pc = NONE) ⇒
+  (registered_env.ce_return_buf = NONE) ⇒
+  (stmt_state_rel ([],[]) unit.cu_context fn
+          (registered_env with ce_vars := FEMPTY) cx seed landed) ⇒
+  (ctx_has_dalloca unit.cu_context ⇒
+        allocas_below_fmp landed ∧
+        landed.vs_alloca_next + pending_alloca_size fn landed ≤
+        w2n landed.vs_initial_fmp) ⇒
+  (tninit.t_stor = ∅) ⇒
+  (tninit.t_trans = ∅) ⇒
+  (tninit.t_imm = ∅) ⇒
+  (at_point registered s0) ⇒
+  (fresh_vars_wrt registered s0) ⇒
+  (return_buf_frame NONE registered_env registered s0) ⇒
+  (∀H. stmt_state_rel H unit.cu_context fn registered_env cx es0 s0 ∧
+            ghost_inv_at (cx_dead H cx) 0 NONE registered_env cx es0 G2 tn2 s0) ⇒
+  (∀D explicit.
+          gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+            (landed,Ginit,tninit) [] (OK s0,G2,tn2)) ⇒
+  (Abbrev (es0 = seed with scopes := [envb])) ⇒
+  (Abbrev
+          (explicit = gas_explicit_sites unit.cu_context shadow_unit.cu_context)) ⇒
+  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+              (keyword_state,Ginit,tninit) [] (OK s0,G2,tn2)) ⇒
+  (∀H. valid_horizon cx (initial_state am []) H seed.storage_trace ⇒
+            gas_origin_ptr_path (cx_dead H cx,0,explicit,unit.cu_context,fn,[])
+              (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)) ⇒
+  (valid_horizon cx (initial_state am []) ([],[]) seed.storage_trace) ⇒
+  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+              (start,FEMPTY,entry_taint) init_marks (OK s0,G2,tn2)) ⇒
+  (lookup_block "__entry" fn.fn_blocks = SOME entry_bb) ⇒
+  (phi_prefix_length entry_bb.bb_instructions = 0) ⇒
+  (gas_path unit.cu_context fn start (LENGTH init_marks) (OK s0)) ⇒
+  (gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s0)) ⇒
+  (alloca_history fn s0) ⇒
+  (¬s0.vs_halted) ⇒
+  (s0.vs_gas_readings = DROP (LENGTH init_marks) vs.vs_gas_readings) ⇒
+  (s0.vs_code = vs.vs_code) ⇒
+  (s0.vs_labels = vs.vs_labels) ⇒
+  ((∀fuel. ptr_safe_run ARB 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+        ∀fuel.
+          ptr_safe_blocks ARB 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+            start) ⇒
+  (∀fuel r.
+          run_from fuel unit.cu_context fn s0 = r ∧ (∀e. r ≠ Error e) ⇒
+          ∃fuel'. run_context fuel' unit.cu_context vs = r) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G2 tn2 s0) ⇒
+            ∀fuel.
+              ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+                start) ⇒
+  (bind_arguments tenv args (tx.args ⧺ defaults) = SOME envb) ⇒
+  (∀id.
+          MEM id (MAP FST args) ⇒
+          ∃p sz. FLOOKUP registered_env.ce_vars id = SOME (PtrVar (Var p) sz)) ⇒
+  (compile_guarded_body registered_env nr global_nonreentrant_slot T
+          (mut = View) body_code (if ret = NoneT then NONE else SOME ret)
+          registered = ((),body_end)) ⇒
+  ((if nr then
+           compile_nonreentrant_lock global_nonreentrant_slot T (mut = View)
+         else comp_return ()) registered = ((),locked)) ⇒
+  (compile_stmts registered_env NoLoop
+          (case if ret = NoneT then NONE else SOME ret of
+             NONE => BaseT BoolT
+           | SOME ty => ty) body_code locked = ((),guarded_body_end)) ⇒
+  (fn_has_code registered locked fn) ⇒
+  (fn_has_code locked guarded_body_end fn) ⇒
+  (fn_has_code guarded_body_end body_end fn) ⇒
+  (compile_guarded_body (gas_shadow_env T registered_env) nr
+          global_nonreentrant_slot T (mut = View)
+          (MAP gas_shadow_stmt body_code)
+          (if ret = NoneT then NONE else SOME ret) shadow_registered =
+        ((),shadow_body_end)) ⇒
+  ((if nr then
+           compile_nonreentrant_lock global_nonreentrant_slot T (mut = View)
+         else comp_return ()) shadow_registered = ((),shadow_locked)) ⇒
+  (compile_stmts (gas_shadow_env T registered_env) NoLoop
+          (case if ret = NoneT then NONE else SOME ret of
+             NONE => BaseT BoolT
+           | SOME ty => ty) (MAP gas_shadow_stmt body_code) shadow_locked =
+        ((),shadow_guarded_body_end)) ⇒
+  (fn_has_code shadow_registered shadow_locked shfn) ⇒
+  (fn_has_code shadow_locked shadow_guarded_body_end shfn) ⇒
+  (fn_has_code shadow_guarded_body_end shadow_body_end shfn) ⇒
+  (global_nonreentrant_slot < dimword (:256)) ⇒
+  (lock_if_nr cx nr (is_view_mut mut) es0 = (INL (),es_lock)) ⇒
+  (MEM (src,selected_tops) mods) ⇒
+  (nr ⇒
+        cx.nonreentrant_slot = SOME global_nonreentrant_slot ∧
+        (is_view_mut mut ⇔ mut = View)) ⇒
+  (¬block_is_terminated registered) ⇒
+  (gas_path_mem unit.cu_context fn start (LENGTH init_marks) (OK s_b)) ⇒
+  (∀D. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
+              (start,FEMPTY,entry_taint) init_marks (OK s_b,G_b,tn_b)) ⇒
+  (∀D. (∀fuel. ptr_safe_run D 0 fuel unit.cu_context fn [] G_b tn_b s_b) ⇒
+            ∀fuel.
+              ptr_safe_blocks D 0 fuel unit.cu_context fn [] FEMPTY entry_taint
+                start) ⇒
+  (alloca_history fn s_b) ⇒
+  (return_buf_frame NONE registered_env locked s_b) ⇒
+  (local_ptrs_reserved registered_env locked) ⇒
+  (fresh_vars_wrt locked s_b) ⇒
+  (¬block_is_terminated locked) ⇒
+  (¬s_b.vs_halted) ⇒
+  (s_b.vs_current_bb = locked.cs_current_bb) ⇒
+  (s_b.vs_inst_idx = LENGTH locked.cs_current_insts) ⇒
+  (s_b.vs_gas_readings = s0.vs_gas_readings) ⇒
+  (s_b.vs_code = s0.vs_code) ⇒
+  (s_b.vs_labels = s0.vs_labels) ⇒
+  (nr ∧ mut ≠ View ⇒ ¬cx.txn.is_static) ⇒
+  (∀st0 H.
+          valid_horizon cx st0 H es_lock.storage_trace ⇒
+          stmt_state_rel H unit.cu_context fn registered_env cx es_lock s_b ∧
+          ghost_inv H NONE registered_env cx es_lock G_b tn_b s_b) ⇒
+  (∀H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ⇒
+            storage_well_formed_on cx es_lock (FST H)) ⇒
+  (es_lock.scopes = es0.scopes) ⇒
+  (es_lock.immutables = es0.immutables) ⇒
+  (es_lock.accounts = es0.accounts) ⇒
+  (es_lock.outcomes = es0.outcomes) ⇒
+  (es_lock.immutables = seed.immutables) ⇒
+  (entry_types.bare_globals = initializer_env.bare_globals) ⇒
+  (entry_types.bare_global_assignable =
+        initializer_env.bare_global_assignable) ⇒
+  (entry_types.fn_sigs = initializer_env.fn_sigs) ⇒
+  (entry_types.toplevel_vtypes = initializer_env.toplevel_vtypes) ⇒
+  (entry_types.type_defs = initializer_env.type_defs) ⇒
+  (body_const_cells_agree mods cx entry_types es_lock)
+Proof
+  cheat
+QED
+
 Theorem linked_runtime_dispatched_readings_certificate:
   lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
   source_typing_ok_mods mods exps am tx /\
@@ -4490,7 +7946,7 @@ val linked_positional_getter_properties_finish_tac =
   linked_positional_getter_properties_finish_tac
 *)
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_getter_substituted_typed]:
-  cheat
+  (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_linear_getter_substituted_typed_lifted)
 QED
 
 val linked_positional_getter_unsubstituted_root_tac =
@@ -7847,7 +11303,7 @@ QED
   linked_positional_getter_properties_finish_tac
 *)
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_substituted]:
-  cheat
+  (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_getter_substituted_lifted)
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_getter_unsubstituted]:
@@ -11373,7 +14829,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
                  simp[NoAsms, body_const_cells_agree_def, checked_frame_context_def,
                    frame_maps_def, const_cells_agree_def, bg, bga, sigs, vt, td, imms]))))))) >>
   *)
-  `body_const_cells_agree mods cx entry_types es_lock` by cheat >>
+  `body_const_cells_agree mods cx entry_types es_lock` by (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC linked_runtime_dispatched_readings_certificate_linked_grouped_default_lock_success_lifted) >>
   `IS_SOME (type_stmts entry_types ret selected_body)` by
     (qpat_assum `check_function_body am.layouts tx.target mods art src External mut nr args dflts ret selected_body`
        (mp_tac o SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>

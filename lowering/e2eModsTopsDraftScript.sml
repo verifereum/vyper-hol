@@ -132,6 +132,338 @@ val linked_runtime_correct_rejection_tac = fn tx_quote =>
      first_assum ACCEPT_TAC) >>
   linked_runtime_rejection_tac tx_quote;
 
+Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
+  (fin ∈ accepted_finalizers) ⇒
+  (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
+  (source_typing_ok_mods mods exps am tx) ⇒
+  (call_state_rel_mods mods exps runtime_bc am tx es) ⇒
+  (LENGTH (call_trace es) < 2 ** 64) ⇒
+  (storage_ok H am tx) ⇒
+  (call_within_mods H mods exps am tx es) ⇒
+  (resolve_o1_policy policy = SOME rpolicy) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy runtime_unit = SOME runtime_out) ⇒
+  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
+  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
+       SOME deploy_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy deploy_unit = SOME deploy_out) ⇒
+  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc) ⇒
+  (es.contexts = (ctxt,rb)::rest) ⇒
+  (evm_state_ok es) ⇒
+  (es.msdomain = Collect d) ⇒
+  (frame_fresh ctxt) ⇒
+  (ctxt.msgParams.outputTo = Memory mr) ⇒
+  (frame_tx_rel tx es ctxt) ⇒
+  (world_rel am tx es) ⇒
+  (installed_code_rel_mods mods runtime_bc
+         (account_immutables am tx.target) ctxt.msgParams.code) ⇒
+  ((lookup_account tx.target es.rollback.accounts).code =
+       ctxt.msgParams.code) ⇒
+  (source_deployment_rel_mods mods exps am tx) ⇒
+  (check_contract F am.layouts tx.target mods = SOME art) ⇒
+  (checked_contract_runtime_ready art mods am tx) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (o1_source_unit_ok runtime_unit) ⇒
+  (unit_entry_no_params runtime_unit) ⇒
+  (lowering_context_ok runtime_unit.cu_context) ⇒
+  (unit_defs_reach_uses runtime_unit) ⇒
+  (EVERY (λfn. fn.fn_eom = NONE) runtime_unit.cu_context.ctx_functions) ⇒
+  (unit_fmp_unsealed runtime_unit) ⇒
+  (runtime_unit.cu_data_segment = []) ⇒
+  (runtime_unit.cu_context.ctx_global_reserved = []) ⇒
+  (fixed_region_reserved 0 runtime_unit.cu_context) ⇒
+  (reserved_intervals_wf runtime_unit.cu_context.ctx_global_reserved) ⇒
+  (o1_pipeline rpolicy runtime_unit = SOME runtime_out) ⇒
+  (unit_shape_ok runtime_out.po_unit) ⇒
+  (codegen_ready runtime_out.po_unit.cu_context) ⇒
+  (∀fn inst.
+         MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         source_inst_ok ({"code_end"},T) inst) ⇒
+  (label_flow_own_ok runtime_unit.cu_context) ⇒
+  (∀fn inst.
+         MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         ¬MEM (Label "code_end") inst.inst_operands) ⇒
+  (∀fn inst.
+         MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         ¬MEM (Label "runtime_begin") inst.inst_operands) ⇒
+  (sym_unit_static_ok runtime_out.po_unit) ⇒
+  (label_flow_own_ok runtime_out.po_unit.cu_context) ⇒
+  (codegen_assembly rpolicy runtime_out.po_unit = SOME prog) ⇒
+  (generate_context_plan runtime_out.po_unit.cu_context = SOME cplan) ⇒
+  (assembly_target_safe rpolicy.rpol_target prog) ⇒
+  (asm_symbols_ok prog) ⇒
+  (prog =
+       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
+       data_segment_asm runtime_out.po_unit.cu_data_segment ⧺
+       [AsmDataHeader "code_end"]) ⇒
+  (fin rpolicy prog = SOME prog') ⇒
+  (assembly_target_safe rpolicy.rpol_target prog') ⇒
+  (runtime_bc = assemble prog') ⇒
+  (assemble prog' ≠ []) ⇒
+  (cplan.cp_initial_fmp < 2 ** 254) ⇒
+  (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
+  (w2n fmp < 2 ** 254) ⇒
+  (unit_alloca_budget runtime_unit.cu_context +
+       32 * ctx_dload_count runtime_unit.cu_context ≤ w2n fmp) ⇒
+  (o1_initial_state_ok vs) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
+  (∀eom.
+         max_live_eom runtime_out.po_unit.cu_context = SOME eom ⇒
+         eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (call_state_rel_mods mods exps (assemble prog') am tx es) ⇒
+  (code_layout_valid vs) ⇒
+  (initial_venom_state_rel_mods mods am tx vs) ⇒
+  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
+  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+         (entry_asm_state vs es)) ⇒
+  (asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es) ⇒
+  (run_call es = SOME (r,es')) ⇒
+  (¬frame_resource_starved es r es') ⇒
+  (calldata_dispatch_mods mods exps tx.calldata =
+       SOME (dispatched0,dispatched1)) ⇒
+  (Abbrev
+         (selected =
+          tx with <|function_name := dispatched0; args := dispatched1|>)) ⇒
+  (source_typing_ok_mods mods exps am selected) ⇒
+  (call_state_rel_mods mods exps runtime_bc am selected es) ⇒
+  (source_deployment_rel_mods mods exps am selected) ⇒
+  (Abbrev (vs = opt_entry_state_own prog prog' cplan es)) ⇒
+  (initial_venom_state_rel_mods mods am selected vs) ⇒
+  (vs.vs_outcomes = MAP SND (call_trace es)) ⇒
+  (outcomes_accounts_typed (SOME vs.vs_outcomes)) ⇒
+  (LENGTH tx.calldata < 2 ** 64) ⇒
+  (∀vs.
+         calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata =
+         SOME (selected.function_name,selected.args) ∧
+         LENGTH vs.vs_call_ctx.cc_calldata < 2 ** 64 ∧
+         initial_venom_state_rel_mods mods am selected vs ∧
+         outcomes_accounts_typed (SOME vs.vs_outcomes) ∧
+         LENGTH vs.vs_outcomes < 2 ** 64 ∧
+         (ctx_has_dalloca runtime_unit.cu_context ⇒
+          ∀fn inst s.
+            raw_reachable vs runtime_unit.cu_context fn inst s ⇒
+            dalloca_fmp_headroom inst s) ∧
+         (ctx_has_dalloca runtime_unit.cu_context ⇒
+          unit_alloca_budget runtime_unit.cu_context ≤ w2n vs.vs_initial_fmp ∧
+          w2n vs.vs_initial_fmp < 2 ** 254) ⇒
+         ∃marks.
+           source_unit_execution_correct_with_mods shadow_ctx marks mods exps
+             (external_return_type_mods mods exps selected.function_name) am
+             selected runtime_unit vs ∧
+           ((∃tail.
+               call_storage_ok am selected vs.vs_outcomes
+                 (gas_explicit marks vs.vs_gas_readings ⧺ tail)) ⇒
+            ∀tail.
+              FST
+                (call_external (SOME vs.vs_outcomes)
+                   (gas_explicit marks vs.vs_gas_readings ⧺ tail) am selected) ≠
+              INR (Error (RuntimeError "msg.gas: no gas reading")))) ⇒
+  (∀gs. ∃marks.
+         source_unit_execution_correct_with_mods shadow_ctx marks mods exps
+           (external_return_type_mods mods exps selected.function_name) am
+           selected runtime_unit
+           (vs with
+            <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ⇒
+  (∀gs.
+         source_unit_execution_correct_with_mods shadow_ctx (markf gs) mods
+           exps (external_return_type_mods mods exps selected.function_name) am
+           selected runtime_unit
+           (vs with
+            <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ⇒
+  (runtime_unit.cu_context.ctx_entry = SOME "__entry") ⇒
+  (lookup_function "__entry" runtime_unit.cu_context.ctx_functions =
+       SOME entry_fn) ⇒
+  (fn_entry_label entry_fn = SOME "__entry") ⇒
+  (gas_shadow_context runtime_unit.cu_context shadow_ctx) ⇒
+  (gas_shadow_function entry_fn shadow_entry_fn) ⇒
+  (MEM entry_fn runtime_unit.cu_context.ctx_functions) ⇒
+  (MEM shadow_entry_fn shadow_ctx.ctx_functions) ⇒
+  ((∀tail.
+          ¬call_storage_ok am selected
+            (vs with
+             <|vs_gas_readings := []; vs_fmp := fmp; vs_initial_fmp := fmp|>).
+            vs_outcomes
+            (gas_explicit (markf [])
+               (vs with
+                <|vs_gas_readings := []; vs_fmp := fmp; vs_initial_fmp := fmp|>).
+               vs_gas_readings ⧺ tail)) ∧
+       (∃H leaf leaf_pg leaf_g leaf_tn finish.
+          gas_origin_ptr_focus
+            (cx_dead H
+               (initial_evaluation_context am.sources am.layouts selected NONE),
+             0,gas_explicit_sites runtime_unit.cu_context shadow_ctx,
+             runtime_unit.cu_context,entry_fn,[])
+            (vs with
+             <|vs_prev_bb := NONE; vs_current_bb := "__entry";
+               vs_inst_idx := 0; vs_gas_readings := []; vs_fmp := fmp;
+               vs_initial_fmp := fmp|>,FEMPTY,entry_taint) (markf [])
+            (leaf,leaf_pg,leaf_g,leaf_tn,finish)) ∨
+       ∃res am' rqs obs.
+         (∀tail.
+            call_external_trace
+              (SOME
+                 (vs with
+                  <|vs_gas_readings := []; vs_fmp := fmp;
+                    vs_initial_fmp := fmp|>).vs_outcomes)
+              (gas_explicit (markf [])
+                 (vs with
+                  <|vs_gas_readings := []; vs_fmp := fmp;
+                    vs_initial_fmp := fmp|>).vs_gas_readings ⧺ tail) am
+              selected = (res,am',rqs,obs)) ∧
+         (source_exempt_mods mods (res,am',rqs) ∧
+          (∃H leaf leaf_pg leaf_g leaf_tn finish.
+             gas_origin_ptr_focus
+               (cx_dead H
+                  (initial_evaluation_context am.sources am.layouts selected
+                     NONE),0,
+                gas_explicit_sites runtime_unit.cu_context shadow_ctx,
+                runtime_unit.cu_context,entry_fn,[])
+               (vs with
+                <|vs_prev_bb := NONE; vs_current_bb := "__entry";
+                  vs_inst_idx := 0; vs_gas_readings := []; vs_fmp := fmp;
+                  vs_initial_fmp := fmp|>,FEMPTY,entry_taint) (markf [])
+               (leaf,leaf_pg,leaf_g,leaf_tn,finish)) ∨
+          ∃r. exit_result r ∧
+              create_size_exit_ok runtime_unit.cu_context res r ∧
+              storage_trace_domain
+                (initial_evaluation_context am.sources am.layouts selected NONE)
+                (initial_state am []) obs ∧
+              gas_origin_path T
+                (gas_explicit_sites runtime_unit.cu_context shadow_ctx)
+                runtime_unit.cu_context entry_fn
+                (vs with
+                 <|vs_prev_bb := NONE; vs_current_bb := "__entry";
+                   vs_inst_idx := 0; vs_gas_readings := []; vs_fmp := fmp;
+                   vs_initial_fmp := fmp|>) (markf []) r ∧
+              ∀H. valid_horizon
+                    (initial_evaluation_context am.sources am.layouts selected
+                       NONE) (initial_state am []) H obs ⇒
+                  external_call_result_rel_mods H mods exps
+                    (external_return_type_mods mods exps selected.function_name)
+                    selected (res,am',rqs) r ∧
+                  ∀fuel.
+                    ptr_safe_blocks
+                      (cx_dead H
+                         (initial_evaluation_context am.sources am.layouts
+                            selected NONE)) 0 fuel runtime_unit.cu_context
+                      entry_fn [] FEMPTY entry_taint
+                      (vs with
+                       <|vs_prev_bb := NONE; vs_current_bb := "__entry";
+                         vs_inst_idx := 0; vs_gas_readings := [];
+                         vs_fmp := fmp; vs_initial_fmp := fmp|>))) ⇒
+  (LENGTH vs.vs_data_section < dimword (:256) DIV 2) ⇒
+  (Abbrev
+         (project_site =
+          (λsite. site ∈ gas_explicit_sites runtime_unit.cu_context shadow_ctx))) ⇒
+  (¬∃rf ri.
+         MEM rf runtime_unit.cu_context.ctx_functions ∧ MEM ri (fn_insts rf) ∧
+         MEM (Label "runtime_begin") ri.inst_operands) ⇒
+  (fin = asm_opt_finalizer ⇒
+       label_flow_own_ok runtime_unit.cu_context ∧
+       (∀fn inst.
+          MEM fn runtime_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+          ¬MEM (Label "code_end") inst.inst_operands) ∧
+       EVERY
+         (λds.
+            EVERY (λdi. case di of DataBytes v => T | DataLabel v1 => F)
+              ds.ds_items) runtime_unit.cu_data_segment ∧
+       ((∃fn inst.
+           MEM fn runtime_unit.cu_context.ctx_functions ∧
+           MEM inst (fn_insts fn) ∧
+           MEM (Label "runtime_begin") inst.inst_operands) ⇒
+        EXISTS (λds. ds.ds_label = "runtime_begin")
+          runtime_unit.cu_data_segment) ∧
+       LENGTH vs.vs_data_section < dimword (:256) DIV 2) ⇒
+  (∀gs. ∃D f extra.
+         dead_wf D ∧
+         (fin = asm_opt_finalizer ⇒
+          ∀fn inst s.
+            raw_reachable
+              (vs with
+               <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
+              runtime_unit.cu_context fn inst s ∧
+            gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
+              (vs with
+               <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
+              s ⇒
+            inst_dload_in_section inst s) ∧
+         o1_safe_upto D 0 (MIN (LENGTH (markf gs)) (LENGTH gs))
+           runtime_unit.cu_context
+           (vs with
+            <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) ∧
+         MAP project_site
+           (gas_events_blocks f runtime_unit.cu_context entry_fn
+              (vs with
+               <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp;
+                 vs_prev_bb := NONE; vs_current_bb := "__entry";
+                 vs_inst_idx := 0|>)) = markf gs ⧺ extra) ⇒
+  (LENGTH raw_slots = LENGTH sites) ⇒
+  (PERM (MAP THE (FILTER IS_SOME raw_slots) ⧺ unused) (gas_readings es)) ⇒
+  (LIST_REL (λslot w. slot = NONE ∨ slot = SOME w) raw_slots raw) ⇒
+  (∃rest. MAP project_site sites = marks ⧺ rest) ⇒
+  (∀D. (∃fr. terminates (run_context fr runtime_unit.cu_context vi)) ∧
+            dead_wf D ∧ o1_pre_walk_inv D runtime_unit.cu_context vi ∧
+            (fin = asm_opt_finalizer ⇒
+             mem_inv
+               (λctx fn inst s.
+                  inst_dload_in_section inst s ∧ s.vs_code = vs.vs_code ∧
+                  s.vs_data_section = vs.vs_data_section)
+               runtime_unit.cu_context vi) ⇒
+            ctx_sim D runtime_unit.cu_context runtime_out.po_unit.cu_context vi
+              vs ∧
+            ctx_abort_rq D runtime_unit.cu_context
+              runtime_out.po_unit.cu_context vi vs ∧
+            (fin = asm_opt_finalizer ⇒
+             code_end_offset_ok
+               (λctx fn inst s.
+                  raw_reachable vs ctx fn inst s ∧ ¬in_static_abort_prefix fn s)
+               runtime_out.po_unit.cu_context) ∧
+            (o1_lowered_inv runtime_out.po_unit.cu_context vs ∧
+             (fin = asm_opt_finalizer ⇒
+              code_end_offset_ok (raw_reachable vs)
+                runtime_out.po_unit.cu_context) ∨
+             (∃eom.
+                max_live_eom runtime_out.po_unit.cu_context = SOME eom ∧
+                mem_inv
+                  (λctx fn inst s.
+                     in_static_abort_prefix fn s ∨
+                     lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+                  runtime_out.po_unit.cu_context vs) ∧
+             ∀fuel.
+               terminates (run_context fuel runtime_unit.cu_context vi) ⇒
+               ∃u. run_context fuel runtime_unit.cu_context vi =
+                   Abort ExHalt_abort u)) ⇒
+  (call_storage_ok am selected (MAP SND (call_trace es))
+          (gas_explicit marks (raw ⧺ [0w]) ⧺ tail)) ⇒
+  (Abbrev
+          (vi =
+           vs with
+           <|vs_gas_readings := raw ⧺ [0w]; vs_fmp := fmp;
+             vs_initial_fmp := fmp|>)) ⇒
+  (Abbrev (marks = markf (raw ⧺ [0w]))) ⇒
+  (Abbrev (gs = gas_explicit marks vi.vs_gas_readings ⧺ tail)) ⇒
+  (vi.vs_outcomes = MAP SND (call_trace es)) ⇒
+  (vi.vs_fmp = fmp) ⇒
+  (vi.vs_initial_fmp = fmp) ⇒
+  (vi.vs_code = vs.vs_code) ⇒
+  (vi.vs_data_section = vs.vs_data_section) ⇒
+  (call_storage_ok am selected vi.vs_outcomes gs) ⇒
+  (gs = gas_explicit marks (raw ⧺ [0w]) ⧺ tail) ⇒
+  (source_exempt_mods mods
+          (call_external (SOME vi.vs_outcomes) gs am selected)) ⇒
+  (call_result_rel_at_mods gs mods exps am selected es r es')
+Proof
+  cheat
+QED
+
 Theorem vyper_call_correct_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es H.
     fin IN accepted_finalizers /\
@@ -849,7 +1181,7 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
       Cases_on `rest_result` >> Cases_on `result` >> simp[] >>
       rename1 `INR ex` >> Cases_on `ex` >> simp[]) >>
   *)
-  >- cheat >>
+  >- (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
   `initial_venom_state_rel_mods mods am selected vi` by
     (qpat_assum `initial_venom_state_rel_mods mods am selected vs` mp_tac >>
      simp[NoAsms, Abbr `vi`, initial_venom_state_rel_mods_def, venom_env_rel_def]) >>
@@ -1315,6 +1647,1024 @@ val linked_deploy_ctor_before_registration_tac =
         0 (OK t)` by
     suspend "linked_deploy_ctor_raw_prefix";
 
+Theorem e2e_deploy_correctness_mods_exempt_case_lifted[local]:
+  (fin ∈ accepted_finalizers) ⇒
+  (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
+  (deploy_typing_ok_mods mods exps am tx) ⇒
+  (deploy_state_rel_mods mods exps deploy_bc am tx es) ⇒
+  (LENGTH (call_trace es) < 2 ** 64) ⇒
+  (resolve_o1_policy policy = SOME rpolicy) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy runtime_unit = SOME runtime_out) ⇒
+  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
+  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
+       SOME deploy_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy deploy_unit = SOME deploy_out) ⇒
+  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc) ⇒
+  (check_contract T am.layouts tx.target mods = SOME deploy_art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (check_contract F am.layouts tx.target mods = SOME runtime_art) ⇒
+  (o1_source_unit_ok deploy_unit) ⇒
+  (unit_entry_no_params deploy_unit) ⇒
+  (lowering_context_ok deploy_unit.cu_context) ⇒
+  (unit_defs_reach_uses deploy_unit) ⇒
+  (EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions) ⇒
+  (unit_fmp_unsealed deploy_unit) ⇒
+  (deploy_unit.cu_context.ctx_global_reserved =
+       if imm_len_mods mods = 0 then [] else [(0,imm_len_mods mods)]) ⇒
+  (o1_pipeline rpolicy deploy_unit = SOME deploy_out) ⇒
+  (unit_shape_ok deploy_out.po_unit) ⇒
+  (deploy_unit.cu_data_segment =
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (deploy_out.po_unit.cu_data_segment =
+       pre ⧺
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         source_inst_ok ({"code_end"},T) inst) ⇒
+  (label_flow_own_ok deploy_unit.cu_context) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         ¬MEM (Label "code_end") inst.inst_operands) ⇒
+  (label_flow_own_ok deploy_out.po_unit.cu_context) ⇒
+  (sym_unit_static_ok deploy_out.po_unit) ⇒
+  (codegen_ready deploy_out.po_unit.cu_context) ⇒
+  (runtime_bc ≠ []) ⇒
+  (¬∃t. runtime_bc = 239w::t) ⇒
+  (run_call es = SOME (r,es')) ⇒
+  (¬creation_resource_starved es r es') ⇒
+  (codegen_assembly rpolicy deploy_out.po_unit = SOME prog) ⇒
+  (generate_context_plan deploy_out.po_unit.cu_context = SOME cplan) ⇒
+  (assembly_target_safe rpolicy.rpol_target prog) ⇒
+  (asm_symbols_ok prog) ⇒
+  (prog =
+       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
+       data_segment_asm deploy_out.po_unit.cu_data_segment ⧺
+       [AsmDataHeader "code_end"]) ⇒
+  (fin rpolicy prog = SOME prog') ⇒
+  (assembly_target_safe rpolicy.rpol_target prog') ⇒
+  (deploy_bc = assemble prog') ⇒
+  (asm_static_wf prog) ⇒
+  (FLOOKUP (lo_reloc prog prog') "code_end" =
+       SOME (LENGTH (assemble prog'))) ⇒
+  (LENGTH (assemble prog') < 65536) ⇒
+  (prog =
+       pre' ⧺
+       [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+        AsmDataHeader "code_end"]) ⇒
+  (FLOOKUP (lo_reloc prog prog') "runtime_begin" = SOME off) ⇒
+  (DROP off (assemble prog') = runtime_bc) ⇒
+  (off ≤ LENGTH (assemble prog')) ⇒
+  (off < dimword (:256)) ⇒
+  (cplan.cp_initial_fmp < 2 ** 254) ⇒
+  (assemble prog' ≠ []) ⇒
+  (Abbrev
+         (vs =
+          opt_entry_state_own prog prog' cplan es with
+          vs_alloca_next := imm_len_mods mods)) ⇒
+  (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
+  (tx with code := vs.vs_code = tx) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (w2n fmp < 2 ** 254) ⇒
+  (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
+       32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (imm_len_mods mods < dimword (:256)) ⇒
+  (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
+  (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
+  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
+  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+         (entry_asm_state vs (shadow_root es))) ⇒
+  (asm_frame_rel prog' vs.vs_data_section (shadow_root es)
+         (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
+  (es.contexts = [(ctxt,rb)]) ⇒
+  (wf_state es) ⇒
+  (balance_bounded (tops 2 256) es) ⇒
+  (es.msdomain = Collect d) ⇒
+  (account_empty (lookup_account tx.target es.originalAccounts)) ⇒
+  (ctxt.jumpDest = NONE) ⇒
+  (¬ctxt.msgParams.static) ⇒
+  (ctxt.msgParams.outputTo = Code tx.target) ⇒
+  (ctxt.msgParams.code = assemble prog' ⧺ args_bytes) ⇒
+  (tx.code = ctxt.msgParams.code) ⇒
+  (ctxt.msgParams.parsed =
+       parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes)) ⇒
+  (buffer_to_list ctxt.msgParams.data = []) ⇒
+  (tx.calldata = []) ⇒
+  (constructor_args_encode_mods mods tx args_bytes) ⇒
+  (ctxt.pc = 0) ⇒
+  (ctxt.stack = []) ⇒
+  (ctxt.logs = []) ⇒
+  (ctxt.returnData = []) ⇒
+  (buffer_to_list ctxt.memory = []) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (es.rollback.accounts = accounts_after_transfer tx am.accounts) ⇒
+  (es.rollback.tStorage = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (es.rollback.toDelete = am.pending_deletions) ⇒
+  (ctxt.msgParams.caller = tx.sender) ⇒
+  (ctxt.msgParams.callee = tx.target) ⇒
+  (ctxt.msgParams.value = tx.value) ⇒
+  (tx_block_fields_rel tx es.txParams) ⇒
+  (tx.function_name = "__init__") ⇒
+  (¬tx.is_static) ⇒
+  (tx.created_in_tx) ⇒
+  (ALOOKUP am.sources tx.target = NONE) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (run_call (shadow_root es) = SOME (sr,sg)) ⇒
+  (¬frame_resource_starved (shadow_root es) sr sg) ⇒
+  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
+          (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
+  (gas_readings (shadow_root es) = gas_readings es) ⇒
+  (o1_initial_state_ok vs) ⇒
+  (¬vs.vs_call_ctx.cc_static) ⇒
+  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (vs.vs_alloca_next = imm_len_mods mods) ⇒
+  (vs.vs_outcomes = os) ⇒
+  (vs.vs_gas_readings = gas_readings es) ⇒
+  (∀eom.
+          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
+          eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fin = K SOME ⇒
+        initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
+          (shadow_root es)) ⇒
+  (∀fuel.
+          o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
+          code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context ⇒
+          venom_frame_rel (shadow_root es) sr sg
+            (run_context fuel deploy_out.po_unit.cu_context vs)) ⇒
+  (Abbrev (os = MAP SND (call_trace es))) ⇒
+  (Abbrev
+          (deploy_post =
+           (λgs res.
+              case (load_contract (SOME os) gs am tx mods exps,res) of
+                (INL v6,OK v15) => F
+              | (INL (installed,rqs),Halt post) =>
+                accounts_agree
+                  (storage_trace_horizon
+                     (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+                  tx.target installed.accounts
+                  (process_deletions post.vs_pending_deletions
+                     (if ALOOKUP installed.sources tx.target = NONE then
+                        post.vs_accounts
+                      else
+                        update_account tx.target
+                          (lookup_account tx.target post.vs_accounts with
+                           code :=
+                             (lookup_account tx.target installed.accounts).code)
+                          post.vs_accounts)) ∧
+                transient_agree
+                  (storage_trace_horizon
+                     (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+                  tx.target installed.tStorage post.vs_transient ∧
+                installed.logs = post.vs_logs ∧
+                LIST_REL
+                  (request_agree
+                     (storage_trace_horizon
+                        (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+                     tx.target) rqs post.vs_requests ∧
+                if ALOOKUP installed.sources tx.target = NONE then
+                  post.vs_returndata = [] ∧
+                  MEM tx.target post.vs_pending_deletions
+                else
+                  ∃section.
+                    post.vs_returndata = runtime_bc ⧺ section ∧
+                    immutables_section_rel_mods mods
+                      (account_immutables installed tx.target) section
+              | (INL v6,Abort v17 v18) => F
+              | (INL v6,IntRet v19 v20) => F
+              | (INL v6,Error v21) => F
+              | (INR v7,OK v33) => F
+              | (INR v7,Halt v34) => F
+              | (INR (Error e),Abort a v36) =>
+                ∀d. e = RevertData d ⇒ a = Revert_abort
+              | (INR (AssertException msg),Abort Revert_abort v36) => T
+              | (INR (AssertException msg),Abort ExHalt_abort v36) =>
+                msg = "UNREACHABLE"
+              | (INR BreakException,Abort a v36) => F
+              | (INR ContinueException,Abort a v36) => F
+              | (INR (ReturnException v45),Abort a v36) => F
+              | (INR HaltException,Abort a v36) => F
+              | (INR v7,IntRet v37 v38) => F
+              | (INR v7,Error v39) => F))) ⇒
+  (gas_readings_rel (gas_readings es)
+          (λgs.
+             deploy_storage_ok_mods mods exps am tx os gs ⇒
+             deploy_source_exempt_mods mods
+               (load_contract (SOME os) gs am tx mods exps) ∨
+             ∃fuel.
+               o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
+               code_end_offset_ok (raw_reachable vs)
+                 deploy_out.po_unit.cu_context ∧
+               deploy_post gs
+                 (run_context fuel deploy_out.po_unit.cu_context vs))) ⇒
+  (deploy_storage_ok_mods mods exps am tx os gs) ⇒
+  (deploy_source_exempt_mods mods
+          (load_contract (SOME os) gs am tx mods exps)) ⇒
+  (deploy_result_rel_mods
+         (storage_trace_horizon
+            (SND (load_contract_trace (SOME os) gs am tx mods exps))) mods
+         runtime_bc tx es r es' (load_contract (SOME os) gs am tx mods exps))
+Proof
+  cheat
+QED
+
+Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
+  (fin ∈ accepted_finalizers) ⇒
+  (compile_vyper_mods fin policy mods exps =
+       SOME (assemble prog',runtime_bc)) ⇒
+  (deploy_typing_ok_mods mods exps am tx) ⇒
+  (T) ⇒
+  (LENGTH (call_trace es) < 18446744073709551616) ⇒
+  (resolve_o1_policy policy = SOME rpolicy) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
+  (run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec
+         runtime_unit = SOME runtime_out) ⇒
+  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
+  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
+       SOME deploy_unit) ⇒
+  (run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec
+         deploy_unit = SOME deploy_out) ⇒
+  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME (assemble prog')) ⇒
+  (check_contract T am.layouts tx.target mods = SOME deploy_art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (check_contract F am.layouts tx.target mods = SOME runtime_art) ⇒
+  (o1_source_unit_ok deploy_unit) ⇒
+  (unit_entry_no_params deploy_unit) ⇒
+  (lowering_context_ok deploy_unit.cu_context) ⇒
+  (unit_defs_reach_uses deploy_unit) ⇒
+  (EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions) ⇒
+  (unit_fmp_unsealed deploy_unit) ⇒
+  (deploy_unit.cu_context.ctx_global_reserved =
+       if imm_len_mods mods = 0 then [] else [(0,imm_len_mods mods)]) ⇒
+  (o1_pipeline rpolicy deploy_unit = SOME deploy_out) ⇒
+  (unit_shape_ok deploy_out.po_unit) ⇒
+  (deploy_unit.cu_data_segment =
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (deploy_out.po_unit.cu_data_segment =
+       pre ⧺
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         source_inst_ok ({"code_end"},T) inst) ⇒
+  (label_flow_own_ok deploy_unit.cu_context) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         ¬MEM (Label "code_end") inst.inst_operands) ⇒
+  (label_flow_own_ok deploy_out.po_unit.cu_context) ⇒
+  (sym_unit_static_ok deploy_out.po_unit) ⇒
+  (codegen_ready deploy_out.po_unit.cu_context) ⇒
+  (runtime_bc ≠ []) ⇒
+  (∀t. runtime_bc ≠ 239w::t) ⇒
+  (T) ⇒
+  (¬creation_resource_starved es r es') ⇒
+  (codegen_assembly rpolicy deploy_out.po_unit =
+       SOME
+         (pre' ⧺
+          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+           AsmDataHeader "code_end"])) ⇒
+  (generate_context_plan deploy_out.po_unit.cu_context = SOME cplan) ⇒
+  (assembly_target_safe rpolicy.rpol_target
+         (pre' ⧺
+          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+           AsmDataHeader "code_end"])) ⇒
+  (asm_symbols_ok
+         (pre' ⧺
+          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+           AsmDataHeader "code_end"])) ⇒
+  (pre' ⧺ [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc] =
+       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
+       data_segment_asm deploy_out.po_unit.cu_data_segment) ⇒
+  (fin rpolicy
+         (pre' ⧺
+          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+           AsmDataHeader "code_end"]) = SOME prog') ⇒
+  (assembly_target_safe rpolicy.rpol_target prog') ⇒
+  (deploy_bc = assemble prog') ⇒
+  (asm_static_wf
+         (pre' ⧺
+          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+           AsmDataHeader "code_end"])) ⇒
+  (FLOOKUP
+         (lo_reloc
+            (pre' ⧺
+             [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+              AsmDataHeader "code_end"]) prog') "code_end" =
+       SOME (LENGTH (assemble prog'))) ⇒
+  (LENGTH (assemble prog') < 65536) ⇒
+  (prog =
+       pre' ⧺
+       [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+        AsmDataHeader "code_end"]) ⇒
+  (FLOOKUP (lo_reloc prog prog') "runtime_begin" = SOME off) ⇒
+  (DROP off (assemble prog') = runtime_bc) ⇒
+  (off ≤ LENGTH (assemble prog')) ⇒
+  (off < dimword (:256)) ⇒
+  (cplan.cp_initial_fmp <
+       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
+  (assemble prog' ≠ []) ⇒
+  (Abbrev
+         (vs =
+          opt_entry_state_own prog prog' cplan es with
+          vs_alloca_next := imm_len_mods mods)) ⇒
+  (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
+  (tx with code := assemble prog' ⧺ vs.vs_data_section = tx) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (w2n fmp <
+       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
+  (32 * ctx_dload_count deploy_unit.cu_context +
+       (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context) ≤
+       w2n fmp) ⇒
+  (imm_len_mods mods < dimword (:256)) ⇒
+  (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
+  (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
+  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
+  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+         (entry_asm_state vs (shadow_root es))) ⇒
+  (asm_frame_rel prog' vs.vs_data_section (shadow_root es)
+         (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
+  (es.contexts = [(ctxt,rb)]) ⇒
+  (wf_state es) ⇒
+  (balance_bounded
+         115792089237316195423570985008687907853269984665640564039457584007913129639935
+         es) ⇒
+  (es.msdomain = Collect d) ⇒
+  (account_empty (lookup_account tx.target es.originalAccounts)) ⇒
+  (ctxt.jumpDest = NONE) ⇒
+  (¬ctxt.msgParams.static) ⇒
+  (ctxt.msgParams.outputTo = Code tx.target) ⇒
+  (ctxt.msgParams.code = assemble prog' ⧺ args_bytes) ⇒
+  (tx.code = ctxt.msgParams.code) ⇒
+  (ctxt.msgParams.parsed =
+       parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes)) ⇒
+  (buffer_to_list ctxt.msgParams.data = []) ⇒
+  (tx.calldata = []) ⇒
+  (constructor_args_encode_mods mods tx args_bytes) ⇒
+  (ctxt.pc = 0) ⇒
+  (ctxt.stack = []) ⇒
+  (ctxt.logs = []) ⇒
+  (ctxt.returnData = []) ⇒
+  (buffer_to_list ctxt.memory = []) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (es.rollback.accounts = accounts_after_transfer tx am.accounts) ⇒
+  (es.rollback.tStorage = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (es.rollback.toDelete = am.pending_deletions) ⇒
+  (ctxt.msgParams.caller = tx.sender) ⇒
+  (ctxt.msgParams.callee = tx.target) ⇒
+  (ctxt.msgParams.value = tx.value) ⇒
+  (tx_block_fields_rel tx es.txParams) ⇒
+  (tx.function_name = "__init__") ⇒
+  (¬tx.is_static) ⇒
+  (tx.created_in_tx) ⇒
+  (ALOOKUP am.sources tx.target = NONE) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (run_call (shadow_root es) = SOME (sr,sg)) ⇒
+  (¬frame_resource_starved (shadow_root es) sr sg) ⇒
+  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
+          (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
+  (gas_readings (shadow_root es) = gas_readings es) ⇒
+  (o1_initial_state_ok vs) ⇒
+  (¬vs.vs_call_ctx.cc_static) ⇒
+  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (vs.vs_alloca_next = imm_len_mods mods) ⇒
+  (vs.vs_outcomes = os) ⇒
+  (vs.vs_gas_readings = gas_readings es) ⇒
+  (∀eom.
+          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
+          eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fin = K SOME ⇒
+        initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
+          (shadow_root es)) ⇒
+  (∀fuel'.
+          venom_frame_rel (shadow_root es) sr sg
+            (run_context fuel' deploy_out.po_unit.cu_context vs)) ⇒
+  (Abbrev (os = MAP SND (call_trace es))) ⇒
+  (gas_readings_rel (gas_readings es)
+          (λgs'.
+             deploy_storage_ok_mods mods exps am tx os gs' ⇒
+             deploy_source_exempt_mods mods
+               (load_contract (SOME os) gs' am tx mods exps) ∨
+             ∃fuel'.
+               case load_contract (SOME os) gs' am tx mods exps of
+                 INL v6 =>
+                   (case run_context fuel' deploy_out.po_unit.cu_context vs of
+                      OK v15 => F
+                    | Halt post =>
+                      (case v6 of
+                         (installed,rqs) =>
+                           accounts_agree
+                             (storage_trace_horizon
+                                (SND
+                                   (load_contract_trace (SOME os) gs' am tx
+                                      mods exps))) tx.target installed.accounts
+                             (process_deletions post.vs_pending_deletions
+                                (if
+                                   ALOOKUP installed.sources tx.target = NONE
+                                 then
+                                   post.vs_accounts
+                                 else
+                                   update_account tx.target
+                                     (lookup_account tx.target post.vs_accounts with
+                                      code :=
+                                        (lookup_account tx.target
+                                           installed.accounts).code)
+                                     post.vs_accounts)) ∧
+                           transient_agree
+                             (storage_trace_horizon
+                                (SND
+                                   (load_contract_trace (SOME os) gs' am tx
+                                      mods exps))) tx.target installed.tStorage
+                             post.vs_transient ∧
+                           installed.logs = post.vs_logs ∧
+                           LIST_REL
+                             (request_agree
+                                (storage_trace_horizon
+                                   (SND
+                                      (load_contract_trace (SOME os) gs' am tx
+                                         mods exps))) tx.target) rqs
+                             post.vs_requests ∧
+                           if ALOOKUP installed.sources tx.target = NONE then
+                             post.vs_returndata = [] ∧
+                             MEM tx.target post.vs_pending_deletions
+                           else
+                             ∃section.
+                               post.vs_returndata = runtime_bc ⧺ section ∧
+                               immutables_section_rel_mods mods
+                                 (account_immutables installed tx.target)
+                                 section)
+                    | Abort v17 v18 => F
+                    | IntRet v19 v20 => F
+                    | Error v21 => F)
+               | INR v7 =>
+                 case run_context fuel' deploy_out.po_unit.cu_context vs of
+                   OK v33 => F
+                 | Halt v34 => F
+                 | Abort a v36 =>
+                   (case v7 of
+                      Error e => ∀d. e = RevertData d ⇒ a = Revert_abort
+                    | AssertException msg =>
+                      (case a of
+                         Revert_abort => T
+                       | ExHalt_abort => msg = "UNREACHABLE")
+                    | BreakException => F
+                    | ContinueException => F
+                    | ReturnException v45 => F
+                    | HaltException => F)
+                 | IntRet v37 v38 => F
+                 | Error v39 => F)) ⇒
+  (deploy_storage_ok_mods mods exps am tx os gs) ⇒
+  (o1_lowered_inv deploy_out.po_unit.cu_context vs) ⇒
+  (code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context) ⇒
+  (load_contract (SOME os) gs am tx mods exps =
+        INL (installed_result0,installed_result1)) ⇒
+  (run_context fuel deploy_out.po_unit.cu_context vs = Halt post) ⇒
+  (accounts_agree
+          (storage_trace_horizon
+             (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+          tx.target installed_result0.accounts
+          (process_deletions post.vs_pending_deletions
+             (update_account tx.target
+                (lookup_account tx.target post.vs_accounts with
+                 code :=
+                   (lookup_account tx.target installed_result0.accounts).code)
+                post.vs_accounts))) ⇒
+  (transient_agree
+          (storage_trace_horizon
+             (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+          tx.target installed_result0.tStorage post.vs_transient) ⇒
+  (installed_result0.logs = post.vs_logs) ⇒
+  (LIST_REL
+          (request_agree
+             (storage_trace_horizon
+                (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+             tx.target) installed_result1 (call_requests es)) ⇒
+  (post.vs_returndata = runtime_bc ⧺ section) ⇒
+  (immutables_section_rel_mods mods
+          (account_immutables installed_result0 tx.target) section) ⇒
+  (call_requests (shadow_root es) = call_requests es) ⇒
+  (frame_outcome (shadow_root es) sr sg NONE post.vs_returndata
+          post.vs_logs) ⇒
+  (sg.rollback.accounts = post.vs_accounts) ⇒
+  (sg.rollback.toDelete = post.vs_pending_deletions) ⇒
+  (sg.rollback.tStorage = post.vs_transient) ⇒
+  (post.vs_requests = call_requests (shadow_root es)) ⇒
+  (mid.contexts = [(created,saved)]) ⇒
+  (mid.rollback = sg.rollback) ⇒
+  (created.msgParams.outputTo = ctxt.msgParams.outputTo) ⇒
+  (created.returnData = post.vs_returndata) ⇒
+  (created.logs = ctxt.logs ⧺ post.vs_logs) ⇒
+  (mid.txParams = es.txParams) ⇒
+  (run_call es = SOME (r,es')) ⇒
+  (case created.returnData of [] => T | h::v1 => h ≠ 239w) ⇒
+  (handle_step NONE mid = (r,es')) ⇒
+  (frame_outcome mid r es' NONE created.returnData []) ⇒
+  (es'.rollback.accounts =
+        update_account tx.target
+          (lookup_account tx.target mid.rollback.accounts with
+           code := created.returnData) mid.rollback.accounts) ⇒
+  (es'.rollback.tStorage = mid.rollback.tStorage) ⇒
+  (es'.rollback.toDelete = mid.rollback.toDelete) ⇒
+  (cr = r) ⇒
+  (frame_outcome es r es' NONE post.vs_returndata installed_result0.logs) ⇒
+  (ALOOKUP installed_result0.sources tx.target ≠ NONE) ⇒
+  (installed_code_rel_mods mods runtime_bc
+         (account_immutables installed_result0 tx.target)
+         (lookup_account tx.target
+            (update_account tx.target
+               (lookup_account tx.target post.vs_accounts with
+                code := runtime_bc ⧺ section) post.vs_accounts)).code ∧
+       frame_outcome es r es' NONE
+         (lookup_account tx.target
+            (update_account tx.target
+               (lookup_account tx.target post.vs_accounts with
+                code := runtime_bc ⧺ section) post.vs_accounts)).code
+         post.vs_logs ∧
+       accounts_agree
+         (storage_trace_horizon
+            (SND (load_contract_trace (SOME os) gs am tx mods exps))) tx.target
+         installed_result0.accounts
+         (process_deletions post.vs_pending_deletions
+            (update_account tx.target
+               (lookup_account tx.target
+                  (update_account tx.target
+                     (lookup_account tx.target post.vs_accounts with
+                      code := runtime_bc ⧺ section) post.vs_accounts) with
+                code :=
+                  (lookup_account tx.target installed_result0.accounts).code)
+               (update_account tx.target
+                  (lookup_account tx.target post.vs_accounts with
+                   code := runtime_bc ⧺ section) post.vs_accounts))))
+Proof
+  cheat
+QED
+
+Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]:
+  (fin ∈ accepted_finalizers) ⇒
+  (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
+  (deploy_typing_ok_mods mods exps am tx) ⇒
+  (deploy_state_rel_mods mods exps deploy_bc am tx es) ⇒
+  (LENGTH (call_trace es) < 2 ** 64) ⇒
+  (resolve_o1_policy policy = SOME rpolicy) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy runtime_unit = SOME runtime_out) ⇒
+  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
+  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
+       SOME deploy_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy deploy_unit = SOME deploy_out) ⇒
+  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc) ⇒
+  (check_contract T am.layouts tx.target mods = SOME deploy_art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (check_contract F am.layouts tx.target mods = SOME runtime_art) ⇒
+  (o1_source_unit_ok deploy_unit) ⇒
+  (unit_entry_no_params deploy_unit) ⇒
+  (lowering_context_ok deploy_unit.cu_context) ⇒
+  (unit_defs_reach_uses deploy_unit) ⇒
+  (EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions) ⇒
+  (unit_fmp_unsealed deploy_unit) ⇒
+  (deploy_unit.cu_context.ctx_global_reserved =
+       if imm_len_mods mods = 0 then [] else [(0,imm_len_mods mods)]) ⇒
+  (o1_pipeline rpolicy deploy_unit = SOME deploy_out) ⇒
+  (unit_shape_ok deploy_out.po_unit) ⇒
+  (deploy_unit.cu_data_segment =
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (deploy_out.po_unit.cu_data_segment =
+       pre ⧺
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         source_inst_ok ({"code_end"},T) inst) ⇒
+  (label_flow_own_ok deploy_unit.cu_context) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         ¬MEM (Label "code_end") inst.inst_operands) ⇒
+  (label_flow_own_ok deploy_out.po_unit.cu_context) ⇒
+  (sym_unit_static_ok deploy_out.po_unit) ⇒
+  (codegen_ready deploy_out.po_unit.cu_context) ⇒
+  (runtime_bc ≠ []) ⇒
+  (¬∃t. runtime_bc = 239w::t) ⇒
+  (run_call es = SOME (r,es')) ⇒
+  (¬creation_resource_starved es r es') ⇒
+  (codegen_assembly rpolicy deploy_out.po_unit = SOME prog) ⇒
+  (generate_context_plan deploy_out.po_unit.cu_context = SOME cplan) ⇒
+  (assembly_target_safe rpolicy.rpol_target prog) ⇒
+  (asm_symbols_ok prog) ⇒
+  (prog =
+       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
+       data_segment_asm deploy_out.po_unit.cu_data_segment ⧺
+       [AsmDataHeader "code_end"]) ⇒
+  (fin rpolicy prog = SOME prog') ⇒
+  (assembly_target_safe rpolicy.rpol_target prog') ⇒
+  (deploy_bc = assemble prog') ⇒
+  (asm_static_wf prog) ⇒
+  (FLOOKUP (lo_reloc prog prog') "code_end" =
+       SOME (LENGTH (assemble prog'))) ⇒
+  (LENGTH (assemble prog') < 65536) ⇒
+  (prog =
+       pre' ⧺
+       [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+        AsmDataHeader "code_end"]) ⇒
+  (FLOOKUP (lo_reloc prog prog') "runtime_begin" = SOME off) ⇒
+  (DROP off (assemble prog') = runtime_bc) ⇒
+  (off ≤ LENGTH (assemble prog')) ⇒
+  (off < dimword (:256)) ⇒
+  (cplan.cp_initial_fmp < 2 ** 254) ⇒
+  (assemble prog' ≠ []) ⇒
+  (Abbrev
+         (vs =
+          opt_entry_state_own prog prog' cplan es with
+          vs_alloca_next := imm_len_mods mods)) ⇒
+  (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
+  (tx with code := vs.vs_code = tx) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (w2n fmp < 2 ** 254) ⇒
+  (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
+       32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (imm_len_mods mods < dimword (:256)) ⇒
+  (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
+  (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
+  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
+  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+         (entry_asm_state vs (shadow_root es))) ⇒
+  (asm_frame_rel prog' vs.vs_data_section (shadow_root es)
+         (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
+  (es.contexts = [(ctxt,rb)]) ⇒
+  (wf_state es) ⇒
+  (balance_bounded (tops 2 256) es) ⇒
+  (es.msdomain = Collect d) ⇒
+  (account_empty (lookup_account tx.target es.originalAccounts)) ⇒
+  (ctxt.jumpDest = NONE) ⇒
+  (¬ctxt.msgParams.static) ⇒
+  (ctxt.msgParams.outputTo = Code tx.target) ⇒
+  (ctxt.msgParams.code = assemble prog' ⧺ args_bytes) ⇒
+  (tx.code = ctxt.msgParams.code) ⇒
+  (ctxt.msgParams.parsed =
+       parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes)) ⇒
+  (buffer_to_list ctxt.msgParams.data = []) ⇒
+  (tx.calldata = []) ⇒
+  (constructor_args_encode_mods mods tx args_bytes) ⇒
+  (ctxt.pc = 0) ⇒
+  (ctxt.stack = []) ⇒
+  (ctxt.logs = []) ⇒
+  (ctxt.returnData = []) ⇒
+  (buffer_to_list ctxt.memory = []) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (es.rollback.accounts = accounts_after_transfer tx am.accounts) ⇒
+  (es.rollback.tStorage = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (es.rollback.toDelete = am.pending_deletions) ⇒
+  (ctxt.msgParams.caller = tx.sender) ⇒
+  (ctxt.msgParams.callee = tx.target) ⇒
+  (ctxt.msgParams.value = tx.value) ⇒
+  (tx_block_fields_rel tx es.txParams) ⇒
+  (tx.function_name = "__init__") ⇒
+  (¬tx.is_static) ⇒
+  (tx.created_in_tx) ⇒
+  (ALOOKUP am.sources tx.target = NONE) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (run_call (shadow_root es) = SOME (sr,sg)) ⇒
+  (¬frame_resource_starved (shadow_root es) sr sg) ⇒
+  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
+          (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
+  (gas_readings (shadow_root es) = gas_readings es) ⇒
+  (o1_initial_state_ok vs) ⇒
+  (¬vs.vs_call_ctx.cc_static) ⇒
+  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (vs.vs_alloca_next = imm_len_mods mods) ⇒
+  (vs.vs_outcomes = os) ⇒
+  (vs.vs_gas_readings = gas_readings es) ⇒
+  (∀eom.
+          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
+          eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fin = K SOME ⇒
+        initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
+          (shadow_root es)) ⇒
+  (∀fuel.
+          o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
+          code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context ⇒
+          venom_frame_rel (shadow_root es) sr sg
+            (run_context fuel deploy_out.po_unit.cu_context vs)) ⇒
+  (Abbrev (os = MAP SND (call_trace es))) ⇒
+  (Abbrev
+          (deploy_post =
+           (λgs res.
+              case (load_contract (SOME os) gs am tx mods exps,res) of
+                (INL v6,OK v15) => F
+              | (INL (installed,rqs),Halt post) =>
+                accounts_agree
+                  (storage_trace_horizon
+                     (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+                  tx.target installed.accounts
+                  (process_deletions post.vs_pending_deletions
+                     (if ALOOKUP installed.sources tx.target = NONE then
+                        post.vs_accounts
+                      else
+                        update_account tx.target
+                          (lookup_account tx.target post.vs_accounts with
+                           code :=
+                             (lookup_account tx.target installed.accounts).code)
+                          post.vs_accounts)) ∧
+                transient_agree
+                  (storage_trace_horizon
+                     (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+                  tx.target installed.tStorage post.vs_transient ∧
+                installed.logs = post.vs_logs ∧
+                LIST_REL
+                  (request_agree
+                     (storage_trace_horizon
+                        (SND (load_contract_trace (SOME os) gs am tx mods exps)))
+                     tx.target) rqs post.vs_requests ∧
+                if ALOOKUP installed.sources tx.target = NONE then
+                  post.vs_returndata = [] ∧
+                  MEM tx.target post.vs_pending_deletions
+                else
+                  ∃section.
+                    post.vs_returndata = runtime_bc ⧺ section ∧
+                    immutables_section_rel_mods mods
+                      (account_immutables installed tx.target) section
+              | (INL v6,Abort v17 v18) => F
+              | (INL v6,IntRet v19 v20) => F
+              | (INL v6,Error v21) => F
+              | (INR v7,OK v33) => F
+              | (INR v7,Halt v34) => F
+              | (INR (Error e),Abort a v36) =>
+                ∀d. e = RevertData d ⇒ a = Revert_abort
+              | (INR (AssertException msg),Abort Revert_abort v36) => T
+              | (INR (AssertException msg),Abort ExHalt_abort v36) =>
+                msg = "UNREACHABLE"
+              | (INR BreakException,Abort a v36) => F
+              | (INR ContinueException,Abort a v36) => F
+              | (INR (ReturnException v45),Abort a v36) => F
+              | (INR HaltException,Abort a v36) => F
+              | (INR v7,IntRet v37 v38) => F
+              | (INR v7,Error v39) => F))) ⇒
+  (classify_functions_unit mods exps =
+        (exts,ints,fb,SOME constructor,imp_ctors)) ⇒
+  (ALOOKUP mods NONE = SOME tops') ⇒
+  (MEM (FunctionDecl Deploy mut F F "__init__" src_args [] NoneT raw_body)
+          tops') ⇒
+  (mut ≠ Pure) ⇒
+  (mut ≠ View) ⇒
+  (lookup_function NONE "__init__" Deploy tops' =
+        SOME (mut,F,src_args,[],NoneT,raw_body)) ⇒
+  (constructor =
+        (mut,F,F,"__init__",src_args,[],NoneT,
+         subst_consts_stmts_mods (consts_env_mods mods) raw_body)) ⇒
+  (LENGTH tx.args = LENGTH src_args) ⇒
+  (set_constructor_package_target rpolicy.rpol_target
+          (package_constructor_unit mods T (K global_nonreentrant_slot)
+             constructor) =
+        (cpkg0,cpkg1,mut = Payable,F,global_nonreentrant_slot,T,cpkg6,cpkg7)) ⇒
+  (run_deploy_lowering T rpolicy runtime_bc (imm_len_mods mods) cpkg1 0
+          internals cpkg0 cpkg6 (mut = Payable) F global_nonreentrant_slot T
+          "__deploy" = SOME deploy_unit) ⇒
+  (cpkg0.ce_nonreentrant = (F,global_nonreentrant_slot,T,F)) ⇒
+  (Abbrev
+          (internals =
+           MAP
+             (set_internal_package_target rpolicy.rpol_target ∘
+              package_internal_fn_unit mods T (K global_nonreentrant_slot) T
+                (imm_len_mods mods))
+             (order_internals_unit
+                (deploy_internal_order_unit (SOME constructor)
+                   (ints ⧺ imp_ctors)) (ints ⧺ imp_ctors)))) ⇒
+  (EVERY (λd. internal_label_ok (FST d))
+          (internal_fn_descriptors internals)) ⇒
+  ((if mut = Payable then comp_return ()
+         else
+           do
+             cv <- emit_op CALLVALUE [];
+             v <- emit_op ISZERO [cv];
+             emit_void ASSERT [v]
+           od) (initial_compile_state "__deploy") = ((),st_pay)) ⇒
+  ((if imm_len_mods mods > 0 then
+           do
+             r <- compile_fixed_region_with_id (imm_len_mods mods);
+             comp_return (SND r).buf_operand
+           od
+         else comp_return (Lit 0w)) st_pay = (imm,st1)) ⇒
+  (compile_register_constructor_args ce_before_registration cpkg1 0 0 st1 =
+        (ce1,st2)) ⇒
+  ((if F then compile_nonreentrant_lock global_nonreentrant_slot T F
+         else comp_return ()) st2 = ((),st2)) ⇒
+  (fresh_label "ctor_exit" st2 = (exit_lbl,sa)) ⇒
+  (compile_stmts ctor_ce NoLoop NoneT cpkg6 sa = ((),sb)) ⇒
+  ((if block_is_terminated sb then comp_return ()
+         else emit_inst JMP [Label exit_lbl] []) sb = ((),sj)) ⇒
+  (new_block exit_lbl sj = (old_bb,st_exit)) ⇒
+  ((if F then compile_nonreentrant_unlock global_nonreentrant_slot T F
+         else comp_return ()) st_exit = ((),st_epilogue)) ⇒
+  (compile_constructor_epilogue (LENGTH runtime_bc) (imm_len_mods mods)
+          imm st_epilogue = ((),st_final)) ⇒
+  (lookup_function "__deploy" deploy_unit.cu_context.ctx_functions =
+        SOME fn) ⇒
+  (fn_entry_label fn = SOME "__deploy") ⇒
+  (fn_inst_ids_distinct fn) ⇒
+  (fn_has_code (initial_compile_state "__deploy") st_pay fn) ⇒
+  (fn_has_code (initial_compile_state "__deploy") sa fn) ⇒
+  (fn_has_code sa sb fn) ⇒
+  (fn_has_code sb sj fn) ⇒
+  (fn_has_code st_exit st_final fn) ⇒
+  (¬(mut ≠ Payable ∧ tx.value ≠ 0)) ⇒
+  (Abbrev (ctor_ce = ce1 with ce_ctor_exit_label := SOME exit_lbl)) ⇒
+  (run_deploy_lowering T rpolicy runtime_bc (imm_len_mods mods) cpkg1 0
+          (MAP gas_shadow_internal_package internals) (gas_shadow_env T cpkg0)
+          (MAP gas_shadow_stmt cpkg6) (mut = Payable) F
+          global_nonreentrant_slot T "__deploy" = SOME shadow_unit) ⇒
+  (gas_shadow_context deploy_unit.cu_context shadow_unit.cu_context) ⇒
+  (gas_shadow_function fn shadow_fn) ⇒
+  (MEM shadow_fn shadow_unit.cu_context.ctx_functions) ⇒
+  (compile_stmts (gas_shadow_env T ctor_ce) NoLoop NoneT
+          (MAP gas_shadow_stmt cpkg6) sa = ((),shadow_sb)) ⇒
+  (gas_shadow_state sa sa) ⇒
+  (gas_shadow_state sb shadow_sb) ⇒
+  (fn_has_code sa shadow_sb shadow_fn) ⇒
+  (immutable_section_layout_mods mods ctor_ce) ⇒
+  (ctor_ce.ce_module = NONE) ⇒
+  (ctor_ce.ce_is_ctor) ⇒
+  (shadow_body_inv_mods mods exps deploy_unit.cu_context
+          shadow_unit.cu_context) ⇒
+  (es.contexts = [(ctxt',rb')]) ⇒
+  (es.msdomain = Collect d') ⇒
+  (ctxt'.jumpDest = NONE) ⇒
+  (¬ctxt'.msgParams.static) ⇒
+  (ctxt'.msgParams.outputTo = Code tx.target) ⇒
+  (ctxt'.msgParams.code = assemble prog' ⧺ args_bytes') ⇒
+  (tx.code = ctxt'.msgParams.code) ⇒
+  (ctxt'.msgParams.parsed =
+        parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes')) ⇒
+  (buffer_to_list ctxt'.msgParams.data = []) ⇒
+  (constructor_args_encode_mods mods tx args_bytes') ⇒
+  (ctxt'.pc = 0) ⇒
+  (ctxt'.stack = []) ⇒
+  (ctxt'.logs = []) ⇒
+  (ctxt'.returnData = []) ⇒
+  (buffer_to_list ctxt'.memory = []) ⇒
+  (ctxt'.msgParams.caller = tx.sender) ⇒
+  (ctxt'.msgParams.callee = tx.target) ⇒
+  (ctxt'.msgParams.value = tx.value) ⇒
+  (bind_arguments (type_env_all_modules mods) src_args tx.args =
+        SOME scope) ⇒
+  (vyper_to_abi_list (type_env_all_modules mods) (MAP SND src_args)
+          tx.args = SOME avs) ⇒
+  (args_bytes =
+        enc_tuple
+          (head_lengths
+             (vyper_to_abi_types (type_env_all_modules mods) (MAP SND src_args))
+             0) 0
+          (vyper_to_abi_types (type_env_all_modules mods) (MAP SND src_args))
+          avs [] []) ⇒
+  (params_ok (type_env_all_modules mods) src_args) ⇒
+  (contract_namespaces_ok T mods) ⇒
+  (fn_allocs_ok_unit mods (NONE,constructor)) ⇒
+  (mut = Payable ∨ tx.value = 0) ⇒
+  (initial_immutables (type_env_all_modules mods) mods = SOME imms) ⇒
+  (am0 =
+        am with
+        <|immutables updated_by CONS (tx.target,imms);
+          exports updated_by CONS (tx.target,exps)|>) ⇒
+  (evaluate_module_constants_trace
+          (deploy_evaluation_context_mods mods am tx) am0 tx.target
+          (constants_order mods) = (SOME am_c,[])) ⇒
+  (am_c = am0 with immutables := am_c.immutables) ⇒
+  (es0 =
+        initial_state am_c [scope] with
+        accounts := accounts_after_transfer tx am.accounts) ⇒
+  (∀orc gs res st.
+          eval_stmts (deploy_evaluation_context_mods mods am tx) raw_body
+            (es0 with <|outcomes := orc; gas_obs := gs|>) = (res,st) ⇒
+          load_contract_trace orc gs am tx mods exps =
+          ((case res of
+              INL v1 =>
+                INL
+                  (finalize_pending_deletions
+                     (abstract_machine_from_state am_c.sources am_c.exports
+                        am_c.layouts st with
+                      sources updated_by CONS (tx.target,mods)),st.requests)
+            | INR (Error v6) => INR (Error v6)
+            | INR (AssertException v7) => INR (AssertException v7)
+            | INR BreakException => INR BreakException
+            | INR ContinueException => INR ContinueException
+            | INR (ReturnException v) =>
+              (case safe_cast NoneTV v of
+                 NONE => INR (Error (TypeError "ext cast ret"))
+               | SOME v =>
+                 INL
+                   (finalize_pending_deletions
+                      (abstract_machine_from_state am_c.sources am_c.exports
+                         am_c.layouts st with
+                       sources updated_by CONS (tx.target,mods)),st.requests))
+            | INR HaltException =>
+              INL
+                (finalize_pending_deletions
+                   (abstract_machine_from_state am_c.sources am_c.exports
+                      am_c.layouts st),st.requests)),st.storage_trace)) ⇒
+  (Abbrev
+          (ce_before_registration =
+           cpkg0 with
+           ce_imm_alloca := if imm_len_mods mods > 0 then SOME imm else NONE)) ⇒
+  (cpkg6 = subst_consts_stmts_mods (consts_env_mods mods) raw_body) ⇒
+  (cpkg7 = NoneT) ⇒
+  (fn_allocs_ok_unit mods
+          (NONE,mut,F,F,"__init__",src_args,[],NoneT,
+           subst_consts_stmts_mods (consts_env_mods mods) raw_body)) ⇒
+  (set_constructor_package_target rpolicy.rpol_target
+          (package_constructor_unit mods T (K global_nonreentrant_slot)
+             (mut,F,F,"__init__",src_args,[],NoneT,
+              subst_consts_stmts_mods (consts_env_mods mods) raw_body)) =
+        (cpkg0,cpkg1,mut = Payable,F,global_nonreentrant_slot,T,
+         subst_consts_stmts_mods (consts_env_mods mods) raw_body,NoneT)) ⇒
+  (ce_before_registration =
+        cpkg0 with
+        ce_imm_alloca := if imm_len_mods mods > 0 then SOME imm else NONE) ⇒
+  (cpkg1 = build_positional_args ce_before_registration src_args) ⇒
+  (LENGTH avs = LENGTH src_args) ⇒
+  (ALL_DISTINCT (MAP FST src_args)) ⇒
+  (has_types
+          (vyper_to_abi_types (type_env_all_modules mods) (MAP SND src_args))
+          avs) ⇒
+  (EVERY
+          (λa.
+             ∃off.
+               FLOOKUP ce_before_registration.ce_vars (FST a) =
+               SOME
+                 (MemLoc off (type_memory_bytes ce_before_registration (SND a))))
+          src_args) ⇒
+  (EVERY
+          (λa.
+             type_memory_bytes ce_before_registration (SND a) < dimword (:256))
+          src_args) ⇒
+  (∀func initial.
+          local_ptrs_rel func ce_before_registration [scope] initial) ⇒
+  (∀i. i < LENGTH src_args ⇒
+            ∃entry.
+              lookup_scopes (FST src_args❲i❳) [scope] = SOME entry ∧
+              val_wf entry.type entry.value ∧
+              type_memory_size entry.type ≤
+              type_memory_bytes ce_before_registration (SND src_args❲i❳) ∧
+              abi_decoder_coherent ce_before_registration
+                (type_env_all_modules mods)
+                ce_before_registration.ce_struct_fields (SND src_args❲i❳)
+                entry.type ∧
+              abi_decoder_metadata ce_before_registration
+                (type_env_all_modules mods) (SND src_args❲i❳) entry.type
+                (type_to_abi_dec_info ce_before_registration.ce_struct_fields
+                   ce_before_registration (SND src_args❲i❳)) avs❲i❳ entry.value) ⇒
+  (vs.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
+  (vs.vs_code = tx.code) ⇒
+  (vs.vs_data_section = args_bytes) ⇒
+  (fn_has_code (initial_compile_state "__deploy") st1 fn) ⇒
+  (fn_has_code st1 st2 fn) ⇒
+  (∀vi.
+          raw_variant fmp vi vs ⇒
+          ∃t. fresh_vars_wrt st1 t ∧ ¬t.vs_halted ∧
+              t.vs_current_bb = st1.cs_current_bb ∧
+              t.vs_inst_idx = LENGTH st1.cs_current_insts ∧
+              eval_operand imm t = SOME 0w ∧ vars_pc_only vi t ∧
+              gas_path deploy_unit.cu_context fn
+                (vi with
+                 <|vs_prev_bb := NONE; vs_current_bb := "__deploy";
+                   vs_inst_idx := 0|>) 0 (OK t)) ⇒
+  (gas_readings_rel (gas_readings es)
+         (λgs.
+            deploy_storage_ok_mods mods exps am tx os gs ⇒
+            deploy_source_exempt_mods mods
+              (load_contract (SOME os) gs am tx mods exps) ∨
+            ∃fuel.
+              o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
+              code_end_offset_ok (raw_reachable vs)
+                deploy_out.po_unit.cu_context ∧
+              deploy_post gs
+                (run_context fuel deploy_out.po_unit.cu_context vs)))
+Proof
+  cheat
+QED
+
 Theorem e2e_deploy_correctness_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es.
     fin IN accepted_finalizers /\
@@ -1605,7 +2955,7 @@ Proof
            simp[NoAsms, deploy_source_exempt_mods_def, deploy_result_rel_mods_def,
                 exception_outcome_rel_def]) >>
        *)
-       >- cheat >>
+       >- (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_exempt_case_lifted) >>
        `venom_frame_rel (shadow_root es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
          (qpat_assum `!fuel. _ ==> venom_frame_rel (shadow_root es) sr sg (run_context fuel _ vs)`
@@ -1669,7 +3019,7 @@ Proof
               (no ?section witness), so the old witness step does not apply. original: *)
            (* qexists_tac `section` >> *)
            (* gvs[lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM]) >> *)
-           cheat) >>
+           (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_installed_code_lifted)) >>
        Cases_on `exc` >>
        namedCases_on `res` ["st","st","a st","ir st","msg"] >> simp[] >>
        Cases_on `a` >>
@@ -10138,7 +11488,7 @@ val linked_correctness_installed_type_finish_tac =
     `slots` `unused` `markf`
 *)
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
-  cheat
+  (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted)
 QED
 
 Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
@@ -10443,6 +11793,447 @@ Theorem deploy_storage_ok_from_within_mods:
   am.tStorage tx.target = empty_storage /\
   deploy_within_mods H mods exps am tx es ==>
   !gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace es)) gs
+Proof
+  cheat
+QED
+
+Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[local]:
+  (fin ∈ accepted_finalizers) ⇒
+  (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
+  (deploy_typing_ok_mods mods exps am tx) ⇒
+  (resolve_o1_policy policy = SOME rpolicy) ⇒
+  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy runtime_unit = SOME runtime_out) ⇒
+  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
+  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
+       SOME deploy_unit) ⇒
+  ((λrpolicy unit.
+          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
+         rpolicy deploy_unit = SOME deploy_out) ⇒
+  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
+  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc) ⇒
+  (check_contract T am.layouts tx.target mods = SOME deploy_art) ⇒
+  (exports_ok am.layouts tx.target mods exps) ⇒
+  (machine_well_typed am) ⇒
+  (call_tx_well_typed tx) ⇒
+  (check_contract F am.layouts tx.target mods = SOME runtime_art) ⇒
+  (deploy_state_rel_mods mods exps deploy_bc am tx es) ⇒
+  (o1_source_unit_ok deploy_unit) ⇒
+  (unit_entry_no_params deploy_unit) ⇒
+  (lowering_context_ok deploy_unit.cu_context) ⇒
+  (unit_defs_reach_uses deploy_unit) ⇒
+  (EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions) ⇒
+  (unit_fmp_unsealed deploy_unit) ⇒
+  (deploy_unit.cu_context.ctx_global_reserved =
+       if imm_len_mods mods = 0 then [] else [(0,imm_len_mods mods)]) ⇒
+  (o1_pipeline rpolicy deploy_unit = SOME deploy_out) ⇒
+  (unit_shape_ok deploy_out.po_unit) ⇒
+  (codegen_assembly rpolicy deploy_out.po_unit = SOME prog) ⇒
+  (generate_context_plan deploy_out.po_unit.cu_context = SOME cplan) ⇒
+  (assembly_target_safe rpolicy.rpol_target prog) ⇒
+  (asm_symbols_ok prog) ⇒
+  (prog =
+       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
+       data_segment_asm deploy_out.po_unit.cu_data_segment ⧺
+       [AsmDataHeader "code_end"]) ⇒
+  (fin rpolicy prog = SOME prog') ⇒
+  (assembly_target_safe rpolicy.rpol_target prog') ⇒
+  (deploy_bc = assemble prog') ⇒
+  (deploy_unit.cu_data_segment =
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (deploy_out.po_unit.cu_data_segment =
+       pre ⧺
+       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         source_inst_ok ({"code_end"},T) inst) ⇒
+  (label_flow_own_ok deploy_unit.cu_context) ⇒
+  (∀fn inst.
+         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
+         ¬MEM (Label "code_end") inst.inst_operands) ⇒
+  (label_flow_own_ok deploy_out.po_unit.cu_context) ⇒
+  (sym_unit_static_ok deploy_out.po_unit) ⇒
+  (codegen_ready deploy_out.po_unit.cu_context) ⇒
+  (asm_static_wf prog) ⇒
+  (FLOOKUP (lo_reloc prog prog') "code_end" =
+       SOME (LENGTH (assemble prog'))) ⇒
+  (LENGTH (assemble prog') < 65536) ⇒
+  (prog =
+       pre' ⧺
+       [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
+        AsmDataHeader "code_end"]) ⇒
+  (FLOOKUP (lo_reloc prog prog') "runtime_begin" = SOME off) ⇒
+  (DROP off (assemble prog') = runtime_bc) ⇒
+  (off ≤ LENGTH (assemble prog')) ⇒
+  (off < dimword (:256)) ⇒
+  (cplan.cp_initial_fmp < 2 ** 254) ⇒
+  (assemble prog' ≠ []) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (w2n fmp < 2 ** 254) ⇒
+  (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
+       32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (imm_len_mods mods < dimword (:256)) ⇒
+  (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
+  (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
+  (¬∃t. runtime_bc = 239w::t) ⇒
+  (∀n s.
+         terminates (run_context n deploy_unit.cu_context s) ⇒
+         terminates (run_context fuel deploy_unit.cu_context s)) ⇒
+  (∀D vs fmp.
+         o1_source_unit_ok deploy_unit ∧ unit_entry_no_params deploy_unit ∧
+         unit_defs_reach_uses deploy_unit ∧ unit_fmp_unsealed deploy_unit ∧
+         o1_run_state_ok vs ∧
+         reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved ∧
+         EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions ∧
+         fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context ∧
+         dead_wf D ∧ vs.vs_initial_fmp = n2w cplan.cp_initial_fmp ∧
+         w2n vs.vs_initial_fmp ≤ w2n fmp ∧
+         (∀vs_in.
+            raw_variant fmp vs_in vs ⇒
+            raw_unit_memory_ok deploy_unit.cu_context vs_in ∧
+            ptr_discipline (imm_len_mods mods) deploy_unit.cu_context vs_in ∧
+            taint_within D deploy_unit.cu_context vs_in ∧
+            mem_inv dload_offset_ok deploy_unit.cu_context vs_in ∧
+            mem_inv dload_headroom_ok deploy_unit.cu_context vs_in ∧
+            terminates (run_context fuel deploy_unit.cu_context vs_in)) ⇒
+         venom_run_bounded fuel' M deploy_out.po_unit.cu_context vs) ⇒
+  (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
+  (es.contexts = [(c0,rb0)]) ⇒
+  (wf_state es) ⇒
+  (∀g. deploy_state_rel_mods mods exps (assemble prog') am tx
+             (add_frame_gas g es)) ⇒
+  (∀g. shadow_root (add_frame_gas g es) = add_frame_gas g (shadow_root es)) ⇒
+  (∀g. wf_state (shadow_root (add_frame_gas g es)) ∧
+           g ≤ frame_gas_left (shadow_root (add_frame_gas g es))) ⇒
+  (∀g' Inv vs es s op r s'.
+         g ≤ g' ∧ wf_state (add_frame_gas g' es) ∧
+         g' ≤ frame_gas_left (add_frame_gas g' es) ∧
+         codegen_context_obligations Inv deploy_out.po_unit.cu_context cplan ∧
+         codegen_reachability_package Inv deploy_out.po_unit.cu_context vs ∧
+         label_flow_own_ok deploy_out.po_unit.cu_context ∧
+         code_end_offset_ok Inv deploy_out.po_unit.cu_context ∧
+         sym_unit_static_ok deploy_out.po_unit ∧
+         vs.vs_code = assemble prog' ⧺ vs.vs_data_section ∧
+         codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+           (entry_asm_state vs (add_frame_gas g' es)) ∧
+         asm_frame_rel prog' vs.vs_data_section (add_frame_gas g' es)
+           (entry_asm_state vs (add_frame_gas g' es)) (add_frame_gas g' es) ∧
+         venom_run_bounded fuel' M deploy_out.po_unit.cu_context vs ∧
+         mem_inv (λctx fn inst s. inst_create_size_ok inst s)
+           deploy_out.po_unit.cu_context vs ∧
+         frame_inst_at (add_frame_gas g' es) s op ∧ step_inst op s = (r,s') ∧
+         LENGTH s'.contexts = LENGTH s.contexts ⇒
+         r ≠ INR (SOME OutOfGas) ∧
+         code_deposit_cost * max_code_size ≤ frame_gas_left s') ⇒
+  (g ≤ g') ⇒
+  (Abbrev (eg = add_frame_gas g' es)) ⇒
+  (run_call eg = SOME (r,es')) ⇒
+  (∀obs.
+         ¬deploy_gas_source_exempt_mods mods
+           (load_contract (SOME (MAP SND (call_trace eg))) obs am tx mods exps)) ⇒
+  (LENGTH (call_trace eg) < 2 ** 64) ⇒
+  (r = INR (SOME OutOfGas)) ⇒
+  (∀gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace eg)) gs) ⇒
+  (deploy_state_rel_mods mods exps (assemble prog') am tx eg) ⇒
+  (Abbrev
+         (vs =
+          opt_entry_state_own prog prog' cplan eg with
+          vs_alloca_next := imm_len_mods mods)) ⇒
+  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
+  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+         (entry_asm_state vs (shadow_root eg))) ⇒
+  (asm_frame_rel prog' vs.vs_data_section (shadow_root eg)
+         (entry_asm_state vs (shadow_root eg)) (shadow_root eg)) ⇒
+  (eg.contexts = [(ctxt,rb)]) ⇒
+  (ctxt.msgParams.outputTo = Code tx.target) ⇒
+  (¬ctxt.msgParams.static) ⇒
+  (wf_state eg) ⇒
+  (shadow_root eg = add_frame_gas g' (shadow_root es)) ⇒
+  (wf_state (shadow_root eg)) ⇒
+  (g' ≤ frame_gas_left (shadow_root eg)) ⇒
+  (tx with code := vs.vs_code = tx) ⇒
+  (o1_initial_state_ok vs) ⇒
+  (¬vs.vs_call_ctx.cc_static) ⇒
+  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
+  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
+  (vs.vs_alloca_next = imm_len_mods mods) ⇒
+  (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
+  (vs.vs_outcomes = MAP SND (call_trace eg)) ⇒
+  (vs.vs_gas_readings = gas_readings eg) ⇒
+  (∀eom.
+         max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
+         eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (Abbrev
+         (D =
+          <|d_stor := K (K 𝕌(:256 word # num));
+            d_trans := K (K 𝕌(:256 word # num)); d_imm := K 𝕌(:num # num);
+            d_ret := K 𝕌(:num)|>)) ⇒
+  (dead_wf D) ⇒
+  (classify_functions_unit mods exps =
+        (exts,ints,fb,SOME constructor,imp_ctors)) ⇒
+  (ALOOKUP mods NONE = SOME tops') ⇒
+  (MEM (FunctionDecl Deploy mut F F "__init__" src_args [] NoneT raw_body)
+          tops') ⇒
+  (mut ≠ Pure) ⇒
+  (mut ≠ View) ⇒
+  (lookup_function NONE "__init__" Deploy tops' =
+        SOME (mut,F,src_args,[],NoneT,raw_body)) ⇒
+  (constructor =
+        (mut,F,F,"__init__",src_args,[],NoneT,
+         subst_consts_stmts_mods (consts_env_mods mods) raw_body)) ⇒
+  (LENGTH tx.args = LENGTH src_args) ⇒
+  (tx.function_name = "__init__") ⇒
+  (set_constructor_package_target rpolicy.rpol_target
+          (package_constructor_unit mods T (K global_nonreentrant_slot)
+             constructor) =
+        (cpkg0,cpkg1,mut = Payable,F,global_nonreentrant_slot,T,cpkg6,cpkg7)) ⇒
+  (run_deploy_lowering T rpolicy runtime_bc (imm_len_mods mods) cpkg1 0
+          internals cpkg0 cpkg6 (mut = Payable) F global_nonreentrant_slot T
+          "__deploy" = SOME deploy_unit) ⇒
+  (cpkg0.ce_nonreentrant = (F,global_nonreentrant_slot,T,F)) ⇒
+  (Abbrev
+          (internals =
+           MAP
+             (set_internal_package_target rpolicy.rpol_target ∘
+              package_internal_fn_unit mods T (K global_nonreentrant_slot) T
+                (imm_len_mods mods))
+             (order_internals_unit
+                (deploy_internal_order_unit (SOME constructor)
+                   (ints ⧺ imp_ctors)) (ints ⧺ imp_ctors)))) ⇒
+  (EVERY (λd. internal_label_ok (FST d))
+          (internal_fn_descriptors internals)) ⇒
+  ((if mut = Payable then comp_return ()
+         else
+           do
+             cv <- emit_op CALLVALUE [];
+             v <- emit_op ISZERO [cv];
+             emit_void ASSERT [v]
+           od) (initial_compile_state "__deploy") = ((),st_pay)) ⇒
+  ((if imm_len_mods mods > 0 then
+           do
+             r <- compile_fixed_region_with_id (imm_len_mods mods);
+             comp_return (SND r).buf_operand
+           od
+         else comp_return (Lit 0w)) st_pay = (imm,st1)) ⇒
+  (compile_register_constructor_args ce_before_registration cpkg1 0 0 st1 =
+        (ce1,st2)) ⇒
+  ((if F then compile_nonreentrant_lock global_nonreentrant_slot T F
+         else comp_return ()) st2 = ((),st2)) ⇒
+  (fresh_label "ctor_exit" st2 = (exit_lbl,sa)) ⇒
+  (compile_stmts ctor_ce NoLoop NoneT cpkg6 sa = ((),sb)) ⇒
+  ((if block_is_terminated sb then comp_return ()
+         else emit_inst JMP [Label exit_lbl] []) sb = ((),sj)) ⇒
+  (new_block exit_lbl sj = (old_bb,st_exit)) ⇒
+  ((if F then compile_nonreentrant_unlock global_nonreentrant_slot T F
+         else comp_return ()) st_exit = ((),st_epilogue)) ⇒
+  (compile_constructor_epilogue (LENGTH runtime_bc) (imm_len_mods mods)
+          imm st_epilogue = ((),st_final)) ⇒
+  (lookup_function "__deploy" deploy_unit.cu_context.ctx_functions =
+        SOME fn) ⇒
+  (fn_entry_label fn = SOME "__deploy") ⇒
+  (fn_inst_ids_distinct fn) ⇒
+  (fn_has_code (initial_compile_state "__deploy") st_pay fn) ⇒
+  (fn_has_code (initial_compile_state "__deploy") sa fn) ⇒
+  (fn_has_code sa sb fn) ⇒
+  (fn_has_code sb sj fn) ⇒
+  (fn_has_code st_exit st_final fn) ⇒
+  (¬(mut ≠ Payable ∧ tx.value ≠ 0)) ⇒
+  (Abbrev (ctor_ce = ce1 with ce_ctor_exit_label := SOME exit_lbl)) ⇒
+  (run_deploy_lowering T rpolicy runtime_bc (imm_len_mods mods) cpkg1 0
+          (MAP gas_shadow_internal_package internals) (gas_shadow_env T cpkg0)
+          (MAP gas_shadow_stmt cpkg6) (mut = Payable) F
+          global_nonreentrant_slot T "__deploy" = SOME shadow_unit) ⇒
+  (gas_shadow_context deploy_unit.cu_context shadow_unit.cu_context) ⇒
+  (gas_shadow_function fn shadow_fn) ⇒
+  (MEM shadow_fn shadow_unit.cu_context.ctx_functions) ⇒
+  (compile_stmts (gas_shadow_env T ctor_ce) NoLoop NoneT
+          (MAP gas_shadow_stmt cpkg6) sa = ((),shadow_sb)) ⇒
+  (gas_shadow_state sa sa) ⇒
+  (gas_shadow_state sb shadow_sb) ⇒
+  (fn_has_code sa shadow_sb shadow_fn) ⇒
+  (immutable_section_layout_mods mods ctor_ce) ⇒
+  (ctor_ce.ce_module = NONE) ⇒
+  (ctor_ce.ce_is_ctor) ⇒
+  (shadow_body_inv_mods mods exps deploy_unit.cu_context
+          shadow_unit.cu_context) ⇒
+  (eg.contexts = [(ctxt',rb')]) ⇒
+  (balance_bounded (tops 2 256) eg) ⇒
+  (eg.msdomain = Collect d) ⇒
+  (account_empty (lookup_account tx.target eg.originalAccounts)) ⇒
+  (ctxt'.jumpDest = NONE) ⇒
+  (¬ctxt'.msgParams.static) ⇒
+  (ctxt'.msgParams.outputTo = Code tx.target) ⇒
+  (ctxt'.msgParams.code = assemble prog' ⧺ args_bytes) ⇒
+  (tx.code = ctxt'.msgParams.code) ⇒
+  (ctxt'.msgParams.parsed =
+        parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes)) ⇒
+  (buffer_to_list ctxt'.msgParams.data = []) ⇒
+  (tx.calldata = []) ⇒
+  (constructor_args_encode_mods mods tx args_bytes) ⇒
+  (ctxt'.pc = 0) ⇒
+  (ctxt'.stack = []) ⇒
+  (ctxt'.logs = []) ⇒
+  (ctxt'.returnData = []) ⇒
+  (buffer_to_list ctxt'.memory = []) ⇒
+  (value_transfer_ok tx am.accounts) ⇒
+  (eg.rollback.accounts = accounts_after_transfer tx am.accounts) ⇒
+  (eg.rollback.tStorage = am.tStorage) ⇒
+  (am.logs = []) ⇒
+  (eg.rollback.toDelete = am.pending_deletions) ⇒
+  (ctxt'.msgParams.caller = tx.sender) ⇒
+  (ctxt'.msgParams.callee = tx.target) ⇒
+  (ctxt'.msgParams.value = tx.value) ⇒
+  (tx_block_fields_rel tx eg.txParams) ⇒
+  (¬tx.is_static) ⇒
+  (tx.created_in_tx) ⇒
+  (ALOOKUP am.sources tx.target = NONE) ⇒
+  (ALOOKUP mods NONE ≠ NONE) ⇒
+  (layouts_agree_mods mods exps am tx) ⇒
+  (bind_arguments (type_env_all_modules mods) src_args tx.args =
+        SOME scope) ⇒
+  (vyper_to_abi_list (type_env_all_modules mods) (MAP SND src_args)
+          tx.args = SOME avs) ⇒
+  (args_bytes =
+        enc_tuple
+          (head_lengths
+             (vyper_to_abi_types (type_env_all_modules mods) (MAP SND src_args))
+             0) 0
+          (vyper_to_abi_types (type_env_all_modules mods) (MAP SND src_args))
+          avs [] []) ⇒
+  (params_ok (type_env_all_modules mods) src_args) ⇒
+  (contract_namespaces_ok T mods) ⇒
+  (fn_allocs_ok_unit mods (NONE,constructor)) ⇒
+  (mut = Payable ∨ tx.value = 0) ⇒
+  (initial_immutables (type_env_all_modules mods) mods = SOME imms) ⇒
+  (am0 =
+        am with
+        <|immutables updated_by CONS (tx.target,imms);
+          exports updated_by CONS (tx.target,exps)|>) ⇒
+  (evaluate_module_constants_trace
+          (deploy_evaluation_context_mods mods am tx) am0 tx.target
+          (constants_order mods) = (SOME am_c,[])) ⇒
+  (am_c = am0 with immutables := am_c.immutables) ⇒
+  (es0 =
+        initial_state am_c [scope] with
+        accounts := accounts_after_transfer tx am.accounts) ⇒
+  (∀orc gs res st.
+          eval_stmts (deploy_evaluation_context_mods mods am tx) raw_body
+            (es0 with <|outcomes := orc; gas_obs := gs|>) = (res,st) ⇒
+          load_contract_trace orc gs am tx mods exps =
+          ((case res of
+              INL v1 =>
+                INL
+                  (finalize_pending_deletions
+                     (abstract_machine_from_state am_c.sources am_c.exports
+                        am_c.layouts st with
+                      sources updated_by CONS (tx.target,mods)),st.requests)
+            | INR (Error v6) => INR (Error v6)
+            | INR (AssertException v7) => INR (AssertException v7)
+            | INR BreakException => INR BreakException
+            | INR ContinueException => INR ContinueException
+            | INR (ReturnException v) =>
+              (case safe_cast NoneTV v of
+                 NONE => INR (Error (TypeError "ext cast ret"))
+               | SOME v =>
+                 INL
+                   (finalize_pending_deletions
+                      (abstract_machine_from_state am_c.sources am_c.exports
+                         am_c.layouts st with
+                       sources updated_by CONS (tx.target,mods)),st.requests))
+            | INR HaltException =>
+              INL
+                (finalize_pending_deletions
+                   (abstract_machine_from_state am_c.sources am_c.exports
+                      am_c.layouts st),st.requests)),st.storage_trace)) ⇒
+  (Abbrev
+          (ce_before_registration =
+           cpkg0 with
+           ce_imm_alloca := if imm_len_mods mods > 0 then SOME imm else NONE)) ⇒
+  (cpkg6 = subst_consts_stmts_mods (consts_env_mods mods) raw_body) ⇒
+  (cpkg7 = NoneT) ⇒
+  (fn_allocs_ok_unit mods
+          (NONE,mut,F,F,"__init__",src_args,[],NoneT,
+           subst_consts_stmts_mods (consts_env_mods mods) raw_body)) ⇒
+  (set_constructor_package_target rpolicy.rpol_target
+          (package_constructor_unit mods T (K global_nonreentrant_slot)
+             (mut,F,F,"__init__",src_args,[],NoneT,
+              subst_consts_stmts_mods (consts_env_mods mods) raw_body)) =
+        (cpkg0,cpkg1,mut = Payable,F,global_nonreentrant_slot,T,
+         subst_consts_stmts_mods (consts_env_mods mods) raw_body,NoneT)) ⇒
+  (ce_before_registration =
+        cpkg0 with
+        ce_imm_alloca := if imm_len_mods mods > 0 then SOME imm else NONE) ⇒
+  (cpkg1 = build_positional_args ce_before_registration src_args) ⇒
+  (LENGTH avs = LENGTH src_args) ⇒
+  (ALL_DISTINCT (MAP FST src_args)) ⇒
+  (has_types
+          (vyper_to_abi_types (type_env_all_modules mods) (MAP SND src_args))
+          avs) ⇒
+  (EVERY
+          (λa.
+             ∃off.
+               FLOOKUP ce_before_registration.ce_vars (FST a) =
+               SOME
+                 (MemLoc off (type_memory_bytes ce_before_registration (SND a))))
+          src_args) ⇒
+  (EVERY
+          (λa.
+             type_memory_bytes ce_before_registration (SND a) < dimword (:256))
+          src_args) ⇒
+  (∀func initial.
+          local_ptrs_rel func ce_before_registration [scope] initial) ⇒
+  (∀i. i < LENGTH src_args ⇒
+            ∃entry.
+              lookup_scopes (FST src_args❲i❳) [scope] = SOME entry ∧
+              val_wf entry.type entry.value ∧
+              type_memory_size entry.type ≤
+              type_memory_bytes ce_before_registration (SND src_args❲i❳) ∧
+              abi_decoder_coherent ce_before_registration
+                (type_env_all_modules mods)
+                ce_before_registration.ce_struct_fields (SND src_args❲i❳)
+                entry.type ∧
+              abi_decoder_metadata ce_before_registration
+                (type_env_all_modules mods) (SND src_args❲i❳) entry.type
+                (type_to_abi_dec_info ce_before_registration.ce_struct_fields
+                   ce_before_registration (SND src_args❲i❳)) avs❲i❳ entry.value) ⇒
+  (vs.vs_call_ctx.cc_callvalue = n2w tx.value) ⇒
+  (vs.vs_code = tx.code) ⇒
+  (vs.vs_data_section = args_bytes) ⇒
+  (fn_has_code (initial_compile_state "__deploy") st1 fn) ⇒
+  (fn_has_code st1 st2 fn) ⇒
+  (∀vi.
+          raw_variant fmp vi vs ⇒
+          ∃t. fresh_vars_wrt st1 t ∧ ¬t.vs_halted ∧
+              t.vs_current_bb = st1.cs_current_bb ∧
+              t.vs_inst_idx = LENGTH st1.cs_current_insts ∧
+              eval_operand imm t = SOME 0w ∧ vars_pc_only vi t ∧
+              gas_path deploy_unit.cu_context fn
+                (vi with
+                 <|vs_prev_bb := NONE; vs_current_bb := "__deploy";
+                   vs_inst_idx := 0|>) 0 (OK t)) ⇒
+  (sfields_tenv_consistent (make_struct_fields_map_mods mods)
+         (type_env_all_modules mods) ∧
+       mem_inv (λctx fn inst s. inst_create_size_ok inst s)
+         deploy_out.po_unit.cu_context vs ∧
+       (∀vi.
+          raw_variant fmp vi vs ⇒
+          raw_unit_memory_ok deploy_unit.cu_context vi ∧
+          ptr_discipline (imm_len_mods mods) deploy_unit.cu_context vi ∧
+          mem_inv dload_offset_ok deploy_unit.cu_context vi ∧
+          mem_inv dload_headroom_ok deploy_unit.cu_context vi ∧
+          mem_inv
+            (λctx fn inst s.
+               inst_dload_in_section inst s ∧ s.vs_code = vi.vs_code ∧
+               s.vs_data_section = vi.vs_data_section) deploy_unit.cu_context
+            vi ∧ terminates (run_context fuel deploy_unit.cu_context vi)) ∧
+       ∃ret ghost.
+         run_call (shadow_root eg) = SOME (INR ret,ghost) ∧
+         ∀c rb.
+           ret = NONE ∧ ghost.contexts = [(c,rb)] ⇒
+           LENGTH c.returnData ≤ LENGTH runtime_bc + imm_len_mods mods)
 Proof
   cheat
 QED
@@ -11849,7 +13640,7 @@ val linked_accepted_gas_selected_mem_tac =
   disch_then ACCEPT_TAC
 *)
 Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value_body]:
-  cheat
+  (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted)
 QED
 
 Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas]:
