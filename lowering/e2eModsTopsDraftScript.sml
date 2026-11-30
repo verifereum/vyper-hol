@@ -462,7 +462,27 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
           (call_external (SOME vi.vs_outcomes) gs am selected)) ⇒
   (call_result_rel_at_mods gs mods exps am selected es r es')
 Proof
-  cheat
+  rpt disch_tac >>
+  Cases_on `call_external (SOME (MAP SND (call_trace es))) gs am selected` >>
+  rename1 `call_external _ gs am selected = (res,output)` >>
+  PairCases_on `output` >>
+  rename1 `call_external _ gs am selected = (res,am',rqs)` >>
+  `source_result_ok res` by
+    (qpat_assum `call_state_rel_mods mods exps runtime_bc am selected es`
+       (drule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         totalBalanceOverflowTheory.call_state_rel_mods_no_recipient_overflow_public)) >>
+     simp[NoAsms]) >>
+  qpat_x_assum `source_exempt_mods mods _` mp_tac >>
+  qpat_assum `vi.vs_outcomes = _` SUBST1_TAC >>
+  qpat_assum `call_external _ gs am selected = (res,am',rqs)` SUBST1_TAC >>
+  qpat_x_assum `source_result_ok res` mp_tac >>
+  Cases_on `res` >- simp[NoAsms, source_exempt_mods_def] >>
+  rename1 `call_external _ gs am selected = (INR exc,am',rqs)` >>
+  Cases_on `exc` >> simp[NoAsms, source_exempt_mods_def,
+                        sourceExemptModsTheory.unspecified_behaviour_exempt_mods_def,
+                        vyperBalanceOverflowTheory.source_result_ok_def] >>
+  rename1 `call_external _ gs am selected = (INR (Error err),am',rqs)` >>
+  Cases_on `err` >> simp[NoAsms]
 QED
 
 Theorem vyper_call_correct_mods:
