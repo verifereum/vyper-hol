@@ -17321,7 +17321,9 @@ Resume body_assign_other_nonempty_target_full[snapshot_memory]:
   conj_tac
   >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   conj_tac
-  >- (qpat_assum `compile_assign_value _ _ loc op _ _ _ _ _ su = _` mp_tac >> gvs[]) >>
+  >- (qpat_assum `compile_assign_value _ _ loc op _ _ _ _ _ su = _` mp_tac >>
+      qpat_assum `loc = LocMemory` SUBST1_TAC >> qpat_assum `op = Var _` SUBST1_TAC >>
+      qpat_assum `~is_word_type ty` (fn th => REWRITE_TAC [EQF_INTRO th])) >>
   `~block_is_terminated ss` by
     (`vv_type (vv_with_type (lowered_value_type cenv e) vv0) = lowered_value_type cenv e` by
        (Cases_on `vv0` >> simp[vv_with_type_def,vv_type_def]) >>
@@ -17381,7 +17383,13 @@ Resume body_assign_other_nonempty_target_full[snapshot_slots]:
       >- ((gen_tac >> strip_tac >>
           qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
             (drule_then (mp_tac o CONJUNCT1)) >> simp[] >> (metis_tac[]))) >>
-      qpat_assum `compile_assign_value _ _ loc op _ _ _ _ _ su = _` mp_tac >> gvs[]) >>
+      qpat_assum `compile_assign_value _ _ loc op _ _ _ _ _ su = _` mp_tac >>
+      qpat_assum `~is_word_type ty` (fn th => PURE_REWRITE_TAC [EQF_INTRO th]) >>
+      qpat_assum `loc = slot_loc _` SUBST1_TAC >> qpat_assum `op = Var _` SUBST1_TAC >>
+      qpat_assum `vv_location vv = SOME LocMemory` SUBST1_TAC >>
+      qpat_assum `ty = lowered_value_type cenv e` SUBST1_TAC >>
+      qpat_assum `type_memory_bytes cenv (lowered_value_type cenv e) = _` SUBST1_TAC >>
+      REWRITE_TAC []) >>
   Cases_on `is_bytestring_type ty /\ is_bytestring_type (lowered_value_type cenv e)`
   >- suspend "snapshot_bytes_slots" >>
   `not_fresh_at su xd` by metis_tac[] >>

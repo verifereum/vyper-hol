@@ -12316,8 +12316,10 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
        (qspec_then `g` mp_tac o BETA_RULE o PURE_REWRITE_RULE [EVERY_MEM]) >>
      Cases_on `g` >> simp[]) >>
   `MAP FDOM fin.scopes = MAP FDOM ee.scopes` by
-    (`MAP FDOM fin.scopes = MAP FDOM (ee with gas_obs := xs).scopes` suffices_by simp[] >>
-     irule tuple_flat_targets_success_scopes >> qexistsl_tac [`gs`,`cx`,`vs`] >> gvs[]) >>
+    (`MAP FDOM (fin with gas_obs := []).scopes = MAP FDOM (ee with gas_obs := xs).scopes`
+       suffices_by simp[] >>
+     irule tuple_flat_targets_success_scopes >> qexistsl_tac [`gs`,`cx`,`vs`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
     (qpat_assum `bind (eval_expr cx e) (read_result cx) (es with gas_obs := obs) = _`
        (ACCEPT_TAC o MATCH_MP exprSimAbiDecodeBodySuccessTheory.abi_decode_observed_scopes_dom)) >>
