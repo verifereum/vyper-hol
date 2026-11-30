@@ -600,9 +600,18 @@ Resume body_augassign_nested_immutable_full[nested_rhs_compose]:
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `!x. FST r = Var x ==> not_fresh_at cb x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  drule_all (Q.INST [`target` |-> `t`, `es` |-> `st`, `sa` |-> `cb`, `sb` |-> `cc`,
-                     `old` |-> `old`, `place` |-> `r`] augassign_rhs_saved_outcome) >>
-  disch_then (qspecl_then [`RetQ`,`PG`] assume_tac) >>
+  mp_tac (Q.INST
+    [`target` |-> `t`, `es0` |-> `es with gas_obs := reads`,
+     `sr` |-> `st`, `tr` |-> `st`, `sty` |-> `st`, `tty` |-> `st`,
+     `es` |-> `st`, `ty` |-> `aty`, `op` |-> `rhsop`,
+     `sa` |-> `cb`, `sb` |-> `cc`,
+     `shadow_sa` |-> `shadow_cb`, `shadow_sb` |-> `shadow_cc`,
+     `s0` |-> `u`, `G0` |-> `Gload`, `tn0` |-> `tnload`,
+     `old` |-> `old`, `place` |-> `r`, `addr` |-> `n2w (off + k)`,
+     `word` |-> `typed_val_to_w256 ptv cur`,
+     `RetQ` |-> `RetQ`, `PG` |-> `PG`] augassign_rhs_saved_outcome) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) (read_result cx)) _ rhsQ rhsR` >>
   `!gs. read_place cx p (st with gas_obs := gs) = (INL cur,st with gas_obs := gs)` by
