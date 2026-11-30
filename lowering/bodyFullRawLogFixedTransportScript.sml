@@ -5,10 +5,14 @@ Ancestors
   exprSimWordArgs exprOperandVar vyperValue venomState words list
   finite_map pred_set bodyRawLogArgPre exprSimSource vyperTyping vyperState
   valueEncoding valueEncodingProofs compileEnv loweringStateRelDefs
+  exprSimHypsDefs[qualified]
+  bodyRawLogArgPreMods bodyCalldataSliceSource wordArgsPtr
 
+(* Recover the typed data word and transport the scratch and topic frame
+   through the reached data-expression post. *)
 Theorem raw_log_fixed_child_tail_input:
-  expr_body_pre cenv cx env (Call ann RawLog args dflt) es0 /\
-  MEM data args /\ expr_sim_inv cenv cx env es /\
+  expr_body_pre_mods mods cenv cx env (Call ann RawLog args dflt) es0 /\
+  MEM data args /\ expr_sim_inv_mods mods cenv cx env es /\
   bind (eval_expr cx data) (read_result cx)
     (es with gas_obs := input_gas) =
     (INL (BytesV bs),mid with gas_obs := output_gas) /\
@@ -69,85 +73,54 @@ Theorem raw_log_fixed_child_tail_input:
     t.vs_inst_idx = LENGTH sm.cs_current_insts
 Proof
   strip_tac >>
-  `expr_body_pre cenv cx env data es` by
-    metis_tac[expr_body_pre_raw_log_arg] >>
-  `value_has_type (BaseTV (BytesT (Fixed 32))) (BytesV bs)` by
-    (`expr_body_pre cenv cx env data (es with gas_obs := input_gas)` by
-       simp[] >>
-     Cases_on `eval_expr cx data (es with gas_obs := input_gas)` >>
-     rename1 `eval_expr cx data (es with gas_obs := input_gas) = (res,st)` >>
-     Cases_on `res` >> gvs[bind_def] >>
-     drule read_result_state >> strip_tac >> gvs[] >>
-     qpat_x_assum `eval_expr cx data _ = _`
-       (mp_then Any mp_tac expr_body_pre_runtime_typed) >>
-     simp[] >> strip_tac >> gvs[] >> metis_tac[]) >>
-  `LENGTH bs = 32` by fs[value_has_type_def] >>
+  `expr_body_pre_mods mods cenv cx env data es` by
+    metis_tac[expr_body_pre_mods_raw_log_arg] >>
+  `LENGTH bs = 32` by
+    (drule_all linked_forced_expr_type_sound >>
+     simp[value_has_type_def]) >>
   `?word. eval_operand data_op t = SOME word /\
      TAKE 32 (word_to_bytes_be word) = bs` by
     (`expr_val_rel cx (BaseT (BytesT (Fixed 32))) (BytesV bs) data_op t` by
-       gvs[expr_post_def] >>
+       (qpat_assum `expr_post _ _ _ _ _ _ _ sd _ u _ _ _ _`
+          (mp_tac o REWRITE_RULE [expr_post_def]) >> simp[]) >>
      qpat_x_assum `expr_val_rel _ _ _ _ _` mp_tac >>
      simp[expr_val_rel_def, is_word_type_def] >>
      strip_tac >> goal_assum (drule_at Any) >>
-     gvs[typed_val_to_w256_def] >>
-     `PAD_RIGHT (0w:word8) 32 bs = bs` by simp[PAD_RIGHT] >>
-     gvs[] >> qspec_then `bs` mp_tac TAKE_word_to_bytes_be_word_of_bytes_be >>
-     simp[]) >>
-  qexists `word` >>
+     qpat_x_assum `!tv. evaluate_type _ _ = SOME tv ==> _`
+       (qspec_then `BaseTV (BytesT (Fixed 32))` mp_tac) >>
+     simp[evaluate_type_def, typed_val_to_w256_def, PAD_RIGHT] >>
+     disch_then SUBST1_TAC >>
+     qspec_then `bs` mp_tac TAKE_word_to_bytes_be_word_of_bytes_be >> simp[]) >>
   `ptr_covers G1 tn1 p t 32 /\
    FLOOKUP t.vs_allocas sa.cs_next_id = SOME (w2n w,32)` by
     (irule raw_log_fixed_scratch_post >> goal_assum (drule_at Any) >>
      metis_tac[]) >>
   `!x v. not_fresh_at sd x /\ lookup_var x u = SOME v ==>
-      lookup_var x t = SOME v` by fs[expr_post_def] >>
-  `!x. not_fresh_at sa x ==> not_fresh_at sd x` by
-    (simp[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+         lookup_var x t = SOME v` by fs[expr_post_def] >>
+  `eval_operand buf.buf_operand t = SOME w` by
+    (simp[eval_operand_def] >>
+     `lookup_var p u = SOME w` by gvs[eval_operand_def] >>
+     metis_tac[]) >>
   `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
     fs[expr_post_def, locals_kept_def] >>
   `!name b n. local_region cenv mid.scopes t name b n ==>
       local_region cenv es.scopes u name b n` by
     (rpt strip_tac >> irule local_region_kept >>
      conj_tac >- (qexistsl [`mid`,`t`,`sd`] >> simp[]) >>
-     metis_tac[]) >>
-  `eval_operand buf.buf_operand t = SOME w` by
-    (simp[eval_operand_def] >>
-     qpat_x_assum `!x v. not_fresh_at sd x /\ _ ==> _`
-       (qspecl_then [`p`,`w`] mp_tac) >>
-     gvs[eval_operand_def]) >>
+     qexistsl [`H`,`ctx`,`cx`,`func`] >> simp[]) >>
   `!name b n. local_region cenv es.scopes u name b n <=>
       local_region cenv es.scopes s0 name b n` by
-    (fs[local_region_def, local_ptrs_reserved_def] >> metis_tac[]) >>
+    (rpt gen_tac >> irule local_region_lookup_cong >>
+     fs[local_ptrs_reserved_def] >> metis_tac[]) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` by
-    (fs[ghost_kept_at_def] >>
-     conj_tac >-
-       (rpt strip_tac >>
-        `aid < sd.cs_next_id` by decide_tac >>
-        `FLOOKUP u.vs_allocas aid = SOME (off,sz)` by metis_tac[] >>
-        `i IN tnu.t_mem` by
-          (qpat_x_assum `!aid off sz i. FLOOKUP u.vs_allocas aid = _ /\ _ ==> _`
-             (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >> simp[] >> metis_tac[]) >>
-        qpat_x_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _`
-          (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  simp[] >>
-  conj_tac >- metis_tac[] >>
-  conj_tac >- metis_tac[] >>
-  `!x v. not_fresh_at sa x /\ lookup_var x s0 = SOME v ==>
-      lookup_var x t = SOME v` by metis_tac[] >>
-  conj_tac >-
-    (`!xs ws. EVERY (\op. (!x. op = Var x ==> not_fresh_at sa x) /\
-                            (!l. op <> Label l)) xs /\
-        eval_operands xs s0 = SOME ws ==> eval_operands xs t = SOME ws` by
-       (Induct_on `xs` >> simp[eval_operands_def] >>
-        Cases_on `h` >> simp[eval_operand_def, AllCaseEqs()] >>
-        rpt strip_tac >> gvs[] >>
-        first_x_assum drule >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  fs[EVERY_MEM, ghost_kept_at_def] >> rpt strip_tac >>
-  Cases_on `op` >> simp[ptrDisciplineTheory.op_taint_def] >>
-  rename1 `MEM (Var x) ops` >>
-  `not_fresh_at sa x` by metis_tac[] >>
-  `op_taint tn1 (Var x) = op_taint tn0 (Var x)` by metis_tac[] >>
-  `op_taint tn0 (Var x) = {}` by metis_tac[] >>
-  gvs[ptrDisciplineTheory.op_taint_def]
+    (irule ghost_kept_at_trans >> qexistsl [`Gu`,`es`,`u`,`sd`,`tnu`] >> simp[]) >>
+  `wb_frame cenv es mid sa s0 t` by
+    metis_tac[expr_post_frame] >>
+  `ghost_kept cenv es sa G0 tn0 s0 G1 tn1` by
+    (qpat_assum `ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` mp_tac >>
+     pure_rewrite_tac[ghost_kept_at_def, ghost_kept_def] >> simp[]) >>
+  drule_all word_operands_frame >> strip_tac >>
+  qexists `word` >> simp[] >> conj_tac
+  >- metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+  >> metis_tac[]
 QED

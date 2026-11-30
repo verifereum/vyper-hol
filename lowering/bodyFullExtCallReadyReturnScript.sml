@@ -6,13 +6,14 @@ Ancestors
   exprLowering compileEnv context venomState venomInst vyperInterpreter vyperState
   bodyPtrDefs loweringStateRelDefs[qualified,ignore_grammar] fragGasOriginPtr
   gasOutcomeFullCompose vyperABI vyperAST words finite_map pred_set list
+  gasOutcomeFullMods[qualified] bodyFullTargetDefs[qualified,ignore_grammar]
 
 Theorem extcall_ready_return_outcome:
   (!DF lo d explicit ctx PG func cenv cx env es ann is_static skip fname
    arg_types ret_type opts args dflt st0 sa sb s0 G0 tn0 sr result_op vv
    addr_op buf_op cap target has_default default_op default_ty default_opt
    returnData ee t G tn.
-    expr_body_pre cenv cx env
+    expr_body_pre_mods mods cenv cx env
       (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
          args dflt) es /\
     acyclic_struct_metadata cenv.ce_struct_fields /\
@@ -205,7 +206,7 @@ Theorem extcall_ready_return_outcome:
       (?p. default_op = Var p /\ ptr_covers G tn p s (type_memory_bytes cenv default_ty)) /\
       (!w. eval_operand default_op s = SOME w ==>
           w2n w + type_memory_bytes cenv default_ty <= s.vs_alloca_next))) /\
-  expr_body_pre cenv cx env
+  expr_body_pre_mods mods cenv cx env
     (Call ann (ExtCall stat skip (fname,arg_types,ret_type) opts) args dflt) es /\
   acyclic_struct_metadata cenv.ce_struct_fields /\
   cap = abi_size_bound cenv.ce_struct_fields
@@ -234,7 +235,7 @@ Theorem extcall_ready_return_outcome:
         else LocatedValue ann (mk_ptr result_op LocMemory)) /\
   fn_has_code sr sb func /\ local_ptrs_reserved cenv sa /\
   MEM func ctx.ctx_functions /\ (!H. dead_lo_ok H (DF H) lo cenv cx) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
     (eval_ext_call cx stat skip (fname,arg_types,ret_type) opts (target_v::rest))
     (ee,s,G,tn)
     (\H res ee G tn t. ?tv. res = INL tv /\
@@ -281,11 +282,16 @@ Proof
   disch_then (mk_asm "counted") >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `stat <=> value_opt = NONE` by
-    (qhdtm_assum `extcall_request_ready` (mp_tac o REWRITE_RULE [extcall_request_ready_def]) >>
-     simp[]) >>
+    (qhdtm_assum `extcall_request_ready`
+       (mp_tac o REWRITE_RULE [extcall_request_ready_def]) >> simp[]) >>
   drule_all_then (pure_rewrite_tac o single) eval_ext_call_request >>
   qpat_x_assum `source_gas = _` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `default_opt = _` (SUBST_ALL_TAC o SYM) >>
+  (* The call stage constructs a singleton judgment. The module-list
+     judgment is independent of the table used for exemption checking. *)
+  irule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
+  qexists_tac `[(NONE,cx_tops cx)]` >>
+  rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   ho_match_mp_tac extcall_call_stage_full >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -302,14 +308,19 @@ Proof
   >- (conj_tac >- first_assum ACCEPT_TAC >>
       disj1_tac >> goal_assum (drule_at (Pat `r_f = OK _`)) >>
       goal_assum (drule_at (Pat `res_f = INL _`)) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-      >- (rewrite_tac [post_value_type_def] >> first_assum ACCEPT_TAC)
-      >- first_assum (ACCEPT_TAC o MATCH_MP
-        bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
-        CONJUNCT1 o REWRITE_RULE [vv_post_def]) >>
-      rpt gen_tac >> disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-      qpat_assum `vv = _` SUBST1_TAC >> POP_ASSUM_LIST kall_tac >>
-      Cases_on `ret_type = NoneT` >> simp[mk_ptr_def]) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- (rewrite_tac[post_value_type_def] >> first_assum ACCEPT_TAC) >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >-
+        (qhdtm_assum `vv_post` (ACCEPT_TAC o MATCH_MP
+           bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
+           CONJUNCT1 o REWRITE_RULE [vv_post_def])) >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >-
+        (rpt gen_tac >> disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+         qpat_assum `vv = _` SUBST1_TAC >> POP_ASSUM_LIST kall_tac >>
+         Cases_on `ret_type = NoneT` >> simp[mk_ptr_def]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

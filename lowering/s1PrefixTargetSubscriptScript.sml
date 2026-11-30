@@ -8,7 +8,7 @@ Ancestors
   bodyFullTargetDefs vyperStorageTrace s1PrefixProps loweringPosts bodyMemoryDefs
   targetPlaceSim targetPlaceSimDefs targetPlaceSimCasesBase exprSimSource bodyFullPreds bodySimFull
   freshWrites vyperStorageFootprint exprSimDefs bodyFullHashKeccakFixed list
-  bodyFullBaseTargetProjection bodyFullSimProjection
+  bodyInvCodeProps bodySim gasOutcomeFull bodyFullSimProjection
 
 Theorem target_subscript_sim_prefix:
   body_inv tops ctx cenv cx /\
@@ -138,6 +138,10 @@ Theorem target_subscript_sim_prefix:
         cx st0 (eval_base_place cx (SubscriptTarget bt e)) (es, s0, G0, tn0)
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `cenv.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule_then assume_tac body_inv_contract >>
+     drule_then strip_assume_tac body_inv_main_code >>
+     drule_then assume_tac contract_inv_cenv_modules >> simp[]) >>
   qpat_assum `type_place_target _ (SubscriptTarget _ _) = _`
     (strip_assume_tac o REWRITE_RULE [type_place_target_SubscriptTarget]) >>
   rename1 `type_place_target env bt = SOME bvt` >>
@@ -195,7 +199,10 @@ Resume target_subscript_sim_prefix[base]:
     (mp_tac o REWRITE_RULE [target_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`bvt`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                           `rb`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    disch_then (assume_tac o REWRITE_RULE
+      [pin, GSYM gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac
     `gas_outcome_full _ _ _ _ (eval_base_place cx bt) _ childQ childR` >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
@@ -246,8 +253,9 @@ Resume target_subscript_sim_prefix[index]:
   `body_const_cells_agree [(NONE,tops)] cx env mid1` by
     (irule body_const_cells_agree_base >> goal_assum (drule_at Any) >> simp[]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
-    (fs[body_base_target_full_ok_subscript_projection,
-        body_base_target_prefix_ok_def] >> metis_tac[]) >>
+    (`?s p s'. eval_base_place cx bt s = (INL p,s')` suffices_by
+       (disch_tac >> fs[body_base_target_full_ok_def, body_base_target_prefix_ok_def]) >>
+     qpat_assum `eval_base_place cx bt _ = (INL pv,mid1)` (irule_at Any)) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1 /\
    expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx (expr_type e) e mid1` by
     (conj_tac
@@ -291,7 +299,10 @@ Resume target_subscript_sim_prefix[index_run]:
      (impl_tac >- (asm_rewrite_tac[expr_sim_full_pre_def])) >> simp[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sm`,`sn`,`shadow_sm`,`shadow_sn`,`iop`,`t1`,`G1`,`tn1`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  (impl_tac >- asm_rewrite_tac[]) >>
+  qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn pin =>
+    disch_then (assume_tac o REWRITE_RULE
+      [pin, GSYM gas_outcome_full_singleton_def])) >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (mid1,t1,G1,tn1)

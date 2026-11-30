@@ -1,15 +1,16 @@
 Theory bodyFullBopWordExtract
 Ancestors
-  bodyPtrBopTypedSource bodyPtrBopScalarRun exprBopSimProps exprSimOperators
+  bodyFullBopWordSource bodyPtrBopTypedSource bodyPtrBopScalarRun exprBopSimProps exprSimOperators
   bodyPtrBopInFlagInterface bodyPtrBopInFlagRobust bodyPtrBopInFlagCertificate
   bodyPtrBopScalarDispatch pred_set exprBopBytes exprSimHyps
   bodySimFull loweringPosts exprSimSource exprSimWordArgs exprSimDefs
   bodyPtrDefs vyperStorageFootprint gasStorage gasShadowState gasShadow
   exprLoweringProps valueEncoding vyperTypeSystem vyperState compileEnv freshWrites
+  exprSimHypsDefs[qualified] bodyFullBopBytesSource
 
 Theorem bop_word_suffix_extract:
   word_value_type (expr_type e1) /\ word_value_type (expr_type e2) /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
+  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
   lower_value compile_expr cenv ty (Builtin ann (Bop bop) [e1;e2]) sa = (op,sb) /\
   lower_value compile_expr (gas_shadow_env T cenv) ty
     (gas_shadow_expr (Builtin ann (Bop bop) [e1;e2])) shadow_sa = (op,shadow_sb) /\
@@ -119,23 +120,17 @@ Proof
   disch_then (strip_assume_tac o SRULE []) >>
   `mid with gas_obs := [] = mid /\ fin with gas_obs := [] = fin` by
     simp[evaluation_state_component_equality] >>
-  `(?gs. bind (eval_expr cx e1) (read_result cx) (es with gas_obs := gs) =
-      (INL v1,mid)) /\
-   (?gs. bind (eval_expr cx e2) (read_result cx) (mid with gas_obs := gs) =
-      (INL v2,fin))` by
-    (conj_tac >- (qexists_tac `gas_explicit left s0.vs_gas_readings` >>
-       qpat_assum `!tail. bind (eval_expr cx e1) _ _ = _`
-         (qspec_then `[]` (assume_tac o SRULE [listTheory.APPEND_NIL])) >>
-       metis_tac[]) >>
-     qexists_tac `gas_explicit right t.vs_gas_readings` >>
-     qpat_assum `!tail. bind (eval_expr cx e2) _ _ = _`
-       (qspec_then `[]` (assume_tac o SRULE [listTheory.APPEND_NIL])) >>
-       metis_tac[]) >>
+  qpat_assum `mid with gas_obs := [] = mid` (fn gas_eq =>
+    qpat_assum `!tail. bind (eval_expr cx e1) _ _ = _`
+      (qspec_then `[]` (assume_tac o PURE_REWRITE_RULE
+        [listTheory.APPEND_NIL, gas_eq]))) >>
+  qpat_assum `fin with gas_obs := [] = fin` (fn gas_eq =>
+    qpat_assum `!tail. bind (eval_expr cx e2) _ _ = _`
+      (qspec_then `[]` (assume_tac o PURE_REWRITE_RULE
+        [listTheory.APPEND_NIL, gas_eq]))) >>
   `is_word_type (expr_type e1) /\ is_word_type (expr_type e2)` by
     metis_tac[word_value_type_word] >>
-  drule bop_pair_source_facts >>
-  disch_then (qspecl_then [`v2`, `v1`, `fin`, `mid`] mp_tac) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  drule_all bop_pair_source_facts_mods >> strip_tac >>
   `( ?B. bop_scalar_seq {z | not_fresh_at s2 z}
        ({x;y} UNION IMAGE Lit UNIV) (emitted_insts s2 sb) B /\ op IN B) /\
     ((?v r. bop_result cx ann bop [expr_type e1;expr_type e2] v1 v2 fin = INL v /\
@@ -185,7 +180,7 @@ Theorem bop_bytes_suffix_extract:
   (?m. expr_type e1 = BaseT (BytesT (Fixed m))) /\
   MEM bop [And;Or;XOr;ShL;ShR] /\
   is_word_type (expr_type e1) /\ is_word_type (expr_type e2) /\
-  expr_body_pre cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
+  expr_body_pre_mods mods cenv cx env (Builtin ann (Bop bop) [e1;e2]) es /\
   lower_value compile_expr cenv ty (Builtin ann (Bop bop) [e1;e2]) sa = (op,sb) /\
   lower_value compile_expr (gas_shadow_env T cenv) ty
     (gas_shadow_expr (Builtin ann (Bop bop) [e1;e2])) shadow_sa = (op,shadow_sb) /\
@@ -269,61 +264,52 @@ Theorem bop_bytes_suffix_extract:
       INR (Error (RuntimeError m)) /\
       run_inst_seq (emitted_insts s2 sb) u = Abort Revert_abort r))
 Proof
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
+  strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace /\
    valid_horizon cx st0 (storage_trace_horizon fin.storage_trace)
      fin.storage_trace` by fs[storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (strip_assume_tac o SRULE []) >>
+    (drule_then strip_assume_tac) >>
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon fin.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (strip_assume_tac o SRULE []) >>
+    (drule_then strip_assume_tac) >>
   `mid with gas_obs := [] = mid /\ fin with gas_obs := [] = fin` by
     simp[evaluation_state_component_equality] >>
-  `(?gs. bind (eval_expr cx e1) (read_result cx) (es with gas_obs := gs) =
-      (INL v1,mid)) /\
-   (?gs. bind (eval_expr cx e2) (read_result cx) (mid with gas_obs := gs) =
-      (INL v2,fin))` by
-    (conj_tac >- (qexists_tac `gas_explicit left s0.vs_gas_readings` >>
-       qpat_assum `!tail. bind (eval_expr cx e1) _ _ = _`
-         (qspec_then `[]` (assume_tac o SRULE [listTheory.APPEND_NIL])) >>
-       metis_tac[]) >>
-     qexists_tac `gas_explicit right t.vs_gas_readings` >>
+  `?gs. bind (eval_expr cx e1) (read_result cx) (es with gas_obs := gs) =
+        (INL v1,mid)` by
+    (qexists_tac `gas_explicit left s0.vs_gas_readings` >>
+     qpat_assum `!tail. bind (eval_expr cx e1) _ _ = _`
+       (qspec_then `[]` (assume_tac o SRULE [listTheory.APPEND_NIL])) >>
+     metis_tac[]) >>
+  `?gs. bind (eval_expr cx e2) (read_result cx) (mid with gas_obs := gs) =
+        (INL v2,fin)` by
+    (qexists_tac `gas_explicit right t.vs_gas_readings` >>
      qpat_assum `!tail. bind (eval_expr cx e2) _ _ = _`
        (qspec_then `[]` (assume_tac o SRULE [listTheory.APPEND_NIL])) >>
-       metis_tac[]) >>
-  drule bop_pair_source_facts >>
-  disch_then (qspecl_then [`v2`, `v1`, `fin`, `mid`] mp_tac) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+     metis_tac[]) >>
+  drule_all bop_bytes_pair_source_facts_mods >> strip_tac >>
   `post_value_type cenv e1 = expr_type e1 /\
-   post_value_type cenv e2 = expr_type e2` by
-    (conj_tac >> irule post_value_type_word >> first_assum ACCEPT_TAC) >>
+   post_value_type cenv e2 = expr_type e2` by simp[post_value_type_word] >>
   `eval_operand x t = SOME (typed_val_to_w256 tv1 v1) /\
    eval_operand y u = SOME (typed_val_to_w256 tv2 v2)` by
-    (qpat_assum `expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _`
-       (assume_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o
-        REWRITE_RULE [expr_post_def]) >>
+    (conj_tac
+     >- (irule expr_val_rel_typed >> qexists_tac `cx` >>
+         qexists_tac `expr_type e1` >>
+         qpat_assum `expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _`
+           (mp_tac o REWRITE_RULE [expr_post_def]) >> simp[]) >>
+     irule expr_val_rel_typed >> qexists_tac `cx` >>
+     qexists_tac `expr_type e2` >>
      qpat_assum `expr_post _ _ _ _ _ e2 _ _ _ _ _ _ _ _`
-       (assume_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o
-        REWRITE_RULE [expr_post_def]) >> fs[] >>
-     metis_tac[expr_val_rel_typed]) >>
+       (mp_tac o REWRITE_RULE [expr_post_def]) >> simp[]) >>
   `eval_operand x u = SOME (typed_val_to_w256 tv1 v1)` by
     (irule eval_operand_frame >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`s1`, `t`] >>
-     qpat_assum `expr_post _ _ _ _ _ e2 _ _ _ _ _ _ _ _` mp_tac >>
-     simp[NoAsms, expr_post_def] >> metis_tac[]) >>
+     qexistsl_tac [`s1`, `t`] >> simp[] >>
+     qpat_assum `expr_post _ _ _ _ _ e2 _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP expr_post_frame) >>
+     simp[wb_frame_def]) >>
   `!z. x = Var z ==> not_fresh_at s2 z` by metis_tac[not_fresh_at_mono] >>
-  `bop <> In /\ bop <> NotIn` by gvs[] >>
-  `?B. bop_scalar_seq {z | not_fresh_at s2 z}
-     ({x;y} UNION IMAGE Lit UNIV) (emitted_insts s2 sb) B /\ op IN B` by
-    (irule bop_scalar_binop_certificate >> simp[] >> metis_tac[]) >>
-  `?v r. bop_result cx ann bop [expr_type e1;expr_type e2] v1 v2 fin = INL v /\
-      run_inst_seq (emitted_insts s2 sb) u = OK r /\
-      expr_val_rel cx ann v op r` by
-    (irule compile_bytes_binop_run >> simp[] >> metis_tac[]) >>
-  simp[] >> qexists_tac `B` >> simp[]
+  `bop <> In /\ bop <> NotIn` by (Cases_on `bop` >> fs[]) >>
+  simp[] >> conj_tac
+  >- (irule bop_scalar_binop_certificate >> simp[] >> metis_tac[]) >>
+  disj1_tac >> irule compile_bytes_binop_run >> simp[] >> metis_tac[]
 QED

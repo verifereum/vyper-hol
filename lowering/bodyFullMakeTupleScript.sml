@@ -2,15 +2,19 @@
 Theory bodyFullMakeTuple
 Ancestors exprSimDefs[qualified,ignore_grammar]
   bodyFullMakeArrayResultDefs bodyFullMakeArrayInit bodyFullMakeArrayLoop
-  bodyFullPreds bodySimFull bodyMemTupleLayout
+  bodyFullPreds bodySimFull bodyMemTupleLayout exprBodyPreProps
+  bodyMemTupleLayoutMods bodyLiteralWordOperandPre internalReturnMemoryMem
   exprSimAggregateLayout exprSimAggregateSource exprSimHyps exprSimHypsDefs exprSimSource
   exprOperandVar exprLoweringProps exprLowering compileEnv
   gasOutcomeFullStmts gasOutcomeFullCompose gasOutcomeFull gasStorage
+  gasOutcomeInitialDomainMods gasOutcomeFullMapMods gasOutcomeFullZeroPrefixMods
+  gasOutcomeFullBindMods bodyInvCodeProps
   gasShadowCompileContext gasShadowState gasShadow
   exprSimCopy abiBuiltinAllocation emitHelperProps valueEncoding
   loweringPosts bodyPtrDefs vyperStorageTrace vyperStorageFootprint
   vyperInterpreter vyperState venomState venomInst
   bodyFullIfExpReach
+  bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified]
 
 val _ = Parse.hide "base";
 
@@ -19,32 +23,35 @@ Theorem make_tuple_vv_sim_full_conditional:
     ^(rhs (concl (PURE_REWRITE_RULE [make_array_completed_def]
       make_array_packaging_ok_def))) /\
     (builtin_args_length_ok (MakeArray NONE n) (LENGTH args) ==>
-      body_exprs_full_ok cx args) /\
-    body_inv tops ctx cenv cx /\
-    shadow_body_inv tops ctx shadow_ctx /\
-    body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_body_pre cenv cx env (Builtin ann (MakeArray NONE n) args) es ==>
+      body_exprs_full_ok_mods mods exps cx args) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Builtin ann (MakeArray NONE n) args) es ==>
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Builtin ann (MakeArray NONE n) args) es
 Proof
   pure_once_rewrite_tac [GSYM (PURE_REWRITE_RULE [make_array_completed_def]
     make_array_packaging_ok_def)] >>
   rpt gen_tac >> strip_tac >>
-  `expr_sim_inv cenv cx env es /\ compatible_bound n (LENGTH args)` by
-    gvs[expr_body_pre_def,cj 9 vyperTypeSystemTheory.well_typed_expr_def,
-        vyperTypeSystemTheory.well_typed_builtin_app_def,
-        vyperValueTheory.compatible_bound_def] >>
-  `body_exprs_full_ok cx args` by
+  drule expr_body_pre_mods_inv >> strip_tac >>
+  `compatible_bound n (LENGTH args)` by
+    (drule expr_body_pre_mods_well_typed >>
+     simp[cj 9 vyperTypeSystemTheory.well_typed_expr_def,
+          vyperTypeSystemTheory.well_typed_builtin_app_def,
+          vyperValueTheory.compatible_bound_def]) >>
+  `body_exprs_full_ok_mods mods exps cx args` by
     (first_x_assum irule >> simp[vyperContextTheory.builtin_args_length_ok_def]) >>
-  `!e ee. MEM e args /\ expr_sim_inv cenv cx env ee ==>
-      expr_body_pre cenv cx env e ee` by
-    (rpt strip_tac >> irule expr_body_pre_builtin_arg >>
-     qpat_assum `expr_body_pre _ _ _ (Builtin _ _ _) _` (irule_at Any) >>
+  `!e ee. MEM e args /\ expr_sim_inv_mods mods cenv cx env ee ==>
+      expr_body_pre_mods mods cenv cx env e ee` by
+    (rpt strip_tac >> irule expr_body_pre_mods_builtin_arg >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (Builtin _ _ _) _` (irule_at Any) >>
      simp[]) >>
   rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  irule gas_outcome_full_initial_domain >>
+  irule gas_outcome_full_mods_initial_domain >>
   simp[cj 5 evaluate_storage_trace_frame] >> strip_tac >>
-  drule_all tuple_body_allocation_layout >> strip_tac >> gvs[] >>
+  drule_all tuple_body_allocation_layout_mods >> strip_tac >> gvs[] >>
   `type_memory_bytes cenv (TupleT tys) = type_memory_size_list tvs` by
     simp[type_memory_bytes_def] >>
   `?sba ssm su.
@@ -52,7 +59,8 @@ Proof
     compile_make_tuple compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr args) tys
       sba.buf_operand 0 ssm = (su,shadow_sb)` by
     (qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
-     simp[gas_shadow_expr_def,gas_shadow_builtin_def,compile_tuple_literal] >>
+     simp[gas_shadow_expr_def,gas_shadow_builtin_def,compile_tuple_literal,
+          gasShadowCompileBaseTheory.type_memory_bytes_gas_shadow_env] >>
      Cases_on `compile_alloc_buffer (type_memory_size_list tvs) shadow_sa` >>
      simp[tuple_literal_types_def] >>
      Cases_on `compile_make_tuple compile_expr (gas_shadow_env T cenv)
@@ -77,7 +85,7 @@ Resume make_tuple_vv_sim_full_conditional[loop]:
   `LIST_REL (\ty tv. type_memory_bytes cenv ty = type_memory_size tv) tys tvs` by
     (drule vyperTypeABITheory.OPT_MMAP_LIST_REL >>
      match_mp_tac listTheory.LIST_REL_mono >> rpt strip_tac >>
-     metis_tac[expr_sim_inv_memory_size]) >>
+     fs[] >> drule expr_sim_inv_mods_memory_layout >> simp[]) >>
   `ci_mono shadow_sa ssm /\ ci_mono ssm shadow_sb` by
     metis_tac[ci_mono_compile_alloc_buffer,ci_mono_compile_make_tuple_cfn,
       compile_expr_ci_mono,pairTheory.SND] >>
@@ -85,15 +93,15 @@ Resume make_tuple_vv_sim_full_conditional[loop]:
     (irule (cj 2 fragExecTheory.fn_has_code_split) >>
      conj_tac >- fs[ci_mono_def] >> qexists `shadow_sa` >> fs[ci_mono_def]) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
+    (rpt strip_tac >> irule body_inv_no_phi_mods >>
+     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
+     qexists_tac `func` >> simp[]) >>
   `!fn i z. frag_reachable ctx func si fn i z ==> dalloca_fmp_headroom i z` by
     (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)`
        (qspec_then `DF (storage_trace_horizon es.storage_trace)` assume_tac) >>
-     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)` (fn path =>
-       qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
-         qpat_assum `!fn i z. frag_reachable ctx func s0 fn i z ==> _`
-           (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
-            CONJ path o CONJ no_phi)))) >>
+     rpt strip_tac >> irule gas_origin_ptr_path_dalloca_fmp_headroom >>
+     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK si,Gi,tni)` (irule_at Any) >>
+     qexists_tac `fn` >> simp[] >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`csbase` |-> `sa`, `ebase` |-> `es`, `sbase` |-> `s0`,
     `Gbase` |-> `G0`, `tnbase` |-> `tn0`, `aid` |-> `sa.cs_next_id`,
     `base` |-> `w2n (w:256 word)`, `cap` |-> `type_memory_size_list tvs`]
@@ -111,7 +119,7 @@ Resume make_tuple_vv_sim_full_conditional[loop]:
   drule_at Any (Q.INST [
     `f` |-> `\rr. case rr of INL vs => INL (Value (ArrayV (TupleV vs))) | INR ex => INR ex`]
     (INST_TYPE [beta |-> ``:value list``, alpha |-> ``:eval_result``]
-      gas_outcome_full_source_map)) >>
+      gas_outcome_full_mods_source_map)) >>
   disch_then (qspec_then
     `eval_expr cx (Builtin (TupleT tys) (MakeArray NONE n) args)` mp_tac) >>
   (impl_tac >-
@@ -119,19 +127,19 @@ Resume make_tuple_vv_sim_full_conditional[loop]:
      Cases_on `eval_exprs cx args es'` >>
      drule aggregate_eval_make_tuple >> simp[])) >>
   strip_tac >>
-  irule gas_outcome_full_zero_prefix >>
+  irule gas_outcome_full_mods_zero_prefix >>
   qexistsl_tac [`Gi`,`si`,`tni`] >> simp[] >>
-  irule gas_outcome_full_post_source >>
+  irule gas_outcome_full_mods_post_source >>
   goal_assum (drule_at Any) >>
   conj_tac >- suspend "package" >>
-  BETA_TAC >> rpt strip_tac >>
+  POP_ASSUM_LIST (K all_tac) >> BETA_TAC >> rpt strip_tac >>
   gvs[oneline exprSimDefsTheory.expr_exit_def,exprSimDefsTheory.halt_exit_def,
       AllCaseEqs()]
 QED
 
 Resume make_tuple_vv_sim_full_conditional[package]:
   BETA_TAC >> rpt strip_tac >> gvs[] >>
-  rpt (qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac) >>
+  rpt (qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac) >>
   `eval_expr cx (Builtin (TupleT tys) (MakeArray NONE n) args)
      (es with gas_obs := xs) = (INL (Value (ArrayV (TupleV vs))),ee)` by
     (qpat_x_assum `!tail. _ = _` (qspec_then `[]` mp_tac) >>
@@ -145,6 +153,7 @@ Resume make_tuple_vv_sim_full_conditional[package]:
      local_region cenv es.scopes s0 name b len` by
     (rpt gen_tac >> irule copy_buffer_local_region_frame >>
      qexists `sa` >> simp[]) >>
+  `cenv.ce_modules = mods` by (drule contract_inv_cenv_modules >> simp[]) >>
   `make_array_completed H (DF H) lo d ctx func cenv cx env
     (Builtin (TupleT tys) (MakeArray NONE n) args) es sa sm sb s0 si
     G0 tn0 ee (ArrayV (TupleV vs)) (TupleTV tvs) (w2n (w:256 word))

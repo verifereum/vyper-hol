@@ -4,6 +4,7 @@ Ancestors
   bodyFullPreds bodySimFull
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   exprSimAbiEncodeRuntimeInputs abiEncodeArgsCase abiEncodeEndpointMetadata abiEncodeSnapshotOperandProps
+  createCtorEncoderOperandMods exprBodyPreProps targetPlaceSim
   stmtSimProps[qualified,ignore_grammar]
   abiBuiltinEncodeCode abiBuiltinEncodeMethod abiBuiltinEncodeAllocate bodyFullAbiEncodeSetupTail
   bodyFullAbiEncodeAllocOrigin bodyFullAbiEncodeFinish bodyFullAbiEncodeResultResources
@@ -34,38 +35,45 @@ Ancestors
   vyperEvalScopesProgress abiDecoderMembers vyperABIRoundtrip vyperTypeArgFits
   typedMemoryCopy venomMemDefs ptrDiscipline fragGasOriginPtr
   compileEnv context words arithmetic pair list pred_set finite_map
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  abiEncodeLinkedOperandPre gasOutcomeFullBindMods
+  gasExemptCertMods bodyInvCodeProps
 Libs pairLib horizonTypeLib
 
 Theorem abi_encode_snapshot_not_label[local]:
-  expr_body_pre ce cx env e es /\
+  expr_body_pre_mods mods ce cx env e es /\
   compile_expr ce (expr_type e) e si = (vv,sm) /\
   compile_snapshot_vv ce copy (ext_call_arg_value (lowered_value_type ce e) vv) sm =
     (sv,ss) ==> !l. vv_operand sv <> Label l
 Proof
   strip_tac >> irule abi_snapshot_operand_not_label >>
-  metis_tac[assign_place_operand_not_label]
+  goal_assum (drule_at Any) >> irule ctor_encoder_compile_not_label >>
+  goal_assum (drule_at Any) >> qexists_tac `env` >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then assume_tac expr_body_pre_mods_inv >> simp[] >>
+  rpt strip_tac >> drule_all expr_sim_inv_local_mods >> simp[]
 QED
 
 Theorem abi_encode_vv_full_from_packaging:
-  body_inv tops ctx ce cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
+  (contract_inv mods exps ctx ce cx /\
+     module_body_inv mods ce.ce_module tops ce cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
   (LENGTH args = 1 /\ ~ensure ==> ~is_word_type (lowered_value_type ce (HD args))) /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args) es /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args) es /\
   (!s x t. type_check
       (type_builtin_args_length_ok (AbiEncode ensure mid) (LENGTH args))
-      "TypeBuiltin args" s = (INL x,t) ==> body_exprs_full_ok cx args) ==>
+      "TypeBuiltin args" s = (INL x,t) ==> body_exprs_full_ok_mods mods exps cx args) ==>
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     ce cx cty (TypeBuiltin ann (AbiEncode ensure mid) target args) es
 Proof
   strip_tac >>
+  drule_then assume_tac contract_inv_cenv_modules >>
   `1 <= LENGTH args` by
     (Cases_on `args` >> simp[] >>
-     `well_typed_expr env (TypeBuiltin ann (AbiEncode ensure mid) target [])`
-       by fs[expr_body_pre_def] >>
-     pop_assum mp_tac >> simp[Once well_typed_expr_def,
-       well_typed_type_builtin_args_def]) >>
-  `body_exprs_full_ok cx args` by
+     drule_then mp_tac expr_body_pre_mods_well_typed >>
+     simp[Once well_typed_expr_def, well_typed_type_builtin_args_def]) >>
+  `body_exprs_full_ok_mods mods exps cx args` by
     (qpat_x_assum `!s x t. _` (qspecl_then [`es`, `()`, `es`] mp_tac) >>
      simp[type_check_def, type_builtin_args_length_ok_def, assert_def, return_def]) >>
   rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
@@ -87,9 +95,11 @@ Proof
      rewrite_tac[gas_shadow_compiles_def] >>
      disch_then (qspecl_then [`sa`,`shadow_sa`] mp_tac) >> simp[]) >>
   qpat_x_assum `shadow_svs = svs` SUBST_ALL_TAC >>
-  `expr_sim_inv ce cx env es` by fs[expr_body_pre_def] >>
-  `!e q. MEM e args /\ expr_sim_inv ce cx env q ==> expr_body_pre ce cx env e q`
-    by metis_tac[abi_args_body_pre_arg] >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  `!e q. MEM e args /\ expr_sim_inv_mods mods ce cx env q ==>
+      expr_body_pre_mods mods ce cx env e q` by
+    (rpt strip_tac >> irule abi_args_body_pre_arg_mods >>
+     simp[] >> qexistsl_tac [`ann`,`args`,`ensure`,`es`,`mid`,`target`] >> simp[]) >>
   qpat_assum `compile_abi_encode_args _ _ args sa = _`
     (assume_tac o REWRITE_RULE [compile_abi_encode_args_def]) >>
   qpat_assum `compile_abi_encode_args _ _ (MAP _ args) shadow_sa = _`
@@ -97,23 +107,25 @@ Proof
   mp_tac (Q.INST [`cenv` |-> `ce`, `kw_es` |-> `[]:expr list`, `xs` |-> `args`,
     `sb` |-> `st`, `shadow_sb` |-> `shadow_st`]
     (Q.SPEC `T` extcall_request_positional_packing_outcome_named)) >>
-  simp[NoAsms] >> impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  simp[NoAsms] >> impl_tac >- asm_rewrite_tac[] >>
+  qpat_assum `ce.ce_modules = mods` (fn eq =>
+    disch_then (assume_tac o REWRITE_RULE [eq])) >>
   dep_rewrite.DEP_REWRITE_TAC [eval_expr_abi_encode_action] >> simp[] >>
-  irule gas_outcome_full_bind_all >>
+  irule gas_outcome_full_mods_bind_all >>
   conj_tac >- simp[storage_trace_frame_def] >>
   rpt conj_tac
   >~ [`storage_trace_frame (eval_exprs _ _)`]
   >- simp[cj 6 evaluate_storage_trace_frame]
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_values >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_values >>
       goal_assum (drule_at Any) >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_values >>
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_values >>
       first_assum ACCEPT_TAC) >>
   qexists_tac `extcall_positional_post T DF lo d ctx func ce cx env
     [] args svs sa st es s0 G0 tn0` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >> first_assum (irule_at Any) >>
+  >- (irule gas_outcome_full_mods_post_source >> first_assum (irule_at Any) >>
       rpt strip_tac >> Cases_on `res` >> gvs[] >>
       conj_tac
       >- (qpat_x_assum `expr_exit _ _` mp_tac >>
@@ -134,9 +146,14 @@ Resume abi_encode_vv_full_from_packaging[payload]:
       (INL vs,mid')` by
     (qpat_assum `!tail. eval_exprs cx args _ = _` (qspec_then `mid'.gas_obs` mp_tac) >>
      simp[vyperStateTheory.evaluation_state_component_equality]) >>
-  `expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args)
+  `expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args)
        (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ mid'.gas_obs)` by
-    (simp_tac bool_ss [expr_body_pre_gas_obs] >> first_assum ACCEPT_TAC) >>
+    (simp_tac bool_ss [abi_encode_pre_gas_obs_mods] >> first_assum ACCEPT_TAC) >>
+  `expr_sim_inv_mods mods ce cx env mid'` by
+    (irule abi_encode_eval_args_inv_mods >>
+     qexistsl_tac [`ann`,`args`,`ensure`,
+       `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ mid'.gas_obs`,
+       `mid`,`target`,`vs`] >> simp[]) >>
   qabbrev_tac `meth = OPTION_MAP bytes_method_id_word mid` >>
   qabbrev_tac `k = case meth of NONE => 0 | SOME _ => 4` >>
   qabbrev_tac `single = (LENGTH args = 1 /\ ~ensure)` >>
@@ -145,8 +162,8 @@ Resume abi_encode_vv_full_from_packaging[payload]:
     (if single then lowered_value_type ce (HD args) else TupleT tys)` >>
   qabbrev_tac `N = 32 + 32 * word_size (maxlen+k)` >>
   `N < dimword(:256)` by
-    (qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann _ _ _) es`
-       (mp_tac o MATCH_MP abi_encode_endpoint_output_size) >>
+    (qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+       (mp_tac o MATCH_MP abi_encode_endpoint_output_size_mods) >>
      simp[Abbr `N`, Abbr `k`, Abbr `meth`, Abbr `maxlen`, Abbr `single`, Abbr `tys`] >>
      Cases_on `mid` >> simp[wordsTheory.dimword_def] >> decide_tac) >>
   qpat_assum `lower_abi_encode meth maxlen _ st = (out,sb)`
@@ -299,9 +316,8 @@ Resume abi_encode_vv_full_from_packaging[setup_frame]:
    (!i. p+32 <= i /\ i < p+32+k ==> i NOTIN tnpre.t_mem)` by suspend "selector_memory" >>
   `env.type_defs = get_tenv cx /\
     sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx)` by
-    (qpat_assum `expr_sim_inv ce cx env es` mp_tac >>
-     simp[NoAsms, expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-       vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+    (qpat_assum `expr_sim_inv_mods mods ce cx env es`
+       (strip_assume_tac o MATCH_MP abi_encode_operand_context_mods) >> simp[]) >>
   `LENGTH args = LENGTH vs /\ LENGTH args = LENGTH svs` by
     (qpat_assum `LENGTH svs = LENGTH args` (fn th => REWRITE_TAC [SYM th]) >>
      qpat_assum `eval_exprs cx args _ = (INL vs,mid')`
@@ -314,13 +330,13 @@ Resume abi_encode_vv_full_from_packaging[setup_frame]:
        simp[NoAsms, Abbr `declared`, Abbr `tys`, Abbr `rows`, LENGTH_ZIP, th])) >>
   `arg_types_fit tys declared` by
     (simp_tac bool_ss [Abbr `declared`, Abbr `tys`] >>
-     qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann _ _ _) es`
-       (ACCEPT_TAC o MATCH_MP abi_encode_body_arg_types_fit)) >>
+     qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+       (ACCEPT_TAC o MATCH_MP abi_encode_body_arg_types_fit_mods)) >>
   `well_typed_type_builtin_args (AbiEncode ensure mid) target declared /\
      type_builtin_result_ok (get_tenv cx) (AbiEncode ensure mid) ann target declared` by
-    (qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann _ _ _) es` mp_tac >>
+    (qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es` mp_tac >>
      qpat_assum `env.type_defs = get_tenv cx` (fn th =>
-       simp[NoAsms, expr_body_pre_def, Once well_typed_expr_def, th, Abbr `declared`])) >>
+       simp[NoAsms, expr_body_pre_mods_def, Once well_typed_expr_def, th, Abbr `declared`])) >>
   `target = TupleT declared` by
     (qpat_assum `well_typed_type_builtin_args (AbiEncode ensure mid) target declared`
        mp_tac >> simp[NoAsms, well_typed_type_builtin_args_def]) >>
@@ -470,8 +486,8 @@ Resume abi_encode_vv_full_from_packaging[selector_source]:
   conj_tac
   >- (Cases_on `meth` >> simp[Abbr `prefix`,Abbr `k`,abi_builtin_encode_prefix_def,
         abi_builtin_encode_method_bytes_length]) >>
-  qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann _ _ _) es`
-    (mp_tac o cj 2 o REWRITE_RULE [expr_body_pre_def]) >>
+  qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann _ _ _) es`
+    (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
   simp_tac bool_ss [Once well_typed_expr_def] >> strip_tac >>
   drule abi_builtin_encode_checked_prefix >>
   simp_tac bool_ss [Abbr `prefix`, Abbr `meth`]
@@ -524,8 +540,8 @@ Resume abi_encode_vv_full_from_packaging[wrapped_payload]:
   `LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) declared dtvs /\
    LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys ptvs /\
    values_have_types dtvs vs` by
-    (drule_all abi_encode_body_args_indexed_types >> strip_tac >>
-     drule_all abi_encode_body_args_indexed_physical_types >> strip_tac >>
+    (drule_all abi_encode_args_eval_declared_mods >> strip_tac >>
+     drule_all abi_encode_args_eval_physical_mods >> strip_tac >>
      simp[NoAsms, LIST_REL_EL_EQN, values_have_types_LIST_REL,
        Abbr `dtvs`, Abbr `ptvs`, Abbr `declared`, Abbr `tys`, EL_MAP] >>
      rpt strip_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -701,15 +717,15 @@ Resume abi_encode_vv_full_from_packaging[wrapped_rows]:
 QED
 
 Resume abi_encode_vv_full_from_packaging[wrapped_row_execute]:
-  `expr_body_pre ce cx env e es` by
-    metis_tac[EL_MEM, Abbr `e`, abi_encode_body_arg_pre] >>
+  `expr_body_pre_mods mods ce cx env e es` by
+    metis_tac[EL_MEM, Abbr `e`, abi_encode_body_arg_pre_mods] >>
   `!l. vv_operand sv <> Label l` by
     (match_mp_tac (Q.INST [`si` |-> `si`, `sm` |-> `sm`,
        `ss` |-> `ss`, `vv` |-> `row_vv`, `copy` |-> `copy`]
        abi_encode_snapshot_not_label) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `~is_word_type (lowered_value_type ce e) ==> ~is_word_type (expr_type e)` by
-    metis_tac[expr_body_pre_lowered_fits, arg_type_fits_word_type] >>
+    metis_tac[abi_encode_operand_fits_mods, arg_type_fits_word_type] >>
   `?tv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\
     type_memory_bytes ce (lowered_value_type ce e) = type_memory_size tv /\
     type_memory_size tv < 2**64 /\ value_has_type tv v` by suspend "physical_row" >>
@@ -750,9 +766,9 @@ Resume abi_encode_vv_full_from_packaging[wrapped_layout]:
     (qpat_assum `arg_types_fit tys declared`
        (strip_assume_tac o REWRITE_RULE [arg_types_fit_LIST_REL, LIST_REL_EL_EQN]) >>
      first_x_assum (irule o SPEC_ALL) >> first_assum ACCEPT_TAC) >>
-  drule_all abi_encode_body_args_indexed_types >>
+  drule_all abi_encode_args_eval_declared_mods >>
   disch_then (qspec_then `i` (drule_then (qx_choose_then `ftv` strip_assume_tac)) o CONJUNCT2) >>
-  drule_all abi_encode_body_args_indexed_physical_types >>
+  drule_all abi_encode_args_eval_physical_mods >>
   disch_then (qspec_then `i` (drule_then (qx_choose_then `tv` strip_assume_tac)) o CONJUNCT2) >>
   qexistsl_tac [`tv`,`ftv`] >>
   conj_tac >- (simp_tac bool_ss [Abbr `tys`] >>
@@ -789,14 +805,13 @@ QED
 
 Resume abi_encode_vv_full_from_packaging[physical_row]:
   Cases_on `is_word_type (expr_type e)`
-  >- (drule_all abi_encode_body_args_indexed_physical_types >>
+  >- (drule_all abi_encode_args_eval_physical_mods >>
       disch_then (qspec_then `i` (drule_then (qx_choose_then `tv` strip_assume_tac)) o CONJUNCT2) >>
       `evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\ value_has_type tv v` by
         (simp_tac bool_ss [Abbr `e`, Abbr `v`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
       `type_memory_bytes ce (lowered_value_type ce e) = type_memory_size tv` by
-        (match_mp_tac (Q.SPECL [`ce`, `lowered_value_type ce e`, `cx`, `env`, `es`, `tv`]
-           expr_sim_inv_memory_size) >>
-         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        (qpat_assum `expr_sim_inv_mods mods ce cx env es`
+           (strip_assume_tac o MATCH_MP abi_encode_operand_context_mods) >> simp[]) >>
       `is_word_type (lowered_value_type ce e)` by metis_tac[] >>
       qexists_tac `tv` >> asm_rewrite_tac[] >>
       `type_memory_bytes ce (lowered_value_type ce e) = 32` by
@@ -807,7 +822,7 @@ Resume abi_encode_vv_full_from_packaging[physical_row]:
   `~is_word_type (expr_type (EL i args))` by
     (qpat_assum `Abbrev (e = _)` (rewrite_tac o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      first_assum ACCEPT_TAC) >>
-  drule_all abi_encode_body_arg_physical_copy_bound >>
+  drule_all abi_encode_arg_physical_copy_bound_mods >>
   disch_then (qx_choose_then `tv` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qexists_tac `tv` >> simp_tac bool_ss [Abbr `e`, Abbr `v`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
@@ -828,12 +843,12 @@ Resume abi_encode_vv_full_from_packaging[standalone_payload]:
      qpat_assum `LENGTH vs = 1` (strip_assume_tac o REWRITE_RULE [LENGTH_EQ_1]) >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any)) >>
   qabbrev_tac `ty = lowered_value_type ce e` >>
-  `expr_body_pre ce cx env e es` by metis_tac[abi_encode_body_arg_pre, MEM] >>
+  `expr_body_pre_mods mods ce cx env e es` by metis_tac[abi_encode_body_arg_pre_mods, MEM] >>
   `~is_word_type ty /\ ~is_word_type (expr_type e)` by
     (`~is_word_type (lowered_value_type ce e)` by
        (qpat_assum `T ==> ~is_word_type _` mp_tac >> simp[]) >>
-     qpat_assum `expr_body_pre ce cx env e es`
-       (mp_tac o MATCH_MP arg_type_fits_word_type o MATCH_MP expr_body_pre_lowered_fits) >>
+     qpat_assum `expr_body_pre_mods mods ce cx env e es`
+       (mp_tac o MATCH_MP arg_type_fits_word_type o MATCH_MP abi_encode_operand_fits_mods) >>
      simp[Abbr `ty`]) >>
   `maxlen = abi_size_bound ce.ce_struct_fields ty` by simp[Abbr `maxlen`, Abbr `ty`] >>
   `declared = [expr_type e] /\ tys = [ty] /\ target = TupleT [expr_type e]` by
@@ -863,33 +878,29 @@ Resume abi_encode_vv_full_from_packaging[standalone_payload]:
   `?tv. evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
     type_memory_bytes ce ty = type_memory_size tv /\ type_memory_size tv < 2**64` by
     (`0 < LENGTH args /\ ~is_word_type (expr_type (EL 0 args))` by simp[] >>
-     drule_all (Q.INST [`k` |-> `0`] abi_encode_body_arg_physical_copy_bound) >>
+     drule_all (Q.INST [`k` |-> `0`] abi_encode_arg_physical_copy_bound_mods) >>
      qpat_assum `args = [e]` (fn ae =>
      qpat_assum `vs = [v]` (fn ve => simp_tac (srw_ss()) [ae,ve,Abbr `ty`]))) >>
   `?av. vyper_to_abi (get_tenv cx) ty v = SOME av` by metis_tac[cj 1 vyper_to_abi_total] >>
   `vyper_to_abi_type (get_tenv cx) ty = vyper_to_abi_type (get_tenv cx) (expr_type e) /\
     vyper_to_abi (get_tenv cx) (expr_type e) v = SOME av` by
     (mp_tac (Q.INST [`es` |-> `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ mid'.gas_obs`,
-                     `es'` |-> `mid'`] abi_encode_body_args_physical_conversion) >>
+                     `ty` |-> `target`, `es'` |-> `mid'`] abi_encode_args_physical_conversion_mods) >>
      (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then (qspec_then `0` mp_tac) >>
      simp[Abbr `ty`] >> metis_tac[]) >>
   qabbrev_tac `bytes = enc (vyper_to_abi_type (get_tenv cx) ty) av` >>
-  `?limit. ann = BaseT (BytesT (Dynamic limit)) /\ LENGTH (prefix ++ bytes) <= limit` by
-    (`expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode F mid) target [e]) es` by
-       (qpat_assum `args = [e]` (fn ae =>
-        qpat_assum `~ensure` (fn ne =>
-        qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann _ _ _) es`
-          (ACCEPT_TAC o REWRITE_RULE [ae,ne])))) >>
-     mp_tac (Q.INST [`ty` |-> `target`,`tv` |-> `tv`,`av` |-> `av`]
-       abi_encode_nonword_result_bound) >>
-     `LENGTH (abi_encode_method_id_bytes mid) = k` by
-       (qpat_assum `prefix = abi_encode_method_id_bytes mid` (once_rewrite_tac o single o SYM) >>
-        first_assum ACCEPT_TAC) >>
-     simp[Abbr `ty`, Abbr `bytes`, expr_type_def]) >>
+  `?dtv. evaluate_type (get_tenv cx) (expr_type e) = SOME dtv` by
+    (drule_all abi_encode_args_eval_declared_mods >>
+     disch_then (qspec_then `0` mp_tac o CONJUNCT2) >> simp[] >> metis_tac[]) >>
+  `arg_type_fits ty (expr_type e)` by
+    (simp_tac bool_ss [Abbr `ty`] >>
+     qpat_assum `expr_body_pre_mods mods ce cx env e es`
+       (ACCEPT_TAC o MATCH_MP abi_encode_operand_fits_mods)) >>
   `LENGTH bytes <= maxlen` by
-    (mp_tac (Q.INST [`tv` |-> `tv`,`av` |-> `av`] abi_encode_nonword_length_bound) >>
-     simp[Abbr `ty`, Abbr `bytes`]) >>
+    (drule_all abi_args_physical_encoding_bound >> simp[Abbr `bytes`]) >>
+  `?limit. ann = BaseT (BytesT (Dynamic limit)) /\ LENGTH (prefix ++ bytes) <= limit` by
+    suspend "standalone_limit" >>
   `evaluate_type_builtin cx (AbiEncode ensure mid) target declared vs =
     INL (BytesV (prefix ++ bytes))` by
     (simp[Abbr `bytes`] >> irule abi_builtin_encode_source_single >> first_assum ACCEPT_TAC) >>
@@ -1006,6 +1017,23 @@ Resume abi_encode_vv_full_from_packaging[standalone_payload]:
   suspend "standalone_result"
 QED
 
+Resume abi_encode_vv_full_from_packaging[standalone_limit]:
+  `abi_size_bound ce.ce_struct_fields (expr_type e) =
+   vyper_abi_size_bound (get_tenv cx) (expr_type e)` by
+    (drule_all abi_encode_evaluated_metadata >> simp[]) >>
+  `maxlen <= abi_size_bound ce.ce_struct_fields (expr_type e)` by
+    (qpat_assum `maxlen = abi_size_bound _ ty` (rewrite_tac o single) >>
+     irule (cj 1 abi_args_fits_size_bound) >> first_assum ACCEPT_TAC) >>
+  `abi_encode_method_id_size mid = LENGTH prefix` by
+    (simp[NoAsms, abi_encode_method_id_size_def] >> AP_TERM_TAC >>
+     sym_tac >> first_assum ACCEPT_TAC) >>
+  `?limit. ann = BaseT (BytesT (Dynamic limit)) /\
+    vyper_abi_size_bound (get_tenv cx) (expr_type e) + k <= limit` by
+    (qpat_x_assum `type_builtin_result_ok _ _ _ _ _` mp_tac >>
+     simp[type_builtin_result_ok_def, abi_encode_size_ok_def]) >>
+  qexists_tac `limit` >> asm_rewrite_tac[LENGTH_APPEND] >> decide_tac
+QED
+
 Resume abi_encode_vv_full_from_packaging[standalone_separation]:
   rpt strip_tac >>
   `stmt_state_rel H0 ctx func ce cx mid' pre` by
@@ -1053,9 +1081,9 @@ Resume abi_encode_vv_full_from_packaging[standalone_open_input]:
     (rpt strip_tac >>
      rename1 `type_memory_bytes ce input_ty = type_memory_size runtime_ty` >>
      qpat_assum `evaluate_type (get_tenv cx) input_ty = SOME runtime_ty` (fn eval_ty =>
-       qpat_assum `expr_body_pre ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args) es`
+       qpat_assum `expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args) es`
          (fn pre => ACCEPT_TAC (CONJUNCT1
-           (MATCH_MP abi_encode_body_evaluated_metadata (CONJ pre eval_ty)))))) >>
+           (MATCH_MP abi_encode_body_evaluated_metadata_mods (CONJ pre eval_ty)))))) >>
   irule abi_encode_uniform_translated_footprint_window >>
   simp[] >> qexists_tac `get_tenv cx` >> simp[]
 QED
@@ -1282,7 +1310,7 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
      asm_rewrite_tac[] >>
      irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gq`,`q`,`tq`] >> asm_rewrite_tac[]) >>
   disj1_tac >> qexists_tac `vs` >> conj_tac >- first_assum ACCEPT_TAC >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`,`mid'`,`INL (Value (BytesV (prefix ++ bytes)))`,`actual`,`tf`] >>
   conj_tac >- simp[] >>
   simp[NoAsms] >>

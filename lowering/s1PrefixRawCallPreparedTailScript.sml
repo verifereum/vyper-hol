@@ -23,20 +23,22 @@ Theorem raw_call_output_range:
   op_prov G out = SOME (ob,bytes_alloc) /\ op_taint tn out = {} /\
   (!name lb sz. local_region cenv ee.scopes t name lb sz ==>
     regions_disjoint ob bytes_alloc lb sz) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     regions_disjoint off (type_memory_size tv) ob bytes_alloc) ==>
   ro < dimword (:256) /\ (cap <> 0 ==> lo <= ro) /\
   (cap <> 0 ==> ro + cap <= t.vs_alloca_next) /\
   (cap <> 0 ==> ?p. out = Var p /\ ptr_covers G tn p t cap) /\
   (!name lb sz. local_region cenv ee.scopes t name lb sz ==>
     regions_disjoint ro cap lb sz) /\
-  (cenv.ce_is_ctor ==> !name tv v off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+  (cenv.ce_is_ctor ==> !src name tv v off.
+    (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+    FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
     off + type_memory_size tv <= ro \/ ro + cap <= off)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -62,9 +64,11 @@ Proof
       simp[op_prov_def,eval_operand_def,ptr_covers_def,w2n_n2w])
   >- (rpt strip_tac >> first_x_assum drule >>
       simp[regions_disjoint_def] >> decide_tac) >>
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  qpat_assum `_ ==> !name tv v off. _ ==> regions_disjoint _ _ _ _` drule >>
-  disch_then drule_all >> simp[regions_disjoint_def] >> decide_tac
+  disch_tac >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  qpat_assum `_ ==> !src name tv v off. _ ==> regions_disjoint _ _ _ _` drule >>
+  disch_then (qspecl_then [`src`,`name`,`tv`,`v`,`off`] mp_tac) >>
+  impl_tac >- metis_tac[] >> simp[regions_disjoint_def] >> decide_tac
 QED
 
 Theorem raw_call_prepared_tail_prefix:
@@ -118,13 +122,6 @@ Theorem raw_call_prepared_tail_prefix:
     (!name lb sz. local_region cenv esK.scopes t7 name lb sz ==>
       regions_disjoint ob (if flags.rcf_max_outsize = 0 then 0
                            else ((flags.rcf_max_outsize+31) DIV 32)*32+32) lb sz) /\
-    (cenv.ce_is_ctor ==> !name tv v off.
-      FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
-      FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
-        | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
-      regions_disjoint off (type_memory_size tv) ob
-        (if flags.rcf_max_outsize = 0 then 0
-         else ((flags.rcf_max_outsize+31) DIV 32)*32+32)) /\
     ~t7.vs_halted /\ t7.vs_current_bb = s7.cs_current_bb /\
     t7.vs_inst_idx = LENGTH s7.cs_current_insts /\ allocas_from lo t7 /\
     ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7) ==>
@@ -173,6 +170,9 @@ Proof
       disch_then (SUBST1_TAC o SYM o CONJUNCT2) >>
       simp[DROP_LENGTH_NIL]) >>
   `cx.txn.is_static ==> amount = 0` by metis_tac[] >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env esK` by
+    (qpat_assum `expr_sim_inv cenv cx env esK`
+      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def])) >>
   drule raw_call_source_inv_facts >> strip_tac >>
   irule raw_call_eval_prefix_from_take >> asm_simp_tac bool_ss [] >>
   reverse conj_tac >- metis_tac[] >>
@@ -181,7 +181,7 @@ Proof
 QED
 
 Resume raw_call_prepared_tail_prefix[successful_take]:
-  `ci_mono sa s7` by
+  `ci_mono sa s6 /\ ci_mono s6 s7 /\ ci_mono sa s7` by
     (`ci_mono sa s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\
       ci_mono s3 s4 /\ ci_mono s4 s5 /\ ci_mono s5 s6 /\ ci_mono s6 s7` by
        (rpt conj_tac
@@ -200,7 +200,7 @@ Resume raw_call_prepared_tail_prefix[successful_take]:
     (qpat_assum `go = ext_call_kwarg EKGas flags.rcf_kws xs`
        (fn th => rewrite_tac [GSYM th]) >>
      qpat_assum `(case go of NONE => _ | SOME g => _) = _` mp_tac >>
-     Cases_on `go` >> simp[NoAsms] >> metis_tac[]) >>
+     Cases_on `go` >> simp[NoAsms]) >>
   `expr_sim_inv cenv cx env esA` by
     (`expr_body_pre cenv cx env a (es with gas_obs := gsA)` by
        (irule expr_body_pre_raw_call_arg >>
@@ -212,14 +212,23 @@ Resume raw_call_prepared_tail_prefix[successful_take]:
        (irule expr_body_pre_raw_call_arg >>
         first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >> simp[]) >>
      metis_tac[bodySimStmtFactsTheory.expr_body_pre_eval]) >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env
+      (Call ann (RawCallTarget flags) (a::d::kws) NONE) es` by
+    (qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _`
+      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_split_def])) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env esD` by
+    (qpat_assum `expr_sim_inv cenv cx env esD`
+      (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def])) >>
   `!g. OPTION_BIND (ext_call_kwarg EKGas flags.rcf_kws kvs) dest_NumV = SOME g ==>
        g = w2n gw` by
     (gen_tac >> disch_tac >>
      irule (INST_TYPE [alpha |-> ``:256``] raw_call_request_gas_at_entry) >>
      first_assum (irule_at (Pat `eval_exprs _ _ _ = _`)) >>
-     first_assum (irule_at (Pat `typed_args_post _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     first_assum (irule_at (Pat `eval_operand gas t7 = SOME gw`)) >>
-     first_assum (irule_at (Pat `expr_body_pre _ _ _ (Call _ _ _ _) _`)) >>
+     qpat_assum `typed_args_post _ ctx func cenv cx esD s4 t4 esK kws xs kvs tk`
+       (irule_at Any) >>
+     qpat_assum `eval_operand gas t7 = SOME gw`
+       (irule_at (Pat `eval_operand _ _ = _`)) >>
+     first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "prepared_operands"
 QED
@@ -281,21 +290,41 @@ Resume raw_call_prepared_tail_prefix[prepared_operands]:
      first_x_assum irule >> simp[mem_agree_outside_def]) >>
   qabbrev_tac `ro = if cap = 0 then ob else ob + 32` >>
   qabbrev_tac `bytes_alloc = if cap = 0 then 0 else ((cap+31) DIV 32)*32+32` >>
+  `fn_has_code s6 s7 func` by
+    (qpat_assum `compile_raw_call_finish _ _ _ _ _ _ _ _ _ _ s7 = (result,sb)` mp_tac >>
+     qpat_assum `ci_mono sa s6` mp_tac >>
+     qpat_assum `ci_mono s6 s7` mp_tac >>
+     qpat_assum `fn_has_code sa sb func` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     metis_tac[fn_has_code_mid,ci_mono_def,ci_mono_compile_raw_call_finish,pairTheory.SND]) >>
+  `cenv.ce_is_ctor ==> !src name tv v off.
+     (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+     FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
+     FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
+       | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
+     regions_disjoint off (type_memory_size tv) ob bytes_alloc` by
+    (mp_tac (Q.INST [`sa` |-> `s6`, `sb` |-> `s7`, `cap` |-> `cap`,
+        `es` |-> `esK`, `t` |-> `t7`, `sz` |-> `bytes_alloc`,
+        `H` |-> `storage_trace_horizon esK.storage_trace`]
+       (INST_TYPE [alpha |-> ``:256``] raw_call_outbuf_immutable_separation)) >>
+     impl_tac >- simp[] >>
+     disch_then ACCEPT_TAC) >>
   `ro < dimword (:256) /\ (cap <> 0 ==> lo <= ro) /\
    (cap <> 0 ==> ro + cap <= t7.vs_alloca_next) /\
    (cap <> 0 ==> ?p. op = Var p /\ ptr_covers G7 tn7 p t7 cap) /\
    (!name lb sz. local_region cenv esK.scopes t7 name lb sz ==>
      regions_disjoint ro cap lb sz) /\
-   (cenv.ce_is_ctor ==> !name tv v off.
-      FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) = SOME (ImmutableLoc off) /\
+   (cenv.ce_is_ctor ==> !src name tv v off.
+      (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+      FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
       FLOOKUP (case ALOOKUP esK.immutables cx.txn.target of NONE => FEMPTY
-        | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+        | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
       off + type_memory_size tv <= ro \/ ro + cap <= off)` by
     (irule raw_call_output_range >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC]
      >- (qexistsl [`s6.cs_next_id`,`bytes_alloc`,`ob`] >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-         simp_tac bool_ss [Abbr `ro`, Abbr `bytes_alloc`]) >>
+         rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+           simp_tac bool_ss [Abbr `ro`, Abbr `bytes_alloc`]]) >>
      qexistsl [`storage_trace_horizon esK.storage_trace`,`ctx`,`func`] >>
      first_assum ACCEPT_TAC) >>
   `mem_safe_step 0 ctx inst t7` by
@@ -305,7 +334,7 @@ Resume raw_call_prepared_tail_prefix[prepared_operands]:
      first_assum (irule_at (Pat `eval_operand len _ = _`)) >>
      first_assum (irule_at (Pat `eval_operand op _ = _`)) >>
      simp_tac bool_ss [IS_SOME_EXISTS] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
      goal_assum (drule_at Any)) >>
   suspend "request_site"
 QED
@@ -340,7 +369,7 @@ Resume raw_call_prepared_tail_prefix[request_site]:
   qpat_assum `read_memory (w2n _) (w2n _) t7 = bs` (fn th => once_rewrite_tac[GSYM th]) >>
   qpat_assum `(call_ty = DelegateCall) = flags.rcf_is_delegate` (fn th => rewrite_tac[GSYM th]) >>
   irule raw_call_actual_call_mem_safe_prefix >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
   >- asm_simp_tac bool_ss []
   >- (qexistsl [`mid`,`outcome`,`rq`] >> asm_simp_tac bool_ss []) >>
   qexistsl [`w2w target : bytes32`,`cap`,`cenv`,`dframe`,`len`,`dp`,
@@ -348,18 +377,16 @@ Resume raw_call_prepared_tail_prefix[request_site]:
             `addr`,`vop`,`n2w amount : bytes32`] >>
   qpat_assum `w2n (n2w ro : bytes32) = ro` (fn th => rewrite_tac[th]) >>
   qpat_assum `w2n (n2w (LENGTH bs) : bytes32) = LENGTH bs` (fn th => rewrite_tac[th]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (rename1 `inst = mk_inst _ _ _ _` >>
-       simp_tac bool_ss [Abbr `inst`,Abbr `opc`,Abbr `ops`] >> NO_TAC) >>
-  TRY (rename1 `emit_op _ _ s7 = (ok,sc)` >>
-       qpat_assum `emit_op opc ops s7 = (ok,sc)` mp_tac >>
-       simp_tac bool_ss [Abbr `opc`,Abbr `ops`] >> NO_TAC)
+  rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
   >- (qx_gen_tac `H` >> disch_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> _`
         (qspec_then `H` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
       disch_then (map_every assume_tac o CONJUNCTS) >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
+      conj_tac >> first_assum ACCEPT_TAC)
+  >- simp_tac bool_ss [Abbr `inst`, Abbr `opc`, Abbr `ops`]
+  >- (qpat_assum `emit_op opc ops s7 = (ok,sc)` mp_tac >>
+      simp_tac bool_ss [Abbr `opc`, Abbr `ops`]) >>
   qpat_assum `cap <> 0 ==> lo <= ro` mp_tac >> tautLib.TAUT_TAC
 QED
 

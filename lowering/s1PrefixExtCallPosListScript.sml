@@ -5,6 +5,8 @@ Ancestors
   s1PrefixFrame s1PrefixProps bodyFullExprsListFacts
   exprLowering exprLoweringProps compileEnv gasShadowCompile gasShadowCompileContext
   gasShadowState gasShadowCompileHelpers fragExec vyperInterpreter vyperState vyperStorageTrace list
+  s1PrefixInvalidTraceDomain bodyInvCodeProps exprBodyPreProps bodyFullPostsMods
+  bodyFullPredsMods bodyFullShadowBodyInv bodySim bodyInvSplit
 
 Theorem extcall_request_positional_packing_prefix:
   body_exprs_full_ok cx xs /\ body_exprs_prefix_ok cx xs /\ body_inv tops ctx cenv cx /\
@@ -39,27 +41,14 @@ Theorem extcall_request_positional_packing_prefix:
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (eval_exprs cx xs) (es,s0,G0,tn0)
 Proof
-  (* Generalize the entry cut; the completed head changes it for the tail. *)
+  (* Generalize the entry cut; packing the head changes it for the tail. *)
   map_every qid_spec_tac [`tn0`, `G0`, `s0`, `es`, `shadow_sa`, `sa`, `svs`] >>
   Induct_on `xs` >> rpt gen_tac >> strip_tac
   >- (irule gas_prefix_full_no_outcome >> simp[evaluate_def, return_def,
                                              storage_trace_frame_return]) >>
   qmatch_asmsub_rename_tac `body_exprs_full_ok cx (e::xs)` >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
-  >- (simp[gas_prefix_full_def] >> qexists_tac `[]` >> conj_tac
-      >- (qexistsl_tac [`storage_trace_horizon es.storage_trace`, `func`,
-             `PG`, `G0`, `tn0`, `s0`] >> simp[gasOutcomeFullTheory.gas_origin_ptr_focus_nil]) >>
-      rpt strip_tac >>
-      `storage_trace_frame (eval_exprs cx (e::xs))` by
-        simp[evaluate_storage_trace_frame] >>
-      drule_all storage_trace_frame_prefix >> simp[] >> strip_tac >>
-      `?suffix. obs_pre = es.storage_trace ++ suffix` by
-        (qpat_assum `_ = es.storage_trace ++ observations` mp_tac >>
-         pure_rewrite_tac[GSYM APPEND_ASSOC] >>
-         simp[Once APPEND_EQ_APPEND] >> strip_tac >> gvs[] >>
-         Cases_on `l` >> gvs[]) >>
-      metis_tac[gasOutcomeFullTheory.valid_horizon_append,
-                bodyFullExtCallPackingReadyTheory.extcall_packing_observed_domain]) >>
+  >- (irule gas_prefix_full_invalid_trace_domain >> simp[evaluate_storage_trace_frame]) >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr cenv (expr_type e) e sa = (vv,si)` >>
   Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa` >>
@@ -101,6 +90,10 @@ Proof
        (mp_tac o ONCE_REWRITE_RULE [compile_ext_call_args_def] o REWRITE_RULE [listTheory.MAP]) >>
      fs[comp_bind_def, comp_return_def, Abbr `snap`, Abbr `copy`] >>
      rpt strip_tac >> gvs[]) >>
+  suspend "compile_frames"
+QED
+
+Resume extcall_request_positional_packing_prefix[compile_frames]:
   `compile_ext_call_args compile_expr cenv (xs ++ kw_es)
        (MAP (lowered_value_type cenv) [e]) [e] sa = ([sv],sm) /\
    compile_ext_call_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr (xs ++ kw_es))
@@ -154,25 +147,53 @@ Proof
 QED
 
 Resume extcall_request_positional_packing_prefix[compose]:
+  `contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] NONE tops cenv cx` by
+    fs[body_inv_split_def] >>
+  `cenv.ce_modules = [(NONE,tops)]` by drule_then ACCEPT_TAC contract_inv_cenv_modules >>
+  `cx_tops cx = tops` by drule_then (ACCEPT_TAC o cj 2) body_inv_main_code >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    fs[contract_inv_def] >>
+  `cenv.ce_module = NONE` by fs[body_inv_split_def, cenv_module_pins_split_def] >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    (drule body_inv_unit_immutable_layout >> simp[]) >>
+  `!st. expr_sim_inv_mods [(NONE,tops)] cenv cx env st <=> expr_sim_inv cenv cx env st` by
+    simp[expr_sim_inv_mods_singleton] >>
+  `!st. expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+        expr_body_pre_mods [(NONE,tops)] cenv cx env e st` by
+    (rpt strip_tac >> irule body_inv_expr_body_pre_mods >>
+     conj_tac >- (qexists_tac `ctx` >> first_assum ACCEPT_TAC) >>
+     `expr_sim_inv cenv cx env st` by
+       (qpat_assum `!st. expr_sim_inv_mods _ _ _ _ st <=> _`
+          (qspec_then `st` (fn th => ONCE_REWRITE_TAC[GSYM th])) >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `!e' st. MEM e' (e::xs) /\ _ ==> _`
+       (qspecl_then [`e`,`st`] mp_tac) >> simp[]) >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx [e]` by
+    simp[body_expr_full_ok_mods_singleton, body_exprs_full_ok_nil, body_exprs_full_ok_cons] >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cx) cx st0 (eval_exprs cx [e]) (es,s0,G0,tn0)
      (extcall_positional_post F DF lo d ctx func cenv cx env
        (xs ++ kw_es) [e] [sv] sa sm es s0 G0 tn0)
      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))` by
-    (irule extcall_request_positional_packing_outcome_named >>
-     `!st. expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st` by
-       (rpt strip_tac >> qpat_assum `!e' st. MEM e' (e::xs) /\ _ ==> _`
-          (qspecl_then [`e`,`st`] mp_tac) >> simp[]) >>
-     `body_exprs_full_ok cx [e]` by simp[body_exprs_full_ok_nil, body_exprs_full_ok_cons] >>
-     simp[MEM] >>
-     rpt conj_tac
-     >- (rpt strip_tac >> qpat_assum `!fn inst z. frag_reachable _ _ _ _ _ _ ==> _`
-           (qspecl_then [`fn`,`inst`,`z`] mp_tac) >> simp[])
+    (pure_asm_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+     qpat_assum `cenv.ce_modules = _` (fn th => rewrite_tac[GSYM th]) >>
+     irule (Q.SPEC `F` extcall_request_positional_packing_outcome_named) >>
+     simp[] >> rpt conj_tac
+     >- (rpt strip_tac >> qpat_assum `!fn inst z. frag_reachable ctx func s0 fn inst z ==> _`
+           (drule_then ACCEPT_TAC))
      >- (qexistsl_tac [`shadow_func`,`shadow_sa`,`shadow_sm`] >>
-         qpat_assum `compile_ext_call_args _ _ _ _ _ shadow_sa = ([sv],shadow_sm)` mp_tac >>
-         simp_tac (srw_ss()) [MAP_APPEND] >> simp[]) >>
-     qexists_tac `tops` >> simp[]) >>
+         qpat_assum `compile_ext_call_args _ _ (MAP _ (xs ++ kw_es)) _ _ shadow_sa = ([sv],shadow_sm)`
+           (mp_tac o REWRITE_RULE [MAP_APPEND]) >> simp[]) >>
+     qexistsl_tac [`[]`,`[(NONE,tops)]`,`tops`] >>
+     simp[GSYM shadow_body_inv_split_def] >>
+     qpat_assum `!st. expr_sim_inv_mods _ _ _ _ st <=> _`
+       (qspec_then `es` (fn th => simp[th]))) >>
+  suspend "head_prefix"
+QED
+
+Resume extcall_request_positional_packing_prefix[head_prefix]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp s0` by
     (`valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
@@ -237,6 +258,12 @@ Resume extcall_request_positional_packing_prefix[packing_bind]:
      rpt gen_tac >> strip_tac >>
      qpat_x_assum `extcall_positional_post F DF lo d ctx func cenv cx env _ _ _ sa sm es s0 G0 tn0 _ _ _ _ _ _`
        (strip_assume_tac o BETA_RULE o REWRITE_RULE[extcall_positional_post_def]) >>
+     `expr_sim_inv cenv cx env ee` by
+       (qpat_assum `!st. expr_sim_inv_mods _ _ _ _ st <=> _`
+          (qspec_then `ee` (fn th => ONCE_REWRITE_TAC[GSYM th])) >>
+        qpat_assum `cenv.ce_modules = _` (fn pin =>
+          qpat_assum `expr_sim_inv_mods cenv.ce_modules cenv cx env ee`
+            (ACCEPT_TAC o REWRITE_RULE[pin]))) >>
      simp[Abbr `Q`] >>
      `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        (rpt strip_tac >> metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi]) >>

@@ -4,6 +4,7 @@ Ancestors
   s1PrefixPreds bodyFullAssignTuple s1PrefixDefs s1PrefixAssignTupleLocalsCode s1PrefixAssignTupleLocalsTrace tupleTargetStoreProps bodySimStmtFacts exprSimSource bodyFullPreds bodySimFull s1PrefixAssignTupleRhsCode s1PrefixAssignTupleFlatTrace stmtSimAssignTuple loweringPosts s1PrefixCompose gasOutcomeFullCompose s1PrefixProps vyperStorageTrace exprSimDefs list s1PrefixTupleWidenedHeads
   s1PrefixAssignTupleExactLayout s1PrefixTupleWidenedLayout tuplePlaceBorrow
   bodyFullTargetDefs bodyFullSimProjection targetPlaceSim valueEncoding
+  bodySim supportedStmtTraverse
 
 Theorem body_assign_tuple_targets_word_prefix:
   !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -54,7 +55,28 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule tuple_targets_typing >> disch_then (qx_choose_then `tys` strip_assume_tac) >>
   drule_then assume_tac body_inv_mcopy >>
-  `expr_body_pre cenv cx env e es` by (drule_all tuple_assignment_rhs_pre >> simp[]) >>
+  qpat_assum `body_inv _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
+  `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)]` by
+    fs[cenv_module_pins_def] >>
+  `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+     (Assign (TupleTarget gs) e)` by
+    (drule_then assume_tac bodySingletonAllocationGuardsTheory.expr_sim_inv_unallocated_root_const >>
+     metis_tac[cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono]) >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (irule tuple_assignment_rhs_pre >> simp[] >>
+     conj_tac >- (qexistsl_tac [`ctx`,`[]`] >> simp[]) >>
+     qexistsl_tac [`bindings`,`env'`,`gs`,`ret_ty`,`tops`] >> simp[]) >>
+  `expr_body_pre cenv cx env e es` by
+    (irule (Q.INST [`tops` |-> `tops`, `ctx` |-> `ctx`,
+                     `s` |-> `Assign (TupleTarget gs) e`]
+       stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def] >>
+     conj_tac >- (qexists_tac `gs` >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   drule_then assume_tac expr_body_pre_gas_admissible >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (TupleT tys) e es` by metis_tac[body_expr_full_ok_simulations] >>
@@ -70,13 +92,14 @@ Proof
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE[expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
   qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE[expr_sim_prefix_def, expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+     tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
     (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
        (mp_then Any irule gas_outcome_full_post_source) >>
@@ -131,11 +154,31 @@ Theorem body_assign_tuple_locals_prefix:
       (eval_stmt cx (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) es
 Proof
   rpt gen_tac >> strip_tac >>
+  qabbrev_tac `gs = MAP (BaseTarget o NameTarget) ids` >>
+  `~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e)` by
+    metis_tac[bodySimTheory.body_inv_stmt_const_name_free] >>
+  `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (TupleTarget gs) e)` by
+    (drule_then assume_tac bodySingletonAllocationGuardsTheory.expr_sim_inv_unallocated_root_const >>
+     metis_tac[cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono]) >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then strip_assume_tac (iffLR bodySimTheory.body_inv_split_def) >>
+  `cenv.ce_module = NONE` by fs[bodySimTheory.cenv_module_pins_split_def] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+        `ctx` |-> `ctx`, `bindings` |-> `bindings`, `gs` |-> `gs`,
+        `ret_ty` |-> `ret_ty`, `env'` |-> `env'`] tuple_assignment_rhs_pre) >>
+     simp[]) >>
   `expr_body_pre cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_pre >> simp[]) >>
+    (mp_tac (Q.INST [`tops` |-> `tops`, `ctx` |-> `ctx`,
+         `s` |-> `Assign (TupleTarget gs) e`]
+        stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+     fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    metis_tac[CONJUNCT1 body_expr_prefix_ok_def] >>
+     cenv cx (expr_type e) e es` by metis_tac[cj 1 body_expr_prefix_ok_def] >>
+  qpat_x_assum `Abbrev (gs = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   pure_rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
   drule_all assign_tuple_locals_rhs_code >>
@@ -145,7 +188,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_prefix_def, expr_sim_full_pre_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`su`,`shadow_sa`,`shadow_su`,
                            `op`,`s0`,`G0`,`tn0`] mp_tac) >>
-  impl_tac >- (simp[] >> metis_tac[expr_body_pre_gas_admissible, ret_pc_ok_def]) >>
+  (impl_tac >- (simp[] >> metis_tac[expr_body_pre_gas_admissible, ret_pc_ok_def])) >>
   simp[]
 QED
 
@@ -283,7 +326,7 @@ Proof
   >- (irule tuple_assign_exact_with_borrowed_frame_prefix >>
       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC))
       >- (rpt strip_tac >>
-          rename1 `imm_target_post _ _ _ _ _ src _ _ u mid _ _ _ _ t` >>
+          rename1 `imm_target_post _ _ _ _ _ src _ _ u mid NONE _ _ _ _ t` >>
           `locals_kept cenv src mid u t` by fs[imm_target_post_def] >>
           drule_all (SRULE [type_memory_size_def] tuple_borrow_locals_kept) >> simp[]) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>

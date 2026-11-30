@@ -1,16 +1,22 @@
 Theory bodyFullExtCallRequestPostGasPacking
 Ancestors loweringPosts[qualified,ignore_grammar] exprSimHypsDefs[qualified,ignore_grammar] vyperTypeExtCallCore[qualified,ignore_grammar]
+  bodyCopyReadPhysicalTypeMods
+  exprBodyPreProps logArgumentTypeEval[qualified,ignore_grammar]
+  typedMemoryCopy[qualified,ignore_grammar] vyperTypeSystem[qualified,ignore_grammar]
   bodyFullExtCallPackingReady bodyFullExtCallKeywordPackingRows
   abiEncodeArgsCase aggregateEvaluatedLayout typedCopyCompatibility
   assignPlaceOperandFacts exprSafeOperand exprLowering context compileEnv
+    internalReturnMemoryMem
+  bodyLogCaptureOperandMods
   immutableDeployPhysicalSource[qualified,ignore_grammar]
+  bodyInvSplit[qualified] bodySimStmtFacts[qualified]
 Libs
   pairLib horizonTypeLib
 
 (* Join the source replay to the saved physical row without widening
    the value's memory layout to that of the formal parameter. *)
 Theorem post_gas_row_type_facts[local]:
-  expr_body_pre cenv cx env e ee /\
+  expr_body_pre_mods mods cenv cx env e ee /\
   env.type_defs = get_tenv cx /\
   value_runtime_typed env (lowered_value_type cenv e) v /\
   arg_type_fits (expr_type e) formal /\ well_formed_type (get_tenv cx) formal /\
@@ -26,55 +32,45 @@ Theorem post_gas_row_type_facts[local]:
     type_memory_size tv < 2**64 /\ value_has_type tv v /\
     (!l. vv_operand sv <> Label l)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_then assume_tac exprSimHypsTheory.expr_body_pre_lowered_fits >>
+  strip_tac >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule_then assume_tac expr_body_pre_mods_inv >>
+  `arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
+    (drule_all copy_lowered_fits_mods >> simp[]) >>
   `arg_type_fits (lowered_value_type cenv e) formal` by
     metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
-  qpat_x_assum `value_runtime_typed _ _ _`
-    (strip_assume_tac o REWRITE_RULE [vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+  qpat_assum `env.type_defs = _` (fn tenv_eq =>
+    qpat_x_assum `value_runtime_typed _ _ _`
+      (qx_choose_then `tv` strip_assume_tac o REWRITE_RULE
+         [vyperTypeExprSoundnessTheory.value_runtime_typed_def, tenv_eq])) >>
   qpat_x_assum `well_formed_type _ formal`
-    (strip_assume_tac o REWRITE_RULE [vyperTypeSystemTheory.well_formed_type_def,
-                                      optionTheory.IS_SOME_EXISTS]) >>
-  rename1 `evaluate_type _ formal = SOME param_tv` >>
-  `evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv` by metis_tac[] >>
-  qexistsl [`tv`,`param_tv`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- metis_tac[cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type]
-  >- metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type]
-  >- metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size,
-               cj 1 exprSimHypsDefsTheory.expr_body_pre_def]
-  >- (`type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size tv` by
-        metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size,
-                  cj 1 exprSimHypsDefsTheory.expr_body_pre_def] >>
-      `type_memory_bytes cenv (lowered_value_type cenv e) <=
-       type_memory_bytes cenv (expr_type e)` by
-         metis_tac[cj 1 abi_args_fits_memory_bytes] >>
-      `type_alloc_ok cenv (expr_type e)` by
-        (irule exprSimHypsTheory.alloc_limits_expr_type_alloc_ok >>
-         fs[exprSimHypsDefsTheory.expr_body_pre_def]) >>
-      Cases_on `is_word_type (expr_type e)` >>
-      fs[allocLimitsTheory.type_alloc_ok_def, cj 3 entryDecodeStaticPropsTheory.word_type_dec_sizes] >>
-      decide_tac) >>
-  `!l. vv_operand vv <> Label l` by metis_tac[assign_place_operand_not_label] >>
-  `vv_operand (ext_call_arg_value (lowered_value_type cenv e) vv) = vv_operand vv` by
-    (Cases_on `vv` >> simp[exprLoweringTheory.ext_call_arg_value_def, vv_operand_def]) >>
-  qpat_x_assum `compile_snapshot_vv _ _ _ _ = _` mp_tac >>
-  simp[compile_snapshot_vv_def] >> IF_CASES_TAC
-  >- (simp[comp_bind_def] >> pairarg_tac >> simp[comp_return_def] >>
-      strip_tac >> gvs[vv_operand_def] >> drule unwrap_value_not_label >> simp[]) >>
-  Cases_on `copy` >> simp[comp_bind_def, comp_return_def]
-  >- (pairarg_tac >> simp[] >> strip_tac >> gvs[vv_operand_def, mk_ptr_def] >>
-      qpat_x_assum `compile_materialize_vv _ _ _ _ = _` mp_tac >>
-      simp[compile_materialize_vv_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-      rpt (pairarg_tac >> simp[]) >> rpt strip_tac >> gvs[] >>
-      drule abiBuiltinAllocationTheory.abi_builtin_alloc_buffer_shape >>
-      simp[loweringShapeRulesTheory.emit_op_eq]) >>
-  strip_tac >> gvs[]
+    (qx_choose_then `param_tv` assume_tac o REWRITE_RULE
+       [vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+  `value_has_type param_tv v` by
+    (drule_all (cj 1 vyperTypeArgFitsTheory.arg_type_fits_value_has_type) >> simp[]) >>
+  `type_memory_bytes cenv (lowered_value_type cenv e) = type_memory_size tv` by
+    (drule expr_sim_inv_mods_memory_layout >> simp[]) >>
+  `type_memory_bytes cenv (expr_type e) < 2**64` by
+    (Cases_on `is_word_type (expr_type e)`
+     >- simp[cj 3 entryDecodeStaticPropsTheory.word_type_dec_sizes] >>
+     `alloc_limits_expr cenv e` by fs[exprSimHypsDefsTheory.expr_body_pre_mods_def] >>
+     drule exprSimHypsTheory.alloc_limits_expr_type_alloc_ok >>
+     simp[allocLimitsTheory.type_alloc_ok_def]) >>
+  `type_memory_size tv < 2**64` by
+    (`type_memory_bytes cenv (lowered_value_type cenv e) <=
+        type_memory_bytes cenv (expr_type e)` by
+       (irule (cj 1 abi_args_fits_memory_bytes) >> simp[]) >>
+     decide_tac) >>
+  `is_word_type (lowered_value_type cenv e) <=> is_word_type (expr_type e)` by
+    metis_tac[aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
+  `!l. vv_operand sv <> Label l` by
+    (drule_all log_capture_operand_not_label_mods >> simp[]) >>
+  qexistsl [`tv`, `param_tv`] >> simp[]
 QED
 
 Theorem post_gas_indexed_rows:
-  env.type_defs = get_tenv cx /\ expr_sim_inv cenv cx env pos /\
-  (!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+  env.type_defs = get_tenv cx /\ expr_sim_inv_mods mods cenv cx env pos /\
+  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   LIST_REL (\e v. value_runtime_typed env (lowered_value_type cenv e) v) xs vs /\
   arg_types_fit (MAP expr_type xs) ats /\ EVERY (well_formed_type (get_tenv cx)) ats /\
   (!i. i < LENGTH xs ==>
@@ -145,7 +141,7 @@ Proof
   (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`copy`]
     (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  `expr_body_pre cenv cx env e pos` by
+  `expr_body_pre_mods mods cenv cx env e pos` by
     (qpat_assum `!e st. MEM e xs /\ _ ==> _` irule >>
      simp[listTheory.MEM_EL] >> qexists `i` >> simp[]) >>
   `value_runtime_typed env (lowered_value_type cenv e) v` by
@@ -165,8 +161,10 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+(* Use the size-indexed encoder plan, which supports qualified structs. *)
 Theorem post_gas_encoding_plans[local]:
-  body_inv tops ctx cenv cx /\ expr_sim_inv cenv cx env ee /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env ee /\
   EVERY (assignable_type (get_tenv cx)) tys /\
   SUM (MAP (type_memory_bytes cenv) tys) < 2**64 ==>
   abi_size_bound cenv.ce_struct_fields (TupleT tys) =
@@ -176,36 +174,26 @@ Theorem post_gas_encoding_plans[local]:
     (type_to_abi_enc_info cenv.ce_struct_fields cenv ty))
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all bodyCustomErrorWindowBoundsTheory.custom_error_invariant_layout >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `IS_SOME (OPT_MMAP (evaluate_type (get_tenv cx)) tys)` by
-    (fs[listTheory.IS_SOME_OPT_MMAP, listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
-     rpt strip_tac >>
-     `assignable_type (get_tenv cx) x` by simp[] >>
-     drule vyperTypeSystemTheory.assignable_type_well_formed >>
-     simp[vyperTypeSystemTheory.well_formed_type_def]) >>
-  fs[optionTheory.IS_SOME_EXISTS] >>
-  rename1 `OPT_MMAP _ tys = SOME tvs` >>
-  `SUM (MAP (type_memory_bytes cenv) tys) = type_memory_size_list tvs` by
-    (irule structFieldsPropsTheory.tuple_memory_bytes_size >> qexists `get_tenv cx` >> simp[]) >>
-  `type_slot_size_list tvs < 2**64` by
-    (fs[cj 4 logDataPackingTheory.log_memory_slot_sizes] >> decide_tac) >>
-  `type_slot_size_list tvs < dimword (:256)` by
-    (irule vyperArithTheory.lt_dimword_256 >> qexists `64` >> simp[]) >>
-  `evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs)` by
-    simp[cj 2 vyperValueTheory.evaluate_type_def, vyperValueTheory.evaluate_types_OPT_MMAP,
-         vyperValueTheory.type_slot_size_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
-  conj_tac >- metis_tac[] >>
+  drule_then strip_assume_tac expr_sim_inv_mods_memory_layout >>
+  `EVERY (well_formed_type (get_tenv cx)) tys` by
+    (fs[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     irule vyperTypeSystemTheory.assignable_type_well_formed >> simp[]) >>
+  conj_tac
+  >- (irule abiTypeBoundPropsTheory.abi_size_bound_tuple_typed >>
+      fs[listTheory.EVERY_MEM, vyperTypeSystemTheory.well_formed_type_def]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   gen_tac >> disch_tac >>
-  `assignable_type (get_tenv cx) ty` by
-    (qpat_assum `EVERY (assignable_type (get_tenv cx)) tys`
-       (drule_then ACCEPT_TAC o REWRITE_RULE [listTheory.EVERY_MEM])) >>
-  irule retAbiPlanPropsTheory.type_to_abi_enc_info_plan >>
-  simp[] >> qexists `get_tenv cx` >> simp[finite_mapTheory.SUBMAP_REFL]
+  `assignable_type (get_tenv cx) ty` by fs[listTheory.EVERY_MEM] >>
+  `?tv. evaluate_type (get_tenv cx) ty = SOME tv` by
+    fs[listTheory.EVERY_MEM, vyperTypeSystemTheory.well_formed_type_def,
+       optionTheory.IS_SOME_EXISTS] >>
+  irule exprSimAbiEncodePlanTranslationTheory.abi_encode_plan_upto >>
+  simp[abiTypeBoundPropsTheory.abi_sfields_consistent_upto_init] >>
+  qexists `get_tenv cx` >> simp[finite_mapTheory.SUBMAP_REFL]
 QED
 
 Theorem post_gas_call_signature[local]:
-  expr_body_pre cenv cx env
+  expr_body_pre_mods mods cenv cx env
     (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
   env.type_defs = get_tenv cx /\ xs = TAKE (LENGTH ats) tail ==>
   EVERY (assignable_type (get_tenv cx)) ats /\
@@ -218,22 +206,25 @@ Theorem post_gas_call_signature[local]:
   cenv.ce_method_id fname ats = w2n (calldata_method_id
     (function_selector fname (vyper_to_abi_types (get_tenv cx) ats)))
 Proof
-  simp[exprSimHypsDefsTheory.expr_body_pre_def, cj 13 vyperTypeSystemTheory.well_typed_expr_def,
-       cj 12 allocLimitsTheory.alloc_limits_expr_def, cj 1 allocLimitsTheory.ext_call_alloc_ok_def] >>
+  simp[exprSimHypsDefsTheory.expr_body_pre_mods_def,
+       cj 13 vyperTypeSystemTheory.well_typed_expr_def,
+       cj 12 allocLimitsTheory.alloc_limits_expr_def,
+       cj 1 allocLimitsTheory.ext_call_alloc_ok_def] >>
   strip_tac >> gvs[] >>
-  metis_tac[cj 11 (iffLR exprSimHypsDefsTheory.expr_sim_inv_def)]
+  qpat_x_assum `expr_sim_inv_mods _ _ _ _ _` mp_tac >>
+  simp[exprSimHypsDefsTheory.expr_sim_inv_mods_def]
 QED
 
 Theorem post_gas_lowered_assignable[local]:
-  env.type_defs = get_tenv cx /\ expr_sim_inv cenv cx env pos /\
-  (!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+  env.type_defs = get_tenv cx /\ expr_sim_inv_mods mods cenv cx env pos /\
+  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   LIST_REL (\e v. value_runtime_typed env (lowered_value_type cenv e) v) xs vs /\
   arg_types_fit (MAP expr_type xs) ats /\ EVERY (assignable_type (get_tenv cx)) ats ==>
   EVERY (assignable_type (get_tenv cx)) (MAP (lowered_value_type cenv) xs)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  strip_tac >>
   simp[listTheory.EVERY_EL, listTheory.EL_MAP] >> rpt strip_tac >>
-  `expr_body_pre cenv cx env (EL n xs) pos` by
+  `expr_body_pre_mods mods cenv cx env (EL n xs) pos` by
     (qpat_assum `!e st. MEM e xs /\ _ ==> _` irule >> simp[listTheory.EL_MEM]) >>
   `arg_type_fits (expr_type (EL n xs)) (EL n ats) /\ LENGTH ats = LENGTH xs` by
     (qpat_assum `arg_types_fit _ ats` (mp_tac o REWRITE_RULE
@@ -244,16 +235,20 @@ Proof
   `value_runtime_typed env (lowered_value_type cenv (EL n xs)) (EL n vs)` by
     (qpat_assum `LIST_REL _ xs vs` (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
      disch_then (qspec_then `n` mp_tac o CONJUNCT2) >> simp[]) >>
-  drule_then assume_tac exprSimHypsTheory.expr_body_pre_lowered_fits >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_all_then assume_tac bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
   `arg_type_fits (lowered_value_type cenv (EL n xs)) (EL n ats)` by
-    metis_tac[cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans] >>
+    (irule (cj 1 typedCopyCompatibilityTheory.arg_type_fits_trans) >>
+     qexists `expr_type (EL n xs)` >> simp[]) >>
   qpat_assum `arg_type_fits (lowered_value_type _ _) _`
     (mp_tac o MATCH_MP (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable)) >>
-  disch_then (qspec_then `get_tenv cx` irule) >>
-  conj_tac
+  disch_then (qspec_then `get_tenv cx` irule) >> conj_tac
   >- (qpat_assum `EVERY _ ats` (mp_tac o REWRITE_RULE [listTheory.EVERY_EL]) >> simp[]) >>
-  fs[vyperTypeSystemTheory.well_formed_type_def,
-     vyperTypeExprSoundnessTheory.value_runtime_typed_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
+  qpat_x_assum `value_runtime_typed _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vyperTypeExprSoundnessTheory.value_runtime_typed_def]) >>
+  simp[vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
+  qexists `tv` >>
+  qpat_x_assum `evaluate_type env.type_defs _ = SOME tv` mp_tac >> simp[]
 QED
 
 (* Optional GAS does not disturb the selected default's saved cell. *)
@@ -313,23 +308,26 @@ QED
 (* Both typings come from the same successful source replay. *)
 Theorem post_gas_replay_typed[local]:
   !xs pos vs ee.
-    expr_sim_inv cenv cx env pos /\
-    (!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+    expr_sim_inv_mods mods cenv cx env pos /\
+    (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
     eval_exprs cx xs pos = (INL vs,ee) ==>
     LIST_REL (\e v. value_runtime_typed env (expr_type e) v /\
       value_runtime_typed env (lowered_value_type cenv e) v) xs vs
 Proof
   Induct >- simp[Once vyperInterpreterTheory.evaluate_def, vyperStateTheory.return_def] >>
-  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  rpt gen_tac >> strip_tac >>
   drule exprSimAggregateSourceTheory.aggregate_eval_exprs_cons >>
   strip_tac >> gvs[] >> Cases_on `rr` >> gvs[] >>
-  `expr_body_pre cenv cx env h pos` by metis_tac[] >>
-  `expr_sim_inv cenv cx env es1` by
-    metis_tac[bodySimStmtFactsTheory.expr_body_pre_eval_result] >>
-  `(do r <- eval_expr cx h; read_result cx r od) pos = (INL v,es1)` by
+  `expr_body_pre_mods mods cenv cx env h pos` by metis_tac[listTheory.MEM] >>
+  `vyperState$bind (eval_expr cx h) (read_result cx) pos = (INL v,es1)` by
     simp[vyperStateTheory.bind_def] >>
-  conj_tac >- metis_tac[exprSimHypsTheory.memory_rhs_read_annotation_typed] >>
-  conj_tac >- metis_tac[exprSimHypsTheory.memory_rhs_read_lowered_typed_unwidened] >>
+  drule_all_then strip_assume_tac
+    (REWRITE_RULE [ETA_AX] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+  conj_tac >- simp[] >>
+  conj_tac
+  >- (irule bodyCopyReadPhysicalTypeModsTheory.copy_read_lowered_type_mods >>
+      fs[exprSimHypsDefsTheory.expr_body_pre_mods_def] >>
+      qexistsl_tac [`cx`, `es1`, `pos`, `mods`] >> simp[]) >>
   first_x_assum irule >> metis_tac[]
 QED
 
@@ -352,8 +350,8 @@ Proof
 QED
 
 Theorem post_gas_default_packet[local]:
-  env.type_defs = get_tenv cx /\ expr_sim_inv cenv cx env kw_in /\
-  (!e st. MEM e kw_es /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+  env.type_defs = get_tenv cx /\ expr_sim_inv_mods mods cenv cx env kw_in /\
+  (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   eval_exprs cx kw_es kw_in = (INL kws,ke) /\
   MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
   (rt = NoneT ==> ext_call_kwarg EKDefault opts kws = NONE) /\
@@ -411,17 +409,23 @@ Proof
       metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf,
                 vyperTypeArgFitsTheory.type_widens_to_refl]) >>
   gvs[] >>
-  `expr_body_pre cenv cx env e kw_in` by metis_tac[] >>
+  `expr_body_pre_mods mods cenv cx env e kw_in` by
+    (qpat_assum `!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> _`
+       (qspec_then `e` (qspec_then `kw_in` mp_tac)) >> simp[] >> metis_tac[]) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+  `arg_type_fits (lowered_value_type cenv e) (expr_type e)` by
+    metis_tac[bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods] >>
+  `well_formed_type env.type_defs (expr_type e)` by
+    metis_tac[logArgumentTypeEvalTheory.checked_expr_type_well_formed] >>
   `type_widens_to (get_tenv cx) (lowered_value_type cenv e) (expr_type e)` by
-    (irule immutableDeployPhysicalSourceTheory.immutable_rhs_physical_widens >>
-     goal_assum (drule_at Any) >> simp[]) >>
+    metis_tac[vyperTypeSystemTheory.type_widens_to_def] >>
   qpat_assum `env.type_defs = get_tenv cx` (fn th =>
     rpt (qpat_x_assum `value_runtime_typed _ _ _`
       (strip_assume_tac o REWRITE_RULE [vyperTypeExprSoundnessTheory.value_runtime_typed_def, th]))) >>
   drule_all post_gas_default_cell >> strip_tac >>
   `~is_word_type (lowered_value_type cenv e)` by
-    metis_tac[exprSimHypsTheory.expr_body_pre_lowered_fits,
-              aggregateEvaluatedLayoutTheory.arg_type_fits_word_type] >>
+    (metis_tac [typedMemoryCopyTheory.return_source_word_widens_eq]) >>
   conj_tac
   >- (irule post_gas_memory_default_ready >>
       fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> metis_tac[]) >>
@@ -519,33 +523,32 @@ QED
 (* Keyword selection returns either an unwrapped child operand or the
    buffer operand produced by materializing a nonword default. *)
 Theorem post_gas_kwarg_not_label[local]:
-  expr_body_pre cenv cx env e es /\ expr_type e = ext_call_kw_type rt k /\
+  expr_body_pre_mods mods cenv cx env e es /\ expr_type e = ext_call_kw_type rt k /\
   compile_ext_call_kwarg compile_expr cenv rt k e sa = ((op,dt),sb) ==>
   !l. op <> Label l
 Proof
   strip_tac >>
-  Cases_on `compile_expr cenv (expr_type e) e sa` >>
-  drule_all assign_place_operand_not_label >> strip_tac >>
-  rename1 `compile_expr cenv (expr_type e) e sa = (vv,sm)` >>
   Cases_on `k = EKDefault /\ ~is_word_type rt`
-  >- (Cases_on `compile_materialize_vv cenv (lowered_value_type cenv e) vv sm` >>
+  >- (Cases_on `compile_expr cenv (expr_type e) e sa` >>
+      rename1 `compile_expr _ _ _ _ = (vv,sm)` >>
+      Cases_on `compile_materialize_vv cenv (lowered_value_type cenv e) vv sm` >>
       rename1 `compile_materialize_vv _ _ _ _ = (dst,sn)` >>
       `op = dst` by fs[compile_ext_call_kwarg_def, comp_bind_def, comp_return_def] >>
       drule_then strip_assume_tac abiEncodeMaterializeTheory.materialize_compile_trace >>
       drule_then assume_tac (cj 1 loweringHaltTheory.compile_alloc_buffer_parts) >>
       simp[]) >>
-  `expr_type e = (if k = EKDefault then rt else BaseT (UintT 256))` by
-    (Cases_on `k` >> fs[vyperTypeSystemTheory.ext_call_kw_type_def]) >>
-  Cases_on `unwrap_value cenv vv sm` >>
-  rename1 `unwrap_value _ _ _ = (dst,sn)` >>
-  `op = dst` by gvs[compile_ext_call_kwarg_def, lower_value_def, comp_bind_def,
-                    comp_return_def] >>
-  drule_all unwrap_value_not_label >> simp[]
+  qpat_x_assum `compile_ext_call_kwarg _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_ext_call_kwarg_def, comp_bind_def, comp_return_def] >>
+  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+  irule exprReasonOperandTheory.lower_compile_expr_not_label >>
+  goal_assum (drule_at Any) >> qexists_tac `env` >>
+  drule_then assume_tac expr_body_pre_mods_well_typed >>
+  drule expr_body_pre_mods_inv >> simp[exprSimHypsDefsTheory.expr_sim_inv_mods_def]
 QED
 
 Theorem post_gas_kwargs_not_label[local]:
   !opts es sa vo go def sb.
-    (!e. MEM e es ==> expr_body_pre cenv cx env e pre) /\
+    (!e. MEM e es ==> expr_body_pre_mods mods cenv cx env e pre) /\
     MAP expr_type es = MAP (ext_call_kw_type rt) opts /\
     compile_ext_call_kwargs compile_expr cenv rt opts es sa = ((vo,go,def),sb) ==>
     (!op l. vo = SOME op ==> op <> Label l) /\
@@ -560,23 +563,24 @@ Proof
   rename1 `compile_ext_call_kwarg _ _ _ _ _ _ = (kw,sm)` >> PairCases_on `kw` >>
   Cases_on `compile_ext_call_kwargs compile_expr cenv rt opts es sm` >>
   rename1 `compile_ext_call_kwargs _ _ _ _ _ _ = (rest,sf)` >> PairCases_on `rest` >>
-  `expr_body_pre cenv cx env e pre` by simp[] >>
+  `expr_body_pre_mods mods cenv cx env e pre` by simp[] >>
   drule_all post_gas_kwarg_not_label >> strip_tac >>
-  `!e. MEM e es ==> expr_body_pre cenv cx env e pre` by metis_tac[] >>
+  `!e. MEM e es ==> expr_body_pre_mods mods cenv cx env e pre` by metis_tac[] >>
   first_x_assum drule_all >> strip_tac >>
   Cases_on `k` >> gvs[compile_ext_call_kwargs_def, comp_bind_def, comp_return_def]
 QED
 
 (* Assemble the request from the saved rows and the actual operand path. *)
 Theorem extcall_request_post_gas_packing:
-  body_inv tops ctx cenv cx /\
-  expr_body_pre cenv cx env
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  expr_body_pre_mods mods cenv cx env
     (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
   xs = TAKE (LENGTH ats) tail /\
   LENGTH av = LENGTH xs /\ arg_types_fit (MAP expr_type xs) ats /\
-  expr_sim_inv cenv cx env mid /\ expr_sim_inv cenv cx env ee /\
-  expr_sim_inv cenv cx env ke /\
-  (!e st. MEM e xs /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+  expr_sim_inv_mods mods cenv cx env mid /\ expr_sim_inv_mods mods cenv cx env ee /\
+  expr_sim_inv_mods mods cenv cx env ke /\
+  (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   eval_exprs cx xs (mid with gas_obs := obs2) = (INL vs,ee) /\
   (!i. i < LENGTH xs ==>
     ?e sv v raw si sm ss vv copy.
@@ -650,7 +654,7 @@ Theorem extcall_request_post_gas_packing:
   (!g. OPTION_BIND (ext_call_kwarg EKGas opts kws) dest_NumV = SOME g ==> g = w2n gw) /\
   (case go of SOME g => (g,s3) | NONE => emit_op GAS [] s3) = (gas,s5) /\
   compile_ext_call_kwargs compile_expr cenv rt opts kw_es s2 = ((vo,go,def),s3) /\
-  (!e st. MEM e kw_es /\ expr_sim_inv cenv cx env st ==> expr_body_pre cenv cx env e st) /\
+  (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   eval_exprs cx kw_es (ee with gas_obs := obs3) = (INL kws,ke) /\
   MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
   ext_call_opts_ok stat opts /\
@@ -731,23 +735,21 @@ Theorem extcall_request_post_gas_packing:
         (!w. eval_operand (case def of NONE => Lit 0w | SOME (op,dt) => op) t = SOME w ==>
              w2n w + type_memory_bytes cenv (case def of NONE => rt | SOME (op,dt) => dt) <= t.vs_alloca_next)))
 Proof
-  rewrite_tac [LET_THM] >> BETA_TAC >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `env.type_defs = get_tenv cx` by
-    (qpat_assum `expr_sim_inv cenv cx env mid`
-       (mp_tac o MATCH_MP (cj 1 (iffLR exprSimHypsDefsTheory.expr_sim_inv_def))) >>
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env mid`
+       (mp_tac o MATCH_MP expr_sim_inv_mods_env) >>
      metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv]) >>
-  drule_all post_gas_call_signature >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) post_gas_call_signature >>
   `LIST_REL (\e v. value_runtime_typed env (lowered_value_type cenv e) v) xs vs` by
-    (`expr_sim_inv cenv cx env (mid with gas_obs := obs2)` by simp[] >>
+    (`expr_sim_inv_mods mods cenv cx env (mid with gas_obs := obs2)` by simp[] >>
      qpat_assum `eval_exprs cx xs (mid with gas_obs := obs2) = _`
        (mp_then (Pat `eval_exprs _ _ _ = _`) mp_tac post_gas_replay_typed) >>
-     disch_then (qspecl_then [`env`,`cenv`] mp_tac) >>
+     disch_then (qspecl_then [`mods`,`env`,`cenv`] mp_tac) >>
      impl_tac >- simp[] >>
      simp[listTheory.LIST_REL_EL_EQN]) >>
-  drule_all post_gas_lowered_assignable >> disch_then assume_tac >>
-  drule_all post_gas_encoding_plans >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac post_gas_lowered_assignable >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) post_gas_encoding_plans >>
   `LENGTH vs = LENGTH xs` by metis_tac[listTheory.LIST_REL_LENGTH] >>
   `LENGTH xs = LENGTH ats` by
     (qpat_assum `arg_types_fit _ _` mp_tac >>
@@ -756,26 +758,22 @@ Proof
    s1.cs_next_var <= s2.cs_next_var /\ s2.cs_next_var <= s5.cs_next_var /\
    s3.cs_next_var <= s5.cs_next_var /\ s3.cs_next_id <= s5.cs_next_id` by
     (fs[exprLoweringPropsTheory.ci_mono_def] >> decide_tac) >>
-  drule_all post_gas_target_ready >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) post_gas_target_ready >>
   `!x. not_fresh_at s3 x ==> lookup_var x zg = lookup_var x z /\
        op_taint tng (Var x) = op_taint tn3 (Var x)` by metis_tac[] >>
-  drule_all (PURE_REWRITE_RULE [REFL_CLAUSE,AND_CLAUSES]
-    (Q.INST [`value` |-> `option_CASE vo (Lit 0w) I`,
-             `value_opt` |-> `if stat then NONE else
-               option_CASE (ext_call_kwarg EKValue opts kws) (SOME 0) dest_NumV`]
-      post_gas_value_ready)) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then (map_every assume_tac o CONJUNCTS)
+    (PURE_REWRITE_RULE [REFL_CLAUSE,AND_CLAUSES]
+      (Q.INST [`value` |-> `option_CASE vo (Lit 0w) I`,
+               `value_opt` |-> `if stat then NONE else
+                 option_CASE (ext_call_kwarg EKValue opts kws) (SOME 0) dest_NumV`]
+        post_gas_value_ready)) >>
   `ghost_inv_at (DF H) lo d cenv cx ke Gg tng zg` by simp[] >>
   drule_then (map_every assume_tac o CONJUNCTS) post_gas_alloca_floor >>
-  `alloca_inv u` by
-    (qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
-      (mp_tac o MATCH_MP (cj 2 stateRelProjTheory.stmt_state_rel_local_ptrs_alloca)) >> simp[]) >>
   `alloca_inv zg` by
     (`stmt_state_rel H ctx func cenv cx ke zg` by simp[] >>
      metis_tac[cj 2 stateRelProjTheory.stmt_state_rel_local_ptrs_alloca]) >>
   `alloca_next_valid zg` by fs[venomMemDefsTheory.alloca_inv_def] >>
-  `expr_sim_inv cenv cx env (ee with gas_obs := obs3)` by simp[] >>
+  `expr_sim_inv_mods mods cenv cx env (ee with gas_obs := obs3)` by simp[] >>
   qabbrev_tac `dop = case def of NONE => Lit 0w | SOME (op,dt) => op` >>
   qabbrev_tac `dty = case def of NONE => rt | SOME (op,dt) => dt` >>
   `(case def of NONE => dop = Lit 0w /\ dty = rt | SOME p => p = (dop,dty))` by
@@ -805,14 +803,14 @@ Proof
        post_gas_extend_frame) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `MAP FDOM es.scopes = MAP FDOM ke.scopes` by
-    ((qpat_assum `wb_frame cenv es ke sa s0 zg` mp_tac >>
-     simp[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def] >> (metis_tac[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def]))) >>
+    (qpat_assum `wb_frame cenv es ke sa s0 zg` mp_tac >>
+     simp[NoAsms, loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def] >>
+     strip_tac >> sym_tac >> first_assum ACCEPT_TAC) >>
   `return_buf_frame d cenv s5 zg` by
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      qexistsl [`cenv`,`z`,`s3`] >> simp[] >> metis_tac[]) >>
-  `!e. MEM e kw_es ==> expr_body_pre cenv cx env e ee` by metis_tac[] >>
-  drule_all post_gas_kwargs_not_label >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!e. MEM e kw_es ==> expr_body_pre_mods mods cenv cx env e ee` by metis_tac[] >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) post_gas_kwargs_not_label >>
   `safe_operand s5 (option_CASE vo (Lit 0w) I)` by
     (irule safe_operand_mono >> qexists `s3` >> simp[] >>
      Cases_on `vo` >> simp[safe_operand_def]) >>
@@ -833,40 +831,54 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >>
      Cases_on `ext_call_kwarg EKDefault opts kws` >>
      simp[safe_operand_def] >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  `accounts_runtime_well_typed ke.accounts /\ outcomes_accounts_typed ke.outcomes` by
+    (qpat_assum `expr_sim_inv_mods mods cenv cx env ke` mp_tac >>
+     simp[NoAsms, exprSimHypsDefsTheory.expr_sim_inv_mods_def,
+          vyperTypeExtCallCoreTheory.accounts_runtime_well_typed_accounts_well_typed]) >>
   qabbrev_tac `ptys = MAP (lowered_value_type cenv) xs` >>
   irule (Q.INST [`tys` |-> `ptys`, `abi` |-> `abi_size_bound cenv.ce_struct_fields (TupleT ptys)`,
     `mid` |-> `cenv.ce_method_id fname ats`, `sb` |-> `sb1`, `se` |-> `s5`,
     `sf` |-> `sb3`, `sm` |-> `sb2`, `vals` |-> `av`, `xs` |-> `xs`,
     `H0` |-> `H0`, `arg_types` |-> `ats`]
     (horizonTypeLib.at_horizon_named "H0" extcall_request_packing_ready)) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qexists `H` >> first_assum ACCEPT_TAC)
-  >- (qpat_assum `expr_sim_inv cenv cx env ke`
-        (mp_tac o MATCH_MP (cj 3 (iffLR exprSimHypsDefsTheory.expr_sim_inv_def))) >>
-      simp[vyperTypeExtCallCoreTheory.accounts_runtime_well_typed_accounts_well_typed])
-  >- (qpat_assum `expr_sim_inv cenv cx env ke`
-        (mp_tac o MATCH_MP (cj 14 (iffLR exprSimHypsDefsTheory.expr_sim_inv_def))) >> simp[])
-  >- decide_tac
-  >- decide_tac
-  >- (rewrite_tac[listTheory.EVERY_DEF] >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC)
-  >>~- ([`?tops. body_inv tops ctx cenv cx`], qexists `tops` >> first_assum ACCEPT_TAC)
-  >>~- ([`?env. expr_sim_inv cenv cx env ke`], qexists `env` >> first_assum ACCEPT_TAC)
-  >>~- ([`?K. valid_horizon cx st0 K ke.storage_trace`], qexists `H` >> first_assum ACCEPT_TAC)
-  >>~- ([`?K. stmt_state_rel K ctx func cenv cx es s0`], qexists `H0` >> first_assum ACCEPT_TAC)
-  >> qexistsl [`av`,`ptys`,`s5`,`sb1`,`sb2`,`sb3`,`xs`]
-  >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >>~- ([`_ < dimword (:256)`],
-       irule vyperArithTheory.lt_dimword_256 >> qexists `64` >>
-       qpat_assum `MAX _ _ + 32 < 2**64` mp_tac >>
-       simp[NoAsms, arithmeticTheory.MAX_DEF] >> decide_tac)
-  >> simp[NoAsms, Abbr `ptys`]
-  >- (mp_tac (Q.INST [`pos` |-> `mid`, `se` |-> `s5`, `ee` |-> `ke`,
-                       `t` |-> `zg`, `G` |-> `Gg`, `tn` |-> `tng`]
-               post_gas_indexed_rows) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      simp[NoAsms])
-  >- (sym_tac >> first_assum ACCEPT_TAC)
-  >- (qpat_assum `LENGTH av = LENGTH xs` (rewrite_tac o single) >>
-      sym_tac >> first_assum ACCEPT_TAC)
-  >> rpt conj_tac >> first_assum ACCEPT_TAC
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists `H` >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (irule arithmeticTheory.LESS_EQ_TRANS >> qexists `u.vs_alloca_next` >>
+      conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `LENGTH vs = LENGTH xs` (fn th => PURE_REWRITE_TAC [th]) >>
+      first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (rewrite_tac[listTheory.EVERY_DEF] >> BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qexistsl [`av`,`ptys`,`s5`,`sb1`,`sb2`,`sb3`,`xs`] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac
+      >- (irule vyperArithTheory.lt_dimword_256 >> qexists `64` >>
+          qpat_assum `MAX _ _ + 32 < 2**64` mp_tac >>
+          simp[NoAsms, arithmeticTheory.MAX_DEF]) >>
+      conj_tac
+      >- (match_mp_tac (Q.INST [`pos` |-> `mid`] post_gas_indexed_rows) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- simp[NoAsms, Abbr `ptys`] >>
+      conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (qpat_assum `LENGTH vs = LENGTH xs` (fn th => PURE_REWRITE_TAC [th]) >>
+          first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- REFL_TAC >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (rewrite_tac[listTheory.EVERY_DEF] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexistsl [`env`,`exps`,`mods`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists `H0` >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED

@@ -3,7 +3,8 @@ Theory s1PrefixIfExpPrepare
 Ancestors
   s1PrefixPreds bodyFullIfExpPrepare s1PrefixDefs
   s1PrefixCompose s1PrefixOfVV bodySimFull bodyFullIfExpReach
-  s1PrefixProps exprSimDefs
+  s1PrefixProps exprSimDefs s1PrefixLinkedBind
+  gasOutcomeFullMods gasOutcomeFullPostPathMods gasOutcomeFullBindMods
 
 Theorem ifexp_vv_prefix_root_uniform:
   expr_type c = BaseT BoolT /\ expr_type a = t /\ expr_type b = t /\
@@ -146,30 +147,30 @@ Proof
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sc`,`shadow_sa`,`shadow_sc`,`cop`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx c) (read_result cx))
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx))
      (es,s0,G0,tn0)
      (\H res ee G tn z. condQ H res ee G tn z /\
        ?cm. gas_origin_ptr_path
          (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (s0,G0,tn0) cm (OK z,G,tn)) condR` by
-    (irule gas_outcome_full_post_path >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ condQ condR` (irule_at Any) >>
+    (irule gas_outcome_full_mods_post_path >>
+     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` (irule_at Any) >>
      rpt strip_tac >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ condQ condR` kall_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ pathQ condR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx c) (read_result cx))
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ condQ condR` kall_tac >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (bind (eval_expr cx c) (read_result cx))
      (es,s0,G0,tn0)
      (\H res ee G tn z. pathQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = [])
      condR` by
-    (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
-     qpat_assum `gas_outcome_full _ _ _ _ _ _ pathQ condR` (irule_at Any) >> simp[]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ pathQ condR` kall_tac >>
+    (irule gas_outcome_full_mods_post_source >>
+     qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` (irule_at Any) >> simp[]) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ pathQ condR` kall_tac >>
   rewrite_tac[exprSimIfExpTheory.ifexp_root_eval_forced] >>
-  irule gas_prefix_full_bind >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ condR` (irule_at Any) >>
+  irule gas_prefix_full_bind_mods >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ condR` (irule_at Any) >>
   simp[exprSimIfExpTheory.ifexp_root_cont_frame,
        vyperStorageTraceTheory.storage_trace_frame_bind_all,
        vyperStorageTraceTheory.evaluate_storage_trace_frame,
@@ -179,8 +180,12 @@ Proof
   rpt conj_tac
   >~ [`!H res ee gt r. condR H res ee gt r ==> ISR res`]
   >- (simp[Abbr `condR`] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
+  suspend "condition"
+QED
+
+Resume ifexp_vv_prefix_root_uniform[condition]:
   qx_genl_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`z`] >> strip_tac >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`

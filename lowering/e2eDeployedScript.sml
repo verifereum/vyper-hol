@@ -45,7 +45,7 @@ Proof
   simp[call_ready_def, deployed_def] >> metis_tac[]
 QED
 
-Triviality accounts_after_transfer_code:
+Theorem accounts_after_transfer_code:
   (lookup_account a (accounts_after_transfer tx accounts)).code =
   (lookup_account a accounts).code
 Proof
@@ -86,7 +86,7 @@ Proof
   first_x_assum (qspec_then `tx` mp_tac) >> simp[]
 QED
 
-Triviality storage_ok_target:
+Theorem storage_ok_target:
   storage_ok H am tx /\ tx'.target = tx.target ==>
   storage_ok H am tx'
 Proof

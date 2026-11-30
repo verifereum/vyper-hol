@@ -81,6 +81,10 @@ Theorem subscript_copied_children_prefix:
   expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty (Subscript ann obj idx) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    (drule_then (assume_tac o cj 2) bodyInvCodePropsTheory.body_inv_main_code >>
+     drule_then (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)
+       bodySimTheory.body_inv_contract >> simp[]) >>
   `expr_body_pre ce cx env obj es` by
     metis_tac[expr_body_pre_array_subscript_base,
               copies_subscript_base_not_array_slot_base] >>
@@ -115,7 +119,9 @@ Proof
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ obj _` (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shm`,`bvv`,`s0`,`G0`,`tn0`] mp_tac) >>
-  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
+  asm_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  disch_tac >>
   drule_then (drule_then assume_tac) (REWRITE_RULE [AND_IMP_INTRO |> GSYM] body_inv_no_phi) >>
   qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
   qabbrev_tac `reach_ok = \u. !fn i v. frag_reachable ctx func u fn i v ==>

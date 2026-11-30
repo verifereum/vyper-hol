@@ -1,5 +1,6 @@
 Theory bodySimAugPlaceLoad
 Ancestors
+  bodySimStmtFacts targetLocalLive[qualified]
   targetPureSourceFrame vyperLocalAccessFrame
   vyperEvalExprPreservesScopesDom vyperEvalPreservesScopes vyperPlaceResultTyping
   bodySimAugPlaceLive bodySimAugPlaceScopes supportedTargets
@@ -412,9 +413,33 @@ Theorem aug_place_target_inv:
   expr_sim_inv cenv cx env s /\ target_indices_pre cenv cx env t /\
   eval_target_place cx t s = (r,s') ==> expr_sim_inv cenv cx env s'
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-  imp_res_tac get_place_state >> gvs[] >> metis_tac[aug_place_base_inv]
+  suspend "singleton"
 QED
+
+Theorem aug_place_target_inv_mods:
+  expr_sim_inv_mods mods cenv cx env s /\ target_indices_pre_mods mods cenv cx env t /\
+  eval_target_place cx t s = (r,s') ==> expr_sim_inv_mods mods cenv cx env s'
+Proof
+  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  imp_res_tac get_place_state >> gvs[] >> metis_tac[targetLocalLiveTheory.eval_base_place_mods_inv]
+QED
+
+Resume aug_place_target_inv[singleton]:
+  strip_tac >>
+  (* The extra invariant clause depends on cenv, cx and env, not on st. *)
+  `!st. expr_sim_inv cenv cx env st <=>
+        expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env st` by
+    (fs[expr_sim_inv_split_def] >> metis_tac[]) >>
+  `!bt. target_indices_pre cenv cx env bt ==>
+        target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env bt` by
+    (recInduct aug_place_scopes_target_induct >>
+     simp[target_indices_pre_def, target_indices_pre_mods_def,
+          expr_body_pre_split_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  simp[] >> irule aug_place_target_inv_mods >>
+  map_every qexists_tac [`r`,`s`,`t`] >> simp[] >> metis_tac[]
+QED
+Finalise aug_place_target_inv
 
 Theorem aug_place_rhs_scopes:
   supported_expr tops e /\ ~expr_has_effect e /\

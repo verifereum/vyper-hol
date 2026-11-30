@@ -37,6 +37,7 @@ Proof
 QED
 
 Theorem ctor_saved_head_word[local]:
+  ce.ce_modules = [(NONE,cx_tops cx)] /\
   expr_body_pre ce cx env e es /\
   is_word_type (lowered_value_type ce e) /\
   compile_expr ce (expr_type e) e sa = (vv,sm) /\
@@ -72,6 +73,8 @@ Proof
   fs[expr_post_def] >>
   `return_buf_frame d ce sb t` by
     (irule return_buf_frame_frame >> qexistsl [`ce`,`s0`,`sa`] >> simp[]) >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env ee` by
+    fs[expr_sim_inv_split_def] >>
   simp[extcall_positional_post_def, vv_operand_def, vv_location_def] >>
   map_every qexists_tac [`sa`,`sm`,`sb`,`vv`,`Value v`,`exprs_can_mutate ce xs`] >>
   gvs[ci_mono_def, vv_holds_def, vv_at_def, ptr_vv_ok_def,
@@ -121,17 +124,17 @@ Proof
      gvs[post_value_type_def, vyperASTTheory.expr_type_def] >> IF_CASES_TAC >> gvs[]) >>
   `is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e)` by
     metis_tac[materialize_post_lowered_classify] >>
-  Q.SUBGOAL_THEN
-    `(?tag op. vv = StackValue tag op) \/ (?tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory)`
-    ASSUME_TAC >- (Cases_on `vv` >> gvs[]) >>
-  drule_at (Pat `eval_expr _ _ _ = _`) snapshot_bytes_retag >>
-  disch_then (drule_at (Pat `read_result _ _ _ = _`)) >>
-  disch_then assume_tac >>
+  `(?tag op. vv = StackValue tag op) \/ (?tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory)` by
+    (Cases_on `vv` >> gvs[]) >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
+    fs[expr_body_pre_split_def] >>
   `vv_holds ce cx (lowered_value_type ce e) (Value v) sv ee t /\
    vv_at ce cx (lowered_value_type ce e) sa sb ee (Value v) sv t /\
    ptr_vv_ok cx (lowered_value_type ce e) (Value v) sv ee G tn t /\
    vv_store_bound cx (expr_type e) (lowered_value_type ce e) ee (Value v) sv t` by
-    metis_tac[] >>
+    (simp[] >> irule snapshot_bytes_retag >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ _ _` (irule_at Any) >>
+     qexists_tac `raw` >> fs[]) >>
   `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
   `vv_store_bound cx (lowered_value_type ce e) (lowered_value_type ce e) ee (Value v) sv t` by
     (irule extcall_saved_physical_store_bound >> conj_tac
@@ -193,9 +196,12 @@ Proof
   strip_tac >>
   `~is_word_type (expr_type e)` by
     metis_tac[expr_body_pre_lowered_fits, arg_type_fits_word_type] >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
+    fs[expr_body_pre_split_def] >>
+  drule_all extcall_operand_snapshot_type >> strip_tac >>
   `sm = sb /\ sv = ext_call_arg_value (lowered_value_type ce e) vv` by
-    (drule_all extcall_operand_snapshot_type >> strip_tac >>
-     gvs[compile_snapshot_vv_def, comp_return_def]) >>
+    (qpat_x_assum `compile_snapshot_vv _ _ _ _ = _` mp_tac >>
+     simp[compile_snapshot_vv_def, COND_RATOR, comp_return_def, Once EQ_SYM_EQ]) >>
   qpat_x_assum `sm = sb` SUBST_ALL_TAC >>
   qpat_x_assum `sv = _` SUBST_ALL_TAC >>
   `expr_body_pre ce cx env e (es with gas_obs := gs)` by simp[] >>
@@ -228,14 +234,16 @@ Proof
      `post_value_type ce e = expr_type e` by simp[post_value_type_lowered] >>
      rename1 `compile_expr _ _ _ _ = (LocatedValue tag p,sb)` >>
      `tag = expr_type e` by fs[vv_holds_def] >> gvs[]) >>
-  `expr_body_pre ce cx env e (es with gas_obs := gs)` by simp[] >>
   `sv = ext_call_arg_value (lowered_value_type ce e) vv` by simp[Abbr `sv`] >>
   drule_at (Pat `eval_expr _ _ _ = _`) ctor_retained_representation >>
-  disch_then drule_all >> suspend "saved"
-QED
-
-Resume ctor_saved_head_retained[saved]:
+  disch_then (drule_all o REWRITE_RULE [expr_body_pre_gas_obs]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `expr_sim_inv_mods [(NONE,cx_tops cx)] ce cx env ee` by
+    (qpat_x_assum `expr_sim_inv ce cx env ee` mp_tac >>
+     simp[expr_sim_inv_split_def]) >>
   qpat_x_assum `Abbrev _` kall_tac >>
   `compile_snapshot_vv ce F (ext_call_arg_value (lowered_value_type ce e) vv) sb = (sv,sb)` by
     (qpat_x_assum `sv = _` (fn th => once_rewrite_tac [GSYM th]) >> gvs[]) >>
@@ -245,8 +253,6 @@ Resume ctor_saved_head_retained[saved]:
   >- (map_every qexists_tac [`sa`,`sb`,`sb`,`vv`,`saved`,`F`] >> simp[]) >>
   qpat_x_assum `_ /\ vv_location sv = SOME LocCode ==> _` mp_tac >> simp[]
 QED
-
-Finalise ctor_saved_head_retained[local]
 
 (* Use the scalar completed cut for words and the VV completed cut for
    retained aggregates. In the latter case the two target PCs coincide
@@ -292,6 +298,9 @@ Theorem ctor_saved_head_simple:
 Proof
   Cases_on `is_word_type (lowered_value_type ce e)` >> simp[] >> strip_tac
   >- (drule_all ctor_snapshot_word_lower_value >> strip_tac >>
+      `ce.ce_modules = [(NONE,cx_tops cx)]` by
+        metis_tac[bodySimTheory.body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code,
+                  bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
       irule ctor_saved_head_word >> simp[] >> qexists_tac `gs` >> simp[]) >>
   `read_result cx raw ee = (INL v,ee)` by fs[bind_def] >>
   `~is_word_type (post_value_type ce e)` by

@@ -1,13 +1,15 @@
 (* Joint execution and state updates for memory-place assignments. *)
 Theory bodyFullAssignMemoryPlace
 Ancestors
-  arithmetic assignTuplePtrCopyLen bodyFullHashKeccakFixed bodyFullMemoryStage
+  arithmetic assignPlaceMemoryCopyPost assignTuplePtrCopyLen
+  bodyFullHashKeccakFixed bodyFullMemoryStage
   bodyFullMemoryStore bodyFullPathHistory bodyFullTargetDefs bodyMemBopRestWordPath
   bodyMemoryDefs bodyPtrDefs compileEnv exprLoweringProps exprSimProps finite_map fragExec
   fragGasMode fragGasOrigin fragGasOriginPtr list loweringPosts loweringStateRelDefs
   memoryPlaceStorePost pair placeMemoryCopyEffect placeMemoryLiveRegion
   placeMemoryStateRebuild pred_set ptrDiscipline stateRelProj stmtLowering stmtSimDefs sum
   targetPlaceSimCasesBase typedCopyOriginPtrBase typedMemoryCopy venomMemDefs words
+  exprSimHypsDefs[qualified]
 Libs
   monadsyntax
 
@@ -238,7 +240,7 @@ Theorem body_assign_memory_place_joint:
   (!x cap. cenv.ce_return_pc = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa x) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  expr_sim_inv cenv cx env ee /\
+  expr_sim_inv_mods mods cenv cx env ee /\
   place_ptr_rel cenv cx s (PlaceR p) dw (SOME LocMemory) (Type dty) /\
   target_ptr_ok cenv (PlaceR p) (Var xd,SOME LocMemory,SOME (ValPT dty)) G tn s /\
   ghost_inv_at D0 lo d0 cenv cx ee G tn s /\
@@ -271,6 +273,8 @@ Theorem body_assign_memory_place_joint:
       off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `state_well_typed ee` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >>
   drule_all memory_place_live_region >> strip_tac >>
   `w2n dw + type_memory_size dtv <= s.vs_alloca_next` by
     (drule_all body_local_region_frontier >> decide_tac) >>
@@ -320,9 +324,8 @@ Proof
        (qpat_x_assum `!H. stmt_state_rel _ _ _ _ _ _ _ ==> _`
           (qspec_then `H` mp_tac) >> simp[]) >>
      `ghost_inv_at D lo d cenv cx ee Gu tu u` by metis_tac[] >>
-     irule body_assign_memory_place_store_post >>
+     irule memory_place_copy_post_well_typed >>
      simp[] >>
-     conj_tac >- (qexists_tac `env` >> first_assum ACCEPT_TAC) >>
      conj_tac >- (qexistsl_tac [`dtv`,`dty`,`dw`,`p`,`sb`,`v`] >> simp[] >>
        first_assum ACCEPT_TAC) >>
      qexists_tac `Gu` >> simp[] >> metis_tac[]) >>

@@ -51,9 +51,9 @@ Theorem body_assign_local_memory_rhs_frontier:
        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  gas_outcome_full
+  gas_outcome_full_mods
     (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
-    (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx))
+    cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx))
     (es, s0, G0, tn0)
     (\H res ee G tn u. (?v. res = INL v /\
        expr_post H ctx func cenv cx e es sa sB s0 ee v op u /\
@@ -113,20 +113,20 @@ Proof
   disch_then (qspecl_then
     [`st0`,`sa`,`sV`,`shadow_sa`,`shadow_sV`,`vv`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[cj 5 evaluate_storage_trace_frame]
   >~ [`!v. storage_trace_frame (read_result cx v)`]
   >- simp[storage_trace_frame_read_result]
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> drule gas_exempt_cert_bind_result >> simp[] >>
+  >- (rpt strip_tac >> drule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >> simp[] >>
       disch_then irule >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> first_assum ACCEPT_TAC) >>
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >> first_assum ACCEPT_TAC) >>
   qexists `\H res ee G tn t. childQ H res ee G tn t /\ ee.gas_obs = [] /\ ~t.vs_halted` >>
   reverse conj_tac
-  >- (irule gas_outcome_full_post_source >>
+  >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
       first_assum (irule_at Any) >> simp[Abbr `childR`] >>
       rpt gen_tac >> Cases_on `res` >>
       simp[expr_exit_def] >>
@@ -165,7 +165,7 @@ Resume body_assign_local_memory_rhs_frontier[read]:
 QED
 
 Resume body_assign_local_memory_rhs_frontier[unwrap]:
-  strip_tac >> irule gas_outcome_full_pure >> simp[] >>
+  strip_tac >> irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>

@@ -618,13 +618,13 @@ Proof
   irule gas_outcome_start_gas_obs >> first_x_assum irule >> simp[] >>
   rpt strip_tac >> first_x_assum drule >> strip_tac >> fs[] >>
   qpat_x_assum `stmt_state_rel _ _ _ _ _ _ _` mp_tac >>
-  simp[stmt_state_rel_def, state_rel_gas_obs, immutable_alloca_sep_def, NoAsms] >>
-  strip_tac >> asm_rewrite_tac[] >>
+  simp[stmt_state_rel_start_gas_obs] >>
+  strip_tac >>
   qpat_x_assum `storage_well_formed_on _ (_ with gas_obs := _) _` mp_tac >>
   match_mp_tac (METIS_PROVE [] ``(A <=> B) ==> A ==> B``) >>
-  irule vyperStorageFootprintTheory.storage_well_formed_on_backends >> simp[]
+  irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>
+  simp[]
 QED
-
 Theorem array_code_return_pc[local]:
   array_for_code func cenv bc ty stmts id et tv n stride saved_base
     p sz ainst idx dv ov ep nv cond exit bod incr
@@ -941,10 +941,7 @@ Proof
      storage_well_formed_on cx (es with gas_obs := []) (FST H)` by
     (rpt gen_tac >> strip_tac >> fs[] >>
      qpat_x_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
-       drule >> strip_tac >> simp[] >>
-     qpat_x_assum `stmt_state_rel _ _ _ _ _ _ s0` mp_tac >>
-     simp[stmt_state_rel_def, state_rel_gas_obs, immutable_alloca_sep_def, NoAsms] >>
-     strip_tac >> asm_rewrite_tac[] >>
+       drule >> strip_tac >> simp[stmt_state_rel_start_gas_obs] >>
      qpat_x_assum `storage_well_formed_on _ es _` mp_tac >>
      match_mp_tac (METIS_PROVE [] ``(A <=> B) ==> A ==> B``) >>
      irule vyperStorageFootprintTheory.storage_well_formed_on_backends >> simp[]) >>
@@ -1028,7 +1025,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   irule (Q.SPEC `\ei. ?gs. P (ei with gas_obs := gs)`
            (Q.GEN `P` (SPEC_ALL compile_for_array_frag_zero))) >>
-  simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  simp[] >> rpt conj_tac >- metis_tac[] >>
   qexistsl [`P`, `vs`] >> simp[] >> rpt conj_tac
   >- (rpt strip_tac >> rename1 `P (ei with gas_obs := g0)` >>
       first_x_assum (qspecl_then [`st0`, `bc`, `sd`, `ex`, `inc`,
@@ -1039,11 +1036,11 @@ Proof
       first_x_assum (qspecl_then [`ei with gas_obs := g0`, `k`, `gs`, `r`, `es2`]
         mp_tac) >> simp[] >> strip_tac >> simp[] >>
       strip_tac >> gvs[] >> qexists `es2.gas_obs` >> simp[])
-  >- (rpt strip_tac >> rename1 `P (ei with gas_obs := g0)` >>
+  >- ((rpt strip_tac >> rename1 `P (ei with gas_obs := g0)` >>
       first_x_assum (qspecl_then [`H`, `ei with gas_obs := g0`, `s`] mp_tac) >>
       simp[] >> disch_then irule >>
       qpat_x_assum `stmt_state_rel _ _ _ _ _ _ _` mp_tac >>
       simp[stmt_state_rel_def, state_rel_gas_obs, immutable_alloca_sep_def, NoAsms] >>
-      strip_tac >> asm_rewrite_tac[])
+      strip_tac >> asm_rewrite_tac[] >> (metis_tac[stmt_state_rel_def, state_rel_gas_obs, immutable_alloca_sep_def, NoAsms])))
   >> qexists `es.gas_obs` >> simp[]
 QED

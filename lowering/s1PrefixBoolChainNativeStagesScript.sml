@@ -277,7 +277,34 @@ Resume bool_chain_ops_prefix_from_observations[test]:
   fs[] >>
   drule_all (SIMP_RULE bool_ss [listTheory.MAP] bool_chain_test_shadow_layout) >> strip_tac >>
   qpat_x_assum `x = IfExp _ _ _ _` SUBST_ALL_TAC >>
+  drule bodyInvCodePropsTheory.body_inv_main_code >> strip_tac >>
+  drule bodyInvCodePropsTheory.body_inv_module_locations >> strip_tac >>
+  drule bodySimTheory.body_inv_contract >> strip_tac >>
+  drule contractInvContextPropsTheory.contract_inv_singleton_source_modules >> strip_tac >>
+  `immutable_section_layout_mods [(NONE,tops)] cenv` by
+    metis_tac[bodyInvCodePropsTheory.body_inv_unit_immutable_layout,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `!e ee. expr_body_pre_mods [(NONE,tops)] cenv cx env e ee ==>
+           expr_body_pre cenv cx env e ee` by
+    (rpt gen_tac >> strip_tac >>
+     `expr_sim_inv cenv cx env ee` by
+       (drule_then assume_tac expr_body_pre_mods_inv >>
+        drule_all_then (fn th => drule_then ACCEPT_TAC (iffLR th))
+          bodyFullPostsModsTheory.expr_sim_inv_mods_singleton) >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+     qpat_x_assum `expr_body_pre_mods _ _ _ _ e ee` mp_tac >>
+     simp[exprSimHypsDefsTheory.expr_body_pre_mods_def,
+          vyperContextTheory.type_env_def, vyperContextTheory.type_env_all_modules_def] >>
+     strip_tac >>
+     qpat_x_assum `EVERY (source_body_call_supported _) _` mp_tac >>
+     simp[EVERY_MEM, bodyCallSupportTheory.source_body_call_supported_def,
+          vyperContextTheory.get_module_code_def, alistTheory.ALOOKUP_def] >>
+     metis_tac[]) >>
+  drule_all_then assume_tac body_inv_expr_body_pre_mods >>
   drule ifexp_body_pre_children >> strip_tac >>
+  `expr_body_pre cenv cx env c es` by
+    (qpat_assum `!e ee. expr_body_pre_mods _ _ _ _ e ee ==> _` irule >>
+     first_assum ACCEPT_TAC) >>
   `expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (BaseT BoolT) c es (st0,sa,sc,shadow_sa,shadow_sc,op,s,G,tn)` by
     (qpat_assum `expr_body_pre cenv cx env c es`
@@ -326,10 +353,22 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
      qpat_assum `bind (eval_expr cx c) _ _ = (_,mid)` (irule_at Any) >>
      simp[] >> metis_tac[expr_body_pre_static_facts]) >>
   `expr_body_pre cenv cx env tail mid /\ expr_type tail = BaseT BoolT` by
-    (qpat_assum `!es'. expr_sim_inv cenv cx env es' ==> _` (drule_then mp_tac) >>
-     qpat_assum `expr_type (if p then tail else _) = _` mp_tac >>
-     qpat_assum `expr_type (if p then _ else tail) = _` mp_tac >>
-     rpt (pop_assum kall_tac) >> Cases_on `p` >> simp[]) >>
+    (`expr_sim_inv_mods [(NONE,tops)] cenv cx env mid` by
+       (qpat_assum `expr_sim_inv cenv cx env mid` mp_tac >>
+        qpat_assum `cx_tops cx = tops` (fn th =>
+          pure_rewrite_tac[exprSimHypsDefsTheory.expr_sim_inv_split_def, th]) >>
+        strip_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!es'. expr_sim_inv_mods _ cenv cx env es' ==> _`
+       (qspec_then `mid` (drule_then strip_assume_tac)) >>
+     Cases_on `p`
+     >- (qpat_assum `expr_body_pre_mods _ _ _ _ (if T then tail else _) mid` mp_tac >>
+         qpat_assum `expr_type (if T then tail else _) = _` mp_tac >>
+         pure_rewrite_tac[COND_CLAUSES] >> strip_tac >> strip_tac >>
+         simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
+     qpat_assum `expr_body_pre_mods _ _ _ _ (if F then _ else tail) mid` mp_tac >>
+     qpat_assum `expr_type (if F then _ else tail) = _` mp_tac >>
+     pure_rewrite_tac[COND_CLAUSES] >> strip_tac >> strip_tac >>
+     simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
   `sa.cs_next_var <= st.cs_next_var` by
     (every_assum (fn th =>
        if can (match_term ``ci_mono _ _``) (concl th) then
@@ -354,19 +393,20 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
      qpat_assum `lower_value _ _ _ (gas_shadow_expr c) shadow_sa = _`
        (irule_at Any) >>
      qexistsl_tac [`tn`,`G`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac[] >>
      Cases_on `p` >> simp[]) >>
   `(if p then (if p then tail else Literal (BaseT BoolT) (BoolL T))
           else (if p then Literal (BaseT BoolT) (BoolL F) else tail)) = tail` by
     (Cases_on `p` >> simp[]) >>
   pop_assum (PURE_ONCE_REWRITE_TAC o single) >>
-  qpat_assum `!x' sa' shadow_sa' es' s' G' tn'. _ ==> gas_prefix_full _ _ _ _ _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- simp[jump_to_def] >>
-  qexistsl_tac [`st`,`shadow_st`] >>
-  qpat_assum `bool_chain_operands p k tail = _`
-    (fn th => pure_rewrite_tac [th, listTheory.MAP]) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  `~z.vs_halted` by simp[jump_to_def] >>
+  qpat_assum `!x' sa' shadow_sa' es' s' G' tn'. _ ==> gas_prefix_full _ _ _ _ _`
+    (qspecl_then [`tail`,`st`,`shadow_st`,`mid`,`z`,`G1`,`tn1`] mp_tac) >>
+  impl_tac
+  >- (qpat_assum `bool_chain_operands p k tail = _`
+        (fn th => pure_rewrite_tac [th, listTheory.MAP]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Resume bool_chain_ops_prefix_from_observations[short]:
@@ -419,7 +459,7 @@ Theorem bool_chain_ops_prefix_from_reached:
      reached rest st shadow_st mid (jump_to st.cs_current_bb u) G1 tn1) ==>
   !k x sa shadow_sa es s G tn.
   reached (bool_chain_operands p k x) sa shadow_sa es s G tn /\
-  bool_chain_full_ok cx (bool_chain_operands p k x) /\ expr_type x = BaseT BoolT /\
+  bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (bool_chain_operands p k x) /\ expr_type x = BaseT BoolT /\
   body_const_cells_agree [(NONE,tops)] cx env es /\ expr_body_pre cenv cx env x es /\
   compile_bool_chain_ops compile_expr cenv p rv xl (bool_chain_operands p k x) sa = ((),sb) /\
   compile_bool_chain_ops compile_expr (gas_shadow_env T cenv) p rv xl
@@ -448,28 +488,36 @@ Proof
   qpat_assum `fn_has_code shadow_sa shadow_sb shadow_func` (irule_at Any) >>
   qpat_assum `body_const_cells_agree [(NONE,tops)] cx env es` (irule_at Any) >>
   qpat_assum `return_buf_frame d cenv sa s` (irule_at Any) >>
-  qexists_tac `\xs ca sha ee u J tau. reached xs ca sha ee u J tau /\ bool_chain_full_ok cx xs` >>
+  qexists_tac `\xs ca sha ee u J tau. reached xs ca sha ee u J tau /\ bool_chain_full_ok [(NONE,cx_tops cx)] [] cx xs` >>
   BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (rpt gen_tac >> strip_tac >> conj_tac
       >- (qpat_assum `!c rest sa sc shadow_sa shadow_sc es s G tn op sj sn lt lf
                         st shadow_st marks mid G1 tn1 u. _ ==> reached _ _ _ _ _ _ _`
             (drule_all_then ACCEPT_TAC)) >>
-      qpat_x_assum `bool_chain_full_ok cx (_::_)`
+      qpat_x_assum `bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (_::_)`
         (strip_assume_tac o REWRITE_RULE [bool_chain_full_ok_def]) >>
-      qpat_assum `_ ==> bool_chain_full_ok cx _` irule >>
+      qpat_assum `_ ==> bool_chain_full_ok [(NONE,cx_tops cx)] [] cx _` irule >>
       qpat_assum `bind (eval_expr cx _) _ _ = (INL _,_)`
         (mp_then Any strip_assume_tac (CONV_RULE (DEPTH_CONV ETA_CONV) eval_expr_read_INL)) >>
       goal_assum (drule_at Any)) >>
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `bool_chain_full_ok cx (_::_)`
+  qpat_x_assum `bool_chain_full_ok [(NONE,cx_tops cx)] [] cx (_::_)`
     (strip_assume_tac o REWRITE_RULE [bool_chain_full_ok_def]) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,cx_tops cx)]` by
+    (drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+     drule_then
+       (assume_tac o MATCH_MP contractInvContextPropsTheory.contract_inv_singleton_source_modules)
+       bodySimTheory.body_inv_contract >>
+     simp[]) >>
+  drule_then (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]))
+    bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
   conj_tac
   >- (qpat_assum `!e rest sa sc shadow_sa shadow_sc es s G tn op. _ ==> gas_prefix_full _ _ _ _ _`
         (drule_all_then ACCEPT_TAC)) >>
   strip_tac >>
   qpat_x_assum `expr_sim_full_pre _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [expr_sim_full_pre_def]) >>
-  irule bool_chain_full_head >>
+  irule bool_chain_full_head_singleton >>
   qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
   qpat_assum `body_const_cells_agree [(NONE,tops)] cx env _` (irule_at Any) >>
   qpat_assum `lower_value _ _ _ (gas_shadow_expr e) _ = (op,shadow_sc)` (irule_at Any) >>

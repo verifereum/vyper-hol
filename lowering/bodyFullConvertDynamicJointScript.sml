@@ -1,6 +1,10 @@
 Theory bodyFullConvertDynamicJoint
 Ancestors
-  bodyFullShadowBodyInv
+  bodyFullShadowBodyInv bodyFullConvertDynamicSource bodyFullExprModsProjection
+  bodySimFullMainWidenedScratch[qualified] bodyFullBopRestWordSource[qualified]
+  bodyInvCodeProps[qualified] bodyCreateOperandReplay[qualified]
+  gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
+  bodyCopyReadPhysicalTypeMods[qualified] stateRelProj[qualified]
   haltExitProj typeBuiltinPrereqs
   bodyFullPreds bodyFullSimProjection bodySimFull exprLowering bodyFullOfVV bodyFullExprGeneric
   bodyFullConvertChildRead bodyFullPathHistory exprSafeOperand bodyPtrSignedConvertSourceTyping
@@ -12,6 +16,7 @@ Ancestors
   gasShadowCompile gasShadowState exprLoweringProps compileEnv
   vyperContext vyperInterpreter vyperState vyperAST vyperFiniteStoragePreservation
   bodyFullHashKeccakFixed[qualified,ignore_grammar] stateFrame[qualified,ignore_grammar]
+  bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 
 Theorem dynamic_buffer_resources[local]:
   expr_post H ctx func cenv cx e es sa sm s0 mid v x t /\
@@ -74,19 +79,18 @@ QED
 
 
 Theorem convert_dynamic_vv_sim_full:
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_body_pre cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
-  body_expr_full_ok cx e /\ is_bytestring_type (expr_type e) /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_const_cells_agree mods cx env es /\
+  expr_body_pre_mods mods cenv cx env (TypeBuiltin ann Convert dst [e]) es /\
+  body_expr_full_ok_mods mods exps cx e /\ is_bytestring_type (expr_type e) /\
   ~is_bytestring_type dst ==>
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (TypeBuiltin ann Convert dst [e]) es
 Proof
   strip_tac >>
-  drule expr_body_pre_convert >> strip_tac >> gvs[] >>
-  `well_formed_type env.type_defs ann` by
-    metis_tac[dynamic_convert_typing_boundary] >>
+  drule convert_body_pre_mods_operand >> strip_tac >> gvs[] >>
   `is_word_type ann /\ (!n. ann <> FlagT n)` by
     (drule_all dynamic_scalar_type >> simp[]) >>
   `?bt. ann = BaseT bt` by (Cases_on `ann` >> gvs[is_word_type_def]) >>
@@ -128,28 +132,33 @@ Proof
        pairTheory.SND, compileEnvTheory.cs_extends_refl]) >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
-  `post_value_type cenv e = expr_type e` by simp[] >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
-    metis_tac[body_expr_full_ok_simulations] >>
+    (`expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       cenv cx (expr_type e) e es` by
+       (irule (cj 2 body_expr_full_ok_mods_simulations) >>
+        qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
+     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     disch_then (once_rewrite_tac o single o GSYM o SPEC_ALL) >> first_assum ACCEPT_TAC) >>
   `!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
         ~is_word_type (post_value_type cenv e) ==>
         type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
         type_memory_size rt < 2**64` by
-    metis_tac[exprSimHypsTheory.expr_body_pre_copy_ok] >>
-  qpat_assum `expr_body_pre _ _ _ e _`
-    (mp_tac o MATCH_MP expr_body_pre_type_evaluates) >>
+    (simp[] >> rpt strip_tac >>
+     drule_all (SIMP_RULE (srw_ss()) [] convert_operand_mods_copy_ok) >> simp[]) >>
+  qpat_assum `expr_body_pre_mods _ _ _ _ e _`
+    (mp_tac o MATCH_MP bodyFullBopRestWordSourceTheory.expr_body_pre_mods_type_evaluates) >>
   simp[optionTheory.IS_SOME_EXISTS] >> strip_tac >>
   rename1 `evaluate_type (get_tenv cx) (expr_type e) = SOME rty` >>
   `!gs tv ee v. eval_expr cx e (es with gas_obs := gs) = (INL tv,ee) /\
       read_result cx tv ee = (INL v,ee) ==> value_has_type rty v` by
     (rpt gen_tac >> strip_tac >>
-     `expr_body_pre cenv cx env e (es with gas_obs := gs)` by simp[] >>
-     drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
-     strip_tac >> gvs[] >> metis_tac[]) >>
+     `bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) = (INL v,ee)` by
+       simp[vyperStateTheory.bind_def] >>
+     metis_tac[convert_operand_mods_read_typed]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    metis_tac[convert_operand_admissible,
-      exprSimStackTheory.eval_expr_force_admissible, eval_expr_type_builtin_value] >>
+    metis_tac[bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible] >>
   mp_tac (Q.INST [`ty` |-> `expr_type e`] (SPEC_ALL expr_sim_full_of_vv_post_buffer_exit)) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qspecl_then
@@ -158,7 +167,7 @@ Proof
      qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s`
        ACCEPT_TAC)) >>
   strip_tac >>
-  qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ childQ childR` >>
+  qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   `eval_expr cx (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e]) =
     bind (bind (eval_expr cx e) (read_result cx))
       (\v ee. (sum_CASE (convert_result cx (expr_type e) (BaseT bt) v)
@@ -176,14 +185,16 @@ Proof
      Cases_on `evaluate_convert_from (get_tenv cx) (expr_type e) val (BaseT bt)` >>
      simp[return_def, raise_def]) >>
   pop_assum SUBST1_TAC >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   rpt conj_tac
   >- simp[vyperStorageTraceTheory.storage_trace_frame_def]
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-      qexistsl_tac [`mid`,`t`,`v`] >> metis_tac[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[])
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_value >>
+      qexistsl_tac [`mid`,`t`,`v`] >>
+      qpat_x_assum `gas_exempt_cert_mods _ _ _ _ _ _ _ _` mp_tac >>
+      BETA_TAC >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_value >> simp[])
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[vyperStorageTraceTheory.storage_trace_frame_bind,
        vyperStorageTraceTheory.evaluate_storage_trace_frame,
@@ -191,7 +202,7 @@ Proof
   qexists_tac `\H res ee G tn t. childQ H res ee G tn t /\
     ~t.vs_halted /\ ee.gas_obs = []` >> conj_tac
   >- suspend "continuation" >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt gen_tac >> Cases_on `res` >> simp[Abbr `childR`] >>
   POP_ASSUM_LIST (K all_tac) >>
@@ -211,8 +222,9 @@ Resume convert_dynamic_vv_sim_full[continuation]:
     (qpat_x_assum `!tail. _` (qspec_then `[]` mp_tac) >> simp[] >>
      `mid with gas_obs := [] = mid` by
        (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >> simp[]) >>
-  `expr_body_pre cenv cx env e
-    (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[] >>
+  `expr_body_pre_mods mods cenv cx env e
+    (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by
+    simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
        storage_well_formed_on cx mid (FST H)` by
     (gen_tac >> disch_tac >>
@@ -229,7 +241,7 @@ Resume convert_dynamic_vv_sim_full[continuation]:
           (qspec_then `H` mp_tac) >> simp[]) >>
      irule dynamic_read_storage_well_formed >>
      conj_tac >- (qexists_tac `st0` >> simp[]) >>
-     qexistsl_tac [`cenv`,`e`,`env`,
+     qexistsl_tac [`cenv`,`e`,`env`,`mods`,
        `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,`v`] >>
      simp[] >>
      qpat_assum `storage_well_formed_on cx es (FST H)` mp_tac >>
@@ -240,23 +252,31 @@ Resume convert_dynamic_vv_sim_full[continuation]:
       get_storage cx es b` by
        (Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
      simp[]) >>
-  drule_at (Pat `bind _ _ _ = _`)
-    (SRULE [SF ETA_ss] body_source_read_lowered_layout) >>
-  disch_then (qspecl_then [`tops`,`env`,`ctx`,`cenv`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  `~is_word_type (expr_type e)` by
+    metis_tac[eventTopicValuePropsTheory.bytestring_type_not_word] >>
+  `is_bytestring_type (lowered_value_type cenv e)` by
+    metis_tac[convert_operand_mods_lowered_bytestring] >>
+  `?tv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
+        value_has_type tv v /\ type_memory_bytes cenv (lowered_value_type cenv e) =
+        type_memory_size tv` by
+    (drule_at (Pat `bind _ _ _ = _`)
+       bodyCopyReadPhysicalTypeModsTheory.copy_read_physical_type_gas_obs_mods >>
+     disch_then (qspecl_then [`mods`,`env`,`cenv`] mp_tac) >>
+     simp[] >> strip_tac >> qexists_tac `rt` >> simp[]) >>
+  rename1 `evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv` >>
+  `value_has_type rty v` by
+    (drule_at (Pat `bind _ _ _ = _`) convert_operand_mods_read_typed >> simp[] >>
+     disch_then irule >> goal_assum (drule_at Any)) >>
   `expr_post (storage_trace_horizon mid.storage_trace) ctx func cenv cx
      e es sa sm s0 mid v x t` by metis_tac[] >>
+  drule_then assume_tac exprSimWordArgsTheory.expr_post_state >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
-    (qpat_assum `expr_post _ ctx func cenv cx e es sa sm s0 mid v x t`
-       (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
-        CONJUNCT1 o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def])) >>
+    (drule bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >> simp[]) >>
   Cases_on `lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
     lowered_value_type cenv e = BaseT (StringT 0)`
   >- suspend "zero" >>
   `64 <= type_memory_bytes cenv (lowered_value_type cenv e)` by
-    metis_tac[body_source_lowered_nonzero_capacity] >>
-  `~is_word_type (expr_type e)` by
-    metis_tac[eventTopicValuePropsTheory.bytestring_type_not_word] >>
+    (irule bodyPtrSignedConvertLayoutTheory.bytestring_nonzero_capacity >> fs[]) >>
   drule dynamic_buffer_resources >>
   disch_then (qspecl_then [`tv`,`G1`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
@@ -278,12 +298,6 @@ Resume convert_dynamic_vv_sim_full[continuation]:
   `ptr_covers G1 tn1 z t (type_memory_size tv)` by
     (gvs[bodyPtrDefsTheory.ptr_covers_def, bodyPtrDefsTheory.ptr_val_ok_def] >>
      metis_tac[]) >>
-  `value_has_type rty v` by
-    (qpat_x_assum `!gs tv ee v. _` irule >>
-     qpat_assum `bind _ _ _ = (INL v,mid)` mp_tac >>
-     simp[vyperStateTheory.bind_def, AllCaseEqs(), NoAsms] >> rpt strip_tac >>
-     drule vyperStateTheory.read_result_state >> strip_tac >> gvs[] >>
-     qexistsl_tac [`mid`,`gas_explicit marks s0.vs_gas_readings`,`x`] >> simp[]) >>
   Q.SUBGOAL_THEN
     `?n. n <= 32 /\ ((?bs. v = BytesV bs /\ n = LENGTH bs) \/
       (?str. v = StringV str /\ n = LENGTH str))`
@@ -301,9 +315,8 @@ Resume convert_dynamic_vv_sim_full[continuation]:
      disch_then (fn th => mp_tac th) >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
   `t.vs_alloca_next < dimword(:256)` by
-    (irule exprLoweringPropsTheory.alloca_room_next_lt >>
-     gvs[loweringPostsTheory.expr_post_def, exprLoweringPropsTheory.stmt_state_rel_def] >>
-     metis_tac[]) >>
+    (drule stateRelProjTheory.stmt_state_rel_alloca_room >>
+     metis_tac[exprLoweringPropsTheory.alloca_room_next_lt]) >>
   `w2n a + 64 <= dimword(:256)` by decide_tac >>
   `well_formed_type (get_tenv cx) (BaseT bt)` by
     (qpat_x_assum `well_formed_type env.type_defs _` mp_tac >>
@@ -347,7 +360,7 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
       qpat_x_assum `!vout'. INL vout = INL vout' ==> _`
         (qspec_then `vout` mp_tac) >>
       rewrite_tac[] >> strip_tac >>
-      irule gasOutcomeFullComposeTheory.gas_outcome_full_pure >>
+      irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
       conj_tac >- (qexistsl_tac [`Gf`,`mid`,`INL (Value vout)`,`t'`,`tnf`] >>
         simp[] >> gen_tac >> disch_tac >>
         `mid with gas_obs := [] = mid` by
@@ -387,7 +400,7 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
         simp[contextTheory.vv_location_def]) >> simp[]) >>
   qpat_x_assum `!exc. INR y = INR exc ==> _` (qspec_then `y` mp_tac) >>
   simp[] >> strip_tac >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_exit >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
   conj_tac >- (qexistsl_tac [`Gf`,`mid`,`Abort Revert_abort t'`,`INR y`,`tnf`] >>
   simp[fragExecTheory.exit_result_def, exprSimDefsTheory.expr_exit_def,
        halt_exit_not_halt, createSizeExitTheory.create_size_exit_ok_non_exhalt]) >> simp[])
@@ -398,12 +411,7 @@ Resume convert_dynamic_vv_sim_full[zero]:
     (qpat_x_assum `lowered_value_type cenv e = _ \/ _` mp_tac >> strip_tac >>
      gvs[vyperValueTheory.evaluate_type_def] >> Cases_on `v` >>
      gvs[vyperTypingTheory.value_has_type_def]) >>
-  `value_has_type rty v` by
-    (qpat_x_assum `!gs tv ee v. _` irule >>
-     qpat_assum `bind _ _ _ = (INL v,mid)` mp_tac >>
-     simp[vyperStateTheory.bind_def, AllCaseEqs(), NoAsms] >> rpt strip_tac >>
-     drule vyperStateTheory.read_result_state >> strip_tac >> gvs[] >>
-     metis_tac[]) >>
+
   `?vout dtv. convert_result cx (expr_type e) (BaseT bt) v = INL vout /\
      evaluate_type (get_tenv cx) (BaseT bt) = SOME dtv /\
      typed_val_to_w256 dtv vout = 0w` by
@@ -412,7 +420,7 @@ Resume convert_dynamic_vv_sim_full[zero]:
      >- (qexistsl_tac [`expr_type e`,`rty`,`v`] >> simp[]) >>
      qexists_tac `env.type_defs` >> simp[]) >>
   gvs[] >> (
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_pure >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
   conj_tac >- (qexistsl_tac [`G1`,`mid`,`INL (Value vout)`,`t`,`tn1`] >>
     simp[] >> gen_tac >> disch_tac >>
     `mid with gas_obs := [] = mid` by

@@ -1,7 +1,7 @@
 (* AsWeiValue composes the child's companion with a request-free suffix. *)
 Theory s1PrefixWordWei
 Ancestors
-  s1PrefixCompose s1PrefixDefs s1PrefixProps
+  gasPrefixBindNoOutcomeMods gasOutcomeFullBindMods s1PrefixDefs s1PrefixProps
   bodyFullBuiltinWordWeiPrefix exprBodyPreProps bodyFullPreds bodySimFull
   exprSimSource exprSimDefs exprSimWordBuiltins exprSimUnopProps
   exprLoweringProps gasOutcomeFullCompose gasContext gasExplicitSites gasShadowCompileStmtHelpers
@@ -18,7 +18,11 @@ Theorem word_wei_sim_prefix:
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx ty (Builtin ann (AsWeiValue dn) args) es
 Proof
-  strip_tac >> drule as_wei_value_argument_shape >> strip_tac >> gvs[] >>
+  strip_tac >>
+  `expr_body_pre_mods [(NONE,cx_tops cx)] cenv cx env
+     (Builtin ann (AsWeiValue dn) args) es` by
+    fs[expr_body_pre_split_def] >>
+  drule as_wei_value_argument_shape >> strip_tac >> gvs[] >>
   `expr_body_pre cenv cx env e es` by
     (irule expr_body_pre_builtin_arg >> conj_tac
      >- metis_tac[expr_body_pre_static_facts] >>
@@ -50,15 +54,15 @@ Proof
       (drule_all o REWRITE_RULE[expr_sim_prefix_def, expr_sim_full_pre_def] o
        ONCE_REWRITE_RULE[GSYM child_type])) >>
   strip_tac >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
      (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-       (mp_then Any irule gas_outcome_full_post_source) >>
+    (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+       (mp_then Any irule gas_outcome_full_mods_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
   rewrite_tac[as_wei_value_source_bind] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
-    (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn t. ~t.vs_halted) _`
+    (mp_then Any irule gas_prefix_full_mods_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result] >>

@@ -135,8 +135,9 @@ Theorem write_memory_stmt_state_rel:
   stmt_state_rel H ctx func cenv cx es s /\
   (!name b sz. local_region cenv es.scopes s name b sz ==>
      b + sz <= dst \/ dst + LENGTH data <= b) /\
-  immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
-    (write_memory_with_expansion dst data s) ==>
+  (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+    immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es
+      (write_memory_with_expansion dst data s)) ==>
   stmt_state_rel H ctx func cenv cx es (write_memory_with_expansion dst data s)
 Proof
   strip_tac >>
@@ -157,6 +158,7 @@ Proof
   rewrite_tac[Once stmt_state_rel_def] >> strip_tac >>
   rewrite_tac[stmt_state_rel_def] >> conj_tac
   >- (irule state_rel_frame >> simp[] >> qexistsl_tac [`es`, `s`] >>
+      qpat_x_assum `!src. _ ==> immutables_rel _ _ _ _ _ _` mp_tac >>
       simp[write_memory_with_expansion_def]) >>
   conj_tac
   >- (irule localPtrsPropsTheory.alloca_inv_fields >> qexists_tac `s` >>
@@ -219,9 +221,10 @@ Theorem computed_static_exec_state_rel:
      b + sz <= w2n ro \/
      w2n ro + LENGTH (TAKE (w2n rs)
        (FST (take_outcome rq s.vs_outcomes)).co_returnData) <= b) /\
-  immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
-    (write_memory_with_expansion (w2n ro)
-      (TAKE (w2n rs) (FST (take_outcome rq s.vs_outcomes)).co_returnData) s) ==>
+  (!src. src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src) ==>
+    immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es
+      (write_memory_with_expansion (w2n ro)
+        (TAKE (w2n rs) (FST (take_outcome rq s.vs_outcomes)).co_returnData) s)) ==>
   ?t. exec_ext_call inst s gas addr 0w ai an ro rs T = OK t /\
       stmt_state_rel H ctx func cenv cx
         (SND (take_call_outcome NONE (w2w addr)
@@ -1031,11 +1034,12 @@ Theorem scratch_memory_frame:
     FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
     loweringStateRelDefs$regions_disjoint scratch_base scratch_len b sz) /\
   LENGTH s.vs_memory <= LENGTH t.vs_memory /\
-  (cenv.ce_is_ctor ==> !name tv iv off.
-    FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+  (cenv.ce_is_ctor ==> !src_id name tv iv off.
+    (src_id = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src_id)) /\
+    FLOOKUP cenv.ce_module_vars (src_id,name) =
       SOME (ImmutableLoc off) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables cenv.ce_module imms) name =
+      | SOME imms => get_source_immutables src_id imms) name =
       SOME (tv,iv) ==>
     regions_disjoint scratch_base scratch_len off (type_memory_size tv)) ==>
   stmt_state_rel H ctx func cenv cx es t /\ wb_frame cenv es es sc s t
@@ -1089,11 +1093,12 @@ Theorem ecrecover_input_stores_sim:
   (!aid b sz. aid < sc.cs_next_id /\
      FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
      regions_disjoint (w2n p) 128 b sz) /\
-  (cenv.ce_is_ctor ==> !name tv iv off.
-     FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+  (cenv.ce_is_ctor ==> !src_id name tv iv off.
+     (src_id = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src_id)) /\
+     FLOOKUP cenv.ce_module_vars (src_id,name) =
        SOME (ImmutableLoc off) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables cenv.ce_module imms) name =
+       | SOME imms => get_source_immutables src_id imms) name =
        SOME (tv,iv) ==>
      regions_disjoint (w2n p) 128 off (type_memory_size tv)) ==>
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
@@ -1594,6 +1599,32 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Theorem precompile_alloca_immutable_disjoint_source:
+  stmt_state_rel H ctx func cenv cx es s /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+  FLOOKUP s.vs_allocas inst.inst_id = SOME (b,sz) ==>
+  (cenv.ce_is_ctor ==> !src_id name tv iv off.
+     (src_id = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src_id)) /\
+     FLOOKUP cenv.ce_module_vars (src_id,name) =
+       SOME (ImmutableLoc off) /\
+     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
+       | SOME imms => get_source_immutables src_id imms) name =
+       SOME (tv,iv) ==>
+     regions_disjoint b sz off (type_memory_size tv))
+Proof
+  strip_tac >> disch_tac >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `immutable_alloca_sep func (cenv with ce_module := src_id) cx es s` by
+    (Cases_on `src_id = cenv.ce_module` >>
+     gvs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  qpat_assum `immutable_alloca_sep _ _ _ _ _` mp_tac >>
+  simp[NoAsms, immutable_alloca_sep_def] >> strip_tac >>
+  qpat_x_assum `cenv.ce_is_ctor ==> _` drule >>
+  disch_then drule_all >> strip_tac >>
+  qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> _` drule_all >>
+  simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
+QED
+
 Theorem precompile_alloca_immutable_disjoint:
   stmt_state_rel H ctx func cenv cx es s /\
   MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
@@ -1606,14 +1637,7 @@ Theorem precompile_alloca_immutable_disjoint:
        SOME (tv,iv) ==>
      regions_disjoint b sz off (type_memory_size tv))
 Proof
-  strip_tac >>
-  qpat_x_assum `stmt_state_rel H ctx _ _ _ _ _` mp_tac >>
-  pure_rewrite_tac[stmt_state_rel_def, immutable_alloca_sep_def] >>
-  strip_tac >> rpt strip_tac >>
-  qpat_x_assum `cenv.ce_is_ctor ==> _` drule >>
-  disch_then drule_all >> strip_tac >>
-  qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> _` drule_all >>
-  simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
+  strip_tac >> metis_tac[precompile_alloca_immutable_disjoint_source]
 QED
 
 Theorem ecrecover_buffers_run:
@@ -1686,17 +1710,18 @@ Proof
          (mp_tac o MATCH_MP compile_alloc_buffer_parts) >>
        POP_ASSUM_LIST (K all_tac) >> simp[listTheory.MEM] >> metis_tac[]) >>
     `sf.cs_next_id <= sa.cs_next_id` by decide_tac >>
-    `cenv.ce_is_ctor ==> !name tv iv off.
-       FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+    `cenv.ce_is_ctor ==> !src_id name tv iv off.
+       (src_id = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src_id)) /\
+       FLOOKUP cenv.ce_module_vars (src_id,name) =
          SOME (ImmutableLoc off) /\
        FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-         | SOME imms => get_source_immutables cenv.ce_module imms) name =
+         | SOME imms => get_source_immutables src_id imms) name =
          SOME (tv,iv) ==>
        regions_disjoint (w2n wi) 128 off (type_memory_size tv)` by
       (match_mp_tac (Q.INST
          [`s` |-> `s1`, `inst` |-> `mk_inst sf.cs_next_id ALLOCA [Lit 128w]
            [STRING #"%" (toString sf.cs_next_var)]`]
-         precompile_alloca_immutable_disjoint) >>
+         precompile_alloca_immutable_disjoint_source) >>
        simp[mk_inst_def]) >>
     drule_all ecrecover_input_stores_sim >> strip_tac >>
     `t.vs_allocas = s1.vs_allocas` by
@@ -2301,22 +2326,25 @@ QED
 
 Theorem precompile_write_immutables[local]:
   stmt_state_rel H ctx func cenv cx es s /\ LENGTH data <= cap /\
+  (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
   (cenv.ce_is_ctor ==> !name tv iv off.
-     FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+     FLOOKUP cenv.ce_module_vars (src,name) =
        SOME (ImmutableLoc off) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables cenv.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (tv,iv) ==>
      regions_disjoint dst cap off (type_memory_size tv)) ==>
-  immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
+  immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es
     (write_memory_with_expansion dst data s)
 Proof
-  strip_tac >> irule immutables_rel_mem_agree >> qexists_tac `s` >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule immutables_rel_mem_agree >> qexists_tac `s` >>
   conj_tac
   >- simp[immutableMemoryFrameTheory.immutable_write_memory_capacity,
           arithmeticTheory.MAX_DEF] >>
   conj_tac >- simp[write_memory_with_expansion_def] >>
-  reverse conj_tac >- gvs[stmt_state_rel_def, state_rel_def] >>
+  reverse conj_tac >-
+    metis_tac[stmt_state_rel_def, state_rel_def, optionTheory.IS_SOME_EXISTS] >>
   rpt strip_tac >> irule hash_write_memory_disjoint >>
   qpat_x_assum `cenv.ce_is_ctor ==> _` drule >>
   disch_then drule_all >>
@@ -2339,11 +2367,12 @@ Theorem computed_suffix_preserves:
      regions_disjoint (w2n wo) (w2n outsz) b sz) /\
   (!aid b sz. aid < sf.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
      regions_disjoint (w2n wo) (w2n outsz) b sz) /\
-  (cenv.ce_is_ctor ==> !name tv iv off.
-     FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+  (cenv.ce_is_ctor ==> !src name tv iv off.
+     (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+     FLOOKUP cenv.ce_module_vars (src,name) =
        SOME (ImmutableLoc off) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables cenv.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (tv,iv) ==>
      regions_disjoint (w2n wo) (w2n outsz) off (type_memory_size tv)) ==>
   stmt_state_rel H ctx func cenv cx
@@ -2406,10 +2435,12 @@ Proof
          `regions_disjoint (w2n wo) (w2n outsz) b sz` by metis_tac[] >>
          gvs[loweringStateRelDefsTheory.regions_disjoint_def, listTheory.LENGTH_TAKE_EQ] >>
          decide_tac) >>
+     gen_tac >> disch_tac >> rename1 `src = _ \/ _` >>
      irule precompile_write_immutables >>
-     reverse conj_tac >- (qexistsl_tac [`H`,`ctx`,`func`] >> simp[]) >>
-     qexists_tac `w2n outsz` >> simp[listTheory.LENGTH_TAKE_EQ] >>
-     first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `w2n (outsz:bytes32)` >>
+       simp[listTheory.LENGTH_TAKE_EQ] >> rpt strip_tac >> metis_tac[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`H`, `ctx`, `func`] >> simp[]) >>
   conj_tac >- gvs[Abbr `sg`, Abbr `s0`, update_var_def, read_memory_def] >>
   `?u. exec_ext_call ci sg (g:bytes32)
       target 0w wi insz wo outsz T = OK u /\ wb_frame cenv es es sf sg u` by
@@ -2688,11 +2719,12 @@ Theorem ecrecover_suffix_preserves:
     regions_disjoint (w2n wo) 32 b sz) /\
   (!aid b sz. aid < sf.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,sz) ==>
     regions_disjoint (w2n wo) 32 b sz) /\
-  (cenv.ce_is_ctor ==> !name tv iv off.
-     FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+  (cenv.ce_is_ctor ==> !src name tv iv off.
+     (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+     FLOOKUP cenv.ce_module_vars (src,name) =
        SOME (ImmutableLoc off) /\
      FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-       | SOME imms => get_source_immutables cenv.ce_module imms) name =
+       | SOME imms => get_source_immutables src imms) name =
        SOME (tv,iv) ==>
      regions_disjoint (w2n wo) 32 off (type_memory_size tv)) ==>
   stmt_state_rel H ctx func cenv cx
@@ -2801,6 +2833,24 @@ Proof
     (gvs[stmt_state_rel_def, state_rel_def]) >>
   drule_all ecrecover_suffix_run >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts sm sb) t = OK tf` >>
+  `cenv.ce_is_ctor ==> !src name tv iv off.
+     (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+     FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
+     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
+       | SOME imms => get_source_immutables src imms) name = SOME (tv,iv) ==>
+     regions_disjoint (w2n po) 32 off (type_memory_size tv)` by
+    (disch_tac >> rpt gen_tac >>
+     disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+     `immutable_alloca_sep func (cenv with ce_module := src) cx es t` by
+       (fs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >>
+        Cases_on `src = cenv.ce_module` >>
+        gvs[compileEnvTheory.compile_env_component_equality] >> metis_tac[]) >>
+     pop_assum mp_tac >> simp[immutable_alloca_sep_def] >> strip_tac >>
+     qpat_x_assum `!name tv v off. _ ==> _ /\ _ /\ _` drule_all >> strip_tac >>
+     qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> _`
+       (qspecl_then [`oi`, `w2n (po:bytes32)`, `32`] mp_tac) >>
+     simp[loweringStateRelDefsTheory.regions_disjoint_def,
+          Once DISJ_COMM]) >>
   drule_all ecrecover_suffix_preserves >> strip_tac >>
   (* the call writes only the fresh output buffer: the pure frame *)
   `!aid e. FLOOKUP t.vs_allocas aid = SOME e ==> FLOOKUP tf.vs_allocas aid = SOME e` by

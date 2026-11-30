@@ -17,21 +17,20 @@ Theorem method_id_literal_fixed_sim_full:
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty
     (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) es
 Proof
-  strip_tac >> conj_asm1_tac
+  strip_tac >>
+  drule_then assume_tac compile_expr_method_id_literal >>
+  `!st. eval_expr cx
+    (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) st =
+    (INL (Value (BytesV (TAKE 4 (Keccak_256_w64 bs)))),st)` by
+    (gen_tac >> Cases_on `eval_expr cx
+      (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) st` >>
+     drule_all eval_expr_method_id_literal >> simp[]) >>
+  conj_asm1_tac
   >- (rw[expr_sim_full_def] >>
-      `!st. eval_expr cx
-        (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) st =
-        (INL (Value (BytesV (TAKE 4 (Keccak_256_w64 bs)))),st)` by
-        (gen_tac >> Cases_on `eval_expr cx
-          (Builtin (BaseT (BytesT (Fixed 4))) MethodId [Literal la l]) st` >>
-         drule_all eval_expr_method_id_literal >> simp[]) >>
-      drule compile_expr_method_id_literal >>
-      disch_then (qspecl_then [`cenv`, `ty`, `BaseT (BytesT (Fixed 4))`, `sa`] assume_tac) >>
       qpat_x_assum `lower_value _ _ _ _ sa = _` mp_tac >>
-      simp[lower_value_def, compile_expr_method_id_literal,
-           compile_literal_vv_def, comp_bind_def, unwrap_value_def,
-           comp_return_def] >> strip_tac >> gvs[] >>
-      irule gas_outcome_full_pure >> (reverse conj_tac >- simp[]) >>
+      simp[lower_value_def, compile_literal_vv_def, comp_bind_def,
+           unwrap_value_def, comp_return_def] >> strip_tac >> gvs[] >>
+      irule gas_outcome_full_mods_pure >> (reverse conj_tac >- simp[]) >>
       qexistsl_tac [`G0`, `es`, `INL (BytesV (TAKE 4 (Keccak_256_w64 bs)))`,
                    `s0`, `tn0`] >>
       simp[bind_def, read_result_def, return_def] >>
@@ -49,9 +48,5 @@ Proof
           simp[vyperStorageBackendTheory.get_storage_def]) >>
       gvs[ghost_inv_at_def] >> metis_tac[]) >>
   irule expr_vv_sim_stack_full >>
-  simp[expr_type_def, is_word_type_def] >> conj_tac
-  >- (gen_tac >> drule compile_expr_method_id_literal >>
-      disch_then (qspecl_then [`cenv`, `ty`, `BaseT (BytesT (Fixed 4))`, `sa`] assume_tac) >>
-      simp[compile_literal_vv_def, comp_return_def]) >>
-  metis_tac[eval_expr_builtin_value]
+  simp[expr_type_def, is_word_type_def, compile_literal_vv_def, comp_return_def]
 QED

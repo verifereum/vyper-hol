@@ -31,6 +31,61 @@ Proof
   gvs[]
 QED
 
+Theorem call_state_rel_mods_total_balance_bounded:
+  call_state_rel_mods mods exps runtime_bc am tx es ==>
+  total_balance am.accounts <= 2 ** 256 - 1
+Proof
+  strip_tac >>
+  `total_balance es.rollback.accounts <= 2 ** 256 - 1` by
+    (irule balance_bounded_rollback >>
+     fs[call_state_rel_mods_def, evm_state_ok_def]) >>
+  `total_balance (accounts_after_transfer tx am.accounts) =
+     total_balance am.accounts` by
+    (irule total_balance_accounts_after_transfer >>
+     fs[call_state_rel_mods_def, world_rel_def]) >>
+  gvs[call_state_rel_mods_def, world_rel_def]
+QED
+
+Theorem call_state_rel_mods_no_recipient_overflow:
+  call_state_rel_mods mods exps runtime_bc am tx es /\
+  call_external_trace (SOME (MAP SND (call_trace es))) gobs am tx =
+    (res,am',rqs,obs) ==>
+  source_result_ok res
+Proof
+  strip_tac >>
+  `total_balance am.accounts <= 2 ** 256 - 1` by
+    metis_tac[call_state_rel_mods_total_balance_bounded] >>
+  `EVERY (\co. total_balance co.co_accounts <= 2 ** 256 - 1)
+      (MAP SND (call_trace es))` by
+    (irule call_trace_outcomes_total_balance_bounded >>
+     fs[call_state_rel_mods_def, evm_state_ok_def]) >>
+  `total_balance am'.accounts <= 2 ** 256 - 1 /\ source_result_ok res` by
+    (irule source_call_external_no_recipient_overflow >>
+     qexistsl [`am`, `gobs`, `obs`, `MAP SND (call_trace es)`, `rqs`, `tx`] >>
+     simp[]) >>
+  gvs[]
+QED
+
+Theorem call_state_rel_mods_no_recipient_overflow_public:
+  call_state_rel_mods mods exps runtime_bc am tx es /\
+  call_external (SOME (MAP SND (call_trace es))) gobs am tx =
+    (res,am',rqs) ==>
+  source_result_ok res
+Proof
+  strip_tac >>
+  `total_balance am.accounts <= 2 ** 256 - 1` by
+    metis_tac[call_state_rel_mods_total_balance_bounded] >>
+  `EVERY (\co. total_balance co.co_accounts <= 2 ** 256 - 1)
+      (MAP SND (call_trace es))` by
+    (irule call_trace_outcomes_total_balance_bounded >>
+     fs[call_state_rel_mods_def, evm_state_ok_def]) >>
+  `total_balance am'.accounts <= 2 ** 256 - 1 /\ source_result_ok res` by
+    (irule source_call_external_no_recipient_overflow_public >>
+     qexistsl [`am`, `gobs`, `MAP SND (call_trace es)`, `rqs`, `tx`] >>
+     metis_tac[]) >>
+  gvs[]
+QED
+
 Theorem deploy_state_rel_mods_no_recipient_overflow:
   deploy_state_rel_mods mods exps deploy_bc am tx es /\
   load_contract_trace (SOME (MAP SND (call_trace es))) gobs am tx mods exps =

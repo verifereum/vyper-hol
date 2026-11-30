@@ -7,7 +7,7 @@ Ancestors
   allocLimitsProps stmtSimLogSource stmtLowering gasShadow compileEnv
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState
   vyperTypeSystem vyperTypeCallGraph bodyExprPreFacts loweringPosts
-  exprSimDefs sum list
+  exprSimDefs sum list bodyFullShadowBodyInv gasOutcomeFull bodyLogLinkedMetadata
 
 Theorem compile_log_frag_prefix:
   !cx id args DF lo d PG tops bindings ctx shadow_ctx func
@@ -36,12 +36,16 @@ Theorem compile_log_frag_prefix:
       (eval_stmt cx (Log id args)) es
 Proof
   rpt gen_tac >> strip_tac >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then assume_tac body_inv_module >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then assume_tac bodyInvCodePropsTheory.body_inv_unit_immutable_layout >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  `qualified_stmt_decls_ok [(NONE,tops)] (Log id args)` by
+    fs[stmt_exprs_ok_def] >>
   `supported_log tops id args` by fs[supported_stmt_def] >>
-  `FST id = NONE` by
-    (Cases_on `FST id` >> gvs[stmt_exprs_ok_def, body_inv_def,
-                              cenv_module_pins_def, alistTheory.ALOOKUP_def]) >>
-  `?fields. supported_event_fields tops id = SOME fields` by
-    (Cases_on `supported_event_fields tops id` >> fs[supported_log_def]) >>
   `supported_pure_exprs tops args` by fs[supported_log_def] >>
   `well_typed_exprs env args` by
     fs[vyperTypeSystemTheory.type_stmt_def, AllCaseEqs()] >>
@@ -62,6 +66,22 @@ Proof
   `!e st. MEM e args /\ expr_sim_inv cenv cx env st ==>
      expr_body_pre cenv cx env e st` by
     (mp_tac (SPEC_ALL body_log_snapshot_expr_pre) >> asm_rewrite_tac[]) >>
+  `body_exprs_full_ok_mods [(NONE,tops)] [] cx args` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[shadow_body_inv_split_def] >>
+  `!st. expr_sim_inv_mods [(NONE,tops)] cenv cx env st <=>
+        expr_sim_inv cenv cx env st` by
+    (gen_tac >> irule bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >> fs[]) >>
+  `!e st. MEM e args /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+     expr_body_pre_mods [(NONE,tops)] cenv cx env e st` by
+    (rpt strip_tac >> irule exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+     conj_tac >- (qexists_tac `ctx` >> simp[]) >>
+     qpat_assum `!e st. MEM e args /\ expr_sim_inv cenv cx env st ==> _`
+       (qspecl_then [`e`,`st`] irule) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `!s. expr_sim_inv_mods _ _ _ _ s <=> expr_sim_inv _ _ _ s`
+       (qspec_then `st` (irule o iffLR)) >> first_assum ACCEPT_TAC) >>
   rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
   rpt gen_tac >> strip_tac >>
   `cenv' = cenv /\ compile_stmt cenv lctx ret_ty (Log id args) sa = ((),sb)` by
@@ -77,7 +97,7 @@ Proof
      rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
     fs[ret_pc_ok_def] >>
-  drule_all_then strip_assume_tac body_log_aggregate_metadata >>
+  drule_all_then strip_assume_tac body_log_linked_metadata >>
   drule_all_then strip_assume_tac log_full_snapshot_cuts >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (eval_exprs cx args) (es,s0,G0,tn0)` by
@@ -92,9 +112,13 @@ Proof
      qpat_assum `body_const_cells_agree [(NONE,tops)] cx env es` (irule_at Any) >>
      gvs[]) >>
   qpat_assum `compile_ext_call_args _ cenv [] _ _ sa = _`
-    (mp_then Any (mp_tac o Q.INST [`shadow_sb` |-> `shadow_sm`] o SPEC_ALL)
+    (mp_then Any (mp_tac o Q.INST [`shadow_sb` |-> `shadow_sm`,
+       `mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] o SPEC_ALL)
       (Q.SPEC `F` extcall_request_positional_packing_outcome_named)) >>
-  (impl_tac >- asm_rewrite_tac[MAP]) >> strip_tac >>
+  (impl_tac >- asm_rewrite_tac[MAP]) >>
+  disch_then (fn outcome =>
+    qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+      assume_tac (REWRITE_RULE [pin, GSYM gas_outcome_full_singleton_def] outcome))) >>
   rewrite_tac[log_eval_bind] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
     (mp_then Any irule gas_prefix_full_bind_no_outcome) >>

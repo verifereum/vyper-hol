@@ -72,6 +72,7 @@ Proof
       qspec_then `Value` (qspec_then `INR ex` mp_tac) expr_exit_success_map >>
       simp[] >> gvs[halt_exit_def]) >>
   rpt gen_tac >> BETA_TAC >> strip_tac >>
-  irule abi_decode_suffix_full_exit_outcome >> simp[] >>
+  irule abi_decode_suffix_full_exit_outcome >>
+  fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
   metis_tac[]
 QED

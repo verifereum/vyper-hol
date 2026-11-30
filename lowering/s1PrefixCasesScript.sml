@@ -31,6 +31,9 @@ val _ = Parse.hide "body";
 
 Theorem body_builtin_case_prefix:
   !cx ty bt es.
+  (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
+    EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
+      (vyperTypeCallGraph$int_calls_expr (Builtin ty bt es))) /\
   (!s'' x t v code_ty addr tail_s tail_vs t'.
        type_check (builtin_args_length_ok bt (LENGTH es)) "Builtin args" s'' =
        (INL x,t) /\ bt <> Len /\
@@ -120,8 +123,13 @@ Proof
   once_rewrite_tac[body_expr_prefix_ok_def] >> simp[] >>
   rpt gen_tac >> strip_tac >>
   conj_asm2_tac >- (irule expr_sim_prefix_of_vv >> first_assum ACCEPT_TAC) >>
+  drule_then assume_tac body_inv_contract >>
   `acyclic_struct_metadata cenv.ce_struct_fields` by
-    metis_tac[body_inv_contract, contract_inv_acyclic_struct_metadata] >>
+    (drule_then ACCEPT_TAC contract_inv_acyclic_struct_metadata) >>
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule_then ACCEPT_TAC contract_inv_cenv_modules) >>
+  `cx_tops cx = tops` by drule_then (ACCEPT_TAC o CONJUNCT2) body_inv_main_code >>
+  drule_all_then assume_tac body_inv_expr_body_pre_mods >>
   pure_rewrite_tac[expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   ho_match_mp_tac (GEN_ALL extcall_request_prefix) >>
@@ -131,14 +139,17 @@ Proof
   rpt (goal_assum (drule_at Any)) >>
   qexists `\H res ee G tn t. T` >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      mp_tac extcall_return_full >>
+      mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_return_full) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
       (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
       disch_then (fn th =>
-        mp_tac extcall_ready_return_outcome >>
+        mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`] extcall_ready_return_outcome) >>
         (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
       disch_then (fn th =>
-        irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+        qpat_assum `cx_tops cx = _` (pure_rewrite_tac o single) >>
+        pure_rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+        qpat_assum `cenv.ce_modules = _` (pure_rewrite_tac o single o SYM) >>
+        irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
         irule_at Any (SPEC_ALL th)) >>
       `TAKE (LENGTH sig1) (vs ++ kws) = vs` by
         (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
@@ -241,7 +252,8 @@ Proof
      qexistsl [`env`, `tops`] >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >> conj_tac
-  >- metis_tac[raw_log_compile_stack] >>
+  >- (drule_all body_inv_expr_body_pre_mods >>
+      disch_then (irule o MATCH_MP raw_log_compile_stack)) >>
   metis_tac[raw_log_eval_value]
 QED
 
@@ -263,7 +275,8 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >>
   reverse conj_tac >- metis_tac[raw_revert_no_success] >>
-  drule raw_revert_source_pre >> strip_tac >> gvs[] >>
+  drule_all body_inv_expr_body_pre_mods >>
+  disch_then (strip_assume_tac o MATCH_MP raw_revert_source_pre) >> gvs[] >>
   gen_tac >> simp[Once compile_expr_def, compile_call_def] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[]
 QED
@@ -282,7 +295,9 @@ Proof
     (irule s1PrefixSelfdestructTheory.selfdestruct_expr_prefix >> metis_tac[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >>
-  drule selfdestruct_full_source_pre >> strip_tac >> gvs[] >>
+  drule_all body_inv_expr_body_pre_mods >>
+  disch_then (strip_assume_tac o MATCH_MP selfdestruct_full_source_pre) >>
+  gvs[] >>
   conj_tac
   >- (gen_tac >> simp[Once compile_expr_def, compile_call_def, expr_type_def,
                       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>

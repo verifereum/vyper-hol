@@ -18,9 +18,12 @@ Proof
     (irule read_result_nonstorage_frame >> simp[]) >>
   `SND (read_result cx r es') = es'` by
     (Cases_on `read_result cx r es'` >> drule read_result_state >> simp[]) >>
-  gvs[immutable_holds_def] >>
-  qexistsl_tac [`name`, `off`, `itv`, `iv`, `k`, `v`] >> simp[] >>
-  metis_tac[PAIR, FST, SND]
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
+    (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v`]
+       (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+  simp[immutable_holds_def] >>
+  qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`,`v`] >>
+  simp[] >> metis_tac[PAIR, FST, SND]
 QED
 
 Theorem locals_kept_dynarray_free_value:

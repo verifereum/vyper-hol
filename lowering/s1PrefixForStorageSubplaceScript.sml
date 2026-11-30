@@ -1,6 +1,7 @@
 (* Route a nested storage-root iterator by its actual evaluated result. *)
 Theory s1PrefixForStorageSubplace
 Ancestors
+  bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld bodyFullForFacts
   bodyFullForArray bodyFullForArrayRound bodyFullForExprCut bodyFullForArrayBranch
   forNestedArrayCapture[qualified,ignore_grammar]
@@ -132,7 +133,7 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
      (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
      ((?av. rv = Value (ArrayV av)) \/ (?src name path. rv = PlaceR (ImmutablePlace src name path))) /\
      (!av. read_result cx rv em = (INL (ArrayV av),em) ==>
-        for_nonslot_code_frame cenv cx env ctx func id e loop_body
+        for_nonslot_code_frame [(NONE,tops)] cenv cx env ctx func id e loop_body
           (case vv_location vv of NONE => LocMemory | SOME l => l) rv vv av em u) /\
      (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
@@ -195,8 +196,20 @@ Proof
       drule_then strip_assume_tac supported_stmt_for_projection >>
       `?bd. expr_type e = ArrayT typ bd` by
         (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
-      irule nonslot_iterator_expr_pre >> conj_tac >- first_assum ACCEPT_TAC >>
-      qexistsl [`bd`,`ctx`,`id`,`loop_body`,`n`,`tops`,`typ`] >> simp[]) >>
+      drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+      mp_tac (Q.INST [`s` |-> `For id typ (Array e) n loop_body`,
+                      `tops` |-> `tops`, `ctx` |-> `ctx`]
+          stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+      simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+           supportedStmtTraverseTheory.supported_iterator_exists_def] >>
+      disch_then irule >> strip_tac >>
+      drule_then assume_tac body_inv_module >>
+      drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
+      irule nonslot_iterator_expr_pre >>
+      simp[] >>
+      rpt conj_tac
+      >- (qexistsl [`ctx`,`[]`] >> simp[])
+      >- (qexistsl [`id`,`loop_body`,`n`,`tops`] >> simp[])) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
     `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -238,12 +251,12 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
   qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
     (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def])) >>
   asm "snapshot" irule >>
-  rpt (conj_tac ORELSE first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- (qexists `obs` >> simp[Abbr `obs`])
   >- (qexists `bd` >> simp[])
-  >- (disj1_tac >> qexists `av` >> first_assum ACCEPT_TAC) >>
+  >- (disj1_tac >> qexists `av` >> REFL_TAC) >>
   qexistsl [`G0`,`s0`,`sa`,`sb`,`se`,`sha`,`shb`,`she`,`tn0`,`vv`] >>
-  asm_rewrite_tac[] >>
+  fs[] >>
   rewrite_tac[for_nonslot_code_frame_def] >>
   qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `ArrayV av` mp_tac) >>
   Cases_on `vv` >> simp[vv_location_def,is_word_type_def,is_bytestring_type_def]
@@ -257,11 +270,10 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[storage]:
        (drule_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2))) >>
   `bound_length bd <= n` by simp[] >>
   asm "live" irule >>
-  rpt (conj_tac ORELSE first_assum ACCEPT_TAC)
+  rpt conj_tac >> asm_rewrite_tac[]
   >- (qexists `obs` >> simp[Abbr `obs`]) >>
   qexistsl [`G0`,`s0`,`sa`,`sb`,`se`,`sha`,`shb`,`tn0`,`vv`] >>
-  asm_rewrite_tac[] >>
-  disj2_tac >> qexistsl [`tgt`,`nid`] >> asm_rewrite_tac[]
+  fs[]
 QED
 
 Finalise compile_for_storage_subplace_array_frag_prefix_from_cuts

@@ -116,13 +116,16 @@ Proof
   `!name lo sz. local_region ce es.scopes initial name lo sz ==>
     lo+sz <= b+0 \/ b+0+SUM (MAP (type_memory_bytes ce) (MAP SND xs)) <= lo` by
     (rpt strip_tac >> drule_all log_buffer_clear_of_locals >> strip_tac >> decide_tac) >>
-  `ce.ce_is_ctor ==> !name tv v p.
-    FLOOKUP ce.ce_module_vars (ce.ce_module,name) = SOME (ImmutableLoc p) /\
+  `ce.ce_is_ctor ==> !src_id name tv v p.
+    (src_id = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src_id)) /\
+    FLOOKUP ce.ce_module_vars (src_id,name) = SOME (ImmutableLoc p) /\
     FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables ce.ce_module imms) name = SOME (tv,v) ==>
+      | SOME imms => get_source_immutables src_id imms) name = SOME (tv,v) ==>
     p+type_memory_size tv <= b+0 \/
     b+0+SUM (MAP (type_memory_bytes ce) (MAP SND xs)) <= p` by
-    (rpt strip_tac >> drule_all log_buffer_clear_of_immutable >> strip_tac >> decide_tac) >>
+    (disch_tac >> rpt gen_tac >>
+     disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+     drule_all log_buffer_clear_of_immutable >> strip_tac >> decide_tac) >>
   `0+SUM (MAP (type_memory_bytes ce) (MAP SND xs)) <= srccap /\
    b+srccap < dimword (:256)` by simp[] >>
   qabbrev_tac `store_sf = ce.ce_struct_fields` >>

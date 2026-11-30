@@ -21,10 +21,56 @@ Proof
   strip_tac >> gvs[emitted_insts_def, DROP_APPEND1]
 QED
 
-(* Only the rounded window's padding can gain taint. *)
-Theorem calldata_memory_joint_run:
+Theorem calldata_memory_frames:
+  ctx_has_dalloca ctx /\
+  stmt_state_rel H0 ctx func cenv cx es s0 /\
+  stmt_state_rel H ctx func cenv cx ee s /\ ghost_inv_at D lo d cenv cx ee G tn s /\
+  wb_frame cenv es ee sa s0 s /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  s0.vs_alloca_next <= s.vs_alloca_next /\ local_ptrs_reserved cenv sm /\
+  sa.cs_next_var <= sm.cs_next_var /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
+  return_buf_frame d cenv sa s /\
+  t.vs_memory = (write_memory_with_expansion (w2n s.vs_fmp) s.vs_call_ctx.cc_calldata s).vs_memory /\
+  (t with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx;
+            vs_memory := s.vs_memory; vs_fmp := s.vs_fmp|>) = s /\
+  w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (LENGTH s.vs_call_ctx.cc_calldata) /\
+  (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+  tn'.t_mem = (tn.t_mem UNION {i | w2n s.vs_fmp <= i /\ i < w2n t.vs_fmp})
+              DIFF {i | w2n s.vs_fmp <= i /\
+                       i < w2n s.vs_fmp + LENGTH s.vs_call_ctx.cc_calldata} /\
+  tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm ==>
+  stmt_state_rel H ctx func cenv cx ee t /\ ghost_inv_at D lo d cenv cx ee G' tn' t /\
+  wb_frame cenv es ee sa s0 t /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+  return_buf_frame d cenv sa t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `return_buf_frame d cenv sm s` by
+    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+     qexistsl [`cenv`,`s`,`sa`] >> simp[]) >>
+  `t.vs_alloca_next = s.vs_alloca_next` by
+    (qpat_assum `_ with <|vs_vars := _; vs_inst_idx := _; vs_memory := _; vs_fmp := _|> = _`
+      (mp_tac o AP_TERM ``venom_state_vs_alloca_next``) >> simp[]) >>
+  `return_buf_frame d cenv sa t` by
+    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+     qexistsl [`cenv`,`s`,`sa`] >> simp[] >> rpt strip_tac >>
+     `not_fresh_at sm x` by metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >> simp[]) >>
+  mp_tac (Q.INST [`B` |-> `w2n s.vs_fmp`, `N` |-> `LENGTH s.vs_call_ctx.cc_calldata`,
+    `Gmat` |-> `G'`, `tt` |-> `tn'`] dynamic_buffer_materialized_frame) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     TRY (simp[LENGTH_write_memory_with_expansion]) >>
+     rpt strip_tac >> simp[] >>
+     TRY (irule exprSimHashTheory.hash_write_memory_disjoint >> simp[]) >>
+     fs[] >> decide_tac) >>
+  simp[]
+QED
+
+Theorem calldata_memory_joint_run_no_phi:
   compile_msg_data_to_memory sa = ((dp,dl),sb) /\
-  fn_has_code sa sb func /\ body_inv tops ctx cenv cx /\
+  fn_has_code sa sb func /\
+  (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   MEM func ctx.ctx_functions /\ ctx_has_dalloca ctx /\
   gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG)
     (s0,G0,tn0) marks (OK s,G,tn) /\
@@ -113,7 +159,7 @@ Proof
   suspend "allocate"
 QED
 
-Resume calldata_memory_joint_run[allocate]:
+Resume calldata_memory_joint_run_no_phi[allocate]:
   `gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG)
        (s0,G0,tn0) marks (OK s1,G1,tn1)` by
     (drule gas_origin_ptr_path_append >>
@@ -132,8 +178,6 @@ Resume calldata_memory_joint_run[allocate]:
      irule scalar_builtin_output_clean >> simp[]) >>
   `alloc_inst.inst_opcode = DALLOCA /\ alloc_inst.inst_operands = [Var szreg] /\
    alloc_inst.inst_outputs = [ptrreg]` by simp[Abbr `alloc_inst`, mk_inst_def] >>
-  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[body_inv_no_phi] >>
   `contextRawReachable$frag_reachable ctx func s1 func alloc_inst s1` by
     (irule contextRawReachableTheory.frag_reachable_start >>
      drule_all contextCodegenRelPropsTheory.lookup_instruction_active >> simp[]) >>
@@ -177,7 +221,7 @@ Resume calldata_memory_joint_run[allocate]:
   suspend "copy_inst"
 QED
 
-Resume calldata_memory_joint_run[copy_inst]:
+Resume calldata_memory_joint_run_no_phi[copy_inst]:
   qabbrev_tac `u = write_memory_with_expansion (w2n s.vs_fmp) s.vs_call_ctx.cc_calldata s2` >>
   `step_inst_base copy_inst s2 = OK u` by
     (simp[Abbr `u`, Abbr `copy_inst`, GSYM step_inst_non_invoke, mk_inst_def] >>
@@ -234,7 +278,7 @@ Resume calldata_memory_joint_run[copy_inst]:
   suspend "post"
 QED
 
-Resume calldata_memory_joint_run[path]:
+Resume calldata_memory_joint_run_no_phi[path]:
   rpt gen_tac >>
   `ptr_inst_ok D lo 0 ctx func G2 tn2 copy_inst s2` by
     (irule ptr_inst_ok_lower_bound_transport >> conj_tac >- first_assum ACCEPT_TAC >>
@@ -245,9 +289,12 @@ Resume calldata_memory_joint_run[path]:
        `ptrreg`,`Lit 0w`,`Var szreg`,`n2w n`,`0`] ptr_inst_ok_calldatacopy_operand) >>
      impl_tac >-
        (FILTER_ASM_REWRITE_TAC (can (match_term ``w2n (n2w _ : bytes32) = _``)) [] >>
-        rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-        TRY (simp_tac (srw_ss()) [op_taint_def]) >>
-        strip_tac >> first_assum ACCEPT_TAC) >>
+        rpt conj_tac
+        >- first_assum ACCEPT_TAC
+        >- first_assum ACCEPT_TAC
+        >- simp[op_taint_def]
+        >- first_assum ACCEPT_TAC >>
+        disch_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s2,G2,tn2) []
       (OK (u with vs_inst_idx := SUC s2.vs_inst_idx),G2,step_taint copy_inst s2 u tn2)` by
@@ -271,7 +318,7 @@ Resume calldata_memory_joint_run[path]:
   first_assum ACCEPT_TAC
 QED
 
-Resume calldata_memory_joint_run[post]:
+Resume calldata_memory_joint_run_no_phi[post]:
   `tn1.t_mem = tn.t_mem` by
     (simp[Abbr `tn1`] >> irule step_taint_no_memory_effect >>
      simp[Abbr `size_inst`, Abbr `v`, source_memory_write_ranges_def,
@@ -360,60 +407,65 @@ Resume calldata_memory_joint_run[post]:
     [`dp = Var ptrreg`,`dl = Var szreg`] >>
   qpat_assum `Abbrev (n = _)`
     (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  TRY (qpat_assum `w2n t.vs_fmp = w2n s2.vs_fmp`
-         (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
-  TRY (qpat_assum `!x. op_taint tt (Var x) = op_taint tn2 (Var x)`
-         (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!x. lookup_var x t = lookup_var x s2`
-    (fn th => simp[NoAsms,eval_operand_def,th]) >>
-  first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [eval_operand_def])
+  `w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 n` by simp[] >>
+  `op_taint tt (Var szreg) = {} /\ op_taint tt (Var ptrreg) = {}` by simp[] >>
+  `eval_operand (Var ptrreg) t = SOME s.vs_fmp /\
+   eval_operand (Var szreg) t = SOME (n2w n)` by
+    (qpat_assum `!x. lookup_var x t = lookup_var x s2`
+       (fn th => simp[NoAsms,eval_operand_def,th]) >>
+     conj_tac >> first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [eval_operand_def])) >>
+  conj_tac >- REFL_TAC >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise calldata_memory_joint_run
+Finalise calldata_memory_joint_run_no_phi
 
-Theorem calldata_memory_frames:
-  ctx_has_dalloca ctx /\
-  stmt_state_rel H0 ctx func cenv cx es s0 /\
-  stmt_state_rel H ctx func cenv cx ee s /\ ghost_inv_at D lo d cenv cx ee G tn s /\
-  wb_frame cenv es ee sa s0 s /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-  s0.vs_alloca_next <= s.vs_alloca_next /\ local_ptrs_reserved cenv sm /\
-  sa.cs_next_var <= sm.cs_next_var /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
-  return_buf_frame d cenv sa s /\
-  t.vs_memory = (write_memory_with_expansion (w2n s.vs_fmp) s.vs_call_ctx.cc_calldata s).vs_memory /\
-  (t with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx;
-            vs_memory := s.vs_memory; vs_fmp := s.vs_fmp|>) = s /\
-  w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (LENGTH s.vs_call_ctx.cc_calldata) /\
-  (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s /\
-       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-  tn'.t_mem = (tn.t_mem UNION {i | w2n s.vs_fmp <= i /\ i < w2n t.vs_fmp})
-              DIFF {i | w2n s.vs_fmp <= i /\
-                       i < w2n s.vs_fmp + LENGTH s.vs_call_ctx.cc_calldata} /\
-  tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm ==>
-  stmt_state_rel H ctx func cenv cx ee t /\ ghost_inv_at D lo d cenv cx ee G' tn' t /\
-  wb_frame cenv es ee sa s0 t /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-  return_buf_frame d cenv sa t
+
+(* The single-module interface follows from its no-phi invariant. *)
+Theorem calldata_memory_joint_run:
+  compile_msg_data_to_memory sa = ((dp,dl),sb) /\
+  fn_has_code sa sb func /\ body_inv tops ctx cenv cx /\
+  MEM func ctx.ctx_functions /\ ctx_has_dalloca ctx /\
+  gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG)
+    (s0,G0,tn0) marks (OK s,G,tn) /\
+  (!fn inst v. contextRawReachable$frag_reachable ctx func s0 fn inst v ==>
+     dalloca_fmp_headroom inst v) /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\ allocas_below_fmp s /\
+  w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  LENGTH s.vs_call_ctx.cc_calldata < dimword (:256) ==>
+  ?t G' tn' p.
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,G',tn')) /\
+    dp = Var p /\ eval_operand dp t = SOME s.vs_fmp /\
+    eval_operand dl t = SOME (n2w (LENGTH s.vs_call_ctx.cc_calldata)) /\
+    ptr_covers G' tn' p t (LENGTH s.vs_call_ctx.cc_calldata) /\
+    op_taint tn' dl = {} /\ op_taint tn' dp = {} /\ op_prov G' dl = NONE /\
+    read_memory (w2n s.vs_fmp) (LENGTH s.vs_call_ctx.cc_calldata) t =
+      s.vs_call_ctx.cc_calldata /\
+    w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (LENGTH s.vs_call_ctx.cc_calldata) /\
+    t.vs_memory =
+      (write_memory_with_expansion (w2n s.vs_fmp) s.vs_call_ctx.cc_calldata s).vs_memory /\
+    (t with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx;
+              vs_memory := s.vs_memory; vs_fmp := s.vs_fmp|>) = s /\
+    tn'.t_mem =
+      (tn.t_mem UNION {i | w2n s.vs_fmp <= i /\ i < w2n t.vs_fmp})
+        DIFF {i | w2n s.vs_fmp <= i /\
+                    i < w2n s.vs_fmp + LENGTH s.vs_call_ctx.cc_calldata} /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==>
+      lookup_var x t = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
+      op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\ allocas_below_fmp t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `return_buf_frame d cenv sm s` by
-    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-     qexistsl [`cenv`,`s`,`sa`] >> simp[]) >>
-  `t.vs_alloca_next = s.vs_alloca_next` by
-    (qpat_assum `_ with <|vs_vars := _; vs_inst_idx := _; vs_memory := _; vs_fmp := _|> = _`
-      (mp_tac o AP_TERM ``venom_state_vs_alloca_next``) >> simp[]) >>
-  `return_buf_frame d cenv sa t` by
-    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-     qexistsl [`cenv`,`s`,`sa`] >> simp[] >> rpt strip_tac >>
-     `not_fresh_at sm x` by metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >> simp[]) >>
-  mp_tac (Q.INST [`B` |-> `w2n s.vs_fmp`, `N` |-> `LENGTH s.vs_call_ctx.cc_calldata`,
-    `Gmat` |-> `G'`, `tt` |-> `tn'`] dynamic_buffer_materialized_frame) >>
-  impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (simp[LENGTH_write_memory_with_expansion]) >>
-     rpt strip_tac >> simp[] >>
-     TRY (irule exprSimHashTheory.hash_write_memory_disjoint >> simp[]) >>
-     fs[] >> decide_tac) >>
-  simp[]
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+    (qpat_assum `body_inv tops ctx cenv cx` mp_tac >>
+     qpat_assum `MEM func ctx.ctx_functions` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[body_inv_no_phi]) >>
+  irule calldata_memory_joint_run_no_phi >> simp[] >>
+  qexistsl [`D0`,`G0`,`explicit0`,`marks`,`s0`,`tn0`] >> simp[] >>
+  first_assum ACCEPT_TAC
 QED

@@ -77,10 +77,14 @@ Theorem ctor_materialize_unwrap_physical:
      (!i. b <= i /\ i < b+n /\ i IN tz.t_mem ==> i IN ta.t_mem))
 Proof
   strip_tac >> conj_tac
-  >- (`vyperState$bind (eval_expr cx e) (read_result cx) es = (INL v,ee)` by simp[bind_def] >>
-      irule (REWRITE_RULE [ETA_AX] structlit_unwrapped_physical_inputs) >> simp[] >>
+  >- (`expr_body_pre_mods [(NONE,cx_tops cx)] ce cx env e es` by
+        fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+      `vyperState$bind (eval_expr cx e) (read_result cx) es = (INL v,ee)` by simp[bind_def] >>
+      irule (REWRITE_RULE [ETA_AX] structlit_unwrapped_physical_inputs) >>
+      simp[] >>
       goal_assum (drule_at (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      qexists_tac `env` >> simp[]) >>
+      goal_assum (drule_at (Pat `expr_body_pre_mods _ _ _ _ _ _`)) >>
+      simp[]) >>
   qpat_x_assum `wb_frame _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [wb_frame_def]) >>
   qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
@@ -90,11 +94,10 @@ Proof
   `ptr_covers Gz tz p z n` by
     (irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >>
      qexistsl_tac [`Ga`,`a`,`ta`] >> simp[]) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`mem_bytes_at b n z.vs_memory = _`] >-
-    (qpat_assum `!aid off sz. _ ==> mem_bytes_at off sz z.vs_memory = _`
+  simp[] >> conj_tac
+  >- (qpat_assum `!aid off sz. _ ==> mem_bytes_at off sz z.vs_memory = _`
        (qspecl_then [`aid`, `b`, `n`] mp_tac) >> simp[] >>
-     disch_then MATCH_MP_TAC >> first_assum ACCEPT_TAC) >>
+      disch_then MATCH_MP_TAC >> first_assum ACCEPT_TAC) >>
   rpt strip_tac >>
   qpat_assum `!aid off sz i. _ ==> i IN ta.t_mem`
     (qspecl_then [`aid`, `b`, `n`, `i`] mp_tac) >> simp[] >>

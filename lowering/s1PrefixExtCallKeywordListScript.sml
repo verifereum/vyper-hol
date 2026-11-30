@@ -132,8 +132,23 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
      cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)` by
     (asm "head_prefix" irule >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`dt`,`k`,`op`,`sa`,`sm`,`shadow_sa`,`shadow_sm`] >> simp[]) >>
-  drule_all extcall_keyword_head_outcome >>
-  disch_then (qspec_then `PG` assume_tac) >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  `cenv.ce_module = NONE` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  `module_body_inv [(NONE,tops)] cenv.ce_module tops cenv cx` by simp[] >>
+  `body_expr_full_ok_mods [(NONE,tops)] [] cx e` by
+    simp[bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton] >>
+  `shadow_body_inv_mods [(NONE,tops)] [] ctx shadow_ctx` by
+    fs[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    metis_tac[body_inv_expr_body_pre_mods] >>
+  drule_all (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    extcall_keyword_head_outcome) >>
+  disch_then (qspec_then `PG` mp_tac) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  disch_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full _ _ _ _ _ _ headQ _` >>
   qabbrev_tac `Q = (\H (res:value + exception) mid G tn t.
     stmt_state_rel H ctx func cenv cx mid t /\
@@ -145,7 +160,7 @@ Resume extcall_request_keywords_prefix_from_head[compose]:
     return_buf_frame d cenv sm t /\
     (!fn inst s. frag_reachable ctx func t fn inst s ==> dalloca_fmp_headroom inst s))` >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) Q
+    tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) Q
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (irule gas_outcome_full_post_path >>

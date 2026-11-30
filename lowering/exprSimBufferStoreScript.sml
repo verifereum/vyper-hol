@@ -509,11 +509,12 @@ Theorem buffer_store_state_frame:
     (!name b sz. local_region cenv es.scopes s name b sz ==>
       b+sz <= dst \/ dst+n <= b) /\
     LENGTH s.vs_memory <= LENGTH q.vs_memory /\
-    (cenv.ce_is_ctor ==> !name tv v off.
-      FLOOKUP cenv.ce_module_vars (cenv.ce_module,name) =
+    (cenv.ce_is_ctor ==> !src name tv v off.
+      (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
+      FLOOKUP cenv.ce_module_vars (src,name) =
         SOME (ImmutableLoc off) /\
       FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-        | SOME imms => get_source_immutables cenv.ce_module imms) name = SOME (tv,v) ==>
+        | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
       regions_disjoint off (type_memory_size tv) dst n) ==>
     stmt_state_rel H ctx func cenv cx es q
 Proof
@@ -530,7 +531,8 @@ Proof
   >- (rpt strip_tac >> drule_all local_ptrs_reserved_imm_base >> strip_tac >>
       qpat_x_assum `!x. not_fresh_at sa x ==> _` irule >>
       first_assum ACCEPT_TAC) >>
-  rpt strip_tac >>
+  disch_tac >> rpt gen_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   qpat_x_assum `!a k. _ ==> mem_bytes_at a k _ = _` irule >>
   gvs[regions_disjoint_def] >> metis_tac[]
 QED
@@ -551,19 +553,25 @@ Proof
     simp[mcopy_def, write_memory_with_expansion_def, LET_THM] >>
   `!q. lookup_var q (mcopy dst src sz s) = lookup_var q s` by
     simp[mcopy_def, write_memory_with_expansion_def, LET_THM, lookup_var_def] >>
-  `immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es
-     (mcopy dst src sz s)` by
-    (irule immutables_rel_mem_agree >> qexists_tac `s` >>
+  `!imm_src. imm_src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules imm_src) ==>
+     immutables_rel cenv cx.txn.target imm_src cenv.ce_is_ctor es
+       (mcopy dst src sz s)` by
+    (gen_tac >> disch_tac >> rename1 `imm_src = _ \/ _` >>
+     irule immutables_rel_mem_agree >> qexists_tac `s` >>
      conj_tac
      >- simp[mcopy_def, immutableMemoryFrameTheory.immutable_write_memory_capacity,
              arithmeticTheory.MAX_DEF] >>
      conj_tac >- simp[mcopy_def, write_memory_with_expansion_def] >>
-     reverse conj_tac >- gvs[stmt_state_rel_def, state_rel_def] >>
+     reverse conj_tac >- metis_tac[stmt_state_rel_def, state_rel_def,
+                                   optionTheory.IS_SOME_EXISTS] >>
      rpt strip_tac >> irule mem_bytes_at_mcopy_disjoint >>
-     qpat_assum `stmt_state_rel H ctx _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[stmt_state_rel_def, immutable_alloca_sep_def] >>
-     strip_tac >> qpat_x_assum `cenv.ce_is_ctor ==> _` drule >>
-     disch_then drule_all >> strip_tac >>
+     `immutable_alloca_sep func (cenv with ce_module := imm_src) cx es s` by
+       (fs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >>
+        Cases_on `imm_src = cenv.ce_module` >>
+        gvs[compileEnvTheory.compile_env_component_equality] >> metis_tac[]) >>
+     pop_assum mp_tac >> simp[immutable_alloca_sep_def] >>
+     strip_tac >>
+     qpat_x_assum `!name tv v off. _ ==> _ /\ _ /\ _` drule_all >> strip_tac >>
      qpat_x_assum `!inst b sz. MEM inst _ /\ _ ==> _` drule_all >>
      simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
   `LENGTH s.vs_memory <= LENGTH (mcopy dst src sz s).vs_memory` by
