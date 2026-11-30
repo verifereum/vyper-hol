@@ -100,8 +100,8 @@ in
     (require (null (free_vars statement)) "a binder escaped"; statement)
 end
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem range_cons_prefix:
+  ^range_cons_prefix_statement
 Proof
   rpt gen_tac >> strip_tac >>
   map_every qx_gen_tac rangeRoundEntryLib.layout_names >>
@@ -116,10 +116,7 @@ Proof
      irule storage_trace_frame_ignore_bind >>
      simp[NoAsms, storage_trace_frame_return, cj 2 evaluate_storage_trace_frame]) >>
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- (rangeRoundEntryLib.establish_invariant >>
-      rangeRoundEntryLib.enter_round >>
-      rangeRoundEntryLib.name_frame >>
-      rangeRoundEntryLib.frame_at_horizons >> suspend "scoped_frame") >>
+  >- suspend "enter" >>
   irule gas_prefix_full_invalid_trace_domain >>
   asm_rewrite_tac [] >>
   irule storage_trace_frame_bind_all >>
@@ -127,23 +124,46 @@ Proof
   irule storage_trace_frame_ignore_bind >>
   simp[storage_trace_frame_state_updates]
 QED
-*)
-Theorem range_cons_prefix:
-  ^range_cons_prefix_statement
-Proof
-  cheat
+
+Resume range_cons_prefix[enter]:
+  rangeRoundEntryLib.establish_invariant >>
+  (* Pin the runtime state before matching the many entry premises. *)
+  asm_x "enter_cons" (fn entry =>
+    qpat_assum `alloca_frame cenv es0 sa s0 cenv es s`
+      (mp_then (Pat `alloca_frame _ _ _ _ _ _ _`) mp_tac entry)) >>
+  disch_then (drule_all_then
+    (strip_assume_tac o CONV_RULE (TOP_DEPTH_CONV BETA_CONV) o
+     PURE_REWRITE_RULE [LET_THM])) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_singleton_source_modules >>
+  `cenv.ce_module = NONE` by
+    (qpat_assum `module_body_inv _ cenv.ce_module _ cenv cx`
+       (mp_tac o MATCH_MP bodyInvModulePropsTheory.module_body_inv_lookup) >>
+     Cases_on `cenv.ce_module` >> simp[]) >>
+  `bc.ce_module = NONE` by
+    (qpat_assum `module_body_inv _ bc.ce_module _ bc cx`
+       (mp_tac o MATCH_MP bodyInvModulePropsTheory.module_body_inv_lookup) >>
+     Cases_on `bc.ce_module` >> simp[]) >>
+  `body_inv tops ctx cenv cx` by
+    (drule_then (fn single => PURE_REWRITE_TAC [single])
+       bodyFullPredsModsTheory.body_inv_singleton >> simp[]) >>
+  `immutable_section_layout_mods [(NONE,tops)] bc` by
+    (qpat_assum `contract_inv _ _ ctx bc cx`
+       (ACCEPT_TAC o MATCH_MP bodyInvSplitTheory.contract_inv_immutable_section_layout)) >>
+  drule_all_then (fn single => qpat_assum `expr_sim_inv_mods _ bc cx _ _`
+      (assume_tac o PURE_REWRITE_RULE [single]))
+    bodyFullPostsModsTheory.expr_sim_inv_mods_singleton >>
+  rangeRoundEntryLib.name_frame >>
+  rangeRoundEntryLib.frame_at_horizons >> suspend "scoped_frame"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_cons_prefix[scoped_frame]:
   rangeRoundEntryLib.prepare_locals
     bodyFullSharedTheory.return_buf_allocas_path
     bodyFullSharedTheory.return_buf_sep_allocated_local >>
   suspend "scoped_entry"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_cons_prefix[scoped_entry]:
   `body_stmts_prefix_ok cx body` by
     (qpat_x_assum `body_for_prefix_ok _ _ _ _ _`
@@ -154,47 +174,69 @@ Resume range_cons_prefix[scoped_entry]:
          simp[NoAsms, pos, nz, listTheory.GENLIST_EQ_NIL, listTheory.HD_GENLIST_COR,
               read_result_def, return_def]))) >>
      disch_then ACCEPT_TAC) >>
-  let
-    fun body_contract pred apply =
-      qpat_x_assum pred (irule o apply) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >-
-        (qexistsl_tac [`bindings`, `extend_local env id typ F`, `body_env'`, `tops`] >>
-         simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      first_assum ACCEPT_TAC
-  in
-    `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+  `body_inv tops ctx bc cx` by
+    (drule_then (fn single => PURE_REWRITE_TAC [single])
+       bodyFullPredsModsTheory.body_inv_singleton >> simp[]) >>
+  `bc.ce_modules = [(NONE,tops)]` by
+    (qpat_assum `contract_inv _ _ ctx bc cx`
+       (ACCEPT_TAC o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)) >>
+  `shadow_body_inv tops ctx shadow_ctx` by
+    simp[bodyFullShadowBodyInvTheory.shadow_body_inv_split_def] >>
+  `frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by
+    (drule_all_then (fn single => PURE_REWRITE_TAC [GSYM single])
+       bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >> first_assum ACCEPT_TAC) >>
+  `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
+     occurs_abi_decode_target target tops` by
+    qpat_assum `!target. supported_stmts_expr_exists _ body ==> EXISTS _ _`
+      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [listTheory.EXISTS_DEF]) >>
+  `body_stmts_full_ok cx body` by
+    (drule_then (fn single => PURE_REWRITE_TAC [GSYM single])
+       bodyFullPredsModsTheory.body_stmts_full_ok_mods_singleton >> first_assum ACCEPT_TAC) >>
+  suspend "body_contracts"
+QED
+
+Resume range_cons_prefix[body_contracts]:
+  `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx (InLoop exit_lbl incr_lbl) RetQ bc
        (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
        (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
           (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
-      body_contract `body_stmts_full_ok cx body`
-        (MATCH_MP s1PrefixStmtFullApplyTheory.body_stmts_full_ok_apply) >>
-    `stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-       cx (InLoop exit_lbl incr_lbl) RetQ bc
-       (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
-       (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
-          (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
-      body_contract `body_stmts_prefix_ok cx body`
-        (PURE_ONCE_REWRITE_RULE [body_stmts_prefix_ok_def])
-  end >>
+    (qpat_assum `body_stmts_full_ok cx body`
+       (irule o MATCH_MP s1PrefixStmtFullApplyTheory.body_stmts_full_ok_apply) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qexistsl_tac [`bindings`, `extend_local env id typ F`, `body_env'`, `tops`] >>
+        simp[NoAsms, body_const_cells_agree_extend_local] >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  `stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cx (InLoop exit_lbl incr_lbl) RetQ bc
+     (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
+     (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
+        (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
+    (qpat_assum `body_stmts_prefix_ok cx body`
+       (irule o PURE_ONCE_REWRITE_RULE [body_stmts_prefix_ok_def]) >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qexistsl_tac [`bindings`, `extend_local env id typ F`, `body_env'`, `tops`] >>
+        simp[NoAsms, body_const_cells_agree_extend_local] >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,`t`,`Gentry`,`tt`,`body_cenv`]
        mp_tac o PURE_ONCE_REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
+  qpat_assum `bc.ce_modules = [(NONE,tops)]` (fn modules =>
+    disch_then (assume_tac o PURE_REWRITE_RULE
+      [modules, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def])) >>
   qpat_x_assum `stmt_frag_prefix _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,`t`,`Gentry`,`tt`,`body_cenv`]
        mp_tac o PURE_ONCE_REWRITE_RULE [stmt_frag_prefix_def]) >>
   impl_tac >- (simp[NoAsms, stmt_frag_full_pre_def] >>
                rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
-  suspend "attach"
+  disch_tac >> suspend "attach"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume range_cons_prefix[attach]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 clean (ep,t,Gentry,tt)` by
@@ -227,8 +269,5 @@ Resume range_cons_prefix[attach]:
       qpat_assum `!obs. bind (read_result cx a) _ _ = _` (fn run =>
         simp[NoAsms, gas_prefix_full_def, tr, req, run])))
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise range_cons_prefix
-*)
