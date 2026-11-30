@@ -44,57 +44,6 @@ Proof
   simp[call_ready_mods_def, deployed_mods_def] >> metis_tac[]
 QED
 
-(* DRAFT: unused while call_premises_deployed_mods is admitted; the first one's
-   proof cites accounts_after_transfer_code, file-local in e2eDeployed on main.
-   Kept for the redo's rewrite:
-Triviality call_state_rel_entry_mods:
-  call_state_rel_mods mods exps runtime_bc am tx es <=>
-    call_entry_rel am tx es /\
-    installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
-      (lookup_account tx.target am.accounts).code /\
-    source_deployment_rel_mods mods exps am tx
-Proof
-  simp[call_state_rel_mods_def, call_entry_rel_def] >>
-  eq_tac >> strip_tac >>
-  rename1 `es.contexts = (ctxt, rb) :: rest` >>
-  `ctxt.msgParams.code = (lookup_account tx.target am.accounts).code` by
-    gvs[world_rel_def, accounts_after_transfer_code]
-  >- (conj_tac
-      >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> simp[]) >>
-      gvs[]) >>
-  qexistsl_tac [`ctxt`, `rb`, `rest`] >> gvs[]
-QED
-
-Triviality call_source_premises_mods:
-  source_typing_ok_mods mods exps am tx /\
-  source_deployment_rel_mods mods exps am tx <=>
-    call_tx_well_typed tx /\
-    !tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
-          source_typing_ok_mods mods exps am tx' /\
-          source_deployment_rel_mods mods exps am tx'
-Proof
-  eq_tac >> strip_tac
-  >- (conj_tac >- fs[source_typing_ok_mods_def] >>
-      rpt strip_tac >>
-      fs[source_typing_ok_mods_def, source_deployment_rel_mods_def,
-         layouts_agree_mods_def] >>
-      metis_tac[]) >>
-  first_x_assum (qspec_then `tx` mp_tac) >> simp[]
-QED
-*)
-
-(* DRAFT ADMISSION: main's proof uses its file-local storage_ok_target and
-   accounts_after_transfer_code (e2eDeployed), which are not exported. Old proof, of the old statement:
-Theorem call_premises_deployed_mods:
-  source_typing_ok_mods mods exps am tx /\
-  call_state_rel_mods mods exps runtime_bc am tx es <=>
-    deployed_mods mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
-Proof
-  simp[call_state_rel_entry_mods, deployed_mods_facts] >>
-  metis_tac[call_source_premises_mods]
-QED
-*)
 Theorem call_premises_deployed_mods:
   source_typing_ok_mods mods exps am tx /\
   call_state_rel_mods mods exps runtime_bc am tx es /\
@@ -102,7 +51,30 @@ Theorem call_premises_deployed_mods:
     deployed_mods H mods exps runtime_bc am tx.target /\
     call_tx_well_typed tx /\ call_entry_rel am tx es
 Proof
-  cheat
+  `call_state_rel_mods mods exps runtime_bc am tx es <=>
+     call_entry_rel am tx es /\
+     installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
+       (lookup_account tx.target am.accounts).code /\
+     source_deployment_rel_mods mods exps am tx` by
+    (simp[call_state_rel_mods_def, call_entry_rel_def] >>
+     eq_tac >> strip_tac >>
+     rename1 `es.contexts = (ctxt, rb) :: rest` >>
+     `ctxt.msgParams.code = (lookup_account tx.target am.accounts).code` by
+       gvs[world_rel_def, accounts_after_transfer_code]
+     >- (conj_tac >- (qexistsl [`ctxt`, `rb`, `rest`] >> simp[]) >>
+         gvs[]) >>
+     qexistsl [`ctxt`, `rb`, `rest`] >> gvs[]) >>
+  simp[deployed_mods_def] >>
+  eq_tac >> strip_tac
+  >- (`call_tx_well_typed tx` by fs[source_typing_ok_mods_def] >>
+      simp[] >> rpt strip_tac
+      >- (qpat_x_assum `source_typing_ok_mods _ _ _ tx` mp_tac >>
+          simp[source_typing_ok_mods_def])
+      >- (qpat_x_assum `source_deployment_rel_mods _ _ _ tx` mp_tac >>
+          pure_rewrite_tac[source_deployment_rel_mods_def, layouts_agree_mods_def] >>
+          qpat_assum `tx'.target = tx.target` (fn th => rewrite_tac[th])) >>
+      metis_tac[storage_ok_target]) >>
+  qpat_assum `!tx'. _ ==> _` (qspec_then `tx` mp_tac) >> simp[]
 QED
 
 Triviality compile_vyper_mods_runtime_nonempty:
@@ -304,26 +276,6 @@ Proof
   drule_all storage_ok_target >> simp[]
 QED
 
-(* DRAFT ADMISSION: old proof, of the old statement:
-Proof
-  rpt gen_tac >> strip_tac >>
-  `source_typing_ok_mods mods exps am tx /\
-   call_state_rel_mods mods exps runtime_bc am tx es` by
-    simp[call_premises_deployed_mods] >>
-  drule_all e2eModsTopsDraftTheory.vyper_call_gas_sufficient_mods >>
-  disch_then (qx_choose_then `g` assume_tac) >>
-  qexists_tac `g` >> rpt strip_tac >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  qexistsl_tac [`r`, `es'`] >> simp[] >> strip_tac >>
-  first_x_assum irule >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!f vals. calldata_dispatch_mods _ _ _ = _ ==> _`
-    (drule_then strip_assume_tac) >>
-  simp[] >> gen_tac >>
-  irule valid_horizon_call_storage_ok >>
-  qexists_tac `H` >> metis_tac[valid_horizon_for_dispatch_mods]
-QED
-*)
 (* TOP-LEVEL: sufficient gas for a deployed linked call. *)
 Theorem vyper_call_gas_sufficient_deployed_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es H.
@@ -346,7 +298,25 @@ Theorem vyper_call_gas_sufficient_deployed_mods:
               LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64) ==>
          ~frame_raises (add_frame_gas g' es) OutOfGas)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `source_typing_ok_mods mods exps am tx /\
+   call_state_rel_mods mods exps runtime_bc am tx es /\
+   storage_ok H am tx` by simp[call_premises_deployed_mods] >>
+  pop_assum strip_assume_tac >>
+  drule_all e2eModsTopsDraftTheory.vyper_call_gas_sufficient_mods >>
+  disch_then (qx_choose_then `g` assume_tac) >>
+  qexists_tac `g` >> rpt strip_tac >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  qexistsl_tac [`r`, `es'`] >> simp[] >> strip_tac >>
+  first_x_assum irule >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!f vals. calldata_dispatch_mods _ _ _ = _ ==> _`
+    (drule_then strip_assume_tac) >>
+  simp[] >> gen_tac >>
+  irule valid_horizon_call_storage_ok >>
+  qexists_tac `H` >> irule valid_horizon_for_dispatch_mods >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`exps`, `mods`] >> simp[]
 QED
 
 (* DRAFT: removed with the old storage handoff (their statements name
