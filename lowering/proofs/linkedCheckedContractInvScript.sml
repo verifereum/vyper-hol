@@ -7,12 +7,42 @@ Ancestors
   vyperTypeContractContext vyperTypeContract vyperContext vyperInterpreter
   compileUnit compileEnv alist list pair option
 
-(* trial: unrepaired *)
-(* cause: the redo's contract_inv gained a check_linked_state_ownership conjunct; nothing in the old proof supplies it (check_contract_linked_state_ownership_ok in e2eModsDefs likely does) *)
-(* original proof:
+Theorem linked_checked_contract_inv:
+  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
+  check_contract F cx.layouts cx.txn.target mods = SOME runtime_art /\
+  exports_ok cx.layouts cx.txn.target mods exps /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  IS_SOME (ALOOKUP mods NONE) /\
+  cx.layouts = am.layouts /\ cx.txn.target = tx.target /\
+  cx.nonreentrant_slot = lookup_nonreentrant_slot cx.layouts cx.txn.target /\
+  layouts_agree_mods mods exps am tx /\
+  (if cx.in_deploy then
+     lower_vyper_deploy_unit_mods mods exps rp rbc = SOME unit
+   else lower_vyper_runtime_unit_mods mods exps rp = SOME unit) /\
+  (cx.in_deploy ==>
+     IS_SOME (FST (SND (SND (SND (classify_functions_unit mods exps)))))) /\
+  (!src tops. ALOOKUP mods src = SOME tops ==>
+     supported_module_headers tops /\
+     (src = NONE ==> supported_declaration_headers tops)) /\
+  (!src tops vis mut nr rr name args dflts ret ss.
+     ALOOKUP mods src = SOME tops /\
+     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+     (src = NONE \/ context_function_live cx (src,name)) ==>
+     supported_declaration_body tops
+       (FunctionDecl vis mut nr rr name args dflts ret ss) /\
+     (cx.in_deploy ==> supported_deploy_declaration tops
+       (FunctionDecl vis mut nr rr name args dflts ret ss))) /\
+  (vis = Deploy <=> cx.in_deploy) ==>
+  contract_inv mods exps unit.cu_context
+    (build_compile_env_unit mods src vis mut name args ret ss T
+       with ce_target := rp.rpol_target) cx
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then assume_tac check_contract_linked_body_calls_resolved >>
+  `check_linked_state_ownership cx.layouts cx.txn.target mods
+     (linked_live_functions mods exps)` by
+    (rewrite_tac[GSYM linked_state_ownership_ok_def] >>
+     drule_all check_contract_linked_state_ownership_ok >> simp[]) >>
   `contract_namespaces_ok cx.in_deploy mods` by
     (qpat_assum `check_contract cx.in_deploy _ _ _ = _`
        (ACCEPT_TAC o MATCH_MP check_contract_namespaces_ok)) >>
@@ -95,37 +125,4 @@ Proof
           `args'`,`dflts`,`ret'`,`ss'`] mp_tac) >>
       simp[]) >>
   FIRST_ASSUM ACCEPT_TAC
-QED
-*)
-Theorem linked_checked_contract_inv:
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  check_contract F cx.layouts cx.txn.target mods = SOME runtime_art /\
-  exports_ok cx.layouts cx.txn.target mods exps /\
-  ALOOKUP cx.sources cx.txn.target = SOME mods /\
-  IS_SOME (ALOOKUP mods NONE) /\
-  cx.layouts = am.layouts /\ cx.txn.target = tx.target /\
-  cx.nonreentrant_slot = lookup_nonreentrant_slot cx.layouts cx.txn.target /\
-  layouts_agree_mods mods exps am tx /\
-  (if cx.in_deploy then
-     lower_vyper_deploy_unit_mods mods exps rp rbc = SOME unit
-   else lower_vyper_runtime_unit_mods mods exps rp = SOME unit) /\
-  (cx.in_deploy ==>
-     IS_SOME (FST (SND (SND (SND (classify_functions_unit mods exps)))))) /\
-  (!src tops. ALOOKUP mods src = SOME tops ==>
-     supported_module_headers tops /\
-     (src = NONE ==> supported_declaration_headers tops)) /\
-  (!src tops vis mut nr rr name args dflts ret ss.
-     ALOOKUP mods src = SOME tops /\
-     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-     (src = NONE \/ context_function_live cx (src,name)) ==>
-     supported_declaration_body tops
-       (FunctionDecl vis mut nr rr name args dflts ret ss) /\
-     (cx.in_deploy ==> supported_deploy_declaration tops
-       (FunctionDecl vis mut nr rr name args dflts ret ss))) /\
-  (vis = Deploy <=> cx.in_deploy) ==>
-  contract_inv mods exps unit.cu_context
-    (build_compile_env_unit mods src vis mut name args ret ss T
-       with ce_target := rp.rpol_target) cx
-Proof
-  cheat
 QED
