@@ -482,22 +482,6 @@ Proof
   simp[Once evaluate_def, bind_assoc]
 QED
 
-Theorem create_operand_pre:
-  expr_body_pre_mods mods cenv cx env (Call ann (CreateTarget kind salted rof ks) args dflt) es /\
-  MEM e args /\ expr_sim_inv_mods mods cenv cx env ee ==>
-  expr_body_pre_mods mods cenv cx env e ee
-Proof
-  rw[expr_body_pre_split_def, expr_body_pre_mods_def, expr_sim_inv_split_def,
-     well_typed_expr_def, int_calls_expr_def,
-     byte_widths_expr_def, alloc_limits_expr_def,
-     supportedExprTraverseTheory.supported_expr_exists_def,
-     supportedExprTraverseTheory.supported_exprs_exists_every,
-     listTheory.EXISTS_MEM] >>
-  imp_res_tac int_calls_exprs_every_mem >>
-  gvs[supportedExprTraverseTheory.expr_has_evm_run_thm, listTheory.EXISTS_MEM] >>
-  metis_tac[well_typed_exprs_member, byte_widths_exprs_mem,
-            alloc_limits_exprs_mem, call_evaluation_safe_exprs_mem]
-QED
 
 Triviality proxy_aligned_target_bytes:
   TAKE 20 (word_to_bytes ((word:bytes32) << 96) T) =
@@ -1936,53 +1920,6 @@ QED
 
 (* A child exit is already a proxy exit. On a continuing child, expose
    both the replay and its joint path at the same endpoint. *)
-Theorem create_bind_operand[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
-    (\H res ee G1 tn1 t. ?v. res = INL v /\ C H v ee G1 tn1 t)
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z)) /\
-  (!v. storage_trace_frame (next v)) /\
-  (!marks v ee G1 tn1 t.
-    (!tail. bind (eval_expr cx e) (read_result cx)
-       (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
-       (INL v, ee with gas_obs := tail)) /\
-    storage_trace_domain cx st0 ee.storage_trace /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       C H v ee G1 tn1 t) /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
-         (s,G,tn) marks (OK t,G1,tn1)) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-      (next v) (ee,t,G1,tn1) Q
-      (\H (res:value + exception) ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-         (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (bind (eval_expr cx e) (read_result cx)) next) (es,s,G,tn) Q
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
-Proof
-  strip_tac >> irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all_path >>
-  rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-      goal_assum (drule_at Any) >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[])
-  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
-  >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
-      simp[vyperStorageTraceTheory.evaluate_storage_trace_frame,
-           vyperStorageTraceTheory.storage_trace_frame_read_result]) >>
-  simp[] >> qexists `\H res ee G1 tn1 t. ?v. res = INL v /\ C H v ee G1 tn1 t` >>
-  reverse conj_tac
-  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-      simp[] >> rpt strip_tac >> Cases_on `res` >>
-      fs[exprSimDefsTheory.expr_exit_def] >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
-    by fs[storage_trace_domain_def] >>
-  Cases_on `res` >> fs[] >> metis_tac[]
-QED
 
 (* Pair the same operand cuts in the real and shadow compiler runs. *)
 Theorem proxy_shadow_salt[local]:

@@ -2484,55 +2484,6 @@ Finalise for_nonslot_array_head_full
 
 (* The raw normal post has already run the required machine suffix.  Pop
    only the source scope, without losing the raw nonlocal exit witness. *)
-Theorem for_nonslot_body_handle[local]:
-  eb.scopes <> [] /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (eval_stmts cx stmts) (eb,s,G,tn)
-    (\H raw ef GG tt t. ?sc rest b. ef.scopes = sc::rest /\
-      (case raw of INL _ => INL F | INR ex =>
-        if ex = BreakException then INL T else
-        if ex = ContinueException then INL F else INR ex) = INL b /\
-      Q H b (ef with scopes := rest) GG tt t)
-    (\H raw ef gt r.
-      (!tail. stmt_exit_ptr (RetQ H) (ef with gas_obs := tail) raw gt r) /\
-      halt_exit H cx ef raw r /\
-      (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
-                                      allocas_below_fmp u)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (finally (try (do eval_stmts cx stmts; return F od)
-      handle_loop_exception) pop_scope) (eb,s,G,tn)
-    (\H out ef GG tt t. ?b. out = INL b /\ Q H b ef GG tt t)
-    (\H out ef gt r. ?ex. out = INR ex /\
-      (!tail. stmt_exit_ptr (RetQ H) (ef with gas_obs := tail) (INR ex) gt r) /\
-      halt_exit H cx ef (INR ex) r /\
-      (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==>
-                                      allocas_below_fmp u))
-Proof
-  strip_tac >> drule_all for_body_cleanup_full >>
-  disch_then (mp_then (Pat `gas_outcome_full _ _ _ _ _ _ _ _`) mp_tac
-    gas_outcome_full_post_mono) >> disch_then irule >>
-  conj_tac >- (rpt gen_tac >> BETA_TAC >> strip_tac >>
-    gvs[evaluation_state_accfupds, evaluation_state_fupdfupds] >>
-    goal_assum (drule_at Any) >> simp[]) >>
-  map_every qx_gen_tac [`H`, `out`, `ef`, `gt`, `r`] >> BETA_TAC >>
-  disch_then (qx_choose_then `raw` (qx_choose_then `sc` strip_assume_tac)) >>
-  `?ex. raw = INR ex /\ out = INR ex` by
-    (qpat_assum `!tail. stmt_exit_ptr _ _ _ _ _`
-      (qspec_then `[]` mp_tac) >>
-     qpat_assum `out = _` SUBST1_TAC >>
-     Cases_on `raw` >>
-     simp[NoAsms, stmt_exit_ptr_def, oneline exprSimDefsTheory.expr_exit_def] >>
-     rename1 `INR ex` >> Cases_on `ex` >> simp[NoAsms] >>
-     Cases_on `r` >> simp[NoAsms]) >>
-  qexists_tac `ex` >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `raw = INR ex` SUBST_ALL_TAC >>
-  drule_all for_full_exit_scopes_gas_obs >>
-  disch_then (qspecl_then [`ef.scopes`, `ef.gas_obs`] mp_tac) >>
-  `!tail. (ef with <|scopes := ef.scopes; gas_obs := tail|>) =
-          ef with gas_obs := tail` by
-    simp[NoAsms, evaluation_state_component_equality] >>
-  simp[evaluation_state_fupdfupds, halt_exit_INR_type] >> metis_tac[]
-QED
 
 val _ = Parse.hide "body";
 

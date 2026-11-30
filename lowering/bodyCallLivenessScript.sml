@@ -61,16 +61,6 @@ Proof
   drule_all selected_public_getter_body_int_calls_empty >> simp[]
 QED
 
-Theorem singleton_deploy_body_calls_live:
-  lookup_function NONE name Deploy tops = SOME (mut,nr,args,ds,ret,ss) ==>
-  EVERY (\k. MEM k (linked_live_functions [(NONE,tops)] []))
-    (int_calls_stmts ss)
-Proof
-  strip_tac >> drule lookup_function_Deploy_SOME_cases >> strip_tac
-  >- gvs[int_calls_stmt_def] >>
-  drule singleton_decl_calls_live >>
-  simp[function_int_calls_def, EVERY_APPEND]
-QED
 
 Theorem singleton_callable_calls_live:
   lookup_callable_function in_deploy name tops = SOME (mut,nr,args,ds,ret,ss) /\

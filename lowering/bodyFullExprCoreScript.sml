@@ -212,26 +212,6 @@ Proof
 QED
 *)
 
-Theorem literal_expr_full_ok_L0073:
-  !cx ann l. body_expr_full_ok_mods mods exps cx (Literal ann l)
-Proof
-  simp[body_expr_full_ok_mods_def] >> rpt gen_tac >> strip_tac >>
-  `cenv_module_pins_mods mods cenv` by
-    (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
-     simp[bodyInvSplitTheory.contract_inv_def,
-          bodyInvSplitTheory.cenv_module_pins_mods_def] >> (gvs[bodyInvSplitTheory.contract_inv_def, bodyInvSplitTheory.cenv_module_pins_mods_def])) >>
-  Cases_on `is_word_type ann`
-  >- (conj_tac
-      >- (rw[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
-          metis_tac[literal_word_value_full])
-      >- (drule_all expr_vv_sim_full_mods_wide >>
-          metis_tac[literal_word_vv_full])) >>
-  conj_tac
-  >- (rw[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
-      metis_tac[literal_nonword_value_full])
-  >- (drule_all expr_vv_sim_full_mods_wide >>
-      metis_tac[literal_nonword_vv_full])
-QED
 
 Theorem literal_expr_full_ok:
   !cx ann l. body_expr_full_ok_mods mods exps cx (Literal ann l)

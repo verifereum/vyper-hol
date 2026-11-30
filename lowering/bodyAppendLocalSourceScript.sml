@@ -80,9 +80,3 @@ Proof
   metis_tac[lower_value_word_shape]
 QED
 
-Theorem expr_sim_inv_mods_update_gas_obs:
-  expr_sim_inv_mods mods cenv cx env (es with gas_obs := gs) <=>
-  expr_sim_inv_mods mods cenv cx env es
-Proof
-  simp_tac (srw_ss()) [expr_sim_inv_mods_def]
-QED

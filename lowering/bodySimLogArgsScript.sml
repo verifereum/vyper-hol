@@ -480,15 +480,6 @@ Proof
   rpt strip_tac >> first_x_assum drule >> simp[]
 QED
 
-Theorem body_log_assignable_abi_plan:
-  body_inv tops ctx cenv cx /\ expr_sim_inv cenv cx env es /\
-  assignable_type (get_tenv cx) ty ==>
-  abi_enc_plan (get_tenv cx) ty
-    (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)
-Proof
-  simp[expr_sim_inv_split_def] >> metis_tac[body_log_runtime_struct_namespace,
-    body_log_assignable_abi_plan_mods]
-QED
 
 Theorem body_log_event_tuple_abi_plan_mods:
   contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\

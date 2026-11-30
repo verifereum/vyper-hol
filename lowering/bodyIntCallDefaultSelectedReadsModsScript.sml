@@ -28,7 +28,7 @@ Proof
   metis_tac[constant_expr_runtime_constant, EVERY_MONOTONIC]
 QED
 
-Theorem default_module_const_keys[local]:
+Theorem default_module_const_keys:
   !tops src acc owner vis e id ty slot.
     (owner = src /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) \/
     MEM (owner,id) (MAP FST acc) ==>

@@ -590,37 +590,6 @@ QED
 
 Finalise reachable_immutable_array_frame
 
-Theorem for_bare_immutable_array_body_observation:
-  ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\
-  iterator_unmodified (Array (TopLevelName (ArrayT et bd) (src,name))) ss /\
-  stmt_loop_calls_ok [(NONE,tops)]
-    (For id et (Array (TopLevelName (ArrayT et bd) (src,name))) bound ss) /\
-  lookup_immutable cx st src name = SOME (ArrayTV elem arrbound,ArrayV av) /\
-  eval_stmts cx ss st = (res,st') ==>
-  lookup_immutable cx st' src name = lookup_immutable cx st src name
-Proof
-  simp[iterator_unmodified_def, expr_places_def, stmt_loop_calls_ok_def,
-       loop_iterator_place_def] >> rpt strip_tac >>
-  drule loop_calls_reachable_writes >> strip_tac >>
-  `callee_write_ok (TopLevelNameTarget (src,name)) =
-   (\w. ~place_contains w (TopLevelNameTarget (src,name)))` by
-    (irule callee_write_ok_global >> simp[place_access_def]) >>
-  `!sid fn ts mut nr args dflts ret body.
-     reached (sid,fn) /\ ALOOKUP [(NONE,tops)] sid = SOME ts /\
-     lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,body) ==>
-     EVERY (expr_writes_ok ^array_guard) dflts /\
-     stmts_writes_ok ^array_guard body /\ EVERY reached (function_int_calls dflts body)` by
-    (rpt gen_tac >>
-     qpat_assum `!sid fn ts deploy mut nr args dflts ret body. _`
-       (MATCH_ACCEPT_TAC o SPEC_ALL)) >>
-  `state_rel_frame
-    (\s t. lookup_immutable cx s src name = SOME (ArrayTV elem arrbound,ArrayV av) ==>
-            lookup_immutable cx t src name = SOME (ArrayTV elem arrbound,ArrayV av))
-    (eval_stmts cx ss)` by
-    (drule_then (irule o cj 2) reachable_immutable_array_frame >>
-     simp[FUN_EQ_THM, get_module_code_def]) >>
-  drule_all state_rel_frame_at >> simp[]
-QED
 
 Theorem guarded_immutable_body_observation_mods[local]:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\

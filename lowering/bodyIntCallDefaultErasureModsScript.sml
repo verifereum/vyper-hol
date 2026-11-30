@@ -529,17 +529,3 @@ QED
 (* The syntax test is unchanged at the gas-shadow expression seam; the
    statement compiler uses gas_shadow_stmt_compile_expr_env when its
    compilation environment is itself shadowed. *)
-Theorem erasure_shadow_expr_check[local]:
-  runtime_constant_expr mods e /\ ~supported_expr_exists ^bad_builtin_arity e ==>
-  gas_shadow_compiles (compile_expr (cenv_without_defaults ce tag) ty e)
-    (compile_expr ce ty (gas_shadow_expr e)) /\
-  gas_shadow_compiles (compile_expr (cenv_without_defaults ce tag) ty e)
-    (compile_expr (gas_shadow_env sd ce) ty (gas_shadow_expr e))
-Proof
-  strip_tac >>
-  `compile_expr (cenv_without_defaults ce tag) ty e = compile_expr ce ty e` by
-    (simp[FUN_EQ_THM] >> gen_tac >> irule compile_expr_default_erasure_mods >>
-     simp[] >> qexists_tac `mods` >> simp[]) >>
-  simp[gas_shadow_stmt_compile_expr_env] >>
-  qspecl_then [`ce`, `ty`, `e`, `T`] mp_tac (cj 1 gas_shadow_compile_expr) >> simp[]
-QED

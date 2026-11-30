@@ -239,29 +239,6 @@ Proof
 QED
 
 (* The guarded form: the finite storage guard stays inside the filling. *)
-Theorem deploy_call_result_establishes_call_ready:
-  deploy_typing_ok tops am tx /\ deploy_state_rel tops deploy_bc am tx es /\
-  balance_bounded (2 ** 256 - 1) es /\
-  run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
-  deploy_call_result_rel tops runtime_bc am tx es r es' ==>
-  gas_readings_rel (gas_readings es)
-    (\gs. deploy_storage_ok tops am tx (MAP SND (call_trace es)) gs ==>
-          !am' rqs.
-            load_contract (SOME (MAP SND (call_trace es))) gs am tx
-              [(NONE, tops)] [] = INL (am', rqs) ==>
-            call_ready tops runtime_bc (next_source_machine am' es')
-              tx.target)
-Proof
-  rw[deploy_call_result_rel_def] >>
-  irule gas_readings_rel_mono >> goal_assum (drule_at Any) >>
-  rw[] >> irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready) >>
-  rpt (conj_tac >- simp[]) >>
-  qexistsl_tac [`storage_trace_horizon
-                   (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx [(NONE, tops)] []))`,
-                `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
-                `r`, `rqs`] >>
-  gvs[]
-QED
 
 (* ===== Call to call ===== *)
 

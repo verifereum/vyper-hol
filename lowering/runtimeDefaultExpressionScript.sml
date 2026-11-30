@@ -9,11 +9,6 @@ Ancestors
   runtimeConstantFullCases bodyFullPredsMods[qualified]
   bodySimFullMainWidenedScratch[qualified]
 
-Theorem every_body_expr_full_ok[local]:
-  EVERY (body_expr_full_ok cx) es ==> body_exprs_full_ok cx es
-Proof
-  Induct_on `es` >> simp[body_exprs_full_ok_def]
-QED
 
 Theorem runtime_constant_expr_body_full_ok:
   runtime_constant_expr mods e ==> body_expr_full_ok cx e

@@ -332,18 +332,6 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem intcall_args_allocation_bounds[local]:
-  body_inv tops ctx cenv cx /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops ==>
-  EVERY (\ty. type_memory_bytes cenv ty < 2 ** 64) (MAP SND args) /\
-  type_memory_bytes cenv ret < 2 ** 64
-Proof
-  strip_tac >>
-  drule_then assume_tac bodySimTheory.body_inv_contract >>
-  drule_then assume_tac intcall_args_classified_singleton >>
-  pop_assum (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def]) >>
-  drule_all intcall_args_allocation_bounds_mods >> simp[]
-QED
 
 (* The compiler table selects the omitted suffix after constant substitution. *)
 Theorem intcall_args_omitted_defaults[local]:
@@ -1807,19 +1795,6 @@ Proof
 QED
 
 (* Defaults retain the caller frame and erase only their recursive table entry. *)
-Theorem intcall_args_defaults_body_inv[local]:
-  body_inv tops ctx ce cx ==>
-  body_inv tops ctx (cenv_without_defaults ce name)
-    (cx with stk updated_by CONS (NONE,name))
-Proof
-  simp[bodySimTheory.body_inv_split_def,
-       bodyInvSplitTheory.contract_inv_def, bodyInvSplitTheory.module_body_inv_def,
-       bodySimTheory.cenv_module_pins_split_def, bodyInvSplitTheory.cenv_module_pins_mods_def,
-       bodyInvSplitTheory.immutable_section_layout_mods_def,
-       cenv_without_defaults_def, vyperContextTheory.get_tenv_def,
-       alistTheory.ALOOKUP_def, alistTheory.ALOOKUP_FILTER, nsid_to_string_def] >>
-  rpt strip_tac >> gvs[] >> res_tac >> fs[]
-QED
 
 Theorem intcall_args_defaults_inv[local]:
   expr_sim_inv_mods mods ce cx env st ==>
@@ -1855,22 +1830,6 @@ Proof
   first_assum (irule_at Any)
 QED
 
-Theorem intcall_args_defaults_alloc[local]:
-  body_inv tops ctx cenv cx /\
-  well_typed_exprs (defaults_env env) (subst_consts_exprs (module_consts_env tops []) dflts) /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops ==>
-  alloc_limits_exprs (cenv_without_defaults cenv name)
-    (DROP k (subst_consts_exprs (module_consts_env tops []) dflts))
-Proof
-  strip_tac >>
-  drule_then assume_tac bodySimTheory.body_inv_contract >>
-  drule_then (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def])
-    intcall_args_classified_singleton >>
-  irule intcall_args_defaults_alloc_mods >>
-  qpat_assum `MEM (NONE,_) (FST (SND (classify_functions_unit _ _)))` (irule_at Any) >>
-  qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
-  qexists_tac `env` >> simp[vyperTypeEvalProofsTheory.well_typed_exprs_DROP]
-QED
 
 (* A selected Deploy header has no omitted arguments; an Internal header
    gets its allocation budget from the unit's classified function. *)
@@ -2455,12 +2414,6 @@ Proof
       simp[gasOutcomeFullTheory.gas_origin_ptr_focus_nil])
 QED
 
-Theorem intcall_args_expr_sim_inv_mods_gas_obs[local]:
-  expr_sim_inv_mods mods cenv cx env (es with gas_obs := gs) <=>
-  expr_sim_inv_mods mods cenv cx env es
-Proof
-  simp[exprSimHypsDefsTheory.expr_sim_inv_mods_def]
-QED
 
 Theorem intcall_args_expr_body_pre_mods_gas_obs[local]:
   expr_body_pre_mods mods cenv cx env e es ==>

@@ -189,15 +189,4 @@ QED
 
 (* The same, with the expression's fragment leaving its block open from
    every start. *)
-Theorem compile_expr_stmt_frag:
-  !ctx func cx lctx RetQ cenv ty e es.
-    expr_vv_sim ctx func cenv cx (expr_type e) e es /\
-    (!sa vv sb. compile_expr cenv (expr_type e) e sa = (vv, sb) /\
-                ~block_is_terminated sa ==> ~block_is_terminated sb) ==>
-    stmt_frag ctx func cx lctx RetQ cenv (stmt_env cenv lctx ty (Expr e))
-      (eval_stmt cx (Expr e)) es
-Proof
-  rpt strip_tac >> irule compile_expr_stmt_frag_ok >> simp[] >>
-  metis_tac[]
-QED
 
