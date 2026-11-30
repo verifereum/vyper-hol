@@ -1,0 +1,45 @@
+# Module-list call hypotheses
+
+## IN
+
+The finalizer is one of the accepted finalizers.
+
+## compile_vyper_mods
+
+The compiler produces deployment bytecode and runtime bytecode for the modules
+and their export list.
+
+## deployed_mods
+
+Deployment establishes the installed code at the target. For every well-typed
+transaction to that address, `deployed_mods H` supplies source typing, source
+deployment and `storage_ok H`: the source machine holds the modules and the
+export list for the target, with a main module, and the checker accepts them.
+The regions in `H` fit, are pairwise identical or disjoint within each storage
+kind. The starting storage decodes on those regions. The transient regions are
+disjoint from the transient lock slots. The theorem gives back
+`deployed_mods H` in `world_after_call`, the world the caller or the next
+transaction continues in, when the target is absent from the deletion queue
+and `frame_entered_at am es` holds. For a nested frame, `frame_entered_at`
+means the caller's saved snapshot holds the starting accounts and transient
+storage. It holds for a root frame without a snapshot condition.
+
+## call_tx_well_typed
+
+The source transaction is well typed. This predicate does not read `tx.function_name`
+or `tx.args`.
+
+## call_entry_rel
+
+The EVM starts in a fresh frame for this transaction, with the entry value transfer reflected in the state.
+
+## LENGTH
+
+The call trace has fewer than 2⁶⁴ entries.
+
+## call_within_mods
+
+For every successful calldata dispatch through the deployed interface and every
+filling of the source gas readings, the run's regions and locks are among those
+in `H`, its roots fit, and each callee-returned storage decodes on those
+regions.
