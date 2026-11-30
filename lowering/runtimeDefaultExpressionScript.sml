@@ -59,7 +59,7 @@ Proof
   cheat
 QED
 
-Theorem runtime_constant_expr_no_mutation[local]:
+Theorem runtime_constant_expr_no_mutation:
   runtime_constant_expr mods e ==> ~expr_can_mutate ce e
 Proof
   completeInduct_on `expr_size e` >> Cases_on `e` >> rpt strip_tac >>
