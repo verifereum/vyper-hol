@@ -38,9 +38,35 @@ val row22_kw_initialized = groupedRejectSlotsLib.row22_kw_initialized;
 val checked_default_expr = runtimeDefaultRejectSyntaxLib.checked_default_expr;
 val row22_cut_facts = groupedRejectCutLib.row22_cut_facts;
 
-(* trial: unrepaired *)
-(* cause: main added a Pop (write-root) case to unallocated_bare_global_root; the default-argument guard step (line 1466) now leaves a WriteAcc/bare_global_assignable side goal *)
-(* original proof:
+Theorem lower_vyper_runtime_unit_reverts_mods:
+  !mods exps rpolicy unit am tx vs.
+    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
+    source_typing_ok_mods mods exps am tx /\
+    source_deployment_rel_mods mods exps am tx /\
+    calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata = NONE /\
+    initial_venom_state_rel_mods mods am tx vs /\
+    (ctx_has_dalloca unit.cu_context ==>
+      unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
+      w2n vs.vs_initial_fmp < 2 ** 254)
+    /\ (ctx_has_dalloca unit.cu_context ==>
+      !fn inst s. raw_reachable (vs with vs_outcomes := []) unit.cu_context fn inst s ==>
+        dalloca_fmp_headroom inst s)
+    ==>
+    ?func s G' tn' n.
+      unit.cu_context.ctx_entry = SOME "__entry" /\
+      lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
+      fn_entry_label func = SOME "__entry" /\
+      s.vs_returndata = [] /\
+      (?fuel. run_context fuel unit.cu_context vs = Abort Revert_abort s) /\
+      gas_path_mem unit.cu_context func
+        (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
+                    vs_inst_idx := 0 |>) n (Abort Revert_abort s) /\
+      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
+             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
+                         vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
+      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
+                  (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
+                              vs_inst_idx := 0 |>))
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
@@ -85,41 +111,6 @@ Proof
   qexistsl_tac [`fn`,`s`,`G'`,`tn'`,`0`] >> asm_rewrite_tac[] >>
   qexists_tac `fuel` >> FIRST_ASSUM ACCEPT_TAC
 QED
-*)
-Theorem lower_vyper_runtime_unit_reverts_mods:
-  !mods exps rpolicy unit am tx vs.
-    lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit /\
-    source_typing_ok_mods mods exps am tx /\
-    source_deployment_rel_mods mods exps am tx /\
-    calldata_dispatch_mods mods exps vs.vs_call_ctx.cc_calldata = NONE /\
-    initial_venom_state_rel_mods mods am tx vs /\
-    (ctx_has_dalloca unit.cu_context ==>
-      unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\
-      w2n vs.vs_initial_fmp < 2 ** 254)
-    /\ (ctx_has_dalloca unit.cu_context ==>
-      !fn inst s. raw_reachable (vs with vs_outcomes := []) unit.cu_context fn inst s ==>
-        dalloca_fmp_headroom inst s)
-    ==>
-    ?func s G' tn' n.
-      unit.cu_context.ctx_entry = SOME "__entry" /\
-      lookup_function "__entry" unit.cu_context.ctx_functions = SOME func /\
-      fn_entry_label func = SOME "__entry" /\
-      s.vs_returndata = [] /\
-      (?fuel. run_context fuel unit.cu_context vs = Abort Revert_abort s) /\
-      gas_path_mem unit.cu_context func
-        (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
-                    vs_inst_idx := 0 |>) n (Abort Revert_abort s) /\
-      (!D. gas_path_ptr D 0 unit.cu_context func [] FEMPTY entry_taint
-             (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
-                         vs_inst_idx := 0 |>) n G' tn' (Abort Revert_abort s)) /\
-      (!D fuel. ptr_safe_blocks D 0 fuel unit.cu_context func [] FEMPTY entry_taint
-                  (vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
-                              vs_inst_idx := 0 |>))
-Proof
-  cheat
-QED
-
-(* trial: unrepaired, resumed part of lower_vyper_runtime_unit_reverts_mods:
 Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
   qabbrev_tac `start = vs with <|vs_prev_bb := NONE;
     vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
@@ -340,9 +331,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
      simp[exported_fns_def] >> rpt gen_tac >>
      Cases_on `ALOOKUP mods (SOME exp1)` >> simp[MEM_FILTER] >>
      rpt strip_tac >>
-     (qpat_assum `!src mut nr rr name args ds ret body pref k. _` drule_all >> simp[] >> NO_TAC
-      ORELSE
-      qpat_assum `!tag src tops key mut nr rr name args ds ret body pref k. _` drule_all >> simp[])) >>
+     qpat_assum `!src mut nr rr name args ds ret body pref k. _` drule_all >> simp[]) >>
   `!es. LENGTH (subst_consts_exprs_mods (consts_env_mods mods) es) = LENGTH es` by
     (Induct >> simp[subst_consts_expr_mods_def]) >>
   `!src mut nr rr name args ds ret code pref k.
@@ -1471,7 +1460,13 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              (qspecl_then [`unallocated_bare_global_root ce0 env`,
                `\rk. IS_SOME (FLOOKUP env.bare_globals rk) /\ FLOOKUP ce0.ce_module_vars rk = NONE`] mp_tac) >>
            BETA_TAC >>
-           (impl_tac >- (Cases >> simp[NoAsms, unallocated_bare_global_root_def])) >>
+           (impl_tac >-
+              (`env.bare_global_assignable = FEMPTY` by
+                 (qpat_assum `check_contract F am.layouts tx.target mods = SOME art`
+                    (mp_tac o MATCH_MP check_contract_runtime_assignable) >>
+                  simp[NoAsms, Abbr `env`, artifact_env_def]) >>
+               Cases >> simp[NoAsms, unallocated_bare_global_root_def] >>
+               asm_rewrite_tac[FLOOKUP_EMPTY, optionTheory.IS_SOME_DEF])) >>
            disch_then (qspec_then `e` mp_tac) >>
            (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
            disch_then (qx_choose_then `read_key` strip_assume_tac) >>
@@ -2150,7 +2145,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
            FIRST
              [qpat_assum `ce0.ce_vars = FEMPTY` (fn ev => simp[NoAsms, ev, local_ptrs_rel_def, local_region_def]) >> NO_TAC,
-              qpat_assum `~ce0.ce_is_ctor` (fn nc => simp[NoAsms, nc]) >> first_assum MATCH_ACCEPT_TAC,
+              qpat_assum `~ce0.ce_is_ctor` (fn nc => simp[NoAsms, nc]) >>
+              rpt strip_tac >> first_assum MATCH_ACCEPT_TAC,
               map_every (fn p => qpat_assum p SUBST1_TAC)
                 [`es.accounts = seed.vs_accounts`,`es.tStorage = seed.vs_transient`,
                  `es.logs = []`,`seed.vs_logs = []`,`es.outcomes = SOME []`,
@@ -2168,17 +2164,15 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
                           simp[NoAsms, addr, acct, tr, code_eq, s_log, v_log,
                                accountsRelPropsTheory.storage_agree_refl]))))))]) >>
         `!H:(bool # bytes32 # type_value) list # num list. stmt_state_rel H unit.cu_context fn ce0 cx es seed` by
-          (qx_gen_tac `H` >>
+          (qx_gen_tac `H` >> irule stateRelProjTheory.stmt_state_rel_intro >>
            `ce0.ce_imm_alloca = NONE` by (simp[NoAsms, Abbr `ce0`] >> first_assum ACCEPT_TAC) >>
            qpat_assum `~ce0.ce_is_ctor` (fn nc =>
              qpat_assum `ce0.ce_imm_alloca = NONE` (fn im =>
-               simp[NoAsms, exprLoweringPropsTheory.stmt_state_rel_def,
-                 exprLoweringPropsTheory.immutable_alloca_sep_def,
+               simp[NoAsms, exprLoweringPropsTheory.immutable_alloca_sep_def,
                  exprLoweringPropsTheory.immutable_decl_sep_def,
                  immutable_base_zero_def, nc, im])) >>
-           rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-           FIRST [first_assum MATCH_ACCEPT_TAC,
-             simp[NoAsms, Abbr `seed`] >> first_assum ACCEPT_TAC]) >>
+           rpt conj_tac >> FIRST [first_assum MATCH_ACCEPT_TAC,
+             simp[NoAsms, Abbr `seed`] >> first_assum MATCH_ACCEPT_TAC]) >>
         pop_assum $ mk_asm "seed_stmt_rel" >>
         `!H:(bool # bytes32 # type_value) list # num list. dead_lo_ok H (cx_dead H cx) 0 ce0 cx` by
           (qpat_assum `~ce0.ce_is_ctor` (fn nc => simp[NoAsms, bodyPtrDefsTheory.dead_lo_ok_def, nc])) >>
@@ -3268,6 +3262,5 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
       qpat_assum `!common entries specs off. MEM (ExternalDefaults _ _ _ _) groups ==> _`
         drule >> simp[EVERY_MEM]
 QED
-*)
 
-(* trial: unrepaired: Finalise lower_vyper_runtime_unit_reverts_mods *)
+Finalise lower_vyper_runtime_unit_reverts_mods
