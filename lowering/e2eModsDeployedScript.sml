@@ -11,7 +11,7 @@ Ancestors
   vfmConstants frameOutcome frameGas frameRunRaises stackBoundDefs
   stackBoundSoundness callTrace guardSourceAlignment
   e2eTransactionWorld linkedCompilePhases codegenAsmProgOk asmOptNonemptyFinalizer
-  linkedCallPremises e2eLifecycle loweringStateRelDefs
+  linkedCallPremises e2eLifecycle loweringStateRelDefs linkedDeployHorizon
 
 
 (* Deployment couples installed code with typing, deployment and storage
@@ -357,86 +357,6 @@ Proof
   cheat
 QED
 
-(* DRAFT: removed with the old storage handoff (their statements name
-   deploy_storage_trace_mods and deploy_next_storage_ok_from_agreement, gone on
-   main); kept for the redo's rewrite. Old helpers:
-Triviality deploy_post_storage_ok_mods:
-  deploy_typing_ok_mods mods exps am tx /\ horizon_ok H /\
-  (lookup_account tx.target am.accounts).storage = empty_storage /\
-  am.tStorage tx.target = empty_storage /\
-  deploy_within_mods H mods exps am tx es /\
-  load_contract (SOME (MAP SND (call_trace es))) gs am tx mods exps =
-    INL (am', rqs) ==>
-  storage_ok H am' tx
-Proof
-  strip_tac >>
-  qabbrev_tac `orc = SOME (MAP SND (call_trace es))` >>
-  qabbrev_tac `obs = deploy_storage_trace_mods orc gs am tx mods exps` >>
-  `load_contract_trace orc gs am tx mods exps = (INL (am', rqs), obs)` by
-    (Cases_on `load_contract_trace orc gs am tx mods exps` >>
-     gvs[Abbr `obs`, deploy_storage_trace_mods_def, load_contract_def]) >>
-  `valid_horizon (deploy_evaluation_context_mods mods am tx)
-      (initial_state am []) H obs` by
-    (fs[valid_horizon_def, horizon_ok_def] >>
-     conj_tac
-     >- (irule empty_storage_well_formed_on >>
-         Cases >> gvs[get_storage_def, deploy_evaluation_context_mods_def,
-                      initial_evaluation_context_def, initial_state_def,
-                      lookup_account_def]) >>
-     qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-     simp[deploy_within_mods_def, Abbr `obs`, Abbr `orc`]) >>
-  qpat_x_assum `deploy_typing_ok_mods _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [deploy_typing_ok_mods_def]) >>
-  `?runtime_art. check_contract F am.layouts tx.target mods = SOME runtime_art` by
-    metis_tac[vyperTypeContractModesTheory.check_contract_deploy_implies_runtime] >>
-  `storage_well_formed_on (deploy_evaluation_context_mods mods am tx)
-      (initial_state am' []) (FST H)` by
-    (simp[deploy_evaluation_context_mods_def] >>
-     irule load_contract_storage_well_formed_on >>
-     conj_tac >- fs[call_tx_well_typed_def, context_well_typed_def,
-                     initial_evaluation_context_def] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- (qexists_tac `runtime_art` >> first_assum ACCEPT_TAC) >>
-     conj_tac >- (qexists_tac `deploy_art` >> first_assum ACCEPT_TAC) >>
-     qexistsl_tac [`exps`, `gs`, `obs`, `orc`, `rqs`] >>
-     simp[GSYM deploy_evaluation_context_mods_def]) >>
-  simp[storage_ok_def] >>
-  irule (iffRL storage_well_formed_on_target) >>
-  qexists_tac `deploy_evaluation_context_mods mods am tx` >>
-  simp[deploy_evaluation_context_mods_def, initial_evaluation_context_def]
-QED
-
-Triviality deploy_next_storage_ok_mods:
-  deploy_typing_ok_mods mods exps am tx /\ horizon_ok H /\
-  (lookup_account tx.target am.accounts).storage = empty_storage /\
-  am.tStorage tx.target = empty_storage /\
-  deploy_within_mods H mods exps am tx es /\
-  deploy_result_rel_mods
-    (storage_trace_horizon (deploy_storage_trace_mods
-      (SOME (MAP SND (call_trace es))) gs am tx mods exps))
-    mods runtime_bc tx es r es' (INL (am', rqs)) /\
-  ~MEM tx.target es'.rollback.toDelete /\
-  load_contract (SOME (MAP SND (call_trace es))) gs am tx mods exps =
-    INL (am', rqs) ==>
-  !tx'. tx'.target = tx.target ==>
-    storage_ok H (next_source_machine am' es') tx'
-Proof
-  strip_tac >> qx_gen_tac `tx'` >> strip_tac >>
-  `storage_ok H am' tx` by (irule deploy_post_storage_ok_mods >> metis_tac[]) >>
-  qabbrev_tac `obs =
-    deploy_storage_trace_mods (SOME (MAP SND (call_trace es))) gs am tx mods exps` >>
-  `storage_observations_ok (deploy_evaluation_context_mods mods am tx) H obs` by
-    (qpat_x_assum `deploy_within_mods _ _ _ _ _ _` mp_tac >>
-     simp[deploy_within_mods_def, Abbr `obs`]) >>
-  irule deploy_next_storage_ok_from_agreement >>
-  qexistsl_tac [`storage_trace_horizon obs`, `tx`] >>
-  simp[] >> conj_tac
-  >- fs[storage_observations_ok_def, storage_trace_horizon_def, listTheory.EVERY_MEM] >>
-  qpat_x_assum `deploy_result_rel_mods _ _ _ _ _ _ _ _` mp_tac >>
-  simp[deploy_result_rel_mods_def, Abbr `obs`] >> metis_tac[]
-QED
-*)
-
 Triviality deploy_frame_starved_mods:
   deploy_entry_rel_mods mods exps deploy_bc am tx es /\
   run_call es = SOME (r, es') /\ creation_resource_starved es r es' ==>
@@ -482,44 +402,6 @@ Proof
        deploy_result_rel_mods_singleton]
 QED
 
-(* DRAFT ADMISSION: old proof, of the old statement:
-Proof
-  rpt gen_tac >> strip_tac >>
-  `deploy_state_rel_mods mods exps deploy_bc am tx es /\
-   (lookup_account tx.target am.accounts).storage = empty_storage /\
-   am.tStorage tx.target = empty_storage` by
-    (irule e2eModsTopsDraftTheory.deploy_entry_rel_state_mods >>
-     fs[deploy_typing_ok_mods_def] >> metis_tac[]) >>
-  `!gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace es)) gs` by
-    (irule e2eModsTopsDraftTheory.deploy_storage_ok_from_within_mods >> metis_tac[]) >>
-  `balance_bounded (2 ** 256 - 1) es` by fs[deploy_state_rel_mods_def] >>
-  drule_all e2eModsTopsDraftTheory.e2e_deploy_correctness_mods >>
-  disch_then (qx_choosel_then [`r`, `es'`] strip_assume_tac) >>
-  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[]
-  >- metis_tac[deploy_frame_starved_mods] >>
-  DISJ2_TAC >>
-  qpat_x_assum `deploy_call_result_rel_mods _ _ _ _ _ _ _ _`
-    (assume_tac o SIMP_RULE (srw_ss()) [deploy_call_result_rel_mods_def, LET_THM]) >>
-  irule gas_readings_rel_mono >> goal_assum (drule_at Any) >>
-  qx_gen_tac `gs` >> BETA_TAC >> strip_tac >>
-  qpat_x_assum `!gs. deploy_storage_ok_mods _ _ _ _ _ gs`
-    (qspec_then `gs` assume_tac) >>
-  conj_tac >- simp[] >>
-  strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
-  conj_tac
-  >- (`call_ready_mods mods exps runtime_bc (next_source_machine am' es')
-        tx.target` by
-        (irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready_mods) >>
-         rpt (conj_tac >- simp[]) >>
-         qexistsl_tac [`storage_trace_horizon (deploy_storage_trace_mods
-                          (SOME (MAP SND (call_trace es))) gs am tx mods exps)`,
-                       `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
-                       `r`, `rqs`] >>
-         gvs[]) >>
-      fs[call_ready_deployed_mods]) >>
-  match_mp_tac deploy_next_storage_ok_mods >> metis_tac[]
-QED
-*)
 (* TOP-LEVEL: linked constructor correctness over a fixed storage horizon. *)
 Theorem e2e_deploy_correctness_deployed_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es H.
@@ -543,7 +425,41 @@ Theorem e2e_deploy_correctness_deployed_mods:
                   deployed_mods H mods exps runtime_bc (next_source_machine am' es')
                     tx.target)))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `deploy_state_rel_mods mods exps deploy_bc am tx es /\
+   (lookup_account tx.target am.accounts).storage = empty_storage /\
+   am.tStorage tx.target = empty_storage` by
+    (irule e2eModsTopsDraftTheory.deploy_entry_rel_state_mods >>
+     fs[deploy_typing_ok_mods_def] >> metis_tac[]) >>
+  `!gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace es)) gs` by
+    (irule e2eModsTopsDraftTheory.deploy_storage_ok_from_within_mods >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >> qexists_tac `H` >> simp[]) >>
+  `balance_bounded (2 ** 256 - 1) es` by fs[deploy_state_rel_mods_def] >>
+  drule_all e2eModsTopsDraftTheory.e2e_deploy_correctness_mods >>
+  disch_then (qx_choosel_then [`r`, `es'`] strip_assume_tac) >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[]
+  >- metis_tac[deploy_frame_starved_mods] >>
+  DISJ2_TAC >>
+  qpat_x_assum `deploy_call_result_rel_mods _ _ _ _ _ _ _ _`
+    (mp_tac o BETA_RULE o REWRITE_RULE [deploy_call_result_rel_mods_def, LET_THM]) >>
+  strip_tac >> drule gas_readings_rel_mono >> disch_then irule >>
+  qx_gen_tac `gs` >> BETA_TAC >> strip_tac >>
+  conj_tac >- simp[deploy_result_rel_at_mods_def] >>
+  qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
+  `deploy_result_rel_mods
+    (storage_trace_horizon
+      (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx mods exps)))
+    mods runtime_bc tx es r es' (INL (am', rqs))` by fs[] >>
+  `call_ready_mods mods exps runtime_bc (next_source_machine am' es') tx.target` by
+    (irule (INST_TYPE [alpha |-> ``:256``] deploy_establishes_call_ready_mods) >>
+     rpt (conj_tac >- simp[]) >>
+     qexistsl_tac [`storage_trace_horizon
+          (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx mods exps))`,
+        `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`, `r`, `rqs`] >>
+     simp[]) >>
+  `!tx'. tx'.target = tx.target ==> storage_ok H (next_source_machine am' es') tx'` by
+    (rpt strip_tac >> drule_all linked_deploy_installed_storage_ok >> simp[]) >>
+  metis_tac[call_ready_deployed_mods]
 QED
 
 local
