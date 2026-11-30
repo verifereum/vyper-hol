@@ -11,6 +11,7 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
+  decodePinOrder
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset;
@@ -22,7 +23,7 @@ val () = computeLib.upd_compset (computeLib.add_thms
 
 (* Static annotations read by holbuild; no-ops when the script runs. *)
 fun holbuild_extra_outputs (_ : string list) = ();
-val () = holbuild_extra_outputs ["compilerNativeML.sml"];
+val () = holbuild_extra_outputs ["compilerNativeML.sml", "compilerNativePinDecodeML.sml"];
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps
   ["../abi-codegen/oracle",
@@ -45,7 +46,6 @@ val () = holbuild_extra_deps
    "../upstream-fixes/oracle",
    "../../tests/fixtures/load_timing/oracle"];
 
-val module_name = "compilerNative";
 fun pr s = TextIO.print s;
 
 (* ---------- fixtures: the hand-written program each main-corpus oracle
@@ -347,6 +347,18 @@ fun sccs (n : int) (edges : int -> int list) = let
                     (List.tabulate (n, fn i => i))
 in rev (!groups) end;
 
+(* Theory builds run in the script's directory; loading the script from the
+   project root must not leave a copy of the module there. *)
+val output_dir =
+  if (OS.FileSys.access ("compilerNativeEmitScript.sml", [OS.FileSys.A_READ])
+      handle OS.SysErr _ => false) then "."
+  else "bytecode/native";
+
+(* One emission into <module_name>ML.sml, whose structures are named after
+   it.  overrides gives, for a constant, the equations to emit instead of its
+   own; extra_text is appended to the top structure. *)
+fun emit (module_name, overrides : (key * term list) list, extra_text) = let
+
 (* ---------- compset view ---------- *)
 val rules_tab = List.foldl (fn (((n, t), trs), d) =>
     Redblackmap.insert (d, (t, n), trs))
@@ -558,9 +570,11 @@ val code_rewrites = [
             wordsTheory.ZERO_LT_dimword, wordsTheory.n2w_mod])]);
 fun rewrite_rhs eq = let val r = rhs eq
   in mk_eq (lhs eq, rhs (concl (QCONV (Ho_Rewrite.PURE_REWRITE_CONV code_rewrites) r))) end;
-fun def_rules k = map rewrite_rhs (case Lib.assoc1 k code_equations of
-    SOME (_, th) => code_eqs th
-  | NONE => def_rules0 k)
+fun def_rules k = map rewrite_rhs (case Lib.assoc1 k overrides of
+    SOME (_, eqs) => eqs
+  | NONE => case Lib.assoc1 k code_equations of
+      SOME (_, th) => code_eqs th
+    | NONE => def_rules0 k)
 and def_rules0 k = let
   val c = generic k
   val rules = List.filter (about c) (rrules k)
@@ -1381,12 +1395,6 @@ val fixtures_text =
 val entries_text = String.concat (map (fn (name, tm) =>
   "val " ^ name ^ " = " ^ pp_term tm ^ "\n") entry_terms);
 val lits_text = String.concat (map (fn (t, v) => "val " ^ v ^ " = " ^ t ^ "\n") (rev (!lit_decls)));
-(* Theory builds run in the script's directory; loading the script from the
-   project root must not leave a copy of the module there. *)
-val output_dir =
-  if (OS.FileSys.access ("compilerNativeEmitScript.sml", [OS.FileSys.A_READ])
-      handle OS.SysErr _ => false) then "."
-  else "bytecode/native";
 val generated_path = OS.Path.concat (output_dir, module_name ^ "ML.sml");
 val () = pr ("print failures: " ^ Int.toString (!failed) ^ "\n");
 val () = if !failed = 0 then () else raise Fail "EmitML could not print some equations";
@@ -1400,5 +1408,45 @@ val () = let val o' = TextIO.openOut generated_path in
       ((if n = 0 then datatype_text ^ lits_text ^ "\n" ^
                       String.concatWith "\n" (rev (!indexed_decls)) ^ "\n\n"
         else "") ^ String.concat texts)) def_chunks) ^
-    structure_text (module_name ^ "ML") (length def_chunks) (fixtures_text ^ entries_text));
+    structure_text (module_name ^ "ML") (length def_chunks)
+      (fixtures_text ^ entries_text ^ extra_text));
   TextIO.closeOut o' end;
+in () end;
+
+val () = emit ("compilerNative", [], "");
+
+(* The swapped emission, for the check that the decoder_divergent fixtures
+   and the decode-guards export rows differ only through the bounded decode:
+   compile_abi_decode_to_buf and lower_abi_decode are emitted as the test
+   copies in the pinned compiler's order (decodePinOrderScript.sml).  It writes
+   decoder_copy_current: whether main's replaced definitions still have the
+   fingerprint the copy was made from.  Its failure must not fail the
+   standing emission above, so any exception, a copy whose arguments no
+   longer fit main's definition included, becomes a generated file that stops
+   the swapped runner's compile with the message.  (A renamed definition that
+   this code names is a static error, which fails the theory.) *)
+fun pin_decode_override (thy, name, copy_def) = let
+  val eq = snd (strip_forall (concl copy_def))
+  val c = prim_mk_const {Thy = thy, Name = name}
+in (key c, [mk_eq (list_mk_comb (c, snd (strip_comb (lhs eq))), rhs eq)]) end;
+fun emit_pin_decode () = let
+  val overrides = map pin_decode_override
+    [("abiEncoder", "compile_abi_decode_to_buf", decodePinOrderTheory.pin_order_decode_entry_def),
+     ("builtinAbi", "lower_abi_decode", decodePinOrderTheory.pin_order_lower_abi_decode_def)]
+  val main_fingerprint = Portable.md5sum (String.concatWith "\n"
+    (map (term_to_string o concl) [abiEncoderTheory.compile_abi_decode_to_buf_def,
+                                   abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
+                                   abiEncoderTheory.compile_abi_decode_range_check_def,
+                                   builtinAbiTheory.lower_abi_decode_def]))
+  val () = pr ("main decoder fingerprint: " ^ main_fingerprint ^ "\n")
+  val copy_fingerprint = stringSyntax.fromHOLstring
+    (rhs (concl decodePinOrderTheory.pin_order_decode_main_fingerprint_def))
+in emit ("compilerNativePinDecode", overrides,
+     "val decoder_copy_current = " ^ Bool.toString (main_fingerprint = copy_fingerprint) ^ "\n")
+end;
+val () = emit_pin_decode ()
+  handle e => let
+    val o' = TextIO.openOut (OS.Path.concat (output_dir, "compilerNativePinDecodeML.sml"))
+  in TextIO.output (o', "val () = raise Fail " ^
+       Lib.mlquote ("the swapped decoder emission failed: " ^ General.exnMessage e) ^ ";\n");
+     TextIO.closeOut o' end;

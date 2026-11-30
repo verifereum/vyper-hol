@@ -375,6 +375,24 @@ jobs:
             tools/native_export_parity.py tests/vyper-test-exports "$RUNNER_TEMP/export-parity" \
             --report export-parity-report.txt "$@"
 
+      - name: Build the swapped-decoder parity runner
+        if: ${{ !cancelled() }}
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: python3 tools/build_native_json_parity.py --pin-decode --no-holbuild
+
+      - name: Check the decode-guards differences come only from the bounded decode
+        # The runner's compiler has only the decoder swapped for a test copy in
+        # the pinned compiler's order (bytecode/native/decodePinOrderScript.sml):
+        # each decoder_divergent fixture and each decode-guards export row must
+        # then match the pinned bytes exactly.
+        if: ${{ !cancelled() }}
+        run: |
+          bytecode/native/bytecode_parity_json_pindecode.exe --fixtures bytecode
+          PYTHONHASHSEED=0 "$RUNNER_TEMP/vyper-patched/venv/bin/python" -P -s \
+            tools/native_export_parity.py tests/vyper-test-exports "$RUNNER_TEMP/export-parity-swapped" \
+            --decoder-swapped
+
       - name: Summarize the per-contract report
         if: ${{ !cancelled() && hashFiles('export-parity-report.txt') != '' }}
         run: |
