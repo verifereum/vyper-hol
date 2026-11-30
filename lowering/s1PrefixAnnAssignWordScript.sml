@@ -1,15 +1,8 @@
 (* Request-prefix companion to bodyFullAnnAssignWord. *)
 Theory s1PrefixAnnAssignWord
 Ancestors
-  s1PrefixPreds bodyFullAnnAssignWord s1PrefixDefs s1PrefixCompose s1PrefixProps vyperStorageTrace list gasShadowCompileStmtHelpers gasShadowCompileStmtBase stmtSimProps loweringSlice gasShadow exprLoweringProps bodyFullAnnAssignMemoryPost bodyFullHashKeccakFixed stateRelProj bodyFullIfExpReach stmtSimDeclSource bodySimFull exprSimDefs bodyFullAllocaFresh gasOutcomeFullCompose vyperState vyperStorageFootprint loweringPosts compileEnv
+  s1PrefixPreds bodyFullAnnAssignWord s1PrefixDefs s1PrefixCompose s1PrefixProps vyperStorageTrace list gasShadowCompileStmtHelpers gasShadowCompileStmtBase stmtSimProps loweringSlice gasShadow exprLoweringProps bodyFullAnnAssignMemoryPost bodyFullHashKeccakFixed stateRelProj bodyFullIfExpReach stmtSimDeclSource bodySimFull exprSimDefs bodyFullAllocaFresh gasOutcomeFullCompose vyperState vyperStorageFootprint loweringPosts compileEnv gasPrefixBindNoOutcomeMods
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- suspend "layout" >> suspend "no_horizon"
-QED
-*)
 Theorem annassign_word_prefix_execution_sep:
   is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tyv /\
@@ -57,10 +50,10 @@ Theorem annassign_word_prefix_execution_sep:
       cx st0 (eval_stmt cx (AnnAssign id (expr_type e) e))
       (es,s0,G0,tn0)
 Proof
-  cheat
+  strip_tac >> Cases_on `storage_trace_domain cx st0 es.storage_trace`
+  >- suspend "layout" >> suspend "no_horizon"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_word_prefix_execution_sep[no_horizon]:
   `storage_trace_frame (eval_stmt cx (AnnAssign id (expr_type e) e))` by
     simp[evaluate_storage_trace_frame] >>
@@ -77,10 +70,10 @@ Resume annassign_word_prefix_execution_sep[no_horizon]:
   metis_tac[gasOutcomeFullTheory.valid_horizon_append,
             bodyFullExtCallPackingReadyTheory.extcall_packing_observed_domain]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_word_prefix_execution_sep[layout]:
+  qpat_assum `expr_body_pre _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
   drule_all annassign_word_full_declared_layout >>
   disch_then (qx_choosel_then [`p`, `a`, `b`, `op`] strip_assume_tac) >>
   `gas_shadow_state r r'` by
@@ -122,9 +115,7 @@ Resume annassign_word_prefix_execution_sep[layout]:
      disch_then (qspecl_then [`a`,`shadow_a`] mp_tac) >> simp[]) >>
   gvs[] >> suspend "entry"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_word_prefix_execution_sep[entry]:
   `32 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
   `stmt_state_rel (storage_trace_horizon es.storage_trace) ctx func cenv cx es s0` by
@@ -148,29 +139,22 @@ Resume annassign_word_prefix_execution_sep[entry]:
      >- (qpat_assum `ctx_has_dalloca ctx ==> (!bb. _) /\ (!fn inst s. _)`
            (drule_then strip_assume_tac) >>
          qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK t,G',tn')`
-           (qspec_then `ARB` (fn path =>
-           qpat_assum `!bb. MEM bb func.fn_blocks ==> _` (fn phi =>
-           qpat_assum `!fn inst s. frag_reachable ctx func s0 fn inst s ==> _` (fn safe =>
-           ACCEPT_TAC (MATCH_MP gas_origin_ptr_path_dalloca_fmp_headroom
-             (LIST_CONJ [path,phi,safe]))))))) >>
+           (qspec_then `ARB` assume_tac) >>
+         rpt strip_tac >>
+         drule_all gas_origin_ptr_path_dalloca_fmp_headroom >> simp[]) >>
      rpt strip_tac >> drule contextRawReachableTheory.frag_reachable_members >>
      disch_then drule >> strip_tac >>
      fs[ptrDisciplineTheory.ctx_has_dalloca_def, EXISTS_MEM,
         unitTransformDefsTheory.dalloca_fmp_headroom_def] >> metis_tac[]) >>
   `!H. dead_lo_ok H (DF H) lo cenv' cx` by
-    (qpat_assum `cenv'.ce_modules = cenv.ce_modules` SUBST1_TAC >>
-     qpat_assum `cenv'.ce_is_ctor <=> cenv.ce_is_ctor`
-       (fn th => pure_rewrite_tac[th]) >>
-     qpat_assum `!H. dead_lo_ok H _ _ cenv _` mp_tac >>
-     simp[bodyPtrDefsTheory.dead_lo_ok_def] >>
-     gvs[bodyPtrDefsTheory.dead_lo_ok_def]) >>
+    (gen_tac >> qpat_assum `!H. dead_lo_ok H _ _ cenv _`
+       (qspec_then `H` mp_tac) >>
+     pure_rewrite_tac[bodyPtrDefsTheory.dead_lo_ok_def] >> simp[]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (drule annassign_admissible_rhs >> simp[]) >>
   suspend "source"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume annassign_word_prefix_execution_sep[source]:
   irule gas_prefix_full_zero_prefix_guarded >> simp[evaluate_storage_trace_frame] >>
   qexistsl_tac [`G'`,`t`,`tn'`] >>
@@ -182,14 +166,14 @@ Resume annassign_word_prefix_execution_sep[source]:
   drule eval_annassign_action >> disch_then (qspecl_then [`id`,`e`] SUBST1_TAC) >>
   qpat_assum `expr_sim_full _ _ _ _ _ _`
     (drule_all o REWRITE_RULE [expr_sim_full_def]) >> strip_tac >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,G',tn')
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cenv'.ce_modules cx st0 (bind (eval_expr cx e) (read_result cx)) (es,t,G',tn')
      (\H res ee G tn u. ~u.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-       (mp_then Any irule gas_outcome_full_post_source) >>
+    (qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _`
+       (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source) >>
      simp[] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]) >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn u. ~u.vs_halted) _`
-    (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
+  qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ (\H res ee G tn u. ~u.vs_halted) _`
+    (mp_then Any irule gas_prefix_full_mods_bind_no_outcome) >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, requests_outcomes_frame_bind_all,
        evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result,
@@ -200,11 +184,8 @@ Resume annassign_word_prefix_execution_sep[source]:
        type_check_def, assert_def, return_def, raise_def, set_scopes_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise annassign_word_prefix_execution_sep
-*)
 
 Theorem annassign_word_prefix_execution:
   is_word_type (expr_type e) /\
