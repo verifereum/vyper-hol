@@ -57,85 +57,10 @@ Theorem intcall_entry_invoke_continuation:
     vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (NONE,name)))
            (base_ptr rbuf))
 Proof
-  cheat
+  (* The entry premise already uses the same arbitrary module list. *)
+  rpt gen_tac >>
+  MATCH_ACCEPT_TAC bodyFullIntCallInvokeContinuationTheory.intcall_entry_invoke_continuation_mods
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from intcall_entry_invoke_continuation_mods
-   at the one-module list builds.
-Proof
-  rpt gen_tac >> strip_tac >>
-  qhdtm_x_assum `intcall_entry_full_mods` mp_tac >>
-  pure_rewrite_tac[intcall_entry_full_mods_def] >>
-  disch_then (strip_assume_tac o cj 14) >>
-  qpat_x_assum `!callee setup use_trans nkeys imm_len dflts lbl' ce params has_rb is_nr key trans view ctor imm_len' ss' rt. _` kall_tac >>
-  gvs[] >> rename1 `LENGTH inst.inst_outputs = nret` >>
-  Cases_on `nret = 0`
-  >- (Cases_on `rbs = 0` >> gvs[] >> suspend "void_arity") >>
-  gvs[] >> suspend "register_arity"
-QED
-*)
-
-(* RE-DERIVATION ROW: original continuation.
-Resume intcall_entry_invoke_continuation[void_arity]:
-  markerLib.RESUME_TAC >>
-  qhdtm_assum `emit_void` mp_tac >>
-  pure_rewrite_tac[emitHelperTheory.emit_void_def, compileEnvTheory.fresh_id_def,
-       compileEnvTheory.emit_def, compileEnvTheory.comp_bind_def,
-       compileEnvTheory.comp_return_def] >>
-  simp_tac (srw_ss()) [compileEnvTheory.emit_def] >> strip_tac >>
-  gvs[fragExecTheory.fn_has_code_def] >>
-  qpat_x_assum `isPREFIX _ _` mp_tac >>
-  simp_tac (srw_ss()) [rich_listTheory.IS_PREFIX_APPEND] >> strip_tac >>
-  gvs[venomInstTheory.get_instruction_def, listTheory.EL_APPEND_EQN,
-      venomInstTheory.mk_inst_def]
-QED
-*)
-(* RE-DERIVATION ROW: original continuation.
-Resume intcall_entry_invoke_continuation[register_arity]:
-  drule intCallResultTheory.store_multi_results_shape >> strip_tac >>
-  `ci_mono st2 st3` by
-    (qpat_assum `compile_stage_intcall_args _ _ _ _ _ st2 = _` mp_tac >>
-     qpat_assum `compile_stage_intcall_args _ _ _ _ _ st2a = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     metis_tac[ci_mono_trans, ci_mono_compile_stage_intcall_args,
-               cj 1 compile_expr_ci_mono, pairTheory.SND]) >>
-  qpat_x_assum `ci_mono st2 st3` mp_tac >>
-  simp[ci_mono_def] >> strip_tac >>
-  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
-  qhdtm_assum `emit_multi_op` mp_tac >>
-  pure_rewrite_tac[emitHelperTheory.emit_multi_op_def, compileEnvTheory.comp_bind_def] >>
-  Cases_on `fresh_vars nret st3` >> simp_tac (srw_ss()) [] >>
-  pure_rewrite_tac[emitHelperTheory.emit_inst_def, compileEnvTheory.comp_bind_def,
-     compileEnvTheory.fresh_id_def, compileEnvTheory.comp_return_def] >>
-  simp_tac (srw_ss()) [LET_THM, compileEnvTheory.emit_def, compileEnvTheory.comp_ignore_bind_def,
-      compileEnvTheory.comp_bind_def, compileEnvTheory.comp_return_def,
-      compileEnvTheory.fresh_id_def] >> strip_tac >>
-  drule fresh_vars_arity_code >> strip_tac >>
-  gvs[fragExecTheory.fn_has_code_def, exprLoweringPropsTheory.same_blocks_def] >>
-  qpat_x_assum `isPREFIX _ _` mp_tac >>
-  simp_tac (srw_ss()) [rich_listTheory.IS_PREFIX_APPEND] >> strip_tac >>
-  gvs[venomInstTheory.get_instruction_def, listTheory.EL_APPEND_EQN,
-      venomInstTheory.mk_inst_def, listTheory.APPEND_ASSOC] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      fs[loweringStateRelDefsTheory.not_fresh_at_def] >>
-      metis_tac[arithmeticTheory.LESS_EQ_TRANS, arithmeticTheory.LESS_EQ_ADD]) >>
-  qmatch_asmsub_abbrev_tac `store_multi_results _ _ _ st4` >>
-  qexistsl [`rbuf`, `STRING #"%" (toString sa.cs_next_var)`, `st4`] >>
-  simp[Abbr `st4`, fragExecTheory.emitted_blocks_def] >>
-  conj_tac
-  >- (fs[loweringStateRelDefsTheory.not_fresh_at_def] >>
-      metis_tac[arithmeticTheory.LESS_EQ_TRANS, arithmeticTheory.LESS_EQ_ADD]) >>
-  conj_tac
-  >- (strip_tac >>
-      `~not_fresh_at st3 (STRING #"%" (toString sa.cs_next_var))` by metis_tac[] >>
-      fs[loweringStateRelDefsTheory.not_fresh_at_def]) >>
-  fs[loweringStateRelDefsTheory.not_fresh_at_def]
-QED
-*)
-(* RE-DERIVATION ROW: original continuation.
-Finalise intcall_entry_invoke_continuation
-*)
 
 Theorem intcall_entry_invoke_arity:
  !DF lo d H tops ctx func cenv cx tenv name es sa sm vv s0 es0 G0 tn0

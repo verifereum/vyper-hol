@@ -550,33 +550,22 @@ Theorem constant_public_getter_typing[local]:
   type_stmts env ret fbody = SOME env' ==>
   type_stmts env ret (subst_consts_stmts E fbody) = SOME env'
 Proof
-  cheat
-QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from constant_public_getter_typing_mods
-   at the one-module list builds.
-Proof
   strip_tac >>
-  `subscript_base_type_exact env r` by
-    metis_tac[constant_subscript_base_exact] >>
-  qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
-  simp[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
-  rpt strip_tac >>
-  gvs[subst_consts_stmt_def, subst_consts_expr_def, type_stmt_def,
-      AllCaseEqs(), expr_type_def, type_widens_to_def] >>
-  rpt (pairarg_tac >>
-       gvs[subst_consts_stmt_def, subst_consts_expr_def, type_stmt_def, AllCaseEqs()]) >>
-  Cases_on `expr_type r` >> gvs[is_ArrayT_def, ArrayT_type_def] >>
-  drule build_getter_subst >>
-  disch_then (qspec_then `E` mp_tac) >>
-  simp[subst_consts_expr_def] >> strip_tac >>
-  qpat_x_assum `build_getter (TopLevelName _ _) _ _ _ = _` kall_tac >>
-  drule value_build_getter_typing >>
-  disch_then (qspec_then `env` mp_tac) >>
-  simp[subscript_type_ok_def, expr_type_def, is_int_type_def, type_widens_to_def] >>
-  drule supportedPlaceAssignableTheory.well_formed_array_element >> simp[]
+  `ALOOKUP (MAP (\(id,v). ((NONE:num option,id),v)) E) (NONE,name) =
+   ALOOKUP E name` by
+    (qmatch_goalsub_abbrev_tac `MAP add_src E` >>
+     `add_src = (\id. (NONE:num option,id)) ## I` by
+       simp[Abbr `add_src`, FUN_EQ_THM, FORALL_PROD] >>
+     pop_assum SUBST1_TAC >> irule vyperMiscTheory.ALOOKUP_MAP_KEY_INJ >> simp[]) >>
+  `type_stmts env ret
+     (subst_consts_stmts_mods (MAP (\(id,v). ((NONE,id),v)) E) fbody) = SOME env'` by
+    (irule linkedGetterConstantSubstitutionTheory.constant_public_getter_typing_mods >>
+     goal_assum (drule_at Any) >> simp[] >>
+     goal_assum (drule_at Any) >> simp[] >>
+     qexistsl [`init`, `[(NONE,tops)]`, `mut`, `name`, `nr`, `r`, `slot`, `NONE`, `vis`] >>
+     simp[]) >>
+  fs[subst_consts_mods_singleton]
 QED
-*)
 
 Theorem type_stmt_subst_consts_result:
   type_stmt env ret s = SOME env1 /\

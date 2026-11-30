@@ -54,17 +54,11 @@ Theorem create_ctor_args_abi_bound:
   abi_size_bound ce.ce_struct_fields (TupleT (MAP (lowered_value_type ce) args)) <=
   abi_size_bound ce.ce_struct_fields (TupleT (MAP expr_type args))
 Proof
-  cheat
+  strip_tac >>
+  irule rawCreateOperandBoundsTheory.create_ctor_args_abi_bound_mods >>
+  qexistsl_tac [`cx`, `env`, `es`, `[(NONE,cx_tops cx)]`] >>
+  fs[EVERY_MEM, exprSimHypsDefsTheory.expr_body_pre_split_def]
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from create_ctor_args_abi_bound_mods
-   at the one-module list builds.
-Proof
-  strip_tac >> irule (cj 2 abi_args_fits_size_bound) >>
-  pop_assum mp_tac >> Induct_on `args` >> simp[arg_type_fits_def] >>
-  metis_tac[expr_body_pre_lowered_fits]
-QED
-*)
 
 Theorem raw_create_bytecode_bound:
   expr_body_pre ce cx env bytecode es /\
