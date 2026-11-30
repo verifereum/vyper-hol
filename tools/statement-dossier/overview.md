@@ -30,7 +30,11 @@ they should. Four theorems state this for a single-module contract:
   runtime code exceeds the EVM's code-size limit. Starvation by stack
   overflow is ruled out when the code passes the static stack check.
 
-All four are proved with no admitted steps at the commit this page was
+Four more theorems state the same for a contract built from several
+modules (imports and exports); see
+[Contracts with several modules](#contracts-with-several-modules).
+
+All eight are proved with no admitted steps at the commit this page was
 built from: `holbuild check` reports each one clean. Each theorem is
 stated in full below the words that explain it, with every hypothesis and,
 at the end of the page, the definitions they rest on. The explanations
@@ -241,18 +245,42 @@ frame, it does not run out of gas.
 
 <!-- dossier: thm-e2eDeployed-vyper_call_gas_sufficient_deployed -->
 
+## Contracts with several modules
+
+A Vyper contract can import other modules and export their functions. The
+four theorems below are the four above with a list of modules `mods` and an
+export list `exps` in place of one module's declarations `tops`, and with
+`compile_vyper_mods` in place of `compile_vyper`. The export list says which
+functions of imported modules the contract exposes, and calldata is
+dispatched over the main module's external functions and those exports.
+For a list holding one main module and no exports, each says exactly what
+its single-module counterpart says: the theorems
+`e2e_deploy_correctness_deployed_mods_singleton`,
+`vyper_call_correct_deployed_mods_singleton`,
+`e2e_deploy_gas_sufficient_mods_singleton` and
+`vyper_call_gas_sufficient_deployed_mods_singleton` prove each pair of
+statements equal there, and `deployed_mods_singleton` proves
+`deployed_mods` equal to `deployed`. Deployment hands `deployed_mods H` to
+the call theorems, and a call hands it on, as for one module.
+
+<!-- dossier: thm-e2eModsDeployed-e2e_deploy_correctness_deployed_mods -->
+
+<!-- dossier: thm-e2eModsDeployed-vyper_call_correct_deployed_mods -->
+
+<!-- dossier: thm-e2eModsTopsDraft-e2e_deploy_gas_sufficient_mods -->
+
+<!-- dossier: thm-e2eModsDeployed-vyper_call_gas_sufficient_deployed_mods -->
+
 ## What the theorems do not cover
 
-- **Contracts with several modules.** The theorems cover single-module
-  contracts. A statement for module lists (imports and exports) is stated as
-  a target; its proof is open, and it is not shown here.
-- **Contracts the compiler definition refuses.** If `compile_vyper` returns
-  nothing, the theorems say nothing.
+- **Contracts the compiler definition refuses.** If `compile_vyper` (or
+  `compile_vyper_mods`) returns nothing, the theorems say nothing.
 - **The frontend and the Python compiler.** Vyper's parsing and semantic
   analysis are not verified, and neither is vyper-hol's translation of
-  their annotated AST into `tops`: the theorems take `tops` as given,
-  whatever produced it, and ask only that `check_contract` accept it and
-  `compile_vyper` compile it (with the other hypotheses). They are about
+  their annotated AST into `tops` (or `mods` and `exps`): the theorems
+  take it as given, whatever produced it, and ask only that
+  `check_contract` accept it and the compiler compile it (with the other
+  hypotheses). They are about
   the HOL compiler definition, not the `vyper` executable.
 - **Revert data and exact gas.** A revert is matched by a revert, but its
   data isn't compared (beyond the empty revert on unmatched calldata). Gas
@@ -272,7 +300,11 @@ page's header, with [holbuild](https://github.com/HOL-Theorem-Prover/holbuild):
 holbuild check e2eDeployedTheory:e2e_deploy_correctness_deployed \
   e2eDeployedTheory:vyper_call_correct_deployed \
   e2eGasSufficientTopTheory:e2e_deploy_gas_sufficient \
-  e2eDeployedTheory:vyper_call_gas_sufficient_deployed
+  e2eDeployedTheory:vyper_call_gas_sufficient_deployed \
+  e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods \
+  e2eModsDeployedTheory:vyper_call_correct_deployed_mods \
+  e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods \
+  e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods
 ```
 
 This builds every theory the theorems depend on and reports each theorem
