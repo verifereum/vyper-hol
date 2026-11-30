@@ -167,11 +167,12 @@ deferred.
 The single-module headline `vyper_call_correct_deployed` takes the installed
 contract as `deployed H`, which includes initial storage validity on `H`
 for well-typed transactions to the address. It gives back `deployed H`
-in `world_after_call` if the target is absent from the deletion queue.
+in `world_after_call` if the target is absent from the deletion queue and
+`frame_entered_at am es` holds. For a nested frame, `frame_entered_at` requires
+the caller's saved snapshot to hold the entry world's accounts and transient
+storage. It holds for a root frame without a snapshot condition.
 For a nested call, that world uses the live accounts, transient storage
-and deletion queue after the frame settles. The handoff then also
-requires that the frame's saved snapshot contains the entry world's
-accounts and transient storage. A successful root call gives the next
+and deletion queue after the frame settles. A successful root call gives the next
 transaction's world, and a failed root call gives the entry world.
 `e2e_deploy_correctness_deployed` establishes the same predicate on
 successful deployment at a surviving target.

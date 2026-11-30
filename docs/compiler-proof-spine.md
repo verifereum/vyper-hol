@@ -28,6 +28,11 @@ and `vyper_call_correct_asm_opt` by finalizer; deployment in
 `lowering/e2eDeployAtMarksScript.sml`, gas in
 `lowering/e2eGasSufficientScript.sml`.
 
+The call correctness theorem hands `deployed` on in `world_after_call` when
+the target survives and `frame_entered_at am es` holds. For a nested frame, this
+predicate relates the caller's saved accounts and transient storage to the
+entry world.
+
 ## S1: lowering runs the source program
 
 - Contract: `loweringCalldataCorrect.lower_vyper_runtime_unit_correct_dispatched_with`
