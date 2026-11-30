@@ -15,6 +15,7 @@ Ancestors
 (* The VV replay supplies the pre-copy ghosts. The copy theorem, not the
    replay, advances those ghosts to the observed snapshot endpoint. *)
 Theorem ctor_payload_copy_row[local]:
+  ce.ce_modules = [(NONE,cx_tops cx)] /\
   compile_expr ce (expr_type e) e sa = (vv,sm) /\
   compile_snapshot_vv ce (exprs_can_mutate ce xs)
     (ext_call_arg_value (lowered_value_type ce e) vv) sm = (saved,sb) /\
@@ -396,6 +397,9 @@ Resume create_ctor_payload_length[copied]:
        qpat_assum `vyperState$bind _ _ _ = _`
          (ACCEPT_TAC o SIMP_RULE bool_ss [bind_def,ev,pairTheory.pair_case_def,sumTheory.sum_case_def]))) >>
   `expr_body_pre ce cx env (EL i args) (E i)` by simp[] >>
+  `ce.ce_modules = [(NONE,cx_tops cx)]` by
+    metis_tac[bodySimTheory.body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code,
+              bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   irule ctor_payload_copy_row >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
   >- (qexists_tac `H0` >> simp[])
   >- (qexists_tac `j` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
