@@ -2662,7 +2662,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
               deploy_post gs
                 (run_context fuel deploy_out.po_unit.cu_context vs)))
 Proof
-  cheat
+  suspend "registered_body"
 QED
 
 Theorem e2e_deploy_correctness_mods:
@@ -5896,9 +5896,13 @@ fun linked_registered_state_frame_tac frame =
      asm "linked_entry_machine_parts" (qspecl_then [`vi`,`actual`,`gs`,`H`] mp_tac) >>
      (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
+     asm "registered_immutable_frame"
+       (map_every assume_tac o CONJUNCTS o
+        PURE_REWRITE_RULE [bodyFullPostsModsTheory.immutable_frame_mods_def,
+                           immutables_rel_mods_def, immutable_alloca_sep_mods_def]) >>
      linked_registered_active_module_tac >> conj_tac
-     >- (pure_rewrite_tac [exprLoweringPropsTheory.stmt_state_rel_def,
-                          loweringStateRelDefsTheory.state_rel_def] >>
+     >- (irule stateRelProjTheory.stmt_state_rel_intro >>
+         pure_rewrite_tac [loweringStateRelDefsTheory.state_rel_def] >>
          rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
      conj_tac >- asm "registered_immutable_frame" ACCEPT_TAC >>
      asm "linked_entry_storage" (qspecl_then [`gs`,`H`] mp_tac) >>
@@ -9708,10 +9712,12 @@ val linked_raw_post_install_effects_tac =
     qpat_assum `state_rel _ fn ctor_ce cx _ before`
       (strip_assume_tac o SIMP_RULE (srw_ss()) [tgt] o MATCH_MP
         accountsRelPropsTheory.state_rel_accounts)) >>
-  qpat_assum `cx.txn.target = tx.target` (fn tgt =>
-    qpat_assum `state_rel _ fn ctor_ce cx _ before`
-      (strip_assume_tac o SIMP_RULE (srw_ss()) [tgt, sourceLogFramesTheory.logs_rel_eq] o
-        (fn th => LIST_CONJ [cj 8 th,cj 11 th]) o PURE_REWRITE_RULE [state_rel_def])) >>
+  `ee.logs = before.vs_logs /\
+   LIST_REL (request_agree rh tx.target) ee.requests before.vs_requests` by
+    (qpat_assum `state_rel rh fn ctor_ce cx (ee with <|scopes := []; gas_obs := []|>) before` mp_tac >>
+     qpat_assum `cx.txn.target = tx.target` (fn tgt =>
+       simp[NoAsms, state_rel_def, sourceLogFramesTheory.logs_rel_eq, tgt])) >>
+  pop_assum (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `final.vs_pending_deletions = before.vs_pending_deletions` (fn del =>
     qpat_assum `ee.pending_deletions = before.vs_pending_deletions` (fn edel =>
       qpat_assum `final.vs_accounts = before.vs_accounts` (fn acc =>
@@ -10946,9 +10952,8 @@ val linked_correctness_installed_type_finish_tac =
     (fn cell => qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv0` (fn typ =>
        simp[NoAsms,cell,typ]));
 
-(* trial: unrepaired *)
-(* cause: the redo's state_rel and stmt_state_rel gained per-module immutables conjuncts (immutables_rel, immutable_alloca_sep for each module); linked_registered_state_frame_tac's assumption-matching no longer closes them *)
-(* original proof:
+Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
+  rpt disch_tac >>
   (linked_positive_epilogue_goal >-
     (linked_positive_epilogue_alloc_producers_tac >> linked_positive_epilogue_copy_producers_tac >>
      linked_positive_epilogue_run_producers_tac >>
@@ -11486,7 +11491,9 @@ val linked_correctness_installed_type_finish_tac =
   linked_accepted_correct_mask_post_tac
     `sites` `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`
     `slots` `unused` `markf`
-*)
+QED
+Finalise e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]
+
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted)
 QED
