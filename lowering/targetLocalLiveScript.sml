@@ -213,18 +213,8 @@ Theorem local_subscript_index_live:
       lookup_scopes id fin.scopes = SOME entry /\
       evaluate_subscripts entry.type entry.value path = INL v
 Proof
-  cheat
+  suspend "singleton"
 QED
-
-(* RE-DERIVATION ROW: original proof, kept until the derivation from local_subscript_index_live_mods
-   at the one-module list builds.
-Proof
-  rpt strip_tac >>
-  `target_pre cenv cx env bt s` by metis_tac[target_pre_sub] >>
-  drule_all local_base_place_live >> strip_tac >> gvs[] >>
-  drule_all index_keeps_live >> strip_tac >> metis_tac[]
-QED
-*)
 
 (* Liveness for linked index evaluation. *)
 
@@ -627,3 +617,21 @@ Proof
   drule_all local_base_place_live_mods >> strip_tac >> gvs[] >>
   drule_all index_keeps_live_mods >> strip_tac >> metis_tac[]
 QED
+
+Resume local_subscript_index_live[singleton]:
+  rpt strip_tac >>
+  (* The additional single-module invariant clause is state independent. *)
+  `!st. expr_sim_inv cenv cx env st <=>
+        expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env st` by
+    (fs[target_pre_def, expr_sim_inv_split_def] >> metis_tac[]) >>
+  `!t. target_indices_pre cenv cx env t ==>
+       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env t` by
+    (recInduct base_assignment_target_induct >>
+     simp[target_indices_pre_def, target_indices_pre_mods_def,
+          expr_body_pre_split_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `target_pre_mods [(NONE,cx_tops cx)] cenv cx env (SubscriptTarget bt e) s` by
+    metis_tac[target_pre_def, target_pre_mods_def] >>
+  metis_tac[local_subscript_index_live_mods]
+QED
+Finalise local_subscript_index_live
