@@ -39,14 +39,16 @@ Theorem deploy_raw_fmp_exists:
       imm_len tops + unit_alloca_budget dunit.cu_context +
         32 * ctx_dload_count dunit.cu_context <= w2n fmp
 Proof
-  rpt gen_tac >> simp[deploy_phases_def, opt_deploy_entry_state_own_def] >>
-  strip_tac >>
-  irule (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-    linkedDeployEntryTheory.deploy_raw_fmp_exists_mods
-    |> SIMP_RULE (srw_ss()) [compileUnitTheory.lower_vyper_deploy_unit_mods_singleton,
-                             immSectionDeadTheory.imm_len_mods_singleton]) >>
-  fs[generate_context_plan_def] >>
-  drule generate_context_plan_with_headroom >> simp[]
+  rpt gen_tac >>
+  disch_then (strip_assume_tac o REWRITE_RULE [deploy_phases_def]) >>
+  `cplan.cp_initial_fmp < 2 ** 254` by
+    (fs[generate_context_plan_def] >>
+     drule generate_context_plan_with_headroom >> simp[]) >>
+  simp[opt_deploy_entry_state_own_def] >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    linkedDeployEntryTheory.deploy_raw_fmp_exists_mods) >>
+  simp[compileUnitTheory.lower_vyper_deploy_unit_mods_singleton,
+       immSectionDeadTheory.imm_len_mods_singleton]
 QED
 
 Theorem selected_raw_entry_fields[local]:
