@@ -434,7 +434,12 @@ Resume body_sim_prefix_mutual_ranked[intcall]:
        TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
        TRY (drule_all_then ACCEPT_TAC callable_body_loop_calls_ok_singleton >> NO_TAC) >>
        Cases_on `src_id_opt` >>
-       gvs[get_module_code_def, ALOOKUP_def, optionTheory.IS_SOME_EXISTS] >>
+       qpat_x_assum `get_module_code cx _ = SOME ts` mp_tac >>
+       qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME _`
+         (fn th => simp_tac (srw_ss()) [get_module_code_def, th, ALOOKUP_def]) >>
+       disch_then SUBST_ALL_TAC >>
+       qpat_x_assum `IS_SOME _`
+         (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
        drule_all_then strip_assume_tac callable_compiled_calls_live >>
        TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
        qpat_assum `!n. EVERY _ (int_calls_exprs (DROP n _))` irule >>
