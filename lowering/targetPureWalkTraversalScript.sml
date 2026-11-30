@@ -449,14 +449,6 @@ Proof
   (metis_tac [fetch "targetPureWalkTraversal" "walk_outer_mutual"])
 QED
 
-(* RE-DERIVATION ROW: original proof, kept until the derivation from target_walk_source_frame_from_internal_mods
-   at the one-module list builds.
-Proof
-  metis_tac[cj 7 walk_outer_mutual]
-QED
-*)
-
-
 Theorem exprs_source_frame_from_internal_mods:
   (!ty src name actuals fallback.
     admissible (src,name) /\
