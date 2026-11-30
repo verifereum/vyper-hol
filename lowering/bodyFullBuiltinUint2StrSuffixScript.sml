@@ -7,37 +7,8 @@ Ancestors
   fragGasOriginPtrLoop venomState venomInst finite_map words list
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   compileEnv valueEncoding loweringStateRelDefs ptrDiscipline abiBuiltinAllocation emitHelperProps
+  bodyUint2StrCapacity bodyFullWordNotSource bodyFullBopRestWordSource stateRelProj
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `0 < n` by (Cases_on `num_to_dec_string X` >> gvs[] >> decide_tac) >>
-  Cases_on `compile_uint2str op n (type_memory_bytes cenv (BaseT (StringT n))) sm` >>
-  gvs[as_ptr_val_def] >>
-  drule compile_uint2str_layout >>
-  disch_then (qx_choose_then `ba` (qx_choose_then `a` strip_assume_tac)) >>
-  drule_all u2s_alloc_layout_code >> strip_tac >>
-  `expr_body_pre cenv cx env e es` by
-    (drule expr_body_pre_builtin_arg >> disch_then irule >> gvs[expr_body_pre_def]) >>
-  `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx fn cenv cx ee s` by
-    (rpt strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> _` drule >>
-     strip_tac >> drule expr_post_state >> simp[]) >>
-  `stmt_state_rel H0 ctx fn cenv cx ee s` by metis_tac[] >>
-  `type_memory_bytes cenv (BaseT (StringT n)) + n < dimword(:256)` by
-    (irule (cj 6 u2s_builtin_result_requirements) >> simp[] >> metis_tac[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    (qpat_assum `stmt_state_rel H0 ctx fn cenv cx ee s`
-      (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  drule_all (Q.INST [`sa` |-> `sm`, `es` |-> `ee`] (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL alloc_buffer_origin_ptr_path_exact))) >>
-  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
-    (qx_choose_then `p` (qx_choose_then `w` (qx_choose_then `ready`
-      (qx_choose_then `Gr` (qx_choose_then `tr` strip_assume_tac)))))) >>
-  suspend "run"
-QED
-*)
 Theorem uint2str_suffix_joint_full:
   expr_body_pre_mods mods cenv cx env (Builtin (BaseT (StringT n)) (Uint2Str n) [e]) es /\
   expr_type e = BaseT (UintT k) /\
@@ -79,10 +50,34 @@ Theorem uint2str_suffix_joint_full:
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
     s.vs_alloca_next <= t.vs_alloca_next
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `compile_uint2str op n (type_memory_bytes cenv (BaseT (StringT n))) sm` >>
+  gvs[as_ptr_val_def] >>
+  drule compile_uint2str_layout >>
+  disch_then (qx_choose_then `ba` (qx_choose_then `a` strip_assume_tac)) >>
+  drule_all u2s_alloc_layout_code >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (drule expr_body_pre_mods_builtin_arg >> simp[] >> disch_then irule >>
+     metis_tac[exprBodyPrePropsTheory.expr_body_pre_mods_inv]) >>
+  `alloc_limits_expr cenv (Builtin (BaseT (StringT n)) (Uint2Str n) [e])` by
+    fs[expr_body_pre_mods_def] >>
+  drule_all u2s_result_capacity >> disch_then (qspec_then `cx` strip_assume_tac) >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+    stmt_state_rel H ctx fn cenv cx ee s` by
+    (rpt strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> _` drule >>
+     strip_tac >> drule expr_post_state >> simp[]) >>
+  `stmt_state_rel H0 ctx fn cenv cx ee s` by metis_tac[] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+    (qpat_assum `stmt_state_rel H0 ctx fn cenv cx ee s`
+      (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+  drule_all (Q.INST [`sa` |-> `sm`, `es` |-> `ee`] (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL alloc_buffer_origin_ptr_path_exact))) >>
+  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`]
+    (qx_choose_then `p` (qx_choose_then `w` (qx_choose_then `ready`
+      (qx_choose_then `Gr` (qx_choose_then `tr` strip_assume_tac)))))) >>
+  suspend "run"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[run]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx fn cenv cx ee ready` by
@@ -90,7 +85,7 @@ Resume uint2str_suffix_joint_full[run]:
      qpat_assum `!H'. stmt_state_rel H' ctx fn cenv cx ee s ==> _` irule >>
      simp[]) >>
   `is_word_type (expr_type e)` by simp[is_word_type_def] >>
-  drule_all expr_body_pre_lower_value_word_shape >> strip_tac >>
+  drule_all expr_body_pre_mods_lower_value_word_shape >> strip_tac >>
   `sm.cs_next_var <= a.cs_next_var` by
     (mp_tac (Q.SPECL [`type_memory_bytes cenv (BaseT (StringT n)) + n`, `sm`]
       ci_mono_compile_alloc_buffer) >> simp[ci_mono_def]) >>
@@ -113,8 +108,7 @@ Resume uint2str_suffix_joint_full[run]:
      simp[] >> conj_tac
      >- (qpat_assum `ready with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s` mp_tac >>
          simp[venom_state_component_equality]) >>
-     qpat_assum `stmt_state_rel H0 _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[stmt_state_rel_def, state_rel_def] >> rpt strip_tac) >>
+     metis_tac[stmt_state_rel_local_ptrs_alloca]) >>
   mp_tac (Q.INST [`es` |-> `ee`, `s` |-> `ready`, `sr` |-> `ready`,
     `G` |-> `Gr`, `tn` |-> `tr`, `s0` |-> `ready`, `G0` |-> `Gr`, `tn0` |-> `tr`,
     `b` |-> `w2n (w:256 word)`, `sz` |-> `type_memory_bytes cenv (BaseT (StringT n)) + n`,
@@ -128,9 +122,7 @@ Resume uint2str_suffix_joint_full[run]:
   disch_then strip_assume_tac >>
   suspend "numeric_exit"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[run_entry]:
   drule abi_builtin_alloc_buffer_shape >> strip_tac >>
   drule emitted_insts_emit_op >> strip_tac >>
@@ -144,15 +136,13 @@ Resume uint2str_suffix_joint_full[run_entry]:
     (rpt strip_tac >> qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ _` drule >> simp[]) >>
   `not_local_ptr cenv ee.scopes p` by
     (simp[] >> irule local_ptrs_reserved_fresh >> qexists_tac `sm` >> simp[]) >>
-  `32 <= type_memory_bytes cenv (BaseT (StringT n))` by
-    (irule (cj 5 u2s_builtin_result_requirements) >> simp[] >> metis_tac[]) >>
   `lo <= w2n w` by
     (qpat_assum `allocas_from lo ready` mp_tac >>
      pure_rewrite_tac[allocas_from_def] >> disch_then drule >> simp[]) >>
   `expr_post H0 ctx fn cenv cx e es sa sm s0 ee (IntV (&X)) op s` by metis_tac[] >>
   `eval_operand op s = SOME (n2w X)` by
     (drule expr_post_word_operand >>
-     impl_tac >- (simp[loweringSliceTheory.word_value_def] >> metis_tac[expr_body_pre_type_evaluates]) >>
+     impl_tac >- (simp[loweringSliceTheory.word_value_def] >> metis_tac[expr_body_pre_mods_type_evaluates]) >>
      simp[val_to_w256_def, integer_wordTheory.i2w_def]) >>
   `eval_operand op ready = SOME (n2w X) /\ op_prov Gr op = NONE /\ op_taint tr op = {}` by
     (Cases_on `op` >> fs[eval_operand_def, op_prov_def, op_taint_def] >> metis_tac[]) >>
@@ -164,9 +154,7 @@ Resume uint2str_suffix_joint_full[run_entry]:
   rpt conj_tac >> qmatch_goalsub_abbrev_tac `SOME blk` >>
   first_x_assum (qspec_then `blk` mp_tac) >> simp[Abbr `blk`]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[numeric_exit]:
   qexistsl_tac [`t`, `G'`, `tn'`] >>
   `u2s_safe H0 ctx fn cenv cx ee a (Var p) (w2n w)
@@ -174,9 +162,6 @@ Resume uint2str_suffix_joint_full[numeric_exit]:
     (mk_inst sm.cs_next_id ALLOCA
       [Lit (n2w (type_memory_bytes cenv (BaseT (StringT n)) + n))] [p]) ready t` by metis_tac[] >>
   `u2s_frame a (w2n w) (type_memory_bytes cenv (BaseT (StringT n)) + n) ready t` by fs[u2s_safe_def] >>
-  drule (Q.INST [`sz` |-> `type_memory_bytes cenv (BaseT (StringT n))`, `X` |-> `X`]
-    (SPEC_ALL u2s_builtin_result_requirements)) >> simp[] >> strip_tac >>
-  first_x_assum (qspec_then `X` mp_tac) >> simp[] >> strip_tac >>
   `t.vs_alloca_next = ready.vs_alloca_next /\ t.vs_allocas = ready.vs_allocas` by
     (fs[u2s_frame_def, venom_state_component_equality]) >>
   `s.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
@@ -192,18 +177,14 @@ Resume uint2str_suffix_joint_full[numeric_exit]:
   simp[] >> conj_tac >- suspend "buffer_post" >>
   suspend "original_frame"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[buffer_post]:
   simp[contextTheory.vv_operand_def, ptr_buf_ok_def] >> rpt strip_tac >>
   fs[] >>
   `w2n w + n - LENGTH (num_to_dec_string X) < dimword(:256)` by decide_tac >>
   simp[w2n_n2w] >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[original_frame]:
   `ghost_kept_at lo cenv es sa G0 tn0 s0 Gr tr` by
     (irule alloc_buffer_ghost_kept_at >>
@@ -212,8 +193,7 @@ Resume uint2str_suffix_joint_full[original_frame]:
   `expr_post H0 ctx fn cenv cx e es sa sm s0 ee (IntV (&X)) op s /\
    stmt_state_rel H0 ctx fn cenv cx es s0` by metis_tac[] >>
   `local_ptrs_rel fn cenv es.scopes s0` by
-    (qpat_assum `stmt_state_rel H0 ctx fn cenv cx es s0` mp_tac >>
-     pure_rewrite_tac[stmt_state_rel_def, state_rel_def] >> rpt strip_tac) >>
+    metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `!x v. not_fresh_at sa x /\ lookup_var x s0 = SOME v ==> lookup_var x ready = SOME v` by
     (fs[expr_post_def] >> metis_tac[not_fresh_at_mono]) >>
   `!name b len. local_region cenv es.scopes s0 name b len <=>
@@ -259,19 +239,19 @@ Resume uint2str_suffix_joint_full[original_frame]:
         (qspecl_then [`n`, `b`, `sz`, `i`] mp_tac) >> metis_tac[])
   >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[uniform_post]:
-  rpt strip_tac
-  >- (irule gas_origin_ptr_path_trans >> qexistsl [`Gr`, `ready`, `tr`] >> simp[])
-  >> `u2s_safe H ctx fn cenv cx ee a (Var p) (w2n w)
+  gen_tac >> disch_tac >> conj_tac
+  >- (irule gas_origin_ptr_path_trans >> qexistsl [`Gr`, `ready`, `tr`] >> simp[]) >>
+  reverse conj_tac
+  >- (qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> _ /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' t` drule >> simp[]) >>
+  `u2s_safe H ctx fn cenv cx ee a (Var p) (w2n w)
        (type_memory_bytes cenv (BaseT (StringT n)) + n)
        (mk_inst sm.cs_next_id ALLOCA
          [Lit (n2w (type_memory_bytes cenv (BaseT (StringT n)) + n))] [p]) ready t` by metis_tac[] >>
   irule (SRULE [vyperASTTheory.expr_type_def] (Q.INST
     [`e` |-> `Builtin (BaseT (StringT n)) (Uint2Str n) [e]`]
-    vv_post_allocated_memory_intro)) >>
+    (SPEC_ALL vv_post_allocated_memory_intro))) >>
   qpat_assum `u2s_safe H ctx fn cenv cx ee a _ _ _ _ ready t` mp_tac >>
   pure_rewrite_tac[u2s_safe_def] >> strip_tac >>
   simp[contextTheory.mk_ptr_def] >>
@@ -287,9 +267,7 @@ Resume uint2str_suffix_joint_full[uniform_post]:
   conj_tac >- metis_tac[arithmeticTheory.ADD_ASSOC, arithmeticTheory.ADD_SYM] >>
   fs[vyperASTTheory.expr_type_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[wb_frame]:
   `expr_post H ctx fn cenv cx e es sa sm s0 ee (IntV (&X)) op s` by metis_tac[] >>
   `wb_frame cenv es ee sa s0 s` by
@@ -317,9 +295,7 @@ Resume uint2str_suffix_joint_full[wb_frame]:
   qpat_assum `ready.vs_memory = s.vs_memory` (SUBST1_TAC o SYM) >>
   qpat_x_assum `!off len. _ ==> mem_bytes_at off len t.vs_memory = _` irule >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[pure_frame]:
   strip_tac >>
   `~expr_has_effect e` by fs[] >>
@@ -343,9 +319,7 @@ Resume uint2str_suffix_joint_full[pure_frame]:
     (SPEC_ALL pure_frame_buffer_tail)) >>
   impl_tac >- suspend "pure_tail" >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[pure_tail]:
   simp[mk_inst_def] >> conj_tac
   >- (rpt strip_tac >>
@@ -359,9 +333,7 @@ Resume uint2str_suffix_joint_full[pure_tail]:
   fs[regions_disjoint_def, valueEncodingDefsTheory.mem_bytes_at_def,
      arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[store_bound]:
   simp[vv_store_bound_def, contextTheory.mk_ptr_def,
        vyperStateTheory.read_result_def, vyperStateTheory.return_def,
@@ -373,9 +345,7 @@ Resume uint2str_suffix_joint_full[store_bound]:
     type_memory_size (BaseTV (StringT n))` by metis_tac[val_store_size_le] >>
   decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume uint2str_suffix_joint_full[pointer_post]:
   simp[ptr_vv_ok_def, contextTheory.mk_ptr_def,
        vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
@@ -392,8 +362,5 @@ Resume uint2str_suffix_joint_full[pointer_post]:
   `val_store_size (BaseTV (StringT n)) (StringV (num_to_dec_string X)) <=
     type_memory_size (BaseTV (StringT n))` by metis_tac[val_store_size_le] >> decide_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise uint2str_suffix_joint_full
-*)
