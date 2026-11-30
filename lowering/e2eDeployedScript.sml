@@ -710,6 +710,16 @@ Definition world_after_call_def:
     | INR (SOME _) => am
 End
 
+(* es's frame was entered by a call made in world am: the caller's saved
+   snapshot holds am's accounts and transient storage. A root frame has no
+   caller, so nothing is asked of it. *)
+Definition frame_entered_at_def:
+  frame_entered_at am es <=>
+    (2 <= LENGTH es.contexts ==>
+       (SND (HD es.contexts)).accounts = am.accounts /\
+       (SND (HD es.contexts)).tStorage = am.tStorage)
+End
+
 Triviality nested_failed_call_deployed:
   deployed H tops runtime_bc am a /\
   2 <= LENGTH es.contexts /\
@@ -870,10 +880,7 @@ Theorem vyper_call_correct_deployed:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel H tops am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\
-       (2 <= LENGTH es.contexts ==>
-          (SND (HD es.contexts)).accounts = am.accounts /\
-          (SND (HD es.contexts)).tStorage = am.tStorage) ==>
+      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
        deployed H tops runtime_bc (world_after_call am r es') tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -928,7 +935,7 @@ Proof
   `2 <= LENGTH es.contexts` by
     (Cases_on `es.contexts` >> fs[] >> Cases_on `t` >> fs[]) >>
   `(SND (HD es.contexts)).accounts = am.accounts /\
-   (SND (HD es.contexts)).tStorage = am.tStorage` by fs[] >>
+   (SND (HD es.contexts)).tStorage = am.tStorage` by fs[frame_entered_at_def] >>
   qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac
   >- (fs[frame_resource_starved_def] >>
       drule_all nested_failed_call_deployed >> simp[]) >>

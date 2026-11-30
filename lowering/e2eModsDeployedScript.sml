@@ -303,10 +303,7 @@ Theorem vyper_call_correct_deployed_mods:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel_mods H mods exps am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\
-       (2 <= LENGTH es.contexts ==>
-          (SND (HD es.contexts)).accounts = am.accounts /\
-          (SND (HD es.contexts)).tStorage = am.tStorage) ==>
+      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
        deployed_mods H mods exps runtime_bc (world_after_call am r es') tx.target)
 Proof
   cheat
