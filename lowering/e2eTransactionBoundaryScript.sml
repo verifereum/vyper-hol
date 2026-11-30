@@ -1,6 +1,7 @@
 (* Transaction entry and settlement facts over the EVM account world.
    Entry: run_create_entry, run_create_gas_budget, run_create_wf_state,
-   run_create_entry_bounds, run_create_evm_state_ok, run_create_contract_call.
+   run_create_entry_bounds, run_create_evm_state_ok, run_create_contract_fields,
+   run_create_contract_call.
    Settlement: post_transaction_accounting_lookup, run_create_collision_contract,
    run_transaction_precompile_contract, run_transaction_wf_accounts. *)
 Theory e2eTransactionBoundary
@@ -171,6 +172,31 @@ Proof
   gvs[initial_rollback_def]
 QED
 
+(* Nonempty installed code rules out creation at that address. *)
+Theorem run_create_contract_fields:
+  run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) /\
+  (lookup_account a accs).code <> [] /\
+  ~is_delegation (lookup_account a accs).code ==>
+  (lookup_account a acc).code = (lookup_account a accs).code /\
+  (lookup_account a acc).storage = (lookup_account a accs).storage /\
+  (lookup_account a s.rollback.accounts).code = (lookup_account a accs).code /\
+  (lookup_account a s.rollback.accounts).storage =
+    (lookup_account a accs).storage /\
+  ~account_empty (lookup_account a s.originalAccounts)
+Proof
+  strip_tac >>
+  drule run_create_entry >> strip_tac >>
+  drule_all initial_state_contract_fields >> strip_tac >>
+  gvs[initial_rollback_def] >>
+  Cases_on `tx.to` >>
+  gvs[transfer_value_preserves_code, transfer_value_preserves_storage,
+      account_empty_def, NULL_EQ] >>
+  `a <> ctxt.msgParams.callee` by
+    (strip_tac >> gvs[account_already_created_def, NULL_EQ]) >>
+  gvs[increment_nonce_def, update_account_def, lookup_account_def,
+      APPLY_UPDATE_THM, clear_storage_apply]
+QED
+
 (* The entry frame's code agrees with installed non-delegation code. *)
 Theorem run_create_contract_call:
   run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) /\
@@ -181,10 +207,9 @@ Theorem run_create_contract_call:
   (lookup_account a s.rollback.accounts).code = (FST (HD s.contexts)).msgParams.code
 Proof
   strip_tac >>
+  drule_all run_create_contract_fields >> strip_tac >>
   drule run_create_entry >> strip_tac >>
-  drule_all initial_state_contract_fields >> strip_tac >>
-  gvs[initial_rollback_def, code_from_tx_def, get_delegate_def,
-      transfer_value_preserves_code]
+  gvs[code_from_tx_def, get_delegate_def]
 QED
 
 Triviality handle_step_memory_rollback:
