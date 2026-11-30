@@ -12,7 +12,7 @@ Ancestors
   vyperState venomState list rich_list valueEncodingDefs valueEncoding ptrDiscipline
   decoderGhostFramePtr bodySimFull bodySim bodyPtrDefs exprSimDefs
   exprSimHypsDefs exprSimHyps exprOperandVar internalReturnMemoryInputs
-  stmtSimReturnWiden gasOutcomeFullCompose gasExemptCert
+  stmtSimReturnWiden gasOutcomeFullCompose gasExemptCert exprVvLinkedProjection
   vyperStorageTrace vyperStorageFootprint allocLimits vyperTypeSystem
   vyperTypeInvariants freshWrites bodyFullLinkedUnaryValue
   bodySelectedReturnWeakLayoutMods externalReturnCopyRecursive exprBodyPreProps
@@ -618,46 +618,6 @@ Proof
   simp[stor_taint_ok_at_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `ty <> NoneT` by (strip_tac >> fs[returns_stack_count_def]) >>
-  pure_rewrite_tac[frame_ret_ok_full_def] >> rpt gen_tac >> strip_tac >>
-  Cases_on `eo` >- gvs[type_stmt_def] >>
-  rename1 `Return (SOME e)` >>
-  `cenv'.ce_return_pc = SOME (PtrVar (Var rpc) rsz) /\
-   cenv'.ce_returns_count = cenv.ce_returns_count /\ cenv'.ce_return_buf = NONE /\
-   cenv'.ce_struct_fields = cenv.ce_struct_fields /\
-   cenv'.ce_nonreentrant = cenv.ce_nonreentrant` by
-    fs[bodySimTheory.same_frame_def, compile_env_component_equality] >>
-  `imm_section_dead_mods cenv' = imm_section_dead_mods cenv` by
-    fs[bodySimTheory.same_frame_def, compile_env_component_equality,
-       FUN_EQ_THM, immSectionDeadTheory.imm_section_dead_mods_def] >>
-  mp_tac (Q.SPECL
-    [`DF`, `lo`, `d`, `ctx`, `shadow_ctx`, `PG`, `func`, `shadow_func`,
-     `cx`, `lctx`, `cenv'`, `ty`, `tv`, `es`, `e`, `env`, `rpc`, `rsz`]
-    compile_return_stack_aggregate_frag_full_taint) >>
-  simp[] >>
-  pure_rewrite_tac[stmt_frag_full_def] >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  first_x_assum drule_all >> strip_tac >>
-  irule gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-  simp[] >> rpt gen_tac >> strip_tac >>
-  conj_tac
-  >- (gen_tac >>
-      first_x_assum (qspec_then `tail` mp_tac) >>
-      simp[stmt_exit_ptr_def] >> strip_tac >> simp[] >>
-      disj2_tac >> gvs[intret_q_def, result_rel_def] >>
-      `return_unlock_state cenv' s = return_unlock_state cenv s` by
-        fs[return_unlock_state_def] >>
-      qexistsl_tac [`s`, `i`] >> simp[] >>
-      drule_all (Q.INST
-        [`es` |-> `ee with <|scopes := []; gas_obs := tail|>`]
-        constructor_exit_state_rel) >> simp[]) >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem internal_frame_ret_stack_aggregate_full_taint:
   !DF lo d ctx shadow_ctx PG func shadow_func cx cenv ty tv rpc rsz.
     cenv.ce_return_pc = SOME (PtrVar (Var rpc) rsz) /\
@@ -677,5 +637,49 @@ Theorem internal_frame_ret_stack_aggregate_full_taint:
           (!i. i < lo /\ i IN (SND gt).t_mem ==>
                imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i)) cenv ty
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `ty <> NoneT` by (strip_tac >> fs[returns_stack_count_def]) >>
+  pure_rewrite_tac[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `eo` >- gvs[type_stmt_def] >>
+  rename1 `Return (SOME e)` >>
+  `cenv'.ce_return_pc = SOME (PtrVar (Var rpc) rsz) /\
+   cenv'.ce_returns_count = cenv.ce_returns_count /\ cenv'.ce_return_buf = NONE /\
+   cenv'.ce_struct_fields = cenv.ce_struct_fields /\
+   cenv'.ce_nonreentrant = cenv.ce_nonreentrant` by
+    fs[bodySimTheory.same_frame_def, compile_env_component_equality] >>
+  `imm_section_dead_mods cenv' = imm_section_dead_mods cenv` by
+    fs[bodySimTheory.same_frame_def, compile_env_component_equality,
+       FUN_EQ_THM, immSectionDeadTheory.imm_section_dead_mods_def] >>
+  simp[bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  mp_tac (Q.SPECL
+    [`DF`, `lo`, `d`, `ctx`, `shadow_ctx`, `PG`, `func`, `shadow_func`,
+     `cx`, `lctx`, `cenv'`, `ty`, `tv`, `es`, `e`, `env`, `rpc`, `rsz`]
+    compile_return_stack_aggregate_frag_full_taint) >>
+  simp[] >> impl_tac
+  >- (qx_gen_tac `ety` >>
+      qpat_assum `!e' ty. SOME e = SOME e' ==> _`
+        (strip_assume_tac o SIMP_RULE bool_ss [optionTheory.SOME_11] o
+         Q.SPECL [`e`, `ety`]) >>
+      conj_tac
+      >- (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
+          first_assum ACCEPT_TAC) >>
+      irule expr_vv_sim_full_mods_imp >> first_assum ACCEPT_TAC) >>
+  pure_rewrite_tac[stmt_frag_full_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> simp[] >> rpt gen_tac >> strip_tac >>
+  conj_tac
+  >- (gen_tac >>
+      first_x_assum (qspec_then `tail` mp_tac) >>
+      simp[stmt_exit_ptr_def] >> strip_tac >> simp[] >>
+      disj2_tac >> gvs[intret_q_def, result_rel_def] >>
+      `return_unlock_state cenv' s = return_unlock_state cenv s` by
+        fs[return_unlock_state_def] >>
+      qexistsl_tac [`s`, `i`] >> simp[] >>
+      drule_all (Q.INST
+        [`es` |-> `ee with <|scopes := []; gas_obs := tail|>`]
+        constructor_exit_state_rel) >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
