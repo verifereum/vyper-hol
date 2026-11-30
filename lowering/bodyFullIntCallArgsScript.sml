@@ -11,11 +11,11 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   compilerInstructionSuffix[qualified,ignore_grammar]
   abiEncoderProps[qualified,ignore_grammar]
   bodyFullIntCallDefs bodyFullIntCallByteFrame[qualified,ignore_grammar]
+  bodyIntCallFailedLockEntry[qualified] bodyIntCallLinkedPackage[qualified]
+  bodyFullIntCallReturnSource[qualified,ignore_grammar]
   bodyInvIntCallPinsProps
   bodyIntCallDefaultView[qualified] bodyIntCallDefaultsReplay[qualified]
-  bodyIntCallDefaultPushedInvMods[qualified] bodyIntCallDefaultSlicePreMods[qualified]
-  bodyIntCallDefaultAllocationFrame[qualified]
-  exprBodyPreCallSafetyProps[qualified]
+  bodyIntCallDefaultPushedInvMods[qualified] bodyIntCallDefaultSlicePreMods[qualified] bodyIntCallDefaultAllocationFrame[qualified] exprBodyPreCallSafetyProps[qualified] intCallAfterDefaultsSource[qualified] intCallAfterDefaultsFrame[qualified] bodyIntCallLinkedPackage[qualified] contractInvContextProps[qualified]
   bodyIntCallSeams bodyFullPreds bodySimFull bodyFullUnwrap
   constSubst constSubstStmtsPreserve
   gasOutcomeFull bodyPtrDefs gasShadow gasShadowShape gasContext exprSimHypsDefs
@@ -43,11 +43,15 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   bodyExprPreFacts[qualified] exprOracleStorageInterfaces[qualified]
   bodyInvSplit[qualified] bodyInvCodeProps[qualified]
   bodyInvExecutionProps[qualified] bodyInvMetadataProps[qualified]
-  exprBodyPreProps[qualified]
+  exprBodyPreProps[qualified] exprBodyPreCallSafetyProps[qualified]
+  bodyIntCallOmittedDefaultsMods[qualified] bodyIntCallArgMetadataMods[qualified]
+  bodyIntCallSuppliedDefaultsProps[qualified] bodyIntCallSuppliedCodeProps
+  bodyIntCallImportedBounds[qualified] bodyIntCallSuppliedEntryProps[qualified]
   compileUnit intCallAllocationProps[qualified]
   bodyFullPredsMods[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
   gasOutcomeFullZeroPrefixMods[qualified] bodyIntCallDefaultStageFrameMods[qualified]
+  bodyIntCallDefaultMachineMods[qualified]
   bodyFullPostsMods[qualified]
   bodySimStmtFacts[qualified] gasExemptCertMods[qualified]
   bodyCopyReadPhysicalTypeMods[qualified] exprSimUnwrap[qualified]
@@ -9338,8 +9342,8 @@ QED
 
 (* At the selected INVOKE, the captured values give the initial
    materialization invariant for the same runtime state and argument map. *)
-Theorem intcall_args_capture_materialization_pre[local]:
-  intcall_entry_full_mods (DF,lo,d) H mods NONE tops ctx func cenv cx tenv name es sa sm
+Theorem intcall_args_linked_capture_materialization_pre[local]:
+  intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sm
     vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 u G tn /\
   lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb u.vs_inst_idx = SOME inst /\
@@ -9350,7 +9354,7 @@ Theorem intcall_args_capture_materialization_pre[local]:
   new_block label before = (old,entry) /\
   set_internal_package_target cenv.ce_target
     (package_internal_fn_unit mods T (K global_nonreentrant_slot) cx.in_deploy
-      package_imm_len (NONE,(mut,nr,rr,name,args,(dflts : expr list),ret,ss))) =
+      package_imm_len (src,(mut,nr,rr,name,args,(dflts : expr list),ret,ss))) =
     (label,ce,params,has_rb,nr',key,trans,view,ctor,ilen,ss,rt) /\
   (cx.in_deploy = cenv.ce_is_ctor) /\
   compile_internal_entry_prefix ce params has_rb entry = ((ce1,caps,rpc),cap_end) /\
@@ -9390,7 +9394,7 @@ Proof
   qpat_assum `cx.in_deploy = cenv.ce_is_ctor` (fn th =>
     qpat_assum `set_internal_package_target _ _ = _`
       (assume_tac o REWRITE_RULE [th])) >>
-  drule_all intcall_args_selected_package_entry >> strip_tac >>
+  drule_all bodyIntCallFailedLockEntryTheory.intcall_linked_package_entry >> strip_tac >>
   `internal_args_rel ce params penv (if has_rb then 1 else 0) argv
       u.vs_alloca_next u.vs_memory` by
     (first_x_assum irule >> simp[bodyPtrDefsTheory.mem_agree_outside_def]) >>
@@ -9518,6 +9522,55 @@ Proof
   drule fragGasOriginPtrTheory.gas_origin_ptr_path_append >>
   disch_then (qspecl_then [`captured`, `G'`, `tn'`, `[]`]
     (irule o SIMP_RULE (srw_ss()) [])) >> simp[]
+QED
+
+Theorem intcall_args_capture_materialization_pre[local]:
+  intcall_entry_full_mods (DF,lo,d) H mods NONE tops ctx func cenv cx tenv name es sa sm
+    vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 u G tn /\
+  lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb u.vs_inst_idx = SOME inst /\
+  decode_invoke inst = SOME (label,ops) /\ eval_operands ops u = SOME argv /\
+  lookup_function label ctx.ctx_functions = SOME callee /\
+  setup_callee callee argv u = SOME setup /\
+  enters_block callee setup entered /\ (HD callee.fn_blocks).bb_label = label /\
+  new_block label before = (old,entry) /\
+  set_internal_package_target cenv.ce_target
+    (package_internal_fn_unit mods T (K global_nonreentrant_slot) cx.in_deploy
+      package_imm_len (NONE,(mut,nr,rr,name,args,(dflts : expr list),ret,ss))) =
+    (label,ce,params,has_rb,nr',key,trans,view,ctor,ilen,ss,rt) /\
+  (cx.in_deploy = cenv.ce_is_ctor) /\
+  compile_internal_entry_prefix ce params has_rb entry = ((ce1,caps,rpc),cap_end) /\
+  (fix_end = cap_end \/
+   ?n id buf. compile_fixed_region_with_id n cap_end = ((id,buf),fix_end)) /\
+  cs_extends cap_end final /\ cs_extends fix_end final /\
+  fn_has_code entry final callee /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp u) ==>
+  ?t G' tn' mr.
+    t.vs_current_bb = fix_end.cs_current_bb /\
+    t = entered with <|vs_vars := t.vs_vars;
+                       vs_inst_idx := LENGTH fix_end.cs_current_insts|> /\
+    t.vs_memory = u.vs_memory /\ t.vs_alloca_next = u.vs_alloca_next /\
+    t.vs_accounts = u.vs_accounts /\ t.vs_call_ctx = u.vs_call_ctx /\
+    t.vs_transient = u.vs_transient /\ t.vs_immutables = u.vs_immutables /\
+    t.vs_allocas = FEMPTY /\ ~t.vs_halted /\
+    (?x. rpc = Var x /\ not_fresh_at fix_end x /\ op_taint tn' rpc = {}) /\
+    mat_pending ce1 penv fix_end t u.vs_alloca_next mr caps /\
+    mat_inv callee ce1 penv fix_end t u.vs_alloca_next mr /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!i. i < LENGTH caps ==>
+      ?p. SND (SND (EL i caps)) = Var p /\ not_fresh_at fix_end p /\
+          lookup_var p t = SOME (EL ((if has_rb then 1 else 0) + i) argv) /\
+          FLOOKUP G' p = op_prov G (EL ((if has_rb then 1 else 0) + i) ops) /\
+          op_taint tn' (Var p) = {}) /\
+    (!n1 n2 b1 sz1 b2 sz2.
+       n1 <> n2 /\ mr n1 = SOME (b1,sz1) /\ mr n2 = SOME (b2,sz2) ==>
+       regions_disjoint b1 sz1 b2 sz2) /\
+    (!D explicit. gas_origin_ptr_path
+        (D,lo,explicit,ctx,callee,MAP (op_prov G) ops)
+        (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK t,G',tn'))
+Proof
+  MATCH_ACCEPT_TAC intcall_args_linked_capture_materialization_pre
 QED
 
 Theorem args_failed_lock_source[local]:
@@ -9984,39 +10037,60 @@ Proof
   simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem intcall_args_failed_lock_invoke_outcome[local]:
+  (contract_inv mods exps ctx cenv cx /\
+   module_body_inv mods caller_src caller_tops cenv cx) /\
+  ctx_inst_ids_distinct ctx /\
+  ALOOKUP mods src = SOME tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  ((src = NONE /\ mods = [(NONE,tops)]) \/
+    MEM (src,name) (linked_live_functions mods exps)) /\
+  (!H. dead_lo_ok_mods H (DF H) lo cenv cx) /\
+  (!H. valid_horizon cx st0 H ed.storage_trace ==>
+    intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sm
+      vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) ed.scopes penv rtv
+      (ed with scopes := [penv]) u G tn) /\
+  (?H. valid_horizon cx st0 H ed.storage_trace) /\
+  lock_if_nr cx nr (is_view_mut mut) ed = (INR err,failed) /\
+  (!tail. source (ed with gas_obs := tail) = (INR err,failed with gas_obs := tail)) /\
+  (!H res ee gt r.
+       expr_exit res r /\ halt_exit H cx ee res r /\
+       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
+       R H res ee gt r) ==>
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    mods cx st0 source (ed,u,G,tn) Q R
 Proof
-  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?H. valid_horizon cx st0 H ed.storage_trace`
     (qx_choose_then `H0` assume_tac) >>
   qpat_assum `!H. valid_horizon cx st0 H ed.storage_trace ==> _`
     (drule_then assume_tac) >>
-  drule_all intcall_args_selected_invoke >>
-  disch_then (qx_choose_then `bb` (qx_choose_then `inst`
-    (qx_choose_then `ops` (qx_choose_then `argv` (qx_choose_then `callee`
-    (qx_choose_then `setup` (qx_choose_then `entered` strip_assume_tac))))))) >>
-  drule_all intcall_args_selected_head >> strip_tac >>
-  drule_all bodyFullShadowInternalRunTheory.body_inv_selected_internal_code >>
-  disch_then (qx_choose_then `label` (qx_choose_then `ce` (qx_choose_then `params`
-    (qx_choose_then `has_rb` (qx_choose_then `nr'` (qx_choose_then `key`
-    (qx_choose_then `trans` (qx_choose_then `view` (qx_choose_then `ctor`
-    (qx_choose_then `ilen` (qx_choose_then `rt` (qx_choose_then `before`
-    (qx_choose_then `old` (qx_choose_then `entry`
-    (qx_choose_then `final` strip_assume_tac))))))))))))))) >>
-  qpat_x_assum `set_internal_package_target _ (package_internal_fn _ _ _ _ _ (subst_consts_fn _ _)) = _`
-    (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def]) >>
+  drule_then strip_assume_tac bodyIntCallFailedLockEntryTheory.intcall_linked_entry_cursor >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_constructor >>
+  `vis <> External` by fs[] >>
+  `label = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+       (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy` by fs[] >>
+  drule_all bodyIntCallLinkedPackageTheory.linked_selected_internal_code >> strip_tac >>
+  `(HD callee.fn_blocks).bb_label = label` by
+    (drule_all_then ACCEPT_TAC intcall_args_packaged_head) >>
   `nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot` by
-    (strip_tac >> drule_all bodySimTheory.body_inv_nonreentrant_slot >> simp[]) >>
+    (qhdtm_assum `contract_inv`
+       (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+     qpat_assum `!src tops vis mut nr rr name args dflts ret ss.
+                   _ ==> _ /\ (nr ==> cx.nonreentrant_slot = SOME _) /\ _`
+       (qspecl_then [`src`,`tops`,`vis`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
+     impl_tac >- (simp[] >> qpat_assum `_ \/ MEM (src,name) _` mp_tac >> metis_tac[]) >>
+     simp[]) >>
   drule_all args_failed_lock_source >> strip_tac >>
-  `nr' = nr /\ key = global_nonreentrant_slot /\ trans /\ view = (mut = View)` by
-    ((qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-     simp[compileVyperTheory.set_internal_package_target_def,
-          compileVyperTheory.package_internal_fn_def, pairTheory.UNCURRY] >> (gvs[compileVyperTheory.set_internal_package_target_def, compileVyperTheory.package_internal_fn_def, pairTheory.UNCURRY]))) >>
-  qpat_x_assum `nr' = nr` SUBST_ALL_TAC >>
+  `nr' /\ key = global_nonreentrant_slot /\ trans /\ view = (mut = View)` by
+    (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
+     simp[NoAsms, subst_consts_fn_mods_def, package_internal_fn_unit_def,
+          compileVyperTheory.set_internal_package_target_def] >>
+     strip_tac >> fs[]) >>
+  qpat_x_assum `nr'` (SUBST_ALL_TAC o EQT_INTRO) >>
   qpat_x_assum `key = global_nonreentrant_slot` SUBST_ALL_TAC >>
   qpat_x_assum `view = (mut = View)` SUBST_ALL_TAC >>
-  qpat_x_assum `nr` (SUBST_ALL_TAC o EQT_INTRO) >>
   qpat_x_assum `trans` (SUBST_ALL_TAC o EQT_INTRO) >>
   drule_then strip_assume_tac intcall_args_lock_cuts >>
   drule_then strip_assume_tac intcall_args_entry_cuts >>
@@ -10032,83 +10106,76 @@ Proof
      >- simp[cs_extends_refl] >>
      drule_then ACCEPT_TAC loweringHaltTheory.compile_alloc_buffer_extends) >>
   `cs_extends fix_end mat_end` by
-    (mp_tac (Q.SPECL [`caps`,`ce1`,`fix_end`]
-       externalEntryShapeTheory.materialize_internal_params_labels) >> simp[]) >>
+    (qspec_then `caps` (qspecl_then [`ce1`,`fix_end`] mp_tac)
+       externalEntryShapeTheory.materialize_internal_params_labels >> simp[]) >>
   `cs_extends cap_end fix_end` by
     (qpat_assum `fix_end = cap_end \/ _` strip_assume_tac >- simp[cs_extends_refl] >>
      qmatch_asmsub_rename_tac `compile_fixed_region_with_id n cap_end` >>
-     mp_tac (Q.SPECL [`n`,`cap_end`] externalEntryShapeTheory.compile_fixed_region_with_id_labels) >>
+     qspecl_then [`n`,`cap_end`] mp_tac externalEntryShapeTheory.compile_fixed_region_with_id_labels >>
      simp[]) >>
   `cs_extends entry cap_end` by
     (drule_then strip_assume_tac intcall_args_capture_cut >> irule cs_extends_same_block >> simp[]) >>
   `cs_extends lock_start final /\ cs_extends mat_end final /\
    cs_extends fix_end final /\ cs_extends cap_end final /\ cs_extends entry fix_end` by
-    metis_tac[cs_extends_trans] >>
-  `cx.in_deploy = cenv.ce_is_ctor` by
-    (drule_then ACCEPT_TAC intcall_args_body_inv_constructor) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-    (qhdtm_assum `intcall_entry_full_mods`
-       (ACCEPT_TAC o MATCH_MP
-         bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o cj 7 o
-         PURE_REWRITE_RULE [intcall_entry_full_mods_def])) >>
-  `fmp_room ctx callee setup` by
-    (drule_all bodyFullIntCallByteFrameTheory.intcall_entry_full_fmp_room >>
-     simp[]) >>
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`cs_extends lock_start lock_end`, `cs_extends lock_end final`,
+        `cs_extends mat_end lock_start`, `cs_extends fix_end mat_end`,
+        `cs_extends cap_end fix_end`, `cs_extends entry cap_end`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[cs_extends_trans]) >>
+  drule_then strip_assume_tac bodyIntCallFailedLockEntryTheory.intcall_linked_entry_resources >>
+  drule_all bodyFullIntCallByteFrameTheory.intcall_entry_full_fmp_room_mods >> strip_tac >>
   `fn_has_code fix_end final callee` by metis_tac[fn_has_code_split] >>
   `fn_has_code fix_end mat_end callee /\ fn_has_code mat_end final callee` by
     metis_tac[fn_has_code_split] >>
   `fn_has_code lock_start final callee` by metis_tac[fn_has_code_split] >>
-  qpat_assum `label = internal_fn_label _ _ _ _`
-    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM th])) >>
   `set_internal_package_target cenv.ce_target
-      (package_internal_fn tops T (K global_nonreentrant_slot) cx.in_deploy
-        (if cx.in_deploy then imm_len tops else 0)
-        (mut,T,rr,name,args,dflts,ret,ss)) =
-    (label,ce,params,has_rb,T,global_nonreentrant_slot,T,mut = View,ctor,ilen,ss,rt)` by
+     (package_internal_fn_unit mods T (K global_nonreentrant_slot) cx.in_deploy
+       (if cx.in_deploy then imm_len_mods mods else 0)
+       (src,(mut,nr,rr,name,args,dflts,ret,ss))) =
+     (label,ce,params,has_rb,T,global_nonreentrant_slot,T,mut = View,ctor,ilen,ss,rt)` by
     (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[compileVyperTheory.package_internal_fn_def,
-          compileVyperTheory.set_internal_package_target_def,
-          entryDispatchPropsTheory.build_compile_env_subst_consts_stmts] >>
-     Cases_on `cx.in_deploy` >> simp[]) >>
-  drule_all intcall_args_capture_materialization_pre >>
+     simp_tac bool_ss [subst_consts_fn_mods_def, package_internal_fn_unit_def,
+       compileVyperTheory.set_internal_package_target_def, LET_THM, combinTheory.K_THM,
+       entryDispatchPropsTheory.build_compile_env_unit_subst_consts_stmts] >>
+     simp_tac (srw_ss()) [pairTheory.PAIR_EQ]) >>
+  `cx.in_deploy = cenv.ce_is_ctor` by
+    (drule_then (ACCEPT_TAC o SYM) bodyInvMetadataPropsTheory.contract_inv_constructor) >>
+  drule_all intcall_args_linked_capture_materialization_pre >>
   disch_then (qx_choose_then `fixed` (qx_choose_then `Gf`
     (qx_choose_then `tnf` (qx_choose_then `mr` strip_assume_tac)))) >>
   drule_then strip_assume_tac args_materialize_current_bb >>
   `?code. mat_end.cs_current_insts = fix_end.cs_current_insts ++ code` by
-    (qpat_x_assum `cs_extends fix_end mat_end` mp_tac >>
-     rewrite_tac[cs_extends_def] >>
-     disch_then (qx_choose_then `new` assume_tac) >>
-     Cases_on `new`
-     >- gvs[rich_listTheory.IS_PREFIX_APPEND] >>
-     `LENGTH mat_end.cs_blocks = LENGTH ((h::t) ++ fix_end.cs_blocks)` by
-       (gvs[] >> metis_tac[]) >>
-     fs[]) >>
+    (qpat_assum `cs_extends fix_end mat_end` mp_tac >>
+     qpat_assum `mat_end.cs_blocks = fix_end.cs_blocks` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[cs_extends_def, rich_listTheory.IS_PREFIX_APPEND] >>
+     disch_then (rewrite_tac o single) >>
+     disch_then (qx_choose_then `new` strip_assume_tac) >>
+     Cases_on `new` >> fs[]) >>
   drule_all stmtReasonLitFragMemoryTheory.fn_has_code_code >> strip_tac >>
   `!i. MEM i (DROP (LENGTH fix_end.cs_current_insts) mat_end.cs_current_insts) ==>
        MEM i (fn_insts callee)` by
     simp[rich_listTheory.DROP_LENGTH_APPEND] >>
   `fn_inst_ids_distinct callee` by
-    (drule_then assume_tac venomInstTheory.lookup_function_MEM >>
+    (qpat_assum `lookup_function label ctx.ctx_functions = SOME callee`
+       (assume_tac o MATCH_MP venomInstTheory.lookup_function_MEM) >>
      drule_all allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn >>
-     simp[venomWfTheory.fn_inst_ids_distinct_def, venomInstTheory.fn_insts_def,
+     simp[NoAsms, venomWfTheory.fn_inst_ids_distinct_def, venomInstTheory.fn_insts_def,
           venomInstIdsPropsTheory.fn_insts_blocks_map_id]) >>
   `!nm entry. FLOOKUP penv nm = SOME entry ==> value_has_type entry.type entry.value` by
-    (`scope_well_typed penv` by
-       (qhdtm_assum `intcall_entry_full_mods` (strip_assume_tac o REWRITE_RULE [intcall_entry_full_mods_def]) >>
-        drule_then ACCEPT_TAC
-          vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success) >>
-     pop_assum (mp_tac o REWRITE_RULE [vyperTypeInvariantsTheory.scope_well_typed_def]) >>
-     metis_tac[]) >>
+    (qhdtm_assum `scope_well_typed` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[vyperTypeInvariantsTheory.scope_well_typed_def] >> metis_tac[]) >>
   qpat_assum `cx.in_deploy = cenv.ce_is_ctor` (fn th =>
-    qpat_assum `set_internal_package_target _ _ = _`
-      (assume_tac o REWRITE_RULE [th])) >>
-  drule_all intcall_args_selected_package_entry >> strip_tac >>
+    qpat_assum `set_internal_package_target _ _ = (_,_,_,_,_,_,_,_,_,_,ss,_)`
+      (assume_tac o ONCE_REWRITE_RULE [th])) >>
+  drule_all bodyIntCallFailedLockEntryTheory.intcall_linked_package_entry >> strip_tac >>
   drule_then strip_assume_tac intcall_args_capture_cut >>
   drule_then strip_assume_tac intCallCalleeTheory.compile_internal_entry_prefix_shape >>
   `internal_args_rel ce params penv (if has_rb then 1 else 0) argv
       u.vs_alloca_next u.vs_memory` by
-    (first_x_assum irule >> simp[mem_agree_outside_def]) >>
+    (qpat_assum `!mem. _ ==> internal_args_rel _ _ _ _ _ _ mem` irule >>
+     simp[mem_agree_outside_def]) >>
   `ALL_DISTINCT (MAP FST caps)` by
     (qpat_assum `internal_args_rel _ _ _ _ _ _ _`
        (assume_tac o cj 1 o REWRITE_RULE [intCallCalleeTheory.internal_args_rel_def]) >>
@@ -10135,7 +10202,7 @@ Proof
      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      qpat_assum `!i off sz. _ ==> ?b bsz. _`
        (qspecl_then [`i`, `off`, `sz`] mp_tac) >>
-     impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
+     (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
      `p' = p` by
        (ntac 2 (qpat_x_assum `SND (SND (EL i caps)) = Var _` mp_tac) >>
         simp[NoAsms]) >> pop_assum SUBST_ALL_TAC >>
@@ -10155,91 +10222,51 @@ Proof
      qpat_x_assum `(if SND (EL i params) then _ else _)` mp_tac >>
      qpat_assum `EL i params = _` (fn th => PURE_REWRITE_TAC [th, pairTheory.SND]) >>
      qpat_assum `~FST (SND (EL i caps))` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
-     strip_tac >> metis_tac[pairTheory.FST, optionTheory.SOME_11]) >>
+     strip_tac >>
+     qpat_assum `memory_value_rel _ _ _ _` mp_tac >>
+     qpat_assum `FLOOKUP penv (FST (EL i params)) = SOME _` mp_tac >>
+     qpat_assum `EL i params = _` (fn th => PURE_REWRITE_TAC [th, pairTheory.FST]) >>
+     map_every (fn q => qpat_assum q mp_tac)
+       [`FLOOKUP penv (FST (EL i caps)) = SOME e`,
+        `lookup_var p fixed = SOME w`, `lookup_var p fixed = SOME (EL _ argv)`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
   `lo <= u.vs_alloca_next` by
     (qhdtm_assum `ghost_inv_at` (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
      first_assum ACCEPT_TAC) >>
-  `!nm p sz. FLOOKUP ce1.ce_vars nm <> SOME (PtrVar p sz)` by
-    (qpat_assum `ce1.ce_vars = ce.ce_vars` SUBST1_TAC >>
-     qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-     simp[NoAsms, compileVyperTheory.package_internal_fn_def,
-          compileVyperTheory.set_internal_package_target_def,
-          compileVyperTheory.update_cenv_nonreentrant_def, pairTheory.UNCURRY] >>
-     disch_then (strip_assume_tac o GSYM) >>
-     simp[compileVyperTheory.build_compile_env_vars]) >>
-  `ce.ce_imm_alloca = NONE /\
-   (!rb. ce.ce_return_buf = SOME rb ==> ?off. rb = MemLoc off 32)` by
-    (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-     simp[NoAsms, compileVyperTheory.package_internal_fn_def,
-          compileVyperTheory.set_internal_package_target_def,
-          compileVyperTheory.update_cenv_nonreentrant_def, pairTheory.UNCURRY] >>
-     disch_then (strip_assume_tac o GSYM) >>
-     simp[compileVyperTheory.build_compile_env_def,
-          compileVyperTheory.allocate_internal_special_vars_def,
-          pairTheory.UNCURRY] >>
-     rpt (pairarg_tac >> simp[]) >> rpt (IF_CASES_TAC >> simp[])) >>
-  `ce1.ce_imm_alloca = NONE /\
-   ((~has_rb \/ ce.ce_return_buf = NONE) ==>
-    ce1.ce_return_buf = ce.ce_return_buf)` by
-    (qpat_assum `compile_internal_entry_prefix _ _ _ _ = _` mp_tac >>
-     Cases_on `has_rb` >>
-     simp[NoAsms, intCallCalleeTheory.compile_internal_entry_prefix_def,
-          comp_bind_def, comp_return_def, emitHelperTheory.emit_op_def,
-          compileEnvTheory.comp_ignore_bind_def, compileEnvTheory.fresh_id_def,
-          compileEnvTheory.fresh_var_def, compileEnvTheory.emit_def] >>
-     pairarg_tac >> simp[] >>
-     disch_then (strip_assume_tac o GSYM) >> simp[]) >>
+  drule_all bodyIntCallFailedLockEntryTheory.intcall_linked_capture_layout >> strip_tac >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  `ce1.ce_module_vars = cenv.ce_module_vars` by
+    (qhdtm_assum `contract_inv`
+       (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+     qhdtm_assum `cenv_module_pins_mods`
+       (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.cenv_module_pins_mods_def]) >>
+     qpat_assum `ce1.ce_module_vars = _` SUBST1_TAC >>
+     qpat_assum `cenv.ce_module_vars = _` SUBST1_TAC >> REFL_TAC) >>
   `!y sz. ce1.ce_return_buf = SOME (PtrVar (Var y) sz) ==>
           not_fresh_at fix_end y` by
-    (rpt gen_tac >> disch_tac >>
-     Cases_on `has_rb` >-
-      (Cases_on `ce.ce_return_buf` >- fs[] >>
-       rename1 `ce.ce_return_buf = SOME rb0` >>
-       qpat_assum `!rb. SOME rb0 = SOME rb ==> _`
-         (qspec_then `rb0` (strip_assume_tac o SRULE [])) >>
-       `y = STRING #"%" (toString entry.cs_next_var)` by fs[] >>
-       `x = STRING #"%" (toString (entry.cs_next_var + 1 + LENGTH params))` by fs[] >>
-       qpat_assum `not_fresh_at fix_end x` mp_tac >>
-       qpat_assum `x = STRING #"%" _` SUBST1_TAC >>
-       qpat_assum `y = STRING #"%" _` SUBST1_TAC >>
-       simp[NoAsms, loweringStateRelDefsTheory.not_fresh_at_def,
-            ASCIInumbersTheory.toString_inj] >> decide_tac) >>
-     qpat_assum `(~F \/ ce.ce_return_buf = NONE) ==> _`
-       (assume_tac o SRULE []) >>
-     `ce.ce_return_buf = SOME (PtrVar (Var y) sz)` by fs[] >>
-     qpat_x_assum `!rb. ce.ce_return_buf = SOME rb ==> _`
-       (qspec_then `PtrVar (Var y) sz` mp_tac) >> simp[]) >>
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`rpc = Var x`, `rpc = Var (STRING _ _)`, `not_fresh_at fix_end x`,
+        `!rb. ce.ce_return_buf = SOME rb ==> _`,
+        `has_rb ==> !off sz. _`, `(~has_rb \/ ce.ce_return_buf = NONE) ==> _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+     Cases_on `has_rb` >> Cases_on `ce.ce_return_buf` >> simp[] >>
+     rpt strip_tac >> gvs[] >>
+     qpat_assum `not_fresh_at fix_end _` mp_tac >>
+     simp[NoAsms, loweringStateRelDefsTheory.not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+     decide_tac) >>
   `!H. valid_horizon cx st0 H ed.storage_trace ==>
        ghost_inv_at (DF H) lo NONE ce1 cx (ed with scopes := [penv])
          Gf tnf fixed` by
-    (gen_tac >> disch_tac >>
+    (qx_gen_tac `H` >> disch_tac >>
      qpat_assum `!H. valid_horizon cx st0 H ed.storage_trace ==> _`
-       (qspec_then `H` mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >>
-     disch_then (strip_assume_tac o REWRITE_RULE [intcall_entry_full_mods_def]) >>
-     qpat_assum `ghost_inv_at (DF H) _ _ _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
-     rewrite_tac[ghost_inv_at_def, return_buf_ptr_def] >>
-     rpt conj_tac
-     >- (rpt gen_tac >> disch_then (mp_tac o cj 2) >>
-         qpat_assum `!nm p sz. FLOOKUP ce1.ce_vars nm <> _`
-           (qspecl_then [`name'`, `Var p`, `sz`] mp_tac) >> simp[NoAsms])
-     >- (qpat_assum `ce1.ce_return_pc = SOME _` SUBST1_TAC >>
-         qpat_assum `rpc = Var x` SUBST1_TAC >>
-         qpat_assum `op_taint tnf rpc = _` mp_tac >>
-         qpat_assum `rpc = Var x` SUBST1_TAC >> simp[NoAsms])
-     >- (qpat_assum `stor_taint_ok_at (DF H) tn u` mp_tac >>
-         qpat_assum `tnf.t_stor = tn.t_stor` (fn th => rewrite_tac[stor_taint_ok_at_def, th]) >>
-         map_every (fn q => qpat_assum q SUBST1_TAC)
-           [`tnf.t_trans = _`, `tnf.t_imm = _`, `fixed.vs_accounts = _`,
-            `fixed.vs_call_ctx = _`, `fixed.vs_transient = _`, `fixed.vs_immutables = _`] >>
-         simp[NoAsms])
-     >- (map_every (fn q => qpat_assum q SUBST1_TAC)
-           [`tnf.t_mem = _`, `fixed.vs_memory = _`] >> first_assum ACCEPT_TAC)
-     >- (qpat_assum `ce1.ce_imm_alloca = NONE` SUBST1_TAC >> simp[NoAsms])
-     >- (rewrite_tac[ptrDisciplineTheory.allocas_from_def] >>
-         qpat_assum `fixed.vs_allocas = FEMPTY` SUBST1_TAC >> simp[NoAsms]) >>
-     qpat_assum `fixed.vs_alloca_next = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+       (drule_then (strip_assume_tac o SRULE [] o
+         MATCH_MP bodyIntCallFailedLockEntryTheory.intcall_linked_entry_resources)) >>
+     irule bodyIntCallFailedLockEntryTheory.intcall_linked_capture_ghost >>
+     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `rpc` >> conj_tac >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`G`, `cenv`, `d`, `ed`, `tn`, `u`] >>
+     `ce1.ce_modules = cenv.ce_modules` by simp[] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `Ds = IMAGE DF { H | valid_horizon cx st0 H ed.storage_trace }` >>
   `!D. D IN Ds ==> ghost_inv_at D lo NONE ce1 cx (ed with scopes := [penv])
        Gf tnf fixed` by
@@ -10258,11 +10285,14 @@ Proof
        (qpat_assum `entered = setup` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
      qpat_assum `fixed = entered with <|vs_vars := _; vs_inst_idx := _|>` SUBST1_TAC >>
      qpat_assum `entered = setup` SUBST1_TAC >>
-     qpat_x_assum `fmp_room ctx callee setup` mp_tac >>
+     qpat_assum `fmp_room ctx callee setup` mp_tac >>
+     qpat_assum `setup.vs_allocas = FEMPTY` mp_tac >>
+     qpat_assum `ctx_has_dalloca ctx` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
      simp[exprLoweringPropsTheory.fmp_room_def,
           exprLoweringPropsTheory.pending_alloca_size_def,
           ptrDisciplineTheory.allocas_below_fmp_def] >>
-     decide_tac) >>
+     rpt strip_tac >> gvs[] >> decide_tac) >>
   `?s Gs ts.
       ~s.vs_halted /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -10276,25 +10306,28 @@ Proof
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`caps`, `ce1`, `ce2`, `cx`, `NONE`, `penv`,
        `ed with scopes := [penv]`, `u.vs_alloca_next`, `final`, `mr`, `fix_end`, `mat_end`] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
-     >- (rpt gen_tac >> disch_tac >>
-         (metis_tac[]))
-     >- (qpat_assum `ce1.ce_return_pc = SOME _` SUBST1_TAC >>
-         qpat_assum `rpc = Var x` SUBST1_TAC >>
-         qpat_assum `not_fresh_at fix_end x` mp_tac >> simp[NoAsms])
-     >- (qpat_assum `ce1.ce_imm_alloca = NONE` SUBST1_TAC >> simp[NoAsms])
-     >- (`!ps. internal_stack_size ce1 ps = internal_stack_size ce ps` by
-           (Induct >- simp[NoAsms, intCallCalleeTheory.internal_stack_size_def] >>
-            Cases >> first_x_assum (fn ih =>
-              qpat_assum `ce1.ce_vars = ce.ce_vars` (fn eq =>
-                simp[NoAsms, intCallCalleeTheory.internal_stack_size_def, eq, ih]))) >>
-         map_every (fn q => qpat_assum q SUBST1_TAC)
-           [`fixed.vs_alloca_next = _`, `MAP _ caps = params`] >>
-         qpat_assum `!ps. internal_stack_size ce1 ps = _` (qspec_then `params` SUBST1_TAC) >>
-         first_assum ACCEPT_TAC)
-     >- simp[NoAsms]
-     >- (qpat_assum `fixed = entered with <|vs_vars := _; vs_inst_idx := _|>`
-           (fn th => CONV_TAC (ONCE_REWRITE_CONV [th])) >> simp[NoAsms])) >>
+     `!nm p sz. FLOOKUP ce1.ce_vars nm = SOME (PtrVar (Var p) sz) ==>
+        not_fresh_at fix_end p` by
+       (qpat_assum `!nm p sz. FLOOKUP ce1.ce_vars nm <> _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+     `!y sz. ce1.ce_return_pc = SOME (PtrVar (Var y) sz) ==> not_fresh_at fix_end y` by
+       (qpat_assum `ce1.ce_return_pc = SOME _` SUBST1_TAC >>
+        qpat_assum `rpc = Var x` SUBST1_TAC >>
+        qpat_assum `not_fresh_at fix_end x` mp_tac >> simp[NoAsms]) >>
+     `!x. ce1.ce_imm_alloca = SOME (Var x) ==> not_fresh_at fix_end x` by
+       (qpat_assum `ce1.ce_imm_alloca = NONE` SUBST1_TAC >> simp[NoAsms]) >>
+     `fixed.vs_alloca_next + internal_stack_size ce1 (MAP (\c. (FST c,FST (SND c))) caps) <
+       dimword (:256)` by
+       (map_every (fn q => qpat_assum q SUBST1_TAC)
+          [`fixed.vs_alloca_next = _`, `MAP _ caps = params`] >>
+        drule intCallCalleeTheory.internal_stack_size_vars >>
+        disch_then (qspec_then `params` SUBST1_TAC) >>
+        first_assum ACCEPT_TAC) >>
+     `(ed with scopes := [penv]).scopes = [penv]` by simp[NoAsms] >>
+     `fixed.vs_inst_idx = LENGTH fix_end.cs_current_insts` by
+       (qpat_assum `fixed = entered with <|vs_vars := _; vs_inst_idx := _|>`
+          (fn th => CONV_TAC (ONCE_REWRITE_CONV [th])) >> simp[NoAsms]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all args_lock_code_cut >>
   disch_then (qx_choose_then `lock_bb` strip_assume_tac) >>
   `!H. valid_horizon cx st0 H failed.storage_trace ==>
@@ -10309,18 +10342,12 @@ Proof
     (tload (n2w global_nonreentrant_slot) s = 1w \/
       (mut <> View /\ s.vs_call_ctx.cc_static))` by
     (qx_gen_tac `H` >> disch_tac >>
-     `valid_horizon cx st0 H ed.storage_trace` by
-       (qpat_assum `!H. valid_horizon cx st0 H failed.storage_trace ==> _`
-          (qspec_then `H` irule) >> first_assum ACCEPT_TAC) >>
-     `state_rel H func cenv cx ed u` by
-       (irule stateRelProjTheory.stmt_state_rel_state_rel >>
-        qexists_tac `ctx` >>
-        qpat_assum `!H. valid_horizon cx st0 H ed.storage_trace ==>
-           intcall_entry_full_mods _ H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-          (qspec_then `H` mp_tac) >>
-        (impl_tac >- first_assum ACCEPT_TAC) >>
-        disch_then (mp_tac o cj 7 o PURE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
-        simp[NoAsms]) >>
+     qpat_assum `!H. valid_horizon cx st0 H failed.storage_trace ==> valid_horizon _ _ H _`
+       (drule_then assume_tac) >>
+     qpat_assum `!H. valid_horizon cx st0 H ed.storage_trace ==> intcall_entry_full_mods _ H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (drule_then (strip_assume_tac o SRULE [] o
+         MATCH_MP bodyIntCallFailedLockEntryTheory.intcall_linked_entry_resources)) >>
+     drule_then assume_tac stateRelProjTheory.stmt_state_rel_state_rel >>
      `global_nonreentrant_slot < dimword (:256)` by
        simp[NoAsms, contextTheory.global_nonreentrant_slot_def] >>
      drule_all args_failed_lock_agrees >> strip_tac >>
@@ -10339,9 +10366,9 @@ Proof
      conj_tac
      >- (qpat_assum `!D. D IN Ds ==> stor_taint_ok_at D ts s`
            (drule_then assume_tac) >>
-         qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx`
+         qpat_assum `!H. dead_lo_ok_mods H (DF H) lo cenv cx`
            (qspec_then `H` assume_tac) >>
-         drule_all_then ACCEPT_TAC args_lock_taint_cut) >>
+         drule_all_then ACCEPT_TAC bodyIntCallFailedLockEntryTheory.intcall_dead_lo_mods_lock_clean) >>
      `tload (n2w global_nonreentrant_slot) s = tload (n2w global_nonreentrant_slot) u /\
       s.vs_call_ctx = u.vs_call_ctx` by
        (rewrite_tac[venomStateTheory.tload_def, venomStateTheory.contract_transient_def] >>
@@ -10361,62 +10388,34 @@ Proof
   qpat_x_assum `r = Abort _ _` SUBST_ALL_TAC >>
   `?msg. err = Error (RuntimeError msg)` by
     (qpat_assum `if lookup_storage _ _ = 1w then _ else _` mp_tac >>
-     IF_CASES_TAC >> simp[NoAsms] >> metis_tac[]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> IF_CASES_TAC >> simp[] >> metis_tac[]) >>
   qpat_x_assum `err = Error (RuntimeError msg)` SUBST_ALL_TAC >>
-  `allocas_from lo u` by
-    (qpat_assum `ghost_inv_at _ lo d cenv cx _ G tn u`
-       (ACCEPT_TAC o cj 7 o PURE_REWRITE_RULE [bodyPtrDefsTheory.ghost_inv_at_def])) >>
-  `!H. valid_horizon cx st0 H failed.storage_trace ==>
-       ptr_inst_ok (DF H) lo 0 ctx func G tn inst u` by
-    (rpt gen_tac >> disch_tac >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`EVERY _ ops`, `decode_invoke inst = _`, `inst.inst_opcode = INVOKE`,
-        `allocas_from lo u`, `ctx_has_dalloca ctx ==> allocas_below_fmp u`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
-     simp[ptrSafeRunTheory.ptr_inst_ok_def, ptrDisciplineTheory.access_ok_def,
-          contextCodegenRelTheory.source_memory_read_ranges_def,
-          codegenRelTheory.source_memory_write_ranges_def] >>
-     qpat_x_assum `decode_invoke inst = _` mp_tac >>
-     simp[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()] >>
-     strip_tac >>
-     gvs[ptrDisciplineTheory.taint_ok_def, listTheory.EVERY_MEM,
-         ptrDisciplineTheory.op_taint_def,
-         contextCodegenRelTheory.source_memory_read_ranges_def] >>
-     gen_tac >> Cases_on `op = Label label` >> simp[] >>
-     Cases_on `MEM op ops` >> simp[]) >>
-  irule args_failed_lock_caller_outcome >>
+  irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`G`, `failed`, `Abort a t`, `INR (Error (RuntimeError msg))`, `tn`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`Gc`, `a`, `bb`, `callee`, `entered`, `failed`,
-                `inst`, `label`, `msg`, `ops`, `t`, `tc`] >>
-  simp[]
-QED
-*)
-Theorem intcall_args_failed_lock_invoke_outcome[local]:
-  (contract_inv mods exps ctx cenv cx /\
-   module_body_inv mods caller_src caller_tops cenv cx) /\
-  ctx_inst_ids_distinct ctx /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  ((src = NONE /\ mods = [(NONE,tops)]) \/
-    MEM (src,name) (linked_live_functions mods exps)) /\
-  (!H. dead_lo_ok_mods H (DF H) lo cenv cx) /\
-  (!H. valid_horizon cx st0 H ed.storage_trace ==>
-    intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sm
-      vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) ed.scopes penv rtv
-      (ed with scopes := [penv]) u G tn) /\
-  (?H. valid_horizon cx st0 H ed.storage_trace) /\
-  lock_if_nr cx nr (is_view_mut mut) ed = (INR err,failed) /\
-  (!tail. source (ed with gas_obs := tail) = (INR err,failed with gas_obs := tail)) /\
-  (!H res ee gt r.
-       expr_exit res r /\ halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
-       R H res ee gt r) ==>
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    mods cx st0 source (ed,u,G,tn) Q R
-Proof
-  cheat
+  simp[NoAsms, exit_result_def] >>
+  qx_gen_tac `H` >> disch_tac >>
+  qpat_assum `!H. valid_horizon cx st0 H failed.storage_trace ==> valid_horizon _ _ H _`
+    (drule_then assume_tac) >>
+  qpat_assum `!H. valid_horizon cx st0 H ed.storage_trace ==> intcall_entry_full_mods _ H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (drule_then assume_tac) >>
+  `ptr_inst_ok (DF H) lo 0 ctx func G tn inst u` by
+    (drule_all_then ACCEPT_TAC bodyFullIntCallReturnSourceTheory.intcall_entry_invoke_ptr) >>
+  conj_tac
+  >- (qpat_assum `!H. valid_horizon cx st0 H failed.storage_trace ==>
+         gas_origin_ptr_path _ _ [] (Abort a t,Gc,tc)` (drule_then assume_tac) >>
+      irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
+      simp[NoAsms, exit_result_def] >>
+      irule fragGasOriginPtrInvokeTheory.gas_origin_ptr_invoke_exit >>
+      simp[NoAsms, exit_result_def] >>
+      qexistsl_tac [`Gc`, `bb`, `callee`, `entered`, `inst`, `label`, `ops`, `tc`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `~oversized_create_abort ctx (Abort a t)` (fn th =>
+        simp[NoAsms, createSizeExitTheory.create_size_exit_ok_def, th])) >>
+  qpat_assum `!H res ee gt r. _ ==> R H res ee gt r` irule >>
+  simp[NoAsms, exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]
 QED
 
 Theorem args_invoke_reach[local]:
@@ -11412,89 +11411,6 @@ Proof
   rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `!src H tr. valid_horizon cxd src H tr = valid_horizon cx src H tr` by
-    simp[vyperStorageFootprintTheory.valid_horizon_def,
-         vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk,
-         vyperFiniteStoragePreservationTheory.storage_observations_ok_stk] >>
-  `!src tr. storage_trace_domain cxd src tr = storage_trace_domain cx src tr` by
-    simp[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  `!src regs. storage_well_formed_on cxd src regs = storage_well_formed_on cx src regs` by
-    simp[vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk] >>
-  `cx_tops cxd = cx_tops cx` by
-    simp[cx_tops_def, vyperTypeEvalProofsTheory.get_module_code_stk_irrelevant] >>
-  `!D src G tn u. ghost_inv_at D lo d dc cxd src G tn u =
-                    ghost_inv_at D lo d cenv cx src G tn u` by
-    (qpat_assum `dc = _` SUBST1_TAC >>
-     qpat_assum `cx_tops cxd = cx_tops cx` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Cases_on `d` >> TRY (PairCases_on `x`) >>
-     simp[ghost_inv_at_def, return_buf_ptr_def, cenv_without_defaults_def]) >>
-  `ci_mono st2 st2a` by
-    (qpat_assum `compile_stage_intcall_args _ _ es _ _ st2 = _`
-       (fn th => qspecl_then [`compile_expr`,`cenv`,`es`,`supplied_flags`,`supplied_tys`,`st2`] mp_tac
-          exprLoweringPropsTheory.ci_mono_compile_stage_intcall_args >>
-        simp[NoAsms, th, cj 1 exprLoweringPropsTheory.compile_expr_ci_mono])) >>
-  `TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (NONE,name))) = MAP SND args` by
-    simp[nsid_to_string_def, TAKE_LENGTH_TOO_LONG] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qpat_assum `TAKE (LENGTH args) _ = MAP SND args` (SUBST1_TAC o SYM) >>
-      qpat_assum `compile_stage_intcall_args _ _ ds _ _ st2a = _` mp_tac >>
-      qpat_assum `dc = _` (fn th => simp[NoAsms, nsid_to_string_def, th]))
-  >- (qpat_assum `TAKE (LENGTH args) _ = MAP SND args` (SUBST1_TAC o SYM) >>
-      qpat_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr _) _ _ sh_st2a = _` mp_tac >>
-      qpat_assum `dc = _` (fn th => simp[NoAsms, nsid_to_string_def, th]))
-  >- (simp[exprOperandVarTheory.local_ptrs_reserved_without_defaults] >>
-      irule exprOperandVarTheory.compiler_ci_mono_reserved >> qexists_tac `st2` >> simp[])
-  >- (simp[cenv_without_defaults_def] >> rpt strip_tac >>
-      irule exprOperandVarTheory.compiler_ci_mono_not_fresh >>
-      qexists_tac `st2` >> conj_tac >- first_assum ACCEPT_TAC >> metis_tac[])
-  >- (simp[cenv_without_defaults_def] >> rpt strip_tac >>
-      irule exprOperandVarTheory.compiler_ci_mono_not_fresh >>
-      qexists_tac `st2` >> conj_tac >- first_assum ACCEPT_TAC >> metis_tac[])
-  >- (Cases_on `d` >> TRY (PairCases_on `x`) >>
-      fs[return_buf_frame_def, cenv_without_defaults_def])
-  >- (`valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
-        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> _`
-        (drule_then strip_assume_tac) >>
-      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)
-  >- (`!i. active_inst func i t ==> frag_reachable ctx func entry func i t` by
-        (drule bodyFullIfExpReachTheory.gas_path_reach >>
-         disch_then (qspecl_then [`func`,`entry`,`t`] mp_tac) >>
-         simp[contextRawReachableTheory.frag_reachable_start]) >>
-      rpt strip_tac >>
-      qpat_assum `!fn i u. frag_reachable ctx func entry fn i u ==> _`
-        (MATCH_MP_TAC o Q.SPECL [`fn`,`inst`,`u`]) >>
-      qpat_assum `frag_reachable ctx func t fn inst u`
-        (mp_tac o MATCH_MP contextRawReachableTheory.frag_reachable_trans) >>
-      disch_then (qspecl_then [`func`,`entry`] mp_tac) >> simp[])
-  >- (qpat_assum `cx_tops cxd = cx_tops cx` mp_tac >>
-      qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx` mp_tac >>
-      qpat_assum `cxd = _` (fn cx_eq =>
-        qpat_assum `dc = _` (fn ce_eq => rewrite_tac[cx_eq,ce_eq])) >>
-      POP_ASSUM_LIST (K ALL_TAC) >>
-      simp[dead_lo_ok_def, sourceUnitExecutionTheory.cx_dead_def, cenv_without_defaults_def])
-  >- (qx_gen_tac `H` >> disch_tac >>
-      `valid_horizon cx st0 H ee.storage_trace` by
-        (qpat_assum `valid_horizon cxd st0 H ee.storage_trace` mp_tac >>
-         qpat_assum `!src H tr. valid_horizon cxd src H tr = _`
-           (fn th => rewrite_tac[th])) >>
-      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> _`
-        (drule_then strip_assume_tac) >>
-      conj_tac
-      >- (simp[intcall_args_stmt_state_rel_push] >>
-          irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
-          goal_assum (drule_at Any) >> simp[cenv_without_defaults_def]) >>
-      conj_tac
-      >- (simp[vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk]) >>
-      pure_asm_rewrite_tac[]) >>
-  simp[vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk]
-QED
-*)
 Theorem intcall_args_defaults_machine_setup[local]:
   cxd = cx with stk updated_by CONS (src,name) /\
   dc = cenv with ce_module := src /\
@@ -11548,7 +11464,88 @@ Theorem intcall_args_defaults_machine_setup[local]:
                   ghost_inv_at D lo d cenv cx src G tn u) /\
   cx_tops cxd = cx_tops cx
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `dc = _` SUBST_ALL_TAC >>
+  `!st H tr. valid_horizon cxd st H tr = valid_horizon cx st H tr` by
+    simp[vyperStorageFootprintTheory.valid_horizon_def,
+         vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk,
+         vyperFiniteStoragePreservationTheory.storage_observations_ok_stk] >>
+  `!D st G tn u. ghost_inv_at D lo d (cenv with ce_module := src) cxd st G tn u =
+                  ghost_inv_at D lo d cenv cx st G tn u` by
+    (Cases_on `d` >> simp[ghost_inv_at_def, return_buf_ptr_def,
+                          immSectionDeadTheory.imm_section_dead_mods_def] >>
+     PairCases_on `x` >> simp[ghost_inv_at_def, return_buf_ptr_def,
+                             immSectionDeadTheory.imm_section_dead_mods_def]) >>
+  `ci_mono st2 st2a` by
+    (qpat_assum `compile_stage_intcall_args _ _ es _ _ st2 = _`
+       (fn th => qspecl_then [`compile_expr`,`cenv`,`es`,`supplied_flags`,`supplied_tys`,`st2`] mp_tac
+          exprLoweringPropsTheory.ci_mono_compile_stage_intcall_args >>
+        simp[NoAsms, th, cj 1 exprLoweringPropsTheory.compile_expr_ci_mono])) >>
+  `TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name))) = MAP SND args` by
+    simp[TAKE_LENGTH_TOO_LONG] >>
+  pop_assum (fn th =>
+    qpat_x_assum `compile_stage_intcall_args _ _ ds _ _ st2a = _`
+      (assume_tac o REWRITE_RULE [th]) >>
+    qpat_x_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr _) _ _ sh_st2a = _`
+      (assume_tac o REWRITE_RULE [th])) >>
+  rpt conj_tac
+  >- (qpat_assum `compile_stage_intcall_args _ (cenv_without_defaults _ _) ds _ _ st2a = _`
+        (once_rewrite_tac o single o GSYM) >>
+      irule (cj 1 bodyIntCallDefaultMachineModsTheory.intcall_default_compile_repin) >>
+      simp[] >> qexists_tac `mods` >> simp[])
+  >- (qpat_assum `compile_stage_intcall_args _ (gas_shadow_env T _) (MAP gas_shadow_expr _) _ _ sh_st2a = _`
+        (once_rewrite_tac o single o GSYM) >>
+      irule (cj 2 bodyIntCallDefaultMachineModsTheory.intcall_default_compile_repin) >>
+      simp[] >> qexists_tac `mods` >> simp[])
+  >- (`local_ptrs_reserved cenv st2a` by
+        (irule exprOperandVarTheory.compiler_ci_mono_reserved >> qexists_tac `st2` >> simp[]) >>
+      qpat_assum `local_ptrs_reserved cenv st2a` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      simp[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[])
+  >- (simp[] >> rpt strip_tac >>
+      irule exprOperandVarTheory.compiler_ci_mono_not_fresh >> qexists_tac `st2` >>
+      simp[] >> first_x_assum irule >> simp[])
+  >- (simp[] >> rpt strip_tac >>
+      irule exprOperandVarTheory.compiler_ci_mono_not_fresh >> qexists_tac `st2` >>
+      simp[] >> first_x_assum irule >> simp[])
+  >- (Cases_on `d` >> fs[return_buf_frame_def] >>
+      PairCases_on `x` >> fs[return_buf_frame_def])
+  >- (`valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
+        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> _`
+        (drule_then strip_assume_tac) >>
+      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)
+  >- (`!i. active_inst func i t ==> frag_reachable ctx func entry func i t` by
+        (drule bodyFullIfExpReachTheory.gas_path_reach >>
+         disch_then (qspecl_then [`func`,`entry`,`t`] mp_tac) >>
+         simp[contextRawReachableTheory.frag_reachable_start]) >>
+      rpt strip_tac >>
+      qpat_assum `!fn i u. frag_reachable ctx func entry fn i u ==> _`
+        (MATCH_MP_TAC o Q.SPECL [`fn`,`inst`,`u`]) >>
+      qpat_assum `frag_reachable ctx func t fn inst u`
+        (mp_tac o MATCH_MP contextRawReachableTheory.frag_reachable_trans) >>
+      disch_then (qspecl_then [`func`,`entry`] mp_tac) >> simp[])
+  >- (qpat_assum `!H. dead_lo_ok_mods H (DF H) lo cenv cx` mp_tac >>
+      qpat_assum `cxd = _` (fn th =>
+        simp[NoAsms, th, dead_lo_ok_mods_def, sourceUnitExecutionTheory.cx_dead_def]))
+  >- (qx_gen_tac `H` >> strip_tac >>
+      `valid_horizon cx st0 H ee.storage_trace` by
+        (qpat_assum `valid_horizon cxd st0 H ee.storage_trace` mp_tac >>
+         qpat_assum `!st H tr. valid_horizon cxd st H tr = _`
+           (fn th => rewrite_tac[th])) >>
+      qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> _`
+        (drule_then strip_assume_tac) >>
+      conj_tac
+      >- (qpat_assum `cxd = _` SUBST1_TAC >>
+          irule bodyIntCallDefaultMachineModsTheory.intcall_default_machine_repin >> simp[]) >>
+      conj_tac
+      >- simp[vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk] >>
+      qpat_assum `!D st G tn u. ghost_inv_at D lo d _ cxd st G tn u = _`
+        (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC)
+  >- first_assum ACCEPT_TAC
+  >- simp[vyperStorageFootprintTheory.storage_trace_domain_def]
+  >- simp[vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk]
+  >- first_assum ACCEPT_TAC
+  >- simp[cx_tops_def, vyperTypeEvalProofsTheory.get_module_code_stk_irrelevant]
 QED
 
 (* The actuals replay and target midpoint are produced by the supplied stage.
@@ -11698,555 +11695,6 @@ Proof
        ignore_bind_def, bind_apply, return_def, FUN_EQ_THM]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt strip_tac >>
-  qmatch_abbrev_tac `setup` >>
-  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
-  `call_evaluation_safe cx ((NONE,name)::int_calls_exprs es)` by
-    (qpat_assum `expr_body_pre _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE
-         [expr_body_pre_split_def, expr_body_pre_mods_def,
-          vyperTypeCallGraphTheory.int_calls_expr_def]) >>
-     first_assum ACCEPT_TAC) >>
-  drule vyperTypeCallStackSoundnessTheory.call_evaluation_safe_target_not_mem >>
-  strip_tac >>
-  `LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
-  qpat_assum `cx_tops cx = tops` (fn code =>
-    qpat_assum `body_const_cells_agree [(NONE,tops)] cx tenv es0`
-      (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def, code])) >>
-  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by fs[] >>
-  `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
-  drule_all_then strip_assume_tac checked_const_substituted_defaults >>
-  qabbrev_tac `compiled_dflts = subst_consts_exprs (module_consts_env tops []) dflts` >>
-  `MAP expr_type compiled_dflts = MAP expr_type dflts` by simp[Abbr `compiled_dflts`] >>
-  `LENGTH compiled_dflts = LENGTH dflts` by
-    simp[Abbr `compiled_dflts`, loweringShapePropsTheory.subst_consts_exprs_length] >>
-  Cases_on `compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa` >>
-  rename1 `compile_expr _ _ _ sa = (vv,sm)` >>
-  `kc vv sm = (out,sb)` by
-    (qpat_x_assum `comp_bind _ _ sa = _` mp_tac >> simp[comp_bind_def]) >>
-  qpat_assum `compile_expr _ _ _ sa = (vv,sm)`
-    (assume_tac o REWRITE_RULE [exprSimSendTheory.compile_expr_call]) >>
-  Cases_on `compile_expr (gas_shadow_env T cenv) ty
-    (gas_shadow_expr (Call ann (IntCall (NONE,name)) es dflt)) shadow_sa` >>
-  rename1 `compile_expr _ _ _ shadow_sa = (shadow_vv,shadow_sm)` >>
-  qpat_assum `compile_expr _ _ _ shadow_sa = (shadow_vv,shadow_sm)`
-    (assume_tac o REWRITE_RULE
-      [gas_shadow_expr_def, exprSimSendTheory.compile_expr_call]) >>
-  drule_all_then strip_assume_tac intcall_args_omitted_defaults >>
-  qpat_assum `Abbrev (compiled_dflts = _)`
-    (fn th => qpat_x_assum `omitted_defaults _ _ _ = DROP _ _`
-      (assume_tac o PURE_REWRITE_RULE [SYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
-  namedCases_on `cenv.ce_func_info (nsid_to_string (NONE,name))`
-    ["rc rbs pvs"] >>
-  qpat_assum `compile_call _ _ _ _ _ es _ sa = _`
-    (mp_then Any mp_tac intCallStepTheory.compile_call_intcall_shape) >>
-  simp[SimpLHS] >> strip_tac >>
-  qpat_assum `compile_call _ _ _ _ _ (MAP gas_shadow_expr es) _ shadow_sa = _`
-    (mp_then Any mp_tac intCallStepTheory.compile_call_intcall_shape) >>
-  simp[SimpLHS, gasShadowCompileHelpersTheory.gas_shadow_env_omitted_defaults,
-       gasShadowCompileHelpersTheory.gas_shadow_env_without_defaults] >>
-  strip_tac >>
-  rename1 `compile_stage_intcall_args _ _ es _ _ st2 = (sup_ops,st2a)` >>
-  rename1 `compile_stage_intcall_args _ _ (MAP gas_shadow_expr es) _ _ sh_st2 =
-    (sh_sup_ops,sh_st2a)` >>
-  `gas_shadow_state st2 sh_st2` by
-    (reverse (Cases_on `0 < rc' \/ 0 < rbs`) >-
-       (`rc' = 0 /\ rbs = 0` by decide_tac >>
-        qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\ _`
-          (drule_all_then strip_assume_tac) >>
-        qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. sh_st2 = shadow_sa /\ _`
-          (drule_all_then strip_assume_tac) >>
-        qpat_assum `st2 = sa` (fn st =>
-          qpat_assum `sh_st2 = shadow_sa` (fn sh =>
-            PURE_REWRITE_TAC [st,sh] >> first_assum ACCEPT_TAC))) >>
-     `?n rb sh_rb. compile_alloc_buffer n sa = (rb,st2) /\
-        compile_alloc_buffer n shadow_sa = (sh_rb,sh_st2)` by
-       ((Cases_on `0 < rc'` THENL
-         [qpat_assum `0 < rc' ==> ?rb rs st4 u. compile_alloc_buffer _ sa = (rb,st2) /\ _`
-            (drule_then strip_assume_tac) >>
-          qpat_assum `0 < rc' ==> ?rb rs st4 u. compile_alloc_buffer _ shadow_sa = (rb,sh_st2) /\ _`
-            (drule_then strip_assume_tac) >>
-          qexists_tac `32 * rc'`,
-          `rc' = 0 /\ 0 < rbs` by decide_tac >>
-          qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb u. compile_alloc_buffer _ sa = (rb,st2) /\ _`
-            (drule_all_then strip_assume_tac) >>
-          qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb u. compile_alloc_buffer _ shadow_sa = (rb,sh_st2) /\ _`
-            (drule_all_then strip_assume_tac) >>
-          qexists_tac `rbs`]) >>
-        qpat_assum `compile_alloc_buffer _ sa = (_,st2)` (irule_at Any) >>
-        qpat_assum `compile_alloc_buffer _ shadow_sa = (_,sh_st2)` (irule_at Any)) >>
-     pop_assum strip_assume_tac >>
-     `gas_shadow_compiles (compile_alloc_buffer n) (compile_alloc_buffer n)` by
-       simp[gasShadowCompileContextTheory.gas_shadow_compiles_alloc_buffer] >>
-     drule_all (cj 2 bodyFullSharedTheory.gas_shadow_step) >> simp[]) >>
-  `!ce xs flags tys sh.
-     gas_shadow_compiles (compile_stage_intcall_args compile_expr ce xs flags tys)
-       (compile_stage_intcall_args compile_expr (gas_shadow_env T ce)
-         (if sh then MAP gas_shadow_expr xs else xs) flags tys)` by
-    (rpt gen_tac >> irule gasShadowCompileCallSupportTheory.gas_shadow_compiles_stage_intcall_args_env >>
-     simp[cj 1 gasShadowCompileTheory.gas_shadow_compile_expr_env]) >>
-  `sh_sup_ops = sup_ops /\ gas_shadow_state st2a sh_st2a` by
-    (qpat_assum `compile_stage_intcall_args _ _ es _ _ st2 = _` mp_tac >>
-     qpat_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr es) _ _ sh_st2 = _` mp_tac >>
-     qpat_assum `gas_shadow_state st2 sh_st2` mp_tac >>
-     qpat_assum `!ce xs flags tys sh. gas_shadow_compiles _ _`
-       (qspecl_then [`cenv`, `es`, `pvs`,
-         `TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (NONE,name)))`, `T`]
-          mp_tac) >>
-     SIMP_TAC std_ss [] >> metis_tac[bodyFullSharedTheory.gas_shadow_step]) >>
-  rename1 `compile_stage_intcall_args _ _ _ _ _ st2a = (def_ops,st3)` >>
-  rename1 `compile_stage_intcall_args _ _ _ _ _ sh_st2a = (sh_def_ops,sh_st3)` >>
-  qmatch_asmsub_abbrev_tac `compile_stage_intcall_args compile_expr
-    (cenv_without_defaults cenv (nsid_to_string (NONE,name))) ds _ _ st2a` >>
-  `ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts` by
-    simp[Abbr `ds`] >>
-  `sh_def_ops = def_ops /\ gas_shadow_state st3 sh_st3` by
-    (qpat_assum `compile_stage_intcall_args _ _ ds _ _ st2a = _` mp_tac >>
-     qpat_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr _) _ _ sh_st2a = _` mp_tac >>
-     qpat_assum `gas_shadow_state st2a sh_st2a` mp_tac >>
-     qpat_assum `!ce xs flags tys sh. gas_shadow_compiles _ _`
-       (qspecl_then [`cenv_without_defaults cenv (nsid_to_string (NONE,name))`,
-         `ds`, `DROP (LENGTH es) pvs`,
-         `DROP (LENGTH es) (TAKE (LENGTH args)
-           (cenv.ce_func_param_types (nsid_to_string (NONE,name))))`, `T`] mp_tac) >>
-     SIMP_TAC std_ss [] >>
-     metis_tac[bodyFullSharedTheory.gas_shadow_step]) >>
-  `!ce xs flags tys a ops b.
-      compile_stage_intcall_args compile_expr ce xs flags tys a = (ops,b) ==>
-      cs_extends a b` by
-    (rpt strip_tac >>
-     qspecl_then [`compile_expr`, `ce`, `xs`, `flags`, `tys`, `a`]
-       mp_tac externalEntryShapeTheory.compile_stage_intcall_args_labels >>
-     simp[externalEntryShapeTheory.compile_expr_labels]) >>
-  `cs_extends sa st2 /\ cs_extends shadow_sa sh_st2` by
-    (reverse (Cases_on `0 < rc' \/ 0 < rbs`) >-
-       (`rc' = 0 /\ rbs = 0` by decide_tac >> fs[cs_extends_refl]) >>
-     Cases_on `0 < rc'` >-
-       (fs[] >> metis_tac[loweringHaltTheory.compile_alloc_buffer_extends]) >>
-     `rc' = 0 /\ 0 < rbs` by decide_tac >>
-     fs[] >> metis_tac[loweringHaltTheory.compile_alloc_buffer_extends]) >>
-  `cs_extends st2 st2a /\ cs_extends st2a st3 /\
-   cs_extends sh_st2 sh_st2a /\ cs_extends sh_st2a sh_st3` by
-    (rpt conj_tac >> first_x_assum irule >> goal_assum (drule_at Any)) >>
-  `!a b. (?ops u. emit_void INVOKE ops a = (u,b)) \/
-          (?ops n rb results mid u.
-             emit_multi_op INVOKE ops n a = (results,mid) /\
-             store_multi_results rb results 0 mid = (u,b)) ==>
-          cs_extends a b` by
-    (rpt strip_tac
-     >- (mp_tac (Q.SPECL [`INVOKE`, `ops`, `a`, `K T`]
-                    externalEntryShapeTheory.emit_void_labels) >> simp[]) >>
-     irule cs_extends_trans >> qexists_tac `mid` >> conj_tac
-     >- (mp_tac (Q.SPECL [`INVOKE`, `ops`, `n`, `a`, `K T`]
-                    externalEntryShapeTheory.emit_multi_op_labels) >> simp[]) >>
-     mp_tac (Q.SPECL [`rb`, `results`, `0`, `mid`, `K T`]
-                 externalEntryShapeTheory.store_multi_results_labels) >> simp[]) >>
-  `cs_extends st3 sm /\ cs_extends sh_st3 shadow_sm` by
-    (conj_tac >> first_x_assum irule >>
-     qmatch_goalsub_rename_tac `emit_void INVOKE _ invoke_start = (_,invoke_end)` >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`0 < rc' ==> ?rb results mid u. _ /\
-           emit_multi_op INVOKE _ rc' invoke_start = (results,mid) /\
-           store_multi_results _ results 0 mid = (u,invoke_end) /\ _`,
-        `rc' = 0 /\ 0 < rbs ==> ?rb u. _ /\
-           emit_void INVOKE _ invoke_start = (u,invoke_end) /\ _`,
-        `rc' = 0 /\ rbs = 0 ==> ?u. _ /\
-           emit_void INVOKE _ invoke_start = (u,invoke_end) /\ _`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `rc'` >> Cases_on `rbs` >> simp[] >> metis_tac[]) >>
-  `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
-    (conj_tac
-     >- metis_tac[compileAppendPropsTheory.cs_appends_result_extends] >>
-     `kc shadow_vv shadow_sm = (out,shadow_sb)` by
-       (qpat_assum `comp_bind _ _ shadow_sa = _` mp_tac >>
-        pure_rewrite_tac[comp_bind_def] >> simp[]) >>
-     metis_tac[compileAppendPropsTheory.cs_appends_result_extends]) >>
-  `!a b c e g z fn.
-      cs_extends a b /\ cs_extends b c /\ cs_extends c e /\
-      cs_extends e g /\ cs_extends g z /\ fn_has_code a z fn ==>
-      fn_has_code a b fn /\ fn_has_code b c fn /\ fn_has_code c e fn /\
-      fn_has_code e g fn` by
-    (POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     irule fn_has_code_mid >> qpat_assum `fn_has_code a z fn` (irule_at Any) >>
-     rpt conj_tac >> metis_tac[cs_extends_trans, cs_extends_refl]) >>
-  `fn_has_code sa st2 func /\ fn_has_code st2 st2a func /\
-   fn_has_code st2a st3 func /\ fn_has_code st3 sm func` by
-    (qpat_assum `!a b c e g z fn. _ ==> fn_has_code a b fn /\ _`
-       (qspecl_then [`sa`, `st2`, `st2a`, `st3`, `sm`, `sb`, `func`] mp_tac) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
-  `fn_has_code shadow_sa sh_st2 shadow_func /\
-   fn_has_code sh_st2 sh_st2a shadow_func /\
-   fn_has_code sh_st2a sh_st3 shadow_func /\
-   fn_has_code sh_st3 shadow_sm shadow_func` by
-    (qpat_assum `!a b c e g z fn. _ ==> fn_has_code a b fn /\ _`
-       (qspecl_then [`shadow_sa`, `sh_st2`, `sh_st2a`, `sh_st3`, `shadow_sm`,
-                    `shadow_sb`, `shadow_func`] mp_tac) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
-  `cenv.ce_func_param_types (nsid_to_string (NONE,name)) = MAP SND args` by
-    simp[nsid_to_string_def, TAKE_DROP] >>
-  `!sft ts. ALL_DISTINCT (supported_function_names ts) /\
-        MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) ts ==>
-        build_func_info sft ts name =
-          compute_func_info (\n. MAP (FST o SND) (sft n)) ret
-            (type_mem_bytes sft ret) (MAP SND args)` by
-    (POP_ASSUM_LIST (K ALL_TAC) >> gen_tac >>
-     Induct >> simp[compileVyperTheory.build_func_info_def,
-                    supportedNamesTheory.supported_function_names_def] >>
-     Cases_on `h` >>
-     simp[compileVyperTheory.build_func_info_def,
-          supportedNamesTheory.supported_function_names_def,
-          loweringShapePropsTheory.MEM_supported_function_names] >>
-     rpt strip_tac >> gvs[] >>
-     `name <> s` by metis_tac[] >> Cases_on `f = External` >> simp[]) >>
-  drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
-  drule_then strip_assume_tac intcall_args_body_inv_function_tables >>
-  `ALL_DISTINCT (supported_function_names tops)` by
-    (qpat_assum `supported_program tops` mp_tac >>
-     simp[NoAsms, supportedProgramTheory.supported_program_def,
-          supportedNamesTheory.supported_declaration_names_def]) >>
-  `cenv.ce_func_info (nsid_to_string (NONE,name)) =
-    compute_func_info
-      (\n. MAP (FST o SND) (get_struct_fields (make_struct_fields_map tops) n))
-      ret (type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret)
-      (MAP SND args)` by
-    (qpat_assum `cenv.ce_func_info = build_func_info _ _` SUBST1_TAC >>
-     simp[nsid_to_string_def, NoAsms] >>
-     qpat_assum `!sft ts. _ ==> build_func_info sft ts name = _` irule >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `pvs = compute_pass_via_stack (MAP SND args) rc'` by
-    (qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
-     qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` SUBST1_TAC >>
-     simp[NoAsms, compute_func_info_def] >> metis_tac[]) >>
-  `LENGTH pvs = LENGTH args` by simp[LENGTH_compute_pass_via_stack] >>
-  `!ce xs a. LENGTH xs = LENGTH es ==>
-      compile_stage_intcall_args compile_expr ce xs
-        (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) a =
-      compile_stage_intcall_args compile_expr ce xs pvs
-        (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (NONE,name)))) a` by
-    (rpt gen_tac >> disch_then (assume_tac o SYM) >>
-     qpat_assum `cenv.ce_func_param_types _ = MAP SND args` SUBST1_TAC >>
-     `TAKE (LENGTH args) (MAP SND args) = MAP SND args` by simp[] >>
-     pop_assum SUBST1_TAC >>
-     qpat_assum `LENGTH es = LENGTH xs` SUBST1_TAC >>
-     irule (GSYM intcall_args_stage_take) >> simp[]) >>
-  `compile_stage_intcall_args compile_expr cenv es
-      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) st2 =
-      (sup_ops,st2a)` by simp[] >>
-  `compile_stage_intcall_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr es)
-      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) sh_st2 =
-      (sup_ops,sh_st2a)` by simp[] >>
-  `expr_sim_inv cenv cx tenv es0` by
-    (qpat_assum `expr_body_pre _ _ _ _ _`
-       (ACCEPT_TAC o CONJUNCT1 o
-        MATCH_MP exprBodyPrePropsTheory.expr_body_pre_static_facts)) >>
-  `env_consistent tenv cx es0` by
-    (qpat_assum `expr_sim_inv cenv cx tenv es0`
-       (ACCEPT_TAC o CONJUNCT1 o MATCH_MP args_stage_source_typing)) >>
-  `tenv.type_defs = get_tenv cx` by
-    (irule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >>
-     goal_assum (drule_at Any)) >>
-  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es)
-       (TAKE (LENGTH es) (MAP SND args)) /\
-   EVERY (supported_default_expression tops) dflts` by
-    (drule_all bodyIntCallSourceTheory.body_intcall_source_selection >>
-     qpat_assum `lookup_callable_function _ name tops = SOME _` (fn lookup =>
-       qpat_assum `tenv.type_defs = get_tenv cx`
-         (fn defs => simp[NoAsms, lookup, defs]))) >>
-  `EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args)` by
-    (irule (cj 1 intcall_args_allocation_bounds) >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any)) >>
-  `!ts n i. i < LENGTH ts /\ EL i (compute_pass_via_stack ts n) ==>
-      is_word_type (EL i ts)` by
-    (POP_ASSUM_LIST (K ALL_TAC) >> Induct >> simp[] >>
-     rpt gen_tac >> Cases_on `i` >>
-     simp[compute_pass_via_stack_def] >> rw[] >> metis_tac[]) >>
-  `!i. i < LENGTH args /\ EL i pvs ==> is_word_type (EL i (MAP SND args))` by
-    (rpt gen_tac >>
-     qpat_assum `pvs = compute_pass_via_stack _ _` SUBST1_TAC >>
-     qpat_assum `!ts n j. _ ==> is_word_type (EL j ts)`
-       (qspecl_then [`MAP SND args`,`rc'`,`i`] mp_tac) >>
-     simp[NoAsms]) >>
-  `valid_horizon cx st0 (storage_trace_horizon es0.storage_trace)
-      es0.storage_trace` by
-    (qpat_assum `storage_trace_domain cx st0 es0.storage_trace`
-       (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
-  qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon es0.storage_trace` mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  strip_tac >>
-  `type_memory_bytes cenv ret < 2 ** 64` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops`
-         (ACCEPT_TAC o CONJUNCT2 o MATCH_MP intcall_args_allocation_bounds o CONJ inv))) >>
-  `rc' <= 2 /\ rbs < 2 ** 64` by
-    (qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
-     qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` SUBST1_TAC >>
-     qpat_assum `type_memory_bytes cenv ret < 2 ** 64` mp_tac >>
-     drule_then assume_tac intcall_args_body_inv_struct_fields >>
-     qpat_assum `cenv.ce_struct_fields = _` (SUBST1_TAC o SYM) >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[structFieldsPropsTheory.type_mem_bytes_type_memory_bytes,
-          compute_func_info_def] >>
-     Cases_on `ret` >>
-     simp[returns_stack_count_def, tuple_like_stack_count_def,
-          MAX_STACK_RETURNS_def] >> rw[] >> decide_tac) >>
-  qabbrev_tac `buf_n = if 0 < rc' then 32 * rc' else rbs` >>
-  `32 * rc' < dimword (:256)` by
-    (qpat_assum `rc' <= 2` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[wordsTheory.dimword_def] >> decide_tac) >>
-  `rbs < dimword (:256)` by
-    (irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >>
-     conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[wordsTheory.dimword_def, NoAsms])) >>
-  `buf_n < dimword (:256)` by
-    (Cases_on `0 < rc'` >> simp[Abbr `buf_n`]) >>
-  `(0 < rc' \/ 0 < rbs) ==> ?rbuf. compile_alloc_buffer buf_n sa = (rbuf,st2)` by
-    (disch_tac >> Cases_on `0 < rc'`
-     >- (qpat_assum `0 < rc' ==> ?rb rs st4 u.
-                       compile_alloc_buffer (32 * rc') sa = (rb,st2) /\ _` mp_tac >>
-         impl_tac >- first_assum ACCEPT_TAC >>
-         disch_then (qx_choose_then `rb0` strip_assume_tac) >>
-         qexists_tac `rb0` >> simp[Abbr `buf_n`]) >>
-     `rc' = 0 /\ 0 < rbs` by decide_tac >>
-     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb u.
-                   compile_alloc_buffer rbs sa = (rb,st2) /\ _` mp_tac >>
-     impl_tac >- simp[] >>
-     disch_then (qx_choose_then `rb0` strip_assume_tac) >>
-     qexists_tac `rb0` >> simp[Abbr `buf_n`]) >>
-  `allocas_from lo s0 /\ lo <= s0.vs_alloca_next` by
-    (qpat_assum `ghost_inv_at _ lo d cenv cx es0 G0 tn0 s0` mp_tac >>
-     simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms]) >>
-  `0 < rc' \/ 0 < rbs ==>
-   ?rb q w entry Ga tna.
-     compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-                       (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
-     not_fresh_at st2 q /\ lookup_var q entry = SOME w /\
-     ptr_covers Ga tna q entry buf_n /\
-     FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (w2n w,buf_n) /\
-     FLOOKUP Ga q = SOME (w2n w,buf_n) /\
-     w2n w + buf_n <= entry.vs_alloca_next /\
-     (!n b sz. local_region cenv es0.scopes entry n b sz ==>
-         regions_disjoint (w2n w) buf_n b sz) /\
-     alloca_history func entry /\ ~entry.vs_halted /\
-     entry.vs_current_bb = st2.cs_current_bb /\
-     entry.vs_inst_idx = LENGTH st2.cs_current_insts /\
-     s0.vs_alloca_next <= entry.vs_alloca_next /\
-     lo <= w2n w /\ sa.cs_next_id < st2.cs_next_id /\
-     sa.cs_next_var <= st2.cs_next_var /\ rb.buf_size = buf_n /\
-     wb_frame cenv es0 es0 sa s0 entry /\
-     ghost_kept_at lo cenv es0 sa G0 tn0 s0 Ga tna /\
-     return_buf_frame d cenv st2 entry /\
-     (!H. valid_horizon cx st0 H es0.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx es0 entry /\
-        storage_well_formed_on cx es0 (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx es0 Ga tna entry)` by
-    (disch_tac >>
-     qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb. _` mp_tac >>
-     (impl_tac >- first_assum ACCEPT_TAC) >>
-     disch_then (qx_choose_then `rb` assume_tac) >>
-     drule_all (INST_TYPE [``:'b`` |-> ``:256``]
-       bodyFullAllocaFreshTheory.alloc_buffer_origin_ptr_path_exact) >>
-     disch_then (qspecl_then [`tn0`,`gas_explicit_sites ctx shadow_ctx`,`PG`,`G0`]
-       (qx_choose_then `rq` (qx_choose_then `rw` (qx_choose_then `entry`
-         (qx_choose_then `Ga` (qx_choose_then `tna` strip_assume_tac)))))) >>
-     `~entry.vs_halted` by
-       (qpat_assum `entry with <| vs_vars := _; vs_allocas := _;
-          vs_alloca_next := _; vs_inst_idx := _ |> = s0`
-          (mp_tac o Q.AP_TERM `\s. s.vs_halted`) >> simp[]) >>
-     `!H. valid_horizon cx st0 H es0.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx es0 entry /\
-        storage_well_formed_on cx es0 (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx es0 Ga tna entry` by
-       ((qx_gen_tac `H` >> disch_tac >>
-        qpat_assum `!H. valid_horizon _ _ H es0.storage_trace ==> _ /\ _ /\ _`
-          (drule_then strip_assume_tac) >>
-        conj_tac >- (first_x_assum irule >> first_assum ACCEPT_TAC) >>
-        conj_tac >- first_assum ACCEPT_TAC >>
-        irule (INST_TYPE [``:'a`` |-> ``:256``]
-          bodyFullAllocaFreshTheory.alloc_buffer_ghost_inv_at) >>
-        rpt (first_assum (irule_at Any)) >> simp[] >> (metis_tac[INST_TYPE [``:'a`` |-> ``:256``]
-          bodyFullAllocaFreshTheory.alloc_buffer_ghost_inv_at]))) >>
-     drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
-     `lo <= w2n rw` by
-       (qpat_assum `allocas_from lo entry`
-         (qspecl_then [`sa.cs_next_id`,`w2n rw`,`buf_n`] mp_tac o
-          REWRITE_RULE [ptrDisciplineTheory.allocas_from_def]) >>
-        disch_then irule >> first_assum ACCEPT_TAC) >>
-     `sa.cs_next_id < st2.cs_next_id /\ sa.cs_next_var <= st2.cs_next_var` by simp[] >>
-     `entry.vs_memory = s0.vs_memory` by
-       (qpat_assum `entry with <| vs_vars := _; vs_allocas := _;
-           vs_alloca_next := _; vs_inst_idx := _ |> = s0`
-         (mp_tac o Q.AP_TERM `\s. s.vs_memory`) >> simp[]) >>
-     `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
-             lookup_var x entry = SOME w` by
-       (rpt strip_tac >> qpat_assum `!x. not_fresh_at sa x ==> _ /\ _ /\ _`
-          (drule_then strip_assume_tac) >> simp[]) >>
-     `wb_frame cenv es0 es0 sa s0 entry` by
-       (simp[loweringPostsTheory.wb_frame_def, exprSimPropsTheory.locals_kept_mem] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     `return_buf_frame d cenv st2 entry` by
-       (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-        rpt (first_assum (irule_at Any)) >> simp[]) >>
-     `ghost_kept_at lo cenv es0 sa G0 tn0 s0 Ga tna` by
-       (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx es0 s0`
-          (strip_assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
-        `!aid off sz. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id
-           ==> off + sz <= s0.vs_alloca_next` by
-          (rpt strip_tac >>
-           qpat_assum `alloca_inv s0`
-             (irule o REWRITE_RULE [venomMemDefsTheory.alloca_next_valid_def] o
-              CONJUNCT2 o REWRITE_RULE [venomMemDefsTheory.alloca_inv_def]) >>
-           goal_assum (drule_at Any)) >>
-        `!n b sz. local_region cenv es0.scopes s0 n b sz ==> b + sz <= s0.vs_alloca_next` by
-          (rpt strip_tac >> drule_all exprSimConvertFromBytesTheory.dynamic_local_region_bound >> simp[]) >>
-        `!x. not_fresh_at sa x ==>
-            FLOOKUP Ga x = FLOOKUP G0 x /\ op_taint tna (Var x) = op_taint tn0 (Var x)` by
-          (rpt strip_tac >> qpat_assum `!x. not_fresh_at sa x ==> _ /\ _ /\ _`
-             (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-        qpat_assum `!x. not_fresh_at sa x ==> FLOOKUP Ga x = _ /\ _` mp_tac >>
-        qpat_assum `!i. i IN tna.t_mem <=> _` mp_tac >>
-        qpat_assum `lo <= s0.vs_alloca_next` mp_tac >>
-        qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _` mp_tac >>
-        qpat_assum `!n b sz. local_region cenv es0.scopes s0 n b sz ==> _` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> ntac 5 disch_tac >>
-        `ghost_kept_at lo cenv es0 sa G0 tn0 s0 G0 tn0` by
-          MATCH_ACCEPT_TAC wordArgsPtrTheory.ghost_kept_at_refl >>
-        drule_all_then ACCEPT_TAC bodyFullAllocaFreshTheory.alloc_buffer_ghost_kept_at) >>
-     qexistsl_tac [`rb`,`rq`,`rw`,`entry`,`Ga`,`tna`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  (* One initial cut for both return modes, with the allocation pinned only
-     in the allocating mode. *)
-  `?entry Ga tna pin.
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-            (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
-     (0 < rc' \/ 0 < rbs ==>
-        ?rb q (w:bytes32). compile_alloc_buffer buf_n sa = (rb,st2) /\
-          rb.buf_operand = Var q /\ rb.buf_size = buf_n /\
-          pin = SOME (q,w2n w,buf_n)) /\
-     (rc' = 0 /\ rbs = 0 ==> pin = NONE) /\
-     (case pin of NONE => T | SOME (q,b,k) =>
-        FLOOKUP Ga q = SOME (b,k) /\ op_taint tna (Var q) = {} /\
-        lookup_var q entry = SOME (n2w b) /\
-        FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (b,k) /\
-        sa.cs_next_id < st2.cs_next_id /\ lo <= b /\ b+k <= entry.vs_alloca_next /\
-        not_fresh_at st2 q /\
-        (!n lb sz. local_region cenv es0.scopes entry n lb sz ==>
-           b+k <= lb \/ lb+sz <= b)) /\
-     wb_frame cenv es0 es0 sa s0 entry /\ ghost_kept_at lo cenv es0 sa G0 tn0 s0 Ga tna /\
-     alloca_history func entry /\ sa.cs_next_id <= st2.cs_next_id /\
-     sa.cs_next_var <= st2.cs_next_var /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
-     (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
-        local_region cenv es0.scopes entry n b sz) /\
-     return_buf_frame d cenv st2 entry /\ ~entry.vs_halted /\
-     entry.vs_current_bb = st2.cs_current_bb /\
-     entry.vs_inst_idx = LENGTH st2.cs_current_insts /\
-     (!H. valid_horizon cx st0 H es0.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx es0 entry /\
-        storage_well_formed_on cx es0 (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx es0 Ga tna entry)` by
-    (reverse (Cases_on `0 < rc' \/ 0 < rbs`)
-     >- (`rc' = 0 /\ rbs = 0` by decide_tac >>
-         qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\ _` mp_tac >>
-         (impl_tac >- simp[]) >> strip_tac >>
-         qexistsl_tac [`s0`,`G0`,`tn0`,`NONE`] >>
-         simp[exprSimWordArgsTheory.wb_frame_refl, wordArgsPtrTheory.ghost_kept_at_refl,
-              cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules] >>
-         rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q w entry Ga tna. _` mp_tac >>
-     (impl_tac >- first_assum ACCEPT_TAC) >>
-     disch_then (qx_choose_then `rb` (qx_choose_then `q` (qx_choose_then `w`
-       (qx_choose_then `entry` (qx_choose_then `Ga` (qx_choose_then `tna` strip_assume_tac)))))) >>
-     `op_taint tna (Var q) = {}` by
-       (qpat_assum `ptr_covers Ga tna q entry buf_n`
-         (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [ptr_covers_def])) >>
-     `!n b sz. local_region cenv es0.scopes s0 n b sz <=>
-           local_region cenv es0.scopes entry n b sz` by
-       (qpat_assum `stmt_state_rel (storage_trace_horizon _) ctx func cenv cx es0 s0` mp_tac >>
-        qpat_assum `local_ptrs_reserved cenv sa` mp_tac >>
-        qpat_assum `wb_frame cenv es0 es0 sa s0 entry` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 disch_tac >>
-        `MAP FDOM es0.scopes = MAP FDOM es0.scopes` by REFL_TAC >>
-        drule_all_then ACCEPT_TAC wordArgsPtrTheory.wb_frame_local_regions) >>
-     qexistsl_tac [`entry`,`Ga`,`tna`,`SOME (q,w2n w,buf_n)`] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- (disch_tac >> qexistsl_tac [`rb`,`q`,`w`] >> simp[]) >>
-     simp[wordsTheory.n2w_w2n] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     rpt strip_tac >>
-     qpat_assum `!n b sz. local_region cenv es0.scopes entry n b sz ==> regions_disjoint _ _ _ _`
-       (drule_then mp_tac) >> simp[loweringStateRelDefsTheory.regions_disjoint_def]) >>
-  `local_ptrs_reserved cenv st2` by
-    (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >>
-     qexists_tac `sa` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
-     not_fresh_at st2 x` by
-    ((rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-     qexists_tac `sa` >> pure_asm_rewrite_tac[] >> (simp[freshWritesTheory.not_fresh_at_mono]))) >>
-  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
-     not_fresh_at st2 x` by
-    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-     qexists_tac `sa` >> pure_asm_rewrite_tac[] >>
-     simp[freshWritesTheory.not_fresh_at_mono]) >>
-  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       qpat_assum `MEM func ctx.ctx_functions` (fn member =>
-         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi
-           (CONJ inv member))))) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp entry` by
-    (qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx es0 entry /\ _`
-       (qspec_then `storage_trace_horizon es0.storage_trace` mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >>
-     disch_then (ACCEPT_TAC o MATCH_MP
-       bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o CONJUNCT1)) >>
-  `!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
-       (qspec_then `(ARB : dead)` (fn path =>
-          qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = _` (fn no_phi =>
-            qpat_assum `!fn i u. frag_reachable ctx func s0 fn i u ==> _`
-              (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
-               CONJ path o CONJ no_phi))))) >>
-  `EVERY (\e. expr_body_pre cenv cx tenv e es0) es` by
-    (qpat_assum `expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0`
-       mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     disch_then (strip_assume_tac o
-       SIMP_RULE (srw_ss())
-         [Once vyperTypeSystemTheory.well_typed_expr_def,
-          vyperTypeCallGraphTheory.int_calls_expr_def,
-          Once byte_widths_expr_def, Once allocLimitsTheory.alloc_limits_expr_def,
-          Once supportedExprTraverseTheory.expr_has_evm_run_thm,
-          supportedExprTraverseTheory.supported_expr_exists_def,
-          supportedExprTraverseTheory.supported_exprs_exists_every] o
-       REWRITE_RULE [expr_body_pre_split_def, expr_body_pre_mods_def]) >>
-     simp[listTheory.EVERY_MEM, expr_body_pre_split_def, expr_body_pre_mods_def] >>
-     qx_gen_tac `e` >> disch_tac >>
-     `call_evaluation_safe cx (int_calls_exprs es)` by
-       (irule vyperTypeCallStackSoundnessTheory.call_evaluation_safe_mono >>
-        qexists_tac `(NONE,name)::int_calls_exprs es` >> simp[]) >>
-     imp_res_tac exprSimSourceTheory.int_calls_exprs_every_mem >>
-     gvs[listTheory.EVERY_MEM, listTheory.EXISTS_MEM, combinTheory.o_THM] >>
-     metis_tac[exprSimSourceTheory.well_typed_exprs_member,
-               exprSimSourceTheory.byte_widths_exprs_mem,
-               exprSimSourceTheory.alloc_limits_exprs_mem,
-               exprSimSourceTheory.call_evaluation_safe_exprs_mem]) >>
-  qunabbrev_tac `setup` >>
-  qexistsl_tac [`art`,`imms`,`A`,`roots`,`compiled_dflts`,`ds`,`vv`,`sm`,
-    `shadow_vv`,`shadow_sm`,`rc'`,`rbs`,`pvs`,`buf_n`,`st2`,`st2a`,`st3`,
-    `sh_st2`,`sh_st2a`,`sh_st3`,`sup_ops`,`def_ops`,`sh_def_ops`,`entry`,`Ga`,`tna`,`pin`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[Abbr `buf_n`, Abbr `compiled_dflts`] >>
-  qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
-  qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn th => pure_rewrite_tac[th]) >>
-  qpat_assum `pvs = compute_pass_via_stack _ _` (fn th => pure_rewrite_tac[th]) >>
-  simp[]
-QED
-*)
 Theorem intcall_args_supplied_stage_setup:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
@@ -12395,7 +11843,301 @@ Theorem intcall_args_supplied_stage_setup:
     (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\
     (!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
+  `call_evaluation_safe cx ((src,name)::int_calls_exprs es)` by
+    (pop_assum mp_tac >> simp[NoAsms, vyperTypeCallGraphTheory.int_calls_expr_def]) >>
+  drule_then assume_tac intcall_call_evaluation_safe_target_not_mem >>
+  `LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.contract_inv_module_codes >>
+  `get_module_code cx src = SOME tops` by simp[] >>
+  qpat_assum `body_const_cells_agree _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [body_const_cells_agree_def]) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_all_then (strip_assume_tac o SIMP_RULE std_ss [LET_THM])
+    bodyIntCallArgMetadataModsTheory.selected_arg_metadata_mods >>
+  `omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es) =
+     DROP (LENGTH dflts - (LENGTH args - LENGTH es))
+       (subst_consts_exprs_mods (consts_env_mods mods) dflts)` by
+    (irule bodyIntCallOmittedDefaultsModsTheory.default_selected_omitted >>
+     rpt (first_assum (irule_at Any)) >> simp[]) >>
+  drule_all_then strip_assume_tac bodyIntCallSuppliedDefaultsPropsTheory.checked_selected_defaults_domain >>
+  qabbrev_tac `compiled_dflts = subst_consts_exprs_mods (consts_env_mods mods) dflts` >>
+  `LENGTH compiled_dflts = LENGTH dflts` by
+    (qpat_assum `MAP expr_type compiled_dflts = _`
+      (mp_tac o Q.AP_TERM `LENGTH`) >> simp[]) >>
+  `(!k. int_calls_exprs (DROP k compiled_dflts) = int_calls_exprs (DROP k dflts)) /\
+   (!target. supported_exprs_exists (expr_abi_decode_target_root target) compiled_dflts ==>
+      supported_exprs_exists (expr_abi_decode_target_root target) dflts)` by
+    (qpat_assum `EVERY (runtime_constant_expr mods) dflts`
+       (strip_assume_tac o MATCH_MP bodyIntCallSuppliedDefaultsPropsTheory.runtime_defaults_no_calls) >>
+     qpat_assum `EVERY (runtime_constant_expr mods) compiled_dflts`
+       (strip_assume_tac o MATCH_MP bodyIntCallSuppliedDefaultsPropsTheory.runtime_defaults_no_calls) >>
+     simp[]) >>
+  `LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
+     LENGTH args - LENGTH es` by (simp[LENGTH_DROP] >> decide_tac) >>
+  drule_then strip_assume_tac args_stage_source_typing >>
+  `tenv.type_defs = get_tenv cx` by
+    (drule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >> simp[]) >>
+  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es)
+     (TAKE (LENGTH es) (MAP SND args)) /\
+   EVERY (supported_default_expression tops) dflts` by
+    (drule_all bodyIntCallSourceTheory.body_intcall_source_selection_mods >>
+     qpat_assum `ALOOKUP mods src = SOME tops` (fn code =>
+       qpat_assum `lookup_callable_function _ name tops = SOME _` (fn lookup =>
+         qpat_assum `tenv.type_defs = get_tenv cx`
+           (fn defs => simp[NoAsms, code, lookup, defs]))) >>
+     strip_tac >> simp[]) >>
+  `src = NONE ==> ALL_DISTINCT (supported_function_names tops) /\ supported_program tops` by
+    (disch_then SUBST_ALL_TAC >>
+     drule_all_then assume_tac bodyInvExecutionPropsTheory.contract_inv_supported_module >>
+     qpat_assum `supported_program tops` mp_tac >>
+     simp[NoAsms, supportedProgramTheory.supported_program_def,
+          supportedNamesTheory.supported_declaration_names_def]) >>
+  `cenv.ce_func_ids = build_func_ids_mods 0 mods` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_struct_fields >>
+  `cenv.ce_func_info (nsid_to_string (src,name)) =
+      compute_func_info
+        (\n. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) n))
+        ret (type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret)
+        (MAP SND args)` by
+    (qpat_assum `cenv.ce_struct_fields = _` (SUBST1_TAC o SYM) >>
+     simp[structFieldsPropsTheory.type_mem_bytes_type_memory_bytes, compute_func_info_def] >>
+     Cases_on `ret` >> simp[]) >>
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>
+     rpt (first_assum (irule_at Any)) >> simp[]) >>
+  `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (IntCall _) es _) _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
+       [Once well_typed_expr_def, Once byte_widths_expr_def,
+        Once allocLimitsTheory.alloc_limits_expr_def,
+        Once supportedExprTraverseTheory.expr_has_evm_run_thm,
+        supportedExprTraverseTheory.supported_expr_exists_def,
+        supportedExprTraverseTheory.supported_exprs_exists_every] o
+       REWRITE_RULE [expr_body_pre_mods_def]) >>
+     drule_then assume_tac intcall_call_evaluation_safe_args >>
+     simp[listTheory.EVERY_MEM, expr_body_pre_mods_def] >>
+     qx_gen_tac `e` >> disch_tac >>
+     imp_res_tac exprSimSourceTheory.int_calls_exprs_every_mem >>
+     gvs[listTheory.EVERY_MEM, listTheory.EXISTS_MEM, combinTheory.o_THM] >>
+     conj_tac >- (irule exprSimSourceTheory.well_typed_exprs_member >>
+                  rpt (first_assum (irule_at Any))) >>
+     conj_tac >- (irule exprSimSourceTheory.byte_widths_exprs_mem >>
+                  rpt (first_assum (irule_at Any))) >>
+     conj_tac >- (irule exprSimSourceTheory.alloc_limits_exprs_mem >>
+                  rpt (first_assum (irule_at Any))) >>
+     conj_tac >- (irule exprSimSourceTheory.call_evaluation_safe_exprs_mem >>
+                  rpt (first_assum (irule_at Any))) >>
+     conj_tac
+     >- (qpat_assum `!P. _ ==> !k. MEM k (int_calls_expr e) ==> P k`
+           (qspec_then `source_body_call_supported cx` mp_tac) >>
+         (impl_tac >- (
+           qpat_assum `!k. MEM k (int_calls_expr (Call _ _ _ _)) ==> _` mp_tac >>
+           simp[vyperTypeCallGraphTheory.int_calls_expr_def])) >>
+         disch_then ACCEPT_TAC) >>
+     gen_tac >> strip_tac >>
+     first_x_assum irule >> disj2_tac >> disj1_tac >> qexists_tac `e` >> simp[]) >>
+  qmatch_abbrev_tac `setup` >>
+  `LENGTH es + LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
+     LENGTH args` by (qpat_assum `LENGTH (omitted_defaults _ _ _) = _` SUBST1_TAC >> decide_tac) >>
+  qabbrev_tac `rc' = returns_stack_count
+    (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret` >>
+  qabbrev_tac `pvs = compute_pass_via_stack (MAP SND args) rc'` >>
+  qabbrev_tac `rbs = if ret = NoneT \/ 0 < rc' then 0 else type_memory_bytes cenv ret` >>
+  Cases_on `compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa` >>
+  rename1 `compile_expr _ _ _ sa = (vv,sm)` >>
+  `kc vv sm = (out,sb)` by
+    (qpat_x_assum `comp_bind _ _ sa = _` mp_tac >> simp[comp_bind_def]) >>
+  qpat_assum `compile_expr _ _ _ sa = (vv,sm)`
+    (assume_tac o REWRITE_RULE [exprSimSendTheory.compile_expr_call]) >>
+  Cases_on `compile_expr (gas_shadow_env T cenv) ty
+    (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa` >>
+  rename1 `compile_expr _ _ _ shadow_sa = (shadow_vv,shadow_sm)` >>
+  qpat_assum `compile_expr _ _ _ shadow_sa = (shadow_vv,shadow_sm)`
+    (assume_tac o REWRITE_RULE [gas_shadow_expr_def, exprSimSendTheory.compile_expr_call]) >>
+  qpat_assum `compile_call _ _ _ _ _ es _ sa = _`
+    (mp_then Any mp_tac intCallStepTheory.compile_call_intcall_shape) >>
+  disch_then (qspecl_then [`rc'`,`rbs`,`pvs`] mp_tac) >>
+  qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn info =>
+    qpat_assum `LENGTH es + LENGTH (omitted_defaults _ _ _) = _` (fn len =>
+      simp[NoAsms, SimpLHS, info, len])) >>
+  strip_tac >>
+  qpat_assum `compile_call _ _ _ _ _ (MAP gas_shadow_expr es) _ shadow_sa = _`
+    (mp_then Any mp_tac intCallStepTheory.compile_call_intcall_shape) >>
+  disch_then (qspecl_then [`rc'`,`rbs`,`pvs`] mp_tac) >>
+  qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn info =>
+    qpat_assum `LENGTH es + LENGTH (omitted_defaults _ _ _) = _` (fn len =>
+      simp[NoAsms, SimpLHS, info, len,
+           gasShadowCompileHelpersTheory.gas_shadow_env_omitted_defaults,
+           gasShadowCompileHelpersTheory.gas_shadow_env_without_defaults])) >>
+  strip_tac >>
+  rename1 `compile_stage_intcall_args _ _ es _ _ st2 = (sup_ops,st2a)` >>
+  rename1 `compile_stage_intcall_args _ _ (MAP gas_shadow_expr es) _ _ sh_st2 = (sh_sup_ops,sh_st2a)` >>
+  qabbrev_tac `buf_n = if 0 < rc' then 32 * rc' else rbs` >>
+  `(0 < rc' \/ 0 < rbs) ==> ?rb sh_rb.
+     compile_alloc_buffer buf_n sa = (rb,st2) /\
+     compile_alloc_buffer buf_n shadow_sa = (sh_rb,sh_st2)` by
+    (disch_tac >> Cases_on `0 < rc'`
+     >- (qpat_assum `0 < rc' ==> ?rb rs st4 u. compile_alloc_buffer _ sa = (rb,st2) /\ _`
+           (drule_then strip_assume_tac) >>
+         qpat_assum `0 < rc' ==> ?rb rs st4 u. compile_alloc_buffer _ shadow_sa = (rb,sh_st2) /\ _`
+           (drule_then strip_assume_tac) >>
+         simp[Abbr `buf_n`] >> rpt (first_assum (irule_at Any))) >>
+     `rc' = 0 /\ 0 < rbs` by decide_tac >>
+     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb u. compile_alloc_buffer _ sa = (rb,st2) /\ _`
+       (drule_all_then strip_assume_tac) >>
+     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb u. compile_alloc_buffer _ shadow_sa = (rb,sh_st2) /\ _`
+       (drule_all_then strip_assume_tac) >>
+     simp[Abbr `buf_n`] >> rpt (first_assum (irule_at Any))) >>
+  `gas_shadow_state st2 sh_st2 /\ cs_extends sa st2 /\ cs_extends shadow_sa sh_st2` by
+    (Cases_on `0 < rc' \/ 0 < rbs`
+     >- (qpat_assum `_ ==> ?rb sh_rb. compile_alloc_buffer buf_n sa = _ /\ _`
+           (drule_then strip_assume_tac) >>
+         `gas_shadow_compiles (compile_alloc_buffer buf_n) (compile_alloc_buffer buf_n)` by
+           simp[gasShadowCompileContextTheory.gas_shadow_compiles_alloc_buffer] >>
+         drule_all_then strip_assume_tac bodyFullSharedTheory.gas_shadow_step >>
+         simp[] >> conj_tac >> irule loweringHaltTheory.compile_alloc_buffer_extends >>
+         goal_assum (drule_at Any)) >>
+     `rc' = 0 /\ rbs = 0` by decide_tac >>
+     qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\ _`
+       (drule_all_then strip_assume_tac) >>
+     qpat_assum `rc' = 0 /\ rbs = 0 ==> ?u. sh_st2 = shadow_sa /\ _`
+       (drule_all_then strip_assume_tac) >>
+     simp[cs_extends_refl]) >>
+  `!ce xs flags tys.
+     gas_shadow_compiles (compile_stage_intcall_args compile_expr ce xs flags tys)
+       (compile_stage_intcall_args compile_expr (gas_shadow_env T ce)
+         (MAP gas_shadow_expr xs) flags tys)` by
+    (rpt gen_tac >>
+     irule (SIMP_RULE bool_ss [] (Q.INST [`sh` |-> `T`]
+       gasShadowCompileCallSupportTheory.gas_shadow_compiles_stage_intcall_args_env)) >>
+     simp[cj 1 gasShadowCompileTheory.gas_shadow_compile_expr_env]) >>
+  `sh_sup_ops = sup_ops /\ gas_shadow_state st2a sh_st2a` by
+    (irule bodyFullSharedTheory.gas_shadow_step >>
+     qpat_assum `compile_stage_intcall_args _ _ es _ _ st2 = _` (irule_at Any) >>
+     qpat_assum `compile_stage_intcall_args _ _ (MAP gas_shadow_expr es) _ _ sh_st2 = _` (irule_at Any) >>
+     simp[]) >>
+  rename1 `compile_stage_intcall_args _ _ _ _ _ st2a = (def_ops,st3)` >>
+  rename1 `compile_stage_intcall_args _ _ _ _ _ sh_st2a = (sh_def_ops,sh_st3)` >>
+  `sh_def_ops = def_ops /\ gas_shadow_state st3 sh_st3` by
+    (irule bodyFullSharedTheory.gas_shadow_step >>
+     qpat_assum `compile_stage_intcall_args _ _ _ _ _ st2a = _` (irule_at Any) >>
+     qpat_assum `compile_stage_intcall_args _ _ _ _ _ sh_st2a = _` (irule_at Any) >>
+     simp[]) >>
+  qabbrev_tac `ds = omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)` >>
+  `ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts` by
+    (qpat_assum `Abbrev (ds = _)` mp_tac >> simp[markerTheory.Abbrev_def]) >>
+  `cs_extends st2 st2a /\ cs_extends st2a st3 /\
+   cs_extends sh_st2 sh_st2a /\ cs_extends sh_st2a sh_st3` by
+    (rpt conj_tac >> irule intcall_argument_stage_extends >> goal_assum (drule_at Any)) >>
+  `cs_extends st3 sm /\ cs_extends sh_st3 shadow_sm` by
+    (conj_tac >> irule intcall_invoke_tail_extends >>
+     qexistsl_tac [`rbs`,`rc'`] >>
+     qmatch_goalsub_rename_tac `emit_void INVOKE _ invoke_start = (_,invoke_end)` >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`0 < rc' ==> ?rb results mid u. _ /\
+           emit_multi_op INVOKE _ rc' invoke_start = (results,mid) /\
+           store_multi_results _ results 0 mid = (u,invoke_end) /\ _`,
+        `rc' = 0 /\ 0 < rbs ==> ?rb u. _ /\
+           emit_void INVOKE _ invoke_start = (u,invoke_end) /\ _`,
+        `rc' = 0 /\ rbs = 0 ==> ?u. _ /\
+           emit_void INVOKE _ invoke_start = (u,invoke_end) /\ _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `rc'` >> Cases_on `rbs` >> simp[] >> metis_tac[]) >>
+  `kc shadow_vv shadow_sm = (out,shadow_sb)` by
+    (qpat_x_assum `comp_bind _ _ shadow_sa = _` mp_tac >> simp[comp_bind_def]) >>
+  `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
+    (conj_tac >> irule compileAppendPropsTheory.cs_appends_result_extends >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  `fn_has_code sa st2 func /\ fn_has_code st2 st2a func /\
+   fn_has_code st2a st3 func /\ fn_has_code st3 sm func` by
+    (irule intcall_code_cuts >> simp[] >> qexists_tac `sb` >> simp[]) >>
+  `fn_has_code shadow_sa sh_st2 shadow_func /\
+   fn_has_code sh_st2 sh_st2a shadow_func /\
+   fn_has_code sh_st2a sh_st3 shadow_func /\
+   fn_has_code sh_st3 shadow_sm shadow_func` by
+    (irule intcall_code_cuts >> simp[] >> qexists_tac `shadow_sb` >> simp[]) >>
+  `!ce xs a. LENGTH xs = LENGTH es ==>
+      compile_stage_intcall_args compile_expr ce xs
+        (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) a =
+      compile_stage_intcall_args compile_expr ce xs pvs
+        (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))) a` by
+    (rpt gen_tac >> disch_then (assume_tac o SYM) >>
+     simp[listTheory.TAKE_LENGTH_ID_rwt] >> qpat_assum `LENGTH es = LENGTH xs` SUBST1_TAC >>
+     irule (GSYM intcall_args_stage_take) >> simp[]) >>
+  `compile_stage_intcall_args compile_expr cenv es
+      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) st2 =
+      (sup_ops,st2a)` by simp[] >>
+  `compile_stage_intcall_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr es)
+      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) sh_st2 =
+      (sup_ops,sh_st2a)` by simp[] >>
+  `!i. i < LENGTH args /\ EL i pvs ==> is_word_type (EL i (MAP SND args))` by
+    (qpat_assum `LIST_REL _ (MAP SND args) pvs` mp_tac >>
+     simp[NoAsms, LIST_REL_EL_EQN] >>
+     disch_then (irule o CONJUNCT2) >> simp[]) >>
+  `EVERY (\ty. type_memory_bytes cenv ty < 2 ** 64) (MAP SND args) /\
+   type_memory_bytes cenv ret < 2 ** 64` by
+    (qpat_assum `vis = Internal \/ _` strip_assume_tac
+     >- (qpat_x_assum `vis = Internal` SUBST_ALL_TAC >>
+         irule intcall_args_allocation_bounds_mods >>
+         goal_assum (irule_at Any) >>
+         drule_all bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
+         simp[constSubstModsTheory.subst_consts_fn_mods_def] >> strip_tac >>
+         rpt (first_assum (irule_at Any))) >>
+     qpat_x_assum `vis = Deploy` SUBST_ALL_TAC >>
+     drule_all_then ACCEPT_TAC bodyIntCallImportedBoundsTheory.selected_imported_ctor_arg_bounds) >>
+  `rbs < 2 ** 64 /\ buf_n < dimword (:256)` by
+    (qpat_assum `type_memory_bytes cenv ret < _` mp_tac >>
+     qpat_assum `rc' <= 2` mp_tac >>
+     simp[NoAsms, Abbr `buf_n`, Abbr `rbs`, wordsTheory.dimword_def] >>
+     Cases_on `0 < rc'` >> Cases_on `ret = NoneT` >> simp[] >> decide_tac) >>
+  `valid_horizon cx st0 (storage_trace_horizon es0.storage_trace) es0.storage_trace` by
+    (qpat_assum `storage_trace_domain cx st0 es0.storage_trace`
+       (ACCEPT_TAC o REWRITE_RULE [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
+  qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==> _`
+    (qspec_then `storage_trace_horizon es0.storage_trace` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `allocas_from lo s0 /\ lo <= s0.vs_alloca_next` by
+    (qpat_assum `ghost_inv_at _ lo d cenv cx es0 G0 tn0 s0` mp_tac >>
+     simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms]) >>
+  `(0 < rc' \/ 0 < rbs) ==> ?rb. compile_alloc_buffer buf_n sa = (rb,st2)` by
+    (disch_tac >> qpat_assum `_ ==> ?rb sh_rb. compile_alloc_buffer buf_n sa = _ /\ _`
+       (drule_then (qx_choose_then `rb` strip_assume_tac)) >> qexists_tac `rb` >>
+     first_assum ACCEPT_TAC) >>
+  `(rc' = 0 /\ rbs = 0) ==> st2 = sa` by
+    (strip_tac >> qpat_assum `_ ==> ?u. st2 = sa /\ _`
+       (drule_all_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  drule_all bodyIntCallSuppliedEntryPropsTheory.supplied_entry_cut >>
+  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
+    (qx_choose_then `entry` (qx_choose_then `Ga` (qx_choose_then `tna`
+      (qx_choose_then `pin` strip_assume_tac))))) >>
+  `local_ptrs_reserved cenv st2` by
+    (drule_all_then ACCEPT_TAC exprLoweringPropsTheory.local_ptrs_reserved_next_var) >>
+  `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x` by
+    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x` by
+    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp entry` by
+    (qpat_assum `!H. valid_horizon cx st0 H es0.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx es0 entry /\ _`
+       (drule_then strip_assume_tac) >>
+     drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
+  `!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+       (qspec_then `(ARB : dead)` (fn path =>
+         qpat_assum `!bb. MEM bb func.fn_blocks ==> phi_prefix_length _ = 0` (fn no_phi =>
+           qpat_assum `!fn i u. frag_reachable ctx func s0 fn i u ==> _`
+             (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom o
+              CONJ path o CONJ no_phi))))) >>
+  qunabbrev_tac `setup` >>
+  qexistsl_tac [`compiled_dflts`,`ds`,`vv`,`sm`,`shadow_vv`,`shadow_sm`,`rc'`,`rbs`,`pvs`,
+    `buf_n`,`st2`,`st2a`,`st3`,`sh_st2`,`sh_st2a`,`sh_st3`,`sup_ops`,`def_ops`,`sh_def_ops`,
+    `entry`,`Ga`,`tna`,`pin`] >>
+  rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem args_alloc_buffer_site[local]:
@@ -12409,1590 +12151,65 @@ Proof
   strip_tac >> goal_assum drule >> simp[venomInstTheory.mk_inst_def]
 QED
 
+(* The actual argument materialization uses the compiled linked package.
+   Its frame size agrees with any package of the same signature. *)
+Theorem args_linked_callee_package_room[local]:
+  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
+  vis <> External /\ MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  label = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+    (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy /\
+  lookup_function label ctx.ctx_functions = SOME callee /\
+  alloca_room ctx func u /\ fmp_room ctx func u /\
+  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (label,ops) /\ setup_callee callee argv u = SOME setup /\
+  set_internal_package_target cenv.ce_target
+    (package_internal_fn_unit mods use_trans keys cenv.ce_is_ctor pad_len
+       (src,(mut,nr,rr,name,args,dflts',ret,ss))) =
+    (lbl',ce,params,has_rb,is_nr,key,trans,view,ctor,ilen,ss',rt) /\
+  ALL_DISTINCT (MAP FST params) /\
+  (!nm off sz. MEM nm (MAP FST params) /\
+    FLOOKUP ce.ce_vars nm = SOME (MemLoc off sz) ==> sz < dimword (:256)) ==>
+  u.vs_alloca_next + internal_stack_size ce params < dimword (:256) /\
+  alloca_room ctx callee setup /\ fmp_room ctx callee setup
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  drule_all args_callee_room >> strip_tac >>
+  drule_all bodyIntCallLinkedPackageTheory.linked_selected_internal_package >> strip_tac >>
+  qpat_assum `MEM _ ips` (fn th => qabbrev_tac `pkg = ^(rand (rator (concl th)))`) >>
+  PairCases_on `pkg` >>
+  qpat_assum `Abbrev (_ = _)` (assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  `pkg0 = label /\ pkg2 = params /\ pkg1.ce_vars = ce.ce_vars` by
+    (qpat_assum `(_,_,_,_,_,_,_,_,_,_,_,_) = set_internal_package_target _ _` mp_tac >>
+     qpat_assum `set_internal_package_target _ (package_internal_fn_unit _ use_trans _ _ _ _) = _` mp_tac >>
+     qpat_assum `label = internal_fn_label _ _ _ _` mp_tac >>
+     drule bodyInvMetadataPropsTheory.contract_inv_constructor >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[compileVyperTheory.set_internal_package_target_def, package_internal_fn_unit_def,
+          subst_consts_fn_mods_def, compileVyperTheory.update_cenv_nonreentrant_def,
+          entryDispatchPropsTheory.build_compile_env_unit_subst_consts_stmts,
+          build_compile_env_unit_def] >> rpt strip_tac >> gvs[] >>
+     rpt (pairarg_tac >> simp[])) >>
+  `ALL_DISTINCT (MAP (\f. f.fn_name) raw.ctx_functions) /\
+   EVERY (\f. ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)) raw.ctx_functions` by
+    (qpat_assum `lowering_context_ok ctx` mp_tac >>
+     qpat_assum `raw.ctx_functions = ctx.ctx_functions` (fn th =>
+       simp[NoAsms,GSYM th,vyperCompilerTheory.lowering_context_ok_def,
+         venomInstTheory.ctx_fn_names_def, venomInstTheory.fn_labels_def, EVERY_MEM])) >>
+  `lookup_function pkg0 raw.ctx_functions = SOME callee` by
+    (qpat_assum `pkg0 = label` SUBST1_TAC >>
+     qpat_assum `raw.ctx_functions = ctx.ctx_functions` SUBST1_TAC >>
+     first_assum ACCEPT_TAC) >>
+  drule_all bodyFullShadowInternalRunTheory.extract_context_internal_code_by_labels >> strip_tac >>
+  `!ps. internal_stack_size pkg1 ps = internal_stack_size ce ps` by
+    (Induct >> simp[intCallCalleeTheory.internal_stack_size_def] >>
+     Cases >> simp[intCallCalleeTheory.internal_stack_size_def]) >>
+  drule args_internal_materialization_room >>
+  disch_then (qspecl_then [`setup`,`ctx`,`callee`] mp_tac) >>
+  simp[] >> impl_tac >- first_assum ACCEPT_TAC >> simp[]
+QED
+
 (* The two successful argument stages share xs in their accumulator, and
    share t as the endpoint of supplied evaluation and start of defaults. *)
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  qpat_x_assum `ilabel = _` SUBST_ALL_TAC >>
-  qpat_x_assum `cxd = _` (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
-  qpat_x_assum `after_defaults = _`
-    (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
-  qabbrev_tac `buf_n = if 0 < rc' then 32 * rc' else rbs` >>
-  qabbrev_tac `raw_ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts` >>
-  `LENGTH pvs = LENGTH args` by simp[LENGTH_compute_pass_via_stack] >>
-  qpat_assum `!tail. eval_exprs cx es _ = _` (qspec_then `[]` assume_tac) >>
-  `!src (regs : (bool # bytes32 # type_value) list).
-     storage_well_formed_on cxd src regs = storage_well_formed_on cx src regs` by
-    (qunabbrev_tac `cxd` >> POP_ASSUM_LIST (K ALL_TAC) >>
-     `!src b. get_storage (cx with stk updated_by CONS (NONE,name)) src b =
-               get_storage cx src b` by
-       (rpt gen_tac >> Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
-     simp[vyperStorageFootprintTheory.storage_well_formed_on_def]) >>
-  pop_assum (mk_asm "defaults_storage") >>
-  `!src H tr. valid_horizon cxd src H tr = valid_horizon cx src H tr` by
-    (qunabbrev_tac `cxd` >> POP_ASSUM_LIST (K ALL_TAC) >>
-     `!src b. get_storage (cx with stk updated_by CONS (NONE,name)) src b =
-               get_storage cx src b` by
-       (rpt gen_tac >> Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
-     `!src regs. storage_well_formed_on (cx with stk updated_by CONS (NONE,name)) src regs =
-                 storage_well_formed_on cx src regs` by
-       simp[vyperStorageFootprintTheory.storage_well_formed_on_def] >>
-     `!regs tr. storage_trace_backends_well_formed
-                    (cx with stk updated_by CONS (NONE,name)) regs tr =
-                storage_trace_backends_well_formed cx regs tr` by
-       (gen_tac >> Induct >>
-        simp[vyperStorageFootprintTheory.storage_trace_backends_well_formed_def] >>
-        Cases >> simp[]) >>
-     simp[vyperStorageFootprintTheory.valid_horizon_def,
-          vyperStorageFootprintTheory.storage_observations_ok_def] >>
-     simp[vyperStorageBackendTheory.get_storage_def,
-          vyperStorageFootprintTheory.storage_well_formed_on_def,
-          vyperStorageFootprintTheory.storage_trace_backends_well_formed_def,
-          vyperStorageFootprintTheory.valid_horizon_def,
-          vyperStorageFootprintTheory.storage_observations_ok_def]) >>
-  `!src tr. storage_trace_domain cxd src tr = storage_trace_domain cx src tr` by
-    simp[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-  `get_tenv cxd = get_tenv cx` by
-    simp[NoAsms, Abbr `cxd`, vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
-  `!D src G tn z. ghost_inv_at D lo d (cenv_without_defaults cenv name) cxd src G tn z =
-                  ghost_inv_at D lo d cenv cx src G tn z` by
-    (`cx_tops cxd = cx_tops cx` by
-       simp[NoAsms, Abbr `cxd`, cx_tops_def, vyperTypeEvalProofsTheory.get_module_code_stk_irrelevant] >>
-     qpat_assum `cx_tops cxd = cx_tops cx` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Cases_on `d` >> TRY (PairCases_on `x`) >>
-     simp[ghost_inv_at_def, return_buf_ptr_def, cenv_without_defaults_def]) >>
-  pop_assum (mk_asm "defaults_ghost") >>
-  `!sc z n b k. local_region (cenv_without_defaults cenv name) sc z n b k <=>
-               local_region cenv sc z n b k` by
-    simp[NoAsms, loweringStateRelDefsTheory.local_region_def, cenv_without_defaults_def] >>
-  `!G tn. ghost_kept_at lo (cenv_without_defaults cenv name) es0 sa G0 tn0 s0 G tn =
-          ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by
-    simp[ghost_kept_at_def] >>
-  `type_memory_bytes (cenv_without_defaults cenv name) = type_memory_bytes cenv` by
-    (irule compileEnvTheory.type_memory_bytes_frame >> simp[NoAsms, cenv_without_defaults_def]) >>
-  `!ty sub. type_step_offset (cenv_without_defaults cenv name) ty sub =
-            type_step_offset cenv ty sub` by
-    simp[oneline loweringPostsTheory.type_step_offset_def, cenv_without_defaults_def] >>
-  `!path ty. type_path_offset (cenv_without_defaults cenv name) ty path =
-             type_path_offset cenv ty path` by
-    (Induct >> simp[loweringPostsTheory.type_path_offset_def]) >>
-  `!src dst a z v. wb_frame (cenv_without_defaults cenv name) src dst a z v =
-                    wb_frame cenv src dst a z v` by
-    simp[wb_frame_def, locals_kept_def, loweringPostsTheory.popped_kept_def,
-         loweringPostsTheory.dynarray_len_untupled_def, cenv_without_defaults_def] >>
-  `!s res fin. eval_exprs cxd ds s = (res,fin) ==> fin.scopes = s.scopes` by
-    (rpt strip_tac >>
-     `s with scopes := s.scopes = s` by simp[NoAsms, evaluation_state_component_equality] >>
-     drule_all intcall_args_defaults_scope_action >>
-     disch_then (qspecl_then [`cxd`,`s`,`s.scopes`] (mp_tac o Q.AP_TERM `\p. (SND p).scopes`)) >>
-     qpat_assum `eval_exprs cxd ds s = _` (fn ev =>
-       qpat_assum `s with scopes := s.scopes = s` (fn upd => simp[NoAsms, ev, upd]))) >>
-  qpat_assum `expr_sim_inv cenv cx tenv ee`
-    (strip_assume_tac o MATCH_MP args_stage_source_typing) >>
-  `IS_SOME (FLOOKUP tenv.fn_sigs (NONE,name))` by
-    (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[Once well_typed_expr_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
-  `body_const_cells_agree [(NONE,tops)] cxd (tenv with current_src := NONE) ed` by
-    (`body_const_cells_agree [(NONE,tops)] cxd (tenv with current_src := NONE)
-        (ed with gas_obs := [])` suffices_by simp[] >>
-     irule body_const_cells_agree_exprs >>
-     qpat_assum `!tail. eval_exprs cxd ds _ = _`
-       (qspec_then `[]` (irule_at Any)) >> simp[]) >>
-  `body_const_cells_agree [(NONE,tops)] cx tenv ed` by
-    (`(tenv with current_src := NONE) with current_src := tenv.current_src = tenv` by
-       simp[NoAsms, vyperTypeSystemTheory.typing_env_component_equality] >>
-     `cxd with stk := cx.stk = cx` by
-       simp[NoAsms, Abbr `cxd`, vyperContextTheory.evaluation_context_component_equality] >>
-     qpat_assum `body_const_cells_agree [(NONE,tops)] cxd
-        (tenv with current_src := NONE) ed`
-       (mp_tac o Q.INST [`stk` |-> `cx.stk`] o
-        MATCH_MP body_const_cells_agree_stk o
-        Q.INST [`src` |-> `tenv.current_src`] o MATCH_MP body_const_cells_agree_current_src) >>
-     simp[]) >>
-  `!inst. active_inst func inst u ==> frag_reachable ctx func s0 func inst u` by
-    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
-       (qspec_then `DF (storage_trace_horizon ed.storage_trace)` assume_tac) >>
-     map_every (fn q => qpat_assum q mp_tac)
-       [`body_inv tops ctx cenv cx`, `MEM func ctx.ctx_functions`,
-        `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`,
-        `gas_path ctx func entry (LENGTH marks) (OK t)`,
-        `gas_path ctx func t (LENGTH dm) (OK u)`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[args_invoke_reach]) >>
-  rename1 `eval_operands _ u = SOME wd` >>
-  `?penv. bind_arguments (get_tenv cx) args (xs ++ dvs) = SOME penv` by
-    (Cases_on `bind_arguments (get_tenv cx) args (xs ++ dvs)` >> simp[] >>
-     `after_defaults ed.scopes dvs (ed with gas_obs := []) =
-        (INR (Error (TypeError "IntCall bind_arguments")),ed with gas_obs := [])` by
-       (qunabbrev_tac `after_defaults` >>
-        simp[lift_option_type_def, vyperStateTheory.bind_def,
-             pairTheory.UNCURRY, raise_def]) >>
-     `P (INR (Error (TypeError "IntCall bind_arguments")))` by
-       (qpat_assum `gas_admissible ((\dvs src. after_defaults src.scopes dvs src) dvs) P ed`
-          (qspecl_then [`[]`,`INR (Error (TypeError "IntCall bind_arguments"))`,
-                        `ed with gas_obs := []`] (mp_tac o BETA_RULE) o
-           REWRITE_RULE [gasContextTheory.gas_admissible_def]) >>
-        qpat_assum `after_defaults ed.scopes dvs (ed with gas_obs := []) = _`
-          (fn th => simp[NoAsms,th])) >>
-     qpat_assum `!e. P (INR e) ==> expr_vv_res_ok (INR e)`
-       (qspec_then `Error (TypeError "IntCall bind_arguments")` drule) >>
-     simp[NoAsms,exprSimDefsTheory.expr_vv_res_ok_def]) >>
-  rename1 `bind_arguments (get_tenv cx) args (xs ++ dvs) = SOME penv` >>
-  `body_const_cells_agree [(NONE,tops)] cx tenv (ed with scopes := [penv])`
-    by simp[] >>
-  rename1 `evaluate_type (get_tenv cx) ret = SOME rtv` >>
-  `env_context_consistent tenv cx` by
-    (qpat_assum `env_consistent tenv cx ee`
-       (ACCEPT_TAC o cj 1 o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def])) >>
-  `context_function_live cx (NONE,name)` by
-    (qpat_assum `env_context_consistent tenv cx` mp_tac >>
-     qpat_assum `IS_SOME (FLOOKUP tenv.fn_sigs (NONE,name))` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[vyperTypeInvariantsTheory.env_context_consistent_def,
-          vyperTypeInvariantsTheory.fn_sigs_live_def, optionTheory.IS_SOME_EXISTS] >>
-     metis_tac[]) >>
-  `ret <> NoneT ==> 0 < type_memory_size rtv` by
-    (disch_tac >>
-     mp_tac (Q.INST [`env` |-> `tenv`, `src` |-> `NONE`, `tv` |-> `rtv`]
-       internalReturnMemoryInputsTheory.callable_return_memory_size_pos) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[NoAsms]) >>
-  `?H. valid_horizon cx st0 H ed.storage_trace` by
-    (qpat_assum `storage_trace_domain cxd st0 ed.storage_trace` mp_tac >>
-     qpat_assum `!src tr. storage_trace_domain cxd src tr = _`
-       (fn th => pure_rewrite_tac[th]) >>
-     rewrite_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-     disch_tac >> qexists_tac `storage_trace_horizon ed.storage_trace` >>
-     first_assum ACCEPT_TAC) >>
-  `ed.scopes = ee.scopes` by
-    (qpat_assum `!s res fin. eval_exprs cxd ds s = (res,fin) ==> _` (fn frame =>
-       qpat_assum `!tail. eval_exprs cxd ds _ = _`
-         (qspec_then `[]` (mp_tac o MATCH_MP (SPEC_ALL frame)))) >>
-     simp[NoAsms]) >>
-  `!tail sc. lock_if_nr cx nr (is_view_mut mut)
-       (ed with <|scopes := sc; gas_obs := tail|>) =
-     (FST (lock_if_nr cx nr (is_view_mut mut) ed),
-      SND (lock_if_nr cx nr (is_view_mut mut) ed) with
-          <|scopes := sc; gas_obs := tail|>)` by
-    (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
-     Cases_on `nr` >> simp[lock_if_nr_def, return_def] >>
-     Cases_on `cx.nonreentrant_slot` >> simp[raise_def] >>
-     simp[acquire_nonreentrant_lock_def, ignore_bind_def,
-          vyperStateTheory.bind_def, record_storage_event_def,
-          get_transient_storage_def, update_transient_def, return_def,
-          raise_def, check_not_static_def, check_def, assert_def, COND_RATOR] >>
-     rpt IF_CASES_TAC >>
-     simp[vyperStateTheory.bind_def, return_def, raise_def,
-          update_transient_def, assert_def] >>
-     Cases_on `mut = View \/ mut = Pure` >> simp[]) >>
-  `!err locked. lock_if_nr cx nr (is_view_mut mut) ed = (INR err,locked) ==>
-     !tail.
-       after_defaults ed.scopes dvs (ed with gas_obs := tail) =
-         (INR err, locked with <|scopes := ed.scopes; gas_obs := tail|>) /\
-       bind (intcall_rest cx name mut nr ss ed.scopes rtv) f
-         ((ed with scopes := [penv]) with gas_obs := tail) =
-         (INR err, locked with <|scopes := [penv]; gas_obs := tail|>)` by
-    (map_every qx_gen_tac [`err`,`locked`] >>
-     disch_then (fn th =>
-       qpat_assum `!tail sc. lock_if_nr _ _ _ _ = _`
-         (assume_tac o REWRITE_RULE [th, pairTheory.FST, pairTheory.SND])) >>
-     qx_gen_tac `tail` >>
-     `ed with <|scopes := ed.scopes; gas_obs := tail|> =
-      ed with gas_obs := tail` by
-       simp[NoAsms, evaluation_state_component_equality] >>
-     `lock_if_nr cx nr (is_view_mut mut) (ed with gas_obs := tail) =
-       (INR err, locked with <|scopes := ed.scopes; gas_obs := tail|>)` by
-       (qpat_assum `!tail sc. lock_if_nr _ _ _ _ = (INR err,_)`
-          (qspecl_then [`tail`,`ed.scopes`] mp_tac) >>
-        qpat_assum `ed with <|scopes := ed.scopes; gas_obs := tail|> = _`
-          (fn th => rewrite_tac[th])) >>
-     `lock_if_nr cx nr (is_view_mut mut)
-       ((ed with scopes := [penv]) with gas_obs := tail) =
-       (INR err, locked with <|scopes := [penv]; gas_obs := tail|>)` by
-       (qpat_assum `!tail sc. lock_if_nr _ _ _ _ = (INR err,_)`
-          (qspecl_then [`tail`,`[penv]`] mp_tac) >>
-        simp[NoAsms, evaluation_state_component_equality]) >>
-     conj_tac
-     >- (qunabbrev_tac `after_defaults` >> BETA_TAC >>
-         qpat_assum `bind_arguments _ args (xs ++ dvs) = SOME penv` mp_tac >>
-         qpat_assum `evaluate_type _ ret = SOME rtv` mp_tac >>
-         qpat_assum `lock_if_nr _ _ _ (ed with gas_obs := tail) = _` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 disch_tac >>
-         ASM_SIMP_TAC std_ss [lift_option_type_def, vyperStateTheory.bind_def,
-                      ignore_bind_def, return_def, pairTheory.pair_case_thm, sumTheory.sum_case_def]) >>
-     qpat_assum `lock_if_nr _ _ _ ((ed with scopes := [penv]) with gas_obs := tail) = _`
-       (fn th => SIMP_TAC std_ss [th,intcall_rest_def,vyperStateTheory.bind_def,
-          ignore_bind_def,pairTheory.pair_case_thm,sumTheory.sum_case_def])) >>
-  `!locked. lock_if_nr cx nr (is_view_mut mut) ed = (INL (),locked) ==>
-     !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
-       bind (intcall_rest cx name mut nr ss ed.scopes rtv) f
-         ((ed with scopes := [penv]) with gas_obs := tail)` by
-    (qx_gen_tac `locked` >> disch_then (fn th =>
-       qpat_assum `!tail sc. lock_if_nr _ _ _ _ = _`
-         (assume_tac o REWRITE_RULE [th, pairTheory.FST, pairTheory.SND])) >>
-     qx_gen_tac `tail` >>
-     `ed with <|scopes := ed.scopes; gas_obs := tail|> =
-      ed with gas_obs := tail` by
-       simp[NoAsms, evaluation_state_component_equality] >>
-     `lock_if_nr cx nr (is_view_mut mut) (ed with gas_obs := tail) =
-       (INL (), locked with <|scopes := ed.scopes; gas_obs := tail|>)` by
-       (qpat_assum `!tail sc. lock_if_nr _ _ _ _ = (INL (),_)`
-          (qspecl_then [`tail`,`ed.scopes`] mp_tac) >>
-        qpat_assum `ed with <|scopes := ed.scopes; gas_obs := tail|> = _`
-          (fn th => rewrite_tac[th])) >>
-     qunabbrev_tac `after_defaults` >> BETA_TAC >>
-     qpat_assum `bind_arguments _ args (xs ++ dvs) = SOME penv` (fn bth =>
-       qpat_assum `evaluate_type _ ret = SOME rtv` (fn rth =>
-         SIMP_TAC std_ss [bth,rth,lift_option_type_def,bind_return,ignore_bind_def])) >>
-     `((ed with scopes := [penv]) with gas_obs := tail) =
-      ((ed with gas_obs := tail) with scopes := [penv])` by
-       simp[NoAsms, evaluation_state_component_equality] >>
-     qpat_assum `((ed with scopes := [penv]) with gas_obs := tail) = _`
-       SUBST1_TAC >>
-     once_rewrite_tac[vyperStateTheory.bind_def] >>
-     qpat_assum `lock_if_nr _ _ _ (ed with gas_obs := tail) = (INL (),_)`
-       (mp_then Any (fn th => rewrite_tac[th])
-         (SIMP_RULE std_ss [lift_option_type_def] intcall_args_lock_push_success))) >>
-  `!tail. FST (after_defaults ed.scopes dvs (ed with gas_obs := tail)) =
-     FST (bind (intcall_rest cx name mut nr ss ed.scopes rtv) f
-       ((ed with scopes := [penv]) with gas_obs := tail))` by
-    (qpat_assum `!locked. lock_if_nr _ _ _ _ = (INL (),_) ==> _` mp_tac >>
-     qpat_assum `!err locked. lock_if_nr _ _ _ _ = (INR err,locked) ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `lock_if_nr cx nr (is_view_mut mut) ed` >>
-     rename1 `lock_if_nr _ _ _ _ = (lr,locked)` >>
-     Cases_on `lr` >> simp[oneTheory.one] >> metis_tac[pairTheory.FST]) >>
-  `gas_admissible (bind (intcall_rest cx name mut nr ss ed.scopes rtv) f)
-     P (ed with scopes := [penv])` by
-    (rewrite_tac[gasContextTheory.gas_admissible_def] >>
-     map_every qx_gen_tac [`tail`,`res`,`out_src`] >> disch_tac >>
-     Cases_on `after_defaults ed.scopes dvs (ed with gas_obs := tail)` >>
-     qpat_assum `after_defaults _ _ _ = (_,_)` (fn ath =>
-       qpat_assum `bind (intcall_rest _ _ _ _ _ _ _) f _ = (_,_)` (fn bth =>
-         qpat_assum `!tail. FST (after_defaults _ _ _) = _`
-           (qspec_then `tail` (SUBST1_TAC o REWRITE_RULE [ath,bth,pairTheory.FST] o SYM)))) >>
-     qpat_assum `gas_admissible ((\dvs src. after_defaults src.scopes dvs src) dvs) P ed`
-       (qspecl_then [`tail`,`q`,`r`] mp_tac o BETA_RULE o
-        REWRITE_RULE [gasContextTheory.gas_admissible_def]) >>
-     qpat_assum `after_defaults _ _ _ = (q,r)`
-       (fn th => simp[NoAsms,th])) >>
-  `gas_admissible (intcall_rest cx name mut nr ss ed.scopes rtv)
-     expr_vv_res_ok (ed with scopes := [penv])` by
-    (rewrite_tac[gasContextTheory.gas_admissible_def] >>
-     map_every qx_gen_tac [`tail`,`res`,`out_src`] >> disch_tac >>
-     Cases_on `res` >-
-       (qpat_assum `intcall_rest _ _ _ _ _ _ _ _ = (INL _,_)` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >>
-        simp[intcall_rest_def, vyperStateTheory.bind_def, ignore_bind_def,
-             return_def, CaseEq "prod", CaseEq "sum",
-             exprSimDefsTheory.expr_vv_res_ok_def] >>
-        rpt strip_tac >> metis_tac[]) >>
-     first_x_assum irule >>
-     qpat_assum `gas_admissible (bind (intcall_rest _ _ _ _ _ _ _) f) P _`
-       (qspec_then `tail` mp_tac o REWRITE_RULE [gasContextTheory.gas_admissible_def]) >>
-     simp[Once vyperStateTheory.bind_def]) >>
-  `eval_exprs cxd raw_ds
-       ((ee with gas_obs := gas_explicit dm t.vs_gas_readings) with scopes := [FEMPTY]) =
-     (INL dvs, (ed with gas_obs := []) with scopes := [FEMPTY])` by
-    (`(ee with gas_obs := gas_explicit dm t.vs_gas_readings) with scopes := [FEMPTY] =
-        (ee with scopes := [FEMPTY]) with gas_obs := gas_explicit dm t.vs_gas_readings` by
-       simp[NoAsms, evaluation_state_component_equality] >>
-     pop_assum (fn upd =>
-       pure_rewrite_tac[upd] >>
-       qpat_assum `!gs scs. eval_exprs cxd ds _ = _`
-         (qspecl_then [`gas_explicit dm t.vs_gas_readings`, `[FEMPTY]`]
-           (fn th => pure_rewrite_tac[GSYM th])) >>
-       pure_rewrite_tac[GSYM upd]) >>
-     drule_all intcall_args_defaults_scope_action >>
-     disch_then (qspecl_then [`cxd`,`ee with gas_obs := gas_explicit dm t.vs_gas_readings`,
-                              `[FEMPTY]`] mp_tac) >>
-     qpat_assum `!tail. eval_exprs cxd ds _ = _` (qspec_then `[]` mp_tac) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
-  `call_evaluation_safe (cx with stk updated_by CONS (NONE,name))
-      (int_calls_stmts ss)` by
-    (irule vyperTypeCallStackSoundnessTheory.call_evaluation_safe_push_body >>
-     qpat_assum `lookup_callable_function cx.in_deploy name tops = SOME _` (irule_at Any) >>
-     qpat_assum `get_module_code cx NONE = SOME tops` (irule_at Any) >>
-     qpat_assum `call_evaluation_safe cx ((NONE,name)::_)` (irule_at Any) >> simp[NoAsms]) >>
-  qpat_assum `!src dst a u v. wb_frame (cenv_without_defaults cenv name) src dst a u v = _`
-    (fn th => qpat_assum `wb_frame (cenv_without_defaults cenv name) es0 ed sa s0 u`
-       (strip_assume_tac o REWRITE_RULE [th,wb_frame_def])) >>
-  `expr_sim_inv cenv cx tenv ed` by
-    (irule args_defaults_restore_expr_sim_inv >>
-     qpat_assum `expr_sim_inv (cenv_without_defaults cenv name) cxd _ ed` mp_tac >>
-     qunabbrev_tac `cxd` >> disch_then (irule_at Any) >>
-     qexists_tac `ee` >> first_assum ACCEPT_TAC) >>
-  `((ed with scopes := [penv]) with scopes := ed.scopes) = ed` by
-    simp[NoAsms,evaluation_state_component_equality] >>
-  `(ed with scopes := [penv]).scopes = [penv]` by simp[NoAsms] >>
-  qabbrev_tac `lbl = internal_fn_label (cenv.ce_func_ids (nsid_to_string (NONE,name)))
-              (nsid_to_string (NONE,name))
-              (cenv.ce_func_param_types (nsid_to_string (NONE,name))) cenv.ce_is_ctor` >>
-  `!ops emitted. fn_has_code st3 emitted func /\
-      ((?a. emit_void INVOKE (Label lbl::ops) st3 = (a,emitted)) \/
-       (?n outs. emit_multi_op INVOKE (Label lbl::ops) n st3 = (outs,emitted))) ==>
-      ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
-        get_instruction bb u.vs_inst_idx = SOME inst /\
-        inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (lbl,ops)` by
-    (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-     irule args_invoke_code_at_cursor >> qexistsl_tac [`emitted`,`st3`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!ops outs mid rbuf rets.
-      emit_multi_op INVOKE (Label lbl::ops) rc' st3 = (outs,mid) /\
-      store_multi_results rbuf outs 0 mid = (rets,sm) ==>
-      fn_has_code st3 mid func` by
-    (rpt strip_tac >>
-     `cs_extends st3 mid` by
-       (qspecl_then [`INVOKE`,`Label lbl::ops`,`rc'`,`st3`,`K T`]
-          mp_tac externalEntryShapeTheory.emit_multi_op_labels >> simp[]) >>
-     `cs_extends mid sm` by
-       (qspecl_then [`rbuf`,`outs`,`0`,`mid`,`K T`]
-          mp_tac externalEntryShapeTheory.store_multi_results_labels >> simp[]) >>
-     irule (cj 1 fn_has_code_split) >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `sm` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `(rc' <> 0 \/ rbs = 0) ==>
-      ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
-        get_instruction bb u.vs_inst_idx = SOME inst /\
-        inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (lbl,sup_ops ++ def_ops)` by
-    (disch_tac >> Cases_on `rc' = 0`
-     >- (`rc' = 0 /\ rbs = 0` by
-           (qpat_assum `rc' <> 0 \/ rbs = 0` mp_tac >> simp[NoAsms] >>
-            qpat_assum `rc' = 0` (fn th => simp[NoAsms,th])) >>
-         qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _` (drule_all_then strip_assume_tac) >>
-         qpat_assum `!ops emitted. fn_has_code st3 emitted func /\ _ ==> ?bb inst. _` irule >>
-         qexists_tac `sm` >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> disj1_tac >> goal_assum (drule_at Any)) >>
-     `0 < rc'` by
-       (qpat_assum `rc' <> 0` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-     qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
-                   emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
-       (drule_then (qx_choose_then `rbuf` (qx_choose_then `results`
-          (qx_choose_then `mid` (qx_choose_then `ignored` strip_assume_tac))))) >>
-     qpat_assum `!ops emitted. fn_has_code st3 emitted func /\ _ ==> ?bb inst. _`
-       irule >> qexists_tac `mid` >> conj_tac
-     >~ [`_ \/ _`] >- (disj2_tac >> qexistsl_tac [`rc'`,`results`] >> first_assum ACCEPT_TAC) >>
-     qpat_assum `!ops outs mid rbuf rets. _ ==> fn_has_code st3 mid func`
-       irule >> qexistsl_tac [`sup_ops ++ def_ops`,`results`,`rbuf.buf_operand`,`ignored`] >>
-       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!rbuf. rc' = 0 /\ 0 < rbs /\ compile_alloc_buffer rbs sa = (rbuf,st2) ==>
-       ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
-         get_instruction bb u.vs_inst_idx = SOME inst /\
-         inst.inst_opcode = INVOKE /\
-         decode_invoke inst = SOME (lbl,rbuf.buf_operand :: (sup_ops ++ def_ops))` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?b e. compile_alloc_buffer rbs sa = (b,st2) /\
-                 emit_void INVOKE _ st3 = (e,sm) /\ _` mp_tac >>
-     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then (qx_choose_then `rb` (qx_choose_then `ignored` strip_assume_tac)) >>
-     `rb = rbuf` by
-       (qpat_assum `compile_alloc_buffer rbs sa = (rb,st2)` mp_tac >>
-        qpat_assum `compile_alloc_buffer rbs sa = (rbuf,st2)` (fn th => simp[NoAsms,th])) >>
-     qpat_assum `!ops emitted. fn_has_code st3 emitted func /\ _ ==> ?bb inst. _` irule >>
-     qexists_tac `sm` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     disj1_tac >> qexists_tac `ignored` >>
-     qpat_assum `rb = rbuf` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `st3.cs_next_id <= sm.cs_next_id` by
-    (Cases_on `0 < rc'`
-     >- (qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
-                     emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
-           (drule_then (qx_choose_then `rb` (qx_choose_then `results`
-              (qx_choose_then `mid` (qx_choose_then `ignored` strip_assume_tac))))) >>
-         `st3.cs_next_id <= mid.cs_next_id` by
-           (qpat_assum `emit_multi_op INVOKE _ rc' st3 = (results,mid)`
-              (fn eq => mp_tac (REWRITE_RULE[eq] (Q.SPECL
-                [`INVOKE`,`Label lbl::(sup_ops ++ def_ops)`,`rc'`,`st3`]
-                exprLoweringPropsTheory.ci_mono_emit_multi_op))) >>
-            simp[NoAsms,exprLoweringPropsTheory.ci_mono_def]) >>
-         `mid.cs_next_id <= sm.cs_next_id` by
-           (qpat_assum `store_multi_results rb.buf_operand results 0 mid = (ignored,sm)`
-              (fn eq => mp_tac (REWRITE_RULE[eq] (Q.SPECL
-                [`rb.buf_operand`,`results`,`0`,`mid`]
-                exprLoweringPropsTheory.ci_mono_store_multi_results))) >>
-            simp[NoAsms,exprLoweringPropsTheory.ci_mono_def]) >>
-         qpat_assum `st3.cs_next_id <= mid.cs_next_id` mp_tac >>
-         qpat_assum `mid.cs_next_id <= sm.cs_next_id` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-     `rc' = 0` by
-       (qpat_assum `~(0 < rc')` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-     `?ops ignored. emit_void INVOKE ops st3 = (ignored,sm)` by
-       (Cases_on `rbs = 0`
-        >- (qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _`
-              (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any)) >>
-        `0 < rbs` by
-          (qpat_assum `rbs <> 0` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-        qpat_assum `rc' = 0 /\ 0 < rbs ==> ?b e. compile_alloc_buffer rbs sa = (b,st2) /\ _`
-          (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any)) >>
-     drule (cj 2 compilerInstructionSuffixTheory.added_insts_emit_void) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-  `(0 < rc' \/ 0 < rbs) ==> ?rb q b.
-     compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
-     rb.buf_size = buf_n /\ pin = SOME (q,b,buf_n) /\
-     FLOOKUP Gd q = SOME (b,buf_n) /\ op_taint tnd (Var q) = {} /\
-     eval_operand (Var q) u = SOME (n2w b) /\
-     FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,buf_n) /\
-     sa.cs_next_id < sm.cs_next_id /\ lo <= b /\ b + buf_n <= u.vs_alloca_next /\
-     !n lb sz. local_region (cenv_without_defaults cenv name) ed.scopes u n lb sz ==>
-       b + buf_n <= lb \/ lb + sz <= b` by
-    (disch_tac >>
-     qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q w.
-                  compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
-                  rb.buf_size = buf_n /\ pin = SOME (q,w2n w,buf_n)`
-       (drule_then (qx_choose_then `rb` (qx_choose_then `q`
-          (qx_choose_then `w` strip_assume_tac)))) >>
-     qpat_assum `case pin of NONE => T | SOME (pinvar,pb,pk) => FLOOKUP Gd pinvar = SOME (pb,pk) /\ _` mp_tac >>
-     qpat_assum `pin = SOME (q,w2n w,buf_n)` (fn th => simp[NoAsms,th]) >>
-     strip_tac >> qexists_tac `rb` >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (simp[venomStateTheory.eval_operand_def] >> NO_TAC) >>
-     qpat_assum `sa.cs_next_id < st3.cs_next_id` mp_tac >>
-     qpat_assum `st3.cs_next_id <= sm.cs_next_id` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-  `!rb. (0 < rc' \/ 0 < rbs) /\ compile_alloc_buffer buf_n sa = (rb,st2) ==>
-      vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (NONE,name)))
-             (base_ptr rb)` by
-    (gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-     Cases_on `0 < rc'`
-     >- (qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
-                    emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
-           (drule_then strip_assume_tac) >>
-         qpat_assum `vv = LocatedValue _ _` mp_tac >>
-         qpat_assum `compile_alloc_buffer (32 * rc') sa = (_,st2)` mp_tac >>
-         qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
-         qunabbrev_tac `buf_n` >>
-     (qpat_assum `0 < rc'` mp_tac ORELSE qpat_assum `~(0 < rc')` mp_tac) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
-     `rc' = 0 /\ 0 < rbs` by
-       (qpat_assum `~(0 < rc')` mp_tac >> qpat_assum `0 < rc' \/ 0 < rbs` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?b e. compile_alloc_buffer rbs sa = (b,st2) /\ _`
-       (drule_all_then strip_assume_tac) >>
-     qpat_assum `vv = LocatedValue _ _` mp_tac >>
-     qpat_assum `compile_alloc_buffer rbs sa = (_,st2)` mp_tac >>
-     qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
-     qunabbrev_tac `buf_n` >>
-     (qpat_assum `0 < rc'` mp_tac ORELSE qpat_assum `~(0 < rc')` mp_tac) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
-  `!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==>
-     ?x off aid.
-       p.ptr_operand = Var x /\ op_taint tnd (Var x) = {} /\
-       FLOOKUP Gd x = SOME (off,buf.buf_size) /\
-       eval_operand p.ptr_operand u = SOME (n2w off) /\
-       FLOOKUP u.vs_allocas aid = SOME (off,buf.buf_size) /\
-       aid = sa.cs_next_id /\ aid < sm.cs_next_id /\
-       lo <= off /\ off + buf.buf_size <= u.vs_alloca_next` by
-    (rpt gen_tac >> strip_tac >>
-     `0 < rc' \/ 0 < rbs` by
-       (spose_not_then assume_tac >>
-        `rc' = 0 /\ rbs = 0` by
-          (qpat_assum `~(0 < rc') /\ ~(0 < rbs)` mp_tac >>
-           POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-        qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _`
-          (drule_all_then strip_assume_tac) >>
-        qpat_assum `vv = StackValue _ _` mp_tac >>
-        qpat_assum `vv = LocatedValue _ _` (fn th => simp[NoAsms,th])) >>
-     qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
-        compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
-        rb.buf_size = buf_n /\ pin = SOME (q,b,buf_n) /\ _` mp_tac >>
-     (impl_tac >- simp[]) >>
-     disch_then (qx_choose_then `rb` (qx_choose_then `q`
-       (qx_choose_then `b` strip_assume_tac))) >>
-     `p = base_ptr rb` by
-       (qpat_assum `!rb. (0 < rc' \/ 0 < rbs) /\ compile_alloc_buffer buf_n sa = (rb,st2) ==> _`
-          (qspec_then `rb` mp_tac) >>
-        (impl_tac >- simp[]) >>
-        qpat_assum `vv = LocatedValue _ p` (fn th => simp[NoAsms,th])) >>
-     qpat_x_assum `p = base_ptr rb` SUBST_ALL_TAC >>
-     `buf = rb` by
-       (qpat_assum `(base_ptr rb).ptr_buf = SOME buf` mp_tac >>
-        simp[NoAsms,contextTheory.base_ptr_def]) >>
-     qpat_x_assum `buf = rb` SUBST_ALL_TAC >>
-     qexistsl_tac [`q`,`b`,`sa.cs_next_id`] >> simp[contextTheory.base_ptr_def]) >>
-  `eval_operands (sup_ops ++ def_ops) u = SOME wd` by
-    (qpat_assum `eval_operands ([] ++ sup_ops ++ def_ops) u = SOME wd` mp_tac >>
-     simp[NoAsms]) >>
-  `?bops bws ibb ii.
-       lookup_block u.vs_current_bb func.fn_blocks = SOME ibb /\
-       get_instruction ibb u.vs_inst_idx = SOME ii /\ ii.inst_opcode = INVOKE /\
-       decode_invoke ii = SOME (lbl,bops ++ sup_ops ++ def_ops) /\
-       eval_operands (bops ++ sup_ops ++ def_ops) u = SOME (bws ++ wd) /\
-       EVERY (\op. op_taint tnd op = {}) bops /\
-       ((rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []) /\
-       (rc' = 0 /\ 0 < rbs ==>
-          ?rb b. compile_alloc_buffer rbs sa = (rb,st2) /\
-                 bops = [rb.buf_operand] /\ bws = [n2w b] /\
-                 FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,rb.buf_size) /\
-                 op_prov Gd rb.buf_operand = SOME (b,rb.buf_size) /\
-                 sa.cs_next_id < sm.cs_next_id /\ lo <= b /\
-                 b + rb.buf_size <= u.vs_alloca_next)` by
-    (Cases_on `rc' = 0 /\ 0 < rbs`
-     >- (`0 < rc' \/ 0 < rbs` by simp[] >>
-         qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
-           compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\ _`
-           mp_tac >> (impl_tac >- simp[]) >>
-         disch_then (qx_choose_then `rb` (qx_choose_then `q`
-           (qx_choose_then `b` strip_assume_tac))) >>
-         `buf_n = rbs` by simp[Abbr `buf_n`] >>
-         `compile_alloc_buffer rbs sa = (rb,st2)` by
-           (qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
-            qpat_assum `buf_n = rbs` (fn th => rewrite_tac[th])) >>
-         qpat_assum `!rb. rc' = 0 /\ 0 < rbs /\ compile_alloc_buffer rbs sa = (rb,st2) ==> _`
-           (qspec_then `rb` mp_tac) >> (impl_tac >- simp[]) >>
-         disch_then (qx_choose_then `ibb` (qx_choose_then `ii` strip_assume_tac)) >>
-         qexistsl_tac [`[rb.buf_operand]`,`[n2w b]`,`ibb`,`ii`] >>
-         simp[venomStateTheory.eval_operands_def,ptrDisciplineTheory.op_prov_def] >>
-         qexists_tac `rb` >> simp[]) >>
-     `(rc' <> 0 \/ rbs = 0)` by
-       (qpat_assum `~(rc' = 0 /\ 0 < rbs)` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-     qpat_assum `(rc' <> 0 \/ rbs = 0) ==> ?bb inst. _` mp_tac >>
-     (impl_tac >- simp[]) >>
-     disch_then (qx_choose_then `ibb` (qx_choose_then `ii` strip_assume_tac)) >>
-     qexistsl_tac [`[]`,`[]`,`ibb`,`ii`] >> simp[]) >>
-  `EVERY (\ty. IS_SOME (evaluate_type (get_tenv cx) ty)) (MAP SND args)` by
-    (qpat_assum `bind_arguments (get_tenv cx) args (xs ++ dvs) = SOME penv`
-       (mp_then Any ACCEPT_TAC args_bound_types_evaluate)) >>
-  `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` by
-    (qpat_assum `LENGTH (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args)) = _`
-       mp_tac >> pure_rewrite_tac[listTheory.TAKE_DROP,listTheory.APPEND] >>
-     disch_then ACCEPT_TAC) >>
-  `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops)) ==>
-     ?aid. FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
-       sa.cs_next_id <= aid /\ aid < st3.cs_next_id /\ lo <= b /\ b + cap <= u.vs_alloca_next` by
-    (rpt gen_tac >> disch_tac >> irule args_staged_provenance >>
-     qpat_assum `MEM (SOME _) (MAP (op_prov Gd) _)` (irule_at Any) >>
-     qpat_assum `EVERY (\ty. IS_SOME (evaluate_type (get_tenv cx) ty)) (MAP SND args)` (irule_at Any) >>
-     qexists_tac `pvs` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qpat_assum `!j rt. j < LENGTH ([] ++ sup_ops ++ def_ops) /\ _ ==> _` mp_tac >>
-     qpat_assum `get_tenv cxd = get_tenv cx` (fn th => rewrite_tac[th]) >>
-     pure_rewrite_tac[listTheory.TAKE_DROP,listTheory.APPEND] >>
-     disch_then (fn th => map_every qx_gen_tac [`j`,`rt`] >> strip_tac >>
-       qspecl_then [`j`,`rt`] mp_tac th) >>
-     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `EVERY (\op. op_taint tnd op = {}) (bops ++ sup_ops ++ def_ops)` by
-    (qpat_assum `EVERY (\op. op_taint tnd op = {}) ([] ++ sup_ops ++ def_ops)` mp_tac >>
-     qpat_assum `EVERY (\op. op_taint tnd op = {}) bops` mp_tac >>
-     pure_rewrite_tac[listTheory.EVERY_APPEND,listTheory.APPEND,listTheory.EVERY_DEF] >>
-     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-  `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (bops ++ sup_ops ++ def_ops)) ==>
-     ?aid. FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
-       sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\ lo <= b /\ b + cap <= u.vs_alloca_next` by
-    (rpt gen_tac >> disch_tac >>
-     `MEM (SOME (b,cap)) (MAP (op_prov Gd) bops) \/
-      MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops))` by
-       (qpat_x_assum `MEM (SOME _) (MAP (op_prov Gd) (bops ++ sup_ops ++ def_ops))`
-          mp_tac >>
-        pure_rewrite_tac[listTheory.MAP_APPEND,listTheory.MEM_APPEND] >>
-        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
-     >- (Cases_on `rc' = 0 /\ 0 < rbs`
-         >- (qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb b. _` mp_tac >>
-             (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-             qpat_x_assum `MEM (SOME _) (MAP (op_prov Gd) bops)` mp_tac >>
-             qpat_assum `bops = [_]` (fn th => rewrite_tac[th]) >>
-             qpat_assum `op_prov Gd _ = SOME _` (fn th => simp[NoAsms,th]) >>
-             strip_tac >> qexists_tac `sa.cs_next_id` >> simp[]) >>
-         qpat_assum `(rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []` mp_tac >>
-         (impl_tac >-
-           (qpat_assum `~(rc' = 0 /\ 0 < rbs)` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >> decide_tac)) >>
-         strip_tac >> qpat_x_assum `MEM (SOME _) (MAP (op_prov Gd) bops)` mp_tac >>
-         qpat_assum `bops = []` (fn th => simp[NoAsms,th])) >>
-     qpat_assum `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops)) ==> _`
-       (drule_then strip_assume_tac) >>
-     qexists_tac `aid` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     qpat_assum `st3.cs_next_id <= sm.cs_next_id` mp_tac >>
-     qpat_assum `aid < st3.cs_next_id` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-  `fn_has_code sa sm func` by
-    (qspecl_then [`sa`,`sm`,`sb`,`func`] mp_tac fn_has_code_split >>
-     (impl_tac >-
-       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-        map_every (fn pat => qpat_assum pat mp_tac)
-          [`cs_extends sa st2`,`cs_extends st2 st2a`,
-           `cs_extends st2a st3`,`cs_extends st3 sm`] >>
-        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[cs_extends_trans])) >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
-  `!H. valid_horizon cx st0 H ed.storage_trace ==>
-     intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es sa sm
-       vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) ed.scopes penv rtv
-       (ed with scopes := [penv]) u Gd tnd` by
-    (qx_gen_tac `H` >> disch_tac >>
-     `valid_horizon cxd st0 H ed.storage_trace` by
-       (qpat_assum `!src h tr. valid_horizon cxd src h tr = _`
-          (fn th => once_rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
-     qpat_assum `!H. valid_horizon cxd st0 H ed.storage_trace ==> _`
-       (drule_then strip_assume_tac) >>
-     `stmt_state_rel H ctx func cenv cx ed u` by
-       (irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
-        qpat_assum `stmt_state_rel H ctx func (cenv_without_defaults cenv name) cxd ed u`
-          mp_tac >>
-        qunabbrev_tac `cxd` >>
-        rewrite_tac[intcall_args_stmt_state_rel_push] >>
-        disch_then (irule_at Any) >> simp[NoAsms,cenv_without_defaults_def]) >>
-     `storage_well_formed_on cx ed (FST H)` by
-       (asm "defaults_storage" (MATCH_MP_TAC o iffLR o SPEC_ALL) >>
-        first_assum ACCEPT_TAC) >>
-     `ghost_inv_at (DF H) lo d cenv cx ed Gd tnd u` by
-       (asm "defaults_ghost" (MATCH_MP_TAC o iffLR o SPEC_ALL) >>
-        first_assum ACCEPT_TAC) >>
-     `storage_well_formed_on cx (ed with scopes := [penv]) (FST H)` by
-       (rewrite_tac[vyperFiniteStoragePreservationTheory.storage_well_formed_on_scopes] >>
-        first_assum ACCEPT_TAC) >>
-     `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-       (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
-          (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-     `fmp_room ctx func u` by
-       (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
-          (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room)) >>
-     `ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gd tnd` by
-       (qpat_assum `!G tn. ghost_kept_at lo (cenv_without_defaults cenv name) _ _ _ _ _ G tn = _`
-          (fn th => once_rewrite_tac[GSYM th]) >> first_assum ACCEPT_TAC) >>
-     `!n b len aid off asz.
-        local_region cenv ed.scopes u n b len /\
-        FLOOKUP u.vs_allocas aid = SOME (off,asz) /\
-        sa.cs_next_id <= aid /\ aid < sm.cs_next_id ==>
-        regions_disjoint b len off asz` by
-       (rpt strip_tac >> spose_not_then assume_tac >>
-         qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
-           (mp_then Any strip_assume_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
-         qpat_x_assum `local_region _ _ _ _ _ _`
-           (strip_assume_tac o REWRITE_RULE[loweringStateRelDefsTheory.local_region_def]) >>
-         qpat_x_assum `local_ptrs_rel _ _ _ _`
-           (drule_all_then strip_assume_tac o cj 1 o
-            REWRITE_RULE[loweringStateRelDefsTheory.local_ptrs_rel_def]) >>
-         qpat_x_assum `local_backed _ _ _ _ _`
-           (strip_assume_tac o REWRITE_RULE[loweringStateRelDefsTheory.local_backed_def])
-         >- (rename1 `~regions_disjoint b len off asz` >>
-             rename1 `FLOOKUP u.vs_allocas aid = SOME (off,asz)` >>
-             rename1 `FLOOKUP u.vs_allocas backing.inst_id = SOME (w2n wb,len)` >>
-             rename1 `b = w2n w` >>
-             rename1 `backing.inst_outputs = [p]` >>
-             `wb = w` by
-               (qpat_assum `lookup_var p u = SOME wb` mp_tac >>
-                qpat_assum `lookup_var p u = SOME w` (fn th => simp[NoAsms,th])) >>
-             `FLOOKUP u.vs_allocas backing.inst_id = SOME (b,len)` by
-               (qpat_assum `FLOOKUP u.vs_allocas backing.inst_id = SOME (w2n wb,len)` mp_tac >>
-                qpat_assum `wb = w` (fn th => rewrite_tac[th]) >>
-                qpat_assum `b = w2n w` (fn th => simp[NoAsms,GSYM th])) >>
-             `aid = backing.inst_id` by
-               (spose_not_then assume_tac >>
-                qpat_assum `alloca_inv u`
-                  (drule_all_then mp_tac o cj 1 o
-                   REWRITE_RULE[venomMemDefsTheory.alloca_inv_def,
-                                venomMemDefsTheory.allocas_non_overlapping_def]) >>
-                qpat_assum `~regions_disjoint b len off asz`
-                  (mp_tac o REWRITE_RULE[loweringStateRelDefsTheory.regions_disjoint_def]) >>
-                decide_tac) >>
-             qpat_x_assum `aid = backing.inst_id` SUBST_ALL_TAC >>
-             `not_fresh_at sa p` by
-               (qpat_assum `FLOOKUP cenv.ce_vars _ = SOME (PtrVar (Var p) len)` mp_tac >>
-                qpat_assum `local_ptrs_reserved cenv sa`
-                  (mp_tac o cj 2 o
-                   REWRITE_RULE[loweringStateRelDefsTheory.local_ptrs_reserved_def]) >>
-                POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
-             `~not_fresh_at sa p` suffices_by simp[] >>
-             irule args_compile_expr_alloca_interval >>
-             qexistsl_tac [`ann`,`cenv`,`dflt`,`es`,`func`,
-                           `backing`,`name`,`sm`,`ty`,`vv`] >>
-             rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         qpat_x_assum `!aid b len. FLOOKUP u.vs_allocas aid = SOME (b,len) ==> _`
-           (drule_then mp_tac) >>
-         rename1 `~regions_disjoint b len off asz` >>
-         rename1 `b = w2n w` >>
-         qmatch_goalsub_rename_tac `regions_disjoint (w2n wb) len off asz` >>
-         map_every (fn q => qpat_assum q mp_tac)
-           [`lookup_var p u = SOME w`, `lookup_var p u = SOME wb`,
-            `b = w2n w`, `~regions_disjoint b len off asz`] >>
-         POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
-     `!callee setup use_trans nkeys imm_len dflts lbl' ce params has_rb is_nr key
-       trans view ctor imm_len' ss' rt.
-        lookup_function lbl ctx.ctx_functions = SOME callee /\
-        setup_callee callee (bws ++ wd) u = SOME setup /\
-        set_internal_package_target cenv.ce_target
-          (package_internal_fn tops use_trans (nkeys : string -> num)
-             cenv.ce_is_ctor imm_len
-             (mut,nr,rr,name,args,(dflts : expr list),ret,ss)) =
-          (lbl',ce,params,has_rb,is_nr,key,trans,view,ctor,imm_len',ss',rt) ==>
-       (lbl' = lbl /\
-        (has_rb <=> rc' = 0 /\ 0 < rbs) /\
-        (ce.ce_is_ctor ==> IS_SOME (FLOOKUP u.vs_labels "runtime_begin")) /\
-        state_rel H func ce cx ((ed with scopes := [penv]) with scopes := []) u /\
-        internal_immutable_regions ce cx (ed with scopes := [penv]) u.vs_alloca_next /\
-        internal_args_rel ce params penv (if has_rb then 1 else 0) (bws ++ wd)
-          u.vs_alloca_next u.vs_memory /\
-        (!i po psz.
-           i < LENGTH params /\ ~SND (EL i params) /\
-           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
-           ?aid off asz.
-             FLOOKUP u.vs_allocas aid = SOME (off,asz) /\
-             (?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
-                    inst.inst_id = aid) /\
-             sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\
-             off <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
-             w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + psz <=
-               off + asz) /\
-        (has_rb ==> !i po psz.
-           i < LENGTH params /\ ~SND (EL i params) /\
-           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
-           regions_disjoint (w2n (HD (bws ++ wd))) (type_memory_size rtv)
-             (w2n (EL (1 + i) (bws ++ wd))) psz) /\
-        (ce.ce_is_ctor ==> !i po psz nm tv iv io.
-          i < LENGTH params /\ ~SND (EL i params) /\
-          FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) /\
-          FLOOKUP ce.ce_module_vars (ce.ce_module,nm) =
-            SOME (ImmutableLoc io) /\
-          FLOOKUP (case ALOOKUP (ed with scopes := [penv]).immutables cx.txn.target of
-                     NONE => FEMPTY
-                   | SOME imms => get_source_immutables ce.ce_module imms) nm =
-            SOME (tv,iv) ==>
-          regions_disjoint io (type_memory_size tv)
-            (w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd))) psz) /\
-        (has_rb /\ ce.ce_is_ctor ==> !nm tv iv io.
-          FLOOKUP ce.ce_module_vars (ce.ce_module,nm) =
-            SOME (ImmutableLoc io) /\
-          FLOOKUP (case ALOOKUP (ed with scopes := [penv]).immutables cx.txn.target of
-                     NONE => FEMPTY
-                   | SOME imms => get_source_immutables ce.ce_module imms) nm =
-            SOME (tv,iv) ==>
-          regions_disjoint io (type_memory_size tv)
-            (w2n (HD (bws ++ wd))) (type_memory_size rtv)) /\
-        u.vs_alloca_next + internal_stack_size ce params < dimword (:256) /\
-        alloca_room ctx callee setup /\ fmp_room ctx callee setup) /\
-       ((!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
-           internal_args_rel ce params penv (if has_rb then 1 else 0) (bws ++ wd)
-             u.vs_alloca_next mem) /\
-        (!i off sz.
-           i < LENGTH params /\ ~SND (EL i params) /\
-           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
-           ?b bsz aid.
-             op_prov Gd (EL ((if has_rb then 1 else 0) + i) (bops ++ sup_ops ++ def_ops)) =
-               SOME (b,bsz) /\
-             FLOOKUP u.vs_allocas aid = SOME (b,bsz) /\
-             sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\
-             lo <= b /\ b + bsz <= u.vs_alloca_next /\
-             b <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
-             w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + sz <= b + bsz) /\
-        (has_rb ==>
-         ?b bsz aid. op_prov Gd (HD (bops ++ sup_ops ++ def_ops)) = SOME (b,bsz) /\
-           FLOOKUP u.vs_allocas aid = SOME (b,bsz) /\
-           aid = sa.cs_next_id /\ aid < sm.cs_next_id /\
-           lo <= b /\ b + bsz <= u.vs_alloca_next /\
-           b <= w2n (HD (bws ++ wd)) /\
-           w2n (HD (bws ++ wd)) + type_memory_size rtv <= b + bsz))` by
-       (rpt gen_tac >> strip_tac >>
-         `lbl' = internal_fn_label (build_func_ids 0 tops name) name (MAP SND args)
-                   cenv.ce_is_ctor /\
-          has_rb = ((returns_stack_count
-            (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map tops) k)) ret = 0) /\
-            ret <> NoneT) /\
-          params = ZIP (MAP FST args, compute_pass_via_stack (MAP SND args)
-            (returns_stack_count
-              (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map tops) k)) ret))` by
-           (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-            simp[NoAsms,compileVyperTheory.package_internal_fn_def,
-                 compileVyperTheory.set_internal_package_target_def] >> strip_tac >>
-            rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (ACCEPT_TAC o SYM))) >>
-         drule_then (assume_tac o cj 1) intcall_args_body_inv_function_tables >>
-         `lbl' = lbl` by
-           (qpat_assum `lbl' = internal_fn_label _ _ _ _` SUBST1_TAC >>
-            qunabbrev_tac `lbl` >>
-            qpat_assum `cenv.ce_func_ids = _` SUBST1_TAC >>
-            qpat_assum `cenv.ce_func_param_types (nsid_to_string (NONE,name)) = _`
-              (fn th => rewrite_tac[th]) >>
-            simp[NoAsms,nsid_to_string_def]) >>
-         `compute_func_info
-            (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map tops) k))
-            ret (type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ret)
-            (MAP SND args) = (rc',rbs,pvs)` by
-           (qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
-            qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn th => simp[NoAsms,th])) >>
-         `rc' = returns_stack_count
-            (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map tops) k)) ret` by
-           (qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` mp_tac >>
-            simp[NoAsms,compute_func_info_def]) >>
-         `has_rb <=> rc' = 0 /\ 0 < rbs` by
-           (`cenv.ce_struct_fields = make_struct_fields_map tops` by
-              (drule_then ACCEPT_TAC intcall_args_body_inv_struct_fields) >>
-            qpat_assum `has_rb = _` SUBST1_TAC >>
-            qpat_assum `rc' = returns_stack_count _ _` (SUBST1_TAC o SYM) >>
-            irule (cj 1 args_return_buffer_geometry) >>
-            rpt (goal_assum (drule_at Any)) >> simp[]) >>
-         `ce.ce_module = cenv.ce_module /\
-          ce.ce_module_vars = cenv.ce_module_vars /\
-          ce.ce_module_var_type = cenv.ce_module_var_type /\
-          ce.ce_is_ctor = cenv.ce_is_ctor` by
-           (qpat_assum `body_inv tops ctx cenv cx` mp_tac >>
-            qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >>
-            simp[compileVyperTheory.package_internal_fn_def,
-                 compileVyperTheory.set_internal_package_target_def,
-                 compileVyperTheory.update_cenv_nonreentrant_def] >> strip_tac >>
-            qpat_assum `_ = ce` (SUBST1_TAC o SYM) >>
-            disch_then (fn inv => map_every (fn th => assume_tac (MATCH_MP th inv))
-              [intcall_args_body_inv_pins, intcall_args_body_inv_constructor]) >>
-            fs[bodySimTheory.cenv_module_pins_def,
-                 immutableLocationPropsTheory.build_compile_env_module_vars,
-                 compileVyperTheory.build_compile_env_def] >>
-            rpt (pairarg_tac >> simp[])) >>
-         `ce.ce_is_ctor ==> IS_SOME (FLOOKUP u.vs_labels "runtime_begin")` by
-           (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
-              (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
-            simp[exprLoweringPropsTheory.immutable_base_zero_alt]) >>
-         `state_rel H func ce cx (ed with scopes := []) u` by
-           (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
-               (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
-             disch_then (mp_tac o MATCH_MP stmtSimReturnTheory.state_rel_scopes_nil) >>
-             strip_tac >> irule exprLoweringPropsTheory.state_rel_cenv_cong >>
-             qexists `cenv` >> simp[vyperStateTheory.lookup_scopes_def]) >>
-         `immutable_alloca_sep func cenv cx ed u` by
-           (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
-             (ACCEPT_TAC o MATCH_MP bodyFullIntCallReturnFrameTheory.return_stmt_immutable_sep)) >>
-         `internal_immutable_regions ce cx (ed with scopes := [penv]) u.vs_alloca_next` by
-           (rewrite_tac[intCallCalleeTheory.internal_immutable_regions_def] >>
-             qpat_assum `ce.ce_module = cenv.ce_module` SUBST1_TAC >>
-             qpat_assum `ce.ce_module_vars = cenv.ce_module_vars` SUBST1_TAC >>
-             qpat_assum `ce.ce_module_var_type = cenv.ce_module_var_type` SUBST1_TAC >>
-             qpat_assum `ce.ce_is_ctor = cenv.ce_is_ctor` SUBST1_TAC >>
-             simp[NoAsms] >> disch_tac >> reverse conj_tac
-             >- (rpt gen_tac >> strip_tac >>
-                 dxrule_all (cj 1 immutableDeployAssignFactsTheory.immutable_assign_declared_region) >>
-                 simp[NoAsms]) >>
-             rpt gen_tac >> strip_tac >> reverse conj_tac
-             >- (qpat_assum `immutable_alloca_sep func cenv cx ed u` mp_tac >>
-                 simp[NoAsms,exprLoweringPropsTheory.immutable_alloca_sep_def] >>
-                 strip_tac >> first_x_assum drule_all >> simp[NoAsms]) >>
-             `state_well_typed ed` by
-               (qpat_assum `expr_sim_inv cenv cx tenv ed`
-                  (ACCEPT_TAC o cj 2 o MATCH_MP args_stage_source_typing)) >>
-             irule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
-             qpat_x_assum `FLOOKUP (case ALOOKUP ed.immutables _ of _ => _ | _ => _) _ = SOME _`
-               mp_tac >>
-             Cases_on `ALOOKUP ed.immutables cx.txn.target` >> simp[NoAsms] >> strip_tac >>
-             drule_all vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >> strip_tac >>
-             drule_all vyperTypeEnvTheory.imms_well_typed_get_source_immutables >> simp[NoAsms]) >>
-         `params = ZIP (MAP FST args,pvs)` by
-           (qpat_assum `params = ZIP _` SUBST1_TAC >>
-            qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` mp_tac >>
-            simp[NoAsms,compute_func_info_def] >> strip_tac >> simp[]) >>
-         `ALL_DISTINCT (MAP FST args)` by
-           (`supported_program tops` by
-              (drule_then ACCEPT_TAC (cj 1 bodyInvExecutionPropsTheory.body_inv_main_support)) >>
-            qpat_assum `MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops`
-              (mp_then Any mp_tac supportedProgramTheory.supported_program_function) >>
-            simp[] >> metis_tac[supportedProgramTheory.supported_function_body_binding_contract]) >>
-         `ce.ce_vars = FST (allocate_args (get_struct_fields (make_struct_fields_map tops)) args 0 FEMPTY)` by
-           (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >>
-            simp[compileVyperTheory.package_internal_fn_def,
-                 compileVyperTheory.set_internal_package_target_def,
-                 compileVyperTheory.update_cenv_nonreentrant_def] >> strip_tac >>
-            qpat_assum `_ = ce` (SUBST1_TAC o SYM) >>
-            simp[NoAsms,compileVyperTheory.build_compile_env_def] >>
-            rpt (pairarg_tac >> simp[])) >>
-         `MAP FST params = MAP FST args /\ LENGTH params = LENGTH args` by
-           (qpat_assum `params = ZIP (MAP FST args,pvs)` SUBST1_TAC >>
-            simp[listTheory.LENGTH_ZIP,vyperTypingTheory.MAP_FST_ZIP_MAP_FST]) >>
-         `LENGTH wd = LENGTH args` by
-           (qpat_assum `LENGTH wd = _` mp_tac >>
-            qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` mp_tac >>
-            simp[NoAsms]) >>
-         `LENGTH bws = if has_rb then 1 else 0` by
-           (qpat_assum `has_rb <=> rc' = 0 /\ 0 < rbs` SUBST1_TAC >>
-            Cases_on `rc' = 0 /\ 0 < rbs`
-            >- (qpat_assum `rc' = 0 /\ 0 < rbs` strip_assume_tac >>
-                qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb b. _` mp_tac >>
-                (impl_tac >- first_assum ACCEPT_TAC) >>
-                strip_tac >> simp[]) >>
-            `rc' <> 0 \/ rbs = 0` by decide_tac >>
-            qpat_assum `rc' <> 0 \/ rbs = 0 ==> bops = [] /\ bws = []` mp_tac >>
-            (impl_tac >- simp[]) >>
-            strip_tac >> simp[]) >>
-         `!i. i < LENGTH params ==>
-            FST (EL i params) = FST (EL i args) /\
-            SND (EL i params) = EL i pvs /\
-            EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd` by
-           (rpt gen_tac >> strip_tac >>
-            `i < LENGTH args` by (qpat_assum `LENGTH params = LENGTH args` (SUBST_ALL_TAC o SYM) >> simp[]) >>
-            `EL i params = (FST (EL i args),EL i pvs)` by
-              (qpat_assum `params = ZIP _` SUBST1_TAC >>
-               simp[listTheory.EL_ZIP,listTheory.EL_MAP,
-                    compileEnvTheory.LENGTH_compute_pass_via_stack]) >>
-            simp[listTheory.EL_APPEND_EQN]) >>
-         `cenv.ce_struct_fields = make_struct_fields_map tops` by
-           (drule_then ACCEPT_TAC intcall_args_body_inv_struct_fields) >>
-         `!i. i < LENGTH params ==>
-            ?off tv.
-              evaluate_type (get_tenv cx) (SND (EL i args)) = SOME tv /\
-              FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off (type_memory_size tv)) /\
-              FLOOKUP penv (FST (EL i params)) = SOME
-                <|assignable := T; type := tv; value := EL i (xs ++ dvs); popped := []|>` by
-           (rpt strip_tac >>
-            `i < LENGTH args` by simp[] >>
-            qpat_assum `bind_arguments _ _ _ = SOME penv`
-              (mp_then Any mp_tac entryArgPtrsTheory.bind_arguments_lookup_index) >>
-            disch_then (qspec_then `i` mp_tac) >> simp[] >>
-            disch_then (qx_choose_then `tv` strip_assume_tac) >>
-            `type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) (SND (EL i args)) =
-             type_memory_size tv` by
-               (qpat_assum `expr_sim_inv cenv cx tenv ed`
-                  (mp_then Any mp_tac expr_sim_inv_memory_size) >>
-                disch_then (qspec_then `SND (EL i args)` mp_tac) >>
-                simp[GSYM structFieldsPropsTheory.type_mem_bytes_type_memory_bytes]) >>
-            qpat_assum `ALL_DISTINCT (MAP FST args)`
-              (mp_then Any mp_tac entryStateRelTheory.allocate_args_lookup) >>
-            disch_then (qspecl_then [`get_struct_fields (make_struct_fields_map tops)`, `0`, `FEMPTY`]
-              (mp_tac o CONJUNCT2)) >>
-            simp[Once listTheory.EVERY_EL] >> disch_then (qspec_then `i` mp_tac) >>
-            simp[] >> metis_tac[]) >>
-         qpat_x_assum `!j rt. j < LENGTH ([] ++ sup_ops ++ def_ops) /\ _ ==> _`
-           (mp_tac o SRULE [listTheory.TAKE_DROP,listTheory.APPEND]) >>
-         qpat_assum `get_tenv cxd = get_tenv cx` (fn th => simp[NoAsms,th,listTheory.EL_MAP]) >>
-         strip_tac >>
-         `!mem i. mem_agree_outside tnd.t_mem u.vs_memory mem /\ i < LENGTH params ==>
-            ?off sz entry.
-              FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) /\
-              FLOOKUP penv (FST (EL i params)) = SOME entry /\
-              type_memory_size entry.type <= sz /\ val_wf entry.type entry.value /\
-              if SND (EL i params) then
-                32 <= sz /\ !b m. mem_word_at b m = EL ((if has_rb then 1 else 0) + i) (bws ++ wd) ==>
-                     memory_value_rel entry.type entry.value b m
-              else
-                w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + sz <= u.vs_alloca_next /\
-                memory_value_rel entry.type entry.value
-                  (w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd))) mem` by
-           (rpt gen_tac >> strip_tac >>
-            qpat_assum `!i. _ ==> ?off tv. _` (drule_then strip_assume_tac) >>
-            qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
-              (drule_then strip_assume_tac) >>
-            `i < LENGTH args` by (qpat_assum `LENGTH params = LENGTH args` (SUBST_ALL_TAC o SYM) >> simp[]) >>
-            `i < LENGTH def_ops + LENGTH sup_ops` by
-              (qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` mp_tac >>
-               qpat_assum `i < LENGTH args` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
-               simp[listTheory.LENGTH_APPEND] >> decide_tac) >>
-            qpat_assum `!j rt. _ ==> value_has_type rt _ /\ _`
-              (qspecl_then [`i`,`tv`] mp_tac) >>
-            (impl_tac >- simp[listTheory.EL_MAP]) >> strip_tac >>
-            qexistsl [`off`, `type_memory_size tv`,
-              `<|assignable := T; type := tv; value := EL i (xs ++ dvs); popped := []|>`] >>
-            simp[IgnAsm `params = ZIP _`, IgnAsm `pvs = compute_pass_via_stack _ _`] >>
-            Cases_on `EL i pvs`
-            >- (`is_word_type (SND (EL i args))` by
-                  (qpat_assum `!j. j < LENGTH args /\ EL j pvs ==>
-                                  is_word_type (EL j (MAP SND args))`
-                     (qspec_then `i` mp_tac) >>
-                   qpat_assum `i < LENGTH args` mp_tac >>
-                   qpat_assum `EL i pvs` mp_tac >>
-                   POP_ASSUM_LIST (K ALL_TAC) >> simp[listTheory.EL_MAP]) >>
-                `type_memory_size tv = 32` by
-                  (irule exprSimPropsTheory.word_tv_memory_size >>
-                   qexistsl [`SND (EL i args)`, `get_tenv cx`] >> simp[]) >>
-                simp[] >>
-                rpt strip_tac >>
-                irule memoryValueEncodingTheory.val_in_memory_memory_value_rel >>
-                drule_all exprSimPropsTheory.val_in_memory_word >> simp[]) >>
-            qpat_assum `~EL i pvs ==> ?b cap aid. _` (drule_then strip_assume_tac) >>
-            qpat_assum `~EL i pvs` (fn th => simp[NoAsms,th]) >>
-            conj_tac >- decide_tac >>
-            irule memoryValueEncodingTheory.val_in_memory_memory_value_rel >>
-            simp[]) >>
-         `!j. j < LENGTH (sup_ops ++ def_ops) /\ ~EL j pvs ==>
-              ?b cap aid. op_prov Gd (EL j (sup_ops ++ def_ops)) = SOME (b,cap) /\
-                FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
-                sa.cs_next_id <= aid /\ aid < st3.cs_next_id /\ 32 <= cap /\
-                ?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
-                       inst.inst_id = aid` by
-           (qpat_assum `!j. j < LENGTH ([] ++ sup_ops ++ def_ops) /\ _ ==> _`
-              mp_tac >> simp[NoAsms,listTheory.TAKE_DROP]) >>
-         `!i po psz.
-            i < LENGTH params /\ ~SND (EL i params) /\
-            FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
-            ?off cap aid.
-              op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (off,cap) /\
-              FLOOKUP u.vs_allocas aid = SOME (off,cap) /\
-              (?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid) /\
-              sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\ 32 <= cap /\
-              lo <= off /\ off <= w2n (EL i wd) /\ psz + w2n (EL i wd) <= off + cap /\
-              off + cap <= u.vs_alloca_next /\
-              (case pin of NONE => T | SOME (rb,pb,pk) => off + cap <= pb \/ pb + pk <= off)` by
-           (rpt gen_tac >> strip_tac >>
-            qpat_assum `!i. _ ==> ?off tv. _`
-              (drule_then (qx_choose_then `slot` (qx_choose_then `tv` strip_assume_tac))) >>
-            `psz = type_memory_size tv` by
-              (qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc po psz)` mp_tac >>
-               qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc slot (type_memory_size tv))`
-                 (fn th => simp[NoAsms,th])) >>
-            qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
-              (drule_then strip_assume_tac) >>
-            `~EL i pvs` by
-              (qpat_assum `~SND (EL i params)` mp_tac >>
-               qpat_assum `SND (EL i params) = EL i pvs` (fn th => simp[NoAsms,th])) >>
-            `i < LENGTH (sup_ops ++ def_ops) /\ i < LENGTH args` by
-              (map_every (fn tm => qpat_assum tm mp_tac)
-                [`i < LENGTH params`, `LENGTH params = LENGTH args`,
-                 `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)`] >>
-               POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> decide_tac) >>
-            qpat_assum `!j rt. _ ==> value_has_type rt _ /\ _`
-              (qspecl_then [`i`,`tv`] mp_tac) >>
-            (impl_tac >-
-              (conj_tac
-               >- (qpat_assum `i < LENGTH (sup_ops ++ def_ops)` mp_tac >>
-                   POP_ASSUM_LIST (K ALL_TAC) >> simp[listTheory.LENGTH_APPEND] >> decide_tac) >>
-               simp[listTheory.EL_MAP])) >> strip_tac >>
-            qpat_assum `~EL i pvs ==> ?b cap aid. _`
-              (drule_then (qx_choose_then `b` (qx_choose_then `k` (qx_choose_then `a` strip_assume_tac)))) >>
-            qpat_assum `!j. j < LENGTH (sup_ops ++ def_ops) /\ _ ==> _`
-              (qspecl_then [`i`] mp_tac) >>
-            (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-            disch_then (qx_choose_then `b'` (qx_choose_then `k'` (qx_choose_then `a'` strip_assume_tac))) >>
-            `b' = b /\ k' = k` by
-              (qpat_assum `op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b',k')` mp_tac >>
-               qpat_assum `op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,k)`
-                 (fn th => simp[NoAsms,th])) >>
-            qpat_x_assum `b' = b` SUBST_ALL_TAC >> qpat_x_assum `k' = k` SUBST_ALL_TAC >>
-            `a' < sm.cs_next_id` by
-              (qpat_assum `a' < st3.cs_next_id` mp_tac >>
-               qpat_assum `st3.cs_next_id <= sm.cs_next_id` mp_tac >>
-               POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-            qexistsl [`b`,`k`,`a'`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-            >- (qmatch_asmsub_rename_tac `site.inst_id = a'` >>
-                qexists_tac `site` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-            qpat_assum `psz = type_memory_size tv` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-         `!i po psz.
-            i < LENGTH params /\ ~SND (EL i params) /\
-            FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
-            ?aid off asz. FLOOKUP u.vs_allocas aid = SOME (off,asz) /\
-              (?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid) /\
-              sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\
-              off <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
-              psz + w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) <= asz + off` by
-           (rpt gen_tac >> strip_tac >>
-            qpat_assum `!i po psz. _ ==> ?off cap aid. _` (drule_all_then strip_assume_tac) >>
-            qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _` (drule_then strip_assume_tac) >>
-            qexistsl [`aid`,`off`,`cap`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-            >- (qmatch_asmsub_rename_tac `site.inst_id = aid` >>
-                qexists_tac `site` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-            qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd` SUBST1_TAC
-            >- first_assum ACCEPT_TAC >>
-            qpat_assum `psz + w2n (EL i wd) <= off + cap` mp_tac >>
-            simp[NoAsms, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
-         `alloca_room ctx func u` by
-           (drule stateRelProjTheory.stmt_state_rel_alloca_room >> simp[]) >>
-         `!nm off sz. MEM nm (MAP FST params) /\
-            FLOOKUP ce.ce_vars nm = SOME (MemLoc off sz) ==> sz < dimword (:256)` by
-           (rpt gen_tac >> strip_tac >>
-            qpat_assum `MEM nm (MAP FST params)` (mp_tac o ONCE_REWRITE_RULE [listTheory.MEM_EL]) >>
-            disch_then (qx_choose_then `i` strip_assume_tac) >>
-            `i < LENGTH params` by
-              (qpat_assum `i < LENGTH (MAP FST params)` mp_tac >> simp[NoAsms]) >>
-            `nm = FST (EL i params)` by
-              (qpat_assum `nm = EL i (MAP FST params)` mp_tac >>
-               qpat_assum `i < LENGTH params`
-                 (fn th => simp[NoAsms,listTheory.EL_MAP,th])) >>
-            qpat_x_assum `nm = FST (EL i params)` SUBST_ALL_TAC >>
-            qpat_assum `!i. i < LENGTH params ==> ?off tv.
-                 evaluate_type (get_tenv cx) (SND (EL i args)) = SOME tv /\ _`
-              (qspec_then `i` mp_tac) >>
-            (impl_tac >- first_assum ACCEPT_TAC) >>
-            disch_then (qx_choose_then `slot` (qx_choose_then `tv` strip_assume_tac)) >>
-            `sz = type_memory_size tv` by
-              (qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc off sz)` mp_tac >>
-               qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc slot (type_memory_size tv))`
-                 (fn th => simp[NoAsms,th])) >>
-            qpat_x_assum `sz = type_memory_size tv` SUBST_ALL_TAC >>
-            `i < LENGTH args` by simp[] >>
-            `type_memory_bytes cenv (SND (EL i args)) = type_memory_size tv` by
-              (irule expr_sim_inv_memory_size >> qexistsl_tac [`cx`,`tenv`,`ed`] >>
-               rpt conj_tac >> first_assum ACCEPT_TAC) >>
-            qpat_assum `EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args)` mp_tac >>
-            rewrite_tac[listTheory.EVERY_EL,listTheory.LENGTH_MAP] >>
-            disch_then (qspec_then `i` mp_tac) >>
-            simp[NoAsms,listTheory.EL_MAP] >>
-            qpat_assum `type_memory_bytes cenv (SND (EL i args)) = _` (fn th => simp[th]) >>
-            simp[wordsTheory.dimword_def, fcpLib.INDEX_CONV (Term `dimindex (:256)`)] >>
-            decide_tac) >>
-         `MEM ii (fn_insts func)` by
-           (drule_all fragFuelTheory.lookup_block_get_instruction_fn_insts >> simp[]) >>
-         `cx.in_deploy = cenv.ce_is_ctor` by
-           (drule_then ACCEPT_TAC intcall_args_body_inv_constructor) >>
-         `lbl = internal_fn_label (build_func_ids 0 tops name) name (MAP SND args)
-                 cx.in_deploy` by
-           (qpat_assum `lbl' = internal_fn_label _ _ _ _` mp_tac >>
-            qpat_assum `lbl' = lbl` (fn th => rewrite_tac[th]) >>
-            qpat_assum `cx.in_deploy = cenv.ce_is_ctor` (fn th => rewrite_tac[th])) >>
-         `ALL_DISTINCT (MAP FST params)` by
-           (qpat_assum `MAP FST params = MAP FST args` SUBST1_TAC >>
-            first_assum ACCEPT_TAC) >>
-         `u.vs_alloca_next + internal_stack_size ce params < dimword (:256) /\
-          alloca_room ctx callee setup /\ fmp_room ctx callee setup` by
-           (qpat_assum `lbl = internal_fn_label _ _ _ _` SUBST_ALL_TAC >>
-            drule_all args_callee_package_room >>
-            simp[]) >>
-         `has_rb ==> ?rb b. bops = [rb.buf_operand] /\ bws = [n2w b] /\
-           op_prov Gd rb.buf_operand = SOME (b,rb.buf_size) /\
-           FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,rb.buf_size) /\
-           sa.cs_next_id < sm.cs_next_id /\ lo <= b /\
-           b + rb.buf_size <= u.vs_alloca_next /\ w2n (HD (bws ++ wd)) = b /\
-           type_memory_size rtv = rb.buf_size /\
-           (?q. pin = SOME (q,b,rb.buf_size)) /\
-           (?inst. MEM inst (fn_insts func) /\
-              inst.inst_opcode = ALLOCA /\ inst.inst_id = sa.cs_next_id)` by
-           (disch_tac >>
-            `rc' = 0 /\ 0 < rbs` by
-              (qpat_assum `has_rb <=> rc' = 0 /\ 0 < rbs`
-                (MATCH_MP_TAC o iffLR) >> first_assum ACCEPT_TAC) >>
-            qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
-                 compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
-                 rb.buf_size = buf_n /\ pin = SOME (q,b,buf_n) /\ _` mp_tac >>
-            (impl_tac >- (disj2_tac >> first_assum ACCEPT_TAC)) >>
-            disch_then (qx_choose_then `rb` (qx_choose_then `q`
-              (qx_choose_then `b` strip_assume_tac))) >>
-            `buf_n = rbs` by (simp[Abbr `buf_n`]) >>
-            qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rbuf b. compile_alloc_buffer rbs sa = (rbuf,st2) /\
-                       bops = [rbuf.buf_operand] /\ bws = [n2w b] /\ _` mp_tac >>
-            (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-            disch_then (qx_choose_then `rbuf` (qx_choose_then `b'` strip_assume_tac)) >>
-            `rbuf = rb` by
-              (qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
-               qpat_assum `buf_n = rbs` SUBST1_TAC >>
-               qpat_assum `compile_alloc_buffer rbs sa = (rbuf,st2)` (fn th => simp[NoAsms,th])) >>
-            qpat_x_assum `rbuf = rb` SUBST_ALL_TAC >>
-            `b' = b` by
-              (qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b',rb.buf_size)` mp_tac >>
-               qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,buf_n)`
-                 (fn th => simp[NoAsms,th])) >>
-            qpat_x_assum `b' = b` SUBST_ALL_TAC >>
-            `rbs = type_memory_size rtv` by
-              (irule (cj 2 args_return_buffer_geometry) >>
-               conj_tac >- first_assum ACCEPT_TAC >>
-               qexistsl_tac [`cenv`,`cx`,`tenv`,`es0`,`rc'`,`pvs`,`ret`,`tops`,`MAP SND args`] >>
-               rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-               qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` ACCEPT_TAC) >>
-            `b < dimword (:256)` by
-              (qpat_assum `alloca_room ctx func u`
-                 (mp_tac o MATCH_MP exprLoweringPropsTheory.alloca_room_next_lt) >>
-               qpat_assum `b + rb.buf_size <= u.vs_alloca_next` mp_tac >>
-               POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-            qexistsl [`rb`,`b`] >>
-            rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-            >- simp[wordsTheory.w2n_n2w]
-            >- simp[]
-            >- (qexists_tac `q` >> simp[]) >>
-            drule_all args_alloc_buffer_site >> simp[]) >>
-         `has_rb ==> !i po psz.
-           i < LENGTH params /\ ~SND (EL i params) /\
-           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
-           regions_disjoint (w2n (HD (bws ++ wd))) (type_memory_size rtv)
-             (w2n (EL (1 + i) (bws ++ wd))) psz` by
-           (disch_tac >> rpt gen_tac >> strip_tac >>
-             qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
-               (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
-             qpat_assum `!i po psz. _ ==> ?off cap aid. op_prov _ _ = _ /\ _`
-               (drule_all_then (qx_choose_then `off` (qx_choose_then `cap` (qx_choose_then `aid` strip_assume_tac)))) >>
-             qpat_assum `!i. i < LENGTH params ==> FST (EL i params) = _ /\ _`
-               (drule_then strip_assume_tac) >>
-             `EL (1 + i) (bws ++ wd) = EL i wd` by
-               (qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd`
-                 mp_tac >> qpat_assum `has_rb` (fn th => simp[NoAsms,th])) >>
-             qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
-             qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
-             qpat_assum `EL (1 + i) (bws ++ wd) = EL i wd` SUBST1_TAC >>
-             qpat_assum `case pin of NONE => T | SOME (pname,pbase,plen) => _` mp_tac >>
-             qpat_assum `pin = SOME (_,b,rb.buf_size)` (fn th => rewrite_tac[th]) >>
-             simp[NoAsms,loweringStateRelDefsTheory.regions_disjoint_def] >>
-             qpat_assum `off <= w2n (EL i wd)` mp_tac >>
-             qpat_assum `psz + w2n (EL i wd) <= off + cap` mp_tac >>
-             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-         `ce.ce_is_ctor ==> !i po psz nm tv iv io.
-           i < LENGTH params /\ ~SND (EL i params) /\
-           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) /\
-           FLOOKUP ce.ce_module_vars (ce.ce_module,nm) = SOME (ImmutableLoc io) /\
-           FLOOKUP (case ALOOKUP ed.immutables cx.txn.target of NONE => FEMPTY
-                     | SOME imms => get_source_immutables ce.ce_module imms) nm = SOME (tv,iv) ==>
-           regions_disjoint io (type_memory_size tv)
-             (w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd))) psz` by
-           (disch_tac >> rpt gen_tac >> strip_tac >>
-             qpat_assum `!i po psz. _ ==> ?aid off asz. FLOOKUP u.vs_allocas aid = _ /\ _`
-               (drule_all_then (qx_choose_then `aid` (qx_choose_then `b` (qx_choose_then `cap` strip_assume_tac)))) >>
-             qpat_assum `FLOOKUP ce.ce_module_vars (ce.ce_module,nm) = SOME (ImmutableLoc io)`
-               (fn ath => qpat_assum `ce.ce_module = cenv.ce_module` (fn module =>
-                  qpat_assum `ce.ce_module_vars = cenv.ce_module_vars` (fn vars =>
-                    assume_tac (REWRITE_RULE[module,vars] ath)))) >>
-             qpat_assum `FLOOKUP (case ALOOKUP _ cx.txn.target of _ => _ | _ => _) nm = SOME (tv,iv)`
-               (fn ath => qpat_assum `ce.ce_module = cenv.ce_module`
-                   (fn th => assume_tac (SIMP_RULE (srw_ss()) [th] ath))) >>
-             qpat_assum `ce.ce_is_ctor = cenv.ce_is_ctor`
-               (fn th => qpat_assum `ce.ce_is_ctor` (assume_tac o REWRITE_RULE [th])) >>
-             qmatch_asmsub_rename_tac `alloc.inst_id = aid` >>
-             `FLOOKUP u.vs_allocas alloc.inst_id = SOME (b,cap)` by
-               (qpat_assum `alloc.inst_id = aid` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-             `w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + psz <= b + cap` by
-               (qpat_assum `psz + w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) <= cap + b`
-                  mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-             drule_all args_immutable_subwindow >>
-             simp[NoAsms]) >>
-         `has_rb /\ ce.ce_is_ctor ==> !nm tv iv io.
-           FLOOKUP ce.ce_module_vars (ce.ce_module,nm) = SOME (ImmutableLoc io) /\
-           FLOOKUP (case ALOOKUP ed.immutables cx.txn.target of NONE => FEMPTY
-                     | SOME imms => get_source_immutables ce.ce_module imms) nm = SOME (tv,iv) ==>
-           regions_disjoint io (type_memory_size tv)
-             (w2n (HD (bws ++ wd))) (type_memory_size rtv)` by
-           (strip_tac >> rpt gen_tac >> strip_tac >>
-            qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
-              (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
-            qpat_assum `FLOOKUP ce.ce_module_vars (ce.ce_module,nm) = SOME (ImmutableLoc io)`
-              (fn ath => qpat_assum `ce.ce_module = cenv.ce_module` (fn module =>
-                 qpat_assum `ce.ce_module_vars = cenv.ce_module_vars` (fn vars =>
-                   assume_tac (REWRITE_RULE[module,vars] ath)))) >>
-            qpat_assum `FLOOKUP (case ALOOKUP ed.immutables cx.txn.target of _ => _ | _ => _) nm =
-                          SOME (tv,iv)`
-              (fn ath => qpat_assum `ce.ce_module = cenv.ce_module`
-                (fn th => assume_tac (REWRITE_RULE[th] ath))) >>
-            qpat_assum `ce.ce_is_ctor = cenv.ce_is_ctor`
-              (fn th => qpat_assum `ce.ce_is_ctor` (assume_tac o REWRITE_RULE [th])) >>
-            qmatch_asmsub_rename_tac `alloc.inst_id = sa.cs_next_id` >>
-            `FLOOKUP u.vs_allocas alloc.inst_id = SOME (b,rb.buf_size)` by
-              (qpat_assum `alloc.inst_id = sa.cs_next_id` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-            qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
-            qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
-            mp_tac (Q.INST [`func` |-> `func`, `ce` |-> `cenv`, `cx` |-> `cx`,
-              `es` |-> `ed`, `u` |-> `u`, `nm` |-> `nm`, `io` |-> `io`,
-              `tv` |-> `tv`, `iv` |-> `iv`, `inst` |-> `alloc`, `b` |-> `b`,
-              `cap` |-> `rb.buf_size`, `sz` |-> `rb.buf_size`, `w` |-> `b`]
-              args_immutable_subwindow) >>
-            (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[NoAsms])) >>
-            disch_then ACCEPT_TAC) >>
-         `u.vs_alloca_next < dimword (:256)` by
-           (drule_then ACCEPT_TAC exprLoweringPropsTheory.alloca_room_next_lt) >>
-         `!i j b k c l. i < j /\ j < LENGTH pvs /\ ~EL i pvs /\ ~EL j pvs /\
-             op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,k) /\
-             op_prov Gd (EL j (sup_ops ++ def_ops)) = SOME (c,l) ==>
-             regions_disjoint b k c l` by
-           (qpat_assum `!i j b k c l. _ ==> regions_disjoint b k c l` mp_tac >>
-            qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` (mp_tac o GSYM) >>
-            qpat_assum `pvs = compute_pass_via_stack _ _` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >>
-            simp[listTheory.TAKE_DROP,compileEnvTheory.LENGTH_compute_pass_via_stack]) >>
-         `LENGTH (bws ++ wd) < dimword (:256)` by
-           (irule args_vector_bound_sites >>
-            (conj_tac >- (Cases_on `has_rb` >> simp[])) >>
-            qexistsl_tac [`Gd`,`pvs`,`u.vs_alloca_next`,`rc'`,`sup_ops ++ def_ops`,`MAP SND args`] >>
-            rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-            TRY (qmatch_goalsub_rename_tac `LENGTH wd = LENGTH pvs` >>
-                 simp[compileEnvTheory.LENGTH_compute_pass_via_stack] >> NO_TAC ORELSE all_tac) >>
-            rpt gen_tac >> strip_tac >>
-            `i < LENGTH (sup_ops ++ def_ops)` by
-              (qpat_assum `i < LENGTH pvs` mp_tac >>
-               qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` (mp_tac o GSYM) >>
-               qpat_assum `pvs = compute_pass_via_stack _ _` mp_tac >>
-               POP_ASSUM_LIST (K ALL_TAC) >>
-               simp[compileEnvTheory.LENGTH_compute_pass_via_stack]) >>
-            qpat_assum `!j. j < LENGTH (sup_ops ++ def_ops) /\ _ ==> _`
-              (drule_all_then strip_assume_tac) >>
-            `MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops))` by
-              (once_rewrite_tac[MEM_EL] >> rewrite_tac[LENGTH_MAP] >>
-               qexists_tac `i` >> conj_tac >- first_assum ACCEPT_TAC >>
-               qpat_assum `i < LENGTH (sup_ops ++ def_ops)`
-                 (fn th => simp_tac bool_ss [EL_MAP,th]) >>
-               first_assum (ACCEPT_TAC o SYM)) >>
-            qpat_assum `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops)) ==> _`
-              (drule_then strip_assume_tac) >>
-            qexistsl_tac [`b`,`cap`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         `!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
-            internal_args_rel ce params penv (if has_rb then 1 else 0) (bws ++ wd)
-              u.vs_alloca_next mem` by
-           (gen_tac >> disch_tac >> rewrite_tac[intCallCalleeTheory.internal_args_rel_def] >>
-            rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-            >- (qpat_assum `MAP FST params = MAP FST args` SUBST1_TAC >>
-                drule_then ACCEPT_TAC vyperCallTheory.bind_arguments_fdom)
-            >- (qpat_assum `LENGTH bws = _` (SUBST1_TAC o SYM) >> simp[LENGTH_APPEND])
-            >- (rpt gen_tac >> disch_tac >>
-                qpat_assum `!mem i. _ ==> ?off sz entry. _`
-                  (qspecl_then [`mem`,`i`] mp_tac) >>
-                (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
-            `!i off sz. i < LENGTH params /\ ~SND (EL i params) /\
-               FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
-               ?b cap. op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,cap) /\
-                b <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
-                w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + sz <= b + cap` by
-              (rpt gen_tac >> strip_tac >>
-               qpat_assum `!i po psz. _ ==> ?off cap aid. op_prov _ _ = _ /\ _`
-                 (drule_all_then (qx_choose_then `b` (qx_choose_then `cap`
-                   (qx_choose_then `aid` strip_assume_tac)))) >>
-               qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _` (drule_then strip_assume_tac) >>
-               qexistsl_tac [`b`,`cap`] >>
-               qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd`
-                 (fn th => simp[NoAsms,th,arithmeticTheory.ADD_COMM]) >>
-               rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-                 (qpat_assum `sz + w2n (EL i wd) <= _` mp_tac >>
-                  POP_ASSUM_LIST (K ALL_TAC) >> decide_tac))) >>
-            `!i j b cap c len. i < j /\ j < LENGTH params /\
-               ~SND (EL i params) /\ ~SND (EL j params) /\
-               op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,cap) /\
-               op_prov Gd (EL j (sup_ops ++ def_ops)) = SOME (c,len) ==>
-               regions_disjoint b cap c len` by
-              (rpt gen_tac >> strip_tac >> `i < LENGTH params` by decide_tac >>
-               qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
-                 (qspecl_then [`i`] mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-               qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
-                 (qspecl_then [`j`] mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-               qpat_assum `!i j b k c l. i < j /\ j < LENGTH pvs /\ _ ==> _`
-                 (qspecl_then [`i`,`j`,`b`,`cap`,`c`,`len`] mp_tac) >>
-               (impl_tac >-
-                 (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-                  >- simp[compileEnvTheory.LENGTH_compute_pass_via_stack]
-                  >- (qpat_assum `SND (EL i params) = EL i pvs` (SUBST1_TAC o SYM) >>
-                      first_assum ACCEPT_TAC) >>
-                  qpat_assum `SND (EL j params) = EL j pvs` (SUBST1_TAC o SYM) >>
-                  first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
-            MATCH_MP_TAC (Q.SPECL [`Gd`, `sup_ops ++ def_ops`]
-              args_internal_regions_separate) >>
-            conj_tac >> first_assum ACCEPT_TAC) >>
-         conj_tac
-         >- (
-         rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE
-                           (simp[NoAsms] >> first_assum ACCEPT_TAC))) >>
-         conj_tac >- (first_assum irule >> simp[mem_agree_outside_def]) >>
-         conj_tac
-         >- (rpt gen_tac >> strip_tac >>
-             qpat_assum `!i po psz. _ ==> ?aid off asz. FLOOKUP u.vs_allocas aid = _ /\ _`
-               (drule_all_then (qx_choose_then `aid` (qx_choose_then `off` (qx_choose_then `asz`
-                 strip_assume_tac)))) >>
-             qexistsl [`aid`,`off`,`asz`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-             >- (qmatch_asmsub_rename_tac `site.inst_id = aid` >>
-                 qexists_tac `site` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-             `i + (if has_rb then 1 else 0) = (if has_rb then 1 else 0) + i` by
-               rewrite_tac[Once arithmeticTheory.ADD_COMM] >>
-             qpat_assum `i + (if has_rb then 1 else 0) = _` SUBST1_TAC >>
-             first_assum ACCEPT_TAC) >>
-         conj_tac
-         >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
-         conj_tac
-         >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
-             qpat_assum `ce.ce_is_ctor ==> !i po psz nm tv iv io. _` mp_tac >>
-             simp[NoAsms]) >>
-         conj_tac
-         >- (qpat_assum `has_rb /\ ce.ce_is_ctor ==> !nm tv iv io. _` mp_tac >>
-             simp[NoAsms]) >>
-         rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         conj_tac >- first_assum ACCEPT_TAC >>
-         conj_tac
-         >- (rpt gen_tac >> strip_tac >>
-             qpat_assum `!i po psz. _ ==> ?off cap aid. op_prov _ _ = _ /\ _`
-               (drule_all_then
-                 (qx_choose_then `b` (qx_choose_then `cap` (qx_choose_then `aid` strip_assume_tac)))) >>
-             `LENGTH bops = LENGTH bws` by
-               (map_every (fn t => qpat_assum t
-                  (mp_tac o MATCH_MP tupleLoadPropsTheory.eval_operands_length))
-                 [`eval_operands (bops ++ sup_ops ++ def_ops) u = SOME (bws ++ wd)`,
-                  `eval_operands (sup_ops ++ def_ops) u = SOME wd`] >>
-                POP_ASSUM_LIST (K ALL_TAC) >> simp[listTheory.LENGTH_APPEND]) >>
-             `LENGTH bops = if has_rb then 1 else 0` by
-               (qpat_assum `LENGTH bops = LENGTH bws` SUBST1_TAC >>
-                first_assum ACCEPT_TAC) >>
-             `EL (i + (if has_rb then 1 else 0)) (bops ++ sup_ops ++ def_ops) =
-               EL i (sup_ops ++ def_ops)` by
-               (qpat_assum `LENGTH bops = _` (SUBST1_TAC o SYM) >>
-                once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
-                simp_tac (srw_ss() ++ numSimps.ARITH_ss) [rich_listTheory.EL_APPEND2]) >>
-             qpat_assum `!i. i < LENGTH params ==> FST (EL i params) = _ /\ _`
-               (drule_then strip_assume_tac) >>
-             `EL (i + (if has_rb then 1 else 0)) (bws ++ wd) = EL i wd` by
-               (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
-             qexistsl [`b`,`cap`,`aid`] >>
-             qpat_assum `EL _ (bops ++ sup_ops ++ def_ops) = EL i (sup_ops ++ def_ops)` SUBST1_TAC >>
-             qpat_assum `EL (i + _) (bws ++ wd) = EL i wd` SUBST1_TAC >>
-             rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-             qpat_assum `sz + w2n (EL i wd) <= b + cap` mp_tac >>
-             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-         disch_tac >>
-         qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
-           (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
-         qexistsl [`b`,`rb.buf_size`] >>
-         qpat_assum `bops = [rb.buf_operand]` SUBST1_TAC >>
-         qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
-         qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
-         simp[arithmeticTheory.ADD_COMM]) >>
-     rewrite_tac[intcall_entry_full_def] >>
-     qpat_assum `((ed with scopes := [penv]) with scopes := ed.scopes) = ed`
-       (fn th => rewrite_tac[th]) >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qexistsl_tac [`dflts`,`es0 with gas_obs := gas_explicit marks entry.vs_gas_readings ++ []`,
-                       `xs`,`ee with gas_obs := []`,
-                       `ee with gas_obs := gas_explicit dm t.vs_gas_readings`,
-                       `dvs`,`(ed with gas_obs := []) with scopes := [FEMPTY]`] >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-          qpat_assum `Abbrev (raw_ds = _)`
-            (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-          qunabbrev_tac `cxd` >> first_assum ACCEPT_TAC)
-     >- (qexistsl_tac [`st2`,`sup_ops`,`st2a`,`def_ops`,`sup_ops ++ def_ops`,`st3`,
-                       `rc'`,`rbs`,`pvs`,`lbl`,`bops ++ sup_ops ++ def_ops`,`ibb`,`ii`,`bws ++ wd`] >>
-         `LENGTH es + LENGTH (omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)) = LENGTH args` by
-           (qpat_assum `LENGTH (omitted_defaults _ _ _) = _` mp_tac >>
-            qpat_assum `LENGTH es <= LENGTH args` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-         `omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es) = ds` by
-           (qpat_assum `ds = omitted_defaults _ _ _` (ACCEPT_TAC o SYM)) >>
-         qpat_assum `LENGTH es + LENGTH (omitted_defaults _ _ _) = LENGTH args`
-           (fn th => rewrite_tac[th]) >>
-         qpat_assum `omitted_defaults _ _ _ = ds` (fn th => rewrite_tac[th]) >>
-         `lbl = internal_fn_label (cenv.ce_func_ids (nsid_to_string (NONE,name)))
-                  (nsid_to_string (NONE,name))
-                  (cenv.ce_func_param_types (nsid_to_string (NONE,name))) cenv.ce_is_ctor` by
-           (qunabbrev_tac `lbl` >> REFL_TAC) >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-         >~ [`rc' = 0 /\ rbs = 0 ==> _`]
-         >- (strip_tac >>
-             qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _`
-               (drule_all_then strip_assume_tac) >>
-             qpat_assum `(rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []` mp_tac >>
-             (impl_tac >- (disj2_tac >> first_assum ACCEPT_TAC)) >>
-             disch_then (SUBST1_TAC o CONJUNCT1) >>
-             rewrite_tac[listTheory.APPEND] >> rpt conj_tac >>
-             TRY (first_assum ACCEPT_TAC) >> goal_assum (drule_at Any))
-         >- (disch_tac >>
-             qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
-                 compile_alloc_buffer buf_n sa = (rb,st2) /\ _`
-               (drule_then (qx_choose_then `rb` (qx_choose_then `q`
-                 (qx_choose_then `b` strip_assume_tac)))) >>
-             `vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (NONE,name)))
-                     (base_ptr rb)` by
-               (qpat_assum `!rb. (0 < rc' \/ 0 < rbs) /\ _ ==> _`
-                  (irule) >> conj_tac >> first_assum ACCEPT_TAC) >>
-             Q_TAC (fn tm => SUBGOAL_THEN tm assume_tac)
-               `?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
-                       inst.inst_id = sa.cs_next_id`
-             >- (drule_all args_alloc_buffer_site >> simp[]) >>
-             qpat_assum `Abbrev (buf_n = _)`
-               (fn th => rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
-             qexistsl_tac [`rb`,`sa.cs_next_id`,`b`] >>
-             rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-             TRY (qpat_assum `rb.buf_operand = Var q` (fn th => rewrite_tac[th]) >>
-                  first_assum ACCEPT_TAC >> NO_TAC ORELSE all_tac) >>
-             TRY (qpat_assum `rb.buf_size = buf_n` (fn th => rewrite_tac[th]) >>
-                  first_assum ACCEPT_TAC) >>
-             TRY (simp[NoAsms] >> NO_TAC)
-             >~ [`0 < rc' ==> _`]
-             >- (disch_tac >>
-                 qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
-                              emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
-                   (drule_then (qx_choose_then `rbuf` (qx_choose_then `results`
-                     (qx_choose_then `mid` (qx_choose_then `ignored` strip_assume_tac))))) >>
-                 `rbuf = rb` by
-                   (qpat_assum `compile_alloc_buffer (32 * rc') sa = (rbuf,st2)` mp_tac >>
-                    qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
-                    qunabbrev_tac `buf_n` >> simp[NoAsms] >>
-                    qpat_assum `0 < rc'` (fn th => simp[NoAsms,th])) >>
-                 qpat_assum `(rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []` mp_tac >>
-                 (impl_tac >- (disj1_tac >> qpat_assum `0 < rc'` mp_tac >> decide_tac)) >>
-                 disch_then (SUBST1_TAC o CONJUNCT1) >> rewrite_tac[listTheory.APPEND] >>
-                 qexistsl_tac [`results`,`mid`,`ignored`] >>
-                 qpat_assum `rbuf = rb` (SUBST1_TAC o SYM) >>
-                 conj_tac >> first_assum ACCEPT_TAC) >>
-             disch_tac >>
-             `rc' = 0 /\ 0 < rbs` by
-               (qpat_assum `rc' = 0` mp_tac >>
-                qpat_assum `0 < rc' \/ 0 < rbs` mp_tac >>
-                POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-             `buf_n = rbs` by
-               (qpat_assum `rc' = 0` (fn th => simp[NoAsms,Abbr `buf_n`,th])) >>
-             `!rbuf. compile_alloc_buffer rbs sa = (rbuf,st2) ==> rbuf = rb` by
-               (gen_tac >> qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
-                qpat_assum `buf_n = rbs` (fn th => rewrite_tac[th]) >>
-                POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
-             qpat_assum `rc' = 0 /\ 0 < rbs ==> ?p off. compile_alloc_buffer rbs sa = (p,st2) /\
-                          bops = [p.buf_operand] /\ _`
-               (drule_all_then (qx_choose_then `p` (qx_choose_then `off` strip_assume_tac))) >>
-             `p = rb` by (first_assum irule >> first_assum ACCEPT_TAC) >>
-             qpat_x_assum `p = rb` SUBST_ALL_TAC >>
-             `off = b` by
-               (qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (off,rb.buf_size)` mp_tac >>
-                qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,buf_n)`
-                  (fn th => simp[NoAsms,th])) >>
-             qpat_x_assum `off = b` SUBST_ALL_TAC >>
-             qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rbuf e. compile_alloc_buffer rbs sa = (rbuf,st2) /\
-                          emit_void INVOKE _ st3 = (e,sm) /\ _`
-               (drule_all_then (qx_choose_then `rbuf` (qx_choose_then `ignored` strip_assume_tac))) >>
-             `rbuf = rb` by (first_assum irule >> first_assum ACCEPT_TAC) >>
-             qpat_x_assum `rbuf = rb` SUBST_ALL_TAC >>
-             `cenv.ce_struct_fields = make_struct_fields_map tops` by
-               (drule_then ACCEPT_TAC intcall_args_body_inv_struct_fields) >>
-             `rbs = type_memory_size rtv` by
-               (irule (cj 2 args_return_buffer_geometry) >>
-                conj_tac >- first_assum ACCEPT_TAC >>
-                qexistsl_tac [`cenv`,`cx`,`tenv`,`es0`,`rc'`,`pvs`,`ret`,`tops`,`MAP SND args`] >>
-                rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-                qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
-                qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn th => simp[NoAsms,th])) >>
-             qpat_assum `bops = [rb.buf_operand]` SUBST1_TAC >>
-             qpat_assum `bws = [n2w b]` SUBST1_TAC >>
-             simp[NoAsms,listTheory.APPEND,listTheory.HD] >> rpt conj_tac
-             >- (qpat_assum `emit_void INVOKE _ st3 = (ignored,sm)` mp_tac >> simp[NoAsms])
-             >- (qpat_assum `rbs = type_memory_size rtv` (SUBST1_TAC o SYM) >>
-                 qpat_assum `buf_n = rbs` (SUBST1_TAC o SYM) >>
-                 qpat_assum `rb.buf_size = buf_n` (fn th => simp[NoAsms,th])) >>
-             `b MOD dimword (:256) <= b` by simp[arithmeticTheory.MOD_LESS_EQ] >>
-             qpat_assum `rbs = type_memory_size rtv` (SUBST1_TAC o SYM) >>
-             qpat_assum `buf_n = rbs` (SUBST1_TAC o SYM) >>
-             qpat_assum `b MOD dimword (:256) <= b` mp_tac >>
-             qpat_assum `b + buf_n <= u.vs_alloca_next` mp_tac >>
-             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac)
-         >- (`lowering_context_ok ctx` by
-               (qpat_assum `body_inv _ _ _ _`
-                  (mp_tac o MATCH_MP intcall_args_body_inv_lowering) >>
-                POP_ASSUM_LIST (K ALL_TAC) >>
-                strip_tac >> Cases_on `cx.in_deploy` >> gvs[] >>
-                metis_tac[vyperLoweringCorrectTheory.lower_vyper_runtime_unit_context_entry,
-                          deployUnitProducersTheory.lower_vyper_deploy_unit_context_ok]) >>
-             drule_all args_enter_invoke >> strip_tac >> goal_assum (drule_at Any)) >>
-         rpt gen_tac >> strip_tac >>
-     qpat_assum `!callee setup use_trans nkeys imm_len pkg_dflts lbl_p ce params
-                      has_rb is_nr key trans view ctor imm_len' ss' rt.
-                   lookup_function lbl ctx.ctx_functions = SOME callee /\ _ ==> _`
-       (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
-     map_every qx_gen_tac [`actual_bb`,`actual_inst`,`actual_lbl`,`actual_ops`,`actual_words`] >>
-     strip_tac >>
-     `actual_bb = ibb` by
-       (qpat_assum `lookup_block u.vs_current_bb func.fn_blocks = SOME actual_bb` mp_tac >>
-        qpat_assum `lookup_block u.vs_current_bb func.fn_blocks = SOME ibb`
-          (fn th => simp[NoAsms,th])) >>
-     qpat_x_assum `actual_bb = ibb` SUBST_ALL_TAC >>
-     `actual_inst = ii` by
-       (qpat_assum `get_instruction ibb u.vs_inst_idx = SOME actual_inst` mp_tac >>
-        qpat_assum `get_instruction ibb u.vs_inst_idx = SOME ii`
-          (fn th => simp[NoAsms,th])) >>
-     qpat_x_assum `actual_inst = ii` SUBST_ALL_TAC >>
-     `actual_lbl = lbl /\ actual_ops = bops ++ sup_ops ++ def_ops` by
-       (qpat_assum `decode_invoke ii = SOME (actual_lbl,actual_ops)` mp_tac >>
-        qpat_assum `decode_invoke ii = SOME (lbl,bops ++ sup_ops ++ def_ops)`
-          (fn th => simp[NoAsms,th])) >>
-     qpat_x_assum `actual_lbl = lbl` SUBST_ALL_TAC >>
-     qpat_x_assum `actual_ops = bops ++ sup_ops ++ def_ops` SUBST_ALL_TAC >>
-     `actual_words = bws ++ wd` by
-       (qpat_assum `eval_operands (bops ++ sup_ops ++ def_ops) u = SOME actual_words` mp_tac >>
-        qpat_assum `eval_operands (bops ++ sup_ops ++ def_ops) u = SOME (bws ++ wd)`
-          (fn th => simp[NoAsms,th])) >>
-     qpat_x_assum `actual_words = bws ++ wd` SUBST_ALL_TAC >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     rpt gen_tac >> strip_tac >>
-     qpat_assum `!callee setup use_trans nkeys imm_len pkg_dflts lbl_p ce params
-                      has_rb is_nr key trans view ctor imm_len' ss' rt. _ ==> _`
-       (drule_all_then (ACCEPT_TAC o CONJUNCT2))) >>
-  qexistsl_tac [`penv`, `rtv`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >- (qx_gen_tac `err` >> qx_gen_tac `failed` >> disch_tac >>
-      qpat_assum `!err failed. lock_if_nr _ _ _ _ = (INR err,failed) ==>
-                              !tail. _ /\ _`
-        (qspecl_then [`err`, `failed`] mp_tac) >>
-      (impl_tac >- first_assum ACCEPT_TAC) >>
-      disch_then (fn agreement =>
-        qx_gen_tac `tail` >>
-        qspec_then `tail` (ACCEPT_TAC o CONJUNCT1) agreement)) >>
-  qexists_tac `H` >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem intcall_args_after_defaults_data:
   (* Caller preparation and compile layout. *)
   well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
@@ -14179,7 +12396,1443 @@ Theorem intcall_args_after_defaults_data:
      gas_admissible (bind (intcall_rest_at cx src name mut nr ss ed.scopes tv) f)
        P (ed with scopes := [penv])
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `ilabel = _` SUBST_ALL_TAC >>
+  qpat_x_assum `cxd = _` (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qpat_x_assum `after_defaults = _`
+    (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
+  qabbrev_tac `buf_n = if 0 < rc' then 32 * rc' else rbs` >>
+  qabbrev_tac `raw_ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts` >>
+  `LENGTH pvs = LENGTH args` by simp[LENGTH_compute_pass_via_stack] >>
+  qpat_assum `!tail. eval_exprs cx es _ = _` (qspec_then `[]` assume_tac) >>
+  `!src (regs : (bool # bytes32 # type_value) list).
+     storage_well_formed_on cxd src regs = storage_well_formed_on cx src regs` by
+    simp[NoAsms, Abbr `cxd`, vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk] >>
+  pop_assum (mk_asm "defaults_storage") >>
+  `!src H tr. valid_horizon cxd src H tr = valid_horizon cx src H tr` by
+    simp[NoAsms, Abbr `cxd`,vyperStorageFootprintTheory.valid_horizon_def,
+         vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk,
+         vyperFiniteStoragePreservationTheory.storage_observations_ok_stk] >>
+  `get_tenv cxd = get_tenv cx` by
+    simp[NoAsms, Abbr `cxd`, get_tenv_stk_irrelevant] >>
+  `!D st G tn z. ghost_inv_at D lo d (cenv with ce_module := src) cxd st G tn z =
+                  ghost_inv_at D lo d cenv cx st G tn z` by
+    (qunabbrev_tac `cxd` >>
+     simp[NoAsms, ghost_inv_at_def, oneline return_buf_ptr_def,
+          immSectionDeadTheory.imm_section_dead_mods_def] >>
+     Cases_on `d` >> simp[] >> PairCases_on `x` >> simp[]) >>
+  pop_assum (mk_asm "defaults_ghost") >>
+  `!sc z n b k. local_region (cenv with ce_module := src) sc z n b k =
+               local_region cenv sc z n b k` by
+    simp[NoAsms, loweringStateRelDefsTheory.local_region_def] >>
+  `!G tn. ghost_kept_at lo (cenv with ce_module := src) es0 sa G0 tn0 s0 G tn =
+          ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by
+    simp[ghost_kept_at_def] >>
+  `type_memory_bytes (cenv with ce_module := src) = type_memory_bytes cenv` by
+    (irule compileEnvTheory.type_memory_bytes_frame >> simp[NoAsms]) >>
+  `!ty sub. type_step_offset (cenv with ce_module := src) ty sub =
+            type_step_offset cenv ty sub` by
+    simp[oneline loweringPostsTheory.type_step_offset_def] >>
+  `!path ty. type_path_offset (cenv with ce_module := src) ty path =
+             type_path_offset cenv ty path` by
+    (Induct >> simp[loweringPostsTheory.type_path_offset_def]) >>
+  `!st dst a z v. wb_frame (cenv with ce_module := src) st dst a z v =
+                    wb_frame cenv st dst a z v` by
+    simp[wb_frame_def, locals_kept_def, loweringPostsTheory.popped_kept_def,
+         loweringPostsTheory.dynarray_len_untupled_def] >>
+  `IS_SOME (FLOOKUP tenv.fn_sigs (src,name))` by
+    (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[Once well_typed_expr_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  `body_const_cells_agree mods cxd (tenv with current_src := src) ed` by
+    (`body_const_cells_agree mods cxd (tenv with current_src := src)
+        (ed with gas_obs := [])` suffices_by simp[] >>
+     irule body_const_cells_agree_exprs >>
+     qpat_assum `!tail. eval_exprs cxd ds _ = _`
+       (qspec_then `[]` (irule_at Any)) >> simp[]) >>
+  `body_const_cells_agree mods cx tenv ed` by
+    (`(tenv with current_src := src) with current_src := tenv.current_src = tenv` by
+       simp[NoAsms, vyperTypeSystemTheory.typing_env_component_equality] >>
+     `cxd with stk := cx.stk = cx` by
+       simp[NoAsms, Abbr `cxd`, vyperContextTheory.evaluation_context_component_equality] >>
+     `body_const_cells_agree mods cxd
+        ((tenv with current_src := src) with current_src := tenv.current_src) ed` by
+       (irule body_const_cells_agree_current_src >> first_assum ACCEPT_TAC) >>
+     `body_const_cells_agree mods (cxd with stk := cx.stk) tenv ed` suffices_by
+       (qpat_assum `cxd with stk := cx.stk = cx`
+          (fn th => simp_tac bool_ss[th])) >>
+     irule body_const_cells_agree_stk >>
+     qpat_assum `(tenv with current_src := src) with current_src := tenv.current_src = tenv`
+       (fn th => pure_once_rewrite_tac[GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
+  `!inst. active_inst func inst u ==> frag_reachable ctx func s0 func inst u` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`
+       (qspec_then `DF (storage_trace_horizon ed.storage_trace)` assume_tac) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`contract_inv mods exps ctx cenv cx`, `MEM func ctx.ctx_functions`,
+        `gas_origin_ptr_path _ (s0,G0,tn0) [] (OK entry,Ga,tna)`,
+        `gas_path ctx func entry (LENGTH marks) (OK t)`,
+        `gas_path ctx func t (LENGTH dm) (OK u)`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[args_invoke_reach]) >>
+  qpat_assum `Abbrev (after_defaults = _)`
+    (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all intCallAfterDefaultsSourceTheory.intcall_after_defaults_administration >>
+  disch_then (qx_choose_then `penv` strip_assume_tac) >>
+  `body_const_cells_agree mods cx tenv (ed with scopes := [penv])` by simp[] >>
+  qpat_assum `expr_sim_inv_mods mods cenv cx tenv ee`
+    (strip_assume_tac o MATCH_MP args_stage_source_typing) >>
+  `env_context_consistent tenv cx` by
+    (qpat_assum `env_consistent tenv cx ee`
+       (ACCEPT_TAC o cj 1 o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def])) >>
+  `context_function_live cx (src,name)` by
+    (qpat_assum `env_context_consistent tenv cx` mp_tac >>
+     qpat_assum `IS_SOME (FLOOKUP tenv.fn_sigs (src,name))` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[vyperTypeInvariantsTheory.env_context_consistent_def,
+          vyperTypeInvariantsTheory.fn_sigs_live_def, optionTheory.IS_SOME_EXISTS] >>
+     metis_tac[]) >>
+  `ret <> NoneT ==> 0 < type_memory_size rtv` by
+    (disch_tac >>
+     mp_tac (Q.INST [`env` |-> `tenv`, `tv` |-> `rtv`]
+       internalReturnMemoryInputsTheory.callable_return_memory_size_pos) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     simp[NoAsms]) >>
+  `?H. valid_horizon cx st0 H ed.storage_trace` by
+    (qexists_tac `storage_trace_horizon ed.storage_trace` >>
+     qpat_assum `storage_trace_domain cxd st0 ed.storage_trace` mp_tac >>
+     rewrite_tac[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+     qpat_assum `!st H tr. valid_horizon cxd st H tr = _`
+       (fn th => simp_tac bool_ss[th])) >>
+  `eval_exprs cxd raw_ds
+       ((ee with gas_obs := gas_explicit dm t.vs_gas_readings) with scopes := [FEMPTY]) =
+     (INL dvs, (ed with gas_obs := []) with scopes := [FEMPTY])` by
+    (`(ee with gas_obs := gas_explicit dm t.vs_gas_readings) with scopes := [FEMPTY] =
+        (ee with scopes := [FEMPTY]) with gas_obs := gas_explicit dm t.vs_gas_readings` by
+       simp[NoAsms, evaluation_state_component_equality] >>
+     pop_assum (fn upd =>
+       pure_rewrite_tac[upd] >>
+       qpat_assum `!gs scs. eval_exprs cxd ds _ = _`
+         (qspecl_then [`gas_explicit dm t.vs_gas_readings`, `[FEMPTY]`]
+           (fn th => pure_rewrite_tac[GSYM th])) >>
+       pure_rewrite_tac[GSYM upd]) >>
+     drule_all intcall_args_defaults_scope_action >>
+     disch_then (qspecl_then [`cxd`,`ee with gas_obs := gas_explicit dm t.vs_gas_readings`,
+                              `[FEMPTY]`] mp_tac) >>
+     qpat_assum `!tail. eval_exprs cxd ds _ = _` (qspec_then `[]` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+  `call_evaluation_safe (cx with stk updated_by CONS (src,name))
+      (int_calls_stmts ss)` by
+    (irule vyperTypeCallStackSoundnessTheory.call_evaluation_safe_push_body >>
+     qpat_assum `lookup_callable_function cx.in_deploy name tops = SOME _` (irule_at Any) >>
+     qpat_assum `get_module_code cx src = SOME tops` (irule_at Any) >>
+     qpat_assum `call_evaluation_safe cx ((src,name)::_)` (irule_at Any) >> simp[NoAsms]) >>
+  qpat_assum `!st dst a u v. wb_frame (cenv with ce_module := src) st dst a u v = _`
+    (fn th => qpat_assum `wb_frame (cenv with ce_module := src) es0 ed sa s0 u`
+       (strip_assume_tac o REWRITE_RULE [th,wb_frame_def])) >>
+  `expr_sim_inv_mods mods cenv cx tenv ed` by
+    (irule args_defaults_restore_expr_sim_inv >>
+     conj_tac >- (qexists_tac `ee` >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`name`,`src`] >>
+     qpat_assum `Abbrev (cxd = _)`
+       (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     qpat_assum `expr_sim_inv_mods mods (cenv with ce_module := src) cxd _ ed` mp_tac >>
+     `place_map_tables_agree_on_defined
+        (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
+        (tenv with current_src := src) =
+      place_map_tables_agree_on_defined (cenv with ce_module := src)
+        (tenv with current_src := src)` by
+       (irule placeTypingPropsTheory.place_map_tables_agree_on_defined_cong >>
+        simp[cenv_without_defaults_def]) >>
+     pure_once_rewrite_tac[expr_sim_inv_mods_def] >>
+     qpat_assum `place_map_tables_agree_on_defined (cenv_without_defaults _ _) _ = _`
+       (fn th => pure_rewrite_tac[th]) >>
+     simp[NoAsms,cenv_without_defaults_def] >>
+     strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `((ed with scopes := [penv]) with scopes := ed.scopes) = ed` by
+    simp[NoAsms,evaluation_state_component_equality] >>
+  `(ed with scopes := [penv]).scopes = [penv]` by simp[NoAsms] >>
+  qabbrev_tac `lbl = internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+              (nsid_to_string (src,name))
+              (cenv.ce_func_param_types (nsid_to_string (src,name))) cenv.ce_is_ctor` >>
+  `!ops emitted. fn_has_code st3 emitted func /\
+      ((?a. emit_void INVOKE (Label lbl::ops) st3 = (a,emitted)) \/
+       (?n outs. emit_multi_op INVOKE (Label lbl::ops) n st3 = (outs,emitted))) ==>
+      ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
+        get_instruction bb u.vs_inst_idx = SOME inst /\
+        inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (lbl,ops)` by
+    (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+     irule args_invoke_code_at_cursor >> qexistsl_tac [`emitted`,`st3`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!ops outs mid rbuf rets.
+      emit_multi_op INVOKE (Label lbl::ops) rc' st3 = (outs,mid) /\
+      store_multi_results rbuf outs 0 mid = (rets,sm) ==>
+      fn_has_code st3 mid func` by
+    (rpt strip_tac >>
+     `cs_extends st3 mid` by
+       (qspecl_then [`INVOKE`,`Label lbl::ops`,`rc'`,`st3`,`K T`]
+          mp_tac externalEntryShapeTheory.emit_multi_op_labels >> simp[]) >>
+     `cs_extends mid sm` by
+       (qspecl_then [`rbuf`,`outs`,`0`,`mid`,`K T`]
+          mp_tac externalEntryShapeTheory.store_multi_results_labels >> simp[]) >>
+     irule (cj 1 fn_has_code_split) >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `sm` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `(rc' <> 0 \/ rbs = 0) ==>
+      ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
+        get_instruction bb u.vs_inst_idx = SOME inst /\
+        inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (lbl,sup_ops ++ def_ops)` by
+    (disch_tac >> Cases_on `rc' = 0`
+     >- (`rc' = 0 /\ rbs = 0` by
+           (qpat_assum `rc' <> 0 \/ rbs = 0` mp_tac >> simp[NoAsms] >>
+            qpat_assum `rc' = 0` (fn th => simp[NoAsms,th])) >>
+         qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _` (drule_all_then strip_assume_tac) >>
+         qpat_assum `!ops emitted. fn_has_code st3 emitted func /\ _ ==> ?bb inst. _` irule >>
+         qexists_tac `sm` >>
+         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> disj1_tac >> goal_assum (drule_at Any)) >>
+     `0 < rc'` by
+       (qpat_assum `rc' <> 0` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+     qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
+                   emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
+       (drule_then (qx_choose_then `rbuf` (qx_choose_then `results`
+          (qx_choose_then `mid` (qx_choose_then `ignored` strip_assume_tac))))) >>
+     qpat_assum `!ops emitted. fn_has_code st3 emitted func /\ _ ==> ?bb inst. _`
+       irule >> qexists_tac `mid` >> conj_tac
+     >~ [`_ \/ _`] >- (disj2_tac >> qexistsl_tac [`rc'`,`results`] >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!ops outs mid rbuf rets. _ ==> fn_has_code st3 mid func`
+       irule >> qexistsl_tac [`sup_ops ++ def_ops`,`results`,`rbuf.buf_operand`,`ignored`] >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!rbuf. rc' = 0 /\ 0 < rbs /\ compile_alloc_buffer rbs sa = (rbuf,st2) ==>
+       ?bb inst. lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
+         get_instruction bb u.vs_inst_idx = SOME inst /\
+         inst.inst_opcode = INVOKE /\
+         decode_invoke inst = SOME (lbl,rbuf.buf_operand :: (sup_ops ++ def_ops))` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?b e. compile_alloc_buffer rbs sa = (b,st2) /\
+                 emit_void INVOKE _ st3 = (e,sm) /\ _` mp_tac >>
+     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then (qx_choose_then `rb` (qx_choose_then `ignored` strip_assume_tac)) >>
+     `rb = rbuf` by
+       (qpat_assum `compile_alloc_buffer rbs sa = (rb,st2)` mp_tac >>
+        qpat_assum `compile_alloc_buffer rbs sa = (rbuf,st2)` (fn th => simp[NoAsms,th])) >>
+     qpat_assum `!ops emitted. fn_has_code st3 emitted func /\ _ ==> ?bb inst. _` irule >>
+     qexists_tac `sm` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     disj1_tac >> qexists_tac `ignored` >>
+     qpat_assum `rb = rbuf` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `st3.cs_next_id <= sm.cs_next_id` by
+    (Cases_on `0 < rc'`
+     >- (qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
+                     emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
+           (drule_then (qx_choose_then `rb` (qx_choose_then `results`
+              (qx_choose_then `mid` (qx_choose_then `ignored` strip_assume_tac))))) >>
+         `st3.cs_next_id <= mid.cs_next_id` by
+           (qpat_assum `emit_multi_op INVOKE _ rc' st3 = (results,mid)`
+              (fn eq => mp_tac (REWRITE_RULE[eq] (Q.SPECL
+                [`INVOKE`,`Label lbl::(sup_ops ++ def_ops)`,`rc'`,`st3`]
+                exprLoweringPropsTheory.ci_mono_emit_multi_op))) >>
+            simp[NoAsms,exprLoweringPropsTheory.ci_mono_def]) >>
+         `mid.cs_next_id <= sm.cs_next_id` by
+           (qpat_assum `store_multi_results rb.buf_operand results 0 mid = (ignored,sm)`
+              (fn eq => mp_tac (REWRITE_RULE[eq] (Q.SPECL
+                [`rb.buf_operand`,`results`,`0`,`mid`]
+                exprLoweringPropsTheory.ci_mono_store_multi_results))) >>
+            simp[NoAsms,exprLoweringPropsTheory.ci_mono_def]) >>
+         qpat_assum `st3.cs_next_id <= mid.cs_next_id` mp_tac >>
+         qpat_assum `mid.cs_next_id <= sm.cs_next_id` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+     `rc' = 0` by
+       (qpat_assum `~(0 < rc')` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+     `?ops ignored. emit_void INVOKE ops st3 = (ignored,sm)` by
+       (Cases_on `rbs = 0`
+        >- (qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _`
+              (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any)) >>
+        `0 < rbs` by
+          (qpat_assum `rbs <> 0` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+        qpat_assum `rc' = 0 /\ 0 < rbs ==> ?b e. compile_alloc_buffer rbs sa = (b,st2) /\ _`
+          (drule_all_then strip_assume_tac) >> goal_assum (drule_at Any)) >>
+     drule (cj 2 compilerInstructionSuffixTheory.added_insts_emit_void) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `(0 < rc' \/ 0 < rbs) ==> ?rb q b.
+     compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
+     rb.buf_size = buf_n /\ pin = SOME (q,b,buf_n) /\
+     FLOOKUP Gd q = SOME (b,buf_n) /\ op_taint tnd (Var q) = {} /\
+     eval_operand (Var q) u = SOME (n2w b) /\
+     FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,buf_n) /\
+     sa.cs_next_id < sm.cs_next_id /\ lo <= b /\ b + buf_n <= u.vs_alloca_next /\
+     !n lb sz. local_region (cenv with ce_module := src) ed.scopes u n lb sz ==>
+       b + buf_n <= lb \/ lb + sz <= b` by
+    (disch_tac >>
+     qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q w.
+                  compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
+                  rb.buf_size = buf_n /\ pin = SOME (q,w2n w,buf_n)`
+       (drule_then (qx_choose_then `rb` (qx_choose_then `q`
+          (qx_choose_then `w` strip_assume_tac)))) >>
+     qpat_assum `case pin of NONE => T | SOME (pinvar,pb,pk) => FLOOKUP Gd pinvar = SOME (pb,pk) /\ _` mp_tac >>
+     qpat_assum `pin = SOME (q,w2n w,buf_n)` (fn th => simp[NoAsms,th]) >>
+     strip_tac >> qexists_tac `rb` >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     TRY (simp[venomStateTheory.eval_operand_def] >> NO_TAC) >>
+     qpat_assum `sa.cs_next_id < st3.cs_next_id` mp_tac >>
+     qpat_assum `st3.cs_next_id <= sm.cs_next_id` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `!rb. (0 < rc' \/ 0 < rbs) /\ compile_alloc_buffer buf_n sa = (rb,st2) ==>
+      vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name)))
+             (base_ptr rb)` by
+    (gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+     Cases_on `0 < rc'`
+     >- (qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
+                    emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
+           (drule_then strip_assume_tac) >>
+         qpat_assum `vv = LocatedValue _ _` mp_tac >>
+         qpat_assum `compile_alloc_buffer (32 * rc') sa = (_,st2)` mp_tac >>
+         qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
+         qunabbrev_tac `buf_n` >>
+     (qpat_assum `0 < rc'` mp_tac ORELSE qpat_assum `~(0 < rc')` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+     `rc' = 0 /\ 0 < rbs` by
+       (qpat_assum `~(0 < rc')` mp_tac >> qpat_assum `0 < rc' \/ 0 < rbs` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+     qpat_assum `rc' = 0 /\ 0 < rbs ==> ?b e. compile_alloc_buffer rbs sa = (b,st2) /\ _`
+       (drule_all_then strip_assume_tac) >>
+     qpat_assum `vv = LocatedValue _ _` mp_tac >>
+     qpat_assum `compile_alloc_buffer rbs sa = (_,st2)` mp_tac >>
+     qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
+     qunabbrev_tac `buf_n` >>
+     (qpat_assum `0 < rc'` mp_tac ORELSE qpat_assum `~(0 < rc')` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+  `!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==>
+     ?x off aid.
+       p.ptr_operand = Var x /\ op_taint tnd (Var x) = {} /\
+       FLOOKUP Gd x = SOME (off,buf.buf_size) /\
+       eval_operand p.ptr_operand u = SOME (n2w off) /\
+       FLOOKUP u.vs_allocas aid = SOME (off,buf.buf_size) /\
+       aid = sa.cs_next_id /\ aid < sm.cs_next_id /\
+       lo <= off /\ off + buf.buf_size <= u.vs_alloca_next` by
+    (rpt gen_tac >> strip_tac >>
+     `0 < rc' \/ 0 < rbs` by
+       (spose_not_then assume_tac >>
+        `rc' = 0 /\ rbs = 0` by
+          (qpat_assum `~(0 < rc') /\ ~(0 < rbs)` mp_tac >>
+           POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+        qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _`
+          (drule_all_then strip_assume_tac) >>
+        qpat_assum `vv = StackValue _ _` mp_tac >>
+        qpat_assum `vv = LocatedValue _ _` (fn th => simp[NoAsms,th])) >>
+     qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
+        compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
+        rb.buf_size = buf_n /\ pin = SOME (q,b,buf_n) /\ _` mp_tac >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choose_then `rb` (qx_choose_then `q`
+       (qx_choose_then `b` strip_assume_tac))) >>
+     `p = base_ptr rb` by
+       (qpat_assum `!rb. (0 < rc' \/ 0 < rbs) /\ compile_alloc_buffer buf_n sa = (rb,st2) ==> _`
+          (qspec_then `rb` mp_tac) >>
+        (impl_tac >- simp[]) >>
+        qpat_assum `vv = LocatedValue _ p` (fn th => simp[NoAsms,th])) >>
+     qpat_x_assum `p = base_ptr rb` SUBST_ALL_TAC >>
+     `buf = rb` by
+       (qpat_assum `(base_ptr rb).ptr_buf = SOME buf` mp_tac >>
+        simp[NoAsms,contextTheory.base_ptr_def]) >>
+     qpat_x_assum `buf = rb` SUBST_ALL_TAC >>
+     qexistsl_tac [`q`,`b`,`sa.cs_next_id`] >> simp[contextTheory.base_ptr_def]) >>
+  `eval_operands (sup_ops ++ def_ops) u = SOME wd` by
+    (qpat_assum `eval_operands ([] ++ sup_ops ++ def_ops) u = SOME wd` mp_tac >>
+     simp[NoAsms]) >>
+  `?bops bws ibb ii.
+       lookup_block u.vs_current_bb func.fn_blocks = SOME ibb /\
+       get_instruction ibb u.vs_inst_idx = SOME ii /\ ii.inst_opcode = INVOKE /\
+       decode_invoke ii = SOME (lbl,bops ++ sup_ops ++ def_ops) /\
+       eval_operands (bops ++ sup_ops ++ def_ops) u = SOME (bws ++ wd) /\
+       EVERY (\op. op_taint tnd op = {}) bops /\
+       ((rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []) /\
+       (rc' = 0 /\ 0 < rbs ==>
+          ?rb b. compile_alloc_buffer rbs sa = (rb,st2) /\
+                 bops = [rb.buf_operand] /\ bws = [n2w b] /\
+                 FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,rb.buf_size) /\
+                 op_prov Gd rb.buf_operand = SOME (b,rb.buf_size) /\
+                 sa.cs_next_id < sm.cs_next_id /\ lo <= b /\
+                 b + rb.buf_size <= u.vs_alloca_next)` by
+    (Cases_on `rc' = 0 /\ 0 < rbs`
+     >- (`0 < rc' \/ 0 < rbs` by simp[] >>
+         qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
+           compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\ _`
+           mp_tac >> (impl_tac >- simp[]) >>
+         disch_then (qx_choose_then `rb` (qx_choose_then `q`
+           (qx_choose_then `b` strip_assume_tac))) >>
+         `buf_n = rbs` by simp[Abbr `buf_n`] >>
+         `compile_alloc_buffer rbs sa = (rb,st2)` by
+           (qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
+            qpat_assum `buf_n = rbs` (fn th => rewrite_tac[th])) >>
+         qpat_assum `!rb. rc' = 0 /\ 0 < rbs /\ compile_alloc_buffer rbs sa = (rb,st2) ==> _`
+           (qspec_then `rb` mp_tac) >> (impl_tac >- simp[]) >>
+         disch_then (qx_choose_then `ibb` (qx_choose_then `ii` strip_assume_tac)) >>
+         qexistsl_tac [`[rb.buf_operand]`,`[n2w b]`,`ibb`,`ii`] >>
+         simp[venomStateTheory.eval_operands_def,ptrDisciplineTheory.op_prov_def] >>
+         qexists_tac `rb` >> simp[]) >>
+     `(rc' <> 0 \/ rbs = 0)` by
+       (qpat_assum `~(rc' = 0 /\ 0 < rbs)` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+     qpat_assum `(rc' <> 0 \/ rbs = 0) ==> ?bb inst. _` mp_tac >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choose_then `ibb` (qx_choose_then `ii` strip_assume_tac)) >>
+     qexistsl_tac [`[]`,`[]`,`ibb`,`ii`] >> simp[]) >>
+  `EVERY (\ty. IS_SOME (evaluate_type (get_tenv cx) ty)) (MAP SND args)` by
+    (qpat_assum `bind_arguments (get_tenv cx) args (xs ++ dvs) = SOME penv`
+       (mp_then Any ACCEPT_TAC args_bound_types_evaluate)) >>
+  `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` by
+    (qpat_assum `LENGTH (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args)) = _`
+       mp_tac >> pure_rewrite_tac[listTheory.TAKE_DROP,listTheory.APPEND] >>
+     disch_then ACCEPT_TAC) >>
+  `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops)) ==>
+     ?aid. FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
+       sa.cs_next_id <= aid /\ aid < st3.cs_next_id /\ lo <= b /\ b + cap <= u.vs_alloca_next` by
+    (rpt gen_tac >> disch_tac >> irule args_staged_provenance >>
+     qpat_assum `MEM (SOME _) (MAP (op_prov Gd) _)` (irule_at Any) >>
+     qpat_assum `EVERY (\ty. IS_SOME (evaluate_type (get_tenv cx) ty)) (MAP SND args)` (irule_at Any) >>
+     qexists_tac `pvs` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qpat_assum `!j rt. j < LENGTH ([] ++ sup_ops ++ def_ops) /\ _ ==> _` mp_tac >>
+     qpat_assum `get_tenv cxd = get_tenv cx` (fn th => rewrite_tac[th]) >>
+     pure_rewrite_tac[listTheory.TAKE_DROP,listTheory.APPEND] >>
+     disch_then (fn th => map_every qx_gen_tac [`j`,`rt`] >> strip_tac >>
+       qspecl_then [`j`,`rt`] mp_tac th) >>
+     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  `EVERY (\op. op_taint tnd op = {}) (bops ++ sup_ops ++ def_ops)` by
+    (qpat_assum `EVERY (\op. op_taint tnd op = {}) ([] ++ sup_ops ++ def_ops)` mp_tac >>
+     qpat_assum `EVERY (\op. op_taint tnd op = {}) bops` mp_tac >>
+     pure_rewrite_tac[listTheory.EVERY_APPEND,listTheory.APPEND,listTheory.EVERY_DEF] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+  `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (bops ++ sup_ops ++ def_ops)) ==>
+     ?aid. FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
+       sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\ lo <= b /\ b + cap <= u.vs_alloca_next` by
+    (rpt gen_tac >> disch_tac >>
+     `MEM (SOME (b,cap)) (MAP (op_prov Gd) bops) \/
+      MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops))` by
+       (qpat_x_assum `MEM (SOME _) (MAP (op_prov Gd) (bops ++ sup_ops ++ def_ops))`
+          mp_tac >>
+        pure_rewrite_tac[listTheory.MAP_APPEND,listTheory.MEM_APPEND] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
+     >- (Cases_on `rc' = 0 /\ 0 < rbs`
+         >- (qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb b. _` mp_tac >>
+             (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+             qpat_x_assum `MEM (SOME _) (MAP (op_prov Gd) bops)` mp_tac >>
+             qpat_assum `bops = [_]` (fn th => rewrite_tac[th]) >>
+             qpat_assum `op_prov Gd _ = SOME _` (fn th => simp[NoAsms,th]) >>
+             strip_tac >> qexists_tac `sa.cs_next_id` >> simp[]) >>
+         qpat_assum `(rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []` mp_tac >>
+         (impl_tac >-
+           (qpat_assum `~(rc' = 0 /\ 0 < rbs)` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >> decide_tac)) >>
+         strip_tac >> qpat_x_assum `MEM (SOME _) (MAP (op_prov Gd) bops)` mp_tac >>
+         qpat_assum `bops = []` (fn th => simp[NoAsms,th])) >>
+     qpat_assum `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops)) ==> _`
+       (drule_then strip_assume_tac) >>
+     qexists_tac `aid` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qpat_assum `st3.cs_next_id <= sm.cs_next_id` mp_tac >>
+     qpat_assum `aid < st3.cs_next_id` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `fn_has_code sa sm func` by
+    (qspecl_then [`sa`,`sm`,`sb`,`func`] mp_tac fn_has_code_split >>
+     (impl_tac >-
+       (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        map_every (fn pat => qpat_assum pat mp_tac)
+          [`cs_extends sa st2`,`cs_extends st2 st2a`,
+           `cs_extends st2a st3`,`cs_extends st3 sm`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[cs_extends_trans])) >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  `!H. valid_horizon cx st0 H ed.storage_trace ==>
+     intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sm
+       vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) ed.scopes penv rtv
+       (ed with scopes := [penv]) u Gd tnd` by
+    (qx_gen_tac `H` >> disch_tac >>
+     `valid_horizon cxd st0 H ed.storage_trace` by
+       (qpat_assum `!src h tr. valid_horizon cxd src h tr = _`
+          (fn th => once_rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!H. valid_horizon cxd st0 H ed.storage_trace ==> _`
+       (drule_then strip_assume_tac) >>
+     `stmt_state_rel H ctx func cenv cx ed u` by
+       (`ALOOKUP cenv.ce_modules cenv.ce_module = SOME caller_tops` by
+          (drule bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+           qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` mp_tac >>
+           simp[NoAsms,bodyInvSplitTheory.module_body_inv_def] >> metis_tac[]) >>
+        irule intCallAfterDefaultsFrameTheory.intcall_defaults_stmt_state_rel >>
+        conj_tac >- (qexists_tac `caller_tops` >> first_assum ACCEPT_TAC) >>
+        qexistsl_tac [`CONS (src,name)`,`src`,`name`] >>
+        qpat_assum `stmt_state_rel H ctx func (cenv with ce_module := src) cxd ed u`
+          mp_tac >>
+        qunabbrev_tac `cxd` >>
+        disch_tac >> irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
+        first_assum (irule_at Any) >> simp[NoAsms,cenv_without_defaults_def]) >>
+     `storage_well_formed_on cx ed (FST H)` by
+       (asm "defaults_storage" (MATCH_MP_TAC o iffLR o SPEC_ALL) >>
+        first_assum ACCEPT_TAC) >>
+     `ghost_inv_at (DF H) lo d cenv cx ed Gd tnd u` by
+       (asm "defaults_ghost" (MATCH_MP_TAC o iffLR o SPEC_ALL) >>
+        first_assum ACCEPT_TAC) >>
+     `storage_well_formed_on cx (ed with scopes := [penv]) (FST H)` by
+       (rewrite_tac[vyperFiniteStoragePreservationTheory.storage_well_formed_on_scopes] >>
+        first_assum ACCEPT_TAC) >>
+     `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
+          (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+     `fmp_room ctx func u` by
+       (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
+          (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room)) >>
+     `ghost_kept_at lo cenv es0 sa G0 tn0 s0 Gd tnd` by
+       (qpat_assum `!G tn. ghost_kept_at lo (cenv with ce_module := src) _ _ _ _ _ G tn = _`
+          (fn th => once_rewrite_tac[GSYM th]) >> first_assum ACCEPT_TAC) >>
+     `!n b len aid off asz.
+        local_region cenv ed.scopes u n b len /\
+        FLOOKUP u.vs_allocas aid = SOME (off,asz) /\
+        sa.cs_next_id <= aid /\ aid < sm.cs_next_id ==>
+        regions_disjoint b len off asz` by
+       (rpt strip_tac >> spose_not_then assume_tac >>
+         qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
+           (mp_then Any strip_assume_tac stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >>
+         qpat_x_assum `local_region _ _ _ _ _ _`
+           (strip_assume_tac o REWRITE_RULE[loweringStateRelDefsTheory.local_region_def]) >>
+         qpat_x_assum `local_ptrs_rel _ _ _ _`
+           (drule_all_then strip_assume_tac o cj 1 o
+            REWRITE_RULE[loweringStateRelDefsTheory.local_ptrs_rel_def]) >>
+         qpat_x_assum `local_backed _ _ _ _ _`
+           (strip_assume_tac o REWRITE_RULE[loweringStateRelDefsTheory.local_backed_def])
+         >- (rename1 `~regions_disjoint b len off asz` >>
+             rename1 `FLOOKUP u.vs_allocas aid = SOME (off,asz)` >>
+             rename1 `FLOOKUP u.vs_allocas backing.inst_id = SOME (w2n wb,len)` >>
+             rename1 `b = w2n w` >>
+             rename1 `backing.inst_outputs = [p]` >>
+             `wb = w` by
+               (qpat_assum `lookup_var p u = SOME wb` mp_tac >>
+                qpat_assum `lookup_var p u = SOME w` (fn th => simp[NoAsms,th])) >>
+             `FLOOKUP u.vs_allocas backing.inst_id = SOME (b,len)` by
+               (qpat_assum `FLOOKUP u.vs_allocas backing.inst_id = SOME (w2n wb,len)` mp_tac >>
+                qpat_assum `wb = w` (fn th => rewrite_tac[th]) >>
+                qpat_assum `b = w2n w` (fn th => simp[NoAsms,GSYM th])) >>
+             `aid = backing.inst_id` by
+               (spose_not_then assume_tac >>
+                qpat_assum `alloca_inv u`
+                  (drule_all_then mp_tac o cj 1 o
+                   REWRITE_RULE[venomMemDefsTheory.alloca_inv_def,
+                                venomMemDefsTheory.allocas_non_overlapping_def]) >>
+                qpat_assum `~regions_disjoint b len off asz`
+                  (mp_tac o REWRITE_RULE[loweringStateRelDefsTheory.regions_disjoint_def]) >>
+                decide_tac) >>
+             qpat_x_assum `aid = backing.inst_id` SUBST_ALL_TAC >>
+             `not_fresh_at sa p` by
+               (qpat_assum `FLOOKUP cenv.ce_vars _ = SOME (PtrVar (Var p) len)` mp_tac >>
+                qpat_assum `local_ptrs_reserved cenv sa`
+                  (mp_tac o cj 2 o
+                   REWRITE_RULE[loweringStateRelDefsTheory.local_ptrs_reserved_def]) >>
+                POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+             `~not_fresh_at sa p` suffices_by simp[] >>
+             irule args_compile_expr_alloca_interval >>
+             qexistsl_tac [`ann`,`cenv`,`dflt`,`es`,`func`,
+                           `backing`,`name`,`sm`,`src`,`ty`,`vv`] >>
+             rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         qpat_x_assum `!aid b len. FLOOKUP u.vs_allocas aid = SOME (b,len) ==> _`
+           (drule_then mp_tac) >>
+         rename1 `~regions_disjoint b len off asz` >>
+         rename1 `b = w2n w` >>
+         qmatch_goalsub_rename_tac `regions_disjoint (w2n wb) len off asz` >>
+         map_every (fn q => qpat_assum q mp_tac)
+           [`lookup_var p u = SOME w`, `lookup_var p u = SOME wb`,
+            `b = w2n w`, `~regions_disjoint b len off asz`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+     `!callee setup use_trans nkeys imm_len dflts lbl' ce params has_rb is_nr key
+       trans view ctor imm_len' ss' rt.
+        lookup_function lbl ctx.ctx_functions = SOME callee /\
+        setup_callee callee (bws ++ wd) u = SOME setup /\
+        set_internal_package_target cenv.ce_target
+          (package_internal_fn_unit mods use_trans (nkeys : string -> num)
+             cenv.ce_is_ctor imm_len
+             (src,(mut,nr,rr,name,args,(dflts : expr list),ret,ss))) =
+          (lbl',ce,params,has_rb,is_nr,key,trans,view,ctor,imm_len',ss',rt) ==>
+       (lbl' = lbl /\
+        (has_rb <=> rc' = 0 /\ 0 < rbs) /\
+        (ce.ce_is_ctor ==> IS_SOME (FLOOKUP u.vs_labels "runtime_begin")) /\
+        state_rel H func ce cx ((ed with scopes := [penv]) with scopes := []) u /\
+        internal_immutable_regions ce cx (ed with scopes := [penv]) u.vs_alloca_next /\
+        internal_args_rel ce params penv (if has_rb then 1 else 0) (bws ++ wd)
+          u.vs_alloca_next u.vs_memory /\
+        (!i po psz.
+           i < LENGTH params /\ ~SND (EL i params) /\
+           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
+           ?aid off asz.
+             FLOOKUP u.vs_allocas aid = SOME (off,asz) /\
+             (?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+                    inst.inst_id = aid) /\
+             sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\
+             off <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
+             w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + psz <=
+               off + asz) /\
+        (has_rb ==> !i po psz.
+           i < LENGTH params /\ ~SND (EL i params) /\
+           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
+           regions_disjoint (w2n (HD (bws ++ wd))) (type_memory_size rtv)
+             (w2n (EL (1 + i) (bws ++ wd))) psz) /\
+        (ce.ce_is_ctor ==> !i po psz nm tv iv io.
+          i < LENGTH params /\ ~SND (EL i params) /\
+          FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) /\
+          FLOOKUP ce.ce_module_vars (ce.ce_module,nm) =
+            SOME (ImmutableLoc io) /\
+          FLOOKUP (case ALOOKUP (ed with scopes := [penv]).immutables cx.txn.target of
+                     NONE => FEMPTY
+                   | SOME imms => get_source_immutables ce.ce_module imms) nm =
+            SOME (tv,iv) ==>
+          regions_disjoint io (type_memory_size tv)
+            (w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd))) psz) /\
+        (has_rb /\ ce.ce_is_ctor ==> !nm tv iv io.
+          FLOOKUP ce.ce_module_vars (ce.ce_module,nm) =
+            SOME (ImmutableLoc io) /\
+          FLOOKUP (case ALOOKUP (ed with scopes := [penv]).immutables cx.txn.target of
+                     NONE => FEMPTY
+                   | SOME imms => get_source_immutables ce.ce_module imms) nm =
+            SOME (tv,iv) ==>
+          regions_disjoint io (type_memory_size tv)
+            (w2n (HD (bws ++ wd))) (type_memory_size rtv)) /\
+        u.vs_alloca_next + internal_stack_size ce params < dimword (:256) /\
+        alloca_room ctx callee setup /\ fmp_room ctx callee setup) /\
+       ((!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
+           internal_args_rel ce params penv (if has_rb then 1 else 0) (bws ++ wd)
+             u.vs_alloca_next mem) /\
+        (!i off sz.
+           i < LENGTH params /\ ~SND (EL i params) /\
+           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
+           ?b bsz aid.
+             op_prov Gd (EL ((if has_rb then 1 else 0) + i) (bops ++ sup_ops ++ def_ops)) =
+               SOME (b,bsz) /\
+             FLOOKUP u.vs_allocas aid = SOME (b,bsz) /\
+             sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\
+             lo <= b /\ b + bsz <= u.vs_alloca_next /\
+             b <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
+             w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + sz <= b + bsz) /\
+        (has_rb ==>
+         ?b bsz aid. op_prov Gd (HD (bops ++ sup_ops ++ def_ops)) = SOME (b,bsz) /\
+           FLOOKUP u.vs_allocas aid = SOME (b,bsz) /\
+           aid = sa.cs_next_id /\ aid < sm.cs_next_id /\
+           lo <= b /\ b + bsz <= u.vs_alloca_next /\
+           b <= w2n (HD (bws ++ wd)) /\
+           w2n (HD (bws ++ wd)) + type_memory_size rtv <= b + bsz))` by
+       (rpt gen_tac >> strip_tac >>
+         `lbl' = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+                   (nsid_to_string (src,name)) (MAP SND args) cenv.ce_is_ctor /\
+          has_rb = ((returns_stack_count
+            (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) k)) ret = 0) /\
+            ret <> NoneT) /\
+          params = ZIP (MAP FST args, compute_pass_via_stack (MAP SND args)
+            (returns_stack_count
+              (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) k)) ret))` by
+           (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
+            simp[NoAsms,package_internal_fn_unit_def,
+                 compileVyperTheory.set_internal_package_target_def] >> strip_tac >>
+            rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (ACCEPT_TAC o SYM))) >>
+         `cenv.ce_func_ids = build_func_ids_mods 0 mods` by
+           (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
+            simp[NoAsms,bodyInvSplitTheory.contract_inv_def]) >>
+         `lbl' = lbl` by
+           (qpat_assum `lbl' = internal_fn_label _ _ _ _` SUBST1_TAC >>
+            qunabbrev_tac `lbl` >>
+            qpat_assum `cenv.ce_func_ids = _` SUBST1_TAC >>
+            qpat_assum `cenv.ce_func_param_types (nsid_to_string (src,name)) = _`
+              (fn th => rewrite_tac[th])) >>
+         `compute_func_info
+            (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) k))
+            ret (type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret)
+            (MAP SND args) = (rc',rbs,pvs)` by
+           (qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
+            qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn th => simp[NoAsms,th])) >>
+         `rc' = returns_stack_count
+            (\k. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) k)) ret` by
+           (qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` mp_tac >>
+            simp[NoAsms,compute_func_info_def]) >>
+         `cenv.ce_struct_fields = make_struct_fields_map_mods mods` by
+           (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_struct_fields) >>
+         `has_rb <=> rc' = 0 /\ 0 < rbs` by
+           (qpat_assum `has_rb = _` SUBST1_TAC >>
+            qpat_assum `rc' = returns_stack_count _ _` (SUBST1_TAC o SYM) >>
+            irule (cj 1 args_return_buffer_geometry) >>
+            rpt (goal_assum (drule_at Any)) >> simp[]) >>
+         `ce.ce_module = src /\ ce.ce_modules = cenv.ce_modules /\
+          ce.ce_module_vars = cenv.ce_module_vars /\
+          ce.ce_module_var_type = cenv.ce_module_var_type /\
+          ce.ce_is_ctor = cenv.ce_is_ctor /\ ce.ce_imm_alloca = NONE` by
+           (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
+            qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >>
+            simp[package_internal_fn_unit_def,compileVyperTheory.set_internal_package_target_def,
+                 compileVyperTheory.update_cenv_nonreentrant_def] >> strip_tac >>
+            qpat_assum `_ = ce` (SUBST1_TAC o SYM) >>
+            simp[bodyInvSplitTheory.contract_inv_def,bodyInvSplitTheory.cenv_module_pins_mods_def,
+                 build_compile_env_unit_def] >>
+            rpt (pairarg_tac >> simp[])) >>
+         `ce.ce_is_ctor ==> IS_SOME (FLOOKUP u.vs_labels "runtime_begin")` by
+           (qpat_assum `stmt_state_rel H ctx func cenv cx ed u`
+              (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+            simp[exprLoweringPropsTheory.immutable_base_zero_alt]) >>
+         `stmt_state_rel H ctx func (cenv with ce_module := src) cx ed u` by
+           (irule intCallAfterDefaultsFrameTheory.intcall_defaults_stmt_state_rel >>
+            conj_tac >- (qexists_tac `tops` >>
+              drule bodyInvCodePropsTheory.contract_inv_cenv_modules >> simp[]) >>
+            qexistsl_tac [`CONS (src,name)`,`src`,`name`] >>
+            irule exprLoweringPropsTheory.stmt_state_rel_cenv_cong >>
+            qpat_assum `stmt_state_rel H ctx func (cenv with ce_module := src) cxd ed u` mp_tac >>
+            qunabbrev_tac `cxd` >> disch_then (irule_at Any) >>
+            simp[NoAsms,cenv_without_defaults_def]) >>
+         `state_rel H func ce cx (ed with scopes := []) u` by
+           (qpat_assum `stmt_state_rel H ctx func (cenv with ce_module := src) cx ed u`
+               (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
+             disch_then (mp_tac o MATCH_MP stmtSimReturnTheory.state_rel_scopes_nil) >>
+             strip_tac >> irule exprLoweringPropsTheory.state_rel_cenv_cong >>
+             qexists `(cenv with ce_module := src)` >> simp[vyperStateTheory.lookup_scopes_def]) >>
+         `immutable_alloca_sep func (cenv with ce_module := src) cx ed u` by
+           (qpat_assum `stmt_state_rel H ctx func (cenv with ce_module := src) cx ed u`
+             (ACCEPT_TAC o MATCH_MP bodyFullIntCallReturnFrameTheory.return_stmt_immutable_sep)) >>
+         `internal_immutable_regions ce cx (ed with scopes := [penv]) u.vs_alloca_next` by
+           (rewrite_tac[intCallCalleeTheory.internal_immutable_regions_def] >>
+             qpat_assum `ce.ce_module = src` SUBST1_TAC >>
+             qpat_assum `ce.ce_module_vars = cenv.ce_module_vars` SUBST1_TAC >>
+             qpat_assum `ce.ce_module_var_type = cenv.ce_module_var_type` SUBST1_TAC >>
+             qpat_assum `ce.ce_is_ctor = cenv.ce_is_ctor` SUBST1_TAC >>
+             simp[NoAsms] >> disch_tac >> reverse conj_tac
+             >- (rpt gen_tac >> strip_tac >>
+                 qpat_assum `stmt_state_rel H ctx func (cenv with ce_module := src) cx ed u`
+                   (mp_then Any mp_tac (cj 1 immutableDeployAssignFactsTheory.immutable_assign_declared_region)) >>
+                 simp[NoAsms] >> disch_then irule >>
+                 rpt (goal_assum (drule_at Any)) >> first_assum ACCEPT_TAC) >>
+             rpt gen_tac >> strip_tac >> reverse conj_tac
+             >- (qpat_assum `immutable_alloca_sep func (cenv with ce_module := src) cx ed u` mp_tac >>
+                 simp[NoAsms,exprLoweringPropsTheory.immutable_alloca_sep_def] >>
+                 strip_tac >> first_x_assum drule_all >> simp[NoAsms]) >>
+             `state_well_typed ed` by
+               (qpat_assum `expr_sim_inv_mods mods cenv cx tenv ed`
+                  (ACCEPT_TAC o cj 2 o MATCH_MP args_stage_source_typing)) >>
+             irule valueTypingMemoryPropsTheory.value_has_type_memory_wf >>
+             qpat_x_assum `FLOOKUP (case ALOOKUP ed.immutables _ of _ => _ | _ => _) _ = SOME _`
+               mp_tac >>
+             Cases_on `ALOOKUP ed.immutables cx.txn.target` >> simp[NoAsms] >> strip_tac >>
+             drule_all vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >> strip_tac >>
+             drule_all vyperTypeEnvTheory.imms_well_typed_get_source_immutables >> simp[NoAsms]) >>
+         `params = ZIP (MAP FST args,pvs)` by
+           (qpat_assum `params = ZIP _` SUBST1_TAC >>
+            qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` mp_tac >>
+            simp[NoAsms,compute_func_info_def] >> strip_tac >> simp[]) >>
+         `ALL_DISTINCT (MAP FST args)` by
+           (`supported_function_body tops vis args ss` by
+              (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
+               simp[NoAsms,bodyInvSplitTheory.contract_inv_def] >>
+               DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+               qpat_assum `!s ts v m n r f ps ds rt b. _ ==> supported_declaration_body _ _ /\ _`
+                 (qspecl_then [`src`,`tops`,`vis`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
+               (impl_tac >- simp[]) >>
+               qpat_assum `vis = Internal \/ _` mp_tac >>
+               POP_ASSUM_LIST (K ALL_TAC) >>
+               strip_tac >> simp[supportedProgramTheory.supported_declaration_body_def,
+                                 supportedProgramTheory.supported_deploy_declaration_def]) >>
+            drule_then ACCEPT_TAC (cj 1 supportedProgramTheory.supported_function_body_binding_contract)) >>
+         `ce.ce_vars = FST (allocate_args (get_struct_fields (make_struct_fields_map_mods mods)) args 0 FEMPTY)` by
+           (qpat_assum `set_internal_package_target _ _ = _` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >>
+            simp[package_internal_fn_unit_def,
+                 compileVyperTheory.set_internal_package_target_def,
+                 compileVyperTheory.update_cenv_nonreentrant_def] >> strip_tac >>
+            qpat_assum `_ = ce` (SUBST1_TAC o SYM) >>
+            simp[NoAsms,build_compile_env_unit_def] >>
+            rpt (pairarg_tac >> simp[])) >>
+         `MAP FST params = MAP FST args /\ LENGTH params = LENGTH args` by
+           (qpat_assum `params = ZIP (MAP FST args,pvs)` SUBST1_TAC >>
+            simp[listTheory.LENGTH_ZIP,vyperTypingTheory.MAP_FST_ZIP_MAP_FST]) >>
+         `LENGTH wd = LENGTH args` by
+           (qpat_assum `LENGTH wd = _` mp_tac >>
+            qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` mp_tac >>
+            simp[NoAsms]) >>
+         `LENGTH bws = if has_rb then 1 else 0` by
+           (qpat_assum `has_rb <=> rc' = 0 /\ 0 < rbs` SUBST1_TAC >>
+            Cases_on `rc' = 0 /\ 0 < rbs`
+            >- (qpat_assum `rc' = 0 /\ 0 < rbs` strip_assume_tac >>
+                qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rb b. _` mp_tac >>
+                (impl_tac >- first_assum ACCEPT_TAC) >>
+                strip_tac >> simp[]) >>
+            `rc' <> 0 \/ rbs = 0` by decide_tac >>
+            qpat_assum `rc' <> 0 \/ rbs = 0 ==> bops = [] /\ bws = []` mp_tac >>
+            (impl_tac >- simp[]) >>
+            strip_tac >> simp[]) >>
+         `!i. i < LENGTH params ==>
+            FST (EL i params) = FST (EL i args) /\
+            SND (EL i params) = EL i pvs /\
+            EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd` by
+           (rpt gen_tac >> strip_tac >>
+            `i < LENGTH args` by (qpat_assum `LENGTH params = LENGTH args` (SUBST_ALL_TAC o SYM) >> simp[]) >>
+            `EL i params = (FST (EL i args),EL i pvs)` by
+              (qpat_assum `params = ZIP _` SUBST1_TAC >>
+               simp[listTheory.EL_ZIP,listTheory.EL_MAP,
+                    compileEnvTheory.LENGTH_compute_pass_via_stack]) >>
+            simp[listTheory.EL_APPEND_EQN]) >>
+         `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+                   type_memory_bytes cenv ty = type_memory_size tv` by
+           (rpt strip_tac >> irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
+            qpat_assum `expr_sim_inv_mods mods cenv cx tenv ed`
+              (strip_assume_tac o PURE_REWRITE_RULE [expr_sim_inv_mods_def]) >>
+            simp[IgnAsm `cenv.ce_struct_fields = _`] >> rpt strip_tac >>
+            qpat_assum `!n fs. FLOOKUP cenv.ce_struct_fields n = SOME fs ==> _`
+              (drule_then strip_assume_tac) >> simp[]) >>
+         `!i. i < LENGTH params ==>
+            ?off tv.
+              evaluate_type (get_tenv cx) (SND (EL i args)) = SOME tv /\
+              FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off (type_memory_size tv)) /\
+              FLOOKUP penv (FST (EL i params)) = SOME
+                <|assignable := T; type := tv; value := EL i (xs ++ dvs); popped := []|>` by
+           (rpt strip_tac >>
+            `i < LENGTH args` by simp[] >>
+            qpat_assum `bind_arguments _ _ _ = SOME penv`
+              (mp_then Any mp_tac entryArgPtrsTheory.bind_arguments_lookup_index) >>
+            disch_then (qspec_then `i` mp_tac) >> simp[] >>
+            disch_then (qx_choose_then `tv` strip_assume_tac) >>
+            `type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) (SND (EL i args)) =
+             type_memory_size tv` by
+               (qpat_assum `cenv.ce_struct_fields = _` (SUBST1_TAC o SYM) >>
+                pure_rewrite_tac[structFieldsPropsTheory.type_mem_bytes_type_memory_bytes] >>
+                qpat_assum `!t v. evaluate_type (get_tenv cx) t = SOME v ==> type_memory_bytes cenv t = _`
+                   (drule_then ACCEPT_TAC)) >>
+            qpat_assum `ALL_DISTINCT (MAP FST args)`
+              (mp_then Any mp_tac entryStateRelTheory.allocate_args_lookup) >>
+            disch_then (qspecl_then [`get_struct_fields (make_struct_fields_map_mods mods)`, `0`, `FEMPTY`]
+              (mp_tac o CONJUNCT2)) >>
+            simp[Once listTheory.EVERY_EL] >> disch_then (qspec_then `i` mp_tac) >>
+            simp[] >> metis_tac[]) >>
+         qpat_x_assum `!j rt. j < LENGTH ([] ++ sup_ops ++ def_ops) /\ _ ==> _`
+           (mp_tac o SRULE [listTheory.TAKE_DROP,listTheory.APPEND]) >>
+         qpat_assum `get_tenv cxd = get_tenv cx` (fn th => simp[NoAsms,th,listTheory.EL_MAP]) >>
+         strip_tac >>
+         `!mem i. mem_agree_outside tnd.t_mem u.vs_memory mem /\ i < LENGTH params ==>
+            ?off sz entry.
+              FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) /\
+              FLOOKUP penv (FST (EL i params)) = SOME entry /\
+              type_memory_size entry.type <= sz /\ val_wf entry.type entry.value /\
+              if SND (EL i params) then
+                32 <= sz /\ !b m. mem_word_at b m = EL ((if has_rb then 1 else 0) + i) (bws ++ wd) ==>
+                     memory_value_rel entry.type entry.value b m
+              else
+                w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + sz <= u.vs_alloca_next /\
+                memory_value_rel entry.type entry.value
+                  (w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd))) mem` by
+           (rpt gen_tac >> strip_tac >>
+            qpat_assum `!i. _ ==> ?off tv. _` (drule_then strip_assume_tac) >>
+            qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
+              (drule_then strip_assume_tac) >>
+            `i < LENGTH args` by (qpat_assum `LENGTH params = LENGTH args` (SUBST_ALL_TAC o SYM) >> simp[]) >>
+            `i < LENGTH def_ops + LENGTH sup_ops` by
+              (qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` mp_tac >>
+               qpat_assum `i < LENGTH args` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+               simp[listTheory.LENGTH_APPEND] >> decide_tac) >>
+            qpat_assum `!j rt. _ ==> value_has_type rt _ /\ _`
+              (qspecl_then [`i`,`tv`] mp_tac) >>
+            (impl_tac >- simp[listTheory.EL_MAP]) >> strip_tac >>
+            qexistsl [`off`, `type_memory_size tv`,
+              `<|assignable := T; type := tv; value := EL i (xs ++ dvs); popped := []|>`] >>
+            simp[IgnAsm `params = ZIP _`, IgnAsm `pvs = compute_pass_via_stack _ _`] >>
+            Cases_on `EL i pvs`
+            >- (`is_word_type (SND (EL i args))` by
+                  (qpat_assum `!j. j < LENGTH args /\ EL j pvs ==>
+                                  is_word_type (EL j (MAP SND args))`
+                     (qspec_then `i` mp_tac) >>
+                   qpat_assum `i < LENGTH args` mp_tac >>
+                   qpat_assum `EL i pvs` mp_tac >>
+                   POP_ASSUM_LIST (K ALL_TAC) >> simp[listTheory.EL_MAP]) >>
+                `type_memory_size tv = 32` by
+                  (irule exprSimPropsTheory.word_tv_memory_size >>
+                   qexistsl [`SND (EL i args)`, `get_tenv cx`] >> simp[]) >>
+                simp[] >>
+                rpt strip_tac >>
+                irule memoryValueEncodingTheory.val_in_memory_memory_value_rel >>
+                drule_all exprSimPropsTheory.val_in_memory_word >> simp[]) >>
+            qpat_assum `~EL i pvs ==> ?b cap aid. _` (drule_then strip_assume_tac) >>
+            qpat_assum `~EL i pvs` (fn th => simp[NoAsms,th]) >>
+            conj_tac >- decide_tac >>
+            irule memoryValueEncodingTheory.val_in_memory_memory_value_rel >>
+            simp[]) >>
+         `!j. j < LENGTH (sup_ops ++ def_ops) /\ ~EL j pvs ==>
+              ?b cap aid. op_prov Gd (EL j (sup_ops ++ def_ops)) = SOME (b,cap) /\
+                FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
+                sa.cs_next_id <= aid /\ aid < st3.cs_next_id /\ 32 <= cap /\
+                ?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+                       inst.inst_id = aid` by
+           (qpat_assum `!j. j < LENGTH ([] ++ sup_ops ++ def_ops) /\ _ ==> _`
+              mp_tac >> simp[NoAsms,listTheory.TAKE_DROP]) >>
+         `!i po psz.
+            i < LENGTH params /\ ~SND (EL i params) /\
+            FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
+            ?off cap aid.
+              op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (off,cap) /\
+              FLOOKUP u.vs_allocas aid = SOME (off,cap) /\
+              (?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid) /\
+              sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\ 32 <= cap /\
+              lo <= off /\ off <= w2n (EL i wd) /\ psz + w2n (EL i wd) <= off + cap /\
+              off + cap <= u.vs_alloca_next /\
+              (case pin of NONE => T | SOME (rb,pb,pk) => off + cap <= pb \/ pb + pk <= off)` by
+           (rpt gen_tac >> strip_tac >>
+            qpat_assum `!i. _ ==> ?off tv. _`
+              (drule_then (qx_choose_then `slot` (qx_choose_then `tv` strip_assume_tac))) >>
+            `psz = type_memory_size tv` by
+              (qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc po psz)` mp_tac >>
+               qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc slot (type_memory_size tv))`
+                 (fn th => simp[NoAsms,th])) >>
+            qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
+              (drule_then strip_assume_tac) >>
+            `~EL i pvs` by
+              (qpat_assum `~SND (EL i params)` mp_tac >>
+               qpat_assum `SND (EL i params) = EL i pvs` (fn th => simp[NoAsms,th])) >>
+            `i < LENGTH (sup_ops ++ def_ops) /\ i < LENGTH args` by
+              (map_every (fn tm => qpat_assum tm mp_tac)
+                [`i < LENGTH params`, `LENGTH params = LENGTH args`,
+                 `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)`] >>
+               POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> decide_tac) >>
+            qpat_assum `!j rt. _ ==> value_has_type rt _ /\ _`
+              (qspecl_then [`i`,`tv`] mp_tac) >>
+            (impl_tac >-
+              (conj_tac
+               >- (qpat_assum `i < LENGTH (sup_ops ++ def_ops)` mp_tac >>
+                   POP_ASSUM_LIST (K ALL_TAC) >> simp[listTheory.LENGTH_APPEND] >> decide_tac) >>
+               simp[listTheory.EL_MAP])) >> strip_tac >>
+            qpat_assum `~EL i pvs ==> ?b cap aid. _`
+              (drule_then (qx_choose_then `b` (qx_choose_then `k` (qx_choose_then `a` strip_assume_tac)))) >>
+            qpat_assum `!j. j < LENGTH (sup_ops ++ def_ops) /\ _ ==> _`
+              (qspecl_then [`i`] mp_tac) >>
+            (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+            disch_then (qx_choose_then `b'` (qx_choose_then `k'` (qx_choose_then `a'` strip_assume_tac))) >>
+            `b' = b /\ k' = k` by
+              (qpat_assum `op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b',k')` mp_tac >>
+               qpat_assum `op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,k)`
+                 (fn th => simp[NoAsms,th])) >>
+            qpat_x_assum `b' = b` SUBST_ALL_TAC >> qpat_x_assum `k' = k` SUBST_ALL_TAC >>
+            `a' < sm.cs_next_id` by
+              (qpat_assum `a' < st3.cs_next_id` mp_tac >>
+               qpat_assum `st3.cs_next_id <= sm.cs_next_id` mp_tac >>
+               POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+            qexistsl [`b`,`k`,`a'`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+            >- (qmatch_asmsub_rename_tac `site.inst_id = a'` >>
+                qexists_tac `site` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+            qpat_assum `psz = type_memory_size tv` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+         `!i po psz.
+            i < LENGTH params /\ ~SND (EL i params) /\
+            FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
+            ?aid off asz. FLOOKUP u.vs_allocas aid = SOME (off,asz) /\
+              (?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid) /\
+              sa.cs_next_id <= aid /\ aid < sm.cs_next_id /\
+              off <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
+              psz + w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) <= asz + off` by
+           (rpt gen_tac >> strip_tac >>
+            qpat_assum `!i po psz. _ ==> ?off cap aid. _` (drule_all_then strip_assume_tac) >>
+            qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _` (drule_then strip_assume_tac) >>
+            qexistsl [`aid`,`off`,`cap`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+            >- (qmatch_asmsub_rename_tac `site.inst_id = aid` >>
+                qexists_tac `site` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+            qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd` SUBST1_TAC
+            >- first_assum ACCEPT_TAC >>
+            qpat_assum `psz + w2n (EL i wd) <= off + cap` mp_tac >>
+            simp[NoAsms, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
+         `alloca_room ctx func u` by
+           (drule stateRelProjTheory.stmt_state_rel_alloca_room >> simp[]) >>
+         `!nm off sz. MEM nm (MAP FST params) /\
+            FLOOKUP ce.ce_vars nm = SOME (MemLoc off sz) ==> sz < dimword (:256)` by
+           (rpt gen_tac >> strip_tac >>
+            qpat_assum `MEM nm (MAP FST params)` (mp_tac o ONCE_REWRITE_RULE [listTheory.MEM_EL]) >>
+            disch_then (qx_choose_then `i` strip_assume_tac) >>
+            `i < LENGTH params` by
+              (qpat_assum `i < LENGTH (MAP FST params)` mp_tac >> simp[NoAsms]) >>
+            `nm = FST (EL i params)` by
+              (qpat_assum `nm = EL i (MAP FST params)` mp_tac >>
+               qpat_assum `i < LENGTH params`
+                 (fn th => simp[NoAsms,listTheory.EL_MAP,th])) >>
+            qpat_x_assum `nm = FST (EL i params)` SUBST_ALL_TAC >>
+            qpat_assum `!i. i < LENGTH params ==> ?off tv.
+                 evaluate_type (get_tenv cx) (SND (EL i args)) = SOME tv /\ _`
+              (qspec_then `i` mp_tac) >>
+            (impl_tac >- first_assum ACCEPT_TAC) >>
+            disch_then (qx_choose_then `slot` (qx_choose_then `tv` strip_assume_tac)) >>
+            `sz = type_memory_size tv` by
+              (qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc off sz)` mp_tac >>
+               qpat_assum `FLOOKUP ce.ce_vars _ = SOME (MemLoc slot (type_memory_size tv))`
+                 (fn th => simp[NoAsms,th])) >>
+            qpat_x_assum `sz = type_memory_size tv` SUBST_ALL_TAC >>
+            `i < LENGTH args` by simp[] >>
+            `type_memory_bytes cenv (SND (EL i args)) = type_memory_size tv` by
+              (qpat_assum `!t v. evaluate_type (get_tenv cx) t = SOME v ==> type_memory_bytes cenv t = _`
+                 (drule_then ACCEPT_TAC)) >>
+            qpat_assum `EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args)` mp_tac >>
+            rewrite_tac[listTheory.EVERY_EL,listTheory.LENGTH_MAP] >>
+            disch_then (qspec_then `i` mp_tac) >>
+            simp[NoAsms,listTheory.EL_MAP] >>
+            qpat_assum `type_memory_bytes cenv (SND (EL i args)) = _` (fn th => simp[th]) >>
+            simp[wordsTheory.dimword_def, fcpLib.INDEX_CONV (Term `dimindex (:256)`)] >>
+            decide_tac) >>
+         `MEM ii (fn_insts func)` by
+           (drule_all fragFuelTheory.lookup_block_get_instruction_fn_insts >> simp[]) >>
+         `cx.in_deploy = cenv.ce_is_ctor` by
+           (drule_then (ACCEPT_TAC o SYM) bodyInvMetadataPropsTheory.contract_inv_constructor) >>
+         `lbl = internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name)))
+                 (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy` by
+           (qpat_assum `lbl' = internal_fn_label _ _ _ _` mp_tac >>
+            qpat_assum `lbl' = lbl` (fn th => rewrite_tac[th]) >>
+            qpat_assum `cx.in_deploy = cenv.ce_is_ctor` (fn th => rewrite_tac[th])) >>
+         `ALL_DISTINCT (MAP FST params)` by
+           (qpat_assum `MAP FST params = MAP FST args` SUBST1_TAC >>
+            first_assum ACCEPT_TAC) >>
+         `vis <> External` by
+           (qpat_assum `vis = Internal \/ _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+            strip_tac >> simp[]) >>
+         `u.vs_alloca_next + internal_stack_size ce params < dimword (:256) /\
+          alloca_room ctx callee setup /\ fmp_room ctx callee setup` by
+           (drule_all args_linked_callee_package_room >> simp[]) >>
+         `has_rb ==> ?rb b. bops = [rb.buf_operand] /\ bws = [n2w b] /\
+           op_prov Gd rb.buf_operand = SOME (b,rb.buf_size) /\
+           FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,rb.buf_size) /\
+           sa.cs_next_id < sm.cs_next_id /\ lo <= b /\
+           b + rb.buf_size <= u.vs_alloca_next /\ w2n (HD (bws ++ wd)) = b /\
+           type_memory_size rtv = rb.buf_size /\
+           (?q. pin = SOME (q,b,rb.buf_size)) /\
+           (?inst. MEM inst (fn_insts func) /\
+              inst.inst_opcode = ALLOCA /\ inst.inst_id = sa.cs_next_id)` by
+           (disch_tac >>
+            `rc' = 0 /\ 0 < rbs` by
+              (qpat_assum `has_rb <=> rc' = 0 /\ 0 < rbs`
+                (MATCH_MP_TAC o iffLR) >> first_assum ACCEPT_TAC) >>
+            qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
+                 compile_alloc_buffer buf_n sa = (rb,st2) /\ rb.buf_operand = Var q /\
+                 rb.buf_size = buf_n /\ pin = SOME (q,b,buf_n) /\ _` mp_tac >>
+            (impl_tac >- (disj2_tac >> first_assum ACCEPT_TAC)) >>
+            disch_then (qx_choose_then `rb` (qx_choose_then `q`
+              (qx_choose_then `b` strip_assume_tac))) >>
+            `buf_n = rbs` by (simp[Abbr `buf_n`]) >>
+            qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rbuf b. compile_alloc_buffer rbs sa = (rbuf,st2) /\
+                       bops = [rbuf.buf_operand] /\ bws = [n2w b] /\ _` mp_tac >>
+            (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+            disch_then (qx_choose_then `rbuf` (qx_choose_then `b'` strip_assume_tac)) >>
+            `rbuf = rb` by
+              (qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
+               qpat_assum `buf_n = rbs` SUBST1_TAC >>
+               qpat_assum `compile_alloc_buffer rbs sa = (rbuf,st2)` (fn th => simp[NoAsms,th])) >>
+            qpat_x_assum `rbuf = rb` SUBST_ALL_TAC >>
+            `b' = b` by
+              (qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b',rb.buf_size)` mp_tac >>
+               qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,buf_n)`
+                 (fn th => simp[NoAsms,th])) >>
+            qpat_x_assum `b' = b` SUBST_ALL_TAC >>
+            `rbs = type_memory_size rtv` by
+              (irule (cj 2 args_return_buffer_geometry) >>
+               conj_tac >- first_assum ACCEPT_TAC >>
+               qexistsl_tac [`cenv`,`cx`,`tenv`,`es0`,`mods`,`rc'`,`pvs`,`ret`,`src`,`tops`,`MAP SND args`] >>
+               rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+               qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` ACCEPT_TAC) >>
+            `b < dimword (:256)` by
+              (qpat_assum `alloca_room ctx func u`
+                 (mp_tac o MATCH_MP exprLoweringPropsTheory.alloca_room_next_lt) >>
+               qpat_assum `b + rb.buf_size <= u.vs_alloca_next` mp_tac >>
+               POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+            qexistsl [`rb`,`b`] >>
+            rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+            >- simp[wordsTheory.w2n_n2w]
+            >- simp[]
+            >- (qexists_tac `q` >> simp[]) >>
+            drule_all args_alloc_buffer_site >> simp[]) >>
+         `has_rb ==> !i po psz.
+           i < LENGTH params /\ ~SND (EL i params) /\
+           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) ==>
+           regions_disjoint (w2n (HD (bws ++ wd))) (type_memory_size rtv)
+             (w2n (EL (1 + i) (bws ++ wd))) psz` by
+           (disch_tac >> rpt gen_tac >> strip_tac >>
+             qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
+               (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
+             qpat_assum `!i po psz. _ ==> ?off cap aid. op_prov _ _ = _ /\ _`
+               (drule_all_then (qx_choose_then `off` (qx_choose_then `cap` (qx_choose_then `aid` strip_assume_tac)))) >>
+             qpat_assum `!i. i < LENGTH params ==> FST (EL i params) = _ /\ _`
+               (drule_then strip_assume_tac) >>
+             `EL (1 + i) (bws ++ wd) = EL i wd` by
+               (qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd`
+                 mp_tac >> qpat_assum `has_rb` (fn th => simp[NoAsms,th])) >>
+             qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
+             qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
+             qpat_assum `EL (1 + i) (bws ++ wd) = EL i wd` SUBST1_TAC >>
+             qpat_assum `case pin of NONE => T | SOME (pname,pbase,plen) => _` mp_tac >>
+             qpat_assum `pin = SOME (_,b,rb.buf_size)` (fn th => rewrite_tac[th]) >>
+             simp[NoAsms,loweringStateRelDefsTheory.regions_disjoint_def] >>
+             qpat_assum `off <= w2n (EL i wd)` mp_tac >>
+             qpat_assum `psz + w2n (EL i wd) <= off + cap` mp_tac >>
+             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+         `ce.ce_is_ctor ==> !i po psz nm tv iv io.
+           i < LENGTH params /\ ~SND (EL i params) /\
+           FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc po psz) /\
+           FLOOKUP ce.ce_module_vars (ce.ce_module,nm) = SOME (ImmutableLoc io) /\
+           FLOOKUP (case ALOOKUP ed.immutables cx.txn.target of NONE => FEMPTY
+                     | SOME imms => get_source_immutables ce.ce_module imms) nm = SOME (tv,iv) ==>
+           regions_disjoint io (type_memory_size tv)
+             (w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd))) psz` by
+           (disch_tac >> rpt gen_tac >> strip_tac >>
+             qpat_assum `!i po psz. _ ==> ?aid off asz. FLOOKUP u.vs_allocas aid = _ /\ _`
+               (drule_all_then (qx_choose_then `aid` (qx_choose_then `b` (qx_choose_then `cap` strip_assume_tac)))) >>
+             qmatch_asmsub_rename_tac `alloc.inst_id = aid` >>
+             `FLOOKUP u.vs_allocas alloc.inst_id = SOME (b,cap)` by
+               (qpat_assum `alloc.inst_id = aid` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+             `w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + psz <= b + cap` by
+               (qpat_assum `psz + w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) <= cap + b`
+                  mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+             qpat_assum `immutable_alloca_sep func (cenv with ce_module := src) cx ed u`
+               (mp_then Any mp_tac args_immutable_subwindow) >>
+             simp[NoAsms] >> disch_then irule >>
+             conj_tac >-
+               (qpat_assum `ce.ce_is_ctor = cenv.ce_is_ctor` (SUBST1_TAC o SYM) >>
+                first_assum ACCEPT_TAC) >>
+             conj_tac >-
+               (qexistsl_tac [`iv`,`nm`] >>
+                qpat_assum `ce.ce_module = src` (SUBST1_TAC o SYM) >>
+                qpat_assum `ce.ce_module_vars = cenv.ce_module_vars` (SUBST1_TAC o SYM) >>
+                conj_tac >> first_assum ACCEPT_TAC) >>
+             qexistsl_tac [`b`,`cap`,`alloc`] >>
+             rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+               (qpat_assum `b <= w2n _` mp_tac >>
+                qpat_assum `w2n _ + psz <= b + cap` mp_tac >>
+                simp[NoAsms,AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]))) >>
+         `has_rb /\ ce.ce_is_ctor ==> !nm tv iv io.
+           FLOOKUP ce.ce_module_vars (ce.ce_module,nm) = SOME (ImmutableLoc io) /\
+           FLOOKUP (case ALOOKUP ed.immutables cx.txn.target of NONE => FEMPTY
+                     | SOME imms => get_source_immutables ce.ce_module imms) nm = SOME (tv,iv) ==>
+           regions_disjoint io (type_memory_size tv)
+             (w2n (HD (bws ++ wd))) (type_memory_size rtv)` by
+           (strip_tac >> rpt gen_tac >> strip_tac >>
+            qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
+              (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
+            qmatch_asmsub_rename_tac `alloc.inst_id = sa.cs_next_id` >>
+            `FLOOKUP u.vs_allocas alloc.inst_id = SOME (b,rb.buf_size)` by
+              (qpat_assum `alloc.inst_id = sa.cs_next_id` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+            qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
+            qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
+            qpat_assum `immutable_alloca_sep func (cenv with ce_module := src) cx ed u`
+              (mp_then Any mp_tac args_immutable_subwindow) >>
+            simp[NoAsms] >> disch_then irule >>
+            conj_tac >-
+              (qpat_assum `ce.ce_is_ctor = cenv.ce_is_ctor` (SUBST1_TAC o SYM) >>
+               first_assum ACCEPT_TAC) >>
+            conj_tac >-
+              (qexistsl_tac [`iv`,`nm`] >>
+               qpat_assum `ce.ce_module = src` (SUBST1_TAC o SYM) >>
+               qpat_assum `ce.ce_module_vars = cenv.ce_module_vars` (SUBST1_TAC o SYM) >>
+               conj_tac >> first_assum ACCEPT_TAC) >>
+            qexistsl_tac [`b`,`rb.buf_size`,`alloc`] >> simp[]) >>
+         `u.vs_alloca_next < dimword (:256)` by
+           (drule_then ACCEPT_TAC exprLoweringPropsTheory.alloca_room_next_lt) >>
+         `!i j b k c l. i < j /\ j < LENGTH pvs /\ ~EL i pvs /\ ~EL j pvs /\
+             op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,k) /\
+             op_prov Gd (EL j (sup_ops ++ def_ops)) = SOME (c,l) ==>
+             regions_disjoint b k c l` by
+           (qpat_assum `!i j b k c l. _ ==> regions_disjoint b k c l` mp_tac >>
+            qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` (mp_tac o GSYM) >>
+            qpat_assum `pvs = compute_pass_via_stack _ _` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >>
+            simp[listTheory.TAKE_DROP,compileEnvTheory.LENGTH_compute_pass_via_stack]) >>
+         `LENGTH (bws ++ wd) < dimword (:256)` by
+           (irule args_vector_bound_sites >>
+            (conj_tac >- (Cases_on `has_rb` >> simp[])) >>
+            qexistsl_tac [`Gd`,`pvs`,`u.vs_alloca_next`,`rc'`,`sup_ops ++ def_ops`,`MAP SND args`] >>
+            rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            TRY (qmatch_goalsub_rename_tac `LENGTH wd = LENGTH pvs` >>
+                 simp[compileEnvTheory.LENGTH_compute_pass_via_stack] >> NO_TAC ORELSE all_tac) >>
+            rpt gen_tac >> strip_tac >>
+            `i < LENGTH (sup_ops ++ def_ops)` by
+              (qpat_assum `i < LENGTH pvs` mp_tac >>
+               qpat_assum `LENGTH (MAP SND args) = LENGTH (sup_ops ++ def_ops)` (mp_tac o GSYM) >>
+               qpat_assum `pvs = compute_pass_via_stack _ _` mp_tac >>
+               POP_ASSUM_LIST (K ALL_TAC) >>
+               simp[compileEnvTheory.LENGTH_compute_pass_via_stack]) >>
+            qpat_assum `!j. j < LENGTH (sup_ops ++ def_ops) /\ _ ==> _`
+              (drule_all_then strip_assume_tac) >>
+            `MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops))` by
+              (once_rewrite_tac[MEM_EL] >> rewrite_tac[LENGTH_MAP] >>
+               qexists_tac `i` >> conj_tac >- first_assum ACCEPT_TAC >>
+               qpat_assum `i < LENGTH (sup_ops ++ def_ops)`
+                 (fn th => simp_tac bool_ss [EL_MAP,th]) >>
+               first_assum (ACCEPT_TAC o SYM)) >>
+            qpat_assum `!b cap. MEM (SOME (b,cap)) (MAP (op_prov Gd) (sup_ops ++ def_ops)) ==> _`
+              (drule_then strip_assume_tac) >>
+            qexistsl_tac [`b`,`cap`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         `!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
+            internal_args_rel ce params penv (if has_rb then 1 else 0) (bws ++ wd)
+              u.vs_alloca_next mem` by
+           (gen_tac >> disch_tac >> rewrite_tac[intCallCalleeTheory.internal_args_rel_def] >>
+            rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+            >- (qpat_assum `MAP FST params = MAP FST args` SUBST1_TAC >>
+                drule_then ACCEPT_TAC vyperCallTheory.bind_arguments_fdom)
+            >- (qpat_assum `LENGTH bws = _` (SUBST1_TAC o SYM) >> simp[LENGTH_APPEND])
+            >- (rpt gen_tac >> disch_tac >>
+                qpat_assum `!mem i. _ ==> ?off sz entry. _`
+                  (qspecl_then [`mem`,`i`] mp_tac) >>
+                (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+            `!i off sz. i < LENGTH params /\ ~SND (EL i params) /\
+               FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off sz) ==>
+               ?b cap. op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,cap) /\
+                b <= w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) /\
+                w2n (EL ((if has_rb then 1 else 0) + i) (bws ++ wd)) + sz <= b + cap` by
+              (rpt gen_tac >> strip_tac >>
+               qpat_assum `!i po psz. _ ==> ?off cap aid. op_prov _ _ = _ /\ _`
+                 (drule_all_then (qx_choose_then `b` (qx_choose_then `cap`
+                   (qx_choose_then `aid` strip_assume_tac)))) >>
+               qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _` (drule_then strip_assume_tac) >>
+               qexistsl_tac [`b`,`cap`] >>
+               qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd`
+                 (fn th => simp[NoAsms,th,arithmeticTheory.ADD_COMM]) >>
+               rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+                 (qpat_assum `sz + w2n (EL i wd) <= _` mp_tac >>
+                  POP_ASSUM_LIST (K ALL_TAC) >> decide_tac))) >>
+            `!i j b cap c len. i < j /\ j < LENGTH params /\
+               ~SND (EL i params) /\ ~SND (EL j params) /\
+               op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,cap) /\
+               op_prov Gd (EL j (sup_ops ++ def_ops)) = SOME (c,len) ==>
+               regions_disjoint b cap c len` by
+              (rpt gen_tac >> strip_tac >> `i < LENGTH params` by decide_tac >>
+               qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
+                 (qspecl_then [`i`] mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+               qpat_assum `!i. _ ==> FST (EL i params) = _ /\ _`
+                 (qspecl_then [`j`] mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+               qpat_assum `!i j b k c l. i < j /\ j < LENGTH pvs /\ _ ==> _`
+                 (qspecl_then [`i`,`j`,`b`,`cap`,`c`,`len`] mp_tac) >>
+               (impl_tac >-
+                 (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+                  >- simp[compileEnvTheory.LENGTH_compute_pass_via_stack]
+                  >- (qpat_assum `SND (EL i params) = EL i pvs` (SUBST1_TAC o SYM) >>
+                      first_assum ACCEPT_TAC) >>
+                  qpat_assum `SND (EL j params) = EL j pvs` (SUBST1_TAC o SYM) >>
+                  first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+            MATCH_MP_TAC (Q.SPECL [`Gd`, `sup_ops ++ def_ops`]
+              args_internal_regions_separate) >>
+            conj_tac >> first_assum ACCEPT_TAC) >>
+         conj_tac
+         >- (
+         rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE
+                           (simp[NoAsms] >> first_assum ACCEPT_TAC))) >>
+         conj_tac >- (first_assum irule >> simp[mem_agree_outside_def]) >>
+         conj_tac
+         >- (rpt gen_tac >> strip_tac >>
+             qpat_assum `!i po psz. _ ==> ?aid off asz. FLOOKUP u.vs_allocas aid = _ /\ _`
+               (drule_all_then (qx_choose_then `aid` (qx_choose_then `off` (qx_choose_then `asz`
+                 strip_assume_tac)))) >>
+             qexistsl [`aid`,`off`,`asz`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+             >- (qmatch_asmsub_rename_tac `site.inst_id = aid` >>
+                 qexists_tac `site` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+             `i + (if has_rb then 1 else 0) = (if has_rb then 1 else 0) + i` by
+               rewrite_tac[Once arithmeticTheory.ADD_COMM] >>
+             qpat_assum `i + (if has_rb then 1 else 0) = _` SUBST1_TAC >>
+             first_assum ACCEPT_TAC) >>
+         conj_tac
+         >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
+         conj_tac
+         >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
+             qpat_assum `ce.ce_is_ctor ==> !i po psz nm tv iv io. _` mp_tac >>
+             simp[NoAsms]) >>
+         conj_tac
+         >- (qpat_assum `has_rb /\ ce.ce_is_ctor ==> !nm tv iv io. _` mp_tac >>
+             simp[NoAsms]) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac
+         >- (rpt gen_tac >> strip_tac >>
+             qpat_assum `!i po psz. _ ==> ?off cap aid. op_prov _ _ = _ /\ _`
+               (drule_all_then
+                 (qx_choose_then `b` (qx_choose_then `cap` (qx_choose_then `aid` strip_assume_tac)))) >>
+             `LENGTH bops = LENGTH bws` by
+               (map_every (fn t => qpat_assum t
+                  (mp_tac o MATCH_MP tupleLoadPropsTheory.eval_operands_length))
+                 [`eval_operands (bops ++ sup_ops ++ def_ops) u = SOME (bws ++ wd)`,
+                  `eval_operands (sup_ops ++ def_ops) u = SOME wd`] >>
+                POP_ASSUM_LIST (K ALL_TAC) >> simp[listTheory.LENGTH_APPEND]) >>
+             `LENGTH bops = if has_rb then 1 else 0` by
+               (qpat_assum `LENGTH bops = LENGTH bws` SUBST1_TAC >>
+                first_assum ACCEPT_TAC) >>
+             `EL (i + (if has_rb then 1 else 0)) (bops ++ sup_ops ++ def_ops) =
+               EL i (sup_ops ++ def_ops)` by
+               (qpat_assum `LENGTH bops = _` (SUBST1_TAC o SYM) >>
+                once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
+                simp_tac (srw_ss() ++ numSimps.ARITH_ss) [rich_listTheory.EL_APPEND2]) >>
+             qpat_assum `!i. i < LENGTH params ==> FST (EL i params) = _ /\ _`
+               (drule_then strip_assume_tac) >>
+             `EL (i + (if has_rb then 1 else 0)) (bws ++ wd) = EL i wd` by
+               (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
+             qexistsl [`b`,`cap`,`aid`] >>
+             qpat_assum `EL _ (bops ++ sup_ops ++ def_ops) = EL i (sup_ops ++ def_ops)` SUBST1_TAC >>
+             qpat_assum `EL (i + _) (bws ++ wd) = EL i wd` SUBST1_TAC >>
+             rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+             qpat_assum `sz + w2n (EL i wd) <= b + cap` mp_tac >>
+             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+         disch_tac >>
+         qpat_assum `has_rb ==> ?rb b. bops = [_] /\ _`
+           (drule_then (qx_choose_then `rb` (qx_choose_then `b` strip_assume_tac))) >>
+         qexistsl [`b`,`rb.buf_size`] >>
+         qpat_assum `bops = [rb.buf_operand]` SUBST1_TAC >>
+         qpat_assum `w2n (HD (bws ++ wd)) = b` SUBST1_TAC >>
+         qpat_assum `type_memory_size rtv = rb.buf_size` SUBST1_TAC >>
+         simp[arithmeticTheory.ADD_COMM]) >>
+     rewrite_tac[intcall_entry_full_mods_def] >>
+     qpat_assum `((ed with scopes := [penv]) with scopes := ed.scopes) = ed`
+       (fn th => rewrite_tac[th]) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >- (qexistsl_tac [`dflts`,`es0 with gas_obs := gas_explicit marks entry.vs_gas_readings ++ []`,
+                       `xs`,`ee with gas_obs := []`,
+                       `ee with gas_obs := gas_explicit dm t.vs_gas_readings`,
+                       `dvs`,`(ed with gas_obs := []) with scopes := [FEMPTY]`] >>
+          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+          qpat_assum `Abbrev (raw_ds = _)`
+            (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+          qunabbrev_tac `cxd` >> first_assum ACCEPT_TAC)
+     >- (qexistsl_tac [`st2`,`sup_ops`,`st2a`,`def_ops`,`sup_ops ++ def_ops`,`st3`,
+                       `rc'`,`rbs`,`pvs`,`lbl`,`bops ++ sup_ops ++ def_ops`,`ibb`,`ii`,`bws ++ wd`] >>
+         `LENGTH es + LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) = LENGTH args` by
+           (qpat_assum `LENGTH (omitted_defaults _ _ _) = _` mp_tac >>
+            qpat_assum `LENGTH es <= LENGTH args` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+         `omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es) = ds` by
+           (qpat_assum `ds = omitted_defaults _ _ _` (ACCEPT_TAC o SYM)) >>
+         qpat_assum `LENGTH es + LENGTH (omitted_defaults _ _ _) = LENGTH args`
+           (fn th => rewrite_tac[th]) >>
+         qpat_assum `omitted_defaults _ _ _ = ds` (fn th => rewrite_tac[th]) >>
+         `lbl = internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+                  (nsid_to_string (src,name))
+                  (cenv.ce_func_param_types (nsid_to_string (src,name))) cenv.ce_is_ctor` by
+           (qunabbrev_tac `lbl` >> REFL_TAC) >>
+         rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+         >~ [`rc' = 0 /\ rbs = 0 ==> _`]
+         >- (strip_tac >>
+             qpat_assum `rc' = 0 /\ rbs = 0 ==> ?e. st2 = sa /\ _`
+               (drule_all_then strip_assume_tac) >>
+             qpat_assum `(rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []` mp_tac >>
+             (impl_tac >- (disj2_tac >> first_assum ACCEPT_TAC)) >>
+             disch_then (SUBST1_TAC o CONJUNCT1) >>
+             rewrite_tac[listTheory.APPEND] >> rpt conj_tac >>
+             TRY (first_assum ACCEPT_TAC) >> goal_assum (drule_at Any))
+         >- (disch_tac >>
+             qpat_assum `0 < rc' \/ 0 < rbs ==> ?rb q b.
+                 compile_alloc_buffer buf_n sa = (rb,st2) /\ _`
+               (drule_then (qx_choose_then `rb` (qx_choose_then `q`
+                 (qx_choose_then `b` strip_assume_tac)))) >>
+             `vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name)))
+                     (base_ptr rb)` by
+               (qpat_assum `!rb. (0 < rc' \/ 0 < rbs) /\ _ ==> _`
+                  (irule) >> conj_tac >> first_assum ACCEPT_TAC) >>
+             Q_TAC (fn tm => SUBGOAL_THEN tm assume_tac)
+               `?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
+                       inst.inst_id = sa.cs_next_id`
+             >- (drule_all args_alloc_buffer_site >> simp[]) >>
+             qpat_assum `Abbrev (buf_n = _)`
+               (fn th => rewrite_tac[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
+             qexistsl_tac [`rb`,`sa.cs_next_id`,`b`] >>
+             rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+             TRY (qpat_assum `rb.buf_operand = Var q` (fn th => rewrite_tac[th]) >>
+                  first_assum ACCEPT_TAC >> NO_TAC ORELSE all_tac) >>
+             TRY (qpat_assum `rb.buf_size = buf_n` (fn th => rewrite_tac[th]) >>
+                  first_assum ACCEPT_TAC) >>
+             TRY (simp[NoAsms] >> NO_TAC)
+             >~ [`0 < rc' ==> _`]
+             >- (disch_tac >>
+                 qpat_assum `0 < rc' ==> ?b r m e. compile_alloc_buffer _ sa = (b,st2) /\
+                              emit_multi_op INVOKE _ rc' st3 = (r,m) /\ _`
+                   (drule_then (qx_choose_then `rbuf` (qx_choose_then `results`
+                     (qx_choose_then `mid` (qx_choose_then `ignored` strip_assume_tac))))) >>
+                 `rbuf = rb` by
+                   (qpat_assum `compile_alloc_buffer (32 * rc') sa = (rbuf,st2)` mp_tac >>
+                    qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
+                    qunabbrev_tac `buf_n` >> simp[NoAsms] >>
+                    qpat_assum `0 < rc'` (fn th => simp[NoAsms,th])) >>
+                 qpat_assum `(rc' <> 0 \/ rbs = 0) ==> bops = [] /\ bws = []` mp_tac >>
+                 (impl_tac >- (disj1_tac >> qpat_assum `0 < rc'` mp_tac >> decide_tac)) >>
+                 disch_then (SUBST1_TAC o CONJUNCT1) >> rewrite_tac[listTheory.APPEND] >>
+                 qexistsl_tac [`results`,`mid`,`ignored`] >>
+                 qpat_assum `rbuf = rb` (SUBST1_TAC o SYM) >>
+                 conj_tac >> first_assum ACCEPT_TAC) >>
+             disch_tac >>
+             `rc' = 0 /\ 0 < rbs` by
+               (qpat_assum `rc' = 0` mp_tac >>
+                qpat_assum `0 < rc' \/ 0 < rbs` mp_tac >>
+                POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+             `buf_n = rbs` by
+               (qpat_assum `rc' = 0` (fn th => simp[NoAsms,Abbr `buf_n`,th])) >>
+             `!rbuf. compile_alloc_buffer rbs sa = (rbuf,st2) ==> rbuf = rb` by
+               (gen_tac >> qpat_assum `compile_alloc_buffer buf_n sa = (rb,st2)` mp_tac >>
+                qpat_assum `buf_n = rbs` (fn th => rewrite_tac[th]) >>
+                POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+             qpat_assum `rc' = 0 /\ 0 < rbs ==> ?p off. compile_alloc_buffer rbs sa = (p,st2) /\
+                          bops = [p.buf_operand] /\ _`
+               (drule_all_then (qx_choose_then `p` (qx_choose_then `off` strip_assume_tac))) >>
+             `p = rb` by (first_assum irule >> first_assum ACCEPT_TAC) >>
+             qpat_x_assum `p = rb` SUBST_ALL_TAC >>
+             `off = b` by
+               (qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (off,rb.buf_size)` mp_tac >>
+                qpat_assum `FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,buf_n)`
+                  (fn th => simp[NoAsms,th])) >>
+             qpat_x_assum `off = b` SUBST_ALL_TAC >>
+             qpat_assum `rc' = 0 /\ 0 < rbs ==> ?rbuf e. compile_alloc_buffer rbs sa = (rbuf,st2) /\
+                          emit_void INVOKE _ st3 = (e,sm) /\ _`
+               (drule_all_then (qx_choose_then `rbuf` (qx_choose_then `ignored` strip_assume_tac))) >>
+             `rbuf = rb` by (first_assum irule >> first_assum ACCEPT_TAC) >>
+             qpat_x_assum `rbuf = rb` SUBST_ALL_TAC >>
+             `cenv.ce_struct_fields = make_struct_fields_map_mods mods` by
+               (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_struct_fields) >>
+             `rbs = type_memory_size rtv` by
+               (irule (cj 2 args_return_buffer_geometry) >>
+                conj_tac >- first_assum ACCEPT_TAC >>
+                qexistsl_tac [`cenv`,`cx`,`tenv`,`es0`,`mods`,`rc'`,`pvs`,`ret`,`src`,`tops`,`MAP SND args`] >>
+                rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                qpat_assum `cenv.ce_func_info _ = compute_func_info _ _ _ _` mp_tac >>
+                qpat_assum `cenv.ce_func_info _ = (rc',rbs,pvs)` (fn th => simp[NoAsms,th])) >>
+             qpat_assum `bops = [rb.buf_operand]` SUBST1_TAC >>
+             qpat_assum `bws = [n2w b]` SUBST1_TAC >>
+             simp[NoAsms,listTheory.APPEND,listTheory.HD] >> rpt conj_tac
+             >- (qpat_assum `emit_void INVOKE _ st3 = (ignored,sm)` mp_tac >> simp[NoAsms])
+             >- (qpat_assum `rbs = type_memory_size rtv` (SUBST1_TAC o SYM) >>
+                 qpat_assum `buf_n = rbs` (SUBST1_TAC o SYM) >>
+                 qpat_assum `rb.buf_size = buf_n` (fn th => simp[NoAsms,th])) >>
+             `b MOD dimword (:256) <= b` by simp[arithmeticTheory.MOD_LESS_EQ] >>
+             qpat_assum `rbs = type_memory_size rtv` (SUBST1_TAC o SYM) >>
+             qpat_assum `buf_n = rbs` (SUBST1_TAC o SYM) >>
+             qpat_assum `b MOD dimword (:256) <= b` mp_tac >>
+             qpat_assum `b + buf_n <= u.vs_alloca_next` mp_tac >>
+             POP_ASSUM_LIST (K ALL_TAC) >> decide_tac)
+         >- (`lowering_context_ok ctx` by
+               (drule_then ACCEPT_TAC contractInvContextPropsTheory.contract_inv_lowering_context) >>
+             drule_all args_enter_invoke >> strip_tac >> goal_assum (drule_at Any)) >>
+         rpt gen_tac >> strip_tac >>
+     qpat_assum `!callee setup use_trans nkeys imm_len pkg_dflts lbl_p ce params
+                      has_rb is_nr key trans view ctor imm_len' ss' rt.
+                   lookup_function lbl ctx.ctx_functions = SOME callee /\ _ ==> _`
+       (drule_all_then (ACCEPT_TAC o CONJUNCT1))) >>
+     map_every qx_gen_tac [`actual_bb`,`actual_inst`,`actual_lbl`,`actual_ops`,`actual_words`] >>
+     strip_tac >>
+     `actual_bb = ibb` by
+       (qpat_assum `lookup_block u.vs_current_bb func.fn_blocks = SOME actual_bb` mp_tac >>
+        qpat_assum `lookup_block u.vs_current_bb func.fn_blocks = SOME ibb`
+          (fn th => simp[NoAsms,th])) >>
+     qpat_x_assum `actual_bb = ibb` SUBST_ALL_TAC >>
+     `actual_inst = ii` by
+       (qpat_assum `get_instruction ibb u.vs_inst_idx = SOME actual_inst` mp_tac >>
+        qpat_assum `get_instruction ibb u.vs_inst_idx = SOME ii`
+          (fn th => simp[NoAsms,th])) >>
+     qpat_x_assum `actual_inst = ii` SUBST_ALL_TAC >>
+     `actual_lbl = lbl /\ actual_ops = bops ++ sup_ops ++ def_ops` by
+       (qpat_assum `decode_invoke ii = SOME (actual_lbl,actual_ops)` mp_tac >>
+        qpat_assum `decode_invoke ii = SOME (lbl,bops ++ sup_ops ++ def_ops)`
+          (fn th => simp[NoAsms,th])) >>
+     qpat_x_assum `actual_lbl = lbl` SUBST_ALL_TAC >>
+     qpat_x_assum `actual_ops = bops ++ sup_ops ++ def_ops` SUBST_ALL_TAC >>
+     `actual_words = bws ++ wd` by
+       (qpat_assum `eval_operands (bops ++ sup_ops ++ def_ops) u = SOME actual_words` mp_tac >>
+        qpat_assum `eval_operands (bops ++ sup_ops ++ def_ops) u = SOME (bws ++ wd)`
+          (fn th => simp[NoAsms,th])) >>
+     qpat_x_assum `actual_words = bws ++ wd` SUBST_ALL_TAC >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!callee setup use_trans nkeys imm_len pkg_dflts lbl_p ce params
+                      has_rb is_nr key trans view ctor imm_len' ss' rt. _ ==> _`
+       (drule_all_then (ACCEPT_TAC o CONJUNCT2))) >>
+  qexistsl_tac [`penv`, `rtv`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexists_tac `storage_trace_horizon ed.storage_trace` >>
+  qpat_assum `!src h tr. valid_horizon cxd src h tr = _`
+    (fn th => once_rewrite_tac[GSYM th]) >>
+  qpat_assum `storage_trace_domain cxd st0 ed.storage_trace`
+    (ACCEPT_TAC o REWRITE_RULE[vyperStorageFootprintTheory.storage_trace_domain_def])
 QED
 
 Theorem intcall_args_full:

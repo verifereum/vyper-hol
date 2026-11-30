@@ -8,6 +8,10 @@ Ancestors vyperTypeInvariants[qualified,ignore_grammar] bodyPtrDefs[qualified,ig
   instIdxIndep fragGasOriginPtrLoop fragExec venomState venomExecSemantics
   bodyFullIfExpReach bodyFullHashKeccakFixed contextRawReachable bodyFullSubscriptMappingValue
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  bodyFullSubscriptMapSource bodyFullExprModsProjection
+  bodySimFullMainWidenedScratch[qualified] bodySimStmtFacts[qualified]
+  exprBodyPreProps
+  gasOutcomeFullBindMods gasExemptCertMods
 
 (* The two selections share the base and key evaluation and execute the
    same hash suffix. The continuations differ only in the selected result. *)
@@ -76,14 +80,14 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
                           `bvv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> (gvs[]))) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ baseQ baseR` >>
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ baseQ baseR` >>
   `eval_expr cx (Subscript ann e1 e2) =
    bind (eval_expr cx e1) (\res. bind (bind (eval_expr cx e2) (read_result cx))
      (\kv. select_result cx (expr_type e1) res (ValueSubscript kv)))` by
     (qpat_assum `~subscript_reads_base _ _ _`
       (mp_then Any mp_tac exprSimSubscriptArraySourceTheory.eval_expr_subscript_bind) >>
      simp[]) >>
-  asm_rewrite_tac[] >> irule gas_outcome_full_bind_all_path >>
+  asm_rewrite_tac[] >> irule gas_outcome_full_mods_bind_all_path >>
   `!res : eval_result + exception. !r.
      (?exc. res = INR exc /\ expr_exit (INR exc : eval_result + exception) r) <=> expr_exit res r` by
     (Cases >> simp[]) >>
@@ -94,21 +98,21 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
            cj 5 evaluate_storage_trace_frame, storage_trace_frame_read_result,
            storage_trace_frame_select])
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_result >>
-      qexistsl_tac [`mid`, `t`, `v`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_result >> simp[])
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_result >>
+      goal_assum (drule_at Any) >> fs[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_result >> simp[])
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[cj 5 evaluate_storage_trace_frame] >>
   qexists_tac `\H res ee G tn t. baseQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >~ [`storage_trace_domain _ _ _`] >- index_cont >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[Abbr `baseR`] >>
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def];
 
-fun mapping_index_source_tac index_pre parent_res_ok =
+fun mapping_index_source_tac parent_res_ok =
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `s`] >> strip_tac >> fs[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     gvs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
@@ -125,20 +129,32 @@ fun mapping_index_source_tac index_pre parent_res_ok =
      qpat_assum `!tail. eval_expr _ _ (_ with gas_obs := _ ++ tail) = _`
        (qspec_then `[]` mp_tac) >>
      pure_rewrite_tac[listTheory.APPEND_NIL] >> metis_tac[]) >>
-  `body_const_cells_agree [(NONE,tops)] cx env mid` by
+  `body_const_cells_agree mods cx env mid` by
     (`IS_SOME (type_place_expr env e1)` by simp[] >>
      irule body_const_cells_agree_expr >>
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >> simp[]) >>
-  index_pre >>
-  `expr_body_pre cenv cx env e2 mid` by
-    (irule (cj 3 mapping_subscript_index_pre) >>
-     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  `body_expr_full_ok cx e2` by metis_tac[] >>
+  `expr_sim_inv_mods mods cenv cx env mid` by
+    (irule (cj 1 expr_map_pre_mods_eval_result) >>
+     goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+     simp[]) >>
+  `expr_body_pre_mods mods cenv cx env e2 mid` by
+    (irule expr_subscript_pre_index_mods >> simp[] >>
+     qexistsl_tac [`ann`, `es`, `e1`] >> simp[]) >>
+  `bodyFullPredsMods$body_expr_full_ok_mods mods exps cx e2` by
+    (qpat_assum `!s res t. _ ==> bodyFullPredsMods$body_expr_full_ok_mods _ _ _ _`
+       drule >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e2) e2 mid` by
-    (qpat_x_assum `body_expr_full_ok _ _` mp_tac >>
-     rewrite_tac[Once body_expr_full_ok_def] >> strip_tac >>
-     first_x_assum (irule o cj 1) >> simp[] >> metis_tac[]) >>
+    (`bodyFullPostsMods$expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+        cenv cx (expr_type e2) e2 mid` by
+       (irule (cj 1 body_expr_full_ok_mods_simulations) >>
+        metis_tac[]) >>
+     `bodyFullPostsMods$expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+        cenv cx (expr_type e2) e2 mid <=>
+      expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+        cenv cx (expr_type e2) e2 mid` by
+       (irule bodySimFullMainWidenedScratchTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
+     metis_tac[]) >>
   `gas_admissible (bind (eval_expr cx e2) (read_result cx)) expr_res_ok mid` by
     (simp[gasContextTheory.gas_admissible_def] >> rpt strip_tac >>
      Cases_on `res` >- simp[exprSimDefsTheory.expr_res_ok_def] >>
@@ -182,7 +198,7 @@ fun mapping_index_shadow_tac shadow_type =
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   `!fn inst z. frag_reachable ctx func s fn inst z ==> dalloca_fmp_headroom inst z` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-       metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
+       metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
        gas_origin_ptr_path _ (s0,G0,tn0) marks (OK s,G1,tn1)`
        (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then assume_tac)) >>
@@ -194,24 +210,24 @@ fun mapping_index_shadow_tac shadow_type =
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`,
                           `key`, `s`, `G1`, `tn1`] mp_tac) >>
   (impl_tac >- (gvs[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ indexQ indexR`;
+  qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR`;
 
 fun mapping_index_bind_tac selection_cont =
-  irule gas_outcome_full_bind_all >> simp[] >> rpt conj_tac
+  irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[vyperStorageTraceTheory.storage_trace_frame_bind_all,
           cj 5 evaluate_storage_trace_frame, storage_trace_frame_read_result]
   >~ [`storage_trace_frame (select_result _ _ _ _)`]
   >- simp[storage_trace_frame_select]
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_value >>
-      qexistsl_tac [`mid'`, `t`, `v`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_value >> simp[]) >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
+      goal_assum (drule_at Any) >> fs[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[]) >>
   qexists_tac `\H res ee G tn t. indexQ H res ee G tn t /\ ~t.vs_halted /\ ee.gas_obs = []` >>
   conj_tac >- selection_cont >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` (irule_at Any) >>
   conj_tac >- simp[Abbr `indexR`, Abbr `baseR`] >>
   simp[Abbr `indexQ`, Abbr `indexR`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def] >>
@@ -231,29 +247,24 @@ val mapping_selection_intro_tac =
   simp[Abbr `indexQ`, NoAsms] >> strip_tac >> gvs[];
 
 val mapping_selection_key_tac =
-  `expr_type e2 = kt /\ hashmap_key_type kt` by
-    metis_tac[mapping_subscript_key_type] >>
   `bind (eval_expr cx e2) (read_result cx)
      (mid with gas_obs := gas_explicit imarks s.vs_gas_readings) = (INL v,fin)` by
     (`fin with gas_obs := [] = fin` by
        (qpat_assum `fin.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
      qpat_assum `!tail. bind _ _ _ = _` (qspec_then `[]` mp_tac) >>
      pure_rewrite_tac[listTheory.APPEND_NIL] >> metis_tac[]) >>
-  `expr_body_pre cenv cx env e2
-     (mid with gas_obs := gas_explicit imarks s.vs_gas_readings)` by simp[] >>
-  drule_at (Pat `bind _ _ _ = _`)
-    (SRULE [SF ETA_ss] exprSimSourceTheory.expr_body_pre_eval) >>
-  disch_then (qspecl_then [`cenv`, `env`] mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `expr_body_pre_mods mods cenv cx env e2
+     (mid with gas_obs := gas_explicit imarks s.vs_gas_readings)` by
+    fs[expr_body_pre_mods_def] >>
+  drule_all (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+  strip_tac >>
+  `env.type_defs = get_tenv cx` by
+    (drule expr_sim_inv_mods_env >>
+     simp[vyperTypeInvariantsTheory.env_consistent_def,
+          vyperTypeInvariantsTheory.env_context_consistent_def]) >>
   `?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv v` by
-    (qpat_x_assum `!v'. INL v = INL v' ==> _` (qspec_then `v` mp_tac) >>
-     simp[vyperTypeExprResultTheory.expr_result_typed_def,
-          vyperTypeExprSoundnessTheory.expr_runtime_typed_def,
-          vyperTypeExprSoundnessTheory.value_runtime_typed_def,
-          vyperTypeInvariantsTheory.value_result_typed_def] >>
-     `env.type_defs = get_tenv cx` by
-       gvs[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-           vyperTypeInvariantsTheory.env_context_consistent_def] >> metis_tac[]) >>
+    (`vyperTypeExprSoundness$value_runtime_typed env (expr_type e2) v` by metis_tac[] >>
+     fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> metis_tac[]) >>
   `post_value_type cenv e2 = kt` by
     (`is_word_type kt \/ is_bytestring_type kt` by
        (qpat_assum `hashmap_key_type kt` mp_tac >>
@@ -399,7 +410,7 @@ val mapping_pure_frame_tac =
     (qpat_assum `fin.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]);
 
 val mapping_map_package_tac =
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gu`, `fin`,
     `INL (HashMapRef tr (hashmap_slot slot (encode_hashmap_key kt v)) ikt ivt)`,
@@ -426,34 +437,6 @@ val mapping_map_package_tac =
   rpt conj_tac >> first_assum ACCEPT_TAC;
 
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `expr_map_pre cenv cx env e1 es` by metis_tac[expr_map_pre_subscript_base] >>
-  `?kt vt. type_place_expr env e1 = SOME (HashMapT kt vt)` by fs[expr_map_pre_def] >>
-  `place_map_tables_agree_on_defined cenv env` by
-    fs[expr_map_pre_def, expr_sim_inv_def] >>
-  `place_type cenv e1 = MapPT kt vt` by
-    (drule_all placeTypingPropsTheory.place_type_checked_place_on_defined >>
-     simp[exprLoweringTheory.value_type_place_def]) >>
-  `?ikt ivt. vt = HashMapT ikt ivt` by
-    (qpat_assum `expr_map_pre _ _ _ (Subscript _ _ _) _` mp_tac >>
-     simp[expr_map_pre_def, cj 22 vyperTypeSystemTheory.well_typed_expr_def] >>
-     Cases_on `vt` >>
-     gvs[expr_map_pre_def, cj 22 vyperTypeSystemTheory.well_typed_expr_def,
-         vyperTypeSystemTheory.subscript_vtype_def, AllCaseEqs()]) >>
-  gvs[] >>
-  `~copies_subscript_base cenv e1 e2 /\ ~subscript_reads_base cx e1 e2` by
-    metis_tac[map_base_no_overlap] >>
-  rewrite_tac[expr_map_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  mapping_base_tac (metis_tac[subscript_map_base_admissible])
-    (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
-      ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
-       mapping_shadow_type_tac)
-    (suspend "mapping_index")
-QED
-*)
 Theorem subscript_map_map_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
     (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
@@ -465,65 +448,46 @@ Theorem subscript_map_map_full:
     expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac map_subscript_base_pre_mods >>
+  `?kt vt. type_place_expr env e1 = SOME (HashMapT kt vt)` by fs[expr_map_pre_mods_def] >>
+  `place_map_tables_agree_on_defined cenv env` by
+    fs[expr_map_pre_mods_def, expr_sim_inv_mods_def] >>
+  `place_type cenv e1 = MapPT kt vt` by
+    (drule_all placeTypingPropsTheory.place_type_checked_place_on_defined >>
+     simp[exprLoweringTheory.value_type_place_def]) >>
+  drule_all (cj 3 mapping_subscript_nested_types) >> strip_tac >>
+  gvs[] >>
+  `~copies_subscript_base cenv e1 e2 /\ ~subscript_reads_base cx e1 e2` by
+    metis_tac[map_base_no_overlap] >>
+  rewrite_tac[expr_map_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  mapping_base_tac (metis_tac[subscript_map_base_admissible])
+    (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
+      ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
+       mapping_shadow_type_tac)
+    (suspend "mapping_index")
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_map_map_full[mapping_index]:
-  mapping_index_source_tac
-    (`expr_map_pre cenv cx env (Subscript ann e1 e2)
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[])
-    ``expr_map_res_ok`` >>
+  mapping_index_source_tac ``expr_map_res_ok`` >>
   mapping_index_shadow_tac
     (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
       ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
        mapping_shadow_type_tac) >>
   mapping_index_bind_tac (suspend "mapping_selection")
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_map_map_full[mapping_selection]:
   mapping_selection_intro_tac >>
-  `kt' = kt /\ vt = HashMapT ikt ivt` by
-      (qpat_assum `eval_expr cx e1 (_ with gas_obs := _) = _`
-         (mp_then Any mp_tac expr_map_pre_eval_result) >>
-       disch_then (qspecl_then [`cenv`, `env`] mp_tac) >>
-       simp[] >> strip_tac >>
-       first_x_assum (qspec_then `HashMapT kt (HashMapT ikt ivt)` mp_tac) >>
-       simp[vyperPlaceResultTypingTheory.eval_result_typed_mapping]) >>
+  `expr_type e2 = kt /\ hashmap_key_type kt` by
+    (drule_all mapping_subscript_nested_types >> simp[]) >>
   mapping_selection_key_tac >>
   mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
   mapping_map_package_tac
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise subscript_map_map_full
-*)
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `expr_map_pre cenv cx env e1 es` by
-    metis_tac[expr_body_pre_map_subscript_base] >>
-  `type_place_expr env e1 = SOME (HashMapT kt vt)` by
-    (drule_all expr_map_pre_checked_type >> simp[]) >>
-  `~copies_subscript_base cenv e1 e2 /\ ~subscript_reads_base cx e1 e2` by
-    metis_tac[map_base_no_overlap] >>
-  rename1 `place_type cenv e1 = MapPT kt declared_vt` >>
-  rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  mapping_base_tac
-    (irule subscript_result_base_admissible >>
-     qexists_tac `expr_vv_res_ok` >> simp[subscript_result_predicates_exceptions] >>
-     goal_assum (drule_at Any))
-    (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt declared_vt /\
-      ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
-       mapping_shadow_type_tac)
-    (suspend "leaf_index")
-QED
-*)
 Theorem subscript_map_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es kt vt.
     (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
@@ -537,63 +501,56 @@ Theorem subscript_map_full:
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `expr_map_pre_mods mods cenv cx env e1 es` by
+    (irule bodyFullPredsModsTheory.expr_body_pre_mods_map_subscript_base >>
+     metis_tac[]) >>
+  `type_place_expr env e1 = SOME (HashMapT kt vt)` by
+    (drule_all expr_map_pre_mods_checked_type >> simp[]) >>
+  `~copies_subscript_base cenv e1 e2 /\ ~subscript_reads_base cx e1 e2` by
+    metis_tac[map_base_no_overlap] >>
+  `cenv_module_pins_mods mods cenv` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  rename1 `place_type cenv e1 = MapPT kt declared_vt` >>
+  rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  mapping_base_tac
+    (irule subscript_result_base_admissible >>
+     qexists_tac `expr_vv_res_ok` >> simp[subscript_result_predicates_exceptions] >>
+     goal_assum (drule_at Any))
+    (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt declared_vt /\
+      ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
+       mapping_shadow_type_tac)
+    (suspend "leaf_index")
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_map_full[leaf_index]:
-  mapping_index_source_tac
-    (`expr_body_pre cenv cx env (Subscript ann e1 e2)
-        (es with gas_obs := gas_explicit marks s0.vs_gas_readings)` by simp[])
-    ``expr_vv_res_ok`` >>
+  mapping_index_source_tac ``expr_vv_res_ok`` >>
   mapping_index_shadow_tac
     (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt declared_vt /\
       ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
        mapping_shadow_type_tac) >>
   mapping_index_bind_tac (suspend "leaf_selection")
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume subscript_map_full[leaf_selection]:
   mapping_selection_intro_tac >>
   `kt' = kt /\ vt = declared_vt` by
-      (qpat_assum `eval_expr cx e1 (_ with gas_obs := _) = _`
-         (mp_then Any mp_tac expr_map_pre_eval_result) >>
-       disch_then (qspecl_then [`cenv`, `env`] mp_tac) >>
-       simp[] >> strip_tac >>
-       first_x_assum (qspec_then `HashMapT kt declared_vt` mp_tac) >>
-       simp[vyperPlaceResultTypingTheory.eval_result_typed_mapping]) >>
+    (drule_all mapping_base_endpoint_types >> simp[]) >>
+  `expr_type e2 = kt /\ hashmap_key_type kt /\ declared_vt = Type ann /\
+   IS_SOME (evaluate_type env.type_defs ann)` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Subscript _ _ _) _`
+       (assume_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
+     drule_all mapping_leaf_key_type >> simp[]) >>
   mapping_selection_key_tac >>
   mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
-  `~well_typed_expr env e1` by
-    metis_tac[vyperTypeExprResultTheory.well_typed_expr_not_hashmap_place] >>
-  `env.type_defs = get_tenv cx` by
-    (qpat_assum `expr_sim_inv cenv cx env fin` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[expr_sim_inv_def, vyperTypeInvariantsTheory.env_consistent_def,
-          vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-  qpat_assum `expr_body_pre cenv cx env (Subscript ann e1 e2) es`
-    (assume_tac o CONJUNCT1 o CONJUNCT2 o PURE_REWRITE_RULE [expr_body_pre_def]) >>
-  `declared_vt = Type ann /\ ?leaf_tv. evaluate_type (get_tenv cx) ann = SOME leaf_tv` by
-    (qpat_assum `well_typed_expr env (Subscript ann e1 e2)` mp_tac >>
-     qpat_assum `~well_typed_expr env e1` mp_tac >>
-     qpat_assum `env.type_defs = get_tenv cx` mp_tac >>
-     qpat_assum `type_place_expr env e1 = SOME (HashMapT kt declared_vt)` mp_tac >>
-     qpat_assum `expr_type e2 = kt` mp_tac >>
-     qpat_assum `hashmap_key_type kt` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt (DISCH_THEN ASSUME_TAC) >>
-     qpat_x_assum `well_typed_expr env (Subscript ann e1 e2)` mp_tac >>
-     simp[cj 7 vyperTypeSystemTheory.well_typed_expr_def,
-          vyperTypeSystemTheory.subscript_vtype_def,
-          vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
-     strip_tac >> simp[]) >>
+  `?leaf_tv. evaluate_type (get_tenv cx) ann = SOME leaf_tv` by
+    fs[optionTheory.IS_SOME_EXISTS] >>
   qpat_x_assum `declared_vt = Type ann` SUBST_ALL_TAC >>
   qpat_x_assum `vt = Type ann` SUBST_ALL_TAC >>
   qpat_x_assum `kt' = kt` SUBST_ALL_TAC >>
   qabbrev_tac `leaf_slot = hashmap_slot slot (encode_hashmap_key kt v)` >>
   qabbrev_tac `leaf_trace = fin.storage_trace ++ [StorageRoot tr (w2n leaf_slot) leaf_tv]` >>
-  irule gas_outcome_full_pure >>
+  irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gu`, `fin with storage_trace := leaf_trace`,
     `INL (PlaceR (StoragePlace tr leaf_slot leaf_tv))`, `u`, `tnu`] >>
@@ -654,8 +611,5 @@ Resume subscript_map_full[leaf_selection]:
       (ACCEPT_TAC o SIMP_RULE (srw_ss()) frame_defs)
   end
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise subscript_map_full
-*)

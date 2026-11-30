@@ -11,75 +11,6 @@ Ancestors
   fragGasOriginPtrExec emitHelperProps fragExec list ptrDiscipline vyperStorageFootprint
   bodyFullSimProjection[qualified]
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  `expr_body_pre cenv cx env e es` by
-    (mp_tac (Q.INST [`s` |-> `(Assert e (AssertCustomError err))`,
-                     `tops` |-> `tops`, `ctx` |-> `ctx`]
-        stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
-     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
-     disch_then irule >> strip_tac >>
-     irule assert_custom_condition_source_pre >>
-     fs[bodySimTheory.body_inv_split_def,
-        bodyInvSplitTheory.module_body_inv_def, alistTheory.ALOOKUP_def] >>
-     metis_tac[]) >>
-  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
-    metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods] >>
-  `expr_type e = BaseT BoolT` by fs[type_stmt_assert_custom] >>
-  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (BaseT BoolT) e es` by
-    (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
-     simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
-  `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (BaseT BoolT) e es` by
-    (qpat_x_assum `body_expr_prefix_ok cx e`
-       (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
-     metis_tac[]) >>
-  rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >> rpt gen_tac >> strip_tac >>
-  fs[gas_shadow_stmt_def,gas_shadow_assert_reason_def] >>
-  drule_all compile_assert_custom_layout_full >> strip_tac >> gvs[] >>
-  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    metis_tac[assert_custom_expr_admissible] >>
-  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
-    not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
-  qpat_x_assum `expr_sim_full _ _ _ _ e es`
-    (drule_all o REWRITE_RULE [expr_sim_full_def]) >> strip_tac >>
-  qpat_x_assum `expr_sim_prefix _ _ _ _ e es`
-    (drule_all o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >> strip_tac >>
-  drule_all gas_outcome_full_return_buf_allocas >> strip_tac >>
-  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
-     (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [])
-     (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ condQ condR`
-       (mp_then Any irule gas_outcome_full_post_source) >>
-     simp[Abbr `condR`] >> rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]) >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
-     (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [] /\
-       ~t.vs_halted /\ ?ms. gas_origin_ptr_path
-         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0) ms (OK t,G,tn))
-     (\H res ee gt r. ISR res)` by
-    (qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. condQ H res ee G tn t /\ _) _`
-       (mp_then Any irule gas_outcome_full_post_path) >>
-     simp[] >> rpt strip_tac
-     >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >> simp[fragExecTheory.exit_result_def]) >>
-     qexists_tac `marks` >> first_assum ACCEPT_TAC) >>
-  rewrite_tac[eval_assert_custom_bind] >>
-  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ _ /\ ~t.vs_halted /\ _) _`
-    (mp_then Any irule gas_prefix_full_bind) >>
-  simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
-       storage_trace_frame_read_result,storage_trace_frame_return,storage_trace_frame_raise,
-       requests_outcomes_frame_bind_all,evaluate_requests_outcomes_frame,requests_outcomes_frame_read_result] >>
-  reverse conj_tac >- (gen_tac >> rpt IF_CASES_TAC >> simp[evaluate_storage_trace_frame,
-    storage_trace_frame_return,storage_trace_frame_raise]) >>
-  suspend "selected"
-QED
-*)
 Theorem compile_assert_custom_frag_prefix_from_raise:
   !cx e err DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -108,10 +39,78 @@ Theorem compile_assert_custom_frag_prefix_from_raise:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertCustomError err))))
       (eval_stmt cx (Assert e (AssertCustomError err))) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+  `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)]` by
+    fs[bodySimTheory.body_inv_split_def, bodySimTheory.cenv_module_pins_def] >>
+  drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
+  `expr_body_pre cenv cx env e es` by
+    (mp_tac (Q.INST [`s` |-> `(Assert e (AssertCustomError err))`,
+                     `tops` |-> `tops`, `ctx` |-> `ctx`]
+        stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
+     disch_then irule >> strip_tac >>
+     irule assert_custom_condition_source_pre >>
+     `module_body_inv [(NONE,tops)] NONE tops cenv cx` by
+       fs[bodySimTheory.body_inv_split_def] >>
+     simp[] >> conj_tac >- (qexistsl_tac [`ctx`, `[]`] >> simp[]) >>
+     qexistsl_tac [`bindings`, `env'`, `err`, `ret_ty`, `tops`] >> simp[]) >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    metis_tac[exprBodyPrePropsTheory.body_inv_expr_body_pre_mods] >>
+  `expr_type e = BaseT BoolT` by fs[type_stmt_assert_custom] >>
+  `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (BaseT BoolT) e es` by
+    (irule (cj 1 bodyFullSimProjectionTheory.body_expr_full_ok_simulations) >>
+     simp[] >> qexistsl_tac [`env`, `tops`] >> simp[]) >>
+  `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (BaseT BoolT) e es` by
+    (qpat_x_assum `body_expr_prefix_ok cx e`
+       (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
+     metis_tac[]) >>
+  qpat_x_assum `cx_tops cx = tops` kall_tac >>
+  rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >> rpt gen_tac >> strip_tac >>
+  fs[gas_shadow_stmt_def,gas_shadow_assert_reason_def] >>
+  drule_all compile_assert_custom_layout_full >> strip_tac >> gvs[] >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
+    metis_tac[assert_custom_expr_admissible] >>
+  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
+    not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
+  qpat_x_assum `expr_sim_full _ _ _ _ e es`
+    (drule_all o REWRITE_RULE [expr_sim_full_def]) >>
+  simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >> strip_tac >>
+  qpat_x_assum `expr_sim_prefix _ _ _ _ e es`
+    (drule_all o REWRITE_RULE [expr_sim_prefix_def,expr_sim_full_pre_def]) >> strip_tac >>
+  drule_all gas_outcome_full_return_buf_allocas >> strip_tac >>
+  qmatch_assum_abbrev_tac `gas_outcome_full _ _ _ _ _ _ condQ condR` >>
+  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+     (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [])
+     (\H res ee gt r. ISR res)` by
+    (qpat_assum `gas_outcome_full _ _ _ _ _ _ condQ condR`
+       (mp_then Any irule gas_outcome_full_post_source) >>
+     simp[Abbr `condR`] >> rpt strip_tac >> Cases_on `res` >> gvs[expr_exit_def]) >>
+  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     tops cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0)
+     (\H res ee G tn t. condQ H res ee G tn t /\ ee.gas_obs = [] /\
+       ~t.vs_halted /\ ?ms. gas_origin_ptr_path
+         (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (s0,G0,tn0) ms (OK t,G,tn))
+     (\H res ee gt r. ISR res)` by
+    (qpat_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. condQ H res ee G tn t /\ _) _`
+       (mp_then Any irule gas_outcome_full_post_path) >>
+     simp[] >> rpt strip_tac
+     >- (drule fragGasOriginPtrExecTheory.gas_origin_ptr_path_exec >> simp[fragExecTheory.exit_result_def]) >>
+     qexists_tac `marks` >> first_assum ACCEPT_TAC) >>
+  rewrite_tac[eval_assert_custom_bind] >>
+  qpat_x_assum `gas_outcome_full _ _ _ _ _ _ (\H res ee G tn t. _ /\ _ /\ ~t.vs_halted /\ _) _`
+    (mp_then Any irule gas_prefix_full_bind) >>
+  simp[storage_trace_frame_bind_all,evaluate_storage_trace_frame,
+       storage_trace_frame_read_result,storage_trace_frame_return,storage_trace_frame_raise,
+       requests_outcomes_frame_bind_all,evaluate_requests_outcomes_frame,requests_outcomes_frame_read_result] >>
+  reverse conj_tac >- (gen_tac >> rpt IF_CASES_TAC >> simp[evaluate_storage_trace_frame,
+    storage_trace_frame_return,storage_trace_frame_raise]) >>
+  suspend "selected"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_custom_frag_prefix_from_raise[selected]:
   qx_genl_tac [`marks`,`v`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
@@ -124,9 +123,7 @@ Resume compile_assert_custom_frag_prefix_from_raise[selected]:
   >- (irule gas_prefix_full_no_outcome >> simp[storage_trace_frame_return,return_def]) >>
   suspend "raise"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_custom_frag_prefix_from_raise[raise]:
   qunabbrev_tac `condQ` >> RULE_ASSUM_TAC BETA_RULE >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
@@ -153,9 +150,7 @@ Resume compile_assert_custom_frag_prefix_from_raise[raise]:
   qexistsl_tac [`G1`,`jump_to entry.cs_current_bb t`,`tn1`] >> simp[] >>
   suspend "entry"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_custom_frag_prefix_from_raise[entry]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
@@ -196,12 +191,16 @@ Resume compile_assert_custom_frag_prefix_from_raise[entry]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "source"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_custom_frag_prefix_from_raise[source]:
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
-  drule_all assert_custom_false_source_ready >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `e` |-> `e`, `err` |-> `err`,
+                  `xs` |-> `gas_explicit marks s0.vs_gas_readings`]
+                  assert_custom_false_source_ready) >>
+  (impl_tac >- (rpt conj_tac >> simp[])) >> simp[] >> strip_tac >>
+  `expr_sim_inv cenv cx env mid` by
+    (`cx_tops cx = tops` by metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>
+     fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >> first_assum ACCEPT_TAC) >>
   `gas_admissible (eval_stmt cx (Raise (RaiseCustomError err))) (stmt_res_ok lctx) mid` by
     (qpat_assum `gas_admissible (eval_stmt _ (Assert _ _)) _ _`
        (mp_then Any mp_tac assert_custom_raise_admissible) >>
@@ -233,9 +232,7 @@ Resume compile_assert_custom_frag_prefix_from_raise[source]:
   disch_then irule >>
   suspend "branch_pre"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assert_custom_frag_prefix_from_raise[branch_pre]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp (jump_to entry.cs_current_bb t)` by
     (`allocas_below_fmp (jump_to entry.cs_current_bb t) <=> allocas_below_fmp t` by
@@ -275,13 +272,11 @@ Resume compile_assert_custom_frag_prefix_from_raise[branch_pre]:
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`cenv`,`entry`,`last`,`sentry`,`slast`] >>
   pure_rewrite_tac[gas_shadow_stmt_def, gas_shadow_raise_reason_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise compile_assert_custom_frag_prefix_from_raise
-*)

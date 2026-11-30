@@ -31,30 +31,23 @@ Proof
   simp[vyperStateTheory.return_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_sim_inv cenv cx env es /\ well_typed_expr env (Subscript ann obj idx)` by
-    fs[expr_body_pre_def] >>
-  qpat_x_assum `well_typed_expr _ (Subscript _ _ _)` mp_tac >>
-  simp[Once vyperTypeSystemTheory.well_typed_expr_def] >>
-  rpt strip_tac
-  >- (qpat_x_assum `expr_sim_inv _ _ _ _` mp_tac >>
-      simp[expr_sim_inv_def] >> strip_tac >>
-      drule_all place_type_well_typed_on_defined >> simp[]) >>
-  `place_map_tables_agree_on_defined cenv env` by fs[expr_sim_inv_def] >>
-  drule_all place_type_checked_place_on_defined >> strip_tac >>
-  Cases_on `vt` >> gvs[value_type_place_def] >>
-  drule type_place_expr_annotation >> simp[]
-QED
-*)
 Theorem subscript_value_base_type:
   expr_body_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
   place_type cenv obj = ValPT bt ==>
   bt = expr_type obj
 Proof
-  cheat
+  strip_tac >>
+  `place_map_tables_agree_on_defined cenv env /\
+   (!nsid ty. FLOOKUP env.bare_globals nsid = SOME ty ==>
+              cenv.ce_hashmap_info nsid = NONE)` by
+    (drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+     simp[expr_sim_inv_mods_def]) >>
+  drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  simp[Once well_typed_expr_def] >> rpt strip_tac
+  >- (drule_all place_type_well_typed_on_defined >> simp[]) >>
+  drule_all place_type_checked_place_on_defined >> strip_tac >>
+  Cases_on `vt` >> gvs[value_type_place_def] >>
+  drule type_place_expr_annotation >> simp[]
 QED
 
 Theorem subscript_expr_full_ok_from_place_base:

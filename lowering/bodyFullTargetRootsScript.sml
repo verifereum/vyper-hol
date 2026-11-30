@@ -326,33 +326,6 @@ Proof
        mem_path_offset_def, evaluate_subscripts_def, fixed_shape_path_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  recInduct base_assignment_target_induct >> rpt conj_tac
-  >- simp[immutable_root_def,target_root_def]
-  >- (rpt gen_tac >> strip_tac >>
-      `IS_SOME (type_place_target env (TopLevelNameTarget nsid))` by simp[] >>
-      drule_all_then strip_assume_tac typed_immutable_target_root >>
-      gvs[target_root_def,type_place_target_TopLevelNameTarget] >>
-      `cenv.ce_hashmap_info (NONE,id) = NONE` by fs[expr_sim_inv_def] >>
-      drule_all_then (strip_assume_tac o Q.SPEC `compile_expr`)
-        immutable_assign_target_layout >>
-      simp[target_place_type_def]) >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
-  gvs[Once well_typed_expr_def,AllCaseEqs()] >>
-  first_x_assum drule_all >> strip_tac >> gvs[]
-  >- (Cases_on `ty` >> gvs[subscript_vtype_def] >> simp[target_place_type_def]) >>
-  `env.type_defs = get_tenv cx` by
-    fs[expr_sim_inv_def,env_consistent_def,env_context_consistent_def] >>
-  Cases_on `tgt_ty` >> gvs[attribute_type_def] >>
-  `attribute_type (get_tenv cx) (StructT p) s = SOME ty` by
-    simp[attribute_type_def] >>
-  drule_all_then strip_assume_tac attribute_type_struct_field >>
-  simp[target_place_type_def]
-QED
-*)
 Theorem immutable_target_place_type:
   !bt tops ctx cenv cx env es vt.
     (contract_inv mods exps ctx cenv cx /\
@@ -360,7 +333,35 @@ Theorem immutable_target_place_type:
     immutable_root cx bt /\ type_place_target env bt = SOME vt ==>
     ?ty. vt = Type ty /\ target_place_type cenv bt = SOME (ValPT ty)
 Proof
-  cheat
+  recInduct base_assignment_target_induct >> rpt conj_tac
+  >- simp[immutable_root_def, target_root_def]
+  >- (rpt gen_tac >> strip_tac >>
+      `IS_SOME (type_place_target env (TopLevelNameTarget nsid))` by simp[] >>
+      drule_all_then strip_assume_tac typed_immutable_target_root >>
+      gvs[target_root_def, type_place_target_TopLevelNameTarget] >>
+      `cenv.ce_hashmap_info (src,id) = NONE` by
+        (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+           (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+         qpat_assum `!key ty. FLOOKUP env.bare_globals key = SOME ty ==> _`
+           (drule_then ACCEPT_TAC)) >>
+      `cenv.ce_module_var_type (src,id) = SOME root_ty` by
+        (irule body_inv_bare_global_type_mods >>
+         metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_env]) >>
+      simp[target_place_type_def]) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
+  gvs[Once well_typed_expr_def,AllCaseEqs()] >>
+  first_x_assum drule_all >> strip_tac >> gvs[]
+  >- (Cases_on `ty` >> gvs[subscript_vtype_def] >> simp[target_place_type_def]) >>
+  `env.type_defs = get_tenv cx` by
+    fs[expr_sim_inv_mods_def,env_consistent_def,env_context_consistent_def] >>
+  Cases_on `tgt_ty` >> gvs[attribute_type_def] >>
+  `attribute_type (get_tenv cx) (StructT p) s = SOME ty` by
+    simp[attribute_type_def] >>
+  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
+    fs[expr_sim_inv_mods_def] >>
+  drule_all_then strip_assume_tac attribute_type_struct_field_consistent >>
+  simp[target_place_type_def]
 QED
 
 Theorem immutable_target_base_place_result:

@@ -10,55 +10,33 @@ Ancestors
   bodyFullSubscriptCutTyping exprBodyPreTypingProps
   exprBodyPreCallSafetyProps
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `runtime_consistent env cx st' /\
-   eval_result_typed (env,cx,st') pv (Type (expr_type e)) /\
-   live_memory_result st' pv` by
-    (irule eval_expr_success_storage_facts >>
-     gvs[expr_body_pre_def, expr_sim_inv_def, runtime_consistent_def] >>
-     qexists `st` >> simp[]) >>
-  fs[runtime_consistent_def] >>
-  irule (cj 2 (cj 5 eval_scc_type_sound_mutual)) >>
-  gvs[expr_body_pre_def, expr_sim_inv_def] >>
-  qexistsl [`cx`, `e`, `env`, `INL pv`] >> simp[]
-QED
-*)
 Theorem marked_local_eval_facts[local]:
   expr_body_pre_mods mods cenv cx env e st /\ eval_expr cx e st = (INL pv,st') ==>
   typed_scope_transition st st' /\ state_well_typed st' /\
   eval_result_typed (env,cx,st') pv (Type (expr_type e)) /\
   live_memory_result st' pv
 Proof
-  cheat
+  strip_tac >>
+  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
+  `eval_expr cx e (st with gas_obs := st.gas_obs) = (INL pv,st')` by simp[] >>
+  drule_all_then strip_assume_tac marked_eval_source_typing >>
+  fs[runtime_consistent_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_body_pre cenv cx env e (es with gas_obs := gs)` by simp[] >>
-  `typed_scope_transition es (es with gas_obs := gs)` by
-    simp[typed_scope_transition_scopes] >>
-  qspec_then `es` mp_tac subscript_returned_local_live_from_extension >>
-  (impl_tac >- (fs[expr_body_pre_def, expr_sim_inv_def] >>
-                metis_tac[subscript_pop_read_extension_live])) >>
-  disch_then (mp_tac o cj 5) >>
-  disch_then irule >>
-  goal_assum (drule_at Any) >>
-  qexistsl [`cx`, `e`, `env`, `mid`] >>
-  gvs[expr_body_pre_def, expr_sim_inv_def]
-QED
-*)
 Theorem marked_base_initial_local[local]:
   expr_body_pre_mods mods cenv cx env e es /\
   eval_expr cx e (es with gas_obs := gs) = (INL (PlaceR (MemoryPlace id p)),mid) ==>
   ?initial v. lookup_scopes id es.scopes = SOME initial /\
               evaluate_subscripts initial.type initial.value p = INL v
 Proof
-  cheat
+  strip_tac >>
+  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
+  `popped_keys_indexed es.scopes` by
+    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _` mp_tac >>
+     simp[NoAsms, expr_body_pre_mods_def, expr_sim_inv_mods_def]) >>
+  drule_all_then ACCEPT_TAC marked_eval_initial_memory_path
 QED
 
 Theorem local_cut_initial_extension[local]:

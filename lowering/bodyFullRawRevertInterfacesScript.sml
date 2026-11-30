@@ -9,26 +9,6 @@ Ancestors
 Libs
   pairLib
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  `?e n. args = [e] /\ ann = NoneT /\ dflt = NONE /\
-           expr_type e = BaseT (BytesT (Dynamic n))` by
-    gvs[expr_body_pre_def, well_typed_expr_def, LENGTH_EQ_NUM_compute] >>
-  gvs[] >> conj_tac
-  >- (rw[expr_body_pre_def] >>
-      gvs[expr_body_pre_def, well_typed_expr_def, byte_widths_expr_def,
-          alloc_limits_expr_def, int_calls_expr_def,
-          expr_has_evm_run_thm, supported_expr_exists_def,
-          supported_exprs_exists_every]) >>
-  rw[FUN_EQ_THM] >>
-  simp[Once evaluate_def] >> simp[Once evaluate_def] >>
-  simp[Once evaluate_def] >>
-  simp[bind_def, ignore_bind_def, return_def, type_check_def, assert_def,
-       raise_def] >> rpt (CASE_TAC >> gvs[])
-QED
-*)
 Theorem raw_revert_source_pre:
   !cenv cx env ann args dflt es.
     expr_body_pre_mods mods cenv cx env (Call ann RawRevert args dflt) es ==>
@@ -41,7 +21,21 @@ Theorem raw_revert_source_pre:
           (\v. bind (lift_option_type (dest_BytesV v) "raw_revert data")
                     (\data. raise (Error (RevertData data))))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `?e n. args = [e] /\ ann = NoneT /\ dflt = NONE /\
+           expr_type e = BaseT (BytesT (Dynamic n))` by
+    gvs[expr_body_pre_mods_def, well_typed_expr_def, LENGTH_EQ_NUM_compute] >>
+  gvs[] >> conj_tac
+  >- (rw[expr_body_pre_mods_def] >>
+      gvs[expr_body_pre_mods_def, well_typed_expr_def, byte_widths_expr_def,
+          alloc_limits_expr_def, int_calls_expr_def,
+          expr_has_evm_run_thm, supported_expr_exists_def,
+          supported_exprs_exists_every]) >>
+  rw[FUN_EQ_THM] >>
+  simp[Once evaluate_def] >> simp[Once evaluate_def] >>
+  simp[Once evaluate_def] >>
+  simp[bind_def, ignore_bind_def, return_def, type_check_def, assert_def,
+       raise_def] >> rpt (CASE_TAC >> gvs[])
 QED
 
 Theorem raw_revert_layout_shadow:

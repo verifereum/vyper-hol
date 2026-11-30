@@ -8,34 +8,6 @@ Ancestors
   exprSimSource vyperTypeExprSoundness loweringPosts bodyFullTargetRoots tuplePlaceSourceHead
   immutableDeployAssignFacts vyperTypeEnv vyperTypeInitialState finite_map alist
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `expr_sim_inv ce cx env (mid with gas_obs := gs)` by simp[] >>
-  drule_all_then assume_tac aug_place_target_inv >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  `well_typed_target env bt ty` by simp[well_typed_target_def] >>
-  `env_consistent env cx (mid with gas_obs := gs) /\
-   state_well_typed (mid with gas_obs := gs) /\ context_well_typed cx /\
-   accounts_well_typed (mid with gas_obs := gs).accounts /\ functions_well_typed cx` by
-    fs[expr_sim_inv_def,runtime_consistent_def] >>
-  drule_all_then assume_tac eval_target_place_writable >>
-  `?imms. ALOOKUP ee.immutables cx.txn.target = SOME imms` by
-    (Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[]) >>
-  pop_assum strip_assume_tac >>
-  `mutable_place_path itv path` by
-    (fs[writable_place_result_def,runtime_place_writable_def,get_immutables_def,
-        get_address_immutables_def,bind_def,lift_option_type_def,return_def] >>
-     gvs[]) >>
-  `value_has_type itv old /\ well_formed_type_value itv` by
-    (qspecl_then [`ce`,`cx`,`env`,`ee`,`src`,`id`,`[]`,`itv`,`old`,`0`,`itv`,`old`]
-       mp_tac imm_place_at_value_type >>
-     simp[mem_path_offset_def,evaluate_subscripts_def]) >>
-  gvs[] >> irule immutableDeployAssignMemoryFrameTheory.immutable_path_write_live >>
-  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]
-QED
-*)
 Theorem immutable_target_write_entry:
   expr_sim_inv_mods mods ce cx env mid /\ target_indices_pre_mods mods ce cx env bt /\
   type_place_target env bt = SOME (Type ty) /\
@@ -49,7 +21,29 @@ Theorem immutable_target_write_entry:
   expr_sim_inv_mods mods ce cx env ee /\
   ?fin. write_place cx (ImmutablePlace src id path) v ee = (INL (),fin)
 Proof
-  cheat
+  strip_tac >>
+  `expr_sim_inv_mods mods ce cx env (mid with gas_obs := gs)` by simp[] >>
+  drule_all_then assume_tac aug_place_target_inv_mods >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `well_typed_target env bt ty` by simp[well_typed_target_def] >>
+  `env_consistent env cx (mid with gas_obs := gs) /\
+   state_well_typed (mid with gas_obs := gs) /\ context_well_typed cx /\
+   accounts_well_typed (mid with gas_obs := gs).accounts /\ functions_well_typed cx` by
+    fs[expr_sim_inv_mods_def] >>
+  drule_all_then assume_tac eval_target_place_writable >>
+  `state_well_typed ee` by fs[expr_sim_inv_mods_def] >>
+  `?imms. ALOOKUP ee.immutables cx.txn.target = SOME imms` by
+    (Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[]) >>
+  pop_assum strip_assume_tac >> gvs[] >>
+  `mutable_place_path itv path` by
+    (fs[writable_place_result_def,runtime_place_writable_def,get_immutables_def,
+        get_address_immutables_def,bind_def,lift_option_type_def,return_def] >>
+     gvs[]) >>
+  `imms_well_typed imms` by
+    (drule_all vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >> simp[]) >>
+  drule_all_then strip_assume_tac vyperTypeEnvTheory.imms_well_typed_get_source_immutables >>
+  irule immutableDeployAssignMemoryFrameTheory.immutable_path_write_live >>
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[]
 QED
 
 Theorem immutable_target_write_root:

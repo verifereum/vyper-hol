@@ -360,39 +360,6 @@ QED
 
 Finalise target_attribute_sim_full
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all_then strip_assume_tac stmtSimAssignAttrTheory.attribute_type_struct_field >>
-  drule_all_then strip_assume_tac struct_fields_layout >> gvs[] >>
-  drule_all_then strip_assume_tac struct_field_type >>
-  drule_all_then assume_tac mem_field_offset_layout >>
-  `mem_step_offset (StructTV fs) (AttrSubscript fld) =
-     SOME (struct_field_offset (get_struct_fields cenv.ce_struct_fields
-             (nsid_to_string sid)) fld,ftv)` by simp[mem_step_offset_def] >>
-  drule_all_then strip_assume_tac exprSimPropsTheory.mem_path_offset_snoc >>
-  drule_all_then strip_assume_tac imm_place_at_value_type >>
-  drule_then strip_assume_tac exprSimPropsTheory.mem_path_offset_sound >>
-  Cases_on `v` >> gvs[value_has_type_def] >>
-  rename1 `evaluate_subscripts itv iv path = INL (StructV vals)` >>
-  `?fv. ALOOKUP vals fld = SOME fv` by
-    (Cases_on `ALOOKUP vals fld` >> simp[] >>
-     drule_all_then mp_tac
-       vyperTypeStatePreservationTheory.struct_has_type_alookup_none >> simp[]) >>
-  drule_all_then assume_tac evaluate_subscripts_snoc_attr >>
-  simp[] >> gen_tac >>
-  Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
-  `evaluate_subscripts (StructTV fs) (StructV vals) [AttrSubscript fld] =
-    INL fv` by simp[evaluate_subscripts_def] >>
-  `subscripts_type itv path = SOME (StructTV fs)` by
-    metis_tac[exprSimPropsTheory.mem_path_offset_sound] >>
-  mp_tac (Q.INST [`es` |-> `ee with gas_obs := gs`, `path` |-> `path`,
-    `sb` |-> `AttrSubscript fld`, `src` |-> `NONE`, `imms` |-> `x`,
-    `ptv` |-> `StructTV fs`, `value` |-> `StructV vals`]
-    immutable_target_extend) >> simp[]
-QED
-*)
 Theorem immutable_target_field_source[local]:
   expr_sim_inv_mods mods cenv cx env ee /\
   attribute_type (get_tenv cx) (StructT sid) fld = SOME fty /\
@@ -414,7 +381,51 @@ Theorem immutable_target_field_source[local]:
          (INL (ImmutablePlace src id (path ++ [AttrSubscript fld])),
           ee with gas_obs := gs)
 Proof
-  cheat
+  strip_tac >>
+  `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+   state_well_typed ee` by fs[expr_sim_inv_mods_def] >>
+  `!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
+     EVERY (\(fname,ty,sz). !tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+                               sz = type_memory_size tv) fields` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     qpat_assum `!n fs. FLOOKUP cenv.ce_struct_fields n = SOME fs ==> _`
+       (drule_then strip_assume_tac) >> simp[]) >>
+  drule_all_then strip_assume_tac
+    stmtSimAssignAttrTheory.attribute_type_struct_field_consistent >>
+  drule_all_then strip_assume_tac struct_fields_layout_consistent >> gvs[] >>
+  drule_all_then strip_assume_tac struct_field_type_consistent >>
+  drule_all_then assume_tac mem_field_offset_layout >>
+  `mem_step_offset (StructTV fs) (AttrSubscript fld) =
+    SOME (struct_field_offset (get_struct_fields cenv.ce_struct_fields
+            (nsid_to_string sid)) fld,ftv)` by simp[mem_step_offset_def] >>
+  drule_all_then strip_assume_tac exprSimPropsTheory.mem_path_offset_snoc >>
+  `subscripts_type itv path = SOME (StructTV fs)` by
+    (qpat_assum `mem_path_offset itv path = _`
+       (mp_tac o MATCH_MP exprSimPropsTheory.mem_path_offset_sound) >> simp[]) >>
+  Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
+  drule_all_then assume_tac vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >>
+  drule_all_then strip_assume_tac vyperTypeEnvTheory.imms_well_typed_get_source_immutables >>
+  `value_has_type (StructTV fs) v` by
+    metis_tac[vyperPlaceStatePreservationTheory.evaluate_subscripts_type] >>
+  Cases_on `v` >> gvs[value_has_type_def] >>
+  rename1 `evaluate_subscripts itv iv path = INL (StructV vals)` >>
+  `?fv. ALOOKUP vals fld = SOME fv` by
+    (Cases_on `ALOOKUP vals fld` >> simp[] >>
+     drule_all_then mp_tac
+       vyperTypeStatePreservationTheory.struct_has_type_alookup_none >> simp[]) >>
+  drule_all_then assume_tac evaluate_subscripts_snoc_attr >>
+  simp[] >> gen_tac >>
+  `evaluate_subscripts (StructTV fs) (StructV vals) [AttrSubscript fld] = INL fv`
+    by simp[evaluate_subscripts_def] >>
+  irule EQ_TRANS >> qexists_tac
+    `((case evaluate_subscripts (StructTV fs) (StructV vals) [AttrSubscript fld] of
+         INL _ => INL (ImmutablePlace src id (path ++ [AttrSubscript fld]))
+       | INR err => INR (Error err)), ee with gas_obs := gs)` >>
+  reverse conj_tac >- simp[] >>
+  irule immutable_target_extend >> simp[] >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem immutable_target_field_add[local]:
@@ -506,14 +517,20 @@ Proof
   gvs[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem immutable_target_attribute_sim_full:
+  expr_sim_inv_mods mods cenv cx env es /\ target_indices_pre_mods mods cenv cx env bt /\
+  immutable_root cx bt /\
+  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx env bt es ==>
+  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx env (AttributeTarget bt fld) es
 Proof
   strip_tac >> simp[imm_target_place_sim_full_def] >> rpt gen_tac >> strip_tac >>
   fs[type_place_target_AttributeTarget] >>
   rename1 `type_place_target env bt = SOME (Type bty)` >>
   `env.type_defs = get_tenv cx` by
-    fs[expr_sim_inv_def,env_consistent_def,env_context_consistent_def] >>
+    (drule exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+     simp[env_consistent_def,env_context_consistent_def]) >>
   `?sid. bty = StructT sid` by (Cases_on `bty` >> fs[attribute_type_def]) >>
   gvs[] >>
   drule_then strip_assume_tac compile_get_target_ptr_attr >> gvs[] >>
@@ -548,13 +565,13 @@ Proof
     `shadow_sm`,`rb`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_asmsub_abbrev_tac
-    `gas_outcome_full _ _ _ _ (eval_target_place cx bt) _ childQ childR` >>
-  irule gas_outcome_full_bind_all >> rpt conj_tac
+    `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ childQ childR` >>
+  irule gas_outcome_full_mods_bind_all >> rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_bind_place >>
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_place >>
       qexistsl_tac [`mid`,`t`,`v`] >> fs[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_error_place >> simp[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_place >> simp[])
   >~ [`storage_trace_frame (eval_target_place _ _)`]
   >- simp[evaluate_storage_trace_frame]
   >~ [`storage_trace_frame _`]
@@ -565,23 +582,12 @@ Proof
   conj_tac
   >~ [`storage_trace_domain _ _ _`]
   >- suspend "selected" >>
-  irule gas_outcome_full_post_source >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >> Cases_on `res` >> fs[expr_exit_def]
 QED
-*)
-Theorem immutable_target_attribute_sim_full:
-  expr_sim_inv_mods mods cenv cx env es /\ target_indices_pre_mods mods cenv cx env bt /\
-  immutable_root cx bt /\
-  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx env bt es ==>
-  imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx env (AttributeTarget bt fld) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_attribute_sim_full[selected]:
   qx_genl_tac [`marks`,`res`,`mid`,`G1`,`tn1`,`t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -597,10 +603,10 @@ Resume immutable_target_attribute_sim_full[selected]:
     (qpat_assum `!tail. eval_target_place _ _ _ = _`
        (qspec_then `[]` (mp_tac o REWRITE_RULE [listTheory.APPEND_NIL])) >>
      qpat_assum `mid with gas_obs := [] = mid` (fn th => rewrite_tac[th]) >> simp[]) >>
-  `expr_sim_inv cenv cx env mid` by
-    (mp_tac (Q.INST [`s` |-> `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,
-       `s'` |-> `mid`,`t` |-> `bt`,`r` |-> `INL (ImmutablePlace src id path)`]
-       aug_place_target_inv) >> simp[expr_sim_inv_gas_obs]) >>
+  `expr_sim_inv_mods mods cenv cx env mid` by
+    (irule aug_place_target_inv_mods >>
+     qexistsl [`INL (ImmutablePlace src id path)`,
+       `es with gas_obs := gas_explicit marks s0.vs_gas_readings`, `bt`] >> simp[]) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> imm_target_post H _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   qpat_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -619,7 +625,7 @@ Resume immutable_target_attribute_sim_full[selected]:
     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
       (drule_then strip_assume_tac) >> simp[])) >>
   strip_tac >>
-  irule gas_outcome_full_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G'`,`mid`,`INL (ImmutablePlace src id (path ++ [AttrSubscript fld]))`,
     `u`,`tn'`] >> simp[target_root_def] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
@@ -632,8 +638,5 @@ Resume immutable_target_attribute_sim_full[selected]:
   >- (qexistsl [`field_off+k`,`ftv`] >> simp[]) >>
   fs[target_through_dynarray_def]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise immutable_target_attribute_sim_full
-*)

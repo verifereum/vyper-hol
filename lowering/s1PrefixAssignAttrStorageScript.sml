@@ -7,20 +7,9 @@ Ancestors
   gasShadowCompileStmtHelpers gasShadowState gasShadow gasOutcomeFull
   gasOutcomeFullCompose tuplePlaceStep vyperStorageFootprint vyperStorageTrace
   vyperInterpreter vyperState sum list
-  bodyFullExtCallPackingReady[qualified,ignore_grammar]
+  s1PrefixAssignAttrStorageTrace s1PrefixInvalidTraceDomain
 Libs monadsyntax
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- suspend "valid" >>
-  suspend "invalid"
-QED
-*)
 Theorem compile_assign_attr_storage_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty env
    src id fld sid fty fsz e es ts tr id_str slot.
@@ -48,10 +37,14 @@ Theorem compile_assign_attr_storage_prefix:
       (eval_stmt cx
         (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `storage_trace_domain cx st0 es.storage_trace`
+  >- suspend "valid" >>
+  irule gas_prefix_full_invalid_trace_domain >> simp[evaluate_storage_trace_frame]
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume compile_assign_attr_storage_prefix[valid]:
   `valid_horizon cx st0 (storage_trace_horizon es.storage_trace)
      es.storage_trace` by fs[storage_trace_domain_def] >>
@@ -107,81 +100,9 @@ Resume compile_assign_attr_storage_prefix[valid]:
        mp_tac o REWRITE_RULE [expr_vv_sim_prefix_def, expr_vv_sim_full_pre_def]) >>
      simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
   rewrite_tac[eval_assign_attr_toplevel_action] >>
-  `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     (cx_tops cx) cx st0 (eval_expr cx e) (es,s0,G0,tn0)
-     (\H res ee G tn t. ~t.vs_halted) (\H res ee gt r. ISR res)` by
-    (qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-      (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s0`,`G0`,`tn0`]
-       mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
-     (impl_tac >- (simp[] >> metis_tac[])) >>
-     disch_then (mp_then Any irule gas_outcome_full_post_source) >>
-     simp[] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
-  pop_assum (mp_then Any irule gas_prefix_full_bind_no_outcome) >>
-  simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame] >>
-  reverse conj_tac
-  >- (gen_tac >> irule storage_trace_frame_bind_all >>
-      simp[storage_trace_frame_read_result] >>
-      gen_tac >> irule storage_trace_frame_bind_all >>
-      simp[evaluate_storage_trace_frame, storage_trace_frame_write_place]) >>
-  rpt gen_tac >>
-  Cases_on `read_result cx v (st with gas_obs := gobs)` >>
-  drule read_result_state >> strip_tac >> gvs[] >>
-  rename1 `read_result cx v _ = (raw,_)` >>
-  reverse (Cases_on `raw`) >> simp[bind_def]
-  >- (strip_tac >> gvs[]) >>
-  Cases_on `eval_target_place cx (AttributeTarget (TopLevelNameTarget (src,id)) fld)
-              (st with gas_obs := gobs)` >>
-  rename1 `eval_target_place _ _ _ = (ans,mid)` >>
-  `mid.storage_trace = st.storage_trace \/
-   ?tv. mid.storage_trace = st.storage_trace ++ [StorageRoot tr slot tv]` by
-    (qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-     simp[Once evaluate_def, bind_def] >>
-     simp[Once evaluate_def, bind_def] >>
-     simp[Once evaluate_def, lookup_global_def, lift_option_type_def,
-          bind_def, return_def, ignore_bind_def, record_storage_event_def] >>
-     Cases_on `evaluate_type (get_tenv cx) (StructT sid)` >>
-     simp[raise_def, return_def, extend_place_def, bind_def]
-     >- (strip_tac >> gvs[]) >>
-     rename1 `evaluate_type _ _ = SOME tv` >>
-     Cases_on `tv` >>
-     simp[extend_storage_place_def, lift_option_type_def, bind_def, raise_def,
-          return_def, get_place_def] >>
-     TRY (strip_tac >> gvs[] >> NO_TAC) >>
-     rename1 `struct_field_slot fields fld` >>
-     Cases_on `struct_field_slot fields fld` >> simp[raise_def,return_def] >>
-     TRY (strip_tac >> gvs[] >> NO_TAC) >>
-     pairarg_tac >> simp[return_def,get_place_def] >> strip_tac >> gvs[]) >>
-  Cases_on `ans` >> simp[] >> strip_tac >>
-  TRY (qpat_assum `write_place _ _ _ _ = _`
-         (mp_then Any assume_tac write_place_storage_trace)) >>
-  gvs[DROP_APPEND1]
-QED
-*)
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume compile_assign_attr_storage_prefix[invalid]:
-  rewrite_tac[gas_prefix_full_def] >> qexists_tac `[]` >> conj_tac
-  >- (qexistsl_tac [`storage_trace_horizon es.storage_trace`,`func`,`PG`,
-                     `G0`,`tn0`,`s0`] >> simp[gas_origin_ptr_focus_nil]) >>
+  irule gas_prefix_full_bind_no_new_outcome >> simp[] >>
   rpt gen_tac >> strip_tac >>
-  `?xs. ee.storage_trace = es.storage_trace ++ xs` by
-    (qpat_assum `eval_stmt _ _ _ = _`
-       (mp_then Any mp_tac vyperStorageTraceTheory.storage_trace_frame_prefix) >>
-     simp[evaluate_storage_trace_frame]) >>
-  `TAKE (LENGTH es.storage_trace) obs_pre = es.storage_trace` by
-    (`TAKE (LENGTH es.storage_trace) ee.storage_trace =
-      TAKE (LENGTH es.storage_trace) obs_pre` by
-       (qpat_assum `ee.storage_trace = obs_pre ++ _`
-          (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[TAKE_APPEND1]) >>
-     pop_assum mp_tac >>
-     qpat_assum `ee.storage_trace = es.storage_trace ++ _`
-       (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[TAKE_APPEND1]) >>
-  `?ys. obs_pre = es.storage_trace ++ ys` by metis_tac[TAKE_DROP] >>
-  metis_tac[valid_horizon_append,
-            bodyFullExtCallPackingReadyTheory.extcall_packing_observed_domain]
+  drule_all storage_attr_assign_suffix_no_outcome >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise compile_assign_attr_storage_prefix
-*)

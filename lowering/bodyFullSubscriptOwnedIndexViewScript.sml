@@ -5,7 +5,9 @@ Ancestors
   bodyFullSubscriptCapturedEndpoint loweringPosts exprSimMemDefs exprSimProps
   bodyPtrDefs bodyPtrBopHashFootprint logValueFramePtr
   context exprLoweringProps compileEnv vyperState vyperValue words
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] bodyFullSubscriptSlotSource bodyFullSubscriptCutTyping
+  exprBodyPreTypingProps vyperTypeExprSoundness vyperTypeInvariants
+  vyperTypeEvalCaseProofs[qualified]
 
 Theorem owned_stack_memory_post[local]:
   vv_post H ctx fn ce cx obj es sa sm s0 mid (Value av) (StackValue t op) s /\
@@ -49,58 +51,6 @@ Proof
        vv_operand_def, vv_location_def, mk_ptr_def, read_result_def, return_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `(case vv_location vv of NONE => LocMemory | SOME l => l) = LocMemory` by
-    (Cases_on `vv` >> fs[vv_location_def]) >>
-  `~is_word_type (post_value_type ce obj)` by simp[is_word_type_def] >>
-  drule_all_then assume_tac owned_value_memory_post >>
-  drule_all_then strip_assume_tac owned_value_memory_guarantees >>
-  `evaluate_type (get_tenv cx) (post_value_type ce obj) = SOME (ArrayTV etv bd)` by gvs[] >>
-  `expr_body_pre ce cx env obj es` by
-    (qpat_assum `expr_body_pre _ _ _ (Subscript _ _ _) _`
-       (mp_then Any irule exprSimSubscriptArraySourceTheory.expr_body_pre_array_subscript_base_eval) >>
-     qpat_assum `eval_expr cx obj _ = (INL _,_)` (irule_at Any) >> simp[]) >>
-  `value_has_type (ArrayTV etv bd) av` by
-    (drule_all_then strip_assume_tac exprSimSourceTheory.expr_body_pre_runtime_typed >>
-     gvs[read_result_def, return_def]) >>
-  qabbrev_tac `p = mk_ptr (vv_operand vv) LocMemory` >>
-  `p.ptr_location = LocMemory /\ p.ptr_operand = vv_operand vv` by
-    simp[Abbr `p`, mk_ptr_def] >>
-  `vv_own ce cx (post_value_type ce obj) sa sm mid (Value av)
-     (LocatedValue (post_value_type ce obj) p) s /\
-   ptr_vv_ok cx (post_value_type ce obj) (Value av)
-     (LocatedValue (post_value_type ce obj) p) mid G tn s` by metis_tac[] >>
-  `(!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
-   (!l. p.ptr_operand <> Label l)` by simp[] >>
-  drule_all_then strip_assume_tac bodyFullSubscriptCapturedPlaceTheory.subscript_owned_value_transport >>
-  `!x. vv_operand vv = Var x ==> FLOOKUP G' x = FLOOKUP G x` by
-    (fs[ghost_kept_at_def] >> metis_tac[]) >>
-  `ptr_buf_ok ce obj (vv_operand vv) G' u` by
-    (irule ptr_buf_ok_frame >> qexistsl [`G`,`s`] >> gvs[]) >>
-  `vv_own ce cx (expr_type obj) sa sm fin (Value av) vv u /\
-   ptr_vv_ok cx (expr_type obj) (Value av) vv fin G' tn' u` by metis_tac[] >>
-  `read_result cx (Value av) mid = (INL av,mid)` by simp[read_result_def,return_def] >>
-  drule_all_then assume_tac exprSimSubscriptArraySuffixTheory.vv_post_memory_footprint_bound >>
-  `val_footprint (ArrayTV etv bd) av = type_memory_size (ArrayTV etv bd)` by
-    (Cases_on `av` >> simp[val_footprint_def]) >>
-  `ptr_mem_ok cx (expr_type obj) av (vv_operand vv) G' tn' u` by
-    gvs[ptr_vv_ok_def, read_result_def, return_def] >>
-  `eval_operand (vv_operand vv) s = SOME w /\ eval_operand (vv_operand vv) u = SOME w` by gvs[] >>
-  simp[] >> conj_tac >- metis_tac[ptr_mem_ok_robust] >>
-  rpt strip_tac >> qpat_x_assum `bd = Dynamic cap` SUBST_ALL_TAC >>
-  (* Keep the supplier's disjunctive premise intact for matching. *)
-  Q.SUBGOAL_THEN
-    `(?id path. Value av = PlaceR (MemoryPlace id path) /\ base_from_pop obj) \/
-     (?v. Value av = Value v /\ p.ptr_location = LocMemory /\
-          vv_own ce cx (post_value_type ce obj) sa sm mid (Value av)
-            (LocatedValue (post_value_type ce obj) p) s)` assume_tac >- simp[] >>
-  drule_all_then strip_assume_tac subscript_dynamic_header_at_index >>
-  gvs[read_result_def, return_def] >> metis_tac[]
-QED
-*)
 Theorem subscript_owned_array_index_view:
   expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
   eval_expr cx obj es = (INL (Value av),mid) /\
@@ -140,5 +90,53 @@ Theorem subscript_owned_array_index_view:
                       w2n addr + 32 + cap * type_memory_size etv <= b + sz /\
                       ptr_covers G' tn' x u 32)
 Proof
-  cheat
+  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `(case vv_location vv of NONE => LocMemory | SOME l => l) = LocMemory` by
+    (Cases_on `vv` >> fs[vv_location_def]) >>
+  `~is_word_type (post_value_type ce obj)` by simp[is_word_type_def] >>
+  drule_all_then assume_tac owned_value_memory_post >>
+  drule_all_then strip_assume_tac owned_value_memory_guarantees >>
+  `evaluate_type (get_tenv cx) (post_value_type ce obj) = SOME (ArrayTV etv bd)` by gvs[] >>
+  (* Type the owned value at the base evaluation, without a singleton module pin. *)
+  `value_has_type (ArrayTV etv bd) av` by
+    (drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
+     drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
+     `eval_expr cx obj (es with gas_obs := es.gas_obs) = (INL (Value av),mid)` by simp[] >>
+     drule_all_then strip_assume_tac marked_eval_source_typing >>
+     `env.type_defs = get_tenv cx` by
+       metis_tac[runtime_consistent_def,vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+     gvs[eval_result_typed_def]) >>
+  qabbrev_tac `p = mk_ptr (vv_operand vv) LocMemory` >>
+  `p.ptr_location = LocMemory /\ p.ptr_operand = vv_operand vv` by
+    simp[Abbr `p`, mk_ptr_def] >>
+  `vv_own ce cx (post_value_type ce obj) sa sm mid (Value av)
+     (LocatedValue (post_value_type ce obj) p) s /\
+   ptr_vv_ok cx (post_value_type ce obj) (Value av)
+     (LocatedValue (post_value_type ce obj) p) mid G tn s` by metis_tac[] >>
+  `(!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
+   (!l. p.ptr_operand <> Label l)` by simp[] >>
+  drule_all_then strip_assume_tac bodyFullSubscriptCapturedPlaceTheory.subscript_owned_value_transport >>
+  `!x. vv_operand vv = Var x ==> FLOOKUP G' x = FLOOKUP G x` by
+    (fs[ghost_kept_at_def] >> metis_tac[]) >>
+  `ptr_buf_ok ce obj (vv_operand vv) G' u` by
+    (irule ptr_buf_ok_frame >> qexistsl [`G`,`s`] >> gvs[]) >>
+  `vv_own ce cx (expr_type obj) sa sm fin (Value av) vv u /\
+   ptr_vv_ok cx (expr_type obj) (Value av) vv fin G' tn' u` by metis_tac[] >>
+  `read_result cx (Value av) mid = (INL av,mid)` by simp[read_result_def,return_def] >>
+  drule_all_then assume_tac exprSimSubscriptArraySuffixTheory.vv_post_memory_footprint_bound >>
+  `val_footprint (ArrayTV etv bd) av = type_memory_size (ArrayTV etv bd)` by
+    (Cases_on `av` >> simp[val_footprint_def]) >>
+  `ptr_mem_ok cx (expr_type obj) av (vv_operand vv) G' tn' u` by
+    gvs[ptr_vv_ok_def, read_result_def, return_def] >>
+  `eval_operand (vv_operand vv) s = SOME w /\ eval_operand (vv_operand vv) u = SOME w` by gvs[] >>
+  simp[] >> conj_tac >- metis_tac[ptr_mem_ok_robust] >>
+  rpt strip_tac >> qpat_x_assum `bd = Dynamic cap` SUBST_ALL_TAC >>
+  (* Keep the supplier's disjunctive premise intact for matching. *)
+  Q.SUBGOAL_THEN
+    `(?id path. Value av = PlaceR (MemoryPlace id path) /\ base_from_pop obj) \/
+     (?v. Value av = Value v /\ p.ptr_location = LocMemory /\
+          vv_own ce cx (post_value_type ce obj) sa sm mid (Value av)
+            (LocatedValue (post_value_type ce obj) p) s)` assume_tac >- simp[] >>
+  drule_all_then strip_assume_tac subscript_dynamic_header_at_index >>
+  gvs[read_result_def, return_def] >> metis_tac[]
 QED

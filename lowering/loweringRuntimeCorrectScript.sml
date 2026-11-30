@@ -60,6 +60,7 @@ Ancestors
   registrationRejectMetadata rejectPrefixSourceShape entryRejectAllocationIds
   defaultDispatchFacts groupedCanonicalCallRoute groupedDefaultCallRoute
   groupedFallbackCallRoute groupedLegacyCallRoute runtimeBodyComposeCreateSize
+  runtimeBoundLockDomain
 Libs
   runtimeBodyEndpointPrepareLib[qualified]
 
@@ -494,7 +495,7 @@ fun runtime_selected_body_frag_tac nr defaults readings endpoint =
         mp_tac runtime_selected_body_frag_full
     end) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  >- (rpt conj_tac >> asm_rewrite_tac[] >>
       fs[Abbr `cx`, Abbr `compiled_body`]);
 
 val runtime_plain_entry_bound_tac =
@@ -827,8 +828,30 @@ Proof
   runtimeBodyEndpointPrepareLib.prepare_finish_tac ()
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem runtime_body_endpoint_correct:
+  !tops rpolicy unit am tx ret vs mut nr args dflts fbody es0.
+    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    supported_program tops /\
+    source_typing_ok tops am tx /\
+    source_deployment_rel tops am tx /\
+    initial_venom_state_rel tops am tx vs /\
+    outcomes_accounts_typed (SOME vs.vs_outcomes) /\
+    (ctx_has_dalloca unit.cu_context ==>
+      !fn inst s. raw_reachable vs unit.cu_context fn inst s ==>
+        dalloca_fmp_headroom inst s) /\
+    lookup_function NONE tx.function_name External tops =
+      SOME (mut,nr,args,dflts,ret,fbody) /\
+    runtime_body_endpoint tops rpolicy unit am tx vs es0 mut nr args dflts ret
+      (subst_consts_stmts (module_consts_env tops []) fbody) ==>
+    ?shadow_unit marks.
+      runtime_gas_shadow_unit tops rpolicy = SOME shadow_unit /\
+      source_unit_execution_correct_with shadow_unit.cu_context marks
+        tops ret am tx unit vs /\
+      ((?tail. call_storage_ok am tx vs.vs_outcomes
+          (gas_explicit marks vs.vs_gas_readings ++ tail)) ==>
+       !tail. FST (call_external (SOME vs.vs_outcomes)
+          (gas_explicit marks vs.vs_gas_readings ++ tail) am tx) <>
+        INR (Error (RuntimeError "msg.gas: no gas reading")))
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all runtime_body_endpoint_prepare >>
@@ -867,8 +890,7 @@ Proof
            `s0` |-> `s0`, `G0` |-> `G0`, `tn0` |-> `tn0`,
            `explicit` |-> `explicit`]
            (SPEC_ALL external_entry_abort_from_registration)) >>
-         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-           fs[Abbr `entry`]) >>
+         impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> fs[Abbr `entry`]) >>
          disch_then (qx_choosel_then [`a`,`s`,`G`,`tn`]
            (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
          `create_size_exit_ok unit.cu_context (INR exc : unit + exception)
@@ -887,16 +909,15 @@ Proof
         `marks0` |-> `marks0`, `a` |-> `a`, `bb` |-> `bb`]
         (SPEC_ALL runtime_lock_abort_result_with)) >>
       impl_tac
-      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      >- (rpt conj_tac >> asm_rewrite_tac[] >>
           fs[Abbr `cx`, Abbr `explicit`, Abbr `prefix`, Abbr `entry`] >>
           Cases_on `mut` >> gvs[]) >>
       metis_tac[]) >>
   rename1 `_ = (INL answer,es_lock)` >> Cases_on `answer` >>
   reverse (Cases_on `storage_trace_domain cx (initial_state am []) es_lock.storage_trace`)
   >- (`!tail. ~call_storage_ok am tx vs.vs_outcomes (prefix ++ tail)` by
-        (mp_tac (Q.INST [`os` |-> `vs.vs_outcomes`] (SPEC_ALL runtime_bound_lock_outside_domain)) >>
-         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-           fs[Abbr `cx`, Abbr `prefix`] >> Cases_on `nr` >> Cases_on `mut` >> gvs[]) >>
+        (mp_tac (Q.INST [`os` |-> `vs.vs_outcomes`] runtime_bound_lock_outside_domain) >>
+         impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> simp[Abbr `cx`]) >>
          disch_then ACCEPT_TAC) >>
       qexistsl_tac [`shadow_unit`,`marks0`] >>
       simp[Abbr `prefix`] >>
@@ -926,7 +947,13 @@ Proof
     rpt strip_tac >> asm_simp_tac std_ss [] >>
     qpat_assum `!fn inst s. frag_reachable _ _ s_b fn inst s ==> _`
       (fn nowrap => first_assum (ACCEPT_TAC o MATCH_MP nowrap))) >>
-  qpat_assum `cx_tops _ = tops` (fn th => REWRITE_TAC [th]) >>
+  (* The external entry pins the module table used by the linked body;
+     the runtime composer still takes a singleton outcome. *)
+  `cenv.ce_modules = [(NONE,tops)]` by
+    (drule bodyInvIntCallPinsPropsTheory.intcall_args_body_inv_pins >>
+     simp[bodySimTheory.cenv_module_pins_def]) >>
+  qpat_assum `cenv.ce_modules = _` (fn th => REWRITE_TAC [th]) >>
+  PURE_REWRITE_TAC [GSYM gas_outcome_full_singleton_def] >>
   strip_tac >>
   qpat_x_assum `gas_outcome_full _ _ _ _ _ _ _ _`
     (assume_tac o ONCE_REWRITE_RULE [GSYM gas_outcome_full_record_create_size]) >>
@@ -980,7 +1007,7 @@ Proof
               mp_tac (PURE_REWRITE_RULE
                 [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)] th))) >>
           impl_tac
-          >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+          >- (rpt conj_tac >> asm_rewrite_tac[]
               >- (strip_tac >> fs[]) >>
               qpat_assum `!gas. eval_stmts _ compiled_body _ = eval_stmts _ fbody _`
                 (qspec_then `gx ++ tail` (fn eq => PURE_REWRITE_TAC [GSYM eq])) >>
@@ -1024,9 +1051,11 @@ Proof
           simp[exit_result_def, createSizeExitTheory.create_size_exit_ok_non_exhalt] >>
           qx_genl_tac [`H1`, `G1`, `tn1`] >> strip_tac >>
           `nr /\ mut <> View ==> ~t.vs_call_ctx.cc_static` by
-            fs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def,
-               loweringStateRelDefsTheory.call_ctx_rel_def,
-               Abbr `cx`, initial_evaluation_context_def] >>
+            (qpat_assum `stmt_state_rel _ _ _ _ _ _ t`
+               (mp_tac o MATCH_MP stateRelProjTheory.state_rel_call_ctx_rel o
+                MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
+             simp[loweringStateRelDefsTheory.call_ctx_rel_def,
+                  Abbr `cx`, initial_evaluation_context_def]) >>
           (* The halt state of this fixed instruction suffix precedes H and ghosts. *)
           mp_tac (Q.INST [`nr` |-> `nr`, `iv` |-> `mut = View`,
                `nkey` |-> `global_nonreentrant_slot`, `st` |-> `sb`,
@@ -1070,7 +1099,10 @@ Proof
             `mut = View`,`tops`,`tx`,`am.sources`,`am.exports`,`am.layouts`] mp_tac
               external_halt_success_unlock >>
           impl_tac
-          >- (conj_tac >- fs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_gas_obs] >>
+          >- (conj_tac >-
+                (simp[loweringStateRelDefsTheory.state_rel_gas_obs] >>
+                 qpat_assum `stmt_state_rel H1 _ func cenv' cx ee t`
+                   (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel)) >>
               `cx.sources = am.sources /\ cx.layouts = am.layouts /\ cx.txn = tx` by
                 simp[Abbr `cx`,initial_evaluation_context_def] >>
               asm_simp_tac bool_ss [] >>
@@ -1186,34 +1218,6 @@ Proof
   qpat_x_assum `!tail. call_external_trace _ _ _ _ = _`
     (qspec_then `unread` (strip_assume_tac o MATCH_MP call_external_trace_result)) >>
   simp[]
-QED
-*)
-Theorem runtime_body_endpoint_correct:
-  !tops rpolicy unit am tx ret vs mut nr args dflts fbody es0.
-    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-    supported_program tops /\
-    source_typing_ok tops am tx /\
-    source_deployment_rel tops am tx /\
-    initial_venom_state_rel tops am tx vs /\
-    outcomes_accounts_typed (SOME vs.vs_outcomes) /\
-    (ctx_has_dalloca unit.cu_context ==>
-      !fn inst s. raw_reachable vs unit.cu_context fn inst s ==>
-        dalloca_fmp_headroom inst s) /\
-    lookup_function NONE tx.function_name External tops =
-      SOME (mut,nr,args,dflts,ret,fbody) /\
-    runtime_body_endpoint tops rpolicy unit am tx vs es0 mut nr args dflts ret
-      (subst_consts_stmts (module_consts_env tops []) fbody) ==>
-    ?shadow_unit marks.
-      runtime_gas_shadow_unit tops rpolicy = SOME shadow_unit /\
-      source_unit_execution_correct_with shadow_unit.cu_context marks
-        tops ret am tx unit vs /\
-      ((?tail. call_storage_ok am tx vs.vs_outcomes
-          (gas_explicit marks vs.vs_gas_readings ++ tail)) ==>
-       !tail. FST (call_external (SOME vs.vs_outcomes)
-          (gas_explicit marks vs.vs_gas_readings ++ tail) am tx) <>
-        INR (Error (RuntimeError "msg.gas: no gas reading")))
-Proof
-  cheat
 QED
 
 Theorem runtime_body_grouped_default_readings:

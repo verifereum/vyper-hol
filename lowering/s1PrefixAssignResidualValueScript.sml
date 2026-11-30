@@ -8,56 +8,9 @@ Ancestors
   gasOutcomeFull gasShadow gasShadowState compileEnv targetPlaceSim
   vyperInterpreter vyperState vyperStorageFootprint vyperStorageTrace
   tuplePlaceStep list pair sum s1PrefixDefs bodyMemoryDefs exprSimHyps
+  bodySim bodyInvCodeProps bodySingletonStmtGuards stmtExprAllocationPreProps
+  supportedStmtTraverse s1PrefixAssignIndexPre alist
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  pop_assum (mk_asm "target") >>
-  drule_all_then assume_tac body_assign_value_rhs_pre >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx (expr_type e) e es` by
-    metis_tac[body_expr_full_ok_simulations] >>
-  `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx (expr_type e) e es` by
-    (qpat_assum `body_expr_prefix_ok cx e`
-       (mp_tac o CONJUNCT1 o REWRITE_RULE [Once body_expr_prefix_ok_def]) >>
-     disch_then (qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,
-       `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
-  pure_rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all body_assign_value_paired_code >>
-  disch_then (qx_choosel_then [`vv0`,`sr`,`vv`,`ss`,`r`,`st`,`op`,`su`,`tr`,`ts`,`tt`,`tu`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
-  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
-    fs[ret_pc_ok_def] >>
-  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    (drule expr_body_pre_vv_gas_admissible >> simp[]) >>
-  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-     cx st0 (eval_expr cx e) (es,s0,G0,tn0)` by
-    (qpat_x_assum `expr_vv_sim_prefix _ _ _ _ _ _`
-       (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
-        REWRITE_RULE [expr_vv_sim_prefix_def,expr_vv_sim_full_pre_def]) >>
-     disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-    (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
-     REWRITE_RULE [expr_vv_sim_full_def]) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
-  once_rewrite_tac[evaluate_def] >>
-  qpat_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _`
-    (mp_then Any irule body_assign_raw_read_bind_prefix) >>
-  reverse conj_tac
-  >- (conj_tac
-      >- (qexistsl_tac [`cenv`,`sa`,`sr`,`vv0`] >>
-          BETA_TAC >> rpt gen_tac >> disch_then (qx_choose_then `pv` strip_assume_tac) >>
-          qexists_tac `pv` >> simp[]) >>
-      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
-  qx_genl_tac [`marks`,`tv`,`v`,`mid`,`G`,`tn`,`s`] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  suspend "rhs_replay"
-QED
-*)
 Theorem body_assign_residual_value_from_target:
   !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
   (!s'' pv t' s'3' v t''.
@@ -134,10 +87,76 @@ Theorem body_assign_residual_value_from_target:
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
     (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  pop_assum (mk_asm "target") >>
+  drule_then strip_assume_tac body_inv_main_code >>
+  `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)] /\
+   contract_inv [(NONE,tops)] [] ctx cenv cx /\
+   module_body_inv [(NONE,tops)] NONE tops cenv cx` by
+    fs[body_inv_split_def,cenv_module_pins_def] >>
+  `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assign (BaseTarget t) e)` by
+    drule_all_then (ACCEPT_TAC o CONJUNCT1) singleton_stmt_expr_guards >>
+  `!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+      (Assign (BaseTarget t) e) ==> EXISTS (occurs_abi_decode_target target o SND) [(NONE,tops)]` by simp[] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (irule body_assign_value_rhs_pre >> simp[] >>
+     conj_tac >- (qexistsl_tac [`ctx`,`[]`] >> simp[]) >>
+     qexistsl_tac [`bindings`,`env'`,`ret_ty`,`t`,`tops`] >> simp[]) >>
+  `expr_body_pre cenv cx env e es` by
+    (irule body_inv_stmt_expr_pre_singleton >>
+     simp[] >> conj_tac
+     >- (qexists_tac `Assign (BaseTarget t) e` >> simp[supported_stmt_expr_exists_def]) >>
+     qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx (expr_type e) e es` by
+    (irule (cj 2 body_expr_full_ok_simulations) >> simp[] >>
+     qexistsl_tac [`env`,`tops`] >> simp[]) >>
+  `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx (expr_type e) e es` by
+    (qpat_assum `body_expr_prefix_ok cx e`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE [Once body_expr_prefix_ok_def]) >>
+     disch_then (qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,
+       `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
+  pure_rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all body_assign_value_paired_code >>
+  disch_then (qx_choosel_then [`vv0`,`sr`,`vv`,`ss`,`r`,`st`,`op`,`su`,`tr`,`ts`,`tt`,`tu`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
+  `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
+    fs[ret_pc_ok_def] >>
+  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
+    (drule expr_body_pre_vv_gas_admissible >> simp[]) >>
+  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     cx st0 (eval_expr cx e) (es,s0,G0,tn0)` by
+    (qpat_x_assum `expr_vv_sim_prefix _ _ _ _ _ _`
+       (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
+        REWRITE_RULE [expr_vv_sim_prefix_def,expr_vv_sim_full_pre_def]) >>
+     disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
+    (qspecl_then [`st0`,`sa`,`sr`,`shadow_sa`,`tr`,`vv0`,`s0`,`G0`,`tn0`] mp_tac o
+     REWRITE_RULE [expr_vv_sim_full_def]) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (fn th =>
+    qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn pin =>
+      assume_tac (REWRITE_RULE [pin,GSYM gas_outcome_full_singleton_def] th))) >>
+  once_rewrite_tac[evaluate_def] >>
+  qpat_assum `cx_tops cx = tops` (fn source_tops =>
+    qpat_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _`
+      (mp_then Any irule body_assign_raw_read_bind_prefix o ONCE_REWRITE_RULE [GSYM source_tops])) >>
+  reverse conj_tac
+  >- (conj_tac
+      >- (qexistsl_tac [`cenv`,`sa`,`sr`,`vv0`] >>
+          BETA_TAC >> rpt gen_tac >> disch_then (qx_choose_then `pv` strip_assume_tac) >>
+          qexists_tac `pv` >> simp[]) >>
+      simp[] >> rpt gen_tac >> Cases_on `res` >> simp[expr_exit_def]) >>
+  qx_genl_tac [`marks`,`tv`,`v`,`mid`,`G`,`tn`,`s`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  suspend "rhs_replay"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_residual_value_from_target[rhs_replay]:
   qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
@@ -161,15 +180,22 @@ Resume body_assign_residual_value_from_target[rhs_replay]:
     (irule body_const_cells_agree_expr_read >>
      qexistsl_tac [`e`,`INL v`,`es with gas_obs := gas_explicit marks s0.vs_gas_readings`] >>
      simp[Once bind_def]) >>
-  `target_indices_pre cenv cx env t` by (drule_all body_assign_target_indices_pre >> simp[]) >>
+  `alloc_limits_target cenv t /\
+   (!x st. MEM x (target_indices t) /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env st ==>
+     expr_body_pre_mods [(NONE,tops)] cenv cx env x st)` by
+    (irule (Q.INST [`mods` |-> `[(NONE,tops)]`] body_assign_target_indices_pre) >>
+     simp[] >> conj_tac >- (qexistsl_tac [`bindings`,`e`] >> simp[]) >>
+     conj_tac >- (qexistsl_tac [`ctx`,`[]`] >> simp[]) >>
+     qexists_tac `es` >> simp[]) >>
+  `target_indices_pre cenv cx env t` by
+    (irule body_inv_target_indices_pre_from_alloc >> simp[] >>
+     qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   `gas_admissible (eval_target_place cx t) target_place_res_ok mid` by
     (irule body_assign_saved_target_admissible >>
      qexistsl_tac [`e`,`es`,`lctx`,`gas_explicit marks s0.vs_gas_readings`,`tv`,`v`] >> simp[]) >>
   suspend "rhs_landing"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_residual_value_from_target[rhs_landing]:
   RULE_ASSUM_TAC BETA_RULE >>
   qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
@@ -229,9 +255,7 @@ Resume body_assign_residual_value_from_target[rhs_landing]:
   >- suspend "snapshot"
   >> suspend "saved"
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_residual_value_from_target[snapshot]:
   `cenv.ce_is_ctor /\ vv_location vv0 = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
@@ -251,37 +275,40 @@ Resume body_assign_residual_value_from_target[snapshot]:
      (from `compile_snapshot_vv _ _ _ sr = (vv,ss)` o
       from `ghost_kept_at lo cenv es sa G0 tn0 s0 G tn` o
       from `vv_store_bound _ _ _ mid tv vv0 s` o
-      from `body_inv tops ctx cenv cx` o
+      from `contract_inv [(NONE,tops)] [] ctx cenv cx` o
       from `fn_has_code sr ss func` o
-      from `expr_body_pre cenv cx env e es` o
+      from `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` o
       from `read_result cx tv mid = (INL v,mid)` o
       from `!tail. eval_expr cx e _ = (INL tv,mid with gas_obs := tail)` o
       from `!H. valid_horizon cx st0 H mid.storage_trace ==>
            _ /\ vv_post H ctx func cenv cx e es sa sr s0 mid tv vv0 s /\ _`)
      mp_tac body_assign_snapshot_target_entry
    end) >>
-  disch_then (qspecl_then [`shadow_ctx`,`PG`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`tops`,`shadow_ctx`,`PG`] mp_tac) >>
+  (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tnu`,`uv`] (map_every assume_tac o CONJUNCTS)) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx mid u /\ storage_well_formed_on cx mid (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
+       (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         cx st0 (bind (eval_target_place cx t) (\p. write_place cx p v)) (mid,u,Gu,tnu)` by
     (qpat_assum `!u Gu tnu. local_ptrs_reserved _ _ /\ _ ==> _` irule >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
-       (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `gas_prefix_full _ _ _ _ (mid,u,Gu,tnu)`
     (mp_then Any irule gas_prefix_full_zero_prefix_guarded) >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac
   >- (gen_tac >> strip_tac >>
       qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] _ /\ _`
-        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
-  irule storage_trace_frame_bind_all >>
-  simp[cj 8 evaluate_storage_trace_frame, storage_trace_frame_write_place]
+        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1))))
+  >~ [`storage_trace_frame _`]
+  >- (irule storage_trace_frame_bind_all >>
+      simp[cj 8 evaluate_storage_trace_frame, storage_trace_frame_write_place]) >>
+  first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_residual_value_from_target[saved]:
   qpat_x_assum `ss = sr` SUBST_ALL_TAC >> qpat_x_assum `ts = tr` SUBST_ALL_TAC >>
   `sa.cs_next_var <= sr.cs_next_var` by fs[ci_mono_def] >>
@@ -289,17 +316,17 @@ Resume body_assign_residual_value_from_target[saved]:
   `!x. not_fresh_at sa x ==> not_fresh_at sr x` by metis_tac[not_fresh_at_mono] >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sr x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sr x)` by metis_tac[] >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx mid s /\ storage_well_formed_on cx mid (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx mid G tn s` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+         _ /\ vv_post H ctx func cenv cx e es sa sr s0 mid tv vv0 s /\ _`
+       (qspec_then `H` (drule_then strip_assume_tac)) >>
+     qpat_x_assum `vv_post H ctx func cenv cx e es sa sr s0 mid tv vv0 s`
+       (strip_assume_tac o REWRITE_RULE [vv_post_def]) >> simp[]) >>
   qpat_assum `!u Gu tnu. local_ptrs_reserved _ _ /\ _ ==> _` irule >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-      _ /\ vv_post H ctx func cenv cx e es sa sr s0 mid tv vv0 s /\ _`
-    (qspec_then `H` (drule_then strip_assume_tac)) >>
-  qpat_x_assum `vv_post H ctx func cenv cx e es sa sr s0 mid tv vv0 s`
-    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >> simp[]
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_assign_residual_value_from_target
-*)

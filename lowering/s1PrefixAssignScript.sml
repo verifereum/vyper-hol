@@ -68,8 +68,45 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
+Theorem body_assign_local_widened_prefix:
+  !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  (!s'' pv t' s'3' v t''.
+       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
+       body_base_target_full_ok cx (NameTarget id)) /\
+  (!s'' pv t' s'3' v t''.
+       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
+       body_base_target_prefix_ok cx (NameTarget id)) /\
+  body_expr_full_ok cx e /\
+  body_expr_prefix_ok cx e /\
+  body_inv tops ctx cenv cx /\
+  shadow_body_inv tops ctx shadow_ctx /\
+  supported_stmt tops bindings (Assign (BaseTarget (NameTarget id)) e) /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (Assign (BaseTarget (NameTarget id)) e) ==>
+       occurs_abi_decode_target target tops) /\
+  body_const_cells_agree [(NONE,tops)] cx env es /\
+  expr_sim_inv cenv cx env es /\
+  ce_locals_declared cenv env /\
+  locals_alloc_ok cenv env /\
+  type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
+  stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
+  call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
+  frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+  FLOOKUP env.var_types id = SOME ty /\
+  ~is_word_type ty /\
+  0 < type_memory_bytes cenv ty /\
+  (expr_type e = ty \/ lowered_value_type cenv e = ty \/ is_bytestring_type ty \/
+     has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+  ~(lowered_value_type cenv e = expr_type e \/
+     is_bytestring_type (expr_type e) /\
+     is_bytestring_type (lowered_value_type cenv e) /\
+     arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
+  stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
+      (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac assign_base_local_rhs_pre >>
@@ -78,7 +115,8 @@ Proof
   Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
   >- (qpat_assum `has_length_word _ /\ is_empty_value_expr _`
         (CONJUNCTS_THEN ASSUME_TAC) >>
-      `env.type_defs = get_tenv cx` by metis_tac[abi_decode_inv_type_env] >>
+      `env.type_defs = get_tenv cx` by
+        metis_tac[expr_sim_inv_split_def, abi_decode_inv_type_env] >>
       `!gs. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =
           (INL (default_value entry.type), es with gas_obs := gs)` by
         (gen_tac >> metis_tac[memory_rhs_empty_read_destination]) >>
@@ -148,61 +186,76 @@ Proof
     (qspecl_then [`tail`,`rhs`,`mid`,`obs_pre`,`rq`,`outcome`,`sfx`,`H`] mp_tac) >>
   fs[Abbr `gs`]
 QED
-*)
-Theorem body_assign_local_widened_prefix:
-  !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+
+Theorem body_assign_toplevel_word_prefix:
+  !cx nsid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
   (!s'' pv t' s'3' v t''.
        eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok cx (NameTarget id)) /\
+       body_base_target_full_ok cx (TopLevelNameTarget nsid)) /\
   (!s'' pv t' s'3' v t''.
        eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_prefix_ok cx (NameTarget id)) /\
+       body_base_target_prefix_ok cx (TopLevelNameTarget nsid)) /\
   body_expr_full_ok cx e /\
   body_expr_prefix_ok cx e /\
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
-  supported_stmt tops bindings (Assign (BaseTarget (NameTarget id)) e) /\
+  supported_stmt tops bindings (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Assign (BaseTarget (NameTarget id)) e) ==>
+       (Assign (BaseTarget (TopLevelNameTarget nsid)) e) ==>
        occurs_abi_decode_target target tops) /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_sim_inv cenv cx env es /\
   ce_locals_declared cenv env /\
   locals_alloc_ok cenv env /\
-  type_stmt env ret_ty (Assign (BaseTarget (NameTarget id)) e) = SOME env' /\
-  stmt_exprs_ok cenv (Assign (BaseTarget (NameTarget id)) e) /\
-  call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (NameTarget id)) e)) /\
+  type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
+  stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
+  call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
   frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-  FLOOKUP env.var_types id = SOME ty /\
-  ~is_word_type ty /\
-  0 < type_memory_bytes cenv ty /\
-  (expr_type e = ty \/ lowered_value_type cenv e = ty \/ is_bytestring_type ty \/
-     has_length_word (expr_type e) /\ is_empty_value_expr e) /\
-  ~(lowered_value_type cenv e = expr_type e \/
-     is_bytestring_type (expr_type e) /\
-     is_bytestring_type (lowered_value_type cenv e) /\
-     arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
+  supported_scalar_target tops nsid /\
+  (?dty. type_place_target env (TopLevelNameTarget nsid) = SOME (Type dty) /\
+           is_word_type dty) ==>
   stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
-      (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
+      (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
+      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac body_assign_toplevel_word_full_setup >> gvs[] >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  PairCases_on `nsid` >> rename1 `supported_scalar_target tops (src,id)` >>
+  `src = NONE` by
+    metis_tac[bodyTypedTargetScopeTheory.body_inv_toplevel_target_main,
+              optionTheory.IS_SOME_EXISTS] >>
+  gvs[] >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  `~supported_expr_exists (const_name_root cx) e` by
+    (drule_all bodySimTheory.body_inv_stmt_const_name_free >>
+     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedStmtTraverseTheory.supported_assignment_exists_def]) >>
+  drule_all_then assume_tac expr_sim_inv_no_unallocated_bare_globals >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[expr_sim_inv_split_def] >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+    body_assign_toplevel_word_full_setup_mods) >>
+  simp[compileUnitTheory.main_module_def, alistTheory.ALOOKUP_def] >>
+  strip_tac >>
+  `expr_body_pre cenv cx env e es` by
+    (drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     simp[expr_body_pre_split_def] >>
+     rpt conj_tac
+     >- metis_tac[bodySingletonCallSupportTheory.body_inv_typed_calls_main,
+                  expr_body_pre_mods_well_typed]
+     >- (qpat_assum `!target. supported_stmt_expr_exists _ _ ==> _` mp_tac >>
+         simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+              supportedStmtTraverseTheory.supported_assignment_exists_def]) >>
+     simp[vyperContextTheory.type_env_all_modules_def,
+          vyperContextTheory.type_env_def, finite_mapTheory.FUNION_FEMPTY_2]) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_prefix_ok cx e` mp_tac >>
      simp[Once body_expr_prefix_ok_def] >> metis_tac[]) >>
   pure_rewrite_tac[stmt_frag_prefix_def, stmt_frag_full_pre_def] >>
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >> simp[evaluate_storage_trace_frame]) >>
   `?H. valid_horizon cx st0 H es.storage_trace` by metis_tac[storage_trace_domain_def] >>
@@ -240,103 +293,7 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[]
 QED
-*)
-Theorem body_assign_toplevel_word_prefix:
-  !cx nsid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-  (!s'' pv t' s'3' v t''.
-       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_full_ok cx (TopLevelNameTarget nsid)) /\
-  (!s'' pv t' s'3' v t''.
-       eval_expr cx e s'' = (INL pv,t') /\ read_result cx pv s'3' = (INL v,t'') ==>
-       body_base_target_prefix_ok cx (TopLevelNameTarget nsid)) /\
-  body_expr_full_ok cx e /\
-  body_expr_prefix_ok cx e /\
-  body_inv tops ctx cenv cx /\
-  shadow_body_inv tops ctx shadow_ctx /\
-  supported_stmt tops bindings (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
-  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (Assign (BaseTarget (TopLevelNameTarget nsid)) e) ==>
-       occurs_abi_decode_target target tops) /\
-  body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_sim_inv cenv cx env es /\
-  ce_locals_declared cenv env /\
-  locals_alloc_ok cenv env /\
-  type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) = SOME env' /\
-  stmt_exprs_ok cenv (Assign (BaseTarget (TopLevelNameTarget nsid)) e) /\
-  call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) /\
-  frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-  supported_scalar_target tops nsid /\
-  (?dty. type_place_target env (TopLevelNameTarget nsid) = SOME (Type dty) /\
-           is_word_type dty) ==>
-  stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
-      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
-Proof
-  cheat
-QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >> PairCases_on `nsid` >>
-  rename1 `supported_storage_field_write tops (src,id) fld` >>
-  `well_typed_expr env e /\ expr_type e = fty` by
-    (gvs[vyperTypeSystemTheory.type_stmt_def, vyperTypeSystemTheory.atarget_accepts_def] >>
-     metis_tac[type_widens_to_word]) >>
-  `expr_body_pre cenv cx env e es` by
-    drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre >>
-  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    metis_tac[body_assign_expr_vv_full] >>
-  `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e) e es` by
-    (qpat_x_assum `body_expr_prefix_ok cx e` mp_tac >>
-     simp[Once body_expr_prefix_ok_def] >> metis_tac[]) >>
-  `src = NONE` by
-    metis_tac[bodyTypedTargetScopeTheory.body_inv_toplevel_target_main,
-              vyperTypeEnvTheory.type_place_target_AttributeTarget,
-              optionTheory.IS_SOME_EXISTS] >>
-  `src = NONE /\ find_var_decl_by_name id tops <> NONE /\
-   ?vis mut sid slot. MEM (VariableDecl vis mut id (StructT sid) slot) tops` by
-    (drule_all bodyStorageMetadataTheory.supported_storage_field_write_decl >> simp[]) >>
-  gvs[] >>
-  drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
-  drule_then assume_tac bodySimTheory.body_inv_contract >>
-  `ALOOKUP [((NONE:num option),tops)] NONE = SOME tops` by simp[alistTheory.ALOOKUP_def] >>
-  `cenv.ce_hashmap_info (NONE,id) = NONE /\
-   cenv.ce_module_var_type (NONE,id) = SOME (StructT sid)` by
-    drule_all_then (fn th => simp[th]) linkedStorageMetadataPropsTheory.contract_inv_variable_metadata >>
-  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
-    (drule_all_then ACCEPT_TAC exprBodyPrePropsTheory.body_inv_expr_body_pre_mods) >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
-    (drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_body_pre_mods_inv) >>
-  `env_consistent env cx es` by
-    (drule_then ACCEPT_TAC exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
-  gvs[vyperTypeEnvTheory.type_place_target_AttributeTarget,
-      vyperTypeEnvTheory.type_place_target_TopLevelNameTarget]
-  >- (`?ts. get_module_code cx NONE = SOME ts /\
-              find_var_decl_by_name id ts = NONE` by
-        (fs[vyperTypeInvariantsTheory.env_consistent_def, vyperTypeInvariantsTheory.env_context_consistent_def] >>
-         first_x_assum drule >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
-      metis_tac[optionTheory.SOME_11]) >>
-  drule_all vyperTypeEnvTheory.env_consistent_toplevel_storage_static >> strip_tac >>
-  `ts = tops` by metis_tac[optionTheory.SOME_11] >>
-  qpat_x_assum `ts = tops` SUBST_ALL_TAC >>
-  `ALOOKUP [((NONE:num option),tops)] NONE = SOME tops` by simp[alistTheory.ALOOKUP_def] >>
-  drule_all_then strip_assume_tac linkedStorageMetadataPropsTheory.body_inv_storage_var_types_mods >> gvs[] >>
-  drule exprBodyPrePropsTheory.expr_body_pre_env_type_defs >> strip_tac >>
-  `?fsz. ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-            fld = SOME (expr_type e,fsz)` by
-    metis_tac[stmtSimAssignAttrTheory.attribute_type_struct_field] >>
-  qpat_x_assum `IS_SOME (lookup_var_slot_from_layout _ _ _ _)`
-    (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
-  irule s1PrefixAssignAttrStorageTheory.compile_assign_attr_storage_prefix >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem body_assign_attr_storage_prefix:
   !cx nsid fld fty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
   (!s'' pv t' s'3' v t''.
@@ -372,44 +329,73 @@ Theorem body_assign_attr_storage_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)))
       (eval_stmt cx (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget nsid) fld)) e)) es
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all bodyFullAssignTheory.body_assign_attr_local_rhs_pre >> strip_tac >>
-  drule exprBodyPrePropsTheory.expr_body_pre_env_type_defs >> strip_tac >>
-  `?fsz. ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-            fld = SOME (fty,fsz)` by
-    metis_tac[stmtSimAssignAttrTheory.attribute_type_struct_field] >>
-  `?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)` by
-    metis_tac[targetPlaceSimTheory.expr_sim_inv_local] >>
-  `cenv.ce_var_type id = SOME (StructT sid)` by
-    metis_tac[expr_sim_inv_local_ce_var_type] >>
+  rpt gen_tac >> strip_tac >> PairCases_on `nsid` >>
+  rename1 `supported_storage_field_write tops (src,id) fld` >>
+  `well_typed_expr env e /\ expr_type e = fty` by
+    (gvs[vyperTypeSystemTheory.type_stmt_def, vyperTypeSystemTheory.atarget_accepts_def] >>
+     metis_tac[type_widens_to_word]) >>
+  `expr_body_pre cenv cx env e es` by
+    (mp_tac (Q.INST [`tops` |-> `tops`, `ctx` |-> `ctx`,
+          `s` |-> `Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src,id)) fld)) e`]
+          stmtExprAllocationPrePropsTheory.body_inv_stmt_expr_pre_singleton) >>
+     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+          supportedStmtTraverseTheory.supported_assignment_exists_def,
+          supportedExprTraverseTheory.supported_expr_exists_def] >>
+     disch_then irule >> rpt strip_tac >>
+     drule_then strip_assume_tac (iffLR bodySimTheory.body_inv_split_def) >>
+     `cenv.ce_module = NONE` by fs[bodySimTheory.cenv_module_pins_def] >>
+     irule body_assign_empty_target_rhs_pre >>
+     simp[] >> conj_tac >- metis_tac[] >>
+     map_every qexists_tac [`bindings`, `env'`, `ret_ty`,
+                           `AttributeTarget (TopLevelNameTarget (src,id)) fld`, `tops`] >>
+     fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+        supportedStmtTraverseTheory.supported_assignment_exists_def,
+        supportedExprTraverseTheory.supported_expr_exists_def]) >>
+  `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (drule_all_then (irule o cj 2) body_expr_full_ok_simulations) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (qpat_x_assum `body_expr_prefix_ok cx e` mp_tac >>
      simp[Once body_expr_prefix_ok_def] >> metis_tac[]) >>
-  rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
-  rpt gen_tac >> strip_tac >>
-  `is_word_type (expr_type e)` by simp[] >>
-  drule_all stmtSimAssignAttrTheory.assign_attr_local_code_parts >> strip_tac >>
-  rename1 `emit_void MSTORE _ su = ((),sb)` >>
-  `cs_extends sa sm /\ cs_extends sm sn /\ cs_extends sn su /\ cs_extends su sb` by
-    metis_tac[compile_expr_ci_mono,ci_mono_emit_op,ci_mono_unwrap_value,
-              ci_mono_emit_void,ci_mono_def,SND] >>
-  `fn_has_code sa sm func` by metis_tac[fn_has_code_split,cs_extends_trans] >>
-  `?shadow_sm. compile_expr (gas_shadow_env T cenv) (expr_type e)
-      (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
-    gas_shadow_state sm shadow_sm` by suspend "shadow_expr" >>
-  `fn_has_code shadow_sa shadow_sm shadow_func` by suspend "shadow_code" >>
-  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cx st0 (eval_expr cx e) (es,s0,G0,tn0)` by suspend "rhs" >>
-  suspend "trace"
+  `src = NONE` by
+    metis_tac[bodyTypedTargetScopeTheory.body_inv_toplevel_target_main,
+              vyperTypeEnvTheory.type_place_target_AttributeTarget,
+              optionTheory.IS_SOME_EXISTS] >>
+  drule_all_then strip_assume_tac bodyStorageMetadataTheory.supported_storage_field_write_decl >>
+  gvs[] >>
+  drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  `ALOOKUP [((NONE:num option),tops)] NONE = SOME tops` by simp[alistTheory.ALOOKUP_def] >>
+  `cenv.ce_hashmap_info (NONE,id) = NONE /\
+   cenv.ce_module_var_type (NONE,id) = SOME (StructT sid)` by
+    drule_all_then (fn th => simp[th]) linkedStorageMetadataPropsTheory.contract_inv_variable_metadata >>
+  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (drule_all_then ACCEPT_TAC exprBodyPrePropsTheory.body_inv_expr_body_pre_mods) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
+  gvs[vyperTypeEnvTheory.type_place_target_AttributeTarget,
+      vyperTypeEnvTheory.type_place_target_TopLevelNameTarget]
+  >- (`?ts. get_module_code cx NONE = SOME ts /\ find_var_decl_by_name id ts = NONE` by
+        (fs[vyperTypeInvariantsTheory.env_consistent_def,
+            vyperTypeInvariantsTheory.env_context_consistent_def] >>
+         first_x_assum drule >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
+      metis_tac[optionTheory.SOME_11]) >>
+  drule_all vyperTypeEnvTheory.env_consistent_toplevel_storage_static >> strip_tac >>
+  `ts = tops` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `ts = tops` SUBST_ALL_TAC >>
+  `ALOOKUP [((NONE:num option),tops)] NONE = SOME tops` by simp[alistTheory.ALOOKUP_def] >>
+  drule_all_then strip_assume_tac linkedStorageMetadataPropsTheory.body_inv_storage_var_types_mods >> gvs[] >>
+  drule exprBodyPrePropsTheory.expr_body_pre_env_type_defs >> strip_tac >>
+  `?fsz. ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
+            fld = SOME (expr_type e,fsz)` by
+    metis_tac[stmtSimAssignAttrTheory.attribute_type_struct_field] >>
+  qpat_x_assum `IS_SOME (lookup_var_slot_from_layout _ _ _ _)`
+    (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+  irule s1PrefixAssignAttrStorageTheory.compile_assign_attr_storage_prefix >>
+  simp[] >> metis_tac[]
 QED
-*)
+
 Theorem body_assign_attr_local_prefix:
   !cx id fld sid fty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
   (!s'' pv t' s'3' v t''.
@@ -444,10 +430,64 @@ Theorem body_assign_attr_local_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)))
       (eval_stmt cx (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
+  drule_then assume_tac bodySimTheory.body_inv_contract >>
+  drule_then assume_tac bodySimTheory.body_inv_module >>
+  `cenv.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[expr_sim_inv_split_def] >>
+  drule_all_then mp_tac bodySimTheory.body_inv_stmt_const_name_free >>
+  simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+       supportedStmtTraverseTheory.supported_assignment_exists_def,
+       supportedExprTraverseTheory.supported_expr_exists_def] >> strip_tac >>
+  drule_all_then assume_tac expr_sim_inv_no_unallocated_bare_globals >>
+  `expr_type e = fty /\ expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
+    (irule (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+        bodyFullAssignTheory.body_assign_attr_local_rhs_pre) >>
+     simp[] >> conj_tac
+     >- (qexistsl_tac [`bindings`,`env'`,`fld`,`id`,`ret_ty`,`sid`] >>
+         simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+              supportedStmtTraverseTheory.supported_assignment_exists_def,
+              supportedExprTraverseTheory.supported_expr_exists_def]) >>
+     qexists_tac `ctx` >> simp[]) >>
+  `expr_body_pre cenv cx env e es` by
+    (drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     `supported_expr tops e` by fs[supportedStmtsTheory.supported_stmt_def, supportedStmtsTheory.supported_assignment_def] >>
+     drule_all_then strip_assume_tac bodySingletonCallSupportTheory.supported_singleton_expr_body_calls >>
+     drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     fs[expr_body_pre_split_def, supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+        supportedStmtTraverseTheory.supported_assignment_exists_def,
+        supportedExprTraverseTheory.supported_expr_exists_def,
+        vyperContextTheory.type_env_all_modules_def, vyperContextTheory.type_env_def,
+        finite_mapTheory.FUNION_FEMPTY_2]) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_env_type_defs >>
+  `?fsz. ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
+            fld = SOME (expr_type e,fsz)` by
+    metis_tac[stmtSimAssignAttrTheory.attribute_type_struct_field] >>
+  drule_all_then strip_assume_tac targetPlaceSimTheory.expr_sim_inv_local >>
+  drule_all_then assume_tac expr_sim_inv_local_ce_var_type >>
+  `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+     cenv cx (expr_type e) e es` by
+    (qpat_x_assum `body_expr_prefix_ok cx e` mp_tac >>
+     simp[Once body_expr_prefix_ok_def] >> metis_tac[]) >>
+  rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
+  rpt gen_tac >> strip_tac >>
+  `is_word_type (expr_type e)` by simp[] >>
+  drule_all stmtSimAssignAttrTheory.assign_attr_local_code_parts >> strip_tac >>
+  rename1 `emit_void MSTORE _ su = ((),sb)` >>
+  `cs_extends sa sm /\ cs_extends sm sn /\ cs_extends sn su /\ cs_extends su sb` by
+    metis_tac[compile_expr_ci_mono,ci_mono_emit_op,ci_mono_unwrap_value,
+              ci_mono_emit_void,ci_mono_def,SND] >>
+  `fn_has_code sa sm func` by metis_tac[fn_has_code_split,cs_extends_trans] >>
+  `?shadow_sm. compile_expr (gas_shadow_env T cenv) (expr_type e)
+      (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
+    gas_shadow_state sm shadow_sm` by suspend "shadow_expr" >>
+  `fn_has_code shadow_sa shadow_sm shadow_func` by suspend "shadow_code" >>
+  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cx st0 (eval_expr cx e) (es,s0,G0,tn0)` by suspend "rhs" >>
+  suspend "trace"
 QED
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_attr_local_prefix[shadow_expr]:
   mp_tac (REWRITE_RULE [gas_shadow_compiles_def]
     (Q.INST [`sd` |-> `T`, `ty` |-> `expr_type e`] gas_shadow_stmt_compile_expr_env)) >>
@@ -455,9 +495,7 @@ Resume body_assign_attr_local_prefix[shadow_expr]:
   Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e)
     (gas_shadow_expr e) shadow_sa` >> simp[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_attr_local_prefix[shadow_code]:
   qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
   simp[gas_shadow_stmt_def,gas_shadow_assignment_def,gas_shadow_expr_def] >> strip_tac >>
@@ -478,9 +516,7 @@ Resume body_assign_attr_local_prefix[shadow_code]:
               ci_mono_emit_void,ci_mono_def,SND] >>
   metis_tac[fn_has_code_split,cs_extends_trans]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_attr_local_prefix[rhs]:
   `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
     metis_tac[stmtSimAssignAttrTheory.assign_attr_local_admissible_raw] >>
@@ -492,9 +528,7 @@ Resume body_assign_attr_local_prefix[rhs]:
   >- (qexistsl_tac [`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`] >> gvs[]) >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume body_assign_attr_local_prefix[trace]:
   drule stmtSimAssignAttrTheory.assign_attr_local_admissible_run >> strip_tac >>
   qpat_x_assum `gas_prefix_full _ _ _ (eval_expr _ _) _`
@@ -521,11 +555,8 @@ Resume body_assign_attr_local_prefix[trace]:
   qpat_assum `!tail res ee obs_pre rq outcome sfx H. _` irule >>
   simp[] >> qexistsl_tac [`mid`,`ans`,`sfx`,`tail`] >> fs[] >> metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise body_assign_attr_local_prefix
-*)
 
 Theorem body_assign_local_memory_prefix:
   !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.

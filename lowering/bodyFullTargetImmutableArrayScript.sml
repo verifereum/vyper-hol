@@ -36,67 +36,6 @@ Proof
   metis_tac[vyperPlaceStatePreservationTheory.evaluate_subscripts_type]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> gvs[] >>
-  qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace` >>
-  `valid_horizon cx st0 H0 ee.storage_trace` by
-    simp[Abbr `H0`,GSYM storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
-  `value_has_type (ArrayTV etv bd) (ArrayV av)` by
-    (drule_all_then ACCEPT_TAC immutable_path_value_type) >>
-  `sub_layout itv iv k (ArrayTV etv bd) (ArrayV av)` by
-    (simp[sub_layout_def] >> conj_tac >- metis_tac[mem_path_offset_sound] >>
-     rpt strip_tac >> irule mem_path_offset_current_value >>
-     goal_assum (drule_at Any) >> qexists_tac `path` >> simp[]) >>
-  `immutable_holds cenv cx (ArrayT et bd) (PlaceR (ImmutablePlace NONE id path))
-      (n2w (off+k)) ee s` by
-    (drule_then assume_tac contract_inv_cenv_modules >>
-     drule_then assume_tac contract_inv_main_module >>
-     simp[immutable_holds_def] >>
-     qexistsl_tac [`NONE`, `id`, `off`, `itv`, `iv`, `k`, `ArrayV av`] >> simp[] >>
-     Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
-     simp[read_result_def,read_place_def,get_immutables_def,
-          get_address_immutables_def,bind_def,lift_option_type_def,
-          lift_sum_def,return_def]) >>
-  `val_wf (ArrayTV etv bd) (ArrayV av)` by
-    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
-  qabbrev_tac `cnt = array_length (ArrayTV etv bd) av` >>
-  qabbrev_tac `dyn = case bd of Fixed _ => F | Dynamic _ => T` >>
-  `cnt < dimword (:256)` by
-    (simp[Abbr `cnt`] >> drule_all target_memory_array_length_bound >> simp[]) >>
-  `valid_index (ArrayTV etv bd) av i <=> idx_in_range sgn iw (n2w cnt)` by
-    (mp_tac (Q.INST [`et` |-> `etv`,`w` |-> `iw:bytes32`] array_index_word_bounds) >>
-     fs[Abbr `cnt`]) >>
-  `compile_array_subscript arg iop dyn (if dyn then 0 else cnt) 32
-     (type_memory_size etv) sgn
-      (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) sn = (dst,sb)` by
-    (Cases_on `bd` >> fs[Abbr `dyn`,Abbr `cnt`,array_length_def] >>
-     Cases_on `av` >> gvs[value_has_type_def,array_length_def]) >>
-  `allocas_from lo s /\ lo <= s.vs_alloca_next` by fs[ghost_inv_at_def] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    drule_then ACCEPT_TAC stmt_state_rel_allocas_below_fmp >>
-  `dyn ==> immutable_copy_read cenv.ce_is_ctor (n2w (off+k)) s = n2w cnt /\
-    w2n (n2w (off+k):bytes32) + 32 <= lo /\
-    mem_word_taint tn.t_mem (w2n (n2w (off+k):bytes32)) = {} /\
-    (!region. cenv.ce_imm_alloca = SOME region ==> eval_operand region s = SOME 0w /\
-       copy_old_operand sn region /\ op_taint tn region = {} /\ op_prov G region = NONE)` by
-    suspend "header" >>
-  `eval_operand iop s = SOME (n2w (w2n iw))` by simp[] >>
-  qpat_x_assum `eval_operand iop s = SOME iw` kall_tac >>
-  mp_tac (Q.INST [`sa` |-> `sn`,`idx` |-> `iop`,
-    `a` |-> `n2w (off+k):bytes32`,`i` |-> `w2n (iw:bytes32)`,`esz` |-> `type_memory_size etv`,
-    `ctor` |-> `cenv.ce_is_ctor`,`imm` |-> `cenv.ce_imm_alloca`,
-    `PG` |-> `PG`,`explicit` |-> `explicit`] live_code_select_joint) >>
-  impl_tac >- simp[] >>
-  disch_then (qx_choosel_then [`Gf`,`tnf`,`q`]
-    (strip_assume_tac o REWRITE_RULE [wordsTheory.n2w_w2n])) >>
-  Cases_on `idx_in_range sgn iw (n2w cnt)`
-  >- suspend "in_range" >>
-  suspend "out_of_range"
-QED
-*)
 Theorem immutable_target_array_tail:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ cenv.ce_is_ctor /\
@@ -150,55 +89,107 @@ Theorem immutable_target_array_tail:
     (\H res fin gt r. expr_exit res r /\ halt_exit H cx fin res r /\
       (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q))
 Proof
-  cheat
-QED
-
-(* SCRATCH MEASUREMENT: original continuation.
-Resume immutable_target_array_tail[header]:
-  Cases_on `bd` >> simp[Abbr `dyn`,Abbr `cnt`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `H0 = storage_trace_horizon ee.storage_trace` >>
+  `valid_horizon cx st0 H0 ee.storage_trace` by
+    simp[Abbr `H0`,GSYM storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
+  `IS_SOME (ALOOKUP cenv.ce_modules src)` by
+    (`dead_lo_ok_mods H0 (DF H0) lo cenv cx` by
+       simp[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,GSYM dead_lo_ok_def] >>
+     Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
+     drule_all_then strip_assume_tac immutableRegionFramePropsTheory.immutable_region_value_layout_mods >>
+     drule_then assume_tac contract_inv_cenv_modules >>
+     fs[bodyInvSplitTheory.immutable_region_mods_def]) >>
+  `value_has_type (ArrayTV etv bd) (ArrayV av)` by
+    drule_all_then ACCEPT_TAC immutable_path_value_type >>
+  `value_has_type itv iv /\ well_formed_type_value itv` by
+    (`state_well_typed ee` by fs[expr_sim_inv_mods_def] >>
+     Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
+     drule_all_then assume_tac vyperTypeEnvTheory.state_well_typed_immutables_ALOOKUP >>
+     drule_all_then ACCEPT_TAC vyperTypeEnvTheory.imms_well_typed_get_source_immutables) >>
+  `sub_layout itv iv k (ArrayTV etv bd) (ArrayV av)` by
+    (simp[sub_layout_def] >> conj_tac >- metis_tac[mem_path_offset_sound] >>
+     rpt strip_tac >> irule mem_path_offset_current_value >>
+     goal_assum (drule_at Any) >> qexists_tac `path` >> simp[]) >>
   `read_result cx (PlaceR (ImmutablePlace src id path)) ee = (INL (ArrayV av),ee)` by
     (Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
      simp[read_result_def,read_place_def,get_immutables_def,
-          get_address_immutables_def,bind_def,lift_option_type_def,
-          lift_sum_def,return_def]) >>
-  `(mk_ptr arg LocCode).ptr_location = LocCode` by simp[contextTheory.mk_ptr_def] >>
+          get_address_immutables_def,bind_def,lift_option_type_def,lift_sum_def,return_def]) >>
+  `immutable_holds cenv cx (ArrayT et bd) (PlaceR (ImmutablePlace src id path))
+      (n2w (off+k)) ee s` by
+    (simp[immutable_holds_def] >>
+     qexistsl_tac [`src`,`id`,`off`,`itv`,`iv`,`k`] >> simp[]) >>
+  `val_wf (ArrayTV etv bd) (ArrayV av)` by
+    metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  qabbrev_tac `cnt = array_length (ArrayTV etv bd) av` >>
+  qabbrev_tac `dyn = case bd of Fixed _ => F | Dynamic _ => T` >>
+  `cnt < dimword (:256)` by
+    (simp[Abbr `cnt`] >> drule_all target_memory_array_length_bound >> simp[]) >>
+  `valid_index (ArrayTV etv bd) av i <=> idx_in_range sgn iw (n2w cnt)` by
+    (unabbrev_all_tac >> irule array_index_word_bounds >> simp[]) >>
+  `compile_array_subscript arg iop dyn (if dyn then 0 else cnt) 32
+     (type_memory_size etv) sgn
+      (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) sn = (dst,sb)` by
+    (Cases_on `bd` >> fs[Abbr `dyn`,Abbr `cnt`,array_length_def] >>
+     Cases_on `av` >> gvs[value_has_type_def,array_length_def]) >>
+  `allocas_from lo s /\ lo <= s.vs_alloca_next` by fs[ghost_inv_at_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+    drule_then ACCEPT_TAC stmt_state_rel_allocas_below_fmp >>
+  `dyn ==> immutable_copy_read cenv.ce_is_ctor (n2w (off+k)) s = n2w cnt /\
+    w2n (n2w (off+k):bytes32) + 32 <= lo /\
+    mem_word_taint tn.t_mem (w2n (n2w (off+k):bytes32)) = {} /\
+    (!region. cenv.ce_imm_alloca = SOME region ==> eval_operand region s = SOME 0w /\
+       copy_old_operand sn region /\ op_taint tn region = {} /\ op_prov G region = NONE)` by
+    suspend "header" >>
+  `eval_operand iop s = SOME (n2w (w2n iw))` by simp[] >>
+  qpat_x_assum `eval_operand iop s = SOME iw` kall_tac >>
+  mp_tac (Q.INST [`sa` |-> `sn`,`idx` |-> `iop`,
+    `a` |-> `n2w (off+k):bytes32`,`i` |-> `w2n (iw:bytes32)`,`esz` |-> `type_memory_size etv`,
+    `ctor` |-> `cenv.ce_is_ctor`,`imm` |-> `cenv.ce_imm_alloca`,
+    `PG` |-> `PG`,`explicit` |-> `explicit`] live_code_select_joint) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`Gf`,`tnf`,`q`]
+    (strip_assume_tac o REWRITE_RULE [n2w_w2n])) >>
+  Cases_on `idx_in_range sgn iw (n2w cnt)`
+  >- suspend "in_range" >>
+  suspend "out_of_range"
+QED
+
+Resume immutable_target_array_tail[header]:
+  Cases_on `bd` >> simp[Abbr `dyn`,Abbr `cnt`] >>
   `vv_holds cenv cx (ArrayT et (Dynamic n)) (PlaceR (ImmutablePlace src id path))
      (LocatedValue (ArrayT et (Dynamic n)) (mk_ptr arg LocCode)) ee s` by
-    (simp[vv_holds_def,contextTheory.mk_ptr_def] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+    fs[vv_holds_def,contextTheory.mk_ptr_def,AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
   `dead_lo_ok H0 (DF H0) lo cenv cx` by simp[] >>
-  `!rt w. evaluate_type (get_tenv cx) (ArrayT et (Dynamic n)) = SOME rt /\
-         eval_operand (mk_ptr arg LocCode).ptr_operand s = SOME w ==>
-         w2n w + type_memory_size rt <= lo /\
-         (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-            val_in_memory rt (ArrayV av) (w2n w) mem)` by
-    (MATCH_MP_TAC (Q.INST [`entry` |-> `ee`, `H` |->
-       `H0:((bool # bytes32 # type_value) list # num list)`,
-       `D` |-> `DF (H0:((bool # bytes32 # type_value) list # num list))`,
-       `env` |-> `env`, `mods` |-> `mods`, `exps` |-> `exps`, `ctx` |-> `ctx`,
-       `func` |-> `func`, `d` |-> `d`, `G` |-> `G`]
-       (INST_TYPE [alpha |-> ``:256``] extcall_request_saved_ctor_read_mods)) >>
-     asm_rewrite_tac[] >> simp[] >>
-     qexists_tac `PlaceR (ImmutablePlace src id path)` >> simp[]) >>
-  pop_assum (qspecl_then [`ArrayTV etv (Dynamic n)`,`n2w (off+k):bytes32`] mp_tac) >>
-  simp[contextTheory.mk_ptr_def] >> strip_tac >>
-  mp_tac (Q.INST [`H` |-> `H0:((bool # bytes32 # type_value) list # num list)`,
-    `fin` |-> `ee`,`cap` |-> `n`,`w` |-> `n2w (off+k):bytes32`,
-    `raw` |-> `PlaceR (ImmutablePlace src id path)`]
-    (INST_TYPE [alpha |-> ``:256``] current_immutable_dynamic_header)) >>
+  `w2n (n2w (off+k):bytes32) + type_memory_size (ArrayTV etv (Dynamic n)) <= lo /\
+    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+       val_in_memory (ArrayTV etv (Dynamic n)) (ArrayV av) (w2n (n2w (off+k):bytes32)) mem)` by
+    (`(mk_ptr arg LocCode).ptr_location = LocCode` by simp[contextTheory.mk_ptr_def] >>
+     mp_tac (Q.INST [`entry` |-> `ee`, `u` |-> `s`, `H` |-> `H0`,
+                    `D` |-> `DF (H0 : (bool # bytes32 # type_value) list # num list)`,
+                    `v` |-> `ArrayV av`, `p` |-> `mk_ptr arg LocCode`,
+                    `ty` |-> `ArrayT et (Dynamic n)`]
+             (INST_TYPE [alpha |-> ``:256``] extcall_request_saved_ctor_read)) >>
+     (impl_tac >- (simp[] >> qexists `PlaceR (ImmutablePlace src id path)` >> simp[])) >>
+     disch_then (qspecl_then [`ArrayTV etv (Dynamic n)`,`n2w (off+k):bytes32`] mp_tac) >>
+     simp[contextTheory.mk_ptr_def,AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
+  mp_tac (Q.INST [`H` |-> `H0`, `fin` |-> `ee`, `cap` |-> `n`,
+                  `w` |-> `n2w (off+k):bytes32`, `raw` |-> `PlaceR (ImmutablePlace src id path)`]
+           (INST_TYPE [alpha |-> ``:256``] current_immutable_dynamic_header)) >>
   (impl_tac >- simp[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
-  simp[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
   strip_tac >>
+  gvs[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
   rpt strip_tac >>
   `lo <> 0` by decide_tac >>
   `eval_operand region s = SOME 0w` by
-    metis_tac[bodyPtrBopInRepresentationTheory.membership_immutable_base_value] >>
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
+     drule_all_then ACCEPT_TAC bodyPtrBopInRepresentationTheory.membership_immutable_base_value) >>
   Cases_on `region` >>
   gvs[copy_old_operand_def,eval_operand_def,ghost_inv_at_def,op_taint_def,op_prov_def] >>
   metis_tac[local_ptrs_reserved_imm_base]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_array_tail[in_range]:
   `valid_index (ArrayTV etv bd) av i` by metis_tac[] >>
   `Num i = w2n iw` by
@@ -222,13 +213,12 @@ Resume immutable_target_array_tail[in_range]:
      ee with gas_obs := gs)` by
     (gen_tac >> Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
      mp_tac (Q.INST [`es` |-> `ee with gas_obs := gs`, `path` |-> `path`,
-       `src` |-> `NONE`, `imms` |-> `x`, `ptv` |-> `ArrayTV etv bd`,
+       `imms` |-> `x`, `ptv` |-> `ArrayTV etv bd`,
        `value` |-> `ArrayV av`, `sb` |-> `ValueSubscript (IntV i)`]
-       immutable_target_extend) >>
-     gvs[]) >>
+       immutable_target_extend) >> simp[]) >>
   drule_then assume_tac
     (CONJUNCT2 (CONJUNCT2 exprOperandVarTheory.compiler_subscript_ops_var)) >>
-  irule gasOutcomeFullModsTheory.gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
+  irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`Gf`,`ee`,`INL (ImmutablePlace src id (path ++ [ValueSubscript (IntV i)]))`,
     `q`,`tnf`] >> simp[] >>
   gen_tac >> strip_tac >>
@@ -237,7 +227,8 @@ Resume immutable_target_array_tail[in_range]:
     (qpat_assum `idx_in_range sgn iw (n2w cnt)` (fn in_range =>
      qpat_assum `!D. gas_origin_ptr_path _ _ [] _`
        (qspec_then `DF H` (ACCEPT_TAC o REWRITE_RULE [in_range])))) >>
-  `alloca_inv s` by fs[stmt_state_rel_def] >>
+  `alloca_inv s` by
+    (drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> simp[]) >>
   drule_all_then assume_tac body_full_path_alloca_history >>
   `stmt_state_rel H ctx func cenv cx ee q` by
     (qpat_assum `!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\ _ ==> _`
@@ -260,9 +251,7 @@ Resume immutable_target_array_tail[in_range]:
        arithmeticTheory.MULT_COMM] >>
   metis_tac[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Resume immutable_target_array_tail[out_of_range]:
   `~valid_index (ArrayTV etv bd) av i` by metis_tac[] >>
   qpat_x_assum `i = if sgn then _ else _` kall_tac >>
@@ -278,19 +267,15 @@ Resume immutable_target_array_tail[out_of_range]:
     (INR (Error (RuntimeError "evaluate_subscripts array_index")),ee with gas_obs := gs)` by
     (gen_tac >> Cases_on `ALOOKUP ee.immutables cx.txn.target` >> gvs[] >>
      mp_tac (Q.INST [`es` |-> `ee with gas_obs := gs`, `path` |-> `path`,
-       `src` |-> `NONE`, `imms` |-> `x`, `ptv` |-> `ArrayTV etv bd`,
+       `imms` |-> `x`, `ptv` |-> `ArrayTV etv bd`,
        `value` |-> `ArrayV av`, `sb` |-> `ValueSubscript (IntV i)`]
-       immutable_target_extend) >>
-     simp[]) >>
-  irule gasOutcomeFullModsTheory.gas_outcome_full_mods_intro >>
+       immutable_target_extend) >> simp[]) >>
+  irule gasOutcomeFullIntroModsTheory.gas_outcome_full_mods_intro >>
   qexistsl [`Gf`,`ee`,`[]`,`Abort Revert_abort q`,
             `INR (Error (RuntimeError "evaluate_subscripts array_index"))`,`tnf`] >>
   simp[gas_explicit_def,exit_result_def,expr_exit_def,halt_exit_def] >>
   rpt strip_tac >>
   qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (assume_tac o Q.SPEC `DF H`) >> gvs[]
 QED
-*)
 
-(* SCRATCH MEASUREMENT: original continuation.
 Finalise immutable_target_array_tail
-*)
