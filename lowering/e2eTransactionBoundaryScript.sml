@@ -1,4 +1,8 @@
-(* Transaction entry and settlement facts over the EVM account world. *)
+(* Transaction entry and settlement facts over the EVM account world.
+   Entry: run_create_entry, run_create_gas_budget, run_create_wf_state,
+   run_create_entry_bounds, run_create_evm_state_ok, run_create_contract_call.
+   Settlement: post_transaction_accounting_lookup, run_create_collision_contract,
+   run_transaction_precompile_contract, run_transaction_wf_accounts. *)
 Theory e2eTransactionBoundary
 Ancestors
   arithmetic list pair combin
@@ -167,7 +171,7 @@ Proof
   gvs[initial_rollback_def]
 QED
 
-(* A call to installed non-delegation code runs the code in the entry world. *)
+(* The entry frame's code agrees with installed non-delegation code. *)
 Theorem run_create_contract_call:
   run_create dom static chainId ph blk accs tx = SOME (INR (acc,s,p)) /\
   tx.to = SOME a /\ (lookup_account a accs).code <> [] /\

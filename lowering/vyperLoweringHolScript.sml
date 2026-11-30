@@ -15,6 +15,7 @@ Ancestors
   e2eDeployed e2eLifecycle e2eTransactionWorld
   e2eModsLifecycle
   e2eCodeFrame ownSymSrcUnit
+  e2eCallTraceBound
   runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements
   e2eTransactionBoundary
   (* definitions *)
