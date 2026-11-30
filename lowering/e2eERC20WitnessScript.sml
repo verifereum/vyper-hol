@@ -687,9 +687,9 @@ in
                 [call_bound, erc20_call_within]))
   val call_guard = prove
     (``~MEM erc20_transfer_tx.target erc20_es_transfer_post.rollback.toDelete /\
-       ~(2 <= LENGTH erc20_es_transfer.contexts)``,
+       frame_entered_at erc20_am_call erc20_es_transfer``,
      assume_tac (EQT_ELIM erc20_transfer_facts) >>
-     fs[erc20_transfer_target, erc20_es_transfer_def, LET_THM])
+     fs[frame_entered_at_def, erc20_transfer_target, erc20_es_transfer_def, LET_THM])
   val call_handoff = CONJUNCT2 (SIMP_RULE (srw_ss())
     ([erc20_transfer_run, pairTheory.PAIR_EQ, world_after_call_def] @
      CONJUNCTS call_guard) call_result)
