@@ -4,7 +4,7 @@ Ancestors
   s1PrefixPreds s1PrefixCompose exprSimSliceOrdinaryContinue
   gasOutcomeFullCompose bodyMemoryDefs exprSimSource s1PrefixProps
   exprSimSliceTerminal vyperState s1PrefixDefs bodySimFull
-  bodyFullExprsListFacts bodyFullSimProjection
+  bodyFullExprsListFacts bodyFullSimProjection s1PrefixOfVV
 
 Theorem slice_read_requests_frame[local]:
   requests_outcomes_frame (bind (eval_expr cx e) (read_result cx))
@@ -13,33 +13,6 @@ Proof
   simp[evaluate_requests_outcomes_frame, requests_outcomes_frame_read_result]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
-     (bind (eval_expr cx len) (read_result cx)) (mid,t,G,tn)` by
-    (qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
-       (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
-     disch_then (drule_then ACCEPT_TAC)) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
-  disch_then (qspecl_then [`st0`,`sd`,`se`,`shadow_sd`,`shadow_se`,`lop`,`t`,`G`,`tn`] mp_tac) >>
-  (impl_tac >- (fs[expr_sim_full_pre_def] >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  irule gas_prefix_full_bind_no_outcome >>
-  simp[slice_read_frame, slice_read_requests_frame, slice_terminal_source_frame] >>
-  conj_tac
-  >- (rpt gen_tac >>
-      simp[bind_def, get_accounts_def, lift_sum_def, return_def, raise_def] >>
-      Cases_on `f v st.accounts` >> simp[return_def, raise_def] >>
-      strip_tac >> gvs[]) >>
-  qexistsl_tac [`\H res ee G tn t. ~t.vs_halted`,
-                `\H res ee gt r. ISR res`, `cx_tops cx`] >>
-  simp[] >> irule gas_outcome_full_post_source >>
-  goal_assum (drule_at Any) >> simp[] >>
-  rpt gen_tac >> Cases_on `res` >> simp[exprSimDefsTheory.expr_exit_INL]
-QED
-*)
 Theorem slice_length_terminal_prefix[local]:
   expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty len mid /\
@@ -51,7 +24,22 @@ Theorem slice_length_terminal_prefix[local]:
         v <- lift_sum (f lv acc);
         return (Value v) od) (mid,t,G,tn)
 Proof
-  cheat
+  strip_tac >>
+  (* The terminal action changes the result but leaves the entire source
+     state intact, so the length prefix already locates every outcome. *)
+  `!qe. SND ((do lv <- bind (eval_expr cx len) (read_result cx);
+                 acc <- get_accounts; v <- lift_sum (f lv acc);
+                 return (Value v) od) qe) =
+        SND (bind (eval_expr cx len) (read_result cx) qe)` by
+    (qabbrev_tac `source = vyperState$bind (eval_expr cx len) (read_result cx)` >>
+     gen_tac >> Cases_on `source qe` >> rename1 `source qe = (ans,ee)` >>
+     Cases_on `ans` >> simp[bind_def, get_accounts_def, return_def] >>
+     qmatch_goalsub_rename_tac `lift_sum (f lv ee.accounts) ee` >>
+     Cases_on `f lv ee.accounts` >> simp[lift_sum_def, return_def, raise_def]) >>
+  drule_then (fn th => once_rewrite_tac[th]) gas_prefix_full_state_cong >>
+  qpat_x_assum `expr_sim_prefix _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [expr_sim_prefix_def]) >>
+  disch_then (drule_then ACCEPT_TAC)
 QED
 
 Theorem slice_ordinary_bounds_prefix:
