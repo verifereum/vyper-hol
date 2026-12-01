@@ -77,7 +77,14 @@ Proof
   simp[occurrence_sites_step_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 46: bypassed to count breaks
+Theorem ricf_execution_log_scalar[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = LOG /\
+  inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
+  MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -108,20 +115,29 @@ Proof
   gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
     ricf_value_agree_def, ld_value_agree_def, word_agree_except_empty]
 QED
-*)
-Theorem ricf_execution_log_scalar[local]:
+
+Theorem ricf_execution_log_operands_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ricf_mapped_support a B E PG G sites /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = LOG /\
   inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
-  MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 47: bypassed to count breaks
+  step_inst fuel C inst s = OK u /\
+  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?v. step_inst fuel Ct inst t = OK v /\
+    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
+      (step_taint inst s u tn) fn next
+      (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx)
+      n a U (occurrence_sites_step a B inst u) HP
+      (occurrence_step a HP H inst u) ledger E sites maps targets
+      (step_taint inst s u tn)
 Proof
   strip_tac >>
   `?p size_word topics. LENGTH tops = w2n tc /\
@@ -189,30 +205,4 @@ Proof
   (impl_tac >- simp[Abbr `ev`]) >>
   fs[Abbr `ev`, step_prov_def, out_prov_def, set_prov_def,
     DRESTRICT_UNIV, occurrence_sites_step_def]
-QED
-*)
-Theorem ricf_execution_log_operands_next:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = LOG /\
-  inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
-  step_inst fuel C inst s = OK u /\
-  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?v. step_inst fuel Ct inst t = OK v /\
-    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
-      (step_taint inst s u tn) fn next
-      (u with vs_inst_idx := SUC s.vs_inst_idx)
-      (v with vs_inst_idx := SUC s.vs_inst_idx)
-      n a U (occurrence_sites_step a B inst u) HP
-      (occurrence_step a HP H inst u) ledger E sites maps targets
-      (step_taint inst s u tn)
-Proof
-  cheat
 QED

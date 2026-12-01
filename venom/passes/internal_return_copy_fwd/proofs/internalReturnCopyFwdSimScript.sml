@@ -920,7 +920,19 @@ Proof
   gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 40: bypassed to count breaks
+Theorem ircf_redirect_create_abort:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
+  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  inst = EL s.vs_inst_idx bb.bb_instructions /\
+  s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  EVERY ssa_form C.ctx_functions /\ taint_agree D X tn s t /\
+  taint_ok fn tn inst s /\ MEM inst.inst_opcode [CREATE; CREATE2] /\
+  step_inst_base inst s = Abort a s' ==>
+  ?t'. step_inst_base (inst with inst_operands :=
+    MAP (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb)) inst.inst_operands) t = Abort a t'
 Proof
   strip_tac >>
   `s.vs_outcomes = t.vs_outcomes` by
@@ -953,23 +965,6 @@ Proof
   qpat_x_assum `!pos. pos < _ /\ _ ==> _` (qspec_then `2` (assume_tac o SRULE [])) >>
   gvs[eval_operands_def] >>
   metis_tac[optionTheory.IS_SOME_DEF, optionTheory.option_CASES]
-QED
-*)
-Theorem ircf_redirect_create_abort:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
-  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  inst = EL s.vs_inst_idx bb.bb_instructions /\
-  s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  EVERY ssa_form C.ctx_functions /\ taint_agree D X tn s t /\
-  taint_ok fn tn inst s /\ MEM inst.inst_opcode [CREATE; CREATE2] /\
-  step_inst_base inst s = Abort a s' ==>
-  ?t'. step_inst_base (inst with inst_operands :=
-    MAP (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb)) inst.inst_operands) t = Abort a t'
-Proof
-  cheat
 QED
 
 Theorem ircf_redirect_clean_read_slice:
@@ -1606,7 +1601,28 @@ Proof
   metis_tac[step_inst_non_invoke]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 41: bypassed to count breaks
+Theorem ircf_redirect_hash_ok:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
+  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  inst = EL s.vs_inst_idx bb.bb_instructions /\
+  ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
+  s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [Var v; len] /\ inst.inst_outputs = [out] /\
+  ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
+  lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
+  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline lo C vs /\
+  ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
+  taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
+  step_inst_base inst s = OK s' ==>
+  ?t'. step_inst_base ti t = OK t' /\
+    taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s' stk)
+      (step_taint inst s s' tn) s' t'
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1641,34 +1657,30 @@ Proof
   qexistsl_tac [`C`, `0`, `inst`, `s`] >>
   gvs[step_inst_non_invoke]
 QED
-*)
-Theorem ircf_redirect_hash_ok:
+
+Theorem ircf_redirect_create_ok:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
-  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\
+  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\ active_inst fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   s.vs_inst_idx < LENGTH bb.bb_instructions /\
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [Var v; len] /\ inst.inst_outputs = [out] /\
+  inst.inst_opcode = CREATE /\ inst.inst_operands = [value; Var v; len] /\
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
+  eval_operand value s = SOME vw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   frame_reachable vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
+  ptr_discipline lo C vs /\ taint_within D C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
   ?t'. step_inst_base ti t = OK t' /\
     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s' stk)
       (step_taint inst s s' tn) s' t'
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 42: bypassed to count breaks
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1710,8 +1722,8 @@ Proof
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
-*)
-Theorem ircf_redirect_create_ok:
+
+Theorem ircf_redirect_create2_ok:
   wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
   ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\ active_inst fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1719,10 +1731,10 @@ Theorem ircf_redirect_create_ok:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  inst.inst_opcode = CREATE /\ inst.inst_operands = [value; Var v; len] /\
+  inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value; Var v; len; salt] /\
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
-  eval_operand value s = SOME vw /\
+  eval_operand value s = SOME vw /\ eval_operand salt s = SOME sw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   frame_reachable vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
@@ -1734,11 +1746,6 @@ Theorem ircf_redirect_create_ok:
   ?t'. step_inst_base ti t = OK t' /\
     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s' stk)
       (step_taint inst s s' tn) s' t'
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 43: bypassed to count breaks
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1777,35 +1784,31 @@ Proof
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
-*)
-Theorem ircf_redirect_create2_ok:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
-  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\ active_inst fn inst s /\
+
+Theorem ircf_redirect_log_ok:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ MEM fn C.ctx_functions /\
+  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   s.vs_inst_idx < LENGTH bb.bb_instructions /\
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value; Var v; len; salt] /\
+  inst.inst_opcode = LOG /\ inst.inst_outputs = [] /\
+  inst.inst_operands = Lit tc :: REVERSE (Var v :: len :: tops) /\
+  LENGTH tops = w2n tc /\ eval_operands tops s = SOME topics /\
   ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
   lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
-  eval_operand value s = SOME vw /\ eval_operand salt s = SOME sw /\
   access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
   frame_reachable vs C stk PG G tn fn inst s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\
+  ptr_discipline lo C vs /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
   ?t'. step_inst_base ti t = OK t' /\
     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s' stk)
       (step_taint inst s s' tn) s' t'
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 44: bypassed to count breaks
 Proof
   strip_tac >>
   `taint_ok fn tn inst s /\ ?P. fn_ptr_ok P fn` by
@@ -1849,34 +1852,6 @@ Proof
      metis_tac[taint_agree_operand_clean, MEM, MEM_REVERSE]) >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
-QED
-*)
-Theorem ircf_redirect_log_ok:
-  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ MEM fn C.ctx_functions /\
-  ircf_no_dst_write_alias fn /\ ircf_alias_boundary fn s G /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  inst = EL s.vs_inst_idx bb.bb_instructions /\
-  ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
-  s.vs_inst_idx NOTIN ircf_fwds bb (ircf_tbb fn_meta rma C fn bb) /\
-  inst.inst_opcode = LOG /\ inst.inst_outputs = [] /\
-  inst.inst_operands = Lit tc :: REVERSE (Var v :: len :: tops) /\
-  LENGTH tops = w2n tc /\ eval_operands tops s = SOME topics /\
-  ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v <> v /\
-  lookup_var v s = SOME w /\ eval_operand len s = SOME nw /\
-  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\
-  ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
-  taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
-  step_inst_base inst s = OK s' ==>
-  ?t'. step_inst_base ti t = OK t' /\
-    taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s' stk)
-      (step_taint inst s s' tn) s' t'
-Proof
-  cheat
 QED
 
 Theorem ircf_R_ret_reachable_caller_memory:
@@ -2808,7 +2783,19 @@ Proof
   irule taint_ok_invoke_operand >> metis_tac[MEM]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 45: bypassed to count breaks
+Theorem ircf_setup_entry:
+  frame_reachable vs C stk PG G tn caller inst s /\ active_inst caller inst s /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\ lookup_function nm
+  C.ctx_functions = SOME callee /\ eval_operands ops s = SOME args /\ setup_callee callee args s
+  = SOME cs /\ taint_ok caller tn inst s /\ taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma
+  C) s stk) tn s t /\ ircf_cross tn (ircf_gam_cur fn_meta rma C caller s UNION ircf_gam_stk
+  fn_meta rma C stk) s t ==> ?ct. eval_operands ops t = SOME args /\ setup_callee
+  (ircf_transform_function fn_meta C.ctx_functions rma callee) args t = SOME ct /\ ircf_R D
+  fn_meta rma C ((<| cf_fn := caller; cf_inst := inst; cf_state := s; cf_params := PG; cf_prov
+  := G; cf_tvar := tn.t_var |>)::stk) (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
+  callee cs ct /\ block_reach vs C ((<| cf_fn := caller; cf_inst := inst; cf_state := s;
+  cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>)::stk) (MAP (op_prov G) ops) FEMPTY (tn
+  with t_var := FEMPTY) callee cs
 Proof
   simp[] >> strip_tac >>
   `eval_operands ops s = eval_operands ops t` by
@@ -2831,23 +2818,6 @@ Proof
   >- (qexists_tac `tn with t_var := FEMPTY` >>
       gvs[setup_callee_def, NULL_EQ, ircf_dead_def, site_bytes_def]) >>
   gvs[setup_callee_def, NULL_EQ, ircf_cross_def] >> gvs[]
-QED
-*)
-Theorem ircf_setup_entry:
-  frame_reachable vs C stk PG G tn caller inst s /\ active_inst caller inst s /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\ lookup_function nm
-  C.ctx_functions = SOME callee /\ eval_operands ops s = SOME args /\ setup_callee callee args s
-  = SOME cs /\ taint_ok caller tn inst s /\ taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma
-  C) s stk) tn s t /\ ircf_cross tn (ircf_gam_cur fn_meta rma C caller s UNION ircf_gam_stk
-  fn_meta rma C stk) s t ==> ?ct. eval_operands ops t = SOME args /\ setup_callee
-  (ircf_transform_function fn_meta C.ctx_functions rma callee) args t = SOME ct /\ ircf_R D
-  fn_meta rma C ((<| cf_fn := caller; cf_inst := inst; cf_state := s; cf_params := PG; cf_prov
-  := G; cf_tvar := tn.t_var |>)::stk) (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
-  callee cs ct /\ block_reach vs C ((<| cf_fn := caller; cf_inst := inst; cf_state := s;
-  cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>)::stk) (MAP (op_prov G) ops) FEMPTY (tn
-  with t_var := FEMPTY) callee cs
-Proof
-  cheat
 QED
 
 Theorem ircf_invoke_restore_gam:
