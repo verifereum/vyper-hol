@@ -145,9 +145,10 @@ Proof
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
      gvs[MEM]) >>
   `MEM dst inst.inst_operands` by (fs[MEM] >> gvs[]) >>
+  `~MEM inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (fs[MEM] >> gvs[]) >>
   `op_taint tn dst = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >> fs[MEM] >> gvs[]) >>
+    (drule_all ld_numeric_operand_untainted >> disch_then ACCEPT_TAC) >>
   `?x. eval_operand dst f.lf_src = SOME x /\
      (op_prov f.lf_H dst = NONE ==> x = y) /\
      (!k. op_prov f.lf_H dst = SOME k ==> ld_wordrel A (SOME k) x y)` by
