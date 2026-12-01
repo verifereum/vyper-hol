@@ -1397,15 +1397,14 @@ Proof
   gen_tac >> rpt gen_tac >> strip_tac >>
   `bounded_int_op (Unsigned 256) (i1 + i2) = INR err` by
     fs[evaluate_binop_def] >>
-  conj_tac >- (qpat_x_assum `bounded_int_op _ _ = _` mp_tac >>
-               rw[bounded_int_op_def]) >>
+  `err = RuntimeError "bounded_int_op bound"` by
+    (qpat_x_assum `bounded_int_op _ _ = _` mp_tac >> rw[bounded_int_op_def]) >>
+  conj_tac >- simp[] >>
   `dimword (:256) <=
    w2n (val_to_w256 (IntV i1)) + w2n (val_to_w256 (IntV i2))` by
     (irule bounded_int_op_add_overflow >> metis_tac[]) >>
-  qspecl_then [`ctx`, `x`, `y`, `ty`, `st`, `op`, `st'`, `P`, `Q`,
-               `result_rel H func ret_tv cenv cx (INR (Error err), es')`]
-    mp_tac compile_safe_add_overflow_frag >>
-  impl_tac >- (simp[result_rel_def] >> metis_tac[]) >>
-  simp[]
+  irule compile_safe_add_overflow_frag >>
+  conj_tac >- simp[result_rel_def] >>
+  qexistsl_tac [`op`, `ty`, `x`, `y`] >> simp[]
 QED
 
