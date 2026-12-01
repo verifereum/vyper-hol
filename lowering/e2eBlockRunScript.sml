@@ -5,40 +5,31 @@
 Theory e2eBlockRun
 Ancestors
   arithmetic list pair
-  vfmState vfmContext vfmConstants vfmExecution vfmSystemContracts
+  vfmState vfmContext vfmConstants vfmExecution vfmCompute vfmSystemContracts
 
 (* The run of the blocks bs up to transaction k of block j, as run_blocks
-   and run_block compute it: the blocks before j in full, then block j's
-   size and header checks, its two system calls and its first k
-   transactions. Gives the block hashes, the accounts and the domain that
-   transaction k of block j starts from. *)
+   and run_block compute it (run_block_system_eq): the blocks before j in
+   full, then block j's size and header checks, its two system calls and
+   its first k transactions. Gives the block hashes, the accounts and the
+   domain that transaction k of block j starts from. *)
 Definition run_blocks_to_tx_def:
   run_blocks_to_tx dom chainId prevHashes parent accounts bs j k =
-  OPTION_BIND (run_blocks dom chainId prevHashes parent accounts (TAKE j bs))
-  (λ(_, h, p, a, dom).
-   let b = EL j bs in
-   if b.rlpSize > max_rlp_block_size then NONE else
-   if header_invalid p b then NONE else
-   OPTION_BIND
-     (run_system_transaction F dom chainId h b a
-        beacon_roots_address (word_to_bytes b.parentBeaconBlockRoot T))
-   (λ(_, a, dom).
-   OPTION_BIND
-     (run_system_transaction F dom chainId h b a
-        history_storage_address (word_to_bytes p.hash T))
-   (λ(_, a, dom).
-   OPTION_MAP (λ(_, a, dom). (h, a, dom)) $
-   FOLDL
-     (λx tx.
-        OPTION_BIND x (λ(ls, a, dom).
-          if tx.gasLimit > b.gasLimit - SUM (MAP (λr. r.gasUsed) ls) ∨
-             (case tx.maxFeePerGas of SOME x => x | NONE => tx.gasPrice)
-               < b.baseFeePerGas
-          then NONE else
-          OPTION_MAP (λ(r, a). (SNOC r ls, a, r.domain)) $
-          run_transaction dom F chainId h b a tx))
-     (SOME ([], a, dom))
-     (TAKE k b.transactions))))
+  case run_blocks dom chainId prevHashes parent accounts (TAKE j bs) of
+    NONE => NONE
+  | SOME (_, h, p, a, d) =>
+  if (EL j bs).rlpSize > max_rlp_block_size then NONE else
+  if header_invalid p (EL j bs) then NONE else
+  case run_system_transaction F d chainId h (EL j bs) a beacon_roots_address
+         (word_to_bytes (EL j bs).parentBeaconBlockRoot T) of
+    NONE => NONE
+  | SOME (_, a, d) =>
+  case run_system_transaction F d chainId h (EL j bs) a history_storage_address
+         (word_to_bytes p.hash T) of
+    NONE => NONE
+  | SOME (_, a, d) =>
+  case run_transactions d F chainId h (EL j bs) a [] (TAKE k (EL j bs).transactions) of
+    NONE => NONE
+  | SOME (_, a, d) => SOME (h, a, d)
 End
 
 (* The four system contracts hold their canonical code. *)
