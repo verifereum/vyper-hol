@@ -195,19 +195,18 @@ Proof
      eval_operand (EL i inst.inst_operands) f.lf_tgt` by
     (rpt strip_tac >> irule ld_oracle_call_scalar_equal >> simp[] >>
      qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[] >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+   ~MEM inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_x_assum `inst.inst_opcode = CALL /\ _ \/ _` strip_assume_tac >> simp[]) >>
   `!op z. MEM op inst.inst_operands /\ eval_operand op f.lf_tgt = SOME z ==>
     ?w. eval_operand op f.lf_src = SOME w /\
       (op_prov f.lf_H op = NONE ==> w = z) /\
       (!k. op_prov f.lf_H op = SOME k ==> ld_wordrel A (SOME k) w z)` by
     (rpt strip_tac >>
-     `op_taint tn op = {}` by
-       (irule ld_numeric_operand_untainted >>
-        qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-        qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> gvs[]) >>
+     `op_taint tn op = {}` by metis_tac[ld_numeric_operand_untainted] >>
      irule ld_numeric_operand_observation >> simp[] >>
      conj_tac >- (qexists_tac `tn` >> simp[]) >>
-     conj_tac >- (qexists_tac `inst` >> simp[] >>
-       qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[]) >>
+     conj_tac >- (qexists_tac `inst` >> fs[]) >>
      qexists_tac `P` >> simp[]) >>
   drule_all ld_oracle_call_dispatch >> strip_tac >>
   rename1 `eval_operand az f.lf_tgt = SOME n` >>
