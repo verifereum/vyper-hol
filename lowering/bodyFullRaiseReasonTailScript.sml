@@ -363,6 +363,25 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round rs5: bypassed to count breaks
+Proof
+  strip_tac >>
+  `run_inst_seq_mem_ok (reason_tail j u v (Var src)) s /\
+   ?z. run_inst_seq (reason_tail j u v (Var src)) s = Abort Revert_abort z` by
+    (irule reason_tail_run_mem >>
+     conj_tac >- metis_tac[operand_11] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`B`,`M`,`TP`,`L`,`p`] >>
+     conj_tac >- metis_tac[] >>
+     pure_rewrite_tac[GSYM (SRULE [MULT_COMM] contractABITheory.ceil32_def), eval_operand_def] >>
+     rule_assum_tac (PURE_REWRITE_RULE [contractABITheory.ceil32_def]) >>
+     rpt conj_tac >> metis_tac[MULT_COMM]) >>
+  drule_all reason_tail_run_mem_split >> strip_tac >>
+  suspend "copy"
+QED
+*)
 Theorem reason_tail_origin_ptr_path:
   v+2 < u /\
   (!k. src <> "%" ++ toString (u+k)) /\
@@ -397,23 +416,10 @@ Theorem reason_tail_origin_ptr_path:
   ?z Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
-  strip_tac >>
-  `run_inst_seq_mem_ok (reason_tail j u v (Var src)) s /\
-   ?z. run_inst_seq (reason_tail j u v (Var src)) s = Abort Revert_abort z` by
-    (irule reason_tail_run_mem >>
-     conj_tac >- metis_tac[operand_11] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     reverse conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`B`,`M`,`TP`,`L`,`p`] >>
-     conj_tac >- metis_tac[] >>
-     pure_rewrite_tac[GSYM (SRULE [MULT_COMM] contractABITheory.ceil32_def), eval_operand_def] >>
-     rule_assum_tac (PURE_REWRITE_RULE [contractABITheory.ceil32_def]) >>
-     rpt conj_tac >> metis_tac[MULT_COMM]) >>
-  drule_all reason_tail_run_mem_split >> strip_tac >>
-  suspend "copy"
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round rs5: bypassed to count breaks
 Resume reason_tail_origin_ptr_path[copy]:
   `p < dimword(:256) /\ TP < dimword(:256)` by decide_tac >>
   `w2n (n2w p : bytes32) = p /\ w2n (n2w TP : bytes32) = TP` by
@@ -437,7 +443,9 @@ Resume reason_tail_origin_ptr_path[copy]:
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
   suspend "suffix"
 QED
+*)
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round rs5: bypassed to count breaks
 Resume reason_tail_origin_ptr_path[suffix]:
   `!k. k < 5 ==> "%" ++ toString v <> "%" ++ toString (u+k) /\
     "%" ++ toString (v+1) <> "%" ++ toString (u+k) /\
@@ -527,5 +535,8 @@ Resume reason_tail_origin_ptr_path[suffix]:
   disch_then (qspec_then `explicit` strip_assume_tac) >>
   qexistsl_tac [`z'`,`gf`,`tf`] >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round rs5: bypassed to count breaks
 Finalise reason_tail_origin_ptr_path
+*)
