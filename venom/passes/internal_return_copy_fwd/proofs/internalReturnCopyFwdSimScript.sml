@@ -1871,8 +1871,11 @@ Proof
   `?t'. step_inst_base ti t = OK t' /\
      taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk)
        (step_taint inst s s' tn) s' t'` by
-    (irule taint_agree_translated_log_step >> qexists_tac `topics` >>
-     simp[] >> gvs[eval_operand_def]) >>
+    (irule taint_agree_translated_log_step >> asm_rewrite_tac[] >>
+     qexistsl_tac [`Var v`, `len`, `nw`, `w`, `r`,
+       `Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v)`,
+       `tc`, `len`, `topics`, `tops`, `tops`] >>
+     simp[] >> fs[eval_operand_def]) >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
