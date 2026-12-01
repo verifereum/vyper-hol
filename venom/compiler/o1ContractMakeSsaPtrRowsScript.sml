@@ -209,7 +209,8 @@ Proof
   Cases_on `p` >> gvs[]
   >- (conj_tac
       >- (irule paired_access_ok >> metis_tac[]) >>
-      irule paired_taint_ok >> metis_tac[]) >>
+      irule (INST_TYPE [alpha |-> ``:ir_function``, beta |-> ``:ir_function``]
+               paired_taint_ok) >> metis_tac[]) >>
   gvs[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
       codegenRelTheory.source_memory_write_ranges_def]
 QED
