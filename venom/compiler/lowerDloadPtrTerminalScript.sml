@@ -579,6 +579,13 @@ Proof
   metis_tac[]
 QED
 
+Theorem ptr_discipline_reachable_safety:
+  ptr_discipline lo C vs /\ frame_reachable vs C cs PG G tn f i s ==>
+  access_ok lo G f i s /\ taint_ok f tn i s
+Proof
+  simp[ptr_discipline_def] >> metis_tac[]
+QED
+
 (* The supply witnesses here are the block/prefix fields of actual control;
    unlike the discarded candidate, no source non-forwarding is assumed. *)
 Theorem dload_actual_terminal_revert_safety:
@@ -613,9 +620,7 @@ Proof
      simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
      first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >>
-     first_x_assum drule >> simp[]) >>
+    (drule_all ptr_discipline_reachable_safety >> simp[]) >>
   `in_revert_forward f s ==> in_revert_forward g t` by
     (strip_tac >> irule lower_dload_terminal_forward_guard >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
@@ -624,7 +629,11 @@ Proof
   `!v. MEM (Var v) i.inst_operands ==>
     v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
     (rpt strip_tac >> irule dload_terminal_operand_origin >> metis_tac[MEM]) >>
-  drule_all dload_terminal_revert_taint >> simp[]
+  `source_memory_read_ranges i t = memory_range_of_operands dst sz t` by
+    simp[source_memory_read_ranges_def] >>
+  `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by simp[] >>
+  drule_all dload_terminal_revert_taint >>
+  simp[taint_ok_def] >> metis_tac[]
 QED
 
 Theorem dload_terminal_assign_taint:
