@@ -418,8 +418,11 @@ Proof
   strip_tac >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
     (gvs[taint_ok_def] >> metis_tac[]) >>
-  simp[taint_ok_def] >> rpt strip_tac >>
-  Cases_on `op` >> gvs[op_taint_def, dload_vars_match_def] >>
+  simp[taint_ok_def] >> reverse conj_tac
+  >- (qpat_x_assum `DISJOINT _ _` mp_tac >>
+      simp[DISJOINT_ALT, range_bytes_def] >> metis_tac[]) >>
+  rpt strip_tac >> Cases_on `op` >>
+  gvs[op_taint_def, dload_vars_match_def] >>
   rename1 `MEM (Var v) i.inst_operands` >>
   Cases_on `MEM (Var v) i.inst_operands` >> simp[] >>
   `v IN V` by metis_tac[] >>
