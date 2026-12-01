@@ -1,0 +1,90 @@
+name: tools-integration
+
+# The tools tests that need the emitted test runner (tools/emit_run_test.py),
+# the clean stock VYPER_PIN checkout and the pinned py-evm. holbuild.yml runs
+# the rest of the tools suite. Runs nightly on main, from the Actions tab, and
+# on pull requests that change this workflow. Fails if any test skips, so a
+# broken environment can't pass.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    paths:
+      - .github/workflows/tools-integration.yml
+
+permissions:
+  contents: read
+
+env:
+  MLTON: mlton-20241230-1.arm64-linux.ubuntu-24.04-arm_static
+  MLTON_SHA256: 523bbe5c4bbc56f9ccf002396aa2117f27140fb46cce3a7c4a709a657d445ade
+
+jobs:
+  tools-integration:
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    # The cache login is a secret of the bazel-cache environment, which every
+    # branch of this repository may deploy to.
+    environment: bazel-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-holbuild-project
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11.17'
+
+      - name: Configure remote cache
+        uses: ./.github/actions/setup-remote-cache
+        with:
+          curl-config: ${{ secrets.HOLBUILD_REMOTE_CACHE_CURL_CONFIG }}
+
+      - name: Build schema-2 HOL toolchain
+        run: holbuild buildhol
+
+      - name: Install MLton
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/mlton.tgz" \
+            "https://github.com/MLton/mlton/releases/download/on-20241230-release/$MLTON.tgz"
+          echo "$MLTON_SHA256  $RUNNER_TEMP/mlton.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/mlton.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$MLTON/bin" >> "$GITHUB_PATH"
+
+      - name: Install stock pinned Vyper
+        run: |
+          pin=$(tr -d '[:space:]' < VYPER_PIN)
+          git clone https://github.com/vyperlang/vyper.git "$RUNNER_TEMP/vyper-src"
+          git -C "$RUNNER_TEMP/vyper-src" checkout --detach "$pin"
+          git -C "$RUNNER_TEMP/vyper-src" config core.abbrev 8
+          # pip 25.1 has --group and still applies PIP_CONSTRAINT to build
+          # dependencies.
+          python -m pip install pip==25.1.1
+          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b1 \
+            PIP_CONSTRAINT="$PWD/tests/semantics-test-constraints.txt $PWD/tests/semantics-build-constraints.txt" \
+            python -m pip install "$RUNNER_TEMP/vyper-src" --group "$RUNNER_TEMP/vyper-src/pyproject.toml:test"
+
+      - name: Emit and compile the test runner
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: python3 tools/emit_run_test.py --smoke
+
+      - name: Runner and pinned-compiler tools tests
+        env:
+          VYPER_STATE_VYPER: ${{ runner.temp }}/vyper-src
+        run: |
+          set -o pipefail
+          for pattern in test_run_test_cli.py 'test_bytecode_state_*.py'; do
+            python3 -B -m unittest discover -s tools -p "$pattern" 2>&1 |
+              tee -a "$RUNNER_TEMP/tools-tests.txt"
+          done
+          if grep -E '^(OK|FAILED) \(.*skipped=' "$RUNNER_TEMP/tools-tests.txt"; then
+            echo "Tests skipped: the runner, the pinned Vyper or py-evm is missing" >&2
+            exit 1
+          fi
