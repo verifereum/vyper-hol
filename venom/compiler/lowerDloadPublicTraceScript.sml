@@ -101,16 +101,15 @@ Theorem ld_dloadbytes_scalar_observation:
   eval_operand op f.lf_src = SOME x /\ eval_operand op f.lf_tgt = SOME y ==>
   x = y
 Proof
-  strip_tac >>
-  `MEM op inst.inst_operands` by gvs[] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `MEM op inst.inst_operands` by (fs[] >> metis_tac[]) >>
   `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
+    (drule ld_numeric_operand_untainted >>
+     disch_then (qspec_then `op` mp_tac) >> simp[]) >>
   `op_prov f.lf_H op = NONE` by
-    (Cases_on `op` >> simp[op_prov_def] >>
-     irule lowerDloadMemoryWritePointEffectTheory.ld_vars_unselected >> qexistsl_tac [`A`,`P`] >> simp[] >>
-     irule ld_dloadbytes_scalar_nonpointer >>
-     goal_assum (drule_at Any) >> metis_tac[]) >>
+    (drule ld_vars_nonpointer_provenance >> disch_then irule >>
+     gen_tac >> disch_tac >>
+     metis_tac[ld_dloadbytes_scalar_nonpointer]) >>
   `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
   drule_all lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> simp[]
 QED
