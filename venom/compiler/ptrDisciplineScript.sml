@@ -574,15 +574,14 @@ End
 
 (* ===== The per-state part and the stage fact ===== *)
 
-(* A REVERT, or a RETURNDATACOPY right before one: both runs revert, with
-   payloads dead_result_rel doesn't compare, so they may read tainted
-   memory. *)
+(* A RETURNDATACOPY right before a REVERT: the revert forwarding's copy.
+   A REVERT itself is not exempt: its payload is observed, so it reads
+   untainted memory. *)
 Definition about_to_revert_def:
   about_to_revert fn inst s <=>
-    inst.inst_opcode = REVERT \/
-    (inst.inst_opcode = RETURNDATACOPY /\
-     ?rinst. active_inst fn rinst (s with vs_inst_idx := SUC s.vs_inst_idx) /\
-             rinst.inst_opcode = REVERT)
+    inst.inst_opcode = RETURNDATACOPY /\
+    ?rinst. active_inst fn rinst (s with vs_inst_idx := SUC s.vs_inst_idx) /\
+            rinst.inst_opcode = REVERT
 End
 
 (* Each nonempty access ending above lo, and each nonempty access through
