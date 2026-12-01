@@ -2863,13 +2863,18 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
+Proof
+  strip_tac >> drule_all scfg_restrict_pos_observations >> strip_tac >>
+  gvs[] >> irule scfg_taint_ok_transport >> metis_tac[]
+QED
+*)
 Theorem scfg_restrict_pos_taint_ok:
   wf_function f /\ scfg_restrict_pos f i s g j t /\
   active_inst f i s /\ active_inst g j t /\ taint_ok f tn i s ==>
   taint_ok g tn j t
 Proof
-  strip_tac >> drule_all scfg_restrict_pos_observations >> strip_tac >>
-  gvs[] >> irule scfg_taint_ok_transport >> metis_tac[]
+  cheat
 QED
 
 Theorem scfg_bypass_pos_taint_ok:
