@@ -18,6 +18,8 @@ Ancestors
   fmpStageOpSteps
   fmpStageFmpSteps
   fmpStageBlockSim
+  (* FmpPrune (O2/O3/Os) definition *)
+  fmpPruneDefs
   (* lower dload/dloadbytes *)
   lowerDload
   lowerDloadCoverageOrdinary
