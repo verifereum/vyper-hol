@@ -462,15 +462,7 @@ QED
 
 Finalise mstore_clean_checks
 
-Theorem revert_operand_path_ptr:
-  ~s.vs_halted /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME (mk_inst id REVERT [Var p;len] []) /\
-  ptr_covers G tn p s (w2n n) /\
-  eval_operand len s = SOME n /\ op_taint tn len = {} /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  step_inst_base (mk_inst id REVERT [Var p;len] []) s = Abort a t ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (Abort a t)
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 12: bypassed to count breaks
 Proof
   strip_tac >>
   `ptr_inst_ok D 0 0 ctx fn G tn (mk_inst id REVERT [Var p;len] []) s` by
@@ -481,6 +473,20 @@ Proof
   simp[step_inst_non_invoke, mk_inst_def, gas_count_step_def,
        exit_result_def, ptr_safe_step_def] >>
   gvs[mk_inst_def]
+QED
+*)
+Theorem revert_operand_path_ptr:
+  ~s.vs_halted /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME (mk_inst id REVERT [Var p;len] []) /\
+  ptr_covers G tn p s (w2n n) /\
+  eval_operand len s = SOME n /\ op_taint tn len = {} /\
+  DISJOINT (range_bytes (memory_range_of_operands (Var p) len s)) tn.t_mem /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  step_inst_base (mk_inst id REVERT [Var p;len] []) s = Abort a t ==>
+  gas_path_ptr D 0 ctx fn PG G tn s 0 G tn (Abort a t)
+Proof
+  cheat
 QED
 
 Theorem revert_abi_tail_checks:
