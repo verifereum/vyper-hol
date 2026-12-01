@@ -91,10 +91,11 @@ Proof
      rpt gen_tac >> disch_tac >>
      conj_tac >- metis_tac[] >>
      conj_tac >- metis_tac[ld_annotated_guard_scalar] >>
-     irule ld_taint_operand_clean >>
-     goal_assum (drule_at (Pat `taint_ok _ _ _ _`)) >> simp[] >>
-     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-     strip_tac >> simp[]) >>
+     `i.inst_opcode <> ASSIGN /\
+      ~MEM i.inst_opcode [MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+       (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
+        strip_tac >> simp[]) >>
+     drule_all ld_taint_operand_clean >> simp[]) >>
   `t' = t /\ step_inst fuel CS i s = OK s` by
     (drule_all ld_guard_backward >> simp[]) >>
   qpat_x_assum `t' = t` SUBST_ALL_TAC >>
