@@ -30,7 +30,22 @@ Ancestors
 
 (* Safe coverage supplies paired endpoints; the exceptional forwarding
    interval uses the actual opener and ASSIGN chronology. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
+Theorem concretize_stage_frame_ptr_ok_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
+  max_live_eom C' = SOME eom ==>
+  !stk PG G tn fn inst s.
+    frame_reachable vs C' stk PG G tn fn inst s ==>
+    access_ok eom G fn inst s /\ taint_ok fn tn inst s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by metis_tac[] >>
@@ -129,28 +144,7 @@ Proof
   drule ptr_reachable_has_chrono_history >> strip_tac >>
   suspend "closing_revert"
 QED
-*)
-Theorem concretize_stage_frame_ptr_ok_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
-  max_live_eom C' = SOME eom ==>
-  !stk PG G tn fn inst s.
-    frame_reachable vs C' stk PG G tn fn inst s ==>
-    access_ok eom G fn inst s /\ taint_ok fn tn inst s
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Resume concretize_stage_frame_ptr_ok_static[closing_revert]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `!b op. MEM b h /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
@@ -175,11 +169,8 @@ Resume concretize_stage_frame_ptr_ok_static[closing_revert]:
      simp[ptr_observe_def]) >>
   simp[access_ok_def, taint_ok_def, about_to_revert_def] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Finalise concretize_stage_frame_ptr_ok_static
-*)
 
 Theorem concretize_stage_frame_ptr_ok:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

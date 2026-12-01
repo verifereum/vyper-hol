@@ -18,7 +18,24 @@ Ancestors
   list rich_list arithmetic words finite_map pred_set
 
 (* The runtime frame contract is consumed at the actual final paired sample. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
+Theorem ptr_dalloca_paired_frame_ptr_static:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
+  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+  taint_ok at.po_fn at.po_taint at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by simp[] >>
@@ -155,30 +172,7 @@ Proof
          source_memory_read_ranges_def] >> metis_tac[]) >>
   suspend "ordinary"
 QED
-*)
-Theorem ptr_dalloca_paired_frame_ptr_static:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
-  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
-  taint_ok at.po_fn at.po_taint at.po_inst at.po_state
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
 Resume ptr_dalloca_paired_frame_ptr_static[ordinary]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `ptr_stage_placements C' positions` by fs[ptr_paired_memory_prefix_def] >>
@@ -249,9 +243,7 @@ Resume ptr_dalloca_paired_frame_ptr_static[ordinary]:
       metis_tac[]) >>
   suspend "read_byte"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
 Resume ptr_dalloca_paired_frame_ptr_static[read_byte]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `!off len i.
@@ -357,9 +349,7 @@ Resume ptr_dalloca_paired_frame_ptr_static[read_byte]:
      asm_rewrite_tac[]) >>
   suspend "read_transport"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
 Resume ptr_dalloca_paired_frame_ptr_static[read_transport]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   qpat_assum `~(a.po_inst.inst_opcode = RETURNDATACOPY \/
@@ -382,11 +372,8 @@ Resume ptr_dalloca_paired_frame_ptr_static[read_transport]:
     metis_tac[])) >>
   disch_then ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
 Finalise ptr_dalloca_paired_frame_ptr_static
-*)
 
 Theorem ptr_dalloca_paired_frame_ptr:
   ptr_paired_prefix R lp positions lo vs C C'
