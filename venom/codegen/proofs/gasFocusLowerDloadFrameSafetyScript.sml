@@ -3,6 +3,7 @@ Theory gasFocusLowerDloadFrameSafety
 Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
   gasFocusLowerDloadActualEntry gasFocusLowerDloadActualInterior
   gasFocusLowerDloadFrameCallEntry gasFocusLowerDloadIndexedTerminalSafety
+  frameReachableAssignAlias
   gasFocusLowerDloadFrameRequestRow gasFocusLowerDloadFrameHaltRow
   gasFocusLowerDloadControlEntryExact gasFocusLowerDloadBranchReset
   gasFocusLowerDloadSuffixCons gasFocusLowerDloadSuffixPop
