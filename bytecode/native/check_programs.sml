@@ -7,6 +7,11 @@
    tools/native_export_parity.py run it with `holbuild run`. *)
 load "vyperCheckContractFrontendLib";
 
+(* holbuild run starts with no current theory, and TAC_PROOF refuses to prove
+   without one; cv's translation of record literals (raw_call flags) proves
+   lemmas as it goes. *)
+val () = Theory.new_theory "check_programs";
+
 exception Frontend of string
 
 fun check path = let

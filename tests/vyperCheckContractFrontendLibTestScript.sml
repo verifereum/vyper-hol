@@ -688,6 +688,11 @@ val _ = assert_fixture_has "pop_element_type.json" "pop not at the element type"
 val _ = check_fixture false "shift_folded_amount.json";
 val _ = check_fixture false "ecrecover_literal_v.json";
 
+(* raw_call inside a folded comparison, in both raw_call target forms:
+   folding sends the call's flags record through cv. *)
+val _ = check_fixture false "raw_call_folded_eq.json";
+val _ = check_fixture true "raw_call_folded_eq.json";
+
 (* A constant may refer to one declared after it: constants are emitted in
    dependency order. *)
 val _ = check_fixture false "constant_forward_reference.json";
