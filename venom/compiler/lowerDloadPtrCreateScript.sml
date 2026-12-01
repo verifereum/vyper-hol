@@ -71,36 +71,50 @@ Proof
     (rpt strip_tac >> irule eval_operand_definedness >> metis_tac[]) >>
   `!op. MEM op i.inst_operands ==> eval_operand op s <> NONE` by metis_tac[] >>
   `dload_vars_match fl fs V G H tn un s t` by metis_tac[dload_boundary_vars] >>
-  `!op. MEM op (if i.inst_opcode = CREATE then [value;sz] else [value;sz;salt]) ==>
-    op_prov G op = NONE /\
-    (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
-    (gen_tac >> disch_tac >> irule dload_create_operand_safety >>
-     gvs[] >> metis_tac[]) >>
+  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
+    (drule taint_ok_observation_operand >>
+     qpat_x_assum `(i.inst_opcode = CREATE /\ _) \/ (i.inst_opcode = CREATE2 /\ _)` strip_assume_tac >> simp[]) >>
   `!op. MEM op (if i.inst_opcode = CREATE then [value;sz] else [value;sz;salt]) ==>
     eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> drule scalar_operand_equal >>
-     disch_then irule >> gvs[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >>
+     Q.SUBGOAL_THEN
+       `(i.inst_opcode = CREATE /\ i.inst_operands = [value;a;sz] /\
+         MEM op [value;sz]) \/
+        (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;a;sz;salt] /\
+         MEM op [value;sz;salt])` assume_tac
+     >- (qpat_x_assum `(i.inst_opcode = CREATE /\ _) \/ (i.inst_opcode = CREATE2 /\ _)`
+           strip_assume_tac >> fs[]) >>
+     `MEM op i.inst_operands` by
+       (qpat_x_assum `(_ /\ _ /\ MEM op _) \/ (_ /\ _ /\ MEM op _)`
+          strip_assume_tac >> fs[] >> metis_tac[]) >>
+     `op_prov G op = NONE` by (drule_all dload_create_operand_safety >> simp[]) >>
+     drule scalar_operand_equal >> disch_then irule >> simp[] >> metis_tac[]) >>
   `~s.vs_call_ctx.cc_static` by
-    (fs[dload_boundary_core_def, dload_equal_environment_def,
-        venom_state_component_equality]) >>
+    (drule dload_boundary_environment >>
+     disch_then (assume_tac o MATCH_MP dload_equal_environment_call_ctx) >> fs[]) >>
   simp[] >> suspend "create_read_inputs"
 QED
 
 Resume dload_create_evaluated_inputs[create_read_inputs]:
   rpt strip_tac >>
-  `op_taint tn a = {}` by (gvs[] >> metis_tac[]) >>
-  `!v. a = Var v ==> v IN V` by (gvs[] >> metis_tac[]) >>
+  `MEM a i.inst_operands` by (qpat_x_assum `(i.inst_opcode = CREATE /\ _) \/ (i.inst_opcode = CREATE2 /\ _)` strip_assume_tac >> simp[]) >>
+  `op_taint tn a = {}` by simp[] >>
+  `!v. a = Var v ==> v IN V` by metis_tac[] >>
   `dload_value_word fl fs {} (op_prov G a) (op_prov H a) x y` by
     (drule_all dload_matched_operand >> simp[]) >>
   `MEM (w2n x,w2n z) (source_memory_read_ranges i s)` by
-    (gvs[source_memory_read_ranges_def, memory_range_of_operands_def,
-         AllCaseEqs()] >>
-     Cases_on `eval_operand value s` >> gvs[] >>
-     Cases_on `eval_operand salt s` >> gvs[] >> metis_tac[]) >>
-  `dload_live_layout lo s.vs_alloca_next t.vs_alloca_next fs /\
-   dload_memory_match fl lo fs tn un s t` by metis_tac[dload_boundary_core_def] >>
+    (qpat_x_assum `!op. MEM op _ ==> eval_operand op s = eval_operand op t` kall_tac >>
+     qpat_x_assum `(i.inst_opcode = CREATE /\ _) \/ (i.inst_opcode = CREATE2 /\ _)`
+       strip_assume_tac >>
+     `eval_operand value s <> NONE` by fs[] >>
+     Cases_on `eval_operand value s` >>
+     fs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+     `eval_operand salt s <> NONE` by fs[] >>
+     Cases_on `eval_operand salt s` >> fs[]) >>
+  drule_then assume_tac dload_boundary_layout >>
+  drule_then assume_tac dload_boundary_memory >>
   `?ops. mem_read_ops i = SOME ops /\ ops.iao_ofst = a` by
-    (gvs[mem_read_ops_def] >> metis_tac[]) >>
+    (qpat_x_assum `(i.inst_opcode = CREATE /\ _) \/ (i.inst_opcode = CREATE2 /\ _)` strip_assume_tac >> simp[mem_read_ops_def]) >>
   Q.SUBGOAL_THEN
     `i.inst_opcode = CALL \/ i.inst_opcode = STATICCALL \/
      i.inst_opcode = DELEGATECALL \/ i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2`
