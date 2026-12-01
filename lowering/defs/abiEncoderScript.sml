@@ -450,7 +450,9 @@ Definition compile_getelemptr_abi_def:
             (if hi_op = Lit 0w then return ()
              else
                do underflow <- emit_op LT [actual_ptr; src_op];
-                  ok <- emit_op ISZERO [underflow];
+                  above <- emit_op GT [actual_ptr; hi_op];
+                  bad <- emit_op OR [underflow; above];
+                  ok <- emit_op ISZERO [bad];
                   emit_void ASSERT [ok]
                od);
             return actual_ptr
@@ -467,12 +469,15 @@ Definition compile_abi_decode_dyn_elem_ptr_def:
        ptr <- emit_op ADD [src_data; off_val];
        (* Python abi_decoder._decode_dyn_array: NONE means immutable
           calldata/code. Lit 0w is the compile-time NONE sentinel, not a
-          runtime zero bound.  A memory element gets only the no-wrap check;
-          its own clamp checks where it ends.  A bounded code element also
+          runtime zero bound.  A memory element gets parent <= ptr <= hi
+          (Vyper's fix for GHSA-mjxq-g4r3-cvjf); its own clamp checks where it
+          ends.  A bounded code element also
           gets a footprint check. *)
        (if hi_op = Lit 0w then return ()
         else
-          do bad <- emit_op LT [ptr; src_data];
+          do underflow <- emit_op LT [ptr; src_data];
+             above <- emit_op GT [ptr; hi_op];
+             bad <- emit_op OR [underflow; above];
              ok <- emit_op ISZERO [bad];
              emit_void ASSERT [ok];
              if load_opc = MLOAD then return ()
