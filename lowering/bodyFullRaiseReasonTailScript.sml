@@ -114,6 +114,91 @@ Proof
     (irule revert_reason_copy_mload >> simp[ADD_COMM] >>
      goal_assum (drule_at (Pat `run_inst_seq _ _ = _`)) >>
      simp[ADD_COMM]) >>
+  `tnf.t_mem =
+     (tn.t_mem DIFF {i | w2n b <= i /\ i < w2n b+(32+contractABI$ceil32 L)}) UNION
+     {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}` by
+    (`(~31w:bytes32) && (n2w L+31w) = n2w (contractABI$ceil32 L)` by
+       (`(~31w:bytes32) =
+          0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0w`
+          by blastLib.BBLAST_TAC >>
+        pop_assum SUBST1_TAC >> rewrite_tac [Once wordsTheory.WORD_ADD_COMM] >>
+        irule abiEncoderRoundingTheory.abi_encoder_round_ceil32 >>
+        simp[wordsTheory.dimword_def] >> decide_tac) >>
+     `contractABI$ceil32 L+32 < dimword(:256)` by
+       (mp_tac (Q.INST [`cnt` |-> `L`] abiEncoderRoundingTheory.abi_encoder_ceil32_bounds) >>
+        simp[wordsTheory.dimword_def] >> decide_tac) >>
+     qpat_assum `!k. k < 5 ==> _` (fn th =>
+       map_every (fn k => qspec_then k assume_tac th) [`0`, `1`, `2`, `3`, `4`]) >>
+     fs[lookup_var_def] >>
+     qpat_x_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`
+       (qspec_then `ARB` mp_tac) >>
+     simp[revert_reason_copy_def] >>
+     simp[Once inst_seq_ptr_def] >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs, mk_inst_def,
+          venomExecSemanticsTheory.exec_read1_def, eval_operand_def, lookup_var_def] >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     simp[Once inst_seq_ptr_def] >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomExecSemanticsTheory.exec_pure1_def, eval_operand_def] >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     simp[Once inst_seq_ptr_def] >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
+          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
+          ASCIInumbersTheory.toString_11] >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     simp[Once inst_seq_ptr_def] >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
+          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
+          ASCIInumbersTheory.toString_11] >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     simp[Once inst_seq_ptr_def] >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
+          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
+          wordsTheory.word_add_n2w, ADD_COMM, ASCIInumbersTheory.toString_11] >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g5 t5 [_] s5 _ _` >>
+     `!i x y tx. MEM i.inst_opcode [MLOAD;NOT;ADD;AND] /\
+         y.vs_allocas = x.vs_allocas /\ y.vs_fmp = x.vs_fmp ==>
+         (step_taint i x y tx).t_mem = tx.t_mem` by
+       (rpt gen_tac >> simp[] >> strip_tac >>
+        `ptrDiscipline$new_site_bytes x y = {}` by
+          (simp[ptrDisciplineTheory.new_site_bytes_def, pred_setTheory.EXTENSION,
+                finite_mapTheory.FLOOKUP_DEF] >>
+           rpt gen_tac >> Cases_on `aid IN FDOM x.vs_allocas` >> simp[]) >>
+        simp[ptrDisciplineTheory.step_taint_def, ptrDisciplineTheory.mem_taint_def,
+             ptrDisciplineTheory.step_writes_def, ptrDisciplineTheory.written_taint_def,
+             codegenRelTheory.source_memory_write_ranges_def, ptrDisciplineTheory.range_bytes_def] >>
+        every_case_tac >> simp[]) >>
+     `t5.t_mem = tn.t_mem` by simp[Abbr `t5`] >>
+     `eval_operand (Var (STRING #"%" (toString (v+2)))) s5 = SOME b /\
+      eval_operand (Var src) s5 = SOME a /\
+      eval_operand (Var (STRING #"%" (toString (u+4)))) s5 =
+        SOME (n2w (contractABI$ceil32 L+32))` by
+       simp[Abbr `s5`, eval_operand_def, lookup_var_def,
+            finite_mapTheory.FLOOKUP_UPDATE, ASCIInumbersTheory.toString_11] >>
+     simp[GSYM mk_inst_def] >>
+     simp[Once inst_seq_ptr_def] >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs, mk_inst_def] >>
+     simp[inst_seq_ptr_def] >>
+     disch_then (SUBST1_TAC o CONJUNCT2 o CONJUNCT2) >>
+     simp[ptrDisciplineTheory.step_taint_def, ptrDisciplineTheory.mem_taint_def,
+          ptrDisciplineTheory.new_site_bytes_def, ptrDisciplineTheory.step_writes_def,
+          ptrDisciplineTheory.written_taint_def, ptrDisciplineTheory.range_bytes_def,
+          codegenRelTheory.source_memory_write_ranges_def,
+          codegenRelTheory.sized_source_write_range_def,
+          venomExecSemanticsTheory.mcopy_def, write_memory_with_expansion_def,
+          finite_mapTheory.FLOOKUP_DEF] >>
+     simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
+  conj_tac >- simp[] >>
+  conj_tac >- simp[] >>
+  conj_tac
+  >- (`L <= contractABI$ceil32 L` by simp[contractABITheory.le_ceil32] >>
+      simp[pred_setTheory.IN_DIFF]) >>
+  conj_tac
+  >- (simp[pred_setTheory.IN_DIFF] >> rpt strip_tac >> gvs[] >> decide_tac) >>
   drule revert_reason_copy_allocation_frame >> strip_tac >> simp[] >>
   rpt strip_tac >> fs[] >>
   qpat_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
@@ -303,7 +388,10 @@ Proof
                  ["%" ++ toString ((u:num)+5)]`, `s` |-> `r`,
                  `out` |-> `"%" ++ toString ((u:num)+5)`]) >>
              simp[NoAsms, mk_inst_def] >>
-             disch_then irule >> metis_tac[]) >>
+             disch_then irule >>
+             qpat_assum `r.vs_alloca_next+32 < dimword(:256)` mp_tac >>
+             simp[wordsTheory.dimword_def] >>
+             (wordsLib.WORD_DECIDE_TAC)) >>
          simp[NoAsms, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >> decide_tac) >>
      rename1 `FLOOKUP r.vs_allocas (j+6) = SOME entry` >>
      PairCases_on `entry` >>
@@ -354,7 +442,9 @@ Proof
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`n2w B`, `L`, `n2w (B+32)`, `n2w TP`, `c`, `M`, `sa`] >>
      pure_asm_rewrite_tac[ADD_ASSOC] >> simp[NoAsms] >>
-     conj_tac >- decide_tac >>
+     conj_tac
+     >- (qpat_assum `B+64+M < dimword(:256)` mp_tac >>
+         pure_rewrite_tac[EVAL ``dimword(:256)``] >> decide_tac) >>
      qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) r = OK sa` mp_tac >>
      simp[NoAsms]) >>
   qpat_assum `!D. ?gf tf. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`

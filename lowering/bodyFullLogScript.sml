@@ -454,27 +454,35 @@ Proof
 QED
 
 (* A static LOG still checks the pointer discipline before aborting. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 34: bypassed to count breaks
+Theorem compile_log_emit_static_origin_ptr_path:
+  emit_inst LOG (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++
+    [len_op;ptr_op]) [] sa = ((),sb) /\
+  LENGTH topic_ops < dimword (:256) /\
+  eval_operands topic_ops s = SOME topics /\
+  eval_operand ptr_op s = SOME off /\ eval_operand len_op s = SOME len /\
+  EVERY (\op. op_taint tn op = {}) (ptr_op::len_op::topic_ops) /\
+  (w2n len <> 0 ==> ?v. ptr_op = Var v /\ ptr_covers G tn v s (w2n len)) /\
+  (!i. w2n off <= i /\ i < w2n off + w2n len ==> i NOTIN tn.t_mem) /\
+  (w2n len = 0 \/ w2n off + w2n len <= s.vs_alloca_next) /\
+  s.vs_call_ctx.cc_static /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
+  fn_has_code sa sb func /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next ==>
+  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)
 Proof
-  strip_tac >> gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gen_tac >>
   qabbrev_tac `inst = mk_inst sa.cs_next_id LOG
     (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++ [len_op;ptr_op]) []` >>
   `step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (irule log_emit_static_step >> simp[Abbr `inst`, mk_inst_def] >> gvs[wordsTheory.dimword_def]) >>
-  `access_ok 0 G func inst s /\ taint_ok func tn inst s` by
-    (conj_tac
-     >- (mp_tac (Q.INST [`fn` |-> `func`, `id` |-> `sa.cs_next_id`,
-           `n` |-> `len`, `off` |-> `off`, `vals` |-> `topics`]
-           (Q.INST [`topics` |-> `topic_ops`, `len` |-> `len_op`,
-                    `pop` |-> `ptr_op`] (SPEC_ALL rawLogPtrInstTheory.log_access_ok))) >>
-         (impl_tac >-
-           (simp[] >> rpt strip_tac >> gvs[ptr_covers_def, eval_operand_def] >>
-            metis_tac[wordsTheory.w2n_eq_0])) >> simp[Abbr `inst`]) >>
-     mp_tac (Q.INST [`fn` |-> `func`, `id` |-> `sa.cs_next_id`,
-       `n` |-> `len`, `off` |-> `off`, `vals` |-> `topics`]
-       (Q.INST [`topics` |-> `topic_ops`, `len` |-> `len_op`,
-                `pop` |-> `ptr_op`] (SPEC_ALL rawLogPtrInstTheory.log_taint_ok))) >>
-     (impl_tac >- fs[]) >> simp[Abbr `inst`]) >>
+  `access_ok 0 G func inst s` by
+    (unabbrev_all_tac >> irule rawLogPtrInstTheory.log_access_ok >>
+     simp[] >> strip_tac >>
+     `w2n len <> 0` by simp[wordsTheory.w2n_eq_0] >>
+     gvs[ptr_covers_def, eval_operand_def] >> metis_tac[ADD_COMM]) >>
+  `taint_ok func tn inst s` by
+    (unabbrev_all_tac >> irule rawLogPtrInstTheory.log_taint_ok >> fs[]) >>
   `access_ok lo G func inst s` by
     (gvs[access_ok_def] >> rpt strip_tac >> metis_tac[arithmeticTheory.ADD_EQ_0]) >>
   `step_inst 0 ctx inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
@@ -508,26 +516,6 @@ Proof
      simp[Abbr `inst`, mk_inst_def, exit_result_def] >> gvs[mk_inst_def]) >>
   irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
   simp[exit_result_def]
-QED
-*)
-Theorem compile_log_emit_static_origin_ptr_path:
-  emit_inst LOG (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++
-    [len_op;ptr_op]) [] sa = ((),sb) /\
-  LENGTH topic_ops < dimword (:256) /\
-  eval_operands topic_ops s = SOME topics /\
-  eval_operand ptr_op s = SOME off /\ eval_operand len_op s = SOME len /\
-  EVERY (\op. op_taint tn op = {}) (ptr_op::len_op::topic_ops) /\
-  (w2n len <> 0 ==> ?v. ptr_op = Var v /\ ptr_covers G tn v s (w2n len)) /\
-  (!i. w2n off <= i /\ i < w2n off + w2n len ==> i NOTIN tn.t_mem) /\
-  (w2n len = 0 \/ w2n off + w2n len <= s.vs_alloca_next) /\
-  s.vs_call_ctx.cc_static /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
-  fn_has_code sa sb func /\ s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-    (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)
-Proof
-  cheat
 QED
 
 Theorem log_full_source_suffix_result:

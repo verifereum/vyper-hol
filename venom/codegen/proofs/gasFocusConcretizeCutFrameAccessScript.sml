@@ -38,7 +38,7 @@ Proof
   qexists `i` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
+(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all focus_concretize_window_opcode >> strip_tac
@@ -64,7 +64,7 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
+(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fixed_region_reserved lo C /\
@@ -149,7 +149,7 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
+(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Resume focus_concretize_paired_frame_access_ptr_safe[access]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `lo <= eom` by
@@ -238,7 +238,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
 QED
 *)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
+(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   Cases_on `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT`
@@ -309,7 +309,7 @@ Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
 QED
 *)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
+(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Finalise focus_concretize_paired_frame_access_ptr_safe[local]
 *)
 
