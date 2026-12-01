@@ -160,6 +160,9 @@ Theorem dload_actual_copy_terminal_mode:
   (!v. v IN set (fn_ir_vars f) ==>
     (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
   in_revert_forward g t /\
+  (!tb p q. lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\
+     same_after_assigns (REVERSE (TAKE t.vs_inst_idx tb.bb_instructions)) p q ==>
+     eval_operand p t = eval_operand q t) /\
   step_inst fuel Ct i t = OK t' ==>
   !jnext. active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
   dload_terminal_mode lo P vs C ds (step_prov PH H i t')

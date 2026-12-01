@@ -5,7 +5,8 @@ Ancestors lowerDloadPtrCopy lowerDloadPtrNormalNext lowerDloadPtrJointNext
   lowerDloadPtrAggregate lowerDloadPtrPhase lowerDloadPtrRel lowerDloadPtrStatic
   lowerDloadDefs o1ContractLowerDload o1PassContract lowerDloadPtrRawReachable
   ptrDiscipline unitShapeDefs codegenRel venomExecSemantics venomState
-  venomInst venomWf venomExecProps contextCodegenRel list rich_list pred_set finite_map
+  venomInst venomWf venomExecProps contextCodegenRel frameReachableAssignAlias
+  list rich_list pred_set finite_map
 
 val dload_joint_tracked_external_copy_normal_next_header = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
@@ -358,6 +359,7 @@ val dload_joint_tracked_external_copy_routed_next_header = ``
         (?qc'. lower_dload_function_supply qc c.cf_fn = (d.cf_fn,qc')) /\
         dload_control_match qc c.cf_fn d.cf_fn c.cf_state d.cf_state
           c.cf_inst [c.cf_inst] 0))) /\
+  frame_reachable vs C' ds PH H un g j t /\
   active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel C' j t = OK t1 /\
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
