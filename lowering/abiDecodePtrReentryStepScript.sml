@@ -110,13 +110,32 @@ Proof
   strip_tac >> drule_all abi_decoder_step_inputs_defined >> strip_tac >>
   drule_all abi_decoder_step_vars_extend >> strip_tac >>
   drule_all abi_decode_ptr_reentry_access >> strip_tac >>
-  drule_all abi_decode_ptr_reentry_taint_ok >> strip_tac >>
   drule_all abi_decoder_reentry_non_invoke >> strip_tac >>
   `step_inst fuel ctx inst s = OK u` by simp[step_inst_non_invoke] >>
   rename1 `step_inst_base inst t = OK v` >>
   `step_inst fuel ctx inst t = OK v` by simp[step_inst_non_invoke] >>
-  imp_res_tac abi_decode_ptr_reentry_check_frame >>
-  gvs[ptr_inst_ok_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
+  qpat_assum `abi_decoder_vars_extend extras s t`
+    (strip_assume_tac o MATCH_MP abi_decode_ptr_reentry_check_frame) >>
+  qpat_assum `abi_decoder_vars_extend extras u v`
+    (strip_assume_tac o MATCH_MP abi_decode_ptr_reentry_check_frame) >>
+  qpat_x_assum `ptr_inst_ok D lo fuel ctx fn G tn inst s`
+    (strip_assume_tac o REWRITE_RULE [ptr_inst_ok_def]) >>
+  rewrite_tac[ptr_inst_ok_def] >>
+  conj_tac >-
+    (qpat_assum `!lo fn G. access_ok lo G fn inst s <=> _`
+       (qspecl_then [`lo`, `fn`, `G`] (irule o iffLR)) >> simp[]) >>
+  conj_tac >-
+    (drule_all (INST_TYPE [``:'a`` |-> ``:ir_function``]
+       abi_decode_ptr_reentry_taint_ok) >>
+     disch_then (fn th => pure_rewrite_tac[GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qpat_x_assum `allocas_from lo s` mp_tac >> simp[allocas_from_def]) >>
+  conj_tac >-
+    (strip_tac >> qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` drule >>
+     simp[allocas_below_fmp_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `inst.inst_opcode <> INVOKE ==> _` mp_tac >>
+  simp[]
 QED
 
 Theorem abi_decode_ptr_reentry_revert_inst:
