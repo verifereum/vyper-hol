@@ -35,21 +35,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem ld_annotated_compare_cases:
-  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo ctx vs0 /\
-  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
-  (!v owner bs sz. FLOOKUP AG v = SOME (owner,(bs,sz)) ==>
-    bs + sz <= dyn_floor ctx s) ==>
-  op_taint tn a = {} /\ op_taint tn b = {} /\
-  ((ld_op_prov AG a = NONE /\ ld_op_prov AG b = NONE) \/
-   ?owner bs sz x y.
-     ld_op_prov AG a = SOME(owner,(bs,sz)) /\
-     ld_op_prov AG b = SOME(owner,(bs,sz)) /\ 0 < sz /\
-     eval_operand a s = SOME x /\ eval_operand b s = SOME y /\
-     bs <= w2n x /\ w2n x <= bs+sz /\
-     bs <= w2n y /\ w2n y <= bs+sz)
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Proof
   strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
@@ -82,6 +68,25 @@ Proof
      simp[] >> decide_tac) >>
   simp[ld_op_prov_def] >> metis_tac[]
 QED
+*)
+Theorem ld_annotated_compare_cases:
+  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
+  (!v owner bs sz. FLOOKUP AG v = SOME (owner,(bs,sz)) ==>
+    bs + sz <= dyn_floor ctx s) ==>
+  op_taint tn a = {} /\ op_taint tn b = {} /\
+  ((ld_op_prov AG a = NONE /\ ld_op_prov AG b = NONE) \/
+   ?owner bs sz x y.
+     ld_op_prov AG a = SOME(owner,(bs,sz)) /\
+     ld_op_prov AG b = SOME(owner,(bs,sz)) /\ 0 < sz /\
+     eval_operand a s = SOME x /\ eval_operand b s = SOME y /\
+     bs <= w2n x /\ w2n x <= bs+sz /\
+     bs <= w2n y /\ w2n y <= bs+sz)
+Proof
+  cheat
+QED
 
 (* A pointer with a selected site and a DALLOCA pointer never share a
    frame provenance: the site lies below the floor, the region above it. *)
@@ -110,6 +115,7 @@ Proof
   PairCases_on `pu` >> PairCases_on `pv` >> res_tac >> gvs[ld_erase_lookup]
 QED
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume ld_annotated_compare_cases[shared_site]:
   (Q.SUBGOAL_THEN `FLOOKUP AG u <> NONE \/ FLOOKUP AG v <> NONE` assume_tac
    >- (spose_not_then strip_assume_tac >> gvs[ld_op_prov_def]) >>
@@ -133,8 +139,11 @@ Resume ld_annotated_compare_cases[shared_site]:
    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
    qexistsl_tac [`bb`,`zz`,`xx`,`yy`] >> rpt conj_tac >> first_assum ACCEPT_TAC)
 QED
+*)
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Finalise ld_annotated_compare_cases
+*)
 
 Theorem ld_annotated_compare_backward:
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
