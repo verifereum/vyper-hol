@@ -1005,7 +1005,7 @@ Proof
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> irule taint_agree_external_operands >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `taint_ok _ _ _ _` (irule_at Any) >> simp[]) >>
+     (gvs [taint_ok_def] >> metis_tac [])) >>
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
