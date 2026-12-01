@@ -2,17 +2,19 @@
 
 vyper-hol proves, in the HOL4 theorem prover, that Vyper contracts compiled
 by its compiler definition behave on the EVM the way the Vyper source says
-they should. Four theorems state this for a single-module contract:
+they should. Four theorems state this for a contract built from a list of
+modules (imports and exports); a single-file contract is the case of one
+module and no exports:
 
 - **Deployment correctness**
-  ([`e2e_deploy_correctness_deployed`](#thm-e2eDeployed-e2e_deploy_correctness_deployed)):
+  ([`e2e_deploy_correctness_deployed_mods`](#thm-e2eModsDeployed-e2e_deploy_correctness_deployed_mods)):
   when its hypotheses hold, running the compiled deployment bytecode
   either stops by starvation (below) or gives the constructor's result,
   and then, if the constructor succeeded and the new account isn't
   scheduled for deletion, it has installed a contract that the call
   theorems apply to.
 - **Call correctness**
-  ([`vyper_call_correct_deployed`](#thm-e2eDeployed-vyper_call_correct_deployed)):
+  ([`vyper_call_correct_deployed_mods`](#thm-e2eModsDeployed-vyper_call_correct_deployed_mods)):
   a later call to that contract, with any calldata, either gives the
   result the source semantics gives or stops by starvation (below), when
   the call's own hypotheses hold; and, whether the frame is nested or the
@@ -21,8 +23,8 @@ they should. Four theorems state this for a single-module contract:
   (below), the contract is still deployed for the next call, storage
   condition included.
 - **Gas sufficiency for deployment and for calls**
-  ([`e2e_deploy_gas_sufficient`](#thm-e2eGasSufficientTop-e2e_deploy_gas_sufficient),
-  [`vyper_call_gas_sufficient_deployed`](#thm-e2eDeployed-vyper_call_gas_sufficient_deployed)):
+  ([`e2e_deploy_gas_sufficient_mods`](#thm-e2eModsTopsDraft-e2e_deploy_gas_sufficient_mods),
+  [`vyper_call_gas_sufficient_deployed_mods`](#thm-e2eModsDeployed-vyper_call_gas_sufficient_deployed_mods)):
   starvation (below) by running out of gas is avoidable: with enough gas,
   the compiled code doesn't run out of gas, provided the larger-gas run
   meets the storage and call-trace conditions and the source doesn't stop
@@ -30,11 +32,17 @@ they should. Four theorems state this for a single-module contract:
   runtime code exceeds the EVM's code-size limit. Starvation by stack
   overflow is ruled out when the code passes the static stack check.
 
-Four more theorems state the same for a contract built from several
-modules (imports and exports); see
-[Contracts with several modules](#contracts-with-several-modules).
+For a single-file contract (a one-element module list `[(NONE, tops)]` with
+no exports), the theorems `e2e_deploy_correctness_deployed_mods_singleton`,
+`vyper_call_correct_deployed_mods_singleton`,
+`e2e_deploy_gas_sufficient_mods_singleton` and
+`vyper_call_gas_sufficient_deployed_mods_singleton` prove each statement
+equal to its single-module counterpart (`e2e_deploy_correctness_deployed`,
+`vyper_call_correct_deployed`, `e2e_deploy_gas_sufficient` and
+`vyper_call_gas_sufficient_deployed`), and `deployed_mods_singleton` proves
+`deployed_mods` equal to `deployed`.
 
-All eight are proved with no admitted steps at the commit this page was
+All four are proved with no admitted steps at the commit this page was
 built from: `holbuild check` reports each one clean. Each theorem is
 stated in full below the words that explain it, with every hypothesis and,
 at the end of the page, the definitions they rest on. The explanations
@@ -47,10 +55,11 @@ A **source semantics** and an **EVM semantics**, both written in HOL4 as
 executable functions:
 
 - The Vyper semantics is vyper-hol's definitional interpreter. A contract is
-  its list of top-level declarations (`tops`), which vyper-hol's own
-  frontend translates from the annotated AST that Vyper's parser and type
-  checker produce. The frontend evaluates compile-time constants itself,
-  from their source expressions.
+  a list of modules `mods`, each a list of top-level declarations, which
+  vyper-hol's own frontend translates from the annotated AST that Vyper's
+  parser and type checker produce, and an export list `exps`, which says
+  which functions of imported modules the contract exposes. The frontend
+  evaluates compile-time constants itself, from their source expressions.
   `load_contract`
   runs the constructor and `call_external` runs one external call. The
   interpreter is tested against Vyper's own test suite.
@@ -59,7 +68,7 @@ executable functions:
   tested against the Ethereum execution spec tests.
 
 The compiler is the HOL function
-[`compile_vyper fin policy tops`](#nx-compileVyper-compile_vyper),
+[`compile_vyper_mods fin policy mods exps`](#nx-compileUnit-compile_vyper_mods),
 which returns the deployment bytecode and the runtime bytecode, or nothing
 if it refuses the contract. It lowers Vyper to Venom, Vyper's intermediate
 representation, runs the Venom passes of Vyper's `-O1` pipeline, and
@@ -97,10 +106,11 @@ operand is not constrained.
 Each theorem's hypotheses are listed below its statement, with a
 plain-language note on each. In groups:
 
-- **The compiler accepted the contract.** `compile_vyper` returned bytecode,
+- **The compiler accepted the contract.** `compile_vyper_mods` returned bytecode,
   with one of the accepted finalizers.
 - **The contract type-checks.** vyper-hol's own contract checker
-  (`check_contract`) accepts it, and the source state and transaction are
+  (`check_contract`) accepts its modules, the export list is valid for
+  them, and the source state and transaction are
   well typed: values fit their types and machine words. This is a check the
   theorem's user runs on their contract, by evaluation in HOL.
 - **The EVM starts where the source starts.** A fresh frame (for deployment,
@@ -116,13 +126,13 @@ plain-language note on each. In groups:
   regions of the same kind not to overlap, transient regions to avoid the
   lock slots, for a call, the source's initial storage to decode on the
   regions ([`storage_ok`](#def-e2eCorrectness-storage_ok), part of
-  `deployed`; deployment doesn't assume it, and establishes it for later
+  `deployed_mods`; deployment doesn't assume it, and establishes it for later
   calls), and the
   source run, for every gas filling, to keep within them: every storage
   region it uses is in `H`, every lock it takes is in the lock list, and
   every storage it takes back from a called contract decodes on the
-  regions ([`call_within`](#def-e2eCorrectness-call_within),
-  [`deploy_within`](#def-e2eDeployEntry-deploy_within)).
+  regions ([`call_within_mods`](#def-e2eModsDefs-call_within_mods),
+  [`deploy_within_mods`](#def-e2eDeployModsDefs-deploy_within_mods)).
   The contract's storage and transient storage then agree with the
   source's at every byte except the unused bytes of a value's layout in a
   region the run touched; other accounts agree exactly.
@@ -135,7 +145,7 @@ frame. Then the run finishes, and either the frame is **starved** (below),
 or:
 
 - the result matches the source constructor's
-  ([`deploy_result_rel_at`](#def-e2eDeployed-deploy_result_rel_at)):
+  ([`deploy_result_rel_at_mods`](#def-e2eModsDeployed-deploy_result_rel_at_mods)):
   on success the account holds the runtime bytecode followed by the
   encoded immutables (or, if the constructor self-destructs, no code and
   the account is scheduled for deletion), and balances, storage,
@@ -143,34 +153,35 @@ or:
   with the source's; when the
   source constructor fails, the frame fails as described for calls below; and
 - on success, unless the new account is scheduled for deletion, the
-  contract is [`deployed`](#def-e2eDeployed-deployed) at its address:
+  contract is [`deployed_mods`](#def-e2eModsDeployed-deployed_mods) at its address:
   its code is installed, and for every well-typed transaction to it the
   source state is well typed and deployed, and its storage meets the
   storage condition for `H`.
 
-`deployed H` is the one thing the call theorems assume about the installed
+`deployed_mods H` is the one thing the call theorems assume about the installed
 contract and its state, so the two compose: the call theorems apply to each
 later call whose own hypotheses (below) hold, and the call correctness
-theorem concludes that the same `deployed H` holds for the call after it. The
+theorem concludes that the same `deployed_mods H` holds for the call after it. The
 deployment's next source state
 ([`next_source_machine`](#def-e2eDefs-next_source_machine))
 is the source's result with the EVM run's accounts after deletions, and
 with transient storage, logs and pending deletions cleared.
 
-<!-- dossier: thm-e2eDeployed-e2e_deploy_correctness_deployed -->
+<!-- dossier: thm-e2eModsDeployed-e2e_deploy_correctness_deployed_mods -->
 
 ## Call correctness
 
 For a deployed contract and any transaction to it, with any calldata,
 when the hypotheses below hold, the EVM run of the call frame finishes,
 and either the frame is starved, or
-([`calldata_result_rel`](#def-e2eCorrectness-calldata_result_rel)):
+([`calldata_result_rel_mods`](#def-e2eModsDefs-calldata_result_rel_mods)):
 
-- if the calldata selects no function
-  ([`calldata_dispatch`](#def-vyperCalldata-calldata_dispatch) returns
-  nothing), the frame reverts with empty return data;
+- if the calldata selects no function (calldata is dispatched over the
+  main module's external functions and the exported ones;
+  [`calldata_dispatch_mods`](#def-e2eModsDefs-calldata_dispatch_mods)
+  returns nothing), the frame reverts with empty return data;
 - otherwise the result matches the source semantics' run of the selected
-  function ([`call_result_rel_at`](#def-e2eDefs-call_result_rel_at)):
+  function ([`call_result_rel_at_mods`](#def-e2eModsDefs-call_result_rel_at_mods)):
   - a normal return gives the ABI encoding of the returned value as return
     data (for a `@raw_return` function, the returned bytes themselves),
     with the same balances, storage, transient storage, logs and
@@ -183,7 +194,7 @@ and either the frame is starved, or
 
 Whether or not the frame starved, when the contract is not scheduled for
 deletion afterwards and the frame was entered by a call made in the world
-it started from (the snapshot condition below), it is still `deployed H`,
+it started from (the snapshot condition below), it is still `deployed_mods H`,
 storage condition included,
 in the source world after the call
 ([`world_after_call`](#def-e2eDeployed-world_after_call)), for a nested
@@ -210,7 +221,7 @@ call, whose other hypotheses still have to hold.
   calling it (verifereum proves this in rely form), but composing that
   with this theorem is not stated here.
 
-<!-- dossier: thm-e2eDeployed-vyper_call_correct_deployed -->
+<!-- dossier: thm-e2eModsDeployed-vyper_call_correct_deployed_mods -->
 
 ## Gas sufficiency
 
@@ -230,42 +241,16 @@ frame, it does not run out of gas.
   regions `H` (below) for every gas filling, the larger-gas run's call
   trace is bounded, and, for every gas filling, that source run does not
   stop with one of the errors listed in
-  [`gas_source_exempt`](#def-e2eGasSufficient-gas_source_exempt):
+  [`gas_source_exempt_mods`](#def-e2eModsDefs-gas_source_exempt_mods):
   a value transfer that would overflow the recipient's balance
-  ([`unspecified_behaviour_exempt`](#def-e2eDefs-unspecified_behaviour_exempt)),
+  ([`unspecified_behaviour_exempt_mods`](#def-sourceExemptMods-unspecified_behaviour_exempt_mods)),
   a contract creation whose init code exceeds the EVM's size limit (no
   amount of gas helps there), or, in a static call, `UNREACHABLE` or a
   runtime error other than a missing gas reading.
 - For deployment, under the same three conditions on the larger-gas
-  constructor run (with `deploy_gas_source_exempt` in place of
-  `gas_source_exempt`), running out of gas with that much gas implies
+  constructor run (with `deploy_gas_source_exempt_mods` in place of
+  `gas_source_exempt_mods`), running out of gas with that much gas implies
   the runtime bytecode plus immutables exceeds the EVM's code-size limit.
-
-<!-- dossier: thm-e2eGasSufficientTop-e2e_deploy_gas_sufficient -->
-
-<!-- dossier: thm-e2eDeployed-vyper_call_gas_sufficient_deployed -->
-
-## Contracts with several modules
-
-A Vyper contract can import other modules and export their functions. The
-four theorems below are the four above with a list of modules `mods` and an
-export list `exps` in place of one module's declarations `tops`, and with
-`compile_vyper_mods` in place of `compile_vyper`. The export list says which
-functions of imported modules the contract exposes, and calldata is
-dispatched over the main module's external functions and those exports.
-For a list holding one main module and no exports, each says exactly what
-its single-module counterpart says: the theorems
-`e2e_deploy_correctness_deployed_mods_singleton`,
-`vyper_call_correct_deployed_mods_singleton`,
-`e2e_deploy_gas_sufficient_mods_singleton` and
-`vyper_call_gas_sufficient_deployed_mods_singleton` prove each pair of
-statements equal there, and `deployed_mods_singleton` proves
-`deployed_mods` equal to `deployed`. Deployment hands `deployed_mods H` to
-the call theorems, and a call hands it on, as for one module.
-
-<!-- dossier: thm-e2eModsDeployed-e2e_deploy_correctness_deployed_mods -->
-
-<!-- dossier: thm-e2eModsDeployed-vyper_call_correct_deployed_mods -->
 
 <!-- dossier: thm-e2eModsTopsDraft-e2e_deploy_gas_sufficient_mods -->
 
@@ -273,11 +258,11 @@ the call theorems, and a call hands it on, as for one module.
 
 ## What the theorems do not cover
 
-- **Contracts the compiler definition refuses.** If `compile_vyper` (or
-  `compile_vyper_mods`) returns nothing, the theorems say nothing.
+- **Contracts the compiler definition refuses.** If
+  `compile_vyper_mods` returns nothing, the theorems say nothing.
 - **The frontend and the Python compiler.** Vyper's parsing and semantic
   analysis are not verified, and neither is vyper-hol's translation of
-  their annotated AST into `tops` (or `mods` and `exps`): the theorems
+  their annotated AST into `mods` and `exps`: the theorems
   take it as given, whatever produced it, and ask only that
   `check_contract` accept it and the compiler compile it (with the other
   hypotheses). They are about
@@ -297,11 +282,7 @@ All the proof scripts are public. From a checkout of
 page's header, with [holbuild](https://github.com/HOL-Theorem-Prover/holbuild):
 
 ```sh
-holbuild check e2eDeployedTheory:e2e_deploy_correctness_deployed \
-  e2eDeployedTheory:vyper_call_correct_deployed \
-  e2eGasSufficientTopTheory:e2e_deploy_gas_sufficient \
-  e2eDeployedTheory:vyper_call_gas_sufficient_deployed \
-  e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods \
+holbuild check e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods \
   e2eModsDeployedTheory:vyper_call_correct_deployed_mods \
   e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods \
   e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods
