@@ -127,8 +127,16 @@ Proof
                  else [addr;sz;rs]) ==>
      op_prov G op = NONE /\
      (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
-    (gen_tac >> disch_tac >> irule dload_call_operand_safety >>
-     gvs[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >>
+     Q.SUBGOAL_THEN
+       `((i.inst_opcode = CALL /\
+          i.inst_operands = [gas;addr;value;a;sz;r;rs] /\
+          MEM op [addr;value;sz;rs]) \/
+         (i.inst_opcode = STATICCALL /\
+          i.inst_operands = [gas;addr;a;sz;r;rs] /\
+          MEM op [addr;sz;rs]))` assume_tac
+     >- (qpat_x_assum `MEM op (if _ then _ else _)` mp_tac >> fs[]) >>
+     drule_all dload_call_operand_safety >> simp[]) >>
   `!op. MEM op (if i.inst_opcode = CALL then [addr;value;sz;rs]
                  else [addr;sz;rs]) ==>
      eval_operand op s = eval_operand op t` by
