@@ -949,8 +949,9 @@ Proof
         qexistsl_tac [`s.vs_inst_idx`, `pos`] >>
         gvs[wf_ssa_def, MEM, invokeCopyFwdCommonDefsTheory.is_mem_addr_position_def]) >>
      `op_taint tn op = {}` by
-       (irule taint_ok_observation_operand >> simp[] >>
-        metis_tac[EL_MEM, MEM]) >>
+       (`MEM op inst.inst_operands` by metis_tac[EL_MEM] >>
+        drule taint_ok_observation_operand >>
+        disch_then irule >> fs[MEM]) >>
      metis_tac[taint_agree_operand_clean]) >>
   `!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op s) ==>
     IS_SOME (eval_operand (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb) op) t)` by
