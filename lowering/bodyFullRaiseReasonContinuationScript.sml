@@ -100,6 +100,7 @@ Theorem reason_normalized_tail_origin_ptr:
   lookup_var ("%" ++ toString (v+2)) sh = SOME (n2w TP) ==>
   ptr_covers Gh tnh ("%" ++ toString (v+2)) sh M ==>
   (!i. B <= i /\ i < B+32 ==> i NOTIN tnh.t_mem) ==>
+  local_ptrs_reserved cenv sb /\
   sb.cs_next_var = v+3 /\
   v+3 <= u /\ id+4 <= j /\ sc.cs_next_var = u /\
   (!x. not_fresh_at sb x ==> lookup_var x s = lookup_var x sh) /\
@@ -412,6 +413,8 @@ Resume reason_nonliteral_encoder_origin_ptr[tail_inputs]:
    ptr_covers Gh thn ("%" ++ toString (sm.cs_next_var+2))
       (th with vs_inst_idx := s.vs_inst_idx+4) M` by
     (fs[ptr_covers_def, lookup_var_def]) >>
+  `local_ptrs_reserved cenv sb` by
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sm` >> fs[]) >>
   qpat_assum `stmt_state_rel _ _ _ _ _ _ su`
     (mp_then Any mp_tac reason_normalized_tail_origin_ptr) >>
   disch_then drule >> disch_then drule >> disch_then drule >>
