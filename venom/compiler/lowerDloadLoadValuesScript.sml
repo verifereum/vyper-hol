@@ -52,14 +52,19 @@ Proof
   `ld_op_prov AG off = NONE` by metis_tac[ld_annotated_scalar_prov] >>
   drule_all ld_annotated_taint_ok >> strip_tac >>
   `op_taint tn off = {}` by
-    (irule ld_taint_operand_clean >> goal_assum (drule_at Any) >> simp[]) >>
+    (drule ld_taint_operand_clean >> simp[]) >>
   `!v. off = Var v ==> v <> av` by metis_tac[] >>
-  `?x. eval_operand off t0 = SOME x` by
-    (drule_all ld_load_fourth_prefix >> disch_then (fn th => gvs[th]) >>
-     drule_all (SRULE [] ld_load_third_prefix) >> disch_then (fn th => gvs[th]) >>
-     drule_all (SRULE [] ld_load_second_values) >> metis_tac[]) >>
-  `eval_operand off s = SOME x` by metis_tac[ld_owned_operand_clean] >>
+  `?x y. eval_operand off t0 = SOME x /\
+         eval_operand (Label "code_end") t0 = SOME y` by
+    (drule_all ld_load_prefix_exists >>
+     disch_then (qspecl_then [`un`,`t0`,`CT`]
+       (fn th => rewrite_tac[GSYM th])) >>
+     goal_assum (drule_at Any)) >>
+  `eval_operand off s = SOME x` by
+    (drule_all ld_owned_operand_clean >> simp[]) >>
   `w2n x + (LENGTH s.vs_code - LENGTH s.vs_data_section) < dimword(:256)` by
-    metis_tac[dload_offset_ok_def] >>
+    (qpat_assum `dload_offset_ok CS fn inst s`
+       (qspecl_then [`off`,`x`] mp_tac o REWRITE_RULE [dload_offset_ok_def]) >>
+     simp[]) >>
   drule_all ld_load_completed_owned >> simp[]
 QED
