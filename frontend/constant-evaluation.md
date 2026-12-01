@@ -67,7 +67,14 @@ cannot recover, such as the spelling of Hex values.
    first (`evaluated_origin_constants`, `imported_origin_constants` and
    `module_origin_constants`). Each pass records resolved literal values and
    closed array literal trees (`pin_literal_tree`) together with their origins,
-   under `(module, name)` keys. Passes repeat until no new entries appear,
+   under `(module, name)` keys. It also records `empty(T)` values and closed
+   array trees with `empty(T)` leaves (`origin_value_tree`), with the
+   initializer as their origin. A constant whose initializer names such a
+   constant takes that constant's value. Only whole-entry readers
+   (`lookup_origin_entry`: this alias step of `module_origin_constants`,
+   `membership_operand`, `assign_value`) see these entries;
+   `lookup_origin_pair` and folding read literal trees alone. Passes
+   repeat until no new entries appear,
    allowing forward references. `scalar_origin_constants` projects only Literal
    entries into the ordinary scalar table. Producer translation also resolves
    containers through the origin table; unresolved initializers keep their
