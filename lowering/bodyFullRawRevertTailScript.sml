@@ -235,7 +235,10 @@ Proof
    G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
    G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1` by simp[] >>
   drule_all raw_revert_tail_pointer_checks >>
-  disch_tac >> qexistsl_tac [`w`, `G2`, `tn2`] >> gen_tac >>
+  disch_tac >> qexistsl_tac [`w`, `G2`, `tn2`] >> conj_tac
+  >- (qpat_assum `w = revert_state _` (fn th =>
+        simp[th, revert_state_def, set_returndata_def])) >>
+  qx_gen_tac `D` >>
   first_x_assum (qspecl_then [`func`, `D`] strip_assume_tac) >>
   irule raw_revert_tail_joint_steps >>
   simp[mk_inst_def] >> qexistsl_tac [`u`, `v`] >> gvs[mk_inst_def]
