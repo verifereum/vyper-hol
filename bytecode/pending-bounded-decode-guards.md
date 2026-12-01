@@ -24,6 +24,13 @@ program decodes a memory value differs, including ones with no bytestring (for
 example an external call with a `gas=` keyword). The oracles stay the pinned
 compiler's output.
 
+A guard's extra variables also count toward the frame growth that decides
+whether dead stack slots are popped before a halting block (the `c + h + g <=
+1024` bound of `cleanup_height_safe` in
+`venom/codegen/defs/stackPlanGenScript.sml`). So a contract whose stack bound
+is near the limit can also differ by `POP`s far from the decode site. The one
+known case is the export-parity contract of `test_erc721::c`.
+
 The decoder-divergent fixtures are the ones listed in `decoder_divergent`.
 One more fixture differs for the same reason outside the native runner's
 corpus: `assignment-order/s11_storage_map_assign_extcall_rhs` (an external call
