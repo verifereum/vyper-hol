@@ -1037,20 +1037,6 @@ Proof
    gvs[] >> simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[])
 QED
 
-Theorem dload_fetch_in_distinct_block[local]:
-  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
-  (active_inst fn i s <=> get_instruction bb s.vs_inst_idx = SOME i)
-Proof
-  strip_tac >> simp[active_inst_def] >> eq_tac
-  >- (strip_tac >>
-      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb'` by
-        (irule venomExecProofsTheory.MEM_lookup_block >> simp[]) >>
-      gvs[get_instruction_def]) >>
-  strip_tac >> qexists `bb` >> gvs[get_instruction_def, AllCaseEqs()] >>
-  metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label]
-QED
-
 Theorem dload_fetch_after_entry[local]:
   enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb ==>
   t.vs_inst_idx = phi_prefix_length bb.bb_instructions
@@ -1154,16 +1140,29 @@ Theorem dload_reached_resolver_prefix[local]:
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
   >- (rpt strip_tac >> simp[] >> metis_tac[dload_forward_prefix_entry])
-  >- (rpt strip_tac >> simp[] >> irule dload_forward_prefix_advance >>
-      drule_all dload_backward_operand_eval >> strip_tac >>
-      gvs[] >> goal_assum (drule_at Any) >>
-      metis_tac[dload_fetch_in_distinct_block])
+  >- (rpt strip_tac >> simp[] >>
+      drule_all dload_backward_operand_eval >> strip_tac >> gvs[] >>
+      rename1 `step_inst _ _ inst s = OK _` >>
+      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
+      `ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
+      `get_instruction bb s.vs_inst_idx = SOME inst` by
+        (qpat_assum `active_inst fn inst s`
+           (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+         simp[]) >>
+      irule dload_forward_prefix_advance >> goal_assum (drule_at Any) >>
+      simp[])
   >- (rpt strip_tac >> simp[] >> metis_tac[dload_forward_prefix_entry])
   >- (rpt strip_tac >> gvs[] >> metis_tac[dload_forward_prefix_entry]) >>
-  rpt strip_tac >> gvs[] >> irule dload_forward_prefix_advance >>
-  drule dload_backward_operand_return >> strip_tac >>
-  gvs[] >> goal_assum (drule_at Any) >>
-  metis_tac[dload_fetch_in_distinct_block, dload_backward_operand_return]
+  rpt strip_tac >> gvs[] >>
+  drule dload_backward_operand_return >> strip_tac >> gvs[] >>
+  `lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb` by metis_tac[] >>
+  `ALL_DISTINCT (fn_labels f.cf_fn)` by simp[fn_labels_def] >>
+  `get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by
+    (qpat_assum `active_inst f.cf_fn f.cf_inst f.cf_state`
+       (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+     simp[]) >>
+  irule dload_forward_prefix_advance >> goal_assum (drule_at Any) >>
+  simp[]
 QED
 
 Theorem dload_forward_entry_before_copy[local]:
@@ -1253,8 +1252,11 @@ Resume dload_forward_window_clean[next]:
   drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
   rename1 `active_inst fn inst s` >>
+  `ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (drule_all dload_fetch_in_distinct_block >> disch_then (qspec_then `inst` mp_tac) >> simp[]) >>
+    (qpat_assum `active_inst fn inst s`
+       (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+     simp[]) >>
   `a <= s.vs_inst_idx` by decide_tac >>
   `s.vs_inst_idx <= j` by decide_tac >>
   drule_all revert_forward_pair_interval_opcode >> strip_tac
@@ -1303,8 +1305,11 @@ Resume dload_forward_window_clean[return]:
   qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
     (mp_tac o MATCH_MP dload_reached_resolver_prefix) >>
   simp[] >> strip_tac >>
+  `ALL_DISTINCT (fn_labels f.cf_fn)` by simp[fn_labels_def] >>
   `get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by
-    metis_tac[dload_fetch_in_distinct_block] >>
+    (qpat_assum `active_inst f.cf_fn f.cf_inst f.cf_state`
+       (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+     simp[]) >>
   `a <= f.cf_state.vs_inst_idx` by decide_tac >>
   `f.cf_state.vs_inst_idx <= j` by decide_tac >>
   drule_all revert_forward_pair_interval_opcode >> simp[]
@@ -1460,8 +1465,11 @@ Resume dload_normal_copied_safety[memory]:
         (drule dload_control_match_boundary >> simp[]) >>
       qpat_x_assum `in_revert_forward g t` mp_tac >>
       simp[in_revert_forward_def] >> strip_tac >>
+      `ALL_DISTINCT (fn_labels g)` by simp[fn_labels_def] >>
       `get_instruction bb t.vs_inst_idx = SOME i` by
-        (drule_all dload_fetch_in_distinct_block >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+        (qpat_assum `active_inst g i t`
+           (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+         simp[]) >>
       `?k. revert_forward_pair bb k t.vs_inst_idx` by
         (qpat_x_assum `revert_forward_at bb t.vs_inst_idx` mp_tac >>
          simp[revert_forward_at_def] >> rpt strip_tac
