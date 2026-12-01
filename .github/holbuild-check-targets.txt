@@ -151,6 +151,9 @@ e2eDeployCorrectnessTheory
 e2eDeployDefsTheory
 e2eDeployHandoffTheory
 e2eDeployThenCallTheory
+e2eBlockRunTheory
+e2eBlockHistoryTheory
+e2eDeployThenCallBlocksTheory
 e2eDeployedTheory
 e2eERC20WitnessTheory
 e2eGasSufficientTopTheory
