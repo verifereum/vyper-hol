@@ -117,7 +117,15 @@ and `supported_program_deploy`. A fixture of several modules (a linked
 unit) prints `sp=F modules=N` without evaluating them, since
 `supported_program` is over one module. The exit status is non-zero unless every
 fixture passes. With `NATIVE_PARITY_DUMP=<dir>`, the native bytes of each
-compiled fixture are written to `<dir>/<name>.hex`; `<dir>` must not be `DIR`. Fixtures listed in
+compiled fixture are written to `<dir>/<name>.hex`; `<dir>` must not be `DIR`. With
+`NATIVE_PARITY_SELECTOR=sparse`, a single module compiles with
+`compile_vyper_dispatch_for_testing Sparse` (`dispatchForTestingScript.sml`)
+instead: the runtime selector is the sparse jump table the pinned Vyper emits
+at O2 for more than 3 external functions, with the pin's bucket count, and
+everything else is as in `compile_vyper`, which `compile_vyper` itself never
+does (`lowering_policy_ok` admits only the linear selector). Programs with
+external functions with default arguments, and linked units, fail in that
+mode. Fixtures listed in
 `../pending-5127-port.md` fail until their port lands; to check only the
 fixtures in parity, pass the names in the suite's `parity-fixtures.txt`.
 
@@ -161,7 +169,13 @@ pinned Vyper, as the witness suites are compiled (no metadata, Venom,
 `-O none`, prague), and compares against those bytes. A mismatch on a
 program in `supported_program`, or on a linked unit, fails the check unless
 `export-known-mismatches.txt` lists it with its cause; CI's `export-parity`
-job runs it on every PR and keeps the per-contract report.
+job runs it on every PR and keeps the per-contract report. With
+`--selector sparse` it compares the sparse selector instead: the pinned
+Vyper's Venom codegen is made to choose its selector as at O2 (by replacing
+its own binding of `_opt_lowering_only_ir`, no patch; still `-O none`), the
+runner gets `NATIVE_PARITY_SELECTOR=sparse`, contracts where the pin keeps
+its linear selector are reported `linear`, and the known list is not read.
+No CI job runs that mode.
 
 `tools/bytecode_fuzz.py` uses this runner too, nightly in
 `.github/workflows/bytecode-fuzz.yml`. It generates random programs,
