@@ -1692,12 +1692,13 @@ Proof
     inst.inst_opcode <> ASSIGN /\ MEM (Var v) inst.inst_operands` by
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def] >>
-  `MEM inst.inst_opcode [SHA3; LOG; CREATE; CREATE2]` by simp[] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (gen_tac >> disch_tac >> drule_all taint_ok_observation_read >> simp[]) >>
-  `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (gen_tac >> disch_tac >> irule taint_ok_observation_operand >>
-     qexistsl_tac [`fn`, `inst`, `s`] >> simp[]) >>
+    (gen_tac >> disch_tac >> irule taint_ok_observation_read >>
+     qexistsl_tac [`fn`, `inst`, `w2n nw`, `s`] >> simp[]) >>
+  `op_taint tn value = {} /\ op_taint tn len = {}` by
+    (conj_tac >> drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
+  `eval_operand value t = SOME vw /\ eval_operand len t = SOME nw` by
+    (drule taint_agree_operand_clean >> disch_then (fn th => fs[th])) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
     metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
@@ -1717,11 +1718,9 @@ Proof
     (gvs[ircf_block_plan_def, ircf_redirect_op_def] >> metis_tac[]) >>
   `MEM inst.inst_opcode [CREATE; CREATE2]` by simp[] >>
   drule_all taint_agree_create_snapshots >> strip_tac >>
-  `?t'. step_inst_base ti t = OK t' /\
-     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk)
-       (step_taint inst s s' tn) s' t'` by
-    (irule taint_agree_translated_create_step >> simp[out_taint_def, eval_operand_def] >>
-     metis_tac[taint_agree_operand_clean, MEM]) >>
+  `out_taint tn inst s = {}` by simp[out_taint_def] >>
+  `eval_operand (Var v) s = SOME w` by simp[eval_operand_def] >>
+  drule_all taint_agree_translated_create_step >> strip_tac >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
