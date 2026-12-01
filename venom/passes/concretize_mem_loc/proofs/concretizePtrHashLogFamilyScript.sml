@@ -26,8 +26,7 @@ Theorem ptr_hash_log_nonrevert[local]:
   MEM inst.inst_opcode [SHA3; LOG] ==>
   ~in_revert_forward fn s
 Proof
-  strip_tac >> reverse conj_tac
-  >- (fs[MEM] >> simp[]) >>
+  strip_tac >>
   qpat_x_assum `active_inst fn inst s` mp_tac >>
   simp[active_inst_def] >> strip_tac >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
