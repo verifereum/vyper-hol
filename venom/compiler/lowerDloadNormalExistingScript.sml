@@ -410,7 +410,22 @@ QED
 
 Finalise ld_normal_compare_backward
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 28: bypassed to count breaks
+Theorem ld_normal_mload_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = MLOAD /\ i.inst_operands = [op] /\ i.inst_outputs = [out] /\
+  ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
 Proof
   strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
@@ -451,28 +466,7 @@ Proof
   qexists_tac `s'` >> (conj_tac >- asm_rewrite_tac[]) >>
   suspend "completion"
 QED
-*)
-Theorem ld_normal_mload_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = MLOAD /\ i.inst_operands = [op] /\ i.inst_outputs = [out] /\
-  ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 28: bypassed to count breaks
 Resume ld_normal_mload_backward[completion]:
   `?w. s' = update_var out w s` by metis_tac[ld_mload_update] >>
   `?w. t' = update_var out w t` by metis_tac[ld_mload_update] >>
@@ -488,11 +482,8 @@ Resume ld_normal_mload_backward[completion]:
   >- (simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >> metis_tac[lookup_var_def]) >>
   metis_tac[ld_mload_taint_nonvar]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 28: bypassed to count breaks
 Finalise ld_normal_mload_backward
-*)
 
 Theorem ld_normal_step_memory_complete:
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t

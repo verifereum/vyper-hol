@@ -51,7 +51,18 @@ Proof
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
+Theorem ld_annotated_clean_scalar_backward:
+  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
+  ptr_discipline lo ctx vs0 /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT] /\
+  i.inst_outputs = [out] /\ ld_owned_vars V E AG AH tn un s t /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  step_inst fuelT CT i t = OK t' ==>
+  ?s'. step_inst fuelS ctx i s = OK s' /\
+    ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov AQ AH M i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
   strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
@@ -68,24 +79,7 @@ Proof
      strip_tac >> gvs[]) >>
   drule_all ld_annotated_pure_scalar_backward >> simp[]
 QED
-*)
-Theorem ld_annotated_clean_scalar_backward:
-  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo ctx vs0 /\
-  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT] /\
-  i.inst_outputs = [out] /\ ld_owned_vars V E AG AH tn un s t /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  step_inst fuelT CT i t = OK t' ==>
-  ?s'. step_inst fuelS ctx i s = OK s' /\
-    ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov AQ AH M i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume ld_annotated_clean_scalar_backward[mul]:
   `MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR]` by simp[] >>
@@ -122,9 +116,7 @@ Resume ld_annotated_clean_scalar_backward[mul]:
   simp[ld_step_prov_def, ld_out_prov_def, step_taint_def,
        ld_owned_vars_def, op_taint_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume ld_annotated_clean_scalar_backward[mask]:
   simp[ld_owned_value_def, out_taint_def] >>
   `op_taint tn op1 = {} \/
@@ -142,8 +134,5 @@ Resume ld_annotated_clean_scalar_backward[mask]:
   gvs[] >> imp_res_tac ld_mask_word_clean >> gvs[] >>
   simp[ld_mask_word_identity, WORD_MULT_CLAUSES]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Finalise ld_annotated_clean_scalar_backward
-*)

@@ -9,7 +9,14 @@ Ancestors
   lowerDloadSharedState lowerDloadParamProducer lowerDloadOpaqueExecution
   venomExecSemantics venomState
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 30: bypassed to count breaks
+Theorem ld_annotated_external_clean:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  ~in_revert_forward fn s ==>
+  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
+  (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
+    DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
 Proof
   strip_tac >> drule_all ld_annotated_taint_ok >> strip_tac >>
   conj_tac
@@ -22,18 +29,6 @@ Proof
   strip_tac >>
   simp[taint_ok_def, DISJOINT_DEF, EXTENSION] >>
   metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-Theorem ld_annotated_external_clean:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
-  ~in_revert_forward fn s ==>
-  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
-  (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
-    DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
-Proof
-  cheat
 QED
 
 (* Single occurrence is essential: an operand spelling may alias an address

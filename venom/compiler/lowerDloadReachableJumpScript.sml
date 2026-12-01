@@ -29,7 +29,15 @@ Proof
   drule_all ld_annotated_scalar_prov >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
+Theorem ld_reachable_jump_backward:
+  ptr_discipline lo CS vs0 /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  opaque_use_ok fn /\ MEM i.inst_opcode [JMP; JNZ; DJMP] /\
+  ld_frame_data V {v | MEM v (fn_ir_vars fn) /\ ~retpc_var fn v}
+    E L H AP BP AG BH tn un s t /\
+  step_inst fuelT CT i t = OK t' ==>
+  ?lbl. t' = jump_to lbl t /\
+    step_inst fuelS CS i s = OK (jump_to lbl s)
 Proof
   strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
@@ -55,17 +63,4 @@ Proof
        ld_op_prov AG op = NONE /\ op_taint tn op = {}` by simp[] >>
   drule ld_frame_data_vars >> strip_tac >>
   drule_all ld_jump_backward >> simp[]
-QED
-*)
-Theorem ld_reachable_jump_backward:
-  ptr_discipline lo CS vs0 /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  opaque_use_ok fn /\ MEM i.inst_opcode [JMP; JNZ; DJMP] /\
-  ld_frame_data V {v | MEM v (fn_ir_vars fn) /\ ~retpc_var fn v}
-    E L H AP BP AG BH tn un s t /\
-  step_inst fuelT CT i t = OK t' ==>
-  ?lbl. t' = jump_to lbl t /\
-    step_inst fuelS CS i s = OK (jump_to lbl s)
-Proof
-  cheat
 QED
