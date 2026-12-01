@@ -1365,9 +1365,7 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> irule taint_agree_external_operands >>
-     qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `taint_ok _ _ _ _` (irule_at Any) >> simp[] >> fs[MEM]) >>
+    (drule taint_agree_external_operands >> disch_then drule >> fs[MEM]) >>
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
