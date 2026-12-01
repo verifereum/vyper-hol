@@ -386,48 +386,6 @@ Proof
   gvs[MEM, out_taint_def, written_taint_def, Excl "consume_call_outcome_eq"]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >>
-  `out_taint tn inst s = {} /\ written_taint tn inst s = {}` by
-    metis_tac[fmp_mem_call_clean_taint] >>
-  drule_all fmp_mem_call_execute >> strip_tac >>
-  `w1 = w2 /\ r1.vs_returndata = r2.vs_returndata /\
-   ld_shared_agree D s.vs_call_ctx.cc_address
-    (tn with <|t_stor := if adopt_guard rq1.cr_static s r1 (HD s.vs_outcomes).co_success
-                  then {} else tn.t_stor;
-               t_trans := if adopt_guard rq1.cr_static s r1 (HD s.vs_outcomes).co_success
-                  then {} else tn.t_trans|>) r1 r2` by
-    (irule fmp_mem_call_observe >>
-     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
-     gvs[MEM, Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
-  `ld_shared_agree D s.vs_call_ctx.cc_address
-    (step_taint inst s (update_var out w1 r1) tn)
-    (update_var out w1 r1) (update_var out w2 r2)` by
-    (irule fmp_mem_call_shared >> metis_tac[]) >>
-  `ld_memory_agree (fmp_ld_sites sm) eom
-    (step_taint inst s (update_var out w1 r1) tn).t_mem
-    (update_var out w1 r1).vs_memory (update_var out w2 r2).vs_memory` by
-    (irule fmp_mem_call_return_memory >> metis_tac[]) >>
-  qexists_tac `update_var out w2 r2` >>
-  gvs[Excl "consume_call_outcome_eq"] >>
-  `s.vs_halted = t.vs_halted` by fs[fmp_stage_rel_def] >>
-  qpat_x_assum `consume_call_outcome _ _ _ s = _`
-    (SUBST1_TAC o SYM o PURE_REWRITE_RULE [consume_call_outcome_eq, pairTheory.SND] o
-     AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
-  qpat_x_assum `consume_call_outcome _ _ _ t = _`
-    (SUBST1_TAC o SYM o PURE_REWRITE_RULE [consume_call_outcome_eq, pairTheory.SND] o
-     AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
-  simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"] >>
-  simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
-       op_taint_def, set_var_taint_def, fmp_value_rel_def, ld_value_agree_def,
-       FLOOKUP_DRESTRICT, MEM] >>
-  gvs[MEM] >> simp[word_agree_except_def]
-QED
-*)
 Theorem fmp_mem_calls_ok[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -464,7 +422,65 @@ Theorem fmp_mem_calls_ok[local]:
     t1.vs_prev_hashes = t.vs_prev_hashes /\
     t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp
 Proof
-  cheat
+  strip_tac >>
+  `out_taint tn inst s = {} /\ written_taint tn inst s = {}` by
+    metis_tac[fmp_mem_call_clean_taint] >>
+  drule_all fmp_mem_call_execute >>
+  disch_then (REPEAT_TCL CHOOSE_THEN
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  `w1 = w2 /\ r1.vs_returndata = r2.vs_returndata /\
+   ld_shared_agree D s.vs_call_ctx.cc_address
+    (tn with <|t_stor := if adopt_guard rq1.cr_static s r1 (HD s.vs_outcomes).co_success
+                  then {} else tn.t_stor;
+               t_trans := if adopt_guard rq1.cr_static s r1 (HD s.vs_outcomes).co_success
+                  then {} else tn.t_trans|>) r1 r2` by
+    (irule fmp_mem_call_observe >>
+     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `fmp_stage_ctx _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
+     gvs[MEM, Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
+  `ld_shared_agree D s.vs_call_ctx.cc_address
+    (step_taint inst s (update_var out w1 r1) tn)
+    (update_var out w1 r1) (update_var out w2 r2)` by
+    (irule (INST_TYPE [``:'a`` |-> ``:ir_function``] fmp_mem_call_shared) >>
+     conj_tac >- simp[] >>
+     conj_tac >- (qexists_tac `fn` >> simp[]) >>
+     qexistsl_tac [`addr`,`gas`,`kind`,`off`,`rq1`,`static`,`sz`,`value`] >>
+     simp[Excl "consume_call_outcome_eq"]) >>
+  `ld_memory_agree (fmp_ld_sites sm) eom
+    (step_taint inst s (update_var out w1 r1) tn).t_mem
+    (update_var out w1 r1).vs_memory (update_var out w2 r2).vs_memory` by
+    (irule fmp_mem_call_return_memory >> metis_tac[]) >>
+  qpat_x_assum `w1 = w2` SUBST_ALL_TAC >>
+  qpat_x_assum `ld_memory_agree _ _ _ _ _`
+    (assume_tac o SIMP_RULE (srw_ss()) [Excl "consume_call_outcome_eq"]) >>
+  qexists_tac `update_var out w2 r2` >>
+  simp[Excl "consume_call_outcome_eq"] >>
+  conj_tac >-
+    (`r1.vs_vars = s.vs_vars` by
+       (qpat_x_assum `consume_call_outcome _ _ _ s = _` mp_tac >>
+        simp[consume_call_outcome_eq] >> strip_tac >> gvs[]) >>
+     `r2.vs_vars = t.vs_vars` by
+       (qpat_x_assum `consume_call_outcome _ _ _ t = _` mp_tac >>
+        simp[consume_call_outcome_eq] >> strip_tac >> gvs[]) >>
+     simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"]) >>
+  conj_tac >-
+    (simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"] >>
+     qpat_x_assum `MEM inst.inst_opcode _` mp_tac >> simp[MEM] >>
+     strip_tac >>
+     simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
+          op_taint_def, set_var_taint_def, fmp_value_rel_def, ld_value_agree_def,
+          FLOOKUP_DRESTRICT, word_agree_except_def, Excl "consume_call_outcome_eq"]) >>
+  `~t.vs_halted` by fs[fmp_stage_rel_def, Excl "consume_call_outcome_eq"] >>
+  qpat_x_assum `consume_call_outcome _ _ _ s = _`
+    (SUBST1_TAC o SYM o PURE_REWRITE_RULE [consume_call_outcome_eq, pairTheory.SND] o
+     AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
+  simp[update_var_def, Excl "consume_call_outcome_eq"] >>
+  qpat_x_assum `consume_call_outcome _ _ _ t = _`
+    (SUBST1_TAC o SYM o PURE_REWRITE_RULE [consume_call_outcome_eq, pairTheory.SND] o
+     AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
+  simp[Excl "consume_call_outcome_eq"]
 QED
 
 Theorem fmp_mem_call_exception[local]:
