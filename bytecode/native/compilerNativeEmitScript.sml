@@ -233,7 +233,7 @@ val suite_fixtures = [
     "c06_assign_empty_storage_dynarray", "c07_annassign_str_same_len",
     "c10_assign_empty_struct", "c11_annassign_empty_fixed_array",
     "c12_annassign_empty_bytes_ret", "c13_in_const_array_empty_elem",
-    "dec_from_memory2", "e70_noData_live_mem2",
+    "c14_assign_const_alias_empty", "dec_from_memory2", "e70_noData_live_mem2",
     "empty_dynarr_local", "empty_string_ret", "enc_in_assign",
     "long_bytes_literal", "long_string_literal", "method_id_lit",
     "p06_local_append_struct", "p15_local_append_bytes",

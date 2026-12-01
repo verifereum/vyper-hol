@@ -50,3 +50,4 @@ p25_complex_field_append
 p26_root_append
 w01_return_intcall_dynarray_bytes_widen
 c13_in_const_array_empty_elem
+c14_assign_const_alias_empty

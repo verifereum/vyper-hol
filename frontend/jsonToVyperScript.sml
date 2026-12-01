@@ -664,8 +664,10 @@ Definition origin_value_tree_def:
     (origin_value_tree e /\ origin_value_trees es)
 End
 
-(* A literal tree is stored with its resolved origin, any other value with
-   its initializer. *)
+(* A constant initialised by another constant that is no literal tree takes
+   that constant's value; literal trees are translated and resolved to their
+   origin as written.  A literal tree is stored with its resolved origin,
+   any other value with its initializer. *)
 Definition module_origin_constants_def:
   module_origin_constants ctx [] = expr_origins ctx /\
   module_origin_constants ctx
@@ -676,8 +678,13 @@ Definition module_origin_constants_def:
        module_origin_constants ctx rest
      else
        let declared_ty = translate_type (expr_type_ctx ctx) jt in
-       let value = origin_retype declared_ty (origin_fold_value
-         (translate_expr_with_policy T ctx init)) in
+       let value = origin_retype declared_ty
+         (case lookup_origin_entry ctx init of
+          | SOME (v, _) =>
+              if pin_literal_tree v then
+                origin_fold_value (translate_expr_with_policy T ctx init)
+              else v
+          | NONE => origin_fold_value (translate_expr_with_policy T ctx init)) in
        let source =
          if ~origin_value_tree value \/ expr_type value <> declared_ty then NONE
          else if pin_literal_tree value then resolved_origin_expr T ctx init value
