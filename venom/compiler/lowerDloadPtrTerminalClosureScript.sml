@@ -288,13 +288,12 @@ Proof
     (Cases_on `k+1 < LENGTH mid` >- simp[] >>
      `k+1 = LENGTH mid` by decide_tac >>
      drule_all dload_indexed_terminal_constructor_exclusions >> metis_tac[]) >>
+  `(EL k mid).inst_opcode = ASSIGN` by
+    (irule (cj 1 dload_terminal_slice_opcode) >> simp[] >> decide_tac) >>
   `ctx_has_dalloca C ==>
    allocas_below_fmp (t' with vs_inst_idx := SUC t.vs_inst_idx)` by
     (strip_tac >> irule dload_terminal_step_below_fmp >>
-     qexistsl [`Ct`,`fuel`,`j`,`t`] >> gvs[] >>
-     `(EL k mid).inst_opcode = ASSIGN` by
-       (irule (cj 1 dload_terminal_slice_opcode) >> gvs[] >> decide_tac) >>
-     simp[]) >>
+     qexistsl [`Ct`,`fuel`,`j`,`t`] >> gvs[]) >>
   gvs[] >> drule_all dload_terminal_assign_next >>
   disch_then (qspec_then `PH` mp_tac) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
@@ -305,5 +304,48 @@ Proof
   gvs[] >>
   qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
     `_`,`_`,`_`,`_`,`mid`,`a`,`b`,`k+1`] >>
-  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[]
+  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
+  (* Peel off the executed ASSIGN at the back of the resolver's input. *)
+  `DROP (k+1) mid <> []` by (simp[] >> decide_tac) >>
+  `DROP k mid = EL k mid :: DROP (k+1) mid` by
+    (irule (REWRITE_RULE [arithmeticTheory.ADD1] rich_listTheory.DROP_CONS_EL) >>
+     decide_tac) >>
+  (* Every remaining copy has the source instruction's well-formed shape. *)
+  `EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
+              LENGTH i.inst_operands = 1) (REVERSE (FRONT (DROP (k+1) mid)))` by
+    (`MEM f C.ctx_functions` by (drule frame_reachable_raw_certificate >> simp[]) >>
+     `fn_inst_wf f` by
+       fs[o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM, o1PassContractTheory.o1_fn_shape_def] >>
+     `FRONT mid = TAKE (k+1) mid ++ FRONT (DROP (k+1) mid)` by
+       (qspecl_then [`k+1`,`mid`] (mp_tac o AP_TERM ``FRONT:instruction list -> instruction list``)
+          TAKE_DROP >> simp[rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
+     simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >> qx_gen_tac `x` >> strip_tac >>
+     `MEM x (FRONT mid)` by simp[MEM_APPEND] >>
+     `x.inst_opcode = ASSIGN` by fs[EVERY_MEM] >>
+     `MEM x mid` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
+     `MEM x bb.bb_instructions` by
+       metis_tac[rich_listTheory.MEM_DROP_IMP, rich_listTheory.MEM_TAKE] >>
+     `inst_wf x` by
+       (qpat_x_assum `fn_inst_wf f` mp_tac >> simp[venomWfTheory.fn_inst_wf_def] >>
+        disch_then (qspecl_then [`bb`,`x`] mp_tac) >> simp[]) >>
+     pop_assum mp_tac >> simp[venomWfTheory.inst_wf_def]) >>
+  `!op. resolve_block_assigns (REVERSE (FRONT (DROP k mid))) op =
+        resolve_block_assigns [EL k mid]
+          (resolve_block_assigns (REVERSE (FRONT (DROP (k+1) mid))) op)` by
+    (simp[FRONT_CONS_NOT_NIL, contextCodegenRelPropsTheory.resolve_block_assigns_copy_append]) >>
+  qpat_assum `step_inst _ _ (EL k mid) t = OK t'` mp_tac >>
+  simp[lowerDloadPtrOrdinaryTheory.assign_step_success] >> strip_tac >>
+  `!op. eval_operand op (t' with vs_inst_idx := SUC (b+k)) =
+        eval_operand (resolve_block_assigns [EL k mid] op) t` by
+    (Cases >> simp[resolve_block_assigns_def, eval_operand_def, update_var_def,
+                   lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+     IF_CASES_TAC >> simp[eval_operand_def, lookup_var_def]) >>
+  `(step_taint (EL k mid) t t' un).t_mem = un.t_mem` by
+    (simp[step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
+          codegenRelTheory.source_memory_write_ranges_def, range_bytes_def,
+          ptrDisciplineEmptyTaintTheory.new_site_bytes_unchanged, update_var_def]) >>
+  rpt strip_tac >>
+  qpat_x_assum `!po no. (LAST mid).inst_operands = [po;no] ==> DISJOINT _ un.t_mem`
+    (qspecl_then [`po`,`no`] mp_tac) >>
+  simp[memory_range_of_operands_def]
 QED
