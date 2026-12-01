@@ -20,15 +20,18 @@ Theorem ld_annotated_external_clean:
 Proof
   strip_tac >> drule_all ld_annotated_taint_ok >> strip_tac >>
   conj_tac
-  >- (rpt strip_tac >> irule ld_taint_operand_clean >>
-      goal_assum (drule_at Any) >>
+  >- (rpt strip_tac >> drule ld_taint_operand_clean >> simp[] >>
       qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-      strip_tac >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-  qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
+      strip_tac >> simp[]) >>
+  rpt gen_tac >> disch_tac >> pure_rewrite_tac[IN_DISJOINT] >>
   strip_tac >>
-  simp[taint_ok_def, DISJOINT_DEF, EXTENSION] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
+  qpat_x_assum `_ IN {q | a <= q /\ q < a+n}`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  qpat_x_assum `taint_ok _ _ _ _`
+    (assume_tac o CONJUNCT2 o REWRITE_RULE [taint_ok_def]) >>
+  first_x_assum drule_all >>
+  qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+  simp[MEM] >> strip_tac >> simp[]
 QED
 
 (* Single occurrence is essential: an operand spelling may alias an address
