@@ -427,7 +427,8 @@ QED
 Theorem dload_terminal_revert_taint:
   i.inst_opcode = REVERT /\ taint_ok f tn i s /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  dload_vars_match fl fs V G H tn un s t ==>
+  dload_vars_match fl fs V G H tn un s t /\
+  DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem ==>
   taint_ok g un i t
 Proof
   cheat

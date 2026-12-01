@@ -217,7 +217,8 @@ QED
 *)
 Theorem external_call_result_rel_abort_transport[local]:
   external_call_result_rel H tops ret tx src (Abort a ss) /\
-  (a = Revert_abort ==> a' = Revert_abort) ==>
+  (a = Revert_abort ==>
+     a' = Revert_abort /\ ss'.vs_returndata = ss.vs_returndata) ==>
   external_call_result_rel H tops ret tx src (Abort a' ss')
 Proof
   cheat
@@ -227,7 +228,9 @@ QED
    to the source's dead bytes. *)
 Theorem external_call_result_rel_dead_transport:
   external_call_result_rel H tops ret tx src res /\
-  dead_result_rel (external_call_dead H tx src) res res' ==>
+  dead_result_rel (external_call_dead H tx src) res res' /\
+  (!s. res = Abort Revert_abort s ==>
+        ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
   external_call_result_rel H tops ret tx src res'
 Proof
   PairCases_on `src` >> Cases_on `res` >> Cases_on `res'` >>
@@ -288,7 +291,9 @@ Proof
 QED
 *)
 Theorem external_call_result_rel_unit_transport:
-  external_call_result_rel H tops ret tx src res /\ unit_result_rel res res' ==>
+  external_call_result_rel H tops ret tx src res /\ unit_result_rel res res' /\
+  (!s. res = Abort Revert_abort s ==>
+        ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
   external_call_result_rel H tops ret tx src res'
 Proof
   cheat

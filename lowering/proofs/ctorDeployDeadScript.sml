@@ -255,7 +255,9 @@ Theorem deploy_venom_result_rel_dead:
     ALOOKUP am.sources tx.target = NONE /\
     deploy_venom_result_rel H tops runtime_bc tx src res /\
     ~deploy_source_exempt tops src /\
-    dead_result_rel (deploy_dead H tops runtime_bc am tx) res res'
+    dead_result_rel (deploy_dead H tops runtime_bc am tx) res res' /\
+    (!s. res = Abort Revert_abort s ==>
+       ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata)
     ==>
     deploy_venom_result_rel H tops runtime_bc tx src res'
 Proof

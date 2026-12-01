@@ -120,7 +120,7 @@ Theorem raw_revert_tail_pointer_checks:
   root <= w2n p /\ w2n p + 32 + n <= root + sz /\
   w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
   mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
-  (!i. w2n p <= i /\ i < w2n p + 32 ==> i NOTIN tn.t_mem) /\
+  (!i. w2n p <= i /\ i < w2n p + 32 + n ==> i NOTIN tn.t_mem) /\
   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
   i1 = mk_inst id MLOAD [Var src] [len] /\
   i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
@@ -191,7 +191,7 @@ Theorem raw_revert_tail_joint:
   w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
   w2n p + 32 + n <= t.vs_alloca_next /\
   mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
-  (!j. w2n p <= j /\ j < w2n p + 32 ==> j NOTIN tn.t_mem) /\
+  (!j. w2n p <= j /\ j < w2n p + 32 + n ==> j NOTIN tn.t_mem) /\
   allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
   lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\ ~t.vs_halted /\
   get_instruction bb t.vs_inst_idx = SOME i1 /\
@@ -200,9 +200,10 @@ Theorem raw_revert_tail_joint:
   i1 = mk_inst id MLOAD [Var src] [len] /\
   i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
   i3 = mk_inst (id+2) REVERT [Var start; Var len] [] ==>
-  ?w G' tn'. !D.
-    gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-      (t,G,tn) [] (Abort Revert_abort w,G',tn')
+  ?w G' tn'.
+    w.vs_returndata = TAKE n (DROP (w2n p + 32) t.vs_memory ++ REPLICATE n 0w) /\
+    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+          (t,G,tn) [] (Abort Revert_abort w,G',tn')
 Proof
   strip_tac >>
   qabbrev_tac `u = update_var len (n2w n) t` >>

@@ -428,7 +428,8 @@ Theorem error_result_only_exact_exemption_or_failure:
   call_external (SOME (MAP SND (call_trace es))) [] am tx = (INR (Error e),am',rqs) ==>
   (call_result_rel_at [] tops am tx es r es' <=>
     ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs /\
-                  (!d. e = RevertData d ==> exc = Reverted /\ frame_raises es Reverted))
+                  (!d. e = RevertData d ==>
+                       exc = Reverted /\ frame_raises es Reverted /\ out = d))
 Proof
   cheat
 QED

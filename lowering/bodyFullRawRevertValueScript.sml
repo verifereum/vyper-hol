@@ -46,9 +46,9 @@ Theorem raw_revert_value_full_from_tail:
       SOME (BaseTV (BytesT (Dynamic cap))) /\
     ptr_val_ok cx (post_value_type cenv e) (BytesV bs) op G tn t /\
     ghost_inv_at D lo d cenv cx ee G tn t ==>
-    ?w G' tn'. !D'.
-      gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
-        (t,G,tn) [] (Abort Revert_abort w,G',tn')) ==>
+    ?w G' tn'. w.vs_returndata = bs /\
+      !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+             (t,G,tn) [] (Abort Revert_abort w,G',tn')) ==>
   !cx ann args dflt DF lo d PG tops ctx shadow_ctx func shadow_func
    cenv env ty es.
     (!ce ct e. gas_shadow_compiles (lower_value compile_expr ce ct e)
