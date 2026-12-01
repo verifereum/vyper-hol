@@ -2813,27 +2813,39 @@ Theorem ircf_setup_entry:
   cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>)::stk) (MAP (op_prov G) ops) FEMPTY (tn
   with t_var := FEMPTY) callee cs
 Proof
-  simp[] >> strip_tac >>
-  `eval_operands ops s = eval_operands ops t` by
-    (irule ircf_invoke_arguments >> metis_tac[]) >>
+  strip_tac >>
+  `eval_operands ops t = SOME args` by
+    (drule_all ircf_invoke_arguments >> simp[]) >>
   drule_all frame_reachable_call_block_reach >> strip_tac >>
   qmatch_goalsub_abbrev_tac `setup_callee callee'` >>
+  `callee.fn_blocks <> []` by
+    (qpat_x_assum `setup_callee callee args s = SOME cs` mp_tac >>
+     Cases_on `callee.fn_blocks = []` >> simp[setup_callee_def, NULL_EQ]) >>
+  `fn_entry_label callee' = fn_entry_label callee` by
+    simp[Abbr `callee'`, ircf_transform_function_entry_label] >>
   `callee'.fn_blocks <> [] /\
    (HD callee'.fn_blocks).bb_label = (HD callee.fn_blocks).bb_label` by
-    (qspec_then `callee` mp_tac
-      (Q.SPECL [`fn_meta`, `C.ctx_functions`, `rma`]
-        ircf_transform_function_entry_label) >>
-     gvs[Abbr `callee'`, setup_callee_def, fn_entry_label_def,
-         entry_block_def, NULL_EQ] >>
-     Cases_on `(ircf_transform_function fn_meta C.ctx_functions rma callee).fn_blocks` >>
-     gvs[]) >>
-  drule_all taint_agree_setup_callee >> strip_tac >>
-  qexists_tac `ct` >> gvs[] >>
-  simp[ircf_R_def] >>
-  conj_tac
-  >- (qexists_tac `tn with t_var := FEMPTY` >>
-      gvs[setup_callee_def, NULL_EQ, ircf_dead_def, site_bytes_def]) >>
-  gvs[setup_callee_def, NULL_EQ, ircf_cross_def] >> gvs[]
+    (qpat_x_assum `fn_entry_label callee' = fn_entry_label callee` mp_tac >>
+     Cases_on `callee'.fn_blocks = []` >>
+     simp[fn_entry_label_def, entry_block_def, NULL_EQ]) >>
+  drule_all taint_agree_setup_callee >>
+  disch_then (qx_choose_then `ct` strip_assume_tac) >>
+  qexists_tac `ct` >> simp[] >>
+  `cs.vs_prev_bb = NONE /\ cs.vs_allocas = FEMPTY` by
+    (qpat_x_assum `setup_callee callee args s = SOME cs` mp_tac >>
+     simp[setup_callee_def, NULL_EQ] >>
+     disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+  simp[ircf_R_def] >> conj_tac
+  >- (qpat_x_assum `taint_agree D _ (tn with t_var := FEMPTY) cs ct` mp_tac >>
+      simp[ircf_dead_def, site_bytes_def]) >>
+  `cs.vs_memory = s.vs_memory` by
+    (qpat_assum `setup_callee callee args s = SOME cs`
+       (mp_tac o MATCH_MP setup_callee_shared_fields) >> simp[]) >>
+  `ct.vs_memory = t.vs_memory` by
+    (qpat_assum `setup_callee callee' args t = SOME ct`
+       (mp_tac o MATCH_MP setup_callee_shared_fields) >> simp[]) >>
+  qpat_x_assum `ircf_cross _ _ s t` mp_tac >>
+  simp[ircf_cross_def, ircf_gam_stk_def]
 QED
 
 Theorem ircf_invoke_restore_gam:
