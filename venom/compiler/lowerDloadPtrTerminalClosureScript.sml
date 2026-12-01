@@ -120,31 +120,6 @@ Proof
   metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 14: bypassed to count breaks
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `ctx_has_dalloca C ==>
-   allocas_below_fmp (t' with vs_inst_idx := SUC t.vs_inst_idx)` by
-    (strip_tac >> irule dload_terminal_step_below_fmp >>
-     qexistsl [`Ct`,`fuel`,`i`,`t`] >> simp[] >>
-     irule dload_boundary_allocas_below_fmp >> metis_tac[]) >>
-  drule_all dload_actual_copy_terminal_entry >>
-  disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  rpt strip_tac >>
-  `jnext = HD mid` by
-    (irule terminal_active_unique >>
-     qexistsl [`g`,`t' with vs_inst_idx := SUC t.vs_inst_idx`] >>
-     simp[fn_labels_def] >> metis_tac[]) >>
-  qpat_x_assum `revert_forward_pair _ _ _ \/ _` kall_tac >>
-  qpat_x_assum `in_revert_forward _ _ \/ _` kall_tac >>
-  gvs[] >> rewrite_tac[dload_terminal_mode_def] >>
-  qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
-    `_`,`_`,`_`,`_`,`_`,`mid`,`_`,`_`,`0`] >>
-  simp[EL] >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >>
-  Cases_on `mid` >> gvs[]
-QED
-*)
 Theorem dload_actual_copy_terminal_mode:
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -169,7 +144,27 @@ Theorem dload_actual_copy_terminal_mode:
     (step_taint i t t' un) g jnext
     (t' with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `ctx_has_dalloca C ==>
+   allocas_below_fmp (t' with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (strip_tac >> irule dload_terminal_step_below_fmp >>
+     qexistsl [`Ct`,`fuel`,`i`,`t`] >> simp[] >>
+     irule dload_boundary_allocas_below_fmp >> metis_tac[]) >>
+  drule_all dload_actual_copy_terminal_entry >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  rpt strip_tac >>
+  `jnext = HD mid` by
+    (irule terminal_active_unique >>
+     qexistsl [`g`,`t' with vs_inst_idx := SUC t.vs_inst_idx`] >>
+     simp[fn_labels_def] >> metis_tac[]) >>
+  qpat_x_assum `revert_forward_pair _ _ _ \/ _` kall_tac >>
+  qpat_x_assum `in_revert_forward _ _ \/ _` kall_tac >>
+  gvs[] >> rewrite_tac[dload_terminal_mode_def] >>
+  qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
+    `_`,`_`,`_`,`_`,`_`,`mid`,`_`,`_`,`0`] >>
+  simp[EL] >>
+  rpt (goal_assum (drule_at Any)) >> simp[] >>
+  Cases_on `mid` >> gvs[]
 QED
 
 Theorem dload_terminal_mode_no_call:
@@ -199,7 +194,14 @@ Proof
   `k+1 = LENGTH mid` by decide_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 15: bypassed to count breaks
+Theorem dload_terminal_mode_next:
+  o1_ctx_shape C /\ ALL_DISTINCT (fn_labels g) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  dload_terminal_mode lo P vs C ds H un g j t /\
+  step_inst fuel Ct j t = OK t' /\
+  active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  dload_terminal_mode lo P vs C ds (step_prov PH H j t')
+    (step_taint j t t' un) g jnext
+    (t' with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   simp[dload_terminal_mode_def] >> rpt strip_tac >>
   `k+1 < LENGTH mid` by
@@ -224,16 +226,4 @@ Proof
   qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
     `_`,`_`,`_`,`_`,`mid`,`a`,`b`,`k+1`] >>
   simp[] >> rpt (goal_assum (drule_at Any)) >> simp[]
-QED
-*)
-Theorem dload_terminal_mode_next:
-  o1_ctx_shape C /\ ALL_DISTINCT (fn_labels g) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  dload_terminal_mode lo P vs C ds H un g j t /\
-  step_inst fuel Ct j t = OK t' /\
-  active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  dload_terminal_mode lo P vs C ds (step_prov PH H j t')
-    (step_taint j t t' un) g jnext
-    (t' with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  cheat
 QED

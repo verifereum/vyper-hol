@@ -406,7 +406,13 @@ val dload_joint_tracked_external_copy_routed_next_header = ``
   dload_terminal_mode lo P vs C ds (step_prov PH H j t1)
     (step_taint j t t1 un) g next (t1 with vs_inst_idx := SUC t.vs_inst_idx)``;
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
+Theorem dload_joint_tracked_external_copy_routed_next_static:
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    (rhs (concl (DEPTH_CONV BETA_CONV
+    (subst [``o1_run_state_ok`` |->
+      ``\s:venom_state. o1_initial_state_ok s /\
+        s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
+      dload_joint_tracked_external_copy_routed_next_header)))))))
 Proof
   strip_tac >>
   `emitted = [i] /\ n = 0 /\ j = i` by
@@ -429,19 +435,7 @@ Proof
   >- suspend "returndata" >>
   disj1_tac >> suspend "ordinary"
 QED
-*)
-Theorem dload_joint_tracked_external_copy_routed_next_static:
-  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
-    (rhs (concl (DEPTH_CONV BETA_CONV
-    (subst [``o1_run_state_ok`` |->
-      ``\s:venom_state. o1_initial_state_ok s /\
-        s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
-      dload_joint_tracked_external_copy_routed_next_header)))))))
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
   Cases_on `in_revert_forward g t0`
   >- (disj2_tac >>
@@ -464,9 +458,7 @@ Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
   disj1_tac >> suspend "normal"
 
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Resume dload_joint_tracked_external_copy_routed_next_static[ordinary]:
   drule_at (Pat `ctx_pass_stage`)
     (Q.INST [`fl` |-> `dyn_floor C vs`] dload_joint_tracked_external_copy_next_static) >>
@@ -488,9 +480,7 @@ Resume dload_joint_tracked_external_copy_routed_next_static[ordinary]:
   simp[dload_prefix_zero, EL] >> metis_tac[]) >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Resume dload_joint_tracked_external_copy_routed_next_static[normal]:
   drule_at (Pat `ctx_pass_stage`)
     (Q.INST [`fl` |-> `dyn_floor C vs`]
@@ -512,11 +502,8 @@ Resume dload_joint_tracked_external_copy_routed_next_static[normal]:
   simp[dload_prefix_zero, MEM] >> qexistsl [`0`,`0`] >>
   simp[dload_prefix_zero, EL]) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Finalise dload_joint_tracked_external_copy_routed_next_static
-*)
 
 
 Theorem dload_joint_tracked_external_copy_normal_next:

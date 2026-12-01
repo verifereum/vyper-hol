@@ -78,7 +78,12 @@ Proof
   gvs[venomStateTheory.read_memory_def, Abbr `ev`] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
+Theorem ld_annotated_observation_clean:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] ==>
+  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
+  (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
+    DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
 Proof
   strip_tac >> drule_all ld_annotated_taint_ok >> strip_tac >>
   conj_tac
@@ -91,16 +96,6 @@ Proof
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
   strip_tac >> simp[taint_ok_def, DISJOINT_DEF, EXTENSION] >>
   metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-Theorem ld_annotated_observation_clean:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] ==>
-  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
-  (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
-    DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
-Proof
-  cheat
 QED
 
 (* The access classification is shared by all variable-width observations.
