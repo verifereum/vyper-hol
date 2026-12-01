@@ -1827,12 +1827,14 @@ Proof
                simp[venomInstTheory.get_instruction_def] >>
              drule_all memSafeRunTheory.revert_forward_at_opcode >> fs[MEM]) >>
           irule taint_agree_mcopy_step >> metis_tac[]) >>
-      irule taint_agree_source_copy_step >> fs[MEM] >> metis_tac[]) >>
+      `MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES;
+                             RETURNDATACOPY; EXTCODECOPY]` by fs[MEM] >>
+      drule_all taint_agree_source_copy_step >> simp[]) >>
   conj_tac
   >- (rpt strip_tac >> fs[MEM] >>
       gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   reverse conj_tac
-  >- (rpt strip_tac >> irule taint_agree_copy_abort >> metis_tac[]) >>
+  >- (rpt strip_tac >> drule_all taint_agree_copy_abort >> simp[]) >>
   rpt strip_tac >> fs[MEM] >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
