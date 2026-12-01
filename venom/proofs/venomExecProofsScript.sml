@@ -455,12 +455,6 @@ QED
 Theorem FIND_MEM = venomInstTheory.FIND_MEM
 Theorem FIND_P = venomInstTheory.FIND_P
 
-Triviality FIND_NONE:
-  !P l. FIND P l = NONE ==> ~EXISTS P l
-Proof
-  Induct_on `l` >> simp[FIND_thm] >> rw[] >> gvs[]
-QED
-
 (* ==========================================================================
    Lookup Helpers
    ========================================================================== *)

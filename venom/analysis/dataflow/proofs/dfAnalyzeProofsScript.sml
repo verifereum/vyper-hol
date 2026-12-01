@@ -1601,14 +1601,6 @@ Proof
   disch_then ho_match_mp_tac >> rw[finite_mapTheory.FLOOKUP_DEF]
 QED
 
-(* FOLDL preserves P with generalized accumulator *)
-Theorem foldl_preserves_P[local]:
-  !f xs (a:'a). P a /\ (!x y. P x /\ P y ==> P (f x y)) /\
-    EVERY P xs ==> P (FOLDL f a xs)
-Proof
-  gen_tac >> Induct >> rw[]
-QED
-
 (* df_process_block preserves element-level P for inst and boundary maps *)
 (* Helper: df_process_block doesn't change ds_inst *)
 
@@ -2427,35 +2419,6 @@ QED
    successors of A (which read A's boundary) need reprocessing.
    For backward: deps = preds, symmetric argument.
    Requires CFG succs/preds are inverses. *)
-
-(* Helper: when lbl ∉ neighbors(lbl), processing lbl is idempotent.
-   Similar structure to stable_after but b = lbl. *)
-(* Test: MAP equality with df_process_block *)
-Theorem map_eq_process_test[local]:
-  !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbl st.
-    ~MEM lbl (case dir of Forward => cfg_preds_of cfg lbl
-                        | Backward => cfg_succs_of cfg lbl) ==>
-    MAP (λnbr. edge_transfer ctx nbr lbl
-              (df_boundary bottom
-                (df_process_block dir bottom join transfer edge_transfer ctx
-                  entry_val cfg bbs lbl st) nbr))
-        (case dir of Forward => cfg_preds_of cfg lbl
-                   | Backward => cfg_succs_of cfg lbl) =
-    MAP (λnbr. edge_transfer ctx nbr lbl (df_boundary bottom st nbr))
-        (case dir of Forward => cfg_preds_of cfg lbl
-                   | Backward => cfg_succs_of cfg lbl)
-Proof
-  rpt strip_tac
-  \\ irule listTheory.MAP_CONG
-  \\ simp[]
-  \\ rpt strip_tac
-  \\ `df_boundary bottom
-        (df_process_block dir bottom join transfer edge_transfer ctx
-          entry_val cfg bbs lbl st) x = df_boundary bottom st x` by
-      (irule df_process_block_boundary \\
-       CCONTR_TAC \\ fs[] \\ Cases_on `dir` \\ fs[])
-  \\ fs[]
-QED
 
 (* Debug helper for ev_lbl case *)
 Theorem boundary_cong_ev_case[local]:

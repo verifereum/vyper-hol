@@ -261,38 +261,6 @@ Proof
      combinTheory.o_DEF, pairTheory.LAMBDA_PROD]
 QED
 
-Theorem intcall_args_classified_singleton[local]:
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops ==>
-  MEM (NONE,subst_consts_fn (module_consts_env tops [])
-       (mut,nr,rr,name,args,dflts,ret,ss))
-    (FST (SND (classify_functions_unit [(NONE,tops)] [])))
-Proof
-  strip_tac >>
-  `MEM (subst_consts_fn (module_consts_env tops [])
-     (mut,nr,rr,name,args,dflts,ret,ss))
-     (FST (SND (classify_functions tops)))` by
-    (simp[constSubstTheory.subst_consts_fn_def,
-          loweringShapePropsTheory.MEM_classify_internal] >>
-     qexistsl [`dflts`,`ss`] >> simp[]) >>
-  Cases_on `classify_functions tops` >>
-  rename1 `classify_functions tops = (exts,rest)` >> PairCases_on `rest` >>
-  fs[classify_functions_unit_singleton, MEM_MAP] >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
-Theorem intcall_args_allocation_bounds[local]:
-  body_inv tops ctx cenv cx /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops ==>
-  EVERY (\ty. type_memory_bytes cenv ty < 2 ** 64) (MAP SND args) /\
-  type_memory_bytes cenv ret < 2 ** 64
-Proof
-  strip_tac >>
-  drule_then assume_tac bodySimTheory.body_inv_contract >>
-  drule_then assume_tac intcall_args_classified_singleton >>
-  pop_assum (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def]) >>
-  drule_all intcall_args_allocation_bounds_mods >> simp[]
-QED
-
 (* The concrete emitted word store preserves the execution's allocation history. *)
 Theorem intcall_args_word_store_history:
   !cenv op aq dty sty cu cs func z w aw.
@@ -1683,49 +1651,6 @@ Proof
 QED
 
 (* Defaults retain the caller frame and erase only their recursive table entry. *)
-
-Theorem intcall_args_defaults_alloc_mods[local]:
-  contract_inv mods exps ctx cenv cx /\
-  MEM (src,(mut,nr,rr,name,args,defaults,ret,ss))
-    (FST (SND (classify_functions_unit mods exps))) /\
-  well_typed_exprs (defaults_env env) (DROP k defaults) ==>
-  alloc_limits_exprs (cenv_without_defaults cenv key) (DROP k defaults)
-Proof
-  strip_tac >>
-  drule_all_then assume_tac intCallAllocationPropsTheory.contract_inv_internal_allocs >>
-  qabbrev_tac `fn_env = build_compile_env_unit mods src Internal mut name args ret ss F` >>
-  `alloc_limits_exprs fn_env defaults` by
-    fs[fn_allocs_ok_unit_def, GSYM markerTheory.Abbrev_def] >>
-  `!ds skipped. alloc_limits_exprs fn_env ds ==> alloc_limits_exprs fn_env (DROP skipped ds)` by
-    (Induct >> simp[allocLimitsTheory.alloc_limits_expr_def] >>
-     gen_tac >> qx_gen_tac `skipped` >> Cases_on `skipped` >>
-     fs[allocLimitsTheory.alloc_limits_expr_def]) >>
-  `alloc_limits_exprs (cenv_without_defaults cenv key) (DROP k defaults) =
-   alloc_limits_exprs fn_env (DROP k defaults)` suffices_by
-    (disch_then SUBST1_TAC >> simp[]) >>
-  irule bodyIntCallDefaultAllocationFrameTheory.intcall_args_pure_allocs_frame >>
-  fs[bodyInvSplitTheory.contract_inv_def, bodyInvSplitTheory.cenv_module_pins_mods_def,
-     cenv_without_defaults_def, Abbr `fn_env`, build_compile_env_unit_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  first_assum (irule_at Any)
-QED
-
-Theorem intcall_args_defaults_alloc[local]:
-  body_inv tops ctx cenv cx /\
-  well_typed_exprs (defaults_env env) (subst_consts_exprs (module_consts_env tops []) dflts) /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops ==>
-  alloc_limits_exprs (cenv_without_defaults cenv name)
-    (DROP k (subst_consts_exprs (module_consts_env tops []) dflts))
-Proof
-  strip_tac >>
-  drule_then assume_tac bodySimTheory.body_inv_contract >>
-  drule_then (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def])
-    intcall_args_classified_singleton >>
-  irule intcall_args_defaults_alloc_mods >>
-  qpat_assum `MEM (NONE,_) (FST (SND (classify_functions_unit _ _)))` (irule_at Any) >>
-  qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
-  qexists_tac `env` >> simp[vyperTypeEvalProofsTheory.well_typed_exprs_DROP]
-QED
 
 Theorem intcall_args_defaults_ih:
   (!s1 vs t1. ~MEM (NONE,name) cx.stk /\
@@ -5407,20 +5332,6 @@ Definition intcall_args_stage_post_def:
       storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t
 End
-
-Triviality intcall_args_return_outcome:
-  ~s.vs_halted /\ storage_trace_domain cx st0 ee.storage_trace /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       Q H (INL xs) (ee with gas_obs := []) G tn s) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (return xs) (ee,s,G,tn) Q R
-Proof
-  strip_tac >> simp[gas_outcome_full_def] >>
-  qexists_tac `[]` >> disj2_tac >> disj1_tac >>
-  qexistsl [`INL xs`, `ee`, `OK s`, `G`, `tn`] >>
-  simp[return_def, gasSummaryTheory.gas_explicit_def,
-       cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules]
-QED
 
 Theorem intcall_args_stage_left_outcome:
   !es DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv

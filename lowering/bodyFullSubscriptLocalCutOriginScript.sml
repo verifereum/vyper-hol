@@ -10,35 +10,6 @@ Ancestors
   bodyFullSubscriptCutTyping exprBodyPreTypingProps
   exprBodyPreCallSafetyProps
 
-Theorem marked_local_eval_facts[local]:
-  expr_body_pre_mods mods cenv cx env e st /\ eval_expr cx e st = (INL pv,st') ==>
-  typed_scope_transition st st' /\ state_well_typed st' /\
-  eval_result_typed (env,cx,st') pv (Type (expr_type e)) /\
-  live_memory_result st' pv
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
-  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
-  `eval_expr cx e (st with gas_obs := st.gas_obs) = (INL pv,st')` by simp[] >>
-  drule_all_then strip_assume_tac marked_eval_source_typing >>
-  fs[runtime_consistent_def]
-QED
-
-Theorem marked_base_initial_local[local]:
-  expr_body_pre_mods mods cenv cx env e es /\
-  eval_expr cx e (es with gas_obs := gs) = (INL (PlaceR (MemoryPlace id p)),mid) ==>
-  ?initial v. lookup_scopes id es.scopes = SOME initial /\
-              evaluate_subscripts initial.type initial.value p = INL v
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
-  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
-  `popped_keys_indexed es.scopes` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ _ _` mp_tac >>
-     simp[NoAsms, expr_body_pre_mods_def, expr_sim_inv_mods_def]) >>
-  drule_all_then ACCEPT_TAC marked_eval_initial_memory_path
-QED
-
 Theorem local_cut_initial_extension[local]:
   state_well_typed es /\ popped_keys_indexed es.scopes /\
   lookup_scopes id es.scopes = SOME initial /\

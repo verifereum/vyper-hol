@@ -41,12 +41,6 @@ Definition ldd_state_def:
       ldd_available fn bb i v \/ ldd_pending_phi bb i v
 End
 
-Theorem ldd_pending_phi_end[local]:
-  ~ldd_pending_phi bb (LENGTH bb.bb_instructions) v
-Proof
-  rw[ldd_pending_phi_def] >> decide_tac
-QED
-
 Theorem ldd_pending_phi_back[local]:
   i <= j /\ ldd_pending_phi bb j v ==> ldd_pending_phi bb i v
 Proof

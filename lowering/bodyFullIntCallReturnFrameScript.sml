@@ -115,21 +115,6 @@ Proof
   fs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
-Theorem intcall_immutable_sep_singleton[local]:
-  body_inv tops ctx cenv cx /\
-  immutable_decl_sep cenv cx scopes vars allocas next ==>
-  immutable_decl_sep_mods cenv cx scopes vars allocas next
-Proof
-  strip_tac >>
-  drule_then assume_tac body_inv_contract >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  drule_then strip_assume_tac body_inv_module_locations >>
-  `cenv with ce_module := NONE = cenv` by
-    (simp[compileEnvTheory.compile_env_component_equality] >>
-     qpat_assum `cenv.ce_module = NONE` (fn th => simp[th])) >>
-  fs[immutable_decl_sep_mods_def, ALOOKUP_def, AllCaseEqs()]
-QED
-
 Theorem intcall_return_ghost_inv:
   !mods exps caller_src caller_tops src callee_tops ctx cenv cx H DF lo sa mut nr rtv rc rb sm t tn v ee Gc tc ir cs
    outs out d func tenv name es vv s0 es0 G0 tn0 args ret ss rr prev penv es1 G.

@@ -95,32 +95,6 @@ Proof
   gvs[lookup_storage_def, update_storage_def, combinTheory.APPLY_UPDATE_THM]
 QED
 
-Theorem append_aggregate_accounts_fold[local]:
-  accounts_rel H cx es s /\ s.vs_call_ctx.cc_address = cx.txn.target /\
-  storage_agree (storage_dead H tr stor) stor
-    (update_storage slot h (FOLDL (\t i. update_storage (a+n2w i) (ws i) t)
-      (if tr then contract_transient s else contract_storage s) is)) ==>
-  accounts_rel H cx (set_storage cx es tr stor)
-    ((if tr then tstore else sstore) slot h
-      (FOLDL (\t i. (if tr then tstore else sstore) (a+n2w i) (ws i) t) s is))
-Proof
-  strip_tac >> simp[storage_copy_backend_fold] >> Cases_on `tr` >> gvs[]
-  >- (irule accounts_rel_set_transient >>
-      qexistsl_tac [`es`, `s`, `stor`] >>
-      simp[set_storage_backend_eq, tstore_def, contract_transient_def,
-           update_storage_def, combinTheory.APPLY_UPDATE_THM] >>
-      goal_assum (drule_at Any) >>
-      simp[contract_transient_def, contract_storage_def, update_storage_def,
-           vfmStateTheory.lookup_account_def]) >>
-  irule accounts_rel_set_storage >>
-  qexistsl_tac [`es`, `s`, `stor`] >>
-  simp[set_storage_backend_eq, sstore_def, contract_storage_def,
-       vfmStateTheory.lookup_account_def, update_storage_def, combinTheory.APPLY_UPDATE_THM] >>
-  goal_assum (drule_at Any) >>
-      simp[contract_transient_def, contract_storage_def, update_storage_def,
-           vfmStateTheory.lookup_account_def]
-QED
-
 Theorem append_aggregate_state_fold[local]:
   stmt_state_rel H ctx func cenv cx es s /\
   storage_agree (storage_dead H tr stor) stor

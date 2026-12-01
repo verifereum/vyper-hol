@@ -591,78 +591,6 @@ Proof
   fs[vv_post_def] >> metis_tac[]
 QED
 
-Theorem len_load_frag[local]:
-  !ctx func cenv cx es is_ctor pop loc sm op sb s0 w R.
-    compile_builtin_len is_ctor cenv.ce_imm_alloca pop loc sm = (op, sb) /\
-    loc <> LocCalldata /\ local_ptrs_reserved cenv sm /\
-    eval_operand pop s0 = SOME w ==>
-    frag_exec ctx sm sb (\s. s = s0 /\ stmt_state_rel H ctx func cenv cx es s)
-      (\s. stmt_state_rel H ctx func cenv cx es s /\
-           eval_operand op s = SOME (ptr_load_val is_ctor loc w s0) /\
-           (!x w'. not_fresh_at sm x /\ lookup_var x s0 = SOME w' ==>
-                   lookup_var x s = SOME w') /\
-           (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
-                    FLOOKUP s.vs_allocas aid = SOME b) /\
-           s.vs_memory = s0.vs_memory) R
-Proof
-  rpt gen_tac >> strip_tac >>
-  Cases_on `loc = LocCode /\ is_ctor`
-  >- (gvs[compile_builtin_len_def, compile_ptr_load_def, ptr_load_val_def] >>
-      irule compile_imm_load_word_ctor_frag >> simp[] >>
-      qexists_tac `pop` >> simp[]) >>
-  Cases_on `loc` >>
-  gvs[compile_builtin_len_def, compile_ptr_load_def,
-      compile_imm_load_word_runtime, ptr_load_val_def] >>
-  irule emit_op_frag >> (reverse conj_tac >- simp[])
-  >~ [`emit_op MLOAD [pop] sm = _`]
-  >- (qexistsl [`[pop]`, `MLOAD`] >> simp[is_terminator_def] >>
-      rpt strip_tac >> simp[step_inst_base_def, exec_read1_def])
-  >~ [`emit_op SLOAD [pop] sm = _`]
-  >- (qexistsl [`[pop]`, `SLOAD`] >> simp[is_terminator_def] >>
-      rpt strip_tac >> simp[step_inst_base_def, exec_read1_def])
-  >~ [`emit_op DLOAD [pop] sm = _`]
-  >- (qexistsl [`[pop]`, `DLOAD`] >> simp[is_terminator_def] >>
-      rpt strip_tac >> simp[step_inst_base_def, exec_read1_def]) >>
-  qexistsl [`[pop]`, `TLOAD`] >> simp[is_terminator_def] >>
-  rpt strip_tac >> simp[step_inst_base_def, exec_read1_def]
-QED
-
-Theorem compile_len_vv_frag[local]:
-  !env ctx func cenv cx e es sa sm sb s0 es' tv vv op tvt pvt R.
-    type_widens_to (get_tenv cx) (post_value_type cenv e) (expr_type e) /\
-    evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME pvt /\
-    compile_builtin_len cenv.ce_is_ctor cenv.ce_imm_alloca (vv_operand vv)
-      (case vv_location vv of SOME l => l | NONE => LocMemory) sm = (op,sb) /\
-    local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
-    is_sized_type (expr_type e) /\
-    evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\
-    env.type_defs = get_tenv cx /\
-    eval_result_typed (env,cx,es') tv (Type (expr_type e)) /\
-    (!v. read_result cx tv es' = (INL v,es') ==> value_has_type tvt v) ==>
-    frag_exec ctx sm sb (vv_post H ctx func cenv cx e es sa sm s0 es' tv vv)
-      (\s. ?n. result_array_length cx tv es' = (INL n,es') /\
-        vv_post H ctx func cenv cx (Builtin (BaseT (UintT 256)) Len [e]) es
-          sa sb s0 es' (Value (IntV (&n)))
-          (StackValue (BaseT (UintT 256)) op) s) R
-Proof
-  rpt gen_tac >> strip_tac >> irule frag_exec_pointwise >>
-  qx_gen_tac `s1` >> strip_tac >>
-  `stmt_state_rel H ctx func cenv cx es' s1 /\
-   vv_holds cenv cx (post_value_type cenv e) tv vv es' s1` by fs[vv_post_def] >>
-  drule_all vv_holds_sized_length_success_widens >> strip_tac >>
-  `type_widens_to env.type_defs (post_value_type cenv e) (expr_type e)` by simp[] >>
-  drule_all vv_holds_len_header_widens >> strip_tac >>
-  ` (case vv_location vv of SOME l => l | NONE => LocMemory) <> LocCalldata` by
-    (Cases_on `vv` >> gvs[vv_location_def, vv_holds_def] >>
-     Cases_on `p.ptr_location` >> gvs[]) >>
-  drule_all len_load_frag >>
-  disch_then (qspecl_then [`H`, `ctx`, `func`, `cx`, `es'`, `R`] assume_tac) >>
-  irule frag_exec_conseq >> goal_assum (drule_at Any) >>
-  simp[] >> rpt strip_tac >>
-  irule len_vv_post_load >>
-  simp[] >> qexistsl [`s1`, `sm`, `tv`, `vv`] >> simp[]
-QED
-
 Theorem len_load_extends:
   !ctor imm pop loc sa op sb.
     compile_builtin_len ctor imm pop loc sa = (op,sb) ==> cs_extends sa sb
@@ -679,26 +607,6 @@ Proof
 QED
 
 
-Theorem len_step_ILOAD[local]:
-  !id a out s w.
-    eval_operand a s = SOME w ==>
-    step_inst_base (mk_inst id ILOAD [a] [out]) s =
-    OK (update_var out (mload (w2n w) s) s)
-Proof
-  simp[step_inst_base_def, exec_read1_def, mk_inst_def]
-QED
-Theorem len_step_ADD_imm_base[local]:
-  !ctx func cenv cx es id pop ib out s w.
-    stmt_state_rel H ctx func cenv cx es s /\
-    cenv.ce_imm_alloca = SOME ib /\ eval_operand pop s = SOME w ==>
-    step_inst_base (mk_inst id ADD [pop; ib] [out]) s =
-    OK (update_var out w s)
-Proof
-  rpt strip_tac >>
-  `eval_operand ib s = SOME 0w` by
-    gvs[exprLoweringPropsTheory.stmt_state_rel_def, immutable_base_zero_def] >>
-  simp[step_inst_base_def, exec_pure2_def, mk_inst_def, wordsTheory.WORD_ADD_0]
-QED
 Theorem len_emit_op_path[local]:
   !ctx func cenv cx es opc args sa op sb s0 w.
     emit_op opc args sa = (op, sb) /\ local_ptrs_reserved cenv sa /\
@@ -875,13 +783,6 @@ Proof
   simp[is_terminator_def] >>
   disch_then irule >>
   rpt strip_tac >> metis_tac[step_MLOAD, step_SLOAD, step_DLOAD, len_step_TLOAD]
-QED
-
-Theorem len_option_rator[local]:
-  !x f g s. (case (x : 'a option) of NONE => f | SOME v => g v) s =
-            (case x of NONE => f s | SOME v => g v s)
-Proof
-  Cases >> simp[]
 QED
 
 Theorem len_gsb_obs:

@@ -298,33 +298,6 @@ Proof
        finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
-(* Straight-line body, stopping before the counter update. *)
-Theorem fuel_ok_word_copy_body[local]:
-  !counter_var src_op dst_op load_loc store_loc is_ctor imm.
-    fuel_ok {} {} {}
-      (do
-        src_off <- (if word_scale load_loc = 1 then
-          emit_op ADD [src_op; Var counter_var]
-        else do
-          scaled <- emit_op MUL [Var counter_var; Lit (n2w (word_scale load_loc))];
-          emit_op ADD [src_op; scaled]
-        od);
-        val_loaded <- compile_ptr_load is_ctor imm load_loc src_off;
-        dst_off <- (if word_scale store_loc = 1 then
-          emit_op ADD [dst_op; Var counter_var]
-        else do
-          scaled <- emit_op MUL [Var counter_var; Lit (n2w (word_scale store_loc))];
-          emit_op ADD [dst_op; scaled]
-        od);
-        compile_ptr_store is_ctor imm store_loc dst_off val_loaded
-      od)
-Proof
-  rpt gen_tac >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_compile_ptr_load,
-             fuel_ok_compile_ptr_store] >>
-  simp[is_terminator_def]
-QED
-
 (* Compiler-side code frames, keeping intermediate states abstract. *)
 Theorem wcopy_emit_op_frame[local]:
   !opc ops sa v sb.

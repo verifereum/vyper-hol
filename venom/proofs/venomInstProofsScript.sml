@@ -261,24 +261,6 @@ QED
 (* ===== Section 5b: Write-Opcode Class Preservation =================== *)
 (* ===================================================================== *)
 
-Theorem is_mem_write_not_terminator[local]:
-  !op. is_mem_write_op op /\ op <> DRET ==> ~is_terminator op
-Proof
-  Cases >> EVAL_TAC
-QED
-
-Theorem is_alloca_not_terminator[local]:
-  !op. is_alloca_op op ==> ~is_terminator op
-Proof
-  Cases >> EVAL_TAC
-QED
-
-Theorem is_ext_call_not_terminator[local]:
-  !op. is_ext_call_op op ==> ~is_terminator op
-Proof
-  Cases >> EVAL_TAC
-QED
-
 (* Full tactic for opcode-class theorems *)
 val step_class_write_tac =
   rw[Once step_inst_def, step_inst_base_def] >>

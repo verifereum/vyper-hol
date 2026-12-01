@@ -389,28 +389,6 @@ Proof
   simp[mcopy_mem_bytes_at_disjoint]
 QED
 
-(* Interface probes: padded source, nested tuple, both typed byte-word cases,
-   and an empty string; the snapshot copy may overlap its source. *)
-Theorem mcopy_nested_tuple_probe[local]:
-  val_in_memory
-    (TupleTV [BaseTV (BytesT (Fixed 1)); BaseTV AddressT;
-              TupleTV [BaseTV (StringT 0)]])
-    (ArrayV (TupleV [BytesV [0w]; BytesV [];
-                    ArrayV (TupleV [StringV ""])]))
-    7 (mcopy 7 0 96 (s with vs_memory := [])).vs_memory
-Proof
-  irule mcopy_establishes_val_in_memory >>
-  simp[val_wf_def, type_memory_size_def] >>
-  EVAL_TAC >> simp[]
-QED
-
-Theorem mcopy_zero_size_layout_probe[local]:
-  val_in_memory (TupleTV []) (ArrayV (TupleV [])) dst
-    (mcopy dst src 0 s).vs_memory
-Proof
-  simp[val_in_memory_def]
-QED
-
 (* ABI-static typed values have their encoding as their padded memory image. *)
 Theorem val_in_memory_static_abi:
   !env ty tv v av off mem.

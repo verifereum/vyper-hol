@@ -1533,35 +1533,6 @@ Proof
   irule funpow_dft_loop_preserves_inv >> simp[]
 QED
 
-(* These probes deliberately have indirect conflicts: a cleared reader and
-   a superseded writer must still precede the third instruction by transitivity.
-   MCOPY also tests the same-effect read/write update. *)
-Theorem effect_read_write_write_probe[local]:
-  let a = mk_inst 0 MLOAD [] ["a"];
-      b = mk_inst 1 MCOPY [] [];
-      c = mk_inst 2 MSTORE [] [];
-      s1 = SND (compute_effect_deps empty_effect_track a);
-      s2 = SND (compute_effect_deps s1 b) in
-  MAP (\i. i.inst_id) (FST (compute_effect_deps s1 b)) = [0] /\
-  MAP (\i. i.inst_id) (FST (compute_effect_deps s2 c)) = [1] /\
-  FLOOKUP s2.et_last_write Eff_MEMORY = SOME b /\
-  et_get_reads s2 Eff_MEMORY = [b]
-Proof
-  EVAL_TAC
-QED
-
-Theorem effect_write_write_read_probe[local]:
-  let a = mk_inst 0 MSTORE [] [];
-      b = mk_inst 1 MSTORE [] [];
-      c = mk_inst 2 MLOAD [] ["c"];
-      s1 = SND (compute_effect_deps empty_effect_track a);
-      s2 = SND (compute_effect_deps s1 b) in
-  MAP (\i. i.inst_id) (FST (compute_effect_deps s1 b)) = [0] /\
-  MAP (\i. i.inst_id) (FST (compute_effect_deps s2 c)) = [1]
-Proof
-  EVAL_TAC
-QED
-
 (* Why it holds (unchecked notes):
    - Permutation, flips, labels and pseudo prefix: dft_fn_all_perm_of and
      dft_fn_dft_inv (dftCorrectness).  Blocks the loop never reaches come out
