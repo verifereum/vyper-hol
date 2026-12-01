@@ -2863,7 +2863,8 @@ Theorem scfg_restrict_pos_taint_ok:
   taint_ok g tn j t
 Proof
   strip_tac >> drule_all scfg_restrict_pos_observations >> strip_tac >>
-  gvs[] >> irule scfg_taint_ok_transport >> metis_tac[]
+  gvs[] >> drule_all scfg_taint_ok_transport >> simp[taint_ok_def] >>
+  metis_tac[]
 QED
 
 Theorem scfg_bypass_pos_taint_ok:
