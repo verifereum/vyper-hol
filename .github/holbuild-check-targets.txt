@@ -150,6 +150,7 @@ e2eDeployDefsTheory
 e2eDeployHandoffTheory
 e2eERC20WitnessTheory
 e2eModsWitnessTheory
+e2eModsHeadlineWitnessTheory
 e2eNonreentrantWitnessTheory
 e2eWitnessTheory
 entryDecodePropsTheory:compile_abi_clamp_structure
