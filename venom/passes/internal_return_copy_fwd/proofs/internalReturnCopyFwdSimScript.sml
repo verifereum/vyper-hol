@@ -1757,31 +1757,45 @@ Proof
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> simp[] >> metis_tac[]) >>
+    (rpt gen_tac >> disch_tac >> drule taint_ok_observation_read >>
+     disch_then (qspecl_then [`q`, `w2n w`, `w2n nw`] mp_tac) >> simp[]) >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule taint_ok_observation_operand >> simp[] >> metis_tac[]) >>
+    (rpt strip_tac >> drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
-  `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
-    metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
+    (simp[ircf_tbb_def] >> irule ircf_transform_block_plan >> simp[]) >>
   `!pos. pos < LENGTH inst.inst_operands /\ pos <> 1 ==>
     ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb) (EL pos inst.inst_operands) =
       EL pos inst.inst_operands` by
     (rpt strip_tac >> irule ircf_redirect_non_address_operand >> simp[] >>
-     conj_tac >- metis_tac[venomWfTheory.wf_ssa_def] >>
+     conj_tac >- fs[venomWfTheory.wf_ssa_def] >>
      qexistsl_tac [`s.vs_inst_idx`, `pos`] >>
      gvs[invokeCopyFwdCommonDefsTheory.is_mem_addr_position_def]) >>
+  `ti = inst with inst_operands :=
+    MAP (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb)) inst.inst_operands` by
+    (qpat_assum `ircf_block_plan _ _ _` (strip_assume_tac o REWRITE_RULE [ircf_block_plan_def]) >>
+     qpat_assum `!i. i < LENGTH bb.bb_instructions ==> _`
+       (qspec_then `s.vs_inst_idx` mp_tac) >> gvs[]) >>
   `ti.inst_opcode = CREATE2 /\ ti.inst_operands =
     [value; Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v); len; salt] /\
     ti.inst_outputs = inst.inst_outputs` by
-    (qpat_x_assum `!pos. _` (fn th => map_every mp_tac [Q.SPEC `0` th, Q.SPEC `2` th, Q.SPEC `3` th]) >>
-     simp[] >> rpt strip_tac >> gvs[ircf_block_plan_def, ircf_redirect_op_def] >> metis_tac[]) >>
+    (qpat_x_assum `inst = EL _ _` kall_tac >>
+     qpat_x_assum `ti = EL _ _` kall_tac >>
+     qpat_x_assum `!pos. _` (fn th =>
+       map_every (fn q => qspec_then q mp_tac th) [`0`, `2`, `3`]) >>
+     simp[] >> rpt strip_tac >> simp[ircf_redirect_op_def]) >>
+  `!op. MEM op inst.inst_operands ==> eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >> sym_tac >> drule taint_agree_operand_clean >> disch_then irule >> simp[]) >>
+  `eval_operand value t = SOME vw /\ eval_operand len t = SOME nw /\
+   eval_operand salt t = SOME sw` by
+    (qpat_assum `!op. MEM op inst.inst_operands ==> eval_operand op t = eval_operand op s`
+       (fn th => map_every (fn q => qspec_then q mp_tac th) [`value`, `len`, `salt`]) >> simp[]) >>
+  `eval_operand (Var v) s = SOME w /\ out_taint tn inst s = {}` by
+    simp[eval_operand_def, out_taint_def] >>
   `MEM inst.inst_opcode [CREATE; CREATE2]` by simp[] >>
   drule_all taint_agree_create_snapshots >> strip_tac >>
-  `?t'. step_inst_base ti t = OK t' /\
-     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk)
-       (step_taint inst s s' tn) s' t'` by
-    (irule taint_agree_translated_create2_step >> simp[out_taint_def, eval_operand_def] >>
-     metis_tac[taint_agree_operand_clean, MEM]) >>
+  drule_all taint_agree_translated_create2_step >> strip_tac >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
