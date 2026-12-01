@@ -3407,7 +3407,7 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
   mp_tac (Q.INST [`u` |-> `s'`, `t1` |-> `t`, `z` |-> `z'`]
     (INST_TYPE [alpha |-> ``:256``]
       (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) ld_focus_bytes_classified_next))) >>
-  (impl_tac >- (rpt conj_tac >> FIRST_PROVE [first_assum ACCEPT_TAC, simp[]])) >>
+  (impl_tac >- (rpt conj_tac >> ASSUM_LIST (PURE_ONCE_REWRITE_TAC o map EQT_INTRO))) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   qabbrev_tac `s1 = ss with vs_inst_idx := SUC s.vs_inst_idx` >>
   qabbrev_tac `t1 = s' with vs_inst_idx := SUC t.vs_inst_idx` >>
@@ -3502,9 +3502,9 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
     `fn`,`i`,`s1`,`t1`,`A`,`g::fs`,`N`,`Y`,`0`,`r::rs`,
     `step_prov PH H (EL 1 X) s'`,`step_taint (EL 1 X) t s' un`,
     `pfuel`,`g`,`A`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ASSUM_LIST (PURE_ONCE_REWRITE_TAC o map EQT_INTRO) >>
   simp[NoAsms,HD,TL,listTheory.EL,EVERY_DEF,dload_prefix_zero] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  rpt conj_tac >> ASSUM_LIST (PURE_ONCE_REWRITE_TAC o map EQT_INTRO)
   >- (qpat_assum `f.lf_supply = Sigma _` mp_tac >>
       qpat_assum `f.lf_fn = fn` (fn e1 =>
         qpat_assum `g.lf_fn = fn` (fn e2 =>
@@ -3625,7 +3625,10 @@ Resume ld_frame_actual_occurrence[singleton_environment]:
          disch_then (qspecl_then [`set (fn_ir_vars f.lf_fn)`,`C`] mp_tac) >>
          simp[] >> (impl_tac >- metis_tac[fn_ir_vars_operand]) >>
          strip_tac >> rename1 `step_inst fuel C inst f.lf_src = OK u` >>
-         qexists `u` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+         qexists `u` >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC
      in
        Cases_on `inst.inst_opcode = GAS`
        >- (ghost_step dload_boundary_core_gas_index >>
@@ -4190,8 +4193,7 @@ Resume ld_frame_actual_occurrence[singleton_identity_sync]:
                   `fn` |-> `f.lf_fn`, `s` |-> `f.lf_src`, `t` |-> `f.lf_tgt`,
                   `u` |-> `s'`, `H'` |-> `f.lf_H`, `f0` |-> `f`, `A0` |-> `A`]
     (SPEC_ALL (BETA_RULE ld_frame_singleton_sync_next))) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     simp[])) >>
+  (impl_tac >- (rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[])) >>
   disch_then (qx_choose_then `g` (qx_choose_then `i` strip_assume_tac)) >>
   ld_frame_singleton_next_tac >>
   ld_frame_singleton_control_tac >>
@@ -4349,8 +4351,9 @@ Resume ld_frame_actual_occurrence[singleton_terminal_copy_finish]:
   qrefinel [`stk`,`PG`,`step_prov PG G inst s''`,`step_taint inst f.lf_src s'' tn`,
     `f.lf_fn`,`s'' with vs_inst_idx := SUC f.lf_src.vs_inst_idx`,`r::rs`,`bb'`,`tb`,`bs`,`bt`,`mid`,`SUC f.lf_src.vs_inst_idx`,
     `SUC f.lf_tgt.vs_inst_idx`,`0`] >>
-  simp[listTheory.EL] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  Cases_on `mid` >> gvs[]
+  simp[listTheory.EL] >> rpt conj_tac >>
+  ASSUM_LIST (PURE_ONCE_REWRITE_TAC o map EQT_INTRO) >>
+  qpat_assum `mid <> []` (fn ne => simp[NoAsms,LENGTH_NON_NIL,ne])
 QED
 
 Resume ld_frame_actual_occurrence[singleton_copy_clean]:
@@ -4825,17 +4828,23 @@ Resume ld_frame_actual_occurrence[singleton_alloca]:
     (qpat_assum `o1_initial_state_ok vs` mp_tac >> simp[NoAsms,o1_initial_state_ok_def]) >>
   `SUM (MAP (\r. CARD r.dr_scratch) (r::rs)) <= ctx_dload_count C` by
     (irule lowerDloadPtrJointBudgetTheory.dload_joint_runtime_scratch_budget >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qexists_tac `names` >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> ASSUM_LIST (PURE_ONCE_REWRITE_TAC o map EQT_INTRO)
+     >~ [`?ns. callee_first ns C.ctx_functions`] >-
+       (qexists_tac `names` >> first_assum ACCEPT_TAC) >>
      qpat_assum `frame_reachable vs C stk PG G tn f.lf_fn inst f.lf_src`
        (irule_at (Pat `frame_reachable`)) >>
      qpat_assum `frame_reachable vs C' ds PH H0 un0 (ld_image f) inst f.lf_tgt`
        (irule_at (Pat `frame_reachable`)) >>
-     simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-     >- (qpat_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _` mp_tac >>
-         qpat_assum `LENGTH rs = LENGTH fs` (fn len => simp[NoAsms,len]) >>
-         strip_tac >> rpt strip_tac >> simp[NoAsms,EXTENSION] >> metis_tac[NoAsms])
-     >> qx_gen_tac `k` >> Cases_on `k` >> simp[listTheory.EL]
+     qpat_assum `LENGTH (stk : call_frame list) = LENGTH (fs : ld_frame list)` (fn sl =>
+       qpat_assum `LENGTH (ds : call_frame list) = LENGTH (fs : ld_frame list)` (fn dl =>
+         qpat_assum `LENGTH (rs : dload_reloc_frame list) = LENGTH (fs : ld_frame list)` (fn rl =>
+           qpat_assum `vs.vs_allocas = FEMPTY` (fn va => simp[NoAsms,LENGTH,sl,dl,rl,va])))) >>
+     conj_tac
+     >-
+       (qpat_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _` mp_tac >>
+        qpat_assum `LENGTH rs = LENGTH fs` (fn len => simp[NoAsms,len]) >>
+        strip_tac >> rpt strip_tac >> simp[NoAsms,EXTENSION] >> metis_tac[NoAsms]) >>
+     qx_gen_tac `k` >> Cases_on `k` >> simp[listTheory.EL]
      >- (qexistsl [`f.lf_supply`,`SND (lower_dload_function_supply f.lf_supply f.lf_fn)`] >>
          simp[ld_image_def]) >>
      qpat_assum `!k. _ ==> dload_live_layout _ _ _ _ /\ _`
@@ -4886,9 +4895,8 @@ Resume ld_frame_actual_occurrence[singleton_alloca]:
        mp_tac >>
      simp[NoAsms,Abbr `sn`,Abbr `tnext`,lookup_var_def] >> metis_tac[NoAsms]) >>
   `ld_envelope f.lf_supply f.lf_fn f.lf_src f.lf_src.vs_inst_idx [inst] f.lf_tgt.vs_inst_idx` by
-    (first_assum ACCEPT_TAC ORELSE
-     (qpat_assum `f.lf_supply = Sigma f.lf_fn.fn_name` SUBST1_TAC >>
-      first_assum ACCEPT_TAC)) >>
+    (qpat_assum `ld_envelope (Sigma f.lf_fn.fn_name) f.lf_fn f.lf_src _ [inst] _` mp_tac >>
+     qpat_assum `f.lf_supply = Sigma f.lf_fn.fn_name` (fn eq => rewrite_tac[eq])) >>
   Cases_on `FLOOKUP f.lf_src.vs_allocas inst.inst_id`
   >- suspend "singleton_alloca_fresh" >>
   rename1 `FLOOKUP f.lf_src.vs_allocas inst.inst_id = SOME alloc` >>
