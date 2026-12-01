@@ -39,6 +39,7 @@ Theorem reason_head_origin_ptr_path:
     (FLOOKUP s.vs_allocas (id + 3) = NONE ==> s.vs_alloca_next <= TP) /\
     B + 64 + M <= t.vs_alloca_next /\ TP + M <= t.vs_alloca_next /\
     s.vs_alloca_next <= t.vs_alloca_next /\ alloca_room ctx func t /\
+    (!i. B <= i /\ i < B + 32 ==> i NOTIN tnf.t_mem) /\
     (!a. a + 32 <= B \/ B + 32 <= a ==> mload a t = mload a s) /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx /\
     t.vs_halted = s.vs_halted /\

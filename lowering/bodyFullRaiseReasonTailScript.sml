@@ -42,6 +42,7 @@ Theorem reason_tail_copy_origin_ptr_path:
   ptr_covers G tn src s (32+contractABI$ceil32 L) /\
   ptr_covers G tn ("%" ++ toString (v+2)) s (32+contractABI$ceil32 L) /\
   (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tn.t_mem) /\
+  (!i. w2n a+32 <= i /\ i < w2n a+32+L ==> i NOTIN tn.t_mem) /\
   (!k. k < 5 ==> src <> "%" ++ toString (u+k) /\
     "%" ++ toString (v+2) <> "%" ++ toString (u+k)) /\
   L+63 < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -58,6 +59,10 @@ Theorem reason_tail_copy_origin_ptr_path:
         (OK (t with vs_inst_idx := s.vs_inst_idx+6),Gf,tnf)) /\
     mload (w2n b) t = n2w L /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
+    (!i. w2n b+32 <= i /\ i < w2n b+32+L ==> i NOTIN tnf.t_mem) /\
+    (!i. i NOTIN tn.t_mem /\
+       (i < w2n b \/ w2n b+32+contractABI$ceil32 L <= i) ==>
+       i NOTIN tnf.t_mem) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     (!x C. (!k. k < 5 ==> x <> "%" ++ toString (u+k)) /\
       ptr_covers G tn x s C ==>
@@ -264,6 +269,8 @@ Theorem reason_tail_suffix_primitive_checks:
   ptr_covers G tn ("%" ++ toString (v+2)) r M /\
   mload TP r = n2w L /\
   (!i. TP <= i /\ i < TP+32 ==> i NOTIN tn.t_mem) /\
+  (!i. TP+32 <= i /\ i < TP+32+L ==> i NOTIN tn.t_mem) /\
+  (!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem) /\
   32+contractABI$ceil32 L <= M /\
   B+64+M <= r.vs_alloca_next /\ TP+M <= r.vs_alloca_next /\
   r.vs_alloca_next < dimword(:256) /\ L+63 < dimword(:256) /\
@@ -367,6 +374,9 @@ Theorem reason_tail_origin_ptr_path:
   ptr_covers G tn ("%" ++ toString (v+1)) s (32+M) /\
   ptr_covers G tn ("%" ++ toString (v+2)) s M /\
   (!i. p <= i /\ i < p+32 ==> i NOTIN tn.t_mem) /\
+  (!i. p+32 <= i /\ i < p+32+L ==> i NOTIN tn.t_mem) /\
+  (!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem) /\
+  (B+64+M <= TP \/ TP+M <= B) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     (FLOOKUP s.vs_allocas (j+6) = NONE ==>
       s.vs_alloca_next+32 <= w2n s.vs_initial_fmp)) /\

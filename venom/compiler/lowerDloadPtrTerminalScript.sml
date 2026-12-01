@@ -627,7 +627,8 @@ Theorem dload_actual_terminal_revert_safety:
   FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
   dload_live_layout lo sf tf fs /\
   dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    G H tn un s t ==>
+    G H tn un s t /\
+  DISJOINT (range_bytes (memory_range_of_operands dst sz t)) un.t_mem ==>
   access_ok lo H g i t /\ taint_ok g un i t
 Proof
   cheat
@@ -1167,7 +1168,11 @@ Theorem dload_indexed_terminal_safety:
   FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
   dload_live_layout lo sf tf fs /\
   dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    G H tn un s t ==>
+    G H tn un s t /\
+  (!po no. (LAST mid).inst_operands = [po; no] ==>
+     DISJOINT (range_bytes (memory_range_of_operands
+       (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) po)
+       (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) no) t)) un.t_mem) ==>
   access_ok lo H g (EL k mid) t /\ taint_ok g un (EL k mid) t
 Proof
   cheat

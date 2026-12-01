@@ -713,6 +713,8 @@ Theorem revert_reason_suffix_checks:
   ptr_covers G tn p s (32+ms) /\ ptr_covers G tn q s ms /\
   mload (w2n Q) s = n2w L /\
   (!j. w2n Q <= j /\ j < w2n Q+32 ==> j NOTIN tn.t_mem) /\
+  (!j. w2n Q+32 <= j /\ j < w2n Q+32+L ==> j NOTIN tn.t_mem) /\
+  (!j. w2n B+28 <= j /\ j < w2n B+32 ==> j NOTIN tn.t_mem) /\
   32 + contractABI$ceil32 L <= ms /\ L+63 < dimword(:256) /\
   64+ms < dimword(:256) /\ w2n B+64+ms < dimword(:256) /\
   w2n P+32+ms < dimword(:256) /\

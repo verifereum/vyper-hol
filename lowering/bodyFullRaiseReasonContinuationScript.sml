@@ -99,6 +99,7 @@ Theorem reason_normalized_tail_origin_ptr:
   lookup_var ("%" ++ toString v) sh = SOME (n2w B) ==>
   lookup_var ("%" ++ toString (v+2)) sh = SOME (n2w TP) ==>
   ptr_covers Gh tnh ("%" ++ toString (v+2)) sh M ==>
+  (!i. B <= i /\ i < B+32 ==> i NOTIN tnh.t_mem) ==>
   sb.cs_next_var = v+3 /\
   v+3 <= u /\ id+4 <= j /\ sc.cs_next_var = u /\
   (!x. not_fresh_at sb x ==> lookup_var x s = lookup_var x sh) /\

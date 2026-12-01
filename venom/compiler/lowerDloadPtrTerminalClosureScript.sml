@@ -224,7 +224,7 @@ Proof
 QED
 *)
 Theorem dload_terminal_mode_next:
-  ALL_DISTINCT (fn_labels g) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape C /\ ALL_DISTINCT (fn_labels g) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   dload_terminal_mode lo P vs C ds H un g j t /\
   step_inst fuel Ct j t = OK t' /\
   active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
