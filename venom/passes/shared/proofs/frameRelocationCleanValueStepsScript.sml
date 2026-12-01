@@ -105,32 +105,42 @@ Proof
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
   simp[step_inst_base_def, exec_pure2_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   `?x1. eval_operand a t = SOME x1 /\ word_agree_except (op_taint tn a) v1 x1` by
-    (irule guarded_masked_operand >> metis_tac[MEM]) >>
+    (drule guarded_masked_operand >> disch_then irule >>
+     simp[] >> metis_tac[]) >>
   `?x2. eval_operand b t = SOME x2 /\ word_agree_except (op_taint tn b) v2 x2` by
-    (irule guarded_masked_operand >> metis_tac[MEM]) >>
-  `op_taint tn a = {} \/
-    (op_taint tn b = {} /\ (v2 = 0w \/ v2 = 1w))` by
-    (Cases_on `op_taint tn a = {}` >- simp[] >>
-     qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >>
-     strip_tac >> first_x_assum (qspec_then `a` mp_tac) >>
-     simp[] >> strip_tac >> gvs[]) >>
-  `op_taint tn b = {} \/
-    (op_taint tn a = {} /\ (v1 = 0w \/ v1 = 1w))` by
-    (Cases_on `op_taint tn b = {}` >- simp[] >>
-     qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >>
-     strip_tac >> first_x_assum (qspec_then `b` mp_tac) >>
-     simp[] >> strip_tac >> gvs[]) >>
+    (drule guarded_masked_operand >> disch_then irule >>
+     simp[] >> metis_tac[]) >>
+  `!op. MEM op inst.inst_operands /\ op_taint tn op <> {} ==>
+     ?other. ([a;b] = [op;other] \/ [a;b] = [other;op]) /\
+       op_taint tn other = {} /\
+       (eval_operand other s = SOME 0w \/ eval_operand other s = SOME 1w)` by
+    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
+     pure_rewrite_tac[taint_ok_def] >> disch_then (mp_tac o CONJUNCT1) >> simp[]) >>
+  `op_taint tn a <> {} ==>
+    op_taint tn b = {} /\ (v2 = 0w \/ v2 = 1w)` by
+    (disch_tac >> qpat_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `a` mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choose_then `other` strip_assume_tac) >> gvs[]) >>
+  `op_taint tn b <> {} ==>
+    op_taint tn a = {} /\ (v1 = 0w \/ v1 = 1w)` by
+    (disch_tac >> qpat_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `b` mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (qx_choose_then `other` strip_assume_tac) >> gvs[]) >>
   qexistsl_tac [`v1 * v2`, `x1 * x2`] >>
   simp[step_inst_base_def, exec_pure2_def, out_taint_def] >> conj_tac
-  >- (mp_tac (Q.INST [`m` |-> `op_taint tn a`, `n` |-> `op_taint tn b`,
-       `x` |-> `v1`, `y` |-> `v2`, `x'` |-> `x1`, `y'` |-> `x2`]
-       word_agree_except_selector_mul) >> simp[]) >>
+  >- (irule word_agree_except_selector_mul >> simp[] >> metis_tac[]) >>
+  `!op. op_taint un op SUBSET op_taint tn op` by
+    (gen_tac >> Cases_on `op` >> fs[relocation_taint_le_def, op_taint_def]) >>
   `op_taint un a SUBSET op_taint tn a /\
-   op_taint un b SUBSET op_taint tn b` by
-    (Cases_on `a` >> Cases_on `b` >>
-     fs[relocation_taint_le_def, op_taint_def] >> metis_tac[SUBSET_EMPTY]) >>
-  gvs[] >> imp_res_tac word_agree_except_empty >>
-  gvs[wordsTheory.WORD_MULT_CLAUSES, word_agree_except_def]
+   op_taint un b SUBSET op_taint tn b` by metis_tac[] >>
+  Cases_on `op_taint tn a = {}`
+  >- (`v1 = x1` by (irule word_agree_except_empty >> fs[]) >>
+      `op_taint un a = {}` by metis_tac[SUBSET_EMPTY] >>
+      gvs[] >> IF_CASES_TAC >> simp[]) >>
+  `op_taint tn b = {}` by metis_tac[] >>
+  `v2 = x2` by (irule word_agree_except_empty >> fs[]) >>
+  `op_taint un b = {}` by metis_tac[SUBSET_EMPTY] >>
+  gvs[] >> IF_CASES_TAC >> simp[]
 QED
 
 Theorem clean_value_taint:
