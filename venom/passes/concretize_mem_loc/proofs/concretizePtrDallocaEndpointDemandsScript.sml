@@ -189,9 +189,14 @@ Theorem ptr_dalloca_runtime_mask_demands:
 Proof
   strip_tac >>
   Cases_on `inst.inst_opcode = MUL`
-  >- (irule ptr_dalloca_output_mask_clean >> simp[] >>
-      reverse conj_tac >- metis_tac[] >>
-      metis_tac[ptr_dalloca_mul_clean_demands]) >>
+  >- (`!op. MEM op inst.inst_operands /\ op_taint tn op = {} ==>
+            eval_operand op s = eval_operand op t` by
+        (rpt strip_tac >> irule ptr_dalloca_mul_clean_demands >>
+         simp[] >>
+         qexistsl_tac [`P`, `TG`, `births`, `fn`, `ft`, `inst`, `positions`, `tn`] >>
+         simp[]) >>
+      irule (INST_TYPE [``:α`` |-> ``:ir_function``] ptr_dalloca_output_mask_clean) >>
+      simp[] >> qexists_tac `fn` >> simp[]) >>
   `!a b. inst.inst_operands = [a;b] /\
      (inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR) ==>
      eval_operand a s = eval_operand a t` by
