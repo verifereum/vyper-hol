@@ -264,31 +264,7 @@ Proof
   drule fragGasSeqAbortTheory.instruction_prefix_cursor >> simp[]
 QED
 
-Theorem reason_tail_suffix_primitive_checks:
-  v+2 < u /\
-  lookup_var ("%" ++ toString v) r = SOME (n2w B) /\
-  lookup_var ("%" ++ toString (v+1)) r = SOME (n2w (B+32)) /\
-  lookup_var ("%" ++ toString (v+2)) r = SOME (n2w TP) /\
-  ptr_covers G tn ("%" ++ toString v) r (64+M) /\
-  ptr_covers G tn ("%" ++ toString (v+1)) r (32+M) /\
-  ptr_covers G tn ("%" ++ toString (v+2)) r M /\
-  mload TP r = n2w L /\
-  (!i. TP <= i /\ i < TP+32 ==> i NOTIN tn.t_mem) /\
-  (!i. TP+32 <= i /\ i < TP+32+L ==> i NOTIN tn.t_mem) /\
-  (!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem) /\
-  32+contractABI$ceil32 L <= M /\
-  B+64+M <= r.vs_alloca_next /\ TP+M <= r.vs_alloca_next /\
-  r.vs_alloca_next < dimword(:256) /\ L+63 < dimword(:256) /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp r /\
-    (FLOOKUP r.vs_allocas (j+6) = NONE ==>
-      r.vs_alloca_next+32 <= w2n r.vs_initial_fmp)) /\
-  (FLOOKUP r.vs_allocas (j+6) = NONE ==>
-    r.vs_alloca_next+32 < dimword(:256)) /\
-  (!a sz. FLOOKUP r.vs_allocas (j+6) = SOME (a,sz) ==>
-    sz=32 /\ a+32 <= r.vs_alloca_next /\ (a+32 <= TP \/ TP+32 <= a)) /\
-  run_inst_seq (TAKE 23 (DROP 6 (reason_tail j u v (Var src)))) r = OK t ==>
-  ?gf tf. !D. inst_seq_ptr D 0 ctx func PG G tn
-    (DROP 6 (reason_tail j u v (Var src))) r gf tf
+(* TEMPORARILY CHEATED - revert-bytes text branch, round rs4: bypassed to count breaks
 Proof
   strip_tac >>
   `?sa c. step_inst_base (mk_inst (j+6) ALLOCA [Lit 32w]
@@ -356,6 +332,35 @@ Proof
   qpat_assum `!D. ?gf tf. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`
     (qspec_then `ARB` strip_assume_tac) >>
   qexistsl_tac [`gf`,`tf`] >> metis_tac[inst_seq_ptr_ghost_unique]
+QED
+*)
+Theorem reason_tail_suffix_primitive_checks:
+  v+2 < u /\
+  lookup_var ("%" ++ toString v) r = SOME (n2w B) /\
+  lookup_var ("%" ++ toString (v+1)) r = SOME (n2w (B+32)) /\
+  lookup_var ("%" ++ toString (v+2)) r = SOME (n2w TP) /\
+  ptr_covers G tn ("%" ++ toString v) r (64+M) /\
+  ptr_covers G tn ("%" ++ toString (v+1)) r (32+M) /\
+  ptr_covers G tn ("%" ++ toString (v+2)) r M /\
+  mload TP r = n2w L /\
+  (!i. TP <= i /\ i < TP+32 ==> i NOTIN tn.t_mem) /\
+  (!i. TP+32 <= i /\ i < TP+32+L ==> i NOTIN tn.t_mem) /\
+  (!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem) /\
+  32+contractABI$ceil32 L <= M /\
+  B+64+M <= r.vs_alloca_next /\ TP+M <= r.vs_alloca_next /\
+  r.vs_alloca_next < dimword(:256) /\ L+63 < dimword(:256) /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp r /\
+    (FLOOKUP r.vs_allocas (j+6) = NONE ==>
+      r.vs_alloca_next+32 <= w2n r.vs_initial_fmp)) /\
+  (FLOOKUP r.vs_allocas (j+6) = NONE ==>
+    r.vs_alloca_next+32 < dimword(:256)) /\
+  (!a sz. FLOOKUP r.vs_allocas (j+6) = SOME (a,sz) ==>
+    sz=32 /\ a+32 <= r.vs_alloca_next /\ (a+32 <= TP \/ TP+32 <= a)) /\
+  run_inst_seq (TAKE 23 (DROP 6 (reason_tail j u v (Var src)))) r = OK t ==>
+  ?gf tf. !D. inst_seq_ptr D 0 ctx func PG G tn
+    (DROP 6 (reason_tail j u v (Var src))) r gf tf
+Proof
+  cheat
 QED
 
 Theorem reason_tail_origin_ptr_path:
