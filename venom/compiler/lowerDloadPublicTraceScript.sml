@@ -135,8 +135,8 @@ Proof
   strip_tac >> Cases_on `w2n nw = 0` >- (disj1_tac >> first_assum ACCEPT_TAC) >>
   `MEM dest inst.inst_operands` by simp[] >>
   `op_taint tn dest = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
+    (drule ld_numeric_operand_untainted >>
+     disch_then (qspec_then `dest` mp_tac) >> simp[]) >>
   `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
   drule_all lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> strip_tac >>
   `MEM (w2n dw,w2n nw) (source_memory_write_ranges inst f.lf_src)` by
