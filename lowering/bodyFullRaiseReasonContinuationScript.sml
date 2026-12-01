@@ -136,8 +136,14 @@ Resume reason_normalized_tail_origin_ptr[source]:
   `ptr_mem_ok cx (BaseT (StringT cap)) (StringV str) (Var src) G tn s` by
     metis_tac[ptr_val_ok_def] >>
   drule_all reason_string_length_word >> strip_tac >>
-  `!i. w2n w <= i /\ i < w2n w+32 ==> i NOTIN tn.t_mem` by
-    metis_tac[reason_string_head_clean] >>
+  `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+       val_in_memory (BaseTV (StringT cap)) (StringV str) (w2n w) mem` by
+    (qpat_assum `ptr_mem_ok _ _ _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[ptr_mem_ok_def] >>
+     disch_then (qspecl_then [`BaseTV (StringT cap)`,`w`] mp_tac) >>
+     simp[]) >>
+  drule representationCleanPtrTheory.robust_val_in_memory_string_clean >>
+  strip_tac >>
   drule reason_string_capacity_bounds >> strip_tac >>
   `32+32*word_size (LENGTH str) <= M` by
     metis_tac[reason_string_type_capacity] >>
@@ -206,9 +212,15 @@ Resume reason_normalized_tail_origin_ptr[allocation]:
        `op` |-> `Var src`] (SPEC_ALL reason_tail_allocation_fmp)) >>
      metis_tac[]) >>
   drule_all reason_tail_allocation_resources >> strip_tac >>
-  `alloca_inv s` by
-    (qpat_assum `stmt_state_rel _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[stmt_state_rel_def] >> metis_tac[]) >>
+  drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> strip_tac >>
+  qpat_assum `alloca_inv s` (strip_assume_tac o REWRITE_RULE[alloca_inv_def]) >>
+  Q.SUBGOAL_THEN `B+64+M <= TP \/ TP+M <= B` assume_tac
+  >- (`id <> id+3` by decide_tac >>
+     qpat_assum `allocas_non_overlapping s` mp_tac >>
+     pure_rewrite_tac[allocas_non_overlapping_def] >>
+     disch_then (qspecl_then [`id`,`id+3`,`B`,`64+M`,`TP`,`M`] mp_tac) >>
+     pure_rewrite_tac[ADD_ASSOC] >> disch_then irule >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `B+64+M <= s.vs_alloca_next` by
     (qpat_assum `alloca_inv s` mp_tac >>
      pure_rewrite_tac[alloca_inv_def, alloca_next_valid_def] >>
@@ -218,10 +230,55 @@ Resume reason_normalized_tail_origin_ptr[allocation]:
     (qpat_assum `!x. Var src = Var x ==> _` mp_tac >>
      simp[NoAsms, not_fresh_at_def] >> strip_tac >>
      gen_tac >> first_x_assum irule >> decide_tac) >>
+  suspend "selector"
+QED
+
+Resume reason_normalized_tail_origin_ptr[selector]:
+  `!n b sz. local_region cenv ee.scopes sh n b sz <=>
+             local_region cenv ee.scopes s n b sz` by
+    (rpt gen_tac >> irule exprSimCopyTheory.copy_buffer_local_region_frame >>
+     qexists_tac `sb` >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     gen_tac >> disch_tac >> sym_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
+  (* A live local either backs the whole reason buffer or is disjoint. *)
+  `!n b sz. local_region cenv ee.scopes sh n b sz ==>
+            (b = B /\ sz = 64+M) \/ B+(64+M) <= b \/ b+sz <= B` by
+    (rpt gen_tac >>
+     qpat_assum `!n b sz. local_region _ _ sh n b sz <=> _`
+       (fn th => pure_rewrite_tac[th, local_region_def]) >>
+     strip_tac >>
+     `local_backed func p s b sz` by
+       (qpat_assum `local_ptrs_rel _ _ _ _`
+          (qspecl_then [`n`,`entry`,`p`,`sz`] mp_tac o
+           CONJUNCT1 o REWRITE_RULE[local_ptrs_rel_def]) >>
+        impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+        disch_then (qx_choose_then `wp` strip_assume_tac) >>
+        qpat_assum `b = w2n _` SUBST1_TAC >>
+        qpat_x_assum `lookup_var p s = SOME wp` mp_tac >>
+        pure_asm_rewrite_tac[optionTheory.SOME_11] >>
+        disch_then SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+     pop_assum mp_tac >>
+     pure_rewrite_tac[local_backed_def, loweringStateRelDefsTheory.regions_disjoint_def] >>
+     strip_tac
+     >- (Cases_on `inst.inst_id = id`
+         >- metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+         qpat_assum `allocas_non_overlapping s` mp_tac >>
+         pure_rewrite_tac[allocas_non_overlapping_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem` by
+    (gen_tac >> strip_tac >> strip_tac >>
+     `B <= i /\ i < B+(64+M)` by decide_tac >>
+     `i NOTIN tnh.t_mem` by metis_tac[] >>
+     qpat_assum `ghost_kept_at _ _ _ _ _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[ghost_kept_at_def] >> strip_tac >>
+     Cases_on `?n. local_region cenv ee.scopes sh n B (64+M)`
+     >- metis_tac[] >>
+     `!n b sz. local_region cenv ee.scopes sh n b sz ==>
+               B+(64+M) <= b \/ b+sz <= B` by metis_tac[] >>
+     `id < sb.cs_next_id` by decide_tac >> metis_tac[]) >>
   irule reason_tail_origin_ptr_path >>
   ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl_tac [`B`,`LENGTH str`,`M`,`TP`,`bb`,`j`,`w2n w`,`src`,`u`,`v`] >>
-  metis_tac[]
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise reason_normalized_tail_origin_ptr
