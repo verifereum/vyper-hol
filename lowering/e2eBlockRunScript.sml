@@ -912,7 +912,8 @@ QED
 
 Theorem process_withdrawals_collect_frame:
   process_withdrawals ws (accs, Collect d) = SOME (accs',dom') ⇒
-  (∀a. (lookup_account a accs').code = (lookup_account a accs).code ∧
+  (∀a. (lookup_account a accs').nonce = (lookup_account a accs).nonce ∧
+       (lookup_account a accs').code = (lookup_account a accs).code ∧
        (lookup_account a accs').storage = (lookup_account a accs).storage) ∧
   (wf_accounts accs ⇒ wf_accounts accs') ∧
   total_balance accs' =
@@ -1048,6 +1049,15 @@ Theorem system_code_ok_lookup:
      consolidation_request_code]
 Proof
   simp[system_code_ok_def] >> strip_tac >> gvs[]
+QED
+
+Theorem canonical_system_code_installed:
+  MEM code [beacon_roots_code; history_storage_code; withdrawal_request_code;
+            consolidation_request_code] ⇒
+  code ≠ [] ∧ ¬is_delegation code
+Proof
+  strip_tac >> drule canonical_system_code_frame >>
+  Cases_on ‘is_delegation code’ >> simp[get_delegate_def]
 QED
 
 Triviality canonical_system_transaction_invariant:
