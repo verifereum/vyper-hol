@@ -131,7 +131,16 @@ Proof
   disch_then (qspec_then `k` mp_tac) >> simp[tstore_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
+Theorem focus_storage_reflect[local]:
+  ptr_mixed_vars births positions TG tn f g s t /\ ptr_history_content tn s t /\
+  EVERY (ptr_nonopaque_operand f) i.inst_operands /\
+  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
+  MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] /\
+  inst_wf i /\ ssa_form f /\ MEM i (fn_insts f) /\ step_inst_base i t = OK postt ==>
+  ?post. step_inst_base i s = OK post /\
+    ptr_mixed_vars births positions (step_prov PT TG i post)
+      (step_taint i s post tn) f g post postt /\
+    ptr_history_content (step_taint i s post tn) post postt
 Proof
   strip_tac >>
   `!op. MEM op i.inst_operands ==>
@@ -158,20 +167,6 @@ Proof
     (gvs[] >> qpat_assum `!op. _ \/ _ ==> ptr_lookup_transport _ _ _ _ _ _` mp_tac >>
      metis_tac[]) >>
   drule_all focus_storage_write >> simp[]
-QED
-*)
-Theorem focus_storage_reflect[local]:
-  ptr_mixed_vars births positions TG tn f g s t /\ ptr_history_content tn s t /\
-  EVERY (ptr_nonopaque_operand f) i.inst_operands /\
-  ptr_use_ok P pv i /\ FDOM TG SUBSET pv /\ taint_ok f tn i s /\
-  MEM i.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE] /\
-  inst_wf i /\ ssa_form f /\ MEM i (fn_insts f) /\ step_inst_base i t = OK postt ==>
-  ?post. step_inst_base i s = OK post /\
-    ptr_mixed_vars births positions (step_prov PT TG i post)
-      (step_taint i s post tn) f g post postt /\
-    ptr_history_content (step_taint i s post tn) post postt
-Proof
-  cheat
 QED
 
 Theorem focus_storage_observed[local]:

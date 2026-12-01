@@ -1648,7 +1648,19 @@ Proof
   end
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 4: bypassed to count breaks
+Theorem ld_frame_copied_ptr_rows[local]:
+  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline_upto lo ngas C vs /\ gas_cut ngas vs s /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable vs C' ds PH H un g i t /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
+    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
+    PG PH G H tn un s t cs ds /\
+  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
+  (?q'. lower_dload_function_supply q f = (g,q')) /\
+  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES ==>
+  access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
@@ -1676,25 +1688,7 @@ Proof
      disch_then (mp_tac o AP_TERM ``\x:venom_state. x.vs_labels``) >> simp[]) >>
   conj_tac >- suspend "access" >> suspend "taint"
 QED
-*)
-Theorem ld_frame_copied_ptr_rows[local]:
-  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline_upto lo ngas C vs /\ gas_cut ngas vs s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g i t /\
-  dload_boundary_core fl lo fs
-    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
-    PG PH G H tn un s t cs ds /\
-  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
-  (?q'. lower_dload_function_supply q f = (g,q')) /\
-  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES ==>
-  access_ok lo H g i t /\ taint_ok g un i t
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 4: bypassed to count breaks
 Resume ld_frame_copied_ptr_rows[access]:
   `i.inst_opcode <> DRET` by
     (fs[o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >> metis_tac[]) >>
@@ -1729,9 +1723,7 @@ Resume ld_frame_copied_ptr_rows[access]:
   rpt gen_tac >> strip_tac >> irule dload_copied_compare_access >>
   simp[] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 4: bypassed to count breaks
 Resume ld_frame_copied_ptr_rows[taint]:
   `EVERY fn_shape_ok C.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >> metis_tac[]) >>
@@ -1776,9 +1768,7 @@ Resume ld_frame_copied_ptr_rows[taint]:
       strip_tac >> gvs[] >> fs[MEM] >> metis_tac[]) >>
   suspend "memory"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 4: bypassed to count breaks
 Resume ld_frame_copied_ptr_rows[memory]:
   strip_tac >> rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
@@ -1827,11 +1817,8 @@ Resume ld_frame_copied_ptr_rows[memory]:
      qexists `b + (d + (i'-off))` >> simp[] >> decide_tac) >>
   fs[taint_ok_def] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 4: bypassed to count breaks
 Finalise ld_frame_copied_ptr_rows[local]
-*)
 
 Theorem ld_frame_alloca_successor_headroom[local]:
   o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
@@ -3035,7 +3022,20 @@ val ld_frame_singleton_alloca_control_tac =
       (qspec_then `k` mp_tac) >>
     (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms]]);
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
+Theorem ld_frame_actual_occurrence[local]:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  callee_first names C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\
+  (!f. MEM f C.ctx_functions ==>
+    ir_supply_covers_fn (Sigma f.fn_name) f /\
+    lookup_function f.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions ==>
+  !ds PH H un gn ti t. frame_reachable vs C' ds PH H un gn ti t ==>
+    gas_cut n vs t ==>
+    ^frame_normal lo P C C' vs Sigma names ds PH H un gn ti t \/
+    ^frame_terminal lo P vs C ds H un gn ti t
 Proof
   strip_tac >>
   `!v Ct ds PH H un gn ti t. frame_reachable v Ct ds PH H un gn ti t ==>
@@ -3052,26 +3052,7 @@ Proof
   >- suspend "call"
   >> suspend "ret"
 QED
-*)
-Theorem ld_frame_actual_occurrence[local]:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  callee_first names C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\
-  (!f. MEM f C.ctx_functions ==>
-    ir_supply_covers_fn (Sigma f.fn_name) f /\
-    lookup_function f.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma f.fn_name) f))) /\
-  EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions ==>
-  !ds PH H un gn ti t. frame_reachable vs C' ds PH H un gn ti t ==>
-    gas_cut n vs t ==>
-    ^frame_normal lo P C C' vs Sigma names ds PH H un gn ti t \/
-    ^frame_terminal lo P vs C ds H un gn ti t
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[entry]:
   disj1_tac >> irule ld_frame_normal_entry >>
   `?nm f l. C.ctx_entry = SOME nm /\
@@ -3087,9 +3068,7 @@ Resume ld_frame_actual_occurrence[entry]:
   >- (gvs[] >> metis_tac[])
   >> qexistsl [`D`,`n`] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[block]:
   `gas_cut n vs t` by (drule_all ld_block_entry_cut_back >> simp[]) >>
   qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
@@ -3109,9 +3088,7 @@ Resume ld_frame_actual_occurrence[block]:
   `step_inst fuel C' (EL k mid) t <> OK s'` by
     (irule (cj 4 dload_indexed_terminal_constructor_exclusions) >> simp[]) >> fs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[call]:
   `gas_cut n vs t` by (drule_all ld_callee_entry_cut_back >> simp[]) >>
   qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
@@ -3128,9 +3105,7 @@ Resume ld_frame_actual_occurrence[call]:
   `(EL k mid).inst_opcode <> INVOKE` by
     (irule (cj 1 dload_indexed_terminal_constructor_exclusions) >> simp[]) >> fs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[ret]:
   `gas_cut n vs t` by (drule_all ld_frame_return_cut_back >> simp[]) >>
   qpat_x_assum `vs = vs /\ C' = C' /\ gas_cut n vs t ==> _` mp_tac >>
@@ -3140,9 +3115,7 @@ Resume ld_frame_actual_occurrence[ret]:
   qpat_x_assum `_ = EL k mid` SUBST_ALL_TAC >>
   drule_all dload_indexed_terminal_constructor_exclusions >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[next]:
   `gas_cut n vs t` by
     (irule ld_step_ok_cut_back >> qexistsl [`C'`,`fuel`,`ti`,`s'`] >>
@@ -3210,9 +3183,7 @@ Resume ld_frame_actual_occurrence[next]:
       >- suspend "dload"
       >> suspend "other_final"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[dload]:
   `?off out. inst.inst_operands = [off] /\ inst.inst_outputs = [out]` by
     fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
@@ -3306,9 +3277,7 @@ Resume ld_frame_actual_occurrence[dload]:
   qpat_assum `!k. k < LENGTH stk ==> dload_live_layout _ _ _ _ /\ _`
     (qspec_then `j` mp_tac) >> (impl_tac >- decide_tac) >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[other_final]:
   qpat_x_assum `fs = fs0` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `gn = ld_image f` SUBST_ALL_TAC >>
@@ -3316,9 +3285,7 @@ Resume ld_frame_actual_occurrence[other_final]:
   >- suspend "bytes_frame"
   >> suspend "singleton_frame"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[bytes_frame]:
   `?dest off len. inst.inst_operands = [dest;off;len] /\ inst.inst_outputs = []` by
     fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
@@ -3509,9 +3476,7 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
   qpat_assum `EVERY (\g. _ /\ LENGTH s.vs_gas_readings <= _) fs` mp_tac >>
   qpat_assum `s.vs_gas_readings = t.vs_gas_readings` (fn th => simp[NoAsms,th])
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_frame]:
   `X = [inst]` by (drule_all lowerDloadSafetyLocationsTheory.ld_envelope_ordinary >> simp[]) >>
   qpat_x_assum `X = [inst]` SUBST_ALL_TAC >>
@@ -3555,9 +3520,7 @@ Resume ld_frame_actual_occurrence[singleton_frame]:
   >- suspend "singleton_scalar" >>
   suspend "singleton_other_remaining"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_environment]:
   `f.lf_tgt.vs_inst_idx = f.lf_tgt.vs_inst_idx` by simp[] >>
   drule_all_then (strip_assume_tac o BETA_RULE) ld_focus_environment_point_next >>
@@ -3627,9 +3590,7 @@ Resume ld_frame_actual_occurrence[singleton_environment]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_scalar]:
   `f.lf_tgt.vs_inst_idx = f.lf_tgt.vs_inst_idx` by simp[] >>
   SUBGOAL_THEN
@@ -3683,9 +3644,7 @@ Resume ld_frame_actual_occurrence[singleton_scalar]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_assign]:
   `?op. inst.inst_operands = [op]` by
     (drule_all lowerDloadPtrOrdinaryTheory.assign_step_success >> metis_tac[]) >>
@@ -3718,9 +3677,7 @@ Resume ld_frame_actual_occurrence[singleton_assign]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_param]:
   `inst.inst_opcode = RETPC_PARAM ==>
      !out. MEM out inst.inst_outputs ==>
@@ -3745,9 +3702,7 @@ Resume ld_frame_actual_occurrence[singleton_param]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_affine]:
   drule_at (Pat `dload_boundary_core`) lowerDloadPtrAffineTheory.dload_boundary_core_affine >>
   disch_then (drule_at (Pat `step_inst`)) >>
@@ -3780,9 +3735,7 @@ Resume ld_frame_actual_occurrence[singleton_affine]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_shift_index]:
   drule_at (Pat `dload_boundary_core`) lowerDloadPtrShiftTheory.dload_boundary_core_shift_index >>
   ld_frame_singleton_index_fields_tac >>
@@ -3801,17 +3754,13 @@ Resume ld_frame_actual_occurrence[singleton_shift_index]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_other_remaining]:
   Cases_on `MEM inst.inst_opcode [LOG;SSTORE;TSTORE]`
   >- suspend "singleton_log_store" >>
   suspend "singleton_remaining"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_log_store]:
   `f.lf_tgt.vs_inst_idx = f.lf_tgt.vs_inst_idx` by simp[] >>
   drule_all_then (strip_assume_tac o BETA_RULE) ld_focus_log_store_point_next >>
@@ -3840,9 +3789,7 @@ Resume ld_frame_actual_occurrence[singleton_log_store]:
   drule_at (Pat `dload_boundary_core`) lowerDloadPtrStorageTheory.dload_boundary_core_storage_write >>
   suspend "singleton_store_ghost"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_log_ghost]:
   disch_then (drule_at (Pat `step_inst`)) >>
   disch_then (drule_at (Pat `fn_ptr_ok`)) >>
@@ -3872,9 +3819,7 @@ Resume ld_frame_actual_occurrence[singleton_log_ghost]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_store_ghost]:
   disch_then (drule_at (Pat `step_inst`)) >>
   disch_then (drule_at (Pat `fn_ptr_ok`)) >>
@@ -3901,18 +3846,14 @@ Resume ld_frame_actual_occurrence[singleton_store_ghost]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_remaining]:
   Cases_on `MEM inst.inst_opcode
     [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD]`
   >- suspend "singleton_observational_read" >>
   suspend "singleton_after_reads"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_observational_read]:
   `tn.t_var = f.lf_tv` by (sym_tac >> first_assum ACCEPT_TAC) >>
   drule ld_sync_memory >> strip_tac >>
@@ -3951,9 +3892,7 @@ Resume ld_frame_actual_occurrence[singleton_observational_read]:
      end) >>
   suspend "singleton_read_advance"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_read_advance]:
   `step_inst 0 C inst f.lf_src = OK ss /\ step_inst fuel C inst f.lf_src = OK ss` by
     simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
@@ -3982,9 +3921,7 @@ Resume ld_frame_actual_occurrence[singleton_read_advance]:
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   suspend "singleton_read_fetch"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_read_fetch]:
   `ld_image f = FST (lower_dload_function_supply f.lf_supply f.lf_fn)` by
     simp[ld_image_def] >>
@@ -4011,9 +3948,7 @@ Resume ld_frame_actual_occurrence[singleton_read_fetch]:
      simp[Abbr `sn`,Abbr `tq`,Abbr `g`] >> metis_tac[]) >>
   suspend "singleton_read_ghost"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_read_ghost]:
   `opaque_use_ok f.lf_fn` by fs[unitShapeDefsTheory.fn_shape_ok_def] >>
   `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET]` by
@@ -4056,9 +3991,7 @@ Resume ld_frame_actual_occurrence[singleton_read_ghost]:
    end) >>
   suspend "singleton_read_fields"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_read_fields]:
   rename1 `step_inst fuel C inst f.lf_src = OK sg` >>
   `sg.vs_current_bb = f.lf_src.vs_current_bb /\
@@ -4086,9 +4019,7 @@ Resume ld_frame_actual_occurrence[singleton_read_fields]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_reads]:
   Cases_on `MEM inst.inst_opcode [MLOAD;ILOAD;LT;GT;EQ]`
   >- suspend "singleton_classified_read" >>
@@ -4096,9 +4027,7 @@ Resume ld_frame_actual_occurrence[singleton_after_reads]:
   >- suspend "singleton_identity" >>
   suspend "singleton_after_identity"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_classified_read]:
   `opaque_use_ok f.lf_fn` by fs[fn_shape_ok_def] >>
   `MEM inst.inst_opcode [MLOAD;ILOAD] ==> ~in_revert_forward f.lf_fn f.lf_src` by
@@ -4141,9 +4070,7 @@ Resume ld_frame_actual_occurrence[singleton_classified_read]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_identity]:
   `opaque_use_ok f.lf_fn` by fs[unitShapeDefsTheory.fn_shape_ok_def] >>
   drule_all ld_frame_identity_boundary >>
@@ -4174,9 +4101,7 @@ Resume ld_frame_actual_occurrence[singleton_identity]:
      qpat_assum `ss = f.lf_src` (fn eq => simp[NoAsms,eq])) >>
   suspend "singleton_identity_sync"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_identity_sync]:
   `ALL_DISTINCT (MAP (\b. b.bb_label) f.lf_fn.fn_blocks)` by simp[fn_labels_def] >>
   `ld_vars P A (f with <|lf_src := f.lf_src; lf_tgt := s'; lf_H := f.lf_H;
@@ -4214,17 +4139,13 @@ Resume ld_frame_actual_occurrence[singleton_identity_sync]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_identity]:
   Cases_on `MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
   >- suspend "singleton_external" >>
   suspend "singleton_after_external"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_external]:
   `~in_revert_forward f.lf_fn f.lf_src` by
     (irule concretizeLayoutLocalReturnTheory.active_inst_not_revert_forward >>
@@ -4256,17 +4177,13 @@ Resume ld_frame_actual_occurrence[singleton_external]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_external]:
   Cases_on `MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY;EXTCODECOPY]`
   >- suspend "singleton_copy" >>
   suspend "singleton_after_copy"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_copy]:
   Cases_on `in_revert_forward f.lf_fn f.lf_src`
   >- suspend "singleton_terminal_copy" >>
@@ -4299,9 +4216,7 @@ Resume ld_frame_actual_occurrence[singleton_copy]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_terminal_copy]:
   `inst.inst_opcode = RETURNDATACOPY` by
     (`?bb. lookup_block f.lf_src.vs_current_bb f.lf_fn.fn_blocks = SOME bb /\
@@ -4337,9 +4252,7 @@ Resume ld_frame_actual_occurrence[singleton_terminal_copy]:
   disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
   suspend "singleton_terminal_copy_finish"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_terminal_copy_finish]:
   markerLib.RESUME_TAC >>
   `ti' = HD mid` by
@@ -4367,17 +4280,13 @@ Resume ld_frame_actual_occurrence[singleton_terminal_copy_finish]:
   simp[listTheory.EL] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   Cases_on `mid` >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_copy]:
   Cases_on `inst.inst_opcode = DALLOCA`
   >- suspend "singleton_dalloca" >>
   suspend "singleton_after_dalloca"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_dalloca]:
   `ctx_has_dalloca C` by
     (simp[ctx_has_dalloca_def,EXISTS_MEM] >> metis_tac[]) >>
@@ -4426,17 +4335,13 @@ Resume ld_frame_actual_occurrence[singleton_dalloca]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_dalloca]:
   Cases_on `MEM inst.inst_opcode [MSTORE;MSTORE8;MCOPY]`
   >- suspend "singleton_memory_write" >>
   suspend "singleton_after_memory_write"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_memory_write]:
   drule_all_then strip_assume_tac ld_frame_slots >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
@@ -4474,7 +4379,6 @@ Resume ld_frame_actual_occurrence[singleton_memory_write]:
   >- suspend "singleton_mstore8" >>
   suspend "singleton_mcopy"
 QED
-*)
 
 val ld_frame_write_boundary = fn th =>
   drule_at (Pat `dload_boundary_core`) th >>
@@ -4483,7 +4387,6 @@ val ld_frame_write_boundary = fn th =>
   disch_then (drule_at (Pat `fn_ptr_ok`)) >>
   disch_then (qspecl_then [`set (fn_ir_vars f.lf_fn)`,`C`] mp_tac);
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_mstore]:
   `!op. MEM op inst.inst_operands ==> op_taint tn op SUBSET {k | k < 32}` by
     (gen_tac >> strip_tac >>
@@ -4507,9 +4410,7 @@ Resume ld_frame_actual_occurrence[singleton_mstore]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_mstore8]:
   ld_frame_write_boundary lowerDloadPtrByteStoreTheory.dload_boundary_core_mstore8 >>
   (impl_tac >- ld_frame_singleton_write_premises_tac) >>
@@ -4529,9 +4430,7 @@ Resume ld_frame_actual_occurrence[singleton_mstore8]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_mcopy]:
   `inst.inst_opcode = MCOPY` by
     (qpat_assum `MEM inst.inst_opcode [MSTORE;MSTORE8;MCOPY]` mp_tac >>
@@ -4554,17 +4453,13 @@ Resume ld_frame_actual_occurrence[singleton_mcopy]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_memory_write]:
   Cases_on `MEM inst.inst_opcode [ISTORE;SHA3]`
   >- suspend "singleton_residual_data" >>
   suspend "singleton_after_residual_data"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_residual_data]:
   drule_all_then strip_assume_tac ld_frame_slots >>
   drule ld_sync_memory >> strip_tac >>
@@ -4594,9 +4489,7 @@ Resume ld_frame_actual_occurrence[singleton_residual_data]:
   `inst.inst_opcode = SHA3` by fs[] >>
   suspend "singleton_sha3"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_istore]:
   drule ld_sync_maps >> strip_tac >>
   drule ld_sync_slots >> strip_tac >>
@@ -4661,9 +4554,7 @@ Resume ld_frame_actual_occurrence[singleton_istore]:
        SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   suspend "singleton_istore_boundary"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_istore_boundary]:
   `MEM inst.inst_opcode [MSTORE;ISTORE]` by simp[] >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op SUBSET {k | k < 32}` by
@@ -4697,9 +4588,7 @@ Resume ld_frame_actual_occurrence[singleton_istore_boundary]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_sha3]:
   `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
   `step_inst_base inst f.lf_tgt = OK s'` by metis_tac[step_inst_non_invoke] >>
@@ -4751,17 +4640,13 @@ Resume ld_frame_actual_occurrence[singleton_sha3]:
   ld_frame_singleton_saved_control_tac >>
   ld_frame_singleton_finish_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_after_residual_data]:
   Cases_on `inst.inst_opcode = ALLOCA`
   >- suspend "singleton_alloca" >>
   suspend "singleton_exhaustive"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_alloca]:
   `ALL_DISTINCT (MAP (\b. b.bb_label) (ld_image f).fn_blocks)` by
     simp[fn_labels_def] >>
@@ -4845,9 +4730,7 @@ Resume ld_frame_actual_occurrence[singleton_alloca]:
   PairCases_on `alloc` >>
   suspend "singleton_alloca_cached"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_alloca_cached]:
   (Q.SUBGOAL_THEN `f.lf_tgt.vs_inst_idx = f.lf_tgt.vs_inst_idx` assume_tac
     >- REFL_TAC) >>
@@ -4890,9 +4773,7 @@ Resume ld_frame_actual_occurrence[singleton_alloca_cached]:
   ld_frame_singleton_alloca_saved_tac >>
   ld_frame_singleton_alloca_control_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_alloca_fresh]:
   `MEM f.lf_fn C.ctx_functions` by
     (qpat_assum `frame_reachable vs C stk PG G tn f.lf_fn inst f.lf_src`
@@ -4940,9 +4821,7 @@ Resume ld_frame_actual_occurrence[singleton_alloca_fresh]:
      drule_then irule ld_ghost_ok_step_fixed >> metis_tac[]) >>
   suspend "singleton_alloca_fresh_pack"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_alloca_fresh_pack]:
   `source_memory_write_ranges inst f.lf_src = []` by (qpat_assum `inst.inst_opcode = ALLOCA` (fn opc =>
       simp[NoAsms,opc,codegenRelTheory.source_memory_write_ranges_def])) >>
@@ -4999,8 +4878,6 @@ Resume ld_frame_actual_occurrence[singleton_alloca_fresh_pack]:
   ld_frame_singleton_alloca_saved_tac >>
   ld_frame_singleton_alloca_control_tac
 QED
-*)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   `pre_fmp_opcode inst.inst_opcode` by
     (qpat_assum `fmp_free_ctx C`
@@ -5029,11 +4906,8 @@ Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   POP_ASSUM_LIST (K ALL_TAC) >>
   Cases_on `inst.inst_opcode` >> simp[pre_fmp_opcode_def,is_terminator_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 16: bypassed to count breaks
 Finalise ld_frame_actual_occurrence[local]
-*)
 
 Theorem ld_frame_normal_frontier[local]:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
