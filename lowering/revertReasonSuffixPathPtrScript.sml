@@ -689,7 +689,7 @@ Finalise round_ceil32_mask_checks[local]
 
 Theorem revert_reason_suffix_checks:
   lookup_var b s = SOME B /\ lookup_var p s = SOME P /\
-  lookup_var q s = SOME Q /\
+  lookup_var q s = SOME Q /\ w2n P = w2n B + 32 /\
   ptr_covers G tn b s (64+ms) /\
   ptr_covers G tn p s (32+ms) /\ ptr_covers G tn q s ms /\
   mload (w2n Q) s = n2w L /\
@@ -730,8 +730,86 @@ Proof
   drule_all revert_reason_seven_checks >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] mp_tac) >>
   disch_then (qx_choose_then `g7` (qx_choose_then `tn7` strip_assume_tac)) >>
+  drule_all (Q.INST [`n` |-> `32`] alloca_bounds_site) >>
+  simp[NoAsms] >> strip_tac >>
   qpat_x_assum `!a sz. FLOOKUP s.vs_allocas _ = _ ==> _` kall_tac >>
   qpat_x_assum `FLOOKUP s.vs_allocas _ = NONE ==> _` kall_tac >>
+  suspend "prefix_memory"
+QED
+
+Resume revert_reason_suffix_checks[prefix_memory]:
+  qabbrev_tac `alloc = mk_inst (id+5) ALLOCA [Lit 32w] [STRING #"%" (toString (v+4))]` >>
+  qabbrev_tac `cell0 = STRING #"%" (toString (v+4))` >>
+  qabbrev_tac `store = mk_inst (id+6) MSTORE [Var cell0;Lit 32w] []` >>
+  qabbrev_tac `s2 = mstore c 32w sa` >>
+  qabbrev_tac `sac = sa with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `c < dimword(:256)` by simp[] >>
+  `w2n (n2w c : bytes32) = c` by simp[w2n_n2w, LESS_MOD] >>
+  `step_inst_base store sa = OK s2` by
+    (simp[Abbr `store`, Abbr `s2`] >>
+     qpat_assum `w2n (n2w c : bytes32) = c` (SUBST1_TAC o SYM) >>
+     irule slotCopyExecutionTheory.slot_copy_step_store >> simp[eval_operand_def] >>
+     qexists `n2w c : bytes32` >> simp[]) >>
+  `~is_terminator store.inst_opcode` by
+    simp[Abbr `store`, mk_inst_def, is_terminator_def] >>
+  `step_inst_base store sac = OK (s2 with vs_inst_idx := SUC s.vs_inst_idx)` by
+    simp[Abbr `sac`, step_inst_inst_idx_indep, exec_result_map_def] >>
+  qabbrev_tac `tn1 = step_taint alloc s sa tn` >>
+  `tn1.t_mem SUBSET tn.t_mem UNION {i | c <= i /\ i < c+32}` by
+    (simp[Abbr `tn1`, Abbr `alloc`] >>
+     irule (Q.INST [`n` |-> `32`] alloca_step_memory_taint_bound) >> simp[]) >>
+  qabbrev_tac `tn2 = step_taint store sa s2 tn1` >>
+  `tn2.t_mem = tn1.t_mem DIFF {i | c <= i /\ i < c+32}` by
+    (simp[Abbr `tn2`, Abbr `store`, Abbr `s2`] >>
+     `eval_operand (Lit 32w) sa = SOME 32w /\ op_taint tn1 (Lit 32w) = {}` by
+       simp[eval_operand_def, op_taint_def] >>
+     drule_all (cj 5 mstore_ghost_frame) >> simp[]) >>
+  `tn2.t_mem SUBSET tn.t_mem` by
+    (qpat_assum `tn1.t_mem SUBSET _` mp_tac >>
+     qpat_assum `tn2.t_mem = _ DIFF _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> SET_TAC[]) >>
+  suspend "prefix_memory_rest"
+QED
+
+Resume revert_reason_suffix_checks[prefix_memory_rest]:
+  `!i x out u z tm. step_inst_base (mk_inst i MLOAD [x] [out]) u = OK z ==>
+     (step_taint (mk_inst i MLOAD [x] [out]) u z tm).t_mem = tm.t_mem` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> rpt gen_tac >>
+     simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, AllCaseEqs()] >>
+     strip_tac >> gvs[step_taint_def, mem_taint_def, new_site_bytes_def,
+       step_writes_def, codegenRelTheory.source_memory_write_ranges_def, written_taint_def,
+       range_bytes_def, update_var_def, FLOOKUP_DEF] >> SET_TAC[]) >>
+  `!code u H tm He te.
+      inst_seq_ptr D 0 ctx fn PG H tm code u He te /\
+      EVERY (\i. (!a z t0. step_inst_base i a = OK z ==>
+        (step_taint i a z t0).t_mem = t0.t_mem)) code ==> te.t_mem = tm.t_mem` by
+    ((Induct >- simp[inst_seq_ptr_def] >> rpt gen_tac >>
+     simp[inst_seq_ptr_def] >> Cases_on `step_inst_base h u` >> simp[] >>
+     strip_tac >> gvs[] >> first_x_assum drule >> simp[] >> (metisTools.METIS_TAC []))) >>
+  qabbrev_tac `readops = DROP 2 xs` >>
+  `TAKE 7 (revert_reason_suffix id v (Var b) (Var p) (Var q)) = alloc::store::readops` by
+    simp[NoAsms, Abbr `readops`, Abbr `xs`, Abbr `alloc`, Abbr `store`, Abbr `cell0`,
+      revert_reason_suffix_def] >>
+  `EVERY (\i. !a z tm. step_inst_base i a = OK z ==>
+      (step_taint i a z tm).t_mem = tm.t_mem) readops` by
+    (simp[NoAsms, Abbr `readops`, Abbr `xs`, revert_reason_suffix_def] >>
+     metis_tac[add_step_memory_taint_frame]) >>
+  `tn7.t_mem = tn2.t_mem` by
+    (qpat_assum `!code u H tm He te. _` (qspec_then `readops` mp_tac) >>
+     qpat_x_assum `inst_seq_ptr _ _ _ _ _ G tn _ s g7 tn7` mp_tac >>
+     simp[Abbr `sac`, Abbr `tn1`, Abbr `tn2`, inst_seq_ptr_def] >>
+     metis_tac[]) >>
+  `tn7.t_mem SUBSET tn.t_mem` by
+    (qpat_assum `tn7.t_mem = tn2.t_mem` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  MAP_EVERY (fn a => qpat_x_assum a kall_tac)
+    [`TAKE 7 _ = alloc::store::readops`, `Abbrev (alloc = _)`,
+     `Abbrev (store = _)`, `Abbrev (s2 = _)`, `Abbrev (sac = _)`,
+     `Abbrev (tn1 = _)`, `Abbrev (tn2 = _)`, `Abbrev (readops = _)`,
+     `tn1.t_mem SUBSET _`, `tn2.t_mem = _ DIFF _`, `tn2.t_mem SUBSET _`,
+     `tn7.t_mem = tn2.t_mem`, `step_inst_base alloc s = _`,
+     `step_inst_base store sa = _`, `step_inst_base store sac = _`,
+     `~is_terminator store.inst_opcode`, `EVERY _ readops`] >>
+  qpat_x_assum `Abbrev (cell0 = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   suspend "round"
 QED
 
@@ -743,7 +821,6 @@ Resume revert_reason_suffix_checks[round]:
   qpat_x_assum `ptr_covers G tn p s _` kall_tac >>
   qpat_x_assum `ptr_covers G tn q s _` kall_tac >>
   qpat_x_assum `mload _ s = _` kall_tac >>
-  qpat_x_assum `!j. _ ==> j NOTIN tn.t_mem` kall_tac >>
   qabbrev_tac `rs = TAKE 2 ys` >>
   qabbrev_tac `zs = DROP 2 ys` >>
   `ys = rs ++ zs` by simp[NoAsms, Abbr `rs`, Abbr `zs`] >>
@@ -886,6 +963,175 @@ Resume revert_reason_suffix_checks[padding_post]:
      disch_then strip_assume_tac >> conj_tac >- fs[] >>
      qexistsl [`w`, `b'`, `sz'`] >> simp[] >> decide_tac) >>
   first_x_assum (drule_then strip_assume_tac) >>
+  suspend "pad_memory_operands"
+QED
+
+Resume revert_reason_suffix_checks[pad_memory_operands]:
+  qabbrev_tac `dst0 = STRING #"%" (toString (v+8))` >>
+  qabbrev_tac `src0 = STRING #"%" (toString (v+5))` >>
+  qabbrev_tac `len0 = STRING #"%" (toString (v+9))` >>
+  qabbrev_tac `R = contractABI$ceil32 L` >>
+  qabbrev_tac `A = P + 32w : bytes32` >>
+  `lookup_var dst0 s9d = SOME A /\ lookup_var src0 s9d = SOME Q /\
+   lookup_var len0 s9d = SOME (n2w L) /\ lookup_var rnd s9d = SOME (n2w R)` by
+    fs[Abbr `s9d`, Abbr `s9c`, lookup_var_def] >>
+  `dst0 <> endvar /\ src0 <> endvar /\ len0 <> endvar /\
+   dst0 <> countvar /\ src0 <> countvar` by
+    simp[Abbr `dst0`, Abbr `src0`, Abbr `len0`, Abbr `endvar`, Abbr `countvar`,
+      ASCIInumbersTheory.toString_inj] >>
+  `w2n A = w2n P+32` by
+    (simp[NoAsms, Abbr `A`] >>
+     irule abiDecodeStaticPropsTheory.w2n_add_n2w_lt >> decide_tac) >>
+  `w2n A + R < dimword(:256) /\ 32+L < dimword(:256)` by decide_tac >>
+  `w2n (A+n2w R) = w2n A+R` by
+    (irule abiDecodeStaticPropsTheory.w2n_add_n2w_lt >> first_assum ACCEPT_TAC) >>
+  `w2n (n2w (32+L) : bytes32) = 32+L` by simp[w2n_n2w, LESS_MOD] >>
+  qabbrev_tac `pa = mk_inst (id+14) ADD [Var dst0;Var rnd] [endvar]` >>
+  qabbrev_tac `ps = mk_inst (id+15) MSTORE [Var endvar;Lit 0w] []` >>
+  qabbrev_tac `pl = mk_inst (id+16) ADD [Lit 32w;Var len0] [countvar]` >>
+  qabbrev_tac `pc = mk_inst (id+17) MCOPY [Var dst0;Var src0;Var countvar] []` >>
+  `pad = [pa;ps;pl;pc]` by
+    simp[NoAsms, Abbr `pa`, Abbr `ps`, Abbr `pl`, Abbr `pc`, Abbr `dst0`, Abbr `src0`,
+      Abbr `len0`, Abbr `rnd`, Abbr `endvar`, Abbr `countvar`,
+      Abbr `pad`, Abbr `zs`, Abbr `ys`, revert_reason_suffix_def] >>
+  suspend "pad_memory_steps"
+QED
+
+Resume revert_reason_suffix_checks[pad_memory_steps]:
+  qabbrev_tac `ua = update_var endvar (A+n2w R) s9d` >>
+  qabbrev_tac `va = ua with vs_inst_idx := SUC s9d.vs_inst_idx` >>
+  qabbrev_tac `us = mstore (w2n (A+n2w R)) 0w va` >>
+  qabbrev_tac `vs = us with vs_inst_idx := SUC va.vs_inst_idx` >>
+  qabbrev_tac `ul = update_var countvar (n2w (32+L)) vs` >>
+  qabbrev_tac `vl = ul with vs_inst_idx := SUC vs.vs_inst_idx` >>
+  `step_inst_base pa s9d = OK ua` by
+    (simp[Abbr `pa`, Abbr `ua`] >> irule slotCopyExecutionTheory.slot_copy_step_add >>
+     simp[eval_operand_def]) >>
+  `lookup_var endvar va = SOME (A+n2w R)` by
+    simp[Abbr `va`, Abbr `ua`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  `step_inst_base ps va = OK us` by
+    (simp[NoAsms, Abbr `ps`, Abbr `us`] >> irule slotCopyExecutionTheory.slot_copy_step_store >>
+     simp[eval_operand_def]) >>
+  `!x. x <> endvar ==> lookup_var x vs = lookup_var x s9d` by
+    simp[Abbr `vs`, Abbr `us`, Abbr `va`, Abbr `ua`, mstore_def,
+      lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  `lookup_var len0 vs = SOME (n2w L)` by simp[] >>
+  `step_inst_base pl vs = OK ul` by
+    (simp[Abbr `pl`, Abbr `ul`, mk_inst_def, step_inst_base_opcode_eqs, exec_pure2_def,
+      eval_operand_def, GSYM word_add_n2w, WORD_ADD_COMM]) >>
+  `!x. x <> countvar ==> lookup_var x vl = lookup_var x vs` by
+    simp[Abbr `vl`, Abbr `ul`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  `lookup_var countvar vl = SOME (n2w (32+L))` by
+    simp[Abbr `vl`, Abbr `ul`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  `eval_operand (Var dst0) vl = SOME A /\ eval_operand (Var src0) vl = SOME Q /\
+   eval_operand (Var countvar) vl = SOME (n2w (32+L))` by simp[eval_operand_def] >>
+  qabbrev_tac `uc = mcopy (w2n A) (w2n Q) (w2n (n2w (32+L) : bytes32)) vl` >>
+  `step_inst_base pc vl = OK uc` by
+    (simp[NoAsms, Abbr `pc`] >>
+     pure_rewrite_tac[stmtReasonMemoryTheory.step_mcopy_eq] >>
+     qpat_assum `Abbrev (uc = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `eval_operand (Var dst0) vl = _` SUBST1_TAC >>
+     qpat_assum `eval_operand (Var src0) vl = _` SUBST1_TAC >>
+     qpat_assum `eval_operand (Var countvar) vl = _` SUBST1_TAC >> simp[NoAsms]) >>
+  suspend "pad_memory_effect"
+QED
+
+Resume revert_reason_suffix_checks[pad_memory_effect]:
+  qabbrev_tac `ta = step_taint pa s9d ua tn9` >>
+  qabbrev_tac `ts = step_taint ps va us ta` >>
+  qabbrev_tac `tl = step_taint pl vs ul ts` >>
+  `tn13 = step_taint pc vl uc tl` by
+    (qpat_assum `inst_seq_ptr _ _ _ _ _ g9 tn9 pad _ g13 tn13` mp_tac >>
+     qpat_assum `pad = [pa;ps;pl;pc]` SUBST1_TAC >>
+     map_every (fn (step, cursor) =>
+       pure_rewrite_tac[Once inst_seq_ptr_def] >> qpat_assum step SUBST1_TAC >>
+       pure_rewrite_tac[venomExecSemanticsTheory.exec_result_case_def] >> BETA_TAC >>
+       qpat_assum cursor (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]))
+       [(`step_inst_base pa s9d = _`, `Abbrev (va = _)`),
+        (`step_inst_base ps va = _`, `Abbrev (vs = _)`),
+        (`step_inst_base pl vs = _`, `Abbrev (vl = _)`)] >>
+     pure_rewrite_tac[Once inst_seq_ptr_def] >>
+     qpat_assum `step_inst_base pc vl = _` SUBST1_TAC >>
+     simp[NoAsms, inst_seq_ptr_def, Abbr `ta`, Abbr `ts`, Abbr `tl`]) >>
+  `ta.t_mem = tn9.t_mem` by
+    (simp[NoAsms, Abbr `ta`, Abbr `pa`] >> irule add_step_memory_taint_frame >>
+     first_assum ACCEPT_TAC) >>
+  `ts.t_mem = tn9.t_mem DIFF {i | w2n A+R <= i /\ i < w2n A+R+32}` by
+    (`(step_taint ps va us ta).t_mem = ta.t_mem DIFF
+       {i | w2n (A+n2w R) <= i /\ i < w2n (A+n2w R)+32}` by
+       (simp[NoAsms, Abbr `ps`, Abbr `us`] >>
+        irule (cj 5 mstore_ghost_frame) >> simp[eval_operand_def, op_taint_def]) >>
+     qpat_assum `Abbrev (ts = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `(step_taint ps va us ta).t_mem = _` SUBST1_TAC >> simp[]) >>
+  `tl.t_mem = ts.t_mem` by
+    (simp[NoAsms, Abbr `tl`, Abbr `pl`] >> irule add_step_memory_taint_frame >>
+     first_assum ACCEPT_TAC) >>
+  suspend "pad_memory_clean"
+QED
+
+Resume revert_reason_suffix_checks[pad_memory_clean]:
+  (* The zero store only removes taint, so the complete MCOPY source is clean. *)
+  `tl.t_mem SUBSET tn.t_mem` by
+    (qpat_assum `tl.t_mem = ts.t_mem` SUBST1_TAC >>
+     qpat_assum `ts.t_mem = _` SUBST1_TAC >>
+     qpat_assum `tn9.t_mem = tn7.t_mem` SUBST1_TAC >>
+     qpat_assum `tn7.t_mem SUBSET tn.t_mem` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> SET_TAC[]) >>
+  `!k. k < 32+L ==> w2n Q+k NOTIN tl.t_mem` by
+    (rpt strip_tac >>
+     `w2n Q+k IN tn.t_mem` by
+       (qpat_assum `tl.t_mem SUBSET tn.t_mem`
+          (mp_tac o Q.SPEC `w2n (Q:bytes32)+k` o REWRITE_RULE [SUBSET_DEF]) >> simp[]) >>
+     Cases_on `k < 32`
+     >- (qpat_assum `!j. w2n Q <= j /\ j < w2n Q+32 ==> j NOTIN tn.t_mem`
+           (qspec_then `w2n (Q:bytes32)+k` mp_tac) >> simp[])
+     >> qpat_assum `!j. w2n Q+32 <= j /\ _ ==> j NOTIN tn.t_mem`
+          (qspec_then `w2n (Q:bytes32)+k` mp_tac) >> simp[] >> decide_tac) >>
+  `tn13.t_mem =
+      (tl.t_mem DIFF {i | w2n A <= i /\ i < w2n A + w2n (n2w (32+L):bytes32)}) UNION
+      {w2n A+k | k < w2n (n2w (32+L):bytes32) /\ w2n Q+k IN tl.t_mem}` by
+    (qpat_assum `tn13 = step_taint _ _ _ _` SUBST1_TAC >>
+     MAP_EVERY (fn a => qpat_assum a (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+       [`Abbrev (pc = _)`, `Abbrev (uc = _)`] >>
+     irule (cj 5 fragExecPtrTheory.mcopy_operand_ghost_frame) >>
+     asm_rewrite_tac[]) >>
+  `tn13.t_mem = tl.t_mem DIFF {i | w2n A <= i /\ i < w2n A+32+L}` by
+    (qpat_assum `tn13.t_mem = _ UNION _` SUBST1_TAC >>
+     qpat_assum `w2n (n2w (32+L):bytes32) = _` SUBST1_TAC >>
+     qpat_assum `!k. k < 32+L ==> _ NOTIN tl.t_mem` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[EXTENSION, GSYM ADD_ASSOC] >> metis_tac[]) >>
+  `!i. w2n B+28 <= i /\ i < w2n B+32 ==> i NOTIN tn13.t_mem` by
+    (qpat_assum `tn13.t_mem = _ DIFF _` SUBST1_TAC >>
+     qpat_assum `tl.t_mem SUBSET tn.t_mem` mp_tac >>
+     qpat_assum `!i. w2n B+28 <= i /\ _ ==> i NOTIN tn.t_mem` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[SUBSET_DEF] >> metis_tac[]) >>
+  `R < L+32` by
+    (qspec_then `L` mp_tac (GEN_ALL abi_encoder_ceil32_bounds) >> simp[Abbr `R`]) >>
+  `!i. w2n P+32 <= i /\ i < w2n P+64+R ==> i NOTIN tn13.t_mem` by
+    (qpat_assum `tn13.t_mem = _ DIFF _` SUBST1_TAC >>
+     qpat_assum `tl.t_mem = ts.t_mem` SUBST1_TAC >>
+     qpat_assum `ts.t_mem = _ DIFF _` SUBST1_TAC >>
+     simp[NoAsms] >> rpt strip_tac >> decide_tac) >>
+  (* Keep only the clean intervals, not the intermediate pad cursors. *)
+  MAP_EVERY (fn a => qpat_x_assum a kall_tac)
+    [`pad = [pa;ps;pl;pc]`, `tn13 = step_taint _ _ _ _`,
+     `tn13.t_mem = _ UNION _`, `tn13.t_mem = _ DIFF _`,
+     `tl.t_mem SUBSET tn.t_mem`, `!k. k < 32+L ==> _ NOTIN tl.t_mem`,
+     `ta.t_mem = tn9.t_mem`, `ts.t_mem = _ DIFF _`, `tl.t_mem = ts.t_mem`,
+     `step_inst_base pa s9d = _`, `step_inst_base ps va = _`,
+     `step_inst_base pl vs = _`, `step_inst_base pc vl = _`,
+     `Abbrev (ta = _)`, `Abbrev (ts = _)`, `Abbrev (tl = _)`,
+     `Abbrev (pa = _)`, `Abbrev (ps = _)`, `Abbrev (pl = _)`, `Abbrev (pc = _)`,
+     `Abbrev (ua = _)`, `Abbrev (va = _)`, `Abbrev (us = _)`,
+     `Abbrev (vs = _)`, `Abbrev (ul = _)`, `Abbrev (vl = _)`, `Abbrev (uc = _)`,
+     `!x. x <> endvar ==> lookup_var x vs = _`,
+     `!x. x <> countvar ==> lookup_var x vl = _`,
+     `lookup_var endvar va = _`, `lookup_var len0 vs = _`, `lookup_var countvar vl = _`,
+     `eval_operand (Var dst0) vl = _`, `eval_operand (Var src0) vl = _`,
+     `eval_operand (Var countvar) vl = _`] >>
+  MAP_EVERY (fn a => qpat_x_assum a (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+    [`Abbrev (R = _)`, `Abbrev (A = _)`, `Abbrev (dst0 = _)`,
+     `Abbrev (src0 = _)`, `Abbrev (len0 = _)`] >>
   suspend "padding_frames"
 QED
 
@@ -1031,6 +1277,11 @@ Resume revert_reason_suffix_checks[size_add]:
      irule (Q.INST [`a` |-> `n2w (contractABI$ceil32 L):bytes32`, `b` |-> `32w:bytes32`] clean_add_checks) >>
      fs[Abbr `s15c`, Abbr `rnd2`, lookup_var_def, eval_operand_def, op_taint_def]) >>
   first_x_assum (drule_then strip_assume_tac) >>
+  `tn16.t_mem = tn15.t_mem` by
+    (qpat_assum `!code u H tm He te. _` irule >>
+     qexistsl [`g15`, `g16`, `sizeadd`, `s15c`] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, Abbr `sizeadd`, Abbr `rest2`, Abbr `rest`, Abbr `zs`, Abbr `ys`,
+       revert_reason_suffix_def, add_step_memory_taint_frame]) >>
   suspend "size_add_frames"
 QED
 
@@ -1038,9 +1289,10 @@ Resume revert_reason_suffix_checks[size_add_frames]:
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      x <> szvar` by
-    (rpt gen_tac >> strip_tac >>
-     fs[Abbr `szvar`, ASCIInumbersTheory.toString_inj] >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `17` assume_tac) >> fs[]) >>
+    (qpat_assum `Abbrev (szvar = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `17` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[ASCIInumbersTheory.toString_inj] >> metis_tac[]) >>
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      lookup_var x s16 = lookup_var x s7 /\
@@ -1180,6 +1432,12 @@ Resume revert_reason_suffix_checks[totvar_add_post]:
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[lookup_var_def, GSYM word_add_n2w, GSYM ADD_ASSOC] >>
      wordsLib.WORD_DECIDE_TAC) >>
+  `tn18.t_mem = tn17.t_mem` by
+    (qpat_assum `!code u H tm He te. _` irule >>
+     qexistsl [`g17`, `g18`, `totvaradd`, `s17c`] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, Abbr `totvaradd`, Abbr `rest4`, Abbr `rest3`, Abbr `rest2`,
+       Abbr `rest`, Abbr `zs`, Abbr `ys`, revert_reason_suffix_def,
+       add_step_memory_taint_frame]) >>
   suspend "cell_update"
 QED
 
@@ -1246,6 +1504,60 @@ Resume revert_reason_suffix_checks[cell_run]:
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[eval_operand_def, lookup_var_def] >> metis_tac[]) >>
   first_x_assum (drule_then strip_assume_tac) >>
+  suspend "cell_memory"
+QED
+
+Resume revert_reason_suffix_checks[cell_memory]:
+  qabbrev_tac `cs = mk_inst (id+24) MSTORE [Var cell;Var totvar] []` >>
+  qabbrev_tac `cl = mk_inst (id+25) MLOAD [Var cell] [loaded]` >>
+  `cellops = [cs;cl]` by
+    simp[NoAsms, Abbr `cellops`, Abbr `rest5`, Abbr `rest4`, Abbr `rest3`,
+      Abbr `rest2`, Abbr `rest`, Abbr `zs`, Abbr `ys`, revert_reason_suffix_def,
+      Abbr `cs`, Abbr `cl`, Abbr `cell`, Abbr `totvar`, Abbr `loaded`] >>
+  `eval_operand (Var cell) s18c = SOME (n2w c) /\
+   eval_operand (Var totvar) s18c = SOME (n2w (64+contractABI$ceil32 L))` by
+    (qpat_assum `lookup_var cell s18 = SOME (n2w c)` mp_tac >>
+     qpat_assum `lookup_var totvar s18 = SOME _` mp_tac >>
+     simp[NoAsms, Abbr `s18c`, eval_operand_def, lookup_var_def]) >>
+  qabbrev_tac `cu = mstore (w2n (n2w c:bytes32)) (n2w (64+contractABI$ceil32 L)) s18c` >>
+  qabbrev_tac `cv = cu with vs_inst_idx := SUC s18c.vs_inst_idx` >>
+  `step_inst_base cs s18c = OK cu` by
+    (MAP_EVERY (fn a => qpat_assum a (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+       [`Abbrev (cs = _)`, `Abbrev (cu = _)`] >>
+     irule slotCopyExecutionTheory.slot_copy_step_store >> asm_rewrite_tac[]) >>
+  `eval_operand (Var cell) cv = SOME (n2w c)` by
+    (qpat_assum `eval_operand (Var cell) s18c = _` mp_tac >>
+     simp[NoAsms, Abbr `cv`, Abbr `cu`, eval_operand_def, lookup_var_def, mstore_def]) >>
+  `?cz. step_inst_base cl cv = OK cz` by
+    (qpat_assum `Abbrev (cl = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     drule step_MLOAD_local >> metis_tac[]) >>
+  qabbrev_tac `ct = step_taint cs s18c cu tn18` >>
+  `tn20 = step_taint cl cv cz ct` by
+    (qpat_assum `inst_seq_ptr _ _ _ _ _ g18 tn18 cellops s18c g20 tn20` mp_tac >>
+     qpat_assum `cellops = [cs;cl]` SUBST1_TAC >>
+     pure_rewrite_tac[Once inst_seq_ptr_def] >> qpat_assum `step_inst_base cs s18c = _` SUBST1_TAC >>
+     pure_rewrite_tac[venomExecSemanticsTheory.exec_result_case_def] >> BETA_TAC >>
+     qpat_assum `Abbrev (cv = _)` (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     pure_rewrite_tac[Once inst_seq_ptr_def] >> qpat_assum `step_inst_base cl cv = _` SUBST1_TAC >>
+     simp[NoAsms, inst_seq_ptr_def, Abbr `ct`]) >>
+  `tn20.t_mem = ct.t_mem` by
+    (qpat_assum `tn20 = step_taint cl _ _ _` SUBST1_TAC >>
+     qpat_assum `Abbrev (cl = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `!i x out u z tm. step_inst_base (mk_inst i MLOAD _ _) _ = _ ==> _` irule >>
+     qpat_assum `step_inst_base cl cv = _` mp_tac >> simp[NoAsms, Abbr `cl`]) >>
+  `ct.t_mem = tn18.t_mem DIFF {i | w2n (n2w c:bytes32) <= i /\ i < w2n (n2w c:bytes32)+32}` by
+    (MAP_EVERY (fn a => qpat_assum a (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+       [`Abbrev (ct = _)`, `Abbrev (cs = _)`, `Abbrev (cu = _)`] >>
+     irule (cj 5 mstore_ghost_frame) >> asm_rewrite_tac[] >>
+     qpat_assum `eval_operand (Var cell) s18c = _` mp_tac >>
+     simp[NoAsms, eval_operand_def]) >>
+  `tn20.t_mem SUBSET tn18.t_mem` by
+    (qpat_assum `tn20.t_mem = ct.t_mem` SUBST1_TAC >>
+     qpat_assum `ct.t_mem = _ DIFF _` SUBST1_TAC >> simp[NoAsms, DIFF_SUBSET]) >>
+  qpat_x_assum `cellops = [cs;cl]` kall_tac >>
+  qpat_x_assum `tn20 = step_taint cl _ _ _` kall_tac >>
+  qpat_x_assum `tn20.t_mem = ct.t_mem` kall_tac >>
+  qpat_x_assum `ct.t_mem = _ DIFF _` kall_tac >>
   suspend "tail_checks"
 QED
 
@@ -1269,6 +1581,21 @@ Resume revert_reason_suffix_checks[tail_checks]:
 QED
 
 Resume revert_reason_suffix_checks[tail_post]:
+  (* Selector, offset, and padded tail are adjacent; the size cell adds no taint. *)
+  `!i. w2n B+28 <= i /\ i < w2n B+96+contractABI$ceil32 L ==> i NOTIN tn20.t_mem` by
+    (qpat_assum `tn20.t_mem SUBSET tn18.t_mem` mp_tac >>
+     qpat_assum `tn18.t_mem = tn17.t_mem` SUBST1_TAC >>
+     qpat_assum `tn17.t_mem SUBSET tn16.t_mem` mp_tac >>
+     qpat_assum `tn16.t_mem = tn15.t_mem` SUBST1_TAC >>
+     qpat_assum `tn15.t_mem = tn13.t_mem` SUBST1_TAC >>
+     qpat_assum `!i. w2n B+28 <= i /\ _ ==> i NOTIN tn13.t_mem` mp_tac >>
+     qpat_assum `!i. w2n P <= i /\ _ ==> i NOTIN tn17.t_mem` mp_tac >>
+     qpat_assum `!i. w2n P+32 <= i /\ _ ==> i NOTIN tn13.t_mem` mp_tac >>
+     qpat_assum `w2n P = _` SUBST1_TAC >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[SUBSET_DEF] >>
+     ntac 5 disch_tac >> gen_tac >> strip_tac >>
+     `i < w2n B+32 \/ w2n B+32 <= i /\ i < w2n B+64 \/ w2n B+64 <= i` by decide_tac >>
+     pop_assum strip_assume_tac >> metis_tac[]) >>
   qabbrev_tac `s20c = s20 with vs_inst_idx := s.vs_inst_idx+21` >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s20c` by
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s20` mp_tac >>
@@ -1281,10 +1608,25 @@ Resume revert_reason_suffix_checks[tail_post]:
        (Q.INST [`id` |-> `id+26`, `capbytes` |-> `64+ms`,
          `k` |-> `64+contractABI$ceil32 L`] revert_abi_tail_checks)) >>
      simp[Abbr `s20c`, Abbr `loaded`, lookup_var_def] >>
-     conj_tac
-     >- (qexists `B` >> fs[lookup_var_def] >> decide_tac) >>
-     qexistsl [`L`, `ms`] >>
-     fs[lookup_var_def] >> decide_tac) >>
+     qexistsl [`L`, `B`, `ms`] >>
+     simp[] >>
+     conj_tac >-
+       (qpat_assum `64+ms < dimword(:256)` mp_tac >>
+        qpat_assum `32+contractABI$ceil32 L <= ms` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[dimword_def] >> decide_tac) >>
+     conj_tac >-
+       (qpat_assum `w2n B+64+ms < dimword(:256)` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[dimword_def] >> decide_tac) >>
+     conj_tac >-
+       (qpat_assum `lookup_var b s17 = _` mp_tac >>
+        qpat_assum `lookup_var b s16 = _` mp_tac >>
+        qpat_assum `lookup_var b s7 = SOME _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[lookup_var_def]) >>
+     conj_tac >-
+       (qpat_assum `lookup_var _ (s20 with vs_inst_idx := _) = SOME _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[lookup_var_def, ADD_COMM]) >>
+     qpat_assum `ptr_covers g20 tn20 b s20 _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[ADD_COMM]) >>
   suspend "compose"
 QED
 
@@ -1368,75 +1710,3 @@ QED
 
 Finalise revert_reason_suffix_checks
 
-Theorem revert_reason_suffix_path_ptr:
-  lookup_var b s = SOME B /\ lookup_var p s = SOME P /\
-  lookup_var q s = SOME Q /\
-  ptr_covers G tn b s (64+ms) /\
-  ptr_covers G tn p s (32+ms) /\ ptr_covers G tn q s ms /\
-  mload (w2n Q) s = n2w L /\
-  (!j. w2n Q <= j /\ j < w2n Q+32 ==> j NOTIN tn.t_mem) /\
-  32 + contractABI$ceil32 L <= ms /\ L+63 < dimword(:256) /\
-  64+ms < dimword(:256) /\ w2n B+64+ms < dimword(:256) /\
-  w2n P+32+ms < dimword(:256) /\
-  (!k. 4 <= k /\ k <= 21 ==>
-    b <> STRING #"%" (toString ((v:num)+k)) /\
-    p <> STRING #"%" (toString (v+k)) /\
-    q <> STRING #"%" (toString (v+k))) /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
-    (FLOOKUP s.vs_allocas (id+5) = NONE ==>
-      s.vs_alloca_next + 32 <= w2n s.vs_initial_fmp)) /\
-  (FLOOKUP s.vs_allocas (id+5) = NONE ==>
-     s.vs_alloca_next+32 < dimword(:256)) /\
-  (!a sz. FLOOKUP s.vs_allocas (id+5) = SOME (a,sz) ==>
-     sz=32 /\ a+32 < dimword(:256)) /\
-  step_inst_base (mk_inst (id+5) ALLOCA [Lit 32w]
-    [STRING #"%" (toString (v+4))]) s = OK sa /\
-  FLOOKUP sa.vs_allocas (id+5) = SOME (c,32) /\
-  (w2n Q+32 <= c \/ c+32 <= w2n Q) /\
-  run_inst_seq (TAKE 23 (revert_reason_suffix id v (Var b) (Var p) (Var q))) s = OK t /\
-  ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  isPREFIX (revert_reason_suffix id v (Var b) (Var p) (Var q))
-    (DROP s.vs_inst_idx bb.bb_instructions) /\
-  run_inst_seq (revert_reason_suffix id v (Var b) (Var p) (Var q)) s = Abort a z ==>
-  ?Gf tnf j. gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
-    (Abort a (z with vs_inst_idx := j))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all revert_reason_suffix_checks >>
-  disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  qabbrev_tac `xs = TAKE 23 (revert_reason_suffix id v (Var b) (Var p) (Var q))` >>
-  qabbrev_tac `i = mk_inst (id+28) REVERT
-    [Var (STRING #"%" (toString (v+20))); Var (STRING #"%" (toString (v+21)))] []` >>
-  `xs ++ [i] = revert_reason_suffix id v (Var b) (Var p) (Var q)` by
-    simp[NoAsms, Abbr `xs`, Abbr `i`, revert_reason_suffix_def] >>
-  `!j opc ops outs. (mk_inst j opc ops outs).inst_opcode = opc` by
-    simp[mk_inst_def] >>
-  `MAP (\h. h.inst_opcode) xs =
-    [ALLOCA; MSTORE; ADD; ADD; MLOAD; ADD; MLOAD; ADD; AND; ADD; MSTORE;
-     ADD; MCOPY; NOT; ADD; AND; ADD; MSTORE; ADD; MSTORE; MLOAD; ADD; ADD]` by
-    (simp[NoAsms, Abbr `xs`, GSYM MAP_TAKE] >>
-     pure_rewrite_tac[revert_reason_suffix_def, MAP] >>
-     BETA_TAC >>
-     qpat_assum `!j opc ops outs. _ = opc` (fn th => pure_rewrite_tac[th]) >>
-     simp[NoAsms]) >>
-  `EVERY (\h. h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode) xs` by
-    (`EVERY (\opc. opc <> INVOKE /\ ~is_terminator opc)
-       (MAP (\h. h.inst_opcode) xs)` by simp[is_terminator_def] >>
-     qpat_x_assum `EVERY _ (MAP _ xs)` mp_tac >>
-     simp[NoAsms, EVERY_MAP, combinTheory.o_DEF]) >>
-  `LENGTH (FILTER (\h. h.inst_opcode = GAS) xs) = 0` by
-    (`EVERY (\opc. opc <> GAS) (MAP (\h. h.inst_opcode) xs)` by simp[] >>
-     qpat_x_assum `EVERY _ (MAP _ xs)` mp_tac >>
-     simp[NoAsms, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM,
-          LENGTH_NIL, FILTER_EQ_NIL]) >>
-  `i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS` by
-    simp[NoAsms, Abbr `i`, mk_inst_def] >>
-  qspecl_then [`xs`, `i`] mp_tac
-    (Q.INST [`lo` |-> `0`] run_inst_seq_final_abort_gas_path_ptr) >>
-  qpat_assum `xs ++ [i] = _` (fn th => pure_rewrite_tac[th]) >>
-  disch_then drule_all >> strip_tac >>
-  qexistsl [`Gf`, `tnf`, `j`] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  qpat_assum `LENGTH (FILTER _ xs) = 0` (fn th => pure_rewrite_tac[th]) >>
-  simp[NoAsms]
-QED
