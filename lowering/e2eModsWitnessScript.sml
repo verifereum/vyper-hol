@@ -459,8 +459,9 @@ Proof
   simp[linked_witness_es_call_def, p23_es_call_of_def, linked_committed_accounts,
        p23_frame_def, linked_witness_call_tx_def, p23_call_tx_def,
        vyperContextTheory.empty_call_txn_def, linked_witness_calldata_def,
-       vfmStateTheory.account_empty_def, linked_call_machine, linked_source_machine,
-       e2eDefsTheory.value_transfer_ok_def, e2eDefsTheory.accounts_after_transfer_def,
+       linked_call_machine, linked_source_machine] >>
+  simp[vfmStateTheory.account_empty_def, e2eDefsTheory.value_transfer_ok_def,
+       e2eDefsTheory.accounts_after_transfer_def,
        e2eDefsTheory.tx_block_fields_rel_def, p23_tx_params_def,
        loweringStateRelDefsTheory.tx_env_ok_def,
        vfmExecutionPropTheory.all_accounts_def,
@@ -509,14 +510,17 @@ val _ = EQT_ELIM ((REWRITE_CONV [linked_storage_trace] THENC EVAL)
         (linked_witness_call_tx with <| function_name := "locked_get_x"; args := [] |>)
         [] gobs)``)
 
+val linked_call_within_tac =
+  simp[call_within_mods_def, linked_dispatch, linked_call_trace] >>
+  gen_tac >> rewrite_tac[linked_storage_trace, linked_call_machine, linked_source_machine] >>
+  EVAL_TAC >> simp[]
+
 (* The selected imported function observes the lock and its own storage slot. *)
 Triviality linked_witness_call_within:
   call_within_mods ^linked_horizon linked_witness_mods linked_witness_exports
     linked_witness_am_call linked_witness_call_tx linked_witness_es_call
 Proof
-  simp[call_within_mods_def, linked_dispatch, linked_call_trace] >>
-  gen_tac >> rewrite_tac[linked_storage_trace, linked_call_machine, linked_source_machine] >>
-  EVAL_TAC >> simp[]
+  linked_call_within_tac
 QED
 
 Theorem linked_witness_call_premises:
@@ -537,4 +541,87 @@ Proof
   simp[accepted_finalizers_def, linked_witness_compile, linked_witness_source_typing,
        linked_witness_call_state, linked_call_trace, linked_witness_storage,
        linked_witness_call_within]
+QED
+
+(* The constructor writes both modules' storage and the exported getter
+   observes the shared lock. Use the same horizon at deployment and call. *)
+val linked_lifecycle_horizon =
+  ``([(F, 0w : bytes32, BaseTV (UintT 256));
+      (F, 1w : bytes32, BaseTV (UintT 256))],
+     [context$global_nonreentrant_slot])``
+
+Theorem linked_witness_deploy_entry:
+  deploy_entry_rel_mods linked_witness_mods linked_witness_exports
+    linked_witness_deploy_bc linked_witness_initial_machine
+    linked_witness_deploy_tx linked_witness_es_deploy
+Proof
+  strip_assume_tac
+    (REWRITE_RULE [deploy_state_rel_mods_def] linked_witness_deploy_state) >>
+  rename1 `linked_witness_es_deploy.contexts = [(ctxt, rb)]` >>
+  rename1 `ctxt.msgParams.code = linked_witness_deploy_bc ++ args_bytes` >>
+  rewrite_tac[deploy_entry_rel_mods_def] >>
+  qexistsl [`ctxt`, `rb`, `args_bytes`] >>
+  simp[e2eDefsTheory.frame_fresh_def, e2eDefsTheory.frame_tx_rel_def,
+       e2eDefsTheory.world_rel_def, e2eDefsTheory.evm_state_ok_def,
+       e2eDeployEntryTheory.deploy_target_fresh_rel_def] >>
+  simp ([linked_witness_initial_machine_def,
+         vyperInterpreterTheory.initial_machine_state_def,
+         vfmContextTheory.empty_transient_storage_def,
+         linked_witness_es_deploy_def, p23_es_dep_def, p23_frame_def,
+         vfmReturndataBoundTheory.returndata_bounded_def,
+         vfmCalldataBoundTheory.calldata_bounded_def,
+         vfmCalldataBoundTheory.frames_paid_def,
+         vfmCalldataBoundTheory.memory_paid_def,
+         vfmCalldataBoundTheory.outputs_fit_def] @ empty_accounts_simps) >>
+  qpat_assum `linked_witness_es_deploy.contexts = _`
+    (mp_tac o SIMP_RULE (srw_ss()) [linked_witness_es_deploy_def]) >>
+  simp[p23_frame_def]
+QED
+
+val linked_deploy_storage_trace = EVAL
+  ``SND (load_contract_trace (SOME []) gs linked_witness_initial_machine
+    linked_witness_deploy_tx linked_witness_mods linked_witness_exports)``
+
+Theorem linked_witness_lifecycle_horizon:
+  e2eCorrectness$horizon_ok ^linked_lifecycle_horizon /\
+  deploy_within_mods ^linked_lifecycle_horizon
+    linked_witness_mods linked_witness_exports linked_witness_initial_machine
+    linked_witness_deploy_tx linked_witness_es_deploy /\
+  call_within_mods ^linked_lifecycle_horizon
+    linked_witness_mods linked_witness_exports linked_witness_am_call
+    linked_witness_call_tx linked_witness_es_call
+Proof
+  conj_tac
+  >- (rw[e2eCorrectnessTheory.horizon_ok_def,
+         vyperStorageFootprintTheory.regions_consistent_def,
+         vyperStorageFootprintTheory.storage_locks_separated_def] >>
+      gvs[] >> EVAL_TAC) >>
+  conj_tac
+  >- (simp[deploy_within_mods_def, linked_deploy_trace] >>
+      gen_tac >> rewrite_tac[linked_deploy_storage_trace] >> EVAL_TAC) >>
+  linked_call_within_tac
+QED
+
+val linked_deploy_survives = EQT_ELIM
+  (cv_eval ``~MEM 2w linked_witness_es_deploy_post.rollback.toDelete``)
+
+val linked_deploy_load = GEN_ALL (EVAL
+  ``load_contract (SOME []) gs linked_witness_initial_machine
+    linked_witness_deploy_tx linked_witness_mods linked_witness_exports``)
+
+Theorem linked_witness_deploy_handoff_facts:
+  run_call linked_witness_es_deploy = SOME (INR NONE, linked_witness_es_deploy_post) /\
+  call_trace linked_witness_es_deploy = [] /\
+  ~MEM linked_witness_deploy_tx.target linked_witness_es_deploy_post.rollback.toDelete /\
+  (!gs. load_contract (SOME []) gs linked_witness_initial_machine
+    linked_witness_deploy_tx linked_witness_mods linked_witness_exports =
+    INL (linked_witness_am_deploy_post, [])) /\
+  linked_witness_call_tx.target = linked_witness_deploy_tx.target /\
+  next_source_machine linked_witness_am_deploy_post linked_witness_es_deploy_post =
+    linked_witness_am_call
+Proof
+  simp[linked_witness_deploy_run, linked_deploy_trace, linked_deploy_target,
+       linked_call_target, linked_deploy_survives, linked_witness_am_call_def] >>
+  gen_tac >> PURE_REWRITE_TAC [linked_deploy_load, linked_source_machine] >>
+  simp[combinTheory.UPDATE_EQ]
 QED
