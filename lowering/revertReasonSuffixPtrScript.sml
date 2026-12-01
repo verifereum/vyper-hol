@@ -521,9 +521,24 @@ Resume revert_abi_tail_checks[length]:
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s1` mp_tac >>
      simp[NoAsms, Abbr `s2`, exprPtrUnwrapFramesTheory.copy_allocas_update,
        exprPtrUnwrapFramesTheory.copy_allocas_inst_idx]) >>
+  `t1.t_mem = tn.t_mem` by
+    simp[Abbr `t1`, Abbr `i`, cj 2 copy_len_binop_ghost_frame] >>
+  `t2.t_mem = tn.t_mem` by
+    simp[Abbr `t2`, Abbr `j`, cj 2 copy_len_binop_ghost_frame] >>
+  `lookup_var retptr s2 = SOME (a+28w)` by
+    simp[Abbr `s2`, Abbr `s1`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  `w2n (a+28w) = w2n a+28` by simp[word_add_def, LESS_MOD] >>
+  `w2n (n2w (k+4) : bytes32) = k+4` by simp[w2n_n2w, LESS_MOD] >>
+  `DISJOINT (range_bytes (memory_range_of_operands (Var retptr) (Var retlen) s2))
+     t2.t_mem` by
+    (simp[contextCodegenRelTheory.memory_range_of_operands_def,
+          eval_operand_def, range_bytes_def, pred_setTheory.IN_DISJOINT] >>
+     qx_gen_tac `b` >> CCONTR_TAC >> fs[] >>
+     qpat_assum `!i. _ ==> i NOTIN tn.t_mem` (qspec_then `b` mp_tac) >>
+     (impl_tac >- decide_tac) >> simp[]) >>
   `ptr_inst_ok D 0 0 ctx fn g2 t2 l s2` by
     (simp[Abbr `l`] >> irule ptr_inst_ok_revert >>
-     simp[eval_operand_def, w2n_n2w, LESS_MOD]) >>
+     simp[eval_operand_def]) >>
   Cases_on `step_inst_base l s2` >> simp[inst_seq_ptr_def]
 QED
 
