@@ -248,7 +248,7 @@ Resume complete_alloc_positions_aux_invariant[nonalloc]:
   >> metis_tac[]
 QED
 
-Finalise complete_alloc_positions_aux_invariant
+Finalise complete_alloc_positions_aux_invariant[local]
 
 Theorem complete_alloc_positions_aux_keys_valid[local]:
   !insts allocs positions occupied completed.

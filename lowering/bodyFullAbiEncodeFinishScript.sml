@@ -123,7 +123,7 @@ Resume abi_encode_finish_store_origin[frame]:
   simp[mstore_memory_nondecreasing]
 QED
 
-Finalise abi_encode_finish_store_origin
+Finalise abi_encode_finish_store_origin[local]
 
 Theorem abi_encode_finish_origin:
   abi_builtin_encode_finish (Var root) lenop k a = ((),b) /\

@@ -169,7 +169,7 @@ Resume inv_ev_available_history[callee]:
   gvs[get_instruction_def]
 QED
 
-Finalise inv_ev_available_history
+Finalise inv_ev_available_history[local]
 
 Theorem inv_source_structural[local]:
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions ==>

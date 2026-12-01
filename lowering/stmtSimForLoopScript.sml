@@ -1203,7 +1203,7 @@ Resume for_iteration_alloca[normal_finish]:
   simp[Abbr `Q`, Abbr `fin`] >>
   simp[i2w_counter_suc]
 QED
-Finalise for_iteration_alloca
+Finalise for_iteration_alloca[local]
 
 Theorem for_iteration:
   !ctx func cenv bc cx st0 lctx RetQ ty stmts esk cc id tyv p sz w ainst cv ev dv

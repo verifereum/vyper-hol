@@ -102,7 +102,7 @@ Resume ctor_storage_selector_expr_cases[wei]:
   gvs[AllCaseEqs(), oneline as_stack_val_def]
 QED
 
-Finalise ctor_storage_selector_expr_cases
+Finalise ctor_storage_selector_expr_cases[local]
 
 Theorem linked_storage_origin_induct[local]:
   contract_inv mods exps ctx ce cx /\

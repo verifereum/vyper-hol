@@ -586,7 +586,7 @@ Resume abi_dyn_decode_code[loop]:
     irule code_action_emit_inst,
     gen_tac, conj_tac]) >> simp[]
 QED
-Finalise abi_dyn_decode_code
+Finalise abi_dyn_decode_code[local]
 
 (* Quotation-only instruction and action interfaces. *)
 val dyn_F = ``\P a b. entry_shape a b /\ EVERY P (frag_code a b)``;
@@ -786,7 +786,7 @@ Resume abi_dyn_decode_fresh[loop]:
     CHANGED_TAC (simp_tac std_ss [LET_THM]),
     first_assum irule, IF_CASES_TAC, gen_tac, conj_tac])
 QED
-Finalise abi_dyn_decode_fresh
+Finalise abi_dyn_decode_fresh[local]
 
 Theorem abi_dyn_body_middle_fresh[local]:
   !dst src_op load_opc base_op hi_op elem_info elem_abi_sz elem_mem_sz i_op2.
@@ -1131,7 +1131,7 @@ Resume abi_dyn_loop_closed[body]:
     MATCH_MP_TAC (BETA_RULE abi_dyn_closed_ignore_bind),
     conj_tac, gen_tac, IF_CASES_TAC])
 QED
-Finalise abi_dyn_loop_closed
+Finalise abi_dyn_loop_closed[local]
 
 (* Typed structural dispatch: the output predicate and bound-action type
    distinguish all composition rules before any rule is applied. *)
@@ -1310,7 +1310,7 @@ Resume abi_dyn_decode_closed[loop]:
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
-Finalise abi_dyn_decode_closed
+Finalise abi_dyn_decode_closed[local]
 
 (* Label provenance, with previously allocated labels carried ambiently. *)
 val dyn_I = ``\lo hi. {l | ?suffix k. lo <= k /\ k < hi /\
@@ -1576,7 +1576,7 @@ Resume abi_dyn_decode_provenance[loop]:
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
-Finalise abi_dyn_decode_provenance
+Finalise abi_dyn_decode_provenance[local]
 
 (* Fresh branch targets, carried ambiently until their allocating bind. *)
 val dyn_target_span = ``\A a b. entry_shape a b /\
@@ -1844,7 +1844,7 @@ Resume abi_dyn_decode_targets[loop]:
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
-Finalise abi_dyn_decode_targets
+Finalise abi_dyn_decode_targets[local]
 
 (* The concrete middle, as metalevel notation only. *)
 val dyn_middle = ``\dst src lop base hi info asz msz i.
@@ -2157,7 +2157,7 @@ Resume abi_dyn_decode_terminal[loop]:
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
-Finalise abi_dyn_decode_terminal
+Finalise abi_dyn_decode_terminal[local]
 
 Theorem abi_dyn_middle_terminal[local]:
   !dst src lop base hi info asz msz i.
@@ -2443,7 +2443,7 @@ Resume abi_dyn_unique_loop[body]:
     conj_tac, gen_tac, IF_CASES_TAC]) >>
   Cases_on `r` >> simp[ALL_DISTINCT] >> metis_tac[]
 QED
-Finalise abi_dyn_unique_loop
+Finalise abi_dyn_unique_loop[local]
 
 Theorem abi_dyn_unique_if[local]:
   !p m n. (^dyn_unique) m /\ (^dyn_unique) n ==>
@@ -2568,7 +2568,7 @@ Resume abi_dyn_decode_unique[loop]:
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
-Finalise abi_dyn_decode_unique
+Finalise abi_dyn_decode_unique[local]
 
 Theorem abi_dyn_middle_unique[local]:
   !dst src lop base hi info asz msz i.
@@ -3150,7 +3150,7 @@ Resume abi_dyn_cutoff_trichotomy[term]:
   disj2_tac >> disj2_tac >> simp[]
 QED
 
-Finalise abi_dyn_cutoff_trichotomy
+Finalise abi_dyn_cutoff_trichotomy[local]
 
 Theorem abi_dyn_cutoff_stable[local]:
   !R C Q ctx fn ctx0 obs k s.

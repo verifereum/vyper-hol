@@ -962,7 +962,7 @@ Resume slice_self_code_typed_entry[entry]:
   gvs[] >> first_assum ACCEPT_TAC
 QED
 
-Finalise slice_self_code_typed_entry
+Finalise slice_self_code_typed_entry[local]
 
 Theorem compile_slice_self_code_case:
   !nocalls ctx func cenv cx ann n args.

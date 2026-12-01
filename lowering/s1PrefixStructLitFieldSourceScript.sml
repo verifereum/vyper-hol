@@ -16,22 +16,6 @@ Proof
   rename1 `_ = (res,mid)` >> Cases_on `res` >> simp[bind_def, return_def]
 QED
 
-Theorem structlit_cons_singleton_bind:
-  eval_exprs cx (e::rest) =
-    bind (eval_exprs cx [e])
-      (\vs. bind (eval_exprs cx rest) (\rs. return (HD vs::rs)))
-Proof
-  simp[FUN_EQ_THM] >> gen_tac >>
-  CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [eval_exprs_cons_action])) >>
-  qabbrev_tac `head = bind (eval_expr cx e) (read_result cx)` >>
-  `eval_exprs cx [e] x =
-     case head x of (INL v,mid) => (INL [v],mid)
-                  | (INR exc,mid) => (INR exc,mid)` by
-    simp[Abbr `head`, structlit_singleton_result] >>
-  Cases_on `head x` >> rename1 `_ = (res,mid)` >>
-  Cases_on `res` >> simp[bind_def]
-QED
-
 Theorem structlit_fields_cons_prefix_from_singleton:
   gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
     (eval_exprs cx [e]) (es,s,G,tn) Q1 R1 /\
@@ -62,7 +46,7 @@ Proof
      (eval_exprs cx [e]) (es,s,G,tn)` by
     (drule_then (fn th => rewrite_tac[th]) gas_prefix_full_state_cong >>
      first_assum ACCEPT_TAC) >>
-  once_rewrite_tac[structlit_cons_singleton_bind] >>
+  once_rewrite_tac[linkedExprListReplayTheory.eval_exprs_cons_singleton] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ Q1 R1`
     (mp_then Any irule gas_prefix_full_bind) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,

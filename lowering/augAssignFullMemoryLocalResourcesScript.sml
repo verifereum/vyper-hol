@@ -1,7 +1,7 @@
 (* Actual local resources across the clean AugAssign memory write. *)
 Theory augAssignFullMemoryLocalResources
 Ancestors
-  augAssignFullPathWriteRobust augAssignFullMstoreGhostTransport
+  augAssignFullPathWriteRobust ptrDiscipline venomState
   bodySimAugPlaceStore placeMemoryStateRebuild wordLoadStorePtr
   stateRelProj bodyFullMemoryFrames loweringPosts bodySimAugPlaceLoad
   loweringStateRelDefs exprLoweringProps exprSimProps exprSimHypsDefs

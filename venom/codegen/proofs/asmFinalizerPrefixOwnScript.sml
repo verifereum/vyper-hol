@@ -462,7 +462,7 @@ Resume peephole_prefix_transport_own[dup_swap]:
     `[AsmOp "DUP1"]` [] dup1_swap1_bounded_window_target_bound
 QED
 
-Finalise peephole_prefix_transport_own
+Finalise peephole_prefix_transport_own[local]
 
 Theorem accepted_finalizers_prefix_transport_own:
   !fin rp p q. fin IN accepted_finalizers /\ fin rp p = SOME q /\

@@ -434,7 +434,7 @@ Resume compile_storage_reason_copy_path[cycle]:
   drule_all gas_path_then >> simp[]
 QED
 
-Finalise compile_storage_reason_copy_path
+Finalise compile_storage_reason_copy_path[local]
 
 Theorem storage_reason_alloc_path[local]:
   compile_alloc_buffer nb sa = (buf,sb) /\ fn_has_code sa sb func /\

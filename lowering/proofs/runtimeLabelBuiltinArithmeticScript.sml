@@ -195,7 +195,7 @@ Resume rb_compile_safe_pow_for[exponent]:
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_emit_void_for, rb_emit_op_for]
 QED
 
-Finalise rb_compile_safe_pow_for
+Finalise rb_compile_safe_pow_for[local]
 
 Theorem rb_wrap_truncate_for[local]:
   (rb_operand_ok_for source_checks) v ==> (rb_step_for source_checks) (rb_operand_ok_for source_checks) (wrap_truncate v ty)
@@ -379,7 +379,7 @@ Resume rb_compile_array_membership_loop_for[body]:
   Cases_on `is_in` >> simp[rb_step_return_for, rb_emit_op_for]
 QED
 
-Finalise rb_compile_array_membership_loop_for
+Finalise rb_compile_array_membership_loop_for[local]
 
 Theorem rb_compile_var_array_membership_for:
   (rb_env_ok_for source_checks) ce /\ (rb_operand_ok_for source_checks) needle /\ (rb_value_ok_for source_checks) vv ==>

@@ -148,7 +148,7 @@ Resume entry_code_typed_copy_mutual[struct_cons]:
   Cases_on `x` >> gvs[]
 QED
 
-Finalise entry_code_typed_copy_mutual
+Finalise entry_code_typed_copy_mutual[local]
 
 Theorem entry_code_store_memory_typed:
   entry_preserves_code (\i. i.inst_opcode <> DALLOCA)

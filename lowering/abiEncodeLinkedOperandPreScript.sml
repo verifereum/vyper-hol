@@ -23,13 +23,6 @@ Proof
             alloc_limits_exprs_mem, call_evaluation_safe_exprs_mem]
 QED
 
-Theorem abi_encode_pre_gas_obs_mods:
-  expr_body_pre_mods mods ce cx env e (es with gas_obs := gs) <=>
-  expr_body_pre_mods mods ce cx env e es
-Proof
-  simp[expr_body_pre_mods_def]
-QED
-
 Theorem abi_encode_endpoint_output_size_mods:
   expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode ensure mid) ty args) es ==>
   32 + 32 * word_size

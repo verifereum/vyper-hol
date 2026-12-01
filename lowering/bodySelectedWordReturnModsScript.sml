@@ -13,68 +13,6 @@ Ancestors
 Libs
   monadsyntax
 
-Theorem word_return_unlock_cut[local]:
-  is_word_type ty /\ cenv.ce_return_buf = NONE /\ cenv.ce_returns_count = 1 /\
-  compile_internal_return_from_env cenv ty src_ty op rpc sm = ((),sb) ==>
-  ?su. compile_return_unlock cenv sm = ((),su) /\
-       emit_inst RET [op; rpc] [] su = ((),sb)
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `compile_internal_return_from_env _ _ _ _ _ _ = _` mp_tac >>
-  simp[compile_internal_return_from_env_def, compile_internal_return_def,
-       word_type_elem_types, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def] >>
-  Cases_on `compile_return_unlock cenv sm` >> rename1 `_ = (u, su)` >>
-  Cases_on `u` >> simp[]
-QED
-
-Theorem word_return_code_cut[local]:
-  cenv.ce_return_pc = SOME (PtrVar (Var rpc) slot_size) /\
-  cenv.ce_returns_count = 1 /\ cenv.ce_return_buf = NONE /\
-  is_word_type ty /\
-  stmt_env cenv lctx ty (Return (SOME e)) sa = (cenv', sb) /\
-  fn_has_code sa sb func ==>
-  cenv' = cenv /\
-  ?op sm su. lower_value compile_expr cenv ty e sa = (op, sm) /\
-    compile_return_unlock cenv sm = ((),su) /\
-    emit_inst RET [op; Var rpc] [] su = ((),sb) /\
-    fn_has_code sa sm func /\ fn_has_code sm su func /\
-    fn_has_code su sb func
-Proof
-  strip_tac >>
-  gvs[stmt_env_def, declare_stmt_local_def, comp_bind_def,
-      comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rename1 `lower_value compile_expr cenv ty e sa = (_, sm)` >>
-  rename1 `fn_has_code sa sb func` >>
-  drule_all word_return_unlock_cut >> strip_tac >>
-  qexists_tac `su` >> simp[] >>
-  drule compile_return_unlock_shape >> strip_tac >>
-  `cs_extends sm su` by
-    (irule cs_extends_same_block >> simp[IS_PREFIX_APPEND]) >>
-  `cs_extends su sb` by metis_tac[cs_extends_emit_inst] >>
-  `cs_extends sa sm` by metis_tac[compile_expr_grows] >>
-  `cs_extends sm sb` by metis_tac[cs_extends_trans] >>
-  qspecl_then [`sa`,`sm`,`sb`,`func`] mp_tac fn_has_code_split >>
-  simp[] >> strip_tac >>
-  qspecl_then [`sm`,`su`,`sb`,`func`] mp_tac fn_has_code_split >> simp[]
-QED
-
-Theorem word_return_operand[local]:
-  IS_SOME (type_stmt env ty (Return (SOME e))) /\ is_word_type ty /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\
-  expr_post H ctx func cenv cx e es sa sb s0 ee v op s ==>
-  eval_operand op s = SOME (typed_val_to_w256 tv v)
-Proof
-  strip_tac >>
-  `expr_type e = ty` by
-    (gvs[type_stmt_def, AllCaseEqs()] >>
-     metis_tac[type_widens_to_word]) >>
-  `post_value_type cenv e = expr_type e` by
-    metis_tac[post_value_type_word] >>
-  gvs[expr_post_def, expr_val_rel_def]
-QED
-
 Theorem word_return_immutable_frame[local]:
   immutable_frame_mods func cenv cx ee s ==>
   immutable_frame_mods func cenv cx (ee with <|scopes := []; gas_obs := tail|>)
@@ -153,7 +91,7 @@ Proof
   qhdtm_assum `expr_post_mods`
     (strip_assume_tac o REWRITE_RULE [expr_post_mods_def]) >>
   `eval_operand op t = SOME (typed_val_to_w256 tv v)` by
-    (drule_all word_return_operand >> simp[]) >>
+    (drule_all return_word_operand >> simp[]) >>
   `?pc. lookup_var rpc t = SOME pc` by
     (fs[ret_pc_ok_def, expr_post_def] >> metis_tac[]) >>
   `op_taint tn1 op = {} /\ op_taint tn1 (Var rpc) = {} /\ allocas_from lo t` by
@@ -215,7 +153,7 @@ Theorem word_return_paired_cut[local]:
       emit_inst RET [op; Var rpc] [] su = ((),sb) /\
       fn_has_code sm su func /\ fn_has_code su sb func
 Proof
-  strip_tac >> drule_all word_return_code_cut >> strip_tac >>
+  strip_tac >> drule_all return_word_compile_parts >> strip_tac >>
   `?shadow_op shm.
      lower_value compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) sha =
        (shadow_op,shm) /\ fn_has_code sha shm shadow_func` by
@@ -224,7 +162,7 @@ Proof
      `(gas_shadow_env T cenv).ce_return_pc = SOME (PtrVar (Var rpc) slot_size) /\
       (gas_shadow_env T cenv).ce_returns_count = 1 /\
       (gas_shadow_env T cenv).ce_return_buf = NONE` by simp[gas_shadow_env_def] >>
-     drule_all (Q.INST [`cenv` |-> `gas_shadow_env T cenv`] word_return_code_cut) >>
+     drule_all (Q.INST [`cenv` |-> `gas_shadow_env T cenv`] return_word_compile_parts) >>
      metis_tac[]) >>
   `op = shadow_op /\ gas_shadow_state sm shm` by
     (mp_tac (Q.INST [`sd` |-> `T`] gas_shadow_stmt_lower_value_env) >>

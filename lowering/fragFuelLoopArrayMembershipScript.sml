@@ -641,7 +641,7 @@ Resume array_membership_body_outcome[compose_segments]:
   metis_tac[vars_kept_trans])
 QED
 
-Finalise array_membership_body_outcome
+Finalise array_membership_body_outcome[local]
 
 Theorem array_membership_loop_round[local]:
   !idx len_op arr_op elem_size offset_base addr elem needle res cond body found incr exit
@@ -742,7 +742,7 @@ Resume array_membership_loop_round[compose_round]:
   metis_tac[vars_kept_trans]))
 QED
 
-Finalise array_membership_loop_round
+Finalise array_membership_loop_round[local]
 
 Theorem array_membership_iteration_fuel[local]:
   !G ctx fn C X idx len_op N Kr.

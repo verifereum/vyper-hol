@@ -1117,7 +1117,7 @@ QED
 
 (* state_rel reads cenv through the locals in scope and its other
    (storage, transient, immutable) bindings. *)
-Theorem immutables_rel_cenv_transfer[local]:
+Theorem immutables_rel_cenv_transfer:
   immutables_rel cenv' addr src is_ctor vs ss /\
   (!name off. FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) ==>
      FLOOKUP cenv'.ce_module_vars (src,name) = SOME (ImmutableLoc off)) ==>

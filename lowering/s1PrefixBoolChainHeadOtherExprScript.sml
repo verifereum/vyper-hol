@@ -24,7 +24,9 @@ Theorem bool_chain_head_other_expr_prefix_ok:
 Proof
   rpt gen_tac >> Cases_on `h` >> simp[] >> strip_tac >>
   TRY (irule atomic_expr_prefix_ok >> simp[] >> NO_TAC) >>
-  TRY (rename1 `body_expr_prefix_ok cx (Pop ann bt)` >>
+  (fn (asl, w) =>
+     (if (same_const ``Pop`` (fst (strip_comb (rand w))) handle HOL_ERR _ => false) then
+        rename1 `body_expr_prefix_ok cx (Pop ann bt)` >>
        irule pop_prefix_from_smaller_indices >> strip_tac
        >- (rpt strip_tac >> irule pop_full_target_at_entry >>
            fs[bodyFullPredsTheory.body_const_cells_agree_def] >>
@@ -34,7 +36,8 @@ Proof
        >- (rpt strip_tac >> res_tac >>
            fs[int_calls_expr_def, int_calls_target_indices] >>
            res_tac >> first_assum ACCEPT_TAC) >>
-       drule target_indices_size >> simp[expr_size_def] >> NO_TAC) >>
+       drule target_indices_size >> simp[expr_size_def]
+      else ALL_TAC) (asl, w)) >>
   (reverse (Cases_on `?tops env es. body_const_cells_agree [(NONE,tops)] cx env es`)
    >- (qpat_assum `~(?tops env es. _)` mp_tac >>
        once_rewrite_tac[body_expr_prefix_ok_def] >> simp[] >> metis_tac[])) >>

@@ -369,7 +369,7 @@ Resume expr_state_mutual[builtin]:
   simp[]
 QED
 
-Finalise expr_state_mutual
+Finalise expr_state_mutual[local]
 
 (* ------------------------------------------------------------------------
    Main Theorems

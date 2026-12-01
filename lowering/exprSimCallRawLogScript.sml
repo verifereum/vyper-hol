@@ -1057,7 +1057,7 @@ Resume raw_log_dynamic_sim[tail]:
   conj_tac >- metis_tac[local_ptrs_reserved_next_var, arithmeticTheory.LESS_EQ_TRANS] >>
   metis_tac[fragExecTheory.fn_has_code_split, cs_extends_trans]
 QED
-Finalise raw_log_dynamic_sim
+Finalise raw_log_dynamic_sim[local]
 
 Theorem raw_log_fixed_sim[local]:
   call = Call NoneT RawLog
@@ -1331,7 +1331,7 @@ Resume raw_log_fixed_sim[tail]:
   conj_tac >- gvs[typed_args_post_def] >>
   metis_tac[fragExecTheory.fn_has_code_split, cs_extends_trans]
 QED
-Finalise raw_log_fixed_sim
+Finalise raw_log_fixed_sim[local]
 
 Theorem raw_log_expr_vv_ok:
   !cenv ann args dflt.

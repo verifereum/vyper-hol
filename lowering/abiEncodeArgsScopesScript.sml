@@ -287,7 +287,7 @@ Resume eval_no_mutation_scopes[RawRevert]:
   imp_res_tac lift_option_type_scopes >> metis_tac[]
 QED
 
-Finalise eval_no_mutation_scopes
+Finalise eval_no_mutation_scopes[local]
 
 Theorem eval_expr_no_mutation_scopes:
   !ce cx e st res st'. ~expr_can_mutate ce e /\

@@ -362,7 +362,7 @@ Resume abi_decode_singleton_vv_full[continuation]:
   rpt strip_tac >> gvs[]
 QED
 
-Finalise abi_decode_singleton_vv_full
+Finalise abi_decode_singleton_vv_full[local]
 
 Theorem abi_decode_vv_sim_full_mods[local]:
   expr_type e = BaseT (BytesT (Dynamic n)) /\

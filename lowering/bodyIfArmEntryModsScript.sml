@@ -49,29 +49,30 @@ Theorem if_arm_entry_run_mods:
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
     ptr_val_ok cx (post_value_type cenv e) (BoolV b) op G1 tn1 t) ==>
-  (let u = jump_to (if b then tl else el) t;
-       pushed = mid with scopes := FEMPTY :: mid.scopes
-   in
+  (
     (!H. gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (t,G1,tn1) [] (OK u,G1,tn1)) /\
+      (t,G1,tn1) [] (OK (jump_to (if b then tl else el) t),G1,tn1)) /\
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      cenv.ce_modules cx st0 (eval_stmts cx (if b then yes else no)) (pushed,u,G1,tn1)
+      cenv.ce_modules cx st0 (eval_stmts cx (if b then yes else no)) ((mid with scopes := FEMPTY :: mid.scopes),(jump_to (if b then tl else el) t),G1,tn1)
       (\H res ee G tn v. ?cb.
         stmt_lands lctx last res v /\ ~v.vs_halted /\
         (res = INL () ==> ~block_is_terminated last /\ cb = cenvb) /\
         cenv_top_ext cenv cb ee.scopes /\ stmt_state_rel H ctx func cb cx ee v /\
         immutable_frame_mods func cb cx ee v /\ storage_well_formed_on cx ee (FST H) /\
         return_buf_frame d cb last v /\ alloca_history func v /\ return_buf_sep d cb ee v /\
-        (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\ u.vs_alloca_next <= v.vs_alloca_next /\
+        (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+          (jump_to (if b then tl else el) t).vs_alloca_next <= v.vs_alloca_next /\
         ghost_inv_at_mods (DF H) lo d cb cx ee G tn v /\
-        (!x w. not_fresh_at entry x /\ lookup_var x u = SOME w ==> lookup_var x v = SOME w) /\
-        (!aid ba. FLOOKUP u.vs_allocas aid = SOME ba ==> FLOOKUP v.vs_allocas aid = SOME ba) /\
+        (!x w. not_fresh_at entry x /\
+          lookup_var x (jump_to (if b then tl else el) t) = SOME w ==> lookup_var x v = SOME w) /\
+        (!aid ba. FLOOKUP (jump_to (if b then tl else el) t).vs_allocas aid = SOME ba ==> FLOOKUP v.vs_allocas aid = SOME ba) /\
         (!x. not_fresh_at entry x ==>
              FLOOKUP G x = FLOOKUP G1 x /\ op_taint tn (Var x) = op_taint tn1 (Var x)) /\
-        alloca_frame cenv pushed entry u cb ee v /\
+        alloca_frame cenv (mid with scopes := FEMPTY :: mid.scopes) entry (jump_to (if b then tl else el) t) cb ee v /\
         (!aid off sz i.
-          FLOOKUP u.vs_allocas aid = SOME (off,sz) /\ aid < entry.cs_next_id /\
-          (!n ba sz'. local_region cenv pushed.scopes u n ba sz' ==>
+          FLOOKUP (jump_to (if b then tl else el) t).vs_allocas aid = SOME (off,sz) /\
+            aid < entry.cs_next_id /\
+          (!n ba sz'. local_region cenv (mid with scopes := FEMPTY :: mid.scopes).scopes (jump_to (if b then tl else el) t) n ba sz' ==>
                         off + sz <= ba \/ ba + sz' <= off) /\
           off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn1.t_mem))
       (\H res ee gt r.

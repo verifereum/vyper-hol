@@ -596,7 +596,7 @@ Resume aggregate_body_tuple_head_path_widened[pure_frame]:
       simp[regions_disjoint_def]) >>
   rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
-Finalise aggregate_body_tuple_head_path_widened
+Finalise aggregate_body_tuple_head_path_widened[local]
 
 Theorem aggregate_body_tuple_head_path:
   compile_expr ce (expr_type e) e sa = (vv,sm) /\

@@ -114,7 +114,7 @@ Resume native_replay_list[success]:
   simp[APPEND_ASSOC]
 QED
 
-Finalise native_replay_list
+Finalise native_replay_list[local]
 
 Theorem dft_packet_native_row_replay:
   bb.bb_instructions = ps ++ xs /\ be.vs_inst_idx = LENGTH ps /\

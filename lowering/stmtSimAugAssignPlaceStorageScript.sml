@@ -1214,7 +1214,7 @@ Resume aug_place_storage_binop_store_outcome_typed[exit]:
       gvs[expr_exit_def])
 QED
 
-Finalise aug_place_storage_binop_store_outcome_typed
+Finalise aug_place_storage_binop_store_outcome_typed[local]
 
 (* The whole statement, replayed from a reached rhs: the target, the
    load and the rhs leave the operator and the store. *)

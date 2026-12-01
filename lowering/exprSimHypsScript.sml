@@ -559,7 +559,7 @@ Proof
   simp[] >> strip_tac >> goal_assum (drule_at Any)
 QED
 
-Theorem signature_return_evaluates[local]:
+Theorem signature_return_evaluates:
   functions_well_typed cx /\ env_context_consistent env cx /\
   FLOOKUP env.fn_sigs fid = SOME sig ==>
   ?tv. evaluate_type (get_tenv cx) sig.ret_ty = SOME tv

@@ -399,7 +399,7 @@ Resume prune_jump_replayed_root_mode[bypass]:
   ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
-Finalise prune_jump_replayed_root_mode
+Finalise prune_jump_replayed_root_mode[local]
 
 (* A source normal arm supplies its original slot map and output height.
    Contract it before changing the meanings of label tags. *)
@@ -718,7 +718,7 @@ Resume prune_jump_retained_arm_flow[retag]:
   csimp[Abbr `P`] >> metis_tac[]
 QED
 
-Finalise prune_jump_retained_arm_flow
+Finalise prune_jump_retained_arm_flow[local]
 
 (* A fall arm and a taken arm are lifted separately, even when the source
    witnesses (or their destination PCs) coincide. Only their union is a row.
@@ -1587,7 +1587,7 @@ Resume prune_jump_cut_rows_mode[package]:
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise prune_jump_cut_rows_mode
+Finalise prune_jump_cut_rows_mode[local]
 
 
 Theorem prune_inefficient_jumps_abort_certificate_mode:

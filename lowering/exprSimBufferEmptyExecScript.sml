@@ -135,7 +135,7 @@ Resume buffer_zero_words_run_frame[frames]:
   simp[Abbr `ta`, update_var_def]
 QED
 
-Finalise buffer_zero_words_run_frame
+Finalise buffer_zero_words_run_frame[local]
 
 Theorem compile_zero_words_run:
   !n pop sa sb s w sz func cenv cx es ctx.
@@ -255,7 +255,7 @@ Resume empty_tail_run[header]:
   rpt gen_tac >> strip_tac >> irule mstore_mem_bytes_at_disjoint >> decide_tac
 QED
 
-Finalise empty_tail_run
+Finalise empty_tail_run[local]
 
 Theorem empty_tail_shape[local]:
   !header pop sz sa sb.

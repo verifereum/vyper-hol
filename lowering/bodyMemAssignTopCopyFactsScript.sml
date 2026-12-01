@@ -125,32 +125,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem topcopy_target:
-  !tops ctx cenv cx src id mut ty ast_slot env es ret_ty e env'.
-    body_inv tops ctx cenv cx /\
-    supported_variable_decl tops (src,id) = SOME (Private,mut,ty,SOME ast_slot) /\
-    (mut = Storage \/ mut = Transient) /\ expr_sim_inv cenv cx env es /\
-    type_stmt env ret_ty (Assign (BaseTarget (TopLevelNameTarget (src,id))) e) =
-      SOME env' ==>
-    src = NONE /\ get_module_code cx NONE = SOME tops /\
-    cenv.ce_hashmap_info (NONE,id) = NONE /\
-    cenv.ce_module_var_type (NONE,id) = SOME ty /\
-    ?tr id_str off tvt.
-      find_var_decl_by_name id tops = SOME (StorageVarDecl tr ty,id_str) /\
-      lookup_var_slot_from_layout cx tr NONE id_str = SOME off /\
-      evaluate_type (get_tenv cx) ty = SOME tvt
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_then (SUBST_ALL_TAC o CONJUNCT1) supported_variable_decl_mem >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  drule_then assume_tac body_inv_contract >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`, `ctx` |-> `ctx`,
-                   `src` |-> `NONE`,
-                   `ret_ty` |-> `ret_ty`, `ast_slot` |-> `ast_slot`,
-                   `mut` |-> `mut`, `env'` |-> `env'`, `e` |-> `e`]
-          topcopy_target_mods) >>
-  fs[ALOOKUP_def, expr_sim_inv_split_def]
-QED
 
 Theorem topcopy_rhs_memory:
   body_expr_mem_ok cx e /\ body_inv tops ctx cenv cx /\

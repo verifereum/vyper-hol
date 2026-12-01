@@ -166,7 +166,7 @@ Resume indexed_trace_cofinal[blocks]:
   simp[Once (cj 3 trace_defs)]
 QED
 
-Finalise indexed_trace_cofinal
+Finalise indexed_trace_cofinal[local]
 
 Theorem dft_packet_block_native_prefix:
   j < LENGTH (trace_blocks [] 0 N C root_tf root_entry) /\

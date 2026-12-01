@@ -100,11 +100,11 @@ Proof
     (rpt strip_tac >> irule request_operand_pre_mods >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   `expr_body_pre_mods mods cenv cx env a (es with gas_obs := gsA)` by
-    simp[expr_sim_inv_mods_update_gas_obs] >>
+    simp[expr_sim_inv_mods_gas_obs] >>
   drule_all raw_call_action_read >> simp[vyperValueTheory.evaluate_type_def] >> strip_tac >>
   drule_all raw_call_action_address >> strip_tac >>
   `expr_body_pre_mods mods cenv cx env d (esA with gas_obs := gsD)` by
-    simp[expr_sim_inv_mods_update_gas_obs] >>
+    simp[expr_sim_inv_mods_gas_obs] >>
   qpat_assum `expr_body_pre_mods _ _ _ _ d _` (mp_then Any mp_tac raw_call_action_read) >>
   simp[] >> strip_tac >>
   `EVERY (\e. expr_type e = BaseT (UintT 256)) kws` by
@@ -112,7 +112,7 @@ Proof
   `EVERY (value_has_type (BaseTV (UintT 256))) kvs /\ LENGTH kvs = LENGTH kws /\
    expr_sim_inv_mods mods cenv cx env esK` by
     (irule raw_call_action_uint_values >> reverse conj_tac
-     >- (qexists_tac `esD with gas_obs := gsK` >> simp[expr_sim_inv_mods_update_gas_obs]) >>
+     >- (qexists_tac `esD with gas_obs := gsK` >> simp[expr_sim_inv_mods_gas_obs]) >>
      rpt strip_tac >> fs[EVERY_MEM] >> metis_tac[]) >>
   drule_all raw_call_action_typed_words >> strip_tac >>
   drule_all raw_call_value_operand >>

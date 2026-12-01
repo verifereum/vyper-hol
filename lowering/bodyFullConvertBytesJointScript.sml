@@ -12,7 +12,7 @@ Ancestors
   gasShadowCompile gasShadowState exprLowering exprLoweringProps compileEnv
   vyperContext vyperInterpreter vyperState vyperAST
   bodyFullConvertDynamicSource bodyFullExprModsProjection
-  bodySimFullMainWidenedScratch[qualified] bodyAnnAssignRhsTypingMods[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyAnnAssignRhsTypingMods[qualified]
   bodyCopyReadPhysicalTypeMods[qualified] bodyCreateOperandReplay[qualified]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
@@ -339,7 +339,7 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac [GSYM th])
-       bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+       bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      irule (cj 2 (SPEC_ALL body_expr_full_ok_mods_simulations)) >>
      qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
   qpat_assum `expr_body_pre_mods _ _ _ _ e _`

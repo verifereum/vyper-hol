@@ -113,7 +113,7 @@ Resume abi_decode_shadow_semantics[relabel_entry]:
   Cases_on `NULL (emitted_blocks start final)` >>
   simp[start_relabel_def, start_swap_def, Abbr `sL`]
 QED
-Finalise abi_decode_shadow_semantics
+Finalise abi_decode_shadow_semantics[local]
 
 val cut_collision = ``
   start.cs_blocks <> final.cs_blocks /\ start.cs_current_bb = final.cs_current_bb``;

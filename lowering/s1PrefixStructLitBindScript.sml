@@ -43,7 +43,7 @@ Theorem eval_exprs_cons_prefix_from_singleton:
 Proof
   strip_tac >> drule marked_normal_post >>
   disch_then (qx_choose_then `head_marks` assume_tac) >>
-  PURE_ONCE_REWRITE_TAC[s1PrefixStructLitFieldSourceTheory.structlit_cons_singleton_bind] >>
+  PURE_ONCE_REWRITE_TAC[linkedExprListReplayTheory.eval_exprs_cons_singleton] >>
   pop_assum (mp_then Any irule gas_prefix_full_bind) >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_bind_all, storage_trace_frame_return] >>

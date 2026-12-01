@@ -8,7 +8,7 @@ Ancestors
   exprLowering loweringPosts vyperAST context venomState ptrDiscipline
   exprLoweringProps bodySim exprBodyPreProps
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
 
 (* The mapping declaration gives both the source reference and the compiled
    literal slot. Resolving it does not run an instruction or change a ghost. *)
@@ -82,7 +82,7 @@ Proof
   >- (irule toplevel_map_sim_full >> metis_tac[]) >>
   `bodyInvSplit$cenv_module_pins_mods mods cenv` by
     fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_map_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_map_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[GSYM th]) >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
   pure_once_rewrite_tac [bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>

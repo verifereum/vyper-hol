@@ -274,7 +274,7 @@ Resume pop_one_step_sim[distN]:
      execute_plan_def, LENGTH_APPEND]
 QED
 
-Finalise pop_one_step_sim;
+Finalise pop_one_step_sim[local];
 
 (* step_sim_ok_inv with stack length invariant.
    Invariant: LENGTH ps.ps_stack <= 17 ensures all depths <= 16. *)

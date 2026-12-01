@@ -16,7 +16,7 @@ Ancestors
   list[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] bodyCopyReadPhysicalTypeMods
-  bodySimFullMainWidenedScratch[qualified] bodyFullBopOperandEntry
+  bodySimFullMainWidenedFacts[qualified] bodyFullBopOperandEntry
   gasOutcomeInitialDomainMods gasOutcomeFullBindMods gasExemptCertMods
   bodyFullHashKeccakFixed bodyCreateBorrowedLive createCtorStorageSelectorOriginMods
   exprBodyPreProps
@@ -309,7 +309,7 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => rewrite_tac[GSYM th]) >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>

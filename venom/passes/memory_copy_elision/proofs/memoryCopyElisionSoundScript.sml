@@ -751,7 +751,7 @@ Resume ce_memloc_runtime_w2n[some_case]:
   simp[]
 QED
 
-Finalise ce_memloc_runtime_w2n
+Finalise ce_memloc_runtime_w2n[local]
 
 (* Helper: operand_equiv + dfg_assigns_sound → normalized eval equals raw eval.
    cf_entry_sound uses normalize(op1), execution uses op2; this connects them. *)
@@ -1088,7 +1088,7 @@ Resume cei_step_sim[fwd2]:
   simp[lift_result_def, mcopy_def, state_equiv_refl]
 QED
 
-Finalise cei_step_sim;
+Finalise cei_step_sim[local];
 
 (* inst_idx independence *)
 Triviality ptr_matches_var_inst_idx[local,simp]:
@@ -1414,7 +1414,7 @@ Resume wmwe_disjoint_read_padded[oob]:
   gvs[regions_disjoint_def]
 QED
 
-Finalise wmwe_disjoint_read_padded
+Finalise wmwe_disjoint_read_padded[local]
 
 (* List helper: reading back the middle segment of a spliced list *)
 Triviality take_drop_splice[local]:
@@ -1584,7 +1584,7 @@ Resume cf_entry_sound_wmwe[bytes_eq]:
   >> simp[cf_source_data_wmwe]
 QED
 
-Finalise cf_entry_sound_wmwe;
+Finalise cf_entry_sound_wmwe[local];
 
 (* cft_mstore_entry: specialisation for mstore (32-byte write) *)
 Triviality cft_mstore_entry[local]:
@@ -1961,7 +1961,7 @@ Resume cft_mstore[var_case]:
        write_effects_def, is_alloca_op_def, is_raw_fmp_opcode_def]
 QED
 
-Finalise cft_mstore
+Finalise cft_mstore[local]
 
 (* cf_keys_ok preserved by copy_fact_invalidate *)
 Theorem cf_keys_ok_invalidate:

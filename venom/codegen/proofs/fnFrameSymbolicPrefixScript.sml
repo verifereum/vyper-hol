@@ -1484,7 +1484,7 @@ Resume body_plan_symbolic_jump_next_own[pack_successor]:
   gvs[]
 QED
 
-Finalise body_plan_symbolic_jump_next_own
+Finalise body_plan_symbolic_jump_next_own[local]
 
 Theorem body_plan_symbolic_jump_next:
   body_plan_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch

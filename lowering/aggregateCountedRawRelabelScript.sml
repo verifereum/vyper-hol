@@ -699,7 +699,7 @@ Resume frag_relabel_exit_path_raw_aux[entered]:
   metis_tac[cj 2 gas_path_rules, ADD]
 QED
 
-Finalise frag_relabel_exit_path_raw_aux
+Finalise frag_relabel_exit_path_raw_aux[local]
 
 Theorem frag_relabel_exit_path_raw:
   cs_extends sa sb /\ sa.cs_blocks <> sb.cs_blocks /\ frag_ops_free sa sb /\

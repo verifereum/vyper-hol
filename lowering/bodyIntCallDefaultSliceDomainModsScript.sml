@@ -122,18 +122,16 @@ QED
 Theorem intcall_default_slice_domain_mods:
   check_function_body cx.layouts cx.txn.target mods art src vis mut nr args dflts ret ss /\
   body_const_cells_agree mods cx env st ==>
-  let raw = DROP n dflts in
-  let ds = DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts) in
-  well_typed_exprs (artifact_env art mods src) raw /\
-  well_typed_exprs (artifact_env art mods src) ds /\
-  EVERY (runtime_constant_expr mods) raw /\
-  EVERY (runtime_constant_expr mods) ds /\
-  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr raw) /\
-  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr ds) /\
-  ~supported_exprs_exists ^bad_builtin_arity raw /\
-  ~supported_exprs_exists ^bad_builtin_arity ds /\
-  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr raw) /\
-  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr ds)
+  well_typed_exprs (artifact_env art mods src) (DROP n dflts) /\
+  well_typed_exprs (artifact_env art mods src) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  EVERY (runtime_constant_expr mods) (DROP n dflts) /\
+  EVERY (runtime_constant_expr mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n dflts)) /\
+  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
+  ~supported_exprs_exists ^bad_builtin_arity (DROP n dflts) /\
+  ~supported_exprs_exists ^bad_builtin_arity (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n dflts)) /\
+  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)))
 Proof
   strip_tac >> simp[LET_THM] >>
   drule default_checked_typing >> disch_then (qspec_then `n` strip_assume_tac) >>

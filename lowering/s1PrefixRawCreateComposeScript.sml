@@ -251,7 +251,7 @@ Resume raw_create_expr_prefix_from_dispatch[scalar]:
      rewrite_tac[expr_sim_inv_split_def] >> simp[]) >>
   `!salt em. MEM salt salts /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env em ==>
      expr_body_pre_mods [(NONE,tops)] cenv cx env salt em` by
-    (rpt gen_tac >> strip_tac >> irule create_operand_pre >>
+    (rpt gen_tac >> strip_tac >> irule bodyCreateOperandPreModsTheory.create_operand_pre_mods >>
      qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (CreateTarget RawCreate _ _ _) _ _) es` (irule_at Any) >>
      simp[MEM_APPEND]) >>
   `body_exprs_full_ok_mods [(NONE,tops)] [] cx (amount::salts)` by

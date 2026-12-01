@@ -345,7 +345,7 @@ QED
 
 Resume create_blueprint_expr_prefix_ok[target]:
   `expr_body_pre cenv cx env target es'` by
-    (irule create_operand_pre_singleton >> simp[] >>
+    (irule blueprintSelectedOperandPreTheory.create_selected_operand_pre_singleton >> simp[] >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >>
      drule expr_body_pre_static_facts >> simp[]) >>
   qpat_assum `create_operand_order _ _ _ = _` (fn order_th =>
@@ -448,7 +448,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_rows]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule create_ctor_rows_operand_prefix >>
   rpt (goal_assum (drule_at Any)) >>
-  rpt gen_tac >> strip_tac >> irule create_operand_pre_singleton >>
+  rpt gen_tac >> strip_tac >> irule blueprintSelectedOperandPreTheory.create_selected_operand_pre_singleton >>
   qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]
 QED
 
@@ -471,7 +471,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_values]:
     (simp[constSubstCorrectTheory.frame_well_typed_exprs_every,EVERY_MEM] >>
      qx_gen_tac `arg` >> strip_tac >>
      `expr_body_pre cenv cx env arg et` by
-       (irule create_operand_pre_singleton >>
+       (irule blueprintSelectedOperandPreTheory.create_selected_operand_pre_singleton >>
         qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
      drule_then strip_assume_tac expr_body_pre_static_facts >> simp[]) >>
   `body_const_cells_agree [(NONE,tops)] cx env eu` by
@@ -605,7 +605,7 @@ Resume create_blueprint_expr_prefix_ok[ctor_raw]:
   qpat_x_assum `T ==> ?e cap. _` (strip_assume_tac o REWRITE_RULE []) >>
   qpat_x_assum `ctor = [e]` SUBST_ALL_TAC >>
   `expr_body_pre cenv cx env e et` by
-    (irule create_operand_pre_singleton >>
+    (irule blueprintSelectedOperandPreTheory.create_selected_operand_pre_singleton >>
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >> simp[]) >>
   `body_expr_full_ok cx e /\ body_expr_prefix_ok cx e` by
     fs[body_exprs_full_ok_singleton, Once body_exprs_prefix_ok_def] >>

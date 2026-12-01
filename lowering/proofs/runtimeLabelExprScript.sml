@@ -143,7 +143,7 @@ Resume rb_compile_type_builtin_dispatch_body_for[decode]:
     simp[rb_unwrap_value_for]) >> gen_tac >> strip_tac >>
   irule rb_as_ptr_val_for >> irule rb_lower_abi_decode_for >> simp[rb_abi_decode_for]
 QED
-Finalise rb_compile_type_builtin_dispatch_body_for
+Finalise rb_compile_type_builtin_dispatch_body_for[local]
 
 Theorem rb_compile_builtin_dispatch_body_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -526,7 +526,7 @@ Resume rb_compile_builtin_dispatch_body_for[boolchain]:
     simp[rb_step_for_def, rb_value_ok_for_def]
   end
 QED
-Finalise rb_compile_builtin_dispatch_body_for
+Finalise rb_compile_builtin_dispatch_body_for[local]
 
 Theorem rb_compile_expr_body_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -637,7 +637,7 @@ Resume rb_compile_expr_body_for[ifexp]:
   simp[rb_step_for_def, rb_value_ok_for_def, rb_mk_ptr_for, rb_operand_ok_for_def]
 QED
 
-Finalise rb_compile_expr_body_for
+Finalise rb_compile_expr_body_for[local]
 
 Theorem rb_compile_expr_raw_for[local]:
   (!ce ty e st. (rb_env_ok_for source_checks) ce /\ (rb_state_ok_for source_checks) st ==>
@@ -717,7 +717,7 @@ Resume rb_compile_expr_raw_for[type]:
   gvs[rb_step_for_def] >> first_x_assum drule >> pairarg_tac >> gvs[]
 QED
 
-Finalise rb_compile_expr_raw_for
+Finalise rb_compile_expr_raw_for[local]
 
 Theorem compile_expr_label_checks:
   (rb_expr_contract_for source_checks)

@@ -685,7 +685,7 @@ Resume round_ceil32_mask_checks[coverage]:
      lookup_var_def, update_var_def]
 QED
 
-Finalise round_ceil32_mask_checks
+Finalise round_ceil32_mask_checks[local]
 
 Theorem revert_reason_suffix_checks:
   lookup_var b s = SOME B /\ lookup_var p s = SOME P /\

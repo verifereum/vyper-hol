@@ -41,44 +41,6 @@ Proof
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> gvs[]
 QED
 
-Theorem augassign_linked_immutable_path_load:
-  contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\
-  cenv.ce_is_ctor /\ dead_lo_ok H D lo cenv cx /\
-  stmt_state_rel H ctx func cenv cx es s /\ ghost_inv_at D lo d cenv cx es G tn s /\
-  FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
-  ALOOKUP es.immutables cx.txn.target = SOME imms /\
-  FLOOKUP (get_source_immutables src imms) id = SOME (itv,iv) /\
-  mem_path_offset itv path = SOME (k,ptv) /\ evaluate_subscripts itv iv path = INL v /\
-  evaluate_type (get_tenv cx) ty = SOME ptv /\ is_word_type ty ==>
-  off+k+32 <= lo /\ w2n (n2w (off+k) : bytes32) = off+k /\
-  value_has_type ptv v /\ mload (off+k) s = typed_val_to_w256 ptv v /\
-  mem_word_taint tn.t_mem (off+k) = {}
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then strip_assume_tac augassign_linked_immutable_root_frame >>
-  `state_well_typed es` by fs[expr_sim_inv_mods_def] >>
-  drule_all_then strip_assume_tac state_well_typed_immutables_ALOOKUP >>
-  drule_all_then strip_assume_tac imms_well_typed_get_source_immutables >>
-  drule_then strip_assume_tac mem_path_offset_sound >>
-  `value_has_type ptv v` by (drule_all_then ACCEPT_TAC evaluate_subscripts_type) >>
-  `type_memory_size ptv = 32` by metis_tac[word_tv_memory_size] >>
-  `off+k+32 <= lo` by decide_tac >>
-  `off+k < dimword (:256)` by
-    (drule_then assume_tac stmt_state_rel_alloca_room >> drule alloca_room_next_lt >>
-     fs[ghost_inv_at_def] >> decide_tac) >>
-  `!m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory ptv v (off+k) m` by
-    (rpt strip_tac >> irule mem_path_offset_current_value >>
-     qexistsl_tac [`iv`,`path`,`itv`] >> simp[]) >>
-  drule_all (Q.INST [`a` |-> `off+k`,`tv` |-> `ptv`,`v` |-> `v`]
-    robust_typed_word_clean) >> strip_tac >>
-  `mload (off+k) s = typed_val_to_w256 ptv v` by
-    (qpat_assum `!m. _ ==> mem_word_at _ _ = _` (qspec_then `s.vs_memory` mp_tac) >>
-     simp_tac bool_ss [mem_agree_outside_def,mem_word_at_eq_mload]) >>
-  simp[w2n_n2w,mem_word_taint_def,pred_setTheory.EXTENSION] >> qx_gen_tac `i` >>
-  Cases_on `i < 32` >> simp[] >>
-  qpat_assum `!j. off+k <= j /\ j < off+k+32 ==> _` irule >> decide_tac
-QED
-
 
 (* Specialization of the load frame to an immediate immutable address, with
    the load itself the first emitted slice of the statement. *)

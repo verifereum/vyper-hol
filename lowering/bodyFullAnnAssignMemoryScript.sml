@@ -61,26 +61,6 @@ Proof
   qexists_tac `stv` >> fs[]
 QED
 
-(* The physical bytestring type can have a smaller capacity than its
-   expression post. Both layouts assign the same footprint to this value. *)
-Theorem annassign_memory_full_bytes_source_origin[local]:
-  is_bytestring_type pty /\ is_bytestring_type sty /\
-  evaluate_type (get_tenv cx) pty = SOME ptv /\
-  evaluate_type (get_tenv cx) sty = SOME stv /\
-  value_has_type ptv v /\ value_has_type stv v /\
-  expr_val_at ce cx pty sa sb mid v op s ==>
-  expr_val_at ce cx sty sa sb mid v op s
-Proof
-  strip_tac >>
-  `?bt1 bt2. ptv = BaseTV bt1 /\ stv = BaseTV bt2` by
-    metis_tac[bytestring_type_value] >>
-  `val_footprint stv v = val_footprint ptv v` by
-    metis_tac[bytestring_val_footprint_eq] >>
-  `val_wf stv v` by metis_tac[value_has_type_memory_wf] >>
-  gvs[expr_val_at_def, is_bytestring_word_type] >>
-  metis_tac[local_val_at_base, arithmeticTheory.LESS_EQ_REFL]
-QED
-
 (* The empty-value branch writes only its zero length word, not the full
    destination capacity.  Reuse the joint scalar store for that write. *)
 Theorem annassign_memory_full_empty_store_path[local]:
@@ -313,7 +293,7 @@ Resume annassign_memory_full_empty_post[history]:
   asm_rewrite_tac[DROP_0]
 QED
 
-Finalise annassign_memory_full_empty_post
+Finalise annassign_memory_full_empty_post[local]
 
 (* Empty declarations run compile_expr itself.  This boundary enriches that
    run with the reserved destination and the original allocation frame. *)
@@ -1415,10 +1395,10 @@ Resume annassign_memory_full_execution[ordinary_suffix]:
         qpat_assum `post_value_type cenv' e <> lowered_value_type cenv' e` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> tautLib.TAUT_TAC) >>
      pop_assum (map_every assume_tac o CONJUNCTS) >>
-     irule annassign_memory_full_bytes_source_origin >>
+     irule exprValAtBytestringRetagTheory.expr_val_at_bytestring_retag >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
      (conj_tac >- (qexists_tac `rt` >> asm_rewrite_tac[])) >>
-     qexistsl_tac [`ptv`,`post_value_type cenv' e`] >> asm_rewrite_tac[]) >>
+     qexistsl_tac [`post_value_type cenv' e`,`ptv`] >> asm_rewrite_tac[]) >>
   `w2n sw + type_memory_size stv < dimword (:256)` by
     (qpat_assum `w2n sw + type_memory_size stv <= t.vs_alloca_next` mp_tac >>
      qpat_assum `t.vs_alloca_next < dimword (:256)` mp_tac >>

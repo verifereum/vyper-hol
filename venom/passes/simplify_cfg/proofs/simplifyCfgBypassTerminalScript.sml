@@ -128,7 +128,7 @@ Resume scfg_bypass_exec_terminal_forward_fuel[ok_fuel]:
     (irule scfg_bypass_instruction_ordinary >> metis_tac[]) >>
   CONV_TAC (RAND_CONV (REWR_CONV exec_block_def)) >> gvs[]
 QED
-Finalise scfg_bypass_exec_terminal_forward_fuel
+Finalise scfg_bypass_exec_terminal_forward_fuel[local]
 
 Theorem scfg_bypass_exec_terminal_backward:
   scfg_bypass_hyp fn a b fn' /\ fn_entry_state fn s0 /\

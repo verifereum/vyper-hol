@@ -112,7 +112,7 @@ Proof
     fs[Once well_typed_expr_def, expr_type_def, event_arg_compatible_reflexive]))
 QED
 
-Theorem copy_read_annotation_type_mods[local]:
+Theorem copy_read_annotation_type_mods:
   expr_sim_inv_mods mods ce cx env es /\ well_typed_expr env e /\
   call_evaluation_safe cx (int_calls_expr e) /\
   bind (eval_expr cx e) (read_result cx) es = (INL v,ee) ==>
@@ -271,7 +271,7 @@ Proof
   simp[expr_type_def, post_value_type_def] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem copy_read_type_memory[local]:
+Theorem copy_read_type_memory:
   expr_sim_inv_mods mods ce cx env es /\ evaluate_type (get_tenv cx) ty = SOME rt ==>
   type_memory_bytes ce ty = type_memory_size rt
 Proof

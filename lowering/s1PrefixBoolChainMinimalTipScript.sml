@@ -50,7 +50,7 @@ Proof
           drule bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
           disch_then (qspec_then `Literal ty lit` mp_tac o CONJUNCT1) >>
           simp[literal_expr_full_ok]) >>
-      irule bodySimFullMainWidenedScratchTheory.body_expr_no_singleton_source_wide >>
+      irule bodySimFullMainWidenedFactsTheory.body_expr_no_singleton_source_wide >>
       fs[])
   >- (strip_tac >>
       qpat_x_assum `b = Call _ _ _ _` SUBST_ALL_TAC >>

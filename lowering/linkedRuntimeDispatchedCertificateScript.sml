@@ -12836,8 +12836,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
         (qpat_assum `EVERY (\(aid,p,base,tv,v). _ /\ _) kept` (fn kept =>
            CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
            mp_tac kept >> simp[NoAsms, EVERY_MEM, FORALL_PROD, CONJ_ASSOC])) >>
-      (fn goal as (_,conclusion) =>
-         (print ("OMITTED INPUT: " ^ term_to_string conclusion ^ "\n"); ALL_TAC goal)) >>
       NO_TAC) >>
   disch_then (mk_asm "omitted_execution") >>
   suspend "linked_grouped_default_omitted_replay"

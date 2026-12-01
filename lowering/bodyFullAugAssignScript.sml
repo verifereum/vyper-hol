@@ -41,7 +41,7 @@ Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_gram
   vyperTypeEnv[qualified,ignore_grammar] exprLoweringProps[qualified,ignore_grammar]
   valueEncodingProps[qualified,ignore_grammar] loweringStateRelDefs[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
-  bodyAugOrdinaryPre augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignFullLinkedSource augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry augAssignLinkedRhsPre bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods augAssignLinkedSource augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
+  bodyAugOrdinaryPre augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignFullLinkedSource augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry augAssignLinkedRhsPre bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods bodyActiveStmtCallsMods bodyInvMetadataProps bodyExprPreFacts allocLimitsProps popTargetPre bodySimAugPlaceLoad bodyCallSupport vyperTypeCallStackSoundness vyperTypeCallGraph supportedStmtTraverse supportedExprTraverse targetPlaceLive supportedExprs targetPlaceSimCasesBase augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
 
 val _ = Parse.hide "body";
 
@@ -1876,7 +1876,7 @@ Resume body_augassign_other_full[bare_immutable]:
   drule_all_then strip_assume_tac augassign_linked_immutable_value >>
   drule_all_then assume_tac augassign_linked_rhs_pre >>
   drule_then assume_tac contract_inv_cenv_modules >>
-  drule_all_then strip_assume_tac augassign_linked_word_types >>
+  drule_all_then strip_assume_tac aug_place_typing_word_mods >>
   `call_evaluation_safe cx []` by
     (irule vyperTypeCallStackSoundnessTheory.call_evaluation_safe_mono >>
      goal_assum (drule_at (Pat `call_evaluation_safe _ _`)) >> simp[]) >>
@@ -1909,7 +1909,7 @@ Resume body_augassign_other_full[bare_immutable]:
   `dead_lo_ok H0 (DF H0) lo cenv cx` by simp[] >>
   `mem_path_offset tv [] = SOME (0,tv)` by simp[mem_path_offset_def] >>
   `evaluate_subscripts tv v [] = INL v` by simp[evaluate_subscripts_def] >>
-  drule_all augassign_linked_immutable_path_load >> simp[] >> strip_tac >>
+  drule_all augassign_immutable_path_load_resources_mods >> simp[] >> strip_tac >>
   asm "immPrefix" (qspec_then `es.gas_obs` mp_tac) >> simp[] >> strip_tac >>
   `compile_imm_load_word T cenv.ce_imm_alloca (Lit (n2w off)) sa = (old,cb)` by
     fs[compile_ptr_load_def] >>
@@ -2260,7 +2260,7 @@ Resume body_augassign_other_full[bare_store_join]:
   >- (qx_gen_tac `H` >> disch_tac >>
       asm "opSuccess" (qspec_then `H` (drule_then strip_assume_tac)) >>
       `immutable_frame_mods func cenv cx ee w` by
-        (irule (INST_TYPE [alpha |-> ``:256``] augassign_store_immutable_frame) >>
+        (irule (INST_TYPE [alpha |-> ``:256``] bodySimFullMainWidenedFactsTheory.stmt_state_rel_frame_wide) >>
          qexistsl_tac [`H`,`ctx`] >> first_assum ACCEPT_TAC) >>
       simp[]) >>
   rpt gen_tac >> strip_tac >> simp[Abbr `stmtQ`,augassign_store_linked_ghost] >>

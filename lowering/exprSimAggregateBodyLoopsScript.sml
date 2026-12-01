@@ -962,7 +962,7 @@ Resume aggregate_body_make_array_full_exit_sim[dynamic]:
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then strip_assume_tac) >>
      drule (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``]
-       aggregate_body_header_store_boundary) >>
+       array_header_store_boundary) >>
      disch_then (drule_at (Pat `FLOOKUP _ _ = SOME (b,asz)`)) >>
      simp[] >> (impl_tac >-
        (disch_tac >> rpt gen_tac >>
@@ -976,7 +976,7 @@ Resume aggregate_body_make_array_full_exit_sim[dynamic]:
        (drule_then strip_assume_tac) >>
      simp[Abbr `s1`, stmt_state_rel_inst_idx] >>
      drule (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``]
-       aggregate_body_header_store_boundary) >>
+       array_header_store_boundary) >>
      disch_then (drule_at (Pat `FLOOKUP _ _ = SOME (b,asz)`)) >>
      simp[] >> (impl_tac >-
        (disch_tac >> rpt gen_tac >>

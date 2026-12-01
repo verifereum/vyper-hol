@@ -100,7 +100,7 @@ Resume method_id_selector_ghosts[pointer]:
   >- (AP_TERM_TAC >> simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
   simp[taint_component_equality]
 QED
-Finalise method_id_selector_ghosts
+Finalise method_id_selector_ghosts[local]
 
 Theorem method_id_selector_full_run:
   builtin_result cx acc ann MethodId [ty] [v] = INL r /\

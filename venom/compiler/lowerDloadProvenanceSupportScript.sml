@@ -189,7 +189,7 @@ Resume ld_annotated_prov_support_all[ret]:
   first_x_assum (drule_then strip_assume_tac) >>
   gvs[] >> fs[FDOM_DRESTRICT, SUBSET_DEF]
 QED
-Finalise ld_annotated_prov_support_all
+Finalise ld_annotated_prov_support_all[local]
 
 Theorem ld_annotated_prov_support:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\

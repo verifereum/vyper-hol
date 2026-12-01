@@ -799,7 +799,7 @@ Resume step_swap_lift[ok_ok]:
   simp[step_inst_non_invoke]
 QED
 
-Finalise step_swap_lift
+Finalise step_swap_lift[local]
 
 (* bi_independent OK step preserves non-Error property *)
 Triviality bi_ind_ok_preserves_no_error:
@@ -893,7 +893,7 @@ Resume bi_ind_ok_no_error_iff[reverse]:
       every_case_tac >> gvs[] >> IF_CASES_TAC >> gvs[])
 QED
 
-Finalise bi_ind_ok_no_error_iff;
+Finalise bi_ind_ok_no_error_iff[local];
 
 (* PERM preserves pairwise_bi_independent and EVERY (bi_independent x) *)
 Triviality perm_preserves_pairwise_bi_ind:
@@ -2275,7 +2275,7 @@ Resume add_deps_from_barrier_foldl_spec[step]:
     metis_tac[])
 QED
 
-Finalise add_deps_from_barrier_foldl_spec
+Finalise add_deps_from_barrier_foldl_spec[local]
 
 (* ===== add_deps_on_barrier spec ===== *)
 
@@ -2421,7 +2421,7 @@ Resume map_choose_original_perm[bwd]:
   fs[MEM_MAP] >> metis_tac[choose_original_correct]
 QED
 
-Finalise map_choose_original_perm
+Finalise map_choose_original_perm[local]
 
 (* MAP choose_original gives pointwise step_inst equivalence *)
 Theorem map_choose_original_step_equiv:
@@ -3211,7 +3211,7 @@ Resume schedule_topo_sorted_full_dep[defs_defs_case]:
     ALL_DISTINCT_EL_IMP >> simp[EL_MAP]
 QED
 
-Finalise schedule_topo_sorted_full_dep;
+Finalise schedule_topo_sorted_full_dep[local];
 
 (* uncomparable under TC(full_dep eda) → ef_commutes *)
 (* Barriers are TC-connected to all other block_body elements.
@@ -4112,7 +4112,7 @@ Resume topo_first_P_element[main]:
   rpt strip_tac >> gvs[EL_TAKE] >> metis_tac[]
 QED
 
-Finalise topo_first_P_element;
+Finalise topo_first_P_element[local];
 
 (* When run_insts on a non-terminator prefix aborts, exec_block at that
    position also aborts with the same abort type and revert_equiv state.
@@ -4384,7 +4384,7 @@ Resume barrier_prefix_perm[dir2]:
   simp[MEM_EL] >> qexists `j'` >> simp[LENGTH_TAKE_EQ, EL_TAKE]
 QED
 
-Finalise barrier_prefix_perm
+Finalise barrier_prefix_perm[local]
 
 (* Bridge: non-barrier + non-term + non-ext + non-INVOKE => step_inst can't abort *)
 Triviality step_inst_nofail_no_abort:
@@ -5426,7 +5426,7 @@ Resume filter_el_mono_rev[el_j]:
     mp_tac FILTER_EL_IMP >> simp[LET_THM]
 QED
 
-Finalise filter_el_mono_rev
+Finalise filter_el_mono_rev[local]
 
 (* FRONT of a well-formed block is topo_sorted under full_dep *)
 Triviality front_topo_sorted:
@@ -5514,7 +5514,7 @@ Resume front_topo_sorted[output_alias]:
   simp[Abbr `bi`]
 QED
 
-Finalise front_topo_sorted
+Finalise front_topo_sorted[local]
 
 Triviality terminator_not_pseudo_not_flippable:
   !op. is_terminator op ==> ~is_pseudo op /\ ~is_flippable op

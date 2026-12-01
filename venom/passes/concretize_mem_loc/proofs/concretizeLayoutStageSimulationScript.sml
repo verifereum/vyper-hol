@@ -439,7 +439,7 @@ Resume layout_selected_empty_induction[run_exit]:
        (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions)` >> simp[]) >>
   first_x_assum irule >> metis_tac[]
 QED
-Finalise layout_selected_empty_induction
+Finalise layout_selected_empty_induction[local]
 
 Theorem layout_stage_selected_run_fuel_revert_empty:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

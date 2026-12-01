@@ -776,7 +776,7 @@ Resume array_code_loop_counted[callback]:
       simp[]) >>
   qpat_assum `!ei k gs r es2. _` drule_all >> simp[]
 QED
-Finalise array_code_loop_counted
+Finalise array_code_loop_counted[local]
 
 Theorem array_public_entry_ready[local]:
   FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var arr_ptr) arr_sz) /\

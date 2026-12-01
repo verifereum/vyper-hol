@@ -7,20 +7,6 @@ Ancestors
   abiEncodeMaterialize vyperTypeArgFits loweringPosts exprSimHypsDefs
   vyperTypeSystem vyperTypeExprSoundness
 
-Theorem selected_return_annotation_read[local]:
-  expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
-  call_evaluation_safe cx (int_calls_expr e) /\
-  bind (eval_expr cx e) (read_result cx) es = (INL v,ee) ==>
-  value_runtime_typed env (expr_type e) v
-Proof
-  strip_tac >>
-  drule_at (Pat `bind _ _ _ = _`) (REWRITE_RULE [ETA_AX] eval_expr_read_type_sound) >>
-  disch_then (qspec_then `env` mp_tac) >>
-  qpat_x_assum `expr_sim_inv_mods _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-  simp[]
-QED
-
 Theorem selected_return_post_read[local]:
   value_runtime_typed env (expr_type e) v /\
   value_runtime_typed env (lowered_value_type cenv e) v ==>
@@ -73,7 +59,7 @@ Proof
     simp_tac (srw_ss()) [expr_sim_inv_mods_def] >>
   `expr_sim_inv_mods mods cenv cx env (es with gas_obs := prefix)` by simp[] >>
   drule_all_then assume_tac copy_read_lowered_type_mods >>
-  drule_all_then assume_tac selected_return_annotation_read >>
+  drule_all_then assume_tac copy_read_annotation_type_mods >>
   drule_all_then assume_tac selected_return_post_read >>
   qpat_x_assum `value_runtime_typed env (lowered_value_type _ _) _`
     (qx_choose_then `stv` strip_assume_tac o REWRITE_RULE [value_runtime_typed_def]) >>

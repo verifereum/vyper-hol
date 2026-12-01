@@ -3247,7 +3247,7 @@ Resume body_plan_revert_step_resource_reloc[run]:
   qexistsl_tac [`n`, `as'`] >> simp[cost_le_def]
 QED
 
-Finalise body_plan_revert_step_resource_reloc
+Finalise body_plan_revert_step_resource_reloc[local]
 
 
 Theorem body_revert_step_resource_reloc:

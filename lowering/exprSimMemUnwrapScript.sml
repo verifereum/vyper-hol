@@ -1486,7 +1486,7 @@ Resume unwrap_code_copy_capacity_path_mem[finish]:
   impl_tac >- gvs[] >> simp[]
 QED
 
-Finalise unwrap_code_copy_capacity_path_mem
+Finalise unwrap_code_copy_capacity_path_mem[local]
 
 (* The copies into a fresh buffer: storage/transient and both kinds of
    code. *)

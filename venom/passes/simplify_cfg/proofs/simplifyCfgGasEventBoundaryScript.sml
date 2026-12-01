@@ -101,7 +101,7 @@ Resume scfg_chain_gas_events_block_distance[ok]:
   qexists_tac `extra` >> once_rewrite_tac[gas_events_block_def] >>
   simp[APPEND_ASSOC]
 QED
-Finalise scfg_chain_gas_events_block_distance
+Finalise scfg_chain_gas_events_block_distance[local]
 
 Theorem scfg_chain_gas_events_block:
   scfg_chain_hyp fn a b /\ fn_entry_state fn s0 /\ ~s.vs_halted /\
@@ -265,7 +265,7 @@ Resume scfg_chain_gas_exec_nonleft_distance[ok]:
   ntac 2 (once_rewrite_tac[gas_events_block_def, exec_block_def] >> simp[]) >>
   gvs[]
 QED
-Finalise scfg_chain_gas_exec_nonleft_distance
+Finalise scfg_chain_gas_exec_nonleft_distance[local]
 
 Theorem scfg_chain_gas_exec_forward_distance[local]:
   !d fn a b C s0 s t bb bt k n owner ev r.
@@ -426,7 +426,7 @@ Resume scfg_chain_gas_exec_forward_distance[ok]:
      gvs[terminates_def, scfg_result_def]) >>
   gvs[]
 QED
-Finalise scfg_chain_gas_exec_forward_distance
+Finalise scfg_chain_gas_exec_forward_distance[local]
 
 Theorem scfg_chain_gas_exec_forward:
   !fn a b C s0 s t bb bt k n owner ev r.

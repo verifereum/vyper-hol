@@ -211,7 +211,7 @@ Resume scalar_convert_typed_run_raw[dispatch]:
       irule scalar_address_flag_source_run >> simp[] >> metis_tac[]) >>
   irule scalar_address_flag_source_run >> simp[] >> metis_tac[]
 QED
-Finalise scalar_convert_typed_run_raw
+Finalise scalar_convert_typed_run_raw[local]
 
 Theorem scalar_convert_typed_run:
   valid_conversion src dst /\ ~is_bytestring_type src /\

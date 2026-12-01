@@ -2,7 +2,7 @@
 Theory bodyFullBuiltinWordModResult
 Ancestors
   bodyFullBuiltinWordModPost exprSimFullBundleProps bodyFullHashKeccakFixed
-  gasOutcomeFull exprSimWordArgs wordArgsPtr storageTraceFrameProps builtinMath
+  gasOutcomeFull exprSimWordArgs wordArgsPtr vyperStorageTrace builtinMath
   loweringPosts valueEncoding integer_word exprSimDefs compileEnv bodyPtrDefs exprSimMemDefs
 Libs
   horizonTypeLib
@@ -53,7 +53,7 @@ Theorem modular_read_trace_prefix[local]:
   ?delta. mid.storage_trace = es.storage_trace ++ delta
 Proof
   disch_then (mp_then Any mp_tac vyperStorageTraceTheory.storage_trace_frame_prefix) >>
-  simp[storageTraceFramePropsTheory.storage_trace_frame_eval_read]
+  simp[stmtSimAugAssignTheory.augassign_rhs_trace_frame]
 QED
 
 Theorem modular_parent_result_at:

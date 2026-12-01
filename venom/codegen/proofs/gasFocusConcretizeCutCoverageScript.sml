@@ -2056,7 +2056,7 @@ Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
   drule_all ptr_cut_paired_range_bound >> simp[arithmeticTheory.ADD_COMM]
 QED
 
-Finalise ptr_cut_paired_static_mem_cut_headroom
+Finalise ptr_cut_paired_static_mem_cut_headroom[local]
 
 (* The final REVERT is exempt from the range check. The strict interior
    consists solely of ASSIGNs and hence has no memory ranges. *)

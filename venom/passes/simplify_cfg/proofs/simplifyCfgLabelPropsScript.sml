@@ -1804,7 +1804,7 @@ Resume collapse_invoke_subset_joint[succs]:
   metis_tac[collapse_dfs_succs_result_invoke_subset_compose]
 QED
 
-Finalise collapse_invoke_subset_joint
+Finalise collapse_invoke_subset_joint[local]
 
 
 Theorem collapse_dfs_invoke_subset[local]:
@@ -2057,7 +2057,7 @@ Resume collapse_metadata_joint[succs]:
   metis_tac[collapse_dfs_succs_result_metadata_compose]
 QED
 
-Finalise collapse_metadata_joint
+Finalise collapse_metadata_joint[local]
 
 
 Theorem collapse_dfs_metadata:
@@ -2696,7 +2696,7 @@ Resume collapse_no_raw_joint[succs]:
   metis_tac[collapse_dfs_succs_result_no_raw_compose]
 QED
 
-Finalise collapse_no_raw_joint
+Finalise collapse_no_raw_joint[local]
 
 Theorem collapse_dfs_no_raw_pres[local]:
   simplify_cfg_no_raw_pres

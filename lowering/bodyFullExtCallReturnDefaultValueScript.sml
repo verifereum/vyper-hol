@@ -59,7 +59,7 @@ Proof
 QED
 
 (* Keep the frame and the new destination at the actual ALLOCA endpoint. *)
-Theorem extcall_default_return_alloc_cut[local]:
+Theorem extcall_default_return_alloc_cut:
   extcall_returned st0 ctx func cenv cx rt es sa s0 sr addr src cap target
     has_default dop dt dopt bs ee t /\
   compile_alloc_buffer n sr = (buf,ar) /\ fn_has_code sr ar func /\

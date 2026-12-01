@@ -731,7 +731,7 @@ Resume typed_sarray_header_successor[header_finish]:
   `lookup_var x t = lookup_var x u` by metis_tac[] >>
   `lookup_var x u = lookup_var x s` by metis_tac[] >> simp[]
 QED
-Finalise typed_sarray_header_successor
+Finalise typed_sarray_header_successor[local]
 
 Theorem typed_sarray_header_iteration[local]:
   ~(type_memory_bytes ce dt = type_memory_bytes ce st /\
@@ -873,7 +873,7 @@ Resume typed_sarray_header_iteration[iteration_frame]:
   `lookup_var x t = lookup_var x u` by metis_tac[] >>
   `lookup_var x u = lookup_var x s` by metis_tac[] >> simp[]
 QED
-Finalise typed_sarray_header_iteration
+Finalise typed_sarray_header_iteration[local]
 
 Theorem typed_sarray_initial_cont[local]:
   ~(type_memory_bytes ce dt = type_memory_bytes ce st /\

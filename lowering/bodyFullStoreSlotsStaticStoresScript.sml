@@ -136,7 +136,7 @@ Resume slots_relation_family[dispatch]:
        simp[] >> asm_rewrite_tac[] >> rpt conj_tac >> rpt gen_tac)
 QED
 
-Finalise slots_relation_family
+Finalise slots_relation_family[local]
 
 Theorem slots_sites_compose[local]:
   cs_extends a b /\ cs_extends b c /\

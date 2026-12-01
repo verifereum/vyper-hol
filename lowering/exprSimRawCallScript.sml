@@ -210,7 +210,7 @@ Resume raw_call_tuple_build_no_restore_run[separation]:
   rpt strip_tac >> first_x_assum drule >> decide_tac
 QED
 
-Finalise raw_call_tuple_build_no_restore_run
+Finalise raw_call_tuple_build_no_restore_run[local]
 
 Theorem raw_call_nonrevert_finish_code:
   compile_raw_call_finish to_op dp dl gas val call_ty n F ov op sa = (result,sb) ==>

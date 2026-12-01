@@ -13,7 +13,7 @@ QED
 
 (* A successful derivation in the cleared environment cannot read a local
    entry. Restore the maps simultaneously for typing and place lookup. *)
-Theorem default_slice_restore_typing[local]:
+Theorem default_slice_restore_typing:
   (!env e. well_typed_expr env e ==>
     !ed. env = defaults_env ed ==> well_typed_expr ed e) /\
   (!env e vt. type_place_expr env e = SOME vt ==>

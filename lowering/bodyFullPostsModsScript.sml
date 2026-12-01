@@ -380,7 +380,7 @@ QED
 
 (* At a body entry the active module is present in the linked module table,
    so the widened single-file immutable predicate is the list predicate. *)
-Theorem immutable_holds_mods_body_entry[local]:
+Theorem immutable_holds_mods_body_entry:
   cenv_module_pins_mods mods cenv /\
   module_body_inv mods src tops cenv cx ==>
   (immutable_holds_mods cenv cx t tv w es s <=>
@@ -393,7 +393,7 @@ Proof
   simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
-Theorem vv_place_ptr_mods_body_entry[local]:
+Theorem vv_place_ptr_mods_body_entry:
   cenv_module_pins_mods mods cenv /\
   module_body_inv mods src tops cenv cx ==>
   (vv_place_ptr_mods cenv cx es s tv vv <=>
@@ -408,7 +408,7 @@ Proof
        optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
-Theorem vv_holds_mods_body_entry[local]:
+Theorem vv_holds_mods_body_entry:
   cenv_module_pins_mods mods cenv /\
   module_body_inv mods src tops cenv cx ==>
   (vv_holds_mods cenv cx t tv vv es s <=>
@@ -422,7 +422,7 @@ Proof
   metis_tac[immutable_holds_mods_body_entry]
 QED
 
-Theorem stmt_state_rel_immutable_frame_mods[local]:
+Theorem stmt_state_rel_immutable_frame_mods:
   stmt_state_rel H ctx func cenv cx es s ==>
   immutable_frame_mods func cenv cx es s
 Proof
@@ -433,17 +433,6 @@ Proof
        immutable_alloca_sep_mods_def]
 QED
 
-Theorem expr_post_mods_body_entry[local]:
-  cenv_module_pins_mods mods cenv /\
-  module_body_inv mods src tops cenv cx /\
-  stmt_state_rel H ctx func cenv cx es' s ==>
-  (expr_post_mods H ctx func cenv cx e es sa sb s0 es' v op s <=>
-   expr_post H ctx func cenv cx e es sa sb s0 es' v op s)
-Proof
-  strip_tac >>
-  drule_all stmt_state_rel_immutable_frame_mods >>
-  simp[expr_post_mods_def]
-QED
 
 Theorem vv_post_mods_body_entry:
   cenv_module_pins_mods mods cenv /\
@@ -495,11 +484,8 @@ Theorem stmt_state_rel_immutable_frame[local]:
   immutable_frame_mods func cenv cx es s
 Proof
   strip_tac >>
-  `cenv with ce_module := NONE = cenv` by metis_tac[ce_module_update_same] >>
-  qpat_x_assum `stmt_state_rel _ _ _ _ _ _ _` mp_tac >>
-  simp[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def,
-       immutable_frame_mods_def, immutable_alloca_sep_mods_def,
-       immutables_rel_mods_def, ALOOKUP_def, FORALL_OPTION]
+  drule stmt_state_rel_immutable_frame_mods >>
+  simp[]
 QED
 
 Theorem immutable_frame_conj_singleton[local]:
@@ -535,7 +521,7 @@ Proof
 QED
 
 (* The widened state and ghost relations carry the linked frame. *)
-Theorem linked_immutable_frame_conj[local]:
+Theorem linked_immutable_frame_conj:
   (stmt_state_rel H ctx func cenv cx es s /\
    immutable_frame_mods func cenv cx es s /\ P <=>
    stmt_state_rel H ctx func cenv cx es s /\ P)
@@ -556,7 +542,7 @@ Proof
   simp[ghost_inv_at_mods_def, ghost_inv_at_def]
 QED
 
-Theorem linked_expr_post[local]:
+Theorem linked_expr_post:
   expr_post_mods H ctx func cenv cx e es sa sb s0 es' v op s <=>
   expr_post H ctx func cenv cx e es sa sb s0 es' v op s
 Proof

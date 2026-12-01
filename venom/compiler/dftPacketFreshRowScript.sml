@@ -157,7 +157,7 @@ Resume fresh_replay_list[plain_ok]:
   simp[Once gas_events_defs, get_instruction_def, gas_events_step_plain]
 QED
 
-Finalise fresh_replay_list
+Finalise fresh_replay_list[local]
 
 (* The source-indexed initial tables satisfy U before any INVOKE is visited. *)
 Theorem dft_packet_fresh_row_replay:

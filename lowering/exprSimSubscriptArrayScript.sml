@@ -893,7 +893,7 @@ Resume copied_array_memory_suffix_family[dynamic_path]:
       conj_tac >- (qexists_tac `H` >> simp[]) >> qexists_tac `t` >> simp[]) >>
   rpt strip_tac >> metis_tac[freshWritesTheory.not_fresh_at_mono]
 QED
-Finalise copied_array_memory_suffix_family
+Finalise copied_array_memory_suffix_family[local]
 
 Theorem compile_subscript_array_copied_base_case:
   !nocalls ctx func cenv cx ann obj idx et bd.

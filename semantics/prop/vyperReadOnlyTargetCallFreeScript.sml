@@ -423,7 +423,7 @@ Resume target_call_free_evaluate[target_place]:
   strip_calls >> simp[Once evaluate_def] >>
   match_mp_tac machine_frame_bind >> simp[machine_frame_get_place] >> metis_tac[]
 QED
-Finalise target_call_free_evaluate
+Finalise target_call_free_evaluate[local]
 
 Theorem target_call_free_exprs_frame:
   EVERY (expr_mutability_ok mods View) es /\ int_calls_exprs es = [] ==>

@@ -42,7 +42,7 @@ Proof
      disch_then (mp_tac o MATCH_MP rawcall_call_evaluation_safe_args) >>
      metis_tac[exprs_cons_call_evaluation_safe_tail]) >>
   `expr_sim_inv_mods mods cenv cx env (esD with gas_obs := gsK)` by
-    simp[expr_sim_inv_mods_update_gas_obs] >>
+    simp[expr_sim_inv_mods_gas_obs] >>
   `runtime_consistent env cx (esD with gas_obs := gsK) /\ functions_well_typed cx` by
     ((qpat_assum `expr_sim_inv_mods _ _ _ _ (esD with gas_obs := _)` mp_tac >>
      simp[expr_sim_inv_mods_def, runtime_consistent_def] >> (gvs[expr_sim_inv_mods_def, runtime_consistent_def]))) >>

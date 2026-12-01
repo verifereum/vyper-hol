@@ -1089,7 +1089,7 @@ Resume forced_endpoint_bind_outcome[next]:
   qexists_tac `marks` >> first_assum ACCEPT_TAC
 QED
 
-Finalise forced_endpoint_bind_outcome
+Finalise forced_endpoint_bind_outcome[local]
 
 (* Kept apart from For's tail: the range-check revert branches have no
    counterpart there. *)
@@ -1465,7 +1465,7 @@ Resume for_range_checked_tail_outcome[bad_order]:
        stmt_exit_def, expr_exit_def, halt_exit_def]
 QED
 
-Finalise for_range_checked_tail_outcome
+Finalise for_range_checked_tail_outcome[local]
 
 (* Checked source endpoints may still lower to literal operands. The body
    judgment is needed only after successful bound checks and for a nonempty

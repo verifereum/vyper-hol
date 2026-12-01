@@ -15,7 +15,7 @@ Ancestors
   gasShadowState gasShadow exprLowering exprCallbackContracts exprSimHypsDefs vyperTypeSystem
   vyperAST list compileEnv vyperInterpreter vyperValue vyperState valueEncoding
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified] bodyInvSplit[qualified]
-  bodySimFullMainWidenedScratch[qualified] exprBodyPreProps[qualified]
+  bodySimFullMainWidenedFacts[qualified] exprBodyPreProps[qualified]
   vyperTypeEvalCaseProofs[qualified]
 Libs pairLib
 
@@ -67,7 +67,7 @@ Proof
      qexistsl_tac [`env`,`exps`,`mods`,`tops`] >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[th]) >>
   irule expr_vv_sim_stack_full >> simp[] >> rpt conj_tac
   >~ [`!sa. ?t op sb. compile_expr cenv ty (Call ann RawLog es dflt) sa =

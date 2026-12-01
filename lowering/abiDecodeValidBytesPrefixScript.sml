@@ -249,7 +249,7 @@ Resume abi_decode_bytes_addr_load[load]:
   qexistsl_tac [`u`, `Gf'`, `tnf'`] >> simp[]
 QED
 
-Finalise abi_decode_bytes_addr_load
+Finalise abi_decode_bytes_addr_load[local]
 
 
 (* The two scalar guards need only the physical frame and the indexed ghosts. *)

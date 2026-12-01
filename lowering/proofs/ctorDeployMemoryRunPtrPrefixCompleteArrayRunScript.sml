@@ -1457,7 +1457,7 @@ Resume prefix_complete_array_body_iteration_path_mode_fmp[compose]:
   metis_tac[gas_origin_ptr_path_trans]
 QED
 
-Finalise prefix_complete_array_body_iteration_path_mode_fmp
+Finalise prefix_complete_array_body_iteration_path_mode_fmp[local]
 
 Theorem prefix_complete_array_successor_path_mode[local]:
   (^CshiftModeWithFmp) checked ty tv ==>

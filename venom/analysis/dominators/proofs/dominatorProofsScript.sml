@@ -608,7 +608,7 @@ Resume dom_inv_preserved[C7]:
          [dfAnalyzeDefsTheory.df_boundary_def, FLOOKUP_UPDATE, th])
 QED
 
-Finalise dom_inv_preserved
+Finalise dom_inv_preserved[local]
 
 (* --- Measure bounded under invariant --- *)
 Theorem dom_measure_bounded[local]:
@@ -744,7 +744,7 @@ Resume dom_measure_increases[measure_main]:
   ]
 QED
 
-Finalise dom_measure_increases;
+Finalise dom_measure_increases[local];
 
 (* dom_joined is always ⊆ fn_labels, for ANY state *)
 Triviality dom_joined_subset_fn_labels:
@@ -1591,7 +1591,7 @@ Resume dom_gfp[process_bdy]:
       fs[pred_setTheory.SUBSET_DEF])
 QED
 
-Finalise dom_gfp
+Finalise dom_gfp[local]
 
 (* LET-stripped versions of key exported theorems *)
 val dom_labels_bounded' = strip_let dom_labels_bounded;

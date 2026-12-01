@@ -148,7 +148,7 @@ Resume abi_encode_vv_full_from_packaging[payload]:
      simp[vyperStateTheory.evaluation_state_component_equality]) >>
   `expr_body_pre_mods mods ce cx env (TypeBuiltin ann (AbiEncode ensure mid) target args)
        (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ mid'.gas_obs)` by
-    (simp_tac bool_ss [abi_encode_pre_gas_obs_mods] >> first_assum ACCEPT_TAC) >>
+    (simp_tac bool_ss [exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> first_assum ACCEPT_TAC) >>
   `expr_sim_inv_mods mods ce cx env mid'` by
     (irule abi_encode_eval_args_inv_mods >>
      qexistsl_tac [`ann`,`args`,`ensure`,

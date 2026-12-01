@@ -10,16 +10,16 @@ Triviality arg_metadata_src_fold:
     (!v m n raw f a d r b.
        MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
        nsid_to_string (src,f) = key ==> a = args /\ r = ret) ==>
-    let hit = ?v m n raw f a d r b.
-      MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
-      nsid_to_string (src,f) = key in
       build_func_info_src sft src tops info key =
-        (if hit then compute_func_info (\s. MAP (FST o SND) (sft s)) ret
+        (if (?v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then compute_func_info (\s. MAP (FST o SND) (sft s)) ret
                        (type_mem_bytes sft ret) (MAP SND args) else info key) /\
       build_func_param_types_src src tops params key =
-        (if hit then MAP SND args else params key) /\
+        (if (?v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then MAP SND args else params key) /\
       build_func_return_type_src src tops result key =
-        (if hit then ret else result key)
+        (if (?v m n raw f a d r b. MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then ret else result key)
 Proof
   Induct
   >- simp[build_func_info_src_def, build_func_param_types_src_def,
@@ -64,14 +64,17 @@ Triviality arg_metadata_mods_fold:
     (!src tops v m n raw f a d r b.
        MEM (src,tops) mods /\ MEM (FunctionDecl v m n raw f a d r b) tops /\
        v <> External /\ nsid_to_string (src,f) = key ==> a = args /\ r = ret) ==>
-    let hit = ?src tops v m n raw f a d r b.
-      MEM (src,tops) mods /\ MEM (FunctionDecl v m n raw f a d r b) tops /\
-      v <> External /\ nsid_to_string (src,f) = key in
       build_func_info_mods sft mods key =
-        (if hit then compute_func_info (\s. MAP (FST o SND) (sft s)) ret
+        (if (?src tops v m n raw f a d r b. MEM (src,tops) mods /\
+          MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+          nsid_to_string (src,f) = key) then compute_func_info (\s. MAP (FST o SND) (sft s)) ret
                        (type_mem_bytes sft ret) (MAP SND args) else (0,0,[])) /\
-      build_func_param_types_mods mods key = (if hit then MAP SND args else []) /\
-      build_func_return_type_mods mods key = (if hit then ret else NoneT)
+      build_func_param_types_mods mods key = (if (?src tops v m n raw f a d r b. MEM (src,tops) mods /\
+        MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+        nsid_to_string (src,f) = key) then MAP SND args else []) /\
+      build_func_return_type_mods mods key = (if (?src tops v m n raw f a d r b. MEM (src,tops) mods /\
+        MEM (FunctionDecl v m n raw f a d r b) tops /\ v <> External /\
+        nsid_to_string (src,f) = key) then ret else NoneT)
 Proof
   Induct
   >- simp[build_func_info_mods_def, build_func_param_types_mods_def,
@@ -148,12 +151,11 @@ Triviality selected_function_tables:
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr raw name args ds ret ss) tops /\
   vis <> External ==>
-  let key = nsid_to_string (src,name) in
-    build_func_info_mods sft mods key =
+    build_func_info_mods sft mods (nsid_to_string (src,name)) =
       compute_func_info (\s. MAP (FST o SND) (sft s)) ret
         (type_mem_bytes sft ret) (MAP SND args) /\
-    build_func_param_types_mods mods key = MAP SND args /\
-    build_func_return_type_mods mods key = ret
+    build_func_param_types_mods mods (nsid_to_string (src,name)) = MAP SND args /\
+    build_func_return_type_mods mods (nsid_to_string (src,name)) = ret
 Proof
   strip_tac >> simp[] >>
   `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
@@ -185,9 +187,8 @@ QED
 
 Triviality arg_metadata_info_layout:
   compute_func_info sft ret bytes_n tys =
-  let rc = returns_stack_count sft ret in
-    (rc, (if ret = NoneT \/ 0 < rc then 0 else bytes_n),
-     compute_pass_via_stack tys rc)
+    ((returns_stack_count sft ret), (if ret = NoneT \/ 0 < (returns_stack_count sft ret) then 0 else bytes_n),
+     compute_pass_via_stack tys (returns_stack_count sft ret))
 Proof
   Cases_on `ret` >> simp[compute_func_info_def, arithmeticTheory.GREATER_DEF]
 QED
@@ -207,24 +208,20 @@ Theorem selected_arg_metadata_mods:
   ALOOKUP mods src = SOME tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
   MEM (FunctionDecl vis mut nr raw name args ds ret ss) tops ==>
-  let key = nsid_to_string (src,name) in
-  let rc = returns_stack_count
-    (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret in
-  let rbs = if ret = NoneT \/ 0 < rc then 0 else type_memory_bytes cenv ret in
-  let pvs = compute_pass_via_stack (MAP SND args) rc in
-    cenv.ce_func_info key = (rc,rbs,pvs) /\
-    cenv.ce_func_param_types key = MAP SND args /\
-    cenv.ce_func_return_type key = ret /\
-    cenv.ce_func_ids key = build_func_ids_mods 0 mods key /\
+    cenv.ce_func_info (nsid_to_string (src,name)) = ((returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret),(if ret = NoneT \/ 0 < (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret) then 0 else type_memory_bytes cenv ret),(compute_pass_via_stack (MAP SND args) (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret))) /\
+    cenv.ce_func_param_types (nsid_to_string (src,name)) = MAP SND args /\
+    cenv.ce_func_return_type (nsid_to_string (src,name)) = ret /\
+    cenv.ce_func_ids (nsid_to_string (src,name)) = build_func_ids_mods 0 mods (nsid_to_string (src,name)) /\
     cenv.ce_is_ctor = cx.in_deploy /\
-    internal_fn_label (cenv.ce_func_ids key) key (cenv.ce_func_param_types key)
+    internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name))) (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
       cenv.ce_is_ctor =
-    internal_fn_label (build_func_ids_mods 0 mods key) key (MAP SND args) cx.in_deploy /\
-    LENGTH pvs = LENGTH args /\
-    LIST_REL (\ty stack. stack ==> is_word_type ty) (MAP SND args) pvs /\
-    rc <= 2 /\
+    internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,name))) (nsid_to_string (src,name)) (MAP SND args) cx.in_deploy /\
+    LENGTH (compute_pass_via_stack (MAP SND args) (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret)) = LENGTH args /\
+    LIST_REL (\ty stack. stack ==> is_word_type ty) (MAP SND args) (compute_pass_via_stack (MAP SND args) (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret)) /\
+    (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret) <= 2 /\
     (type_memory_bytes cenv ret < 2 ** 64 ==>
-     rbs < 2 ** 64 /\ (if 0 < rc then 32 * rc else rbs) < dimword (:256))
+     (if ret = NoneT \/ 0 < (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret) then 0 else type_memory_bytes cenv ret) < 2 ** 64 /\
+       (if 0 < (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret) then 32 * (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret) else (if ret = NoneT \/ 0 < (returns_stack_count (\s. MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields s)) ret) then 0 else type_memory_bytes cenv ret)) < dimword (:256))
 Proof
   strip_tac >>
   drule_then assume_tac check_contract_namespaces_ok >>

@@ -123,7 +123,7 @@ QED
 Resume normalize_sarray_indexed_cont[child_premises]:
   markerLib.RESUME_TAC >> metis_tac[]
 QED
-Finalise normalize_sarray_indexed_cont
+Finalise normalize_sarray_indexed_cont[local]
 
 (* Fixed arrays have the canonical SArrayV representation, including dense
    finite maps.  Child execution supplies safety and representation together. *)

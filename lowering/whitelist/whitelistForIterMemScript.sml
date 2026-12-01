@@ -1545,7 +1545,7 @@ Resume typed_attribute_frames_mutual[cons]:
   gvs[]
 QED
 
-Finalise typed_attribute_frames_mutual
+Finalise typed_attribute_frames_mutual[local]
 
 Theorem typed_stmts_place_frame:
   type_stmts env ret_ty stmts = SOME env' /\

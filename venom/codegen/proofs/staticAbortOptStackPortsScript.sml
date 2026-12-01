@@ -494,7 +494,7 @@ Resume fixed_positive_port[fixed_fall]:
   simp[]
 QED
 
-Finalise fixed_positive_port
+Finalise fixed_positive_port[local]
 
 
 Triviality comm_positive_port:
@@ -580,7 +580,7 @@ Resume comm_positive_port[comm_fall]:
   qexists `1` >> conj_tac >- first_assum ACCEPT_TAC >> decide_tac
 QED
 
-Finalise comm_positive_port
+Finalise comm_positive_port[local]
 
 (* One exit is shared by the phase packet and the selected source path. *)
 Theorem stack_whole_visit_port:

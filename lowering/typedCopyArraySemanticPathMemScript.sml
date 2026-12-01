@@ -115,7 +115,7 @@ QED
 Resume normalize_sarray_indexed_path_mem[child_premises]:
   markerLib.RESUME_TAC >> metis_tac[]
 QED
-Finalise normalize_sarray_indexed_path_mem
+Finalise normalize_sarray_indexed_path_mem[local]
 
 Theorem normalize_sarray_semantic_path_mem:
   ~(type_memory_bytes ce dt = type_memory_bytes ce st /\

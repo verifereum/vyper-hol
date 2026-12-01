@@ -199,19 +199,6 @@ QED
    - FRAME: the callee changed no byte below the caller's frontier
      outside the exempt regions excl, which miss the caller's live
      regions (step_inst_invoke_live_regions's premises). *)
-Theorem immutables_rel_env_transport[local]:
-  immutables_rel cenv' addr src ctor es ss /\
-  (!n off. FLOOKUP cenv.ce_module_vars (src,n) =
-             SOME (ImmutableLoc off) ==>
-           FLOOKUP cenv'.ce_module_vars (src,n) =
-             SOME (ImmutableLoc off)) ==>
-  immutables_rel cenv addr src ctor es ss
-Proof
-  simp_tac bool_ss [immutables_rel_def, LET_THM] >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> disch_then assume_tac >>
-  first_x_assum irule >> qexists_tac `name` >> simp[]
-QED
 
 Theorem invoke_intret_state_rel:
   !fuel ctx inst s name arg_ops callee args cs ret cs'
@@ -283,7 +270,7 @@ Proof
      immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es2 cs'` by
     (gen_tac >> disch_tac >>
      qpat_assum `!src. src = cenv.ce_module \/ _ ==> _` (drule_then strip_assume_tac) >>
-     irule immutables_rel_env_transport >> qexists_tac `cenv'` >>
+     irule immutables_rel_cenv_transfer >> qexists_tac `cenv'` >>
      conj_tac >- first_assum ACCEPT_TAC >>
      fs[state_rel_def, optionTheory.IS_SOME_EXISTS, immutables_rel_def] >>
      metis_tac[]) >>

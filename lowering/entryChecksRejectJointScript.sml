@@ -110,7 +110,7 @@ Resume compile_entry_size_reject_joint[iszero]:
   rpt gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`G3`, `s3`, `tn3`] >> simp[]
 QED
 
-Finalise compile_entry_size_reject_joint
+Finalise compile_entry_size_reject_joint[local]
 
 Theorem compile_entry_value_reject_joint[local]:
   compile_entry_checks 4 F st = ((),last) /\ fn_has_code st last fn /\

@@ -6,7 +6,7 @@ Ancestors
   compileVyper e2eProducers vfmRunCall callTrace
   vyperCalldata vyperInterpreter
   e2eGasSufficient e2eGasSufficientTop[qualified,ignore_grammar]
-  frameGas callTraceEntryProvenance callTraceRootMetadata
+  frameGas e2eWitnessTrace immSectionDead vfmConstants
 Libs
   finite_mapLib computeLib wordsLib intReduce cv_transLib
 
@@ -342,11 +342,11 @@ QED
          SIMP_TAC bool_ss [load, call_target, dep_target])
     end
 
-  val _ = MATCH_MP
-    (SPECL (deploy_args @ [get_horizon])
+  val deploy_gas = MATCH_MP
+    (SPECL (deploy_args @ [locked_horizon])
        e2eGasSufficientTopTheory.e2e_deploy_gas_sufficient)
     (LIST_CONJ (common_premises @ [optimized_getters_deploy_typing,
-                                   dep_entry, dep_horizon get_horizon]))
+                                   dep_entry, dep_horizon locked_horizon]))
 
   fun check_call (horizon, tx, es, run, entry_facts, bound, storage, within) =
     let
@@ -389,16 +389,16 @@ QED
          ASM_SIMP_TAC bool_ss
            [call_survives, call_entered, world_after_call_def,
             sumTheory.sum_case_def, optionTheory.option_case_def])
-      val _ = MATCH_MP
+    in
+      MATCH_MP
         (SPECL (args @ [horizon]) vyper_call_gas_sufficient_deployed)
         (LIST_CONJ premises)
-    in
-      ()
     end
-  val () = check_call (get_horizon, get_tx, get_es, get_run, get_facts, get_bound,
-                      get_storage, get_within)
-  val () = check_call (locked_horizon, locked_tx, locked_es, locked_run, locked_facts,
-                      locked_bound, locked_storage, locked_within)
+  val get_gas = check_call
+    (get_horizon, get_tx, get_es, get_run, get_facts, get_bound, get_storage, get_within)
+  val locked_gas = check_call
+    (locked_horizon, locked_tx, locked_es, locked_run, locked_facts,
+     locked_bound, locked_storage, locked_within)
 
   val witnesses = [
     ``o1_policy all_capabilities``, tops, deploy_bc, runtime_bc, am_dep,
@@ -471,13 +471,35 @@ Proof
 QED
 
 local
-  val runtime_parsed = cv_eval ``parse_code 0 FEMPTY ^runtime_bc``
-  val runtime_call_free = SIMP_RULE (srw_ss())
-    [listTheory.EVERY_MEM, rich_listTheory.MEM_COUNT_LIST] (EQT_ELIM
-      ((REWRITE_CONV [runtime_parsed, rich_listTheory.COUNT_LIST_GENLIST] THENC EVAL) ``
-        EVERY (\pc. ~MEM (FLOOKUP (parse_code 0 FEMPTY ^runtime_bc) pc)
+  fun code_has_no_calls code =
+    let val parsed = cv_eval ``parse_code 0 FEMPTY ^code`` in
+      EQT_ELIM ((REWRITE_CONV [parsed, rich_listTheory.COUNT_LIST_GENLIST] THENC EVAL) ``
+        EVERY (\pc. ~MEM (FLOOKUP (parse_code 0 FEMPTY ^code) pc)
           [SOME Call; SOME StaticCall; SOME DelegateCall; SOME Create; SOME Create2])
-          (COUNT_LIST (LENGTH ^runtime_bc))``))
+          (COUNT_LIST (LENGTH ^code))``)
+    end
+  val runtime_has_no_calls = code_has_no_calls runtime_bc
+  fun raised_trace es code well_formed no_calls =
+    let
+      val entry_code =
+        prove (``(FST (HD (^es).contexts)).msgParams.code = ^code``, simp[p23_frame_def])
+    in
+      CONJUNCT2 (MATCH_MP (SPEC_ALL call_trace_empty_without_call_opcodes)
+        (LIST_CONJ [well_formed, entry_code, no_calls]))
+    end
+  fun call_raised_trace es facts =
+    let
+      val well_formed = prove (``wf_state ^es``,
+        mp_tac (List.nth (facts, 1)) >> simp[call_state_rel_def, evm_state_ok_def])
+    in
+      raised_trace es runtime_bc well_formed runtime_has_no_calls
+    end
+  val get_raised_trace = call_raised_trace get_es get_facts
+  val locked_raised_trace = call_raised_trace locked_es locked_facts
+  val dep_wf = CONJUNCT1 (REWRITE_RULE [evm_state_ok_def] dep_evm_state)
+  val dep_raised_trace = raised_trace es_dep deploy_bc dep_wf (code_has_no_calls deploy_bc)
+  val deploy_code_fits = EQT_ELIM ((REWRITE_CONV [imm_len_def] THENC EVAL) ``
+    ~(max_code_size < LENGTH ^runtime_bc + imm_len ^tops)``)
 
   val dispatch_facts = map EVAL [
     ``calldata_dispatch ^tops (^get_tx).calldata``,
@@ -494,9 +516,33 @@ local
   val gas_source_facts =
     selected_source_facts (get_tx, ``"get"``) @
     selected_source_facts (locked_tx, ``"locked_get"``)
+
+  fun call_added_gas_guards (horizon, tx, es, within, trace, raised_trace) =
+    prove (``!g'.
+      call_within ^horizon ^tops ^am_call ^tx (add_frame_gas g' ^es) /\
+      (!f vals.
+        calldata_dispatch ^tops (^tx).calldata = SOME (f, vals) ==>
+        (!obs. ~gas_source_exempt ^tops
+          (^tx with <| function_name := f; args := vals |>)
+          (call_external (SOME (MAP SND (call_trace (add_frame_gas g' ^es))))
+            obs ^am_call (^tx with <| function_name := f; args := vals |>))) /\
+        LENGTH (call_trace (add_frame_gas g' ^es)) < 2 ** 64)``,
+      gen_tac >> conj_tac
+      >- (mp_tac within >> simp[call_within_def, trace, raised_trace]) >>
+      simp (dispatch_facts @ gas_source_facts @
+            [raised_trace, gas_source_exempt_def, source_exempt_def]))
+
+  fun call_no_out_of_gas es headline guards =
+    prove (``?g. !g'. g <= g' ==> ~frame_raises (add_frame_gas g' ^es) OutOfGas``,
+      mp_tac headline >>
+      disch_then (qx_choose_then `g` assume_tac) >>
+      qexists_tac `g` >> gen_tac >> strip_tac >>
+      first_x_assum (drule_then strip_assume_tac) >>
+      first_x_assum (fn conditional => ACCEPT_TAC
+        (MATCH_MP conditional (Q.SPEC `g'` guards))))
 in
 
-(* Both selected calls meet the gas-sufficiency guards at every added gas. *)
+(* Both selected calls meet the per-run storage and exemption checks. *)
 Theorem asm_opt_nonreentrant_call_gas_sufficiency_nonvacuity:
   ?policy tops deploy_bc runtime_bc am tx_get es_get tx_locked es_locked.
     asm_opt_finalizer IN accepted_finalizers /\
@@ -520,41 +566,57 @@ Theorem asm_opt_nonreentrant_call_gas_sufficiency_nonvacuity:
             obs am (tx with <| function_name := f; args := vals |>))) /\
       LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64
 Proof
-  `!es. wf_state es /\
-        (FST (HD es.contexts)).msgParams.code = ^runtime_bc /\
-        (FST (HD es.contexts)).msgParams.parsed = parse_code 0 FEMPTY ^runtime_bc ==>
-        call_trace es = []` by (
-    rpt strip_tac >>
-    Cases_on `call_trace es` >> simp[] >>
-    rename1 `call_trace es = entry :: _` >>
-    PairCases_on `entry` >>
-    rename1 `call_trace es = (rq,oc) :: _` >>
-    `MEM (rq,oc) (call_trace es)` by simp[] >>
-    drule_all call_trace_entry_origin >> strip_tac >>
-    rename1 `run_call_reaches es reached` >>
-    `(FST (HD reached.contexts)).msgParams = (FST (HD es.contexts)).msgParams`
-      by (irule run_call_reaches_root_msgParams >> asm_rewrite_tac[]) >>
-    qpat_x_assum `observable_call _` mp_tac >>
-    simp[observable_call_def, next_opcode_def] >>
-    IF_CASES_TAC >> simp[] >>
-    qspec_then `(FST (HD reached.contexts)).pc` mp_tac runtime_call_free >>
-    fs[arithmeticTheory.NOT_LE] >> metis_tac[]) >>
-  `wf_state ^get_es /\ wf_state ^locked_es` by (
-    mp_tac (List.nth (get_facts, 1)) >> mp_tac (List.nth (locked_facts, 1)) >>
-    simp[call_state_rel_def, evm_state_ok_def]) >>
-  `!g. call_trace (add_frame_gas g ^get_es) = [] /\
-       call_trace (add_frame_gas g ^locked_es) = []` by (
-    gen_tac >> conj_tac >> first_x_assum irule >>
-    (conj_tac
-     >- (irule add_frame_gas_wf_state >> asm_rewrite_tac[]) >>
-     simp[add_frame_gas_def, p23_frame_def])) >>
   MAP_EVERY exists_tac
     [``o1_policy all_capabilities``, tops, deploy_bc, runtime_bc, am_call,
      get_tx, get_es, locked_tx, locked_es] >>
   rewrite_tac (common_premises @ get_facts @ locked_facts @ dispatch_facts) >>
   simp[] >>
   rpt gen_tac >> strip_tac >>
-  gvs (dispatch_facts @ gas_source_facts @ [gas_source_exempt_def, source_exempt_def])
+  gvs (dispatch_facts @ gas_source_facts @
+       [get_raised_trace, locked_raised_trace, gas_source_exempt_def, source_exempt_def])
+QED
+
+Theorem asm_opt_get_call_added_gas_guards =
+  call_added_gas_guards (get_horizon, get_tx, get_es, get_within, get_trace, get_raised_trace)
+
+Theorem asm_opt_locked_get_call_added_gas_guards =
+  call_added_gas_guards
+    (locked_horizon, locked_tx, locked_es, locked_within, locked_trace, locked_raised_trace)
+
+Theorem asm_opt_getters_deploy_added_gas_guards:
+  !g'.
+    deploy_within ^locked_horizon ^tops ^am_dep ^tx_dep (add_frame_gas g' ^es_dep) /\
+    (!obs. ~deploy_gas_source_exempt ^tops
+      (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' ^es_dep))))
+        obs ^am_dep ^tx_dep [(NONE, ^tops)] [])) /\
+    LENGTH (call_trace (add_frame_gas g' ^es_dep)) < 2 ** 64
+Proof
+  gen_tac >> conj_tac
+  >- (mp_tac (dep_within locked_horizon) >>
+      simp[deploy_within_def, dep_trace, dep_raised_trace]) >>
+  simp[dep_raised_trace, load, deploy_gas_source_exempt_def,
+       ctorDeployDefsTheory.deploy_source_exempt_def]
+QED
+
+Theorem asm_opt_get_call_no_out_of_gas =
+  call_no_out_of_gas get_es get_gas asm_opt_get_call_added_gas_guards
+
+Theorem asm_opt_locked_get_call_no_out_of_gas =
+  call_no_out_of_gas locked_es locked_gas asm_opt_locked_get_call_added_gas_guards
+
+Theorem asm_opt_getters_deploy_no_out_of_gas:
+  ?g. !g'. g <= g' ==>
+    ?r es'. run_call (add_frame_gas g' ^es_dep) = SOME (r, es') /\
+      r <> INR (SOME OutOfGas)
+Proof
+  mp_tac deploy_gas >>
+  disch_then (qx_choose_then `g` assume_tac) >>
+  qexists_tac `g` >> gen_tac >> strip_tac >>
+  first_x_assum (drule_then
+    (qx_choosel_then [`r`, `es'`] strip_assume_tac)) >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >>
+  qspec_then `g'` strip_assume_tac asm_opt_getters_deploy_added_gas_guards >>
+  metis_tac[deploy_code_fits]
 QED
 
 end

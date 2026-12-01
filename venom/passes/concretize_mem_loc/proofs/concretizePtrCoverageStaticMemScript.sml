@@ -243,7 +243,7 @@ Resume ptr_paired_target_static_fields[dalloca]:
   fs[raw_mem_ok_def, unitTransformDefsTheory.dalloca_no_wrap_def]
 QED
 
-Finalise ptr_paired_target_static_fields
+Finalise ptr_paired_target_static_fields[local]
 
 Theorem ptr_paired_coverage_static_mem_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

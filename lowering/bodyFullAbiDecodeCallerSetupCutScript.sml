@@ -165,7 +165,7 @@ Resume setup_cut_replay[reject]:
   `a = Revert_abort` by metis_tac[exec_result_distinct, exec_result_11] >>
   gvs[] >> drule_all setup_cut_shadow_abort >> simp[]
 QED
-Finalise setup_cut_replay
+Finalise setup_cut_replay[local]
 
 Theorem setup_cut_nonphi[local]:
   abi_builtin_decode_setup data mn mx outsz st = (ops,ready) ==>

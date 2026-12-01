@@ -197,7 +197,7 @@ Resume ptr_focus_mcopy_successor[cursor]:
   fs[Abbr `post`, mcopy_def, write_memory_with_expansion_def, optionTheory.IS_SOME_EXISTS]
 QED
 
-Finalise ptr_focus_mcopy_successor
+Finalise ptr_focus_mcopy_successor[local]
 
 (* Access either stays in place (fixed or dynamic memory), or is moved by
    the live allocation's translation.  The address transport already gives

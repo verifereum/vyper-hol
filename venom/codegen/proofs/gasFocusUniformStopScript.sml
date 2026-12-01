@@ -1289,7 +1289,7 @@ Resume focus_terminal_residual_replay[abort]:
   metis_tac[]
 QED
 
-Finalise focus_terminal_residual_replay
+Finalise focus_terminal_residual_replay[local]
 
 Theorem focus_terminal_native_row[local]:
   dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
@@ -2423,7 +2423,7 @@ Resume focus_native_terminal_visit_mutual[blocks]:
   first_x_assum irule >> gvs[ADD_CLAUSES] >> metis_tac[]
 QED
 
-Finalise focus_native_terminal_visit_mutual
+Finalise focus_native_terminal_visit_mutual[local]
 
 Theorem focus_native_terminal_visit_result[local]:
   h < LENGTH (trace_blocks P D fuel C f s) /\
@@ -2681,7 +2681,7 @@ Resume focus_same_inventory_terminal_stop[successful_cut]:
   drule_all focus_rooted_silent_stop_events >> simp_tac bool_ss []
 QED
 
-Finalise focus_same_inventory_terminal_stop
+Finalise focus_same_inventory_terminal_stop[local]
 
 (* The completed EVM run bounds the assembly fuel independently of the packet. *)
 Theorem focus_stop_run_budget[local]:

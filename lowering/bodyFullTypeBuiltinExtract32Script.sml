@@ -12,7 +12,7 @@ Ancestors
   gasOutcomeFullCompose exprSimHyps exprSimSource exprSimExtract32Source
   vyperContext vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyFullPostsMods[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyFullPostsMods[qualified]
   exprSimExtract32ReadyFacts bodyFullBopRestWordSource[qualified]
   bodyFullWordNotSource[qualified] gasOutcomeFullBindMods[qualified]
   bodyTypeBuiltinAbiMods[qualified] bodyFullExprModsProjection[qualified]
@@ -590,7 +590,7 @@ Proof
      cenv cx ty (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) st` by
     (irule extract32_vv_full >> rpt (first_assum (irule_at Any))) >>
   reverse conj_tac
-  >- (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
+  >- (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   qabbrev_tac `e = TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]` >>
   `expr_type e = BaseT bt` by simp[Abbr `e`, vyperASTTheory.expr_type_def] >>

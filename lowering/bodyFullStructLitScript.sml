@@ -23,7 +23,7 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
   bodyFullAssignImmutableFrontier[qualified] bodyCopyReadPhysicalTypeMods[qualified]
-  bodySimFullMainWidenedScratch[ignore_grammar,qualified] structFieldsProps[ignore_grammar,qualified] bodyFullStructLitRead[ignore_grammar,qualified] gasOutcomeFullMapMods[qualified] bodyStructFieldsCompileMods bodyStructFieldsLayoutMods bodyStructFieldPreMods gasOutcomeInitialDomainMods gasOutcomeFullZeroPrefixMods bodyStructOutcomeMapMods gasOutcomeFullBindMods
+  bodySimFullMainWidenedFacts[ignore_grammar,qualified] structFieldsProps[ignore_grammar,qualified] bodyFullStructLitRead[ignore_grammar,qualified] gasOutcomeFullMapMods[qualified] bodyStructFieldsCompileMods bodyStructFieldsLayoutMods bodyStructFieldPreMods gasOutcomeInitialDomainMods gasOutcomeFullZeroPrefixMods bodyStructOutcomeMapMods gasOutcomeFullBindMods
 
 val _ = Parse.hide "body";
 
@@ -99,14 +99,6 @@ Proof
   first_x_assum drule >> simp[expr_vv_res_ok_def, expr_res_ok_def]
 QED
 
-Theorem structlit_eval_exprs_cons:
-  eval_exprs cx (e::args) =
-  bind (bind (eval_expr cx e) (read_result cx))
-    (\v. bind (eval_exprs cx args) (\vs. return (v::vs)))
-Proof
-  simp[Once evaluate_def, bind_assoc]
-QED
-
 Theorem structlit_tail_admissible:
   gas_admissible (eval_exprs cx (e::args))
     (\rr. case rr of INL vs => T | INR exc => expr_res_ok (INR exc)) es /\
@@ -120,7 +112,7 @@ Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `res` >- simp[] >>
   qpat_x_assum `!gs res ee. _` (qspec_then `marks ++ gs` mp_tac) >>
-  simp[structlit_eval_exprs_cons, bind_def] >> metis_tac[]
+  simp[exprSimWordArgsTheory.eval_exprs_cons_action, bind_def] >> metis_tac[]
 QED
 
 Theorem structlit_alloc_init_full:
@@ -383,56 +375,6 @@ Proof
   strip_tac >> simp[] >> decide_tac
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  gen_tac >> disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def]) >>
-  strip_tac >> irule gas_outcome_full_bind >>
-  rpt conj_tac
-  >~ [`storage_trace_frame (read_result _ _)`]
-  >- simp[storage_trace_frame_read_result]
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-      qexistsl_tac [`mid'`, `t'`, `v'`] >> fs[])
-  >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
-      simp[evaluate_storage_trace_frame, storage_trace_frame_return])
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[]) >>
-  irule gas_outcome_full_pure >> simp[] >>
-  qexistsl_tac [`G2`, `mid`, `INL v`, `u`, `tn2`] >>
-  conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
-  rpt gen_tac >> strip_tac >> simp[] >>
-  `mid with gas_obs := [] = mid` by
-    simp[vyperStateTheory.evaluation_state_component_equality] >>
-  simp[] >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
-    (mp_then Any (qspecl_then
-      [`bind (eval_exprs cx (MAP SND fs)) (\vs. return (v::vs))`,
-       `\res. case res of INL vs => INL (v::vs) | INR ex => INR ex`]
-      mp_tac) gas_outcome_full_source_map) >>
-  (impl_tac >-
-    (simp[bind_def, return_def] >> gen_tac >>
-     Cases_on `eval_exprs cx (MAP SND fs) es` >>
-     rename1 `eval_exprs cx (MAP SND fs) es = (rr,ee)` >>
-     Cases_on `rr` >> simp[])) >>
-  disch_then (mp_then Any irule gasOutcomeFullTheory.gas_outcome_full_post_mono) >>
-  BETA_TAC >> reverse conj_tac >- (rpt strip_tac >> gvs[] >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >> gvs[] >>
-  qexists_tac `[(ftv,v,addr+off,type_memory_size ftv)] ++ added` >>
-  conj_tac >- gvs[typeLayoutPropsTheory.type_memory_size_list_sum, APPEND_ASSOC] >>
-  `literal_prefix_ok
-     (cells ++ [(ftv,v,addr+off,type_memory_size ftv)] ++ added) tn' t'` by
-    fs[Abbr `inv'`] >>
-  `!m. mem_agree_outside tn'.t_mem t'.vs_memory m ==>
-      val_in_memory ftv v (addr+off) m` by
-    (rpt strip_tac >>
-     irule (cj 3 bodyPtrMakeArrayMemoryFrameTheory.literal_prefix_lookup) >>
-     qexistsl_tac [`cells ++ [(ftv,v,addr+off,type_memory_size ftv)] ++ added`,
-                    `type_memory_size ftv`, `t'`, `tn'`] >> simp[]) >>
-  rpt strip_tac >>
-  pure_once_rewrite_tac[valueEncodingDefsTheory.val_in_memory_def] >>
-  simp[GSYM arithmeticTheory.ADD_ASSOC]
-QED
-*)
 Theorem structlit_fields_cons_continuation[local]:
   !inv'. inv' = (\H ee cs G tn s cells off.
     stmt_state_rel H ctx func ce cx ee s /\
@@ -739,7 +681,7 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       ce cx (expr_type e) e es` by
     (drule_all_then (fn th => rewrite_tac[GSYM th])
-       bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+       bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      qpat_assum `body_expr_full_ok_mods mods exps cx e`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
      qpat_assum `!A B C D E F G H I J K L M N. _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
@@ -764,7 +706,7 @@ Proof
                           `vv`, `s0`, `G0`, `tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> gvs[Abbr `inv'`] >> metis_tac[])) >> strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
-  rewrite_tac[structlit_eval_exprs_cons, bind_assoc] >>
+  rewrite_tac[exprSimWordArgsTheory.eval_exprs_cons_action, bind_assoc] >>
   irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -1812,7 +1754,7 @@ Proof
     (irule structlit_vv_sim_full >>
      qexistsl [`env`, `exps`, `mods`, `tops`] >> simp[]) >>
   reverse conj_tac
-  >- (irule (iffRL bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide) >>
+  >- (irule (iffRL bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide) >>
       conj_tac
       >- (qexistsl [`mods`, `cenv.ce_module`, `tops`] >> fs[bodyInvSplitTheory.contract_inv_def]) >>
       first_assum ACCEPT_TAC) >>

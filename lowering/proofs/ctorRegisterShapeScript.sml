@@ -133,7 +133,7 @@ Resume compile_decode_constructor_arg_shape_mode[store]:
   ho_match_mp_tac extbodies_cenv_frame_mode >>
   ho_match_mp_tac extbodies_emit_void_plain_mode >> ctor_opcode_tac
 QED
-Finalise compile_decode_constructor_arg_shape_mode
+Finalise compile_decode_constructor_arg_shape_mode[local]
 
 Theorem compile_register_constructor_args_shape_mode:
   !args cenv offset data_size.

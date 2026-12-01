@@ -70,7 +70,7 @@ QED
 Resume rest_word_membership_tail_vv_frame[storage]:
   Cases_on `vv` >> fs[contextTheory.vv_operand_def]
 QED
-Finalise rest_word_membership_tail_vv_frame
+Finalise rest_word_membership_tail_vv_frame[local]
 
 Theorem rest_word_membership_tail_ptr_frame[local]:
   compile_var_array_membership cenv needleop vv aty is_in sm = (out,ct) /\

@@ -254,7 +254,7 @@ Resume collapse_no_phi_joint[multiple]:
   gvs[collapse_dfs_result_def, collapse_dfs_succs_result_def]
 QED
 
-Finalise collapse_no_phi_joint
+Finalise collapse_no_phi_joint[local]
 
 Theorem collapse_dfs_no_phi:
   EVERY no_phis fn.fn_blocks ==>
@@ -577,7 +577,7 @@ Resume collapse_no_alloca_joint[multiple]:
   gvs[collapse_dfs_result_def, collapse_dfs_succs_result_def]
 QED
 
-Finalise collapse_no_alloca_joint
+Finalise collapse_no_alloca_joint[local]
 
 Theorem collapse_dfs_no_alloca[local]:
   EVERY no_allocas fn.fn_blocks ==>

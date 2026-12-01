@@ -846,7 +846,7 @@ Resume m2v_run_blocks_correct[continue]:
      metis_tac[]) >>
   first_x_assum irule >> metis_tac[]
 QED
-Finalise m2v_run_blocks_correct
+Finalise m2v_run_blocks_correct[local]
 
 (* Entry reachability supplies the source allocation and access invariants.
    Block continuation keeps promoted-variable initialization; terminal

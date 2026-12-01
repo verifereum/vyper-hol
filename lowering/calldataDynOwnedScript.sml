@@ -4503,7 +4503,7 @@ Resume calldata_owned_after_initial_repeat[terminal]:
   first_assum ACCEPT_TAC
 QED
 
-Finalise calldata_owned_after_initial_repeat
+Finalise calldata_owned_after_initial_repeat[local]
 
 Theorem calldata_nonbulk_owned_repeat:
   abi_decode_array_loop_init dst src CALLDATALOAD (Lit 0w) (Lit 0w) maxn abi_sz st =
@@ -5789,7 +5789,7 @@ Resume calldata_owned_after_initial_repeat_observed[terminal]:
   first_assum ACCEPT_TAC
 QED
 
-Finalise calldata_owned_after_initial_repeat_observed
+Finalise calldata_owned_after_initial_repeat_observed[local]
 
 Theorem calldata_nonbulk_owned_repeat_observed:
   abi_decode_array_loop_init dst src CALLDATALOAD (Lit 0w) (Lit 0w) maxn abi_sz st =

@@ -235,7 +235,7 @@ Resume port_visit_exits_reached[step]:
     gvs[])
 QED
 
-Finalise port_visit_exits_reached
+Finalise port_visit_exits_reached[local]
 
 (* Raw annotations for the four rows of a visit. The fresh PUSH is
    recorded at the OLD origin b+2, even though its new PC is b+1. *)
@@ -389,7 +389,7 @@ Resume port_table_raw_predecessor[visit]:
   simp[Abbr `raw`] >> metis_tac[]
 QED
 
-Finalise port_table_raw_predecessor
+Finalise port_table_raw_predecessor[local]
 
 (* Every visit packet uses four internal rows and two interfaces to old
    occurrences. The table identifies those interfaces with retained copies. *)

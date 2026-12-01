@@ -283,7 +283,7 @@ Resume assign_slots_sparse_taint[written]:
   metis_tac[bodyFullStoreSlotsStaticTheory.store_slots_subregion_dead_iff]
 QED
 
-Finalise assign_slots_sparse_taint
+Finalise assign_slots_sparse_taint[local]
 
 Theorem assign_slots_state_dead_mask[local]:
   stmt_state_rel H ctx func cenv cx ee s /\

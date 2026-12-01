@@ -57,21 +57,6 @@ Proof
   qexistsl_tac [`G'`, `ee`, `r`, `res`, `tn'`] >> simp[] >> metis_tac[]
 QED
 
-val gas_outcome_full_mods_exit_revert =
-  save_thm ("gas_outcome_full_mods_exit_revert",
-    SIMP_RULE bool_ss [create_size_exit_ok_non_exhalt]
-      (Q.INST [`r` |-> `Abort Revert_abort u`] gas_outcome_full_mods_exit))
-
-val gas_outcome_full_mods_exit_halt =
-  save_thm ("gas_outcome_full_mods_exit_halt",
-    SIMP_RULE bool_ss [create_size_exit_ok_non_exhalt]
-      (Q.INST [`r` |-> `Halt u`] gas_outcome_full_mods_exit))
-
-val gas_outcome_full_mods_exit_intret =
-  save_thm ("gas_outcome_full_mods_exit_intret",
-    SIMP_RULE bool_ss [create_size_exit_ok_non_exhalt]
-      (Q.INST [`r` |-> `IntRet vs u`] gas_outcome_full_mods_exit))
-
 Theorem gas_outcome_full_mods_exit_static:
   ~s.vs_halted /\
   (!tail. source (es with gas_obs := tail) = (res, ee with gas_obs := tail)) /\

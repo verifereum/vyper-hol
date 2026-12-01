@@ -105,7 +105,7 @@ Resume abi_encode_caller_inv_at[locals]:
   qexistsl_tac [`w2n v`, `name`, `sz`] >> simp[] >> decide_tac
 QED
 
-Finalise abi_encode_caller_inv_at
+Finalise abi_encode_caller_inv_at[local]
 
 (* P consists of live caller bytes, including kept origin allocations and
    the immutable prefix. The destination buffer is fresh, hence outside P.

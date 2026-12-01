@@ -956,7 +956,7 @@ Resume dynarray_code_loop_counted[callback]:
       simp[]) >>
   qpat_assum `!ei k gs r es2. _` drule_all >> simp[]
 QED
-Finalise dynarray_code_loop_counted
+Finalise dynarray_code_loop_counted[local]
 
 Theorem compile_for_dynarray_frag_zero[local]:
   !ctx func cx cenv lctx RetQ ty id et c n name arr_ptr arr_sz stmts tv vs es P.

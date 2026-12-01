@@ -326,7 +326,7 @@ Resume literal_chunks_run[compose]:
   rpt (pop_assum kall_tac) >> decide_tac
 QED
 
-Finalise literal_chunks_run
+Finalise literal_chunks_run[local]
 
 Theorem literal_state_memory_frame:
   !func cenv cx es s t ctx.

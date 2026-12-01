@@ -567,7 +567,7 @@ Resume uint2str_checked_outcome[branch]:
   qexistsl_tac [`buf`, `n`, `op`] >> simp[])
 QED
 
-Finalise uint2str_checked_outcome
+Finalise uint2str_checked_outcome[local]
 
 Theorem uint2str_tail_outcome[local]:
   no_phi_fn fn /\

@@ -2517,7 +2517,7 @@ Resume compile_word_copy_loop_base_shape_mode[increment]:
     (ho_match_mp_tac stmt_shape_jmp_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
   stmt_drop (ho_match_mp_tac stmt_shape_new_block_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode])
 QED
-Finalise compile_word_copy_loop_base_shape_mode
+Finalise compile_word_copy_loop_base_shape_mode[local]
 
 Theorem compile_word_copy_loop_any_loc_shape_mode[local]:
   !internal src dst n load_loc store_loc is_ctor.
@@ -9779,7 +9779,7 @@ Resume compile_raw_call_finish_base_shape_mode[store]:
   simp[Abbr `StorePre`, Abbr `B`, Abbr `P`]
 QED
 
-Finalise compile_raw_call_finish_base_shape_mode
+Finalise compile_raw_call_finish_base_shape_mode[local]
 
 Theorem compile_raw_call_finish_shape_mode[local]:
   shape_mode_step static internal compiler_label

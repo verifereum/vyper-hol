@@ -55,7 +55,7 @@ Resume rename_site_within_own[step_and_skip]:
   simp_tac bool_ss [Abbr `p`, GSYM APPEND_ASSOC, APPEND]
 QED
 
-Finalise rename_site_within_own
+Finalise rename_site_within_own[local]
 
 Theorem merge_jumpdests_within_own:
   asm_within_own p (FST (merge_jumpdests p))

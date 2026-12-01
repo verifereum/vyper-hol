@@ -136,7 +136,7 @@ Resume same_block_halt_prefix_aux[ordinary]:
   qexists_tac `middle with vs_inst_idx := SUC s.vs_inst_idx` >> simp[]
 QED
 
-Finalise same_block_halt_prefix_aux
+Finalise same_block_halt_prefix_aux[local]
 
 Theorem same_block_observer_halt_cut_prefix:
   cs_extends sa sb /\ sa.cs_blocks = sb.cs_blocks /\ fn_has_code sa sb fn /\

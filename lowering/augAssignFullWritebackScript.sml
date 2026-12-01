@@ -3,7 +3,7 @@ Theory augAssignFullWriteback
 Ancestors
   augAssignFullMemoryWriteSource augAssignFullMemoryLocalResources
   augAssignFullMemoryStorePath augAssignFullMstoreSafety
-  augAssignFullMstoreGhostTransport augAssignFullImmutableWriteSource
+  augAssignFullImmutableWriteSource
   augAssignFullImmutableLocalResources augAssignFullImmutableDeadMask
   augAssignFullLinkedGhost
   gasOutcomeFullCompose bodySimFull
@@ -81,7 +81,7 @@ Resume augassign_memory_write_machine_resources[allocation]:
   rpt strip_tac >> irule mstore_mem_bytes_at_disjoint >> decide_tac
 QED
 
-Finalise augassign_memory_write_machine_resources
+Finalise augassign_memory_write_machine_resources[local]
 
 Theorem augassign_memory_writeback_full:
   body_inv tops ctx cenv cx /\

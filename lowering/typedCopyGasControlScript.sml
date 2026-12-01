@@ -296,7 +296,7 @@ Resume typed_copy_label_family[dynarray]:
   first_x_assum irule >> gvs[]
 QED
 
-Finalise typed_copy_label_family
+Finalise typed_copy_label_family[local]
 
 Theorem compile_store_memory_typed_gas_boundary:
   compile_store_memory_typed cenv dst dty src sty sa = (u,sb) ==>

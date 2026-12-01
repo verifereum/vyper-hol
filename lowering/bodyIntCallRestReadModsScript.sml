@@ -2,7 +2,7 @@ Theory bodyIntCallRestReadMods
 Ancestors
   bodyFullIntCallReturnTyping bodyIntCallSeams exprBodyPreProps loweringPosts
   bodyFullBopRestWordSource vyperStorageTrace vyperTyping vyperTypeArgFits
-  bodySimFullMainWidenedScratch
+  bodySimFullMainWidenedFacts
 
 Theorem intcall_rest_at_storage_trace_frame:
   storage_trace_frame (intcall_rest_at cx src name mut nr ss prev rtv)

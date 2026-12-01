@@ -406,7 +406,7 @@ Resume cse_prefix_exec_sim[exec_ok]:
    [`bb`, `u with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac) >>
  simp[] >> strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]
 QED
-Finalise cse_prefix_exec_sim
+Finalise cse_prefix_exec_sim[local]
 
 Theorem cse_prefix_run_suc_sim[local]:
  !ctx fn gn B fuel0 s0 n.
@@ -469,7 +469,7 @@ Resume cse_prefix_run_suc_sim[run_phi_ok]:
        >- simp[] >> irule cse_resume_phi >> simp[]) >>
  metis_tac[cse_resume_def]
 QED
-Finalise cse_prefix_run_suc_sim
+Finalise cse_prefix_run_suc_sim[local]
 
 (* No availability or canonical-map assumption is hidden in this consumer.
    Its instruction law is required only at actual source occurrences. *)
@@ -2573,7 +2573,7 @@ Resume cse_prefix_operand_producer_rewind_aux[copy]:
    `m'`, `cb'`, `u'`, `terminal_use`, `v'`, `definer`] >>
  gvs[APPEND_ASSOC]
 QED
-Finalise cse_prefix_operand_producer_rewind_aux
+Finalise cse_prefix_operand_producer_rewind_aux[local]
 
 Theorem cse_prefix_operand_producer_rewind:
  wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\
@@ -3453,7 +3453,7 @@ Resume cse_prefix_some_operand_current_binding_aux[copy]:
       dfgDefsTheory.dfg_get_def_def, venomInstTheory.is_pseudo_def] >>
  first_x_assum irule >> simp[]
 QED
-Finalise cse_prefix_some_operand_current_binding_aux
+Finalise cse_prefix_some_operand_current_binding_aux[local]
 
 Theorem cse_prefix_some_operand_current_binding:
  wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\

@@ -17,7 +17,7 @@ Ancestors
   exprSendPtr exprSimSend exprSimHypsDefs bodySim
   exprLowering vyperAST vyperInterpreter list
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified] exprBodyPreProps[qualified]
+  bodySimFullMainWidenedFacts[qualified] exprBodyPreProps[qualified]
   bodyFullSendSource bodyFullSendSuffix bodyFullWordArgs[qualified]
   gasOutcomeFullBindMods gasExemptCertMods
   exprSimPrecompiles exprSimWordArgs exprLoweringProps compileEnv fragExec
@@ -210,7 +210,7 @@ Proof
   conj_tac
   >- (irule send_expr_sim_full >> metis_tac[]) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[th]) >>
   irule send_expr_vv_sim_full >> metis_tac[]
 QED

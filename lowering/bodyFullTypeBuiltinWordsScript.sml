@@ -6,7 +6,7 @@ Ancestors
   ptrDiscipline compileEnv context valueEncoding vyperTyping vyperTypeSystem
   vyperContext vyperValueOperation vyperAST vyperInterpreter vyperState venomState
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyInvSplit[qualified]
   exprBodyPreProps[qualified] exprWordOperand[qualified]
   bodyFullBopRestWordSource[qualified] bodyFullWordNotSource[qualified]
 
@@ -95,7 +95,7 @@ Proof
     (irule bound_builtin_vv_full >> metis_tac[]) >>
   reverse conj_tac
   >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
       disch_then (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
   `is_word_type ann` by
     (drule exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >> strip_tac >>

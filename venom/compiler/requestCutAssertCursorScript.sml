@@ -87,7 +87,7 @@ Resume cfg_norm_cursors_terminal[body]:
   asm_rewrite_tac[]
 QED
 
-Finalise cfg_norm_cursors_terminal
+Finalise cfg_norm_cursors_terminal[local]
 
 Theorem cfg_norm_joint_terminal_operands:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)

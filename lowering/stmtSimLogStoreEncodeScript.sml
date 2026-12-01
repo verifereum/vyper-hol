@@ -252,7 +252,7 @@ Resume log_tuple_encoder_owned[dynamic]:
   goal_assum (drule_at Any) >> simp[abi_footprint_disjoint_def]
 QED
 
-Finalise log_tuple_encoder_owned
+Finalise log_tuple_encoder_owned[local]
 
 Theorem log_allocated_tuple_encode_continue_bounded:
   compile_alloc_buffer outcap st = (dst,prepared) /\ fn_has_code st prepared func /\

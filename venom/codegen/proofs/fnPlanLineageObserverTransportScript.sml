@@ -2486,7 +2486,7 @@ Resume native_ordinary_suffix_production[nondefining]:
   strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Finalise native_ordinary_suffix_production
+Finalise native_ordinary_suffix_production[local]
 
 Theorem native_ordinary_suffix_computed_available:
   !fn bb dfg p incoming j before w.
@@ -3211,7 +3211,7 @@ Resume initialized_entry_parameter_prefix_joint[available]:
       fnPlanLineageEntryProductionTheory.entry_boundary_resources_def]
 QED
 
-Finalise initialized_entry_parameter_prefix_joint
+Finalise initialized_entry_parameter_prefix_joint[local]
 
 Theorem initialized_entry_parameter_prefix_demand_support:
   !fn dfg ch growth spill_base lbl_ctr param v k qs.

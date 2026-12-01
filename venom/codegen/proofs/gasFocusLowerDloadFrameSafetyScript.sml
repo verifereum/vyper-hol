@@ -1170,7 +1170,7 @@ Resume ld_frame_external_effect[effect]:
   metis_tac[ld_set_prov_selected, optionTheory.NOT_NONE_SOME]
 QED
 
-Finalise ld_frame_external_effect
+Finalise ld_frame_external_effect[local]
 
 Theorem ld_frame_external_boundary[local]:
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
@@ -1600,7 +1600,7 @@ Resume ld_frame_copy_terminal_entry[tables]:
   qpat_x_assum `!k. _ ==> _` (qspec_then `k` mp_tac) >>
   Cases_on `k` >> simp[]
 QED
-Finalise ld_frame_copy_terminal_entry
+Finalise ld_frame_copy_terminal_entry[local]
 
 Theorem ld_frame_classified_read_boundary[local]:
   MEM inst.inst_opcode [MLOAD; ILOAD; LT; GT; EQ] /\
@@ -1814,7 +1814,7 @@ Resume ld_frame_copied_ptr_rows[memory]:
   fs[taint_ok_def] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-Finalise ld_frame_copied_ptr_rows
+Finalise ld_frame_copied_ptr_rows[local]
 
 Theorem ld_frame_alloca_successor_headroom[local]:
   o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
@@ -2172,7 +2172,7 @@ Resume ld_frame_dload_later_rows[defined]:
   goal_assum (drule_at (Pat `step_inst`)) >> simp[] >> metis_tac[]
 QED
 
-Finalise ld_frame_dload_later_rows
+Finalise ld_frame_dload_later_rows[local]
 
 
 Theorem ld_frame_dloadbytes_rows[local]:
@@ -2336,7 +2336,7 @@ Resume ld_frame_dloadbytes_rows[offset_defined]:
   simp[] >> metis_tac[]
 QED
 
-Finalise ld_frame_dloadbytes_rows
+Finalise ld_frame_dloadbytes_rows[local]
 
 val frame_projection_witness = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
@@ -2627,7 +2627,7 @@ Resume ld_frame_normal_ptr_rows[early_clean]:
   fs[dload_vars_match_def] >> metis_tac[]
 QED
 
-Finalise ld_frame_normal_ptr_rows
+Finalise ld_frame_normal_ptr_rows[local]
 
 (* These tactics share the packing proof across distinct instruction arms.
    Separate enclosing resumes keep each arm at its own retained state. *)
@@ -4903,7 +4903,7 @@ Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   Cases_on `inst.inst_opcode` >> simp[pre_fmp_opcode_def,is_terminator_def]
 QED
 
-Finalise ld_frame_actual_occurrence
+Finalise ld_frame_actual_occurrence[local]
 
 Theorem ld_frame_normal_frontier[local]:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
@@ -5052,7 +5052,7 @@ Resume ld_frame_bounded_observations[projection]:
   simp[] >> metis_tac[]
 QED
 
-Finalise ld_frame_bounded_observations
+Finalise ld_frame_bounded_observations[local]
 
 Theorem ld_focus_actual_frame_safety:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\

@@ -209,7 +209,7 @@ Resume append_memory_suffix_run[frame_and_compose]:
   qexists_tac `s9` >> gvs[same_blocks_def] >> metis_tac[]
 QED
 
-Finalise append_memory_suffix_run
+Finalise append_memory_suffix_run[local]
 
 Theorem append_memory_word_parts[local]:
   compile_dynarray_append cenv bop vop 32 32 dst_ty src_ty cap T

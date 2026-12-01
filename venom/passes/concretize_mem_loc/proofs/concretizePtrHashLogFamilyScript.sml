@@ -209,7 +209,7 @@ Resume ptr_hash_log_read_transport[ranges]:
     (qspec_then `addr` mp_tac) >> simp[]
 QED
 
-Finalise ptr_hash_log_read_transport
+Finalise ptr_hash_log_read_transport[local]
 
 Theorem ptr_paired_hash_log_payload_static[local]:
   ptr_paired_prefix R lp positions lo vs C C'
