@@ -56,7 +56,11 @@ Proof
           source_memory_write_ranges_def] >>
   `!op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
     metis_tac[ptr_chrono_forward_revert_operands_clean] >>
-  simp[access_ok_def, taint_ok_def, about_to_revert_def] >> metis_tac[]
+  drule_all ptr_chrono_forward_revert_range_clean >> strip_tac >>
+  simp[access_ok_def, taint_ok_def] >> conj_tac
+  >- metis_tac[] >>
+  qpat_x_assum `DISJOINT _ _` mp_tac >>
+  simp[IN_DISJOINT, range_bytes_def] >> metis_tac[]
 QED
 
 Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
