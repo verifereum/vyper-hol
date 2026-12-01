@@ -23,7 +23,7 @@ module and no exports:
   (below), the contract is still deployed for the next call, storage
   condition included.
 - **Gas sufficiency for deployment and for calls**
-  ([`e2e_deploy_gas_sufficient_mods`](#thm-e2eModsTopsDraft-e2e_deploy_gas_sufficient_mods),
+  ([`e2e_deploy_gas_sufficient_mods`](#thm-e2eModsDeployed-e2e_deploy_gas_sufficient_mods),
   [`vyper_call_gas_sufficient_deployed_mods`](#thm-e2eModsDeployed-vyper_call_gas_sufficient_deployed_mods)):
   starvation (below) by running out of gas is avoidable: with enough gas,
   the compiled code doesn't run out of gas, provided the larger-gas run
@@ -252,7 +252,7 @@ frame, it does not run out of gas.
   `gas_source_exempt_mods`), running out of gas with that much gas implies
   the runtime bytecode plus immutables exceeds the EVM's code-size limit.
 
-<!-- dossier: thm-e2eModsTopsDraft-e2e_deploy_gas_sufficient_mods -->
+<!-- dossier: thm-e2eModsDeployed-e2e_deploy_gas_sufficient_mods -->
 
 <!-- dossier: thm-e2eModsDeployed-vyper_call_gas_sufficient_deployed_mods -->
 
@@ -284,7 +284,7 @@ page's header, with [holbuild](https://github.com/HOL-Theorem-Prover/holbuild):
 ```sh
 holbuild check e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods \
   e2eModsDeployedTheory:vyper_call_correct_deployed_mods \
-  e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods \
+  e2eModsDeployedTheory:e2e_deploy_gas_sufficient_mods \
   e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods
 ```
 

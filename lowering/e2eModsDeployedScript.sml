@@ -315,6 +315,11 @@ Proof
   qexistsl_tac [`exps`, `mods`] >> simp[]
 QED
 
+(* TOP-LEVEL: sufficient gas for a linked deployment, proved in
+   e2eModsTopsDraft and exported here beside the other headlines. *)
+Theorem e2e_deploy_gas_sufficient_mods =
+  e2eModsTopsDraftTheory.e2e_deploy_gas_sufficient_mods;
+
 Triviality deploy_frame_starved_mods:
   deploy_entry_rel_mods mods exps deploy_bc am tx es /\
   run_call es = SOME (r, es') /\ creation_resource_starved es r es' ==>
