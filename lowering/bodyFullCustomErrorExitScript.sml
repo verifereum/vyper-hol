@@ -38,20 +38,23 @@ Proof
   qexists_tac `t` >>
   conj_tac >- simp[Abbr `t`, Abbr `bytes`, revert_state_def, set_returndata_def] >>
   gen_tac >>
+  `ptr_inst_ok D 0 0 ctx func G tn i s` by
+    (simp[Abbr `i`] >> irule ptr_inst_ok_revert >> simp[]) >>
   `ptr_inst_ok D lo 0 ctx func G tn i s` by
-    (irule ptr_inst_ok_lower_bound_transport >>
-     simp[] >> qexists_tac `0` >>
-     simp[Abbr `i`] >> irule ptr_inst_ok_revert >> simp[]) >>
+    (irule ptr_inst_ok_lower_bound_transport >> simp[] >>
+     qexists_tac `0` >> simp[]) >>
   `mem_safe_step 0 ctx i s` by
     simp[Abbr `i`, mk_inst_def, mem_safe_step_non_invoke,
          inst_mem_below_frontier_def, inst_dload_in_section_def,
          source_memory_read_ranges_def, source_memory_write_ranges_def,
          memory_range_of_operands_def] >>
-  irule exit_inst_origin_ptr >> simp[exit_result_def] >>
-  qexists_tac `i` >>
+  `i.inst_opcode = REVERT /\
+   gas_events_step 0 ctx func.fn_name i s = [] /\
+   gas_count_step 0 ctx i s = 0` by
+    simp[Abbr `i`, mk_inst_def, gas_events_step_def, gas_count_step_def] >>
   `get_instruction bb (LENGTH sa.cs_current_insts) = SOME i` by fs[] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[Abbr `i`, mk_inst_def, gas_events_step_def, gas_count_step_def]
+  irule exit_inst_origin_ptr >> simp[exit_result_def] >>
+  qexists_tac `i` >> simp[]
 QED
 
 (* Both operand orders occur in the custom-error tail. The addition has no
