@@ -20,12 +20,22 @@
  * prints sp=F modules=N.  Exits
  * non-zero unless every fixture passes.  With NATIVE_PARITY_DUMP=<dir> set, the
  * native bytes of each compiled fixture are written to <dir>/<name>.hex.
+ * With NATIVE_PARITY_SELECTOR=sparse, a single module compiles with
+ * compile_vyper_dispatch_for_testing Sparse instead (the selector the pinned
+ * Vyper emits at O2), and a linked unit fails, having no such entry.
  *)
 structure compilerNativeJson = struct
   structure AST = JsonASTDecodeFn (JsonImportCV)
   structure P = compilerNativeParity
 
   exception Reject of string
+
+  (* Whether NATIVE_PARITY_SELECTOR asks for the sparse selector. *)
+  fun sparse_selector () =
+    case OS.Process.getEnv "NATIVE_PARITY_SELECTOR" of
+      NONE => false
+    | SOME "sparse" => true
+    | SOME s => raise Fail ("NATIVE_PARITY_SELECTOR is " ^ s ^ ", expected sparse or unset")
 
   (* ---- CV values from the emitted frontend ---- *)
   fun cv_list (RunTestML.Num _) = []
@@ -110,7 +120,8 @@ structure compilerNativeJson = struct
                  [(_, tops)] =>
                    (fn () => if compilerNativeML.supported tops then " sp=T"
                              else " sp=F",
-                    fn () => compilerNativeML.compile tops)
+                    fn () => if sparse_selector () then compilerNativeML.compile_sparse tops
+                             else compilerNativeML.compile tops)
                | _ => raise Fail "annotation changed the module count")
      | _ => let
          (* translated = (sources, (exports, layout import map)) *)
@@ -121,7 +132,8 @@ structure compilerNativeJson = struct
                       (to_compiler (cv_of_list sources))
        (* supported_program is over one module, so a unit is outside it. *)
        in (fn () => " sp=F modules=" ^ Int.toString (length mods),
-           fn () => compilerNativeML.compile_mods mods (to_compiler exports))
+           fn () => if sparse_selector () then raise Fail "no sparse selector for a linked unit"
+                    else compilerNativeML.compile_mods mods (to_compiler exports))
        end
   end
 

@@ -10,7 +10,7 @@ Theory compilerNativeEmit
 Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins evalCompilerSubsetAbiEvents
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
-  integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer
+  integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset;
@@ -708,6 +708,7 @@ in list_mk_abs ([mods, e],
          ^(mk_comb (cv_typeLib.to_term_for exps_ty, e))``) end;
 val entries = [
   ("compile", ``compile_vyper (K SOME) (o1_policy all_capabilities)``),
+  ("compile_sparse", ``compile_vyper_dispatch_for_testing Sparse``),
   ("annotate_sources_slots", annotate_slots_tm),
   ("compile_mods", compile_mods_tm),
   ("annotate_sources_slots_mods", annotate_slots_mods_tm),

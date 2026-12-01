@@ -130,6 +130,60 @@ class CheckerTests(unittest.TestCase):
         frontend, _ = nep.compile_contract(nep.Contract("a", "t::a", main, {"lib.vy": lib}))
         self.assertIn("lib.vy", frontend)
 
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_sparse_selector_applies_to_its_compile_only(self) -> None:
+        def contract(n: int) -> str:
+            return "".join(f"@external\ndef f{i}() -> uint256:\n    return {i}\n" for i in range(n))
+        four, three = nep.Contract("a", "t::a", contract(4)), nep.Contract("b", "t::b", contract(3))
+        linear = nep.compile_contract(four)
+        self.assertNotEqual(nep.compile_contract(four, sparse=True), linear)
+        with self.assertRaises(nep.KeptLinearSelector):
+            nep.compile_contract(three, sparse=True)
+        self.assertEqual(nep.compile_contract(four), linear)
+
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_write_fixture_reports_a_kept_linear_selector(self) -> None:
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(nep, "compile_contract", side_effect=nep.KeptLinearSelector):
+            self.assertEqual(nep.write_fixture(nep.Contract("x", "t::x", "y: uint256"), Path(d),
+                                               sparse=True), nep.LINEAR)
+            self.assertFalse((Path(d) / "x.hex").exists())
+
+    def test_sparse_check_runs_the_sparse_runner_without_the_known_list_and_leaves_units_out(self) -> None:
+        contracts = [nep.Contract("a", "t::a", ""), nep.Contract("b", "t::b", ""),
+                     nep.Contract("c", "t::c", "", {"lib.vy": ""})]
+        done = unittest.mock.Mock(stdout="PASS b 0.1s sp=T\nFAIL c 0.1s sp=F modules=2: "
+                                         "exception: no sparse selector\n", stderr="", returncode=0)
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(nep, "compile_all",
+                             return_value=(contracts, [nep.LINEAR, None, None], Counter())), \
+                patch.object(nep, "KNOWN", Path(d) / "absent.txt"), \
+                patch.object(nep.subprocess, "run", return_value=done) as run:
+            verdicts, _ = nep.check(Path(d), Path(d), 1, None, False, sparse=True)
+        self.assertEqual(run.call_args.kwargs["env"]["NATIVE_PARITY_SELECTOR"], "sparse")
+        self.assertEqual([(v.contract.id, v.verdict) for v in verdicts], [("a", "linear"), ("b", "match"), ("c", "outside")])
+
+    def test_linear_check_drops_an_inherited_selector(self) -> None:
+        contracts = [nep.Contract("b", "t::b", "")]
+        done = unittest.mock.Mock(stdout="PASS b 0.1s sp=T\n", stderr="", returncode=0)
+        with tempfile.TemporaryDirectory() as d, \
+                patch.dict(nep.os.environ, {"NATIVE_PARITY_SELECTOR": "sparse"}), \
+                patch.object(nep, "compile_all", return_value=(contracts, [None], Counter())), \
+                patch.object(nep, "KNOWN", Path(d) / "absent.txt"), \
+                patch.object(nep.subprocess, "run", return_value=done) as run:
+            Path(d, "absent.txt").write_text("")
+            nep.check(Path(d), Path(d), 1, None, False)
+        self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
+
+    def test_sparse_check_with_only_linear_contracts_skips_the_runner(self) -> None:
+        contracts = [nep.Contract("a", "t::a", "")]
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(nep, "compile_all", return_value=(contracts, [nep.LINEAR], Counter())), \
+                patch.object(nep.subprocess, "run") as run:
+            verdicts, _ = nep.check(Path(d), Path(d), 1, None, False, sparse=True)
+        run.assert_not_called()
+        self.assertEqual([(v.contract.id, v.verdict) for v in verdicts], [("a", "linear")])
+
 
 class BytesTests(unittest.TestCase):
     def test_sameness(self) -> None:
