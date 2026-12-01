@@ -30,7 +30,16 @@ Proof
   Cases_on `dst = Var v` >> gvs[AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 28: bypassed to count breaks
+Theorem ld_public_copy_scalar_equal:
+  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
+  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
+  MEM inst (fn_insts f.lf_fn) /\
+  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
+  ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
+    inst.inst_operands = [dst;src;len] /\ MEM op [src;len]) \/
+   (inst.inst_opcode = EXTCODECOPY /\
+    inst.inst_operands = [addr;dst;src;len] /\ MEM op [addr;src;len])) ==>
+  eval_operand op f.lf_src = eval_operand op f.lf_tgt
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM op inst.inst_operands` by (fs[MEM] >> gvs[]) >>
@@ -49,20 +58,6 @@ Proof
      qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
      fs[MEM] >> gvs[]) >>
   gvs[op_taint_def]
-QED
-*)
-Theorem ld_public_copy_scalar_equal:
-  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
-  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
-  MEM inst (fn_insts f.lf_fn) /\
-  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
-  ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
-    inst.inst_operands = [dst;src;len] /\ MEM op [src;len]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    inst.inst_operands = [addr;dst;src;len] /\ MEM op [addr;src;len])) ==>
-  eval_operand op f.lf_src = eval_operand op f.lf_tgt
-Proof
-  cheat
 QED
 
 (* Operational inversion only; the common byte list is the actual write. *)
@@ -117,7 +112,28 @@ Proof
   simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
+Theorem ld_public_copy_operands:
+  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
+  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
+  MEM inst (fn_insts f.lf_fn) /\
+  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
+  ld_nonghost tn f.lf_src f.lf_tgt /\
+  MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY;EXTCODECOPY] /\
+  step_inst_base inst f.lf_tgt = OK ts ==>
+  ?dst src len addr x y off n xs.
+    ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
+      inst.inst_operands = [dst;src;len]) \/
+     (inst.inst_opcode = EXTCODECOPY /\
+      inst.inst_operands = [addr;dst;src;len])) /\
+    eval_operand dst f.lf_src = SOME x /\
+    eval_operand dst f.lf_tgt = SOME y /\
+    eval_operand src f.lf_src = SOME off /\
+    eval_operand len f.lf_src = SOME n /\ LENGTH xs = w2n n /\
+    (op_prov f.lf_H dst = NONE ==> x = y) /\
+    (!k. op_prov f.lf_H dst = SOME k ==> ld_wordrel A (SOME k) x y) /\
+    ts = write_memory_with_expansion (w2n y) xs f.lf_tgt /\
+    step_inst_base inst f.lf_src =
+      OK (write_memory_with_expansion (w2n x) xs f.lf_src)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_all ld_public_copy_dispatch >> strip_tac >>
@@ -146,32 +162,6 @@ Proof
     (irule ld_public_copy_steps >> simp[] >>
      qexists_tac `tn` >> simp[]) >>
   qexistsl_tac [`dst`,`src`,`len`,`addr`,`x`,`y`,`off`,`n`,`xs`] >> simp[]
-QED
-*)
-Theorem ld_public_copy_operands:
-  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
-  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
-  MEM inst (fn_insts f.lf_fn) /\
-  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
-  ld_nonghost tn f.lf_src f.lf_tgt /\
-  MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY;EXTCODECOPY] /\
-  step_inst_base inst f.lf_tgt = OK ts ==>
-  ?dst src len addr x y off n xs.
-    ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
-      inst.inst_operands = [dst;src;len]) \/
-     (inst.inst_opcode = EXTCODECOPY /\
-      inst.inst_operands = [addr;dst;src;len])) /\
-    eval_operand dst f.lf_src = SOME x /\
-    eval_operand dst f.lf_tgt = SOME y /\
-    eval_operand src f.lf_src = SOME off /\
-    eval_operand len f.lf_src = SOME n /\ LENGTH xs = w2n n /\
-    (op_prov f.lf_H dst = NONE ==> x = y) /\
-    (!k. op_prov f.lf_H dst = SOME k ==> ld_wordrel A (SOME k) x y) /\
-    ts = write_memory_with_expansion (w2n y) xs f.lf_tgt /\
-    step_inst_base inst f.lf_src =
-      OK (write_memory_with_expansion (w2n x) xs f.lf_src)
-Proof
-  cheat
 QED
 
 Theorem ld_public_copy_taint:
