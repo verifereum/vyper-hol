@@ -305,9 +305,12 @@ Proof
   >- (irule ld_annotated_scalar_prov >>
       goal_assum (drule_at (Pat `ld_annotated_reachable _ _ _ _ _ _ _ _ _ _ _`)) >>
       simp[] >> metis_tac[]) >>
-  irule ld_taint_operand_clean >>
-  goal_assum (drule_at (Pat `taint_ok _ _ _ _`)) >> simp[] >>
-  qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >> simp[]
+  drule ld_taint_operand_clean >>
+  disch_then (qspec_then `op` mp_tac) >>
+  impl_tac
+  >- (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+      simp[MEM] >> strip_tac >> simp[]) >>
+  simp[]
 QED
 
 Theorem ld_normal_residual_update_complete:
