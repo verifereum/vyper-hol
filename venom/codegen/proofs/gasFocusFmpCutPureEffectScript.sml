@@ -378,29 +378,6 @@ Proof
   simp[] >> strip_tac >> imp_res_tac fmp_mem_value_clean >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
-  Cases_on `MEM inst.inst_opcode ^affine \/ MEM inst.inst_opcode ^comparisons`
-  >- (`op_taint tn p = {} /\ op_taint tn q = {}` by
-        (conj_tac >> irule cut_plain_taint >> qexistsl [`fn`,`inst`,`s`] >> simp[MEM] >> fs[MEM]) >>
-      Cases_on `MEM inst.inst_opcode ^affine`
-      >- (drule_all cut_affine_prov >> strip_tac >> irule cut_affine_value >>
-          simp[] >> (gvs[])) >>
-      `MEM inst.inst_opcode ^comparisons` by fs[] >>
-      `(^bin_eval) x y = (^bin_eval) x' y'` by (irule cut_cmp_value >> metis_tac[]) >>
-      pop_assum SUBST1_TAC >> irule cut_clean_output >> simp[]) >>
-  `MEM inst.inst_opcode ^scalar_in` by gvs[MEM] >>
-  `op_prov G p = NONE /\ op_prov G q = NONE` by
-    (conj_tac >> irule cut_scalar_prov >> qexistsl [`P`,`inst`,`fn_pv P fn`] >> simp[]) >>
-  Cases_on `inst.inst_opcode = MUL`
-  >- (simp[] >> irule cut_mul_value >> metis_tac[]) >>
-  `MEM inst.inst_opcode ^shifts` by gvs[MEM] >>
-  `op_taint tn p = {}` by (irule cut_shift_amount >> metis_tac[]) >>
-  irule cut_shift_value >> simp[] >> metis_tac[]
-QED
-*)
 Theorem cut_binary_value[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -412,7 +389,37 @@ Theorem cut_binary_value[local]:
   fmp_value_rel sm (out_prov PG G inst s1) (out_taint tn inst s)
     ((^bin_eval) x y) ((^bin_eval) x' y')
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
+  `MEM p inst.inst_operands /\ MEM q inst.inst_operands` by simp[] >>
+  Cases_on `MEM inst.inst_opcode ^affine \/ MEM inst.inst_opcode ^comparisons`
+  >- (`MEM inst.inst_opcode (^clean_in ++ ^affine ++ ^comparisons)` by
+        fs[MEM_APPEND] >>
+      `op_taint tn p = {} /\ op_taint tn q = {}` by
+        metis_tac[cut_plain_taint] >>
+      Cases_on `MEM inst.inst_opcode ^affine`
+      >- (drule_all cut_affine_prov >> strip_tac >> irule cut_affine_value >>
+          simp[] >> (gvs[])) >>
+      `MEM inst.inst_opcode ^comparisons` by
+        metis_tac[] >>
+      `(^bin_eval) x y = (^bin_eval) x' y'` by (irule cut_cmp_value >> metis_tac[]) >>
+      pop_assum SUBST1_TAC >> irule cut_clean_output >>
+      pure_rewrite_tac[MEM_APPEND] >> metis_tac[]) >>
+  `MEM inst.inst_opcode (^shifts ++ [MUL])` by
+    (qpat_assum `MEM inst.inst_opcode ^binops` (mp_tac o REWRITE_RULE [MEM_APPEND]) >>
+     pure_rewrite_tac[MEM_APPEND] >> metis_tac[]) >>
+  `MEM inst.inst_opcode ^scalar_in` by
+    (qpat_assum `MEM inst.inst_opcode (^shifts ++ [MUL])` mp_tac >>
+     pure_rewrite_tac[MEM_APPEND] >> metis_tac[]) >>
+  `op_prov G p = NONE /\ op_prov G q = NONE` by
+    metis_tac[cut_scalar_prov] >>
+  Cases_on `inst.inst_opcode = MUL`
+  >- (simp[] >> metis_tac[cut_mul_value]) >>
+  `MEM inst.inst_opcode ^shifts` by
+    (qpat_assum `MEM inst.inst_opcode (^shifts ++ [MUL])` mp_tac >>
+     pure_rewrite_tac[MEM_APPEND, MEM] >> metis_tac[]) >>
+  `op_taint tn p = {}` by metis_tac[cut_shift_amount] >>
+  irule cut_shift_value >> simp[] >> metis_tac[]
 QED
 
 Theorem cut_exec_binary_ok[local]:
