@@ -84,41 +84,6 @@ Proof
   simp[] >> rpt strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_at (Pat `step_inst _ _ _ _ = OK _`) dload_call_success_inputs >>
-  (impl_tac >- metis_tac[]) >> strip_tac >>
-  `!op. MEM op i.inst_operands ==>
-     (eval_operand op s = NONE <=> eval_operand op t = NONE)` by
-    (rpt strip_tac >> irule eval_operand_definedness >> metis_tac[]) >>
-  `!op. MEM op i.inst_operands ==> eval_operand op s <> NONE` by
-    metis_tac[] >>
-  `dload_vars_match fl fs V G H tn un s t` by metis_tac[dload_boundary_vars] >>
-  `!op. MEM op (if i.inst_opcode = CALL then [addr;value;sz;rs]
-                 else [addr;sz;rs]) ==>
-     op_prov G op = NONE /\
-     (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
-    (gen_tac >> disch_tac >> irule dload_call_operand_safety >>
-     gvs[] >> metis_tac[]) >>
-  `!op. MEM op (if i.inst_opcode = CALL then [addr;value;sz;rs]
-                 else [addr;sz;rs]) ==>
-     eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> drule scalar_operand_equal >>
-     disch_then irule >> gvs[] >> metis_tac[]) >>
-  `!op x y. MEM op [a;r] /\ eval_operand op s = SOME x /\
-     eval_operand op t = SOME y ==>
-     dload_value_word fl fs {} (op_prov G op) (op_prov H op) x y` by
-    (rpt strip_tac >>
-     `op_taint tn op = {}` by (gvs[] >> metis_tac[]) >>
-     `!v. op = Var v ==> v IN V` by (gvs[] >> metis_tac[]) >>
-     drule_all dload_matched_operand >> simp[]) >>
-  simp[] >> rpt conj_tac
-  >- suspend "call_read_inputs"
-  >- suspend "call_write_inputs"
-  >> suspend "call_static_guard"
-QED
-*)
 Theorem dload_call_evaluated_inputs:
   ((i.inst_opcode = CALL /\
     i.inst_operands = [gas;addr;value;a;sz;r;rs]) \/
@@ -149,10 +114,47 @@ Theorem dload_call_evaluated_inputs:
   (i.inst_opcode = CALL /\ s.vs_call_ctx.cc_static ==>
     eval_operand value s = SOME 0w)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_at (Pat `step_inst _ _ _ _ = OK _`) dload_call_success_inputs >>
+  (impl_tac >- metis_tac[]) >> strip_tac >>
+  `!op. MEM op i.inst_operands ==>
+     (eval_operand op s = NONE <=> eval_operand op t = NONE)` by
+    (rpt strip_tac >> irule eval_operand_definedness >> metis_tac[]) >>
+  `!op. MEM op i.inst_operands ==> eval_operand op s <> NONE` by
+    metis_tac[] >>
+  `dload_vars_match fl fs V G H tn un s t` by metis_tac[dload_boundary_vars] >>
+  `!op. MEM op (if i.inst_opcode = CALL then [addr;value;sz;rs]
+                 else [addr;sz;rs]) ==>
+     op_prov G op = NONE /\
+     (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
+    (gen_tac >> disch_tac >>
+     Q.SUBGOAL_THEN
+       `((i.inst_opcode = CALL /\
+          i.inst_operands = [gas;addr;value;a;sz;r;rs] /\
+          MEM op [addr;value;sz;rs]) \/
+         (i.inst_opcode = STATICCALL /\
+          i.inst_operands = [gas;addr;a;sz;r;rs] /\
+          MEM op [addr;sz;rs]))` assume_tac
+     >- (qpat_x_assum `MEM op (if _ then _ else _)` mp_tac >> fs[]) >>
+     drule_all dload_call_operand_safety >> simp[]) >>
+  `!op. MEM op (if i.inst_opcode = CALL then [addr;value;sz;rs]
+                 else [addr;sz;rs]) ==>
+     eval_operand op s = eval_operand op t` by
+    (rpt strip_tac >> drule scalar_operand_equal >>
+     disch_then irule >> gvs[] >> metis_tac[]) >>
+  `!op x y. MEM op [a;r] /\ eval_operand op s = SOME x /\
+     eval_operand op t = SOME y ==>
+     dload_value_word fl fs {} (op_prov G op) (op_prov H op) x y` by
+    (rpt strip_tac >>
+     `op_taint tn op = {}` by (gvs[] >> metis_tac[]) >>
+     `!v. op = Var v ==> v IN V` by (gvs[] >> metis_tac[]) >>
+     drule_all dload_matched_operand >> simp[]) >>
+  simp[] >> rpt conj_tac
+  >- suspend "call_read_inputs"
+  >- suspend "call_write_inputs"
+  >> suspend "call_static_guard"
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume dload_call_evaluated_inputs[call_read_inputs]:
   rpt strip_tac >>
   `MEM (w2n x,w2n z) (source_memory_read_ranges i s)` by
@@ -174,9 +176,7 @@ Resume dload_call_evaluated_inputs[call_read_inputs]:
     assume_tac >- metis_tac[] >>
   drule_all dload_call_clean_slice >> simp[read_memory_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume dload_call_evaluated_inputs[call_write_inputs]:
   rpt strip_tac >>
   gvs[source_memory_write_ranges_def, AllCaseEqs()] >>
@@ -186,17 +186,12 @@ Resume dload_call_evaluated_inputs[call_write_inputs]:
   Cases_on `eval_operand sz t` >> gvs[] >>
   Cases_on `eval_operand value t` >> gvs[] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume dload_call_evaluated_inputs[call_static_guard]:
   rpt strip_tac >>
   `s.vs_call_ctx = t.vs_call_ctx` by
     metis_tac[dload_equal_environment_call_ctx, dload_boundary_core_def] >>
   gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Finalise dload_call_evaluated_inputs
-*)

@@ -49,64 +49,6 @@ Proof
   Cases_on `dst = Var v` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >>
-  `?y w. eval_operand dst t = SOME y /\ eval_operand value t = SOME w /\
-    t' = mstore (w2n y) w t` by
-    (qpat_x_assum `step_inst fuel CT i t = OK t'` mp_tac >>
-     simp[step_inst_non_invoke] >>
-     pure_once_rewrite_tac[step_inst_base_def] >>
-     qpat_assum `i.inst_opcode = MSTORE` (fn th => pure_rewrite_tac[th]) >>
-     simp[exec_write2_def, AllCaseEqs()] >> metis_tac[]) >>
-  `?x v. eval_operand dst s = SOME x /\ eval_operand value s = SOME v` by
-    suspend "source_operands" >>
-  `MEM fn CS.ctx_functions` by
-    (drule_all ld_annotated_fn_member >> simp[]) >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
-  `ld_op_prov AG value = NONE` by
-    (irule ld_annotated_scalar_prov >> goal_assum (drule_at Any) >>
-     metis_tac[ld_mstore_value_not_pointer]) >>
-  `ld_mask_word (op_taint tn value) (op_taint un value) v w` by
-    (drule ld_owned_operand_value >>
-     disch_then (qspecl_then [`w`,`v`,`value`] mp_tac) >>
-     simp[ld_owned_value_def]) >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
-  `op_taint tn dst = {}` by
-    (irule ld_taint_store_address_clean >> goal_assum (drule_at Any) >> simp[]) >>
-  `MEM (w2n x,32) (source_memory_write_ranges i s)` by
-    simp[source_memory_write_ranges_def, fixed_source_write_range_def] >>
-  `((w2n x = w2n y /\ w2n x+32 <= lo) \/
-    (?owner bs bt sz. owner IN live /\ ld_site_entry E owner bs bt sz /\
-      bs <= w2n x /\ w2n x+32 <= bs+sz /\
-      w2n y = bt+(w2n x-bs)) \/
-    (w2n x = w2n y /\ dyn_floor CS s <= w2n x))` by
-    suspend "write_classification" >>
-  `(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
-      ((w2n x<=a /\ a<w2n x+32) <=> (w2n y<=b /\ b<w2n y+32))) /\
-   (!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) /\
-      w2n x<=a /\ a<w2n x+32 ==> a-w2n x=b-w2n y)` by
-    (irule ld_fixed_live_write_footprint >> metis_tac[]) >>
-  `step_inst fuel CS i s = OK (mstore (w2n x) v s)` by
-    (simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
-     qpat_assum `i.inst_opcode = MSTORE` (fn th => pure_rewrite_tac[th]) >>
-     simp[exec_write2_def]) >>
-  drule_all (ld_mstore_memory_backward |> Q.INST
-    [`R` |-> `\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b`] |>
-    SIMP_RULE (srw_ss()) []) >>
-  disch_then (qx_choose_then `ss` strip_assume_tac) >>
-  `ss = mstore (w2n x) v s` by
-    gvs[step_inst_non_invoke] >>
-  qexistsl_tac [`mstore (w2n x) v s`,`x`,`v`,`y`,`w`] >>
-  gvs[]
-QED
-*)
 Theorem ld_reachable_mstore_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\
@@ -139,10 +81,62 @@ Theorem ld_reachable_mstore_backward:
       (step_taint i s s' tn).t_mem (step_taint i t t' un).t_mem
       (\a. read_memory a 1 s') (\b. read_memory b 1 t')
 Proof
-  cheat
+  strip_tac >>
+  `?y w. eval_operand dst t = SOME y /\ eval_operand value t = SOME w /\
+    t' = mstore (w2n y) w t` by
+    (qpat_x_assum `step_inst fuel CT i t = OK t'` mp_tac >>
+     simp[step_inst_non_invoke] >>
+     pure_once_rewrite_tac[step_inst_base_def] >>
+     qpat_assum `i.inst_opcode = MSTORE` (fn th => pure_rewrite_tac[th]) >>
+     simp[exec_write2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?x v. eval_operand dst s = SOME x /\ eval_operand value s = SOME v` by
+    suspend "source_operands" >>
+  `MEM fn CS.ctx_functions` by
+    (drule_all ld_annotated_fn_member >> simp[]) >>
+  `MEM i (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
+     metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P fn` by metis_tac[] >>
+  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ld_op_prov AG value = NONE` by
+    (irule ld_annotated_scalar_prov >> goal_assum (drule_at Any) >>
+     metis_tac[ld_mstore_value_not_pointer]) >>
+  `ld_mask_word (op_taint tn value) (op_taint un value) v w` by
+    (drule ld_owned_operand_value >>
+     disch_then (qspecl_then [`w`,`v`,`value`] mp_tac) >>
+     simp[ld_owned_value_def]) >>
+  drule_all ld_annotated_access_ok >> strip_tac >>
+  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `op_taint tn dst = {}` by
+    (drule ld_taint_store_address_clean >> simp[]) >>
+  `MEM (w2n x,32) (source_memory_write_ranges i s)` by
+    simp[source_memory_write_ranges_def, fixed_source_write_range_def] >>
+  `((w2n x = w2n y /\ w2n x+32 <= lo) \/
+    (?owner bs bt sz. owner IN live /\ ld_site_entry E owner bs bt sz /\
+      bs <= w2n x /\ w2n x+32 <= bs+sz /\
+      w2n y = bt+(w2n x-bs)) \/
+    (w2n x = w2n y /\ dyn_floor CS s <= w2n x))` by
+    suspend "write_classification" >>
+  `(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
+      ((w2n x<=a /\ a<w2n x+32) <=> (w2n y<=b /\ b<w2n y+32))) /\
+   (!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) /\
+      w2n x<=a /\ a<w2n x+32 ==> a-w2n x=b-w2n y)` by
+    (irule ld_fixed_live_write_footprint >> metis_tac[]) >>
+  `step_inst fuel CS i s = OK (mstore (w2n x) v s)` by
+    (simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
+     qpat_assum `i.inst_opcode = MSTORE` (fn th => pure_rewrite_tac[th]) >>
+     simp[exec_write2_def]) >>
+  drule_all (ld_mstore_memory_backward |> Q.INST
+    [`R` |-> `\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b`] |>
+    SIMP_RULE (srw_ss()) []) >>
+  disch_then (qx_choose_then `ss` strip_assume_tac) >>
+  `ss = mstore (w2n x) v s` by
+    gvs[step_inst_non_invoke] >>
+  qexistsl_tac [`mstore (w2n x) v s`,`x`,`v`,`y`,`w`] >>
+  gvs[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume ld_reachable_mstore_backward[source_operands]:
   drule ld_owned_operand_defined >>
   disch_then (qspec_then `dst` mp_tac) >> simp[] >> strip_tac >>
@@ -151,9 +145,7 @@ Resume ld_reachable_mstore_backward[source_operands]:
   Cases_on `eval_operand dst s` >> Cases_on `eval_operand value s` >>
   gvs[] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Resume ld_reachable_mstore_backward[write_classification]:
   mp_tac (Q.INST [`off` |-> `w2n (x:bytes32)`, `len` |-> `32`, `inst` |-> `i`,
                   `fl` |-> `dyn_floor CS s`] ld_access_write_classification) >>
@@ -183,8 +175,5 @@ Resume ld_reachable_mstore_backward[write_classification]:
   `0 < (32:num)` by decide_tac >>
   drule_all ld_owned_address_transport >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
 Finalise ld_reachable_mstore_backward
-*)

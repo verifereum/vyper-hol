@@ -135,7 +135,22 @@ Proof
   gvs[] >> metis_tac[ld_iload_mload_effect]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
+Theorem ld_normal_iload_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = ILOAD /\ i.inst_operands = [op] /\ i.inst_outputs = [out] /\
+  ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
 Proof
   strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
@@ -150,7 +165,7 @@ Proof
   drule_all ld_annotated_access_ok >> strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
   `op_taint tn op = {}` by
-    (irule ld_taint_operand_clean >> qexistsl_tac [`fn`,`i`,`s`] >> simp[]) >>
+    (drule ld_taint_operand_clean >> simp[]) >>
   `ld_op_prov AG op = NONE` by
     (irule ld_annotated_immutable_scalar >>
      goal_assum (drule_at (Pat `ld_annotated_reachable _ _ _ _ _ _ _ _ _ _ _`)) >>
@@ -169,28 +184,7 @@ Proof
   qexists_tac `s'` >> (conj_tac >- asm_rewrite_tac[]) >>
   suspend "completion"
 QED
-*)
-Theorem ld_normal_iload_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = ILOAD /\ i.inst_operands = [op] /\ i.inst_outputs = [out] /\
-  ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
 Resume ld_normal_iload_backward[completion]:
   `step_inst fuel CS (i with inst_opcode := MLOAD) s = OK s' /\
    step_inst fuel CT (i with inst_opcode := MLOAD) t = OK t'` by
@@ -218,11 +212,8 @@ Resume ld_normal_iload_backward[completion]:
     store_taint_def, imm_taint_def, adopt_reset_def, update_var_def,
     range_bytes_def, EXTENSION, FLOOKUP_DEF] >> simp[SF CONJ_ss]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
 Finalise ld_normal_iload_backward
-*)
 
 Theorem ld_istore_memory_projection:
   i.inst_opcode = ISTORE /\ i.inst_operands = [dst;value] /\
@@ -353,40 +344,6 @@ Proof
   simp[exec_write2_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 30: bypassed to count breaks
-Proof
-  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `!v. MEM (Var v) [dst;value] ==> v IN {v | v IN V /\ ~retpc_var fn v}` by
-    (rpt strip_tac >> simp[] >> conj_tac >- metis_tac[] >>
-     irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >>
-     simp[] >> metis_tac[MEM]) >>
-  `ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E AG BH tn un s t /\
-   ld_shared_state tn un s t` by
-    (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
-  `op_taint tn dst = {}` by
-    (irule ld_taint_store_address_clean >> qexistsl_tac [`fn`,`i`,`s`,`value`] >> simp[]) >>
-  `!op. MEM op [dst;value] ==> ld_op_prov AG op = NONE` by
-    (rpt strip_tac >> irule ld_annotated_immutable_scalar >>
-     goal_assum (drule_at (Pat `ld_annotated_reachable _ _ _ _ _ _ _ _ _ _ _`)) >>
-     simp[] >> metis_tac[MEM]) >>
-  `?off x y. eval_operand dst s = SOME off /\ eval_operand dst t = SOME off /\
-    eval_operand value s = SOME x /\ eval_operand value t = SOME y /\
-    ld_mask_word (op_taint tn value) (op_taint un value) x y /\
-    step_inst fuel CS i s = OK (istore (w2n off) x s) /\
-    t' = istore (w2n off) y t` by
-    (irule ld_istore_owned_backward >> simp[] >>
-     conj_tac >- metis_tac[] >>
-     goal_assum (drule_at (Pat `ld_owned_vars _ _ _ _ _ _ _ _`)) >> simp[]) >>
-  qexists_tac `istore (w2n off) x s` >> (conj_tac >- asm_rewrite_tac[]) >>
-  gvs[] >> irule ld_normal_istore_complete >> simp[] >>
-  conj_tac >- suspend "shared" >> suspend "bytes"
-QED
-*)
 Theorem ld_normal_istore_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\
@@ -404,10 +361,38 @@ Theorem ld_normal_istore_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  `MEM i (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `!v. MEM (Var v) [dst;value] ==> v IN {v | v IN V /\ ~retpc_var fn v}` by
+    (rpt strip_tac >> simp[] >> conj_tac >- metis_tac[] >>
+     irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >>
+     simp[] >> metis_tac[MEM]) >>
+  `ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E AG BH tn un s t /\
+   ld_shared_state tn un s t` by
+    (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
+  drule_all ld_annotated_access_ok >> strip_tac >>
+  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `op_taint tn dst = {}` by
+    (drule ld_taint_store_address_clean >> simp[]) >>
+  `!op. MEM op [dst;value] ==> ld_op_prov AG op = NONE` by
+    (rpt strip_tac >> irule ld_annotated_immutable_scalar >>
+     goal_assum (drule_at (Pat `ld_annotated_reachable _ _ _ _ _ _ _ _ _ _ _`)) >>
+     simp[] >> metis_tac[MEM]) >>
+  `?off x y. eval_operand dst s = SOME off /\ eval_operand dst t = SOME off /\
+    eval_operand value s = SOME x /\ eval_operand value t = SOME y /\
+    ld_mask_word (op_taint tn value) (op_taint un value) x y /\
+    step_inst fuel CS i s = OK (istore (w2n off) x s) /\
+    t' = istore (w2n off) y t` by
+    (irule ld_istore_owned_backward >> simp[] >>
+     conj_tac >- metis_tac[] >>
+     goal_assum (drule_at (Pat `ld_owned_vars _ _ _ _ _ _ _ _`)) >> simp[]) >>
+  qexists_tac `istore (w2n off) x s` >> (conj_tac >- asm_rewrite_tac[]) >>
+  gvs[] >> irule ld_normal_istore_complete >> simp[] >>
+  conj_tac >- suspend "shared" >> suspend "bytes"
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 30: bypassed to count breaks
 Resume ld_normal_istore_backward[shared]:
   `word_agree_except (op_taint tn value INTER count 32) x y /\
    op_taint un value SUBSET op_taint tn value` by
@@ -417,9 +402,7 @@ Resume ld_normal_istore_backward[shared]:
   simp[step_taint_def, imm_taint_def, store_taint_def, adopt_reset_def,
        ld_shared_state_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 30: bypassed to count breaks
 Resume ld_normal_istore_backward[bytes]:
   `w2n off + 32 <= lo \/
     (dyn_floor CS s <= w2n off /\ w2n off + 32 < dimword (:256))` by
@@ -450,8 +433,5 @@ Resume ld_normal_istore_backward[bytes]:
   irule ld_istore_byte_rel >> BETA_TAC >> asm_rewrite_tac[] >>
   qexistsl_tac [`dst`, `value`] >> asm_rewrite_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 30: bypassed to count breaks
 Finalise ld_normal_istore_backward
-*)

@@ -122,35 +122,6 @@ Proof
   irule ld_wordrel_site_comparisons >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
-Proof
-  strip_tac >>
-  `!op v. MEM op inst.inst_operands /\ op = Var v ==>
-    MEM v (fn_ir_vars f.lf_fn) /\ ~retpc_var f.lf_fn v /\
-    (case FLOOKUP f.lf_tv v of NONE => {} | SOME m => m) = {}` by
-    (rpt gen_tac >> strip_tac >> conj_tac
-     >- metis_tac[ld_inst_input_ir] >> conj_tac
-     >- (irule ld_numeric_operand_nonopaque >> simp[] >> qexists_tac `inst` >> gvs[])
-     >> `op_taint tn (Var v) = {}` by
-       (irule ld_numeric_operand_untainted >>
-        qexistsl_tac [`f.lf_fn`, `inst`, `f.lf_src`] >> gvs[]) >>
-     gvs[op_taint_def]) >>
-  Cases_on `op_prov f.lf_H op1 = NONE /\ op_prov f.lf_H op2 = NONE`
-  >- (`eval_operand op1 f.lf_src = eval_operand op1 f.lf_tgt` by
-        (irule ld_vars_operand_equal >> metis_tac[listTheory.MEM]) >>
-      `eval_operand op2 f.lf_src = eval_operand op2 f.lf_tgt` by
-        (irule ld_vars_operand_equal >> metis_tac[listTheory.MEM]) >>
-      metis_tac[]) >>
-  `?v. MEM (Var v) inst.inst_operands /\ v IN FDOM f.lf_H` by
-    (Cases_on `op1` >> Cases_on `op2` >>
-     gvs[op_prov_def, FLOOKUP_DEF] >> metis_tac[]) >>
-  `v IN fn_pv P f.lf_fn` by (gvs[ld_vars_def, SUBSET_DEF] >> metis_tac[]) >>
-  `?u w. inst.inst_operands = [Var u;Var w]` by
-    (irule ld_comparison_pointer_syntax >> metis_tac[]) >>
-  `op1 = Var u /\ op2 = Var w` by metis_tac[listTheory.CONS_11] >> gvs[] >>
-  irule ld_comparison_selected >> simp[] >> metis_tac[]
-QED
-*)
 Theorem ld_comparison_observation:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   tn.t_var = f.lf_tv /\ fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
@@ -168,7 +139,32 @@ Theorem ld_comparison_observation:
     ((w2n y1 < w2n y2) <=> (w2n x1 < w2n x2)) /\
     ((w2n y2 < w2n y1) <=> (w2n x2 < w2n x1))
 Proof
-  cheat
+  strip_tac >>
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+    fs[MEM] >>
+  `!op v. MEM op inst.inst_operands /\ op = Var v ==>
+    MEM v (fn_ir_vars f.lf_fn) /\ ~retpc_var f.lf_fn v /\
+    (case FLOOKUP f.lf_tv v of NONE => {} | SOME m => m) = {}` by
+    (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac SUBST_ALL_TAC) >>
+     conj_tac >- metis_tac[ld_inst_input_ir] >> conj_tac
+     >- (irule ld_numeric_operand_nonopaque >> simp[] >> qexists_tac `inst` >> gvs[]) >>
+     `op_taint tn (Var v) = {}` by
+       (drule_all ld_numeric_operand_untainted >> simp[]) >>
+     gvs[op_taint_def]) >>
+  Cases_on `op_prov f.lf_H op1 = NONE /\ op_prov f.lf_H op2 = NONE`
+  >- (`eval_operand op1 f.lf_src = eval_operand op1 f.lf_tgt` by
+        (irule ld_vars_operand_equal >> metis_tac[listTheory.MEM]) >>
+      `eval_operand op2 f.lf_src = eval_operand op2 f.lf_tgt` by
+        (irule ld_vars_operand_equal >> metis_tac[listTheory.MEM]) >>
+      metis_tac[]) >>
+  `?v. MEM (Var v) inst.inst_operands /\ v IN FDOM f.lf_H` by
+    (Cases_on `op1` >> Cases_on `op2` >>
+     gvs[op_prov_def, FLOOKUP_DEF] >> metis_tac[]) >>
+  `v IN fn_pv P f.lf_fn` by (gvs[ld_vars_def, SUBSET_DEF] >> metis_tac[]) >>
+  `?u w. inst.inst_operands = [Var u;Var w]` by
+    (irule ld_comparison_pointer_syntax >> metis_tac[]) >>
+  `op1 = Var u /\ op2 = Var w` by metis_tac[listTheory.CONS_11] >> gvs[] >>
+  irule ld_comparison_selected >> simp[] >> metis_tac[]
 QED
 
 Theorem ld_comparison_success[local]:

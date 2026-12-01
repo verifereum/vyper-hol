@@ -131,35 +131,6 @@ Proof
   disch_then (qspec_then `k` mp_tac) >> simp[tstore_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >>
-  `!op. MEM op i.inst_operands ==>
-      ptr_lookup_transport births positions NONE (op_taint tn op)
-        (eval_operand op s) (eval_operand op t)` by
-    (rpt strip_tac >> drule_all focus_storage_operand >> simp[]) >>
-  Cases_on `MEM i.inst_opcode [SLOAD; TLOAD]`
-  >- (`?key out. i.inst_operands = [key] /\ i.inst_outputs = [out]` by
-        (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-      `~retpc_var f out` by
-        (irule noncopy_output_not_retpc >> conj_tac >- simp[] >>
-         qexists `i` >> fs[MEM]) >>
-      `op_taint tn key = {}` by (irule focus_storage_key >> metis_tac[]) >>
-      `ptr_lookup_transport births positions NONE {} (eval_operand key s) (eval_operand key t)` by
-        gvs[] >>
-      drule_all focus_storage_read >> simp[]) >>
-  `MEM i.inst_opcode [SSTORE; TSTORE]` by fs[MEM] >>
-  `?key data. i.inst_operands = [key;data] /\ i.inst_outputs = []` by
-    (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-  `op_taint tn key = {}` by (irule focus_storage_key >> metis_tac[]) >>
-  `ptr_lookup_transport births positions NONE {} (eval_operand key s) (eval_operand key t) /\
-   ptr_lookup_transport births positions NONE (op_taint tn data)
-     (eval_operand data s) (eval_operand data t)` by
-    (gvs[] >> qpat_assum `!op. _ \/ _ ==> ptr_lookup_transport _ _ _ _ _ _` mp_tac >>
-     metis_tac[]) >>
-  drule_all focus_storage_write >> simp[]
-QED
-*)
 Theorem focus_storage_reflect[local]:
   ptr_mixed_vars births positions TG tn f g s t /\ ptr_history_content tn s t /\
   EVERY (ptr_nonopaque_operand f) i.inst_operands /\
@@ -171,7 +142,34 @@ Theorem focus_storage_reflect[local]:
       (step_taint i s post tn) f g post postt /\
     ptr_history_content (step_taint i s post tn) post postt
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `MEM i.inst_opcode [SLOAD; TLOAD]`
+  >- (`?key out. i.inst_operands = [key] /\ i.inst_outputs = [out]` by
+        (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+      `~retpc_var f out` by
+        (irule noncopy_output_not_retpc >> conj_tac >- simp[] >>
+         qexists `i` >> fs[MEM]) >>
+      `op_taint tn key = {}` by
+        (drule_then irule focus_storage_key >> simp[]) >>
+      `ptr_lookup_transport births positions NONE {} (eval_operand key s) (eval_operand key t)` by
+        (`MEM key i.inst_operands` by simp[] >>
+         drule_all focus_storage_operand >> simp[]) >>
+      drule_all focus_storage_read >> simp[]) >>
+  `MEM i.inst_opcode [SSTORE; TSTORE]` by
+    (qpat_assum `MEM _ [SLOAD; TLOAD; SSTORE; TSTORE]` mp_tac >>
+     qpat_assum `~MEM _ [SLOAD; TLOAD]` mp_tac >> simp[MEM] >> (bossLib.gvs [])) >>
+  `?key data. i.inst_operands = [key;data] /\ i.inst_outputs = []` by
+    (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+  `op_taint tn key = {}` by
+    (drule_then irule focus_storage_key >> qexists `data` >> simp[]) >>
+  `ptr_lookup_transport births positions NONE {} (eval_operand key s) (eval_operand key t)` by
+    (`MEM key i.inst_operands` by simp[] >>
+     drule_all focus_storage_operand >> simp[]) >>
+  `ptr_lookup_transport births positions NONE (op_taint tn data)
+     (eval_operand data s) (eval_operand data t)` by
+    (`MEM data i.inst_operands` by simp[] >>
+     drule_all focus_storage_operand >> simp[]) >>
+  drule_all focus_storage_write >> simp[]
 QED
 
 Theorem focus_storage_observed[local]:

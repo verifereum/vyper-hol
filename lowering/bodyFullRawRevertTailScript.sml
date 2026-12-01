@@ -62,7 +62,24 @@ Proof
 QED
 
 (* The two computed registers are distinct from the bytes buffer register. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
+Theorem raw_revert_tail_pointer_checks:
+  src <> len /\ src <> start /\ len <> start /\
+  lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
+  root <= w2n p /\ w2n p + 32 + n <= root + sz /\
+  w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
+  mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
+  (!i. w2n p <= i /\ i < w2n p + 32 + n ==> i NOTIN tn.t_mem) /\
+  allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  i1 = mk_inst id MLOAD [Var src] [len] /\
+  i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
+  i3 = mk_inst (id+2) REVERT [Var start; Var len] [] /\
+  t1 = (update_var len (n2w n) t with vs_inst_idx := SUC t.vs_inst_idx) /\
+  G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
+  t2 = (update_var start (p+32w) t1 with vs_inst_idx := SUC t1.vs_inst_idx) /\
+  G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1 ==>
+  ptr_inst_ok D lo 0 ctx func G tn i1 t /\
+  ptr_inst_ok D lo 0 ctx func G1 tn1 i2 t1 /\
+  ptr_inst_ok D lo 0 ctx func G2 tn2 i3 t2
 Proof
   strip_tac >> rpt conj_tac
   >- (simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, mk_inst_def,
@@ -86,54 +103,48 @@ Proof
       rpt strip_tac >> gvs[] >>
       Cases_on `op = Var src` >> gvs[] >>
       Cases_on `op = Lit 32w` >> gvs[] >> metis_tac[])
-  >> (gvs[] >> simp[ptr_inst_ok_def, access_ok_def, taint_ok_def,
-       mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def,
-       eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-      simp[about_to_revert_def, memory_range_of_operands_def,
-        eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
-        step_prov_def, op_prov_def, mem_read_ops_def] >>
-      simp[set_prov_def, out_prov_def, first_prov_def, op_prov_def,
-        FLOOKUP_UPDATE, step_inst_non_invoke] >>
-      asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accessors,
-        instruction_accfupds, opcode_case_def, combinTheory.K_THM] >>
-      simp[FLOOKUP_DRESTRICT, eval_operand_def, lookup_var_def,
-        FLOOKUP_UPDATE, allocas_from_def, allocas_below_fmp_def] >>
-      conj_tac
-      >- (rpt strip_tac >> `w2n (p + 32w) = w2n p + 32` by
-            simp[wordsTheory.w2n_add_2] >> simp[] >> decide_tac) >>
-      reverse conj_tac
-      >- (qpat_x_assum `allocas_from lo t` mp_tac >>
-          qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
-          simp[allocas_from_def, allocas_below_fmp_def, IMP_CONJ_THM] >>
-          tautLib.TAUT_TAC) >>
-      simp[step_taint_def, op_taint_def, set_var_taint_def,
-        out_taint_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
-      rpt strip_tac >> Cases_on `op = Var start` >> gvs[] >>
-      Cases_on `op = Var len` >> gvs[lookup_var_def] >> simp[mem_word_taint_def, pred_setTheory.EXTENSION] >>
-      gen_tac >> Cases_on `x < 32` >> simp[] >>
-      first_x_assum irule >> decide_tac)
-QED
-*)
-Theorem raw_revert_tail_pointer_checks:
-  src <> len /\ src <> start /\ len <> start /\
-  lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
-  root <= w2n p /\ w2n p + 32 + n <= root + sz /\
-  w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
-  mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
-  (!i. w2n p <= i /\ i < w2n p + 32 + n ==> i NOTIN tn.t_mem) /\
-  allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-  i1 = mk_inst id MLOAD [Var src] [len] /\
-  i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
-  i3 = mk_inst (id+2) REVERT [Var start; Var len] [] /\
-  t1 = (update_var len (n2w n) t with vs_inst_idx := SUC t.vs_inst_idx) /\
-  G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
-  t2 = (update_var start (p+32w) t1 with vs_inst_idx := SUC t1.vs_inst_idx) /\
-  G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1 ==>
-  ptr_inst_ok D lo 0 ctx func G tn i1 t /\
-  ptr_inst_ok D lo 0 ctx func G1 tn1 i2 t1 /\
-  ptr_inst_ok D lo 0 ctx func G2 tn2 i3 t2
-Proof
-  cheat
+  >> `tn2.t_mem = tn.t_mem` by
+       (simp[step_taint_def, mem_taint_def, new_site_bytes_def,
+             step_writes_def, range_bytes_def, written_taint_def,
+             source_memory_write_ranges_def, mk_inst_def, update_var_def] >>
+        simp[pred_setTheory.EXTENSION, FLOOKUP_DEF] >> metis_tac[]) >>
+     `mem_word_taint tn.t_mem (w2n p) = {}` by
+       (simp[mem_word_taint_def, pred_setTheory.EXTENSION] >>
+        gen_tac >> Cases_on `x < 32` >> simp[] >>
+        first_x_assum irule >> decide_tac) >>
+     `op_taint tn2 (Var start) = {} /\ op_taint tn2 (Var len) = {}` by
+       (fs[lookup_var_def] >>
+        simp[step_taint_def, op_taint_def, set_var_taint_def, out_taint_def,
+             mk_inst_def, eval_operand_def, lookup_var_def, update_var_def,
+             FLOOKUP_UPDATE]) >>
+     `w2n (p + 32w) = w2n p + 32` by simp[wordsTheory.w2n_add_2] >>
+     `source_memory_read_ranges i3 t2 = [(w2n p + 32,n)]` by
+       (fs[lookup_var_def] >>
+        simp[mk_inst_def, source_memory_read_ranges_def,
+             memory_range_of_operands_def, eval_operand_def, lookup_var_def,
+             update_var_def, FLOOKUP_UPDATE]) >>
+     `taint_ok func tn2 i3 t2` by
+       (simp[taint_ok_def, mk_inst_def] >> conj_tac
+        >- (gen_tac >> Cases_on `op = Var start` >> gvs[mk_inst_def] >>
+            Cases_on `op = Var len` >> gvs[]) >>
+        gen_tac >> gvs[mk_inst_def] >>
+        Cases_on `w2n p + 32 <= i` >> simp[] >>
+        Cases_on `i < n + (w2n p + 32)` >> simp[] >>
+        qpat_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
+     simp[ptr_inst_ok_def] >> conj_tac
+     >- (simp[access_ok_def, mk_inst_def, source_memory_write_ranges_def,
+              mem_read_ops_def, step_prov_def, set_prov_def, out_prov_def,
+              first_prov_def, op_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+         rpt strip_tac >> gvs[mk_inst_def] >> decide_tac) >>
+     simp[update_var_def, allocas_from_def, allocas_below_fmp_def,
+          step_inst_non_invoke, mk_inst_def] >>
+     asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accessors,
+       instruction_accfupds, opcode_case_def, combinTheory.K_THM] >>
+     simp[eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
+     qpat_x_assum `allocas_from lo t` mp_tac >>
+     qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
+     simp[allocas_from_def, allocas_below_fmp_def, IMP_CONJ_THM] >>
+     tautLib.TAUT_TAC
 QED
 
 Theorem raw_revert_tail_execution_checks:
@@ -184,33 +195,6 @@ Proof
 QED
 
 (* All endpoints and ghosts are fixed before choosing the dead mask D. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, restated for exact revert bytes; proof to redo
-Proof
-  strip_tac >>
-  qabbrev_tac `u = update_var len (n2w n) t` >>
-  qabbrev_tac `t1 = u with vs_inst_idx := SUC t.vs_inst_idx` >>
-  qabbrev_tac `v = update_var start (p+32w) t1` >>
-  qabbrev_tac `t2 = v with vs_inst_idx := SUC (SUC t.vs_inst_idx)` >>
-  qabbrev_tac `G1 = step_prov PG G i1 u` >>
-  qabbrev_tac `tn1 = step_taint i1 t u tn` >>
-  qabbrev_tac `G2 = step_prov PG G1 i2 v` >>
-  qabbrev_tac `tn2 = step_taint i2 t1 v tn1` >>
-  qabbrev_tac `w = revert_state (set_returndata
-    (TAKE n (DROP (w2n p + 32) t.vs_memory ++ REPLICATE n 0w)) t2)` >>
-  rule_assum_tac (REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  drule_all raw_revert_tail_execution_checks >>
-  disch_then (qspec_then `ctx` strip_assume_tac) >>
-  `t1 = (update_var len (n2w n) t with vs_inst_idx := SUC t.vs_inst_idx) /\
-   t2 = (update_var start (p+32w) t1 with vs_inst_idx := SUC t1.vs_inst_idx) /\
-   G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
-   G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1` by simp[] >>
-  drule_all raw_revert_tail_pointer_checks >>
-  disch_tac >> qexistsl_tac [`w`, `G2`, `tn2`] >> gen_tac >>
-  first_x_assum (qspecl_then [`func`, `D`] strip_assume_tac) >>
-  irule raw_revert_tail_joint_steps >>
-  simp[mk_inst_def] >> qexistsl_tac [`u`, `v`] >> gvs[mk_inst_def]
-QED
-*)
 Theorem raw_revert_tail_joint:
   src <> len /\ src <> start /\ len <> start /\
   lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
@@ -232,5 +216,30 @@ Theorem raw_revert_tail_joint:
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
           (t,G,tn) [] (Abort Revert_abort w,G',tn')
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `u = update_var len (n2w n) t` >>
+  qabbrev_tac `t1 = u with vs_inst_idx := SUC t.vs_inst_idx` >>
+  qabbrev_tac `v = update_var start (p+32w) t1` >>
+  qabbrev_tac `t2 = v with vs_inst_idx := SUC (SUC t.vs_inst_idx)` >>
+  qabbrev_tac `G1 = step_prov PG G i1 u` >>
+  qabbrev_tac `tn1 = step_taint i1 t u tn` >>
+  qabbrev_tac `G2 = step_prov PG G1 i2 v` >>
+  qabbrev_tac `tn2 = step_taint i2 t1 v tn1` >>
+  qabbrev_tac `w = revert_state (set_returndata
+    (TAKE n (DROP (w2n p + 32) t.vs_memory ++ REPLICATE n 0w)) t2)` >>
+  rule_assum_tac (REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule_all raw_revert_tail_execution_checks >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
+  `t1 = (update_var len (n2w n) t with vs_inst_idx := SUC t.vs_inst_idx) /\
+   t2 = (update_var start (p+32w) t1 with vs_inst_idx := SUC t1.vs_inst_idx) /\
+   G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
+   G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1` by simp[] >>
+  drule_all raw_revert_tail_pointer_checks >>
+  disch_tac >> qexistsl_tac [`w`, `G2`, `tn2`] >> conj_tac
+  >- (qpat_assum `w = revert_state _` (fn th =>
+        simp[th, revert_state_def, set_returndata_def])) >>
+  qx_gen_tac `D` >>
+  first_x_assum (qspecl_then [`func`, `D`] strip_assume_tac) >>
+  irule raw_revert_tail_joint_steps >>
+  simp[mk_inst_def] >> qexistsl_tac [`u`, `v`] >> gvs[mk_inst_def]
 QED
