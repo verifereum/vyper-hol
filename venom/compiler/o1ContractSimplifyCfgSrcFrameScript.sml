@@ -2883,8 +2883,9 @@ Proof
          simp[scfg_bypass_image_ordinary]) >>
       qpat_x_assum `j = scfg_bypass_image _ _ _ _ _` kall_tac >>
       qpat_x_assum `j = i` SUBST_ALL_TAC >>
-      irule scfg_taint_ok_transport >>
-      metis_tac[]) >>
+      drule_all scfg_taint_ok_transport >>
+      pure_rewrite_tac[taint_ok_def] >>
+      disch_then (ACCEPT_TAC o SPEC_ALL)) >>
   `i.inst_opcode = JNZ` by metis_tac[scfg_bypass_active_source_terminator] >>
   `j.inst_opcode = JNZ \/ j.inst_opcode = JMP` by
     metis_tac[scfg_bypass_image_opcode] >>
