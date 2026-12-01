@@ -175,6 +175,56 @@ class CheckerTests(unittest.TestCase):
             nep.check(Path(d), Path(d), 1, None, False)
         self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
 
+    def test_swapped_check_drops_an_inherited_selector(self) -> None:
+        contracts = [nep.Contract("b", "t::b", "")]
+        done = unittest.mock.Mock(stdout="PASS b 0.1s sp=T\n", stderr="", returncode=0)
+        with tempfile.TemporaryDirectory() as d, \
+                patch.dict(nep.os.environ, {"NATIVE_PARITY_SELECTOR": "sparse"}), \
+                patch.object(nep, "known_mismatches", return_value={"b": nep.Known("bytes", "decode-guards")}), \
+                patch.object(nep, "compile_all", return_value=(contracts, [None], Counter())), \
+                patch.object(nep.subprocess, "run", return_value=done) as run:
+            _, ok = nep.check_swapped(Path(d), Path(d), 1)
+        self.assertTrue(ok)
+        self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
+
+    def test_swapped_check_needs_one_verdict_per_contract_and_exit_0(self) -> None:
+        contracts = [nep.Contract("a", "t::a", ""), nep.Contract("b", "t::b", "")]
+        known = {"a": nep.Known("bytes", "decode-guards"), "b": nep.Known("bytes", "decode-guards")}
+        repeated = unittest.mock.Mock(stdout="PASS a 0.1s\nPASS a 0.1s\n", stderr="", returncode=0)
+        failed = unittest.mock.Mock(stdout="PASS a 0.1s\nPASS b 0.1s\n", stderr="", returncode=1)
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(nep, "known_mismatches", return_value=known), \
+                patch.object(nep, "compile_all", return_value=(contracts, [None, None], Counter())):
+            with patch.object(nep.subprocess, "run", return_value=repeated), \
+                    self.assertRaises(SystemExit):
+                nep.check_swapped(Path(d), Path(d), 1)
+            with patch.object(nep.subprocess, "run", return_value=failed):
+                text, ok = nep.check_swapped(Path(d), Path(d), 1)
+        self.assertFalse(ok)
+        self.assertIn("runner exited 1", text)
+
+    def test_swapped_check_fails_with_no_decode_guards_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(nep, "known_mismatches", return_value={"a": nep.Known("bytes", "other")}), \
+                patch.object(nep, "compile_all") as compile_all, \
+                patch.object(nep.subprocess, "run") as run:
+            text, ok = nep.check_swapped(Path(d), Path(d), 1)
+        compile_all.assert_not_called()
+        run.assert_not_called()
+        self.assertFalse(ok)
+        self.assertIn("no decode-guards rows", text)
+
+    def test_swapped_check_with_nothing_compiled_skips_the_runner(self) -> None:
+        contracts = [nep.Contract("b", "t::b", "")]
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(nep, "known_mismatches", return_value={"b": nep.Known("bytes", "decode-guards")}), \
+                patch.object(nep, "compile_all", return_value=(contracts, ["vyper error"], Counter())), \
+                patch.object(nep.subprocess, "run") as run:
+            text, ok = nep.check_swapped(Path(d), Path(d), 1)
+        run.assert_not_called()
+        self.assertFalse(ok)
+        self.assertIn("not compiled  b t::b: vyper error", text)
+
     def test_sparse_check_with_only_linear_contracts_skips_the_runner(self) -> None:
         contracts = [nep.Contract("a", "t::a", "")]
         with tempfile.TemporaryDirectory() as d, \
