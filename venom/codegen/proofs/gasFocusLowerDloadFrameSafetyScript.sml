@@ -2656,19 +2656,17 @@ Finalise ld_frame_normal_ptr_rows[local]
    Separate enclosing resumes keep each arm at its own retained state. *)
 val ld_frame_singleton_next_tac =
   `dload_control_match f.lf_supply f.lf_fn (ld_image f) f.lf_src f.lf_tgt inst [inst] 0` by
-    (first_assum ACCEPT_TAC ORELSE
-     (qpat_assum `f.lf_supply = Sigma f.lf_fn.fn_name` SUBST1_TAC >>
-      first_assum ACCEPT_TAC)) >>
-  `active_inst (ld_image f) ti' (s' with vs_inst_idx := SUC f.lf_tgt.vs_inst_idx)` by
-    (first_assum ACCEPT_TAC ORELSE fs[Abbr `tq`]) >>
+    (qpat_assum `f.lf_supply = Sigma f.lf_fn.fn_name` SUBST1_TAC >>
+     qpat_assum `dload_control_match (Sigma f.lf_fn.fn_name) _ _ _ _ inst [inst] 0` ACCEPT_TAC) >>
   qpat_assum `frame_reachable vs C stk PG G tn f.lf_fn inst f.lf_src`
     (mp_then (Pat `frame_reachable`) mp_tac dload_singleton_reachable_next_fields) >>
   disch_then (qspecl_then [`s'`,`f.lf_tgt`,`ss`,`f.lf_supply`,`ti'`,`ld_image f`,`fuel`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[])) >>
+  (impl_tac >-
+    (rpt conj_tac >> ASSUM_LIST (PURE_ONCE_REWRITE_TAC o map EQT_INTRO) >>
+     simp[fn_labels_def])) >>
   disch_then (qx_choose_then `j` (qx_choose_then `E` strip_assume_tac)) >>
   qabbrev_tac `sn = ss with vs_inst_idx := SUC f.lf_src.vs_inst_idx` >>
-  qabbrev_tac `tnext = s' with vs_inst_idx := SUC f.lf_tgt.vs_inst_idx` >>
-  TRY (qpat_x_assum `Abbrev (g = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]));
+  qabbrev_tac `tnext = s' with vs_inst_idx := SUC f.lf_tgt.vs_inst_idx`;
 
 val ld_frame_singleton_control_tac =
   `i = j` by
@@ -2736,48 +2734,53 @@ val ld_frame_singleton_gas_count_tac =
 val ld_frame_singleton_gas_tail_tac =
   `EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
               LENGTH s'.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs` by
-    ((`ss.vs_gas_readings = s'.vs_gas_readings` by
-        (qpat_assum `sn.vs_gas_readings = tnext.vs_gas_readings` mp_tac >>
-         simp[NoAsms,Abbr `sn`,Abbr `tnext`]) >>
-      qpat_assum `EVERY (\a. _ /\ LENGTH ss.vs_gas_readings <= _) (g::fs)`
-        (mp_tac o CONJUNCT2 o REWRITE_RULE[listTheory.EVERY_DEF]) >>
-      qpat_assum `ss.vs_gas_readings = s'.vs_gas_readings` (fn hg =>
-        simp[NoAsms,hg])) ORELSE
-     (simp[NoAsms,listTheory.EVERY_MEM] >> qx_gen_tac `a` >> strip_tac >>
+    (simp[NoAsms,listTheory.EVERY_MEM] >> qx_gen_tac `a` >> strip_tac >>
      qpat_assum `EVERY (\a. _ /\ LENGTH f.lf_tgt.vs_gas_readings <= _) fs`
        (qspec_then `a` mp_tac o REWRITE_RULE[listTheory.EVERY_MEM]) >>
      qpat_assum `MEM a fs` (fn h => simp[NoAsms,h]) >>
      strip_tac >> irule arithmeticTheory.LESS_EQ_TRANS >>
      qexists `LENGTH f.lf_tgt.vs_gas_readings` >> conj_tac >- first_assum ACCEPT_TAC >>
      qpat_assum `a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings`
-       (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC));
+       (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC);
+
+(* Rewrite only a conjunct already present verbatim in the local context. *)
+val ld_frame_singleton_exact_tac =
+  goal_term (fn g => ASSUM_LIST (fn facts =>
+    PURE_ONCE_REWRITE_TAC (map EQT_INTRO (List.filter (aconv g o concl) facts))));
+
+(* The packing simplifications leave different rows in different opcode arms.
+   Select by the residual proposition, never by running its proof speculatively. *)
+fun ld_frame_singleton_on pat tac =
+  goal_term (fn g => if can (find_term (can (match_term pat))) g then tac else ALL_TAC);
 
 val ld_frame_singleton_witness_tac =
   disj1_tac >>
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst f.lf_src ss tn`,
     `f.lf_fn`,`j`,`sn`,`tnext`,`A`,`g::fs`,`N`,`E`,`0`,`r::rs`,
     `step_prov PH H0 inst s'`,`step_taint inst f.lf_tgt s' un0`,`0`,`f`,`A`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ld_frame_singleton_exact_tac >>
   simp[NoAsms,HD,TL,listTheory.EL,rich_listTheory.DROP,dload_prefix_zero,EVERY_DEF] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ld_frame_singleton_exact_tac >>
   simp[IgnAsm `ld_image f = _`];
+
+val ld_frame_singleton_precedes_tac =
+  qx_gen_tac `i0` >> qx_gen_tac `k0` >> strip_tac >>
+  qpat_assum `!i k. _ ==> list_precedes (EL i (f::fs)).lf_fn.fn_name _ _`
+    (qspecl_then [`i0`,`k0`] mp_tac) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+  qpat_assum `g.lf_fn = f.lf_fn` (fn he =>
+    Cases_on `i0` >> Cases_on `k0` >> simp[NoAsms,listTheory.EL,he]);
 
 val ld_frame_singleton_rows_tac =
   qpat_assum `g.lf_supply = f.lf_supply` (fn hs =>
     qpat_assum `sn.vs_call_ctx = f.lf_src.vs_call_ctx` (fn hc =>
       simp[NoAsms,hs,hc])) >>
-  TRY (first_assum ACCEPT_TAC) >>
-  TRY (qmatch_goalsub_rename_tac `list_precedes _ _ _` >>
-    qx_gen_tac `i0` >> qx_gen_tac `k0` >> strip_tac >>
-    qpat_assum `!i k. _ ==> list_precedes (EL i (f::fs)).lf_fn.fn_name _ _`
-      (qspecl_then [`i0`,`k0`] mp_tac) >>
-    (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-    qpat_assum `g.lf_fn = f.lf_fn` (fn he =>
-      Cases_on `i0` >> Cases_on `k0` >> simp[NoAsms,listTheory.EL,he])) >>
-  TRY (qmatch_goalsub_rename_tac `FDOM (EL _ (_::MAP _ _)).vs_allocas` >>
-    qx_gen_tac `k` >> strip_tac >> Cases_on `k` >>
-    qpat_assum `tnext.vs_allocas = f.lf_tgt.vs_allocas`
-      (fn ha => simp[NoAsms,listTheory.EL,ha]));
+  ld_frame_singleton_exact_tac >>
+  ld_frame_singleton_on ``list_precedes a b names`` ld_frame_singleton_precedes_tac >>
+  ld_frame_singleton_on ``FDOM (EL k (t::MAP get ds)).vs_allocas``
+    (qx_gen_tac `k` >> strip_tac >> Cases_on `k` >>
+     qpat_assum `tnext.vs_allocas = f.lf_tgt.vs_allocas`
+       (fn ha => simp[NoAsms,listTheory.EL,ha]));
 
 val ld_frame_singleton_saved_source_tac =
   `k < LENGTH stk` by
@@ -2789,35 +2792,35 @@ val ld_frame_singleton_saved_source_tac =
      qpat_assum `k < LENGTH stk` (fn h => simp[NoAsms,listTheory.EL,h]));
 
 val ld_frame_singleton_saved_tac =
-  TRY (FIRST_PROVE [qmatch_goalsub_rename_tac `ir_supply_covers_fn _ _` >>
-    qx_gen_tac `k` >> strip_tac >>
-    qpat_assum `!k. _ ==> dload_live_layout _ _ _ _ /\ _` (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >>
-    disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-    qpat_assum `(EL k stk).cf_inst = (EL k ds).cf_inst` (SUBST1_TAC o SYM) >>
-    (FIRST_PROVE [rpt conj_tac >> first_assum ACCEPT_TAC,
-     ld_frame_singleton_saved_source_tac >>
-      qpat_assum `(EL k stk).cf_fn = (EL k fs).lf_fn` (SUBST1_TAC o SYM) >>
-      qpat_assum `(EL k stk).cf_state = (EL k fs).lf_src` (SUBST1_TAC o SYM) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC])]);
+  ld_frame_singleton_on ``ir_supply_covers_fn q fn``
+    (qx_gen_tac `k` >> strip_tac >>
+     qpat_assum `!k. _ ==> dload_live_layout _ _ _ _ /\ _` (qspec_then `k` mp_tac) >>
+     (impl_tac >- first_assum ACCEPT_TAC) >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     qpat_assum `(EL k stk).cf_inst = (EL k ds).cf_inst` (SUBST1_TAC o SYM) >>
+     ld_frame_singleton_on ``dload_live_layout lo (row:ld_frame).lf_src.vs_alloca_next t rs``
+       (ld_frame_singleton_saved_source_tac >>
+        qpat_assum `(EL k stk).cf_fn = (EL k fs).lf_fn` (SUBST1_TAC o SYM) >>
+        qpat_assum `(EL k stk).cf_state = (EL k fs).lf_src` (SUBST1_TAC o SYM)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC);
 
 val ld_frame_singleton_saved_control_tac =
-  TRY (FIRST_PROVE [qmatch_goalsub_rename_tac `dload_control_match _ _ _ _ _ _ _ _` >>
-    qx_gen_tac `k` >> strip_tac >>
-    qpat_assum `!k. _ ==> dload_control_match (EL k fs).lf_supply _ _ _ _ _ _ _`
-      (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >>
-    ld_frame_singleton_saved_source_tac >>
-    qpat_assum `(EL k stk).cf_fn = (EL k fs).lf_fn` (fn hf =>
-      qpat_assum `(EL k stk).cf_state = (EL k fs).lf_src` (fn hs =>
-        simp[NoAsms,hf,hs]))]);
+  ld_frame_singleton_on ``dload_control_match q f g s t i E k``
+    (qx_gen_tac `k` >> strip_tac >>
+     qpat_assum `!k. _ ==> dload_control_match (EL k fs).lf_supply _ _ _ _ _ _ _`
+       (qspec_then `k` mp_tac) >>
+     (impl_tac >- first_assum ACCEPT_TAC) >>
+     ld_frame_singleton_saved_source_tac >>
+     qpat_assum `(EL k stk).cf_fn = (EL k fs).lf_fn` (fn hf =>
+       qpat_assum `(EL k stk).cf_state = (EL k fs).lf_src` (fn hs =>
+         simp[NoAsms,hf,hs])));
 
 val ld_frame_singleton_finish_tac =
   simp[Abbr `tnext`] >>
-  TRY (qmatch_goalsub_rename_tac `HD lhs = HD rhs` >>
-    (qpat_assum `ti' = HD lhs` mp_tac ORELSE qpat_assum `ti' = EL 0 lhs` mp_tac) >>
-    (qpat_assum `ti' = HD rhs` mp_tac ORELSE qpat_assum `ti' = EL 0 rhs` mp_tac) >>
-    simp[NoAsms,listTheory.EL] >> metis_tac[NoAsms]);
+  qmatch_goalsub_rename_tac `HD lhs = HD rhs` >>
+  qpat_assum `ti' = EL 0 lhs` (SUBST1_TAC o SYM o REWRITE_RULE [listTheory.EL]) >>
+  qpat_assum `ti' = EL 0 rhs` (SUBST1_TAC o SYM o REWRITE_RULE [listTheory.EL]) >>
+  REFL_TAC;
 
 val ld_frame_singleton_reset_tac =
   `sg = ss` by
@@ -2861,7 +2864,7 @@ val ld_frame_singleton_index_reset_tac =
 
 val ld_frame_singleton_sync_premises_tac =
   simp[NoAsms,HD,TL,EVERY_DEF] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ld_frame_singleton_exact_tac >>
   simp[Excl "MEM",Excl "EVERY_MEM"];
 
 val ld_frame_singleton_external_sync_tac =
@@ -2913,18 +2916,13 @@ val ld_frame_singleton_index_boundary_tac =
         (SPEC_ALL (MATCH_MP dload_boundary_core_index_update hb))));
 
 val ld_frame_singleton_alloca_reset_tac =
-  TRY (qpat_x_assum `Abbrev (g = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])) >>
   `g.lf_supply = f.lf_supply /\ g.lf_serial = f.lf_serial /\
    g.lf_fn = f.lf_fn /\ g.lf_Q = f.lf_Q /\ g.lf_src = sn /\ g.lf_tgt = tnext /\
    ld_image g = ld_image f` by
     (qpat_assum `g = f with <|lf_src := _; lf_tgt := _; lf_H := _; lf_tv := _|>`
        SUBST1_TAC >> simp[NoAsms,ld_image_def,Abbr `sn`,Abbr `tnext`,arithmeticTheory.ADD1]) >>
   `dload_control_match g.lf_supply f.lf_fn (ld_image f) sn tnext i E 0` by
-    (qpat_assum `g.lf_supply = f.lf_supply` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  `ld_sync lo P C vs stk PG (step_prov PG G inst ss) (step_taint inst f.lf_src ss tn)
-      f.lf_fn i sn tnext Ar (g::fs) N` by
-    (first_assum ACCEPT_TAC ORELSE (qpat_assum `Abbrev (Ar = _)`
-       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >> first_assum ACCEPT_TAC));
+    (qpat_assum `g.lf_supply = f.lf_supply` SUBST1_TAC >> first_assum ACCEPT_TAC);
 
 val ld_frame_singleton_alloca_slots_tac =
   `!a. a IN ld_slots A fs ==> FLOOKUP Ar a = FLOOKUP A a` by
@@ -2967,9 +2965,9 @@ val ld_frame_singleton_alloca_witness_tac =
   qexistsl [`stk`,`PG`,`step_prov PG G inst ss`,`step_taint inst f.lf_src ss tn`,
     `f.lf_fn`,`i`,`sn`,`tnext`,`Ar`,`g::fs`,`N`,`E`,`0`,`r1::rs`,
     `step_prov PH H0 inst s'`,`step_taint inst f.lf_tgt s' un0`,`0`,`f`,`A`] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> ld_frame_singleton_exact_tac >>
   simp[NoAsms,HD,TL,listTheory.EL,rich_listTheory.DROP,dload_prefix_zero,EVERY_DEF] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC);
+  rpt conj_tac >> ld_frame_singleton_exact_tac;
 
 val ld_frame_singleton_alloca_history_tac =
   `tnext.vs_gas_readings = s'.vs_gas_readings` by
@@ -2992,54 +2990,41 @@ val ld_frame_singleton_alloca_fields_tac =
      `sn.vs_call_ctx = f.lf_src.vs_call_ctx`,
      `sn.vs_gas_readings = s'.vs_gas_readings`,
      `tnext.vs_gas_readings = s'.vs_gas_readings`] >>
-  TRY (first_assum ACCEPT_TAC);
+  ld_frame_singleton_exact_tac;
 
-val ld_frame_singleton_alloca_geometry_tac =
-  TRY (FIRST_PROVE [qmatch_goalsub_rename_tac `list_precedes _ _ _` >>
-    qx_gen_tac `i0` >> qx_gen_tac `k0` >> strip_tac >>
-    qpat_assum `!i k. _ ==> list_precedes (EL i (f::fs)).lf_fn.fn_name _ _`
-      (qspecl_then [`i0`,`k0`] mp_tac) >>
-    (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-    qpat_assum `g.lf_fn = f.lf_fn` (fn he =>
-      Cases_on `i0` >> Cases_on `k0` >> simp[NoAsms,listTheory.EL,he])]) >>
-  TRY (FIRST_PROVE [qmatch_goalsub_rename_tac `(EL _ (r1::rs)).dr_scratch` >>
-    qpat_assum `LENGTH rs = LENGTH fs` SUBST1_TAC >>
-    qx_gen_tac `k` >> Cases_on `k`
-    >- (qpat_assum `r1.dr_scratch = FDOM s'.vs_allocas DIFF _` (fn h =>
-          simp[NoAsms,h,Abbr `tnext`,listTheory.EL,EXTENSION]) >>
-        metis_tac[NoAsms]) >>
-    strip_tac >>
-    qpat_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _`
-      (qspec_then `SUC n'` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms,listTheory.EL]]);
+val ld_frame_singleton_alloca_scratch_tac =
+  qpat_assum `LENGTH rs = LENGTH fs` SUBST1_TAC >>
+  qx_gen_tac `k` >> Cases_on `k`
+  >- (qpat_assum `r1.dr_scratch = FDOM s'.vs_allocas DIFF _` (fn h =>
+        simp[NoAsms,h,Abbr `tnext`,listTheory.EL,EXTENSION]) >>
+      metis_tac[NoAsms]) >>
+  strip_tac >>
+  qpat_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _`
+    (qspec_then `SUC n'` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms,listTheory.EL];
 
-val ld_frame_singleton_alloca_saved_tac =
-  TRY (FIRST_PROVE [qmatch_goalsub_rename_tac `dload_live_layout _ _ _ _` >>
-    qpat_assum `LENGTH stk = LENGTH fs` SUBST1_TAC >>
-    qx_gen_tac `k` >> strip_tac >>
-    qpat_assum `!k. _ ==> (EL k ds).cf_fn = _ /\ (EL k ds).cf_state = _`
-      (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-    qpat_assum `(EL k ds).cf_fn = ld_image (EL k fs)` SUBST1_TAC >>
-    qpat_assum `(EL k ds).cf_state = (EL k fs).lf_tgt` SUBST1_TAC >>
-    qpat_assum `!k. _ ==> dload_live_layout _ _ _ _ /\ _` (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms]]);
+val ld_frame_singleton_alloca_saved_row_tac =
+  qpat_assum `LENGTH stk = LENGTH fs` SUBST1_TAC >>
+  qx_gen_tac `k` >> strip_tac >>
+  qpat_assum `!k. _ ==> (EL k ds).cf_fn = _ /\ (EL k ds).cf_state = _`
+    (qspec_then `k` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_assum `(EL k ds).cf_fn = ld_image (EL k fs)` SUBST1_TAC >>
+  qpat_assum `(EL k ds).cf_state = (EL k fs).lf_tgt` SUBST1_TAC >>
+  qpat_assum `!k. _ ==> dload_live_layout _ _ _ _ /\ _` (qspec_then `k` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC);
 
-val ld_frame_singleton_alloca_control_tac =
-  TRY (FIRST_PROVE [qmatch_goalsub_rename_tac `dload_control_match _ _ _ _ _ _ _ _` >>
-    qpat_assum `LENGTH stk = LENGTH fs` SUBST1_TAC >>
-    qx_gen_tac `k` >> strip_tac >>
-    qpat_assum `!k. _ ==> (EL k ds).cf_fn = _ /\ (EL k ds).cf_state = _`
-      (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-    qpat_assum `(EL k ds).cf_fn = ld_image (EL k fs)` SUBST1_TAC >>
-    qpat_assum `(EL k ds).cf_state = (EL k fs).lf_tgt` SUBST1_TAC >>
-    qpat_assum `!k. _ ==> dload_live_layout _ _ _ _ /\ _` (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-    qpat_assum `(EL k stk).cf_inst = (EL k ds).cf_inst` SUBST1_TAC >>
-    qpat_assum `!k. _ ==> dload_control_match (EL k fs).lf_supply _ _ _ _ _ _ _`
-      (qspec_then `k` mp_tac) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms]]);
+val ld_frame_singleton_alloca_pack_tac =
+  ld_frame_singleton_alloca_witness_tac >> ld_frame_singleton_alloca_fields_tac
+  >~ [`list_precedes _ _ _`] >- ld_frame_singleton_precedes_tac
+  >~ [`(EL _ (r1::rs)).dr_scratch`] >- ld_frame_singleton_alloca_scratch_tac
+  >~ [`dload_live_layout _ _ _ _`] >-
+    (ld_frame_singleton_alloca_saved_row_tac >> simp[NoAsms]) >>
+  ld_frame_singleton_alloca_saved_row_tac >> strip_tac >>
+  qpat_assum `(EL k stk).cf_inst = (EL k ds).cf_inst` SUBST1_TAC >>
+  qpat_assum `!k. _ ==> dload_control_match (EL k fs).lf_supply _ _ _ _ _ _ _`
+    (qspec_then `k` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms];
 
 Theorem ld_frame_actual_occurrence[local]:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
@@ -4074,6 +4059,7 @@ Resume ld_frame_actual_occurrence[singleton_read_fields]:
      qpat_assum `s' = _ with vs_vars := _` SUBST1_TAC >> simp[NoAsms]) >>
   map_every (fn q => qpat_x_assum q (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
     [`Abbrev (sn = _)`, `Abbrev (tq = _)`] >>
+  qpat_x_assum `Abbrev (g = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   ld_frame_singleton_index_reset_tac >>
   ld_frame_singleton_reset_tac >>
   ld_frame_singleton_next_tac >>
@@ -4932,6 +4918,10 @@ Resume ld_frame_actual_occurrence[singleton_alloca_cached]:
       (qx_choose_then `Ar` strip_assume_tac)
    >- (qexists_tac `A` >> simp[markerTheory.Abbrev_def])) >>
   `!a. a IN FDOM A ==> FLOOKUP Ar a = FLOOKUP A a` by simp[Abbr `Ar`] >>
+  `ld_sync lo P C vs stk PG (step_prov PG G inst ss) (step_taint inst f.lf_src ss tn)
+      f.lf_fn i sn tnext Ar (g::fs) N` by
+    (qpat_assum `Abbrev (Ar = A)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `ld_sync _ _ _ _ _ _ _ _ _ i sn tnext A (g::fs) _` ACCEPT_TAC) >>
   ld_frame_singleton_alloca_reset_tac >>
   ld_frame_singleton_alloca_slots_tac >>
   ld_frame_singleton_head_tac >>
@@ -4940,11 +4930,7 @@ Resume ld_frame_actual_occurrence[singleton_alloca_cached]:
   ld_frame_singleton_gas_count_tac >>
   ld_frame_singleton_gas_tail_tac >>
   ld_frame_singleton_alloca_history_tac >>
-  ld_frame_singleton_alloca_witness_tac >>
-  ld_frame_singleton_alloca_fields_tac >>
-  ld_frame_singleton_alloca_geometry_tac >>
-  ld_frame_singleton_alloca_saved_tac >>
-  ld_frame_singleton_alloca_control_tac
+  ld_frame_singleton_alloca_pack_tac
 QED
 
 Resume ld_frame_actual_occurrence[singleton_alloca_fresh]:
@@ -5037,6 +5023,7 @@ Resume ld_frame_actual_occurrence[singleton_alloca_fresh_pack]:
      qpat_assum `tnext = s' with vs_inst_idx := _` SUBST1_TAC >>
      qpat_assum `Ar = A |+ _` SUBST1_TAC >>
      disch_then ACCEPT_TAC) >>
+  qpat_x_assum `Abbrev (g = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   ld_frame_singleton_alloca_reset_tac >>
   ld_frame_singleton_alloca_slots_tac >>
   ld_frame_singleton_head_tac >>
@@ -5045,11 +5032,7 @@ Resume ld_frame_actual_occurrence[singleton_alloca_fresh_pack]:
   ld_frame_singleton_gas_count_tac >>
   ld_frame_singleton_gas_tail_tac >>
   ld_frame_singleton_alloca_history_tac >>
-  ld_frame_singleton_alloca_witness_tac >>
-  ld_frame_singleton_alloca_fields_tac >>
-  ld_frame_singleton_alloca_geometry_tac >>
-  ld_frame_singleton_alloca_saved_tac >>
-  ld_frame_singleton_alloca_control_tac
+  ld_frame_singleton_alloca_pack_tac
 QED
 Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   `pre_fmp_opcode inst.inst_opcode` by
