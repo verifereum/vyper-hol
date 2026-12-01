@@ -3026,11 +3026,13 @@ Proof
       >- metis_tac[taint_agree_delegatecall_not_terminal] >>
       fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(), exec_create_not_Halt]) >>
   rpt strip_tac >>
+  `step_inst_base inst s = Abort a s'` by simp[] >>
   Cases_on `MEM inst.inst_opcode [CALL; STATICCALL]`
-  >- (irule taint_agree_call_abort >> metis_tac[]) >>
+  >- (drule_all taint_agree_call_abort >> simp[]) >>
   Cases_on `inst.inst_opcode = DELEGATECALL`
-  >- (irule taint_agree_delegatecall_abort >> metis_tac[]) >>
-  irule taint_agree_create_abort >> fs[MEM] >> metis_tac[]
+  >- (drule_all taint_agree_delegatecall_abort >> simp[]) >>
+  `MEM inst.inst_opcode [CREATE; CREATE2]` by fs[MEM] >>
+  drule_all taint_agree_create_abort >> simp[]
 QED
 
 Theorem taint_agree_dload:
