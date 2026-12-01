@@ -1770,24 +1770,39 @@ Resume ld_frame_copied_ptr_rows[taint]:
 QED
 
 Resume ld_frame_copied_ptr_rows[memory]:
-  strip_tac >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, wf_function_def, fn_labels_def] >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks)` by
     (drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
      fs[fn_labels_def]) >>
-  `~about_to_revert f i s` by metis_tac[dload_copied_about_to_revert] >>
-  `~in_revert_forward f s` by
-    (strip_tac >>
-     `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT` by
-       (qpat_x_assum `in_revert_forward f s` mp_tac >>
-        qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
-        simp[dload_control_match_def, active_inst_def, in_revert_forward_def,
-             revert_forward_at_def] >> rpt strip_tac >>
-        `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by
-          (irule venomExecProofsTheory.MEM_lookup_block >> simp[]) >>
-        gvs[revert_forward_pair_def, get_instruction_def]) >>
-     gvs[about_to_revert_def, source_memory_read_ranges_def]) >>
+  Cases_on `in_revert_forward f s`
+  >- (`source_memory_read_ranges i t <> []` by (strip_tac >> gvs[]) >>
+      `in_revert_forward g t` by metis_tac[dload_copied_forward_guard] >>
+      `active_inst g i t` by (drule dload_control_match_boundary >> simp[]) >>
+      qpat_x_assum `in_revert_forward g t` mp_tac >>
+      simp[in_revert_forward_def] >> strip_tac >>
+      `ALL_DISTINCT (fn_labels g)` by simp[fn_labels_def] >>
+      `get_instruction bb t.vs_inst_idx = SOME i` by
+        (qpat_assum `active_inst g i t`
+           (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
+         simp[]) >>
+      `?k. revert_forward_pair bb k t.vs_inst_idx` by
+        (qpat_x_assum `revert_forward_at bb t.vs_inst_idx` mp_tac >>
+         simp[revert_forward_at_def] >> rpt strip_tac
+         >- (gvs[revert_forward_pair_def] >> gvs[source_memory_read_ranges_def]) >>
+         metis_tac[]) >>
+      `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by
+        (qpat_assum `frame_reachable vs C' ds PH H un g i t`
+           (mp_tac o MATCH_MP dload_forward_window_clean) >>
+         qpat_assum `revert_forward_pair bb k t.vs_inst_idx`
+           (mp_tac o REWRITE_RULE [revert_forward_pair_def]) >>
+         strip_tac >> gvs[] >> strip_tac >>
+         simp[source_memory_read_ranges_def] >>
+         qpat_x_assum `!a j copy d src n p sz. _ ==> DISJOINT _ _`
+           irule >>
+         qexistsl [`k`,`inst1`,`p`,`t.vs_inst_idx`,`rds`,`src`] >> simp[]) >>
+      gvs[DISJOINT_DEF, EXTENSION, range_bytes_def] >> metis_tac[]) >>
   `i.inst_opcode <> DRET` by
     (fs[o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >> metis_tac[]) >>
   `~MEM i.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET]` by
@@ -1815,7 +1830,11 @@ Resume ld_frame_copied_ptr_rows[memory]:
      `b + (d + (i'-off)) IN tn.t_mem` by
        metis_tac[dload_memory_match_def] >>
      qexists `b + (d + (i'-off))` >> simp[] >> decide_tac) >>
-  fs[taint_ok_def] >> metis_tac[arithmeticTheory.ADD_COMM]
+  qpat_x_assum `taint_ok f tn i s` mp_tac >>
+  simp[taint_ok_def] >> strip_tac >>
+  qpat_x_assum `!a n k. MEM (a,n) (source_memory_read_ranges i s) /\ _ ==> _`
+    irule >>
+  metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Finalise ld_frame_copied_ptr_rows[local]
