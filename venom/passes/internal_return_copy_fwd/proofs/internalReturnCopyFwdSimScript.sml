@@ -1634,9 +1634,10 @@ Proof
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> simp[] >> metis_tac[]) >>
-  `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule taint_ok_observation_operand >> simp[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >> irule taint_ok_observation_read >>
+     qexistsl_tac [`fn`, `inst`, `w2n nw`, `s`] >> simp[]) >>
+  `op_taint tn len = {}` by
+    (drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
     metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
