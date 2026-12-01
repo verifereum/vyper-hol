@@ -2106,10 +2106,14 @@ Proof
   >- (rpt strip_tac >> Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD]`
       >- (irule taint_agree_load_word >> metis_tac[]) >>
       Cases_on `inst.inst_opcode = MSTORE8`
-      >- (irule taint_agree_byte_store_step >>
-          gvs[venomWfTheory.inst_wf_def] >> metis_tac[]) >>
-      irule taint_agree_word_store_step >> fs[MEM] >>
-      gvs[venomWfTheory.inst_wf_def] >> metis_tac[]) >>
+      >- (`inst.inst_outputs = []` by fs[venomWfTheory.inst_wf_def] >>
+          drule_all taint_agree_byte_store_step >> simp[]) >>
+      `MEM inst.inst_opcode [MSTORE; ISTORE]` by fs[MEM] >>
+      `inst.inst_outputs = []` by
+        (qpat_x_assum `MEM inst.inst_opcode [MSTORE; ISTORE]`
+           (strip_assume_tac o REWRITE_RULE [MEM]) >>
+         fs[venomWfTheory.inst_wf_def]) >>
+      drule_all taint_agree_word_store_step >> simp[]) >>
   rpt conj_tac >> rpt strip_tac >> fs[MEM] >>
   gvs[step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def, AllCaseEqs()]
 QED
