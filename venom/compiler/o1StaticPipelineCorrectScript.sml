@@ -195,6 +195,11 @@ Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel unit.cu_context ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
     ctx_abort_rq D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -274,6 +279,11 @@ Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel unit.cu_context ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
     ctx_abort_rq D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -459,46 +469,6 @@ Proof
   rpt strip_tac >>
   drule_all run_venom_pipeline_fuel_static_abort >> strip_tac >>
   qexists_tac `vs_in` >> metis_tac[ctx_sim_fuel_imp_ctx_sim]
-QED
-
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
-(* The static pipeline keeps a source revert's payload. *)
-Theorem run_venom_pipeline_correct_static_abort_revert_payload:
-  !D lo rpolicy unit out vs_out fmp.
-    o1_pipeline rpolicy unit = SOME out /\
-    o1_source_unit_ok unit /\
-    unit_entry_no_params unit /\
-    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-    o1_initial_state_ok vs_out /\ vs_out.vs_fmp = vs_out.vs_initial_fmp /\
-    code_layout_valid vs_out /\
-    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-       ~MEM (Label "runtime_begin") inst.inst_operands) /\
-    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-    fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
-    ?vs_in. raw_variant fmp vs_in vs_out /\
-      (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
-       mem_inv dload_offset_ok unit.cu_context vs_in /\
-       mem_inv dload_headroom_ok unit.cu_context vs_in ==>
-       ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       ctx_abort_rq D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       (o1_lowered_inv out.po_unit.cu_context vs_out \/
-        ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-           mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                     lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out) /\
-         !fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
-                ?u. run_context fuel unit.cu_context vs_in = Abort ExHalt_abort u)) /\
-       !fuel fuel' post tpost.
-         run_context fuel unit.cu_context vs_in = Abort Revert_abort post /\
-         run_context fuel' out.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
-         tpost.vs_returndata = post.vs_returndata)
-Proof
-  cheat
 QED
 
 Theorem run_venom_pipeline_run_bounded_static_abort:

@@ -181,6 +181,11 @@ Theorem o1_walk_pre_dft_sim_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel (stage 0) ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
     ctx_abort_rq D (stage 0) (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -256,6 +261,10 @@ Theorem o1_walk_dft_exit_static_abort_fixed:
               (t with vs_gas_readings := vs_out.vs_gas_readings)) /\
   o1_lowered_inv C7 (vs_out with vs_gas_readings := rds) ==>
   ctx_sim_fuel (cfg_norm_fuel C9) D C7 C9 (vs_out with vs_gas_readings := rds) vs_out /\
+  (!fuel fuel' post tpost.
+     run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort Revert_abort post /\
+     run_context fuel' C9 vs_out = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   ctx_abort_rq D C7 C9 (vs_out with vs_gas_readings := rds) vs_out /\
   (o1_lowered_inv C9 vs_out \/
    ((?eom. max_live_eom C9 = SOME eom /\

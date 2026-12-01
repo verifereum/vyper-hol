@@ -55,6 +55,10 @@ Theorem focus_static_replay_exit_for:
       (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
   ctx_sim D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+  (!fuel fuel' post tpost.
+     run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+     run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   ctx_abort_rq D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
   (fin = asm_opt_finalizer ==>

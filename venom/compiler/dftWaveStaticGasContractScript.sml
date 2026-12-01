@@ -52,6 +52,10 @@ Theorem dft_ctx_replay_gas_wave_static_abort:
      ?p d. ev_reachable orc vs' C' p d fn inst
               (t with vs_gas_readings := vs'.vs_gas_readings)) ==>
   ctx_sim_fuel I D C C' (vs' with vs_gas_readings := rds) vs' /\
+  (!fuel fuel' post tpost.
+     run_context fuel C (vs' with vs_gas_readings := rds) = Abort Revert_abort post /\
+     run_context fuel' C' vs' = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   (dead_wf D ==> ctx_abort_rq D C C' (vs' with vs_gas_readings := rds) vs') /\
   (o1_lowered_inv C (vs' with vs_gas_readings := rds) ==>
      o1_lowered_inv C' vs' \/
