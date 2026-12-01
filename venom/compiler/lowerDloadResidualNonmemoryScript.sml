@@ -822,13 +822,12 @@ Proof
   conj_tac
   >- (gen_tac >> disch_tac >> conj_tac
       >- (gen_tac >> disch_tac >> conj_tac >- metis_tac[] >>
-          gvs[] >> irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
-      irule ld_annotated_scalar_prov >>
-      goal_assum (drule_at (Pat `ld_annotated_reachable _ _ _ _ _ _ _ _ _ _ _`)) >>
-      simp[] >> metis_tac[]) >>
-  irule ld_taint_store_address_clean >>
-  qexistsl_tac [`fn`,`i`,`s`,`v`] >> simp[] >>
-  qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> metis_tac[]
+          irule ld_retpc_observable_operand >>
+          simp[] >> qexists_tac `i` >> gvs[]) >>
+      `!w. op = Var w ==> w NOTIN fn_pv P fn` by metis_tac[] >>
+      drule_all ld_annotated_scalar_prov >> simp[]) >>
+  `MEM i.inst_opcode [MSTORE; SSTORE; TSTORE; ISTORE]` by fs[MEM] >>
+  drule_all ld_taint_store_address_clean >> simp[]
 QED
 
 Theorem ld_normal_storage_write_backward:
