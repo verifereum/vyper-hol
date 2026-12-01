@@ -32,18 +32,18 @@ Proof
      >- metis_tac[ld_inst_input_ir] >> conj_tac
      >- (irule ld_numeric_operand_nonopaque >> simp[] >>
          qexists_tac `inst` >> gvs[]) >>
-     `op_taint tn (Var v) = {}` by
-       (irule ld_numeric_operand_untainted >> simp[] >>
-        qexistsl_tac [`f.lf_fn`, `inst`, `f.lf_src`] >> gvs[]) >>
+     `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+       gvs[MEM] >>
+     `op_taint tn (Var v) = {}` by (drule_all ld_numeric_operand_untainted >> simp[]) >>
      gvs[op_taint_def]) >>
   `inst.inst_opcode <> INVOKE` by gvs[] >>
   gvs[step_inst_non_invoke] >>
   qpat_x_assum `step_inst_base inst _ = _` mp_tac >>
-  gvs[] >> simp[Once step_inst_base_def] >>
-  strip_tac >> gvs[AllCaseEqs()] >>
-  once_rewrite_tac[step_inst_base_def] >>
-  asm_rewrite_tac[opcode_case_def] >> simp[] >>
-  metis_tac[]
+  pure_once_rewrite_tac[step_inst_base_def] >>
+  asm_rewrite_tac[opcode_case_def] >>
+  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  qmatch_goalsub_abbrev_tac `jump_to dest f.lf_tgt` >>
+  qexists_tac `dest` >> simp[Abbr `dest`]
 QED
 
 (* Jump dispatch leaves the data and allocation effect interface intact. *)
