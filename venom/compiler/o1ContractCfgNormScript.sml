@@ -2215,19 +2215,6 @@ Proof
   gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
 QED
 
-
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
-Theorem cfg_norm_stage_revert_payload:
-  ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  run_context fuel C vs = Abort Revert_abort s ==>
-  ?t. run_context (cfg_norm_fuel C' fuel) C' vs = Abort Revert_abort t /\
-      t.vs_returndata = s.vs_returndata
-Proof
-  cheat
-QED
-
 (* Row 8 to row 9 also holds for an incoming static frame. *)
 Theorem frame_sim_rf_observation_mem_inv_lowered_abort_under_requests:
   ctx_bisim C C' /\

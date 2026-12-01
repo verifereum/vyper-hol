@@ -566,7 +566,23 @@ QED
 
 (* Each reading carries an outcome-prefix simulation and a result proof
    conditional on storage. The re-entry induction closes that condition. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 41: bypassed to count breaks
+Triviality guard_compiler_readings:
+  call_guard_gas_link_stmt /\
+  vyper_call_staging fin policy tops runtime_bc am tx ret es /\
+  vyper_closed_world fin policy tops runtime_bc am tx H es /\
+  run_call es = SOME (r,es') /\ ~frame_resource_starved es r es' ==>
+  gas_readings_rel (gas_readings es)
+    (\gs.
+       (call_storage_ok am tx (MAP SND (call_trace es)) gs ==>
+        call_result_rel_at gs tops am tx es r es') /\
+       !res am' rqs obs pre rq co sfx.
+         call_external_trace (SOME (MAP SND (call_trace es))) gs am tx =
+           (res,am',rqs,obs) /\
+         obs = pre ++ StorageOutcome rq co :: sfx /\
+         valid_horizon (initial_evaluation_context am.sources am.layouts tx NONE)
+           (initial_state am []) H pre ==>
+         (co.co_accounts = rq.cr_accounts /\ co.co_tStorage = rq.cr_tStorage) \/
+         ?rq'. MEM (rq',co) (call_trace es) /\ request_agree H tx.target rq rq')
 Proof
   strip_tac >>
   `s1_request_prefix tops` by MATCH_ACCEPT_TAC s1_request_prefix_all >>
@@ -646,27 +662,6 @@ Proof
   `request_agree H tx.target rq (EL k s'.vs_requests)` by fs[Abbr `k`] >>
   metis_tac[request_agree_dead_trans]
 QED
-*)
-Triviality guard_compiler_readings:
-  call_guard_gas_link_stmt /\
-  vyper_call_staging fin policy tops runtime_bc am tx ret es /\
-  vyper_closed_world fin policy tops runtime_bc am tx H es /\
-  run_call es = SOME (r,es') /\ ~frame_resource_starved es r es' ==>
-  gas_readings_rel (gas_readings es)
-    (\gs.
-       (call_storage_ok am tx (MAP SND (call_trace es)) gs ==>
-        call_result_rel_at gs tops am tx es r es') /\
-       !res am' rqs obs pre rq co sfx.
-         call_external_trace (SOME (MAP SND (call_trace es))) gs am tx =
-           (res,am',rqs,obs) /\
-         obs = pre ++ StorageOutcome rq co :: sfx /\
-         valid_horizon (initial_evaluation_context am.sources am.layouts tx NONE)
-           (initial_state am []) H pre ==>
-         (co.co_accounts = rq.cr_accounts /\ co.co_tStorage = rq.cr_tStorage) \/
-         ?rq'. MEM (rq',co) (call_trace es) /\ request_agree H tx.target rq rq')
-Proof
-  cheat
-QED
 
 (* Supply the single-frame proof whenever a child dispatches. The trace
    induction supplies storage preservation for that child's own calls. *)
@@ -726,7 +721,8 @@ Proof
   BETA_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 59: bypassed to count breaks
+Theorem call_guard_gas_link:
+  call_guard_gas_link_stmt
 Proof
   rewrite_tac[call_guard_gas_link_stmt_def] >>
   rpt gen_tac >> strip_tac >>
@@ -913,10 +909,4 @@ Proof
             (qspec_then `(H:(bool # bytes32 # type_value) list # num list)` ACCEPT_TAC)) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Theorem call_guard_gas_link:
-  call_guard_gas_link_stmt
-Proof
-  cheat
 QED

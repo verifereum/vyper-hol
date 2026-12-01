@@ -1469,27 +1469,6 @@ Proof
     drule_all >> simp[]
 QED
 
-
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
-Theorem o1_walk_stages_sim_revert_payload:
-  (!k. k < LENGTH o1_fn_passes ==>
-       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
-         (stage k) (stage (SUC k))) /\
-  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
-  (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-  dead_wf D /\ o1_run_state_ok vs_out ==>
-  ?vs_in. raw_variant fmp vs_in vs_out /\
-    (o1_inv D 0 (stage 0) vs_in /\
-     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
-     ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D (stage 0) (stage (LENGTH o1_fn_passes)) vs_in vs_out /\
-     o1_inv D (LENGTH o1_fn_passes) (stage (LENGTH o1_fn_passes)) vs_out /\
-     (!fuel s. run_context fuel (stage 0) vs_in = Abort Revert_abort s ==>
-         ?t. run_context (cfg_norm_fuel (stage (LENGTH o1_fn_passes)) fuel) (stage (LENGTH o1_fn_passes)) vs_out = Abort Revert_abort t /\
-             t.vs_returndata = s.vs_returndata))
-Proof
-  cheat
-QED
-
 Theorem o1_walk_sim:
   fcg = fcg_analyze unit.cu_context /\ o1_ctx_shape unit.cu_context /\
   unit.cu_context.ctx_entry = SOME entry /\
@@ -1808,30 +1787,6 @@ Proof
        m.vs_returndata = []` by
     (irule o1_pre_walk_revert_empty >> metis_tac[]) >>
   metis_tac[]
-QED
-
-
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
-Theorem o1_pipeline_sim_revert_payload:
-  run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit =
-    SOME out /\
-  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
-  o1_ctx_shape out.po_unit.cu_context /\
-  entry_fn_first out.po_unit.cu_context /\
-  !D fmp vs_out. dead_wf D /\ o1_run_state_ok vs_out ==>
-    ?vs_in. raw_variant fmp vs_in vs_out /\
-      (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
-       ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
-         unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       o1_lowered_inv out.po_unit.cu_context vs_out /\
-       (!fuel post. run_context fuel unit.cu_context vs_in = Abort Revert_abort post ==>
-         ?tpost. run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
-                   out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
-                 tpost.vs_returndata = post.vs_returndata))
-Proof
-  cheat
 QED
 
 Theorem o1_ctx_shape_unit_shape_ok:

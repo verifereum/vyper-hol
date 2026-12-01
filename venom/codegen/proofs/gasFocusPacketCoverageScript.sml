@@ -1179,20 +1179,15 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 6: bypassed to count breaks
-Proof
-  Cases_on `inst.inst_opcode` >>
-  simp[dftGasInvCrossingProbeTheory.inv_memory_observation_def,
-    source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
-    source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def]
-QED
-*)
 Triviality cover_memory_observation:
   (~source_memory_reads_disjoint cpl inst s \/
    ~context_source_memory_writes_disjoint cpl inst s) ==>
   inv_memory_observation inst.inst_opcode
 Proof
-  cheat
+  Cases_on `inst.inst_opcode` >>
+  simp[dftGasInvCrossingProbeTheory.inv_memory_observation_def,
+    source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
+    source_memory_read_ranges_def, codegenRelTheory.source_memory_write_ranges_def]
 QED
 
 Triviality cover_trace_gas_length:
@@ -1555,7 +1550,16 @@ val cover_noerror_finish =
     eval_operands_def, stackPlanTypesTheory.is_label_operand_def] >>
   rpt (CASE_TAC >> gvs[cover_eval_operands_nil, eval_operands_def, eval_operand_def]);
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 7: bypassed to count breaks
+Triviality cover_noninvoke_noerror:
+  inst_wf inst /\ label_positions_ok inst /\
+  ~MEM inst.inst_opcode [INVOKE; PHI; DRET; DJMP] /\
+  (inst.inst_opcode = RET ==> inst.inst_operands <> []) /\
+  (!idx. MEM inst.inst_opcode [PARAM; FMP_PARAM] /\ inst.inst_operands = [Lit idx] ==>
+     w2n idx < LENGTH s.vs_params) /\
+  (!op. MEM op inst.inst_operands /\
+     (~MEM inst.inst_opcode [JMP; JNZ] \/ ~is_label_operand op) ==>
+     IS_SOME (eval_operand op s)) ==>
+  step_inst fuel C inst s <> Error err
 Proof
   strip_tac >>
   `~MEM inst.inst_opcode [JMP; JNZ] ==> IS_SOME (eval_operands inst.inst_operands s)` by
@@ -1697,20 +1701,6 @@ Proof
   >- cover_noerror_finish
   >- cover_noerror_finish
   >- cover_noerror_finish
-QED
-*)
-Triviality cover_noninvoke_noerror:
-  inst_wf inst /\ label_positions_ok inst /\
-  ~MEM inst.inst_opcode [INVOKE; PHI; DRET; DJMP] /\
-  (inst.inst_opcode = RET ==> inst.inst_operands <> []) /\
-  (!idx. MEM inst.inst_opcode [PARAM; FMP_PARAM] /\ inst.inst_operands = [Lit idx] ==>
-     w2n idx < LENGTH s.vs_params) /\
-  (!op. MEM op inst.inst_operands /\
-     (~MEM inst.inst_opcode [JMP; JNZ] \/ ~is_label_operand op) ==>
-     IS_SOME (eval_operand op s)) ==>
-  step_inst fuel C inst s <> Error err
-Proof
-  cheat
 QED
 
 

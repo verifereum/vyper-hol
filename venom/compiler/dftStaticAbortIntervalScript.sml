@@ -121,20 +121,15 @@ Proof
   first_x_assum drule >> gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  simp[] >> rpt strip_tac >>
-  gvs[write_effects_def, read_effects_def, all_effects_def,
-      dft_must_order_def, DISJOINT_DEF, EXTENSION] >>
-  metis_tac[]
-QED
-*)
 Theorem inv_abort_call_effects:
   MEM c.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
   Eff_MEMORY IN write_effects c.inst_opcode /\
   (MEM w.inst_opcode [SSTORE; TSTORE; LOG] ==> dft_must_order w c)
 Proof
-  cheat
+  simp[] >> rpt strip_tac >>
+  gvs[write_effects_def, read_effects_def, all_effects_def,
+      dft_must_order_def, DISJOINT_DEF, EXTENSION] >>
+  metis_tac[]
 QED
 
 Theorem inv_abort_normalized_inversion:

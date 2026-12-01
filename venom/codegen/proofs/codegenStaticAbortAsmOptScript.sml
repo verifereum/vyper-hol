@@ -117,7 +117,34 @@ fun accept_own_certificate th =
       (Q.SPECL [`installed`, `s`, `vs.vs_data_section`, `vs'.vs_requests`]
         (Q.INST [`allow_own` |-> `T`] th))));
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 1: bypassed to count breaks
+Theorem codegen_entry_asm_sim_abort_asm_opt_own:
+  !fuel rpolicy unit cp prog prog' Inv vs s a vs'.
+    generate_context_plan unit.cu_context = SOME cp /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok unit /\
+    codegen_context_obligations_abort Inv unit.cu_context cp /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (!fn inst l.
+      MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
+    label_flow_own_ok unit.cu_context /\
+    code_end_offset_ok
+      (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
+      unit.cu_context /\ sym_unit_static_ok unit /\
+    vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+    s.as_code = assemble prog' ++ vs.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cp prog vs s /\
+    run_context fuel unit.cu_context vs = Abort a vs' ==>
+    ?n ast.
+      (asm_steps (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' n s =
+           AsmRevert ast \/
+       asm_steps (SND (compute_label_offsets prog'))
+         (build_offset_to_pc prog') prog' n s =
+           AsmFault ast) /\
+      ast.as_requests <<= vs'.vs_requests
 Proof
   rpt gen_tac >> strip_tac >>
   `codegen_ready unit.cu_context` by fs[codegen_context_obligations_abort_def] >>
@@ -182,36 +209,4 @@ Proof
         end))) >>
     disch_then ACCEPT_TAC)) >>
   qunabbrev_tac `installed` >> simp[lo_reloc_refl]
-QED
-*)
-Theorem codegen_entry_asm_sim_abort_asm_opt_own:
-  !fuel rpolicy unit cp prog prog' Inv vs s a vs'.
-    generate_context_plan unit.cu_context = SOME cp /\
-    codegen_assembly rpolicy unit = SOME prog /\
-    asm_opt_finalizer rpolicy prog = SOME prog' /\
-    unit_shape_ok unit /\
-    codegen_context_obligations_abort Inv unit.cu_context cp /\
-    codegen_reachability_package Inv unit.cu_context vs /\
-    (!fn inst l.
-      MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
-      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
-      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-    label_flow_own_ok unit.cu_context /\
-    code_end_offset_ok
-      (\ctx fn inst s. Inv ctx fn inst s /\ ~in_static_abort_prefix fn s)
-      unit.cu_context /\ sym_unit_static_ok unit /\
-    vs.vs_code = assemble prog' ++ vs.vs_data_section /\
-    s.as_code = assemble prog' ++ vs.vs_data_section /\
-    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cp prog vs s /\
-    run_context fuel unit.cu_context vs = Abort a vs' ==>
-    ?n ast.
-      (asm_steps (SND (compute_label_offsets prog'))
-         (build_offset_to_pc prog') prog' n s =
-           AsmRevert ast \/
-       asm_steps (SND (compute_label_offsets prog'))
-         (build_offset_to_pc prog') prog' n s =
-           AsmFault ast) /\
-      ast.as_requests <<= vs'.vs_requests
-Proof
-  cheat
 QED

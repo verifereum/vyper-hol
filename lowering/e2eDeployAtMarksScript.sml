@@ -319,7 +319,51 @@ QED
 
 (* At one tail of gas readings past the marked ones, where the constructor
    run's storage guard holds. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 20: bypassed to count breaks
+Theorem deploy_correct_at_tail[local]:
+  fin IN accepted_finalizers /\
+  fin rpolicy prog = SOME prog' /\
+  compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
+  deploy_phases policy tops (assemble prog, runtime_bc)
+    (rpolicy, dunit, dout, prog, cplan) /\
+  deploy_state_rel tops (assemble prog') am tx es /\
+  LENGTH (call_trace es) < 2 ** 64 /\
+  vs_out = opt_deploy_entry_state_own prog prog' cplan tops es /\
+  txp = tx with code := vs_out.vs_code /\
+  deploy_source_ok tops am txp /\
+  ~(?t. runtime_bc = 0xEFw :: t) /\
+  w2n vs_out.vs_initial_fmp <= w2n fmp /\
+  w2n fmp < 2 ** 254 /\
+  imm_len tops + unit_alloca_budget dunit.cu_context +
+    32 * ctx_dload_count dunit.cu_context <= w2n fmp /\
+  raw_variant fmp vs vs_out /\
+  (~deploy_source_exempt tops
+     (load_contract (SOME vs.vs_outcomes)
+       (gas_explicit marks vs.vs_gas_readings ++ tail)
+       am txp [(NONE, tops)] []) ==>
+   !D. dead_wf D ==>
+     raw_unit_memory_ok dunit.cu_context vs /\
+     ptr_discipline (imm_len tops) dunit.cu_context vs /\
+     taint_within D dunit.cu_context vs /\
+     mem_inv dload_offset_ok dunit.cu_context vs /\
+     mem_inv dload_headroom_ok dunit.cu_context vs ==>
+     ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
+       vs_out /\
+     (fin = asm_opt_finalizer ==>
+        code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
+     o1_lowered_inv dout.po_unit.cu_context
+       vs_out) /\
+  deploy_unit_execution_correct_at marks tops runtime_bc am txp dunit vs /\
+  run_call es = SOME (r, es') /\
+  deploy_storage_ok tops am txp vs.vs_outcomes
+    (gas_explicit marks vs.vs_gas_readings ++ tail) ==>
+  creation_resource_starved es r es' \/
+  deploy_result_rel
+    (storage_trace_horizon
+       (SND (load_contract_trace (SOME vs.vs_outcomes)
+          (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] [])))
+    tops runtime_bc txp es r es'
+    (load_contract (SOME vs.vs_outcomes)
+       (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] [])
 Proof
   strip_tac >>
   `runtime_bc <> []` by
@@ -455,83 +499,12 @@ Proof
   impl_tac >- metis_tac[] >> strip_tac >>
   gvs[deploy_result_rel_code_update]
 QED
-*)
-Theorem deploy_correct_at_tail[local]:
-  fin IN accepted_finalizers /\
-  fin rpolicy prog = SOME prog' /\
-  compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-  deploy_phases policy tops (assemble prog, runtime_bc)
-    (rpolicy, dunit, dout, prog, cplan) /\
-  deploy_state_rel tops (assemble prog') am tx es /\
-  LENGTH (call_trace es) < 2 ** 64 /\
-  vs_out = opt_deploy_entry_state_own prog prog' cplan tops es /\
-  txp = tx with code := vs_out.vs_code /\
-  deploy_source_ok tops am txp /\
-  ~(?t. runtime_bc = 0xEFw :: t) /\
-  w2n vs_out.vs_initial_fmp <= w2n fmp /\
-  w2n fmp < 2 ** 254 /\
-  imm_len tops + unit_alloca_budget dunit.cu_context +
-    32 * ctx_dload_count dunit.cu_context <= w2n fmp /\
-  raw_variant fmp vs vs_out /\
-  (~deploy_source_exempt tops
-     (load_contract (SOME vs.vs_outcomes)
-       (gas_explicit marks vs.vs_gas_readings ++ tail)
-       am txp [(NONE, tops)] []) ==>
-   !D. dead_wf D ==>
-     raw_unit_memory_ok dunit.cu_context vs /\
-     ptr_discipline (imm_len tops) dunit.cu_context vs /\
-     taint_within D dunit.cu_context vs /\
-     mem_inv dload_offset_ok dunit.cu_context vs /\
-     mem_inv dload_headroom_ok dunit.cu_context vs ==>
-     ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
-       vs_out /\
-     (!fuel fuel' post tpost.
-        run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
-        run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
-        tpost.vs_returndata = post.vs_returndata) /\
-     (fin = asm_opt_finalizer ==>
-        code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
-     o1_lowered_inv dout.po_unit.cu_context
-       vs_out) /\
-  deploy_unit_execution_correct_at marks tops runtime_bc am txp dunit vs /\
-  run_call es = SOME (r, es') /\
-  deploy_storage_ok tops am txp vs.vs_outcomes
-    (gas_explicit marks vs.vs_gas_readings ++ tail) ==>
-  creation_resource_starved es r es' \/
-  deploy_result_rel
-    (storage_trace_horizon
-       (SND (load_contract_trace (SOME vs.vs_outcomes)
-          (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] [])))
-    tops runtime_bc txp es r es'
-    (load_contract (SOME vs.vs_outcomes)
-       (gas_explicit marks vs.vs_gas_readings ++ tail) am txp [(NONE, tops)] [])
-Proof
-  cheat
-QED
 
 (* TOP-LEVEL.  Where the frame is not starved, every filling of its gas
    readings that meets the constructor run's storage guard extends the marked
    readings of some raw entry state vs carrying the S4 facts and the
    selected-run certificate at its marks; then the deploy result relation
    holds at every filling. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 41: bypassed to count breaks
-Proof
-  rpt strip_tac >>
-  Cases_on `creation_resource_starved es r es'` >> fs[] >>
-  simp[deploy_call_result_rel_def] >>
-  drule gas_readings_rel_mono >> disch_then irule >>
-  rpt gen_tac >> BETA_TAC >> rpt strip_tac >>
-  qpat_x_assum `deploy_storage_ok _ _ _ _ gs ==> _` mp_tac >>
-  impl_tac >- gvs[] >> strip_tac >>
-  qpat_x_assum `gs = gas_explicit _ _ ++ _` SUBST_ALL_TAC >>
-  drule_all deploy_entry_facts >> strip_tac >>
-  qpat_x_assum `vs.vs_outcomes = _` (SUBST_ALL_TAC o SYM) >>
-  `~(?t. runtime_bc = 0xEFw :: t)` by fs[] >>
-  mp_tac deploy_correct_at_tail >>
-  impl_tac >- (gvs[] >> metis_tac[]) >>
-  strip_tac >> gvs[]
-QED
-*)
 Theorem e2e_deploy_correct_from_gas_link:
   !fin policy tops deploy_bc runtime_bc rpolicy dunit dout prog prog' cplan
    am tx txp es vs_out fmp r es'.
@@ -569,10 +542,6 @@ Theorem e2e_deploy_correct_from_gas_link:
                   mem_inv dload_headroom_ok dunit.cu_context vs ==>
                   ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
                     vs_out /\
-                  (!fuel fuel' post tpost.
-                     run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
-                     run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
-                     tpost.vs_returndata = post.vs_returndata) /\
                   (fin = asm_opt_finalizer ==>
                      code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
                   o1_lowered_inv dout.po_unit.cu_context
@@ -582,5 +551,18 @@ Theorem e2e_deploy_correct_from_gas_link:
     creation_resource_starved es r es' \/
     deploy_call_result_rel tops runtime_bc am txp es r es'
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `creation_resource_starved es r es'` >> fs[] >>
+  simp[deploy_call_result_rel_def] >>
+  drule gas_readings_rel_mono >> disch_then irule >>
+  rpt gen_tac >> BETA_TAC >> rpt strip_tac >>
+  qpat_x_assum `deploy_storage_ok _ _ _ _ gs ==> _` mp_tac >>
+  impl_tac >- gvs[] >> strip_tac >>
+  qpat_x_assum `gs = gas_explicit _ _ ++ _` SUBST_ALL_TAC >>
+  drule_all deploy_entry_facts >> strip_tac >>
+  qpat_x_assum `vs.vs_outcomes = _` (SUBST_ALL_TAC o SYM) >>
+  `~(?t. runtime_bc = 0xEFw :: t)` by fs[] >>
+  mp_tac deploy_correct_at_tail >>
+  impl_tac >- (gvs[] >> metis_tac[]) >>
+  strip_tac >> gvs[]
 QED

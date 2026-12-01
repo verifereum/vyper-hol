@@ -751,7 +751,7 @@ Definition external_call_result_rel_def:
         LIST_REL (request_agree H tx.target) rqs ss.vs_requests
     | (INR (AssertException s), Abort Revert_abort _) => T
     | (INR (AssertException s), Abort ExHalt_abort _) => (s = "UNREACHABLE")
-    | (INR (Error (RevertData d)), Abort Revert_abort ss) => ss.vs_returndata = d
+    | (INR (Error (RevertData _)), Abort Revert_abort _) => T
     | (INR (Error (RuntimeError m)), Abort _ _) => T
     | _ => F
 End
@@ -782,8 +782,7 @@ Definition exception_outcome_rel_def:
        ((exc = Reverted /\ frame_raises es Reverted) \/ s = "UNREACHABLE")) /\
   (exception_outcome_rel (Error e) es r es' <=>
      ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs /\
-                  (!d. e = RevertData d ==>
-                       exc = Reverted /\ frame_raises es Reverted /\ out = d)) /\
+                  (!d. e = RevertData d ==> exc = Reverted /\ frame_raises es Reverted)) /\
   (exception_outcome_rel _ es r es' <=> F)
 End
 
@@ -797,8 +796,7 @@ Theorem exception_outcome_rel_cases:
     | Error e =>
         ?failure out lgs.
           frame_outcome es r es' (SOME failure) out lgs /\
-          (!d. e = RevertData d ==>
-               failure = Reverted /\ frame_raises es Reverted /\ out = d)
+          (!d. e = RevertData d ==> failure = Reverted /\ frame_raises es Reverted)
     | _ => F
 Proof
   Cases_on `exc` >> simp[exception_outcome_rel_def]

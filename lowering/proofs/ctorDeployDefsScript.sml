@@ -265,8 +265,7 @@ Definition deploy_venom_result_rel_def:
           LIST_REL (request_agree H cx.txn.target) rqs ss.vs_requests
     | (INR (AssertException s), Abort Revert_abort _) => T
     | (INR (AssertException s), Abort ExHalt_abort _) => (s = "UNREACHABLE")
-    | (INR (Error e), Abort a s) =>
-        (!d. e = RevertData d ==> a = Revert_abort /\ s.vs_returndata = d)
+    | (INR (Error e), Abort a _) => (!d. e = RevertData d ==> a = Revert_abort)
     | _ => F
 End
 

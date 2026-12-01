@@ -48,7 +48,7 @@ Definition external_call_result_rel_mods_def:
         LIST_REL (request_agree H tx.target) rqs ss.vs_requests
     | (INR (AssertException s), Abort Revert_abort _) => T
     | (INR (AssertException s), Abort ExHalt_abort _) => (s = "UNREACHABLE")
-    | (INR (Error (RevertData d)), Abort Revert_abort ss) => ss.vs_returndata = d
+    | (INR (Error (RevertData _)), Abort Revert_abort _) => T
     | (INR (Error (RuntimeError m)), Abort _ _) => T
     | _ => F
 End

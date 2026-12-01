@@ -140,18 +140,6 @@ Proof
   gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
 QED
 
-
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
-Theorem make_ssa_stage_revert_payload:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  run_context fuel C vs = Abort Revert_abort s ==>
-  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
-Proof
-  cheat
-QED
-
 (* Every memory fact that exempts revert forwarding carries over. *)
 Theorem make_ssa_stage_mem_inv:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
