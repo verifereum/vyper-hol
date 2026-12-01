@@ -285,25 +285,6 @@ Proof
   rw[terminates_def] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
-Proof
-  PairCases_on `src` >> Cases_on `res` >> Cases_on `res'` >>
-  gvs[unit_result_rel_def, external_call_result_rel_def, AllCaseEqs(),
-      observable_equiv_def] >>
-  rpt strip_tac >> gvs[] >> Cases_on `src0` >> gvs[] >>
-  Cases_on `a` >> Cases_on `a'` >> gvs[] >>
-  Cases_on `y` >> TRY (rename1 `Error err` >> Cases_on `err`) >> gvs[]
-QED
-*)
-Theorem external_call_result_rel_unit_transport:
-  external_call_result_rel H tops ret tx src res /\ unit_result_rel res res' /\
-  (!s. res = Abort Revert_abort s ==>
-        ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
-  external_call_result_rel H tops ret tx src res'
-Proof
-  cheat
-QED
-
 (* ===== Frame composition, separated by semantic outcome ===== *)
 
 Theorem venom_frame_rel_abort_failure:
