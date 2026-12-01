@@ -88,16 +88,6 @@ QED
 (* This boundary consumes precisely the old-variable/ghost and write-back
    frames returned by shared unwrap. The encoder's allocation premises
    are recovered here rather than passed to the body theorem. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs6: bypassed to count breaks
-Proof
-  rpt strip_tac >>
-  `?w. eval_operand op s = SOME w` by metis_tac[expr_val_rel_def] >>
-  `~is_word_type (BaseT (StringT cap))` by simp[is_word_type_def] >>
-  drule_all ptr_val_ok_string_covers >> strip_tac >>
-  rename1 `op = Var src` >> qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
-  suspend "source"
-QED
-*)
 Theorem reason_normalized_tail_origin_ptr:
   stmt_state_rel H ctx func cenv cx ee s ==>
   wb_frame cenv ee ee sb sh s ==>
@@ -133,10 +123,14 @@ Theorem reason_normalized_tail_origin_ptr:
   ?z Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
-  cheat
+  rpt strip_tac >>
+  `?w. eval_operand op s = SOME w` by metis_tac[expr_val_rel_def] >>
+  `~is_word_type (BaseT (StringT cap))` by simp[is_word_type_def] >>
+  drule_all ptr_val_ok_string_covers >> strip_tac >>
+  rename1 `op = Var src` >> qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
+  suspend "source"
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs6: bypassed to count breaks
 Resume reason_normalized_tail_origin_ptr[source]:
   `ptr_mem_ok cx (BaseT (StringT cap)) (StringV str) (Var src) G tn s` by
     metis_tac[ptr_val_ok_def] >>
@@ -168,9 +162,7 @@ Resume reason_normalized_tail_origin_ptr[source]:
      strip_tac >> decide_tac) >>
   suspend "buffers"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs6: bypassed to count breaks
 Resume reason_normalized_tail_origin_ptr[buffers]:
   `!k. k < 3 ==> not_fresh_at sb ("%" ++ toString (v+k))` by
     (rpt strip_tac >> simp[NoAsms, not_fresh_at_def,
@@ -199,9 +191,7 @@ Resume reason_normalized_tail_origin_ptr[buffers]:
      pure_rewrite_tac[ptr_covers_def] >> metis_tac[ADD_0]) >>
   suspend "allocation"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs6: bypassed to count breaks
 Resume reason_normalized_tail_origin_ptr[allocation]:
   `FLOOKUP s.vs_allocas id = SOME (B,64+M) /\
    FLOOKUP s.vs_allocas (id+3) = SOME (TP,M)` by
@@ -232,11 +222,8 @@ Resume reason_normalized_tail_origin_ptr[allocation]:
   qexistsl_tac [`B`,`LENGTH str`,`M`,`TP`,`bb`,`j`,`w2n w`,`src`,`u`,`v`] >>
   metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs6: bypassed to count breaks
 Finalise reason_normalized_tail_origin_ptr
-*)
 
 Theorem reason_nonliteral_encoder_origin_ptr:
   compile_expr cenv ty e sa = (vv,sm) /\
