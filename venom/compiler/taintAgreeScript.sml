@@ -2949,14 +2949,14 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   Cases_on `MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT]`
-  >- (irule taint_agree_assert_step >> metis_tac[]) >>
+  >- (drule_all taint_agree_assert_step >> simp[]) >>
   `MEM inst.inst_opcode [RET; STOP; SINK; RETURN; SELFDESTRUCT]` by fs[MEM] >>
   conj_tac
   >- (rpt strip_tac >> fs[MEM] >>
       gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   conj_tac
   >- (rpt strip_tac >> Cases_on `inst.inst_opcode = RET`
-      >- (irule taint_agree_ret >> metis_tac[]) >>
+      >- (drule_all taint_agree_ret >> simp[]) >>
       fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   conj_tac
   >- (rpt strip_tac >> Cases_on `inst.inst_opcode = RETURN`
