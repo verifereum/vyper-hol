@@ -244,9 +244,14 @@ Resume history_deployed_mods[entry_preservation]:
   simp[Abbr `P`] >>
   qexists_tac `world_after_call (entry_world am e) res after` >>
   simp[call_world_static_fields, entry_world_def] >>
-  Cases_on `e = s` >>
-  gvs[world_after_call_def, e2eDefsTheory.next_source_machine_def,
-      lookup_account_process_deletions]
+  (Cases_on `e = s`
+   >- (qpat_assum `e = s ==> res = INR NONE` drule >>
+       disch_then SUBST1_TAC >>
+       simp[world_after_call_def, e2eDefsTheory.next_source_machine_def,
+            lookup_account_process_deletions])
+   >- (qpat_assum `e <> s ==> res = INL ()` drule >>
+       disch_then SUBST1_TAC >>
+       simp[world_after_call_def]))
 QED
 
 Finalise history_deployed_mods
