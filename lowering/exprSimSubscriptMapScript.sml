@@ -5,7 +5,7 @@
 
 Theory exprSimSubscriptMap
 Ancestors
-  exprSimMapDefs exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage exprSimPopNested
+  exprSimMapDefs exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage
   exprSimArrayIndex exprSimDefs gasContext gasSummary gasSummaryCompose gasExemptCert vyperState
   exprLowering placeTypingProps vyperAST vyperTypeSystem vyperTypeCallGraph
   vyperTypeCallStackSoundness supportedExprTraverse allocLimits
@@ -21,6 +21,11 @@ Ancestors
   exprSimSubscriptArraySource exprBodyPreProps
   gasOutcome loweringPosts context venomState stmtSimProps
   gasStorage vyperStorageTrace vyperStorageFootprint aggregateCountedOutcome
+  exprSimPopNestedBase[qualified] targetLocalLive[qualified] popTargetPre[qualified]
+  exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimCalldataSlice[qualified] exprSimPopNestedLocalSuffix[qualified]
+  exprSimPopNestedLocalSource[qualified] exprSimPopNestedLocalHandoff[qualified]
+  targetPlaceSim[qualified] targetPlaceSimCases[qualified] targetPlaceSimCasesBase[qualified]
 Libs
   monadsyntax
 

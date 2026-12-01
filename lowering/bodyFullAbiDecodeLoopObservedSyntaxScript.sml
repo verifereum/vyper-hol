@@ -1,6 +1,7 @@
 Theory bodyFullAbiDecodeLoopObservedSyntax
 Ancestors
-  bodyFullAbiDecodeRuntimeLoopSyntax fragGasPath bodyPtrDefs
+   fragGasPath bodyPtrDefs
+  bodyFullAbiDecodeInterface[qualified] abiDecoderLoopSetup[qualified]
 Libs
   bodyFullAbiDecodeLoopObservedSyntaxLib
 

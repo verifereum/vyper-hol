@@ -3843,18 +3843,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem lf_at_opcode_inv[local]:
-  !i aliases bp uc insts v lfact.
-    FLOOKUP (lf_at aliases bp uc insts i) v = SOME lfact ==>
-    is_load_fact_opcode lfact.lf_opcode
-Proof
-  Induct_on `i` >> simp[lf_at_def, FLOOKUP_EMPTY] >>
-  rpt gen_tac >> IF_CASES_TAC >> simp[]
-  >- (strip_tac >> drule lse_lookup_origin >> strip_tac >>
-      gvs[] >> metis_tac[]) >>
-  metis_tac[]
-QED
-
 (* Static SSA infrastructure, before the execution invariant consumers. *)
 Triviality copy_elision_inst_outputs[local]:
   !bp dfg v inst.

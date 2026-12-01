@@ -18,9 +18,11 @@ Theory bodySimMakeArrayWidened
 Ancestors
   exprSimSource exprSimAggregateBodyCase
   exprSimHypsDefs
-  list bodySim  exprSimHyps exprSimOperators exprSimAttribute
-  exprSimPlaces exprSimPopNested targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
+  list bodySim exprSimHyps exprSimOperators exprSimAttribute
+  exprSimPlaces targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
   vyperInterpreter vyperState vyperContext vyperTypeCallGraph
+  popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
 
 (* As for body_struct_lit_widened_call_elem (bodySimStructLitWidened), for
    an array literal. *)

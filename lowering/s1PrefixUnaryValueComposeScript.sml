@@ -1,7 +1,7 @@
-(* Request-prefix companion to bodyFullUnaryValueCompose. *)
+(* Request-prefix form of the unary value composition. *)
 Theory s1PrefixUnaryValueCompose
 Ancestors
-  s1PrefixPreds bodyFullUnaryValueCompose s1PrefixDefs
+  s1PrefixPreds s1PrefixDefs
   s1PrefixCompose s1PrefixProps gasOutcomeFullCompose
   vyperStorageFootprint vyperStorageTrace sum
 

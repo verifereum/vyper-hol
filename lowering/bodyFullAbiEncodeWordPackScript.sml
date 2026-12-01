@@ -1,6 +1,6 @@
 Theory bodyFullAbiEncodeWordPack
 Ancestors
-  bodyFullAbiEncodeAllocOrigin bodyFullAbiEncodeSetupTail bodyFullAbiEncodeSuffix
+  bodyFullAbiEncodeAllocOrigin bodyFullAbiEncodeSetupTail
   bodyFullAbiEncodeFinish bodyFullAbiEncodeCopy
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   typedCopyOriginPtrBase[qualified,ignore_grammar]
@@ -14,6 +14,9 @@ Ancestors
   emitHelper emitHelperProps exprLoweringProps localPtrsProps freshWrites
   fragGasOriginPtrLoop fragExec compileEnv venomState venomExecSemantics venomInst finite_map words arithmetic
   pred_set list rich_list ptrDiscipline bodyPtrDefs loweringStateRelDefs loweringPosts
+  abiEncoderWindowJoint[qualified] abiEncoderWindowContract[qualified]
+  ghostObservationPtr[qualified] exprSimAbiEncodeExecFrame[qualified]
+  externalReturnEncoderSites[qualified]
 
 Theorem abi_encode_word_pack_origin:
   lower_abi_encode mid 32

@@ -55,17 +55,3 @@ Proof
   strip_tac >> drule write_immutable_place_frame >> strip_tac >> gvs[]
 QED
 
-Theorem tuple_place_write_inv:
-  expr_sim_inv cenv cx env st /\ runtime_place_typed cx st p tv /\
-  value_has_type tv v /\ storage_place_region cx p /\
-  write_place cx p v st = (res,st') ==>
-  expr_sim_inv cenv cx env st'
-Proof
-  strip_tac >>
-  drule tuple_place_write_outcomes >> strip_tac >>
-  gvs[expr_sim_inv_def] >>
-  metis_tac[write_place_preserves_env_consistent,
-            write_place_preserves_state_well_typed,
-            write_place_preserves_accounts_well_typed,
-            write_place_popped_keys_indexed]
-QED

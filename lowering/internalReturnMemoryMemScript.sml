@@ -37,31 +37,6 @@ Libs
   monadsyntax
 
 
-Theorem internal_return_full_shadow_copy[local]:
-  ~is_word_type ty /\ 0 < type_memory_bytes cenv ty /\
-  compile_store_memory cenv op dst ty ty sa = ((),sm) /\
-  emit_inst RET [rpc] [] sm = ((),sb) /\
-  compile_store_memory cenv op' dst ty ty sa' = ((),sm') /\
-  emit_inst RET [rpc] [] sm' = ((),sb') /\
-  gas_shadow_state sb sb' ==>
-  op = op' /\ gas_shadow_state sa sa'
-Proof
-  Cases_on `is_bytestring_type ty` >>
-  simp[compile_store_memory_def, compile_store_bytestring_def,
-    compile_bytestring_copy_len_def, comp_bind_def, comp_ignore_bind_def,
-    emit_op_def, emit_void_def, emit_inst_def, fresh_var_def, fresh_id_def,
-    emit_def, comp_return_def] >>
-  strip_tac >>
-  gvs[comp_bind_def, comp_ignore_bind_def, fresh_var_def, fresh_id_def,
-    emit_def, comp_return_def, gas_shadow_state_def, gas_shadow_inst_def,
-    mk_inst_def] >>
-  Cases_on `type_memory_bytes cenv ty` >>
-  gvs[contextTheory.compile_copy_memory_def, emitHelperTheory.emit_void_def,
-    emitHelperTheory.emit_inst_def, comp_ignore_bind_def, comp_bind_def,
-    fresh_id_def, emit_def, comp_return_def,
-    gasShadowStateTheory.gas_shadow_inst_def, venomInstTheory.mk_inst_def]
-QED
-
 Theorem internal_return_source_env[local]:
   env_consistent env cx es /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =

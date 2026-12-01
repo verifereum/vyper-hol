@@ -36,7 +36,7 @@ Ancestors
   bodyFullPathHistory[qualified,ignore_grammar]
   bodyFullBuiltinWordPowCompose[qualified,ignore_grammar]
   bodyFullIfExpReach[qualified,ignore_grammar]
-  stmtSimDeclCompose[qualified,ignore_grammar] bodyFullForRounds
+  stmtSimDeclCompose[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullPostPathMods gasOutcomeIfSuffixMods gasOutcomeFullBindMods bodyForRangePopTypingMods[qualified]

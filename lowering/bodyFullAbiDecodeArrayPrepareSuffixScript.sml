@@ -6,8 +6,9 @@ Ancestors ptrDiscipline[qualified,ignore_grammar] dynCopyExec[qualified,ignore_g
   exprSimWordBuiltins abiEncoder emitHelper emitHelperProps
   venomInst venomExecSemantics venomState words list rich_list arithmetic
   ASCIInumbers loweringStateRelDefs compileEnv exprLoweringProps
-  abiDecodePtrBytesMember bodyPtrBopScalarCompile bodyPtrBopScalarSeq pred_set exprSimBopRestWordTail[qualified,ignore_grammar] builtinBytesMemory[qualified,ignore_grammar] exprOperandVar[qualified,ignore_grammar] bodyPtrIfExpBytesCounted[qualified,ignore_grammar] exprSimPrecompiles[qualified,ignore_grammar] calldataDecodePtr[qualified,ignore_grammar] bodyPtrBopArithmeticCompile[qualified,ignore_grammar] bodyFullAbiDecodeScalarObserved bodyFullAbiDecodeArrayPrepareCountStride bodyFullAbiDecodeLoopHeaderExact bodyFullAbiDecodeOwnedWordStoreObserved bodyFullAbiDecodeInputOrigin fragGasOriginPtrLoop fragGasPath valueEncodingProps venomMemProps
+  abiDecodePtrBytesMember bodyPtrBopScalarCompile bodyPtrBopScalarSeq pred_set exprSimBopRestWordTail[qualified,ignore_grammar] builtinBytesMemory[qualified,ignore_grammar] exprOperandVar[qualified,ignore_grammar] bodyPtrIfExpBytesCounted[qualified,ignore_grammar] exprSimPrecompiles[qualified,ignore_grammar] calldataDecodePtr[qualified,ignore_grammar] bodyPtrBopArithmeticCompile[qualified,ignore_grammar] bodyFullAbiDecodeScalarObserved bodyFullAbiDecodeLoopHeaderExact bodyFullAbiDecodeOwnedWordStoreObserved bodyFullAbiDecodeInputOrigin fragGasOriginPtrLoop fragGasPath valueEncodingProps venomMemProps
   bodyFullAbiDecodeGuardReadObserved[qualified]
+  exprSimAbiDecodeWidthBoundary[qualified]
 
 (* Guard inputs are older than the emitted temporaries; the temporaries
    themselves may still contain values from an earlier iteration. *)
@@ -491,65 +492,3 @@ QED
 
 Finalise abi_decode_array_prepare_suffix_width_joint
 
-(* Canonical array metadata supplies the width bound at the count cut. *)
-Theorem abi_decode_array_prepare_suffix_joint:
-  abi_decode_dynarray_payload_guard head first stride hi count_st = ((),guard_st) /\
-  emit_op MLOAD [Var addr] guard_st = (Var cnt,reload_st) /\
-  emit_void MSTORE [Var dst;Var cnt] reload_st = ((),header_st) /\
-  fn_has_code count_st header_st fn /\ fn_inst_ids_distinct fn /\
-  (!obs. fn_has_code count_st header_st obs ==>
-    fn_has_code count_st guard_st obs /\ fn_has_code guard_st reload_st obs /\
-    fn_has_code reload_st header_st obs) /\
-  ~ctx_has_dalloca ctx /\ ~u.vs_halted /\ u.vs_current_bb = count_st.cs_current_bb /\
-  u.vs_inst_idx = LENGTH count_st.cs_current_insts /\ allocas_from lo u /\
-  (^owned_decoder_state) count_st u Gu tnu /\ (?H. V H) /\ (^input_origin) u /\
-  EVERY (\(b,bytes). output_base <= b /\ b+LENGTH bytes <= output_base+output_cap) protected /\
-  not_fresh_at count_st input /\ local_ptrs_reserved ce count_st /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at count_st x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at count_st x) /\
-  type_to_abi_dec_info ce.ce_struct_fields ce (ArrayT ty (Dynamic maxn)) =
-    DecDynArray child stride mem_sz dyn maxn /\
-  abi_decoder_coherent ce env ce.ce_struct_fields
-    (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
-  assignable_type env (ArrayT ty (Dynamic maxn)) /\
-  w2n dw + type_memory_size (ArrayTV tv (Dynamic maxn)) <= output_base+output_cap /\
-  abi_decoder_operand_live count_st.cs_next_var head /\
-  abi_decoder_operand_live count_st.cs_next_var hi /\ hi <> Lit 0w /\
-  eval_operand head u = SOME (n2w p) /\ eval_operand hi u = SOME (n2w h) /\
-  p < dimword (:256) /\ h < dimword (:256) /\ h <= LENGTH input_bytes /\
-  eval_operand first u = SOME (n2w c) /\ c <= maxn /\
-  op_prov Gu head = NONE /\ op_taint tnu head = {} /\
-  op_prov Gu first = NONE /\ op_taint tnu first = {} /\
-  op_prov Gu hi = NONE /\ op_taint tnu hi = {} /\
-  not_fresh_at count_st addr /\ abi_decode_ptr_window Gu tnu u addr a 32 /\
-  w2n a+32 <= u.vs_alloca_next /\ mem_word_at (w2n a) u.vs_memory = n2w c /\
-  not_fresh_at count_st dst /\ lookup_var dst u = SOME dw /\ ptr_covers Gu tnu dst u 32 /\
-  output_base <= w2n dw /\ w2n dw+32 <= output_base+output_cap /\
-  w2n dw+32 <= u.vs_alloca_next /\
-  (w2n input_word+LENGTH input_bytes <= w2n dw \/ w2n dw+32 <= w2n input_word) /\
-  EVERY (\(aid,q,b,k,bytes). b+k <= w2n dw \/ w2n dw+32 <= b) live /\
-  EVERY (\(b,bytes). b+LENGTH bytes <= w2n dw \/ w2n dw+32 <= b) protected ==>
-  ?r Gp tnp.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,Gu,tnu) [] (r,Gp,tnp)) /\
-    (!obs. fn_has_code count_st header_st obs ==> gas_path ctx obs u 0 r) /\
-    ((?t. r = Abort Revert_abort t) \/
-     (?t. r = OK t /\ p+c*stride <= h /\ p+c*stride <= LENGTH input_bytes /\
-       ~t.vs_halted /\ t.vs_current_bb = header_st.cs_current_bb /\
-       t.vs_inst_idx = LENGTH header_st.cs_current_insts /\ allocas_from lo t /\
-       (^owned_decoder_state) header_st t Gp tnp /\ (^input_origin) t /\
-       EVERY (\(b,bytes). output_base <= b /\ b+LENGTH bytes <= output_base+output_cap) protected /\
-       eval_operand (Var cnt) t = SOME (n2w c) /\ op_prov Gp (Var cnt) = NONE /\
-       op_taint tnp (Var cnt) = {} /\ not_fresh_at header_st cnt /\
-       mem_word_at (w2n dw) t.vs_memory = n2w c /\
-       (!i. w2n dw <= i /\ i < w2n dw+32 ==> i NOTIN tnp.t_mem) /\
-       (!x. not_fresh_at count_st x ==> lookup_var x t = lookup_var x u /\
-         FLOOKUP Gp x = FLOOKUP Gu x /\ op_taint tnp (Var x) = op_taint tnu (Var x)) /\
-       (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnp.t_mem ==>
-         i IN tnu.t_mem)))
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `c * stride < dimword (:256)` by
-    (drule_all abi_decode_array_prepare_count_stride >> simp[]) >>
-  match_mp_tac (BETA_RULE abi_decode_array_prepare_suffix_width_joint) >>
-  asm_rewrite_tac[]
-QED

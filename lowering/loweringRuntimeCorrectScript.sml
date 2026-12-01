@@ -300,7 +300,7 @@ QED
 (* ===== S1 ===== *)
 
 (* S1 when the value moves and the body starts, from the entry's endpoint
-   (runtimeEntryEndpoint): unit_execution_compose of the entry's pointer
+   (runtimeEntryEndpoint): unit_execution_compose_result_horizon of the entry's pointer
    path to the body's start and the body's gas_outcome_full, the call
    being call_external_trace at the call's outcomes.  Every entry that
    reaches the endpoint (the canonical one, any dispatched encoding, the

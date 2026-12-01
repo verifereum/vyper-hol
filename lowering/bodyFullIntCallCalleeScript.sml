@@ -23,7 +23,7 @@ Ancestors bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] lo
   contextRawReachable contextCodegenRel contextCodegenRelProps
   vyperInterpreter gasContext stmtSimDefs exprSimDefs compileEnv
   bodyFullIntCallDefs bodyFullIntCallByteFrame bodyFullPreds
-  constSubst constSubstStmtsPreserve bodyFullIntCallCheckedBody
+  constSubst constSubstStmtsPreserve
   vyperTypeContractFunction bodySimFull[qualified]
   bodyInvSplit bodyCallSupport[qualified,ignore_grammar] bodyInvCodeProps bodyInvExecutionProps bodyInvMetadataProps
   bodyInvIntCallPinsProps contractInvContextProps
@@ -42,6 +42,7 @@ Ancestors bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] lo
   intCallMaterializeFull memoryValueEncoding moduleLowering venomInst o1PassContract o1PipelineCompose unitShapeDefs entryStateRel stmtSimReturn stateRelProj
   accountsRelProps[qualified,ignore_grammar] vyperTypeContract vyperTypeInitialState vyperTypeEvalProofs vyperTypeInvariants vyperContext externalBodyFrame vyperTypeValues[qualified] vyperValueOperation[qualified]
   bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
+  alist[qualified]
 
 Theorem intcall_callee_compile_tables_mods[local]:
   contract_inv mods exps ctx cenv cx /\ contract_inv mods exps ctx ce cx' /\
@@ -58,15 +59,6 @@ Theorem intcall_callee_compile_tables_mods[local]:
   ce.ce_is_ctor = cenv.ce_is_ctor
 Proof
   simp[contract_inv_def, cenv_module_pins_mods_def] >> strip_tac >> simp[]
-QED
-
-Theorem intcall_callee_singleton_keys[local]:
-  body_inv tops ctx cenv cx ==>
-  ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))
-Proof
-  strip_tac >> drule bodySimTheory.body_inv_contract >>
-  disch_then (qspecl_then [`NONE`,`tops`] mp_tac o
-    MATCH_MP contract_inv_unqualified_variable_keys) >> simp[]
 QED
 
 Definition intcall_ghost_opcodes_def:

@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeRuntimeLoopBoundary
 Ancestors
-  bodyFullAbiDecodeRuntimeLoopSyntax bodyFullAbiDecodeLoopHeaderExact
+   bodyFullAbiDecodeLoopHeaderExact
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   decoderNavigationPtr abiDecoderComposition loweringStateRelDefs
   typedMemoryCopy bodyPtrDefs ptrDiscipline venomInst venomState

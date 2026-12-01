@@ -29,7 +29,7 @@ Ancestors
   gasOutcomeFullCompose exprSimProps exprSimSource exprLoweringProps
   bodyFullBopBytestringCuts bodyFullBopBytestringChild bodyFullBopBytestringPost
   bodyFullBopBytestringIntervals bodyFullBopBytestringFinalPost
-  bodyFullBopBytestringHash bodyFullBopBytestringDigest bodyFullBopBytestringFinish
+  bodyFullBopBytestringHash bodyFullBopBytestringDigest
   exprBopDigestProps bytestringHashProps vyperFiniteStoragePreservation
   exprLowering vyperTyping vyperTypeSystem loweringPosts valueEncoding vyperValueOperation
   exprSimMemDefs bodyPtrDefs gasShadow fragGasOriginPtr ptrDiscipline loweringSlice

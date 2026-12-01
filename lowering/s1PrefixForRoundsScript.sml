@@ -1,4 +1,4 @@
-(* Request-prefix companion to bodyFullForRounds. *)
+(* Request-prefix form of the for-loop rounds. *)
 Theory s1PrefixForRounds
 Ancestors
   s1PrefixCompose s1PrefixFrame s1PrefixProps stmtSimForRounds

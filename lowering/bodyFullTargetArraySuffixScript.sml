@@ -4,7 +4,7 @@ Ancestors
   bodySimStmtFacts[qualified] vyperTypeExprSoundness[qualified]
   targetPlaceSim[qualified]
   gasOutcomeFullMods[qualified] bodyInvSplit[qualified]
-  bodyFullTargetSubscript bodyFullTargetArraySource bodyFullTargetArrayLoad
+  bodyFullTargetSubscript bodyFullTargetArrayLoad
   bodyFullTargetArrayScalar bodyFullTargetAttribute targetSubscriptMemory
   targetSubscriptStorage bodyPtrDefs loweringPosts freshWrites fragGasOriginPtrDead
   targetSubscriptContinuation exprLowering exprSimArrayIndex

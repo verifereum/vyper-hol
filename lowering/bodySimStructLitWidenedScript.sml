@@ -18,9 +18,11 @@ Theory bodySimStructLitWidened
 Ancestors
   exprSimSource exprSimStructLitBodyCounted
   exprSimHypsDefs
-  list bodySim  exprSimHyps exprSimOperators exprSimAttribute
-  exprSimPlaces exprSimPopNested targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
+  list bodySim exprSimHyps exprSimOperators exprSimAttribute
+  exprSimPlaces targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
   vyperInterpreter vyperState vyperContext vyperTypeCallGraph
+  popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
 
 (* An aggregate literal with an element whose value the lowering lays out
    differently from the element's type: an internal call whose callee's

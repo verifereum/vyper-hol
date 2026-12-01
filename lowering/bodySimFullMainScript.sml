@@ -7,13 +7,14 @@
  *)
 Theory bodySimFullMain
 Ancestors bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaiseCustomError bodyFullAssertCustomError
-  bodyFullCases bodyFullCreateHeld bodyFullIf bodyFullExprStmt bodyFullExits bodyFullPreds bodySimFull gasShadow bodySim supportedStmts
+  bodyFullCases bodyFullCreateHeld bodyFullIf bodyFullPreds bodySimFull gasShadow bodySim supportedStmts
   vyperAST vyperInterpreter vyperState vyperTypeCallGraph typedCopyMetadata alist list
   vyperTypeContract[qualified,ignore_grammar] constSubst constSubstMods bodyLoopCalls
   contractInvContextProps bodyFullPredsMods bodyFullPostsMods bodyInvSplit[qualified]
   bodyCallLiveness s1PrefixSyntaxCalls bodyStorageCases[qualified] vyperCreate[qualified]
   vyperTypeEvalProofs[qualified] vyperContext[qualified]
   bodySimFullMainWidenedFacts
+  gasOutcomeExprStmtSourceMods[qualified]
 
 val _ = Parse.hide "body";
 

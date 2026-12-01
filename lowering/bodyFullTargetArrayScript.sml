@@ -7,7 +7,7 @@
 Theory bodyFullTargetArray
 Ancestors
   bodyInvSplit[qualified] bodyInvCodeProps
-  bodyFullTargetArraySource bodyFullTargetArraySuffix
+   bodyFullTargetArraySuffix
   bodyFullTargetSubscript bodyFullTargetDefs bodySimFull targetPlaceSim
   vyperTypeSystem vyperInterpreter vyperState
 
