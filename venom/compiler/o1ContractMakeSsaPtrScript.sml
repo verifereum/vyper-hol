@@ -113,7 +113,7 @@ Proof
     (strip_tac >> `allocas_below_fmp s` by metis_tac[] >>
      fs[allocas_below_fmp_def] >> metis_tac[]) >>
   `p /\ in_revert_forward fn s ==> in_revert_forward fn2 s2` by
-    (Cases_on `p` >> simp[] >>
+    (Cases_on `p` >> simp[] >> strip_tac >>
      drule_all make_ssa_lockstep_revert >> simp[]) >>
   `~p /\ inst2.inst_opcode = NOP ==> inst2.inst_operands = []` by
     (strip_tac >> gvs[]) >>
