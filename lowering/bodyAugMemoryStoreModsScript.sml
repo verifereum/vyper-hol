@@ -219,14 +219,6 @@ Resume augassign_memory_writeback_mods[endpoint]:
   suspend "post"
 QED
 
-Theorem aug_memory_input_frame[local]:
-  stmt_state_rel H ctx func cenv cx es s ==>
-  immutable_frame_mods func cenv cx es s
-Proof
-  simp[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def,
-       immutable_frame_mods_def, immutables_rel_mods_def, immutable_alloca_sep_mods_def]
-QED
-
 Theorem aug_memory_source_rebuild[local]:
   stmt_state_rel H ctx func cenv cx es s /\
   local_region cenv es.scopes s id (w2n b) sz /\
@@ -288,7 +280,7 @@ Resume aug_memory_source_rebuild[rebuild]:
   simp[Abbr `t`, mstore_def, venom_state_component_equality]
 QED
 
-Finalise aug_memory_source_rebuild
+Finalise aug_memory_source_rebuild[local]
 
 Theorem aug_memory_regions[local]:
   MAP FDOM ee.scopes = MAP FDOM es.scopes ==>
@@ -336,7 +328,7 @@ Resume augassign_memory_writeback_mods[post]:
        simp[stmt_state_rel_start_gas_obs] >>
      drule_all aug_memory_source_rebuild >> simp[]) >>
   `immutable_frame_mods func cenv cx es s` by
-    (qpat_assum `stmt_state_rel H ctx func cenv cx es s` (mp_tac o MATCH_MP aug_memory_input_frame) >> simp[]) >>
+    (qpat_assum `stmt_state_rel H ctx func cenv cx es s` (mp_tac o MATCH_MP bodySimFullMainWidenedFactsTheory.stmt_state_rel_frame_wide) >> simp[]) >>
   `immutable_frame_mods func cenv cx (es' with gas_obs := []) u` by
     (qpat_assum `u = _` (fn th => pure_once_rewrite_tac[th]) >>
      irule aug_memory_immutable_frame >>
@@ -436,7 +428,7 @@ Resume aug_memory_local_resources[other]:
   goal_assum (drule_at (Pat `lookup_scopes _ _ = _`)) >> simp[] >> metis_tac[]
 QED
 
-Finalise aug_memory_local_resources
+Finalise aug_memory_local_resources[local]
 
 Theorem aug_memory_prefix[local]:
   contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\

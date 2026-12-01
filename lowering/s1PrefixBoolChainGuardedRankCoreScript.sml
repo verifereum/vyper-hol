@@ -335,10 +335,7 @@ fun stmt_row port =
     irule (SIMP_RULE bool_ss stmt_simps
       (first (fn t => aconv (concl t) port) (CONJUNCTS th)))) >>
   asm_rewrite_tac[] >> rpt conj_tac >> rpt strip_tac >>
-  FIRST [first_assum ACCEPT_TAC,
-         (FIRST (map irule (CONJUNCTS body_sim_full_mutual)) >>
-          rpt strip_tac >> res_tac >> fs[loop_calls] >> NO_TAC),
-         ALL_TAC] >>
+  TRY (first_assum ACCEPT_TAC) >>
   TRY (FIRST (map irule (CONJUNCTS body_sim_full_mutual))) >>
   rpt strip_tac >> res_tac >> fs (syntax_calls @ [loop_calls]) >>
   metis_tac[ordered_custom_error_calls];

@@ -88,7 +88,7 @@ Resume affine_classified_step[left]:
   goal_assum (drule_at Any) >> gvs[])
 QED
 
-Finalise affine_classified_step
+Finalise affine_classified_step[local]
 
 Theorem affine_update_shape[local]:
   scalar_binary_opcode inst.inst_opcode /\ inst.inst_outputs = [v] /\

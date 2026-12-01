@@ -293,7 +293,7 @@ Resume selector_store_tail_certificate[result_coverage]:
   simp[Abbr `s2`, Abbr `s1`, mstore_def, update_var_def]
 QED
 
-Finalise selector_store_tail_certificate
+Finalise selector_store_tail_certificate[local]
 
 Theorem selector_suffix_certificate:
   code = [mk_inst ia ALLOCA [Lit 64w] [p];

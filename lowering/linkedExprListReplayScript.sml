@@ -11,14 +11,6 @@ Proof
   Induct >> simp[] >> Cases >> simp[subst_consts_expr_mods_def]
 QED
 
-Triviality eval_exprs_cons_read:
-  eval_exprs cx (e::es) =
-    bind (bind (eval_expr cx e) (read_result cx))
-      (\v. bind (eval_exprs cx es) (\vs. return (v::vs)))
-Proof
-  simp[Once evaluate_def, vyperStateTheory.bind_assoc]
-QED
-
 Triviality return_stmts_read:
   eval_stmts cx [Return (SOME e)] =
     bind (bind (eval_expr cx e) (read_result cx)) (\v. raise (ReturnException v))
@@ -33,7 +25,7 @@ Triviality eval_exprs_singleton_read:
   eval_exprs cx [e] =
     bind (bind (eval_expr cx e) (read_result cx)) (\v. return [v])
 Proof
-  simp[eval_exprs_cons_read, Once evaluate_def, vyperStateTheory.bind_return]
+  simp[exprSimWordArgsTheory.eval_exprs_cons_action, Once evaluate_def, vyperStateTheory.bind_return]
 QED
 
 Triviality expr_read_no_return:
@@ -57,11 +49,11 @@ Proof
   strip_tac >> gvs[] >> metis_tac[expr_read_no_return]
 QED
 
-Triviality eval_exprs_cons_singleton:
+Theorem eval_exprs_cons_singleton:
   eval_exprs cx (e::es) =
     bind (eval_exprs cx [e]) (\vs. bind (eval_exprs cx es) (\ws. return (HD vs::ws)))
 Proof
-  simp[eval_exprs_cons_read, Once evaluate_def, vyperStateTheory.bind_assoc,
+  simp[exprSimWordArgsTheory.eval_exprs_cons_action, Once evaluate_def, vyperStateTheory.bind_assoc,
        vyperStateTheory.bind_return]
 QED
 

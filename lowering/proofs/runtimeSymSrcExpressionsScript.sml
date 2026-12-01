@@ -121,7 +121,7 @@ Resume runtime_sym_expression_pointwise[typebuiltin]:
   metis_tac[]
 QED
 
-Finalise runtime_sym_expression_pointwise
+Finalise runtime_sym_expression_pointwise[local]
 
 Theorem runtime_sym_expression_contracts:
   runtime_sym_generator_contracts tops ==>

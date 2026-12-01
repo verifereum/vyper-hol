@@ -893,7 +893,7 @@ Resume finite_array_setup_prefix_origin[frames_and_path]:
   irule gas_origin_ptr_path_trans >> goal_assum drule >> simp[]
 QED
 
-Finalise finite_array_setup_prefix_origin
+Finalise finite_array_setup_prefix_origin[local]
 
 (* The setup head is shared by both the static and offset layouts. *)
 Theorem finite_array_setup_head_origin[local]:
@@ -1227,7 +1227,7 @@ Resume finite_array_offset_load_origin[load_endpoint]:
   simp[Abbr `s1`]
 QED
 
-Finalise finite_array_offset_load_origin
+Finalise finite_array_offset_load_origin[local]
 
 (* Specialize the scalar endpoint to ADD, also recording the ordinary
    result and the stronger variables-only physical frame needed at a cut. *)
@@ -1374,7 +1374,7 @@ Resume finite_array_pointer_sentinel_origin[compose]:
     (qspecl_then [`D`,`explicit`] mp_tac) >> simp[NoAsms]
 QED
 
-Finalise finite_array_pointer_sentinel_origin
+Finalise finite_array_pointer_sentinel_origin[local]
 
 (* The bounded offset check is straight-line scalar code: one certificate
    protects all old registers and suffices for the actual successful run. *)
@@ -1573,7 +1573,7 @@ Resume finite_array_pointer_bounded_origin[compose]:
     (qspecl_then [`D`,`explicit`] mp_tac) >> simp[NoAsms,Abbr `t1`]
 QED
 
-Finalise finite_array_pointer_bounded_origin
+Finalise finite_array_pointer_bounded_origin[local]
 
 (* The offset phase is an in-block extension, independent of its operands. *)
 Theorem finite_array_offset_code[local]:
@@ -1716,7 +1716,7 @@ Resume finite_array_offset_source_origin[join]:
     (qspecl_then [`D`,`explicit`] mp_tac) >> simp[NoAsms,Abbr `t0`,Abbr `s0`]
 QED
 
-Finalise finite_array_offset_source_origin
+Finalise finite_array_offset_source_origin[local]
 
 Theorem finite_array_offset_setup_origin[local]:
   abi_decode_array_element_setup (Var ip) src (Var output) MLOAD (Var source) hi di
@@ -1850,7 +1850,7 @@ Resume finite_array_offset_setup_origin[compose]:
   simp[Abbr `s0`] >> gvs[]
 QED
 
-Finalise finite_array_offset_setup_origin
+Finalise finite_array_offset_setup_origin[local]
 
 (* The raw endpoint carries the new child pointer; normalize its cursor
    before composing with the child. The source and the parent pointers
@@ -2017,7 +2017,7 @@ Resume finite_array_setup_child_joint[transport]:
   qexistsl [`G'`,`tn'`,`child`] >> simp[IgnAsm `b = a with vs_inst_idx := _`]
 QED
 
-Finalise finite_array_setup_child_joint
+Finalise finite_array_setup_child_joint[local]
 
 (* The table entry and the child payload have separate bounds. *)
 Theorem finite_array_child_position[local]:

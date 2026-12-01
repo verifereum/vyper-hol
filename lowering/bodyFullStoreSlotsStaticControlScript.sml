@@ -329,7 +329,7 @@ Resume store_slots_jnz_family[elements]:
   pure_rewrite_tac [store_slots_elements_skeleton] >> BETA_TAC >>
   FULL_SIMP_TAC std_ss [] >> slots_jnz_family_sequence
 QED
-Finalise store_slots_jnz_family
+Finalise store_slots_jnz_family[local]
 
 Theorem store_slots_fragment_jnz_operands:
   compile_store_slots cenv src dst ty tr sa = ((),sb) /\

@@ -574,7 +574,7 @@ Resume eval_observation_frame_pred[Builtin]:
   imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
 QED
 
-Finalise eval_observation_frame_pred
+Finalise eval_observation_frame_pred[local]
 
 (* An observation of the state that reads only the scopes and the immutables
    is kept by evaluating an expression or a target whose pops go only

@@ -1153,7 +1153,7 @@ Resume for_storage_scalar_step[specialize]:
   metis_tac[]
 QED
 
-Finalise for_storage_scalar_step
+Finalise for_storage_scalar_step[local]
 
 (* The length comparison and scaled offset are scalars. The final ADD
    preserves the base's provenance at ep, regardless of its storage bank.
@@ -1794,7 +1794,7 @@ Resume for_storage_observed_head_from_prefix[register_obs]:
   >- (qpat_assum `ghost_inv_at (DF H) lo d c0 cx ei Gu tnu u` mp_tac >>
       simp[NoAsms, Abbr `er`, ghost_inv_at_def] >>
       POP_ASSUM_LIST (K (metis_tac[])))
-  >- simp[Abbr `er`, bodyAppendLocalSourceTheory.expr_sim_inv_mods_update_gas_obs]
+  >- simp[Abbr `er`, exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]
   >- (qpat_assum `storage_well_formed_on cx ei (FST H)` mp_tac >>
       simp[NoAsms, Abbr `er`, vyperStorageFootprintTheory.storage_well_formed_on_def,
            stmtSimAppendStorageComposeTheory.get_storage_gas_obs])

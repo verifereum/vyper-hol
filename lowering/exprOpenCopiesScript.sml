@@ -173,7 +173,7 @@ Resume compile_store_memory_typed_open_family[struct_cons]:
   metis_tac[]
 QED
 
-Finalise compile_store_memory_typed_open_family
+Finalise compile_store_memory_typed_open_family[local]
 
 Theorem compile_store_memory_typed_open:
   !cenv dst dst_ty src src_ty sa r sb.

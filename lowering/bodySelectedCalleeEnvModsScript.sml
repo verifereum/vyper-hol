@@ -6,7 +6,7 @@ Ancestors
 
 (* Entry capture and materialization only replace the return locations and
    the local variable map. The immutable reservation is installed separately. *)
-Theorem selected_capture_env[local]:
+Theorem selected_capture_env:
   compile_internal_entry_prefix ce params has_rb entry = ((ce1,caps,rpc),capture) ==>
   ce1 = ce with <|ce_return_buf := ce1.ce_return_buf;
                   ce_return_pc := ce1.ce_return_pc|>
@@ -50,7 +50,7 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Theorem selected_body_env_shape[local]:
+Theorem selected_body_env_shape:
   compile_internal_entry_prefix ce params has_rb entry = ((ce1,caps,rpc),capture) /\
   materialize_internal_params ce1 caps reserved = (ce2,materialized) ==>
   ce2 with <|ce_imm_alloca := imm; ce_alloca_locals := T|> =

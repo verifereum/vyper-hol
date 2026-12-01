@@ -559,7 +559,7 @@ Resume resource_register_covered_decoder_zero_base_mutual[loop]:
   covered_dib deploy_ctor_coverage_emit_void >> covered_dib deploy_ctor_coverage_emit_inst >>
   covered_dib deploy_ctor_coverage_new_block >> simp covered_simps
 QED
-Finalise resource_register_covered_decoder_zero_base_mutual
+Finalise resource_register_covered_decoder_zero_base_mutual[local]
 
 Theorem deploy_ctor_covered_decoder_mutual:
   (!dst src opc hi info. opc <> ALLOCA ==>
@@ -1147,7 +1147,7 @@ Resume resource_register_shape_covered_decoder_zero_base_mutual[loop]:
   shape_dib deploy_ctor_shape_coverage_emit_void >> shape_dib deploy_ctor_shape_coverage_emit_inst >>
   shape_dib deploy_ctor_shape_coverage_new_block >> simp shape_simps
 QED
-Finalise resource_register_shape_covered_decoder_zero_base_mutual
+Finalise resource_register_shape_covered_decoder_zero_base_mutual[local]
 
 Theorem deploy_ctor_shape_covered_decoder_mutual:
   (!dst src opc hi info. opc <> ALLOCA ==>

@@ -4047,7 +4047,7 @@ Resume run_block_sim_structural[next]:
   goal_assum (drule_at (Pat `sim_inv _ _ _ _`)) >>
   gvs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-Finalise run_block_sim_structural
+Finalise run_block_sim_structural[local]
 
 Theorem halting_sig_equiv_structural[local]:
   !bb1 bb2 s1 s2 fuel ctx.
@@ -4283,7 +4283,7 @@ Resume tail_merge_fn_correct_structural_gen[continue]:
   simp[]
 QED
 
-Finalise tail_merge_fn_correct_structural_gen
+Finalise tail_merge_fn_correct_structural_gen[local]
 
 Theorem tail_merge_fn_correct_structural:
   !func s fuel ctx.

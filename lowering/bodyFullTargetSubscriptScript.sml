@@ -517,30 +517,6 @@ QED
 
 Finalise target_subscript_sim_full
 
-Theorem target_subscript_index_word:
-  is_int_type (expr_type e) /\ evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
-  value_has_type tv v /\
-  expr_post H ctx func cenv cx e es sm sn t1 mid2 v iop t2 ==>
-  ?i iw. v = IntV i /\ eval_operand iop t2 = SOME iw /\
-         i = (if is_signed_type (expr_type e) then w2i iw else &(w2n iw))
-Proof
-  strip_tac >>
-  Cases_on `expr_type e` >> gvs[vyperTypeSystemTheory.is_int_type_def] >>
-  rename1 `is_int_type (BaseT bt)` >> Cases_on `bt` >>
-  gvs[vyperTypeSystemTheory.is_int_type_def,
-      vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
-      vyperTypeSystemTheory.well_formed_type_def] >>
-  Cases_on `v` >> gvs[vyperTypingTheory.value_has_type_def] >>
-  fs[loweringPostsTheory.expr_post_def, loweringPostsTheory.expr_val_rel_def,
-     vyperValueTheory.evaluate_type_def, AllCaseEqs(),
-     compileEnvTheory.is_word_type_def,
-     valueEncodingTheory.typed_val_to_w256_def, valueEncodingTheory.val_to_w256_def,post_value_type_def] >>
-  mp_tac exprSimArithTheory.math_val_i2w >>
-  disch_then (qspec_then `expr_type e` (qspec_then `i` mp_tac)) >>
-  gvs[arithmeticPropsTheory.math_val_def, compileEnvTheory.is_signed_type_def,
-      compileEnvTheory.type_bits_def, vyperValueTheory.within_int_bound_def]
-QED
-
 
 Theorem immutable_target_operand_frame[local]:
   (!x. arg = Var x ==> not_fresh_at sm x) /\
@@ -907,9 +883,9 @@ Resume immutable_target_subscript_sim_full[tail]:
     (qspec_then `storage_trace_horizon mid2.storage_trace` (drule_then strip_assume_tac)) >>
   `?i iw. v = IntV i /\ eval_operand iop t2 = SOME iw /\
      i = (if is_signed_type (expr_type e) then w2i iw else &(w2n iw))` by
-    (irule (INST_TYPE [alpha |-> ``:256``] target_subscript_index_word) >> simp[] >>
+    (irule (INST_TYPE [alpha |-> ``:256``] bodyFullSubscriptSlotSourceTheory.int_index_post_view) >> simp[] >>
      qexistsl [`storage_trace_horizon mid2.storage_trace`,`cenv`,`ctx`,`cx`,
-       `mid1`,`func`,`mid2`,`sm`,`sn`,`t1`,`tyv`] >> simp[]) >>
+       `mid2`,`func`,`sn`,`sm`,`mid1`,`tyv`,`t1`] >> simp[]) >>
   gvs[] >>
   `!H. valid_horizon cx st0 H mid2.storage_trace ==>
      valid_horizon cx st0 H mid1.storage_trace` by

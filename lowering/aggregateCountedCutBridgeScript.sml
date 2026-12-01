@@ -174,7 +174,7 @@ Resume frag_observer_exit_path_raw_aux[entered]:
   metis_tac[cj 2 gas_path_rules, ADD]
 QED
 
-Finalise frag_observer_exit_path_raw_aux
+Finalise frag_observer_exit_path_raw_aux[local]
 
 Theorem frag_observer_exit_path_raw:
   cs_extends sa sb /\ fn_has_code sa sb fn /\ frag_gas_free sa sb /\

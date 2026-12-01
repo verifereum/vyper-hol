@@ -141,7 +141,7 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs()]
 QED
 
-Theorem ec_point_lower_value_safe_operand[local]:
+Theorem ec_point_lower_value_safe_operand:
   expr_body_pre cenv cx env e es /\
   expr_type e = ArrayT (BaseT (UintT 256)) (Fixed 2) /\
   local_ptrs_reserved cenv sa /\
@@ -1139,7 +1139,7 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem ec_input_stores_sim[local]:
+Theorem ec_input_stores_sim:
   (!p ib scalar sa sb s point bw wscalar func cenv cx es sc.
   (do xp <- emit_op ADD [p; Lit 0w];
       x <- emit_op MLOAD [xp];
@@ -2151,7 +2151,7 @@ Resume ec_points_run_disj[result]:
   simp[])
 QED
 
-Finalise ec_points_run_disj
+Finalise ec_points_run_disj[local]
 
 Theorem ec_expr_exit_INR_cast[local]:
   expr_exit (INR exc : value + exception) r ==>
@@ -2254,7 +2254,7 @@ Resume ec_outcome_then[exit]:
   irule gas_marked_exec_bind_exception >> first_assum ACCEPT_TAC
 QED
 
-Finalise ec_outcome_then
+Finalise ec_outcome_then[local]
 
 Theorem ec_eval_bind:
   (bt = ECAdd \/ bt = ECMul) ==>
@@ -2803,7 +2803,7 @@ Resume compile_ec_call_case[point_payload]:
   qexistsl_tac [`sa`, `p`, `q`] >> simp[] >> metis_tac[]
 QED
 
-Finalise compile_ec_call_case
+Finalise compile_ec_call_case[local]
 
 Theorem compile_ecadd_call_case:
   !nocalls ctx func cenv cx ann args.

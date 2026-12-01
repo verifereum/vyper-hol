@@ -2059,7 +2059,7 @@ Resume emit_one_input_on_stack[spilled_dead]:
   strip_tac >> gvs[stack_get_depth_push]
 QED
 
-Finalise emit_one_input_on_stack;
+Finalise emit_one_input_on_stack[local];
 
 Theorem assert_reorder_spill_wf[local]:
   !dfg op ps rops p2 lo d.

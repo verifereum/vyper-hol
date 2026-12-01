@@ -486,7 +486,7 @@ Resume mm_dload_frame_trace[blocks]:
   strip_tac >> metis_tac[mm_dload_frame_reachable_rules]) >> simp[]
 QED
 
-Finalise mm_dload_frame_trace
+Finalise mm_dload_frame_trace[local]
 
 Theorem mm_dload_pair_provenance[local]:
   MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions) ==>
@@ -1448,7 +1448,7 @@ Resume mm_dload_block_equiv[steps]:
   gvs[venomInstTheory.get_instruction_def, AllCaseEqs()]
 QED
 
-Finalise mm_dload_block_equiv
+Finalise mm_dload_block_equiv[local]
 
 Theorem mm_dload_blocks_equiv[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
@@ -1555,7 +1555,7 @@ Resume mm_dload_blocks_equiv[exits]:
   metis_tac[mm_dload_frame_reachable_rules]) >> gvs[]
 QED
 
-Finalise mm_dload_blocks_equiv
+Finalise mm_dload_blocks_equiv[local]
 
 Theorem mm_dload_visit_correct:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\

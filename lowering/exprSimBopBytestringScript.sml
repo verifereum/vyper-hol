@@ -442,7 +442,7 @@ Resume comparison_operand_outcome_suffix[exempt]:
   first_assum ACCEPT_TAC
 QED
 
-Finalise comparison_operand_outcome_suffix
+Finalise comparison_operand_outcome_suffix[local]
 
 Theorem compile_bop_bytestring_eqne_case:
   !nocalls ctx func cenv cx ann bop e1 e2.

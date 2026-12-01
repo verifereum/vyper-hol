@@ -122,7 +122,7 @@ Resume pseudo_current_cut_array[prefix]:
   gvs[] >> goal_assum (drule_at Any) >> simp[]
 QED
 
-Finalise pseudo_current_cut_array
+Finalise pseudo_current_cut_array[local]
 
 Theorem pseudo_current_cut_flat_length[local]:
   !q (xs:'a list list) (ys:'b list list).

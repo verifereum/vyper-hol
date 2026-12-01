@@ -520,7 +520,7 @@ Resume splice_run_within[hypotheses]:
   metis_tac[splice_inst_step_terminal, sym_result_rel_terminal]
 QED
 
-Finalise splice_run_within
+Finalise splice_run_within[local]
 
 Theorem asm_splice_window_refines_both:
   asm_splice_ok pat repl ∧

@@ -333,7 +333,7 @@ Proof
   irule venom_asm_rel_release_dead_spills >> simp[]
 QED
 
-Theorem gas_plan_local_sim[local]:
+Theorem gas_plan_local_sim:
   inst.inst_opcode = GAS /\ inst.inst_operands = [] /\ inst.inst_outputs = [out] /\
   generated_plan_state_wf spill_base ps /\
   EVERY (\op. case op of Var x => x <> out | _ => T) ps.ps_stack /\

@@ -7,7 +7,7 @@ Ancestors
   exprLoweringProps gasShadow vyperTypeSystem exprSimHypsDefs vyperTypeCallGraph
   vyperContext vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyInvSplit[qualified]
   exprBodyPreProps[qualified] bodyFullBopRestWordSource[qualified]
   bodyEmptyMemoryLayout[qualified] gasOutcomeInitialDomainMods[qualified]
   exprSimSubscriptArrayCompose[qualified]
@@ -50,7 +50,7 @@ QED
 
 Resume empty_expr_full_ok[linked]:
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC
 QED
 

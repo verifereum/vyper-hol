@@ -2221,7 +2221,7 @@ Resume compiler_create_call_reserved_cong[blueprint]:
   qexists `ce` >> simp[] >> rpt strip_tac >> rpt CASE_TAC >> simp[] >>
   irule compiler_lower_value_reserved_cong >> simp[]
 QED
-Finalise compiler_create_call_reserved_cong
+Finalise compiler_create_call_reserved_cong[local]
 
 Theorem compiler_call_reserved_cong:
   (!ce ty e s. ci_mono s (SND (f ce ty e s))) /\

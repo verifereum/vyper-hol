@@ -86,13 +86,10 @@ Theorem intcall_default_pushed_inv_retained_mods:
   expr_sim_inv_mods mods ce cx env z /\
   body_const_cells_agree mods cx env z /\
   ALOOKUP mods src = SOME tops ==>
-  let p = cx with stk updated_by CONS (src,name) in
-  let ed = env with current_src := src in
-  let cd = ce with ce_module := src in
-  contract_inv mods exps ctx cd p /\
-  module_body_inv mods src tops cd p /\
-  expr_sim_inv_mods mods cd p ed z /\
-  body_const_cells_agree mods p ed z
+  contract_inv mods exps ctx (ce with ce_module := src) (cx with stk updated_by CONS (src,name)) /\
+  module_body_inv mods src tops (ce with ce_module := src) (cx with stk updated_by CONS (src,name)) /\
+  expr_sim_inv_mods mods (ce with ce_module := src) (cx with stk updated_by CONS (src,name)) (env with current_src := src) z /\
+  body_const_cells_agree mods (cx with stk updated_by CONS (src,name)) (env with current_src := src) z
 Proof
   simp[LET_THM, module_body_inv_def] >> strip_tac >>
   conj_tac >- (irule default_retained_contract >> simp[]) >>

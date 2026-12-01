@@ -401,7 +401,7 @@ Resume eval_mutual_scopes_progress[IntCall]:
        strip_tac >> gvs[])
 QED
 
-Finalise eval_mutual_scopes_progress
+Finalise eval_mutual_scopes_progress[local]
 
 Theorem eval_scopes_progress:
   (!cx e st res st'. eval_expr cx e st = (res,st') ==>

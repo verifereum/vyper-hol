@@ -609,7 +609,7 @@ Resume concat_suffix_full[suffix_source]:
   `stmt_state_rel H ctx func cenv cx es (update_var out (n2w k) s)` by
     metis_tac[exprLoweringPropsTheory.stmt_state_rel_update_var] >>
   simp[Abbr `raw`] >>
-  irule exprSimAggregateLoopsTheory.array_header_store_state_rel >>
+  irule exprSimAggregateBodyHeaderTheory.aggregate_body_header_state_rel >>
   simp[] >>
   conj_tac
   >- (rpt strip_tac >>

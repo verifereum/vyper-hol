@@ -157,7 +157,7 @@ Resume sue_segment_indexed_gas_events[end]:
   gvs[sue_state_rel_def, execution_frame_def, eval_op_inst_idx]
 QED
 
-Finalise sue_segment_indexed_gas_events
+Finalise sue_segment_indexed_gas_events[local]
 
 Theorem sue_block_supply_gas_events:
   !i s t.

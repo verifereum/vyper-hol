@@ -6,7 +6,7 @@ Ancestors
   gasOutcomeFullCompose exprSimHyps exprSimSource exprSimConvert
   vyperContext vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   exprBodyPreProps[qualified] vyperTypeSystem[qualified] bodyInvSplit[qualified]
 
 Theorem convert_expr_full_ok:
@@ -45,6 +45,6 @@ Proof
      irule convert_scalar_vv_sim_full >> metis_tac[]) >>
   conj_tac >- (irule convert_sim_full_of_vv >> metis_tac[]) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[th]) >> simp[]
 QED

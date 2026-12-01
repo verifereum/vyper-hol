@@ -36,29 +36,6 @@ Proof
   simp[cj 13 well_typed_expr_def]
 QED
 
-(* Allocation rows come from the same marked physical execution as the post. *)
-Theorem extcall_keyword_outcome_allocations[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source (es,s,G,tn)
-    (\H res ee G' tn' t. Q H res ee G' tn' t /\
-      (!aid row. FLOOKUP s.vs_allocas aid = SOME row ==>
-                 FLOOKUP t.vs_allocas aid = SOME row) /\
-      t.vs_labels = s.vs_labels) R
-Proof
-  simp_tac bool_ss [gas_outcome_full_def] >>
-  disch_then (qx_choose_then `marks` strip_assume_tac) >> qexists_tac `marks`
-  >- (disj1_tac >> metis_tac[]) >>
-  disj2_tac
-  >- (disj1_tac >> qexistsl_tac [`res`,`ee`,`r`,`G'`,`tn'`] >> simp[] >>
-      gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
-      disj1_tac >> drule gas_origin_ptr_path_projections >> strip_tac >> conj_tac
-      >- (drule gas_path_ptr_old_allocations >> simp[]) >>
-      drule gas_origin_path_erase >>
-      disch_then (mp_tac o MATCH_MP gas_marked_path_exec) >>
-      metis_tac[gas_path_code_labels]) >>
-  disj2_tac >> metis_tac[]
-QED
-
 Theorem extcall_keyword_outcome_allocations_mods[local]:
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn) Q R ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0 source (es,s,G,tn)

@@ -149,7 +149,7 @@ Resume run_defs_abort_byte_frame[run]:
        gvs[] >> metis_tac[])) >>
   gvs[] >> metis_tac[]
 QED
-Finalise run_defs_abort_byte_frame
+Finalise run_defs_abort_byte_frame[local]
 
 Theorem step_write_footprint_abort_holds:
   !ctx vs. step_write_footprint_abort ctx vs

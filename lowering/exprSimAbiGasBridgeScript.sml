@@ -1026,7 +1026,7 @@ Resume frag_observer_exit_path_aux[entered]:
   metis_tac[cj 2 gas_path_rules, ADD]
 QED
 
-Finalise frag_observer_exit_path_aux
+Finalise frag_observer_exit_path_aux[local]
 
 Theorem frag_observer_exit_path:
   cs_extends sa sb /\ fn_has_code sa sb fn /\ frag_gas_free sa sb /\
@@ -2520,7 +2520,7 @@ Resume frag_relabel_exit_path_aux[entered]:
   metis_tac[cj 2 gas_path_rules, ADD]
 QED
 
-Finalise frag_relabel_exit_path_aux
+Finalise frag_relabel_exit_path_aux[local]
 
 Theorem frag_relabel_exit_path[local]:
   frag_relabel_context sa sb L ids fn /\

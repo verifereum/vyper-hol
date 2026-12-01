@@ -293,7 +293,7 @@ Resume stack_selected_table_restart_mode[open]:
   disch_then ACCEPT_TAC
 QED
 
-Finalise stack_selected_table_restart_mode
+Finalise stack_selected_table_restart_mode[local]
 
 val erase = ``[AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"]``;
 val fixed = ``\w d.
@@ -422,7 +422,7 @@ Resume stack_select_ports[pointwise_port]:
   ASM_SIMP_TAC bool_ss [LEFT_EXISTS_AND_THM, RIGHT_EXISTS_AND_THM, CONJ_ASSOC]
 QED
 
-Finalise stack_select_ports
+Finalise stack_select_ports[local]
 
 val rule_form = ``\w d.
   (w=[AsmOp "DUP1";AsmOp "SWAP2";AsmOp "SWAP1"] /\ d=[AsmOp "SWAP1";AsmOp "DUP2"]) \/
@@ -674,7 +674,7 @@ Resume stack_retained_local[edge]:
   disch_then ACCEPT_TAC
 QED
 
-Finalise stack_retained_local
+Finalise stack_retained_local[local]
 
 (* The table worker's occurrence encoding and its projection at each port. *)
 val Copy = ``\v:num#num. (SUC (pair_to_num v),0:num)``;
@@ -877,7 +877,7 @@ Resume stack_selected_retained[row]:
   stack_norm_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise stack_selected_retained
+Finalise stack_selected_retained[local]
 
 (* An internal phase uses the projections supplied by the selected visit.
    At its last edge the phase-n annotations are those of the copied exit. *)
@@ -945,7 +945,7 @@ Resume stack_selected_phase[row]:
     first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [fetch]))
 QED
 
-Finalise stack_selected_phase
+Finalise stack_selected_phase[local]
 
 (* Keep the occurrence encoding and annotation function fixed while building
    the reachable restriction of the selected port table. *)
@@ -1215,7 +1215,7 @@ Resume stack_build_selected_table[table]:
   disch_then (stack_accept_row o CONJUNCT2 o CONJUNCT2 o CONJUNCT2)
 QED
 
-Finalise stack_build_selected_table
+Finalise stack_build_selected_table[local]
 
 (* A replayed cut and its root demands use the same table returned by the
    selected-port builder. The initial row is inactive in the other cases. *)

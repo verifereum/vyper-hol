@@ -121,20 +121,6 @@ Proof
   drule_all typed_intcall_source_signature >> simp[]
 QED
 
-Theorem expr_body_pre_intcall_signature:
-  expr_body_pre cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
-  ?ts mut nr args dflts ret ss.
-    get_module_code cx src = SOME ts /\
-    lookup_callable_function cx.in_deploy name ts =
-      SOME (mut,nr,args,dflts,ret,ss) /\
-    LENGTH es <= LENGTH args /\
-    LENGTH args - LENGTH dflts <= LENGTH es /\
-    LIST_REL (type_widens_to env.type_defs) (MAP expr_type es)
-      (TAKE (LENGTH es) (MAP SND args)) /\
-    type_widens_to env.type_defs ret ty
-Proof
-  metis_tac[expr_body_pre_split_def, expr_body_pre_intcall_signature_mods]
-QED
 
 Theorem body_intcall_source_selection_mods:
   contract_inv mods exps ctx cenv cx /\

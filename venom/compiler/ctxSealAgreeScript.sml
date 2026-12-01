@@ -227,7 +227,7 @@ Resume raw_reachable_seal_eq_ind[callee]:
   irule raw_reachable_callee >> simp[] >> metis_tac[]
 QED
 
-Finalise raw_reachable_seal_eq_ind
+Finalise raw_reachable_seal_eq_ind[local]
 
 Theorem raw_reachable_seal_eq:
   ctx_seal_eq C C' /\ raw_reachable vs C fn inst s ==>

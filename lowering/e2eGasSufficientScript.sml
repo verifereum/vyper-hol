@@ -835,7 +835,7 @@ Resume call_entry_create_size_inputs[selected]:
   simp[Abbr `td`] >> metis_tac[]
 QED
 
-Finalise call_entry_create_size_inputs
+Finalise call_entry_create_size_inputs[local]
 
 Theorem call_entry_reachable_create_size_ok:
   !own fin tops rpolicy unit out prog prog' cplan am tx es vs.

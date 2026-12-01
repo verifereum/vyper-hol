@@ -895,7 +895,7 @@ Proof
 QED
 
 (* Both guarded cursor interfaces use the same schedule argument. *)
-Theorem dft_packet_ordered_schedule_predecessors[local]:
+Theorem dft_packet_ordered_schedule_predecessors:
   !sf tf bb bt ps xs ys rho count q.
   dft_fn_rel sf tf /\
   lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
@@ -4713,7 +4713,7 @@ Resume dft_packet_closed_suffix_keys_ind[suffix_continuation]:
   qpat_x_assum `SUC r < LENGTH order ==> _` (drule_then strip_assume_tac) >>
   gvs[]
 QED
-Finalise dft_packet_closed_suffix_keys_ind
+Finalise dft_packet_closed_suffix_keys_ind[local]
 
 Theorem dft_packet_closed_suffix_keys:
   !F a sf tf inc entry order r8 rest r bb bt ps xs ys rho hin h0 body count front closed brest gs tail.

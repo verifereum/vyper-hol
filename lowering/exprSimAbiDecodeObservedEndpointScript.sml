@@ -99,7 +99,7 @@ Resume abi_decode_reject_endpoint_aux[jump]:
   goal_assum (drule_at Any) >> metis_tac[RTC_RULES]
 QED
 
-Finalise abi_decode_reject_endpoint_aux
+Finalise abi_decode_reject_endpoint_aux[local]
 
 Theorem abi_decode_reject_endpoint:
   observer_region_closed ctx fn cut region /\

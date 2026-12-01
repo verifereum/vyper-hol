@@ -417,7 +417,7 @@ Resume copy_tuple_select[tail]:
   `a+(j-type_slot_size hd+(offset+type_slot_size hd)) = a+(j+offset)`
     by decide_tac >> gvs[]
 QED
-Finalise copy_tuple_select
+Finalise copy_tuple_select[local]
 
 Theorem copy_struct_select[local]:
   !ftypes vs offset off mem base st writes j b.
@@ -491,7 +491,7 @@ Resume copy_struct_select[tail]:
   `a+(j-type_slot_size hd+(offset+type_slot_size hd)) = a+(j+offset)`
     by decide_tac >> gvs[]
 QED
-Finalise copy_struct_select
+Finalise copy_struct_select[local]
 
 Theorem copy_sparse_write_owner[local]:
   !sparse tv offset writes n x.
@@ -566,7 +566,7 @@ Resume copy_sparse_select[tail]:
   qexistsl_tac [`child`, `MAP (\(j,w). (j+offset+i0*type_slot_size tv,w)) hdws ++ pre`, `post`] >>
   simp[APPEND_ASSOC]
 QED
-Finalise copy_sparse_select
+Finalise copy_sparse_select[local]
 
 (* A payload hit supplies activity independently of the dead-byte mask. *)
 Theorem copy_dyn_written_index[local]:
@@ -718,7 +718,7 @@ Resume copy_default_block_select[suffix]:
   once_rewrite_tac[MULT_COMM] >>
   rule_assum_tac (ONCE_REWRITE_RULE [MULT_COMM]) >> decide_tac
 QED
-Finalise copy_default_block_select
+Finalise copy_default_block_select[local]
 
 Theorem copy_default_block_member[local]:
   !tv defaults sparse n i r.
@@ -823,7 +823,7 @@ Resume copy_fixed_written_select[present]:
   qexistsl_tac [`v`, `child`, `defs++pre`, `post`] >>
   simp[APPEND_ASSOC] >> rpt strip_tac >> first_x_assum drule >> simp[MULT_COMM]
 QED
-Finalise copy_fixed_written_select
+Finalise copy_fixed_written_select[local]
 
 Theorem copy_static_live_index[local]:
   !st base tv n j b.

@@ -93,7 +93,7 @@ Resume runtime_sym_store_slots_all[dynamic]:
   Cases_on `tr` >> simp[]
 QED
 
-Finalise runtime_sym_store_slots_all
+Finalise runtime_sym_store_slots_all[local]
 
 Theorem runtime_sym_store_slots:
   ~is_label_operand src /\ ~is_label_operand slot /\

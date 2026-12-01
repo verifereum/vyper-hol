@@ -91,7 +91,7 @@ Resume calldata_member_source_modular[dynamic]:
   simp[Abbr `s1`, update_var_def] >> metis_tac[]
 QED
 
-Finalise calldata_member_source_modular
+Finalise calldata_member_source_modular[local]
 
 Theorem calldata_member_setup_modular_run[local]:
   abi_decode_member_setup (Var root) src CALLDATALOAD (Lit 0w) (Lit 0w)
@@ -363,7 +363,7 @@ Resume member_navigation_source_joint[dynamic]:
   rpt strip_tac >> metis_tac[gas_origin_ptr_path_trans]
 QED
 
-Finalise member_navigation_source_joint
+Finalise member_navigation_source_joint[local]
 
 Theorem member_navigation_emit_pointer_joint_pc[local]:
   emit_op ADD [Var root; offset] sa = (out,sb) /\

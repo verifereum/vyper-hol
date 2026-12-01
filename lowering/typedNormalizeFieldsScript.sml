@@ -720,7 +720,7 @@ Resume normalize_tuple_fields_run[tuple_runtime]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise normalize_tuple_fields_run
+Finalise normalize_tuple_fields_run[local]
 
 (* Nominal lookup plus stored-size agreement reduces the struct traversal to
    the same-type field traversal; names are justified, never erased by size. *)

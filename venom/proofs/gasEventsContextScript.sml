@@ -185,7 +185,7 @@ Resume gas_events_block_same_caller_distance[continue]:
      fs[terminates_def]) >>
   gvs[] >> metis_tac[]
 QED
-Finalise gas_events_block_same_caller_distance
+Finalise gas_events_block_same_caller_distance[local]
 
 Theorem gas_events_block_same_caller:
   (!nm. OPTREL (\f g. fn_entry_label g = fn_entry_label f)

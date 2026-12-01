@@ -147,7 +147,7 @@ QED
 Resume step_inst_base_outcomes_update[tstore]:
   IF_CASES_TAC >> simp[map_result_state_def, exec_write2_outcomes_update]
 QED
-Finalise step_inst_base_outcomes_update
+Finalise step_inst_base_outcomes_update[local]
 
 Theorem step_inst_outcomes_update:
   ~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE] ==>

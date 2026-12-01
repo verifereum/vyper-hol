@@ -272,7 +272,7 @@ Resume copy_positive_open_family[struct]:
   disj2_tac >> drule_all_then ACCEPT_TAC copy_offsets_open
 QED
 
-Finalise copy_positive_open_family
+Finalise copy_positive_open_family[local]
 
 Theorem compile_store_memory_typed_positive_open:
   acyclic_struct_metadata ce.ce_struct_fields /\

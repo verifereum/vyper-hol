@@ -3022,7 +3022,7 @@ Resume focus_concretize_cut_read[corridor]:
   drule_all ld_revert_pair_suffix_opcode >> simp[]
 QED
 
-Finalise focus_concretize_cut_read
+Finalise focus_concretize_cut_read[local]
 
 (* A positive range either keeps its fixed address or uses its owner's slot. *)
 (* Project the aligned SUE instruction before transferring the gas cut. *)
@@ -5562,7 +5562,7 @@ Resume focus_history_joint_large_index[indexed]:
   qpat_x_assum `whole = (pre ++ past) ++ _` SUBST1_TAC >>
   simp[EL_APPEND, LENGTH_APPEND] >> decide_tac
 QED
-Finalise focus_history_joint_large_index
+Finalise focus_history_joint_large_index[local]
 
 Theorem focus_history_indexed_row[local]:
   C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root_tf /\

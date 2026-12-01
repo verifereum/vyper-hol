@@ -1105,7 +1105,7 @@ Resume bp_process_block_sound_gen[non_terminator]:
   strip_tac
 QED
 
-Finalise bp_process_block_sound_gen;
+Finalise bp_process_block_sound_gen[local];
 
 (* Block-level: processing a block preserves soundness through exec_block. *)
 Theorem bp_process_block_sound:

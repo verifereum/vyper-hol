@@ -1258,7 +1258,7 @@ Resume native_regular_fresh_output_properties[dead_tail]:
   metis_tac[release_dead_spills_inventory_subset]
 QED
 
-Finalise native_regular_fresh_output_properties
+Finalise native_regular_fresh_output_properties[local]
 
 Theorem native_regular_fresh_output_resource_bound:
   !lv dfg cfg fn inst nl halting term lbl ps ops qs v.

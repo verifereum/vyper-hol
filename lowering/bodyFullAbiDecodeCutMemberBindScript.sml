@@ -495,7 +495,7 @@ Resume member_cut_marked_prefix[success]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise member_cut_marked_prefix
+Finalise member_cut_marked_prefix[local]
 
 val crosses_cut = ``\a b. a.cs_blocks = outer_start.cs_blocks /\
   b.cs_blocks <> outer_start.cs_blocks``;

@@ -199,7 +199,7 @@ Resume ptr_chrono_forward_window_taint[assign]:
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
 QED
 
-Finalise ptr_chrono_forward_window_taint
+Finalise ptr_chrono_forward_window_taint[local]
 
 Theorem ptr_chrono_forward_revert_operands_clean:
   ptr_chrono_history vs C h a /\

@@ -1129,7 +1129,7 @@ Resume gen_inst_log_static_frame_sim_deep[prepared]:
   irule create_safe_prefix_compose >> goal_assum (drule_at Any) >> simp[]
 QED
 
-Finalise gen_inst_log_static_frame_sim_deep
+Finalise gen_inst_log_static_frame_sim_deep[local]
 
 (* gen_inst_abort_frame_sim with any-depth ownership, generated_plan_state_wf_marked and an
    address bound on spill and restore offsets. *)

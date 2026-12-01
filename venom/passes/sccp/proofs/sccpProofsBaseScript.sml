@@ -2179,7 +2179,7 @@ QED
 (* ===== Cross-block invariant: nophi sound + coverage preserved ===== *)
 (* Cross-block transfer: nophi_sound and nophi_coverage preserved from
    block entry to successor entry *)
-Triviality sccp_cross_block_inv:
+Theorem sccp_cross_block_inv:
   !f bb fuel ctx s v.
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     MEM bb f.fn_blocks /\

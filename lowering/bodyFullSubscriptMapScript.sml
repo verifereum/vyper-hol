@@ -9,7 +9,7 @@ Ancestors vyperTypeInvariants[qualified,ignore_grammar] bodyPtrDefs[qualified,ig
   bodyFullIfExpReach bodyFullHashKeccakFixed contextRawReachable bodyFullSubscriptMappingValue
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullSubscriptMapSource bodyFullExprModsProjection bodyFullSubscriptLinkedPre[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodySimStmtFacts[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodySimStmtFacts[qualified]
   exprBodyPreProps bodyFullMappingSource[qualified]
   gasOutcomeFullBindMods gasExemptCertMods
 
@@ -153,7 +153,7 @@ fun mapping_index_source_tac parent_res_ok =
         cenv cx (expr_type e2) e2 mid <=>
       expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
         cenv cx (expr_type e2) e2 mid` by
-       (irule bodySimFullMainWidenedScratchTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
+       (irule bodySimFullMainWidenedFactsTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
      metis_tac[]) >>
   `gas_admissible (bind (eval_expr cx e2) (read_result cx)) expr_res_ok mid` by
     (simp[gasContextTheory.gas_admissible_def] >> rpt strip_tac >>

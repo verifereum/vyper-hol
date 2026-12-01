@@ -11,7 +11,7 @@ Ancestors
   bodyFullBuiltinWordModRead bodyFullBuiltinWordModPrepare bodyFullBuiltinWordModResult
   bodyFullExprModsProjection bodyFullPostsMods exprSimFullBundleProps
   bodyFullWordNotSource bodyCreateOperandReplay exprBodyPreProps
-  gasOutcomeFullIntroMods vyperStorageFootprint vyperStorageTrace storageTraceFrameProps
+  gasOutcomeFullIntroMods vyperStorageFootprint vyperStorageTrace
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
 val _ = Parse.hide "body";
@@ -149,7 +149,7 @@ Resume modular_sim_full_from_suffix[value]:
   qpat_assum `expr_sim_full_hypotheses _ _ _ _ e1 es _` (irule_at Any) >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame _`]
   >- (rpt gen_tac >> BETA_TAC >>
-      rpt (irule storage_trace_frame_bind_all >> simp[storage_trace_frame_eval_read] >> gen_tac) >>
+      rpt (irule storage_trace_frame_bind_all >> simp[stmtSimAugAssignTheory.augassign_rhs_trace_frame] >> gen_tac) >>
       simp[modular_bind_eval_tail_frame]) >>
   qx_genl_tac [`marks1`,`v1`,`ee1`,`G1`,`tn1`,`t1`] >> BETA_TAC >> strip_tac >>
   suspend "read2"
@@ -182,7 +182,7 @@ Resume modular_sim_full_from_suffix[read2]:
   qpat_assum `expr_sim_full_hypotheses _ _ _ _ e2 ee1 _` (irule_at Any) >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame _`]
   >- (rpt gen_tac >> BETA_TAC >>
-      irule storage_trace_frame_bind_all >> simp[storage_trace_frame_eval_read,modular_bind_eval_tail_frame]) >>
+      irule storage_trace_frame_bind_all >> simp[stmtSimAugAssignTheory.augassign_rhs_trace_frame,modular_bind_eval_tail_frame]) >>
   qx_genl_tac [`marks2`,`v2`,`ee2`,`G2`,`tn2`,`t2`] >> BETA_TAC >> strip_tac >>
   suspend "read3"
 QED

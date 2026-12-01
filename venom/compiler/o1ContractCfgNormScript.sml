@@ -1771,7 +1771,7 @@ Resume supply_iter_fuel[changed]:
   metis_tac[frame_result_rel_trans]
 QED
 
-Finalise supply_iter_fuel
+Finalise supply_iter_fuel[local]
 
 (* A normalized function needs at most 2 ** b times the fuel, for any b
    bounding its block count. *)

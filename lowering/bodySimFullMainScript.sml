@@ -13,7 +13,7 @@ Ancestors bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaise
   contractInvContextProps bodyFullPredsMods bodyFullPostsMods bodyInvSplit[qualified]
   bodyCallLiveness s1PrefixSyntaxCalls bodyStorageCases[qualified] vyperCreate[qualified]
   vyperTypeEvalProofs[qualified] vyperContext[qualified]
-  bodySimFullMainWidenedScratch
+  bodySimFullMainWidenedFacts
 
 val _ = Parse.hide "body";
 
@@ -55,41 +55,6 @@ Proof
 QED
 
 
-Theorem body_assert_custom_case_full:
-  !cx e err.
-    (!s tv t id positional kwargs tops params es.
-       eval_expr cx e s = (INL tv,t) /\
-       err = CustomError id positional kwargs /\
-       get_module_code cx (FST id) = SOME tops /\
-       lookup_custom_error_args_in (SND id) tops = SOME params /\
-       order_custom_error_args params err = SOME es ==>
-       body_exprs_full_ok cx es) /\
-    body_expr_full_ok cx e ==>
-    body_stmt_full_ok cx (Assert e (AssertCustomError err))
-Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[body_stmt_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac
-    bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  drule_then assume_tac body_inv_contract >>
-  drule_then assume_tac body_inv_module >>
-  drule_then assume_tac contract_inv_singleton_source_modules >>
-  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  drule_then assume_tac bodyInvSplitTheory.contract_inv_immutable_section_layout >>
-  drule_then (assume_tac o CONJUNCT1) bodyInvCodePropsTheory.body_inv_module_locations >>
-  match_mp_tac (Q.SPECL [`cx`,`e`,`err`,`DF`,`lo`,`d`,`PG`,
-      `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
-      `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
-    (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-      compile_assert_custom_frag_full_from_raise)) >>
-  simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton,
-       bodyFullPredsModsTheory.body_stmt_full_ok_mods_singleton,
-       bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
-       bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton,
-       GSYM shadow_body_inv_split_def] >>
-  rpt strip_tac >> irule body_raise_custom_case_full >>
-  metis_tac[]
-QED
 
 Theorem callable_body_loop_calls_ok:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
@@ -338,16 +303,16 @@ Proof
   mp_tac ranked_linked_body_ind_wide >> impl_tac
   >- (rpt conj_tac
       >- without_smaller_rank_mods (mods_case body_pass_case_full)
-      >- without_smaller_rank_mods (mods_case body_continue_case_full)
-      >- without_smaller_rank_mods (mods_case body_break_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.continue_stmt_full_ok)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.break_stmt_full_ok)
       >- without_smaller_rank_mods (mods_case body_return_none_case_full)
       >- without_smaller_rank_mods (mods_case body_return_case_full)
-      >- without_smaller_rank_mods (mods_case body_raise_bare_case_full)
-      >- without_smaller_rank_mods (mods_case body_raise_unreachable_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.raise_bare_stmt_full_ok)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.raise_unreachable_stmt_full_ok)
       >- without_smaller_rank_mods (mods_case body_raise_reason_case_full)
       >- without_smaller_rank_mods (mods_case body_raise_custom_case_full_mods)
-      >- without_smaller_rank_mods (mods_case body_assert_case_full)
-      >- without_smaller_rank_mods (mods_case body_assert_unreachable_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.assert_bare_stmt_full_ok)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.assert_unreachable_stmt_full_ok)
       >- without_smaller_rank_mods (mods_case body_assert_reason_case_full)
       >- without_smaller_rank_mods (mods_case body_assert_custom_case_full_mods)
       >- without_smaller_rank_mods (mods_case body_log_case_full)
@@ -356,11 +321,11 @@ Proof
       >- without_smaller_rank_mods (mods_case body_assign_case_full)
       >- without_smaller_rank_mods (mods_case body_assign_tuple_case_full)
       >- without_smaller_rank_mods (mods_case body_augassign_case_full)
-      >- without_smaller_rank_mods (mods_case body_if_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.if_stmt_full_ok)
       >- without_smaller_rank_mods (mods_case body_for_case_full)
-      >- without_smaller_rank_mods (mods_case body_expr_stmt_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.expr_stmt_full_ok)
       >- without_smaller_rank_mods (mods_case body_stmts_nil_case_full)
-      >- without_smaller_rank_mods (mods_case body_stmts_cons_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullCtrlCasesTheory.stmts_cons_full_ok)
       >- without_smaller_rank_mods
            (simp[body_iterator_full_ok_mods_def, int_calls_iterator_def] >> metis_tac[])
       >- without_smaller_rank_mods
@@ -374,19 +339,19 @@ Proof
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
-      >- without_smaller_rank_mods (mods_case body_ifexp_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullIfExpTheory.ifexp_expr_full_ok)
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
-      >- without_smaller_rank_mods (mods_case body_structlit_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullStructLitTheory.structlit_expr_full_ok)
       >- without_smaller_rank_mods (mods_case body_subscript_case_full)
-      >- without_smaller_rank_mods (mods_case body_attribute_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullAttributeTheory.attribute_expr_full_ok)
       >- suspend "builtin"
-      >- without_smaller_rank_mods (mods_case body_pop_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullPopTheory.pop_expr_full_ok)
       >- without_smaller_rank_mods (mods_case body_type_builtin_case_full)
-      >- without_smaller_rank_mods (mods_case body_send_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullSendTheory.body_send_case_full)
       >- without_smaller_rank_mods (mods_case body_extcall_case_full)
       >- suspend "intcall"
       >- without_smaller_rank_mods (mods_case body_raw_call_case_full)
-      >- without_smaller_rank_mods (mods_case body_raw_call_calldata_case_full)
+      >- without_smaller_rank_mods (mods_case bodyFullRawCallCalldataTheory.raw_call_calldata_expr_full_ok)
       >- without_smaller_rank_mods (mods_case body_raw_log_case_full)
       >- without_smaller_rank_mods (mods_case body_raw_revert_case_full)
       >- without_smaller_rank_mods (mods_case body_selfdestruct_case_full)

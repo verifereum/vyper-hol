@@ -154,7 +154,7 @@ Resume ptr_focus_delegate_structural[transcript]:
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED
 
-Finalise ptr_focus_delegate_structural
+Finalise ptr_focus_delegate_structural[local]
 
 (* Resolve the reserved return range before using the smaller actual write. *)
 Theorem ptr_focus_delegate_return_geometry[local]:

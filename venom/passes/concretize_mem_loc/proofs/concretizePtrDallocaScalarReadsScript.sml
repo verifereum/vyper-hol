@@ -131,7 +131,7 @@ Resume ptr_dalloca_scalar_read_context[instruction]:
   first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
   strip_tac >> fs[MEM] >> gvs[concretize_positions_unchanged]
 QED
-Finalise ptr_dalloca_scalar_read_context
+Finalise ptr_dalloca_scalar_read_context[local]
 
 (* This bound concerns the actual ILOAD descriptor, not arbitrary immutable
    addresses. Pointer discipline excludes provenance on this scalar operand. *)

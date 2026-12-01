@@ -254,7 +254,7 @@ Resume imm_array_ctor_counted_optional[success]:
   simp[] >> metis_tac[not_fresh_at_mono]
 QED
 
-Finalise imm_array_ctor_counted_optional
+Finalise imm_array_ctor_counted_optional[local]
 
 
 Theorem live_immutable_array_counted_fields:

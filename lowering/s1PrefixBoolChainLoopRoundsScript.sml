@@ -77,7 +77,7 @@ Resume loop_round_body_prefix[body]:
   Cases_on `mid.scopes` >> simp[]
 QED
 
-Finalise loop_round_body_prefix
+Finalise loop_round_body_prefix[local]
 
 (* The round post carries the invariant only along a continuing round.
    The body callback is at the actual entry after the read and scope push. *)

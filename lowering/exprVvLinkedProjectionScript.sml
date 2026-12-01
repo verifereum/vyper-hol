@@ -1,7 +1,7 @@
 (* Forget the extra immutable-frame obligations of linked value simulations. *)
 Theory exprVvLinkedProjection
 Ancestors
-  bodySimFullMainWidenedScratch gasOutcomeFullBindMods
+  bodySimFullMainWidenedFacts gasOutcomeFullBindMods
   bodyFullPostsMods bodySimFull bodyPtrDefs bodyFullShadowBodyInv loweringPosts
   compileEnv vyperState option
 
@@ -43,7 +43,7 @@ Proof
   PairCases_on `cfg` >>
   simp[expr_vv_sim_full_mods_def, expr_vv_sim_full_def,
        dead_lo_ok_mods_def, dead_lo_ok_def, ghost_inv_at_mods_def,
-       ghost_inv_at_def, stmt_state_rel_frame_conj_wide, SF CONJ_ss] >>
+       ghost_inv_at_def, linked_immutable_frame_conj, SF CONJ_ss] >>
   strip_tac >> rpt gen_tac >> strip_tac >>
   first_x_assum drule_all >> strip_tac >>
   irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>

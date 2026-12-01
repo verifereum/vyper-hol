@@ -14,7 +14,8 @@ Ancestors
 
 (* A successful expression can capture a subarray, so the observed root
    need not be the array itself. The iterator saves addresses, not values. *)
-Theorem for_storage_iterator_capture_mods:
+
+Theorem for_storage_iterator_capture:
   expr_body_pre_mods mods c cx env e es /\
   eval_expr cx e es = (INL (PlaceR (StoragePlace tr slot (ArrayTV et bd))),ee) /\
   valid_horizon cx st0 H ee.storage_trace /\
@@ -51,27 +52,6 @@ Proof
   gvs[result_array_length_def, get_storage_backend_eq, bind_def,
       ignore_bind_def, check_def, assert_def, return_def, compatible_bound_def] >>
   qexistsl [`offset`, `tv`, `path`, `delta`] >> simp[]
-QED
-
-Theorem for_storage_iterator_capture:
-  expr_body_pre_mods mods c cx env e es /\
-  eval_expr cx e es = (INL (PlaceR (StoragePlace tr slot (ArrayTV et bd))),ee) /\
-  valid_horizon cx st0 H ee.storage_trace /\
-  storage_well_formed_on cx es (FST H) /\
-  storage_well_formed_on cx ee (FST H) /\
-  len = (case bd of Fixed n => n | Dynamic n =>
-           w2n (lookup_storage slot (get_storage cx ee tr))) ==>
-  compatible_bound bd len /\ len <= bound_length bd /\
-  eval_iterator cx (Array e) es =
-    (INL (GENLIST (\i. PlaceR (StoragePlace tr
-        ((case bd of Fixed _ => slot | Dynamic _ => slot + 1w) +
-         n2w (i * type_slot_size et)) et)) len),ee) /\
-  ?off root path delta.
-    MEM (StorageRoot tr off root) ee.storage_trace /\
-    storage_subregion root path delta (ArrayTV et bd) /\
-    slot = n2w off + n2w delta
-Proof
-  simp[expr_body_pre_split_def] >> metis_tac[for_storage_iterator_capture_mods]
 QED
 
 Theorem for_storage_iterator_child_observed:

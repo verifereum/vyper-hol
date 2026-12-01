@@ -106,8 +106,6 @@ QED
 
 (* Static assembly at the actual materialized frame; no execution or replay. *)
 Theorem selected_checked_body_support_alloc_mods:
-  let p = cx with stk updated_by CONS (src,name) in
-  let b = subst_consts_stmts_mods (consts_env_mods mods) ss in
   contract_inv mods exps ctx caller cx /\ ALOOKUP mods src = SOME tops /\
   (if cx.in_deploy then ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
    else lower_vyper_runtime_unit_mods mods exps policy = SOME unit) /\
@@ -129,22 +127,21 @@ Theorem selected_checked_body_support_alloc_mods:
   check_function_body cx.layouts cx.txn.target mods art src vis mut nr args dflts ret ss /\
   MEM (FunctionDecl vis mut nr raw name args dflts ret ss) tops /\
   env = function_entry_env art mods src vis args /\
-  type_stmts env ret b = SOME env' /\
-  body_const_cells_agree mods p env locked /\
+  type_stmts env ret (subst_consts_stmts_mods (consts_env_mods mods) ss) = SOME env' /\
+  body_const_cells_agree mods (cx with stk updated_by CONS (src,name)) env locked /\
   (mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)) ==>
-  ?bindings. supported_stmts tops bindings b /\
+  ?bindings. supported_stmts tops bindings (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
     (!target. supported_stmts_expr_exists
-      (expr_abi_decode_target_root target) b ==>
+      (expr_abi_decode_target_root target) (subst_consts_stmts_mods (consts_env_mods mods) ss) ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
     ce_locals_declared body_ce env /\
     locals_alloc_ok body_ce env /\
-    stmts_exprs_ok body_ce b /\
-    ~supported_stmts_expr_exists (unallocated_bare_global_root body_ce env) b /\
-    (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts b) /\
+    stmts_exprs_ok body_ce (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
+    ~supported_stmts_expr_exists (unallocated_bare_global_root body_ce env) (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
+    (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)) /\
       IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
       IS_SOME (FLOOKUP body_ce.ce_module_vars key))
 Proof
-  ntac 2 (CONV_TAC (REWR_CONV LET_THM THENC BETA_CONV)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `env = function_entry_env _ _ _ _ _` (fn th =>
     drule_then strip_assume_tac

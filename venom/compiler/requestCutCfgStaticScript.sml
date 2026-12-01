@@ -61,7 +61,7 @@ Resume cfg_norm_cursors_static_prefix[split]:
   metis_tac[static_abort_at_not_terminator, optionTheory.SOME_11]
 QED
 
-Finalise cfg_norm_cursors_static_prefix
+Finalise cfg_norm_cursors_static_prefix[local]
 
 Theorem request_cut_cfg_static_prefix:
   cfg_norm_joint_cursors C8 C9 (schedules,(rounds,cells),saved)

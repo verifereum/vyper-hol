@@ -157,7 +157,7 @@ Resume entry_phase_replay[reject]:
   gvs[] >> irule entry_phase_shadow_abort >> simp[] >>
   qexistsl [`i`,`s`] >> simp[]
 QED
-Finalise entry_phase_replay
+Finalise entry_phase_replay[local]
 
 Theorem abi_decode_cut_entry_phase:
   cs_extends a b /\ a.cs_blocks = b.cs_blocks /\

@@ -26,7 +26,7 @@ Definition fields_layout_def:
       fields fs
 End
 
-Theorem fields_layout_zip[local]:
+Theorem fields_layout_zip:
   !fields tvs.
     OPT_MMAP (evaluate_type tenv) (MAP (FST o SND) fields) = SOME tvs /\
     EVERY (\(name, ty, sz). !tv. evaluate_type tenv ty = SOME tv ==>

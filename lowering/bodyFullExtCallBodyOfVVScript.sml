@@ -5,7 +5,7 @@ Ancestors
   bodyFullPreds bodyFullOfVV bodySimFull bodySim exprSimHyps exprSimSource
   exprSimHypsDefs loweringPosts vyperInterpreter vyperTypeSystem vyperState vyperAST
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   bodyAnnAssignRhsTypingMods[qualified,ignore_grammar]
 
 Theorem extcall_body_full_ok_of_vv:
@@ -27,7 +27,7 @@ Proof
     fs[bodyInvSplitTheory.contract_inv_def] >>
   `module_body_inv mods cenv.ce_module tops cenv cx` by
     fs[bodyInvSplitTheory.module_body_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   strip_tac >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   conj_asm2_tac >- (

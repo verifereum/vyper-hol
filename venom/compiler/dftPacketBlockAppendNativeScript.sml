@@ -103,7 +103,7 @@ Resume native_open_continuations[blocks]:
   first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
-Finalise native_open_continuations
+Finalise native_open_continuations[local]
 
 Theorem dft_packet_native_next_block_cut:
   !F C root_fn root_entry a d sf bb s i post bb1 sp1 s1 i1

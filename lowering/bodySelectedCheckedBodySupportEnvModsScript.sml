@@ -61,11 +61,11 @@ Proof
 QED
 
 Theorem selected_entry_formals_mods:
-  let env = function_entry_env art mods src vis args in
   check_function_body layouts addr mods art src vis mut nr args dflts ret ss ==>
-  FDOM env.var_types = set (MAP FST args) /\ ALL_DISTINCT (MAP FST args) /\
-  (!id ty. FLOOKUP env.var_types id = SOME ty ==>
-     MEM (id,ty) args /\ assignable_type env.type_defs ty)
+  FDOM (function_entry_env art mods src vis args).var_types = set (MAP FST args) /\
+    ALL_DISTINCT (MAP FST args) /\
+  (!id ty. FLOOKUP (function_entry_env art mods src vis args).var_types id = SOME ty ==>
+     MEM (id,ty) args /\ assignable_type (function_entry_env art mods src vis args).type_defs ty)
 Proof
   simp[check_function_body_def, params_ok_def, function_entry_env_var_types_fdom] >>
   strip_tac >> rpt gen_tac >>
@@ -166,9 +166,6 @@ Proof
 QED
 
 Theorem selected_checked_body_support_env_mods:
-  let b = subst_consts_stmts_mods (consts_env_mods mods) ss in
-  let env = function_entry_env art mods src vis args in
-  let env_s = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b)) in
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
   ALOOKUP mods src = SOME tops /\
@@ -177,10 +174,10 @@ Theorem selected_checked_body_support_env_mods:
   (mode /\ src = NONE /\ vis <> Deploy ==>
     !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
       IS_SOME (supported_function_decl tops (NONE,callee) Internal)) ==>
-  linked_body_env tops src (type_env_all_modules mods) env_s /\
-  IS_SOME (type_stmts env_s ret b)
+  linked_body_env tops src (type_env_all_modules mods) ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) /\
+  IS_SOME (type_stmts ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) ret (subst_consts_stmts_mods (consts_env_mods mods) ss))
 Proof
-  ntac 3 (CONV_TAC (REWR_CONV LET_THM THENC BETA_CONV)) >> strip_tac >>
+  strip_tac >>
   qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
   qabbrev_tac `env = function_entry_env art mods src vis args` >>
   qabbrev_tac `en = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b))` >>

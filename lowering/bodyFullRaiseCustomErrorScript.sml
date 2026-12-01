@@ -22,27 +22,6 @@ Ancestors
   list pair words arithmetic
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
 
-Theorem custom_error_tail_outcome[local]:
-  build_custom_error_data tenv name formals vs = SOME data /\
-  ~u.vs_halted /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-     (u,Gu,tu) [] (Abort Revert_abort t,Gexit,tt)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (lift_option (build_custom_error_data tenv name formals vs)
-       "custom error encoding") (\data. raise (Error (RevertData data))))
-    (mid,u,Gu,tu) Q
-    (\H res ee gt r.
-       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
-       halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==>
-         !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
-Proof
-  strip_tac >> irule gas_outcome_full_exit >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`Gexit`,`mid`,`Abort Revert_abort t`,`INR (Error (RevertData data))`,`tt`] >>
-  simp[bind_def, lift_option_def, raise_def, return_def, exit_result_def,
-       stmt_exit_ptr_def, expr_exit_def, halt_exit_def]
-QED
 
 Theorem compile_raise_custom_frag_full:
   !cx err DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env

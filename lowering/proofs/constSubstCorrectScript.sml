@@ -3651,7 +3651,7 @@ Resume constant_expr_replay_aux[cons]:
   qexists `pv'` >> simp[] >> irule const_result_at_mono >>
   qexists `roots'` >> simp[MEM_APPEND]
 QED
-Finalise constant_expr_replay_aux
+Finalise constant_expr_replay_aux[local]
 
 Theorem constant_expr_replay_footprint:
   constant_value mods imms e = SOME v /\
@@ -4004,7 +4004,7 @@ Resume fold_const_typing_aux[rawlog]:
     simp[fold_const_collection_metadata] >>
   Cases_on `fold_const_exprs l` >> gvs[]
 QED
-Finalise fold_const_typing_aux
+Finalise fold_const_typing_aux[local]
 
 Theorem fold_const_expr_typed:
   well_typed_expr env e ==> well_typed_expr env (fold_const_expr e)

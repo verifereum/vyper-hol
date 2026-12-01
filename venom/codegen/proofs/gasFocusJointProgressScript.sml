@@ -949,7 +949,7 @@ Resume focus_native_joint_segments[blocks]:
   gvs[]
 QED
 
-Finalise focus_native_joint_segments
+Finalise focus_native_joint_segments[local]
 
 Theorem focus_native_joint_visit[local]:
   C.ctx_entry = SOME nm /\

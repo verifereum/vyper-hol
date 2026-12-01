@@ -92,7 +92,7 @@ Resume collapse_mems_used_joint[succs]:
   PairCases_on `r` >> gvs[]
 QED
 
-Finalise collapse_mems_used_joint
+Finalise collapse_mems_used_joint[local]
 
 Theorem cfg_cleanup_mems_used[local]:
   (remove_unreachable_blocks fn).fn_mems_used = fn.fn_mems_used /\

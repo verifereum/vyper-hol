@@ -4,7 +4,7 @@ Ancestors
   bodyFullShadowBodyInv bodyFullPreds bodySimFull exprSimCalldataSlice exprSimHypsDefs
   vyperContext vyperAST list
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] bodyFullPostsMods[qualified]
-  bodyFullWordNotSource[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyFullWordNotSource[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   exprBodyPreProps[qualified]
 
 Theorem calldata_slice_body_operand_full:
@@ -39,7 +39,7 @@ Proof
      simp[builtin_args_length_ok_def, bodyFullPredsModsTheory.body_exprs_full_ok_mods_def]) >>
   qexistsl_tac [`e`, `m`] >> simp[] >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac [GSYM th, GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>

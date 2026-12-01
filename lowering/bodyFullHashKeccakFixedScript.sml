@@ -126,7 +126,7 @@ Resume fixed_sequence_checked_at[sha3]:
   metis_tac[]
 QED
 
-Finalise fixed_sequence_checked_at
+Finalise fixed_sequence_checked_at[local]
 
 Theorem fixed_alloc_code[local]:
   compile_keccak256_bytesm value m sa = (op,sb) /\

@@ -90,7 +90,7 @@ Resume branch_dispatch_views[opcode]:
   Cases_on `ALOOKUP swap_table name` >> simp[] >> metis_tac[]
 QED
 
-Finalise branch_dispatch_views
+Finalise branch_dispatch_views[local]
 
 fun branch_dispatch_tac prog cc =
   mp_tac (CONV_RULE branch_norm

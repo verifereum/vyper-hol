@@ -67,7 +67,7 @@ Resume execution_memory_length_joint[blocks]:
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
-Finalise execution_memory_length_joint
+Finalise execution_memory_length_joint[local]
 
 Theorem step_inst_memory_length:
   step_inst fuel ctx inst s = OK t ==>

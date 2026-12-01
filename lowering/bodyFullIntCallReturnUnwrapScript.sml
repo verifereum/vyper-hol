@@ -8,7 +8,7 @@ Ancestors
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullPostsMods[qualified]
   gasOutcomeFullBindMods gasExemptCertMods[qualified] bodyIntCallRestReadMods
-  bodyFullAssignImmutableFrontier bodySimFullMainWidenedScratch[qualified]
+  bodyFullAssignImmutableFrontier bodySimFullMainWidenedFacts[qualified]
 
 val _ = Parse.hide "body";
 
@@ -193,7 +193,7 @@ Resume intcall_return_unwrap[read]:
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `HH` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  simp[bodySimFullMainWidenedScratchTheory.expr_post_mods_wide] >>
+  simp[bodyFullPostsModsTheory.linked_expr_post] >>
   `stmt_state_rel HH ctx func cenv cx ee z` by fs[expr_post_def] >>
   drule stmt_state_rel_allocas_below_fmp >> simp[]
 QED

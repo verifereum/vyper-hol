@@ -1249,7 +1249,7 @@ Resume window_structural_members_cons_run_sizes_core[compose]:
   simp_tac (srw_ss()) [SUBSET_DEF] >> metis_tac[]
 QED
 
-Finalise window_structural_members_cons_run_sizes_core
+Finalise window_structural_members_cons_run_sizes_core[local]
 
 Theorem window_structural_members_cons_run_sizes:
   window_structural_members_inv ctx func infos at ats avs k src dst dp site slot

@@ -314,7 +314,7 @@ Resume copy_region_input_on_path[phi]:
   simp[EL_SNOC, LAST_EL, arithmeticTheory.PRE_SUB1]
 QED
 
-Finalise copy_region_input_on_path
+Finalise copy_region_input_on_path[local]
 
 Theorem copy_region_root_on_path:
   !path j fn region root bb v.

@@ -153,7 +153,7 @@ Resume abi_encode_uniform_source_upto[dynamic_struct]:
   qpat_x_assum `!i. i < LENGTH cts ==> _` (qspec_then `i` mp_tac) >>
   (impl_tac >- gvs[]) >> strip_tac >> gvs[EL_MAP]
 QED
-Finalise abi_encode_uniform_source_upto
+Finalise abi_encode_uniform_source_upto[local]
 
 Theorem abi_encode_uniform_translated_source:
   evaluate_type E ty = SOME tv /\ E SUBMAP E0 /\

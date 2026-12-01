@@ -3812,7 +3812,7 @@ Resume lineage_history_phi_output_absent[apply_return]:
   goal_assum (drule_at (Pat `LRC _ _ _ _`)) >> simp[] >> metis_tac[]
 QED
 
-Finalise lineage_history_phi_output_absent
+Finalise lineage_history_phi_output_absent[local]
 
 Theorem lineage_state_phi_output_absent:
   !fn dfg ch growth spill_base lbl_ctr entry lbl ps bb v.
@@ -4078,7 +4078,7 @@ Resume lineage_history_ordinary_output_body_absent[reset]:
   simp[] >> metis_tac[]
 QED
 
-Finalise lineage_history_ordinary_output_body_absent
+Finalise lineage_history_ordinary_output_body_absent[local]
 
 
 Theorem lineage_state_ordinary_output_body_absent:

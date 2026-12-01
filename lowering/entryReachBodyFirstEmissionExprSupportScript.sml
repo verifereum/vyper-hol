@@ -672,7 +672,7 @@ Resume first_emission_raw_effect_call[log]:
     gen_tac) >> simp[cs_extends_refl]
 QED
 
-Finalise first_emission_raw_effect_call
+Finalise first_emission_raw_effect_call[local]
 
 (* selfdestruct(to) lowers its argument, then emits SELFDESTRUCT; any other
    arity emits INVALID. *)

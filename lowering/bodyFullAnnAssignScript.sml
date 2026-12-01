@@ -348,7 +348,7 @@ Proof
     (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
   disch_then (drule_all_then strip_assume_tac) >>
   `cenv_module_pins_mods mods ce` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (qspecl_then [`ty`,`es`,`e`,
     `(DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)`] assume_tac) >>
   qpat_assum `!DF lo d PG func shadow_func ty. _ /\ _`
@@ -529,7 +529,7 @@ Proof
                      _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ expr_vv_sim_full_mods _ _ _ _ _ _`
         (drule_all_then strip_assume_tac) >>
       `cenv_module_pins_mods mods ce` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
       disch_then (qspecl_then [`ty`,`es`,`e`,
         `(DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)`] assume_tac) >>
       qpat_assum `!DF lo d PG func shadow_func ty. _ /\ _`

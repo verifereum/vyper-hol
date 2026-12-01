@@ -55,7 +55,7 @@ Resume cfg_norm_cursors_codecopy[split]:
   drule_all supply_split_index_shape >> simp[]
 QED
 
-Finalise cfg_norm_cursors_codecopy
+Finalise cfg_norm_cursors_codecopy[local]
 
 Theorem request_cut_cfg_codecopy:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)

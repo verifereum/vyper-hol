@@ -132,7 +132,7 @@ Resume current_cut_block_events[error]:
   gvs[ADD_COMM] >>
   simp[Once (cj 2 run_defs), get_instruction_def, terminates_not_error]
 QED
-Finalise current_cut_block_events
+Finalise current_cut_block_events[local]
 
 Theorem current_prepared_copies_silent[local]:
   current_wf_phi_context s fn renamed s' A H events /\
@@ -356,7 +356,7 @@ Resume current_prepared_finite_events[no_entry]:
      gvs[] >> metis_tac[]) >>
   qexists `gas_events_blocks fuel C fn' t'` >> gvs[run_blocks_unfold]
 QED
-Finalise current_prepared_finite_events
+Finalise current_prepared_finite_events[local]
 
 Theorem current_focus_same_context_events:
   (!s fn renamed s' A H events fn' eb l old bb raw post done k C t t' next.

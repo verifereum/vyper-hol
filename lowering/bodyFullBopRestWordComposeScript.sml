@@ -10,7 +10,7 @@ Ancestors
   bodyFullIfExpReach contextRawReachable unitMemInv
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullBopRestWordSource bodyFullAssignAttrStorageSource
-  bodyFullPostsMods bodySimFullMainWidenedScratch gasOutcomeFullBindMods
+  bodyFullPostsMods bodySimFullMainWidenedFacts gasOutcomeFullBindMods
   gasExemptCertMods gasOutcomeFullMods
 
 Theorem compile_rest_word_membership_full:

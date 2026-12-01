@@ -8,26 +8,6 @@ Ancestors
   bodyFullPreds constSubstCorrect vyperConstantFoldReplay vyperTypeContract
   vyperTypeInitialState vyperAST vyperCallOutcomeFrame finite_map alist
 
-Theorem create_operand_admissible_mods:
-  expr_body_pre_mods mods cenv cx env e es ==>
-  gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es
-Proof
-  strip_tac >> rw[gas_admissible_def] >>
-  Cases_on `res` >- simp[expr_res_ok_def] >>
-  rename1 `INR exc` >>
-  `no_type_error_result (INR exc : value + exception)` by
-    (drule_at (Pat `bind _ _ _ = _`)
-       (CONV_RULE (DEPTH_CONV ETA_CONV) eval_expr_read_type_sound) >>
-     disch_then (qspec_then `env` mp_tac) >>
-     fs[expr_body_pre_mods_def, expr_sim_inv_mods_def]) >>
-  `no_control_exc exc` by
-    (qpat_assum `bind _ _ _ = _` mp_tac >>
-     simp[NoAsms, bind_def, AllCaseEqs()] >> strip_tac >>
-     metis_tac[cj 1 eval_expr_no_control, read_result_no_control]) >>
-  Cases_on `exc` >> gvs[expr_res_ok_def, no_control_exc_def, no_type_error_result_def] >>
-  rename1 `Error err` >> Cases_on `err` >> gvs[]
-QED
-
 Theorem create_operand_typed_endpoint:
   expr_body_pre_mods mods cenv cx env e es /\
   bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =

@@ -35,7 +35,7 @@ Ancestors
   exprSimMemDefs bodyPtrDefs gasShadow fragGasOriginPtr ptrDiscipline loweringSlice
   bodyFullSimProjection bodyFullPreds bodySimFull bodySim exprSimHypsDefs compileEnv
   vyperContext vyperAST vyperInterpreter vyperState vyperValue venomState list
-  bodyFullPredsMods bodyInvSplit[qualified] exprBodyPreProps vyperTypeEvalCaseProofs exprWordOperand logArgumentTypeEval constSubstCorrect gasOutcomeFullBindMods gasExemptCertMods bodyFullBopInLiteralExit bodySimFullMainWidenedScratch
+  bodyFullPredsMods bodyInvSplit[qualified] exprBodyPreProps vyperTypeEvalCaseProofs exprWordOperand logArgumentTypeEval constSubstCorrect gasOutcomeFullBindMods gasExemptCertMods bodyFullBopInLiteralExit bodySimFullMainWidenedFacts
   bodyFullBopOperandEntry bodyFullBopBytestringStorage bodyFullIfExpSourceTyping
   exprSimAbiDecodeCompose
 
@@ -79,7 +79,7 @@ Proof
     (qpat_x_assum `contract_inv mods exps ctx cenv cx`
        (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
      metis_tac[]) >>
-  metis_tac[bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide,
+  metis_tac[bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide,
             bodyFullNameVVTheory.name_vv_full]
 QED
 
@@ -90,7 +90,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   strip_tac >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   conj_tac
@@ -198,21 +198,11 @@ Proof
       drule flag_member_value_full >> simp[])
   >- (`cenv_module_pins_mods mods cenv` by
         fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
       strip_tac >> simp[] >> drule flag_member_vv_full >> simp[])
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  simp[body_expr_full_ok_def] >> rpt gen_tac >> strip_tac >>
-  Cases_on `is_word_type ann`
-  >- metis_tac[literal_word_value_full, literal_word_vv_full] >>
-  metis_tac[literal_nonword_value_full, literal_nonword_vv_full]
-QED
-*)
-
-Theorem literal_expr_full_ok_L0073:
+Theorem literal_expr_full_ok:
   !cx ann l. body_expr_full_ok_mods mods exps cx (Literal ann l)
 Proof
   simp[body_expr_full_ok_mods_def] >> rpt gen_tac >> strip_tac >>
@@ -231,12 +221,6 @@ Proof
       metis_tac[literal_nonword_value_full])
   >- (drule_all expr_vv_sim_full_mods_wide >>
       metis_tac[literal_nonword_vv_full])
-QED
-
-Theorem literal_expr_full_ok:
-  !cx ann l. body_expr_full_ok_mods mods exps cx (Literal ann l)
-Proof
-  metis_tac[literal_expr_full_ok_L0073]
 QED
 
 (* ===== Binary operators =====

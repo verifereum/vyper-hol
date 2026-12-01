@@ -325,7 +325,7 @@ Resume ld_focus_successful_run[return]:
     (asm_x "entry" (qspecl_then [`fuel`,`bb`,`sp`,`IntRet rt u`] mp_tac) >> simp[])) >>
   disch_then (fn th => first_assum (fn cut => ACCEPT_TAC (MP th cut)))
 QED
-Finalise ld_focus_successful_run
+Finalise ld_focus_successful_run[local]
 
 Theorem ld_focus_successful_return:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\

@@ -23,16 +23,6 @@ Proof
   irule post_value_type_not_int_call >> metis_tac[]
 QED
 
-Theorem attribute_fields_zip[local]:
-  !fields tvs.
-    OPT_MMAP (evaluate_type tenv) (MAP (FST o SND) fields) = SOME tvs /\
-    EVERY (\(nm,ty,sz). !tv. evaluate_type tenv ty = SOME tv ==>
-                            sz = type_memory_size tv) fields ==>
-    fields_layout fields (ZIP (MAP FST fields,tvs))
-Proof
-  Induct >> simp[fields_layout_def] >> PairCases >> rpt strip_tac >> gvs[fields_layout_def]
-QED
-
 Theorem attribute_fields_layout_mods[local]:
   expr_sim_inv_mods mods cenv cx env es /\
   evaluate_type (get_tenv cx) (StructT sid) = SOME tv ==>
@@ -44,7 +34,7 @@ Proof
     fs[expr_sim_inv_mods_def] >>
   drule_all_then strip_assume_tac typed_memory_struct_evaluation >>
   `fields_layout fields (ZIP (MAP FST fields,tvs))` by
-    (irule attribute_fields_zip >> qexists_tac `get_tenv cx` >>
+    (irule fields_layout_zip >> qexists_tac `get_tenv cx` >>
      conj_tac
      >- gvs[vyperValueTheory.evaluate_types_OPT_MMAP] >>
      fs[expr_sim_inv_mods_def] >> metis_tac[]) >>

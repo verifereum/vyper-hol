@@ -572,7 +572,7 @@ Resume literal_bytes_or_string_body_mem[string]:
   rpt conj_tac >> decide_tac
 QED
 
-Finalise literal_bytes_or_string_body_mem
+Finalise literal_bytes_or_string_body_mem[local]
 
 Theorem literal_other_body_mem:
   !ctx func cenv cx env ty ann l es.

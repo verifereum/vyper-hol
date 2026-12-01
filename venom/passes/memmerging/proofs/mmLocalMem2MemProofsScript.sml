@@ -1155,7 +1155,7 @@ Resume mm_local_runtime_representative_operand_frame[renew]:
   gvs[mm_local_pending_def] >>
   qexists `ws'` >> simp[] >> irule venomWriteReplayPropsTheory.write_log_memory_cong >> simp[]
 QED
-Finalise mm_local_runtime_representative_operand_frame
+Finalise mm_local_runtime_representative_operand_frame[local]
 
 Theorem mm_local_cut_representative_transition[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\

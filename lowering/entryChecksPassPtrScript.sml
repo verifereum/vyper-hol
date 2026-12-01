@@ -308,7 +308,7 @@ Resume compile_entry_value_check_ptr_endpoint_frame[iszero]:
   fs[arithmeticTheory.ADD1]
 QED
 
-Finalise compile_entry_value_check_ptr_endpoint_frame
+Finalise compile_entry_value_check_ptr_endpoint_frame[local]
 
 Theorem compile_entry_size_check_ptr_endpoint_frame[local]:
   compile_entry_checks m T st = ((),st') /\
@@ -443,7 +443,7 @@ Resume compile_entry_size_check_ptr_endpoint_frame[iszero]:
   fs[arithmeticTheory.ADD1]
 QED
 
-Finalise compile_entry_size_check_ptr_endpoint_frame
+Finalise compile_entry_size_check_ptr_endpoint_frame[local]
 
 Theorem compile_entry_value_check_ptr_endpoint:
   compile_entry_checks 4 pay st = ((),st') /\

@@ -2033,35 +2033,9 @@ Proof
 QED
 
 (* The capture phase updates only the two return locations. *)
-Theorem intcall_callee_capture_env[local]:
-  compile_internal_entry_prefix ce params has_rb st = ((ce1,caps,rpc),st') ==>
-  ce1 = ce with <|ce_return_buf := ce1.ce_return_buf;
-                  ce_return_pc := ce1.ce_return_pc|>
-Proof
-  Cases_on `has_rb` >>
-  simp[compile_internal_entry_prefix_def, comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  simp[compile_env_component_equality]
-QED
 
 (* This is the actual body environment, not a comparison with the
    entry variant that omits constructor reservation. *)
-Theorem intcall_callee_body_env[local]:
-  compile_internal_entry_prefix ce params has_rb st = ((ce1,caps,rpc),st') /\
-  materialize_internal_params ce1 caps st'' = (ce2,a) ==>
-  ce2 with <|ce_imm_alloca := imm; ce_alloca_locals := T|> =
-  ce with <|ce_vars := ce2.ce_vars; ce_return_buf := ce2.ce_return_buf;
-            ce_return_pc := ce2.ce_return_pc; ce_imm_alloca := imm;
-            ce_alloca_locals := T|>
-Proof
-  strip_tac >>
-  drule_then assume_tac intcall_callee_capture_env >>
-  drule_then strip_assume_tac intcall_callee_materialize_shape >>
-  simp[compile_env_component_equality] >>
-  rpt conj_tac >>
-  qpat_assum `ce2 = _` (fn th => simp[Once th]) >>
-  qpat_assum `ce1 = _` (fn th => simp[Once th])
-QED
 
 (* Updates made by the internal entry do not change module metadata. *)
 Theorem intcall_callee_body_metadata_mods[local]:
@@ -2472,66 +2446,6 @@ Proof
   gvs[pairTheory.SND]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  drule_all_then assume_tac body_inv_same_frame >>
-  `cenv.ce_module = NONE /\ cenv.ce_module_vars =
-    add_immutable_locations (get_struct_fields (make_struct_fields_map tops))
-      tops 0 (add_module_var_locations tops FEMPTY) /\
-    cenv.ce_module_var_type = build_var_type_map tops /\
-    cenv.ce_struct_fields = make_struct_fields_map tops /\
-    cx_tops cx = tops /\
-    ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
-    (qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-       MAP_EVERY strip_assume_tac
-         [MATCH_MP body_inv_main_code inv, MATCH_MP intcall_callee_singleton_keys inv,
-          MATCH_MP body_inv_module_locations inv, MATCH_MP intcall_args_body_inv_pins inv,
-          MATCH_MP contract_inv_struct_fields (MATCH_MP bodySimTheory.body_inv_contract inv)]) >>
-     fs[bodySimTheory.cenv_module_pins_def, make_struct_fields_map_mods_singleton]) >>
-  `cenv.ce_returns_count = 0 /\ cenv.ce_return_pc = SOME (PtrVar (Var rpc) rsz)` by
-      fs[bodySimTheory.same_frame_def, compile_env_component_equality] >>
-  `(cenv.ce_is_ctor ==> !nm io ity itv.
-     FLOOKUP cenv.ce_module_vars (cenv.ce_module,nm) = SOME (ImmutableLoc io) /\
-     cenv.ce_module_var_type (cenv.ce_module,nm) = SOME ity /\
-     evaluate_type (get_tenv cx) ity = SOME itv ==>
-     regions_disjoint io (type_memory_size itv) (w2n bw) (type_memory_size tv))` by
-    (rpt strip_tac >>
-     `ce.ce_is_ctor` by metis_tac[bodyPtrDefsTheory.same_frame_is_ctor] >>
-     `lo = imm_len tops` by fs[bodyPtrDefsTheory.dead_lo_ok_def] >>
-     `immutable_section_layout cenv tops` by
-       metis_tac[bodySimTheory.body_inv_immutable_section_layout] >>
-     `FLOOKUP cenv.ce_module_vars (NONE,nm) = SOME (ImmutableLoc io)` by metis_tac[] >>
-     qpat_x_assum `immutable_section_layout _ _`
-       (drule_then (qx_choose_then `pre` (qx_choose_then `post`
-           (qx_choose_then `vis` (qx_choose_then `decl_ty` (qx_choose_then `slot`
-             strip_assume_tac))))) o
-        REWRITE_RULE [immutableRelationTheory.immutable_section_layout_def]) >>
-     `MEM (VariableDecl vis Immutable nm decl_ty slot) tops` by simp[] >>
-     drule_all_then strip_assume_tac bodyStorageMetadataTheory.build_maps_variable >>
-     `ity = decl_ty` by
-       (qpat_x_assum `build_var_type_map _ (NONE,nm) = SOME decl_ty` mp_tac >>
-        simp[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >> gvs[]) >>
-     `type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ity =
-      type_memory_size itv` by
-       metis_tac[exprSimHypsTheory.expr_sim_inv_memory_size,
-                 structFieldsPropsTheory.type_mem_bytes_type_memory_bytes] >>
-     `io + type_memory_size itv <= imm_len tops` by
-       (gvs[] >>
-        qpat_x_assum `type_mem_bytes _ _ = type_memory_size itv` mp_tac >>
-        pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-        strip_tac >>
-        simp[immSectionDeadTheory.imm_len_def, compute_immutables_len_append,
-             compute_immutables_len_def] >> decide_tac) >>
-     rewrite_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
-     disj1_tac >> decide_tac) >>
-  irule stmtSimReturnTheory.stmt_frag_full_retq_weaken >>
-  irule_at Any internal_return_memory_relayout_robust_taint >>
-  qexistsl [`tops`,`rsz`,`rpc`,`env`,`ce`] >>
-  gvs[] >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem intcall_callee_buffered_return_relayout[local]:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\ same_frame ce cenv /\
@@ -2712,24 +2626,6 @@ Proof
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> pure_rewrite_tac[bodySimFullTheory.frame_ret_ok_full_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `eo` >- gvs[vyperTypeSystemTheory.type_stmt_def] >>
-  rename1 `Return (SOME e)` >>
-  `!ety. expr_sim_full
-     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
-     cenv' cx ety e es /\
-   expr_vv_sim_full
-     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
-     cenv' cx ety e es` by metis_tac[] >>
-  mp_tac (Q.INST [`cenv` |-> `cenv'`] intcall_callee_buffered_return_relayout) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[]
-QED
-*)
 Theorem intcall_callee_buffered_frame_ret[local]:
   (contract_inv mods exps ctx ce cx /\
      module_body_inv mods ce.ce_module tops ce cx) /\
@@ -3700,10 +3596,9 @@ Theorem intcall_callee_classified_member[local]:
   ALOOKUP mods src = SOME tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
-  let fn_entry =
-    (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) in
-  MEM fn_entry (FST (SND (classify_functions_unit mods exps))) \/
-  (cx.in_deploy /\ MEM fn_entry (SND (SND (SND (SND (classify_functions_unit mods exps))))))
+  MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (FST (SND (classify_functions_unit mods exps))) \/
+  (cx.in_deploy /\
+    MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (SND (SND (SND (SND (classify_functions_unit mods exps))))))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >>
   Cases_on `vis = Internal`
@@ -4715,7 +4610,7 @@ Proof
         qpat_assum `_ = ce` (rewrite_tac o single o SYM) >> simp[]) >>
      qpat_assum `cenv_module_pins_mods mods cenv`
        (strip_assume_tac o ONCE_REWRITE_RULE [cenv_module_pins_mods_def]) >>
-     drule_then assume_tac intcall_callee_capture_env >>
+     drule_then assume_tac bodySelectedCalleeEnvModsTheory.selected_capture_env >>
      qpat_assum `ce1 = ce with <|ce_return_buf := _; ce_return_pc := _|>`
        (PURE_ONCE_REWRITE_TAC o single) >> simp[]) >>
   `!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -5052,7 +4947,7 @@ Proof
    ce.ce_modules = body_ce.ce_modules /\
    ce.ce_module = body_ce.ce_module /\ ce.ce_is_ctor = body_ce.ce_is_ctor /\
    ce.ce_module_var_type = body_ce.ce_module_var_type` by
-    (drule_then assume_tac intcall_callee_capture_env >>
+    (drule_then assume_tac bodySelectedCalleeEnvModsTheory.selected_capture_env >>
      simp[NoAsms, Abbr `body_ce`] >>
      qpat_assum `entry_info0 = ce1 with ce_vars := _` (once_rewrite_tac o single) >>
      qpat_assum `ce1 = ce with <|ce_return_buf := _; ce_return_pc := _|>`
@@ -6081,7 +5976,7 @@ Proof
        (fn prefix => qpat_assum `materialize_internal_params ce1 caps reserved =
             (entry_info0,materialized)`
           (mp_tac o (fn mat => MATCH_MP
-             (Q.INST [`imm` |-> `entry_info2`] intcall_callee_body_env)
+             (Q.INST [`imm` |-> `entry_info2`] bodySelectedCalleeEnvModsTheory.selected_body_env_shape)
              (CONJ prefix mat)))) >>
      simp[NoAsms, Abbr `body_ce`]) >>
   `contract_inv mods exps ctx body_ce pushed /\

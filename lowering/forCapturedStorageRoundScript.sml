@@ -9,7 +9,7 @@ Ancestors
   fragGasOriginPtr gasContext words finite_map list arithmetic
   exprLoweringProps bodyFullGhostFrame bodyFullShared stmtSimProps bodyMemoryDefs
   typedCopyOriginPtrBase stmtSimForArrayLoop bodySimFull
-  forCapturedStorageCons forStorageBodyLand forBodyLandOutcome gasOutcomeFull gasOutcomeFullCompose
+  gasExemptCert exprSimMemorySource stmtSimForParts forConsBodyGas forStorageBodyLand forBodyLandOutcome gasOutcomeFull gasOutcomeFullCompose
   freshWrites loweringPosts stmtLowering bodyFullIfExpReach
   allocaSiteResource stateRelProj localPtrsProps bodyMemBopRestWordPath
   exprSimHypsDefs vyperTypeStatePreservation vyperStorageTrace vyperInterpreter
@@ -160,7 +160,7 @@ Resume for_captured_storage_increment_post[finish]:
   metis_tac[]
 QED
 
-Finalise for_captured_storage_increment_post
+Finalise for_captured_storage_increment_post[local]
 
 Theorem for_captured_storage_backedge[local]:
   emit_op ADD [Var idx; Lit 1w] si = (Var out,sj) /\

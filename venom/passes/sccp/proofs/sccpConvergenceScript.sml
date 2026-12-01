@@ -1390,7 +1390,7 @@ Resume populate_inst_key_closure[main]:
   metis_tac[SUBMAP_DEF, FLOOKUP_DEF]
 QED
 
-Finalise populate_inst_key_closure
+Finalise populate_inst_key_closure[local]
 
 (* Helper: FOLDL |+ accumulates FDOM *)
 Triviality foldl_fupdate_fdom[local]:

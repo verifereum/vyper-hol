@@ -109,7 +109,7 @@ Resume tuple_place_nonword_size_effect[bytes]:
   qexists_tac `t` >> simp[typed_copy_effect_def] >>
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED
-Finalise tuple_place_nonword_size_effect
+Finalise tuple_place_nonword_size_effect[local]
 
 Theorem tuple_place_owned_memory_forward_frame[local]:
   !ctx func cenv cx env ee ff s p w loc dst_op op src_loc dty sty stv v sa sb.
@@ -406,7 +406,7 @@ Resume tuple_place_owned_memory_forward_frame[staged]:
      asm "old_scratch_sep" (qspecl_then [`oldid`, `ob`, `ol`, `oa`, `on`] mp_tac) >> simp[]) >> simp[])
 QED
 
-Finalise tuple_place_owned_memory_forward_frame
+Finalise tuple_place_owned_memory_forward_frame[local]
 
 Theorem tuple_place_owned_memory_run_frame:
   !ctx func cenv cx env ee ff s p w loc dst_op op src_loc dty sty stv v sa sb.

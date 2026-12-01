@@ -22,7 +22,7 @@ Ancestors
   finite_map pred_set arithmetic bodyEvalExprsTypingMods exprBodyPreProps
   exprBodyPreCallSafetyProps vyperTypeBindArguments bodyRawRequestInputsMods[qualified]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
-  bodyFullPostsMods[qualified] bodySimFullMainWidenedScratch[qualified]
+  bodyFullPostsMods[qualified] bodySimFullMainWidenedFacts[qualified]
   bodyFullBopRestWordSource[qualified] bodySimStmtFacts[qualified]
   typedMemoryCopy[qualified]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified] gasFullGeneratedPrefix
@@ -1076,5 +1076,5 @@ Proof
       simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def,
            vyperASTTheory.expr_type_def]) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> simp[]
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >> simp[]
 QED

@@ -164,7 +164,7 @@ Resume ld_frame_reachable_empty_alloca_inv[ret]:
   simp[adopt_return_fmp_def, merge_callee_state_def] >> strip_tac >>
   irule alloca_inv_fields >> qexists `f.cf_state` >> simp[]
 QED
-Finalise ld_frame_reachable_empty_alloca_inv
+Finalise ld_frame_reachable_empty_alloca_inv[local]
 
 Theorem ld_frame_reachable_current_alloca_inv:
   frame_reachable vs C stk PG G tn fn inst s /\ vs.vs_allocas = FEMPTY ==>

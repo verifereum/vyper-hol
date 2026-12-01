@@ -139,7 +139,7 @@ Resume stack_port_incidence[initial]:
   simp[Abbr `E`, Abbr `copy`, Abbr `phase`, Abbr `first`]
 QED
 
-Finalise stack_port_incidence
+Finalise stack_port_incidence[local]
 
 (* A row packet supplies the outgoing role for one explicitly given set of
    successors. Wiring does not strengthen the packet to a global q table:

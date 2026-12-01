@@ -684,7 +684,7 @@ Resume eval_statement_loop_popped_keys_mutual[loop]:
   qpat_x_assum `!s t env ret ty env_after st res st'. _`
     (drule_all_then assume_tac) >> simp[]
 QED
-Finalise eval_statement_loop_popped_keys_mutual
+Finalise eval_statement_loop_popped_keys_mutual[local]
 
 Theorem eval_statement_loop_popped_keys_indexed:
   (!cx s env ret_ty env' st res st'.

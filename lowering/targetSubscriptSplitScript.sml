@@ -286,7 +286,7 @@ val trace_scopes_tac =
     (fn th => assume_tac (SIMP_RULE (srw_ss()) []
       (AP_TERM ``\s:evaluation_state. s.scopes`` th)))) >> gvs[];
 
-Theorem target_subscript_nopop_scopes_mutual[local]:
+Theorem target_subscript_nopop_scopes_mutual:
   (!cx:evaluation_context. !s:stmt. T) /\
   (!cx:evaluation_context. !ss:stmt list. T) /\
   (!cx:evaluation_context. !it:iterator. T) /\

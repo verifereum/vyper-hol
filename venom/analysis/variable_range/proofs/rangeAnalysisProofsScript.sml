@@ -773,7 +773,7 @@ Resume range_fixpoint_P_preserved[eq_case]:
   qpat_x_assum `~(_ /\ _)` mp_tac >> simp[]
 QED
 
-Finalise range_fixpoint_P_preserved
+Finalise range_fixpoint_P_preserved[local]
 
 (* P holds for the initial state *)
 Triviality range_fixpoint_P_initial[local]:

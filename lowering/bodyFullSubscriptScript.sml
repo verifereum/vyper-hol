@@ -11,7 +11,7 @@ Ancestors
   loweringPosts compileEnv vyperInterpreter vyperTypeSystem vyperState vyperAST
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullSubscriptLinkedPre
-  bodyFullPostsMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyFullPostsMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   bodyFullAssignImmutableFrontier[qualified]
 
 val _ = Parse.hide "body";
@@ -93,7 +93,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
       `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
       `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_map_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_map_sim_full_mods_wide >>
       strip_tac >> simp[] >>
       drule_then assume_tac map_subscript_base_pre_mods >>
       drule_then assume_tac map_pre_mods_no_subscript_read >>
@@ -105,7 +105,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `cenv.ce_module = src` by fs[bodyInvSplitTheory.module_body_inv_def] >> gvs[] >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> strip_tac >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >> strip_tac >>
   simp[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty (Subscript v8 e1 e2) es`

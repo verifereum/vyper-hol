@@ -3585,7 +3585,7 @@ Resume focus_native_cut_live_level[child]:
   qpat_assum `v0 = _` SUBST1_TAC >> qpat_assum `u = _` SUBST1_TAC >>
   asm_rewrite_tac[]
 QED
-Finalise focus_native_cut_live_level
+Finalise focus_native_cut_live_level[local]
 
 Theorem focus_native_cut_failed_after_rows[local]:
   !N C7 C8 root_sf root_tf root_entry packet acts blocks calls ms_tab es_tab ks_tab
@@ -3713,7 +3713,7 @@ Resume focus_native_cut_failed_after_rows[fail]:
      `FLOOKUP ks_tab (a,e) = SOME ks`] >>
   POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >> fs[] >> metis_tac[]
 QED
-Finalise focus_native_cut_failed_after_rows
+Finalise focus_native_cut_failed_after_rows[local]
 
 Theorem focus_native_row_split[local]:
   !ds before row after f last.
@@ -3845,7 +3845,7 @@ Resume focus_native_failed_level[full_row]:
   simp[] >>
   (gvs[])
 QED
-Finalise focus_native_failed_level
+Finalise focus_native_failed_level[local]
 
 (* A stopped evaluation embeds only the GAS visits actually reached. At a
    successful call the remaining evaluation is in its child, but the native
@@ -3950,7 +3950,7 @@ Resume focus_native_cut_spine[failed]:
   qexistsl [`gas h' (gs ++ (ws' ++ tail))`,`[]`,`later ++ FLAT (MAP keys cuts)`] >>
   simp[APPEND_ASSOC]
 QED
-Finalise focus_native_cut_spine
+Finalise focus_native_cut_spine[local]
 
 Theorem focus_failed_cut_root_keys:
   dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
@@ -5044,7 +5044,7 @@ Resume focus_cut_unwind_table[unwind_step]:
   CONV_TAC (RAND_CONV (REWR_CONV (GSYM FLAT_APPEND))) >>
   rewrite_tac[TAKE_DROP]
 QED
-Finalise focus_cut_unwind_table
+Finalise focus_cut_unwind_table[local]
 
 Theorem focus_cut_order_ends[local]:
   dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
@@ -5096,7 +5096,7 @@ Resume focus_cut_order_ends[record]:
      `(e1,cid1) = EL k p`, `LAST _ = e1`] >>
   POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >> gvs[]
 QED
-Finalise focus_cut_order_ends
+Finalise focus_cut_order_ends[local]
 
 Theorem focus_cut_call_cells[local]:
   dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
@@ -5195,7 +5195,7 @@ Resume focus_cut_unwind_geometry[live_path]:
   qspecl_then [`LENGTH p - SUC i`,`p`] mp_tac rich_listTheory.DROP_CONS_EL >>
   simp[] >> metis_tac[]
 QED
-Finalise focus_cut_unwind_geometry
+Finalise focus_cut_unwind_geometry[local]
 
 Theorem focus_selected_cut_residual_rows:
   dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry packet
@@ -6099,7 +6099,7 @@ Resume focus_residual_row_inventory[ids]:
   qexists_tac `bb` >> simp[MEM_APPEND] >>
   disj2_tac >> drule_then ACCEPT_TAC MEM_DROP_IMP
 QED
-Finalise focus_residual_row_inventory
+Finalise focus_residual_row_inventory[local]
 
 Theorem focus_terminal_noninvoke_residual_inventory:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
@@ -6409,7 +6409,7 @@ Resume focus_nonreturning_block_trace[blocks]:
   disch_then drule >> disch_then drule >> simp[]
 QED
 
-Finalise focus_nonreturning_block_trace
+Finalise focus_nonreturning_block_trace[local]
 
 Theorem focus_trace_block_without_gas[local]:
   (!k inst. s.vs_inst_idx <= k /\ get_instruction bb k = SOME inst ==>
@@ -6870,7 +6870,7 @@ Resume focus_cfg_codecopy_cursor[split]:
   simp[]
 QED
 
-Finalise focus_cfg_codecopy_cursor
+Finalise focus_cfg_codecopy_cursor[local]
 
 Theorem focus_joint_trace_raw[local]:
   o1_ctx_shape C /\ joint_trace vs0 C q0 evs qs (JointConfig stk PG G tn fn inst s oms om hs h) ==>
@@ -7105,7 +7105,7 @@ Resume focus_native_abort_visit[blocks]:
   simp[Once (cj 3 venomExecSemanticsTheory.run_defs)]
 QED
 
-Finalise focus_native_abort_visit
+Finalise focus_native_abort_visit[local]
 
 Theorem focus_native_abort_requests[local]:
   EVERY wf_function C.ctx_functions /\
@@ -7462,7 +7462,7 @@ Resume focus_static_replay_invariants[offset_source_visit]:
   fs[eval_operand_def, lookup_var_def]
 QED
 
-Finalise focus_static_replay_invariants
+Finalise focus_static_replay_invariants[local]
 
 val replay_frame_gas =
   List.nth (strip_conj (lhand (concl focus_joint_progress_for)), 1);

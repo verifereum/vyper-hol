@@ -371,7 +371,7 @@ Resume body_append_local_primitive_full[append_suffix]:
        simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
      drule_all_then mp_tac (CONV_RULE (DEPTH_CONV ETA_CONV)
        bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
-     simp[expr_sim_inv_mods_update_gas_obs]) >>
+     simp[expr_sim_inv_mods_gas_obs]) >>
   gvs[] >>
   `stmt_state_rel (storage_trace_horizon mid.storage_trace)
      ctx func cenv cx mid t` by fs[expr_post_def] >>

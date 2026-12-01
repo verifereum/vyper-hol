@@ -109,7 +109,7 @@ Resume cut_noncrossing_path[after]:
   gvs[] >> fs[fn_has_code_def]
 QED
 
-Finalise cut_noncrossing_path
+Finalise cut_noncrossing_path[local]
 
 (* Certify the outcome already chosen by Q, without choosing a second
    physical result or changing either ghost witness. *)

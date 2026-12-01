@@ -23,7 +23,7 @@ Ancestors
   loweringStateRelDefs bodyFullMemoryFrames
   stmtAppendStorageRunPtr payloadLoadStorePtr appendStorageGhostPtr
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
-  bodyFullPostsMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyFullPostsMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   bodyAnnAssignRhsTypingMods[qualified,ignore_grammar] bodyPopSourceMods
 
 val _ = Parse.hide "body";
@@ -2901,7 +2901,7 @@ Proof
     (irule pop_vv_full_of_target >> metis_tac[]) >>
   reverse conj_tac
   >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
       disch_then (fn th => simp[th])) >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   drule_then strip_assume_tac bodyAnnAssignRhsTypingModsTheory.annassign_rhs_post_type_mods >>

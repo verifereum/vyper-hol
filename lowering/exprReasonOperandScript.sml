@@ -896,7 +896,7 @@ Resume reason_builtin_dispatch_body[wei]:
   metis_tac[]
 QED
 
-Finalise reason_builtin_dispatch_body
+Finalise reason_builtin_dispatch_body[local]
 
 Theorem reason_type_builtin_dispatch_body[local]:
   (!t e sa op sb. MEM e args /\ lower_value f cenv t e sa = (op,sb) ==>
@@ -1116,7 +1116,7 @@ Resume reason_compile_expr_body[builtin]:
   strip_tac >> metis_tac[]
 QED
 
-Finalise reason_compile_expr_body
+Finalise reason_compile_expr_body[local]
 
 Theorem reason_compile_uniform[local]:
   (!cenv ty e (sa:compile_state) env.
@@ -1232,7 +1232,7 @@ Resume reason_compile_uniform[type_operand_valid]:
   fs[reason_uniform_shape_def] >> metis_tac[]
 QED
 
-Finalise reason_compile_uniform
+Finalise reason_compile_uniform[local]
 
 Theorem compile_expr_reason_uniform:
   well_typed_expr env e /\

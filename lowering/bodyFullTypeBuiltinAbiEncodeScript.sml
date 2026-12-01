@@ -5,7 +5,7 @@ Ancestors
   exprSimAbiEncodeRuntimeInputs exprSimHyps exprSimSource bodySimFull
   vyperContext vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyInvSplit[qualified]
   bodyFullExprModsProjection[qualified] bodyTypeBuiltinAbiMods[qualified]
   exprBodyPreProps[qualified] bodyFullBopRestWordSource[qualified]
   bodyFullConvertDynamicSource[qualified]
@@ -29,7 +29,7 @@ Proof
     cenv cx ty (TypeBuiltin v11 (AbiEncode b m) typ es) st` by suspend "packaging" >>
   reverse conj_tac >- (
     `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-    drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
+    drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
   irule expr_sim_full_of_vv >> simp[loweringPostsTheory.post_value_type_def] >>
   conj_tac
   >- (rpt strip_tac >>

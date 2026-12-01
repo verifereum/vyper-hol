@@ -2350,7 +2350,7 @@ Resume installed_positional_reject_after_kwargs[cut]:
                metis_tac[lookup_block_MEM]) >>
   disch_then ACCEPT_TAC
 QED
-Finalise installed_positional_reject_after_kwargs
+Finalise installed_positional_reject_after_kwargs[local]
 
 Theorem length_minus_extension[local]:
   n - (n + k) = 0

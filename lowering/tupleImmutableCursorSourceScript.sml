@@ -5,21 +5,6 @@ Ancestors exprSimHypsDefs exprBodyPreProps tuplePlaceSource vyperPlaceWriteSound
   vyperPlaceTyping vyperPlaceStoragePreservation stmtPoppedKeys
   vyperTypeStoragePreservation compileEnv finite_map vyperState vyperTypeInvariants alist
 
-Theorem tuple_place_write_inv_mods:
-  expr_sim_inv_mods mods ce cx env st /\ runtime_place_typed cx st p tv /\
-  value_has_type tv v /\ storage_place_region cx p /\
-  write_place cx p v st = (res,st') ==>
-  expr_sim_inv_mods mods ce cx env st'
-Proof
-  strip_tac >>
-  drule_then assume_tac tuple_place_write_outcomes >>
-  gvs[expr_sim_inv_mods_def] >>
-  metis_tac[write_place_preserves_env_consistent,
-            write_place_preserves_state_well_typed,
-            write_place_preserves_accounts_well_typed,
-            write_place_popped_keys_indexed]
-QED
-
 Theorem tuple_immutable_source_lookup:
   expr_sim_inv_mods mods ce cx env es /\
   FLOOKUP env.bare_globals (src,id) = SOME ty /\

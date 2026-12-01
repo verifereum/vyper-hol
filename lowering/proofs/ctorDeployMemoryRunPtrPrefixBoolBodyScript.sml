@@ -698,7 +698,7 @@ Resume prefix_bool_success_idx[ghost]:
        eval_op_inst_idx]
 QED
 
-Finalise prefix_bool_success_idx
+Finalise prefix_bool_success_idx[local]
 
 Theorem prefix_bool_body_paired:
   ALL_DISTINCT [ip;src;dst;iv;sp0;isrc;sp;dp0;idst;dp;x;y;z;inc] /\
