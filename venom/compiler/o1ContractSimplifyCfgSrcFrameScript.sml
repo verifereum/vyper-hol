@@ -2847,37 +2847,30 @@ Proof
   fs[taint_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >>
-  `i = j` by fs[scfg_merge_pos_def] >> gvs[] >>
-  irule scfg_taint_ok_transport >>
-  metis_tac[scfg_merge_pos_data]
-QED
-*)
 Theorem scfg_merge_pos_taint_ok:
   wf_function f /\ EVERY (\h. h.inst_opcode <> PHI) (fn_insts f) /\
   scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t /\
   taint_ok f tn i s ==> taint_ok g tn j t
 Proof
-  cheat
+  strip_tac >> drule scfg_merge_pos_data >> strip_tac >> gvs[] >>
+  drule_all scfg_taint_ok_transport >> simp[taint_ok_def]
+  >> (metisTools.METIS_TAC [])
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
-Proof
-  strip_tac >> drule_all scfg_restrict_pos_observations >> strip_tac >>
-  gvs[] >> irule scfg_taint_ok_transport >> metis_tac[]
-QED
-*)
 Theorem scfg_restrict_pos_taint_ok:
   wf_function f /\ scfg_restrict_pos f i s g j t /\
   active_inst f i s /\ active_inst g j t /\ taint_ok f tn i s ==>
   taint_ok g tn j t
 Proof
-  cheat
+  strip_tac >> drule_all scfg_restrict_pos_observations >> strip_tac >>
+  gvs[] >> drule_all scfg_taint_ok_transport >> simp[taint_ok_def] >>
+  metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 27: bypassed to count breaks
+Theorem scfg_bypass_pos_taint_ok:
+  wf_function f /\ scfg_bypass_pos f i s g j t /\
+  active_inst f i s /\ active_inst g j t /\ taint_ok f tn i s ==>
+  taint_ok g tn j t
 Proof
   strip_tac >> drule scfg_bypass_pos_cases >> strip_tac
   >- gvs[] >>
@@ -2891,8 +2884,9 @@ Proof
          simp[scfg_bypass_image_ordinary]) >>
       qpat_x_assum `j = scfg_bypass_image _ _ _ _ _` kall_tac >>
       qpat_x_assum `j = i` SUBST_ALL_TAC >>
-      irule scfg_taint_ok_transport >>
-      metis_tac[]) >>
+      drule_all scfg_taint_ok_transport >>
+      pure_rewrite_tac[taint_ok_def] >>
+      disch_then (ACCEPT_TAC o SPEC_ALL)) >>
   `i.inst_opcode = JNZ` by metis_tac[scfg_bypass_active_source_terminator] >>
   `j.inst_opcode = JNZ \/ j.inst_opcode = JMP` by
     metis_tac[scfg_bypass_image_opcode] >>
@@ -2902,14 +2896,6 @@ Proof
     (rpt strip_tac >> Cases_on `op` >> gvs[op_taint_def] >>
      metis_tac[scfg_bypass_image_var]) >>
   gvs[taint_ok_def, source_memory_read_ranges_def] >> metis_tac[]
-QED
-*)
-Theorem scfg_bypass_pos_taint_ok:
-  wf_function f /\ scfg_bypass_pos f i s g j t /\
-  active_inst f i s /\ active_inst g j t /\ taint_ok f tn i s ==>
-  taint_ok g tn j t
-Proof
-  cheat
 QED
 
 Definition scfg_function_edge_def:
