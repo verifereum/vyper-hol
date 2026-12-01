@@ -27,7 +27,7 @@ Proof
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
   strip_tac >>
-  simp[taint_ok_def, about_to_revert_def, DISJOINT_DEF, EXTENSION] >>
+  simp[taint_ok_def, DISJOINT_DEF, EXTENSION] >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
 

@@ -287,7 +287,7 @@ Proof
     (rpt strip_tac >>
      `w2n x <= w2n x+k /\ w2n x+k < w2n x+w2n l` by decide_tac >>
      qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     gvs[taint_ok_def, about_to_revert_def] >>
+     gvs[taint_ok_def] >>
      disj2_tac >> qexistsl_tac [`w2n x`,`w2n l`,`w2n x+k`] >>
      simp[arithmeticTheory.ADD_COMM]) >>
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\

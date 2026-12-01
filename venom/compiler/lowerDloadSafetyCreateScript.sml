@@ -119,7 +119,7 @@ Theorem ld_create_observed_bytes:
   ld_memory lo A tn s t /\
   access_ok lo G fn inst s /\ ld_ghost_ok fl A H G /\
   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
-  taint_ok fn tn inst s /\ ~about_to_revert fn inst s /\
+  taint_ok fn tn inst s /\
   ~in_revert_forward fn s /\
   ((inst.inst_opcode = CREATE /\ inst.inst_operands = [value;off;len]) \/
    (inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value;off;len;salt])) /\
@@ -281,8 +281,6 @@ Theorem ld_create_step:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_all ld_create_operands >> strip_tac >>
-  `~about_to_revert f.lf_fn inst f.lf_src` by
-    (fs[MEM] >> gvs[about_to_revert_def]) >>
   `read_memory (w2n x) (w2n n) f.lf_src = read_memory (w2n y) (w2n n) f.lf_tgt` by
     (irule ld_create_observed_bytes >>
      qpat_assum `access_ok _ _ _ _ _` (irule_at Any) >>

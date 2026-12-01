@@ -1,9 +1,8 @@
 (*
  * MakeSSA keeps each block's terminator last and only lengthens blocks,
  * so a REVERT at instruction k of an input block is a REVERT at
- * make_ssa_pos in the output block of the same label.  The pointer
- * discipline's taint row exempts a RETURNDATACOPY right before a REVERT
- * (about_to_revert); this carries the exemption to the output.
+ * make_ssa_pos in the output block of the same label; this carries the
+ * pointer discipline's revert-forwarding exemption to the output.
  *)
 Theory o1ContractMakeSsaPtrPos
 Ancestors
@@ -414,8 +413,7 @@ Theorem make_ssa_lockstep_revert:
   first_block_no_preds fn /\ first_block_no_phi fn /\
   ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
   make_ssa_current_fn t fn = (fn',t') ==>
-  (in_revert_forward fn s ==> in_revert_forward fn' s') /\
-  (about_to_revert fn inst s ==> about_to_revert fn' inst' s')
+  (in_revert_forward fn s ==> in_revert_forward fn' s')
 Proof
   cheat
 QED

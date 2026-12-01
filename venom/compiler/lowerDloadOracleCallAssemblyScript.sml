@@ -229,7 +229,7 @@ Theorem ld_observed_memory_read:
   ld_memory lo A tn s t /\
   access_ok lo G fn inst s /\ ld_ghost_ok fl A H G /\
   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
-  taint_ok fn tn inst s /\ ~about_to_revert fn inst s /\
+  taint_ok fn tn inst s /\
   ~in_revert_forward fn s /\
   ~MEM inst.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN] /\
   mem_read_ops inst = SOME ops /\
@@ -283,12 +283,11 @@ Proof
                              iao_max_size := SOME rz|> /\
    MEM (w2n x,w2n n) (source_memory_read_ranges inst s) /\
    MEM (w2n r,w2n rsize) (source_memory_write_ranges inst s) /\
-   ~about_to_revert fn inst s /\
    ~MEM inst.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN]` by
     (qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >>
      simp[mem_read_ops_def, mem_write_ops_def, source_memory_read_ranges_def,
        memory_range_of_operands_def, source_memory_write_ranges_def,
-       fixed_source_write_range_def, eval_operands_def, about_to_revert_def]) >>
+       fixed_source_write_range_def, eval_operands_def]) >>
   conj_tac
   >- (irule ld_observed_memory_read >> simp[] >>
       qexistsl_tac [`A`,`G`,`H`,`fl`,`fn`,`inst`,`lo`,
@@ -666,7 +665,7 @@ Theorem ld_sha3_observed_bytes:
   ld_memory lo A tn s t /\
   access_ok lo G fn inst s /\ ld_ghost_ok fl A H G /\
   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
-  taint_ok fn tn inst s /\ ~about_to_revert fn inst s /\
+  taint_ok fn tn inst s /\
   ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
   inst.inst_operands = [off;len] /\
   eval_operand off s = SOME x /\ eval_operand len s = SOME n /\

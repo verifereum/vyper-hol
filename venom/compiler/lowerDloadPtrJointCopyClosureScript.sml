@@ -435,7 +435,7 @@ Proof
 QED
 
 Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
-  Cases_on `in_revert_forward g t0 \/ about_to_revert g i t0`
+  Cases_on `in_revert_forward g t0`
   >- (disj2_tac >>
       `MEM i (fn_insts f)` by
         (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>

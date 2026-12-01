@@ -99,7 +99,7 @@ Theorem log_read_clean[local]:
   !i. i < w2n sz ==> w2n off+i NOTIN tn.t_mem
 Proof
   strip_tac >> drule_all log_read_descriptor >> strip_tac >>
-  fs[taint_ok_def, about_to_revert_def,
+  fs[taint_ok_def,
      source_memory_read_ranges_def, memory_range_of_operands_def,
      REVERSE_APPEND] >>
   rpt strip_tac >> first_x_assum (qspec_then `w2n off+i` mp_tac) >> simp[]

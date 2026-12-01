@@ -472,7 +472,7 @@ Proof
   qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
   qpat_assum `ptr_discipline _ _ _` (irule_at Any) >> simp[] >>
-  gvs[taint_ok_def, about_to_revert_def, MEM] >> metis_tac[]
+  gvs[taint_ok_def, MEM] >> metis_tac[]
 QED
 
 Theorem taint_agree_read_fields:
@@ -1866,7 +1866,7 @@ Proof
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
      qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-     gvs[taint_ok_def, about_to_revert_def,
+     gvs[taint_ok_def,
          source_memory_read_ranges_def, memory_range_of_operands_def] >> metis_tac[]) >>
   simp[GSYM read_memory_def] >>
   simp[step_taint_def, mem_taint_def, out_taint_def, store_taint_def,
@@ -1995,7 +1995,7 @@ Proof
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
      qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >>
-     gvs[taint_ok_def, about_to_revert_def,
+     gvs[taint_ok_def,
          source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >> metis_tac[]) >>
   simp[GSYM read_memory_def] >>
   gvs[] >>

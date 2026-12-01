@@ -391,7 +391,7 @@ Proof
   `read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t` by
     (irule concretize_read_memory_bytes >> rpt strip_tac >>
      `w2n off+i NOTIN tn.t_mem` by
-       (gvs[taint_ok_def, about_to_revert_def] >>
+       (gvs[taint_ok_def] >>
         first_x_assum (qspecl_then [`w2n off`,`w2n sz`,`w2n off+i`] mp_tac) >>
         simp[] >> fs[]) >>
      drule local_rel_demand >> simp[frameRelocationDemandTheory.demand_agree_def] >>

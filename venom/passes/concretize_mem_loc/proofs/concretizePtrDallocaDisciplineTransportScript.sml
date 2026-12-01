@@ -160,15 +160,13 @@ Theorem ptr_dalloca_taint_transport:
   (!op. MEM op inst.inst_operands ==>
     op_taint tnt op SUBSET op_taint tn op) /\
   tnt.t_stor SUBSET tn.t_stor /\ tnt.t_trans SUBSET tn.t_trans /\
-  (about_to_revert fn inst s ==> about_to_revert ft inst t) /\
   (inst.inst_opcode = MUL ==>
     !op. MEM op inst.inst_operands /\ op_taint tn op = {} ==>
       eval_operand op t = eval_operand op s) /\
-  (~about_to_revert ft inst t ==>
-    !off len i. MEM (off,len) (source_memory_read_ranges inst t) /\
-      off <= i /\ i < off + len /\ i IN tnt.t_mem ==>
-      ?off_s j. MEM (off_s,len) (source_memory_read_ranges inst s) /\
-        off_s <= j /\ j < off_s + len /\ j IN tn.t_mem) ==>
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst t) /\
+     off <= i /\ i < off + len /\ i IN tnt.t_mem ==>
+     ?off_s j. MEM (off_s,len) (source_memory_read_ranges inst s) /\
+       off_s <= j /\ j < off_s + len /\ j IN tn.t_mem) ==>
   taint_ok ft tnt inst t
 Proof
   strip_tac >>
@@ -182,8 +180,7 @@ Proof
       qpat_x_assum `!op. MEM op _ /\ _ ==> _` (drule_all_then strip_assume_tac) >>
       simp[] >> fs[] >> metis_tac[MEM]) >>
   (rpt strip_tac >>
-      `~about_to_revert fn inst s` by metis_tac[] >>
-      qpat_x_assum `~about_to_revert ft inst t ==> _`
+      qpat_x_assum `!off len i. MEM (off,len) (source_memory_read_ranges inst t) /\ _ ==> _`
         (drule_then (drule_all_then strip_assume_tac)) >>
       metis_tac[])
 QED

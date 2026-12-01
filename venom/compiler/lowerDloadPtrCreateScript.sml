@@ -47,7 +47,7 @@ Theorem dload_create_evaluated_inputs:
    (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;a;sz;salt])) /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -201,7 +201,7 @@ Theorem dload_boundary_core_create_shaped[local]:
    (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;a;sz;so])) /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -259,7 +259,7 @@ Theorem dload_boundary_core_create:
   (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\

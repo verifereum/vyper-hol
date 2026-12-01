@@ -61,7 +61,7 @@ Proof
   simp[request_cut_def, raw_mem_ok_def, inst_mem_ok_in_fn_def,
        inst_mem_below_frontiers_def, dalloca_no_wrap_def,
        dload_offset_ok_def, inst_dload_in_section_def, access_ok_def,
-       taint_ok_def, in_revert_forward_def, about_to_revert_def, active_inst_def,
+       taint_ok_def, in_revert_forward_def, active_inst_def,
        allocas_from_def, allocas_below_fmp_def, ret_taint_def] >>
   rpt (PURE_TOP_CASE_TAC >> simp[])
 QED

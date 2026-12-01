@@ -159,7 +159,7 @@ Theorem dload_actual_copy_terminal_mode:
     PG PH G H tn un s t cs ds /\
   (!v. v IN set (fn_ir_vars f) ==>
     (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-  (in_revert_forward g t \/ about_to_revert g i t) /\
+  in_revert_forward g t /\
   step_inst fuel Ct i t = OK t' ==>
   !jnext. active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
   dload_terminal_mode lo P vs C ds (step_prov PH H i t')

@@ -169,7 +169,6 @@ Proof
     (irule lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> simp[] >>
      conj_tac >- (qexists `tn` >> simp[]) >>
      conj_tac >- (qexists `inst` >> simp[]) >> metis_tac[]) >>
-  `~about_to_revert f.lf_fn inst f.lf_src` by simp[about_to_revert_def] >>
   `eval_operand len f.lf_src = SOME n` by simp[] >>
   drule_all ld_sha3_observed_bytes >> disch_tac >>
   qexistsl [`off`,`len`,`x`,`y`] >> simp[]

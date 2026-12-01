@@ -112,8 +112,7 @@ Proof
       gvs[mk_inst_def, ptr_inst_ok_def, step_inst_non_invoke] >>
       simp[access_ok_def, taint_ok_def, op_taint_def,
            source_memory_write_ranges_def, source_memory_read_ranges_def,
-           memory_range_of_operands_def, eval_operand_def,
-           about_to_revert_def] >>
+           memory_range_of_operands_def, eval_operand_def] >>
       metis_tac[op_taint_def]) >>
   qspecl_then [`id`, `s`] strip_assume_tac step_invalid >>
   gvs[mk_inst_def, ptr_inst_ok_def, step_inst_non_invoke] >>

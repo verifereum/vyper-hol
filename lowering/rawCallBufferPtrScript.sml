@@ -65,8 +65,7 @@ Proof
 QED
 
 Theorem revert_forward_access_taint:
-  in_revert_forward fn s /\ about_to_revert fn inst s /\
-  (inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = REVERT) /\
+  in_revert_forward fn s /\ inst.inst_opcode = RETURNDATACOPY /\
   EVERY (\op. op_taint tn op = {}) inst.inst_operands ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s
 Proof
@@ -77,7 +76,7 @@ QED
 
 Theorem ptr_inst_ok_forward_copy:
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [p; src; n] /\
-  in_revert_forward fn s /\ about_to_revert fn inst s /\
+  in_revert_forward fn s /\
   EVERY (\op. op_taint tn op = {}) inst.inst_operands /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ptr_inst_ok D 0 fuel ctx fn G tn inst s

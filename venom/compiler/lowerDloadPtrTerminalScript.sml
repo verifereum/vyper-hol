@@ -780,7 +780,7 @@ QED
 Theorem dload_copy_exempt_terminal_slice:
   active_inst g i t /\ i.inst_opcode = RETURNDATACOPY /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
-  (in_revert_forward g t \/ about_to_revert g i t) ==>
+  in_revert_forward g t ==>
   ?tb mid.
     lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\ mid <> [] /\
     TAKE (LENGTH mid) (DROP (SUC t.vs_inst_idx) tb.bb_instructions) = mid /\
@@ -800,7 +800,7 @@ Proof
         (gvs[revert_forward_pair_def] >> metis_tac[]) >>
       drule revert_forward_pair_terminal_slice >> strip_tac >>
       qexists `mid` >> gvs[arithmeticTheory.ADD_COMM]) >>
-  gvs[about_to_revert_def] >>
+  gvs[] >>
   qpat_x_assum `active_inst g rinst _` mp_tac >>
   simp[active_inst_def, get_instruction_def, AllCaseEqs()] >> strip_tac >>
   qexistsl [`bb`,`[rinst]`] >> gvs[] >>
@@ -887,7 +887,7 @@ Theorem dload_actual_copy_terminal_entry:
     PG PH G H tn un s t cs ds /\
   (!v. v IN set (fn_ir_vars f) ==>
     (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-  (in_revert_forward g t \/ about_to_revert g i t) /\
+  in_revert_forward g t /\
   step_inst fuel Ct i t = OK t' ==>
   ?s' ss tt bb tb bs bt mid.
     step_inst fuel C i s = OK s' /\

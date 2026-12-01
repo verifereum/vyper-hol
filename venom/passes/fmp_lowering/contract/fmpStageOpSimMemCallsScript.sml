@@ -75,7 +75,7 @@ Proof
   irule LIST_EQ >> simp[ld_read_memory_length] >> rpt strip_tac >>
   `w2n x+x' NOTIN tn.t_mem` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     gvs[taint_ok_def, about_to_revert_def] >> strip_tac >>
+     gvs[taint_ok_def] >> strip_tac >>
      qpat_x_assum `!off len i. _` (qspecl_then [`w2n x`,`len`,`w2n x+x'`] mp_tac) >>
      asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_ASSOC] >> simp[]) >>
   irule ld_memory_agree_slice_element >> simp[] >>

@@ -133,7 +133,6 @@ Proof
          `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)` by
            simp[get_instruction_def] >>
          drule_all revert_forward_at_opcode >> simp[]) >>
-      `~about_to_revert f i s` by simp[about_to_revert_def] >>
       `ptr_use_ok P (fn_pv P f) i` by
         (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
       irule dload_boundary_core_external_call >> simp[] >>

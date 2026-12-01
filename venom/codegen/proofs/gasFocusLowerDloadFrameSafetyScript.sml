@@ -1209,7 +1209,6 @@ Proof
    ~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by
     (qpat_assum `MEM inst.inst_opcode _` mp_tac >>
      pure_rewrite_tac[listTheory.MEM] >> strip_tac >> simp[]) >>
-  `~about_to_revert fn inst s` by simp[about_to_revert_def] >>
   `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
   `!v. MEM (Var v) inst.inst_operands ==>
        v IN (set (fn_ir_vars fn) DIFF {v | retpc_var fn v}) /\ MEM v (fn_ir_vars fn)` by
@@ -1507,7 +1506,7 @@ Theorem ld_frame_copy_terminal_entry[local]:
     PG PH G H tn un s t cs ds /\
   (!v. v IN set (fn_ir_vars f) ==>
     (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-  (in_revert_forward g t \/ about_to_revert g i t) /\
+  in_revert_forward g t /\
   step_inst fuel Ct i t = OK t' ==>
   ?s' ss tt bb tb bs bt mid.
     step_inst fuel C i s = OK s' /\

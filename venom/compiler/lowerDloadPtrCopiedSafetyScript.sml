@@ -980,58 +980,6 @@ Proof
    gvs[] >> simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[])
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
-Proof
-  strip_tac >>
-  Cases_on `i.inst_opcode = REVERT` >- simp[about_to_revert_def] >>
-  `i.inst_opcode = RETURNDATACOPY /\
-   ?ri. active_inst f ri (s with vs_inst_idx := SUC s.vs_inst_idx) /\ ri.inst_opcode = REVERT` by
-    (gvs[about_to_revert_def] >> metis_tac[]) >>
-  drule_all dload_control_cover_block >> strip_tac >>
-  `get_instruction bb s.vs_inst_idx = SOME i` by
-    (fs[dload_control_match_def, active_inst_def] >>
-     `lookup_block s.vs_current_bb f.fn_blocks = SOME bb'` by
-       (irule venomExecProofsTheory.MEM_lookup_block >> simp[]) >>
-     gvs[] >> simp[get_instruction_def]) >>
-  `get_instruction bb (SUC s.vs_inst_idx) = SOME ri` by
-    (qpat_x_assum `active_inst f ri _` mp_tac >>
-     simp[active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb f.fn_blocks = SOME bb'` by
-       (irule venomExecProofsTheory.MEM_lookup_block >> simp[]) >>
-     gvs[] >> simp[get_instruction_def]) >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-   SUC s.vs_inst_idx < LENGTH bb.bb_instructions /\
-   i = EL s.vs_inst_idx bb.bb_instructions /\
-   ri = EL (SUC s.vs_inst_idx) bb.bb_instructions` by
-    gvs[get_instruction_def, AllCaseEqs()] >>
-  `lower_dload_inst_supply u i = ([i],u)` by
-    (irule o1ContractLowerDloadTheory.lower_dload_inst_supply_special >> simp[]) >>
-  `lower_dload_insts_supply bs (TAKE (SUC s.vs_inst_idx) bb.bb_instructions) = (pre ++ [i],u)` by
-    (irule dload_insts_supply_prefix_emission >> simp[] >> metis_tac[]) >>
-  `?ys. lower_dload_insts_supply bs bb.bb_instructions = (tb.bb_instructions,ys)` by
-    gvs[lower_dload_block_supply_def, AllCaseEqs()] >>
-  `?ps v rest. lower_dload_insts_supply bs (TAKE (SUC s.vs_inst_idx) bb.bb_instructions) = (ps,v) /\
-    lower_dload_insts_supply v (DROP (SUC (SUC s.vs_inst_idx)) bb.bb_instructions) = (rest,ys) /\
-    tb.bb_instructions = ps ++ ri::rest` by
-    (irule lower_dload_insts_supply_at_unchanged >> simp[] >> metis_tac[]) >>
-  gvs[] >> simp[about_to_revert_def] >>
-  qexists `EL (SUC s.vs_inst_idx) bb.bb_instructions` >> simp[] >>
-  simp[active_inst_def] >> qexists `tb` >>
-  `MEM tb g.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
-  `tb.bb_label = t.vs_current_bb` by metis_tac[venomExecProofsTheory.lookup_block_label] >>
-  simp[EL_APPEND, EL_CONS, arithmeticTheory.ADD1]
-QED
-*)
-Theorem dload_copied_about_to_revert:
-  o1_ctx_shape C /\ MEM f C.ctx_functions /\
-  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
-  ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks) /\
-  ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
-  about_to_revert f i s ==> about_to_revert g i t
-Proof
-  cheat
-QED
-
 (* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Proof
   strip_tac >>

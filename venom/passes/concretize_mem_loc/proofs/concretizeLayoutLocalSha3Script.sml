@@ -60,7 +60,7 @@ Theorem sha3_read_clean[local]:
   eval_operand opd s = SOME dst /\ eval_operand opn s = SOME sz ==>
   !i. i < w2n sz ==> w2n dst+i NOTIN tn.t_mem
 Proof
-  strip_tac >> fs[taint_ok_def, about_to_revert_def,
+  strip_tac >> fs[taint_ok_def,
     source_memory_read_ranges_def, mem_read_ops_def,
     memory_range_of_operands_def] >>
   rpt strip_tac >> first_x_assum (qspec_then `w2n dst+i` mp_tac) >> simp[]

@@ -289,7 +289,7 @@ Proof
   `!k. k < len ==> w2n x+k NOTIN tn.t_mem` by
     (rpt strip_tac >>
      `w2n x <= w2n x+k /\ w2n x+k < w2n x+len` by decide_tac >>
-     fs[MEM] >> gvs[taint_ok_def, about_to_revert_def] >>
+     fs[MEM] >> gvs[taint_ok_def] >>
      qpat_x_assum `!off len i. _`
        (qspecl_then [`w2n (x:256 word)`,`len`,`w2n (x:256 word)+k`] mp_tac) >>
      simp[arithmeticTheory.ADD_COMM]) >>

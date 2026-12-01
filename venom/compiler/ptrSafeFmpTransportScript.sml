@@ -116,7 +116,7 @@ Theorem taint_ok_fmp_fields[simp]:
     (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
   taint_ok fn tn inst s
 Proof
-  simp[taint_ok_def, about_to_revert_def, in_revert_forward_def,
+  simp[taint_ok_def, in_revert_forward_def,
        active_inst_def]
 QED
 

@@ -7,11 +7,10 @@ Ancestors
 
 Theorem abi_decode_ptr_reentry_revert[local]:
   abi_decoder_vars_extend extras s t ==>
-  (in_revert_forward fn s <=> in_revert_forward fn t) /\
-  (about_to_revert fn inst s <=> about_to_revert fn inst t)
+  (in_revert_forward fn s <=> in_revert_forward fn t)
 Proof
   strip_tac >> drule abi_decode_ptr_reentry_frame >> strip_tac >>
-  simp[in_revert_forward_def, about_to_revert_def, active_inst_def]
+  simp[in_revert_forward_def, active_inst_def]
 QED
 
 Theorem abi_decode_ptr_reentry_access[local]:
