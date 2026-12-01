@@ -117,7 +117,7 @@ Proof
       conj_tac >- (qexists_tac `inst` >> simp[]) >>
       qexistsl_tac [`A`, `P`] >> simp[]) >>
    `op_taint tn op1 = {}` by
-     (irule ld_shift_cnt_untainted >> qexistsl_tac [`op2`, `f.lf_fn`, `inst`, `f.lf_src`] >> simp[]) >>
+     (drule_at (Pat `taint_ok _ _ _ _`) ld_shift_cnt_untainted >> simp[]) >>
    gvs[ld_word_agree_empty] >>
    pure_rewrite_tac[update_var_def] >> irule ld_vars_write >>
    simp[set_var_taint_def, FLOOKUP_UPDATE, out_taint_def] >>
