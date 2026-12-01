@@ -235,17 +235,16 @@ Proof
      (conj_tac >- metis_tac[]) >>
      qexists `inst` >> simp[] >>
      gvs[] >> metis_tac[]) >>
+  `MEM off inst.inst_operands` by simp[] >>
   `op_taint tn off = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-     qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[]) >>
+    (`~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
+     drule_all ld_numeric_operand_untainted >> simp[]) >>
   `?x. eval_operand off f.lf_src = SOME x /\
     (op_prov f.lf_H off = NONE ==> x = y) /\
     (!k. op_prov f.lf_H off = SOME k ==> ld_wordrel A (SOME k) x y)` by
     (irule ld_numeric_operand_observation >> simp[] >>
      (conj_tac >- (qexists `tn` >> simp[])) >>
-     (conj_tac >- (qexists `inst` >> simp[] >>
-       qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[])) >>
+     (conj_tac >- (qexists `inst` >> simp[])) >>
      qexists `P` >> simp[]) >>
   qexistsl [`value`,`off`,`len`,`salt`,`v`,`x`,`y`,`n`,`sw`] >>
   simp[] >> metis_tac[]
