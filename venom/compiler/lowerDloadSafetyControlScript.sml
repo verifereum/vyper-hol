@@ -6,7 +6,15 @@ Ancestors
   venomState venomInst venomExecSemantics pointerConfinedDefs memLocDefs
   finite_map list pred_set
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
+Theorem ld_control_destination:
+  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
+  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
+  MEM inst (fn_insts f.lf_fn) /\
+  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
+  MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst fuelT CT inst f.lf_tgt = OK t1 ==>
+  ?lbl. t1 = jump_to lbl f.lf_tgt /\
+        step_inst fuelS CS inst f.lf_src = OK (jump_to lbl f.lf_src)
 Proof
   strip_tac >>
   `!op. MEM op inst.inst_operands ==>
@@ -36,19 +44,6 @@ Proof
   once_rewrite_tac[step_inst_base_def] >>
   asm_rewrite_tac[opcode_case_def] >> simp[] >>
   metis_tac[]
-QED
-*)
-Theorem ld_control_destination:
-  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
-  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
-  MEM inst (fn_insts f.lf_fn) /\
-  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
-  MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
-  step_inst fuelT CT inst f.lf_tgt = OK t1 ==>
-  ?lbl. t1 = jump_to lbl f.lf_tgt /\
-        step_inst fuelS CS inst f.lf_src = OK (jump_to lbl f.lf_src)
-Proof
-  cheat
 QED
 
 (* Jump dispatch leaves the data and allocation effect interface intact. *)
