@@ -989,7 +989,16 @@ Proof
   rpt IF_CASES_TAC >> gvs[arithmeticTheory.LESS_OR_EQ]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 32: bypassed to count breaks
+Theorem taint_agree_delegatecall_ok:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
+  taint_agree D X tn s t /\
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+               off <= i /\ i < off + len ==> i NOTIN X) /\
+  inst.inst_opcode = DELEGATECALL /\ step_inst_base inst s = OK s' ==>
+  ?t'. step_inst_base inst t = OK t' /\
+    taint_agree D X (step_taint inst s s' tn) s' t'
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1031,20 +1040,6 @@ Proof
     (irule taint_agree_delegatecall_mask >>
      simp[out_taint_def, source_memory_write_ranges_def,
        memory_range_of_operands_def] >> gvs[]) >> simp[]
-QED
-*)
-Theorem taint_agree_delegatecall_ok:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
-  taint_agree D X tn s t /\
-  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-               off <= i /\ i < off + len ==> i NOTIN X) /\
-  inst.inst_opcode = DELEGATECALL /\ step_inst_base inst s = OK s' ==>
-  ?t'. step_inst_base inst t = OK t' /\
-    taint_agree D X (step_taint inst s s' tn) s' t'
-Proof
-  cheat
 QED
 
 Theorem taint_agree_delegatecall_abort:
@@ -1208,7 +1203,16 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 33: bypassed to count breaks
+Theorem taint_agree_create_ok:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
+  taint_agree D X tn s t /\
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+               off <= i /\ i < off + len ==> i NOTIN X) /\
+  MEM inst.inst_opcode [CREATE; CREATE2] /\ step_inst_base inst s = OK s' ==>
+  ?t'. step_inst_base inst t = OK t' /\
+    taint_agree D X (step_taint inst s s' tn) s' t'
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1241,20 +1245,6 @@ Proof
        t_trans := if s.vs_call_ctx.cc_static then tn.t_trans else {}|>` by
     (drule_all dload_create_taint_after_consume >>
      simp[out_taint_def, MEM]) >> simp[]
-QED
-*)
-Theorem taint_agree_create_ok:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
-  taint_agree D X tn s t /\
-  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-               off <= i /\ i < off + len ==> i NOTIN X) /\
-  MEM inst.inst_opcode [CREATE; CREATE2] /\ step_inst_base inst s = OK s' ==>
-  ?t'. step_inst_base inst t = OK t' /\
-    taint_agree D X (step_taint inst s s' tn) s' t'
-Proof
-  cheat
 QED
 
 Theorem taint_agree_create_abort:
@@ -1363,7 +1353,16 @@ Proof
   fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(), exec_ext_call_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 34: bypassed to count breaks
+Theorem taint_agree_call_ok:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
+  taint_agree D X tn s t /\
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+               off <= i /\ i < off + len ==> i NOTIN X) /\
+  MEM inst.inst_opcode [CALL; STATICCALL] /\ step_inst_base inst s = OK s' ==>
+  ?t'. step_inst_base inst t = OK t' /\
+    taint_agree D X (step_taint inst s s' tn) s' t'
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1405,20 +1404,6 @@ Proof
   (impl_tac >- (simp[out_taint_def, source_memory_write_ranges_def,
     memory_range_of_operands_def, venom_call_request_def] >> gvs[])) >>
   disch_then SUBST1_TAC >> gvs[venom_call_request_def, Excl "consume_call_outcome_eq"]
-QED
-*)
-Theorem taint_agree_call_ok:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\ taint_within D C vs /\
-  taint_agree D X tn s t /\
-  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-               off <= i /\ i < off + len ==> i NOTIN X) /\
-  MEM inst.inst_opcode [CALL; STATICCALL] /\ step_inst_base inst s = OK s' ==>
-  ?t'. step_inst_base inst t = OK t' /\
-    taint_agree D X (step_taint inst s s' tn) s' t'
-Proof
-  cheat
 QED
 
 Theorem taint_agree_call_not_terminal:
@@ -1803,7 +1788,24 @@ Proof
   fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 35: bypassed to count breaks
+Theorem taint_agree_copy_step:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  taint_agree D X tn s t /\
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+               off <= i /\ i < off + len ==> i NOTIN X) /\
+  MEM inst.inst_opcode
+    [MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY; EXTCODECOPY] ==>
+  (!s'. step_inst_base inst s = OK s' ==>
+    ?t'. step_inst_base inst t = OK t' /\
+         taint_agree D X (step_taint inst s s' tn) s' t') /\
+  (!v s'. step_inst_base inst s = IntRet v s' ==>
+    ?t'. step_inst_base inst t = IntRet v t' /\ taint_agree D X tn s' t') /\
+  (!s'. step_inst_base inst s = Halt s' ==>
+    ?t'. step_inst_base inst t = Halt t' /\ dead_result_rel D (Halt s') (Halt t')) /\
+  (!a s'. step_inst_base inst s = Abort a s' ==>
+    ?t'. step_inst_base inst t = Abort a t')
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -1837,28 +1839,6 @@ Proof
   >- (rpt strip_tac >> irule taint_agree_copy_abort >> metis_tac[]) >>
   rpt strip_tac >> fs[MEM] >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()]
-QED
-*)
-Theorem taint_agree_copy_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
-  taint_agree D X tn s t /\
-  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-               off <= i /\ i < off + len ==> i NOTIN X) /\
-  MEM inst.inst_opcode
-    [MCOPY; CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY; EXTCODECOPY] ==>
-  (!s'. step_inst_base inst s = OK s' ==>
-    ?t'. step_inst_base inst t = OK t' /\
-         taint_agree D X (step_taint inst s s' tn) s' t') /\
-  (!v s'. step_inst_base inst s = IntRet v s' ==>
-    ?t'. step_inst_base inst t = IntRet v t' /\ taint_agree D X tn s' t') /\
-  (!s'. step_inst_base inst s = Halt s' ==>
-    ?t'. step_inst_base inst t = Halt t' /\ dead_result_rel D (Halt s') (Halt t')) /\
-  (!a s'. step_inst_base inst s = Abort a s' ==>
-    ?t'. step_inst_base inst t = Abort a t')
-Proof
-  cheat
 QED
 
 Theorem taint_agree_hash_step:
@@ -2088,7 +2068,23 @@ Proof
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 36: bypassed to count breaks
+Theorem taint_agree_load_store_step:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  taint_agree D X tn s t /\
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+               off <= i /\ i < off + len ==> i NOTIN X) /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; MSTORE; ISTORE; MSTORE8] ==>
+  (!s'. step_inst_base inst s = OK s' ==>
+    ?t'. step_inst_base inst t = OK t' /\
+         taint_agree D X (step_taint inst s s' tn) s' t') /\
+  (!v s'. step_inst_base inst s = IntRet v s' ==>
+    ?t'. step_inst_base inst t = IntRet v t' /\ taint_agree D X tn s' t') /\
+  (!s'. step_inst_base inst s = Halt s' ==>
+    ?t'. step_inst_base inst t = Halt t' /\ dead_result_rel D (Halt s') (Halt t')) /\
+  (!a s'. step_inst_base inst s = Abort a s' ==>
+    ?t'. step_inst_base inst t = Abort a t')
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -2118,27 +2114,6 @@ Proof
       gvs[venomWfTheory.inst_wf_def] >> metis_tac[]) >>
   rpt conj_tac >> rpt strip_tac >> fs[MEM] >>
   gvs[step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def, AllCaseEqs()]
-QED
-*)
-Theorem taint_agree_load_store_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
-  taint_agree D X tn s t /\
-  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-               off <= i /\ i < off + len ==> i NOTIN X) /\
-  MEM inst.inst_opcode [MLOAD; ILOAD; MSTORE; ISTORE; MSTORE8] ==>
-  (!s'. step_inst_base inst s = OK s' ==>
-    ?t'. step_inst_base inst t = OK t' /\
-         taint_agree D X (step_taint inst s s' tn) s' t') /\
-  (!v s'. step_inst_base inst s = IntRet v s' ==>
-    ?t'. step_inst_base inst t = IntRet v t' /\ taint_agree D X tn s' t') /\
-  (!s'. step_inst_base inst s = Halt s' ==>
-    ?t'. step_inst_base inst t = Halt t' /\ dead_result_rel D (Halt s') (Halt t')) /\
-  (!a s'. step_inst_base inst s = Abort a s' ==>
-    ?t'. step_inst_base inst t = Abort a t')
-Proof
-  cheat
 QED
 
 Theorem taint_agree_assign:
@@ -2950,7 +2925,24 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 37: bypassed to count breaks
+Theorem taint_agree_terminal_step:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
+  taint_within D C vs /\ taint_agree D X tn s t /\ inst_wf inst /\
+  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+               off <= i /\ i < off + len ==> i NOTIN X) /\
+  MEM inst.inst_opcode [RET; STOP; SINK; RETURN; SELFDESTRUCT;
+                       ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT] ==>
+  (!s'. step_inst_base inst s = OK s' ==>
+    ?t'. step_inst_base inst t = OK t' /\
+         taint_agree D X (step_taint inst s s' tn) s' t') /\
+  (!v s'. step_inst_base inst s = IntRet v s' ==>
+    ?t'. step_inst_base inst t = IntRet v t' /\ taint_agree D X tn s' t') /\
+  (!s'. step_inst_base inst s = Halt s' ==>
+    ?t'. step_inst_base inst t = Halt t' /\ dead_result_rel D (Halt s') (Halt t')) /\
+  (!a s'. step_inst_base inst s = Abort a s' ==>
+    ?t'. step_inst_base inst t = Abort a t')
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -2983,30 +2975,30 @@ Proof
     (irule taint_agree_operand_clean >> gvs[taint_ok_def] >> metis_tac[]) >>
   simp[]
 QED
-*)
-Theorem taint_agree_terminal_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  taint_within D C vs /\ taint_agree D X tn s t /\ inst_wf inst /\
-  (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-               off <= i /\ i < off + len ==> i NOTIN X) /\
-  MEM inst.inst_opcode [RET; STOP; SINK; RETURN; SELFDESTRUCT;
-                       ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT] ==>
-  (!s'. step_inst_base inst s = OK s' ==>
-    ?t'. step_inst_base inst t = OK t' /\
-         taint_agree D X (step_taint inst s s' tn) s' t') /\
-  (!v s'. step_inst_base inst s = IntRet v s' ==>
-    ?t'. step_inst_base inst t = IntRet v t' /\ taint_agree D X tn s' t') /\
-  (!s'. step_inst_base inst s = Halt s' ==>
-    ?t'. step_inst_base inst t = Halt t' /\ dead_result_rel D (Halt s') (Halt t')) /\
-  (!a s'. step_inst_base inst s = Abort a s' ==>
-    ?t'. step_inst_base inst t = Abort a t')
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 38: bypassed to count breaks
+Theorem taint_agree_external_step:
+  !vs C stk PG G tn fn inst s t D X lo r.
+    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+    ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\
+    taint_within D C vs /\ dead_wf D /\
+    inst.inst_opcode <> INVOKE /\
+    MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+    taint_agree D X tn s t /\
+    (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+                 off <= i /\ i < off + len ==> i NOTIN X) /\
+    step_inst_base inst s = r /\ terminates r ==>
+    (!s'. r = OK s' ==>
+          ?t'. step_inst_base inst t = OK t' /\
+               taint_agree D X (step_taint inst s s' tn) s' t') /\
+    (!v s'. r = IntRet v s' ==>
+          ?t'. step_inst_base inst t = IntRet v t' /\
+               taint_agree D X tn s' t') /\
+    (!s'. r = Halt s' ==>
+          ?t'. step_inst_base inst t = Halt t' /\
+               dead_result_rel D (Halt s') (Halt t')) /\
+    (!a s'. r = Abort a s' ==>
+          ?t'. step_inst_base inst t = Abort a t')
 Proof
   rpt gen_tac >> strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -3037,33 +3029,6 @@ Proof
   Cases_on `inst.inst_opcode = DELEGATECALL`
   >- (irule taint_agree_delegatecall_abort >> metis_tac[]) >>
   irule taint_agree_create_abort >> fs[MEM] >> metis_tac[]
-QED
-*)
-Theorem taint_agree_external_step:
-  !vs C stk PG G tn fn inst s t D X lo r.
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-    ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\
-    taint_within D C vs /\ dead_wf D /\
-    inst.inst_opcode <> INVOKE /\
-    MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
-    taint_agree D X tn s t /\
-    (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-                 off <= i /\ i < off + len ==> i NOTIN X) /\
-    step_inst_base inst s = r /\ terminates r ==>
-    (!s'. r = OK s' ==>
-          ?t'. step_inst_base inst t = OK t' /\
-               taint_agree D X (step_taint inst s s' tn) s' t') /\
-    (!v s'. r = IntRet v s' ==>
-          ?t'. step_inst_base inst t = IntRet v t' /\
-               taint_agree D X tn s' t') /\
-    (!s'. r = Halt s' ==>
-          ?t'. step_inst_base inst t = Halt t' /\
-               dead_result_rel D (Halt s') (Halt t')) /\
-    (!a s'. r = Abort a s' ==>
-          ?t'. step_inst_base inst t = Abort a t')
-Proof
-  cheat
 QED
 
 Theorem taint_agree_dload:
@@ -3115,7 +3080,28 @@ QED
    pointer.  RET's operands carry no taint, so the returned values are
    equal.  At a halt, taint_within puts the remaining taint (and RETURN's
    tainted bytes, ret_taint) inside D: ld_shared_halt_result. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
+Theorem taint_agree_step_base:
+  !vs C stk PG G tn fn inst s t D X lo r.
+    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+    ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\
+    taint_within D C vs /\ dead_wf D /\
+    inst.inst_opcode <> INVOKE /\
+    taint_agree D X tn s t /\
+    (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
+                 off <= i /\ i < off + len ==> i NOTIN X) /\
+    step_inst_base inst s = r /\ terminates r ==>
+    (!s'. r = OK s' ==>
+          ?t'. step_inst_base inst t = OK t' /\
+               taint_agree D X (step_taint inst s s' tn) s' t') /\
+    (!v s'. r = IntRet v s' ==>
+          ?t'. step_inst_base inst t = IntRet v t' /\
+               taint_agree D X tn s' t') /\
+    (!s'. r = Halt s' ==>
+          ?t'. step_inst_base inst t = Halt t' /\
+               dead_result_rel D (Halt s') (Halt t')) /\
+    (!a s'. r = Abort a s' ==>
+          ?t'. step_inst_base inst t = Abort a t')
 Proof
   rpt gen_tac >> strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -3164,34 +3150,7 @@ Proof
   >- (irule taint_agree_terminal_step >> fs[MEM] >> metis_tac[]) >>
   suspend "ordinary"
 QED
-*)
-Theorem taint_agree_step_base:
-  !vs C stk PG G tn fn inst s t D X lo r.
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    o1_ctx_shape C /\ MEM fn C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-    ptr_discipline lo C vs /\ ~ctx_has_dalloca C /\
-    taint_within D C vs /\ dead_wf D /\
-    inst.inst_opcode <> INVOKE /\
-    taint_agree D X tn s t /\
-    (!off len i. MEM (off,len) (source_memory_read_ranges inst s) /\
-                 off <= i /\ i < off + len ==> i NOTIN X) /\
-    step_inst_base inst s = r /\ terminates r ==>
-    (!s'. r = OK s' ==>
-          ?t'. step_inst_base inst t = OK t' /\
-               taint_agree D X (step_taint inst s s' tn) s' t') /\
-    (!v s'. r = IntRet v s' ==>
-          ?t'. step_inst_base inst t = IntRet v t' /\
-               taint_agree D X tn s' t') /\
-    (!s'. r = Halt s' ==>
-          ?t'. step_inst_base inst t = Halt t' /\
-               dead_result_rel D (Halt s') (Halt t')) /\
-    (!a s'. r = Abort a s' ==>
-          ?t'. step_inst_base inst t = Abort a t')
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[ordinary]:
   conj_tac
   >- (rpt strip_tac >>
@@ -3218,9 +3177,7 @@ Resume taint_agree_step_base[ordinary]:
       suspend "small_ok") >>
   suspend "ordinary_terminal"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[small_ok]:
   Cases_on `inst.inst_opcode = DLOAD`
   >- (irule taint_agree_dload >> metis_tac[]) >>
@@ -3240,9 +3197,7 @@ Resume taint_agree_step_base[small_ok]:
   TRY (qpat_x_assum `~(c = c)` mp_tac >> simp[] >> NO_TAC) >>
   gvs[step_inst_base_opcode_eqs]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[ordinary_terminal]:
   fs[MEM] >> Cases_on `inst.inst_opcode` >>
   TRY (qpat_x_assum `~(c = c)` mp_tac >> simp[] >> NO_TAC) >>
@@ -3310,317 +3265,192 @@ Resume taint_agree_step_base[ordinary_terminal]:
   >~ [`inst.inst_opcode = DJMP`] >- suspend "term_DJMP"
   >~ [`inst.inst_opcode = PHI`] >- suspend "term_PHI"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_ADD]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SUB]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_MUL]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_Div]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_Mod]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SDIV]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SMOD]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_Exp]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_EQ]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_LT]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_GT]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SLT]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SGT]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_AND]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_OR]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_XOR]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SIGNEXTEND]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BYTE]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_OFFSET]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_ISZERO]: simp[step_inst_base_opcode_eqs, exec_pure1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_NOT]: simp[step_inst_base_opcode_eqs, exec_pure1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_ADDMOD]: simp[step_inst_base_opcode_eqs, exec_pure3_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_MULMOD]: simp[step_inst_base_opcode_eqs, exec_pure3_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SHL]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SHR]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SAR]: simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_CALLER]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_ADDRESS]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_CALLVALUE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_ORIGIN]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_GASPRICE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_CHAINID]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_COINBASE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_TIMESTAMP]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_NUMBER]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_PREVRANDAO]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_GASLIMIT]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BASEFEE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BLOBBASEFEE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_CALLDATASIZE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_CODESIZE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_RETURNDATASIZE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_SELFBALANCE]: simp[step_inst_base_opcode_eqs, exec_read0_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BLOCKHASH]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BLOBHASH]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BALANCE]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_EXTCODESIZE]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_EXTCODEHASH]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_CALLDATALOAD]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_DLOAD]: simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_PARAM]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_RETPC_PARAM]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_INITIAL_FMP]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_ASSIGN]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_GAS]: simp[step_inst_base_opcode_eqs, exec_gas_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_BUMP]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_NOP]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_JMP]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_JNZ]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_DJMP]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Resume taint_agree_step_base[term_PHI]: simp[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 39: bypassed to count breaks
 Finalise taint_agree_step_base
-*)
 
 
 Theorem taint_agree_setup_callee:
