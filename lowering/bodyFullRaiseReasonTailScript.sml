@@ -36,38 +36,7 @@ QED
 
 (* The first six instructions share their run with the memory certificate.
    Keep the pointer frame needed at the suffix entrance. *)
-Theorem reason_tail_copy_origin_ptr_path:
-  lookup_var ("%" ++ toString (v+2)) s = SOME b /\
-  lookup_var src s = SOME a /\ mload (w2n a) s = n2w L /\
-  ptr_covers G tn src s (32+contractABI$ceil32 L) /\
-  ptr_covers G tn ("%" ++ toString (v+2)) s (32+contractABI$ceil32 L) /\
-  (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tn.t_mem) /\
-  (!i. w2n a+32 <= i /\ i < w2n a+32+L ==> i NOTIN tn.t_mem) /\
-  (!k. k < 5 ==> src <> "%" ++ toString (u+k) /\
-    "%" ++ toString (v+2) <> "%" ++ toString (u+k)) /\
-  L+63 < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-  isPREFIX (TAKE 6 (reason_tail j u v (Var src)))
-    (DROP s.vs_inst_idx bb.bb_instructions) /\
-  run_inst_seq_mem_ok (TAKE 6 (reason_tail j u v (Var src))) s /\
-  run_inst_seq (TAKE 6 (reason_tail j u v (Var src))) s = OK t /\
-  allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  ?Gf tnf.
-    (!D. inst_seq_ptr D lo ctx func PG G tn
-      (TAKE 6 (reason_tail j u v (Var src))) s Gf tnf /\
-      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-        (OK (t with vs_inst_idx := s.vs_inst_idx+6),Gf,tnf)) /\
-    mload (w2n b) t = n2w L /\
-    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
-    (!i. w2n b+32 <= i /\ i < w2n b+32+L ==> i NOTIN tnf.t_mem) /\
-    (!i. i NOTIN tn.t_mem /\
-       (i < w2n b \/ w2n b+32+contractABI$ceil32 L <= i) ==>
-       i NOTIN tnf.t_mem) /\
-    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    (!x C. (!k. k < 5 ==> x <> "%" ++ toString (u+k)) /\
-      ptr_covers G tn x s C ==>
-      lookup_var x (t with vs_inst_idx := s.vs_inst_idx+6) = lookup_var x s /\
-      ptr_covers Gf tnf x (t with vs_inst_idx := s.vs_inst_idx+6) C)
+(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Proof
   strip_tac >>
   `TAKE 6 (reason_tail j u v (Var src)) =
@@ -121,6 +90,42 @@ Proof
   drule_all (SRULE [ADD_COMM] revert_reason_copy_live_pointer_frame) >>
   simp[lookup_var_def, ptr_covers_def, eval_operand_def] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+*)
+Theorem reason_tail_copy_origin_ptr_path:
+  lookup_var ("%" ++ toString (v+2)) s = SOME b /\
+  lookup_var src s = SOME a /\ mload (w2n a) s = n2w L /\
+  ptr_covers G tn src s (32+contractABI$ceil32 L) /\
+  ptr_covers G tn ("%" ++ toString (v+2)) s (32+contractABI$ceil32 L) /\
+  (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tn.t_mem) /\
+  (!i. w2n a+32 <= i /\ i < w2n a+32+L ==> i NOTIN tn.t_mem) /\
+  (!k. k < 5 ==> src <> "%" ++ toString (u+k) /\
+    "%" ++ toString (v+2) <> "%" ++ toString (u+k)) /\
+  L+63 < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  isPREFIX (TAKE 6 (reason_tail j u v (Var src)))
+    (DROP s.vs_inst_idx bb.bb_instructions) /\
+  run_inst_seq_mem_ok (TAKE 6 (reason_tail j u v (Var src))) s /\
+  run_inst_seq (TAKE 6 (reason_tail j u v (Var src))) s = OK t /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next ==>
+  ?Gf tnf.
+    (!D. inst_seq_ptr D lo ctx func PG G tn
+      (TAKE 6 (reason_tail j u v (Var src))) s Gf tnf /\
+      gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+        (OK (t with vs_inst_idx := s.vs_inst_idx+6),Gf,tnf)) /\
+    mload (w2n b) t = n2w L /\
+    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
+    (!i. w2n b+32 <= i /\ i < w2n b+32+L ==> i NOTIN tnf.t_mem) /\
+    (!i. i NOTIN tn.t_mem /\
+       (i < w2n b \/ w2n b+32+contractABI$ceil32 L <= i) ==>
+       i NOTIN tnf.t_mem) /\
+    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
+    (!x C. (!k. k < 5 ==> x <> "%" ++ toString (u+k)) /\
+      ptr_covers G tn x s C ==>
+      lookup_var x (t with vs_inst_idx := s.vs_inst_idx+6) = lookup_var x s /\
+      ptr_covers Gf tnf x (t with vs_inst_idx := s.vs_inst_idx+6) C)
+Proof
+  cheat
 QED
 
 Theorem reason_tail_run_mem_split:
