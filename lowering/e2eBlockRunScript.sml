@@ -6,6 +6,11 @@ Theory e2eBlockRun
 Ancestors
   arithmetic list pair rich_list
   vfmState vfmContext vfmConstants vfmExecution vfmCompute vfmSystemContracts
+  combin finite_map finite_set While
+  vfmExecutionProp vfmPreserves vfmDecreasesGas vfmStaticCalls
+  vfmAccountDeletion vfmRunCall vfmDomainCollection vfmTotalBalance
+Libs
+  BasicProvers cv_transLib
 
 (* The run of the blocks bs up to transaction k of block j, as run_blocks
    and run_block compute it (run_block_system_eq): the blocks before j in
@@ -373,4 +378,477 @@ Proof
              (EL k (EL j bs).transactions) = SOME (EL k (EL j rss), post_a)` >>
   qexistsl_tac [`hashes`, `pre_a`, `pre_d`, `post_a`] >>
   simp[run_blocks_to_tx_same_block]
+QED
+
+(* Mask the callee's storage to express the account frame as an equality. *)
+val without_storage = “λa accs.
+  update_account a (lookup_account a accs with storage := empty_storage)
+    accs”;
+
+val root_frame = “λ(s:execution_state) (t:execution_state).
+  LENGTH t.contexts = 1 ∧
+  (FST (HD t.contexts)).msgParams = (FST (HD s.contexts)).msgParams ∧
+  t.rollback.toDelete = s.rollback.toDelete ∧
+  ^without_storage (FST (HD s.contexts)).msgParams.callee t.rollback.accounts =
+  ^without_storage (FST (HD s.contexts)).msgParams.callee s.rollback.accounts”;
+
+val one_context = “λs:execution_state. LENGTH s.contexts = 1”;
+val root_at = “λa (s:execution_state).
+  LENGTH s.contexts = 1 ∧ (FST (HD s.contexts)).msgParams.callee = a”;
+
+Triviality root_frame_trans:
+  ^root_frame s t ∧ ^root_frame t u ⇒ ^root_frame s u
+Proof
+  simp[] >> metis_tac[]
+QED
+
+Triviality root_bind:
+  preserves_when ^one_context ^root_frame m ∧
+  (∀x. preserves_when ^one_context ^root_frame (k x)) ⇒
+  preserves_when ^one_context ^root_frame (bind m k)
+Proof
+  strip_tac >> irule preserves_when_bind >> simp[] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Triviality root_ignore_bind:
+  preserves_when ^one_context ^root_frame m ∧
+  preserves_when ^one_context ^root_frame k ⇒
+  preserves_when ^one_context ^root_frame (ignore_bind m k)
+Proof
+  strip_tac >> irule preserves_when_ignore_bind >> simp[] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Triviality root_at_ignore_bind:
+  preserves_when ^one_context ^root_frame m ∧
+  preserves_when (^root_at a) ^root_frame k ⇒
+  preserves_when (^root_at a) ^root_frame (ignore_bind m k)
+Proof
+  strip_tac >> irule preserves_when_ignore_bind >>
+  simp[] >> rpt conj_tac
+  >- (rpt strip_tac >> gvs[]) >>
+  irule preserves_when_mono_pre >> qexists_tac ‘^one_context’ >> fs[]
+QED
+
+Triviality root_cp:
+  cp m ⇒ preserves_when ^one_context ^root_frame m
+Proof
+  rw[cp_def, preserves_when_def] >>
+  Cases_on ‘s.contexts’ >> gvs[] >>
+  first_x_assum drule >> simp[] >> strip_tac >> gvs[]
+QED
+
+Triviality root_storage_write:
+  preserves_when (^root_at a) ^root_frame (write_storage a key value)
+Proof
+  rw[preserves_when_def, write_storage_def, update_accounts_def, return_def] >>
+  gvs[lookup_account_def, update_account_def, APPLY_UPDATE_THM, UPDATE_EQ]
+QED
+
+Triviality root_transient_write:
+  preserves_when (^root_at callee) ^root_frame
+    (write_transient_storage a key value)
+Proof
+  irule preserves_when_mono_pre >> qexists_tac ‘^one_context’ >> simp[] >>
+  simp[write_transient_storage_def] >>
+  irule (BETA_RULE root_bind) >> simp[BETA_RULE root_cp] >>
+  simp[preserves_when_def, set_tStorage_def, return_def]
+QED
+
+Triviality root_get_callee:
+  (∀a. preserves_when (^root_at a) ^root_frame (k a)) ⇒
+  preserves_when ^one_context ^root_frame (bind get_callee k)
+Proof
+  rw[preserves_when_def, bind_def, get_callee_def,
+     get_current_context_def, return_def] >>
+  Cases_on ‘s.contexts’ >> gvs[] >>
+  first_x_assum (qspecl_then [‘s’, ‘r’, ‘t’] mp_tac) >> simp[]
+QED
+
+Triviality root_sstore:
+  preserves_when ^one_context ^root_frame (step_sstore transient)
+Proof
+  simp[step_sstore_def] >>
+  irule (BETA_RULE root_bind) >> simp[BETA_RULE root_cp] >> gen_tac >>
+  irule (BETA_RULE root_get_callee) >> gen_tac >>
+  Cases_on ‘transient’ >> simp[] >>
+  irule (BETA_RULE root_at_ignore_bind) >> simp[BETA_RULE root_cp] >>
+  irule (BETA_RULE root_at_ignore_bind) >>
+  simp[BETA_RULE root_cp, BETA_RULE root_transient_write, BETA_RULE root_storage_write]
+QED
+
+Triviality root_push_logs:
+  preserves_when ^one_context ^root_frame (push_logs ls)
+Proof
+  rw[preserves_when_def, push_logs_def, bind_def, get_current_context_def,
+     set_current_context_def, return_def] >>
+  Cases_on ‘s.contexts’ >> gvs[]
+QED
+
+Triviality root_log:
+  preserves_when ^one_context ^root_frame (step_log n)
+Proof
+  simp[step_log_def] >>
+  rpt (irule (BETA_RULE root_bind) >> simp[BETA_RULE root_cp] >> gen_tac ORELSE
+       irule (BETA_RULE root_ignore_bind) >>
+         simp[BETA_RULE root_cp, BETA_RULE root_push_logs])
+QED
+
+Triviality root_inst:
+  ¬is_call op ∧ op ≠ SelfDestruct ⇒
+  preserves_when ^one_context ^root_frame (step_inst op)
+Proof
+  strip_tac >>
+  Cases_on ‘op = SStore’ >- gvs[step_inst_def, BETA_RULE root_sstore] >>
+  Cases_on ‘op = TStore’ >- gvs[step_inst_def, BETA_RULE root_sstore] >>
+  Cases_on ‘∃n. op = Log n’ >- gvs[step_inst_def, BETA_RULE root_log] >>
+  simp[] >> irule (BETA_RULE root_cp) >> irule cp_step_inst_non_call >>
+  simp[] >> rpt conj_tac >> CCONTR_TAC >> gvs[is_call_def]
+QED
+
+val no_call_or_delete = “λ(parsed:num |-> opname).
+  ∀pc op. FLOOKUP parsed pc = SOME op ⇒ ¬is_call op ∧ op ≠ SelfDestruct”;
+
+(* With FEMPTY as the parser's accumulator, every entry is within the code. *)
+Triviality parsed_no_call_or_delete:
+  EVERY (λresult. case result of
+           NONE => T | SOME op => ¬is_call op ∧ op ≠ SelfDestruct)
+    (GENLIST (FLOOKUP (parse_code 0 FEMPTY code)) (LENGTH code)) ⇒
+  ^no_call_or_delete (parse_code 0 FEMPTY code)
+Proof
+  simp[EVERY_EL] >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule FLOOKUP_parse_code_SOME_less_LENGTH >> simp[] >>
+  strip_tac >> first_x_assum (qspec_then ‘pc’ mp_tac) >> simp[]
+QED
+
+Theorem canonical_system_code_frame:
+  MEM code [beacon_roots_code; history_storage_code; withdrawal_request_code;
+            consolidation_request_code] ⇒
+  code ≠ [] ∧ get_delegate code = NONE ∧
+  (∀pc op. FLOOKUP (parse_code 0 FEMPTY code) pc = SOME op ⇒
+           ¬is_call op ∧ op ≠ SelfDestruct)
+Proof
+  simp[] >> strip_tac >> gvs[] >>
+  (conj_tac >- EVAL_TAC >>
+   conj_tac >- CONV_TAC cv_eval >>
+   match_mp_tac (BETA_RULE parsed_no_call_or_delete) >>
+   CONV_TAC (RAND_CONV (LAND_CONV (RAND_CONV cv_eval))) >> EVAL_TAC)
+QED
+
+Triviality root_inner:
+  LENGTH s.contexts = 1 ∧ ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ⇒
+  ^root_frame s (SND ((do
+    ctxt <- get_current_context;
+    case FLOOKUP ctxt.msgParams.parsed ctxt.pc of
+    | SOME op => do step_inst op; inc_pc_or_jump op od
+    | NONE => if LENGTH ctxt.msgParams.code ≤ ctxt.pc
+              then step_inst Stop else step_inst Invalid
+  od) s))
+Proof
+  Cases_on ‘s.contexts’ >> simp[] >>
+  PairCases_on ‘h’ >> simp[bind_def, get_current_context_def, return_def] >>
+  strip_tac >>
+  qmatch_goalsub_rename_tac ‘FLOOKUP c.msgParams.parsed c.pc’ >>
+  Cases_on ‘FLOOKUP c.msgParams.parsed c.pc’
+  >- (IF_CASES_TAC >>
+      gvs[step_inst_def, finish_def, fail_def, ignore_bind_def, bind_def,
+          set_return_data_def, get_current_context_def, set_current_context_def,
+          return_def]) >>
+  simp[] >>
+  rename1 ‘FLOOKUP _ _ = SOME op’ >>
+  ‘preserves_when ^one_context ^root_frame
+     (ignore_bind (step_inst op) (inc_pc_or_jump op))’ by
+    (simp[] >> irule (BETA_RULE root_ignore_bind) >>
+     simp[BETA_RULE root_cp] >> irule (BETA_RULE root_inst) >> metis_tac[]) >>
+  Cases_on ‘ignore_bind (step_inst op) (inc_pc_or_jump op) s’ >>
+  rename1 ‘_ = (res, u)’ >>
+  fs[preserves_when_def] >>
+  first_x_assum (qspecl_then [‘s’, ‘res’, ‘u’] mp_tac) >> simp[]
+QED
+
+Triviality root_exception:
+  LENGTH s.contexts = 1 ⇒ ^root_frame s (SND (handle_exception e s))
+Proof
+  strip_tac >> simp[handle_exception_decomp] >>
+  qmatch_goalsub_abbrev_tac ‘bind prefix _ s’ >>
+  ‘cp prefix’ by simp[Abbr‘prefix’, cp_handle_exception_prefix] >>
+  ‘preserves_when ^one_context ^root_frame prefix’ by simp[root_cp] >>
+  Cases_on ‘prefix s’ >> rename1 ‘_ = (res,u)’ >>
+  ‘^root_frame s u’ by
+    (fs[preserves_when_def] >>
+     first_x_assum (qspecl_then [‘s’, ‘res’, ‘u’] mp_tac) >> simp[]) >>
+  Cases_on ‘res’ >>
+  gvs[bind_def, handle_ex_helper_def, get_num_contexts_def, return_def, reraise_def]
+QED
+
+Triviality root_handler:
+  LENGTH s.contexts = 1 ∧
+  (∀a. (FST (HD s.contexts)).msgParams.outputTo ≠ Code a) ⇒
+  ^root_frame s (SND (handle_step e s))
+Proof
+  strip_tac >> simp[handle_step_def] >>
+  IF_CASES_TAC >> simp[reraise_def, handle_def] >>
+  ‘s.contexts ≠ []’ by (Cases_on ‘s.contexts’ >> fs[]) >>
+  ‘handle_create e s = ((INR e, s): (unit + exception option) # execution_state)’
+    by (irule (REWRITE_RULE [reraise_def] handle_create_reraises) >> simp[]) >>
+  simp[BETA_RULE root_exception]
+QED
+
+Triviality root_step_cases:
+  LENGTH s.contexts = 1 ∧
+  ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ∧
+  step s = (r, t) ⇒
+  ^root_frame s t ∨
+  ∃e u. ^root_frame s u ∧ handle_step e u = (r,t)
+Proof
+  strip_tac >>
+  pop_assum mp_tac >> simp[step_def] >>
+  qmatch_goalsub_abbrev_tac ‘handle inner handle_step s’ >>
+  ‘^root_frame s (SND (inner s))’ by simp[Abbr‘inner’, root_inner] >>
+  Cases_on ‘inner s’ >> rename1 ‘_ = (res, u)’ >>
+  Cases_on ‘res’ >> simp[handle_def] >>
+  strip_tac >> gvs[] >> metis_tac[]
+QED
+
+(* A root halt may install code in a creation frame. It still cannot push a
+   frame or enqueue a deletion, and only a continuing step needs its parse. *)
+Theorem step_single_context_no_call_or_delete:
+  LENGTH s.contexts = 1 ∧
+  (∀pc op. FLOOKUP (FST (HD s.contexts)).msgParams.parsed pc = SOME op ⇒
+           ¬is_call op ∧ op ≠ SelfDestruct) ∧
+  step s = (r,t) ⇒
+  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = s.rollback.toDelete ∧
+  (ISL r ⇒ (FST (HD t.contexts)).msgParams = (FST (HD s.contexts)).msgParams)
+Proof
+  strip_tac >> drule_all (BETA_RULE root_step_cases) >>
+  strip_tac >- fs[] >>
+  rename1 ‘handle_step err u = (r,t)’ >>
+  ‘u.contexts ≠ []’ by (Cases_on ‘u.contexts’ >> fs[]) >>
+  drule_all handle_step_deletion_projections >> strip_tac >> fs[] >>
+  Cases_on ‘r’ >> fs[] >>
+  drule_all handle_step_inl_pops >> simp[]
+QED
+
+Theorem run_single_context_no_call_or_delete:
+  LENGTH s.contexts = 1 ∧
+  (∀pc op. FLOOKUP (FST (HD s.contexts)).msgParams.parsed pc = SOME op ⇒
+           ¬is_call op ∧ op ≠ SelfDestruct) ∧
+  run s = SOME (r,t) ⇒
+  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = s.rollback.toDelete
+Proof
+  strip_tac >> fs[run_def] >>
+  ‘(λp. LENGTH (SND p).contexts = 1 ∧
+        (SND p).rollback.toDelete = s.rollback.toDelete ∧
+        (ISL (FST p) ⇒
+          (FST (HD (SND p).contexts)).msgParams = (FST (HD s.contexts)).msgParams))
+    (r,t)’ suffices_by simp[] >>
+  irule (MP_CANON OWHILE_INV_IND) >>
+  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
+  Cases_on ‘x’ >> simp[] >> strip_tac >>
+  qmatch_goalsub_rename_tac ‘SND (step u)’ >>
+  Cases_on ‘step u’ >> rename1 ‘_ = (res,v)’ >> simp[] >>
+  mp_tac (Q.INST [‘s’ |-> ‘u’, ‘r’ |-> ‘res’, ‘t’ |-> ‘v’]
+    step_single_context_no_call_or_delete) >>
+  fs[] >> impl_tac >- first_assum ACCEPT_TAC >> simp[]
+QED
+
+Triviality root_step:
+  LENGTH s.contexts = 1 ∧
+  (∀a. (FST (HD s.contexts)).msgParams.outputTo ≠ Code a) ∧
+  ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ∧
+  step s = (r,t) ⇒
+  ^root_frame s t
+Proof
+  simp[] >> strip_tac >> drule_all (BETA_RULE root_step_cases) >>
+  strip_tac >- fs[] >>
+  rename1 ‘handle_step err u = (_,t)’ >>
+  ‘^root_frame u t’ suffices_by metis_tac[root_frame_trans] >>
+  drule (GEN_ALL root_handler) >> simp[] >>
+  disch_then (qspec_then ‘err’ mp_tac) >> simp[]
+QED
+
+Triviality run_root_frame:
+  LENGTH s.contexts = 1 ∧
+  (∀a. (FST (HD s.contexts)).msgParams.outputTo ≠ Code a) ∧
+  ^no_call_or_delete (FST (HD s.contexts)).msgParams.parsed ∧
+  (?d. s.msdomain = Collect d) ∧
+  run s = SOME (r, t) ⇒
+  ^root_frame s t ∧ (?d. t.msdomain = Collect d)
+Proof
+  strip_tac >> gvs[run_def] >>
+  ‘(λp. ^root_frame s (SND p) ∧ ∃d. (SND p).msdomain = Collect d) (r,t)’
+    suffices_by simp[] >>
+  irule (MP_CANON OWHILE_INV_IND) >>
+  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
+  Cases_on ‘x’ >> simp[] >> strip_tac >>
+  qmatch_goalsub_rename_tac ‘SND (step u)’ >>
+  Cases_on ‘step u’ >> rename1 ‘_ = (res,v)’ >> simp[] >>
+  ‘^root_frame u v’ by
+    (mp_tac (Q.INST [‘s’ |-> ‘u’, ‘r’ |-> ‘res’, ‘t’ |-> ‘v’] root_step) >>
+     fs[] >> metis_tac[]) >>
+  conj_tac >- gvs[] >>
+  metis_tac[step_preserves_collect]
+QED
+
+Triviality without_storage_eq:
+  ^without_storage a next = ^without_storage a prev ⇒
+  next = update_account a
+    (lookup_account a prev with storage := (lookup_account a next).storage) prev
+Proof
+  simp[lookup_account_def, update_account_def, FUN_EQ_THM, APPLY_UPDATE_THM] >>
+  strip_tac >> gen_tac >>
+  first_x_assum (qspec_then ‘x’ mp_tac) >>
+  Cases_on ‘x = a’ >> simp[account_state_component_equality]
+QED
+
+Triviality wf_accounts_storage_update:
+  wf_accounts accs ⇒
+  wf_accounts (update_account a (lookup_account a accs with storage := st) accs)
+Proof
+  strip_tac >> irule wf_accounts_update_account >>
+  fs[wf_accounts_def, lookup_account_def, wf_account_state_def]
+QED
+
+val system_call_tx = “λblk (target:address) data.
+  <| from := system_address; to := SOME target; value := 0;
+     gasLimit := system_transaction_gas; data := data; nonce := 0;
+     gasPrice := blk.baseFeePerGas; accessList := [];
+     blobVersionedHashes := []; maxFeePerGas := NONE;
+     maxFeePerBlobGas := NONE; authorizationList := [] |>”;
+
+val system_call_rollback = “λaccounts.
+  initial_rollback accounts <| addresses := fEMPTY; storageKeys := fEMPTY |>”;
+
+(* State after the system runner's domain check in Collect mode, when the
+   stored code has no delegate. *)
+val system_call_start = “λd chainId prevHashes blk accounts target data.
+  <| contexts := [(initial_context target (lookup_account target accounts).code
+         F empty_return_destination (^system_call_tx blk target data),
+       ^system_call_rollback accounts)];
+     txParams := initial_tx_params chainId prevHashes blk (^system_call_tx blk target data) 0;
+     rollback := ^system_call_rollback accounts; originalAccounts := accounts;
+     msdomain := Collect (d with addresses updated_by fINSERT target) |>”;
+
+Triviality system_call_start_frame:
+  ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
+  st = ^system_call_start d chainId prevHashes blk accounts target data ∧
+  run st = SOME (r,t) ⇒
+  LENGTH t.contexts = 1 ∧ t.rollback.toDelete = [] ∧
+  (?d'. t.msdomain = Collect d') ∧
+  t.rollback.accounts = update_account target
+    (lookup_account target accounts with
+       storage := (lookup_account target t.rollback.accounts).storage) accounts ∧
+  total_balance t.rollback.accounts ≤ total_balance accounts
+Proof
+  strip_tac >>
+  ‘LENGTH st.contexts = 1 ∧
+   (FST (HD st.contexts)).msgParams.callee = target ∧
+   st.rollback.toDelete = [] ∧ st.rollback.accounts = accounts’ by
+    simp[initial_rollback_def, initial_msg_params_def] >>
+  ‘^root_frame st t ∧ ∃d'. t.msdomain = Collect d'’ by
+    (mp_tac (Q.INST [‘s’ |-> ‘st’] run_root_frame) >>
+     fs[initial_msg_params_def, empty_return_destination_def] >>
+     impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
+  ‘balance_bounded (total_balance accounts) st’ by
+    simp[balance_bounded_one_context] >>
+  ‘st.contexts ≠ []’ by (Cases_on ‘st.contexts’ >> fs[]) >>
+  drule_all run_balance_bounded >>
+  disch_then (assume_tac o MATCH_MP balance_bounded_rollback) >>
+  fs[] >> irule (BETA_RULE without_storage_eq) >>
+  qpat_x_assum ‘update_account _ _ t.rollback.accounts = _’ mp_tac >>
+  ASM_REWRITE_TAC []
+QED
+
+Theorem run_system_transaction_collect_outcome:
+  (lookup_account target accounts).code ≠ [] ∧
+  get_delegate (lookup_account target accounts).code = NONE ∧
+  ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
+  st = ^system_call_start d chainId prevHashes blk accounts target data ⇒
+  run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
+  case run st of
+  | SOME (INR e,t) =>
+      if vfm_abort e ∨ (checked ∧ e ≠ NONE) then NONE else
+        SOME ((FST (HD t.contexts)).returnData,
+              (if e = NONE then t.rollback.accounts else accounts), t.msdomain)
+  | _ => NONE
+Proof
+  strip_tac >>
+  ‘∀r t. run st = SOME (r,t) ⇒ LENGTH t.contexts = 1 ∧ t.rollback.toDelete = []’
+    by metis_tac[system_call_start_frame] >>
+  ‘run_system_transaction checked (Collect d) chainId prevHashes blk accounts
+     target data =
+     (case run st of
+     | SOME (INR e,t) =>
+         if vfm_abort e ∨ (checked ∧ e ≠ NONE) then NONE else
+           (case t.contexts of
+            | [(c,_)] => SOME (c.returnData,
+                (if e = NONE then
+                  process_deletions t.rollback.toDelete t.rollback.accounts
+                 else accounts), t.msdomain)
+            | _ => NONE)
+     | _ => NONE)’ by
+    simp[run_system_transaction_def, code_from_tx_def, domain_check_def,
+         ignore_bind_def, bind_def, set_domain_def, return_def, NULL_EQ] >>
+  pop_assum SUBST1_TAC >>
+  Cases_on ‘run st’ >> simp[] >> rename1 ‘run st = SOME result’ >>
+  PairCases_on ‘result’ >> rename1 ‘run st = SOME (res,fin)’ >>
+  Cases_on ‘res’ >> simp[] >>
+  rename1 ‘run st = SOME (INR err,fin)’ >>
+  first_x_assum (qspecl_then [‘INR err’, ‘fin’] mp_tac) >> simp[] >>
+  strip_tac >> Cases_on ‘fin.contexts’ >> gvs[process_deletions_def] >>
+  rename1 ‘fin.contexts = [entry]’ >> PairCases_on ‘entry’ >> simp[]
+QED
+
+Triviality run_system_transaction_storage_frame:
+  (lookup_account target accounts).code ≠ [] ∧
+  get_delegate (lookup_account target accounts).code = NONE ∧
+  ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
+  run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
+    SOME (ret, accounts', dom') ⇒
+  accounts' = update_account target
+    (lookup_account target accounts with storage := (lookup_account target accounts').storage)
+    accounts ∧
+  (wf_accounts accounts ⇒ wf_accounts accounts') ∧
+  total_balance accounts' ≤ total_balance accounts ∧
+  ∃d'. dom' = Collect d'
+Proof
+  strip_tac >>
+  qabbrev_tac ‘st = ^system_call_start d chainId prevHashes blk accounts target data’ >>
+  ‘st = ^system_call_start d chainId prevHashes blk accounts target data’
+    by simp[Abbr‘st’] >>
+  ‘∀r fin. run st = SOME (r,fin) ⇒
+     (∃d'. fin.msdomain = Collect d') ∧
+     total_balance fin.rollback.accounts ≤ total_balance accounts ∧
+     fin.rollback.accounts = update_account target
+       (lookup_account target accounts with
+          storage := (lookup_account target fin.rollback.accounts).storage) accounts’
+    by (rpt gen_tac >> strip_tac >> drule_all system_call_start_frame >> simp[]) >>
+  drule_all run_system_transaction_collect_outcome >>
+  disch_then (qspec_then ‘checked’ assume_tac) >>
+  Cases_on ‘run st’ >> gvs[] >> rename1 ‘run st = SOME result’ >>
+  PairCases_on ‘result’ >> rename1 ‘run st = SOME (res,fin)’ >>
+  Cases_on ‘res’ >> fs[] >>
+  rename1 ‘run st = SOME (INR err,fin)’ >>
+  Cases_on ‘err’ >> gvs[] >>
+  simp[lookup_account_def, update_account_def, GSYM UPDATE_APPLY_ID] >>
+  metis_tac[wf_accounts_storage_update]
+QED
+
+Theorem run_canonical_system_transaction_frame:
+  MEM (lookup_account target accounts).code
+    [beacon_roots_code; history_storage_code; withdrawal_request_code;
+     consolidation_request_code] ∧
+  run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
+    SOME (ret, accounts', dom') ⇒
+  accounts' = update_account target
+    (lookup_account target accounts with storage := (lookup_account target accounts').storage)
+    accounts ∧
+  (wf_accounts accounts ⇒ wf_accounts accounts') ∧
+  total_balance accounts' ≤ total_balance accounts ∧
+  ∃d'. dom' = Collect d'
+Proof
+  strip_tac >> drule_then strip_assume_tac canonical_system_code_frame >>
+  mp_tac run_system_transaction_storage_frame >> simp[] >>
+  metis_tac[]
 QED
