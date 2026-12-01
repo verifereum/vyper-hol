@@ -15,11 +15,7 @@ ROOT = CONFIG.parent.parent
 VYPER_URL = "https://github.com/verifereum/vyper-hol"
 PROVED = ["e2eDeployed", "e2eGasSufficientTop", "e2eModsDeployed", "e2eModsTopsDraft"]
 # The overview says these are proved with no admitted step.
-PUBLIC_THEOREMS = ["e2eDeployedTheory:e2e_deploy_correctness_deployed",
-                   "e2eDeployedTheory:vyper_call_correct_deployed",
-                   "e2eGasSufficientTopTheory:e2e_deploy_gas_sufficient",
-                   "e2eDeployedTheory:vyper_call_gas_sufficient_deployed",
-                   "e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods",
+PUBLIC_THEOREMS = ["e2eModsDeployedTheory:e2e_deploy_correctness_deployed_mods",
                    "e2eModsDeployedTheory:vyper_call_correct_deployed_mods",
                    "e2eModsTopsDraftTheory:e2e_deploy_gas_sufficient_mods",
                    "e2eModsDeployedTheory:vyper_call_gas_sufficient_deployed_mods"]
