@@ -1170,17 +1170,34 @@ Proof
   simp[] >> strip_tac >>
   Cases_on `?dst sz. (EL k mid).inst_operands = [dst;sz]`
   >- (pop_assum strip_assume_tac >>
+      `LAST mid = EL k mid` by
+        (`PRE (LENGTH mid) = k` by decide_tac >> simp[LAST_EL]) >>
+      `LENGTH (DROP k mid) = 1` by (simp[] >> decide_tac) >>
+      `FRONT (DROP k mid) = []` by
+        (qpat_x_assum `LENGTH (DROP k mid) = 1` mp_tac >>
+         simp[Excl "LENGTH_DROP", LENGTH_EQ_NUM_compute] >>
+         strip_tac >> simp[]) >>
+      `DISJOINT (range_bytes (memory_range_of_operands dst sz t)) un.t_mem` by
+        (qpat_assum `!po no. (LAST mid).inst_operands = [po; no] ==> _`
+           (qspecl_then [`dst`,`sz`] mp_tac) >>
+         gvs[resolve_block_assigns_def]) >>
       irule dload_actual_terminal_revert_safety >>
-      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+      goal_assum (drule_at Any) >> simp[] >>
+      qexistsl [`C`,`G`,`P`,`PG`,`set (fn_ir_vars f)`,`bb`,`pre`,`bs`,
+                `bt`,`cs`,`f`,`fl`,`fs`,`u`,`s`,`sf`,`tf`,`tn`,`vs`] >>
+      simp[] >> first_assum ACCEPT_TAC) >>
   suspend "malformed"
 QED
 
 Resume dload_indexed_terminal_safety[malformed]:
+  `source_memory_read_ranges (EL k mid) t = []` by
+    (simp[source_memory_read_ranges_def] >>
+     Cases_on `(EL k mid).inst_operands` >> gvs[] >>
+     rename1 `h::ops` >> Cases_on `ops` >> gvs[] >>
+     rename1 `h::h'::ops` >> Cases_on `ops` >> gvs[]) >>
   conj_tac
-  >- (simp[access_ok_def, source_memory_read_ranges_def,
-           source_memory_write_ranges_def, mem_write_ops_def, mem_read_ops_def] >>
-      Cases_on `(EL k mid).inst_operands` >> gvs[] >>
-      Cases_on `t'` >> gvs[] >> Cases_on `t''` >> gvs[]) >>
+  >- simp[access_ok_def, source_memory_write_ranges_def,
+          mem_write_ops_def, mem_read_ops_def] >>
   `MEM f C.ctx_functions` by
     (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
   `MEM (EL k mid) (fn_insts f)` by
@@ -1191,16 +1208,15 @@ Resume dload_indexed_terminal_safety[malformed]:
      simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
      first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
   `taint_ok f tn (EL k mid) s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
-  irule dload_terminal_revert_taint >> simp[] >>
-  qexistsl [`G`,`H`,`set (fn_ir_vars f) DIFF {v | retpc_var f v}`,
-             `f`,`fl`,`fs`,`s`,`tn`] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      `MEM (EL k mid).inst_opcode [REVERT; RETURNDATACOPY]` by simp[] >>
-      drule_all dload_terminal_operand_origin >> simp[]) >>
-  simp[]
+    (drule_all ptr_discipline_reachable_safety >> simp[]) >>
+  `!v. MEM (Var v) (EL k mid).inst_operands ==>
+       v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
+    (rpt strip_tac >> irule dload_terminal_operand_origin >> simp[] >>
+     qexists `EL k mid` >> simp[]) >>
+  `DISJOINT (range_bytes (source_memory_read_ranges (EL k mid) t)) un.t_mem` by
+    simp[range_bytes_def] >>
+  drule_all dload_terminal_revert_taint >>
+  simp[taint_ok_def]
 QED
 Finalise dload_indexed_terminal_safety
 
