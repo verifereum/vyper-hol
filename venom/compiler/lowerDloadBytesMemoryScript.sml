@@ -89,7 +89,7 @@ Resume ld_reachable_bytes_memory[footprint]:
   drule_all ld_annotated_access_ok >> strip_tac >>
   drule_all ld_annotated_taint_ok >> strip_tac >>
   `op_taint tn dst = {}` by
-    (irule ld_taint_operand_clean >> goal_assum (drule_at Any) >> simp[]) >>
+    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
   `MEM (w2n p,w2n n) (source_memory_write_ranges inst s)` by
     simp[source_memory_write_ranges_def, sized_source_write_range_def] >>
   `((w2n p = w2n q /\ w2n p+w2n n <= lo) \/
