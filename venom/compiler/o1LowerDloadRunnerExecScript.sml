@@ -529,3 +529,12 @@ Resume ld_runner_exec_clause_fuel_revert_empty_conditional[call_ok]:
   simp[]
 QED
 Finalise ld_runner_exec_clause_fuel_revert_empty_conditional
+
+val ldPayloadInd = concl ld_runner_conditional_induction_fuel_revert_payload;
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem ld_runner_exec_clause_fuel_revert_payload_conditional:
+  ^(snd (dest_conj (fst (dest_imp ldPayloadInd))))
+Proof
+  cheat
+QED

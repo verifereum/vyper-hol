@@ -473,19 +473,20 @@ QED
 val ldEmptyObservation = ``!se. r = Abort Revert_abort se /\
   se.vs_returndata = [] ==> ?te. r' = Abort Revert_abort te /\
   te.vs_returndata = []``;
-fun ldObserveSelected tm =
+fun ldObserveWith obs tm =
   if is_exists tm then
     let val (v,b) = dest_exists tm in
       if fst (dest_var v) = "r'" then
-        mk_exists (v, mk_conj (b, ldEmptyObservation))
-      else mk_exists (v, ldObserveSelected b)
+        mk_exists (v, mk_conj (b, obs))
+      else mk_exists (v, ldObserveWith obs b)
     end
   else if is_abs tm then
-    let val (v,b) = dest_abs tm in mk_abs (v, ldObserveSelected b) end
+    let val (v,b) = dest_abs tm in mk_abs (v, ldObserveWith obs b) end
   else if is_comb tm then
     let val (f,x) = dest_comb tm in
-      mk_comb (ldObserveSelected f, ldObserveSelected x) end
+      mk_comb (ldObserveWith obs f, ldObserveWith obs x) end
   else tm;
+val ldObserveSelected = ldObserveWith ldEmptyObservation;
 val ldIndFuelObserved = ldObserveSelected ldIndFuel;
 val ldClausesFuelObserved = strip_conj (fst (dest_imp ldIndFuelObserved));
 
@@ -629,4 +630,40 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   MATCH_ACCEPT_TAC ld_runner_run_clause_fuel_revert_empty_conditional
+QED
+
+(* Payload form: a source revert's return data is the target's.  The block
+   runner also assumes the current index is outside every revert forwarding
+   of its block, or at its RETURNDATACOPY, so a REVERT it reaches on its own
+   is never a forwarding's.  Block entry and each step re-establish this. *)
+val ldPayloadObservation = ``!se. r = Abort Revert_abort se ==>
+  ?te. r' = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata``;
+fun ldAddHyp h tm =
+  let val (xs,b) = strip_abs tm
+      val (ys,body) = strip_forall b
+      val (hs,c) = dest_imp body
+  in list_mk_abs (xs, list_mk_forall (ys, mk_imp (mk_conj (hs,h), c))) end;
+val ldPexecFuelPos = ldAddHyp ``!p q. revert_forward_pair bb p q ==>
+  (s:venom_state).vs_inst_idx <= p \/ q < s.vs_inst_idx`` ldPexecFuel;
+val ldIndFuelPayload = ldObserveWith ldPayloadObservation
+  (Term.subst (ListPair.map (fn (v,t) => v |-> t)
+    (ldIndVars,[ldPstepFuel,ldPexecFuelPos,ldPrunFuel])) ldIndBody);
+val ldClausesFuelPayload = strip_conj (fst (dest_imp ldIndFuelPayload));
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem ld_runner_run_clause_fuel_revert_payload_conditional:
+  ^(List.nth(ldClausesFuelPayload,2))
+Proof
+  cheat
+QED
+
+Theorem ld_runner_conditional_induction_fuel_revert_payload:
+  ^(mk_imp(list_mk_conj [List.nth(ldClausesFuelPayload,0),
+                         List.nth(ldClausesFuelPayload,1)],
+           snd(dest_imp ldIndFuelPayload)))
+Proof
+  strip_tac >> irule run_defs_ind >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  MATCH_ACCEPT_TAC ld_runner_run_clause_fuel_revert_payload_conditional
 QED
