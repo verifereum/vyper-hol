@@ -1218,9 +1218,7 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   drule_all taint_agree_create_snapshots >> strip_tac >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> irule taint_agree_external_operands >>
-     qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `taint_ok _ _ _ _` (irule_at Any) >> simp[] >> fs[MEM]) >>
+    (drule taint_agree_external_operands >> disch_then drule >> fs[MEM]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by metis_tac[taint_agree_call_ctx] >>
   `IS_SOME (eval_operands inst.inst_operands s) =
    IS_SOME (eval_operands inst.inst_operands t)` by
