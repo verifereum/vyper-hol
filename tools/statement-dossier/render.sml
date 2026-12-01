@@ -8,7 +8,7 @@ val singleSections =
 val modsSections =
   [section "e2eModsDeployed" "e2e_deploy_correctness_deployed_mods" "deploy-mods.md",
    section "e2eModsDeployed" "vyper_call_correct_deployed_mods" "call-mods.md",
-   section "e2eModsTopsDraft" "e2e_deploy_gas_sufficient_mods" "deploy-gas-mods.md",
+   section "e2eModsDeployed" "e2e_deploy_gas_sufficient_mods" "deploy-gas-mods.md",
    section "e2eModsDeployed" "vyper_call_gas_sufficient_deployed_mods" "call-gas-mods.md"]
 (* The public page shows only the module-list theorems: a single-file
    contract is the case of one module and no exports. *)
