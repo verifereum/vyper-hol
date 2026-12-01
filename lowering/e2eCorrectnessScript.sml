@@ -1536,158 +1536,7 @@ Proof
   decide_tac
 QED
 
-Theorem call_pipeline_gas_link_from_static_focus[local]:
-  (!rpolicy unit out vs0 cpl prog fin prog' es0 nm entryfn lbl fmp markf
-    lo (project : (string # num) -> bool) result final.
-    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-    o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
-    code_layout_valid vs0 /\
-    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-       ~MEM (Label "runtime_begin") inst.inst_operands) /\
-    unit_shape_ok out.po_unit /\
-    generate_context_plan out.po_unit.cu_context = SOME cpl /\
-    codegen_assembly rpolicy out.po_unit = SOME prog /\
-    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
-    (fin = asm_opt_finalizer ==>
-       label_flow_own_ok unit.cu_context /\
-       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                  ~MEM (Label "code_end") inst.inst_operands) /\
-       EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                         ds.ds_items) unit.cu_data_segment /\
-       ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                   MEM inst (fn_insts fn) /\
-                   MEM (Label "runtime_begin") inst.inst_operands) ==>
-        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
-    vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
-    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
-      (entry_asm_state vs0 es0) /\
-    asm_frame_rel_tail [] prog' vs0.vs_data_section es0
-      (entry_asm_state vs0 es0) es0 /\
-    unit.cu_context.ctx_entry = SOME nm /\
-    lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
-    fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
-    unit_alloca_budget unit.cu_context +
-      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
-    (!gs. ?D f extra.
-      dead_wf D /\
-      (fin = asm_opt_finalizer ==>
-         !fn inst s.
-           raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
-             unit.cu_context fn inst s /\
-           gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
-             (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
-           inst_dload_in_section inst s) /\
-      o1_safe_upto D lo (MIN (LENGTH (markf gs)) (LENGTH gs))
-        unit.cu_context (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-      MAP project
-        (gas_events_blocks f unit.cu_context entryfn
-          (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp;
-                      vs_prev_bb := NONE;
-                      vs_current_bb := lbl; vs_inst_idx := 0|>)) =
-        markf gs ++ extra) /\
-    run_call es0 = SOME (result,final) /\
-    ~frame_resource_starved es0 result final ==>
-    ?raw_slots sites unused.
-      LENGTH raw_slots = LENGTH sites /\
-      PERM (MAP THE (FILTER IS_SOME raw_slots) ++ unused) (gas_readings es0) /\
-      !raw.
-        LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
-        (?rest. MAP project sites = markf (raw ++ [0w]) ++ rest) /\
-        !D.
-          (?fr. terminates (run_context fr unit.cu_context
-             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>))) /\
-          dead_wf D /\
-          o1_pre_walk_inv D unit.cu_context
-            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-          (fin = asm_opt_finalizer ==>
-             mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-                       s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
-               unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
-          ctx_sim D unit.cu_context out.po_unit.cu_context
-            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
-          ctx_abort_rq D unit.cu_context out.po_unit.cu_context
-            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
-          (fin = asm_opt_finalizer ==>
-             code_end_offset_ok
-               (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
-                 ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
-          ((o1_lowered_inv out.po_unit.cu_context vs0 /\
-            (fin = asm_opt_finalizer ==>
-               code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context)) \/
-           ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-              mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                        lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
-                out.po_unit.cu_context vs0) /\
-            !fuel. terminates (run_context fuel unit.cu_context
-                      (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
-                   ?u. run_context fuel unit.cu_context
-                         (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
-                       Abort ExHalt_abort u))) ==>
-  !fin policy tops deploy_bc runtime_bc rpolicy unit out prog prog' cp
-   am tx txp ret es vs0 fmp r es'.
-    fin IN accepted_finalizers /\
-    compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\
-    source_typing_ok tops am txp /\
-    call_state_rel tops (assemble prog') am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    resolve_o1_policy policy = SOME rpolicy /\
-    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-    codegen_assembly rpolicy out.po_unit = SOME prog /\
-    generate_context_plan out.po_unit.cu_context = SOME cp /\
-    fin rpolicy prog = SOME prog' /\
-    vs0 = opt_entry_state_own prog prog' cp es /\
-    txp = tx with code := vs0.vs_code /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\
-    w2n fmp < 2 ** 254 /\
-    unit_alloca_budget unit.cu_context +
-      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
-    (?shadow_ctx. !vs.
-       raw_variant fmp vs vs0 ==>
-       ?marks.
-         source_unit_execution_correct_with shadow_ctx marks
-           tops ret am txp unit vs) /\
-    run_call es = SOME (r, es') /\
-    ~frame_resource_starved es r es' ==>
-    gas_readings_rel (gas_readings es)
-      (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
-         ?vs marks tail.
-           gs = gas_explicit marks vs.vs_gas_readings ++ tail /\
-           raw_variant fmp vs vs0 /\
-           (!H:(bool # bytes32 # type_value) list # num list.
-              (?fr. terminates (run_context fr unit.cu_context vs)) /\
-              raw_unit_memory_ok unit.cu_context vs /\
-              ptr_discipline 0 unit.cu_context vs /\
-              taint_within
-                (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
-                unit.cu_context vs /\
-              mem_inv dload_offset_ok unit.cu_context vs /\
-              mem_inv dload_headroom_ok unit.cu_context vs /\
-              mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
-                s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
-                unit.cu_context vs ==>
-              ctx_sim
-                (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
-                unit.cu_context out.po_unit.cu_context vs
-                vs0 /\
-              (fin = asm_opt_finalizer ==>
-                 code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
-                                     ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
-              ((o1_lowered_inv out.po_unit.cu_context vs0 /\
-                (fin = asm_opt_finalizer ==>
-                   code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context)) \/
-               ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-                  mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                            lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
-                    out.po_unit.cu_context vs0) /\
-                !fuel. terminates (run_context fuel unit.cu_context vs) ==>
-                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
-           source_unit_execution_correct_at marks tops ret am txp unit vs)
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 58: bypassed to count breaks
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   drule_all call_source_focus_setup >> strip_tac >>
@@ -1807,6 +1656,170 @@ Proof
     (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem call_pipeline_gas_link_from_static_focus[local]:
+  (!rpolicy unit out vs0 cpl prog fin prog' es0 nm entryfn lbl fmp markf
+    lo (project : (string # num) -> bool) result final.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+    o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+    code_layout_valid vs0 /\
+    (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+       ~MEM (Label "runtime_begin") inst.inst_operands) /\
+    unit_shape_ok out.po_unit /\
+    generate_context_plan out.po_unit.cu_context = SOME cpl /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+    (fin = asm_opt_finalizer ==>
+       label_flow_own_ok unit.cu_context /\
+       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+                  ~MEM (Label "code_end") inst.inst_operands) /\
+       EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                         ds.ds_items) unit.cu_data_segment /\
+       ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                   MEM inst (fn_insts fn) /\
+                   MEM (Label "runtime_begin") inst.inst_operands) ==>
+        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+       LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+    vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+    codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
+      (entry_asm_state vs0 es0) /\
+    asm_frame_rel_tail [] prog' vs0.vs_data_section es0
+      (entry_asm_state vs0 es0) es0 /\
+    unit.cu_context.ctx_entry = SOME nm /\
+    lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
+    fn_entry_label entryfn = SOME lbl /\
+    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    unit_alloca_budget unit.cu_context +
+      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+    (!gs. ?D f extra.
+      dead_wf D /\
+      (fin = asm_opt_finalizer ==>
+         !fn inst s.
+           raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
+             unit.cu_context fn inst s /\
+           gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
+             (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
+           inst_dload_in_section inst s) /\
+      o1_safe_upto D lo (MIN (LENGTH (markf gs)) (LENGTH gs))
+        unit.cu_context (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+      MAP project
+        (gas_events_blocks f unit.cu_context entryfn
+          (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp;
+                      vs_prev_bb := NONE;
+                      vs_current_bb := lbl; vs_inst_idx := 0|>)) =
+        markf gs ++ extra) /\
+    run_call es0 = SOME (result,final) /\
+    ~frame_resource_starved es0 result final ==>
+    ?raw_slots sites unused.
+      LENGTH raw_slots = LENGTH sites /\
+      PERM (MAP THE (FILTER IS_SOME raw_slots) ++ unused) (gas_readings es0) /\
+      !raw.
+        LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
+        (?rest. MAP project sites = markf (raw ++ [0w]) ++ rest) /\
+        !D.
+          (?fr. terminates (run_context fr unit.cu_context
+             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>))) /\
+          dead_wf D /\
+          o1_pre_walk_inv D unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+          (fin = asm_opt_finalizer ==>
+             mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                       s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+               unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+          ctx_sim D unit.cu_context out.po_unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (!fuel fuel' post tpost.
+             run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+             run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+             tpost.vs_returndata = post.vs_returndata) /\
+          ctx_abort_rq D unit.cu_context out.po_unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (fin = asm_opt_finalizer ==>
+             code_end_offset_ok
+               (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+                 ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
+          ((o1_lowered_inv out.po_unit.cu_context vs0 /\
+            (fin = asm_opt_finalizer ==>
+               code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context)) \/
+           ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+              mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                        lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+                out.po_unit.cu_context vs0) /\
+            !fuel. terminates (run_context fuel unit.cu_context
+                      (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+                   ?u. run_context fuel unit.cu_context
+                         (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
+                       Abort ExHalt_abort u))) ==>
+  !fin policy tops deploy_bc runtime_bc rpolicy unit out prog prog' cp
+   am tx txp ret es vs0 fmp r es'.
+    fin IN accepted_finalizers /\
+    compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
+    supported_program tops /\
+    source_typing_ok tops am txp /\
+    call_state_rel tops (assemble prog') am tx es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    resolve_o1_policy policy = SOME rpolicy /\
+    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    codegen_assembly rpolicy out.po_unit = SOME prog /\
+    generate_context_plan out.po_unit.cu_context = SOME cp /\
+    fin rpolicy prog = SOME prog' /\
+    vs0 = opt_entry_state_own prog prog' cp es /\
+    txp = tx with code := vs0.vs_code /\
+    w2n vs0.vs_initial_fmp <= w2n fmp /\
+    w2n fmp < 2 ** 254 /\
+    unit_alloca_budget unit.cu_context +
+      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+    (?shadow_ctx. !vs.
+       raw_variant fmp vs vs0 ==>
+       ?marks.
+         source_unit_execution_correct_with shadow_ctx marks
+           tops ret am txp unit vs) /\
+    run_call es = SOME (r, es') /\
+    ~frame_resource_starved es r es' ==>
+    gas_readings_rel (gas_readings es)
+      (\gs. call_storage_ok am txp (MAP SND (call_trace es)) gs ==>
+         ?vs marks tail.
+           gs = gas_explicit marks vs.vs_gas_readings ++ tail /\
+           raw_variant fmp vs vs0 /\
+           (!H:(bool # bytes32 # type_value) list # num list.
+              (?fr. terminates (run_context fr unit.cu_context vs)) /\
+              raw_unit_memory_ok unit.cu_context vs /\
+              ptr_discipline 0 unit.cu_context vs /\
+              taint_within
+                (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
+                unit.cu_context vs /\
+              mem_inv dload_offset_ok unit.cu_context vs /\
+              mem_inv dload_headroom_ok unit.cu_context vs /\
+              mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
+                unit.cu_context vs ==>
+              ctx_sim
+                (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
+                unit.cu_context out.po_unit.cu_context vs
+                vs0 /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
+              (fin = asm_opt_finalizer ==>
+                 code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
+                                     ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
+              ((o1_lowered_inv out.po_unit.cu_context vs0 /\
+                (fin = asm_opt_finalizer ==>
+                   code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context)) \/
+               ((?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+                  mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                            lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s)
+                    out.po_unit.cu_context vs0) /\
+                !fuel. terminates (run_context fuel unit.cu_context vs) ==>
+                       ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
+           source_unit_execution_correct_at marks tops ret am txp unit vs)
+Proof
+  cheat
+QED
 
 (* The call twin of deploy_pipeline_gas_link.
    Where the frame is not starved, every filling of its gas readings that
@@ -1863,6 +1876,10 @@ Theorem call_pipeline_gas_link:
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 vs0 /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
               (fin = asm_opt_finalizer ==>
                  code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                                      ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\

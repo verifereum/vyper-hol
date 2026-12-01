@@ -171,38 +171,7 @@ Proof
 QED
 
 (* Use the walk contexts supplied by the caller's packet schedule. *)
-Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
-  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
-  unit_entry_no_params unit /\
-  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
-    (init_ir_supply unit) = SOME (pre,t) /\
-  pre.cu_context.ctx_entry = SOME entry /\
-  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
-  stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
-  (!k. k < LENGTH o1_fn_passes ==>
-       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
-         (stage k) (stage (SUC k))) /\
-  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
-  (!k. k <= LENGTH o1_fn_passes ==>
-       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-  dead_wf D /\ o1_initial_state_ok vs_out /\
-  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out ==>
-    o1_pre_walk_inv D unit.cu_context
-      ((vs_out with vs_gas_readings := rds) with
-        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
-    ctx_sim_fuel I D unit.cu_context (stage 7)
-      ((vs_out with vs_gas_readings := rds) with
-        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
-      (vs_out with vs_gas_readings := rds) /\
-    ctx_abort_rq D unit.cu_context (stage 7)
-      ((vs_out with vs_gas_readings := rds) with
-        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
-      (vs_out with vs_gas_readings := rds) /\
-    o1_inv D 0 (stage 0)
-      ((vs_out with vs_gas_readings := rds) with
-        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 53: bypassed to count breaks
 Proof
   strip_tac >> simp[LET_THM] >>
   qabbrev_tac `vs_in = vs_out with
@@ -249,7 +218,54 @@ Proof
   fs[Abbr `vs_in`, combinTheory.I_o_ID] >>
   metis_tac[ctx_abort_rq_trans]
 QED
+*)
+Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
+  unit_entry_no_params unit /\
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit
+    (init_ir_supply unit) = SOME (pre,t) /\
+  pre.cu_context.ctx_entry = SOME entry /\
+  stage 0 = (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context /\
+  stage (LENGTH o1_fn_passes) = out.po_unit.cu_context /\
+  (!k. k < LENGTH o1_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+         (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==>
+       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok vs_out /\
+  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out ==>
+    o1_pre_walk_inv D unit.cu_context
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+    ctx_sim_fuel I D unit.cu_context (stage 7)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel unit.cu_context ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
+    ctx_abort_rq D unit.cu_context (stage 7)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 0 (stage 0)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - revert-bytes text branch, round 54: bypassed to count breaks
+Proof
+  ntac 2 strip_tac >>
+  drule_all o1_pipeline_pre_dft_source_facts_static_abort_fixed >> simp[]
+QED
+*)
 Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
   unit_entry_no_params unit /\
@@ -274,14 +290,18 @@ Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel unit.cu_context ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
     ctx_abort_rq D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
     o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
 Proof
-  ntac 2 strip_tac >>
-  drule_all o1_pipeline_pre_dft_source_facts_static_abort_fixed >> simp[]
+  cheat
 QED
 
 Theorem o1_pipeline_stage_facts_static_abort[local]:

@@ -562,6 +562,22 @@ Proof
   >- suspend "copy_success"
   >> suspend "copy_abort"
 QED
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem ld_joint_forward_revert_payload:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ o1_ctx_shape C /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  exec_block fuel C bb s = Abort Revert_abort s1 ==>
+  ?fn' bb' t1. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    exec_block fuel C' bb' t = Abort Revert_abort t1 /\ t1.vs_returndata = s1.vs_returndata
+Proof
+  cheat
+QED
+
 Resume ld_joint_forward_revert_empty[copy_abort]:
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]
 QED

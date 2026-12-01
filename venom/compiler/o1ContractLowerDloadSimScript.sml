@@ -559,6 +559,25 @@ Proof
   simp[]
 QED
 
+val ldPayloadInd = concl ld_runner_conditional_induction_fuel_revert_payload;
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem ld_runner_step_clause_fuel_revert_payload_conditional:
+  ^(fst (dest_conj (fst (dest_imp ldPayloadInd))))
+Proof
+  cheat
+QED
+
+Theorem ld_runner_simulation_fuel_revert_payload:
+  ^(snd (dest_imp ldPayloadInd))
+Proof
+  mp_tac ld_runner_conditional_induction_fuel_revert_payload >>
+  (impl_tac >- (conj_tac
+    >- ACCEPT_TAC ld_runner_step_clause_fuel_revert_payload_conditional
+    >> ACCEPT_TAC ld_runner_exec_clause_fuel_revert_payload_conditional)) >>
+  simp[]
+QED
+
 Theorem lower_dload_stage_sim:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
@@ -655,6 +674,38 @@ Proof
   `terminates (run_blocks fuel C fn ^ldS0)` by metis_tac[] >>
   drule_at (Pat `ld_joint_boundary`)
     (SIMP_RULE bool_ss [] (cj 3 ld_runner_simulation_fuel_revert_empty)) >>
+  simp[] >>
+  disch_then (drule_at (Pat `terminates (run_blocks _ _ _ _)`)) >>
+  simp[] >> disch_then (drule_all_then strip_assume_tac) >>
+  gvs[] >> metis_tac[]
+QED
+
+
+Theorem lower_dload_stage_revert_payload:
+  !rpolicy D view C C' vs names fuel s.
+    ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+    dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
+    o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+    run_context fuel C vs = Abort Revert_abort s ==>
+    ?t. run_context fuel C' vs = Abort Revert_abort t /\
+        t.vs_returndata = s.vs_returndata
+Proof
+  rpt strip_tac >> fs[o1_run_state_ok_def] >>
+  `terminates (Abort Revert_abort s)` by simp[terminates_def] >>
+  drule_all ld_run_context_entry >> strip_tac >>
+  qpat_x_assum `s0 = _` SUBST_ALL_TAC >>
+  drule o1_src_inv_safe_upto >> strip_tac >>
+  first_x_assum (qspec_then `SUC (LENGTH vs.vs_gas_readings)` assume_tac) >>
+  `0 < SUC (LENGTH vs.vs_gas_readings)` by simp[] >>
+  drule_all lower_dload_stage_root_entry >> strip_tac >>
+  `opaque_use_ok fn` by metis_tac[ld_ctx_shape_lookup_opaque] >>
+  `fn.fn_name = name` by
+    (qpat_assum `lookup_function name C.ctx_functions = SOME fn`
+       (mp_tac o REWRITE_RULE [lookup_function_def]) >>
+     disch_then (mp_tac o MATCH_MP venomExecPropsTheory.FIND_P) >> simp[]) >>
+  `terminates (run_blocks fuel C fn ^ldS0)` by metis_tac[] >>
+  drule_at (Pat `ld_joint_boundary`)
+    (SIMP_RULE bool_ss [] (cj 3 ld_runner_simulation_fuel_revert_payload)) >>
   simp[] >>
   disch_then (drule_at (Pat `terminates (run_blocks _ _ _ _)`)) >>
   simp[] >> disch_then (drule_all_then strip_assume_tac) >>
