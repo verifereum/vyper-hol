@@ -92,22 +92,6 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 28: bypassed to count breaks
-Proof
-  strip_tac >>
-  `MEM op inst.inst_operands` by gvs[] >>
-  `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
-  `op_prov f.lf_H op = NONE` by
-    (Cases_on `op` >> simp[op_prov_def] >>
-     irule lowerDloadMemoryWritePointEffectTheory.ld_vars_unselected >> qexistsl_tac [`A`,`P`] >> simp[] >>
-     irule ld_dloadbytes_scalar_nonpointer >>
-     goal_assum (drule_at Any) >> metis_tac[]) >>
-  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
-  drule_all lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> simp[]
-QED
-*)
 Theorem ld_dloadbytes_scalar_observation:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
@@ -117,31 +101,19 @@ Theorem ld_dloadbytes_scalar_observation:
   eval_operand op f.lf_src = SOME x /\ eval_operand op f.lf_tgt = SOME y ==>
   x = y
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `MEM op inst.inst_operands` by (fs[] >> metis_tac[]) >>
+  `op_taint tn op = {}` by
+    (drule ld_numeric_operand_untainted >>
+     disch_then (qspec_then `op` mp_tac) >> simp[]) >>
+  `op_prov f.lf_H op = NONE` by
+    (drule ld_vars_nonpointer_provenance >> disch_then irule >>
+     gen_tac >> disch_tac >>
+     metis_tac[ld_dloadbytes_scalar_nonpointer]) >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
+  drule_all lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
-Proof
-  strip_tac >> Cases_on `w2n nw = 0` >- (disj1_tac >> first_assum ACCEPT_TAC) >>
-  `MEM dest inst.inst_operands` by simp[] >>
-  `op_taint tn dest = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
-  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
-  drule_all lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> strip_tac >>
-  `MEM (w2n dw,w2n nw) (source_memory_write_ranges inst f.lf_src)` by
-    simp[source_memory_write_ranges_def, sized_source_write_range_def,
-         mem_write_ops_def] >>
-  `?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = dest` by
-    simp[mem_write_ops_def] >>
-  `0 < w2n nw` by decide_tac >>
-  `(op_prov f.lf_H ops.iao_ofst = NONE ==> dw = dw') /\
-   (!k. op_prov f.lf_H ops.iao_ofst = SOME k ==> ld_wordrel A (SOME k) dw dw')` by
-    simp[] >>
-  drule_all (Q.INST [`n` |-> `w2n nw`] (cj 2 ld_access_dyn_cases)) >>
-  strip_tac >> metis_tac[]
-QED
-*)
 Theorem ld_dloadbytes_destinations:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   fn_shape_ok f.lf_fn /\ MEM inst (fn_insts f.lf_fn) /\
@@ -160,7 +132,32 @@ Theorem ld_dloadbytes_destinations:
     w2n dw = b+delta /\ w2n dw' = c+delta /\ delta+w2n nw <= sz) \/
   (w2n dw = w2n dw' /\ fl <= w2n dw /\ w2n dw + w2n nw < dimword(:256))
 Proof
-  cheat
+  strip_tac >> Cases_on `w2n nw = 0` >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  `MEM dest inst.inst_operands` by simp[] >>
+  `op_taint tn dest = {}` by
+    (drule ld_numeric_operand_untainted >>
+     disch_then (qspec_then `dest` mp_tac) >> simp[]) >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
+  `(op_prov f.lf_H dest = NONE ==> dw = dw') /\
+   (!k. op_prov f.lf_H dest = SOME k ==> ld_wordrel A (SOME k) dw dw')` by
+    (drule_all (Q.INST [`op` |-> `dest`, `x` |-> `dw`, `y` |-> `dw'`]
+       lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation) >> simp[]) >>
+  `MEM (w2n dw,w2n nw) (source_memory_write_ranges inst f.lf_src)` by
+    simp[source_memory_write_ranges_def, sized_source_write_range_def] >>
+  `?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = dest` by
+    simp[mem_write_ops_def] >>
+  `0 < w2n nw` by decide_tac >>
+  `(op_prov f.lf_H ops.iao_ofst = NONE ==> dw = dw') /\
+   (!k. op_prov f.lf_H ops.iao_ofst = SOME k ==> ld_wordrel A (SOME k) dw dw')` by
+    simp[] >>
+  drule_all (Q.INST [`n` |-> `w2n (nw:256 word)`, `x` |-> `dw`, `y` |-> `dw'`,
+                    `ops` |-> `ops`] (cj 2 ld_access_dyn_cases)) >>
+  strip_tac >- (disj2_tac >> disj1_tac >> simp[])
+  >- (disj2_tac >> disj2_tac >> disj1_tac >>
+      qexistsl_tac [`a`,`b`,`c`,`sz`,`delta`] >> simp[]) >>
+  disj2_tac >> disj2_tac >> disj2_tac >> conj_tac
+  >- (qpat_assum `dw' = dw` (pure_once_rewrite_tac o single) >> REFL_TAC) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_envelope_supply_reserved:

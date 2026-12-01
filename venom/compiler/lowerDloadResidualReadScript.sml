@@ -78,21 +78,6 @@ Proof
   gvs[venomStateTheory.read_memory_def, Abbr `ev`] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
-Proof
-  strip_tac >> drule_all ld_annotated_taint_ok >> strip_tac >>
-  conj_tac
-  >- (rpt strip_tac >> irule ld_taint_operand_clean >>
-      goal_assum (drule_at Any) >>
-      qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-      strip_tac >> simp[] >> metis_tac[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-  qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-  strip_tac >> simp[taint_ok_def, DISJOINT_DEF, EXTENSION] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem ld_annotated_observation_clean:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\ MEM i.inst_opcode [SHA3; LOG] ==>
@@ -100,7 +85,20 @@ Theorem ld_annotated_observation_clean:
   (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
     DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
 Proof
-  cheat
+  strip_tac >> drule_all ld_annotated_taint_ok >> strip_tac >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM i.inst_opcode [SHA3; LOG; CREATE; CREATE2]` by
+        (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >>
+         strip_tac >> simp[]) >>
+      drule_all taint_ok_observation_operand >> simp[]) >>
+  pure_rewrite_tac[IN_DISJOINT, GSPECIFICATION] >> rpt strip_tac >>
+  rename1 `q IN tn.t_mem` >>
+  qpat_x_assum `taint_ok _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[taint_ok_def]) >>
+  qpat_x_assum `!off len q. MEM (off,len) _ /\ _ ==> _`
+    (qspecl_then [`a`, `n`, `q`] mp_tac) >>
+  fs[arithmeticTheory.ADD_COMM]
 QED
 
 (* The access classification is shared by all variable-width observations.

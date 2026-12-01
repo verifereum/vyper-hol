@@ -406,7 +406,13 @@ val dload_joint_tracked_external_copy_routed_next_header = ``
   dload_terminal_mode lo P vs C ds (step_prov PH H j t1)
     (step_taint j t t1 un) g next (t1 with vs_inst_idx := SUC t.vs_inst_idx)``;
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
+Theorem dload_joint_tracked_external_copy_routed_next_static:
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    (rhs (concl (DEPTH_CONV BETA_CONV
+    (subst [``o1_run_state_ok`` |->
+      ``\s:venom_state. o1_initial_state_ok s /\
+        s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
+      dload_joint_tracked_external_copy_routed_next_header)))))))
 Proof
   strip_tac >>
   `emitted = [i] /\ n = 0 /\ j = i` by
@@ -416,7 +422,8 @@ Proof
      `n = 0` by decide_tac >> gvs[]) >>
   gnvs[dload_prefix_zero] >>
   `MEM f C.ctx_functions` by
-    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_then Any mp_tac frame_reachable_raw_certificate) >> simp[]) >>
   `o1_fn_shape C f` by
     (qpat_x_assum `o1_ctx_shape C` mp_tac >>
      simp[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
@@ -429,19 +436,7 @@ Proof
   >- suspend "returndata" >>
   disj1_tac >> suspend "ordinary"
 QED
-*)
-Theorem dload_joint_tracked_external_copy_routed_next_static:
-  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
-    (rhs (concl (DEPTH_CONV BETA_CONV
-    (subst [``o1_run_state_ok`` |->
-      ``\s:venom_state. o1_initial_state_ok s /\
-        s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
-      dload_joint_tracked_external_copy_routed_next_header)))))))
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
   Cases_on `in_revert_forward g t0`
   >- (disj2_tac >>
@@ -454,8 +449,19 @@ Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
          metis_tac[]) >>
       `?dst off sz. i.inst_operands = [dst;off;sz]` by
         (gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+      `EVERY (\h. ALL_DISTINCT (fn_labels h)) C'.ctx_functions` by
+        (drule_all lower_dload_stage_labels_distinct >> simp[]) >>
+      `!tb p r. lookup_block t0.vs_current_bb g.fn_blocks = SOME tb /\
+                same_after_assigns (REVERSE (TAKE t0.vs_inst_idx tb.bb_instructions)) p r ==>
+                eval_operand p t0 = eval_operand r t0` by
+        (rpt strip_tac >>
+         drule lookup_block_MEM >> strip_tac >>
+         drule lookup_block_label >> strip_tac >>
+         qpat_assum `frame_reachable vs C' ds PH H0 un0 g i t0`
+           (mp_then Any mp_tac frame_reachable_same_after_assigns_eval) >>
+         simp[] >> disch_then irule >> qexists `tb` >> simp[]) >>
       drule_at (Pat `dload_boundary_core`) dload_actual_copy_terminal_mode >>
-      disch_then (drule_at (Pat `frame_reachable`)) >>
+      disch_then (drule_at (Pat `frame_reachable _ C _ _ _ _ _ _ _`)) >>
       disch_then (drule_at (Pat `dload_control_match`)) >>
       simp[] >> disch_then irule >> simp[] >>
       qexistsl [`C'`,`fuel`] >> simp[]) >>
@@ -464,9 +470,7 @@ Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
   disj1_tac >> suspend "normal"
 
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Resume dload_joint_tracked_external_copy_routed_next_static[ordinary]:
   drule_at (Pat `ctx_pass_stage`)
     (Q.INST [`fl` |-> `dyn_floor C vs`] dload_joint_tracked_external_copy_next_static) >>
@@ -488,9 +492,7 @@ Resume dload_joint_tracked_external_copy_routed_next_static[ordinary]:
   simp[dload_prefix_zero, EL] >> metis_tac[]) >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Resume dload_joint_tracked_external_copy_routed_next_static[normal]:
   drule_at (Pat `ctx_pass_stage`)
     (Q.INST [`fl` |-> `dyn_floor C vs`]
@@ -512,11 +514,8 @@ Resume dload_joint_tracked_external_copy_routed_next_static[normal]:
   simp[dload_prefix_zero, MEM] >> qexistsl [`0`,`0`] >>
   simp[dload_prefix_zero, EL]) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round rs3: bypassed to count breaks
 Finalise dload_joint_tracked_external_copy_routed_next_static
-*)
 
 
 Theorem dload_joint_tracked_external_copy_normal_next:
