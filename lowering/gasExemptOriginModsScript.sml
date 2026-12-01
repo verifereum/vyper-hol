@@ -3,7 +3,7 @@
    postcondition and target landing. *)
 Theory gasExemptOriginMods
 Ancestors
-  gasNormalPrefix typeBuiltinSource selfdestructHalt gasSummary sourceExemptMods
+  gasNormalPrefix selfdestructHalt gasSummary sourceExemptMods
   exprLowering exprLoweringProps vyperInterpreter vyperContext vyperState
   vyperValue vyperAST
 
