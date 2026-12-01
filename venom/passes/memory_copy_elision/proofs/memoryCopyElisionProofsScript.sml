@@ -33,43 +33,6 @@ Libs
 
 (* ===== Arithmetic helpers ===== *)
 
-(* Any word can be written as n2w(base + delta) for some delta *)
-Triviality n2w_exists_offset[local]:
-  !(w:'a word) (b:num). ?delta:num. n2w (b + delta) = w
-Proof
-  rpt strip_tac >>
-  qexists `w2n w + (dimword (:'a) - b MOD dimword (:'a))` >>
-  `0 < dimword (:'a)` by simp[ZERO_LT_dimword] >>
-  `b MOD dimword (:'a) < dimword (:'a)` by simp[] >>
-  `w2n w < dimword (:'a)` by simp[w2n_lt] >>
-  qabbrev_tac `d = dimword (:'a)` >>
-  `b = (b DIV d) * d + b MOD d` by metis_tac[DIVISION] >>
-  `b + (w2n w + (d - b MOD d)) = (b DIV d + 1) * d + w2n w` by
-    decide_tac >>
-  `((b DIV d + 1) * d + w2n w) MOD d = w2n w` by simp[MOD_MULT] >>
-  simp[Abbr `d`, Once (GSYM n2w_mod), n2w_w2n]
-QED
-
-(* ptr_matches_var with NONE offset: only needs allocation exists + value defined *)
-Triviality ptr_matches_var_none_trivial[local]:
-  !aid v s base sz.
-    FLOOKUP s.vs_allocas aid = SOME (base, sz) /\
-    IS_SOME (lookup_var v s) ==>
-    ptr_matches_var (Ptr (Allocation aid) NONE) v s
-Proof
-  rpt strip_tac >>
-  simp[ptr_matches_var_def] >>
-  Cases_on `lookup_var v s` >> gvs[] >>
-  metis_tac[n2w_exists_offset]
-QED
-
-(* offset_by with NONE always produces NONE offset *)
-Triviality offset_by_none_is_none[local]:
-  !p. ?alloc. offset_by p NONE = Ptr alloc NONE
-Proof
-  Cases >> Cases_on `o'` >> simp[offset_by_def]
-QED
-
 (* ===== Stage 1: analysis_function_transform correctness ===== *)
 
 (* NOTE: dfg_assigns_sound IS per-instruction preserved under SSA.
@@ -77,150 +40,7 @@ QED
    For a DFG ASSIGN edge (v, op): lookup_var v and eval_operand op are
    both unchanged by step_inst for any instruction inst ≠ assign_inst,
    since neither v nor op's variables are in inst.inst_outputs.
-   See transfer_sound_exit_block_inv below. *)
-
-(* transfer_sound_exit_block_inv: exit soundness with state_inv threading.
-   Like transfer_sound_exit_wf but uses transfer_sound_block_inv.
-   Threads state_inv through the block, requiring per-inst preservation.
-   Needed because transfer_sound/transfer_sound_wf are too strong for
-   passes where soundness depends on non-universally-preserved state (e.g.
-   dfg_assigns_sound, which is only preserved under SSA). *)
-Triviality transfer_sound_exit_block_inv[local]:
-  !sound state_inv transfer ctx fn bb bottom result.
-    transfer_sound_block_inv sound state_inv transfer ctx fn /\
-    MEM bb fn.fn_blocks /\
-    EVERY inst_wf bb.bb_instructions /\
-    (!fuel run_ctx inst s s'.
-       MEM inst bb.bb_instructions /\ inst_wf inst /\
-       state_inv (s with vs_inst_idx := 0) /\
-       step_inst fuel run_ctx inst s = OK s' ==>
-       state_inv (s' with vs_inst_idx := 0)) /\
-    (!idx. SUC idx <= LENGTH bb.bb_instructions ==>
-       df_at bottom result bb.bb_label (SUC idx) =
-       transfer ctx (EL idx bb.bb_instructions)
-         (df_at bottom result bb.bb_label idx))
-  ==>
-    !fuel run_ctx s v i.
-      s.vs_inst_idx = 0 /\
-      sound (df_at bottom result bb.bb_label 0) s /\
-      state_inv s /\
-      exec_block fuel run_ctx bb s = OK v /\
-      i < LENGTH bb.bb_instructions /\
-      is_terminator (EL i bb.bb_instructions).inst_opcode /\
-      (!j. j < i ==> ~is_terminator (EL j bb.bb_instructions).inst_opcode) ==>
-      sound (df_at bottom result bb.bb_label (SUC i)) v
-Proof
-  rpt strip_tac >>
-  (* Strengthen for induction: carry state_inv through *)
-  `!n fuel run_ctx s.
-     n = i + 1 - s.vs_inst_idx /\
-     s.vs_inst_idx <= i /\
-     sound (df_at bottom result bb.bb_label s.vs_inst_idx)
-           (s with vs_inst_idx := 0) /\
-     state_inv (s with vs_inst_idx := 0) /\
-     exec_block fuel run_ctx bb s = OK v ==>
-     sound (df_at bottom result bb.bb_label (SUC i)) v`
-    suffices_by (
-      disch_then (qspecl_then
-        [`i + 1`, `fuel`, `run_ctx`, `s`] mp_tac) >>
-      `s with vs_inst_idx := 0 = s` by
-        fs[venom_state_component_equality] >> simp[]) >>
-  completeInduct_on `n` >> rpt strip_tac >>
-  qabbrev_tac `idx = s'.vs_inst_idx` >>
-  `idx < LENGTH bb.bb_instructions` by decide_tac >>
-  qabbrev_tac `inst = EL idx bb.bb_instructions` >>
-  `inst_wf inst` by metis_tac[EVERY_EL, markerTheory.Abbrev_def] >>
-  `MEM inst bb.bb_instructions` by
-    (simp[Abbr `inst`, MEM_EL] >> qexists `idx` >> simp[]) >>
-  `exec_block fuel' run_ctx' bb s' =
-   case step_inst fuel' run_ctx' inst s' of
-     OK s'' =>
-       if is_terminator inst.inst_opcode then
-         if s''.vs_halted then Halt s'' else OK s''
-       else exec_block fuel' run_ctx' bb (s'' with vs_inst_idx := SUC idx)
-   | Halt s'' => Halt s''
-   | Abort a s'' => Abort a s''
-   | IntRet rv ss => IntRet rv ss
-   | Error e => Error e` by (
-    CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-    simp[get_instruction_def, Abbr `inst`, Abbr `idx`]) >>
-  pop_assum (fn th => FULL_SIMP_TAC std_ss [th]) >>
-  Cases_on `step_inst fuel' run_ctx' inst s'` >> fs[]
-  >- (
-    rename1 `OK s''` >>
-    Cases_on `idx = i`
-    >- (
-      (* At the terminator index: idx = i *)
-      `is_terminator inst.inst_opcode` by fs[Abbr `inst`] >>
-      Cases_on `s''.vs_halted` >- fs[] >>
-      fs[] >>
-      (* Goal: sound (transfer ctx inst (df_at lbl i)) v, where s'' = v *)
-      `inst.inst_opcode <> INVOKE` by
-        (strip_tac >> fs[is_terminator_def]) >>
-      `step_inst_base inst s' = OK v` by
-        metis_tac[step_inst_non_invoke] >>
-      `step_inst_base inst (s' with vs_inst_idx := 0) = OK v` by
-        metis_tac[term_step_base_idx_0] >>
-      `step_inst fuel' run_ctx' inst (s' with vs_inst_idx := 0) = OK v` by
-        metis_tac[step_inst_non_invoke] >>
-      `SUC idx <= LENGTH bb.bb_instructions` by decide_tac >>
-      qpat_x_assum `transfer_sound_block_inv _ _ _ _ _`
-        (mp_tac o REWRITE_RULE [transfer_sound_block_inv_def]) >>
-      disch_then (qspecl_then
-        [`fuel'`, `run_ctx'`,
-         `df_at bottom result bb.bb_label idx`,
-         `inst`, `s' with vs_inst_idx := 0`, `v`, `bb`] mp_tac) >>
-      simp[Abbr `inst`])
-    >- (
-      (* Before the terminator: advance idx *)
-      `idx < i` by decide_tac >>
-      `~is_terminator inst.inst_opcode` by
-        (qpat_x_assum `!j. j < i ==> _` (qspec_then `idx` mp_tac) >>
-         simp[Abbr `inst`]) >>
-      fs[] >>
-      (* Normalize step_inst to idx=0 *)
-      `step_inst fuel' run_ctx' inst (s' with vs_inst_idx := 0) =
-       OK (s'' with vs_inst_idx := 0)` by (
-        Cases_on `inst.inst_opcode = INVOKE`
-        >- (mp_tac (Q.SPECL [`fuel'`, `run_ctx'`, `inst`, `s'`, `0`]
-              analysisSimProofsBaseTheory.invoke_step_inst_idx_OK_only) >>
-            simp[])
-        >- (mp_tac (Q.SPECL [`fuel'`, `run_ctx'`, `inst`, `s'`, `0`]
-              analysisSimProofsBaseTheory.step_inst_idx_indep) >>
-            simp[instIdxIndepTheory.exec_result_map_def])) >>
-      (* Derive soundness at SUC idx *)
-      `SUC idx <= LENGTH bb.bb_instructions` by decide_tac >>
-      `sound (df_at bottom result bb.bb_label (SUC idx))
-             (s'' with vs_inst_idx := 0)` by (
-        qpat_x_assum `transfer_sound_block_inv _ _ _ _ _`
-          (mp_tac o REWRITE_RULE [transfer_sound_block_inv_def]) >>
-        disch_then (qspecl_then
-          [`fuel'`, `run_ctx'`,
-           `df_at bottom result bb.bb_label idx`,
-           `inst`, `s' with vs_inst_idx := 0`,
-           `s'' with vs_inst_idx := 0`, `bb`] mp_tac) >>
-        simp[Abbr `inst`]) >>
-      (* state_inv preserved + apply IH *)
-      suspend "state_inv_ih"))
-QED
-
-Resume transfer_sound_exit_block_inv[state_inv_ih]:
-  (* Derive state_inv (s'' with vs_inst_idx := 0) *)
-  `state_inv (s'' with vs_inst_idx := 0)` by (
-    qpat_assum `!fuel run_ctx inst s s'. _ ==> state_inv _`
-      (qspecl_then [`fuel'`, `run_ctx'`, `inst`,
-                    `s' with vs_inst_idx := 0`,
-                    `s'' with vs_inst_idx := 0`] mp_tac) >>
-    simp[]) >>
-  (* Apply IH: s'' at SUC idx has sound/state_inv, exec_block = OK v *)
-  first_x_assum (qspec_then `i + 1 - SUC idx` mp_tac) >>
-  (impl_tac >- decide_tac) >>
-  disch_then (qspecl_then [`fuel'`, `run_ctx'`,
-    `s'' with vs_inst_idx := SUC idx`] mp_tac) >>
-  simp[] >> (impl_tac >- gvs[]) >> strip_tac
-QED
-
-Finalise transfer_sound_exit_block_inv[local]
+   See transfer_sound_exit_block_inv_from_idx below. *)
 
 Triviality transfer_sound_exit_block_inv_from_idx[local]:
   !sound state_inv transfer ctx fn bb bottom result.
@@ -457,22 +277,6 @@ Proof
   simp[copy_fact_join_def, copy_fact_join_raw_def, DRESTRICT_FEMPTY]
 QED
 
-Triviality cf_agree_fempty_r[local]:
-  !dfg f k. ~cf_agree dfg f FEMPTY k
-Proof
-  simp[cf_agree_def, FLOOKUP_DEF, FDOM_FEMPTY] >>
-  rpt gen_tac >> CASE_TAC >> simp[]
-QED
-
-Triviality copy_fact_join_fempty_r[local]:
-  !dfg x. copy_fact_join dfg x (SOME FEMPTY) = SOME FEMPTY
-Proof
-  rpt gen_tac >> Cases_on `x` >>
-  simp[copy_fact_join_def, copy_fact_join_raw_def,
-       DRESTRICT_EQ_FEMPTY, cf_agree_fempty_r,
-       DRESTRICT_FEMPTY, DRESTRICT_IS_FEMPTY]
-QED
-
 Triviality cf_sound_opt_fempty_all[local]:
   !bp dfg s.
     cf_sound_opt bp dfg (SOME FEMPTY) s /\
@@ -637,13 +441,6 @@ QED
 
 (* ===== Block-level state invariant preservation ===== *)
 
-(* bp_ptr_sound depends on bp only through bp_get_ptrs *)
-Triviality bp_ptr_sound_ext[local]:
-  (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) ==>
-  (bp_ptr_sound bp1 s <=> bp_ptr_sound bp2 s)
-Proof rw[bp_ptr_sound_def]
-QED
-
 (* When bp_handle_inst returns changed=F, all ptrs are unchanged *)
 Triviality bp_handle_inst_no_change_ptrs[local]:
   !bp inst bp'.
@@ -674,51 +471,13 @@ Proof
   strip_tac >> gvs[inst_output_def]
 QED
 
-(* When bp_process_block returns changed=F, all ptrs are unchanged *)
-Triviality bp_process_block_no_change_ptrs[local]:
-  !bp insts bp'.
-    bp_process_block bp insts = (F, bp') ==>
-    !v. bp_get_ptrs bp' v = bp_get_ptrs bp v
-Proof
-  Induct_on `insts`
-  >- simp[bp_process_block_def] >>
-  rpt strip_tac >>
-  fs[bp_process_block_def, LET_THM] >>
-  pairarg_tac >> gvs[] >>
-  pairarg_tac >> gvs[] >>
-  imp_res_tac bp_handle_inst_no_change_ptrs >>
-  metis_tac[]
-QED
-
 (* ===== bp_ptr_sound helpers ===== *)
-
-Triviality bp_leq_fempty[local]:
-  !f. (!v. set (bp_get_ptrs (FEMPTY : bp_result) v) SUBSET
-           set (bp_get_ptrs (f : bp_result) v))
-Proof
-  simp[bp_get_ptrs_def, FLOOKUP_DEF]
-QED
 
 (* bp_get_ptrs for vars not in FDOM is [] *)
 Triviality bp_get_ptrs_not_in_fdom[local]:
   !bp v. v NOTIN FDOM bp ==> bp_get_ptrs bp v = []
 Proof
   simp[bp_get_ptrs_def, FLOOKUP_DEF]
-QED
-
-(* DRESTRICT for output var: bp_get_ptrs gives [] *)
-Triviality bp_get_ptrs_drestrict_out[local]:
-  !bp out. bp_get_ptrs (DRESTRICT bp (COMPL {out})) out = []
-Proof
-  simp[bp_get_ptrs_def, FLOOKUP_DRESTRICT]
-QED
-
-(* DRESTRICT doesn't change ptrs for other vars *)
-Triviality bp_get_ptrs_drestrict_neq[local]:
-  !bp out v. v <> out ==>
-    bp_get_ptrs (DRESTRICT bp (COMPL {out})) v = bp_get_ptrs bp v
-Proof
-  simp[bp_get_ptrs_def, FLOOKUP_DRESTRICT]
 QED
 
 (* === bp_analyze FDOM invariant ===
@@ -1166,32 +925,6 @@ Proof
   imp_res_tac mem_block_outputs_mem_fn_insts >> metis_tac[]
 QED
 
-(* At fixpoint of bp_one_pass_aux, each instruction has FST=F *)
-(* SSA: inst_output overlap across blocks is impossible *)
-Triviality ssa_inst_output_disjoint[local]:
-  !fn bb1 bb2 inst1 inst2 v.
-    ssa_form fn /\ ALL_DISTINCT (fn_labels fn) /\
-    MEM bb1 fn.fn_blocks /\ MEM bb2 fn.fn_blocks /\
-    bb1.bb_label <> bb2.bb_label /\
-    MEM inst1 bb1.bb_instructions /\ inst_output inst1 = SOME v /\
-    MEM inst2 bb2.bb_instructions /\ inst_output inst2 = SOME v ==> F
-Proof
-  rpt strip_tac >>
-  `MEM v (FLAT (MAP (\i. i.inst_outputs) bb1.bb_instructions))` by
-    (simp[MEM_FLAT, MEM_MAP] >> qexists `[v]` >> simp[] >>
-     qexists `inst1` >> gvs[inst_output_def] >>
-     Cases_on `inst1.inst_outputs` >> gvs[] >>
-     Cases_on `t` >> gvs[]) >>
-  `MEM v (FLAT (MAP (\i. i.inst_outputs) bb2.bb_instructions))` by
-    (simp[MEM_FLAT, MEM_MAP] >> qexists `[v]` >> simp[] >>
-     qexists `inst2` >> gvs[inst_output_def] >>
-     Cases_on `inst2.inst_outputs` >> gvs[] >>
-     Cases_on `t` >> gvs[]) >>
-  mp_tac (Q.SPECL [`fn.fn_blocks`, `bb1`, `bb2`, `v`]
-    ssa_disjoint_block_outputs) >>
-  simp[GSYM fn_labels_def] >> gvs[ssa_form_def, fn_insts_def]
-QED
-
 Triviality inst_output_some_mem_outputs[local]:
   !inst v. inst_output inst = SOME v ==> MEM v inst.inst_outputs
 Proof
@@ -1598,54 +1331,6 @@ val foldl_invariant = Q.prove(
   `!f l acc P. P acc /\ (!a b. P a ==> P (f a b)) ==> P (FOLDL f acc l)`,
   Induct_on `l` >> simp[]);
 
-(* Entries in option-level FOLDL are subset of accumulator *)
-Triviality foldl_join_opt_sub[local]:
-  !xs dfg acc cfl ml cf.
-    FOLDL (copy_fact_join dfg) (SOME acc) xs = SOME cfl /\
-    FLOOKUP cfl ml = SOME cf ==>
-    FLOOKUP acc ml = SOME cf
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  Cases_on `h`
-  >- (gvs[copy_fact_join_def] >> metis_tac[])
-  >> gvs[copy_fact_join_def] >>
-     first_x_assum drule_all >> strip_tac >>
-     gvs[copy_fact_join_raw_def, finite_mapTheory.FLOOKUP_DRESTRICT]
-QED
-
-(* If key k survives option-level FOLDL of copy_fact_join and
-   MEM (SOME y_raw) xs, then y_raw has key k with an agreeing entry. *)
-Triviality copy_fact_foldl_opt_mem_agree[local]:
-  !xs dfg acc ml cfl cf y_raw.
-    FOLDL (copy_fact_join dfg) acc xs = SOME cfl /\
-    FLOOKUP cfl ml = SOME cf /\
-    MEM (SOME y_raw) xs ==>
-    ?cf_y. FLOOKUP y_raw ml = SOME cf_y /\
-           cf.cf_opcode = cf_y.cf_opcode /\
-           operand_equiv dfg cf.cf_source cf_y.cf_source /\
-           operand_equiv dfg cf.cf_size cf_y.cf_size
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >> gvs[]
-  >- (* y_raw = THE h *)
-     (Cases_on `acc`
-      >- (* acc = NONE: foldl starts at SOME y_raw *)
-         (gvs[copy_fact_join_def] >>
-          drule_all foldl_join_opt_sub >> strip_tac >>
-          qexists `cf` >> simp[operand_equiv_def])
-      >- (* acc = SOME a: join gives DRESTRICT, cf_agree gives agreement *)
-         (gvs[copy_fact_join_def] >>
-          `FLOOKUP (copy_fact_join_raw dfg x y_raw) ml = SOME cf` by
-            (drule_all foldl_join_opt_sub >> simp[]) >>
-          gvs[copy_fact_join_raw_def, finite_mapTheory.FLOOKUP_DRESTRICT,
-              cf_agree_def] >>
-          BasicProvers.every_case_tac >> gvs[] >>
-          metis_tac[operand_equiv_def]))
-  >> (* y_raw in tail: IH *)
-     Cases_on `h`
-     >- (gvs[copy_fact_join_def] >> metis_tac[])
-     >> gvs[copy_fact_join_def] >> metis_tac[]
-QED
-
 (* ce_memloc_from_ops is invariant under operand_equiv + bp_assigns_stable *)
 (* cf_keys_ok_opt preserved by copy_fact_join (both args) *)
 Triviality cf_keys_ok_opt_join[local]:
@@ -1749,33 +1434,6 @@ Proof
   metis_tac[]
 QED
 
-(* Reverse direction of memloc_within_alloca_normalize:
-   if the normalized operand's memloc is within alloca,
-   so is the original's. Uses bp_ptr_from_op_normalize. *)
-Triviality memloc_within_alloca_normalize_rev[local]:
-  !bp dfg op sz s.
-    bp_assigns_stable bp dfg /\
-    memloc_within_alloca
-      (ce_memloc_from_ops bp (normalize_operand dfg [] op) sz) s ==>
-    memloc_within_alloca (ce_memloc_from_ops bp op sz) s
-Proof
-  rpt strip_tac >>
-  `bp_ptr_from_op bp (normalize_operand dfg [] op) =
-   bp_ptr_from_op bp op` by (irule bp_ptr_from_op_normalize >> simp[]) >>
-  Cases_on `op`
-  >- (simp[ce_memloc_from_ops_def, bp_segment_from_ops_def,
-           memloc_within_alloca_def] >>
-      BasicProvers.every_case_tac >> simp[])
-  >- (Cases_on `normalize_operand dfg [] (Var s')` >>
-      gvs[ce_memloc_from_ops_def, bp_segment_from_ops_def,
-          memloc_within_alloca_def, LET_THM] >>
-      BasicProvers.every_case_tac >> gvs[bp_ptr_from_op_def])
-  >> (Cases_on `normalize_operand dfg [] (Label s')` >>
-      gvs[ce_memloc_from_ops_def, bp_segment_from_ops_def,
-          memloc_within_alloca_def, ml_undefined_def, LET_THM] >>
-      BasicProvers.every_case_tac >> gvs[bp_ptr_from_op_def])
-QED
-
 Triviality mce_run_block_successor_in_cfg_dfs_pre[local]:
   !fn bb fuel ctx s v.
     fn_inst_wf fn /\ ALL_DISTINCT (fn_labels fn) /\
@@ -1825,21 +1483,6 @@ Proof
       (fs[bb_well_formed_def] >> first_x_assum irule >> simp[]) >>
     gvs[]) >>
   simp[]
-QED
-
-Triviality bp_ptr_sound_update_untracked[local]:
-  !bp s out val.
-    bp_ptr_sound bp s /\ bp_get_ptrs bp out = [] ==>
-    bp_ptr_sound bp (update_var out val s)
-Proof
-  rw[bp_ptr_sound_def] >>
-  Cases_on `v = out` >>
-  gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-  first_x_assum drule >> simp[] >> strip_tac >>
-  qexists_tac `p` >> simp[] >>
-  Cases_on `p` >> Cases_on `a` >> Cases_on `o'` >>
-  gvs[ptr_matches_var_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-  qexists_tac `delta` >> REFL_TAC
 QED
 
 Triviality stage1_state_inv_drop_inst_idx[local]:
@@ -2172,31 +1815,6 @@ Proof
   metis_tac[copy_fact_join_not_none]
 QED
 
-(* MEM bb.bb_label (cfg_preds_of cfg v.vs_current_bb) from exec_block *)
-Triviality exec_block_mem_preds[local]:
-  !fuel run_ctx bb s'' v fn i.
-    exec_block fuel run_ctx bb s'' = OK v /\
-    wf_function fn /\ MEM bb fn.fn_blocks /\
-    bb.bb_instructions <> [] /\
-    EVERY inst_wf bb.bb_instructions /\
-    s''.vs_inst_idx = 0 /\
-    SUC i = LENGTH bb.bb_instructions /\
-    is_terminator (EL i bb.bb_instructions).inst_opcode /\
-    (!j. j < i ==> ~is_terminator (EL j bb.bb_instructions).inst_opcode)
-    ==>
-    MEM bb.bb_label (cfg_preds_of (cfg_analyze fn) v.vs_current_bb)
-Proof
-  rpt strip_tac >>
-  irule (iffLR cfgAnalysisPropsTheory.cfg_edge_symmetry_uncond) >>
-  irule cfgHelpersTheory.bb_succs_in_cfg_succs >>
-  simp[] >> fs[wf_function_def] >>
-  qspecl_then [`fuel`, `run_ctx`, `bb`, `s''`, `v`] mp_tac
-    venomExecProofsTheory.exec_block_current_bb_in_succs >>
-  simp[] >> (impl_tac >- (
-    rpt strip_tac >> `j < i` by decide_tac >> metis_tac[])) >>
-  simp[]
-QED
-
 (* cf_sound_opt of joined value — uses fwd_joined_sound_from_pred *)
 Resume stage1_correct[cf_sound_joined]:
   pop_assum (fn ab => rewrite_tac [REWRITE_RULE [markerTheory.Abbrev_def] ab]) >>
@@ -2216,141 +1834,6 @@ Resume stage1_correct[cf_sound_joined]:
   >> qexists `bb.bb_label` >>
   simp[copy_fact_edge_transfer_def] >>
   suspend "boundary"
-QED
-
-(* cf_sound_opt at boundary: transfer soundness through block → join mono at fixpoint.
-   Chain: entry sound → exit sound (transfer_sound_exit_block_inv)
-        → exit ≠ NONE → boundary = join(boundary, exit) → join_mono_b *)
-Triviality cf_sound_opt_boundary[local]:
-  !bp dfg ce_ctx entry_lbl fn bb result fuel run_ctx s'' v i.
-    wf_function fn /\ fn_inst_wf fn /\
-    MEM bb fn.fn_blocks /\
-    lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
-    bb.bb_instructions <> [] /\
-    EVERY inst_wf bb.bb_instructions /\
-    MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-    ce_ctx.ce_bp = bp /\ ce_ctx.ce_dfg = dfg /\
-    wf_alias_sets ce_ctx.ce_aliases /\
-    bp_assigns_stable bp dfg /\
-    (!fuel' run_ctx bb0 inst0 s0 s1.
-       MEM bb0 fn.fn_blocks /\ MEM inst0 bb0.bb_instructions /\
-       inst_wf inst0 /\
-       dfg_assigns_sound dfg (s0 with vs_inst_idx := 0) /\
-       bp_ptr_sound bp (s0 with vs_inst_idx := 0) /\
-       allocas_non_overlapping (s0 with vs_inst_idx := 0) /\
-       allocas_in_word (s0 with vs_inst_idx := 0) /\
-       bp_ptrs_bounded bp fn (s0 with vs_inst_idx := 0) /\
-       step_inst fuel' run_ctx inst0 s0 = OK s1 ==>
-       dfg_assigns_sound dfg (s1 with vs_inst_idx := 0) /\
-       bp_ptr_sound bp (s1 with vs_inst_idx := 0) /\
-       allocas_non_overlapping (s1 with vs_inst_idx := 0) /\
-       allocas_in_word (s1 with vs_inst_idx := 0) /\
-       bp_ptrs_bounded bp fn (s1 with vs_inst_idx := 0)) /\
-    fn_entry_label fn = SOME entry_lbl /\
-    result = df_analyze Forward NONE (copy_fact_join dfg) copy_fact_transfer
-               copy_fact_edge_transfer ce_ctx
-               (SOME (entry_lbl, SOME FEMPTY)) fn /\
-    is_fixpoint
-      (df_process_block Forward NONE (copy_fact_join dfg) copy_fact_transfer
-         copy_fact_edge_transfer ce_ctx (SOME (entry_lbl, SOME FEMPTY))
-         (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre result /\
-    cf_sound_opt bp dfg (df_at NONE result bb.bb_label 0) s'' /\
-    cf_keys_ok_opt bp (df_at NONE result bb.bb_label 0) /\
-    cf_alloca_ok_opt bp (df_at NONE result bb.bb_label 0) s'' /\
-    s''.vs_inst_idx = 0 /\
-    dfg_assigns_sound dfg s'' /\ bp_ptr_sound bp s'' /\
-    alloca_inv s'' /\ allocas_in_word s'' /\ bp_ptrs_bounded bp fn s'' /\
-    exec_block fuel run_ctx bb s'' = OK v /\
-    SUC i = LENGTH bb.bb_instructions /\
-    i < LENGTH bb.bb_instructions /\
-    is_terminator (EL i bb.bb_instructions).inst_opcode /\
-    (!j. j < i ==> ~is_terminator (EL j bb.bb_instructions).inst_opcode)
-    ==>
-    cf_sound_opt bp dfg (df_boundary NONE result bb.bb_label) v
-Proof
-  rpt strip_tac >> gvs[] >>
-  (* Abbreviate for readability *)
-  qabbrev_tac `result = df_analyze Forward NONE (copy_fact_join ce_ctx.ce_dfg)
-    copy_fact_transfer copy_fact_edge_transfer ce_ctx
-    (SOME (entry_lbl, SOME FEMPTY)) fn` >>
-  (* Step A: intra-transfer equalities *)
-  `!idx. SUC idx <= LENGTH bb.bb_instructions ==>
-    df_at NONE result bb.bb_label (SUC idx) =
-    copy_fact_transfer ce_ctx (EL idx bb.bb_instructions)
-      (df_at NONE result bb.bb_label idx)` by (
-    rpt strip_tac >>
-    qspecl_then [`Forward`, `NONE`, `copy_fact_join ce_ctx.ce_dfg`,
-      `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
-      `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`, `bb`, `idx`]
-      mp_tac (SIMP_RULE std_ss [LET_THM]
-                dfAnalyzeProofsTheory.df_at_intra_transfer_proof) >>
-    simp[Abbr `result`]) >>
-  (* Step B: sound_pred at exit via transfer_sound_exit_block_inv *)
-  qspecl_then [
-    `\v s. cf_sound_opt ce_ctx.ce_bp ce_ctx.ce_dfg v s /\
-           cf_keys_ok_opt ce_ctx.ce_bp v /\
-           cf_alloca_ok_opt ce_ctx.ce_bp v s`,
-    `\s. dfg_assigns_sound ce_ctx.ce_dfg s /\
-         bp_ptr_sound ce_ctx.ce_bp s /\
-         allocas_non_overlapping s /\ allocas_in_word s /\
-         bp_ptrs_bounded ce_ctx.ce_bp fn s`,
-    `copy_fact_transfer`, `ce_ctx`, `fn`, `bb`, `NONE`, `result`]
-    mp_tac transfer_sound_exit_block_inv >>
-  (impl_tac >- (
-    simp[] >> rpt conj_tac
-    >- (irule copy_fact_transfer_sound_thm >> simp[])
-    >- (rpt strip_tac >>
-        rename1 `step_inst fuel0 run_ctx0 inst0 s0 = OK s1` >>
-        qpat_x_assum `!fuel' run_ctx bb0 inst s_pre s_post.
-          MEM bb0 fn.fn_blocks /\ MEM inst bb0.bb_instructions /\
-          inst_wf inst /\ dfg_assigns_sound ce_ctx.ce_dfg s_pre /\
-          bp_ptr_sound ce_ctx.ce_bp s_pre /\ allocas_non_overlapping s_pre /\
-          allocas_in_word s_pre /\ bp_ptrs_bounded ce_ctx.ce_bp fn s_pre /\
-          step_inst fuel' run_ctx inst s_pre = OK s_post ==>
-          dfg_assigns_sound ce_ctx.ce_dfg s_post /\
-          bp_ptr_sound ce_ctx.ce_bp s_post /\
-          allocas_non_overlapping s_post /\
-          allocas_in_word s_post /\ bp_ptrs_bounded ce_ctx.ce_bp fn s_post`
-          (qspecl_then [`fuel0`, `run_ctx0`, `bb`, `inst0`, `s0`, `s1`] mp_tac) >>
-        simp[])
-    >> simp[])) >>
-  disch_then (qspecl_then [`fuel`, `run_ctx`, `s''`, `v`, `i`] mp_tac) >>
-  simp[] >> (impl_tac >- fs[alloca_inv_def]) >> strip_tac >>
-  (* Step C: entry not NONE *)
-  `df_at NONE result bb.bb_label 0 <> NONE` by (
-    qspecl_then [`NONE`, `copy_fact_join ce_ctx.ce_dfg`,
-      `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
-      `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`]
-      mp_tac (SIMP_RULE std_ss [LET_THM]
-                analysisSimPropsTheory.fwd_df_at_entry_not_none) >>
-    simp[Abbr `result`, copy_fact_transfer_not_none,
-         copy_fact_edge_transfer_def] >>
-    (impl_tac >- (
-      rpt conj_tac
-      >- metis_tac[copy_fact_join_not_none]
-      >> (qexistsl [`entry_lbl`, `SOME FEMPTY`] >> simp[]))) >>
-    simp[]) >>
-  (* Step D: exit not NONE *)
-  `df_at NONE result bb.bb_label (LENGTH bb.bb_instructions) <> NONE` by (
-    qspecl_then [`NONE`, `copy_fact_join ce_ctx.ce_dfg`,
-      `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
-      `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`, `bb`]
-      mp_tac (SIMP_RULE std_ss [LET_THM]
-                analysisSimPropsTheory.fwd_df_at_exit_not_none) >>
-    simp[Abbr `result`, copy_fact_transfer_not_none]) >>
-  (* Step E: boundary = join(boundary, df_at(LENGTH)) *)
-  qspecl_then [`Forward`, `NONE`, `copy_fact_join ce_ctx.ce_dfg`,
-    `copy_fact_transfer`, `copy_fact_edge_transfer`, `ce_ctx`,
-    `SOME (entry_lbl, SOME FEMPTY)`, `fn`, `bb.bb_label`, `bb`]
-    mp_tac (SIMP_RULE std_ss [LET_THM]
-              dfAnalyzeProofsTheory.df_boundary_fixpoint_proof) >>
-  simp[Abbr `result`] >> strip_tac >>
-  (* Step F: rewrite boundary, apply join_mono_b *)
-  qpat_x_assum `df_boundary _ _ _ = _` (fn eq => once_rewrite_tac [eq]) >>
-  irule cf_sound_opt_join_mono_b >>
-  (* Rewrite LENGTH → SUC i so transfer equality fires *)
-  qpat_assum `SUC i = LENGTH _` (fn eq => rewrite_tac [GSYM eq]) >>
-  fs[copy_fact_transfer_not_none]
 QED
 
 Triviality cf_sound_opt_boundary_from_idx[local]:
@@ -2797,69 +2280,7 @@ QED
 
 (* --- SSA structural helpers --- *)
 
-(* inst output not in own uses: from def_dominates_uses + ssa_form.
-   The definer of v must be strictly before inst in the block, but by SSA
-   uniqueness, the definer IS inst — contradiction with "strictly before". *)
-Triviality ssa_no_self_use[local]:
-  !fn bb inst out.
-    ssa_form fn /\ def_dominates_uses fn /\ wf_function fn /\
-    MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-    inst.inst_opcode <> PHI /\ inst_output inst = SOME out ==>
-    ~MEM out (inst_uses inst)
-Proof
-  rpt strip_tac >>
-  fs[inst_uses_def] >>
-  drule (iffLR MEM_operand_vars_eq_Var) >> strip_tac >>
-  `MEM out inst.inst_outputs` by (
-    fs[inst_output_def] >>
-    Cases_on `inst.inst_outputs` >> gvs[] >>
-    Cases_on `t` >> gvs[]) >>
-  qpat_x_assum `def_dominates_uses _`
-    (fn th => assume_tac (REWRITE_RULE[def_dominates_uses_def] th)) >>
-  `def_available_at fn bb (SOME inst) out` by (
-    first_x_assum (qspecl_then [`bb`, `inst`] mp_tac) >>
-    simp[] >> disch_then (qspec_then `out` mp_tac) >> simp[]) >>
-  qpat_x_assum `def_available_at fn bb _ out`
-    (strip_assume_tac o REWRITE_RULE[def_available_at_def]) >>
-  `MEM def_inst (fn_insts fn)` by
-    (simp[fn_insts_def] >> metis_tac[mem_fn_insts_blocks]) >>
-  `MEM inst (fn_insts fn)` by
-    (simp[fn_insts_def] >> metis_tac[mem_fn_insts_blocks]) >>
-  `def_inst = inst` by metis_tac[ssa_unique_output] >>
-  gvs[] >>
-  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
-  `def_bb = bb` by metis_tac[inst_in_unique_block] >>
-  gvs[] >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
-    metis_tac[fn_inst_ids_block_distinct] >>
-  `i < LENGTH bb.bb_instructions` by simp[] >>
-  qspecl_then [`MAP (\i. i.inst_id) bb.bb_instructions`, `i`, `j`]
-    mp_tac ALL_DISTINCT_EL_IMP >>
-  simp[EL_MAP]
-QED
-
 (* --- eval_phis entry-sound helpers for stage1_correct --- *)
-
-Triviality mce_phi_prefix_length_no_phi_after[local]:
-  !insts i.
-    (!i j. i < j /\ j < LENGTH insts /\
-           (EL j insts).inst_opcode = PHI ==>
-           (EL i insts).inst_opcode = PHI) /\
-    phi_prefix_length insts <= i /\ i < LENGTH insts ==>
-    (EL i insts).inst_opcode <> PHI
-Proof
-  Induct >> simp[phi_prefix_length_def] >> rpt strip_tac >>
-  Cases_on `h.inst_opcode = PHI` >> gvs[phi_prefix_length_def] >>
-  Cases_on `i` >> gvs[]
-  >- (qpat_x_assum `!k. _ ==> (EL k insts).inst_opcode <> PHI`
-        (qspec_then `n` mp_tac) >>
-      impl_tac >- (
-        simp[] >> rpt strip_tac >>
-        first_x_assum (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
-      simp[]) >>
-  CCONTR_TAC >> gvs[] >>
-  first_x_assum (qspecl_then [`0`, `SUC n`] mp_tac) >> simp[]
-QED
 
 Triviality mce_eval_operand_eval_phis_idx[local]:
   !s insts s_phi op.
@@ -4012,27 +3433,6 @@ Proof
   BasicProvers.every_case_tac >> gvs[]
 QED
 
-Triviality resolve_memloc_offset_bp_segment_lt_dimword[local]:
-  !bp ops s addr_res.
-    resolve_memloc_offset (bp_segment_from_ops bp ops) s = SOME addr_res /\
-    allocas_in_word s /\
-    ml_is_fixed (bp_segment_from_ops bp ops) /\
-    memloc_within_alloca (bp_segment_from_ops bp ops) s ==>
-    addr_res < dimword (:256)
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `ops.iao_ofst` >- gvs[resolve_memloc_offset_def, bp_segment_from_ops_def, LET_THM, w2n_lt] >>
-  all_tac >>> LASTGOAL (gvs[bp_segment_from_ops_def, LET_THM, ml_undefined_def, ml_is_fixed_def]) >>
-  gvs[bp_segment_from_ops_def, LET_THM] >> Cases_on `bp_ptr_from_op bp (Var s')` >> gvs[ml_is_fixed_def] >>
-  Cases_on `x` >> gvs[] >>
-  Cases_on `o'` >> gvs[] >>
-  Cases_on `a` >> gvs[resolve_memloc_offset_def] >>
-  BasicProvers.every_case_tac >> gvs[] >>
-  gvs[memloc_within_alloca_def, allocas_in_word_def] >>
-  BasicProvers.every_case_tac >> gvs[] >>
-  first_x_assum (qspecl_then [`n`, `FST x'`, `SND x'`] mp_tac) >>
-  Cases_on `x'` >> gvs[]
-QED
-
 (* Determine the unique compatible load opcode for each store opcode *)
 Triviality load_store_compatible_elim[local]:
   (load_store_compatible x MSTORE ==> x = MLOAD) /\
@@ -4129,20 +3529,6 @@ Proof
   gvs[eval_operand_def, sstore_sload_id, tstore_tload_id]
 QED
 
-(* read_at_offset depends only on vs_memory, vs_accounts, vs_call_ctx,
-   vs_transient. If all four are equal, read_at_offset is preserved. *)
-Triviality read_at_offset_state_eq[local]:
-  !op off s s'.
-    s'.vs_memory = s.vs_memory /\
-    s'.vs_accounts = s.vs_accounts /\
-    s'.vs_call_ctx = s.vs_call_ctx /\
-    s'.vs_transient = s.vs_transient ==>
-    read_at_offset op off s' = read_at_offset op off s
-Proof
-  Cases >> simp[read_at_offset_def, sload_def, tload_def, mload_def,
-    contract_storage_def, contract_transient_def]
-QED
-
 (* State preservation for Branch 4 opcodes: non-INVOKE, non-ext_call opcodes
    with Eff_MEMORY ∈ write_effects that aren't load/store/copy.
    These are exactly EXTCODECOPY (is_mem_write_op) and ISTORE.
@@ -4217,17 +3603,6 @@ Proof
   first_x_assum drule >> strip_tac >>
   first_x_assum drule >> strip_tac >>
   qexists `addr` >> simp[]
-QED
-
-(* resolve_memloc_offset is preserved when vs_allocas entries are unchanged.
-   For ml_alloca = NONE, result is independent of state.
-   For ml_alloca = SOME (Allocation aid), needs same FLOOKUP. *)
-Triviality resolve_memloc_offset_allocas_eq[local]:
-  !ml s s'.
-    (!aid. FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ==>
-    resolve_memloc_offset ml s' = resolve_memloc_offset ml s
-Proof
-  rw[resolve_memloc_offset_def]
 QED
 
 (* lf_sound preserved when all relevant state components are equal.
@@ -5046,32 +4421,6 @@ Proof
        empty_effects_def]
 QED
 
-Triviality eval_phis_preserves_vs_memory[local]:
-  !s insts s'. eval_phis s insts = OK s' ==> s'.vs_memory = s.vs_memory
-Proof
-  gen_tac >> Induct_on `insts` >> simp[eval_phis_def] >> rpt strip_tac >>
-  BasicProvers.every_case_tac >> gvs[update_var_def]
-QED
-
-Triviality eval_phis_preserves_allocas_in_word[local]:
-  !s insts s'. eval_phis s insts = OK s' ==>
-    (allocas_in_word s' <=> allocas_in_word s)
-Proof
-  rpt strip_tac >>
-  drule venomExecProofsTheory.eval_phis_preserves_alloca_fields >>
-  rw[allocas_in_word_def]
-QED
-
-Triviality eval_phis_preserves_bp_ptrs_bounded[local]:
-  !bp fn s insts s'. eval_phis s insts = OK s' ==>
-    (bp_ptrs_bounded bp fn s' <=> bp_ptrs_bounded bp fn s)
-Proof
-  rpt strip_tac >>
-  drule venomExecProofsTheory.eval_phis_preserves_alloca_fields >>
-  rw[bp_ptrs_bounded_def, memloc_within_alloca_def] >>
-  BasicProvers.every_case_tac >> gvs[]
-QED
-
 (* Pointwise hypotheses for exec_block_pointwise_inv. Only lf_sound is
    dynamic; absolute tracked locations and SSA non-clobber are static. *)
 Triviality lse_pointwise_hyps[local]:
@@ -5194,20 +4543,6 @@ Proof
          metis_tac[])) >>
       simp[])
   >> gvs[]
-QED
-
-Triviality lse_inv_inst_idx[local]:
-  !aliases bp uc insts i s.
-    lf_sound (lf_at aliases bp uc insts i) s /\
-    bp_ptr_sound bp s /\ alloca_inv s ==>
-    lf_sound (lf_at aliases bp uc insts i) (s with vs_inst_idx := i) /\
-    bp_ptr_sound bp (s with vs_inst_idx := i) /\
-    alloca_inv (s with vs_inst_idx := i)
-Proof
-  rpt strip_tac >> rpt conj_tac
-  >- (irule lf_sound_state_eq >> qexists_tac `s` >> simp[lookup_var_def])
-  >- simp[bp_ptr_sound_inst_idx]
-  >> simp[alloca_inv_inst_idx]
 QED
 
 Resume stage2_correct[s2_block_sim]:

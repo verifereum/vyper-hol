@@ -50,133 +50,6 @@ Definition cx_func_def:
             inst_operands := []; inst_outputs := [] |>] |>]
 End
 
-(* The counterexample function is well-formed *)
-Theorem cx_wf_function[local]:
-  wf_function cx_func
-Proof
-  simp[wf_function_def, cx_func_def, mk_raw_function_def] >>
-  conj_tac >- EVAL_TAC >>
-  conj_tac >- EVAL_TAC >>
-  conj_tac >- (
-    rpt strip_tac >> gvs[] >>
-    rw[bb_well_formed_def, is_terminator_def, listTheory.LAST_DEF] >>
-    TRY (Cases_on `i` >> gvs[is_terminator_def] >>
-         TRY (Cases_on `n` >> gvs[is_terminator_def]) >> NO_TAC) >>
-    TRY (Cases_on `j` >> gvs[is_terminator_def] >>
-         TRY (Cases_on `n` >> gvs[is_terminator_def]) >> NO_TAC)
-  ) >>
-  conj_tac >- (
-    rw[fn_succs_closed_def, fn_labels_def, cx_func_def] >>
-    gvs[bb_succs_def, get_successors_def, is_terminator_def,
-        get_label_def, listTheory.nub_def, listTheory.REV_DEF,
-        listTheory.NULL_DEF, listTheory.LAST_DEF, listTheory.MEM,
-        listTheory.FILTER, listTheory.MAP,
-        optionTheory.IS_SOME_DEF, optionTheory.THE_DEF] >> gvs[]
-  ) >>
-  EVAL_TAC
-QED
-
-(* The freshness condition is satisfied *)
-Theorem cx_freshness[local]:
-  !pred_lbl tgt_lbl var.
-    MEM (STRCAT (STRCAT (split_block_name pred_lbl tgt_lbl) "_fwd_") var)
-        (fn_all_vars cx_func) ==> F
-Proof
-  rw[Once (EVAL ``fn_all_vars cx_func``), listTheory.MEM, split_block_name_def] >>
-  spose_not_then strip_assume_tac >>
-  qpat_x_assum `_ = "c"` (mp_tac o AP_TERM ``STRLEN``) >>
-  simp[stringTheory.STRLEN_CAT]
-QED
-
-(* cfg_norm_fn produces a function with duplicate "A_split_B" labels *)
-Theorem cx_cfg_norm_fn[local]:
-  cfg_norm_fn cx_func = mk_raw_function ""
-    [<| bb_label := "A"; bb_instructions :=
-        [<| inst_id := 0; inst_opcode := JNZ;
-            inst_operands := [Var "c"; Label "A_split_B"; Label "C"];
-            inst_outputs := [] |>] |>;
-     <| bb_label := "B"; bb_instructions :=
-        [<| inst_id := 1; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>;
-     <| bb_label := "C"; bb_instructions :=
-        [<| inst_id := 2; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
-     <| bb_label := "A_split_B"; bb_instructions :=
-        [<| inst_id := 4; inst_opcode := INVALID;
-            inst_operands := []; inst_outputs := [] |>] |>;
-     <| bb_label := "A_split_B"; bb_instructions :=
-        [<| inst_id := 0; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>]
-Proof
-  EVAL_TAC
-QED
-
-(* In the transformed function, lookup_block "A_split_B" finds the OLD
-   block (INVALID), not the new split block (JMP "B"). *)
-Theorem cx_lookup_collision[local]:
-  lookup_block "A_split_B" (cfg_norm_fn cx_func).fn_blocks =
-  SOME <| bb_label := "A_split_B"; bb_instructions :=
-          [<| inst_id := 4; inst_opcode := INVALID;
-              inst_operands := []; inst_outputs := [] |>] |>
-Proof
-  EVAL_TAC
-QED
-
-(* Original execution: A's JNZ with condition 1w jumps to "B" *)
-Theorem cx_orig_jnz[local]:
-  !s. FLOOKUP s.vs_vars "c" = SOME 1w ==>
-    step_inst_base
-      <| inst_id := 0; inst_opcode := JNZ;
-         inst_operands := [Var "c"; Label "B"; Label "C"];
-         inst_outputs := [] |> s =
-    OK (jump_to "B" s)
-Proof
-  rw[] >> PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
-  simp[eval_operand_def, lookup_var_def, jump_to_def]
-QED
-
-(* Transformed execution: A's JNZ with condition 1w jumps to "A_split_B" *)
-Theorem cx_trans_jnz[local]:
-  !s. FLOOKUP s.vs_vars "c" = SOME 1w ==>
-    step_inst_base
-      <| inst_id := 0; inst_opcode := JNZ;
-         inst_operands := [Var "c"; Label "A_split_B"; Label "C"];
-         inst_outputs := [] |> s =
-    OK (jump_to "A_split_B" s)
-Proof
-  rw[] >> PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
-  simp[eval_operand_def, lookup_var_def, jump_to_def]
-QED
-
-(* Original: "B" block is STOP → Halt *)
-Theorem cx_orig_stop[local]:
-  !s. step_inst_base
-      <| inst_id := 1; inst_opcode := STOP;
-         inst_operands := []; inst_outputs := [] |> s =
-    Halt (halt_state (s with vs_returndata := []))
-Proof
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> rw[]
-QED
-
-(* Transformed: old "A_split_B" block is INVALID → Abort *)
-Theorem cx_trans_invalid[local]:
-  !s. step_inst_base
-      <| inst_id := 4; inst_opcode := INVALID;
-         inst_operands := []; inst_outputs := [] |> s =
-    Abort ExHalt_abort (halt_state (set_returndata [] s))
-Proof
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> rw[]
-QED
-
-(* Key divergence: original reaches Halt, transformed reaches Abort.
-   result_equiv of any fresh set maps Halt to Abort = F. *)
-Theorem cx_result_divergence[local]:
-  !fresh s1 a s2.
-    ~result_equiv fresh (Halt s1) (Abort a s2)
-Proof
-  rw[result_equiv_def]
-QED
-
 (* ================================================================
    Section 2: Counterexample -- PHI predecessor label mismatch
    
@@ -205,113 +78,6 @@ Definition cx2_func_def:
          <| inst_id := 2; inst_opcode := STOP;
             inst_operands := []; inst_outputs := [] |>] |>]
 End
-
-Theorem cx2_wf[local]:
-  wf_function cx2_func
-Proof
-  simp[wf_function_def, cx2_func_def, mk_raw_function_def] >>
-  conj_tac >- EVAL_TAC >>
-  conj_tac >- EVAL_TAC >>
-  conj_tac >- (
-    rpt strip_tac >> gvs[] >>
-    rw[bb_well_formed_def, is_terminator_def, listTheory.LAST_DEF] >>
-    TRY (Cases_on `i` >> gvs[is_terminator_def] >>
-         TRY (Cases_on `n` >> gvs[is_terminator_def]) >> NO_TAC) >>
-    TRY (Cases_on `j` >> gvs[is_terminator_def] >>
-         TRY (Cases_on `n` >> gvs[is_terminator_def]) >> NO_TAC)
-  ) >>
-  conj_tac >- (
-    rw[fn_succs_closed_def, fn_labels_def, cx2_func_def] >>
-    gvs[bb_succs_def, get_successors_def, is_terminator_def,
-        get_label_def, listTheory.nub_def, listTheory.REV_DEF,
-        listTheory.NULL_DEF, listTheory.LAST_DEF, listTheory.MEM,
-        listTheory.FILTER, listTheory.MAP,
-        optionTheory.IS_SOME_DEF, optionTheory.THE_DEF] >> gvs[]
-  ) >>
-  EVAL_TAC
-QED
-
-Theorem cx2_freshness[local]:
-  !pred_lbl tgt_lbl var.
-    MEM (STRCAT (STRCAT (split_block_name pred_lbl tgt_lbl) "_fwd_") var)
-        (fn_all_vars cx2_func) ==> F
-Proof
-  rw[Once (EVAL ``fn_all_vars cx2_func``), listTheory.MEM,
-     split_block_name_def] >>
-  spose_not_then strip_assume_tac >>
-  qpat_x_assum `_ = _` (mp_tac o AP_TERM ``STRLEN``) >>
-  simp[stringTheory.STRLEN_CAT]
-QED
-
-Theorem cx2_labels_fresh[local]:
-  split_labels_fresh split_block_name cx2_func
-Proof
-  rw[split_labels_fresh_def, fn_labels_def, cx2_func_def,
-     mk_raw_function_def, split_block_name_def, listTheory.MEM, listTheory.MAP] >>
-  spose_not_then strip_assume_tac >>
-  qpat_x_assum `_ = _` (mp_tac o AP_TERM ``STRLEN``) >>
-  simp[stringTheory.STRLEN_CAT]
-QED
-
-(* cfg_norm_fn splits the P→B edge *)
-Theorem cx2_cfg_norm[local]:
-  cfg_norm_fn cx2_func = mk_raw_function ""
-    [<| bb_label := "P"; bb_instructions :=
-        [<| inst_id := 0; inst_opcode := JNZ;
-            inst_operands := [Var "c"; Label "P_split_B"; Label "C"];
-            inst_outputs := [] |>] |>;
-     <| bb_label := "C"; bb_instructions :=
-        [<| inst_id := 3; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>;
-     <| bb_label := "B"; bb_instructions :=
-        [<| inst_id := 1; inst_opcode := PHI;
-            inst_operands := [Label "P_split_B"; Var "P_split_B_fwd_x";
-                              Label "C"; Var "z"];
-            inst_outputs := ["y"] |>;
-         <| inst_id := 2; inst_opcode := STOP;
-            inst_operands := []; inst_outputs := [] |>] |>;
-     <| bb_label := "P_split_B"; bb_instructions :=
-        [<| inst_id := 0; inst_opcode := ASSIGN;
-            inst_operands := [Var "x"];
-            inst_outputs := ["P_split_B_fwd_x"] |>;
-         <| inst_id := 1; inst_opcode := JMP;
-            inst_operands := [Label "B"]; inst_outputs := [] |>] |>]
-Proof
-  EVAL_TAC
-QED
-
-(* Original: start at B with prev_bb=P, has x=42w -> PHI resolves -> STOP -> Halt *)
-Theorem cx2_orig_halt[local]:
-  !s ctx. s.vs_current_bb = "B" /\ s.vs_prev_bb = SOME "P" /\
-          s.vs_inst_idx = 0 /\ FLOOKUP s.vs_vars "x" = SOME 42w ==>
-    run_blocks (SUC 0) ctx cx2_func s =
-    Halt (halt_state
-      ((update_var "y" 42w (s with vs_inst_idx := 1)) with vs_returndata := []))
-Proof
-  rpt strip_tac >>
-  ONCE_REWRITE_TAC[run_blocks_def] >>
-  gvs[cx2_func_def, mk_raw_function_def, lookup_block_def, listTheory.FIND_thm] >>
-  simp[eval_phis_def, eval_one_phi_def, resolve_phi_def, eval_operand_def,
-       lookup_var_def, update_var_def, phi_prefix_length_def] >>
-  ONCE_REWRITE_TAC[exec_block_def] >>
-  rw[get_instruction_def, listTheory.oEL_def] >>
-  PURE_ONCE_REWRITE_TAC[step_inst_def] >> rw[is_terminator_def] >>
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> rw[]
-QED
-
-(* Transformed: start at B with prev_bb=P → PHI fails (no "P" entry) *)
-Theorem cx2_trans_error[local]:
-  !s ctx fuel. s.vs_current_bb = "B" /\ s.vs_prev_bb = SOME "P" /\
-               s.vs_inst_idx = 0 /\ fuel > 0 ==>
-    run_blocks fuel ctx (cfg_norm_fn cx2_func) s =
-    Error "phi evaluation failed"
-Proof
-  rpt strip_tac >> Cases_on `fuel` >> gvs[] >>
-  ONCE_REWRITE_TAC[run_blocks_def] >>
-  gvs[cx2_cfg_norm, mk_raw_function_def, cfg_norm_fn_def, insert_split_def,
-      lookup_block_def, listTheory.FIND_thm] >>
-  simp[eval_phis_def, eval_one_phi_def, resolve_phi_def]
-QED
 
 (* ================================================================
    Section 3: Helpers for correctness proof
@@ -397,15 +163,6 @@ Definition fn_phi_labels_distinct_def:
       ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))
 End
 
-(* If a label does not appear in PHI operands, resolve_phi returns NONE *)
-Theorem resolve_phi_NONE_fresh[local]:
-  !prev_bb ops.
-    EVERY (\op. !l. op = Label l ==> l <> prev_bb) ops ==>
-    resolve_phi prev_bb ops = NONE
-Proof
-  recInduct resolve_phi_ind >> rw[resolve_phi_def]
-QED
-
 (* Useful corollary: fresh label + phi_preds_closed => resolve_phi NONE *)
 Theorem resolve_phi_fresh_label:
   !func bb inst split_lbl.
@@ -423,13 +180,10 @@ Proof
 QED
 
 (* ================================================================
-   Section 3b: Frame lemma -- unused variables don't affect execution
+   Section 3b: the variables a block or function uses
 
-   run_function_frame: If two states agree on all variables used by
-   a function (fn_all_vars) and on all environment fields, running the
-   function produces result_equiv UNIV results. This handles INVOKE
-   correctly: callee starts from FEMPTY vars, so caller var differences
-   are irrelevant.
+   block_vars_in and fn_vars_in say every variable a block (function)
+   uses lies in V; fn_all_vars collects exactly these.
    ================================================================ *)
 
 (* Condition: all var operands and outputs of bb are in V *)
@@ -481,244 +235,11 @@ Proof
   ]
 QED
 
-(* setup_callee produces equal states from execution_equiv states *)
-Theorem setup_callee_equiv[local]:
-  !fn args s1 s2.
-    execution_equiv UNIV s1 s2 ==>
-    setup_callee fn args s1 = setup_callee fn args s2
-Proof
-  rpt strip_tac >>
-  irule stateFrameTheory.execution_frame_projection >>
-  conj_tac
-  >- simp[setup_callee_def, stateFrameTheory.execution_frame_def] >>
-  fs[Excl "core_complete_mask_equality", execution_equiv_def]
-QED
-
-(* bind_outputs preserves state_equiv when writing same vals *)
-Theorem bind_outputs_equiv[local]:
-  !outs vals vars s1 s2.
-    state_equiv vars s1 s2 ==>
-    case (bind_outputs outs vals s1, bind_outputs outs vals s2) of
-      (SOME s1', SOME s2') => state_equiv vars s1' s2'
-    | (NONE, NONE) => T
-    | _ => F
-Proof
-  simp[bind_outputs_def] >> rpt strip_tac >>
-  Cases_on `LENGTH outs = LENGTH vals` >> simp[] >>
-  irule foldl_update_var_state_equiv >> simp[]
-QED
-
-(* INVOKE case of frame lemma, standalone. Since setup_callee creates
-   identical callee states, run_blocks gets identical inputs and
-   produces identical results. Only merge+bind_outputs needs state_equiv. *)
-Theorem step_inst_invoke_frame[local]:
-  !fuel ctx inst s1 s2 vars.
-    inst.inst_opcode = INVOKE /\
-    state_equiv vars s1 s2 /\
-    (!x. MEM (Var x) inst.inst_operands ==> x NOTIN vars) /\
-    (!x. MEM x inst.inst_outputs ==> x NOTIN vars) ==>
-    result_equiv vars (step_inst fuel ctx inst s1)
-                      (step_inst fuel ctx inst s2)
-Proof
-  rpt strip_tac >>
-  (* Establish intermediate equalities *)
-  `!ops. (!v. MEM (Var v) ops ==> MEM (Var v) inst.inst_operands) ==>
-         eval_operands ops s1 = eval_operands ops s2` by
-    (rpt strip_tac >> irule eval_operands_state_equiv >>
-     simp[] >> metis_tac[]) >>
-  `!fn args. setup_callee fn args s1 = setup_callee fn args s2` by
-    (rpt gen_tac >> irule setup_callee_equiv >>
-     gvs[state_equiv_def, execution_equiv_def] >>
-     simp[pred_setTheory.IN_UNIV]) >>
-  (* Unfold step_inst, reduce if-then-else and pair case *)
-  simp[Once step_inst_def] >>
-  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
-  simp[] >>
-  (* arg_ops operands are in inst.inst_operands *)
-  Cases_on `decode_invoke inst` >> simp[result_equiv_def] >>
-  PairCases_on `x` >> simp[] >>
-  rename1 `decode_invoke inst = SOME (callee_name, arg_ops)` >>
-  `eval_operands arg_ops s1 = eval_operands arg_ops s2` by
-    (first_x_assum irule >> rpt strip_tac >>
-     gvs[decode_invoke_def] >>
-     BasicProvers.every_case_tac >> gvs[listTheory.MEM]) >>
-  Cases_on `lookup_function callee_name ctx.ctx_functions` >>
-  simp[result_equiv_def] >>
-  Cases_on `eval_operands arg_ops s2` >> simp[result_equiv_def] >>
-  gvs[] >>
-  Cases_on `setup_callee x x' s2` >> simp[result_equiv_def] >>
-  (* Both sides call run_blocks on identical arguments *)
-  Cases_on `run_blocks fuel ctx x x''` >>
-  simp[result_equiv_def] >>
-  TRY (simp[execution_equiv_refl] >> NO_TAC) >>
-  (* IntRet case: merge the callee, adopt the same returned FMP, then bind. *)
-  `state_equiv vars (merge_callee_state s1 v)
-                    (merge_callee_state s2 v)` by
-    (irule merge_callee_state_equiv >> simp[]) >>
-  simp[bind_outputs_def] >>
-  IF_CASES_TAC >> gvs[result_equiv_def]
-  >- (`state_equiv vars
-        (adopt_return_fmp i (merge_callee_state s1 v))
-        (adopt_return_fmp i (merge_callee_state s2 v))` by
-        (irule adopt_return_fmp_state_equiv >> gvs[]) >>
-      irule foldl_update_var_state_equiv >> gvs[])
-  >> irule adopt_return_fmp_state_equiv >> gvs[]
-QED
-
-(* Frame lemma Step 1: step_inst (combines INVOKE + non-INVOKE) *)
-Theorem step_inst_frame[local]:
-  !fuel ctx inst s1 s2 vars.
-    state_equiv vars s1 s2 /\
-    (!x. MEM (Var x) inst.inst_operands ==> x NOTIN vars) /\
-    (!x. MEM x inst.inst_outputs ==> x NOTIN vars) ==>
-    result_equiv vars (step_inst fuel ctx inst s1)
-                      (step_inst fuel ctx inst s2)
-Proof
-  rpt strip_tac >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (irule step_inst_invoke_frame >> simp[])
-  >- (simp[step_inst_non_invoke] >>
-      irule step_inst_result_equiv >> simp[])
-QED
-
-(* Frame lemma Step 2: exec_block (standalone induction) *)
-Theorem run_block_frame[local]:
-  !fuel ctx bb s1 s2 vars.
-    state_equiv vars s1 s2 /\ block_vars_in (COMPL vars) bb ==>
-    result_equiv vars (exec_block fuel ctx bb s1)
-                      (exec_block fuel ctx bb s2)
-Proof
-  rpt gen_tac >> strip_tac >>
-  pop_assum mp_tac >> pop_assum mp_tac >>
-  MAP_EVERY qid_spec_tac [`s2`, `s1`, `bb`, `ctx`, `fuel`] >>
-  ho_match_mp_tac (cj 2 run_defs_ind) >>
-  qexists_tac `\fuel ctx inst s. T` >>
-  qexists_tac `\fuel ctx fn s. T` >> rw[] >>
-  simp[Once exec_block_def] >>
-  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-  `s1.vs_inst_idx = s2.vs_inst_idx` by fs[state_equiv_def] >>
-  Cases_on `get_instruction bb s1.vs_inst_idx` >>
-  gvs[result_equiv_def] >>
-  rename1 `get_instruction bb _ = SOME inst` >>
-  `MEM inst bb.bb_instructions` by
-    (gvs[get_instruction_def] >>
-     irule listTheory.EL_MEM >> simp[]) >>
-  `(!x. MEM (Var x) inst.inst_operands ==> x NOTIN vars) /\
-   (!x. MEM x inst.inst_outputs ==> x NOTIN vars)` by
-    (fs[block_vars_in_def, pred_setTheory.IN_COMPL] >>
-     metis_tac[]) >>
-  `result_equiv vars (step_inst fuel ctx inst s1)
-                     (step_inst fuel ctx inst s2)` by
-    (irule step_inst_frame >> simp[]) >>
-  Cases_on `step_inst fuel ctx inst s1` >>
-  Cases_on `step_inst fuel ctx inst s2` >>
-  gvs[result_equiv_def] >>
-  Cases_on `is_terminator inst.inst_opcode` >> gvs[]
-  >- ((* Terminator + OK: check halted *)
-      `v.vs_halted <=> v'.vs_halted` by
-        fs[state_equiv_def, execution_equiv_def] >>
-      Cases_on `v.vs_halted` >> gvs[result_equiv_def] >>
-      fs[state_equiv_def]) >>
-  (* Non-terminator: use exec_block IH *)
-  `step_inst fuel ctx inst s1 = OK v` by
-    ASM_REWRITE_TAC[] >>
-  first_x_assum irule >>
-  fs[state_equiv_def, execution_equiv_def, lookup_var_def]
-QED
-
-(* PHI operands outside vars when block vars are in COMPL vars *)
-Theorem block_vars_phi_ops_outside[local]:
-  !vars bb. block_vars_in (COMPL vars) bb ==>
-    EVERY (\inst. inst.inst_opcode = PHI ==>
-              !x. MEM (Var x) inst.inst_operands ==> x NOTIN vars)
-         bb.bb_instructions
-Proof
-  rw[block_vars_in_def, listTheory.EVERY_MEM] >> metis_tac[]
-QED
-
-(* Frame lemma Step 2b: run_block (eval_phis + exec_block) *)
-Theorem run_block_entry_frame[local]:
-  !fuel ctx bb s1 s2 vars.
-    state_equiv vars s1 s2 /\ block_vars_in (COMPL vars) bb ==>
-    result_equiv vars (run_block fuel ctx bb s1)
-                      (run_block fuel ctx bb s2)
-Proof
-  ONCE_REWRITE_TAC[run_block_def] >> rpt strip_tac >>
-  imp_res_tac block_vars_phi_ops_outside >>
-  mp_tac (Q.SPECL [`s1`,`bb.bb_instructions`] eval_phis_ok_or_error_defs) >>
-  Cases_on `eval_phis s1 bb.bb_instructions` >> gvs[exec_result_distinct] >>
-  mp_tac (Q.SPECL [`s2`,`bb.bb_instructions`] eval_phis_ok_or_error_defs) >>
-  Cases_on `eval_phis s2 bb.bb_instructions` >> gvs[exec_result_distinct]
-  >- (
-    irule run_block_frame >> simp[] >>
-    irule state_equiv_inst_idx >>
-    qspecl_then [`s1`,`s2`,`vars`,`bb.bb_instructions`,`v`] mp_tac
-      eval_phis_state_equiv >> simp[] >> strip_tac >>
-    fs[] >> metis_tac[state_equiv_sym]
-  )
-  >- (
-    qspecl_then [`s1`,`s2`,`vars`,`bb.bb_instructions`,`v`] mp_tac
-      eval_phis_state_equiv >> simp[] >> strip_tac >> gvs[]
-  )
-  >- (
-    qspecl_then [`s2`,`s1`,`vars`,`bb.bb_instructions`,`v`] mp_tac
-      eval_phis_state_equiv >> simp[state_equiv_sym] >> strip_tac >> gvs[]
-  )
-  >- simp[result_equiv_def]
-QED
-(* Frame lemma Step 3: run_blocks (standalone induction) *)
-Theorem run_function_frame[local]:
-  !fuel ctx func s1 s2 vars.
-    state_equiv vars s1 s2 /\ fn_vars_in (COMPL vars) func ==>
-    result_equiv vars (run_blocks fuel ctx func s1)
-                      (run_blocks fuel ctx func s2)
-Proof
-  Induct_on `fuel`
-  >- simp[venomExecSemanticsTheory.run_blocks_def, result_equiv_def] >>
-  rpt strip_tac >>
-  `s1.vs_current_bb = s2.vs_current_bb` by fs[state_equiv_def] >>
-  ONCE_REWRITE_TAC[run_blocks_unfold] >>
-  Cases_on `lookup_block s2.vs_current_bb func.fn_blocks`
-  >- simp[result_equiv_def] >>
-  rename1 `lookup_block _ _ = SOME bb` >>
-  `block_vars_in (COMPL vars) bb` by (
-    fs[fn_vars_in_def] >> first_assum irule >> metis_tac[lookup_block_MEM]) >>
-  `result_equiv vars (run_block fuel ctx bb s1) (run_block fuel ctx bb s2)` by
-    metis_tac[run_block_entry_frame] >>
-  Cases_on `run_block fuel ctx bb s1` >>
-  Cases_on `run_block fuel ctx bb s2` >>
-  gvs[result_equiv_def] >>
-  `v.vs_halted <=> v'.vs_halted` by fs[state_equiv_def, execution_equiv_def] >>
-  Cases_on `v.vs_halted` >> gvs[result_equiv_def]
-  >- fs[state_equiv_def, execution_equiv_def] >>
-  first_x_assum irule >> simp[] >>
-  fs[fn_vars_in_def] >> metis_tac[lookup_block_MEM]
-QED
-
-(* Specialized: run_blocks on same func with split_rel states *)
-Theorem run_function_split_rel[local]:
-  !fuel ctx func s1 s2.
-    state_equiv (COMPL (set (fn_all_vars func))) s1 s2 ==>
-    result_equiv UNIV
-      (run_blocks fuel ctx func s1)
-      (run_blocks fuel ctx func s2)
-Proof
-  rpt strip_tac >>
-  irule result_equiv_subset >>
-  qexists_tac `COMPL (set (fn_all_vars func))` >>
-  conj_tac >- simp[pred_setTheory.SUBSET_UNIV] >>
-  mp_tac (Q.SPECL [`fuel`, `ctx`, `func`, `s1`, `s2`,
-    `COMPL (set (fn_all_vars func))`] run_function_frame) >>
-  simp[pred_setTheory.COMPL_COMPL, fn_vars_in_fn_all_vars]
-QED
-
 (* ================================================================
    Section 4: insert_split correctness -- one split preserves semantics
 
    Key idea: fuel induction. For the pred_bb case, states diverge
-   after the split block. run_function_split_rel bridges the gap:
-   it shows the ORIGINAL function gives UNIV-equivalent results from
-   states that differ only in unused vars.
+   after the split block.
    ================================================================ *)
 
 (* Helper: lookup_block_insert_split_other without LET *)
@@ -833,23 +354,6 @@ Proof
     rpt conj_tac >> simp[phi_prefix_length_le]) >>
   strip_tac >>
   fs[wf_function_no_ids_def, fn_succs_closed_def] >> metis_tac[]
-QED
-
-(* After exec_block OK non-halted, vs_prev_bb = SOME (initial vs_current_bb). *)
-Theorem run_block_ok_prev_bb_fn[local]:
-  !fuel ctx bb s s' func.
-    wf_function_no_ids func /\ fn_inst_wf func /\
-    MEM bb func.fn_blocks /\
-    s.vs_inst_idx = 0 /\
-    run_block_entry fuel ctx bb s = OK s' /\ ~s'.vs_halted ==>
-    s'.vs_prev_bb = SOME s.vs_current_bb
-Proof
-  rpt strip_tac >>
-  imp_res_tac wf_function_no_ids_imp_inst_wf >>
-  imp_res_tac wf_function_no_ids_imp_bb_wf >>
-  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
-  imp_res_tac bb_well_formed_no_early_terminator >>
-  imp_res_tac run_block_ok_prev_bb_exact >> fs[Excl "run_block_def", Excl "run_block_entry_def", Excl "run_blocks_def"]
 QED
 
 (* After exec_block OK non-halted on any block in func, the IH conditions
@@ -1059,16 +563,6 @@ Proof
   Cases_on `eval_phis s rest` >> gvs[]
 QED
 
-(* Disjunction helper: vs_prev_bb = NONE gives the left disjunct *)
-Theorem prev_bb_NONE_implies_other[local]:
-  !s pred_lbl split_lbl.
-    s.vs_prev_bb = NONE ==>
-    s.vs_prev_bb = NONE \/
-    ?prev. s.vs_prev_bb = SOME prev /\ prev <> pred_lbl /\ prev <> split_lbl
-Proof
-  simp[]
-QED
-
 (* If eval_one_phi returns SOME, the instruction must have exactly one output *)
 Theorem eval_one_phi_imp_outputs[local]:
   !s inst out val.
@@ -1083,49 +577,7 @@ QED
    gives same value because of execution_equiv + forwarding condition.
    General form: works for any instruction, with direct ∀orig conditions. *)
 
-Theorem eval_one_phi_forwarded_resolve[local]:
-  !s1 s2 pred_lbl split_lbl var_repls inst out val.
-    execution_equiv vars s1 s2 /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    inst.inst_outputs = [out] /\
-    inst.inst_opcode = PHI /\
-    resolve_phi split_lbl inst.inst_operands = NONE /\
-    eval_one_phi s1 inst = SOME (out,val) /\
-    (!orig. resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) ==>
-       !new_v. ALOOKUP var_repls orig = SOME new_v ==>
-         FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig /\
-         new_v NOTIN vars) /\
-    (!orig. resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) /\
-       ALOOKUP var_repls orig = NONE ==> orig NOTIN vars)
-    ==> eval_one_phi s2
-        (inst with inst_operands :=
-          update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands) =
-       SOME (out,val)
-Proof
-  rpt strip_tac >>
-  `(inst with inst_operands :=
-    update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands).inst_outputs =
-    inst.inst_outputs` by simp[] >>
-  `(inst with inst_operands :=
-    update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands).inst_operands =
-    update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands` by simp[] >>
-  `?val_op. resolve_phi pred_lbl inst.inst_operands = SOME val_op /\
-    eval_operand val_op s1 = SOME val` by (
-    simp[eval_one_phi_def] >>
-    Cases_on `inst.inst_outputs` >> gvs[eval_one_phi_def] >>
-    Cases_on `s1.vs_prev_bb` >> gvs[eval_one_phi_def] >>
-    Cases_on `resolve_phi pred_lbl inst.inst_operands` >> gvs[] >>
-    Cases_on `eval_operand x s1` >> gvs[]) >>
-  mp_tac (Q.SPECL [`pred_lbl`, `split_lbl`, `var_repls`,
-    `inst.inst_operands`, `val_op`] resolve_phi_update_phi_ops_match) >>
-  impl_tac >- simp[] >> strip_tac >>
-  Cases_on `val_op` >> gvs[eval_one_phi_def, eval_operand_def, lookup_var_def, AllCaseEqs()] >>
-  TRY (Cases_on `ALOOKUP var_repls s` >> gvs[eval_operand_def, lookup_var_def, AllCaseEqs()]) >>
-  rfs[execution_equiv_def, lookup_var_def]
-QED
-
-(* v2: Same as eval_one_phi_forwarded_resolve but WITHOUT new_v NOTIN vars.
+(* v2: the forwarding case of eval_one_phi, without new_v NOTIN vars.
    The condition is unnecessary — the FLOOKUP precondition alone drives the proof.
    new_v NOTIN vars is UNPROVABLE when vars = COMPL(set(fn_all_vars func)) because
    var_repls_new_not_in_fn_all_vars gives new_v NOTIN fn_all_vars, which contradicts
@@ -1175,130 +627,7 @@ QED
    and eval_phis on updated instructions with s2.vs_prev_bb = SOME split_lbl.
    Both succeed with execution_equiv results, provided var_repls forwarding holds. *)
 
-(* Per-PHI forwarding: resolve_phi on original finds Var orig via pred_lbl,
-   updated instruction finds Var new_v via split_lbl, and eval_operand
-   gives same value because of execution_equiv + forwarding condition. *)
-Theorem eval_one_phi_forwarded[local]:
-  !s1 s2 pred_lbl split_lbl var_repls inst orig new_v v out vars.
-    execution_equiv vars s1 s2 /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    inst.inst_outputs = [out] /\
-    resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) /\
-    ALOOKUP var_repls orig = SOME new_v /\
-    FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig /\
-    IS_SOME (FLOOKUP s1.vs_vars orig) /\
-    new_v NOTIN vars /\
-    resolve_phi split_lbl inst.inst_operands = NONE
-    ==> eval_one_phi s2
-        (inst with inst_operands :=
-          update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands) =
-       SOME (out, THE (FLOOKUP s1.vs_vars orig))
-Proof
-  rpt strip_tac >>
-  `(inst with inst_operands :=
-    update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands).inst_outputs =
-    inst.inst_outputs` by simp[] >>
-  `(inst with inst_operands :=
-    update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands).inst_operands =
-    update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands` by simp[] >>
-  simp[eval_one_phi_def] >>
-  Cases_on `inst.inst_outputs` >> gvs[eval_one_phi_def] >>
-  mp_tac (Q.SPECL [`pred_lbl`, `split_lbl`, `var_repls`,
-    `inst.inst_operands`, `Var orig`] resolve_phi_update_phi_ops_match) >>
-  impl_tac >- simp[] >>
-  strip_tac >>
-  gvs[eval_operand_def, lookup_var_def] >>
-  Cases_on `FLOOKUP s1.vs_vars orig` >> gvs[]
-QED
-
-Theorem eval_phis_update_phis_for_split_forwarded[local]:
-  !s1 s2 pred_lbl split_lbl var_repls insts vars func.
-    execution_equiv vars s1 s2 /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    (!inst. MEM inst insts /\ inst.inst_opcode = PHI ==>
-       resolve_phi split_lbl inst.inst_operands = NONE) /\
-    (!inst orig. MEM inst insts /\ inst.inst_opcode = PHI /\
-       resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) ==>
-       !new_v. ALOOKUP var_repls orig = SOME new_v ==>
-         FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig /\
-         new_v NOTIN vars) /\
-    (!inst orig. MEM inst insts /\ inst.inst_opcode = PHI /\
-       resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) /\
-       ALOOKUP var_repls orig = NONE ==>
-       orig NOTIN vars) /\
-    eval_phis s1 insts = OK s1'
-    ==> ?s2'. eval_phis s2
-         (MAP (\inst. if inst.inst_opcode <> PHI then inst
-           else inst with inst_operands :=
-             update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands)
-           insts) = OK s2' /\
-       execution_equiv vars s1' s2' /\
-       s2'.vs_current_bb = s1'.vs_current_bb /\
-       s2'.vs_inst_idx = s1'.vs_inst_idx /\
-       s2'.vs_prev_bb = s2.vs_prev_bb /\
-       s2'.vs_halted = s1'.vs_halted
-Proof
-  qid_spec_tac `s1'` >>
-  Induct_on `insts` >> rpt gen_tac >> strip_tac
-  >- (
-    `s1' = s1` by fs[eval_phis_def] >>
-    qexists_tac `s2` >>
-    qpat_x_assum `s1' = s1` SUBST_ALL_TAC >>
-    simp[eval_phis_def] >>
-    fs[execution_equiv_def])
-  >- (
-    qpat_x_assum `eval_phis s1 (h::insts) = OK s1'` mp_tac >>
-    PURE_ONCE_REWRITE_TAC[eval_phis_def] >>
-    IF_CASES_TAC
-    >- (
-      simp[] >> strip_tac >>
-      qexists_tac `s2` >>
-      simp[Once eval_phis_def] >>
-      fs[execution_equiv_def])
-    >- (
-      simp[] >>
-      Cases_on `eval_one_phi s1 h` >> gvs[exec_result_distinct] >>
-      PairCases_on `x` >> gvs[] >>
-      Cases_on `eval_phis s1 insts` >> gvs[exec_result_distinct] >>
-      strip_tac >>
-      (* Apply IH: specialize all universally quantified variables *)
-      first_x_assum (qspecl_then
-        [`v`,`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,`vars`] mp_tac) >>
-      impl_tac >- (
-        rpt conj_tac >-
-          simp[] >-
-          simp[] >-
-          simp[] >-
-          simp[] >-
-          simp[] >-
-          simp[] >-
-          (rpt strip_tac >> res_tac >> simp[]) >-
-          (rpt strip_tac >> res_tac >> simp[]) >-
-          (rpt strip_tac >> res_tac >> simp[])) >>
-      strip_tac >>
-      qexists_tac `update_var x0 x1 s2''` >>
-      (* First conjunct: eval_phis on updated instructions yields same result *)
-      conj_tac >- (
-        imp_res_tac eval_one_phi_imp_outputs >>
-        mp_tac (Q.SPECL [`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,
-          `h`,`x0`,`x1`] eval_one_phi_forwarded_resolve) >>
-        impl_tac >- metis_tac[] >>
-        strip_tac >>
-        PURE_ONCE_REWRITE_TAC[eval_phis_def] >>
-        simp[]) >>
-      (* Second conjunct: execution_equiv via boundary lemma *)
-      conj_tac >- (
-        mp_tac (Q.SPECL [`vars`,`x0`,`x1`,`v`,`s2''`] update_var_execution_preserves) >>
-        simp[]) >>
-      (* Remaining field preservation conjuncts: update_var only touches vs_vars *)
-      rpt conj_tac >> rw[update_var_def]))
-QED
-
-(* v2: Same as eval_phis_update_phis_for_split_forwarded but WITHOUT new_v NOTIN vars. *)
+(* v2: the forwarding case of eval_phis, without new_v NOTIN vars. *)
 Theorem eval_phis_update_phis_for_split_forwarded_v2[local]:
   !s1 s2 pred_lbl split_lbl var_repls insts vars func.
     execution_equiv vars s1 s2 /\
@@ -1486,27 +815,6 @@ Proof
     (irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >> simp[])
 QED
 
-(* resolve_phi on well-formed PHI operands always returns a Var *)
-Theorem resolve_phi_returns_var[local]:
-  !lbl ops val_op.
-    phi_well_formed ops /\ resolve_phi lbl ops = SOME val_op ==>
-    ?vn. val_op = Var vn
-Proof
-  Induct_on `ops` using phi_well_formed_ind >>
-  simp[phi_well_formed_def, resolve_phi_def] >>
-  rw[] >> metis_tac[]
-QED
-
-(* If old_label has no resolve_phi match, update_phi_ops is identity *)
-Theorem update_phi_ops_no_match[local]:
-  !old_label new_label var_repls ops.
-    resolve_phi old_label ops = NONE ==>
-    update_phi_ops old_label new_label var_repls ops = ops
-Proof
-  ho_match_mp_tac update_phi_ops_ind >>
-  simp[update_phi_ops_def, resolve_phi_def]
-QED
-
 (* PHI step error preservation: if step_inst_base errors on sa,
    step_inst_base on the updated inst also errors on sb *)
 Theorem step_inst_phi_error_preserved:
@@ -1526,37 +834,6 @@ Theorem step_inst_phi_error_preserved:
       Error e'
 Proof
   rpt strip_tac >>
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> simp[]
-QED
-
-(* PHI step: after parallel PHI semantics change, step_inst_base PHI always
-   returns Error. PHI evaluation now happens in eval_phis at block entry.
-   This theorem captures the forwarding property at the eval_one_phi level
-   instead: if the original phi resolves and the forwarded phi doesn't match
-   (because pred_lbl was split), the forwarded state gets an equivalent result
-   via eval_one_phi. *)
-Theorem step_inst_phi_forwarded[local]:
-  !fuel ctx inst s1 s2 pred_lbl split_lbl var_repls out v val.
-    inst.inst_opcode = PHI /\
-    inst_wf inst /\
-    inst.inst_outputs = [out] /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    resolve_phi split_lbl inst.inst_operands = NONE /\
-    resolve_phi pred_lbl inst.inst_operands = SOME (Var v) /\
-    FLOOKUP s1.vs_vars v = SOME val /\
-    (!x. MEM (Var x) inst.inst_operands ==>
-       FLOOKUP s2.vs_vars x = FLOOKUP s1.vs_vars x) /\
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig) ==>
-    step_inst fuel ctx inst s1 = Error "phi outside prefix" /\
-    step_inst fuel ctx
-      (inst with inst_operands :=
-        update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands) s2 =
-      Error "phi outside prefix"
-Proof
-  rpt strip_tac >>
-  simp[step_inst_non_invoke] >>
   PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> simp[]
 QED
 
@@ -1593,23 +870,6 @@ Proof
   rpt strip_tac >>
   mp_tac step_inst_base_PHI_cases >>
   disch_then (qspecl_then [`inst`, `s`, `pred_lbl`] mp_tac) >> simp[]
-QED
-
-(* Corollary: extract raw OK facts (used by forwarding_preserved_by_update_var) *)
-Theorem step_inst_base_PHI_OK[local]:
-  !inst s s'.
-    inst.inst_opcode = PHI /\ inst_wf inst /\
-    step_inst_base inst s = OK s' ==>
-    ?out prev val_op v.
-      inst.inst_outputs = [out] /\
-      s.vs_prev_bb = SOME prev /\
-      resolve_phi prev inst.inst_operands = SOME val_op /\
-      eval_operand val_op s = SOME v /\
-      s' = update_var out v s
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> simp[]
 QED
 
 (* Reusable helper: operand Var name is in fn_all_vars *)
@@ -1681,81 +941,6 @@ Proof
   )
 QED
 
-(* Unified helper: step_inst_base on a non-PHI instruction with
-   execution_equiv states. For non-terminators: preserves execution_equiv +
-   current_bb + inst_idx + ~halted. For terminators (jumps): additionally
-   preserves prev_bb, giving full state_equiv. *)
-Theorem step_non_phi_exec_equiv[local]:
-  !inst s1 s2 func bb r1.
-    fn_inst_wf func /\ MEM bb func.fn_blocks /\
-    MEM inst bb.bb_instructions /\
-    inst.inst_opcode <> PHI /\
-    execution_equiv (COMPL (set (fn_all_vars func))) s1 s2 /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    ~s1.vs_halted /\
-    step_inst_base inst s1 = OK r1 ==>
-    ?r2. step_inst_base inst s2 = OK r2 /\
-         execution_equiv (COMPL (set (fn_all_vars func))) r1 r2 /\
-         r1.vs_current_bb = r2.vs_current_bb /\
-         r1.vs_inst_idx = r2.vs_inst_idx /\
-         (is_terminator inst.inst_opcode ==>
-            state_equiv (COMPL (set (fn_all_vars func))) r1 r2) /\
-         (~is_terminator inst.inst_opcode ==> ~r1.vs_halted)
-Proof
-  rpt strip_tac >>
-  qabbrev_tac `s_mid = s2 with vs_prev_bb := s1.vs_prev_bb` >>
-  `state_equiv (COMPL (set (fn_all_vars func))) s1 s_mid` by
-    (fs[state_equiv_def, markerTheory.Abbrev_def, execution_equiv_def,
-        lookup_var_def]) >>
-  `!x. MEM (Var x) inst.inst_operands ==>
-       x NOTIN COMPL (set (fn_all_vars func))` by
-    (rw[pred_setTheory.IN_COMPL] >>
-     irule inst_operand_var_in_fn_all_vars >>
-     qexistsl_tac [`bb`, `inst`] >> simp[]) >>
-  `result_equiv (COMPL (set (fn_all_vars func)))
-     (step_inst_base inst s1) (step_inst_base inst s_mid)` by
-    (irule step_inst_result_equiv >> simp[]) >>
-  `?r_mid. step_inst_base inst s_mid = OK r_mid /\
-           state_equiv (COMPL (set (fn_all_vars func))) r1 r_mid` by (
-    qpat_x_assum `result_equiv _ _ _` mp_tac >>
-    qpat_x_assum `step_inst_base inst s1 = _` (fn th => REWRITE_TAC[th]) >>
-    Cases_on `step_inst_base inst s_mid` >>
-    simp[result_equiv_def]) >>
-  Cases_on `is_terminator inst.inst_opcode`
-  >- (
-    `inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ \/
-     inst.inst_opcode = DJMP` by
-      metis_tac[step_inst_base_ok_terminator_jump] >>
-    `step_inst_base inst s_mid = step_inst_base inst s2` by (
-      qunabbrev_tac `s_mid` >>
-      simp[GSYM step_inst_base_jump_prev_bb]) >>
-    `?r2. step_inst_base inst s2 = OK r2` by metis_tac[] >>
-    qexists_tac `r2` >> gvs[] >>
-    fs[state_equiv_def])
-  >- (
-    `step_inst_base inst s_mid =
-       exec_result_map_prev_bb (\s'. s' with vs_prev_bb := s1.vs_prev_bb)
-         (step_inst_base inst s2)` by (
-      qunabbrev_tac `s_mid` >>
-      irule step_inst_base_prev_bb_indep >> simp[]) >>
-    `?r2. step_inst_base inst s2 = OK r2 /\
-          r_mid = r2 with vs_prev_bb := s1.vs_prev_bb` by (
-      qpat_x_assum `_ = exec_result_map_prev_bb _ _` mp_tac >>
-      qpat_x_assum `step_inst_base inst s_mid = OK _`
-        (fn th => REWRITE_TAC[th]) >>
-      Cases_on `step_inst_base inst s2` >>
-      simp[exec_result_map_prev_bb_def]) >>
-    qexists_tac `r2` >> rpt conj_tac
-    >- simp[]
-    >- (fs[state_equiv_def, execution_equiv_def, lookup_var_def] >>
-        rw[] >> res_tac >> fs[])
-    >- fs[state_equiv_def]
-    >- fs[state_equiv_def]
-    >- simp[]
-    >- (imp_res_tac step_inst_base_OK_preserves_halted >> fs[]))
-QED
-
 (* FOLDL update_var preserves vs_prev_bb *)
 Theorem foldl_update_var_prev_bb[local]:
   !pairs s p.
@@ -1795,235 +980,6 @@ Proof
   simp[merge_callee_state_def, venom_state_component_equality]
 QED
 
-(* INVOKE OK: changing caller's prev_bb changes only result's prev_bb *)
-Theorem step_inst_invoke_OK_prev_bb[local]:
-  !fuel ctx inst s p r.
-    inst.inst_opcode = INVOKE /\
-    step_inst fuel ctx inst s = OK r ==>
-    step_inst fuel ctx inst (s with vs_prev_bb := p) =
-      OK (r with vs_prev_bb := p)
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `step_inst _ _ _ s = _` mp_tac >>
-  simp[Once step_inst_def] >>
-  simp[Once step_inst_def, eval_ops_prev_bb, setup_callee_prev_bb] >>
-  Cases_on `decode_invoke inst` >> simp[] >>
-  rename1 `SOME decoded` >> PairCases_on `decoded` >> simp[] >>
-  Cases_on `lookup_function decoded0 ctx.ctx_functions` >> simp[] >>
-  rename1 `SOME callee_fn` >>
-  Cases_on `eval_operands decoded1 s` >> simp[] >>
-  rename1 `SOME args` >>
-  Cases_on `setup_callee callee_fn args s` >> simp[] >>
-  rename1 `SOME callee_s` >>
-  Cases_on `run_blocks fuel ctx callee_fn callee_s` >> simp[] >>
-  simp[merge_callee_state_prev_bb, adopt_return_fmp_prev_bb,
-       bind_outputs_def, foldl_update_var_prev_bb] >>
-  rename1 `ret.iret_values` >>
-  Cases_on `LENGTH inst.inst_outputs = LENGTH ret.iret_values` >> simp[] >>
-  strip_tac >> gvs[]
-QED
-
-(* INVOKE case of step_inst execution equivalence, extracted for clean
-   assumption context. Uses intermediate state trick + prev_bb independence. *)
-Theorem step_inst_invoke_exec_equiv[local]:
-  !fuel ctx inst s1 s2 func bb r1.
-    fn_inst_wf func /\ MEM bb func.fn_blocks /\
-    MEM inst bb.bb_instructions /\
-    inst.inst_opcode = INVOKE /\
-    execution_equiv (COMPL (set (fn_all_vars func))) s1 s2 /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    ~s1.vs_halted /\
-    step_inst fuel ctx inst s1 = OK r1 ==>
-    ?r2. step_inst fuel ctx inst s2 = OK r2 /\
-         execution_equiv (COMPL (set (fn_all_vars func))) r1 r2 /\
-         r1.vs_current_bb = r2.vs_current_bb /\
-         r1.vs_inst_idx = r2.vs_inst_idx /\
-         ~r1.vs_halted
-Proof
-  rpt strip_tac >>
-  qabbrev_tac `s_mid = s2 with vs_prev_bb := s1.vs_prev_bb` >>
-  (`state_equiv (COMPL (set (fn_all_vars func))) s1 s_mid` by
-    (fs[state_equiv_def, markerTheory.Abbrev_def, execution_equiv_def,
-        lookup_var_def])) >>
-  (`!x. MEM (Var x) inst.inst_operands ==>
-       x NOTIN COMPL (set (fn_all_vars func))` by
-    (rw[pred_setTheory.IN_COMPL] >>
-     irule inst_operand_var_in_fn_all_vars >>
-     qexistsl_tac [`bb`, `inst`] >> simp[])) >>
-  (`!x. MEM x inst.inst_outputs ==>
-       x NOTIN COMPL (set (fn_all_vars func))` by
-    (rw[pred_setTheory.IN_COMPL] >>
-     irule inst_output_in_fn_all_vars >>
-     qexistsl_tac [`bb`, `inst`] >> simp[])) >>
-  (`result_equiv (COMPL (set (fn_all_vars func)))
-     (step_inst fuel ctx inst s1) (step_inst fuel ctx inst s_mid)` by
-    (irule step_inst_invoke_frame >> simp[])) >>
-  (`?r_mid. step_inst fuel ctx inst s_mid = OK r_mid /\
-           state_equiv (COMPL (set (fn_all_vars func))) r1 r_mid` by (
-    qpat_x_assum `result_equiv _ _ _` mp_tac >>
-    qpat_x_assum `step_inst fuel ctx inst s1 = _` (fn th =>
-      REWRITE_TAC[th]) >>
-    Cases_on `step_inst fuel ctx inst s_mid` >>
-    simp[result_equiv_def])) >>
-  (`step_inst fuel ctx inst
-     (s_mid with vs_prev_bb := s2.vs_prev_bb) =
-     OK (r_mid with vs_prev_bb := s2.vs_prev_bb)` by
-    (irule (REWRITE_RULE [AND_IMP_INTRO] step_inst_invoke_OK_prev_bb) >>
-     simp[])) >>
-  (`s_mid with vs_prev_bb := s2.vs_prev_bb = s2` by
-    (qunabbrev_tac `s_mid` >> simp[venom_state_component_equality])) >>
-  qexists_tac `r_mid with vs_prev_bb := s2.vs_prev_bb` >>
-  gvs[] >>
-  rpt conj_tac
-  >- (fs[execution_equiv_def, state_equiv_def, lookup_var_def])
-  >- (fs[state_equiv_def])
-  >- (fs[state_equiv_def])
-  >- (`~is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
-      imp_res_tac step_preserves_halted >> fs[])
-QED
-
-(* step_inst-level equiv for non-PHI non-terminator instructions.
-   Handles INVOKE via step_inst_invoke_exec_equiv.
-   Non-INVOKE via step_inst_base + step_non_phi_exec_equiv. *)
-Theorem step_inst_non_phi_non_term_exec_equiv[local]:
-  !fuel ctx inst s1 s2 func bb r1.
-    fn_inst_wf func /\ MEM bb func.fn_blocks /\
-    MEM inst bb.bb_instructions /\
-    inst.inst_opcode <> PHI /\ ~is_terminator inst.inst_opcode /\
-    execution_equiv (COMPL (set (fn_all_vars func))) s1 s2 /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    ~s1.vs_halted /\
-    step_inst fuel ctx inst s1 = OK r1 ==>
-    ?r2. step_inst fuel ctx inst s2 = OK r2 /\
-         execution_equiv (COMPL (set (fn_all_vars func))) r1 r2 /\
-         r1.vs_current_bb = r2.vs_current_bb /\
-         r1.vs_inst_idx = r2.vs_inst_idx /\
-         ~r1.vs_halted
-Proof
-  rpt strip_tac >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (drule_all step_inst_invoke_exec_equiv >> strip_tac >>
-      qexists_tac `r2` >> simp[])
-  >- (
-    `step_inst fuel ctx inst s1 = step_inst_base inst s1` by
-      (irule step_inst_non_invoke >> simp[]) >>
-    `step_inst fuel ctx inst s2 = step_inst_base inst s2` by
-      (irule step_inst_non_invoke >> simp[]) >>
-    gvs[] >>
-    drule_all step_non_phi_exec_equiv >> strip_tac >>
-    qexists_tac `r2` >> simp[])
-QED
-
-(* Helper for run_block_non_phi_equiv: terminator case.
-   When the current non-PHI instruction is a terminator, running one step
-   on exec-equiv states gives state-equiv results. *)
-Theorem run_block_non_phi_terminator_case[local]:
-  !fuel ctx bb s1 s2 func inst s1'.
-    fn_inst_wf func /\ MEM bb func.fn_blocks /\
-    MEM inst bb.bb_instructions /\
-    inst_wf inst /\
-    inst.inst_opcode <> PHI /\
-    is_terminator inst.inst_opcode /\
-    execution_equiv (COMPL (set (fn_all_vars func))) s1 s2 /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    ~s1.vs_halted /\
-    get_instruction bb s2.vs_inst_idx = SOME inst /\
-    step_inst fuel ctx inst s1 = OK s1' /\
-    (if s1'.vs_halted then Halt s1' else OK s1') = OK v1 ==>
-    ?v2. exec_block fuel ctx bb s2 = OK v2 /\
-         state_equiv (COMPL (set (fn_all_vars func))) v1 v2
-Proof
-  rpt strip_tac >>
-  `inst.inst_opcode <> INVOKE` by
-    (imp_res_tac is_terminator_not_invoke >> simp[]) >>
-  (`step_inst_base inst s1 = OK s1'` by
-    (mp_tac (Q.SPECL [`fuel`, `ctx`, `inst`, `s1`] step_inst_non_invoke) >>
-     simp[])) >>
-  mp_tac (Q.SPECL [`inst`, `s1`, `s2`, `func`, `bb`, `s1'`]
-    step_non_phi_exec_equiv) >>
-  simp[] >> strip_tac >>
-  (`step_inst fuel ctx inst s2 = step_inst_base inst s2` by
-    (irule step_inst_non_invoke >> simp[])) >>
-  `~s1'.vs_halted` by
-    (qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
-     Cases_on `s1'.vs_halted` >> simp[]) >>
-  fs[] >> rpt BasicProvers.VAR_EQ_TAC >>
-  CONV_TAC (ONCE_REWRITE_CONV [exec_block_def]) >>
-  simp[] >>
-  qexists_tac `r2` >> simp[] >>
-  fs[state_equiv_def, execution_equiv_def]
-QED
-
-(* If all remaining instructions are non-PHI and two states agree on
-   everything except vs_prev_bb (and vars outside fn_all_vars), then
-   exec_block produces state_equiv results. Non-PHI non-terminators are
-   prev_bb-independent; jump terminators overwrite prev_bb to the same
-   value (SOME current_bb which agrees). *)
-(* Inductive step for run_block_non_phi_equiv: handles one instruction.
-   Takes the IH as a hypothesis. *)
-(* Two execution-equiv states running the same non-PHI block produce state_equiv results.
-   Direct induction on instruction count remaining. *)
-Theorem run_block_non_phi_equiv[local]:
-  !fuel ctx bb s1 s2 func v1.
-    fn_inst_wf func /\
-    bb_well_formed bb /\
-    MEM bb func.fn_blocks /\
-    execution_equiv (COMPL (set (fn_all_vars func))) s1 s2 /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    ~s1.vs_halted /\
-    (!k. s1.vs_inst_idx <= k /\ k < LENGTH bb.bb_instructions ==>
-         (EL k bb.bb_instructions).inst_opcode <> PHI) /\
-    exec_block fuel ctx bb s1 = OK v1 ==>
-    ?v2. exec_block fuel ctx bb s2 = OK v2 /\
-         state_equiv (COMPL (set (fn_all_vars func))) v1 v2
-Proof
-  rpt gen_tac >> strip_tac >>
-  (* Put state-dependent hypotheses back as implications for generalization *)
-  qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-  qpat_x_assum `!k. _` mp_tac >>
-  qpat_x_assum `~_.vs_halted` mp_tac >>
-  qpat_x_assum `_.vs_inst_idx = _.vs_inst_idx` mp_tac >>
-  qpat_x_assum `_.vs_current_bb = _.vs_current_bb` mp_tac >>
-  qpat_x_assum `execution_equiv _ _ _` mp_tac >>
-  MAP_EVERY qid_spec_tac [`v1`, `s2`, `s1`] >>
-  completeInduct_on `LENGTH bb.bb_instructions - s1.vs_inst_idx` >>
-  rpt strip_tac >>
-  qpat_x_assum `exec_block _ _ _ s1 = _` mp_tac >>
-  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-  Cases_on `get_instruction bb s1.vs_inst_idx` >> simp[] >>
-  rename1 `SOME inst` >>
-  Cases_on `step_inst fuel ctx inst s1` >> simp[] >>
-  rename1 `OK s1'` >>
-  (* Shared setup: establish facts about inst *)
-  (`s1.vs_inst_idx < LENGTH bb.bb_instructions` by
-    fs[get_instruction_def, AllCaseEqs()]) >>
-  (`inst.inst_opcode <> PHI` by (
-    first_x_assum (qspec_then `s1.vs_inst_idx` mp_tac) >>
-    fs[get_instruction_def])) >>
-  (`MEM inst bb.bb_instructions` by (
-    fs[get_instruction_def, AllCaseEqs(), listTheory.MEM_EL] >>
-    metis_tac[])) >>
-  (`inst_wf inst` by (fs[fn_inst_wf_def] >> metis_tac[])) >>
-  (`get_instruction bb s2.vs_inst_idx = SOME inst` by gvs[]) >>
-  Cases_on `is_terminator inst.inst_opcode`
-  >- (
-    simp[] >> strip_tac >>
-    irule run_block_non_phi_terminator_case >>
-    simp[] >> metis_tac[]) >>
-  simp[] >> strip_tac >>
-  drule_all step_inst_non_phi_non_term_exec_equiv >> strip_tac >>
-  rename1 `step_inst fuel ctx inst s2 = OK r2` >>
-  CONV_TAC (ONCE_REWRITE_CONV [exec_block_def]) >>
-  ASM_REWRITE_TAC[] >> simp[] >>
-  (* Apply IH to get exec_block on r2's continuation *)
-  first_x_assum irule >> simp[] >>
-  qexists_tac `s1' with vs_inst_idx := SUC s2.vs_inst_idx` >>
-  simp[] >> fs[execution_equiv_def, lookup_var_def]
-QED
 (* If a non-PHI instruction is at position i in a well-formed block,
    all instructions from i onward are non-PHI (PHIs form a prefix) *)
 Theorem bb_non_phi_suffix[local]:
@@ -2106,37 +1062,6 @@ Proof
   rpt strip_tac >> gvs[inst_wf_def]
 QED
 
-(* Instructions in a block with distinct inst_ids are distinct at distinct positions *)
-Theorem wf_block_distinct_insts[local]:
-  !bb i j.
-    ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-    i < LENGTH bb.bb_instructions /\ j < LENGTH bb.bb_instructions /\
-    EL i bb.bb_instructions = EL j bb.bb_instructions ==> i = j
-Proof
-  rpt strip_tac >>
-  `(EL i bb.bb_instructions).inst_id =
-   (EL j bb.bb_instructions).inst_id` by simp[] >>
-  CCONTR_TAC >>
-  metis_tac[listTheory.ALL_DISTINCT_EL_IMP, listTheory.LENGTH_MAP,
-            listTheory.EL_MAP]
-QED
-(* Helper: in a well-formed block, if instruction k is PHI and vs_inst_idx <= k,
-   then the instruction at vs_inst_idx is also PHI (PHIs form a prefix). *)
-Theorem inst_at_idx_is_phi[local]:
-  !bb k s.
-    bb_well_formed bb /\
-    s.vs_inst_idx <= k /\
-    k < LENGTH bb.bb_instructions /\
-    (EL k bb.bb_instructions).inst_opcode = PHI ==>
-    (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = PHI
-Proof
-  rpt strip_tac >>
-  CCONTR_TAC >>
-  mp_tac phi_before_non_phi >>
-  disch_then (qspecl_then [`bb`, `k`, `s.vs_inst_idx`] mp_tac) >>
-  simp[] >> fs[arithmeticTheory.NOT_LESS]
-QED
-
 (* If the first instruction of exec_block causes step_inst Error, exec_block returns Error *)
 Theorem exec_block_first_step_error[local]:
   !fuel ctx bb s inst e.
@@ -2146,48 +1071,6 @@ Theorem exec_block_first_step_error[local]:
 Proof
   rpt strip_tac >>
   ONCE_REWRITE_TAC[exec_block_def] >> simp[]
-QED
-
-(* Generalized: if exec_block does NOT return Error, PHI vars are in FDOM.
-   After parallel PHI semantics change, this theorem is vacuously true:
-   step_inst_base PHI = Error, so exec_block from any PHI index returns Error,
-   contradicting the non-Error hypothesis. *)
-Theorem run_block_non_error_phi_var_defined_gen[local]:
-  !n fuel ctx bb s func pred_lbl inst vn k.
-    n = k - s.vs_inst_idx /\
-    (!e. exec_block fuel ctx bb s <> Error e) /\
-    s.vs_inst_idx <= k /\
-    k < LENGTH bb.bb_instructions /\
-    EL k bb.bb_instructions = inst /\
-    s.vs_prev_bb = SOME pred_lbl /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-    fn_inst_wf func /\ fn_phi_labels_distinct func /\
-    fn_phis_non_interfering func /\
-    MEM bb func.fn_blocks /\
-    bb_well_formed bb /\
-    inst.inst_opcode = PHI /\
-    resolve_phi pred_lbl inst.inst_operands = SOME (Var vn) ==>
-    vn IN FDOM s.vs_vars
-Proof
-  rpt strip_tac >>
-  (* The instruction at vs_inst_idx is PHI (PHIs form a prefix) *)
-  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = PHI` by
-    metis_tac[inst_at_idx_is_phi] >>
-  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> INVOKE` by simp[] >>
-  `inst_wf (EL s.vs_inst_idx bb.bb_instructions)` by (
-    fs[fn_inst_wf_def] >>
-    first_x_assum (qspec_then `bb` mp_tac) >> simp[] >>
-    disch_then (qspec_then `EL s.vs_inst_idx bb.bb_instructions` mp_tac) >>
-    simp[listTheory.MEM_EL] >> disch_then match_mp_tac >>
-    qexists_tac `s.vs_inst_idx` >> simp[]) >>
-  `get_instruction bb s.vs_inst_idx =
-   SOME (EL s.vs_inst_idx bb.bb_instructions)` by
-    simp[get_instruction_def] >>
-  (* step_inst on PHI = Error, so exec_block = Error, contradicting hypothesis *)
-  `step_inst fuel ctx (EL s.vs_inst_idx bb.bb_instructions) s =
-   Error "phi outside prefix"` by
-    metis_tac[step_inst_phi_error] >>
-  metis_tac[exec_block_first_step_error]
 QED
 
 (* Boundary lemma: removing a PHI from the front of a well-formed instruction
@@ -2278,119 +1161,6 @@ Proof
       gvs[eval_operand_def, lookup_var_def, finite_mapTheory.FLOOKUP_DEF]) >>
   drule run_block_entry_eval_phis_Error >> metis_tac[]
 QED
-Theorem run_block_non_error_phi_fwd_vars_defined[local]:
-  !fuel ctx bb s func pred_lbl pred_bb var.
-    (!e. exec_block fuel ctx bb s <> Error e) /\
-    s.vs_inst_idx = 0 /\
-    s.vs_prev_bb = SOME pred_lbl /\
-    ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-    bb_well_formed bb /\
-    fn_inst_wf func /\ fn_phi_labels_distinct func /\
-    fn_phis_non_interfering func /\
-    MEM bb func.fn_blocks /\
-    MEM var (phi_vars_needing_forward pred_lbl pred_bb bb.bb_instructions) ==>
-    var IN FDOM s.vs_vars
-Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`pred_lbl`, `pred_bb`, `bb.bb_instructions`, `var`,
-                    `func`, `bb`] phi_vars_resolve_phi_full) >>
-  simp[] >> strip_tac >>
-  `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst'` by
-    metis_tac[listTheory.MEM_EL] >>
-  mp_tac (Q.SPECL [`k`, `fuel`, `ctx`, `bb`, `s`, `func`, `pred_lbl`,
-                    `inst'`, `var`, `k`] run_block_non_error_phi_var_defined_gen) >>
-  simp[]
-QED
-
-(* update_var with same var/val on both sides preserves execution_equiv,
-   provided the variable is NOT in the equiv set (i.e., it IS a function var) *)
-Theorem update_var_preserves_execution_equiv[local]:
-  !vars x v s1 s2.
-    execution_equiv vars s1 s2 /\ x NOTIN vars ==>
-    execution_equiv vars (update_var x v s1) (update_var x v s2)
-Proof
-  rw[execution_equiv_def, update_var_def, FLOOKUP_UPDATE, lookup_var_def]
-QED
-
-(* Forwarding invariant is maintained after update_var out val on both sides,
-   given: (1) new_v's are not in fn_all_vars (so new_v <> out),
-   (2) fn_phis_non_interfering prevents orig = out for different PHIs,
-   (3) if orig = out for same PHI, val = FLOOKUP sa.vs_vars orig anyway *)
-Theorem forwarding_preserved_by_update_var[local]:
-  !var_repls sa sb out val func bb inst pred_lbl v.
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       FLOOKUP sb.vs_vars new_v = FLOOKUP sa.vs_vars orig) ==>
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       ~MEM new_v (fn_all_vars func)) ==>
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       ?inst'. MEM inst' bb.bb_instructions /\ inst'.inst_opcode = PHI /\
-         resolve_phi pred_lbl inst'.inst_operands = SOME (Var orig)) ==>
-    fn_phis_non_interfering func ==>
-    MEM bb func.fn_blocks ==>
-    MEM inst bb.bb_instructions ==> inst.inst_opcode = PHI ==>
-    MEM out inst.inst_outputs ==>
-    resolve_phi pred_lbl inst.inst_operands = SOME (Var val) ==>
-    FLOOKUP sa.vs_vars val = SOME v ==>
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       FLOOKUP (update_var out v sb).vs_vars new_v =
-       FLOOKUP (update_var out v sa).vs_vars orig)
-Proof
-  rpt strip_tac >>
-  simp[update_var_def, FLOOKUP_UPDATE] >>
-  (* new_v <> out because new_v not in fn_all_vars but out is *)
-  (`out <> new_v` by (
-    strip_tac >> gvs[] >>
-    `MEM new_v (fn_all_vars func)` by (
-      irule inst_output_in_fn_all_vars >>
-      qexistsl_tac [`bb`, `inst`] >> simp[]) >>
-    res_tac >> fs[])) >>
-  simp[] >>
-  (* Get forwarding fact and inst' witness using explicit instantiation *)
-  (`FLOOKUP sb.vs_vars new_v = FLOOKUP sa.vs_vars orig` by res_tac) >>
-  (`?inst'. MEM inst' bb.bb_instructions /\ inst'.inst_opcode = PHI /\
-     resolve_phi pred_lbl inst'.inst_operands = SOME (Var orig)` by
-    (first_x_assum (qspecl_then [`orig`, `new_v`] mp_tac) >> simp[])) >>
-  Cases_on `out = orig` >> fs[]
-  >- (
-    (* Need: FLOOKUP sa.vs_vars orig = SOME v
-       inst' resolves orig; if inst'=inst then orig=val; else contradiction *)
-    Cases_on `inst' = inst`
-    >- (
-      (* inst' = inst: two resolve_phi give orig = val *)
-      fs[])
-    >- (
-      (* inst' <> inst: fn_phis_non_interfering gives orig <> orig *)
-      metis_tac[fn_phis_non_interfering_def]))
-QED
-
-(* Same as above but with update_var expanded in conclusion *)
-Theorem forwarding_preserved_by_fupdate[local]:
-  !var_repls sa sb out val func bb inst pred_lbl v.
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       FLOOKUP sb.vs_vars new_v = FLOOKUP sa.vs_vars orig) ==>
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       ~MEM new_v (fn_all_vars func)) ==>
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       ?inst'. MEM inst' bb.bb_instructions /\ inst'.inst_opcode = PHI /\
-         resolve_phi pred_lbl inst'.inst_operands = SOME (Var orig)) ==>
-    fn_phis_non_interfering func ==>
-    MEM bb func.fn_blocks ==>
-    MEM inst bb.bb_instructions ==> inst.inst_opcode = PHI ==>
-    MEM out inst.inst_outputs ==>
-    resolve_phi pred_lbl inst.inst_operands = SOME (Var val) ==>
-    FLOOKUP sa.vs_vars val = SOME v ==>
-    (!orig new_v. ALOOKUP var_repls orig = SOME new_v ==>
-       FLOOKUP (sb.vs_vars |+ (out, v)) new_v =
-       FLOOKUP (sa.vs_vars |+ (out, v)) orig)
-Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`var_repls`, `sa`, `sb`, `out`, `val`, `func`,
-    `bb`, `inst`, `pred_lbl`, `v`] forwarding_preserved_by_update_var) >>
-  rpt (impl_tac >- (first_assum ACCEPT_TAC ORELSE metis_tac[])) >>
-  disch_then (qspecl_then [`orig`, `new_v`] mp_tac) >>
-  simp[update_var_def]
-QED
-
 (* eval_operands doesn't read vs_prev_bb *)
 (* INVOKE step_inst: full prev_bb characterization.
    For ALL result types, step_inst on (s with vs_prev_bb := p) either
@@ -2741,8 +1511,7 @@ Proof
 QED
 
 (* General: execution_equiv states on the same non-PHI block produce result_equiv
-   results, even when vs_prev_bb differs. Subsumes run_block_non_phi_equiv
-   and run_block_non_phi_terminator_case for ALL result types.
+   results, even when vs_prev_bb differs, for ALL result types.
    Proof: chain prev_bb independence + run_block_preserves_R. *)
 Theorem run_block_non_phi_result_equiv[local]:
   !fuel ctx bb s1 s2 func.
@@ -3299,23 +2068,6 @@ Proof
   simp[] >>
   imp_res_tac step_preserves_halted >> gvs[]
 QED
-(* Convenient corollary: OK case *)
-Theorem run_block_subst_label_terminator[local]:
-  !n ctx bb s old_lbl new_lbl v.
-    ~s.vs_halted /\
-    s.vs_labels = FEMPTY /\
-    exec_block n ctx bb s = OK v ==>
-    exec_block n ctx (subst_label_terminator old_lbl new_lbl bb) s =
-    OK (if v.vs_current_bb = old_lbl
-        then v with vs_current_bb := new_lbl
-        else v)
-Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`n`, `ctx`, `bb`, `s`, `old_lbl`, `new_lbl`]
-            run_block_subst_label_general) >>
-  simp[]
-QED
-
 (* ================================================================
    Helper: running the split block forwards vars and jumps to target
    ================================================================ *)
@@ -3433,29 +2185,6 @@ QED
 (* --- Composition helpers for run_fwd_assigns inductive step --- *)
 (* Each is a standalone theorem with explicit premises, avoiding batch divergence
    from ambient assumption manipulation. *)
-
-(* Helper 1: Chain exec_block equations: step equation + IH equation *)
-Theorem fwd_compose_run_block[local]:
-  !fuel ctx bb s s' prefix id_base var fwd val rest_insts insts.
-    insts = <|inst_id := id_base; inst_opcode := ASSIGN;
-       inst_operands := [Var var]; inst_outputs := [fwd]|> :: rest_insts /\
-    exec_block fuel ctx bb s =
-      exec_block fuel ctx bb
-        (update_var fwd val s with vs_inst_idx := SUC (LENGTH prefix)) /\
-    exec_block fuel ctx bb
-      (update_var fwd val s with vs_inst_idx := SUC (LENGTH prefix)) =
-    exec_block fuel ctx bb
-      (s' with vs_inst_idx :=
-         LENGTH (prefix ++ [<|inst_id := id_base; inst_opcode := ASSIGN;
-           inst_operands := [Var var]; inst_outputs := [fwd]|>]) +
-         LENGTH rest_insts)
-    ==>
-    exec_block fuel ctx bb s =
-      exec_block fuel ctx bb
-        (s' with vs_inst_idx := LENGTH insts + LENGTH prefix)
-Proof
-  rpt strip_tac >> fs[arithmeticTheory.ADD_CLAUSES, arithmeticTheory.ADD1]
-QED
 
 (* Helper 2: ALOOKUP on (var,fwd)::rest_repls using IH ALOOKUP + non-MEM *)
 Theorem fwd_compose_alookup:
@@ -3793,21 +2522,6 @@ Proof
        step_inst_base_def, jump_to_def,
        venomStateTheory.venom_state_component_equality] >>
   fs[]
-QED
-
-(* ASSIGN with undefined variable gives Error *)
-Theorem step_assign_error[local]:
-  !fuel ctx id_base var out s.
-    var NOTIN FDOM s.vs_vars ==>
-    ?e. step_inst fuel ctx
-      <|inst_id := id_base; inst_opcode := ASSIGN;
-        inst_operands := [Var var]; inst_outputs := [out]|> s = Error e
-Proof
-  rpt strip_tac >>
-  simp[step_inst_non_invoke, is_terminator_def] >>
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
-  simp[eval_operand_def, lookup_var_def] >>
-  fs[finite_mapTheory.FLOOKUP_DEF]
 QED
 
 (* exec_block on a block with ASSIGN at position LENGTH prefix errors
@@ -4209,47 +2923,6 @@ Proof
   simp[]
 QED
 
-(* run_function_3step specialized for the Error case on bb3. *)
-Theorem run_function_3step_error[local]:
-  !func' bb1 bb2 bb3 lbl1 lbl2 lbl3 f f1 f2 ctx s v1 v2 e.
-    lookup_block lbl1 func'.fn_blocks = SOME bb1 /\
-    lookup_block lbl2 func'.fn_blocks = SOME bb2 /\
-    lookup_block lbl3 func'.fn_blocks = SOME bb3 /\
-    s.vs_current_bb = lbl1 /\
-    run_block_entry f1 ctx bb1 s = OK v1 /\
-    f1 <= SUC (SUC f) /\
-    ~v1.vs_halted /\ v1.vs_current_bb = lbl2 /\
-    run_block_entry f2 ctx bb2 v1 = OK v2 /\
-    f2 <= SUC f /\
-    ~v2.vs_halted /\ v2.vs_current_bb = lbl3 /\
-    run_block_entry f ctx bb3 v2 = Error e ==>
-    run_blocks (SUC (SUC (SUC f))) ctx func' s = Error e
-Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`func'`, `bb1`, `bb2`, `bb3`, `lbl1`, `lbl2`, `lbl3`,
-    `f`, `f1`, `f2`, `ctx`, `s`, `v1`, `v2`] run_function_3step) >>
-  simp[]
-QED
-
-(* Well-formedness facts about a block in a well-formed function *)
-Theorem wf_block_facts[local]:
-  !func bb. wf_function_no_ids func /\ fn_inst_wf func /\
-            MEM bb func.fn_blocks ==>
-    bb_well_formed bb /\
-    EVERY inst_wf bb.bb_instructions /\
-    bb.bb_instructions <> [] /\
-    !i. i < LENGTH bb.bb_instructions - 1 ==>
-      ~is_terminator (EL i bb.bb_instructions).inst_opcode
-Proof
-  rpt gen_tac >> strip_tac >>
-  `bb_well_formed bb` by
-    (fs[wf_function_no_ids_def] >> metis_tac[]) >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (simp[listTheory.EVERY_MEM] >>
-     fs[venomWfTheory.fn_inst_wf_def] >> metis_tac[]) >>
-  fs[venomWfTheory.bb_well_formed_def] >> rpt strip_tac >> res_tac >> fs[]
-QED
-
 (* result_equiv (any vars) (Error e) r ==> r is also Error *)
 Theorem result_equiv_Error_elim[local]:
   !vars e r. result_equiv vars (Error e) r ==> ?e'. r = Error e'
@@ -4396,64 +3069,7 @@ Proof
   gvs[]
 QED
 
-(* Helper: when resolve_phi pred_lbl = SOME val_op but eval_operand val_op s1 = NONE,
-   the updated phi also evaluates to NONE *)
-Theorem eval_one_phi_backward_resolve_SOME_eval_NONE[local]:
-  !s1 s2 pred_lbl split_lbl var_repls inst vars out val_op.
-    execution_equiv vars s1 s2 /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    inst.inst_opcode = PHI /\
-    inst.inst_outputs = [out] /\
-    resolve_phi pred_lbl inst.inst_operands = SOME val_op /\
-    resolve_phi split_lbl inst.inst_operands = NONE /\
-    (!orig. resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) ==>
-       !new_v. ALOOKUP var_repls orig = SOME new_v ==>
-         FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig /\
-         new_v NOTIN vars) /\
-    (!orig. resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) /\
-       ALOOKUP var_repls orig = NONE ==> orig NOTIN vars) /\
-    eval_operand val_op s1 = NONE ==>
-    eval_one_phi s2
-        (inst with inst_operands :=
-          update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands) = NONE
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`pred_lbl`, `split_lbl`, `var_repls`,
-             `inst.inst_operands`, `val_op`]
-      resolve_phi_update_phi_ops_match) >>
-  simp[] >> strip_tac >>
-  simp[eval_one_phi_def] >>
-  Cases_on `val_op` >> gvs[eval_operand_def, AllCaseEqs(), lookup_var_def] >>
-  TRY (
-    (* Label case: need FLOOKUP s2.vs_labels s = NONE from execution_equiv *)
-    `s1.vs_labels = s2.vs_labels` by
-      (qpat_x_assum `execution_equiv vars s1 s2` mp_tac >>
-       simp[stateEquivTheory.execution_equiv_def]) >>
-    gvs[] >> NO_TAC) >>
-  (* Var case: case-split on ALOOKUP *)
-  Cases_on `ALOOKUP var_repls s` >> gvs[eval_operand_def, lookup_var_def] >>
-  Cases_on `FLOOKUP s1.vs_vars s` >> gvs[] >>
-  imp_res_tac execution_equiv_FLOOKUP_vars >> gvs[]
-QED
-
-(* Boundary lemmas: eval_one_phi = NONE for trivial output structures.
-   These handle the record-update case directly so consumers don't need
-   to fight the simplifier's inability to pattern-match through record updates. *)
-Theorem eval_one_phi_none_empty[local]:
-  !s inst. inst.inst_outputs = [] ==> eval_one_phi s inst = NONE
-Proof
-  rpt strip_tac >> gvs[eval_one_phi_def, AllCaseEqs()]
-QED
-
-Theorem eval_one_phi_none_multi[local]:
-  !s inst h h' rest. inst.inst_outputs = h::h'::rest ==>
-    eval_one_phi s inst = NONE
-Proof
-  rpt strip_tac >> Cases_on `s.vs_prev_bb` >> gvs[eval_one_phi_def, AllCaseEqs()]
-QED
-
-(* Version of eval_one_phi_none_empty that absorbs the record update *)
+(* eval_one_phi is NONE on an instruction with no outputs, whatever its operands *)
 Theorem eval_one_phi_none_empty_update[local]:
   !s inst new_ops. inst.inst_outputs = [] ==>
     eval_one_phi s (inst with inst_operands := new_ops) = NONE
@@ -4461,7 +3077,7 @@ Proof
   rpt strip_tac >> simp[eval_one_phi_def, instruction_accfupds]
 QED
 
-(* Version of eval_one_phi_none_multi that absorbs the record update *)
+(* eval_one_phi is NONE on an instruction with several outputs, whatever its operands *)
 Theorem eval_one_phi_none_multi_update[local]:
   !s inst h h' rest new_ops. inst.inst_outputs = h::h'::rest ==>
     eval_one_phi s (inst with inst_operands := new_ops) = NONE
@@ -4469,55 +3085,11 @@ Proof
   rpt strip_tac >> Cases_on `s.vs_prev_bb` >>
   simp[eval_one_phi_def, instruction_accfupds]
 QED
-(* Backward direction for single PHI: if eval_one_phi s1 inst = NONE,
-   then eval_one_phi s2 (updated inst) = NONE too. *)
-Theorem eval_one_phi_backward_NONE[local]:
-  !s1 s2 pred_lbl split_lbl var_repls inst vars.
-    execution_equiv vars s1 s2 /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    inst.inst_opcode = PHI /\
-    resolve_phi split_lbl inst.inst_operands = NONE /\
-    (!orig. resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) ==>
-       !new_v. ALOOKUP var_repls orig = SOME new_v ==>
-         FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig /\
-         new_v NOTIN vars) /\
-    (!orig. resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) /\
-       ALOOKUP var_repls orig = NONE ==> orig NOTIN vars) /\
-    eval_one_phi s1 inst = NONE
-    ==> eval_one_phi s2
-        (inst with inst_operands :=
-          update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands) = NONE
-Proof
-  rpt gen_tac >> strip_tac >>
-  Cases_on `inst.inst_outputs`
-  >- (irule eval_one_phi_none_empty_update >> simp[])
-  >- (
-    Cases_on `t`
-    >- (
-      rename1 `inst.inst_outputs = [out]` >>
-      Cases_on `resolve_phi pred_lbl inst.inst_operands`
-      >- (
-        mp_tac (Q.SPECL [`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,`inst`,`vars`,`out`]
-            eval_one_phi_backward_resolve_NONE) >>
-        simp[])
-      >- (
-        rename1 `resolve_phi pred_lbl inst.inst_operands = SOME val_op` >>
-        Cases_on `eval_operand val_op s1`
-        >- (
-          mp_tac (Q.SPECL [`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,`inst`,`vars`,`out`,`val_op`]
-              eval_one_phi_backward_resolve_SOME_eval_NONE) >>
-          simp[])
-        >- (
-          gvs[eval_one_phi_def, AllCaseEqs()])))
-    >- (irule eval_one_phi_none_multi_update >> simp[]))
-QED
-
-(* v2: Same as eval_one_phi_backward_NONE but WITHOUT new_v NOTIN vars in
-   the FLOOKUP precondition. The NOTIN condition is unprovable for
-   forwarded vars when vars = COMPL(set(fn_all_vars)). *)
-(* v2: Same as eval_one_phi_backward_resolve_SOME_eval_NONE but without
-   new_v NOTIN vars in the FLOOKUP precondition. Uses the FLOOKUP
+(* The v2 backward lemmas below drop new_v NOTIN vars from the FLOOKUP
+   precondition: it is unprovable for forwarded vars when
+   vars = COMPL(set(fn_all_vars)). *)
+(* v2: the backward case of eval_one_phi where resolve_phi gives SOME and
+   evaluation gives NONE, without new_v NOTIN vars in the FLOOKUP precondition. Uses the FLOOKUP
    precondition directly for the ALOOKUP=SOME case instead of
    execution_equiv_FLOOKUP_vars. *)
 Theorem eval_one_phi_backward_resolve_SOME_eval_NONE_v2[local]:
@@ -4600,77 +3172,7 @@ Proof
           gvs[eval_one_phi_def, AllCaseEqs()])))
     >- (irule eval_one_phi_none_multi_update >> simp[]))
 QED
-(* Backward direction: if LHS eval_phis fails on original instructions,
-   RHS eval_phis also fails on updated instructions.
-   Contrapositive of eval_phis_update_phis_for_split_forwarded. *)
-Theorem eval_phis_update_phis_for_split_backward[local]:
-  !s1 s2 pred_lbl split_lbl var_repls insts vars e1.
-    execution_equiv vars s1 s2 /\
-    s1.vs_prev_bb = SOME pred_lbl /\
-    s2.vs_prev_bb = SOME split_lbl /\
-    s1.vs_current_bb = s2.vs_current_bb /\
-    s1.vs_inst_idx = s2.vs_inst_idx /\
-    (!inst. MEM inst insts /\ inst.inst_opcode = PHI ==>
-       resolve_phi split_lbl inst.inst_operands = NONE) /\
-    (!inst orig. MEM inst insts /\ inst.inst_opcode = PHI /\
-       resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) ==>
-       !new_v. ALOOKUP var_repls orig = SOME new_v ==>
-         FLOOKUP s2.vs_vars new_v = FLOOKUP s1.vs_vars orig /\
-         new_v NOTIN vars) /\
-    (!inst orig. MEM inst insts /\ inst.inst_opcode = PHI /\
-       resolve_phi pred_lbl inst.inst_operands = SOME (Var orig) /\
-       ALOOKUP var_repls orig = NONE ==>
-       orig NOTIN vars) /\
-    eval_phis s1 insts = Error e1
-    ==> ?e2. eval_phis s2
-         (MAP (\inst. if inst.inst_opcode <> PHI then inst
-           else inst with inst_operands :=
-             update_phi_ops pred_lbl split_lbl var_repls inst.inst_operands)
-           insts) = Error e2
-Proof
-  qid_spec_tac `e1` >>
-  Induct_on `insts` >> rpt gen_tac >> strip_tac
-  >- (gvs[eval_phis_def]) >>
-  qpat_x_assum `eval_phis s1 (h::insts) = Error e1` mp_tac >>
-  PURE_ONCE_REWRITE_TAC[eval_phis_def] >>
-  IF_CASES_TAC
-  >- (
-    (* h is not PHI: eval_phis returns OK s1, contradicting Error e1 *)
-    simp[]) >>
-  (* h is PHI *)
-  simp[] >>
-  Cases_on `eval_one_phi s1 h` >> gvs[exec_result_distinct]
-  >- (
-    (* eval_one_phi s1 h = NONE: backward lemma gives eval_one_phi s2 h' = NONE *)
-    strip_tac >>
-    mp_tac (Q.SPECL [`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,`h`,`vars`]
-        eval_one_phi_backward_NONE) >>
-    impl_tac >- (
-      rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[] >- metis_tac[] >-
-      metis_tac[] >- metis_tac[] >- simp[]) >>
-    strip_tac >>
-    PURE_ONCE_REWRITE_TAC[eval_phis_def] >> simp[])
-  >- (
-    (* eval_one_phi s1 h = SOME (out,val): forward lemma gives eval_one_phi s2 h' = SOME *)
-    PairCases_on `x` >> gvs[] >>
-    imp_res_tac eval_one_phi_imp_outputs >> gvs[] >>
-    Cases_on `eval_phis s1 insts` >> gvs[exec_result_distinct] >>
-    strip_tac >>
-    mp_tac (Q.SPECL [`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,`h`,`x0`,`x1`]
-        eval_one_phi_forwarded_resolve) >>
-    impl_tac >- (
-      rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[] >- simp[] >-
-      metis_tac[] >- simp[] >- metis_tac[] >- metis_tac[]) >>
-    strip_tac >>
-    PURE_ONCE_REWRITE_TAC[eval_phis_def] >> simp[] >>
-    first_x_assum (qspecl_then
-      [`s1`,`s2`,`pred_lbl`,`split_lbl`,`var_repls`,`vars`,`s`] mp_tac) >>
-    impl_tac >- (rpt conj_tac >- simp[] >- simp[] >- simp[] >- simp[] >- simp[] >-
-      metis_tac[] >- metis_tac[] >- metis_tac[] >- simp[]) >>
-    strip_tac >> simp[])
-QED
-
-(* v2: Same as eval_phis_update_phis_for_split_backward but WITHOUT
+(* v2: the backward case of eval_phis on update_phis_for_split, without
    new_v NOTIN vars in the FLOOKUP precondition. *)
 Theorem eval_phis_update_phis_for_split_backward_v2[local]:
   !s1 s2 pred_lbl split_lbl var_repls insts vars e1.
@@ -4846,16 +3348,6 @@ Proof
   Cases_on `r` >> simp[stateEquivTheory.lift_result_def]
 QED
 
-(* result_equiv with larger vars is implied by result_equiv with smaller vars.
-   Direct corollary: COMPL X SUBSET UNIV, so result_equiv (COMPL X) ==> result_equiv UNIV *)
-Theorem result_equiv_weaken_to_UNIV[local]:
-  !vars r1 r2. result_equiv vars r1 r2 ==> result_equiv UNIV r1 r2
-Proof
-  rpt strip_tac >>
-  irule stateEquivPropsTheory.result_equiv_subset >>
-  qexists_tac `vars` >> simp[pred_setTheory.SUBSET_UNIV]
-QED
-
 (* Terminal 3step: when run_block_entry on target_bb gives a terminal result
    (anything except OK-not-halted), and we have the 3step setup,
    the modified function is result_equiv UNIV with the original. *)
@@ -4917,103 +3409,6 @@ Proof
   mp_tac (Q.SPECL [`func`, `func'`, `subst_pred`, `split_bb`, `updated_target`,
     `pred_lbl`, `split_lbl`, `target_lbl`,
     `f`, `f1`, `f2`, `ctx`, `s`, `v1`, `v_split`, `vars`, `OK s''`]
-    insert_split_3step_terminal) >>
-  simp[stateEquivPropsTheory.result_equiv_is_lift_result,
-       stateEquivTheory.lift_result_def]
-QED
-
-Theorem insert_split_3step_halt[local]:
-  !func func' subst_pred split_bb updated_target
-   pred_lbl split_lbl target_lbl f f1 f2 ctx s v1 v_split vars v.
-    lookup_block pred_lbl func'.fn_blocks = SOME subst_pred /\
-    lookup_block split_lbl func'.fn_blocks = SOME split_bb /\
-    lookup_block target_lbl func'.fn_blocks = SOME updated_target /\
-    s.vs_current_bb = pred_lbl /\
-    run_block_entry f1 ctx subst_pred s = OK v1 /\ f1 <= SUC (SUC f) /\
-    ~v1.vs_halted /\ v1.vs_current_bb = split_lbl /\
-    run_block_entry f2 ctx split_bb v1 = OK v_split /\ f2 <= SUC f /\
-    ~v_split.vs_halted /\ v_split.vs_current_bb = target_lbl /\
-    result_equiv vars (Halt v) (run_block_entry f ctx updated_target v_split) ==>
-    result_equiv UNIV (Halt v)
-      (run_blocks (SUC (SUC (SUC f))) ctx func' s)
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`func`, `func'`, `subst_pred`, `split_bb`, `updated_target`,
-    `pred_lbl`, `split_lbl`, `target_lbl`,
-    `f`, `f1`, `f2`, `ctx`, `s`, `v1`, `v_split`, `vars`, `Halt v`]
-    insert_split_3step_terminal) >>
-  simp[stateEquivPropsTheory.result_equiv_is_lift_result,
-       stateEquivTheory.lift_result_def]
-QED
-
-Theorem insert_split_3step_abort[local]:
-  !func func' subst_pred split_bb updated_target
-   pred_lbl split_lbl target_lbl f f1 f2 ctx s v1 v_split vars a v.
-    lookup_block pred_lbl func'.fn_blocks = SOME subst_pred /\
-    lookup_block split_lbl func'.fn_blocks = SOME split_bb /\
-    lookup_block target_lbl func'.fn_blocks = SOME updated_target /\
-    s.vs_current_bb = pred_lbl /\
-    run_block_entry f1 ctx subst_pred s = OK v1 /\ f1 <= SUC (SUC f) /\
-    ~v1.vs_halted /\ v1.vs_current_bb = split_lbl /\
-    run_block_entry f2 ctx split_bb v1 = OK v_split /\ f2 <= SUC f /\
-    ~v_split.vs_halted /\ v_split.vs_current_bb = target_lbl /\
-    result_equiv vars (Abort a v) (run_block_entry f ctx updated_target v_split) ==>
-    result_equiv UNIV (Abort a v)
-      (run_blocks (SUC (SUC (SUC f))) ctx func' s)
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`func`, `func'`, `subst_pred`, `split_bb`, `updated_target`,
-    `pred_lbl`, `split_lbl`, `target_lbl`,
-    `f`, `f1`, `f2`, `ctx`, `s`, `v1`, `v_split`, `vars`, `Abort a v`]
-    insert_split_3step_terminal) >>
-  simp[stateEquivPropsTheory.result_equiv_is_lift_result,
-       stateEquivTheory.lift_result_def]
-QED
-
-Theorem insert_split_3step_intret[local]:
-  !func func' subst_pred split_bb updated_target
-   pred_lbl split_lbl target_lbl f f1 f2 ctx s v1 v_split vals v.
-    lookup_block pred_lbl func'.fn_blocks = SOME subst_pred /\
-    lookup_block split_lbl func'.fn_blocks = SOME split_bb /\
-    lookup_block target_lbl func'.fn_blocks = SOME updated_target /\
-    s.vs_current_bb = pred_lbl /\
-    run_block_entry f1 ctx subst_pred s = OK v1 /\ f1 <= SUC (SUC f) /\
-    ~v1.vs_halted /\ v1.vs_current_bb = split_lbl /\
-    run_block_entry f2 ctx split_bb v1 = OK v_split /\ f2 <= SUC f /\
-    ~v_split.vs_halted /\ v_split.vs_current_bb = target_lbl /\
-    result_equiv vars (IntRet vals v) (run_block_entry f ctx updated_target v_split) ==>
-    result_equiv UNIV (IntRet vals v)
-      (run_blocks (SUC (SUC (SUC f))) ctx func' s)
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`func`, `func'`, `subst_pred`, `split_bb`, `updated_target`,
-    `pred_lbl`, `split_lbl`, `target_lbl`,
-    `f`, `f1`, `f2`, `ctx`, `s`, `v1`, `v_split`, `vars`, `IntRet vals v`]
-    insert_split_3step_terminal) >>
-  simp[stateEquivPropsTheory.result_equiv_is_lift_result,
-       stateEquivTheory.lift_result_def]
-QED
-
-(* Error case: same pattern as halt/abort/intret but with Error result *)
-Theorem insert_split_3step_error[local]:
-  !func func' subst_pred split_bb updated_target
-   pred_lbl split_lbl target_lbl f f1 f2 ctx s v1 v_split vars e.
-    lookup_block pred_lbl func'.fn_blocks = SOME subst_pred /\
-    lookup_block split_lbl func'.fn_blocks = SOME split_bb /\
-    lookup_block target_lbl func'.fn_blocks = SOME updated_target /\
-    s.vs_current_bb = pred_lbl /\
-    run_block_entry f1 ctx subst_pred s = OK v1 /\ f1 <= SUC (SUC f) /\
-    ~v1.vs_halted /\ v1.vs_current_bb = split_lbl /\
-    run_block_entry f2 ctx split_bb v1 = OK v_split /\ f2 <= SUC f /\
-    ~v_split.vs_halted /\ v_split.vs_current_bb = target_lbl /\
-    result_equiv vars (Error e) (run_block_entry f ctx updated_target v_split) ==>
-    result_equiv UNIV (Error e)
-      (run_blocks (SUC (SUC (SUC f))) ctx func' s)
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`func`, `func'`, `subst_pred`, `split_bb`, `updated_target`,
-    `pred_lbl`, `split_lbl`, `target_lbl`,
-    `f`, `f1`, `f2`, `ctx`, `s`, `v1`, `v_split`, `vars`, `Error e`]
     insert_split_3step_terminal) >>
   simp[stateEquivPropsTheory.result_equiv_is_lift_result,
        stateEquivTheory.lift_result_def]
@@ -5116,18 +3511,6 @@ Theorem subst_label_terminator_inst_opcode[local]:
 Proof
   Cases_on `is_terminator inst.inst_opcode` >>
   simp[subst_label_inst_opcode]
-QED
-
-(* subst_label_terminator preserves no-PHI property *)
-Theorem subst_label_terminator_no_phis[local]:
-  !old_lbl new_lbl bb.
-    EVERY (\inst. inst.inst_opcode <> PHI) bb.bb_instructions ==>
-    EVERY (\inst. inst.inst_opcode <> PHI)
-      (subst_label_terminator old_lbl new_lbl bb).bb_instructions
-Proof
-  simp[cfgTransformTheory.subst_label_terminator_def,
-       listTheory.EVERY_MAP,
-       subst_label_terminator_inst_opcode]
 QED
 
 (* Fuel monotonicity lifted to run_block_entry for no-PHI blocks *)
@@ -5450,7 +3833,7 @@ Proof
 QED
 
 (* Standalone lemma: exec_block on split_bb with state having inst_idx=0
-   gives current_bb = target. Extracted from error_case_split_bb_ok to avoid
+   gives current_bb = target. Kept separate to avoid
    by-block batch mode failure. *)
 Theorem exec_block_split_bb_current_bb_from_idx0[local]:
   !pred_bb target_bb id_base split_bb var_repls fuel ctx v1 sbn v.
@@ -5467,85 +3850,6 @@ Proof
   decide_tac
 QED
 
-(* Helper: When split_bb = OK, apply terminal 3step *)
-Theorem error_case_split_bb_ok[local]:
-  !func func' pred_bb target_bb id_base split_bb var_repls
-   subst_pred updated_target split_lbl m ctx s v1 v e.
-    wf_function_no_ids func /\ fn_inst_wf func /\
-    fn_phi_preds_closed func /\ fn_phis_non_interfering func /\
-    fn_phi_labels_distinct func /\ ALL_DISTINCT (fn_labels func) /\
-    MEM pred_bb func.fn_blocks /\ MEM target_bb func.fn_blocks /\
-    pred_bb.bb_label <> target_bb.bb_label /\
-    ~MEM split_lbl (fn_labels func) /\
-    (!var. ~MEM (STRCAT (STRCAT (split_block_name pred_bb.bb_label
-                  target_bb.bb_label) "_fwd_") var)
-                (fn_all_vars func)) /\
-    func' = insert_split func pred_bb target_bb id_base /\
-    split_lbl = split_block_name pred_bb.bb_label target_bb.bb_label /\
-    build_split_block pred_bb target_bb id_base = (split_bb, var_repls) /\
-    split_bb.bb_label = split_lbl /\
-    subst_pred = subst_label_terminator target_bb.bb_label split_lbl pred_bb /\
-    updated_target = update_phis_for_split pred_bb.bb_label split_lbl
-                       var_repls target_bb /\
-    lookup_block pred_bb.bb_label func'.fn_blocks = SOME subst_pred /\
-    lookup_block split_lbl func'.fn_blocks = SOME split_bb /\
-    lookup_block target_bb.bb_label func'.fn_blocks = SOME updated_target /\
-    s.vs_current_bb = pred_bb.bb_label /\ s.vs_inst_idx = 0 /\
-    exec_block (SUC m) ctx subst_pred s =
-      OK (v1 with vs_current_bb := split_lbl) /\
-    ~v1.vs_halted /\ v1.vs_inst_idx = 0 /\
-    v1.vs_prev_bb = SOME pred_bb.bb_label /\
-    v1.vs_current_bb = target_bb.bb_label /\
-    exec_block (SUC m) ctx split_bb (v1 with vs_current_bb := split_lbl) = OK v /\
-    run_block_entry m ctx target_bb v1 = Error e /\
-    (!v. MEM v (nub (phi_vars_needing_forward pred_bb.bb_label
-           pred_bb target_bb.bb_instructions)) ==>
-       !w. v <> STRCAT (STRCAT split_lbl "_fwd_") w) ==>
-    result_equiv UNIV (Error e)
-      (run_blocks (SUC (SUC (SUC m))) ctx func' s)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `v.vs_inst_idx = 0`
-    by metis_tac[venomExecPropsTheory.exec_block_OK_inst_idx_0] >>
-  qpat_x_assum `split_lbl = _` SUBST_ALL_TAC >>
-  qabbrev_tac `sbn = split_block_name pred_bb.bb_label target_bb.bb_label` >>
-  (* Bridge exec_block to run_block_entry for subst_pred and split_bb *)
-  `bb_well_formed pred_bb` by fs[wf_function_no_ids_def] >>
-  `bb_well_formed subst_pred` by
-    metis_tac[bb_well_formed_subst_label_terminator] >>
-  `run_block_entry (SUC m) ctx subst_pred s =
-    OK (v1 with vs_current_bb := sbn)`
-    by (irule run_block_entry_eq_exec_block_OK >> simp[]) >>
-  `EVERY (\inst. inst.inst_opcode <> PHI) split_bb.bb_instructions`
-    by metis_tac[cfgNormSimTheory.build_split_block_no_phis, no_phis_def] >>
-  `run_block_entry (SUC m) ctx split_bb
-    (v1 with vs_current_bb := sbn) = OK v`
-    by (simp[run_block_no_phis_eq_exec_block]) >>
-  (* Get result_equiv from split_block_run_block_entry_equiv *)
-  mp_tac (Q.SPECL [`pred_bb`, `target_bb`, `id_base`, `split_bb`,
-    `var_repls`, `SUC m`, `ctx`, `v1`, `v`, `func`, `sbn`]
-    split_block_run_block_entry_equiv) >>
-  impl_tac >- simp[Abbr `sbn`, Excl "run_block_def", Excl "run_block_entry_def", Excl "run_blocks_def"] >> strip_tac >>
-  (* Specialize fuel2 = m to get result_equiv for run_block_entry m *)
-  first_x_assum (qspec_then `m` mp_tac) >> simp[Excl "run_block_def", Excl "run_block_entry_def", Excl "run_blocks_def"] >> strip_tac >>
-  (* Since run_block_entry m ctx target_bb v1 = Error e,
-     updated_target also returns Error *)
-  qpat_x_assum `result_equiv _ (Error _) _` (fn th =>
-    strip_assume_tac (MATCH_MP result_equiv_Error_elim th)) >>
-  (* Derive facts needed by run_function_3step *)
-  `~v.vs_halted` by (
-    imp_res_tac venomExecProofsTheory.exec_block_OK_not_halted >> fs[]) >>
-  `v.vs_current_bb = target_bb.bb_label`
-    by metis_tac[exec_block_split_bb_current_bb_from_idx0] >>
-  (* Use 3step: pred(SUC m) -> split(SUC m) -> target(m) *)
-  mp_tac (Q.SPECL [`func'`, `subst_pred`, `split_bb`, `updated_target`,
-    `pred_bb.bb_label`, `sbn`, `target_bb.bb_label`,
-    `m`, `SUC m`, `SUC m`, `ctx`, `s`,
-    `v1 with vs_current_bb := sbn`, `v`]
-    run_function_3step) >>
-  simp[] >> strip_tac >>
-  gvs[stateEquivTheory.result_equiv_def]
-QED
 (*
  * Helper: Error case for insert_split_target_from_pred.
  * When target_bb returns Error, the transformed function also returns Error.
@@ -5889,27 +4193,6 @@ Proof
   simp[]
 QED
 
-(* Derived boundary lemmas at the subst_label_terminator level:
-   The MAP-level lemmas above combine with subst_label_terminator_def
-   to give properties about the actual block transform. *)
-Theorem eval_phis_subst_label_terminator_bb[local]:
-  !s old_lbl new_lbl bb.
-    eval_phis s (subst_label_terminator old_lbl new_lbl bb).bb_instructions =
-    eval_phis s bb.bb_instructions
-Proof
-  simp[cfgTransformTheory.subst_label_terminator_def,
-       eval_phis_subst_label_terminator]
-QED
-
-Theorem phi_prefix_length_subst_label_terminator_bb[local]:
-  !old_lbl new_lbl bb.
-    phi_prefix_length (subst_label_terminator old_lbl new_lbl bb).bb_instructions =
-    phi_prefix_length bb.bb_instructions
-Proof
-  simp[cfgTransformTheory.subst_label_terminator_def,
-       phi_prefix_length_subst_label_terminator]
-QED
-
 (* run_block-level version of run_block_subst_label_general.
    subst_label_terminator doesn't change PHIs (only terminators),
    so eval_phis and phi_prefix_length are preserved, and the exec_block
@@ -5964,21 +4247,6 @@ Proof
   rpt strip_tac >>
   ONCE_REWRITE_TAC[venomExecSemanticsTheory.run_blocks_unfold] >>
   gvs[]
-QED
-
-Theorem run_blocks_SUC_target_lookup[local]:
-  !fuel ctx fn s bb.
-    s.vs_current_bb = bb.bb_label /\
-    lookup_block bb.bb_label fn.fn_blocks = SOME bb ==>
-    run_blocks (SUC fuel) ctx fn s =
-      case run_block_entry fuel ctx bb s of
-        OK s' => if s'.vs_halted then Halt s' else run_blocks fuel ctx fn s'
-      | Halt v => Halt v | Abort a s' => Abort a s'
-      | IntRet vals s' => IntRet vals s' | Error e => Error e
-Proof
-  rpt strip_tac >>
-  irule run_blocks_SUC_lookup_SOME >>
-  simp[]
 QED
 
 Theorem run_block_entry_OK_not_halted[local]:

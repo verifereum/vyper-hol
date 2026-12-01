@@ -13,33 +13,6 @@ Ancestors
   bodyNameLinkedLookup gasOutcomeInitialDomainMods emitHelperProps
   bodyNameWordReplay allocaHistory stateRelProj allocasBelowFmpUpdatesProps
 
-Theorem name_word_ghost_inputs[local]:
-  expr_sim_pre ce cx env (Name ann id) es /\ is_word_type ann /\
-  stmt_state_rel H ctx func ce cx es s /\
-  ghost_inv_at D lo d ce cx es G tn s ==>
-  ?entry p sz w.
-    lookup_scopes id es.scopes = SOME entry /\
-    evaluate_type (get_tenv cx) ann = SOME entry.type /\
-    FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
-    lookup_var p s = SOME w /\ ptr_covers G tn p s 32 /\
-    mload (w2n w) s = typed_val_to_w256 entry.type entry.value /\
-    (!i. w2n w <= i /\ i < w2n w + 32 ==> i NOTIN tn.t_mem)
-Proof
-  strip_tac >> drule_all body_name_source_region >> strip_tac >>
-  `type_memory_size entry.type = 32` by metis_tac[word_type_memory_size] >>
-  `ptr_covers G tn p s sz /\
-   !mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-     val_in_memory entry.type entry.value (w2n w) mem` by
-    (gvs[ghost_inv_at_def] >> metis_tac[]) >>
-  `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-    mem_word_at (w2n w) mem = typed_val_to_w256 entry.type entry.value` by
-    metis_tac[val_in_memory_word_type] >>
-  drule robust_mem_word_at_clean >> strip_tac >>
-  qexistsl [`entry`, `p`, `sz`, `w`] >>
-  simp[] >> conj_tac >- (gvs[ptr_covers_def]) >>
-  metis_tac[mem_word_at_eq_mload, mem_agree_outside_def]
-QED
-
 Theorem name_word_full_ghost_frame[local]:
   lower_value compile_expr ce ty (Name ann id) sa = (Var out,sb) /\
   emit_op MLOAD [Var p] sa = (Var out,sb) /\

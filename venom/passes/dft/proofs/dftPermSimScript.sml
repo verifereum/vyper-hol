@@ -286,34 +286,6 @@ Proof
   simp[] >> irule empty_write_not_ext_call >> simp[]
 QED
 
-(* A non-INVOKE, non-terminator, non-alloca, non-ext_call instruction with
-   empty write+read_effects, inst_wf, and one output: OK result is update_var.
-   Thin wrapper around pure_step_structure (from dftBlockSim). *)
-Triviality pure_step_is_update_var:
-  !fuel ctx b s sb.
-    step_inst fuel ctx b s = OK sb /\
-    b.inst_opcode <> INVOKE /\ b.inst_opcode <> GAS /\
-    ~is_terminator b.inst_opcode /\
-    ~is_alloca_op b.inst_opcode /\
-    ~is_ext_call_op b.inst_opcode /\
-    write_effects b.inst_opcode = {} /\
-    read_effects b.inst_opcode = {} /\
-    inst_wf b /\
-    LENGTH b.inst_outputs = 1 ==>
-    ?v. sb = update_var (HD b.inst_outputs) v s
-Proof
-  rpt strip_tac >>
-  `step_inst_base b s = OK sb` by gvs[step_inst_non_invoke] >>
-  drule pure_step_structure >> simp[] >>
-  strip_tac >> gvs[] >>
-  `LENGTH pairs = 1` by metis_tac[LENGTH_MAP] >>
-  Cases_on `pairs` >> gvs[] >>
-  PairCases_on `h` >>
-  qexists_tac `h1` >> simp[] >>
-  qpat_x_assum `_ = b.inst_outputs`
-    (fn th => rewrite_tac[GSYM th]) >> simp[]
-QED
-
 (* Transfer a non-INVOKE, empty-effects instruction across any non-terminator
    OK step. If step_inst_base a s = OK sa and step_inst b s = OK sb
    with a's operands disjoint from b's outputs, then step_inst_base a sb = OK.

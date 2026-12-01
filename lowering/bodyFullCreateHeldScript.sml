@@ -1917,56 +1917,6 @@ Proof
   Cases_on `cx.txn.is_static` >> simp[]
 QED
 
-(* A child exit is already a proxy exit. On a continuing child, expose
-   both the replay and its joint path at the same endpoint. *)
-Theorem create_bind_operand[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
-    (\H res ee G1 tn1 t. ?v. res = INL v /\ C H v ee G1 tn1 t)
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z)) /\
-  (!v. storage_trace_frame (next v)) /\
-  (!marks v ee G1 tn1 t.
-    (!tail. bind (eval_expr cx e) (read_result cx)
-       (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
-       (INL v, ee with gas_obs := tail)) /\
-    storage_trace_domain cx st0 ee.storage_trace /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       C H v ee G1 tn1 t) /\
-    (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
-         (s,G,tn) marks (OK t,G1,tn1)) ==>
-    gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-      (next v) (ee,t,G1,tn1) Q
-      (\H (res:value + exception) ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-         (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (bind (eval_expr cx e) (read_result cx)) next) (es,s,G,tn) Q
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
-Proof
-  strip_tac >> irule gasOutcomeFullComposeTheory.gas_outcome_full_bind_all_path >>
-  rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_bind_value >>
-      goal_assum (drule_at Any) >> simp[])
-  >~ [`gas_exempt_cert _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gasExemptCertTheory.gas_exempt_cert_error_value >> simp[])
-  >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
-  >- (irule vyperStorageTraceTheory.storage_trace_frame_bind_all >>
-      simp[vyperStorageTraceTheory.evaluate_storage_trace_frame,
-           vyperStorageTraceTheory.storage_trace_frame_read_result]) >>
-  simp[] >> qexists `\H res ee G1 tn1 t. ?v. res = INL v /\ C H v ee G1 tn1 t` >>
-  reverse conj_tac
-  >- (irule gasOutcomeFullComposeTheory.gas_outcome_full_post_source >> goal_assum (drule_at Any) >>
-      simp[] >> rpt strip_tac >> Cases_on `res` >>
-      fs[exprSimDefsTheory.expr_exit_def] >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
-    by fs[storage_trace_domain_def] >>
-  Cases_on `res` >> fs[] >> metis_tac[]
-QED
-
 (* Pair the same operand cuts in the real and shadow compiler runs. *)
 Theorem proxy_shadow_salt[local]:
   gas_shadow_compiles (compile_create_salt compile_expr cenv salt)
@@ -7436,58 +7386,6 @@ QED
 
 Finalise create_blueprint_materialize_no_phi[local]
 
-Theorem create_blueprint_materialize[local]:
-  compile_create_blueprint_append target amount sop off code args_ptr cnt rof sa = (result,sb) /\
-  fn_has_code sa sb func /\ body_inv tops ctx cenv cx /\ MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (D0,lo,explicit0,ctx,func,PG) (s0,G0,tn0) marks (OK s,G,tn) /\
-  (!fn i v. contextRawReachable$frag_reachable ctx func s0 fn i v ==> dalloca_fmp_headroom i v) /\
-  ctx_has_dalloca ctx /\ allocas_below_fmp s /\ allocas_from lo s /\
-  s.vs_alloca_next <= w2n s.vs_fmp /\
-  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  eval_operand target s = SOME aw /\ op_taint tn target = {} /\
-  eval_operand off s = SOME ow /\ op_taint tn off = {} /\
-  take_pad_0 (LENGTH prefix) (DROP (w2n ow) (lookup_account (w2w aw) s.vs_accounts).code) = prefix /\
-  eval_operand code s = SOME (n2w (LENGTH prefix)) /\
-  eval_operand cnt s = SOME (n2w (LENGTH args)) /\
-  op_taint tn code = {} /\ op_taint tn cnt = {} /\
-  op_prov G code = NONE /\ op_prov G cnt = NONE /\
-  (!x. MEM (Var x) [target;off;code;args_ptr;cnt] ==> not_fresh_at sa x) /\
-  (cnt <> Lit 0w ==>
-    ?q a. args_ptr = Var q /\ lookup_var q s = SOME a /\ ptr_covers G tn q s (LENGTH args) /\
-      (args = [] \/ w2n a + LENGTH args <= s.vs_alloca_next) /\
-      (!i. w2n a <= i /\ i < w2n a + LENGTH args ==> i NOTIN tn.t_mem) /\
-      read_memory (w2n a) (LENGTH args) s = args) /\
-  LENGTH prefix + LENGTH args < dimword (:256) /\
-  venomLayout$ceil32 (LENGTH prefix + LENGTH args) <= 2 ** 255 + 2 ** 64 ==>
-  ?sc p size t H z.
-    compile_create_dispatch (Var p) size amount sop rof sc = (result,sb) /\
-    fn_has_code sc sb func /\ cs_extends sa sc /\ sa.cs_next_var <= sc.cs_next_var /\
-    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,H,z)) /\
-    ~t.vs_halted /\ t.vs_current_bb = sc.cs_current_bb /\ t.vs_inst_idx = LENGTH sc.cs_current_insts /\
-    (t with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx;
-              vs_memory := s.vs_memory; vs_fmp := s.vs_fmp|>) = s /\
-    lookup_var p t = SOME s.vs_fmp /\ ptr_covers H z p t (LENGTH prefix + LENGTH args) /\
-    eval_operand size t = SOME (n2w (LENGTH prefix + LENGTH args)) /\ op_taint z size = {} /\
-    (!x. Var x = size \/ x = p ==> not_fresh_at sc x) /\
-    w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
-    w2n t.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (LENGTH prefix + LENGTH args) /\
-    w2n s.vs_fmp + LENGTH prefix + LENGTH args <= LENGTH t.vs_memory /\
-    LENGTH s.vs_memory <= LENGTH t.vs_memory /\
-    read_memory (w2n s.vs_fmp) (LENGTH prefix + LENGTH args) t = prefix ++ args /\
-    (!j k. j+k <= w2n s.vs_fmp ==> read_memory j k t = read_memory j k s) /\
-    (!i. w2n s.vs_fmp <= i /\ i < w2n s.vs_fmp + LENGTH prefix + LENGTH args ==> i NOTIN z.t_mem) /\
-    (!i. i < w2n s.vs_fmp /\ i IN z.t_mem ==> i IN tn.t_mem) /\
-    z.t_stor = tn.t_stor /\ z.t_trans = tn.t_trans /\ z.t_imm = tn.t_imm /\
-    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
-      FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-    qpat_assum `MEM func ctx.ctx_functions`
-      (assume_tac o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv)) >>
-  drule_all create_blueprint_materialize_no_phi >> simp[]
-QED
-
 (* Match the offset guard before entering the allocation path. The signed
    literal guard is deliberately not used to rule out EXTCODECOPY padding. *)
 Theorem create_blueprint_prepared_path_no_phi[local]:
@@ -7902,58 +7800,6 @@ Resume create_copy_finish_no_phi[dispatch]:
   simp[] >> qpat_x_assum `ptr_covers Gmat tt p t (w2n sz)` mp_tac >> simp[]
 QED
 Finalise create_copy_finish_no_phi[local]
-
-Theorem create_copy_finish[local]:
-  compile_create_copy target amount sop rof sm = (result,sb) /\
-  fn_has_code sm sb func /\ body_inv tops ctx cenv cx /\ MEM func ctx.ctx_functions /\
-  gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s0,G0,tn0) marks (OK s,G,tn) /\
-  (!fn i z. frag_reachable ctx func s0 fn i z ==> dalloca_fmp_headroom i z) /\
-  storage_trace_domain cx st0 ee.storage_trace /\ valid_horizon cx st0 H ee.storage_trace /\
-  stmt_state_rel H ctx func cenv cx es s0 /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
-  wb_frame cenv es ee sa s0 s /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-  alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
-  local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!x k. cenv.ce_return_buf = SOME (PtrVar (Var x) k) ==> not_fresh_at sm x) /\
-  (!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sm x) /\
-  return_buf_frame d cenv sm s /\ fn_inst_ids_distinct func /\
-  ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
-  accounts_well_typed ee.accounts /\ LENGTH bs = 20 /\ outcomes_accounts_typed ee.outcomes /\
-  eval_operand target s = SOME (typed_val_to_w256 (BaseTV AddressT) (BytesV bs)) /\
-  op_taint tn target = {} /\ eval_operand amount s = SOME aw /\ op_taint tn amount = {} /\
-  (case sop of NONE => sw = NONE | SOME op =>
-    ?w. sw = SOME w /\ eval_operand op s = SOME w /\ op_taint tn op = {}) /\
-  (!x. target = Var x \/ amount = Var x \/ sop = SOME (Var x) ==> not_fresh_at sm x) /\
-  code = (lookup_account (word_of_bytes_be bs) ee.accounts).code /\
-  post_value_type cenv e = BaseT AddressT /\ expr_has_effect e /\
-  (!tail. source (ee with gas_obs := tail) =
-    if code = [] then (INR (Error (RuntimeError "create source has no deployable code")),
-                        ee with gas_obs := tail)
-    else bind (ignore_bind (check_not_static cx)
-      (create_oracle_result sw (w2n aw) (create_copy_initcode code) rof))
-      (read_result cx) (ee with gas_obs := tail)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0 source (ee,s,G,tn)
-    (\H res ee' G' tn' t. ?v. res = INL v /\
-      expr_post H ctx func cenv cx e es sa sb s0 ee' v result t /\
-      expr_store_bound cx (BaseT AddressT) v result t /\
-      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-      s0.vs_alloca_next <= t.vs_alloca_next /\
-      ghost_inv_at (DF H) lo d cenv cx ee' G' tn' t /\
-      ptr_val_ok cx (BaseT AddressT) v result G' tn' t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
-    (\H res ee' gt r. expr_exit res r /\ halt_exit H cx ee' res r /\
-       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
-Proof
-  strip_tac >>
-  qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-    qpat_assum `MEM func ctx.ctx_functions`
-      (assume_tac o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv)) >>
-  qpat_assum `compile_create_copy _ _ _ _ _ = _`
-    (mp_then Any (drule_all_then ACCEPT_TAC) create_copy_finish_no_phi)
-QED
 
 Theorem create_copy_expr_full_ok:
   !cx ty s r ks es d.
@@ -9940,39 +9786,6 @@ Proof
   fs[op_prov_def,memoryReadPropsTheory.read_memory_eq_mem_bytes_at]
 QED
 
-Theorem blueprint_raw_borrowed_window[local]:
-  (contract_inv mods exps ctx ce cx /\
-     module_body_inv mods ce.ce_module tops ce cx) /\ ~exprs_can_mutate ce later /\
-  EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal))
-    (int_calls_exprs later) /\
-  (!tail. eval_exprs cx later (es with gas_obs := gs ++ tail) =
-            (INL vs,ee with gas_obs := tail)) /\
-  expr_sim_inv_mods mods ce cx env es /\
-  stmt_state_rel (H0:(bool # bytes32 # type_value) list # num list) ctx func ce cx es s /\
-  stmt_state_rel (H1:(bool # bytes32 # type_value) list # num list) ctx func ce cx ee t /\
-  local_ptrs_reserved ce sh /\ su.cs_next_id <= sh.cs_next_id /\ ci_mono sh ss /\
-  wb_frame ce es es sh s z /\ ghost_kept_at lo ce es sh G tn s Gz tz /\
-  wb_frame ce es ee ss z t /\ ghost_kept_at lo ce es ss Gz tz z G1 tn1 /\
-  evaluate_type (get_tenv cx) (BaseT (BytesT (Dynamic n))) = SOME (BaseTV (BytesT (Dynamic n))) /\
-  expr_val_rel cx (BaseT (BytesT (Dynamic n))) (BytesV bs) (Var p) s /\
-  expr_val_at ce cx (BaseT (BytesT (Dynamic n))) sa su es (BytesV bs) (Var p) s /\
-  ptr_val_ok cx (BaseT (BytesT (Dynamic n))) (BytesV bs) (Var p) G tn s /\
-  not_fresh_at sh p /\ eval_operand (Var p) s = SOME w /\
-  not_fresh_at ss l /\ not_fresh_at ss q /\
-  eval_operand (Var l) z = SOME (n2w (LENGTH bs)) /\
-  op_taint tz (Var l) = {} /\ op_prov Gz (Var l) = NONE /\
-  lookup_var q z = SOME (n2w (w2n w + 32)) /\ ptr_covers Gz tz q z (LENGTH bs) ==>
-  eval_operand (Var l) t = SOME (n2w (LENGTH bs)) /\
-  op_taint tn1 (Var l) = {} /\ op_prov G1 (Var l) = NONE /\
-  ?a. lookup_var q t = SOME a /\ ptr_covers G1 tn1 q t (LENGTH bs) /\
-      (bs = [] \/ w2n a + LENGTH bs <= t.vs_alloca_next) /\
-      (!i. w2n a <= i /\ i < w2n a + LENGTH bs ==> i NOTIN tn1.t_mem) /\
-      read_memory (w2n a) (LENGTH bs) t = bs
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all blueprint_raw_borrowed_window_nonmutating >> simp[]
-QED
-
 (* The destination ALLOCA uses the returned tag. The source unwrap
    still uses the child's checked post/physical type pair. *)
 Theorem blueprint_raw_copy_store_entry[local]:
@@ -11571,65 +11384,6 @@ Resume create_blueprint_finish_no_phi[dispatch]:
 QED
 
 Finalise create_blueprint_finish_no_phi[local]
-
-Theorem create_blueprint_finish[local]:
-  compile_create_blueprint_check lit target off sm = (codep,sn) /\
-  compile_create_blueprint_append target amount sop off codep args_ptr cnt rof sn = (result,sb) /\
-  fn_has_code sm sb func /\ body_inv tops ctx cenv cx /\ MEM func ctx.ctx_functions /\
-  (!fn i z. frag_reachable ctx func s fn i z ==> dalloca_fmp_headroom i z) /\
-  storage_trace_domain cx st0 ee.storage_trace /\
-  stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx es s0 /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
-  wb_frame cenv es ee sa s0 s /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-  alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
-  local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!x k. cenv.ce_return_buf = SOME (PtrVar (Var x) k) ==> not_fresh_at sm x) /\
-  (!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sm x) /\
-  return_buf_frame d cenv sm s /\ fn_inst_ids_distinct func /\
-  ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
-  accounts_well_typed ee.accounts /\ LENGTH bs = 20 /\ outcomes_accounts_typed ee.outcomes /\
-  eval_operand target s = SOME (typed_val_to_w256 (BaseTV AddressT) (BytesV bs)) /\
-  op_taint tn target = {} /\ eval_operand amount s = SOME aw /\ op_taint tn amount = {} /\
-  OPTREL (\op w. eval_operand op s = SOME w /\ op_taint tn op = {}) sop sw /\
-  eval_operand off s = SOME ow /\ op_taint tn off = {} /\ op_prov G off = NONE /\
-  eval_operand cnt s = SOME (n2w (LENGTH args)) /\ op_taint tn cnt = {} /\ op_prov G cnt = NONE /\
-  LENGTH args < 2 ** 64 /\
-  (!x. MEM (Var x) [target;off;args_ptr;cnt;amount] \/ sop = SOME (Var x) ==> not_fresh_at sm x) /\
-  (cnt <> Lit 0w ==> ?q a. args_ptr = Var q /\ lookup_var q s = SOME a /\
-    ptr_covers G tn q s (LENGTH args) /\ (args = [] \/ w2n a + LENGTH args <= s.vs_alloca_next) /\
-    (!i. w2n a <= i /\ i < w2n a + LENGTH args ==> i NOTIN tn.t_mem) /\
-    read_memory (w2n a) (LENGTH args) s = args) /\
-  code = (lookup_account (word_of_bytes_be bs) ee.accounts).code /\
-  post_value_type cenv e = BaseT AddressT /\ expr_has_effect e /\
-  (!tail. source (ee with gas_obs := tail) =
-    if ~(if lit then blueprint_size_ok (blueprint_copy_size (w2n ow) code) else w2n ow < LENGTH code) then
-      (INR (Error (RuntimeError "create source has no deployable code")),ee with gas_obs := tail)
-    else if (blueprint_copy_size (w2n ow) code) + LENGTH args > 2 * max_code_size then
-      (INR (Error (RuntimeError "create initcode too large")),ee with gas_obs := tail)
-    else bind (ignore_bind (check_not_static cx)
-      (create_oracle_result sw (w2n aw) (blueprint_initcode (blueprint_copy_size (w2n ow) code) (w2n ow) code args) rof))
-      (read_result cx) (ee with gas_obs := tail)) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0 source (ee,s,G,tn)
-    (\H res ee' G' tn' t. ?v. res = INL v /\
-      expr_post H ctx func cenv cx e es sa sb s0 ee' v result t /\
-      expr_store_bound cx (BaseT AddressT) v result t /\
-      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-      s0.vs_alloca_next <= t.vs_alloca_next /\
-      ghost_inv_at (DF H) lo d cenv cx ee' G' tn' t /\
-      ptr_val_ok cx (BaseT AddressT) v result G' tn' t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
-    (\H res ee' gt r. expr_exit res r /\ halt_exit H cx ee' res r /\
-       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `body_inv tops ctx cenv cx` (fn inv =>
-    qpat_assum `MEM func ctx.ctx_functions`
-      (assume_tac o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi o CONJ inv)) >>
-  drule_all create_blueprint_finish_no_phi >> simp[]
-QED
 
 (* Encode the witnessed constructor rows and preserve their registered byte
    window across the later scalar operands. *)

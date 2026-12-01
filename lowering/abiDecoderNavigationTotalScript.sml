@@ -131,30 +131,3 @@ Proof
   goal_assum (drule_at Any) >> gvs[abi_decoder_prune_vars_def]
 QED
 
-Theorem abi_decode_truncated_head_probe[local]:
-  compile_abi_decode_range_check (Lit 0w) (Lit 32w) (Lit 31w) st = ((),st') /\
-  fresh_vars_wrt st s ==>
-  ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
-Proof
-  strip_tac >>
-  `eval_operand (Lit 0w) s = SOME (0w:bytes32) /\
-   eval_operand (Lit 32w) s = SOME (32w:bytes32) /\
-   eval_operand (Lit 31w) s = SOME (31w:bytes32)` by simp[eval_operand_def] >>
-  drule_all compile_abi_decode_range_check_total >> simp[dimword_def]
-QED
-
-Theorem abi_decode_wrapped_member_probe[local]:
-  compile_getelemptr_abi src T off MLOAD base_op hi st = (member_op,st') /\
-  hi <> Lit 0w /\ eval_operand src s = SOME (1w:bytes32) /\
-  eval_operand base_op s = SOME (n2w src_base) /\
-  abi_decode_load MLOAD (n2w (src_base + (1 + off)) : bytes32) s =
-    n2w (dimword (:256) - 1) /\ fresh_vars_wrt st s ==>
-  ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
-Proof
-  strip_tac >>
-  `eval_operand src s = SOME (n2w 1 : bytes32)` by simp[] >>
-  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  `1 < dimword (:256) /\ dimword (:256) - 1 < dimword (:256)` by
-    simp[dimword_def] >>
-  drule_all abi_decode_dynamic_member_total >> simp[dimword_def]
-QED

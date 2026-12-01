@@ -62,12 +62,6 @@ Proof
   simp[mcopy_def, write_memory_with_expansion_def]
 QED
 
-Theorem concat_mload_with_vars[local]:
-  !a t V. mload a (t with vs_vars := V) = mload a t
-Proof
-  simp[mload_def]
-QED
-
 Theorem concat_fixed_step_run:
   !data_ptr off_ptr v m sa sb s dp off vw.
     (do offset_op <- emit_op MLOAD [off_ptr];

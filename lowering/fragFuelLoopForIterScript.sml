@@ -26,35 +26,6 @@ Ancestors
 Libs
   fragFuelLib monadsyntax
 
-(* Restrict writes to pre-loop variables and, when present, the newly
-   allocated local pointer.  Later compiler temporaries remain protected. *)
-Theorem iter_body_kept_outer[local]:
-  vars_kept M ({x | x IN Wv /\ var_below N0 x} UNION P) s t /\
-  N <= M /\ N <= N0 /\ (!x. x IN P ==> ~var_below N x) ==>
-  vars_kept N Wv s t
-Proof
-  rw[vars_kept_def, var_below_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
-QED
-
-Theorem iter_body_fresh_protected[local]:
-  N0 <= n /\ n < M /\
-  (!x. x IN P ==> x <> STRING #"%" (toString n)) ==>
-  var_below M (STRING #"%" (toString n)) /\
-  STRING #"%" (toString n) NOTIN
-    ({x | x IN Wv /\ var_below N0 x} UNION P)
-Proof
-  simp[var_below_def, ASCIInumbersTheory.toString_inj] >>
-  rpt strip_tac >> gvs[] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]
-QED
-
-Theorem iter_body_kept_protected[local]:
-  vars_kept M ({x | x IN Wv /\ var_below N0 x} UNION P) s t /\
-  var_below M x /\ ~var_below N0 x /\ x NOTIN P ==>
-  lookup_var x t = lookup_var x s
-Proof
-  simp[vars_kept_def] >> metis_tac[]
-QED
-
 Theorem iter_declare_ctor_exit[local]:
   declare_local ce id ty st = (bc,st') ==>
   bc.ce_ctor_exit_label = ce.ce_ctor_exit_label

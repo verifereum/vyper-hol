@@ -155,39 +155,6 @@ Definition phi_slot_audit_phis_def:
      mk_inst 1 PHI [Label "L"; Var "b"; Label "R"; Var "c"] ["y"]]
 End
 
-Theorem phi_slot_audit_maps[local]:
-  FST (build_phi_maps "L" phi_slot_audit_phis) =
-    FST (build_phi_maps "R" phi_slot_audit_phis) /\
-  phi_slot_trace (FST (build_phi_maps "L" phi_slot_audit_phis))
-    ["a"; "b"; "c"; "pass"; "a"] = [INR 0; INR 1; INL "pass"] /\
-  MAP (\i. FLOOKUP (SND (build_phi_maps "L" phi_slot_audit_phis)) i) [0;1] =
-    [SOME "a"; SOME "b"] /\
-  MAP (\i. FLOOKUP (SND (build_phi_maps "R" phi_slot_audit_phis)) i) [0;1] =
-    [SOME "a"; SOME "c"] /\
-  input_vars_from "L" phi_slot_audit_phis ["a";"b";"c";"pass";"a"] =
-    ["a";"b";"pass"] /\
-  input_vars_from "R" phi_slot_audit_phis ["a";"b";"c";"pass";"a"] =
-    ["a";"c";"pass"] /\
-  phi_uses_disjoint phi_slot_audit_phis
-Proof
-  EVAL_TAC
-QED
-
-Theorem phi_slot_audit_search[local]:
-  MAP (\v. MEM v ["b";"c"])
-    (input_vars_from "L" phi_slot_audit_phis ["a";"b";"c";"pass";"a"]) =
-    [F;T;F] /\
-  MAP (\v. MEM v ["b";"c"])
-    (input_vars_from "R" phi_slot_audit_phis ["a";"b";"c";"pass";"a"]) =
-    [F;T;F] /\
-  stack_find (\v. MEM v ["b";"c"]) (REVERSE
-    (input_vars_from "L" phi_slot_audit_phis ["a";"b";"c";"pass";"a"])) = SOME 1 /\
-  stack_find (\v. MEM v ["b";"c"]) (REVERSE
-    (input_vars_from "R" phi_slot_audit_phis ["a";"b";"c";"pass";"a"])) = SOME 1
-Proof
-  EVAL_TAC
-QED
-
 (* Producer audit (C3.2.2.6). The signatures below are proposed obligations,
    NOT theorems proved by the bounded tests above.
 

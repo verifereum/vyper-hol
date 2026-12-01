@@ -393,49 +393,6 @@ Proof
   >> Cases_on `h = v` >> gvs[]
 QED
 
-(* Domain characterization: every entry in var map after canon_outputs/operands/inst
-   came from outputs, operand Vars, or was already in the input map *)
-Theorem canon_outputs_domain[local]:
-  !vs vm vm' idxs v i.
-    canon_outputs vm vs = (vm', idxs) /\
-    ALOOKUP vm' v = SOME i ==>
-    MEM v vs \/ (?j. ALOOKUP vm v = SOME j)
-Proof
-  Induct >> rw[canon_outputs_def, LET_THM] >>
-  rpt (pairarg_tac >> fs[]) >> rw[] >>
-  res_tac >> gvs[] >>
-  Cases_on `v = h` >> gvs[]
-QED
-
-Theorem canon_operands_domain[local]:
-  !ops vm vm' cops v i.
-    canon_operands vm ops = (vm', cops) /\
-    ALOOKUP vm' v = SOME i ==>
-    MEM (Var v) ops \/ (?j. ALOOKUP vm v = SOME j)
-Proof
-  Induct >> rw[canon_operands_def, LET_THM] >>
-  rpt (pairarg_tac >> fs[]) >> rw[] >>
-  res_tac >> gvs[] >>
-  Cases_on `h` >> gvs[canon_operand_def, LET_THM] >>
-  BasicProvers.every_case_tac >> gvs[] >> metis_tac[]
-QED
-
-Theorem canon_inst_domain[local]:
-  !vm inst vm' ci v i.
-    canon_inst vm inst = (vm', ci) /\
-    ALOOKUP vm' v = SOME i ==>
-    MEM v inst.inst_outputs \/ MEM (Var v) inst.inst_operands \/
-    (?j. ALOOKUP vm v = SOME j)
-Proof
-  rw[canon_inst_def, LET_THM] >>
-  pairarg_tac >> fs[] >>
-  pairarg_tac >> fs[] >> rw[] >>
-  `MEM (Var v) inst.inst_operands \/ ?j. ALOOKUP var_map' v = SOME j`
-    by metis_tac[canon_operands_domain] >>
-  gvs[] >>
-  metis_tac[canon_outputs_domain]
-QED
-
 (* When all Var operands are already in the map, canon_operands
    doesn't change the map — it only computes canonical operand forms *)
 Theorem canon_operands_map_unchanged[local]:
@@ -460,8 +417,7 @@ Proof
   gvs[]
 QED
 
-(* Complete ALOOKUP characterization for canon_inst.
-   Subsumes: canon_inst_domain, canon_inst_output_idx, canon_inst_alookup_mono *)
+(* Complete ALOOKUP characterization for canon_inst. *)
 Theorem canon_inst_alookup_complete[local]:
   !vm inst vm' ci.
     canon_inst vm inst = (vm', ci) /\

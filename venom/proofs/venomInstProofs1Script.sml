@@ -571,27 +571,6 @@ Proof
   >- mem_write_opcode_tac
 QED
 
-Triviality step_inst_base_mem_write_preserves_static_fields:
-  !inst s s'. step_inst_base inst s = OK s' /\
-    is_mem_write_op inst.inst_opcode ==>
-    s'.vs_transient = s.vs_transient /\
-    s'.vs_logs = s.vs_logs /\
-    s'.vs_accounts = s.vs_accounts /\
-    contract_storage s' = contract_storage s
-Proof
-  rpt gen_tac >> strip_tac >>
-  Cases_on `inst.inst_opcode` >> gvs[is_mem_write_op_def]
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-  >- mem_write_opcode_tac
-QED
-
 (* Reject non-call opcodes without traversing the large frame conclusion. *)
 val ext_call_opcode_filter_tac = let
   val ss = bool_ss ++ rewrites [is_ext_call_op_def]

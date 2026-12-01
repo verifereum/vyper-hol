@@ -56,13 +56,6 @@ Proof
   drule nub_MAP_INJ >> simp[MAP_REVERSE]
 QED
 
-Theorem nub_first_order_probe[local]:
-  nub_first [0n;1;0] = [0;1] /\
-  nub_first [0n;0;1;0] = [0;1]
-Proof
-  EVAL_TAC
-QED
-
 (* ===== Removability ===== *)
 
 (* An instruction is removable (can be NOP'd) if:

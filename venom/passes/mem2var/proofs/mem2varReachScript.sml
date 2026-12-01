@@ -295,14 +295,6 @@ Proof
   drule_all step_inst_base_ok_preserves_allocas >> simp[]
 QED
 
-Theorem m2v_enters_block_alloca_record[local]:
-  enters_block fn s s' /\ FLOOKUP s.vs_allocas aid = SOME site ==>
-  FLOOKUP s'.vs_allocas aid = SOME site
-Proof
-  rw[enters_block_def] >>
-  drule_then strip_assume_tac eval_phis_preserves_alloca_fields >> simp[]
-QED
-
 Theorem m2v_dalloca_origin_base[local]:
   i.inst_opcode = DALLOCA /\ step_inst fuel ctx i s = OK s' /\
   out_prov [] G i s' = SOME (b,sz) ==> b = w2n s.vs_fmp

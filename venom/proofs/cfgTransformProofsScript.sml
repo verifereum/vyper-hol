@@ -63,15 +63,6 @@ QED
 
 (* ===== Block List Operations: replace_block ===== *)
 
-Theorem lookup_block_replace_neq_counterexample[local]:
-  let bb1 = <| bb_label := "A"; bb_instructions := [] |> in
-  let new_bb = <| bb_label := "B"; bb_instructions := [] |> in
-  lookup_block "B" (replace_block "A" new_bb [bb1]) <>
-  lookup_block "B" [bb1]
-Proof
-  EVAL_TAC
-QED
-
 Theorem ALL_DISTINCT_replace_block:
   !lbl new_bb bbs.
     ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs) /\

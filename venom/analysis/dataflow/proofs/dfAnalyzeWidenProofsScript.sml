@@ -1697,18 +1697,6 @@ Proof
   \\ simp[]
 QED
 
-(* If f SUBMAP h and FDOM f, FDOM g are disjoint, then f SUBMAP (g FUNION h) *)
-Triviality submap_funion_disjoint:
-  !(f:'a |-> 'b) g h.
-    f SUBMAP h /\ DISJOINT (FDOM f) (FDOM g) ==> f SUBMAP (FUNION g h)
-Proof
-  rw[finite_mapTheory.SUBMAP_DEF, finite_mapTheory.FUNION_DEF,
-     pred_setTheory.IN_UNION, pred_setTheory.DISJOINT_DEF,
-     pred_setTheory.EXTENSION, pred_setTheory.IN_INTER,
-     pred_setTheory.NOT_IN_EMPTY] >>
-  metis_tac[]
-QED
-
 (* Fold output keys for different labels are disjoint *)
 Theorem fold_inst_disjoint:
   !dir transfer b instrs_b entry_b fv_b im_b

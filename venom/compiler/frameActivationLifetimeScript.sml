@@ -122,10 +122,3 @@ Proof
   disch_then (qspecl_then [`0`, `[0]`] mp_tac) >> simp[lifetime_step_def]
 QED
 
-Theorem lifetime_reused_depth_probe[local]:
-  lifetime_annotations 0 [0]
-    [NONE; SOME (OriginResume fuel fn inst s ret send post); NONE] =
-  [[0]; [1;0]; [0]; [3;0]]
-Proof
-  simp[lifetime_annotations_def, lifetime_step_def]
-QED

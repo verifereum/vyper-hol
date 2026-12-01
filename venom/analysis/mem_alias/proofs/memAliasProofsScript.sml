@@ -29,14 +29,6 @@ Proof
   fs[]
 QED
 
-(* FOLDL preserves a property if step preserves it *)
-Theorem foldl_preserves_P[local]:
-  ∀ks (f : 'a |-> 'b) step P.
-    P f ∧ (∀s k. P s ⇒ P (step s k)) ⇒ P (FOLDL step f ks)
-Proof
-  Induct >> rw[]
-QED
-
 (* ===================================================================
    Layer 2: The FOLDL inside ma_add_location
    =================================================================== *)

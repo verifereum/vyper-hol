@@ -123,13 +123,6 @@ Proof
   simp[MEM_MAP] >> metis_tac[]
 QED
 
-(* Without wf_function, preds can reference labels outside fn_labels. *)
-Triviality ce_preds_domain_false:
-  cfg_preds_of (cfg_analyze ce_fn1) "b" <> [] /\ ~MEM "b" (fn_labels ce_fn1)
-Proof
-  cfg_eval_tac >> simp[ce_fn1_def] >> cfg_eval_tac
-QED
-
 Theorem cfg_analyze_preds_domain:
   !fn lbl.
     wf_function fn /\
@@ -150,18 +143,6 @@ QED
 (* ==========================================================================
    2) Structural correctness
    ========================================================================== *)
-
-(* Without wf_function (ALL_DISTINCT labels), duplicate labels cause
-   build_succs to keep only the last block's successors. *)
-Triviality ce_preserves_bb_succs_false:
-  let bb = <| bb_label := "a";
-     bb_instructions := [<| inst_id := 0; inst_opcode := JMP;
-       inst_operands := [Label "b"]; inst_outputs := [] |>] |> in
-  MEM bb ce_fn2.fn_blocks /\
-  cfg_succs_of (cfg_analyze ce_fn2) bb.bb_label <> bb_succs bb
-Proof
-  simp[ce_fn2_def] >> cfg_eval_tac
-QED
 
 Theorem cfg_analyze_preserves_bb_succs:
   !fn bb.
@@ -213,15 +194,6 @@ Proof
   Cases_on `entry_block fn` >> simp[] >>
   disch_then (fn th => REWRITE_TAC [th]) >>
   simp[dfs_pre_walk_distinct]
-QED
-
-(* Without wf_function, DFS can visit labels outside fn_labels (via
-   jumps to non-existent blocks), breaking the set equality. *)
-Triviality ce_reachable_sets_false:
-  MEM "b" (cfg_dfs_post (cfg_analyze ce_fn1)) /\
-  ~cfg_reachable_of (cfg_analyze ce_fn1) "b"
-Proof
-  simp[ce_fn1_def] >> cfg_eval_tac
 QED
 
 (* Local helper: characterize cfg_reachable_of under wf_function.
@@ -332,17 +304,6 @@ QED
 (* ==========================================================================
    4) Semantic reachability
    ========================================================================== *)
-
-(* Without wf_function, cfg_path can reach labels that cfg_reachable_of
-   rejects (because build_reachable only covers fn_labels). *)
-Triviality ce_semantic_reachability_false:
-  entry_block ce_fn1 = SOME (HD ce_fn1.fn_blocks) /\
-  ~(cfg_reachable_of (cfg_analyze ce_fn1) "b" <=>
-    cfg_path (cfg_analyze ce_fn1) (HD ce_fn1.fn_blocks).bb_label "b")
-Proof
-  simp[ce_fn1_def] >> cfg_eval_tac >>
-  simp[relationTheory.RTC_RULES]
-QED
 
 Theorem cfg_analyze_semantic_reachability_proof:
   !fn bb lbl.

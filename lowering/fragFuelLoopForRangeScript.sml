@@ -42,36 +42,6 @@ Proof
   gvs[var_below_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
-(* Declaration changes only the new pointer's write permission. *)
-Theorem range_body_declare[local]:
-  !ce id ty st bc st1 N W E lc b c.
-    cenv_ptrs_in W ce /\ cenv_ptrs_below N ce /\
-    N <= st.cs_next_var /\ stmt_exits_in E ce lc /\
-    declare_local ce id ty st = (bc,st1) ==>
-    cenv_ptrs_in
-      (if ce.ce_alloca_locals then
-         STRING #"%" (toString st.cs_next_var) INSERT
-           {x | x IN W /\ var_below N x}
-       else {x | x IN W /\ var_below N x}) bc /\
-    cenv_ptrs_below st1.cs_next_var bc /\
-    stmt_exits_in (E UNION {b;c}) bc (InLoop b c)
-Proof
-  rpt gen_tac >>
-  Cases_on `ce.ce_alloca_locals` >>
-  simp[declare_local_def, comp_bind_def, comp_return_def, fresh_var_def, LET_THM,
-       cenv_ptrs_in_def, cenv_ptrs_below_def, stmt_exits_in_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt strip_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE, AllCaseEqs()]
-  >~ [`var_below (k + 1) (STRING #"%" (toString k))`]
-  >- simp[var_below_def, ASCIInumbersTheory.toString_inj] >>
-  qpat_assum `!i v z. FLOOKUP _ i = SOME (PtrVar (Var v) z) ==> v IN _`
-    (drule_then assume_tac) >>
-  qpat_assum `!i v z. FLOOKUP _ i = SOME (PtrVar (Var v) z) ==> var_below N v`
-    (drule_then assume_tac) >>
-  simp[] >> gvs[var_below_def] >>
-  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
-QED
-
 (* Exact fixed-code boundary; unlike fuel_ok_emit this retains the values. *)
 Theorem range_condition_outcome[local]:
   !G ctx fn s bb eqi br counter endpoint test c e yes no N Wv.

@@ -27,18 +27,6 @@ Proof
   Cases_on `k <= LENGTH hds` >> simp[MIN_DEF] >> decide_tac
 QED
 
-(* The unconditional dec equality proposed for static windows needs a
-   validity or byte-width premise: the ABI datatype itself permits bytes33. *)
-Theorem abi_valid_static_window_width_probe[local]:
-  ~is_dynamic (Bytes (SOME 33)) /\
-  static_length (Bytes (SOME 33)) <= LENGTH (REPLICATE 33 (0w:word8)) /\
-  dec (Bytes (SOME 33))
-    (TAKE (static_length (Bytes (SOME 33))) (REPLICATE 33 (0w:word8))) <>
-  dec (Bytes (SOME 33)) (REPLICATE 33 (0w:word8))
-Proof
-  EVAL_TAC
-QED
-
 Theorem abi_valid_static_window:
   ~is_dynamic at /\ static_length at <= k ==>
   (vyper_decode_valid_enc at (TAKE k bs) <=> vyper_decode_valid_enc at bs)

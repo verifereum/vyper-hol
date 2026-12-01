@@ -206,21 +206,3 @@ Proof
   Cases_on `bound` >> simp[EL_REPLICATE, Excl "enc_def"]
 QED
 
-Theorem structural_empty_encoding_probe[local]:
-  LIST_REL (\ty av. ~is_dynamic ty ==>
-    LENGTH (enc ty av) = abi_member_head_size ty) [] [] /\
-  enc (Tuple []) (ListV []) = [] /\
-  enc (Array (SOME 0) (Tuple [])) (ListV []) = []
-Proof
-  EVAL_TAC
-QED
-
-Theorem structural_zero_width_child_probe[local]:
-  LIST_REL (\ty av. ~is_dynamic ty ==>
-    LENGTH (enc ty av) = abi_member_head_size ty)
-    [Tuple []] [ListV []] /\
-  abi_tuple_child_offset [Tuple []] [ListV []] 0 = 0 /\
-  LENGTH (enc (Tuple []) (ListV [])) = 0
-Proof
-  EVAL_TAC
-QED
