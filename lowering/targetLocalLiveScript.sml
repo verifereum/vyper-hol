@@ -93,15 +93,6 @@ Proof
   suspend "singleton"
 QED
 
-(* The local keeps its type across states meeting expr_sim_inv. *)
-Theorem local_entry_type_kept[local]:
-  expr_sim_inv cenv cx env a /\ expr_sim_inv cenv cx env b /\
-  lookup_scopes id a.scopes = SOME ea ==>
-  ?eb. lookup_scopes id b.scopes = SOME eb /\ eb.type = ea.type
-Proof
-  suspend "singleton"
-QED
-
 Theorem fixed_extension_step[local]:
   state_well_typed st /\ lookup_scopes id st.scopes = SOME entry /\
   fixed_shape_path entry.type path /\
@@ -127,23 +118,6 @@ Proof
   gvs[subscripts_type_def, AllCaseEqs()]
 QED
 
-(* A base that passes through no dynamic-array element ends on a fixed
-   path, typed as the target. *)
-Theorem local_base_fixed_shape[local]:
-  !bt cenv cx env s ty id path s' entry.
-  target_pre cenv cx env bt s /\
-  type_place_target env bt = SOME (Type ty) /\
-  target_root bt = NameTarget id /\
-  eval_base_place cx bt s = (INL (PlaceR (MemoryPlace id path)),s') /\
-  lookup_scopes id s'.scopes = SOME entry /\
-  ~target_through_dynarray cenv bt ==>
-  fixed_shape_path entry.type path /\
-  ?tv. evaluate_type env.type_defs ty = SOME tv /\
-       subscripts_type entry.type path = SOME tv
-Proof
-  suspend "singleton"
-QED
-
 (* ===== Liveness across an index ===== *)
 
 (* An index of a target whose base passes through a dynamic-array element
@@ -165,48 +139,6 @@ Proof
   imp_res_tac read_result_state >> gvs[] >>
   irule eval_expr_unwritten_local >>
   gvs[expr_accesses_def] >> metis_tac[]
-QED
-
-Theorem dynarray_index_keeps_local[local]:
-  target_pre cenv cx env (SubscriptTarget bt e) s /\
-  target_root bt = NameTarget id /\ target_through_dynarray cenv bt /\
-  bind (eval_expr cx e) (read_result cx) a = (INL key,b) ==>
-  lookup_scopes id b.scopes = lookup_scopes id a.scopes
-Proof
-  `!t cenv cx env st.
-     target_pre cenv cx env t st ==>
-     target_pre_mods [(NONE,cx_tops cx)] cenv cx env t st` suffices_by
-    metis_tac[dynarray_index_keeps_local_mods] >>
-  rpt gen_tac >> rewrite_tac[target_pre_def, target_pre_mods_def] >>
-  strip_tac >>
-  (* The extra singleton invariant is independent of the evaluation state. *)
-  `!s. expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env s <=>
-       expr_sim_inv cenv cx env s` by
-    (qpat_assum `expr_sim_inv _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_split_def]) >>
-     rewrite_tac[expr_sim_inv_split_def] >> metis_tac[]) >>
-  simp[] >>
-  `!u. target_indices_pre cenv cx env u ==>
-       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env u` suffices_by
-    metis_tac[] >>
-  ho_match_mp_tac base_assignment_target_induct >>
-  simp[target_indices_pre_def, target_indices_pre_mods_def] >>
-  metis_tac[expr_body_pre_split_def]
-QED
-
-(* A live base place stays live across any successful run of the index. *)
-Theorem index_keeps_live[local]:
-  target_pre cenv cx env (SubscriptTarget bt e) s /\
-  type_place_target env bt = SOME bvt /\ target_root bt = NameTarget id /\
-  eval_base_place cx bt s = (INL (PlaceR (MemoryPlace id path)),mid) /\
-  lookup_scopes id mid.scopes = SOME entry /\
-  evaluate_subscripts entry.type entry.value path = INL v /\
-  bind (eval_expr cx e) (read_result cx) (mid with gas_obs := gs) =
-    (INL key,fin) ==>
-  ?entry' v'. lookup_scopes id fin.scopes = SOME entry' /\
-    evaluate_subscripts entry'.type entry'.value path = INL v'
-Proof
-  suspend "singleton"
 QED
 
 (* ===== The exported forms ===== *)
@@ -314,13 +246,6 @@ Proof
   qpat_x_assum `!i ty en. _ /\ lookup_scopes i b.scopes = SOME en ==> _`
     (qspecl_then [`id`, `x`, `x'`] mp_tac) >> simp[]
 QED
-
-Resume local_entry_type_kept[singleton]:
-  strip_tac >>
-  fs[expr_sim_inv_split_def] >>
-  metis_tac[local_entry_type_kept_mods]
-QED
-Finalise local_entry_type_kept[local]
 
 Theorem local_base_fixed_shape_mods[local]:
   !bt mods cenv cx env s ty id path s' entry.
@@ -434,24 +359,6 @@ Proof
        fixed_shape_path_def, subscripts_type_def]
 QED
 
-Resume local_base_fixed_shape[singleton]:
-  rpt gen_tac >> strip_tac >>
-  `expr_sim_inv cenv cx env s` by fs[target_pre_def] >>
-  `!es. expr_sim_inv cenv cx env es <=>
-        expr_sim_inv_mods [(NONE,cx_tops cx)] cenv cx env es` by
-    (fs[expr_sim_inv_split_def] >> metis_tac[]) >>
-  `!t. target_indices_pre cenv cx env t ==>
-       target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env t` by
-    (recInduct base_assignment_target_induct >>
-     simp[target_indices_pre_def, target_indices_pre_mods_def,
-          expr_body_pre_split_def] >>
-     rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  `target_pre_mods [(NONE,cx_tops cx)] cenv cx env bt s` by
-    (fs[target_pre_def, target_pre_mods_def] >> metis_tac[]) >>
-  drule_all local_base_fixed_shape_mods >> simp[]
-QED
-Finalise local_base_fixed_shape[local]
-
 Theorem index_keeps_live_mods[local]:
   target_pre_mods mods cenv cx env (SubscriptTarget bt e) s /\
   type_place_target env bt = SOME bvt /\ target_root bt = NameTarget id /\
@@ -489,26 +396,6 @@ Proof
      fs[expr_sim_inv_mods_def, state_well_typed_def]) >>
   metis_tac[fixed_shape_path_live]
 QED
-
-Resume index_keeps_live[singleton]:
-  strip_tac >>
-  (* Use the initial state to obtain each index's static preconditions. *)
-  `target_pre_mods [(NONE,cx_tops cx)] cenv cx env (SubscriptTarget bt e) s` by
-    (fs[target_pre_def, target_pre_mods_def] >>
-     conj_tac >- fs[expr_sim_inv_split_def] >>
-     `!t. target_indices_pre cenv cx env t ==>
-          target_indices_pre_mods [(NONE,cx_tops cx)] cenv cx env t`
-       suffices_by simp[] >>
-     ho_match_mp_tac base_assignment_target_induct >>
-     simp[target_indices_pre_def, target_indices_pre_mods_def] >>
-     rpt strip_tac >>
-     qpat_x_assum `!es. expr_sim_inv _ _ _ es ==> expr_body_pre _ _ _ _ es`
-       (qspec_then `s` drule) >>
-     disch_then (strip_assume_tac o REWRITE_RULE [expr_body_pre_split_def]) >>
-     qhdtm_x_assum `expr_body_pre_mods` mp_tac >> simp[expr_body_pre_mods_def]) >>
-  drule_all index_keeps_live_mods >> simp[]
-QED
-Finalise index_keeps_live[local]
 
 Theorem local_base_place_live_mods:
   !bt mods cenv cx env s id vt pv t.

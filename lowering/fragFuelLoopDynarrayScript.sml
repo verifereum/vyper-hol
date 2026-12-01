@@ -349,27 +349,6 @@ Proof
       var_below_def, ASCIInumbersTheory.toString_inj]
 QED
 
-(* The straight-line body cut ends just before its back jump.  Its
-   temporary registers are fresh; only the loop counter may be overwritten. *)
-Theorem dynarray_body_fuel[local]:
-  !ce dt styp ctr sd dd Wv E.
-    (!d s Wv E. fuel_ok Wv {} E
-       (compile_store_memory_typed ce d dt s styp)) ==>
-    fuel_ok (ctr INSERT Wv) {} E
-      (do so <- emit_op MUL [Var ctr;Lit (n2w (type_memory_bytes ce styp))];
-          doff <- emit_op MUL [Var ctr;Lit (n2w (type_memory_bytes ce dt))];
-          sp <- emit_op ADD [sd;so];
-          dp <- emit_op ADD [dd;doff];
-          compile_store_memory_typed ce dp dt sp styp;
-          next <- emit_op ADD [Var ctr;Lit 1w];
-          emit_inst ASSIGN [next] [ctr]
-       od)
-Proof
-  rpt strip_tac >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst] >>
-  simp[is_terminator_def]
-QED
-
 (* The iteration interface cuts before the increment, preserving ctr. *)
 Theorem dynarray_body_cut_bound[local]:
   !ce dt styp ctr sd dd so doff sp dp a18 a19 a20 a21 a22 a23.

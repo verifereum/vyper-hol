@@ -33,15 +33,6 @@ Proof
   disch_then (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
-Theorem abi_step_base_ok_labels[local]:
-  step_inst_base inst s = OK t ==> t.vs_labels = s.vs_labels
-Proof
-  strip_tac >> drule step_inst_base_OK_not_INVOKE >> strip_tac >>
-  `step_inst 0 ctx inst s = OK t` by
-    simp[step_inst_non_invoke] >>
-  metis_tac[step_inst_preserves_labels_always]
-QED
-
 (* Select one exported opcode equation; never simplify the whole dispatcher. *)
 val abi_opcode_equations = CONJUNCTS step_inst_base_opcode_eqs;
 fun abi_rewrite_opcode eq = let

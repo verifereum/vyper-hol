@@ -12043,7 +12043,12 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
     (`valid_horizon cx st0 H (ee with gas_obs := xs).storage_trace` suffices_by simp[] >>
      irule (INST_TYPE [alpha |-> ``:unit``] vyperStorageFootprintTheory.valid_horizon_frame) >>
      qexistsl_tac [`assign_tuple_target_list cx gs vs`,`INL ()`,`fin`] >>
-     gvs[cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame]) >>
+     conj_tac >- simp[cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
+     conj_tac
+     >- (qpat_x_assum `fin with gas_obs := [] = fin` (fn eq =>
+           qpat_x_assum `assign_tuple_target_list cx gs vs (ee with gas_obs := xs) = _`
+             (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+     first_assum ACCEPT_TAC) >>
   `valid_horizon cx st0 H es.storage_trace` by
     (`valid_horizon cx st0 H (es with gas_obs := obs).storage_trace` suffices_by simp[] >>
      irule (INST_TYPE [alpha |-> ``:value``] vyperStorageFootprintTheory.valid_horizon_frame) >>

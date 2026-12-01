@@ -48,16 +48,6 @@ Proof
   fs[foldl_fupdate_not_mem, FLOOKUP_UPDATE]
 QED
 
-Triviality foldl_fupdate_const[local]:
-  !ls v m0 k.
-    ALL_DISTINCT ls /\ MEM k ls ==>
-    FLOOKUP (FOLDL (\m lbl. m |+ (lbl, v)) m0 ls) k = SOME v
-Proof
-  rpt strip_tac >>
-  qspecl_then [`ls`, `K v`, `m0`, `k`] mp_tac foldl_fupdate_flookup >>
-  simp[combinTheory.K_DEF]
-QED
-
 Theorem foldl_cond_insert_none[local]:
   !ls f m0 k.
     FLOOKUP m0 k = NONE /\

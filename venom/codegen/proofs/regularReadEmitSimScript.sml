@@ -5,19 +5,6 @@ Ancestors
   venomExecSemantics venomInst asmSem codegenRel contextCodegenRel list rich_list words
   byte cv_std vfmTypes arithmetic fcp divides
 
-Theorem read_outputs_singleton[local]:
-  (ef_read0 inst.inst_opcode \/ ef_read1 inst.inst_opcode \/
-   inst.inst_opcode = SHA3) /\ inst_wf inst ==>
-  ?out. inst.inst_outputs = [out]
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `LENGTH inst.inst_outputs = 1` suffices_by
-    simp[LENGTH_EQ_NUM_compute] >>
-  qpat_x_assum `ef_read0 _ \/ _` mp_tac >>
-  pure_rewrite_tac[ef_read0_def, ef_read1_def] >>
-  strip_tac >> fs[inst_wf_def]
-QED
-
 Theorem read0_compute_operands[local]:
   ef_read0 inst.inst_opcode /\ inst.inst_operands = [] ==>
   compute_operands inst = []

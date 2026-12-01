@@ -304,21 +304,6 @@ Proof
   irule wl_terminates2 >> metis_tac[]
 QED
 
-(* --- wl_step preserves EVERY valid_lbl under deps closure --- *)
-Theorem wl_step_preserves_valid[local]:
-  !changed process deps (valid_lbl : 'b -> bool) (P : 'a -> bool) p.
-    (!lbl st. changed lbl st (process lbl st) <=> process lbl st <> st) /\
-    (!lbl st. valid_lbl lbl /\ P st ==> P (process lbl st)) /\
-    (!lbl. valid_lbl lbl ==> EVERY valid_lbl (deps lbl)) /\
-    P (SND p) /\ EVERY valid_lbl (FST p) /\ FST p <> [] ==>
-    P (SND (wl_step changed process deps p)) /\
-    EVERY valid_lbl (FST (wl_step changed process deps p))
-Proof
-  rw[wl_step_def] >>
-  Cases_on `p` >> Cases_on `q` >> fs[listTheory.EVERY_DEF] >>
-  Cases_on `process h r = r` >> fs[listTheory.EVERY_APPEND]
-QED
-
 (* --- Public API: fixpoint (restricted) --- *)
 Theorem wl_iterate_fixpoint_process_restricted:
   !m b changed (process : 'b -> 'a -> 'a) deps wl0 st0 all_lbls

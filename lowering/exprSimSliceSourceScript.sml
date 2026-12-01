@@ -72,17 +72,6 @@ Proof
   simp[slice_operands_ok_def]
 QED
 
-Theorem slice_empty_at_end[local]:
-  evaluate_slice (BytesV [1w; 2w]) (IntV 2) (IntV 0) 0 =
-    INL (BytesV []) /\
-  evaluate_slice (StringV "ab") (IntV 2) (IntV 0) 0 =
-    INL (StringV "") /\
-  evaluate_slice (BytesV [1w; 2w]) (IntV 3) (IntV 0) 0 =
-    INR (RuntimeError "evaluate_slice range")
-Proof
-  simp[evaluate_slice_def, dest_NumV_def, compatible_bound_def]
-QED
-
 Theorem slice_eval_ordinary:
   code_slice_source (Slice n) [src; start; len] = NONE ==>
   eval_expr cx (Builtin ann (Slice n) [src; start; len]) =
@@ -203,15 +192,6 @@ Proof
   CONV_TAC (LAND_CONV
     (computeLib.RESTR_EVAL_CONV [``expr_type``, ``bytelike_type_bound``])) >>
   simp[]
-QED
-
-Theorem slice_nonliteral_match[local]:
-  (!lt j. len <> Literal lt (IntL j)) ==>
-  (case len of Literal lt (IntL j) => P j | _ => B) = B
-Proof
-  strip_tac >> Cases_on `len` >> simp[] >>
-  rename1 `Literal lt lit` >> Cases_on `lit` >> simp[] >>
-  metis_tac[]
 QED
 
 Theorem slice_nonliteral_static_bound[local]:

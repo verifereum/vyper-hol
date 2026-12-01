@@ -165,18 +165,6 @@ Proof
   gvs[fuel_outcome_def] >> metis_tac[]
 QED
 
-Theorem sa_increment_bound[local]:
-  k < w2n (n2w n : 256 word) ==>
-  k+1 <= w2n (n2w n : 256 word) /\
-  w2n (n2w (k+1) : 256 word) = k+1 /\
-  w2n (n2w n : 256 word) - (k+1) < w2n (n2w n : 256 word) - k
-Proof
-  strip_tac >>
-  `w2n (n2w n : 256 word) < dimword (:256)` by simp[w2n_lt] >>
-  `k+1 < dimword (:256)` by decide_tac >>
-  gvs[w2n_n2w, LESS_MOD]
-QED
-
 (* The layout theorem is purely symbolic: its only non-definitional premise
    is the slow-branch guard.  It uses compile_copy_sarray_typed_slow, whose
    proof is one unfolding of compile_store_memory_typed_def. *)

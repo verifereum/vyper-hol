@@ -1,7 +1,7 @@
 Theory exprSimIfExpWidenedRoot
 Ancestors
   exprSimIfExpWidenedSelectedCounted exprSimIfExpWidenedSource
-  exprSimIfExpWidenedPost exprSimIfExpWidenedCode
+  exprSimIfExpWidenedPost
   exprSimDefs exprLoweringProps exprSimIfExp exprSimIfExpCompat
   exprSimUnwrap compileEnv loweringStateRelDefs gasContext fragExec stmtReasonVvMemory
   gasOutcome gasSummary fragGasMode fragGasPath fragGasSeqAbort

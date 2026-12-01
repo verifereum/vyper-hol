@@ -576,53 +576,6 @@ Proof
   drule_all gas_path_mem_then >> simp[]
 QED
 
-Theorem ctor_array_head_alias_probe[local]:
-  let cs = st with <| cs_next_var := 0; cs_next_id := 0; cs_current_insts := [] |>;
-      src = Var (STRING #"%" (toString 0));
-      code = emitted_insts cs
-        (SND (abi_decode_dynarray_checked_prefix src DLOAD (Lit 64w) 1 32 cs));
-      initial = s with <| vs_vars := FEMPTY |+ (STRING #"%" (toString 0), 0w);
-                           vs_data_section := REPLICATE 32 (0w:word8) |>
-  in case run_inst_seq (TAKE 7 code) initial of
-       OK t => inst_dload_in_section (EL 7 code) t
-     | _ => F
-Proof
-  simp[abi_decode_dynarray_checked_prefix_def, abi_decode_bytes_head_def,
-       abi_decode_dynarray_payload_guard_def, abi_decode_count_guard_def,
-       compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
-       emit_def, emitted_insts_def, dimword_def, fcpTheory.index_bit0, wordsTheory.dimindex_128,
-       fcpTheory.finite_bit0, wordsTheory.finite_128,
-       fcpTheory.index_one, fcpTheory.finite_one] >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
-  EVAL_TAC >> simp[] >> EVAL_TAC >>
-  simp[dimword_def, fcpTheory.index_bit0, wordsTheory.dimindex_128,
-       fcpTheory.finite_bit0, wordsTheory.finite_128,
-       fcpTheory.index_one, fcpTheory.finite_one, w2n_n2w,
-       bool_to_word_def, FLOOKUP_UPDATE, WORD_ADD_0] >> EVAL_TAC >>
-  simp[WORD_AND_IDEM] >> EVAL_TAC >> simp[vyperArithTheory.lt_dimword_256]
-QED
-
-Theorem ctor_array_head_data_section[local]:
-  abi_decode_bytes_head src hi st = (head,st') /\
-  run_inst_seq (emitted_insts st st') s = OK t ==>
-  t.vs_data_section = s.vs_data_section
-Proof
-  Cases_on `hi = Lit 0w`
-  >- (simp[abi_decode_bytes_head_def, comp_return_def] >>
-      rpt strip_tac >> gvs[emitted_insts_def, run_inst_seq_def]) >>
-  simp[abi_decode_bytes_head_def, compile_abi_decode_range_check_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
-  rpt strip_tac >> gvs[emitted_insts_def] >>
-  qpat_x_assum `run_inst_seq _ _ = _`
-    (assume_tac o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND, DROP_LENGTH_APPEND]) >>
-  gvs[run_inst_seq_def, mk_inst_def, step_inst_base_opcode_eqs,
-      exec_read1_def, AllCaseEqs()] >>
-  gvs[exec_pure1_def, exec_pure2_def, AllCaseEqs(), update_var_def]
-QED
-
 Theorem ctor_array_head_source_bound[local]:
   abi_decode_bytes_head src hi st = (head,st') /\
   eval_operand src s = SOME (n2w sb) /\ sb < dimword (:256) /\

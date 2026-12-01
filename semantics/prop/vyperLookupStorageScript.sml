@@ -375,19 +375,6 @@ Proof
   >> first_x_assum irule >> gvs[ETA_THM]
 QED
 
-(* Helper: sparse_has_type on enumerate implies EVERY on the original list,
-   given that the default value has the type. *)
-Theorem sparse_has_type_enumerate_EVERY_back[local]:
-  ∀vs tv n d i.
-    sparse_has_type tv n (enumerate_static_array d i vs) ∧
-    value_has_type tv d ⇒
-    EVERY (value_has_type tv) vs
-Proof
-  Induct >> simp[enumerate_static_array_def, LET_THM] >>
-  rpt gen_tac >> rw[] >> gvs[value_has_type_def] >>
-  metis_tac[]
-QED
-
 Theorem slots_in_range_offset_cong:
   (∀storage off1 tv off2.
     (n2w off1 : bytes32) = n2w off2 ⇒
@@ -472,18 +459,6 @@ Proof
      `w + n2w foff = n2w (w2n w + foff)` by
        simp[GSYM wordsTheory.word_add_n2w] >>
      simp[wordsTheory.w2n_n2w]) >>
-  gvs[]
-QED
-
-Theorem slots_in_range_w2n_n2w[local]:
-  ∀storage off tv.
-    slots_in_range storage (w2n ((n2w off):bytes32)) tv ⇒
-    slots_in_range storage off tv
-Proof
-  rpt strip_tac >>
-  `slots_in_range storage off tv =
-   slots_in_range storage (w2n ((n2w off):bytes32)) tv` by
-    (irule (CONJUNCT1 slots_in_range_offset_cong) >> simp[]) >>
   gvs[]
 QED
 

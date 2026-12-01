@@ -14,16 +14,6 @@ Proof
   metis_tac[FLOOKUP_DEF, optionTheory.option_nchotomy]
 QED
 
-Theorem current_final_producer_lookup_probe[local]:
-  strict_dom_vars_defined final st /\ st.vs_current_bb = h /\
-  (?b i. MEM b final.fn_blocks /\ MEM i b.bb_instructions /\
-    MEM x i.inst_outputs /\ fn_dominates final b.bb_label h /\
-    b.bb_label <> h) ==>
-  ?v. lookup_var x st = SOME v
-Proof
-  metis_tac[current_strict_dom_producer_lookup]
-QED
-
 Theorem current_conditional_cleanup_dominance:
   g = f with fn_blocks := simplify_current_phis_if enabled f.fn_blocks ==>
   (fn_reachable g l <=> fn_reachable f l) /\

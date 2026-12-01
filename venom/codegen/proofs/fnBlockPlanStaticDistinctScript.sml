@@ -68,39 +68,6 @@ Proof
   gvs[]
 QED
 
-Theorem phi_input_fold_distinct[local]:
-  !live acc placed om mm.
-    ALL_DISTINCT live /\ ALL_DISTINCT acc /\
-    (!i v. FLOOKUP mm i = SOME v ==> FLOOKUP om v = SOME i) /\
-    (!v i. MEM v acc /\ FLOOKUP om v = SOME i ==> MEM i placed) /\
-    (!v. MEM v acc /\ FLOOKUP om v = NONE ==> ~MEM v live) ==>
-    ALL_DISTINCT (FST (FOLDL (\(acc,placed) v.
-      case FLOOKUP om v of
-        NONE => (acc ++ [v],placed)
-      | SOME i => if MEM i placed then (acc,placed)
-                  else case FLOOKUP mm i of
-                         NONE => (acc,placed)
-                       | SOME w => (acc ++ [w],i::placed))
-      (acc,placed) live))
-Proof
-  Induct >- simp[] >> rpt gen_tac >> strip_tac >>
-  gvs[] >> Cases_on `FLOOKUP om h`
-  >- (simp[] >> first_x_assum irule >>
-      simp[ALL_DISTINCT_APPEND] >>
-      rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[] >> metis_tac[]) >>
-  rename1 `FLOOKUP om h = SOME idx` >>
-  Cases_on `MEM idx placed`
-  >- (simp[] >> first_x_assum irule >> metis_tac[]) >>
-  Cases_on `FLOOKUP mm idx`
-  >- (simp[] >> first_x_assum irule >> metis_tac[]) >>
-  simp[] >> first_x_assum irule >>
-  simp[ALL_DISTINCT_APPEND] >>
-  rename1 `FLOOKUP mm idx = SOME chosen` >>
-  `FLOOKUP om chosen = SOME idx` by metis_tac[] >>
-  rpt conj_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
-  metis_tac[optionTheory.SOME_11, optionTheory.NOT_SOME_NONE]
-QED
-
 Theorem distinct_pair_projection:
   (\(x:'a,y:'b). x) = FST
 Proof
@@ -108,12 +75,6 @@ Proof
 QED
 
 Theorem input_vars_from_ALL_DISTINCT = fnPlanLineagePhiMapsTheory.input_vars_from_distinct
-
-Theorem distinct_list_union[local]:
-  ALL_DISTINCT xs /\ ALL_DISTINCT ys ==> ALL_DISTINCT (list_union xs ys)
-Proof
-  simp[list_union_def, ALL_DISTINCT_APPEND, FILTER_ALL_DISTINCT, MEM_FILTER]
-QED
 
 Theorem distinct_fold_union[local] = fnLineageInvLivenessDistinctTheory.foldl_list_union_distinct
 

@@ -567,16 +567,6 @@ Proof
   simp[code_trace_reserved_new_block_ignore]
 QED
 
-Theorem code_trace_certified_fresh_block_probe[local]:
-  code_trace_certified
-    (comp_bind (fresh_label suffix) (\l.
-      comp_ignore_bind (new_block l) (comp_return ())))
-Proof
-  rewrite_tac[GSYM code_trace_reserved_empty] >>
-  irule code_trace_reserved_fresh_label >>
-  simp[code_trace_reserved_new_block_ignore]
-QED
-
 Theorem code_trace_reserved_bind_left:
   code_trace_certified m /\ (!x. code_trace_reserved R (k x)) ==>
   code_trace_reserved R (comp_bind m k)

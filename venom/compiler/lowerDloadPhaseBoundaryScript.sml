@@ -57,14 +57,6 @@ Proof
   metis_tac[ld_target_prefix_rules]
 QED
 
-(* Interface probes for the four-step and two-step configured expansions. *)
-Theorem ld_target_prefix_expansion_bounds[local]:
-  (ld_target_prefix C [a;b;c;d] t0 u0 n t u ==> n <= 4) /\
-  (ld_target_prefix C [a;b] t0 u0 n t u ==> n <= 2)
-Proof
-  conj_tac >> strip_tac >> drule ld_target_prefix_bound >> simp[]
-QED
-
 (* Suspended caller facts deliberately contain no saved-memory relation. *)
 Definition ld_saved_locals_def:
   ld_saved_locals V E keys d A f g <=>
@@ -161,18 +153,6 @@ Theorem ld_saved_locals_return_vars:
     (merge_callee_state f.lf_state s_end) (merge_callee_state g.lf_state t_end)
 Proof
   strip_tac >> irule ld_owned_vars_merge >> metis_tac[ld_saved_locals_vars]
-QED
-
-(* Stack certificates carry frame-specific domains and allocation budgets. *)
-Theorem ld_saved_stack_shapes[local]:
-  (LIST_REL (\f g. ?V keys d A. ld_saved_locals V E keys d A f g)
-    [] gs <=> gs = []) /\
-  (LIST_REL (\f g. ?V keys d A. ld_saved_locals V E keys d A f g)
-    (f::fs) (g::gs) <=>
-    (?V keys d A. ld_saved_locals V E keys d A f g) /\
-    LIST_REL (\f g. ?V keys d A. ld_saved_locals V E keys d A f g) fs gs)
-Proof
-  simp[]
 QED
 
 Theorem ld_target_prefix_control:

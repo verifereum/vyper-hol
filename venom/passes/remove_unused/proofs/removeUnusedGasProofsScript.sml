@@ -985,29 +985,6 @@ Proof
 QED
 
 
-(* Threshold audit: the callee and caller each consume an exhausted reading.
-   Padding both zeros protects the appended nonzero suffix across return. *)
-Theorem remove_unused_call_prefix_threshold_probe[local]:
-  let callee = mk_raw_function "callee"
-        [<|bb_label := "c"; bb_instructions :=
-           [mk_inst 0 GAS [] ["x"]; mk_inst 1 RET [Lit 0w] []]|>] in
-  let caller = mk_raw_function "caller"
-        [<|bb_label := "b"; bb_instructions :=
-           [mk_inst 2 INVOKE [Label "callee"] [];
-            mk_inst 3 GAS [] ["y"]; mk_inst 4 STOP [] []]|>] in
-  let ctx = mk_venom_context [caller;callee] (SOME "caller") in
-  let t = init_venom_state "b" in
-  run_blocks 1 ctx caller t = Error "out of fuel" /\
-  run_blocks 1 ctx caller (t with vs_gas_readings := [0w;0w;7w]) =
-    Error "out of fuel" /\
-  (?u. run_blocks 2 ctx caller t = Halt u /\
-       u.vs_gas_readings = [] /\ lookup_var "y" u = SOME 0w) /\
-  (?u. run_blocks 2 ctx caller (t with vs_gas_readings := [0w;0w;7w]) = Halt u /\
-       u.vs_gas_readings = [7w] /\ lookup_var "y" u = SOME 0w)
-Proof
-  EVAL_TAC >> simp[finite_mapTheory.FLOOKUP_UPDATE]
-QED
-
 Theorem remove_unused_gas_prefix_split:
   !a b xs ys. gas_prefix (a+b) xs = gas_prefix (a+b) ys ==>
     gas_prefix a xs = gas_prefix a ys /\
@@ -1637,30 +1614,6 @@ Proof
   rpt strip_tac >> drule remove_unused_blocks_successful_prefix_threshold >>
   disch_then (qspecl_then [`k`, `gas_prefix n s.vs_gas_readings ++ tail`] mp_tac) >>
   simp[remove_unused_gas_prefix_append]
-QED
-
-Theorem remove_unused_call_replay_threshold_probe[local]:
-  let callee = mk_raw_function "callee"
-        [<|bb_label := "c"; bb_instructions :=
-           [mk_inst 0 GAS [] ["x"]; mk_inst 1 RET [Lit 0w] []]|>] in
-  let caller = mk_raw_function "caller"
-        [<|bb_label := "b"; bb_instructions :=
-           [mk_inst 2 INVOKE [Label "callee"] [];
-            mk_inst 3 GAS [] ["y"]; mk_inst 4 STOP [] []]|>] in
-  let ctx = mk_venom_context [caller;callee] (SOME "caller") in
-  let t = init_venom_state "b" in
-  !tail k. k <= 2 ==>
-    ((?e. run_blocks k ctx caller (t with vs_gas_readings :=
-       gas_prefix (gas_count_blocks 2 ctx caller t) t.vs_gas_readings ++ tail) = Error e) <=>
-     (?e. run_blocks k ctx caller t = Error e))
-Proof
-  mp_tac remove_unused_call_prefix_threshold_probe >>
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  qmatch_goalsub_abbrev_tac `run_blocks 2 ctx caller t` >> strip_tac >>
-  `~(?e. run_blocks 2 ctx caller t = Error e)` by (strip_tac >> gvs[]) >>
-  drule remove_unused_blocks_successful_replay_count >> strip_tac >>
-  rpt strip_tac >> irule remove_unused_blocks_replay_threshold >>
-  qexists_tac `2` >> simp[]
 QED
 
 Theorem remove_unused_retained_invoke_terminal_aligned:

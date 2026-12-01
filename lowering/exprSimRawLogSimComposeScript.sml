@@ -34,21 +34,6 @@ Proof
   simp[GSYM ignore_bind_def] >> metis_tac[]
 QED
 
-(* Empty-mark administration before topics also preserves an exempt
-   continuation. Reuse the general zero-prefix theorem rather than restate it. *)
-Theorem raw_log_prefix_topics_outcome[local]:
-  gas_marked_path F ctx func s0 0 (OK s1) /\
-  gas_marked_exec F (ctx,func) (eval_exprs cx topics) (es,s1)
-    left (INL vs) mid (OK t) /\
-  gas_outcome F tops (ctx,func) cx st0 (k vs)
-    (mid with gas_obs := [],t) Q R ==>
-  gas_outcome F tops (ctx,func) cx st0 (bind (eval_exprs cx topics) k)
-    (es,s0) Q R
-Proof
-  strip_tac >> drule_all raw_log_topics_outcome >>
-  metis_tac[gas_outcome_zero_prefix]
-QED
-
 (* Eliminate the topic outcome once, preserving topic errors and the
    continuation's exempt alternative. The continuation receives the topic
    post at every valid horizon of its trace, and one such horizon. *)

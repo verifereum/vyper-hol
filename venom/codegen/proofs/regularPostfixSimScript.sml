@@ -85,15 +85,6 @@ Proof
        sortingTheory.PART_DEF]
 QED
 
-Theorem popmany_plan_singleton_stack[local]:
-  popmany_plan [v] (ps with ps_stack := [v]) =
-    ([SOPop 1], ps with ps_stack := [])
-Proof
-  `stack_get_depth v [v] = SOME 0` by
-    simp[stack_get_depth_def, stack_find_def] >>
-  simp[popmany_plan_top_singleton, stack_pop_def]
-QED
-
 Theorem popmany_plan_top_singleton_sim:
   stack_get_depth v ps.ps_stack = SOME 0 /\
   popmany_plan [v] ps = (ops, ps') /\

@@ -1,6 +1,8 @@
 Theory algebraicOptLocalProofs
 Ancestors
   algebraicOptDefs venomExecSemantics venomState stateFrame algebraicOptRangeLocalProofs
+Libs
+  wordsLib
 
 (* Successful source evaluation supplies the definedness needed when an
    identity drops an operand. *)
@@ -293,22 +295,6 @@ Proof
   simp[wordsTheory.word_div_def, wordsTheory.word_mod_def,
        wordsTheory.WORD_NEG_NEG, wordsTheory.w2n_eq_0,
        fcpLib.INDEX_CONV ``dimindex(:256)``, bitTheory.BIT_DEF]
-QED
-
-Theorem ao_power_of_two_edges[local]:
-  is_power_of_two (1w:bytes32) /\
-  passSharedDefs$word_log2 (1w:bytes32) = 0w /\
-  is_power_of_two (n2w (2 ** 255):bytes32) /\
-  passSharedDefs$word_log2 (n2w (2 ** 255):bytes32) = 255w
-Proof
-  rpt conj_tac
-  >- simp[passSharedDefsTheory.is_power_of_two_def]
-  >- (simp[passSharedDefsTheory.word_log2_def] >> EVAL_TAC)
-  >- (rewrite_tac[passSharedDefsTheory.is_power_of_two_def] >>
-      CONV_TAC wordsLib.WORD_EVAL_CONV)
-  >> simp[passSharedDefsTheory.word_log2_def, wordsTheory.w2n_n2w,
-          wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-     EVAL_TAC
 QED
 
 Theorem ao_opt_muldiv_correct:

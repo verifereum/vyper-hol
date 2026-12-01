@@ -294,19 +294,6 @@ Proof
   simp[window_alloca_sites_def] >> metis_tac[]
 QED
 
-Theorem window_alloca_growth_trans_counterexample[local]:
-  !s:venom_state.
-  let a = s with <|vs_alloca_next := 1; vs_allocas := FEMPTY|>;
-      b = s with <|vs_alloca_next := 1; vs_allocas := FEMPTY |+ (0,(1,0))|>;
-      c = s with <|vs_alloca_next := 1; vs_allocas := FEMPTY |+ (0,(0,0))|>
-  in window_alloca_growth a b /\ window_alloca_growth b c /\
-     (!i r. FLOOKUP a.vs_allocas i = SOME r ==> FLOOKUP b.vs_allocas i = SOME r) /\
-     ~window_alloca_growth a c
-Proof
-  simp[LET_THM, window_alloca_growth_def, FLOOKUP_UPDATE] >>
-  rpt gen_tac >> qexistsl_tac [`0`, `0`, `0`] >> simp[]
-QED
-
 Theorem window_alloca_growth_trans:
   window_alloca_growth s t /\ window_alloca_growth t u /\
   (!i r. FLOOKUP t.vs_allocas i = SOME r ==> FLOOKUP u.vs_allocas i = SOME r) ==>

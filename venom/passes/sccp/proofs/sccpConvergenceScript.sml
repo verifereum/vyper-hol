@@ -897,46 +897,6 @@ QED
 
 (* ===== Fresh count helpers ===== *)
 
-(* joined only depends on ds_boundary *)
-Triviality sccp_joined_inst_irrelevant[local]:
-  !fn st X lbl.
-    sccp_joined fn (st with ds_inst := X) lbl =
-    sccp_joined fn st lbl
-Proof
-  simp[sccp_joined_def, LET_THM, df_boundary_def]
-QED
-
-Triviality fresh_count_increase[local]:
-  !fn st inst_map lbl.
-    MEM lbl (fn_labels fn ++ (cfg_analyze fn).cfg_dfs_pre) /\
-    FLOOKUP inst_map (lbl, 0n) = SOME (sccp_joined fn st lbl) /\
-    (!k. k IN FDOM inst_map ==> FST k = lbl) /\
-    FLOOKUP (FUNION inst_map st.ds_inst) (lbl, 0n) <>
-      FLOOKUP st.ds_inst (lbl, 0n) ==>
-    sccp_fresh_count fn st <
-    sccp_fresh_count fn (st with ds_inst := FUNION inst_map st.ds_inst)
-Proof
-  rpt strip_tac >>
-  simp[sccp_fresh_count_def, LET_THM,
-       sccp_joined_inst_irrelevant] >>
-  irule CARD_PSUBSET >>
-  simp[PSUBSET_MEMBER] >>
-  conj_tac >- (
-    irule SUBSET_FINITE >>
-    qexists_tac `set (fn_labels fn ++ (cfg_analyze fn).cfg_dfs_pre)` >>
-    simp[SUBSET_DEF, MEM_APPEND]) >>
-  conj_tac >- (
-    simp[SUBSET_DEF, FDOM_FUNION, FLOOKUP_FUNION] >>
-    rpt strip_tac >>
-    Cases_on `FLOOKUP inst_map (x, 0n)` >> gvs[] >>
-    `(x, 0n) IN FDOM inst_map` by fs[FLOOKUP_DEF] >>
-    `FST (x, 0n:num) = lbl` by res_tac >> gvs[]) >>
-  qexists_tac `lbl` >>
-  conj_tac >- (
-    gvs[FDOM_FUNION, FLOOKUP_FUNION, FLOOKUP_DEF, MEM_APPEND]) >>
-  gvs[FLOOKUP_FUNION, FLOOKUP_DEF]
-QED
-
 (* fresh_count bounded *)
 Triviality fresh_count_bounded[local]:
   !fn st.
@@ -952,60 +912,6 @@ Proof
   match_mp_tac LESS_EQ_TRANS >>
   qexists_tac `LENGTH (fn_labels fn ++ (cfg_analyze fn).cfg_dfs_pre)` >>
   simp[CARD_LIST_TO_SET, LENGTH_APPEND]
-QED
-
-(* C3 fold coherence: when ds_inst already has right v0, FUNION is absorbed *)
-Triviality funion_fold_coherent[local]:
-  !fn lbl st joined instrs fv inst_map.
-    sccp_measure_inv fn st /\
-    instrs = (case lookup_block lbl fn.fn_blocks of
-                NONE => [] | SOME bb => bb.bb_instructions) /\
-    df_fold_block Forward (sccp_transfer_inst fn) lbl
-      instrs joined = (fv, inst_map) /\
-    FLOOKUP st.ds_inst (lbl, 0n) = SOME joined ==>
-    FUNION inst_map st.ds_inst = st.ds_inst
-Proof
-  rpt strip_tac >>
-  `!k v. FLOOKUP inst_map k = SOME v ==> FLOOKUP st.ds_inst k = SOME v` by (
-    rpt strip_tac >>
-    qpat_x_assum `sccp_measure_inv _ _` mp_tac >>
-    simp_tac std_ss [sccp_measure_inv_def, LET_THM] >>
-    strip_tac >>
-    first_x_assum (qspecl_then [`lbl`, `joined`] mp_tac) >>
-    impl_tac >- simp[] >>
-    disch_then (qspecl_then [`k`, `v`] mp_tac) >>
-    impl_tac >- (
-      qpat_x_assum `instrs = _` (SUBST1_TAC o GSYM) >>
-      qpat_x_assum `df_fold_block _ _ _ _ _ = _` (fn th => simp[th])) >>
-    simp[]) >>
-  simp[fmap_eq_flookup] >> gen_tac >> simp[FLOOKUP_FUNION] >>
-  Cases_on `FLOOKUP inst_map x` >> simp[]
-QED
-
-Triviality fresh_count_mono[local]:
-  !fn st inst_map lbl bnd.
-    (!k. k IN FDOM inst_map ==> FST k = lbl) /\
-    FLOOKUP inst_map (lbl, 0n) = SOME (sccp_joined fn st lbl) /\
-    (!x. sccp_joined fn <|ds_inst := FUNION inst_map st.ds_inst;
-                            ds_boundary := bnd|> x =
-         sccp_joined fn st x) ==>
-    sccp_fresh_count fn st <=
-    sccp_fresh_count fn
-      <|ds_inst := FUNION inst_map st.ds_inst; ds_boundary := bnd|>
-Proof
-  rpt strip_tac >>
-  simp[sccp_fresh_count_def, LET_THM] >>
-  irule CARD_SUBSET >>
-  conj_tac >- (
-    irule SUBSET_FINITE >>
-    qexists_tac `set (fn_labels fn ++ (cfg_analyze fn).cfg_dfs_pre)` >>
-    simp[SUBSET_DEF, MEM_APPEND]) >>
-  simp[SUBSET_DEF, FDOM_FUNION, FLOOKUP_FUNION] >>
-  rpt strip_tac >>
-  TRY (simp[IN_UNION] >> NO_TAC) >>
-  Cases_on `FLOOKUP inst_map (x, 0n)` >> simp[] >>
-  `(x, 0n) IN FDOM inst_map` by fs[FLOOKUP_DEF] >>
-  `FST (x, 0n:num) = lbl` by res_tac >> gvs[]
 QED
 
 (* ===== Invariant preservation ===== *)

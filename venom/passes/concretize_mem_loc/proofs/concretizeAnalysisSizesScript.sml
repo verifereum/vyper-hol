@@ -104,15 +104,3 @@ Proof
   disch_then (qspec_then `fn` assume_tac) >> rpt strip_tac >> gvs[]
 QED
 
-Theorem source_zero_size_probe[local]:
-  fn_inst_ids_distinct fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = ALLOCA /\ inst.inst_operands = [Lit 0w] /\
-  ~EXISTS (\(a,p,sz). a = Allocation inst.inst_id) imports ==>
-  FLOOKUP (source_alloca_sizes fn) inst.inst_id = SOME 0 /\
-  (if context_alloca_size fn imports (Allocation inst.inst_id) = 0 then NONE
-   else SOME (context_alloca_size fn imports (Allocation inst.inst_id))) = NONE
-Proof
-  strip_tac >> conj_tac
-  >- (drule_all source_alloca_sizes_literal >> simp[]) >>
-  drule_all context_alloca_size_option_literal >> simp[]
-QED
