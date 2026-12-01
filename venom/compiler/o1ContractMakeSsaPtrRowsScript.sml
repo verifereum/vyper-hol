@@ -197,17 +197,6 @@ QED
    revert-forwarding exemption carries by the implication.  Unpaired states
    (~p) run an ASSIGN or an operand-free NOP: no memory range, no
    comparison, and taint_ok allows ASSIGN any operand. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
-Proof
-  strip_tac >> drule_all lockstep_sim_rows >> strip_tac >>
-  Cases_on `p` >> gvs[]
-  >- (conj_tac
-      >- (irule paired_access_ok >> metis_tac[]) >>
-      irule paired_taint_ok >> metis_tac[]) >>
-  gvs[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
-      codegenRelTheory.source_memory_write_ranges_def]
-QED
-*)
 Theorem lockstep_ptr_rows:
   lockstep_sim L C C' fn fn' pos R /\ R p (inst,s) sg (inst',s') /\
   ghost_rel sg G tn G' tn' /\
@@ -216,7 +205,13 @@ Theorem lockstep_ptr_rows:
   (~p /\ inst'.inst_opcode = NOP ==> inst'.inst_operands = []) ==>
   access_ok lo G' fn' inst' s' /\ taint_ok fn' tn' inst' s'
 Proof
-  cheat
+  strip_tac >> drule_all lockstep_sim_rows >> strip_tac >>
+  Cases_on `p` >> gvs[]
+  >- (conj_tac
+      >- (irule paired_access_ok >> metis_tac[]) >>
+      irule paired_taint_ok >> metis_tac[]) >>
+  gvs[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
+      codegenRelTheory.source_memory_write_ranges_def]
 QED
 
 (* make_ssa_current_fn_origin: a DALLOCA of the output is a renamed
