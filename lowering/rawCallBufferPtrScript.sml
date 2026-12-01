@@ -70,7 +70,9 @@ Theorem revert_forward_access_taint:
   access_ok lo G fn inst s /\ taint_ok fn tn inst s
 Proof
   strip_tac >>
-  fs[ptrDisciplineTheory.access_ok_def, ptrDisciplineTheory.taint_ok_def,
+  conj_tac >- simp[ptrDisciplineTheory.access_ok_def] >>
+  fs[ptrDisciplineTheory.taint_ok_def,
+    contextCodegenRelTheory.source_memory_read_ranges_def,
     listTheory.EVERY_MEM] >> metis_tac[]
 QED
 
