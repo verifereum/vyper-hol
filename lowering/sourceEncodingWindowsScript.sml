@@ -205,4 +205,3 @@ Proof
   pure_rewrite_tac[canonical_array_tuple] >>
   Cases_on `bound` >> simp[EL_REPLICATE, Excl "enc_def"]
 QED
-

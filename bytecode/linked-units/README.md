@@ -16,6 +16,11 @@ compiler's bytes.
   exports another module's `__default__`, directly and through its
   `__interface__`, ahead of a function of that module; each calls its own
   internal helper, so the runtime internals follow the export order.
+- `sources/pop_import_self/`, `sources/pop_main_lib_call/`,
+  `sources/pop_main_shadow/`: a user function named `pop`, called as
+  `self.pop()` inside the imported module and as `lib.pop()` from the main
+  module, which in `pop_main_shadow` has a `pop` of its own; each call goes
+  to the imported module's function, not to an array pop.
 - The other cases are the multi-module programs in
   `tests/fixtures/check_contract/` (`multimodule_storage`,
   `nested_initializes`, `attribute_initializes`, `imported_deploy`,

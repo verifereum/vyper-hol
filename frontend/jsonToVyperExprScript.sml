@@ -1093,19 +1093,20 @@ Definition translate_call_def:
     | JE_Name name tc _ _ =>
         if tc = SOME "interface" then interface_constructor_result rty args'
         else make_builtin_call rty name args' kwargs' ret_ty
-    | JE_Attribute obj fname _ _ _ _ _ =>
+    | JE_Attribute obj fname tc _ _ _ _ =>
         (* Interface shortcuts take priority over pop and self calls. *)
         if fname = "__at__" \/ fname = "__interface__" then
           interface_constructor_result rty args'
-        else if fname = "pop" then
-          (* pop() yields an element, whatever wider type the context
-             expects. *)
+        else if fname = "pop" /\ tc = SOME "member_function" then
+          (* An array's pop (a user function or interface named pop is
+             called like any other).  pop() yields an element, whatever
+             wider type the context expects. *)
           (case translated_pop_target of
            | SOME (receiver, tgt) =>
                Pop (case expr_type receiver of
                     | ArrayT elem_ty _ => elem_ty
                     | _ => rty) tgt
-           | NONE => Call rty (IntCall (NONE, "pop")) args' NONE)
+           | NONE => rejected_expr)
         else
           (case obj of
            | JE_Name id _ _ _ =>
@@ -1351,8 +1352,9 @@ Definition expr_origin_key_def:
 End
 
 (* The constant-origin table's entry for a constant reference.  Besides
-   literal trees the table holds the empty(T) constants
-   (module_origin_constants), which only assign_value reads. *)
+   literal trees the table holds the empty(T) constants and the arrays with
+   an empty(T) leaf (module_origin_constants), which only membership_operand
+   and assign_value read. *)
 Definition lookup_origin_entry_def:
   lookup_origin_entry ctx source =
     OPTION_BIND (expr_origin_key ctx source) (ALOOKUP (expr_origins ctx))
@@ -1375,7 +1377,7 @@ End
    NamedConst takes only a value (named_const_operand). *)
 Definition membership_operand_def:
   membership_operand ctx r r' =
-    case lookup_origin_pair ctx r of
+    case lookup_origin_entry ctx r of
     | SOME (Builtin a (MakeArray (SOME t) n) es, _) =>
         Builtin (expr_type r') NamedConst
           [origin_retype (expr_type r') (Builtin a (MakeArray (SOME t) n) es)]

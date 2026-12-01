@@ -186,4 +186,3 @@ Proof
        update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
   rpt strip_tac >> gvs[not_fresh_at_def]
 QED
-

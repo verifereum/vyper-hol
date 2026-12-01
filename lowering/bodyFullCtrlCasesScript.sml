@@ -2,9 +2,11 @@
  * The control cases of bodySimFullMain's induction, at bodyFullPreds's
  * joint judgments: Break, Continue, the bare and unreachable Raise and
  * Assert, If, the expression statement and a statement list's cons.
- * Each is its joint fragment (bodyFullIf, bodyFullStmtsCons) with the
- * premises discharged from the case's invariants, as the S1 cases of
- * bodySimStmtCases do; bodyFullCases closes its cases with them.
+ * Each is its joint fragment (bodyFullIf, bodyFullStmtsCons, and
+ * bodyExprStmtLandingMods.compile_expr_stmt_frag_mods for the expression
+ * statement) with the premises discharged from the case's invariants, as
+ * the S1 cases of bodySimStmtCases do; bodyFullCases closes its cases
+ * with them.
  *
  * TOP-LEVEL:
  *   break_stmt_full_ok, continue_stmt_full_ok,

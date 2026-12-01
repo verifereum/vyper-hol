@@ -121,4 +121,3 @@ Proof
   strip_tac >> drule lifetime_annotations_edge >>
   disch_then (qspecl_then [`0`, `[0]`] mp_tac) >> simp[lifetime_step_def]
 QED
-

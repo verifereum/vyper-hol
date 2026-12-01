@@ -12,7 +12,7 @@ val () = holbuild_extra_deps ["../tests/fixtures/check_contract"]
 
 (* Branch checks for guarded call dispatch; fixture checks below also exercise
    these paths through the contract checker. Deliberately conflicting metadata
-   checks that syntax shortcuts and self/pop keep their original priority. *)
+   checks that syntax shortcuts and self keep their original priority. *)
 val call_ctx = ``(0, SOME 9, [("lib", 7)], [], [], [], [], [], [], []) :
   int # num option # (string # num) list # string list #
   (string # type) list # ((num option # string) # type) list #
@@ -95,9 +95,11 @@ val _ = check_tuple_type "missing annotation" ``JT_None``
   ``TupleT [BaseT (StringT 1); BaseT (UintT 256)]``;
 val _ = check_tuple_type "wrong arity" ``JT_Tuple [JT_String 10]``
   ``TupleT [BaseT (StringT 1); BaseT (UintT 256)]``;
-fun pop_call base = call_attr base ``"pop"`` ``SOME "interface"``;
-fun check_pop label base expected = let
-  val func = pop_call base
+(* An array's pop is the call the pinned compiler tags member_function. *)
+fun pop_call_tagged tc base = call_attr base ``"pop"`` tc;
+fun pop_call base = pop_call_tagged ``SOME "member_function"`` base;
+fun check_pop_tagged label tc base expected = let
+  val func = pop_call_tagged tc base
   val translated = bossLib.EVAL
     ``translate_expr ^call_ctx
         (JE_Call ^func [JE_Bool T] [] (JT_Named NONE "bool") JMissingSource)``
@@ -105,7 +107,9 @@ in
   if aconv (rhs (concl translated)) expected then ()
   else raise Fail ("pop receiver translation: " ^ label)
 end;
-val _ = check_pop "pop before interface"
+fun check_pop label base expected =
+  check_pop_tagged label ``SOME "member_function"`` base expected;
+val _ = check_pop "array pop of a local"
   local_name ``Pop (BaseT BoolT) (NameTarget "xs")``;
 val _ = check_pop "pop self uses current module"
   (call_attr self_name ``"xs"`` ``NONE : string option``)
@@ -134,8 +138,14 @@ val _ = check_pop "pop nested subscript"
 val _ = check_pop "pop attribute of subscript"
   (call_attr subscript_base ``"items"`` ``NONE : string option``)
   ``Pop (BaseT BoolT) (AttributeTarget ^subscript_target "items")``;
-val _ = check_pop "pop fallback" ``JE_Bool T``
-  (internal_call ``NONE : num option`` ``"pop"``);
+val _ = check_pop "array pop without a target" ``JE_Bool T`` rejected;
+(* A user function or interface named pop is called like any other name. *)
+val _ = check_pop_tagged "self.pop() calls the current module's function"
+  ``SOME "contract_function"`` self_name (internal_call ``SOME 9`` ``"pop"``);
+val _ = check_pop_tagged "lib.pop() calls the module's function"
+  ``SOME "contract_function"`` lib_name (internal_call ``SOME 7`` ``"pop"``);
+val _ = check_pop_tagged "lib.pop(a) constructs the module's interface"
+  ``SOME "interface"`` lib_name iface_result;
 val _ = check_bool_call "self call before interface fallback"
   (call_attr self_name ``"foo"`` ``SOME "interface"``)
   (internal_call ``SOME 9`` ``"foo"``);

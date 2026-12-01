@@ -46,4 +46,3 @@ Proof
   irule scope_well_typed_lookup_scopes >>
   gvs[state_well_typed_def] >> goal_assum (drule_at Any) >> simp[]
 QED
-
