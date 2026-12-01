@@ -1147,7 +1147,9 @@ Proof
          (fn failed => rewrite_tac[flag,CONJUNCT1 failed,CONJUNCT2 failed])) >>
      qpat_assum `r = Abort Revert_abort z` (fn run =>
        simp[NoAsms,Abbr `RS`,exit_result_def,exprSimDefsTheory.expr_exit_def,
-            exprSimDefsTheory.halt_exit_def,run])) >>
+            exprSimDefsTheory.halt_exit_def,run]) >>
+     qpat_assum `z.vs_returndata = q.vs_returndata` SUBST1_TAC >>
+     first_assum ACCEPT_TAC) >>
   FILTER_ASM_REWRITE_TAC (can (match_term ``~(rev /\ ~outcome.co_success)``)) [] >>
   disch_then (qx_choose_then `z` (map_every assume_tac o CONJUNCTS)) >>
   disj1_tac >>
