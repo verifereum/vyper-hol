@@ -102,7 +102,10 @@ Proof
      z.vs_allocas,z.vs_initial_fmp,z.vs_fmp)``) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
+Theorem abi_decode_ptr_reentry_inst:
+  abi_decoder_vars_extend extras s t /\ abi_decoder_reentry_opcode inst.inst_opcode /\
+  step_inst_base inst s = OK u /\ ptr_inst_ok D lo fuel ctx fn G tn inst s ==>
+  ptr_inst_ok D lo fuel ctx fn G tn inst t
 Proof
   strip_tac >> drule_all abi_decoder_step_inputs_defined >> strip_tac >>
   drule_all abi_decoder_step_vars_extend >> strip_tac >>
@@ -115,16 +118,12 @@ Proof
   imp_res_tac abi_decode_ptr_reentry_check_frame >>
   gvs[ptr_inst_ok_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
 QED
-*)
-Theorem abi_decode_ptr_reentry_inst:
-  abi_decoder_vars_extend extras s t /\ abi_decoder_reentry_opcode inst.inst_opcode /\
-  step_inst_base inst s = OK u /\ ptr_inst_ok D lo fuel ctx fn G tn inst s ==>
-  ptr_inst_ok D lo fuel ctx fn G tn inst t
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
+Theorem abi_decode_ptr_reentry_revert_inst:
+  abi_decoder_vars_extend extras s t /\ abi_decoder_reentry_opcode inst.inst_opcode /\
+  step_inst_base inst s = Abort Revert_abort u /\
+  ptr_inst_ok D lo fuel ctx fn G tn inst s ==>
+  ptr_inst_ok D lo fuel ctx fn G tn inst t
 Proof
   strip_tac >> drule_all abi_decoder_revert_inputs >> strip_tac >>
   drule_all abi_decoder_revert_vars_extend >> strip_tac >>
@@ -135,13 +134,4 @@ Proof
     simp[step_inst_non_invoke] >>
   imp_res_tac abi_decode_ptr_reentry_check_frame >>
   gvs[ptr_inst_ok_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
-QED
-*)
-Theorem abi_decode_ptr_reentry_revert_inst:
-  abi_decoder_vars_extend extras s t /\ abi_decoder_reentry_opcode inst.inst_opcode /\
-  step_inst_base inst s = Abort Revert_abort u /\
-  ptr_inst_ok D lo fuel ctx fn G tn inst s ==>
-  ptr_inst_ok D lo fuel ctx fn G tn inst t
-Proof
-  cheat
 QED
