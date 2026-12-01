@@ -210,16 +210,15 @@ Resume compile_raise_custom_frag_full[nullary]:
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
   irule custom_error_tail_outcome_mods >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`?data. build_custom_error_data _ _ _ _ = SOME data`]
-  >- (qexists_tac `selector` >>
-      qpat_assum `params = []` (fn hp =>
-        qpat_assum `build_custom_error_data _ _ _ _ = SOME selector`
-          (ACCEPT_TAC o REWRITE_RULE [hp, MAP]))) >>
-  qexistsl_tac [`Gexit`,`t`,`tt`] >>
-  gen_tac >>
-  match_mp_tac (Q.INST [`s1` |-> `v`, `G1` |-> `Gv`, `tn1` |-> `tv`] gas_origin_ptr_path_trans) >>
-  conj_tac >> first_assum MATCH_ACCEPT_TAC
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`Gexit`,`selector`,`t`,`tt`] >>
+  conj_tac
+  >- (gen_tac >> irule gas_origin_ptr_path_trans >>
+      qexistsl_tac [`Gv`,`v`,`tv`] >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  conj_tac >- simp[] >>
+  qpat_assum `params = []` (fn hp =>
+    qpat_assum `build_custom_error_data _ _ _ _ = SOME selector`
+      (ACCEPT_TAC o REWRITE_RULE [hp, MAP]))
 QED
 
 fun push_saved_row () =
@@ -269,9 +268,8 @@ Resume compile_raise_custom_frag_full[payload]:
      rpt strip_tac >> irule expr_body_pre_mods_type_evaluates >>
      qexistsl_tac [`cenv`,`env`,`es`,`mods`] >> metis_tac[]) >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
-    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-     first_assum ACCEPT_TAC) >>
+    (drule_then (ACCEPT_TAC o CONJUNCT1)
+       internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
   mp_tac (Q.INST [`xs` |-> `args`, `vs` |-> `vs`, `av` |-> `saved`,
      `ats` |-> `MAP SND (params : (string # type) list)`, `pos` |-> `es`, `ee` |-> `mid`, `t` |-> `u`,
      `G` |-> `G1`, `tn` |-> `tn1`] post_gas_indexed_rows) >>
@@ -300,40 +298,226 @@ Resume compile_raise_custom_frag_full[payload]:
           POP_ASSUM_LIST (K ALL_TAC) >>
           Cases_on `EL i saved` >> simp[vv_operand_def])) >>
   strip_tac >>
-  mp_tac (Q.INST [`xs` |-> `args`, `vals` |-> `saved`, `argvs` |-> `vs`,
-      `arg_types` |-> `MAP SND (params : (string # type) list)`,
-      `fname` |-> `SND (id : num option # string)`, `bs` |-> `selector`,
-      `ba` |-> `buf`, `sb` |-> `sm`, `sm` |-> `ss`, `s` |-> `u`,
-      `G` |-> `G1`, `tn` |-> `tn1`, `ee` |-> `mid`, `alen` |-> `payload_len`,
-      `enc_start` |-> `st`, `enc_end` |-> `en`,
-      `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    custom_error_encode_payload) >>
-  impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
-     TRY (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
+  (* Keep the clean payload interval from the same encoder execution that
+     supplies the bytes, cursor state and pointer ghosts. *)
+  `LENGTH tys = LENGTH args /\ LENGTH tys = LENGTH saved` by
+    simp[Abbr `tys`] >>
+  Q.SUBGOAL_THEN `?avs ats bytes.
+    vyper_to_abi_list (get_tenv cx) tys vs = SOME avs /\
+    ats = vyper_to_abi_types (get_tenv cx) tys /\
+    bytes = enc (Tuple ats) (ListV avs) /\
+    build_ext_calldata (get_tenv cx) (SND id) (MAP SND params) vs =
+      SOME (function_selector (SND id) (vyper_to_abi_types (get_tenv cx) (MAP SND params)) ++ bytes) /\
+    LENGTH bytes <= abi_size_bound cenv.ce_struct_fields (TupleT tys) /\
+    LIST_REL abi_encoder_layout_valid ats avs /\
+    LIST_REL (\row at. abi_embedded_static_size cenv.ce_struct_fields (SND row) =
+                        abi_member_head_size at) (ZIP (saved,tys)) ats`
+    (qx_choosel_then [`avs`,`ats`,`bytes`] strip_assume_tac)
+  >- (irule bodyFullExtCallDirectLayoutTheory.extcall_direct_args_layout >>
+      rpt conj_tac
+      >- (qx_gen_tac `i` >> strip_tac >>
+          `i < LENGTH args` by decide_tac >>
+          qpat_assum `!i. i < LENGTH args ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
+            (qspec_then `i` (drule_then
+              (qx_choosel_then [`e`,`sv`,`v`,`raw`,`si`,`smi`,`ssi`,`vv`,`tv`,`param_tv`,`copy`]
+                (MAP_EVERY assume_tac o CONJUNCTS)))) >>
+          qexistsl_tac [`tv`,`param_tv`] >>
+          simp_tac bool_ss [Abbr `tys`] >>
+          qpat_assum `i < LENGTH args` (fn th => PURE_REWRITE_TAC [MATCH_MP EL_MAP th]) >>
+          qpat_assum `e = EL i args` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+          qpat_assum `v = EL i vs` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC)
+      >~ [`sfields_tenv_consistent _ _`]
+      >- first_assum ACCEPT_TAC >>
+      qpat_assum `LENGTH tys = LENGTH args` SUBST1_TAC >>
+      metis_tac[]) >>
+  Q.SUBGOAL_THEN `?H. valid_horizon cx st0 H mid.storage_trace` assume_tac
+  >- (qexists_tac `H0` >> first_assum ACCEPT_TAC) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+       stmt_state_rel H ctx func cenv cx mid u` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel H _ _ _ _ _ u /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  `emit_void MSTORE [buf.buf_operand;Lit (calldata_method_id selector)] sm = ((),ss)` by
+    (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
        qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+  mp_tac (Q.INST [`ce` |-> `cenv`, `capacity` |-> `n`, `selector` |-> `selector`,
+    `ba` |-> `buf`, `sb` |-> `sm`, `sm` |-> `ss`, `payload` |-> `dst`,
+    `s` |-> `u`, `G` |-> `G1`, `tn` |-> `tn1`, `ee` |-> `mid`, `disp` |-> `d`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    bodyFullExtCallDirectStartTheory.extcall_direct_request_start) >>
+  impl_tac >- (asm_rewrite_tac[] >> qexists_tac `H0` >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`root`,`p`,`w`,`v`,`Gv`,`tv`,`inst`] strip_assume_tac) >>
+  qpat_x_assum `dst = Var p` SUBST_ALL_TAC >>
+  `ci_mono se sm /\ ci_mono sm ss /\ ci_mono ss st` by
+    metis_tac[ci_mono_compile_alloc_buffer, ci_mono_emit_void, ci_mono_emit_op, SND] >>
+  `se.cs_next_var <= st.cs_next_var /\ se.cs_next_id <= se.cs_next_id` by
+    (fs[ci_mono_def] >> decide_tac) >>
+  `extcall_direct_state ctx func cenv cx st0 mid DF lo d se u G1 tn1
+    se.cs_next_id (w2n w) n root p selector st v Gv tv` by
+    simp[bodyFullExtCallDirectStateTheory.extcall_direct_state_def, venomStateTheory.eval_operand_def] >>
+  qabbrev_tac `rows = ZIP (saved,tys)` >>
+  qabbrev_tac `hl = head_lengths ats 0` >>
+  `hl = head_lengths ats 0` by simp_tac bool_ss [Abbr `hl`] >>
+  `compile_abi_encode_values_to_buf cenv (Var p) rows st = (payload_len,en)` by
+    simp[Abbr `rows`] >>
+  `LIST_REL (\row at. abi_embedded_static_size cenv.ce_struct_fields (SND row) =
+                      abi_member_head_size at) rows ats` by simp[Abbr `rows`] >>
+  `LENGTH rows = LENGTH args /\ LENGTH ats = LENGTH args` by
+    simp[Abbr `rows`, LENGTH_ZIP, abiDecoderMembersTheory.vyper_to_abi_types_MAP] >>
+  `LENGTH avs = LENGTH args` by
+    (qpat_assum `LIST_REL abi_encoder_layout_valid ats avs`
+       (assume_tac o MATCH_MP LIST_REL_LENGTH) >> decide_tac) >>
+  `LENGTH bytes <= abi` by simp[Abbr `abi`] >>
+  mp_tac (Q.INST [`ce` |-> `cenv`, `disp` |-> `d`, `shared` |-> `se.cs_next_id`,
+    `pbase` |-> `w2n (w:bytes32)`, `capacity` |-> `n`, `payload_var` |-> `p`,
+    `ee` |-> `mid`, `s` |-> `u`, `G` |-> `G1`, `tn` |-> `tn1`,
+    `u` |-> `v`, `Gu` |-> `Gv`, `tu` |-> `tv`, `alen` |-> `payload_len`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    bodyFullExtCallDirectEncodeTheory.extcall_direct_values_execute) >>
+  impl_tac >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> suspend "encode_rows") >>
+  disch_then (qx_choosel_then [`q`,`Gq`,`tq`] strip_assume_tac) >>
+  `alloca_inv q /\ alloca_room ctx func q /\ allocas_from lo q /\
+   ~q.vs_halted /\ q.vs_current_bb = en.cs_current_bb /\
+   q.vs_inst_idx = LENGTH en.cs_current_insts` by
+    (drule_all_then strip_assume_tac bodyFullExtCallDirectStateTheory.extcall_direct_state_resources >>
+     asm_rewrite_tac[]) >>
+  qpat_assum `extcall_direct_state ctx func cenv cx st0 mid DF lo d se u G1 tn1
+    se.cs_next_id (w2n w) n root p selector en q Gq tq`
+    (strip_assume_tac o REWRITE_RULE [bodyFullExtCallDirectStateTheory.extcall_direct_state_def]) >>
+  `lookup_var root q = SOME w` by
+    (qpat_assum `eval_operand (Var root) q = _`
+       (ACCEPT_TAC o REWRITE_RULE [venomStateTheory.eval_operand_def, n2w_w2n])) >>
+  `w2n w + n <= q.vs_alloca_next` by
+    (irule allocaSiteResourceTheory.alloca_site_registered_below >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `se.cs_next_id` >> first_assum ACCEPT_TAC) >>
+  `q.vs_alloca_next < dimword (:256)` by drule_then ACCEPT_TAC alloca_room_next_lt >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp q` by
+    (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel H _ _ _ _ _ q /\ _`
+       (qspec_then `H0` (drule_then
+         (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o CONJUNCT1)))) >>
+  `32 + LENGTH bytes <= n` by (simp_tac bool_ss [Abbr `n`] >> decide_tac) >>
+  `!i. w2n w + 28 <= i /\ i < w2n w + 32 + LENGTH bytes ==> i NOTIN tq.t_mem` by
+    (gen_tac >> strip_tac >> Cases_on `i < w2n w + 32`
+     >- (qpat_assum `!i. w2n w + 28 <= i /\ i < w2n w + 32 ==> _` irule >> simp[]) >>
+     qpat_assum `!i. w2n w + 32 <= i /\ i < w2n w + 32 + LENGTH bytes ==> _` irule >>
      decide_tac) >>
-  disch_then (qx_choosel_then [`root`,`w`,`bytes`,`q`,`Gq`,`tq`] strip_assume_tac) >>
+  `read_memory (w2n w + 28) (4 + LENGTH bytes) q = selector ++ bytes` by
+    (`w2n w + 28 + 4 = w2n w + 32` by decide_tac >>
+     once_rewrite_tac [memoryReadPropsTheory.read_memory_split] >>
+     qpat_assum `w2n w + 28 + 4 = w2n w + 32` SUBST1_TAC >>
+     qpat_assum `read_memory (w2n w + 28) 4 q = selector` SUBST1_TAC >>
+     pure_rewrite_tac[memoryReadPropsTheory.read_memory_eq_mem_bytes_at] >>
+     qpat_assum `mem_bytes_at (w2n w + 32) (LENGTH bytes) q.vs_memory = bytes` SUBST1_TAC >>
+     REFL_TAC) >>
+  `LENGTH vs = LENGTH (MAP SND params)` by
+    (qpat_assum `LENGTH args = LENGTH vs` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `TAKE (LENGTH vs) (MAP SND params) = MAP SND params` by
+    (qpat_assum `LENGTH vs = LENGTH (MAP SND params)` SUBST1_TAC >> simp[TAKE_LENGTH_ID_rwt]) >>
+  `build_custom_error_data (get_tenv cx) (SND id) (MAP SND params) vs = SOME (selector ++ bytes)` by
+    (qpat_assum `build_ext_calldata _ _ _ _ = _` mp_tac >>
+     qpat_assum `LENGTH vs = LENGTH (MAP SND params)` (fn lengths =>
+       qpat_assum `TAKE (LENGTH vs) (MAP SND params) = _` (fn take =>
+         simp_tac bool_ss [build_custom_error_data_def, build_ext_calldata_def,
+           Abbr `selector`, lengths, take, LET_THM]))) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
-  `ptr_covers Gq tq root q (LENGTH bytes + 32)` by
-    (ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >> metis_tac[ptr_covers_mono]) >>
+  `ptr_covers Gq tq root q (32 + LENGTH bytes)` by
+    (irule ptr_covers_mono >> qexists_tac `n` >>
+     rpt conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`encoded` |-> `SOME payload_len`, `k` |-> `LENGTH (bytes : word8 list)`,
       `a` |-> `en`, `b` |-> `sr`, `c` |-> `sn`, `en` |-> `sb`,
       `s` |-> `q`, `G` |-> `Gq`, `tn` |-> `tq`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] custom_error_terminal_path) >>
-  simp[NoAsms] >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+  `w2n w + 32 + LENGTH bytes <= q.vs_alloca_next` by decide_tac >>
+  simp_tac bool_ss [optionTheory.option_case_def] >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
   irule custom_error_tail_outcome_mods >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`?data. build_custom_error_data _ _ _ _ = SOME data`]
-  >- (qexists_tac `selector ++ bytes` >>
-      qpat_assum `build_custom_error_data _ _ _ _ = SOME (selector ++ bytes)` ACCEPT_TAC) >>
-  qexistsl_tac [`Gexit`,`t`,`tt`] >>
-  gen_tac >>
-  match_mp_tac (Q.INST [`s1` |-> `q`, `G1` |-> `Gq`, `tn1` |-> `tq`] gas_origin_ptr_path_trans) >>
-  conj_tac >> first_assum MATCH_ACCEPT_TAC
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`Gexit`,`selector ++ bytes`,`t`,`tt`] >>
+  conj_tac
+  >- (gen_tac >> irule gas_origin_ptr_path_trans >>
+      qexistsl_tac [`Gq`,`q`,`tq`] >> reverse conj_tac >- first_assum MATCH_ACCEPT_TAC >>
+      irule gas_origin_ptr_path_trans >>
+      qexistsl_tac [`Gv`,`v`,`tv`] >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  conj_tac >-
+    (qpat_assum `t.vs_returndata = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Resume compile_raise_custom_frag_full[encode_rows]:
+  map_every qx_gen_tac [`ci`,`cursor_var`] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  map_every qx_gen_tac [`i`,`a`,`c`,`vvstate`,`Gcur`,`tcur`,`cursor`,`slot`] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `i < LENGTH args /\ i < LENGTH saved /\ i < LENGTH tys /\ i < LENGTH vs /\
+   i < LENGTH ats` by decide_tac >>
+  qpat_assum `!i. i < LENGTH args ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
+    (qspec_then `i` (drule_then
+      (qx_choosel_then [`e`,`sv`,`vl`,`raw`,`si`,`smi`,`ssi`,`vv`,`tvl`,`ptv`,`copy`]
+        (MAP_EVERY assume_tac o CONJUNCTS)))) >>
+  qabbrev_tac `ty = lowered_value_type cenv e` >>
+  qabbrev_tac `at = EL i ats` >> qabbrev_tac `av = EL i avs` >>
+  qabbrev_tac `h = SUM (MAP (abi_embedded_static_size cenv.ce_struct_fields o SND) (TAKE i rows))` >>
+  qabbrev_tac `ofst = hl + LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs)))` >>
+  `EL i tys = ty` by
+    (simp_tac bool_ss [Abbr `tys`, Abbr `ty`] >>
+     qpat_assum `i < LENGTH args` (fn th => PURE_REWRITE_TAC [MATCH_MP EL_MAP th]) >>
+     qpat_assum `e = EL i args` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >> REFL_TAC) >>
+  `EL i rows = (sv,ty) /\ at = vyper_to_abi_type (get_tenv cx) ty` by
+    (qpat_assum `ats = vyper_to_abi_types _ tys` (fn th =>
+       simp_tac bool_ss [Abbr `at`, Abbr `rows`, th, abiDecoderMembersTheory.vyper_to_abi_types_MAP]) >>
+     asm_simp_tac bool_ss [EL_ZIP, EL_MAP]) >>
+  `vyper_to_abi (get_tenv cx) ty vl = SOME av` by
+    (qpat_assum `vyper_to_abi_list _ tys vs = SOME avs`
+      (assume_tac o cj 3 o MATCH_MP vyperABIRoundtripTheory.vyper_to_abi_list_EL) >>
+     simp_tac bool_ss [Abbr `av`] >>
+     qpat_assum `EL i tys = ty` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     qpat_assum `vl = EL i vs` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `!j. j < LENGTH vs ==> vyper_to_abi _ _ _ = _`
+       (qspec_then `i` (drule_then ACCEPT_TAC))) >>
+  `h = SUM (MAP (abi_embedded_static_size cenv.ce_struct_fields o SND) (TAKE i rows))` by
+    simp_tac bool_ss [Abbr `h`] >>
+  `ofst = hl + LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs)))` by
+    simp_tac bool_ss [Abbr `ofst`] >>
+  `at = EL i ats /\ av = EL i avs` by simp_tac bool_ss [Abbr `at`, Abbr `av`] >>
+  `LENGTH bytes = LENGTH (enc (Tuple ats) (ListV avs))` by
+    (qpat_assum `bytes = enc _ _` SUBST1_TAC >> REFL_TAC) >>
+  `h = LENGTH (FLAT (abi_tuple_heads hl 0 (TAKE i ats) (TAKE i avs))) /\
+   hl <= ofst /\ ofst <= LENGTH bytes /\ h + abi_member_head_size at <= hl /\
+   (is_dynamic at ==> ofst + LENGTH (enc at av) <= LENGTH bytes) /\
+   (~is_dynamic at ==> LENGTH (enc at av) = abi_member_head_size at) /\
+   abi_encoder_layout_valid at av /\ LIST_REL abi_encoder_layout_valid (TAKE i ats) (TAKE i avs)` by
+    (match_mp_tac (Q.INST [`off` |-> `ofst`, `n` |-> `LENGTH (bytes:word8 list)`,
+       `sf` |-> `cenv.ce_struct_fields`]
+       (INST_TYPE [alpha |-> ``:vyper_value``, beta |-> ``:string``, gamma |-> ``:num``]
+          abiEncodeValuesMetadataTheory.abi_encode_values_index_bounds)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `LENGTH ats = LENGTH avs /\ ofst <= n-32` by
+    (simp_tac bool_ss [Abbr `n`] >> decide_tac) >>
+  `(is_dynamic at ==> ofst + LENGTH (enc at av) <= n-32)` by
+    (strip_tac >>
+     qpat_assum `is_dynamic at ==> ofst + LENGTH (enc at av) <= LENGTH bytes`
+       (drule_then assume_tac) >> simp_tac bool_ss [Abbr `n`] >> decide_tac) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+     stmt_state_rel H ctx func cenv cx mid u /\ vv_storage_live H cx sv mid u` by
+    (gen_tac >> strip_tac >> conj_tac >> first_assum (drule_then ACCEPT_TAC)) >>
+  `compile_abi_encode_value_rows cenv (Var p) cursor h [(sv,ty)] a = ((),c)` by
+    (qpat_assum `EL i rows = (sv,ty)` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     simp_tac bool_ss [Abbr `h`] >> first_assum ACCEPT_TAC) >>
+  simp_tac bool_ss [Abbr `ty`] >>
+  mp_tac (Q.INST [`ce` |-> `cenv`, `pbase` |-> `w2n (w:bytes32)`, `capacity` |-> `n`,
+    `ty` |-> `lowered_value_type cenv e`,
+    `dst` |-> `p`, `saved` |-> `sv`, `sm` |-> `smi`, `ss` |-> `ssi`, `loc` |-> `st.cs_next_id`,
+    `su` |-> `a`, `en` |-> `c`, `ee` |-> `mid`, `s` |-> `u`, `G` |-> `G1`, `tn` |-> `tn1`,
+    `u` |-> `vvstate`, `Gu` |-> `Gcur`, `tu` |-> `tcur`, `tv` |-> `tvl`, `v` |-> `vl`,
+    `shared` |-> `se.cs_next_id`, `off` |-> `ofst`, `cursor_inst` |-> `ci`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    bodyFullExtCallDirectRowTheory.abi_encode_direct_row) >>
+  simp_tac bool_ss [] >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Finalise compile_raise_custom_frag_full
