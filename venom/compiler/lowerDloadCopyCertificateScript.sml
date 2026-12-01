@@ -118,8 +118,7 @@ Proof
   drule_all ld_annotated_access_ok >> strip_tac >>
   drule_all ld_annotated_taint_ok >> strip_tac >>
   `!op. MEM op [dst;src;lenop] ==> op_taint tn op = {}` by
-    (rpt strip_tac >> fs[] >> irule ld_taint_operand_clean >>
-     goal_assum (drule_at Any) >> simp[]) >>
+    (drule ld_taint_operand_clean >> simp[]) >>
   `m = n` by
     (drule ld_owned_operand_clean >> disch_then (qspec_then `lenop` mp_tac) >> simp[]) >>
   `(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
