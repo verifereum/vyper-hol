@@ -54,4 +54,3 @@ Proof
   >- (strip_tac >> drule write_memory_place_frame >> strip_tac >> gvs[]) >>
   strip_tac >> drule write_immutable_place_frame >> strip_tac >> gvs[]
 QED
-

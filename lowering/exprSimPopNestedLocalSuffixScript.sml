@@ -30,4 +30,3 @@ Proof
     GSYM wordsTheory.WORD_ADD_ASSOC, GSYM wordsTheory.word_add_n2w] >>
   disch_tac >> decide_tac
 QED
-

@@ -149,4 +149,3 @@ Proof
   goal_assum (drule_at Any) >> simp[] >>
   gvs[EVERY_MEM] >> metis_tac[guarded_phi_classification, MEM]
 QED
-

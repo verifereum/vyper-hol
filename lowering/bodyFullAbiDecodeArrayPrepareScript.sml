@@ -606,4 +606,3 @@ Resume abi_decode_array_prepare_width_joint[finish]:
 QED
 
 Finalise abi_decode_array_prepare_width_joint
-

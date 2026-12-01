@@ -130,4 +130,3 @@ Proof
   drule_all abi_decoder_vars_extend_observations >> strip_tac >>
   goal_assum (drule_at Any) >> gvs[abi_decoder_prune_vars_def]
 QED
-

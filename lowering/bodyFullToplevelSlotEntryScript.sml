@@ -105,4 +105,3 @@ Proof
     (gvs[inst_seq_ptr_def] >> simp[ptr_inst_ok_copy_assign, eval_operand_def, op_taint_def]) >>
   irule toplevel_slot_copy_initial_path >> simp[] >> metis_tac[]
 QED
-

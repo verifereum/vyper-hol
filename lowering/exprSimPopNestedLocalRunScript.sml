@@ -105,4 +105,3 @@ Proof
   simp[venom_state_component_equality, FLOOKUP_UPDATE] >>
   rpt strip_tac >> gvs[]
 QED
-
