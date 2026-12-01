@@ -408,7 +408,12 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 1: bypassed to count breaks
+Theorem dload_terminal_revert_taint:
+  i.inst_opcode = REVERT /\ taint_ok f tn i s /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  dload_vars_match fl fs V G H tn un s t /\
+  DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem ==>
+  taint_ok g un i t
 Proof
   strip_tac >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
@@ -422,16 +427,6 @@ Proof
   simp[] >> strip_tac >>
   qpat_x_assum `!op. MEM op _ ==> _` (qspec_then `Var v` mp_tac) >>
   simp[]
-QED
-*)
-Theorem dload_terminal_revert_taint:
-  i.inst_opcode = REVERT /\ taint_ok f tn i s /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  dload_vars_match fl fs V G H tn un s t /\
-  DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem ==>
-  taint_ok g un i t
-Proof
-  cheat
 QED
 
 Theorem dload_terminal_forward_access:
@@ -583,7 +578,24 @@ QED
 
 (* The supply witnesses here are the block/prefix fields of actual control;
    unlike the discarded candidate, no source non-forwarding is assumed. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 12: bypassed to count breaks
+Theorem dload_actual_terminal_revert_safety:
+  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable vs C cs PG G tn f i s /\ active_inst f i s /\
+  i.inst_opcode = REVERT /\ i.inst_operands = [dst;sz] /\
+  MEM bb f.fn_blocks /\
+  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb g.fn_blocks = SOME bb' /\
+  lower_dload_block_supply bs bb = (bb',bt) /\
+  Used SUBSET set bs.irs_used_vars /\
+  (!q v. MEM q bb.bb_instructions /\ MEM (Var v) q.inst_operands ==> v IN Used) /\
+  lower_dload_insts_supply bs (TAKE s.vs_inst_idx bb.bb_instructions) =
+    (before,is) /\ t.vs_inst_idx = LENGTH before /\
+  FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
+  dload_live_layout lo sf tf fs /\
+  dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
+    G H tn un s t ==>
+  access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
   `MEM f C.ctx_functions` by
@@ -609,28 +621,6 @@ Proof
     v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
     (rpt strip_tac >> irule dload_terminal_operand_origin >> metis_tac[MEM]) >>
   drule_all dload_terminal_revert_taint >> simp[]
-QED
-*)
-Theorem dload_actual_terminal_revert_safety:
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\ active_inst f i s /\
-  i.inst_opcode = REVERT /\ i.inst_operands = [dst;sz] /\
-  MEM bb f.fn_blocks /\
-  lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-  lookup_block t.vs_current_bb g.fn_blocks = SOME bb' /\
-  lower_dload_block_supply bs bb = (bb',bt) /\
-  Used SUBSET set bs.irs_used_vars /\
-  (!q v. MEM q bb.bb_instructions /\ MEM (Var v) q.inst_operands ==> v IN Used) /\
-  lower_dload_insts_supply bs (TAKE s.vs_inst_idx bb.bb_instructions) =
-    (before,is) /\ t.vs_inst_idx = LENGTH before /\
-  FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
-  dload_live_layout lo sf tf fs /\
-  dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    G H tn un s t ==>
-  access_ok lo H g i t /\ taint_ok g un i t
-Proof
-  cheat
 QED
 
 Theorem dload_terminal_assign_taint:
@@ -1127,24 +1117,6 @@ Resume dload_terminal_assign_next[tables]:
 QED
 Finalise dload_terminal_assign_next
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 13: bypassed to count breaks
-Proof
-  strip_tac >> drule_all dload_terminal_slice_opcode >> strip_tac >>
-  Cases_on `k+1 < LENGTH mid`
-  >- (metis_tac[dload_terminal_assign_access, dload_terminal_assign_taint]) >>
-  `k+1 = LENGTH mid` by decide_tac >>
-  `(EL k mid).inst_opcode = REVERT` by metis_tac[] >>
-  `active_inst f (EL k mid) s` by
-    (irule dload_slice_active >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  qpat_x_assum `!h. h <= LENGTH mid ==> _` (qspec_then `k` mp_tac) >>
-  simp[] >> strip_tac >>
-  Cases_on `?dst sz. (EL k mid).inst_operands = [dst;sz]`
-  >- (pop_assum strip_assume_tac >>
-      irule dload_actual_terminal_revert_safety >>
-      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  suspend "malformed"
-QED
-*)
 Theorem dload_indexed_terminal_safety:
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -1167,13 +1139,29 @@ Theorem dload_indexed_terminal_safety:
   FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
   dload_live_layout lo sf tf fs /\
   dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    G H tn un s t ==>
+    G H tn un s t /\
+  (!po no. (LAST mid).inst_operands = [po; no] ==>
+     DISJOINT (range_bytes (memory_range_of_operands
+       (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) po)
+       (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) no) t)) un.t_mem) ==>
   access_ok lo H g (EL k mid) t /\ taint_ok g un (EL k mid) t
 Proof
-  cheat
+  strip_tac >> drule_all dload_terminal_slice_opcode >> strip_tac >>
+  Cases_on `k+1 < LENGTH mid`
+  >- (metis_tac[dload_terminal_assign_access, dload_terminal_assign_taint]) >>
+  `k+1 = LENGTH mid` by decide_tac >>
+  `(EL k mid).inst_opcode = REVERT` by metis_tac[] >>
+  `active_inst f (EL k mid) s` by
+    (irule dload_slice_active >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  qpat_x_assum `!h. h <= LENGTH mid ==> _` (qspec_then `k` mp_tac) >>
+  simp[] >> strip_tac >>
+  Cases_on `?dst sz. (EL k mid).inst_operands = [dst;sz]`
+  >- (pop_assum strip_assume_tac >>
+      irule dload_actual_terminal_revert_safety >>
+      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  suspend "malformed"
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 13: bypassed to count breaks
 Resume dload_indexed_terminal_safety[malformed]:
   conj_tac
   >- (simp[access_ok_def, source_memory_read_ranges_def,
@@ -1201,10 +1189,7 @@ Resume dload_indexed_terminal_safety[malformed]:
       drule_all dload_terminal_operand_origin >> simp[]) >>
   simp[]
 QED
-*)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 13: bypassed to count breaks
 Finalise dload_indexed_terminal_safety
-*)
 
 (* These are the literal negative premises needed by the block, call and
    return rules.  Only an interior next step remains, handled above. *)

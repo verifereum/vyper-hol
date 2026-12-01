@@ -345,7 +345,25 @@ Proof
   Cases_on `off` >> gvs[op_prov_def] >> metis_tac[ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 27: bypassed to count breaks
+Theorem dload_copied_call_read_range[local]:
+  ((i.inst_opcode = CALL /\ i.inst_operands = [gas;addr;value;off;sz;r;rs]) \/
+   (i.inst_opcode = STATICCALL /\ i.inst_operands = [gas;addr;off;sz;r;rs]) \/
+   (i.inst_opcode = DELEGATECALL /\ i.inst_operands = [gas;addr;off;sz;r;rs])) /\
+  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  dload_vars_match fl fs V G H tn un s t /\ s.vs_labels = t.vs_labels /\
+  dload_live_layout lo sf tf fs /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
+  MEM (z,len) (source_memory_read_ranges i t) /\ len <> 0 ==>
+  ?a. MEM (a,len) (source_memory_read_ranges i s) /\
+    ((a = z /\ a+len <= lo) \/
+     (?owner id b c n d. dload_live_site fs owner id b c n /\
+       a=b+d /\ z=c+d /\ d+len<=n) \/
+     (a = z /\ fl <= a /\ a + len < dimword (:256))) /\
+    ((lo < z+len \/ ?ops. mem_read_ops i = SOME ops /\
+       op_prov H ops.iao_ofst <> NONE) ==>
+     ?ops v b n. mem_read_ops i = SOME ops /\ ops.iao_ofst = Var v /\
+       FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
@@ -411,11 +429,10 @@ Proof
     b <= w2n yt /\ w2n yt + w2n amount <= b+n` by metis_tac[ADD_COMM] >>
   Cases_on `off` >> gvs[op_prov_def] >> metis_tac[ADD_COMM]))
 QED
-*)
-Theorem dload_copied_call_read_range[local]:
-  ((i.inst_opcode = CALL /\ i.inst_operands = [gas;addr;value;off;sz;r;rs]) \/
-   (i.inst_opcode = STATICCALL /\ i.inst_operands = [gas;addr;off;sz;r;rs]) \/
-   (i.inst_opcode = DELEGATECALL /\ i.inst_operands = [gas;addr;off;sz;r;rs])) /\
+
+Theorem dload_copied_create_read_range[local]:
+  ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
+   (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt])) /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   dload_vars_match fl fs V G H tn un s t /\ s.vs_labels = t.vs_labels /\
   dload_live_layout lo sf tf fs /\
@@ -431,11 +448,6 @@ Theorem dload_copied_call_read_range[local]:
        op_prov H ops.iao_ofst <> NONE) ==>
      ?ops v b n. mem_read_ops i = SOME ops /\ ops.iao_ofst = Var v /\
        FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 28: bypassed to count breaks
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
@@ -488,28 +500,6 @@ Proof
    `?b n. op_prov H off = SOME (b,n) /\
      b <= w2n yt /\ w2n yt + w2n amount <= b+n` by metis_tac[ADD_COMM] >>
    Cases_on `off` >> gvs[op_prov_def] >> metis_tac[ADD_COMM])
-QED
-*)
-Theorem dload_copied_create_read_range[local]:
-  ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
-   (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt])) /\
-  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
-  dload_vars_match fl fs V G H tn un s t /\ s.vs_labels = t.vs_labels /\
-  dload_live_layout lo sf tf fs /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
-  MEM (z,len) (source_memory_read_ranges i t) /\ len <> 0 ==>
-  ?a. MEM (a,len) (source_memory_read_ranges i s) /\
-    ((a = z /\ a+len <= lo) \/
-     (?owner id b c n d. dload_live_site fs owner id b c n /\
-       a=b+d /\ z=c+d /\ d+len<=n) \/
-     (a = z /\ fl <= a /\ a + len < dimword (:256))) /\
-    ((lo < z+len \/ ?ops. mem_read_ops i = SOME ops /\
-       op_prov H ops.iao_ofst <> NONE) ==>
-     ?ops v b n. mem_read_ops i = SOME ops /\ ops.iao_ofst = Var v /\
-       FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
-Proof
-  cheat
 QED
 
 
@@ -802,7 +792,25 @@ Proof
    Cases_on `dst` >> gvs[op_prov_def] >> metis_tac[ADD_COMM])))
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
+Theorem dload_copied_call_write_range[local]:
+  ((i.inst_opcode = CALL /\ i.inst_operands = [gas;addr;value;off;sz;r;rs]) \/
+   (i.inst_opcode = STATICCALL /\ i.inst_operands = [gas;addr;off;sz;r;rs]) \/
+   (i.inst_opcode = DELEGATECALL /\ i.inst_operands = [gas;addr;off;sz;r;rs])) /\
+  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  dload_vars_match fl fs V G H tn un s t /\ s.vs_labels = t.vs_labels /\
+  dload_live_layout lo sf tf fs /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
+  MEM (z,len) (source_memory_write_ranges i t) /\ len <> 0 ==>
+  ?a. MEM (a,len) (source_memory_write_ranges i s) /\
+    ((a = z /\ a+len <= lo) \/
+     (?owner id b c n d. dload_live_site fs owner id b c n /\
+       a=b+d /\ z=c+d /\ d+len<=n) \/
+     (a = z /\ fl <= a /\ a + len < dimword (:256))) /\
+    ((lo < z+len \/ ?ops. mem_write_ops i = SOME ops /\
+       op_prov H ops.iao_ofst <> NONE) ==>
+     ?ops v b n. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var v /\
+       FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
@@ -866,29 +874,6 @@ Proof
   `?b n. op_prov H r = SOME (b,n) /\
     b <= w2n yt /\ w2n yt + w2n amount <= b+n` by metis_tac[ADD_COMM] >>
   Cases_on `r` >> gvs[op_prov_def] >> metis_tac[ADD_COMM]))
-QED
-*)
-Theorem dload_copied_call_write_range[local]:
-  ((i.inst_opcode = CALL /\ i.inst_operands = [gas;addr;value;off;sz;r;rs]) \/
-   (i.inst_opcode = STATICCALL /\ i.inst_operands = [gas;addr;off;sz;r;rs]) \/
-   (i.inst_opcode = DELEGATECALL /\ i.inst_operands = [gas;addr;off;sz;r;rs])) /\
-  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
-  dload_vars_match fl fs V G H tn un s t /\ s.vs_labels = t.vs_labels /\
-  dload_live_layout lo sf tf fs /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
-  MEM (z,len) (source_memory_write_ranges i t) /\ len <> 0 ==>
-  ?a. MEM (a,len) (source_memory_write_ranges i s) /\
-    ((a = z /\ a+len <= lo) \/
-     (?owner id b c n d. dload_live_site fs owner id b c n /\
-       a=b+d /\ z=c+d /\ d+len<=n) \/
-     (a = z /\ fl <= a /\ a + len < dimword (:256))) /\
-    ((lo < z+len \/ ?ops. mem_write_ops i = SOME ops /\
-       op_prov H ops.iao_ofst <> NONE) ==>
-     ?ops v b n. mem_write_ops i = SOME ops /\ ops.iao_ofst = Var v /\
-       FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
-Proof
-  cheat
 QED
 
 Theorem dload_copied_write_range:
@@ -995,7 +980,19 @@ Proof
    gvs[] >> simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[])
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
+Theorem dload_normal_copied_safety:
+  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline lo C vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable vs C cs PG G tn f i s /\
+  frame_reachable vs C' ds PH H un g i t /\
+  dload_boundary_core fl lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
+    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
+    PG PH G H tn un s t cs ds /\
+  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
+  (?q'. lower_dload_function_supply q f = (g,q')) /\
+  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES ==>
+  access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
@@ -1023,25 +1020,7 @@ Proof
      disch_then (mp_tac o AP_TERM ``\x:venom_state. x.vs_labels``) >> simp[]) >>
   conj_tac >- suspend "access" >> suspend "taint"
 QED
-*)
-Theorem dload_normal_copied_safety:
-  o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline lo C vs /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
-  frame_reachable vs C' ds PH H un g i t /\
-  dload_boundary_core fl lo fs
-    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
-    PG PH G H tn un s t cs ds /\
-  dload_control_match q f g s t i [i] 0 /\ ir_supply_covers_fn q f /\
-  (?q'. lower_dload_function_supply q f = (g,q')) /\
-  i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES ==>
-  access_ok lo H g i t /\ taint_ok g un i t
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Resume dload_normal_copied_safety[access]:
   `i.inst_opcode <> DRET` by
     (fs[o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >> metis_tac[]) >>
@@ -1076,9 +1055,7 @@ Resume dload_normal_copied_safety[access]:
   rpt gen_tac >> strip_tac >> irule dload_copied_compare_access >>
   simp[] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Resume dload_normal_copied_safety[taint]:
   `EVERY fn_shape_ok C.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >> metis_tac[]) >>
@@ -1123,9 +1100,7 @@ Resume dload_normal_copied_safety[taint]:
       strip_tac >> gvs[] >> fs[MEM] >> metis_tac[]) >>
   suspend "memory"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Resume dload_normal_copied_safety[memory]:
   strip_tac >> rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
@@ -1174,8 +1149,5 @@ Resume dload_normal_copied_safety[memory]:
      qexists `b + (d + (i'-off))` >> simp[] >> decide_tac) >>
   fs[taint_ok_def] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 3: bypassed to count breaks
 Finalise dload_normal_copied_safety
-*)
