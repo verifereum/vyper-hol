@@ -22,8 +22,11 @@ def main():
         ["holbuild", "build", *targets], cwd=root, check=True,
     )
     binary = root / "tests/.emit/run-test"
+    # MLton's default heap may grow to half the machine's RAM; the cap keeps the
+    # compile's memory bounded wherever it runs and leaves the binary unchanged.
     subprocess.run(
-        ["mlton", "-output", str(binary), "tests/emit/run-test.mlb"],
+        ["mlton", "@MLton", "max-heap", "12g", "--",
+         "-output", str(binary), "tests/emit/run-test.mlb"],
         cwd=root, check=True,
     )
     print(f"Emitted executable: {binary}", flush=True)
