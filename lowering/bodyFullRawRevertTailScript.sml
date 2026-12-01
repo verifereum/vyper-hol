@@ -103,32 +103,48 @@ Proof
       rpt strip_tac >> gvs[] >>
       Cases_on `op = Var src` >> gvs[] >>
       Cases_on `op = Lit 32w` >> gvs[] >> metis_tac[])
-  >> (gvs[] >> simp[ptr_inst_ok_def, access_ok_def, taint_ok_def,
-       mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def,
-       eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-      simp[about_to_revert_def, memory_range_of_operands_def,
-        eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
-        step_prov_def, op_prov_def, mem_read_ops_def] >>
-      simp[set_prov_def, out_prov_def, first_prov_def, op_prov_def,
-        FLOOKUP_UPDATE, step_inst_non_invoke] >>
-      asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accessors,
-        instruction_accfupds, opcode_case_def, combinTheory.K_THM] >>
-      simp[FLOOKUP_DRESTRICT, eval_operand_def, lookup_var_def,
-        FLOOKUP_UPDATE, allocas_from_def, allocas_below_fmp_def] >>
-      conj_tac
-      >- (rpt strip_tac >> `w2n (p + 32w) = w2n p + 32` by
-            simp[wordsTheory.w2n_add_2] >> simp[] >> decide_tac) >>
-      reverse conj_tac
-      >- (qpat_x_assum `allocas_from lo t` mp_tac >>
-          qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
-          simp[allocas_from_def, allocas_below_fmp_def, IMP_CONJ_THM] >>
-          tautLib.TAUT_TAC) >>
-      simp[step_taint_def, op_taint_def, set_var_taint_def,
-        out_taint_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
-      rpt strip_tac >> Cases_on `op = Var start` >> gvs[] >>
-      Cases_on `op = Var len` >> gvs[lookup_var_def] >> simp[mem_word_taint_def, pred_setTheory.EXTENSION] >>
-      gen_tac >> Cases_on `x < 32` >> simp[] >>
-      first_x_assum irule >> decide_tac)
+  >> `tn2.t_mem = tn.t_mem` by
+       (simp[step_taint_def, mem_taint_def, new_site_bytes_def,
+             step_writes_def, range_bytes_def, written_taint_def,
+             source_memory_write_ranges_def, mk_inst_def, update_var_def] >>
+        simp[pred_setTheory.EXTENSION, FLOOKUP_DEF] >> metis_tac[]) >>
+     `mem_word_taint tn.t_mem (w2n p) = {}` by
+       (simp[mem_word_taint_def, pred_setTheory.EXTENSION] >>
+        gen_tac >> Cases_on `x < 32` >> simp[] >>
+        first_x_assum irule >> decide_tac) >>
+     `op_taint tn2 (Var start) = {} /\ op_taint tn2 (Var len) = {}` by
+       (fs[lookup_var_def] >>
+        simp[step_taint_def, op_taint_def, set_var_taint_def, out_taint_def,
+             mk_inst_def, eval_operand_def, lookup_var_def, update_var_def,
+             FLOOKUP_UPDATE]) >>
+     `w2n (p + 32w) = w2n p + 32` by simp[wordsTheory.w2n_add_2] >>
+     `source_memory_read_ranges i3 t2 = [(w2n p + 32,n)]` by
+       (fs[lookup_var_def] >>
+        simp[mk_inst_def, source_memory_read_ranges_def,
+             memory_range_of_operands_def, eval_operand_def, lookup_var_def,
+             update_var_def, FLOOKUP_UPDATE]) >>
+     `taint_ok func tn2 i3 t2` by
+       (simp[taint_ok_def, mk_inst_def] >> conj_tac
+        >- (gen_tac >> Cases_on `op = Var start` >> gvs[mk_inst_def] >>
+            Cases_on `op = Var len` >> gvs[]) >>
+        gen_tac >> gvs[mk_inst_def] >>
+        Cases_on `w2n p + 32 <= i` >> simp[] >>
+        Cases_on `i < n + (w2n p + 32)` >> simp[] >>
+        qpat_assum `!i. _ ==> i NOTIN tn.t_mem` irule >> decide_tac) >>
+     simp[ptr_inst_ok_def] >> conj_tac
+     >- (simp[access_ok_def, mk_inst_def, source_memory_write_ranges_def,
+              mem_read_ops_def, step_prov_def, set_prov_def, out_prov_def,
+              first_prov_def, op_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+         rpt strip_tac >> gvs[mk_inst_def] >> decide_tac) >>
+     simp[update_var_def, allocas_from_def, allocas_below_fmp_def,
+          step_inst_non_invoke, mk_inst_def] >>
+     asm_simp_tac bool_ss [step_inst_base_opcode_eqs, instruction_accessors,
+       instruction_accfupds, opcode_case_def, combinTheory.K_THM] >>
+     simp[eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
+     qpat_x_assum `allocas_from lo t` mp_tac >>
+     qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
+     simp[allocas_from_def, allocas_below_fmp_def, IMP_CONJ_THM] >>
+     tautLib.TAUT_TAC
 QED
 
 Theorem raw_revert_tail_execution_checks:
