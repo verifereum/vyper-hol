@@ -150,7 +150,8 @@ Theorem ptr_historical_write_classification_upto:
 Proof
   strip_tac >>
   `op_taint (EL j h).po_taint ops.iao_ofst = {}` by
-    (irule memory_offset_taint_empty >> metis_tac[]) >>
+    (drule memory_offset_taint_empty >>
+     disch_then (qspec_then `ops` mp_tac) >> simp[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def] >>
      metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]) >>
