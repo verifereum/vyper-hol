@@ -59,6 +59,13 @@ jobs:
             exit 1
           fi
 
+      - name: Tools unit tests
+        # test_run_test_cli.py needs the emitted runner (tools/emit_run_test.py);
+        # tests that need the pinned Vyper or py-evm skip themselves here.
+        run: |
+          modules=$(cd tools && ls test_*.py | grep -vx test_run_test_cli.py | sed 's/\.py$//')
+          (cd tools && python3 -B -m unittest $modules)
+
       - uses: ./.github/actions/setup-holbuild-project
 
       - name: Configure remote cache
@@ -348,6 +355,12 @@ jobs:
           git -C vyper-src checkout --detach "$pin"
           sh bytecode/python-o1-bytecode-fixtures --install "$RUNNER_TEMP/vyper-patched" \
             --vyper-repo vyper-src
+
+      - name: Export parity unit tests under the patched pinned Vyper
+        run: |
+          cd tools
+          PYTHONHASHSEED=0 "$RUNNER_TEMP/vyper-patched/venv/bin/python" -B -m unittest \
+            test_native_export_parity
 
       - name: Install stock pinned Vyper
         # Its comparisons are only reported, so its failure fails nothing.
