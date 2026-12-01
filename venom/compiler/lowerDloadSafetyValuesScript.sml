@@ -234,19 +234,6 @@ Proof
   simp[fn_ptr_ok_def, ptr_use_ok_def] >> metis_tac[optionTheory.NOT_NONE_SOME]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >> irule ld_vars_operands_equal >> simp[] >>
-  reverse conj_tac >- metis_tac[] >>
-  qx_gen_tac `op` >> strip_tac >> conj_tac
-  >- (irule ld_vars_nonpointer_provenance >> metis_tac[]) >>
-  qx_gen_tac `v` >> strip_tac >> gvs[] >>
-  `op_taint tn (Var v) = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >> metis_tac[]) >>
-  gvs[op_taint_def] >>
-  irule ld_numeric_operand_nonopaque >> simp[] >> metis_tac[]
-QED
-*)
 Theorem ld_vars_numeric_operands_equal:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   fn_shape_ok f.lf_fn /\ MEM inst (fn_insts f.lf_fn) /\
@@ -258,7 +245,15 @@ Theorem ld_vars_numeric_operands_equal:
   eval_operands inst.inst_operands f.lf_src =
   eval_operands inst.inst_operands f.lf_tgt
 Proof
-  cheat
+  strip_tac >> irule ld_vars_operands_equal >> simp[] >>
+  reverse conj_tac >- metis_tac[] >>
+  qx_gen_tac `op` >> strip_tac >> conj_tac
+  >- (irule ld_vars_nonpointer_provenance >> metis_tac[]) >>
+  qx_gen_tac `v` >> strip_tac >> gvs[] >>
+  `op_taint tn (Var v) = {}` by
+    (irule ld_numeric_operand_untainted >> simp[] >> metis_tac[]) >>
+  gvs[op_taint_def] >>
+  irule ld_numeric_operand_nonopaque >> simp[] >> metis_tac[]
 QED
 
 Theorem ld_inst_input_ir:

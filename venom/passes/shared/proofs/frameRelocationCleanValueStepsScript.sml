@@ -87,7 +87,19 @@ Proof
   rpt strip_tac >> IF_CASES_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
+Theorem guarded_selector_mul_execution:
+  inst.inst_opcode = MUL /\ inst.inst_operands = [a;b] /\
+  inst.inst_outputs = [v] /\ taint_ok fn tn inst s /\
+  local_rel (\u. F) (guarded_ptr Opaque L rv)
+    (guarded_bytes Opaque rv tn) R Obs s t /\
+  s.vs_labels = t.vs_labels /\
+  (!w. MEM (Var w) inst.inst_operands ==>
+    FLOOKUP rv w = NONE /\ ~Opaque w) /\
+  relocation_taint_le R tn un /\ step_inst_base inst s = OK post ==>
+  ?x y. post = update_var v x s /\
+    step_inst_base inst t = OK (update_var v y t) /\
+    word_agree_except (out_taint tn inst s) x y /\
+    out_taint un inst t SUBSET out_taint tn inst s
 Proof
   strip_tac >>
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
@@ -119,23 +131,6 @@ Proof
      fs[relocation_taint_le_def, op_taint_def] >> metis_tac[SUBSET_EMPTY]) >>
   gvs[] >> imp_res_tac word_agree_except_empty >>
   gvs[wordsTheory.WORD_MULT_CLAUSES, word_agree_except_def]
-QED
-*)
-Theorem guarded_selector_mul_execution:
-  inst.inst_opcode = MUL /\ inst.inst_operands = [a;b] /\
-  inst.inst_outputs = [v] /\ taint_ok fn tn inst s /\
-  local_rel (\u. F) (guarded_ptr Opaque L rv)
-    (guarded_bytes Opaque rv tn) R Obs s t /\
-  s.vs_labels = t.vs_labels /\
-  (!w. MEM (Var w) inst.inst_operands ==>
-    FLOOKUP rv w = NONE /\ ~Opaque w) /\
-  relocation_taint_le R tn un /\ step_inst_base inst s = OK post ==>
-  ?x y. post = update_var v x s /\
-    step_inst_base inst t = OK (update_var v y t) /\
-    word_agree_except (out_taint tn inst s) x y /\
-    out_taint un inst t SUBSET out_taint tn inst s
-Proof
-  cheat
 QED
 
 Theorem clean_value_taint:
