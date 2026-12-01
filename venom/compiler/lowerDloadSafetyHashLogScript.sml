@@ -118,8 +118,7 @@ Proof
   >- (irule ld_numeric_operand_nonopaque >> simp[] >>
       qexists `inst` >> simp[]) >>
   `op_taint tn len = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
+    (drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
   gvs[op_taint_def]
 QED
 
