@@ -70,9 +70,21 @@ Proof
     (qpat_x_assum `!i. i < LENGTH new ==> _` (fn th =>
        map_every (fn n => qspec_then n assume_tac th) [`0`, `1`, `2`]) >>
      gvs[Abbr `new`, arithmeticTheory.ADD1]) >>
-  irule raw_revert_tail_joint >>
-  simp[] >>
-  qexistsl_tac [`sm.cs_next_id`, `len`, `LENGTH bs`, `n2w b`,
-                `root`, `x`, `start`, `sz`] >>
-  gvs[eval_operand_def, mload_def, mem_word_at_def]
+  `w2n (n2w b : bytes32) = b` by
+    (`b < dimword(:256)` by decide_tac >>
+     simp[wordsTheory.w2n_n2w_compute]) >>
+  `?w G' tn'.
+     w.vs_returndata =
+       TAKE (LENGTH bs)
+         (DROP (w2n (n2w b : bytes32) + 32) t.vs_memory ++
+          REPLICATE (LENGTH bs) 0w) /\
+     !D'. gas_origin_ptr_path (D',lo,explicit,ctx,func,PG)
+            (t,G,tn) [] (Abort Revert_abort w,G',tn')` by
+    (irule raw_revert_tail_joint >>
+     simp[] >> conj_tac
+     >- fs[mload_def, mem_word_at_def] >>
+     qexistsl_tac [`sm.cs_next_id`, `len`, `root`, `x`, `start`, `sz`] >>
+     gvs[eval_operand_def]) >>
+  qexistsl_tac [`w`, `G'`, `tn'`] >>
+  gvs[mem_bytes_at_def]
 QED
