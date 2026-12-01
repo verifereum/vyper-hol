@@ -16,8 +16,10 @@ in two ways:
 - It copies a bytestring by its runtime length and zeroes the last data word
   first (vyper#5333). The pinned compiler copies the destination's maximum
   size; the oracles come from the pin patched with vyper#5333
-  (`patches/5333-memory-bytestring-payload.patch`), which copies the same way,
-  so against them only the first difference remains.
+  (`patches/5333-memory-bytestring-payload.patch`), which also copies by
+  runtime length. The swapped-decoder check below swaps the whole decoder,
+  bytestring copy included: it shows that the decoder is the only difference,
+  not which of these two parts makes it.
 
 Vyper published the first difference as advisory
 [GHSA-mjxq-g4r3-cvjf](https://github.com/vyperlang/vyper/security/advisories/GHSA-mjxq-g4r3-cvjf)

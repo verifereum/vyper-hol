@@ -175,17 +175,19 @@ class CheckerTests(unittest.TestCase):
             nep.check(Path(d), Path(d), 1, None, False)
         self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
 
-    def test_swapped_check_drops_an_inherited_selector(self) -> None:
+    def test_swapped_check_drops_an_inherited_selector_and_dump(self) -> None:
         contracts = [nep.Contract("b", "t::b", "")]
         done = unittest.mock.Mock(stdout="PASS b 0.1s sp=T\n", stderr="", returncode=0)
         with tempfile.TemporaryDirectory() as d, \
-                patch.dict(nep.os.environ, {"NATIVE_PARITY_SELECTOR": "sparse"}), \
+                patch.dict(nep.os.environ, {"NATIVE_PARITY_SELECTOR": "sparse",
+                                            "NATIVE_PARITY_DUMP": d}), \
                 patch.object(nep, "known_mismatches", return_value={"b": nep.Known("bytes", "decode-guards")}), \
                 patch.object(nep, "compile_all", return_value=(contracts, [None], Counter())), \
                 patch.object(nep.subprocess, "run", return_value=done) as run:
             _, ok = nep.check_swapped(Path(d), Path(d), 1)
         self.assertTrue(ok)
         self.assertNotIn("NATIVE_PARITY_SELECTOR", run.call_args.kwargs["env"])
+        self.assertNotIn("NATIVE_PARITY_DUMP", run.call_args.kwargs["env"])
 
     def test_swapped_check_needs_one_verdict_per_contract_and_exit_0(self) -> None:
         contracts = [nep.Contract("a", "t::a", ""), nep.Contract("b", "t::b", "")]
