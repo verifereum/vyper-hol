@@ -62,7 +62,24 @@ Proof
 QED
 
 (* The two computed registers are distinct from the bytes buffer register. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 2: bypassed to count breaks
+Theorem raw_revert_tail_pointer_checks:
+  src <> len /\ src <> start /\ len <> start /\
+  lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
+  root <= w2n p /\ w2n p + 32 + n <= root + sz /\
+  w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
+  mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
+  (!i. w2n p <= i /\ i < w2n p + 32 + n ==> i NOTIN tn.t_mem) /\
+  allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  i1 = mk_inst id MLOAD [Var src] [len] /\
+  i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
+  i3 = mk_inst (id+2) REVERT [Var start; Var len] [] /\
+  t1 = (update_var len (n2w n) t with vs_inst_idx := SUC t.vs_inst_idx) /\
+  G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
+  t2 = (update_var start (p+32w) t1 with vs_inst_idx := SUC t1.vs_inst_idx) /\
+  G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1 ==>
+  ptr_inst_ok D lo 0 ctx func G tn i1 t /\
+  ptr_inst_ok D lo 0 ctx func G1 tn1 i2 t1 /\
+  ptr_inst_ok D lo 0 ctx func G2 tn2 i3 t2
 Proof
   strip_tac >> rpt conj_tac
   >- (simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, mk_inst_def,
@@ -113,28 +130,6 @@ Proof
       gen_tac >> Cases_on `x < 32` >> simp[] >>
       first_x_assum irule >> decide_tac)
 QED
-*)
-Theorem raw_revert_tail_pointer_checks:
-  src <> len /\ src <> start /\ len <> start /\
-  lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
-  root <= w2n p /\ w2n p + 32 + n <= root + sz /\
-  w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
-  mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
-  (!i. w2n p <= i /\ i < w2n p + 32 + n ==> i NOTIN tn.t_mem) /\
-  allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-  i1 = mk_inst id MLOAD [Var src] [len] /\
-  i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
-  i3 = mk_inst (id+2) REVERT [Var start; Var len] [] /\
-  t1 = (update_var len (n2w n) t with vs_inst_idx := SUC t.vs_inst_idx) /\
-  G1 = step_prov PG G i1 t1 /\ tn1 = step_taint i1 t t1 tn /\
-  t2 = (update_var start (p+32w) t1 with vs_inst_idx := SUC t1.vs_inst_idx) /\
-  G2 = step_prov PG G1 i2 t2 /\ tn2 = step_taint i2 t1 t2 tn1 ==>
-  ptr_inst_ok D lo 0 ctx func G tn i1 t /\
-  ptr_inst_ok D lo 0 ctx func G1 tn1 i2 t1 /\
-  ptr_inst_ok D lo 0 ctx func G2 tn2 i3 t2
-Proof
-  cheat
-QED
 
 Theorem raw_revert_tail_execution_checks:
   src <> len /\ src <> start /\ len <> start /\
@@ -184,7 +179,26 @@ Proof
 QED
 
 (* All endpoints and ghosts are fixed before choosing the dead mask D. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, restated for exact revert bytes; proof to redo
+Theorem raw_revert_tail_joint:
+  src <> len /\ src <> start /\ len <> start /\
+  lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
+  root <= w2n p /\ w2n p + 32 + n <= root + sz /\
+  w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
+  w2n p + 32 + n <= t.vs_alloca_next /\
+  mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
+  (!j. w2n p <= j /\ j < w2n p + 32 + n ==> j NOTIN tn.t_mem) /\
+  allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+  lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\ ~t.vs_halted /\
+  get_instruction bb t.vs_inst_idx = SOME i1 /\
+  get_instruction bb (SUC t.vs_inst_idx) = SOME i2 /\
+  get_instruction bb (SUC (SUC t.vs_inst_idx)) = SOME i3 /\
+  i1 = mk_inst id MLOAD [Var src] [len] /\
+  i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
+  i3 = mk_inst (id+2) REVERT [Var start; Var len] [] ==>
+  ?w G' tn'.
+    w.vs_returndata = TAKE n (DROP (w2n p + 32) t.vs_memory ++ REPLICATE n 0w) /\
+    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+          (t,G,tn) [] (Abort Revert_abort w,G',tn')
 Proof
   strip_tac >>
   qabbrev_tac `u = update_var len (n2w n) t` >>
@@ -209,28 +223,4 @@ Proof
   first_x_assum (qspecl_then [`func`, `D`] strip_assume_tac) >>
   irule raw_revert_tail_joint_steps >>
   simp[mk_inst_def] >> qexistsl_tac [`u`, `v`] >> gvs[mk_inst_def]
-QED
-*)
-Theorem raw_revert_tail_joint:
-  src <> len /\ src <> start /\ len <> start /\
-  lookup_var src t = SOME p /\ FLOOKUP G src = SOME (root,sz) /\
-  root <= w2n p /\ w2n p + 32 + n <= root + sz /\
-  w2n p + 32 < dimword(:256) /\ n < dimword(:256) /\
-  w2n p + 32 + n <= t.vs_alloca_next /\
-  mload (w2n p) t = n2w n /\ op_taint tn (Var src) = {} /\
-  (!j. w2n p <= j /\ j < w2n p + 32 + n ==> j NOTIN tn.t_mem) /\
-  allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-  lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\ ~t.vs_halted /\
-  get_instruction bb t.vs_inst_idx = SOME i1 /\
-  get_instruction bb (SUC t.vs_inst_idx) = SOME i2 /\
-  get_instruction bb (SUC (SUC t.vs_inst_idx)) = SOME i3 /\
-  i1 = mk_inst id MLOAD [Var src] [len] /\
-  i2 = mk_inst (id+1) ADD [Var src; Lit 32w] [start] /\
-  i3 = mk_inst (id+2) REVERT [Var start; Var len] [] ==>
-  ?w G' tn'.
-    w.vs_returndata = TAKE n (DROP (w2n p + 32) t.vs_memory ++ REPLICATE n 0w) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-          (t,G,tn) [] (Abort Revert_abort w,G',tn')
-Proof
-  cheat
 QED

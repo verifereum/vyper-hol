@@ -9,7 +9,18 @@ Ancestors
   logAbiPrefixPtr decoderGhostFramePtr fragGasOriginPtrLoop
 
 (* The encoder supplies the exact slice, without exposing the bytes before it. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 12: bypassed to count breaks
+Theorem custom_error_revert_slice[local]:
+  emit_inst REVERT [Var p;len] [] sa = ((),sb) /\ fn_has_code sa sb func /\
+  eval_operand (Var p) s = SOME off /\ eval_operand len s = SOME n /\
+  ptr_covers G tn p s (w2n n) /\ op_taint tn len = {} /\
+  DISJOINT (range_bytes (memory_range_of_operands (Var p) len s)) tn.t_mem /\
+  w2n off + w2n n <= s.vs_alloca_next /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
+  ?t. t.vs_returndata = read_memory (w2n off) (w2n n) s /\
+      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+        (s,G,tn) [] (Abort Revert_abort t,G,tn)
 Proof
   strip_tac >> drule emit_inst_extends >> strip_tac >>
   drule_all fn_has_code_same_block >> strip_tac >>
@@ -41,22 +52,6 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) = SOME i` by fs[] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   simp[Abbr `i`, mk_inst_def, gas_events_step_def, gas_count_step_def]
-QED
-*)
-Theorem custom_error_revert_slice[local]:
-  emit_inst REVERT [Var p;len] [] sa = ((),sb) /\ fn_has_code sa sb func /\
-  eval_operand (Var p) s = SOME off /\ eval_operand len s = SOME n /\
-  ptr_covers G tn p s (w2n n) /\ op_taint tn len = {} /\
-  DISJOINT (range_bytes (memory_range_of_operands (Var p) len s)) tn.t_mem /\
-  w2n off + w2n n <= s.vs_alloca_next /\
-  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted ==>
-  ?t. t.vs_returndata = read_memory (w2n off) (w2n n) s /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-        (s,G,tn) [] (Abort Revert_abort t,G,tn)
-Proof
-  cheat
 QED
 
 (* Both operand orders occur in the custom-error tail. The addition has no
@@ -142,7 +137,24 @@ Proof
       (ACCEPT_TAC o PURE_REWRITE_RULE [idx]))
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 13: bypassed to count breaks
+Theorem custom_error_terminal_path:
+  emit_op ADD [Var root;Lit 28w] a = (offset,b) /\ fn_has_code a b func /\
+  (case encoded of
+     NONE => k = 0 /\ len = Lit 4w /\ c = b
+   | SOME op => emit_op ADD [Lit 4w;op] b = (len,c) /\ fn_has_code b c func /\
+                eval_operand op s = SOME (n2w k) /\ op_taint tn op = {} /\
+                (!x. op = Var x ==> not_fresh_at a x)) /\
+  emit_inst REVERT [offset;len] [] c = ((),en) /\ fn_has_code c en func /\
+  lookup_var root s = SOME w /\ ptr_covers G tn root s (32+k) /\
+  (!i. w2n w + 28 <= i /\ i < w2n w + 32 + k ==> i NOTIN tn.t_mem) /\
+  w2n w + 32+k <= s.vs_alloca_next /\ s.vs_alloca_next < dimword (:256) /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts ==>
+  ?t Gf tf.
+    t.vs_returndata = read_memory (w2n w+28) (4+k) s /\
+    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort t,Gf,tf)
 Proof
   strip_tac >>
   `eval_operand (Var root) s = SOME w /\ op_taint tn (Var root) = {}` by
@@ -209,26 +221,4 @@ Proof
   qexistsl_tac [`Gu`,`u`,`tu`] >> simp[] >>
   irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`Gv`,`v`,`tv`] >> simp[]
-QED
-*)
-Theorem custom_error_terminal_path:
-  emit_op ADD [Var root;Lit 28w] a = (offset,b) /\ fn_has_code a b func /\
-  (case encoded of
-     NONE => k = 0 /\ len = Lit 4w /\ c = b
-   | SOME op => emit_op ADD [Lit 4w;op] b = (len,c) /\ fn_has_code b c func /\
-                eval_operand op s = SOME (n2w k) /\ op_taint tn op = {} /\
-                (!x. op = Var x ==> not_fresh_at a x)) /\
-  emit_inst REVERT [offset;len] [] c = ((),en) /\ fn_has_code c en func /\
-  lookup_var root s = SOME w /\ ptr_covers G tn root s (32+k) /\
-  (!i. w2n w + 28 <= i /\ i < w2n w + 32 + k ==> i NOTIN tn.t_mem) /\
-  w2n w + 32+k <= s.vs_alloca_next /\ s.vs_alloca_next < dimword (:256) /\
-  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
-  s.vs_inst_idx = LENGTH a.cs_current_insts ==>
-  ?t Gf tf.
-    t.vs_returndata = read_memory (w2n w+28) (4+k) s /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-       (s,G,tn) [] (Abort Revert_abort t,Gf,tf)
-Proof
-  cheat
 QED
