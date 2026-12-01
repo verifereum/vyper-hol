@@ -295,7 +295,7 @@ Resume abi_decode_fresh_exit_path_aux[entered]:
   metis_tac[cj 2 gas_path_rules, ADD]
 QED
 
-Finalise abi_decode_fresh_exit_path_aux
+Finalise abi_decode_fresh_exit_path_aux[local]
 
 Theorem abi_decode_fresh_exit_path:
   abi_decode_fresh_context sa sb L ids fn /\

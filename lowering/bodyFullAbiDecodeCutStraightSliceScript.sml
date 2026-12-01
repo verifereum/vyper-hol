@@ -149,7 +149,7 @@ Resume cut_before_straight_mutual[cons]:
   metis_tac[BETA_RULE cut_straight_append]
 QED
 
-Finalise cut_before_straight_mutual
+Finalise cut_before_straight_mutual[local]
 
 Theorem abi_decode_cut_before_slice_straight:
   hi <> Lit 0w /\

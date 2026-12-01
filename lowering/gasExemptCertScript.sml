@@ -124,18 +124,6 @@ Proof
             unspecified_behaviour_exempt_mods_singleton]
 QED
 
-Theorem gas_exempt_cert_function_cleanup:
-  !memory tops ctx func a es s0 marks err ee leaf finish saved k.
-  gas_exempt_cert memory tops (ctx,func)
-    (ignore_bind (a : evaluation_state -> unit evaluation_result) (return ()))
-    (es,s0) marks (err,ee) (leaf,finish) ==>
-  gas_exempt_cert memory tops (ctx,func)
-    (bind (finally (try (ignore_bind a (return NoneV)) handle_function)
-       (set_scopes saved)) k)
-    (es,s0) marks (err,ee with scopes := saved) (leaf,finish)
-Proof
-  metis_tac[gas_exempt_cert_function_cleanup_mods, gas_exempt_cert_singleton_def]
-QED
 
 Theorem gas_exempt_cert_start_gas_obs:
   !memory tops env source start marks out endpoint.
@@ -155,16 +143,4 @@ Proof
   `~unspecified_behaviour_exempt_mods [(NONE,tops : toplevel list)] err` by
     metis_tac[read_result_no_exempt_error_mods] >>
   metis_tac[unspecified_behaviour_exempt_mods_singleton]
-QED
-
-Theorem gas_source_unforce_result:
-  !tops cx e st err ee.
-    unspecified_behaviour_exempt tops err /\
-    ignore_bind (bind (eval_expr cx e) (read_result cx)) (return ()) st =
-      (INR (Error err), ee) ==>
-    ignore_bind (eval_expr cx e) (return ()) st =
-      (INR (Error err), ee)
-Proof
-  metis_tac[gas_source_unforce_result_mods, gas_exempt_cert_singleton_def,
-            unspecified_behaviour_exempt_mods_singleton]
 QED

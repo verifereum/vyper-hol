@@ -1261,7 +1261,7 @@ Proof
 QED
 
 (* A word return releases the guard and then RETs the value and the PC. *)
-Theorem compile_internal_word_return_parts[local]:
+Theorem compile_internal_word_return_parts:
   is_word_type ty /\ cenv.ce_return_buf = NONE /\ cenv.ce_returns_count = 1 /\
   compile_internal_return_from_env cenv ty src_ty op rpc sm = ((),sb) ==>
   ?su. compile_return_unlock cenv sm = ((),su) /\
@@ -1290,7 +1290,7 @@ Proof
       gas_shadow_state_def]
 QED
 
-Theorem return_word_compile_parts[local]:
+Theorem return_word_compile_parts:
   cenv.ce_return_pc = SOME (PtrVar (Var rpc) slot_size) /\
   cenv.ce_returns_count = 1 /\ cenv.ce_return_buf = NONE /\
   is_word_type ty /\
@@ -1319,7 +1319,7 @@ Proof
   metis_tac[fn_has_code_split, cs_extends_trans]
 QED
 
-Theorem return_word_operand[local]:
+Theorem return_word_operand:
   IS_SOME (type_stmt env ty (Return (SOME e))) /\ is_word_type ty /\
   evaluate_type (get_tenv cx) ty = SOME tv /\
   expr_post H ctx func cenv cx e es sa sb s0 ee v op s ==>

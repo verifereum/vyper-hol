@@ -19,7 +19,7 @@ Ancestors
   placeMemoryProtectedFrame vyperTypeInvariants
   bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyFullPostsMods
+  bodySimFullMainWidenedFacts[qualified] bodyFullPostsMods
   gasOutcomeInitialDomainMods gasOutcomeFullBindMods gasExemptCertMods
   bodyFullAssignImmutableFrontier[qualified] bodyCopyReadPhysicalTypeMods[qualified]
   bodySimStmtFacts[qualified] exprSimMemorySource[qualified]
@@ -246,7 +246,7 @@ Proof
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_mods_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`s`,`G`,`tn`] mp_tac) >>
   simp[dead_lo_ok_mods_def, GSYM dead_lo_ok_def,
-       bodySimFullMainWidenedScratchTheory.stmt_state_rel_frame_conj_wide] >>
+       bodyFullPostsModsTheory.linked_immutable_frame_conj] >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
   irule gas_outcome_full_mods_bind_all >> rpt conj_tac
@@ -292,7 +292,7 @@ Resume make_array_slot_full_bundled[slot]:
        (drule_then strip_assume_tac) >>
      `vv_post_mods hh ctx func cenv cx e es sa sm s ee tv vv t <=>
       vv_post hh ctx func cenv cx e es sa sm s ee tv vv t` by
-       (irule bodySimFullMainWidenedScratchTheory.vv_post_mods_wide >>
+       (irule bodySimFullMainWidenedFactsTheory.vv_post_mods_wide >>
         qexistsl_tac [`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
      qpat_x_assum `vv_post_mods hh _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>

@@ -23,7 +23,7 @@ Ancestors
   typedCopyDomain vyperTypeSystem compileEnv context vyperAST
   vyperInterpreter vyperState venomState
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   bodyInvCodeProps[qualified] exprBodyPreProps[qualified]
   bodySimStmtFacts[qualified] exprSimAbiDecodeCompose[qualified]
   bodyFullIfExpSourceTyping[qualified] internalReturnMemoryMem[qualified,ignore_grammar]
@@ -93,7 +93,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       drule_then strip_assume_tac ifexp_body_pre_children >>
       `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
       disch_then (fn th => rewrite_tac[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
       qpat_assum `expr_body_pre_mods _ _ _ _ (IfExp _ _ _ _) _`
         (strip_assume_tac o MATCH_MP internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout o
@@ -152,7 +152,7 @@ Resume ifexp_expr_full_ok_from_root[arms]:
   `expr_body_pre_mods mods cenv cx env e2 es1 /\ expr_body_pre_mods mods cenv cx env e3 es1` by simp[] >>
   `body_expr_full_ok_mods mods exps cx e2 /\ body_expr_full_ok_mods mods exps cx e3` by
     (drule (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL) >> metis_tac[]) >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[GSYM th]) >>
   conj_tac >- use_ifexp_child `body_expr_full_ok_mods mods exps cx e2` >>
   conj_tac >- use_ifexp_child `body_expr_full_ok_mods mods exps cx e3` >>

@@ -264,7 +264,7 @@ Resume budget_path_append[ret]:
     gas_events_step_outcomes_update]
 QED
 
-Finalise budget_path_append
+Finalise budget_path_append[local]
 
 Theorem lower_budget_path_append_outcomes:
   !D lo explicit ctx p h marks q extra.

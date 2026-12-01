@@ -1477,7 +1477,7 @@ Resume native_frontier_suffix_root_calls[next]:
   Cases_on `source.inst_opcode = INVOKE` >> gs[]
 QED
 
-Finalise native_frontier_suffix_root_calls
+Finalise native_frontier_suffix_root_calls[local]
 
 Theorem native_frontier_root_calls:
   !body.
@@ -2375,7 +2375,7 @@ Resume native_successful_prefix_union_core[right_extension]:
   ` (\i. ~MEM i Y /\ i <> h) = (\i. ~MEM i (h::Y))` by
     (simp[FUN_EQ_THM] >> metis_tac[]) >> simp[]
 QED
-Finalise native_successful_prefix_union_core
+Finalise native_successful_prefix_union_core[local]
 
 Theorem native_successful_prefix_union:
   !L L' X Xrest Y Yrest indep orc p d b C s u v.
@@ -2997,7 +2997,7 @@ Resume native_cut_invoke_extension[child_and_merge]:
   simp[Once (cj 1 dftGasFromListTraceDefsTheory.trace_defs), Once gas_events_step_def] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC] >> asm_rewrite_tac[]
 QED
-Finalise native_cut_invoke_extension
+Finalise native_cut_invoke_extension[local]
 
 Theorem native_successful_cut_inventory:
   !body key_rows site_rows certs.
@@ -5448,7 +5448,7 @@ Resume native_whole_block_packet[transport]:
     (qspecl_then [`g`, `tail`] mp_tac) >>
   simp[] >> metis_tac[]
 QED
-Finalise native_whole_block_packet
+Finalise native_whole_block_packet[local]
 
 Theorem native_whole_block_packet_ok[local]:
   !K S U. ^native_block_packetq p d bb bb' x K S U /\

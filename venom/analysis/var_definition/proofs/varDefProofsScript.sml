@@ -417,7 +417,7 @@ Resume vardef_inv_preserved[C8]:
   simp[]
 QED
 
-Finalise vardef_inv_preserved
+Finalise vardef_inv_preserved[local]
 
 (* ===== Measure increases helpers ===== *)
 

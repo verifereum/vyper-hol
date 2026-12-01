@@ -15,7 +15,7 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods gasOutcomeInitialDomainMods
   gasExemptCertMods[qualified] bodyFullPostsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyCopyReadPhysicalTypeMods[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyCopyReadPhysicalTypeMods[qualified]
   exprBodyPreProps exprBodyPreTypingProps exprBodyPreCallSafetyProps
   vyperTypeEvalSoundness[qualified] vyperTypeEvalCaseProofs[qualified]
   bodyFullBopRestWordSource[qualified]
@@ -148,10 +148,10 @@ Proof
   drule_all_then (fn post =>
     qpat_x_assum `expr_vv_sim_full_mods _ _ _ _ _ _`
       (drule_all o REWRITE_RULE [bodyFullPostsModsTheory.expr_vv_sim_full_mods_def,
-        bodySimFullMainWidenedScratchTheory.stmt_state_rel_frame_conj_wide, post,
+        bodyFullPostsModsTheory.linked_immutable_frame_conj, post,
         REWRITE_RULE [GSYM dead_lo_ok_def] bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def,
         REWRITE_RULE [GSYM ghost_inv_at_def] bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def]))
-    bodySimFullMainWidenedScratchTheory.vv_post_mods_wide >> strip_tac >>
+    bodySimFullMainWidenedFactsTheory.vv_post_mods_wide >> strip_tac >>
   suspend "compose"
 QED
 

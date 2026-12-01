@@ -630,7 +630,7 @@ Resume encode_static_round_outcome[countdown]:
     venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def] >>
   decide_tac
 QED
-Finalise encode_static_round_outcome
+Finalise encode_static_round_outcome[local]
 
 (* The loop counter lives in a buffer the function allocates itself and
    starts at 0.  Each round, while the counter is below len_op (unsigned),

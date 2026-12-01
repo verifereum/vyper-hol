@@ -3,7 +3,7 @@
 Theory linkedValueSimulation
 Ancestors
   exprSimHypsDefs exprBodyPreProps vyperTypeInvariants bodyFullPostsMods
-  bodySimFullMainWidenedScratch loweringPosts bodyPtrDefs bodyInvSplit
+  bodySimFullMainWidenedFacts loweringPosts bodyPtrDefs bodyInvSplit
   bodySimFull bodyFullShadowBodyInv context compileEnv option
 
 Theorem linked_immutable_offset_has_owner:
@@ -69,7 +69,7 @@ Proof
   drule_then assume_tac linked_vv_holds >>
   drule_then assume_tac linked_vv_place_ptr >>
   ASM_SIMP_TAC bool_ss [vv_post_mods_def, vv_post_def,
-    stmt_state_rel_frame_conj_wide]
+    linked_immutable_frame_conj]
 QED
 
 Theorem expr_vv_sim_full_linked_layout:
@@ -86,6 +86,6 @@ Proof
   qpat_x_assum `!vv sb sa s0 s raw func es ee e cx ctx H. vv_post_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ <=> _`
     (fn th => pure_rewrite_tac [th]) >>
   pure_rewrite_tac [dead_lo_ok_mods_def, dead_lo_ok_def,
-    ghost_inv_at_mods_def, ghost_inv_at_def, stmt_state_rel_frame_conj_wide] >>
+    ghost_inv_at_mods_def, ghost_inv_at_def, linked_immutable_frame_conj] >>
   REFL_TAC
 QED

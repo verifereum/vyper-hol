@@ -279,7 +279,7 @@ Resume scfg_chain_runs_forward_fuel[pair_continue]:
   simp[] >> metis_tac[]
 QED
 
-Finalise scfg_chain_runs_forward_fuel
+Finalise scfg_chain_runs_forward_fuel[local]
 
 Theorem scfg_chain_fn_bisim_fuel:
   scfg_chain_hyp fn a b ==> fn_bisim_fuel I fn (scfg_chain fn a b)

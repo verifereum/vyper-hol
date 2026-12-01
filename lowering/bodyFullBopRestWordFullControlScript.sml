@@ -175,7 +175,7 @@ Resume rest_word_membership_segment_full_horizon[miss]:
   simp[] >> metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]
 QED
 
-Finalise rest_word_membership_segment_full_horizon
+Finalise rest_word_membership_segment_full_horizon[local]
 
 Theorem rest_word_membership_suffix_full_horizon[local]:
   !i s Gs Ts.
@@ -396,7 +396,7 @@ Resume rest_word_membership_suffix_full_horizon[increment]:
   simp[] >> simp[Abbr `iu`, jump_to_def]
 QED
 
-Finalise rest_word_membership_suffix_full_horizon
+Finalise rest_word_membership_suffix_full_horizon[local]
 
 Theorem rest_word_membership_loop_full_horizon_joint_all:
   compile_array_membership_loop needle arr len stride skip
@@ -762,7 +762,7 @@ Resume rest_word_membership_segment_const_full_horizon[miss]:
   simp[] >> metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]
 QED
 
-Finalise rest_word_membership_segment_const_full_horizon
+Finalise rest_word_membership_segment_const_full_horizon[local]
 
 Theorem rest_word_membership_suffix_const_full_horizon[local]:
   !i s Gs Ts.
@@ -999,7 +999,7 @@ Resume rest_word_membership_suffix_const_full_horizon[increment]:
   simp[] >> simp[Abbr `iu`, jump_to_def]
 QED
 
-Finalise rest_word_membership_suffix_const_full_horizon
+Finalise rest_word_membership_suffix_const_full_horizon[local]
 
 Theorem rest_word_membership_loop_const_full_horizon_joint_all:
   compile_array_membership_loop needle arr len stride skip

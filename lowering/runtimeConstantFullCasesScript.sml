@@ -24,16 +24,16 @@ Proof
   >~ [`body_expr_full_ok_mods _ _ _ (Literal _ _)`] >-
     (irule body_expr_full_ok_leaf >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
-    (irule body_ifexp_case_full >> rpt strip_tac >> first_x_assum irule >> simp[])
+    (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
-    (irule body_ifexp_case_full >> rpt strip_tac >> first_x_assum irule >> simp[])
+    (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (Subscript _ _ _)`] >-
     (irule body_subscript_case_full >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (Attribute _ _ _)`] >-
-    (irule body_attribute_case_full >> first_x_assum irule >> simp[])
+    (irule bodyFullAttributeTheory.attribute_expr_full_ok >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (StructLit _ _ _)`] >-
     (rename1 `StructLit ann nsid fs` >> PairCases_on `nsid` >>
-     irule body_structlit_case_full >> rpt strip_tac >>
+     irule bodyFullStructLitTheory.structlit_expr_full_ok >> rpt strip_tac >>
      irule every_body_expr_full_ok_mods >> simp[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
      rpt strip_tac >> first_x_assum irule >>
      conj_tac

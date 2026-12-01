@@ -162,7 +162,7 @@ Resume ptr_paired_universal_jump_extension[djmp]:
        PT,entry_prov a.po_fn s_jump TG,saved,entries)] ++ snapshots`, `calls`, `ws`] >>
   simp[APPEND_ASSOC, ptr_gap_scan_fields]
 QED
-Finalise ptr_paired_universal_jump_extension
+Finalise ptr_paired_universal_jump_extension[local]
 
 Theorem ptr_paired_universal_invoke_extension[local]:
   ptr_paired_prefix R lp positions lo vs C C'

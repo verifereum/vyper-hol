@@ -122,7 +122,7 @@ Resume return_default_test_joint[path]:
   qpat_assum `ctx_has_dalloca ctx ==> _ /\ _` (fn th =>
     ACCEPT_TAC (DISCH ``ctx_has_dalloca ctx`` (CONJUNCT2 (UNDISCH th))))
 QED
-Finalise return_default_test_joint
+Finalise return_default_test_joint[local]
 
 Theorem return_default_shell_joint:
   emit_op RETURNDATASIZE [] a = (rds,a1) /\

@@ -11,7 +11,7 @@ Ancestors
   bodySimFull bodyPtrDefs gasOutcomeFull gasShadowState gasShadow
   exprSimHypsDefs vyperAST exprCallBounds
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified] bodyInvSplit[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyFullExprModsProjection[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyFullExprModsProjection[qualified]
   bodyFullWordNotSource[qualified] bodyFullBopRestWordSource[qualified]
   bodyFullConvertDynamicSource[qualified]
 Libs
@@ -205,7 +205,7 @@ Proof
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (mk_asm "vv_wide") >>
   `well_typed_expr env (Builtin ann NamedConst [e])` by
     metis_tac[expr_body_pre_mods_well_typed] >>

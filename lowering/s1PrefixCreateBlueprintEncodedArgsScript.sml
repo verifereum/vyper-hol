@@ -142,7 +142,7 @@ Proof
     (irule body_inv_expr_body_pre_mods >> simp[] >> qexists `ctx` >> simp[]) >>
   `!e u. MEM e ctor /\ expr_sim_inv_mods [(NONE,tops)] cenv cx env u ==>
          expr_body_pre_mods [(NONE,tops)] cenv cx env e u` by
-    (rpt strip_tac >> irule create_operand_pre >>
+    (rpt strip_tac >> irule bodyCreateOperandPreModsTheory.create_operand_pre_mods >>
      qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) entry` (irule_at Any) >> simp[]) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
     (qpat_assum `storage_trace_domain cx st0 ee.storage_trace`

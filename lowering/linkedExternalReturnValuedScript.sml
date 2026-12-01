@@ -33,7 +33,7 @@ Ancestors
   externalReturnSupport placeRelayoutSemantic retAbiPlanProps
 
   vyperLoweringCorrect bodyFullPostsMods bodyFullShadowBodyInv
-  linkedDefaultOutcomeBind gasOutcomeFullPostMods gasOutcomeFullMods gasExemptCertMods
+  fragGasOrigin fragGasMode gasSummaryCompose vyperState gasOutcomeFullPostMods gasOutcomeFullMods gasExemptCertMods
   vyperTypeInvariants
   e2eModsDefs list externalReturnBufferedMetadata
   bodyCopyReadPhysicalTypeMods[qualified]
@@ -2870,7 +2870,7 @@ Proof
     (simp[FUN_EQ_THM, eval_return_forced] >>
      CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   pop_assum SUBST1_TAC >>
-  irule gas_outcome_full_bind_all_path_mods >>
+  irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`storage_trace_frame (bind (eval_expr _ _) _)`]
   >- (irule storage_trace_frame_bind_all >>

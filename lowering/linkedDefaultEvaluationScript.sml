@@ -1,6 +1,6 @@
 Theory linkedDefaultEvaluation
 Ancestors
-  linkedDefaultOutcomeBind linkedDefaultOutcomeSource gasOutcomeFullPostMods gasOutcomeFullBindMods gasExemptCertMods exprSimWordArgs vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
+  gasOutcomeFullMods gasStorage gasSummary fragGasOriginPtr fragGasOrigin fragGasMode gasOutcomeFull gasSummaryCompose linkedDefaultOutcomeSource gasOutcomeFullPostMods gasOutcomeFullBindMods gasExemptCertMods exprSimWordArgs vyperInterpreter vyperStorageFootprint vyperStorageTrace vyperState sum pair list
 
 Theorem grouped_default_exprs_cons_outcome_mods:
   gas_outcome_full_mods (DF,lo,explicit,ctx,fn,PG) mods cx st0
@@ -26,7 +26,7 @@ Theorem grouped_default_exprs_cons_outcome_mods:
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)
 Proof
   strip_tac >> rewrite_tac[eval_exprs_cons_action] >>
-  irule gas_outcome_full_bind_all_path_mods >>
+  irule gas_outcome_full_mods_bind_all_path >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>

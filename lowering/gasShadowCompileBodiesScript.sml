@@ -390,7 +390,7 @@ Resume expr_body_builtin_default[pow]:
   Cases_on `rest` >> simp[]
 QED
 
-Finalise expr_body_builtin_default
+Finalise expr_body_builtin_default[local]
 
 Theorem shadow_expr_eq_name[local,simp]:
   (gas_shadow_expr e = Name t n) <=> (e = Name t n)

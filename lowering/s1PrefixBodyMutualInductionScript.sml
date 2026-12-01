@@ -468,7 +468,7 @@ Resume body_sim_prefix_mutual_ranked[intcall]:
     (part_match_exists_tac I o concl) >> simp[]
 QED
 
-Finalise body_sim_prefix_mutual_ranked
+Finalise body_sim_prefix_mutual_ranked[local]
 
 Theorem body_sim_prefix_mutual_from_cases:
   ^outstanding_cases ==>

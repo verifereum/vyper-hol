@@ -14,7 +14,7 @@ Theory bodyFullBoolChain
 Ancestors
   bodyFullIfExp exprSimBoolChain bodyFullOfVV bodyFullPreds bodySimFull
   exprSimIfExp exprSimDefs exprLowering boolChainOperandsCons
-  boolChainFullSelect boolChainFullSingleton boolChainShadowLayout
+  boolChainFullControl gasOutcomeFullGuarded gasShadowCompileStmtHelpers boolChainShadowLayout
   boolChainFullHead boolChainFullFinish boolChainCountedControl
   bodyFullWordStackBuiltin boolChainSource boolChainWrapperRead boolChainCodeLayout
   gasShadowBoolChainOperands gasShadow[qualified] gasShadowState bodyFullShared[qualified]

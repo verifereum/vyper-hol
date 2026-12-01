@@ -189,7 +189,7 @@ Resume registration_reject_member_package_inputs_with_defaults[parameters]:
      goal_assum (drule_at Any) >> simp[] >> metis_tac[EL_MEM]) >>
   gvs[var_location_memory_size_def, dimword_def]
 QED
-Finalise registration_reject_member_package_inputs_with_defaults
+Finalise registration_reject_member_package_inputs_with_defaults[local]
 
 Theorem registration_reject_member_package_inputs:
   lower_vyper_runtime_unit tops policy = SOME unit /\

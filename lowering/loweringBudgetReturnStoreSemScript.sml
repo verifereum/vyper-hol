@@ -152,7 +152,7 @@ Resume store_multi_results_take_sem[join_prefix]:
   conj_tac >> first_assum irule >> simp[MULT_SUC] >> decide_tac
 QED
 
-Finalise store_multi_results_take_sem
+Finalise store_multi_results_take_sem[local]
 
 Theorem store_multi_results_take_run:
   !ops buf_op off sa sb s b ws n.

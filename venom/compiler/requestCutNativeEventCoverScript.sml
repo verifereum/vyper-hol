@@ -321,7 +321,7 @@ Resume native_trace_ids[blocks]:
   Cases_on `u.vs_halted` >> simp[] >> metis_tac[]
 QED
 
-Finalise native_trace_ids
+Finalise native_trace_ids[local]
 
 Theorem native_context_trace_ids[local]:
   EVERY (\((p,d,id),fn,i,s). id = i.inst_id)

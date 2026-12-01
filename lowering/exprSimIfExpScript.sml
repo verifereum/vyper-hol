@@ -1918,7 +1918,7 @@ Resume ifexp_arm_bytestring_path[suffix]:
 QED
 Finalise ifexp_arm_bytestring_path[local]
 
-Theorem ifexp_arm_raw_admissible[local]:
+Theorem ifexp_arm_raw_admissible:
   gas_admissible (bind (eval_expr cx e) (conditional_result cx))
     expr_vv_res_ok es ==>
   gas_admissible (eval_expr cx e) expr_vv_res_ok es

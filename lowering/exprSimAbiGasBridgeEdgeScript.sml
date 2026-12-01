@@ -395,7 +395,7 @@ Resume frag_relabel_edge_exit_path_aux[entered]:
   metis_tac[cj 2 gas_path_rules, ADD]
 QED
 
-Finalise frag_relabel_edge_exit_path_aux
+Finalise frag_relabel_edge_exit_path_aux[local]
 
 Theorem frag_relabel_edge_exit_path:
   frag_relabel_edge_context sa sb L ids fn /\

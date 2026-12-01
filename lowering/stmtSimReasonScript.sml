@@ -969,7 +969,7 @@ Resume assert_reason_false_outcome_prefix[cert]:
   qexistsl_tac [`mid`, `jump_to fl t`, `BoolV F`] >>
   simp[GSYM ignore_bind_def]
 QED
-Finalise assert_reason_false_outcome_prefix
+Finalise assert_reason_false_outcome_prefix[local]
 
 (* assert e, r: the condition and a JNZ to the ok block, where the code
    ends, and a fail block whose code is exactly raise r's.  So the fail

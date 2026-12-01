@@ -2071,7 +2071,7 @@ Resume asm_evm_step_memory_dispatch[mcopy_same_start]:
   irule asm_evm_rel_next_stack >> simp[asm_inst_size_def]
 QED
 
-Finalise asm_evm_step_memory_dispatch
+Finalise asm_evm_step_memory_dispatch[local]
 
 Theorem asm_evm_step_control_dispatch[local]:
   !prog as es name r.
@@ -2811,7 +2811,7 @@ Resume asm_evm_step_copy_dispatch[extcodecopy_ok8]:
   mem_write_within_tac
 QED
 
-Finalise asm_evm_step_copy_dispatch
+Finalise asm_evm_step_copy_dispatch[local]
 
 val context_finish_tac : tactic =
   FIRST [
@@ -3237,7 +3237,7 @@ Resume asm_evm_step_context_dispatch[context_23]:
   gas_close_tac
 QED
 
-Finalise asm_evm_step_context_dispatch
+Finalise asm_evm_step_context_dispatch[local]
 
 Theorem asm_evm_step_dup_dispatch[local]:
   !prog as es name n r.
@@ -3584,7 +3584,7 @@ Resume asm_evm_step_log_dispatch[log_4_unfolded]:
   simp[asm_pc_to_offset_suc, asm_inst_size_def]
 QED
 
-Finalise asm_evm_step_log_dispatch
+Finalise asm_evm_step_log_dispatch[local]
 
 (* ===== Push-style helpers (AsmPush, AsmPushLabel, AsmPushOfst) ===== *)
 

@@ -18,7 +18,7 @@ Ancestors
   loweringPosts compileEnv valueEncoding vyperTyping
   vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyAttributePreMods bodyAttributeValueTyping
-  bodySimFullMainWidenedScratch bodyInvSplit bodyFullPostsMods
+  bodySimFullMainWidenedFacts bodyInvSplit bodyFullPostsMods
   bodyFullAssignAttrStorageSource gasOutcomeFullBindMods gasExemptCertMods
   bodyAttributeCountedSelection bodyAttributePlacePtrMods exprSimAttributeFields
   bodyPtrAttributeSource bodyPtrAttributeFields bodyPtrAttributeCase

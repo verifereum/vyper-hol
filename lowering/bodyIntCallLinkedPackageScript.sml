@@ -72,18 +72,6 @@ Proof
   irule module_functions_by_name >> qexists_tac `tops` >> simp[]
 QED
 
-Theorem linked_package_labels[local]:
-  EVERY (\d. internal_label_ok (FST d))
-    (internal_fn_descriptors
-      (MAP (set_internal_package_target target o
-        package_internal_fn_unit mods trans nkeys is_ctor cap) fs))
-Proof
-  simp_tac std_ss [internal_fn_descriptors_map, EVERY_MAP, combinTheory.o_DEF] >>
-  simp[EVERY_MEM] >> qx_gen_tac `source` >> PairCases_on `source` >> strip_tac >>
-  simp[package_internal_fn_unit_def, set_internal_package_target_def,
-       internal_label_ok_def, internal_fn_label_def]
-QED
-
 Theorem linked_compiled_package_list[local]:
   contract_inv mods exps ctx cenv cx /\
   classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
@@ -104,7 +92,7 @@ Theorem linked_compiled_package_list[local]:
 Proof
   strip_tac >>
   `EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips)` by
-    simp[linked_package_labels] >>
+    simp[unit_package_internal_labels] >>
   qpat_x_assum `contract_inv _ _ _ _ _` (mp_tac o REWRITE_RULE [contract_inv_def]) >>
   strip_tac >>
   Cases_on `cx.in_deploy` >> fs[]
@@ -146,21 +134,6 @@ Proof
   qexistsl_tac [`start`, `final`, `unit.cu_context`, `data`] >> simp[]
 QED
 
-Theorem folded_deploy_declaration[local]:
-  !tops mut nr rr name args dflts ret ss.
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) =
-      SOME (mut,nr,rr,name,args,dflts,ret,ss) ==>
-    MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops
-Proof
-  Induct >- simp[] >> rpt gen_tac >> simp[] >>
-  Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >>
-  rename1 `FOLDR classify_function _ _ = acc` >> PairCases_on `acc` >>
-  Cases_on `h` >> simp[classify_function_def] >>
-  rename1 `case vis of External => _ | Internal => _ | Deploy => _` >>
-  Cases_on `vis` >> simp[] >>
-  Cases_on `s = "__default__"` >> gvs[]
-QED
-
 Theorem linked_raw_package_origin[local]:
   !mods m mut nr rr name args dflts ret ss.
     MEM (m,(mut,nr,rr,name,args,dflts,ret,ss))
@@ -177,7 +150,7 @@ Proof
   >- metis_tac[]
   >- (Cases_on `md0` >> Cases_on `ctor` >> gvs[] >>
       qexistsl_tac [`md1`,`Deploy`] >> simp[] >>
-      irule folded_deploy_declaration >> simp[]) >>
+      irule classify_fold_ctor_mem >> simp[]) >>
   metis_tac[]
 QED
 

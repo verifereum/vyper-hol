@@ -173,7 +173,7 @@ Resume gas_origin_ptr_exit_history[invoke]:
   gvs[Abbr`result`, MAP_APPEND, APPEND_ASSOC] >> metis_tac[])
 QED
 
-Finalise gas_origin_ptr_exit_history
+Finalise gas_origin_ptr_exit_history[local]
 Theorem gas_origin_ptr_ok_certificate:
   !D lo explicit ctx root marks end_state G' tn' following.
     root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\

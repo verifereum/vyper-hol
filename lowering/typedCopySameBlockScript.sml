@@ -137,7 +137,7 @@ Resume typed_copy_operand_family[dynarray]:
   pop_assum (mp_tac o AP_TERM ``LENGTH : basic_block list -> num``) >> simp[]
 QED
 
-Finalise typed_copy_operand_family
+Finalise typed_copy_operand_family[local]
 
 Theorem compile_store_memory_typed_same_block_no_labels:
   compile_store_memory_typed cenv dst dty src sty sa = ((),sb) /\

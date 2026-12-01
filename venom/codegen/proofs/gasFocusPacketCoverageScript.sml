@@ -963,7 +963,7 @@ Resume cover_terminal_visit[blocks]:
   once_rewrite_tac [venomExecSemanticsTheory.run_blocks_def] >> simp[Abbr `start`] >> decide_tac
 QED
 
-Finalise cover_terminal_visit
+Finalise cover_terminal_visit[local]
 
 Triviality cover_codecopy_error:
   i.inst_opcode = CODECOPY /\ i.inst_operands = [dst; Label l; sz] /\

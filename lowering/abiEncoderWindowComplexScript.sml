@@ -670,7 +670,7 @@ Resume window_complex_contract_core[static]:
   qpat_x_assum `window_phase _ _ _ _ _ _ _ _` mp_tac >>
   pure_asm_rewrite_tac[] >> simp_tac (srw_ss()) [UNION_EMPTY]
 QED
-Finalise window_complex_contract_core
+Finalise window_complex_contract_core[local]
 
 Theorem window_complex_strong_contract:
   (!ei az ms dyn. MEM (ei,az,ms,dyn) infos ==> window_strong_contract ei) ==>

@@ -430,7 +430,7 @@ Resume ctor_checked_members_run_cons_from[effects]:
   metis_tac[gas_path_mem_then, ADD_0]
 QED
 
-Finalise ctor_checked_members_run_cons_from
+Finalise ctor_checked_members_run_cons_from[local]
 
 Theorem ctor_checked_members_run_from:
   !tys tvs. LIST_REL (^Ck) tys tvs ==> (^Mk) tys tvs

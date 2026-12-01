@@ -21,7 +21,7 @@ Ancestors
   exprSimSubscriptArraySource exprSimSubscriptArrayOrigin
   targetSubscriptMemory stmtSimForArrayFrame vyperLocalAccessFrame exprSimIfExp[qualified,ignore_grammar]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  gasOutcomeFullMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   forArrayIteratorSource linkedExprResultTyping[qualified]
   bodyFullAssignAttrStorageSource[qualified]
@@ -458,7 +458,7 @@ Proof
   `cenv_module_pins_mods mods c` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      c cx (expr_type e) e es` by
-    (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => rewrite_tac[GSYM th]) >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE

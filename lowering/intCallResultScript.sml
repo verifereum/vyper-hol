@@ -230,7 +230,7 @@ Resume store_multi_results_run_capacity[tail]:
   decide_tac
 QED
 
-Finalise store_multi_results_run_capacity
+Finalise store_multi_results_run_capacity[local]
 
 Theorem store_multi_results_run:
   !ops buf_op off sa sb s b ws.

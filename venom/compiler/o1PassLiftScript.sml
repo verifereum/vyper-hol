@@ -1245,7 +1245,7 @@ Resume bounded_call_agree_fuel_exec_block[continuing_step]:
   simp[]
 QED
 
-Finalise bounded_call_agree_fuel_exec_block
+Finalise bounded_call_agree_fuel_exec_block[local]
 
 (* With g strictly increasing, a frame's run in A on n needs any fuel above
    g of every call level below n in B. *)
@@ -1295,7 +1295,7 @@ Resume bounded_call_agree_fuel_run_blocks[run_continuation]:
   gvs[run_blocks_unfold, run_block_def, Abbr `ps`]
 QED
 
-Finalise bounded_call_agree_fuel_run_blocks
+Finalise bounded_call_agree_fuel_run_blocks[local]
 
 Theorem lift_fuel_ge[local]:
   (!n. n <= f n) ==> !n. n <= lift_fuel f n

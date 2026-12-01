@@ -1296,7 +1296,7 @@ Resume spill_alloc_n_offset_props[cases]:
   ]
 QED
 
-Finalise spill_alloc_n_offset_props;
+Finalise spill_alloc_n_offset_props[local];
 
 (* ---------------------------------------------------------------
    do_swap desired permutation helpers

@@ -1412,7 +1412,7 @@ Resume ld_recursive_singleton_next_witness[revert_successor]:
   asm_rewrite_tac [] >> metis_tac[]
 QED
 
-Finalise ld_recursive_singleton_next_witness
+Finalise ld_recursive_singleton_next_witness[local]
 
 Theorem ld_recursive_ordinary_next_witness[local]:
   !R Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
@@ -1728,7 +1728,7 @@ Resume ld_recursive_alloca_next_witness[saved_successor]:
   pop_assum mp_tac >> BETA_TAC >> asm_rewrite_tac []
 QED
 
-Finalise ld_recursive_alloca_next_witness
+Finalise ld_recursive_alloca_next_witness[local]
 
 Theorem ld_recursive_alloca_next_anchor[local]:
   !Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\

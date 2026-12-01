@@ -97,7 +97,7 @@ Resume inefficient_window_within_own[certificate]:
   metis_tac[]
 QED
 
-Finalise inefficient_window_within_own
+Finalise inefficient_window_within_own[local]
 
 Theorem optimize_inefficient_jumps_within_own:
   asm_within_own p (FST (optimize_inefficient_jumps p))

@@ -13,7 +13,7 @@ Ancestors
   exprBopLowering exprLoweringProps exprLowering exprSimUnwrap gasShadowState
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyLiteralWordOperandPre bodyFullAssignAttrStorageSource
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
 
 Theorem len_builtin_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
@@ -44,7 +44,7 @@ Proof
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx ty e es` by
-    (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => rewrite_tac[GSYM th]) >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (mp_tac o cj 1 o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>

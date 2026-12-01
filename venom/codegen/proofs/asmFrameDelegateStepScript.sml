@@ -282,7 +282,7 @@ Resume asm_frame_delegate_abort[package]:
   disch_then (qspecl_then [`failed_outcome (request_of s)`,`c`,`az`,`ao`] mp_tac) >>
   simp[call_has_value_def, failed_outcome_def] >> metis_tac[]
 QED
-Finalise asm_frame_delegate_abort
+Finalise asm_frame_delegate_abort[local]
 
 Theorem asm_frame_delegate_terminal_exception[local]:
   asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
@@ -380,7 +380,7 @@ Resume asm_frame_delegate_terminal_exception[package]:
   disch_then (qspecl_then [`failed_outcome (request_of s)`,`c`,`az`,`ao`] mp_tac) >>
   simp[call_has_value_def, failed_outcome_def] >> metis_tac[]
 QED
-Finalise asm_frame_delegate_terminal_exception
+Finalise asm_frame_delegate_terminal_exception[local]
 
 Theorem asm_frame_delegate_terminal_none[local]:
   asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
@@ -473,7 +473,7 @@ Resume asm_frame_delegate_terminal_none[package]:
   disch_then (qspecl_then [`out`,`c`,`az`,`ao`] mp_tac) >>
   simp[call_has_value_def] >> metis_tac[]
 QED
-Finalise asm_frame_delegate_terminal_none
+Finalise asm_frame_delegate_terminal_none[local]
 
 Theorem asm_frame_delegate_terminal[local]:
   asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 a s /\
@@ -594,7 +594,7 @@ Resume asm_frame_delegate_enter_step_ok[consume]:
   disch_then (qspecl_then [`out`,`c`,`az`,`ao`] mp_tac) >>
   simp[call_has_value_def] >> metis_tac[]
 QED
-Finalise asm_frame_delegate_enter_step_ok
+Finalise asm_frame_delegate_enter_step_ok[local]
 
 Theorem asm_frame_delegate_step:
   asm_frame_prog_ok prog /\ asm_frame_rel prog data es0 as es /\

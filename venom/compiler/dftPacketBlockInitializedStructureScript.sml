@@ -585,7 +585,7 @@ Resume initialized_block_rows[retain]:
   disch_tac >> qpat_assum `IS_SOME brest ==> _` drule >> simp[]
 QED
 
-Finalise initialized_block_rows
+Finalise initialized_block_rows[local]
 
 (* Coverage at the closed row uses the pre-terminator schedule, while the
    fresh row has no executed body instruction. *)

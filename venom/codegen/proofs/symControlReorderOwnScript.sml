@@ -309,7 +309,7 @@ Resume sym_reduce_depth_plan_frame_sim_width[selected_spill]:
   simp[stackOpSimTheory.asm_steps_add, sym_steps_mode_add] >> (metisTools.METIS_TAC [])
 QED
 
-Finalise sym_reduce_depth_plan_frame_sim_width
+Finalise sym_reduce_depth_plan_frame_sim_width[local]
 
 Theorem sym_reduce_depth_plan_frame_sim_mode_conditional:
   (!n cs ss ss'. bridge_core lo code_ok cs ss /\

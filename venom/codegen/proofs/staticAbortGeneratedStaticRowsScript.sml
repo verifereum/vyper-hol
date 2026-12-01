@@ -234,7 +234,7 @@ Resume static_admin_rows[ordinary]:
   POP_ASSUM_LIST (K ALL_TAC) >> decide_tac
 QED
 
-Finalise static_admin_rows
+Finalise static_admin_rows[local]
 
 Theorem static_placed_rows[local]:
   !p b f cc fmp inst topics ps6 emit ps7 H.
@@ -549,7 +549,7 @@ Resume static_interval_rows[regular_post]:
       disch_then (ACCEPT_TAC o PURE_REWRITE_RULE [len,GSYM loc] o norm_lets)))
 QED
 
-Finalise static_interval_rows
+Finalise static_interval_rows[local]
 
 val target_tm = ``\p pc (tag:(num#num)->num->(string#num)option) (x:num#num) (y:num#num).
   ?l origin off. tag x 0 = SOME(l,origin) /\
@@ -587,7 +587,7 @@ Resume static_row_edge_control[opcode]:
   TRY (Cases_on `ALOOKUP swap_table name` >> simp[]) >> metis_tac[]
 QED
 
-Finalise static_row_edge_control
+Finalise static_row_edge_control[local]
 
 val shape_tm = ``\p cc req pc height need tag boolean (i:num#num) (t:asm_state).
     t.as_pc = pc i /\ LENGTH t.as_stack = height i /\

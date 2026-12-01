@@ -537,7 +537,7 @@ Resume tuple_store_locals_path[compose]:
   drule_all gas_marked_path_then >> simp[]
 QED
 
-Finalise tuple_store_locals_path
+Finalise tuple_store_locals_path[local]
 
 (* ===== The statement ===== *)
 
@@ -838,7 +838,7 @@ Resume assign_tuple_locals_suffix[memory]:
   simp[lookup_var_def]
 QED
 
-Finalise assign_tuple_locals_suffix
+Finalise assign_tuple_locals_suffix[local]
 
 (* x1, ..., xn = e for word-typed locals x1, ..., xn (n > 0) and e a tuple
    of words, for every outcome: e's errors exit, and on a value each

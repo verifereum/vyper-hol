@@ -2848,7 +2848,7 @@ Resume m2v_step_ext_call[create2]:
      metis_tac[]) >>
   metis_tac[])
 QED
-Finalise m2v_step_ext_call
+Finalise m2v_step_ext_call[local]
 
 Theorem m2v_promo_sizes_bounded_MEM:
   !fn ao pvar sz.

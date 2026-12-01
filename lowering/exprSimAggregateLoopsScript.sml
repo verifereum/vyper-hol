@@ -1830,21 +1830,6 @@ Proof
 QED
 
 
-Theorem array_header_store_state_rel:
-  stmt_state_rel H ctx func ce cx es s /\
-  (!name lo sz. local_region ce es.scopes s name lo sz ==>
-     lo + sz <= b \/ b + 32 <= lo) /\
-  (ce.ce_is_ctor ==> !src name tv v io.
-    (src = ce.ce_module \/ IS_SOME (ALOOKUP ce.ce_modules src)) /\
-    FLOOKUP ce.ce_module_vars (src,name) = SOME (ImmutableLoc io) /\
-    FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
-      | SOME imms => get_source_immutables src imms) name = SOME (tv,v) ==>
-    regions_disjoint io (type_memory_size tv) b 32) ==>
-  stmt_state_rel H ctx func ce cx es (mstore b w s)
-Proof
-  ACCEPT_TAC aggregate_body_header_state_rel
-QED
-
 Theorem array_header_store_boundary:
   stmt_state_rel H ctx func ce cx es s /\ fn_inst_ids_distinct func /\
   MEM inst (fn_insts func) /\ inst.inst_outputs = [x] /\
@@ -1868,7 +1853,7 @@ Proof
     (rpt strip_tac >>
      drule_all (SRULE [] (Q.INST [`off` |-> `0`, `n` |-> `32`]
        aggregate_alloca_slice_excludes_local)) >> simp[]) >>
-  conj_tac >- (irule array_header_store_state_rel >> metis_tac[]) >>
+  conj_tac >- (irule aggregate_body_header_state_rel >> metis_tac[]) >>
   conj_tac
   >- (irule locals_kept_regions >> rpt strip_tac >>
       irule valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>

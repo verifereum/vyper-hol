@@ -1,7 +1,7 @@
 (* Nonliteral RaiseReason over the joint finite-horizon judgment. *)
 Theory bodyFullRaiseReasonNonliteral
 Ancestors
-  bodyActiveStmtCallsMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodyActiveStmtCallsMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullBindMods gasExemptCertMods
   vyperTypeInvariants vyperTypeExprSoundness vyperValue allocLimits arithmetic
   bodyFullShadowBodyInv bodyInvCodeProps bodyInvMetadataProps exprBodyPreProps
@@ -85,7 +85,7 @@ Proof
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
-    (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (qspecl_then [`expr_type e`,`es`,`e`,
        `(DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)`] mp_tac) >> simp[]) >>
   pure_rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>

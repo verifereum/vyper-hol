@@ -1783,7 +1783,7 @@ Resume reorder_one_single_op_at_tos[deep]:
   simp[stack_peek_def]
 QED
 
-Finalise reorder_one_single_op_at_tos;
+Finalise reorder_one_single_op_at_tos[local];
 
 Theorem reduce_depth_plan_single_keeps_target[local]:
   !fuel op ps ops post depth_before.
@@ -2724,7 +2724,7 @@ Resume reduce_depth_plan_align[step]:
   simp[apply_prefix_ops_append]
 QED
 
-Finalise reduce_depth_plan_align;
+Finalise reduce_depth_plan_align[local];
 
 
 (* One prefix operation is extensional in all fields observed by
@@ -3258,7 +3258,7 @@ Resume reorder_finish_venom_asm_rel_addresses[alias]:
   goal_assum (drule_at Any) >> simp[]
 QED
 
-Finalise reorder_finish_venom_asm_rel_addresses
+Finalise reorder_finish_venom_asm_rel_addresses[local]
 
 Resume reorder_one_venom_asm_rel_residual_addresses[compose_chunks]:
   qpat_x_assum `(case stack_get_unfixed_depth _ _ _ _ of

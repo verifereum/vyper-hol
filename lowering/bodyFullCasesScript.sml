@@ -126,11 +126,6 @@ Proof
 QED
 
 (* The joint twin of body_assert_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
-Theorem body_assert_case_full:
-  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Assert e AssertBare)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.assert_bare_stmt_full_ok
-QED
 
 (* The joint twin of body_assert_reason_case_ptr_at (bodyPtrExitCases),
    by its fragment in bodyFullAssertReason. *)
@@ -154,12 +149,6 @@ Proof
 QED
 
 (* The joint twin of body_assert_unreachable_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
-Theorem body_assert_unreachable_case_full:
-  !cx e.
-    body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Assert e AssertUnreachable)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.assert_unreachable_stmt_full_ok
-QED
 
 (* The joint twin of body_assign_case_ptr_at (bodyPtrAssignCases). *)
 Theorem body_assign_case_full:
@@ -278,11 +267,6 @@ Proof
 QED
 
 (* Attribute's joint leaf is proved in bodyFullAttribute. *)
-Theorem body_attribute_case_full:
-  !cx v9 e id. body_expr_full_ok_mods mods exps cx e ==> body_expr_full_ok_mods mods exps cx (Attribute v9 e id)
-Proof
-  ACCEPT_TAC bodyFullAttributeTheory.attribute_expr_full_ok
-QED
 
 (* The joint twin of body_augassign_case_ptr_at (bodyPtrAssignCases). *)
 Theorem body_augassign_case_full:
@@ -336,11 +320,6 @@ Proof
 QED
 
 (* The joint twin of body_break_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
-Theorem body_break_case_full:
-  !cx. body_stmt_full_ok_mods mods exps cx Break
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.break_stmt_full_ok
-QED
 
 (* Joint environment builtins, excluding Env MsgGas. *)
 Theorem env_builtin_expr_full_ok:
@@ -364,7 +343,7 @@ Proof
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[th, bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   irule env_builtin_sim_full >>
   gvs[type_check_def, vyperStateTheory.assert_def, AllCaseEqs()] >> metis_tac[]
@@ -384,7 +363,7 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all_then (fn th => rewrite_tac[th])
-    bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   drule expr_body_pre_mods_well_typed >> strip_tac >>
   `?e1 e2. es = [e1;e2]` by
@@ -497,7 +476,7 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all_then (fn th => rewrite_tac[th])
-    bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   irule make_array_builtin_sim_full >>
   metis_tac[]
@@ -519,7 +498,7 @@ Proof
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   qpat_x_assum `src = cenv.ce_module` SUBST_ALL_TAC >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => simp[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   irule word_builtin_sim_full >>
   conj_tac
@@ -532,14 +511,6 @@ Proof
 QED
 
 (* The joint hash producer supplies the same singleton-argument case. *)
-Theorem hash_builtin_expr_full_ok:
-  !cx ty bt es.
-    (bt = Keccak256 \/ bt = Sha256) /\
-    (builtin_args_length_ok bt (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
-    body_expr_full_ok_mods mods exps cx (Builtin ty bt es)
-Proof
-  ACCEPT_TAC bodyFullHashTheory.hash_expr_full_ok
-QED
 
 (* Joint bytestring suppliers, including Slice's code-source child order. *)
 Theorem bytestring_builtin_expr_full_ok:
@@ -564,7 +535,7 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all_then (fn th => rewrite_tac[th])
-    bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   qpat_x_assum `(?n. bt = CalldataSlice n) \/ _` strip_assume_tac
   >- (gvs[code_slice_source_def] >> conj_tac
@@ -590,7 +561,7 @@ Proof
   pop_assum SUBST_ALL_TAC >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   drule_all_then (fn th => rewrite_tac[th])
-    bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   Cases_on `bt = ECRecover` >> gvs[]
   >- (irule ecrecover_builtin_sim_full >> metis_tac[]) >>
@@ -669,7 +640,7 @@ Proof
              bt = Ceil \/ bt = Floor \/ bt = AddMod \/ bt = MulMod \/ bt = PowMod256`
   >- (irule word_builtin_expr_full_ok >> rpt conj_tac >> gvs[]) >>
   Cases_on `bt = Keccak256 \/ bt = Sha256`
-  >- (irule hash_builtin_expr_full_ok >> gvs[]) >>
+  >- (irule hash_expr_full_ok >> gvs[]) >>
   Cases_on `(?n. bt = CalldataSlice n) \/ (?n. bt = Concat n) \/
              (?n. bt = Slice n) \/ (?n. bt = Uint2Str n)`
   >- (irule bytestring_builtin_expr_full_ok >> rpt conj_tac >> gvs[]) >>
@@ -677,19 +648,9 @@ Proof
 QED
 
 (* The joint twin of body_continue_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
-Theorem body_continue_case_full:
-  !cx. body_stmt_full_ok_mods mods exps cx Continue
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.continue_stmt_full_ok
-QED
 
 
 (* The joint twin of body_expr_stmt_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
-Theorem body_expr_stmt_case_full:
-  !cx e. body_expr_full_ok_mods mods exps cx e ==> body_stmt_full_ok_mods mods exps cx (Expr e)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.expr_stmt_full_ok
-QED
 
 (* Compose the counted request with its return and ABI decoder outcomes. *)
 Theorem body_extcall_case_full:
@@ -784,29 +745,8 @@ Proof
 QED
 
 (* The joint twin of body_if_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
-Theorem body_if_case_full:
-  !cx e ss1 ss2.
-    (!s'' tv t s'3' x t'.
-       eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
-       body_stmts_full_ok_mods mods exps cx ss1) /\
-    (!s'' tv t s'3' x t'.
-       eval_expr cx e s'' = (INL tv,t) /\ push_scope s'3' = (INL x,t') ==>
-       body_stmts_full_ok_mods mods exps cx ss2) /\ body_expr_full_ok_mods mods exps cx e ==>
-    body_stmt_full_ok_mods mods exps cx (If e ss1 ss2)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.if_stmt_full_ok
-QED
 
 (* The joint twin of body_ifexp_case_ptr_at (bodyPtrExprCases): bodyFullIfExp. *)
-Theorem body_ifexp_case_full:
-  !cx v5 e1 e2 e3.
-    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
-    (!s'' tv t. eval_expr cx e1 s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx e3) /\
-    body_expr_full_ok_mods mods exps cx e1 ==>
-    body_expr_full_ok_mods mods exps cx (IfExp v5 e1 e2 e3)
-Proof
-  ACCEPT_TAC bodyFullIfExpTheory.ifexp_expr_full_ok
-QED
 
 Definition internal_defaults_const_names_def:
   internal_defaults_const_names tops <=>
@@ -931,18 +871,7 @@ Proof
        gas_shadow_stmt_def, compile_pass_frag_full]
 QED
 
-Theorem body_pop_case_full:
-  !cx v10 bt. body_base_target_full_ok_mods mods exps cx bt ==> body_expr_full_ok_mods mods exps cx (Pop v10 bt)
-Proof
-  ACCEPT_TAC bodyFullPopTheory.pop_expr_full_ok
-QED
-
 (* The joint twin of body_raise_bare_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
-Theorem body_raise_bare_case_full:
-  !cx. body_stmt_full_ok_mods mods exps cx (Raise RaiseBare)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.raise_bare_stmt_full_ok
-QED
 
 (* The joint twin of body_raise_reason_case_ptr_at (bodyPtrExitCases),
    by its fragment in bodyFullRaiseReason. *)
@@ -963,20 +892,8 @@ Proof
 QED
 
 (* The joint twin of body_raise_unreachable_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
-Theorem body_raise_unreachable_case_full:
-  !cx. body_stmt_full_ok_mods mods exps cx (Raise RaiseUnreachable)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.raise_unreachable_stmt_full_ok
-QED
 
 (* The joint raw_call-with-calldata case. *)
-Theorem body_raw_call_calldata_case_full:
-  !cx ty flags es v19.
-    body_exprs_full_ok_mods mods exps cx es ==>
-    body_expr_full_ok_mods mods exps cx (Call ty (RawCallCalldataTarget flags) es v19)
-Proof
-  ACCEPT_TAC bodyFullRawCallCalldataTheory.raw_call_calldata_expr_full_ok
-QED
 
 (* RawCall composes counted operands, the call and the return-data suffix. *)
 Theorem body_raw_call_case_full:
@@ -996,7 +913,7 @@ Proof
     (drule_all bodyFullRawCallTheory.raw_call_expr_vv_full >> simp[]) >>
   reverse conj_tac
   >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >> simp[]) >>
   `!rt. evaluate_type (get_tenv cx) ann = SOME rt /\ ~is_word_type ann ==>
         type_memory_bytes cenv ann = type_memory_size rt /\ type_memory_size rt < 2**64` by
     (rpt gen_tac >> strip_tac >>
@@ -1684,40 +1601,14 @@ Proof
 QED
 
 (* The send operands and CALL/ASSERT suffix share the joint witness. *)
-Theorem body_send_case_full:
-  !cx v12 has_gas es v13.
-    (!s'' x t.
-       type_check (LENGTH es = if has_gas then 3 else 2) "Send args" s'' =
-       (INL x,t) ==>
-       body_exprs_full_ok_mods mods exps cx es) ==>
-    body_expr_full_ok_mods mods exps cx (Call v12 (Send has_gas) es v13)
-Proof
-  ACCEPT_TAC bodyFullSendTheory.body_send_case_full
-QED
 
 (* The joint twin of body_stmts_cons_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
-Theorem body_stmts_cons_case_full:
-  !cx s ss.
-    (!s'' x t. eval_stmt cx s s'' = (INL x,t) ==> body_stmts_full_ok_mods mods exps cx ss) /\
-    body_stmt_full_ok_mods mods exps cx s ==>
-    body_stmts_full_ok_mods mods exps cx (s::ss)
-Proof
-  ACCEPT_TAC bodyFullCtrlCasesTheory.stmts_cons_full_ok
-QED
 
 Theorem body_stmts_nil_case_full:
   !cx. body_stmts_full_ok_mods mods exps cx []
 Proof
   simp[bodyFullPredsModsTheory.body_stmts_full_ok_mods_def,
        bodyFullPostsModsTheory.stmt_frag_full_mods_widened, stmt_frag_nil_full]
-QED
-
-Theorem body_structlit_case_full:
-  !cx v7 src_id_opt id kes.
-    (!ks. ks = MAP FST kes ==> body_exprs_full_ok_mods mods exps cx (MAP SND kes)) ==>
-    body_expr_full_ok_mods mods exps cx (StructLit v7 (src_id_opt,id) kes)
-Proof
-  ACCEPT_TAC bodyFullStructLitTheory.structlit_expr_full_ok
 QED
 
 (* Dispatch the joint subscript cases using the same-endpoint unframed array proof. *)

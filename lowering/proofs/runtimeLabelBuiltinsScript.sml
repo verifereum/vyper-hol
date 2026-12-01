@@ -114,7 +114,7 @@ Resume rb_compile_call_raw_revert_for[valid]:
   CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
   irule rb_step_return_for >> simp[rb_value_ok_for_def]
 QED
-Finalise rb_compile_call_raw_revert_for
+Finalise rb_compile_call_raw_revert_for[local]
 
 Theorem rb_fresh_vars_for[local]:
   !n. (rb_step_for source_checks) (K T) (fresh_vars n)
@@ -214,7 +214,7 @@ Resume rb_compile_call_internal_for[multi]:
   CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
   irule rb_step_return_for >> simp[rb_value_ok_for_def, rb_base_ptr_for]
 QED
-Finalise rb_compile_call_internal_for
+Finalise rb_compile_call_internal_for[local]
 
 Theorem rb_compile_call_selfdestruct_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -253,7 +253,7 @@ Resume rb_compile_call_selfdestruct_for[valid]:
   CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
   irule rb_step_return_for >> simp[rb_value_ok_for_def]
 QED
-Finalise rb_compile_call_selfdestruct_for
+Finalise rb_compile_call_selfdestruct_for[local]
 
 Theorem rb_compile_call_send_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -319,7 +319,7 @@ Resume rb_compile_call_send_for[gas]:
   CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
   irule rb_step_return_for >> simp[]
 QED
-Finalise rb_compile_call_send_for
+Finalise rb_compile_call_send_for[local]
 
 Theorem rb_compile_call_create_for[local]:
   (!dst src info. (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src ==>
@@ -418,7 +418,7 @@ Resume rb_compile_call_raw_log_for[dynamic]:
    CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
    irule rb_step_return_for >> simp[rb_value_ok_for_def])
 QED
-Finalise rb_compile_call_raw_log_for
+Finalise rb_compile_call_raw_log_for[local]
 
 Theorem rb_compile_call_raw_calldata_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -486,7 +486,7 @@ Resume rb_compile_call_raw_calldata_for[finish]:
    CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
    irule rb_step_return_for >> simp[rb_value_ok_for_def, rb_mk_ptr_for])
 QED
-Finalise rb_compile_call_raw_calldata_for
+Finalise rb_compile_call_raw_calldata_for[local]
 
 Theorem rb_compile_call_raw_for[local]:
   (rb_env_ok_for source_checks) ce /\
@@ -564,7 +564,7 @@ Resume rb_compile_call_raw_for[gas]:
    CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
    irule rb_step_return_for >> simp[rb_value_ok_for_def, rb_mk_ptr_for])
 QED
-Finalise rb_compile_call_raw_for
+Finalise rb_compile_call_raw_for[local]
 
 Theorem rb_compile_call_external_for[local]:
   (!dst src info. (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src ==>
@@ -638,7 +638,7 @@ Resume rb_compile_call_external_for[gas]:
    CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >>
    irule rb_step_return_for >> simp[rb_value_ok_for_def, rb_mk_ptr_for]))
 QED
-Finalise rb_compile_call_external_for
+Finalise rb_compile_call_external_for[local]
 
 Theorem rb_compile_call_for:
   (!dst src info. (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src ==>

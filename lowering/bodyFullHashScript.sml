@@ -10,7 +10,7 @@ Ancestors
   vyperTyping vyperTypeSystem vyperInterpreter vyperState vyperAST
   bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
   bodyFullBopOperandEntry[qualified] bodyFullWordNotSource[qualified]
-  bodySimFullMainWidenedScratch[qualified] bodyInvSplit[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyInvSplit[qualified]
   exprBodyPreProps[qualified] exprSimHash[qualified]
 
 val _ = Parse.hide "body";
@@ -74,7 +74,7 @@ Proof
     (irule hash_vv_sim_full >> metis_tac[]) >>
   reverse conj_tac
   >- (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-      drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+      drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
       disch_then (fn th => simp[th])) >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   irule expr_sim_full_of_vv >>

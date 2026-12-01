@@ -220,7 +220,7 @@ Resume transfer_sound_exit_block_inv[state_inv_ih]:
   simp[] >> (impl_tac >- gvs[]) >> strip_tac
 QED
 
-Finalise transfer_sound_exit_block_inv
+Finalise transfer_sound_exit_block_inv[local]
 
 Triviality transfer_sound_exit_block_inv_from_idx[local]:
   !sound state_inv transfer ctx fn bb bottom result.
@@ -348,7 +348,7 @@ Resume transfer_sound_exit_block_inv_from_idx[state_inv_ih]:
   simp[] >> (impl_tac >- gvs[]) >> strip_tac
 QED
 
-Finalise transfer_sound_exit_block_inv_from_idx
+Finalise transfer_sound_exit_block_inv_from_idx[local]
 
 (*
  * stage1_framework_th: df_analysis_pass_correct_sound_inv3 with type
@@ -1107,7 +1107,7 @@ Resume bp_process_block_fixpoint_each[tail_case]:
   gvs[]
 QED
 
-Finalise bp_process_block_fixpoint_each
+Finalise bp_process_block_fixpoint_each[local]
 
 (* Variables not output by any block in order are preserved by one_pass_aux *)
 Triviality bp_one_pass_aux_other_var[local]:
@@ -3348,7 +3348,7 @@ Resume stage1_correct[eval_phis_sound]:
             bp_ptrs_bounded_allocas_eq]
 QED
 
-Finalise stage1_correct
+Finalise stage1_correct[local]
 
 (* ===== Stage 2: load_store_elim_block correctness ===== *)
 
@@ -4279,7 +4279,7 @@ Resume lf_sound_state_eq[lookup_read]:
       contract_storage_def, contract_transient_def]
 QED
 
-Finalise lf_sound_state_eq
+Finalise lf_sound_state_eq[local]
 
 (* lf_sound doesn't depend on vs_inst_idx *)
 Triviality lf_sound_inst_idx[local]:
@@ -5162,7 +5162,7 @@ Resume lse_pointwise_hyps[terminator_ok]:
   simp[] >> qexistsl_tac [`ctx`, `fuel`, `s_i`] >> simp[]
 QED
 
-Finalise lse_pointwise_hyps
+Finalise lse_pointwise_hyps[local]
 
 Theorem lse_run_block_eq[local]:
   !aliases bp uc bb fuel ctx s.
@@ -5257,7 +5257,7 @@ Resume stage2_correct[s2_block_sim]:
   simp[lift_result_def, state_equiv_refl, execution_equiv_refl]
 QED
 
-Finalise stage2_correct
+Finalise stage2_correct[local]
 
 (* ===== Stage 3: clear_nops_function correctness ===== *)
 (* Already proven as clear_nops_function_correct in passSharedProps *)

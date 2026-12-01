@@ -201,7 +201,7 @@ Proof
   disch_then (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
-Theorem fmp_entry_frame_from_geometry[local]:
+Theorem fmp_entry_frame_from_geometry:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   fn.fn_fmp_signature = NONE /\
   lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\

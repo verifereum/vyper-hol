@@ -372,7 +372,7 @@ Resume typed_dynarray_header_successor[finish]:
   conj_tac >- (irule mem_cont_sim_trans >> qexists_tac `u` >> simp[]) >>
   asm_rewrite_tac[] >> metis_tac[]
 QED
-Finalise typed_dynarray_header_successor
+Finalise typed_dynarray_header_successor[local]
 
 (* Iterate the register-bound header, retaining the suffix-entry snapshot. *)
 Theorem typed_dynarray_header_iteration[local]:
@@ -514,7 +514,7 @@ Resume typed_dynarray_header_iteration[iteration_frame]:
   `lookup_var x t = lookup_var x u` by metis_tac[] >>
   `lookup_var x u = lookup_var x s` by metis_tac[] >> simp[]
 QED
-Finalise typed_dynarray_header_iteration
+Finalise typed_dynarray_header_iteration[local]
 
 (* Actual dynamic compiler layout, at the post-prologue loop header. *)
 Theorem typed_dynarray_compiler_iteration:

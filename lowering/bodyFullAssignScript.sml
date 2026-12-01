@@ -254,7 +254,7 @@ Ancestors
   fragGasOriginPtrLoop
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
   bodyFullAssignEmptyRoot assignPlaceMemoryCopyPost[qualified] assignPlaceWindowSeparation[qualified] typedMemoryCopyOpen[qualified] assignEmptyEntryTyping[ignore_grammar,qualified]
-  gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified] bodyAssignNameOutcomeMods[ignore_grammar,qualified] annassignRelayoutLinkedLocation[ignore_grammar,qualified] gasOutcomeInitialDomainMods gasOutcomeFullBindMods[ignore_grammar,qualified] bodyFullAssignNonwordSource[ignore_grammar,qualified] bodyFullAssignRhsRead bodyCreateOperandReplay[qualified] exprSimAbiDecodeCompose[qualified] bodyCopyReadPhysicalTypeMods[ignore_grammar,qualified] allocaSiteResource[ignore_grammar,qualified] loweringHalt[ignore_grammar,qualified] assignRelayoutLinkedTyping internalReturnMemoryMem[qualified,ignore_grammar] vyperTypeEvalCaseProofs
+  gasOutcomeFullMods[qualified] bodySimFullMainWidenedFacts[qualified] bodyAssignNameOutcomeMods[ignore_grammar,qualified] annassignRelayoutLinkedLocation[ignore_grammar,qualified] gasOutcomeInitialDomainMods gasOutcomeFullBindMods[ignore_grammar,qualified] bodyFullAssignNonwordSource[ignore_grammar,qualified] bodyFullAssignRhsRead bodyCreateOperandReplay[qualified] exprSimAbiDecodeCompose[qualified] bodyCopyReadPhysicalTypeMods[ignore_grammar,qualified] allocaSiteResource[ignore_grammar,qualified] loweringHalt[ignore_grammar,qualified] assignRelayoutLinkedTyping internalReturnMemoryMem[qualified,ignore_grammar] vyperTypeEvalCaseProofs
 Libs
   monadsyntax
 
@@ -940,7 +940,7 @@ Proof
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
-     drule_all bodySimFullMainWidenedScratchTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
+     drule_all bodySimFullMainWidenedFactsTheory.expr_sim_full_mods_wide >> metis_tac[]) >>
   irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
   conj_tac >- simp[cj 1 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   conj_tac >- simp[] >> strip_tac >>
@@ -2103,53 +2103,6 @@ Proof
   simp[] >> qexistsl_tac [`op`,`sm`] >> simp[]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  Cases_on `nsid` >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all body_assign_topcopy_frontend >> strip_tac >>
-  drule_all topcopy_target >> strip_tac >> gvs[] >>
-  drule_all topcopy_memory_size >> strip_tac >>
-  drule stmt_state_rel_vars_rels >> strip_tac >>
-  drule_all toplevel_storage_ce_vars >> strip_tac >>
-  drule body_assign_topcopy_slots_code >>
-  disch_then (qspecl_then [`expr_type e`,`tr`,`n2w off`,`func`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
-  rename1 `lower_value compile_expr cenv (expr_type e) e sa = (op,sm)` >>
-  `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-       (gas_shadow_expr e) shadow_sa = (op,shadow_sm) /\
-       gas_shadow_state sm shadow_sm` by
-    (`FST (lower_value compile_expr cenv (expr_type e) e sa) =
-       FST (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-         (gas_shadow_expr e) shadow_sa) /\
-       gas_shadow_state (SND (lower_value compile_expr cenv (expr_type e) e sa))
-         (SND (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-           (gas_shadow_expr e) shadow_sa))` by
-       (irule (REWRITE_RULE [gas_shadow_compiles_def]
-          (Q.INST [`sd` |-> `T`] gas_shadow_stmt_lower_value_env)) >> simp[]) >>
-     Cases_on `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-       (gas_shadow_expr e) shadow_sa` >> gvs[]) >>
-  `fn_has_code shadow_sa shadow_sm shadow_func` by
-    (qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
-     simp[gas_shadow_stmt_def, gas_shadow_assignment_def, gas_shadow_expr_def] >> strip_tac >>
-     qpat_x_assum `stmt_env _ _ _ (Assign _ e) sa = _` kall_tac >>
-     `expr_type (gas_shadow_expr e) = expr_type e` by simp[gas_shadow_expr_type] >>
-     `lowered_value_type (gas_shadow_env T cenv) (gas_shadow_expr e) =
-        expr_type (gas_shadow_expr e)` by simp[gas_shadow_expr_type] >>
-     `FLOOKUP (gas_shadow_env T cenv).ce_module_vars (NONE,r) =
-        SOME (if tr then TransientLoc (n2w off) else StorageLoc (n2w off))` by simp[] >>
-     `(gas_shadow_env T cenv).ce_hashmap_info (NONE,r) = NONE` by simp[] >>
-     `(gas_shadow_env T cenv).ce_module_var_type (NONE,r) =
-        SOME (expr_type (gas_shadow_expr e))` by simp[gas_shadow_expr_type] >>
-     drule body_assign_topcopy_slots_code >>
-     disch_then (qspecl_then [`expr_type (gas_shadow_expr e)`,`tr`,`n2w off`,`shadow_func`] mp_tac) >>
-     (impl_tac >- simp[]) >> strip_tac >>
-     gvs[gas_shadow_expr_type]) >>
-  drule_then assume_tac expr_body_pre_gas_admissible >>
-  simp[storage_var_info_def] >>
-  qexistsl_tac [`op`,`sm`,`shadow_sm`] >> simp[]
-QED
-*)
 Theorem body_assign_toplevel_copy_entry:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -2338,21 +2291,6 @@ Proof
      alloc_limits_stmt_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`tops` |-> `tops`, `ctx` |-> `ctx`,
-                  `s` |-> `Assign (BaseTarget t) e`]
-          body_inv_stmt_expr_pre_singleton) >>
-  simp[supported_stmt_expr_exists_def, supported_assignment_exists_def] >>
-  disch_then irule >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
-                  `ctx` |-> `ctx`, `bindings` |-> `bindings`, `t` |-> `t`]
-          body_assign_rhs_pre_mods) >>
-  simp[main_module_def, alistTheory.ALOOKUP_def]
-QED
-*)
 Theorem body_assign_empty_target_rhs_pre:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -2402,7 +2340,7 @@ Theorem body_assign_expr_vv_full:
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac[GSYM th]) >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _` mp_tac >>
   simp[Once bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
@@ -2477,7 +2415,7 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
-     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => simp[GSYM th]) >>
      qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -3049,7 +2987,7 @@ Proof
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
-     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => simp[GSYM th]) >>
      qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -3540,7 +3478,7 @@ Proof
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
-    (drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+    (drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (qspecl_then [`expr_type e`,`es`,`e`,
        `(DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)`] mp_tac) >> simp[]) >>
   drule_all expr_sim_inv_local_mods >> strip_tac >>
@@ -4680,7 +4618,7 @@ Resume body_assign_storage_expr_cases[wei]:
   gvs[AllCaseEqs(), oneline as_stack_val_def]
 QED
 
-Finalise body_assign_storage_expr_cases
+Finalise body_assign_storage_expr_cases[local]
 
 Theorem body_assign_select_nonvalue:
   (!v. raw <> Value v) /\
@@ -8132,50 +8070,6 @@ Proof
   simp[supported_stmt_expr_exists_def, supported_assignment_exists_def]
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >>
-  `supported_target tops bindings t` by
-    fs[Once supported_stmt_def, supported_assignment_def] >>
-  `IS_SOME (type_place_target env t)` by simp[] >>
-  `~supported_target_exists expr_evm_run_root t /\
-   EVERY (\c. FST c = NONE /\
-              IS_SOME (supported_function_decl tops c Internal)) (int_calls_target t)` by
-    (mp_tac (Q.SPECL [`tops`, `bindings`, `t`]
-        bodyStorageCasesTheory.supported_target_info_main_calls) >>
-     `IS_SOME (type_place_target env t)` by simp[] >>
-     drule_all_then assume_tac body_inv_typed_target_calls_main >>
-     Cases_on `t` >>
-     gvs[supported_target_def, supported_expr_exists_def, int_calls_expr_def,
-         EVERY_MEM] >> metis_tac[]) >>
-  drule_all body_assign_empty_target_no_const >> strip_tac >>
-  `cx_tops cx = tops` by drule_then (ACCEPT_TAC o cj 2) body_inv_main_code >>
-  drule_then strip_assume_tac body_inv_main_support >>
-  drule_then assume_tac body_assign_main_type_env >>
-  irule popTargetPreTheory.target_indices_pre_of_body >>
-  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-      supported_assignment_exists_def, alloc_limits_stmt_def, alloc_limits_assignment_def,
-      int_calls_stmt_def, int_calls_atarget_def] >>
-  rpt conj_tac
-  >- (irule body_assign_empty_target_widths >> qexists_tac `cenv` >> simp[])
-  >- metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_left] >>
-  gvs[EVERY_MEM] >> metis_tac[]
-QED
-*)
-Theorem body_assign_target_supported_calls[local]:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  body_const_cells_agree mods cx env es /\
-  IS_SOME (type_place_target env t) /\
-  supported_target tops bindings t ==>
-  ~supported_target_exists expr_evm_run_root t /\
-  EVERY (source_body_call_supported cx) (int_calls_target t)
-Proof
-  ACCEPT_TAC bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods
-QED
-
 Theorem body_assign_target_byte_widths[local]:
   alloc_limits_target cenv t /\
   ~supported_target_exists
@@ -8213,7 +8107,7 @@ Proof
   `IS_SOME (type_place_target env t)` by simp[] >>
   `~supported_target_exists expr_evm_run_root t /\
    EVERY (source_body_call_supported cx) (int_calls_target t)` by
-    (irule body_assign_target_supported_calls >> simp[] >> metis_tac[]) >>
+    (irule bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods >> simp[] >> metis_tac[]) >>
   `~supported_stmt_expr_exists (const_name_root_mods mods)
        (Assign (BaseTarget t) e)` by
     (`~supported_stmt_expr_exists (const_name_root_mods cenv.ce_modules)
@@ -8259,13 +8153,6 @@ Proof
       rpt conj_tac >> first_assum ACCEPT_TAC)
 QED
 
-(* SCRATCH MEASUREMENT: the original proof failed after widening the body
-   definitions. Temporarily admit it to test its downstream consumers.
-Proof
-  strip_tac >> simp[target_pre_def] >>
-  drule_all_then ACCEPT_TAC body_assign_target_indices_pre
-QED
-*)
 Theorem body_assign_empty_target_pre[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -9117,7 +9004,7 @@ Proof
      >- (qexistsl_tac [`cenv.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
      qexists_tac `env` >> asm_rewrite_tac[]) >>
   qpat_assum `module_body_inv mods cenv.ce_module tops cenv cx`
-    (mp_then Any mp_tac bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide) >>
+    (mp_then Any mp_tac bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide) >>
   simp[] >> strip_tac >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by fs[] >>
@@ -13363,7 +13250,7 @@ Proof
      >- (qexistsl_tac [`cenv.ce_module`,`tops`] >> first_assum ACCEPT_TAC) >>
      qexists_tac `env` >> asm_rewrite_tac[]) >>
   qpat_assum `module_body_inv mods cenv.ce_module tops cenv cx`
-    (mp_then Any mp_tac bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide) >>
+    (mp_then Any mp_tac bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide) >>
   simp[] >> strip_tac >>
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by fs[] >>

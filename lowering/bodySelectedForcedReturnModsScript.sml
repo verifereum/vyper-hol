@@ -7,12 +7,6 @@ Ancestors
   gasShadow loweringPosts exprSimDefs
 
 Theorem selected_forced_return_bind[local]:
-  let R = \H res ee gt r.
-    (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
-    halt_exit H cx ee res r /\
-    (ctx_has_dalloca ctx ==>
-      !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u)
-  in
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
       (bind (eval_expr cx e) (read_result cx)) (es,s0,G0,tn0) ChildQ
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
@@ -29,9 +23,13 @@ Theorem selected_forced_return_bind[local]:
       (!bw capacity. d = SOME (bw,capacity) ==>
         allocas_from (w2n bw + capacity) t) ==>
       gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
-        (raise (ReturnException v)) (mid,t,G,tn) (\H res ee G' tn' u. F) R) ==>
+        (raise (ReturnException v)) (mid,t,G,tn) (\H res ee G' tn' u. F) (\H res ee gt r. (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+          halt_exit H cx ee res r /\
+          (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))) ==>
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
-      (eval_stmt cx (Return (SOME e))) (es,s0,G0,tn0) Q R
+      (eval_stmt cx (Return (SOME e))) (es,s0,G0,tn0) Q (\H res ee gt r. (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+        halt_exit H cx ee res r /\
+        (ctx_has_dalloca ctx ==> !u. (r = Halt u \/ ?ir. r = IntRet ir u) ==> allocas_below_fmp u))
 Proof
   simp_tac bool_ss [LET_THM] >> strip_tac >>
   `eval_stmt cx (Return (SOME e)) =
@@ -83,21 +81,9 @@ Resume selected_forced_return_bind[reached]:
   first_x_assum irule >> simp[] >> qexists `marks` >> simp[]
 QED
 
-Finalise selected_forced_return_bind
+Finalise selected_forced_return_bind[local]
 
 Theorem selected_forced_return_frag_with_entry_mods:
-  let cfg = (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) in
-  let C = \sa sm s0 op G0 tn0 H v mid G tn t.
-    expr_post_mods H ctx func cenv cx e es sa sm s0 mid v op t /\
-    expr_store_bound cx (post_value_type cenv e) v op t /\
-    t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
-    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-    s0.vs_alloca_next <= t.vs_alloca_next /\
-    ghost_inv_at_mods (DF H) lo d cenv cx mid G tn t /\
-    ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
-    (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn
-  in
     expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
     (!sa sb sha shb ce' s0.
       stmt_env cenv lctx ty (Return (SOME e)) sa = (ce',sb) /\
@@ -124,11 +110,18 @@ Theorem selected_forced_return_frag_with_entry_mods:
         (INL v,mid with gas_obs := tail)) /\
       storage_trace_domain cx st0 mid.storage_trace /\ mid.gas_obs = [] /\
       ~t.vs_halted /\
-      (!H. valid_horizon cx st0 H mid.storage_trace ==> C sa sm s0 op G0 tn0 H v mid G tn t) /\
+      (!H. valid_horizon cx st0 H mid.storage_trace ==> ( expr_post_mods H ctx func cenv cx e es sa sm s0 mid v op t /\
+        expr_store_bound cx (post_value_type cenv e) v op t /\ t.vs_current_bb = sm.cs_current_bb /\
+        t.vs_inst_idx = LENGTH sm.cs_current_insts /\ alloca_history func t /\
+        (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_inv_at_mods (DF H) lo d cenv cx mid G tn t /\
+        ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
+        (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)) /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
       (!bw capacity. d = SOME (bw,capacity) ==>
         allocas_from (w2n bw + capacity) t) ==>
-      gas_outcome_full_mods cfg cenv.ce_modules cx st0 (raise (ReturnException v))
+      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0 (raise (ReturnException v))
         (mid,t,G,tn) (\H res ee G' tn' u. F)
         (\H res ee gt r.
           (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
@@ -178,18 +171,6 @@ Proof
 QED
 
 Theorem selected_forced_return_frag_mods:
-  let cfg = (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) in
-  let C = \sa sm s0 op G0 tn0 H v mid G tn t.
-    expr_post_mods H ctx func cenv cx e es sa sm s0 mid v op t /\
-    expr_store_bound cx (post_value_type cenv e) v op t /\
-    t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
-    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-    s0.vs_alloca_next <= t.vs_alloca_next /\
-    ghost_inv_at_mods (DF H) lo d cenv cx mid G tn t /\
-    ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
-    (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn
-  in
     expr_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es /\
     (!sa sb sha shb ce'.
       stmt_env cenv lctx ty (Return (SOME e)) sa = (ce',sb) /\
@@ -216,10 +197,17 @@ Theorem selected_forced_return_frag_mods:
         (INL v,mid with gas_obs := tail)) /\
       storage_trace_domain cx st0 mid.storage_trace /\ mid.gas_obs = [] /\
       ~t.vs_halted /\
-      (!H. valid_horizon cx st0 H mid.storage_trace ==> C sa sm s0 op G0 tn0 H v mid G tn t) /\
+      (!H. valid_horizon cx st0 H mid.storage_trace ==> ( expr_post_mods H ctx func cenv cx e es sa sm s0 mid v op t /\
+        expr_store_bound cx (post_value_type cenv e) v op t /\ t.vs_current_bb = sm.cs_current_bb /\
+        t.vs_inst_idx = LENGTH sm.cs_current_insts /\ alloca_history func t /\
+        (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+        ghost_inv_at_mods (DF H) lo d cenv cx mid G tn t /\
+        ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
+        (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)) /\
       (!bw capacity. d = SOME (bw,capacity) ==>
         allocas_from (w2n bw + capacity) t) ==>
-      gas_outcome_full_mods cfg cenv.ce_modules cx st0 (raise (ReturnException v))
+      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0 (raise (ReturnException v))
         (mid,t,G,tn) (\H res ee G' tn' u. F)
         (\H res ee gt r.
           (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\

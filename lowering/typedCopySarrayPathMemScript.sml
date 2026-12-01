@@ -555,7 +555,7 @@ Resume typed_sarray_header_iteration_path_mem[iteration_step]:
   `lookup_var x t = lookup_var x u` by metis_tac[] >>
   `lookup_var x u = lookup_var x s` by metis_tac[] >> simp[]
 QED
-Finalise typed_sarray_header_iteration_path_mem
+Finalise typed_sarray_header_iteration_path_mem[local]
 
 Theorem typed_sarray_initial_path_mem[local]:
   ~(type_memory_bytes ce dt = type_memory_bytes ce st /\

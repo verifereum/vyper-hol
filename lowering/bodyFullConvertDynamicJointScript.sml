@@ -1,7 +1,7 @@
 Theory bodyFullConvertDynamicJoint
 Ancestors
   bodyFullShadowBodyInv bodyFullConvertDynamicSource bodyFullExprModsProjection
-  bodySimFullMainWidenedScratch[qualified] bodyFullBopRestWordSource[qualified]
+  bodySimFullMainWidenedFacts[qualified] bodyFullBopRestWordSource[qualified]
   bodyInvCodeProps[qualified] bodyCreateOperandReplay[qualified]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   bodyCopyReadPhysicalTypeMods[qualified] stateRelProj[qualified]
@@ -139,7 +139,7 @@ Proof
        cenv cx (expr_type e) e es` by
        (irule (cj 2 body_expr_full_ok_mods_simulations) >>
         qexistsl_tac [`env`,`exps`,`mods`,`cenv.ce_module`,`tops`] >> simp[]) >>
-     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (once_rewrite_tac o single o GSYM o SPEC_ALL) >> first_assum ACCEPT_TAC) >>
   `!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
         ~is_word_type (post_value_type cenv e) ==>

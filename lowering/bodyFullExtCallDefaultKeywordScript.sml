@@ -14,7 +14,7 @@ Ancestors
   loweringShapeDefs bodyPtrDefs
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   bodyFullBopOperandEntry bodyCopyReadPhysicalTypeMods bodyAnnAssignRhsTypingMods
 (* A robust value over a covering window has the memory pointer post. *)
 Theorem default_memory_post[local]:
@@ -218,7 +218,7 @@ Resume extcall_operand_materialized_full[child]:
   `expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (expr_type e) e es` by
     (`cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-     drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+     drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
      disch_then (fn th => rewrite_tac[GSYM th]) >>
      qpat_assum `body_expr_full_ok_mods _ _ _ _`
        (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>

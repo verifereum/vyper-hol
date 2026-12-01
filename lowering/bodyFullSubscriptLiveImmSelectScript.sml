@@ -161,7 +161,7 @@ Resume evaluated_immutable_spine[call]:
   >- (drule eval_raw_call_success_value >> simp[])
   >> drule vyperLocalAccessFrameTheory.eval_create_operands_success_value >> simp[]
 QED
-Finalise evaluated_immutable_spine
+Finalise evaluated_immutable_spine[local]
 
 Theorem evaluated_immutable_direct_read[local]:
   !e cx es src id path t.
@@ -467,7 +467,7 @@ Resume immutable_fixed_spine[attribute]:
          subscripts_type_def, subscript_type_def]) >>
   irule fixed_shape_path_snoc >> metis_tac[]
 QED
-Finalise immutable_fixed_spine
+Finalise immutable_fixed_spine[local]
 
 Theorem live_immutable_path_after_index[local]:
   (contract_inv mods exps ctx cenv cx /\
@@ -793,7 +793,7 @@ Resume live_code_length_joint[runtime]:
      metis_tac[]) >>
   gvs[venomStateTheory.eval_operand_def, copy_old_operand_def]
 QED
-Finalise live_code_length_joint
+Finalise live_code_length_joint[local]
 
 (* The final code-address calculation is independent of the length loader. *)
 Theorem live_code_element_joint[local]:
@@ -852,7 +852,7 @@ Resume live_code_element_joint[fixed]:
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl [`Gf`,`tnf`,`sf`] >> simp[venomStateTheory.eval_operand_def]
 QED
-Finalise live_code_element_joint
+Finalise live_code_element_joint[local]
 
 Theorem live_code_compiler_cuts[local]:
   compile_array_subscript arg idx dyn cnt 32 esz sgn

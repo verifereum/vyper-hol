@@ -121,7 +121,7 @@ Resume iszero_jumpi_within_own[certificate]:
   qexistsl_tac [`4`, `2`] >> fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise iszero_jumpi_within_own
+Finalise iszero_jumpi_within_own[local]
 
 Theorem merge_iszero_within_own:
   asm_within_own p (FST (merge_iszero p))

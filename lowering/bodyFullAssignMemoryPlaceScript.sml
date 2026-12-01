@@ -202,7 +202,7 @@ Resume body_assign_memory_place_execution[staged_finish]:
   qexistsl_tac [`cenv`,`s`,`sa`] >> fs[ci_mono_def] >> metis_tac[]
 QED
 
-Finalise body_assign_memory_place_execution
+Finalise body_assign_memory_place_execution[local]
 
 Theorem body_assign_memory_place_joint:
   compile_assign_value cenv (Var xd) LocMemory (Var xs) F loc dty sty bytes sa = ((),sb) /\

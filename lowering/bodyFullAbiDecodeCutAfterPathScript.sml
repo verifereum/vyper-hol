@@ -124,7 +124,7 @@ Resume cut_after_ok_edge[jump]:
   pop_assum (fn th => once_rewrite_tac[th]) >> irule cut_after_jump >> metis_tac[]
 QED
 
-Finalise cut_after_ok_edge
+Finalise cut_after_ok_edge[local]
 
 
 Theorem cut_after_revert_edge[local]:
@@ -217,7 +217,7 @@ Resume cut_after_path_aux[exit]:
   qexists `n` >> simp[]
 QED
 
-Finalise cut_after_path_aux
+Finalise cut_after_path_aux[local]
 
 (* All paths use the same observer. A successful endpoint can already be
    at the outer cut; its zero-edge observation does not execute the STOP. *)

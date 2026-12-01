@@ -38,7 +38,7 @@ Ancestors
   bodyFullIfExpReach[qualified,ignore_grammar]
   stmtSimDeclCompose[qualified,ignore_grammar] bodyFullForRounds
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullMods[qualified] bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  gasOutcomeFullMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullPostPathMods gasOutcomeIfSuffixMods gasOutcomeFullBindMods bodyForRangePopTypingMods[qualified]
   gasOutcomeFullBindLandsMods gasExemptCertMods gasOutcomeFullZeroPrefixMods[qualified]
   bodyForRangeRouteMods bodyForRangeSourceMods
@@ -847,7 +847,7 @@ Resume range_full_nil_path[origin]:
   fs[mk_inst_def] >> metis_tac[]
 QED
 
-Finalise range_full_nil_path
+Finalise range_full_nil_path[local]
 
 (* The fixed condition/body-prefix path. All endpoints are chosen before any
    horizon: EQ, the false JNZ arm, then the clean counter store. *)
@@ -1459,151 +1459,6 @@ Resume range_literal_entry_full[literal_frame]:
   irule alloca_frame_update_var >> simp[]
 QED
 Finalise range_literal_entry_full
-
-(* Ordered forced endpoints. The continuation receives one common endpoint
-   and its posts at every valid horizon, never horizon-dependent witnesses. *)
-Theorem range_full_endpoints:
-  !DF lo explicit ctx func PG tops cx st0 typ tyv id e1 e2 bound body
-     es s G tn P1 P2 Q R.
-    evaluate_type (get_tenv cx) typ = SOME tyv /\
-    gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
-      (bind (eval_expr cx e1) (read_result cx)) (es, s, G, tn)
-      (\H res ee G1 tn1 t1.
-         ?v1. res = INL v1 /\ P1 H v1 ee G1 tn1 t1)
-      (\H res ee gt r. ?ex. res = INR ex /\ R H (INR ex) ee gt r) /\
-    (!marks1 v1 mid1 G1 tn1 t1.
-       (!tail.
-          bind (eval_expr cx e1) (read_result cx)
-            (es with gas_obs :=
-               gas_explicit marks1 s.vs_gas_readings ++ tail) =
-          (INL v1, mid1 with gas_obs := tail)) /\
-       storage_trace_domain cx st0 mid1.storage_trace /\
-       (!H. valid_horizon cx st0 H mid1.storage_trace ==>
-            P1 H v1 mid1 G1 tn1 t1) ==>
-       gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
-         (bind (eval_expr cx e2) (read_result cx)) (mid1, t1, G1, tn1)
-         (\H res ee G2 tn2 t2.
-            ?v2. res = INL v2 /\
-                 P2 v1 mid1 G1 tn1 t1 H v2 ee G2 tn2 t2)
-         (\H res ee gt r. ?ex. res = INR ex /\ R H (INR ex) ee gt r) /\
-       (!marks2 v2 mid2 G2 tn2 t2.
-          (!tail.
-             bind (eval_expr cx e2) (read_result cx)
-               (mid1 with gas_obs :=
-                  gas_explicit marks2 t1.vs_gas_readings ++ tail) =
-             (INL v2, mid2 with gas_obs := tail)) /\
-          storage_trace_domain cx st0 mid2.storage_trace /\
-          (!H. valid_horizon cx st0 H mid2.storage_trace ==>
-               P2 v1 mid1 G1 tn1 t1 H v2 mid2 G2 tn2 t2) ==>
-          gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
-            (do rl <- lift_sum (get_range_limits v1 v2);
-                check (compatible_bound (Dynamic bound) (SND rl))
-                  "For too long";
-                eval_for cx tyv id body
-                  (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
-             od)
-            (mid2, t2, G2, tn2) Q R)) ==>
-    gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
-      (eval_stmt cx (For id typ (Range e1 e2) bound body))
-      (es, s, G, tn) Q R
-Proof
-  rpt gen_tac >> strip_tac >>
-  `eval_stmt cx (For id typ (Range e1 e2) bound body) =
-    do v1 <- bind (eval_expr cx e1) (read_result cx);
-       v2 <- bind (eval_expr cx e2) (read_result cx);
-       rl <- lift_sum (get_range_limits v1 v2);
-       check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-       eval_for cx tyv id body
-         (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od` by
-    (pure_once_rewrite_tac[Once evaluate_def] >>
-     simp[LET_THM, lift_option_type_def] >>
-     pure_once_rewrite_tac[Once evaluate_def] >>
-     simp[LET_THM, bind_assoc, bind_return, LENGTH_GENLIST]) >>
-  pop_assum SUBST1_TAC >>
-  qmatch_goalsub_abbrev_tac
-    `bind (bind (eval_expr cx e1) (read_result cx)) next1` >>
-  `!f: evaluation_state -> value evaluation_result.
-     !k: value -> evaluation_state -> unit evaluation_result.
-       ignore_bind (bind f k) (return ()) =
-       bind f (\v. ignore_bind (k v) (return ()))` by
-    simp[ignore_bind_def, bind_assoc] >>
-  irule gas_outcome_full_bind_all >>
-  qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _` (irule_at Any) >>
-  BETA_TAC >> rpt conj_tac
-  >- suspend "first_frame"
-  >- (rpt strip_tac >>
-      qpat_assum `!f k. ignore_bind (bind f k) _ = _`
-        (fn th => irule (PURE_ONCE_REWRITE_RULE [th]
-          (INST_TYPE [alpha |-> ``:unit``] forced_endpoint_tail_cert))) >>
-      simp[] >> goal_assum (drule_at Any) >> first_assum ACCEPT_TAC)
-  >- (rpt strip_tac >>
-      qpat_assum `!f k. ignore_bind (bind f k) _ = _`
-        (fn th => irule (PURE_ONCE_REWRITE_RULE [th]
-          (INST_TYPE [alpha |-> ``:unit``] forced_endpoint_error_cert))) >>
-      first_assum ACCEPT_TAC)
-  >- (irule storage_trace_frame_bind_all >>
-      simp[storage_trace_frame_read_result, cj 5 evaluate_storage_trace_frame]) >>
-  suspend "first_next"
-QED
-
-Resume range_full_endpoints[first_frame]:
-  simp[Abbr `next1`] >> gen_tac >>
-  irule storage_trace_frame_bind_all >> reverse conj_tac
-  >- (irule storage_trace_frame_bind_all >>
-      simp[storage_trace_frame_read_result, cj 5 evaluate_storage_trace_frame]) >>
-  gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
-  simp[storage_trace_frame_lifts] >> gen_tac >> BETA_TAC >>
-  irule storage_trace_frame_ignore_bind >>
-  simp[storage_trace_frame_checks, cj 4 evaluate_storage_trace_frame]
-QED
-
-Resume range_full_endpoints[first_next]:
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> ?v. _`
-    (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
-  impl_tac >- fs[storage_trace_domain_def] >>
-  strip_tac >> gvs[] >>
-  simp[Abbr `next1`] >>
-  qpat_x_assum `!marks1 v1 mid1 G1 tn1 t1. _`
-    (drule_all_then strip_assume_tac) >>
-  qmatch_goalsub_abbrev_tac
-    `bind (bind (eval_expr cx e2) (read_result cx)) next2` >>
-  irule gas_outcome_full_bind_all >>
-  qpat_assum `gas_outcome_full _ _ _ _ (bind (eval_expr cx e2) _) _ _ _`
-    (irule_at Any) >>
-  BETA_TAC >> rpt conj_tac
-  >- (simp[Abbr `next2`] >> gen_tac >>
-      irule storage_trace_frame_bind_all >>
-      simp[storage_trace_frame_lifts] >> gen_tac >> BETA_TAC >>
-      irule storage_trace_frame_ignore_bind >>
-      simp[storage_trace_frame_checks, cj 4 evaluate_storage_trace_frame])
-  >- (rpt strip_tac >>
-      qpat_assum `!f k. ignore_bind (bind f k) _ = _`
-        (fn th => irule (PURE_ONCE_REWRITE_RULE [th]
-          (INST_TYPE [alpha |-> ``:unit``] forced_endpoint_tail_cert))) >>
-      simp[] >> goal_assum (drule_at Any) >> first_assum ACCEPT_TAC)
-  >- (rpt strip_tac >>
-      qpat_assum `!f k. ignore_bind (bind f k) _ = _`
-        (fn th => irule (PURE_ONCE_REWRITE_RULE [th]
-          (INST_TYPE [alpha |-> ``:unit``] forced_endpoint_error_cert))) >>
-      first_assum ACCEPT_TAC)
-  >- (irule storage_trace_frame_bind_all >>
-      simp[storage_trace_frame_read_result, cj 5 evaluate_storage_trace_frame]) >>
-  suspend "second_next"
-QED
-
-Resume range_full_endpoints[second_next]:
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> ?v. _`
-    (qspec_then `storage_trace_horizon mid'.storage_trace` mp_tac) >>
-  impl_tac >- fs[storage_trace_domain_def] >>
-  strip_tac >> gvs[] >> simp[Abbr `next2`] >>
-  qpat_x_assum `!marks2 v2 mid2 G2 tn2 t2. _`
-    (drule_all_then (assume_tac o BETA_RULE)) >>
-  first_assum ACCEPT_TAC
-QED
-
-Finalise range_full_endpoints
 
 (* Executed bodies cannot introduce shadowing between their head and tail. *)
 Theorem range_full_body_no_shadow:
@@ -5151,7 +5006,7 @@ Proof
           (drule_then strip_assume_tac) >>
         conj_tac >- first_assum ACCEPT_TAC >> conj_tac >-
           (qpat_assum `stmt_state_rel H ctx func bc cx ep t`
-            (ACCEPT_TAC o MATCH_MP bodySimFullMainWidenedScratchTheory.stmt_state_rel_frame_wide)) >>
+            (ACCEPT_TAC o MATCH_MP bodySimFullMainWidenedFactsTheory.stmt_state_rel_frame_wide)) >>
         conj_tac >- first_assum ACCEPT_TAC >>
         pure_rewrite_tac[bodyFullShadowBodyInvTheory.ghost_inv_at_mods_def,
                          GSYM ghost_inv_at_def] >> first_assum ACCEPT_TAC) >>

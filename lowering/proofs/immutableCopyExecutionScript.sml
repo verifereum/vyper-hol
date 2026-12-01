@@ -1588,7 +1588,7 @@ Resume immutable_loop_iterate[header]:
   qexists_tac `r'` >> simp[]
 QED
 
-Finalise immutable_loop_iterate
+Finalise immutable_loop_iterate[local]
 
 Theorem compile_imm_store_loop_path:
   compile_word_copy_loop_base src dst count LocMemory LocCode T

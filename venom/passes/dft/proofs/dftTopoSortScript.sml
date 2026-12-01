@@ -698,7 +698,7 @@ Resume topo_inv_emit[G1_eda]:
      qexists `m` >> simp[EL_APPEND1]
 QED
 
-Finalise topo_inv_emit
+Finalise topo_inv_emit[local]
 
 (* A single DFS step preserves the topological-ordering invariant:
    data deps, EDA deps, stack ordering, distinctness, and all set

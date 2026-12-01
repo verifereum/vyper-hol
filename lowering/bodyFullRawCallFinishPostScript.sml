@@ -1342,7 +1342,7 @@ Resume raw_call_positive_bytes_finish_path[counted]:
   qpat_assum `t.vs_memory = _` (rewrite_tac o single)
 QED
 
-Finalise raw_call_positive_bytes_finish_path
+Finalise raw_call_positive_bytes_finish_path[local]
 
 Theorem raw_call_positive_bytes_finish_post[local]:
   compile_raw_call_finish to_op dp dl gas_op val_op
@@ -1485,7 +1485,7 @@ Resume raw_call_positive_bytes_finish_post[vv_post]:
   simp[] >> first_assum ACCEPT_TAC
 QED
 
-Finalise raw_call_positive_bytes_finish_post
+Finalise raw_call_positive_bytes_finish_post[local]
 
 Theorem raw_call_finish_continuation_full:
   compile_raw_call_finish to_op dp dl gas_op val_op

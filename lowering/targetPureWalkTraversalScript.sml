@@ -410,7 +410,7 @@ Resume walk_outer_mutual[singleton]:
       IS_SOME (supported_function_decl (cx_tops cx) c Internal)`, `cenv`] >>
   simp[] >> rpt strip_tac >> gvs[] >> first_x_assum irule >> simp[]
 QED
-Finalise walk_outer_mutual
+Finalise walk_outer_mutual[local]
 
 
 Theorem exprs_source_frame_from_internal:
@@ -446,7 +446,7 @@ Theorem target_walk_source_frame_from_internal:
   state_rel_frame (\s t. machine_frame (s with logs := t.logs) t)
     (eval_base_place cx bt)
 Proof
-  (metis_tac [fetch "targetPureWalkTraversal" "walk_outer_mutual"])
+  (metis_tac [walk_outer_mutual])
 QED
 
 Theorem exprs_source_frame_from_internal_mods:

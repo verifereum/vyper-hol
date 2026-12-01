@@ -1121,7 +1121,7 @@ Resume constant_eval_expr_fold_agreement[type_builtin]:
   gvs[constant_value_def]
 QED
 
-Finalise constant_eval_expr_fold_agreement
+Finalise constant_eval_expr_fold_agreement[local]
 
 Theorem constant_eval_expr_read_fold_agreement:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\

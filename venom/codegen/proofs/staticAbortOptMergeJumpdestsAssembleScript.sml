@@ -250,7 +250,7 @@ Resume rename_protected_endpoint_mode[short]:
   once_rewrite_tac[codegenSymRelTheory.sym_steps_mode_add] >> simp[]
 QED
 
-Finalise rename_protected_endpoint_mode
+Finalise rename_protected_endpoint_mode[local]
 
 Theorem rename_actual_root_mode[local]:
   !lo. lo = SND (compute_label_offsets q) ==>

@@ -192,7 +192,7 @@ Resume joint_activation_location_step[ret]:
   gvs[ml_indexed_path_def]
 QED
 
-Finalise joint_activation_location_step
+Finalise joint_activation_location_step[local]
 
 Theorem joint_activation_location_interval:
   !j n. joint_trace vs0 ctx q0 es qs q /\ n <= j /\ j <= LENGTH es /\

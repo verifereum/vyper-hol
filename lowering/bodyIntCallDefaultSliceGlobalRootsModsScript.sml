@@ -9,21 +9,6 @@ Ancestors
   vyperTypeContract vyperTypeContractStaticMaps vyperAST vyperContext
   finite_map alist list pair option rich_list
 
-Theorem global_roots_module_const_keys[local]:
-  !tops src acc owner vis e id ty slot.
-    (owner = src /\ MEM (VariableDecl vis (Constant e) id ty slot) tops) \/
-    MEM (owner,id) (MAP FST acc) ==>
-    MEM (owner,id) (MAP FST (module_consts_env_mods src tops acc))
-Proof
-  Induct >> simp[module_consts_env_mods_def] >>
-  Cases_on `h` >> simp[module_consts_env_mods_def] >>
-  TRY (first_assum ACCEPT_TAC) >>
-  rename1 `VariableDecl _ mut _ _ _` >> Cases_on `mut` >>
-  simp[module_consts_env_mods_def] >> TRY (first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >> first_x_assum irule >>
-  simp[MAP_APPEND] >> metis_tac[]
-QED
-
 Theorem global_roots_declared_constant_root[local]:
   !mods src id.
     ALL_DISTINCT (MAP FST mods) /\
@@ -34,7 +19,7 @@ Proof
   fs[declared_constant_def] >>
   drule_all_then assume_tac ALOOKUP_ALL_DISTINCT_MEM >>
   `MEM (NONE,id) (MAP FST (module_consts_env_mods NONE tls []))` by
-    (irule global_roots_module_const_keys >> metis_tac[]) >>
+    (irule default_module_const_keys >> metis_tac[]) >>
   `module_consts_env_mods NONE tls [] =
    MAP (\(k,v). ((NONE,k),v)) (module_consts_env tls [])` by
     (qspecl_then [`tls`,`[]`] mp_tac module_consts_env_mods_singleton >> simp[]) >>

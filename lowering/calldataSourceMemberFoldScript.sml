@@ -387,7 +387,7 @@ Resume calldata_source_member_cursor_advance[lists]:
   qexistsl_tac [`SUC n`,`scratch' ++ scratch`] >>
   asm_simp_tac (srw_ss()) [TAKE_SUC, EL_TAKE, MAP_APPEND, SUM_APPEND, ADD_ASSOC] >> decide_tac
 QED
-Finalise calldata_source_member_cursor_advance
+Finalise calldata_source_member_cursor_advance[local]
 
 (* Apply the successful recursive contract at the state actually reached by
    navigation.  Both transfers and RF use that very same child witness. *)
@@ -514,7 +514,7 @@ Resume calldata_source_member_child_endpoint[empty]:
   drule_all calldata_source_empty_member_resources >> strip_tac >>
   qexistsl_tac [`t`,`[]`] >> simp[]
 QED
-Finalise calldata_source_member_child_endpoint
+Finalise calldata_source_member_child_endpoint[local]
 
 (* Positional layout is recovered from the compiler's actual member list.
    The earlier-value bound permits zero-sized members and equal addresses. *)
@@ -570,7 +570,7 @@ Resume calldata_source_member_layout[maps]:
   qspecl_then [`type_memory_size`,`TAKE n tvs`,`i`] mp_tac abi_encoder_prefix_sum_bound >>
   simp[LENGTH_TAKE, EL_TAKE, TAKE_TAKE] >> decide_tac
 QED
-Finalise calldata_source_member_layout
+Finalise calldata_source_member_layout[local]
 
 (* Conservative names for the two independent transfers and their common
    source-valued resource endpoint. *)
@@ -932,7 +932,7 @@ Resume calldata_source_member_cursor_step[advance]:
   conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[] >> decide_tac) >>
   simp[] >> decide_tac
 QED
-Finalise calldata_source_member_cursor_step
+Finalise calldata_source_member_cursor_step[local]
 
 Theorem calldata_source_members_owned_success:
   let xs = abi_decoder_member_infos sf ce tys in

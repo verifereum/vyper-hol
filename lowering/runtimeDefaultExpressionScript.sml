@@ -7,13 +7,8 @@ Ancestors
   bodySimFull targetPureSourceFrame supportedExprTraverse
   vyperInterpreter vyperState vyperAST vyperContext arithmetic list pair
   runtimeConstantFullCases bodyFullPredsMods[qualified]
-  bodySimFullMainWidenedScratch[qualified]
+  bodySimFullMainWidenedFacts[qualified]
 
-Theorem every_body_expr_full_ok[local]:
-  EVERY (body_expr_full_ok cx) es ==> body_exprs_full_ok cx es
-Proof
-  Induct_on `es` >> simp[body_exprs_full_ok_def]
-QED
 
 Theorem runtime_constant_expr_body_full_ok:
   runtime_constant_expr mods e ==> body_expr_full_ok cx e
@@ -23,7 +18,7 @@ Proof
       drule_then (fn th => rewrite_tac[GSYM (cj 1 th)])
         bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >>
       irule runtime_constant_expr_body_full_ok_mods >> qexists `mods` >> simp[]) >>
-  irule bodySimFullMainWidenedScratchTheory.body_expr_no_singleton_source_wide >>
+  irule bodySimFullMainWidenedFactsTheory.body_expr_no_singleton_source_wide >>
   fs[]
 QED
 

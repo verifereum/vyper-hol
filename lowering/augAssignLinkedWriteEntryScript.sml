@@ -5,14 +5,6 @@ Ancestors
   exprLoweringProps loweringStateRelDefs loweringPosts exprSimProps
   exprSimWordArgs wordArgsPtr
 
-Theorem augassign_store_immutable_frame:
-  stmt_state_rel H ctx func cenv cx es s ==>
-  immutable_frame_mods func cenv cx es s
-Proof
-  simp[stmt_state_rel_def, state_rel_def, immutable_frame_mods_def,
-       immutables_rel_mods_def, immutable_alloca_sep_mods_def]
-QED
-
 Theorem augassign_store_linked_ghost:
   (dead_lo_ok_mods H D lo cenv cx <=> dead_lo_ok H D lo cenv cx) /\
   (ghost_inv_at_mods D lo d cenv cx es G tn s <=> ghost_inv_at D lo d cenv cx es G tn s)

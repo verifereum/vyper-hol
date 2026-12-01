@@ -159,7 +159,7 @@ Resume conditional_jump_endpoint_prefix_mode[strict]:
   qexistsl [`j+3`,`u`] >> simp[sym_steps_mode_add, GSYM ADD1]
 QED
 
-Finalise conditional_jump_endpoint_prefix_mode
+Finalise conditional_jump_endpoint_prefix_mode[local]
 
 (* The strict-cut names are available before selecting any ports.  The port
    then determines the concrete endpoint, but its producer translation can

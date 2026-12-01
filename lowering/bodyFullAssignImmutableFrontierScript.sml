@@ -88,31 +88,6 @@ Proof
        compile_get_target_ptr_def]) >> gvs[]
 QED
 
-Theorem assign_post_signature_evaluates[local]:
-  functions_well_typed cx /\ env_context_consistent env cx /\
-  FLOOKUP env.fn_sigs fid = SOME sg ==>
-  ?rv. evaluate_type (get_tenv cx) sg.ret_ty = SOME rv
-Proof
-  strip_tac >> PairCases_on `fid` >>
-  `fn_sigs_consistent env.fn_sigs cx /\ fn_sigs_live env.fn_sigs cx` by
-    gvs[env_context_consistent_def] >>
-  fs[fn_sigs_consistent_def, fn_sigs_live_def] >>
-  qpat_assum `!src fn sg. FLOOKUP _ _ = SOME sg ==> ?ts. _`
-     (drule_then strip_assume_tac) >>
-  qpat_assum `functions_well_typed cx` (strip_assume_tac o REWRITE_RULE [functions_well_typed_def]) >>
-  first_x_assum
-    (qspecl_then [`env.fn_sigs`,`env.bare_globals`,`env.bare_global_assignable`,
-                  `env.toplevel_vtypes`,`env.flag_members`] mp_tac) >>
-  impl_tac
-  >- (drule env_context_consistent_static_maps_function_side_condition >>
-      strip_tac >> gvs[env_context_consistent_def] >>
-      rw[] >> first_x_assum drule_all >> simp[]) >>
-  rename1 `lookup_callable_function _ _ ts = SOME (fm,nr,args,dflts,rt,bd)` >>
-  disch_then
-    (qspecl_then [`fid0`,`fid1`,`ts`,`fm`,`nr`,`args`,`dflts`,`rt`,`bd`] mp_tac) >>
-  simp[] >> strip_tac >> goal_assum (drule_at Any)
-QED
-
 Theorem assign_post_value_type_mods[local]:
   expr_body_pre_mods mods ce cx env e es ==>
   arg_type_fits (post_value_type ce e) (expr_type e) /\
@@ -129,18 +104,9 @@ Proof
       drule_all expr_sim_inv_mods_return_type >> strip_tac >>
       `env_context_consistent env cx` by
         (drule expr_sim_inv_mods_env >> simp[env_consistent_def]) >>
-      drule_all assign_post_signature_evaluates >> strip_tac >>
+      drule_all signature_return_evaluates >> strip_tac >>
       fs[lowered_value_type_def] >> simp[lowered_value_type_def] >> rw[]) >>
   `post_value_type ce e = expr_type e` by metis_tac[post_value_type_not_int_call] >> simp[]
-QED
-
-Theorem linked_post_memory_size[local]:
-  expr_sim_inv_mods mods ce cx env es /\
-  evaluate_type (get_tenv cx) ty = SOME rt ==>
-  type_memory_bytes ce ty = type_memory_size rt
-Proof
-  strip_tac >> irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
-  fs[expr_sim_inv_mods_def] >> metis_tac[]
 QED
 
 Theorem body_post_type_allocation_bound_mods:
@@ -154,13 +120,13 @@ Proof
   drule_then strip_assume_tac assign_post_value_type_mods >>
   drule expr_body_pre_mods_type_evaluates >> simp[IS_SOME_EXISTS] >> strip_tac >>
   strip_tac >> conj_tac
-  >- (irule linked_post_memory_size >> metis_tac[]) >>
+  >- (irule copy_read_type_memory >> metis_tac[]) >>
   `~is_word_type (expr_type e)` by metis_tac[arg_type_fits_word_type] >>
   `type_alloc_ok ce (expr_type e)` by
     (irule alloc_limits_expr_type_alloc_ok >> fs[expr_body_pre_mods_def]) >>
   `type_memory_bytes ce (expr_type e) < 2 ** 64` by fs[type_alloc_ok_def] >>
   `type_memory_bytes ce (expr_type e) = type_memory_size x` by
-    (irule linked_post_memory_size >> metis_tac[]) >>
+    (irule copy_read_type_memory >> metis_tac[]) >>
   `type_memory_size tv <= type_memory_size x` by
     metis_tac[cj 1 arg_fits_evaluated_memory_size] >>
   irule arithmeticTheory.LESS_EQ_LESS_TRANS >> qexists_tac `type_memory_size x` >>

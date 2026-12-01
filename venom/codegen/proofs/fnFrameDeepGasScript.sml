@@ -143,7 +143,7 @@ Resume gas_plan_local_sim_numeric[pop]:
   irule venom_asm_rel_release_dead_spills >>
   fs[venom_asm_rel_def, plan_stack_rel_def, plan_spill_rel_def]
 QED
-Finalise gas_plan_local_sim_numeric
+Finalise gas_plan_local_sim_numeric[local]
 
 (* gas_inst_frame_sim_owned with any-depth ownership, generated_plan_state_wf_marked and an
    address bound on spill and restore offsets. *)

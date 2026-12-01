@@ -160,7 +160,7 @@ Resume outcomes_free_stmt_stmts_size[for]:
   rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
-Finalise outcomes_free_stmt_stmts_size
+Finalise outcomes_free_stmt_stmts_size[local]
 
 Theorem outcomes_free_compile_stmt_stmts_from_expr:
   (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\

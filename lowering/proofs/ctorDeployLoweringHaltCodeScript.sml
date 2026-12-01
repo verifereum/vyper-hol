@@ -126,7 +126,7 @@ Resume run_defs_code[run]:
   imp_res_tac eval_phis_code >> res_tac >> gvs[]
 QED
 
-Finalise run_defs_code
+Finalise run_defs_code[local]
 
 Theorem run_from_halt_code:
   !fuel ctx func s final.

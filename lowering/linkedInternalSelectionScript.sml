@@ -1,7 +1,7 @@
 (* Recover the qualified source declaration from a packaged internal id. *)
 Theory linkedInternalSelection
 Ancestors
-  linkedFunctionIds linkedNsidProps compileUnit compileVyper constSubstMods
+  arithmetic linkedNsidProps compileUnit compileVyper constSubstMods
   loweringShapeProps supportedNames alist list pair option
 
 Theorem checked_classified_internal_id_unique:

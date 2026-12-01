@@ -472,7 +472,7 @@ Resume m2v_reachable_suffix_sim[terminal32]:
     (irule m2v_inv_noix_halt_state >> irule m2v_inv_noix_set_returndata >> simp[]) >>
   pop_assum mp_tac >> simp[m2v_public_rel_def, m2v_inv_noix_def, m2v_equiv_def]
 QED
-Finalise m2v_reachable_suffix_sim
+Finalise m2v_reachable_suffix_sim[local]
 
 (* Actual block entry is after parallel PHI evaluation. A forwarding copy
    and its final REVERT must be consumed together before synchronization

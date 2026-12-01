@@ -141,7 +141,7 @@ Resume revert_admin_row_heights[ordinary]:
   POP_ASSUM_LIST (K ALL_TAC) >> decide_tac
 QED
 
-Finalise revert_admin_row_heights
+Finalise revert_admin_row_heights[local]
 
 Theorem generated_revert_cut_rows_reloc:
   !lo'. lo' = SND(compute_label_offsets prog) ==>

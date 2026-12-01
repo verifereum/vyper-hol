@@ -252,7 +252,7 @@ Resume constants_env_preserves_lookup_not_key[constant_update]:
   first_x_assum irule >>
   qexists `acc |+ (name,(x',x''))` >> simp[FLOOKUP_UPDATE]
 QED
-Finalise constants_env_preserves_lookup_not_key
+Finalise constants_env_preserves_lookup_not_key[local]
 
 Theorem constants_env_head_constant_type[local]:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src)
@@ -309,7 +309,7 @@ Resume constants_env_contains_constant_type[constant_tail]:
   >- (qexists `acc |+ (name,(x,x'))` >> simp[]) >>
   metis_tac[]
 QED
-Finalise constants_env_contains_constant_type
+Finalise constants_env_contains_constant_type[local]
 
 
 

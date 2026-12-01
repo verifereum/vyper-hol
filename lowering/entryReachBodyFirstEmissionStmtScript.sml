@@ -388,7 +388,7 @@ Resume first_emission_typed_memory_family[dispatch]:
   gvs[] >> once_rewrite_tac[contextTheory.compile_store_memory_typed_def] >>
   simp[LET_THM] >> metis_tac[first_emission_copy_memory]
 QED
-Finalise first_emission_typed_memory_family
+Finalise first_emission_typed_memory_family[local]
 
 Theorem first_emission_store_memory[local]:
   !ce src dst dt st a x b. compile_store_memory ce src dst dt st a = (x,b) ==>
@@ -638,7 +638,7 @@ Resume first_emission_store_slots_family[slots]:
   >~ [`StructT nsid`] >- (rpt strip_tac >> gvs[] >> first_x_assum drule >> simp[]) >>
   rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]
 QED
-Finalise first_emission_store_slots_family
+Finalise first_emission_store_slots_family[local]
 
 Theorem first_emission_store_immutable_bytestring[local]:
   !imm src dst a x b.
@@ -758,7 +758,7 @@ Resume first_emission_tuple_store_all[base_target]:
       metis_tac[first_emission_assign_value]) >>
   first_assum ACCEPT_TAC
 QED
-Finalise first_emission_tuple_store_all
+Finalise first_emission_tuple_store_all[local]
 
 Theorem first_emission_tuple_unpack[local]:
   !ce ty stage tgts src a x b. compile_tuple_unpack ce ty stage tgts src a = (x,b) ==>

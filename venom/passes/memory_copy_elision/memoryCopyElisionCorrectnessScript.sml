@@ -189,7 +189,7 @@ Resume lse_foldl_el[i_neq]:
   pop_assum (fn th => rewrite_tac [th]) >> simp[]
 QED
 
-Finalise lse_foldl_el
+Finalise lse_foldl_el[local]
 
 Triviality lse_foldl_combined:
   !insts lf0 acc0 aliases bp uc lf' acc'.

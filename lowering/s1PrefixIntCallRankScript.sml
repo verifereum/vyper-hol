@@ -73,13 +73,13 @@ Proof
        (drule_then strip_assume_tac) >>
      qpat_assum `!tops. ALOOKUP cx.sources _ = SOME _ ==> MEM _ _`
        (drule_then assume_tac) >>
-     TRY (res_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
+     res_tac >> TRY (first_assum ACCEPT_TAC) >>
      `cx_tops cx = tops` by fs[cx_tops_def, get_module_code_def, ALOOKUP_def] >>
      asm_rewrite_tac[] >>
      TRY (drule_all_then ACCEPT_TAC callable_body_loop_calls_ok_singleton >> NO_TAC) >>
      Cases_on `src` >> gvs[get_module_code_def, ALOOKUP_def, optionTheory.IS_SOME_EXISTS] >>
      drule_all_then strip_assume_tac callable_compiled_calls_live >>
-     TRY (res_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
+     res_tac >> TRY (first_assum ACCEPT_TAC) >>
      qpat_assum `!n. EVERY _ (vyperTypeCallGraph$int_calls_exprs (DROP n _))`
        (qspec_then `n` ACCEPT_TAC)) >>
   conj_tac

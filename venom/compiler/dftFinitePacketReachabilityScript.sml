@@ -98,7 +98,7 @@ Resume trace_raw_reachable[blocks]:
   qpat_x_assum `!vs0. fn_entry_inv _ _ _ out ==> _` irule >> metis_tac[]
 QED
 
-Finalise trace_raw_reachable
+Finalise trace_raw_reachable[local]
 
 Theorem dft_packet_trace_raw_reachable:
   !C nm root lbl entry key fn inst s F.

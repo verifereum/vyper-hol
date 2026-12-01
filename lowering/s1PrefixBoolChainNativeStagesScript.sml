@@ -133,7 +133,7 @@ Resume bool_word_forced_select_prefix[select]:
   Cases_on `b` >> fs[]
 QED
 
-Finalise bool_word_forced_select_prefix
+Finalise bool_word_forced_select_prefix[local]
 
 Theorem bool_chain_singleton_prefix:
   compile_bool_chain_ops compile_expr cenv p rv xl [x] sa = ((),sb) /\

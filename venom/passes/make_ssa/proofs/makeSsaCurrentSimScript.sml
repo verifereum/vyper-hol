@@ -344,7 +344,7 @@ Resume current_prepared_run_forward[plain]:
   `LENGTH pre' + LENGTH (collect_phis old_h.bb_instructions) =
     phi_prefix_length bb''.bb_instructions` by metis_tac[] >> decide_tac
 QED
-Finalise current_prepared_run_forward
+Finalise current_prepared_run_forward[local]
 
 Theorem current_entry_run_forward[local]:
   make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
@@ -534,7 +534,7 @@ Resume current_exec_block_reverse[invoke_cont]:
   gvs[]
 QED
 
-Finalise current_exec_block_reverse
+Finalise current_exec_block_reverse[local]
 
 Theorem current_run_blocks_reverse[local]:
   !fuel raw raw'.
@@ -598,7 +598,7 @@ Resume current_run_blocks_reverse[ok_result]:
   fs[terminates_def]
 QED
 
-Finalise current_run_blocks_reverse
+Finalise current_run_blocks_reverse[local]
 
 Theorem current_entry_run_reverse[local]:
   make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\

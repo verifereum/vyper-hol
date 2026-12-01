@@ -959,7 +959,7 @@ Resume immutable_array_entry_seq_framed[entry_frame]:
   rpt (irule alloca_frame_update_var >> simp[]) >>
   simp[alloca_frame_same]
 QED
-Finalise immutable_array_entry_seq_framed
+Finalise immutable_array_entry_seq_framed[local]
 
 Theorem immutable_array_entry_seq:
   compile_iter_elem_copy cenv (Var ep) (Var p) stride LocCode F et et sa = ((),sb0) /\

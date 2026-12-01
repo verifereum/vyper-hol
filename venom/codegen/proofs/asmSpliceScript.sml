@@ -1182,7 +1182,7 @@ Resume splice_run_terminal[outside_ok]:
         simp[Once sym_run_def]) >> metis_tac[]
 QED
 
-Finalise splice_run_terminal
+Finalise splice_run_terminal[local]
 
 Theorem asm_splice_window_refines:
   asm_splice_ok pat repl ∧

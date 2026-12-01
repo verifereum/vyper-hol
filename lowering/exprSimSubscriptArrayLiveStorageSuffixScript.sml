@@ -198,7 +198,7 @@ Resume live_storage_array_represented_suffix_summary_family[dynamic_ok]:
   qpat_x_assum `!H. P H ==> vv_post H _ _ _ _ (Subscript et obj idx) _ _ _ _ _ _ _ _` mp_tac >>
   simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM]
 QED
-Finalise live_storage_array_represented_suffix_summary_family
+Finalise live_storage_array_represented_suffix_summary_family[local]
 
 Theorem live_storage_array_suffix_summary_family:
   P Hw /\

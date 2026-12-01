@@ -11,17 +11,6 @@ Ancestors
 Libs
   monadsyntax
 
-Theorem conditional_raw_admissible[local]:
-  gas_admissible (bind (eval_expr cx e) (conditional_result cx)) expr_vv_res_ok es ==>
-  gas_admissible (eval_expr cx e) expr_vv_res_ok es
-Proof
-  rw[gas_admissible_def] >>
-  qpat_x_assum `!gs. _` (qspec_then `gs` mp_tac) >>
-  Cases_on `res` >> simp[bind_def, expr_vv_res_ok_def] >>
-  rename1 `INL raw` >> Cases_on `raw` >>
-  simp[conditional_result_def, raise_def, expr_vv_res_ok_def]
-QED
-
 Theorem ifexp_arm_conditional_from_step:
   (!gs ee tv z G tn.
     eval_expr cx e (es1 with gas_obs := gs) = (INL tv,ee) /\
@@ -146,7 +135,7 @@ Theorem ifexp_arm_conditional_from_step:
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
-  strip_tac >> drule_then assume_tac conditional_raw_admissible >>
+  strip_tac >> drule_then assume_tac ifexp_arm_raw_admissible >>
   qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_vv_sim_full_def]) >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`vv`,`u`,`G1`,`tn1`] mp_tac) >>

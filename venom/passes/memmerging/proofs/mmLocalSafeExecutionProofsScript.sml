@@ -1158,7 +1158,7 @@ Resume mm_local_revert_forward_transport[target_layout]:
   `DROP (LENGTH pre + 1) pre = []` by simp[DROP_EQ_NIL] >> simp[]
 QED
 
-Finalise mm_local_revert_forward_transport
+Finalise mm_local_revert_forward_transport[local]
 
 Theorem mm_local_in_revert_forward_transport[local]:
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\

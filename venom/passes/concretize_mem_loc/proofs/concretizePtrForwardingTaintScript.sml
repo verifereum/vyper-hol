@@ -179,7 +179,7 @@ Resume ptr_reachable_same_after_assigns_taint_invariant[ret]:
   simp[op_taint_def]
 QED
 
-Finalise ptr_reachable_same_after_assigns_taint_invariant
+Finalise ptr_reachable_same_after_assigns_taint_invariant[local]
 
 Theorem ptr_reachable_same_after_assigns_taint:
   frame_reachable vs C stk PG G tn fn inst s /\ EVERY wf_function C.ctx_functions /\

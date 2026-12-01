@@ -129,7 +129,7 @@ Proof
     fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def, env_consistent_def, env_context_consistent_def] >>
   `?tv. evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\ value_has_type tv v` by
     fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-  drule_all target_subscript_index_word >> simp[]
+  drule_all bodyFullSubscriptSlotSourceTheory.int_index_post_view >> simp[]
 QED
 
 Theorem array_tail_packet_memory_source[local]:

@@ -759,7 +759,7 @@ Resume store_slots_elements_round_conditional[backedge_exit]:
   Cases_on `tr` >> fs[])
 QED
 
-Finalise store_slots_elements_round_conditional
+Finalise store_slots_elements_round_conditional[local]
 
 Theorem compile_copy_elements_to_slots_origin_ptr_path_conditional:
   ^elements_contract

@@ -998,7 +998,7 @@ Resume store_slots_loop_round[backedge]:
     (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_marked_path_then)) >>
   qexists_tac `t` >> conj_tac >> first_assum ACCEPT_TAC
 QED
-Finalise store_slots_loop_round
+Finalise store_slots_loop_round[local]
 
 (* The element loop over count elements el 0, ..., el (N - 1) of type etv,
    element i at memory src + i * size and at slot dw + i * slots. *)
@@ -1205,7 +1205,7 @@ Resume store_slots_dyn_prefix_path[compose]:
       venom_state_component_equality]
 QED
 
-Finalise store_slots_dyn_prefix_path
+Finalise store_slots_dyn_prefix_path[local]
 
 Theorem store_slots_normalize_compose:
   store_copy_normalize a (store_copy_normalize b t) = store_copy_normalize a t
@@ -4390,7 +4390,7 @@ Resume place_slots_bytes_static_exit_mem_local[copy]:
   metis_tac[gas_marked_path_then, ADD_CLAUSES])
 QED
 
-Finalise place_slots_bytes_static_exit_mem_local
+Finalise place_slots_bytes_static_exit_mem_local[local]
 
 Theorem place_slots_empty_copy_mem_local[local]:
   (loc = LocStorage \/ loc = LocTransient) /\
@@ -4627,7 +4627,7 @@ Resume place_slots_member_static_mem_local[child]:
   metis_tac[LESS_EQ_TRANS]
 QED
 
-Finalise place_slots_member_static_mem_local
+Finalise place_slots_member_static_mem_local[local]
 
 Theorem place_slots_members_static_mem_local[local]:
   !members tvs vs cenv ctx mo so src slot tr sa sb func s sw dw RetQ ee.
@@ -4751,7 +4751,7 @@ Resume place_slots_members_static_mem_local[tail]:
   fs[ci_mono_def, not_fresh_at_def] >> metis_tac[LESS_EQ_TRANS]
 QED
 
-Finalise place_slots_members_static_mem_local
+Finalise place_slots_members_static_mem_local[local]
 
 Theorem place_slots_elements_static_mem_local[local]:
   compile_copy_elements_to_slots cenv src slot elem cnt tr sa = ((),sb) /\
@@ -4896,7 +4896,7 @@ Resume place_slots_elements_static_mem_local[exit]:
   metis_tac[gas_marked_path_then, ADD_CLAUSES]
 QED
 
-Finalise place_slots_elements_static_mem_local
+Finalise place_slots_elements_static_mem_local[local]
 
 Theorem store_slots_rank_static_outcome_mem_local[local]:
   !n cenv tenv ctx ty tv v.
@@ -5261,7 +5261,7 @@ Resume store_slots_rank_static_outcome_mem_local[struct]:
   impl_tac >- (simp[] >> first_assum MATCH_ACCEPT_TAC) >>
   simp[EL_MAP]
 QED
-Finalise store_slots_rank_static_outcome_mem_local
+Finalise store_slots_rank_static_outcome_mem_local[local]
 
 Theorem place_store_slots_static_exit_mem:
   acyclic_struct_metadata cenv.ce_struct_fields /\

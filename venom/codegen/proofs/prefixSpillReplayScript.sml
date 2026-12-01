@@ -111,7 +111,7 @@ Resume spill_replay_step[restore]:
   rpt conj_tac >> rpt gen_tac >>
   rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
 QED
-Finalise spill_replay_step
+Finalise spill_replay_step[local]
 
 Theorem prefix_spill_wf_replay_view:
   !ops initial p q f lo.

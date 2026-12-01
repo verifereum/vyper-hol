@@ -577,7 +577,7 @@ Resume evaluate_unwritten_local[target]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac get_place_state >> gvs[] >> metis_tac[]
 QED
-Finalise evaluate_unwritten_local
+Finalise evaluate_unwritten_local[local]
 
 Theorem eval_expr_unwritten_local:
   !cx e st res st' id.

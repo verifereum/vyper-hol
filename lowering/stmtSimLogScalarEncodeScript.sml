@@ -201,7 +201,7 @@ Resume log_scalar_tuple_dynamic_run[compose]:
   first_x_assum irule >> simp[]
 QED
 
-Finalise log_scalar_tuple_dynamic_run
+Finalise log_scalar_tuple_dynamic_run[local]
 
 
 Theorem log_scalar_tuple_run:

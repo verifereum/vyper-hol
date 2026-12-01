@@ -655,7 +655,7 @@ QED
 
 (* FILTER preserves relative order: if i < j in FILTER P l,
    the corresponding positions in l also satisfy i' < j'. *)
-Triviality filter_el_mono:
+Theorem filter_el_mono:
   !P (l:'a list) i j. i < j /\ j < LENGTH (FILTER P l) ==>
     ?i' j'. i' < j' /\ j' < LENGTH l /\
             EL i' l = EL i (FILTER P l) /\ EL j' l = EL j (FILTER P l)
@@ -790,7 +790,7 @@ Resume chain_dep_update_backward[hit]:
   >> irule filter_last_prefix_before >> metis_tac[]
 QED
 
-Finalise chain_dep_update_backward
+Finalise chain_dep_update_backward[local]
 
 Triviality add_chain_deps_foldl_backward:
   !suffix prefix acc prev non_phis.
@@ -842,7 +842,7 @@ Resume add_chain_deps_foldl_backward[foldl_step]:
   >> metis_tac[]
 QED
 
-Finalise add_chain_deps_foldl_backward
+Finalise add_chain_deps_foldl_backward[local]
 
 (* add_chain_deps preserves backward property. *)
 Triviality add_chain_deps_backward:
@@ -939,7 +939,7 @@ Resume barrier_dep_update_backward[some_some]:
   qexists `k` >> gvs[]
 QED
 
-Finalise barrier_dep_update_backward
+Finalise barrier_dep_update_backward[local]
 
 (* add_deps_on_barrier backward: all added deps point backward.
    Helper: FOLDL induction on suffix of non_phis. *)
@@ -1020,7 +1020,7 @@ Resume add_deps_on_barrier_foldl_backward[nb_impl]:
   qexistsl [`acc`, `deps`, `last_bar`] >> simp[]
 QED
 
-Finalise add_deps_on_barrier_foldl_backward
+Finalise add_deps_on_barrier_foldl_backward[local]
 
 Triviality add_deps_on_barrier_backward:
   !bi eda.
@@ -1141,7 +1141,7 @@ Resume add_deps_from_barrier_foldl_backward[flookup_conj]:
   )
 QED
 
-Finalise add_deps_from_barrier_foldl_backward
+Finalise add_deps_from_barrier_foldl_backward[local]
 
 (* add_deps_from_barrier backward: all added deps point backward *)
 Triviality add_deps_from_barrier_backward:

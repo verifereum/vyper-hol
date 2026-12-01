@@ -686,7 +686,7 @@ Resume abi_decode_dynarray_position_prefix_fresh_ptr[tail]:
   qexistsl_tac [`G3`, `tn3`] >> simp[] >> metis_tac[]
 QED
 
-Finalise abi_decode_dynarray_position_prefix_fresh_ptr
+Finalise abi_decode_dynarray_position_prefix_fresh_ptr[local]
 
 Theorem abi_decode_dynarray_position_prefix_success_joint:
   abi_decode_dynarray_position_prefix pos MLOAD (Var source) hi maxn stride sa = (addr,sb) /\

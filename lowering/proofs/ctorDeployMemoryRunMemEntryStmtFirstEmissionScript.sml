@@ -817,7 +817,7 @@ Resume ctor_store_slots_family_first_emission[slots]:
   >~ [`StructT nsid`] >- (rpt strip_tac >> gvs[] >> first_x_assum drule >> simp[]) >>
   rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]
 QED
-Finalise ctor_store_slots_family_first_emission
+Finalise ctor_store_slots_family_first_emission[local]
 
 
 Theorem ctor_imm_store_words_first_emission:

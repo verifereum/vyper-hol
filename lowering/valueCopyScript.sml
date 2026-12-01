@@ -468,7 +468,7 @@ Resume compile_store_memory_run_size_bound_capacity[copy]:
        venom_state_component_equality]
 QED
 
-Finalise compile_store_memory_run_size_bound_capacity
+Finalise compile_store_memory_run_size_bound_capacity[local]
 
 Theorem compile_store_memory_run_size_bound_with_capacity:
   !cenv src dst ty sa sb s tenv tv v sw dw.

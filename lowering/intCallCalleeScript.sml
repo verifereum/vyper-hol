@@ -2569,15 +2569,10 @@ Resume internal_prologue_run[separation]:
   strip_tac >- simp[loweringStateRelDefsTheory.regions_disjoint_def] >>
   qpat_x_assum `!n b sz. mr n = _ <=> _` (drule o iffLR) >>
   strip_tac >> gvs[] >>
-  FIRST [
-    qpat_assum `!i po psz name tv iv io. _ ==>
+  (qpat_assum `!i po psz name tv iv io. _ ==>
       regions_disjoint io (type_memory_size tv) _ psz`
       (qspecl_then [`i`, `off'`, `sz`, `name`, `tv`, `v`, `off`] mp_tac) >>
-    asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM] >> res_tac >> simp[] >> NO_TAC,
-    qpat_assum `!i po psz name ty tv io. _ ==>
-      regions_disjoint io (type_memory_size tv) _ psz`
-      (qspecl_then [`i`, `off'`, `sz`, `name`, `ty`, `tv`, `off`] mp_tac) >>
-    asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM] >> res_tac >> simp[]])
+    asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_COMM] >> res_tac >> simp[]))
 QED
 Finalise internal_prologue_run[local]
 

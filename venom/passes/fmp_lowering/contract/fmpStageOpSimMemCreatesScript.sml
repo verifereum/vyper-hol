@@ -210,7 +210,7 @@ Resume fmp_mem_creates_ok[shared]:
   irule concretizeLayoutExternalRequestsTheory.request_agree_record_request >> simp[]
 QED
 
-Finalise fmp_mem_creates_ok
+Finalise fmp_mem_creates_ok[local]
 
 Theorem fmp_mem_create_size_abort[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\

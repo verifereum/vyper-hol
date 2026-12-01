@@ -151,7 +151,7 @@ Resume merge_iszero_site_endpoint_mode[synchronized]:
   simp[sym_with_pc_def]
 QED
 
-Finalise merge_iszero_site_endpoint_mode
+Finalise merge_iszero_site_endpoint_mode[local]
 
 fun iszero_bind bindings =
   map_every (fn (v,k) => qx_gen_tac v >> disch_then (mk_asm k)) bindings

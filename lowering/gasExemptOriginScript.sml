@@ -44,31 +44,3 @@ Proof
   simp[gas_exempt_origin_singleton_def, gas_exempt_origin_mods_def,
        unspecified_behaviour_exempt_mods_singleton, unspecified_behaviour_exempt_def]
 QED
-
-Theorem gas_exempt_origin_from_mem:
-  gas_exempt_origin T tops p source start marks out endpoint ==>
-  gas_exempt_origin memory tops p source start marks out endpoint
-Proof
-  simp[gas_exempt_origin_singleton_def,
-       gas_exempt_origin_from_mem_mods]
-QED
-
-Theorem gas_exempt_origin_execution:
-  gas_exempt_origin memory tops (ctx, func) source (es, s0)
-    marks (err, ee) t ==>
-  gas_marked_exec memory (ctx, func) source (es, s0)
-    marks (INR (Error err)) ee (OK t)
-Proof
-  rewrite_tac[gas_exempt_origin_singleton_def] >>
-  MATCH_ACCEPT_TAC gas_exempt_origin_execution_mods
-QED
-
-Theorem gas_exempt_origin_classified:
-  gas_exempt_origin memory tops (ctx, func) source (es, s0)
-    marks (err, ee) t ==>
-  unspecified_behaviour_exempt tops err
-Proof
-  rewrite_tac[gas_exempt_origin_singleton_def,
-              GSYM unspecified_behaviour_exempt_mods_singleton] >>
-  MATCH_ACCEPT_TAC gas_exempt_origin_classified_mods
-QED

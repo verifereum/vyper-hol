@@ -5,7 +5,7 @@ Ancestors
   bodyFullPreds bodySimFull exprSimSliceSource exprSimSource exprSimHypsDefs
   exprLowering vyperInterpreter vyperAST list
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
-  bodySimFullMainWidenedScratch[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
 
 Theorem slice_code_child_full:
   expr_body_pre_mods mods cenv cx env
@@ -36,7 +36,7 @@ Proof
      rpt (irule vyperTypeCallStackSoundnessTheory.call_evaluation_safe_mono >>
           goal_assum (drule_at Any) >> simp[])) >>
   `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
-  drule_all bodySimFullMainWidenedScratchTheory.expr_vv_sim_full_mods_wide >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
   disch_then (fn th => rewrite_tac [GSYM th, GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
   qpat_assum `body_expr_full_ok_mods _ _ _ _`
     (irule o CONJUNCT1 o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>

@@ -231,7 +231,7 @@ Resume typed_dynarray_header_successor_path_mem[finish]:
     qexists_tac `u` >> simp[]) >>
   asm_rewrite_tac[] >> metis_tac[]
 QED
-Finalise typed_dynarray_header_successor_path_mem
+Finalise typed_dynarray_header_successor_path_mem[local]
 
 Theorem typed_dynarray_header_iteration_path_mem[local]:
   lookup_block hdr fn.fn_blocks = SOME
@@ -386,7 +386,7 @@ Resume typed_dynarray_header_iteration_path_mem[iteration_step]:
   `lookup_var x t = lookup_var x u` by metis_tac[] >>
   `lookup_var x u = lookup_var x s` by metis_tac[] >> simp[]
 QED
-Finalise typed_dynarray_header_iteration_path_mem
+Finalise typed_dynarray_header_iteration_path_mem[local]
 
 Theorem typed_dynarray_compiler_iteration_path_mem[local]:
   ~(type_memory_bytes ce dt = type_memory_bytes ce st /\ dt = st) /\
@@ -710,7 +710,7 @@ Resume typed_dynarray_suffix_path_mem[frame]:
   rpt (pop_assum kall_tac) >> simp[venom_state_component_equality] >>
   rpt strip_tac >> gvs[]
 QED
-Finalise typed_dynarray_suffix_path_mem
+Finalise typed_dynarray_suffix_path_mem[local]
 
 Theorem typed_dynarray_compiler_path_mem:
   ~(type_memory_bytes ce dt = type_memory_bytes ce st /\ dt = st) /\

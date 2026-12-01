@@ -358,7 +358,7 @@ Resume compile_selector_checks_mem_safe[miss_cont]:
   qpat_x_assum `!t. vars_pc_only ss t /\ _ ==> _` (qspec_then `t'` mp_tac) >>
   asm_rewrite_tac [selector_hit_def] >> BETA_TAC >> simp[]
 QED
-Finalise compile_selector_checks_mem_safe
+Finalise compile_selector_checks_mem_safe[local]
 
 Theorem linear_dispatch_decompose[local]:
   compile_selector_dispatch_linear sels fallback st = ((), st') ==>

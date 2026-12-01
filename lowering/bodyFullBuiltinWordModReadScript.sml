@@ -2,7 +2,7 @@
 Theory bodyFullBuiltinWordModRead
 Ancestors
   bodySimFull bodyFullBuiltinWordModPrepare bodyFullValueBindExitPath exprSimFullBundleProps
-  bodyFullWordNotSource bodySimStmtFacts bodyFullPreds storageTraceFrameProps
+  bodyFullWordNotSource bodySimStmtFacts bodyFullPreds
   bodyFullIfExpReach exprSimWordArgs bodyFullPostsMods vyperStatePreservation
   bodyMemoryDefs exprSimSource exprLoweringProps exprBodyPreProps
   vyperValue vyperStorageFootprint vyperStorageTrace exprBopSimProps
@@ -38,7 +38,7 @@ Theorem modular_bind_read:
 Proof
   strip_tac >>
   irule gas_outcome_full_mods_bind_value_exit_path >>
-  simp[storage_trace_frame_eval_read] >>
+  simp[stmtSimAugAssignTheory.augassign_rhs_trace_frame] >>
   qexistsl [`expr_sim_full_post (DF,lo,d,ctx,func) cenv cx e (es,sa,sb,s,x,G0,tn0)`,
             `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
               (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u)`] >>

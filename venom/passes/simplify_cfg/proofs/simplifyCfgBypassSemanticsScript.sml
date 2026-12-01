@@ -203,7 +203,7 @@ Resume scfg_bypass_runs_forward_fuel_from_terminal[continue_fuel]:
   once_rewrite_tac[run_blocks_unfold] >> simp[]
 QED
 
-Finalise scfg_bypass_runs_forward_fuel_from_terminal
+Finalise scfg_bypass_runs_forward_fuel_from_terminal[local]
 
 Theorem scfg_bypass_fn_bisim_fuel:
   scfg_bypass_hyp fn a b fn' ==> fn_bisim_fuel I fn fn'
