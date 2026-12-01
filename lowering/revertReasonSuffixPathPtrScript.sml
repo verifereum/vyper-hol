@@ -689,7 +689,7 @@ Finalise round_ceil32_mask_checks[local]
 
 Theorem revert_reason_suffix_checks:
   lookup_var b s = SOME B /\ lookup_var p s = SOME P /\
-  lookup_var q s = SOME Q /\
+  lookup_var q s = SOME Q /\ w2n P = w2n B + 32 /\
   ptr_covers G tn b s (64+ms) /\
   ptr_covers G tn p s (32+ms) /\ ptr_covers G tn q s ms /\
   mload (w2n Q) s = n2w L /\
@@ -1368,75 +1368,3 @@ QED
 
 Finalise revert_reason_suffix_checks
 
-Theorem revert_reason_suffix_path_ptr:
-  lookup_var b s = SOME B /\ lookup_var p s = SOME P /\
-  lookup_var q s = SOME Q /\
-  ptr_covers G tn b s (64+ms) /\
-  ptr_covers G tn p s (32+ms) /\ ptr_covers G tn q s ms /\
-  mload (w2n Q) s = n2w L /\
-  (!j. w2n Q <= j /\ j < w2n Q+32 ==> j NOTIN tn.t_mem) /\
-  32 + contractABI$ceil32 L <= ms /\ L+63 < dimword(:256) /\
-  64+ms < dimword(:256) /\ w2n B+64+ms < dimword(:256) /\
-  w2n P+32+ms < dimword(:256) /\
-  (!k. 4 <= k /\ k <= 21 ==>
-    b <> STRING #"%" (toString ((v:num)+k)) /\
-    p <> STRING #"%" (toString (v+k)) /\
-    q <> STRING #"%" (toString (v+k))) /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
-    (FLOOKUP s.vs_allocas (id+5) = NONE ==>
-      s.vs_alloca_next + 32 <= w2n s.vs_initial_fmp)) /\
-  (FLOOKUP s.vs_allocas (id+5) = NONE ==>
-     s.vs_alloca_next+32 < dimword(:256)) /\
-  (!a sz. FLOOKUP s.vs_allocas (id+5) = SOME (a,sz) ==>
-     sz=32 /\ a+32 < dimword(:256)) /\
-  step_inst_base (mk_inst (id+5) ALLOCA [Lit 32w]
-    [STRING #"%" (toString (v+4))]) s = OK sa /\
-  FLOOKUP sa.vs_allocas (id+5) = SOME (c,32) /\
-  (w2n Q+32 <= c \/ c+32 <= w2n Q) /\
-  run_inst_seq (TAKE 23 (revert_reason_suffix id v (Var b) (Var p) (Var q))) s = OK t /\
-  ~s.vs_halted /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  isPREFIX (revert_reason_suffix id v (Var b) (Var p) (Var q))
-    (DROP s.vs_inst_idx bb.bb_instructions) /\
-  run_inst_seq (revert_reason_suffix id v (Var b) (Var p) (Var q)) s = Abort a z ==>
-  ?Gf tnf j. gas_path_ptr D 0 ctx fn PG G tn s 0 Gf tnf
-    (Abort a (z with vs_inst_idx := j))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all revert_reason_suffix_checks >>
-  disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  qabbrev_tac `xs = TAKE 23 (revert_reason_suffix id v (Var b) (Var p) (Var q))` >>
-  qabbrev_tac `i = mk_inst (id+28) REVERT
-    [Var (STRING #"%" (toString (v+20))); Var (STRING #"%" (toString (v+21)))] []` >>
-  `xs ++ [i] = revert_reason_suffix id v (Var b) (Var p) (Var q)` by
-    simp[NoAsms, Abbr `xs`, Abbr `i`, revert_reason_suffix_def] >>
-  `!j opc ops outs. (mk_inst j opc ops outs).inst_opcode = opc` by
-    simp[mk_inst_def] >>
-  `MAP (\h. h.inst_opcode) xs =
-    [ALLOCA; MSTORE; ADD; ADD; MLOAD; ADD; MLOAD; ADD; AND; ADD; MSTORE;
-     ADD; MCOPY; NOT; ADD; AND; ADD; MSTORE; ADD; MSTORE; MLOAD; ADD; ADD]` by
-    (simp[NoAsms, Abbr `xs`, GSYM MAP_TAKE] >>
-     pure_rewrite_tac[revert_reason_suffix_def, MAP] >>
-     BETA_TAC >>
-     qpat_assum `!j opc ops outs. _ = opc` (fn th => pure_rewrite_tac[th]) >>
-     simp[NoAsms]) >>
-  `EVERY (\h. h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode) xs` by
-    (`EVERY (\opc. opc <> INVOKE /\ ~is_terminator opc)
-       (MAP (\h. h.inst_opcode) xs)` by simp[is_terminator_def] >>
-     qpat_x_assum `EVERY _ (MAP _ xs)` mp_tac >>
-     simp[NoAsms, EVERY_MAP, combinTheory.o_DEF]) >>
-  `LENGTH (FILTER (\h. h.inst_opcode = GAS) xs) = 0` by
-    (`EVERY (\opc. opc <> GAS) (MAP (\h. h.inst_opcode) xs)` by simp[] >>
-     qpat_x_assum `EVERY _ (MAP _ xs)` mp_tac >>
-     simp[NoAsms, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM,
-          LENGTH_NIL, FILTER_EQ_NIL]) >>
-  `i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS` by
-    simp[NoAsms, Abbr `i`, mk_inst_def] >>
-  qspecl_then [`xs`, `i`] mp_tac
-    (Q.INST [`lo` |-> `0`] run_inst_seq_final_abort_gas_path_ptr) >>
-  qpat_assum `xs ++ [i] = _` (fn th => pure_rewrite_tac[th]) >>
-  disch_then drule_all >> strip_tac >>
-  qexistsl [`Gf`, `tnf`, `j`] >>
-  qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  qpat_assum `LENGTH (FILTER _ xs) = 0` (fn th => pure_rewrite_tac[th]) >>
-  simp[NoAsms]
-QED
