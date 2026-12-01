@@ -1,5 +1,6 @@
-# Exported test-suite contracts whose native bytes are known to differ from
-# the patched pinned Vyper's (tools/native_export_parity.py), one per line:
+# Exported test-suite contracts in supported_program, or linked units of
+# several modules, whose native bytes are known to differ from the patched
+# pinned Vyper's (tools/native_export_parity.py), one per line:
 #   <contract id> <outcome> <reason> # <first exporting test>
 # The outcome is what the runner reports: bytes (the bytes differ), none
 # (compile_vyper returned NONE), stuck or exception; another outcome fails.
@@ -226,3 +227,38 @@ fc55f5601f0ac4cf bytes decode-guards  # functional/codegen/types/test_dynamic_ar
 9fc477309e9b77d6 bytes decode-guards  # functional/codegen/vyper_hol_regression/abi/test_returndata_padding::test_external_call_ignores_dynamic_pad...
 d2322cb5f88b4a36 bytes decode-guards  # functional/syntax/test_return_tuple::test_external_call_in_return_tuple
 edee6067ac50f50e bytes decode-guards  # functional/syntax/test_return_tuple::test_nested_external_call_in_return_tuple
+0659337add08fbc7 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[address-0x1234567890123456789012345678901234567890]
+0eddb8db2a4bcf13 bytes decode-guards  # functional/examples/factory/test_factory::factory
+1544ccbca88396ca bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[int128--33]
+1eb8e22308f94c91 bytes decode-guards  # functional/codegen/test_interfaces::test_json_abi_bytes_convert
+1f10d18208b79567 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[String[6]-potato]
+3aeb36d0cd634a55 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[address-0x1234567890123456789012345678901234567890]
+3b97ea688c42fcd3 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[int128--33]
+43c93cadc344acab bytes decode-guards  # functional/codegen/modules/test_interface_imports::test_intrinsic_interface[__at__]
+49b58e395551886d bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[Bytes[4]-newp]
+570d200a7ef2548d bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[decimal-31337000000]
+6be777bb22ee611d bytes decode-guards  # functional/codegen/test_interfaces::test_intrinsic_interface_defaults
+6f99ee3ea938f707 bytes decode-guards  # functional/examples/tokens/test_erc4626::vault
+707bf37013a13951 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[String[6]-potato]
+778d370bd8ff4c51 bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_interface_kwarg[epsilon(decimal)-decimal-1]
+77da310e28a0ae9e bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[bool-True]
+7bbcd15e97a85939 bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_interface_kwarg[empty(uint8[2])-uint8[2]-expected2]
+7c236b1fa0421d45 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[bool-True]
+81f7b5d04d3bff84 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[uint256-42]
+85234dcb9a14c0c9 bytes decode-guards  # functional/codegen/modules/test_interface_imports::test_import_interface_types
+87335a41fa187a3a bytes decode-guards  # functional/codegen/calling_convention/test_external_contract_calls::test_default_override
+aba0770f57fcce25 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[Bytes[4]-newp]
+b21a8a049fdb6389 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[bytes32-bytes32bytes32bytes32bytes32poop]
+b9b52727cbb7cda5 bytes decode-guards  # functional/codegen/modules/test_nonreentrant::test_export_nonreentrant
+bef013a70cf46904 bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_interface_kwarg[min_value(int128)-int128--170141183460469231731687303715884105728]
+c05f7ea81663f616 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[decimal-31337000000]
+c25a2568ef55b173 bytes decode-guards  # functional/codegen/modules/test_nonreentrant::test_internal_nonreentrant
+c44802fc83d8b9c3 bytes decode-guards  # functional/examples/market_maker/test_on_chain_market_maker::market_maker
+c523b6f53f6dab27 bytes decode-guards  # functional/codegen/modules/test_interface_imports::test_intrinsic_interface[__interface__]
+c83b8ecfe4b38867 bytes decode-guards  # functional/examples/factory/test_factory::test_exchange
+c90672ec7542b896 bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_interface_kwarg[method_id("vyper()", output_type=bytes4)-bytes4-\x82\xcbE\xfb]
+db9da803e43476c7 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[bytes32-bytes32bytes32bytes32bytes32poop]
+dc549c921fe7282d bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_builtin_interface
+eacfdb37a4a9f7cd bytes decode-guards  # functional/codegen/test_interfaces::test_external_call_to_interface_kwarg[max_value(uint256)-uint256-115792089237316195423570985008687907853269984665640564039457584007913129639935]
+fa53072b3715a519 bytes decode-guards  # functional/codegen/test_interfaces::test_json_interface_calls[uint256-42]
+b0247c7981ff328d bytes decode-guards  # functional/examples/tokens/test_erc721::c

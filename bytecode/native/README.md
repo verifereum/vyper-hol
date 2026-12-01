@@ -149,17 +149,17 @@ the hidden `tests/.emit/` directory, which holbuild doesn't scan.
 `--no-holbuild`, the script first builds `compilerNativeEmitTheory` and
 `vyperTestEmitTheory`.
 
-`tools/native_export_parity.py` runs it over every single-source contract
-the upstream Vyper test exports (`tools/vyper_test_exports.py`) deploy at
-the oracle's profile. A source whose program keeps several modules once
-empty interface sources are dropped (one importing a built-in module such
-as `math`, say) compiles as a linked unit, prints `sp=F`, and so is
-reported `outside`, even when its bytes match.
+`tools/native_export_parity.py` runs it over every contract the upstream
+Vyper test exports (`tools/vyper_test_exports.py`) deploy at the oracle's
+profile, a deployment of several source files with the files the export
+recorded. A program that keeps several modules once empty interface sources
+are dropped (user modules, or a built-in module such as `math`) compiles as
+a linked unit and prints `sp=F modules=N`.
 The exported bytes carry metadata, constructor
-arguments and immutables, so it compiles each source again with the patched
+arguments and immutables, so it compiles each contract again with the patched
 pinned Vyper, as the witness suites are compiled (no metadata, Venom,
 `-O none`, prague), and compares against those bytes. A mismatch on a
-program in `supported_program` fails the check unless
+program in `supported_program`, or on a linked unit, fails the check unless
 `export-known-mismatches.txt` lists it with its cause; CI's `export-parity`
 job runs it on every PR and keeps the per-contract report.
 

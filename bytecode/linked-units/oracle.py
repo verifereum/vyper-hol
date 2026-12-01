@@ -9,15 +9,15 @@ OUT/<case>.json (annotated AST and layout, the native JSON runner's input) and
 OUT/<case>.hex (deploy and runtime bytes).  Check them with
 `native/bytecode_parity_json.exe OUT`.
 """
-import json
 import os
 import sys
 import warnings
 from pathlib import Path
 
-import vyper
 from vyper.compiler.input_bundle import FilesystemInputBundle
-from vyper.compiler.settings import OptimizationLevel, Settings
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from native_export_parity import compile_witness, witness_text  # noqa: E402
 
 
 def strip_prefix(x, prefix):
@@ -39,24 +39,13 @@ def main():
     # the starting directory.
     for case in [Path(a).resolve() for a in sys.argv[2:]]:
         os.chdir(case)  # some names are relative to the working directory
-        settings = Settings(optimize=OptimizationLevel.NONE, evm_version="prague",
-                            experimental_codegen=True, enable_decimals=True)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = vyper.compile_code(
-                (case / "main.vy").read_text(), contract_path=Path("main.vy"),
-                input_bundle=FilesystemInputBundle([case]),
-                output_formats=("bytecode", "bytecode_runtime",
-                                "annotated_ast_dict", "layout"),
-                settings=settings, no_bytecode_metadata=True)
-        frontend = strip_prefix(r["annotated_ast_dict"] | r["layout"],
-                                str(case) + os.sep)
-        text = json.dumps(frontend, separators=(",", ":"), sort_keys=True)
-        (out / f"{case.name}.json").write_text(text + "\n")
-        (out / f"{case.name}.hex").write_text(
-            f"deploy={r['bytecode'].removeprefix('0x')}\n"
-            f"runtime={r['bytecode_runtime'].removeprefix('0x')}\n")
-
+            frontend, deploy, runtime = compile_witness(
+                (case / "main.vy").read_text(), Path("main.vy"), FilesystemInputBundle([case]))
+        text, code = witness_text(strip_prefix(frontend, str(case) + os.sep), deploy, runtime)
+        (out / f"{case.name}.json").write_text(text)
+        (out / f"{case.name}.hex").write_text(code)
 
 if __name__ == "__main__":
     main()

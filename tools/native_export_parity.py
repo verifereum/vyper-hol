@@ -4,41 +4,43 @@
 The upstream test exports (tools/vyper_test_exports.py) are made with stock
 VYPER_PIN, and their recorded bytes carry metadata, constructor arguments and
 immutables. So the bytes compared here are not the exported ones: each
-distinct contract source deployed at the oracle's profile (Venom, -O none,
-prague) is compiled again, in this interpreter, by the patched pinned Vyper
-that bytecode/python-o1-bytecode-fixtures installs, as
+distinct contract deployed at the oracle's profile (Venom, -O none, prague)
+is compiled again, in this interpreter, by the patched pinned Vyper that
+bytecode/python-o1-bytecode-fixtures installs, as
 python_o1_bytecode_oracle.py --frontend writes a witness: annotated AST and
 layout as <id>.json, deploy and runtime bytes without metadata as <id>.hex
-(and the source as <id>.vy).
-Deployments at other settings, and contracts of several modules (which the
-runner does not compile), are counted, not compared.
+(and the main source as <id>.vy).  A deployment of several source files
+(user modules, interfaces) is compiled from its main file with the other
+files the export recorded.  Deployments at other settings are counted, not
+compared.
 
 bytecode/native/bytecode_parity_json.exe (tools/build_native_json_parity.py)
 then compiles each JSON natively, and each contract gets a verdict:
 
   match        the bytes are equal
   mismatch     they differ, or compile_vyper failed, on a program in
-               supported_program; fails the check unless listed in
-               bytecode/native/export-known-mismatches.txt
+               supported_program or on a unit of several modules (an
+               imported user, stdlib or interface module), which the
+               module-list top theorems cover; fails the check unless
+               listed in bytecode/native/export-known-mismatches.txt
   known        a listed mismatch with its listed outcome: `bytes` (the bytes
                differ) or a failure (`none`: compile_vyper returned NONE;
                `stuck`; `exception`)
   seed         a mismatch, but Vyper produces HOL's bytes under another
                PYTHONHASHSEED (the compile runs with seed 0)
-  outside      the program is outside supported_program, or is a unit of
-               several modules (an imported stdlib module, or an interface
-               kept for its events), which supported_program and the top
-               theorems do not cover; the detail gives the runner's result,
-               which doesn't fail the check
+  outside      the program is a single module outside supported_program;
+               the detail gives the runner's result, which doesn't fail
+               the check
   rejected     the HOL frontend rejected the program
   vyper-error  the patched pin doesn't compile the source at this profile
-  error        the runner gave no supported_program verdict, or the known
-               list is stale (a listed contract no longer mismatches, has
-               another outcome, or is gone); fails the check
+  error        the runner gave no supported_program verdict, the patched
+               pin doesn't compile a deployment of several source files,
+               or the known list is stale (a listed contract no longer
+               mismatches, has another outcome, or is gone); fails the check
 
 Each line also gives, without changing the verdict, the program's
-supported_program verdict (sp=T|F, sp=unit for a unit of several modules,
-- if not reached), and how the deploy and
+supported_program verdict (sp=T|F, sp=unit modules=N for a unit of N
+modules, - if not reached), and how the deploy and
 runtime bytes of three compilations compare pairwise (same, deploy, runtime,
 both, or n/a without one of them): the patched pin's, HOL's, and, given
 --stock-python (the Python of the pinned Vyper without the patches, from
@@ -66,11 +68,11 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePath
 import re
 import subprocess
 import sys
@@ -98,7 +100,9 @@ CHECKS = ("accept", "reject", "undecided", "frontend", "error")
 class Contract:
     id: str
     test: str
-    source: str
+    source: str  # the main file's
+    # The deployment's other source files, by path relative to its search path.
+    imports: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -115,11 +119,35 @@ class Verdict:
     gate: str = "-"  # supported_program: T, F, unit (several modules), or - when the runner didn't say
     checker: str = "-"  # check_contract's verdict (CHECKS), or - when not run
     bytes: dict[str, str] = field(default_factory=dict)  # "stock/patched": same, ...
+    modules: int = 0  # the module count of a unit, else 0
+
+
+def deployed_contract(trace: dict, test: str) -> Contract:
+    """A deployment's contract: its main source and the other source files.
+    The main file's name is generated from the test run's order, so the id
+    hashes only the sources; a single source's id is the hash of its text."""
+    source = trace["source_code"]
+    sources = trace["solc_json"]["sources"]
+    if len(sources) == 1:
+        return Contract(hashlib.sha256(source.encode()).hexdigest()[:16], test, source)
+    settings = trace["solc_json"]["settings"]
+    (search,), (main,) = settings["search_paths"], settings["outputSelection"]
+    prefix = "" if search == "." else search + "/"
+    if not main.startswith(prefix) or "/" in main.removeprefix(prefix):
+        raise SystemExit(f"{test}: main file {main} is not in search path {search}")
+    imports = {}
+    for path, item in sources.items():
+        if path != main:
+            if not path.startswith(prefix):
+                raise SystemExit(f"{test}: source {path} is not in search path {search}")
+            imports[path.removeprefix(prefix)] = item["content"]
+    key = json.dumps([source, sorted(imports.items())])
+    return Contract(hashlib.sha256(key.encode()).hexdigest()[:16], test, source, imports)
 
 
 def collect(exports: Path) -> tuple[list[Contract], Counter]:
-    """The distinct single-module sources deployed at the oracle profile, and
-    counts of the deployments left out, by reason."""
+    """The distinct contracts deployed at the oracle profile, and counts of
+    the deployments left out, by reason."""
     contracts: dict[str, Contract] = {}
     skipped: Counter = Counter()
     for path in sorted(exports.rglob("*.json")):
@@ -131,19 +159,17 @@ def collect(exports: Path) -> tuple[list[Contract], Counter]:
                     skipped[f"{trace['deployment_type']} deployments"] += 1
                 elif trace["compiler_settings"] != ORACLE_SETTINGS:
                     skipped["deployments at other compiler settings"] += 1
-                elif len(trace["solc_json"]["sources"]) != 1:
-                    skipped["deployments of several modules"] += 1
                 else:
-                    source = trace["source_code"]
-                    key = hashlib.sha256(source.encode()).hexdigest()[:16]
                     test = f"{path.relative_to(exports).with_suffix('')}::{item}"
-                    contracts.setdefault(key, Contract(key, test, source))
+                    contract = deployed_contract(trace, test)
+                    contracts.setdefault(contract.id, contract)
     return list(contracts.values()), skipped
 
 
-def compile_contract(source: str, path: Path) -> tuple[str, str]:
-    """The witness JSON and .hex text of source, by the Vyper in this
-    interpreter, as python_o1_bytecode_oracle.py --frontend writes them."""
+def compile_witness(source: str, path: Path, input_bundle: object = None) -> tuple[dict, str, str]:
+    """The frontend JSON (annotated AST and layout), deploy and runtime hex
+    of source, by the Vyper in this interpreter at the oracle's profile;
+    imports resolve in input_bundle (Vyper's default when None)."""
     import vyper
     from vyper.compiler.settings import OptimizationLevel, Settings
     from vyper.semantics.analysis import imports
@@ -157,14 +183,29 @@ def compile_contract(source: str, path: Path) -> tuple[str, str]:
     settings = Settings(optimize=OptimizationLevel.NONE, evm_version="prague",
                         experimental_codegen=True, enable_decimals=True)
     result = vyper.compile_code(
-        source, contract_path=path,
+        source, contract_path=path, input_bundle=input_bundle,
         output_formats=("bytecode", "bytecode_runtime", "annotated_ast_dict", "layout"),
         settings=settings, no_bytecode_metadata=True)
-    frontend = result["annotated_ast_dict"] | result["layout"]
-    deploy = result["bytecode"].removeprefix("0x")
-    runtime = result["bytecode_runtime"].removeprefix("0x")
+    return (result["annotated_ast_dict"] | result["layout"],
+            result["bytecode"].removeprefix("0x"), result["bytecode_runtime"].removeprefix("0x"))
+
+
+def witness_text(frontend: dict, deploy: str, runtime: str) -> tuple[str, str]:
+    """The <id>.json and <id>.hex text of a compile_witness result."""
     return (json.dumps(frontend, separators=(",", ":"), sort_keys=True) + "\n",
             f"deploy={deploy}\nruntime={runtime}\n")
+
+
+def compile_contract(contract: Contract) -> tuple[str, str]:
+    """The witness JSON and .hex text of a contract, its main file compiled
+    as <id>.vy, as python_o1_bytecode_oracle.py --frontend writes them."""
+    bundle = None
+    if contract.imports:
+        from vyper.compiler.input_bundle import JSONInputBundle
+
+        bundle = JSONInputBundle({PurePath(p): {"content": text}
+                                  for p, text in contract.imports.items()}, [PurePath(".")])
+    return witness_text(*compile_witness(contract.source, Path(contract.id + ".vy"), bundle))
 
 
 def write_fixture(contract: Contract, work: Path) -> str | None:
@@ -178,7 +219,7 @@ def write_fixture(contract: Contract, work: Path) -> str | None:
     try:
         with warnings.catch_warnings():  # deprecations in the upstream tests
             warnings.simplefilter("ignore")
-            frontend, code = compile_contract(contract.source, Path(contract.id + ".vy"))
+            frontend, code = compile_contract(contract)
     except VyperException as e:
         return f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
     (work / (contract.id + ".json")).write_text(frontend)
@@ -203,13 +244,13 @@ def sameness(a: dict[str, str] | None, b: dict[str, str] | None) -> str:
 
 def seed_dependent(contract: Contract, native: Path) -> bool:
     """Whether Vyper produces the native bytes under another hash seed."""
-    script = ("import sys, pathlib; sys.path.insert(0, sys.argv[1]);"
+    script = ("import json, sys; sys.path.insert(0, sys.argv[1]);"
               "import native_export_parity as n;"
-              "print(n.compile_contract(sys.stdin.read(), pathlib.Path(sys.argv[2]))[1], end='')")
+              "print(n.compile_contract(n.Contract(**json.load(sys.stdin)))[1], end='')")
     for seed in OTHER_SEEDS:
         code = subprocess.run(
-            [sys.executable, "-P", "-s", "-c", script, str(ROOT / "tools"), contract.id + ".vy"],
-            input=contract.source, capture_output=True, text=True, check=True,
+            [sys.executable, "-P", "-s", "-c", script, str(ROOT / "tools")],
+            input=json.dumps(asdict(contract)), capture_output=True, text=True, check=True,
             env={**os.environ, "PYTHONHASHSEED": str(seed)})
         if code.stdout == native.read_text():
             return True
@@ -236,14 +277,17 @@ def outcome(detail: str) -> str:
 
 
 def classify(line: str) -> tuple[str, str, str]:
-    """(id, verdict, detail) of a runner line, before the known list."""
+    """(id, verdict, detail) of a runner line, before the known list.  A unit
+    of several modules is inside the gate, as sp=T is."""
     tag, rest = line.split(" ", 1)
     head, _, detail = rest.partition(": ")
     fields = head.split()
     supported = fields[2] if len(fields) > 2 else ""
     if tag == "REJECT":
         return fields[0], "rejected", detail
-    if supported == "sp=F":
+    if modules(line):
+        supported = "sp=T"
+    elif supported == "sp=F":
         return fields[0], "outside", detail or "bytes equal"
     if tag == "PASS":
         return fields[0], "match", ""
@@ -252,12 +296,19 @@ def classify(line: str) -> tuple[str, str, str]:
     return fields[0], "error", detail
 
 
+def modules(line: str) -> int:
+    """The module count of a unit of several modules, which the runner prints
+    as sp=F modules=N, or 0 for any other runner line."""
+    fields = line.split(" ", 1)[1].partition(": ")[0].split()
+    return next((int(f.removeprefix("modules=")) for f in fields if f.startswith("modules=")), 0)
+
+
 def gate(line: str) -> str:
     """A runner line's supported_program verdict: T, F, unit (a unit of
-    several modules, which the runner prints as sp=F modules=N), or -."""
-    fields = line.split(" ", 1)[1].partition(": ")[0].split()
-    if any(f.startswith("modules=") for f in fields):
+    several modules), or -."""
+    if modules(line):
         return "unit"
+    fields = line.split(" ", 1)[1].partition(": ")[0].split()
     return next((f.removeprefix("sp=") for f in fields if f.startswith("sp=")), "-")
 
 
@@ -306,7 +357,10 @@ def check(exports: Path, work: Path, jobs: int, stock: Path | None,
     holds the stock pin's compilations, if any; with checker, check_contract's
     verdict too."""
     contracts, errors, skipped = compile_all(exports, work, jobs)
-    verdicts = [Verdict(c, "vyper-error", e) for c, e in zip(contracts, errors) if e]
+    # A deployment of several files that the pin can't compile again means
+    # the replay of its imports broke, which would hide it from the gate.
+    verdicts = [Verdict(c, "error" if c.imports else "vyper-error", e)
+                for c, e in zip(contracts, errors) if e]
     compiled = {c.id: c for c, e in zip(contracts, errors) if not e}
     native = work / "native"
     native.mkdir(exist_ok=True)
@@ -334,7 +388,7 @@ def check(exports: Path, work: Path, jobs: int, stock: Path | None,
             verdict = "seed"
         elif listed:
             verdict, detail = "error", f"listed ({listed.reason}) but {verdict}; remove it from the list"
-        verdicts.append(Verdict(contract, verdict, detail, gate(line)))
+        verdicts.append(Verdict(contract, verdict, detail, gate(line), modules=modules(line)))
     checks = check_contracts(work, sorted(compiled)) if checker else {}
     for v in verdicts:
         v.checker = checks.get(v.contract.id, "-")
@@ -356,7 +410,7 @@ def cross_table(verdicts: list[Verdict]) -> list[str]:
     rows = [c for c in CHECKS + ("-",) if any(v.checker == c for v in verdicts)]
     width = max(len(c) for c in cols + ["not checked"]) + 1
     lines = ["check_contract (rows) by parity verdict (columns; match and known are "
-             "inside supported_program, outside is not):",
+             "in supported_program or units of several modules, outside is not):",
              " " * width + "".join(f"{c:>{width}}" for c in cols)]
     for r in rows:
         name = "not checked" if r == "-" else r
@@ -370,6 +424,9 @@ def report(verdicts: list[Verdict], skipped: Counter) -> str:
     lines = [f"{len(verdicts)} contracts: "
              + ", ".join(f"{counts[k]} {k}" for k in ORDER if counts[k])]
     lines += [f"not compared: {n} {reason}" for reason, n in skipped.most_common()]
+    several = [v for v in verdicts if v.contract.imports]
+    lines.append(f"deployments of several source files: {len(several)}, "
+                 f"{sum(v.verdict == 'rejected' for v in several)} rejected by the HOL frontend")
     gates = Counter(v.gate for v in verdicts)
     lines.append("supported_program: " + ", ".join(
         f"{gates[g]} {name}" for g, name in
@@ -385,7 +442,8 @@ def report(verdicts: list[Verdict], skipped: Counter) -> str:
         same = Counter(v.bytes.get(pair, "n/a") for v in verdicts)
         lines.append(f"{a} vs {b} bytes: " + ", ".join(f"{same[k]} {k}" for k in SAMENESS))
     for v in sorted(verdicts, key=lambda v: (ORDER.index(v.verdict), v.contract.test)):
-        extras = " ".join([f"sp={v.gate}"] + ([f"chk={v.checker}"] if checked else [])
+        extras = " ".join([f"sp={v.gate}"] + ([f"modules={v.modules}"] if v.modules else [])
+                          + ([f"chk={v.checker}"] if checked else [])
                           + [f"{p}={s}" for p, s in v.bytes.items()])
         lines.append(f"{v.verdict:<11} {v.contract.id} {extras} {v.contract.test}"
                      + (f": {v.detail}" if v.detail else ""))

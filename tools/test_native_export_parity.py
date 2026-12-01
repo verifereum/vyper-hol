@@ -27,7 +27,6 @@ class CollectTests(unittest.TestCase):
                   deployment("y: uint256", compiler_settings={"optimize": "gas"}),
                   deployment("z: uint256", deployment_type="ir"),
                   deployment("v: uint256", deployment_succeeded=False),
-                  deployment("w: uint256", solc_json={"sources": {"a.vy": {}, "b.vy": {}}}),
                   {"trace_type": "call"}]
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "t.json").write_text(json.dumps({"test_a": {"traces": traces}}))
@@ -35,7 +34,32 @@ class CollectTests(unittest.TestCase):
         self.assertEqual([(c.test, c.source) for c in contracts],
                          [("t::test_a", "x: uint256"), ("t::test_a", "v: uint256")])
         self.assertEqual(skipped, {"deployments at other compiler settings": 1,
-                                   "ir deployments": 1, "deployments of several modules": 1})
+                                   "ir deployments": 1})
+
+    @staticmethod
+    def linked(main: str, search: str, lib: str) -> dict:
+        prefix = "" if search == "." else search + "/"
+        return deployment("import lib\nx: uint256", solc_json={
+            "sources": {main: {"content": "import lib\nx: uint256"},
+                        prefix + "lib.vy": {"content": lib}},
+            "settings": {"search_paths": [search], "outputSelection": {main: ["*"]}}})
+
+    def test_a_deployment_of_several_files_keeps_them_under_an_id_of_their_text(self) -> None:
+        traces = [self.linked("unknown_1.vy", ".", "y: uint256"),
+                  self.linked("tmp/unknown_7.vy", "tmp", "y: uint256"),
+                  self.linked("unknown_2.vy", ".", "z: uint256")]
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "t.json").write_text(json.dumps({"test_a": {"traces": traces}}))
+            contracts, _ = nep.collect(Path(d))
+        self.assertEqual([c.imports for c in contracts],
+                         [{"lib.vy": "y: uint256"}, {"lib.vy": "z: uint256"}])
+        self.assertNotEqual(contracts[0].id, contracts[1].id)
+
+    def test_a_source_outside_the_search_path_is_refused(self) -> None:
+        trace = self.linked("tmp/unknown_1.vy", "tmp", "y: uint256")
+        trace["solc_json"]["sources"]["other/lib.vy"] = trace["solc_json"]["sources"].pop("tmp/lib.vy")
+        with self.assertRaises(SystemExit):
+            nep.deployed_contract(trace, "t::test_a")
 
 
 class ClassifyTests(unittest.TestCase):
@@ -46,7 +70,9 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(nep.classify("FAIL a 0.1s sp=F: deploy differs"),
                          ("a", "outside", "deploy differs"))
         self.assertEqual(nep.classify("PASS a 0.1s sp=F"), ("a", "outside", "bytes equal"))
-        self.assertEqual(nep.classify("PASS a 0.1s sp=F modules=2"), ("a", "outside", "bytes equal"))
+        self.assertEqual(nep.classify("PASS a 0.1s sp=F modules=2"), ("a", "match", ""))
+        self.assertEqual(nep.classify("FAIL a 0.1s sp=F modules=2: deploy differs"),
+                         ("a", "mismatch", "deploy differs"))
         self.assertEqual(nep.classify("REJECT a 0.1s: frontend"), ("a", "rejected", "frontend"))
         self.assertEqual(nep.classify("FAIL a 0.1s: exception: Bind"),
                          ("a", "error", "exception: Bind"))
@@ -93,9 +119,16 @@ class CheckerTests(unittest.TestCase):
     def test_compile_contract_ignores_earlier_compiles(self) -> None:
         sqrt = "import math\n@external\ndef f() -> decimal:\n    return math.sqrt(2.0)\n"
         isqrt = "import math\n@external\ndef f() -> uint256:\n    return math.isqrt(2)\n"
-        alone = nep.compile_contract(sqrt, Path("a.vy"))
-        nep.compile_contract(isqrt, Path("b.vy"))
-        self.assertEqual(nep.compile_contract(sqrt, Path("a.vy")), alone)
+        alone = nep.compile_contract(nep.Contract("a", "t::a", sqrt))
+        nep.compile_contract(nep.Contract("b", "t::b", isqrt))
+        self.assertEqual(nep.compile_contract(nep.Contract("a", "t::a", sqrt)), alone)
+
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_compile_contract_resolves_the_recorded_files(self) -> None:
+        main = "import lib\n@external\ndef f() -> uint256:\n    return lib.g()\n"
+        lib = "@internal\ndef g() -> uint256:\n    return 7\n"
+        frontend, _ = nep.compile_contract(nep.Contract("a", "t::a", main, {"lib.vy": lib}))
+        self.assertIn("lib.vy", frontend)
 
 
 class BytesTests(unittest.TestCase):
