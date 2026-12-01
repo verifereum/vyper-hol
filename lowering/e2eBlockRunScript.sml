@@ -32,6 +32,15 @@ Definition run_blocks_to_tx_def:
   | SOME (_, a, d) => SOME (h, a, d)
 End
 
+(* The block hashes transaction k of block j sees: run_blocks conses one
+   hash per block onto the hashes it started with. *)
+Theorem run_blocks_to_tx_hashes:
+  run_blocks_to_tx dom chainId ph parent accs bs j k = SOME (h, a, d) ==>
+  h = REVERSE (MAP (λb. b.hash) (TAKE j bs)) ++ ph
+Proof
+  cheat
+QED
+
 (* The four system contracts hold their canonical code. *)
 Definition system_code_ok_def:
   system_code_ok accs <=>

@@ -13,18 +13,6 @@ Ancestors
   vfmState vfmContext vfmConstants vfmExecution vfmExecutionProp
   vfmTotalBalance vfmSystemContracts vyperInterpreter
 
-(* block_env_ok at every transaction of the blocks bs run on top of parent
-   with block hashes ph: the chain id and each block's fields are bounded,
-   and ph holds the hashes the first block's BLOCKHASH can ask for. Block
-   numbers above 0 and later hash lists follow from the header checks. *)
-Definition blocks_env_ok_def:
-  blocks_env_ok chainId ph parent bs <=>
-    chainId < 2 ** 256 /\ MIN 256 (parent.number + 1) <= LENGTH ph /\
-    EVERY (λb. b.timeStamp < 2 ** 256 /\ b.number < 2 ** 255 /\
-               b.gasLimit < 2 ** 256 /\ b.baseFeePerGas < 2 ** 256 /\
-               base_fee_per_blob_gas b.excessBlobGas < 2 ** 256) bs
-End
-
 (* Every transaction after transaction m of block i, up to and including
    transaction k of block j, keeps its calls into a within H. *)
 Definition blocks_within_def:
@@ -44,11 +32,12 @@ Theorem vyper_deploy_then_call_blocks_mods:
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
     horizon_ok H /\
-    wf_accounts accs /\ total_balance accs + blocks_withdrawn bs < 2 ** 256 /\
+    wf_accounts accs /\ total_balance accs + blocks_withdrawn (TAKE i bs) < 2 ** 256 /\
     system_code_ok accs /\
-    (?d. dom = Collect d) /\ blocks_env_ok chainId ph parent bs /\
+    (?d. dom = Collect d) /\
     i < LENGTH bs /\ m < LENGTH (EL i bs).transactions /\
     run_blocks_to_tx dom chainId ph parent accs bs i m = SOME (h1, accs0, d1) /\
+    block_env_ok chainId h1 (EL i bs) /\
     dtx = EL m (EL i bs).transactions /\
     dtx.to = NONE /\ dtx.data = deploy_bc ++ args_bytes /\
     a = callee_from_tx_to dtx.from dtx.nonce NONE /\
@@ -66,6 +55,10 @@ Theorem vyper_deploy_then_call_blocks_mods:
         (i < j \/ i = j /\ m < k) /\
         j < LENGTH bs /\ k < LENGTH (EL j bs).transactions /\
         run_blocks_to_tx dom chainId ph parent accs bs j k = SOME (h2, accs2, d2) /\
+        total_balance accs + blocks_withdrawn (TAKE j bs) < 2 ** 256 /\
+        (!j'. i < j' /\ j' <= j /\ (EL j' bs).transactions <> [] ==>
+              block_env_ok chainId (REVERSE (MAP (λb. b.hash) (TAKE j' bs)) ++ ph)
+                (EL j' bs)) /\
         ctx = EL k (EL j bs).transactions /\ ctx.to = SOME a /\
         blocks_within H mods exps am a dom chainId ph parent accs bs i m j k /\
         run_create d2 F chainId h2 (EL j bs) accs2 ctx = SOME (INR (acc, s, p))
@@ -91,12 +84,13 @@ Theorem vyper_deploy_then_call_blocks_receipt_mods:
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
     horizon_ok H /\
-    wf_accounts accs /\ total_balance accs + blocks_withdrawn bs < 2 ** 256 /\
+    wf_accounts accs /\ total_balance accs + blocks_withdrawn (TAKE i bs) < 2 ** 256 /\
     system_code_ok accs /\
-    (?d. dom = Collect d) /\ blocks_env_ok chainId ph parent bs /\
+    (?d. dom = Collect d) /\
     run_blocks dom chainId ph parent accs bs = SOME (rss, hs, p', accs', dom') /\
     i < LENGTH bs /\ m < LENGTH (EL i bs).transactions /\
     run_blocks_to_tx dom chainId ph parent accs bs i m = SOME (h1, accs0, d1) /\
+    block_env_ok chainId h1 (EL i bs) /\
     dtx = EL m (EL i bs).transactions /\
     dtx.to = NONE /\ dtx.data = deploy_bc ++ args_bytes /\
     a = callee_from_tx_to dtx.from dtx.nonce NONE /\
@@ -114,6 +108,10 @@ Theorem vyper_deploy_then_call_blocks_receipt_mods:
         (i < j \/ i = j /\ m < k) /\
         j < LENGTH bs /\ k < LENGTH (EL j bs).transactions /\
         run_blocks_to_tx dom chainId ph parent accs bs j k = SOME (h2, accs2, d2) /\
+        total_balance accs + blocks_withdrawn (TAKE j bs) < 2 ** 256 /\
+        (!j'. i < j' /\ j' <= j /\ (EL j' bs).transactions <> [] ==>
+              block_env_ok chainId (REVERSE (MAP (λb. b.hash) (TAKE j' bs)) ++ ph)
+                (EL j' bs)) /\
         ctx = EL k (EL j bs).transactions /\ ctx.to = SOME a /\
         blocks_within H mods exps am a dom chainId ph parent accs bs i m j k /\
         run_create d2 F chainId h2 (EL j bs) accs2 ctx = SOME (INR (acc, s, p))
@@ -137,11 +135,12 @@ Theorem vyper_deploy_then_call_blocks:
     fin IN accepted_finalizers /\
     compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
     horizon_ok H /\
-    wf_accounts accs /\ total_balance accs + blocks_withdrawn bs < 2 ** 256 /\
+    wf_accounts accs /\ total_balance accs + blocks_withdrawn (TAKE i bs) < 2 ** 256 /\
     system_code_ok accs /\
-    (?d. dom = Collect d) /\ blocks_env_ok chainId ph parent bs /\
+    (?d. dom = Collect d) /\
     i < LENGTH bs /\ m < LENGTH (EL i bs).transactions /\
     run_blocks_to_tx dom chainId ph parent accs bs i m = SOME (h1, accs0, d1) /\
+    block_env_ok chainId h1 (EL i bs) /\
     dtx = EL m (EL i bs).transactions /\
     dtx.to = NONE /\ dtx.data = deploy_bc ++ args_bytes /\
     a = callee_from_tx_to dtx.from dtx.nonce NONE /\
@@ -160,6 +159,10 @@ Theorem vyper_deploy_then_call_blocks:
         (i < j \/ i = j /\ m < k) /\
         j < LENGTH bs /\ k < LENGTH (EL j bs).transactions /\
         run_blocks_to_tx dom chainId ph parent accs bs j k = SOME (h2, accs2, d2) /\
+        total_balance accs + blocks_withdrawn (TAKE j bs) < 2 ** 256 /\
+        (!j'. i < j' /\ j' <= j /\ (EL j' bs).transactions <> [] ==>
+              block_env_ok chainId (REVERSE (MAP (λb. b.hash) (TAKE j' bs)) ++ ph)
+                (EL j' bs)) /\
         ctx = EL k (EL j bs).transactions /\ ctx.to = SOME a /\
         blocks_within H [(NONE, tops)] [] am a dom chainId ph parent accs bs
           i m j k /\
