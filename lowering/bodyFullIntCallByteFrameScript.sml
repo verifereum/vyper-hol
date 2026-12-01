@@ -52,23 +52,6 @@ fun intcall_entry_fmp_room_tac entry_definition package =
     `pack6`,`pack7`,`pack8`,`pack9`,`pack10`,`pack11`] mp_tac) >>
   simp[] >> strip_tac >> metis_tac[];
 
-Theorem intcall_entry_full_fmp_room:
-  intcall_entry_full (DF, lo, d) H tops ctx func cenv cx tenv name es sa sb
-    vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
-  lookup_block t.vs_current_bb func.fn_blocks = SOME bb /\
-  get_instruction bb t.vs_inst_idx = SOME inst /\
-  decode_invoke inst = SOME (lbl,arg_ops) /\
-  eval_operands arg_ops t = SOME argv /\
-  lookup_function lbl ctx.ctx_functions = SOME callee /\
-  setup_callee callee argv t = SOME setup ==>
-  fmp_room ctx callee setup
-Proof
-  intcall_entry_fmp_room_tac intcall_entry_full_def
-    ``set_internal_package_target cenv.ce_target
-      (package_internal_fn tops F (\x:string. 0) cenv.ce_is_ctor 0
-        (mut,nr,rr,name,args,([]:expr list),ret,ss))``
-QED
-
 Theorem intcall_entry_full_fmp_room_mods:
   intcall_entry_full_mods (DF, lo, d) H mods src tops ctx func cenv cx tenv name es sa sb
     vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\

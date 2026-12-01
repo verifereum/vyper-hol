@@ -22,9 +22,11 @@ Ancestors
   bodySimConvertWidened
   exprSimSource exprSimBoolChain boolChainOperandsGuarded
   exprSimHypsDefs
-  list bodySim  exprSimHyps exprSimOperators exprSimAttribute
-  exprSimPlaces exprSimMapDefs exprSimSubscriptMap exprSimPopNested bodyPopNestedTargetFrag targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
+  list bodySim exprSimHyps exprSimOperators exprSimAttribute
+  exprSimPlaces exprSimMapDefs exprSimSubscriptMap targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
   vyperInterpreter vyperState vyperContext vyperTypeCallGraph
+  popTargetPre[qualified] finite_map[qualified] exprSimPopNestedLocalPost[qualified]
+  exprSimPopNestedLocalRun[qualified] exprSimPopNestedLocalSuffix[qualified]
 
 (* An expression naming a mapping is a top-level name or a subscript
    (expr_map_case_other); a top-level one has no internal call
@@ -269,23 +271,6 @@ Proof
   >- (rw[body_exprs_ok_def] >> irule body_bop_in_literal_word_case >>
       rw[] >> irule body_make_array_children_ok >> metis_tac[]) >>
   MATCH_MP_TAC body_bop_in_literal_nonword_case >> first_assum ACCEPT_TAC
-QED
-
-(* pop on a nested target: exprSimPopNested's pop_nested_sim, by the
-   target's root, with the target's fragment judgment from
-   body_pop_nested_target_frag. *)
-Theorem body_pop_nested_case:
-  !cx v10 bt.
-    (!id. bt <> NameTarget id) /\ (!nid. bt <> TopLevelNameTarget nid) /\
-    body_base_target_ok cx bt ==>
-    body_expr_ok cx (Pop v10 bt)
-Proof
-  rpt strip_tac >> match_mp_tac body_expr_ok_of_case >> conj_tac >- gvs[] >> simp[] >> rpt gen_tac >> strip_tac >>
-  `expr_vv_case F ctx func cenv cx (Pop v10 bt)` by
-    (rw[expr_vv_case_def] >>
-     irule pop_nested_sim >> qexists_tac `env` >> simp[] >>
-     strip_tac >> irule body_pop_nested_target_frag >> metis_tac[]) >>
-  simp[expr_sim_case_of_vv]
 QED
 
 (* exprSimSend's compile_send_case; the operands' body_exprs_ok holds when

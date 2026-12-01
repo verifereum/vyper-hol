@@ -9,26 +9,6 @@ Ancestors bodyFullIntCallInvokeContinuation[qualified] context[qualified,ignore_
   bodyInvCodeProps exprBodyPreProps compileUnit alist
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 
-Theorem fresh_vars_arity_code[local]:
-  !n sa xs sb. fresh_vars n sa = (xs,sb) ==>
-    ALL_DISTINCT xs /\ LENGTH xs = n /\ sb.cs_current_bb = sa.cs_current_bb /\
-    sb.cs_current_insts = sa.cs_current_insts /\
-    sa.cs_next_var <= sb.cs_next_var /\
-    (!x. MEM x xs ==> ~not_fresh_at sa x /\ not_fresh_at sb x)
-Proof
-  Induct >>
-  simp[emitHelperTheory.fresh_vars_def, compileEnvTheory.comp_return_def,
-       compileEnvTheory.comp_bind_def, compileEnvTheory.fresh_var_def, LET_THM] >>
-  rpt gen_tac >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  first_x_assum drule >> simp[] >> strip_tac >>
-  rpt strip_tac >> gvs[] >>
-  fs[loweringStateRelDefsTheory.not_fresh_at_def] >>
-  TRY (qpat_x_assum `!x. MEM x vs ==> _` drule >>
-       simp[ASCIInumbersTheory.toString_inj] >> NO_TAC) >>
-  metis_tac[arithmeticTheory.LESS_EQ_TRANS, arithmeticTheory.LESS_EQ_REFL,
-            arithmeticTheory.LESS_EQ_ADD]
-QED
-
 Theorem intcall_entry_invoke_continuation:
  !DF lo d H tops ctx func cenv cx tenv name es sa sm vv s0 es0 G0 tn0
    mut nr args ret ss rr prev penv rtv es1 t G tn rc rbs pvs bb inst.

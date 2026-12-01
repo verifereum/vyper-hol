@@ -1,4 +1,4 @@
-(* Request-prefix companion to bodyFullAssignLocalSource. *)
+(* Request-prefix form of the local assignment's source step. *)
 Theory s1PrefixAssignLocalSource
 Ancestors
   s1PrefixAssignLocalProjection

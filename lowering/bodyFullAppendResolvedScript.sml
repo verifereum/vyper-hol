@@ -31,45 +31,6 @@ Proof
   simp[Once vyperTypeSystemTheory.type_stmt_def]
 QED
 
-Theorem append_local_word_ghost_inputs[local]:
-  expr_sim_pre ce cx env (Name (ArrayT elem (Dynamic cap)) id) es /\
-  is_word_type elem /\ stmt_state_rel H ctx func ce cx es s /\
-  ghost_inv_at D lo d ce cx es G tn s ==>
-  ?entry p sz bp tv vs.
-    lookup_scopes id es.scopes = SOME entry /\
-    entry.type = ArrayTV tv (Dynamic cap) /\
-    entry.value = ArrayV (DynArrayV vs) /\
-    evaluate_type (get_tenv cx) elem = SOME tv /\
-    FLOOKUP ce.ce_vars id = SOME (PtrVar (Var p) sz) /\
-    lookup_var p s = SOME bp /\ type_memory_size tv = 32 /\
-    ptr_covers G tn p s (32*(1+cap)) /\
-    (!i. w2n bp <= i /\ i < w2n bp+32 ==> i NOTIN tn.t_mem) /\
-    w2n bp+32*(1+cap) <= s.vs_alloca_next
-Proof
-  strip_tac >> drule_all body_name_source_region >> strip_tac >>
-  `?tv. evaluate_type (get_tenv cx) elem = SOME tv /\
-        entry.type = ArrayTV tv (Dynamic cap)` by
-    gvs[evaluate_type_def, AllCaseEqs()] >>
-  `?vs. entry.value = ArrayV (DynArrayV vs)` by
-    (qpat_x_assum `value_has_type entry.type entry.value` mp_tac >>
-     simp[] >> Cases_on `entry.value` >> simp[value_has_type_def] >>
-     rename1 `ArrayV arr` >> Cases_on `arr` >> simp[value_has_type_def]) >>
-  `type_memory_size tv = 32` by
-    metis_tac[entryDecodeStaticPropsTheory.word_type_memory_size] >>
-  `ptr_covers G tn p s sz /\
-   !mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-     val_in_memory entry.type entry.value (w2n w) mem` by
-    (fs[ghost_inv_at_def] >> metis_tac[]) >>
-  `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-    mem_word_at (w2n w) mem = n2w (LENGTH vs)` by
-    (rpt strip_tac >> first_x_assum drule >> simp[val_in_memory_def]) >>
-  drule robust_mem_word_at_clean >> strip_tac >>
-  qexistsl_tac [`entry`, `p`, `sz`, `w`, `tv`, `vs`] >>
-  simp[] >> conj_tac
-  >- (gvs[ptr_covers_def, type_memory_size_def] >> metis_tac[LESS_EQ_TRANS]) >>
-  gvs[type_memory_size_def] >> decide_tac
-QED
-
 Theorem append_local_word_robust_array:
   (!mem. mem_agree_outside old_taint old_memory mem ==>
     val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) off mem) /\

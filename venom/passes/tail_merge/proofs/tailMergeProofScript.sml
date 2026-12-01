@@ -116,15 +116,6 @@ Proof
   gvs[state_equiv_def, execution_equiv_def, result_equiv_def]
 QED
 
-Theorem wf_terminator_is_last[local]:
-  !bb idx. bb_well_formed bb /\
-    is_terminator (EL idx bb.bb_instructions).inst_opcode /\
-    idx < LENGTH bb.bb_instructions ==>
-    idx = PRE (LENGTH bb.bb_instructions)
-Proof
-  rw[bb_well_formed_def]
-QED
-
 Theorem wf_halting_last[local]:
   !bb idx. bb_well_formed bb /\ bb_is_halting bb /\
     is_terminator (EL idx bb.bb_instructions).inst_opcode /\
@@ -365,27 +356,6 @@ Proof
     imp_res_tac canon_outputs_length >> gvs[] >>
     metis_tac[canon_outputs_wf])) >>
   simp[]
-QED
-
-(* Existing ALOOKUP entries are preserved through canon_operands.
-   Unlike canon_outputs, this is unconditional because canon_operand
-   only adds entries when ALOOKUP returns NONE (no shadowing). *)
-Theorem canon_operands_alookup_mono[local]:
-  !ops vm vm' cops v idx.
-    canon_operands vm ops = (vm', cops) /\
-    ALOOKUP vm v = SOME idx ==>
-    ALOOKUP vm' v = SOME idx
-Proof
-  Induct >- simp[canon_operands_def] >>
-  rpt gen_tac >> strip_tac >>
-  gvs[canon_operands_def, LET_THM] >>
-  pairarg_tac >> gvs[] >>
-  pairarg_tac >> gvs[] >>
-  first_x_assum irule >>
-  goal_assum (first_assum o mp_then Any mp_tac) >>
-  Cases_on `h` >> gvs[canon_operand_def, LET_THM] >>
-  BasicProvers.every_case_tac >> gvs[alistTheory.ALOOKUP_def] >>
-  Cases_on `s = v` >> gvs[]
 QED
 
 (* Complete ALOOKUP characterization for canon_outputs.
@@ -1691,48 +1661,6 @@ QED
 
 (* Block-level result relationship under label substitution *)
 
-(* Helper: subst_label_map_op is identity on non-Label operands *)
-Theorem subst_label_map_op_non_label[local]:
-  !m op. (!l. op <> Label l) ==> subst_label_map_op m op = op
-Proof
-  Cases_on `op` >> simp[subst_label_map_op_def]
-QED
-
-(* Helper: MAP subst_label_map_op over non-Label ops is identity *)
-Theorem map_subst_label_map_op_no_labels[local]:
-  !m ops. EVERY (\op. !l. op <> Label l) ops ==>
-          MAP (subst_label_map_op m) ops = ops
-Proof
-  Induct_on `ops` >> simp[] >>
-  rpt strip_tac >> Cases_on `h` >> gvs[subst_label_map_op_def]
-QED
-
-(* Helper: if all operands are non-Label, subst_label_map_inst is identity *)
-Theorem subst_label_map_inst_no_labels[local]:
-  !m inst.
-    EVERY (\op. !l. op <> Label l) inst.inst_operands ==>
-    subst_label_map_inst m inst = inst
-Proof
-  rw[subst_label_map_inst_def, venomInstTheory.instruction_component_equality] >>
-  simp[map_subst_label_map_op_no_labels]
-QED
-
-(* For halting terminators, subst_block_labels_inst is identity because
-   halting opcodes have no Label operands in well-formed programs.
-   We state this as: step_inst_base on subst = step_inst_base on original
-   for halting terminators that have no Label operands. *)
-Theorem step_inst_base_subst_no_label_ops[local]:
-  !m inst s.
-    EVERY (\op. !l. op <> Label l) inst.inst_operands ==>
-    step_inst_base (subst_block_labels_inst m inst) s =
-    step_inst_base inst s
-Proof
-  rpt strip_tac >>
-  Cases_on `is_block_label_opcode inst.inst_opcode` >-
-  (gvs[subst_block_labels_inst_def, subst_label_map_inst_no_labels]) >>
-  gvs[subst_block_labels_inst_def]
-QED
-
 (* ================================================================
    Section: step_inst under label substitution for non-terminators
 
@@ -2041,15 +1969,6 @@ Definition block_subst_rel_def:
               (!k. ALOOKUP m s'.vs_current_bb = SOME k ==>
                    s''.vs_current_bb = k)
 End
-
-(* block_subst_rel is reflexive when ALOOKUP m always returns NONE *)
-Theorem block_subst_rel_refl[local]:
-  !m r. (!k. ALOOKUP m k = NONE) ==> block_subst_rel m r r
-Proof
-  rw[block_subst_rel_def] >>
-  Cases_on `r` >> simp[execution_equiv_def]
-QED
-
 
 (* Non-jump terminators never return OK *)
 Theorem step_inst_base_non_jump_term_not_ok[local]:
@@ -2362,50 +2281,6 @@ QED
    Section 5: Helpers for tail_merge_fn_correct_gen
    ================================================================ *)
 
-(* exec_block OK from inst_idx=0 on a well-formed block implies no PHIs.
-   Reason: step_inst on PHI returns Error, so exec_block would return Error.
-   Uses phi_before_non_phi (PHIs form a prefix in well-formed blocks). *)
-Theorem exec_block_OK_imp_no_phis[local]:
-  !fuel ctx bb s v.
-    bb_well_formed bb /\
-    exec_block fuel ctx bb s = OK v /\
-    s.vs_inst_idx = 0 ==>
-    EVERY (\inst. inst.inst_opcode <> PHI) bb.bb_instructions
-Proof
-  rpt strip_tac >>
-  CCONTR_TAC >>
-  fs[listTheory.NOT_EVERY_EXISTS_FIRST] >>
-  `0 < LENGTH bb.bb_instructions` by decide_tac >>
-  Cases_on `(EL 0 bb.bb_instructions).inst_opcode = PHI` THENL [
-    (* YES case: EL 0 is PHI. exec_block encounters it and step_inst returns Error.
-       So exec_block returns Error, contradiction with exec_block = OK v *)
-    `(EL 0 bb.bb_instructions).inst_opcode <> INVOKE` by simp[] >>
-    `get_instruction bb 0 = SOME (EL 0 bb.bb_instructions)` by simp[get_instruction_def] >>
-    `step_inst fuel ctx (EL 0 bb.bb_instructions) s = Error "phi outside prefix"`
-      by metis_tac[venomExecProofsTheory.step_inst_phi_error] >>
-    (* Unfold exec_block = OK v in the assumption to get step_inst, then contradiction *)
-    qpat_x_assum `exec_block _ _ _ _ = OK _` (assume_tac o ONCE_REWRITE_RULE[exec_block_def]) >>
-    gvs[get_instruction_def],
-    (* NO case: EL 0 is not PHI. But EL i is PHI (from NOT_EVERY_EXISTS_FIRST).
-       phi_before_non_phi(i,0) gives i < 0, which is impossible. *)
-    mp_tac (Q.SPECL [`bb`, `i`, `0`] venomExecProofsTheory.phi_before_non_phi) >>
-    simp[] >> decide_tac]
-QED
-
-(* Bridge: run_block_entry = OK v when exec_block = OK v and no_phis *)
-Theorem run_block_entry_eq_exec_block_OK[local]:
-  !fuel ctx bb s v.
-    bb_well_formed bb /\
-    exec_block fuel ctx bb s = OK v /\
-    s.vs_inst_idx = 0 ==>
-    run_block_entry fuel ctx bb s = OK v
-Proof
-  rpt strip_tac >>
-  imp_res_tac exec_block_OK_imp_no_phis >>
-  imp_res_tac venomExecProofsTheory.run_block_no_phis_eq_exec_block >>
-  fs[venom_state_component_equality]
-QED
-
 Theorem ALL_DISTINCT_MAP_MEM_INJ[local]:
   !f l x y.
     ALL_DISTINCT (MAP f l) /\ MEM x l /\ MEM y l /\ (f x = f y) ==>
@@ -2444,14 +2319,6 @@ Theorem execution_equiv_UNIV_sym[local]:
   !s1 s2. execution_equiv UNIV s1 s2 ==> execution_equiv UNIV s2 s1
 Proof
   simp[execution_equiv_def]
-QED
-
-(* result_equiv UNIV is symmetric *)
-Theorem result_equiv_UNIV_sym[local]:
-  !r1 r2. result_equiv UNIV r1 r2 ==> result_equiv UNIV r2 r1
-Proof
-  Cases >> Cases >> simp[result_equiv_def, execution_equiv_def] >>
-  simp[state_equiv_def, execution_equiv_def]
 QED
 
 (* Halting terminator: step_inst never returns OK *)
@@ -2651,15 +2518,6 @@ Theorem tail_merge_fn_nil_merge_map[local]:
   !func entry.
     fn_entry_label func = SOME entry /\
     compute_merge_map (block_sigs func entry func.fn_blocks) [] = [] ==>
-    tail_merge_fn func = func
-Proof
-  rw[tail_merge_fn_def]
-QED
-
-(* When fn_entry_label = NONE, tail_merge_fn is identity *)
-Theorem tail_merge_fn_no_entry[local]:
-  !func.
-    fn_entry_label func = NONE ==>
     tail_merge_fn func = func
 Proof
   rw[tail_merge_fn_def]

@@ -14,27 +14,6 @@ Ancestors
   bodyPtrDefs loweringPosts exprSimDefs gasOutcomeFullCompose
   gasOutcomeFullMapMods gasOutcomeFullBindMods stackValuePostType
 
-Theorem gas_outcome_full_force_value:
-  (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) /\
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (eval_expr cx e) (es,s,G,tn)
-    (\H raw ee G tn t. ?res.
-      raw = (case res of INL v => INL (Value v) | INR ex => INR ex) /\
-      Q H res ee G tn t)
-    (\H raw ee gt r. ?res.
-      raw = (case res of INL v => INL (Value v) | INR ex => INR ex) /\
-      R H res ee gt r)
-Proof
-  strip_tac >>
-  ho_match_mp_tac (GEN_ALL gas_outcome_full_source_map) >>
-  qexists_tac `bind (eval_expr cx e) (read_result cx)` >> simp[] >>
-  qx_gen_tac `st` >>
-  Cases_on `bind (eval_expr cx e) (read_result cx) st` >>
-  drule_all eval_expr_force_value >> simp[]
-QED
-
 (* The full twin of exprStackPtr's expr_vv_sim_stack_ptr.  As in the memory
    twin (exprSimMemoryStack's body_expr_vv_sim_mem_stack), a non-word stack
    value's lowered type must take no memory: expr_sim_full bounds only the

@@ -53,14 +53,3 @@ Proof
      storage_result_region_def] >> gvs[]
 QED
 
-Theorem tuple_place_source_write_endpoint:
-  target_pre cenv cx env bt es /\ well_typed_target env bt ty /\
-  call_evaluation_safe cx (int_calls_target bt) /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
-  eval_target_place cx bt es = (INL p,ee) /\
-  write_place cx p v ee = (res,ff) ==>
-  expr_sim_inv cenv cx env ff
-Proof
-  strip_tac >> drule_all tuple_place_source_target_endpoint >> strip_tac >>
-  drule_all tuple_place_write_inv >> simp[]
-QED

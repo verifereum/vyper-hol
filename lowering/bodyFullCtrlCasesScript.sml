@@ -2,10 +2,9 @@
  * The control cases of bodySimFullMain's induction, at bodyFullPreds's
  * joint judgments: Break, Continue, the bare and unreachable Raise and
  * Assert, If, the expression statement and a statement list's cons.
- * Each is its joint fragment (bodyFullExits, bodyFullIf, bodyFullExprStmt,
- * bodyFullStmtsCons) with the premises discharged from the case's
- * invariants, as the S1 cases of bodySimStmtCases do; bodyFullCases
- * closes its cases with them.
+ * Each is its joint fragment (bodyFullIf, bodyFullStmtsCons) with the
+ * premises discharged from the case's invariants, as the S1 cases of
+ * bodySimStmtCases do; bodyFullCases closes its cases with them.
  *
  * TOP-LEVEL:
  *   break_stmt_full_ok, continue_stmt_full_ok,
@@ -16,7 +15,7 @@
 Theory bodyFullCtrlCases
 Ancestors
   bodyInvExecutionProps bodyActiveStmtCallsMods bodyBareAssertMods bodyFullPostsMods[qualified]
-  bodyFullPreds bodyFullExits bodyFullExitActions bodyFullIf bodyFullExprStmt bodyFullStmtsCons
+  bodyFullPreds bodyFullExitActions bodyFullIf bodyFullStmtsCons
   bodyFullIfExpReach
   bodySimFull bodyExprPreFacts exprOpenMain exprSimSource
   gasShadowCompileStmt gasShadowCompileStmtHelpers gasShadowCompileStmtBase
@@ -27,6 +26,7 @@ Ancestors
   vyperTypeCallStackSoundness vyperTypeSystem vyperTypeCallGraph
   compileEnv vyperInterpreter vyperState vyperAST list
   bodyFullPredsMods bodyFullLoopJumpMods bodyExprStmtSourceMods bodyExprStmtLandingMods bodyFullIfStmtSource bodySimStmtFacts[qualified] exprSimAbiDecodeCompose[qualified] vyperSubscriptOverlap[qualified] bodyNormalHeadTailMods vyperTypeEnvExtension
+  bodyFullExprCore[qualified] gasOutcomeExprStmtSourceMods[qualified]
 val _ = Parse.hide "body";
 
 (* ===== Exits ===== *)

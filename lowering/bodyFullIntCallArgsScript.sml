@@ -74,58 +74,6 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
 
 val _ = Parse.hide "body";
 
-Theorem intcall_args_body_inv_struct_fields[local]:
-  body_inv tops ctx cenv cx ==>
-  cenv.ce_struct_fields = make_struct_fields_map tops
-Proof
-  disch_then (mp_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
-  disch_then (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_struct_fields) >>
-  simp[compileUnitTheory.make_struct_fields_map_mods_singleton]
-QED
-
-Theorem intcall_args_body_inv_constructor[local]:
-  body_inv tops ctx cenv cx ==> cx.in_deploy = cenv.ce_is_ctor
-Proof
-  disch_then (mp_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
-  disch_then (mp_tac o MATCH_MP bodyInvMetadataPropsTheory.contract_inv_constructor) >>
-  simp[EQ_SYM_EQ]
-QED
-
-Theorem intcall_args_body_inv_function_tables[local]:
-  body_inv tops ctx cenv cx ==>
-  cenv.ce_func_ids = build_func_ids 0 tops /\
-  cenv.ce_func_param_types = build_func_param_types tops /\
-  cenv.ce_func_info = build_func_info (get_struct_fields (make_struct_fields_map tops)) tops /\
-  (!name. ~MEM (NONE,name) cx.stk ==>
-    ALOOKUP cenv.ce_func_defaults name = ALOOKUP (build_func_defaults tops) name)
-Proof
-  disch_then (mp_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
-  simp[bodyInvSplitTheory.contract_inv_def,
-       compileUnitTheory.build_func_ids_mods_singleton,
-       compileUnitTheory.build_func_param_types_mods_singleton,
-       compileUnitTheory.build_func_info_mods_singleton,
-       compileUnitTheory.make_struct_fields_map_mods_singleton,
-       compileUnitTheory.build_func_defaults_mods_singleton, nsid_to_string_def]
-QED
-
-Theorem intcall_args_body_inv_lowering[local]:
-  body_inv tops ctx cenv cx ==>
-  ?rpolicy unit.
-    (if cx.in_deploy then
-      ?rbc. lower_vyper_deploy_unit tops rpolicy rbc = SOME unit
-     else lower_vyper_runtime_unit tops rpolicy = SOME unit) /\
-    ctx = unit.cu_context
-Proof
-  disch_then (mp_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
-  simp[bodyInvSplitTheory.contract_inv_def,
-       lower_vyper_deploy_unit_mods_singleton,
-       lower_vyper_runtime_unit_mods_singleton] >>
-  strip_tac >>
-  rename1 `cenv.ce_target = rpolicy.rpol_target` >>
-  rename1 `ctx = unit.cu_context` >>
-  qexistsl_tac [`rpolicy`,`unit`] >> simp[]
-QED
-
 Theorem intcall_args_pre_state:
   expr_body_pre_mods mods cenv cx tenv e es /\
   expr_sim_inv_mods mods cenv cx tenv ee ==>
@@ -343,57 +291,6 @@ Proof
   drule_then assume_tac intcall_args_classified_singleton >>
   pop_assum (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def]) >>
   drule_all intcall_args_allocation_bounds_mods >> simp[]
-QED
-
-(* The compiler table selects the omitted suffix after constant substitution. *)
-Theorem intcall_args_omitted_defaults[local]:
-  body_inv tops ctx cenv cx /\
-  lookup_callable_function cx.in_deploy name tops =
-    SOME (mut,nr,args,dflts,ret,ss) /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
-  LENGTH args - LENGTH dflts <= LENGTH es /\
-  LENGTH es <= LENGTH args /\ ~MEM (NONE,name) cx.stk ==>
-  omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es) =
-    DROP (LENGTH dflts - (LENGTH args - LENGTH es))
-      (subst_consts_exprs (module_consts_env tops []) dflts) /\
-  LENGTH (omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)) =
-    LENGTH args - LENGTH es /\
-  cenv.ce_func_param_types name =
-    TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args) /\
-  LENGTH (TAKE (LENGTH es) (cenv.ce_func_param_types name)) = LENGTH es /\
-  LENGTH (DROP (LENGTH es) (cenv.ce_func_param_types name)) =
-    LENGTH args - LENGTH es
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
-  drule_then strip_assume_tac intcall_args_body_inv_function_tables >>
-  `ALL_DISTINCT (supported_function_names tops) /\
-   EVERY (supported_declaration_header tops) tops` by
-    gvs[supportedProgramTheory.supported_program_def,
-        supportedNamesTheory.supported_declaration_names_def,
-        supportedDeclsTheory.supported_declaration_headers_def] >>
-  `cenv.ce_func_param_types name = MAP SND args` by
-    (gvs[] >> irule intCallLookupTheory.build_func_param_types_distinct >>
-     conj_tac >- simp[] >>
-     first_assum (irule_at Any) >> simp[]) >>
-  qabbrev_tac `compiled_defaults = subst_consts_exprs (module_consts_env tops []) dflts` >>
-  qabbrev_tac `compiled_body = subst_consts_stmts (module_consts_env tops []) ss` >>
-  `MEM (mut,nr,rr,name,args,compiled_defaults,ret,compiled_body)
-      (FST (SND (classify_functions tops)))` by
-    (simp[loweringShapePropsTheory.MEM_classify_internal] >>
-     qexistsl [`dflts`,`ss`] >>
-     simp[Abbr `compiled_defaults`, Abbr `compiled_body`, constSubstTheory.subst_consts_fn_def]) >>
-  `ALOOKUP (build_func_defaults tops) name = SOME compiled_defaults` by
-    (irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >>
-     conj_tac
-     >- (drule loweringShapeSourceTheory.supported_names_internal_names_distinct >>
-         simp[compileVyperTheory.build_func_defaults_def, MAP_MAP_o,
-              combinTheory.o_DEF, pairTheory.LAMBDA_PROD]) >>
-     simp[compileVyperTheory.build_func_defaults_def, MEM_MAP,
-          pairTheory.EXISTS_PROD] >> metis_tac[]) >>
-  gvs[omitted_defaults_def, nsid_to_string_def, TAKE_DROP,
-      Abbr `compiled_defaults`, loweringShapePropsTheory.subst_consts_exprs_length] >>
-  decide_tac
 QED
 
 (* The concrete emitted word store preserves the execution's allocation history. *)
@@ -1787,14 +1684,6 @@ QED
 
 (* Defaults retain the caller frame and erase only their recursive table entry. *)
 
-Theorem intcall_args_defaults_inv[local]:
-  expr_sim_inv_mods mods ce cx env st ==>
-  expr_sim_inv_mods mods (cenv_without_defaults (ce with ce_module := src) (nsid_to_string (src,name)))
-    (cx with stk updated_by CONS (src,name)) (env with current_src := src) st
-Proof
-  MATCH_ACCEPT_TAC bodyIntCallDefaultViewTheory.expr_sim_inv_mods_defaults_view
-QED
-
 Theorem intcall_args_defaults_alloc_mods[local]:
   contract_inv mods exps ctx cenv cx /\
   MEM (src,(mut,nr,rr,name,args,defaults,ret,ss))
@@ -1836,133 +1725,6 @@ Proof
   qpat_assum `MEM (NONE,_) (FST (SND (classify_functions_unit _ _)))` (irule_at Any) >>
   qpat_assum `contract_inv [(NONE,tops)] [] ctx cenv cx` (irule_at Any) >>
   qexists_tac `env` >> simp[vyperTypeEvalProofsTheory.well_typed_exprs_DROP]
-QED
-
-(* A selected Deploy header has no omitted arguments; an Internal header
-   gets its allocation budget from the unit's classified function. *)
-Theorem intcall_args_selected_defaults_alloc[local]:
-  contract_inv mods exps ctx ce cx /\ ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl vis mut nr rr name args ds ret ss) tops /\
-  (vis = Internal \/ vis = Deploy) /\
-  well_typed_exprs (defaults_env env) (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds)) ==>
-  alloc_limits_exprs (cenv_without_defaults (ce with ce_module := src) key)
-    (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `vis = Deploy`
-  >- (qpat_x_assum `vis = Deploy` SUBST_ALL_TAC >>
-      `supported_module_headers tops` by
-        (qpat_assum `contract_inv _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
-         qpat_assum `!s ts. ALOOKUP mods s = SOME ts ==> supported_module_headers ts /\ _`
-           (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-      `supported_module_declaration_header tops (FunctionDecl Deploy mut nr rr name args ds ret ss)` by
-        (fs[supported_module_headers_def, EVERY_MEM] >> metis_tac[]) >>
-      fs[supported_module_declaration_header_def, supportedDeclsTheory.supported_function_header_contract,
-         NULL_EQ, constSubstModsTheory.subst_consts_expr_mods_def, allocLimitsTheory.alloc_limits_expr_def]) >>
-  `vis = Internal` by fs[] >> gvs[] >>
-  drule_all bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-  disch_then (qspec_then `exps` (assume_tac o REWRITE_RULE [subst_consts_fn_mods_def])) >>
-  `alloc_limits_exprs (cenv_without_defaults ce key)
-     (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds))` by
-    (irule intcall_args_defaults_alloc_mods >>
-     qpat_assum `MEM (src,_) (FST (SND (classify_functions_unit _ _)))` (irule_at Any) >>
-     qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >> qexists_tac `env` >> simp[]) >>
-  `alloc_limits_exprs (cenv_without_defaults (ce with ce_module := src) key)
-       (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds)) =
-   alloc_limits_exprs (cenv_without_defaults ce key)
-       (DROP k (subst_consts_exprs_mods (consts_env_mods mods) ds))` suffices_by simp[] >>
-  irule bodyIntCallDefaultAllocationFrameTheory.intcall_args_pure_allocs_frame >> simp[cenv_without_defaults_def] >>
-  qexists_tac `env` >> first_assum ACCEPT_TAC
-QED
-
-Theorem intcall_args_defaults_pre[local]:
-  (contract_inv mods exps ctx cenv cx /\
-    module_body_inv mods caller_src caller_tops cenv cx) /\
-  expr_sim_inv_mods mods cenv cx tenv ee /\
-  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
-  call_evaluation_safe cx
-    (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) /\
-  ALOOKUP mods src = SOME tops /\
-  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  dflts' = subst_consts_exprs_mods (consts_env_mods mods) dflts /\
-  well_typed_exprs (defaults_env (tenv with current_src := src)) dflts' /\
-  supported_pure_exprs tops dflts' /\
-  int_calls_exprs (DROP k dflts') = int_calls_exprs (DROP k dflts) /\
-  ~supported_exprs_exists (const_name_root_mods mods) (DROP k dflts') /\
-  ~supported_exprs_exists
-    (unallocated_bare_global_root
-       (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
-       (tenv with current_src := src)) (DROP k dflts') /\
-  (!target. supported_exprs_exists (expr_abi_decode_target_root target) dflts' ==>
-    supported_exprs_exists (expr_abi_decode_target_root target) dflts) ==>
-  EVERY (\e. expr_body_pre_mods mods
-      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
-      (cx with stk updated_by CONS (src,name))
-      (tenv with current_src := src) e ee) (DROP k dflts')
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `get_module_code cx src = SOME tops` by
-    (drule bodyInvCodePropsTheory.contract_inv_module_codes >> simp[]) >>
-  `well_typed_exprs (tenv with current_src := src) dflts'` by
-    (irule (cj 4 bodyIntCallDefaultSliceTypingModsTheory.default_slice_restore_typing) >> simp[]) >>
-  `alloc_limits_exprs
-      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name))) (DROP k dflts')` by
-    (pure_asm_rewrite_tac[] >> irule intcall_args_selected_defaults_alloc >>
-     qpat_assum `MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops` (irule_at Any) >>
-     qpat_assum `ALOOKUP mods src = SOME tops` (irule_at Any) >>
-     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
-     qexists_tac `tenv with current_src := src` >>
-     conj_tac >- metis_tac[] >>
-     qpat_assum `dflts' = _` (SUBST1_TAC o SYM) >>
-     irule vyperTypeEvalProofsTheory.well_typed_exprs_DROP >> first_assum ACCEPT_TAC) >>
-  `call_evaluation_safe (cx with stk updated_by CONS (src,name))
-      (int_calls_exprs (DROP k dflts'))` by
-    (drule_all vyperTypeEvalProofsTheory.intcall_call_evaluation_safe_needed_defaults >>
-     disch_then (qspec_then `k` mp_tac) >> simp[]) >>
-  `expr_sim_inv_mods mods
-      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name)))
-      (cx with stk updated_by CONS (src,name)) (tenv with current_src := src) ee` by
-    (irule bodyIntCallDefaultViewTheory.expr_sim_inv_mods_defaults_view >> first_assum ACCEPT_TAC) >>
-  simp[EVERY_MEM] >> qx_gen_tac `e` >> strip_tac >>
-  `MEM e (DROP k dflts')` by simp[] >>
-  `MEM e dflts'` by metis_tac[rich_listTheory.MEM_DROP_IMP] >>
-  `well_typed_expr (tenv with current_src := src) e` by
-    metis_tac[exprSimSourceTheory.well_typed_exprs_member] >>
-  `supported_expr tops e` by
-    (simp[supportedExprsTheory.supported_expr_def] >>
-     fs[supportedExprsTheory.supported_pure_exprs_every, EVERY_MEM]) >>
-  `byte_widths_expr e` by
-    (irule bodyIntCallDefaultViewTheory.selected_default_expr_widths >>
-     qpat_assum `expr_sim_inv_mods _ _ _ (tenv with current_src := src) ee`
-       (irule_at Any o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
-     metis_tac[exprSimSourceTheory.well_typed_exprs_member]) >>
-  `EVERY (source_body_call_supported (cx with stk updated_by CONS (src,name))) (int_calls_expr e)` by
-    (irule bodyIntCallDefaultViewTheory.selected_default_expr_calls >>
-     qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `expr_sim_inv_mods _ cenv _ tenv _` (irule_at Any) >>
-     qpat_assum `well_typed_expr tenv (Call _ _ _ _)` (irule_at Any) >>
-     qpat_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) tops` (irule_at Any) >>
-     qpat_assum `ALOOKUP mods src = SOME tops` (irule_at Any) >>
-     qpat_assum `int_calls_exprs (DROP k dflts') = _` (irule_at Any) >>
-     simp[vyperTypeContractTheory.check_function_body_in_mode_def] >> strip_tac >> gvs[]) >>
-  `alloc_limits_expr
-      (cenv_without_defaults (cenv with ce_module := src) (nsid_to_string (src,name))) e` by
-    metis_tac[exprSimSourceTheory.alloc_limits_exprs_mem] >>
-  `call_evaluation_safe (cx with stk updated_by CONS (src,name)) (int_calls_expr e)` by
-    metis_tac[exprSimSourceTheory.call_evaluation_safe_exprs_mem] >>
-  `!target. supported_expr_exists (expr_abi_decode_target_root target) e ==>
-      EXISTS (occurs_abi_decode_target target o SND) mods` by
-    (rpt strip_tac >> irule bodyIntCallDefaultViewTheory.selected_default_decode_occurs >>
-     qpat_assum `MEM (FunctionDecl _ _ _ _ _ _ _ _ _) tops` (irule_at Any) >>
-     qpat_assum `ALOOKUP mods src = SOME tops` (irule_at Any) >>
-     first_x_assum irule >>
-     simp[supportedExprTraverseTheory.supported_exprs_exists_every, EXISTS_MEM] >> metis_tac[]) >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
-  simp[expr_body_pre_mods_def, vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
-  fs[supportedExprTraverseTheory.supported_exprs_exists_every, EXISTS_MEM] >>
-  metis_tac[]
 QED
 
 Theorem intcall_args_defaults_ih:
@@ -5996,76 +5758,6 @@ QED
 
 
 
-Theorem intcall_args_stmt_state_rel_push[local]:
-  stmt_state_rel H ctx func cenv (cx with stk updated_by CONS (NONE,name)) es s <=>
-  stmt_state_rel H ctx func cenv cx es s
-Proof
-  simp[exprLoweringPropsTheory.stmt_state_rel_def,
-       loweringStateRelDefsTheory.state_rel_def,
-       loweringStateRelDefsTheory.accounts_rel_def,
-       loweringStateRelDefsTheory.storage_vars_rel_def,
-       loweringStateRelDefsTheory.transient_vars_rel_def,
-       exprLoweringPropsTheory.immutable_alloca_sep_def,
-       exprLoweringPropsTheory.immutable_decl_sep_alt,
-       vyperTypeEvalProofsTheory.get_module_code_stk_irrelevant,
-       vyperTypeInvariantsTheory.lookup_var_slot_from_layout_context,
-       vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant]
-QED
-
-(* (a) Arguments and frame setup, at (DF H, lo).  The caller's code up to
-   the INVOKE, then any code continuation kc, runs against the source up
-   to push_function, then any source continuation f, on one witness: the
-   arguments' judgments run their staging, and whatever runs the rest of
-   the call and f from an intcall_entry_full state (source, memory and
-   pointer facts at t) runs the whole call and f.  Supplied arguments and
-   omitted defaults use their respective expression-list judgments. *)
-Theorem intcall_args_selected_invoke[local]:
-  body_inv tops ctx cenv cx /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
-  intcall_entry_full_mods (DF,lo,d) H mods NONE tops ctx func cenv cx tenv name es sa sm
-    vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 u G tn ==>
-  ?bb inst ops argv callee setup entered.
-    lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
-    get_instruction bb u.vs_inst_idx = SOME inst /\
-    inst.inst_opcode = INVOKE /\
-    decode_invoke inst = SOME
-      (internal_fn_label (build_func_ids 0 tops name) name (MAP SND args)
-         cx.in_deploy,ops) /\
-    eval_operands ops u = SOME argv /\
-    lookup_function
-      (internal_fn_label (build_func_ids 0 tops name) name (MAP SND args)
-         cx.in_deploy) ctx.ctx_functions = SOME callee /\
-    setup_callee callee argv u = SOME setup /\
-    gas_invoke_entry (ctx,func) u callee entered /\
-    enters_block callee setup entered /\ ~u.vs_halted
-Proof
-  strip_tac >>
-  `cenv.ce_func_ids = build_func_ids 0 tops /\
-   cenv.ce_is_ctor = cx.in_deploy /\
-   cenv.ce_func_param_types name = MAP SND args` by
-    (drule_then strip_assume_tac intcall_args_body_inv_function_tables >>
-     drule_then assume_tac intcall_args_body_inv_constructor >>
-     drule_then strip_assume_tac bodyInvExecutionPropsTheory.body_inv_main_support >>
-     simp[] >>
-     irule intCallLookupTheory.build_func_param_types_distinct >>
-     simp[] >> first_assum (irule_at Any) >>
-     fs[supportedProgramTheory.supported_program_def,
-        supportedNamesTheory.supported_declaration_names_def]) >>
-  qhdtm_x_assum `intcall_entry_full_mods`
-    (strip_assume_tac o REWRITE_RULE [intcall_entry_full_mods_def]) >>
-  map_every (fn p => qpat_assum p mp_tac)
-    [`cenv.ce_func_ids = _`, `cenv.ce_is_ctor = _`,
-     `cenv.ce_func_param_types name = _`, `_ = internal_fn_label _ _ _ _`,
-     `lookup_block u.vs_current_bb func.fn_blocks = _`,
-     `get_instruction _ u.vs_inst_idx = _`, `decode_invoke _ = _`,
-     `eval_operands _ u = _`, `gas_invoke_entry _ _ _ _`] >>
-  POP_ASSUM_LIST (K ALL_TAC) >> ntac 9 strip_tac >>
-  qpat_assum `gas_invoke_entry _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fragGasFocusTheory.gas_invoke_entry_def]) >>
-  gvs[nsid_to_string_def, contextCodegenRelTheory.enters_block_def] >>
-  rpt (goal_assum (drule_at Any)) >> simp[]
-QED
-
 (* Recover the argument evidence at the selected package and the
    decoded INVOKE, before entering the callee. *)
 
@@ -6100,39 +5792,6 @@ Proof
     (mp_then Any mp_tac intCallLookupTheory.lookup_function_distinct_mem) >>
   gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
   disch_then (fn th => simp[Once th, vyperCompilerTheory.mk_internal_function_metadata])
-QED
-
-Theorem intcall_args_selected_head[local]:
-  body_inv tops ctx cenv cx /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
-  lookup_function (internal_fn_label (build_func_ids 0 tops name) name
-                     (MAP SND args) cx.in_deploy) ctx.ctx_functions = SOME callee ==>
-  (HD callee.fn_blocks).bb_label =
-    internal_fn_label (build_func_ids 0 tops name) name (MAP SND args) cx.in_deploy
-Proof
-  strip_tac >>
-  drule_then strip_assume_tac intcall_args_body_inv_lowering >>
-  Cases_on `cx.in_deploy` >> fs[]
-  >- (Cases_on `classify_functions tops` >>
-      rename1 `classify_functions tops = packages` >> PairCases_on `packages` >>
-      `IS_SOME packages3` by
-        (qpat_assum `body_inv tops _ cenv cx`
-           (mp_tac o MATCH_MP bodySimTheory.body_inv_contract) >>
-         simp[bodyInvSplitTheory.contract_inv_def, classify_functions_unit_singleton]) >>
-      Cases_on `packages3` >> fs[] >>
-      drule_all ctorDeployLoweringCodeTheory.deploy_ctor_lowering_trace >>
-      strip_tac >>
-      fs[vyperCompilerTheory.install_immutable_reservation_def,
-         vyperCompilerTheory.lowering_context_ok_def, venomInstTheory.ctx_fn_names_def] >>
-      rename1 `extract_context_with_internals "__deploy" _ _ = SOME (raw,_)` >>
-      `internal_fn_label (build_func_ids 0 tops name) name (MAP SND args) T <>
-         "__deploy"` by simp[internal_fn_label_def] >>
-      qpat_assum `extract_context_with_internals _ _ _ = _`
-        (mp_then Any mp_tac intcall_args_packaged_head) >>
-      simp[venomInstTheory.ctx_fn_names_def] >>
-      disch_then irule >> simp[]) >>
-  drule_all intCallLookupTheory.lower_vyper_runtime_unit_internal_lookup >>
-  strip_tac >> gvs[vyperCompilerTheory.mk_internal_function_metadata]
 QED
 
 (* A freshly set-up callee has no predecessor, so a successful entry
@@ -6644,24 +6303,6 @@ Proof
   simp[loweringStateRelDefsTheory.call_ctx_rel_def] >> strip_tac >> gvs[]
 QED
 
-Theorem args_lock_taint_cut[local]:
-  dead_lo_ok H D lo ce cx /\
-  stor_taint_ok_at D tn s /\
-  MEM key (SND H) /\ key < dimword (:256) ==>
-  key_taint tn.t_trans (n2w key) = {}
-Proof
-  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-  `stor_taint_ok H cx (tn with t_imm := {}) s` by
-    (qpat_assum `dead_lo_ok H D lo ce cx` (strip_assume_tac o REWRITE_RULE [dead_lo_ok_def]) >>
-     qpat_assum `D.d_stor = _` (fn stor =>
-       qpat_assum `D.d_trans = _` (fn trans =>
-         qpat_assum `stor_taint_ok_at D tn s`
-           (strip_assume_tac o REWRITE_RULE [stor_taint_ok_at_def,stor,trans]))) >>
-     simp[stor_taint_ok_def]) >>
-  drule_all transientLockPtrTheory.nonreentrant_slot_untainted >>
-  simp[ptrDisciplineTheory.key_taint_def, pred_setTheory.EXTENSION]
-QED
-
 Theorem args_lock_code_cut[local]:
   compile_nonreentrant_lock key T view sb = ((),sl) /\
   cs_extends sb sl /\ cs_extends sl final /\ fn_has_code sb final callee /\
@@ -6789,42 +6430,6 @@ Proof
         `G'`, `tn'`] mp_tac) >> simp[]) >>
   qexistsl_tac [`Abort Revert_abort s`, `Gs`, `ts`] >> simp[] >>
   metis_tac[]
-QED
-
-Theorem args_failed_lock_caller_outcome[local]:
-  ~u.vs_halted /\
-  (!tail. source (ed with gas_obs := tail) = (INR (Error (RuntimeError msg)),
-                                             failed with gas_obs := tail)) /\
-  lookup_block u.vs_current_bb caller.fn_blocks = SOME bb /\
-  get_instruction bb u.vs_inst_idx = SOME inst /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (label,ops) /\
-  gas_invoke_entry (ctx,caller) u callee entered /\
-  ~oversized_create_abort ctx (Abort a t) /\
-  (!H. valid_horizon cx st0 H failed.storage_trace ==>
-    ptr_inst_ok (DF H) lo 0 ctx caller G tn inst u /\
-    gas_origin_ptr_path (DF H,lo,explicit,ctx,callee,MAP (op_prov G) ops)
-      (entered,FEMPTY,tn with t_var := FEMPTY) [] (Abort a t,Gc,tc)) /\
-  (!H res ee gt r.
-       expr_exit res r /\ halt_exit H cx ee res r /\
-       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
-       R H res ee gt r) ==>
-  gas_outcome_full (DF,lo,explicit,ctx,caller,PG) (cx_tops cx) cx st0 source
-    (ed,u,G,tn) Q R
-Proof
-  strip_tac >>
-  irule gasOutcomeFullComposeTheory.gas_outcome_full_exit >> simp[] >>
-  qexistsl_tac [`G`, `failed`, `Abort a t`, `INR (Error (RuntimeError msg))`, `tn`] >>
-  simp[exit_result_def] >>
-  qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> _` drule >> strip_tac >>
-  conj_tac
-  >- (irule (cj 3 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
-      simp[exit_result_def] >>
-      irule fragGasOriginPtrInvokeTheory.gas_origin_ptr_invoke_exit >>
-      simp[exit_result_def] >>
-      qexistsl_tac [`Gc`, `callee`, `entered`, `tc`] >> simp[]) >>
-  qpat_assum `!H res ee gt r. _ ==> R H res ee gt r` irule >>
-  simp[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]
 QED
 
 Theorem args_materialize_current_bb[local]:
@@ -8020,55 +7625,6 @@ Proof
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   drule_all args_callee_compiled_charge_room >>
   simp[]
-QED
-
-Theorem args_callee_package_room[local]:
-  body_inv tops ctx cenv cx /\
-  MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
-  lookup_function
-    (internal_fn_label (build_func_ids 0 tops name) name (MAP SND args)
-       cx.in_deploy) ctx.ctx_functions = SOME callee /\
-  alloca_room ctx func u /\ fmp_room ctx func u /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME
-    (internal_fn_label (build_func_ids 0 tops name) name (MAP SND args)
-       cx.in_deploy, ops) /\
-  setup_callee callee argv u = SOME setup /\
-  set_internal_package_target cenv.ce_target
-    (package_internal_fn tops use_trans keys cenv.ce_is_ctor pad_len
-       (mut,nr,rr,name,args,dflts',ret,ss)) =
-    (lbl',ce,params,has_rb,is_nr,key,trans,view,ctor,ilen,ss',rt) /\
-  ALL_DISTINCT (MAP FST params) /\
-  (!nm off sz. MEM nm (MAP FST params) /\
-    FLOOKUP ce.ce_vars nm = SOME (MemLoc off sz) ==> sz < dimword (:256)) ==>
-  u.vs_alloca_next + internal_stack_size ce params < dimword (:256) /\
-  alloca_room ctx callee setup /\ fmp_room ctx callee setup
-Proof
-  DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-  drule_all args_callee_room >> strip_tac >>
-  drule_all bodyFullShadowInternalRunTheory.body_inv_selected_internal_code >>
-  disch_then (qx_choose_then `actual_lbl` (qx_choose_then `actual_ce` (qx_choose_then `actual_params`
-    (qx_choose_then `actual_rb` (qx_choose_then `actual_nr` (qx_choose_then `actual_key`
-    (qx_choose_then `actual_trans` (qx_choose_then `actual_view` (qx_choose_then `actual_ctor`
-    (qx_choose_then `actual_ilen` (qx_choose_then `actual_rt` (qx_choose_then `before`
-    (qx_choose_then `old` (qx_choose_then `entry`
-    (qx_choose_then `final` strip_assume_tac))))))))))))))) >>
-  qpat_x_assum `set_internal_package_target _ (package_internal_fn _ _ _ _ _ (subst_consts_fn _ _)) = _`
-    (assume_tac o REWRITE_RULE [constSubstTheory.subst_consts_fn_def]) >>
-  `actual_params = params /\ actual_ce.ce_vars = ce.ce_vars` by
-    (qpat_assum `set_internal_package_target _ (package_internal_fn _ T _ _ _ _) = _` mp_tac >>
-     qpat_assum `set_internal_package_target _ (package_internal_fn _ use_trans _ _ _ _) = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[compileVyperTheory.set_internal_package_target_def, compileVyperTheory.package_internal_fn_def,
-          pairTheory.UNCURRY, compileVyperTheory.update_cenv_nonreentrant_def,
-          entryDispatchPropsTheory.build_compile_env_subst_consts_stmts,
-          compileVyperTheory.build_compile_env_def] >>
-     rpt strip_tac >> gvs[]) >>
-  `!ps. internal_stack_size actual_ce ps = internal_stack_size ce ps` by
-    (Induct >> simp[intCallCalleeTheory.internal_stack_size_def] >> Cases >> simp[intCallCalleeTheory.internal_stack_size_def]) >>
-  drule args_internal_materialization_room >>
-  disch_then (qspecl_then [`setup`,`ctx`,`callee`] mp_tac) >>
-  simp[] >> impl_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
 
 Theorem args_immutable_subwindow[local]:

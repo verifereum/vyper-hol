@@ -1,7 +1,7 @@
 Theory bodyFullAbiDecodeArrayCases
 Ancestors
   bodyFullAbiDecodeArrayPrepare bodyFullAbiDecodeArrayBulkRobust
-  bodyFullAbiDecodeArrayScratch bodyFullAbiDecodeRuntimeLoopSyntax
+  bodyFullAbiDecodeArrayScratch
   abiDecoderCoherence exprLowering vyperTypeSystem
   abiDecodeRanges valueEncodingProps vyperValue words arithmetic
   abiDecoderBulk abiDecoderDynarrayPrefix abiDecoderArrayLoopInit

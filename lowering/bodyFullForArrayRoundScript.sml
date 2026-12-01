@@ -2529,26 +2529,6 @@ Proof
   simp[ignore_bind_def, pop_scope_def, bind_def, return_def, raise_def]
 QED
 
-Theorem for_nonslot_body_path_post[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
-    (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0 source
-    (es,s,G,tn) (\H res ee Gf tf t. Q H res ee Gf tf t /\
-      ?marks. gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
-        (s,G,tn) marks (OK t,Gf,tf)) R
-Proof
-  pure_rewrite_tac [gas_outcome_full_def] >> strip_tac >> qexists_tac `marks`
-  >- (disj1_tac >> asm_rewrite_tac[] >>
-      qexistsl [`H`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >> asm_rewrite_tac[])
-  >- (disj2_tac >> disj1_tac >> qexistsl [`res`,`ee`,`r`,`G'`,`tn'`] >>
-      asm_rewrite_tac[] >> rpt strip_tac >>
-      qpat_assum `!H. valid_horizon cx st0 H _ ==> _` drule >>
-      strip_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
-  disj2_tac >> disj2_tac >> qexistsl
-    [`err`,`ee`,`leaf`,`leaf_pg`,`leaf_g`,`leaf_tn`,`finish'`] >>
-  asm_rewrite_tac[] >> qexists_tac `H` >> asm_rewrite_tac[]
-QED
-
 Theorem iterator_place_writes_ok[local]:
   MEM p (expr_places e) /\ iterator_unmodified (Array e) body ==>
   stmts_writes_ok (\w. ~place_contains w p) body

@@ -10,7 +10,7 @@
 
  *
  * TOP-LEVEL:
- *   ifexp_expr_full_ok -- bodyFullCases' IfExp case (body_ifexp_case_full)
+ *   ifexp_expr_full_ok -- the IfExp case of the full body simulation
  *)
 Theory bodyFullIfExp
 Ancestors
