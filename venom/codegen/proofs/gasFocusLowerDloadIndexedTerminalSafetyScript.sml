@@ -39,6 +39,12 @@ Proof
   >- metis_tac[dload_terminal_assign_access, dload_terminal_assign_taint] >>
   `k+1 = LENGTH mid` by decide_tac >>
   `(EL k mid).inst_opcode = REVERT` by metis_tac[] >>
+  `LAST mid = EL k mid` by
+    (`PRE (LENGTH mid) = k` by decide_tac >> simp[LAST_EL]) >>
+  `DROP k mid = [EL k mid]` by
+    (`LENGTH (DROP k mid) = 1` by (simp[LENGTH_DROP] >> decide_tac) >>
+     `TAKE 1 (DROP k mid) = DROP k mid` by simp[] >>
+     drule TAKE1_DROP >> metis_tac[]) >>
   `active_inst f (EL k mid) s` by
     (irule dload_slice_active >> goal_assum (drule_at Any) >> metis_tac[]) >>
   `MEM f C.ctx_functions` by
@@ -54,7 +60,18 @@ Proof
             v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
         (rpt strip_tac >> irule dload_terminal_operand_origin >>
          simp[] >> metis_tac[]) >>
-      drule_all dload_terminal_revert_taint >> simp[]) >>
+      `DISJOINT (range_bytes (source_memory_read_ranges (EL k mid) t)) un.t_mem` by
+        (Cases_on `?dst sz. (EL k mid).inst_operands = [dst;sz]`
+         >- (pop_assum strip_assume_tac >>
+             qpat_x_assum `!po no. (LAST mid).inst_operands = _ ==> _`
+               (qspecl_then [`dst`,`sz`] mp_tac) >>
+             simp[source_memory_read_ranges_def, resolve_block_assigns_def]) >>
+         simp[source_memory_read_ranges_def] >>
+         namedCases_on `(EL k mid).inst_operands` ["", "dst tail"] >>
+         gvs[range_bytes_def] >>
+         namedCases_on `tail` ["", "sz rest"] >> gvs[range_bytes_def] >>
+         Cases_on `rest` >> gvs[range_bytes_def]) >>
+      drule_all_then MATCH_ACCEPT_TAC dload_terminal_revert_taint) >>
   Cases_on `?dst sz. (EL k mid).inst_operands = [dst;sz]`
   >- (pop_assum strip_assume_tac >>
       `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
