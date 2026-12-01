@@ -43,6 +43,8 @@ every suite.
   annotated-AST JSON (below).
 - `check_programs.sml`: runs `check_contract` on such programs, for
   `tools/bytecode_fuzz.py`.
+- `decodePinOrderScript.sml`, `bytecode_parity_json_pindecode.mlb`,
+  `compilerNativePinDecode*.sml`: the swapped-decoder runner (below).
 
 ## Use
 
@@ -128,6 +130,37 @@ external functions with default arguments, and linked units, fail in that
 mode. Fixtures listed in
 `../pending-5127-port.md` fail until their port lands; to check only the
 fixtures in parity, pass the names in the suite's `parity-fixtures.txt`.
+
+## The swapped-decoder check
+
+The HOL decoder bounds-checks before it loads, where the pinned compiler
+loads first (`../pending-bounded-decode-guards.md`; Vyper advisory
+[GHSA-mjxq-g4r3-cvjf](https://github.com/vyperlang/vyper/security/advisories/GHSA-mjxq-g4r3-cvjf)).
+That difference excuses the `decoder_divergent` fixtures and the
+`decode-guards` rows of `export-known-mismatches.txt` from parity. The
+swapped-decoder runner checks that the decoder is their only difference: its
+compiler is the one above with only the decoder swapped for a test-only,
+unproved copy that decodes as the pinned compiler does
+(`decodePinOrderScript.sml`), and every one of them must match the oracle's
+bytes exactly. CI runs it in the `export-parity`
+job.
+
+The generator writes this compiler as `compilerNativePinDecodeML.sml`, with
+`compile_abi_decode_to_buf` and `lower_abi_decode` emitted as the copy's
+`pin_order_decode_entry` and `pin_order_lower_abi_decode`; nothing proved
+uses the copy. The copy records an MD5 fingerprint of the main
+definitions it replaces, which the generator prints (`main decoder
+fingerprint:`); when main's decoder changes, the runner refuses to run until
+the copy is redone and its fingerprint updated.
+
+```sh
+python3 tools/build_native_json_parity.py --pin-decode   # from the repository root
+bytecode/native/bytecode_parity_json_pindecode.exe --fixtures bytecode
+PYTHONHASHSEED=0 VENV/bin/python -P -s tools/native_export_parity.py \
+    tests/vyper-test-exports WORKDIR --decoder-swapped
+```
+
+Given other arguments, the runner works as `bytecode_parity_json.exe`.
 
 `compilerNativeJson.sml` does natively what the witness theories do by
 `EVAL` in `vyperCheckContractFrontendLib.prepare_check_input` and

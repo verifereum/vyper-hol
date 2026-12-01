@@ -100,6 +100,11 @@ structure compilerNativeParity = struct
       "python-o1-asm-opt/interface_calls.hex",
       "python-o1-no-asm-opt/interface_calls.hex"]
 
+  (* Set by the swapped-decoder runner (compilerNativePinDecodeMain.sml), whose
+     compiler decodes in the pinned compiler's order: there the
+     decoder_divergent fixtures must match. *)
+  val decoder_swapped = ref false
+
   fun hex_files root dir = let
     val d = OS.FileSys.openDir (OS.Path.concat (root, dir))
     fun loop acc = case OS.FileSys.readDir d of
@@ -142,7 +147,8 @@ structure compilerNativeParity = struct
            val d_diff = compare "deploy" d (hex_bytes deploy)
            val r_diff = compare "runtime" r (hex_bytes runtime)
          in
-           if List.exists (fn k => k = name) decoder_divergent
+           if not (!decoder_swapped) andalso
+              List.exists (fn k => k = name) decoder_divergent
            then (case (d_diff, r_diff) of
                    (NONE, NONE) => SOME "matches the oracle: remove it from decoder_divergent"
                  | _ => NONE)
@@ -158,12 +164,7 @@ structure compilerNativeParity = struct
     (outcome = NONE, dt)
   end
 
-  fun main () = let
-    val (root, paths) =
-      case CommandLine.arguments () of
-        root :: paths => (root, map (fn p => OS.Path.mkCanonical p) paths)
-      | [] => (print "usage: bytecode_parity_native.exe BYTECODE_DIR [PATH ...]\n";
-               OS.Process.exit OS.Process.failure)
+  fun run (root, paths) = let
     (* A pending fixture runs only when its own path is requested. *)
     val pending = pending_oracles root
     fun is_pending n = List.exists (fn k => k = n) pending
@@ -192,6 +193,20 @@ structure compilerNativeParity = struct
     OS.Process.exit (if passed = count then OS.Process.success
                      else OS.Process.failure)
   end
+
+  fun main () =
+    case CommandLine.arguments () of
+      root :: paths => run (root, map (fn p => OS.Path.mkCanonical p) paths)
+    | [] => (print "usage: bytecode_parity_native.exe BYTECODE_DIR [PATH ...]\n";
+             OS.Process.exit OS.Process.failure)
+
+  (* With no decoder_divergent fixture, run would check every fixture and the
+     swapped check nothing, so that fails. *)
+  fun run_swapped root =
+    if null decoder_divergent then
+      (print "FAIL decoder_divergent is empty: the swapped check has nothing to check\n";
+       OS.Process.exit OS.Process.failure)
+    else (decoder_swapped := true; run (root, decoder_divergent))
 end
 
 fun main () = compilerNativeParity.main ()

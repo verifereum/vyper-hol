@@ -46,4 +46,6 @@ bytecode/raw-system/hol/
 bytecode/native/compilerNativeML.sml
 bytecode/native/bytecode_parity_native.exe
 bytecode/native/bytecode_parity_json.exe
+bytecode/native/compilerNativePinDecodeML.sml
+bytecode/native/bytecode_parity_json_pindecode.exe
 bytecode/native/bytecode_parity_native.mlton

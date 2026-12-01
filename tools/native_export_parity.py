@@ -69,6 +69,13 @@ Sparse.  The known list is not read, since it lists the linear selector's
 mismatches; compare with the ordinary run's report.  A unit of several modules
 is reported outside: HOL has no sparse entry for one.
 
+With --decoder-swapped it checks instead that the decode-guards rows of the
+known list differ only through the bounded decode: it compiles just those
+contracts, runs them on bytecode_parity_json_pindecode.exe (the compiler
+with only the decoder swapped for a test copy in the pinned compiler's order,
+tools/build_native_json_parity.py --pin-decode), and fails unless each one's
+bytes equal the patched pin's; it lists any other with the runner's detail.
+
 Run it with the patched pin's Python and PYTHONHASHSEED=0 (not with -I,
 which ignores PYTHONHASHSEED; -P -s isolate the imports instead):
 
@@ -96,6 +103,7 @@ import warnings
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "bytecode/native/bytecode_parity_json.exe"
+SWAPPED_RUNNER = ROOT / "bytecode/native/bytecode_parity_json_pindecode.exe"
 CHECKER = ROOT / "bytecode/native/check_programs.sml"
 KNOWN = ROOT / "bytecode/native/export-known-mismatches.txt"
 # The resolved compiler settings of a deployment at the oracle's profile.
@@ -401,11 +409,14 @@ def check_contracts(work: Path, ids: list[str]) -> dict[str, str]:
     return verdicts
 
 
-def compile_all(exports: Path, work: Path, jobs: int, *,
+def compile_all(exports: Path, work: Path, jobs: int, ids: set[str] | None = None, *,
                 sparse: bool = False) -> tuple[list[Contract], list[str | None], Counter]:
-    """The exported contracts, compiled into work by this Python's Vyper: each
-    one's Vyper error (or LINEAR) or None, and the deployments left out."""
+    """The exported contracts (those in ids, if given), compiled into work by
+    this Python's Vyper: each one's Vyper error (or LINEAR) or None, and the
+    deployments left out."""
     contracts, skipped = collect(exports)
+    if ids is not None:
+        contracts = [c for c in contracts if c.id in ids]
     work.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(jobs) as pool:
         errors = list(pool.map(partial(write_fixture, sparse=sparse),
@@ -475,6 +486,44 @@ def check(exports: Path, work: Path, jobs: int, stock: Path | None,
     return verdicts, skipped
 
 
+def check_swapped(exports: Path, work: Path, jobs: int) -> tuple[str, bool]:
+    """The report of the decode-guards rows on the swapped-decoder runner, and
+    whether each one's bytes equal the patched pin's."""
+    ids = {k for k, v in known_mismatches().items() if v.reason == "decode-guards"}
+    if not ids:
+        return "decoder swapped: the known list has no decode-guards rows to check\n", False
+    contracts, errors, _ = compile_all(exports, work, jobs, ids)
+    others = [f"not compiled  {c.id} {c.test}: {e}" for c, e in zip(contracts, errors) if e]
+    others += [f"not exported  {k}" for k in sorted(ids - {c.id for c in contracts})]
+    compiled = {c.id: c for c, e in zip(contracts, errors) if not e}
+    # The known list is for the linear selector, which the pin side used.
+    env = {k: v for k, v in os.environ.items() if k != "NATIVE_PARITY_SELECTOR"}
+    lines = []
+    runner_ok = True
+    # With no names the runner checks every pair in work, stale ones included.
+    if compiled:
+        runner = subprocess.run([str(SWAPPED_RUNNER), str(work), *sorted(compiled)],
+                                capture_output=True, text=True, env=env)
+        lines = [l for l in runner.stdout.splitlines() if l.startswith(("PASS ", "FAIL ", "REJECT "))]
+        if sorted(l.split(" ", 2)[1] for l in lines) != sorted(compiled):
+            raise SystemExit(f"swapped runner did not give one verdict for each of {len(compiled)} contracts "
+                             f"(exit {runner.returncode}):\n{runner.stdout[-2000:]}{runner.stderr[-2000:]}")
+        runner_ok = runner.returncode == 0
+        if not runner_ok:
+            others.append(f"runner exited {runner.returncode}")
+    exact = 0
+    for line in lines:
+        tag, rest = line.split(" ", 1)
+        key, detail = rest.split(" ", 1)[0], rest.partition(": ")[2]
+        if tag == "PASS":
+            exact += 1
+        else:
+            others.append(f"differs       {key} {compiled[key].test}: {detail}")
+    text = (f"decoder swapped: {exact} of {len(ids)} decode-guards rows equal the "
+            f"patched pin's bytes\n" + "".join(l + "\n" for l in others))
+    return text, exact == len(ids) and runner_ok
+
+
 def cross_table(verdicts: list[Verdict]) -> list[str]:
     """Contracts by check_contract's verdict (rows) and the parity verdict
     (columns), as text."""
@@ -539,9 +588,15 @@ def main() -> None:
                         help="exit 0 whatever the verdicts, once the report is written")
     parser.add_argument("--selector", choices=("linear", "sparse"), default="linear",
                         help="the selector both sides compile with (sparse: the pin's O2 jump table)")
+    parser.add_argument("--decoder-swapped", action="store_true",
+                        help="check that the decode-guards rows match on the swapped-decoder runner")
     parser.add_argument("--compile-only", action="store_true",
                         help="only compile the contracts into WORK (how --stock-python is run)")
     args = parser.parse_args()
+    if args.decoder_swapped and (args.compile_only or args.selector == "sparse"):
+        # The swapped check runs its own compile, of known-list rows, which are
+        # linear-selector.
+        parser.error("--decoder-swapped excludes --compile-only and --selector sparse")
     if os.environ.get("PYTHONHASHSEED") != "0" or sys.flags.hash_randomization:
         raise SystemExit("run with PYTHONHASHSEED=0, and without -I or -E, which ignore it: "
                          "Vyper's bytes depend on it")
@@ -553,6 +608,16 @@ def main() -> None:
     if args.compile_only:
         contracts, errors, _ = compile_all(args.exports, args.work, args.jobs, sparse=sparse)
         print(f"compiled {sum(e is None for e in errors)} of {len(contracts)} contracts")
+        return
+    if args.decoder_swapped:
+        if not SWAPPED_RUNNER.exists():
+            raise SystemExit(f"missing {SWAPPED_RUNNER}; run tools/build_native_json_parity.py --pin-decode")
+        text, ok = check_swapped(args.exports, args.work, args.jobs)
+        print(text, end="")
+        if args.report:
+            args.report.write_text(text)
+        if not ok:
+            raise SystemExit(1)
         return
     if not RUNNER.exists():
         raise SystemExit(f"missing {RUNNER}; run tools/build_native_json_parity.py")

@@ -15,7 +15,14 @@ in two ways:
   `src + 32 + length` for bounded types.
 - It copies a bytestring by its runtime length and zeroes the last data word
   first (vyper#5333). The pinned compiler copies the destination's maximum
-  size.
+  size; the oracles come from the pin patched with vyper#5333
+  (`patches/5333-memory-bytestring-payload.patch`), which copies the same way,
+  so against them only the first difference remains.
+
+Vyper published the first difference as advisory
+[GHSA-mjxq-g4r3-cvjf](https://github.com/vyperlang/vyper/security/advisories/GHSA-mjxq-g4r3-cvjf)
+(low severity): loading a dynamic offset before the bounds check lets a
+gas-capped callee make the caller burn all its gas.
 
 The guards keep the decoder's proofs sound when the source buffer sits in the
 spill region or is relocated, which a pointer-valued, load-first check does not.
@@ -32,6 +39,12 @@ is near the limit can also differ by `POP`s far from the decode site. The one
 known case is the export-parity contract of `test_erc721::c`.
 
 The decoder-divergent fixtures are the ones listed in `decoder_divergent`.
+They and the `decode-guards` rows of `native/export-known-mismatches.txt`
+differ from the oracles only in the decoder, and CI checks it: with nothing
+swapped but the decoder, for a test copy that decodes as the pinned compiler
+does, each of them matches the oracle's bytes exactly (the swapped-decoder
+check in `native/README.md`). Every other contract keeps its ordinary parity
+check.
 One more fixture differs for the same reason outside the native runner's
 corpus: `assignment-order/s11_storage_map_assign_extcall_rhs` (an external call
 returning `uint256`). `evalAssignmentOrderS11StorageMapAssignExtcallRhsTheory`
