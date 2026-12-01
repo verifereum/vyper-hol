@@ -52,7 +52,15 @@ Proof
       computed_precompile_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 32: bypassed to count breaks
+Theorem ptr_dalloca_create_request_growth[local]:
+  ptr_mixed_vars (births : (num # num) |-> (num # num)) positions TG tn f g s t /\
+  s.vs_labels = t.vs_labels /\ s.vs_outcomes = t.vs_outcomes /\
+  s.vs_call_ctx = t.vs_call_ctx /\
+  EVERY (ptr_nonopaque_operand f) inst.inst_operands /\
+  ptr_use_ok P pv inst /\ FDOM TG SUBSET pv /\ taint_ok f tn inst s /\
+  MEM inst.inst_opcode [CREATE;CREATE2] /\ step_inst fuel CT inst t = OK post ==>
+  ?srcpost. step_inst 0 CS inst s = OK srcpost /\
+    LENGTH s.vs_requests < LENGTH srcpost.vs_requests
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_mixed_vars_eval_presence >> strip_tac >>
@@ -73,7 +81,7 @@ Proof
        (!op. MEM op inst.inst_operands ==> op_taint tn op = {})` by
        (irule dload_create_operand_safety >> simp[] >>
         conj_tac >- metis_tac[] >>
-        metis_tac[]) >>
+        qexists `ARB` >> qexists `s` >> fs[taint_ok_def]) >>
      fs[EVERY_MEM] >> metis_tac[MEM]) >>
   `eval_operand szop s = SOME n` by
     (drule_all ptr_mixed_vars_eval >>
@@ -88,34 +96,21 @@ Proof
   `s.vs_outcomes <> [] /\ ~s.vs_call_ctx.cc_static` by fs[] >>
   `?out. inst.inst_outputs = [out]` by
     (Cases_on `inst.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  `?sv. inst.inst_opcode = CREATE2 ==> eval_operand salt s = SOME sv` by
+    (Cases_on `inst.inst_opcode = CREATE2` >> fs[] >>
+     `eval_operand salt s <> NONE` by (first_x_assum irule >> simp[]) >>
+     Cases_on `eval_operand salt s` >> gvs[]) >>
   `?srcpost. step_inst 0 CS inst s = OK srcpost` by
     (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs,
          dload_exec_create_success_iff, eval_operands_def, AllCaseEqs(),
          Excl "consume_create_outcome_eq"] >>
      Cases_on `eval_operand vop s` >> gvs[Excl "consume_create_outcome_eq"] >>
-     rename1 `eval_operand vop s = SOME valueS` >>
      Cases_on `eval_operand offop s` >> gvs[Excl "consume_create_outcome_eq"] >>
-     rename1 `eval_operand offop s = SOME offS` >>
-     TRY (qpat_assum `inst.inst_opcode = CREATE2` (K ALL_TAC) >>
-          Cases_on `eval_operand salt s` >> gvs[Excl "consume_create_outcome_eq"]) >>
      qmatch_goalsub_abbrev_tac `consume_create_outcome req s` >>
      Cases_on `consume_create_outcome req s` >>
      simp[Excl "consume_create_outcome_eq"]) >>
   qexists `srcpost` >> conj_tac >- first_assum ACCEPT_TAC >>
   drule_all ld_create_step_request_growth >> simp[]
-QED
-*)
-Theorem ptr_dalloca_create_request_growth[local]:
-  ptr_mixed_vars (births : (num # num) |-> (num # num)) positions TG tn f g s t /\
-  s.vs_labels = t.vs_labels /\ s.vs_outcomes = t.vs_outcomes /\
-  s.vs_call_ctx = t.vs_call_ctx /\
-  EVERY (ptr_nonopaque_operand f) inst.inst_operands /\
-  ptr_use_ok P pv inst /\ FDOM TG SUBSET pv /\ taint_ok f tn inst s /\
-  MEM inst.inst_opcode [CREATE;CREATE2] /\ step_inst fuel CT inst t = OK post ==>
-  ?srcpost. step_inst 0 CS inst s = OK srcpost /\
-    LENGTH s.vs_requests < LENGTH srcpost.vs_requests
-Proof
-  cheat
 QED
 
 (* The request clause is needed only at the paired source pre-state. *)

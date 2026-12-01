@@ -50,23 +50,20 @@ Proof
   simp[parameter_roots_def, resolved_parameter_entry_def]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
-Proof
-  simp[decode_invoke_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[]
-  >- (irule taint_ok_operand_exclusion >>
-      qexistsl_tac [`fn`, `inst`, `s`] >> simp[]) >>
-  `MEM (Var v) inst.inst_operands` by simp[] >>
-  drule_all disciplined_retpc_operand_use >> simp[]
-QED
-*)
 Theorem decoded_invoke_argument_clean:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (name,ops) /\ MEM op ops ==>
   op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v)
 Proof
-  cheat
+  strip_tac >>
+  `MEM op inst.inst_operands` by
+    (qpat_x_assum `decode_invoke inst = SOME _` mp_tac >>
+     simp[decode_invoke_def, AllCaseEqs()] >> rw[]) >>
+  conj_tac
+  >- (drule taint_ok_operand_exclusion >> disch_then irule >> simp[]) >>
+  rpt strip_tac >> qpat_x_assum `op = Var _` SUBST_ALL_TAC >>
+  drule_all disciplined_retpc_operand_use >> simp[]
 QED
 
 Theorem argument_value_clean_root:

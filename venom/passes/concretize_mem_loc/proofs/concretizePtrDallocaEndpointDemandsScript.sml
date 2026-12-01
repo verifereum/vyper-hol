@@ -171,31 +171,6 @@ QED
 
 (* Scalar equality is demanded only where the mask inspects a scalar value.
    Clean ADD/SUB pointers may relocate and need not have equal values. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 27: bypassed to count breaks
-Proof
-  strip_tac >>
-  Cases_on `inst.inst_opcode = MUL`
-  >- (irule ptr_dalloca_output_mask_clean >> simp[] >>
-      reverse conj_tac >- metis_tac[] >>
-      metis_tac[ptr_dalloca_mul_clean_demands]) >>
-  `!a b. inst.inst_operands = [a;b] /\
-     (inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR) ==>
-     eval_operand a s = eval_operand a t` by
-    (rpt strip_tac >> irule ptr_dalloca_shift_count_demands >>
-     simp[] >> metis_tac[MEM]) >>
-  Cases_on `inst.inst_operands` >> gvs[out_taint_def] >>
-  rename1 `a::ops` >> Cases_on `ops`
-  >- (gvs[] >> Cases_on `eval_operand a t` >> simp[] >>
-      rename1 `eval_operand a t = SOME wt` >>
-      qpat_x_assum `!wt'. _` (qspec_then `wt` mp_tac) >>
-      simp[] >> strip_tac >> simp[] >> rpt IF_CASES_TAC >> gvs[]) >>
-  rename1 `a::b::rest` >> Cases_on `rest` >> gvs[] >>
-  Cases_on `inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR`
-  >- (fs[] >> Cases_on `eval_operand a t` >> gvs[] >>
-      irule shift_taint_mono >> simp[]) >>
-  Cases_on `eval_operand a t` >> simp[]
-QED
-*)
 Theorem ptr_dalloca_runtime_mask_demands:
   fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
@@ -212,7 +187,32 @@ Theorem ptr_dalloca_runtime_mask_demands:
          key_taint tnt.t_trans wt SUBSET key_taint tn.t_trans w)) ==>
   out_taint tnt inst t SUBSET out_taint tn inst s
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `inst.inst_opcode = MUL`
+  >- (`!op. MEM op inst.inst_operands /\ op_taint tn op = {} ==>
+            eval_operand op s = eval_operand op t` by
+        (rpt strip_tac >> irule ptr_dalloca_mul_clean_demands >>
+         simp[] >>
+         qexistsl_tac [`P`, `TG`, `births`, `fn`, `ft`, `inst`, `positions`, `tn`] >>
+         simp[]) >>
+      irule (INST_TYPE [``:α`` |-> ``:ir_function``] ptr_dalloca_output_mask_clean) >>
+      simp[] >> qexists_tac `fn` >> simp[]) >>
+  `!a b. inst.inst_operands = [a;b] /\
+     (inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR) ==>
+     eval_operand a s = eval_operand a t` by
+    (rpt strip_tac >> irule ptr_dalloca_shift_count_demands >>
+     simp[] >> metis_tac[MEM]) >>
+  Cases_on `inst.inst_operands` >> gvs[out_taint_def] >>
+  rename1 `a::ops` >> Cases_on `ops`
+  >- (gvs[] >> Cases_on `eval_operand a t` >> simp[] >>
+      rename1 `eval_operand a t = SOME wt` >>
+      qpat_x_assum `!wt'. _` (qspec_then `wt` mp_tac) >>
+      simp[] >> strip_tac >> simp[] >> rpt IF_CASES_TAC >> gvs[]) >>
+  rename1 `a::b::rest` >> Cases_on `rest` >> gvs[] >>
+  Cases_on `inst.inst_opcode = SHL \/ inst.inst_opcode = SHR \/ inst.inst_opcode = SAR`
+  >- (fs[] >> Cases_on `eval_operand a t` >> gvs[] >>
+      irule shift_taint_mono >> simp[]) >>
+  Cases_on `eval_operand a t` >> simp[]
 QED
 
 Theorem ptr_dalloca_positive_retention:

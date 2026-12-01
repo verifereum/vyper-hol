@@ -22,7 +22,12 @@ Proof
        mem_read_ops_def, mem_write_ops_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 27: bypassed to count breaks
+Theorem layout_ret_front_clean:
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
+  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
+  MEM (Var v) (FRONT inst.inst_operands) ==>
+  clean_scalar (retpc_var fn) rv tn v
 Proof
   strip_tac >>
   `MEM (Var v) inst.inst_operands` by
@@ -31,21 +36,14 @@ Proof
   `ptr_use_ok P (fn_pv P fn) inst` by
     (fs[fn_ptr_ok_def] >> metis_tac[]) >>
   `v NOTIN fn_pv P fn` by metis_tac[layout_ret_pointer_absent] >>
-  simp[clean_scalar_def] >> rpt conj_tac
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
+    by simp[] >>
+  `op_taint tn (Var v) = {}` by
+    (drule_all taint_ok_operand_exclusion >> simp[]) >>
+  simp[clean_scalar_def] >> conj_tac
   >- (strip_tac >> drule_all disciplined_retpc_operand_use >>
-      strip_tac >> gvs[FRONT_APPEND])
-  >- metis_tac[] >>
-  irule taint_ok_operand_exclusion >> qexistsl_tac [`fn`, `inst`, `s`] >> simp[]
-QED
-*)
-Theorem layout_ret_front_clean:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
-  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
-  MEM (Var v) (FRONT inst.inst_operands) ==>
-  clean_scalar (retpc_var fn) rv tn v
-Proof
-  cheat
+      strip_tac >> gvs[FRONT_APPEND]) >>
+  metis_tac[]
 QED
 
 Theorem layout_ret_front_operand_agreement:

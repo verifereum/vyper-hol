@@ -314,103 +314,6 @@ Proof
   simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 31: bypassed to count breaks
-Proof
-  strip_tac >> drule_all joint_trace_edge_at >> strip_tac >> gnvs[] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `step_inst_base inst s = OK post` by
-    (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
-     simp[joint_transition_ordinary, step_inst_def]) >>
-  drule_all delegate_base_envelope >> strip_tac >>
-  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  `!op. MEM op [opg;opa;opn;opm] ==>
-    eval_operand op s = eval_operand op t` by suspend "scalar" >>
-  `MEM (w2n off,w2n sz) (source_memory_read_ranges inst s)` by
-    gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-  `?offT. eval_operand opd t = SOME offT /\
-     (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
-       joint_relocation_demand lo (concretize_positions C') q0 es qs c
-         (w2n off+i) (w2n offT+i))` by
-    (irule concretize_read_demand_geometry_headroom_static >> simp[] >>
-     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-     simp[mem_read_ops_def] >> metis_tac[]) >>
-  `read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t` by
-    (irule concretize_read_memory_bytes >> rpt strip_tac >>
-     `w2n off+i NOTIN tn.t_mem` by
-       (gvs[taint_ok_def] >>
-        first_x_assum (qspecl_then [`w2n off`,`w2n sz`,`w2n off+i`] mp_tac) >>
-        simp[] >> fs[]) >>
-     drule local_rel_demand >> simp[frameRelocationDemandTheory.demand_agree_def] >>
-     metis_tac[]) >>
-  `tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
-     (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
-   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
-     (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (`active_inst fn inst s` by
-       (fs[joint_config_reachable_def] >>
-         metis_tac[joint_origin_history_projection,
-           frameHistoryDefinitionsTheory.frame_history_active]) >>
-     `gas_cut ncut vs0 s` by
-       metis_tac[layout_cut_safe_edge_frame, layout_cut_safe_frame,
-                 layout_cut_safe_frame_cfg] >>
-     `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>
-     `inst.inst_opcode <> INVOKE` by simp[] >>
-     `step_inst 0 C inst s = OK post` by
-       gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>
-     `LENGTH s.vs_requests < LENGTH post.vs_requests` by
-       (drule delegate_success_envelope >> strip_tac >>
-        qpat_x_assum `consume_call_outcome _ _ _ _ = _` mp_tac >>
-        simp[consume_call_outcome_def, record_request_def, computed_precompile_def,
-             venom_call_request_def, update_var_def, pairTheory.UNCURRY,
-             Excl "consume_call_outcome_eq"] >> strip_tac >>
-        gvs[update_var_def]) >>
-     drule_all taint_within_upto_request >> simp[]) >>
-  `post.vs_allocas = s.vs_allocas` by metis_tac[delegate_execution_fields] >>
-  `?roT. eval_operand opr t = SOME roT /\
-    (!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b /\
-      w2n ro <= a /\ a < w2n ro+LENGTH (TAKE (w2n rs) post.vs_returndata) ==>
-      b = w2n roT+(a-w2n ro)) /\
-    (!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b /\
-      ~(w2n ro <= a /\ a < w2n ro+LENGTH (TAKE (w2n rs) post.vs_returndata)) ==>
-      joint_relocation_demand lo (concretize_positions C') q0 es qs c a b /\
-      ~(w2n roT <= b /\ b < w2n roT+LENGTH (TAKE (w2n rs) post.vs_returndata)))`
-    by suspend "output" >>
-  `?tpost. exec_delegatecall inst t gas addr offT sz roT rs = OK tpost /\
-    local_rel (\u. F)
-      (guarded_ptr (retpc_var fn)
-        (activation_lookup (0:num) (concretize_positions C')
-          (birth::ids) (fn::MAP (\f. f.cf_fn) stk))
-        (origin_set rv inst.inst_outputs NONE))
-      (guarded_bytes (retpc_var fn) (origin_set rv inst.inst_outputs NONE)
-        (step_taint inst s post tn))
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      concretize_local_obs post tpost /\
-    concretize_supplement D (step_taint inst s post tn) post tpost /\
-    relocation_env post tpost /\ relocation_reader_context post tpost` by
-    (irule concretize_delegate_local_execution >> simp[] >>
-     (conj_tac >- (qexists_tac `fn` >> simp[])) >>
-     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
-     qexistsl_tac [`off`,`ro`] >> fs[] >> metis_tac[]) >>
-  qexists_tac `tpost` >> asm_rewrite_tac[] >>
-  conj_tac >- suspend "step" >>
-  `post.vs_returndata = tpost.vs_returndata` by
-    (fs[local_rel_def, concretize_local_obs_def, dead_result_rel_def] >>
-     irule listTheory.LIST_EQ >> simp[]) >>
-  `s.vs_call_ctx = t.vs_call_ctx /\ s.vs_outcomes = t.vs_outcomes` by
-    fs[relocation_env_def, concretize_supplement_def] >>
-  irule concretize_delegate_taint_order >> simp[] >>
-  goal_assum (drule_at (Pat `relocation_taint_le _ _ _`)) >>
-  fs[MEM] >> metis_tac[]
-QED
-*)
 Theorem concretize_delegate_local_complete_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -459,9 +362,103 @@ Theorem concretize_delegate_local_complete_headroom_static:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  cheat
+  strip_tac >> drule_all joint_trace_edge_at >> strip_tac >> gnvs[] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `step_inst_base inst s = OK post` by
+    (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+     simp[joint_transition_ordinary, step_inst_def]) >>
+  drule_all delegate_base_envelope >> strip_tac >>
+  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `!op. MEM op [opg;opa;opn;opm] ==>
+    eval_operand op s = eval_operand op t` by suspend "scalar" >>
+  `MEM (w2n off,w2n sz) (source_memory_read_ranges inst s)` by
+    gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+  `?offT. eval_operand opd t = SOME offT /\
+     (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
+       joint_relocation_demand lo (concretize_positions C') q0 es qs c
+         (w2n off+i) (w2n offT+i))` by
+    (irule concretize_read_demand_geometry_headroom_static >> simp[] >>
+     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
+     simp[mem_read_ops_def] >> metis_tac[]) >>
+  `read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t` by
+    (irule concretize_read_memory_bytes >> rpt strip_tac >>
+     `w2n off+i NOTIN tn.t_mem` by
+       (qpat_x_assum `taint_ok fn tn inst s` mp_tac >>
+        pure_rewrite_tac[taint_ok_def] >> strip_tac >>
+        qpat_x_assum `!a n b. MEM (a,n) _ /\ _ ==> _`
+          (qspecl_then [`w2n off`,`w2n sz`,`w2n off+i`] mp_tac) >>
+        simp[]) >>
+     drule local_rel_demand >> simp[frameRelocationDemandTheory.demand_agree_def] >>
+     metis_tac[]) >>
+  `tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
+     (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+   tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
+     (s.vs_transient s.vs_call_ctx.cc_address)` by
+    (`active_inst fn inst s` by
+       (fs[joint_config_reachable_def] >>
+         metis_tac[joint_origin_history_projection,
+           frameHistoryDefinitionsTheory.frame_history_active]) >>
+     `gas_cut ncut vs0 s` by
+       metis_tac[layout_cut_safe_edge_frame, layout_cut_safe_frame,
+                 layout_cut_safe_frame_cfg] >>
+     `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>
+     `inst.inst_opcode <> INVOKE` by simp[] >>
+     `step_inst 0 C inst s = OK post` by
+       gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>
+     `LENGTH s.vs_requests < LENGTH post.vs_requests` by
+       (drule delegate_success_envelope >> strip_tac >>
+        qpat_x_assum `consume_call_outcome _ _ _ _ = _` mp_tac >>
+        simp[consume_call_outcome_def, record_request_def, computed_precompile_def,
+             venom_call_request_def, update_var_def, pairTheory.UNCURRY,
+             Excl "consume_call_outcome_eq"] >> strip_tac >>
+        gvs[update_var_def]) >>
+     drule_all taint_within_upto_request >> simp[]) >>
+  `post.vs_allocas = s.vs_allocas` by metis_tac[delegate_execution_fields] >>
+  `?roT. eval_operand opr t = SOME roT /\
+    (!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b /\
+      w2n ro <= a /\ a < w2n ro+LENGTH (TAKE (w2n rs) post.vs_returndata) ==>
+      b = w2n roT+(a-w2n ro)) /\
+    (!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b /\
+      ~(w2n ro <= a /\ a < w2n ro+LENGTH (TAKE (w2n rs) post.vs_returndata)) ==>
+      joint_relocation_demand lo (concretize_positions C') q0 es qs c a b /\
+      ~(w2n roT <= b /\ b < w2n roT+LENGTH (TAKE (w2n rs) post.vs_returndata)))`
+    by suspend "output" >>
+  `?tpost. exec_delegatecall inst t gas addr offT sz roT rs = OK tpost /\
+    local_rel (\u. F)
+      (guarded_ptr (retpc_var fn)
+        (activation_lookup (0:num) (concretize_positions C')
+          (birth::ids) (fn::MAP (\f. f.cf_fn) stk))
+        (origin_set rv inst.inst_outputs NONE))
+      (guarded_bytes (retpc_var fn) (origin_set rv inst.inst_outputs NONE)
+        (step_taint inst s post tn))
+      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
+      concretize_local_obs post tpost /\
+    concretize_supplement D (step_taint inst s post tn) post tpost /\
+    relocation_env post tpost /\ relocation_reader_context post tpost` by
+    (irule concretize_delegate_local_execution >> simp[] >>
+     (conj_tac >-
+        (qpat_x_assum `taint_ok fn tn inst s` mp_tac >> simp[taint_ok_def])) >>
+     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
+     qexistsl_tac [`off`,`ro`] >> fs[] >> metis_tac[]) >>
+  qexists_tac `tpost` >> asm_rewrite_tac[] >>
+  conj_tac >- suspend "step" >>
+  `post.vs_returndata = tpost.vs_returndata` by
+    (fs[local_rel_def, concretize_local_obs_def, dead_result_rel_def] >>
+     irule listTheory.LIST_EQ >> simp[]) >>
+  `s.vs_call_ctx = t.vs_call_ctx /\ s.vs_outcomes = t.vs_outcomes` by
+    fs[relocation_env_def, concretize_supplement_def] >>
+  irule concretize_delegate_taint_order >> simp[] >>
+  goal_assum (drule_at (Pat `relocation_taint_le _ _ _`)) >>
+  fs[MEM] >> metis_tac[]
 QED
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 31: bypassed to count breaks
 Resume concretize_delegate_local_complete_headroom_static[scalar]:
   rpt strip_tac >>
   `!v. op = Var v ==> FLOOKUP rv v = NONE` by
@@ -482,8 +479,6 @@ Resume concretize_delegate_local_complete_headroom_static[scalar]:
   (conj_tac >- metis_tac[]) >> (conj_tac >- metis_tac[]) >>
   qexists_tac `inst` >> simp[] >> fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 31: bypassed to count breaks
 Resume concretize_delegate_local_complete_headroom_static[output]:
   `?roT. eval_operand opr t = SOME roT /\
     (!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b /\
@@ -519,17 +514,12 @@ Resume concretize_delegate_local_complete_headroom_static[output]:
   simp_tac bool_ss [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
   metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 31: bypassed to count breaks
 Resume concretize_delegate_local_complete_headroom_static[step]:
   qpat_x_assum `!op. MEM op _ ==> _` mp_tac >> simp[MEM] >> strip_tac >>
   pure_once_rewrite_tac[step_inst_base_def] >>
   asm_rewrite_tac[venomInstTheory.opcode_case_def] >> fs[] >> simp[]
 QED
-*)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 31: bypassed to count breaks
 Finalise concretize_delegate_local_complete_headroom_static
-*)
 
 Theorem concretize_delegate_local_complete:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
