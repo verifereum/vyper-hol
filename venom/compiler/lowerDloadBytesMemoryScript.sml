@@ -8,7 +8,39 @@ Ancestors
   venomExecSemantics venomState venomInst memLocDefs finite_map
   list words pred_set lowerDloadRelocation codegenRel arithmetic
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
+Theorem ld_reachable_bytes_memory:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;off;sz] /\
+  ~in_revert_forward fn s /\
+  ld_owned_vars V E AG BH tn u0 s t0 /\
+  (!v. MEM (Var v) [dst;off;sz] ==> v IN V) /\
+  (!v owner bs size. FLOOKUP AG v = SOME(owner,(bs,size)) ==> owner IN live) /\
+  (!owner bs bt size. owner IN live /\ ld_site_entry E owner bs bt size ==>
+    lo <= bs /\ lo <= bt /\ bs+size < dimword(:256) /\
+    bt+size < dimword(:256)) /\
+  (!owner bs bt size. owner IN live /\ ld_site_entry E owner bs bt size ==>
+    bs+size <= dyn_floor CS s /\ bt+size <= dyn_floor CS s) /\
+  (!owner other bs bt size cs ct cz.
+    owner IN live /\ other IN live /\ owner <> other /\
+    ld_site_entry E owner bs bt size /\ ld_site_entry E other cs ct cz ==>
+    (bs+size <= cs \/ cs+cz <= bs) /\ (bt+size <= ct \/ ct+cz <= bt)) /\
+  ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
+    tn.t_mem u0.t_mem (\a. read_memory a 1 s) (\b. read_memory b 1 t0) /\
+  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
+  a.inst_outputs = [av] /\
+  c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
+  (!v. dst = Var v ==> v <> av) /\ (!v. sz = Var v ==> v <> av) /\
+  ld_target_prefix CT [a;c] t0 u0 (SUC (SUC 0)) t u /\
+  code_layout_valid s /\ t0.vs_code = s.vs_code /\
+  eval_operand (Label "code_end") t0 =
+    SOME (n2w (LENGTH s.vs_code - LENGTH s.vs_data_section)) /\
+  dload_offset_ok CS fn inst s ==>
+  ?z. step_inst fuel CS inst s = OK z /\
+    ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
+      (step_taint inst s z tn).t_mem u.t_mem
+      (\a. read_memory a 1 z) (\b. read_memory b 1 t)
 Proof
   strip_tac >>
   `eval_operand off s = eval_operand off t0 /\
@@ -51,45 +83,7 @@ Proof
     (irule ld_shared_payload_write >> gvs[ADD_COMM]) >>
   gvs[ld_byte_rel_def, read_memory_def, read_byte_def] >> first_assum ACCEPT_TAC
 QED
-*)
-Theorem ld_reachable_bytes_memory:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;off;sz] /\
-  ~in_revert_forward fn s /\
-  ld_owned_vars V E AG BH tn u0 s t0 /\
-  (!v. MEM (Var v) [dst;off;sz] ==> v IN V) /\
-  (!v owner bs size. FLOOKUP AG v = SOME(owner,(bs,size)) ==> owner IN live) /\
-  (!owner bs bt size. owner IN live /\ ld_site_entry E owner bs bt size ==>
-    lo <= bs /\ lo <= bt /\ bs+size < dimword(:256) /\
-    bt+size < dimword(:256)) /\
-  (!owner bs bt size. owner IN live /\ ld_site_entry E owner bs bt size ==>
-    bs+size <= dyn_floor CS s /\ bt+size <= dyn_floor CS s) /\
-  (!owner other bs bt size cs ct cz.
-    owner IN live /\ other IN live /\ owner <> other /\
-    ld_site_entry E owner bs bt size /\ ld_site_entry E other cs ct cz ==>
-    (bs+size <= cs \/ cs+cz <= bs) /\ (bt+size <= ct \/ ct+cz <= bt)) /\
-  ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
-    tn.t_mem u0.t_mem (\a. read_memory a 1 s) (\b. read_memory b 1 t0) /\
-  a.inst_opcode = ADD /\ a.inst_operands = [off;Label "code_end"] /\
-  a.inst_outputs = [av] /\
-  c.inst_opcode = CODECOPY /\ c.inst_operands = [dst;Var av;sz] /\
-  (!v. dst = Var v ==> v <> av) /\ (!v. sz = Var v ==> v <> av) /\
-  ld_target_prefix CT [a;c] t0 u0 (SUC (SUC 0)) t u /\
-  code_layout_valid s /\ t0.vs_code = s.vs_code /\
-  eval_operand (Label "code_end") t0 =
-    SOME (n2w (LENGTH s.vs_code - LENGTH s.vs_data_section)) /\
-  dload_offset_ok CS fn inst s ==>
-  ?z. step_inst fuel CS inst s = OK z /\
-    ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
-      (step_taint inst s z tn).t_mem u.t_mem
-      (\a. read_memory a 1 z) (\b. read_memory b 1 t)
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
 Resume ld_reachable_bytes_memory[footprint]:
   Cases_on `w2n n = 0` >- simp[] >>
   drule_all ld_annotated_access_ok >> strip_tac >>
@@ -106,9 +100,7 @@ Resume ld_reachable_bytes_memory[footprint]:
     suspend "classify" >>
   simp_tac bool_ss [Abbr `R`] >> irule ld_fixed_live_write_footprint >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
 Resume ld_reachable_bytes_memory[classify]:
   mp_tac (Q.INST [`off` |-> `w2n (p:bytes32)`, `len` |-> `w2n (n:bytes32)`,
                   `fl` |-> `dyn_floor CS s`] ld_access_write_classification) >>
@@ -138,8 +130,5 @@ Resume ld_reachable_bytes_memory[classify]:
   `w2n p + w2n n <= bs'+sz'` by decide_tac >>
   drule_all ld_owned_address_transport >> metis_tac[ADD_COMM]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
 Finalise ld_reachable_bytes_memory
-*)
