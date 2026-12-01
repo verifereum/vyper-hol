@@ -52,4 +52,3 @@ Proof
      vyperTargetPlaceWriteTheory.writable_place_result_def,
      storage_result_region_def] >> gvs[]
 QED
-

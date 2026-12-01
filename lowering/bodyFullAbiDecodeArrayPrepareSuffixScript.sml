@@ -491,4 +491,3 @@ Resume abi_decode_array_prepare_suffix_width_joint[certificate]:
 QED
 
 Finalise abi_decode_array_prepare_suffix_width_joint
-

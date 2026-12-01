@@ -245,4 +245,3 @@ Proof
       gvs[] >> metis_tac[pred_setTheory.SUBSET_REFL]) >>
   simp[ptr_val_ok_def, is_word_type_def]
 QED
-

@@ -604,4 +604,3 @@ Proof
        simp[] >> metis_tac[]) >>
    metis_tac[])
 QED
-

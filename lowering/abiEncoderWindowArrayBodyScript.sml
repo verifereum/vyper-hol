@@ -1503,4 +1503,3 @@ Proof
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`obsv` |-> `T`]
     (SPEC_ALL window_array_dynamic_body_run_core))) >> simp[]
 QED
-

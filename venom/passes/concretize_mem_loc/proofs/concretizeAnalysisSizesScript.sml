@@ -103,4 +103,3 @@ Proof
   drule context_alloca_size_local >>
   disch_then (qspec_then `fn` assume_tac) >> rpt strip_tac >> gvs[]
 QED
-

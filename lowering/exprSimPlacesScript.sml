@@ -103,4 +103,3 @@ Proof
      gvs[expr_sim_pre_body, int_calls_expr_def] >> metis_tac[]) >>
   simp[expr_sim_case_of_vv]
 QED
-

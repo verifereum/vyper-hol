@@ -68,4 +68,3 @@ Theorem cache_sizes_ok_return:
 Proof
   metis_tac[cache_sizes_ok_transport, return_bind_cache]
 QED
-
