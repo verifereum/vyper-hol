@@ -102,12 +102,14 @@ Proof
      rename1 `FLOOKUP G vv` >> Cases_on `FLOOKUP G vv` >> simp[] >>
      `vv IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
      metis_tac[ptr_use_ok_log_scalar]) >>
+  `MEM op inst.inst_operands` by
+    (fs[MEM_REVERSE] >> metis_tac[]) >>
   `op_taint tn op = {}` by
-    (mp_tac taint_ok_observation_operand >>
-     (impl_tac >- (simp[MEM_REVERSE] >> metis_tac[MEM])) >> simp[]) >>
+    (irule (INST_TYPE [alpha |-> ``:ir_function``] taint_ok_observation_operand) >>
+     map_every qexists_tac [`fn`, `inst`, `s`] >> simp[]) >>
   `!name. op = Var name ==> ~retpc_var fn name` by
     (rpt gen_tac >> strip_tac >> irule ordinary_operand_not_retpc >> simp[] >>
-     qexists_tac `inst` >> simp[MEM_REVERSE] >> metis_tac[MEM]) >>
+     qexists_tac `inst` >> gvs[]) >>
   `ricf_opaque_frame_agree fn D (ircf_dead (ricf_original_copy_ids C) s stk)
     sites (ricf_complete_params PG s.vs_params) G tn s t` by
     fs[ricf_execution_invariant_def] >>
