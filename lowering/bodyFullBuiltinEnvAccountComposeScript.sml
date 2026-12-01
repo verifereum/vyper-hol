@@ -11,7 +11,7 @@ Ancestors
   gasShadowCompileStmtHelpers gasShadowState gasShadow vyperTyping vyperTypeSystem vyperAST
   fragGasSeqPtr emitHelper emitHelperProps compileEnv allocaHistory
   vyperStorageTrace vyperStorageFootprint fragExec exprSimUnopComposeProps
-  vyperContext vyperState vyperInterpreter list bodyFullUnaryValueCompose
+  vyperContext vyperState vyperInterpreter list
   venomInst venomState codegenRel contextCodegenRel unitTransformDefs
   ptrDiscipline memSafeRun ptrSafeRun fragGasOriginPtr
   bodyPtrDefs stateRelProj bodyFullBopOperandEntry bodyFullWordNotSource

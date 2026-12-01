@@ -12,7 +12,7 @@
 
 Theory exprSimSubscriptArray
 Ancestors words[qualified,ignore_grammar]
-  exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage exprSimPopNested
+  exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage
   exprSimArrayIndex exprSimSubscriptArrayFramed exprSimSubscriptArrayCompose
   abiEncodeArgsSim abiEncodeArgsCase exprSimAbiEncodeArgsMaterializePath targetSubscriptMemory
   exprSimSliceOrdinaryContinue
@@ -20,6 +20,8 @@ Ancestors words[qualified,ignore_grammar]
   exprSimSubscriptArrayLiveMemory exprSimSubscriptArrayLiveMemoryValue
   exprSimSubscriptArrayLiveImmutable exprSimSubscriptArrayLiveStorageSuffix exprReasonOperand
   evalNoHalt
+  popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
 
 (* An element of an array whose index leaves the locals and the immutables
    as they were, and whose base the index's fragment keeps as it is: an

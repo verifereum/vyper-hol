@@ -211,16 +211,6 @@ Proof
   gvs[vv_store_bound_def]
 QED
 
-Theorem extcall_horizon_gas[local]:
-  valid_horizon cx (es with gas_obs := gs) H obs <=>
-  valid_horizon cx es H obs
-Proof
-  `storage_well_formed_on cx (es with gas_obs := gs) (FST H) <=>
-   storage_well_formed_on cx es (FST H)` by
-    (irule storage_well_formed_on_backends >> simp[]) >>
-  simp[valid_horizon_def]
-QED
-
 Theorem extcall_pos_aggregate_outcome:
   body_expr_full_ok_mods mods exps cx e /\ (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\

@@ -17,82 +17,6 @@ Ancestors
 Libs
   fragFuelLib
 
-(* These element actions are straight-line for every info constructor, not
-   only for the constructors produced by the ABI type analysis. *)
-Theorem fuel_ok_encode_static_info[local]:
-  !dst src ei Wv E.
-    fuel_ok Wv {} E (compile_abi_encode_static_info dst src ei)
-Proof
-  rpt gen_tac >> Cases_on `ei` >>
-  simp_tac std_ss [compile_abi_encode_static_info_def,
-    compile_abi_encode_static_def] >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void_any] >>
-  simp[is_terminator_def]
-QED
-
-(* In particular Wv = {} protects the allocated pointer, the saved index,
-   and all variables below the body entry supply through element encoding. *)
-Theorem fuel_ok_encode_static_body[local]:
-  !ip src dst ei asz msz Wv E.
-    fuel_ok Wv {} E (abi_encode_array_static_body ip src dst ei asz msz)
-Proof
-  rpt gen_tac >>
-  simp_tac std_ss [abi_encode_array_static_body_def,
-    abi_encode_array_addresses_def,
-    abiDecoderDynamicLoopSetupTheory.abi_decode_array_head_setup_def,
-    abiDecoderDynamicLoopSetupTheory.abi_decode_indexed_coordinates_def] >>
-  fuel_auto [fuel_ok_encode_static_info, fuel_ok_emit_op] >>
-  simp[is_terminator_def]
-QED
-
-Theorem encode_static_body_entry[local]:
-  abi_encode_array_static_body ip src dst ei asz msz st = (idx,end_st) /\
-  fn_has_code st end_st func /\ st.cs_current_insts = [] ==>
-  ?bb. lookup_block st.cs_current_bb func.fn_blocks = SOME bb /\
-       phi_prefix_length bb.bb_instructions = 0
-Proof
-  strip_tac >> drule abi_encode_array_static_body_trace >> strip_tac >>
-  `cs_extends st prepared` by
-    (drule abi_encode_array_addresses_shape >>
-     simp[inst_extends_def, cs_extends_def] >> metis_tac[]) >>
-  `cs_extends prepared end_st` by
-    metis_tac[cs_appends_abi_encode_static_info, cs_appends_def] >>
-  `fn_has_code st prepared func` by metis_tac[fn_has_code_split] >>
-  drule abi_encode_array_addresses_head >> strip_tac >>
-  qpat_assum `fn_has_code st prepared func`
-    (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [fn_has_code_def]) >>
-  strip_tac >> qexists_tac `bb` >>
-  gvs[IS_PREFIX_APPEND, phi_prefix_length_def, mk_inst_def]
-QED
-
-Theorem encode_static_register_bounds[local]:
-  abiDecoderIndexInit$abi_decode_index_init st = (ip,owner_st) /\
-  abi_encode_array_header ip len owner_st = (labels,body_st) /\
-  abi_encode_array_static_body ip src dst ei asz msz body_st = (idx,body_end) /\
-  (!x. len = Var x ==> var_below st.cs_next_var x) ==>
-  st.cs_next_var < body_st.cs_next_var /\
-  body_st.cs_next_var < body_end.cs_next_var /\
-  ip <> idx /\ len <> ip /\ len <> idx /\
-  len <> Var (STRING #"%" (toString body_end.cs_next_var))
-Proof
-  strip_tac >> drule abiDecoderIndexInitTheory.abi_decode_index_init_shape >>
-  strip_tac >>
-  `body_st.cs_next_var = owner_st.cs_next_var + 3` by
-    (qpat_x_assum `abi_encode_array_header _ _ _ = _` mp_tac >>
-     simp[abiEncoderArrayHeaderTheory.abi_encode_array_header_shape] >>
-     strip_tac >> gvs[]) >>
-  drule abi_encode_array_static_body_index >> strip_tac >>
-  drule abi_encode_array_static_body_trace >> strip_tac >>
-  drule abi_encode_array_addresses_shape >> strip_tac >>
-  `prepared.cs_next_var <= body_end.cs_next_var` by
-    metis_tac[fuel_ok_encode_static_info, fuel_ok_def] >>
-  `st.cs_next_var < body_st.cs_next_var /\
-   body_st.cs_next_var < body_end.cs_next_var` by decide_tac >>
-  asm_simp_tac (srw_ss()) [ASCIInumbersTheory.toString_11] >>
-  `st.cs_next_var <= body_end.cs_next_var` by decide_tac >>
-  Cases_on `len` >> gvs[var_below_def] >> metis_tac[]
-QED
-
 Theorem encode_static_loop_no_phi[local]:
   compile_abi_encode_dyn_static_loop dst src ei asz msz len st = (out,st') /\
   cs_no_phi st ==> cs_no_phi st'
@@ -309,50 +233,6 @@ Proof
     exprLoweringPropsTheory.run_inst_seq_def] >>
   simp[step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
     venomStateTheory.eval_operand_def, lookup_var_update_var]
-QED
-
-Theorem encode_static_header_branch[local]:
-  !id iv cmp done i n s body_lbl exit_lbl.
-    step_inst_base (mk_inst id JNZ
-      [Var done; Label exit_lbl; Label body_lbl] [])
-      (abi_encode_array_header_state iv cmp done i n s) =
-    OK (jump_to (if i < n then body_lbl else exit_lbl)
-      (abi_encode_array_header_state iv cmp done i n s))
-Proof
-  rpt gen_tac >>
-  simp[step_inst_base_opcode_eqs, mk_inst_def,
-    abiEncoderArrayHeaderTheory.abi_encode_array_header_state_def,
-    venomStateTheory.eval_operand_def, lookup_var_update_var] >>
-  Cases_on `i < n` >> simp[bool_to_word_def]
-QED
-
-Theorem encode_static_header_frame[local]:
-  !iv cmp done i n s op.
-    op <> Var iv /\ op <> Var cmp /\ op <> Var done ==>
-    eval_operand op (abi_encode_array_header_state iv cmp done i n s) =
-    eval_operand op s
-Proof
-  simp[abiEncoderArrayHeaderTheory.abi_encode_array_header_state_def,
-    ssaOperandFrameTheory.eval_operand_update_var_avoids]
-QED
-
-Theorem encode_static_header_memory[local]:
-  !iv cmp done i n s addr.
-    mload addr (abi_encode_array_header_state iv cmp done i n s) = mload addr s
-Proof
-  simp[abiEncoderArrayHeaderTheory.abi_encode_array_header_state_def,
-    ssaOperandFrameTheory.mload_update_var]
-QED
-
-Theorem encode_static_header_vars_kept[local]:
-  !iv cmp done i n s N.
-    ~var_below N iv /\ ~var_below N cmp /\ ~var_below N done ==>
-    vars_kept N {} s (abi_encode_array_header_state iv cmp done i n s)
-Proof
-  rpt gen_tac >> strip_tac >> simp[vars_kept_def] >> rpt strip_tac >>
-  `eval_operand (Var x) (abi_encode_array_header_state iv cmp done i n s) =
-   eval_operand (Var x) s` suffices_by simp[venomStateTheory.eval_operand_def] >>
-  irule encode_static_header_frame >> simp[] >> metis_tac[]
 QED
 
 Theorem encode_static_countdown_range[local]:

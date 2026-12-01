@@ -16,8 +16,6 @@
  *                          (targetSubscriptCase)
  *   target_case_all        — every target, by induction, from the indices'
  *                          judgments
- *   target_idx_case_ok     — the indices' judgments from
- *                          expr_ok, with no internal calls
  *   target_place_sim       — the judgment for eval_target_place: the place
  *                          of a target typed by a value type
  *   eval_base_place_sim_inv — expr_sim_inv after the target's evaluation
@@ -65,19 +63,6 @@ Proof
   rw[target_idx_case_def, target_name_case, target_toplevel_case]
   >- (irule target_subscript_case >> metis_tac[]) >>
   irule target_attr_case >> metis_tac[]
-QED
-
-(* With no internal calls, the indices' judgments follow from expr_ok, as
-   compile_expr_sim's induction hypotheses give it. *)
-Theorem target_idx_case_ok:
-  !bt nocalls ctx func cenv cx.
-    int_calls_target bt = [] /\
-    (!e. MEM e (target_indices bt) ==> expr_ok cenv e) ==>
-    target_idx_case nocalls ctx func cenv cx bt
-Proof
-  recInduct base_assignment_target_induct >>
-  rw[target_idx_case_def, supportedExprsTheory.target_indices_def, int_calls_expr_def] >>
-  metis_tac[expr_case_of_ok, MEM_APPEND, MEM]
 QED
 
 (* ===== Places ===== *)

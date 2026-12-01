@@ -131,24 +131,6 @@ Proof
      dfAnalyzeProofsTheory.bigunion_image_card_le_sum]
 QED
 
-(* FDOM of fold result ⊆ valid_inst_keys when label is in fn_blocks *)
-Theorem df_fold_block_fdom_subset[local]:
-  !fn lbl bb init_val fv im.
-    MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\
-    df_fold_block Forward (vardef_transfer ()) lbl
-      bb.bb_instructions init_val = (fv, im) ==>
-    FDOM im SUBSET vardef_valid_inst_keys fn
-Proof
-  rw[] >> drule dfAnalyzeProofsTheory.df_fold_block_fdom >> rw[] >>
-  rw[vardef_valid_inst_keys_def, pred_setTheory.SUBSET_DEF,
-     pred_setTheory.IN_BIGUNION, listTheory.MEM_MAP,
-     pred_setTheory.IN_IMAGE, pred_setTheory.IN_COUNT] >>
-  qexists_tac `IMAGE (\i. (bb.bb_label, i))
-    (count (LENGTH bb.bb_instructions + 1))` >>
-  rw[pred_setTheory.IN_IMAGE, pred_setTheory.IN_COUNT] >>
-  qexists_tac `bb` >> rw[]
-QED
-
 (* ===== Convergence helper lemmas ===== *)
 
 (* df_boundary length ≤ LENGTH all_vars (from ALL_DISTINCT + subset) *)

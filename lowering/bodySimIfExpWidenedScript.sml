@@ -19,9 +19,11 @@ Ancestors
   exprSimSource exprSimIfExpWidenedRoot exprSimUnwrap loweringPosts
   entryDecodeStaticProps abiBuiltinEncodeWord
   exprSimHypsDefs
-  list bodySim  exprSimHyps exprSimOperators exprSimAttribute
-  exprSimPlaces exprSimPopNested targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
+  list bodySim exprSimHyps exprSimOperators exprSimAttribute
+  exprSimPlaces targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
   vyperInterpreter vyperState vyperContext vyperTypeCallGraph
+  popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
 
 (* A ternary with an arm whose value the lowering lays out differently from
    its source type: an internal call whose callee's return type the call's

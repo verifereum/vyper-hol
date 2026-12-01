@@ -215,53 +215,6 @@ Definition for_captured_storage_round_scope_def:
       (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) :: ei.scopes
 End
 
-(* Recover the outer-scope resources at the actual scoped entry, not at the
-   earlier scalar or expression endpoint. *)
-Theorem for_captured_storage_outer_entry[local]:
-  expr_sim_inv bc cx (extend_local env id typ F)
-    (for_captured_storage_round_scope id tyv ei v) /\
-  stmt_state_rel H ctx func bc cx (for_captured_storage_round_scope id tyv ei v) z /\
-  cenv_top_ext c0 bc (for_captured_storage_round_scope id tyv ei v).scopes /\
-  lookup_scopes id ei.scopes = NONE /\
-  ret_pc_ok bc sb0 z /\ return_buf_frame d bc sb0 z /\
-  (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
-  (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
-  local_ptrs_reserved c0 sa0 /\ ~not_fresh_at sa0 p /\
-  fn_inst_ids_distinct func /\ MEM inst (fn_insts func) /\ inst.inst_outputs = [p] /\
-  FLOOKUP z.vs_allocas inst.inst_id = SOME (w2n dst,nb) ==>
-  value_has_type tyv v /\ ret_pc_ok c0 sa0 z /\ return_buf_frame d c0 sa0 z /\
-  w2n dst + nb <= z.vs_alloca_next /\
-  (!name b sz. local_region c0 ei.scopes z name b sz ==>
-   w2n dst + nb <= b \/ b + sz <= w2n dst)
-Proof
-  pure_rewrite_tac[for_captured_storage_round_scope_def] >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `expr_sim_inv bc cx _ eb` >>
-  `state_well_typed eb` by fs[expr_sim_inv_def] >>
-  `value_has_type tyv v` by
-    (drule lookup_scopes_state_well_typed_value_has_type >>
-     disch_then (qspec_then `id` mp_tac) >>
-     simp[Abbr `eb`,lookup_scopes_def,FLOOKUP_UPDATE]) >>
-  `bc.ce_return_buf = c0.ce_return_buf /\ bc.ce_return_pc = c0.ce_return_pc` by
-    (drule cenv_top_ext_same_frame >> simp[same_frame_def] >>
-     disch_then (fn th => once_rewrite_tac[GSYM (CONJUNCT1 th)] >> simp[])) >>
-  `ret_pc_ok c0 sa0 z` by fs[ret_pc_ok_def] >>
-  `return_buf_frame d c0 sa0 z` by
-    (Cases_on `d` >> gvs[return_buf_frame_def] >> PairCases_on `x` >>
-     fs[return_buf_frame_def] >> metis_tac[]) >>
-  `stmt_state_rel H ctx func c0 cx ei z` by
-    (`ei = eb with scopes := ei.scopes` by simp[Abbr `eb`,evaluation_state_component_equality] >>
-     pop_assum SUBST1_TAC >> irule stmt_state_rel_pop_top_ext >>
-     reverse conj_tac >- (qexists `bc` >> simp[Abbr `eb`]) >>
-     simp[Abbr `eb`,FDOM_FUPDATE]) >>
-  qpat_assum `stmt_state_rel H ctx func c0 cx ei z`
-    (mp_then Any strip_assume_tac stmt_state_rel_local_ptrs_alloca) >>
-  `w2n dst + nb <= z.vs_alloca_next` by (drule_all alloca_site_registered_below >> simp[]) >>
-  simp[] >> rpt strip_tac >>
-  `not_local_ptr c0 ei.scopes p` by metis_tac[exprSimOperandsTheory.fresh_not_local_ptr] >>
-  drule_all local_ptrs_rel_alloca_disjoint >>
-  simp[loweringStateRelDefsTheory.regions_disjoint_def]
-QED
-
 (* The scalar/copy endpoint supplies the resources for the scoped body. *)
 Definition for_captured_storage_round_entry_def:
   for_captured_storage_round_entry exps (DF,lo,d,ctx,func) (cx,c0,bc,env,sb0,stmts)

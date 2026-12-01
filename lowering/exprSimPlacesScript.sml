@@ -8,17 +8,12 @@
  * subscripts (exprSimTuple's compile_subscript_tuple_sim), a dispatch that
  * disagrees with the base's type and subscripts of any base but an array, a
  * tuple or a mapping, which do not type.  Mapping subscripts are
- * compile_subscript_map_case (exprSimSubscriptMap).  Pop on a storage variable is
- * compile_pop_storage_sim; pop on a nested target is compile_pop_nested_sim,
- * by exprSimPopNested's pop_nested_sim, whose residuals are listed there.
+ * compile_subscript_map_case (exprSimSubscriptMap).
  * Root immutable pop is rejected by the source checker, as in Python.
  *
  * TOP-LEVEL:
  *   compile_attribute_sim — struct fields (#558), row 2: by
  *                           compile_attribute_vv_sim
- *   compile_pop_sim       — pop on a dynamic array, with the empty-array
- *                           abort, row 3: compile_pop_name_sim for a local,
- *                           compile_pop_other_sim for the rest
  *
  * The case lemmas take the base's expr_vv_case and the index's
  * expr_sim_case; expr_vv_case describes a base's value_vv, captured memory,
@@ -36,10 +31,12 @@
 
 Theory exprSimPlaces
 Ancestors
-  exprSimSubscriptMap exprSimSubscriptArray exprSimPopNestedTargetFrag
-  exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage exprSimPopNested
+  exprSimSubscriptMap exprSimSubscriptArray
+  exprSimSource exprSimHypsDefs list exprSimHyps exprSimPop exprSimAttribute exprSimTuple exprSimPopStorage
   exprSimArrayIndex targetPlaceSim targetPlaceSimCases exprSimPopNestedBase
   exprLowering placeTypingProps vyperAST vyperTypeSystem vyperTypeCallGraph
+  popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
 
 (* ===== Subscripts ===== *)
 
@@ -107,101 +104,3 @@ Proof
   simp[expr_sim_case_of_vv]
 QED
 
-(* pop on a module variable in storage or transient storage.  The target's
-   pointer is the variable's slot (compile_get_target_ptr_toplevel, from
-   storage_vars_rel and expr_sim_inv's module variable clause), and
-   compile_dynarray_pop loads the length with SLOAD (TLOAD), aborts on zero
-   as the source's check raises, stores the length less one, and hands out
-   the last element's slot, as pop_place does.  The element is past the new
-   length, so its slots are dead in the array: storage_holds asks for the
-   element's slots to agree with Venom's (storage_range_agree), which holds
-   before the pop by storage_rel (the element is live) and after it since
-   only the header slot changed (dead_bytes_frame).  stmt_state_rel after
-   the header write: the dead set only grows as the length shrinks, which
-   is what accounts_rel_sstore and accounts_rel_tstore take. *)
-Theorem compile_pop_storage_sim:
-  !cenv ann src id ctx func cx env ty es ts d.
-    expr_sim_below cenv (expr_size (Pop ann (TopLevelNameTarget (src,id)))) /\
-    get_module_code cx src = SOME ts /\ find_var_decl_by_name id ts = SOME d /\
-    expr_sim_pre cenv cx env (Pop ann (TopLevelNameTarget (src,id))) es ==>
-    expr_vv_sim ctx func cenv cx ty (Pop ann (TopLevelNameTarget (src,id))) es
-Proof
-  rpt strip_tac >>
-  `well_typed_expr env (Pop ann (TopLevelNameTarget (src,id))) /\
-   env_consistent env cx es` by fs[expr_sim_pre_def, expr_sim_inv_def] >>
-  drule_all pop_storage_target_facts >> strip_tac >> gvs[] >>
-  irule compile_pop_storage_normalized_sim >> metis_tac[]
-QED
-
-(* Python requires an immutable's constructor assignment and rejects a second
-   modification, including root pop. The checker therefore excludes bare
-   globals here; a typed module target must have a storage declaration. *)
-Theorem compile_pop_immutable_sim:
-  !cenv ann src id ctx func cx env ty es.
-    expr_sim_below cenv (expr_size (Pop ann (TopLevelNameTarget (src,id)))) /\
-    (!ts. get_module_code cx src = SOME ts ==>
-          find_var_decl_by_name id ts = NONE) /\
-    expr_sim_pre cenv cx env (Pop ann (TopLevelNameTarget (src,id))) es ==>
-    expr_vv_sim ctx func cenv cx ty (Pop ann (TopLevelNameTarget (src,id))) es
-Proof
-  rpt strip_tac >>
-  fs[expr_sim_pre_def, expr_sim_inv_def,
-     vyperTypeInvariantsTheory.env_consistent_def,
-     vyperTypeInvariantsTheory.env_context_consistent_def,
-     Once well_typed_expr_def,
-     vyperTypeEnvTheory.type_place_target_TopLevelNameTarget] >>
-  Cases_on `FLOOKUP env.bare_global_assignable (src,id)` >> gvs[] >>
-  qpat_x_assum
-    `!src id ty. FLOOKUP env.toplevel_vtypes (src,id) = SOME (Type ty) /\
-                 FLOOKUP env.bare_globals (src,id) = NONE ==> _`
-    (qspecl_then [`src`, `id`, `ArrayT ann (Dynamic n)`] mp_tac) >>
-  simp[] >> rpt strip_tac >>
-  qpat_x_assum `!ts. get_module_code cx src = SOME ts ==> _`
-    (qspec_then `ts` mp_tac) >> simp[]
-QED
-
-(* pop on a nested target (x.a.pop(), x[i].pop(), self.s.a.pop()):
-   exprSimPopNested's pop_nested_sim, by the target's root, with the
-   target's fragment judgment from pop_nested_expr_target_frag. *)
-Theorem compile_pop_nested_sim:
-  !cenv ann tgt.
-    (!id. tgt <> NameTarget id) /\ (!nid. tgt <> TopLevelNameTarget nid) /\
-    expr_sim_below cenv (expr_size (Pop ann tgt)) ==>
-    expr_vv_ok cenv (Pop ann tgt)
-Proof
-  rewrite_tac[expr_vv_ok_def] >> rpt strip_tac >>
-  irule pop_nested_sim >> qexists_tac `env` >> conj_tac
-  >~ [`pop_target_frag`] >- metis_tac[pop_nested_expr_target_frag] >>
-  gvs[expr_sim_pre_body]
-QED
-
-(* pop on a target other than a local: compile_pop_storage_sim,
-   compile_pop_immutable_sim and compile_pop_nested_sim, by kind. *)
-Theorem compile_pop_other_sim:
-  !cenv ann tgt.
-    (!id. tgt <> NameTarget id) /\ expr_sim_below cenv (expr_size (Pop ann tgt)) ==>
-    expr_vv_ok cenv (Pop ann tgt)
-Proof
-  rpt strip_tac >> Cases_on `?src id. tgt = TopLevelNameTarget (src,id)`
-  >- (qpat_x_assum `?src id. _` strip_assume_tac >>
-      rpt BasicProvers.VAR_EQ_TAC >> simp[expr_vv_ok_def] >> rpt strip_tac >>
-      Cases_on `?ts d. get_module_code cx src = SOME ts /\
-                       find_var_decl_by_name id ts = SOME d`
-      >- (irule compile_pop_storage_sim >> metis_tac[]) >>
-      irule compile_pop_immutable_sim >> rpt conj_tac
-      >- (rpt strip_tac >> Cases_on `find_var_decl_by_name id ts` >>
-          metis_tac[]) >>
-      metis_tac[]) >>
-  irule compile_pop_nested_sim >> rw[] >> Cases_on `nid` >> gvs[]
-QED
-
-Theorem compile_pop_sim:
-  !cenv ann tgt.
-    expr_sim_below cenv (expr_size (Pop ann tgt)) ==>
-    expr_vv_ok cenv (Pop ann tgt)
-Proof
-  rpt strip_tac >> Cases_on `?id. tgt = NameTarget id`
-  >- (gvs[] >> rw[expr_vv_ok_def] >> irule compile_pop_name_sim >>
-      metis_tac[]) >>
-  irule compile_pop_other_sim >> gvs[]
-QED

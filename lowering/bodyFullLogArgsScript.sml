@@ -296,26 +296,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-(* Consing a value onto a list result maps the list outcome. *)
-Theorem gas_outcome_full_cons_value[local]:
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
-    (eval_exprs cx args) (es, s, G, tn) Q R ==>
-  gas_outcome_full (DF, lo, explicit, ctx, func, PG) tops cx st0
-    (bind (eval_exprs cx args) (\vs. return (v::vs))) (es, s, G, tn)
-    (\H raw ee G tn t. ?res. raw = sum_CASE res (\vs. INL (v::vs)) INR /\
-                             Q H res ee G tn t)
-    (\H raw ee gt r. ?res. raw = sum_CASE res (\vs. INL (v::vs)) INR /\
-                           R H res ee gt r)
-Proof
-  strip_tac >>
-  ho_match_mp_tac (GEN_ALL gas_outcome_full_source_map) >>
-  qexists_tac `eval_exprs cx args` >> simp[] >>
-  qx_gen_tac `st` >>
-  Cases_on `eval_exprs cx args st` >>
-  rename1 `eval_exprs _ _ _ = (r0, _)` >>
-  Cases_on `r0` >> simp[bind_def, return_def]
-QED
-
 Theorem compile_log_eval_all_full_store_bound_halt:
   !DF lo d PG ctx shadow_ctx func shadow_func cenv cx st0 R env.
     (!e tail es. R (e::tail) es ==>

@@ -36,23 +36,6 @@ Proof
   disch_then (rewrite_tac o single o SYM) >> wordsLib.WORD_DECIDE_TAC
 QED
 
-Theorem singleton_source_map[local]:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn) Q R ==>
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (eval_exprs cx [e]) (es,s,G,tn)
-    (\H raw ee G' tn' t. ?res. raw = sum_CASE res (\v. INL [v]) INR /\
-                               Q H res ee G' tn' t)
-    (\H raw ee gt r. ?res. raw = sum_CASE res (\v. INL [v]) INR /\ R H res ee gt r)
-Proof
-  strip_tac >> ho_match_mp_tac (GEN_ALL gas_outcome_full_source_map) >>
-  qexists_tac `bind (eval_expr cx e) (read_result cx)` >> simp[] >>
-  qx_gen_tac `st` >> rewrite_tac[eval_exprs_cons_action] >>
-  Cases_on `bind (eval_expr cx e) (read_result cx) st` >>
-  rename1 `bind (eval_expr cx e) (read_result cx) st = (raw,mid)` >>
-  Cases_on `raw` >> simp[Once bind_def, bind_def, return_def, eval_exprs_nil]
-QED
-
 Theorem extcall_request_head_halt_outcome:
   expr_type addr = BaseT AddressT /\
   body_exprs_full_ok_mods mods exps cx [addr] /\ (contract_inv mods exps ctx cenv cx /\

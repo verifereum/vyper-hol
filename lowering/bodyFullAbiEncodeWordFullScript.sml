@@ -2,7 +2,7 @@ Theory bodyFullAbiEncodeWordFull
 Ancestors
   bodySimFull bodyFullAbiEncodeAllocOrigin
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
-  bodyFullAbiEncodeStore bodyFullAbiEncodeSuffix bodyFullAbiEncodeUniformTranslation
+  bodyFullAbiEncodeStore bodyFullAbiEncodeUniformTranslation
   bodyFullAbiEncodeWordPack
   exprSimAbiEncodeBytesOwnership exprSimAbiEncodeCapacity bodyFullAbiEncodeResultResources
   bodyFullAbiEncodeSetupTail bodyFullAbiEncodeFinish gasShadowCompile
@@ -16,6 +16,9 @@ Ancestors
   bodyTypeBuiltinAbiMods exprBodyPreProps bodyCopyReadPhysicalTypeMods
   bodyFullBopOperandEntry bodyFullWordNotSource abiEncodeEndpointMetadata
   haltExitProj gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
+  abiEncoderWindowJoint[qualified] ghostObservationPtr[qualified]
+  externalReturnEncoderSites[qualified] arithmetic[qualified] finite_map[qualified]
+  pred_set[qualified] words[qualified]
 
 Theorem abi_encode_word_vv_full_from_packaging:
   (contract_inv mods exps ctx ce cx /\

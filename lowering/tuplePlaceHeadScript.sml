@@ -196,7 +196,7 @@ QED
      using ACTUAL evaluated typed target, call safety and full local extent.
      tuple_place_head_borrow_frame checks consumption of the resulting local
      slice frame and region reconstruction at the runner's endpoint.
-   - source invariant after write: tuple_place_write_inv; retain actual
+   - source invariant after write: retain actual
      runtime_place_typed/storage_place_region and source write equation.
      Scope-domain preservation and compiler monotonicity must be threaded.
 

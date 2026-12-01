@@ -4,7 +4,7 @@ Ancestors
   vyperSubscriptOverlap[qualified]
   exprBodyPreProps forArraySnapshotCutMods bodyFullForArrayComposeMods
   bodyAugGuardedPrefixMods gasOutcomeFullBindMods gasOutcomeFullCompose gasExemptCertMods
-  bodyFullForExprCut bodyFullForArray bodyFullForArrayRound bodyFullForRounds bodyFullIfExpReach
+  bodyFullForExprCut bodyFullForArray bodyFullForArrayRound bodyFullIfExpReach
   bodyFullShared bodyFullTargetArrayLoad ptrDiscipline
   gasOutcomeFullGuarded gasExemptCert reasonEndpointResourcesPtr
   bodySimFull bodySim vyperInterpreter vyperState vyperTyping vyperValueOperation

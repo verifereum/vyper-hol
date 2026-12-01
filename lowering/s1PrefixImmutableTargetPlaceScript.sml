@@ -5,7 +5,6 @@ Ancestors
   bodyPtrPopTargetFragTransport pair targetPlaceSim targetPlaceSimCases
   gasShadowCompileStmtHelpers gasShadowCompile gasShadowState gasShadow bodyFullShared
   bodyFullPreds bodyFullTargetDefs vyperTypeEnv exprLoweringProps fragExec
-  bodyFullBaseTargetProjection
   exprSimDefs gasContext stmtLoweringMono evalNoHalt bodyMemoryDefs
   gasOutcomeFull fragGasOriginPtrExec exprSimHypsDefs vyperStorageFootprint
   venomState list s1PrefixDefs bodySimFull freshWrites ptrDiscipline

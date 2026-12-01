@@ -13,9 +13,9 @@ Ancestors bodyPtrDefs[qualified,ignore_grammar]
   venomState venomExecSemantics words finite_map ptrDiscipline freshWrites
   fragGasOriginPtr fragGasOriginPtrLoop fragGasPath forPtrAllocationFrame
   valueEncodingProps venomMemProps loweringShapeRules
-  bodyFullAbiDecodeArrayPrepareCountStride[qualified,ignore_grammar]
   abiCanonicalHeadSize[qualified,ignore_grammar]
   abiStaticAggregateProps[qualified,ignore_grammar]
+  exprSimAbiDecodeWidthBoundary[qualified] arithmetic[qualified]
 
 Theorem array_prepare_count_extends[local]:
   abi_decode_le_guard cnt bound sa = ((),sb) ==> cs_extends sa sb
@@ -607,68 +607,3 @@ QED
 
 Finalise abi_decode_array_prepare_width_joint
 
-(* Canonical array metadata supplies the uniform width at the old entry. *)
-Theorem abi_decode_array_prepare_joint:
-  abi_decode_dynarray_position_prefix src MLOAD (Var input) hi maxn stride
-    start = (addr,guard_st) /\
-  abi_decode_array_header (Var dst) addr MLOAD guard_st = (cnt,header_st) /\
-  fn_has_code start header_st fn /\ fn_inst_ids_distinct fn /\ ~ctx_has_dalloca ctx /\
-  type_to_abi_dec_info ce.ce_struct_fields ce (ArrayT ty (Dynamic maxn)) =
-    DecDynArray child stride mem_sz dyn maxn /\
-  abi_decoder_coherent ce env ce.ce_struct_fields
-    (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn)) /\
-  assignable_type env (ArrayT ty (Dynamic maxn)) /\
-  (?H. V H) /\ hi <> Lit 0w /\ off <= h /\ h <= LENGTH input_bytes /\
-  w2n input_word + LENGTH input_bytes < dimword (:256) /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
-  ~s.vs_halted /\ s.vs_current_bb = start.cs_current_bb /\
-  s.vs_inst_idx = LENGTH start.cs_current_insts /\
-  (^prepare_resources) start s G tn /\ (^owned_decoder_state) start s G tn /\
-  output_base <= d /\ d+type_memory_size (ArrayTV tv (Dynamic maxn)) <= output_base+output_cap /\
-  (w2n input_word+LENGTH input_bytes <= d \/
-    d+type_memory_size (ArrayTV tv (Dynamic maxn)) <= w2n input_word) /\
-  EVERY (\(aid,q,b,k,bytes). b+k <= d \/
-    d+type_memory_size (ArrayTV tv (Dynamic maxn)) <= b) live /\
-  EVERY (\(b,bytes). b+LENGTH bytes <= d \/
-    d+type_memory_size (ArrayTV tv (Dynamic maxn)) <= b) protected /\
-  EVERY (\(b,bytes). output_base <= b /\ b+LENGTH bytes <= output_base+output_cap) protected /\
-  (^prepare_origin) s ==>
-  ?r Gf tnf.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (r,Gf,tnf)) /\
-    (!obs. fn_has_code start header_st obs ==> gas_path ctx obs s 0 r) /\
-    ((?t. r = Abort Revert_abort t) \/
-     (?t n cvar. r = OK t /\ cnt = Var cvar /\ n <= maxn /\
-       off+32+n*stride <= h /\ off+32+n*stride <= LENGTH input_bytes /\
-       ~t.vs_halted /\ t.vs_current_bb = header_st.cs_current_bb /\
-       t.vs_inst_idx = LENGTH header_st.cs_current_insts /\ allocas_from lo t /\
-       (^prepare_resources) header_st t Gf tnf /\
-       (^owned_decoder_state) header_st t Gf tnf /\ (^prepare_origin) t /\
-       EVERY (\(b,bytes). output_base <= b /\ b+LENGTH bytes <= output_base+output_cap) protected /\
-       eval_operand cnt t = SOME (n2w n) /\ op_prov Gf cnt = NONE /\
-       op_taint tnf cnt = {} /\ not_fresh_at header_st cvar /\
-       mem_word_at d t.vs_memory = n2w n /\
-       (!i. d <= i /\ i < d+32 ==> i NOTIN tnf.t_mem) /\
-       (!x. not_fresh_at start x ==> lookup_var x t = lookup_var x s /\
-          FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
-       (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
-          i IN tn.t_mem)))
-Proof
-  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `off < dimword (:256)` by simp[] >>
-  `!c. c <= maxn ==> c * stride < dimword (:256)` by
-    (rpt strip_tac >>
-     drule_all bodyFullAbiDecodeArrayPrepareCountStrideTheory.abi_decode_array_prepare_count_stride >>
-     simp[]) >>
-  mp_tac (BETA_RULE (SPEC_ALL abi_decode_array_prepare_width_joint)) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
-  disch_then (qx_choose_then `r` (qx_choose_then `Gf` (qx_choose_then `tnf`
-    (map_every assume_tac o CONJUNCTS)))) >>
-  qexistsl_tac [`r`,`Gf`,`tnf`] >> asm_rewrite_tac[] >>
-  qpat_x_assum `(?t. r = Abort Revert_abort t) \/ (?t n cvar. r = OK t /\ _)`
-    (DISJ_CASES_THEN2 (qx_choose_then `t` assume_tac)
-      (qx_choose_then `t` (qx_choose_then `n` (qx_choose_then `cvar`
-        (map_every assume_tac o CONJUNCTS)))))
-  >- (disj1_tac >> qexists_tac `t` >> asm_rewrite_tac[]) >>
-  disj2_tac >> qexistsl_tac [`t`,`n`,`cvar`] >> asm_rewrite_tac[]
-QED

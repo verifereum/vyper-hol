@@ -11,9 +11,11 @@ Ancestors
   exprSimSource bodySimConvertWidenedFacts bodySimConvertWidenedBytes
   exprSimHypsDefs bodySimConvertWidenedFromBytes exprSimConvert exprSimStack
   staticTypeFitsPtr
-  list bodySim  exprSimHyps exprSimOperators exprSimAttribute
-  exprSimPlaces exprSimPopNested targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
+  list bodySim exprSimHyps exprSimOperators exprSimAttribute
+  exprSimPlaces targetPlaceSim exprSimAggregates exprSimSend exprSimBuiltins exprSimECArith vyperAST
   vyperInterpreter vyperState vyperContext vyperTypeCallGraph
+  popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
+  exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
 
 (* A conversion whose operand is an internal call whose type widens its
    callee's return type: the conversion's lowering sizes the operand by the

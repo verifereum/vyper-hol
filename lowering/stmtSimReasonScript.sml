@@ -874,24 +874,6 @@ Proof
   simp[exit_result_def, stmt_exit_def, expr_exit_def, halt_exit_def]
 QED
 
-Theorem bytelike_revert_extends[local]:
-  !cenv bs ml msg_ty msg_type msg_size sa sm buf sb.
-    compile_bytelike_literal bs ml sa = (buf, sm) /\
-    ~is_word_type msg_ty /\
-    compile_revert_with_reason cenv (LocatedValue msg_ty (base_ptr buf))
-      msg_type msg_size sm = ((), sb) ==>
-    cs_extends sa sb
-Proof
-  rpt strip_tac >>
-  drule compile_bytelike_literal_simple >> strip_tac >>
-  `reason_operand [x] buf.buf_operand` by simp[reason_operand_def] >>
-  drule_all compile_revert_reason_buf_certificate >> strip_tac >>
-  drule compile_bytelike_literal_run >>
-  disch_then (qspec_then `ARB` strip_assume_tac) >>
-  simp[cs_extends_def] >> qexists `[]` >>
-  gvs[same_blocks_def] >> metis_tac[APPEND_ASSOC, IS_PREFIX_APPEND]
-QED
-
 (* After the condition, the assert only appends storage observations. *)
 val reason_cont_frame_tac =
   simp[vyperStorageTraceTheory.storage_trace_frame_cond,

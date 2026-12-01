@@ -1,7 +1,7 @@
 (*
  * Assert with a reason in the full body induction (bodySimFullMain), over
  * the finite-horizon joint judgment: the condition's joint fragment and
- * its JNZ (bodyFullExits' compile_assert_cond_path shape), then on the
+ * its JNZ, then on the
  * false branch the reason's joint fragment and the REVERT, sharing one
  * origin/memory/pointer witness.
  *

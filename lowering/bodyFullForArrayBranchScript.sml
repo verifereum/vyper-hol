@@ -14,61 +14,12 @@ Ancestors
   fragGasMode context venomExecSemantics list arithmetic
   bodySimFull bodyFullForFacts bodySim stmtLowering compileEnv emitHelper
   gasShadow supportedStmts exprSimHyps bodyExprPreFacts bodyFullForArray
-  bodyFullShared gasOutcomeFullGuarded bodyFullForRounds vyperEvalExprPreservesScopesDom
+  bodyFullShared gasOutcomeFullGuarded vyperEvalExprPreservesScopesDom
   bodyFullIfExpReach contextRawReachable bodyFullForArrayPreparedCut
   supportedExprTraverse[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullForIteratorRoot[qualified]
-
-Theorem nonslot_iterator_expr_pre_mods[local]:
-  contract_inv mods exps ctx c cx /\
-  supported_iterator (main_module mods) typ (Array e) n /\
-  expr_type e = ArrayT typ bd /\ well_typed_iterator env typ (Array e) /\
-  expr_sim_inv_mods mods c cx env es /\
-  stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
-  ~supported_expr_exists (unallocated_bare_global_root c env) e /\
-  call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==>
-      occurs_abi_decode_target target (main_module mods)) ==>
-  expr_body_pre_mods mods c cx env e es
-Proof
-  strip_tac >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  drule_then assume_tac bodyMainModulePropsTheory.contract_inv_main_module >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-  `~expr_has_evm_run e /\
-    EVERY (bodyCallSupport$source_body_call_supported cx) (int_calls_expr e)` by
-    (Cases_on `supported_expr (main_module mods) e`
-     >- (`well_typed_expr env e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
-         drule_all_then ACCEPT_TAC supported_expr_body_calls_mods) >>
-     Cases_on `e` >>
-     gvs[supported_iterator_def, vyperTypeCallGraphTheory.int_calls_expr_def,
-         supportedExprTraverseTheory.expr_has_evm_run_thm]) >>
-  qpat_assum `stmt_exprs_ok c _` (strip_assume_tac o SIMP_RULE std_ss
-    [stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
-     allocLimitsTheory.alloc_limits_iterator_def,
-     supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-     supportedStmtTraverseTheory.supported_iterator_exists_def, DE_MORGAN_THM]) >>
-  drule_then assume_tac (cj 1 allocLimitsPropsTheory.alloc_limits_expr_exists) >>
-  drule_then assume_tac allocLimitsPropsTheory.alloc_limits_expr_not_extcode >>
-  qspecl_then [`mods`, `c`, `cx`, `env`, `e`, `es`, `int_calls_stmts loop_body`]
-    mp_tac stmt_expr_body_pre_mods >>
-  fs[vyperTypeSystemTheory.well_typed_iterator_def,
-     LEFT_AND_OVER_OR, supportedExprTraverseTheory.supported_expr_exists_disj,
-     vyperTypeCallGraphTheory.int_calls_stmt_def,
-     vyperTypeCallGraphTheory.int_calls_iterator_def] >>
-  impl_tac >-
-    (qpat_assum `c.ce_modules = mods` (SUBST1_TAC o SYM) >>
-     rpt strip_tac >> simp[EXISTS_MEM] >>
-     qexists_tac `(NONE, main_module mods)` >>
-     simp[] >> conj_tac >- drule_then ACCEPT_TAC alistTheory.ALOOKUP_MEM >>
-     qpat_assum `!target. supported_stmt_expr_exists _ _ ==> _` irule >>
-     simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-          supportedStmtTraverseTheory.supported_iterator_exists_def]) >>
-  simp[]
-QED
 
 Theorem nonslot_iterator_expr_pre:
   (contract_inv mods exps ctx c cx /\
