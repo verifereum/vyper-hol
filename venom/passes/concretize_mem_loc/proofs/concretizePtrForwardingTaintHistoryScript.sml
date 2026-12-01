@@ -271,3 +271,19 @@ Proof
        qpat_assum `MEM op a.po_inst.inst_operands`
          (ACCEPT_TAC o SIMP_RULE bool_ss [ops,MEM]))) >> metis_tac[]
 QED
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+(* The forwarding's REVERT reads only bytes its RETURNDATACOPY wrote: the copy
+   untaints its destination range and the ASSIGNs between them leave memory
+   taint alone. *)
+Theorem ptr_chrono_forward_revert_range_clean:
+  ptr_chrono_history vs C h a /\
+  EVERY wf_function C.ctx_functions /\
+  EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i j /\ a.po_state.vs_inst_idx = j ==>
+  DISJOINT (range_bytes (source_memory_read_ranges a.po_inst a.po_state))
+    a.po_taint.t_mem
+Proof
+  cheat
+QED

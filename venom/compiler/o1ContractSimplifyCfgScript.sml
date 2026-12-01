@@ -286,6 +286,18 @@ Proof
   gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
 QED
 
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem simplify_cfg_stage_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
+  o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
+  o1_run_state_ok vs /\
+  run_context fuel C vs = Abort Revert_abort s ==>
+  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+Proof
+  cheat
+QED
+
 Theorem simplify_cfg_stage_sim_fuel:
   ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
   o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\

@@ -96,6 +96,17 @@ Proof
   metis_tac[]
 QED
 
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem dret_desugar_stage_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) view C C' /\
+  o1_ctx_shape C /\
+  run_context fuel C vs = Abort Revert_abort s ==>
+  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+Proof
+  cheat
+QED
+
 Theorem o1_contract_dret_desugar_pre_walk:
   o1_step_contract rpolicy (CFP_Simple VP_DretDesugar) /\
   (!view I. o1_stage_contract rpolicy D (CFP_Simple VP_DretDesugar) view

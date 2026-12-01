@@ -1018,6 +1018,19 @@ Proof
   gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
 QED
 
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem sue_stage_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view C C' /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY (o1_fn_row 6) C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  run_context fuel C vs = Abort Revert_abort s ==>
+  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+Proof
+  cheat
+QED
+
 Theorem sue_stage_max_live_eom:
   ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view C C' ==>
   max_live_eom C' = max_live_eom C

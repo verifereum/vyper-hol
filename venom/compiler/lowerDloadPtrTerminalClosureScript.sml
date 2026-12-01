@@ -64,7 +64,9 @@ Proof
 QED
 
 (* Canonical memory-free terminal disjunct. The indexed witness is kept here
-   once so reachable-state consumers need not repeat its existential spine. *)
+   once so reachable-state consumers need not repeat its existential spine.
+   Its one memory fact: the bytes the closing REVERT will read (its operands
+   resolved back through the ASSIGNs still to run) are untainted. *)
 Definition dload_terminal_mode_def:
   dload_terminal_mode lo P vs C ds H un g j t <=>
   ?cs PG G tn f s fs bb tb bs bt mid a b k.
@@ -94,6 +96,10 @@ Definition dload_terminal_mode_def:
     dload_live_layout lo s.vs_alloca_next t.vs_alloca_next fs /\
     dload_table_stack fs (s::MAP (\c. c.cf_state) cs)
                         (t::MAP (\c. c.cf_state) ds) /\
+    (!po no. (LAST mid).inst_operands = [po; no] ==>
+       DISJOINT (range_bytes (memory_range_of_operands
+         (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) po)
+         (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) no) t)) un.t_mem) /\
     (ctx_has_dalloca C ==> allocas_below_fmp t)
 End
 

@@ -411,6 +411,23 @@ Proof
   simp[] >> metis_tac[dft_ev_context_revert_empty]
 QED
 
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem dft_ctx_sim_gas_revert_payload:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
+  o1_ctx_shape C /\
+  ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' ==>
+  ?vs. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
+       (o1_lowered_inv C vs ==> o1_lowered_inv C' vs') /\
+       (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+          ?t. run_context fuel C' vs' = Abort Revert_abort t /\
+              t.vs_returndata = s.vs_returndata)
+Proof
+  cheat
+QED
+
 Theorem dft_out_wf_ssa:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions ==>

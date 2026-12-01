@@ -171,6 +171,15 @@ Proof
   qpat_x_assum `_ = s` (SUBST_ALL_TAC o SYM) >> gvs[]
 QED
 
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem frame_result_rel_revert_payload:
+  frame_result_rel (Abort Revert_abort s) r' ==>
+  ?t. r' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+Proof
+  cheat
+QED
+
 Theorem frame_result_rel_unit:
   frame_result_rel r r' /\ (!v t. r <> IntRet v t) ==> unit_result_rel r r'
 Proof

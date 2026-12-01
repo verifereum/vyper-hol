@@ -660,3 +660,17 @@ Proof
   simp[] >> disch_then (drule_all_then strip_assume_tac) >>
   gvs[] >> metis_tac[]
 QED
+
+
+(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+Theorem lower_dload_stage_revert_payload:
+  !rpolicy D view C C' vs names fuel s.
+    ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+    dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
+    o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+    run_context fuel C vs = Abort Revert_abort s ==>
+    ?t. run_context fuel C' vs = Abort Revert_abort t /\
+        t.vs_returndata = s.vs_returndata
+Proof
+  cheat
+QED
