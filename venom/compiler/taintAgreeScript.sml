@@ -3137,9 +3137,9 @@ Proof
   Cases_on `MEM inst.inst_opcode [SHA3; LOG]`
   >- (irule taint_agree_memory_observation_step >> metis_tac[]) >>
   Cases_on `MEM inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE]`
-  >- (irule taint_agree_storage_step >> metis_tac[]) >>
+  >- (irule taint_agree_storage_step >> gvs[taint_ok_def]) >>
   Cases_on `MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT]`
-  >- (irule taint_agree_assert_step >> metis_tac[]) >>
+  >- (irule taint_agree_assert_step >> gvs[taint_ok_def]) >>
   `~in_revert_forward fn s` by
     (spose_not_then assume_tac >>
      gvs[in_revert_forward_def, active_inst_def] >>
@@ -3161,42 +3161,42 @@ Resume taint_agree_step_base[ordinary]:
       Cases_on `MEM inst.inst_opcode
         [ADD; SUB; MUL; Div; Mod; SDIV; SMOD; Exp; EQ; LT; GT; SLT; SGT;
          AND; OR; XOR; SIGNEXTEND; BYTE; OFFSET]`
-      >- (irule taint_agree_pure2 >> metis_tac[]) >>
+      >- (irule taint_agree_pure2 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [ISZERO; NOT]`
-      >- (irule taint_agree_pure1 >> metis_tac[]) >>
+      >- (irule taint_agree_pure1 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [ADDMOD; MULMOD]`
-      >- (irule taint_agree_pure3 >> metis_tac[]) >>
+      >- (irule taint_agree_pure3 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [SHL; SHR; SAR]`
-      >- (irule taint_agree_shift >> metis_tac[]) >>
+      >- (irule taint_agree_shift >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode
         [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
          COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE;
          BLOBBASEFEE; CALLDATASIZE; CODESIZE; RETURNDATASIZE; SELFBALANCE]`
-      >- (irule taint_agree_read0 >> metis_tac[]) >>
+      >- (irule taint_agree_read0 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode
         [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD]`
-      >- (irule taint_agree_read1 >> metis_tac[]) >>
+      >- (irule taint_agree_read1 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP]`
-      >- (irule taint_agree_frame_scalar >> metis_tac[]) >>
+      >- (irule taint_agree_frame_scalar >> gvs[taint_ok_def]) >>
       suspend "small_ok") >>
   suspend "ordinary_terminal"
 QED
 
 Resume taint_agree_step_base[small_ok]:
   Cases_on `inst.inst_opcode = DLOAD`
-  >- (irule taint_agree_dload >> metis_tac[]) >>
+  >- (irule taint_agree_dload >> gvs[taint_ok_def]) >>
   Cases_on `inst.inst_opcode = ASSIGN`
-  >- (irule taint_agree_assign >> metis_tac[]) >>
+  >- (irule taint_agree_assign >> simp[]) >>
   Cases_on `inst.inst_opcode = GAS`
-  >- (irule taint_agree_gas >> metis_tac[]) >>
+  >- (irule taint_agree_gas >> simp[]) >>
   Cases_on `inst.inst_opcode = BUMP`
-  >- (irule taint_agree_bump >> metis_tac[]) >>
+  >- (irule taint_agree_bump >> gvs[taint_ok_def]) >>
   Cases_on `inst.inst_opcode = NOP`
-  >- (irule taint_agree_identity >> simp[] >> metis_tac[]) >>
+  >- (irule taint_agree_identity >> gvs[taint_ok_def]) >>
   Cases_on `MEM inst.inst_opcode [JMP; JNZ; DJMP]`
   >- (irule taint_agree_jump >>
       `inst.inst_outputs = []` by
-        (fs[MEM] >> gvs[venomWfTheory.inst_wf_def]) >> metis_tac[]) >>
+        (fs[MEM] >> gvs[venomWfTheory.inst_wf_def]) >> gvs[taint_ok_def]) >>
   fs[MEM] >> Cases_on `inst.inst_opcode` >>
   TRY (qpat_x_assum `~(c = c)` mp_tac >> simp[] >> NO_TAC) >>
   gvs[step_inst_base_opcode_eqs]
