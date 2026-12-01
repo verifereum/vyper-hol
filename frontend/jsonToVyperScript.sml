@@ -646,6 +646,26 @@ Definition scalar_origin_constants_def:
   scalar_origin_constants (_::rest) = scalar_origin_constants rest
 End
 
+(* The constant values the origin table holds: literal trees
+   (pin_literal_tree) whose leaves may also be empty(T).  Only the readers of
+   whole table entries (membership_operand, assign_value) see the trees with
+   an empty(T) leaf; folding reads literal trees alone. *)
+Definition origin_value_tree_def:
+  origin_value_tree (Literal ty l) = T /\
+  origin_value_tree (TypeBuiltin ty Empty typ []) = T /\
+  origin_value_tree (Builtin ty (MakeArray (SOME elem) bd) es) =
+    (ty = ArrayT elem bd /\
+     IS_SOME (evaluate_type FEMPTY (ArrayT elem bd)) /\
+     compatible_bound bd (LENGTH es) /\
+     EVERY (\e. expr_type e = elem) es /\ origin_value_trees es) /\
+  origin_value_tree _ = F /\
+  origin_value_trees [] = T /\
+  origin_value_trees (e::es) =
+    (origin_value_tree e /\ origin_value_trees es)
+End
+
+(* A literal tree is stored with its resolved origin, any other value with
+   its initializer. *)
 Definition module_origin_constants_def:
   module_origin_constants ctx [] = expr_origins ctx /\
   module_origin_constants ctx
@@ -658,19 +678,14 @@ Definition module_origin_constants_def:
        let declared_ty = translate_type (expr_type_ctx ctx) jt in
        let value = origin_retype declared_ty (origin_fold_value
          (translate_expr_with_policy T ctx init)) in
+       let source =
+         if ~origin_value_tree value \/ expr_type value <> declared_ty then NONE
+         else if pin_literal_tree value then resolved_origin_expr T ctx init value
+         else SOME init in
        let origins =
-         case value of
-         | TypeBuiltin ty Empty _ [] =>
-             if ty = declared_ty then
-               ((expr_current_nsid ctx,name),(value,init)) :: expr_origins ctx
-             else expr_origins ctx
-         | _ =>
-         case resolved_origin_expr T ctx init value of
+         case source of
          | SOME origin =>
-             if pin_literal_tree value /\ expr_type value = declared_ty then
-               ((expr_current_nsid ctx,name),
-                 (value,origin)) :: expr_origins ctx
-             else expr_origins ctx
+             ((expr_current_nsid ctx,name),(value,origin)) :: expr_origins ctx
          | NONE => expr_origins ctx in
        module_origin_constants (expr_with_origins ctx origins) rest) /\
   module_origin_constants ctx (_::rest) = module_origin_constants ctx rest
