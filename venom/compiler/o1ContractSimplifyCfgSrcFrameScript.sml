@@ -2852,10 +2852,9 @@ Theorem scfg_merge_pos_taint_ok:
   scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t /\
   taint_ok f tn i s ==> taint_ok g tn j t
 Proof
-  strip_tac >>
-  `i = j` by fs[scfg_merge_pos_def] >> gvs[] >>
-  irule scfg_taint_ok_transport >>
-  metis_tac[scfg_merge_pos_data]
+  strip_tac >> drule scfg_merge_pos_data >> strip_tac >> gvs[] >>
+  drule_all scfg_taint_ok_transport >> simp[taint_ok_def]
+  >> (metisTools.METIS_TAC [])
 QED
 
 Theorem scfg_restrict_pos_taint_ok:
