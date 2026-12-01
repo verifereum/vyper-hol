@@ -1353,8 +1353,8 @@ End
 
 (* The constant-origin table's entry for a constant reference.  Besides
    literal trees the table holds the empty(T) constants and the arrays with
-   an empty(T) leaf (module_origin_constants), which only membership_operand
-   and assign_value read. *)
+   an empty(T) leaf (module_origin_constants), which only membership_operand,
+   assign_value and module_origin_constants read. *)
 Definition lookup_origin_entry_def:
   lookup_origin_entry ctx source =
     OPTION_BIND (expr_origin_key ctx source) (ALOOKUP (expr_origins ctx))
