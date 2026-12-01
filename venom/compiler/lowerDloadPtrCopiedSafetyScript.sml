@@ -1037,6 +1037,295 @@ Proof
    gvs[] >> simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[])
 QED
 
+Theorem dload_fetch_in_distinct_block[local]:
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  (active_inst fn i s <=> get_instruction bb s.vs_inst_idx = SOME i)
+Proof
+  strip_tac >> simp[active_inst_def] >> eq_tac
+  >- (strip_tac >>
+      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb'` by
+        (irule venomExecProofsTheory.MEM_lookup_block >> simp[]) >>
+      gvs[get_instruction_def]) >>
+  strip_tac >> qexists `bb` >> gvs[get_instruction_def, AllCaseEqs()] >>
+  metis_tac[venomExecProofsTheory.lookup_block_MEM, venomExecProofsTheory.lookup_block_label]
+QED
+
+Theorem dload_fetch_after_entry[local]:
+  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb ==>
+  t.vs_inst_idx = phi_prefix_length bb.bb_instructions
+Proof
+  rw[enters_block_def] >>
+  drule_then assume_tac venomExecProofsTheory.eval_phis_preserves_current_bb >> gvs[]
+QED
+
+Theorem dload_backward_operand_eval[local]:
+  step_inst fuel C i s = OK t /\ ~is_terminator i.inst_opcode ==>
+  t.vs_current_bb = s.vs_current_bb /\
+  !op p. step_back_assign i op = SOME p ==> eval_operand op t = eval_operand p s
+Proof
+  strip_tac >> conj_tac
+  >- (drule_all venomInstProofsTheory.step_preserves_control_flow >> simp[]) >>
+  rpt strip_tac >> Cases_on `op` >> gvs[step_back_assign_def, eval_operand_def]
+  >- (Cases_on `MEM s' i.inst_outputs` >> gvs[AllCaseEqs()]
+      >- (Cases_on `i.inst_operands` >> gvs[] >>
+          gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(),
+              lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+      simp[eval_operand_def] >>
+      drule_all venomInstProofsTheory.step_preserves_non_output_vars >> simp[]) >>
+  drule_then assume_tac venomExecProofsTheory.step_inst_preserves_labels_always >>
+  simp[eval_operand_def]
+QED
+
+Theorem dload_backward_operand_return[local]:
+  bind_outputs i.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state s se)) = SOME t ==>
+  t.vs_current_bb = s.vs_current_bb /\
+  (!op p. i.inst_opcode = INVOKE /\ step_back_assign i op = SOME p ==>
+    eval_operand op t = eval_operand p s)
+Proof
+  strip_tac >> conj_tac
+  >- (`t.vs_current_bb = (adopt_return_fmp ret (merge_callee_state s se)).vs_current_bb` by
+        (irule venomInstProofs1Theory.bind_outputs_preserves >>
+         simp[update_var_def] >> metis_tac[]) >>
+      Cases_on `ret.iret_adopt_fmp` >> gvs[adopt_return_fmp_def, merge_callee_state_def]) >>
+  rpt strip_tac >> Cases_on `op` >> gvs[step_back_assign_def, AllCaseEqs(), eval_operand_def]
+  >- (drule_all dftGasInvCallPartnerTheory.inv_bind_outputs_lookup_outside >>
+      Cases_on `ret.iret_adopt_fmp` >>
+      simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def]) >>
+  `t.vs_labels = (adopt_return_fmp ret (merge_callee_state s se)).vs_labels` by
+    (irule venomInstProofs1Theory.bind_outputs_preserves >>
+     simp[update_var_def] >> metis_tac[]) >>
+  Cases_on `ret.iret_adopt_fmp` >> gvs[adopt_return_fmp_def, merge_callee_state_def]
+QED
+
+Theorem dload_forward_prefix_advance[local]:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
+          eval_operand p s = eval_operand q s) /\
+  (!a b. step_back_assign i a = SOME b ==> eval_operand a t = eval_operand b s) /\
+  same_after_assigns (REVERSE (TAKE (SUC s.vs_inst_idx) bb.bb_instructions)) p q ==>
+  eval_operand p (t with vs_inst_idx := SUC s.vs_inst_idx) =
+  eval_operand q (t with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >> Cases_on `p = q` >- simp[] >>
+  gvs[get_instruction_def, AllCaseEqs(), TAKE_SUC_BY_TAKE, REVERSE_SNOC,
+      same_after_assigns_def] >>
+  `eval_operand p t = eval_operand q t` by
+    (Cases_on `step_back_assign (EL s.vs_inst_idx bb.bb_instructions) p` >> gvs[] >>
+     Cases_on `step_back_assign (EL s.vs_inst_idx bb.bb_instructions) q` >> gvs[] >>
+     metis_tac[]) >>
+  Cases_on `p` >> Cases_on `q` >> gvs[eval_operand_def, lookup_var_def]
+QED
+
+Theorem dload_forward_prefix_entry[local]:
+  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+  same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) p q ==>
+  eval_operand p t = eval_operand q t
+Proof
+  strip_tac >> drule_all dload_fetch_after_entry >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> ASSIGN)
+    (REVERSE (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions))` by
+    (simp[EVERY_REVERSE] >>
+     mp_tac (Q.SPEC `bb.bb_instructions` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
+     simp[EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  qpat_x_assum `EVERY _ (REVERSE _)`
+    (mp_tac o (MATCH_MP same_after_nonassign_chunk)) >>
+  disch_then (qspecl_then [`[]`, `p`, `q`] mp_tac) >>
+  gvs[same_after_assigns_def] >> metis_tac[]
+QED
+
+(* Forwarding compares each resolved operand with the copy operand at
+   the opener. This prefix invariant validates those comparisons, including
+   in callers suspended across INVOKE. *)
+Theorem dload_reached_resolver_prefix[local]:
+  !vs ctx stk PG G tn fn i s.
+    frame_reachable vs ctx stk PG G tn fn i s ==>
+    (!bb p q. ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
+       eval_operand p s = eval_operand q s) /\
+    EVERY (\cf. active_inst cf.cf_fn cf.cf_inst cf.cf_state /\
+      cf.cf_inst.inst_opcode = INVOKE /\
+      !bb p q. ALL_DISTINCT (MAP (\bb. bb.bb_label) cf.cf_fn.fn_blocks) /\
+        lookup_block cf.cf_state.vs_current_bb cf.cf_fn.fn_blocks = SOME bb /\
+        same_after_assigns (REVERSE (TAKE cf.cf_state.vs_inst_idx bb.bb_instructions)) p q ==>
+        eval_operand p cf.cf_state = eval_operand q cf.cf_state) stk
+Proof
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  >- (rpt strip_tac >> simp[] >> metis_tac[dload_forward_prefix_entry])
+  >- (rpt strip_tac >> simp[] >> irule dload_forward_prefix_advance >>
+      drule_all dload_backward_operand_eval >> strip_tac >>
+      gvs[] >> goal_assum (drule_at Any) >>
+      metis_tac[dload_fetch_in_distinct_block])
+  >- (rpt strip_tac >> simp[] >> metis_tac[dload_forward_prefix_entry])
+  >- (rpt strip_tac >> gvs[] >> metis_tac[dload_forward_prefix_entry]) >>
+  rpt strip_tac >> gvs[] >> irule dload_forward_prefix_advance >>
+  drule dload_backward_operand_return >> strip_tac >>
+  gvs[] >> goal_assum (drule_at Any) >>
+  metis_tac[dload_fetch_in_distinct_block, dload_backward_operand_return]
+QED
+
+Theorem dload_forward_entry_before_copy[local]:
+  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb a j ==> t.vs_inst_idx <= a
+Proof
+  strip_tac >> drule_all dload_fetch_after_entry >> strip_tac >>
+  CCONTR_TAC >> `a < phi_prefix_length bb.bb_instructions` by decide_tac >>
+  drule venomExecProofsTheory.phi_prefix_length_el_phi >> strip_tac >>
+  gvs[revert_forward_pair_def, get_instruction_def, AllCaseEqs()]
+QED
+
+Theorem dload_forward_resolve_snoc[local]:
+  a < k /\ get_instruction bb k = SOME i ==>
+  REVERSE (TAKE (k - a) (DROP (SUC a) bb.bb_instructions)) =
+  i :: REVERSE (TAKE (k - SUC a) (DROP (SUC a) bb.bb_instructions))
+Proof
+  strip_tac >> gvs[get_instruction_def, AllCaseEqs()] >>
+  `k - a = SUC (k - SUC a) /\ k - SUC a + SUC a = k` by decide_tac >>
+  `k - SUC a < LENGTH (DROP (SUC a) bb.bb_instructions)` by
+    (simp[LENGTH_DROP] >> decide_tac) >>
+  asm_simp_tac bool_ss [TAKE_SUC_BY_TAKE, REVERSE_SNOC, EL_DROP]
+QED
+
+Theorem dload_forward_copy_clears[local]:
+  i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [d;b;n] /\
+  step_inst fuel C i s = OK t ==>
+  (!p. eval_operand p (t with vs_inst_idx := k) = eval_operand p s) /\
+  DISJOINT (range_bytes (memory_range_of_operands d n s))
+    (step_taint i s t tn).t_mem
+Proof
+  strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()] >> conj_tac
+  >- (Cases_on `p` >> simp[eval_operand_def, lookup_var_def,
+        write_memory_with_expansion_def, write_memory_def, expand_memory_def]) >>
+  simp[step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
+    source_memory_write_ranges_def, sized_source_write_range_def,
+    memory_range_of_operands_def, DISJOINT_DEF, EXTENSION] >> metis_tac[]
+QED
+
+Theorem dload_forward_assign_range[local]:
+  i.inst_opcode = ASSIGN /\ step_inst fuel C i s = OK t ==>
+  memory_range_of_operands p sz (t with vs_inst_idx := k) =
+    memory_range_of_operands
+      (resolve_block_assigns [i] p) (resolve_block_assigns [i] sz) s /\
+  (step_taint i s t tn).t_mem = tn.t_mem
+Proof
+  strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()] >> conj_tac
+  >- (rename1 `memory_range_of_operands p sz (update_var out v s with vs_inst_idx := k) = _` >>
+      `!op. eval_operand op (update_var out v s with vs_inst_idx := k) =
+         eval_operand (resolve_block_assigns [i] op) s` by
+        (Cases >> simp[eval_operand_def, resolve_block_assigns_def, update_var_def,
+          lookup_var_def, FLOOKUP_UPDATE] >> rw[eval_operand_def, lookup_var_def]) >>
+      simp[memory_range_of_operands_def]) >>
+  simp[step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
+       source_memory_write_ranges_def, range_bytes_def, new_site_bytes_def,
+       update_var_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]
+QED
+
+(* After the opener, every ASSIGN carries the clean range forward, with
+   the operands interpreted through the window's backwards resolver. *)
+Theorem dload_forward_window_clean[local]:
+  !vs ctx stk PG G tn fn i s.
+    frame_reachable vs ctx stk PG G tn fn i s ==>
+    !bb a j copy d src n p sz.
+      ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      revert_forward_pair bb a j /\ a < s.vs_inst_idx /\ s.vs_inst_idx <= j /\
+      get_instruction bb a = SOME copy /\ copy.inst_operands = [d;src;n] /\
+      same_after_assigns (REVERSE (TAKE a bb.bb_instructions)) d
+        (resolve_block_assigns
+          (REVERSE (TAKE (s.vs_inst_idx - SUC a) (DROP (SUC a) bb.bb_instructions))) p) /\
+      same_after_assigns (REVERSE (TAKE a bb.bb_instructions)) n
+        (resolve_block_assigns
+          (REVERSE (TAKE (s.vs_inst_idx - SUC a) (DROP (SUC a) bb.bb_instructions))) sz) ==>
+      DISJOINT (range_bytes (memory_range_of_operands p sz s)) tn.t_mem
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- (rpt strip_tac >> drule_all dload_forward_entry_before_copy >> decide_tac)
+  >- suspend "next"
+  >- (rpt strip_tac >> drule_all dload_forward_entry_before_copy >> decide_tac)
+  >- (rpt strip_tac >> drule_all dload_forward_entry_before_copy >> decide_tac) >>
+  suspend "return"
+QED
+
+Resume dload_forward_window_clean[next]:
+  rpt strip_tac >> gvs[] >>
+  drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
+  rename1 `active_inst fn inst s` >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    (drule_all dload_fetch_in_distinct_block >> disch_then (qspec_then `inst` mp_tac) >> simp[]) >>
+  `a <= s.vs_inst_idx` by decide_tac >>
+  `s.vs_inst_idx <= j` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> strip_tac
+  >- suspend "copy"
+  >- suspend "assign" >>
+  decide_tac
+QED
+
+Resume dload_forward_window_clean[copy]:
+  gvs[resolve_block_assigns_def] >>
+  drule_all dload_forward_copy_clears >>
+  disch_then (qspecl_then [`tn`, `SUC s'.vs_inst_idx`] strip_assume_tac) >>
+  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP dload_reached_resolver_prefix) >>
+  simp[] >> strip_tac >>
+  `eval_operand d s = eval_operand p s /\ eval_operand n s = eval_operand sz s` by
+    (conj_tac >> first_x_assum irule >> gvs[resolve_block_assigns_def]) >>
+  fs[memory_range_of_operands_def]
+QED
+
+Resume dload_forward_window_clean[assign]:
+  drule_all dload_forward_resolve_snoc >> strip_tac >>
+  drule_all dload_forward_assign_range >> simp[] >> disch_then kall_tac >>
+  qpat_x_assum `!bb a j copy d src n p sz. _` irule >>
+  qexistsl [`a`,`bb`,`copy`,`d`,`j`,`n`,`src`] >> simp[] >>
+  `?input out. inst.inst_operands = [input] /\ inst.inst_outputs = [out]` by
+    (qpat_x_assum `step_inst _ _ inst s = _` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()] >> metis_tac[]) >>
+  `!xs op. resolve_block_assigns (inst::xs) op =
+    resolve_block_assigns xs (resolve_block_assigns [inst] op)` by
+    (rpt gen_tac >>
+     mp_tac (Q.INST [`xs` |-> `[inst]`, `ys` |-> `xs`]
+       contextCodegenRelPropsTheory.resolve_block_assigns_copy_append) >>
+     simp[]) >>
+  qpat_x_assum `!xs op. resolve_block_assigns _ _ = _`
+    (fn th => pure_once_rewrite_tac[GSYM th]) >>
+  qpat_x_assum `REVERSE (TAKE _ _) = inst::_`
+    (fn th => pure_once_rewrite_tac[GSYM th]) >>
+  simp[]
+QED
+
+Resume dload_forward_window_clean[return]:
+  rpt strip_tac >> gvs[] >>
+  drule dload_backward_operand_return >> strip_tac >>
+  `lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb` by metis_tac[] >>
+  qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP dload_reached_resolver_prefix) >>
+  simp[] >> strip_tac >>
+  `get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by
+    metis_tac[dload_fetch_in_distinct_block] >>
+  `a <= f.cf_state.vs_inst_idx` by decide_tac >>
+  `f.cf_state.vs_inst_idx <= j` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> simp[]
+QED
+
+Finalise dload_forward_window_clean
+
+Theorem dload_forward_revert_clean[local]:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ revert_forward_pair bb a s.vs_inst_idx ==>
+  DISJOINT (range_bytes (source_memory_read_ranges inst s)) tn.t_mem
+Proof
+  strip_tac >> drule dload_forward_window_clean >>
+  qpat_assum `revert_forward_pair _ _ _` (mp_tac o REWRITE_RULE [revert_forward_pair_def]) >>
+  strip_tac >> gvs[] >> strip_tac >>
+  simp[source_memory_read_ranges_def] >>
+  first_x_assum irule >> qexistsl [`a`,`inst1`,`p`,`s.vs_inst_idx`,`rds`,`src`] >> simp[]
+QED
+
 Theorem dload_normal_copied_safety:
   o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -1052,9 +1341,7 @@ Theorem dload_normal_copied_safety:
   access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
-  `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> metis_tac[]) >>
+  drule_all ptr_discipline_reachable_safety >> strip_tac >>
   `MEM f C.ctx_functions /\ FDOM G SUBSET fn_pv P f` by
     (qpat_assum `frame_reachable vs C cs PG G tn f i s`
        (mp_tac o MATCH_MP frame_reachable_prov_supported) >>
@@ -1153,30 +1440,36 @@ Resume dload_normal_copied_safety[taint]:
       `op_taint tn op <> {}` by metis_tac[] >>
       qpat_x_assum `taint_ok f tn i s` mp_tac >>
       simp[taint_ok_def] >> strip_tac >>
-      first_x_assum (qspec_then `op` mp_tac) >> simp[] >>
+      qpat_x_assum `!a. MEM a i.inst_operands /\ op_taint tn a <> {} ==> _`
+        (qspec_then `op` mp_tac) >> simp[] >>
       strip_tac >> gvs[] >> fs[MEM] >> metis_tac[]) >>
   suspend "memory"
 QED
 
 Resume dload_normal_copied_safety[memory]:
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
-    fs[o1_fn_shape_def, fn_shape_ok_def, wf_function_def, fn_labels_def] >>
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks)` by
-    (drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
-     fs[fn_labels_def]) >>
-  `~about_to_revert f i s` by metis_tac[dload_copied_about_to_revert] >>
-  `~in_revert_forward f s` by
-    (strip_tac >>
-     `i.inst_opcode = RETURNDATACOPY \/ i.inst_opcode = REVERT` by
-       (qpat_x_assum `in_revert_forward f s` mp_tac >>
-        qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
-        simp[dload_control_match_def, active_inst_def, in_revert_forward_def,
-             revert_forward_at_def] >> rpt strip_tac >>
-        `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by
-          (irule venomExecProofsTheory.MEM_lookup_block >> simp[]) >>
-        gvs[revert_forward_pair_def, get_instruction_def]) >>
-     gvs[about_to_revert_def, source_memory_read_ranges_def]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `in_revert_forward f s`
+  >- (`ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
+        fs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
+      `ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks)` by
+        (drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
+         fs[fn_labels_def]) >>
+      `source_memory_read_ranges i t <> []` by (strip_tac >> gvs[]) >>
+      `in_revert_forward g t` by metis_tac[dload_copied_forward_guard] >>
+      `active_inst g i t` by
+        (drule dload_control_match_boundary >> simp[]) >>
+      qpat_x_assum `in_revert_forward g t` mp_tac >>
+      simp[in_revert_forward_def] >> strip_tac >>
+      `get_instruction bb t.vs_inst_idx = SOME i` by
+        (drule_all dload_fetch_in_distinct_block >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+      `?k. revert_forward_pair bb k t.vs_inst_idx` by
+        (qpat_x_assum `revert_forward_at bb t.vs_inst_idx` mp_tac >>
+         simp[revert_forward_at_def] >> rpt strip_tac
+         >- (gvs[revert_forward_pair_def] >> gvs[source_memory_read_ranges_def]) >>
+         metis_tac[]) >>
+      `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by
+        (drule_all dload_forward_revert_clean >> simp[]) >>
+      gvs[DISJOINT_DEF, EXTENSION, range_bytes_def] >> metis_tac[]) >>
   `i.inst_opcode <> DRET` by
     (fs[o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >> metis_tac[]) >>
   `~MEM i.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET]` by
@@ -1204,7 +1497,12 @@ Resume dload_normal_copied_safety[memory]:
      `b + (d + (i'-off)) IN tn.t_mem` by
        metis_tac[dload_memory_match_def] >>
      qexists `b + (d + (i'-off))` >> simp[] >> decide_tac) >>
-  fs[taint_ok_def] >> metis_tac[arithmeticTheory.ADD_COMM]
+  qpat_x_assum `taint_ok f tn i s` mp_tac >>
+  simp[taint_ok_def] >>
+  strip_tac >>
+  qpat_x_assum `!a n k. MEM (a,n) (source_memory_read_ranges i s) /\ _ ==> _`
+    irule >>
+  metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Finalise dload_normal_copied_safety
