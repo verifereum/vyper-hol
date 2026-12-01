@@ -13,9 +13,12 @@ Ancestors
   loweringCalldataCorrect registrationGuardRejectOrigin
   dispatchedEntryValueRevert
   e2eDeployed e2eLifecycle e2eTransactionWorld
+  e2eTransactionHistory[qualified,ignore_grammar]
   e2eModsLifecycle e2eModsDeployed
   e2eCodeFrame ownSymSrcUnit
+  e2eCallTraceBound
   runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements
+  e2eTransactionBoundary
   (* definitions *)
   moduleLowering compileUnit
   (* property statements and proofs *)
