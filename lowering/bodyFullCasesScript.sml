@@ -1321,7 +1321,7 @@ Resume selfdestruct_expr_full_from_interfaces[overflow]:
       once_rewrite_tac[bind_assoc] >>
       irule gasExemptCertModsTheory.gas_exempt_cert_mods_error_result >>
       irule gasExemptCertModsTheory.gas_exempt_cert_mods_origin >>
-      rewrite_tac[gasExemptOriginModsTheory.gas_exempt_origin_mods_def] >> disj2_tac >>
+      rewrite_tac[gasExemptOriginModsTheory.gas_exempt_origin_mods_def] >>
       qexistsl [`storage_trace_horizon ee.storage_trace`, `cenv`, `cx`, `ty`,
         `NoneT`, `e`, `NONE`, `sa`, `sb`, `sm`,
         `StackValue NoneT (Lit 0w)`, `op'`, `v`,
