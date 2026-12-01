@@ -19,8 +19,10 @@ Theorem disciplined_clean_scalar:
   clean_scalar (retpc_var fn) rv tn v
 Proof
   strip_tac >> simp[clean_scalar_def] >> conj_tac
-  >- (strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[]) >>
-  irule taint_ok_operand_exclusion >> metis_tac[listTheory.MEM]
+  >- (strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[MEM]) >>
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
+    by fs[MEM, DE_MORGAN_THM] >>
+  drule_all taint_ok_operand_exclusion >> simp[]
 QED
 
 Theorem disciplined_scalar_operand:
