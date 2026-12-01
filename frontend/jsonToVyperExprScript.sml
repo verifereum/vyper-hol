@@ -1093,19 +1093,20 @@ Definition translate_call_def:
     | JE_Name name tc _ _ =>
         if tc = SOME "interface" then interface_constructor_result rty args'
         else make_builtin_call rty name args' kwargs' ret_ty
-    | JE_Attribute obj fname _ _ _ _ _ =>
+    | JE_Attribute obj fname tc _ _ _ _ =>
         (* Interface shortcuts take priority over pop and self calls. *)
         if fname = "__at__" \/ fname = "__interface__" then
           interface_constructor_result rty args'
-        else if fname = "pop" then
-          (* pop() yields an element, whatever wider type the context
-             expects. *)
+        else if fname = "pop" /\ tc = SOME "member_function" then
+          (* An array's pop (a user function or interface named pop is
+             called like any other).  pop() yields an element, whatever
+             wider type the context expects. *)
           (case translated_pop_target of
            | SOME (receiver, tgt) =>
                Pop (case expr_type receiver of
                     | ArrayT elem_ty _ => elem_ty
                     | _ => rty) tgt
-           | NONE => Call rty (IntCall (NONE, "pop")) args' NONE)
+           | NONE => rejected_expr)
         else
           (case obj of
            | JE_Name id _ _ _ =>
