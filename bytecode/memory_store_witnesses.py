@@ -158,6 +158,9 @@ def probe(repo: Path, corpus: Path, fixtures: Path, output: Path,
         ' "vyperCheckContractFrontendLib",\n'
         ' "jsonASTLib", "finite_mapLib", "wordsLib", "Timeout"];\n'
         'open HolKernel Parse boolLib bossLib;\n'
+        # holbuild run has no current theory, which the frontend's cv
+        # translation of record literals needs to prove its lemmas.
+        'val _ = Theory.new_theory "memory_store_probe";\n'
         'val _ = computeLib.upd_compset finite_mapLib.add_finite_map_compset;\n'
         'val _ = computeLib.upd_compset (computeLib.add_thms\n'
         ' [alistTheory.fmap_to_alist_FEMPTY, integer_wordTheory.i2w_pos]);\n' +

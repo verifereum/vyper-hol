@@ -198,6 +198,11 @@ val checked = vyperCheckContractFrontendLib.check_contract_file
    path = "contract.json"};
 ```
 
+A script that calls the frontend outside a theory build (`holbuild run`) must
+open a current theory first (`Theory.new_theory "scratch"`): translating a
+`raw_call`'s flags record with cv proves lemmas, and `TAC_PROOF` refuses to
+prove without a current theory.
+
 The frontend uses the shared canonical AST translation and storage-layout
 extraction. Interface (`.vyi`) units remain available during translation for
 nominal types and signatures but are excluded from the runtime module list.
