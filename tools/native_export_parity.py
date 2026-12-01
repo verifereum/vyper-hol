@@ -496,8 +496,10 @@ def check_swapped(exports: Path, work: Path, jobs: int) -> tuple[str, bool]:
     others = [f"not compiled  {c.id} {c.test}: {e}" for c, e in zip(contracts, errors) if e]
     others += [f"not exported  {k}" for k in sorted(ids - {c.id for c in contracts})]
     compiled = {c.id: c for c, e in zip(contracts, errors) if not e}
-    # The known list is for the linear selector, which the pin side used.
-    env = {k: v for k, v in os.environ.items() if k != "NATIVE_PARITY_SELECTOR"}
+    # The known list is for the linear selector, which the pin side used; a
+    # dump directory would overwrite the standing run's dumps.
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("NATIVE_PARITY_SELECTOR", "NATIVE_PARITY_DUMP")}
     lines = []
     runner_ok = True
     # With no names the runner checks every pair in work, stale ones included.
