@@ -422,7 +422,8 @@ Proof
      `n = 0` by decide_tac >> gvs[]) >>
   gnvs[dload_prefix_zero] >>
   `MEM f C.ctx_functions` by
-    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_then Any mp_tac frame_reachable_raw_certificate) >> simp[]) >>
   `o1_fn_shape C f` by
     (qpat_x_assum `o1_ctx_shape C` mp_tac >>
      simp[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
@@ -448,8 +449,19 @@ Resume dload_joint_tracked_external_copy_routed_next_static[returndata]:
          metis_tac[]) >>
       `?dst off sz. i.inst_operands = [dst;off;sz]` by
         (gvs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+      `EVERY (\h. ALL_DISTINCT (fn_labels h)) C'.ctx_functions` by
+        (drule_all lower_dload_stage_labels_distinct >> simp[]) >>
+      `!tb p r. lookup_block t0.vs_current_bb g.fn_blocks = SOME tb /\
+                same_after_assigns (REVERSE (TAKE t0.vs_inst_idx tb.bb_instructions)) p r ==>
+                eval_operand p t0 = eval_operand r t0` by
+        (rpt strip_tac >>
+         drule lookup_block_MEM >> strip_tac >>
+         drule lookup_block_label >> strip_tac >>
+         qpat_assum `frame_reachable vs C' ds PH H0 un0 g i t0`
+           (mp_then Any mp_tac frame_reachable_same_after_assigns_eval) >>
+         simp[] >> disch_then irule >> qexists `tb` >> simp[]) >>
       drule_at (Pat `dload_boundary_core`) dload_actual_copy_terminal_mode >>
-      disch_then (drule_at (Pat `frame_reachable`)) >>
+      disch_then (drule_at (Pat `frame_reachable _ C _ _ _ _ _ _ _`)) >>
       disch_then (drule_at (Pat `dload_control_match`)) >>
       simp[] >> disch_then irule >> simp[] >>
       qexistsl [`C'`,`fuel`] >> simp[]) >>
