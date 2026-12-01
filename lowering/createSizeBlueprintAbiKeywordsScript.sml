@@ -293,7 +293,9 @@ Resume create_blueprint_abi_keyword_entry[payload]:
   qabbrev_tac `ee = E (LENGTH ctors)` >>
   `EVERY (\call. FST call = NONE /\ IS_SOME (supported_function_decl tops call Internal))
      (int_calls_exprs ctors)` by suspend "calls" >>
-  `sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx)` by fs[expr_sim_inv_split_def,expr_sim_inv_mods_def] >>
+  `sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx)` by
+    (qpat_assum `expr_sim_inv ce cx env p0` mp_tac >>
+     simp_tac (srw_ss()) [expr_sim_inv_split_def,expr_sim_inv_mods_def]) >>
   `((C 0):compile_state).cs_next_var <= se.cs_next_var /\ se.cs_next_var <= en.cs_next_var /\
    ((C 0):compile_state).cs_next_var <= en.cs_next_var` by
      (fs[ci_mono_def] >> metis_tac[LESS_EQ_TRANS]) >>
