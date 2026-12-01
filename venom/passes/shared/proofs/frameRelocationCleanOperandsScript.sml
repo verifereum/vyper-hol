@@ -11,13 +11,6 @@ Proof
   simp[taint_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 25: bypassed to count breaks
-Proof
-  strip_tac >> simp[clean_scalar_def] >> conj_tac
-  >- (strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[]) >>
-  irule taint_ok_operand_exclusion >> metis_tac[listTheory.MEM]
-QED
-*)
 Theorem disciplined_clean_scalar:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
@@ -25,7 +18,11 @@ Theorem disciplined_clean_scalar:
   MEM (Var v) inst.inst_operands /\ FLOOKUP rv v = NONE ==>
   clean_scalar (retpc_var fn) rv tn v
 Proof
-  cheat
+  strip_tac >> simp[clean_scalar_def] >> conj_tac
+  >- (strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[MEM]) >>
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
+    by fs[MEM, DE_MORGAN_THM] >>
+  drule_all taint_ok_operand_exclusion >> simp[]
 QED
 
 Theorem disciplined_scalar_operand:
