@@ -152,7 +152,7 @@ Resume raw_revert_value_full_from_tail[tail]:
     (irule post_value_type_bytestring >> simp[is_bytestring_type_def]) >>
   `expr_store_bound cx (expr_type e) (BytesV bs') data t` by
     (qpat_assum `expr_store_bound _ _ _ _ _` mp_tac >> gvs[]) >>
-  `?w G2 tn2. !D'.
+  `?w G2 tn2. w.vs_returndata = bs' /\ !D'.
      gas_origin_ptr_path (D',lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (Abort Revert_abort w,G2,tn2)` by
     (asm "tail_contract"
