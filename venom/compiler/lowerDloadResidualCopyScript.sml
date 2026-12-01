@@ -91,32 +91,6 @@ Proof
   Cases_on `addr = Var v` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 29: bypassed to count breaks
-Proof
-  strip_tac >>
-  `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
-  `!op v. MEM op (if i.inst_opcode = EXTCODECOPY then [addr;off;sz]
-                 else [off;sz]) /\ op = Var v ==> v NOTIN fn_pv P fn` by
-    (mp_tac (Q.INST [`pv` |-> `fn_pv P fn`] ld_payload_scalars_not_pointer) >>
-     simp[]) >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
-  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule ld_taint_operand_clean >>
-     goal_assum (drule_at Any) >>
-     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-     strip_tac >> simp[] >> metis_tac[]) >>
-  conj_tac >- asm_rewrite_tac[] >> rpt strip_tac >>
-  `MEM op i.inst_operands` by
-    (Cases_on `i.inst_opcode = EXTCODECOPY` >> gvs[MEM] >> metis_tac[]) >>
-  `ld_op_prov AG op = NONE` by metis_tac[ld_annotated_scalar_prov] >>
-  drule ld_owned_operand_clean >> disch_then (qspec_then `op` mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem ld_annotated_payload_operands:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\
@@ -130,7 +104,29 @@ Theorem ld_annotated_payload_operands:
   (!op. MEM op (if i.inst_opcode = EXTCODECOPY then [addr;off;sz]
                 else [off;sz]) ==> eval_operand op s = eval_operand op t)
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
+  `MEM i (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `!op v. MEM op (if i.inst_opcode = EXTCODECOPY then [addr;off;sz]
+                 else [off;sz]) /\ op = Var v ==> v NOTIN fn_pv P fn` by
+    (mp_tac (Q.INST [`pv` |-> `fn_pv P fn`] ld_payload_scalars_not_pointer) >>
+     simp[]) >>
+  drule_all ld_annotated_taint_ok >> disch_tac >>
+  `i.inst_opcode <> ASSIGN /\
+   ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
+     strip_tac >> simp[]) >>
+  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
+    (rpt strip_tac >> drule_all ld_taint_operand_clean >> simp[]) >>
+  conj_tac >- asm_rewrite_tac[] >> rpt strip_tac >>
+  `MEM op i.inst_operands` by
+    (Cases_on `i.inst_opcode = EXTCODECOPY` >> gvs[MEM] >> metis_tac[]) >>
+  `ld_op_prov AG op = NONE` by metis_tac[ld_annotated_scalar_prov] >>
+  drule ld_owned_operand_clean >> disch_then (qspec_then `op` mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ld_normal_payload_copy_backward:
