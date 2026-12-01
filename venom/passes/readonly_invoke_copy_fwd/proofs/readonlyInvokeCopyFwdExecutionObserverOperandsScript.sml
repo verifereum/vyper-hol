@@ -182,8 +182,8 @@ Proof
      mp_tac ricf_execution_log_scalar >>
      (impl_tac >- simp[]) >> simp[])) >> simp[]) >>
   `op_taint tn addr = {}` by
-    (mp_tac (Q.INST [`op` |-> `addr`] taint_ok_observation_operand) >>
-     (impl_tac >- simp[MEM_REVERSE]) >> simp[]) >>
+    (irule (INST_TYPE [alpha |-> ``:ir_function``] taint_ok_observation_operand) >>
+     map_every qexists_tac [`fn`, `inst`, `s`] >> simp[MEM_REVERSE]) >>
   `!name. addr = Var name ==> ~retpc_var fn name` by
     (rpt gen_tac >> strip_tac >> irule ordinary_operand_not_retpc >> simp[] >>
      qexists_tac `inst` >> simp[MEM_REVERSE] >>
