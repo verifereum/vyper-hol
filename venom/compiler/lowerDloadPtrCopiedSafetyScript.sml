@@ -367,67 +367,87 @@ Theorem dload_copied_call_read_range[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `MEM off i.inst_operands /\ MEM sz i.inst_operands` by
+    (qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` mp_tac >>
+     strip_tac >> simp[]) >>
   `op_prov G sz = NONE /\ op_taint tn sz = {}` by
     (Cases_on `i.inst_opcode = DELEGATECALL`
-     >- (irule dload_delegate_scalar_safety >> gvs[] >> metis_tac[]) >>
-     `op_prov G sz = NONE /\
-       (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
-       (irule dload_call_operand_safety >> gvs[] >> metis_tac[]) >>
-     gvs[] >> metis_tac[MEM]) >>
+     >- (`i.inst_operands = [gas;addr;off;sz;r;rs]` by fs[] >>
+         `MEM sz [gas;addr;sz;rs]` by simp[] >>
+         drule_all dload_delegate_scalar_safety >> simp[]) >>
+     Q.SUBGOAL_THEN
+       `((i.inst_opcode = CALL /\ i.inst_operands = [gas;addr;value;off;sz;r;rs] /\
+          MEM sz [addr;value;sz;rs]) \/
+         (i.inst_opcode = STATICCALL /\ i.inst_operands = [gas;addr;off;sz;r;rs] /\
+          MEM sz [addr;sz;rs]))` assume_tac
+     >- fs[] >>
+     drule_all dload_call_operand_safety >> simp[]) >>
   `op_taint tn off = {}` by
-    (qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
+    (qpat_x_assum `taint_ok f tn i s` mp_tac >>
+     pure_rewrite_tac[taint_ok_def] >>
+     disch_then (mp_tac o Q.SPEC `off` o CONJUNCT1) >> simp[] >>
+     qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >> simp[]) >>
   `!op. MEM op i.inst_operands ==>
     (eval_operand op s = NONE <=> eval_operand op t = NONE)` by
     (rpt strip_tac >> drule dload_matched_operand_defined >>
      disch_then (qspec_then `op` mp_tac) >> simp[] >> metis_tac[]) >>
   `eval_operand sz s = eval_operand sz t` by
     (irule scalar_operand_equal >> simp[] >> metis_tac[MEM]) >>
-  qpat_x_assum `_ \/ _` strip_assume_tac >>
-  (gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-  TRY (qpat_assum `i.inst_opcode = CALL`
-    (fn _ => Cases_on `eval_operand value t` >> gvs[])) >>
-  Cases_on `eval_operand gas t` >> gvs[] >>
-  Cases_on `eval_operand addr t` >> gvs[] >>
-  Cases_on `eval_operand r t` >> gvs[] >>
-  Cases_on `eval_operand rs t` >> gvs[] >>
-  Cases_on `eval_operand off t` >> gvs[] >>
-  Cases_on `eval_operand sz t` >> gvs[] >>
-  `eval_operand gas s <> NONE /\ eval_operand addr s <> NONE /\
-   eval_operand r s <> NONE /\ eval_operand rs s <> NONE /\
-   eval_operand off s <> NONE` by metis_tac[optionTheory.NOT_SOME_NONE] >>
-  `i.inst_opcode = CALL ==> eval_operand value s <> NONE` by
-    (strip_tac >> gvs[] >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
-  TRY (qpat_assum `i.inst_opcode = CALL`
-    (fn _ => Cases_on `eval_operand value s` >> gvs[])) >>
-  Cases_on `eval_operand gas s` >> gvs[] >>
-  Cases_on `eval_operand addr s` >> gvs[] >>
-  Cases_on `eval_operand r s` >> gvs[] >>
-  Cases_on `eval_operand rs s` >> gvs[] >>
-  Cases_on `eval_operand off s` >> gvs[] >>
-  rename1 `eval_operand off t = SOME yt` >>
+  `!u a n. MEM (a,n) (source_memory_read_ranges i u) <=>
+     EVERY (\op. eval_operand op u <> NONE) i.inst_operands /\
+     (?x w. eval_operand off u = SOME x /\ eval_operand sz u = SOME w /\
+            a = w2n x /\ n = w2n w)` by
+    (rpt gen_tac >>
+     qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >>
+     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+     Cases_on `eval_operand gas u` >> simp[] >>
+     Cases_on `eval_operand addr u` >> simp[] >>
+     Cases_on `eval_operand value u` >> simp[] >>
+     Cases_on `eval_operand r u` >> simp[] >>
+     Cases_on `eval_operand rs u` >> simp[] >>
+     Cases_on `eval_operand off u` >> simp[] >>
+     Cases_on `eval_operand sz u` >> simp[]) >>
+  qpat_assum `!u a n. MEM (a,n) _ <=> _`
+    (qspecl_then [`t`,`z`,`len`] (mp_tac o iffLR)) >> simp[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `yt` (qx_choose_then `amount` strip_assume_tac))) >>
+  `EVERY (\op. eval_operand op s <> NONE) i.inst_operands` by
+    (simp[EVERY_MEM] >> qx_gen_tac `arg` >> disch_tac >>
+     qpat_assum `EVERY (\op. eval_operand op t <> NONE) _`
+       (mp_tac o Q.SPEC `arg` o REWRITE_RULE[EVERY_MEM]) >> simp[]) >>
+  `eval_operand off s <> NONE` by
+    (qpat_assum `EVERY (\op. eval_operand op s <> NONE) _`
+       (mp_tac o Q.SPEC `off` o REWRITE_RULE[EVERY_MEM]) >> simp[]) >>
+  Cases_on `eval_operand off s` >- gvs[] >>
   rename1 `eval_operand off s = SOME xs` >>
-  rename1 `eval_operand sz t = SOME amount` >>
+  `MEM (w2n xs,len) (source_memory_read_ranges i s)` by
+    (qpat_x_assum `!u a n. MEM (a,n) _ <=> _`
+       (qspecl_then [`s`,`w2n xs`,`len`] (irule o iffRL)) >>
+     simp[]) >>
+  qpat_x_assum `!u a n. MEM (a,n) _ <=> _` kall_tac >>
   `dload_value_word fl fs {} (op_prov G off) (op_prov H off) xs yt` by
     (drule dload_matched_operand >>
-     disch_then (qspecl_then [`yt`,`xs`,`off`] mp_tac) >> simp[] >> metis_tac[MEM]) >>
-  `((lo < w2n xs + w2n amount \/ op_prov G off <> NONE) ==>
-    ?b n. op_prov G off = SOME (b,n) /\
-      b <= w2n xs /\ w2n xs + w2n amount <= b+n)` by
-    (gvs[access_ok_def, source_memory_read_ranges_def,
-         memory_range_of_operands_def, mem_read_ops_def] >>
-     strip_tac >> first_x_assum drule_all >> strip_tac >>
-     gvs[op_prov_def] >> metis_tac[]) >>
-  (conj_tac
-  >- (drule_all dload_value_contained_region >> metis_tac[w2n_11, ADD_COMM]) >>
-  `((lo < w2n yt + w2n amount \/ op_prov H off <> NONE) ==>
-    ?b n. op_prov H off = SOME (b,n) /\
-      b <= w2n yt /\ w2n yt + w2n amount <= b+n)` by
+     disch_then (qspecl_then [`yt`,`xs`,`off`] mp_tac) >> simp[] >> metis_tac[]) >>
+  `?ops. mem_read_ops i = SOME ops /\ ops.iao_ofst = off` by
+    (qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >>
+     simp[mem_read_ops_def]) >>
+  `((lo < w2n xs + len \/ op_prov G off <> NONE) ==>
+    ?b n. op_prov G off = SOME (b,n) /\ b <= w2n xs /\ w2n xs + len <= b+n)` by
+    (strip_tac >> qpat_x_assum `access_ok lo G f i s` mp_tac >>
+     simp[access_ok_def] >> strip_tac >>
+     qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges i s) /\ _ ==> _`
+       (qspecl_then [`w2n xs`,`len`] mp_tac) >> simp[] >>
+     strip_tac >> gvs[op_prov_def]) >>
+  qexists `w2n xs` >> simp[] >> conj_tac
+  >- (drule_all dload_value_contained_region >> simp[]) >>
+  `((lo < w2n yt + len \/ op_prov H off <> NONE) ==>
+    ?b n. op_prov H off = SOME (b,n) /\ b <= w2n yt /\ w2n yt + len <= b+n)` by
     (match_mp_tac (Q.INST [`p` |-> `op_prov G off`, `x` |-> `xs`]
        dload_value_access_containment) >> simp[] >> metis_tac[ADD_COMM]) >>
-  simp[mem_read_ops_def] >> rpt strip_tac >>
-  `?b n. op_prov H off = SOME (b,n) /\
-    b <= w2n yt /\ w2n yt + w2n amount <= b+n` by metis_tac[ADD_COMM] >>
-  Cases_on `off` >> gvs[op_prov_def] >> metis_tac[ADD_COMM]))
+  simp[] >> strip_tac >>
+  `?b n. op_prov H off = SOME (b,n) /\ b <= w2n yt /\ w2n yt + len <= b+n` by
+    metis_tac[ADD_COMM] >>
+  Cases_on `off` >> gvs[op_prov_def] >> metis_tac[ADD_COMM]
 QED
 
 Theorem dload_copied_create_read_range[local]:
