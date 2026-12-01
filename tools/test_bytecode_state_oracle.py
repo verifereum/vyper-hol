@@ -93,7 +93,12 @@ class ProvenanceTests(unittest.TestCase):
         module = SimpleNamespace(__file__=None, __path__=[str(inside), str(self.root / "other")])
         # Isolate the package namespace from any actual compiler modules loaded by
         # another test; no compiler import or checkout is needed for this check.
-        with patch.dict(oracle.sys.modules, {"tests": module}, clear=True):
+        # Other modules stay loaded, since the check itself imports lazily.
+        unrelated = {
+            name: loaded for name, loaded in oracle.sys.modules.items()
+            if name not in ("vyper", "tests") and not name.startswith(("vyper.", "tests."))
+        }
+        with patch.dict(oracle.sys.modules, {**unrelated, "tests": module}, clear=True):
             with self.assertRaises(oracle.OracleError):
                 oracle._check_loaded_paths(self.checkout)
 
