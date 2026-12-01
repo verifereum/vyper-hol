@@ -375,7 +375,7 @@ Proof
   drule_all ld_annotated_access_ok >> strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
   `op_taint tn dst = {}` by
-    (irule ld_taint_store_address_clean >> qexistsl_tac [`fn`,`i`,`s`,`value`] >> simp[]) >>
+    (drule ld_taint_store_address_clean >> simp[]) >>
   `!op. MEM op [dst;value] ==> ld_op_prov AG op = NONE` by
     (rpt strip_tac >> irule ld_annotated_immutable_scalar >>
      goal_assum (drule_at (Pat `ld_annotated_reachable _ _ _ _ _ _ _ _ _ _ _`)) >>
