@@ -214,6 +214,8 @@ Resume reason_literal_encoder_origin_ptr[apply_tail]:
   `!x. Var p = Var x ==> not_fresh_at sb x` by
     (simp[] >> fs[not_fresh_at_def]) >>
   `sb.cs_next_id = sm.cs_next_id+4 /\ sb.cs_next_var = sm.cs_next_var+3` by simp[] >>
+  `local_ptrs_reserved cenv sb` by
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sm` >> fs[]) >>
   `lookup_var (STRING #"%" (toString sm.cs_next_var)) sh = SOME (n2w B) /\
    lookup_var (STRING #"%" (toString (sm.cs_next_var+1))) sh = SOME (n2w (B+32)) /\
    lookup_var (STRING #"%" (toString (sm.cs_next_var+2))) sh = SOME (n2w TP) /\
