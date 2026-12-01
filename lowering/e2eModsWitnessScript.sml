@@ -308,6 +308,18 @@ Definition linked_witness_es_call_def:
           es.rollback)]
 End
 
+Theorem linked_witness_entry_code:
+  (FST (HD linked_witness_es_deploy.contexts)).msgParams.code =
+    linked_witness_deploy_bc /\
+  (FST (HD linked_witness_es_call.contexts)).msgParams.code =
+    linked_witness_installed_code
+Proof
+  simp[linked_witness_es_deploy_def, linked_witness_es_call_def, p23_es_dep_def,
+       p23_es_call_of_def, p23_frame_def, linked_committed_accounts,
+       linked_witness_deployed_accounts_def, vfmStateTheory.lookup_account_def,
+       vfmStateTheory.update_account_def, combinTheory.APPLY_UPDATE_THM]
+QED
+
 val () = cv_auto_trans linked_witness_calldata_def
 val () = cv_auto_trans linked_witness_es_call_def
 
@@ -496,6 +508,21 @@ QED
 val linked_dispatch = EQT_ELIM (EVAL
   ``calldata_dispatch_mods linked_witness_mods linked_witness_exports
       linked_witness_call_tx.calldata = SOME ("locked_get_x", [])``)
+
+val linked_getter_result =
+  (REWRITE_CONV [linked_call_machine, linked_source_machine] THENC EVAL)
+    ``FST (call_external (SOME []) obs linked_witness_am_call
+      (linked_witness_call_tx with <| function_name := "locked_get_x"; args := [] |>))``
+
+Theorem linked_witness_getter_source:
+  calldata_dispatch_mods linked_witness_mods linked_witness_exports
+    linked_witness_call_tx.calldata = SOME ("locked_get_x", []) /\
+  !obs. FST (call_external (SOME []) obs linked_witness_am_call
+    (linked_witness_call_tx with <| function_name := "locked_get_x"; args := [] |>)) =
+    INL (IntV 6)
+Proof
+  simp[linked_dispatch, linked_getter_result]
+QED
 
 val linked_storage_trace =
   (REWRITE_CONV [linked_call_machine, linked_source_machine] THENC EVAL)
