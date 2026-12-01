@@ -338,15 +338,24 @@ Proof
     (gen_tac >> pure_asm_rewrite_tac[] >>
      irule revert_reason_suffix_checks >>
      pure_rewrite_tac[GSYM ADD_ASSOC, EVAL ``1+5:num``, EVAL ``1+4:num``] >>
-     conj_tac >- metis_tac[LESS_EQ_LESS_TRANS] >>
-     conj_tac >- (rpt gen_tac >> strip_tac >>
-       simp[NoAsms, ASCIInumbersTheory.toString_inj] >> decide_tac) >>
-     conj_tac >- metis_tac[] >>
-     conj_tac >- metis_tac[] >>
-     conj_tac >- metis_tac[] >>
-     qexistsl_tac [`n2w B`,`L`,`n2w (B+32)`,`n2w TP`,`c`,`M`,`sa`] >>
-     pure_asm_rewrite_tac[] >> simp[NoAsms] >> conj_tac >- decide_tac >> conj_tac >- decide_tac >>
-     qpat_x_assum `step_inst_base (mk_inst _ ALLOCA _ _) r = OK sa` mp_tac >>
+     conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         qpat_assum `!a sz. FLOOKUP r.vs_allocas _ = SOME _ ==> _`
+           (drule_then strip_assume_tac) >>
+         pure_asm_rewrite_tac[] >> decide_tac) >>
+     conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         simp[NoAsms, ASCIInumbersTheory.toString_inj] >> decide_tac) >>
+     conj_tac
+     >- (qexists_tac `t` >>
+         qpat_assum `DROP 6 _ = _` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`n2w B`, `L`, `n2w (B+32)`, `n2w TP`, `c`, `M`, `sa`] >>
+     pure_asm_rewrite_tac[ADD_ASSOC] >> simp[NoAsms] >>
+     conj_tac >- decide_tac >>
+     qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) r = OK sa` mp_tac >>
      simp[NoAsms]) >>
   qpat_assum `!D. ?gf tf. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`
     (qspec_then `ARB` strip_assume_tac) >>
