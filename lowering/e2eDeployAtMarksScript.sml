@@ -485,6 +485,10 @@ Theorem deploy_correct_at_tail[local]:
      mem_inv dload_headroom_ok dunit.cu_context vs ==>
      ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
        vs_out /\
+     (!fuel fuel' post tpost.
+        run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
+        run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
+        tpost.vs_returndata = post.vs_returndata) /\
      (fin = asm_opt_finalizer ==>
         code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
      o1_lowered_inv dout.po_unit.cu_context

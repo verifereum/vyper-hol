@@ -1230,6 +1230,10 @@ Theorem vyper_call_correct_at_marks_own:
          (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
          unit.cu_context out.po_unit.cu_context vs
          vs0 /\
+       (!fuel fuel' post tpost.
+          run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+          run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+          tpost.vs_returndata = post.vs_returndata) /\
        (fin = asm_opt_finalizer ==>
           code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                               ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
