@@ -117,23 +117,23 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM (EL i inst.inst_operands) inst.inst_operands` by
     (simp[MEM_EL] >> qexists_tac `i` >> simp[] >>
-     first_x_assum strip_assume_tac >> fs[] >> gvs[]) >>
+     qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> gvs[]) >>
   `!x. EL i inst.inst_operands = Var x ==> x NOTIN fn_pv P f.lf_fn` by
-    (metis_tac[ld_oracle_call_scalar_index]) >>
+    metis_tac[ld_oracle_call_scalar_index] >>
   `op_prov f.lf_H (EL i inst.inst_operands) = NONE` by
     (irule ld_vars_nonpointer_provenance >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+   ~MEM inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> gvs[]) >>
+  `op_taint tn (EL i inst.inst_operands) = {}` by
+    metis_tac[ld_numeric_operand_untainted] >>
   irule ld_vars_operand_equal >> simp[] >>
   reverse conj_tac >- metis_tac[] >>
-  gen_tac >> disch_tac >> conj_tac
-  >- (irule ld_inst_input_ir >> metis_tac[]) >> conj_tac
-  >- (irule ld_numeric_operand_nonopaque >> simp[] >>
-      qexists_tac `inst` >> simp[] >>
-      qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> metis_tac[]) >>
-  `op_taint tn (EL i inst.inst_operands) = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-     qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> metis_tac[]) >>
-  gvs[op_taint_def]
+  qx_gen_tac `u` >> disch_tac >>
+  `MEM (Var u) inst.inst_operands` by metis_tac[] >>
+  conj_tac >- metis_tac[ld_inst_input_ir] >>
+  conj_tac >- metis_tac[ld_numeric_operand_nonopaque] >>
+  qpat_x_assum `op_taint tn _ = {}` mp_tac >> simp[op_taint_def]
 QED
 
 Theorem ld_oracle_call_dispatch:
