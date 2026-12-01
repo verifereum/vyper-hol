@@ -6,24 +6,6 @@ Ancestors
   venomState venomInst venomExecSemantics pointerConfinedDefs
   finite_map list pred_set words unitLabelMapIdentity memLocDefs codegenRel
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 26: bypassed to count breaks
-Proof
-  strip_tac >>
-  `!v. op = Var v ==> MEM v (fn_ir_vars f.lf_fn)` by
-    metis_tac[ld_inst_input_ir] >>
-  `!v. op = Var v ==> ~retpc_var f.lf_fn v` by
-    (gen_tac >> disch_tac >> irule ld_numeric_operand_nonopaque >>
-     simp[] >> qexists_tac `inst` >> gvs[MEM] >> metis_tac[]) >>
-  `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl_tac [`f.lf_fn`, `inst`, `f.lf_src`] >> gvs[MEM]) >>
-  `IS_SOME (eval_operand op f.lf_src)` by
-    (drule ld_vars_operand_defined >> simp[] >> metis_tac[]) >>
-  Cases_on `eval_operand op f.lf_src` >> gvs[] >>
-  drule_all ld_vars_operand_agree >>
-  Cases_on `op_prov f.lf_H op` >> simp[ld_wordrel_def, ld_word_agree_empty]
-QED
-*)
 Theorem ld_affine_operand[local]:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   tn.t_var = f.lf_tv /\ fn_shape_ok f.lf_fn /\
@@ -33,7 +15,20 @@ Theorem ld_affine_operand[local]:
   ?x. eval_operand op f.lf_src = SOME x /\
     ld_wordrel A (op_prov f.lf_H op) x y
 Proof
-  cheat
+  strip_tac >>
+  `!v. op = Var v ==> MEM v (fn_ir_vars f.lf_fn)` by
+    metis_tac[ld_inst_input_ir] >>
+  `!v. op = Var v ==> ~retpc_var f.lf_fn v` by
+    (gen_tac >> disch_tac >> irule ld_numeric_operand_nonopaque >>
+     simp[] >> qexists_tac `inst` >> gvs[MEM] >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+    gvs[MEM] >>
+  `op_taint tn op = {}` by (drule_all ld_numeric_operand_untainted >> simp[]) >>
+  `IS_SOME (eval_operand op f.lf_src)` by
+    (drule ld_vars_operand_defined >> simp[] >> metis_tac[]) >>
+  Cases_on `eval_operand op f.lf_src` >> gvs[] >>
+  drule_all ld_vars_operand_agree >>
+  Cases_on `op_prov f.lf_H op` >> simp[ld_wordrel_def, ld_word_agree_empty]
 QED
 
 Theorem ld_affine_restriction[local]:

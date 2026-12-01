@@ -161,7 +161,16 @@ Proof
   gvs[AllCaseEqs()])
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 32: bypassed to count breaks
+Theorem ld_create_scalar_equal:
+  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
+  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
+  MEM inst (fn_insts f.lf_fn) /\
+  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
+  ((inst.inst_opcode = CREATE /\ inst.inst_operands = [value;off;len] /\
+    MEM op [value;len]) \/
+   (inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value;off;len;salt] /\
+    MEM op [value;len;salt])) ==>
+  eval_operand op f.lf_src = eval_operand op f.lf_tgt
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM op inst.inst_operands` by (gvs[] >> gvs[]) >>
@@ -176,23 +185,8 @@ Proof
   >- (irule ld_numeric_operand_nonopaque >> simp[] >>
       qexists `inst` >> gvs[]) >>
   `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> gvs[]) >>
+    (drule taint_ok_observation_operand >> disch_then irule >> gvs[]) >>
   gvs[op_taint_def]
-QED
-*)
-Theorem ld_create_scalar_equal:
-  ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
-  fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
-  MEM inst (fn_insts f.lf_fn) /\
-  taint_ok f.lf_fn tn inst f.lf_src /\ tn.t_var = f.lf_tv /\
-  ((inst.inst_opcode = CREATE /\ inst.inst_operands = [value;off;len] /\
-    MEM op [value;len]) \/
-   (inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value;off;len;salt] /\
-    MEM op [value;len;salt])) ==>
-  eval_operand op f.lf_src = eval_operand op f.lf_tgt
-Proof
-  cheat
 QED
 
 Theorem ld_create_dispatch:
@@ -213,32 +207,6 @@ Proof
   gvs[eval_operands_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 33: bypassed to count breaks
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all ld_create_dispatch >> strip_tac >>
-  `!op. MEM op [value;len] \/ (inst.inst_opcode = CREATE2 /\ op = salt) ==>
-    eval_operand op f.lf_src = eval_operand op f.lf_tgt` by
-    (rpt strip_tac >> irule ld_create_scalar_equal >> simp[] >>
-     (conj_tac >- metis_tac[]) >>
-     qexists `inst` >> simp[] >>
-     gvs[] >> metis_tac[]) >>
-  `op_taint tn off = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-     qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[]) >>
-  `?x. eval_operand off f.lf_src = SOME x /\
-    (op_prov f.lf_H off = NONE ==> x = y) /\
-    (!k. op_prov f.lf_H off = SOME k ==> ld_wordrel A (SOME k) x y)` by
-    (irule ld_numeric_operand_observation >> simp[] >>
-     (conj_tac >- (qexists `tn` >> simp[])) >>
-     (conj_tac >- (qexists `inst` >> simp[] >>
-       qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[])) >>
-     qexists `P` >> simp[]) >>
-  qexistsl [`value`,`off`,`len`,`salt`,`v`,`x`,`y`,`n`,`sw`] >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem ld_create_operands:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
@@ -259,7 +227,27 @@ Theorem ld_create_operands:
     ~f.lf_tgt.vs_call_ctx.cc_static /\
     exec_create inst f.lf_tgt v y n sw = OK ts
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all ld_create_dispatch >> strip_tac >>
+  `!op. MEM op [value;len] \/ (inst.inst_opcode = CREATE2 /\ op = salt) ==>
+    eval_operand op f.lf_src = eval_operand op f.lf_tgt` by
+    (rpt strip_tac >> irule ld_create_scalar_equal >> simp[] >>
+     (conj_tac >- metis_tac[]) >>
+     qexists `inst` >> simp[] >>
+     gvs[] >> metis_tac[]) >>
+  `MEM off inst.inst_operands` by simp[] >>
+  `op_taint tn off = {}` by
+    (`~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
+     drule_all ld_numeric_operand_untainted >> simp[]) >>
+  `?x. eval_operand off f.lf_src = SOME x /\
+    (op_prov f.lf_H off = NONE ==> x = y) /\
+    (!k. op_prov f.lf_H off = SOME k ==> ld_wordrel A (SOME k) x y)` by
+    (irule ld_numeric_operand_observation >> simp[] >>
+     (conj_tac >- (qexists `tn` >> simp[])) >>
+     (conj_tac >- (qexists `inst` >> simp[])) >>
+     qexists `P` >> simp[]) >>
+  qexistsl [`value`,`off`,`len`,`salt`,`v`,`x`,`y`,`n`,`sw`] >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ld_create_step:

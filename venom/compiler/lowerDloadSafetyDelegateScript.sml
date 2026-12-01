@@ -24,41 +24,6 @@ Proof
   simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 31: bypassed to count breaks
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all ld_delegate_dispatch >> strip_tac >>
-  `!i. MEM i [0;1;3;5] ==>
-    eval_operand (EL i inst.inst_operands) f.lf_src =
-    eval_operand (EL i inst.inst_operands) f.lf_tgt` by
-    (rpt strip_tac >> irule ld_oracle_call_scalar_equal >> simp[] >>
-     (conj_tac >- metis_tac[]) >> qexists `tn` >> simp[]) >>
-  `!op z. MEM op inst.inst_operands /\ eval_operand op f.lf_tgt = SOME z ==>
-    ?w. eval_operand op f.lf_src = SOME w /\
-      (op_prov f.lf_H op = NONE ==> w = z) /\
-      (!k. op_prov f.lf_H op = SOME k ==> ld_wordrel A (SOME k) w z)` by
-    (rpt strip_tac >>
-     `op_taint tn op = {}` by
-       (irule ld_numeric_operand_untainted >>
-        qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
-     irule ld_numeric_operand_observation >> simp[] >>
-     (conj_tac >- (qexists `tn` >> simp[])) >>
-     (conj_tac >- (qexists `inst` >> simp[])) >>
-     qexists `P` >> simp[]) >>
-  `?x. eval_operand ao f.lf_src = SOME x /\
-      (op_prov f.lf_H ao = NONE ==> x = y) /\
-      (!k. op_prov f.lf_H ao = SOME k ==> ld_wordrel A (SOME k) x y)` by
-    (first_x_assum irule >> simp[]) >>
-  `?r. eval_operand ro f.lf_src = SOME r /\
-      (op_prov f.lf_H ro = NONE ==> r = q) /\
-      (!k. op_prov f.lf_H ro = SOME k ==> ld_wordrel A (SOME k) r q)` by
-    (first_x_assum irule >> simp[]) >>
-  qexistsl [`g`,`a`,`ao`,`az`,`ro`,`rz`,`gas`,`addr`,`x`,`y`,`n`,`r`,`q`,`rn`] >>
-  simp[] >>
-  qpat_x_assum `!i. MEM i _ ==> _` mp_tac >>
-  simp[DISJ_IMP_THM, FORALL_AND_THM, EL]
-QED
-*)
 Theorem ld_delegate_operands:
   ld_vars P A f /\ f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
   fn_shape_ok f.lf_fn /\ fn_ptr_ok P f.lf_fn /\
@@ -78,7 +43,37 @@ Theorem ld_delegate_operands:
     (!k. op_prov f.lf_H ro = SOME k ==> ld_wordrel A (SOME k) r q) /\
     exec_delegatecall inst f.lf_tgt gas addr y n q rn = OK ts
 Proof
-  cheat
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all ld_delegate_dispatch >> strip_tac >>
+  `!i. MEM i [0;1;3;5] ==>
+    eval_operand (EL i inst.inst_operands) f.lf_src =
+    eval_operand (EL i inst.inst_operands) f.lf_tgt` by
+    (rpt strip_tac >> irule ld_oracle_call_scalar_equal >> simp[] >>
+     (conj_tac >- metis_tac[]) >> qexists `tn` >> simp[]) >>
+  `!op z. MEM op inst.inst_operands /\ eval_operand op f.lf_tgt = SOME z ==>
+    ?w. eval_operand op f.lf_src = SOME w /\
+      (op_prov f.lf_H op = NONE ==> w = z) /\
+      (!k. op_prov f.lf_H op = SOME k ==> ld_wordrel A (SOME k) w z)` by
+    (rpt strip_tac >>
+     `op_taint tn op = {}` by
+       (`~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
+        drule_all ld_numeric_operand_untainted >> simp[]) >>
+     irule ld_numeric_operand_observation >> simp[] >>
+     (conj_tac >- (qexists `tn` >> simp[])) >>
+     (conj_tac >- (qexists `inst` >> simp[])) >>
+     qexists `P` >> simp[]) >>
+  `?x. eval_operand ao f.lf_src = SOME x /\
+      (op_prov f.lf_H ao = NONE ==> x = y) /\
+      (!k. op_prov f.lf_H ao = SOME k ==> ld_wordrel A (SOME k) x y)` by
+    (first_x_assum irule >> simp[]) >>
+  `?r. eval_operand ro f.lf_src = SOME r /\
+      (op_prov f.lf_H ro = NONE ==> r = q) /\
+      (!k. op_prov f.lf_H ro = SOME k ==> ld_wordrel A (SOME k) r q)` by
+    (first_x_assum irule >> simp[]) >>
+  qexistsl [`g`,`a`,`ao`,`az`,`ro`,`rz`,`gas`,`addr`,`x`,`y`,`n`,`r`,`q`,`rn`] >>
+  simp[] >>
+  qpat_x_assum `!i. MEM i _ ==> _` mp_tac >>
+  simp[DISJ_IMP_THM, FORALL_AND_THM, EL]
 QED
 
 Theorem ld_consume_delegate_nonghost[local]:
