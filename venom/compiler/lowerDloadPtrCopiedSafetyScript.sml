@@ -471,55 +471,73 @@ Theorem dload_copied_create_read_range[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
-  `op_prov G sz = NONE /\
-   (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
-    (irule dload_create_operand_safety >> simp[] >> metis_tac[]) >>
-  `op_taint tn sz = {} /\ op_taint tn off = {}` by
-    (gvs[] >> metis_tac[MEM]) >>
+  Q.SUBGOAL_THEN
+    `((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz] /\
+       MEM sz [value;sz]) \/
+      (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt] /\
+       MEM sz [value;sz;salt]))` assume_tac
+  >- simp[] >>
+  drule_all dload_create_operand_safety >> strip_tac >>
+  `MEM sz i.inst_operands /\ MEM off i.inst_operands` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
   `!op. MEM op i.inst_operands ==>
     (eval_operand op s = NONE <=> eval_operand op t = NONE)` by
     (rpt strip_tac >> drule dload_matched_operand_defined >>
-     disch_then (qspec_then `op` mp_tac) >> simp[] >> metis_tac[]) >>
+     disch_then (qspec_then `op` mp_tac) >> metis_tac[]) >>
   `eval_operand sz s = eval_operand sz t` by
-    (irule scalar_operand_equal >> simp[] >> metis_tac[MEM]) >>
-  qpat_x_assum `_ \/ _` strip_assume_tac >>
-  (gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-   Cases_on `eval_operand value t` >> gvs[] >>
-   TRY (qpat_assum `i.inst_opcode = CREATE2`
-     (fn _ => Cases_on `eval_operand salt t` >> gvs[])) >>
-   Cases_on `eval_operand off t` >> gvs[] >>
-   Cases_on `eval_operand sz t` >> gvs[] >>
-   `eval_operand value s <> NONE /\ eval_operand off s <> NONE /\
-    (i.inst_opcode = CREATE2 ==> eval_operand salt s <> NONE)` by
-     (gvs[] >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
-   Cases_on `eval_operand value s` >> gvs[] >>
-   TRY (qpat_assum `i.inst_opcode = CREATE2`
-     (fn _ => Cases_on `eval_operand salt s` >> gvs[])) >>
-   Cases_on `eval_operand off s` >> gvs[] >>
-   rename1 `eval_operand off t = SOME yt` >>
-   rename1 `eval_operand off s = SOME xs` >>
-   rename1 `eval_operand sz t = SOME amount` >>
-   `dload_value_word fl fs {} (op_prov G off) (op_prov H off) xs yt` by
-     (drule dload_matched_operand >>
-      disch_then (qspecl_then [`yt`,`xs`,`off`] mp_tac) >> simp[] >> metis_tac[MEM]) >>
-   `((lo < w2n xs + w2n amount \/ op_prov G off <> NONE) ==>
-     ?b n. op_prov G off = SOME (b,n) /\
-       b <= w2n xs /\ w2n xs + w2n amount <= b+n)` by
-     (gvs[access_ok_def, source_memory_read_ranges_def,
-          memory_range_of_operands_def, mem_read_ops_def] >>
-      strip_tac >> first_x_assum drule_all >> strip_tac >>
-      gvs[op_prov_def] >> metis_tac[]) >>
-   conj_tac
-   >- (drule_all dload_value_contained_region >> metis_tac[w2n_11, ADD_COMM]) >>
-   `((lo < w2n yt + w2n amount \/ op_prov H off <> NONE) ==>
-     ?b n. op_prov H off = SOME (b,n) /\
-       b <= w2n yt /\ w2n yt + w2n amount <= b+n)` by
-     (match_mp_tac (Q.INST [`p` |-> `op_prov G off`, `x` |-> `xs`]
-        dload_value_access_containment) >> simp[] >> metis_tac[ADD_COMM]) >>
-   simp[mem_read_ops_def] >> rpt strip_tac >>
-   `?b n. op_prov H off = SOME (b,n) /\
-     b <= w2n yt /\ w2n yt + w2n amount <= b+n` by metis_tac[ADD_COMM] >>
-   Cases_on `off` >> gvs[op_prov_def] >> metis_tac[ADD_COMM])
+    (drule scalar_operand_equal >>
+     disch_then irule >> metis_tac[]) >>
+  `?yt amount. eval_operand off t = SOME yt /\
+     eval_operand sz t = SOME amount /\ z = w2n yt /\ len = w2n amount /\
+     (!op. MEM op i.inst_operands ==> eval_operand op t <> NONE)` by
+    (qpat_x_assum `MEM (z,len) (source_memory_read_ranges i t)` mp_tac >>
+     qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+     Cases_on `eval_operand value t` >> simp[] >>
+     Cases_on `eval_operand off t` >> simp[] >>
+     Cases_on `eval_operand sz t` >> simp[]
+     >- (rpt strip_tac >> gvs[]) >>
+     Cases_on `eval_operand salt t` >> simp[] >>
+     rpt strip_tac >> gvs[]) >>
+  `!op. MEM op i.inst_operands ==> eval_operand op s <> NONE` by metis_tac[] >>
+  `?xs. eval_operand off s = SOME xs` by
+    (qpat_assum `!op. MEM op i.inst_operands ==> eval_operand op s <> NONE`
+       (qspec_then `off` mp_tac) >>
+     Cases_on `eval_operand off s` >> simp[]) >>
+  `MEM (w2n xs,len) (source_memory_read_ranges i s)` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     `eval_operand value s <> NONE` by
+       (first_x_assum irule >> simp[]) >>
+     Cases_on `eval_operand value s` >>
+     gvs[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+     `eval_operand salt s <> NONE` by
+       (first_x_assum irule >> simp[]) >>
+     Cases_on `eval_operand salt s` >> gvs[]) >>
+  `!v. off = Var v ==> v IN V` by metis_tac[] >>
+  `dload_value_word fl fs {} (op_prov G off) (op_prov H off) xs yt` by
+    (drule_all dload_matched_operand >> simp[] >> metis_tac[]) >>
+  `?ops. mem_read_ops i = SOME ops /\ ops.iao_ofst = off` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[mem_read_ops_def]) >>
+  `((lo < w2n xs + len \/ op_prov G off <> NONE) ==>
+    ?b n. op_prov G off = SOME (b,n) /\
+      b <= w2n xs /\ w2n xs + len <= b+n)` by
+    (strip_tac >> fs[access_ok_def] >>
+     qpat_x_assum `!a n. MEM (a,n) (source_memory_read_ranges i s) /\ _ ==> _`
+       (qspecl_then [`w2n xs`, `len`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[op_prov_def]) >>
+  qexists `w2n xs` >> simp[] >> conj_tac
+  >- (drule_all dload_value_contained_region >> simp[]) >>
+  `((lo < z + len \/ op_prov H off <> NONE) ==>
+    ?b n. op_prov H off = SOME (b,n) /\ b <= z /\ z + len <= b+n)` by
+    (qpat_x_assum `z = w2n yt` SUBST_ALL_TAC >>
+     match_mp_tac (Q.INST [`p` |-> `op_prov G off`, `x` |-> `xs`]
+       dload_value_access_containment) >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  simp[] >> strip_tac >>
+  `?b n. op_prov H off = SOME (b,n) /\ b <= z /\ z + len <= b+n` by
+    (fs[] >> metis_tac[]) >>
+  Cases_on `off` >> gvs[op_prov_def]
 QED
 
 
