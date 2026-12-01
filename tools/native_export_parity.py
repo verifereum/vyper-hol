@@ -28,11 +28,14 @@ then compiles each JSON natively, and each contract gets a verdict:
                `stuck`; `exception`)
   seed         a mismatch, but Vyper produces HOL's bytes under another
                PYTHONHASHSEED (the compile runs with seed 0)
-  outside      the program is a single module outside supported_program;
+  outside      the program is a single module outside supported_program
+               (with --selector sparse, also a unit of several modules);
                the detail gives the runner's result, which doesn't fail
                the check
   rejected     the HOL frontend rejected the program
   vyper-error  the patched pin doesn't compile the source at this profile
+  linear       with --selector sparse, the pin kept its linear selector (3 or
+               fewer external functions); not compared
   error        the runner gave no supported_program verdict, the patched
                pin doesn't compile a deployment of several source files,
                or the known list is stale (a listed contract no longer
@@ -56,6 +59,16 @@ error, or - when not compiled), which takes about half a second a contract.
 The report starts with the totals of each, and with --checker a table of
 check_contract's verdicts against the parity verdicts.
 
+With --selector sparse, both sides compile with the selector the pinned Vyper
+emits at O2 for contracts with more than 3 external functions, the sparse
+(jump-table) one, and everything else as before: the pin's Venom codegen is
+made to skip its lowering-only selector choice (no patch: the codegen module's
+own binding of _opt_lowering_only_ir is replaced for each compile, still at
+-O none), and the runner compiles with compile_vyper_dispatch_for_testing
+Sparse.  The known list is not read, since it lists the linear selector's
+mismatches; compare with the ordinary run's report.  A unit of several modules
+is reported outside: HOL has no sparse entry for one.
+
 Run it with the patched pin's Python and PYTHONHASHSEED=0 (not with -I,
 which ignores PYTHONHASHSEED; -P -s isolate the imports instead):
 
@@ -68,7 +81,9 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, field
+from functools import partial
 import hashlib
 import json
 import os
@@ -76,6 +91,7 @@ from pathlib import Path, PurePath
 import re
 import subprocess
 import sys
+from typing import Iterator
 import warnings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,7 +103,7 @@ ORACLE_SETTINGS = {"debug": False, "enable_decimals": True, "evm_version": "prag
                    "experimental_codegen": True, "optimize": "none"}
 OTHER_SEEDS = range(1, 8)
 FAILING = ("mismatch", "error")
-ORDER = FAILING + ("known", "seed", "vyper-error", "rejected", "outside", "match")
+ORDER = FAILING + ("known", "seed", "vyper-error", "linear", "rejected", "outside", "match")
 # The three byte comparisons, each of deploy and runtime code, and their results.
 PAIRS = (("stock", "patched"), ("patched", "HOL"), ("stock", "HOL"))
 SAMENESS = ("same", "deploy", "runtime", "both", "n/a")
@@ -166,10 +182,44 @@ def collect(exports: Path) -> tuple[list[Contract], Counter]:
     return list(contracts.values()), skipped
 
 
-def compile_witness(source: str, path: Path, input_bundle: object = None) -> tuple[dict, str, str]:
+class KeptLinearSelector(Exception):
+    """The pin chose its linear selector although sparse_selector() was on."""
+
+
+@contextmanager
+def sparse_selector() -> Iterator[None]:
+    """Within it, the pinned Vyper's Venom codegen chooses its selector as at
+    O2: the sparse jump table for more than 3 external functions.  At the pin
+    vyper/codegen_venom/module.py imports _opt_lowering_only_ir by name and
+    reads it only for that choice, so replacing its binding there moves
+    nothing else.  Raises KeptLinearSelector if the pin still chose the
+    linear selector."""
+    from vyper.codegen_venom import module
+
+    lowering_only, generate = module._opt_lowering_only_ir, module._generate_selector_section_sparse
+    generated = []
+
+    def generate_sparse(*args):
+        generated.append(True)
+        return generate(*args)
+
+    module._opt_lowering_only_ir = lambda: False
+    module._generate_selector_section_sparse = generate_sparse
+    try:
+        yield
+    finally:
+        module._opt_lowering_only_ir = lowering_only
+        module._generate_selector_section_sparse = generate
+    if not generated:
+        raise KeptLinearSelector
+
+
+def compile_witness(source: str, path: Path, input_bundle: object = None, *,
+                    sparse: bool = False) -> tuple[dict, str, str]:
     """The frontend JSON (annotated AST and layout), deploy and runtime hex
     of source, by the Vyper in this interpreter at the oracle's profile;
-    imports resolve in input_bundle (Vyper's default when None)."""
+    imports resolve in input_bundle (Vyper's default when None); with
+    sparse, under sparse_selector()."""
     import vyper
     from vyper.compiler.settings import OptimizationLevel, Settings
     from vyper.semantics.analysis import imports
@@ -182,10 +232,11 @@ def compile_witness(source: str, path: Path, input_bundle: object = None) -> tup
     imports._builtins_cache.clear()
     settings = Settings(optimize=OptimizationLevel.NONE, evm_version="prague",
                         experimental_codegen=True, enable_decimals=True)
-    result = vyper.compile_code(
-        source, contract_path=path, input_bundle=input_bundle,
-        output_formats=("bytecode", "bytecode_runtime", "annotated_ast_dict", "layout"),
-        settings=settings, no_bytecode_metadata=True)
+    with sparse_selector() if sparse else nullcontext():
+        result = vyper.compile_code(
+            source, contract_path=path, input_bundle=input_bundle,
+            output_formats=("bytecode", "bytecode_runtime", "annotated_ast_dict", "layout"),
+            settings=settings, no_bytecode_metadata=True)
     return (result["annotated_ast_dict"] | result["layout"],
             result["bytecode"].removeprefix("0x"), result["bytecode_runtime"].removeprefix("0x"))
 
@@ -196,21 +247,23 @@ def witness_text(frontend: dict, deploy: str, runtime: str) -> tuple[str, str]:
             f"deploy={deploy}\nruntime={runtime}\n")
 
 
-def compile_contract(contract: Contract) -> tuple[str, str]:
+def compile_contract(contract: Contract, *, sparse: bool = False) -> tuple[str, str]:
     """The witness JSON and .hex text of a contract, its main file compiled
-    as <id>.vy, as python_o1_bytecode_oracle.py --frontend writes them."""
+    as <id>.vy, as python_o1_bytecode_oracle.py --frontend writes them; with
+    sparse, under sparse_selector()."""
     bundle = None
     if contract.imports:
         from vyper.compiler.input_bundle import JSONInputBundle
 
         bundle = JSONInputBundle({PurePath(p): {"content": text}
                                   for p, text in contract.imports.items()}, [PurePath(".")])
-    return witness_text(*compile_witness(contract.source, Path(contract.id + ".vy"), bundle))
+    return witness_text(*compile_witness(contract.source, Path(contract.id + ".vy"), bundle,
+                                         sparse=sparse))
 
 
-def write_fixture(contract: Contract, work: Path) -> str | None:
+def write_fixture(contract: Contract, work: Path, *, sparse: bool = False) -> str | None:
     """Write <id>.vy, <id>.json and <id>.hex; the Vyper error if it doesn't
-    compile."""
+    compile, or LINEAR if sparse and the pin kept its linear selector."""
     for suffix in (".json", ".hex"):  # an earlier run's, which this one may not replace
         (work / (contract.id + suffix)).unlink(missing_ok=True)
     from vyper.exceptions import VyperException
@@ -219,12 +272,17 @@ def write_fixture(contract: Contract, work: Path) -> str | None:
     try:
         with warnings.catch_warnings():  # deprecations in the upstream tests
             warnings.simplefilter("ignore")
-            frontend, code = compile_contract(contract)
+            frontend, code = compile_contract(contract, sparse=sparse)
+    except KeptLinearSelector:
+        return LINEAR
     except VyperException as e:
         return f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
     (work / (contract.id + ".json")).write_text(frontend)
     (work / (contract.id + ".hex")).write_text(code)
     return None
+
+
+LINEAR = "the pin kept its linear selector"
 
 
 def code(path: Path) -> dict[str, str] | None:
@@ -242,14 +300,16 @@ def sameness(a: dict[str, str] | None, b: dict[str, str] | None) -> str:
     return "both" if deploy and runtime else "deploy" if deploy else "runtime" if runtime else "same"
 
 
-def seed_dependent(contract: Contract, native: Path) -> bool:
+def seed_dependent(contract: Contract, native: Path, *, sparse: bool = False) -> bool:
     """Whether Vyper produces the native bytes under another hash seed."""
     script = ("import json, sys; sys.path.insert(0, sys.argv[1]);"
               "import native_export_parity as n;"
-              "print(n.compile_contract(n.Contract(**json.load(sys.stdin)))[1], end='')")
+              "print(n.compile_contract(n.Contract(**json.load(sys.stdin)),"
+              " sparse=sys.argv[2] == 'sparse')[1], end='')")
     for seed in OTHER_SEEDS:
         code = subprocess.run(
-            [sys.executable, "-P", "-s", "-c", script, str(ROOT / "tools")],
+            [sys.executable, "-P", "-s", "-c", script, str(ROOT / "tools"),
+             "sparse" if sparse else "linear"],
             input=json.dumps(asdict(contract)), capture_output=True, text=True, check=True,
             env={**os.environ, "PYTHONHASHSEED": str(seed)})
         if code.stdout == native.read_text():
@@ -341,41 +401,53 @@ def check_contracts(work: Path, ids: list[str]) -> dict[str, str]:
     return verdicts
 
 
-def compile_all(exports: Path, work: Path, jobs: int) -> tuple[list[Contract], list[str | None], Counter]:
+def compile_all(exports: Path, work: Path, jobs: int, *,
+                sparse: bool = False) -> tuple[list[Contract], list[str | None], Counter]:
     """The exported contracts, compiled into work by this Python's Vyper: each
-    one's Vyper error or None, and the deployments left out."""
+    one's Vyper error (or LINEAR) or None, and the deployments left out."""
     contracts, skipped = collect(exports)
     work.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(jobs) as pool:
-        errors = list(pool.map(write_fixture, contracts, [work] * len(contracts)))
+        errors = list(pool.map(partial(write_fixture, sparse=sparse),
+                               contracts, [work] * len(contracts)))
     return contracts, errors, skipped
 
 
 def check(exports: Path, work: Path, jobs: int, stock: Path | None,
-          checker: bool) -> tuple[list[Verdict], Counter]:
+          checker: bool, *, sparse: bool = False) -> tuple[list[Verdict], Counter]:
     """Each exported contract's verdict, and the deployments left out.  stock
     holds the stock pin's compilations, if any; with checker, check_contract's
-    verdict too."""
-    contracts, errors, skipped = compile_all(exports, work, jobs)
+    verdict too; with sparse, under the sparse selector."""
+    contracts, errors, skipped = compile_all(exports, work, jobs, sparse=sparse)
     # A deployment of several files that the pin can't compile again means
     # the replay of its imports broke, which would hide it from the gate.
-    verdicts = [Verdict(c, "error" if c.imports else "vyper-error", e)
+    verdicts = [Verdict(c, "linear" if e == LINEAR else "error" if c.imports else "vyper-error",
+                        "" if e == LINEAR else e)
                 for c, e in zip(contracts, errors) if e]
     compiled = {c.id: c for c, e in zip(contracts, errors) if not e}
     native = work / "native"
     native.mkdir(exist_ok=True)
     for c in contracts:
         (native / (c.id + ".hex")).unlink(missing_ok=True)
-    runner = subprocess.run([str(RUNNER), str(work), *sorted(compiled)],
-                            capture_output=True, text=True,
-                            env={**os.environ, "NATIVE_PARITY_DUMP": str(native)})
-    lines = [l for l in runner.stdout.splitlines() if l.startswith(("PASS ", "FAIL ", "REJECT "))]
-    if len(lines) != len(compiled):
-        raise SystemExit(f"runner gave {len(lines)} verdicts for {len(compiled)} contracts "
-                         f"(exit {runner.returncode}):\n{runner.stderr[-2000:]}")
-    known = known_mismatches()
+    env = {**os.environ, "NATIVE_PARITY_DUMP": str(native)}
+    env.pop("NATIVE_PARITY_SELECTOR", None)
+    if sparse:
+        env["NATIVE_PARITY_SELECTOR"] = "sparse"
+    lines = []
+    # With no names the runner checks every pair in work, stale ones included.
+    if compiled:
+        runner = subprocess.run([str(RUNNER), str(work), *sorted(compiled)],
+                                capture_output=True, text=True, env=env)
+        lines = [l for l in runner.stdout.splitlines()
+                 if l.startswith(("PASS ", "FAIL ", "REJECT "))]
+        if len(lines) != len(compiled):
+            raise SystemExit(f"runner gave {len(lines)} verdicts for {len(compiled)} contracts "
+                             f"(exit {runner.returncode}):\n{runner.stderr[-2000:]}")
+    known = {} if sparse else known_mismatches()
     for line in lines:
         key, verdict, detail = classify(line)
+        if sparse and modules(line) and verdict != "rejected":
+            verdict, detail = "outside", "no sparse selector for a unit of several modules"
         contract = compiled[key]
         dump = native / (key + ".hex")
         listed = known.get(key)
@@ -384,7 +456,8 @@ def check(exports: Path, work: Path, jobs: int, stock: Path | None,
         elif verdict == "mismatch" and listed:
             verdict, detail = "error", (f"listed as {listed.outcome} ({listed.reason}) but "
                                         f"{outcome(detail)}: {detail}")
-        elif verdict == "mismatch" and dump.exists() and seed_dependent(contract, dump):
+        elif verdict == "mismatch" and dump.exists() and seed_dependent(contract, dump,
+                                                                         sparse=sparse):
             verdict = "seed"
         elif listed:
             verdict, detail = "error", f"listed ({listed.reason}) but {verdict}; remove it from the list"
@@ -410,7 +483,8 @@ def cross_table(verdicts: list[Verdict]) -> list[str]:
     rows = [c for c in CHECKS + ("-",) if any(v.checker == c for v in verdicts)]
     width = max(len(c) for c in cols + ["not checked"]) + 1
     lines = ["check_contract (rows) by parity verdict (columns; match and known are "
-             "in supported_program or units of several modules, outside is not):",
+             "in supported_program or units of several modules, outside is not; "
+             "with --selector sparse, units are outside):",
              " " * width + "".join(f"{c:>{width}}" for c in cols)]
     for r in rows:
         name = "not checked" if r == "-" else r
@@ -463,6 +537,8 @@ def main() -> None:
                         help="also run check_contract on each contract, by the kernel evaluator")
     parser.add_argument("--report-only", action="store_true",
                         help="exit 0 whatever the verdicts, once the report is written")
+    parser.add_argument("--selector", choices=("linear", "sparse"), default="linear",
+                        help="the selector both sides compile with (sparse: the pin's O2 jump table)")
     parser.add_argument("--compile-only", action="store_true",
                         help="only compile the contracts into WORK (how --stock-python is run)")
     args = parser.parse_args()
@@ -473,8 +549,9 @@ def main() -> None:
     pin = (ROOT / "VYPER_PIN").read_text().strip()
     if len(vyper.__commit__) < 8 or not pin.startswith(vyper.__commit__):
         raise SystemExit(f"this Python's Vyper is commit {vyper.__commit__}, not VYPER_PIN {pin}")
+    sparse = args.selector == "sparse"
     if args.compile_only:
-        contracts, errors, _ = compile_all(args.exports, args.work, args.jobs)
+        contracts, errors, _ = compile_all(args.exports, args.work, args.jobs, sparse=sparse)
         print(f"compiled {sum(e is None for e in errors)} of {len(contracts)} contracts")
         return
     if not RUNNER.exists():
@@ -485,14 +562,16 @@ def main() -> None:
         try:
             failure = subprocess.run([str(args.stock_python), "-P", "-s",
                                       str(Path(__file__).resolve()), str(args.exports), str(stock),
-                                      "--compile-only", "--jobs", str(args.jobs)]).returncode
+                                      "--compile-only", "--jobs", str(args.jobs),
+                                      "--selector", args.selector]).returncode
         except OSError as e:
             failure = e
         if failure:  # the stock comparisons are reported, never a failure
             print(f"the stock pin's compile failed ({failure}); its comparisons are n/a",
                   file=sys.stderr)
             stock = None
-    verdicts, skipped = check(args.exports, args.work, args.jobs, stock, args.checker)
+    verdicts, skipped = check(args.exports, args.work, args.jobs, stock, args.checker,
+                              sparse=sparse)
     text = report(verdicts, skipped)
     print(text, end="")
     if args.report:
