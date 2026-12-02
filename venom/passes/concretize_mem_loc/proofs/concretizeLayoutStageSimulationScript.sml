@@ -1158,16 +1158,6 @@ Proof
   strip_tac >> drule_all venomExecProofsTheory.phi_prefix_length_el_phi >> gvs[]
 QED
 
-Theorem layout_forward_exclusion_next[local]:
-  (!a b. revert_forward_pair bb a b ==> ~(a < k /\ k <= b)) /\
-  (!b. ~revert_forward_pair bb k b) ==>
-  !a b. revert_forward_pair bb a b ==> ~(a < SUC k /\ SUC k <= b)
-Proof
-  rpt strip_tac >> `a <= k /\ k < b` by decide_tac >>
-  Cases_on `a = k` >> gvs[] >>
-  `a < k /\ k <= b` by decide_tac >> metis_tac[]
-QED
-
 Theorem layout_payload_revert_nonforward[local]:
   layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
     q n bb s bb' t (INL g) /\ decoration_at fn i s q /\
@@ -1379,8 +1369,13 @@ Resume layout_selected_payload_induction[ordinary]:
        (simp[in_revert_forward_def, revert_forward_at_def] >> qexists `b'` >> simp[]) >>
      fs[revert_forward_pair_def] >> gvs[]) >>
   `!a b. revert_forward_pair bb a b ==> ~(a < SUC s.vs_inst_idx /\ SUC s.vs_inst_idx <= b)` by
-    (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`, `bb` |-> `bb`]
-        layout_forward_exclusion_next) >> simp[]) >>
+    (qx_gen_tac `x` >> qx_gen_tac `y` >> rpt strip_tac >>
+     Cases_on `x = s.vs_inst_idx`
+     >- (qpat_x_assum `!b. ~revert_forward_pair bb s.vs_inst_idx b`
+           (qspec_then `y` mp_tac) >> gvs[]) >>
+     `x < s.vs_inst_idx /\ s.vs_inst_idx <= y` by decide_tac >>
+     qpat_x_assum `!a b. revert_forward_pair bb a b ==> ~(a < s.vs_inst_idx) \/ ~(s.vs_inst_idx <= b)`
+       (qspecl_then [`x`, `y`] mp_tac) >> simp[]) >>
   first_x_assum irule >> conj_tac >- gvs[] >>
   qexistsl [`bb'`, `fuel`, `b`, `tb`] >> gvs[]
 QED
