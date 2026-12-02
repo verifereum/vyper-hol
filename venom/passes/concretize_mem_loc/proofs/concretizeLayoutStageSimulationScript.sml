@@ -1150,14 +1150,6 @@ Proof
        GSYM venomStateTheory.read_memory_def] >> strip_tac >> gvs[]
 QED
 
-Theorem layout_forward_exclusion_phi[local]:
-  revert_forward_pair bb a b ==> ~(a < phi_prefix_length bb.bb_instructions)
-Proof
-  rw[revert_forward_pair_def] >>
-  fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-  strip_tac >> drule_all venomExecProofsTheory.phi_prefix_length_el_phi >> gvs[]
-QED
-
 Theorem layout_payload_revert_nonforward[local]:
   layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
     q n bb s bb' t (INL g) /\ decoration_at fn i s q /\
@@ -1489,7 +1481,9 @@ Resume layout_selected_payload_induction[run_exit]:
      Cases_on `exec_block h C' bb'
        (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions)` >> simp[]) >>
   `!a b. revert_forward_pair bb a b ==> ~(a < phi_prefix_length bb.bb_instructions /\
-      phi_prefix_length bb.bb_instructions <= b)` by metis_tac[layout_forward_exclusion_phi] >>
+      phi_prefix_length bb.bb_instructions <= b)` by
+    (rpt strip_tac >>
+     drule fnBlockStepHelpersTheory.revert_forward_pair_past_phis >> decide_tac) >>
   first_x_assum irule >> simp[] >> metis_tac[]
 QED
 Finalise layout_selected_payload_induction[local]
