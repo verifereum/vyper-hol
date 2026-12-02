@@ -295,7 +295,49 @@ Theorem o1_walk_dft_exit_static_abort_fixed:
     !fuel. terminates (run_context fuel C7 (vs_out with vs_gas_readings := rds)) ==>
            ?u. run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort ExHalt_abort u))
 Proof
-  cheat
+  strip_tac >> drule_all dft_stage_fn_rel >> strip_tac >>
+  `EVERY wf_ssa C8.ctx_functions` by
+    (irule dft_stage_wf_ssa >> metis_tac[]) >>
+  `ctx_labels_bound C7 vs_out.vs_labels` by
+    (irule dft_ctx_labels_bound >> simp[]) >>
+  `C8.ctx_global_reserved = C7.ctx_global_reserved` by
+    fs[ctx_pass_stage_def] >>
+  mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `vs'` |-> `vs_out`,
+    `D` |-> `D`, `rds` |-> `rds`, `orc` |-> `orc`]
+    dft_ctx_replay_gas_wave_static_abort) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all o1_cfg_norm_after_dft_static_abort >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[] >> rpt strip_tac >>
+  `?mid. run_context fuel C8 vs_out = Abort Revert_abort mid` by
+    (qpat_x_assum `ctx_sim_fuel I D C7 C8 _ _` mp_tac >>
+     simp[ctx_sim_fuel_def] >> disch_then (qspec_then `fuel` mp_tac) >>
+     simp[passSimulationDefsTheory.terminates_def] >>
+     Cases_on `run_context fuel C8 vs_out` >> simp[dead_result_rel_def]) >>
+  `mid.vs_returndata = post.vs_returndata` by
+    (first_x_assum irule >> metis_tac[]) >>
+  `?dst. run_context (cfg_norm_fuel C9 fuel) C9 vs_out = Abort Revert_abort dst /\
+         dst.vs_returndata = mid.vs_returndata` by
+    (irule cfg_norm_stage_revert_payload >>
+     fs[o1_initial_state_ok_def] >> metis_tac[]) >>
+  `tpost = dst` by
+    (qpat_x_assum `run_context fuel' C9 vs_out = _` mp_tac >>
+     qpat_x_assum `run_context (cfg_norm_fuel C9 fuel) C9 vs_out = _` mp_tac >>
+     Cases_on `C9.ctx_entry` >> simp[run_context_def] >>
+     rename1 `C9.ctx_entry = SOME nm` >>
+     Cases_on `lookup_function nm C9.ctx_functions` >> simp[run_function_def] >>
+     rename1 `lookup_function nm C9.ctx_functions = SOME fn` >>
+     Cases_on `fn_entry_label fn` >> simp[] >> rpt strip_tac >>
+     qmatch_asmsub_abbrev_tac `run_blocks fuel' C9 fn initial` >>
+     `terminates (run_blocks fuel' C9 fn initial) /\
+      terminates (run_blocks (cfg_norm_fuel C9 fuel) C9 fn initial)` by
+       simp[passSimulationDefsTheory.terminates_def] >>
+     `fuel' <= cfg_norm_fuel C9 fuel \/ cfg_norm_fuel C9 fuel <= fuel'` by
+       decide_tac >>
+     pop_assum strip_assume_tac >>
+     drule_all run_blocks_terminates_mono >> simp[]) >>
+  simp[]
 QED
 
 Theorem o1_walk_stages_sim_static_abort:
