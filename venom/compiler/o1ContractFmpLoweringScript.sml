@@ -337,34 +337,6 @@ Proof
   metis_tac[fmp_payload_operand_back]
 QED
 
-Theorem fmp_payload_alias_entry[local]:
-  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
-  ALL_DISTINCT (fn_labels fn) /\
-  same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) p q ==>
-  eval_operand p t = eval_operand q t
-Proof
-  strip_tac >> drule frameHistoryInstructionsTheory.enters_block_entry_index >> strip_tac >>
-  `bb' = bb` by
-    (qpat_x_assum `lookup_block t.vs_current_bb _ = _` mp_tac >>
-     `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb'` by
-       (irule venomExecProofsTheory.MEM_lookup_block >> gvs[fn_labels_def]) >> simp[]) >> gvs[] >>
-  `EVERY (\i. i.inst_opcode <> ASSIGN)
-      (REVERSE (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions))` by
-    (simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >>
-     mp_tac (Q.SPEC `bb.bb_instructions` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
-     simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  metis_tac[simplifyCfgFrameRfTheory.scfg_same_after_nonassigns]
-QED
-
-Theorem fmp_payload_get_drop[local]:
-  DROP k bb.bb_instructions = i::rest ==>
-  get_instruction bb k = SOME i /\ DROP (SUC k) bb.bb_instructions = rest
-Proof
-  strip_tac >> `k < LENGTH bb.bb_instructions` by
-    (CCONTR_TAC >> fs[DROP_LENGTH_TOO_LONG]) >>
-  drule rich_listTheory.DROP_BY_DROP_SUC >> gvs[get_instruction_def]
-QED
-
 Theorem fmp_payload_assign_eval[local]:
   i.inst_opcode = ASSIGN /\ step_inst k C i s = OK t ==>
   !p. eval_operand p t = eval_operand (resolve_block_assigns [i] p) s /\
@@ -390,11 +362,15 @@ Theorem fmp_payload_assign_tail[local]:
   ?u. step_inst k C rev u = Abort Revert_abort se /\ u.vs_memory = s.vs_memory /\
       !p. eval_operand p u = eval_operand (resolve_block_assigns (REVERSE mid) p) s
 Proof
-  Induct >- (simp[] >> rpt gen_tac >> strip_tac >> drule fmp_payload_get_drop >> strip_tac >>
-             qexists_tac `s` >> simp[contextCodegenRelTheory.resolve_block_assigns_def] >>
-             qpat_x_assum `exec_block k C bb s = _` mp_tac >>
-             simp[Once venomExecSemanticsTheory.exec_block_def, is_terminator_def, AllCaseEqs()]) >>
-  simp[] >> rpt gen_tac >> strip_tac >> drule fmp_payload_get_drop >> strip_tac >>
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (CCONTR_TAC >> fs[DROP_LENGTH_TOO_LONG]) >>
+  `get_instruction bb s.vs_inst_idx = SOME (HD (DROP s.vs_inst_idx bb.bb_instructions)) /\
+   DROP (SUC s.vs_inst_idx) bb.bb_instructions = TL (DROP s.vs_inst_idx bb.bb_instructions)` by
+    (drule rich_listTheory.DROP_BY_DROP_SUC >> gvs[get_instruction_def]) >> fs[]
+  >- (qexists_tac `s` >> simp[contextCodegenRelTheory.resolve_block_assigns_def] >>
+      qpat_x_assum `exec_block k C bb s = _` mp_tac >>
+      simp[Once venomExecSemanticsTheory.exec_block_def, is_terminator_def, AllCaseEqs()]) >>
   qpat_x_assum `exec_block k C bb s = _` mp_tac >>
   simp[Once venomExecSemanticsTheory.exec_block_def, is_terminator_def, AllCaseEqs()] >> strip_tac
   >- (drule_all fmp_payload_assign_eval >> strip_tac >>
@@ -427,7 +403,10 @@ Proof
    TAKE s.vs_inst_idx bb.bb_instructions = pre` by
     (simp[DROP_APPEND, rich_listTheory.TAKE_APPEND] >>
      `LENGTH pre - (LENGTH pre + SUC (LENGTH mid)) = 0` by decide_tac >> simp[]) >>
-  drule fmp_payload_get_drop >> strip_tac >> gvs[] >>
+  `get_instruction bb s.vs_inst_idx = SOME a /\
+   DROP (SUC s.vs_inst_idx) bb.bb_instructions = mid ++ b::post` by
+    (`s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+     drule rich_listTheory.DROP_BY_DROP_SUC >> gvs[get_instruction_def]) >> gvs[] >>
   qpat_x_assum `exec_block k C bb s = _` mp_tac >>
   simp[Once venomExecSemanticsTheory.exec_block_def,
        venomExecSemanticsTheory.step_inst_non_invoke, is_terminator_def] >>
@@ -546,26 +525,6 @@ Proof
     mp_tac (Q.INST [`C` |-> `C'`, `t` |-> `t1`] fmp_payload_alias_insts) >> simp[]
 QED
 
-Theorem fmp_payload_nonterminal_revert[local]:
-  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-  step_inst k C inst s = Abort Revert_abort se /\
-  step_inst k C' inst t = Abort Revert_abort te ==>
-  te.vs_returndata = se.vs_returndata
-Proof
-  strip_tac >>
-  metis_tac[venomExecSemanticsTheory.step_inst_non_invoke,
-            passSharedFrameTheory.step_inst_base_abort_returndata]
-QED
-
-Theorem fmp_payload_exec_abort_index[local]:
-  exec_block k C bb s = Abort Revert_abort se ==>
-  s.vs_inst_idx < LENGTH bb.bb_instructions
-Proof
-  CCONTR_TAC >> fs[] >>
-  qpat_x_assum `exec_block k C bb s = _` mp_tac >>
-  simp[Once venomExecSemanticsTheory.exec_block_def, get_instruction_def]
-QED
-
 Theorem fmp_payload_prefix_abort[local]:
   fmp_target_run k C' name t n u /\
   lookup_function name C'.ctx_functions = SOME fn' /\
@@ -575,9 +534,11 @@ Theorem fmp_payload_prefix_abort[local]:
   exec_block k C' bb' t = Abort Revert_abort te
 Proof
   strip_tac >>
+  `u.vs_inst_idx < LENGTH bb'.bb_instructions` by
+    (qspecl_then [`k`, `C'`, `bb'`, `u`] mp_tac fnBlockBodyHelpersTheory.exec_block_out_of_range >>
+     simp[] >> decide_tac) >>
   `t.vs_inst_idx + n < LENGTH bb'.bb_instructions` by
-    (drule fmp_payload_exec_abort_index >>
-     fs[fmp_target_run_def, arithmeticTheory.ADD_COMM]) >>
+    gvs[fmp_target_run_def, arithmeticTheory.ADD_COMM] >>
   drule_all fmpStageBlockSimCodeTheory.fmp_target_run_exec_block >> simp[]
 QED
 
@@ -625,7 +586,10 @@ Theorem fmp_payload_source_next[local]:
          (step_taint inst s s1 tn) fn i2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
        s1.vs_current_bb = s.vs_current_bb /\ ~s1.vs_halted
 Proof
-  strip_tac >> drule fmp_payload_exec_abort_index >> simp[] >> strip_tac >>
+  strip_tac >>
+  `SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (qspecl_then [`k`, `C`, `bb`, `s1 with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac
+       fnBlockBodyHelpersTheory.exec_block_out_of_range >> simp[] >> decide_tac) >>
   drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
   drule venomStepPropsTheory.step_inst_ok_halted >> strip_tac >> simp[] >>
   `active_inst fn (EL (SUC s.vs_inst_idx) bb.bb_instructions)
@@ -644,26 +608,6 @@ Theorem fmp_payload_step_stop[local]:
 Proof
   strip_tac >> qpat_x_assum `exec_block k C bb s = _` mp_tac >>
   simp[Once venomExecSemanticsTheory.exec_block_def, AllCaseEqs()] >> metis_tac[]
-QED
-
-Theorem fmp_payload_corridor_entry[local]:
-  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
-  ALL_DISTINCT (fn_labels fn) /\ revert_forward_pair bb p j ==>
-  ~(p < t.vs_inst_idx /\ t.vs_inst_idx <= j)
-Proof
-  strip_tac >> drule frameHistoryInstructionsTheory.enters_block_entry_index >> strip_tac >>
-  `bb' = bb` by
-    (qpat_x_assum `lookup_block t.vs_current_bb _ = _` mp_tac >>
-     `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb'` by
-       (irule venomExecProofsTheory.MEM_lookup_block >> gvs[fn_labels_def]) >> simp[]) >> gvs[] >>
-  disj1_tac >> strip_tac >>
-  qpat_x_assum `revert_forward_pair _ _ _` (strip_assume_tac o
-    REWRITE_RULE [contextCodegenRelTheory.revert_forward_pair_def]) >>
-  `EVERY (\i. i.inst_opcode = PHI) (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)`
-    by simp[analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
-  fs[EVERY_EL] >> qpat_x_assum `!n. _` (qspec_then `p` mp_tac) >>
-  gvs[get_instruction_def, AllCaseEqs(), LENGTH_TAKE, EL_TAKE] >>
-  simp[LENGTH_TAKE_EQ] >> decide_tac
 QED
 
 Theorem fmp_payload_abort_terminator[local]:
@@ -798,19 +742,6 @@ Proof
   drule_all fmp_payload_source_next >> strip_tac >> qexists_tac `i2` >> simp[]
 QED
 
-(* Equality of the raw and lowered block labels makes the suffix stay in
-   the same block, even when the target instruction index advances more. *)
-
-Theorem fmp_payload_suffix_block[local]:
-  fmp_stage_rel D C' sm fmp0 raw0 eom R stk PG G tn fn s lo t ts /\
-  fmp_stage_rel D C' sm1 fmp0 raw0 eom F stk PG G1 tn1 fn
-    (u with vs_inst_idx := n) lo1 t1 ts /\
-  u.vs_current_bb = s.vs_current_bb ==>
-  t1.vs_current_bb = t.vs_current_bb
-Proof
-  simp[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]
-QED
-
 Theorem fmp_payload_non_special_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -855,7 +786,8 @@ Proof
   Cases_on `r'` >> gvs[dead_result_rel_def] >>
   qexists_tac `v` >> conj_tac
   >- metis_tac[blockSimHelpersTheory.exec_block_propagate] >>
-  irule fmp_payload_nonterminal_revert >> rpt (goal_assum (drule_at Any)) >> simp[]
+  metis_tac[venomExecSemanticsTheory.step_inst_non_invoke,
+            passSharedFrameTheory.step_inst_base_abort_returndata]
 QED
 
 Theorem fmp_payload_expanded_step[local]:
@@ -1028,7 +960,10 @@ Proof
      `u.vs_current_bb = s.vs_current_bb` by metis_tac[venomInstProofsTheory.step_preserves_control_flow] >>
      `~u.vs_halted` by metis_tac[venomStepPropsTheory.step_inst_ok_halted] >>
      `v.vs_current_bb = t.vs_current_bb` by
-       (irule fmp_payload_suffix_block >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
+       (qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ fn s _ t _`
+          (strip_assume_tac o MATCH_MP fmpStageRunnerFactsTheory.fmp_stage_rel_lowered) >>
+        qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ fn (u with vs_inst_idx := _) _ v _`
+          (strip_assume_tac o MATCH_MP fmpStageRunnerFactsTheory.fmp_stage_rel_lowered) >> fs[]) >>
      `!j. ~revert_forward_pair bb s.vs_inst_idx j` by metis_tac[] >>
      `!p j. revert_forward_pair bb p j ==> ~(p < SUC s.vs_inst_idx /\ SUC s.vs_inst_idx <= j)` by
        (rpt gen_tac >> strip_tac >> strip_tac >>
@@ -1036,7 +971,8 @@ Proof
         `p < s.vs_inst_idx /\ s.vs_inst_idx <= j` by decide_tac >> metis_tac[]) >>
      `exec_block k C bb (u with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort se` by metis_tac[] >>
      `s.vs_inst_idx < LENGTH bb.bb_instructions` by
-       (irule fmp_payload_exec_abort_index >> goal_assum (drule_at Any)) >>
+       (qspecl_then [`k`, `C`, `bb`, `s`] mp_tac fnBlockBodyHelpersTheory.exec_block_out_of_range >>
+        simp[] >> decide_tac) >>
      qpat_x_assum `!m'. m' < _ ==> _`
        (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
      (impl_tac >- decide_tac) >>
@@ -1090,23 +1026,42 @@ Theorem fmp_payload_block_entry[local]:
   exec_block k C bb s = Abort Revert_abort se ==>
   ?te. exec_block k C' bb' t = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata
 Proof
-  strip_tac >>
-  drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[o1_fn_shape_def, venomWfTheory.wf_function_def] >>
-  drule_all fmpStageBlockSimCodeTheory.fmp_stage_target_shape >> strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `!f a b blk. enters_block f a b /\ lookup_block b.vs_current_bb f.fn_blocks = SOME blk ==>
+               b.vs_inst_idx = phi_prefix_length blk.bb_instructions` by
+    (rpt gen_tac >> strip_tac >> drule frameCfgBoundaryTheory.enters_block_control_labels >> strip_tac >>
+     qpat_x_assum `enters_block f a b` mp_tac >> simp[contextCodegenRelTheory.enters_block_def] >>
+     disch_then (qx_choosel_then [`entry_bb`, `sp`] strip_assume_tac) >>
+     `entry_bb = blk` by
+       (qpat_assum `lookup_block b.vs_current_bb f.fn_blocks = SOME blk` mp_tac >>
+        qpat_assum `b.vs_current_bb = a.vs_current_bb` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `lookup_block a.vs_current_bb f.fn_blocks = SOME entry_bb`
+          (fn th => pure_rewrite_tac[th, optionTheory.SOME_11]) >> disch_tac >> first_assum ACCEPT_TAC) >>
+     qpat_assum `b = _` (fn th => PURE_REWRITE_TAC [th]) >> simp[]) >>
+  `s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+   tp.vs_inst_idx = phi_prefix_length bb'.bb_instructions` by
+    (conj_tac >> first_assum irule >> rpt (goal_assum (drule_at Any))) >>
+  `!xs p q. same_after_assigns (REVERSE (TAKE (phi_prefix_length xs) xs)) p q ==> p = q` by
+    (rpt gen_tac >>
+     `EVERY (\i. i.inst_opcode <> ASSIGN) (REVERSE (TAKE (phi_prefix_length xs) xs))` by
+       (simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >>
+        qspec_then `xs` mp_tac analysisSimProofsBaseTheory.phi_prefix_all_phi >>
+        simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
+     simp[simplifyCfgFrameRfTheory.scfg_same_after_nonassigns]) >>
   `!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-       eval_operand p s = eval_operand q s` by
-    (rpt strip_tac >> drule_all fmp_payload_alias_entry >> simp[]) >>
+       eval_operand p s = eval_operand q s` by metis_tac[] >>
+  `!p q. same_after_assigns (REVERSE (TAKE tp.vs_inst_idx bb'.bb_instructions)) p q ==>
+       eval_operand p tp = eval_operand q tp` by metis_tac[] >>
   `!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
        eval_operand p t = eval_operand q t` by
-    (rpt gen_tac >> strip_tac >>
-     `!p q. same_after_assigns (REVERSE (TAKE tp.vs_inst_idx bb'.bb_instructions)) p q ==>
-          eval_operand p tp = eval_operand q tp` by
-       (rpt strip_tac >> drule_all fmp_payload_alias_entry >> simp[]) >>
-     Cases_on `tp = t` >- fs[] >> fs[] >>
+    (rpt gen_tac >> strip_tac >> Cases_on `tp = t` >- fs[] >> fs[] >>
      drule_all fmp_payload_alias_run >> simp[]) >>
   `!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)` by
-    (rpt gen_tac >> strip_tac >> drule_all fmp_payload_corridor_entry >> simp[]) >>
+    (rpt gen_tac >> strip_tac >> strip_tac >>
+     `p < phi_prefix_length bb.bb_instructions` by fs[] >>
+     drule venomExecProofsTheory.phi_prefix_length_el_phi >> strip_tac >>
+     qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
+     simp[contextCodegenRelTheory.revert_forward_pair_def, get_instruction_def]) >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by metis_tac[] >>
   irule (SIMP_RULE bool_ss [] (Q.INST [`fmp0` |-> `w2n vs'.vs_initial_fmp`,
     `raw0` |-> `w2n fmp`] fmp_payload_block_ind)) >>
