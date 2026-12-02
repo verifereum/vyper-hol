@@ -7998,42 +7998,6 @@ val linked_ctor_native_replay_close_tac =
   qexistsl_tac [`nat_res`,`nat_src`,`nat_terminal`,`nat_end_g`,`nat_end_tn`] >>
   rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC;
 
-(* Project the padded reading prefix of each selected raw run.  Only a
-   storage-valid, non-exempt observation needs an optimized witness. *)
-fun linked_accepted_correct_mask_post_tac sites selected slots unused markf =
-  PURE_REWRITE_TAC [gas_readings_rel_def] >>
-  MATCH_MP_TAC
-    (Q.INST [`sites` |-> sites, `selected` |-> selected,
-             `slots` |-> slots, `unused` |-> unused, `markf` |-> markf]
-       (SPEC_ALL (INST_TYPE [alpha |-> ``:string # num``]
-         gasMaskProjectionTheory.gas_mask_projection_padded))) >>
-  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  qx_gen_tac `raw` >> disch_tac >> BETA_TAC >>
-  qpat_assum `!raw. LIST_REL _ _ raw ==> (?rest. _ = _ ++ rest) /\ !suffix. _`
-    (qspec_then `raw` mp_tac) >>
-  impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  qx_gen_tac `suffix` >> disch_tac >>
-  qpat_assum `!suffix. deploy_storage_ok_mods mods exps am tx os _ ==> _`
-    (qspec_then `suffix` mp_tac) >>
-  impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`chosen_dead`, `chosen_raw_fuel`] strip_assume_tac))
-  >- (disj1_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  disj2_tac >>
-  qpat_assum `ctx_sim chosen_dead deploy_unit.cu_context _ _ vs`
-    (mp_tac o PURE_REWRITE_RULE [ctx_sim_def]) >>
-  disch_then (qspec_then `chosen_raw_fuel` mp_tac) >>
-  impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  disch_then (qx_choose_then `chosen_opt_fuel` assume_tac) >>
-  qexists_tac `chosen_opt_fuel` >>
-  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  qpat_assum `!u. dead_result_rel chosen_dead _ u ==> deploy_post _ u` irule >>
-  FIRST_ASSUM ACCEPT_TAC;
-
 (* The allocated pointer retains one recorded site and a bounded dirty set. *)
 val linked_alloc_site_tac =
   `!(H : (bool # bytes32 # type_value) list # num list) ctx func cenv cx es s s1 G tn PG id n out.
@@ -10198,19 +10162,6 @@ val linked_registered_terminal_forget_eval_tac =
   disj2_tac >>
   qexistsl_tac [`replay_res`,`replay_src`,`terminal`,`replay_G`,`replay_tn`] >>
   FIRST_ASSUM ACCEPT_TAC;
-
-(* Fixed-observation transport up to the linked dead return mask. *)
-val linked_correctness_abort_transport_tac =
-  `!gs H a s u'.
-     H = storage_trace_horizon (SND (load_contract_trace (SOME os) gs am tx mods exps)) /\
-     deploy_post gs (Abort a s) /\ dead_result_rel (linked_ret_DF H) (Abort a s) u' ==>
-     deploy_post gs u'` by
-    (map_every qx_gen_tac [`gs`,`H`,`a`,`s`,`u'`] >>
-     disch_then (CONJUNCTS_THEN2 (K ALL_TAC) mp_tac) >>
-     namedCases_on `u'` ["st","p","a' s'","ir st","msg"] >>
-     simp[NoAsms, dead_result_rel_def, Abbr `deploy_post`] >>
-     Cases_on `load_contract (SOME os) gs am tx mods exps` >> simp[] >>
-     rename1 `INR exc` >> Cases_on `exc` >> Cases_on `a` >> Cases_on `a'` >> simp[]);
 
 val linked_correctness_halt_cases_tac =
   `!gs H p u'.

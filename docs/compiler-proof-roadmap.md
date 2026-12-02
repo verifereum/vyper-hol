@@ -272,9 +272,10 @@ deletions and transient storage modulo dead target storage, ordered concrete log
 and the full request list `call_requests es` (every trace entry's request,
 computed precompiles included) via `request_agree`. A source halt relates the
 same logs, accounts, transient storage and requests (`effects_agree`) with empty output.
-Failed-run requests, leftover terminal outcomes, revert data/reason and general
-abort kind are not compared, except that calldata with `calldata_dispatch` `NONE`
-requires a raised `Reverted` outcome with empty output outside resource starvation. `unspecified_behaviour_exempt` covers only exact
+Failed-run requests, leftover terminal outcomes, assertion reason strings and
+general abort kind are not compared, except that a source `Error (RevertData d)`
+requires a raised `Reverted` outcome with output exactly `d`, and calldata with
+`calldata_dispatch` `NONE` requires a raised `Reverted` outcome with empty output outside resource starvation. `unspecified_behaviour_exempt` covers only exact
 `RuntimeError "transfer_value recipient overflow"`; the call and deployment
 state corollaries rule it out under their well-formed state hypotheses. Dynamic
 ABI decoder failures are not exempt.
