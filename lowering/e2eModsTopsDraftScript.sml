@@ -10,7 +10,8 @@ Ancestors
   linkedOutputLayout linkedUnitMemory lowerDloadDefs e2eProducers unitTransformDefs deployRuntimeSuffix
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness sourceLabelFlow
   sourceUnitExecutionMods sourceUnitExecution vyperLoweringCorrect loweringStateRelDefs
-  gasFocusReplayExit staticAbortDefs codegenSymRel abiTypeBoundProps compileEnv vyperTyping
+  gasFocusPrefixDriver[qualified] gasFocusReplayExit staticAbortDefs codegenSymRel
+  abiTypeBoundProps compileEnv vyperTyping
   linkedRuntimeFuel linkedDeployFuel linkedCodegenGas linkedDeployGasTail o1StaticPipelineCorrect[qualified]
   runtimeLabelInvariant gasFocusOptLabelFlow[qualified] venomInst
   venomPipelineDriverProps venomState codegenAsmStaticWf asmSymSem
@@ -10688,92 +10689,6 @@ val linked_correctness_slot_packet_goal =
                o1_lowered_inv deploy_out.po_unit.cu_context vs`
     (mk_asm "linked_correctness_slot_packet");
 
-fun linked_correctness_slot_match pat next rule =
-  qpat_assum pat (mp_then (Pat pat) next rule);
-
-val linked_correctness_slot_apply_tac =
-  qpat_assum `gas_readings (shadow_root es) = gas_readings es`
-    (PURE_REWRITE_TAC o single o SYM) >>
-  qpat_assum `Abbrev (raw_entry = _)`
-    (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  BETA_TAC >>
-  disch_then (mk_asm "slot_input") >>
-  linked_correctness_slot_match `o1PipelineCorrect$o1_pipeline rpolicy deploy_unit = _`
-    mp_tac (Q.INST [`nm` |-> `"__deploy"`]
-      gasFocusPacketPipelineStagesTheory.focus_packet_pipeline_stages) >>
-  (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  disch_then (qx_choosel_then [`slot_pre`,`slot_t`,`slot_t'`,`slot_stage`]
-    (map_every assume_tac o CONJUNCTS));
-
-(* The actual finalizer selects the slots and replay once. The replay arm does
-   not constrain the finalizer used for the separate exit argument. *)
-fun linked_correctness_slot_use pat =
-  disch_then (linked_correctness_slot_match pat mp_tac);
-
-val linked_correctness_slot_select_tac =
-  linked_correctness_slot_match `o1PipelineCorrect$o1_pipeline rpolicy deploy_unit = _`
-    mp_tac (INST_TYPE [alpha |-> ``:bool``]
-      gasFocusPrefixDriverTheory.focus_finalizer_select_replay_own) >>
-  linked_correctness_slot_use `codegen_asm_entry_rel_reloc _ _ _ vs _` >>
-  linked_correctness_slot_use `fin IN accepted_finalizers` >>
-  disch_then (fn rule =>
-    qpat_assum `lookup_function "__deploy" deploy_unit.cu_context.ctx_functions = SOME fn`
-      (mp_then (Pat `lookup_function _ _ = _`) mp_tac rule)) >>
-  disch_then (fn rule => qpat_assum `fn_entry_label fn = SOME "__deploy"`
-    (mp_then (Pat `fn_entry_label _ = _`) mp_tac rule)) >>
-  linked_correctness_slot_use `run_callee_first _ _ _ _ slot_t = SOME (_,slot_t')` >>
-  linked_correctness_slot_use `slot_stage 9 = deploy_out.po_unit.cu_context` >>
-  disch_then (fn rule => qpat_assum `run_call (shadow_root es) = SOME (sr,sg)`
-    (mp_then (Pat `run_call _ = _`) mp_tac rule)) >>
-  disch_then (fn rule => mp_tac (BETA_RULE
-    (Q.INST [`markf` |-> `markf`, `lo` |-> `imm_len_mods mods`, `fmp` |-> `fmp`,
-      `project` |-> `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`]
-      (SPEC_ALL rule))));
-
-val linked_correctness_slot_select_premises_tac =
-  rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-    (asm "slot_input" mp_tac >> simp[NoAsms, venom_state_fupdfupds] >> NO_TAC) ORELSE
-    (qpat_assum `~vs.vs_call_ctx.cc_static` (fn th => simp[NoAsms, th]) >> NO_TAC) ORELSE
-    (disch_tac >> rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-       (qpat_assum `deploy_unit.cu_data_segment = _` (fn th => simp[NoAsms, th])))));
-
-val linked_correctness_slot_filling_tac =
-  disch_then (qx_choosel_then [`slot_values`,`slot_sites`,`slot_unused`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`slot_values`,`slot_sites`,`slot_unused`] >>
-  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-  qx_gen_tac `raw` >> disch_tac >>
-  qpat_assum `!raw. LIST_REL _ slot_values raw ==> _`
-    (qspecl_then [`raw`] (drule_then (map_every assume_tac o CONJUNCTS))) >>
-  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-  qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!D. _ ==> (?orc. _) \/ _` (qspec_then `D` mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  disch_then (DISJ_CASES_THEN2
-    (qx_choose_then `orc` (map_every assume_tac o CONJUNCTS))
-    (fn static => qpat_assum `~vs.vs_call_ctx.cc_static`
-      (fn nonstatic => CONTR_TAC (MP (NOT_ELIM nonstatic) (CONJUNCT1 static)))));
-
-val linked_correctness_slot_exit_tac =
-  qx_gen_tac `exit_fin` >> disch_tac >>
-  linked_correctness_slot_match `o1PipelineCorrect$o1_pipeline rpolicy deploy_unit = _`
-    mp_tac gasFocusReplayExitTheory.focus_v3_exit_from_replay_for >>
-  linked_correctness_slot_use `run_pipeline_stages _ _ deploy_unit _ = SOME (slot_pre,slot_t)` >>
-  disch_then (fn rule => qpat_assum `slot_pre.cu_context.ctx_entry = SOME "__deploy"`
-    (mp_then (Pat `_.cu_context.ctx_entry = _`) mp_tac rule)) >>
-  linked_correctness_slot_use `generate_context_plan deploy_out.po_unit.cu_context = SOME cplan` >>
-  linked_correctness_slot_use `o1_pre_walk_inv D deploy_unit.cu_context _` >>
-  linked_correctness_slot_use `!fuel. gas_res_rel (run_context fuel (slot_stage 7) _)
-                                       (ev_context orc fuel (slot_stage 7) vs)` >>
-  disch_then (qspec_then `exit_fin` mp_tac);
-
-val linked_correctness_slot_exit_premises_tac =
-  rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-    (disch_tac >> rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-      (qpat_assum `exit_fin = asm_opt_finalizer ==> mem_inv _ _ _`
-        (drule_then ACCEPT_TAC)))));
-
 (* A raw constructor section can be transferred through dead-byte changes
    once the source cell types are known to be their declared types. *)
 val linked_correctness_section_goal =
@@ -11400,11 +11315,34 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp` by
     (qpat_assum `imm_len_mods mods + _ + _ <= w2n fmp` mp_tac >> decide_tac) >>
   (linked_correctness_slot_packet_goal >-
-   (linked_correctness_slot_apply_tac >> linked_correctness_slot_select_tac >>
-    (impl_tac >- linked_correctness_slot_select_premises_tac) >>
-    linked_correctness_slot_filling_tac >> linked_correctness_slot_exit_tac >>
-    (impl_tac >- linked_correctness_slot_exit_premises_tac) >>
-    disch_then ACCEPT_TAC)) >>
+   (qpat_assum `gas_readings (shadow_root es) = gas_readings es`
+      (PURE_REWRITE_TAC o single o SYM) >>
+    qpat_assum `Abbrev (raw_entry = _)`
+      (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+    BETA_TAC >> disch_then (mk_asm "slot_input") >>
+    mp_tac (BETA_RULE (Q.INST
+      [`unit` |-> `deploy_unit`, `out` |-> `deploy_out`, `cpl` |-> `cplan`,
+       `vs0` |-> `vs`, `es0` |-> `shadow_root es`, `result` |-> `sr`, `final` |-> `sg`,
+       `nm` |-> `"__deploy"`, `lbl` |-> `"__deploy"`, `entryfn` |-> `fn`,
+       `lo` |-> `imm_len_mods mods`,
+       `project` |-> `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`]
+      (INST_TYPE [alpha |-> ``:bool``]
+        gasFocusPrefixDriverTheory.focus_producer_finalizer_own_exit))) >>
+    (impl_tac >-
+     (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+      (conj_tac >-
+       (disch_tac >> rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+        qpat_assum `deploy_unit.cu_data_segment = _` (fn th => simp[NoAsms, th]) >>
+        FIRST_ASSUM ACCEPT_TAC)) >>
+      rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+      (conj_tac >-
+       (asm "slot_input" mp_tac >> simp[NoAsms, venom_state_fupdfupds])) >>
+      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+    qpat_assum `!fn inst. MEM fn deploy_unit.cu_context.ctx_functions /\
+                         MEM inst (fn_insts fn) ==> ~MEM (Label "code_end") inst.inst_operands`
+      (fn labels => qpat_assum `LENGTH vs.vs_data_section < dimword (:256) DIV 2`
+        (fn length => disch_then
+          (ACCEPT_TAC o SIMP_RULE bool_ss [EQT_INTRO labels, EQT_INTRO length]))))) >>
   asm "linked_correctness_slot_packet" mp_tac >>
   (impl_tac >-
    (qx_gen_tac `gs` >> linked_correctness_selected_tac `gs` >>

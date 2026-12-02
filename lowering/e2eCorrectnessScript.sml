@@ -773,10 +773,11 @@ Proof
   `!post. run_context fuel ctx vs = Abort Revert_abort post ==>
     ?tpost. run_context fuel' ctx' vs' = Abort Revert_abort tpost /\
             tpost.vs_returndata = post.vs_returndata` by
-    (rpt strip_tac >> Cases_on `run_context fuel' ctx' vs'` >>
-     gvs[dead_result_rel_def] >>
-     qpat_x_assum `!n p. run_context n _ _ = Abort Revert_abort p ==> _` drule >>
-     simp[]) >>
+    (qpat_assum `dead_result_rel _ _ _` (fn rel =>
+       qpat_assum `!n p q. run_context fuel _ _ = Abort Revert_abort p /\ _ ==> _`
+         (qspec_then `fuel'`
+            (fn payload => ACCEPT_TAC
+              (MATCH_MP dead_result_rel_revert_witness (CONJ rel payload)))))) >>
   qpat_x_assum `!n. ?r' es''. _` (qspec_then `fuel'` strip_assume_tac) >>
   gvs[] >>
   drule_all external_call_result_rel_dead_transport >> strip_tac >>
