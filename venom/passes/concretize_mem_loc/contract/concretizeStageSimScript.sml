@@ -148,5 +148,12 @@ Theorem concretize_stage_revert_payload:
     dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs) /\
     tpost.vs_returndata = post.vs_returndata
 Proof
-  cheat
+  strip_tac >>
+  `dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)` by
+    (irule layout_stage_terminating_context_fuel >>
+     simp[passSimulationDefsTheory.terminates_def] >> metis_tac[]) >>
+  `?tpost. run_context fuel C' vs = Abort Revert_abort tpost` by
+    (Cases_on `run_context fuel C' vs` >> gvs[dead_result_rel_def]) >>
+  qexists `tpost` >> simp[] >>
+  irule layout_stage_context_revert_payload >> metis_tac[]
 QED

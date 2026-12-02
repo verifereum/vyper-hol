@@ -1064,4 +1064,514 @@ Proof
   gvs[run_function_def, Abbr `s`] >> metis_tac[]
 QED
 
+(* Ordinary REVERT observes an untainted relocated range. *)
+Theorem layout_ordinary_revert_bytes[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  EVERY wf_function C.ctx_functions /\ vs0.vs_allocas = FEMPTY /\
+  layout_cut_safe D lo ncut vs0 C qend /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
+    q n i s j t (INL g) /\ decoration_at fn i s q /\
+  ~in_revert_forward fn s /\ i.inst_opcode = REVERT /\
+  step_inst_base i s = Abort Revert_abort post /\
+  step_inst fuel C' j t = Abort Revert_abort post' ==>
+  post'.vs_returndata = post.vs_returndata
+Proof
+  strip_tac >>
+  drule_all concretizeLayoutCanonicalBaseTheory.layout_canonical_ordinary_environment >>
+  strip_tac >>
+  `j = i` by gvs[concretize_positions_unchanged] >>
+  `layout_ordinary_state D lo C' q0 es qs g s t` by
+    fs[concretizeLayoutPhaseOriginTheory.layout_ordinary_entry_def] >>
+  fs[concretizeLayoutPhaseOriginTheory.layout_ordinary_trace_def] >>
+  qpat_x_assum `layout_ordinary_state _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[concretizeLayoutPhaseOriginTheory.layout_ordinary_state_def] >> strip_tac >>
+  gvs[concretize_positions_unchanged] >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule frameResolvedTraceTheory.resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule frameRelocationReachableSupportTheory.reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `s.vs_labels = t.vs_labels` by fs[frameRelocationEnvironmentTheory.relocation_env_def] >>
+  `?opd opn off sz. i.inst_operands = [opd;opn] /\
+    eval_operand opd s = SOME off /\ eval_operand opn s = SOME sz /\
+    post.vs_returndata = read_memory (w2n off) (w2n sz) s` by
+    (qpat_x_assum `step_inst_base i s = _` mp_tac >>
+     asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+     simp[AllCaseEqs()] >> strip_tac >>
+     gvs[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def] >>
+     simp[venomStateTheory.read_memory_def]) >>
+  `!v. opn = Var v ==> FLOOKUP rv v = NONE` by
+    (rpt strip_tac >> spose_not_then assume_tac >>
+     `v IN fn_pv P fn` by metis_tac[] >>
+     `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+     qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
+     simp[ptr_use_ok_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+          memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def] >>
+     qexists `v` >> Cases_on `opd = Var v` >> gvs[]) >>
+  `eval_operand opn t = SOME sz` by
+    (`MEM opn i.inst_operands` by simp[] >>
+     `~MEM i.inst_opcode
+        [ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
+     drule_all frameRelocationCleanOperandsTheory.disciplined_scalar_operand >> simp[]) >>
+  `MEM (w2n off,w2n sz) (source_memory_read_ranges i s)` by
+    simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+  `!k. k < w2n sz ==> w2n off + k NOTIN tn.t_mem` by
+    (rpt strip_tac >> qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
+     rewrite_tac[taint_ok_def] >> disch_then (mp_tac o CONJUNCT2) >>
+     disch_then (qspecl_then [`w2n off`, `w2n sz`, `w2n off + k`] mp_tac) >> simp[]) >>
+  `~joint_read_exempt (EL g.lop_cursor (q0::qs))` by
+    fs[frameRelocationBindingTheory.joint_read_exempt_def] >>
+  `g.lop_cursor <= LENGTH es` by
+    (fs[joint_trace_def] >> imp_res_tac joint_chain_length >> decide_tac) >>
+  `?offT. eval_operand opd t = SOME offT /\
+    (!k. k < w2n sz /\ w2n off+k NOTIN tn.t_mem ==>
+       joint_relocation_demand lo (concretize_positions C')
+         q0 es qs g.lop_cursor (w2n off+k) (w2n offT+k))` by
+    (irule concretizeLayoutLocalSha3Theory.concretize_read_demand_geometry >>
+     simp[] >>
+     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `resolved_config_ok _ _ _`)) >>
+     qexistsl [`P`, `g.lop_bound`,
+       `<|iao_ofst := opd; iao_size := SOME opn; iao_max_size := SOME opn|>`,
+       `rpolicy`] >> simp[memLocDefsTheory.mem_read_ops_def]) >>
+  `read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t` by
+    (irule o1LowerDloadRangeTransportTheory.read_memory_eq_from_bytes >>
+     rpt strip_tac >>
+     drule frameRelocationLocalTheory.local_rel_demand >>
+     simp[frameRelocationDemandTheory.demand_agree_def] >> metis_tac[]) >>
+  qpat_x_assum `step_inst fuel C' i t = _` mp_tac >>
+  asm_simp_tac (srw_ss()) [step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  simp[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def,
+       GSYM venomStateTheory.read_memory_def] >> strip_tac >> gvs[]
+QED
+
+Theorem layout_forward_exclusion_phi[local]:
+  revert_forward_pair bb a b ==> ~(a < phi_prefix_length bb.bb_instructions)
+Proof
+  rw[revert_forward_pair_def] >>
+  fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
+  strip_tac >> drule_all venomExecProofsTheory.phi_prefix_length_el_phi >> gvs[]
+QED
+
+Theorem layout_forward_exclusion_next[local]:
+  (!a b. revert_forward_pair bb a b ==> ~(a < k /\ k <= b)) /\
+  (!b. ~revert_forward_pair bb k b) ==>
+  !a b. revert_forward_pair bb a b ==> ~(a < SUC k /\ SUC k <= b)
+Proof
+  rpt strip_tac >> `a <= k /\ k < b` by decide_tac >>
+  Cases_on `a = k` >> gvs[] >>
+  `a < k /\ k <= b` by decide_tac >> metis_tac[]
+QED
+
+Theorem layout_payload_revert_nonforward[local]:
+  layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
+    q n bb s bb' t (INL g) /\ decoration_at fn i s q /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode = REVERT /\
+  (!a b. revert_forward_pair bb a b ==> ~(a < s.vs_inst_idx /\ s.vs_inst_idx <= b)) ==>
+  ~in_revert_forward fn s
+Proof
+  rw[layout_canonical_block_witness_def, decoration_entry_def, decoration_at_def] >>
+  Cases_on `q` >> gvs[decoration_at_def, in_revert_forward_def, revert_forward_at_def] >>
+  gen_tac >> conj_tac
+  >- (simp[revert_forward_pair_def] >> strip_tac >> gvs[]) >>
+  strip_tac >>
+  `j < s.vs_inst_idx` by metis_tac[revert_forward_pair_def] >>
+  metis_tac[arithmeticTheory.LESS_EQ_REFL]
+QED
+
+(* Away from copy corridors, no earlier forward opener straddles the
+   current instruction. At a copy opener the dedicated corridor lemma
+   observes the final abort without recursing through the ordinary phase. *)
+Theorem layout_selected_payload_induction[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
+  ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==>
+     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  dead_wf D /\ taint_within D C vs0 /\
+  es = MAP FST path /\ qs = MAP SND path /\
+  (!k. k < LENGTH path ==>
+    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
+      (EL (SUC k) (q0::MAP SND path))
+      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
+      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
+  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
+  joint_trace vs0 C q0 es qs qend ==>
+  (!K i s r q n w qe d. decorated_step K i s r q n w qe d ==>
+    !fuel j t g fin tfin. K = C /\
+      selected_segment C q0 path n q w qe /\
+      layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
+        q n i s j t (INL g) /\
+      (i.inst_opcode = REVERT ==> !fn. decoration_at fn i s q ==> ~in_revert_forward fn s) /\
+      step_inst fuel C i s = r /\ step_inst fuel C' j t = Abort Revert_abort tfin /\
+      r = Abort Revert_abort fin ==>
+      tfin.vs_returndata = fin.vs_returndata) /\
+  (!K bb s r q n w qe d. decorated_block K bb s r q n w qe d ==>
+    !fuel bb' t g fin tfin. K = C /\
+      selected_segment C q0 path n q w qe /\
+      layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
+        q n bb s bb' t (INL g) /\ layout_paired_prefix_alias bb s bb' t /\
+      (!a b. revert_forward_pair bb a b ==> ~(a < s.vs_inst_idx /\ s.vs_inst_idx <= b)) /\
+      exec_block fuel C bb s = r /\ exec_block fuel C' bb' t = Abort Revert_abort tfin /\
+      r = Abort Revert_abort fin ==>
+      tfin.vs_returndata = fin.vs_returndata) /\
+  (!K fn s r q n w qe d. decorated_run K fn s r q n w qe d ==>
+    !fuel fn' t fin tfin. K = C /\
+      selected_segment C q0 path n q w qe /\
+      layout_canonical_run D lo vs0 C C' q0 es qs ass qend q n fn s fn' t /\
+      run_blocks fuel C fn s = r /\ run_blocks fuel C' fn' t = Abort Revert_abort tfin /\
+      r = Abort Revert_abort fin ==>
+      tfin.vs_returndata = fin.vs_returndata)
+Proof
+  strip_tac >>
+  `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
+    (irule layout_cut_safe_whole_run >> metis_tac[]) >>
+  `selected_simulation_contract_fuel C C' q0 path
+    (layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend)
+    (layout_canonical_EB D lo vs0 C C' q0 es qs ass qend)
+    (layout_canonical_run D lo vs0 C C' q0 es qs ass qend)
+    (events_OS C C' (layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend))
+    (events_OB C C' (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend))
+    (events_OutR C C' (layout_canonical_OutR D lo vs0 C C' q0 es qs ass qend))` by
+    (irule layout_canonical_simulation_contract_fuel >> simp[] >> metis_tac[]) >>
+  ho_match_mp_tac decorated_step_strongind >> rpt conj_tac
+  >- suspend "base"
+  >- (rpt strip_tac >> gvs[])
+  >- suspend "invoke_exit"
+  >- (rpt strip_tac >> gvs[AllCaseEqs()])
+  >- suspend "block_next"
+  >- suspend "block_exit"
+  >- suspend "run_next"
+  >- (rpt strip_tac >> gvs[])
+  >> suspend "run_exit"
+QED
+
+Resume layout_selected_payload_induction[base]:
+  rpt strip_tac >> gvs[] >>
+  Cases_on `i.inst_opcode = REVERT`
+  >- (irule layout_ordinary_revert_bytes >> metis_tac[]) >>
+  `j.inst_opcode <> REVERT /\ j.inst_opcode <> INVOKE` by
+    (fs[layout_canonical_step_witness_def] >>
+     Cases_on `i.inst_opcode = ALLOCA` >>
+     gvs[concretize_inst_with_positions_def, AllCaseEqs(),
+         mk_assign_inst_def, mk_nop_inst_def]) >>
+  fs[step_inst_non_invoke] >>
+  metis_tac[step_inst_base_nonrevert_revert_empty]
+QED
+
+Resume layout_selected_payload_induction[invoke_exit]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `joint_segment C q' w qe` by metis_tac[cj 3 decorated_execution_segment] >>
+  `layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path)
+     ass qend q n i s j t` by
+    (simp[layout_canonical_ES_def, layout_base_lookahead_def] >> metis_tac[]) >>
+  `j = i /\ ?out ct phase.
+    lookup_function name C'.ctx_functions = SOME out /\
+    (?args'. eval_operands ops t = SOME args' /\ setup_callee out args' t = SOME ct) /\
+    layout_canonical_run D lo vs0 C C' q0 (MAP FST path) (MAP SND path)
+      ass qend q' (n+1) fn s'' out ct /\
+    layout_driver_indexed (MAP FST path) ass phase /\ ~phase.lop_pending /\
+    phase.lop_config = q /\ phase.lop_cursor = n /\
+    layout_ordinary_entry D lo vs0 C C' q0 (MAP FST path) (MAP SND path)
+      qend phase s t /\ control_agree s t` by
+    (irule layout_canonical_call_entry >> simp[] >> metis_tac[]) >>
+  gvs[] >>
+  `selected_segment C q0 path (phase.lop_cursor+1) q' w qe` by
+    (`selected_segment C q0 path phase.lop_cursor phase.lop_config [(NONE,q')] q' /\
+      selected_segment C q0 path
+        (phase.lop_cursor + LENGTH ([(NONE,q')]:(origin_event option # joint_config) list)) q' w qe` by
+       (irule selected_segment_parts >> gvs[joint_segment_def]) >> fs[]) >>
+  fs[step_inst_def, AllCaseEqs()] >> gvs[] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Resume layout_selected_payload_induction[block_next]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `finite_step C i s (OK post)` by metis_tac[decorated_execution_erases] >>
+  `step_inst fuel C i s = OK post` by
+    (irule finite_block_step_fuel_inv >> simp[] >> qexists `bb` >> simp[]) >>
+  `?j. layout_canonical_step_witness D lo vs0 C C' q0 (MAP FST path)
+      (MAP SND path) ass qend q n i s j t (INL g) /\
+      (i.inst_opcode <> NOP ==> get_instruction bb' t.vs_inst_idx = SOME j)` by
+    metis_tac[layout_canonical_block_witness_step] >>
+  `joint_segment C q w qe /\ joint_segment C q' w' qe'` by
+    metis_tac[decorated_execution_segment] >>
+  `selected_segment C q0 path n q w qe /\
+   selected_segment C q0 path (n+LENGTH w+1) q' w' qe'` by
+    (`joint_segment C qe ([(ev,q')]++w') qe'` by
+       gvs[joint_segment_def, decoration_consumes_def] >>
+     `selected_segment C q0 path n q w qe /\
+      selected_segment C q0 path (n+LENGTH w) qe ([(ev,q')]++w') qe'` by
+       (irule selected_segment_parts >> fs[APPEND_ASSOC]) >>
+     `joint_segment C qe [(ev,q')] q'` by
+       gvs[joint_segment_def, decoration_consumes_def] >>
+     drule_all selected_segment_parts >> simp[] >> metis_tac[]) >>
+  `layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path)
+     ass qend q n i s j t` by
+    (simp[layout_canonical_ES_def] >>
+     conj_tac >- (irule layout_base_lookahead_next >> metis_tac[]) >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
+  >- suspend "forward" >>
+  suspend "ordinary"
+QED
+
+Resume layout_selected_payload_induction[forward]:
+  `g.lop_origin.lbo_source = bb /\ g.lop_origin.lbo_target = bb'` by
+    fs[layout_canonical_block_witness_def,
+       concretizeLayoutPairedEntryTheory.layout_paired_ordinary_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    (fs[layout_canonical_block_witness_def, decoration_entry_def] >>
+     Cases_on `q` >> gvs[decoration_at_def]) >>
+  `?jidx term opd ops opn ptr_op len.
+    revert_forward_pair bb s.vs_inst_idx jidx /\
+    get_instruction bb jidx = SOME term /\ term.inst_operands = [ptr_op;len] /\
+    i.inst_operands = [opd;ops;opn]` by
+    (fs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
+     gvs[] >> metis_tac[]) >>
+  `step_inst_base i s = OK post` by gvs[step_inst_non_invoke] >>
+  irule layout_forward_block_revert_payload >> gvs[] >> metis_tac[]
+QED
+
+Resume layout_selected_payload_induction[ordinary]:
+  `?rs. step_inst fuel C' j t = rs /\ finite_step C' j t rs /\
+    events_OS C C'
+      (layout_deferred_OS D lo vs0 C C' q0 path (MAP FST path) (MAP SND path) ass qend)
+      q n qe (n+LENGTH w) i s j t (OK post) rs` by
+    (simp[GSYM selected_step_match_fuel_def] >>
+     irule (cj 1 selected_simulation_induction_fuel) >> metis_tac[]) >>
+  fs[events_OS_def] >>
+  `?tp. rs = OK tp` by
+    (Cases_on `rs` >>
+     gvs[layout_deferred_OS_def, layout_canonical_OS_def, layout_canonical_result_def]) >>
+  gvs[] >>
+  `?b tb. layout_canonical_block_witness D lo vs0 C C' q0 (MAP FST path)
+      (MAP SND path) ass qend q' (n+LENGTH w+1) bb
+      (post with vs_inst_idx := SUC s.vs_inst_idx) bb' tb (INL b) /\
+    layout_paired_prefix_alias bb (post with vs_inst_idx := SUC s.vs_inst_idx) bb' tb /\
+    tb = (if i.inst_opcode = NOP then t else tp with vs_inst_idx := SUC t.vs_inst_idx) /\
+    (!k rb. step_inst k C' j t = OK tp /\ exec_block k C' bb' tb = rb ==>
+      exec_block k C' bb' t = rb)` by
+    (irule layout_canonical_prefix_next_ordinary >> simp[] >> metis_tac[]) >>
+  `exec_block fuel C bb (post with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort fin` by
+    (qpat_x_assum `exec_block fuel C bb s = _` mp_tac >> simp[Once exec_block_def]) >>
+  `exec_block fuel C' bb' tb = Abort Revert_abort tfin` by
+    (Cases_on `i.inst_opcode = NOP` >- gvs[] >>
+     gvs[] >> qpat_x_assum `exec_block fuel C' bb' t = _` mp_tac >> simp[Once exec_block_def]) >>
+  `!b. ~revert_forward_pair bb s.vs_inst_idx b` by
+    (rpt strip_tac >>
+     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+       (fs[layout_canonical_block_witness_def, decoration_entry_def] >>
+        Cases_on `q` >> gvs[decoration_at_def]) >>
+     `in_revert_forward fn s` by
+       (simp[in_revert_forward_def, revert_forward_at_def] >> qexists `b'` >> simp[]) >>
+     fs[revert_forward_pair_def] >> gvs[]) >>
+  `!a b. revert_forward_pair bb a b ==> ~(a < SUC s.vs_inst_idx /\ SUC s.vs_inst_idx <= b)` by
+    (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`, `bb` |-> `bb`]
+        layout_forward_exclusion_next) >> simp[]) >>
+  first_x_assum irule >> conj_tac >- gvs[] >>
+  qexistsl [`bb'`, `fuel`, `b`, `tb`] >> gvs[]
+QED
+
+Resume layout_selected_payload_induction[block_exit]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `finite_step C i s (Abort Revert_abort fin)` by metis_tac[decorated_execution_erases] >>
+  `step_inst fuel C i s = Abort Revert_abort fin` by
+    (irule finite_block_step_fuel_inv >> simp[] >> qexists `bb` >> simp[]) >>
+  `i.inst_opcode <> NOP` by
+    (strip_tac >> qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once decorated_step_cases, step_inst_base_def]) >>
+  drule_all layout_canonical_block_witness_step >> strip_tac >>
+  `layout_base_lookahead C q0 path q n i s` by
+    (irule layout_base_lookahead_exit >>
+     qexistsl [`d`, `qe`, `Abort Revert_abort fin`, `w`] >> simp[]) >>
+  `layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path)
+    ass qend q n i s j t` by (simp[layout_canonical_ES_def] >> metis_tac[]) >>
+  `?rs. step_inst fuel C' j t = rs /\ finite_step C' j t rs /\
+    events_OS C C'
+      (layout_deferred_OS D lo vs0 C C' q0 path (MAP FST path) (MAP SND path) ass qend)
+      q n qe (n+LENGTH w) i s j t (Abort Revert_abort fin) rs` by
+    (simp[GSYM selected_step_match_fuel_def] >>
+     irule (cj 1 selected_simulation_induction_fuel) >> metis_tac[]) >>
+  fs[events_OS_def] >>
+  `?ts. rs = Abort Revert_abort ts` by
+    (Cases_on `i.inst_opcode = INVOKE` >> Cases_on `rs` >>
+     gvs[layout_deferred_OS_def, layout_canonical_OS_def, layout_canonical_result_def,
+         dead_result_rel_def]) >>
+  gvs[] >>
+  `ts = tfin` by
+    (qpat_x_assum `exec_block fuel C' bb' t = _` mp_tac >> simp[Once exec_block_def]) >>
+  `i.inst_opcode = REVERT ==> !fn. decoration_at fn i s q ==> ~in_revert_forward fn s` by
+    (rpt gen_tac >> disch_tac >> gen_tac >> disch_tac >>
+     irule layout_payload_revert_nonforward >>
+     goal_assum (drule_at (Pat `layout_canonical_block_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     metis_tac[]) >>
+  gvs[] >> first_x_assum irule >> metis_tac[]
+QED
+
+Resume layout_selected_payload_induction[run_next]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule_all layout_canonical_run_block_entry_prefix >> strip_tac >>
+  rule_assum_tac (PURE_REWRITE_RULE[APPEND_ASSOC, arithmeticTheory.ADD_ASSOC]) >>
+  drule_all (PURE_REWRITE_RULE[APPEND_ASSOC, arithmeticTheory.ADD_ASSOC] selected_run_next_children) >>
+  strip_tac >>
+  `?h. fuel' = SUC h /\ exec_block h C bb
+    (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) = OK s''` by
+    (irule finite_run_block_fuel_inv >> conj_tac
+     >- (qexistsl [`fn`, `Abort Revert_abort fin`, `s`] >> simp[]) >>
+     metis_tac[decorated_execution_erases]) >>
+  gvs[] >>
+  `?rb. run_block_non_phis h' C' bb'
+    (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = rb /\
+    finite_block C' bb' (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) rb /\
+    events_OB C C'
+      (layout_canonical_OB D lo vs0 C C' q0 (MAP FST path) (MAP SND path) ass qend)
+      q n (JointConfig stk PG G tn fn i si oms om hs h) (n+LENGTH w)
+      bb (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+      bb' (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) (OK s'') rb` by
+    (simp[GSYM selected_block_match_fuel_def] >>
+     irule (cj 2 selected_simulation_induction_fuel) >> metis_tac[]) >>
+  fs[events_OB_def] >>
+  `?v. rb = OK v` by
+    (Cases_on `rb` >> gvs[layout_canonical_OB_def, layout_canonical_result_def]) >> gvs[] >>
+  `layout_canonical_run D lo vs0 C C' q0 (MAP FST path) (MAP SND path) ass qend
+    (EL (n+(LENGTH w+1)) (q0::MAP SND path)) (n+(LENGTH w+1)) fn s'' fn' v` by
+    (irule (PURE_REWRITE_RULE[GSYM arithmeticTheory.ADD_ASSOC] layout_canonical_run_continue) >>
+     simp[] >> metis_tac[]) >>
+  `~v.vs_halted` by metis_tac[frameFiniteControlTheory.finite_execution_block_endpoint] >>
+  `run_blocks h' C fn s'' = Abort Revert_abort fin /\
+   run_blocks h' C' fn' v = Abort Revert_abort tfin` by
+    (conj_tac
+     >- (qpat_x_assum `run_blocks (SUC h') C fn s = _` mp_tac >>
+         simp[Once run_blocks_def, run_block_def]) >>
+     qpat_x_assum `run_blocks (SUC h') C' fn' t = _` mp_tac >>
+     simp[Once run_blocks_def, run_block_def]) >>
+  first_x_assum irule >> simp[] >> fs[selected_run_def] >> metis_tac[]
+QED
+
+Resume layout_selected_payload_induction[run_exit]:
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  drule_all layout_canonical_run_block_entry_prefix >> strip_tac >>
+  `?h. fuel = SUC h /\ exec_block h C bb
+    (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) = Abort Revert_abort fin` by
+    (irule finite_run_block_fuel_inv >> conj_tac
+     >- (qexistsl [`fn`, `Abort Revert_abort fin`, `s`] >> simp[]) >>
+     metis_tac[decorated_execution_erases]) >> gvs[] >>
+  `?rb. run_block_non_phis h C' bb'
+    (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = rb /\
+    finite_block C' bb' (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) rb /\
+    events_OB C C'
+      (layout_canonical_OB D lo vs0 C C' q0 (MAP FST path) (MAP SND path) ass qend)
+      q n qe (n+LENGTH w)
+      bb (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+      bb' (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+      (Abort Revert_abort fin) rb` by
+    (simp[GSYM selected_block_match_fuel_def] >>
+     irule (cj 2 selected_simulation_induction_fuel) >> metis_tac[]) >>
+  fs[events_OB_def] >>
+  `?ts. rb = Abort Revert_abort ts` by
+    (Cases_on `rb` >> gvs[layout_canonical_OB_def, layout_canonical_result_def,
+      dead_result_rel_def]) >> gvs[] >>
+  `run_block_non_phis h C' bb'
+    (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Abort Revert_abort tfin` by
+    (qpat_x_assum `run_blocks (SUC h) C' fn' t = _` mp_tac >>
+     simp[Once run_blocks_def, run_block_def] >>
+     Cases_on `exec_block h C' bb'
+       (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions)` >> simp[]) >>
+  `!a b. revert_forward_pair bb a b ==> ~(a < phi_prefix_length bb.bb_instructions /\
+      phi_prefix_length bb.bb_instructions <= b)` by metis_tac[layout_forward_exclusion_phi] >>
+  first_x_assum irule >> simp[] >> metis_tac[]
+QED
+Finalise layout_selected_payload_induction[local]
+
+Theorem layout_stage_context_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_run_state_ok vs /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (ctx_has_dalloca C ==>
+     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
+  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  run_context fuel C vs = Abort Revert_abort post /\
+  run_context fuel C' vs = Abort Revert_abort tpost ==>
+  tpost.vs_returndata = post.vs_returndata
+Proof
+  strip_tac >>
+  `vs.vs_allocas = FEMPTY` by
+    fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  drule o1_ctx_shape_instructions_wf >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  qpat_assum `ptr_discipline lo C vs` mp_tac >>
+  pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
+  `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
+  Cases_on `C.ctx_entry` >> gvs[run_context_def] >>
+  rename1 `C.ctx_entry = SOME name` >>
+  Cases_on `lookup_function name C.ctx_functions` >> gvs[] >>
+  rename1 `lookup_function name C.ctx_functions = SOME fn` >>
+  Cases_on `fn_entry_label fn` >> gvs[run_function_def] >>
+  rename1 `fn_entry_label fn = SOME lbl` >>
+  qmatch_asmsub_abbrev_tac `run_blocks fuel C fn s` >>
+  `finite_run C fn s (run_blocks fuel C fn s)` by
+    (irule (cj 3 finite_execution_complete) >> simp[]) >>
+  drule finite_run_entry_active >> strip_tac >>
+  qabbrev_tac `q0 = JointConfig [] [] FEMPTY entry_taint fn inst' p [] FEMPTY []
+    [OriginInitial s; OriginObserve (OriginSnapshot fn [] FEMPTY FEMPTY inst' p)]` >>
+  `joint_initial vs C q0` by
+    (simp[Abbr `q0`, Abbr `s`] >> metis_tac[joint_initial_entry]) >>
+  `decoration_entry fn p q0` by
+    (simp[decoration_entry_def, decoration_at_def, Abbr `q0`] >> metis_tac[]) >>
+  `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function fn /\ fn.fn_eom = NONE` by fs[EVERY_MEM] >>
+  `ALL_DISTINCT (fn_labels fn) /\
+    EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
+    fs[wf_function_def, EVERY_MEM] >>
+  drule_all layout_stage_source_decoration >> strip_tac >>
+  `EVERY bb_well_formed fn.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
+  `s.vs_allocas = FEMPTY` by simp[Abbr `s`] >>
+  `?fn' positions.
+     lookup_function name C'.ctx_functions = SOME fn' /\
+     layout_driver_row C' fn fn' positions /\
+     layout_canonical_run D lo vs C C' q0 (MAP FST path) (MAP SND path)
+       ass qe q0 0 fn s fn' s` by
+    (irule layout_stage_entry_initial >>
+     goal_assum (drule_at Any) >> simp[Abbr `q0`] >> metis_tac[]) >>
+  `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
+  `C'.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
+  `fn_entry_label fn' = SOME lbl` by
+    (fs[layout_driver_row_def, layout_stage_row_def,
+        apply_context_concretize_layout_def, apply_concretize_layout_def,
+        venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
+     qspecl_then [`layout.cl_positions`, `fn`] mp_tac
+       (GEN_ALL concretize_positions_entry_label) >>
+     simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def]) >>
+  `run_blocks fuel C' fn' s = Abort Revert_abort tpost` by
+    gvs[run_function_def, Abbr `s`] >>
+  irule (cj 3 layout_selected_payload_induction) >> simp[] >>
+  goal_assum (drule_at (Pat `layout_canonical_run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  gvs[] >>
+  goal_assum (drule_at (Pat `decorated_run _ _ _ _ _ _ _ _ _`)) >>
+  qexistsl [`P`, `fuel`, `names`, `rpolicy`] >> simp[]
+QED
+
 val _ = export_theory();
