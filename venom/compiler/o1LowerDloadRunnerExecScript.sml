@@ -340,28 +340,7 @@ Resume ld_runner_exec_clause_events_fuel[call_ok]:
 QED
 Finalise ld_runner_exec_clause_events_fuel
 
-(* Attach the terminal observation to the same selected recursive result. *)
-val ldEmptyObservation = ``!se. r = Abort Revert_abort se /\
-  se.vs_returndata = [] ==> ?te. r' = Abort Revert_abort te /\
-  te.vs_returndata = []``;
-fun ldObserveSelected tm =
-  if is_exists tm then
-    let val (v,b) = dest_exists tm in
-      if fst (dest_var v) = "r'" then
-        mk_exists (v, mk_conj (b, ldEmptyObservation))
-      else mk_exists (v, ldObserveSelected b)
-    end
-  else if is_abs tm then
-    let val (v,b) = dest_abs tm in mk_abs (v, ldObserveSelected b) end
-  else if is_comb tm then
-    let val (f,x) = dest_comb tm in
-      mk_comb (ldObserveSelected f, ldObserveSelected x) end
-  else tm;
-val ldExecClauseFuel = List.nth (strip_conj (fst (dest_imp
-  (concl ld_runner_templates_fuel))), 1);
-val ldObservedExecClauseFuel = ldObserveSelected ldExecClauseFuel;
-
-(* Steps shared by the empty and exact-payload observations of the exec clause. *)
+(* Cases of the payload-preserving block execution clause. *)
 val ld_exec_forward_tac =
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[] >>
   fs[] >>
@@ -483,64 +462,6 @@ val ld_exec_call_ok_tac =
    exec_block fuel C' bb' (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
     simp[Once exec_block_def] >>
   simp[];
-
-Theorem ld_runner_exec_clause_fuel_revert_empty_conditional:
-  ^ldObservedExecClauseFuel
-Proof
-  qabbrev_tac `RR = ^ldPacket` >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  gvs[] >>
-  `active_inst fn i s` by
-    (drule ld_joint_source >>
-     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
-     fs[Once frame_reachable_cases] >> metis_tac[]) >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
-   taint_within_upto D (SUC (LENGTH vs.vs_gas_readings)) C vs /\
-   ptr_discipline lo C vs /\ taint_within D C vs /\ fmp_free_ctx C` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
-     metis_tac[ptr_discipline_upto_all, taint_within_upto_all]) >>
-  Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
-  >- suspend "forward" >>
-  Cases_on `step_inst fuel C i s`
-  >- suspend "ok"
-  >- suspend "halt"
-  >- suspend "abort"
-  >- suspend "ret"
-  >> qpat_x_assum `terminates _` mp_tac >>
-  simp[Once exec_block_def, terminates_def]
-QED
-
-Resume ld_runner_exec_clause_fuel_revert_empty_conditional[forward]:
-  ld_exec_forward_tac >>
-  drule_all ld_runner_forward_abort_endpoint_revert_empty >>
-  strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
-QED
-
-Resume ld_runner_exec_clause_fuel_revert_empty_conditional[ok]:
-  ld_exec_ok_head_tac >>
-  Cases_on `i.inst_opcode = INVOKE` >- suspend "call_ok" >>
-  ld_exec_ok_tail_tac
-QED
-
-Resume ld_runner_exec_clause_fuel_revert_empty_conditional[halt]:
-  ld_exec_halt_tac
-QED
-
-Resume ld_runner_exec_clause_fuel_revert_empty_conditional[abort]:
-  ld_exec_abort_tac >>
-  drule_all ld_runner_abort_endpoint_revert_empty >>
-  strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
-QED
-
-Resume ld_runner_exec_clause_fuel_revert_empty_conditional[ret]:
-  ld_exec_ret_tac
-QED
-
-Resume ld_runner_exec_clause_fuel_revert_empty_conditional[call_ok]:
-  ld_exec_call_ok_tac
-QED
-Finalise ld_runner_exec_clause_fuel_revert_empty_conditional
 
 (* In the ordinary branch we may advance to a copy, but not past one. *)
 Theorem ld_nonforward_next_index[local]:

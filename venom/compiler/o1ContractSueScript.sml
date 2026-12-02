@@ -588,8 +588,9 @@ Theorem sue_rewritten_write_ranges_plain[local]:
   source_memory_write_ranges (inst with inst_operands := ops) t =
   source_memory_write_ranges inst s
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode` >>
-  gvs[codegenRelTheory.source_memory_write_ranges_def] >>
+  strip_tac >>
+  simp_tac (srw_ss()) [codegenRelTheory.source_memory_write_ranges_def] >>
+  Cases_on `inst.inst_opcode` >> simp[] >>
   rpt (qmatch_asmsub_rename_tac `LIST_REL _ xs ys` >>
     Cases_on `xs` >> Cases_on `ys` >>
     gvs[codegenRelTheory.fixed_source_write_range_def,
@@ -987,39 +988,7 @@ Proof
 QED
 
 
-Theorem sue_stage_revert_empty:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view C C' /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY (o1_fn_row 6) C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  run_context fuel C vs = Abort Revert_abort s /\
-  s.vs_returndata = [] ==>
-  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = []
-Proof
-  strip_tac >>
-  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
-    (drule sue_stage_functions >> strip_tac >>
-     gvs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
-     first_x_assum drule >> strip_tac >>
-     irule sue_expand_function_supply_fn_bisim_fuel >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, o1_fn_row_def,
-         listTheory.EVERY_EL] >> metis_tac[]) >>
-  `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
-  `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
-     `MEM fn C.ctx_functions /\ fn.fn_name = name` by
-       metis_tac[venomInstTheory.lookup_function_MEM,
-                 ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, listTheory.EVERY_MEM,
-         entry_fn_no_return_def] >> metis_tac[]) >>
-  `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
-    (mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
-     simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>
-  gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
-QED
 
-
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 Theorem sue_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view C C' /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\

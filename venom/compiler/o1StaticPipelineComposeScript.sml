@@ -164,12 +164,6 @@ Proof
   fs[Abbr `v3`, Abbr `v7`]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 50: bypassed to count breaks
-Proof
-  ntac 2 strip_tac >>
-  drule_all o1_walk_pre_dft_stage_facts_static_abort_fixed >> simp[]
-QED
-*)
 Theorem o1_walk_pre_dft_sim_static_abort_fixed:
   (!k. k < LENGTH o1_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
@@ -286,20 +280,7 @@ Proof
         p7.vs_returndata = p6.vs_returndata` by
     (irule sue_stage_revert_payload >>
      fs[o1_inv_def, o1_ssa_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
-  `tpost = p7` by
-    (qpat_x_assum `run_context fuel' (stage 7) v7 = _` mp_tac >>
-     qpat_x_assum `run_context fuel (stage 7) v7 = _` mp_tac >>
-     Cases_on `(stage 7).ctx_entry` >> simp[run_context_def] >>
-     rename1 `(stage 7).ctx_entry = SOME nm` >>
-     Cases_on `lookup_function nm (stage 7).ctx_functions` >> simp[run_function_def] >>
-     rename1 `lookup_function nm (stage 7).ctx_functions = SOME fn` >>
-     Cases_on `fn_entry_label fn` >> simp[] >> rpt strip_tac >>
-     qmatch_asmsub_abbrev_tac `run_blocks fuel' (stage 7) fn initial` >>
-     `terminates (run_blocks fuel' (stage 7) fn initial) /\
-      terminates (run_blocks fuel (stage 7) fn initial)` by
-       simp[passSimulationDefsTheory.terminates_def] >>
-     `fuel' <= fuel \/ fuel <= fuel'` by decide_tac >>
-     pop_assum strip_assume_tac >> drule_all run_blocks_terminates_mono >> simp[]) >>
+  `tpost = p7` by (irule run_context_revert_unique >> metis_tac[]) >>
   simp[]
 QED
 
@@ -346,23 +327,6 @@ Proof
   fs[o1_initial_state_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 52: bypassed to count breaks
-Proof
-  strip_tac >> drule_all dft_stage_fn_rel >> strip_tac >>
-  `EVERY wf_ssa C8.ctx_functions` by
-    (irule dft_stage_wf_ssa >> metis_tac[]) >>
-  `ctx_labels_bound C7 vs_out.vs_labels` by
-    (irule dft_ctx_labels_bound >> simp[]) >>
-  `C8.ctx_global_reserved = C7.ctx_global_reserved` by
-    fs[ctx_pass_stage_def] >>
-  mp_tac (Q.INST [`C` |-> `C7`, `C'` |-> `C8`, `vs'` |-> `vs_out`,
-    `D` |-> `D`, `rds` |-> `rds`, `orc` |-> `orc`]
-    dft_ctx_replay_gas_wave_static_abort) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >> irule o1_cfg_norm_after_dft_static_abort >>
-  metis_tac[]
-QED
-*)
 Theorem o1_walk_dft_exit_static_abort_fixed:
   ctx_pass_stage rp (CFP_Simple VP_DFT) dft_view C7 C8 /\ o1_pre 7 C7 C8 /\
   ctx_pass_stage rp (CFP_Simple VP_CFGNormalization) cfg_view C8 C9 /\
@@ -423,22 +387,7 @@ Proof
          dst.vs_returndata = mid.vs_returndata` by
     (irule cfg_norm_stage_revert_payload >>
      fs[o1_initial_state_ok_def] >> metis_tac[]) >>
-  `tpost = dst` by
-    (qpat_x_assum `run_context fuel' C9 vs_out = _` mp_tac >>
-     qpat_x_assum `run_context (cfg_norm_fuel C9 fuel) C9 vs_out = _` mp_tac >>
-     Cases_on `C9.ctx_entry` >> simp[run_context_def] >>
-     rename1 `C9.ctx_entry = SOME nm` >>
-     Cases_on `lookup_function nm C9.ctx_functions` >> simp[run_function_def] >>
-     rename1 `lookup_function nm C9.ctx_functions = SOME fn` >>
-     Cases_on `fn_entry_label fn` >> simp[] >> rpt strip_tac >>
-     qmatch_asmsub_abbrev_tac `run_blocks fuel' C9 fn initial` >>
-     `terminates (run_blocks fuel' C9 fn initial) /\
-      terminates (run_blocks (cfg_norm_fuel C9 fuel) C9 fn initial)` by
-       simp[passSimulationDefsTheory.terminates_def] >>
-     `fuel' <= cfg_norm_fuel C9 fuel \/ cfg_norm_fuel C9 fuel <= fuel'` by
-       decide_tac >>
-     pop_assum strip_assume_tac >>
-     drule_all run_blocks_terminates_mono >> simp[]) >>
+  `tpost = dst` by (irule run_context_revert_unique >> metis_tac[]) >>
   simp[]
 QED
 
