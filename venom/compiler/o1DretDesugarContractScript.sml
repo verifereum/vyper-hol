@@ -104,7 +104,10 @@ Theorem dret_desugar_stage_revert_payload:
   run_context fuel C vs = Abort Revert_abort s ==>
   ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  strip_tac >>
+  drule_all dret_desugar_stage_identity >>
+  disch_then SUBST1_TAC >>
+  qexists_tac `s` >> simp[]
 QED
 
 Theorem o1_contract_dret_desugar_pre_walk:
