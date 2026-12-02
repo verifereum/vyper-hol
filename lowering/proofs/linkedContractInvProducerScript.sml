@@ -34,10 +34,10 @@ Proof
        simp_tac bool_ss [layouts_agree_def, same_target]) >>
      qpat_assum `layouts_agree_mods mods exps am tx`
        (mp_tac o List.last o CONJUNCTS o REWRITE_RULE [layouts_agree_mods_def]) >>
-     Cases_on `ALOOKUP am.layouts tx.target`
-     >- (simp[] >> metis_tac[]) >>
-     rename1 `ALOOKUP am.layouts tx.target = SOME layout` >> PairCases_on `layout` >>
-     simp[] >> metis_tac[]) >>
+     simp_tac bool_ss [LET_THM, ELIM_UNCURRY] >>
+     disch_then (qspecl_then [`NONE`, `tops`] mp_tac) >>
+     qpat_assum `MEM (NONE,tops) mods` (fn mem_main =>
+       simp_tac bool_ss [mem_main])) >>
   `check_contract F am.layouts cx.txn.target mods = SOME runtime_art` by
     (qpat_assum `cx.layouts = am.layouts` (SUBST1_TAC o SYM) >>
      FIRST_ASSUM ACCEPT_TAC) >>
