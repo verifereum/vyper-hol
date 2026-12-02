@@ -414,7 +414,7 @@ val ld_exec_abort_tac =
       `exec_block fuel C' bb' t = Abort reason te` by simp[Once exec_block_def] >>
       gvs[Abbr `RR`]) >>
   drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_abort_endpoint)) >>
+    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_abort_endpoint_step)) >>
   strip_tac >> gvs[Abbr `RR`] >> rpt strip_tac >> gvs[];
 val ld_exec_ret_tac =
   rename1 `step_inst fuel C i s = IntRet ir se` >>
@@ -551,19 +551,15 @@ Resume ld_runner_exec_clause_fuel_revert_payload_conditional[abort]:
   Cases_on `i.inst_opcode = REVERT`
   >- (`~in_revert_forward fn s` by (drule_all ld_revert_outside_forward >> simp[]) >>
       drule_all o1LowerDloadAbortResultTheory.ld_joint_revert_payload >>
-      disch_then (qx_choose_then `target_s` strip_assume_tac) >>
-      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-      drule_all ld_joint_unchanged_fetch >> strip_tac >>
-      `get_instruction bb' t.vs_inst_idx = SOME i` by metis_tac[optionTheory.SOME_11] >>
-      `te = target_s` by
-        (qpat_x_assum `exec_block fuel C' bb' t = _` mp_tac >>
-         simp[Once exec_block_def]) >>
-      gvs[]) >>
+      strip_tac >> gvs[]) >>
+  `step_inst_base i t = Abort Revert_abort te` by
+    metis_tac[step_inst_non_invoke] >>
   `se.vs_returndata = []` by
     (irule passSharedFrameTheory.step_inst_base_nonrevert_revert_empty >>
      metis_tac[step_inst_non_invoke]) >>
-  drule_all ld_runner_abort_endpoint_revert_empty >>
-  strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
+  simp[] >>
+  irule passSharedFrameTheory.step_inst_base_nonrevert_revert_empty >>
+  qexistsl_tac [`i`, `t`] >> simp[]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[ret]:
