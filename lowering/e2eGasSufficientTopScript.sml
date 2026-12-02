@@ -300,7 +300,27 @@ Proof
   fs[Abbr`eg`]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-7: bypassed to count breaks
+Theorem e2e_deploy_gas_sufficient_asm_opt:
+  !policy tops deploy_bc runtime_bc am tx es.
+    compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
+    supported_program tops /\ supported_program_deploy tops /\
+    deploy_typing_ok tops am tx /\
+    deploy_state_rel tops deploy_bc am tx es /\
+    ~(?t. runtime_bc = 0xEFw :: t)
+    ==>
+    ?g. !g'.
+      g <= g' /\
+      LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
+      (!gs. deploy_storage_ok tops am tx
+              (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
+      (!obs. ~deploy_gas_source_exempt tops
+         (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+            obs am tx [(NONE, tops)] []))
+      ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        (r = INR (SOME OutOfGas) ==>
+         max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt strip_tac >>
   drule compile_vyper_deploy_phases_asm_opt >> strip_tac >>
@@ -432,16 +452,21 @@ Proof
   `!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
          eom <= w2n vs.vs_initial_fmp` by
     metis_tac[generate_context_plan_eom_room] >>
-  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`,
-               `fmp`] mp_tac run_venom_pipeline_correct_all_dead >>
+  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`, `fmp`]
+    mp_tac run_venom_pipeline_correct_all_dead_revert_payload >>
   impl_tac >- simp[] >> strip_tac >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _` drule >> strip_tac >>
   qabbrev_tac `D = deploy_dead H tops runtime_bc am txp` >>
   `dead_wf D` by simp[Abbr`D`, deploy_dead_wf] >>
   `ctx_sim D dunit.cu_context dout.po_unit.cu_context vs_in vs /\
-   o1_lowered_inv dout.po_unit.cu_context vs` by
+   o1_lowered_inv dout.po_unit.cu_context vs /\
+   (!f f' post tpost.
+      run_context f dunit.cu_context vs_in = Abort Revert_abort post /\
+      run_context f' dout.po_unit.cu_context vs = Abort Revert_abort tpost ==>
+      tpost.vs_returndata = post.vs_returndata)` by
     (qpat_x_assum `!D. _ ==> _` (qspec_then `D` mp_tac) >>
-     impl_tac >- fs[Abbr`D`] >> simp[]) >>
+     impl_tac >- FIRST_ASSUM ACCEPT_TAC >>
+     impl_tac >- simp[Abbr `D`] >> disch_then ACCEPT_TAC) >>
   `~vs.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
   `code_end_offset_ok (raw_reachable vs) dout.po_unit.cu_context` by
     (qspecl_then [`Du`, `imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`, `fmp`]
@@ -471,7 +496,14 @@ Proof
                `run_context efuel dunit.cu_context vs_in`,
                `run_context vfuel dout.po_unit.cu_context vs`] mp_tac
     deploy_venom_result_rel_dead >>
-  impl_tac >- fs[Abbr`D`, deploy_state_rel_def] >> strip_tac >>
+  impl_tac
+  >- (fs[Abbr`D`, deploy_state_rel_def] >> rpt strip_tac >>
+      Cases_on `run_context vfuel dout.po_unit.cu_context vs` >>
+      gvs[dead_result_rel_def] >>
+      rename1 `target.vs_returndata = source.vs_returndata` >>
+      qpat_x_assum `!f f' post tpost. _ ==> tpost.vs_returndata = post.vs_returndata`
+        (qspecl_then [`efuel`, `vfuel`, `source`, `target`] mp_tac) >>
+      simp[]) >> strip_tac >>
   qabbrev_tac `sh = shadow_root eg` >>
   `!s op r s'. frame_inst_at sh s op /\ step_inst op s = (r, s') /\
                LENGTH s'.contexts = LENGTH s.contexts ==>
@@ -496,33 +528,8 @@ Proof
   impl_tac
   >- (qpat_assum `Abbrev (sh = shadow_root eg)`
         (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-      rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE simp[])) >>
+      simp[] >> gvs[]) >>
   simp[]
-QED
-*)
-Theorem e2e_deploy_gas_sufficient_asm_opt:
-  !policy tops deploy_bc runtime_bc am tx es.
-    compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\ supported_program_deploy tops /\
-    deploy_typing_ok tops am tx /\
-    deploy_state_rel tops deploy_bc am tx es /\
-    ~(?t. runtime_bc = 0xEFw :: t)
-    ==>
-    ?g. !g'.
-      g <= g' /\
-      LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-      (!gs. deploy_storage_ok tops am tx
-              (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
-      (!obs. ~deploy_gas_source_exempt tops
-         (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
-            obs am tx [(NONE, tops)] []))
-      ==>
-      ?r es'.
-        run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (r = INR (SOME OutOfGas) ==>
-         max_code_size < LENGTH runtime_bc + imm_len tops)
-Proof
-  cheat
 QED
 
 (* ===== The companions ===== *)
