@@ -148,7 +148,7 @@ Proof
     (Cases_on `a.bb_instructions` >> gvs[num_succs_def, bb_succs_def]) >>
   `inst_wf (LAST a.bb_instructions) /\ scfg_inst_shape (LAST a.bb_instructions)` by
     (fs[fn_inst_wf_def, scfg_shape_def, EVERY_MEM] >> metis_tac[fn_insts_MEM, LAST_MEM]) >>
-  `LENGTH (nub (REVERSE (get_successors (LAST a.bb_instructions)))) = 2` by
+  `LENGTH (nub (get_successors (LAST a.bb_instructions))) = 2` by
     (Cases_on `a.bb_instructions` >> gvs[num_succs_def, bb_succs_def]) >>
   qpat_x_assum `scfg_bypass_hyp _ _ _ _` kall_tac >>
   qpat_x_assum `fn_inst_wf _` kall_tac >>

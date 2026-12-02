@@ -59,21 +59,11 @@ Triviality phi_prefix_preserves_succs:
     EVERY (\i. i.inst_opcode = PHI) phis ==>
     bb_succs bb1 = bb_succs bb2
 Proof
-  rpt strip_tac >> Cases_on `bb2.bb_instructions`
-  >- (Cases_on `phis` >> gvs[bb_succs_def] >>
-      sg `MEM (LAST (h::t)) (h::t)` >- metis_tac[LAST_MEM, MEM] >>
-      gvs[EVERY_MEM] >> gvs[get_successors_def, is_terminator_def])
-  >> Cases_on `phis` >- gvs[bb_succs_def]
-  >> sg `bb_succs bb1 =
-         nub (REVERSE (get_successors (LAST (h'::(t' ++ h::t)))))` >-
-       (simp[bb_succs_def] >> gvs[]) >>
-  sg `bb_succs bb2 =
-      nub (REVERSE (get_successors (LAST (h::t))))` >- simp[bb_succs_def] >>
-  ASM_REWRITE_TAC[] >>
-  AP_TERM_TAC >> AP_TERM_TAC >> AP_TERM_TAC >>
-  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [CONS_APPEND] THENC
-                        ONCE_REWRITE_CONV [APPEND_ASSOC])) >>
-  REWRITE_TAC[LAST_APPEND_CONS]
+  rpt strip_tac >>
+  `bb_succs bb1 = bb_succs (bb1 with bb_instructions := bb2.bb_instructions)` by
+    (irule bb_succs_non_terminator_prefix >> qexists_tac `phis` >>
+     fs[EVERY_MEM, is_terminator_def]) >>
+  pop_assum SUBST1_TAC >> simp[bb_succs_def]
 QED
 
 Theorem phi_extends_succs_preserved:
@@ -5294,7 +5284,7 @@ Proof
   `current_wf_list_succs (simplify_current_phi_block bb).bb_instructions =
     current_wf_list_succs bb.bb_instructions` by
     metis_tac[current_wf_list_succs_prefix] >>
-  `!b. bb_succs b = nub (REVERSE (current_wf_list_succs b.bb_instructions))` by
+  `!b. bb_succs b = REVERSE (nub (current_wf_list_succs b.bb_instructions))` by
     (gen_tac >> Cases_on `b.bb_instructions` >>
      simp[bb_succs_def, current_wf_list_succs_def]) >>
   simp[]
