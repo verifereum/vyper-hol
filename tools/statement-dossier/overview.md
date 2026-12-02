@@ -188,9 +188,10 @@ and either the frame is starved, or
     outgoing calls;
   - `selfdestruct` halts with the same effects;
   - a failed `assert` or a `raise` reverts (with `UNREACHABLE` the frame may
-    fail in any way), and so does a revert passed on from a called contract; any
-    other runtime error of the source (an overflow, an index out of bounds)
-    makes the frame fail. The revert data itself is not compared.
+    fail in any way); when the source reverts with data (a custom error,
+    `raw_revert`, or a revert passed on from a called or created contract),
+    the frame's revert data is exactly that data; any other runtime error of
+    the source (an overflow, an index out of bounds) makes the frame fail.
 
 Whether or not the frame starved, when the contract is not scheduled for
 deletion afterwards and the frame was entered by a call made in the world
@@ -267,9 +268,9 @@ frame, it does not run out of gas.
   `check_contract` accept it and the compiler compile it (with the other
   hypotheses). They are about
   the HOL compiler definition, not the `vyper` executable.
-- **Revert data and exact gas.** A revert is matched by a revert, but its
-  data isn't compared (beyond the empty revert on unmatched calldata). Gas
-  sufficiency says some amount of gas is enough; it gives no bound.
+- **Reason strings and exact gas.** The revert data of an `assert` or a
+  `raise` without a custom error, such as a reason string, isn't compared.
+  Gas sufficiency says some amount of gas is enough; it gives no bound.
 - **Calls into the contract's code from elsewhere.** Frames running the
   contract's code under another address (`DELEGATECALL` from a proxy, an
   EIP-7702 delegation) and creation frames started by another contract's
