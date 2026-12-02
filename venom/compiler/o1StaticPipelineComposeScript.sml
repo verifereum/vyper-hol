@@ -21,7 +21,7 @@ Proof
 QED
 
 (* The prefix up to DFT keeps the readings chosen by the caller. *)
-Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
+Theorem o1_walk_pre_dft_stage_facts_static_abort_payload[local]:
   (!k. k < LENGTH o1_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
          (stage k) (stage (SUC k))) /\
@@ -54,7 +54,12 @@ Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
     o1_inv D 4 (stage 4) (vs_out with vs_gas_readings := rds) /\
     o1_inv D 5 (stage 5) (vs_out with vs_gas_readings := rds) /\
     o1_inv D 6 (stage 6) (vs_out with vs_gas_readings := rds) /\
-    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
+    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel (stage 0) ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata)
 Proof
   strip_tac >> simp[LET_THM] >>
   qabbrev_tac `v7 = vs_out with vs_gas_readings := rds` >>
@@ -161,7 +166,80 @@ Proof
   `ctx_sim_fuel I D (stage 0) (stage 7) v3 v7 /\
    ctx_abort_rq D (stage 0) (stage 7) v3 v7` by
     metis_tac[ctx_sim_abort_rq_I_trans] >>
-  fs[Abbr `v3`, Abbr `v7`]
+  qpat_x_assum `!k. k <= LENGTH o1_fn_passes ==> EVERY _ _`
+    (fn th => map_every
+      (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def]
+        (Q.SPEC n th))) [`0`, `1`, `2`, `4`, `5`, `6`]) >>
+  `!fuel fuel' post tpost.
+    run_context fuel (stage 0) v3 = Abort Revert_abort post /\
+    run_context fuel' (stage 7) v7 = Abort Revert_abort tpost ==>
+    tpost.vs_returndata = post.vs_returndata` suffices_by
+    fs[Abbr `v3`, Abbr `v7`] >>
+  rpt strip_tac >>
+  let
+    fun row (k, ctx, ctx', vs) =
+      drule_all_then strip_assume_tac
+        (SIMP_RULE (srw_ss()) [o1_fn_passes_def, pass_fuel_def]
+          (Q.INST [`k` |-> k, `rp` |-> `rpolicy`, `D` |-> `D`,
+                   `C` |-> ctx, `C'` |-> ctx', `vs` |-> vs]
+            o1_deterministic_row_revert_payload))
+  in
+    map_every row
+      [(`0`, `stage 0`, `stage 1`, `v3`),
+       (`1`, `stage 1`, `stage 2`, `v3`),
+       (`2`, `stage 2`, `stage 3`, `v3`)] >>
+    qpat_assum `Abbrev (v3 = _)` (fn v3_def =>
+      drule_all_then strip_assume_tac
+        (SIMP_RULE (srw_ss()) [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] v3_def)]
+          (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`, `vs'` |-> `v7`]
+            fmp_lowering_stage_revert_payload))) >>
+    map_every row
+      [(`4`, `stage 4`, `stage 5`, `v7`),
+       (`5`, `stage 5`, `stage 6`, `v7`),
+       (`6`, `stage 6`, `stage 7`, `v7`)]
+  end >>
+  rename1 `run_context fuel (stage 7) v7 = Abort Revert_abort final` >>
+  `tpost = final` by (irule run_context_revert_unique >> metis_tac[]) >>
+  fs[]
+QED
+
+Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
+  (!k. k < LENGTH o1_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+         (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==>
+       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok vs_out /\
+  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out ==>
+    o1_inv D 0 (stage 0)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+    ctx_sim_fuel I D (stage 0) (stage 7)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      (vs_out with vs_gas_readings := rds) /\
+    ctx_abort_rq D (stage 0) (stage 7)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 1 (stage 1)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 2 (stage 2)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 3 (stage 3)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 4 (stage 4) (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 5 (stage 5) (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 6 (stage 6) (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
+Proof
+  ntac 2 strip_tac >>
+  drule_all o1_walk_pre_dft_stage_facts_static_abort_payload >> simp[]
 QED
 
 Theorem o1_walk_pre_dft_sim_static_abort_fixed:
@@ -193,95 +271,8 @@ Theorem o1_walk_pre_dft_sim_static_abort_fixed:
     o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
 Proof
   ntac 2 strip_tac >>
-  drule_all o1_walk_pre_dft_stage_facts_static_abort_fixed >> strip_tac >>
-  qabbrev_tac `v7 = vs_out with vs_gas_readings := rds` >>
-  qabbrev_tac `v3 = v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
-  simp[] >>
-  `o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
-   v7.vs_initial_fmp = vs_out.vs_initial_fmp` by
-    fs[Abbr `v7`, o1_initial_state_ok_def] >>
-  `o1_initial_state_ok v3 /\ v3.vs_fmp = v3.vs_initial_fmp /\
-   v3.vs_initial_fmp = fmp` by
-    fs[Abbr `v3`, o1_initial_state_ok_def] >>
-  `code_layout_valid v7 /\ code_layout_valid v3` by
-    (qpat_assum `code_layout_valid vs_out`
-       (mp_tac o REWRITE_RULE [code_layout_valid_def]) >>
-     simp[Abbr `v3`, Abbr `v7`, code_layout_valid_def]) >>
-  `max_live_eom (stage 4) = max_live_eom (stage 3) /\
-   max_live_eom (stage 9) = max_live_eom (stage 3)` by
-    (drule o1_walk_stages_max_live_eom >>
-     disch_then (fn th => mp_tac (Q.SPEC `1` th) >> mp_tac (Q.SPEC `6` th)) >>
-     simp[o1_fn_passes_def]) >>
-  `fmp_variant_room (SOME fmp) (stage 4) v7 /\
-   (!eom. max_live_eom (stage 3) = SOME eom ==> eom <= w2n v3.vs_initial_fmp)` by
-    (qpat_assum `fmp_variant_room (SOME fmp) _ vs_out`
-       (mp_tac o SIMP_RULE (srw_ss()) [o1_fn_passes_def, fmp_variant_room_def]) >>
-     rewrite_tac[] >> strip_tac >>
-     conj_tac >- simp[fmp_variant_room_def] >>
-     rpt strip_tac >>
-     `eom <= w2n vs_out.vs_initial_fmp` by simp[] >>
-     fs[] >> decide_tac) >>
-  `ctx_has_dalloca (stage 2) ==>
-   ?eom. max_live_eom (stage 3) = SOME eom /\ eom <= w2n v3.vs_initial_fmp` by
-    (qpat_assum `o1_inv D 3 (stage 3) v3`
-       (mp_tac o SIMP_RULE (srw_ss()) [o1_inv_def, o1_static_inv_def]) >>
-     strip_tac >> strip_tac >> qexists_tac `eom` >>
-     qpat_assum `!eom. max_live_eom (stage 3) = SOME eom ==> _`
-       (qspec_then `eom` mp_tac) >> simp[]) >>
-  qpat_x_assum `!k. k < LENGTH o1_fn_passes ==> ctx_pass_stage _ _ _ _ _`
-    (fn th => map_every
-      (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def] (Q.SPEC n th)))
-      [`0`, `1`, `2`, `3`, `4`, `5`, `6`]) >>
-  qpat_x_assum `!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape _`
-    (fn th => map_every
-      (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def] (Q.SPEC n th)))
-      [`0`, `1`, `2`, `3`, `4`, `5`, `6`]) >>
-  qpat_x_assum `!k. k <= LENGTH o1_fn_passes ==> EVERY _ _`
-    (fn th => map_every
-      (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def] (Q.SPEC n th)))
-      [`3`, `4`, `6`]) >>
-  `o1_pre 3 (stage 3) (stage 4)` by simp[o1_pre_def] >>
-  rpt strip_tac >>
-  `?p1. run_context fuel (stage 1) v3 = Abort Revert_abort p1 /\
-        p1.vs_returndata = post.vs_returndata` by
-    (irule make_ssa_stage_revert_payload >>
-     fs[o1_inv_def, o1_walk_src_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
-  `?p2. run_context fuel (stage 2) v3 = Abort Revert_abort p2 /\
-        p2.vs_returndata = p1.vs_returndata` by
-    (irule o1ContractLowerDloadSimTheory.lower_dload_stage_revert_payload >> fs[o1_inv_def] >> metis_tac[]) >>
-  `?p3. run_context fuel (stage 3) v3 = Abort Revert_abort p3 /\
-        dead_result_rel D (run_context fuel (stage 2) v3) (run_context fuel (stage 3) v3) /\
-        p3.vs_returndata = p2.vs_returndata` by
-    (`ctx_inst_ids_distinct (stage 2)` by fs[o1_ctx_shape_def] >>
-     `EVERY all_reachable (stage 2).ctx_functions /\
-      EVERY fn_defs_reach_uses (stage 2).ctx_functions` by
-       (qpat_assum `o1_inv D 2 (stage 2) v3` mp_tac >>
-        rpt (pop_assum kall_tac) >>
-        simp[o1_inv_def, EVERY_MEM, make_ssa_input_ok_def] >> metis_tac[]) >>
-     irule concretizeStageSimTheory.concretize_stage_revert_payload >>
-     fs[o1_inv_def, o1_src_inv_def] >> metis_tac[]) >>
-  `?p4. run_context fuel (stage 4) v7 = Abort Revert_abort p4 /\
-        p4.vs_returndata = p3.vs_returndata` by
-    (irule fmp_lowering_stage_revert_payload >> fs[Abbr `v3`] >> metis_tac[]) >>
-  `?p5. run_context fuel (stage 5) v7 = Abort Revert_abort p5 /\
-        p5.vs_returndata = p4.vs_returndata` by
-    (irule make_ssa_stage_revert_payload >>
-     fs[o1_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
-  `EVERY simplify_cfg_fn_ok (stage 5).ctx_functions` by
-    (qpat_x_assum `o1_ctx_shape (stage 5)` mp_tac >>
-     qpat_x_assum `o1_inv D 5 (stage 5) v7` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     simp[o1_ctx_shape_def, o1_inv_def, o1_ssa_inv_def, EVERY_MEM] >>
-     rpt strip_tac >> irule simplify_cfg_fn_ok_ssa >> metis_tac[o1_fn_shape_def]) >>
-  `?p6. run_context fuel (stage 6) v7 = Abort Revert_abort p6 /\
-        p6.vs_returndata = p5.vs_returndata` by
-    (irule simplify_cfg_stage_revert_payload >> metis_tac[]) >>
-  `?p7. run_context fuel (stage 7) v7 = Abort Revert_abort p7 /\
-        p7.vs_returndata = p6.vs_returndata` by
-    (irule sue_stage_revert_payload >>
-     fs[o1_inv_def, o1_ssa_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
-  `tpost = p7` by (irule run_context_revert_unique >> metis_tac[]) >>
-  simp[]
+  drule_all o1_walk_pre_dft_stage_facts_static_abort_payload >> simp[] >>
+  strip_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem o1_cfg_norm_after_dft_static_abort[local]:
