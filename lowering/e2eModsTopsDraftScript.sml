@@ -485,7 +485,20 @@ Proof
   Cases_on `err` >> simp[NoAsms]
 QED
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
+Theorem vyper_call_correct_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    source_typing_ok_mods mods exps am tx /\
+    call_state_rel_mods mods exps runtime_bc am tx es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    e2eCorrectness$storage_ok H am tx /\
+    call_within_mods H mods exps am tx es
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_resource_starved es r es' \/
+       calldata_result_rel_mods H mods exps am tx es r es')
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_assum `compile_vyper_mods _ _ _ _ = _`
@@ -911,32 +924,11 @@ Proof
       disch_then (qspec_then `gobs` ACCEPT_TAC)) >>
   suspend "linked_runtime_certificate"
 QED
-*)
-Theorem vyper_call_correct_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
-    fin IN accepted_finalizers /\
-    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    source_typing_ok_mods mods exps am tx /\
-    call_state_rel_mods mods exps runtime_bc am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    e2eCorrectness$storage_ok H am tx /\
-    call_within_mods H mods exps am tx es
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (frame_resource_starved es r es' \/
-       calldata_result_rel_mods H mods exps am tx es r es')
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_rejection]:
   linked_runtime_correct_rejection_tac `raw_tx`
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_certificate]:
   qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es` >>
   `initial_venom_state_rel_mods mods am selected vs` by
@@ -985,9 +977,7 @@ Resume vyper_call_correct_mods[linked_runtime_certificate]:
      REWRITE_RULE [source_unit_execution_correct_with_mods_def] o Q.SPEC `[]`) >>
   suspend "linked_runtime_focus_replay"
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_marked_family]:
   gen_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := gs;
@@ -1033,9 +1023,7 @@ Resume vyper_call_correct_mods[linked_runtime_marked_family]:
   disch_then (qx_choose_then `marks` strip_assume_tac) >>
   qexists_tac `marks` >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_marked_headroom]:
   strip_tac >>
   `account_code_lengths_ok vi.vs_accounts` by
@@ -1068,9 +1056,7 @@ Resume vyper_call_correct_mods[linked_runtime_marked_headroom]:
     raw_headroom_from_dalloca_windows) >>
   fs[initial_venom_state_rel_mods_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (mp_tac (Q.INST [`vs` |-> `vs`, `prefix` |-> `assemble prog'`]
@@ -1139,7 +1125,14 @@ Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   qx_gen_tac `raw` >> strip_tac >>
   qpat_x_assum `!raw. LIST_REL _ raw_slots raw ==> _` (qspec_then `raw` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (fn replay =>
+    let
+      val (D, replay_at) = SPEC_VAR replay
+      val result = UNDISCH replay_at
+      val without_payload = CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result))
+    in
+      assume_tac (GEN D (DISCH (lhand (concl replay_at)) without_payload))
+    end)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `tail` >> BETA_TAC >> strip_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := raw ++ [0w];
@@ -1148,9 +1141,7 @@ Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   qabbrev_tac `gs = gas_explicit marks vi.vs_gas_readings ++ tail` >>
   suspend "linked_runtime_replay_result"
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
   gen_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := gs;
@@ -1192,9 +1183,7 @@ Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
            (ACCEPT_TAC o PURE_REWRITE_RULE [reads]) >>
     first_assum ACCEPT_TAC)
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_replay_result]:
   `vi.vs_outcomes = MAP SND (call_trace es) /\
     vi.vs_fmp = fmp /\ vi.vs_initial_fmp = fmp /\
@@ -1325,9 +1314,7 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
      simp[NoAsms, Abbr `D`, cx_dead_def, external_call_dead_def, initial_evaluation_context_def]) >>
   suspend "linked_runtime_result_codegen"
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_result_codegen]:
   `fin = K SOME ==> initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
     suspend "linked_runtime_identity_entry" >>
@@ -1355,9 +1342,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_codegen]:
   >- suspend "linked_runtime_result_normal" >>
   suspend "linked_runtime_result_static_abort"
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_result_normal]:
   qspecl_then [`runtime_out`,`cplan`,`vs`] mp_tac o1_pipeline_memory_obligations_raw >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -1382,9 +1367,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_normal]:
   qpat_assum `obs = _` (fn trace => PURE_REWRITE_TAC [GSYM trace]) >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_result_static_abort]:
   `!fn inst l. MEM fn runtime_out.po_unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
@@ -1442,9 +1425,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_static_abort]:
   impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms])) >>
   disch_then ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume vyper_call_correct_mods[linked_runtime_identity_entry]:
   strip_tac >>
   `prog' = prog` by fs[] >>
@@ -1524,11 +1505,8 @@ Resume vyper_call_correct_mods[linked_runtime_identity_entry]:
               (fn th => irule th) >> FIRST_ASSUM ACCEPT_TAC])
   >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Finalise vyper_call_correct_mods
-*)
 
 (* Both deployment tops start from the constructor selected by lowering. *)
 val linked_deploy_constructor_source_tac =
@@ -2291,11 +2269,6 @@ Proof
   simp[NoAsms, vfmStateTheory.update_account_def, combinTheory.UPDATE_EQ]
 QED
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
-Proof
-  suspend "registered_body"
-QED
-*)
 Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]:
   (fin ∈ accepted_finalizers) ⇒
   (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
@@ -2744,7 +2717,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
               deploy_post gs
                 (run_context fuel deploy_out.po_unit.cu_context vs)))
 Proof
-  cheat
+  suspend "registered_body"
 QED
 
 Theorem e2e_deploy_correctness_mods:
@@ -11020,7 +10993,6 @@ val linked_correctness_installed_type_finish_tac =
     (fn cell => qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv0` (fn typ =>
        simp[NoAsms,cell,typ]));
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
   rpt disch_tac >>
   (linked_positive_epilogue_goal >-
@@ -11406,7 +11378,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
    (linked_correctness_slot_apply_tac >> linked_correctness_slot_select_tac >>
     (impl_tac >- linked_correctness_slot_select_premises_tac) >>
     linked_correctness_slot_filling_tac >> linked_correctness_slot_exit_tac >>
-    (impl_tac >- linked_correctness_slot_exit_premises_tac) >> disch_then ACCEPT_TAC)) >>
+    (impl_tac >- linked_correctness_slot_exit_premises_tac) >>
+    disch_then (fn result =>
+      ACCEPT_TAC (CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result)))))) >>
   asm "linked_correctness_slot_packet" mp_tac >>
   (impl_tac >-
    (qx_gen_tac `gs` >> linked_correctness_selected_tac `gs` >>
@@ -11561,10 +11535,7 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     `sites` `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`
     `slots` `unused` `markf`
 QED
-*)
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the static focus driver now also gives the revert payload; proof to repair, statement unchanged
 Finalise e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]
-*)
 
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted)
