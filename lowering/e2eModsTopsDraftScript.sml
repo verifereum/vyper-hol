@@ -11226,7 +11226,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   (linked_ctor_install_epilogue_open_tac >-
    (linked_ctor_install_epilogue_entry_tac >> linked_ctor_install_epilogue_horizon_tac >>
     (linked_ctor_install_epilogue_run_tac >-
-     (rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE asm "epilogue_entry_state_rel" ACCEPT_TAC))) >>
+     (ntac 7 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+      (conj_tac >- asm "epilogue_entry_state_rel" ACCEPT_TAC) >>
+      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
     linked_ctor_install_epilogue_run_result_tac >>
     (linked_ctor_install_epilogue_ptr_goal >-
       (linked_ctor_install_epilogue_ptr_setup_tac >> Cases_on `imm_len_mods mods = 0`
@@ -11236,7 +11238,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
        conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`] >>
        qexistsl_tac [`H`,`body_ce`,`tail_codepos`,`ctor_ce`,`cx`,`src`,`st_epilogue`,
                     `tail_final`,`imm`,`LENGTH runtime_bc`,`st_final`] >>
-       rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE simp[NoAsms, Abbr `linked_ret_DF`]))) >>
+       ntac 6 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+       (conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`]) >>
+       rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
     linked_ctor_install_epilogue_endpoint_tac)) >>
   disch_tac >>
   linked_ctor_expr_roots_join_tac >>
@@ -11273,7 +11277,28 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
       (linked_entry_machine_call_fields_tac ``es:execution_state`` >>
        linked_entry_machine_call_hashes_tac ``es:execution_state``)) >>
     `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac >>
-    rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE linked_entry_machine_conjuncts_tac))) >>
+    (conj_tac >-
+      (irule exprLoweringPropsTheory.local_ptrs_rel_cenv_cong >>
+       qexists_tac `ce1` >>
+       qpat_assum `ctor_ce = _` SUBST1_TAC >> simp[Abbr `entry_src`])) >>
+    (conj_tac >- simp[storage_rel_def, contract_storage_def]) >>
+    (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    (conj_tac >- simp[transient_rel_def, contract_transient_def]) >>
+    (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    (conj_tac >- simp[accounts_rel_def, accounts_agree_def, transient_agree_def]) >>
+    (conj_tac >- simp[logs_rel_def]) >>
+    ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    (conj_tac >- simp[]) >>
+    ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    (conj_tac >-
+      (irule allocaFrontierRoomTheory.deploy_ctor_frontier_alloca_room >>
+       qexistsl_tac [`imm_len_mods mods`,`mk_inst 0 STOP [] []`] >>
+       (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+       qpat_assum `!site. alloca_frontier_inv_from _ _ _ site actual`
+         (qspec_then `mk_inst 0 STOP [] []` ACCEPT_TAC))) >>
+    (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    (conj_tac >- linked_entry_machine_base_tac) >>
+    FIRST_ASSUM ACCEPT_TAC)) >>
   linked_entry_immutable_tac ``es:execution_state`` >>
   (linked_checked_ctor_entry_goal >-
    (linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
@@ -11414,8 +11439,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
      linked_focus_events_tac >>
      linked_focus_producer_witness_tac >>
      (conj_tac >-
-       (linked_focus_dload_apply_tac >> rpt conj_tac >>
-        (FIRST_ASSUM ACCEPT_TAC ORELSE (qexists_tac `focus_callee` >> FIRST_ASSUM ACCEPT_TAC)))) >>
+       (linked_focus_dload_apply_tac >>
+        ntac 14 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+        qexists_tac `focus_callee` >> FIRST_ASSUM ACCEPT_TAC)) >>
      conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
 
   `unit_alloca_budget deploy_unit.cu_context +
@@ -11449,8 +11475,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     asm "linked_correct_exit_producer"
       (qspecl_then [`raw_entry gs`,`markf gs`,`storage_trace_horizon ee.storage_trace`,
                     `terminal`,`Gend`,`tnend`] mp_tac) >>
-    (impl_tac >- (rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-      asm "linked_correctness_dead_wf" MATCH_ACCEPT_TAC))) >>
+    (impl_tac >-
+      (ntac 4 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+       asm "linked_correctness_dead_wf" MATCH_ACCEPT_TAC)) >>
     asm_rewrite_tac[])) >>
   disch_then (qx_choosel_then [`slots`,`sites`,`unused`]
     (map_every assume_tac o CONJUNCTS)) >>
@@ -11543,10 +11570,13 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
        (PURE_REWRITE_TAC o single) >>
      qpat_assum `Abbrev (obs = _)`
        (PURE_REWRITE_TAC o single o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     (impl_tac >- (rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-       qpat_assum `Abbrev (obs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-       qpat_assum `!tail. eval_stmts cx raw_body (body_src with gas_obs := _ ++ tail) =
-                            (res,ee with gas_obs := tail)` (qspec_then `tail` ACCEPT_TAC)))) >>
+     (impl_tac >-
+       (ntac 4 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+        (conj_tac >-
+          (qpat_assum `Abbrev (obs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+           qpat_assum `!tail. eval_stmts cx raw_body (body_src with gas_obs := _ ++ tail) =
+                                (res,ee with gas_obs := tail)` (qspec_then `tail` ACCEPT_TAC)) >>
+        rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC))) >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      qabbrev_tac `Hsel = storage_trace_horizon ee.storage_trace` >>
      qpat_assum `!H. valid_horizon cx (initial_state am []) H ee.storage_trace ==> _`
