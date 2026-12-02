@@ -1,7 +1,7 @@
 (* Prepared-buffer fixed and bytestring copies to rooted storage places. *)
 Theory assignPlaceStorageSuffixMem
 Ancestors
-  dynStorageCopyAgreement dynStorageState dynStorageDeclaredAgreement
+  storageBufferLookup
   declaredStorageAgreement storageSubregionFrame
   bodyMemAssignTopCopyPaths bodyMemAssignTopCopySem bodyMemAssignTopCopySuffix
   stmtSimAssignStorageCopy storageCopyLive valueCopyBytes
@@ -31,7 +31,7 @@ Proof
   `j < n /\ w2n k+j < dimword (:256) /\
    w2n k+n <= dimword (:256)` by decide_tac >>
   `w2n (n2w (w2n k+j):bytes32) = w2n k+j` by simp[w2n_n2w] >>
-  simp[dyn_storage_chunk_lookup] >>
+  simp[storage_buffer_lookup] >>
   `w2n (p+n2w j*32w) = w2n p+32*j` by
     (irule topcopy_word_address >> qexists_tac `32*n` >> simp[]) >>
   asm_rewrite_tac[] >>
@@ -78,7 +78,7 @@ Proof
   >- (rpt strip_tac >>
       `w2n k+n <= dimword (:256)` by decide_tac >>
       `~(w2n k <= j /\ j < w2n k+n)` by decide_tac >>
-      gvs[dyn_storage_chunk_lookup, w2n_n2w, LESS_MOD])
+      gvs[storage_buffer_lookup, w2n_n2w, LESS_MOD])
   >- (rpt strip_tac >> irule copy_encoded_outside >> metis_tac[])
   >- asm_rewrite_tac[]
   >- simp[]
