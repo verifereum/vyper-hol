@@ -1,4 +1,4 @@
-(* check_contract, in runtime and deploy mode, on each annotated-AST JSON file
+(* check_contract, in deploy mode, on each annotated-AST JSON file
    listed (one path per line) in the file named by $CHECK_LIST, as
    memoryStoreWitnessLib.program checks a witness before compiling it.
    Prints "CHECKED <path>" or "CHECKER-REJECT <path>: <reason>" per file; the
@@ -16,14 +16,17 @@ exception Frontend of string
 
 fun check path = let
   val input = vyperCheckContractFrontendLib.prepare_check_input
-    {in_deploy = false, address = ``0w : address``,
+    {in_deploy = true, address = ``0w : address``,
      annotated_ast = JSONDecode.decodeFile jsonASTLib.annotated_ast path,
      storage_layout = JSONDecode.decodeFile jsonASTLib.storage_layout path}
     handle e => raise Frontend (General.exnMessage e)
+  (* check_contract_deploy_implies_runtime. Keep the runtime error first. *)
   val _ = vyperCheckContractLib.check_contract input
-  val _ = vyperCheckContractLib.check_contract
-    {in_deploy = true, address = #address input,
-     modules = #modules input, layouts = #layouts input}
+    handle deploy_error =>
+      (ignore (vyperCheckContractLib.check_contract
+        {in_deploy = false, address = #address input,
+         modules = #modules input, layouts = #layouts input});
+       raise deploy_error)
 in "CHECKED " ^ path end
 handle e => "CHECKER-REJECT " ^ path ^ ": " ^
   String.translate (fn #"\n" => " " | c => str c)

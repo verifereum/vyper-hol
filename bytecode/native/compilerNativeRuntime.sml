@@ -221,34 +221,126 @@ structure compilerNativeRuntime = struct
   fun hn_nomatch site = stuck ("no equation matches in " ^ site)
   fun hn_imp a b = not a orelse b
 
-  (* ---------- finite maps: bindings with distinct keys, newest first.
-     ML equality on maps (also inside records) compares these lists, so two
-     maps with the same bindings added in a different order compare unequal,
-     where HOL says they are equal; direct map equality uses hn_fmap_eq,
-     which is extensional. ---------- *)
-  datatype ('a, 'b) hn_fmap = FM of ('a * 'b) list
-  val hn_FEMPTY = FM []
-  fun bindings (FM l) = l
-  val mk = FM
-  fun hn_FUPDATE m (k, v) = let val l = bindings m in
-    if List.exists (fn (k', _) => k' = k) l
-    then mk ((k, v) :: List.filter (fn (k', _) => k' <> k) l) else mk ((k, v) :: l) end
-  fun hn_FLOOKUP m k =
-    case List.find (fn (k', _) => k' = k) (bindings m) of
-      SOME (_, v) => SOME v
-    | NONE => NONE
+  (* The Patricia trie has a canonical shape. The links and collision buckets
+     encode newest-first binding order, including for built-in ML equality. *)
+  datatype 'a fmap_trie =
+      Empty
+    | Leaf of Word32.word * 'a list
+    | Branch of Word32.word * Word32.word * 'a fmap_trie * 'a fmap_trie
+  type 'a fmap_key = Word32.word * 'a
+  type ('a, 'b) fmap_entry = 'a * ('b * 'a fmap_key option * 'a fmap_key option)
+  datatype ('a, 'b) hn_fmap =
+      Plain of ('a * 'b) list
+    | Indexed of ('a -> Word32.word) ref *
+        'a fmap_key option * ('a, 'b) fmap_entry fmap_trie
+
+  local
+    fun prefix hash bit = Word32.andb (hash, bit - 0w1)
+    fun goes_left hash bit = Word32.andb (hash, bit) = 0w0
+    fun branch (_, _, Empty, right) = right
+      | branch (_, _, left, Empty) = left
+      | branch args = Branch args
+
+    fun join h t h' t' = let
+      val diff = Word32.xorb (h, h')
+      val bit = Word32.andb (diff, 0w0 - diff)
+      val p = prefix h bit
+    in
+      if goes_left h bit then branch (p, bit, t, t') else branch (p, bit, t', t)
+    end
+
+    fun bucket hash Empty = []
+      | bucket hash (Leaf (h, xs)) = if hash = h then xs else []
+      | bucket hash (Branch (_, bit, left, right)) =
+          bucket hash (if goes_left hash bit then left else right)
+
+    fun alter hash f = let
+      fun leaf [] = Empty
+        | leaf xs = Leaf (hash, xs)
+      fun edit Empty = leaf (f [])
+        | edit (t as Leaf (h, xs)) =
+            if hash = h then leaf (f xs) else join hash (leaf (f [])) h t
+        | edit (t as Branch (p, bit, left, right)) =
+            if prefix hash bit <> p then join hash (leaf (f [])) p t
+            else if goes_left hash bit then branch (p, bit, edit left, right)
+            else branch (p, bit, left, edit right)
+    in edit end
+
+    fun lookup index (h, k) =
+      Option.map #2 (List.find (fn (key, _) => key = k) (bucket h index))
+    fun without k = List.filter (fn (key, _) => key <> k)
+    fun relink NONE f index = index
+      | relink (SOME (h, k)) f index =
+          alter h (List.map (fn (key, e) => (key, if key = k then f e else e))) index
+    fun set_prev p (v, _, n) = (v, p, n)
+    fun set_next n (v, p, _) = (v, p, n)
+    fun detach index head key =
+      case lookup index key of
+        NONE => (head, index)
+      | SOME (_, prev, next) =>
+          (if isSome prev then head else next,
+           relink next (set_prev prev) (relink prev (set_next next) index))
+
+    fun hash_string s = CharVector.foldl (fn (c, h) =>
+      Word32.xorb (h, Word32.fromInt (Char.ord c)) * 0wx01000193) 0wx811c9dc5 s
+    val string_hash = ref hash_string
+    val num_hash = ref (Word32.fromLargeInt : hn_num -> Word32.word)
+    val position_hash = ref (fn (label, i : hn_num) =>
+      hash_string label + Word32.fromLargeInt i * 0wx9e3779b9)
+  in
+    val hn_FEMPTY_plain = Plain []
+    val hn_FEMPTY_string = Indexed (string_hash, NONE, Empty)
+    val hn_FEMPTY_num = Indexed (num_hash, NONE, Empty)
+    val hn_FEMPTY_position = Indexed (position_hash, NONE, Empty)
+
+    fun bindings (Plain xs) = xs
+      | bindings (Indexed (_, head, index)) = let
+          fun collect NONE acc = List.rev acc
+            | collect (SOME (key as (_, k))) acc = let
+                val (v, _, next) = valOf (lookup index key)
+              in collect next ((k, v) :: acc) end
+        in collect head [] end
+
+    fun hn_FUPDATE (Plain xs) (k, v) =
+          Plain ((k, v) ::
+            (if List.exists (fn (key, _) => key = k) xs then without k xs else xs))
+      | hn_FUPDATE (Indexed (hash, head, index)) (k, v) = let
+          val h = (!hash) k
+          val key = SOME (h, k)
+          val (head, index) = detach index head (h, k)
+          val index = relink head (set_prev key) index
+          val index = alter h (fn xs => (k, (v, NONE, head)) :: without k xs) index
+        in Indexed (hash, key, index) end
+
+    fun hn_FLOOKUP (Plain xs) k =
+          Option.map #2 (List.find (fn (key, _) => key = k) xs)
+      | hn_FLOOKUP (Indexed (hash, _, index)) k =
+          Option.map #1 (lookup index ((!hash) k, k))
+
+    fun hn_fdomsub (Plain xs) k = Plain (without k xs)
+      | hn_fdomsub (Indexed (hash, head, index)) k = let
+          val h = (!hash) k
+          val (head, index) = detach index head (h, k)
+        in Indexed (hash, head, alter h (without k) index) end
+  end
+
   fun hn_FAPPLY m k = case hn_FLOOKUP m k of SOME v => v | NONE => stuck "FAPPLY"
   fun hn_FDOM m = fn k => isSome (hn_FLOOKUP m k)
-  fun hn_FUNION m n = mk (bindings m @ List.filter (fn (k, _) => not (isSome (hn_FLOOKUP m k))) (bindings n))
-  fun hn_fdomsub m k = mk (List.filter (fn (k', _) => k' <> k) (bindings m))
-  fun hn_DRESTRICT m s = mk (List.filter (fn (k, _) => s k) (bindings m))
+  fun hn_FUNION (m as Plain xs) (Plain ys) =
+        Plain (xs @ List.filter (fn (k, _) => not (isSome (hn_FLOOKUP m k))) ys)
+    | hn_FUNION m n = List.foldr (fn (kv, acc) => hn_FUPDATE acc kv) n (bindings m)
+  fun hn_DRESTRICT (Plain xs) s = Plain (List.filter (fn (k, _) => s k) xs)
+    | hn_DRESTRICT m s =
+        List.foldl (fn ((k, _), acc) => if s k then acc else hn_fdomsub acc k)
+          m (bindings m)
   fun hn_FUPDATE_LIST m kvs = List.foldl (fn (kv, m) => hn_FUPDATE m kv) m kvs
-  fun distinct l = List.foldr (fn ((k, v), acc) =>
-    (k, v) :: List.filter (fn (k', _) => k' <> k) acc) [] l
-  fun hn_FEVERY p m = List.all p (distinct (bindings m))
-  fun hn_fmap_eq m n = let val a = distinct (bindings m) in
-    length a = length (distinct (bindings n)) andalso
+  fun hn_FEVERY p m = List.all p (bindings m)
+  fun hn_fmap_eq m n = let val a = bindings m in
+    length a = length (bindings n) andalso
     List.all (fn (k, v) => hn_FLOOKUP n k = SOME v) a end
   fun hn_fmap_to_alist m =
-    case bindings m of [] => [] | _ => stuck "fmap_to_alist of a non-empty map"
+    case m of
+      Plain [] => []
+    | Indexed (_, NONE, _) => []
+    | _ => stuck "fmap_to_alist of a non-empty map"
 end
