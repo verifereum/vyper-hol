@@ -7,6 +7,8 @@ Ancestors
 Libs
   EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib
 
+fun holbuild_extra_deps (_ : string list) = ();
+val () = holbuild_extra_deps ["emit/cvRuntime.sml"];
 fun holbuild_extra_outputs (_ : string list) = ();
 val () = holbuild_extra_outputs
   [".emit/RunTestML.sig", ".emit/RunTestML.sml",
@@ -51,20 +53,29 @@ val frontend = prim_mk_const
   {Thy = "jsonToVyperCV", Name = "cv_translate_annotated_ast"};
 val summary = prim_mk_const
   {Thy = "vyperTestEmit", Name = "cv_test_result_summary"};
+val keccak = prim_mk_const {Thy = "keccak", Name = "cv_Keccak_256_w64"};
+val word_ops = ["cv_word_and", "cv_word_or", "cv_word_xor"];
+fun cv_prim name = prim_mk_const {Thy = "cv_prim", Name = name};
 fun head_of th = fst (strip_comb (lhs (concl (SPEC_ALL th))));
+fun has_head constants th = List.exists (aconv (head_of th)) constants;
+val omitted = map cv_prim (word_ops @ map (fn name => name ^ "_loop") word_ops);
 fun add_equation (th,acc) =
-  if List.exists (aconv (head_of th) o head_of) acc then acc else th :: acc;
+  if has_head omitted th orelse List.exists (aconv (head_of th) o head_of) acc
+  then acc else th :: acc;
 val equations = List.foldl add_equation []
   (cv_eqs_for entry @ cv_eqs_for frontend @ cv_eqs_for summary);
+val (keccak_equations,runner_equations) =
+  List.partition (has_head (map head_of (cv_eqs_for keccak))) equations;
 val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
                 " CV equations\n");
 
 (* Stable distinct SML names also avoid punctuation in record accessor names. *)
 fun register (i,th) = let
   val c = head_of th
+  val name = if aconv c keccak then #Name (dest_thy_const c)
+             else "cvfun" ^ Int.toString i
 in
-  ConstMapML.prim_insert
-    (c, (false, "RunTest", "cvfun" ^ Int.toString i, type_of c))
+  ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c))
 end;
 val () = List.app register (Lib.enumerate 0 equations);
 fun number c name =
@@ -91,19 +102,26 @@ val () = List.app (register_primitive false o head_of)
   (List.concat (map (CONJUNCTS o SPEC_ALL) primitives));
 val () = List.app (fn name => register_primitive true
   (prim_mk_const {Thy = "cv", Name = name})) ["Num","Pair"];
-val runtime_equations = let
+val () = List.app (register_primitive false o cv_prim) word_ops;
+fun print_equations equations = let
   val chunks = ref []
   val th = !EmitML.reshape_thm_hook (LIST_CONJ (map normalize equations))
   val () = PP.prettyPrint (fn s => chunks := s :: !chunks,75)
     (EmitML.pp_defn_as_ML ["RunTest","num"] (concl th))
 in String.concat (List.rev (!chunks)) end;
+val cv_runtime = let
+  val source = TextIO.openIn "emit/cvRuntime.sml"
+in TextIO.inputAll source before TextIO.closeIn source end;
 val () = emitML ".emit" ("RunTest",
   [OPEN ["num"], MLSIG "type num = numML.num",
    DATATYPE `cv = Num num | Pair cv cv`] @
   map (DEFN o normalize) primitives @
-  [MLSTRUCT runtime_equations,
+  [MLSTRUCT cv_runtime,
+   MLSTRUCT (print_equations keccak_equations),
+   MLSTRUCT "val cv_Keccak_256_w64 = memoize_keccak cv_Keccak_256_w64",
+   MLSTRUCT (print_equations runner_equations),
    MLSIG "val run_test : cv -> cv",
-   MLSTRUCT ("val run_test = " ^ #3 (ConstMapML.apply entry)),
+   MLSTRUCT ("val run_test = with_keccak_cache " ^ #3 (ConstMapML.apply entry)),
    MLSIG "val translate_annotated_ast : cv -> cv",
    MLSTRUCT ("val translate_annotated_ast = " ^ #3 (ConstMapML.apply frontend)),
    MLSIG "val test_result_summary : cv -> cv",
