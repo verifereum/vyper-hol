@@ -65,8 +65,7 @@ non-exempt branch:
   L2/L4/L5 + S5 memory -> structural codegen context obligations
   S7, using SAME Inv -> frame-aware EVM correspondence/resource alternatives
 
-clean generic e2e_vyper_to_evm (explicit stage premises, zero admission leaves)
-  -> vyper_call_correct (seven public premises at Milestone 1; inherits exactly S1-S7)
+vyper_call_correct (seven public premises at Milestone 1; inherits exactly S1-S7)
 source failures follow the ordinary result relation; recipient-overflow is
 excluded by the balance corollary, not by a decoder exemption
 ```
@@ -157,8 +156,7 @@ They are separately saved Hyp0/no-axiom/no-admission objects. In particular:
   `compute_label_offsets prog`, FMP is the generated plan's value.
 - L9 `frameOutcome.frame_outcome_single_frame_run` consumes `frame_outcome`;
   it is not a derivation of that relation for arbitrary EVM runs.
-- `e2eCorrectness.e2e_vyper_to_evm` is clean generic composition with explicit
-  stage contracts; at Milestone 1, `vyper_call_correct` closed them with
+- At Milestone 1, `vyper_call_correct` closed its stage contracts with
   admitted S1–S7. All seven are proved now, and `vyper_call_correct`
   reaches no admitted lemma.
 

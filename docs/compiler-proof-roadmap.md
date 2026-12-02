@@ -33,9 +33,7 @@ The call headline is documented in the
   [Milestone 1 call schema](compiler-correctness-specification.md#milestone-1-runtime-contract-2026-10-09).
   At Milestone 1 its composition proof inherited **exactly seven ADMITTED
   stage leaves**; all seven stages are proved now. The old configured `e2e_vyper_to_evm_O1` export is retired.
-- `e2eCorrectness.e2e_vyper_to_evm` is **proved generic composition** with
-  explicit stage contracts; each L1–L13 structural producer is proved with
-  zero admission leaves. They do not prove the stages they compose.
+- Each L1–L13 structural producer is proved with zero admission leaves. They do not prove the stages they compose.
 - The outcome oracle, live fresh-frame relations, corrected source/Venom/asm
   semantics and completed [retirement ledger](../lowering/e2eLegacy.md) are
   implemented. The old false statements remain historical counterexamples,

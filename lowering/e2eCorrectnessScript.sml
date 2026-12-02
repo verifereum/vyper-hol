@@ -1,7 +1,6 @@
 (* End-to-End Vyper-to-EVM Correctness (PLAN §2.1/§8.1).
  * TOP-LEVEL: vyper_call_correct (single-call correctness over fixed storage
  * regions), vyper_call_correct_guarded (per-filling storage guard),
- * e2e_vyper_to_evm (admission-free generic §8.1 composition),
  * e2e_venom_pipeline, compile_vyper_runtime_bytecode (preserved proved APIs).
  * e2e_deploy_correctness (§5.11) is in e2eDeployCorrectness.
  * Boundary/oracle/entry definitions live below this composition owner.
