@@ -799,12 +799,14 @@ End
 
 (* Successor labels of a basic block: the unique labels targeted by its
  * terminator, reversed to match Vyper's iteration order.
- * Uses nub to match Python's OrderedSet cfg_out (deduplicates). *)
+ * Python's cfg_out is an OrderedSet of the reversed targets, which keeps the
+ * first copy of a repeated label in that reversed list (a DJMP can name a
+ * label twice).  nub keeps the last copy, so it is applied before REVERSE. *)
 Definition bb_succs_def:
   bb_succs bb =
     case bb.bb_instructions of
       [] => []
-    | insts => nub (REVERSE (get_successors (LAST insts)))
+    | insts => REVERSE (nub (get_successors (LAST insts)))
 End
 
 (* All instructions across all blocks, in block order. *)
