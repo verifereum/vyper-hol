@@ -1588,7 +1588,6 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 
 Theorem o1_walk_sim_revert_payload[local]:
   fcg = fcg_analyze unit.cu_context /\ o1_ctx_shape unit.cu_context /\

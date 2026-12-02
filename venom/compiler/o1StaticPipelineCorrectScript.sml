@@ -171,54 +171,6 @@ Proof
 QED
 
 (* Use the walk contexts supplied by the caller's packet schedule. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 53: bypassed to count breaks
-Proof
-  strip_tac >> simp[LET_THM] >>
-  qabbrev_tac `vs_in = vs_out with
-    <|vs_gas_readings := rds; vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
-  strip_tac >>
-  `unit_wf unit /\ ALL_DISTINCT (unit_label_namespace unit) /\
-   reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context)` by
-    (qpat_assum `o1PipelineCorrect$o1_pipeline _ _ = _`
-       (mp_tac o MATCH_MP o1_driver_runs o REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
-     strip_tac >> gvs[]) >>
-  `o1_ctx_shape unit.cu_context /\ ir_supply_inst_ok (init_ir_supply unit)` by
-    (simp[init_ir_supply_inst_ok] >> metis_tac[o1_source_unit_ok_ctx_shape]) >>
-  drule_all o1_pre_walk_sim_static_abort >> strip_tac >>
-  `o1_initial_state_ok vs_in /\ vs_in.vs_fmp = vs_in.vs_initial_fmp` by
-    fs[Abbr `vs_in`, o1_initial_state_ok_def] >>
-  `code_layout_valid vs_in` by
-    (qpat_assum `code_layout_valid vs_out`
-       (mp_tac o REWRITE_RULE [code_layout_valid_def]) >>
-     simp[Abbr `vs_in`, code_layout_valid_def]) >>
-  `ctx_sim_fuel I D unit.cu_context pre.cu_context vs_in vs_in /\
-   ctx_abort_rq D unit.cu_context pre.cu_context vs_in vs_in /\
-   o1_walk_src_inv D pre.cu_context vs_in` by metis_tac[] >>
-  drule_all o1_pre_walk_prune_static_abort >> simp[LET_THM] >>
-  strip_tac >>
-  `o1_inv D 0 (stage 0) vs_in` by
-    (simp[o1_inv_def] >>
-     metis_tac[o1_walk_callee_first]) >>
-  mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `stage` |-> `stage`, `D` |-> `D`,
-    `vs_out` |-> `vs_out`, `rds` |-> `rds`, `fmp` |-> `fmp`]
-    o1_walk_pre_dft_sim_static_abort_fixed) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
-  impl_tac
-  >- (conj_tac
-      >- (qpat_assum `Abbrev (vs_in = _)` (fn th =>
-            qpat_assum `o1_inv D 0 (stage 0) vs_in`
-              (mp_tac o REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] th])) >>
-          SIMP_TAC (srw_ss()) []) >>
-      simp[]) >>
-  strip_tac >>
-  `ctx_sim_fuel (I o I) D unit.cu_context (stage 7) vs_in
-     (vs_out with vs_gas_readings := rds)` by
-    (irule ctx_sim_fuel_trans >> fs[Abbr `vs_in`] >> metis_tac[]) >>
-  fs[Abbr `vs_in`, combinTheory.I_o_ID] >>
-  metis_tac[ctx_abort_rq_trans]
-QED
-*)
 
 Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
@@ -311,12 +263,6 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 54: bypassed to count breaks
-Proof
-  ntac 2 strip_tac >>
-  drule_all o1_pipeline_pre_dft_source_facts_static_abort_fixed >> simp[]
-QED
-*)
 Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
   unit_entry_no_params unit /\

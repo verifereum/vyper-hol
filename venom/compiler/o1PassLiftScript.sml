@@ -162,7 +162,6 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 Theorem frame_result_rel_revert_payload:
   frame_result_rel (Abort Revert_abort s) r' ==>
   ?t. r' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata

@@ -112,7 +112,6 @@ QED
 
 
 
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 Theorem make_ssa_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
