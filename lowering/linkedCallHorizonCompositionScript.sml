@@ -158,11 +158,11 @@ Proof
   `!s. run_context fuel ctx vs = Abort Revert_abort s ==>
        ?t. run_context fuel' ctx' vs' = Abort Revert_abort t /\
            t.vs_returndata = s.vs_returndata` by
-    (qpat_assum `dead_result_rel _ _ _` (fn rel =>
-       qpat_assum `!n p q. run_context fuel _ _ = Abort Revert_abort p /\ _ ==> _`
-         (qspec_then `fuel'`
-            (fn payload => ACCEPT_TAC
-              (MATCH_MP dead_result_rel_revert_witness (CONJ rel payload)))))) >>
+    (rpt strip_tac >>
+     `?t. run_context fuel' ctx' vs' = Abort Revert_abort t` by
+       (Cases_on `run_context fuel' ctx' vs'` >> gvs[dead_result_rel_def]) >>
+     qexists_tac `t` >> simp[] >>
+     qpat_assum `!n s t. _` (qspecl_then [`fuel'`, `s`, `t`] mp_tac) >> simp[]) >>
   drule_all_then assume_tac linked_result_transports >>
   irule (Q.INST [`ret` |-> `external_return_type_mods mods exps tx.function_name`,
                  `res` |-> `run_context fuel' ctx' vs'`] linked_result_observes_frame) >>

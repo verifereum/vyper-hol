@@ -45,7 +45,8 @@
  * CFGNormalization's split blocks multiply it by at most cfg_norm_fuel, so
  * the pipeline's output fuel bound is a function of the input's alone.
  *
- * The contract theorems, one per pass run, are in o1ContractTheorems.
+ * The contract theorems of the pass runs proved one by one are in
+ * o1ContractTheorems; o1PipelineCompose proves the other runs in place.
  *)
 Theory o1PassContract
 Ancestors

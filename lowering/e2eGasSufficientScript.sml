@@ -1247,11 +1247,11 @@ Proof
   ntac 3 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   conj_tac >- (qpat_assum `!obs. ~deploy_source_exempt _ _` (qspec_then `obs` ACCEPT_TAC)) >>
   conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-  qpat_assum `dead_result_rel _ _ _` (fn rel =>
-    qpat_assum `!n m p q. run_context n _ _ = Abort Revert_abort p /\ _ ==> _`
-      (qspecl_then [`efuel`, `vfuel`]
-         (fn payload => ACCEPT_TAC
-           (MATCH_MP dead_result_rel_revert_witness (CONJ rel payload)))))
+  rpt strip_tac >>
+  Cases_on `run_context vfuel dout.po_unit.cu_context vs` >>
+  qpat_x_assum `dead_result_rel _ _ _` mp_tac >>
+  simp[dead_result_rel_def] >>
+  metis_tac[]
 QED
 
 (* Use the selected raw execution to rule out the oversized CREATE exit,

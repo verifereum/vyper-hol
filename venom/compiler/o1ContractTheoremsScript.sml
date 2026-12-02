@@ -1,19 +1,9 @@
 (*
- * The O1 contract theorems, one planned admission per pass run, stated
- * with o1PassContract's contract.  o1PipelineCompose composes them into
- * S4 and S6.
- *
- * The pre-walk runs of SimplifyCFG and DretDesugar map a pass over every
- * function of the source unit, taking o1_pre_walk_inv to the walk's input
- * (o1_walk_src_inv); the nine walk runs are indexed by their stage k:
- * their step contract takes function row k to row k+1
- * (o1_step_contract_at) and their stage contract row k of o1_inv to row
- * k+1 (o1_run_contract).  MakeSSA runs twice and gets one theorem per run.
- *
- * A pass task proves its theorem in its own theory, under the same
- * statement, and the admission here becomes an alias of that proof
- * (Theorem o1_contract_<run> = <passTheory>.o1_contract_<run>), so
- * nothing downstream changes.
+ * The O1 contract theorems proved one pass run at a time, stated with
+ * o1PassContract's contract, each an alias of its pass theory's proof:
+ * the pre-walk runs of SimplifyCFG and DretDesugar, both MakeSSA runs,
+ * LowerDload, SimplifyCFG, SUE and CFG normalization.  o1PipelineCompose
+ * composes them, with the runs it proves in place, into S4 and S6.
  *
  * Each holds for every dead-byte set D (free in the statements).  A pass
  * that keeps every byte proves the exact simulation and lifts it with
