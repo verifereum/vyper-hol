@@ -220,64 +220,6 @@ Proof
 QED
 *)
 
-Theorem simplify_cfg_stage_revert_payload_initial:
-  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
-  o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
-  o1_initial_state_ok vs /\ run_context fuel C vs = Abort Revert_abort s ==>
-  ?t. run_context fuel C' vs = Abort Revert_abort t /\
-      t.vs_returndata = s.vs_returndata
-Proof
-  strip_tac >>
-  `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
-    (drule simplify_cfg_stage_functions >> strip_tac >>
-     simp[LIST_REL_MAP2, LIST_REL_EL_EQN] >> rpt strip_tac >>
-     simp[EL_MAP] >> irule simplifyCfgProofTheory.simplify_cfg_fn_correct_fuel >>
-     gvs[o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def, MEM_EL]) >>
-  `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
-  `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    metis_tac[o1_ctx_shape_no_intret] >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
-    gvs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
-  `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
-    (mp_tac (Q.INST [`fm` |-> `I`] o1PassLiftTheory.fn_bisim_fuel_run_context_frame) >>
-     simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>
-  qpat_x_assum `frame_result_rel _ _` mp_tac >>
-  qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
-  disch_then (ACCEPT_TAC o MATCH_MP o1PassLiftTheory.frame_result_rel_revert_payload)
-QED
-
-Theorem o1_pre_walk_revert_payload_static_abort[local]:
-  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
-    SOME (pre, s') /\
-  o1_ctx_shape unit.cu_context /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
-  o1_initial_state_ok vs /\ o1_pre_walk_inv D unit.cu_context vs /\
-  run_context fuel unit.cu_context vs = Abort Revert_abort post ==>
-  ?tpost. run_context fuel pre.cu_context vs = Abort Revert_abort tpost /\
-          tpost.vs_returndata = post.vs_returndata
-Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
-     unit.cu_context mid.cu_context /\
-   o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
-     simp[o1_contract_simplify_cfg_pre_walk]) >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
-     mid.cu_context pre.cu_context` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
-     simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
-  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
-  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
-    (gvs[o1_ctx_shape_def, o1_pre_walk_inv_def, EVERY_MEM] >>
-     rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
-     simp[EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
-  fs[] >> irule simplify_cfg_stage_revert_payload_initial >>
-  metis_tac[]
-QED
-
 Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
   unit_entry_no_params unit /\
@@ -357,7 +299,7 @@ Proof
   qpat_x_assum `ctx_sim_fuel (I o I) _ _ _ _ _`
     (assume_tac o REWRITE_RULE [combinTheory.I_o_ID]) >>
   simp[] >> rpt gen_tac >> strip_tac >>
-  drule_all o1_pre_walk_revert_payload_static_abort >>
+  drule_all o1_pre_walk_revert_payload >>
   disch_then (qx_choose_then `midpost` strip_assume_tac) >>
   `run_context fuel (stage 0) vs_in = Abort Revert_abort midpost` by
     (mp_tac (Q.INST [`M` |-> `raw_mem_ok`, `unit` |-> `pre`,

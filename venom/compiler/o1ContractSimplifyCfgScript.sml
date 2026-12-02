@@ -291,8 +291,7 @@ QED
 Theorem simplify_cfg_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
   o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
-  o1_run_state_ok vs /\
-  run_context fuel C vs = Abort Revert_abort s ==>
+  o1_initial_state_ok vs /\ run_context fuel C vs = Abort Revert_abort s ==>
   ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
   strip_tac >>
@@ -306,7 +305,7 @@ Proof
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
     metis_tac[o1_ctx_shape_no_intret] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
-    gvs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+    gvs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
   `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
     (mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
      simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>

@@ -488,39 +488,6 @@ Proof
   qexists_tac `vi` >> gvs[] >> metis_tac[]
 QED
 
-Theorem o1_pre_walk_payload[local]:
-  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s = SOME (unit', s') /\
-  o1_ctx_shape unit.cu_context /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
-  o1_run_state_ok vs /\ o1_pre_walk_inv D unit.cu_context vs /\
-  run_context fuel unit.cu_context vs = Abort Revert_abort post ==>
-  ?tpost. run_context fuel unit'.cu_context vs = Abort Revert_abort tpost /\
-          tpost.vs_returndata = post.vs_returndata
-Proof
-  strip_tac >> drule o1ComposeSupportTheory.o1_pre_walk_runs >> strip_tac >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
-     unit.cu_context mid.cu_context /\
-   o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac o1ComposeSupportTheory.mapped_pass_stage) >>
-     simp[o1ContractSimplifyCfgTheory.o1_contract_simplify_cfg_pre_walk]) >>
-  `EVERY simplifyCfgDefs$simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
-    (gvs[o1_pre_walk_inv_def, o1_ctx_shape_def, EVERY_MEM] >>
-     rpt strip_tac >> irule o1ContractSimplifyCfgTheory.simplify_cfg_fn_ok_no_phi >>
-     simp[EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
-  `?m. run_context fuel mid.cu_context vs = Abort Revert_abort m /\
-       m.vs_returndata = post.vs_returndata` by
-    metis_tac[o1ContractSimplifyCfgTheory.simplify_cfg_stage_revert_payload] >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
-     mid.cu_context unit'.cu_context` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac o1ComposeSupportTheory.mapped_pass_stage) >>
-     simp[o1DretDesugarContractTheory.o1_contract_dret_desugar_pre_walk,
-          o1ComposeSupportTheory.unit_labels_wf_namespace] >> metis_tac[]) >>
-  drule_all o1DretDesugarContractTheory.dret_desugar_stage_revert_payload >>
-  metis_tac[]
-QED
-
 Theorem run_context_revert_unique[local]:
   run_context fuel C s = Abort Revert_abort a /\
   run_context fuel' C s = Abort Revert_abort b ==> a = b
@@ -581,7 +548,8 @@ Proof
   qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
   conj_tac >- metis_tac[ctx_sim_trans, ctx_sim_fuel_imp_ctx_sim] >> simp[] >>
   rpt strip_tac >>
-  drule_all o1_pre_walk_payload >> strip_tac >>
+  `o1_initial_state_ok vi` by fs[o1_run_state_ok_def] >>
+  drule_all o1_pre_walk_revert_payload >> strip_tac >>
   `run_context fuel P vi = Abort Revert_abort tpost` by metis_tac[] >>
   qpat_x_assum `!fuel post. run_context fuel P vi = _ ==> _` drule >>
   simp[]
