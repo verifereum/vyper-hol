@@ -7,7 +7,7 @@ Ancestors
   o1LowerDloadJointScalar o1LowerDloadJointRangeCopy o1PassContract unitShapeDefs venomWf
   o1LowerDloadOccurrence o1LowerDloadEnvironment venomInst list gasEvents
   concretizePtrObservationInterface ptrDiscipline pointerConfinedDefs o1LowerDloadPtrDiscipline o1LowerDloadGhost
-  finite_map
+  finite_map returndataForwardReadback
 
 Theorem ld_supply_insts_unchanged_segment:
   !segment u.
@@ -517,68 +517,6 @@ Proof
   first_x_assum irule >> qexists_tac `bb` >> simp[]
 QED
 
-(* Replay a successful suffix backwards: no ASSIGN changes the memory, and
-   the two terminal operands evaluate via their backward resolutions. *)
-
-Theorem ld_forward_suffix_slice[local]:
-  !mid s.
-  EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
-              LENGTH i.inst_operands = 1) mid /\
-  (!k. k < LENGTH mid ==> get_instruction bb (s.vs_inst_idx + k) = SOME (EL k mid)) /\
-  get_instruction bb (s.vs_inst_idx + LENGTH mid) = SOME ri /\
-  ri.inst_opcode = REVERT /\ ri.inst_operands = [off;len] /\
-  exec_block fuel C bb s = Abort Revert_abort u ==>
-  ?x y. eval_operand (resolve_block_assigns (REVERSE mid) off) s = SOME x /\
-        eval_operand (resolve_block_assigns (REVERSE mid) len) s = SOME y /\
-        u.vs_returndata = read_memory (w2n x) (w2n y) s
-Proof
-  Induct
-  >- (simp[resolve_block_assigns_def] >> rpt strip_tac >>
-      qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-      simp[Once exec_block_def, step_inst_non_invoke] >>
-      asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-      simp[AllCaseEqs()] >> rpt strip_tac >>
-      gvs[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def,
-          venomStateTheory.read_memory_def]) >>
-  rpt gen_tac >> simp[] >> strip_tac >>
-  `get_instruction bb s.vs_inst_idx = SOME h` by
-    (qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `0` mp_tac) >> simp[]) >>
-  qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-  simp[Once exec_block_def, is_terminator_def, AllCaseEqs()] >> strip_tac
-  >- (`?op out x. h.inst_operands = [op] /\ h.inst_outputs = [out] /\
-         eval_operand op s = SOME x /\ s'' = update_var out x s` by
-        metis_tac[ld_assign_success_iff] >>
-      qpat_x_assum `s'' = _` SUBST_ALL_TAC >>
-      first_x_assum (qspec_then `(update_var out x s) with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
-      simp[arithmeticTheory.ADD_CLAUSES] >>
-      (impl_tac >- (conj_tac
-        >- (rpt strip_tac >>
-            qpat_assum `!k. k < SUC _ ==> _` (qspec_then `SUC k` mp_tac) >>
-            simp[NoAsms, arithmeticTheory.ADD_CLAUSES, EL] >>
-            disch_then irule >> first_assum ACCEPT_TAC) >>
-        FULL_SIMP_TAC (srw_ss()) [arithmeticTheory.ADD_CLAUSES]) ) >>
-      simp[instIdxIndepTheory.eval_op_inst_idx] >>
-      strip_tac >>
-      rename1 `eval_operand (resolve_block_assigns _ off) _ = SOME ao` >>
-      rename1 `eval_operand (resolve_block_assigns _ len) _ = SOME az` >>
-      qexistsl_tac [`ao`,`az`] >>
-      simp[contextCodegenRelPropsTheory.resolve_block_assigns_copy_append] >>
-      conj_tac
-      >- (qpat_x_assum `eval_operand (resolve_block_assigns _ off) _ = _` mp_tac >>
-          Cases_on `resolve_block_assigns (REVERSE mid) off` >>
-          simp[resolve_block_assigns_def, venomStateTheory.eval_operand_def, venomStateTheory.update_var_def,
-               venomStateTheory.lookup_var_def, FLOOKUP_UPDATE] >> rw[] >>
-          gvs[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def]) >>
-      conj_tac
-      >- (qpat_x_assum `eval_operand (resolve_block_assigns _ len) _ = _` mp_tac >>
-          Cases_on `resolve_block_assigns (REVERSE mid) len` >>
-          simp[resolve_block_assigns_def, venomStateTheory.eval_operand_def, venomStateTheory.update_var_def,
-               venomStateTheory.lookup_var_def, FLOOKUP_UPDATE] >> rw[] >>
-          gvs[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def]) >>
-      gvs[venomStateTheory.read_memory_def, venomStateTheory.update_var_def]) >>
-  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]
-QED
-
 Theorem ld_forward_resolve_supported[local]:
   !mid op.
   EVERY (\i. MEM i (fn_insts fn)) mid /\
@@ -639,50 +577,27 @@ Proof
   qpat_x_assum `FLOOKUP sites _ = SOME _` mp_tac >> simp[]
 QED
 
-Theorem ld_forward_copy_invert[local]:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [dst;src;sz] /\
-  exec_block fuel C bb s = Abort Revert_abort u ==>
-  ?d r n. eval_operand dst s = SOME d /\ eval_operand src s = SOME r /\
-          eval_operand sz s = SOME n /\ w2n r + w2n n <= LENGTH s.vs_returndata /\
-          exec_block fuel C bb
-            ((write_memory_with_expansion (w2n d)
-                (TAKE (w2n n) (DROP (w2n r) s.vs_returndata)) s)
-              with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort u
+Theorem ld_forward_slice_drop[local]:
+  get_instruction b (i + LENGTH mid) = SOME rev /\
+  (!k. k < LENGTH mid ==> get_instruction b (i + k) = SOME (EL k mid)) ==>
+  ?tail. DROP i b.bb_instructions = mid ++ rev::tail
 Proof
-  strip_tac >> qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-  simp[Once exec_block_def, step_inst_non_invoke] >>
-  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[AllCaseEqs(), is_terminator_def] >> strip_tac >> gvs[] >>
-  metis_tac[arithmeticTheory.NOT_LESS]
-QED
-
-Theorem ld_forward_copy_content[local]:
-  exec_block fuel C bb post = Abort Revert_abort u /\
-  (!k. k < LENGTH mid ==> get_instruction bb (post.vs_inst_idx + k) = SOME (EL k mid)) /\
-  get_instruction bb (post.vs_inst_idx + LENGTH mid) = SOME ri /\
-  ri.inst_opcode = REVERT /\ ri.inst_operands = [off;len] /\
-  EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
-               LENGTH i.inst_operands = 1) mid /\
-  eval_operand (resolve_block_assigns (REVERSE mid) off) pre = SOME d /\
-  eval_operand (resolve_block_assigns (REVERSE mid) len) pre = SOME n /\
-  LENGTH bytes = w2n n /\
-  post = (write_memory_with_expansion (w2n d) bytes pre with vs_inst_idx := idx) ==>
-  u.vs_returndata = bytes
-Proof
-  strip_tac >> drule_all ld_forward_suffix_slice >> strip_tac >>
-  `!op. eval_operand op post = eval_operand op pre` by
-    (gen_tac >> simp[instIdxIndepTheory.eval_op_inst_idx] >>
-     Cases_on `op` >> simp[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
-       venomStateTheory.write_memory_with_expansion_def, venomStateTheory.write_memory_def]) >>
-  `x = d /\ y = n` by metis_tac[optionTheory.SOME_11] >>
-  qpat_x_assum `u.vs_returndata = _` SUBST1_TAC >>
-  qpat_x_assum `post = _` SUBST1_TAC >>
-  `read_memory (w2n d) (LENGTH bytes) (write_memory_with_expansion (w2n d) bytes pre) = bytes` by
-    simp[memoryReadPropsTheory.read_memory_write_self] >>
-  simp[] >>
-  qpat_x_assum `LENGTH bytes = _` (SUBST1_TAC o SYM) >>
-  fs[venomStateTheory.read_memory_def]
+  strip_tac >>
+  `i + LENGTH mid < LENGTH b.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `TAKE (LENGTH mid) (DROP i b.bb_instructions) = mid` by
+    (`LENGTH mid <= LENGTH (DROP i b.bb_instructions)` by
+       (simp[LENGTH_DROP] >> decide_tac) >>
+     irule LIST_EQ >> simp[LENGTH_TAKE_EQ] >> rpt strip_tac >>
+     `x < LENGTH mid /\ i + x < LENGTH b.bb_instructions` by decide_tac >>
+     `get_instruction b (i + x) = SOME (EL x mid)` by metis_tac[] >>
+     fs[get_instruction_def, EL_TAKE, EL_DROP, LENGTH_DROP]) >>
+  `DROP (LENGTH mid) (DROP i b.bb_instructions) =
+    rev :: DROP (SUC (i + LENGTH mid)) b.bb_instructions` by
+    (PURE_REWRITE_TAC [rich_listTheory.DROP_DROP_T] >>
+     `LENGTH mid + i = i + LENGTH mid` by decide_tac >> simp[] >>
+     qpat_assum `i + LENGTH mid < _` (mp_tac o MATCH_MP rich_listTheory.DROP_CONS_EL) >>
+     fs[get_instruction_def]) >>
+  metis_tac[TAKE_DROP]
 QED
 
 Theorem ld_forward_slice_layout[local]:
@@ -694,8 +609,8 @@ Theorem ld_forward_slice_layout[local]:
     get_instruction bb' q = SOME inst /\
     get_instruction bb (SUC p + LENGTH mid) = SOME ri /\
     get_instruction bb' (SUC q + LENGTH mid) = SOME ri /\
-    (!k. k < LENGTH mid ==> get_instruction bb (SUC p + k) = SOME (EL k mid)) /\
-    (!k. k < LENGTH mid ==> get_instruction bb' (SUC q + k) = SOME (EL k mid)) /\
+    (?tail. DROP (SUC p) bb.bb_instructions = mid ++ ri::tail) /\
+    (?tail. DROP (SUC q) bb'.bb_instructions = mid ++ ri::tail) /\
     EVERY (\i. MEM i (fn_insts fn)) mid /\
     EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
        LENGTH i.inst_operands = 1) mid /\
@@ -746,13 +661,14 @@ Proof
   `get_instruction bb' (LENGTH mid + SUC q) = SOME inst2` by
     (qpat_assum `!k. k <= LENGTH mid ==> _` (qspec_then `LENGTH mid` mp_tac) >>
      metis_tac[arithmeticTheory.ADD_COMM, arithmeticTheory.LESS_EQ_REFL]) >>
-  `!k. k < LENGTH mid ==> get_instruction bb (k + SUC p) = SOME (EL k mid)` by
-    metis_tac[arithmeticTheory.ADD_COMM] >>
-  `!k. k < LENGTH mid ==> get_instruction bb' (k + SUC q) = SOME (EL k mid)` by
-    (rpt strip_tac >> `k <= LENGTH mid` by decide_tac >>
-     qpat_assum `!k. k <= LENGTH mid ==> _` (qspec_then `k` mp_tac) >>
-     metis_tac[arithmeticTheory.ADD_COMM]) >>
-  qexistsl_tac [`mid`,`inst2`,`p''`,`rds'`] >> asm_rewrite_tac[]
+  `!k. k < LENGTH mid ==> get_instruction bb' (SUC q + k) = SOME (EL k mid)` by
+    (rpt strip_tac >> `k <= LENGTH mid` by decide_tac >> metis_tac[]) >>
+  `?tail. DROP (SUC p) bb.bb_instructions = mid ++ inst2::tail` by
+    (irule ld_forward_slice_drop >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+  `?tail. DROP (SUC q) bb'.bb_instructions = mid ++ inst2::tail` by
+    (irule ld_forward_slice_drop >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+  qexistsl_tac [`mid`,`inst2`,`p''`,`rds'`] >>
+  asm_rewrite_tac[APPEND] >> simp[]
 QED
 
 Theorem ld_forward_supported_arg[local]:
@@ -765,28 +681,6 @@ Proof
   `MEM (Var v) inst.inst_operands` by fs[] >>
   `!x. ~retpc_use_ok inst x` by simp[unitShapeDefsTheory.retpc_use_ok_def] >>
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
-QED
-
-Theorem ld_forward_copy_application[local]:
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [dst;src;sz] /\
-  exec_block fuel C bb s = Abort Revert_abort u /\
-  (!k. k < LENGTH mid ==> get_instruction bb (SUC s.vs_inst_idx + k) = SOME (EL k mid)) /\
-  get_instruction bb (SUC s.vs_inst_idx + LENGTH mid) = SOME ri /\
-  ri.inst_opcode = REVERT /\ ri.inst_operands = [off;len] /\
-  EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
-               LENGTH i.inst_operands = 1) mid /\
-  eval_operand (resolve_block_assigns (REVERSE mid) off) s = eval_operand dst s /\
-  eval_operand (resolve_block_assigns (REVERSE mid) len) s = eval_operand sz s /\
-  eval_operand src s = SOME r /\ eval_operand sz s = SOME n ==>
-  u.vs_returndata = TAKE (w2n n) (DROP (w2n r) s.vs_returndata)
-Proof
-  strip_tac >> drule_all ld_forward_copy_invert >> strip_tac >> gvs[] >>
-  irule ld_forward_copy_content >>
-  qexistsl_tac [`C`,`bb`,`d`,`fuel`,`SUC s.vs_inst_idx`,`len`,`mid`,`n`,`off`,
-    `(write_memory_with_expansion (w2n d) (TAKE (w2n n) (DROP (w2n r) s.vs_returndata)) s)
-      with vs_inst_idx := SUC s.vs_inst_idx`, `s`,`ri`] >>
-  simp[LENGTH_TAKE, LENGTH_DROP] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem ld_joint_forward_revert_payload:
@@ -829,7 +723,7 @@ Proof
   `s.vs_labels = t.vs_labels` by fs[ld_joint_local_fields_def] >>
   `ld_env_agree sites fn H tn s t` by fs[ld_env_agree_def, op_taint_def] >>
   qexistsl_tac [`fn'`,`bb'`,`t1`] >> asm_rewrite_tac[] >>
-  qpat_assum `exec_block fuel C bb s = _` (mp_then Any mp_tac ld_forward_copy_invert) >>
+  qpat_assum `exec_block fuel C bb s = _` (mp_then Any mp_tac exec_block_returndatacopy_revert_head) >>
   disch_then (qspecl_then [`sz`,`src`,`inst`,`dst`] mp_tac) >>
   asm_rewrite_tac[] >> strip_tac >>
   `active_inst fn ri (s with vs_inst_idx := SUC s.vs_inst_idx + LENGTH mid)` by
@@ -881,9 +775,12 @@ Proof
          (qspec_then `len` mp_tac) >> simp[MEM])) >>
      metis_tac[]) >>
   `s1.vs_returndata = TAKE (w2n wlen) (DROP (w2n wsrc) s.vs_returndata)` by
-    (qpat_x_assum `exec_block fuel C' bb' t = _` kall_tac >>
-     drule_all ld_forward_copy_application >> simp[]) >>
+    (qpat_assum `exec_block fuel C bb s = _`
+       (mp_then Any mp_tac exec_block_returndatacopy_assign_revert) >>
+     fs[EVERY_MEM] >> metis_tac[optionTheory.SOME_11]) >>
   `t1.vs_returndata = TAKE (w2n wlen) (DROP (w2n wsrc) t.vs_returndata)` by
-    (drule_all ld_forward_copy_application >> simp[]) >>
+    (qpat_assum `exec_block fuel C' bb' t = _`
+       (mp_then Any mp_tac exec_block_returndatacopy_assign_revert) >>
+     fs[EVERY_MEM] >> metis_tac[optionTheory.SOME_11]) >>
   simp[]
 QED
