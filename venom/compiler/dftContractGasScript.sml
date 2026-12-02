@@ -1,6 +1,5 @@
 (*
- * DFT's facts toward its O1 stage contract (o1ContractDft's pieces), in
- * the gas form.
+ * DFT's facts toward its O1 stage simulation, in the gas form.
  *
  * Each function of C' is dft_fn of its function in C (ctx_pass_stage_dft).
  * Under the run's pre (fallible instructions kept in order) and row 7
@@ -12,7 +11,7 @@
  *     the gas variant of vs' holding those readings in C's order, takes
  *     the same path, ends alike, and every state C' reaches has a
  *     counterpart C reaches, which carries the memory invariant to C'
- *     (dft_ctx_sim_gas);
+ *     (dft_ctx_sim_gas_oracle);
  *   - the schedule is SSA (dft_block_rel_wf_ssa), for row 8.
  * An instruction reading a label as a value (LowerDload's
  * ADD [_; Label "code_end"]) has it bound by code_layout_valid
@@ -308,21 +307,6 @@ Proof
   >- (simp[lookup_function_map, dft_fn_entry_label] >> metis_tac[]) >>
   rpt strip_tac >> first_x_assum drule >> strip_tac >>
   first_x_assum drule >> simp[]
-QED
-
-Theorem dft_ctx_sim_gas:
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
-  o1_ctx_shape C /\
-  ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' ==>
-  ?vs. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
-       (o1_lowered_inv C vs ==> o1_lowered_inv C' vs')
-Proof
-  strip_tac >> drule_all dft_ctx_sim_gas_oracle >>
-  disch_then (qspec_then `D`
-    (qx_choosel_then [`source_state`,`oracle`] strip_assume_tac)) >>
-  qexists_tac `source_state` >> simp[]
 QED
 
 

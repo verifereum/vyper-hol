@@ -87,7 +87,9 @@ Proof
        vyperLoweringCorrectTheory.external_call_dead_def,
        accounts_agree_except_def, transient_agree_except_def, imms_agree_except_def,
        word_agree_except_def, LIST_REL_EL_EQN, request_agree_except_def] >>
-  drule_all external_call_result_rel_dead_transport >>
+  `external_call_result_rel H tops NoneT tx (INR HaltException,am',rqs)
+      (Halt (s' with vs_immutables := s.vs_immutables))` by
+    (irule external_call_result_rel_dead_transport >> qexists_tac `Halt s` >> simp[]) >>
   fs[external_call_result_rel_def, dead_result_rel_def]
 QED
 
@@ -98,7 +100,9 @@ Theorem deploy_venom_result_rel_dead:
     ALOOKUP am.sources tx.target = NONE /\
     deploy_venom_result_rel H tops runtime_bc tx src res /\
     ~deploy_source_exempt tops src /\
-    dead_result_rel (deploy_dead H tops runtime_bc am tx) res res'
+    dead_result_rel (deploy_dead H tops runtime_bc am tx) res res' /\
+    (!s. res = Abort Revert_abort s ==>
+       ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata)
     ==>
     deploy_venom_result_rel H tops runtime_bc tx src res'
 Proof

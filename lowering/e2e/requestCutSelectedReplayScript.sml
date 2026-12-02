@@ -1068,6 +1068,11 @@ Theorem focus_finalizer_selected_request_replay_own:
            ~MEM (Label "runtime_begin") inst.inst_operands) ==>
         ctx_sim D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+        (!fuel fuel' post tpost.
+           run_context fuel unit.cu_context
+             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+           run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+           tpost.vs_returndata = post.vs_returndata) /\
         ctx_abort_rq D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
         (fin = asm_opt_finalizer ==>
@@ -1203,10 +1208,19 @@ Resume focus_finalizer_selected_request_replay_own[exit]:
          POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
       mp_tac focus_static_replay_exit_for >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
   conj_tac >- (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt gen_tac >>
+    disch_then (CONJUNCTS_THEN2 (mk_asm "source_revert") kall_tac) >>
+    qpat_assum `!fuel. terminates _ ==> ?u. _ = Abort ExHalt_abort u`
+      (qspec_then `fuel` mp_tac) >>
+    asm "source_revert" (fn th =>
+      pure_rewrite_tac[th, passSimulationDefsTheory.terminates_def]) >>
+    simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   disj2_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
