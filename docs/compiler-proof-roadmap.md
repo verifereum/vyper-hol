@@ -487,8 +487,11 @@ stages. It exercises:
 `raw_unit_memory_ok`, and `unitShapeDefs.o1_source_unit_ok` / `unit_shape_ok`.
 S4 is forward simulation from **one initial state**: each terminating raw run
 has a terminating output at possibly different fuel; success preserves
-`observable_equiv` (including requests), abort preserves REVERT only. S6 must
-produce output shape without changing compiler hooks.
+`observable_equiv` (including requests), abort preserves REVERT only; the
+revert bytes come from the companion
+`run_venom_pipeline_correct_all_dead_revert_payload` (when both runs revert,
+the output's `vs_returndata` equals the source's). S6 must produce output shape without
+changing compiler hooks.
 
 ### H3-findings: F25/F26 and executed-driver proof debt
 
