@@ -177,7 +177,9 @@ Theorem frame_result_rel_revert_payload:
   frame_result_rel (Abort Revert_abort s) r' ==>
   ?t. r' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  Cases_on `r'` >> simp[frame_result_rel_def] >> strip_tac >>
+  drule execution_frame_observable >> simp[observable_equiv_def] >>
+  metis_tac[]
 QED
 
 Theorem frame_result_rel_unit:
