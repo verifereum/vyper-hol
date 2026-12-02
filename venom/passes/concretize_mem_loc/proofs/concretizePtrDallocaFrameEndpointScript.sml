@@ -9,6 +9,7 @@ Ancestors
   concretizePtrForwardingTransport concretizePtrPairedPrefix
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory concretizePtrEventEmbedding
+  concretizePtrCoverageStaticMem concretizePtrForwardingTaintHistory
   concretizePtrDallocaGhostInterface concretizePtrSourceOwnership
   concretizePtrOwnershipErasure concretizePtrPrefixLedger concretizePtrPairedFields
   concretizeStepStructure concretizeMemLocDefs memLocDefs ptrDiscipline
@@ -365,62 +366,6 @@ Resume ptr_dalloca_paired_frame_ptr_static[forwarding]:
       simp[revert_forward_pair_def] >> rpt strip_tac >> gvs[]) >>
   rename1 `revert_forward_pair bb opener a.po_state.vs_inst_idx` >>
   `opener < a.po_state.vs_inst_idx` by fs[revert_forward_pair_def] >>
-  suspend "earlier_copy"
-QED
-
-Resume ptr_dalloca_paired_frame_ptr_static[earlier_copy]:
-  markerLib.RESUME_TAC >> rpt disch_tac >>
-  `!fn raw s b i j. enters_block fn raw s /\
-     ALL_DISTINCT (fn_labels fn) /\
-     lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
-     revert_forward_pair b i j ==> s.vs_inst_idx <= i` by
-    (POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     drule frameHistoryInstructionsTheory.enters_block_entry_index >>
-     disch_then (qx_choose_then `eb` strip_assume_tac) >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME eb` by
-       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
-     `eb = b` by fs[] >>
-     fs[revert_forward_pair_def, get_instruction_def] >>
-     spose_not_then assume_tac >>
-     `(EL i b.bb_instructions).inst_opcode = PHI` by
-       (irule phi_prefix_length_el_phi >> decide_tac) >> fs[]) >>
-  suspend "window_predecessor"
-QED
-
-Resume ptr_dalloca_paired_frame_ptr_static[window_predecessor]:
-  markerLib.RESUME_TAC >> rpt disch_tac >>
-  `!ctx x y b i j. ptr_chrono_step ctx x y /\
-     EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
-                f.cf_inst.inst_opcode = INVOKE) x.po_stack /\
-     ALL_DISTINCT (fn_labels y.po_fn) /\
-     lookup_block y.po_state.vs_current_bb y.po_fn.fn_blocks = SOME b /\
-     revert_forward_pair b i j /\
-     i < y.po_state.vs_inst_idx /\ y.po_state.vs_inst_idx <= j ==>
-     x.po_fn = y.po_fn /\
-     x.po_state.vs_current_bb = y.po_state.vs_current_bb /\
-     y.po_state.vs_inst_idx = SUC x.po_state.vs_inst_idx` by
-    (qpat_assum `!fn raw s b i j. enters_block fn raw s /\ _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     simp[Once ptr_chrono_step_cases] >> rpt gen_tac >> strip_tac >>
-     gvs[ptr_observe_def]
-     >- (`step_inst_base inst s = OK s'` by
-           gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>
-         drule_all venomInstProofs1Theory.step_inst_base_preserves_all >> simp[])
-     >- (first_x_assum drule_all >> strip_tac >>
-         `F` suffices_by simp[] >> decide_tac)
-     >- (first_x_assum drule_all >> strip_tac >>
-         `F` suffices_by simp[] >> decide_tac) >>
-     drule frameHistoryCfgTheory.return_binding_current_bb >> strip_tac >>
-     `get_instruction b f.cf_state.vs_inst_idx = SOME f.cf_inst` by
-       (irule frameJointRevertTheory.forwarding_active_lookup >>
-        qexists_tac `f.cf_fn` >> fs[]) >>
-     `i <= f.cf_state.vs_inst_idx /\ f.cf_state.vs_inst_idx < j` by decide_tac >>
-     qpat_x_assum `revert_forward_pair b i j` mp_tac >>
-     simp[revert_forward_pair_def] >> strip_tac >>
-     Cases_on `f.cf_state.vs_inst_idx = i` >- gvs[] >>
-     qpat_assum `!k inst. _ ==> inst.inst_opcode = ASSIGN`
-       (qspecl_then [`f.cf_state.vs_inst_idx`,`f.cf_inst`] mp_tac) >>
-     simp[] >> decide_tac) >>
   suspend "window_history"
 QED
 
@@ -434,15 +379,12 @@ Resume ptr_dalloca_paired_frame_ptr_static[window_history]:
      ?k. k < LENGTH hs - 1 /\
          in_revert_forward (EL k hs).po_fn (EL k hs).po_state /\
          (EL k hs).po_inst.inst_opcode = RETURNDATACOPY` by
-    (qpat_assum `!ctx x y b i j. ptr_chrono_step ctx x y /\ _ ==> _` mp_tac >>
-     qpat_assum `!fn raw s b i j. enters_block fn raw s /\ _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
+    (POP_ASSUM_LIST (K ALL_TAC) >>
      ho_match_mp_tac ptr_chrono_history_strongind >> conj_tac
      >- (rpt strip_tac >> fs[ptr_observe_def] >>
          `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
          `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM,wf_function_def] >>
-         qpat_assum `!fn raw s b i j. enters_block fn raw s /\ _ ==> _`
-           drule_all >> strip_tac >>
+         drule_all enters_block_before_revert_window >> strip_tac >>
          `F` suffices_by simp[] >> decide_tac) >>
      rpt strip_tac >> rename1 `ptr_chrono_step ctx prev_obs next_obs` >>
      `ptr_observation_reachable vs0 ctx prev_obs` by
@@ -456,21 +398,15 @@ Resume ptr_dalloca_paired_frame_ptr_static[window_history]:
      `ALL_DISTINCT (fn_labels next_obs.po_fn)` by fs[EVERY_MEM,wf_function_def] >>
      qpat_assum `frame_reachable vs0 ctx prev_obs.po_stack _ _ _ _ _ _`
        (strip_assume_tac o MATCH_MP ptr_owner_frame_active) >>
-     qpat_assum `!ctx x y b i j. ptr_chrono_step ctx x y /\ _ ==> _`
-       drule_all >> strip_tac >>
+     drule_all ptr_chrono_forward_window_predecessor >> strip_tac >>
      Cases_on `prev_obs.po_state.vs_inst_idx = i`
      >- (drule ptr_chrono_history_end >> strip_tac >>
          qexists_tac `LENGTH hs - 1` >>
          `LENGTH hs - 1 < LENGTH hs` by (Cases_on `hs` >> fs[]) >>
          qpat_x_assum `LAST hs = prev_obs` mp_tac >>
          simp[LAST_EL, PRE_SUB1] >> strip_tac >>
-         simp[EL_APPEND_EQN] >>
-         conj_tac >- (simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
-         `get_instruction b i = SOME prev_obs.po_inst` by
-           (qpat_assum `prev_obs.po_state.vs_inst_idx = i` (SUBST1_TAC o SYM) >>
-            irule frameJointRevertTheory.forwarding_active_lookup >>
-            qexists_tac `prev_obs.po_fn` >> fs[]) >>
-         fs[revert_forward_pair_def] >> gvs[]) >>
+         simp[EL_APPEND_EQN, in_revert_forward_def, revert_forward_at_def] >>
+         metis_tac[]) >>
      `i < prev_obs.po_state.vs_inst_idx /\ prev_obs.po_state.vs_inst_idx <= j` by decide_tac >>
      qpat_assum `!b i j. lookup_block prev_obs.po_state.vs_current_bb _ = SOME b /\ _ ==> _`
        (qspecl_then [`b`,`i`,`j`] mp_tac) >>
