@@ -184,10 +184,12 @@ Resume ptr_focus_mcopy_successor[sample]:
       irule ptr_history_content_masks >> qexists `a.po_taint` >>
       simp[step_taint_def, set_var_taint_def, adopt_reset_def,
            store_taint_def, imm_taint_def]) >>
-  gvs[Abbr `z`, Abbr `post`, ptr_ledger_next_def, ptr_observe_def,
-      ptr_mixed_vars_def, ptr_opaque_env_def, step_taint_def,
-      mcopy_def, write_memory_with_expansion_def, set_var_taint_def,
-      lookup_var_def, op_taint_def, DRESTRICT_UNIV] >> metis_tac[]
+  qpat_x_assum `ptr_mixed_vars _ _ _ a.po_taint _ _ _ _` mp_tac >>
+  simp[Abbr `z`, Abbr `post`, ptr_ledger_next_def, ptr_observe_def] >>
+  simp[ptr_mixed_vars_def, ptr_opaque_env_def, step_taint_def,
+       mcopy_def, write_memory_with_expansion_def, set_var_taint_def,
+       lookup_var_def, op_taint_def, DRESTRICT_UNIV] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 Resume ptr_focus_mcopy_successor[cursor]:
