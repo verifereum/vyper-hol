@@ -2276,11 +2276,6 @@ Proof
   simp[NoAsms, vfmStateTheory.update_account_def, combinTheory.UPDATE_EQ]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-10: bypassed to count breaks
-Proof
-  suspend "registered_body"
-QED
-*)
 Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]:
   (fin ∈ accepted_finalizers) ⇒
   (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
@@ -2729,7 +2724,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
               deploy_post gs
                 (run_context fuel deploy_out.po_unit.cu_context vs)))
 Proof
-  cheat
+  suspend "registered_body"
 QED
 
 (* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
@@ -11032,7 +11027,6 @@ val linked_correctness_installed_type_finish_tac =
     (fn cell => qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv0` (fn typ =>
        simp[NoAsms,cell,typ]));
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-10: bypassed to count breaks
 Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
   rpt disch_tac >>
   (linked_positive_epilogue_goal >-
@@ -11124,7 +11118,19 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   linked_ctor_registered_pointers_tac >>
   linked_ctor_formal_pointers_tac >>
   linked_ctor_formal_types_tac >>
-  linked_correctness_abort_transport_tac >>
+  (* The dead-result relation transports the abort tag, but only the replay
+     payload clause transports the bytes of a REVERT. *)
+  `!gs H a s u'.
+     deploy_post gs (Abort a s) /\ dead_result_rel (linked_ret_DF H) (Abort a s) u' /\
+     (!p'. a = Revert_abort /\ u' = Abort Revert_abort p' ==>
+           p'.vs_returndata = s.vs_returndata) ==>
+     deploy_post gs u'` by
+    (map_every qx_gen_tac [`gs`,`H`,`a`,`s`,`u'`] >>
+     namedCases_on `u'` ["st","p","a' s'","ir st","msg"] >>
+     simp[NoAsms, dead_result_rel_def, Abbr `deploy_post`] >>
+     namedCases_on `load_contract (SOME os) gs am tx mods exps` ["loaded","exc"] >>
+     simp[NoAsms] >>
+     Cases_on `exc` >> Cases_on `a` >> Cases_on `a'` >> simp[NoAsms]) >>
   linked_correctness_halt_cases_tac >>
   (linked_correctness_halt_transport_goal >-
    (linked_correctness_halt_transport_setup_tac >>
@@ -11420,8 +11426,7 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     (impl_tac >- linked_correctness_slot_select_premises_tac) >>
     linked_correctness_slot_filling_tac >> linked_correctness_slot_exit_tac >>
     (impl_tac >- linked_correctness_slot_exit_premises_tac) >>
-    disch_then (fn result =>
-      ACCEPT_TAC (CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result)))))) >>
+    disch_then ACCEPT_TAC)) >>
   asm "linked_correctness_slot_packet" mp_tac >>
   (impl_tac >-
    (qx_gen_tac `gs` >> linked_correctness_selected_tac `gs` >>
@@ -11451,7 +11456,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     (map_every assume_tac o CONJUNCTS)) >>
   `!obs H terminal u. exit_result terminal /\
      H = storage_trace_horizon (SND (load_contract_trace (SOME os) obs am tx mods exps)) /\
-     deploy_post obs terminal /\ dead_result_rel (linked_ret_DF H) terminal u ==>
+     deploy_post obs terminal /\ dead_result_rel (linked_ret_DF H) terminal u /\
+     (!p p'. terminal = Abort Revert_abort p /\ u = Abort Revert_abort p' ==>
+              p'.vs_returndata = p.vs_returndata) ==>
      deploy_post obs u` by
     (map_every qx_gen_tac [`obs`,`H`,`terminal`,`u`] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -11465,9 +11472,13 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
         Cases_on `ab` >> simp[NoAsms])) >>
      disch_then (DISJ_CASES_THEN2 (qx_choosel_then [`a`,`p`] SUBST_ALL_TAC)
                                  (qx_choose_then `p` SUBST_ALL_TAC))
-     >- (qpat_assum `!gs H a s u'. _ /\ deploy_post gs (Abort a s) /\ _ ==> _`
+     >- (qpat_assum `!gs H a s u'. deploy_post gs (Abort a s) /\ _ ==> _`
            (qspecl_then [`obs`,`H`,`a`,`p`,`u`] mp_tac) >>
-         (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
+         (impl_tac >-
+           (conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+            conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+            qpat_assum `!x y. Abort a p = Abort Revert_abort x /\ _ ==> _` mp_tac >>
+            simp[NoAsms])) >> disch_then ACCEPT_TAC) >>
      qpat_assum `!gs H p u'. deploy_post gs (Halt p) /\ _ ==> ?installed rqs p'. _ /\ u' = Halt p'`
        (qspecl_then [`obs`,`H`,`p`,`u`] mp_tac) >>
      (impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
@@ -11504,14 +11515,10 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
           (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix) ==>
         deploy_source_exempt_mods mods (load_contract (SOME os)
           (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix) am tx mods exps) \/
-        ?D fr. ctx_sim D deploy_unit.cu_context deploy_out.po_unit.cu_context
-                   (raw_entry (raw ++ [0w])) vs /\
-               terminates (run_context fr deploy_unit.cu_context (raw_entry (raw ++ [0w]))) /\
-               o1_lowered_inv deploy_out.po_unit.cu_context vs /\
+        ?fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
                code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context /\
-               !u. dead_result_rel D
-                      (run_context fr deploy_unit.cu_context (raw_entry (raw ++ [0w]))) u ==>
-                   deploy_post (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix) u` by
+               deploy_post (gas_explicit (markf (raw ++ [0w])) (raw ++ [0w]) ++ suffix)
+                 (run_context fuel deploy_out.po_unit.cu_context vs)` by
     (qx_gen_tac `raw` >> disch_tac >>
      qpat_assum `!raw. LIST_REL _ slots raw ==> (?rest. MAP _ sites = _ ++ rest) /\ _`
        (qspec_then `raw` (drule_then (CONJUNCTS_THEN2 assume_tac (mk_asm "linked_fixed_fill")))) >>
@@ -11562,24 +11569,39 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
      simp_tac bool_ss [] >>
      (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
-     qexistsl_tac [`linked_ret_DF Hsel`,`fr`] >>
-     rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-     qpat_assum `run_context fr deploy_unit.cu_context _ = terminal`
-       (PURE_REWRITE_TAC o single) >>
-     gen_tac >> disch_tac >>
+     qpat_assum `ctx_sim (linked_ret_DF Hsel) deploy_unit.cu_context _ _ vs`
+       (mp_tac o PURE_REWRITE_RULE [ctx_sim_def]) >>
+     disch_then (qspec_then `fr` mp_tac) >>
+     (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+     disch_then (qx_choose_then `fuel` assume_tac) >>
+     qexists_tac `fuel` >>
+     (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+     (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
      qpat_assum `!obs H terminal u. _ ==> deploy_post obs u`
-       (qspecl_then [`obs`,`Hsel`,`terminal`,`u`] mp_tac) >>
-     (impl_tac >- (rpt conj_tac >>
-       (FIRST_ASSUM ACCEPT_TAC ORELSE simp[Abbr `Hsel`]))) >>
+       (qspecl_then [`obs`,`Hsel`,`terminal`,`run_context fuel deploy_out.po_unit.cu_context vs`] mp_tac) >>
+     (impl_tac >-
+       ((conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+        (conj_tac >- simp[Abbr `Hsel`]) >>
+        (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+        (conj_tac >-
+          (qpat_assum `run_context fr deploy_unit.cu_context _ = terminal`
+             (SUBST1_TAC o SYM) >> FIRST_ASSUM ACCEPT_TAC)) >>
+        qpat_assum `!f f' p p'. run_context f deploy_unit.cu_context _ = Abort Revert_abort p /\ _ ==> _`
+          (qspecl_then [`fr`,`fuel`] mp_tac) >>
+        qpat_assum `run_context fr deploy_unit.cu_context _ = terminal`
+          (fn run => simp[NoAsms, run]))) >>
      disch_then ACCEPT_TAC)) >>
-  linked_accepted_correct_mask_post_tac
-    `sites` `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`
-    `slots` `unused` `markf`
+  PURE_REWRITE_TAC [gas_readings_rel_def] >>
+  MATCH_MP_TAC
+    (Q.INST [`sites` |-> `sites`,
+             `selected` |-> `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`,
+             `slots` |-> `slots`, `unused` |-> `unused`, `markf` |-> `markf`]
+       (SPEC_ALL (INST_TYPE [alpha |-> ``:string # num``]
+         gasMaskProjectionTheory.gas_mask_projection_padded))) >>
+  BETA_TAC >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
-*)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-10: bypassed to count breaks
+
 Finalise e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]
-*)
 
 (* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
