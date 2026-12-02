@@ -1311,7 +1311,7 @@ Resume dload_forward_window_clean[return]:
   drule_all revert_forward_pair_interval_opcode >> simp[]
 QED
 
-Finalise dload_forward_window_clean
+Finalise dload_forward_window_clean[local]
 
 Theorem dload_forward_revert_clean:
   frame_reachable vs C stk PG G tn fn inst s /\
