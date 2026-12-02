@@ -2241,10 +2241,9 @@ Proof
      irule fn_bisim_fuel_run_context_frame >>
      simp[le_exp2_mult, passSimulationDefsTheory.terminates_def] >>
      once_rewrite_tac[arithmeticTheory.MULT_COMM] >> first_assum ACCEPT_TAC) >>
-  Cases_on `run_context (cfg_norm_fuel C' fuel) C' vs` >>
-  gvs[frame_result_rel_def] >>
-  drule execution_frame_observable >>
-  simp[stateEquivTheory.observable_equiv_def] >> metis_tac[]
+  qpat_x_assum `frame_result_rel _ _` mp_tac >>
+  qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
+  disch_then (ACCEPT_TAC o MATCH_MP frame_result_rel_revert_payload)
 QED
 
 (* Row 8 to row 9 also holds for an incoming static frame. *)

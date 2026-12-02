@@ -167,8 +167,9 @@ Proof
   `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
     (mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
      simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>
-  Cases_on `run_context fuel C' vs` >> gvs[frame_result_rel_def] >>
-  drule execution_frame_observable >> simp[stateEquivTheory.observable_equiv_def]
+  qpat_x_assum `frame_result_rel _ _` mp_tac >>
+  qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
+  disch_then (ACCEPT_TAC o MATCH_MP frame_result_rel_revert_payload)
 QED
 
 (* Every memory fact that exempts revert forwarding carries over. *)
