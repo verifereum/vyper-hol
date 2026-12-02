@@ -1471,7 +1471,7 @@ QED
 
 
 (* Carry exact revert payloads on the same witnesses as the simulation. *)
-Theorem o1_deterministic_row_revert_payload[local]:
+Theorem o1_deterministic_row_revert_payload:
   k < LENGTH o1_fn_passes /\ k <> 3 /\ k <> 7 /\
   ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
   o1_ctx_shape C /\ EVERY (o1_fn_row k) C.ctx_functions /\

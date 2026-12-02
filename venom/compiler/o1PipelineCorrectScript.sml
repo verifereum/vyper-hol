@@ -202,49 +202,6 @@ Proof
   metis_tac[]
 QED
 
-(* Only CFG normalization changes the fuel bound in these fixed-state rows. *)
-Theorem o1_fixed_row_revert_payload[local]:
-  k < LENGTH o1_fn_passes /\ k <> 3 /\ k <> 7 /\
-  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row k) C.ctx_functions /\
-  dead_wf D /\ o1_run_state_ok vs /\ o1_inv D k C vs /\
-  (k = 2 ==> fmp_variant_room NONE C' vs) /\
-  run_context fuel C vs = Abort Revert_abort s ==>
-  ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vs =
-        Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
-Proof
-  strip_tac >>
-  `k = 0 \/ k = 1 \/ k = 2 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 8` by
-    (fs[o1_fn_passes_def] >> decide_tac) >>
-  gvs[o1_fn_passes_def, pass_fuel_def]
-  >- (irule o1ContractMakeSsaTheory.make_ssa_stage_revert_payload >>
-      gvs[o1_inv_def, o1_walk_src_inv_def, o1_run_state_ok_def,
-          o1_initial_state_ok_def] >> metis_tac[])
-  >- (irule o1ContractLowerDloadSimTheory.lower_dload_stage_revert_payload >>
-      gvs[o1_inv_def] >> metis_tac[])
-  >- (gvs[o1_inv_def, o1_src_inv_def] >>
-      `ctx_inst_ids_distinct C` by fs[o1_ctx_shape_def] >>
-      `EVERY all_reachable C.ctx_functions /\
-       EVERY fn_defs_reach_uses C.ctx_functions` by
-        fs[EVERY_MEM, make_ssa_input_ok_def] >>
-      drule_all concretizeStageShapeTheory.concretize_stage_shape >> strip_tac >>
-      fs[fmp_variant_room_def] >>
-      metis_tac[concretizeStageSimTheory.concretize_stage_revert_payload])
-  >- (irule o1ContractMakeSsaTheory.make_ssa_stage_revert_payload >>
-      gvs[o1_inv_def, o1_run_state_ok_def, o1_initial_state_ok_def] >> metis_tac[])
-  >- (`EVERY simplifyCfgDefs$simplify_cfg_fn_ok C.ctx_functions` by
-        (gvs[o1_inv_def, o1_ctx_shape_def, o1_ssa_inv_def, EVERY_MEM] >>
-         rpt strip_tac >> irule o1ContractSimplifyCfgTheory.simplify_cfg_fn_ok_ssa >>
-         metis_tac[o1_fn_shape_def]) >>
-      metis_tac[o1ContractSimplifyCfgTheory.simplify_cfg_stage_revert_payload])
-  >- (irule o1ContractSueTheory.sue_stage_revert_payload >>
-      gvs[o1_inv_def, o1_ssa_inv_def, o1_run_state_ok_def,
-          o1_initial_state_ok_def] >> metis_tac[]) >>
-  irule o1ContractCfgNormTheory.cfg_norm_stage_revert_payload >>
-  gvs[o1_inv_def, o1_ssa_inv_def, o1_run_state_ok_def,
-      o1_initial_state_ok_def] >> metis_tac[]
-QED
-
 (* Choose DFT's gas oracle at the empty mask. Payload preservation and
    invariant transfer on that same oracle do not depend on the mask. *)
 Theorem o1_dft_row_all_dead_payload[local]:
@@ -336,7 +293,7 @@ Proof
      fs[o1_run_contract_def, o1_stage_contract_def] >> metis_tac[]) >>
   conj_tac >- metis_tac[ctx_sim_fuel_imp_ctx_sim] >> simp[] >>
   rpt strip_tac >>
-  fs[o1_pre_def] >> drule_all o1_fixed_row_revert_payload >>
+  fs[o1_pre_def] >> drule_all o1_deterministic_row_revert_payload >>
   disch_then (qx_choose_then `t` strip_assume_tac) >>
   qexistsl_tac [`pass_fuel (EL k o1_fn_passes) C' fuel`, `t`] >> simp[]
 QED
