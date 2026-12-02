@@ -78,6 +78,14 @@ val () = check_map "indexed deletion collapses the trie"
 val empty = hn_fdomsub (hn_fdomsub a key) collision;
 val () = check_map "indexed deletion restores the canonical empty map"
   ({map = empty} = {map = hn_FEMPTY_position} andalso hn_fmap_to_alist empty = []);
+val even = ("block", 2 : IntInf.int);
+val evens = hn_FUPDATE_LIST hn_FEMPTY_position [(key, "a"), (even, "d")];
+val odd_added = hn_FUPDATE evens (other, "c");
+val () = check_map "inserting above a branch preserves and restores its bindings"
+  (hn_FLOOKUP odd_added key = SOME "a" andalso
+   hn_FLOOKUP odd_added even = SOME "d" andalso
+   hn_FLOOKUP odd_added other = SOME "c" andalso
+   hn_fdomsub odd_added other = evens);
 
 val () = if !failures = 0 then print "compilerNativeRuntimeTest: all checks passed\n"
          else (print ("compilerNativeRuntimeTest: " ^ Int.toString (!failures) ^

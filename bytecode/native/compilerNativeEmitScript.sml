@@ -572,8 +572,11 @@ val code_rewrites = [
                 n2w (vfmExecution$modexp (w2n b) (w2n e) (dimword (:'a)) 1)``,
        simp[wordsTheory.word_exp_def, vfmExecutionTheory.modexp_exp,
             wordsTheory.ZERO_LT_dimword, wordsTheory.n2w_mod])]);
-fun rewrite_rhs eq = let val r = rhs eq
-  in mk_eq (lhs eq, rhs (concl (QCONV (Ho_Rewrite.PURE_REWRITE_CONV code_rewrites) r))) end;
+(* Some code rewrites match implications. Short-circuit the ones left over. *)
+val rewrite_rhs_conv =
+  QCONV (Ho_Rewrite.PURE_REWRITE_CONV code_rewrites) THENC
+  QCONV (Ho_Rewrite.PURE_REWRITE_CONV [boolTheory.IMP_DISJ_THM]);
+fun rewrite_rhs eq = mk_eq (lhs eq, rhs (concl (rewrite_rhs_conv (rhs eq))));
 fun def_rules k = map rewrite_rhs (case Lib.assoc1 k overrides of
     SOME (_, eqs) => eqs
   | NONE => case Lib.assoc1 k code_equations of
