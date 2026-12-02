@@ -1139,10 +1139,13 @@ Resume revert_reason_suffix_checks[padding_frames]:
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      x <> endvar /\ x <> countvar` by
-    (rpt gen_tac >> strip_tac >>
-     fs[Abbr `endvar`, Abbr `countvar`, ASCIInumbersTheory.toString_inj] >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `12` assume_tac) >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `13` assume_tac) >> fs[]) >>
+    (qpat_assum `Abbrev (endvar = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `Abbrev (countvar = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `12` mp_tac) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `13` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[DISJ_IMP_THM, FORALL_AND_THM, PULL_EXISTS,
+       ASCIInumbersTheory.toString_inj]) >>
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      lookup_var x s13 = lookup_var x s7 /\
@@ -1218,11 +1221,15 @@ Resume revert_reason_suffix_checks[second_round_frames]:
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      x <> msk2 /\ x <> tmp2 /\ x <> rnd2` by
-    (rpt gen_tac >> strip_tac >>
-     fs[Abbr `msk2`, Abbr `tmp2`, Abbr `rnd2`, ASCIInumbersTheory.toString_inj] >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `14` assume_tac) >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `15` assume_tac) >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `16` assume_tac) >> fs[]) >>
+    (qpat_assum `Abbrev (msk2 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `Abbrev (tmp2 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `Abbrev (rnd2 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `14` mp_tac) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `15` mp_tac) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `16` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[DISJ_IMP_THM, FORALL_AND_THM, PULL_EXISTS,
+       ASCIInumbersTheory.toString_inj]) >>
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      lookup_var x s15 = lookup_var x s7 /\
