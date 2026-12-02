@@ -1214,7 +1214,6 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_native_success]:
   replay_endpoint_native_success
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes payload conjunct added to the no-runtime_begin block; static branch needs it
 Resume focus_finalizer_selected_request_replay_own[exit]:
   qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   request_cut_frame_projection_own >>
@@ -1234,15 +1233,20 @@ Resume focus_finalizer_selected_request_replay_own[exit]:
          POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
       mp_tac focus_static_replay_exit_for >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
   conj_tac >- (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt gen_tac >>
+    disch_then (CONJUNCTS_THEN2 (mk_asm "source_revert") kall_tac) >>
+    qpat_assum `!fuel. terminates _ ==> ?u. _ = Abort ExHalt_abort u`
+      (qspec_then `fuel` mp_tac) >>
+    asm "source_revert" (fn th =>
+      pure_rewrite_tac[th, passSimulationDefsTheory.terminates_def]) >>
+    simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   disj2_tac >> conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Resume focus_finalizer_selected_request_replay_own[exit]:
-  cheat
 QED
 
 Finalise focus_finalizer_selected_request_replay_own
