@@ -59,8 +59,8 @@ Proof
   gvs[return_buf_ptr_def]
 QED
 
-(* local_ptrs_reserved reads only ce_vars, which the shadow env keeps, and
-   the variable counter, which a shadow state keeps. *)
+(* local_ptrs_reserved reads ce_vars and ce_imm_alloca, which the shadow env
+   keeps, and the variable counter, which the shadow state keeps. *)
 Theorem local_ptrs_reserved_gas_shadow:
   !sa shadow_sa cenv sd.
     gas_shadow_state sa shadow_sa /\ local_ptrs_reserved cenv sa ==>

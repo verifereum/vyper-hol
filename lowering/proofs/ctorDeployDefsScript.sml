@@ -270,6 +270,13 @@ Definition deploy_venom_result_rel_def:
     | _ => F
 End
 
+Theorem deploy_revert_result_requires_exact_bytes:
+  deploy_venom_result_rel H tops runtime_bc tx (INR (Error (RevertData d))) vres <=>
+    ?ss. vres = Abort Revert_abort ss /\ ss.vs_returndata = d
+Proof
+  Cases_on `vres` >> simp[deploy_venom_result_rel_def]
+QED
+
 Theorem deploy_venom_result_rel_terminates:
   deploy_venom_result_rel H tops runtime_bc tx src res ==> terminates res
 Proof

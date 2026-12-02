@@ -88,42 +88,6 @@ Proof
   tautLib.TAUT_TAC
 QED
 
-Theorem layout_stage_selected_run:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY wf_function C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C qend /\
-  (ctx_has_dalloca C ==>
-     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
-  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  dead_wf D /\ es = MAP FST path /\ qs = MAP SND path /\
-  (!k. k < LENGTH path ==>
-    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
-      (EL (SUC k) (q0::MAP SND path))
-      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
-      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
-  joint_trace vs0 C q0 es qs qend /\
-  decorated_run C fn s r q n w qe d /\
-  selected_segment C q0 path n q w qe /\
-  layout_canonical_run D lo vs0 C C' q0 es qs ass qend q n fn s fn' t ==>
-  ?r'. finite_run C' fn' t r' /\
-    layout_canonical_OutR D lo vs0 C C' q0 es qs ass qend
-      q n qe (n + LENGTH w) fn s fn' t r r' /\
-    run_events_agree C C' fn s fn' t r r'
-Proof
-  strip_tac >>
-  `finite_run C fn s r` by metis_tac[cj 3 decorated_execution_erases] >>
-  `?fuel. run_blocks fuel C fn s = r` by
-    (fs[finite_run_iff] >> metis_tac[]) >>
-  drule_all layout_stage_selected_run_fuel >> metis_tac[]
-QED
-
 Theorem layout_segment_chain:
   !w q qe. joint_segment C q w qe ==>
     joint_chain C q (MAP FST w) (MAP SND w) qe

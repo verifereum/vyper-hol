@@ -287,16 +287,6 @@ Proof
   BasicProvers.CASE_TAC >> simp[]
 QED
 
-Theorem sym_steps_add:
-  !m n ss. sym_steps p env (m + n) ss =
-           case sym_steps p env m ss of
-             SymOK ss' => sym_steps p env n ss'
-           | r => r
-Proof
-  mp_tac (Q.INST [`allow_own` |-> `F`] sym_steps_mode_add) >>
-  simp[sym_steps_mode_def]
-QED
-
 Theorem sym_steps_mode_compose:
   sym_steps_mode allow_own p env own m ss = SymOK mid /\
   sym_steps_mode allow_own p env own n mid = SymOK out ==>
@@ -310,7 +300,7 @@ Theorem sym_steps_compose:
   sym_steps p env n mid = SymOK out ==>
   sym_steps p env (m + n) ss = SymOK out
 Proof
-  simp[sym_steps_add]
+  simp[asmSpliceTheory.sym_steps_add]
 QED
 
 Theorem mem_sval_at_store_label:
