@@ -20,7 +20,7 @@ Proof
     (rpt strip_tac >>
      `w2n x <= w2n x + j /\ w2n x + j < w2n x + n` by decide_tac >>
      qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     fs[MEM] >> simp[taint_ok_def, about_to_revert_def] >>
+     fs[MEM] >> simp[taint_ok_def] >>
      disj2_tac >> qexistsl [`w2n x`, `n`, `w2n x + j`] >> simp[]) >>
   `!j. j < n ==> read_byte (w2n x + j) a.po_state.vs_memory =
                    read_byte (w2n y + j) t.vs_memory` by metis_tac[] >>

@@ -111,7 +111,6 @@ Resume ld_focus_frame_request_row[calls]:
   `~in_revert_forward fn s` by
     (irule active_inst_not_revert_forward >> simp[fn_labels_def] >>
      qexists `inst` >> simp[]) >>
-  `~about_to_revert fn inst s` by simp[about_to_revert_def] >>
   `inst_wf inst` by
     (qpat_assum `MEM inst (fn_insts fn)` mp_tac >>
      pure_rewrite_tac [fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>

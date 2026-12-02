@@ -471,25 +471,18 @@ Theorem compile_log_emit_static_origin_ptr_path:
   !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (Abort ExHalt_abort (halt_state (set_returndata [] s)),G,tn)
 Proof
-  strip_tac >> gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gen_tac >>
   qabbrev_tac `inst = mk_inst sa.cs_next_id LOG
     (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++ [len_op;ptr_op]) []` >>
   `step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (irule log_emit_static_step >> simp[Abbr `inst`, mk_inst_def] >> gvs[wordsTheory.dimword_def]) >>
-  `access_ok 0 G func inst s /\ taint_ok func tn inst s` by
-    (conj_tac
-     >- (mp_tac (Q.INST [`fn` |-> `func`, `id` |-> `sa.cs_next_id`,
-           `n` |-> `len`, `off` |-> `off`, `vals` |-> `topics`]
-           (Q.INST [`topics` |-> `topic_ops`, `len` |-> `len_op`,
-                    `pop` |-> `ptr_op`] (SPEC_ALL rawLogPtrInstTheory.log_access_ok))) >>
-         (impl_tac >-
-           (simp[] >> rpt strip_tac >> gvs[ptr_covers_def, eval_operand_def] >>
-            metis_tac[wordsTheory.w2n_eq_0])) >> simp[Abbr `inst`]) >>
-     mp_tac (Q.INST [`fn` |-> `func`, `id` |-> `sa.cs_next_id`,
-       `n` |-> `len`, `off` |-> `off`, `vals` |-> `topics`]
-       (Q.INST [`topics` |-> `topic_ops`, `len` |-> `len_op`,
-                `pop` |-> `ptr_op`] (SPEC_ALL rawLogPtrInstTheory.log_taint_ok))) >>
-     (impl_tac >- fs[]) >> simp[Abbr `inst`]) >>
+  `access_ok 0 G func inst s` by
+    (unabbrev_all_tac >> irule rawLogPtrInstTheory.log_access_ok >>
+     simp[] >> strip_tac >>
+     `w2n len <> 0` by simp[wordsTheory.w2n_eq_0] >>
+     gvs[ptr_covers_def, eval_operand_def] >> metis_tac[ADD_COMM]) >>
+  `taint_ok func tn inst s` by
+    (unabbrev_all_tac >> irule rawLogPtrInstTheory.log_taint_ok >> fs[]) >>
   `access_ok lo G func inst s` by
     (gvs[access_ok_def] >> rpt strip_tac >> metis_tac[arithmeticTheory.ADD_EQ_0]) >>
   `step_inst 0 ctx inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))` by

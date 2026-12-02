@@ -118,8 +118,7 @@ Proof
   >- (irule ld_numeric_operand_nonopaque >> simp[] >>
       qexists `inst` >> simp[]) >>
   `op_taint tn len = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
+    (drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
   gvs[op_taint_def]
 QED
 
@@ -155,21 +154,14 @@ Theorem ld_sha3_operands:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_all ld_sha3_target_shape >> strip_tac >>
-  `?x. eval_operand off f.lf_src = SOME x` by
-    (irule lowerDloadMemoryWritePointEffectTheory.ld_write_operand_defined >> simp[] >>
-     conj_tac >- (qexists `inst` >> simp[]) >> metis_tac[]) >>
   `eval_operand len f.lf_src = eval_operand len f.lf_tgt` by
     (irule ld_sha3_length_equal >> simp[] >>
      conj_tac >- metis_tac[] >> qexistsl [`inst`,`off`,`tn`] >> simp[]) >>
   `op_taint tn off = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
-  `(op_prov f.lf_H off = NONE ==> x = y) /\
-   (!k. op_prov f.lf_H off = SOME k ==> ld_wordrel A (SOME k) x y)` by
-    (irule lowerDloadMemoryWritePointEffectTheory.ld_write_address_observation >> simp[] >>
-     conj_tac >- (qexists `tn` >> simp[]) >>
-     conj_tac >- (qexists `inst` >> simp[]) >> metis_tac[]) >>
-  `~about_to_revert f.lf_fn inst f.lf_src` by simp[about_to_revert_def] >>
+    (drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
+  `MEM off inst.inst_operands` by simp[] >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
+  drule_all ld_numeric_operand_observation >> strip_tac >>
   `eval_operand len f.lf_src = SOME n` by simp[] >>
   drule_all ld_sha3_observed_bytes >> disch_tac >>
   qexistsl [`off`,`len`,`x`,`y`] >> simp[]

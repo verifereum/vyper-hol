@@ -44,10 +44,10 @@ Proof
   `ld_op_prov AG sz = NONE` by
     metis_tac[ld_annotated_scalar_prov] >>
   drule_all ld_annotated_taint_ok >> strip_tac >>
-  `op_taint tn off = {}` by
-    (irule ld_taint_operand_clean >> goal_assum (drule_at Any) >> simp[]) >>
-  `op_taint tn sz = {}` by
-    (irule ld_taint_operand_clean >> goal_assum (drule_at Any) >> simp[]) >>
+  drule ld_taint_operand_clean >>
+  disch_then (fn th =>
+    qspec_then `off` mp_tac th >> qspec_then `sz` mp_tac th) >>
+  simp[] >> ntac 2 disch_tac >>
   conj_tac
   >- (drule ld_owned_operand_clean >>
       disch_then (qspec_then `off` mp_tac) >> simp[] >> metis_tac[]) >>

@@ -879,8 +879,9 @@ Definition result_rel_def:
     T) ∧
   (result_rel H func ret_tv cenv cx (INR (AssertException s), vs') (Abort ExHalt_abort ss') =
     (s = "UNREACHABLE")) ∧
-  (* Error → Abort (any type) *)
-  (result_rel H func ret_tv cenv cx (INR (Error _), vs') (Abort _ ss') = T) ∧
+  (* Error → Abort (any type); a RevertData error reverts with its bytes *)
+  (result_rel H func ret_tv cenv cx (INR (Error e), vs') (Abort a ss') =
+    !d. e = RevertData d ==> a = Revert_abort ∧ ss'.vs_returndata = d) ∧
   (* Everything else: no relation *)
   (result_rel H _ _ _ _ _ _ = F)
 End

@@ -24,10 +24,9 @@ Ancestors venomInstProofs
 Theorem ptr_hash_log_nonrevert[local]:
   active_inst fn inst s /\ ALL_DISTINCT (fn_labels fn) /\
   MEM inst.inst_opcode [SHA3; LOG] ==>
-  ~in_revert_forward fn s /\ ~about_to_revert fn inst s
+  ~in_revert_forward fn s
 Proof
-  strip_tac >> reverse conj_tac
-  >- (fs[MEM] >> simp[about_to_revert_def]) >>
+  strip_tac >>
   qpat_x_assum `active_inst fn inst s` mp_tac >>
   simp[active_inst_def] >> strip_tac >>
   `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
@@ -45,7 +44,6 @@ Theorem ptr_hash_log_read_untainted[local]:
   (!j. j < n ==> off+j NOTIN tn.t_mem)
 Proof
   strip_tac >>
-  `~about_to_revert fn inst s` by (fs[MEM] >> simp[about_to_revert_def]) >>
   conj_tac
   >- (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   gen_tac >> strip_tac >>

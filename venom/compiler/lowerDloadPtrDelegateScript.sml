@@ -19,7 +19,7 @@ Theorem dload_delegate_evaluated_inputs:
   i.inst_operands = [gas;addr;a;sz;r;rs] /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -307,7 +307,7 @@ Theorem dload_boundary_core_delegate_shaped[local]:
   i.inst_operands = [gas;address;a;sz;r;rs] /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
@@ -373,7 +373,7 @@ Theorem dload_boundary_core_delegate:
   i.inst_opcode = DELEGATECALL /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\

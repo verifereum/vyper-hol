@@ -64,7 +64,9 @@ Proof
 QED
 
 (* Canonical memory-free terminal disjunct. The indexed witness is kept here
-   once so reachable-state consumers need not repeat its existential spine. *)
+   once so reachable-state consumers need not repeat its existential spine.
+   Its one memory fact: the bytes the closing REVERT will read (its operands
+   resolved back through the ASSIGNs still to run) are untainted. *)
 Definition dload_terminal_mode_def:
   dload_terminal_mode lo P vs C ds H un g j t <=>
   ?cs PG G tn f s fs bb tb bs bt mid a b k.
@@ -94,6 +96,10 @@ Definition dload_terminal_mode_def:
     dload_live_layout lo s.vs_alloca_next t.vs_alloca_next fs /\
     dload_table_stack fs (s::MAP (\c. c.cf_state) cs)
                         (t::MAP (\c. c.cf_state) ds) /\
+    (!po no. (LAST mid).inst_operands = [po; no] ==>
+       DISJOINT (range_bytes (memory_range_of_operands
+         (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) po)
+         (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) no) t)) un.t_mem) /\
     (ctx_has_dalloca C ==> allocas_below_fmp t)
 End
 
@@ -128,7 +134,10 @@ Theorem dload_actual_copy_terminal_mode:
     PG PH G H tn un s t cs ds /\
   (!v. v IN set (fn_ir_vars f) ==>
     (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-  (in_revert_forward g t \/ about_to_revert g i t) /\
+  in_revert_forward g t /\
+  (!tb p q. lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\
+     same_after_assigns (REVERSE (TAKE t.vs_inst_idx tb.bb_instructions)) p q ==>
+     eval_operand p t = eval_operand q t) /\
   step_inst fuel Ct i t = OK t' ==>
   !jnext. active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
   dload_terminal_mode lo P vs C ds (step_prov PH H i t')
@@ -148,9 +157,89 @@ Proof
     (irule terminal_active_unique >>
      qexistsl [`g`,`t' with vs_inst_idx := SUC t.vs_inst_idx`] >>
      simp[fn_labels_def] >> metis_tac[]) >>
+  (* The entry witness gives the slice, but its singleton alternative does
+     not identify the operands. Recover the actual forwarding pair. *)
   qpat_x_assum `revert_forward_pair _ _ _ \/ _` kall_tac >>
-  qpat_x_assum `in_revert_forward _ _ \/ _` kall_tac >>
-  gvs[] >> rewrite_tac[dload_terminal_mode_def] >>
+  gvs[] >>
+  `t'.vs_current_bb = t.vs_current_bb` by
+    (qpat_x_assum `step_inst _ _ i s = OK s'` kall_tac >>
+     drule_at (Pat `step_inst`) external_copy_control_fields >> simp[]) >>
+  `lookup_block t.vs_current_bb g.fn_blocks = SOME tb` by fs[] >>
+  `get_instruction tb t.vs_inst_idx = SOME i` by
+    (`active_inst g i t` by fs[dload_control_match_def] >>
+     drule_all_then strip_assume_tac
+       (SIMP_RULE (srw_ss()) [fn_labels_def] active_inst_block_lookup) >>
+     gvs[]) >>
+  `?r. revert_forward_pair tb t.vs_inst_idx r` by
+    (qpat_x_assum `in_revert_forward g t` mp_tac >>
+     simp[in_revert_forward_def, revert_forward_at_def] >>
+     strip_tac >- metis_tac[] >>
+     gvs[revert_forward_pair_def]) >>
+  `!k. k < LENGTH mid ==>
+       get_instruction tb (SUC t.vs_inst_idx + k) = SOME (EL k mid)` by
+    (rpt strip_tac >>
+     `EL (SUC t.vs_inst_idx + k) tb.bb_instructions = EL k mid` by
+       (irule dload_slice_el >> simp[]) >>
+     simp[get_instruction_def] >> decide_tac) >>
+  `0 < LENGTH mid` by simp[LENGTH_NON_NIL] >>
+  `get_instruction tb (t.vs_inst_idx + LENGTH mid) = SOME (LAST mid)` by
+    (`SUC t.vs_inst_idx + (LENGTH mid - 1) = t.vs_inst_idx + LENGTH mid` by
+       decide_tac >>
+     qpat_assum `!k. k < LENGTH mid ==> get_instruction _ _ = _`
+       (qspec_then `LENGTH mid - 1` mp_tac) >>
+     (impl_tac >- decide_tac) >> strip_tac >>
+     metis_tac[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
+  (* Both endpoints are the first non-ASSIGN after the copy. *)
+  `revert_forward_pair tb t.vs_inst_idx (t.vs_inst_idx + LENGTH mid)` by
+    (`t.vs_inst_idx < r` by fs[revert_forward_pair_def] >>
+     Cases_on `r = t.vs_inst_idx + LENGTH mid` >- fs[] >>
+     Cases_on `t.vs_inst_idx + LENGTH mid < r`
+     >- (qpat_x_assum `revert_forward_pair _ _ r` mp_tac >>
+         simp[revert_forward_pair_def] >> strip_tac >>
+         qpat_x_assum `!k inst. _ /\ _ /\ get_instruction _ k = SOME inst ==> _`
+           (qspecl_then [`t.vs_inst_idx + LENGTH mid`,`LAST mid`] mp_tac) >>
+         (impl_tac >- (conj_tac >- decide_tac >> simp[])) >> simp[]) >>
+     `r = SUC t.vs_inst_idx + (r - SUC t.vs_inst_idx) /\
+      r - SUC t.vs_inst_idx < LENGTH mid` by decide_tac >>
+     `get_instruction tb r = SOME (EL (r - SUC t.vs_inst_idx) mid)` by
+       (qpat_assum `!k. k < LENGTH mid ==> get_instruction _ _ = _`
+          (qspec_then `r - SUC t.vs_inst_idx` mp_tac) >> metis_tac[]) >>
+     `(EL (r - SUC t.vs_inst_idx) mid).inst_opcode = ASSIGN` by
+       (irule (cj 1 dload_terminal_slice_opcode) >> simp[] >> decide_tac) >>
+     fs[revert_forward_pair_def]) >>
+  `FRONT mid = TAKE (t.vs_inst_idx + LENGTH mid - SUC t.vs_inst_idx)
+    (DROP (SUC t.vs_inst_idx) tb.bb_instructions)` by
+    (`t.vs_inst_idx + LENGTH mid - SUC t.vs_inst_idx = LENGTH mid - 1` by
+       decide_tac >>
+     qspecl_then [`DROP (SUC t.vs_inst_idx) tb.bb_instructions`,`LENGTH mid`]
+       mp_tac FRONT_TAKE >>
+     (impl_tac >- (simp[LENGTH_DROP] >> decide_tac)) >> metis_tac[]) >>
+  (* A successful copy has all three inputs and leaves their evaluation
+     environment unchanged. *)
+  `(!op. eval_operand op (t' with vs_inst_idx := SUC t.vs_inst_idx) =
+         eval_operand op t) /\
+   (?dw ow nw. eval_operand dst t = SOME dw /\ eval_operand off t = SOME ow /\
+               eval_operand sz t = SOME nw)` by
+    (qpat_x_assum `step_inst _ _ i t = OK t'` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(),
+          write_memory_with_expansion_def] >>
+     strip_tac >> gvs[] >> Cases >> simp[eval_operand_def, lookup_var_def]) >>
+  `!po no. (LAST mid).inst_operands = [po;no] ==>
+     DISJOINT (range_bytes (memory_range_of_operands
+       (resolve_block_assigns (REVERSE (FRONT mid)) po)
+       (resolve_block_assigns (REVERSE (FRONT mid)) no)
+       (t' with vs_inst_idx := SUC t.vs_inst_idx))) (step_taint i t t' un).t_mem` by
+    (rpt strip_tac >>
+     `eval_operand (resolve_block_assigns (REVERSE (FRONT mid)) po) t =
+        eval_operand dst t /\
+      eval_operand (resolve_block_assigns (REVERSE (FRONT mid)) no) t =
+        eval_operand sz t` by
+       (qpat_x_assum `revert_forward_pair _ _ (_ + _)` mp_tac >>
+        simp[revert_forward_pair_def] >> strip_tac >> gvs[] >> metis_tac[]) >>
+     simp[memory_range_of_operands_def, step_taint_def, mem_taint_def,
+          written_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+          codegenRelTheory.sized_source_write_range_def, pred_setTheory.DISJOINT_DIFF]) >>
+  rewrite_tac[dload_terminal_mode_def] >>
   qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
     `_`,`_`,`_`,`_`,`_`,`mid`,`_`,`_`,`0`] >>
   simp[EL] >>
@@ -186,7 +275,7 @@ Proof
 QED
 
 Theorem dload_terminal_mode_next:
-  ALL_DISTINCT (fn_labels g) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  o1_ctx_shape C /\ ALL_DISTINCT (fn_labels g) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   dload_terminal_mode lo P vs C ds H un g j t /\
   step_inst fuel Ct j t = OK t' /\
   active_inst g jnext (t' with vs_inst_idx := SUC t.vs_inst_idx) ==>
@@ -199,13 +288,12 @@ Proof
     (Cases_on `k+1 < LENGTH mid` >- simp[] >>
      `k+1 = LENGTH mid` by decide_tac >>
      drule_all dload_indexed_terminal_constructor_exclusions >> metis_tac[]) >>
+  `(EL k mid).inst_opcode = ASSIGN` by
+    (irule (cj 1 dload_terminal_slice_opcode) >> simp[] >> decide_tac) >>
   `ctx_has_dalloca C ==>
    allocas_below_fmp (t' with vs_inst_idx := SUC t.vs_inst_idx)` by
     (strip_tac >> irule dload_terminal_step_below_fmp >>
-     qexistsl [`Ct`,`fuel`,`j`,`t`] >> gvs[] >>
-     `(EL k mid).inst_opcode = ASSIGN` by
-       (irule (cj 1 dload_terminal_slice_opcode) >> gvs[] >> decide_tac) >>
-     simp[]) >>
+     qexistsl [`Ct`,`fuel`,`j`,`t`] >> gvs[]) >>
   gvs[] >> drule_all dload_terminal_assign_next >>
   disch_then (qspec_then `PH` mp_tac) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
@@ -216,5 +304,48 @@ Proof
   gvs[] >>
   qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
     `_`,`_`,`_`,`_`,`mid`,`a`,`b`,`k+1`] >>
-  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[]
+  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
+  (* Peel off the executed ASSIGN at the back of the resolver's input. *)
+  `DROP (k+1) mid <> []` by (simp[] >> decide_tac) >>
+  `DROP k mid = EL k mid :: DROP (k+1) mid` by
+    (irule (REWRITE_RULE [arithmeticTheory.ADD1] rich_listTheory.DROP_CONS_EL) >>
+     decide_tac) >>
+  (* Every remaining copy has the source instruction's well-formed shape. *)
+  `EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
+              LENGTH i.inst_operands = 1) (REVERSE (FRONT (DROP (k+1) mid)))` by
+    (`MEM f C.ctx_functions` by (drule frame_reachable_raw_certificate >> simp[]) >>
+     `fn_inst_wf f` by
+       fs[o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM, o1PassContractTheory.o1_fn_shape_def] >>
+     `FRONT mid = TAKE (k+1) mid ++ FRONT (DROP (k+1) mid)` by
+       (qspecl_then [`k+1`,`mid`] (mp_tac o AP_TERM ``FRONT:instruction list -> instruction list``)
+          TAKE_DROP >> simp[rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
+     simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >> qx_gen_tac `x` >> strip_tac >>
+     `MEM x (FRONT mid)` by simp[MEM_APPEND] >>
+     `x.inst_opcode = ASSIGN` by fs[EVERY_MEM] >>
+     `MEM x mid` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
+     `MEM x bb.bb_instructions` by
+       metis_tac[rich_listTheory.MEM_DROP_IMP, rich_listTheory.MEM_TAKE] >>
+     `inst_wf x` by
+       (qpat_x_assum `fn_inst_wf f` mp_tac >> simp[venomWfTheory.fn_inst_wf_def] >>
+        disch_then (qspecl_then [`bb`,`x`] mp_tac) >> simp[]) >>
+     pop_assum mp_tac >> simp[venomWfTheory.inst_wf_def]) >>
+  `!op. resolve_block_assigns (REVERSE (FRONT (DROP k mid))) op =
+        resolve_block_assigns [EL k mid]
+          (resolve_block_assigns (REVERSE (FRONT (DROP (k+1) mid))) op)` by
+    (simp[FRONT_CONS_NOT_NIL, contextCodegenRelPropsTheory.resolve_block_assigns_copy_append]) >>
+  qpat_assum `step_inst _ _ (EL k mid) t = OK t'` mp_tac >>
+  simp[lowerDloadPtrOrdinaryTheory.assign_step_success] >> strip_tac >>
+  `!op. eval_operand op (t' with vs_inst_idx := SUC (b+k)) =
+        eval_operand (resolve_block_assigns [EL k mid] op) t` by
+    (Cases >> simp[resolve_block_assigns_def, eval_operand_def, update_var_def,
+                   lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+     IF_CASES_TAC >> simp[eval_operand_def, lookup_var_def]) >>
+  `(step_taint (EL k mid) t t' un).t_mem = un.t_mem` by
+    (simp[step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
+          codegenRelTheory.source_memory_write_ranges_def, range_bytes_def,
+          ptrDisciplineEmptyTaintTheory.new_site_bytes_unchanged, update_var_def]) >>
+  rpt strip_tac >>
+  qpat_x_assum `!po no. (LAST mid).inst_operands = [po;no] ==> DISJOINT _ un.t_mem`
+    (qspecl_then [`po`,`no`] mp_tac) >>
+  simp[memory_range_of_operands_def]
 QED

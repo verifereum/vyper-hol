@@ -117,23 +117,23 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM (EL i inst.inst_operands) inst.inst_operands` by
     (simp[MEM_EL] >> qexists_tac `i` >> simp[] >>
-     first_x_assum strip_assume_tac >> fs[] >> gvs[]) >>
+     qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> gvs[]) >>
   `!x. EL i inst.inst_operands = Var x ==> x NOTIN fn_pv P f.lf_fn` by
-    (metis_tac[ld_oracle_call_scalar_index]) >>
+    metis_tac[ld_oracle_call_scalar_index] >>
   `op_prov f.lf_H (EL i inst.inst_operands) = NONE` by
     (irule ld_vars_nonpointer_provenance >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+   ~MEM inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> gvs[]) >>
+  `op_taint tn (EL i inst.inst_operands) = {}` by
+    metis_tac[ld_numeric_operand_untainted] >>
   irule ld_vars_operand_equal >> simp[] >>
   reverse conj_tac >- metis_tac[] >>
-  gen_tac >> disch_tac >> conj_tac
-  >- (irule ld_inst_input_ir >> metis_tac[]) >> conj_tac
-  >- (irule ld_numeric_operand_nonopaque >> simp[] >>
-      qexists_tac `inst` >> simp[] >>
-      qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> metis_tac[]) >>
-  `op_taint tn (EL i inst.inst_operands) = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-     qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> metis_tac[]) >>
-  gvs[op_taint_def]
+  qx_gen_tac `u` >> disch_tac >>
+  `MEM (Var u) inst.inst_operands` by metis_tac[] >>
+  conj_tac >- metis_tac[ld_inst_input_ir] >>
+  conj_tac >- metis_tac[ld_numeric_operand_nonopaque] >>
+  qpat_x_assum `op_taint tn _ = {}` mp_tac >> simp[op_taint_def]
 QED
 
 Theorem ld_oracle_call_dispatch:
@@ -195,19 +195,18 @@ Proof
      eval_operand (EL i inst.inst_operands) f.lf_tgt` by
     (rpt strip_tac >> irule ld_oracle_call_scalar_equal >> simp[] >>
      qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[] >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+   ~MEM inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_x_assum `inst.inst_opcode = CALL /\ _ \/ _` strip_assume_tac >> simp[]) >>
   `!op z. MEM op inst.inst_operands /\ eval_operand op f.lf_tgt = SOME z ==>
     ?w. eval_operand op f.lf_src = SOME w /\
       (op_prov f.lf_H op = NONE ==> w = z) /\
       (!k. op_prov f.lf_H op = SOME k ==> ld_wordrel A (SOME k) w z)` by
     (rpt strip_tac >>
-     `op_taint tn op = {}` by
-       (irule ld_numeric_operand_untainted >>
-        qexistsl_tac [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-        qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >> gvs[]) >>
+     `op_taint tn op = {}` by metis_tac[ld_numeric_operand_untainted] >>
      irule ld_numeric_operand_observation >> simp[] >>
      conj_tac >- (qexists_tac `tn` >> simp[]) >>
-     conj_tac >- (qexists_tac `inst` >> simp[] >>
-       qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[]) >>
+     conj_tac >- (qexists_tac `inst` >> fs[]) >>
      qexists_tac `P` >> simp[]) >>
   drule_all ld_oracle_call_dispatch >> strip_tac >>
   rename1 `eval_operand az f.lf_tgt = SOME n` >>
@@ -229,7 +228,7 @@ Theorem ld_observed_memory_read:
   ld_memory lo A tn s t /\
   access_ok lo G fn inst s /\ ld_ghost_ok fl A H G /\
   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
-  taint_ok fn tn inst s /\ ~about_to_revert fn inst s /\
+  taint_ok fn tn inst s /\
   ~in_revert_forward fn s /\
   ~MEM inst.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN] /\
   mem_read_ops inst = SOME ops /\
@@ -283,12 +282,11 @@ Proof
                              iao_max_size := SOME rz|> /\
    MEM (w2n x,w2n n) (source_memory_read_ranges inst s) /\
    MEM (w2n r,w2n rsize) (source_memory_write_ranges inst s) /\
-   ~about_to_revert fn inst s /\
    ~MEM inst.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN]` by
     (qpat_x_assum `_ \/ _` strip_assume_tac >> fs[] >>
      simp[mem_read_ops_def, mem_write_ops_def, source_memory_read_ranges_def,
        memory_range_of_operands_def, source_memory_write_ranges_def,
-       fixed_source_write_range_def, eval_operands_def, about_to_revert_def]) >>
+       fixed_source_write_range_def, eval_operands_def]) >>
   conj_tac
   >- (irule ld_observed_memory_read >> simp[] >>
       qexistsl_tac [`A`,`G`,`H`,`fl`,`fn`,`inst`,`lo`,
@@ -666,7 +664,7 @@ Theorem ld_sha3_observed_bytes:
   ld_memory lo A tn s t /\
   access_ok lo G fn inst s /\ ld_ghost_ok fl A H G /\
   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
-  taint_ok fn tn inst s /\ ~about_to_revert fn inst s /\
+  taint_ok fn tn inst s /\
   ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
   inst.inst_operands = [off;len] /\
   eval_operand off s = SOME x /\ eval_operand len s = SOME n /\

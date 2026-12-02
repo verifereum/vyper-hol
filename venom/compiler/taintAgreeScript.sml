@@ -472,7 +472,7 @@ Proof
   qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
   qpat_assum `ptr_discipline _ _ _` (irule_at Any) >> simp[] >>
-  gvs[taint_ok_def, about_to_revert_def, MEM] >> metis_tac[]
+  gvs[taint_ok_def, MEM] >> metis_tac[]
 QED
 
 Theorem taint_agree_read_fields:
@@ -1005,7 +1005,7 @@ Proof
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> irule taint_agree_external_operands >>
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `taint_ok _ _ _ _` (irule_at Any) >> simp[]) >>
+     (gvs [taint_ok_def] >> metis_tac [])) >>
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
@@ -1218,9 +1218,7 @@ Proof
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   drule_all taint_agree_create_snapshots >> strip_tac >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> irule taint_agree_external_operands >>
-     qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `taint_ok _ _ _ _` (irule_at Any) >> simp[] >> fs[MEM]) >>
+    (drule taint_agree_external_operands >> disch_then drule >> fs[MEM]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by metis_tac[taint_agree_call_ctx] >>
   `IS_SOME (eval_operands inst.inst_operands s) =
    IS_SOME (eval_operands inst.inst_operands t)` by
@@ -1367,9 +1365,7 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >> irule taint_agree_external_operands >>
-     qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `taint_ok _ _ _ _` (irule_at Any) >> simp[] >> fs[MEM]) >>
+    (drule taint_agree_external_operands >> disch_then drule >> fs[MEM]) >>
   `!off len. MEM (off,len) (source_memory_read_ranges inst s) ==>
      read_memory off len s = read_memory off len t` by
     (rpt strip_tac >> irule taint_agree_external_read >>
@@ -1831,12 +1827,14 @@ Proof
                simp[venomInstTheory.get_instruction_def] >>
              drule_all memSafeRunTheory.revert_forward_at_opcode >> fs[MEM]) >>
           irule taint_agree_mcopy_step >> metis_tac[]) >>
-      irule taint_agree_source_copy_step >> fs[MEM] >> metis_tac[]) >>
+      `MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES;
+                             RETURNDATACOPY; EXTCODECOPY]` by fs[MEM] >>
+      drule_all taint_agree_source_copy_step >> simp[]) >>
   conj_tac
   >- (rpt strip_tac >> fs[MEM] >>
       gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   reverse conj_tac
-  >- (rpt strip_tac >> irule taint_agree_copy_abort >> metis_tac[]) >>
+  >- (rpt strip_tac >> drule_all taint_agree_copy_abort >> simp[]) >>
   rpt strip_tac >> fs[MEM] >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
@@ -1866,7 +1864,7 @@ Proof
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
      qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
-     gvs[taint_ok_def, about_to_revert_def,
+     gvs[taint_ok_def,
          source_memory_read_ranges_def, memory_range_of_operands_def] >> metis_tac[]) >>
   simp[GSYM read_memory_def] >>
   simp[step_taint_def, mem_taint_def, out_taint_def, store_taint_def,
@@ -1995,7 +1993,7 @@ Proof
      qpat_assum `taint_agree _ _ _ _ _` (irule_at Any) >>
      qpat_assum `ptr_discipline _ _ _` (irule_at Any) >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >>
-     gvs[taint_ok_def, about_to_revert_def,
+     gvs[taint_ok_def,
          source_memory_read_ranges_def, memory_range_of_operands_def, REVERSE_APPEND] >> metis_tac[]) >>
   simp[GSYM read_memory_def] >>
   gvs[] >>
@@ -2108,10 +2106,14 @@ Proof
   >- (rpt strip_tac >> Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD]`
       >- (irule taint_agree_load_word >> metis_tac[]) >>
       Cases_on `inst.inst_opcode = MSTORE8`
-      >- (irule taint_agree_byte_store_step >>
-          gvs[venomWfTheory.inst_wf_def] >> metis_tac[]) >>
-      irule taint_agree_word_store_step >> fs[MEM] >>
-      gvs[venomWfTheory.inst_wf_def] >> metis_tac[]) >>
+      >- (`inst.inst_outputs = []` by fs[venomWfTheory.inst_wf_def] >>
+          drule_all taint_agree_byte_store_step >> simp[]) >>
+      `MEM inst.inst_opcode [MSTORE; ISTORE]` by fs[MEM] >>
+      `inst.inst_outputs = []` by
+        (qpat_x_assum `MEM inst.inst_opcode [MSTORE; ISTORE]`
+           (strip_assume_tac o REWRITE_RULE [MEM]) >>
+         fs[venomWfTheory.inst_wf_def]) >>
+      drule_all taint_agree_word_store_step >> simp[]) >>
   rpt conj_tac >> rpt strip_tac >> fs[MEM] >>
   gvs[step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def, AllCaseEqs()]
 QED
@@ -2947,14 +2949,14 @@ Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   Cases_on `MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT]`
-  >- (irule taint_agree_assert_step >> metis_tac[]) >>
+  >- (drule_all taint_agree_assert_step >> simp[]) >>
   `MEM inst.inst_opcode [RET; STOP; SINK; RETURN; SELFDESTRUCT]` by fs[MEM] >>
   conj_tac
   >- (rpt strip_tac >> fs[MEM] >>
       gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   conj_tac
   >- (rpt strip_tac >> Cases_on `inst.inst_opcode = RET`
-      >- (irule taint_agree_ret >> metis_tac[]) >>
+      >- (drule_all taint_agree_ret >> simp[]) >>
       fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   conj_tac
   >- (rpt strip_tac >> Cases_on `inst.inst_opcode = RETURN`
@@ -3024,11 +3026,13 @@ Proof
       >- metis_tac[taint_agree_delegatecall_not_terminal] >>
       fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(), exec_create_not_Halt]) >>
   rpt strip_tac >>
+  `step_inst_base inst s = Abort a s'` by simp[] >>
   Cases_on `MEM inst.inst_opcode [CALL; STATICCALL]`
-  >- (irule taint_agree_call_abort >> metis_tac[]) >>
+  >- (drule_all taint_agree_call_abort >> simp[]) >>
   Cases_on `inst.inst_opcode = DELEGATECALL`
-  >- (irule taint_agree_delegatecall_abort >> metis_tac[]) >>
-  irule taint_agree_create_abort >> fs[MEM] >> metis_tac[]
+  >- (drule_all taint_agree_delegatecall_abort >> simp[]) >>
+  `MEM inst.inst_opcode [CREATE; CREATE2]` by fs[MEM] >>
+  drule_all taint_agree_create_abort >> simp[]
 QED
 
 Theorem taint_agree_dload:
@@ -3133,9 +3137,9 @@ Proof
   Cases_on `MEM inst.inst_opcode [SHA3; LOG]`
   >- (irule taint_agree_memory_observation_step >> metis_tac[]) >>
   Cases_on `MEM inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE]`
-  >- (irule taint_agree_storage_step >> metis_tac[]) >>
+  >- (irule taint_agree_storage_step >> gvs[taint_ok_def]) >>
   Cases_on `MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; INVALID; REVERT]`
-  >- (irule taint_agree_assert_step >> metis_tac[]) >>
+  >- (irule taint_agree_assert_step >> gvs[taint_ok_def]) >>
   `~in_revert_forward fn s` by
     (spose_not_then assume_tac >>
      gvs[in_revert_forward_def, active_inst_def] >>
@@ -3157,42 +3161,42 @@ Resume taint_agree_step_base[ordinary]:
       Cases_on `MEM inst.inst_opcode
         [ADD; SUB; MUL; Div; Mod; SDIV; SMOD; Exp; EQ; LT; GT; SLT; SGT;
          AND; OR; XOR; SIGNEXTEND; BYTE; OFFSET]`
-      >- (irule taint_agree_pure2 >> metis_tac[]) >>
+      >- (irule taint_agree_pure2 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [ISZERO; NOT]`
-      >- (irule taint_agree_pure1 >> metis_tac[]) >>
+      >- (irule taint_agree_pure1 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [ADDMOD; MULMOD]`
-      >- (irule taint_agree_pure3 >> metis_tac[]) >>
+      >- (irule taint_agree_pure3 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [SHL; SHR; SAR]`
-      >- (irule taint_agree_shift >> metis_tac[]) >>
+      >- (irule taint_agree_shift >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode
         [CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
          COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE;
          BLOBBASEFEE; CALLDATASIZE; CODESIZE; RETURNDATASIZE; SELFBALANCE]`
-      >- (irule taint_agree_read0 >> metis_tac[]) >>
+      >- (irule taint_agree_read0 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode
         [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD]`
-      >- (irule taint_agree_read1 >> metis_tac[]) >>
+      >- (irule taint_agree_read1 >> gvs[taint_ok_def]) >>
       Cases_on `MEM inst.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP]`
-      >- (irule taint_agree_frame_scalar >> metis_tac[]) >>
+      >- (irule taint_agree_frame_scalar >> gvs[taint_ok_def]) >>
       suspend "small_ok") >>
   suspend "ordinary_terminal"
 QED
 
 Resume taint_agree_step_base[small_ok]:
   Cases_on `inst.inst_opcode = DLOAD`
-  >- (irule taint_agree_dload >> metis_tac[]) >>
+  >- (irule taint_agree_dload >> gvs[taint_ok_def]) >>
   Cases_on `inst.inst_opcode = ASSIGN`
-  >- (irule taint_agree_assign >> metis_tac[]) >>
+  >- (irule taint_agree_assign >> simp[]) >>
   Cases_on `inst.inst_opcode = GAS`
-  >- (irule taint_agree_gas >> metis_tac[]) >>
+  >- (irule taint_agree_gas >> simp[]) >>
   Cases_on `inst.inst_opcode = BUMP`
-  >- (irule taint_agree_bump >> metis_tac[]) >>
+  >- (irule taint_agree_bump >> gvs[taint_ok_def]) >>
   Cases_on `inst.inst_opcode = NOP`
-  >- (irule taint_agree_identity >> simp[] >> metis_tac[]) >>
+  >- (irule taint_agree_identity >> gvs[taint_ok_def]) >>
   Cases_on `MEM inst.inst_opcode [JMP; JNZ; DJMP]`
   >- (irule taint_agree_jump >>
       `inst.inst_outputs = []` by
-        (fs[MEM] >> gvs[venomWfTheory.inst_wf_def]) >> metis_tac[]) >>
+        (fs[MEM] >> gvs[venomWfTheory.inst_wf_def]) >> gvs[taint_ok_def]) >>
   fs[MEM] >> Cases_on `inst.inst_opcode` >>
   TRY (qpat_x_assum `~(c = c)` mp_tac >> simp[] >> NO_TAC) >>
   gvs[step_inst_base_opcode_eqs]

@@ -2560,8 +2560,7 @@ QED
 Theorem scfg_restrict_pos_observations:
   wf_function f /\ scfg_restrict_pos f i s g j t /\ active_inst g j t ==>
   scfg_data_agree s t /\ i = j /\
-  (in_revert_forward f s ==> in_revert_forward g t) /\
-  (about_to_revert f i s ==> about_to_revert g j t)
+  (in_revert_forward f s ==> in_revert_forward g t)
 Proof
   strip_tac >> fs[scfg_restrict_pos_def] >> gvs[] >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) (remove_unreachable_blocks f).fn_blocks)` by
@@ -2571,7 +2570,7 @@ Proof
     (fs[active_inst_def] >> metis_tac[venomExecProofsTheory.MEM_lookup_block]) >>
   `lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by
     metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_lookup_back, wf_function_def] >>
-  simp[scfg_data_agree_def, in_revert_forward_def, about_to_revert_def,
+  simp[scfg_data_agree_def, in_revert_forward_def,
        active_inst_def] >>
   fs[wf_function_def, fn_labels_def] >>
   metis_tac[venomExecProofsTheory.MEM_lookup_block,
@@ -2795,54 +2794,6 @@ Proof
   metis_tac[scfg_bypass_block_pair]
 QED
 
-Theorem scfg_bypass_pos_about_to_revert:
-  wf_function f /\ scfg_bypass_pos f i s g j t /\
-  active_inst f i s /\ active_inst g j t ==>
-  (about_to_revert f i s ==> about_to_revert g j t)
-Proof
-  strip_tac >> drule scfg_bypass_pos_cases >> strip_tac
-  >- gvs[] >> strip_tac >>
-  `?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by
-    (fs[active_inst_def, wf_function_def, fn_labels_def] >>
-     metis_tac[venomExecProofsTheory.MEM_lookup_block]) >>
-  `get_instruction bb s.vs_inst_idx = SOME i` by metis_tac[scfg_active_lookup] >>
-  `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
-  `no_phis bb` by
-    (fs[no_phis_def, EVERY_MEM] >>
-     metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM, lookup_block_member_label]) >>
-  `?k r. get_instruction bb k = SOME r /\ r.inst_opcode = REVERT` by
-    (Cases_on `i.inst_opcode = REVERT`
-     >- (qexistsl_tac [`s.vs_inst_idx`, `i`] >> simp[]) >>
-     fs[about_to_revert_def] >>
-     qexistsl_tac [`SUC s.vs_inst_idx`, `rinst`] >> simp[] >>
-     qspecl_then [`f`, `rinst`, `s with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac
-       (Q.GENL [`fn`, `i`, `t`] scfg_active_lookup) >> simp[]) >>
-  `(scfg_bypass_block a b bb).bb_instructions = bb.bb_instructions` by
-    (irule scfg_bypass_block_revert_instructions >> metis_tac[]) >>
-  `lookup_block t.vs_current_bb g.fn_blocks = SOME (scfg_bypass_block a b bb)` by
-    (drule scfg_bypass_lookup_eq >>
-     disch_then (qspec_then `s.vs_current_bb` mp_tac) >>
-     fs[scfg_bypass_aligned_def, scfg_ctrl_def]) >>
-  `wf_function g` by
-    metis_tac[simplifyCfgBypassPreconditionTheory.scfg_bypass_normalized,
-      simplifyCfgStaticInterfaceTheory.scfg_normalized_static,
-      simplifyCfgStaticInterfaceTheory.scfg_static_wf] >>
-  `get_instruction (scfg_bypass_block a b bb) t.vs_inst_idx = SOME j` by
-    metis_tac[scfg_active_lookup] >>
-  `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx` by
-    fs[scfg_bypass_aligned_def, scfg_ctrl_def] >>
-  `i = j` by gvs[get_instruction_def] >>
-  qpat_x_assum `j = scfg_bypass_image _ _ _ _ _` kall_tac >>
-  qpat_x_assum `i = j` SUBST_ALL_TAC >>
-  fs[about_to_revert_def] >>
-  qexists_tac `rinst` >> simp[] >>
-  irule scfg_lookup_active >>
-  qexistsl_tac [`t`, `scfg_bypass_block a b bb`] >> simp[] >>
-  qspecl_then [`f`, `rinst`, `s with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac
-    (Q.GENL [`fn`, `i`, `t`] scfg_active_lookup) >>
-  simp[get_instruction_def]
-QED
-
 Theorem scfg_merge_pos_revert_forward:
   wf_function f /\ EVERY (\h. h.inst_opcode <> PHI) (fn_insts f) /\
   scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t ==>
@@ -2871,42 +2822,6 @@ Proof
   fs[revert_forward_at_def] >> metis_tac[scfg_chain_block_pair_other]
 QED
 
-Theorem scfg_merge_pos_about_to_revert:
-  wf_function f /\ EVERY (\h. h.inst_opcode <> PHI) (fn_insts f) /\
-  scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t ==>
-  (about_to_revert f i s ==> about_to_revert g j t)
-Proof
-  simp[scfg_merge_pos_def] >> strip_tac
-  >- gvs[] >>
-  simp[about_to_revert_def] >> strip_tac >- simp[] >>
-  simp[] >>
-  `?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb` by
-    (fs[active_inst_def, wf_function_def, fn_labels_def] >>
-     metis_tac[venomExecProofsTheory.MEM_lookup_block]) >>
-  `get_instruction bb (SUC s.vs_inst_idx) = SOME rinst` by
-    (qspecl_then [`f`, `rinst`, `s with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac
-       (Q.GENL [`fn`, `i`, `t`] scfg_active_lookup) >> simp[]) >>
-  `s.vs_current_bb <> a.bb_label` by
-    (strip_tac >>
-     `bb = a` by (fs[scfg_chain_hyp_def] >> gvs[]) >>
-     metis_tac[scfg_chain_left_no_revert]) >>
-  `scfg_chain_segment a b (s with vs_inst_idx := SUC s.vs_inst_idx)
-     (t with vs_inst_idx := SUC t.vs_inst_idx)` by
-    (fs[scfg_chain_segment_def] >>
-     simp[scfg_chain_segment_def, scfg_payload_def, scfg_ctrl_def] >>
-     fs[scfg_payload_def, scfg_ctrl_def] >>
-     qpat_x_assum `t = _` (fn th => once_rewrite_tac[th]) >>
-     simp[venom_state_component_equality]) >>
-  `?bt. lookup_block t.vs_current_bb (scfg_chain f a b).fn_blocks = SOME bt /\
-     get_instruction bt (SUC t.vs_inst_idx) = SOME rinst` by
-    (qpat_assum `scfg_chain_segment _ _ (s with vs_inst_idx := _) _`
-       (mp_then Any mp_tac scfg_chain_segment_instruction) >>
-     simp[]) >>
-  qexists_tac `rinst` >> simp[] >>
-  irule scfg_lookup_active >> qexistsl_tac [`t`, `bt`] >> simp[] >>
-  metis_tac[lookup_block_member_label]
-QED
-
 Theorem scfg_data_agree_read_ranges:
   scfg_data_agree s t ==>
   source_memory_read_ranges inst s = source_memory_read_ranges inst t
@@ -2922,7 +2837,6 @@ QED
 
 Theorem scfg_taint_ok_transport:
   scfg_data_agree s t /\
-  (about_to_revert f i s ==> about_to_revert g i t) /\
   taint_ok f tn i s ==> taint_ok g tn i t
 Proof
   strip_tac >>
@@ -2938,10 +2852,9 @@ Theorem scfg_merge_pos_taint_ok:
   scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t /\
   taint_ok f tn i s ==> taint_ok g tn j t
 Proof
-  strip_tac >>
-  `i = j` by fs[scfg_merge_pos_def] >> gvs[] >>
-  irule scfg_taint_ok_transport >>
-  metis_tac[scfg_merge_pos_data, scfg_merge_pos_about_to_revert]
+  strip_tac >> drule scfg_merge_pos_data >> strip_tac >> gvs[] >>
+  drule_all scfg_taint_ok_transport >> simp[taint_ok_def]
+  >> (metisTools.METIS_TAC [])
 QED
 
 Theorem scfg_restrict_pos_taint_ok:
@@ -2950,7 +2863,8 @@ Theorem scfg_restrict_pos_taint_ok:
   taint_ok g tn j t
 Proof
   strip_tac >> drule_all scfg_restrict_pos_observations >> strip_tac >>
-  gvs[] >> irule scfg_taint_ok_transport >> metis_tac[]
+  gvs[] >> drule_all scfg_taint_ok_transport >> simp[taint_ok_def] >>
+  metis_tac[]
 QED
 
 Theorem scfg_bypass_pos_taint_ok:
@@ -2970,8 +2884,9 @@ Proof
          simp[scfg_bypass_image_ordinary]) >>
       qpat_x_assum `j = scfg_bypass_image _ _ _ _ _` kall_tac >>
       qpat_x_assum `j = i` SUBST_ALL_TAC >>
-      irule scfg_taint_ok_transport >>
-      metis_tac[scfg_bypass_pos_about_to_revert]) >>
+      drule_all scfg_taint_ok_transport >>
+      pure_rewrite_tac[taint_ok_def] >>
+      disch_then (ACCEPT_TAC o SPEC_ALL)) >>
   `i.inst_opcode = JNZ` by metis_tac[scfg_bypass_active_source_terminator] >>
   `j.inst_opcode = JNZ \/ j.inst_opcode = JMP` by
     metis_tac[scfg_bypass_image_opcode] >>
@@ -3955,13 +3870,11 @@ QED
 
 Theorem scfg_live_position_edge_revert:
   scfg_live_position_edge (f,i,s) (g,j,t) ==>
-  (in_revert_forward f s ==> in_revert_forward g t) /\
-  (about_to_revert f i s ==> about_to_revert g j t)
+  (in_revert_forward f s ==> in_revert_forward g t)
 Proof
   simp[scfg_live_position_edge_def, scfg_position_edge_def] >> strip_tac
-  >- metis_tac[scfg_merge_pos_revert_forward, scfg_merge_pos_about_to_revert,
-               scfg_no_phi_insts_iff]
-  >- metis_tac[scfg_bypass_pos_revert_forward, scfg_bypass_pos_about_to_revert] >>
+  >- metis_tac[scfg_merge_pos_revert_forward, scfg_no_phi_insts_iff]
+  >- metis_tac[scfg_bypass_pos_revert_forward] >>
   fs[scfg_optional_restrict_pos_def, scfg_optional_restrict_pair_def] >> gvs[] >>
   `scfg_restrict_pos f i s (remove_unreachable_blocks f) i s` by
     simp[scfg_restrict_pos_def] >>
@@ -3971,9 +3884,7 @@ QED
 Theorem scfg_live_position_trace_revert_tuple:
   !p q. RTC scfg_live_position_edge p q ==>
   (in_revert_forward (FST p) (SND (SND p)) ==>
-    in_revert_forward (FST q) (SND (SND q))) /\
-  (about_to_revert (FST p) (FST (SND p)) (SND (SND p)) ==>
-    about_to_revert (FST q) (FST (SND q)) (SND (SND q)))
+    in_revert_forward (FST q) (SND (SND q)))
 Proof
   ho_match_mp_tac RTC_INDUCT >> rpt strip_tac >>
   PairCases_on `p` >> PairCases_on `p'` >>
@@ -3982,8 +3893,7 @@ QED
 
 Theorem scfg_live_position_trace_revert:
   scfg_live_position_trace f i s g j t ==>
-  (in_revert_forward f s ==> in_revert_forward g t) /\
-  (about_to_revert f i s ==> about_to_revert g j t)
+  (in_revert_forward f s ==> in_revert_forward g t)
 Proof
   simp[scfg_live_position_trace_def] >> strip_tac >>
   qspecl_then [`(f,i,s)`, `(g,j,t)`] mp_tac

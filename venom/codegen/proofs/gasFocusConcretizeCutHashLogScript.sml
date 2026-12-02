@@ -18,7 +18,6 @@ Theorem focus_hash_log_untainted[local]:
               off+j NOTIN tn.t_mem)
 Proof
   strip_tac >>
-  `~about_to_revert fn inst s` by (fs[MEM] >> simp[about_to_revert_def]) >>
   conj_tac >- (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   rpt strip_tac >> fs[MEM] >> gvs[taint_ok_def] >>
   qpat_x_assum `!off' len i. _`

@@ -184,7 +184,6 @@ Resume dload_joint_tracked_log_next_static[semantic]:
      `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)` by
        simp[get_instruction_def] >>
      drule_all revert_forward_at_opcode >> simp[]) >>
-  `~about_to_revert f i s` by simp[about_to_revert_def] >>
   `fn_inst_wf f` by fs[o1_fn_shape_def] >>
   `inst_wf i` by
     (gvs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>

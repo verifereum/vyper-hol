@@ -380,7 +380,7 @@ saved clauses and produced source annotated successor, unless terminal.
    shared constant. Check INITIAL_FMP raw admission separately.
 18 CALLDATACOPY CODECOPY EXTCODECOPY RETURNDATACOPY: source bytes/code/data
    agreement and destination range transport, returndata bounds, post C10.
-19 SHA3 LOG: clean memory observations from taint_ok outside about_to_revert;
+19 SHA3 LOG: clean memory observations from taint_ok;
    clean operand/range transport. LOG equality not itself a taint-row goal.
 20 CALL STATICCALL: request-growing paths, outcome consumption/adoption guard,
    pre-request taint coverage; precompile paths may have NO new request.
@@ -393,8 +393,7 @@ saved clauses and produced source annotated successor, unless terminal.
 NORMAL / REVERT-FORWARD MODES AND NEXT DECOMPOSITION
 --------------------------------------------------
 Normal range consumers require ~in_revert_forward fn s. access_ok weakens in
-revert-forward execution; taint_ok's clean-memory observation premise is
-conditional on ~about_to_revert fn i s. Thus neither MSTORE nor MLOAD normal
+revert-forward execution. Thus neither MSTORE nor MLOAD normal
 interfaces can cover that mode. A separate mode must show either matched
 remaining observations or that the forward suffix reaches Revert_abort
 without request/halt observations. That property is NOT yet proved and must

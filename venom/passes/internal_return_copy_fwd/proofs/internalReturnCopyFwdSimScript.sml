@@ -949,8 +949,9 @@ Proof
         qexistsl_tac [`s.vs_inst_idx`, `pos`] >>
         gvs[wf_ssa_def, MEM, invokeCopyFwdCommonDefsTheory.is_mem_addr_position_def]) >>
      `op_taint tn op = {}` by
-       (irule taint_ok_observation_operand >> simp[] >>
-        metis_tac[EL_MEM, MEM]) >>
+       (`MEM op inst.inst_operands` by metis_tac[EL_MEM] >>
+        drule taint_ok_observation_operand >>
+        disch_then irule >> fs[MEM]) >>
      metis_tac[taint_agree_operand_clean]) >>
   `!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op s) ==>
     IS_SOME (eval_operand (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb) op) t)` by
@@ -1633,9 +1634,10 @@ Proof
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> simp[] >> metis_tac[]) >>
-  `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule taint_ok_observation_operand >> simp[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >> irule taint_ok_observation_read >>
+     qexistsl_tac [`fn`, `inst`, `w2n nw`, `s`] >> simp[]) >>
+  `op_taint tn len = {}` by
+    (drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
     metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
@@ -1692,9 +1694,12 @@ Proof
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> simp[] >> metis_tac[]) >>
-  `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule taint_ok_observation_operand >> simp[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >> irule taint_ok_observation_read >>
+     qexistsl_tac [`fn`, `inst`, `w2n nw`, `s`] >> simp[]) >>
+  `op_taint tn value = {} /\ op_taint tn len = {}` by
+    (conj_tac >> drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
+  `eval_operand value t = SOME vw /\ eval_operand len t = SOME nw` by
+    (drule taint_agree_operand_clean >> disch_then (fn th => fs[th])) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
     metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
@@ -1714,11 +1719,9 @@ Proof
     (gvs[ircf_block_plan_def, ircf_redirect_op_def] >> metis_tac[]) >>
   `MEM inst.inst_opcode [CREATE; CREATE2]` by simp[] >>
   drule_all taint_agree_create_snapshots >> strip_tac >>
-  `?t'. step_inst_base ti t = OK t' /\
-     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk)
-       (step_taint inst s s' tn) s' t'` by
-    (irule taint_agree_translated_create_step >> simp[out_taint_def, eval_operand_def] >>
-     metis_tac[taint_agree_operand_clean, MEM]) >>
+  `out_taint tn inst s = {}` by simp[out_taint_def] >>
+  `eval_operand (Var v) s = SOME w` by simp[eval_operand_def] >>
+  drule_all taint_agree_translated_create_step >> strip_tac >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
@@ -1756,31 +1759,45 @@ Proof
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> simp[] >> metis_tac[]) >>
+    (rpt gen_tac >> disch_tac >> drule taint_ok_observation_read >>
+     disch_then (qspecl_then [`q`, `w2n w`, `w2n nw`] mp_tac) >> simp[]) >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule taint_ok_observation_operand >> simp[] >> metis_tac[]) >>
+    (rpt strip_tac >> drule taint_ok_observation_operand >> disch_then irule >> simp[]) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
-  `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
-    metis_tac[ircf_tbb_def, ircf_transform_block_plan, venomExecPropsTheory.lookup_block_MEM] >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
+    (simp[ircf_tbb_def] >> irule ircf_transform_block_plan >> simp[]) >>
   `!pos. pos < LENGTH inst.inst_operands /\ pos <> 1 ==>
     ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb) (EL pos inst.inst_operands) =
       EL pos inst.inst_operands` by
     (rpt strip_tac >> irule ircf_redirect_non_address_operand >> simp[] >>
-     conj_tac >- metis_tac[venomWfTheory.wf_ssa_def] >>
+     conj_tac >- fs[venomWfTheory.wf_ssa_def] >>
      qexistsl_tac [`s.vs_inst_idx`, `pos`] >>
      gvs[invokeCopyFwdCommonDefsTheory.is_mem_addr_position_def]) >>
+  `ti = inst with inst_operands :=
+    MAP (ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb)) inst.inst_operands` by
+    (qpat_assum `ircf_block_plan _ _ _` (strip_assume_tac o REWRITE_RULE [ircf_block_plan_def]) >>
+     qpat_assum `!i. i < LENGTH bb.bb_instructions ==> _`
+       (qspec_then `s.vs_inst_idx` mp_tac) >> gvs[]) >>
   `ti.inst_opcode = CREATE2 /\ ti.inst_operands =
     [value; Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v); len; salt] /\
     ti.inst_outputs = inst.inst_outputs` by
-    (qpat_x_assum `!pos. _` (fn th => map_every mp_tac [Q.SPEC `0` th, Q.SPEC `2` th, Q.SPEC `3` th]) >>
-     simp[] >> rpt strip_tac >> gvs[ircf_block_plan_def, ircf_redirect_op_def] >> metis_tac[]) >>
+    (qpat_x_assum `inst = EL _ _` kall_tac >>
+     qpat_x_assum `ti = EL _ _` kall_tac >>
+     qpat_x_assum `!pos. _` (fn th =>
+       map_every (fn q => qspec_then q mp_tac th) [`0`, `2`, `3`]) >>
+     simp[] >> rpt strip_tac >> simp[ircf_redirect_op_def]) >>
+  `!op. MEM op inst.inst_operands ==> eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >> sym_tac >> drule taint_agree_operand_clean >> disch_then irule >> simp[]) >>
+  `eval_operand value t = SOME vw /\ eval_operand len t = SOME nw /\
+   eval_operand salt t = SOME sw` by
+    (qpat_assum `!op. MEM op inst.inst_operands ==> eval_operand op t = eval_operand op s`
+       (fn th => map_every (fn q => qspec_then q mp_tac th) [`value`, `len`, `salt`]) >> simp[]) >>
+  `eval_operand (Var v) s = SOME w /\ out_taint tn inst s = {}` by
+    simp[eval_operand_def, out_taint_def] >>
   `MEM inst.inst_opcode [CREATE; CREATE2]` by simp[] >>
   drule_all taint_agree_create_snapshots >> strip_tac >>
-  `?t'. step_inst_base ti t = OK t' /\
-     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk)
-       (step_taint inst s s' tn) s' t'` by
-    (irule taint_agree_translated_create2_step >> simp[out_taint_def, eval_operand_def] >>
-     metis_tac[taint_agree_operand_clean, MEM]) >>
+  drule_all taint_agree_translated_create2_step >> strip_tac >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
@@ -1812,18 +1829,21 @@ Theorem ircf_redirect_log_ok:
 Proof
   strip_tac >>
   `taint_ok fn tn inst s /\ ?P. fn_ptr_ok P fn` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+    (drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
   `?ops. mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v` by
     (Cases_on `tops` >> simp[memLocDefsTheory.mem_read_ops_def, REVERSE_APPEND]) >>
   `MEM (w2n w,w2n nw) (source_memory_read_ranges inst s) /\
     inst.inst_opcode <> ASSIGN /\ MEM (Var v) inst.inst_operands` by
     simp[contextCodegenRelTheory.source_memory_read_ranges_def,
          contextCodegenRelTheory.memory_range_of_operands_def, eval_operand_def, MEM_REVERSE,
-         REVERSE_APPEND] >>
+         REVERSE_APPEND, arithmeticTheory.ADD_COMM] >>
   `!q. q < w2n nw ==> w2n w+q NOTIN tn.t_mem` by
-    (rpt gen_tac >> disch_tac >> irule taint_ok_observation_read >> simp[] >> metis_tac[]) >>
-  `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule taint_ok_observation_operand >> simp[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >> irule taint_ok_observation_read >>
+     qexistsl_tac [`fn`, `inst`, `w2n nw`, `s`] >> simp[]) >>
+  `!op. MEM op (len :: tops) ==> op_taint tn op = {}` by
+    (rpt strip_tac >> drule taint_ok_observation_operand >> disch_then irule >>
+     simp[MEM_REVERSE] >> metis_tac[MEM]) >>
   drule_all ircf_redirect_clean_read_slice >> strip_tac >>
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb) /\
     MEM inst (fn_insts fn)` by
@@ -1841,15 +1861,21 @@ Proof
   `ti.inst_opcode = LOG /\ ti.inst_outputs = [] /\ ti.inst_operands =
     Lit tc :: REVERSE (Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v) :: len :: tops)` by
     (gvs[ircf_block_plan_def, MAP_REVERSE, ircf_redirect_op_def] >> metis_tac[]) >>
+  `eval_operand len t = SOME nw` by
+    (`op_taint tn len = {}` by metis_tac[MEM] >>
+     drule_all taint_agree_operand_clean >> simp[]) >>
   `eval_operands tops t = SOME topics` by
     (qsuff_tac `eval_operands tops s = eval_operands tops t` >- simp[] >>
      irule taint_agree_operands_clean >> simp[EVERY_MEM] >>
-     metis_tac[MEM, MEM_REVERSE]) >>
+     metis_tac[MEM]) >>
   `?t'. step_inst_base ti t = OK t' /\
      taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk)
        (step_taint inst s s' tn) s' t'` by
-    (irule taint_agree_translated_log_step >> simp[eval_operand_def] >>
-     metis_tac[taint_agree_operand_clean, MEM, MEM_REVERSE]) >>
+    (irule taint_agree_translated_log_step >> asm_rewrite_tac[] >>
+     qexistsl_tac [`Var v`, `len`, `nw`, `w`, `r`,
+       `Var (ircf_redirect fn bb (ircf_tbb fn_meta rma C fn bb) v)`,
+       `tc`, `len`, `topics`, `tops`, `tops`] >>
+     simp[] >> fs[eval_operand_def]) >>
   qexists_tac `t'` >> simp[] >> irule ircf_dead_step_agree >>
   qexistsl_tac [`C`, `0`, `inst`, `s`] >> gvs[step_inst_non_invoke]
 QED
@@ -2797,27 +2823,39 @@ Theorem ircf_setup_entry:
   cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |>)::stk) (MAP (op_prov G) ops) FEMPTY (tn
   with t_var := FEMPTY) callee cs
 Proof
-  simp[] >> strip_tac >>
-  `eval_operands ops s = eval_operands ops t` by
-    (irule ircf_invoke_arguments >> metis_tac[]) >>
+  strip_tac >>
+  `eval_operands ops t = SOME args` by
+    (drule_all ircf_invoke_arguments >> simp[]) >>
   drule_all frame_reachable_call_block_reach >> strip_tac >>
   qmatch_goalsub_abbrev_tac `setup_callee callee'` >>
+  `callee.fn_blocks <> []` by
+    (qpat_x_assum `setup_callee callee args s = SOME cs` mp_tac >>
+     Cases_on `callee.fn_blocks = []` >> simp[setup_callee_def, NULL_EQ]) >>
+  `fn_entry_label callee' = fn_entry_label callee` by
+    simp[Abbr `callee'`, ircf_transform_function_entry_label] >>
   `callee'.fn_blocks <> [] /\
    (HD callee'.fn_blocks).bb_label = (HD callee.fn_blocks).bb_label` by
-    (qspec_then `callee` mp_tac
-      (Q.SPECL [`fn_meta`, `C.ctx_functions`, `rma`]
-        ircf_transform_function_entry_label) >>
-     gvs[Abbr `callee'`, setup_callee_def, fn_entry_label_def,
-         entry_block_def, NULL_EQ] >>
-     Cases_on `(ircf_transform_function fn_meta C.ctx_functions rma callee).fn_blocks` >>
-     gvs[]) >>
-  drule_all taint_agree_setup_callee >> strip_tac >>
-  qexists_tac `ct` >> gvs[] >>
-  simp[ircf_R_def] >>
-  conj_tac
-  >- (qexists_tac `tn with t_var := FEMPTY` >>
-      gvs[setup_callee_def, NULL_EQ, ircf_dead_def, site_bytes_def]) >>
-  gvs[setup_callee_def, NULL_EQ, ircf_cross_def] >> gvs[]
+    (qpat_x_assum `fn_entry_label callee' = fn_entry_label callee` mp_tac >>
+     Cases_on `callee'.fn_blocks = []` >>
+     simp[fn_entry_label_def, entry_block_def, NULL_EQ]) >>
+  drule_all taint_agree_setup_callee >>
+  disch_then (qx_choose_then `ct` strip_assume_tac) >>
+  qexists_tac `ct` >> simp[] >>
+  `cs.vs_prev_bb = NONE /\ cs.vs_allocas = FEMPTY` by
+    (qpat_x_assum `setup_callee callee args s = SOME cs` mp_tac >>
+     simp[setup_callee_def, NULL_EQ] >>
+     disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+  simp[ircf_R_def] >> conj_tac
+  >- (qpat_x_assum `taint_agree D _ (tn with t_var := FEMPTY) cs ct` mp_tac >>
+      simp[ircf_dead_def, site_bytes_def]) >>
+  `cs.vs_memory = s.vs_memory` by
+    (qpat_assum `setup_callee callee args s = SOME cs`
+       (mp_tac o MATCH_MP setup_callee_shared_fields) >> simp[]) >>
+  `ct.vs_memory = t.vs_memory` by
+    (qpat_assum `setup_callee callee' args t = SOME ct`
+       (mp_tac o MATCH_MP setup_callee_shared_fields) >> simp[]) >>
+  qpat_x_assum `ircf_cross _ _ s t` mp_tac >>
+  simp[ircf_cross_def, ircf_gam_stk_def]
 QED
 
 Theorem ircf_invoke_restore_gam:

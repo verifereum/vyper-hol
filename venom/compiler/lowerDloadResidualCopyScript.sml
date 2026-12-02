@@ -114,12 +114,13 @@ Proof
                  else [off;sz]) /\ op = Var v ==> v NOTIN fn_pv P fn` by
     (mp_tac (Q.INST [`pv` |-> `fn_pv P fn`] ld_payload_scalars_not_pointer) >>
      simp[]) >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
+  drule_all ld_annotated_taint_ok >> disch_tac >>
+  `i.inst_opcode <> ASSIGN /\
+   ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
+     strip_tac >> simp[]) >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule ld_taint_operand_clean >>
-     goal_assum (drule_at Any) >>
-     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-     strip_tac >> simp[] >> metis_tac[]) >>
+    (rpt strip_tac >> drule_all ld_taint_operand_clean >> simp[]) >>
   conj_tac >- asm_rewrite_tac[] >> rpt strip_tac >>
   `MEM op i.inst_operands` by
     (Cases_on `i.inst_opcode = EXTCODECOPY` >> gvs[MEM] >> metis_tac[]) >>

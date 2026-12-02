@@ -81,7 +81,7 @@ Proof
        (!op. MEM op inst.inst_operands ==> op_taint tn op = {})` by
        (irule dload_create_operand_safety >> simp[] >>
         conj_tac >- metis_tac[] >>
-        metis_tac[]) >>
+        qexists `ARB` >> qexists `s` >> fs[taint_ok_def]) >>
      fs[EVERY_MEM] >> metis_tac[MEM]) >>
   `eval_operand szop s = SOME n` by
     (drule_all ptr_mixed_vars_eval >>
@@ -96,16 +96,16 @@ Proof
   `s.vs_outcomes <> [] /\ ~s.vs_call_ctx.cc_static` by fs[] >>
   `?out. inst.inst_outputs = [out]` by
     (Cases_on `inst.inst_outputs` >> gvs[LENGTH_EQ_NUM_compute]) >>
+  `?sv. inst.inst_opcode = CREATE2 ==> eval_operand salt s = SOME sv` by
+    (Cases_on `inst.inst_opcode = CREATE2` >> fs[] >>
+     `eval_operand salt s <> NONE` by (first_x_assum irule >> simp[]) >>
+     Cases_on `eval_operand salt s` >> gvs[]) >>
   `?srcpost. step_inst 0 CS inst s = OK srcpost` by
     (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs,
          dload_exec_create_success_iff, eval_operands_def, AllCaseEqs(),
          Excl "consume_create_outcome_eq"] >>
      Cases_on `eval_operand vop s` >> gvs[Excl "consume_create_outcome_eq"] >>
-     rename1 `eval_operand vop s = SOME valueS` >>
      Cases_on `eval_operand offop s` >> gvs[Excl "consume_create_outcome_eq"] >>
-     rename1 `eval_operand offop s = SOME offS` >>
-     TRY (qpat_assum `inst.inst_opcode = CREATE2` (K ALL_TAC) >>
-          Cases_on `eval_operand salt s` >> gvs[Excl "consume_create_outcome_eq"]) >>
      qmatch_goalsub_abbrev_tac `consume_create_outcome req s` >>
      Cases_on `consume_create_outcome req s` >>
      simp[Excl "consume_create_outcome_eq"]) >>

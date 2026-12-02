@@ -351,7 +351,7 @@ Theorem dload_boundary_core_external_call_shaped[local]:
    (i.inst_opcode = STATICCALL /\ i.inst_operands = [gas;address;a;sz;r;rs])) /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) (TL i.inst_operands) ==> v IN V) /\
@@ -448,7 +448,7 @@ Theorem dload_boundary_core_external_call:
   (i.inst_opcode = CALL \/ i.inst_opcode = STATICCALL) /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) (TL i.inst_operands) ==> v IN V) /\

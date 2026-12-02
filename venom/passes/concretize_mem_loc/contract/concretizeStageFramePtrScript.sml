@@ -167,7 +167,20 @@ Resume concretize_stage_frame_ptr_ok_static[closing_revert]:
      (impl_tac >- (simp[ptr_observe_def] >>
        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      simp[ptr_observe_def]) >>
-  simp[access_ok_def, taint_ok_def, about_to_revert_def] >> metis_tac[]
+  `DISJOINT (range_bytes (source_memory_read_ranges inst s)) tn.t_mem` by
+    (mp_tac (Q.INST [`C` |-> `C'`, `j` |-> `s.vs_inst_idx`,
+      `a` |-> `ptr_observe stk PG G tn fn inst s`]
+      concretizePtrForwardingTaintHistoryTheory.ptr_chrono_forward_revert_range_clean) >>
+     (impl_tac >- (simp[ptr_observe_def] >>
+       rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     simp[ptr_observe_def]) >>
+  simp[access_ok_def, taint_ok_def] >>
+  conj_tac
+  >- (qpat_assum `!op. MEM op inst.inst_operands ==> _`
+        (fn clean => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[clean])) >>
+  qpat_x_assum `DISJOINT _ _`
+    (fn clean => POP_ASSUM_LIST (K ALL_TAC) >> mp_tac clean) >>
+  simp[DISJOINT_ALT, range_bytes_def] >> metis_tac[ADD_COMM]
 QED
 
 Finalise concretize_stage_frame_ptr_ok_static
