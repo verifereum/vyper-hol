@@ -2,7 +2,7 @@
  * The three planned O1 producers, PLAN §5.8 S4-S6.
  * S4 and S6 follow from the per-pass contracts (o1ContractTheorems) by the
  * composition in o1PipelineCompose; the only admissions on their path are
- * the eleven contract theorems, one per pass run.  S5 follows from the
+ * the contract theorems.  S5 follows from the
  * output's memory invariant and the generated plan's spill layout.
  * No compiler hook or final-unit check is changed to obtain output shape.
  * S4 supplies the lowered output invariant at its chosen input oracle;

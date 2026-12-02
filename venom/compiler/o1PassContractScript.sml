@@ -45,8 +45,7 @@
  * CFGNormalization's split blocks multiply it by at most cfg_norm_fuel, so
  * the pipeline's output fuel bound is a function of the input's alone.
  *
- * The eleven contract theorems, one planned admission per pass run, are in
- * o1ContractTheorems.
+ * The contract theorems, one per pass run, are in o1ContractTheorems.
  *)
 Theory o1PassContract
 Ancestors
@@ -760,15 +759,6 @@ Proof
   qpat_x_assum `vs_out = _` mp_tac >>
   disch_then (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th])) >>
   gvs[o1_run_state_ok_def, o1_initial_state_ok_def, code_layout_valid_def]
-QED
-
-Theorem o1_stage_contract_imp_gas:
-  o1_stage_contract rp D pass view pre Inv Inv' ==>
-  o1_stage_contract_gas rp D NONE pass view pre Inv Inv'
-Proof
-  rw[o1_stage_contract_def, o1_stage_contract_gas_def, fmp_variant_def,
-     fmp_variant_room_def] >>
-  qexists_tac `vs'` >> simp[gas_variant_refl] >> metis_tac[]
 QED
 
 Definition any_view_def:

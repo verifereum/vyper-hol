@@ -25,7 +25,7 @@ Ancestors
   o1ContractCfgNorm
   venomPassSchedule venomCompilerTypes o1ContractLowerDloadStage
   o1ContractSimplifyCfg o1ContractSue
-  o1ContractMakeSsa o1ContractConcretize o1ContractDft
+  o1ContractMakeSsa o1ContractConcretize
 
 (* ===== The pre-walk runs ===== *)
 
@@ -47,15 +47,6 @@ Theorem o1_contract_make_ssa_1 =
 Theorem o1_contract_lower_dload =
   o1ContractLowerDloadStageTheory.o1_contract_lower_dload
 
-Theorem o1_contract_concretize_mem_loc =
-  o1ContractConcretizeTheory.o1_contract_concretize_mem_loc
-
-(* FmpLowering reads callee signatures (the walk view), and its input
-   runs at a raw free-memory pointer: the static invariant becomes the
-   lowered one. *)
-Theorem o1_contract_fmp_lowering =
-  o1ContractFmpLoweringTheory.o1_contract_fmp_lowering
-
 Theorem o1_contract_make_ssa_2 =
   o1ContractMakeSsaTheory.o1_contract_make_ssa_2
 
@@ -64,9 +55,6 @@ Theorem o1_contract_simplify_cfg =
 
 Theorem o1_contract_sue =
   o1ContractSueTheory.o1_contract_sue
-
-Theorem o1_contract_dft =
-  o1ContractDftTheory.o1_contract_dft
 
 Theorem o1_contract_cfg_normalization =
   o1ContractCfgNormTheory.o1_contract_cfg_normalization

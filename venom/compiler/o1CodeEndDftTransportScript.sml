@@ -2,11 +2,11 @@ Theory o1CodeEndDftTransport
 Ancestors
   o1CodeEndCfgNormTransport unitTransformDefs
   dftGasInvResidualTrace gasOracleReplay dftGasInvMemoryObservation
-  o1LabelFlowLateDft o1ContractDft codegenSymRel
+  o1LabelFlowLateDft o1DftStepAt codegenSymRel
   dftGasOracleDefs dftRunRel venomExecSemantics venomInstProofs1
   o1PassContract unitShapeDefs venomState contextCodegenRel venomExecProps
   dftGasInvCrossingProbe list dftContractGas dftGasOracleFromList
-  dftGasOracleToList dftGasOracleSim dftGasOracleInv o1DftStageSim
+  dftGasOracleToList dftGasOracleSim dftGasOracleInv venomWf
   o1DftStageSsa venomPassSchedule venomRetProps stackPlanGen
   contextRawReachable unitMemInv venomInst dftCorrectnessFinal
   dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension

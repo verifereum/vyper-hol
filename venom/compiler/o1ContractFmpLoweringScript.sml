@@ -1,13 +1,8 @@
 (*
- * FmpLowering's O1 pass contract (o1_contract_fmp_lowering).  The step
- * half is fmpStepContract's.  The stage half is assembled here from the
- * stage simulation (fmpStageRunner) and the lowered memory phase
- * (fmpStageCoverage), at the raw input state: the real state with its
- * free-memory pointer fields set to the raw run's fmp.
- *
- * TOP-LEVEL:
- *   fmp_lowering_run_contract_gas - the stage half, row 3 to row 4
- *   o1_contract_fmp_lowering      - the pass contract
+ * FmpLowering's O1 stage facts, from the stage simulation
+ * (fmpStageRunner) and the lowered memory phase (fmpStageCoverage), at the
+ * raw input state: the real state with its free-memory pointer fields set
+ * to the raw run's fmp.
  *)
 Theory o1ContractFmpLowering
 Ancestors
@@ -245,37 +240,4 @@ Proof
     simp[terminates_def] >>
   drule_all fmp_runner_entry >> strip_tac >>
   Cases_on `run_context fuel C' vs'` >> gvs[dead_result_rel_def]
-QED
-
-Theorem o1_static_stage_fmp_lowering:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' ==>
-  ?vs. raw_variant fmp vs vs' /\
-    (o1_inv D 3 C vs /\ fmp_variant_room (SOME fmp) C' vs' ==>
-     ctx_sim_fuel I D C C' vs vs' /\ ctx_abort_rq D C C' vs vs' /\
-     o1_inv D (SUC 3) C' vs')
-Proof
-  metis_tac[o1_static_stage_fmp_lowering_fixed]
-QED
-
-Theorem fmp_lowering_run_contract_gas:
-  o1_run_contract_gas rpolicy D fmp 3
-Proof
-  `EL 3 o1_fn_passes = CFP_Simple VP_FmpLowering` by EVAL_TAC >>
-  simp[o1_run_contract_gas_def, o1_stage_contract_gas_def,
-       fmp_variant_def, pass_fuel_def] >>
-  rpt gen_tac >> strip_tac >>
-  `o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-   code_layout_valid vs'` by fs[o1_run_state_ok_def] >>
-  drule_all o1_static_stage_fmp_lowering >> simp[] >> metis_tac[]
-QED
-
-Theorem o1_contract_fmp_lowering:
-  o1_step_contract_at 3 rpolicy (CFP_Simple VP_FmpLowering) /\
-  o1_run_contract_gas rpolicy D fmp 3
-Proof
-  simp[fmp_step_contract_at, fmp_lowering_run_contract_gas]
 QED

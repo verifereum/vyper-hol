@@ -1,6 +1,5 @@
 (*
- * DFT keeps instructions that abort differently in their order (piece of
- * o1ContractDft).
+ * DFT keeps instructions that abort differently in their order.
  *
  * dft_block orders each aborting instruction after the whole previous run
  * of aborting instructions of another kind (dft_abort_kind, as
