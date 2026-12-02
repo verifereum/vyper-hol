@@ -210,8 +210,13 @@ Proof
   reverse IF_CASES_TAC
   >- (gvs[] >> first_x_assum (qspec_then `pre ++ [a]` mp_tac) >>
       pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC,listTheory.APPEND] >> simp[]) >>
-  Cases_on `a` >> Cases_on `e` >> gvs[asm_jumpi_over_jump_def] >>
-  Cases_on `c` >> gvs[asm_is_push_label_def] >>
+  `?lx ly. a = AsmPushLabel lx /\ b = AsmOp "JUMPI" /\
+           c = AsmPushLabel ly /\ d = AsmOp "JUMP" /\ e = AsmLabel lx` by
+    (qpat_x_assum `asm_jumpi_over_jump a b c d e` mp_tac >>
+     Cases_on `a` >> simp[asm_jumpi_over_jump_def] >>
+     Cases_on `e` >> simp[] >>
+     Cases_on `c` >> simp[asm_is_push_label_def]) >>
+  gvs[asm_jumpi_over_jump_def, asm_is_push_label_def] >>
   rename1 `AsmPushLabel lx :: AsmOp "JUMPI" :: AsmPushLabel ly :: _` >>
   `asm_static_wf (pre ++ AsmOp "ISZERO" :: AsmPushLabel ly :: AsmOp "JUMPI" :: AsmLabel lx :: rest)`
     by (mp_tac (Q.INST
