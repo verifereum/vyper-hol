@@ -229,7 +229,7 @@ Proof
     (irule scratch_store_preserves_disjoint_cell >>
      qexistsl_tac [`ss'.sym_mem_labels`, `32`] >> simp[in_mem_range_def]) >>
   qexists_tac `ss''` >> gvs[execute_plan_def, exec_stack_op_def] >>
-  mp_tac (Q.SPECL [`2`, `2`, `ss`] sym_steps_add) >> simp[]
+  mp_tac (Q.SPECL [`2`, `2`, `ss`] asmSpliceTheory.sym_steps_add) >> simp[]
 QED
 
 Theorem scratch_disjoint_bulk_cell:
@@ -282,7 +282,7 @@ Proof
   first_x_assum (qspec_then `ss'` mp_tac) >> simp[] >>
   strip_tac >> qexists_tac `ss''` >> simp[] >> conj_tac
   >- (gvs[execute_plan_def, exec_stack_op_def] >>
-      mp_tac (Q.SPECL [`2`, `2 * LENGTH (offsets:num list)`, `ss`] sym_steps_add) >>
+      mp_tac (Q.SPECL [`2`, `2 * LENGTH (offsets:num list)`, `ss`] asmSpliceTheory.sym_steps_add) >>
       simp[arithmeticTheory.MULT_SUC]) >> conj_tac
   >- (Cases >> simp[] >> metis_tac[scratch_disjoint_bulk_cell]) >> metis_tac[]
 QED

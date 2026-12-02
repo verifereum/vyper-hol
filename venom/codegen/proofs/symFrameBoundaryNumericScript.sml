@@ -1,6 +1,7 @@
 (* Numerical boundary algorithms, independent of the frame relation. *)
 Theory symFrameBoundaryNumeric
 Ancestors
+  asmSplice[qualified]
   codegenSymRel fnFrameSteps fnFrameSinglePred fnEntryParams fnFrameBoundary
   asmSymBridge asmSymSem frameRel contextCodegenRel codegenRel unitShapeDefs
   stackPlanGen stackPlanTypes planExec asmSem venomExecSemantics venomState
@@ -1333,7 +1334,7 @@ Theorem paired_steps_add_preserve:
   sym_steps prog env (n+k) ss = SymOK sz /\
   (!b. ~R b ==> FLOOKUP sz.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  rpt strip_tac >> simp[stackOpSimTheory.asm_steps_add_ok, sym_steps_add] >>
+  rpt strip_tac >> simp[stackOpSimTheory.asm_steps_add_ok, asmSpliceTheory.sym_steps_add] >>
   metis_tac[stackOpSimTheory.asm_steps_add_ok, arithmeticTheory.ADD_SYM]
 QED
 

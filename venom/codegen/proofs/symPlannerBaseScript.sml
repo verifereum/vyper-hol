@@ -1,6 +1,7 @@
 (* Symbolic kind and memory boundaries used by exact-output planner proofs. *)
 Theory symPlannerBase
 Ancestors
+  asmSplice[qualified]
   codegenSymRel asmSymBridge asmSymSem planExec stackModel dfgDefs
   finite_map list rich_list arithmetic planWf reorderSim
 
@@ -323,7 +324,7 @@ Theorem sym_steps_frame_compose:
   last.sym_base.as_pc = ss.sym_base.as_pc + (m+n) /\
   (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  rpt strip_tac >> gvs[sym_steps_add] >> metis_tac[]
+  rpt strip_tac >> gvs[asmSpliceTheory.sym_steps_add] >> metis_tac[]
 QED
 
 Theorem sym_steps_frame_empty:

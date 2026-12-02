@@ -1,5 +1,6 @@
 Theory symPlannerReorder
 Ancestors
+  asmSplice[qualified]
   list stackModel symPlannerBase symPlannerMoves reorderSim deepResidualBudget
   unitShapeDefs venomWf dfgDefs reorderStages reorderPreparationProps
   allocMono spillPlanSim doSwapSim
@@ -317,7 +318,7 @@ Theorem sym_steps_frame_bind:
     (!b. ~P b ==> FLOOKUP last.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >>
-  gvs[codegenSymRelTheory.sym_steps_add] >> metis_tac[]
+  gvs[asmSpliceTheory.sym_steps_add] >> metis_tac[]
 QED
 
 Theorem sym_two_swaps:
@@ -991,7 +992,7 @@ Proof
           simp[] >> strip_tac >>
           rename1 `sym_kinds_ok cplan fn ret srest finish' last` >>
           qexists_tac `last` >>
-          simp[codegenSymRelTheory.sym_steps_add] >>
+          simp[asmSpliceTheory.sym_steps_add] >>
           metis_tac[])
       >- (rpt gen_tac >> strip_tac >>
           simp[arithmeticTheory.LESS_EQ_REFL] >>
@@ -1057,6 +1058,6 @@ Proof
   simp[reorder_indexed_items_valid] >> strip_tac >>
   rename1 `sym_kinds_ok cplan fn ret srest out last` >>
   qexists_tac `last` >>
-  simp[LENGTH_APPEND, codegenSymRelTheory.sym_steps_add] >>
+  simp[LENGTH_APPEND, asmSpliceTheory.sym_steps_add] >>
   metis_tac[]
 QED
