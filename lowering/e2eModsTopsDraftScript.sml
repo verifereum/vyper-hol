@@ -485,7 +485,20 @@ Proof
   Cases_on `err` >> simp[NoAsms]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
+Theorem vyper_call_correct_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    source_typing_ok_mods mods exps am tx /\
+    call_state_rel_mods mods exps runtime_bc am tx es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    e2eCorrectness$storage_ok H am tx /\
+    call_within_mods H mods exps am tx es
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_resource_starved es r es' \/
+       calldata_result_rel_mods H mods exps am tx es r es')
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_assum `compile_vyper_mods _ _ _ _ = _`
@@ -758,10 +771,8 @@ Proof
         `fmp_free_ctx runtime_unit.cu_context` by
           (irule source_fmp_free >> asm_rewrite_tac[]) >>
         `o1_src_inv D runtime_unit.cu_context vi` by
-          (rewrite_tac[o1_src_inv_def] >> rpt conj_tac >>
-           (FIRST_ASSUM ACCEPT_TAC ORELSE
-           (qexists_tac `0` >> asm_rewrite_tac[]) ORELSE
-           simp[Abbr `D`, taint_within_def])) >>
+          (simp[o1_src_inv_def, Abbr `D`, taint_within_def] >>
+           qexists_tac `0` >> asm_rewrite_tac[]) >>
         `o1_pre_walk_inv D runtime_unit.cu_context vi` by
           (irule o1_source_pre_walk_inv >> asm_rewrite_tac[]) >>
         `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context start` by
@@ -870,12 +881,14 @@ Proof
                   simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
                PURE_REWRITE_TAC [initial_ctx_rel_def] >>
                qexistsl [`fn`, `fns`, `ctxt`, `rb`, `rest`] >>
-               rpt conj_tac >>
-               FIRST [FIRST_ASSUM ACCEPT_TAC,
-                      qexists_tac `d` >> FIRST_ASSUM ACCEPT_TAC,
-                      strip_tac >>
-                      qpat_assum `ctxt.msgParams.code <> [] ==> _`
-                        (fn th => irule th) >> FIRST_ASSUM ACCEPT_TAC]) >>
+               ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+               conj_tac >- (qexists_tac `d` >> first_assum ACCEPT_TAC) >>
+               conj_tac >- first_assum ACCEPT_TAC >>
+               conj_tac
+               >- (strip_tac >>
+                   qpat_assum `ctxt.msgParams.code <> [] ==> _` irule >>
+                   first_assum ACCEPT_TAC) >>
+               rpt conj_tac >> first_assum ACCEPT_TAC) >>
             qspecl_then [`n`, `rpolicy`, `runtime_out.po_unit`, `cplan`, `prog`,
                          `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct >>
             impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
@@ -911,32 +924,11 @@ Proof
       disch_then (qspec_then `gobs` ACCEPT_TAC)) >>
   suspend "linked_runtime_certificate"
 QED
-*)
-Theorem vyper_call_correct_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
-    fin IN accepted_finalizers /\
-    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    source_typing_ok_mods mods exps am tx /\
-    call_state_rel_mods mods exps runtime_bc am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    e2eCorrectness$storage_ok H am tx /\
-    call_within_mods H mods exps am tx es
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (frame_resource_starved es r es' \/
-       calldata_result_rel_mods H mods exps am tx es r es')
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_rejection]:
   linked_runtime_correct_rejection_tac `raw_tx`
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_certificate]:
   qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es` >>
   `initial_venom_state_rel_mods mods am selected vs` by
@@ -985,9 +977,7 @@ Resume vyper_call_correct_mods[linked_runtime_certificate]:
      REWRITE_RULE [source_unit_execution_correct_with_mods_def] o Q.SPEC `[]`) >>
   suspend "linked_runtime_focus_replay"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_marked_family]:
   gen_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := gs;
@@ -1033,9 +1023,7 @@ Resume vyper_call_correct_mods[linked_runtime_marked_family]:
   disch_then (qx_choose_then `marks` strip_assume_tac) >>
   qexists_tac `marks` >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_marked_headroom]:
   strip_tac >>
   `account_code_lengths_ok vi.vs_accounts` by
@@ -1068,9 +1056,7 @@ Resume vyper_call_correct_mods[linked_runtime_marked_headroom]:
     raw_headroom_from_dalloca_windows) >>
   fs[initial_venom_state_rel_mods_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (mp_tac (Q.INST [`vs` |-> `vs`, `prefix` |-> `assemble prog'`]
@@ -1139,13 +1125,15 @@ Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   qx_gen_tac `raw` >> strip_tac >>
   qpat_x_assum `!raw. LIST_REL _ raw_slots raw ==> _` (qspec_then `raw` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
+  (* The lifted exemption result uses only the non-payload projection. *)
   disch_then (CONJUNCTS_THEN2 assume_tac (fn replay =>
     let
       val (D, replay_at) = SPEC_VAR replay
       val result = UNDISCH replay_at
-      val without_payload = CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result))
+      val non_payload = CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result))
+      fun for_dead facts = GEN D (DISCH (lhand (concl replay_at)) facts)
     in
-      assume_tac (GEN D (DISCH (lhand (concl replay_at)) without_payload))
+      assume_tac (for_dead result) >> assume_tac (for_dead non_payload)
     end)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `tail` >> BETA_TAC >> strip_tac >>
@@ -1155,9 +1143,7 @@ Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   qabbrev_tac `gs = gas_explicit marks vi.vs_gas_readings ++ tail` >>
   suspend "linked_runtime_replay_result"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
   gen_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := gs;
@@ -1179,9 +1165,10 @@ Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
     `ret` |-> `external_return_type_mods mods exps selected.function_name`]
     (SPEC_ALL linked_runtime_certificate_raw_entry_boundary)) >>
   impl_tac
-  >- (rpt conj_tac >>
-      (first_assum ACCEPT_TAC ORELSE
-        (strip_tac >> asm_rewrite_tac[]))) >>
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- (disch_tac >> asm_rewrite_tac[]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`D`,`nfuel`,`extra`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl_tac [`D`,`nfuel`,`extra`] >>
   qpat_assum `Abbrev (vi = _)`
@@ -1199,9 +1186,7 @@ Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
            (ACCEPT_TAC o PURE_REWRITE_RULE [reads]) >>
     first_assum ACCEPT_TAC)
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_replay_result]:
   `vi.vs_outcomes = MAP SND (call_trace es) /\
     vi.vs_fmp = fmp /\ vi.vs_initial_fmp = fmp /\
@@ -1214,20 +1199,9 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
     simp[NoAsms, Abbr `gs`, Abbr `vi`] >>
   qpat_assum `gs = _` (PURE_REWRITE_TAC o single o GSYM) >>
   Cases_on `source_exempt_mods mods (call_external (SOME vi.vs_outcomes) gs am selected)`
-  (* trial: unrepaired *)
-  (* cause: main dropped the unspecified-behaviour exemption disjunct from exception_outcome_rel,
-     so an exempt source error no longer satisfies the call relation; the exempt case needs
-     main's handling of exemptions in the call headline. original branch:
-  >- (qpat_x_assum `source_exempt_mods mods _` mp_tac >>
-      qpat_assum `vi.vs_outcomes = _` (fn outcomes =>
-        PURE_REWRITE_TAC [outcomes, source_exempt_mods_def, call_result_rel_at_mods_def,
-                          exception_outcome_rel_def, LET_THM]) >>
-      Cases_on `call_external (SOME (MAP SND (call_trace es))) gs am selected` >>
-      rename1 `call_external _ _ _ _ = (result,rest_result)` >>
-      Cases_on `rest_result` >> Cases_on `result` >> simp[] >>
-      rename1 `INR ex` >> Cases_on `ex` >> simp[]) >>
-  *)
-  >- (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+  >- (qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ (!fuel fuel' post tpost. _) /\ _` kall_tac >>
+      rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+  qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ ctx_abort_rq _ _ _ _ _ /\ _` kall_tac >>
   `initial_venom_state_rel_mods mods am selected vi` by
     (qpat_assum `initial_venom_state_rel_mods mods am selected vs` mp_tac >>
      simp[NoAsms, Abbr `vi`, initial_venom_state_rel_mods_def, venom_env_rel_def]) >>
@@ -1310,7 +1284,7 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
     (simp[o1_src_inv_def] >> qexists_tac `0` >> asm_rewrite_tac[]) >>
   `o1_pre_walk_inv D runtime_unit.cu_context vi` by
     drule_all_then ACCEPT_TAC o1_source_pre_walk_inv >>
-  qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _`
+  qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ (!fuel fuel' post tpost. _) /\ _`
     (qspec_then `D` mp_tac) >>
   qpat_assum `Abbrev (vi = _)`
     (fn vi => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] vi)]) >>
@@ -1332,9 +1306,7 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
      simp[NoAsms, Abbr `D`, cx_dead_def, external_call_dead_def, initial_evaluation_context_def]) >>
   suspend "linked_runtime_result_codegen"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_result_codegen]:
   `fin = K SOME ==> initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
     suspend "linked_runtime_identity_entry" >>
@@ -1362,9 +1334,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_codegen]:
   >- suspend "linked_runtime_result_normal" >>
   suspend "linked_runtime_result_static_abort"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_result_normal]:
   qspecl_then [`runtime_out`,`cplan`,`vs`] mp_tac o1_pipeline_memory_obligations_raw >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -1387,11 +1357,19 @@ Resume vyper_call_correct_mods[linked_runtime_result_normal]:
       `fuel` |-> `raw_fuel`, `ret` |-> `external_return_type_mods mods exps selected.function_name`]
     (SPEC_ALL linked_call_at_horizon_composition)) >>
   qpat_assum `obs = _` (fn trace => PURE_REWRITE_TAC [GSYM trace]) >>
-  simp[]
+  impl_tac
+  >- (rpt conj_tac
+      >~ [`external_return_type_mods _ _ _ = _`] >- REFL_TAC
+      >~ [`!n p q. run_context raw_fuel _ _ = Abort Revert_abort p /\
+                    run_context n _ _ = Abort Revert_abort q ==>
+                    q.vs_returndata = p.vs_returndata`]
+      >- (qpat_assum `!m n p q. run_context m _ _ = Abort Revert_abort p /\
+                               run_context n _ _ = Abort Revert_abort q ==>
+                               q.vs_returndata = p.vs_returndata`
+            (qspec_then `raw_fuel` ACCEPT_TAC)) >>
+      first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
-*)
-
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_result_static_abort]:
   `!fn inst l. MEM fn runtime_out.po_unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
@@ -1446,12 +1424,13 @@ Resume vyper_call_correct_mods[linked_runtime_result_static_abort]:
       `fuel` |-> `raw_fuel`, `ret` |-> `external_return_type_mods mods exps selected.function_name`]
     (SPEC_ALL linked_call_at_horizon_static_abort_composition)) >>
   qpat_assum `obs = _` (fn trace => PURE_REWRITE_TAC [GSYM trace]) >>
-  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms])) >>
+  impl_tac
+  >- (rpt conj_tac
+      >~ [`external_return_type_mods _ _ _ = _`] >- REFL_TAC >>
+      first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Resume vyper_call_correct_mods[linked_runtime_identity_entry]:
   strip_tac >>
   `prog' = prog` by fs[] >>
@@ -1523,19 +1502,18 @@ Resume vyper_call_correct_mods[linked_runtime_identity_entry]:
         simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
      PURE_REWRITE_TAC [initial_ctx_rel_def] >>
      qexistsl [`fn`, `fns`, `ctxt`, `rb`, `rest`] >>
-     rpt conj_tac >>
-     FIRST [FIRST_ASSUM ACCEPT_TAC,
-            qexists_tac `d` >> FIRST_ASSUM ACCEPT_TAC,
-            strip_tac >>
-            qpat_assum `ctxt.msgParams.code <> [] ==> _`
-              (fn th => irule th) >> FIRST_ASSUM ACCEPT_TAC])
-  >> first_assum ACCEPT_TAC
+     ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `d` >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
+     >- (strip_tac >>
+         qpat_assum `ctxt.msgParams.code <> [] ==> _` irule >>
+         first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-8: bypassed to count breaks
 Finalise vyper_call_correct_mods
-*)
 
 (* Both deployment tops start from the constructor selected by lowering. *)
 val linked_deploy_constructor_source_tac =
