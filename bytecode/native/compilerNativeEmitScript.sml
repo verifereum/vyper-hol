@@ -546,7 +546,7 @@ val code_rewrites = [
     rw[dftDefsTheory.effects_to_list_def, venomEffectsTheory.empty_effects_def,
        pred_setTheory.EXTENSION, listTheory.FILTER_EQ_NIL, EQ_IMP_THM] >>
     Cases_on `x` >> fs[])] @
-  (* Inline width-polymorphic wrappers at the caller's concrete word type.
+  (* Inline polymorphic wrappers at the caller's concrete type.
      Include their function forms for partially applied occurrences. *)
   List.concat (map (fn th => let
     val eq = SPEC_ALL th
@@ -554,7 +554,11 @@ val code_rewrites = [
     val abstracted = List.foldr (fn (v, th) => ABS v th) eq args
     val eta = QCONV (DEPTH_CONV ETA_CONV) (lhs (concl abstracted))
   in [th, TRANS (GSYM eta) abstracted] end)
-    [cv_typeTheory.to_word_def, sha2Theory.rotr_def, wordsTheory.l2w_def,
+    [cfgDefsTheory.build_reachable_def, dfAnalyzeDefsTheory.df_fold_block_def,
+     dominatorDefsTheory.compute_idom_def, dominatorDefsTheory.compute_dominated_def,
+     prove (``fmp_plan_of_list kvs = FOLDR (\kv m. m |+ kv) FEMPTY kvs``,
+       Induct_on `kvs` >> simp[fmpReclaimDefsTheory.fmp_plan_of_list_def, pairTheory.FORALL_PROD]),
+     cv_typeTheory.to_word_def, sha2Theory.rotr_def, wordsTheory.l2w_def,
      wordsTheory.word_from_bin_list_def, wordsTheory.word_div_def,
      wordsTheory.word_mod_def, wordsTheory.word_quot_def,
      wordsTheory.word_rem_def, wordsTheory.word_asr_n2w,
@@ -903,6 +907,16 @@ fun badeq ty = raw ty ("(hn_badeq " ^ Lib.mlquote (!eq_owner) ^ ")");
 fun is_eq_fmap ty = can finite_mapSyntax.dest_fmap_ty ty andalso
   let val (a, b) = finite_mapSyntax.dest_fmap_ty ty in
     not (noneq_ty [] a) andalso not (noneq_ty [] b) end;
+fun fempty_text ty = let
+  val (k, _) = finite_mapSyntax.dest_fmap_ty ty
+in
+  if k = stringSyntax.string_ty then "hn_FEMPTY_string"
+  else if k = numSyntax.num then "hn_FEMPTY_num"
+  else if k = pairSyntax.mk_prod (stringSyntax.string_ty, numSyntax.num) then
+    "hn_FEMPTY_position"
+  else if null (type_vars k) then "hn_FEMPTY_plain"
+  else raise Fail ("polymorphic FEMPTY key in " ^ !eq_owner ^ ": " ^ type_to_string k)
+end;
 (* ARB: a placeholder that EVAL carries along unevaluated (an absent
    constructor's environment, say).  Native code needs a value, so ARB becomes
    a default value of its type: a nullary or non-recursive constructor applied
@@ -922,7 +936,7 @@ fun default_text seen ty =
     | ("pair", "prod") => "(" ^ d (hd Args) ^ ", " ^ d (el 2 Args) ^ ")"
     | ("one", "one") => "()"
     | ("bool", "itself") => "()"
-    | ("finite_map", "fmap") => "hn_FEMPTY"
+    | ("finite_map", "fmap") => fempty_text ty
     | ("fcp", "cart") => (case concrete_width ty of
                             SOME w => "(W (" ^ Int.toString w ^ ", 0))"
                           | NONE => raise mk_HOL_ERR "native" "default_text" "width")
@@ -1088,7 +1102,8 @@ val instance_natives_used : string list ref = ref [];
    order (def_deps) still sees the dependency. *)
 val coerced_consts : (string, key) Redblackmap.dict ref = ref (Redblackmap.mkDict String.compare);
 fun string_const c =
-  if is_constructor c orelse is_case_const c then c else let
+  if key c = ("finite_map", "FEMPTY") then raw (type_of c) (fempty_text (type_of c))
+  else if is_constructor c orelse is_case_const c then c else let
     val gty = type_of (generic (key c))
     val theta = match_type gty (type_of c)
   in case theta of

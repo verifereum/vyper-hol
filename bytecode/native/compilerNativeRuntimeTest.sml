@@ -46,6 +46,39 @@ val () = check "~1 ** 0" 1 (run (fn () => int_exp (~1) 0));
 val () = check "0 ** huge" 0 (run (fn () => int_exp 0 huge));
 val () = check "~2 ** 3" (~8) (run (fn () => int_exp (~2) 3));
 
+fun check_map name ok =
+  if ok then () else (failures := !failures + 1; print ("FAIL " ^ name ^ "\n"));
+
+val key = ("block", 0 : IntInf.int);
+val collision = ("block", IntInf.<< (1, 0w32));
+val other = ("block", 1 : IntInf.int);
+val a = hn_FUPDATE_LIST hn_FEMPTY_position [(key, "a"), (collision, "b")];
+val b = hn_FUPDATE_LIST hn_FEMPTY_position [(collision, "old"), (key, "a"), (collision, "b")];
+val reversed = hn_FUPDATE a (key, "a");
+val extended = hn_FUPDATE_LIST a [(other, "c"), (collision, "b")];
+val union = hn_FUNION a (hn_FUPDATE_LIST hn_FEMPTY_position
+  [(other, "c"), (collision, "old")]);
+val visited = ref ([] : (string * IntInf.int) list);
+val () = check_map "indexed lookup resolves both colliding keys"
+  (hn_FLOOKUP a key = SOME "a" andalso hn_FLOOKUP a collision = SOME "b");
+val () = check_map "indexed overwrite preserves nested equality"
+  ({map = a} = {map = b});
+val () = check_map "direct equality ignores order and nested equality observes it"
+  (hn_fmap_eq a reversed andalso {map = a} <> {map = reversed});
+val () = check_map "indexed deletion and restriction preserve order"
+  ({map = hn_fdomsub extended other} = {map = a} andalso
+   {map = hn_DRESTRICT extended (fn k => k <> other)} = {map = a});
+val () = check_map "indexed union is left biased and visits left bindings first"
+  (hn_FLOOKUP union collision = SOME "b" andalso
+   hn_FEVERY (fn (k, _) => (visited := k :: !visited; true)) union andalso
+   List.rev (!visited) = [collision, key, other]);
+val () = check_map "indexed deletion collapses the trie"
+  ({map = hn_fdomsub (hn_fdomsub union collision) key} =
+   {map = hn_FUPDATE hn_FEMPTY_position (other, "c")});
+val empty = hn_fdomsub (hn_fdomsub a key) collision;
+val () = check_map "indexed deletion restores the canonical empty map"
+  ({map = empty} = {map = hn_FEMPTY_position} andalso hn_fmap_to_alist empty = []);
+
 val () = if !failures = 0 then print "compilerNativeRuntimeTest: all checks passed\n"
          else (print ("compilerNativeRuntimeTest: " ^ Int.toString (!failures) ^
                       " checks failed\n");
