@@ -989,7 +989,6 @@ QED
 
 
 
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 Theorem sue_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_SingleUseExpansion) view C C' /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
