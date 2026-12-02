@@ -235,23 +235,21 @@ Proof
     simp[arithmeticTheory.ADD_CLAUSES]))
 QED
 
-Theorem ld_joint_forward_abort:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+(* A forwarding RETURNDATACOPY's source pair and its aligned target block. *)
+Theorem ld_joint_forward_layout[local]:
+  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+  ld_joint_control u fn fn' s t /\ o1_ctx_shape C /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  exec_block fuel C bb s = Abort reason s1 ==>
-  ?fn' bb' t1. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  ?j bb'. get_instruction bb s.vs_inst_idx = SOME inst /\
+    revert_forward_pair bb s.vs_inst_idx j /\
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    exec_block fuel C' bb' t = Abort reason t1 /\
-    gas_events_block fuel C fn.fn_name bb s = [] /\
-    gas_events_block fuel C' fn'.fn_name bb' t = []
+    !k. k <= j - s.vs_inst_idx ==>
+      get_instruction bb (s.vs_inst_idx+k) = get_instruction bb' (t.vs_inst_idx+k)
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by
-    (drule ld_joint_source >> strip_tac >>
-     drule occ_frame_reachable_annotation >> simp[]) >>
+    (drule occ_frame_reachable_annotation >> simp[]) >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     (gvs[o1_ctx_shape_def, EVERY_MEM] >>
      first_x_assum drule >> simp[o1_fn_shape_def, wf_function_def, fn_labels_def]) >>
@@ -267,21 +265,39 @@ Proof
      gvs[] >- metis_tac[] >>
      qpat_x_assum `revert_forward_pair _ _ _`
        (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >> gvs[]) >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
+    (qhdtm_assum `ld_joint_control`
+       (strip_assume_tac o REWRITE_RULE [ld_joint_control_def]) >>
+     drule lower_dload_function_supply_labels >> simp[fn_labels_def]) >>
+  drule_all ld_joint_control_forward_fetch >> strip_tac >>
+  qexistsl_tac [`j`,`bb'`] >> simp[]
+QED
+
+Theorem ld_joint_forward_abort:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ o1_ctx_shape C /\
+  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  exec_block fuel C bb s = Abort reason s1 ==>
+  ?fn' bb' t1. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    exec_block fuel C' bb' t = Abort reason t1 /\
+    gas_events_block fuel C fn.fn_name bb s = [] /\
+    gas_events_block fuel C' fn'.fn_name bb' t = []
+Proof
+  strip_tac >>
+  qhdtm_assum `ld_joint_boundary`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
+  qhdtm_assum `ld_joint_frame`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
+  drule_all ld_joint_forward_layout >> strip_tac >>
   `?dst src sz. inst.inst_operands = [dst;src;sz]` by
     metis_tac[revert_forward_pair_def, optionTheory.SOME_11] >>
   `eval_operand src s = eval_operand src t` by
     (drule ld_joint_copy_scalar_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
   `eval_operand sz s = eval_operand sz t` by
     (drule ld_joint_copy_scalar_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
-  qhdtm_assum `ld_joint_boundary`
-    (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
-  qhdtm_assum `ld_joint_frame`
-    (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
-    (qhdtm_assum `ld_joint_control`
-       (strip_assume_tac o REWRITE_RULE [ld_joint_control_def]) >>
-     drule lower_dload_function_supply_labels >> simp[fn_labels_def]) >>
-  drule_all ld_joint_control_forward_fetch >> strip_tac >>
   `gas_events_block fuel C fn.fn_name bb s = []` by
     (irule ld_forward_interval_events >>
      goal_assum (drule_at Any) >> simp[]) >>
@@ -512,21 +528,12 @@ Proof
   `MEM fn C.ctx_functions` by
     (drule ld_joint_source >> strip_tac >>
      drule occ_frame_reachable_annotation >> simp[]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    (gvs[o1_ctx_shape_def, EVERY_MEM] >>
-     first_x_assum drule >> simp[o1_fn_shape_def, wf_function_def, fn_labels_def]) >>
-  `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (qpat_assum `active_inst _ _ _` mp_tac >>
-     simp[NoAsms, active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb'` by
-       (irule MEM_lookup_block >> simp[]) >>
-     gvs[get_instruction_def]) >>
-  `?j. revert_forward_pair bb s.vs_inst_idx j` by
-    (qpat_x_assum `in_revert_forward _ _`
-       (strip_assume_tac o REWRITE_RULE [in_revert_forward_def, revert_forward_at_def]) >>
-     gvs[] >- metis_tac[] >>
-     qpat_x_assum `revert_forward_pair _ _ _`
-       (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >> gvs[]) >>
+  drule ld_joint_source >> strip_tac >>
+  qhdtm_assum `ld_joint_boundary`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
+  qhdtm_assum `ld_joint_frame`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
+  drule_all ld_joint_forward_layout >> strip_tac >>
   `?dst src sz. inst.inst_operands = [dst;src;sz]` by
     metis_tac[revert_forward_pair_def, optionTheory.SOME_11] >>
   `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
@@ -541,16 +548,6 @@ Proof
     (drule ld_joint_copy_scalar_operand >>
      disch_then (drule_at (Pat `gas_cut _ _ _`)) >>
      disch_then irule >> simp[]) >>
-  drule ld_joint_source >> strip_tac >>
-  qhdtm_assum `ld_joint_boundary`
-    (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
-  qhdtm_assum `ld_joint_frame`
-    (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
-    (qhdtm_assum `ld_joint_control`
-       (strip_assume_tac o REWRITE_RULE [ld_joint_control_def]) >>
-     drule lower_dload_function_supply_labels >> simp[fn_labels_def]) >>
-  drule_all ld_joint_control_forward_fetch >> strip_tac >>
   qexistsl_tac [`fn'`,`bb'`] >> simp[] >>
   `s.vs_labels = t.vs_labels` by gvs[ld_joint_local_fields_def] >>
   `ld_env_agree sites fn H tn s t` by
@@ -576,20 +573,6 @@ Proof
   gvs[occurrence_out_def, out_prov_def, first_prov_def, op_prov_def] >>
   Cases_on `h` >> simp[op_prov_def] >>
   rename1 `FLOOKUP H v` >> Cases_on `FLOOKUP H v` >> simp[]
-QED
-
-Theorem ld_forward_prefix_alias_facts[local]:
-  frame_reachable vs C stk PG G tn fn inst s /\
-  EVERY wf_function C.ctx_functions /\
-  MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
-  same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-  eval_operand p s = eval_operand q s /\ op_taint tn p = op_taint tn q
-Proof
-  strip_tac >> conj_tac
-  >- (`EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
-        gvs[EVERY_MEM, wf_function_def] >>
-      metis_tac[frameReachableAssignAliasTheory.frame_reachable_same_after_assigns_eval]) >>
-  metis_tac[concretizePtrForwardingTaintTheory.ptr_reachable_same_after_assigns_taint]
 QED
 
 Theorem ld_forward_entry_alias_prov[local]:
@@ -784,9 +767,12 @@ Proof
   strip_tac >> drule occ_frame_reachable_projection >> strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
-  drule_all ld_forward_prefix_alias_facts >> strip_tac >> simp[] >>
   `EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
     gvs[wf_function_def, EVERY_MEM] >>
+  drule_all frameReachableAssignAliasTheory.frame_reachable_same_after_assigns_eval >>
+  strip_tac >>
+  drule_all concretizePtrForwardingTaintTheory.ptr_reachable_same_after_assigns_taint >>
+  strip_tac >> simp[] >>
   drule_all ld_forward_prefix_alias_prov >> strip_tac >>
   `op_taint tn p = {}` by
     (`taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
@@ -969,36 +955,23 @@ Proof
   strip_tac >> drule ld_joint_source >> strip_tac >>
   `MEM fn C.ctx_functions` by
     (drule occ_frame_reachable_annotation >> simp[]) >>
-  `EVERY wf_function C.ctx_functions` by
+  `EVERY wf_function C.ctx_functions /\ fn_inst_wf fn` by
     fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-  `wf_function fn /\ fn_inst_wf fn` by
-    fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    fs[wf_function_def, fn_labels_def] >>
-  `get_instruction bb s.vs_inst_idx = SOME inst` by
-    metis_tac[simplifyCfgFramePrefixesTheory.scfg_active_lookup] >>
-  `?j. revert_forward_pair bb s.vs_inst_idx j` by
-    (qpat_x_assum `in_revert_forward _ _`
-       (strip_assume_tac o REWRITE_RULE [in_revert_forward_def, revert_forward_at_def]) >>
-     gvs[] >- metis_tac[] >>
-     qpat_x_assum `revert_forward_pair _ _ _`
-       (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >> gvs[]) >>
+  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
+    metis_tac[ptr_discipline_upto_whole] >>
+  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[gas_cut_whole] >>
   qhdtm_assum `ld_joint_boundary`
     (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
   qhdtm_assum `ld_joint_frame`
     (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
-    (qhdtm_assum `ld_joint_control`
-       (strip_assume_tac o REWRITE_RULE [ld_joint_control_def]) >>
-     drule lower_dload_function_supply_labels >> simp[fn_labels_def]) >>
-  drule_all ld_joint_control_forward_fetch >> strip_tac >>
+  drule_all ld_joint_forward_layout >> strip_tac >>
+  `?t1. exec_block fuel C' bb' t = Abort Revert_abort t1` by
+    (drule_all ld_joint_forward_abort >> strip_tac >>
+     qexists_tac `t1` >> metis_tac[optionTheory.SOME_11]) >>
   `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
   drule_all ld_forward_slice_layout >> strip_tac >>
   rename1 `inst.inst_operands = [dst;src;sz]` >>
   rename1 `ri.inst_operands = [off;len]` >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
-    metis_tac[ptr_discipline_upto_whole] >>
-  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[gas_cut_whole] >>
   `eval_operand src s = eval_operand src t` by
     (drule ld_joint_copy_scalar_operand >>
      disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
@@ -1007,17 +980,6 @@ Proof
      disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >> simp[]) >>
   `s.vs_labels = t.vs_labels` by fs[ld_joint_local_fields_def] >>
   `ld_env_agree sites fn H tn s t` by fs[ld_env_agree_def, op_taint_def] >>
-  `?t1. exec_block fuel C' bb' t = Abort Revert_abort t1` by
-    (irule ld_available_forward_abort >>
-     qexistsl_tac [`C`, `{v | MEM v (fn_ir_vars fn)}`, `bb`, `dst`, `inst`,
-                   `j`, `s`, `s1`, `src`, `sz`] >>
-     asm_rewrite_tac[] >> simp[GSYM arithmeticTheory.ADD_COMM] >>
-     conj_tac >- (rpt strip_tac >> drule ld_env_lookup_defined >> simp[]) >>
-     rpt strip_tac >>
-     `active_inst fn ii (s with vs_inst_idx := s.vs_inst_idx + k)` by
-       (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
-        qexists_tac `bb` >> simp[]) >>
-     metis_tac[ld_active_operand_ir_var]) >>
   qexistsl_tac [`fn'`,`bb'`,`t1`] >> asm_rewrite_tac[] >>
   qpat_assum `exec_block fuel C bb s = _` (mp_then Any mp_tac ld_forward_copy_invert) >>
   disch_then (qspecl_then [`sz`,`src`,`inst`,`dst`] mp_tac) >>

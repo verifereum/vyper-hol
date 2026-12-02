@@ -361,6 +361,129 @@ val ldExecClauseFuel = List.nth (strip_conj (fst (dest_imp
   (concl ld_runner_templates_fuel))), 1);
 val ldObservedExecClauseFuel = ldObserveSelected ldExecClauseFuel;
 
+(* Steps shared by the empty and exact-payload observations of the exec clause. *)
+val ld_exec_forward_tac =
+  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[] >>
+  fs[] >>
+  `exec_block fuel C bb s = exec_block fuel C bb s` by simp[] >>
+  drule_all (SRULE [] (Q.INST
+    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_forward_endpoint)) >> strip_tac >>
+  gvs[Abbr `RR`] >> rpt strip_tac >> gvs[];
+val ld_exec_ok_head_tac =
+  `~v.vs_halted` by metis_tac[ld_step_ok_halted] >>
+  Cases_on `is_terminator i.inst_opcode`
+  >- (drule_all (SRULE [] (Q.INST
+        [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_branch_endpoint)) >> strip_tac >>
+      `exec_block fuel C bb s = OK v` by simp[Once exec_block_def] >>
+      fs[Abbr `RR`] >> metis_tac[]) >>
+  `v.vs_current_bb = s.vs_current_bb /\
+   v.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address` by
+    (conj_tac >- metis_tac[step_preserves_control_flow] >>
+     metis_tac[ld_step_ok_call_ctx]) >>
+  `terminates (exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx))` by
+    (qpat_x_assum `terminates (exec_block fuel C bb s)` mp_tac >>
+     simp[Once exec_block_def]);
+val ld_exec_ok_tail_tac =
+  `~in_revert_forward fn s` by
+    (spose_not_then assume_tac >>
+     fs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
+     gvs[] >> fs[is_terminator_def]) >>
+  drule_all (SIMP_RULE bool_ss [PULL_EXISTS]
+    (SRULE [] (Q.INST [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+      ld_joint_noncall_continue_static))) >>
+  strip_tac >>
+  `wf_function fn` by
+    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
+     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[o1_fn_shape_def]) >>
+  `get_instruction bb (SUC s.vs_inst_idx) = SOME inst2` by
+    (qpat_x_assum `active_inst fn inst2 _` mp_tac >>
+     simp[active_inst_def] >> strip_tac >>
+     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
+       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+     gvs[get_instruction_def]) >>
+  qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
+  disch_then (drule_all_then strip_assume_tac) >>
+  `tnext.vs_current_bb = t.vs_current_bb` by
+    (imp_res_tac ld_joint_current_bb >> fs[]) >>
+  `exec_block fuel C bb s =
+   exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    simp[Once exec_block_def] >>
+  gvs[] >> simp[];
+val ld_exec_halt_tac =
+  rename1 `step_inst fuel C i s = Halt se` >>
+  `exec_block fuel C bb s = Halt se` by simp[Once exec_block_def] >>
+  Cases_on `i.inst_opcode = INVOKE`
+  >- (gvs[terminates_def] >>
+      first_x_assum (drule_all_then strip_assume_tac) >>
+      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
+      drule_all ld_joint_unchanged_fetch >> strip_tac >>
+      `exec_block fuel C' bb' t = Halt te` by simp[Once exec_block_def] >>
+      gvs[Abbr `RR`]) >>
+  drule_all (SIMP_RULE bool_ss [PULL_EXISTS]
+    (SRULE [] (Q.INST [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+      ld_runner_halt_endpoint))) >>
+  strip_tac >> gvs[Abbr `RR`];
+val ld_exec_abort_tac =
+  rename1 `step_inst fuel C i s = Abort reason se` >>
+  `exec_block fuel C bb s = Abort reason se` by simp[Once exec_block_def] >>
+  Cases_on `i.inst_opcode = INVOKE`
+  >- (gvs[terminates_def] >>
+      first_x_assum (drule_all_then strip_assume_tac) >>
+      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
+      drule_all ld_joint_unchanged_fetch >> strip_tac >>
+      `exec_block fuel C' bb' t = Abort reason te` by simp[Once exec_block_def] >>
+      gvs[Abbr `RR`]) >>
+  drule_all (SRULE [] (Q.INST
+    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_abort_endpoint)) >>
+  strip_tac >> gvs[Abbr `RR`] >> rpt strip_tac >> gvs[];
+val ld_exec_ret_tac =
+  rename1 `step_inst fuel C i s = IntRet ir se` >>
+  `exec_block fuel C bb s = IntRet ir se` by simp[Once exec_block_def] >>
+  Cases_on `i.inst_opcode = INVOKE`
+  >- (gvs[terminates_def] >> metis_tac[]) >>
+  `MEM fn C.ctx_functions` by
+    (drule ld_joint_source >> strip_tac >>
+     drule occ_frame_reachable_annotation >> simp[]) >>
+  `MEM i (fn_insts fn)` by
+    (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
+  `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
+    (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
+        o1_fn_shape_def, pre_fmp_ops_def] >> metis_tac[]) >>
+  `i.inst_opcode = RET` by
+    (drule step_inst_intret_opcodes >>
+     fs[no_dret_def, EVERY_MEM] >> strip_tac >>
+     gvs[pre_fmp_opcode_def]) >>
+  drule_all (SRULE [] (Q.INST
+    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_ret_endpoint)) >> strip_tac >>
+  fs[Abbr `RR`] >> metis_tac[];
+val ld_exec_call_ok_tac =
+  gvs[terminates_def] >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
+  drule_all ld_joint_unchanged_fetch >> strip_tac >>
+  `wf_function fn` by
+    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
+     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[o1_fn_shape_def]) >>
+  `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
+    (qpat_x_assum `active_inst fn next _` mp_tac >>
+     simp[active_inst_def] >> strip_tac >>
+     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
+       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+     gvs[get_instruction_def]) >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `t1.vs_current_bb = t.vs_current_bb` by
+    (imp_res_tac ld_joint_current_bb >> fs[]) >>
+  gvs[] >>
+  `exec_block fuel C bb s =
+   exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    simp[Once exec_block_def] >>
+  `exec_block fuel C' bb' t =
+   exec_block fuel C' bb' (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
+    simp[Once exec_block_def] >>
+  simp[];
+
 Theorem ld_runner_exec_clause_fuel_revert_empty_conditional:
   ^ldObservedExecClauseFuel
 Proof
@@ -389,144 +512,33 @@ Proof
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_empty_conditional[forward]:
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs /\
-   ptr_discipline lo C vs` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
-     metis_tac[ptr_discipline_upto_all]) >>
-  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[] >>
-  fs[] >>
-  `exec_block fuel C bb s = exec_block fuel C bb s` by simp[] >>
-  drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_forward_endpoint)) >> strip_tac >>
-  gvs[Abbr `RR`] >> rpt strip_tac >> gvs[] >>
+  ld_exec_forward_tac >>
   drule_all ld_runner_forward_abort_endpoint_revert_empty >>
   strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_empty_conditional[ok]:
-  `~v.vs_halted` by metis_tac[ld_step_ok_halted] >>
-  Cases_on `is_terminator i.inst_opcode`
-  >- (drule_all (SRULE [] (Q.INST
-        [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_branch_endpoint)) >> strip_tac >>
-      `exec_block fuel C bb s = OK v` by simp[Once exec_block_def] >>
-      fs[Abbr `RR`] >> metis_tac[]) >>
-  `v.vs_current_bb = s.vs_current_bb /\
-   v.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address` by
-    (conj_tac >- metis_tac[step_preserves_control_flow] >>
-     metis_tac[ld_step_ok_call_ctx]) >>
-  `terminates (exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (qpat_x_assum `terminates (exec_block fuel C bb s)` mp_tac >>
-     simp[Once exec_block_def]) >>
+  ld_exec_ok_head_tac >>
   Cases_on `i.inst_opcode = INVOKE` >- suspend "call_ok" >>
-  `~in_revert_forward fn s` by
-    (spose_not_then assume_tac >>
-     fs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
-     gvs[] >> fs[is_terminator_def]) >>
-  drule_all (SIMP_RULE bool_ss [PULL_EXISTS]
-    (SRULE [] (Q.INST [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`]
-      ld_joint_noncall_continue_static))) >>
-  strip_tac >>
-  `wf_function fn` by
-    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
-     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  `get_instruction bb (SUC s.vs_inst_idx) = SOME inst2` by
-    (qpat_x_assum `active_inst fn inst2 _` mp_tac >>
-     simp[active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
-       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-     gvs[get_instruction_def]) >>
-  qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
-  disch_then (drule_all_then strip_assume_tac) >>
-  `tnext.vs_current_bb = t.vs_current_bb` by
-    (imp_res_tac ld_joint_current_bb >> fs[]) >>
-  `exec_block fuel C bb s =
-   exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx)` by
-    simp[Once exec_block_def] >>
-  gvs[] >> simp[]
+  ld_exec_ok_tail_tac
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_empty_conditional[halt]:
-  rename1 `step_inst fuel C i s = Halt se` >>
-  `exec_block fuel C bb s = Halt se` by simp[Once exec_block_def] >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[terminates_def] >>
-      first_x_assum (drule_all_then strip_assume_tac) >>
-      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-      drule_all ld_joint_unchanged_fetch >> strip_tac >>
-      `exec_block fuel C' bb' t = Halt te` by simp[Once exec_block_def] >>
-      gvs[Abbr `RR`]) >>
-  drule_all (SIMP_RULE bool_ss [PULL_EXISTS]
-    (SRULE [] (Q.INST [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`]
-      ld_runner_halt_endpoint))) >>
-  strip_tac >> gvs[Abbr `RR`]
+  ld_exec_halt_tac
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_empty_conditional[abort]:
-  rename1 `step_inst fuel C i s = Abort reason se` >>
-  `exec_block fuel C bb s = Abort reason se` by simp[Once exec_block_def] >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[terminates_def] >>
-      first_x_assum (drule_all_then strip_assume_tac) >>
-      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-      drule_all ld_joint_unchanged_fetch >> strip_tac >>
-      `exec_block fuel C' bb' t = Abort reason te` by simp[Once exec_block_def] >>
-      gvs[Abbr `RR`]) >>
-  drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_abort_endpoint)) >>
-  strip_tac >> gvs[Abbr `RR`] >> rpt strip_tac >> gvs[] >>
+  ld_exec_abort_tac >>
   drule_all ld_runner_abort_endpoint_revert_empty >>
   strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_empty_conditional[ret]:
-  rename1 `step_inst fuel C i s = IntRet ir se` >>
-  `exec_block fuel C bb s = IntRet ir se` by simp[Once exec_block_def] >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[terminates_def] >> metis_tac[]) >>
-  `MEM fn C.ctx_functions` by
-    (drule ld_joint_source >> strip_tac >>
-     drule occ_frame_reachable_annotation >> simp[]) >>
-  `MEM i (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
-    (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
-        o1_fn_shape_def, pre_fmp_ops_def] >> metis_tac[]) >>
-  `i.inst_opcode = RET` by
-    (drule step_inst_intret_opcodes >>
-     fs[no_dret_def, EVERY_MEM] >> strip_tac >>
-     gvs[pre_fmp_opcode_def]) >>
-  drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_ret_endpoint)) >> strip_tac >>
-  fs[Abbr `RR`] >> metis_tac[]
+  ld_exec_ret_tac
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_empty_conditional[call_ok]:
-  gvs[terminates_def] >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-  drule_all ld_joint_unchanged_fetch >> strip_tac >>
-  `wf_function fn` by
-    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
-     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
-    (qpat_x_assum `active_inst fn next _` mp_tac >>
-     simp[active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
-       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-     gvs[get_instruction_def]) >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  `t1.vs_current_bb = t.vs_current_bb` by
-    (imp_res_tac ld_joint_current_bb >> fs[]) >>
-  gvs[] >>
-  `exec_block fuel C bb s =
-   exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx)` by
-    simp[Once exec_block_def] >>
-  `exec_block fuel C' bb' t =
-   exec_block fuel C' bb' (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
-    simp[Once exec_block_def] >>
-  simp[]
+  ld_exec_call_ok_tac
 QED
 Finalise ld_runner_exec_clause_fuel_revert_empty_conditional
 
@@ -565,23 +577,6 @@ Proof
   simp[] >> fs[revert_forward_pair_def] >> decide_tac
 QED
 
-Theorem ld_nonrevert_step_revert_empty[local]:
-  i.inst_opcode <> REVERT /\ i.inst_opcode <> INVOKE /\
-  step_inst fuel C i s = Abort Revert_abort se ==> se.vs_returndata = []
-Proof
-  strip_tac >>
-  `i.inst_opcode <> INVALID` by
-    (strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
-  `i.inst_opcode <> SELFDESTRUCT` by
-    (strip_tac >>
-     gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]) >>
-  `~is_terminator i.inst_opcode` by
-    (drule step_inst_abort_opcodes >> rpt strip_tac >> gvs[is_terminator_def]) >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke] >>
-  strip_tac >> drule_all passSharedFrameTheory.step_inst_base_abort_returndata >> simp[]
-QED
-
 val ldPayloadInd = concl ld_runner_conditional_induction_fuel_revert_payload;
 
 Theorem ld_runner_exec_clause_fuel_revert_payload_conditional:
@@ -612,91 +607,26 @@ Proof
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[forward]:
-  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[] >>
-  fs[] >>
-  `exec_block fuel C bb s = exec_block fuel C bb s` by simp[] >>
-  drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_forward_endpoint)) >> strip_tac >>
-  gvs[Abbr `RR`] >> rpt strip_tac >> gvs[] >>
+  ld_exec_forward_tac >>
   drule_all o1LowerDloadForwardAbortTheory.ld_joint_forward_revert_payload >>
   strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[ok]:
-  `~v.vs_halted` by metis_tac[ld_step_ok_halted] >>
-  Cases_on `is_terminator i.inst_opcode`
-  >- (drule_all (SRULE [] (Q.INST
-        [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_branch_endpoint)) >> strip_tac >>
-      `exec_block fuel C bb s = OK v` by simp[Once exec_block_def] >>
-      fs[Abbr `RR`] >> metis_tac[]) >>
-  `v.vs_current_bb = s.vs_current_bb /\
-   v.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address` by
-    (conj_tac >- metis_tac[step_preserves_control_flow] >>
-     metis_tac[ld_step_ok_call_ctx]) >>
-  `terminates (exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx))` by
-    (qpat_x_assum `terminates (exec_block fuel C bb s)` mp_tac >>
-     simp[Once exec_block_def]) >>
+  ld_exec_ok_head_tac >>
   `!p q. revert_forward_pair bb p q ==>
          SUC s.vs_inst_idx <= p \/ q < SUC s.vs_inst_idx` by
     (match_mp_tac ld_nonforward_next_index >> metis_tac[]) >>
   Cases_on `i.inst_opcode = INVOKE` >- suspend "call_ok" >>
-  `~in_revert_forward fn s` by
-    (spose_not_then assume_tac >>
-     fs[in_revert_forward_def, revert_forward_at_def, revert_forward_pair_def] >>
-     gvs[] >> fs[is_terminator_def]) >>
-  drule_all (SIMP_RULE bool_ss [PULL_EXISTS]
-    (SRULE [] (Q.INST [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`]
-      ld_joint_noncall_continue_static))) >>
-  strip_tac >>
-  `wf_function fn` by
-    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
-     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  `get_instruction bb (SUC s.vs_inst_idx) = SOME inst2` by
-    (qpat_x_assum `active_inst fn inst2 _` mp_tac >>
-     simp[active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
-       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-     gvs[get_instruction_def]) >>
-  qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
-  disch_then (drule_all_then strip_assume_tac) >>
-  `tnext.vs_current_bb = t.vs_current_bb` by
-    (imp_res_tac ld_joint_current_bb >> fs[]) >>
-  `exec_block fuel C bb s =
-   exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx)` by
-    simp[Once exec_block_def] >>
-  gvs[] >> simp[]
+  ld_exec_ok_tail_tac
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[halt]:
-  rename1 `step_inst fuel C i s = Halt se` >>
-  `exec_block fuel C bb s = Halt se` by simp[Once exec_block_def] >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[terminates_def] >>
-      first_x_assum (drule_all_then strip_assume_tac) >>
-      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-      drule_all ld_joint_unchanged_fetch >> strip_tac >>
-      `exec_block fuel C' bb' t = Halt te` by simp[Once exec_block_def] >>
-      gvs[Abbr `RR`]) >>
-  drule_all (SIMP_RULE bool_ss [PULL_EXISTS]
-    (SRULE [] (Q.INST [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`]
-      ld_runner_halt_endpoint))) >>
-  strip_tac >> gvs[Abbr `RR`]
+  ld_exec_halt_tac
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[abort]:
-  rename1 `step_inst fuel C i s = Abort reason se` >>
-  `exec_block fuel C bb s = Abort reason se` by simp[Once exec_block_def] >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[terminates_def] >>
-      first_x_assum (drule_all_then strip_assume_tac) >>
-      `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-      drule_all ld_joint_unchanged_fetch >> strip_tac >>
-      `exec_block fuel C' bb' t = Abort reason te` by simp[Once exec_block_def] >>
-      gvs[Abbr `RR`]) >>
-  drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_abort_endpoint)) >>
-  strip_tac >> gvs[Abbr `RR`] >> rpt strip_tac >> gvs[] >>
+  ld_exec_abort_tac >>
   Cases_on `i.inst_opcode = REVERT`
   >- (`~in_revert_forward fn s` by (drule_all ld_revert_outside_forward >> simp[]) >>
       drule_all o1LowerDloadAbortResultTheory.ld_joint_revert_payload >>
@@ -708,58 +638,18 @@ Resume ld_runner_exec_clause_fuel_revert_payload_conditional[abort]:
         (qpat_x_assum `exec_block fuel C' bb' t = _` mp_tac >>
          simp[Once exec_block_def]) >>
       gvs[]) >>
-  `se.vs_returndata = []` by (drule_all ld_nonrevert_step_revert_empty >> simp[]) >>
+  `se.vs_returndata = []` by
+    (irule passSharedFrameTheory.step_inst_base_nonrevert_revert_empty >>
+     metis_tac[step_inst_non_invoke]) >>
   drule_all ld_runner_abort_endpoint_revert_empty >>
   strip_tac >> gvs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[ret]:
-  rename1 `step_inst fuel C i s = IntRet ir se` >>
-  `exec_block fuel C bb s = IntRet ir se` by simp[Once exec_block_def] >>
-  Cases_on `i.inst_opcode = INVOKE`
-  >- (gvs[terminates_def] >> metis_tac[]) >>
-  `MEM fn C.ctx_functions` by
-    (drule ld_joint_source >> strip_tac >>
-     drule occ_frame_reachable_annotation >> simp[]) >>
-  `MEM i (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
-    (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
-        o1_fn_shape_def, pre_fmp_ops_def] >> metis_tac[]) >>
-  `i.inst_opcode = RET` by
-    (drule step_inst_intret_opcodes >>
-     fs[no_dret_def, EVERY_MEM] >> strip_tac >>
-     gvs[pre_fmp_opcode_def]) >>
-  drule_all (SRULE [] (Q.INST
-    [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_ret_endpoint)) >> strip_tac >>
-  fs[Abbr `RR`] >> metis_tac[]
+  ld_exec_ret_tac
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[call_ok]:
-  gvs[terminates_def] >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  `~MEM i.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
-  drule_all ld_joint_unchanged_fetch >> strip_tac >>
-  `wf_function fn` by
-    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
-     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
-    (qpat_x_assum `active_inst fn next _` mp_tac >>
-     simp[active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
-       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-     gvs[get_instruction_def]) >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  `t1.vs_current_bb = t.vs_current_bb` by
-    (imp_res_tac ld_joint_current_bb >> fs[]) >>
-  gvs[] >>
-  `exec_block fuel C bb s =
-   exec_block fuel C bb (v with vs_inst_idx := SUC s.vs_inst_idx)` by
-    simp[Once exec_block_def] >>
-  `exec_block fuel C' bb' t =
-   exec_block fuel C' bb' (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
-    simp[Once exec_block_def] >>
-  simp[]
+  ld_exec_call_ok_tac
 QED
 Finalise ld_runner_exec_clause_fuel_revert_payload_conditional
