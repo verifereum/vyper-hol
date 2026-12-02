@@ -106,7 +106,9 @@ Proof
       qpat_x_assum `MEM ai' _` mp_tac >> simp[MEM_EL] >>
       strip_tac >>
       `n < s.vs_inst_idx` by
-        (Cases_on `n = s.vs_inst_idx` >> gvs[venomInstTheory.is_terminator_def] >> decide_tac) >>
+        (rpt (qpat_x_assum `!x. _` kall_tac) >>
+         Cases_on `n = s.vs_inst_idx` >> gvs[venomInstTheory.is_terminator_def] >>
+         decide_tac) >>
       metis_tac[SUBMAP_FDOM_SUBSET, SUBSET_DEF]) >>
   rpt strip_tac >> imp_res_tac phi_prefix_length_el_phi >> gvs[]
 QED
