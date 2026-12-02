@@ -566,7 +566,7 @@ QED
 (* Exact forwarding payloads are reconstructed from the common copied bytes,
    not from a memory relation across the forwarding corridor. *)
 
-Theorem ld_forward_back_prov:
+Theorem ld_forward_back_prov[local]:
   step_back_assign i p = SOME old ==>
   op_prov (occurrence_step a HP H i s) p = op_prov H old
 Proof
@@ -675,7 +675,7 @@ Proof
   simp[ld_forward_back_prov_return] >> fs[EVERY_MEM]
 QED
 
-Theorem ld_forward_prefix_alias_prov:
+Theorem ld_forward_prefix_alias_prov[local]:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -689,7 +689,7 @@ QED
 (* Replay a successful suffix backwards: no ASSIGN changes the memory, and
    the two terminal operands evaluate via their backward resolutions. *)
 
-Theorem ld_forward_suffix_slice:
+Theorem ld_forward_suffix_slice[local]:
   !mid s.
   EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
               LENGTH i.inst_operands = 1) mid /\
@@ -748,7 +748,7 @@ Proof
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
 
-Theorem ld_forward_resolve_supported:
+Theorem ld_forward_resolve_supported[local]:
   !mid op.
   EVERY (\i. MEM i (fn_insts fn)) mid /\
   (!v. op = Var v ==> MEM v (fn_ir_vars fn) /\ ~retpc_var fn v) ==>
@@ -805,7 +805,7 @@ Proof
   qpat_x_assum `FLOOKUP sites _ = SOME _` mp_tac >> simp[]
 QED
 
-Theorem ld_forward_copy_invert:
+Theorem ld_forward_copy_invert[local]:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [dst;src;sz] /\
   exec_block fuel C bb s = Abort Revert_abort u ==>
@@ -823,7 +823,7 @@ Proof
   metis_tac[arithmeticTheory.NOT_LESS]
 QED
 
-Theorem ld_forward_copy_content:
+Theorem ld_forward_copy_content[local]:
   exec_block fuel C bb post = Abort Revert_abort u /\
   (!k. k < LENGTH mid ==> get_instruction bb (post.vs_inst_idx + k) = SOME (EL k mid)) /\
   get_instruction bb (post.vs_inst_idx + LENGTH mid) = SOME ri /\
@@ -851,7 +851,7 @@ Proof
   fs[venomStateTheory.read_memory_def]
 QED
 
-Theorem ld_forward_slice_layout:
+Theorem ld_forward_slice_layout[local]:
   revert_forward_pair bb p j /\ get_instruction bb p = SOME inst /\
   (!k. k <= j-p ==> get_instruction bb (p+k) = get_instruction bb' (q+k)) /\
   MEM bb fn.fn_blocks /\ fn_inst_wf fn ==>
@@ -921,7 +921,7 @@ Proof
   qexistsl_tac [`mid`,`inst2`,`p''`,`rds'`] >> asm_rewrite_tac[]
 QED
 
-Theorem ld_forward_supported_arg:
+Theorem ld_forward_supported_arg[local]:
   opaque_use_ok fn /\ active_inst fn inst s /\
   (inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = REVERT) /\
   MEM op inst.inst_operands ==>
@@ -933,7 +933,7 @@ Proof
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
 QED
 
-Theorem ld_forward_copy_application:
+Theorem ld_forward_copy_application[local]:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [dst;src;sz] /\
   exec_block fuel C bb s = Abort Revert_abort u /\
