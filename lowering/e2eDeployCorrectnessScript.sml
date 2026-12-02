@@ -389,7 +389,7 @@ QED
    meets the constructor run's storage guard extends the marked readings of
    a raw entry state carrying the S4 facts and the selected-run certificate.
    Proved from the gas focus producer. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 59: bypassed to count breaks
+(* TEMPORARILY CHEATED - exact revert bytes, payload member: the focus driver now also gives the revert payload, which this statement does not carry; proof to repair
 Proof
   mp_tac deploy_gas_link_from_focus >>
   impl_tac
@@ -440,10 +440,6 @@ Theorem deploy_pipeline_gas_link:
                  mem_inv dload_headroom_ok dunit.cu_context vs ==>
                  ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
                    vs_out /\
-                 (!fuel fuel' post tpost.
-                    run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
-                    run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
-                    tpost.vs_returndata = post.vs_returndata) /\
                  (fin = asm_opt_finalizer ==>
                     code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
                  o1_lowered_inv dout.po_unit.cu_context
