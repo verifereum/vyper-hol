@@ -275,18 +275,6 @@ val MshiftModeWithFmp = ``\frame_fmp checked tys tvs.
 val MshiftMode = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib.TAUT `((F ==> p) /\ q) <=> q`])
   ``(^MshiftModeWithFmp) F``));
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  BETA_TAC >> rpt gen_tac >>
-  simp[abi_decoder_member_infos_def, Once compile_abi_decode_to_buf_def,
-    comp_return_def, Excl "enc_def"] >> strip_tac >>
-  drule abi_decoder_members_lengths >> strip_tac >> gvs[Excl "enc_def"] >>
-  qexistsl [`initial`,`G`,`tn`,`{}`] >>
-  simp[val_in_memory_def, abi_encoder_registered_effect_refl, abi_decode_sim_refl,
-    gas_path_mem_rules] >> metis_tac[]
-QED
-*)
 Theorem prefix_members_complete_mode_nil_fmp:
   (^MshiftModeWithFmp) frame_fmp checked [] []
 Proof
@@ -403,46 +391,6 @@ val CshiftMode = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib.TAUT `(
 val CshiftCode = rhs (concl (SIMP_CONV bool_ss [] ``(^CshiftMode) F``));
 
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  disch_tac >> BETA_TAC >> rpt gen_tac >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule abi_decoder_primitive_cases >> disch_then (qspec_then `clamp` mp_tac) >>
-  asm_simp_tac bool_ss [] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `LENGTH (enc (vyper_to_abi_type env ty) av) = 32` by
-    (qpat_assum `abi_decoder_metadata _ _ _ _ _ _ _`
-      (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_metadata_def]) >>
-     drule_all abi_decoder_descended_encoding_length >> simp[]) >>
-  `sb < dimword (:256) /\ d < dimword (:256)` by
-    (qpat_x_assum `alloca_frontier_inv_from _ _ _ _ _` mp_tac >>
-     simp[alloca_frontier_inv_from_def] >> strip_tac >> decide_tac) >>
-  `abi_decoder_operand_live st.cs_next_var src /\
-   abi_decoder_operand_live st.cs_next_var (Var dst)` by
-    (Cases_on `src` >>
-     simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
-     metis_tac[not_fresh_at_def]) >>
-  `compile_abi_decode_to_buf (Var dst) src DLOAD (Lit 0w) (Lit 0w)
-     (DecPrimWord clamp) st = ((),st')` by metis_tac[] >>
-  `mem_bytes_at sb 32 initial.vs_data_section = enc (vyper_to_abi_type env ty) av /\
-   d+32 <= b+sz` by metis_tac[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp initial` by simp[] >>
-  drule_all prefix_scalar_complete_shift_code >>
-  disch_then (qspecl_then [`site`,`PG`,`Ddead`] mp_tac) >>
-  simp[LET_THM, Excl "enc_def"] >> strip_tac >>
-  `checked ==> gas_path_mem ctx func initial 0
-      (OK (actual with vs_inst_idx := LENGTH st'.cs_current_insts)) /\
-      alloca_history func (actual with vs_inst_idx := LENGTH st'.cs_current_insts)` by
-    (strip_tac >>
-     `d+32 <= initial.vs_alloca_next` by decide_tac >>
-     `sb+32 <= LENGTH initial.vs_data_section /\ alloca_history func initial` by
-       metis_tac[] >>
-     drule_all ctor_checked_word_sequence >>
-     disch_then (qspec_then `ctx` strip_assume_tac) >> gvs[]) >>
-  qexistsl [`actual with vs_inst_idx := LENGTH st'.cs_current_insts`,`H`,`qt`,`B`] >>
-  simp[Excl "enc_def"]
-QED
-*)
 Theorem prefix_scalar_complete_mode_contract_fmp:
   type_to_abi_dec_info sf ce ty = DecPrimWord clamp ==> (^CshiftModeWithFmp) frame_fmp checked ty tv
 Proof
@@ -546,12 +494,6 @@ Proof
   simp_tac bool_ss []
 QED
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  simp[prefix_scalar_complete_mode_contract]
-QED
-*)
 Theorem prefix_scalar_complete_checked_contract:
   type_to_abi_dec_info sf ce ty = DecPrimWord clamp ==> (^CshiftMode) T ty tv
 Proof
@@ -591,67 +533,6 @@ val HshiftModeWithFmp = ``\frame_fmp checked ctx func site ids D N limit_st tv v
  (checked ==> !D explicit. gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (initial, G, tn) [] (OK actual, H, qt)) /\
  (checked ==> gas_path_mem ctx func initial 0 (OK actual) /\ alloca_history func actual)``;
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  disch_then (CONJUNCTS_THEN2 (mk_asm "child") (mk_asm "tail")) >>
-  BETA_TAC >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule abi_decoder_members_lengths >> strip_tac >>
-  Cases_on `avs` >- gvs[] >> Cases_on `vs` >- gvs[] >>
-  rename1 `abi_decoder_members ce env sf (ty::tys) (tv::tvs) (av::avs') (v::vs')` >>
-  drule abi_decoder_member_cons_trace >> strip_tac >>
-  `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_member_cons_code >> strip_tac >>
-  drule_all abi_decode_member_setup_shape >> strip_tac >>
-  drule_all abi_decoder_members_child_phi >> disch_then assume_tac >>
-  `middle.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
-  `abi_decoder_operand_live st.cs_next_var src /\
-   abi_decoder_operand_live st.cs_next_var (Var dst)` by
-    (asm_x "child" kall_tac >> asm_x "tail" kall_tac >> Cases_on `src` >>
-     simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
-     metis_tac[not_fresh_at_def]) >>
-  `fn_has_code st middle func` by
-    (mp_tac (Q.SPECL [`st`,`middle`,`final`,`func`] fn_has_code_split) >> simp[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp initial` by simp[] >>
-  drule_all prefix_canonical_member_setup_complete_shift_code >>
-  disch_then (qspecl_then [`PG`,`Ddead`] strip_assume_tac) >>
-  qpat_x_assum `LET _ _` (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
-  qmatch_asmsub_abbrev_tac `allocas_from lo prepared` >>
-  `abi_decode_sim ctx func initial prepared /\
-   abi_encoder_registered_effect {} [] initial prepared` by
-    (qunabbrev_tac `prepared` >>
-     drule_all prefix_member_setup_shift_execution_frame >> simp[]) >>
-  `checked ==> gas_path_mem ctx func initial 0 (OK prepared) /\
-      alloca_history func prepared` by
-    (asm_x "child" kall_tac >> asm_x "tail" kall_tac >> strip_tac >>
-     `sb + LENGTH (enc (Tuple (MAP (vyper_to_abi_type env) (pretys ++ ty::tys)))
-       (ListV (preavs ++ av::avs'))) <= LENGTH initial.vs_data_section /\
-       alloca_history func initial` by metis_tac[] >>
-     `run_inst_seq_mem_ok (emitted_insts st middle) initial` by
-       (irule prefix_canonical_member_setup_mem_ok >> metis_tac[]) >>
-     drule ctor_actual_member_setup_opcodes >> strip_tac >>
-     `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st middle)` by
-       (fs[EVERY_MEM] >> rpt strip_tac >>
-        qpat_x_assum `!e. MEM e _ ==> abi_decoder_reentry_opcode _` drule >>
-        simp[abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
-        fs[EVERY_MEM] >> metis_tac[is_alloca_op_def]) >>
-     `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-       (emitted_insts st middle)` by fs[EVERY_CONJ] >>
-     drule_all run_inst_seq_preserves_entry_control >> strip_tac >>
-     `t.vs_allocas = initial.vs_allocas` by gvs[Abbr `prepared`] >>
-     drule_all ctor_checked_emitted_endpoint >>
-     disch_then (qspec_then `ctx` mp_tac) >> simp[Abbr `prepared`]) >>
-  `fn_has_code middle end_st func` by
-    (mp_tac (Q.SPECL [`middle`,`end_st`,`final`,`func`] fn_has_code_split) >> simp[]) >>
-  `?after_head Hh qh Bh. (^HshiftMode) checked ctx func site ids D N limit_st tv v
-    (d + SUM (MAP (type_memory_bytes ce) pretys)) (type_memory_bytes ce ty)
-    middle end_st prepared H qt after_head Hh qh Bh Ddead lo PG` by
-    suspend "head" >>
-  pop_assum (strip_assume_tac o BETA_RULE) >>
-  suspend "tail_and_compose"
-QED
-*)
 Theorem prefix_members_complete_mode_cons_fmp:
   (^CshiftModeWithFmp) frame_fmp checked ty tv /\ (^MshiftModeWithFmp) frame_fmp checked tys tvs ==>
   (^MshiftModeWithFmp) frame_fmp checked (ty::tys) (tv::tvs)
@@ -1050,19 +931,6 @@ QED
 
 
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  Induct_on `tys` >> rpt gen_tac >> Cases_on `tvs` >>
-  simp_tac bool_ss [LIST_REL_def, prefix_members_complete_mode_nil] >> strip_tac >>
-  rename1 `LIST_REL _ tys rest` >>
-  mp_tac (Q.INST [`ty` |-> `h`, `tv` |-> `h'`, `tvs` |-> `rest`]
-    prefix_members_complete_mode_cons) >>
-  (impl_tac >- (conj_tac >- (BETA_TAC >> first_assum ACCEPT_TAC) >>
-    first_x_assum irule >> gvs[])) >>
-  simp_tac bool_ss []
-QED
-*)
 Theorem prefix_members_complete_mode_fmp:
   !tys tvs. LIST_REL ((^CshiftModeWithFmp) frame_fmp checked) tys tvs ==> (^MshiftModeWithFmp) frame_fmp checked tys tvs
 Proof

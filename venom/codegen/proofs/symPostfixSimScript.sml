@@ -1,6 +1,7 @@
 (* Symbolic output metadata and postfix execution boundaries. *)
 Theory symPostfixSim
 Ancestors
+  asmSplice[qualified]
   fnFrameStepsRevertForward symPhiRenameFacts
   symInstKinds symShuffleSim regularPostfixSim fnPlanPrefix
   doSwapSim deepDupCallerSim planWf codegenEncodingWf rich_list
@@ -693,7 +694,7 @@ Proof
   first_x_assum drule >> disch_then (qspecl_then [`p`, `env`, `initial_fmp`] mp_tac) >>
   simp[execute_plan_def] >> strip_tac >>
   qexists `ss''` >> simp[execute_plan_def] >>
-  once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[sym_steps_add]
+  once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[asmSpliceTheory.sym_steps_add]
 QED
 
 Theorem scratch_replay_spill_list:
@@ -1423,7 +1424,7 @@ Proof
     metis_tac[arithmeticTheory.ADD_COMM] >>
   drule_all sym_pop_top_sim >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  qexists `ss''` >> simp[sym_steps_add] >> decide_tac
+  qexists `ss''` >> simp[asmSpliceTheory.sym_steps_add] >> decide_tac
 QED
 
 Theorem sym_popmany_plan_singleton_sim_marked:
@@ -1631,7 +1632,7 @@ Proof
     metis_tac[arithmeticTheory.ADD_COMM] >>
   drule_all sym_pop_top_sim >>
   disch_then (qspec_then `env` strip_assume_tac) >>
-  qexists `ss''` >> simp[sym_steps_add] >> decide_tac
+  qexists `ss''` >> simp[asmSpliceTheory.sym_steps_add] >> decide_tac
 QED
 
 Theorem sym_popmany_plan_singleton_sim_marked_ops_bounded:
@@ -1868,7 +1869,7 @@ Proof
   disch_then (qspec_then `env` strip_assume_tac) >>
   `sym_steps p env (LENGTH (execute_plan initial_fmp pop_ops) +
     LENGTH (execute_plan initial_fmp opt_ops)) ss = SymOK ss'` by
-    (once_rewrite_tac[sym_steps_add] >> simp[]) >>
+    (once_rewrite_tac[asmSpliceTheory.sym_steps_add] >> simp[]) >>
   qexists `ss'` >> gvs[stackOpSimTheory.execute_plan_append,
     sym_kinds_ok_release_dead_spills] >> metis_tac[]
 QED

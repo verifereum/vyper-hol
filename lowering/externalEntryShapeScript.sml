@@ -7,7 +7,7 @@ Ancestors
   exprLowering stmtLowering moduleLowering vyperCompiler compileVyper
   abiEncoder supportedProgram supportedNames supportedStmtTraverse
   supportedExprTraverse supportedTargets unitShapeDefs venomInst vyperAST
-  cfgNormSim exprCallBounds
+  cfgNormSim cfgTransformProps[qualified] exprCallBounds
 Libs
   monadsyntax dep_rewrite wordsLib entryLabelTacticsLib
 
@@ -57,7 +57,7 @@ Theorem cs_extends_open_lookup:
 Proof
   rpt strip_tac >> drule cs_extends_block_stream_labels >> strip_tac >>
   `lookup_block sa.cs_current_bb (REVERSE sa.cs_blocks) = NONE` by
-    simp[lookup_block_NONE] >>
+    simp[cfgTransformPropsTheory.lookup_block_NONE] >>
   qexists_tac `bb` >> simp[lookup_block_APPEND] >>
   simp[lookup_block_def, FIND_thm]
 QED

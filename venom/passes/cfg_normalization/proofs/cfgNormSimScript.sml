@@ -203,17 +203,6 @@ Proof
   gvs[GSYM lookup_block_def]
 QED
 
-(* Helper: lookup_block NONE means label not in labels *)
-Theorem lookup_block_NONE:
-  !lbl bbs.
-    lookup_block lbl bbs = NONE <=> ~MEM lbl (MAP (\bb. bb.bb_label) bbs)
-Proof
-  Induct_on `bbs` >>
-  simp[lookup_block_def, listTheory.FIND_thm] >>
-  rw[] >> gvs[GSYM lookup_block_def] >>
-  eq_tac >> rw[]
-QED
-
 (* The core block list after two replace_blocks *)
 Definition insert_split_blocks_def:
   insert_split_blocks func pred_bb target_bb split_bb var_repls =

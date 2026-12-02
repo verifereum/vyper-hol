@@ -3986,7 +3986,7 @@ Proof
   `sym_terminal (sym_steps prog env 1 ss_mid)` by
     (irule sym_regular_abort_arranged_terminal >> metis_tac[]) >>
   qexists `LENGTH (execute_plan cplan.cp_initial_fmp pre) + 1` >>
-  simp[sym_steps_add]
+  simp[asmSpliceTheory.sym_steps_add]
 QED
 
 (* Static writes use ordinary word operands even though their runs abort. *)

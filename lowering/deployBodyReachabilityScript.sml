@@ -2,7 +2,7 @@ Theory deployBodyReachability
 Ancestors
   fragGasPath contextRawReachable contextCodegenRel fragExec
   venomExecSemantics venomExecProofs venomInst venomInstProofs venomState list
-  cfgNormSim[qualified]
+  cfgTransformProps[qualified]
 
 Theorem raw_reachable_gas_edge[local]:
   gas_path_edge ctx fn s n (OK t) /\
@@ -26,7 +26,7 @@ Proof
   `?target. lookup_block lbl fn.fn_blocks = SOME target` by
     (Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
      qpat_assum `active_inst _ _ (jump_to _ _)` mp_tac >>
-     fs[active_inst_def, jump_to_def, cfgNormSimTheory.lookup_block_NONE,
+     fs[active_inst_def, jump_to_def, cfgTransformPropsTheory.lookup_block_NONE,
         MEM_MAP] >> metis_tac[]) >>
   `enters_block fn (jump_to lbl s) (jump_to lbl s)` by
     (`phi_prefix_length target.bb_instructions = 0` by metis_tac[] >>

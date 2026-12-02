@@ -114,28 +114,6 @@ val CshiftCodeEvidence = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib
   ``(^CshiftCodeEvidenceWithFmp) F``));
 val CshiftCode = rhs (concl (SIMP_CONV bool_ss [] ``(^CshiftCodeEvidence) F``));
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  strip_tac >> BETA_TAC >> rpt gen_tac >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `sb < dimword (:256) /\ d < dimword (:256) /\
-   type_memory_bytes ce ty < dimword (:256)` by
-    (drule_all deploy_ctor_shifted_frontier_bound >> strip_tac >> decide_tac) >>
-  `abi_decoder_operand_live st.cs_next_var src /\
-   abi_decoder_operand_live st.cs_next_var (Var dst) /\
-   abi_decoder_operand_live st.cs_next_var (Lit 0w)` by
-    (Cases_on `src` >>
-     simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
-     metis_tac[not_fresh_at_def]) >>
-  `compile_abi_decode_to_buf (Var dst) src DLOAD (Lit 0w) (Lit 0w)
-     (DecBytestring n) st = ((),st')` by metis_tac[] >>
-  drule_all (SIMP_RULE bool_ss []
-    (Q.INST [`hi` |-> `Lit (0w:bytes32)`]
-      ctor_actual_bytestring_ceiling_sequence)) >> strip_tac >>
-  suspend "package"
-QED
-*)
 Theorem prefix_bytestring_complete_mode_contract_fmp:
   type_to_abi_dec_info sf ce ty = DecBytestring n ==> (^CshiftCodeEvidenceWithFmp) frame_fmp checked ty tv
 Proof
@@ -286,12 +264,6 @@ Proof
   simp_tac bool_ss []
 QED
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  simp[prefix_bytestring_complete_mode_contract]
-QED
-*)
 Theorem prefix_bytestring_complete_checked_contract:
   type_to_abi_dec_info sf ce ty = DecBytestring n ==> (^CshiftCodeEvidence) T ty tv
 Proof
