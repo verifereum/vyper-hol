@@ -515,3 +515,177 @@ Theorem fmp_stage_invoke_sim:
 Proof
   simp[fmp_runner_sim]
 QED
+
+(* Lift an exact abort observation through the callee of an INVOKE.
+   Successful returns still use fmp_stage_invoke_sim. *)
+Theorem fmp_runner_invoke_payload[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  (!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb' se.
+    enters_block fn s0 s1 /\ active_inst fn inst s1 /\ frame_reachable vs C stk PG G tn fn inst s1 /\
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG G tn fn s1 lo t1 ts /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ enters_block fn' t0 tp /\
+    lookup_block t0.vs_current_bb fn'.fn_blocks = SOME bb' /\ t1.vs_current_bb = t0.vs_current_bb /\
+    (!m. tp = t1 \/ ?n. fmp_target_run m C' fn.fn_name tp n t1) /\
+    (!m. exec_block m C' bb' tp = exec_block m C' bb' t1) /\
+    run_blocks k C fn s0 = Abort Revert_abort se ==>
+    ?te. run_blocks k C' fn' t0 = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata) /\
+  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+  step_inst k C ivk s = r /\ terminates r ==>
+  i.inst_opcode = INVOKE /\
+  (!se. r = Abort Revert_abort se ==>
+    ?te. step_inst k C' i t = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata)
+Proof
+  strip_tac >> drule_all reachableFnSimTheory.ld_terminating_invoke_inversion >>
+  disch_then (qx_choosel_then [`nm`,`ops`,`callee`,`args`,`cs`,`cr`] strip_assume_tac) >>
+  `terminates (run_blocks k C callee cs)` by metis_tac[] >>
+  drule_all fmp_runner_call >> strip_tac >> simp[] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `?te. run_blocks k C' callee' cs' = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata` by
+    (qpat_assum `!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb' se. _` irule >>
+     goal_assum (drule_at (Pat `run_blocks _ _ _ _ = Abort Revert_abort _`)) >>
+     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `enters_block callee' cs' _`)) >>
+     rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  simp[Once step_inst_def]
+QED
+
+(* The block-level refinement takes the INVOKE observation as a callback.
+   Runner induction supplies it from the smaller-fuel callee run.  The
+   existing block result relation remains sufficient at jumps. *)
+Theorem fmp_runner_entry_payload:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  (!k.
+    (!stk PG G tn fn inst s sm lo t ts fn' i r.
+      frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+      ~s.vs_halted /\ inst.inst_opcode = INVOKE /\
+      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+      step_inst k C inst s = r /\ terminates r ==>
+      i.inst_opcode = INVOKE /\
+      (!se. r = Abort Revert_abort se ==>
+        ?te. step_inst k C' i t = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata)) ==>
+    !fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb bb' se.
+      enters_block fn s0 s1 /\ active_inst fn inst s1 /\ ~s1.vs_halted /\
+      frame_reachable vs C stk PG G tn fn inst s1 /\
+      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG G tn fn s1 lo t1 ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ enters_block fn' t0 tp /\
+      lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
+      lookup_block tp.vs_current_bb fn'.fn_blocks = SOME bb' /\
+      t1.vs_current_bb = tp.vs_current_bb /\
+      (tp = t1 \/ ?n. fmp_target_run k C' fn.fn_name tp n t1) /\
+      exec_block k C bb s1 = Abort Revert_abort se ==>
+      ?te. exec_block k C' bb' t1 = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata) /\
+  run_context fuel C vs = Abort Revert_abort se ==>
+  ?te. run_context fuel C' vs' = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata
+Proof
+  strip_tac >>
+  `!k fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb' se.
+    enters_block fn s0 s1 /\ active_inst fn inst s1 /\ frame_reachable vs C stk PG G tn fn inst s1 /\
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG G tn fn s1 lo t1 ts /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ enters_block fn' t0 tp /\
+    lookup_block t0.vs_current_bb fn'.fn_blocks = SOME bb' /\ t1.vs_current_bb = t0.vs_current_bb /\
+    (!m. tp = t1 \/ ?n. fmp_target_run m C' fn.fn_name tp n t1) /\
+    (!m. exec_block m C' bb' tp = exec_block m C' bb' t1) /\
+    run_blocks k C fn s0 = Abort Revert_abort se ==>
+    ?te. run_blocks k C' fn' t0 = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata` by
+    suspend "blocks" >>
+  suspend "entry"
+QED
+
+Resume fmp_runner_entry_payload[blocks]:
+  Induct >- simp[frameGasEventsTheory.run_blocks_zero_error] >>
+  `!stk PG G tn fn inst s sm lo t ts fn' i r.
+    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    ~s.vs_halted /\ inst.inst_opcode = INVOKE /\
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' i t /\
+    step_inst k C inst s = r /\ terminates r ==>
+    i.inst_opcode = INVOKE /\
+    (!se. r = Abort Revert_abort se ==>
+      ?te. step_inst k C' i t = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata)` by
+    (rpt gen_tac >> strip_tac >> drule_all fmp_runner_invoke_payload >> simp[]) >>
+  qpat_assum `!k. _` (qspec_then `k` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `~vs.vs_halted` by metis_tac[fmp_stage_ctx_live] >>
+  `~s1.vs_halted` by metis_tac[concretizeLayoutEntryFlagsTheory.layout_reachable_frame_flags] >>
+  qpat_assum `enters_block fn s0 s1` (strip_assume_tac o MATCH_MP fmp_run_blocks_entered) >>
+  qpat_assum `enters_block fn' t0 tp` (strip_assume_tac o MATCH_MP fmp_run_blocks_entered) >>
+  gvs[] >>
+  `lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb` by gvs[] >>
+  Cases_on `exec_block k C bb s1` >> gvs[]
+  >~ [`exec_block k C bb s1 = OK u`]
+  >- (`terminates (OK u)` by simp[terminates_def] >>
+      `!ivk s. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s` by simp[fmp_stage_invoke_sim] >>
+      mp_tac (Q.INST [`s` |-> `s1`, `t` |-> `t1`, `r` |-> `OK u`,
+        `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`] fmp_stage_block_sim) >>
+      (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
+      drule fmp_result_shape >> strip_tac >>
+      `?v. exec_block k C' bb' t1 = OK v` by metis_tac[] >>
+      `~u.vs_halted /\ ~v.vs_halted` by metis_tac[] >> gvs[] >>
+      `terminates (run_blocks k C fn u)` by simp[terminates_def] >>
+      drule_all fmp_runner_jump >> strip_tac >> simp[] >>
+      qpat_assum `!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb' se. _` irule >>
+      goal_assum (drule_at (Pat `run_blocks k C fn u = _`)) >>
+      goal_assum (drule_at (Pat `enters_block _ u _`)) >>
+      goal_assum (drule_at (Pat `enters_block _ v _`)) >>
+      rpt (goal_assum (drule_at Any)) >> simp[]) >>
+  rename1 `exec_block k C bb s1 = Abort Revert_abort se1` >>
+  `?te. exec_block k C' bb' t1 = Abort Revert_abort te /\
+        te.vs_returndata = se1.vs_returndata` by
+    (qpat_assum `!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb bb' se. _` irule >>
+     goal_assum (drule_at (Pat `exec_block k C bb s1 = _`)) >>
+     goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `enters_block fn' t0 _`)) >>
+     rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]) >>
+  simp[]
+QED
+
+Resume fmp_runner_entry_payload[entry]:
+  `terminates (run_context fuel C vs)` by simp[terminates_def] >>
+  `?name. C.ctx_entry = SOME name` by
+    (Cases_on `C.ctx_entry` >> gvs[run_context_def, terminates_def]) >>
+  `?fn. lookup_function name C.ctx_functions = SOME fn` by
+    (Cases_on `lookup_function name C.ctx_functions` >> gvs[run_context_def, terminates_def]) >>
+  `?lbl. fn_entry_label fn = SOME lbl` by
+    (Cases_on `fn_entry_label fn` >> gvs[run_context_def, run_function_def, terminates_def]) >>
+  `o1_fn_shape C fn` by metis_tac[fmp_stage_ctx_fn] >>
+  `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+  `wf_function fn /\ first_block_no_phi fn` by gvs[o1_fn_shape_def] >>
+  qpat_x_assum `terminates (run_context _ _ _)` kall_tac >>
+  qpat_x_assum `run_context fuel C vs = Abort Revert_abort se` mp_tac >>
+  simp[run_context_def, run_function_def] >> strip_tac >>
+  `~vs.vs_halted` by metis_tac[fmp_stage_ctx_live] >>
+  `?i s1. enters_block fn (vs with <| vs_prev_bb := NONE;
+      vs_current_bb := lbl; vs_inst_idx := 0 |>) s1 /\ active_inst fn i s1` by
+    (irule ld_terminating_run_entry >> simp[] >> qexistsl_tac [`C`,`fuel`] >> simp[terminates_def]) >>
+  `s1 = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>` by
+    metis_tac[dload_no_phi_entry] >>
+  `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
+    (irule frame_reachable_entry >> metis_tac[]) >>
+  drule_all (unw fmp_stage_entry) >> strip_tac >>
+  drule fmp_stage_rel_lowered >> strip_tac >>
+  drule_all fmp_stage_lowered_shape >> strip_tac >>
+  `C'.ctx_entry = SOME name` by gvs[fmp_stage_ctx_def, ctx_pass_stage_def] >>
+  qabbrev_tac `t0 = vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>` >>
+  `!m. run_context m C' vs' = run_blocks m C' fn' t0` by gvs[run_context_def, run_function_def, Abbr `t0`] >>
+  `enters_block fn' t0 t0` by (simp[Abbr `t0`] >> metis_tac[dload_no_phi_entry]) >>
+  `t0.vs_inst_idx = 0 /\ t0.vs_prev_bb = NONE /\ t0.vs_current_bb = lbl` by simp[Abbr `t0`] >>
+  `t1.vs_prev_bb = NONE /\ t1.vs_current_bb = lbl` by gvs[] >>
+  qpat_assum `enters_block fn' _ _` (strip_assume_tac o MATCH_MP fmp_run_blocks_entered) >>
+  `!m. exec_block m C' bb t0 = exec_block m C' bb t1` by
+    (irule fmp_root_skip >> gvs[] >> metis_tac[]) >>
+  `?te. run_blocks fuel C' fn' t0 = Abort Revert_abort te /\
+        te.vs_returndata = se.vs_returndata` suffices_by
+    (strip_tac >> qexists_tac `te` >> gvs[run_context_def, run_function_def, Abbr `t0`]) >>
+  qpat_assum `!k fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb' se. _`
+    (qspec_then `fuel` irule) >>
+  goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `enters_block fn' t0 _`)) >>
+  rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
+QED
+
+Finalise fmp_runner_entry_payload
