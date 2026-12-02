@@ -498,7 +498,7 @@ Theorem sym_plan_runs_compose:
   sym_steps p env (LENGTH (execute_plan fmp ops2)) mid = SymOK final ==>
   sym_steps p env (LENGTH (execute_plan fmp (ops1 ++ ops2))) ss = SymOK final
 Proof
-  simp[stackOpSimTheory.execute_plan_append, sym_steps_add]
+  simp[stackOpSimTheory.execute_plan_append, asmSpliceTheory.sym_steps_add]
 QED
 
 val rf_bundle_tm = fst (dest_imp (snd (strip_forall

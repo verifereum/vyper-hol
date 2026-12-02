@@ -79,8 +79,6 @@ Proof
   tautLib.TAUT_TAC
 QED
 
-(* Use precisely the same decoration, selected segment, and initialization
-   as layout_stage_selected_run, retaining the request observation. *)
 Theorem layout_stage_request_selected_run_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\

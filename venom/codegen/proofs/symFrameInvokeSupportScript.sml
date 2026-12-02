@@ -2,6 +2,7 @@
    symFrameInvoke. The canonical owner retains exact-statement aliases. *)
 Theory symFrameInvokeSupport
 Ancestors
+  asmSplice[qualified]
   symInvokeEntryFacts symInvokeEntryOwn asmSymOwnStep
   symPostfixSim
   symFnSimSpec codegenSymRel fnFrameDeepInvoke asmSymBridge asmSymSem
@@ -268,7 +269,7 @@ Proof
     FLOOKUP last.sym_mem_labels b = FLOOKUP mid.sym_mem_labels b` by metis_tac[] >>
   `mem_sval_at last.sym_mem_labels off sv` by metis_tac[mem_sval_at_cong] >>
   reverse conj_tac >- (simp[] >> metis_tac[]) >>
-  once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[sym_steps_add]
+  once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[asmSpliceTheory.sym_steps_add]
 QED
 
 Theorem sym_scratch_spills_cons:
@@ -367,7 +368,7 @@ Theorem sym_scratch_restore_cons_compose:
   last.sym_mem_labels = ss.sym_mem_labels
 Proof
   strip_tac >> reverse conj_tac >- simp[LIST_REL_APPEND_suff] >>
-  once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[sym_steps_add]
+  once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[asmSpliceTheory.sym_steps_add]
 QED
 
 Theorem sym_scratch_restores_cons:
@@ -460,7 +461,7 @@ Proof
   strip_tac >> drule_all sym_scratch_restores_kinds >>
   disch_then (qspec_then `env` strip_assume_tac) >>
   qexistsl_tac [`ss'`, `top`] >> conj_tac
-  >- simp[Once sym_steps_add] >> metis_tac[arithmeticTheory.ADD_ASSOC]
+  >- simp[Once asmSpliceTheory.sym_steps_add] >> metis_tac[arithmeticTheory.ADD_ASSOC]
 QED
 
 Theorem sym_scratch_schedule_kinds:
@@ -762,7 +763,7 @@ Proof
   drule_all symShuffleSimTheory.sym_pop_numeric >>
   disch_then (qspecl_then [`env`, `R`] strip_assume_tac) >>
   qexists_tac `out` >> conj_tac
-  >- simp[Once sym_steps_add] >>
+  >- simp[Once asmSpliceTheory.sym_steps_add] >>
   simp[] >> metis_tac[]
 QED
 
@@ -921,7 +922,7 @@ Proof
     metis_tac[arithmeticTheory.ADD_COMM] >>
   first_x_assum drule_all >> strip_tac >>
   qexists_tac `ss''` >> conj_tac
-  >- simp[Once sym_steps_add] >>
+  >- simp[Once asmSpliceTheory.sym_steps_add] >>
   simp[] >> metis_tac[]
 QED
 
@@ -1095,7 +1096,7 @@ Proof
     (drule_all sym_invoke_cleanup_opts_numeric >>
      disch_then (qspec_then `env` strip_assume_tac) >> simp[]) >>
   qexists_tac `fin` >> conj_tac
-  >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[Once sym_steps_add]) >>
+  >- (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[Once asmSpliceTheory.sym_steps_add]) >>
   metis_tac[sym_kinds_ok_release_dead_spills, arithmeticTheory.ADD_ASSOC,
     arithmeticTheory.ADD_COMM]
 QED
@@ -1310,7 +1311,7 @@ Proof
   disch_then (qspec_then `env` strip_assume_tac) >>
   rename1 `sym_steps p env _ sl = SymOK sfin` >>
   `sym_steps p env (1 + LENGTH (execute_plan cplan.cp_initial_fmp (pops ++ opts))) ssr = SymOK sfin` by
-    simp[Once sym_steps_add] >>
+    simp[Once asmSpliceTheory.sym_steps_add] >>
   qexists_tac `sfin` >> conj_tac
   >- metis_tac[sym_steps_mode_ok] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -1648,7 +1649,7 @@ Proof
   `asm_steps lo o2pc prog (n + m) cas = AsmOK fin` by
     metis_tac[blockSimHelpersTheory.asm_steps_compose_ok] >>
   qexistsl [`k + (n + m)`, `fin`, `sfin`] >>
-  asm_simp_tac (srw_ss()) [sym_steps_add] >>
+  asm_simp_tac (srw_ss()) [asmSpliceTheory.sym_steps_add] >>
   metis_tac[blockSimHelpersTheory.asm_steps_compose_ok]
 QED
 

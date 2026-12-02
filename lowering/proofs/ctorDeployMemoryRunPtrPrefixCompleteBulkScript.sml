@@ -105,43 +105,6 @@ val CshiftMode = rhs (concl ((BETA_CONV THENC PURE_REWRITE_CONV [tautLib.TAUT `(
   ``(^CshiftModeWithFmp) F``));
 val CshiftCode = rhs (concl (SIMP_CONV bool_ss [] ``(^CshiftMode) F``));
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  disch_then (strip_assume_tac o SIMP_RULE bool_ss []) >>
-  BETA_TAC >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule abi_decoder_dynarray_metadata_shape >> strip_tac >> gnvs[Excl "enc_def"] >>
-  `abi_decoder_metadata ce env (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
-    (type_to_abi_dec_info ce.ce_struct_fields ce (ArrayT ty (Dynamic maxn)))
-    (ListV avs) (ArrayV (DynArrayV vs))` by fs[abi_decoder_metadata_def] >>
-  `abi_decoder_operand_live st.cs_next_var src /\
-   abi_decoder_operand_live st.cs_next_var (Var dst) /\
-   abi_decoder_operand_live st.cs_next_var (Lit 0w)` by
-    (Cases_on `src` >>
-     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
-  `d + type_memory_bytes ce (ArrayT ty (Dynamic maxn)) <= initial.vs_alloca_next /\
-   initial.vs_alloca_next < dimword (:256)` by
-    (drule_all deploy_ctor_shifted_frontier_bound >> strip_tac >> decide_tac) >>
-  `abi_decoder_recursive_pre ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
-    (type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn))) (ListV avs) (ArrayV (DynArrayV vs))
-    st st.cs_next_id src (Var dst) DLOAD (Lit 0w) (Lit 0w) 0 sb d initial.vs_alloca_next 0
-    (abi_decoder_prune_vars st.cs_next_var initial)` by
-    (irule ctor_actual_bulk_empty_window_pre >>
-     asm_simp_tac bool_ss [vyper_to_abi_type_def] >> goal_assum (drule_at Any)) >>
-  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
-    (assume_tac o SIMP_RULE bool_ss [Once type_to_abi_dec_info_def]) >>
-  qpat_x_assum `abi_decoder_recursive_pre _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (assume_tac o SIMP_RULE bool_ss [Once type_to_abi_dec_info_def]) >>
-  gnvs[Excl "enc_def"] >>
-  `checked ==> run_inst_seq_mem_ok (emitted_insts st st') initial` by
-    (strip_tac >>
-     irule ctor_bulk_reentry_mem_ok >> goal_assum (drule_at Any) >>
-     gvs[Excl "enc_def"]) >>
-  drule_all abi_decoder_bulk_reentry_sequence >> strip_tac >>
-  suspend "package"
-QED
-*)
 Theorem prefix_bulk_complete_mode_contract_fmp:
   ~(is_abi_dynamic ce.ce_struct_fields ty \/
     dec_info_needs_clamp (type_to_abi_dec_info sf ce ty)) ==>
@@ -328,12 +291,6 @@ Proof
   simp_tac bool_ss []
 QED
 
-(* TEMPORARILY CHEATED - RULE F interface: the statement gained the forward
-   joint gas-origin pointer path; the original proof below proves the rest.
-Proof
-  simp[prefix_bulk_complete_mode_contract]
-QED
-*)
 Theorem prefix_bulk_complete_checked_contract:
   ~(is_abi_dynamic ce.ce_struct_fields ty \/
     dec_info_needs_clamp (type_to_abi_dec_info sf ce ty)) ==>

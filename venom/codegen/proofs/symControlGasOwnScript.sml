@@ -228,7 +228,7 @@ Proof
   qexists `ss''` >> simp[] >> conj_tac
   >- (pure_rewrite_tac[arithmeticTheory.ADD1] >>
       once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
-      rewrite_tac[sym_steps_add] >> simp[]) >>
+      rewrite_tac[asmSpliceTheory.sym_steps_add] >> simp[]) >>
   irule sym_kinds_ok_release_dead_spills >> simp[]
 QED
 
@@ -276,7 +276,7 @@ Proof
   drule_all sym_pop_pushed_kinds_steps >> disch_then (qspec_then `env` strip_assume_tac) >>
   qexists `ss''` >> simp[] >> conj_tac
   >- (pure_rewrite_tac[arithmeticTheory.TWO, arithmeticTheory.ADD1] >>
-      rewrite_tac[sym_steps_add] >> simp[]) >>
+      rewrite_tac[asmSpliceTheory.sym_steps_add] >> simp[]) >>
   irule sym_kinds_ok_release_dead_spills >> simp[]
 QED
 

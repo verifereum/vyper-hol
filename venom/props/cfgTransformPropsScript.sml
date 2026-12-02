@@ -71,6 +71,16 @@ Proof
   fs[MEM_FLAT, MEM_MAP, MEM_FILTER] >> metis_tac[]
 QED
 
+Theorem lookup_block_NONE:
+  !lbl bbs.
+    lookup_block lbl bbs = NONE <=> ~MEM lbl (MAP (\bb. bb.bb_label) bbs)
+Proof
+  Induct_on `bbs` >>
+  simp[lookup_block_def, listTheory.FIND_thm] >>
+  rw[] >> gvs[GSYM lookup_block_def] >>
+  eq_tac >> rw[]
+QED
+
 (* ===== Block List Operations: remove_block ===== *)
 
 Theorem MEM_remove_block_iff:
