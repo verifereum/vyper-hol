@@ -274,7 +274,8 @@ computed precompiles included) via `request_agree`. A source halt relates the
 same logs, accounts, transient storage and requests (`effects_agree`) with empty output.
 Failed-run requests, leftover terminal outcomes, assertion reason strings and
 general abort kind are not compared, except that a source `Error (RevertData d)`
-requires a raised `Reverted` outcome with output exactly `d`, and calldata with
+requires a raised `Reverted` outcome with output exactly `d` (outside resource
+starvation, and for deployment only under `deploy_storage_ok`), and calldata with
 `calldata_dispatch` `NONE` requires a raised `Reverted` outcome with empty output outside resource starvation. `unspecified_behaviour_exempt` covers only exact
 `RuntimeError "transfer_value recipient overflow"`; the call and deployment
 state corollaries rule it out under their well-formed state hypotheses. Dynamic
@@ -719,7 +720,7 @@ unit simulation by themselves.
 | External Call in SOME mode | CALL/STATICCALL + return decode/re-raise | Effect-free target/args/kwargs, exact interface/types/count, word/word-tuple return; kwargs and default evaluated in source order before the call; same requests/payload/decode. `NoneT` external return was not compared/admitted. Exhaustion is failed call, not stuck. |
 | Send in SOME mode | CALL (gas operand or 0) + ASSERT | Empty-data request, effects adopted on success; source failure matched by Abort. NONE remains concrete transfer. |
 | Log / concrete event encoder | Topic/data encode + LOG | Declared matching fields, supported indexed kinds; ordered concrete EVM events, not old symbolic log model. |
-| Assert/Raise | REVERT/string payload or UNREACHABLE INVALID | Ordinary assertion requires Revert; UNREACHABLE allows ExHalt/failing frame. No revert bytes/reason equality. |
+| Assert/Raise | REVERT/string payload or UNREACHABLE INVALID | Ordinary assertion requires Revert; UNREACHABLE allows ExHalt/failing frame. No reason-string equality; a custom-error raise is an `Error (RevertData d)` and its bytes are exact. |
 
 | Source failure family (H6-failures) | Boundary or proof obligation |
 |---|---|

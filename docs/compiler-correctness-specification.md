@@ -123,7 +123,7 @@ The source and EVM executions need not have identical internal states. Correctne
 
 - execution outcome;
 - ABI-encoded return data, and on failure that the frame failed (revert data is
-  compared only for a source `Error (RevertData d)`; see
+  compared for a source `Error (RevertData d)` and for undispatchable calldata; see
   [Revert data](#revert-data));
 - persistent account state and balances;
 - transient storage where visible within the transaction model;
