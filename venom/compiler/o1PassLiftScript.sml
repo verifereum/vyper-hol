@@ -161,16 +161,6 @@ Proof
   pop_assum (SUBST1_TAC o SYM) >> simp[merge_callee_state_def]
 QED
 
-Theorem frame_result_rel_revert_empty:
-  frame_result_rel (Abort Revert_abort s) r' /\ s.vs_returndata = [] ==>
-  ?t. r' = Abort Revert_abort t /\ t.vs_returndata = []
-Proof
-  Cases_on `r'` >>
-  simp[frame_result_rel_def, execution_frame_eq_reconstruct] >>
-  rpt strip_tac >> gvs[] >>
-  qpat_x_assum `_ = s` (SUBST_ALL_TAC o SYM) >> gvs[]
-QED
-
 
 (* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 Theorem frame_result_rel_revert_payload:

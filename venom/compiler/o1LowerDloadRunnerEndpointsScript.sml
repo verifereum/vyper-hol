@@ -235,33 +235,3 @@ Proof
   qpat_x_assum `exec_block fuel C' packet_bb t = packet_res` mp_tac >>
   simp[Once exec_block_def]
 QED
-
-Theorem ld_runner_forward_abort_endpoint_revert_empty:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ o1_ctx_shape C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  exec_block fuel C bb s = Abort Revert_abort s1 /\
-  s1.vs_returndata = [] ==>
-  ?fn' bb' r'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    exec_block fuel C' bb' t = r' /\
-    ^ldPacket stk PG fn a U HP ts s.vs_call_ctx.cc_address
-      (Abort Revert_abort s1) r' /\
-    ?t1. r' = Abort Revert_abort t1 /\ t1.vs_returndata = []
-Proof
-  strip_tac >>
-  `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
-    metis_tac[ptr_discipline_upto_whole] >>
-  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
-    simp[gas_cut_whole] >>
-  drule_all ld_runner_forward_abort_endpoint >>
-  disch_then (qx_choosel_then [`packet_fn`,`packet_bb`,`packet_res`]
-    strip_assume_tac) >>
-  qexistsl_tac [`packet_fn`,`packet_bb`,`packet_res`] >> simp[] >>
-  drule_all o1LowerDloadForwardAbortTheory.ld_joint_forward_revert_empty >>
-  disch_then (qx_choosel_then [`target_fn`,`target_bb`,`target_s`]
-    strip_assume_tac) >>
-  qexists_tac `target_s` >> simp[] >> metis_tac[optionTheory.SOME_11]
-QED
