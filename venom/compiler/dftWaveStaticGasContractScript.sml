@@ -52,6 +52,10 @@ Theorem dft_ctx_replay_gas_wave_static_abort:
      ?p d. ev_reachable orc vs' C' p d fn inst
               (t with vs_gas_readings := vs'.vs_gas_readings)) ==>
   ctx_sim_fuel I D C C' (vs' with vs_gas_readings := rds) vs' /\
+  (!fuel fuel' post tpost.
+     run_context fuel C (vs' with vs_gas_readings := rds) = Abort Revert_abort post /\
+     run_context fuel' C' vs' = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   (dead_wf D ==> ctx_abort_rq D C C' (vs' with vs_gas_readings := rds) vs') /\
   (o1_lowered_inv C (vs' with vs_gas_readings := rds) ==>
      o1_lowered_inv C' vs' \/
@@ -74,6 +78,24 @@ Proof
       qexistsl [`ev_context orc fuel C vs'`, `ev_context orc fuel C' vs'`] >>
       simp[] >> irule dft_ev_context_sim_static >> simp[] >>
       metis_tac[gas_res_rel_terminates]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_x_assum `!n. gas_res_rel (run_context n C _) _`
+        (qspec_then `fuel` mp_tac) >>
+      simp[gas_res_rel_abort] >> strip_tac >>
+      rename1 `ev_context orc fuel C vs' = Abort Revert_abort a` >>
+      `?b. ev_context orc fuel C' vs' = Abort Revert_abort b /\
+           b.vs_returndata = a.vs_returndata` by
+        (irule dft_ev_context_revert_payload >> qexists_tac `C` >> simp[] >>
+         first_assum ACCEPT_TAC) >>
+      qpat_x_assum `!n. gas_res_rel (run_context n C' _) _`
+        (qspec_then `fuel` mp_tac) >>
+      simp[gas_res_rel_abort] >> strip_tac >>
+      rename1 `run_context fuel C' vs' = Abort Revert_abort dst` >>
+      `dst.vs_returndata = post.vs_returndata` by
+        fs[gas_variant_def, venom_state_component_equality] >>
+      `dst = tpost` suffices_by (disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+      irule run_context_revert_unique >> metis_tac[]) >>
   conj_tac
   >- (strip_tac >> rw[ctx_abort_rq_def] >>
       qpat_x_assum `!fuel. gas_res_rel (run_context fuel C _) _`
@@ -170,7 +192,7 @@ Proof
     (qx_choosel_then [`orc`, `rds`] strip_assume_tac)) >>
   qexists_tac `vs' with vs_gas_readings := rds` >>
   conj_tac >- simp[gas_variant_def, venom_state_component_equality] >>
-  irule dft_ctx_replay_gas_wave_static_abort >>
-  conj_tac >- (qexists_tac `orc` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_all dft_ctx_replay_gas_wave_static_abort >>
+  disch_then (qspec_then `D` strip_assume_tac) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED

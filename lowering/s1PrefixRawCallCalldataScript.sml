@@ -92,9 +92,15 @@ Proof
      first_assum ACCEPT_TAC) >>
   `!msg. vyperState$assert T msg = vyperState$return ()` by
     simp[FUN_EQ_THM, assert_def, return_def] >>
-  simp[type_check_def, lift_option_type_def, ignore_bind_def, bind_return] >>
+  pop_assum (fn th =>
+    qpat_assum `LENGTH kvs = LENGTH flags.rcf_kws` (fn len =>
+    qpat_assum `dest_AddressV av = SOME target` (fn addr =>
+    qpat_assum `raw_call_value flags.rcf_kws kvs = SOME amount` (fn amt =>
+      simp[NoAsms, th, len, addr, amt, type_check_def, lift_option_type_def,
+           ignore_bind_def, bind_return])))) >>
   irule gas_prefix_full_generated_prefix >>
-  simp[storage_trace_frame_raw_call] >>
+  qpat_assum `storage_trace_domain cx st0 esK.storage_trace` (fn th =>
+    simp[NoAsms, th, storage_trace_frame_raw_call]) >>
   qexistsl [`G7`,`n`,`t7`,`tn7`] >>
   conj_tac
   >- (gen_tac >> disch_tac >>

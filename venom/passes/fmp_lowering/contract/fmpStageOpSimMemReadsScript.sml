@@ -112,27 +112,14 @@ Proof
   `eval_operand sz t = SOME l` by metis_tac[fmp_mem_sha3_size] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
-  `MEM p inst.inst_operands /\ inst.inst_opcode <> PHI /\
-   (!v. ~retpc_use_ok inst v)` by simp[retpc_use_ok_def] >>
-  `!v. p = Var v ==> ~retpc_var fn v` by
-    metis_tac[fmp_mem_operand_non_retpc] >>
+  `MEM p inst.inst_operands` by simp[] >>
   `MEM (w2n x,w2n l) (source_memory_read_ranges inst s)` by
     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
   `mem_read_ops inst = SOME <|iao_ofst := p; iao_size := SOME sz; iao_max_size := SOME sz|> /\
    (<|iao_ofst := p; iao_size := SOME sz; iao_max_size := SOME sz|> : inst_access_ops).iao_ofst = p` by
     simp[mem_read_ops_def] >>
-  drule_all fmp_mem_read_operand_range >> strip_tac >>
-  qexists_tac `y` >> simp[] >>
-  irule LIST_EQ >> simp[ld_read_memory_length] >> rpt strip_tac >>
-  `w2n x+x' NOTIN tn.t_mem` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     gvs[taint_ok_def] >>
-     strip_tac >>
-     qpat_x_assum `!off len i. _` (qspecl_then [`w2n x`,`w2n l`,`w2n x+x'`] mp_tac) >>
-     asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_ASSOC] >> simp[]) >>
-  irule ld_memory_agree_slice_element >> simp[] >>
-  qexistsl_tac [`eom`,`tn.t_mem`,`fmp_ld_sites sm`] >>
-  gvs[fmp_stage_rel_def] >> metis_tac[]
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
+  drule_all fmp_mem_clean_read >> strip_tac >> qexists_tac `y` >> simp[]
 QED
 
 Theorem fmp_mem_word_step:

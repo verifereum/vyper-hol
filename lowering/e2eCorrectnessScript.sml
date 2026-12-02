@@ -1609,6 +1609,10 @@ Theorem call_pipeline_gas_link_from_static_focus[local]:
                unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
           ctx_sim D unit.cu_context out.po_unit.cu_context
             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (!fuel fuel' post tpost.
+             run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+             run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+             tpost.vs_returndata = post.vs_returndata) /\
           ctx_abort_rq D unit.cu_context out.po_unit.cu_context
             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
           (fin = asm_opt_finalizer ==>
@@ -1675,6 +1679,10 @@ Theorem call_pipeline_gas_link_from_static_focus[local]:
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 vs0 /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
               (fin = asm_opt_finalizer ==>
                  code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                                      ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
@@ -1710,7 +1718,7 @@ Proof
   mp_tac (SIMP_RULE (srw_ss()) [] (Q.INST
     [`tx` |-> `txp`, `prefix_ok` |-> `\(s:venom_state) (m:bool list). T`]
     call_marked_focus_family)) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> metis_tac[]) >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> metis_tac[]) >>
   disch_then (qx_choose_then `markf` assume_tac) >>
   `fn_entry_label func = SOME "__entry"` by
     (qpat_assum `!gs. source_unit_execution_correct_with _ _ _ _ _ _ _ _ /\ _`
@@ -1804,7 +1812,8 @@ Proof
           qpat_assum `mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\ _) _ vs`
             (ACCEPT_TAC o REWRITE_RULE [code, data])))) >>
   disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+    (CONJUNCTS_THEN2 assume_tac
+      (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac assume_tac)))) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -1881,7 +1890,22 @@ Proof
   impl_tac
   >- (rpt gen_tac >>
       disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_static_own)) >>
-  disch_then ACCEPT_TAC
+  disch_then (fn link =>
+    rpt gen_tac >> disch_then (assume_tac o MATCH_MP (SPEC_ALL link))) >>
+  drule gas_readings_rel_mono >> disch_then irule >>
+  gen_tac >> BETA_TAC >> strip_tac >> disch_tac >>
+  qpat_x_assum `call_storage_ok _ _ _ _ ==> _` (drule_then mp_tac) >>
+  disch_then (qx_choosel_then [`vs`, `marks`, `tail`] strip_assume_tac) >>
+  qexistsl [`vs`, `marks`, `tail`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (qx_gen_tac `H` >> disch_tac >>
+      qpat_x_assum `!H. (?fr. terminates _) /\ _ ==> _` (qspec_then `H` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Where the frame is not starved and the gas link holds, the call result

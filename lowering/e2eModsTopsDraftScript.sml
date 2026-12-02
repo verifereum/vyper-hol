@@ -1125,7 +1125,14 @@ Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   qx_gen_tac `raw` >> strip_tac >>
   qpat_x_assum `!raw. LIST_REL _ raw_slots raw ==> _` (qspec_then `raw` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (fn replay =>
+    let
+      val (D, replay_at) = SPEC_VAR replay
+      val result = UNDISCH replay_at
+      val without_payload = CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result))
+    in
+      assume_tac (GEN D (DISCH (lhand (concl replay_at)) without_payload))
+    end)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `tail` >> BETA_TAC >> strip_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := raw ++ [0w];
@@ -3725,8 +3732,12 @@ val linked_ctor_register_domain_tac =
     (POP_ASSUM_LIST (K ALL_TAC) >>
      Induct >- simp[moduleLoweringTheory.compile_register_constructor_args_def, comp_return_def] >>
      PairCases >> rpt gen_tac >>
-     simp[Once moduleLoweringTheory.compile_register_constructor_args_def] >>
-     rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+     rename1 `compile_register_constructor_args ce ((arg_name,_,_,_,_)::_) _ _ _` >>
+     Cases_on `FLOOKUP ce.ce_vars arg_name` >>
+     simp[Once moduleLoweringTheory.compile_register_constructor_args_def]
+     >- metis_tac[] >>
+     rename1 `FLOOKUP ce.ce_vars arg_name = SOME loc` >>
+     Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
      simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
      rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
      first_x_assum drule_all >> simp[finite_mapTheory.FLOOKUP_UPDATE] >> rw[] >> gvs[]);
@@ -7767,16 +7778,20 @@ val linked_ctor_terminal_replay_exit_tac =
   ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   qx_gen_tac `replay_h` >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (replay_out,replay_G,replay_tn) /\ _`
-    (qspec_then `replay_h` (drule_then (CONJUNCTS_THEN2 assume_tac (mk_asm "replay_alts")))) >>
+    (qspec_then `replay_h` mp_tac) >>
+  (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "replay_alts")) >>
   (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   asm_x "replay_alts" (DISJ_CASES_THEN2
     (qx_choose_then `impossible` (mp_tac o CONJUNCT1))
     (assume_tac o CONJUNCT2 o CONJUNCT2))
   >- (disch_then (fn eq =>
         qpat_assum `exit_result replay_out`
-          (fn ex => mp_tac (REWRITE_RULE [eq,exit_result_def] ex))) >> simp[]) >>
+          (fn ex => mp_tac (REWRITE_RULE [eq,exit_result_def] ex))) >> simp[NoAsms]) >>
   qpat_assum `!H. replay_R H _ _ _ _ ==> _`
-    (qspec_then `replay_h` (drule_then (mk_asm "linked_ctor_at_exit")));
+    (qspec_then `replay_h` mp_tac) >>
+  (impl_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then (mk_asm "linked_ctor_at_exit");
 
 val linked_ctor_terminal_replay_exit_close_tac =
   asm "linked_ctor_classify_exit" (fn classify =>
@@ -10538,9 +10553,12 @@ val linked_focus_dead_section_frame_tac =
   irule ctorDeployDeadSectionTheory.mem_dead_bytes_frame >> simp[] >>
   qx_gen_tac `j` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!j. _ /\ ~imm_section_dead_mods ctor_ce sec1 j ==> _`
-    (qspec_then `j` irule) >> simp[] >>
+    (qspec_then `j` irule) >> simp[];
+
+val linked_focus_dead_section_live_tac =
   qpat_assum `!sec src id off ty tv j. _ ==> mem_dead_bytes sec off tv j`
-    (qspecl_then [`sec1`,`src`,`id`,`off`,`ty`,`tv`,`j`] mp_tac) >> simp[];
+    (qspecl_then [`sec1`,`src`,`id`,`off`,`ty`,`tv`,`j`] mp_tac) >>
+  simp[];
 
 val linked_focus_dead_section_finish_tac =
   simp[NoAsms, FUN_EQ_THM] >> qx_gen_tac `j` >>
@@ -11348,7 +11366,8 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   (linked_focus_dead_region_goal >- linked_focus_dead_region_tac) >>
   (linked_focus_dead_section_goal >-
     (linked_focus_dead_section_setup_tac >>
-     (linked_focus_dead_section_frame_goal >- linked_focus_dead_section_frame_tac) >>
+     (linked_focus_dead_section_frame_goal >-
+       (linked_focus_dead_section_frame_tac >> linked_focus_dead_section_live_tac)) >>
      linked_focus_dead_section_finish_tac)) >>
   (linked_focus_dead_wf_goal >- linked_focus_dead_wf_tac) >>
   (linked_focus_producer_goal >-
@@ -11371,7 +11390,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
    (linked_correctness_slot_apply_tac >> linked_correctness_slot_select_tac >>
     (impl_tac >- linked_correctness_slot_select_premises_tac) >>
     linked_correctness_slot_filling_tac >> linked_correctness_slot_exit_tac >>
-    (impl_tac >- linked_correctness_slot_exit_premises_tac) >> disch_then ACCEPT_TAC)) >>
+    (impl_tac >- linked_correctness_slot_exit_premises_tac) >>
+    disch_then (fn result =>
+      ACCEPT_TAC (CONJ (CONJUNCT1 result) (CONJUNCT2 (CONJUNCT2 result)))))) >>
   asm "linked_correctness_slot_packet" mp_tac >>
   (impl_tac >-
    (qx_gen_tac `gs` >> linked_correctness_selected_tac `gs` >>

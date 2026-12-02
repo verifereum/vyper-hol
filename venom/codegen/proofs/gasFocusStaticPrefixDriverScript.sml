@@ -203,6 +203,10 @@ Theorem focus_producer_finalizer_static_own:
              unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
         ctx_sim D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+        (!fuel fuel' post tpost.
+           run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+           run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+           tpost.vs_returndata = post.vs_returndata) /\
         ctx_abort_rq D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
         (fin = asm_opt_finalizer ==>
@@ -229,8 +233,10 @@ Proof
     fs[codegen_asm_entry_rel_reloc_def] >>
   qpat_x_assum `!pre t t' stage. _`
     (qspecl_then [`pre`, `t`, `t'`, `stage`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >>
-    (first_assum ACCEPT_TAC ORELSE (disch_tac >> first_assum ACCEPT_TAC)))) >>
+  (impl_tac >- (rpt conj_tac
+    >~ [`vs0.vs_call_ctx.cc_static ==> _`]
+    >- (disch_tac >> first_assum ACCEPT_TAC) >>
+    first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`raw_slots`, `sites`, `unused`] strip_assume_tac) >>
   map_every qexists_tac [`raw_slots`, `sites`, `unused`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -245,15 +251,28 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (DISJ_CASES_THEN2
     (qx_choose_then `orc` strip_assume_tac) (map_every assume_tac o CONJUNCTS))
-  >- (mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `pre` |-> `pre`, `t` |-> `t`,
+  >- (`fin = asm_opt_finalizer ==>
+         (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+                    ~MEM (Label "code_end") inst.inst_operands) /\
+         LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+       (disch_tac >>
+        qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+          (drule_then strip_assume_tac) >>
+        conj_tac >> first_assum ACCEPT_TAC) >>
+      mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `pre` |-> `pre`, `t` |-> `t`,
         `nm` |-> `nm`, `stage` |-> `stage`, `cpl` |-> `cpl`,
         `orc` |-> `orc`] focus_static_replay_exit_for) >>
-      (impl_tac >- (rpt conj_tac >>
-        (first_assum ACCEPT_TAC ORELSE
-         (disch_tac >>
-          qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-            (fn th => drule th >> simp[]))))) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
       disch_then ACCEPT_TAC) >>
-  rpt conj_tac >>
-  (first_assum ACCEPT_TAC ORELSE (disj2_tac >> conj_tac >> first_assum ACCEPT_TAC))
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt gen_tac >>
+    disch_then (CONJUNCTS_THEN2 (mk_asm "source_revert") kall_tac) >>
+    qpat_assum `!fuel. terminates _ ==> ?u. _ = Abort ExHalt_abort u`
+      (qspec_then `fuel` mp_tac) >>
+    asm "source_revert" (fn th =>
+      pure_rewrite_tac[th, passSimulationDefsTheory.terminates_def]) >>
+    simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj2_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED

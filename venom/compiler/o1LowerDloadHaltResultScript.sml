@@ -82,11 +82,13 @@ Proof
   simp[]
 QED
 
-Theorem ld_joint_return_length[local]:
+(* RETURN and REVERT read the same clean scalar length and memory slice. *)
+Theorem ld_joint_payload_length:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] ==>
+  (inst.inst_opcode = RETURN \/ inst.inst_opcode = REVERT) /\
+  inst.inst_operands = [addr;sz] ==>
   eval_operand sz s = eval_operand sz t
 Proof
   strip_tac >>
@@ -100,20 +102,21 @@ Proof
   Cases_on `addr = sz` >> simp[mem_read_ops_def, mem_write_ops_def]
 QED
 
-Theorem ld_joint_return_slice[local]:
+Theorem ld_joint_payload_slice:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] /\
+  (inst.inst_opcode = RETURN \/ inst.inst_opcode = REVERT) /\
+  inst.inst_operands = [addr;sz] /\
   eval_operand addr s = SOME p /\ eval_operand sz s = SOME len ==>
   ?q. eval_operand addr t = SOME q /\ eval_operand sz t = SOME len /\
-    (!k. k < w2n len /\ k NOTIN ret_taint tn inst s ==>
+    (!k. k < w2n len /\ w2n p + k NOTIN tn.t_mem ==>
       EL k (read_memory (w2n p) (w2n len) s) =
       EL k (read_memory (w2n q) (w2n len) t))
 Proof
   strip_tac >>
   `eval_operand sz s = eval_operand sz t` by
-    (irule ld_joint_return_length >> metis_tac[]) >>
+    (irule ld_joint_payload_length >> metis_tac[]) >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
@@ -136,7 +139,7 @@ Proof
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
    ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
     fs[ld_joint_boundary_def] >>
-  irule ld_snapshot_slice_element >> gvs[ret_taint_def] >> metis_tac[]
+  irule ld_snapshot_slice_element >> gvs[] >> metis_tac[]
 QED
 
 Theorem ld_joint_return_result:
@@ -159,17 +162,19 @@ Proof
   rename1 `eval_operand addr s = SOME p` >>
   rename1 `eval_operand sizeop s = SOME len` >>
   `?q. eval_operand addr t = SOME q /\ eval_operand sizeop t = SOME len /\
-    (!k. k < w2n len /\ k NOTIN ret_taint tn inst s ==>
+    (!k. k < w2n len /\ w2n p + k NOTIN tn.t_mem ==>
       EL k (read_memory (w2n p) (w2n len) s) =
       EL k (read_memory (w2n q) (w2n len) t))` by
-    (irule ld_joint_return_slice >> metis_tac[]) >>
+    (irule ld_joint_payload_slice >> metis_tac[]) >>
   gvs[] >> simp[step_inst_non_invoke] >>
   asm_simp_tac (srw_ss()) [step_inst_base_def] >> simp[] >>
   irule ld_shared_halt_result >>
   gvs[halt_state_def, set_returndata_def, step_taint_def, store_taint_def,
       adopt_reset_def, imm_taint_def, ld_read_memory_length,
       GSYM read_memory_def] >>
-  conj_tac >- metis_tac[] >>
+  conj_tac
+  >- (qexists_tac `ret_taint tn inst s` >> simp[] >> rpt strip_tac >>
+      first_x_assum irule >> gvs[ret_taint_def]) >>
   qexistsl_tac [`s.vs_call_ctx.cc_address`, `tn`] >> gvs[ld_shared_agree_def]
 QED
 

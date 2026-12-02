@@ -55,6 +55,10 @@ Theorem focus_static_replay_exit_for:
       (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
   ctx_sim D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+  (!fuel fuel' post tpost.
+     run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+     run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   ctx_abort_rq D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
   (fin = asm_opt_finalizer ==>
@@ -100,7 +104,6 @@ Proof
       o1_pipeline_pre_dft_sim_static_abort_fixed) >>
   qpat_assum `LENGTH o1_fn_passes = 9` (fn th => PURE_REWRITE_TAC [th]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
   qpat_assum `Abbrev (v7 = _)`
     (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   qpat_assum `Abbrev (vi = _)`
@@ -114,12 +117,13 @@ Proof
         (mp_tac o MATCH_MP o1_driver_runs o REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
      simp[]) >>
   `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[irSupplyTheory.init_ir_supply_inst_ok] >>
   `!fn inst. MEM fn pre.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
     ~MEM (Label "runtime_begin") inst.inst_operands` by
     (mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `s` |-> `init_ir_supply unit`,
                      `s'` |-> `t`, `unit` |-> `unit`, `unit'` |-> `pre`]
                o1_pre_walk_no_runtime_begin) >>
-     (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[init_ir_supply_inst_ok]))) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
   `!fn inst. MEM fn (stage 0).ctx_functions /\ MEM inst (fn_insts fn) ==>
     ~MEM (Label "runtime_begin") inst.inst_operands` by
@@ -145,15 +149,15 @@ Proof
   map_every (fn k =>
     (qpat_assum `!k. k <= 9 ==> o1_ctx_shape (stage k)`
        (qspec_then k (assume_tac o SRULE [])) >>
-     qpat_assum `!k. k <= 9 ==> EVERY (o1_fn_row k) _`
-       (qspec_then k (assume_tac o SRULE [])) >>
      qpat_assum `!k. k < 9 ==> ctx_pass_stage _ _ any_view _ _`
        (qspec_then k (assume_tac o SRULE [o1_fn_passes_def])))) [`7`, `8`] >>
   `o1_pre 7 (stage 7) (stage 8)` by simp[o1_pre_def] >>
-  `!fn inst l. MEM fn (stage 7).ctx_functions /\ MEM inst (fn_insts fn) /\
+  `vs0.vs_call_ctx.cc_static ==>
+   !fn inst l. MEM fn (stage 7).ctx_functions /\ MEM inst (fn_insts fn) /\
     inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
     l IN FDOM vs0.vs_labels` by
-    (mp_tac (Q.INST [`C` |-> `stage 7`, `vs` |-> `vs0`] o1_runtime_codecopy_labels_bound) >>
+    (disch_tac >>
+     mp_tac (Q.INST [`C` |-> `stage 7`, `vs` |-> `vs0`] o1_runtime_codecopy_labels_bound) >>
      (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `C9` |-> `stage 9`,
     `dft_view` |-> `any_view`, `cfg_view` |-> `any_view`,
@@ -161,8 +165,7 @@ Proof
     `rds` |-> `rds`, `orc` |-> `orc`] o1_walk_dft_exit_static_abort_fixed) >>
   qpat_assum `Abbrev (v7 = _)`
     (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-  (impl_tac >- (rpt conj_tac >>
-     (first_assum ACCEPT_TAC ORELSE (disch_tac >> first_assum ACCEPT_TAC)))) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   imp_res_tac ctx_sim_fuel_imp_ctx_sim >>
   drule_all_then (map_every assume_tac o CONJUNCTS) (Q.INST [`A` |-> `unit.cu_context`,
@@ -171,17 +174,39 @@ Proof
       focus_static_exit_lift) >>
   qpat_assum `stage 9 = _` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th]) >> assume_tac th) >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  (* The fixed pre-DFT simulation supplies a stage-7 revert at the source fuel. *)
+  conj_tac >-
+    (rpt gen_tac >> strip_tac >>
+     `?mid. run_context fuel (stage 7) v7 = Abort Revert_abort mid` by
+       (qpat_assum `ctx_sim_fuel I _ _ (stage 7) _ _`
+          (qspec_then `fuel` mp_tac o REWRITE_RULE[ctx_sim_fuel_def, combinTheory.I_THM]) >>
+        Cases_on `run_context fuel (stage 7) v7` >>
+        simp[passSimulationDefsTheory.terminates_def, ptrDisciplineTheory.dead_result_rel_def]) >>
+     qpat_assum `!i j p q. run_context i unit.cu_context vi = _ /\ _ ==> _`
+       (qspecl_then [`fuel`, `fuel`, `post`, `mid`] mp_tac) >>
+     qpat_assum `!i j p q. run_context i (stage 7) v7 = _ /\ _ ==> _`
+       (qspecl_then [`fuel`, `fuel'`, `mid`, `tpost`] mp_tac) >>
+     simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   map_every (fn q => qpat_assum q
     (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]))
     [`Abbrev (rds = _)`, `Abbrev (v7 = _)`, `Abbrev (vi = _)`] >>
-  mp_tac (Q.INST [`orc` |-> `orc`, `stage` |-> `stage`, `pre` |-> `pre`, `t` |-> `t`]
-    focus_static_selected_code_end_exit_for) >>
-  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+  `fin = asm_opt_finalizer ==>
+   (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+               ~MEM (Label "code_end") inst.inst_operands) /\
+   LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
+   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+             s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+     unit.cu_context vi` by
     (disch_tac >>
      qpat_assum `fin = asm_opt_finalizer ==> (!fn inst. _ ==> ~MEM (Label "code_end") _) /\ _`
        (fn th => drule th >> strip_tac) >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[]))))) >>
+     qpat_assum `fin = asm_opt_finalizer ==> mem_inv _ _ _`
+       (fn th => drule th >> strip_tac) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`orc` |-> `orc`, `stage` |-> `stage`, `pre` |-> `pre`, `t` |-> `t`]
+    focus_static_selected_code_end_exit_for) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED
 
@@ -250,7 +275,12 @@ Theorem focus_static_replay_exit:
                Abort ExHalt_abort u))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by fs[codegen_asm_entry_rel_def] >>
-  MATCH_MP_TAC focus_static_replay_exit_for >>
+  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
+    (qpat_assum `codegen_asm_entry_rel _ _ _ _`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE [codegen_asm_entry_rel_def]) >>
+     sym_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac focus_static_replay_exit_for >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
