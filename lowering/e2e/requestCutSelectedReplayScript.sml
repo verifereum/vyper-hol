@@ -1167,81 +1167,101 @@ Theorem focus_finalizer_selected_request_replay_own:
             raw_reachable vs0 ctx fn inst t /\ request_cut k t /\
             ~in_static_abort_prefix fn t) out.po_unit.cu_context))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  request_cut_setup_own >>
+  mp_tac focus_walk_stopped_selection_own >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  PURE_REWRITE_TAC [LET_THM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  replay_select >>
+  drule_all_then strip_assume_tac request_cut_stage_facts >>
+  mp_tac (Q.INST [`rp` |-> `rpolicy`, `v` |-> `vs0`, `es` |-> `es0`]
+    request_cut_entry_facts_own) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH vs0.vs_requests <= k` by
+    (qpat_assum `!rq rqs. record_request rq rqs = rqs ++ [rq]` (fn record =>
+       qpat_assum `raw_reachable vs unit.cu_context fn inst s`
+         (mp_tac o CONJUNCT1 o MATCH_MP raw_reachable_recorded_oracle_drop o CONJ record)) >>
+     qpat_assum `vs = _` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     qpat_assum `LENGTH s.vs_requests = k` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     simp[NoAsms]) >>
+  qabbrev_tac `v7 = vs0 with vs_gas_readings := raw ++ [0w]` >>
+  qabbrev_tac `short = TAKE (k - LENGTH vs0.vs_requests) vs0.vs_outcomes` >>
+  qabbrev_tac `clip = vs with vs_outcomes := short` >>
+  qabbrev_tac `clip7 = v7 with vs_outcomes := short` >>
+  qpat_assum `!gs. ?D f extra. _` (qspec_then `raw ++ [0w]` mp_tac) >>
+  disch_then (qx_choosel_then [`Ds`, `source_fuel`, `extra`] strip_assume_tac) >>
+  suspend "clipped"
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[clipped]:
   replay_clipped
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[stopped]:
   replay_stopped
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[historical_root]:
   replay_historical_root
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[join_recording]:
   replay_join_recording
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[earlier_native_stop]:
   replay_earlier_native_stop
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[other_stop]:
   replay_other_stop
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[endpoint_observation]:
   replay_endpoint_observation
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[static_crossing]:
   replay_static_crossing
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[endpoint_visit]:
   replay_endpoint_visit
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[endpoint_native_stop]:
   replay_endpoint_native_stop
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[endpoint_native_success]:
   replay_endpoint_native_success
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Resume focus_finalizer_selected_request_replay_own[exit]:
-  replay_exit
+  qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  request_cut_frame_projection_own >>
+  mp_tac (BETA_RULE (PURE_REWRITE_RULE [LET_THM] request_cut_replay_own)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choose_then `orc` (map_every assume_tac o CONJUNCTS))
+    (map_every assume_tac o CONJUNCTS))
+  >- (conj_tac
+      >- (disj1_tac >> qexists_tac `orc` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_tac >>
+      `fin = asm_opt_finalizer ==>
+        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+          ~MEM (Label "code_end") inst.inst_operands) /\
+        LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+        (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ _` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+      mp_tac focus_static_replay_exit_for >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  disj2_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 57: bypassed to count breaks
 Finalise focus_finalizer_selected_request_replay_own
-*)
