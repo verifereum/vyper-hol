@@ -360,19 +360,6 @@ Proof
   simp[call_result_rel_at_def, effects_agree_def, exception_outcome_rel_def, LET_THM]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-1: bypassed to count breaks
-Proof
-  rpt strip_tac >> Cases_on `e` >> Cases_on `res` >>
-  gvs[external_call_result_rel_def, call_result_rel_at_def, effects_agree_def, exception_outcome_rel_def, LET_THM,
-      AllCaseEqs()] >>
-  FIRST [gvs[venom_frame_rel_def] >> NO_TAC,
-         drule venom_frame_rel_abort_failure >> simp[] >> NO_TAC,
-         rename1 `venom_frame_rel es r es' (Abort reason _)` >>
-         Cases_on `reason` >> gvs[unspecified_behaviour_exempt_def] >>
-         drule (SRULE [] (Q.INST [`a` |-> `Revert_abort`, `s` |-> `""`]
-                                venom_frame_rel_assertion)) >> simp[]]
-QED
-*)
 Theorem external_call_result_rel_frame_error:
   external_return_type tops tx.function_name = ret /\
   call_external (SOME (MAP SND (call_trace es))) gobs am tx =
@@ -383,7 +370,17 @@ Theorem external_call_result_rel_frame_error:
   venom_frame_rel es r es' res ==>
   call_result_rel_at gobs tops am tx es r es'
 Proof
-  cheat
+  rpt strip_tac >> Cases_on `e` >> Cases_on `res` >>
+  gvs[external_call_result_rel_def]
+  >~ [`call_external _ _ _ _ = (INR (Error (RuntimeError _)),_,_)`] >-
+    (drule_all external_call_result_rel_frame_runtime >> simp[]) >>
+  rename1 `venom_frame_rel es r es' (Abort reason ss)` >>
+  Cases_on `reason` >>
+  gvs[external_call_result_rel_def, call_result_rel_at_def,
+      exception_outcome_rel_def, LET_THM, venom_frame_rel_def] >>
+  goal_assum $ drule_at Any >>
+  drule (SRULE [vfm_abort_def] (Q.INST [`exc` |-> `Reverted`]
+    frameGasTheory.frame_inst_raises_frame_raises)) >> simp[]
 QED
 
 (* Covers all source constructors; escaped control exceptions have no row.
