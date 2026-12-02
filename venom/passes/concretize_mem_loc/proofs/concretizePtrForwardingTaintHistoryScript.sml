@@ -2,7 +2,8 @@ Theory concretizePtrForwardingTaintHistory
 Ancestors
   concretizePtrForwardingTaint concretizePtrCoverageStaticMem
   concretizePtrChronologicalHistory concretizePtrChronologicalDemand
-  frameAllocationOwnership frameHistoryCfg contextCodegenRel ptrDiscipline
+  frameAllocationOwnership frameHistoryCfg frameReachableAssignAlias
+  contextCodegenRel ptrDiscipline
   venomInstProofs1 venomInstProofs venomExecProofs venomWf venomExecSemantics
   venomState venomInst finite_map list rich_list pred_set arithmetic
 
@@ -272,125 +273,6 @@ Proof
          (ACCEPT_TAC o SIMP_RULE bool_ss [ops,MEM]))) >> metis_tac[]
 QED
 
-Theorem ptr_history_return_eval_back[local]:
-  bind_outputs inst.inst_outputs ret.iret_values
-      (adopt_return_fmp ret (merge_callee_state s e)) = SOME t /\
-  inst.inst_opcode = INVOKE /\ step_back_assign inst op = SOME old ==>
-  eval_operand op t = eval_operand old s
-Proof
-  strip_tac >> Cases_on `op` >> gvs[step_back_assign_def,AllCaseEqs()]
-  >- simp[eval_operand_def]
-  >- (simp[eval_operand_def] >>
-      qpat_x_assum `bind_outputs _ _ _ = SOME _` mp_tac >>
-      simp[bind_outputs_def,AllCaseEqs()] >> strip_tac >> gvs[] >>
-      dep_rewrite.DEP_REWRITE_TAC[simplifyCfgPhiSemanticsTheory.scfg_snapshot_lookup] >>
-      simp[MAP_ZIP,lookup_var_def,adopt_return_fmp_def,merge_callee_state_def] >>
-      CASE_TAC >> simp[]) >>
-  simp[eval_operand_def] >>
-  drule o1FrameLockstepTheory.bind_outputs_labels >>
-  simp[o1FrameLockstepTheory.return_state_labels]
-QED
-
-Theorem ptr_history_prefix_alias_entry[local]:
-  wf_function fn /\ enters_block fn s t ==>
-  !bb p q. MEM bb fn.fn_blocks /\ bb.bb_label = t.vs_current_bb /\
-    same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) p q ==>
-    eval_operand p t = eval_operand q t
-Proof
-  rpt strip_tac >> drule frameHistoryInstructionsTheory.enters_block_entry_index >>
-  disch_then (qx_choose_then `entry_bb` strip_assume_tac) >>
-  `entry_bb = bb` by metis_tac[same_label_same_block] >>
-  qpat_x_assum `entry_bb = bb` SUBST_ALL_TAC >> gvs[] >>
-  `EVERY (\ins. ins.inst_opcode <> ASSIGN)
-    (REVERSE (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions))` by
-    (simp[EVERY_REVERSE] >>
-     mp_tac (Q.SPEC `bb.bb_instructions` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
-     simp[EVERY_MEM] >> metis_tac[]) >>
-  `p = q` by metis_tac[simplifyCfgFrameRfTheory.scfg_same_after_nonassigns] >> simp[]
-QED
-
-Theorem ptr_history_prefix_alias_advance[local]:
-  wf_function fn /\ active_inst fn inst s /\ t.vs_current_bb = s.vs_current_bb /\
-  (!op old. step_back_assign inst op = SOME old ==> eval_operand op t = eval_operand old s) /\
-  (!bb p q. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
-    same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-    eval_operand p s = eval_operand q s) ==>
-  !bb p q. MEM bb fn.fn_blocks /\ bb.bb_label = t.vs_current_bb /\
-    same_after_assigns (REVERSE (TAKE (SUC s.vs_inst_idx) bb.bb_instructions)) p q ==>
-    eval_operand p t = eval_operand q t
-Proof
-  rpt strip_tac >> Cases_on `p = q` >- simp[] >>
-  qpat_x_assum `active_inst fn inst s` mp_tac >>
-  PURE_REWRITE_TAC [active_inst_def] >>
-  disch_then (qx_choose_then `active_bb` strip_assume_tac) >>
-  `active_bb = bb` by metis_tac[same_label_same_block] >>
-  qpat_x_assum `active_bb = bb` SUBST_ALL_TAC >> gvs[] >>
-  qpat_x_assum `same_after_assigns _ p q` mp_tac >>
-  simp[TAKE_SUC_BY_TAKE, REVERSE_SNOC, same_after_assigns_def, AllCaseEqs()] >>
-  strip_tac >>
-  Cases_on `step_back_assign (EL s.vs_inst_idx bb.bb_instructions) p` >> gvs[] >>
-  Cases_on `step_back_assign (EL s.vs_inst_idx bb.bb_instructions) q` >> gvs[] >>
-  metis_tac[]
-QED
-
-(* A call saves the alias fact at its INVOKE cursor. Returning only
-   changes the INVOKE outputs, which a successful back-step excludes. *)
-Theorem ptr_history_prefix_alias_invariant[local]:
-  !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
-    EVERY wf_function C.ctx_functions ==>
-    MEM fn C.ctx_functions /\
-    (!bb p q. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
-      same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-      eval_operand p s = eval_operand q s) /\
-    EVERY (\f. MEM f.cf_fn C.ctx_functions /\
-      active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE /\
-      (!bb p q. MEM bb f.cf_fn.fn_blocks /\ bb.bb_label = f.cf_state.vs_current_bb /\
-        same_after_assigns (REVERSE (TAKE f.cf_state.vs_inst_idx bb.bb_instructions)) p q ==>
-        eval_operand p f.cf_state = eval_operand q f.cf_state)) stk
-Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
-  >- (rpt strip_tac >> drule lookup_function_MEM >> strip_tac >> simp[] >>
-      rpt strip_tac >> irule ptr_history_prefix_alias_entry >>
-      goal_assum (drule_at Any) >> metis_tac[EVERY_MEM])
-  >- (rpt gen_tac >> strip_tac >> disch_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> simp[] >>
-      `wf_function fn` by metis_tac[EVERY_MEM] >>
-      drule_all step_preserves_control_flow >> strip_tac >>
-      rpt strip_tac >> simp[instIdxIndepTheory.eval_op_inst_idx] >>
-      irule ptr_history_prefix_alias_advance >>
-      qexistsl [`bb`,`fn`,`inst`,`s`] >> simp[] >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      rpt strip_tac >> Cases_on `op` >> gvs[step_back_assign_def]
-      >- simp[eval_operand_def]
-      >- (rename1 `MEM v inst.inst_outputs` >>
-          Cases_on `MEM v inst.inst_outputs` >> gvs[]
-          >- (gvs[AllCaseEqs()] >> Cases_on `inst.inst_operands` >> gvs[] >>
-              qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-              simp[step_inst_non_invoke,step_inst_base_def,AllCaseEqs()] >>
-              strip_tac >> gvs[eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE]) >>
-          simp[eval_operand_def] >> metis_tac[step_preserves_non_output_vars]) >>
-      simp[eval_operand_def] >> metis_tac[step_inst_preserves_labels_always])
-  >- (rpt gen_tac >> strip_tac >> disch_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> simp[] >>
-      rpt strip_tac >> irule ptr_history_prefix_alias_entry >>
-      goal_assum (drule_at Any) >> metis_tac[EVERY_MEM])
-  >- (rpt gen_tac >> strip_tac >> disch_tac >>
-      first_x_assum (drule_then strip_assume_tac) >>
-      drule lookup_function_MEM >> strip_tac >> simp[] >>
-      reverse conj_tac >- first_assum ACCEPT_TAC >>
-      rpt strip_tac >> irule ptr_history_prefix_alias_entry >>
-      goal_assum (drule_at Any) >> metis_tac[EVERY_MEM]) >>
-  rpt gen_tac >> strip_tac >> disch_tac >>
-  first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-  drule return_binding_current_bb >> strip_tac >> simp[instIdxIndepTheory.eval_op_inst_idx] >>
-  `wf_function f.cf_fn` by metis_tac[EVERY_MEM] >>
-  rpt strip_tac >> irule ptr_history_prefix_alias_advance >>
-  qexistsl [`bb`,`f.cf_fn`,`f.cf_inst`,`f.cf_state`] >> simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rpt strip_tac >> drule_all ptr_history_return_eval_back >> simp[]
-QED
-
 Theorem ptr_history_prefix_alias_eval[local]:
   ptr_observation_reachable vs C a /\ EVERY wf_function C.ctx_functions /\
   MEM bb a.po_fn.fn_blocks /\ bb.bb_label = a.po_state.vs_current_bb /\
@@ -398,7 +280,9 @@ Theorem ptr_history_prefix_alias_eval[local]:
   eval_operand p a.po_state = eval_operand q a.po_state
 Proof
   simp[ptr_observation_reachable_def] >> strip_tac >>
-  drule_all ptr_history_prefix_alias_invariant >> strip_tac >> metis_tac[]
+  `EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
+    fs[EVERY_MEM, wf_function_def] >>
+  drule_all frame_reachable_same_after_assigns_eval >> simp[]
 QED
 
 Theorem ptr_history_copy_step_clean[local]:
