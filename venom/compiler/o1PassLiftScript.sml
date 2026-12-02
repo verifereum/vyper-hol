@@ -316,6 +316,23 @@ Proof
   simp[terminates_not_error] >> metis_tac[cj 3 venomExecPropsTheory.fuel_mono]
 QED
 
+Theorem run_context_revert_unique:
+  run_context fuel C s = Abort Revert_abort a /\
+  run_context fuel' C s = Abort Revert_abort b ==> a = b
+Proof
+  simp[run_context_def, run_function_def] >>
+  Cases_on `C.ctx_entry` >> simp[] >>
+  rename1 `lookup_function name C.ctx_functions` >>
+  Cases_on `lookup_function name C.ctx_functions` >> simp[] >>
+  rename1 `fn_entry_label fn` >> Cases_on `fn_entry_label fn` >> simp[] >>
+  strip_tac >>
+  qmatch_asmsub_abbrev_tac `run_blocks _ _ _ init` >>
+  `terminates (run_blocks fuel C fn init) /\ terminates (run_blocks fuel' C fn init)` by
+    simp[terminates_def] >>
+  `fuel <= fuel' \/ fuel' <= fuel` by decide_tac >>
+  drule_all run_blocks_terminates_mono >> simp[]
+QED
+
 Theorem bounded_call_agree_step_inst:
   bounded_call_agree n A B /\ k < n /\ terminates (step_inst k A inst s) ==>
   ?j. step_result_rel (step_inst k A inst s) (step_inst j B inst s)

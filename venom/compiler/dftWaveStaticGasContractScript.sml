@@ -95,18 +95,7 @@ Proof
       `dst.vs_returndata = post.vs_returndata` by
         fs[gas_variant_def, venom_state_component_equality] >>
       `dst = tpost` suffices_by (disch_then (SUBST1_TAC o SYM) >> simp[]) >>
-      qpat_x_assum `run_context fuel C' _ = _` mp_tac >>
-      qpat_x_assum `run_context fuel' C' _ = _` mp_tac >>
-      simp[run_context_def, run_function_def] >>
-      Cases_on `C.ctx_entry` >> simp[] >>
-      rename1 `lookup_function name (MAP dft_fn C.ctx_functions)` >>
-      Cases_on `lookup_function name (MAP dft_fn C.ctx_functions)` >> simp[] >>
-      rename1 `fn_entry_label fn` >> Cases_on `fn_entry_label fn` >> simp[] >>
-      rpt strip_tac >> qmatch_asmsub_abbrev_tac `run_blocks _ _ _ init` >>
-      `terminates (run_blocks fuel C' fn init) /\
-       terminates (run_blocks fuel' C' fn init)` by simp[terminates_def] >>
-      `fuel <= fuel' \/ fuel' <= fuel` by decide_tac >>
-      drule_all run_blocks_terminates_mono >> simp[]) >>
+      irule run_context_revert_unique >> metis_tac[]) >>
   conj_tac
   >- (strip_tac >> rw[ctx_abort_rq_def] >>
       qpat_x_assum `!fuel. gas_res_rel (run_context fuel C _) _`

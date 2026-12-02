@@ -280,20 +280,7 @@ Proof
         p7.vs_returndata = p6.vs_returndata` by
     (irule sue_stage_revert_payload >>
      fs[o1_inv_def, o1_ssa_inv_def, o1_initial_state_ok_def] >> metis_tac[]) >>
-  `tpost = p7` by
-    (qpat_x_assum `run_context fuel' (stage 7) v7 = _` mp_tac >>
-     qpat_x_assum `run_context fuel (stage 7) v7 = _` mp_tac >>
-     Cases_on `(stage 7).ctx_entry` >> simp[run_context_def] >>
-     rename1 `(stage 7).ctx_entry = SOME nm` >>
-     Cases_on `lookup_function nm (stage 7).ctx_functions` >> simp[run_function_def] >>
-     rename1 `lookup_function nm (stage 7).ctx_functions = SOME fn` >>
-     Cases_on `fn_entry_label fn` >> simp[] >> rpt strip_tac >>
-     qmatch_asmsub_abbrev_tac `run_blocks fuel' (stage 7) fn initial` >>
-     `terminates (run_blocks fuel' (stage 7) fn initial) /\
-      terminates (run_blocks fuel (stage 7) fn initial)` by
-       simp[passSimulationDefsTheory.terminates_def] >>
-     `fuel' <= fuel \/ fuel <= fuel'` by decide_tac >>
-     pop_assum strip_assume_tac >> drule_all run_blocks_terminates_mono >> simp[]) >>
+  `tpost = p7` by (irule run_context_revert_unique >> metis_tac[]) >>
   simp[]
 QED
 
@@ -400,22 +387,7 @@ Proof
          dst.vs_returndata = mid.vs_returndata` by
     (irule cfg_norm_stage_revert_payload >>
      fs[o1_initial_state_ok_def] >> metis_tac[]) >>
-  `tpost = dst` by
-    (qpat_x_assum `run_context fuel' C9 vs_out = _` mp_tac >>
-     qpat_x_assum `run_context (cfg_norm_fuel C9 fuel) C9 vs_out = _` mp_tac >>
-     Cases_on `C9.ctx_entry` >> simp[run_context_def] >>
-     rename1 `C9.ctx_entry = SOME nm` >>
-     Cases_on `lookup_function nm C9.ctx_functions` >> simp[run_function_def] >>
-     rename1 `lookup_function nm C9.ctx_functions = SOME fn` >>
-     Cases_on `fn_entry_label fn` >> simp[] >> rpt strip_tac >>
-     qmatch_asmsub_abbrev_tac `run_blocks fuel' C9 fn initial` >>
-     `terminates (run_blocks fuel' C9 fn initial) /\
-      terminates (run_blocks (cfg_norm_fuel C9 fuel) C9 fn initial)` by
-       simp[passSimulationDefsTheory.terminates_def] >>
-     `fuel' <= cfg_norm_fuel C9 fuel \/ cfg_norm_fuel C9 fuel <= fuel'` by
-       decide_tac >>
-     pop_assum strip_assume_tac >>
-     drule_all run_blocks_terminates_mono >> simp[]) >>
+  `tpost = dst` by (irule run_context_revert_unique >> metis_tac[]) >>
   simp[]
 QED
 

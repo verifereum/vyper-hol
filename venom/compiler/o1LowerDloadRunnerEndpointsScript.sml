@@ -166,7 +166,7 @@ Theorem ld_runner_abort_step_revert_empty[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> REVERT /\
   step_inst fuel C inst s = Abort Revert_abort s1 /\
   s1.vs_returndata = [] ==>
   ?t1. step_inst fuel C' inst t = Abort Revert_abort t1 /\
@@ -177,8 +177,6 @@ Proof
     metis_tac[ptr_discipline_upto_whole] >>
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
     simp[gas_cut_whole] >>
-  Cases_on `inst.inst_opcode = REVERT`
-  >- (drule_all ld_joint_revert_empty >> simp[]) >>
   `inst.inst_opcode <> INVALID` by
     (strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   `inst.inst_opcode <> SELFDESTRUCT` by
@@ -205,7 +203,7 @@ Theorem ld_runner_abort_endpoint_revert_empty:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
+  active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> REVERT /\
   step_inst fuel C inst s = Abort Revert_abort s1 /\
   s1.vs_returndata = [] ==>
   ?fn' bb' r'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\

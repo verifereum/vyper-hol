@@ -488,23 +488,6 @@ Proof
   qexists_tac `vi` >> gvs[] >> metis_tac[]
 QED
 
-Theorem run_context_revert_unique[local]:
-  run_context fuel C s = Abort Revert_abort a /\
-  run_context fuel' C s = Abort Revert_abort b ==> a = b
-Proof
-  simp[venomExecSemanticsTheory.run_context_def, venomExecSemanticsTheory.run_function_def] >>
-  Cases_on `C.ctx_entry` >> simp[] >>
-  rename1 `lookup_function name C.ctx_functions` >>
-  Cases_on `lookup_function name C.ctx_functions` >> simp[] >>
-  rename1 `fn_entry_label fn` >> Cases_on `fn_entry_label fn` >> simp[] >>
-  strip_tac >>
-  qmatch_asmsub_abbrev_tac `run_blocks _ _ _ init` >>
-  `terminates (run_blocks fuel C fn init) /\ terminates (run_blocks fuel' C fn init)` by
-    simp[passSimulationDefsTheory.terminates_def] >>
-  `fuel <= fuel' \/ fuel' <= fuel` by decide_tac >>
-  drule_all o1PassLiftTheory.run_blocks_terminates_mono >> simp[]
-QED
-
 Theorem o1_pipeline_stage_facts_all_dead_payload[local]:
   run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -611,7 +594,7 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `!fuel post. run_context fuel _ vi = _ ==> _` drule >>
   disch_then strip_assume_tac >>
-  metis_tac[run_context_revert_unique]
+  metis_tac[o1PassLiftTheory.run_context_revert_unique]
 QED
 
 Theorem o1_lowered_inv_fixed_pointer[local]:
