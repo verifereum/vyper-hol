@@ -74,20 +74,20 @@ Proof
     revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)` by
     simp[reason_tail_def, revert_reason_copy_def] >>
   fs[] >>
-  `?Gf tnf. inst_seq_ptr ARB 0 ctx func PG G tn
+  `!D. ?Gf tnf. inst_seq_ptr D 0 ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf /\
-    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem)` by
-    (irule revert_reason_copy_checks >> simp[ADD_COMM] >>
-     qexists_tac `L` >> simp[ADD_COMM]) >>
+    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
+    tnf.t_mem =
+      (tn.t_mem DIFF {i | w2n b <= i /\ i < w2n b+(32+contractABI$ceil32 L)}) UNION
+      {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}` by
+    (gen_tac >> irule revert_reason_copy_checks >> simp[ADD_COMM]) >>
+  first_assum (qspec_then `ARB` strip_assume_tac) >>
   `!D. inst_seq_ptr D 0 ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf` by
     (gen_tac >>
-     `?gf tf. inst_seq_ptr D 0 ctx func PG G tn
-       (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s gf tf /\
-       (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tf.t_mem)` by
-       (irule revert_reason_copy_checks >> simp[ADD_COMM] >>
-        qexists_tac `L` >> simp[ADD_COMM]) >>
+     qpat_x_assum `!D. ?Gf tnf. _` (qspec_then `D` strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
+  qpat_x_assum `!D. ?Gf tnf. _` kall_tac >>
   `!D. inst_seq_ptr D lo ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
@@ -114,84 +114,6 @@ Proof
     (irule revert_reason_copy_mload >> simp[ADD_COMM] >>
      goal_assum (drule_at (Pat `run_inst_seq _ _ = _`)) >>
      simp[ADD_COMM]) >>
-  `tnf.t_mem =
-     (tn.t_mem DIFF {i | w2n b <= i /\ i < w2n b+(32+contractABI$ceil32 L)}) UNION
-     {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}` by
-    (`(~31w:bytes32) && (n2w L+31w) = n2w (contractABI$ceil32 L)` by
-       (`(~31w:bytes32) =
-          0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0w`
-          by blastLib.BBLAST_TAC >>
-        pop_assum SUBST1_TAC >> rewrite_tac [Once wordsTheory.WORD_ADD_COMM] >>
-        irule abiEncoderRoundingTheory.abi_encoder_round_ceil32 >>
-        simp[wordsTheory.dimword_def] >> decide_tac) >>
-     `contractABI$ceil32 L+32 < dimword(:256)` by
-       (mp_tac (Q.INST [`cnt` |-> `L`] abiEncoderRoundingTheory.abi_encoder_ceil32_bounds) >>
-        simp[wordsTheory.dimword_def] >> decide_tac) >>
-     qpat_assum `!k. k < 5 ==> _` (fn th =>
-       map_every (fn k => qspec_then k assume_tac th) [`0`, `1`, `2`, `3`, `4`]) >>
-     fs[lookup_var_def] >>
-     qpat_x_assum `!D. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`
-       (qspec_then `ARB` mp_tac) >>
-     simp[revert_reason_copy_def] >>
-     simp[Once inst_seq_ptr_def] >>
-     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs, mk_inst_def,
-          venomExecSemanticsTheory.exec_read1_def, eval_operand_def, lookup_var_def] >>
-     disch_then (mp_tac o CONJUNCT2) >>
-     simp[Once inst_seq_ptr_def] >>
-     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
-          venomExecSemanticsTheory.exec_pure1_def, eval_operand_def] >>
-     disch_then (mp_tac o CONJUNCT2) >>
-     simp[Once inst_seq_ptr_def] >>
-     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
-          venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
-          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
-          ASCIInumbersTheory.toString_11] >>
-     disch_then (mp_tac o CONJUNCT2) >>
-     simp[Once inst_seq_ptr_def] >>
-     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
-          venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
-          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
-          ASCIInumbersTheory.toString_11] >>
-     disch_then (mp_tac o CONJUNCT2) >>
-     simp[Once inst_seq_ptr_def] >>
-     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
-          venomExecSemanticsTheory.exec_pure2_def, eval_operand_def,
-          lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE,
-          wordsTheory.word_add_n2w, ADD_COMM, ASCIInumbersTheory.toString_11] >>
-     disch_then (mp_tac o CONJUNCT2) >>
-     qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ g5 t5 [_] s5 _ _` >>
-     `!i x y tx. MEM i.inst_opcode [MLOAD;NOT;ADD;AND] /\
-         y.vs_allocas = x.vs_allocas /\ y.vs_fmp = x.vs_fmp ==>
-         (step_taint i x y tx).t_mem = tx.t_mem` by
-       (rpt gen_tac >> simp[] >> strip_tac >>
-        `ptrDiscipline$new_site_bytes x y = {}` by
-          (simp[ptrDisciplineTheory.new_site_bytes_def, pred_setTheory.EXTENSION,
-                finite_mapTheory.FLOOKUP_DEF] >>
-           rpt gen_tac >> Cases_on `aid IN FDOM x.vs_allocas` >> simp[]) >>
-        simp[ptrDisciplineTheory.step_taint_def, ptrDisciplineTheory.mem_taint_def,
-             ptrDisciplineTheory.step_writes_def, ptrDisciplineTheory.written_taint_def,
-             codegenRelTheory.source_memory_write_ranges_def, ptrDisciplineTheory.range_bytes_def] >>
-        every_case_tac >> simp[]) >>
-     `t5.t_mem = tn.t_mem` by simp[Abbr `t5`] >>
-     `eval_operand (Var (STRING #"%" (toString (v+2)))) s5 = SOME b /\
-      eval_operand (Var src) s5 = SOME a /\
-      eval_operand (Var (STRING #"%" (toString (u+4)))) s5 =
-        SOME (n2w (contractABI$ceil32 L+32))` by
-       simp[Abbr `s5`, eval_operand_def, lookup_var_def,
-            finite_mapTheory.FLOOKUP_UPDATE, ASCIInumbersTheory.toString_11] >>
-     simp[GSYM mk_inst_def] >>
-     simp[Once inst_seq_ptr_def] >>
-     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs, mk_inst_def] >>
-     simp[inst_seq_ptr_def] >>
-     disch_then (SUBST1_TAC o CONJUNCT2 o CONJUNCT2) >>
-     simp[ptrDisciplineTheory.step_taint_def, ptrDisciplineTheory.mem_taint_def,
-          ptrDisciplineTheory.new_site_bytes_def, ptrDisciplineTheory.step_writes_def,
-          ptrDisciplineTheory.written_taint_def, ptrDisciplineTheory.range_bytes_def,
-          codegenRelTheory.source_memory_write_ranges_def,
-          codegenRelTheory.sized_source_write_range_def,
-          venomExecSemanticsTheory.mcopy_def, write_memory_with_expansion_def,
-          finite_mapTheory.FLOOKUP_DEF] >>
-     simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac

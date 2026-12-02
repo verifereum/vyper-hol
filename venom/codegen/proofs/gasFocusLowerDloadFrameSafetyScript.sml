@@ -1793,15 +1793,7 @@ Resume ld_frame_copied_ptr_rows[memory]:
          >- (gvs[revert_forward_pair_def] >> gvs[source_memory_read_ranges_def]) >>
          metis_tac[]) >>
       `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by
-        (qpat_assum `frame_reachable vs C' ds PH H un g i t`
-           (mp_tac o MATCH_MP dload_forward_window_clean) >>
-         qpat_assum `revert_forward_pair bb k t.vs_inst_idx`
-           (mp_tac o REWRITE_RULE [revert_forward_pair_def]) >>
-         strip_tac >> gvs[] >> strip_tac >>
-         simp[source_memory_read_ranges_def] >>
-         qpat_x_assum `!a j copy d src n p sz. _ ==> DISJOINT _ _`
-           irule >>
-         qexistsl [`k`,`inst1`,`p`,`t.vs_inst_idx`,`rds`,`src`] >> simp[]) >>
+        (drule_all dload_forward_revert_clean >> simp[]) >>
       gvs[DISJOINT_DEF, EXTENSION, range_bytes_def] >> metis_tac[]) >>
   `i.inst_opcode <> DRET` by
     (fs[o1_fn_shape_def, dretDesugarDefsTheory.no_dret_def, EVERY_MEM] >> metis_tac[]) >>
@@ -3190,51 +3182,8 @@ Resume ld_frame_actual_occurrence[next]:
 QED
 
 Resume ld_frame_actual_occurrence[terminal_next_clean]:
-  `DROP (k+1) mid <> []` by (simp[] >> decide_tac) >>
-  `DROP k mid = EL k mid :: DROP (k+1) mid` by
-    (irule (REWRITE_RULE [arithmeticTheory.ADD1] rich_listTheory.DROP_CONS_EL) >>
-     decide_tac) >>
-  (* The pending ASSIGNs have the shapes of the source instructions. *)
-  `EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
-              LENGTH i.inst_operands = 1) (REVERSE (FRONT (DROP (k+1) mid)))` by
-    (`MEM f C.ctx_functions` by
-       (qpat_assum `frame_reachable vs C _ _ _ _ f _ s`
-         (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
-     `fn_inst_wf f` by
-       fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-     `FRONT mid = TAKE (k+1) mid ++ FRONT (DROP (k+1) mid)` by
-       (qspecl_then [`k+1`,`mid`] (mp_tac o AP_TERM ``FRONT:instruction list -> instruction list``)
-          TAKE_DROP >> simp[rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
-     simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >> qx_gen_tac `x` >> strip_tac >>
-     `MEM x (FRONT mid)` by simp[MEM_APPEND] >>
-     `x.inst_opcode = ASSIGN` by fs[EVERY_MEM] >>
-     `MEM x mid` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
-     `MEM x bb.bb_instructions` by
-       metis_tac[rich_listTheory.MEM_DROP_IMP, rich_listTheory.MEM_TAKE] >>
-     `inst_wf x` by
-       (qpat_x_assum `fn_inst_wf f` mp_tac >> simp[fn_inst_wf_def] >>
-        disch_then (qspecl_then [`bb`,`x`] mp_tac) >> simp[]) >>
-     pop_assum mp_tac >> simp[inst_wf_def]) >>
-  (* Peel off the executed ASSIGN at the back of the resolver's input. *)
-  `!op. resolve_block_assigns (REVERSE (FRONT (DROP k mid))) op =
-        resolve_block_assigns [EL k mid]
-          (resolve_block_assigns (REVERSE (FRONT (DROP (k+1) mid))) op)` by
-    (simp[FRONT_CONS_NOT_NIL, resolve_block_assigns_copy_append]) >>
-  qpat_assum `step_inst fuel C' (EL k mid) t = OK s'` mp_tac >>
-  simp[lowerDloadPtrOrdinaryTheory.assign_step_success] >> strip_tac >>
-  `!op. eval_operand op (s' with vs_inst_idx := SUC (b+k)) =
-        eval_operand (resolve_block_assigns [EL k mid] op) t` by
-    (Cases >> simp[resolve_block_assigns_def, eval_operand_def, update_var_def,
-                   lookup_var_def, FLOOKUP_UPDATE] >>
-     IF_CASES_TAC >> simp[eval_operand_def, lookup_var_def]) >>
-  `(step_taint (EL k mid) t s' un).t_mem = un.t_mem` by
-    (simp[step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
-          codegenRelTheory.source_memory_write_ranges_def, range_bytes_def,
-          new_site_bytes_unchanged, update_var_def]) >>
-  rpt strip_tac >>
-  qpat_x_assum `!po no. (LAST mid).inst_operands = [po;no] ==> DISJOINT _ un.t_mem`
-    (qspecl_then [`po`,`no`] mp_tac) >>
-  simp[memory_range_of_operands_def]
+  rpt strip_tac >> drule_all_then irule dload_terminal_assign_revert_clean >>
+  simp[]
 QED
 
 Resume ld_frame_actual_occurrence[dload]:

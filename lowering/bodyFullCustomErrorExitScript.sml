@@ -39,17 +39,8 @@ Proof
   conj_tac >- simp[Abbr `t`, Abbr `bytes`, revert_state_def, set_returndata_def] >>
   gen_tac >>
   `ptr_inst_ok D lo 0 ctx func G tn i s` by
-    (simp[ptrSafeRunTheory.ptr_inst_ok_def] >> conj_tac
-     >- (fs[ptr_covers_def, eval_operand_def] >>
-         simp[access_ok_def, Abbr `i`, mk_inst_def,
-              source_memory_write_ranges_def, source_memory_read_ranges_def,
-              memory_range_of_operands_def] >>
-         rpt strip_tac >> gvs[mem_read_ops_def, eval_operand_def]) >>
-     simp[taint_ok_def, Abbr `i`, mk_inst_def, source_memory_read_ranges_def] >>
-     conj_tac >- (fs[ptr_covers_def] >> metis_tac[]) >>
-     qpat_x_assum `DISJOINT _ _` mp_tac >>
-     simp[pred_setTheory.DISJOINT_DEF, pred_setTheory.EXTENSION,
-          range_bytes_def] >> metis_tac[]) >>
+    (irule ptr_inst_ok_lower_bound_transport >> simp[] >>
+     qexists_tac `0` >> simp[Abbr `i`, ptr_inst_ok_revert]) >>
   `mem_safe_step 0 ctx i s` by
     simp[Abbr `i`, mk_inst_def, mem_safe_step_non_invoke,
          inst_mem_below_frontier_def, inst_dload_in_section_def,
@@ -62,89 +53,6 @@ Proof
   `get_instruction bb (LENGTH sa.cs_current_insts) = SOME i` by fs[] >>
   irule exit_inst_origin_ptr >> simp[exit_result_def] >>
   qexists_tac `i` >> simp[]
-QED
-
-(* Both operand orders occur in the custom-error tail. The addition has no
-   memory effect and leaves the pointer inputs of the following REVERT live. *)
-Theorem custom_error_add[local]:
-  emit_op ADD [left;right] a = (out,b) /\ fn_has_code a b func /\
-  eval_operand left s = SOME l /\ eval_operand right s = SOME r /\
-  op_taint tn left = {} /\ op_taint tn right = {} /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
-  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
-  s.vs_inst_idx = LENGTH a.cs_current_insts ==>
-  ?q t G' tn'.
-    out = Var q /\ not_fresh_at b q /\
-    eval_operand out t = SOME (l+r) /\ op_taint tn' out = {} /\
-    (!k. right = Lit k ==> FLOOKUP G' q = op_prov G left) /\
-    (!x. not_fresh_at a x ==> lookup_var x t = lookup_var x s /\
-      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    t.vs_memory = s.vs_memory /\ t.vs_labels = s.vs_labels /\
-    t.vs_alloca_next = s.vs_alloca_next /\
-    t.vs_allocas = s.vs_allocas /\ t.vs_initial_fmp = s.vs_initial_fmp /\
-    t.vs_fmp = s.vs_fmp /\
-    t.vs_current_bb = b.cs_current_bb /\
-    t.vs_inst_idx = LENGTH b.cs_current_insts /\ ~t.vs_halted /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-      (s,G,tn) [] (OK t,G',tn'))
-Proof
-  strip_tac >> drule emit_op_facts >> strip_tac >>
-  `out' = STRING #"%" (toString a.cs_next_var)` by
-    gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-        fresh_var_def, fresh_id_def, emit_def] >>
-  `b.cs_current_bb = a.cs_current_bb` by
-    gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-        fresh_var_def, fresh_id_def, emit_def] >>
-  drule_all fn_has_code_same_block >> strip_tac >>
-  qabbrev_tac `i = mk_inst a.cs_next_id ADD [left;right] [out']` >>
-  qabbrev_tac `u = update_var out' (l+r) s` >>
-  qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `G' = step_prov PG G i u` >>
-  qabbrev_tac `tn' = step_taint i s u tn` >>
-  `get_instruction bb s.vs_inst_idx = SOME i` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `i`]) >>
-  `step_inst_base i s = OK u` by
-    simp[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
-  `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
-    (gen_tac >> irule ptr_inst_ok_lower_bound_transport >>
-     simp[] >> qexists_tac `0` >> simp[Abbr `i`, ptr_inst_ok_copy_len_binop]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG)
-       (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >>
-     mp_tac (Q.INST [`u` |-> `u`, `i` |-> `i`] straight_line_origin_ptr_edge) >>
-     simp[Abbr `t`, Abbr `G'`, Abbr `tn'`] >>
-     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
-          source_memory_read_ranges_def, source_memory_write_ranges_def,
-          inst_dload_in_section_def]) >>
-  `!x. not_fresh_at a x ==> x <> out'` by
-    (rw[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-     (s,G,tn) [] (OK t,G',tn')` by
-    (gen_tac >> irule (SIMP_RULE bool_ss [APPEND_NIL]
-       (Q.SPECL [`D`, `lo`, `explicit`, `ctx`, `func`, `PG`, `s`, `G`, `tn`,
-         `[]`, `t`, `G'`, `tn'`, `[]`] (cj 2 gas_origin_ptr_path_rules))) >> simp[] >>
-     qexistsl_tac [`G'`,`t`,`tn'`] >> simp[] >>
-     irule (cj 1 gas_origin_ptr_path_rules) >> simp[Abbr `t`, Abbr `u`, update_var_def]) >>
-  `op_taint tn' (Var out') = {} /\
-    (!x. x <> out' ==> FLOOKUP G' x = FLOOKUP G x /\
-      op_taint tn' (Var x) = op_taint tn (Var x))` by
-    (simp[Abbr `tn'`, Abbr `G'`, Abbr `i`, Abbr `u`] >>
-     metis_tac[copy_len_binop_ghost_frame]) >>
-  `!k. right = Lit k ==> FLOOKUP G' out' = op_prov G left` by
-    rw[Abbr `G'`, Abbr `i`, Abbr `u`, attribute_add_provenance] >>
-  `!x. not_fresh_at a x ==> lookup_var x t = lookup_var x s` by
-    (rpt strip_tac >> `x <> out'` by metis_tac[] >>
-     simp[Abbr `t`, Abbr `u`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-     metis_tac[]) >>
-  `!x. not_fresh_at a x ==> FLOOKUP G' x = FLOOKUP G x /\
-      op_taint tn' (Var x) = op_taint tn (Var x)` by metis_tac[] >>
-  qexistsl_tac [`out'`,`t`,`G'`,`tn'`] >>
-  qpat_x_assum `out' = STRING _ _` SUBST_ALL_TAC >>
-  fs[Abbr `t`, Abbr `u`, update_var_def, lookup_var_def, FLOOKUP_UPDATE,
-     eval_operand_def] >>
-  qpat_assum `s.vs_inst_idx = LENGTH a.cs_current_insts` (fn idx =>
-    qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK _,G',tn')`
-      (ACCEPT_TAC o PURE_REWRITE_RULE [idx]))
 QED
 
 (* Carry the taint frame on the same witnesses as the ADD execution path. *)
