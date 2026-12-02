@@ -37,17 +37,18 @@ Theorem asm_primitives_terminal_outcomes[local]:
   b.as_outcomes = a.as_outcomes
 Proof
   rw[MEM] >>
-  gvs[asm_binop_def, asm_unop_def, asm_ternop_def, asm_push_val_def,
-       asm_pop_def, asm_dup_def, asm_swap_def, asm_next_def,
-       asm_mload_def, asm_mstore_def, asm_mstore8_def, asm_sload_def,
-       asm_sstore_def, asm_tload_def, asm_tstore_def, asm_jump_def,
-       asm_jumpi_def, asm_return_op_def, asm_revert_op_def, asm_log_def,
-       asm_sha3_def, asm_copy_to_mem_def, asm_returndatacopy_def,
-       asm_extcodecopy_def, asm_mcopy_def, asm_selfdestruct_def,
-       asm_exec_call_def, asm_exec_staticcall_def, asm_exec_delegatecall_def,
-       asm_exec_create_def, asm_exec_create2_def, asm_call_request_def,
-       asm_create_request_def, asm_consume_call_outcome_def,
-       asm_consume_create_outcome_def, AllCaseEqs()] >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [asm_binop_def, asm_unop_def, asm_ternop_def, asm_push_val_def,
+                     asm_pop_def, asm_dup_def, asm_swap_def, asm_next_def,
+                     asm_mload_def, asm_mstore_def, asm_mstore8_def, asm_sload_def,
+                     asm_sstore_def, asm_tload_def, asm_tstore_def, asm_jump_def,
+                     asm_jumpi_def, asm_return_op_def, asm_revert_op_def, asm_log_def,
+                     asm_sha3_def, asm_copy_to_mem_def, asm_returndatacopy_def,
+                     asm_extcodecopy_def, asm_mcopy_def, asm_selfdestruct_def,
+                     asm_exec_call_def, asm_exec_staticcall_def, asm_exec_delegatecall_def,
+                     asm_exec_create_def, asm_exec_create2_def, asm_call_request_def,
+                     asm_create_request_def, asm_consume_call_outcome_def,
+                     asm_consume_create_outcome_def]) >>
+  gvs[AllCaseEqs()] >>
   rpt (pairarg_tac >> gvs[])
 QED
 

@@ -108,14 +108,20 @@ QED
 val own_certificate_nf =
   certificate_nf THENC SIMP_CONV bool_ss [sym_steps_mode_def, COND_CLAUSES];
 
-fun accept_own_certificate th =
+val normalize_own_certificate_goal =
   qpat_assum `s.as_code = assemble installed ++ vs.vs_data_section` (fn code =>
-    CONV_TAC (own_certificate_nf THENC PURE_REWRITE_CONV [code]) >>
+    CONV_TAC (own_certificate_nf THENC PURE_REWRITE_CONV [code]));
+
+fun match_own_certificate th =
+  qpat_assum `s.as_code = assemble installed ++ vs.vs_data_section` (fn code =>
     MATCH_ACCEPT_TAC (CONV_RULE
       (SIMP_CONV (bool_ss ++ boolSimps.UNWIND_ss) [] THENC
        own_certificate_nf THENC PURE_REWRITE_CONV [code])
       (Q.SPECL [`installed`, `s`, `vs.vs_data_section`, `vs'.vs_requests`]
         (Q.INST [`allow_own` |-> `T`] th))));
+
+fun accept_own_certificate th =
+  normalize_own_certificate_goal >> match_own_certificate th;
 
 Theorem codegen_entry_asm_sim_abort_asm_opt_own:
   !fuel rpolicy unit cp prog prog' Inv vs s a vs'.
@@ -185,7 +191,8 @@ Proof
        conj_tac >- accept_own_certificate prune_inefficient_jumps_abort_certificate_mode >>
        conj_tac >- accept_own_certificate optimize_inefficient_jumps_abort_certificate_mode >>
        conj_tac >- accept_own_certificate prune_unused_jumpdests_abort_certificate_mode >>
-       accept_own_certificate stack_peephole_abort_certificate_mode) >>
+       normalize_own_certificate_goal >>
+       match_own_certificate stack_peephole_abort_certificate_mode) >>
     drule asm_opt_finalizer_preserves_predicate >>
     disch_then (qspecl_then [`rpolicy`, `prog`, `prog'`] mp_tac) >>
     (impl_tac >- (

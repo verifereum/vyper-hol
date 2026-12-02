@@ -222,6 +222,7 @@ Resume placed_static_emit_rows[straight]:
   `name <> "INVALID" /\ name <> "REVERT" /\
    ~MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` by
     (qpat_x_assum `static_abort_straight _ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
      simp[static_abort_straight_def] >> strip_tac >> gvs[]) >>
   qpat_x_assum `asm_block_at _ _ _` mp_tac >> simp[asm_block_at_cons] >> strip_tac >>
   qexistsl [`{(f,0);(f,1)}`, `(f,0)`, `(f,1)`, `\x. 1-SND x`,
