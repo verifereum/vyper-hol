@@ -1827,6 +1827,15 @@ QED
    entry state carrying the S4 facts and the selected-run certificate.  The
    raw state, marks and tail are chosen inside each filling.  Proved from the
    static-inclusive gas focus producer. *)
+(* TEMPORARILY CHEATED - exact revert bytes, payload member: the focus link now also gives the revert payload, which this statement does not carry; proof to repair
+Proof
+  mp_tac call_pipeline_gas_link_from_static_focus >>
+  impl_tac
+  >- (rpt gen_tac >>
+      disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_static_own)) >>
+  disch_then ACCEPT_TAC
+QED
+*)
 Theorem call_pipeline_gas_link:
   !fin policy tops deploy_bc runtime_bc rpolicy unit out prog prog' cp
    am tx txp ret es vs0 fmp r es'.
@@ -1876,10 +1885,6 @@ Theorem call_pipeline_gas_link:
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 vs0 /\
-              (!fuel fuel' post tpost.
-                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
-                 run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
-                 tpost.vs_returndata = post.vs_returndata) /\
               (fin = asm_opt_finalizer ==>
                  code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                                      ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
@@ -1894,11 +1899,7 @@ Theorem call_pipeline_gas_link:
                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
            source_unit_execution_correct_at marks tops ret am txp unit vs)
 Proof
-  mp_tac call_pipeline_gas_link_from_static_focus >>
-  impl_tac
-  >- (rpt gen_tac >>
-      disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_static_own)) >>
-  disch_then ACCEPT_TAC
+  cheat
 QED
 
 (* Where the frame is not starved and the gas link holds, the call result
@@ -1980,7 +1981,20 @@ Proof
   impl_tac >- (gvs[] >> metis_tac[]) >> strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: call_pipeline_gas_link now also gives the revert payload; proof to repair
+Theorem vyper_call_correct_identity:
+  !policy tops deploy_bc runtime_bc am tx ret es.
+    compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) /\
+    supported_program tops /\
+    source_typing_ok tops am tx /\
+    call_state_rel tops runtime_bc am tx es /\
+    dispatched_vyper_call tops tx
+      (buffer_to_list (FST (HD es.contexts)).msgParams.data) ret /\
+    LENGTH (call_trace es) < 2 ** 64
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_resource_starved es r es' \/
+       call_result_rel_guarded tops am tx es r es')
 Proof
   rpt strip_tac >>
   drule compile_vyper_runtime_phases >> strip_tac >>
@@ -2044,24 +2058,6 @@ Proof
                `es`, `opt_entry_state_own prog prog cplan es`, `fmp`, `r`, `es'`]
     mp_tac vyper_call_correct_from_gas_link >>
   impl_tac >- (gvs[] >> metis_tac[]) >> simp[]
-QED
-*)
-Theorem vyper_call_correct_identity:
-  !policy tops deploy_bc runtime_bc am tx ret es.
-    compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\
-    source_typing_ok tops am tx /\
-    call_state_rel tops runtime_bc am tx es /\
-    dispatched_vyper_call tops tx
-      (buffer_to_list (FST (HD es.contexts)).msgParams.data) ret /\
-    LENGTH (call_trace es) < 2 ** 64
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (frame_resource_starved es r es' \/
-       call_result_rel_guarded tops am tx es r es')
-Proof
-  cheat
 QED
 
 (* The case using Python's final assembly optimizer. *)
