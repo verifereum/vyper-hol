@@ -1,4 +1,4 @@
-(* Terminal abort observations do not compare payload states. *)
+(* Terminal abort observations; an explicit REVERT also gives equal return data. *)
 Theory o1LowerDloadAbortResult
 Ancestors
   o1SafeUpto

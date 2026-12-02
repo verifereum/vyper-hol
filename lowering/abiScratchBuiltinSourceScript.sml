@@ -382,11 +382,14 @@ Proof
   `~(st.cs_next_id IN abi_decoder_ids first last)` by
     (qpat_x_assum `st.cs_next_id < first` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> simp[abi_decoder_ids_def]) >>
+  `FINITE (abi_decoder_ids first last)` by simp[NoAsms] >>
+  `32 <= 32+32*word_size (maxlen+(case (method_id_opt:bytes32 option) of NONE => 0 | SOME _ => 4))` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
   mp_tac (Q.INST [`initial` |-> `allocated:venom_state`, `ids` |-> `abi_decoder_ids first last`,
     `output_id` |-> `st.cs_next_id`, `d` |-> `p:num`, `b` |-> `0:num`,
     `output_size` |-> `32+32*word_size (maxlen+(case (method_id_opt:bytes32 option) of NONE => 0 | SOME _ => 4))`]
     abi_scratch_array_entry_buffers) >>
-  impl_tac >- (asm_simp_tac (srw_ss()) [] >> decide_tac) >> strip_tac >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_assum `abi_footprint_disjoint sb source_cap
     [(p,32+32*word_size (maxlen+(case method_id_opt of NONE => 0 | SOME _ => 4)))]`
     (assume_tac o SIMP_RULE (srw_ss()) [abi_footprint_disjoint_def]) >>

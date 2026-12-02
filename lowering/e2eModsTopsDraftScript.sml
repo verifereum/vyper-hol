@@ -3752,10 +3752,11 @@ val linked_ctor_register_domain_tac =
     (POP_ASSUM_LIST (K ALL_TAC) >>
      Induct >- simp[moduleLoweringTheory.compile_register_constructor_args_def, comp_return_def] >>
      PairCases >> rpt gen_tac >>
-     Cases_on `FLOOKUP ce.ce_vars h0` >>
+     rename1 `compile_register_constructor_args ce ((arg_name,_,_,_,_)::_) _ _ _` >>
+     Cases_on `FLOOKUP ce.ce_vars arg_name` >>
      simp[Once moduleLoweringTheory.compile_register_constructor_args_def]
      >- metis_tac[] >>
-     rename1 `FLOOKUP ce.ce_vars h0 = SOME loc` >>
+     rename1 `FLOOKUP ce.ce_vars arg_name = SOME loc` >>
      Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
      simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
      rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>

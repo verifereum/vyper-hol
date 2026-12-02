@@ -36,8 +36,9 @@ Proof
       simp[Once venomExecSemanticsTheory.exec_block_def, is_terminator_def, AllCaseEqs()]) >>
   qpat_x_assum `exec_block k C bb s = _` mp_tac >>
   simp[Once venomExecSemanticsTheory.exec_block_def, is_terminator_def, AllCaseEqs()] >> strip_tac
-  >- (drule_all assign_step_resolve >> strip_tac >>
-      qpat_x_assum `!s. _` (qspec_then `s'' with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  >- (rename1 `step_inst k C _ s = OK stepped` >>
+      drule_all assign_step_resolve >> strip_tac >>
+      qpat_x_assum `!s. _` (qspec_then `stepped with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
       simp[] >> strip_tac >> qexists_tac `u` >>
       simp[contextCodegenRelPropsTheory.resolve_block_assigns_copy_append,
            rich_listTheory.EVERY_REVERSE, instIdxIndepTheory.eval_op_inst_idx]) >>

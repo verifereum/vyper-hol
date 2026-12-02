@@ -7,7 +7,7 @@ Ancestors
   o1LowerDloadJointScalar o1LowerDloadJointRangeCopy o1PassContract unitShapeDefs venomWf
   o1LowerDloadOccurrence o1LowerDloadEnvironment venomInst list gasEvents
   concretizePtrObservationInterface ptrDiscipline pointerConfinedDefs o1LowerDloadPtrDiscipline o1LowerDloadGhost
-  finite_map returndataForwardReadback
+  finite_map returndataForwardReadback lowerDloadRevertSuffix contextCodegenRelProps
 
 Theorem ld_supply_insts_unchanged_segment:
   !segment u.
@@ -321,93 +321,6 @@ Proof
   fs[ld_joint_local_fields_def]
 QED
 
-(* The discarded corridor needs only an environment and source annotations,
-   not a target memory invariant, at its terminal instruction. *)
-Theorem ld_forward_terminal_size:
-  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-  occurrence_annotation_ok fl n a U B HP H stk PG G s /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  ld_env_agree sites fn H tn s t /\ s.vs_labels = t.vs_labels /\
-  inst.inst_opcode = REVERT /\ inst.inst_operands = [addr;sz] ==>
-  eval_operand sz s = eval_operand sz t
-Proof
-  strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
-  `op_taint tn sz = {}` by metis_tac[ptr_terminal_length_taint] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
-    metis_tac[frame_reachable_prov_support] >>
-  `MEM inst (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
-  `op_prov G sz = NONE` by metis_tac[ptr_terminal_length_prov] >>
-  `occurrence_env_ok fl B (a::MAP (\u. u.of_owner) U) H G` by
-    fs[occurrence_annotation_ok_def] >>
-  `op_prov H sz = NONE` by
-    (drule occurrence_op_erasure >> disch_then (qspec_then `sz` mp_tac) >>
-     simp[occurrence_param_ok_def]) >>
-  irule ld_env_operand_clean >> simp[] >>
-  qexistsl_tac [`H`,`fn`,`sites`,`tn`] >> simp[] >>
-  conj_tac
-  >- (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
-      simp[] >> qexistsl_tac [`inst`,`s`] >>
-      simp[unitShapeDefsTheory.retpc_use_ok_def]) >>
-  metis_tac[ld_active_operand_ir_var, MEM]
-QED
-
-Theorem ld_forward_copy_environment:
-  ld_env_agree sites fn H tn s t /\ s.vs_labels = t.vs_labels /\
-  inst.inst_opcode = RETURNDATACOPY /\ inst.inst_outputs = [] /\
-  step_inst fuel C inst s = OK s1 /\ step_inst fuel C' inst t = OK t1 ==>
-  ld_env_agree sites fn (occurrence_step a HP H inst s1)
-    (step_taint inst s s1 tn) s1 t1 /\ s1.vs_labels = t1.vs_labels
-Proof
-  strip_tac >>
-  `s1.vs_vars = s.vs_vars /\ t1.vs_vars = t.vs_vars /\
-   s1.vs_labels = s.vs_labels /\ t1.vs_labels = t.vs_labels` by
-    (qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
-     qpat_x_assum `step_inst fuel C' inst t = _` mp_tac >>
-     simp[step_inst_non_invoke] >>
-     asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-     simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-     simp[venomStateTheory.write_memory_with_expansion_def,
-          venomStateTheory.write_memory_def]) >>
-  gvs[ld_env_agree_def, occurrence_step_def, set_prov_def,
-      step_taint_def, set_var_taint_def, op_taint_def, FLOOKUP_DRESTRICT]
-QED
-
-Theorem ld_forward_assign_environment:
-  ld_env_agree sites fn H tn s t /\ s.vs_labels = t.vs_labels /\
-  active_inst fn inst s /\ inst.inst_opcode = ASSIGN /\
-  step_inst fuel C inst s = OK s1 ==>
-  ?t1. step_inst fuel C' inst t = OK t1 /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
-      (step_taint inst s s1 tn) s1 t1 /\ s1.vs_labels = t1.vs_labels
-Proof
-  strip_tac >>
-  `?op out x. inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
-     eval_operand op s = SOME x /\ s1 = update_var out x s` by
-    metis_tac[ld_assign_success_iff] >>
-  `MEM inst (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  `!v. op = Var v ==> MEM v (fn_ir_vars fn)` by
-    metis_tac[ld_active_operand_ir_var, MEM] >>
-  `IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t)` by
-    (irule ld_env_operand_defined >> metis_tac[]) >>
-  Cases_on `eval_operand op t` >- gvs[] >>
-  rename1 `eval_operand op t = SOME y` >>
-  qexists_tac `update_var out y t` >>
-  conj_tac >- (simp[ld_assign_success_iff] >> metis_tac[]) >>
-  conj_tac >- (gvs[] >> irule ld_env_assign_update >> metis_tac[]) >>
-  gvs[venomStateTheory.update_var_def]
-QED
-
 (* Exact forwarding payloads are reconstructed from the common copied bytes,
    not from a memory relation across the forwarding corridor. *)
 
@@ -524,18 +437,35 @@ Theorem ld_forward_resolve_supported[local]:
   !v. resolve_block_assigns mid op = Var v ==>
       MEM v (fn_ir_vars fn) /\ ~retpc_var fn v
 Proof
-  Induct >- simp[resolve_block_assigns_def] >>
-  gen_tac >> qx_gen_tac `op` >> Cases_on `op` >> simp[resolve_block_assigns_def] >> strip_tac >>
-  rename1 `MEM w (fn_ir_vars fn)` >>
-  IF_CASES_TAC >> simp[]
-  >- (IF_CASES_TAC >> simp[] >>
-      `?rd. h.inst_operands = [rd]` by fs[LENGTH_EQ_1] >>
-      simp[] >>
-      qpat_assum `!op. _` (qspec_then `rd` mp_tac) >>
-      (impl_tac >- (rpt strip_tac >> gvs[retpc_var_def] >>
-        metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand, copy_phi_var_assign, MEM])) >>
-      simp[]) >>
-  qpat_assum `!op. _` (qspec_then `Var w` mp_tac) >> simp[]
+  rpt gen_tac >> strip_tac >>
+  `!v. resolve_block_assigns mid op = Var v ==> v IN {v | MEM v (fn_ir_vars fn)}` by
+    (qspecl_then [`mid`, `op`, `{v | MEM v (fn_ir_vars fn)}`] mp_tac
+       resolve_block_assigns_preserves_vars >>
+     fs[EVERY_MEM] >> metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand]) >>
+  `!xs arg.
+     EVERY (\i. MEM i (fn_insts fn)) xs /\
+     (!v. arg = Var v ==> ~retpc_var fn v) ==>
+     !v. resolve_block_assigns xs arg = Var v ==> ~retpc_var fn v` by
+    (Induct >- simp[resolve_block_assigns_def] >>
+     gen_tac >> qx_gen_tac `arg` >>
+     rename1 `resolve_block_assigns (inst::xs) arg = _` >>
+     Cases_on `arg` >> simp[resolve_block_assigns_def] >> strip_tac >>
+     rename1 `~retpc_var fn out` >>
+     IF_CASES_TAC >> simp[]
+     >- (IF_CASES_TAC >> simp[] >>
+         `?src. inst.inst_operands = [src]` by fs[LENGTH_EQ_1] >> gvs[] >>
+         qpat_assum `!arg. _` (qspec_then `src` mp_tac) >>
+         impl_tac
+         >- (rpt strip_tac >> fs[retpc_var_def] >>
+             rename1 `inst.inst_operands = [Var src_var]` >>
+             qpat_x_assum `~copy_phi_var RETPC_PARAM fn out` mp_tac >> simp[] >>
+             irule copy_phi_var_assign >>
+             qexistsl_tac [`inst`, `src_var`] >> simp[]) >>
+         simp[]) >>
+     qpat_assum `!arg. _` (qspec_then `Var out` mp_tac) >> simp[]) >>
+  qpat_x_assum `!xs arg. _` (qspecl_then [`mid`, `op`] mp_tac) >>
+  impl_tac >- metis_tac[] >>
+  rpt strip_tac >> res_tac >> fs[]
 QED
 
 Theorem ld_forward_operand_alias[local]:
@@ -619,56 +549,80 @@ Theorem ld_forward_slice_layout[local]:
     same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) sz
       (resolve_block_assigns (REVERSE mid) len)
 Proof
-  strip_tac >> qpat_assum `revert_forward_pair _ _ _`
-    (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >> gvs[] >>
-  qabbrev_tac `mid = TAKE (j - SUC p) (DROP (SUC p) bb.bb_instructions)` >>
-  `j < LENGTH bb.bb_instructions` by
-    (qpat_assum `get_instruction bb j = SOME _` mp_tac >>
-     simp[NoAsms, get_instruction_def, AllCaseEqs()]) >>
-  `LENGTH mid = j - SUC p` by simp[Abbr `mid`, LENGTH_TAKE, LENGTH_DROP] >>
-  `SUC p + LENGTH mid = j /\ SUC (LENGTH mid) <= j-p` by decide_tac >>
-  `!k. k < LENGTH mid ==> get_instruction bb (SUC p + k) = SOME (EL k mid)` by
-    (rpt strip_tac >> simp[get_instruction_def, Abbr `mid`, EL_TAKE, EL_DROP] >>
-     `k + SUC p < LENGTH bb.bb_instructions /\ k < j - SUC p` by decide_tac >> simp[]) >>
-  `!k. k <= LENGTH mid ==> get_instruction bb (SUC p + k) = get_instruction bb' (SUC q + k)` by
-    (rpt strip_tac >> `SUC k <= j-p` by decide_tac >>
+  strip_tac >> drule ld_revert_pair_segment >> strip_tac >>
+  `p < j` by fs[revert_forward_pair_def] >>
+  `j = LENGTH pre + SUC (LENGTH mid) /\ j-p = SUC (LENGTH mid)` by decide_tac >>
+  qpat_x_assum `LENGTH mid = _` kall_tac >>
+  `bb.bb_instructions = pre ++ [copy] ++ mid ++ [rev] ++ post` by
+    asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  drule ld_revert_pair_segment_iff >>
+  disch_then (mp_tac o fst o EQ_IMP_RULE) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  qpat_x_assum `j = _` kall_tac >>
+  qpat_x_assum `bb.bb_instructions = pre ++ [copy] ++ mid ++ [rev] ++ post` kall_tac >>
+  rename1 `copy.inst_operands = [dst;src;sz]` >>
+  rename1 `rev.inst_operands = [off;len]` >>
+  `TAKE p bb.bb_instructions = pre /\
+   DROP (SUC p) bb.bb_instructions = mid ++ rev::post /\
+   get_instruction bb p = SOME copy` by
+    (qpat_assum `LENGTH pre = p` (SUBST1_TAC o SYM) >>
+     PURE_REWRITE_TAC [get_instruction_def] >>
+     qpat_assum `bb.bb_instructions = pre ++ copy::_` (fn th => PURE_REWRITE_TAC [th]) >>
+     conj_tac >- simp[NoAsms, rich_listTheory.TAKE_APPEND] >>
+     conj_tac
+     >- (PURE_ONCE_REWRITE_TAC [rich_listTheory.DROP_SUC] >>
+         PURE_REWRITE_TAC [rich_listTheory.DROP_LENGTH_APPEND] >> simp[]) >>
+     simp[NoAsms, EL_APPEND_EQN]) >>
+  `copy = inst` by fs[] >>
+  `get_instruction bb' q = SOME inst` by
+    (qpat_assum `!k. k <= j-p ==> _` (qspec_then `0` mp_tac) >>
+     simp[NoAsms] >>
+     disch_then (fn th => PURE_REWRITE_TAC [GSYM th]) >> first_assum ACCEPT_TAC) >>
+  `!k. k <= LENGTH mid ==> get_instruction bb (SUC p + k) =
+                            get_instruction bb' (SUC q + k)` by
+    (rpt strip_tac >>
+     `SUC k <= j-p` by decide_tac >>
      qpat_assum `!k. k <= j-p ==> _` (qspec_then `SUC k` mp_tac) >>
      simp[NoAsms, arithmeticTheory.ADD_CLAUSES] >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
-  `get_instruction bb' q = SOME inst` by
-    (qpat_assum `!k. k <= j-p ==> _` (qspec_then `0` mp_tac) >>
-     simp[NoAsms] >> metis_tac[]) >>
-  `!k. k < LENGTH mid ==> MEM (EL k mid) bb.bb_instructions /\
-                           (EL k mid).inst_opcode = ASSIGN` by
+  `!k. k <= LENGTH mid ==>
+     get_instruction bb (SUC p + k) = SOME (EL k (mid ++ rev::post))` by
     (rpt strip_tac >>
-     `get_instruction bb (SUC p + k) = SOME (EL k mid)` by metis_tac[]
-     >- (qpat_x_assum `get_instruction bb (SUC p + k) = SOME _` mp_tac >>
-         simp[NoAsms, get_instruction_def, AllCaseEqs()] >>
-         strip_tac >> simp[MEM_EL] >> qexists_tac `k + SUC p` >> simp[]) >>
-     `p < SUC p + k /\ SUC p + k < j` by decide_tac >> metis_tac[]) >>
+     `SUC p + k < LENGTH bb.bb_instructions` by
+       (fs[] >> decide_tac) >>
+     PURE_REWRITE_TAC [get_instruction_def] >>
+     qpat_assum `SUC p + k < _` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `DROP (SUC p) _ = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     qspecl_then [`k`, `SUC p`, `bb.bb_instructions`] mp_tac EL_DROP >>
+     simp[NoAsms, arithmeticTheory.ADD_COMM] >>
+     strip_tac >> sym_tac >> first_x_assum irule >> simp[arithmeticTheory.ADD_COMM]) >>
+  `get_instruction bb (SUC p + LENGTH mid) = SOME rev` by
+    (first_x_assum (qspec_then `LENGTH mid` mp_tac) >> simp[NoAsms, EL_APPEND_EQN]) >>
+  `get_instruction bb' (SUC q + LENGTH mid) = SOME rev` by
+    (qpat_assum `!k. k <= LENGTH mid ==> get_instruction bb _ = get_instruction bb' _`
+       (qspec_then `LENGTH mid` mp_tac) >> impl_tac >- simp[] >>
+     disch_then (fn th => PURE_REWRITE_TAC [GSYM th]) >> first_assum ACCEPT_TAC) >>
+  `?tail. DROP (SUC q) bb'.bb_instructions = mid ++ rev::tail` by
+    (irule ld_forward_slice_drop >> conj_tac
+     >- (rpt strip_tac >>
+         `k <= LENGTH mid` by decide_tac >>
+         qpat_assum `!k. k <= LENGTH mid ==> get_instruction bb _ = get_instruction bb' _`
+           (drule_then (fn th => PURE_REWRITE_TAC [GSYM th])) >>
+         qpat_assum `!k. k <= LENGTH mid ==> get_instruction bb _ = SOME _`
+           (drule_then (fn th => PURE_REWRITE_TAC [th])) >>
+         simp[EL_APPEND_EQN]) >>
+     first_assum ACCEPT_TAC) >>
   `EVERY (\i. MEM i (fn_insts fn)) mid` by
-    (simp[Once EVERY_EL, fn_insts_def, fn_insts_blocks_MEM] >>
-     rpt strip_tac >> qexists_tac `bb` >> simp[] >> metis_tac[]) >>
+    (simp[EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
+     rpt strip_tac >> qexists_tac `bb` >> simp[MEM_APPEND]) >>
   `EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
-                         LENGTH i.inst_operands = 1) mid` by
-    (simp[Once EVERY_EL] >> rpt gen_tac >> strip_tac >>
-     `n < LENGTH mid` by decide_tac >>
-     `MEM (EL n mid) bb.bb_instructions /\ (EL n mid).inst_opcode = ASSIGN` by metis_tac[] >>
-     `inst_wf (EL n mid)` by metis_tac[fn_inst_wf_def] >>
-     gvs[inst_wf_def]) >>
-  `get_instruction bb (LENGTH mid + SUC p) = SOME inst2` by
-    metis_tac[arithmeticTheory.ADD_COMM] >>
-  `get_instruction bb' (LENGTH mid + SUC q) = SOME inst2` by
-    (qpat_assum `!k. k <= LENGTH mid ==> _` (qspec_then `LENGTH mid` mp_tac) >>
-     metis_tac[arithmeticTheory.ADD_COMM, arithmeticTheory.LESS_EQ_REFL]) >>
-  `!k. k < LENGTH mid ==> get_instruction bb' (SUC q + k) = SOME (EL k mid)` by
-    (rpt strip_tac >> `k <= LENGTH mid` by decide_tac >> metis_tac[]) >>
-  `?tail. DROP (SUC p) bb.bb_instructions = mid ++ inst2::tail` by
-    (irule ld_forward_slice_drop >> metis_tac[arithmeticTheory.ADD_COMM]) >>
-  `?tail. DROP (SUC q) bb'.bb_instructions = mid ++ inst2::tail` by
-    (irule ld_forward_slice_drop >> metis_tac[arithmeticTheory.ADD_COMM]) >>
-  qexistsl_tac [`mid`,`inst2`,`p''`,`rds'`] >>
-  asm_rewrite_tac[APPEND] >> simp[]
+                 LENGTH i.inst_operands = 1) mid` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     `inst_wf i` by (fs[fn_inst_wf_def] >> metis_tac[MEM_APPEND, MEM]) >>
+     `i.inst_opcode = ASSIGN` by simp[] >> gvs[inst_wf_def]) >>
+  qexistsl_tac [`mid`, `rev`, `dst`, `src`, `sz`, `off`, `len`] >>
+  qpat_assum `copy = inst` (SUBST1_TAC o SYM) >>
+  simp[]
 QED
 
 Theorem ld_forward_supported_arg[local]:
