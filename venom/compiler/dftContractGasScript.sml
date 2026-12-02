@@ -25,7 +25,7 @@ Ancestors
   o1ContractCfgNorm gasOracleReplay dftWf dftCorrectnessFinal stackPlanGen contextCodegenRel
   o1DftStep dftSsaPreserve dftRunRel dftScheduleOrder dftDefs o1PassLift
   o1PassContract unitMemInv unitShapeDefs lowerDloadDefs venomPassDispatcher
-  dftStaticEventAbort dftStaticFuel dftStaticTransport finite_map
+  dftStaticEventAbort dftStaticFuel dftStaticTransport dftFrontEquiv finite_map
   venomExecSemantics venomWf venomInst venomState list
 
 Theorem ctx_pass_stage_dft:
@@ -551,17 +551,7 @@ Proof
   rename1 `bb'.bb_instructions = FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions ++ scheduled_body` >>
   `bb.bb_instructions = FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions ++
      FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions` by
-    (qpat_x_assum `pseudos_prefix bb` mp_tac >>
-     simp[pseudos_prefix_def] >>
-     qspec_tac (`bb.bb_instructions`, `bi`) >> Induct >> simp[] >> rpt strip_tac >>
-     Cases_on `is_pseudo h.inst_opcode` >> simp[]
-     >- (first_x_assum irule >> rpt strip_tac >>
-         first_x_assum (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
-     `EVERY (\i. ~is_pseudo i.inst_opcode) bi` by
-       (simp[EVERY_EL] >> rpt strip_tac >>
-        first_x_assum (qspecl_then [`0`, `SUC n`] mp_tac) >> simp[]) >>
-     `FILTER (\i. is_pseudo i.inst_opcode) bi = []` by fs[FILTER_EQ_NIL] >>
-     `FILTER (\i. ~is_pseudo i.inst_opcode) bi = bi` by fs[FILTER_EQ_ID] >> simp[]) >>
+    (ho_match_mp_tac prefix_filter_partition >> fs[pseudos_prefix_def]) >>
   qmatch_asmsub_abbrev_tac `bb'.bb_instructions = pre ++ scheduled_body` >>
   qabbrev_tac `xs = FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions` >>
   `EVERY (from_block bb.bb_instructions) scheduled_body` by fs[dftScheduleOrderTheory.dft_block_rel_def] >>

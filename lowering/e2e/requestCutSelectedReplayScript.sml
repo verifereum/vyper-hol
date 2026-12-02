@@ -951,31 +951,6 @@ val replay_endpoint_native_success =
       conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC;
 
-val replay_exit =
-  qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  request_cut_frame_projection_own >>
-  mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV)
-    (PURE_REWRITE_RULE [LET_THM]
-      request_cut_replay_own)) >>
-  (impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac))) >>
-  disch_then (DISJ_CASES_THEN2
-    (qx_choose_then `orc` (map_every assume_tac o CONJUNCTS))
-    (map_every assume_tac o CONJUNCTS))
-  >- (conj_tac
-      >- (disj1_tac >> qexists_tac `orc` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac >>
-      `fin = asm_opt_finalizer ==>
-        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-          ~MEM (Label "code_end") inst.inst_operands) /\
-        LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-        (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ _` mp_tac >>
-         POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-      mp_tac focus_static_replay_exit_for >>
-      (impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac))) >>
-      disch_then ACCEPT_TAC) >>
-  conj_tac >- (disj2_tac >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
-  strip_tac >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac ORELSE disj2_tac);
-
 Theorem focus_finalizer_selected_request_replay_own:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\

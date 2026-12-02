@@ -23,7 +23,7 @@ QED
 
 (* Generic: if all P-elements form a prefix of a list,
    then l = FILTER P l ++ FILTER (~P) l *)
-Triviality prefix_filter_partition:
+Theorem prefix_filter_partition:
   !P l.
     (!i j. i < j /\ j < LENGTH l /\ P (EL j l) ==> P (EL i l)) ==>
     l = FILTER P l ++ FILTER (\x. ~P x) l
