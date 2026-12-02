@@ -25,6 +25,7 @@ Ancestors
   o1ContractCfgNorm gasOracleReplay dftWf dftCorrectnessFinal stackPlanGen contextCodegenRel
   o1DftStep dftSsaPreserve dftRunRel dftScheduleOrder dftDefs o1PassLift
   o1PassContract unitMemInv unitShapeDefs lowerDloadDefs venomPassDispatcher
+  dftStaticEventAbort dftStaticFuel dftStaticTransport finite_map
   venomExecSemantics venomWf venomInst venomState list
 
 Theorem ctx_pass_stage_dft:
@@ -418,10 +419,9 @@ QED
 
 Theorem ev_suffix_swap_revert_payload:
   dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y /\
-  ~s.vs_call_ctx.cc_static /\
   ~(x.inst_outputs = [] /\ read_effects x.inst_opcode = empty_effects /\
     write_effects x.inst_opcode = empty_effects) /\
-  (y.inst_opcode <> INVOKE /\ y.inst_opcode <> CODECOPY ==>
+  (y.inst_opcode <> INVOKE /\ (s.vs_call_ctx.cc_static \/ y.inst_opcode <> CODECOPY) ==>
    !op. MEM op y.inst_operands ==> ?v. eval_operand op s = SOME v) /\
   ev_suffix orc p d fuel C (x::y::tail) s = Abort Revert_abort t ==>
   ?u. ev_suffix orc p d fuel C (y::x::tail) s = Abort Revert_abort u /\
@@ -446,17 +446,25 @@ Proof
               `ev_step orc p d fuel C y s = Abort Revert_abort t` by
                 metis_tac[dftGasSimSwapStopTheory.ev_invoke_partner_stopping, exec_result_distinct] >> simp[]) >>
           `t.vs_returndata = []` by metis_tac[dftGasSimLocalBoundaryTheory.ev_step_noninvoke_abort_empty] >>
-          `?u. ev_suffix orc p d fuel C (y::x::tail) s = Abort Revert_abort u /\
-               u.vs_returndata = []` by
-            (irule dftGasSimSwapTheory.ev_suffix_swap_revert_empty >>
-             simp[dftGasSimBoundaryTheory.ev_suffix_def] >> metis_tac[]) >>
-          gvs[dftGasSimBoundaryTheory.ev_suffix_def])
+          `?u. ev_step orc p d fuel C y sx = Abort Revert_abort u` by
+            metis_tac[dftGasSimLocalBoundaryTheory.ev_step_nonterminator_abort_idx_iff] >>
+          `?u. ev_step orc p d fuel C y s = Abort Revert_abort u` by
+            metis_tac[dftGasSimSwapStopTheory.ev_pair_abort_iff] >>
+          simp[] >> metis_tac[dftGasSimLocalBoundaryTheory.ev_step_noninvoke_abort_empty])
       >- metis_tac[dftGasSimLocalBoundaryTheory.ev_step_nonterminator_no_intret] >>
       gvs[dftGasSimBoundaryTheory.ev_suffix_def])
   >- gvs[dftGasSimBoundaryTheory.ev_suffix_def]
-  >- (drule_all dftGasSimSwapStopTheory.ev_suffix_first_abort >>
-      disch_then (qspec_then `tail` strip_assume_tac) >>
-      gvs[dftGasSimBoundaryTheory.ev_suffix_def] >>
+  >- (gvs[dftGasSimBoundaryTheory.ev_suffix_def] >>
+      `?u. ev_suffix orc p d fuel C (y::x::tail) s = Abort Revert_abort u` by
+        (Cases_on `s.vs_call_ctx.cc_static`
+         >- (drule_at (Pat `ev_step _ _ _ _ _ _ _ = _`)
+               (Q.INST [`y` |-> `y`, `tail` |-> `tail`] ev_suffix_first_abort_static) >>
+             simp[] >> metis_tac[])
+         >- (drule_at (Pat `ev_step _ _ _ _ _ _ _ = _`)
+               (Q.INST [`y` |-> `y`, `tail` |-> `tail`]
+                 dftGasSimSwapStopTheory.ev_suffix_first_abort) >>
+             simp[] >> metis_tac[])) >>
+      fs[dftGasSimBoundaryTheory.ev_suffix_def] >>
       Cases_on `x.inst_opcode = INVOKE`
       >- (Cases_on `ev_step orc p d fuel C y s` >> gvs[]
           >- (rename1 `ev_step orc p d fuel C y s = OK sy` >>
@@ -468,11 +476,14 @@ Proof
                           exec_result_distinct] >> gvs[]) >>
           metis_tac[dftGasSimSwapStopTheory.ev_invoke_partner_no_abort]) >>
       `t.vs_returndata = []` by metis_tac[dftGasSimLocalBoundaryTheory.ev_step_noninvoke_abort_empty] >>
-      `?u. ev_suffix orc p d fuel C (y::x::tail) s = Abort Revert_abort u /\
-               u.vs_returndata = []` by
-            (irule dftGasSimSwapTheory.ev_suffix_swap_revert_empty >>
-             simp[dftGasSimBoundaryTheory.ev_suffix_def] >> metis_tac[]) >>
-          gvs[dftGasSimBoundaryTheory.ev_suffix_def])
+      `y.inst_opcode <> INVOKE` by metis_tac[dftGasSimSwapStopTheory.ev_invoke_partner_no_abort] >>
+      Cases_on `ev_step orc p d fuel C y s` >> gvs[]
+      >- (rename1 `ev_step orc p d fuel C y s = OK sy` >>
+          Cases_on `ev_step orc p d fuel C x
+            (sy with vs_inst_idx := SUC s.vs_inst_idx)` >> gvs[]
+          >- metis_tac[dftGasSimSwapTheory.ev_indexed_pair_success, exec_result_distinct] >>
+          metis_tac[dftGasSimLocalBoundaryTheory.ev_step_noninvoke_abort_empty]) >>
+      metis_tac[dftGasSimLocalBoundaryTheory.ev_step_noninvoke_abort_empty])
   >- metis_tac[dftGasSimLocalBoundaryTheory.ev_step_nonterminator_no_intret] >>
   gvs[dftGasSimBoundaryTheory.ev_suffix_def]
 QED
@@ -497,7 +508,10 @@ Theorem ev_extract_head_revert_payload:
   wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
   EVERY inst_wf bb.bb_instructions /\
   EVERY (\i. ~is_alloca_op i.inst_opcode) bb.bb_instructions /\
-  dft_remaining_inv fn bb (pre ++ y::post) s /\ ~s.vs_call_ctx.cc_static /\
+  dft_remaining_inv fn bb (pre ++ y::post) s /\
+  (s.vs_call_ctx.cc_static ==> !i l. MEM i bb.bb_instructions /\
+    i.inst_opcode = CODECOPY /\ MEM (Label l) i.inst_operands ==>
+    l IN FDOM s.vs_labels) /\
   EVERY (\x. MEM x bb.bb_instructions /\ MEM y bb.bb_instructions /\
     ~is_pseudo x.inst_opcode /\ ~is_pseudo y.inst_opcode /\
     id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id y.inst_id /\
@@ -521,16 +535,18 @@ Proof
     (irule ev_suffix_cons_revert_payload >>
      qexists_tac `pre ++ y::post` >> fs[APPEND] >> rpt strip_tac >>
      `~is_terminator h.inst_opcode` by gvs[dft_gas_swap_pair_def] >>
-     `~u.vs_call_ctx.cc_static` by metis_tac[dftGasSimInvariantTheory.ev_step_call_ctx] >>
+     `u.vs_call_ctx = s.vs_call_ctx /\ u.vs_labels = s.vs_labels` by
+       (drule ev_step_labels >> drule dftGasSimInvariantTheory.ev_step_call_ctx >> simp[]) >>
      `dft_remaining_inv fn bb (pre ++ y::post)
        (u with vs_inst_idx := SUC s.vs_inst_idx)` by
        (drule_at (Pat `ev_step _ _ _ _ _ _ _ = OK _`) dftGasSimInvariantTheory.ev_remaining_inv_step >>
         disch_then (qspecl_then [`[]`, `pre ++ y::post`] mp_tac) >> simp[] >>
         disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> fs[APPEND]) >>
-     first_x_assum irule >> fs[]) >>
+     first_x_assum irule >> fs[] >> first_assum ACCEPT_TAC) >>
   qpat_assum `u.vs_returndata = t.vs_returndata` (SUBST1_TAC o SYM) >>
   pure_rewrite_tac[APPEND] >> irule ev_suffix_swap_revert_payload >>
-  fs[] >> rpt strip_tac >> metis_tac[dft_swap_operand_defined]
+  fs[] >> rpt strip_tac >> irule dft_swap_operand_defined >>
+  simp[] >> Cases_on `y.inst_opcode = CODECOPY` >> gvs[] >> metis_tac[]
 QED
 
 Theorem ev_head_bubbles_revert_payload:
@@ -544,7 +560,10 @@ Theorem ev_head_bubbles_revert_payload:
   !s t. wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) bb.bb_instructions /\
-    dft_remaining_inv fn bb todo s /\ ~s.vs_call_ctx.cc_static /\
+    dft_remaining_inv fn bb todo s /\
+    (s.vs_call_ctx.cc_static ==> !i l. MEM i bb.bb_instructions /\
+      i.inst_opcode = CODECOPY /\ MEM (Label l) i.inst_operands ==>
+      l IN FDOM s.vs_labels) /\
     ev_suffix orc p d fuel C todo s = Abort Revert_abort t ==>
     ?u. ev_suffix orc p d fuel C scheduled s = Abort Revert_abort u /\
         u.vs_returndata = t.vs_returndata
@@ -563,12 +582,13 @@ Proof
   qpat_assum `u.vs_returndata = t.vs_returndata` (SUBST1_TAC o SYM) >>
   irule ev_suffix_cons_revert_payload >>
   qexists_tac `pre ++ post` >> simp[] >> rpt strip_tac >>
-  `~u'.vs_call_ctx.cc_static` by metis_tac[dftGasSimInvariantTheory.ev_step_call_ctx] >>
+  `u'.vs_call_ctx = s.vs_call_ctx /\ u'.vs_labels = s.vs_labels` by
+    (drule ev_step_labels >> drule dftGasSimInvariantTheory.ev_step_call_ctx >> simp[]) >>
   `dft_remaining_inv fn bb (pre ++ post)
     (u' with vs_inst_idx := SUC s.vs_inst_idx)` by
     (drule_at (Pat `ev_step _ _ _ _ _ _ _ = OK _`) dftGasSimInvariantTheory.ev_remaining_inv_step >>
      disch_then (qspecl_then [`pre`, `post`, `fn`, `bb`] mp_tac) >> simp[]) >>
-  first_x_assum irule >> simp[]
+  first_x_assum irule >> simp[] >> first_assum ACCEPT_TAC
 QED
 
 Theorem dft_exec_prefix_revert_payload:
@@ -594,7 +614,9 @@ Theorem ev_block_schedule_revert_payload:
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   dftScheduleOrder$dft_block_rel bb bb' /\ pseudos_prefix bb /\
   bb.bb_label = s.vs_current_bb /\ strict_dom_vars_defined fn s /\
-  ~s.vs_call_ctx.cc_static /\
+  (s.vs_call_ctx.cc_static ==> !i l. MEM i bb.bb_instructions /\
+    i.inst_opcode = CODECOPY /\ MEM (Label l) i.inst_operands ==>
+    l IN FDOM s.vs_labels) /\
   (!i l. MEM i bb.bb_instructions /\ ~is_pseudo i.inst_opcode /\
     ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
     i.inst_opcode <> CODECOPY /\ MEM (Label l) i.inst_operands ==>
@@ -668,8 +690,10 @@ Proof
   qpat_x_assum `_ = Abort Revert_abort t` mp_tac >> simp[] >> disch_tac >>
   irule dft_exec_prefix_revert_payload >> simp[] >>
   qexists_tac `ev_suffix orc p d fuel C xs` >> simp[] >> rpt strip_tac >>
-  `~u.vs_call_ctx.cc_static` by
-    (drule_all dft_prefix_call_ctx >> drule dft_eval_phis_call_ctx >> simp[]) >>
+  `u.vs_call_ctx = s.vs_call_ctx /\ u.vs_labels = s.vs_labels` by
+    (drule_all dft_prefix_call_ctx >> drule dft_eval_phis_call_ctx >>
+     drule_all dftAvailabilityTheory.dft_prefix_frame >>
+     drule venomExecPropsTheory.eval_phis_preserves_labels >> simp[]) >>
   `dft_remaining_inv fn bb xs u` by
     (simp[Abbr `xs`] >> irule dft_remaining_inv_initialized >>
      conj_tac >- simp[] >> conj_tac >- simp[] >>
@@ -688,11 +712,16 @@ Theorem ev_step_context_rel_revert_payload:
     lookup_function name C'.ctx_functions = SOME fn' /\
     fn_entry_label fn = SOME t.vs_current_bb /\
     strict_dom_vars_defined fn t /\ ctx_labels_bound C t.vs_labels /\
-    ~t.vs_call_ctx.cc_static /\
+    (t.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+      MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+      MEM (Label l) i.inst_operands ==> l IN FDOM t.vs_labels) /\
     ev_blocks orc path depth fuel C fn t = Abort Revert_abort a ==>
     ?b. ev_blocks orc path depth fuel C' fn' t = Abort Revert_abort b /\
         b.vs_returndata = a.vs_returndata) /\
-  ctx_labels_bound C s.vs_labels /\ ~s.vs_call_ctx.cc_static /\
+  ctx_labels_bound C s.vs_labels /\
+  (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+    MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+    MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
   ev_step orc p d fuel C i s = Abort Revert_abort a ==>
   ?b. ev_step orc p d fuel C' i s = Abort Revert_abort b /\
       b.vs_returndata = a.vs_returndata
@@ -713,27 +742,32 @@ Proof
      rename1 `eval_operands pair1 s = SOME args` >>
      Cases_on `setup_callee callee args s` >> simp[] >>
      rename1 `setup_callee callee args s = SOME t` >>
+     drule calleeTransportTheory.setup_callee_shared_fields >> strip_tac >>
      `fn_entry_label callee = SOME t.vs_current_bb /\
-      strict_dom_vars_defined callee t /\ ctx_labels_bound C t.vs_labels /\
-      ~t.vs_call_ctx.cc_static` by
-       metis_tac[dft_setup_callee_entry, dftGasSimInvariantTheory.ev_setup_callee_dominators,
-         dftGasSimInvariantTheory.ev_setup_callee_labels_bound,
-         dftGasSimInvariantTheory.ev_setup_callee_nonstatic] >>
+      strict_dom_vars_defined callee t /\ ctx_labels_bound C t.vs_labels` by
+       metis_tac[dft_setup_callee_entry, dftGasSimInvariantTheory.ev_setup_callee_dominators] >>
      Cases_on `ev_blocks orc ((d,i.inst_id)::p) d fuel C callee t` >>
      simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-     qpat_assum `!name fn fn' t path depth a. _` (drule_all_then strip_assume_tac) >>
-     simp[]) >>
+     qpat_assum `!name fn fn' t path depth a. _`
+       (qspecl_then [`pair0`, `callee`, `callee'`, `t`, `(d,i.inst_id)::p`, `d`, `a`] mp_tac) >>
+     simp[] >> metis_tac[]) >>
   simp[ev_step_def] >> metis_tac[]
 QED
 
 Theorem ev_suffix_context_rel_revert_payload:
-  (!i t. ctx_labels_bound C t.vs_labels /\ ~t.vs_call_ctx.cc_static /\
+  (!i t. ctx_labels_bound C t.vs_labels /\
+    (t.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+      MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+      MEM (Label l) i.inst_operands ==> l IN FDOM t.vs_labels) /\
     terminates (ev_step orc p d fuel C i t) ==>
     dft_res_rel (ev_step orc p d fuel C i t) (ev_step orc p d fuel C' i t) /\
     (!a. ev_step orc p d fuel C i t = Abort Revert_abort a ==>
          ?b. ev_step orc p d fuel C' i t = Abort Revert_abort b /\
              b.vs_returndata = a.vs_returndata)) ==>
-  !xs s. ctx_labels_bound C s.vs_labels /\ ~s.vs_call_ctx.cc_static /\
+  !xs s. ctx_labels_bound C s.vs_labels /\
+  (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+    MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+    MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
     terminates (ev_suffix orc p d fuel C xs s) ==>
   dft_res_rel (ev_suffix orc p d fuel C xs s)
               (ev_suffix orc p d fuel C' xs s) /\
@@ -750,25 +784,33 @@ Proof
   `dft_res_rel (ev_step orc p d fuel C h s) (ev_step orc p d fuel C' h s) /\
    (!a. ev_step orc p d fuel C h s = Abort Revert_abort a ==>
         ?b. ev_step orc p d fuel C' h s = Abort Revert_abort b /\
-            b.vs_returndata = a.vs_returndata)` by simp[] >>
+            b.vs_returndata = a.vs_returndata)` by
+    (qpat_assum `!i t. _` (qspecl_then [`h`, `s`] mp_tac) >> simp[] >> metis_tac[]) >>
   Cases_on `ev_step orc p d fuel C h s` >>
   Cases_on `ev_step orc p d fuel C' h s` >>
   gvs[dft_res_rel_def] >> simp[dftGasSimBoundaryTheory.ev_suffix_def, dft_res_rel_def] >>
   Cases_on `is_terminator h.inst_opcode`
   >- (Cases_on `v.vs_halted` >> simp[]) >>
   simp[] >> first_x_assum irule >>
-  simp[] >> drule ev_step_labels >> drule dftGasSimInvariantTheory.ev_step_call_ctx >>
-  gvs[Once dftGasSimBoundaryTheory.ev_suffix_def]
+  simp[] >> drule_then assume_tac ev_step_labels >>
+  drule_then assume_tac dftGasSimInvariantTheory.ev_step_call_ctx >>
+  gvs[Once dftGasSimBoundaryTheory.ev_suffix_def] >> first_assum ACCEPT_TAC
 QED
 
 Theorem ev_block_context_rel_revert_payload:
-  (!i t. ctx_labels_bound C t.vs_labels /\ ~t.vs_call_ctx.cc_static /\
+  (!i t. ctx_labels_bound C t.vs_labels /\
+    (t.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+      MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+      MEM (Label l) i.inst_operands ==> l IN FDOM t.vs_labels) /\
     terminates (ev_step orc p d fuel C i t) ==>
     dft_res_rel (ev_step orc p d fuel C i t) (ev_step orc p d fuel C' i t) /\
     (!a. ev_step orc p d fuel C i t = Abort Revert_abort a ==>
          ?b. ev_step orc p d fuel C' i t = Abort Revert_abort b /\
              b.vs_returndata = a.vs_returndata)) /\
-  ctx_labels_bound C s.vs_labels /\ ~s.vs_call_ctx.cc_static /\
+  ctx_labels_bound C s.vs_labels /\
+  (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+    MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+    MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
   terminates (ev_block orc p d fuel C bb s) ==>
   dft_res_rel (ev_block orc p d fuel C bb s) (ev_block orc p d fuel C' bb s) /\
   (!a. ev_block orc p d fuel C bb s = Abort Revert_abort a ==>
@@ -779,7 +821,7 @@ Proof
   `!D. ev_block orc p d fuel D bb s =
     ev_suffix orc p d fuel D (DROP s.vs_inst_idx bb.bb_instructions) s` by
     (gen_tac >> sym_tac >> irule dftGasSimBoundaryTheory.ev_suffix_block >> simp[]) >>
-  gvs[] >> irule ev_suffix_context_rel_revert_payload >> simp[]
+  gvs[] >> irule ev_suffix_context_rel_revert_payload >> simp[] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ev_frame_schedule_revert_payload:
@@ -787,7 +829,9 @@ Theorem ev_frame_schedule_revert_payload:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
   strict_dom_vars_defined fn s /\ ctx_labels_bound C s.vs_labels /\
-  ~s.vs_call_ctx.cc_static /\
+  (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+    MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+    MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
   (case eval_phis s bb.bb_instructions of
      OK u => ev_block orc p d fuel D bb
        (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)
@@ -802,13 +846,13 @@ Proof
     metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
   drule_all dft_fn_rel_lookup_order >> strip_tac >>
   irule ev_block_schedule_revert_payload >>
-  conj_tac >- simp[] >>
   qexistsl_tac [`bb`, `fn`] >>
   gvs[dft_fn_rel_def, fn_inst_wf_def, fn_pseudos_prefix_def] >>
   rpt conj_tac
   >- (rpt strip_tac >> gvs[ctx_labels_bound_def] >>
-      first_x_assum irule >> simp[unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[])
+      metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM])
   >- metis_tac[wf_fn_block_inst_ids_distinct]
+  >- (rpt strip_tac >> metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM])
   >- (gvs[EVERY_MEM, unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
   gvs[EVERY_MEM, unitLabelMapIdentityTheory.fn_insts_MEM] >> rpt strip_tac >>
   Cases_on `i.inst_opcode` >> gvs[is_alloca_op_def] >> metis_tac[]
@@ -821,7 +865,10 @@ Theorem ev_blocks_frame_sim_revert_payload:
     o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
     dft_fn_rel fn fn' /\ strict_dom_vars_defined fn s /\
     fn_reachable fn s.vs_current_bb /\ ctx_labels_bound C s.vs_labels /\
-    ~s.vs_call_ctx.cc_static /\ terminates (ev_blocks orc p d fuel C fn s) ==>
+    (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+      MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+      MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
+    terminates (ev_blocks orc p d fuel C fn s) ==>
     dft_res_rel (ev_blocks orc p d fuel C fn s)
                 (ev_blocks orc p d fuel C' fn' s) /\
     (!a. ev_blocks orc p d fuel C fn s = Abort Revert_abort a ==>
@@ -830,7 +877,9 @@ Theorem ev_blocks_frame_sim_revert_payload:
 Proof
   Induct >- simp[Once ev_blocks_def, terminates_def] >>
   rpt gen_tac >> strip_tac >> conj_tac
-  >- (irule dftGasSimFuelTheory.ev_blocks_frame_sim >> simp[]) >>
+  >- (Cases_on `s.vs_call_ctx.cc_static`
+      >- (irule ev_blocks_frame_sim_ready >> gvs[] >> first_assum ACCEPT_TAC)
+      >- (irule dftGasSimFuelTheory.ev_blocks_frame_sim >> simp[])) >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >-
     (qpat_x_assum `terminates _` mp_tac >>
      simp[Once ev_blocks_def, terminates_def]) >>
@@ -849,7 +898,9 @@ Resume ev_blocks_frame_sim_revert_payload[callee]:
     lookup_function name C'.ctx_functions = SOME callee' /\
     fn_entry_label callee = SOME t.vs_current_bb /\
     strict_dom_vars_defined callee t /\ ctx_labels_bound C t.vs_labels /\
-    ~t.vs_call_ctx.cc_static /\
+    (t.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+      MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+      MEM (Label l) i.inst_operands ==> l IN FDOM t.vs_labels) /\
     terminates (ev_blocks orc path depth fuel C callee t) ==>
     dft_res_rel (ev_blocks orc path depth fuel C callee t)
                 (ev_blocks orc path depth fuel C' callee' t) /\
@@ -867,7 +918,10 @@ Resume ev_blocks_frame_sim_revert_payload[callee]:
         disch_then (qspec_then `name` mp_tac) >> simp[optionTheory.OPTREL_def]) >>
      gvs[] >> first_x_assum irule >> simp[fn_reachable_def] >>
      metis_tac[lookup_function_MEM]) >>
-  `!i t. ctx_labels_bound C t.vs_labels /\ ~t.vs_call_ctx.cc_static /\
+  `!i t. ctx_labels_bound C t.vs_labels /\
+    (t.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+      MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+      MEM (Label l) i.inst_operands ==> l IN FDOM t.vs_labels) /\
     terminates (ev_step orc p (SUC d) fuel C i t) ==>
     dft_res_rel (ev_step orc p (SUC d) fuel C i t)
                 (ev_step orc p (SUC d) fuel C' i t) /\
@@ -875,9 +929,12 @@ Resume ev_blocks_frame_sim_revert_payload[callee]:
          ?b. ev_step orc p (SUC d) fuel C' i t = Abort Revert_abort b /\
              b.vs_returndata = a.vs_returndata)` by
     (rpt gen_tac >> strip_tac >> conj_tac
-     >- (irule dftGasSimTransportTheory.ev_step_context_rel >> simp[] >> metis_tac[]) >>
+     >- (Cases_on `t.vs_call_ctx.cc_static`
+         >- (irule ev_step_context_rel_ready >> simp[] >> metis_tac[])
+         >- (irule dftGasSimTransportTheory.ev_step_context_rel >> simp[] >> metis_tac[])) >>
      rpt strip_tac >> irule ev_step_context_rel_revert_payload >>
-     simp[] >> qexists_tac `C` >> simp[] >> rpt strip_tac >>
+     simp[] >> qexists_tac `C` >> asm_rewrite_tac[] >>
+     rpt strip_tac >>
      rename1 `ev_blocks orc path depth fuel C callee u = Abort Revert_abort abort_s` >>
      `terminates (ev_blocks orc path depth fuel C callee u)` by simp[terminates_def] >>
      qpat_assum `!name callee callee' t path depth. _` (drule_all_then strip_assume_tac) >>
@@ -899,8 +956,9 @@ Resume ev_blocks_frame_sim_revert_payload[entry]:
      Cases_on `ev_block orc p (SUC d) fuel C bb
        (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
      simp[terminates_def]) >>
-  `ctx_labels_bound C u.vs_labels /\ ~u.vs_call_ctx.cc_static` by
-    metis_tac[venomExecPropsTheory.eval_phis_preserves_labels, dft_eval_phis_call_ctx] >>
+  `u.vs_call_ctx = s.vs_call_ctx /\ u.vs_labels = s.vs_labels` by
+    (drule venomExecPropsTheory.eval_phis_preserves_labels >>
+     drule dft_eval_phis_call_ctx >> simp[]) >>
   `dft_res_rel
      (ev_block orc p (SUC d) fuel C bb
        (u with vs_inst_idx := phi_prefix_length bb.bb_instructions))
@@ -911,7 +969,7 @@ Resume ev_blocks_frame_sim_revert_payload[entry]:
      ?b. ev_block orc p (SUC d) fuel C' bb
        (u with vs_inst_idx := phi_prefix_length bb.bb_instructions) = Abort Revert_abort b /\
        b.vs_returndata = a.vs_returndata)` by
-    (irule ev_block_context_rel_revert_payload >> simp[] >> gvs[]) >>
+    (irule ev_block_context_rel_revert_payload >> gvs[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!i t. _` kall_tac >>
   suspend "continuation"
 QED
@@ -926,7 +984,9 @@ Resume ev_blocks_frame_sim_revert_payload[continuation]:
        OK v => ev_block orc p (SUC d) fuel C' bb'
          (v with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
      | Error e => Error e)` by
-    (irule dftGasSimFuelTheory.ev_frame_schedule >> metis_tac[]) >>
+    (Cases_on `s.vs_call_ctx.cc_static`
+     >- (irule ev_frame_schedule_ready >> metis_tac[])
+     >- (irule dftGasSimFuelTheory.ev_frame_schedule >> metis_tac[])) >>
   gvs[] >>
   qmatch_asmsub_abbrev_tac `dft_res_rel _ scheduled` >>
   `!a. ev_block orc p (SUC d) fuel C' bb
@@ -934,8 +994,8 @@ Resume ev_blocks_frame_sim_revert_payload[continuation]:
        ?b. scheduled = Abort Revert_abort b /\ b.vs_returndata = a.vs_returndata` by
     (rpt strip_tac >> simp[Abbr `scheduled`] >>
      irule ev_frame_schedule_revert_payload >>
-     conj_tac >- (simp[] >> metis_tac[]) >>
-     qexistsl_tac [`C`, `bb`, `fn`, `dft_fn fn`] >> simp[]) >>
+     qexistsl_tac [`C`, `bb`, `fn`, `dft_fn fn`] >> simp[] >>
+     first_assum ACCEPT_TAC) >>
   `ev_blocks orc p d (SUC fuel) C' (dft_fn fn) s =
     case scheduled of
       OK t => if t.vs_halted then Halt t
@@ -957,9 +1017,16 @@ Resume ev_blocks_frame_sim_revert_payload[continuation]:
     metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
   `wf_function fn /\ EVERY inst_wf bb.bb_instructions` by
     (gvs[dft_fn_rel_def, fn_inst_wf_def, EVERY_MEM, unitLabelMapIdentityTheory.fn_insts_MEM] >> metis_tac[]) >>
+  `t.vs_call_ctx = s.vs_call_ctx` by
+    (drule dftGasSimInvariantTheory.ev_block_call_ctx >> simp[]) >>
   `strict_dom_vars_defined fn t /\ fn_reachable fn t.vs_current_bb /\
-   ctx_labels_bound C t.vs_labels /\ ~t.vs_call_ctx.cc_static` by
-    (irule dftGasSimFrameBoundaryTheory.ev_block_entry_frame_inv >> metis_tac[]) >>
+   ctx_labels_bound C t.vs_labels /\
+   (t.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+     MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+     MEM (Label l) i.inst_operands ==> l IN FDOM t.vs_labels)` by
+    (Cases_on `s.vs_call_ctx.cc_static`
+     >- (fs[] >> irule ev_block_entry_frame_inv_ready >> metis_tac[])
+     >- (fs[] >> metis_tac[dftGasSimFrameBoundaryTheory.ev_block_entry_frame_inv])) >>
   suspend "recursive_tail"
 QED
 
@@ -978,7 +1045,10 @@ Theorem ev_function_frame_sim_revert_payload:
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
   dft_fn_rel fn fn' /\ ctx_labels_bound C s.vs_labels /\
-  ~s.vs_call_ctx.cc_static /\ terminates (ev_function orc fuel C fn s) ==>
+  (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+    MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+    MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
+  terminates (ev_function orc fuel C fn s) ==>
   dft_res_rel (ev_function orc fuel C fn s) (ev_function orc fuel C' fn' s) /\
   (!a. ev_function orc fuel C fn s = Abort Revert_abort a ==>
        ?b. ev_function orc fuel C' fn' s = Abort Revert_abort b /\
@@ -993,14 +1063,17 @@ Proof
   simp[fn_reachable_def] >>
   qpat_x_assum `terminates _` mp_tac >> simp[ev_function_def] >>
   strip_tac >> conj_tac >- metis_tac[] >>
-  irule venomWfPropsTheory.strict_dom_vars_defined_entry >> simp[]
+  gvs[] >> irule venomWfPropsTheory.strict_dom_vars_defined_entry >> simp[]
 QED
 
 Theorem dft_ev_context_revert_payload:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
-  ctx_labels_bound C s.vs_labels /\ o1_run_state_ok s /\
+  ctx_labels_bound C s.vs_labels /\
+  (s.vs_call_ctx.cc_static ==> !f i l. MEM f C.ctx_functions /\
+    MEM i (fn_insts f) /\ i.inst_opcode = CODECOPY /\
+    MEM (Label l) i.inst_operands ==> l IN FDOM s.vs_labels) /\
   ev_context orc fuel C s = Abort Revert_abort a ==>
   ?b. ev_context orc fuel C' s = Abort Revert_abort b /\
       b.vs_returndata = a.vs_returndata
@@ -1019,9 +1092,6 @@ Proof
      simp[LIST_REL_EL_EQN, EL_MAP] >> metis_tac[MEM_EL]) >>
   `terminates (ev_function orc fuel C fn (s with vs_prev_bb := NONE))` by
     simp[terminates_def] >>
-  `ctx_labels_bound C (s with vs_prev_bb := NONE).vs_labels /\
-   ~(s with vs_prev_bb := NONE).vs_call_ctx.cc_static` by
-    gvs[o1_run_state_ok_def] >>
   drule_at (Pat `terminates _`) ev_function_frame_sim_revert_payload >>
   disch_then (qspec_then `dft_fn fn` mp_tac) >>
   simp[] >> metis_tac[]
@@ -1063,7 +1133,8 @@ Proof
         fs[gas_variant_def, venom_state_component_equality] >>
       `?b. ev_context orc fuel C' vs' = Abort Revert_abort b /\
            b.vs_returndata = v.vs_returndata` by
-        (irule dft_ev_context_revert_payload >> simp[] >> qexists_tac `C` >> simp[]) >>
+        (irule dft_ev_context_revert_payload >> simp[] >>
+         qexists_tac `C` >> gvs[o1_run_state_ok_def]) >>
       qpat_x_assum `!fuel. gas_res_rel (run_context fuel C' _) _`
         (qspec_then `fuel` mp_tac) >>
       Cases_on `run_context fuel C' vs'` >>
