@@ -208,6 +208,17 @@ Proof
   >> metis_tac[transient_agree_dead_trans]
 QED
 
+Theorem dead_result_rel_revert_witness:
+  dead_result_rel D res res' /\
+  (!s t. res = Abort Revert_abort s /\ res' = Abort Revert_abort t ==>
+         t.vs_returndata = s.vs_returndata) ==>
+  !s. res = Abort Revert_abort s ==>
+      ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  Cases_on `res'` >> gvs[dead_result_rel_def]
+QED
+
 Theorem external_call_result_rel_abort_transport[local]:
   external_call_result_rel H tops ret tx src (Abort a ss) /\
   (a = Revert_abort ==>

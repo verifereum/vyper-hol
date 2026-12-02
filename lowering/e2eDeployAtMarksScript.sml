@@ -436,10 +436,11 @@ Proof
   `!s. run_context fuel dunit.cu_context vs = Abort Revert_abort s ==>
        ?t. run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort t /\
            t.vs_returndata = s.vs_returndata` by
-    (rpt strip_tac >>
-     qpat_x_assum `dead_result_rel _ _ _` mp_tac >>
-     Cases_on `run_context fuel' dout.po_unit.cu_context vs_out` >>
-     simp[ptrDisciplineTheory.dead_result_rel_def] >> metis_tac[]) >>
+    (qpat_assum `dead_result_rel _ _ _` (fn rel =>
+       qpat_assum `!n m p q. run_context n _ _ = Abort Revert_abort p /\ _ ==> _`
+         (qspecl_then [`fuel`, `fuel'`]
+            (fn payload => ACCEPT_TAC
+              (MATCH_MP dead_result_rel_revert_witness (CONJ rel payload)))))) >>
   qspecl_then [`H`, `tops`, `runtime_bc`, `am`, `txp`, `SOME vs.vs_outcomes`,
                `gas_explicit marks vs.vs_gas_readings ++ tail`,
                `load_contract (SOME vs.vs_outcomes)
