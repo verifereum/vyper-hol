@@ -1944,15 +1944,6 @@ QED
    entry state carrying the S4 facts and the selected-run certificate.  The
    raw state, marks and tail are chosen inside each filling.  Proved from the
    static-inclusive gas focus producer. *)
-(* TEMPORARILY CHEATED - exact revert bytes, payload member: the focus link now also gives the revert payload, which this statement does not carry; proof to repair
-Proof
-  mp_tac call_pipeline_gas_link_from_static_focus >>
-  impl_tac
-  >- (rpt gen_tac >>
-      disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_static_own)) >>
-  disch_then ACCEPT_TAC
-QED
-*)
 Theorem call_pipeline_gas_link:
   !fin policy tops deploy_bc runtime_bc rpolicy unit out prog prog' cp
    am tx txp ret es vs0 fmp r es'.
@@ -2016,7 +2007,26 @@ Theorem call_pipeline_gas_link:
                        ?u. run_context fuel unit.cu_context vs = Abort ExHalt_abort u))) /\
            source_unit_execution_correct_at marks tops ret am txp unit vs)
 Proof
-  cheat
+  mp_tac call_pipeline_gas_link_from_static_focus >>
+  impl_tac
+  >- (rpt gen_tac >>
+      disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_static_own)) >>
+  disch_then (fn link =>
+    rpt gen_tac >> disch_then (assume_tac o MATCH_MP (SPEC_ALL link))) >>
+  drule gas_readings_rel_mono >> disch_then irule >>
+  gen_tac >> BETA_TAC >> strip_tac >> disch_tac >>
+  qpat_x_assum `call_storage_ok _ _ _ _ ==> _` (drule_then mp_tac) >>
+  disch_then (qx_choosel_then [`vs`, `marks`, `tail`] strip_assume_tac) >>
+  qexistsl [`vs`, `marks`, `tail`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (qx_gen_tac `H` >> disch_tac >>
+      qpat_x_assum `!H. (?fr. terminates _) /\ _ ==> _` (qspec_then `H` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Where the frame is not starved and the gas link holds, the call result
