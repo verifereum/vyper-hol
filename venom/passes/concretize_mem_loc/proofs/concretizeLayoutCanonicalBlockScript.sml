@@ -8,6 +8,7 @@ Ancestors concretizeAssignProps concretizeLayoutCutSafe concretizeLayoutCanonica
   fragExec concretizeMemLocDefs passSharedDefs list arithmetic
   mem2varRevertForward makeSsaRfShape analysisSimProofsBase
   concretizeLayoutCanonicalBaseMemory concretizeLayoutCanonicalBaseCertificate
+  returndataForwardReadback
 
 Theorem layout_prefix_alias_success:
   (!p q. same_after_assigns xs p q ==> eval_operand p s = eval_operand q s) /\
@@ -1696,117 +1697,6 @@ Proof
     concretize_positions_unchanged] >> metis_tac[]
 QED
 
-Theorem layout_canonical_source_block_wf[local]:
-  layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
-    q n i s j t (INL g) /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions ==>
-  EVERY inst_wf g.lop_origin.lbo_source.bb_instructions
-Proof
-  simp[layout_canonical_step_witness_def, layout_canonical_block_witness_def,
-    layout_paired_ordinary_def] >> rpt strip_tac >> gvs[] >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  `MEM e (fn_insts fn)` by
-    (irule fragExecTheory.lookup_block_fn_insts >> metis_tac[]) >>
-  fs[EVERY_MEM] >> metis_tac[]
-QED
-
-(* Read the final operands backwards through the ASSIGN-only suffix. *)
-Theorem layout_assign_suffix_payload[local]:
-  !mid bb s rev tail fuel C post ptr_op len.
-    DROP s.vs_inst_idx bb.bb_instructions = mid ++ rev::tail /\
-    EVERY inst_wf mid /\ EVERY (\i. i.inst_opcode = ASSIGN) mid /\
-    rev.inst_opcode = REVERT /\ rev.inst_operands = [ptr_op;len] /\
-    exec_block fuel C bb s = Abort Revert_abort post ==>
-    ?off sz. eval_operand (resolve_block_assigns (REVERSE mid) ptr_op) s = SOME off /\
-      eval_operand (resolve_block_assigns (REVERSE mid) len) s = SOME sz /\
-      post.vs_returndata = read_memory (w2n off) (w2n sz) s
-Proof
-  Induct_on `mid`
-  >- (rpt strip_tac >>
-      `get_instruction bb s.vs_inst_idx = SOME rev` by
-        (gvs[get_instruction_def, DROP_EQ_CONS]) >>
-      qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-      simp[Once exec_block_def, step_inst_non_invoke, step_inst_base_def,
-        AllCaseEqs()] >> rpt strip_tac >>
-      gvs[contextCodegenRelTheory.resolve_block_assigns_def,
-        venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def,
-        venomStateTheory.read_memory_def]) >>
-  rpt strip_tac >>
-  `get_instruction bb s.vs_inst_idx = SOME h` by
-    gvs[get_instruction_def, DROP_EQ_CONS] >>
-  fs[EVERY_DEF] >>
-  reverse (drule stepWriteFootprintForwardTheory.step_assign_cases >>
-    disch_then (qspecl_then [`s`, `fuel`, `C`] strip_assume_tac))
-  >- (qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-      simp[Once exec_block_def]) >>
-  rename1 `step_inst fuel C h s = OK p` >>
-  `exec_block fuel C bb (p with vs_inst_idx := SUC s.vs_inst_idx) =
-     Abort Revert_abort post` by
-    (qpat_x_assum `exec_block _ _ _ s = _` mp_tac >>
-     simp[Once exec_block_def, is_terminator_def]) >>
-  `DROP (SUC s.vs_inst_idx) bb.bb_instructions = mid ++ rev::tail` by
-    (gvs[DROP_EQ_CONS] >> simp[GSYM rich_listTheory.DROP_DROP, ADD1]) >>
-  first_x_assum (qspecl_then [`bb`, `p with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac) >>
-  simp[] >> disch_then drule_all >> strip_tac >>
-  `!op. eval_operand op p = eval_operand (resolve_block_assigns [h] op) s` by
-    (gen_tac >> irule m2v_assign_resolve_eval >>
-     simp[contextCodegenRelTheory.resolve_block_assigns_def] >> metis_tac[]) >>
-  `EVERY (\a. a.inst_opcode = ASSIGN /\ LENGTH a.inst_outputs = 1 /\
-    LENGTH a.inst_operands = 1) (REVERSE mid)` by
-    (fs[rich_listTheory.EVERY_REVERSE, EVERY_MEM, venomWfTheory.inst_wf_def] >> metis_tac[]) >>
-  `p.vs_memory = s.vs_memory` by
-    (qpat_x_assum `step_inst fuel C h s = _` mp_tac >>
-     simp[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(),
-          venomStateTheory.update_var_def] >> rpt strip_tac >> gvs[]) >>
-  qexistsl [`off`, `sz`] >>
-  simp[contextCodegenRelPropsTheory.resolve_block_assigns_copy_append] >>
-  fs[instIdxIndepTheory.eval_op_inst_idx, venomStateTheory.read_memory_def]
-QED
-
-Theorem layout_copy_readback[local]:
-  i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [d;r;n] /\
-  step_inst_base i s = OK p ==>
-  ?off src sz. eval_operand d s = SOME off /\ eval_operand r s = SOME src /\
-    eval_operand n s = SOME sz /\
-    read_memory (w2n off) (w2n sz) p = TAKE (w2n sz) (DROP (w2n src) s.vs_returndata)
-Proof
-  strip_tac >> qpat_x_assum `step_inst_base i s = _` mp_tac >>
-  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  rename1 `eval_operand n s = SOME sz` >> rename1 `eval_operand r s = SOME src` >>
-  `LENGTH (TAKE (w2n sz) (DROP (w2n src) s.vs_returndata)) = w2n sz` by
-    simp[LENGTH_TAKE_EQ, LENGTH_DROP] >>
-  qmatch_goalsub_abbrev_tac `write_memory_with_expansion a bs s` >>
-  qspecl_then [`a`, `bs`, `s`] mp_tac memoryReadPropsTheory.read_memory_write_self >>
-  simp[]
-QED
-
-Theorem layout_forward_readback[local]:
-  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode = RETURNDATACOPY /\
-  i.inst_operands = [d;r;n] /\ step_inst_base i s = OK p /\
-  DROP (SUC s.vs_inst_idx) bb.bb_instructions = mid ++ rev::tail /\
-  EVERY inst_wf mid /\ EVERY (\i. i.inst_opcode = ASSIGN) mid /\
-  rev.inst_opcode = REVERT /\ rev.inst_operands = [ptr_op;len] /\
-  eval_operand d s = eval_operand (resolve_block_assigns (REVERSE mid) ptr_op) s /\
-  eval_operand n s = eval_operand (resolve_block_assigns (REVERSE mid) len) s /\
-  exec_block fuel C bb s = Abort Revert_abort fin ==>
-  ?src sz. eval_operand r s = SOME src /\ eval_operand n s = SOME sz /\
-    fin.vs_returndata = TAKE (w2n sz) (DROP (w2n src) s.vs_returndata)
-Proof
-  strip_tac >> drule_all layout_copy_readback >> strip_tac >>
-  `exec_block fuel C bb (p with vs_inst_idx := SUC s.vs_inst_idx) =
-    Abort Revert_abort fin` by
-    (qpat_x_assum `exec_block _ _ _ s = _` mp_tac >>
-     simp[Once exec_block_def, step_inst_non_invoke, is_terminator_def]) >>
-  qpat_assum `exec_block _ _ _ (_ with vs_inst_idx := _) = _`
-    (mp_then Any mp_tac layout_assign_suffix_payload) >>
-  simp[instIdxIndepTheory.eval_op_inst_idx] >>
-  `!op. eval_operand op p = eval_operand op s` by
-    metis_tac[layout_returncopy_preserves_operand] >>
-  disch_then (qspecl_then [`mid`, `rev`, `tail`, `ptr_op`, `len`] mp_tac) >>
-  simp[] >> strip_tac >> gvs[venomStateTheory.read_memory_def]
-QED
-
 (* The two relocated copy destinations can differ; each REVERT reads back
    its own copy, and both copies consume the same slice of returndata. *)
 Theorem layout_forward_block_revert_payload:
@@ -1851,9 +1741,6 @@ Proof
     (fs[contextCodegenRelTheory.revert_forward_pair_def] >> gvs[]) >>
   qabbrev_tac `mid = TAKE (jidx - SUC s.vs_inst_idx)
     (DROP (SUC s.vs_inst_idx) g.lop_origin.lbo_source.bb_instructions)` >>
-  `EVERY inst_wf mid` by
-    (drule_all layout_canonical_source_block_wf >>
-     simp[Abbr `mid`] >> metis_tac[rich_listTheory.EVERY_TAKE, rich_listTheory.EVERY_DROP]) >>
   drule_all layout_block_pair_assign_suffix >> strip_tac >>
   `eval_operand ops s = SOME 0w /\ eval_operand ops t = SOME 0w` by
     (qpat_assum `same_after_assigns _ ops _`
@@ -1864,11 +1751,11 @@ Proof
   `?src sz. eval_operand ops s = SOME src /\ eval_operand opn s = SOME sz /\
      fin.vs_returndata = TAKE (w2n sz) (DROP (w2n src) s.vs_returndata)` by
     (qpat_assum `exec_block fuel C _ s = _`
-       (mp_then Any mp_tac layout_forward_readback) >> metis_tac[]) >>
+       (mp_then Any mp_tac exec_block_returndatacopy_assign_revert) >> metis_tac[]) >>
   `?src sz. eval_operand ops t = SOME src /\ eval_operand opn t = SOME sz /\
      tfin.vs_returndata = TAKE (w2n sz) (DROP (w2n src) t.vs_returndata)` by
     (qpat_assum `exec_block tfuel C' _ t = _`
-       (mp_then Any mp_tac layout_forward_readback) >> metis_tac[]) >>
+       (mp_then Any mp_tac exec_block_returndatacopy_assign_revert) >> metis_tac[]) >>
   gvs[]
 QED
 
