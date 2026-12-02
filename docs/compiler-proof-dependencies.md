@@ -181,8 +181,9 @@ presumed or proved.
 Success relates `tx_return_bytes`, accounts after EVM pending deletions,
 transient storage modulo dead target storage, logs and the full request
 list (computed precompiles included) via `request_agree`. A source halt relates the same effects (`effects_agree`) with empty output. Requests and these effects are compared only on success or halt, never on failure; leftover outcomes are not final
-observations. Source failure requires target failure, without
-revert-data/reason/general-kind equality. The sole source exemption is exact
+observations. Source failure requires target failure. A source
+`Error (RevertData d)` requires an EVM revert whose output is exactly `d`;
+reason strings and the other error kinds carry no equality. The sole source exemption is exact
 `RuntimeError "transfer_value recipient overflow"`; the call and deployment
 state corollaries rule it out under their well-formed state hypotheses. Dynamic
 decoder failures, including `"abi_decode invalid"`, are not exempt.
