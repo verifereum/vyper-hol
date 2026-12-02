@@ -131,7 +131,8 @@ Proof
      drule ld_external_layout_scalars >>
      disch_then (qspec_then `op` mp_tac) >> simp[] >> metis_tac[]) >>
   `MEM off a.po_inst.inst_operands /\ MEM sz a.po_inst.inst_operands /\ MEM sz scalars` by
-    gvs[MEM] >>
+    (qpat_assum `(_ /\ a.po_inst.inst_operands = _ /\ scalars = _) \/ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> simp[MEM]) >>
   `?p q bytes. eval_operand off s = SOME p /\ eval_operand off t = SOME q /\
     eval_operand sz s = SOME bytes /\ eval_operand sz t = SOME bytes` by metis_tac[] >>
   `mem_read_ops a.po_inst = SOME (THE (mem_read_ops a.po_inst)) /\

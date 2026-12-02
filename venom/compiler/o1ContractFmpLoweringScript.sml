@@ -218,7 +218,11 @@ Proof
   fs[o1_pre_def, EVERY_MEM, o1_fn_row_def]
 QED
 
-Theorem fmp_lowering_stage_revert_empty:
+
+(* An ordinary REVERT reads an untainted source range. Its address may
+   relocate, but every byte at the corresponding target range agrees. *)
+
+Theorem fmp_lowering_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
   o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
@@ -227,22 +231,20 @@ Theorem fmp_lowering_stage_revert_empty:
   o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
   fmp_variant_room (SOME fmp) C' vs' /\
   run_context fuel C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) =
-    Abort Revert_abort s /\
-  s.vs_returndata = [] ==>
-  ?t. run_context fuel C' vs' = Abort Revert_abort t /\ t.vs_returndata = []
+    Abort Revert_abort s ==>
+  ?t. run_context fuel C' vs' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
   strip_tac >>
   `?eom. max_live_eom C = SOME eom` by
     (fs[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
   `fmp_stage_ctx rpolicy D C C'
      (vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) vs' fmp eom` by
-    simp[fmpStageRelTheory.fmp_stage_ctx_def] >>
+    simp[fmp_stage_ctx_def] >>
   `terminates (run_context fuel C
-     (vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>))` by
+     (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>))` by
     simp[terminates_def] >>
   drule_all fmp_runner_entry >> strip_tac >>
-  Cases_on `run_context fuel C' vs'` >>
-  gvs[dead_result_rel_def] >> metis_tac[]
+  Cases_on `run_context fuel C' vs'` >> gvs[dead_result_rel_def]
 QED
 
 Theorem o1_static_stage_fmp_lowering:

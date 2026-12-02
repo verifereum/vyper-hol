@@ -69,6 +69,10 @@ Theorem focus_v3_exit_from_replay_for:
        (s with vs_gas_readings := vs0.vs_gas_readings)) ==>
   ctx_sim D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+  (!fuel fuel' post tpost.
+     run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+     run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   ctx_abort_rq D unit.cu_context out.po_unit.cu_context
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
   (fin = asm_opt_finalizer ==> code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context) /\
@@ -107,7 +111,7 @@ Proof
       inst.inst_opcode = CODECOPY /\ MEM (Label l) inst.inst_operands ==>
       l IN FDOM vs0.vs_labels)` by simp[] >>
   drule_all o1_walk_dft_exit_static_abort_fixed >>
-  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   conj_tac
   >- (irule ctx_sim_fuel_imp_ctx_sim >>
       qexists `cfg_norm_fuel (stage 9) o I` >>
@@ -116,6 +120,26 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl [`stage 7`, `vs0 with vs_gas_readings := raw ++ [0w]`] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `stage 9 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      rpt gen_tac >> strip_tac >>
+      `?mid. run_context fuel (stage 7) (vs0 with vs_gas_readings := raw ++ [0w]) =
+             Abort Revert_abort mid` by
+        (qpat_assum `ctx_sim_fuel I _ _ _ _ _`
+           (mp_tac o Q.SPEC `fuel` o REWRITE_RULE [ctx_sim_fuel_def]) >>
+         simp[passSimulationDefsTheory.terminates_def] >>
+         Cases_on `run_context fuel (stage 7) (vs0 with vs_gas_readings := raw ++ [0w])` >>
+         simp[ptrDisciplineTheory.dead_result_rel_def]) >>
+      `mid.vs_returndata = post.vs_returndata` by
+        (qpat_assum `!n m p q. run_context n _ vi = Abort Revert_abort p /\ _ ==> _`
+           (qspecl_then [`fuel`, `fuel`, `post`, `mid`] MATCH_MP_TAC) >>
+         conj_tac >> first_assum ACCEPT_TAC) >>
+      `tpost.vs_returndata = mid.vs_returndata` by
+        (qpat_assum `!n m p q. _ /\ run_context m (stage 9) _ = Abort Revert_abort q ==> _`
+           (qspecl_then [`fuel`, `fuel'`, `mid`, `tpost`] MATCH_MP_TAC) >>
+         conj_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `tpost.vs_returndata = mid.vs_returndata` SUBST1_TAC >>
+      first_assum ACCEPT_TAC) >>
   conj_tac
   >- (qpat_assum `stage 9 = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
       irule ctx_abort_rq_trans >>
@@ -196,6 +220,7 @@ Theorem focus_v3_exit_from_replay:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by fs[codegen_asm_entry_rel_def] >>
-  MATCH_MP_TAC focus_v3_exit_from_replay_for >>
+  drule_all focus_v3_exit_from_replay_for >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED

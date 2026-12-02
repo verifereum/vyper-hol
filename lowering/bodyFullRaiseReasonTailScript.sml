@@ -145,7 +145,10 @@ Theorem reason_tail_run_mem_split:
     run_inst_seq (DROP 6 (reason_tail j u v op)) s6 = Abort Revert_abort z
 Proof
   strip_tac >>
-  fs[reason_tail_def] >>
+  qpat_x_assum `run_inst_seq _ _ = Abort _ _`
+    (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
+  qpat_x_assum `run_inst_seq_mem_ok _ _`
+    (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
   ntac 3
     (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
        (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
@@ -184,6 +187,7 @@ Proof
      >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
      strip_tac) >>
   rename1 `run_inst_seq _ s29 = Abort Revert_abort z` >>
+  simp[NoAsms, reason_tail_def, LET_THM] >>
   qexistsl_tac [`s6`, `s29`] >>
   qpat_x_assum `run_inst_seq [_] _ = _` mp_tac >>
   simp[run_inst_seq_def] >>

@@ -470,27 +470,75 @@ Proof
 QED
 
 (* Observe the selected result without changing the existing runner packets. *)
-val ldEmptyObservation = ``!se. r = Abort Revert_abort se /\
-  se.vs_returndata = [] ==> ?te. r' = Abort Revert_abort te /\
-  te.vs_returndata = []``;
-fun ldObserveSelected tm =
+fun ldObserveWith obs tm =
   if is_exists tm then
     let val (v,b) = dest_exists tm in
       if fst (dest_var v) = "r'" then
-        mk_exists (v, mk_conj (b, ldEmptyObservation))
-      else mk_exists (v, ldObserveSelected b)
+        mk_exists (v, mk_conj (b, obs))
+      else mk_exists (v, ldObserveWith obs b)
     end
   else if is_abs tm then
-    let val (v,b) = dest_abs tm in mk_abs (v, ldObserveSelected b) end
+    let val (v,b) = dest_abs tm in mk_abs (v, ldObserveWith obs b) end
   else if is_comb tm then
     let val (f,x) = dest_comb tm in
-      mk_comb (ldObserveSelected f, ldObserveSelected x) end
+      mk_comb (ldObserveWith obs f, ldObserveWith obs x) end
   else tm;
-val ldIndFuelObserved = ldObserveSelected ldIndFuel;
-val ldClausesFuelObserved = strip_conj (fst (dest_imp ldIndFuelObserved));
+(* Cases of the payload-preserving block run clause. *)
+val ld_run_halt_tac =
+  `?te. bt = Halt te` by fs[Abbr `RR`] >>
+  qpat_x_assum `Abbrev (Halt v = _)`
+    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `exec_block k C' bb'
+      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Halt te` by
+    fs[Abbr `bt`] >>
+  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
+  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[] >>
+  gvs[Abbr `sin`] >> simp[Once run_blocks_def];
+val ld_run_abort_tac =
+  `?te. bt = Abort a' te` by fs[Abbr `RR`] >>
+  qpat_x_assum `Abbrev (Abort _ _ = _)`
+    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `exec_block k C' bb'
+      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Abort a' te` by
+    fs[Abbr `bt`] >>
+  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
+  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[] >>
+  gvs[Abbr `sin`] >> simp[Once run_blocks_def] >>
+  rpt strip_tac >> gvs[] >>
+  qpat_x_assum `Abort _ _ = _` (assume_tac o SYM) >>
+  simp[Once run_blocks_def];
+val ld_run_return_tac =
+  `?jr tr. bt = IntRet jr tr` by
+    (fs[Abbr `RR`] >> metis_tac[]) >>
+  qpat_x_assum `Abbrev (IntRet _ _ = _)`
+    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `exec_block k C' bb'
+      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = IntRet jr tr` by
+    fs[Abbr `bt`] >>
+  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
+  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[] >>
+  gvs[Abbr `sin`] >> simp[Once run_blocks_def];
 
-Theorem ld_runner_run_clause_fuel_revert_empty_conditional:
-  ^(List.nth(ldClausesFuelObserved,2))
+(* Payload form: a source revert's return data is the target's.  The block
+   runner also assumes the current index is outside every revert forwarding
+   of its block, or at its RETURNDATACOPY, so a REVERT it reaches on its own
+   is never a forwarding's.  Block entry and each step re-establish this. *)
+val ldPayloadObservation = ``!se. r = Abort Revert_abort se ==>
+  ?te. r' = Abort Revert_abort te /\ te.vs_returndata = se.vs_returndata``;
+fun ldAddHyp h tm =
+  let val (xs,b) = strip_abs tm
+      val (ys,body) = strip_forall b
+      val (hs,c) = dest_imp body
+  in list_mk_abs (xs, list_mk_forall (ys, mk_imp (mk_conj (hs,h), c))) end;
+val ldPexecFuelPos = ldAddHyp ``!p q. revert_forward_pair bb p q ==>
+  (s:venom_state).vs_inst_idx <= p \/ q < s.vs_inst_idx`` ldPexecFuel;
+val ldIndFuelPayload = ldObserveWith ldPayloadObservation
+  (Term.subst (ListPair.map (fn (v,t) => v |-> t)
+    (ldIndVars,[ldPstepFuel,ldPexecFuelPos,ldPrunFuel])) ldIndBody);
+val ldClausesFuelPayload = strip_conj (fst (dest_imp ldIndFuelPayload));
+
+Theorem ld_runner_run_clause_fuel_revert_payload_conditional:
+  ^(List.nth(ldClausesFuelPayload,2))
 Proof
   qabbrev_tac `RR = ^ldR` >> qabbrev_tac `AA = ^ldA` >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -533,6 +581,15 @@ Proof
      simp[terminates_def]) >>
   `lookup_block sin.vs_current_bb fn.fn_blocks = SOME bb /\
    get_instruction bb sin.vs_inst_idx = SOME i` by simp[Abbr `sin`] >>
+  `!p q. revert_forward_pair bb p q ==>
+         phi_prefix_length bb.bb_instructions <= p \/
+         q < phi_prefix_length bb.bb_instructions` by
+    (rpt gen_tac >> strip_tac >> disj1_tac >>
+     CCONTR_TAC >>
+     `p < phi_prefix_length bb.bb_instructions` by decide_tac >>
+     drule phi_prefix_length_el_phi >> strip_tac >>
+     qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
+     simp[revert_forward_pair_def, get_instruction_def, AllCaseEqs()]) >>
   gvs[] >> first_x_assum (drule_all_then strip_assume_tac) >>
   gvs[] >>
   qpat_x_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
@@ -547,44 +604,19 @@ Proof
   >> fs[terminates_def]
 QED
 
-Resume ld_runner_run_clause_fuel_revert_empty_conditional[halt]:
-  `?te. bt = Halt te` by fs[Abbr `RR`] >>
-  qpat_x_assum `Abbrev (Halt v = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `exec_block k C' bb'
-      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Halt te` by
-    fs[Abbr `bt`] >>
-  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
-  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[] >>
-  gvs[Abbr `sin`] >> simp[Once run_blocks_def]
+Resume ld_runner_run_clause_fuel_revert_payload_conditional[halt]:
+  ld_run_halt_tac
 QED
-Resume ld_runner_run_clause_fuel_revert_empty_conditional[abort]:
-  `?te. bt = Abort a' te` by fs[Abbr `RR`] >>
-  qpat_x_assum `Abbrev (Abort _ _ = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `exec_block k C' bb'
-      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Abort a' te` by
-    fs[Abbr `bt`] >>
-  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
-  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[] >>
-  gvs[Abbr `sin`] >> simp[Once run_blocks_def] >>
-  rpt strip_tac >> gvs[] >>
-  qpat_x_assum `Abort _ _ = _` (assume_tac o SYM) >>
-  simp[Once run_blocks_def]
+
+Resume ld_runner_run_clause_fuel_revert_payload_conditional[abort]:
+  ld_run_abort_tac
 QED
-Resume ld_runner_run_clause_fuel_revert_empty_conditional[return]:
-  `?jr tr. bt = IntRet jr tr` by
-    (fs[Abbr `RR`] >> metis_tac[]) >>
-  qpat_x_assum `Abbrev (IntRet _ _ = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `exec_block k C' bb'
-      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = IntRet jr tr` by
-    fs[Abbr `bt`] >>
-  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
-  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[] >>
-  gvs[Abbr `sin`] >> simp[Once run_blocks_def]
+
+Resume ld_runner_run_clause_fuel_revert_payload_conditional[return]:
+  ld_run_return_tac
 QED
-Resume ld_runner_run_clause_fuel_revert_empty_conditional[branch]:
+
+Resume ld_runner_run_clause_fuel_revert_payload_conditional[branch]:
   qpat_x_assum `Abbrev (OK v = _)`
     (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   `~v.vs_halted` by metis_tac[exec_block_OK_not_halted] >>
@@ -618,15 +650,16 @@ Resume ld_runner_run_clause_fuel_revert_empty_conditional[branch]:
     simp[Once run_blocks_def] >>
   simp[]
 QED
-Finalise ld_runner_run_clause_fuel_revert_empty_conditional
 
-Theorem ld_runner_conditional_induction_fuel_revert_empty:
-  ^(mk_imp(list_mk_conj [List.nth(ldClausesFuelObserved,0),
-                         List.nth(ldClausesFuelObserved,1)],
-           snd(dest_imp ldIndFuelObserved)))
+Finalise ld_runner_run_clause_fuel_revert_payload_conditional
+
+Theorem ld_runner_conditional_induction_fuel_revert_payload:
+  ^(mk_imp(list_mk_conj [List.nth(ldClausesFuelPayload,0),
+                         List.nth(ldClausesFuelPayload,1)],
+           snd(dest_imp ldIndFuelPayload)))
 Proof
   strip_tac >> irule run_defs_ind >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  MATCH_ACCEPT_TAC ld_runner_run_clause_fuel_revert_empty_conditional
+  MATCH_ACCEPT_TAC ld_runner_run_clause_fuel_revert_payload_conditional
 QED

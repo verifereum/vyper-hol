@@ -171,6 +171,7 @@ Proof
 QED
 
 (* Use the walk contexts supplied by the caller's packet schedule. *)
+
 Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\ o1_source_unit_ok unit /\
   unit_entry_no_params unit /\
@@ -195,6 +196,11 @@ Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel unit.cu_context ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
     ctx_abort_rq D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -204,9 +210,9 @@ Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
     o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
 Proof
-  strip_tac >> simp[LET_THM] >>
-  qabbrev_tac `vs_in = vs_out with
-    <|vs_gas_readings := rds; vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
+  strip_tac >>
+  qabbrev_tac `vs_in = (vs_out with vs_gas_readings := rds) with
+    <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
   strip_tac >>
   `unit_wf unit /\ ALL_DISTINCT (unit_label_namespace unit) /\
    reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context)` by
@@ -224,30 +230,37 @@ Proof
      simp[Abbr `vs_in`, code_layout_valid_def]) >>
   `ctx_sim_fuel I D unit.cu_context pre.cu_context vs_in vs_in /\
    ctx_abort_rq D unit.cu_context pre.cu_context vs_in vs_in /\
-   o1_walk_src_inv D pre.cu_context vs_in` by metis_tac[] >>
-  drule_all o1_pre_walk_prune_static_abort >> simp[LET_THM] >>
-  strip_tac >>
+   o1_walk_src_inv D pre.cu_context vs_in` by
+    (first_x_assum (qspecl_then [`D`, `vs_in`] mp_tac) >> simp[]) >>
+  drule_all o1_pre_walk_prune_static_abort >> strip_tac >>
   `o1_inv D 0 (stage 0) vs_in` by
-    (simp[o1_inv_def] >>
-     metis_tac[o1_walk_callee_first]) >>
+    (simp[o1_inv_def] >> metis_tac[o1_walk_callee_first]) >>
   mp_tac (Q.INST [`rpolicy` |-> `rpolicy`, `stage` |-> `stage`, `D` |-> `D`,
     `vs_out` |-> `vs_out`, `rds` |-> `rds`, `fmp` |-> `fmp`]
     o1_walk_pre_dft_sim_static_abort_fixed) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
-  impl_tac
-  >- (conj_tac
-      >- (qpat_assum `Abbrev (vs_in = _)` (fn th =>
-            qpat_assum `o1_inv D 0 (stage 0) vs_in`
-              (mp_tac o REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] th])) >>
-          SIMP_TAC (srw_ss()) []) >>
-      simp[]) >>
-  strip_tac >>
+  qpat_assum `Abbrev (vs_in = _)`
+    (pure_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  impl_tac >- simp[] >> strip_tac >>
   `ctx_sim_fuel (I o I) D unit.cu_context (stage 7) vs_in
      (vs_out with vs_gas_readings := rds)` by
-    (irule ctx_sim_fuel_trans >> fs[Abbr `vs_in`] >> metis_tac[]) >>
-  fs[Abbr `vs_in`, combinTheory.I_o_ID] >>
-  metis_tac[ctx_abort_rq_trans]
+    (irule ctx_sim_fuel_trans >> simp[] >> metis_tac[]) >>
+  `ctx_abort_rq D unit.cu_context (stage 7) vs_in
+     (vs_out with vs_gas_readings := rds)` by
+    (irule ctx_abort_rq_trans >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `ctx_sim_fuel (I o I) _ _ _ _ _`
+    (assume_tac o REWRITE_RULE [combinTheory.I_o_ID]) >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  drule_all o1_pre_walk_revert_payload >>
+  disch_then (qx_choose_then `midpost` strip_assume_tac) >>
+  `run_context fuel (stage 0) vs_in = Abort Revert_abort midpost` by
+    (mp_tac (Q.INST [`M` |-> `raw_mem_ok`, `unit` |-> `pre`,
+       `fcg` |-> `fcg_analyze pre.cu_context`, `entry` |-> `entry`] o1_prune_sim) >>
+     impl_tac >- (simp[] >> metis_tac[raw_mem_ok_ctx_free]) >>
+     strip_tac >> metis_tac[]) >>
+  qpat_x_assum `!fuel fuel' post tpost. _`
+    (qspecl_then [`fuel`, `fuel'`, `midpost`, `tpost`] mp_tac) >>
+  simp[]
 QED
 
 Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
@@ -274,6 +287,11 @@ Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel unit.cu_context ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
     ctx_abort_rq D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -281,7 +299,8 @@ Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
     o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
 Proof
   ntac 2 strip_tac >>
-  drule_all o1_pipeline_pre_dft_source_facts_static_abort_fixed >> simp[]
+  drule_all o1_pipeline_pre_dft_source_facts_static_abort_fixed >>
+  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem o1_pipeline_stage_facts_static_abort[local]:

@@ -268,7 +268,36 @@ QED
 
 Theorem fmp_runner_sim[local]:
   !k.
-    (!ivk s. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s) /\
+    (!ivk s stk PG G tn fn sm lo t ts fn' inv' r.
+      fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
+      frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+      ivk.inst_opcode = INVOKE /\
+      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+        stk PG G tn fn s lo t ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+      active_inst fn' inv' t /\
+      step_inst k C ivk s = r /\ terminates r ==>
+      ?r'.
+        step_inst k C' inv' t = r' /\
+        case r of
+          OK s1 =>
+            ?t1 tn1 next sm1.
+              r' = OK t1 /\
+              active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+              frame_reachable vs C stk PG
+                (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
+                (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+              fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+                stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn
+                (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
+                (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
+        | Halt se => dead_result_rel D r r'
+        | Abort ab se => dead_result_rel D r r' /\
+            (ab = Revert_abort ==>
+             !te. r' = Abort Revert_abort te ==> te.vs_returndata = se.vs_returndata) /\
+            !ab' te. r' = Abort ab' te ==>
+              LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+        | _ => F) /\
     !fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
       enters_block fn s0 s1 /\ active_inst fn inst s1 /\
@@ -279,20 +308,24 @@ Theorem fmp_runner_sim[local]:
       enters_block fn' t0 tp /\
       lookup_block t0.vs_current_bb fn'.fn_blocks = SOME bb' /\
       t1.vs_current_bb = t0.vs_current_bb /\
+      (!m. tp = t1 \/ ?n. fmp_target_run m C' fn.fn_name tp n t1) /\
       (!m. exec_block m C' bb' tp = exec_block m C' bb' t1) /\
       terminates (run_blocks k C fn s0) ==>
       fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
-        stk PG fn ts (run_blocks k C fn s0) (run_blocks k C' fn' t0)
+        stk PG fn ts (run_blocks k C fn s0) (run_blocks k C' fn' t0) /\
+      (!se te. run_blocks k C fn s0 = Abort Revert_abort se /\
+               run_blocks k C' fn' t0 = Abort Revert_abort te ==>
+               te.vs_returndata = se.vs_returndata)
 Proof
   Induct
   >- (conj_tac
-      >- (simp[fmp_invoke_sim_def] >> rpt strip_tac >>
-          gvs[] >> metis_tac[fmp_invoke_zero]) >>
+      >- (rpt strip_tac >> gvs[] >> metis_tac[fmp_invoke_zero]) >>
       simp[frameGasEventsTheory.run_blocks_zero_error, terminates_def]) >>
   pop_assum strip_assume_tac >>
   conj_asm2_tac
-  >- (simp[fmp_invoke_sim_def] >> rpt strip_tac >>
+  >- (rpt strip_tac >>
       `~vs.vs_halted` by metis_tac[fmp_stage_ctx_live] >>
+      qpat_x_assum `step_inst (SUC k) C ivk s = r` (SUBST_ALL_TAC o SYM) >>
       drule_all (unw reachableFnSimTheory.ld_terminating_invoke_inversion) >>
       disch_then (qx_choosel_then [`nm`, `ops`, `callee`, `args`, `cs`]
         strip_assume_tac) >>
@@ -300,7 +333,7 @@ Proof
       qpat_x_assum
         `!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
            _ ==> fmp_stage_result _ _ _ _ _ _ _ _ _ _ _
-                   (run_blocks (SUC k) C fn s0) _`
+                   (run_blocks (SUC k) C fn s0) _ /\ _`
         (qspecl_then [`callee`, `cs`, `cs1`, `cinst`,
            `<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
                cf_prov := G; cf_tvar := tn.t_var |> :: stk`,
@@ -320,7 +353,7 @@ Proof
       rpt strip_tac >>
       qpat_x_assum `step_inst (SUC k) C' inv' t = Abort _ _` mp_tac >>
       simp[Once step_inst_def] >> strip_tac >> gvs[]) >>
-  rpt strip_tac >>
+  rpt gen_tac >> strip_tac >>
   `~vs.vs_halted` by metis_tac[fmp_stage_ctx_live] >>
   `~s1.vs_halted` by metis_tac[concretizeLayoutEntryFlagsTheory.layout_reachable_frame_flags] >>
   qpat_assum `enters_block fn s0 s1`
@@ -331,7 +364,30 @@ Proof
   `terminates (exec_block k C bb s1)` by
     (Cases_on `exec_block k C bb s1` >> gvs[terminates_def]) >>
   `lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb` by gvs[] >>
-  drule_all (unw fmp_stage_block_sim) >> strip_tac >> gvs[] >>
+  `!ivk s. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s` by
+    (simp[fmp_invoke_sim_def] >> rpt strip_tac >>
+     qpat_assum `!ivk s stk PG G tn fn sm lo t ts fn' inv'. _`
+       (drule_all_then strip_assume_tac) >>
+     Cases_on `step_inst k C ivk s` >> gvs[] >>
+     Cases_on `step_inst k C' inv' t` >> gvs[dead_result_rel_def] >> metis_tac[]) >>
+  `!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
+     frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+     ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
+     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
+     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
+     step_inst k C inv s = Abort Revert_abort se /\
+     step_inst k C' inv' t = Abort Revert_abort te ==>
+     te.vs_returndata = se.vs_returndata` by
+    (rpt strip_tac >>
+     rename1 `step_inst k C call s = Abort Revert_abort se` >>
+     `terminates (step_inst k C call s)` by simp[terminates_def] >>
+     qpat_assum `!ivk s stk PG G tn fn sm lo t ts fn' inv'. _`
+       (drule_all_then mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`s` |-> `s1`, `t` |-> `t1`,
+    `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`,
+    `r` |-> `exec_block k C bb s1`] fmp_stage_block_sim) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+  strip_tac >> gvs[] >>
   drule fmp_result_shape >> strip_tac >>
   Cases_on `exec_block k C bb s1` >> gvs[terminates_def]
   >~ [`exec_block k C bb s1 = OK se`]
@@ -345,7 +401,6 @@ Proof
       impl_tac >- fs[] >> simp[]) >>
   Cases_on `exec_block k C' bb' t1` >> gvs[]
 QED
-
 (* Why: the target's root is a straight-line prefix of its entry block
    (fmp_run_insts_straight), so its block run from the start is the run
    from past the root. *)
@@ -389,9 +444,8 @@ Theorem fmp_runner_entry:
      LIST_REL (request_agree_except D) se.vs_requests te.vs_requests) /\
   (!se te.
      run_context fuel C vs = Abort Revert_abort se /\
-     se.vs_returndata = [] /\
      run_context fuel C' vs' = Abort Revert_abort te ==>
-     te.vs_returndata = [])
+     te.vs_returndata = se.vs_returndata)
 Proof
   strip_tac >>
   `?name. C.ctx_entry = SOME name` by
@@ -442,7 +496,7 @@ Proof
   disch_then (qspecl_then [`fn`, `s1`, `s1`, `i`, `[]`, `[]`, `FEMPTY`,
     `entry_taint`, `FEMPTY`, `w2n vs'.vs_initial_fmp`, `t0`, `t0`, `t1`,
     `[]`, `fn'`, `bb`] mp_tac) >>
-  impl_tac >- gvs[] >>
+  impl_tac >- (gvs[] >> gen_tac >> DISJ2_TAC >> qexists_tac `n` >> simp[]) >>
   strip_tac >> simp[] >>
   qpat_x_assum `fmp_stage_result _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   Cases_on `run_blocks fuel C fn s1` >>
@@ -513,5 +567,9 @@ QED
 Theorem fmp_stage_invoke_sim:
   fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s
 Proof
-  simp[fmp_runner_sim]
+  simp[fmp_invoke_sim_def] >> rpt strip_tac >>
+  qspec_then `k` (mp_tac o CONJUNCT1) fmp_runner_sim >>
+  disch_then (drule_all_then strip_assume_tac o unw) >>
+  Cases_on `step_inst k C ivk s` >> gvs[] >>
+  Cases_on `step_inst k C' inv' t` >> gvs[dead_result_rel_def] >> metis_tac[]
 QED

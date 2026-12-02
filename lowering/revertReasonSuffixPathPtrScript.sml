@@ -1139,10 +1139,13 @@ Resume revert_reason_suffix_checks[padding_frames]:
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      x <> endvar /\ x <> countvar` by
-    (rpt gen_tac >> strip_tac >>
-     fs[Abbr `endvar`, Abbr `countvar`, ASCIInumbersTheory.toString_inj] >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `12` assume_tac) >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `13` assume_tac) >> fs[]) >>
+    (qpat_assum `Abbrev (endvar = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `Abbrev (countvar = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `12` mp_tac) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `13` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[DISJ_IMP_THM, FORALL_AND_THM, PULL_EXISTS,
+       ASCIInumbersTheory.toString_inj]) >>
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      lookup_var x s13 = lookup_var x s7 /\
@@ -1218,24 +1221,31 @@ Resume revert_reason_suffix_checks[second_round_frames]:
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      x <> msk2 /\ x <> tmp2 /\ x <> rnd2` by
-    (rpt gen_tac >> strip_tac >>
-     fs[Abbr `msk2`, Abbr `tmp2`, Abbr `rnd2`, ASCIInumbersTheory.toString_inj] >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `14` assume_tac) >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `15` assume_tac) >>
-     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `16` assume_tac) >> fs[]) >>
+    (qpat_assum `Abbrev (msk2 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `Abbrev (tmp2 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `Abbrev (rnd2 = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `14` mp_tac) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `15` mp_tac) >>
+     qpat_assum `!k. 4 <= k /\ k <= 21 ==> _` (qspec_then `16` mp_tac) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[DISJ_IMP_THM, FORALL_AND_THM, PULL_EXISTS,
+       ASCIInumbersTheory.toString_inj]) >>
   `!x. x = b \/ x = p \/ x = q \/
        (?k. 4 <= k /\ k <= 9 /\ x = STRING #"%" (toString (v+k))) ==>
      lookup_var x s15 = lookup_var x s7 /\
      op_taint tn15 (Var x) = op_taint tn7 (Var x) /\
      (!C. ptr_covers g7 tn7 x s7 C ==> ptr_covers g15 tn15 x s15 C)` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!x. x = b \/ _ ==> lookup_var _ s13 = _ /\ _`
-       (qspec_then `x` mp_tac) >>
-     impl_tac >- asm_rewrite_tac[] >> disch_then strip_assume_tac >>
      qpat_assum `!x. x <> msk2 /\ x <> tmp2 /\ x <> rnd2 ==> _` (qspec_then `x` mp_tac) >>
      impl_tac >-
-       (qpat_assum `!x. x = b \/ _ ==> x <> msk2 /\ _` (qspec_then `x` mp_tac) >> simp[]) >>
-     simp[Abbr `s13c`, lookup_var_def] >> fs[lookup_var_def] >> metis_tac[]) >>
+       (qpat_assum `!x. x = b \/ _ ==> x <> msk2 /\ _` (qspec_then `x` irule) >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `!x. x = b \/ _ ==> lookup_var _ s13 = _ /\ _`
+       (qspec_then `x` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, Abbr `s13c`, blockPrefixEquivTheory.lookup_var_set_inst_idx,
+          ptr_covers_inst_idx] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   qpat_x_assum `!x. x <> msk2 /\ x <> tmp2 /\ x <> rnd2 ==> _` kall_tac >>
   qpat_x_assum `!x. x = b \/ _ ==> x <> msk2 /\ _` kall_tac >>
   suspend "size_add"

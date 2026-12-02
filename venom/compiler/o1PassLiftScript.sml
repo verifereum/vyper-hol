@@ -161,14 +161,14 @@ Proof
   pop_assum (SUBST1_TAC o SYM) >> simp[merge_callee_state_def]
 QED
 
-Theorem frame_result_rel_revert_empty:
-  frame_result_rel (Abort Revert_abort s) r' /\ s.vs_returndata = [] ==>
-  ?t. r' = Abort Revert_abort t /\ t.vs_returndata = []
+
+Theorem frame_result_rel_revert_payload:
+  frame_result_rel (Abort Revert_abort s) r' ==>
+  ?t. r' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
-  Cases_on `r'` >>
-  simp[frame_result_rel_def, execution_frame_eq_reconstruct] >>
-  rpt strip_tac >> gvs[] >>
-  qpat_x_assum `_ = s` (SUBST_ALL_TAC o SYM) >> gvs[]
+  Cases_on `r'` >> simp[frame_result_rel_def] >> strip_tac >>
+  drule execution_frame_observable >> simp[observable_equiv_def] >>
+  metis_tac[]
 QED
 
 Theorem frame_result_rel_unit:
@@ -314,6 +314,23 @@ Theorem run_blocks_terminates_mono:
   run_blocks m C f s = run_blocks n C f s
 Proof
   simp[terminates_not_error] >> metis_tac[cj 3 venomExecPropsTheory.fuel_mono]
+QED
+
+Theorem run_context_revert_unique:
+  run_context fuel C s = Abort Revert_abort a /\
+  run_context fuel' C s = Abort Revert_abort b ==> a = b
+Proof
+  simp[run_context_def, run_function_def] >>
+  Cases_on `C.ctx_entry` >> simp[] >>
+  rename1 `lookup_function name C.ctx_functions` >>
+  Cases_on `lookup_function name C.ctx_functions` >> simp[] >>
+  rename1 `fn_entry_label fn` >> Cases_on `fn_entry_label fn` >> simp[] >>
+  strip_tac >>
+  qmatch_asmsub_abbrev_tac `run_blocks _ _ _ init` >>
+  `terminates (run_blocks fuel C fn init) /\ terminates (run_blocks fuel' C fn init)` by
+    simp[terminates_def] >>
+  `fuel <= fuel' \/ fuel' <= fuel` by decide_tac >>
+  drule_all run_blocks_terminates_mono >> simp[]
 QED
 
 Theorem bounded_call_agree_step_inst:

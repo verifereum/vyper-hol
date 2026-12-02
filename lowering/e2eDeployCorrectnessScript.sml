@@ -435,7 +435,19 @@ Proof
   mp_tac deploy_gas_link_from_focus >>
   impl_tac
   >- (rpt gen_tac >>
-      disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_own)) >>
+      disch_then (mp_tac o MATCH_MP focus_producer_finalizer_own) >>
+      disch_then (qx_choosel_then [`raw_slots`, `sites`, `unused`] strip_assume_tac) >>
+      qexistsl [`raw_slots`, `sites`, `unused`] >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      qx_gen_tac `raw` >> disch_tac >>
+      qpat_x_assum `!raw. LIST_REL _ raw_slots raw ==> _`
+        (qspec_then `raw` (drule_then (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qx_gen_tac `D` >> disch_tac >>
+      qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _` (qspec_then `D` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (fn th =>
     rpt gen_tac >> disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
     qspecl_then [`fin`, `policy`, `tops`, `runtime_bc`, `rpolicy`,

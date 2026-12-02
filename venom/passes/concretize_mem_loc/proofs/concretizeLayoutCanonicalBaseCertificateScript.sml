@@ -81,7 +81,9 @@ Theorem layout_canonical_base_nonterm_pending:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  ctx_inst_ids_distinct C /\
+  (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+   code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
@@ -131,7 +133,7 @@ Proof
   >- (drule_all layout_canonical_external_pending >> simp[]) >>
   drule_all layout_base_opcode_cases >> disch_tac >>
   irule layout_canonical_ordinary_nonterm_pending >>
-  pure_asm_rewrite_tac[] >> metis_tac[o1PassContractTheory.o1_run_state_ok_def]
+  pure_asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Theorem layout_canonical_base_nonterm_success_headroom_static:

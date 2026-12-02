@@ -2187,14 +2187,14 @@ Proof
 QED
 
 
-Theorem cfg_norm_stage_revert_empty:
+
+Theorem cfg_norm_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  run_context fuel C vs = Abort Revert_abort s /\
-  s.vs_returndata = [] ==>
+  run_context fuel C vs = Abort Revert_abort s ==>
   ?t. run_context (cfg_norm_fuel C' fuel) C' vs = Abort Revert_abort t /\
-      t.vs_returndata = []
+      t.vs_returndata = s.vs_returndata
 Proof
   strip_tac >>
   drule_all cfg_norm_stage_fn_bisim_fuel >> strip_tac >>
@@ -2212,7 +2212,9 @@ Proof
      irule fn_bisim_fuel_run_context_frame >>
      simp[le_exp2_mult, passSimulationDefsTheory.terminates_def] >>
      once_rewrite_tac[arithmeticTheory.MULT_COMM] >> first_assum ACCEPT_TAC) >>
-  gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
+  qpat_x_assum `frame_result_rel _ _` mp_tac >>
+  qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
+  disch_then (ACCEPT_TAC o MATCH_MP frame_result_rel_revert_payload)
 QED
 
 (* Row 8 to row 9 also holds for an incoming static frame. *)

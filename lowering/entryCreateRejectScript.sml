@@ -82,8 +82,13 @@ Theorem oversized_create_stops[local]:
 Proof
   rw[inst_create_size_ok_def] >>
   `2 * max_code_size < w2n sz_w` by decide_tac >>
-  simp[Once step_inst_base_def] >> simp[Once step_inst_base_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> gvs[exec_create_abort_iff, Once exec_create_def])
+  simp[step_inst_base_opcode_eqs] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `eval_operand v s` >> simp[] >>
+  Cases_on `eval_operand off s` >> simp[] >>
+  rpt (BasicProvers.PURE_TOP_CASE_TAC >> simp[]) >>
+  Cases_on `i.inst_outputs` >> simp[exec_create_def] >>
+  rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> simp[exec_create_def]
 QED
 
 (* On a selected terminal run, an oversized primitive either causes an

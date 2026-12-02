@@ -111,13 +111,13 @@ Proof
 QED
 
 
-Theorem make_ssa_stage_revert_empty:
+
+Theorem make_ssa_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  run_context fuel C vs = Abort Revert_abort s /\
-  s.vs_returndata = [] ==>
-  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = []
+  run_context fuel C vs = Abort Revert_abort s ==>
+  ?t. run_context fuel C' vs = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
   strip_tac >>
   `LIST_REL (fn_bisim_fuel I) C.ctx_functions C'.ctx_functions` by
@@ -137,7 +137,9 @@ Proof
   `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
     (mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
      simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>
-  gvs[] >> drule_all frame_result_rel_revert_empty >> simp[]
+  qpat_x_assum `frame_result_rel _ _` mp_tac >>
+  qpat_x_assum `run_context fuel C vs = _` SUBST1_TAC >>
+  disch_then (ACCEPT_TAC o MATCH_MP frame_result_rel_revert_payload)
 QED
 
 (* Every memory fact that exempts revert forwarding carries over. *)
