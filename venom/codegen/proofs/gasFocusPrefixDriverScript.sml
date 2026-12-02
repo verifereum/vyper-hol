@@ -1120,7 +1120,18 @@ Theorem focus_producer_finalizer_own:
            code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context) /\
         o1_lowered_inv out.po_unit.cu_context vs0
 Proof
-  cheat
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all focus_packet_pipeline_stages >> strip_tac >>
+  `o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+   code_layout_valid vs0 /\ ~vs0.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
+  `vs0.vs_call_ctx.cc_static ==>
+    !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+      ~MEM (Label "runtime_begin") inst.inst_operands` by simp[] >>
+  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
+    fs[codegen_asm_entry_rel_reloc_def] >>
+  prove_focus_producer focus_finalizer_select_replay_own
+    gasFocusReplayExitTheory.focus_v3_exit_from_replay_for
 QED
 
 Theorem focus_producer:

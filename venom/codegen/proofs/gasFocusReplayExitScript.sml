@@ -304,5 +304,9 @@ Theorem focus_v3_exit_from_replay:
   (fin = asm_opt_finalizer ==> code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context) /\
   o1_lowered_inv out.po_unit.cu_context vs0
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by fs[codegen_asm_entry_rel_def] >>
+  drule_all focus_v3_exit_from_replay_for >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED

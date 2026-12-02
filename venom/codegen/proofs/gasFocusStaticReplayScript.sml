@@ -395,5 +395,13 @@ Theorem focus_static_replay_exit:
                  (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) =
                Abort ExHalt_abort u))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
+    (qpat_assum `codegen_asm_entry_rel _ _ _ _`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE [codegen_asm_entry_rel_def]) >>
+     sym_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac focus_static_replay_exit_for >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
