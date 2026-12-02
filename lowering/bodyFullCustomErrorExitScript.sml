@@ -96,11 +96,7 @@ Proof
   `step_inst_base i s = OK u` by
     simp[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
   `tn'.t_mem = tn.t_mem` by
-    (simp[Abbr `tn'`, Abbr `i`, Abbr `u`, mk_inst_def,
-          step_taint_def, mem_taint_def, step_writes_def,
-          source_memory_write_ranges_def, written_taint_def,
-          new_site_bytes_def, update_var_def, range_bytes_def, FLOOKUP_DEF] >>
-     SET_TAC[]) >>
+    simp[Abbr `tn'`, Abbr `i`, Abbr `u`, copy_len_binop_ghost_frame] >>
   `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
     (gen_tac >> irule ptr_inst_ok_lower_bound_transport >>
      simp[] >> qexists_tac `0` >> simp[Abbr `i`, ptr_inst_ok_copy_len_binop]) >>
