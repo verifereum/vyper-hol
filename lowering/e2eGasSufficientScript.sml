@@ -1394,7 +1394,27 @@ QED
    finite one exists.  S4 takes its input state before the dead set, which
    is then the dead set at that state's own horizon, so the source's
    result relation carries over to the compiled unit. *)
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-6: bypassed to count breaks
+Theorem e2e_deploy_gas_sufficient_identity:
+  !policy tops deploy_bc runtime_bc am tx es.
+    compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) /\
+    supported_program tops /\ supported_program_deploy tops /\
+    deploy_typing_ok tops am tx /\
+    deploy_state_rel tops deploy_bc am tx es /\
+    ~(?t. runtime_bc = 0xEFw :: t)
+    ==>
+    ?g. !g'.
+      g <= g' /\
+      LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
+      (!gs. deploy_storage_ok tops am tx
+              (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
+      (!obs. ~deploy_gas_source_exempt tops
+         (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+            obs am tx [(NONE, tops)] []))
+      ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        (r = INR (SOME OutOfGas) ==>
+         max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt strip_tac >>
   drule compile_vyper_deploy_phases >> strip_tac >>
@@ -1520,16 +1540,18 @@ Proof
          eom <= w2n vs.vs_initial_fmp` by
     metis_tac[generate_context_plan_eom_room] >>
   qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`,
-               `fmp`] mp_tac run_venom_pipeline_correct_all_dead >>
-  impl_tac >- simp[] >> strip_tac >>
+               `fmp`] mp_tac run_venom_pipeline_correct_all_dead_revert_payload >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
   qpat_assum `!vi. raw_variant _ vi vs ==> _`
     (qspec_then `vs_in` mp_tac) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`H`, `gobs`, `efuel`] strip_assume_tac) >>
   qabbrev_tac `D = deploy_dead H tops runtime_bc am tx` >>
   `dead_wf D` by simp[Abbr`D`, deploy_dead_wf] >>
-  `ctx_sim D dunit.cu_context dout.po_unit.cu_context vs_in vs /\
-   o1_lowered_inv dout.po_unit.cu_context vs` by metis_tac[] >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   `!obs. ~deploy_source_exempt tops
@@ -1541,6 +1563,14 @@ Proof
   `?vfuel. dead_result_rel D (run_context efuel dunit.cu_context vs_in)
              (run_context vfuel dout.po_unit.cu_context vs)` by
     metis_tac[ctx_sim_def] >>
+  `!s. run_context efuel dunit.cu_context vs_in = Abort Revert_abort s ==>
+       ?t. run_context vfuel dout.po_unit.cu_context vs = Abort Revert_abort t /\
+           t.vs_returndata = s.vs_returndata` by
+    (rpt strip_tac >>
+     Cases_on `run_context vfuel dout.po_unit.cu_context vs` >>
+     qpat_x_assum `dead_result_rel D (run_context efuel _ _) _` mp_tac >>
+     simp[dead_result_rel_def] >>
+     metis_tac[]) >>
   `~deploy_source_exempt tops
       (load_contract (SOME vs.vs_outcomes) gobs am tx [(NONE, tops)] [])` by fs[] >>
   qspecl_then [`H`, `tops`, `runtime_bc`, `am`, `tx`,
@@ -1559,31 +1589,6 @@ Proof
            gobs am tx [(NONE, tops)] []`, `vfuel`] >>
       metis_tac[]) >>
   simp[]
-QED
-*)
-Theorem e2e_deploy_gas_sufficient_identity:
-  !policy tops deploy_bc runtime_bc am tx es.
-    compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\ supported_program_deploy tops /\
-    deploy_typing_ok tops am tx /\
-    deploy_state_rel tops deploy_bc am tx es /\
-    ~(?t. runtime_bc = 0xEFw :: t)
-    ==>
-    ?g. !g'.
-      g <= g' /\
-      LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-      (!gs. deploy_storage_ok tops am tx
-              (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
-      (!obs. ~deploy_gas_source_exempt tops
-         (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
-            obs am tx [(NONE, tops)] []))
-      ==>
-      ?r es'.
-        run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (r = INR (SOME OutOfGas) ==>
-         max_code_size < LENGTH runtime_bc + imm_len tops)
-Proof
-  cheat
 QED
 
 Theorem call_gas_static_lowered_inv:
