@@ -378,18 +378,6 @@ Proof
   rw[] >> gvs[eval_operand_def, lookup_var_def]
 QED
 
-Theorem fmp_payload_resolve_append[local]:
-  !xs ys p. EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
-                      LENGTH i.inst_operands = 1) xs ==>
-    resolve_block_assigns (xs ++ ys) p =
-    resolve_block_assigns ys (resolve_block_assigns xs p)
-Proof
-  Induct >> simp[contextCodegenRelTheory.resolve_block_assigns_def] >>
-  rpt gen_tac >> strip_tac >> Cases_on `p` >>
-  gvs[contextCodegenRelTheory.resolve_block_assigns_def, LENGTH_EQ_NUM_compute] >>
-  rw[]
-QED
-
 (* Reading operands through any successful ASSIGN suffix may be done at
    the head of the suffix, and none of these instructions change memory. *)
 
@@ -416,8 +404,8 @@ Proof
          simp[o1LowerDloadJointAssignTheory.ld_assign_success_iff] >> rpt strip_tac >> gvs[]) >>
       qpat_x_assum `!s. _` (qspec_then `s'' with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
       simp[] >> strip_tac >> qexists_tac `u` >>
-      simp[fmp_payload_resolve_append, rich_listTheory.EVERY_REVERSE,
-           instIdxIndepTheory.eval_op_inst_idx]) >>
+      simp[contextCodegenRelPropsTheory.resolve_block_assigns_copy_append,
+           rich_listTheory.EVERY_REVERSE, instIdxIndepTheory.eval_op_inst_idx]) >>
   gvs[venomExecSemanticsTheory.step_inst_non_invoke, venomExecSemanticsTheory.step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
 
