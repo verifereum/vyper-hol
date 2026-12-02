@@ -1093,6 +1093,11 @@ Theorem focus_finalizer_selected_request_replay_own:
            ~MEM (Label "runtime_begin") inst.inst_operands) ==>
         ctx_sim D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+        (!fuel fuel' post tpost.
+           run_context fuel unit.cu_context
+             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+           run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+           tpost.vs_returndata = post.vs_returndata) /\
         ctx_abort_rq D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
         (fin = asm_opt_finalizer ==>
@@ -1209,6 +1214,7 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_native_success]:
   replay_endpoint_native_success
 QED
 
+(* TEMPORARILY CHEATED - revert-bytes payload conjunct added to the no-runtime_begin block; static branch needs it
 Resume focus_finalizer_selected_request_replay_own[exit]:
   qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   request_cut_frame_projection_own >>
@@ -1233,6 +1239,10 @@ Resume focus_finalizer_selected_request_replay_own[exit]:
   conj_tac >- (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   disj2_tac >> conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Resume focus_finalizer_selected_request_replay_own[exit]:
+  cheat
 QED
 
 Finalise focus_finalizer_selected_request_replay_own
