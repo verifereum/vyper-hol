@@ -38,17 +38,6 @@ Proof
   qexists `i` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all focus_concretize_window_opcode >> strip_tac
-  >- simp[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
-          source_memory_write_ranges_def] >>
-  `!op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
-    metis_tac[ptr_chrono_forward_revert_operands_clean] >>
-  simp[access_ok_def, taint_ok_def, about_to_revert_def] >> metis_tac[]
-QED
-*)
 Theorem focus_concretize_window_frame_access[local]:
   ptr_chrono_history vs C h at /\
   EVERY wf_function C.ctx_functions /\
@@ -61,10 +50,43 @@ Theorem focus_concretize_window_frame_access[local]:
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
   taint_ok at.po_fn at.po_taint at.po_inst at.po_state
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all focus_concretize_window_opcode >> strip_tac
+  >- simp[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
+          source_memory_write_ranges_def] >>
+  `!op. MEM op at.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
+    metis_tac[ptr_chrono_forward_revert_operands_clean] >>
+  drule_all ptr_chrono_forward_revert_range_clean >> strip_tac >>
+  simp[access_ok_def, taint_ok_def] >> conj_tac
+  >- metis_tac[] >>
+  qpat_x_assum `DISJOINT _ _` mp_tac >>
+  simp[IN_DISJOINT, range_bytes_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
+Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
+  EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  max_live_eom C' = SOME eom /\ ptr_stage_placements C' positions /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  gas_cut n vs at.po_state /\
+  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+    a.po_fn a.po_inst a.po_state /\
+  gas_cut n vs a.po_state /\
+  access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state ==>
+  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+  taint_ok at.po_fn at.po_taint at.po_inst at.po_state
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fixed_region_reserved lo C /\
@@ -97,19 +119,7 @@ Proof
      fs[concretizePtrDallocaGhostInterfaceTheory.ptr_dalloca_ghost_vars_def,
         op_taint_def, entry_taint_def] >> metis_tac[]) >>
   Cases_on `in_revert_forward a.po_fn a.po_state`
-  >- (`in_revert_forward at.po_fn at.po_state` by
-        (drule_all concretizePtrForwardingTransportTheory.ptr_paired_prefix_forwarding_static >> simp[]) >>
-      `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT` by
-        (drule ptr_owner_frame_active >> strip_tac >>
-         `ALL_DISTINCT (fn_labels a.po_fn)` by fs[wf_function_def] >>
-         drule_all active_inst_block_lookup >> strip_tac >>
-         fs[in_revert_forward_def] >> drule_all revert_forward_at_opcode >> simp[]) >>
-      `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
-        (fs[taint_ok_def] >> metis_tac[]) >>
-      `!op. MEM op a.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
-        metis_tac[SUBSET_EMPTY] >>
-      fs[access_ok_def,taint_ok_def,about_to_revert_def,
-         source_memory_read_ranges_def] >> metis_tac[]) >>
+  >- suspend "forward" >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
@@ -120,36 +130,101 @@ Proof
   conj_tac >- suspend "access" >>
   suspend "taint"
 QED
-*)
-Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\
-  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
-  EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ ptr_stage_placements C' positions /\
-  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  gas_cut n vs at.po_state /\
-  EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-    a.po_fn a.po_inst a.po_state /\
-  gas_cut n vs a.po_state /\
-  access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state ==>
-  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
-  taint_ok at.po_fn at.po_taint at.po_inst at.po_state
-Proof
-  cheat
+
+Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
+  markerLib.RESUME_TAC >> rpt disch_tac >>
+  `in_revert_forward at.po_fn at.po_state` by
+    (drule_all concretizePtrForwardingTransportTheory.ptr_paired_prefix_forwarding_static >> simp[]) >>
+  Q.SUBGOAL_THEN `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT`
+    assume_tac
+  >- (drule ptr_owner_frame_active >> strip_tac >>
+      `ALL_DISTINCT (fn_labels a.po_fn)` by fs[wf_function_def] >>
+      drule_all active_inst_block_lookup >> strip_tac >>
+      fs[in_revert_forward_def] >> drule_all revert_forward_at_opcode >> simp[optionTheory.SOME_11]) >>
+  `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
+    (qpat_assum `taint_ok a.po_fn a.po_taint a.po_inst a.po_state`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >>
+     qpat_assum `a.po_inst.inst_opcode = RETURNDATACOPY \/ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> simp[] >> metis_tac[]) >>
+  `!op. MEM op a.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
+    metis_tac[SUBSET_EMPTY] >>
+  conj_tac
+  >- (qpat_assum `a.po_inst.inst_opcode = RETURNDATACOPY \/ _` strip_assume_tac >>
+      simp[access_ok_def]) >>
+  rewrite_tac[taint_ok_def] >>
+  (conj_tac >- (simp[] >> rpt strip_tac >> res_tac)) >>
+  Cases_on `a.po_inst.inst_opcode = RETURNDATACOPY`
+  >- simp[source_memory_read_ranges_def] >>
+  `at.po_inst.inst_opcode = REVERT` by fs[] >>
+  `!g. MEM g C'.ctx_functions ==> wf_function g /\ EVERY inst_wf (fn_insts g)` by
+    suspend "forward_target_shape" >>
+  `EVERY wf_function C'.ctx_functions /\ EVERY (\g. EVERY inst_wf (fn_insts g)) C'.ctx_functions` by
+    (simp[EVERY_MEM] >> metis_tac[]) >>
+  drule ptr_paired_prefix_transcript >> disch_then (assume_tac o MATCH_MP ptr_structural_transcript_erasure) >>
+  drule ptr_structural_trace_target >> strip_tac >>
+  `ALL_DISTINCT (fn_labels at.po_fn) /\ active_inst at.po_fn at.po_inst at.po_state` by
+    (drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >> strip_tac >>
+     drule ptr_frame_context_membership >> strip_tac >>
+     conj_tac >- fs[EVERY_MEM, wf_function_def] >>
+     drule ptr_owner_frame_active >> simp[]) >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  `?i. revert_forward_pair bb i at.po_state.vs_inst_idx` by
+    (qpat_x_assum `in_revert_forward at.po_fn at.po_state` mp_tac >>
+     simp[in_revert_forward_def, revert_forward_at_def] >> strip_tac
+     >- (qpat_x_assum `revert_forward_pair bb _ _` mp_tac >>
+         simp[revert_forward_pair_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `DISJOINT (range_bytes (source_memory_read_ranges at.po_inst at.po_state)) at.po_taint.t_mem` by
+    (irule ptr_chrono_forward_revert_range_clean >> conj_tac
+     >- (qexistsl [`bb`, `i`, `at.po_state.vs_inst_idx`] >> simp[]) >>
+     qexistsl [`C'`, `ht`, `vs`] >> simp[]) >>
+  rpt gen_tac >> rename1 `MEM (off,len) _ /\ _ /\ _ /\ byte IN _ ==> _` >> strip_tac >>
+  `byte IN range_bytes (source_memory_read_ranges at.po_inst at.po_state)` by
+    (simp_tac (srw_ss()) [range_bytes_def] >>
+     qexistsl [`off`, `len`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `DISJOINT _ _` mp_tac >>
+  qpat_x_assum `byte IN range_bytes _` mp_tac >>
+  qpat_x_assum `byte IN at.po_taint.t_mem` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[IN_DISJOINT]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
+Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
+  markerLib.RESUME_TAC >> rpt disch_tac >>
+  (* Match each target function with the corresponding pass output. *)
+  gen_tac >> simp[MEM_EL] >> disch_then (qx_choose_then `k` strip_assume_tac) >>
+  qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
+  simp[o1PassContractTheory.ctx_pass_stage_def, LIST_REL_EL_EQN] >> strip_tac >>
+  `k < LENGTH C.ctx_functions` by fs[] >>
+  first_x_assum (qspec_then `k` mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `cu` (qx_choose_then `supply`
+    (qx_choose_then `out` strip_assume_tac))) >>
+  `wf_function (EL k C.ctx_functions) /\ fn_inst_wf (EL k C.ctx_functions) /\
+   (EL k C.ctx_functions).fn_eom = NONE` by
+    fs[o1PassContractTheory.o1_ctx_shape_def, o1PassContractTheory.o1_fn_shape_def, EVERY_EL] >>
+  qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+  simp[o1PassContractTheory.fn_pass_step_def] >>
+  Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel (EL k C.ctx_functions))
+    cu.cu_context C.ctx_global_reserved (EL k C.ctx_functions)` >> simp[] >> strip_tac >>
+  drule_all concretizeStageShapeTheory.concretize_function_fresh_positions >> strip_tac >>
+  qabbrev_tac `f = concretize_function_with_positions layout.cl_positions (EL k C.ctx_functions)` >>
+  `(EL k C'.ctx_functions).fn_blocks = f.fn_blocks` by
+    (qpat_x_assum `out.fpo_function = EL k C'.ctx_functions` (SUBST1_TAC o SYM) >>
+     qpat_x_assum `_ = out` (SUBST1_TAC o SYM) >>
+     simp[Abbr `f`, concretizeMemLocDefsTheory.apply_context_concretize_layout_def,
+          concretizeMemLocDefsTheory.apply_concretize_layout_def,
+          concretizeMemLocDefsTheory.concretize_function_with_positions_def]) >>
+  (* Layout metadata does not affect the two well-formedness predicates. *)
+  `wf_function f /\ fn_inst_wf f` by
+    simp[Abbr `f`, concretize_positions_preserves_wf, concretize_positions_fn_inst_wf] >>
+  `wf_function (EL k C'.ctx_functions) /\ fn_inst_wf (EL k C'.ctx_functions)` by
+    (qpat_x_assum `wf_function f` mp_tac >> qpat_x_assum `fn_inst_wf f` mp_tac >>
+     qpat_assum `(EL k C'.ctx_functions).fn_blocks = f.fn_blocks` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+     simp[wf_function_def, fn_labels_def, fn_has_entry_def, fn_succs_closed_def,
+          fn_inst_ids_distinct_def, fn_insts_def, fn_inst_wf_def] >> metis_tac[]) >>
+  simp[concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat]
+QED
+
 Resume focus_concretize_paired_frame_access_ptr_safe[access]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `lo <= eom` by
@@ -236,22 +311,9 @@ Resume focus_concretize_paired_frame_access_ptr_safe[access]:
   qexistsl [`lo`,`a.po_fn`,`dyn_floor C vs`] >>
   asm_rewrite_tac[] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
-  Cases_on `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT`
-  >- (`!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
-        (qpat_assum `taint_ok a.po_fn a.po_taint a.po_inst a.po_state`
-           (mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >>
-         qpat_assum `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-         qpat_x_assum `!operand. _` (qspec_then `op` mp_tac) >>
-         qpat_x_assum `a.po_inst.inst_opcode = _` SUBST1_TAC >> simp[]) >>
-      `!op. MEM op a.po_inst.inst_operands ==> op_taint at.po_taint op = {}` by
-        metis_tac[SUBSET_EMPTY] >>
-      fs[taint_ok_def,about_to_revert_def,source_memory_read_ranges_def] >> metis_tac[]) >>
   `!off len i.
      MEM (off,len) (source_memory_read_ranges a.po_inst at.po_state) /\
      off <= i /\ i < off + len /\ i IN at.po_taint.t_mem ==>
@@ -291,27 +353,22 @@ Resume focus_concretize_paired_frame_access_ptr_safe[taint]:
           (qspecl_then [`v`,`EL (LENGTH a.po_stack - d) tokens`,`aid`,`b`,`sz`,`pa`,`ix`] mp_tac) >>
         simp[]) >>
      qexistsl [`off_s`,`b + ix`] >> simp[]) >>
-  irule ptr_dalloca_taint_transport >>
+  irule (INST_TYPE [alpha |-> ``:ir_function``] ptr_dalloca_taint_transport) >>
   qexistsl [`a.po_fn`,`a.po_state`,`a.po_taint`] >>
-  asm_rewrite_tac[] >> simp[about_to_revert_def] >> conj_tac
-  >- (strip_tac >>
-      drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
-      drule_all ptr_focus_source_tagged_support >> strip_tac >>
-      `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
-      `opaque_use_ok a.po_fn` by fs[unitShapeDefsTheory.fn_shape_ok_def] >>
-      drule ptr_paired_prefix_endpoint >> strip_tac >>
-      `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
-          a.po_state at.po_state /\ a.po_state.vs_labels = at.po_state.vs_labels` by
-        (fs[ptr_paired_sample_def] >> metis_tac[concretizePtrRequestHistoryTheory.ptr_history_content_labels]) >>
-      fs[concretizePtrParamSupportTheory.ptr_static_support_def] >>
-      metis_tac[ptr_dalloca_mul_clean_demands]) >>
-  gvs[]
+  asm_rewrite_tac[] >> simp[] >> strip_tac >>
+  drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
+  drule_all ptr_focus_source_tagged_support >> strip_tac >>
+  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `opaque_use_ok a.po_fn` by fs[unitShapeDefsTheory.fn_shape_ok_def] >>
+  drule ptr_paired_prefix_endpoint >> strip_tac >>
+  `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
+      a.po_state at.po_state /\ a.po_state.vs_labels = at.po_state.vs_labels` by
+    (fs[ptr_paired_sample_def] >> metis_tac[concretizePtrRequestHistoryTheory.ptr_history_content_labels]) >>
+  fs[concretizePtrParamSupportTheory.ptr_static_support_def] >>
+  metis_tac[ptr_dalloca_mul_clean_demands]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round L4b: bypassed to count breaks
 Finalise focus_concretize_paired_frame_access_ptr_safe[local]
-*)
 
 Theorem focus_concretize_cut_frame_access:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
