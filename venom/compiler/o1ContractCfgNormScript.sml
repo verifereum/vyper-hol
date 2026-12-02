@@ -2225,7 +2225,26 @@ Theorem cfg_norm_stage_revert_payload:
   ?t. run_context (cfg_norm_fuel C' fuel) C' vs = Abort Revert_abort t /\
       t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  strip_tac >>
+  drule_all cfg_norm_stage_fn_bisim_fuel >> strip_tac >>
+  `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
+  `!fuel v t. run_context fuel C vs <> IntRet v t` by
+    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
+     `MEM fn C.ctx_functions /\ fn.fn_name = name` by
+       metis_tac[venomInstTheory.lookup_function_MEM,
+                 ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+     gvs[o1_ctx_shape_def, o1_fn_shape_def, listTheory.EVERY_MEM,
+         entry_fn_no_return_def] >> metis_tac[]) >>
+  `frame_result_rel (run_context fuel C vs)
+     (run_context (cfg_norm_fuel C' fuel) C' vs)` by
+    (pure_rewrite_tac[cfg_norm_fuel_def] >>
+     irule fn_bisim_fuel_run_context_frame >>
+     simp[le_exp2_mult, passSimulationDefsTheory.terminates_def] >>
+     once_rewrite_tac[arithmeticTheory.MULT_COMM] >> first_assum ACCEPT_TAC) >>
+  Cases_on `run_context (cfg_norm_fuel C' fuel) C' vs` >>
+  gvs[frame_result_rel_def] >>
+  drule execution_frame_observable >>
+  simp[stateEquivTheory.observable_equiv_def] >> metis_tac[]
 QED
 
 (* Row 8 to row 9 also holds for an incoming static frame. *)
