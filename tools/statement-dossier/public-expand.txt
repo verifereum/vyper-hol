@@ -10,6 +10,7 @@ loweringStateRelDefs
 vyperStorageFootprint
 e2eModsDeployed
 e2eModsDefs
+e2eModsLayoutDefs
 e2eDeployModsDefs
 # Single constants from other theories.
 asmOptimizer$accepted_finalizers
