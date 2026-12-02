@@ -698,7 +698,9 @@ QED
 Theorem lower_dload_stage_revert_payload:
   !rpolicy D view C C' vs names fuel s.
     ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-    dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
+    dead_wf D /\ o1_ctx_shape C /\
+    (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+     code_layout_valid vs) /\
     o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
     run_context fuel C vs = Abort Revert_abort s ==>
     ?t. run_context fuel C' vs = Abort Revert_abort t /\

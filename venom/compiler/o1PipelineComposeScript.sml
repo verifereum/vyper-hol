@@ -1489,14 +1489,14 @@ Proof
       gvs[o1_inv_def, o1_walk_src_inv_def, o1_run_state_ok_def,
           o1_initial_state_ok_def] >> metis_tac[])
   >- (irule lower_dload_stage_revert_payload >>
-      gvs[o1_inv_def] >> metis_tac[])
+      gvs[o1_inv_def, o1_run_state_ok_def] >> metis_tac[])
   >- (gvs[o1_inv_def, o1_src_inv_def] >>
       `ctx_inst_ids_distinct C` by fs[o1_ctx_shape_def] >>
       `EVERY all_reachable C.ctx_functions /\
        EVERY fn_defs_reach_uses C.ctx_functions` by
         fs[EVERY_MEM, make_ssa_input_ok_def] >>
       drule_all concretizeStageShapeTheory.concretize_stage_shape >> strip_tac >>
-      fs[fmp_variant_room_def] >>
+      fs[fmp_variant_room_def, o1_run_state_ok_def] >>
       metis_tac[concretize_stage_revert_payload])
   >- (irule make_ssa_stage_revert_payload >>
       gvs[o1_inv_def, o1_run_state_ok_def, o1_initial_state_ok_def] >> metis_tac[])
