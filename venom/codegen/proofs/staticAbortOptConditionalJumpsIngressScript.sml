@@ -421,14 +421,16 @@ Resume conditional_jump_strict_ports[pred_shape]:
   conj_tac
   >- (map_every qx_gen_tac [`k`,`l`,`i`] >>
       disch_then (fn hit => qpat_assum `!k l i. tag e k = SOME(l,i) ==> _`
-        (qspecl_then [`k+1`,`l`,`i`] (strip_assume_tac o C MATCH_MP hit))) >>
+        (qspecl_then [`k+1`,`l`,`i`] (mp_tac o C MATCH_MP hit))) >>
+      simp[GSYM ADD1, EL] >> rpt strip_tac >>
       `k < height e - 1` by decide_tac >>
-      fs[GSYM ADD1, EL]) >>
+      simp[] >> metis_tac[]) >>
   qx_gen_tac `k` >>
   disch_then (fn hit => qpat_assum `!k. boolean e k ==> _`
-    (qspec_then `k+1` (strip_assume_tac o C MATCH_MP hit))) >>
+    (qspec_then `k+1` (mp_tac o C MATCH_MP hit))) >>
+  simp[GSYM ADD1, EL] >> rpt strip_tac >>
   `k < height e - 1` by decide_tac >>
-  fs[GSYM ADD1, EL]
+  simp[]
 QED
 
 Resume conditional_jump_strict_ports[extended_open]:
