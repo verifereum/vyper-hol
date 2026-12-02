@@ -721,7 +721,8 @@ Proof
   BETA_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round 59: bypassed to count breaks
+Theorem call_guard_gas_link:
+  call_guard_gas_link_stmt
 Proof
   rewrite_tac[call_guard_gas_link_stmt_def] >>
   rpt gen_tac >> strip_tac >>
@@ -772,17 +773,13 @@ Proof
   `LENGTH (call_trace es) < 2 ** 64` by fs[vyper_call_staging_def] >>
   drule_all guard_source_marks >>
   disch_then (qx_choose_then `shadow_ctx` assume_tac) >>
-  qpat_assum `!vs. raw_variant fmp vs vs0 ==> _` (fn th =>
-    let
-      val (state, body) = dest_forall (concl th)
-      val (marks, certificate) = dest_exists (snd (dest_imp body))
-      val prefix = mk_abs (state, mk_abs (marks, snd (dest_conj certificate)))
-    in
-      mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV)
-        (INST [mk_var ("prefix_ok", type_of prefix) |-> prefix]
-          (Q.INST [`tx` |-> `txp`] call_marked_focus_family)))
-    end) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> metis_tac[]) >>
+  (* Instantiate prefix_ok with the selected source trace certificate. *)
+  qpat_assum `!vs. raw_variant fmp vs vs0 ==> _`
+    (mp_tac o HO_MATCH_MP
+      (CONV_RULE
+        (LAND_CONV (REPEATC (REWR_CONV CONJ_ASSOC) THENC REWR_CONV CONJ_COMM)
+         THENC REWR_CONV (GSYM AND_IMP_INTRO)) call_marked_focus_family)) >>
+  impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choose_then `markf` assume_tac) >>
   `fn_entry_label func = SOME "__entry"` by
     (qpat_assum `!gs. source_unit_execution_correct_with _ _ _ _ _ _ _ _ /\ _`
@@ -805,6 +802,7 @@ Proof
      mp_tac (Q.SPECL [`tops`, `rpolicy`, `unit`] lower_vyper_runtime_unit_sym_src_ok_own) >>
      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
      asm_rewrite_tac[] >> metis_tac[data_section_length_bound]) >>
+  (* Replay the selected requests with this artifact chain and mark family. *)
   mp_tac (Q.SPECL [`rpolicy`, `unit`, `out`, `"__entry"`]
     (Q.GENL [`rp`, `unit`, `out`, `nm`] focus_packet_pipeline_stages)) >>
   impl_tac >- asm_rewrite_tac[] >>
@@ -843,6 +841,7 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qx_gen_tac `suffix` >> BETA_TAC >>
+  (* Use this one padded state and its marks in both callbacks. *)
   qabbrev_tac `vs = vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
   qabbrev_tac `marks = markf (raw ++ [0w])` >>
   `raw_variant fmp vs vs0` by
@@ -908,10 +907,4 @@ Proof
             (qspec_then `(H:(bool # bytes32 # type_value) list # num list)` ACCEPT_TAC)) >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
-QED
-*)
-Theorem call_guard_gas_link:
-  call_guard_gas_link_stmt
-Proof
-  cheat
 QED
