@@ -2754,7 +2754,18 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
+Theorem e2e_deploy_correctness_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    deploy_typing_ok_mods mods exps am tx /\
+    deploy_state_rel_mods mods exps deploy_bc am tx es /\
+    LENGTH (call_trace es) < 2 ** 64
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (creation_resource_starved es r es' \/
+       deploy_call_result_rel_mods mods exps runtime_bc am tx es r es')
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_assum `compile_vyper_mods _ _ _ _ = _`
@@ -2963,9 +2974,10 @@ Proof
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
      Cases_on `fin = K SOME`
-     >- (qspecl_then [`fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,
+     >- (qpat_assum `fin = K SOME ==> _` (drule_then assume_tac) >>
+         qspecl_then [`fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,
                       `raw_reachable vs`,`vs`,`shadow_root es`] mp_tac codegen_correct >>
-         impl_tac >- (rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE fs[])) >>
+         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
          simp[]) >>
      `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
      qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
@@ -3003,7 +3015,8 @@ Proof
            immutables_section_rel_mods mods (account_immutables installed tx.target) section)
     | (INR (AssertException msg),Abort Revert_abort _) => T
     | (INR (AssertException msg),Abort ExHalt_abort _) => msg = "UNREACHABLE"
-    | (INR (Error e),Abort a _) => !d. e = RevertData d ==> a = Revert_abort
+    | (INR (Error e),Abort a post) =>
+        !d. e = RevertData d ==> a = Revert_abort /\ post.vs_returndata = d
     | _ => F` >>
   `gas_readings_rel (gas_readings es) (\gs.
     deploy_storage_ok_mods mods exps am tx os gs ==>
@@ -3091,42 +3104,36 @@ Proof
        rpt strip_tac >>
        drule_all deploy_frame_exception >>
        disch_then (qx_choose_then `out_state` strip_assume_tac) >>
-       TRY (qpat_assum `!logs. frame_outcome es sr out_state (SOME Reverted) _ logs`
-              (qspec_then `[]` assume_tac) >>
-            `LENGTH es.contexts = 1 /\ ~vfmExecution$vfm_abort (SOME Reverted)` by
-              simp[vfmExecutionTheory.vfm_abort_def] >>
-            drule_all run_call_root_frame_outcome_raises >> strip_tac) >>
        `sr = r /\ out_state = es'` by
          (qpat_assum `run_call es = SOME (sr,out_state)` mp_tac >>
           qpat_assum `run_call es = SOME (r,es')`
             (fn run => simp[NoAsms,run]) >> simp[NoAsms]) >>
-       pop_assum (map_every (SUBST1_TAC o SYM) o CONJUNCTS) >>
-       TRY DISJ2_TAC >>
-       qmatch_asmsub_rename_tac
-         `!logs. frame_outcome es sr out_state (SOME reason) out logs` >>
-       qexistsl [`reason`,`out`,`[]`] >>
-       qpat_assum `!logs. frame_outcome es sr out_state _ _ logs`
-         (qspec_then `[]` mp_tac) >> fs[]) >>
+       pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+       `!out. frame_outcome es r es' (SOME Reverted) out [] ==>
+              frame_raises es Reverted` by
+         (gen_tac >> strip_tac >>
+          `LENGTH es.contexts = 1 /\ ~vfmExecution$vfm_abort (SOME Reverted)` by
+            simp[vfmExecutionTheory.vfm_abort_def] >>
+          drule_all_then ACCEPT_TAC run_call_root_frame_outcome_raises) >>
+       qpat_assum `sr = r` (fn eq =>
+         qpat_assum `!logs. frame_outcome es sr es' _ _ logs`
+           (qspec_then `[]` (assume_tac o REWRITE_RULE [eq])))
+       (* The REVERT witness carries the optimized state's return data;
+          deploy_post equates it with the source bytes for RevertData. *)
+       >- (qpat_assum `!bs. frame_outcome es r es' (SOME Reverted) bs [] ==> _`
+             (drule_then assume_tac) >>
+           qpat_assum `frame_outcome es r es' (SOME Reverted) _ []`
+             (irule_at Any) >> simp[])
+       (* The exceptional-halt post excludes RevertData. *)
+       >- (qpat_assum `frame_outcome es r es' _ _ []` (irule_at Any) >> simp[])
+       >- (qpat_assum `!bs. frame_outcome es r es' (SOME Reverted) bs [] ==> _`
+             (drule_then assume_tac) >>
+           qpat_assum `frame_outcome es r es' (SOME Reverted) _ []`
+             (irule_at Any) >> simp[]) >>
+       qpat_assum `frame_outcome es r es' _ _ []` (irule_at Any) >> simp[]) >>
   suspend "linked_deploy_certificate"
 QED
-*)
-Theorem e2e_deploy_correctness_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es.
-    fin IN accepted_finalizers /\
-    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deploy_typing_ok_mods mods exps am tx /\
-    deploy_state_rel_mods mods exps deploy_bc am tx es /\
-    LENGTH (call_trace es) < 2 ** 64
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (creation_resource_starved es r es' \/
-       deploy_call_result_rel_mods mods exps runtime_bc am tx es r es')
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_deploy_certificate]:
   Cases_on `classify_functions_unit mods exps` >>
   PairCases_on `r'` >>
@@ -3164,15 +3171,12 @@ Resume e2e_deploy_correctness_mods[linked_deploy_certificate]:
   linked_deploy_constructor_code_tac >>
   suspend "linked_present_deploy"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_present_deploy]:
   Q.ASM_CASES_TAC `mut <> Payable /\ tx.value <> 0`
   >- suspend "linked_present_deploy_rejected_value" >>
   suspend "linked_present_deploy_accepted_value"
 QED
-*)
 
 (* Shared facts about the guarded entry, before choosing a raw variant. *)
 val linked_deploy_reject_entry_tac =
@@ -3319,7 +3323,6 @@ val linked_deploy_reject_sim_tac =
      qpat_x_assum `dead_result_rel D (Abort Revert_abort _) _` mp_tac >>
      simp[NoAsms, dead_result_rel_def]);
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_present_deploy_rejected_value]:
   `w2n vs.vs_initial_fmp <= w2n fmp` by
     (qpat_assum `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp`
@@ -3347,9 +3350,7 @@ Resume e2e_deploy_correctness_mods[linked_present_deploy_rejected_value]:
     (qspecl_then [`SOME os`,`gs`] assume_tac) >>
   simp[Abbr `deploy_post`, load_contract_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value]:
   `cpkg3 = F /\ cpkg4 = global_nonreentrant_slot /\ cpkg5 = T` by
     (qpat_assum `constructor = (mut,F,F,"__init__",src_args,[],NoneT,_)`
@@ -3384,7 +3385,6 @@ Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value]:
   linked_deploy_ctor_before_registration_tac >>
   suspend "linked_present_deploy_accepted_value_body"
 QED
-*)
 
 (* Static part of the linked constructor entry, shared by the two resumes. *)
 val linked_ctor_active_contract_tac =
@@ -11603,13 +11603,10 @@ QED
 Finalise e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]
 *)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted)
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
   qabbrev_tac `D = <|d_stor := K (K {}); d_trans := K (K {});
                        d_imm := K {}; d_ret := K {}|>` >>
@@ -11720,9 +11717,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
   disch_then (qx_choose_then `opt_fuel` assume_tac) >>
   suspend "linked_empty_deploy_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_empty_deploy_post]:
   rename1 `run_context 1 deploy_unit.cu_context vrun = Halt raw` >>
   `?post. run_context opt_fuel deploy_out.po_unit.cu_context vs = Halt post /\
@@ -11787,9 +11782,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_post]:
   >- simp[process_deletions_update_mem, accounts_agree_def] >>
   simp[vfmProgTheory.lookup_account_process_deletions_other, accounts_agree_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Resume e2e_deploy_correctness_mods[linked_deploy_ctor_raw_prefix]:
   gen_tac >> strip_tac >>
   qabbrev_tac `start = vi with <|vs_prev_bb := NONE; vs_current_bb := "__deploy"; vs_inst_idx := 0|>` >>
@@ -11830,11 +11823,8 @@ Resume e2e_deploy_correctness_mods[linked_deploy_ctor_raw_prefix]:
   qexists_tac `t` >> qunabbrev_tac `start` >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - revert-bytes text branch, round M3-9: bypassed to count breaks
 Finalise e2e_deploy_correctness_mods
-*)
 
 Theorem deploy_entry_rel_state_mods:
   check_contract T am.layouts tx.target mods = SOME art /\
