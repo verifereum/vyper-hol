@@ -278,11 +278,12 @@ disagreed with the oracle or stopped. A `PASS` relies on:
 
 The approximations:
 
-- Finite maps are association lists with distinct keys, newest first. Direct
-  map equality is extensional (`hn_fmap_eq`). Equality at any other type that
-  contains maps (records, lists, options; `MEM`, set membership, map keys)
-  compares these lists. So two equal maps built in different orders compare
-  unequal there, where HOL says they are equal.
+- Finite maps keep distinct keys and newest-first binding order. Maps keyed by
+  strings, numbers, or string/number pairs use an index. Other keys use
+  association lists. Direct map equality is extensional (`hn_fmap_eq`).
+  Equality inside records, lists, options, or other containing types also
+  observes binding order, so HOL-equal maps with different binding orders
+  compare unequal there.
 - `ARB` is a fixed default value; in HOL it is unspecified.
 - Runtime functions replace these definitions, computing the same result:
   - `EL`, `LENGTH` and `GENLIST`, with ML lists and ints;
