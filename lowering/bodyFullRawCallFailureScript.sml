@@ -200,8 +200,7 @@ Proof
     simp[Abbr `rev`, step_inst_non_invoke] >>
   `op_taint tn (Lit 0w) = {}` by simp[op_taint_def] >>
   `access_ok lo G func copy s /\ taint_ok func tn copy s` by
-    (simp[Abbr `copy`, access_ok_def, taint_ok_def,
-          source_memory_read_ranges_def] >> metis_tac[]) >>
+    (irule revert_forward_access_taint >> simp[Abbr `copy`]) >>
   `ptr_inst_ok D lo 0 ctx func G tn copy s` by
     simp[ptr_inst_ok_def] >>
   `eval_operand dst v = eval_operand dst s /\

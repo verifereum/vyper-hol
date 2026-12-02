@@ -93,6 +93,7 @@ Theorem custom_error_encode_payload:
     w2n rw + n <= q.vs_alloca_next /\ q.vs_alloca_next < dimword (:256) /\
     32 + LENGTH bytes <= n /\
     read_memory (w2n rw+28) (4 + LENGTH bytes) q = bs ++ bytes /\
+    (!i. w2n rw + 28 <= i /\ i < w2n rw + 32 + LENGTH bytes ==> i NOTIN tq.t_mem) /\
     allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
     ~q.vs_halted /\ q.vs_current_bb = enc_end.cs_current_bb /\
     q.vs_inst_idx = LENGTH enc_end.cs_current_insts /\
@@ -236,6 +237,12 @@ Proof
   qpat_assum `extcall_direct_state ctx func cenv cx st0 ee DF lo d se s G tn
     se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq`
     (strip_assume_tac o REWRITE_RULE [extcall_direct_state_def]) >>
+  `!i. w2n rw + 28 <= i /\ i < w2n rw + 32 + LENGTH bytes ==> i NOTIN tq.t_mem` by
+    (gen_tac >> strip_tac >> Cases_on `i < w2n rw + 32`
+     >- (qpat_assum `!i. w2n rw + 28 <= i /\ i < w2n rw + 32 ==> i NOTIN tq.t_mem` irule >>
+         simp[]) >>
+     qpat_assum `!j. w2n rw + 32 <= j /\ j < w2n rw + 32 + LENGTH bytes ==> j NOTIN tq.t_mem`
+       irule >> decide_tac) >>
   `w2n rw + n <= q.vs_alloca_next` by
     metis_tac[allocaSiteResourceTheory.alloca_site_registered_below] >>
   `stmt_state_rel HH ctx func cenv cx ee q` by metis_tac[] >>

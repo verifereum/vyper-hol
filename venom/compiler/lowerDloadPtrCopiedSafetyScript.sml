@@ -1313,7 +1313,7 @@ QED
 
 Finalise dload_forward_window_clean
 
-Theorem dload_forward_revert_clean[local]:
+Theorem dload_forward_revert_clean:
   frame_reachable vs C stk PG G tn fn inst s /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

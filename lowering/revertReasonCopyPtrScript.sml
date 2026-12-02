@@ -94,7 +94,10 @@ Theorem revert_reason_copy_checks:
   L+63 < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?Gf tnf. inst_seq_ptr D 0 ctx fn PG G tn
     (revert_reason_copy id v (Var dst) (Var src)) s Gf tnf /\
-    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem)
+    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
+    tnf.t_mem =
+      (tn.t_mem DIFF {i | w2n b <= i /\ i < w2n b+(32+contractABI$ceil32 L)}) UNION
+      {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}
 Proof
   strip_tac >> simp[revert_reason_copy_def] >>
   qmatch_goalsub_abbrev_tac `inst_seq_ptr _ _ _ _ _ _ _ [i;j;k;l;m;n] _ _ _` >>
@@ -277,25 +280,32 @@ Resume revert_reason_copy_checks[copy]:
      simp[eval_operand_def, Abbr `s5`, update_var_def, lookup_var_def,
           FLOOKUP_UPDATE, w2n_n2w, ADD_COMM] >>
      fs[update_var_def, ADD_COMM]) >>
+  `eval_operand (Var dst) s5 = SOME b /\ eval_operand (Var src) s5 = SOME a /\
+   eval_operand (Var (STRING #"%" (toString (v+4)))) s5 =
+     SOME (n2w (32+contractABI$ceil32 L))` by
+    (qpat_assum `!k. k < 5 ==> _` (fn th =>
+       map_every (fn k => qspec_then k assume_tac th) [`0`, `1`, `2`, `3`, `4`]) >>
+     fs[lookup_var_def] >>
+     simp[eval_operand_def, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`,
+          update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+     fs[update_var_def]) >>
+  `w2n (n2w (32+contractABI$ceil32 L) : bytes32) = 32+contractABI$ceil32 L` by
+    (simp[w2n_n2w] >> fs[ADD_COMM]) >>
   `!u i. w2n b <= i /\ i < w2n b+32 ==>
      i NOTIN (step_taint n s5 u t5).t_mem` by
     (gen_tac >> gen_tac >> disch_tac >>
      simp[Abbr `n`] >> irule mcopy_byte_clean >>
      qexistsl_tac [`b`, `a`, `n2w (32+contractABI$ceil32 L)`] >>
-     qpat_assum `!k. k < 5 ==> _` (fn th =>
-       map_every (fn k => qspec_then k assume_tac th) [`0`, `1`, `2`, `3`, `4`]) >>
-     fs[lookup_var_def] >>
-     simp[eval_operand_def, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`,
-          update_var_def, lookup_var_def, FLOOKUP_UPDATE, w2n_n2w, ADD_COMM] >>
-     fs[update_var_def, ADD_COMM]) >>
-  `?u. step_inst_base n s5 = OK u` by
-    (simp[Abbr `n`] >> asm_simp_tac bool_ss [venomInstTheory.mk_inst_def, step_inst_base_opcode_eqs, venomInstTheory.instruction_accessors, venomInstTheory.instruction_accfupds, combinTheory.K_THM] >>
-     qpat_assum `!k. k < 5 ==> _` (fn th =>
-       map_every (fn k => qspec_then k assume_tac th) [`0`, `1`, `2`, `3`, `4`]) >>
-     fs[lookup_var_def] >>
-     simp[mk_inst_def, eval_operand_def, Abbr `s5`, Abbr `s4`, Abbr `s3`,
-          Abbr `s2`, Abbr `s1`, update_var_def, lookup_var_def, FLOOKUP_UPDATE]) >>
-  simp[inst_seq_ptr_def]
+     simp[] >> fs[ADD_COMM]) >>
+  `step_inst_base n s5 =
+     OK (mcopy (w2n b) (w2n a) (32+contractABI$ceil32 L) s5)` by
+    simp[Abbr `n`, step_inst_base_opcode_eqs, mk_inst_def] >>
+  simp[inst_seq_ptr_def] >>
+  simp[Abbr `n`, step_taint_def, mem_taint_def, new_site_bytes_def, step_writes_def,
+       written_taint_def, range_bytes_def, source_memory_write_ranges_def,
+       sized_source_write_range_def, mk_inst_def, mcopy_def,
+       write_memory_with_expansion_def, FLOOKUP_DEF] >>
+  simp[pred_setTheory.EXTENSION] >> metis_tac[]
 QED
 
 Finalise revert_reason_copy_checks

@@ -783,9 +783,9 @@ Resume revert_reason_suffix_checks[prefix_memory_rest]:
       inst_seq_ptr D 0 ctx fn PG H tm code u He te /\
       EVERY (\i. (!a z t0. step_inst_base i a = OK z ==>
         (step_taint i a z t0).t_mem = t0.t_mem)) code ==> te.t_mem = tm.t_mem` by
-    ((Induct >- simp[inst_seq_ptr_def] >> rpt gen_tac >>
-     simp[inst_seq_ptr_def] >> Cases_on `step_inst_base h u` >> simp[] >>
-     strip_tac >> gvs[] >> first_x_assum drule >> simp[] >> (metisTools.METIS_TAC []))) >>
+    (rpt strip_tac >> drule inst_seq_ptr_invariant >>
+     disch_then (qspec_then `\H q. q.t_mem = tm.t_mem` mp_tac) >>
+     simp[] >> disch_then irule >> fs[EVERY_MEM] >> metis_tac[]) >>
   qabbrev_tac `readops = DROP 2 xs` >>
   `TAKE 7 (revert_reason_suffix id v (Var b) (Var p) (Var q)) = alloc::store::readops` by
     simp[NoAsms, Abbr `readops`, Abbr `xs`, Abbr `alloc`, Abbr `store`, Abbr `cell0`,
