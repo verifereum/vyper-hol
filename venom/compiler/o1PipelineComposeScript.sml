@@ -2099,6 +2099,84 @@ QED
 
 
 (* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
+
+Theorem o1_walk_sim_revert_payload[local]:
+  fcg = fcg_analyze unit.cu_context /\ o1_ctx_shape unit.cu_context /\
+  unit.cu_context.ctx_entry = SOME entry /\
+  reachable_fcg_acyclic unit.cu_context fcg /\
+  ALL_DISTINCT (unit_label_namespace unit) /\
+  run_callee_first rpolicy o1_fn_passes (fcg_postorder fcg entry)
+    (prune_unit_fcg_unreachable unit fcg) s = SOME (unit', s') /\
+  ir_supply_inst_ok s /\ EVERY (o1_fn_row 0) unit.cu_context.ctx_functions ==>
+  !D fmp vs_out. dead_wf D /\ o1_run_state_ok vs_out ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      (o1_walk_src_inv D (prune_unit_fcg_unreachable unit fcg).cu_context vs_in /\
+       fmp_variant_room (SOME fmp) unit'.cu_context vs_out ==>
+       ctx_sim_fuel (cfg_norm_fuel unit'.cu_context) D
+         (prune_unit_fcg_unreachable unit fcg).cu_context
+         unit'.cu_context vs_in vs_out /\
+       o1_lowered_inv unit'.cu_context vs_out /\
+       (!fuel post. run_context fuel
+           (prune_unit_fcg_unreachable unit fcg).cu_context vs_in =
+             Abort Revert_abort post ==>
+         ?tpost. run_context (cfg_norm_fuel unit'.cu_context fuel)
+                   unit'.cu_context vs_out = Abort Revert_abort tpost /\
+                 tpost.vs_returndata = post.vs_returndata))
+Proof
+  strip_tac >> drule_all o1_ctx_shape_prune >> strip_tac >>
+  drule_all o1_walk_callee_first >> strip_tac >>
+  fs[run_callee_first_def] >>
+  drule_at (Pos (el 3)) (Q.INST [`R` |-> `o1_fn_row`] o1_schedule_stages) >>
+  (impl_tac
+   >- fs[o1_fn_passes_steps, o1_step_contracts_from_rows, o1_prune_every]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `?names. callee_first names (stage 0).ctx_functions` by
+    (qexists_tac `fcg_postorder fcg entry` >> gvs[]) >>
+  `?vi. raw_variant fmp vi vs_out /\
+    (o1_inv D 0 (stage 0) vi /\
+     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+     ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D
+       (stage 0) (stage (LENGTH o1_fn_passes)) vi vs_out /\
+     o1_inv D (LENGTH o1_fn_passes) (stage (LENGTH o1_fn_passes)) vs_out /\
+     (!fuel post. run_context fuel (stage 0) vi = Abort Revert_abort post ==>
+       ?tpost. run_context (cfg_norm_fuel (stage (LENGTH o1_fn_passes)) fuel)
+          (stage (LENGTH o1_fn_passes)) vs_out = Abort Revert_abort tpost /\
+          tpost.vs_returndata = post.vs_returndata))` by
+    (irule o1_walk_stages_sim_revert_payload >> fs[] >> qexists_tac `rpolicy` >>
+     rpt strip_tac >> first_x_assum drule >> simp[o1_walk_view_def]) >>
+  qexists_tac `vi` >> gvs[o1_inv_def, o1_fn_passes_def] >> metis_tac[]
+QED
+
+Theorem o1_pre_walk_revert_payload[local]:
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
+    SOME (unit', s') /\
+  o1_ctx_shape unit.cu_context /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
+  dead_wf D /\ o1_run_state_ok vs /\ o1_pre_walk_inv D unit.cu_context vs /\
+  run_context fuel unit.cu_context vs = Abort Revert_abort post ==>
+  ?tpost. run_context fuel unit'.cu_context vs = Abort Revert_abort tpost /\
+          tpost.vs_returndata = post.vs_returndata
+Proof
+  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
+     unit.cu_context mid.cu_context /\
+   o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
+    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
+       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
+     simp[o1_contract_simplify_cfg_pre_walk]) >>
+  `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
+    (gvs[o1_pre_walk_inv_def, o1_ctx_shape_def, EVERY_MEM] >>
+     rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
+     simp[EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
+     mid.cu_context unit'.cu_context` by
+    (drule_at (Pat `run_mapped_functions _ _ _ _ = _`) mapped_pass_stage >>
+     simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace] >>
+     metis_tac[]) >>
+  drule_all dret_desugar_stage_identity >> simp[] >>
+  drule_all simplify_cfg_stage_revert_payload >> simp[]
+QED
+
 Theorem o1_pipeline_sim_revert_payload:
   run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit =
     SOME out /\
@@ -2118,7 +2196,50 @@ Theorem o1_pipeline_sim_revert_payload:
                    out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
                  tpost.vs_returndata = post.vs_returndata))
 Proof
-  cheat
+  strip_tac >>
+  `o1_ctx_shape out.po_unit.cu_context /\ entry_fn_first out.po_unit.cu_context` by
+    metis_tac[o1_pipeline_stage_facts] >> simp[] >>
+  drule o1_driver_runs >> strip_tac >>
+  `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
+  `ir_supply_inst_ok (init_ir_supply unit)`
+    by simp[irSupplyTheory.init_ir_supply_inst_ok] >>
+  drule_all o1_pre_walk_rows >> strip_tac >>
+  drule_all o1_pre_walk_sim >> strip_tac >>
+  `unit.cu_context.ctx_entry = SOME entry` by metis_tac[] >>
+  drule_at (Pos (el 6)) o1_walk_sim_revert_payload >>
+  simp[unit_labels_wf_namespace] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!D fmp vs_out. _` (qspecl_then [`D`, `fmp`, `vs_out`] mp_tac) >>
+  simp[] >> disch_then (qx_choose_then `vs` strip_assume_tac) >>
+  qexists_tac `vs` >> simp[] >> strip_tac >>
+  `o1_run_state_ok vs` by metis_tac[raw_variant_run_state_ok] >>
+  `ctx_sim_fuel I D unit.cu_context pre.cu_context vs vs /\
+   o1_walk_src_inv D pre.cu_context vs` by metis_tac[] >>
+  `(!fuel vs. run_context fuel pre.cu_context vs =
+      run_context fuel (prune_unit_fcg_unreachable pre
+        (fcg_analyze pre.cu_context)).cu_context vs) /\
+   !vs. mem_inv raw_mem_ok pre.cu_context vs ==>
+     mem_inv raw_mem_ok (prune_unit_fcg_unreachable pre
+       (fcg_analyze pre.cu_context)).cu_context vs` by
+    (irule o1_prune_sim >> metis_tac[raw_mem_ok_ctx_free]) >>
+  `o1_walk_src_inv D (prune_unit_fcg_unreachable pre
+                        (fcg_analyze pre.cu_context)).cu_context vs` by
+    (qpat_x_assum `o1_walk_src_inv D pre.cu_context vs` mp_tac >>
+     rewrite_tac[o1_walk_src_inv_def] >> strip_tac >> conj_tac
+     >- (irule o1_src_inv_prune >> metis_tac[])
+     >> conj_tac >> irule o1_prune_every >> first_assum ACCEPT_TAC) >>
+  `ctx_sim_fuel I D unit.cu_context
+      (prune_unit_fcg_unreachable pre (fcg_analyze pre.cu_context)).cu_context vs vs` by
+    (irule ctx_sim_run_context_eq >> qexists_tac `pre.cu_context` >> simp[]) >>
+  `ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context o I) D unit.cu_context
+     out.po_unit.cu_context vs vs_out` by
+    (irule ctx_sim_fuel_trans >> metis_tac[]) >>
+  fs[combinTheory.I_o_ID] >> rpt strip_tac >>
+  drule_all o1_pre_walk_revert_payload >> strip_tac >>
+  `run_context fuel (prune_unit_fcg_unreachable pre
+     (fcg_analyze pre.cu_context)).cu_context vs = Abort Revert_abort tpost` by
+    metis_tac[] >>
+  first_x_assum drule >> simp[]
 QED
 
 Theorem o1_ctx_shape_unit_shape_ok:

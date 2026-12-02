@@ -186,5 +186,13 @@ Theorem dft_ctx_sim_gas_wave_static_abort:
            !fuel. terminates (run_context fuel C vs) ==>
                   ?u. run_context fuel C vs = Abort ExHalt_abort u))
 Proof
-  cheat
+  strip_tac >>
+  drule_all dft_ctx_gas_replay_witness >>
+  disch_then (qspec_then `vs'`
+    (qx_choosel_then [`orc`, `rds`] strip_assume_tac)) >>
+  qexists_tac `vs' with vs_gas_readings := rds` >>
+  conj_tac >- simp[gas_variant_def, venom_state_component_equality] >>
+  drule_all dft_ctx_replay_gas_wave_static_abort >>
+  disch_then (qspec_then `D` strip_assume_tac) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
