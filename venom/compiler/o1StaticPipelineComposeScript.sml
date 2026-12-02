@@ -21,7 +21,7 @@ Proof
 QED
 
 (* The prefix up to DFT keeps the readings chosen by the caller. *)
-Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
+Theorem o1_walk_pre_dft_stage_facts_static_abort_payload[local]:
   (!k. k < LENGTH o1_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
          (stage k) (stage (SUC k))) /\
@@ -54,7 +54,12 @@ Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
     o1_inv D 4 (stage 4) (vs_out with vs_gas_readings := rds) /\
     o1_inv D 5 (stage 5) (vs_out with vs_gas_readings := rds) /\
     o1_inv D 6 (stage 6) (vs_out with vs_gas_readings := rds) /\
-    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
+    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel (stage 0) ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata)
 Proof
   strip_tac >> simp[LET_THM] >>
   qabbrev_tac `v7 = vs_out with vs_gas_readings := rds` >>
@@ -161,10 +166,44 @@ Proof
   `ctx_sim_fuel I D (stage 0) (stage 7) v3 v7 /\
    ctx_abort_rq D (stage 0) (stage 7) v3 v7` by
     metis_tac[ctx_sim_abort_rq_I_trans] >>
-  fs[Abbr `v3`, Abbr `v7`]
+  qpat_x_assum `!k. k <= LENGTH o1_fn_passes ==> EVERY _ _`
+    (fn th => map_every
+      (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def]
+        (Q.SPEC n th))) [`0`, `1`, `2`, `4`, `5`, `6`]) >>
+  `!fuel fuel' post tpost.
+    run_context fuel (stage 0) v3 = Abort Revert_abort post /\
+    run_context fuel' (stage 7) v7 = Abort Revert_abort tpost ==>
+    tpost.vs_returndata = post.vs_returndata` suffices_by
+    fs[Abbr `v3`, Abbr `v7`] >>
+  rpt strip_tac >>
+  let
+    fun row (k, ctx, ctx', vs) =
+      drule_all_then strip_assume_tac
+        (SIMP_RULE (srw_ss()) [o1_fn_passes_def, pass_fuel_def]
+          (Q.INST [`k` |-> k, `rp` |-> `rpolicy`, `D` |-> `D`,
+                   `C` |-> ctx, `C'` |-> ctx', `vs` |-> vs]
+            o1_deterministic_row_revert_payload))
+  in
+    map_every row
+      [(`0`, `stage 0`, `stage 1`, `v3`),
+       (`1`, `stage 1`, `stage 2`, `v3`),
+       (`2`, `stage 2`, `stage 3`, `v3`)] >>
+    qpat_assum `Abbrev (v3 = _)` (fn v3_def =>
+      drule_all_then strip_assume_tac
+        (SIMP_RULE (srw_ss()) [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] v3_def)]
+          (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`, `vs'` |-> `v7`]
+            fmp_lowering_stage_revert_payload))) >>
+    map_every row
+      [(`4`, `stage 4`, `stage 5`, `v7`),
+       (`5`, `stage 5`, `stage 6`, `v7`),
+       (`6`, `stage 6`, `stage 7`, `v7`)]
+  end >>
+  rename1 `run_context fuel (stage 7) v7 = Abort Revert_abort final` >>
+  `tpost = final` by (irule run_context_revert_unique >> metis_tac[]) >>
+  fs[]
 QED
 
-Theorem o1_walk_pre_dft_sim_static_abort_fixed:
+Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
   (!k. k < LENGTH o1_fn_passes ==>
        ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
          (stage k) (stage (SUC k))) /\
@@ -185,10 +224,55 @@ Theorem o1_walk_pre_dft_sim_static_abort_fixed:
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
       (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 1 (stage 1)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 2 (stage 2)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 3 (stage 3)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    o1_inv D 4 (stage 4) (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 5 (stage 5) (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 6 (stage 6) (vs_out with vs_gas_readings := rds) /\
     o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
 Proof
   ntac 2 strip_tac >>
-  drule_all o1_walk_pre_dft_stage_facts_static_abort_fixed >> simp[]
+  drule_all o1_walk_pre_dft_stage_facts_static_abort_payload >> simp[]
+QED
+
+Theorem o1_walk_pre_dft_sim_static_abort_fixed:
+  (!k. k < LENGTH o1_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+         (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==>
+       EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok vs_out /\
+  vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out ==>
+    o1_inv D 0 (stage 0)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+    ctx_sim_fuel I D (stage 0) (stage 7)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      (vs_out with vs_gas_readings := rds) /\
+    (!fuel fuel' post tpost.
+       run_context fuel (stage 0) ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+       run_context fuel' (stage 7) (vs_out with vs_gas_readings := rds) = Abort Revert_abort tpost ==>
+       tpost.vs_returndata = post.vs_returndata) /\
+    ctx_abort_rq D (stage 0) (stage 7)
+      ((vs_out with vs_gas_readings := rds) with
+        <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+      (vs_out with vs_gas_readings := rds) /\
+    o1_inv D 7 (stage 7) (vs_out with vs_gas_readings := rds)
+Proof
+  ntac 2 strip_tac >>
+  drule_all o1_walk_pre_dft_stage_facts_static_abort_payload >> simp[] >>
+  strip_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem o1_cfg_norm_after_dft_static_abort[local]:
@@ -256,6 +340,10 @@ Theorem o1_walk_dft_exit_static_abort_fixed:
               (t with vs_gas_readings := vs_out.vs_gas_readings)) /\
   o1_lowered_inv C7 (vs_out with vs_gas_readings := rds) ==>
   ctx_sim_fuel (cfg_norm_fuel C9) D C7 C9 (vs_out with vs_gas_readings := rds) vs_out /\
+  (!fuel fuel' post tpost.
+     run_context fuel C7 (vs_out with vs_gas_readings := rds) = Abort Revert_abort post /\
+     run_context fuel' C9 vs_out = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   ctx_abort_rq D C7 C9 (vs_out with vs_gas_readings := rds) vs_out /\
   (o1_lowered_inv C9 vs_out \/
    ((?eom. max_live_eom C9 = SOME eom /\
@@ -275,8 +363,23 @@ Proof
     `D` |-> `D`, `rds` |-> `rds`, `orc` |-> `orc`]
     dft_ctx_replay_gas_wave_static_abort) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >> irule o1_cfg_norm_after_dft_static_abort >>
-  metis_tac[]
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all o1_cfg_norm_after_dft_static_abort >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[] >> rpt strip_tac >>
+  `?mid. run_context fuel C8 vs_out = Abort Revert_abort mid` by
+    (qpat_x_assum `ctx_sim_fuel I D C7 C8 _ _` mp_tac >>
+     simp[ctx_sim_fuel_def] >> disch_then (qspec_then `fuel` mp_tac) >>
+     simp[passSimulationDefsTheory.terminates_def] >>
+     Cases_on `run_context fuel C8 vs_out` >> simp[dead_result_rel_def]) >>
+  `mid.vs_returndata = post.vs_returndata` by
+    (first_x_assum irule >> metis_tac[]) >>
+  `?dst. run_context (cfg_norm_fuel C9 fuel) C9 vs_out = Abort Revert_abort dst /\
+         dst.vs_returndata = mid.vs_returndata` by
+    (irule cfg_norm_stage_revert_payload >>
+     fs[o1_initial_state_ok_def] >> metis_tac[]) >>
+  `tpost = dst` by (irule run_context_revert_unique >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem o1_walk_stages_sim_static_abort:

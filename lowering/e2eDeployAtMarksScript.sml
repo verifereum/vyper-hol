@@ -348,6 +348,10 @@ Theorem deploy_correct_at_tail[local]:
      mem_inv dload_headroom_ok dunit.cu_context vs ==>
      ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
        vs_out /\
+     (!fuel fuel' post tpost.
+        run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
+        run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
+        tpost.vs_returndata = post.vs_returndata) /\
      (fin = asm_opt_finalizer ==>
         code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
      o1_lowered_inv dout.po_unit.cu_context
@@ -415,27 +419,27 @@ Proof
    mem_inv dload_offset_ok dunit.cu_context vs /\
    mem_inv dload_headroom_ok dunit.cu_context vs` by
     (Cases_on `ctx_has_dalloca dunit.cu_context`
-     >- (irule deploy_selected_memory_from_checked >>
-         rpt conj_tac >>
-         TRY (first_assum ACCEPT_TAC) >>
-         TRY (qexistsl_tac [`cplan`, `assemble prog`, `dout`, `policy`,
-                             `prog`, `rpolicy`, `runtime_bc`] >> simp[]) >>
-         gvs[]) >>
-     metis_tac[deploy_selected_memory]) >>
-  `ctx_sim (deploy_dead H tops runtime_bc am txp) dunit.cu_context
-     dout.po_unit.cu_context vs vs_out /\
-   (fin = asm_opt_finalizer ==>
-      code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
-   o1_lowered_inv dout.po_unit.cu_context vs_out` by
-    (qpat_assum `!D. _ ==> _`
-       (qspec_then `deploy_dead H tops runtime_bc am txp` mp_tac) >>
-     impl_tac >- gvs[deploy_dead_wf] >> disch_then ACCEPT_TAC) >>
+     >- (`ctx_has_dalloca dunit.cu_context ==>
+          imm_len tops + unit_alloca_budget dunit.cu_context +
+            32 * ctx_dload_count dunit.cu_context <= w2n vs.vs_initial_fmp` by simp[] >>
+         drule_all deploy_selected_memory_from_checked >> simp[]) >>
+     drule_all deploy_selected_memory >> simp[]) >>
+  qpat_x_assum `!D. dead_wf D /\ _ ==> _`
+    (qspec_then `deploy_dead H tops runtime_bc am txp` mp_tac) >>
+  impl_tac >- simp[deploy_dead_wf] >> strip_tac >>
   `terminates (run_context fuel dunit.cu_context vs)` by
     metis_tac[deploy_venom_result_rel_terminates] >>
   `?fuel'. dead_result_rel (deploy_dead H tops runtime_bc am txp)
              (run_context fuel dunit.cu_context vs)
              (run_context fuel' dout.po_unit.cu_context vs_out)` by
     metis_tac[ctx_sim_def] >>
+  `!s. run_context fuel dunit.cu_context vs = Abort Revert_abort s ==>
+       ?t. run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort t /\
+           t.vs_returndata = s.vs_returndata` by
+    (rpt strip_tac >>
+     qpat_x_assum `dead_result_rel _ _ _` mp_tac >>
+     Cases_on `run_context fuel' dout.po_unit.cu_context vs_out` >>
+     simp[ptrDisciplineTheory.dead_result_rel_def] >> metis_tac[]) >>
   qspecl_then [`H`, `tops`, `runtime_bc`, `am`, `txp`, `SOME vs.vs_outcomes`,
                `gas_explicit marks vs.vs_gas_readings ++ tail`,
                `load_contract (SOME vs.vs_outcomes)
@@ -542,6 +546,10 @@ Theorem e2e_deploy_correct_from_gas_link:
                   mem_inv dload_headroom_ok dunit.cu_context vs ==>
                   ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
                     vs_out /\
+                  (!fuel fuel' post tpost.
+                     run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
+                     run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
+                     tpost.vs_returndata = post.vs_returndata) /\
                   (fin = asm_opt_finalizer ==>
                      code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
                   o1_lowered_inv dout.po_unit.cu_context

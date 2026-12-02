@@ -32,7 +32,7 @@ Theorem slots_relabel_checks[local]:
      (s with <|vs_current_bb := b; vs_prev_bb := p|>))
 Proof
   strip_tac >>
-  simp[access_ok_def, taint_ok_def, about_to_revert_def,
+  simp[access_ok_def, taint_ok_def,
        frag_eval_operand_control] >>
   gvs[MEM, mem_safe_step_non_invoke, inst_mem_below_frontier_def,
       inst_mem_below_frontiers_def,

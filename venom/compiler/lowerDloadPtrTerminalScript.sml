@@ -411,14 +411,18 @@ QED
 Theorem dload_terminal_revert_taint:
   i.inst_opcode = REVERT /\ taint_ok f tn i s /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  dload_vars_match fl fs V G H tn un s t ==>
+  dload_vars_match fl fs V G H tn un s t /\
+  DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem ==>
   taint_ok g un i t
 Proof
   strip_tac >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
     (gvs[taint_ok_def] >> metis_tac[]) >>
-  simp[taint_ok_def, about_to_revert_def] >> rpt strip_tac >>
-  Cases_on `op` >> gvs[op_taint_def, dload_vars_match_def] >>
+  simp[taint_ok_def] >> reverse conj_tac
+  >- (qpat_x_assum `DISJOINT _ _` mp_tac >>
+      simp[DISJOINT_ALT, range_bytes_def] >> metis_tac[]) >>
+  rpt strip_tac >> Cases_on `op` >>
+  gvs[op_taint_def, dload_vars_match_def] >>
   rename1 `MEM (Var v) i.inst_operands` >>
   Cases_on `MEM (Var v) i.inst_operands` >> simp[] >>
   `v IN V` by metis_tac[] >>
@@ -575,6 +579,13 @@ Proof
   metis_tac[]
 QED
 
+Theorem ptr_discipline_reachable_safety:
+  ptr_discipline lo C vs /\ frame_reachable vs C cs PG G tn f i s ==>
+  access_ok lo G f i s /\ taint_ok f tn i s
+Proof
+  simp[ptr_discipline_def] >> metis_tac[]
+QED
+
 (* The supply witnesses here are the block/prefix fields of actual control;
    unlike the discarded candidate, no source non-forwarding is assumed. *)
 Theorem dload_actual_terminal_revert_safety:
@@ -593,7 +604,8 @@ Theorem dload_actual_terminal_revert_safety:
   FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
   dload_live_layout lo sf tf fs /\
   dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    G H tn un s t ==>
+    G H tn un s t /\
+  DISJOINT (range_bytes (memory_range_of_operands dst sz t)) un.t_mem ==>
   access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
@@ -608,9 +620,7 @@ Proof
      simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
      first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >>
-     first_x_assum drule >> simp[]) >>
+    (drule_all ptr_discipline_reachable_safety >> simp[]) >>
   `in_revert_forward f s ==> in_revert_forward g t` by
     (strip_tac >> irule lower_dload_terminal_forward_guard >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
@@ -619,7 +629,11 @@ Proof
   `!v. MEM (Var v) i.inst_operands ==>
     v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
     (rpt strip_tac >> irule dload_terminal_operand_origin >> metis_tac[MEM]) >>
-  drule_all dload_terminal_revert_taint >> simp[]
+  `source_memory_read_ranges i t = memory_range_of_operands dst sz t` by
+    simp[source_memory_read_ranges_def] >>
+  `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by simp[] >>
+  drule_all dload_terminal_revert_taint >>
+  simp[taint_ok_def] >> metis_tac[]
 QED
 
 Theorem dload_terminal_assign_taint:
@@ -769,7 +783,7 @@ QED
 Theorem dload_copy_exempt_terminal_slice:
   active_inst g i t /\ i.inst_opcode = RETURNDATACOPY /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
-  (in_revert_forward g t \/ about_to_revert g i t) ==>
+  in_revert_forward g t ==>
   ?tb mid.
     lookup_block t.vs_current_bb g.fn_blocks = SOME tb /\ mid <> [] /\
     TAKE (LENGTH mid) (DROP (SUC t.vs_inst_idx) tb.bb_instructions) = mid /\
@@ -789,7 +803,7 @@ Proof
         (gvs[revert_forward_pair_def] >> metis_tac[]) >>
       drule revert_forward_pair_terminal_slice >> strip_tac >>
       qexists `mid` >> gvs[arithmeticTheory.ADD_COMM]) >>
-  gvs[about_to_revert_def] >>
+  gvs[] >>
   qpat_x_assum `active_inst g rinst _` mp_tac >>
   simp[active_inst_def, get_instruction_def, AllCaseEqs()] >> strip_tac >>
   qexistsl [`bb`,`[rinst]`] >> gvs[] >>
@@ -876,7 +890,7 @@ Theorem dload_actual_copy_terminal_entry:
     PG PH G H tn un s t cs ds /\
   (!v. v IN set (fn_ir_vars f) ==>
     (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-  (in_revert_forward g t \/ about_to_revert g i t) /\
+  in_revert_forward g t /\
   step_inst fuel Ct i t = OK t' ==>
   ?s' ss tt bb tb bs bt mid.
     step_inst fuel C i s = OK s' /\
@@ -1138,7 +1152,11 @@ Theorem dload_indexed_terminal_safety:
   FDOM G SUBSET fn_pv P f /\ s.vs_labels = t.vs_labels /\
   dload_live_layout lo sf tf fs /\
   dload_vars_match fl fs (set (fn_ir_vars f) DIFF {v | retpc_var f v})
-    G H tn un s t ==>
+    G H tn un s t /\
+  (!po no. (LAST mid).inst_operands = [po; no] ==>
+     DISJOINT (range_bytes (memory_range_of_operands
+       (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) po)
+       (resolve_block_assigns (REVERSE (FRONT (DROP k mid))) no) t)) un.t_mem) ==>
   access_ok lo H g (EL k mid) t /\ taint_ok g un (EL k mid) t
 Proof
   strip_tac >> drule_all dload_terminal_slice_opcode >> strip_tac >>
@@ -1152,17 +1170,34 @@ Proof
   simp[] >> strip_tac >>
   Cases_on `?dst sz. (EL k mid).inst_operands = [dst;sz]`
   >- (pop_assum strip_assume_tac >>
+      `LAST mid = EL k mid` by
+        (`PRE (LENGTH mid) = k` by decide_tac >> simp[LAST_EL]) >>
+      `LENGTH (DROP k mid) = 1` by (simp[] >> decide_tac) >>
+      `FRONT (DROP k mid) = []` by
+        (qpat_x_assum `LENGTH (DROP k mid) = 1` mp_tac >>
+         simp[Excl "LENGTH_DROP", LENGTH_EQ_NUM_compute] >>
+         strip_tac >> simp[]) >>
+      `DISJOINT (range_bytes (memory_range_of_operands dst sz t)) un.t_mem` by
+        (qpat_assum `!po no. (LAST mid).inst_operands = [po; no] ==> _`
+           (qspecl_then [`dst`,`sz`] mp_tac) >>
+         gvs[resolve_block_assigns_def]) >>
       irule dload_actual_terminal_revert_safety >>
-      goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+      goal_assum (drule_at Any) >> simp[] >>
+      qexistsl [`C`,`G`,`P`,`PG`,`set (fn_ir_vars f)`,`bb`,`pre`,`bs`,
+                `bt`,`cs`,`f`,`fl`,`fs`,`u`,`s`,`sf`,`tf`,`tn`,`vs`] >>
+      simp[] >> first_assum ACCEPT_TAC) >>
   suspend "malformed"
 QED
 
 Resume dload_indexed_terminal_safety[malformed]:
+  `source_memory_read_ranges (EL k mid) t = []` by
+    (simp[source_memory_read_ranges_def] >>
+     Cases_on `(EL k mid).inst_operands` >> gvs[] >>
+     rename1 `h::ops` >> Cases_on `ops` >> gvs[] >>
+     rename1 `h::h'::ops` >> Cases_on `ops` >> gvs[]) >>
   conj_tac
-  >- (simp[access_ok_def, source_memory_read_ranges_def,
-           source_memory_write_ranges_def, mem_write_ops_def, mem_read_ops_def] >>
-      Cases_on `(EL k mid).inst_operands` >> gvs[] >>
-      Cases_on `t'` >> gvs[] >> Cases_on `t''` >> gvs[]) >>
+  >- simp[access_ok_def, source_memory_write_ranges_def,
+          mem_write_ops_def, mem_read_ops_def] >>
   `MEM f C.ctx_functions` by
     (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
   `MEM (EL k mid) (fn_insts f)` by
@@ -1173,16 +1208,15 @@ Resume dload_indexed_terminal_safety[malformed]:
      simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
      first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
   `taint_ok f tn (EL k mid) s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
-  irule dload_terminal_revert_taint >> simp[] >>
-  qexistsl [`G`,`H`,`set (fn_ir_vars f) DIFF {v | retpc_var f v}`,
-             `f`,`fl`,`fs`,`s`,`tn`] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      `MEM (EL k mid).inst_opcode [REVERT; RETURNDATACOPY]` by simp[] >>
-      drule_all dload_terminal_operand_origin >> simp[]) >>
-  simp[]
+    (drule_all ptr_discipline_reachable_safety >> simp[]) >>
+  `!v. MEM (Var v) (EL k mid).inst_operands ==>
+       v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
+    (rpt strip_tac >> irule dload_terminal_operand_origin >> simp[] >>
+     qexists `EL k mid` >> simp[]) >>
+  `DISJOINT (range_bytes (source_memory_read_ranges (EL k mid) t)) un.t_mem` by
+    simp[range_bytes_def] >>
+  drule_all dload_terminal_revert_taint >>
+  simp[taint_ok_def]
 QED
 Finalise dload_indexed_terminal_safety
 

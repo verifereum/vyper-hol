@@ -33,9 +33,7 @@ The call headline is documented in the
   [Milestone 1 call schema](compiler-correctness-specification.md#milestone-1-runtime-contract-2026-10-09).
   At Milestone 1 its composition proof inherited **exactly seven ADMITTED
   stage leaves**; all seven stages are proved now. The old configured `e2e_vyper_to_evm_O1` export is retired.
-- `e2eCorrectness.e2e_vyper_to_evm` is **proved generic composition** with
-  explicit stage contracts; each L1–L13 structural producer is proved with
-  zero admission leaves. They do not prove the stages they compose.
+- Each L1–L13 structural producer is proved with zero admission leaves. They do not prove the stages they compose.
 - The outcome oracle, live fresh-frame relations, corrected source/Venom/asm
   semantics and completed [retirement ledger](../lowering/e2eLegacy.md) are
   implemented. The old false statements remain historical counterexamples,
@@ -274,9 +272,11 @@ deletions and transient storage modulo dead target storage, ordered concrete log
 and the full request list `call_requests es` (every trace entry's request,
 computed precompiles included) via `request_agree`. A source halt relates the
 same logs, accounts, transient storage and requests (`effects_agree`) with empty output.
-Failed-run requests, leftover terminal outcomes, revert data/reason and general
-abort kind are not compared, except that calldata with `calldata_dispatch` `NONE`
-requires a raised `Reverted` outcome with empty output outside resource starvation. `unspecified_behaviour_exempt` covers only exact
+Failed-run requests, leftover terminal outcomes, assertion reason strings and
+general abort kind are not compared, except that a source `Error (RevertData d)`
+requires a raised `Reverted` outcome with output exactly `d` (outside resource
+starvation, and for deployment only under `deploy_storage_ok`), and calldata with
+`calldata_dispatch` `NONE` requires a raised `Reverted` outcome with empty output outside resource starvation. `unspecified_behaviour_exempt` covers only exact
 `RuntimeError "transfer_value recipient overflow"`; the call and deployment
 state corollaries rule it out under their well-formed state hypotheses. Dynamic
 ABI decoder failures are not exempt.
@@ -487,8 +487,11 @@ stages. It exercises:
 `raw_unit_memory_ok`, and `unitShapeDefs.o1_source_unit_ok` / `unit_shape_ok`.
 S4 is forward simulation from **one initial state**: each terminating raw run
 has a terminating output at possibly different fuel; success preserves
-`observable_equiv` (including requests), abort preserves REVERT only. S6 must
-produce output shape without changing compiler hooks.
+`observable_equiv` (including requests), abort preserves REVERT only; the
+revert bytes come from the companion
+`run_venom_pipeline_correct_all_dead_revert_payload` (when both runs revert,
+the output's `vs_returndata` equals the source's). S6 must produce output shape without
+changing compiler hooks.
 
 ### H3-findings: F25/F26 and executed-driver proof debt
 
@@ -720,7 +723,7 @@ unit simulation by themselves.
 | External Call in SOME mode | CALL/STATICCALL + return decode/re-raise | Effect-free target/args/kwargs, exact interface/types/count, word/word-tuple return; kwargs and default evaluated in source order before the call; same requests/payload/decode. `NoneT` external return was not compared/admitted. Exhaustion is failed call, not stuck. |
 | Send in SOME mode | CALL (gas operand or 0) + ASSERT | Empty-data request, effects adopted on success; source failure matched by Abort. NONE remains concrete transfer. |
 | Log / concrete event encoder | Topic/data encode + LOG | Declared matching fields, supported indexed kinds; ordered concrete EVM events, not old symbolic log model. |
-| Assert/Raise | REVERT/string payload or UNREACHABLE INVALID | Ordinary assertion requires Revert; UNREACHABLE allows ExHalt/failing frame. No revert bytes/reason equality. |
+| Assert/Raise | REVERT/string payload or UNREACHABLE INVALID | Ordinary assertion requires Revert; UNREACHABLE allows ExHalt/failing frame. No reason-string equality; a custom-error raise is an `Error (RevertData d)` and its bytes are exact. |
 
 | Source failure family (H6-failures) | Boundary or proof obligation |
 |---|---|

@@ -7,6 +7,7 @@ Ancestors
   arithmetic list pair rich_list
   vfmState vfmContext vfmConstants vfmExecution vfmCompute vfmSystemContracts
   combin finite_map finite_set While
+  e2eTransactionBoundary[qualified]
   vfmExecutionProp vfmPreserves vfmDecreasesGas vfmStaticCalls
   vfmAccountDeletion vfmRunCall vfmDomainCollection vfmTotalBalance
 Libs
@@ -759,6 +760,7 @@ Proof
 QED
 
 Theorem run_system_transaction_collect_outcome:
+  ¬fIN target precompile_addresses ∧
   (lookup_account target accounts).code ≠ [] ∧
   get_delegate (lookup_account target accounts).code = NONE ∧
   ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
@@ -799,6 +801,7 @@ Proof
 QED
 
 Triviality run_system_transaction_storage_frame:
+  ¬fIN target precompile_addresses ∧
   (lookup_account target accounts).code ≠ [] ∧
   get_delegate (lookup_account target accounts).code = NONE ∧
   ^no_call_or_delete (parse_code 0 FEMPTY (lookup_account target accounts).code) ∧
@@ -833,24 +836,6 @@ Proof
   metis_tac[wf_accounts_storage_update]
 QED
 
-Theorem run_canonical_system_transaction_frame:
-  MEM (lookup_account target accounts).code
-    [beacon_roots_code; history_storage_code; withdrawal_request_code;
-     consolidation_request_code] ∧
-  run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
-    SOME (ret, accounts', dom') ⇒
-  accounts' = update_account target
-    (lookup_account target accounts with storage := (lookup_account target accounts').storage)
-    accounts ∧
-  (wf_accounts accounts ⇒ wf_accounts accounts') ∧
-  total_balance accounts' ≤ total_balance accounts ∧
-  ∃d'. dom' = Collect d'
-Proof
-  strip_tac >> drule_then strip_assume_tac canonical_system_code_frame >>
-  mp_tac run_system_transaction_storage_frame >> simp[] >>
-  metis_tac[]
-QED
-
 Triviality run_preserves_collect:
   run s = SOME (r, t) ∧ (∃d. s.msdomain = Collect d) ⇒
   ∃d. t.msdomain = Collect d
@@ -879,6 +864,70 @@ Proof
   strip_tac >>
   qpat_x_assum ‘∀d'. ∃d''. _’ (qspec_then ‘d’ mp_tac) >> simp[] >>
   strip_tac >> gvs[]
+QED
+
+(* At a precompile address the native dispatch leaves the accounts alone. *)
+Triviality run_system_transaction_precompile_frame:
+  fIN target precompile_addresses ∧
+  (lookup_account target accounts).code ≠ [] ∧
+  get_delegate (lookup_account target accounts).code = NONE ∧
+  run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
+    SOME (ret, accounts', dom') ⇒
+  accounts' = accounts ∧ ∃d'. dom' = Collect d'
+Proof
+  strip_tac >>
+  qabbrev_tac ‘st = ^system_call_start d chainId prevHashes blk accounts target data’ >>
+  ‘run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
+    (case SOME (handle (dispatch_precompiles target) handle_step st) of
+     | SOME (INR e,t) =>
+         if vfm_abort e ∨ (checked ∧ e ≠ NONE) then NONE else
+           (case t.contexts of
+            | [(c,_)] => SOME (c.returnData,
+                (if e = NONE then
+                   process_deletions t.rollback.toDelete t.rollback.accounts
+                 else accounts), t.msdomain)
+            | _ => NONE)
+     | _ => NONE)’ by
+    (qpat_x_assum ‘run_system_transaction _ _ _ _ _ _ _ _ = SOME _’ kall_tac >>
+     simp[run_system_transaction_def, code_from_tx_def, domain_check_def,
+          ignore_bind_def, bind_def, set_domain_def, return_def, NULL_EQ, Abbr‘st’]) >>
+  gvs[] >>
+  Cases_on ‘handle (dispatch_precompiles target) handle_step st’ >>
+  rename1 ‘handle (dispatch_precompiles target) handle_step st = (res,fin)’ >>
+  ‘∃c rb r. st.contexts = [(c,rb)] ∧ c.msgParams.outputTo = Memory r’ by
+    simp[Abbr‘st’, initial_context_def, initial_msg_params_def,
+         empty_return_destination_def] >>
+  ‘fin.rollback = st.rollback’ by
+    (drule_all e2eTransactionBoundaryTheory.root_precompile_rollback >>
+     disch_then (qspec_then ‘target’ mp_tac) >> simp[]) >>
+  ‘∃d'. fin.msdomain = Collect d'’ by
+    (irule (GEN_ALL precompile_preserves_collect) >>
+     qexistsl_tac [‘target’, ‘res’, ‘st’] >> simp[Abbr‘st’]) >>
+  ‘st.rollback.toDelete = [] ∧ st.rollback.accounts = accounts’ by
+    simp[Abbr‘st’, initial_rollback_def] >>
+  Cases_on ‘res’ >> gvs[AllCaseEqs(), process_deletions_def] >>
+  metis_tac[]
+QED
+
+Theorem run_canonical_system_transaction_frame:
+  MEM (lookup_account target accounts).code
+    [beacon_roots_code; history_storage_code; withdrawal_request_code;
+     consolidation_request_code] ∧
+  run_system_transaction checked (Collect d) chainId prevHashes blk accounts target data =
+    SOME (ret, accounts', dom') ⇒
+  accounts' = update_account target
+    (lookup_account target accounts with storage := (lookup_account target accounts').storage)
+    accounts ∧
+  (wf_accounts accounts ⇒ wf_accounts accounts') ∧
+  total_balance accounts' ≤ total_balance accounts ∧
+  ∃d'. dom' = Collect d'
+Proof
+  strip_tac >> drule_then strip_assume_tac canonical_system_code_frame >>
+  Cases_on ‘fIN target precompile_addresses’
+  >- (drule_all run_system_transaction_precompile_frame >> strip_tac >>
+      simp[lookup_account_def, update_account_def, GSYM UPDATE_APPLY_ID]) >>
+  mp_tac run_system_transaction_storage_frame >> simp[] >>
+  metis_tac[]
 QED
 
 Triviality initial_state_domain:

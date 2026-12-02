@@ -1,8 +1,8 @@
-(* Terminal abort observations do not compare payload states. *)
+(* Terminal abort observations; an explicit REVERT also gives equal return data. *)
 Theory o1LowerDloadAbortResult
 Ancestors
   o1SafeUpto
-  o1LowerDloadForwardAbort o1LowerDloadJointScalar o1LowerDloadJointRelation
+  o1LowerDloadForwardAbort o1LowerDloadJointScalar o1LowerDloadJointRelation o1LowerDloadHaltResult
   ptrDiscipline o1PassContract venomExecSemantics venomState venomInst
   list option gasEvents
 
@@ -24,15 +24,13 @@ Proof
   simp[dead_result_rel_def]
 QED
 
-(* Relocation may change revert bytes, but a clean scalar length of zero
-   stays zero. This is the observation needed by the NONE-dispatch path. *)
-Theorem ld_joint_revert_empty:
+Theorem ld_joint_revert_payload:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline lo C vs /\
   opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = REVERT /\
-  step_inst fuel C inst s = Abort reason s1 /\ s1.vs_returndata = [] ==>
-  ?t1. step_inst fuel C' inst t = Abort reason t1 /\ t1.vs_returndata = []
+  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
+  step_inst fuel C inst s = Abort reason s1 ==>
+  ?t1. step_inst fuel C' inst t = Abort reason t1 /\ t1.vs_returndata = s1.vs_returndata
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -44,31 +42,28 @@ Proof
   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
   simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
   rename1 `inst.inst_operands = [off_op; sz_op]` >>
-  `op_taint tn sz_op = {}` by
-    (fs[taint_ok_def] >>
-     first_x_assum (qspec_then `sz_op` mp_tac) >> simp[]) >>
+  rename1 `eval_operand off_op s = SOME off` >>
+  rename1 `eval_operand sz_op s = SOME sz` >>
   `ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) C vs` by
     metis_tac[ptr_discipline_upto_whole] >>
-  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
-    simp[gas_cut_whole] >>
-  `eval_operand sz_op s = eval_operand sz_op t` by
-    (drule ld_joint_nonaddress_operand >>
-     disch_then (qspecl_then [`sz_op`, `SUC (LENGTH vs.vs_gas_readings)`] mp_tac) >>
-     impl_tac
-     >- (simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
-              unitShapeDefsTheory.retpc_use_ok_def,
-              memLocDefsTheory.mem_read_ops_def,
-              memLocDefsTheory.mem_write_ops_def] >>
-         Cases_on `off_op = sz_op` >> simp[]) >>
-     simp[]) >>
-  `IS_SOME (eval_operand off_op t)` by
-    metis_tac[ld_joint_operand_defined, ld_active_operand_ir_var,
-              MEM, IS_SOME_DEF] >>
-  fs[revert_state_def, set_returndata_def] >>
-  gvs[] >> Cases_on `eval_operand off_op t` >> gvs[] >>
-  simp[step_inst_non_invoke] >>
-  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[revert_state_def, set_returndata_def]
+  `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by simp[gas_cut_whole] >>
+  `?y. eval_operand off_op t = SOME y /\ eval_operand sz_op t = SOME sz /\
+     !k. k < w2n sz /\ w2n off + k NOTIN tn.t_mem ==>
+       EL k (read_memory (w2n off) (w2n sz) s) =
+       EL k (read_memory (w2n y) (w2n sz) t)` by
+    (irule ld_joint_payload_slice >> metis_tac[]) >>
+  `MEM (w2n off,w2n sz) (source_memory_read_ranges inst s)` by
+    simp[contextCodegenRelTheory.source_memory_read_ranges_def,
+         contextCodegenRelTheory.memory_range_of_operands_def] >>
+  `!k. k < w2n sz ==> w2n off + k NOTIN tn.t_mem` by
+    (rpt strip_tac >>
+     `w2n off <= w2n off + k /\ w2n off + k < w2n off + w2n sz` by decide_tac >>
+     qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[taint_ok_def] >>
+     disj2_tac >> qexistsl_tac [`w2n off`, `w2n sz`, `w2n off+k`] >>
+     simp[arithmeticTheory.ADD_COMM]) >>
+  `read_memory (w2n off) (w2n sz) s = read_memory (w2n y) (w2n sz) t` by
+    (irule LIST_EQ >> simp[o1LowerDloadRangeTransportTheory.ld_read_memory_length]) >>
+  fs[revert_state_def, set_returndata_def, read_memory_def]
 QED
 
 Theorem ld_joint_revert_result:

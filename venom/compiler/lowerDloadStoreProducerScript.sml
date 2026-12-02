@@ -109,7 +109,7 @@ Proof
   drule_all ld_annotated_access_ok >> strip_tac >>
   drule_all ld_annotated_taint_ok >> strip_tac >>
   `op_taint tn dst = {}` by
-    (irule ld_taint_store_address_clean >> goal_assum (drule_at Any) >> simp[]) >>
+    (drule ld_taint_store_address_clean >> simp[]) >>
   `MEM (w2n x,32) (source_memory_write_ranges i s)` by
     simp[source_memory_write_ranges_def, fixed_source_write_range_def] >>
   `((w2n x = w2n y /\ w2n x+32 <= lo) \/

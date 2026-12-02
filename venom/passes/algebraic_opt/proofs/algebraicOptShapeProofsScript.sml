@@ -946,7 +946,10 @@ Proof
       rpt (IF_CASES_TAC >> simp[]) >>
       Cases_on `fr "not"` >> Cases_on `fr "iz"` >> simp[] >>
       Cases_on `h` >> Cases_on `h'` >> rpt strip_tac >> gvs[] >>
-      fs[inst_ir_labels_def, operand_ir_labels_def, SUBSET_DEF] >> metis_tac[]) >>
+      simp[inst_ir_labels_def, operand_ir_labels_def, SUBSET_DEF] >>
+      qpat_x_assum `!out. _ ==> _` (qspec_then `out` mp_tac) >>
+      simp[inst_ir_labels_def, operand_ir_labels_def, SUBSET_DEF] >>
+      metis_tac[]) >>
   drule ao_opt_cmp_range_labels >> strip_tac >>
   simp[inst_ir_labels_def, SUBSET_DEF]
 QED

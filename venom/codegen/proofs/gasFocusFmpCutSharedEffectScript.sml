@@ -459,7 +459,8 @@ Proof
   >- (`!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
          eval_operand op t = SOME x` by
         (rpt gen_tac >> strip_tac >>
-         `op_taint tn op = {}` by (irule cut_storage_key >> metis_tac[]) >>
+         `op_taint tn op = {}` by
+           (drule cut_storage_key >> disch_then irule >> qexists `op` >> simp[]) >>
          qpat_x_assum `^storage_values` drule_all >> simp[] >>
          metis_tac[ld_value_agree_clean, ld_value_agree_scalar]) >>
       drule_all cut_storage_load >> strip_tac >>
@@ -467,7 +468,9 @@ Proof
       irule cut_storage_load_data >> metis_tac[]) >>
   `MEM inst.inst_opcode [SSTORE; TSTORE; ISTORE]` by gvs[MEM] >>
   `inst.inst_outputs = []` by gvs[MEM, inst_wf_def] >>
-  `^store_inputs` by (match_mp_tac cut_store_inputs >> simp[]) >>
+  (* The function argument of taint_ok is now polymorphic. *)
+  `^store_inputs` by
+    (match_mp_tac (INST_TYPE [alpha |-> ``:ir_function``] cut_store_inputs) >> simp[]) >>
   Cases_on `MEM inst.inst_opcode [SSTORE; TSTORE]`
   >- (drule_all cut_storage_store >> strip_tac >> qexists `t1` >> simp[]) >>
   `inst.inst_opcode = ISTORE` by gvs[MEM] >>

@@ -951,31 +951,6 @@ val replay_endpoint_native_success =
       conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC;
 
-val replay_exit =
-  qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  request_cut_frame_projection_own >>
-  mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV)
-    (PURE_REWRITE_RULE [LET_THM]
-      request_cut_replay_own)) >>
-  (impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac))) >>
-  disch_then (DISJ_CASES_THEN2
-    (qx_choose_then `orc` (map_every assume_tac o CONJUNCTS))
-    (map_every assume_tac o CONJUNCTS))
-  >- (conj_tac
-      >- (disj1_tac >> qexists_tac `orc` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac >>
-      `fin = asm_opt_finalizer ==>
-        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-          ~MEM (Label "code_end") inst.inst_operands) /\
-        LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-        (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ _` mp_tac >>
-         POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-      mp_tac focus_static_replay_exit_for >>
-      (impl_tac >- (rpt (first_assum ACCEPT_TAC ORELSE conj_tac))) >>
-      disch_then ACCEPT_TAC) >>
-  conj_tac >- (disj2_tac >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
-  strip_tac >> rpt (first_assum ACCEPT_TAC ORELSE conj_tac ORELSE disj2_tac);
-
 Theorem focus_finalizer_selected_request_replay_own:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -1093,6 +1068,11 @@ Theorem focus_finalizer_selected_request_replay_own:
            ~MEM (Label "runtime_begin") inst.inst_operands) ==>
         ctx_sim D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+        (!fuel fuel' post tpost.
+           run_context fuel unit.cu_context
+             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+           run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+           tpost.vs_returndata = post.vs_returndata) /\
         ctx_abort_rq D unit.cu_context out.po_unit.cu_context
           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
         (fin = asm_opt_finalizer ==>
@@ -1210,7 +1190,38 @@ Resume focus_finalizer_selected_request_replay_own[endpoint_native_success]:
 QED
 
 Resume focus_finalizer_selected_request_replay_own[exit]:
-  replay_exit
+  qx_gen_tac `D` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  request_cut_frame_projection_own >>
+  mp_tac (BETA_RULE (PURE_REWRITE_RULE [LET_THM] request_cut_replay_own)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (DISJ_CASES_THEN2
+    (qx_choose_then `orc` (map_every assume_tac o CONJUNCTS))
+    (map_every assume_tac o CONJUNCTS))
+  >- (conj_tac
+      >- (disj1_tac >> qexists_tac `orc` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_tac >>
+      `fin = asm_opt_finalizer ==>
+        (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+          ~MEM (Label "code_end") inst.inst_operands) /\
+        LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+        (qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok unit.cu_context /\ _` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+      mp_tac focus_static_replay_exit_for >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then ACCEPT_TAC) >>
+  conj_tac >- (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (rpt gen_tac >>
+    disch_then (CONJUNCTS_THEN2 (mk_asm "source_revert") kall_tac) >>
+    qpat_assum `!fuel. terminates _ ==> ?u. _ = Abort ExHalt_abort u`
+      (qspec_then `fuel` mp_tac) >>
+    asm "source_revert" (fn th =>
+      pure_rewrite_tac[th, passSimulationDefsTheory.terminates_def]) >>
+    simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj2_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise focus_finalizer_selected_request_replay_own

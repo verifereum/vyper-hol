@@ -65,35 +65,20 @@ Proof
 QED
 
 Theorem revert_forward_access_taint:
-  in_revert_forward fn s /\ about_to_revert fn inst s /\
-  (inst.inst_opcode = RETURNDATACOPY \/ inst.inst_opcode = REVERT) /\
+  in_revert_forward fn s /\ inst.inst_opcode = RETURNDATACOPY /\
   EVERY (\op. op_taint tn op = {}) inst.inst_operands ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s
 Proof
   strip_tac >>
-  fs[ptrDisciplineTheory.access_ok_def, ptrDisciplineTheory.taint_ok_def,
+  conj_tac >- simp[ptrDisciplineTheory.access_ok_def] >>
+  fs[ptrDisciplineTheory.taint_ok_def,
+    contextCodegenRelTheory.source_memory_read_ranges_def,
     listTheory.EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem ptr_inst_ok_forward_revert:
-  inst.inst_opcode = REVERT /\ inst.inst_operands = [p; n] /\
-  in_revert_forward fn s /\
-  EVERY (\op. op_taint tn op = {}) inst.inst_operands /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ptr_inst_ok D 0 fuel ctx fn G tn inst s
-Proof
-  strip_tac >>
-  `access_ok 0 G fn inst s /\ taint_ok fn tn inst s` by
-    (irule revert_forward_access_taint >>
-     simp[ptrDisciplineTheory.about_to_revert_def]) >>
-  simp[ptrSafeRunTheory.ptr_inst_ok_def, ptrDisciplineTheory.allocas_from_def,
-    venomExecSemanticsTheory.step_inst_non_invoke,
-    venomExecSemanticsTheory.step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
 
 Theorem ptr_inst_ok_forward_copy:
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [p; src; n] /\
-  in_revert_forward fn s /\ about_to_revert fn inst s /\
+  in_revert_forward fn s /\
   EVERY (\op. op_taint tn op = {}) inst.inst_operands /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ptr_inst_ok D 0 fuel ctx fn G tn inst s
@@ -230,62 +215,6 @@ Proof
   strip_tac >> Cases_on `op` >>
   simp[decoderGhostFramePtrTheory.step_taint_other_output,
     ptrDisciplineTheory.op_taint_def]
-QED
-
-(* The semantic step equations are supplied by the simulation; the pointer
-   checks need neither provenance for the scratch region nor clean payload. *)
-Theorem revert_forward_pair_path_ptr:
-  ~s.vs_halted /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME copy /\
-  get_instruction bb (SUC s.vs_inst_idx) = SOME rev /\
-  copy.inst_opcode = RETURNDATACOPY /\ copy.inst_outputs = [] /\
-  copy.inst_operands = [p; Lit 0w; rds] /\
-  rev.inst_opcode = REVERT /\ rev.inst_operands = [p; rds] /\
-  op_taint tn p = {} /\ op_taint tn rds = {} /\
-  step_inst_base copy s = OK u /\
-  step_inst_base rev (u with vs_inst_idx := SUC s.vs_inst_idx) = Abort a t ==>
-  gas_path_ptr D 0 ctx fn PG G tn s 0
-    (step_prov PG G copy u) (step_taint copy s u tn) (Abort a t)
-Proof
-  strip_tac >>
-  `step_inst 0 ctx copy s = OK u` by
-    simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
-  `~is_terminator copy.inst_opcode` by simp[venomInstTheory.is_terminator_def] >>
-  `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
-    (drule_all venomInstPropsTheory.step_preserves_halted >>
-     drule_all venomInstPropsTheory.step_preserves_control_flow >> simp[]) >>
-  `in_revert_forward fn s` by
-    (irule forwarding_pair_active >> metis_tac[]) >>
-  `about_to_revert fn copy s` by
-    (simp[ptrDisciplineTheory.about_to_revert_def,
-      contextCodegenRelTheory.active_inst_def] >>
-     qexists_tac `rev` >> simp[] >> qexists_tac `bb` >>
-     drule venomExecPropsTheory.lookup_block_MEM >>
-     drule venomExecPropsTheory.lookup_block_label >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()]) >>
-  `ptr_inst_ok D 0 0 ctx fn G tn copy s` by
-    (irule ptr_inst_ok_forward_copy >>
-     fs[ptrDisciplineTheory.op_taint_def]) >>
-  qabbrev_tac `s' = u with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s'` by
-    (simp[Abbr `s'`, exprPtrUnwrapFramesTheory.copy_allocas_inst_idx] >>
-     strip_tac >> irule fragGasSeqPtrContextTheory.run_inst_seq_allocas_below_fmp >>
-     qexistsl_tac [`[copy]`, `s`] >>
-     simp[exprLoweringPropsTheory.run_inst_seq_def, venomInstTheory.is_alloca_op_def]) >>
-  `in_revert_forward fn s'` by
-    (irule forwarding_pair_active >> simp[Abbr `s'`] >> metis_tac[]) >>
-  `ptr_inst_ok D 0 0 ctx fn (step_prov PG G copy u)
-     (step_taint copy s u tn) rev s'` by
-    (irule ptr_inst_ok_forward_revert >>
-     simp[forwarding_copy_operand_taint]) >>
-  `gas_path_ptr D 0 ctx fn PG (step_prov PG G copy u)
-    (step_taint copy s u tn) s' 0 (step_prov PG G copy u)
-    (step_taint copy s u tn) (Abort a t)` by
-    (irule gas_path_ptr_abort_instruction >> simp[Abbr `s'`] >> metis_tac[]) >>
-  qunabbrev_tac `s'` >>
-  drule_at (Pat `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _`) gas_path_ptr_step >>
-  simp[] >> metis_tac[]
 QED
 
 (* Copying an inline suffix may propagate padding taint: only robust

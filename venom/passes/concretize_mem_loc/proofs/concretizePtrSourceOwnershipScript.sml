@@ -261,9 +261,14 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[ptr_observe_def] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)
   >- (simp[] >> irule ptr_tagged_step_projection >> fs[] >>
-      rpt strip_tac >>
-      gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(),
-          venomStateTheory.update_var_def, venomStateTheory.lookup_var_def, FLOOKUP_UPDATE])
+      rpt strip_tac
+      >>~- ([`dyn <= w2n b`],
+          qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+          simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+          strip_tac >>
+          gvs[venomStateTheory.update_var_def, venomStateTheory.lookup_var_def,
+              FLOOKUP_UPDATE]) >>
+      qpat_assum `_ ==> (!u1 u2. _) \/ _` mp_tac >> asm_rewrite_tac[])
   >- (simp[] >> irule ptr_owner_entry_projection >> simp[])
   >- (`ptr_ledger_erases dyn births FEMPTY FEMPTY` by
         simp[concretizePtrPrefixLedgerTheory.ptr_ledger_erases_def,

@@ -75,7 +75,7 @@ Proof
   irule LIST_EQ >> simp[ld_read_memory_length] >> rpt strip_tac >>
   `w2n x+x' NOTIN tn.t_mem` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     gvs[taint_ok_def, about_to_revert_def] >> strip_tac >>
+     gvs[taint_ok_def] >> strip_tac >>
      qpat_x_assum `!off len i. _` (qspecl_then [`w2n x`,`len`,`w2n x+x'`] mp_tac) >>
      asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_ASSOC] >> simp[]) >>
   irule ld_memory_agree_slice_element >> simp[] >>
@@ -425,7 +425,9 @@ Proof
   strip_tac >>
   `out_taint tn inst s = {} /\ written_taint tn inst s = {}` by
     metis_tac[fmp_mem_call_clean_taint] >>
-  drule_all fmp_mem_call_execute >> strip_tac >>
+  drule_all fmp_mem_call_execute >>
+  disch_then (REPEAT_TCL CHOOSE_THEN
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
   `w1 = w2 /\ r1.vs_returndata = r2.vs_returndata /\
    ld_shared_agree D s.vs_call_ctx.cc_address
     (tn with <|t_stor := if adopt_guard rq1.cr_static s r1 (HD s.vs_outcomes).co_success
@@ -441,25 +443,44 @@ Proof
   `ld_shared_agree D s.vs_call_ctx.cc_address
     (step_taint inst s (update_var out w1 r1) tn)
     (update_var out w1 r1) (update_var out w2 r2)` by
-    (irule fmp_mem_call_shared >> metis_tac[]) >>
+    (irule (INST_TYPE [``:'a`` |-> ``:ir_function``] fmp_mem_call_shared) >>
+     conj_tac >- simp[] >>
+     conj_tac >- (qexists_tac `fn` >> simp[]) >>
+     qexistsl_tac [`addr`,`gas`,`kind`,`off`,`rq1`,`static`,`sz`,`value`] >>
+     simp[Excl "consume_call_outcome_eq"]) >>
   `ld_memory_agree (fmp_ld_sites sm) eom
     (step_taint inst s (update_var out w1 r1) tn).t_mem
     (update_var out w1 r1).vs_memory (update_var out w2 r2).vs_memory` by
     (irule fmp_mem_call_return_memory >> metis_tac[]) >>
+  qpat_x_assum `w1 = w2` SUBST_ALL_TAC >>
+  qpat_x_assum `ld_memory_agree _ _ _ _ _`
+    (assume_tac o SIMP_RULE (srw_ss()) [Excl "consume_call_outcome_eq"]) >>
   qexists_tac `update_var out w2 r2` >>
-  gvs[Excl "consume_call_outcome_eq"] >>
-  `s.vs_halted = t.vs_halted` by fs[fmp_stage_rel_def] >>
+  simp[Excl "consume_call_outcome_eq"] >>
+  conj_tac >-
+    (`r1.vs_vars = s.vs_vars` by
+       (qpat_x_assum `consume_call_outcome _ _ _ s = _` mp_tac >>
+        simp[consume_call_outcome_eq] >> strip_tac >> gvs[]) >>
+     `r2.vs_vars = t.vs_vars` by
+       (qpat_x_assum `consume_call_outcome _ _ _ t = _` mp_tac >>
+        simp[consume_call_outcome_eq] >> strip_tac >> gvs[]) >>
+     simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"]) >>
+  conj_tac >-
+    (simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"] >>
+     qpat_x_assum `MEM inst.inst_opcode _` mp_tac >> simp[MEM] >>
+     strip_tac >>
+     simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
+          op_taint_def, set_var_taint_def, fmp_value_rel_def, ld_value_agree_def,
+          FLOOKUP_DRESTRICT, word_agree_except_def, Excl "consume_call_outcome_eq"]) >>
+  `~t.vs_halted` by fs[fmp_stage_rel_def, Excl "consume_call_outcome_eq"] >>
   qpat_x_assum `consume_call_outcome _ _ _ s = _`
     (SUBST1_TAC o SYM o PURE_REWRITE_RULE [consume_call_outcome_eq, pairTheory.SND] o
      AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
+  simp[update_var_def, Excl "consume_call_outcome_eq"] >>
   qpat_x_assum `consume_call_outcome _ _ _ t = _`
     (SUBST1_TAC o SYM o PURE_REWRITE_RULE [consume_call_outcome_eq, pairTheory.SND] o
      AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
-  simp[update_var_def, FLOOKUP_UPDATE, Excl "consume_call_outcome_eq"] >>
-  simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
-       op_taint_def, set_var_taint_def, fmp_value_rel_def, ld_value_agree_def,
-       FLOOKUP_DRESTRICT, MEM] >>
-  gvs[MEM] >> simp[word_agree_except_def]
+  simp[Excl "consume_call_outcome_eq"]
 QED
 
 Theorem fmp_mem_call_exception[local]:

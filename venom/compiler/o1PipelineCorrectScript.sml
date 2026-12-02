@@ -2,7 +2,7 @@
  * The three planned O1 producers, PLAN §5.8 S4-S6.
  * S4 and S6 follow from the per-pass contracts (o1ContractTheorems) by the
  * composition in o1PipelineCompose; the only admissions on their path are
- * the eleven contract theorems, one per pass run.  S5 follows from the
+ * the contract theorems.  S5 follows from the
  * output's memory invariant and the generated plan's spill layout.
  * No compiler hook or final-unit check is changed to obtain output shape.
  * S4 supplies the lowered output invariant at its chosen input oracle;
@@ -151,9 +151,9 @@ Proof
   qexists_tac `vs_in` >> metis_tac[ctx_sim_fuel_imp_ctx_sim]
 QED
 
-(* S4 with the dead bytes chosen after the run: one input state serves
- * every well-formed D (dead_wf). *)
-Theorem run_venom_pipeline_correct_all_dead:
+(* S4 with the dead bytes chosen after the run, keeping a source revert's
+ * payload. *)
+Theorem run_venom_pipeline_correct_all_dead_revert_payload:
   !lo rpolicy unit out vs_out fmp.
     o1_pipeline rpolicy unit = SOME out /\
     o1_source_unit_ok unit /\
@@ -173,7 +173,11 @@ Theorem run_venom_pipeline_correct_all_dead:
        mem_inv dload_offset_ok unit.cu_context vs_in /\
        mem_inv dload_headroom_ok unit.cu_context vs_in ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       o1_lowered_inv out.po_unit.cu_context vs_out)
+       o1_lowered_inv out.po_unit.cu_context vs_out /\
+       !fuel fuel' post tpost.
+         run_context fuel unit.cu_context vs_in = Abort Revert_abort post /\
+         run_context fuel' out.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
+         tpost.vs_returndata = post.vs_returndata)
 Proof
   rpt strip_tac >>
   `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> fs[]) >>
@@ -194,12 +198,17 @@ Proof
   fs[o1_pipeline_def] >>
   drule_all o1_pipeline_stage_facts_all_dead >> strip_tac >>
   first_x_assum (qspecl_then [`fmp`, `vs_out`] mp_tac) >>
-  simp[fmp_variant_room_def] >> strip_tac >>
-  qexists_tac `vs_in` >> simp[] >> rpt strip_tac >>
-  `vs_in.vs_fmp = vs_in.vs_initial_fmp` by
-    gvs[raw_variant_def, gas_variant_def,
-        venomStateTheory.venom_state_component_equality] >>
-  metis_tac[]
+  simp[] >> disch_then (qx_choose_then `vi` strip_assume_tac) >>
+  qexists_tac `vi` >> simp[] >> rpt gen_tac >> strip_tac >> strip_tac >>
+  `vi.vs_fmp = vi.vs_initial_fmp` by
+    gvs[raw_variant_def, gas_variant_def, venom_state_component_equality] >>
+  `o1_pre_walk_inv D unit.cu_context vi` by metis_tac[] >>
+  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
+  simp[fmp_variant_room_def] >> strip_tac >> simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `!fuel post. run_context fuel _ vi = _ ==> _` drule >>
+  disch_then strip_assume_tac >>
+  metis_tac[o1PassLiftTheory.run_context_revert_unique]
 QED
 
 Theorem o1_lowered_inv_fixed_pointer[local]:

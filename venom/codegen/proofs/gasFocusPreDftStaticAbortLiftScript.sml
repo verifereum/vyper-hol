@@ -40,17 +40,9 @@ Proof
   strip_tac >>
   `!k. k <= 9 ==> o1_ctx_shape (stage k)` by metis_tac[] >>
   `!k. k <= 9 ==> EVERY (o1_fn_row k) (stage k).ctx_functions` by metis_tac[] >>
-  `ctx_sim_fuel I D unit.cu_context (stage 7)
-     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)
-     (vs0 with vs_gas_readings := raw ++ [0w]) /\
-   ctx_abort_rq D unit.cu_context (stage 7)
-     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)
-     (vs0 with vs_gas_readings := raw ++ [0w]) /\
-   o1_inv D 7 (stage 7) (vs0 with vs_gas_readings := raw ++ [0w])` by
-    (irule (SRULE [EVAL ``LENGTH o1_fn_passes``]
-       o1_pipeline_pre_dft_sim_static_abort_fixed) >>
-     metis_tac[]) >>
-  simp[] >> rpt strip_tac >>
+  drule_all (SRULE [EVAL ``LENGTH o1_fn_passes``]
+    o1_pipeline_pre_dft_sim_static_abort_fixed) >>
+  strip_tac >> simp[] >> rpt strip_tac >>
   qmatch_asmsub_abbrev_tac `run_context b C v7 = Abort ExHalt_abort u7` >>
   qmatch_goalsub_abbrev_tac `run_context fuel src vi` >>
   `dead_result_rel D (run_context fuel src vi) (run_context fuel C v7)` by

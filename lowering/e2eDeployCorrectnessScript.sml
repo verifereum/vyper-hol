@@ -217,6 +217,10 @@ Theorem deploy_gas_link_from_focus[local]:
                unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
           ctx_sim D unit.cu_context out.po_unit.cu_context
             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (!fuel fuel' post tpost.
+             run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+             run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+             tpost.vs_returndata = post.vs_returndata) /\
           ctx_abort_rq D unit.cu_context out.po_unit.cu_context
             (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
           (fin = asm_opt_finalizer ==>
@@ -258,6 +262,10 @@ Theorem deploy_gas_link_from_focus[local]:
                  mem_inv dload_headroom_ok dunit.cu_context vs ==>
                  ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
                    vs_out /\
+                 (!fuel fuel' post tpost.
+                    run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
+                    run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
+                    tpost.vs_returndata = post.vs_returndata) /\
                  (fin = asm_opt_finalizer ==>
                     code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
                  o1_lowered_inv dout.po_unit.cu_context
@@ -426,6 +434,10 @@ Theorem deploy_pipeline_gas_link:
                  mem_inv dload_headroom_ok dunit.cu_context vs ==>
                  ctx_sim D dunit.cu_context dout.po_unit.cu_context vs
                    vs_out /\
+                 (!fuel fuel' post tpost.
+                    run_context fuel dunit.cu_context vs = Abort Revert_abort post /\
+                    run_context fuel' dout.po_unit.cu_context vs_out = Abort Revert_abort tpost ==>
+                    tpost.vs_returndata = post.vs_returndata) /\
                  (fin = asm_opt_finalizer ==>
                     code_end_offset_ok (raw_reachable vs_out) dout.po_unit.cu_context) /\
                  o1_lowered_inv dout.po_unit.cu_context
@@ -434,14 +446,8 @@ Theorem deploy_pipeline_gas_link:
 Proof
   mp_tac deploy_gas_link_from_focus >>
   impl_tac
-  >- (rpt gen_tac >>
-      disch_then (ACCEPT_TAC o MATCH_MP focus_producer_finalizer_own)) >>
-  disch_then (fn th =>
-    rpt gen_tac >> disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-    qspecl_then [`fin`, `policy`, `tops`, `runtime_bc`, `rpolicy`,
-      `dunit`, `dout`, `prog`, `prog'`, `cplan`, `am`, `tx`, `es`,
-      `vs_out`, `fmp`, `r`, `es'`] mp_tac th >>
-    asm_rewrite_tac [])
+  >- (rpt gen_tac >> MATCH_ACCEPT_TAC focus_producer_finalizer_own) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* The -O none case of e2e_deploy_correctness: PLAN 5.11, D28, section 9.

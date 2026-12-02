@@ -163,7 +163,10 @@ Proof
          qexistsl_tac [`G`, `fn`, `inst`, `ops`, `rv`, `s`] >>
          asm_rewrite_tac[]) >>
       `op_taint tn ops.iao_ofst = {}` by
-        (irule memory_offset_taint_empty >> metis_tac[]) >>
+        (irule (INST_TYPE [alpha |-> ``:ir_function``] memory_offset_taint_empty) >>
+         qexistsl_tac [`fn`, `inst`, `s`] >> simp[] >>
+         qpat_x_assum `(_ /\ mem_write_ops _ = _) \/ _` mp_tac >>
+         tautLib.TAUT_TAC) >>
       `!v. ops.iao_ofst = Var v ==> ~retpc_var fn v /\ FLOOKUP rv v = NONE` by
         (rpt strip_tac >>
          metis_tac[disciplined_memory_offset_not_retpc]) >>

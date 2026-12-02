@@ -125,7 +125,7 @@ Proof
     (qpat_x_assum `ptr_safe_step _ _ _ _ clip _ _ _ _ _` kall_tac >>
      asm_rewrite_tac[ptrSafeRunTheory.ptr_safe_step_def,
        ptrSafeRunTheory.ptr_inst_ok_def, ptrDisciplineTheory.access_ok_def,
-       ptrDisciplineTheory.taint_ok_def, ptrDisciplineTheory.about_to_revert_def]) >>
+       ptrDisciplineTheory.taint_ok_def]) >>
   `ptr_safe_step D lo fuel ctx fn PG G tn i s` by metis_tac[] >>
   `mem_safe_step fuel ctx i s` by fs[] >>
   PURE_REWRITE_TAC[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac

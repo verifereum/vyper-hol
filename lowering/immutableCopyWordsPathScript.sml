@@ -102,7 +102,7 @@ Proof
   simp[ptrSafeRunTheory.ptr_inst_ok_def,
        venomExecSemanticsTheory.step_inst_non_invoke] >>
   qpat_x_assum `MEM _ _` mp_tac >> simp[] >> strip_tac >>
-  simp[access_ok_def, taint_ok_def, about_to_revert_def,
+  simp[access_ok_def, taint_ok_def,
        contextCodegenRelTheory.in_revert_forward_def,
        allocas_from_def, allocas_below_fmp_def] >>
   strip_tac >> fs[] >> metis_tac[]

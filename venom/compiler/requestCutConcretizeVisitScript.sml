@@ -131,7 +131,8 @@ Proof
      drule ld_external_layout_scalars >>
      disch_then (qspec_then `op` mp_tac) >> simp[] >> metis_tac[]) >>
   `MEM off a.po_inst.inst_operands /\ MEM sz a.po_inst.inst_operands /\ MEM sz scalars` by
-    gvs[MEM] >>
+    (qpat_assum `(_ /\ a.po_inst.inst_operands = _ /\ scalars = _) \/ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> simp[MEM]) >>
   `?p q bytes. eval_operand off s = SOME p /\ eval_operand off t = SOME q /\
     eval_operand sz s = SOME bytes /\ eval_operand sz t = SOME bytes` by metis_tac[] >>
   `mem_read_ops a.po_inst = SOME (THE (mem_read_ops a.po_inst)) /\
@@ -147,12 +148,8 @@ Proof
   `!j. j < w2n bytes ==> w2n p + j NOTIN a.po_taint.t_mem` by
     (rpt strip_tac >>
      `w2n p <= w2n p + j /\ w2n p + j < w2n p + w2n bytes` by decide_tac >>
-     `~about_to_revert a.po_fn a.po_inst a.po_state` by
-       fs[MEM, about_to_revert_def] >>
      qpat_assum `taint_ok _ _ _ _`
-       (fn taint =>
-          qpat_assum `~about_to_revert _ _ _` (fn live =>
-            mp_tac (MATCH_MP (CONJUNCT2 (REWRITE_RULE [taint_ok_def] taint)) live))) >>
+       (fn taint => mp_tac (CONJUNCT2 (REWRITE_RULE [taint_ok_def] taint))) >>
      disch_then (qspecl_then [`w2n p`,`w2n bytes`,`w2n p + j`] mp_tac) >>
      simp[] >>
      qpat_assum `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`

@@ -67,7 +67,7 @@ compiler, emitter, fixture or test expectation changes.
 | e2eCorrectness: `source_unit_execution_correct_legacy` | clean source-unit definition consumed by §8.1/§2.1 |
 | e2eCorrectness: `run_context_zero_error` (local) | `external_call_result_rel_terminates` / nonterminal rejection, not fuel zero |
 | e2eCorrectness: `source_unit_execution_through_pipeline` (local) | `ctx_transform_correct_forward` plus clean result transport |
-| e2eCorrectness: `e2e_vyper_to_evm_legacy` | exact admission-free `e2e_vyper_to_evm` (§8.1) |
+| e2eCorrectness: `e2e_vyper_to_evm_legacy` | removed; the generic §8.1 composition `e2e_vyper_to_evm` was deleted when results began pinning exact revert bytes |
 | e2eCorrectness: `evm_correspondence_to_call_result` (local, direct admission) | frame-aware generic composition; removed, not proved by alias |
 | e2eCorrectness: old `vyper_call_correct` | `vyper_call_correct_guarded`, the basis of the fixed-storage headline |
 | configuredE2ECorrectness: `e2e_vyper_to_evm_O1` | exact §2.1 O1 top theorem; wrapper no longer configured |

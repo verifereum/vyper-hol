@@ -231,7 +231,7 @@ Proof
   COND_CASES_TAC >> gvs[reraise_def]
 QED
 
-Triviality root_precompile_rollback:
+Theorem root_precompile_rollback:
   s.contexts = [(ctxt, rb)] /\ ctxt.msgParams.outputTo = Memory r ==>
   (SND (handle (dispatch_precompiles addr) handle_step s)).rollback = s.rollback
 Proof

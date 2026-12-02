@@ -270,7 +270,10 @@ Proof
     (mp_tac raw_revert_value_prefix_from_tail >>
      (impl_tac >-
        (rpt gen_tac >> strip_tac >>
-        drule_all raw_revert_compiled_tail_joint >> simp[])) >>
+        drule_all raw_revert_compiled_tail_joint >>
+        disch_then (qspecl_then [`explicit`,`PG`]
+          (qx_choosel_then [`w`,`G'`,`tn'`] strip_assume_tac)) >>
+        qexistsl [`w`,`G'`,`tn'`] >> first_assum ACCEPT_TAC)) >>
      disch_then irule >> metis_tac[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule expr_vv_sim_stack_prefix >> simp[] >>

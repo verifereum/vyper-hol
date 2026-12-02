@@ -102,7 +102,7 @@ Theorem dload_log_slice[local]:
   LENGTH ops = w2n tc /\ eval_operands ops s = SOME topics /\
   eval_operand a s = SOME x /\ eval_operand sz s = SOME z /\
   access_ok lo G f i s /\ ~in_revert_forward f s /\
-  taint_ok f tn i s /\ ~about_to_revert f i s /\
+  taint_ok f tn i s /\
   dload_live_layout lo sf tf fs /\ dload_memory_match fl lo fs tn un s t /\
   dload_value_word fl fs {} (op_prov G a) q x y ==>
   TAKE (w2n z) (DROP (w2n x) s.vs_memory ++ REPLICATE (w2n z) 0w) =
@@ -167,7 +167,7 @@ Theorem dload_boundary_core_log:
   i.inst_opcode = LOG /\ i.inst_outputs = [] /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
-  ~about_to_revert f i s /\ s.vs_labels = t.vs_labels /\
+  s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V /\ v IN U) /\
   (!v. v IN U ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
   dload_boundary_core fl lo fs V Ws PG PH G H tn un s t cs ds /\

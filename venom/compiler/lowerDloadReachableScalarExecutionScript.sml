@@ -69,7 +69,7 @@ Proof
   Cases_on `i.inst_opcode = MUL`
   >- suspend "mul" >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule ld_taint_operand_clean >>
+    (rpt strip_tac >> irule (INST_TYPE [``:'a`` |-> ``:ir_function``] ld_taint_operand_clean) >>
      qexistsl [`fn`, `i`, `s`] >> simp[] >>
      qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
      strip_tac >> gvs[]) >>

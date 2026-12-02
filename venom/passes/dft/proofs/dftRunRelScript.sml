@@ -8,7 +8,7 @@ Theory dftRunRel
 Ancestors
   dftScheduleOrder dftStructural dftPermSim dftDefs passSharedDefs venomExecSemantics venomWf
   venomInst venomState venomEffects venomExecProps list finite_map sorting rich_list dftCorrectness
-  dftAvailability dftWf dftIndexedExec
+  dftAvailability dftWf dftIndexedExec dftFrontEquiv
   unitLabelMapIdentity gasOracleReplay stateEquiv opcodeClass oracleExecProps
   venomWfProps
 Libs
@@ -2611,9 +2611,15 @@ Proof
      `y.inst_opcode <> INVOKE /\ y.inst_opcode <> CODECOPY /\
       ~dft_swap_runtime_error_opcode y.inst_opcode` by
        (fs[dft_gas_swap_pair_def] >>
+        drule dftBlockSimTheory.effects_independent_write_read_disjoint >>
+        strip_tac >>
+        `Eff_MEMORY IN write_effects x.inst_opcode` by
+          simp[write_effects_def, all_effects_def] >>
+        `Eff_MEMORY NOTIN write_effects y.inst_opcode` by
+          metis_tac[pred_setTheory.IN_DISJOINT] >>
         simp[dft_swap_runtime_error_opcode_def] >> rpt strip_tac >>
-        gvs[effects_independent_def, read_effects_def, write_effects_def,
-            all_effects_def]) >>
+        qpat_x_assum `Eff_MEMORY NOTIN write_effects _` mp_tac >>
+        simp[write_effects_def, all_effects_def]) >>
      `!op. MEM op y.inst_operands ==> ?v. eval_operand op s = SOME v` by
        metis_tac[] >>
      Cases_on `y.inst_opcode = ASSERT`
@@ -2928,25 +2934,6 @@ Proof
   Cases_on `eval_phis (s with vs_gas_readings := gs) pre` >> simp[lift_result_def]
 QED
 
-Theorem dft_pseudo_partition[local]:
-  !xs. (!i j. i < j /\ j < LENGTH xs /\ is_pseudo (EL j xs).inst_opcode ==>
-    is_pseudo (EL i xs).inst_opcode) ==>
-  xs = FILTER (\i. is_pseudo i.inst_opcode) xs ++
-       FILTER (\i. ~is_pseudo i.inst_opcode) xs
-Proof
-  Induct >- simp[] >> rpt strip_tac >>
-  Cases_on `is_pseudo h.inst_opcode` >> simp[]
-  >- (first_x_assum irule >> rpt strip_tac >>
-      first_x_assum (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
-  `EVERY (\i. ~is_pseudo i.inst_opcode) xs` by
-    (simp[EVERY_EL] >> rpt strip_tac >>
-     first_x_assum (qspecl_then [`0`, `SUC n`] mp_tac) >> simp[]) >>
-  `FILTER (\i. is_pseudo i.inst_opcode) xs = []` by
-    simp[FILTER_EQ_NIL] >>
-  `FILTER (\i. ~is_pseudo i.inst_opcode) xs = xs` by
-    simp[FILTER_EQ_ID] >> simp[]
-QED
-
 Theorem dft_run_block_gas:
   !fn bb bb' s' fuel C.
   wf_ssa fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
@@ -2973,7 +2960,7 @@ Proof
   `bb.bb_instructions =
     FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions ++
     FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions` by
-    (irule dft_pseudo_partition >> metis_tac[pseudos_prefix_def]) >>
+    (ho_match_mp_tac prefix_filter_partition >> fs[pseudos_prefix_def]) >>
   qmatch_asmsub_abbrev_tac `bb'.bb_instructions = pre ++ scheduled_body` >>
   qabbrev_tac `xs = FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions` >>
   `EVERY (from_block bb.bb_instructions) scheduled_body` by

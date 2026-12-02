@@ -12,7 +12,7 @@ Theorem dload_call_clean_slice:
   mem_read_ops i = SOME ops /\ ops.iao_ofst = a /\
   MEM (w2n x,w2n z) (source_memory_read_ranges i s) /\
   access_ok lo G f i s /\ ~in_revert_forward f s /\
-  taint_ok f tn i s /\ ~about_to_revert f i s /\
+  taint_ok f tn i s /\
   dload_live_layout lo sf tf fs /\ dload_memory_match fl lo fs tn un s t /\
   dload_value_word fl fs {} (op_prov G a) q x y ==>
   TAKE (w2n z) (DROP (w2n x) s.vs_memory ++ REPLICATE (w2n z) 0w) =
@@ -91,7 +91,7 @@ Theorem dload_call_evaluated_inputs:
     i.inst_operands = [gas;addr;a;sz;r;rs])) /\
   ptr_use_ok P pv i /\ FDOM G SUBSET pv /\
   access_ok lo G f i s /\ taint_ok f tn i s /\
-  ~in_revert_forward f s /\ ~about_to_revert f i s /\
+  ~in_revert_forward f s /\
   s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN U) /\
   (!v. MEM (Var v) (TL i.inst_operands) ==> v IN V) /\
@@ -127,8 +127,16 @@ Proof
                  else [addr;sz;rs]) ==>
      op_prov G op = NONE /\
      (!arg. MEM arg i.inst_operands ==> op_taint tn arg = {})` by
-    (gen_tac >> disch_tac >> irule dload_call_operand_safety >>
-     gvs[] >> metis_tac[]) >>
+    (gen_tac >> disch_tac >>
+     Q.SUBGOAL_THEN
+       `((i.inst_opcode = CALL /\
+          i.inst_operands = [gas;addr;value;a;sz;r;rs] /\
+          MEM op [addr;value;sz;rs]) \/
+         (i.inst_opcode = STATICCALL /\
+          i.inst_operands = [gas;addr;a;sz;r;rs] /\
+          MEM op [addr;sz;rs]))` assume_tac
+     >- (qpat_x_assum `MEM op (if _ then _ else _)` mp_tac >> fs[]) >>
+     drule_all dload_call_operand_safety >> simp[]) >>
   `!op. MEM op (if i.inst_opcode = CALL then [addr;value;sz;rs]
                  else [addr;sz;rs]) ==>
      eval_operand op s = eval_operand op t` by

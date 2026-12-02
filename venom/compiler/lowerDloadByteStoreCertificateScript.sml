@@ -98,9 +98,9 @@ Proof
   drule_all ld_annotated_access_ok >> strip_tac >>
   drule_all ld_annotated_taint_ok >> strip_tac >>
   `op_taint tn dst = {}` by
-    (irule ld_taint_operand_clean >> goal_assum (drule_at Any) >> simp[]) >>
+    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
   `op_taint tn value = {}` by
-    (irule ld_taint_operand_clean >> goal_assum (drule_at Any) >> simp[]) >>
+    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
   `v = w` by
     (drule ld_owned_operand_clean >> disch_then (qspec_then `value` mp_tac) >> simp[]) >>
   `MEM (w2n x,1) (source_memory_write_ranges i s)` by

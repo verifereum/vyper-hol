@@ -21,9 +21,9 @@ Proof
   `!v. op = Var v ==> ~retpc_var f.lf_fn v` by
     (gen_tac >> disch_tac >> irule ld_numeric_operand_nonopaque >>
      simp[] >> qexists_tac `inst` >> gvs[MEM] >> metis_tac[]) >>
-  `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl_tac [`f.lf_fn`, `inst`, `f.lf_src`] >> gvs[MEM]) >>
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+    gvs[MEM] >>
+  `op_taint tn op = {}` by (drule_all ld_numeric_operand_untainted >> simp[]) >>
   `IS_SOME (eval_operand op f.lf_src)` by
     (drule ld_vars_operand_defined >> simp[] >> metis_tac[]) >>
   Cases_on `eval_operand op f.lf_src` >> gvs[] >>

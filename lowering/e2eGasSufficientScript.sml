@@ -1185,6 +1185,75 @@ Proof
   FIRST_ASSUM ACCEPT_TAC
 QED
 
+Theorem deploy_gas_optimized_result:
+  o1PipelineCorrect$o1_pipeline rpolicy dunit = SOME dout /\
+  o1_source_unit_ok dunit /\
+  unit_entry_no_params dunit /\
+  unit_defs_reach_uses dunit /\ unit_fmp_unsealed dunit /\ o1_run_state_ok vs /\
+  reserved_intervals_wf dunit.cu_context.ctx_global_reserved /\
+  EVERY (\fn. fn.fn_eom = NONE) dunit.cu_context.ctx_functions /\
+  fixed_region_reserved (imm_len tops) dunit.cu_context /\
+  (!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
+         eom <= w2n vs.vs_initial_fmp) /\
+  w2n vs.vs_initial_fmp <= w2n fmp /\
+  (!vi. raw_variant fmp vi vs ==>
+    ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
+      raw_unit_memory_ok dunit.cu_context vi /\
+      ptr_discipline (imm_len tops) dunit.cu_context vi /\
+      taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
+      mem_inv dload_offset_ok dunit.cu_context vi /\
+      mem_inv dload_headroom_ok dunit.cu_context vi /\
+      deploy_venom_result_rel H tops runtime_bc tx
+        (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] [])
+        (run_context efuel dunit.cu_context vi)) /\
+  deploy_source_ok tops am tx /\ ALOOKUP am.sources tx.target = NONE /\
+  (!obs. ~deploy_source_exempt tops
+    (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] [])) ==>
+  ?vs_in (H : (bool # bytes32 # type_value) list # num list) obs vfuel.
+    raw_variant fmp vs_in vs /\
+    ctx_sim (deploy_dead H tops runtime_bc am tx)
+      dunit.cu_context dout.po_unit.cu_context vs_in vs /\
+    o1_lowered_inv dout.po_unit.cu_context vs /\
+    deploy_venom_result_rel H tops runtime_bc tx
+      (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] [])
+      (run_context vfuel dout.po_unit.cu_context vs)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`, `fmp`]
+    mp_tac run_venom_pipeline_correct_all_dead_revert_payload >>
+  (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+  disch_then (qx_choose_then `vs_in` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `!vi. raw_variant _ vi vs ==> _`
+    (drule_then (qx_choosel_then [`H`, `obs`, `efuel`]
+      (map_every assume_tac o CONJUNCTS))) >>
+  qpat_assum `!D. dead_wf D ==> _`
+    (qspec_then `deploy_dead H tops runtime_bc am tx` mp_tac) >>
+  (impl_tac >- simp[deploy_dead_wf]) >>
+  (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `terminates (run_context efuel dunit.cu_context vs_in)` by
+    (drule_then ACCEPT_TAC deploy_venom_result_rel_terminates) >>
+  qpat_assum `ctx_sim (deploy_dead H tops runtime_bc am tx) _ _ vs_in vs`
+    (qspec_then `efuel` (drule_then (qx_choose_then `vfuel` assume_tac)) o
+     REWRITE_RULE [ctx_sim_def]) >>
+  qexistsl_tac [`vs_in`, `H`, `obs`, `vfuel`] >>
+  ntac 3 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  qspecl_then [`H`, `tops`, `runtime_bc`, `am`, `tx`, `SOME vs.vs_outcomes`, `obs`,
+               `load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] []`,
+               `run_context efuel dunit.cu_context vs_in`,
+               `run_context vfuel dout.po_unit.cu_context vs`] MATCH_MP_TAC
+    deploy_venom_result_rel_dead >>
+  simp_tac bool_ss [] >>
+  ntac 3 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  conj_tac >- (qpat_assum `!obs. ~deploy_source_exempt _ _` (qspec_then `obs` ACCEPT_TAC)) >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  rpt strip_tac >>
+  Cases_on `run_context vfuel dout.po_unit.cu_context vs` >>
+  qpat_x_assum `dead_result_rel _ _ _` mp_tac >>
+  simp[dead_result_rel_def] >>
+  metis_tac[]
+QED
+
 (* Use the selected raw execution to rule out the oversized CREATE exit,
    then transport the evaluated size back from the optimized site. *)
 Theorem deploy_raw_reachable_create_size_exempt_mods:
@@ -1508,10 +1577,6 @@ Proof
         taint_within (deploy_dead H tops runtime_bc am tx) dunit.cu_context vi /\
         mem_inv dload_offset_ok dunit.cu_context vi /\
         mem_inv dload_headroom_ok dunit.cu_context vi /\
-        mem_inv (\c f inst s. inst_dload_in_section inst s /\
-                             s.vs_code = vi.vs_code /\
-                             s.vs_data_section = vi.vs_data_section)
-          dunit.cu_context vi /\
         deploy_venom_result_rel H tops runtime_bc tx
           (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] [])
           (run_context efuel dunit.cu_context vi)` by
@@ -1539,37 +1604,17 @@ Proof
   `!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
          eom <= w2n vs.vs_initial_fmp` by
     metis_tac[generate_context_plan_eom_room] >>
-  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`,
-               `fmp`] mp_tac run_venom_pipeline_correct_all_dead >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_assum `!vi. raw_variant _ vi vs ==> _`
-    (qspec_then `vs_in` mp_tac) >>
-  impl_tac >- simp[] >>
-  disch_then (qx_choosel_then [`H`, `gobs`, `efuel`] strip_assume_tac) >>
-  qabbrev_tac `D = deploy_dead H tops runtime_bc am tx` >>
-  `dead_wf D` by simp[Abbr`D`, deploy_dead_wf] >>
-  `ctx_sim D dunit.cu_context dout.po_unit.cu_context vs_in vs /\
-   o1_lowered_inv dout.po_unit.cu_context vs` by metis_tac[] >>
+  `ALOOKUP am.sources tx.target = NONE` by fs[deploy_state_rel_def] >>
+  `!obs. ~deploy_source_exempt tops
+     (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] [])` by
+    fs[deploy_gas_source_exempt_def] >>
+  drule_then (qspecl_then [`vs`, `tx`, `tops`, `runtime_bc`, `fmp`, `am`] mp_tac)
+    deploy_gas_optimized_result >>
+  (impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`vs_in`, `H`, `gobs`, `vfuel`]
+    (map_every assume_tac o CONJUNCTS)) >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-  `!obs. ~deploy_source_exempt tops
-     (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE, tops)] [])`
-    by fs[deploy_gas_source_exempt_def] >>
-  (* what the compiled constructor returns *)
-  `terminates (run_context efuel dunit.cu_context vs_in)` by
-    metis_tac[deploy_venom_result_rel_terminates] >>
-  `?vfuel. dead_result_rel D (run_context efuel dunit.cu_context vs_in)
-             (run_context vfuel dout.po_unit.cu_context vs)` by
-    metis_tac[ctx_sim_def] >>
-  `~deploy_source_exempt tops
-      (load_contract (SOME vs.vs_outcomes) gobs am tx [(NONE, tops)] [])` by fs[] >>
-  qspecl_then [`H`, `tops`, `runtime_bc`, `am`, `tx`,
-               `SOME vs.vs_outcomes`, `gobs`,
-               `load_contract (SOME vs.vs_outcomes) gobs am tx [(NONE, tops)] []`,
-               `run_context efuel dunit.cu_context vs_in`,
-               `run_context vfuel dout.po_unit.cu_context vs`] mp_tac
-    deploy_venom_result_rel_dead >>
-  impl_tac >- fs[Abbr`D`, deploy_state_rel_def] >> strip_tac >>
   qpat_x_assum `!g' am tx es Inv. _`
     (qspecl_then [`g'`, `am`, `tx`, `es`, `raw_reachable vs`] mp_tac) >>
   impl_tac

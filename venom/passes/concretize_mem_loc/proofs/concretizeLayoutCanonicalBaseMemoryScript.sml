@@ -142,7 +142,9 @@ Theorem layout_canonical_ordinary_memory_pending:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  ctx_inst_ids_distinct C /\
+  (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+   code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
@@ -200,14 +202,15 @@ Proof
      `g.lop_anns = (rp,rv)::anns` by metis_tac[] >>
      `g.lop_cursor < LENGTH (MAP FST path)` by simp[] >>
      FIRST [(`MEM i.inst_opcode [MLOAD; ILOAD]` by simp[] >>
-         drule_all layout_word_load_trace_step),
-       drule_all layout_mcopy_trace_step,
-       drule_all layout_istore_trace_step,
+         drule_all layout_word_load_trace_step_static),
+       drule_all layout_mcopy_trace_step_headroom_static,
+       drule_all layout_istore_trace_step_headroom_static,
        (`calldata_reader_shape i` by simp[calldata_reader_shape_def] >>
          drule_all layout_calldata_reader_trace_step),
        (`MEM i.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES]` by simp[] >>
-         drule_all layout_readcopy_trace_step), drule_all layout_sha3_trace_step,
-       drule_all layout_log_trace_step,
+         drule_all layout_readcopy_trace_step_headroom_static),
+       drule_all layout_sha3_trace_step_static,
+       drule_all layout_log_trace_step_static,
        (qpat_assum `i.inst_opcode = EXTCODECOPY` kall_tac >>
         rename1 `i.inst_operands = [opa;opd;ops;opn]` >>
         `?addr dst src sz. eval_operand opa s = SOME addr /\
@@ -215,7 +218,7 @@ Proof
           eval_operand opn s = SOME sz` by
           (qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
            simp[step_inst_base_def, AllCaseEqs()] >> metis_tac[]) >>
-        drule_all layout_extcodecopy_trace_step),
+        drule_all layout_extcodecopy_trace_step_headroom_static),
        (qpat_assum `i.inst_opcode = RETURNDATACOPY` kall_tac >>
         rename1 `i.inst_operands = [opd;ops;opn]` >>
         `(?dst src sz. eval_operand opd s = SOME dst /\
@@ -224,7 +227,7 @@ Proof
           (qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
            simp[step_inst_base_def, AllCaseEqs()] >> rpt strip_tac >>
            gvs[write_memory_with_expansion_def, write_memory_def] >> metis_tac[]) >>
-        drule_all layout_returncopy_trace_step)] >> strip_tac >> metis_tac[]) >>
+        drule_all layout_returncopy_trace_step_headroom_static)] >> strip_tac >> metis_tac[]) >>
   metis_tac[]
 QED
 
@@ -258,7 +261,9 @@ Theorem layout_canonical_ordinary_memory_success[local]:
   ?tpost. step_inst_base j t = OK tpost /\
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
-  strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
+  strip_tac >> drule_all layout_canonical_ordinary_memory_pending >> strip_tac >>
+  qexists `tpost` >> conj_tac >- simp[] >>
+  drule_all layout_canonical_ordinary_environment >> strip_tac >>
   `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
    ~is_terminator i.inst_opcode` by
     (fs[MEM] >> simp[is_terminator_def]) >>
@@ -266,52 +271,6 @@ Proof
   drule layout_canonical_ordinary_edge >>
   disch_then (drule_at (Pat `layout_ordinary_trace _ _ _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`post`, `i`] mp_tac) >> simp[] >> strip_tac >>
-  `g.lop_cursor < LENGTH (MAP FST path)` by simp[] >>
-  `inst_wf i` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  `~in_revert_forward fn s` by
-    (Cases_on `i.inst_opcode = RETURNDATACOPY` >- gvs[] >>
-     irule active_inst_not_revert_forward >>
-     conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
-     qexists `i` >> fs[decoration_at_def, MEM]) >>
-  `~joint_read_exempt (EL g.lop_cursor (q0::MAP SND path))` by
-    (fs[layout_ordinary_trace_def] >> metis_tac[joint_read_exempt_def]) >>
-  `?k tpost. step_inst_base i t = OK tpost /\ k.lop_pending /\
-    k.lop_cursor = SUC g.lop_cursor /\ k.lop_ids = g.lop_ids /\
-    resolved_annotation_update g.lop_config (EL g.lop_cursor (MAP FST path))
-      g.lop_ids g.lop_anns k.lop_anns /\
-    layout_phase_ok_abort D lo vs0 C C' q0 (MAP FST path) (MAP SND path) qend
-      (INL g) (INL k) (OK post) (OK tpost)` by
-    (qpat_x_assum `inst_wf i` mp_tac >>
-     simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> strip_tac >>
-     gvs[] >>
-     `g.lop_anns = (rp,rv)::anns` by metis_tac[] >>
-     `g.lop_cursor < LENGTH (MAP FST path)` by simp[] >>
-     FIRST [(`MEM i.inst_opcode [MLOAD; ILOAD]` by simp[] >>
-         drule_all layout_word_load_trace_step_static),
-       drule_all layout_mcopy_trace_step_headroom_static, drule_all layout_istore_trace_step_headroom_static,
-       (`calldata_reader_shape i` by simp[calldata_reader_shape_def] >>
-         drule_all layout_calldata_reader_trace_step),
-       (`MEM i.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES]` by simp[] >>
-         drule_all layout_readcopy_trace_step_headroom_static), drule_all layout_sha3_trace_step_static,
-       drule_all layout_log_trace_step_static,
-       (qpat_assum `i.inst_opcode = EXTCODECOPY` kall_tac >>
-        rename1 `i.inst_operands = [opa;opd;ops;opn]` >>
-        `?addr dst src sz. eval_operand opa s = SOME addr /\
-          eval_operand opd s = SOME dst /\ eval_operand ops s = SOME src /\
-          eval_operand opn s = SOME sz` by
-          (qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
-           simp[step_inst_base_def, AllCaseEqs()] >> metis_tac[]) >>
-        drule_all layout_extcodecopy_trace_step_headroom_static),
-       (qpat_assum `i.inst_opcode = RETURNDATACOPY` kall_tac >>
-        rename1 `i.inst_operands = [opd;ops;opn]` >>
-        `(?dst src sz. eval_operand opd s = SOME dst /\
-          eval_operand ops s = SOME src /\ eval_operand opn s = SOME sz) /\
-          post.vs_inst_idx = s.vs_inst_idx` by
-          (qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
-           simp[step_inst_base_def, AllCaseEqs()] >> rpt strip_tac >>
-           gvs[write_memory_with_expansion_def, write_memory_def] >> metis_tac[]) >>
-        drule_all layout_returncopy_trace_step_headroom_static)] >> strip_tac >> metis_tac[]) >>
-  qexists `tpost` >> conj_tac >- simp[] >>
   drule layout_canonical_ordinary_success >>
   disch_then (qspecl_then [`tpost`, `EL g.lop_cursor (MAP SND path)`, `post`, `k`, `i`] mp_tac) >>
   simp[] >> metis_tac[]

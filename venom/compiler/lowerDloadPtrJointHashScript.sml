@@ -178,7 +178,6 @@ Resume dload_joint_tracked_sha3_next_static[semantic]:
      `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)` by
        simp[get_instruction_def] >>
      drule_all revert_forward_at_opcode >> simp[]) >>
-  `~about_to_revert f i s` by simp[about_to_revert_def] >>
   drule_at (Pat `dload_boundary_core`) dload_boundary_core_sha3 >>
   disch_then (drule_at (Pat `step_inst`)) >>
   disch_then (drule_at (Pat `fn_ptr_ok`)) >>

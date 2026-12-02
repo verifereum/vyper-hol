@@ -1,6 +1,6 @@
 (*
  * Venom runs that read GAS from an event oracle instead of the state's
- * reading list.  Proof-only: dft_ctx_sim_gas uses them to fix the readings
+ * reading list.  Proof-only: dft_ctx_sim_gas_oracle uses them to fix the readings
  * of a run independently of the order DFT gives the GAS instructions.
  *
  * A GAS event names one GAS execution by where it happens, not by when:

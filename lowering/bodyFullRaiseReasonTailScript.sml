@@ -42,6 +42,7 @@ Theorem reason_tail_copy_origin_ptr_path:
   ptr_covers G tn src s (32+contractABI$ceil32 L) /\
   ptr_covers G tn ("%" ++ toString (v+2)) s (32+contractABI$ceil32 L) /\
   (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tn.t_mem) /\
+  (!i. w2n a+32 <= i /\ i < w2n a+32+L ==> i NOTIN tn.t_mem) /\
   (!k. k < 5 ==> src <> "%" ++ toString (u+k) /\
     "%" ++ toString (v+2) <> "%" ++ toString (u+k)) /\
   L+63 < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -58,6 +59,10 @@ Theorem reason_tail_copy_origin_ptr_path:
         (OK (t with vs_inst_idx := s.vs_inst_idx+6),Gf,tnf)) /\
     mload (w2n b) t = n2w L /\
     (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
+    (!i. w2n b+32 <= i /\ i < w2n b+32+L ==> i NOTIN tnf.t_mem) /\
+    (!i. i NOTIN tn.t_mem /\
+       (i < w2n b \/ w2n b+32+contractABI$ceil32 L <= i) ==>
+       i NOTIN tnf.t_mem) /\
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     (!x C. (!k. k < 5 ==> x <> "%" ++ toString (u+k)) /\
       ptr_covers G tn x s C ==>
@@ -69,20 +74,20 @@ Proof
     revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)` by
     simp[reason_tail_def, revert_reason_copy_def] >>
   fs[] >>
-  `?Gf tnf. inst_seq_ptr ARB 0 ctx func PG G tn
+  `!D. ?Gf tnf. inst_seq_ptr D 0 ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf /\
-    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem)` by
-    (irule revert_reason_copy_checks >> simp[ADD_COMM] >>
-     qexists_tac `L` >> simp[ADD_COMM]) >>
+    (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tnf.t_mem) /\
+    tnf.t_mem =
+      (tn.t_mem DIFF {i | w2n b <= i /\ i < w2n b+(32+contractABI$ceil32 L)}) UNION
+      {w2n b+d | d < 32+contractABI$ceil32 L /\ w2n a+d IN tn.t_mem}` by
+    (gen_tac >> irule revert_reason_copy_checks >> simp[ADD_COMM]) >>
+  first_assum (qspec_then `ARB` strip_assume_tac) >>
   `!D. inst_seq_ptr D 0 ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf` by
     (gen_tac >>
-     `?gf tf. inst_seq_ptr D 0 ctx func PG G tn
-       (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s gf tf /\
-       (!i. w2n b <= i /\ i < w2n b+32 ==> i NOTIN tf.t_mem)` by
-       (irule revert_reason_copy_checks >> simp[ADD_COMM] >>
-        qexists_tac `L` >> simp[ADD_COMM]) >>
+     qpat_x_assum `!D. ?Gf tnf. _` (qspec_then `D` strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
+  qpat_x_assum `!D. ?Gf tnf. _` kall_tac >>
   `!D. inst_seq_ptr D lo ctx func PG G tn
     (revert_reason_copy j u (Var ("%" ++ toString (v+2))) (Var src)) s Gf tnf` by
     (gen_tac >> irule inst_seq_ptr_zero_to_lo >> simp[] >>
@@ -109,6 +114,13 @@ Proof
     (irule revert_reason_copy_mload >> simp[ADD_COMM] >>
      goal_assum (drule_at (Pat `run_inst_seq _ _ = _`)) >>
      simp[ADD_COMM]) >>
+  conj_tac >- simp[] >>
+  conj_tac >- simp[] >>
+  conj_tac
+  >- (`L <= contractABI$ceil32 L` by simp[contractABITheory.le_ceil32] >>
+      simp[pred_setTheory.IN_DIFF]) >>
+  conj_tac
+  >- (simp[pred_setTheory.IN_DIFF] >> rpt strip_tac >> gvs[] >> decide_tac) >>
   drule revert_reason_copy_allocation_frame >> strip_tac >> simp[] >>
   rpt strip_tac >> fs[] >>
   qpat_assum `!D. inst_seq_ptr D lo _ _ _ _ _ _ _ _ _`
@@ -133,7 +145,10 @@ Theorem reason_tail_run_mem_split:
     run_inst_seq (DROP 6 (reason_tail j u v op)) s6 = Abort Revert_abort z
 Proof
   strip_tac >>
-  fs[reason_tail_def] >>
+  qpat_x_assum `run_inst_seq _ _ = Abort _ _`
+    (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
+  qpat_x_assum `run_inst_seq_mem_ok _ _`
+    (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
   ntac 3
     (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
        (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
@@ -172,6 +187,7 @@ Proof
      >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
      strip_tac) >>
   rename1 `run_inst_seq _ s29 = Abort Revert_abort z` >>
+  simp[NoAsms, reason_tail_def, LET_THM] >>
   qexistsl_tac [`s6`, `s29`] >>
   qpat_x_assum `run_inst_seq [_] _ = _` mp_tac >>
   simp[run_inst_seq_def] >>
@@ -264,6 +280,8 @@ Theorem reason_tail_suffix_primitive_checks:
   ptr_covers G tn ("%" ++ toString (v+2)) r M /\
   mload TP r = n2w L /\
   (!i. TP <= i /\ i < TP+32 ==> i NOTIN tn.t_mem) /\
+  (!i. TP+32 <= i /\ i < TP+32+L ==> i NOTIN tn.t_mem) /\
+  (!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem) /\
   32+contractABI$ceil32 L <= M /\
   B+64+M <= r.vs_alloca_next /\ TP+M <= r.vs_alloca_next /\
   r.vs_alloca_next < dimword(:256) /\ L+63 < dimword(:256) /\
@@ -296,7 +314,10 @@ Proof
                  ["%" ++ toString ((u:num)+5)]`, `s` |-> `r`,
                  `out` |-> `"%" ++ toString ((u:num)+5)`]) >>
              simp[NoAsms, mk_inst_def] >>
-             disch_then irule >> metis_tac[]) >>
+             disch_then irule >>
+             qpat_assum `r.vs_alloca_next+32 < dimword(:256)` mp_tac >>
+             simp[wordsTheory.dimword_def] >>
+             (wordsLib.WORD_DECIDE_TAC)) >>
          simp[NoAsms, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >> decide_tac) >>
      rename1 `FLOOKUP r.vs_allocas (j+6) = SOME entry` >>
      PairCases_on `entry` >>
@@ -331,15 +352,26 @@ Proof
     (gen_tac >> pure_asm_rewrite_tac[] >>
      irule revert_reason_suffix_checks >>
      pure_rewrite_tac[GSYM ADD_ASSOC, EVAL ``1+5:num``, EVAL ``1+4:num``] >>
-     conj_tac >- metis_tac[LESS_EQ_LESS_TRANS] >>
-     conj_tac >- (rpt gen_tac >> strip_tac >>
-       simp[NoAsms, ASCIInumbersTheory.toString_inj] >> decide_tac) >>
-     conj_tac >- metis_tac[] >>
-     conj_tac >- metis_tac[] >>
-     conj_tac >- metis_tac[] >>
-     qexistsl_tac [`n2w B`,`L`,`n2w (B+32)`,`n2w TP`,`c`,`M`,`sa`] >>
-     pure_asm_rewrite_tac[] >> simp[NoAsms] >> conj_tac >- decide_tac >> conj_tac >- decide_tac >>
-     qpat_x_assum `step_inst_base (mk_inst _ ALLOCA _ _) r = OK sa` mp_tac >>
+     conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         qpat_assum `!a sz. FLOOKUP r.vs_allocas _ = SOME _ ==> _`
+           (drule_then strip_assume_tac) >>
+         pure_asm_rewrite_tac[] >> decide_tac) >>
+     conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         simp[NoAsms, ASCIInumbersTheory.toString_inj] >> decide_tac) >>
+     conj_tac
+     >- (qexists_tac `t` >>
+         qpat_assum `DROP 6 _ = _` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`n2w B`, `L`, `n2w (B+32)`, `n2w TP`, `c`, `M`, `sa`] >>
+     pure_asm_rewrite_tac[ADD_ASSOC] >> simp[NoAsms] >>
+     conj_tac
+     >- (qpat_assum `B+64+M < dimword(:256)` mp_tac >>
+         pure_rewrite_tac[EVAL ``dimword(:256)``] >> decide_tac) >>
+     qpat_assum `step_inst_base (mk_inst _ ALLOCA _ _) r = OK sa` mp_tac >>
      simp[NoAsms]) >>
   qpat_assum `!D. ?gf tf. inst_seq_ptr D 0 _ _ _ _ _ _ _ _ _`
     (qspec_then `ARB` strip_assume_tac) >>
@@ -367,6 +399,9 @@ Theorem reason_tail_origin_ptr_path:
   ptr_covers G tn ("%" ++ toString (v+1)) s (32+M) /\
   ptr_covers G tn ("%" ++ toString (v+2)) s M /\
   (!i. p <= i /\ i < p+32 ==> i NOTIN tn.t_mem) /\
+  (!i. p+32 <= i /\ i < p+32+L ==> i NOTIN tn.t_mem) /\
+  (!i. B+28 <= i /\ i < B+32 ==> i NOTIN tn.t_mem) /\
+  (B+64+M <= TP \/ TP+M <= B) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
     (FLOOKUP s.vs_allocas (j+6) = NONE ==>
       s.vs_alloca_next+32 <= w2n s.vs_initial_fmp)) /\
@@ -377,7 +412,7 @@ Theorem reason_tail_origin_ptr_path:
   ?z Gf tnf. !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
     (s,G,tn) [] (Abort Revert_abort z,Gf,tnf)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `run_inst_seq_mem_ok (reason_tail j u v (Var src)) s /\
    ?z. run_inst_seq (reason_tail j u v (Var src)) s = Abort Revert_abort z` by
     (irule reason_tail_run_mem >>
@@ -410,8 +445,9 @@ Resume reason_tail_origin_ptr_path[copy]:
     (DROP s.vs_inst_idx bb.bb_instructions)` by
     metis_tac[rich_listTheory.IS_PREFIX_APPEND, TAKE_DROP, APPEND_ASSOC] >>
   `mload (w2n (n2w p : bytes32)) s = n2w L /\
-   (!i. w2n (n2w p : bytes32) <= i /\ i < w2n (n2w p : bytes32)+32 ==> i NOTIN tn.t_mem)` by
-    metis_tac[] >>
+   (!i. w2n (n2w p : bytes32) <= i /\ i < w2n (n2w p : bytes32)+32 ==> i NOTIN tn.t_mem) /\
+   (!i. w2n (n2w p : bytes32)+32 <= i /\ i < w2n (n2w p : bytes32)+32+L ==>
+      i NOTIN tn.t_mem)` by (pure_asm_rewrite_tac[] >> simp[NoAsms]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by metis_tac[] >>
   drule_all reason_tail_copy_origin_ptr_path >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
@@ -466,20 +502,36 @@ Resume reason_tail_origin_ptr_path[suffix]:
       (s6 with vs_inst_idx := s.vs_inst_idx+6).vs_alloca_next+32 <=
         w2n (s6 with vs_inst_idx := s.vs_inst_idx+6).vs_initial_fmp)` by
     (simp[exprPtrUnwrapFramesTheory.copy_allocas_inst_idx] >> metis_tac[]) >>
+  `!i. B+28 <= i /\ i < B+32 ==> i NOTIN tnf.t_mem` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!i. i NOTIN tn.t_mem /\ _ ==> i NOTIN tnf.t_mem` irule >>
+     conj_tac
+     >- (qpat_assum `!i. B+28 <= i /\ i < B+32 ==> _` irule >>
+         pure_asm_rewrite_tac[] >> simp[NoAsms]) >>
+     qpat_assum `w2n (n2w TP : bytes32) = TP` (rewrite_tac o single) >>
+     qpat_assum `B+64+M <= TP \/ TP+M <= B` mp_tac >> decide_tac) >>
   `?gf tf. !D. inst_seq_ptr D 0 ctx func PG Gf tnf
     (DROP 6 (reason_tail j u v (Var src)))
     (s6 with vs_inst_idx := s.vs_inst_idx+6) gf tf` by
     (irule reason_tail_suffix_primitive_checks >>
-     conj_tac >- simp[] >>
-     conj_tac >- simp[] >>
-     conj_tac >- goal_assum (drule_at Any) >>
-     conj_tac >- metis_tac[] >>
-     conj_tac >- simp[] >>
-     qexistsl_tac [`B`,`L`,`M`,`TP`] >>
      pure_rewrite_tac[ghostPcTransportPtrTheory.ptr_covers_inst_idx,
           blockPrefixEquivTheory.lookup_var_set_inst_idx,
           abiEncoderPathPropsTheory.mload_inst_idx,
-          venomStateTheory.venom_state_accfupds] >> metis_tac[]) >>
+          venomStateTheory.venom_state_accfupds] >>
+     conj_tac >- pure_asm_rewrite_tac[] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- goal_assum (drule_at Any) >>
+     conj_tac
+     >- (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp (s6 with vs_inst_idx := _) /\ _`
+           (mp_tac o PURE_REWRITE_RULE [venomStateTheory.venom_state_accfupds]) >>
+         pure_asm_rewrite_tac[] >> simp[NoAsms]) >>
+     conj_tac >- pure_asm_rewrite_tac[] >>
+     qexistsl_tac [`B`,`L`,`M`,`TP`] >>
+     qpat_x_assum `w2n (n2w TP : bytes32) = TP`
+       (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
+     qpat_assum `s6.vs_allocas = s.vs_allocas` (rewrite_tac o single) >>
+     qpat_assum `s6.vs_alloca_next = s.vs_alloca_next` (rewrite_tac o single) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `allocas_from lo s6 /\ lo <= s6.vs_alloca_next` by
     (pure_asm_rewrite_tac[ptrDisciplineTheory.allocas_from_def] >>
      qpat_x_assum `allocas_from lo s` mp_tac >>

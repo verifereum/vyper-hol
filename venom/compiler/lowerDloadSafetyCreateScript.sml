@@ -119,7 +119,7 @@ Theorem ld_create_observed_bytes:
   ld_memory lo A tn s t /\
   access_ok lo G fn inst s /\ ld_ghost_ok fl A H G /\
   ld_dyn_agree fl tn.t_mem s.vs_memory t.vs_memory /\
-  taint_ok fn tn inst s /\ ~about_to_revert fn inst s /\
+  taint_ok fn tn inst s /\
   ~in_revert_forward fn s /\
   ((inst.inst_opcode = CREATE /\ inst.inst_operands = [value;off;len]) \/
    (inst.inst_opcode = CREATE2 /\ inst.inst_operands = [value;off;len;salt])) /\
@@ -185,8 +185,7 @@ Proof
   >- (irule ld_numeric_operand_nonopaque >> simp[] >>
       qexists `inst` >> gvs[]) >>
   `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> gvs[]) >>
+    (drule taint_ok_observation_operand >> disch_then irule >> gvs[]) >>
   gvs[op_taint_def]
 QED
 
@@ -236,17 +235,16 @@ Proof
      (conj_tac >- metis_tac[]) >>
      qexists `inst` >> simp[] >>
      gvs[] >> metis_tac[]) >>
+  `MEM off inst.inst_operands` by simp[] >>
   `op_taint tn off = {}` by
-    (irule ld_numeric_operand_untainted >>
-     qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[] >>
-     qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[]) >>
+    (`~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
+     drule_all ld_numeric_operand_untainted >> simp[]) >>
   `?x. eval_operand off f.lf_src = SOME x /\
     (op_prov f.lf_H off = NONE ==> x = y) /\
     (!k. op_prov f.lf_H off = SOME k ==> ld_wordrel A (SOME k) x y)` by
     (irule ld_numeric_operand_observation >> simp[] >>
      (conj_tac >- (qexists `tn` >> simp[])) >>
-     (conj_tac >- (qexists `inst` >> simp[] >>
-       qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[])) >>
+     (conj_tac >- (qexists `inst` >> simp[])) >>
      qexists `P` >> simp[]) >>
   qexistsl [`value`,`off`,`len`,`salt`,`v`,`x`,`y`,`n`,`sw`] >>
   simp[] >> metis_tac[]
@@ -281,8 +279,6 @@ Theorem ld_create_step:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_all ld_create_operands >> strip_tac >>
-  `~about_to_revert f.lf_fn inst f.lf_src` by
-    (fs[MEM] >> gvs[about_to_revert_def]) >>
   `read_memory (w2n x) (w2n n) f.lf_src = read_memory (w2n y) (w2n n) f.lf_tgt` by
     (irule ld_create_observed_bytes >>
      qpat_assum `access_ok _ _ _ _ _` (irule_at Any) >>

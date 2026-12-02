@@ -452,16 +452,24 @@ Proof
   `!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
          eom <= w2n vs.vs_initial_fmp` by
     metis_tac[generate_context_plan_eom_room] >>
-  qspecl_then [`imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`,
-               `fmp`] mp_tac run_venom_pipeline_correct_all_dead >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_assum `!vi. raw_variant _ vi vs ==> _` drule >> strip_tac >>
-  qabbrev_tac `D = deploy_dead H tops runtime_bc am txp` >>
-  `dead_wf D` by simp[Abbr`D`, deploy_dead_wf] >>
-  `ctx_sim D dunit.cu_context dout.po_unit.cu_context vs_in vs /\
-   o1_lowered_inv dout.po_unit.cu_context vs` by
-    (qpat_x_assum `!D. _ ==> _` (qspec_then `D` mp_tac) >>
-     impl_tac >- fs[Abbr`D`] >> simp[]) >>
+  `ALOOKUP am.sources txp.target = NONE` by fs[deploy_state_rel_def] >>
+  `!obs. ~deploy_source_exempt tops
+     (load_contract (SOME vs.vs_outcomes) obs am txp [(NONE,tops)] [])` by
+    fs[deploy_gas_source_exempt_def] >>
+  drule_then (qspecl_then [`vs`, `txp`, `tops`, `runtime_bc`, `fmp`, `am`] mp_tac)
+    deploy_gas_optimized_result >>
+  (impl_tac >-
+   (rpt (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+    (conj_tac >-
+     (gen_tac >> strip_tac >>
+      qpat_assum `!vi. raw_variant _ vi vs ==> _`
+        (drule_then (qx_choosel_then [`H`, `obs`, `efuel`]
+          (map_every assume_tac o CONJUNCTS))) >>
+      qexistsl_tac [`H`, `obs`, `efuel`] >>
+      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+    rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`vs_in`, `H`, `obs`, `vfuel`]
+    (map_every assume_tac o CONJUNCTS)) >>
   `~vs.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
   `code_end_offset_ok (raw_reachable vs) dout.po_unit.cu_context` by
     (qspecl_then [`Du`, `imm_len tops`, `rpolicy`, `dunit`, `dout`, `vs`, `fmp`]
@@ -477,21 +485,6 @@ Proof
      metis_tac[gasFocusReplayExitTheory.replay_exit_raw_call_ctx]) >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-  `terminates (run_context efuel dunit.cu_context vs_in)` by
-    metis_tac[deploy_venom_result_rel_terminates] >>
-  `?vfuel. dead_result_rel D (run_context efuel dunit.cu_context vs_in)
-             (run_context vfuel dout.po_unit.cu_context vs)` by
-    metis_tac[ctx_sim_def] >>
-  `~deploy_source_exempt tops
-      (load_contract (SOME vs.vs_outcomes) obs am txp [(NONE,tops)] [])` by
-    fs[deploy_gas_source_exempt_def] >>
-  qspecl_then [`H`, `tops`, `runtime_bc`, `am`, `txp`,
-               `SOME vs.vs_outcomes`, `obs`,
-               `load_contract (SOME vs.vs_outcomes) obs am txp [(NONE,tops)] []`,
-               `run_context efuel dunit.cu_context vs_in`,
-               `run_context vfuel dout.po_unit.cu_context vs`] mp_tac
-    deploy_venom_result_rel_dead >>
-  impl_tac >- fs[Abbr`D`, deploy_state_rel_def] >> strip_tac >>
   qabbrev_tac `sh = shadow_root eg` >>
   `!s op r s'. frame_inst_at sh s op /\ step_inst op s = (r, s') /\
                LENGTH s'.contexts = LENGTH s.contexts ==>
@@ -516,7 +509,7 @@ Proof
   impl_tac
   >- (qpat_assum `Abbrev (sh = shadow_root eg)`
         (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
-      rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE simp[])) >>
+      simp[] >> gvs[]) >>
   simp[]
 QED
 

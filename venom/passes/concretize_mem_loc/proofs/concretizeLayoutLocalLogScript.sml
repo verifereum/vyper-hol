@@ -99,7 +99,7 @@ Theorem log_read_clean[local]:
   !i. i < w2n sz ==> w2n off+i NOTIN tn.t_mem
 Proof
   strip_tac >> drule_all log_read_descriptor >> strip_tac >>
-  fs[taint_ok_def, about_to_revert_def,
+  fs[taint_ok_def,
      source_memory_read_ranges_def, memory_range_of_operands_def,
      REVERSE_APPEND] >>
   rpt strip_tac >> first_x_assum (qspec_then `w2n off+i` mp_tac) >> simp[]
@@ -171,13 +171,17 @@ Proof
      simp[mem_read_ops_def, source_memory_read_ranges_def,
           memory_range_of_operands_def, REVERSE_APPEND] >>
      Cases_on `tops` >> gvs[] >> metis_tac[]) >>
+  `!i. i < w2n sz ==> w2n off+i NOTIN tn.t_mem` by
+    (qx_gen_tac `i` >> strip_tac >>
+     drule_at (Pat `taint_ok _ _ _ _`) log_read_clean >>
+     disch_then irule >> simp[REVERSE_APPEND] >>
+     qexistsl_tac [`opd`, `opn`, `sz`, `tc`, `topics`, `tops`] >> simp[]) >>
   `TAKE (w2n sz) (DROP (w2n off) s.vs_memory ++ REPLICATE (w2n sz) 0w) =
    TAKE (w2n sz) (DROP (w2n offT) t.vs_memory ++ REPLICATE (w2n sz) 0w)` by
     (irule listTheory.LIST_EQ >>
      simp[LENGTH_TAKE_EQ, LENGTH_APPEND, LENGTH_DROP] >>
      qx_gen_tac `j` >> strip_tac >>
-     `w2n off+j NOTIN tn.t_mem` by
-       (irule log_read_clean >> simp[REVERSE_APPEND] >> metis_tac[]) >>
+     `w2n off+j NOTIN tn.t_mem` by simp[] >>
      `codegenRel$read_byte (w2n off+j) s.vs_memory =
       codegenRel$read_byte (w2n offT+j) t.vs_memory` by
        (drule local_rel_demand >> simp[demand_agree_def] >>
@@ -195,7 +199,9 @@ Proof
   disch_then (qspec_then `inst.inst_operands` assume_tac) >>
   qpat_x_assum `IS_SOME _ <=> IS_SOME _` mp_tac >>
   simp[REVERSE_APPEND] >> strip_tac >>
-  simp[step_inst_base_def, REVERSE_APPEND]
+  pure_once_rewrite_tac[step_inst_base_def] >>
+  asm_rewrite_tac[venomInstTheory.opcode_case_def] >>
+  simp[REVERSE_APPEND]
 QED
 
 Theorem concretize_log_demand_execution:

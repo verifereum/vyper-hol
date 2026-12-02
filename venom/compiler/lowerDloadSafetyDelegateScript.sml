@@ -56,8 +56,8 @@ Proof
       (!k. op_prov f.lf_H op = SOME k ==> ld_wordrel A (SOME k) w z)` by
     (rpt strip_tac >>
      `op_taint tn op = {}` by
-       (irule ld_numeric_operand_untainted >>
-        qexistsl [`f.lf_fn`,`inst`,`f.lf_src`] >> simp[]) >>
+       (`~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
+        drule_all ld_numeric_operand_untainted >> simp[]) >>
      irule ld_numeric_operand_observation >> simp[] >>
      (conj_tac >- (qexists `tn` >> simp[])) >>
      (conj_tac >- (qexists `inst` >> simp[])) >>
