@@ -2,7 +2,7 @@
  * The three planned O1 producers, PLAN §5.8 S4-S6.
  * S4 and S6 follow from the per-pass contracts (o1ContractTheorems) by the
  * composition in o1PipelineCompose; the only admissions on their path are
- * the eleven contract theorems, one per pass run.  S5 follows from the
+ * the contract theorems.  S5 follows from the
  * output's memory invariant and the generated plan's spill layout.
  * No compiler hook or final-unit check is changed to obtain output shape.
  * S4 supplies the lowered output invariant at its chosen input oracle;
@@ -209,39 +209,6 @@ Proof
   qpat_x_assum `!fuel post. run_context fuel _ vi = _ ==> _` drule >>
   disch_then strip_assume_tac >>
   metis_tac[o1PassLiftTheory.run_context_revert_unique]
-QED
-
-(* S4 with the dead bytes chosen after the run: one input state serves
- * every well-formed D (dead_wf). *)
-Theorem run_venom_pipeline_correct_all_dead:
-  !lo rpolicy unit out vs_out fmp.
-    o1_pipeline rpolicy unit = SOME out /\
-    o1_source_unit_ok unit /\
-    unit_entry_no_params unit /\
-    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\ o1_run_state_ok vs_out /\
-    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-    fixed_region_reserved lo unit.cu_context /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
-    ==>
-    ?vs_in. raw_variant fmp vs_in vs_out /\
-      !D. dead_wf D ==> (raw_unit_memory_ok unit.cu_context vs_in /\
-       ptr_discipline lo unit.cu_context vs_in /\
-       taint_within D unit.cu_context vs_in /\
-       mem_inv dload_offset_ok unit.cu_context vs_in /\
-       mem_inv dload_headroom_ok unit.cu_context vs_in ==>
-       ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       o1_lowered_inv out.po_unit.cu_context vs_out)
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then (qx_choose_then `vs_in` strip_assume_tac)
-    run_venom_pipeline_correct_all_dead_revert_payload >>
-  qexists_tac `vs_in` >> conj_tac >- first_assum ACCEPT_TAC >>
-  gen_tac >> disch_tac >> disch_tac >>
-  qpat_x_assum `!D. dead_wf D ==> _` (qspec_then `D` mp_tac) >>
-  asm_rewrite_tac[] >> strip_tac >> asm_rewrite_tac[]
 QED
 
 Theorem o1_lowered_inv_fixed_pointer[local]:

@@ -1,5 +1,5 @@
 (*
- * DFT's request companion, under the input oracle dft_ctx_sim_gas chooses:
+ * DFT's request companion, under the input oracle dft_ctx_sim_gas_oracle chooses:
  * the same chosen input state gives the simulation, the abort companion
  * (ctx_abort_rq) and the lowered invariant.  DFT may run an ASSERT before
  * a CALL it does not depend on, so the output's requests at an abort are

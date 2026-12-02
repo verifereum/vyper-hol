@@ -398,6 +398,10 @@ Definition call_guard_gas_link_stmt_def:
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 (opt_entry_state_own prog prog' cp es) /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context (opt_entry_state_own prog prog' cp es) = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
               ctx_abort_rq
                 (cx_dead H' (initial_evaluation_context am.sources am.layouts (tx with code := (opt_entry_state_own prog prog' cp es).vs_code) NONE))
                 unit.cu_context out.po_unit.cu_context vs

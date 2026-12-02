@@ -1596,50 +1596,6 @@ QED
 
 Finalise layout_canonical_prefix_next_ordinary
 
-Theorem layout_returncopy_preserves_operand[local]:
-  i.inst_opcode = RETURNDATACOPY /\ step_inst_base i s = OK post ==>
-  eval_operand d post = eval_operand d s
-Proof
-  simp[step_inst_base_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  Cases_on `d` >> simp[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def]
-QED
-
-Theorem layout_canonical_exempt_scalar_demand:
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
-  layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
-    q n i s j t (INL g) /\ decoration_at fn i s q /\
-  i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\
-  i.inst_operands = [opd;ops;opn] /\
-  layout_paired_prefix_alias g.lop_origin.lbo_source s g.lop_origin.lbo_target t /\
-  revert_forward_pair g.lop_origin.lbo_source s.vs_inst_idx jidx /\
-  get_instruction g.lop_origin.lbo_source jidx = SOME term /\
-  term.inst_operands = [ptr_op;len] /\
-  d = resolve_block_assigns
-    (REVERSE (TAKE (jidx - SUC s.vs_inst_idx)
-      (DROP (SUC s.vs_inst_idx) g.lop_origin.lbo_source.bb_instructions))) len /\
-  step_inst_base i s = OK post ==>
-  ?tpost. step_inst_base j t = OK tpost /\
-    layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost /\
-    eval_operand d post = eval_operand d tpost
-Proof
-  strip_tac >>
-  drule_all layout_canonical_exempt_returncopy_scalar_success >> strip_tac >>
-  drule_all layout_canonical_ordinary_environment >> strip_tac >>
-  `j = i` by gvs[concretize_positions_unchanged] >>
-  qpat_x_assum `j = i` SUBST_ALL_TAC >>
-  `same_after_assigns
-     (REVERSE (TAKE s.vs_inst_idx g.lop_origin.lbo_source.bb_instructions)) opn d` by
-    (fs[contextCodegenRelTheory.revert_forward_pair_def] >> gvs[]) >>
-  `eval_operand opn s = eval_operand d s /\
-   eval_operand opn t = eval_operand d t` by
-    (irule layout_paired_prefix_alias_source_demand >> metis_tac[]) >>
-  qexists `tpost` >> simp[] >>
-  metis_tac[layout_returncopy_preserves_operand]
-QED
-
 Theorem layout_filter_rank_drop[local]:
   !R P xs k.
   DROP (LENGTH (FILTER P (MAP R (TAKE k xs))))

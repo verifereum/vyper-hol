@@ -123,7 +123,8 @@ The source and EVM executions need not have identical internal states. Correctne
 
 - execution outcome;
 - ABI-encoded return data, and on failure that the frame failed (revert data is
-  not compared; see [Revert data](#revert-data));
+  compared for a source `Error (RevertData d)` and for undispatchable calldata; see
+  [Revert data](#revert-data));
 - persistent account state and balances;
 - transient storage where visible within the transaction model;
 - logs;
@@ -141,11 +142,11 @@ Call and deployment use `exception_outcome_rel`
 requires a `Reverted` frame outcome and `frame_raises es Reverted`, with any
 failed frame outcome allowed for `s = "UNREACHABLE"`. A source
 `Error (RevertData d)`, such as a bubbled `extcall` failure, also requires a
-`Reverted` frame outcome raised by the frame itself. For other source errors,
-both relations accept any failed frame outcome. These relations quantify
-existentially over the
-output bytes of `frame_outcome`. This leaves reason strings, custom error
-payloads and bubbled revert data unspecified. The one exception is
+`Reverted` frame outcome raised by the frame itself, whose output bytes are
+exactly `d`. For other source errors, both relations accept any failed frame
+outcome. Outside `Error (RevertData d)` the relations quantify existentially
+over the output bytes of `frame_outcome`, which leaves assertion reason strings
+unspecified. The one further exception is
 calldata for which `calldata_dispatch tops tx.calldata = NONE`
 (`semantics/vyperCalldataScript.sml`): a selector miss in a contract without
 `__default__`, fewer than 4 bytes without `__default__`, or a selector hit whose
@@ -157,8 +158,6 @@ failures carry these obligations only where its result relation applies:
 `e2e_deploy_correctness` concludes `creation_resource_starved es r es' \/
 deploy_call_result_rel ...`, and `deploy_call_result_rel` requires
 `deploy_result_rel` only for gas fillings that satisfy `deploy_storage_ok`.
-The guarantee that the output bytes equal `d` for `Error (RevertData d)` is
-deferred.
 
 ## Calls and nested contexts
 
@@ -348,10 +347,10 @@ The result relation ties source gas observations to the frame's EVM gas readings
   only on success or halt; `exception_outcome_rel` compares none of them on
   failure. Terminal leftover outcome lists are not related observations.
 - Assertion/raise requires Reverted, except `"UNREACHABLE"` permits any failure.
-  A source `Error (RevertData d)` requires `Reverted` in both the call and deploy
-  theorems. Other non-exempt source errors require a failed frame of any kind.
-  The failure payload is unspecified in these cases (see
-  [Revert data](#revert-data)). Lowering requires a
+  A source `Error (RevertData d)` requires `Reverted` with output bytes exactly
+  `d` in both the call and deploy theorems. Other non-exempt source errors
+  require a failed frame of any kind, and their failure payload is unspecified
+  (see [Revert data](#revert-data)). Lowering requires a
   terminating Halt/Abort, never a stuck Error, OK, IntRet or fuel-zero escape;
   escaped Break/Continue/Return control has no corresponding result clause.
   The pipeline is a forward simulation with deliberately weaker failure

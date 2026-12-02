@@ -15,7 +15,7 @@ Ancestors
   dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs o1PassContract
   unitMemInv unitShapeDefs contextCodegenRel venomExecSemantics
 
-(* The hypotheses before the last are dft_ctx_sim_gas's (dftContractGas).
+(* The hypotheses before the last are dft_ctx_sim_gas_oracle's (dftContractGas).
    o1_ctx_shape C gives inst_shape_ok for every instruction (no DJMP or
    OFFSET); a memory access crosses only instructions that step OK
    (dftGasInvCrossingProbe's inv_crossed_predecessor_total). *)

@@ -235,6 +235,3 @@ Proof
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
 QED
-
-(* Leaf of the exhaustive base certificate: successful external calls and
-   creates, in the shape of layout_canonical_ordinary_nonterm_success. *)

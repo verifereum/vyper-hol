@@ -64,7 +64,9 @@ QED
 
 Triviality linked_result_transports:
   external_call_result_rel_mods H mods exps ret tx src vres /\
-  dead_result_rel (external_call_dead H tx src) vres vres' ==>
+  dead_result_rel (external_call_dead H tx src) vres vres' /\
+  (!s. vres = Abort Revert_abort s ==>
+       ?t. vres' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
   external_call_result_rel_mods H mods exps ret tx src vres'
 Proof
   PairCases_on `src` >> Cases_on `vres` >> Cases_on `vres'` >>
@@ -118,9 +120,11 @@ Proof
   >- (simp[venom_frame_rel_def] >> strip_tac >> gvs[])
   >- (Cases_on `e` >> simp[]
       >- (strip_tac >> drule venom_frame_rel_abort_failure >> simp[]) >>
-      Cases_on `a` >> simp[] >> strip_tac >>
-      drule (SRULE [] (Q.INST [`a` |-> `Revert_abort`, `s` |-> `""`]
-                              venom_frame_rel_assertion)) >> simp[]) >>
+      Cases_on `a` >> simp[venom_frame_rel_def] >> rpt strip_tac >>
+      rename1 `frame_outcome es r es' (SOME Reverted) out lgs` >>
+      qexists_tac `lgs` >> conj_tac >- gvs[] >>
+      irule frameGasTheory.frame_inst_raises_frame_raises >> simp[] >>
+      qexists_tac `Revert` >> simp[]) >>
   strip_tac >> irule venom_frame_rel_assertion >> qexistsl_tac [`a`, `v`] >>
   Cases_on `a` >> gvs[]
 QED
@@ -137,6 +141,9 @@ Theorem linked_call_at_horizon_composition:
       (storage_trace_horizon (source_storage_trace am tx (MAP SND (call_trace es)) gs))
       tx (call_external (SOME (MAP SND (call_trace es))) gs am tx))
     ctx ctx' vs vs' /\
+  (!fuel' post tpost. run_context fuel ctx vs = Abort Revert_abort post /\
+     run_context fuel' ctx' vs' = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   (!n. ?r' es''. run_call es = SOME (r',es'') /\
     (frame_resource_starved es r' es'' \/
      venom_frame_rel es r' es'' (run_context n ctx' vs'))) ==>
@@ -148,6 +155,14 @@ Proof
   simp[ctx_sim_def] >> disch_then drule >> strip_tac >>
   qpat_x_assum `!n. ?r' es''. _` (qspec_then `fuel'` strip_assume_tac) >>
   gvs[] >>
+  `!s. run_context fuel ctx vs = Abort Revert_abort s ==>
+       ?t. run_context fuel' ctx' vs' = Abort Revert_abort t /\
+           t.vs_returndata = s.vs_returndata` by
+    (rpt strip_tac >>
+     `?t. run_context fuel' ctx' vs' = Abort Revert_abort t` by
+       (Cases_on `run_context fuel' ctx' vs'` >> gvs[dead_result_rel_def]) >>
+     qexists_tac `t` >> simp[] >>
+     qpat_assum `!n s t. _` (qspecl_then [`fuel'`, `s`, `t`] mp_tac) >> simp[]) >>
   drule_all_then assume_tac linked_result_transports >>
   irule (Q.INST [`ret` |-> `external_return_type_mods mods exps tx.function_name`,
                  `res` |-> `run_context fuel' ctx' vs'`] linked_result_observes_frame) >>

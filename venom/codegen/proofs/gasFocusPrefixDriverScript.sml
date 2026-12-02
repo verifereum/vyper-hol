@@ -874,7 +874,7 @@ Proof
 QED
 
 (* Generic finalizers and the unchanged identity boundary share one run. *)
-fun prove_focus_producer select exit =
+fun prove_focus_producer select exit exit_setup =
   let
     fun normalize th =
       CONV_RULE (DEPTH_CONV BETA_CONV) (PURE_REWRITE_RULE [LET_THM] th)
@@ -917,8 +917,10 @@ fun prove_focus_producer select exit =
                  val facts = map ASSUME asl
                  val replay = apply_rule facts (Q.SPEC `D` (CONJUNCT2 at_raw))
                  fun exit_from_oracle th =
-                   ACCEPT_TAC (apply_rule (CONJUNCTS th @ facts)
-                     (normalize exit))
+                   exit_setup >>
+                   (fn (asl, goal) =>
+                     ACCEPT_TAC (apply_rule (CONJUNCTS th @ map ASSUME asl)
+                       (normalize exit)) (asl, goal))
                  fun exclude_static th =
                    let val is_static = CONJUNCT1 th in
                      CONTR_TAC (MP (NOT_ELIM (premise facts
@@ -1024,7 +1026,107 @@ Proof
     !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
       ~MEM (Label "runtime_begin") inst.inst_operands` by simp[] >>
   prove_focus_producer focus_finalizer_select_replay
-    gasFocusReplayExitTheory.focus_v3_exit_from_replay
+    gasFocusReplayExitTheory.focus_v3_exit_from_replay ALL_TAC
+QED
+
+Theorem focus_producer_finalizer_own_exit:
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  o1_run_state_ok vs0 /\ unit_shape_ok out.po_unit /\
+  generate_context_plan out.po_unit.cu_context = SOME cpl /\
+  codegen_assembly rpolicy out.po_unit = SOME prog /\
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  (fin = asm_opt_finalizer ==>
+     label_flow_own_ok unit.cu_context /\
+     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+                ~MEM (Label "code_end") inst.inst_operands) /\
+     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                       ds.ds_items) unit.cu_data_segment /\
+     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                 MEM inst (fn_insts fn) /\
+                 MEM (Label "runtime_begin") inst.inst_operands) ==>
+      EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+     LENGTH vs0.vs_data_section < dimword (:256) DIV 2) /\
+  vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+  codegen_asm_entry_rel_reloc (lo_reloc prog prog') cpl prog vs0
+    (entry_asm_state vs0 es0) /\
+  asm_frame_rel_tail [] prog' vs0.vs_data_section es0
+    (entry_asm_state vs0 es0) es0 /\
+  unit.cu_context.ctx_entry = SOME nm /\
+  lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
+  fn_entry_label entryfn = SOME lbl /\
+  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  unit_alloca_budget unit.cu_context +
+    32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+  (!gs. ?D f extra.
+    dead_wf D /\
+    (fin = asm_opt_finalizer ==>
+       !fn inst s.
+         raw_reachable (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>)
+           unit.cu_context fn inst s /\
+         gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
+           (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) s ==>
+         inst_dload_in_section inst s) /\
+    o1_safe_upto D lo (MIN (LENGTH (markf gs)) (LENGTH gs))
+      unit.cu_context (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+    MAP project
+      (gas_events_blocks f unit.cu_context entryfn
+        (vs0 with <|vs_gas_readings := gs; vs_fmp := fmp; vs_initial_fmp := fmp;
+                    vs_prev_bb := NONE;
+                    vs_current_bb := lbl; vs_inst_idx := 0|>)) =
+      markf gs ++ extra) /\
+  run_call es0 = SOME (result,final) /\
+  ~frame_resource_starved es0 result final ==>
+  ?raw_slots sites unused.
+    LENGTH raw_slots = LENGTH sites /\
+    PERM (MAP THE (FILTER IS_SOME raw_slots) ++ unused) (gas_readings es0) /\
+    !raw.
+      LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
+      (?rest. MAP project sites = markf (raw ++ [0w]) ++ rest) /\
+      !D.
+        (?fr. terminates (run_context fr unit.cu_context
+           (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>))) /\
+        dead_wf D /\
+        o1_pre_walk_inv D unit.cu_context
+          (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+        (fin = asm_opt_finalizer ==>
+           mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                     s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+             unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+        !exit_fin.
+          (exit_fin = asm_opt_finalizer ==>
+             (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+                ~MEM (Label "code_end") inst.inst_operands) /\
+             LENGTH vs0.vs_data_section < dimword (:256) DIV 2 /\
+             mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
+                       s.vs_code = vs0.vs_code /\ s.vs_data_section = vs0.vs_data_section)
+               unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>)) ==>
+          ctx_sim D unit.cu_context out.po_unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (!fuel fuel' post tpost.
+             run_context fuel unit.cu_context (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) = Abort Revert_abort post /\
+             run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+             tpost.vs_returndata = post.vs_returndata) /\
+          ctx_abort_rq D unit.cu_context out.po_unit.cu_context
+            (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) vs0 /\
+          (exit_fin = asm_opt_finalizer ==>
+             code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context) /\
+          o1_lowered_inv out.po_unit.cu_context vs0
+Proof
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all focus_packet_pipeline_stages >> strip_tac >>
+  `o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+   code_layout_valid vs0 /\ ~vs0.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
+  `vs0.vs_call_ctx.cc_static ==>
+    !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+      ~MEM (Label "runtime_begin") inst.inst_operands` by simp[] >>
+  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
+    fs[codegen_asm_entry_rel_reloc_def] >>
+  prove_focus_producer focus_finalizer_select_replay_own
+    (Q.INST [`fin` |-> `exit_fin`] gasFocusReplayExitTheory.focus_v3_exit_from_replay_for)
+    (qx_gen_tac `exit_fin` >> disch_tac)
 QED
 
 Theorem focus_producer_finalizer_own:
@@ -1104,18 +1206,27 @@ Theorem focus_producer_finalizer_own:
            code_end_offset_ok (raw_reachable vs0) out.po_unit.cu_context) /\
         o1_lowered_inv out.po_unit.cu_context vs0
 Proof
-  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all focus_packet_pipeline_stages >> strip_tac >>
-  `o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
-   code_layout_valid vs0 /\ ~vs0.vs_call_ctx.cc_static` by fs[o1_run_state_ok_def] >>
-  `vs0.vs_call_ctx.cc_static ==>
-    !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-      ~MEM (Label "runtime_begin") inst.inst_operands` by simp[] >>
-  `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
-    fs[codegen_asm_entry_rel_reloc_def] >>
-  prove_focus_producer focus_finalizer_select_replay_own
-    gasFocusReplayExitTheory.focus_v3_exit_from_replay_for
+  disch_then (fn th =>
+    map_every assume_tac (CONJUNCTS th) >>
+    mp_tac (MATCH_MP focus_producer_finalizer_own_exit th)) >>
+  disch_then (qx_choosel_then [`slots`, `sites`, `unused`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`slots`, `sites`, `unused`] >>
+  ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  qx_gen_tac `raw` >> disch_tac >>
+  qpat_assum `!raw. LIST_REL _ slots raw ==> _`
+    (qspec_then `raw` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  qx_gen_tac `D` >>
+  disch_then (fn filling =>
+    assume_tac (List.last (CONJUNCTS filling)) >>
+    qpat_assum `!D. _ ==> !exit_fin. _`
+      (fn rule => MATCH_MP_TAC (Q.SPEC `fin` (MATCH_MP (Q.SPEC `D` rule) filling)))) >>
+  disch_tac >>
+  qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `fin = asm_opt_finalizer ==> mem_inv _ _ _` (drule_then assume_tac) >>
+  rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
 
 Theorem focus_producer:

@@ -210,7 +210,8 @@ QED
 
 Theorem external_call_result_rel_abort_transport[local]:
   external_call_result_rel H tops ret tx src (Abort a ss) /\
-  (a = Revert_abort ==> a' = Revert_abort) ==>
+  (a = Revert_abort ==>
+     a' = Revert_abort /\ ss'.vs_returndata = ss.vs_returndata) ==>
   external_call_result_rel H tops ret tx src (Abort a' ss')
 Proof
   PairCases_on `src` >> Cases_on `a` >> Cases_on `a'` >> Cases_on `src0` >>
@@ -222,7 +223,9 @@ QED
    to the source's dead bytes. *)
 Theorem external_call_result_rel_dead_transport:
   external_call_result_rel H tops ret tx src res /\
-  dead_result_rel (external_call_dead H tx src) res res' ==>
+  dead_result_rel (external_call_dead H tx src) res res' /\
+  (!s. res = Abort Revert_abort s ==>
+        ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
   external_call_result_rel H tops ret tx src res'
 Proof
   PairCases_on `src` >> Cases_on `res` >> Cases_on `res'` >>
@@ -270,18 +273,6 @@ Theorem external_call_result_rel_terminates:
 Proof
   strip_tac >> drule external_call_result_rel_terminal >>
   rw[terminates_def] >> simp[]
-QED
-
-Theorem external_call_result_rel_unit_transport:
-  external_call_result_rel H tops ret tx src res /\ unit_result_rel res res' ==>
-  external_call_result_rel H tops ret tx src res'
-Proof
-  PairCases_on `src` >> Cases_on `res` >> Cases_on `res'` >>
-  gvs[unit_result_rel_def, external_call_result_rel_def, AllCaseEqs(),
-      observable_equiv_def] >>
-  rpt strip_tac >> gvs[] >> Cases_on `src0` >> gvs[] >>
-  Cases_on `a` >> Cases_on `a'` >> gvs[] >>
-  Cases_on `y` >> TRY (rename1 `Error err` >> Cases_on `err`) >> gvs[]
 QED
 
 (* ===== Frame composition, separated by semantic outcome ===== *)
@@ -380,14 +371,16 @@ Theorem external_call_result_rel_frame_error:
   call_result_rel_at gobs tops am tx es r es'
 Proof
   rpt strip_tac >> Cases_on `e` >> Cases_on `res` >>
-  gvs[external_call_result_rel_def, call_result_rel_at_def, effects_agree_def, exception_outcome_rel_def, LET_THM,
-      AllCaseEqs()] >>
-  FIRST [gvs[venom_frame_rel_def] >> NO_TAC,
-         drule venom_frame_rel_abort_failure >> simp[] >> NO_TAC,
-         rename1 `venom_frame_rel es r es' (Abort reason _)` >>
-         Cases_on `reason` >> gvs[unspecified_behaviour_exempt_def] >>
-         drule (SRULE [] (Q.INST [`a` |-> `Revert_abort`, `s` |-> `""`]
-                                venom_frame_rel_assertion)) >> simp[]]
+  gvs[external_call_result_rel_def]
+  >~ [`call_external _ _ _ _ = (INR (Error (RuntimeError _)),_,_)`] >-
+    (drule_all external_call_result_rel_frame_runtime >> simp[]) >>
+  rename1 `venom_frame_rel es r es' (Abort reason ss)` >>
+  Cases_on `reason` >>
+  gvs[external_call_result_rel_def, call_result_rel_at_def,
+      exception_outcome_rel_def, LET_THM, venom_frame_rel_def] >>
+  goal_assum $ drule_at Any >>
+  drule (SRULE [vfm_abort_def] (Q.INST [`exc` |-> `Reverted`]
+    frameGasTheory.frame_inst_raises_frame_raises)) >> simp[]
 QED
 
 (* Covers all source constructors; escaped control exceptions have no row.

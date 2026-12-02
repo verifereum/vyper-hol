@@ -1,8 +1,5 @@
 (*
- * ConcretizeMemLoc (stage 2) against the O1 pass contract, in the gas
- * form: the theorem o1ContractTheorems re-exports, assembled from the
- * step contract and the stage lemmas (simulation, static memory, pointer
- * discipline, taint, shape).  The output state's headroom
+ * ConcretizeMemLoc (stage 2), static stage: the output state's headroom
  * (fmp_variant_room NONE) puts the DALLOCA region above the layout end.
  *)
 Theory o1ContractConcretize
@@ -60,21 +57,5 @@ Proof
      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
   `taint_within D C' vs` by
     (irule concretize_stage_taint_within_static >> simp[] >> metis_tac[]) >>
-  simp[] >> metis_tac[]
-QED
-
-(* ConcretizeMemLoc reads callee layouts (the walk view): the raw
-   invariant becomes the static one. *)
-Theorem o1_contract_concretize_mem_loc:
-  o1_step_contract_at 2 rpolicy (CFP_Simple VP_ConcretizeMemLoc) /\
-  o1_run_contract_gas rpolicy D fmp 2
-Proof
-  simp[concretize_step_contract_at] >>
-  `EL 2 o1_fn_passes = CFP_Simple VP_ConcretizeMemLoc` by EVAL_TAC >>
-  simp[o1_run_contract_gas_def, o1_stage_contract_gas_def, fmp_variant_def] >>
-  rpt gen_tac >> strip_tac >>
-  qexists_tac `vs'` >> simp[gas_variant_refl] >> strip_tac >>
-  gvs[o1_run_state_ok_def] >>
-  mp_tac o1_static_stage_concretize_mem_loc_headroom >>
   simp[] >> metis_tac[]
 QED
