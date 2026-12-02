@@ -516,93 +516,6 @@ Proof
   first_x_assum (qspec_then `k` mp_tac) >> simp[]
 QED
 
-Theorem layout_stage_terminating_context_fuel_headroom_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  (ctx_has_dalloca C ==>
-     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  terminates (run_context fuel C vs) ==>
-  dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)
-Proof
-  strip_tac >>
-  `vs.vs_allocas = FEMPTY` by
-    fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
-  drule o1_ctx_shape_instructions_wf >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM]) >>
-  qpat_assum `ptr_discipline lo C vs` mp_tac >>
-  pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
-  `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
-  Cases_on `C.ctx_entry` >>
-  gvs[run_context_def, passSimulationDefsTheory.terminates_def] >>
-  rename1 `C.ctx_entry = SOME name` >>
-  Cases_on `lookup_function name C.ctx_functions` >>
-  gvs[passSimulationDefsTheory.terminates_def] >>
-  rename1 `lookup_function name C.ctx_functions = SOME fn` >>
-  Cases_on `fn_entry_label fn` >>
-  gvs[run_function_def, passSimulationDefsTheory.terminates_def] >>
-  rename1 `fn_entry_label fn = SOME lbl` >>
-  qmatch_goalsub_abbrev_tac `run_blocks fuel C fn s` >>
-  `finite_run C fn s (run_blocks fuel C fn s)` by
-    (irule (cj 3 finite_execution_complete) >>
-     Cases_on `run_blocks fuel C fn s` >> gvs[]) >>
-  drule finite_run_entry_active >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `dead_result_rel D r _` >>
-  qabbrev_tac `q0 = JointConfig [] [] FEMPTY entry_taint fn inst' p [] FEMPTY []
-    [OriginInitial s; OriginObserve (OriginSnapshot fn [] FEMPTY FEMPTY inst' p)]` >>
-  `joint_initial vs C q0` by
-    (simp[Abbr `q0`, Abbr `s`] >> metis_tac[joint_initial_entry]) >>
-  `decoration_entry fn p q0` by
-    (simp[decoration_entry_def, decoration_at_def, Abbr `q0`] >> metis_tac[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-  `wf_function fn /\ fn.fn_eom = NONE` by fs[EVERY_MEM] >>
-  `ALL_DISTINCT (fn_labels fn) /\
-    EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
-    fs[wf_function_def, EVERY_MEM] >>
-  drule_all layout_stage_source_decoration >> strip_tac >>
-  `EVERY bb_well_formed fn.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
-  `s.vs_allocas = FEMPTY` by simp[Abbr `s`] >>
-  `?fn' positions.
-     lookup_function name C'.ctx_functions = SOME fn' /\
-     layout_driver_row C' fn fn' positions /\
-     layout_canonical_run D lo vs C C' q0 (MAP FST path) (MAP SND path)
-       ass qe q0 0 fn s fn' s` by
-    (irule layout_stage_entry_initial >>
-     goal_assum (drule_at Any) >> simp[Abbr `q0`] >> metis_tac[]) >>
-  `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
-  `layout_cut_safe D lo (SUC (LENGTH vs.vs_gas_readings)) vs C qe` by
-    metis_tac[layout_cut_safe_whole_run] >>
-  `?r'. run_blocks fuel C' fn' s = r' /\ finite_run C' fn' s r' /\
-    layout_canonical_OutR D lo vs C C' q0 (MAP FST path) (MAP SND path)
-      ass qe q0 0 qe (0 + LENGTH path) fn s fn' s r r' /\
-    run_events_agree C C' fn s fn' s r r'` by
-    (qunabbrev_tac `r` >> irule layout_stage_selected_run_fuel_headroom_static >> metis_tac[]) >>
-  `!ret t. r <> IntRet ret t` by
-    (drule o1_ctx_shape_no_intret >>
-     disch_then (qspecl_then [`fuel`, `vs`] mp_tac) >>
-     simp[run_context_def, run_function_def, Abbr `r`, Abbr `s`]) >>
-  `dead_result_rel D r r'` by
-    (fs[layout_canonical_OutR_def] >>
-     Cases_on `r` >> Cases_on `r'` >> gvs[layout_canonical_result_def]) >>
-  `C'.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
-  `fn_entry_label fn' = SOME lbl` by
-    (fs[layout_driver_row_def, layout_stage_row_def,
-        apply_context_concretize_layout_def, apply_concretize_layout_def,
-        venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
-     qspecl_then [`layout.cl_positions`, `fn`] mp_tac
-       (GEN_ALL concretize_positions_entry_label) >>
-     simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def]) >>
-  simp[Abbr `s`]
-QED
-
 (* Ordinary REVERT observes an untainted relocated range. *)
 Theorem layout_ordinary_revert_bytes[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -1032,12 +945,10 @@ Resume layout_selected_payload_induction[run_exit]:
 QED
 Finalise layout_selected_payload_induction[local]
 
-Theorem layout_stage_context_revert_payload:
+Theorem layout_stage_terminating_context_rel_payload[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\
-  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-   code_layout_valid vs) /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
@@ -1047,29 +958,36 @@ Theorem layout_stage_context_revert_payload:
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
-  run_context fuel C vs = Abort Revert_abort post /\
-  run_context fuel C' vs = Abort Revert_abort tpost ==>
-  tpost.vs_returndata = post.vs_returndata
+  terminates (run_context fuel C vs) ==>
+  dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs) /\
+  (!post tpost. run_context fuel C vs = Abort Revert_abort post /\
+    run_context fuel C' vs = Abort Revert_abort tpost ==>
+    tpost.vs_returndata = post.vs_returndata)
 Proof
   strip_tac >>
   `vs.vs_allocas = FEMPTY` by
-    fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
+    fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by
-    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM]) >>
   qpat_assum `ptr_discipline lo C vs` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
-  Cases_on `C.ctx_entry` >> gvs[run_context_def] >>
+  Cases_on `C.ctx_entry` >>
+  gvs[run_context_def, passSimulationDefsTheory.terminates_def] >>
   rename1 `C.ctx_entry = SOME name` >>
-  Cases_on `lookup_function name C.ctx_functions` >> gvs[] >>
+  Cases_on `lookup_function name C.ctx_functions` >>
+  gvs[passSimulationDefsTheory.terminates_def] >>
   rename1 `lookup_function name C.ctx_functions = SOME fn` >>
-  Cases_on `fn_entry_label fn` >> gvs[run_function_def] >>
+  Cases_on `fn_entry_label fn` >>
+  gvs[run_function_def, passSimulationDefsTheory.terminates_def] >>
   rename1 `fn_entry_label fn = SOME lbl` >>
-  qmatch_asmsub_abbrev_tac `run_blocks fuel C fn s` >>
+  qmatch_goalsub_abbrev_tac `run_blocks fuel C fn s` >>
   `finite_run C fn s (run_blocks fuel C fn s)` by
-    (irule (cj 3 finite_execution_complete) >> simp[]) >>
+    (irule (cj 3 finite_execution_complete) >>
+     Cases_on `run_blocks fuel C fn s` >> gvs[]) >>
   drule finite_run_entry_active >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `dead_result_rel D r _` >>
   qabbrev_tac `q0 = JointConfig [] [] FEMPTY entry_taint fn inst' p [] FEMPTY []
     [OriginInitial s; OriginObserve (OriginSnapshot fn [] FEMPTY FEMPTY inst' p)]` >>
   `joint_initial vs C q0` by
@@ -1092,6 +1010,20 @@ Proof
     (irule layout_stage_entry_initial >>
      goal_assum (drule_at Any) >> simp[Abbr `q0`] >> metis_tac[]) >>
   `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
+  `layout_cut_safe D lo (SUC (LENGTH vs.vs_gas_readings)) vs C qe` by
+    metis_tac[layout_cut_safe_whole_run] >>
+  `?r'. run_blocks fuel C' fn' s = r' /\ finite_run C' fn' s r' /\
+    layout_canonical_OutR D lo vs C C' q0 (MAP FST path) (MAP SND path)
+      ass qe q0 0 qe (0 + LENGTH path) fn s fn' s r r' /\
+    run_events_agree C C' fn s fn' s r r'` by
+    (qunabbrev_tac `r` >> irule layout_stage_selected_run_fuel_headroom_static >> metis_tac[]) >>
+  `!ret t. r <> IntRet ret t` by
+    (drule o1_ctx_shape_no_intret >>
+     disch_then (qspecl_then [`fuel`, `vs`] mp_tac) >>
+     simp[run_context_def, run_function_def, Abbr `r`, Abbr `s`]) >>
+  `dead_result_rel D r r'` by
+    (fs[layout_canonical_OutR_def] >>
+     Cases_on `r` >> Cases_on `r'` >> gvs[layout_canonical_result_def]) >>
   `C'.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
   `fn_entry_label fn' = SOME lbl` by
     (fs[layout_driver_row_def, layout_stage_row_def,
@@ -1100,13 +1032,58 @@ Proof
      qspecl_then [`layout.cl_positions`, `fn`] mp_tac
        (GEN_ALL concretize_positions_entry_label) >>
      simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def]) >>
-  `run_blocks fuel C' fn' s = Abort Revert_abort tpost` by
-    gvs[run_function_def, Abbr `s`] >>
+  conj_tac >- simp[Abbr `s`] >>
+  simp[Abbr `s`] >> rpt gen_tac >> strip_tac >>
   irule (cj 3 layout_selected_payload_induction) >> simp[] >>
   goal_assum (drule_at (Pat `layout_canonical_run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   gvs[] >>
   goal_assum (drule_at (Pat `decorated_run _ _ _ _ _ _ _ _ _`)) >>
   qexistsl [`P`, `fuel`, `names`, `rpolicy`] >> simp[]
+QED
+
+Theorem layout_stage_terminating_context_fuel_headroom_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (ctx_has_dalloca C ==>
+     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
+  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  terminates (run_context fuel C vs) ==>
+  dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)
+Proof
+  ACCEPT_TAC
+    (DISCH_ALL (CONJUNCT1 (UNDISCH layout_stage_terminating_context_rel_payload)))
+QED
+
+Theorem layout_stage_context_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+   code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (ctx_has_dalloca C ==>
+     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
+  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  run_context fuel C vs = Abort Revert_abort post /\
+  run_context fuel C' vs = Abort Revert_abort tpost ==>
+  tpost.vs_returndata = post.vs_returndata
+Proof
+  strip_tac >>
+  mp_tac layout_stage_terminating_context_rel_payload >>
+  impl_tac >- (simp[passSimulationDefsTheory.terminates_def] >> qexists_tac `names` >> simp[]) >>
+  disch_then (mp_tac o CONJUNCT2) >> simp[]
 QED
 
 val _ = export_theory();

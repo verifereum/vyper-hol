@@ -4,6 +4,7 @@ Ancestors
   fmpStagePointRanges[qualified]
   fmpStageOpBase fmpStageRel fmpLowerSequenceExec o1ComposeSupport
   o1PassContract o1LowerDloadAddressArithmetic o1LowerDloadRelocationKernel
+  memLocDefs contextCodegenRel o1LowerDloadRangeTransport unitShapeDefs
   o1LowerDloadJointRelation ptrDiscipline venomState words finite_map pred_set list
 
 Theorem fmp_mem_initial_bounds:
@@ -73,6 +74,37 @@ Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn` by fs[o1_fn_shape_def] >>
   drule_all fmpStagePointRangesTheory.fmp_mem_read_operand_range_point >> simp[]
+QED
+
+Theorem fmp_mem_clean_read:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN] /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = p /\
+  MEM p inst.inst_operands /\ MEM (w2n x,len) (source_memory_read_ranges inst s) /\
+  op_taint tn p = {} /\ eval_operand p s = SOME x ==>
+  ?y. eval_operand p t = SOME y /\
+    read_memory (w2n x) len s = read_memory (w2n y) len t
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by
+    (Cases_on `inst.inst_opcode` >> fs[mem_read_ops_def, retpc_use_ok_def]) >>
+  `!v. p = Var v ==> ~retpc_var fn v` by
+    (fs[o1_fn_shape_def, fn_shape_ok_def] >>
+     metis_tac[opaque_use_ok_retpc_use]) >>
+  drule_all fmp_mem_read_operand_range >> strip_tac >>
+  qexists_tac `y` >> simp[] >>
+  irule LIST_EQ >> simp[ld_read_memory_length] >> rpt strip_tac >>
+  rename1 `k < len` >>
+  `w2n x + k NOTIN tn.t_mem` by
+    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >>
+     strip_tac >>
+     qpat_x_assum `!off len i. _` (qspecl_then [`w2n x`, `len`, `w2n x+k`] mp_tac) >>
+     asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_ASSOC] >> fs[MEM]) >>
+  irule ld_memory_agree_slice_element >> simp[] >>
+  qexistsl_tac [`eom`, `tn.t_mem`, `fmp_ld_sites sm`] >>
+  gvs[fmp_stage_rel_def] >> metis_tac[]
 QED
 
 Theorem fmp_mem_geometry:
