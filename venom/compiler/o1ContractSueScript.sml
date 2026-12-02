@@ -588,8 +588,9 @@ Theorem sue_rewritten_write_ranges_plain[local]:
   source_memory_write_ranges (inst with inst_operands := ops) t =
   source_memory_write_ranges inst s
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode` >>
-  gvs[codegenRelTheory.source_memory_write_ranges_def] >>
+  strip_tac >>
+  simp_tac (srw_ss()) [codegenRelTheory.source_memory_write_ranges_def] >>
+  Cases_on `inst.inst_opcode` >> simp[] >>
   rpt (qmatch_asmsub_rename_tac `LIST_REL _ xs ys` >>
     Cases_on `xs` >> Cases_on `ys` >>
     gvs[codegenRelTheory.fixed_source_write_range_def,
