@@ -230,46 +230,6 @@ End
 
 (* ===== Generic three-stage composition (PLAN §8.1) ===== *)
 
-Theorem e2e_vyper_to_evm:
-  !gobs tops ret am tx ctx ctx' vs es.
-    external_return_type tops tx.function_name = ret /\
-    vs.vs_outcomes = MAP SND (call_trace es) /\
-    (?fuel. external_call_result_rel
-              (storage_trace_horizon (source_storage_trace am tx (MAP SND (call_trace es)) gobs))
-              tops ret tx
-              (call_external (SOME vs.vs_outcomes) gobs am tx)
-              (run_context fuel ctx vs)) /\
-    (ctx_sim (external_call_dead
-                  (storage_trace_horizon (source_storage_trace am tx (MAP SND (call_trace es)) gobs)) tx
-                  (call_external (SOME vs.vs_outcomes) gobs am tx))
-         ctx ctx' vs vs /\
-       !fuel. ?r es'.
-         run_call es = SOME (r, es') /\
-         (frame_resource_starved es r es' \/
-          venom_frame_rel es r es' (run_context fuel ctx' vs)))
-    ==>
-    ?r es'. run_call es = SOME (r, es') /\
-            (frame_resource_starved es r es' \/
-             call_result_rel_at gobs tops am tx es r es')
-Proof
-  rpt strip_tac >>
-  qspec_then `es` strip_assume_tac run_call_total >>
-  qexistsl_tac [`r`, `es'`] >> simp[] >>
-  gvs[] >>
-  drule_all external_call_result_rel_terminates >> strip_tac >>
-  qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
-  simp[ctx_sim_def] >> disch_then drule >> strip_tac >>
-  `terminates (run_context fuel' ctx' vs)` by
-    metis_tac[dead_result_rel_terminates] >>
-  (* gvs identifies every stage-3 witness with the actual run by uniqueness. *)
-  qpat_x_assum `!fuel. frame_resource_starved es r es' \/ _`
-    (qspec_then `fuel'` strip_assume_tac)
-  >- gvs[] >>
-  gvs[] >>
-  drule_all external_call_result_rel_dead_transport >> strip_tac >>
-  metis_tac[external_call_result_rel_frame]
-QED
-
 (* TASK056 RETIRED PROOF ARCHIVE: old schemas/proofs preserved verbatim.
    Replacement mapping: lowering/e2eLegacy.md. No active legacy API below.
 (* ===== Adapter Lemmas for vyper_call_correct ===== *)
@@ -799,6 +759,9 @@ Theorem call_at_horizon_composition[local]:
       (storage_trace_horizon (source_storage_trace am tx (MAP SND (call_trace es)) gs))
       tx (call_external (SOME (MAP SND (call_trace es))) gs am tx))
     ctx ctx' vs vs' /\
+  (!fuel' post tpost. run_context fuel ctx vs = Abort Revert_abort post /\
+     run_context fuel' ctx' vs' = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   (!n. ?r' es''. run_call es = SOME (r', es'') /\
     (frame_resource_starved es r' es'' \/
      venom_frame_rel es r' es'' (run_context n ctx' vs'))) ==>
@@ -1025,6 +988,10 @@ Theorem vyper_call_correct_at_marks_own:
          (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
          unit.cu_context out.po_unit.cu_context vs
          vs0 /\
+       (!fuel fuel' post tpost.
+          run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+          run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+          tpost.vs_returndata = post.vs_returndata) /\
        (fin = asm_opt_finalizer ==>
           code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                               ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
@@ -1993,6 +1960,10 @@ Theorem call_pipeline_gas_link:
                 (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                 unit.cu_context out.po_unit.cu_context vs
                 vs0 /\
+              (!fuel fuel' post tpost.
+                 run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                 run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+                 tpost.vs_returndata = post.vs_returndata) /\
               (fin = asm_opt_finalizer ==>
                  code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                                      ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\
@@ -2076,6 +2047,10 @@ Theorem vyper_call_correct_from_gas_link:
                  (cx_dead H (initial_evaluation_context am.sources am.layouts txp NONE))
                  unit.cu_context out.po_unit.cu_context vs
                  vs0 /\
+               (!fuel fuel' post tpost.
+                  run_context fuel unit.cu_context vs = Abort Revert_abort post /\
+                  run_context fuel' out.po_unit.cu_context vs0 = Abort Revert_abort tpost ==>
+                  tpost.vs_returndata = post.vs_returndata) /\
                (fin = asm_opt_finalizer ==>
                   code_end_offset_ok (\ctx fn inst s. raw_reachable vs0 ctx fn inst s /\
                                       ~in_static_abort_prefix fn s) out.po_unit.cu_context) /\

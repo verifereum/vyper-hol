@@ -1874,7 +1874,7 @@ Theorem e2e_deploy_correctness_mods_exempt_case_lifted[local]:
               | (INR v7,OK v33) => F
               | (INR v7,Halt v34) => F
               | (INR (Error e),Abort a v36) =>
-                ∀d. e = RevertData d ⇒ a = Revert_abort
+                ∀d. e = RevertData d ⇒ a = Revert_abort ∧ v36.vs_returndata = d
               | (INR (AssertException msg),Abort Revert_abort v36) => T
               | (INR (AssertException msg),Abort ExHalt_abort v36) =>
                 msg = "UNREACHABLE"
@@ -2161,7 +2161,7 @@ Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
                  | Halt v34 => F
                  | Abort a v36 =>
                    (case v7 of
-                      Error e => ∀d. e = RevertData d ⇒ a = Revert_abort
+                      Error e => ∀d. e = RevertData d ⇒ a = Revert_abort ∧ v36.vs_returndata = d
                     | AssertException msg =>
                       (case a of
                          Revert_abort => T
@@ -2468,7 +2468,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
               | (INR v7,OK v33) => F
               | (INR v7,Halt v34) => F
               | (INR (Error e),Abort a v36) =>
-                ∀d. e = RevertData d ⇒ a = Revert_abort
+                ∀d. e = RevertData d ⇒ a = Revert_abort ∧ v36.vs_returndata = d
               | (INR (AssertException msg),Abort Revert_abort v36) => T
               | (INR (AssertException msg),Abort ExHalt_abort v36) =>
                 msg = "UNREACHABLE"
@@ -10695,6 +10695,10 @@ val linked_correctness_slot_packet_goal =
                     deploy_unit.cu_context (raw_entry (raw ++ [0w]))) ==>
                ctx_sim D deploy_unit.cu_context deploy_out.po_unit.cu_context
                  (raw_entry (raw ++ [0w])) vs /\
+               (!fuel fuel' post tpost.
+                  run_context fuel deploy_unit.cu_context (raw_entry (raw ++ [0w])) = Abort Revert_abort post /\
+                  run_context fuel' deploy_out.po_unit.cu_context vs = Abort Revert_abort tpost ==>
+                  tpost.vs_returndata = post.vs_returndata) /\
                ctx_abort_rq D deploy_unit.cu_context deploy_out.po_unit.cu_context
                  (raw_entry (raw ++ [0w])) vs /\
                (exit_fin = asm_opt_finalizer ==>

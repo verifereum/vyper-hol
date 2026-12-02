@@ -210,7 +210,8 @@ QED
 
 Theorem external_call_result_rel_abort_transport[local]:
   external_call_result_rel H tops ret tx src (Abort a ss) /\
-  (a = Revert_abort ==> a' = Revert_abort) ==>
+  (a = Revert_abort ==>
+     a' = Revert_abort /\ ss'.vs_returndata = ss.vs_returndata) ==>
   external_call_result_rel H tops ret tx src (Abort a' ss')
 Proof
   PairCases_on `src` >> Cases_on `a` >> Cases_on `a'` >> Cases_on `src0` >>
@@ -222,7 +223,9 @@ QED
    to the source's dead bytes. *)
 Theorem external_call_result_rel_dead_transport:
   external_call_result_rel H tops ret tx src res /\
-  dead_result_rel (external_call_dead H tx src) res res' ==>
+  dead_result_rel (external_call_dead H tx src) res res' /\
+  (!s. res = Abort Revert_abort s ==>
+        ?t. res' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
   external_call_result_rel H tops ret tx src res'
 Proof
   PairCases_on `src` >> Cases_on `res` >> Cases_on `res'` >>
@@ -270,18 +273,6 @@ Theorem external_call_result_rel_terminates:
 Proof
   strip_tac >> drule external_call_result_rel_terminal >>
   rw[terminates_def] >> simp[]
-QED
-
-Theorem external_call_result_rel_unit_transport:
-  external_call_result_rel H tops ret tx src res /\ unit_result_rel res res' ==>
-  external_call_result_rel H tops ret tx src res'
-Proof
-  PairCases_on `src` >> Cases_on `res` >> Cases_on `res'` >>
-  gvs[unit_result_rel_def, external_call_result_rel_def, AllCaseEqs(),
-      observable_equiv_def] >>
-  rpt strip_tac >> gvs[] >> Cases_on `src0` >> gvs[] >>
-  Cases_on `a` >> Cases_on `a'` >> gvs[] >>
-  Cases_on `y` >> TRY (rename1 `Error err` >> Cases_on `err`) >> gvs[]
 QED
 
 (* ===== Frame composition, separated by semantic outcome ===== *)

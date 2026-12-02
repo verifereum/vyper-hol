@@ -64,7 +64,9 @@ QED
 
 Triviality linked_result_transports:
   external_call_result_rel_mods H mods exps ret tx src vres /\
-  dead_result_rel (external_call_dead H tx src) vres vres' ==>
+  dead_result_rel (external_call_dead H tx src) vres vres' /\
+  (!s. vres = Abort Revert_abort s ==>
+       ?t. vres' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
   external_call_result_rel_mods H mods exps ret tx src vres'
 Proof
   PairCases_on `src` >> Cases_on `vres` >> Cases_on `vres'` >>
@@ -137,6 +139,9 @@ Theorem linked_call_at_horizon_composition:
       (storage_trace_horizon (source_storage_trace am tx (MAP SND (call_trace es)) gs))
       tx (call_external (SOME (MAP SND (call_trace es))) gs am tx))
     ctx ctx' vs vs' /\
+  (!fuel' post tpost. run_context fuel ctx vs = Abort Revert_abort post /\
+     run_context fuel' ctx' vs' = Abort Revert_abort tpost ==>
+     tpost.vs_returndata = post.vs_returndata) /\
   (!n. ?r' es''. run_call es = SOME (r',es'') /\
     (frame_resource_starved es r' es'' \/
      venom_frame_rel es r' es'' (run_context n ctx' vs'))) ==>
