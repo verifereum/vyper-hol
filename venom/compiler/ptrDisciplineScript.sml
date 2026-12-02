@@ -574,17 +574,6 @@ End
 
 (* ===== The per-state part and the stage fact ===== *)
 
-(* A REVERT, or a RETURNDATACOPY right before one: both runs revert, with
-   payloads dead_result_rel doesn't compare, so they may read tainted
-   memory. *)
-Definition about_to_revert_def:
-  about_to_revert fn inst s <=>
-    inst.inst_opcode = REVERT \/
-    (inst.inst_opcode = RETURNDATACOPY /\
-     ?rinst. active_inst fn rinst (s with vs_inst_idx := SUC s.vs_inst_idx) /\
-             rinst.inst_opcode = REVERT)
-End
-
 (* Each nonempty access ending above lo, and each nonempty access through
    a pointer, lies inside the site its address operand points into, unless it is part of a revert forwarding, which
    copies the callee's revert data to a zero-size site and reverts with
@@ -640,8 +629,7 @@ Definition taint_ok_def:
           ((inst.inst_opcode = MSTORE \/ inst.inst_opcode = SSTORE \/
             inst.inst_opcode = TSTORE \/ inst.inst_opcode = ISTORE) /\
            ?a. inst.inst_operands = [a; op] /\ op_taint tn a = {})) /\
-    (~about_to_revert fn inst s ==>
-     !off len i.
+    (!off len i.
        MEM (off,len) (source_memory_read_ranges inst s) /\
        off <= i /\ i < off + len /\ i IN tn.t_mem ==>
        inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
@@ -660,7 +648,7 @@ Theorem taint_ok_observation_read:
   ~in_revert_forward fn s /\ MEM (off,len) (source_memory_read_ranges inst s) /\
   q < len ==> off + q NOTIN tn.t_mem
 Proof
-  strip_tac >> gvs[taint_ok_def, about_to_revert_def] >>
+  strip_tac >> gvs[taint_ok_def] >>
   `off <= off + q /\ off + q < len + off` by decide_tac >> metis_tac[]
 QED
 

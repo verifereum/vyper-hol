@@ -44,19 +44,21 @@ Proof
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> PHI /\
+   ~MEM i.inst_opcode [MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
+   ~MEM i.inst_opcode [RET; RETFMP; DRET]` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
+     strip_tac >> simp[]) >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule ld_taint_operand_clean >>
-     qexistsl_tac [`fn`, `i`, `s`] >> simp[] >>
-     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-     strip_tac >> gvs[]) >>
+    (rpt strip_tac >> drule_all ld_taint_operand_clean >> simp[]) >>
   `!v. MEM (Var v) i.inst_operands ==>
        v IN {v | MEM v (fn_ir_vars fn) /\ ~retpc_var fn v}` by
-    (rpt strip_tac >> irule ld_original_nonopaque_operand_support >>
-     simp[] >> qexists_tac `i` >> simp[] >>
-     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
-     strip_tac >> gvs[]) >>
+    (rpt strip_tac >> drule_all ld_original_nonopaque_operand_support >> simp[]) >>
   `?P. !f. MEM f CS.ctx_functions ==> fn_ptr_ok P f` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+     simp[ptr_discipline_def, EVERY_MEM] >> strip_tac >>
+     qexists_tac `P` >> rpt strip_tac >>
+     qpat_assum `!f. MEM f CS.ctx_functions ==> _` drule >> simp[]) >>
   `!op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE` by
     (rpt strip_tac >> drule_all ld_annotated_jump_prov >> simp[]) >>
   `!op. MEM op i.inst_operands ==>

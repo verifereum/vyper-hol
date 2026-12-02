@@ -23,16 +23,12 @@ Proof
     (gen_tac >> strip_tac >> irule ld_numeric_operand_nonopaque >>
      simp[] >> qexists_tac `inst` >> gvs[MEM]) >>
   `op_taint tn op = {}` by
-    (irule ld_numeric_operand_untainted >> simp[] >>
-     qexistsl_tac [`f.lf_fn`, `inst`, `f.lf_src`] >> simp[]) >>
+    (drule ld_numeric_operand_untainted >> disch_then irule >> simp[]) >>
   `IS_SOME (eval_operand op f.lf_src)` by
-    (drule ld_vars_operand_defined >> simp[] >> metis_tac[]) >>
+    (drule_all ld_vars_operand_defined >> simp[]) >>
   Cases_on `eval_operand op f.lf_src` >> gvs[] >>
-  conj_tac
-  >- (strip_tac >> irule ld_vars_operand_scalar >>
-      simp[] >> qexistsl_tac [`A`, `P`, `f`, `op`] >> simp[] >>
-      rpt strip_tac >> gvs[op_taint_def]) >>
-  rpt strip_tac >> irule ld_vars_operand_selected >> metis_tac[]
+  drule_all ld_vars_operand_agree >>
+  Cases_on `op_prov f.lf_H op` >> simp[ld_word_agree_empty]
 QED
 
 Theorem ld_mload_vars[local]:

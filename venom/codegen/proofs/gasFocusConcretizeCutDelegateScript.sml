@@ -402,7 +402,7 @@ Resume ptr_focus_delegate_step[input]:
   `!j. j < w2n n ==> w2n x+j NOTIN a.po_taint.t_mem` by
     (rpt strip_tac >>
      qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     simp[taint_ok_def, about_to_revert_def] >>
+     simp[taint_ok_def] >>
      disj2_tac >> qexistsl [`w2n x`,`w2n n`,`w2n x+j`] >> simp[]) >>
   qpat_x_assum `!ops x y n. _` mp_tac >>
   simp[mem_read_ops_def, inst_read_op_def] >>

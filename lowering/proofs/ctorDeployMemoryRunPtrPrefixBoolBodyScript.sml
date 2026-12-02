@@ -682,9 +682,9 @@ Resume prefix_bool_success_idx[safety]:
          fixed_source_write_range_def, eval_op_inst_idx]) >>
   qpat_x_assum `!check_fn. _` (qspec_then `fn with fn_blocks := []` mp_tac) >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, in_revert_forward_def,
-       lookup_block_def, about_to_revert_def] >>
+       lookup_block_def] >>
   simp[access_ok_def, taint_ok_def, in_revert_forward_def,
-       lookup_block_def, about_to_revert_def, allocas_from_def,
+       lookup_block_def, allocas_from_def,
        allocas_below_fmp_def, eval_op_inst_idx, FIND_thm] >>
   strip_tac >> rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED

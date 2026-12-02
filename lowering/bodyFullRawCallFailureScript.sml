@@ -187,40 +187,50 @@ Proof
      simp[Abbr `v`] >>
      qexistsl_tac [`copy`,`s.vs_inst_idx`,`dst`,`sz`,`rev`] >>
      simp[Abbr `copy`, Abbr `rev`]) >>
-  `about_to_revert func copy s` by
-    (simp[about_to_revert_def, active_inst_def, Abbr `copy`] >>
-     qexists_tac `rev` >> simp[Abbr `rev`] >> qexists_tac `bb` >>
-     drule lookup_block_MEM >> drule lookup_block_label >>
-     fs[get_instruction_def, AllCaseEqs()]) >>
-  `allocas_from lo u` by
-    (gvs[Abbr `copy`, step_inst_base_opcode_eqs, AllCaseEqs(),
-         write_memory_with_expansion_def, write_memory_def, allocas_from_def] >>
-     metis_tac[]) >>
+  `?d bytes. u = write_memory_with_expansion d bytes s` by
+    (qpat_x_assum `step_inst_base copy s = OK u` mp_tac >>
+     simp[Abbr `copy`, step_inst_base_opcode_eqs, eval_operand_def,
+          AllCaseEqs()] >> metis_tac[]) >>
+  `allocas_from lo v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+   u.vs_requests = s.vs_requests` by
+    (simp[Abbr `v`] >>
+     gvs[allocas_from_def, allocas_below_fmp_def,
+         write_memory_with_expansion_def, write_memory_def] >> metis_tac[]) >>
+  `step_inst 0 ctx rev v = Abort Revert_abort t` by
+    simp[Abbr `rev`, step_inst_non_invoke] >>
+  `op_taint tn (Lit 0w) = {}` by simp[op_taint_def] >>
   `access_ok lo G func copy s /\ taint_ok func tn copy s` by
-    (irule revert_forward_access_taint >> simp[Abbr `copy`] >>
-     simp[op_taint_def]) >>
+    (irule revert_forward_access_taint >> simp[Abbr `copy`]) >>
   `ptr_inst_ok D lo 0 ctx func G tn copy s` by
-    (simp[ptr_inst_ok_def] >>
-     simp[Abbr `copy`, step_inst_non_invoke, step_inst_base_opcode_eqs,
-          write_memory_with_expansion_def, write_memory_def, AllCaseEqs()] >>
-     rpt strip_tac >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(),
-       write_memory_with_expansion_def, write_memory_def]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp v` by
-    (strip_tac >>
-     qpat_x_assum `step_inst_base _ s = OK u` mp_tac >>
-     simp[Abbr `copy`, Abbr `v`, step_inst_base_opcode_eqs, AllCaseEqs(),
-          write_memory_with_expansion_def, write_memory_def] >>
-     rw[] >> gvs[allocas_below_fmp_def] >> first_assum ACCEPT_TAC) >>
-  `access_ok lo (step_prov PG G copy u) func rev v /\
-   taint_ok func (step_taint copy s u tn) rev v` by
-    (irule revert_forward_access_taint >>
-     simp[Abbr `rev`, about_to_revert_def, forwarding_copy_operand_taint,
-          Abbr `copy`]) >>
+    simp[ptr_inst_ok_def] >>
+  `eval_operand dst v = eval_operand dst s /\
+   eval_operand sz v = eval_operand sz s` by
+    simp[Abbr `v`, venomMemPropsTheory.eval_operand_write_memory_with_expansion] >>
+  `source_memory_read_ranges rev v = step_writes copy s u` by
+    simp[Abbr `rev`, Abbr `copy`, step_writes_def,
+         source_memory_read_ranges_def, source_memory_write_ranges_def,
+         memory_range_of_operands_def, sized_source_write_range_def,
+         eval_operand_def] >>
+  `DISJOINT (range_bytes (source_memory_read_ranges rev v))
+     (step_taint copy s u tn).t_mem` by
+    (simp[] >> irule decoderGhostFramePtrTheory.step_taint_clean_write >>
+     simp[Abbr `copy`, written_taint_def]) >>
+  qpat_x_assum `source_memory_read_ranges rev v = _` kall_tac >>
+  qpat_x_assum `u = write_memory_with_expansion _ _ _` kall_tac >>
+  `!off len i. MEM (off,len) (source_memory_read_ranges rev v) /\
+     off <= i /\ i < off + len ==> i NOTIN (step_taint copy s u tn).t_mem` by
+    (rpt strip_tac >>
+     `i IN range_bytes (source_memory_read_ranges rev v)` by
+       (simp[range_bytes_def] >> qexistsl_tac [`off`,`len`] >> simp[]) >>
+     metis_tac[pred_setTheory.DISJOINT_ALT]) >>
+  `taint_ok func (step_taint copy s u tn) rev v` by
+    (qpat_x_assum `!off len i. MEM (off,len) (source_memory_read_ranges rev v) /\ _ ==> _`
+       mp_tac >>
+     simp[Abbr `rev`, taint_ok_def, forwarding_copy_operand_taint, Abbr `copy`] >>
+     metis_tac[arithmeticTheory.ADD_COMM]) >>
   `ptr_inst_ok D lo 0 ctx func (step_prov PG G copy u)
     (step_taint copy s u tn) rev v` by
-    (simp[ptr_inst_ok_def, Abbr `v`, allocas_from_def] >>
-     simp[Abbr `rev`, step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-     gvs[allocas_from_def]) >>
+    (simp[ptr_inst_ok_def] >> simp[Abbr `rev`, access_ok_def]) >>
   `revert_forward_at bb s.vs_inst_idx /\ revert_forward_at bb v.vs_inst_idx` by
     (simp[Abbr `v`] >> irule revert_forward_pair_adjacent >>
      metis_tac[]) >>

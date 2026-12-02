@@ -56,11 +56,13 @@ Theorem decoded_invoke_argument_clean:
   decode_invoke inst = SOME (name,ops) /\ MEM op ops ==>
   op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v)
 Proof
-  simp[decode_invoke_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[]
-  >- (irule taint_ok_operand_exclusion >>
-      qexistsl_tac [`fn`, `inst`, `s`] >> simp[]) >>
-  `MEM (Var v) inst.inst_operands` by simp[] >>
+  strip_tac >>
+  `MEM op inst.inst_operands` by
+    (qpat_x_assum `decode_invoke inst = SOME _` mp_tac >>
+     simp[decode_invoke_def, AllCaseEqs()] >> rw[]) >>
+  conj_tac
+  >- (drule taint_ok_operand_exclusion >> disch_then irule >> simp[]) >>
+  rpt strip_tac >> qpat_x_assum `op = Var _` SUBST_ALL_TAC >>
   drule_all disciplined_retpc_operand_use >> simp[]
 QED
 

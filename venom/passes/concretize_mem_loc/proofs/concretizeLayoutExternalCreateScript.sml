@@ -253,7 +253,7 @@ Theorem create_read_clean[local]:
   MEM (off,len) (source_memory_read_ranges inst s) ==>
   !i. i < len ==> off+i NOTIN tn.t_mem
 Proof
-  simp[MEM] >> strip_tac >> fs[taint_ok_def, about_to_revert_def] >>
+  simp[MEM] >> strip_tac >> fs[taint_ok_def] >>
   rpt strip_tac >> first_x_assum (qspecl_then [`off`,`len`,`off+i`] mp_tac) >> simp[]
 QED
 

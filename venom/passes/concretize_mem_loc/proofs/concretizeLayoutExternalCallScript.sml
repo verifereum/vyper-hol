@@ -667,7 +667,7 @@ Proof
       simp[LENGTH_TAKE_EQ, LENGTH_APPEND, LENGTH_DROP] >>
       qx_gen_tac `j` >> strip_tac >>
       `w2n off+j NOTIN tn.t_mem` by
-        (fs[taint_ok_def, about_to_revert_def] >>
+        (fs[taint_ok_def] >>
          first_x_assum (qspecl_then [`w2n off`,`w2n sz`,`w2n off+j`] mp_tac) >>
          simp[] >> fs[]) >>
       `codegenRel$read_byte (w2n off+j) s.vs_memory =

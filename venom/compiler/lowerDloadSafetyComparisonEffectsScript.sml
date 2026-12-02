@@ -140,15 +140,16 @@ Theorem ld_comparison_observation:
     ((w2n y2 < w2n y1) <=> (w2n x2 < w2n x1))
 Proof
   strip_tac >>
+  `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+    fs[MEM] >>
   `!op v. MEM op inst.inst_operands /\ op = Var v ==>
     MEM v (fn_ir_vars f.lf_fn) /\ ~retpc_var f.lf_fn v /\
     (case FLOOKUP f.lf_tv v of NONE => {} | SOME m => m) = {}` by
-    (rpt gen_tac >> strip_tac >> conj_tac
-     >- metis_tac[ld_inst_input_ir] >> conj_tac
-     >- (irule ld_numeric_operand_nonopaque >> simp[] >> qexists_tac `inst` >> gvs[])
-     >> `op_taint tn (Var v) = {}` by
-       (irule ld_numeric_operand_untainted >>
-        qexistsl_tac [`f.lf_fn`, `inst`, `f.lf_src`] >> gvs[]) >>
+    (rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac SUBST_ALL_TAC) >>
+     conj_tac >- metis_tac[ld_inst_input_ir] >> conj_tac
+     >- (irule ld_numeric_operand_nonopaque >> simp[] >> qexists_tac `inst` >> gvs[]) >>
+     `op_taint tn (Var v) = {}` by
+       (drule_all ld_numeric_operand_untainted >> simp[]) >>
      gvs[op_taint_def]) >>
   Cases_on `op_prov f.lf_H op1 = NONE /\ op_prov f.lf_H op2 = NONE`
   >- (`eval_operand op1 f.lf_src = eval_operand op1 f.lf_tgt` by

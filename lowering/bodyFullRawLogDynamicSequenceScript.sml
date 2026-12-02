@@ -78,7 +78,7 @@ Proof
      `step_inst_base i (t with vs_inst_idx := k) = OK (v with vs_inst_idx := k)` by
        simp[step_inst_inst_idx_indep, Abbr `i`, mk_inst_def, is_terminator_def, exec_result_map_def] >>
      qpat_x_assum `ptr_inst_ok _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, about_to_revert_def,
+     simp[ptr_inst_ok_def, access_ok_def, taint_ok_def,
           allocas_from_def, allocas_below_fmp_def] >>
      simp[Abbr `i`, mk_inst_def, step_inst_non_invoke,
           step_inst_inst_idx_indep, exec_result_map_def, is_terminator_def,

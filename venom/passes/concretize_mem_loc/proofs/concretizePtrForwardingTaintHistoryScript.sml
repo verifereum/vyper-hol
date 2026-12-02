@@ -2,7 +2,8 @@ Theory concretizePtrForwardingTaintHistory
 Ancestors
   concretizePtrForwardingTaint concretizePtrCoverageStaticMem
   concretizePtrChronologicalHistory concretizePtrChronologicalDemand
-  frameAllocationOwnership frameHistoryCfg contextCodegenRel ptrDiscipline
+  frameAllocationOwnership frameHistoryCfg frameReachableAssignAlias
+  contextCodegenRel ptrDiscipline
   venomInstProofs1 venomInstProofs venomExecProofs venomWf venomExecSemantics
   venomState venomInst finite_map list rich_list pred_set arithmetic
 
@@ -90,7 +91,59 @@ Proof
     (ACCEPT_TAC o SIMP_RULE (srw_ss()) [op_taint_def] o Q.SPEC `Var readvar`)
 QED
 
-Theorem ptr_chrono_forward_window_taint[local]:
+Theorem ptr_history_copy_step_clean[local]:
+  inst.inst_opcode = RETURNDATACOPY /\ inst_wf inst /\
+  step_inst fuel C inst s = OK post ==>
+  DISJOINT (range_bytes (source_memory_write_ranges inst s))
+    (step_taint inst s post tn).t_mem /\
+  (!op. eval_operand op post = eval_operand op s)
+Proof
+  strip_tac >>
+  `inst.inst_outputs = [] /\ ?dst src len. inst.inst_operands = [dst;src;len]` by
+    (qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def,LENGTH_EQ_NUM_compute] >>
+     rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  conj_tac
+  >- (simp[step_taint_def,mem_taint_def,written_taint_def,step_writes_def,
+           DISJOINT_DEF,EXTENSION] >> metis_tac[]) >>
+  gen_tac >> Cases_on `op` >> simp[eval_operand_def]
+  >- (`~is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
+      metis_tac[step_preserves_non_output_vars,MEM]) >>
+  metis_tac[step_inst_preserves_labels_always]
+QED
+
+Theorem ptr_history_assign_step_clean[local]:
+  inst.inst_opcode = ASSIGN /\ inst_wf inst /\
+  step_inst fuel C inst s = OK post ==>
+  (step_taint inst s post tn).t_mem = tn.t_mem /\
+  !op xs u. (!a. eval_operand a s = eval_operand (resolve_block_assigns xs a) u) ==>
+    eval_operand op post = eval_operand (resolve_block_assigns (inst::xs) op) u
+Proof
+  strip_tac >>
+  `?out input. inst.inst_outputs = [out] /\ inst.inst_operands = [input]` by
+    (qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def,LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
+  `?w. post = update_var out w s /\ eval_operand input s = SOME w` by
+    (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+     simp[step_inst_non_invoke,step_inst_base_def,AllCaseEqs()] >> metis_tac[]) >>
+  conj_tac
+  >- simp[step_taint_def,mem_taint_def,written_taint_def,step_writes_def,
+          codegenRelTheory.source_memory_write_ranges_def,range_bytes_def,update_var_def,
+          ptrDisciplineEmptyTaintTheory.new_site_bytes_unchanged] >>
+  rpt strip_tac >>
+  `eval_operand op post = eval_operand (if op = Var out then input else op) s` by
+    (qpat_x_assum `!a. eval_operand a s = _` kall_tac >>
+     Cases_on `op` >> simp[eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
+     rename1 `Var v` >> Cases_on `v = out` >>
+     gvs[eval_operand_def,lookup_var_def]) >>
+  pop_assum (fn th => once_rewrite_tac[th]) >>
+  qpat_assum `!a. eval_operand a s = _` (fn th => once_rewrite_tac[th]) >>
+  Cases_on `op` >> simp[resolve_block_assigns_def] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+(* One induction over the history from the RETURNDATACOPY that opens a
+   forwarding window: the opener's taint and state transport through the
+   ASSIGNs between it and the current observation. *)
+Theorem ptr_chrono_forward_window_opener[local]:
   !vs C h a. ptr_chrono_history vs C h a ==>
   EVERY wf_function C.ctx_functions /\
   EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions ==>
@@ -103,6 +156,14 @@ Theorem ptr_chrono_forward_window_taint[local]:
     opener.po_state.vs_current_bb = a.po_state.vs_current_bb /\
     opener.po_state.vs_inst_idx = i /\
     opener.po_inst.inst_opcode = RETURNDATACOPY /\
+    get_instruction bb i = SOME opener.po_inst /\
+    (?fuel post. step_inst fuel C opener.po_inst opener.po_state = OK post) /\
+    DISJOINT (range_bytes (source_memory_write_ranges opener.po_inst opener.po_state))
+      a.po_taint.t_mem /\
+    (!op. eval_operand op a.po_state = eval_operand
+      (resolve_block_assigns
+        (REVERSE (TAKE (a.po_state.vs_inst_idx - SUC i)
+          (DROP (SUC i) bb.bb_instructions))) op) opener.po_state) /\
     !op. op_taint a.po_taint op = op_taint opener.po_taint
       (resolve_block_assigns
         (REVERSE (TAKE (a.po_state.vs_inst_idx - SUC i)
@@ -113,68 +174,69 @@ Proof
       drule lookup_function_MEM >> strip_tac >>
       `ALL_DISTINCT (fn_labels fn)` by metis_tac[EVERY_MEM,wf_function_def] >>
       drule_all enters_block_before_revert_window >> decide_tac) >>
-  suspend "snoc"
-QED
-
-Resume ptr_chrono_forward_window_taint[snoc]:
   rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   rename1 `ptr_chrono_step C before after` >>
   qpat_x_assum `EVERY wf_function _ /\ _ ==> _` mp_tac >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_tac >>
-  `ptr_observation_reachable vs C before /\
-   ptr_observation_reachable vs C after` by
+  `ptr_observation_reachable vs C before /\ ptr_observation_reachable vs C after` by
     metis_tac[ptr_chrono_history_reachable,ptr_chrono_step_reachable] >>
   `MEM after.po_fn C.ctx_functions /\ MEM before.po_fn C.ctx_functions /\
    MEM before.po_inst (fn_insts before.po_fn)` by
     (fs[ptr_observation_reachable_def] >>
      metis_tac[frame_reachable_functions_member,ptr_frame_operand_instructions]) >>
-  `ALL_DISTINCT (fn_labels after.po_fn) /\ inst_wf before.po_inst` by
-    (conj_tac
-     >- (qpat_assum `EVERY wf_function C.ctx_functions`
-           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-         disch_then (qspec_then `after.po_fn` mp_tac) >> simp[wf_function_def]) >>
-     qpat_assum `EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions`
+  `wf_function before.po_fn /\ wf_function after.po_fn` by
+    (qpat_assum `EVERY wf_function C.ctx_functions`
+       (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
+  `ALL_DISTINCT (fn_labels after.po_fn)` by fs[wf_function_def] >>
+  `inst_wf before.po_inst` by
+    (qpat_assum `EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then (qspec_then `before.po_fn` mp_tac) >> simp[EVERY_MEM]) >>
   `EVERY (\f. active_inst f.cf_fn f.cf_inst f.cf_state /\
     f.cf_inst.inst_opcode = INVOKE) before.po_stack` by
     metis_tac[ptr_chrono_history_suspended_invokes] >>
-  mp_tac (Q.INST [`a` |-> `before`, `b` |-> `after`]
-    ptr_chrono_forward_window_predecessor) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ptr_chrono_forward_window_predecessor >> strip_tac >>
   `active_inst before.po_fn before.po_inst before.po_state` by
     (qpat_assum `ptr_chrono_step C before after` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[Once ptr_chrono_step_cases] >> rpt strip_tac >> gvs[ptr_observe_def]) >>
   `get_instruction bb before.po_state.vs_inst_idx = SOME before.po_inst` by
-    (qpat_x_assum `active_inst before.po_fn before.po_inst before.po_state` mp_tac >>
-     PURE_REWRITE_TAC [active_inst_def] >>
-     disch_then (qx_choose_then `preceding_bb` strip_assume_tac) >>
-     `lookup_block before.po_state.vs_current_bb before.po_fn.fn_blocks =
-        SOME preceding_bb` by
-       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
-     `preceding_bb = bb` by gvs[] >> gvs[get_instruction_def]) >>
+    (irule simplifyCfgFramePrefixesTheory.scfg_active_lookup >>
+     qexists_tac `before.po_fn` >> gvs[]) >>
+  `?fuel post. step_inst fuel C before.po_inst before.po_state = OK post /\
+    after.po_state = (post with vs_inst_idx := SUC before.po_state.vs_inst_idx) /\
+    after.po_taint = step_taint before.po_inst before.po_state post before.po_taint` by
+    (qpat_assum `ptr_chrono_step C before after` mp_tac >>
+     PURE_ONCE_REWRITE_TAC [ptr_chrono_step_cases] >> strip_tac >> gvs[ptr_observe_def]
+     >- metis_tac[] >>
+     gvs[step_inst_non_invoke] >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >>
+     strip_tac >> gvs[is_terminator_def]) >>
   Cases_on `before.po_state.vs_inst_idx = i`
   >- suspend "copy"
   >> suspend "assign"
 QED
 
-Resume ptr_chrono_forward_window_taint[copy]:
+Resume ptr_chrono_forward_window_opener[copy]:
   `before.po_inst.inst_opcode = RETURNDATACOPY` by metis_tac[] >>
   `before.po_inst.inst_outputs = []` by
     (qpat_x_assum `inst_wf before.po_inst` mp_tac >> simp[inst_wf_def]) >>
   `MEM before h` by
     (drule ptr_chrono_history_end >> strip_tac >> metis_tac[LAST_MEM]) >>
-  qexists_tac `before` >> simp[] >>
-  rpt gen_tac >> Cases_on `op` >>
-  simp[op_taint_def,set_var_taint_def,resolve_block_assigns_def,FLOOKUP_DRESTRICT]
+  `!op. op_taint after.po_taint op = op_taint before.po_taint op` by
+    (qpat_assum `before.po_inst.inst_outputs = []` mp_tac >>
+     qpat_assum `after.po_taint.t_var = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> Cases_on `op` >>
+     simp[op_taint_def,set_var_taint_def,FLOOKUP_DRESTRICT]) >>
+  drule_all ptr_history_copy_step_clean >> strip_tac >>
+  qexists_tac `before` >>
+  simp[resolve_block_assigns_def,instIdxIndepTheory.eval_op_inst_idx] >> metis_tac[]
 QED
 
-Resume ptr_chrono_forward_window_taint[assign]:
+Resume ptr_chrono_forward_window_opener[assign]:
   `i < before.po_state.vs_inst_idx /\ before.po_state.vs_inst_idx <= j` by decide_tac >>
   qpat_x_assum `!bb i j. _ ==> _` (qspecl_then [`bb`,`i`,`j`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  (impl_tac >- gvs[]) >> strip_tac >>
   `before.po_inst.inst_opcode = ASSIGN` by metis_tac[] >>
   `REVERSE (TAKE (after.po_state.vs_inst_idx - SUC i)
       (DROP (SUC i) bb.bb_instructions)) =
@@ -191,15 +253,17 @@ Resume ptr_chrono_forward_window_taint[assign]:
      asm_simp_tac bool_ss [TAKE_SUC_BY_TAKE,REVERSE_SNOC] >>
      `before.po_state.vs_inst_idx - SUC i + SUC i =
        before.po_state.vs_inst_idx` by decide_tac >> simp[EL_DROP]) >>
-  qexists_tac `opener` >> simp[] >>
-  mp_tac (Q.INST [`a` |-> `before`, `b` |-> `after`,
-    `tn` |-> `opener.po_taint`,
-    `xs` |-> `REVERSE (TAKE (before.po_state.vs_inst_idx - SUC i)
-      (DROP (SUC i) bb.bb_instructions))`] ptr_chrono_assign_resolve_taint) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
+  `!op. op_taint after.po_taint op = op_taint opener.po_taint
+     (resolve_block_assigns (before.po_inst ::
+       REVERSE (TAKE (before.po_state.vs_inst_idx - SUC i)
+         (DROP (SUC i) bb.bb_instructions))) op)` by
+    (irule ptr_chrono_assign_resolve_taint >> simp[] >> metis_tac[]) >>
+  drule_all ptr_history_assign_step_clean >> strip_tac >>
+  qexists_tac `opener` >> simp[instIdxIndepTheory.eval_op_inst_idx] >>
+  qexistsl [`fuel'`,`post'`] >> first_assum ACCEPT_TAC
 QED
 
-Finalise ptr_chrono_forward_window_taint[local]
+Finalise ptr_chrono_forward_window_opener[local]
 
 Theorem ptr_chrono_forward_revert_operands_clean:
   ptr_chrono_history vs C h a /\
@@ -213,7 +277,7 @@ Theorem ptr_chrono_forward_revert_operands_clean:
 Proof
   strip_tac >>
   `i < j` by fs[revert_forward_pair_def] >>
-  drule ptr_chrono_forward_window_taint >>
+  drule ptr_chrono_forward_window_opener >>
   disch_then (qspecl_then [`bb`,`i`,`j`] mp_tac) >>
   (impl_tac >- simp[]) >>
   disch_then (qx_choose_then `opener` strip_assume_tac) >>
@@ -270,4 +334,78 @@ Proof
     (qpat_assum `a.po_inst.inst_operands = [p';rds']` (fn ops =>
        qpat_assum `MEM op a.po_inst.inst_operands`
          (ACCEPT_TAC o SIMP_RULE bool_ss [ops,MEM]))) >> metis_tac[]
+QED
+
+Theorem ptr_history_prefix_alias_eval[local]:
+  ptr_observation_reachable vs C a /\ EVERY wf_function C.ctx_functions /\
+  MEM bb a.po_fn.fn_blocks /\ bb.bb_label = a.po_state.vs_current_bb /\
+  same_after_assigns (REVERSE (TAKE a.po_state.vs_inst_idx bb.bb_instructions)) p q ==>
+  eval_operand p a.po_state = eval_operand q a.po_state
+Proof
+  simp[ptr_observation_reachable_def] >> strip_tac >>
+  `EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions` by
+    fs[EVERY_MEM, wf_function_def] >>
+  drule_all frame_reachable_same_after_assigns_eval >> simp[]
+QED
+
+Theorem ptr_history_revert_copy_range[local]:
+  copy.inst_opcode = RETURNDATACOPY /\ copy.inst_operands = [p;src;sz] /\
+  step_inst fuel C copy s = OK post /\
+  rev.inst_opcode = REVERT /\ rev.inst_operands = [p';sz'] /\
+  eval_operand p' t = eval_operand p s /\ eval_operand sz' t = eval_operand sz s ==>
+  source_memory_read_ranges rev t = source_memory_write_ranges copy s
+Proof
+  strip_tac >>
+  qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+  simp[step_inst_non_invoke,step_inst_base_def,AllCaseEqs()] >> strip_tac >>
+  simp[source_memory_read_ranges_def,memory_range_of_operands_def,
+       codegenRelTheory.source_memory_write_ranges_def,codegenRelTheory.sized_source_write_range_def]
+QED
+
+(* The forwarding's REVERT reads only bytes its RETURNDATACOPY wrote: the copy
+   untaints its destination range and the ASSIGNs between them leave memory
+   taint alone. *)
+Theorem ptr_chrono_forward_revert_range_clean:
+  ptr_chrono_history vs C h a /\
+  EVERY wf_function C.ctx_functions /\
+  EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i j /\ a.po_state.vs_inst_idx = j ==>
+  DISJOINT (range_bytes (source_memory_read_ranges a.po_inst a.po_state))
+    a.po_taint.t_mem
+Proof
+  strip_tac >>
+  `i < j` by fs[revert_forward_pair_def] >>
+  drule ptr_chrono_forward_window_opener >>
+  disch_then (qspecl_then [`bb`,`i`,`j`] mp_tac) >>
+  (impl_tac >- simp[]) >> disch_then (qx_choose_then `opener` strip_assume_tac) >>
+  drule ptr_chrono_history_reachable >> simp[EVERY_MEM] >> strip_tac >>
+  `ptr_observation_reachable vs C opener` by simp[] >>
+  `MEM a.po_fn C.ctx_functions` by
+    (fs[ptr_observation_reachable_def] >> metis_tac[frame_reachable_functions_member]) >>
+  `wf_function a.po_fn` by
+    (qpat_assum `EVERY wf_function C.ctx_functions` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `ptr_observation_reachable vs C a` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     PURE_REWRITE_TAC [ptr_observation_reachable_def] >>
+     simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
+  `get_instruction bb j = SOME a.po_inst` by
+    (drule_all simplifyCfgFramePrefixesTheory.scfg_active_lookup >> simp[]) >>
+  `MEM bb opener.po_fn.fn_blocks /\ bb.bb_label = opener.po_state.vs_current_bb` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  `!p q. same_after_assigns (REVERSE (TAKE i bb.bb_instructions)) p q ==>
+    eval_operand p opener.po_state = eval_operand q opener.po_state` by
+    (rpt strip_tac >> irule ptr_history_prefix_alias_eval >>
+     conj_tac >- (goal_assum (drule_at Any) >> simp[]) >>
+     qexists_tac `bb` >> simp[]) >>
+  qpat_x_assum `revert_forward_pair bb i j` mp_tac >> simp[revert_forward_pair_def] >> strip_tac >>
+  `eval_operand p' a.po_state = eval_operand p opener.po_state /\
+   eval_operand rds' a.po_state = eval_operand rds opener.po_state` by metis_tac[] >>
+  `source_memory_read_ranges a.po_inst a.po_state =
+   source_memory_write_ranges opener.po_inst opener.po_state` by
+    (irule ptr_history_revert_copy_range >> goal_assum (drule_at Any) >> simp[] >>
+     qexistsl [`C`,`fuel`,`post`] >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED

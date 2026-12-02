@@ -53,10 +53,12 @@ Theorem ld_annotated_compare_cases:
 Proof
   strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `i.inst_opcode <> ASSIGN /\
+   ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
+     simp[MEM]) >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule ld_taint_operand_clean >>
-     qexistsl [`fn`, `i`, `s`] >> simp[] >>
-     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >> simp[]) >>
+    (rpt strip_tac >> metis_tac[ld_taint_operand_clean]) >>
   `op_taint tn a = {} /\ op_taint tn b = {}` by metis_tac[MEM] >> simp[] >>
   Cases_on `ld_op_prov AG a = NONE /\ ld_op_prov AG b = NONE` >> simp[] >>
   `?u v. a = Var u /\ b = Var v /\ u IN fn_pv P fn /\ v IN fn_pv P fn` by

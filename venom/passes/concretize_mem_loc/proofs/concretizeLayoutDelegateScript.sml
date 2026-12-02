@@ -391,9 +391,11 @@ Proof
   `read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t` by
     (irule concretize_read_memory_bytes >> rpt strip_tac >>
      `w2n off+i NOTIN tn.t_mem` by
-       (gvs[taint_ok_def, about_to_revert_def] >>
-        first_x_assum (qspecl_then [`w2n off`,`w2n sz`,`w2n off+i`] mp_tac) >>
-        simp[] >> fs[]) >>
+       (qpat_x_assum `taint_ok fn tn inst s` mp_tac >>
+        pure_rewrite_tac[taint_ok_def] >> strip_tac >>
+        qpat_x_assum `!a n b. MEM (a,n) _ /\ _ ==> _`
+          (qspecl_then [`w2n off`,`w2n sz`,`w2n off+i`] mp_tac) >>
+        simp[]) >>
      drule local_rel_demand >> simp[frameRelocationDemandTheory.demand_agree_def] >>
      metis_tac[]) >>
   `tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
@@ -442,7 +444,8 @@ Proof
     concretize_supplement D (step_taint inst s post tn) post tpost /\
     relocation_env post tpost /\ relocation_reader_context post tpost` by
     (irule concretize_delegate_local_execution >> simp[] >>
-     (conj_tac >- (qexists_tac `fn` >> simp[])) >>
+     (conj_tac >-
+        (qpat_x_assum `taint_ok fn tn inst s` mp_tac >> simp[taint_ok_def])) >>
      goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
      qexistsl_tac [`off`,`ro`] >> fs[] >> metis_tac[]) >>
   qexists_tac `tpost` >> asm_rewrite_tac[] >>

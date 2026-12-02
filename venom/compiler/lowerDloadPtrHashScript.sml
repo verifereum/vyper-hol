@@ -64,7 +64,7 @@ Theorem dload_sha3_slice[local]:
   i.inst_opcode = SHA3 /\ i.inst_operands = [a;sz] /\
   eval_operand a s = SOME x /\ eval_operand sz s = SOME z /\
   access_ok lo G f i s /\ ~in_revert_forward f s /\
-  taint_ok f tn i s /\ ~about_to_revert f i s /\
+  taint_ok f tn i s /\
   dload_live_layout lo sf tf fs /\ dload_memory_match fl lo fs tn un s t /\
   dload_value_word fl fs {} (op_prov G a) q x y ==>
   TAKE (w2n z) (DROP (w2n x) s.vs_memory ++ REPLICATE (w2n z) 0w) =
@@ -112,7 +112,7 @@ Theorem dload_boundary_core_sha3:
   i.inst_opcode = SHA3 /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
-  ~about_to_revert f i s /\ s.vs_labels = t.vs_labels /\
+  s.vs_labels = t.vs_labels /\
   (!v. MEM (Var v) i.inst_operands ==> v IN V /\ v IN U) /\
   (!v. v IN U ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
   dload_boundary_core fl lo fs V Ws PG PH G H tn un s t cs ds /\
@@ -186,7 +186,6 @@ Theorem dload_actual_sha3_next:
   dload_control_match q f g s t i [i] 0 /\ i.inst_opcode = SHA3 /\
   fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   access_ok lo G f i s /\ taint_ok f tn i s /\ ~in_revert_forward f s /\
-  ~about_to_revert f i s /\
   (!v. MEM (Var v) i.inst_operands ==> ~retpc_var f v) /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks) /\
   dload_boundary_core fl lo fs {v | ~retpc_var f v} Ws PG PH G H tn un s t cs ds /\

@@ -233,7 +233,7 @@ Theorem ptr_predicates_outcomes_update:
   allocas_from lo (s with vs_outcomes := os) = allocas_from lo s /\
   allocas_below_fmp (s with vs_outcomes := os) = allocas_below_fmp s
 Proof
-  simp[access_ok_def, taint_ok_def, about_to_revert_def, in_revert_forward_def,
+  simp[access_ok_def, taint_ok_def, in_revert_forward_def,
        active_inst_def, allocas_from_def, allocas_below_fmp_def,
        read_ranges_outcomes_update, write_ranges_outcomes_update,
        taint_parts_outcomes_update, operand_outcomes_update,

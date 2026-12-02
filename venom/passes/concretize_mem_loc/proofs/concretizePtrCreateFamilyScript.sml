@@ -253,7 +253,7 @@ Theorem ptr_create_family_taint[local]:
   (!op. MEM op inst.inst_operands ==> op_taint tn op = {})
 Proof
   strip_tac >> fs[MEM] >>
-  gvs[taint_ok_def, about_to_revert_def] >>
+  gvs[taint_ok_def] >>
   (conj_tac
    >- (rpt strip_tac >>
        qpat_x_assum `!off len i. _`

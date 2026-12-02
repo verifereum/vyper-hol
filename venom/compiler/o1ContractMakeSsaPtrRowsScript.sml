@@ -163,8 +163,7 @@ QED
 
 Theorem paired_taint_ok[local]:
   inst_pair sg inst inst' /\ state_rel sg s s' /\
-  ghost_rel sg G tn G' tn' /\ taint_ok fn tn inst s /\
-  (about_to_revert fn inst s ==> about_to_revert fn' inst' s') ==>
+  ghost_rel sg G tn G' tn' /\ taint_ok fn tn inst s ==>
   taint_ok fn' tn' inst' s'
 Proof
   strip_tac >>
@@ -179,8 +178,7 @@ Proof
     (strip_assume_tac o REWRITE_RULE [taint_ok_def]) >>
   rewrite_tac [taint_ok_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  (strip_tac >> `~about_to_revert fn inst s` by metis_tac[] >>
-      rpt strip_tac >> gvs[] >> metis_tac[])
+  (rpt strip_tac >> gvs[] >> metis_tac[])
 QED
 
 Theorem lockstep_sim_rows[local]:
@@ -196,7 +194,7 @@ QED
 (* Paired states (p): same opcode, operands renamed by sg, equal values,
    provenance and taint through ghost_rel, equal memory ranges
    (write_ranges_pair, read_ranges_pair, inst_pair_ops_ghost); the
-   revert exemptions carry by the two implications.  Unpaired states
+   revert-forwarding exemption carries by the implication.  Unpaired states
    (~p) run an ASSIGN or an operand-free NOP: no memory range, no
    comparison, and taint_ok allows ASSIGN any operand. *)
 Theorem lockstep_ptr_rows:
@@ -204,7 +202,6 @@ Theorem lockstep_ptr_rows:
   ghost_rel sg G tn G' tn' /\
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
   (p /\ in_revert_forward fn s ==> in_revert_forward fn' s') /\
-  (p /\ about_to_revert fn inst s ==> about_to_revert fn' inst' s') /\
   (~p /\ inst'.inst_opcode = NOP ==> inst'.inst_operands = []) ==>
   access_ok lo G' fn' inst' s' /\ taint_ok fn' tn' inst' s'
 Proof
@@ -212,7 +209,8 @@ Proof
   Cases_on `p` >> gvs[]
   >- (conj_tac
       >- (irule paired_access_ok >> metis_tac[]) >>
-      irule paired_taint_ok >> metis_tac[]) >>
+      irule (INST_TYPE [alpha |-> ``:ir_function``, beta |-> ``:ir_function``]
+               paired_taint_ok) >> metis_tac[]) >>
   gvs[access_ok_def, taint_ok_def, source_memory_read_ranges_def,
       codegenRelTheory.source_memory_write_ranges_def]
 QED

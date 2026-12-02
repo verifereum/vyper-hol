@@ -84,7 +84,7 @@ Theorem cut_call_clean[local]:
 Proof
   simp[MEM] >> strip_tac >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-  simp[taint_ok_def, about_to_revert_def] >>
+  simp[taint_ok_def] >>
   strip_tac >> (conj_tac
   >- (rpt strip_tac >> metis_tac[]) >>
   rpt strip_tac >>

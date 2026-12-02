@@ -442,7 +442,7 @@ Proof
   drule_all ld_annotated_access_ok >> strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
   `op_taint tn op = {}` by
-    (irule ld_taint_operand_clean >> qexistsl_tac [`fn`,`i`,`s`] >> simp[]) >>
+    (drule ld_taint_operand_clean >> simp[]) >>
   `!v owner bs sz. FLOOKUP AG v = SOME(owner,(bs,sz)) ==>
     owner IN live /\ bs+sz < dimword(:256)` by
     (drule ld_normal_data_geometry >> strip_tac >> rpt strip_tac >>

@@ -50,10 +50,8 @@ Theorem ld_annotated_affine_backward:
 Proof
   strip_tac >>
   `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
-  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (rpt strip_tac >> irule ld_taint_operand_clean >>
-     qexistsl [`fn`, `i`, `s`] >> simp[]) >>
-  `op_taint tn a = {} /\ op_taint tn b = {}` by metis_tac[MEM] >>
+  `op_taint tn a = {} /\ op_taint tn b = {}` by
+    (drule ld_taint_operand_clean >> simp[MEM]) >>
   `ld_op_prov AG b = NONE \/
     (i.inst_opcode = ADD /\ ld_op_prov AG a = NONE)` by
     metis_tac[ld_annotated_affine_prov] >>

@@ -13,6 +13,7 @@ Theorem custom_error_revert_slice[local]:
   emit_inst REVERT [Var p;len] [] sa = ((),sb) /\ fn_has_code sa sb func /\
   eval_operand (Var p) s = SOME off /\ eval_operand len s = SOME n /\
   ptr_covers G tn p s (w2n n) /\ op_taint tn len = {} /\
+  DISJOINT (range_bytes (memory_range_of_operands (Var p) len s)) tn.t_mem /\
   w2n off + w2n n <= s.vs_alloca_next /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   s.vs_current_bb = sa.cs_current_bb /\
@@ -38,24 +39,24 @@ Proof
   conj_tac >- simp[Abbr `t`, Abbr `bytes`, revert_state_def, set_returndata_def] >>
   gen_tac >>
   `ptr_inst_ok D lo 0 ctx func G tn i s` by
-    (irule ptr_inst_ok_lower_bound_transport >>
-     simp[] >> qexists_tac `0` >>
-     simp[Abbr `i`] >> irule ptr_inst_ok_revert >> simp[]) >>
+    (irule ptr_inst_ok_lower_bound_transport >> simp[] >>
+     qexists_tac `0` >> simp[Abbr `i`, ptr_inst_ok_revert]) >>
   `mem_safe_step 0 ctx i s` by
     simp[Abbr `i`, mk_inst_def, mem_safe_step_non_invoke,
          inst_mem_below_frontier_def, inst_dload_in_section_def,
          source_memory_read_ranges_def, source_memory_write_ranges_def,
          memory_range_of_operands_def] >>
-  irule exit_inst_origin_ptr >> simp[exit_result_def] >>
-  qexists_tac `i` >>
+  `i.inst_opcode = REVERT /\
+   gas_events_step 0 ctx func.fn_name i s = [] /\
+   gas_count_step 0 ctx i s = 0` by
+    simp[Abbr `i`, mk_inst_def, gas_events_step_def, gas_count_step_def] >>
   `get_instruction bb (LENGTH sa.cs_current_insts) = SOME i` by fs[] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  simp[Abbr `i`, mk_inst_def, gas_events_step_def, gas_count_step_def]
+  irule exit_inst_origin_ptr >> simp[exit_result_def] >>
+  qexists_tac `i` >> simp[]
 QED
 
-(* Both operand orders occur in the custom-error tail. The addition has no
-   memory effect and leaves the pointer inputs of the following REVERT live. *)
-Theorem custom_error_add[local]:
+(* Carry the taint frame on the same witnesses as the ADD execution path. *)
+Theorem custom_error_add_taint_frame[local]:
   emit_op ADD [left;right] a = (out,b) /\ fn_has_code a b func /\
   eval_operand left s = SOME l /\ eval_operand right s = SOME r /\
   op_taint tn left = {} /\ op_taint tn right = {} /\
@@ -71,7 +72,7 @@ Theorem custom_error_add[local]:
     t.vs_memory = s.vs_memory /\ t.vs_labels = s.vs_labels /\
     t.vs_alloca_next = s.vs_alloca_next /\
     t.vs_allocas = s.vs_allocas /\ t.vs_initial_fmp = s.vs_initial_fmp /\
-    t.vs_fmp = s.vs_fmp /\
+    t.vs_fmp = s.vs_fmp /\ tn'.t_mem = tn.t_mem /\
     t.vs_current_bb = b.cs_current_bb /\
     t.vs_inst_idx = LENGTH b.cs_current_insts /\ ~t.vs_halted /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
@@ -94,6 +95,8 @@ Proof
     (first_x_assum (qspec_then `0` mp_tac) >> simp[Abbr `i`]) >>
   `step_inst_base i s = OK u` by
     simp[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
+  `tn'.t_mem = tn.t_mem` by
+    simp[Abbr `tn'`, Abbr `i`, Abbr `u`, copy_len_binop_ghost_frame] >>
   `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
     (gen_tac >> irule ptr_inst_ok_lower_bound_transport >>
      simp[] >> qexists_tac `0` >> simp[Abbr `i`, ptr_inst_ok_copy_len_binop]) >>
@@ -145,6 +148,7 @@ Theorem custom_error_terminal_path:
                 (!x. op = Var x ==> not_fresh_at a x)) /\
   emit_inst REVERT [offset;len] [] c = ((),en) /\ fn_has_code c en func /\
   lookup_var root s = SOME w /\ ptr_covers G tn root s (32+k) /\
+  (!i. w2n w + 28 <= i /\ i < w2n w + 32 + k ==> i NOTIN tn.t_mem) /\
   w2n w + 32+k <= s.vs_alloca_next /\ s.vs_alloca_next < dimword (:256) /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
@@ -160,7 +164,7 @@ Proof
   `eval_operand (Lit 28w) s = SOME 28w /\ op_taint tn (Lit 28w) = {}` by
     simp[eval_operand_def, op_taint_def] >>
   mp_tac (Q.INST [`left` |-> `Var root`, `right` |-> `Lit 28w`,
-    `out` |-> `offset`, `l` |-> `w`, `r` |-> `28w`] custom_error_add) >>
+    `out` |-> `offset`, `l` |-> `w`, `r` |-> `28w`] custom_error_add_taint_frame) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`q`,`u`,`Gu`,`tu`] strip_assume_tac) >>
   qpat_x_assum `offset = Var q` SUBST_ALL_TAC >>
@@ -182,6 +186,7 @@ Proof
   `?v Gv tv. eval_operand len v = SOME (n2w (4+k)) /\ op_taint tv len = {} /\
      lookup_var q v = SOME (w + 28w) /\ ptr_covers Gv tv q v (4+k) /\
      v.vs_alloca_next = u.vs_alloca_next /\ v.vs_memory = u.vs_memory /\
+     tv.t_mem = tu.t_mem /\
      allocas_from lo v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
      ~v.vs_halted /\ v.vs_current_bb = c.cs_current_bb /\
      v.vs_inst_idx = LENGTH c.cs_current_insts /\
@@ -198,7 +203,7 @@ Proof
        simp[eval_operand_def, op_taint_def] >>
      mp_tac (Q.INST [`left` |-> `Lit 4w`, `right` |-> `alen`,
        `out` |-> `len`, `a` |-> `b`, `b` |-> `c`, `l` |-> `4w`,
-       `r` |-> `n2w k`, `s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tu`] custom_error_add) >>
+       `r` |-> `n2w k`, `s` |-> `u`, `G` |-> `Gu`, `tn` |-> `tu`] custom_error_add_taint_frame) >>
      impl_tac >- simp[] >> strip_tac >>
      `ptr_covers G' tn' q t (4+k)` by
        (irule ptr_covers_frame >> qexistsl_tac [`Gu`,`u`,`tu`] >> simp[]) >>
@@ -207,6 +212,12 @@ Proof
   `eval_operand (Var q) v = SOME (w + 28w)` by simp[eval_operand_def] >>
   `w2n (w + 28w) + w2n (n2w (4+k) : 256 word) <= v.vs_alloca_next` by
     (asm_rewrite_tac[] >> decide_tac) >>
+  `DISJOINT (range_bytes (memory_range_of_operands (Var q) len v)) tv.t_mem` by
+    (simp[memory_range_of_operands_def, range_bytes_def,
+          pred_setTheory.DISJOINT_DEF, pred_setTheory.EXTENSION] >>
+     gen_tac >>
+     qpat_x_assum `!i. _ /\ _ ==> i NOTIN tn.t_mem` (qspec_then `x` mp_tac) >>
+     simp[] >> metis_tac[]) >>
   mp_tac (Q.INST [`p` |-> `q`, `sa` |-> `c`, `sb` |-> `en`,
     `s` |-> `v`, `G` |-> `Gv`, `tn` |-> `tv`,
     `off` |-> `w+28w`, `n` |-> `n2w (4+k)`] custom_error_revert_slice) >>

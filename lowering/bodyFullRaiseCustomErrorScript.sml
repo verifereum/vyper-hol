@@ -82,7 +82,12 @@ Proof
      (Q.SPEC `F` extcall_request_positional_packing_outcome_named)) >>
   simp[NoAsms, MAP_MAP_o, combinTheory.o_DEF, SF ETA_ss] >>
   impl_tac
-  >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `tys`])) >>
+  >- (rpt conj_tac
+      >~ [`compile_ext_call_args compile_expr _ [] _ (MAP gas_shadow_expr args) _ = _ (* g *)`]
+      >- simp[Abbr `tys`]
+      >~ [`compile_ext_call_args compile_expr _ [] _ args _ = _ (* g *)`]
+      >- simp[Abbr `tys`] >>
+      first_assum ACCEPT_TAC) >>
   disch_then (fn th =>
     qpat_assum `cenv.ce_modules = mods`
       (fn hm => assume_tac (PURE_REWRITE_RULE [hm] th))) >>
@@ -193,7 +198,14 @@ Resume compile_raise_custom_frag_full[nullary]:
       `s` |-> `u`, `G` |-> `G1`, `tn` |-> `tn1`, `shared` |-> `buf`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`, `n` |-> `n`]
     extcall_direct_request_buffer) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> fs[Abbr `n`, Abbr `abi`]) >>
+  impl_tac
+  >- (rpt conj_tac
+      >~ [`compile_alloc_buffer _ _ = _ (* g *)`]
+      >- simp[Abbr `n`, Abbr `abi`]
+      >~ [`emit_void MSTORE _ _ = _ (* g *)`]
+      >- (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
+            qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
+      first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`root`,`w`,`v`,`Gv`,`tv`] strip_assume_tac) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp v` by
@@ -207,19 +219,19 @@ Resume compile_raise_custom_frag_full[nullary]:
     (`v.vs_alloca_next < dimword (:256)` by
        metis_tac[stateRelProjTheory.stmt_state_rel_alloca_room, alloca_room_next_lt] >>
      `ptr_covers Gv tv root v 32` by metis_tac[ptr_covers_mono] >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+     `w2n w + 32 <= v.vs_alloca_next` by decide_tac >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
   irule custom_error_tail_outcome_mods >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`?data. build_custom_error_data _ _ _ _ = SOME data`]
-  >- (qexists_tac `selector` >>
-      qpat_assum `params = []` (fn hp =>
-        qpat_assum `build_custom_error_data _ _ _ _ = SOME selector`
-          (ACCEPT_TAC o REWRITE_RULE [hp, MAP]))) >>
-  qexistsl_tac [`Gexit`,`t`,`tt`] >>
-  gen_tac >>
-  match_mp_tac (Q.INST [`s1` |-> `v`, `G1` |-> `Gv`, `tn1` |-> `tv`] gas_origin_ptr_path_trans) >>
-  conj_tac >> first_assum MATCH_ACCEPT_TAC
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`Gexit`,`selector`,`t`,`tt`] >>
+  conj_tac
+  >- (gen_tac >> irule gas_origin_ptr_path_trans >>
+      qexistsl_tac [`Gv`,`v`,`tv`] >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  conj_tac >- simp[] >>
+  qpat_assum `params = []` (fn hp =>
+    qpat_assum `build_custom_error_data _ _ _ _ = SOME selector`
+      (ACCEPT_TAC o REWRITE_RULE [hp, MAP]))
 QED
 
 fun push_saved_row () =
@@ -269,37 +281,49 @@ Resume compile_raise_custom_frag_full[payload]:
      rpt strip_tac >> irule expr_body_pre_mods_type_evaluates >>
      qexistsl_tac [`cenv`,`env`,`es`,`mods`] >> metis_tac[]) >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
-    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-     first_assum ACCEPT_TAC) >>
+    (drule_then (ACCEPT_TAC o CONJUNCT1)
+       internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
   mp_tac (Q.INST [`xs` |-> `args`, `vs` |-> `vs`, `av` |-> `saved`,
      `ats` |-> `MAP SND (params : (string # type) list)`, `pos` |-> `es`, `ee` |-> `mid`, `t` |-> `u`,
      `G` |-> `G1`, `tn` |-> `tn1`] post_gas_indexed_rows) >>
   impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qx_gen_tac `i` >> strip_tac >>
-      `LENGTH args = LENGTH saved` by (sym_tac >> first_assum ACCEPT_TAC) >>
-      push_saved_row () >>
-      disch_then (CONJUNCTS_THEN2
-        (qx_choosel_then [`si`,`row_mid`,`row_end`,`vv`,`raw`,`copy`]
-          (MAP_EVERY assume_tac o CONJUNCTS))
-        (MAP_EVERY assume_tac o CONJUNCTS)) >>
-      qexistsl_tac [`EL i args`,`EL i saved`,`EL i vs`,`raw`,`si`,`row_mid`,
-        `row_end`,`vv`,`copy`] >>
-      rpt conj_tac >> TRY REFL_TAC >> TRY (first_assum ACCEPT_TAC)
-      >- (qx_gen_tac `H` >> strip_tac >>
-          qpat_x_assum `LIST_REL _ (ZIP (args,saved)) vs` (K ALL_TAC) >>
-          qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post F DF lo d ctx func cenv cx env [] args saved sa se es s0 G0 tn0 H _ _ _ _ _`
-            (qspec_then `H` (drule_then
-              (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def]))) >>
-          qpat_x_assum `INL vs = INL _`
-            (SUBST_ALL_TAC o SYM o SIMP_RULE bool_ss [sumTheory.INL_11]) >>
-          push_saved_row () >> disch_then (ACCEPT_TAC o cj 2))
-      >- (qpat_assum `!tag op. EL i saved = StackValue tag op /\ _ ==> _` mp_tac >>
-          qpat_assum `!tag p. EL i saved = LocatedValue tag p /\ _ ==> _` mp_tac >>
-          POP_ASSUM_LIST (K ALL_TAC) >>
-          Cases_on `EL i saved` >> simp[vv_operand_def])) >>
+  >- (reverse (rpt conj_tac)
+      >- (qx_gen_tac `i` >> strip_tac >>
+          `LENGTH args = LENGTH saved` by (sym_tac >> first_assum ACCEPT_TAC) >>
+          push_saved_row () >>
+          disch_then (CONJUNCTS_THEN2
+            (qx_choosel_then [`si`,`row_mid`,`row_end`,`vv`,`raw`,`copy`]
+              (MAP_EVERY assume_tac o CONJUNCTS))
+            (MAP_EVERY assume_tac o CONJUNCTS)) >>
+          qexistsl_tac [`EL i args`,`EL i saved`,`EL i vs`,`raw`,`si`,`row_mid`,
+            `row_end`,`vv`,`copy`] >>
+          simp_tac bool_ss [] >> rpt conj_tac
+          >~ [`!H. valid_horizon _ _ H _ ==> vv_storage_live H _ _ _ _ (* g *)`]
+          >- (qx_gen_tac `H` >> strip_tac >>
+              qpat_x_assum `LIST_REL _ (ZIP (args,saved)) vs` (K ALL_TAC) >>
+              qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post F DF lo d ctx func cenv cx env [] args saved sa se es s0 G0 tn0 H _ _ _ _ _`
+                (qspec_then `H` (drule_then
+                  (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def]))) >>
+              qpat_x_assum `INL vs = INL _`
+                (SUBST_ALL_TAC o SYM o SIMP_RULE bool_ss [sumTheory.INL_11]) >>
+              push_saved_row () >> disch_then (ACCEPT_TAC o cj 2))
+          >~ [`_ ==> ptr_buf_ok _ _ _ _ _ (* g *)`]
+          >- (qpat_assum `!tag op. EL i saved = StackValue tag op /\ _ ==> _` mp_tac >>
+              qpat_assum `!tag p. EL i saved = LocatedValue tag p /\ _ ==> _` mp_tac >>
+              POP_ASSUM_LIST (K ALL_TAC) >>
+              Cases_on `EL i saved` >> simp[vv_operand_def]) >>
+          first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
   strip_tac >>
+  `LENGTH args = LENGTH saved /\ LENGTH saved = LENGTH vs /\
+   LENGTH vs = LENGTH (MAP SND params)` by decide_tac >>
+  `tys = MAP (lowered_value_type cenv) args /\
+   abi = abi_size_bound cenv.ce_struct_fields (TupleT tys) /\ n = abi + 32 /\
+   selector = function_selector (SND id) (vyper_to_abi_types (get_tenv cx) (MAP SND params))` by
+    (rpt conj_tac >> first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
+  `emit_void MSTORE [buf.buf_operand;Lit (calldata_method_id selector)] sm = ((),ss)` by
+    (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
+       qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
   mp_tac (Q.INST [`xs` |-> `args`, `vals` |-> `saved`, `argvs` |-> `vs`,
       `arg_types` |-> `MAP SND (params : (string # type) list)`,
       `fname` |-> `SND (id : num option # string)`, `bs` |-> `selector`,
@@ -308,32 +332,29 @@ Resume compile_raise_custom_frag_full[payload]:
       `enc_start` |-> `st`, `enc_end` |-> `en`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     custom_error_encode_payload) >>
-  impl_tac >-
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
-     TRY (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
-       qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
-     decide_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`root`,`w`,`bytes`,`q`,`Gq`,`tq`] strip_assume_tac) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
-  `ptr_covers Gq tq root q (LENGTH bytes + 32)` by
-    (ONCE_REWRITE_TAC [arithmeticTheory.ADD_COMM] >> metis_tac[ptr_covers_mono]) >>
+  `ptr_covers Gq tq root q (32 + LENGTH bytes)` by
+    (irule ptr_covers_mono >> qexists_tac `n` >>
+     rpt conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`encoded` |-> `SOME payload_len`, `k` |-> `LENGTH (bytes : word8 list)`,
       `a` |-> `en`, `b` |-> `sr`, `c` |-> `sn`, `en` |-> `sb`,
       `s` |-> `q`, `G` |-> `Gq`, `tn` |-> `tq`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] custom_error_terminal_path) >>
-  simp[NoAsms] >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+  `w2n w + 32 + LENGTH bytes <= q.vs_alloca_next` by decide_tac >>
+  simp_tac bool_ss [optionTheory.option_case_def] >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
   irule custom_error_tail_outcome_mods >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
-  >~ [`?data. build_custom_error_data _ _ _ _ = SOME data`]
-  >- (qexists_tac `selector ++ bytes` >>
-      qpat_assum `build_custom_error_data _ _ _ _ = SOME (selector ++ bytes)` ACCEPT_TAC) >>
-  qexistsl_tac [`Gexit`,`t`,`tt`] >>
-  gen_tac >>
-  match_mp_tac (Q.INST [`s1` |-> `q`, `G1` |-> `Gq`, `tn1` |-> `tq`] gas_origin_ptr_path_trans) >>
-  conj_tac >> first_assum MATCH_ACCEPT_TAC
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`Gexit`,`selector ++ bytes`,`t`,`tt`] >>
+  conj_tac
+  >- (gen_tac >> irule gas_origin_ptr_path_trans >>
+      qexistsl_tac [`Gq`,`q`,`tq`] >> conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  conj_tac >-
+    (qpat_assum `t.vs_returndata = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise compile_raise_custom_frag_full
