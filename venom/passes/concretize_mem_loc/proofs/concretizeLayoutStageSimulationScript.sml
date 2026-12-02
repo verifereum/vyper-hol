@@ -279,7 +279,8 @@ Resume layout_selected_empty_induction[block_next]:
     tb = (if i.inst_opcode = NOP then t else tp with vs_inst_idx := SUC t.vs_inst_idx) /\
     (!k rb. step_inst k C' j t = OK tp /\ exec_block k C' bb' tb = rb ==>
       exec_block k C' bb' t = rb)` by
-    (irule layout_canonical_prefix_next_ordinary >> simp[] >> metis_tac[]) >>
+    (irule layout_canonical_prefix_next_ordinary >> simp[] >>
+     fs[o1_run_state_ok_def] >> metis_tac[]) >>
   `exec_block fuel C bb (post with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort fin` by
     (qpat_x_assum `exec_block fuel C bb s = _` mp_tac >> simp[Once exec_block_def]) >>
   `exec_block fuel C' bb' tb = Abort Revert_abort tfin` by
@@ -1069,7 +1070,9 @@ Theorem layout_ordinary_revert_bytes[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  ctx_inst_ids_distinct C /\
+  (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+   code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ vs0.vs_allocas = FEMPTY /\
   layout_cut_safe D lo ncut vs0 C qend /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
@@ -1130,7 +1133,7 @@ Proof
     (!k. k < w2n sz /\ w2n off+k NOTIN tn.t_mem ==>
        joint_relocation_demand lo (concretize_positions C')
          q0 es qs g.lop_cursor (w2n off+k) (w2n offT+k))` by
-    (irule concretizeLayoutLocalSha3Theory.concretize_read_demand_geometry >>
+    (irule concretizeLayoutLocalSha3Theory.concretize_read_demand_geometry_headroom_static >>
      simp[] >>
      goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
@@ -1173,7 +1176,9 @@ Theorem layout_selected_payload_induction[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
+  ctx_inst_ids_distinct C /\
+  (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\
+   code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
@@ -1226,7 +1231,8 @@ Proof
     (events_OS C C' (layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend))
     (events_OB C C' (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend))
     (events_OutR C C' (layout_canonical_OutR D lo vs0 C C' q0 es qs ass qend))` by
-    (irule layout_canonical_simulation_contract_fuel >> simp[] >> metis_tac[]) >>
+    (irule layout_canonical_simulation_contract_fuel_headroom_static >>
+     simp[] >> metis_tac[]) >>
   ho_match_mp_tac decorated_step_strongind >> rpt conj_tac
   >- suspend "base"
   >- (rpt strip_tac >> gvs[])
@@ -1491,7 +1497,9 @@ Finalise layout_selected_payload_induction[local]
 Theorem layout_stage_context_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
+  o1_ctx_shape C /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+   code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
@@ -1507,7 +1515,7 @@ Theorem layout_stage_context_revert_payload:
 Proof
   strip_tac >>
   `vs.vs_allocas = FEMPTY` by
-    fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+    fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>

@@ -129,11 +129,12 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - new statement for exact revert bytes; proof to do *)
 Theorem concretize_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
+  o1_ctx_shape C /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+   code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
@@ -150,7 +151,7 @@ Theorem concretize_stage_revert_payload:
 Proof
   strip_tac >>
   `dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs)` by
-    (irule layout_stage_terminating_context_fuel >>
+    (irule layout_stage_terminating_context_fuel_headroom_static >>
      simp[passSimulationDefsTheory.terminates_def] >> metis_tac[]) >>
   `?tpost. run_context fuel C' vs = Abort Revert_abort tpost` by
     (Cases_on `run_context fuel C' vs` >> gvs[dead_result_rel_def]) >>
