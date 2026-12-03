@@ -53,7 +53,7 @@ Ancestors
   cse
   sccp
   (* interprocedural *)
-  functionInliner
+  functionInliner functionInlinerSiteInv
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   (* dead function traversal *)
