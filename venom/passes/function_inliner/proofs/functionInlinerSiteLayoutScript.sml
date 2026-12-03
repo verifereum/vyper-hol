@@ -1,7 +1,7 @@
 (* Located one-site layout, with raw assembly and final semantic projections. *)
 Theory functionInlinerSiteLayout
 Ancestors
-  functionInlinerDefs functionInlinerWf venomTransformStructureProps
+  functionInlinerDefs functionInlinerWf
   cfgTransformProps cfgTransform cfgNormSim passSimulationProps
   venomInst venomExecProofs venomWfProps list rich_list indexedLists arithmetic pred_set
 
@@ -138,17 +138,38 @@ Proof
   fs[oEL_THM] >> simp[oEL_THM, EL_APPEND1, EL_LUPDATE]
 QED
 
-Theorem inline_call_site_lookup_call:
-  oEL b caller.fn_blocks = SOME bb /\ ALL_DISTINCT (fn_labels caller) ==>
-  lookup_block bb.bb_label (SND (inline_call_site p r n caller callee b i)).fn_blocks =
-    SOME (bb with bb_instructions := TAKE i bb.bb_instructions ++
-      [<|inst_id := n; inst_opcode := JMP;
-         inst_operands := [Label (case (clone_function p callee).fn_blocks of
-           [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+Theorem inline_lookup_lupdate_same[local]:
+  !bbs b bb next.
+    oEL b bbs = SOME bb /\ next.bb_label = bb.bb_label ==>
+    lookup_block bb.bb_label (LUPDATE next b bbs) =
+      case lookup_block bb.bb_label (TAKE b bbs) of
+        NONE => SOME next
+      | SOME earlier => SOME earlier
 Proof
-  strip_tac >> drule inline_call_site_blocks >> strip_tac >>
-  fs[oEL_THM, fn_labels_def] >>
-  simp[lookup_block_APPEND, lookup_block_lupdate]
+  Induct >> Cases_on `b` >>
+  simp[oEL_THM, lookup_block_def, FIND_thm, LUPDATE_def] >>
+  rpt strip_tac >> gvs[GSYM lookup_block_def] >>
+  Cases_on `h.bb_label = (EL n bbs).bb_label` >> simp[] >>
+  first_x_assum (qspecl_then [`n`, `EL n bbs`, `next`] mp_tac) >> simp[oEL_THM]
+QED
+
+Theorem inline_call_site_lookup_call:
+  oEL b caller.fn_blocks = SOME bb ==>
+  lookup_block bb.bb_label (SND (inline_call_site p r n caller callee b i)).fn_blocks =
+    case lookup_block bb.bb_label (TAKE b caller.fn_blocks) of
+      NONE => SOME (bb with bb_instructions := TAKE i bb.bb_instructions ++
+        [<|inst_id := n; inst_opcode := JMP;
+           inst_operands := [Label (case (clone_function p callee).fn_blocks of
+             [] => "" | eb::_ => eb.bb_label)]; inst_outputs := []|>])
+    | SOME earlier => SOME earlier
+Proof
+  strip_tac >> drule inline_call_site_blocks >>
+  disch_then (qspecl_then [`r`, `p`, `n`, `i`, `callee`] assume_tac) >>
+  simp[lookup_block_APPEND] >>
+  qmatch_goalsub_abbrev_tac `LUPDATE next b caller.fn_blocks` >>
+  `next.bb_label = bb.bb_label` by simp[Abbr `next`] >>
+  drule_all inline_lookup_lupdate_same >>
+  Cases_on `lookup_block bb.bb_label (TAKE b caller.fn_blocks)` >> simp[]
 QED
 
 Theorem inline_lookup_lupdate_other[local]:
