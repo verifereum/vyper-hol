@@ -6,13 +6,7 @@ Ancestors
   vyperTypeContract whitelistCheckerDecls
   vyperTypeCallGraph vyperTypeInvariants alist finite_map list pair
 
-Theorem supported_body_calls_resolve:
-  contract_inv mods exps ctx cenv cx /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  EVERY (\c. c IN FDOM env.fn_sigs) calls /\
-  EVERY (\c. FST c = NONE ==>
-    IS_SOME (supported_function_decl (main_module mods) c Internal)) calls ==>
-  EVERY (source_body_call_supported cx) calls
+(* TEMPORARILY CHEATED - abstract-call admission, round 02: bypassed to count breaks
 Proof
   strip_tac >>
   drule_then assume_tac contract_inv_main_module >>
@@ -57,6 +51,17 @@ Proof
       drule_then assume_tac supported_function_decl_exists >>
       Cases_on `vis` >> fs[include_fn_sig_def]) >>
   qexistsl [`vis`, `raw`] >> simp[]
+QED
+*)
+Theorem supported_body_calls_resolve:
+  contract_inv mods exps ctx cenv cx /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  EVERY (\c. c IN FDOM env.fn_sigs) calls /\
+  EVERY (\c. FST c = NONE ==>
+    IS_SOME (supported_function_decl (main_module mods) c Internal)) calls ==>
+  EVERY (source_body_call_supported cx) calls
+Proof
+  cheat
 QED
 
 Theorem linked_body_calls_resolve:

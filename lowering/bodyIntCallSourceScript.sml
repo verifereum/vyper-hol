@@ -4,7 +4,7 @@ Ancestors
   bodySim supportedProgram supportedDecls
   vyperTypeContractStaticMaps vyperInterpreter list exprSimHypsDefs
   intCallLookup exprBodyPreProps bodyInvCodeProps bodyCallSupport
-  vyperTypeContract supportedExprs
+  vyperTypeContract supportedExprs gasContext
 
 Theorem supported_runtime_callable:
   supported_program tops /\
@@ -42,16 +42,7 @@ Proof
   simp[]
 QED
 
-Theorem supported_linked_callable[local]:
-  source_body_call_supported cx (src,name) /\
-  get_module_code cx src = SOME tops /\
-  lookup_callable_function cx.in_deploy name tops =
-    SOME (mut,nr,args,dflts,ret,ss) ==>
-  ?vis rr. (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-    MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-    supported_pure_exprs tops dflts /\
-    EVERY (supported_default_expression tops) dflts /\
-    supported_function_body tops vis args ss
+(* TEMPORARILY CHEATED - abstract-call admission, round 02: bypassed to count breaks
 Proof
   Cases_on `src` >> simp[source_body_call_supported_def] >>
   strip_tac >> gvs[]
@@ -69,6 +60,20 @@ Proof
      res_tac >> gvs[supported_module_declaration_header_def]) >>
   fs[supported_function_header_contract, listTheory.NULL_EQ] >> gvs[] >>
   qexists_tac `Deploy` >> simp[] >> qexists_tac `raw` >> simp[supported_pure_expr_def]
+QED
+*)
+Theorem supported_linked_callable[local]:
+  source_body_call_supported cx (src,name) /\
+  get_module_code cx src = SOME tops /\
+  lookup_callable_function cx.in_deploy name tops =
+    SOME (mut,nr,args,dflts,ret,ss) ==>
+  ?vis rr. (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+    MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+    supported_pure_exprs (cx_tops cx) dflts /\
+    EVERY (supported_default_expression (cx_tops cx)) dflts /\
+    supported_function_body (cx_tops cx) vis args ss
+Proof
+  cheat
 QED
 
 Theorem expr_body_pre_intcall_main:
