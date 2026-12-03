@@ -3951,3 +3951,169 @@ Proof
   Cases_on `site.site_caller.fn_blocks` >> Cases_on `site.site_target.fn_blocks` >>
   fs[fn_entry_label_def, entry_block_def, wf_function_def, fn_has_entry_def]
 QED
+
+Theorem inl_R_update_tvar:
+  inl_R lo D (tn with t_var := tv) sites dyn clone_ids frames t <=>
+  inl_R lo D tn sites dyn clone_ids frames t
+Proof
+  simp[inl_R_def, LET_THM, ld_shared_agree_def]
+QED
+
+Theorem inl_site_layout_call_entry:
+  inl_site_layout C C' id ist ist' site /\ wf_function fn /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  setup_callee fn args f.if_state = SOME cs /\
+  enters_block fn cs s /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
+  inl_at_activation vs C' a /\
+  wf_function a.ia_fn /\ a.ia_inst.inst_opcode = INVOKE /\
+  decode_invoke a.ia_inst = SOME (name,ops) /\
+  eval_operands ops a.ia_state = SOME targs ==>
+  ?b. inl_at_activation vs C' b /\ inl_target_call C' a b /\
+    b.ia_state = b.ia_entry /\ b.ia_state.vs_params = targs /\
+    inl_site_frame_position site
+      <|if_fn := fn; if_state := s; if_owner := owner; if_var := I;
+        if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY; if_tvar := FEMPTY|> [] b /\
+    inl_R lo D (tn with t_var := FEMPTY) sites dyn (inl_site_clone_ids site)
+      [<|if_fn := fn; if_state := s; if_owner := owner; if_var := I;
+         if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY; if_tvar := FEMPTY|>]
+      b.ia_state
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qabbrev_tac `tfn = if fn = site.site_caller then site.site_target else fn` >>
+  `lookup_function name C'.ctx_functions = SOME tfn /\
+    wf_function tfn /\ fn_entry_label tfn = fn_entry_label fn` by
+    (mp_tac (SPEC_ALL inl_site_layout_callee) >> simp[Abbr`tfn`]) >>
+  `cs.vs_prev_bb = NONE /\ cs.vs_inst_idx = 0` by
+    gvs[setup_callee_def, AllCaseEqs()] >>
+  `s = cs /\ ?bb. lookup_block cs.vs_current_bb fn.fn_blocks = SOME bb /\
+      phi_prefix_length bb.bb_instructions = 0` by
+    (qpat_x_assum `enters_block fn cs s` mp_tac >>
+     simp[enters_block_def] >> strip_tac >> drule_all eval_phis_no_prev >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `~NULL tfn.fn_blocks` by fs[wf_function_def, fn_has_entry_def, NULL_EQ] >>
+  mp_tac (Q.INST [`s` |-> `cs`, `t` |-> `a.ia_state`, `caller` |-> `f`,
+       `alloc_id` |-> `I:num -> num`, `child_clone_ids` |-> `inl_site_clone_ids site`,
+       `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_retained_invoke_entry)) >>
+  impl_tac >- simp[] >> disch_then (qx_choose_then `u` strip_assume_tac) >>
+  `u.vs_prev_bb = NONE /\ u.vs_inst_idx = 0 /\ u.vs_params = targs /\
+    u.vs_current_bb = cs.vs_current_bb /\
+    fn_entry_label fn = SOME cs.vs_current_bb` by
+    (qpat_x_assum `setup_callee fn _ _ = SOME cs` mp_tac >>
+     qpat_x_assum `setup_callee tfn _ _ = SOME u` mp_tac >>
+     Cases_on `fn.fn_blocks` >> Cases_on `tfn.fn_blocks` >>
+     simp[setup_callee_def, fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
+     fs[fn_entry_label_def, entry_block_def] >> rpt strip_tac >> gvs[]) >>
+  `enters_block fn u u` by
+    (simp[enters_block_def] >> qexists_tac `u` >> conj_tac
+     >- (PURE_ONCE_REWRITE_TAC [scfg_eval_phis_take_prefix] >> simp[eval_phis_def]) >>
+     simp[venom_state_component_equality]) >>
+  `enters_block tfn u u` by
+    (Cases_on `fn = site.site_caller` >- (
+       fs[Abbr`tfn`, inl_site_layout_def, LET_THM] >>
+       mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
+            `fn'` |-> `site.site_target`, `site_id` |-> `id`, `entry` |-> `u`,
+            `s` |-> `u`, `lbl` |-> `cs.vs_current_bb`] (SPEC_ALL inl_site_caller_entry)) >>
+       gvs[]) >>
+     simp[Abbr`tfn`]) >>
+  `?j. active_inst tfn j u` by
+    (qpat_x_assum `enters_block tfn u u` mp_tac >>
+     simp_tac (srw_ss()) [enters_block_def] >> strip_tac >>
+     rename1 `lookup_block u.vs_current_bb tfn.fn_blocks = SOME tb` >>
+     `MEM tb tfn.fn_blocks /\ tb.bb_label = u.vs_current_bb` by
+       metis_tac[lookup_block_MEM, lookup_block_label] >>
+     `tb.bb_instructions <> []` by metis_tac[wf_function_def, bb_well_formed_def] >>
+     Cases_on `tb.bb_instructions` >> gvs[active_inst_def] >>
+     qexists_tac `tb` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_pending_context vs C' tfn u` by
+    (fs[inl_at_activation_def] >>
+     metis_tac[inl_pending_context_call, wf_function_def]) >>
+  `execution_prefix C' tfn u j u` by metis_tac[execution_prefix_entry] >>
+  qpat_x_assum `s = cs` SUBST_ALL_TAC >>
+  qexists_tac `<|ia_fn := tfn; ia_entry := u; ia_inst := j; ia_state := u|>` >>
+  simp[inl_at_activation_def, inl_target_call_def,
+       inl_site_frame_position_def, inl_caller_pc_def, inl_R_update_tvar, LET_THM, Abbr`tfn`]
+QED
+
+Theorem inl_site_terminal_result:
+  inl_at_activation vs C' a /\ wf_function a.ia_fn /\
+  a.ia_inst.inst_opcode <> INVOKE /\ step_inst_base a.ia_inst a.ia_state = r' /\
+  ((?post. r' = Halt post) \/ (?tag post. r' = Abort tag post)) /\
+  dead_result_rel D r r' /\
+  (!s. r = Abort Revert_abort s ==>
+     ?t. r' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata) ==>
+  inl_target_result D C' vs r
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `ALL_DISTINCT (fn_labels a.ia_fn) /\
+   active_inst a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[wf_function_def, inl_at_activation_def, execution_prefix_active] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  `finite_step C' a.ia_inst a.ia_state r'` by
+    (simp[finite_step_iff] >> qexists_tac `0` >> simp[step_inst_non_invoke] >>
+     qpat_assum `(∃post. r' = Halt post) \/ _` strip_assume_tac >> simp[]) >>
+  `inl_active_result C' a.ia_fn a.ia_state r'` by
+    (irule inl_active_result_exit >> simp[] >>
+     qpat_assum `(∃post. r' = Halt post) \/ _` strip_assume_tac >> simp[] >>
+     irule finite_step_block_exit >> gvs[] >> metis_tac[]) >>
+  irule inl_target_result_finish >> metis_tac[]
+QED
+
+Theorem inl_available_outputs:
+  inl_available f s t /\ sp.vs_labels = tp.vs_labels /\
+  FDOM sp.vs_vars SUBSET FDOM s.vs_vars UNION set outs /\
+  FDOM t.vs_vars UNION set (MAP f outs) SUBSET FDOM tp.vs_vars ==>
+  inl_available f sp tp
+Proof
+  simp[inl_available_def, lookup_var_def, FLOOKUP_DEF, COND_RAND,
+       SUBSET_DEF, MEM_MAP] >>
+  metis_tac[]
+QED
+
+Theorem inl_site_alloca_headroom:
+  inl_R lo D tn sites dyn clone_ids (f::fs) a.ia_state /\
+  inl_at_activation vs C' a /\ inlined_frames_fit vs C' /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  i.inst_opcode = ALLOCA /\ a.ia_inst.inst_opcode = ALLOCA /\
+  alloca_size i = alloca_size a.ia_inst /\
+  a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
+  (!b z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (b,z) ==>
+         z = alloca_size a.ia_inst) ==>
+  f.if_state.vs_alloca_next + alloca_size i < dimword (:256) /\
+  (ctx_has_dalloca C ==>
+   f.if_state.vs_alloca_next + alloca_size i <= w2n vs.vs_initial_fmp)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[inl_at_activation_def, inl_pending_context_reachable] >>
+  Cases_on `FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id`
+  >- (`f.if_state.vs_alloca_next <= a.ia_state.vs_alloca_next` by
+         metis_tac[inl_R_alloca_next] >>
+      fs[inlined_frames_fit_def] >>
+      Cases_on `ctx_has_dalloca C` >> gs[] >> res_tac >> decide_tac) >>
+  PairCases_on `x` >>
+  `inl_frontier (f::fs) f.if_state a.ia_state` by fs[inl_R_def, LET_THM] >>
+  drule_all inl_frontier_cached_alloca >> strip_tac >>
+  drule_all inl_raw_alloca_next_bound >> strip_tac >>
+  Cases_on `ctx_has_dalloca C` >> gvs[] >> decide_tac
+QED
+
+Theorem inl_site_dalloca_headroom:
+  inl_R lo D tn sites dyn clone_ids (f::fs) a.ia_state /\
+  inl_at_activation vs C' a /\ inlined_dallocas_fit vs C' /\
+  i.inst_opcode = DALLOCA /\ a.ia_inst.inst_opcode = DALLOCA /\
+  i.inst_operands = [op] /\ a.ia_inst.inst_operands = [top] /\
+  eval_operand top a.ia_state = eval_operand op f.if_state ==>
+  dalloca_no_wrap i f.if_state /\ dalloca_no_wrap a.ia_inst a.ia_state
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[inl_at_activation_def, inl_pending_context_reachable] >>
+  `dalloca_no_wrap a.ia_inst a.ia_state` by metis_tac[inlined_dallocas_fit_def] >>
+  simp[] >> fs[unitTransformDefsTheory.dalloca_no_wrap_def, inl_R_def, LET_THM] >>
+  rpt strip_tac >>
+  `venomLayout$ceil32 (w2n (sz:bytes32)) + w2n a.ia_state.vs_fmp < dimword (:256)` by
+    (qpat_x_assum `a.ia_inst.inst_opcode = DALLOCA ==> _` mp_tac >> simp[]) >>
+  decide_tac
+QED
