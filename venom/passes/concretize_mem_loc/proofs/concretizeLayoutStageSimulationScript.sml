@@ -527,8 +527,7 @@ Proof
   `g.lop_cursor <= LENGTH es` by
     (fs[joint_trace_def] >> imp_res_tac joint_chain_length >> decide_tac) >>
   `active_inst fn i s` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     pure_once_rewrite_tac[frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
+    metis_tac[o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active] >>
   `~ctx_has_dalloca C ==>
     resolved_complete (EL g.lop_cursor (q0::qs)) ((rp,rv)::anns)` by fs[] >>
   (Q.SUBGOAL_THEN `i.inst_opcode = RETURN \/
