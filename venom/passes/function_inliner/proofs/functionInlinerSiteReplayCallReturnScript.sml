@@ -211,8 +211,9 @@ Triviality inl_replay_retained_activation:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
   inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
-  j.inst_opcode = INVOKE /\ decode_invoke j = SOME (name,MAP (inl_map_operand f.if_var) ops) /\
-  j = a.ia_inst /\ lookup_function name C.ctx_functions = SOME fn /\
+  a.ia_inst.inst_opcode = INVOKE /\
+  decode_invoke a.ia_inst = SOME (name,MAP (inl_map_operand f.if_var) ops) /\
+  lookup_function name C.ctx_functions = SOME fn /\
   eval_operands ops f.if_state = SOME args /\
   (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v) /\
   (!op. MEM op ops ==> op_taint (entry_taint with t_var := f.if_tvar) op = {}) /\
@@ -354,4 +355,141 @@ Proof
   >- (gvs[inl_dynamic_geometry_def] >> metis_tac[]) >>
   simp[inl_saved_frame_def] >> irule inl_replay_saved_child_update >>
   qexists_tac `a` >> fs[]
+QED
+
+Triviality inl_replay_retained_call_instruction:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  frame_reachable vs C stk PG G tn f.if_fn i f.if_state /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  lookup_function nm C.ctx_functions = SOME callee /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  f.if_tvar = tn.t_var /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode = INVOKE /\ decode_invoke i = SOME (nm,ops) /\
+  ~(fs = [] /\ f.if_fn = site.site_caller /\
+    f.if_state.vs_current_bb = site.site_block.bb_label /\
+    f.if_state.vs_inst_idx = site.site_index) ==>
+  ALL_DISTINCT (fn_labels a.ia_fn) /\ a.ia_inst.inst_opcode = INVOKE /\
+  decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops) /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v) /\
+  (!op. MEM op ops ==> op_taint (entry_taint with t_var := f.if_tvar) op = {})
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `EVERY wf_function C.ctx_functions /\
+   ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
+    fs[inliner_shape_ok_def, LET_THM] >>
+  drule_all frame_reachable_inliner_ctx >> strip_tac >>
+  `wf_function f.if_fn` by fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+     Cases_on `fs` >> gvs[inl_site_frame_position_def, wf_function_def] >>
+     Cases_on `f.if_fn = site.site_caller` >> gvs[]) >>
+  `lookup_function f.if_fn.fn_name (reachable_ctx C).ctx_functions = SOME f.if_fn` by
+    (`MAP (\fn. fn.fn_name) (reachable_ctx C).ctx_functions =
+       FILTER (fcg_is_reachable (fcg_analyze C)) (MAP (\fn. fn.fn_name) C.ctx_functions)` by
+       simp[reachable_ctx_def, rich_listTheory.FILTER_MAP, combinTheory.o_DEF] >>
+     `ALL_DISTINCT (MAP (\fn. fn.fn_name) (reachable_ctx C).ctx_functions)` by
+       simp[FILTER_ALL_DISTINCT] >>
+     drule lookup_function_member_iff >> simp[]) >>
+  drule_all invoke_directly_calls >> strip_tac >>
+  `nm <> f.if_fn.fn_name` by
+    (qpat_assum `inliner_shape_ok _` mp_tac >>
+     simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM] >>
+     strip_tac >> CCONTR_TAC >> gvs[] >> first_x_assum drule >> simp[]) >>
+  `~MEM nm (fn_labels f.if_fn)` by
+    (`callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
+     qpat_assum `inliner_shape_ok _` mp_tac >>
+     simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM] >> strip_tac >>
+     first_x_assum (qspecl_then [`f.if_fn`, `callee`] mp_tac) >> fs[]) >>
+  drule active_inst_mem_fn_insts >> strip_tac >>
+  `opaque_use_ok f.if_fn /\ label_positions_ok i` by
+    (qpat_assum `inliner_shape_ok _` mp_tac >>
+     simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM, EVERY_MEM] >> strip_tac >>
+     qpat_assum `!fn. _ ==> canonical_param_prefix fn /\ _` (qspec_then `f.if_fn` mp_tac) >>
+     simp[]) >>
+  `(fs = [] /\ f.if_fn = site.site_caller /\
+    f.if_state.vs_current_bb = site.site_block.bb_label ==>
+    f.if_state.vs_inst_idx <> site.site_index)` by (strip_tac >> strip_tac >> fs[]) >>
+  drule_all inl_replay_retained_fetch >> strip_tac >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >> drule execution_prefix_active >> simp[]) >>
+  `j = a.ia_inst` by
+    (imp_res_tac active_inst_block_lookup >> metis_tac[optionTheory.SOME_11]) >>
+  `i.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
+  `taint_ok f.if_fn tn i f.if_state` by
+    (fs[ptr_discipline_def] >> first_x_assum drule >> simp[]) >>
+  fs[] >> conj_tac
+  >- (rpt strip_tac >> `MEM (Var v) i.inst_operands` by simp[] >>
+      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
+  rpt strip_tac >> `MEM op i.inst_operands` by simp[] >>
+  drule_all taint_ok_invoke_operand >> Cases_on `op` >> simp[op_taint_def]
+QED
+
+(* Retained INVOKEs, including those executed inside the clone, suspend
+   the entire target activation and start a fresh plain activation. *)
+Theorem inl_site_replay_retained_call:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn caller call_i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn caller call_i s oms om hs h) NONE q' /\
+  (fs = [] /\ caller = site.site_caller /\ s.vs_current_bb = site.site_block.bb_label ==>
+   s.vs_inst_idx <> site.site_index) ==>
+  ?HP' f' b. inl_site_boundary vs C C' lo D site q' (SUC n) n
+    (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) B HP' FEMPTY
+    f' [] b ((f,fs,a)::suspended) sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_call_iff]) >>
+  qhdtm_assum `inl_site_boundary`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  qpat_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+  `EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
+    fs[inliner_shape_ok_def, LET_THM] >>
+  `?stk' H' U'. occ_frame_reachable vs C stk' (MAP (op_prov G) ops) FEMPTY
+    (tn with t_var := FEMPTY) callee inst s1 (SUC n) n U' B H' FEMPTY /\
+    stk' = <|cf_fn := caller; cf_inst := call_i; cf_state := s;
+             cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk /\
+    U' = <|of_owner := owner; of_prov := H; of_params := HP|> :: U /\
+    H' = MAP (op_prov H) ops` by
+    (simp[] >> irule occ_frame_reachable_call >> gvs[] >> metis_tac[]) >>
+  `MEM callee (reachable_ctx C).ctx_functions` by
+    (qpat_assum `occ_frame_reachable _ _ _ _ _ _ callee _ _ _ _ _ _ _ _`
+       (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule_all frame_reachable_inliner_ctx >> simp[]) >>
+  `~(fs = [] /\ f.if_fn = site.site_caller /\
+     f.if_state.vs_current_bb = site.site_block.bb_label /\
+     f.if_state.vs_inst_idx = site.site_index)` by
+    (qpat_assum `fs = [] /\ _ ==> _` mp_tac >> simp[]) >>
+  `frame_reachable vs C stk PG G tn f.if_fn call_i f.if_state /\
+   active_inst f.if_fn call_i f.if_state` by simp[] >>
+  `ALL_DISTINCT (fn_labels a.ia_fn) /\ a.ia_inst.inst_opcode = INVOKE /\
+   decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops) /\
+   (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v) /\
+   (!op. MEM op ops ==> op_taint (entry_taint with t_var := f.if_tvar) op = {})` by
+    (drule_all inl_replay_retained_call_instruction >> simp[]) >>
+  `eval_operands ops f.if_state = SOME args /\ setup_callee callee args f.if_state = SOME cs` by simp[] >>
+  drule_all inl_replay_retained_activation >>
+  disch_then (qspec_then `n` strip_assume_tac) >>
+  qmatch_asmsub_abbrev_tac `inl_R _ _ _ _ _ _ [f'] b.ia_state` >>
+  qexistsl_tac [`MAP (op_prov H) ops`, `f'`, `b`] >>
+  qpat_x_assum `q' = _` SUBST1_TAC >>
+  simp[inl_site_boundary_def, Abbr`f'`] >>
+  rpt conj_tac
+  >- gvs[]
+  >- (`s1.vs_vars = FEMPTY` by
+        (drule_all inl_replay_setup_entry >> simp_tac (srw_ss()) [] >> strip_tac >>
+         gvs[setup_callee_def, AllCaseEqs()]) >>
+      simp[inl_available_def, lookup_var_def] >> fs[inl_R_def, LET_THM])
+  >- (qpat_assum `inl_param_values _ _ (MAP _ _) _ _ _` mp_tac >>
+      qpat_assum `f.if_occ = _` (fn th => PURE_REWRITE_TAC [th]) >>
+      qpat_assum `f.if_prov = _` (fn th => PURE_REWRITE_TAC [th]) >> simp[])
+  >- (irule inl_replay_add_geometry_owner >> first_assum ACCEPT_TAC)
+  >- (gvs[inl_dynamic_geometry_def] >> metis_tac[]) >>
+  simp[Once inl_saved_activations_def, inl_saved_frame_def] >>
+  qexistsl_tac [`tn`, `sites`, `dyn`] >>
+  simp[] >> Cases_on `fs` >> gvs[] >> Cases_on `t` >> gvs[inl_saved_frame_def]
 QED
