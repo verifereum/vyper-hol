@@ -2,12 +2,28 @@
 Theory e2eDeployRawFmp
 Ancestors linkedDeployEntry[qualified]
   e2eDeployDefs ctorDeployDefs ctorDeployInitcode ctorDeployInitcodeAsm
-  deployUnitExecution deployUnitExecutionBoundary compileVyper o1PassContract lowerDloadDefs e2eEntry
+  deployUnitExecution compileVyper o1PassContract lowerDloadDefs e2eEntry
   asmOptimizer vyperTypeContractSoundness vyperCompiler stackPlanGen list arithmetic
   ctorDeployEntryTransport ctorDeployBodyJoint ctorDeployShape deployUnitExecutionTransport
   deployDynamicMemory loweringShapeSource ptrDiscipline callTrace unitTransformDefs venomState
   contextRawReachable ctorDeployLoweringCode ctorDeployBodyShadow ctorDeployLoweringEntryPrefix
   ctorDeployLoweringReturn ctorDeployMemoryRunMemPrefixLayout ctorDeployMemoryRunMemPrefixSource
+
+(* A successful compilation exposes the deployment unit's phases. *)
+Theorem compile_vyper_deploy_phases:
+  compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) ==>
+  ?rpolicy dunit dout prog cplan.
+    deploy_phases policy tops (deploy_bc, runtime_bc)
+      (rpolicy, dunit, dout, prog, cplan)
+Proof
+  simp[compile_vyper_def, deploy_phases_def] >> strip_tac >>
+  drule compilePhasesPropsTheory.compile_vyper_with_success_phases >> strip_tac >>
+  gvs[codegenTheory.finalize_codegen_identity, o1PipelineCorrectTheory.o1_pipeline_def,
+      AllCaseEqs()] >>
+  qpat_x_assum `codegen_assembly rpolicy deploy_out.po_unit = SOME _`
+    (strip_assume_tac o MATCH_MP e2eProducersTheory.codegen_assembly_success_shape) >>
+  goal_assum $ drule_at Any >> gvs[]
+QED
 
 (* A successful asm_opt compilation exposes the deployment unit's phases, with
    the final assembly optimizer's output as the deployed code. *)
@@ -167,73 +183,4 @@ Proof
     w2n vs.vs_initial_fmp < 2 ** 254` by
     (strip_tac >> fs[] >> decide_tac) >>
   drule_all deploy_ctor_body_joint_raw_with >> simp[]
-QED
-
-(* Raw-pointer safety and gas-mask boundary used inside the deploy gas link. *)
-Theorem deploy_raw_fmp_focus_mask_entry:
-  !fin policy tops runtime_bc rpolicy dunit dout prog prog' cplan am tx es
-   vs_out fmp shadow_ctx func.
-    fin IN accepted_finalizers /\
-    fin rpolicy prog = SOME prog' /\
-    deploy_phases policy tops (assemble prog, runtime_bc)
-      (rpolicy, dunit, dout, prog, cplan) /\
-    deploy_state_rel tops (assemble prog') am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    vs_out = opt_deploy_entry_state_own prog prog' cplan tops es /\
-    deploy_source_ok tops am (tx with code := vs_out.vs_code) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp /\
-    w2n fmp < 2 ** 254 /\
-    imm_len tops + unit_alloca_budget dunit.cu_context +
-      32 * ctx_dload_count dunit.cu_context <= w2n fmp /\
-    (!vs. raw_variant fmp vs vs_out ==>
-       ?marks. deploy_unit_execution_correct_with shadow_ctx marks
-         tops runtime_bc am (tx with code := vs_out.vs_code) dunit vs) /\
-    lookup_function "__deploy" dunit.cu_context.ctx_functions = SOME func ==>
-    ?markf. !gs.
-      deploy_unit_execution_correct_with shadow_ctx (markf gs)
-        tops runtime_bc am (tx with code := vs_out.vs_code) dunit
-        (vs_out with <|vs_gas_readings := gs; vs_fmp := fmp;
-                       vs_initial_fmp := fmp|>) /\
-      ?D f extra.
-        dead_wf D /\
-        (fin = asm_opt_finalizer ==>
-           !fn inst s.
-             raw_reachable
-               (vs_out with <|vs_gas_readings := gs; vs_fmp := fmp;
-                              vs_initial_fmp := fmp|>)
-               dunit.cu_context fn inst s /\
-             gas_cut (MIN (LENGTH (markf gs)) (LENGTH gs))
-               (vs_out with <|vs_gas_readings := gs; vs_fmp := fmp;
-                              vs_initial_fmp := fmp|>) s ==>
-             inst_dload_in_section inst s) /\
-        o1_safe_upto D (imm_len tops) (MIN (LENGTH (markf gs)) (LENGTH gs))
-          dunit.cu_context
-          (vs_out with <|vs_gas_readings := gs; vs_fmp := fmp;
-                         vs_initial_fmp := fmp|>) /\
-        MAP (\key. key IN gas_explicit_sites dunit.cu_context shadow_ctx)
-          (gas_events_blocks f dunit.cu_context func
-            (vs_out with <|vs_gas_readings := gs; vs_fmp := fmp;
-                           vs_initial_fmp := fmp; vs_prev_bb := NONE;
-                           vs_current_bb := "__deploy"; vs_inst_idx := 0|>)) =
-          markf gs ++ extra
-Proof
-  rpt gen_tac >> strip_tac >>
-  `!gs. ?marks.
-     deploy_unit_execution_correct_with shadow_ctx marks
-       tops runtime_bc am (tx with code := vs_out.vs_code) dunit
-       (vs_out with <|vs_gas_readings := gs; vs_fmp := fmp;
-                      vs_initial_fmp := fmp|>)` by
-    (gen_tac >> first_x_assum irule >>
-     simp[raw_variant_def, gas_variant_def,
-          venomStateTheory.venom_state_component_equality]) >>
-  pop_assum mp_tac >> CONV_TAC (LAND_CONV SKOLEM_CONV) >>
-  disch_then (qx_choose_then `markf` assume_tac) >>
-  qexists_tac `markf` >> gen_tac >>
-  conj_tac >- simp[] >>
-  qpat_assum `!gs. deploy_unit_execution_correct_with _ _ _ _ _ _ _ _`
-    (qspec_then `gs` assume_tac) >>
-  drule_at (Pat `deploy_unit_execution_correct_with _ _ _ _ _ _ _ _`)
-    deploy_certificate_raw_entry_boundary >>
-  simp[] >> disch_then irule >> simp[] >>
-  rpt conj_tac >> TRY (qexists_tac `fmp`) >> fs[] >> metis_tac[]
 QED
