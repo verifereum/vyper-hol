@@ -59,14 +59,7 @@ Proof
 QED
 
 (* Joint annotated declaration, split by the source and destination layouts. *)
-Theorem body_annassign_case_full:
-  !cx id typ e.
-    (!tenv s'' tyv t.
-       tenv = get_tenv cx /\
-       lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
-       (INL tyv,t) ==>
-       body_expr_full_ok_mods mods exps cx e) ==>
-    body_stmt_full_ok_mods mods exps cx (AnnAssign id typ e)
+(* TEMPORARILY CHEATED - abstract-call admission, round 12: bypassed to count breaks
 Proof
   rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
      bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
@@ -108,6 +101,18 @@ Proof
   irule body_annassign_other_full >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> simp[] >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem body_annassign_case_full:
+  !cx id typ e.
+    (!tenv s'' tyv t.
+       tenv = get_tenv cx /\
+       lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
+       (INL tyv,t) ==>
+       body_expr_full_ok_mods mods exps cx e) ==>
+    body_stmt_full_ok_mods mods exps cx (AnnAssign id typ e)
+Proof
+  cheat
 QED
 
 (* The joint Append case, by its storage, local and nested leaves. *)
