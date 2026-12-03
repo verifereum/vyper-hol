@@ -3394,3 +3394,121 @@ Proof
     (qspec_then `0` (strip_assume_tac o (fn th => MATCH_MP th (DECIDE ``0 < SUC sz``)))) >>
   qexists_tac `tb` >> simp[] >> metis_tac[optionTheory.SOME_11, ADD_COMM]
 QED
+
+Triviality inl_scalar_operand_value:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  f.if_prov = G /\ f.if_occ = H /\ f.if_tvar = tn.t_var /\
+  op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
+  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  simp[inl_R_def, LET_THM] >> rpt strip_tac >>
+  mp_tac (SPEC_ALL inl_eval_operand) >>
+  impl_tac >- simp[] >>
+  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
+  simp[inl_map_operand_case, inl_value_agree_def] >>
+  metis_tac[frameRelocationGuardedValuesTheory.word_agree_except_empty]
+QED
+
+Triviality inl_forward_size_value:
+  occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
+  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
+  active_inst fn inst s /\ opaque_use_ok fn /\
+  inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [p; Lit 0w; szop] /\
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  f.if_state = s /\ f.if_fn = fn /\ f.if_prov = G /\ f.if_occ = H /\ f.if_tvar = tn.t_var /\
+  eval_operand szop s = SOME x ==>
+  eval_operand (inl_map_operand f.if_var szop) t = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `op_prov G szop = NONE /\ op_prov H szop = NONE` by
+    (mp_tac (Q.INST [`a` |-> `owner`, `op` |-> `szop`]
+         (SPEC_ALL inl_scalar_operand_provenance)) >>
+     simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+          memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
+     Cases_on `szop = Lit 0w` >> Cases_on `szop = p` >> fs[op_prov_def]) >>
+  `taint_ok fn tn inst s` by
+    metis_tac[occ_frame_reachable_projection, ptr_discipline_def] >>
+  `op_taint tn szop = {}` by
+    (spose_not_then assume_tac >> fs[taint_ok_def] >>
+     qpat_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `szop` mp_tac) >>
+     simp[]) >>
+  `!v. szop = Var v ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
+     simp[] >> qexistsl_tac [`inst`, `s`] >> simp[retpc_use_ok_def] >> metis_tac[]) >>
+  mp_tac (Q.INST [`op` |-> `szop`] (SPEC_ALL inl_scalar_operand_value)) >>
+  impl_tac >- fs[] >>
+  simp[]
+QED
+
+Theorem inl_site_forward_result:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
+  wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\
+  rfp_cut_safe_at fn s /\
+  exec_block fuel C bb s = r /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+  inl_target_result D C' vs r
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `revert_forward_pair (bb with bb_instructions := DROP s.vs_inst_idx bb.bb_instructions)
+     0 sz` by
+    (qpat_assum `rfp_cut_safe_at fn s`
+       (qspecl_then [`bb`, `s.vs_inst_idx`, `s.vs_inst_idx + sz`] mp_tac o
+        PURE_REWRITE_RULE [rfp_cut_safe_at_def]) >>
+     simp[]) >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+     Cases_on `fs` >> fs[inl_site_frame_position_def] >>
+     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
+  `INJ f.if_var UNIV UNIV` by
+    (Cases_on `fs` >> fs[inl_site_frame_position_def] >>
+     simp[INJ_DEF, STRCAT_11]) >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    metis_tac[active_inst_block_lookup, wf_function_def, optionTheory.SOME_11] >>
+  `inst.inst_opcode = RETURNDATACOPY` by
+    (qpat_assum `revert_forward_pair bb _ _`
+       (mp_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >>
+     strip_tac >> metis_tac[optionTheory.SOME_11]) >>
+  `inl_available f.if_var s a.ia_state /\ s.vs_returndata = a.ia_state.vs_returndata` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+     qpat_assum `EVERY _ (f::fs)`
+       (strip_assume_tac o REWRITE_RULE [EVERY_DEF, BETA_THM]) >>
+     metis_tac[]) >>
+  `?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+     !k. k < SUC sz ==> ?i j.
+       get_instruction bb (s.vs_inst_idx + k) = SOME i /\
+       get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+       j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+       j.inst_outputs = MAP f.if_var i.inst_outputs` by
+    (mp_tac (SPEC_ALL inl_site_forward_window) >> impl_tac >- fs[] >> fs[]) >>
+  pop_assum strip_assume_tac >>
+  `!p szop i. get_instruction bb s.vs_inst_idx = SOME i /\
+       i.inst_operands = [p; Lit 0w; szop] ==>
+       eval_operand szop s = eval_operand (inl_map_operand f.if_var szop) a.ia_state` by
+    (rpt gen_tac >> strip_tac >>
+     `i = inst` by metis_tac[optionTheory.SOME_11] >>
+     qpat_x_assum `i = inst` SUBST_ALL_TAC >>
+     `?x y. eval_operand p s = SOME x /\ eval_operand szop s = SOME y` by
+       metis_tac[inl_revert_forward_head] >>
+     pop_assum strip_assume_tac >>
+     mp_tac (Q.INST [`t` |-> `a.ia_state`, `x` |-> `y`,
+         `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_forward_size_value)) >>
+     simp[]) >>
+  qabbrev_tac `ren = f.if_var` >>
+  mp_tac (Q.INST [`f` |-> `ren`, `t` |-> `a.ia_state`,
+       `j` |-> `sz`, `tfuel` |-> `0`] (SPEC_ALL inl_revert_forward_block)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  irule inl_target_result_finish >>
+  qexistsl_tac [`a`, `Abort tag t'`] >> simp[] >>
+  irule inl_active_result_exit >>
+  simp[finite_block_iff] >> metis_tac[]
+QED
