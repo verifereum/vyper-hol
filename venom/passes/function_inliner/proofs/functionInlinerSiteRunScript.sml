@@ -12,7 +12,8 @@ Ancestors
   frameExecutionPrefix frameInvokeReturn lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
   contextRawReachable allocaCacheProps allocaFrontierBound lowerDloadFrontier
   venomMemProofs vyperCompiler
-  ctxLookupAgree ctxLookupAgreeHelpers o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
+  ctxLookupAgree ctxLookupAgreeHelpers fcgCorrectnessProof frameRawProjection
+  o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameJointRevert frameDecorationComplete o1LowerDloadRootEntry
   o1LowerDloadOccurrence occurrenceGeometry o1LowerDloadStackFrontier
@@ -4401,4 +4402,212 @@ Proof
   >- (fs[inl_effect_outputs_def] >>
       qpat_x_assum `EVERY _ i.inst_operands` mp_tac >> ASM_REWRITE_TAC []) >>
   simp[]
+QED
+
+Triviality inl_site_read0:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  is_read0_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\
+  j.inst_opcode = i.inst_opcode /\ i.inst_operands = [] /\
+  inl_operands_mapped f.if_var i j /\ i.inst_outputs = [v] /\
+  inl_effect_outputs f rest i j /\ step_inst_base i f.if_state = OK sp ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK sp)
+    (step_inst_base j t)
+Proof
+  simp[inl_operands_mapped_def, inl_effect_outputs_def, inl_effect_result_def, LET_THM] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  Cases_on `i.inst_opcode = GAS`
+  >- (mp_tac (Q.INST [`s'` |-> `sp`] (SPEC_ALL inl_gas_step)) >> simp[LET_THM]) >>
+  mp_tac (Q.INST [`s'` |-> `sp`] (SPEC_ALL inl_read0_step)) >> simp[LET_THM]
+QED
+
+Triviality inl_site_assign:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  active_inst f.if_fn i f.if_state /\ inst_wf i /\
+  i.inst_opcode = ASSIGN /\ j.inst_opcode = ASSIGN /\
+  inl_available f.if_var f.if_state t /\
+  inl_operands_mapped f.if_var i j /\ inl_effect_outputs f rest i j /\
+  step_inst_base i f.if_state = OK sp ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK sp)
+    (step_inst_base j t)
+Proof
+  simp_tac (srw_ss()) [inl_effect_outputs_def, inl_operands_mapped_def, inl_effect_result_def, LET_THM] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `?op v x. i.inst_operands = [op] /\ i.inst_outputs = [v] /\
+             eval_operand op f.if_state = SOME x` by
+    (fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+     qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>
+  `!u w. lookup_var u f.if_state = SOME w /\ retpc_var f.if_fn u ==>
+         ?y. lookup_var (f.if_var u) t = SOME y` by
+    (fs[inl_available_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  mp_tac (Q.INST [`a` |-> `op`] (SPEC_ALL inl_assign_step)) >>
+  simp[LET_THM, inl_map_operand_case]
+QED
+
+Triviality inl_site_read1:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] /\
+  j.inst_opcode = i.inst_opcode /\ i.inst_operands = [op] /\
+  i.inst_outputs = [v] /\ inl_operands_mapped f.if_var i j /\
+  inl_effect_outputs f rest i j /\
+  op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\ op_taint tn op = {} /\
+  step_inst_base i f.if_state = OK sp ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK sp)
+    (step_inst_base j t)
+Proof
+  simp_tac (srw_ss()) [inl_effect_result_def, LET_THM] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?x. eval_operand op f.if_state = SOME x` by
+    (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+     fs[MEM, step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >> metis_tac[]) >>
+  `LIST_REL (\a b. !x. eval_operand a f.if_state = SOME x ==> eval_operand b t = SOME x)
+       i.inst_operands j.inst_operands` by
+    (mp_tac (SPEC_ALL inl_active_clean_operands) >> impl_tac >- fs[MEM] >> simp[]) >>
+  mp_tac (Q.INST [`a` |-> `op`, `b` |-> `inl_map_operand f.if_var op`,
+      `s'` |-> `sp`] (SPEC_ALL inl_read1_step)) >>
+  qpat_x_assum `LIST_REL _ _ _` mp_tac >>
+  simp[inl_operands_mapped_def] >>
+  fs[inl_effect_outputs_def, inl_operands_mapped_def, LET_THM]
+QED
+
+
+Triviality inl_reachable_ctx_names:
+  MEM name (ctx_fn_names (reachable_ctx C)) ==>
+  MEM name (ctx_fn_names C) /\ fcg_is_reachable (fcg_analyze C) name
+Proof
+  simp[ctx_fn_names_def, reachable_ctx_def, MEM_MAP, MEM_FILTER] >>
+  metis_tac[]
+QED
+
+Theorem inl_site_reachable_source:
+  inliner_shape_ok C /\ occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H ==>
+  raw_reachable vs C fn i s /\ active_inst fn i s /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  MEM fn (reachable_ctx C).ctx_functions /\ o1_fn_shape (reachable_ctx C) fn
+Proof
+  simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM] >> strip_tac >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  `raw_reachable vs C fn i s` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
+  `ctx_wf C` by
+    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def,
+        ctx_fn_names_def, reachable_ctx_def, MEM_MAP, MEM_FILTER] >>
+     metis_tac[]) >>
+  `ctx_agree (fcg_is_reachable (fcg_analyze C)) C C` by
+    (rw[ctx_agree_def, fn_calls_within_def, inst_calls_within_def, EVERY_MEM] >>
+     `MEM fn' (reachable_ctx C).ctx_functions` by
+       (simp[reachable_ctx_def, MEM_FILTER] >>
+        metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
+     `fn_invoke_ok (ctx_fn_names (reachable_ctx C)) fn'` by
+       (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+     qpat_x_assum `fn_invoke_ok _ _` (mp_tac o REWRITE_RULE [fn_invoke_ok_def]) >>
+     disch_then (qspec_then `e` mp_tac) >> simp[] >>
+     strip_tac >> gvs[decode_invoke_def] >>
+     drule inl_reachable_ctx_names >> simp[]) >>
+  qspecl_then [`fcg_is_reachable (fcg_analyze C)`, `C`, `C`, `vs`]
+    mp_tac raw_reachable_ctx_agree >>
+  impl_tac >- simp[fcg_analyze_entry_reachable] >>
+  disch_then (qspecl_then [`fn`, `i`, `s`] mp_tac) >> simp[] >>
+  strip_tac >>
+  `MEM fn (reachable_ctx C).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER] >> metis_tac[lookup_function_MEM]) >>
+  fs[o1_ctx_shape_def, EVERY_MEM] >>
+  metis_tac[stepWriteFootprintBaseTheory.raw_reachable_active]
+QED
+
+
+Triviality inl_active_ordinary_shape:
+  o1_fn_shape C fn /\ active_inst fn i s ==>
+  inst_wf i /\ inst_shape_ok i /\ opaque_use_ok fn /\ wf_function fn
+Proof
+  simp[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  conj_tac >- (fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>
+  simp[]
+QED
+
+Triviality inl_read1_inputs:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ active_inst fn i s /\ i.inst_operands = [op] /\
+  MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] ==>
+  op_prov H op = NONE /\ op_prov G op = NONE /\ op_taint tn op = {}
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `op_prov G op = NONE /\ op_prov H op = NONE` by
+    (mp_tac (Q.INST [`a` |-> `owner`, `inst` |-> `i`] (SPEC_ALL inl_scalar_operand_provenance)) >>
+     impl_tac
+     >- (fs[MEM, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+            memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
+         qexists_tac `P` >> simp[]) >>
+     simp[]) >>
+  qpat_assum `taint_ok fn tn i s`
+    (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+  fs[MEM]
+QED
+
+Theorem inl_site_scalar_effect:
+  inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site /\ vs.vs_vars = FEMPTY /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ step_inst_base i s = OK sp /\
+  (i.inst_opcode = ASSIGN \/ is_read0_opcode i.inst_opcode \/
+   MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] \/
+   clean_value_shape i /\ ~MEM i.inst_opcode [ADD;SUB;MUL;EQ;LT;GT]) ==>
+  a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i (OK sp)
+    (step_inst_base a.ia_inst a.ia_state)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  drule_all inl_site_reachable_source >> strip_tac >>
+  drule_all inl_active_ordinary_shape >> strip_tac >>
+  `i.inst_opcode <> MEMTOP` by
+    (qpat_x_assum `?P. EVERY (fn_ptr_ok P) C.ctx_functions` strip_assume_tac >>
+     `MEM fn C.ctx_functions /\ MEM i (fn_insts fn)` by
+       metis_tac[lookup_function_MEM, active_inst_mem_fn_insts] >>
+     fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+  `?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
+       inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs` by
+    (mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL inl_site_layout_value_inst)) >>
+     impl_tac
+     >- fs[is_read0_opcode_def, clean_value_shape_def, scalar_binary_opcode_def, MEM,
+           is_param_opcode_def] >>
+     metis_tac[]) >>
+  `j = a.ia_inst` by
+    (qpat_assum `inl_at_activation _ _ _`
+       (strip_assume_tac o REWRITE_RULE [inl_at_activation_def]) >>
+     `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+     `ALL_DISTINCT (fn_labels a.ia_fn) /\
+      active_inst a.ia_fn a.ia_inst a.ia_state` by
+       metis_tac[wf_function_def, execution_prefix_active] >>
+     mp_tac (Q.INST [`fn` |-> `a.ia_fn`, `inst` |-> `j`, `s` |-> `a.ia_state`]
+       (SPEC_ALL active_inst_block_lookup)) >> simp[] >> strip_tac >>
+     mp_tac (Q.INST [`fn` |-> `a.ia_fn`, `inst` |-> `a.ia_inst`, `s` |-> `a.ia_state`]
+       (SPEC_ALL active_inst_block_lookup)) >> simp[] >> strip_tac >> gvs[]) >>
+  qpat_x_assum `j = a.ia_inst` SUBST_ALL_TAC >>
+  `inl_effect_outputs f fs i a.ia_inst` by metis_tac[inl_site_effect_outputs] >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `_ \/ is_read0_opcode _ \/ _` strip_assume_tac
+  >- (mp_tac (Q.INST [`t` |-> `a.ia_state`, `j` |-> `a.ia_inst`,
+         `rest` |-> `fs`, `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_site_assign)) >>
+     fs[]) >>
+  `?v. i.inst_outputs = [v]` by
+    (fs[is_read0_opcode_def, clean_value_shape_def, scalar_binary_opcode_def, MEM] >>
+     fs[inst_wf_def, LENGTH_EQ_NUM_compute])
+  >- (mp_tac (Q.INST [`t` |-> `a.ia_state`, `j` |-> `a.ia_inst`,
+         `rest` |-> `fs`, `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_site_read0)) >>
+     fs[inst_shape_ok_def])
+  >- (`?op. i.inst_operands = [op]` by (fs[MEM] >> fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+     drule_all inl_read1_inputs >> strip_tac >>
+     mp_tac (Q.INST [`t` |-> `a.ia_state`, `j` |-> `a.ia_inst`,
+         `rest` |-> `fs`, `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_site_read1)) >>
+     fs[]) >>
+  mp_tac (SPEC_ALL inl_site_clean_value) >> simp[]
 QED
