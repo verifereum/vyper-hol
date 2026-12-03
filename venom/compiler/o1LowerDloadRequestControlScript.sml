@@ -36,7 +36,7 @@ Resume ld_request_runner_run_clause[return]:
   ld_run_return_tac
 QED
 Resume ld_request_runner_run_clause[branch]:
-  ld_run_branch_entry_tac >> ld_run_branch_consume_tac
+  ld_run_branch_entry_tac ld_run_enters >> ld_run_branch_consume_tac
 QED
 Finalise ld_request_runner_run_clause
 

@@ -99,7 +99,7 @@ val ld_run_return_tac =
     fs[Abbr `bt`] >>
   ld_run_result_tac;
 
-val ld_run_branch_entry_tac =
+fun ld_run_branch_entry_tac run_enters =
   qpat_x_assum `Abbrev (OK v = _)`
     (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   `~v.vs_halted` by
@@ -114,14 +114,7 @@ val ld_run_branch_entry_tac =
         [REWRITE_RULE [markerTheory.Abbrev_def] rr])) >>
   `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
   `?sn. enters_block fn v sn` by
-    (Cases_on `k` >- fs[Once run_blocks_def, terminates_def] >>
-     Cases_on `lookup_block v.vs_current_bb fn.fn_blocks`
-     >- fs[Once run_blocks_def, terminates_def] >>
-     rename1 `lookup_block v.vs_current_bb fn.fn_blocks = SOME dest` >>
-     qspecl_then [`v`, `dest.bb_instructions`] strip_assume_tac
-       eval_phis_ok_or_error_defs
-     >- simp[enters_block_def] >>
-     fs[Once run_blocks_def, terminates_def]);
+    (drule (CONJUNCT1 (REWRITE_RULE [DISJ_IMP_THM] run_enters)) >> simp[]);
 
 val ld_run_branch_consume_tac =
   drule_all (SIMP_RULE bool_ss [PULL_EXISTS] ld_branch_endpoint_consume) >>

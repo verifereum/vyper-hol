@@ -541,7 +541,7 @@ Resume ld_runner_run_clause_fuel_revert_payload_conditional[return]:
 QED
 
 Resume ld_runner_run_clause_fuel_revert_payload_conditional[branch]:
-  ld_run_branch_entry_tac >> ld_run_branch_consume_tac
+  ld_run_branch_entry_tac ld_run_enters >> ld_run_branch_consume_tac
 QED
 
 Finalise ld_runner_run_clause_fuel_revert_payload_conditional
