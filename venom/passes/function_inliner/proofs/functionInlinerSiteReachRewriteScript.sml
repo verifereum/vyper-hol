@@ -687,3 +687,70 @@ Proof
   conj_tac >- (qexists_tac `fuel` >> simp[]) >>
   qexists_tac `w` >> simp[]
 QED
+
+Theorem inl_reach_return_copy_clean:
+  !k first t.
+    inl_reach_copy_steps C k first t /\
+    lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
+    ALL_DISTINCT (fn_labels first.rc_fn) /\ ~first.rc_state.vs_halted /\
+    MEM i.inst_opcode [RET;RETFMP] /\ i.inst_operands = ops ++ [pc] /\
+    EVERY (\a. ~is_label_op a) ops /\ LENGTH ops = LENGTH outs /\ k <= LENGTH outs /\
+    MAP inline_inst_fields (DROP first.rc_state.vs_inst_idx bb.bb_instructions) =
+      MAP inline_inst_fields (FST (rewrite_inline_inst args outs r i n)) /\
+    (!a. MEM a ops ==> op_prov first.rc_prov a = NONE /\ op_taint first.rc_taint a = {}) /\
+    (!v. MEM (Var v) ops ==> ~MEM v outs) ==>
+    t.rc_prov = DRESTRICT first.rc_prov (COMPL (set (TAKE k outs))) /\
+    (!v. op_taint t.rc_taint (Var v) =
+       if MEM v (TAKE k outs) then {} else op_taint first.rc_taint (Var v)) /\
+    t.rc_taint.t_mem = first.rc_taint.t_mem /\ t.rc_taint.t_stor = first.rc_taint.t_stor /\
+    t.rc_taint.t_trans = first.rc_taint.t_trans /\ t.rc_taint.t_imm = first.rc_taint.t_imm /\
+    t.rc_stack = first.rc_stack /\ t.rc_params = first.rc_params
+Proof
+  Induct >> simp[inl_reach_copy_steps_def, DRESTRICT_UNIV] >> rpt gen_tac >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?p fuel post. _` (qx_choose_then `p` (qx_choose_then `fuel` (qx_choose_then `post`
+    (fn th => MAP_EVERY assume_tac (CONJUNCTS th))))) >>
+  `k < LENGTH outs` by decide_tac >>
+  `k <= LENGTH outs` by decide_tac >>
+  first_x_assum (qspecl_then [`first`,`p`] mp_tac) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `p.rc_fn = first.rc_fn /\ p.rc_state.vs_current_bb = first.rc_state.vs_current_bb /\
+   p.rc_state.vs_inst_idx = first.rc_state.vs_inst_idx + k` by
+    (drule_all inl_reach_return_copy_exec >> metis_tac[]) >>
+  `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME p.rc_inst` by
+    (`active_inst p.rc_fn p.rc_inst p.rc_state` by fs[inl_reach_active_def] >>
+     `ALL_DISTINCT (fn_labels p.rc_fn)` by metis_tac[] >>
+     drule_all active_inst_block_lookup >> strip_tac >>
+     `lookup_block p.rc_state.vs_current_bb p.rc_fn.fn_blocks = SOME bb` by metis_tac[] >>
+     metis_tac[optionTheory.SOME_11]) >>
+  `p.rc_inst.inst_operands = [EL k ops] /\ p.rc_inst.inst_outputs = [EL k outs]` by
+    (`k <= LENGTH ops` by decide_tac >>
+     `MEM i.inst_opcode [RET;RETFMP]` by simp[] >>
+     drule_all inl_reach_return_suffix_fetch >> simp[]) >>
+  `MEM (EL k ops) ops` by metis_tac[EL_MEM] >>
+  `op_prov p.rc_prov (EL k ops) = NONE /\ op_taint p.rc_taint (EL k ops) = {}` by
+    (Cases_on `EL k ops` >> fs[op_prov_def, op_taint_def, FLOOKUP_DRESTRICT] >>
+     rename1 `MEM (Var v) ops` >>
+     `~MEM v (TAKE k outs)` by metis_tac[MEM_TAKE] >>
+     gvs[] >> first_x_assum (qspec_then `Var v` mp_tac) >> simp[]) >>
+  `out_prov p.rc_params p.rc_prov p.rc_inst post = NONE /\
+   out_taint p.rc_taint p.rc_inst p.rc_state = {}` by
+    (qpat_x_assum `p.rc_prov = DRESTRICT _ _` kall_tac >>
+     Cases_on `eval_operand (EL k ops) p.rc_state` >>
+     simp[out_prov_def, first_prov_def, out_taint_def]) >>
+  `inl_scalar_opcode p.rc_inst.inst_opcode` by simp[inl_scalar_opcode_def] >>
+  `step_inst_base p.rc_inst p.rc_state = OK post` by
+    metis_tac[inl_scalar_base] >>
+  drule_all inl_scalar_taint_fields >> disch_then (qspec_then `p.rc_taint` strip_assume_tac) >>
+  `TAKE (SUC k) outs = TAKE k outs ++ [EL k outs]` by (simp [TAKE_SUC]) >>
+  `step_prov p.rc_params p.rc_prov p.rc_inst post =
+   DRESTRICT p.rc_prov (COMPL {EL k outs})` by
+    (qpat_x_assum `p.rc_prov = DRESTRICT _ _` kall_tac >>
+     qpat_x_assum `p.rc_params = _` kall_tac >> simp[step_prov_def, set_prov_def]) >>
+  simp[] >> conj_tac >-
+    simp[DRESTRICT_DRESTRICT, COMPL_UNION] >>
+  gen_tac >>
+  qpat_x_assum `!v. op_taint p.rc_taint (Var v) = _` (qspec_then `v` mp_tac) >>
+  Cases_on `v = EL k outs` >>
+  simp[step_taint_def, op_taint_def, set_var_taint_def, FLOOKUP_UPDATE]
+QED
