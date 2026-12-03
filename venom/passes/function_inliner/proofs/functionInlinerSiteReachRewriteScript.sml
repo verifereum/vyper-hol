@@ -9,6 +9,7 @@ Ancestors
   lowerDloadPtrRawReachable
   o1LowerDloadJointRelation functionInlinerDefs o1PassContract venomExecProofs
   memLocDefs finite_map pred_set words list rich_list arithmetic
+  ptrTaintClean functionInlinerSiteScalarStep runtimeProvenanceSources
 
 Theorem inl_reach_synthetic_requests[local]:
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
@@ -251,4 +252,140 @@ Proof
       qexists_tac `args` >> simp[])
   >- (irule occurrence_annotation_call >> simp[] >> metis_tac[]) >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem rewrite_assign_post[local]:
+  i.inst_opcode = ASSIGN /\ i.inst_outputs = [v] /\
+  step_inst fuel C i s = OK p ==>
+  ?op x. i.inst_operands = [op] /\ eval_operand op s = SOME x /\ p = update_var v x s
+Proof
+  strip_tac >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem rewrite_copy_view_zero[local]:
+  inl_reach_copy_view 0 outs g = g
+Proof
+  simp[inl_reach_copy_view_def, LET_THM, inl_frame_component_equality,
+       venom_state_component_equality, DRESTRICT_UNIV]
+QED
+
+Theorem rewrite_copy_view_step[local]:
+  k < LENGTH outs ==>
+  inl_reach_copy_view (SUC k) outs g =
+  inl_reach_copy_view 1 [EL k outs] (inl_reach_copy_view k outs g)
+Proof
+  strip_tac >>
+  `set (TAKE (SUC k) outs) = EL k outs INSERT set (TAKE k outs)` by
+    (simp[TAKE_SUC] >> SET_TAC[]) >>
+  simp[inl_reach_copy_view_def, LET_THM, inl_frame_component_equality,
+       venom_state_component_equality, DRESTRICT_DRESTRICT] >>
+  `COMPL (set (TAKE k outs)) INTER (COMPL {EL k outs}) =
+   COMPL (EL k outs INSERT set (TAKE k outs))` by
+    (simp[EXTENSION, IN_COMPL] >> metis_tac[]) >> simp[]
+QED
+
+Theorem rewrite_copy_R[local]:
+  inl_R lo D tn sites dyn clone_ids [f;g] t /\
+  g.if_var = I /\
+  (!v. v IN FDOM f.if_state.vs_vars ==> f.if_var v <> out) ==>
+  inl_R lo D tn sites dyn clone_ids [f;inl_reach_copy_view 1 [out] g]
+    (update_var out x t with vs_inst_idx := k)
+Proof
+  strip_tac >> qpat_x_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `inl_vars_agree sites dyn f (update_var out x t)` by
+    metis_tac[inl_vars_agree_disjoint_write] >>
+  `inl_vars_agree sites dyn (inl_reach_copy_view 1 [out] g) (update_var out x t)` by
+    (qpat_x_assum `inl_vars_agree _ _ g t` mp_tac >>
+     simp[inl_vars_agree_def, inl_reach_copy_view_def, LET_THM, combinTheory.I_THM,
+          lookup_var_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE, update_var_def] >>
+     rpt strip_tac >> fs[op_taint_def, FLOOKUP_DRESTRICT] >> metis_tac[]) >>
+  fs[inl_R_def, LET_THM, inl_reach_copy_view_def, inl_frontier_def,
+     inl_paid_allocas_cons, update_var_def, ld_shared_agree_def, inl_vars_agree_def, lookup_var_def,
+     combinTheory.I_THM]
+  >> (bossLib.gvs [])
+QED
+
+Theorem rewrite_copy_ghost[local]:
+  inl_reach_frame_ghost sites dyn f G tn.t_var /\
+  inl_reach_frame_ghost sites dyn g G tn.t_var /\
+  g.if_var = I /\ i.inst_outputs = [out] /\
+  (!v. v IN FDOM f.if_state.vs_vars ==> f.if_var v <> out) ==>
+  inl_reach_frame_ghost sites dyn f (step_prov PG G i p) (step_taint i t p tn).t_var /\
+  inl_reach_frame_ghost sites dyn (inl_reach_copy_view 1 [out] g)
+    (step_prov PG G i p) (step_taint i t p tn).t_var
+Proof
+  simp[inl_reach_frame_ghost_def, inl_reach_copy_view_def, LET_THM,
+       FDOM_DRESTRICT, step_prov_def, step_taint_def, op_taint_def] >>
+  strip_tac >> conj_tac
+  >- (rpt strip_tac >>
+      `f.if_var v <> out` by metis_tac[] >>
+      simp[set_prov_non_output, set_var_taint_lookup] >> metis_tac[]) >>
+  simp[combinTheory.I_THM, FLOOKUP_DRESTRICT] >>
+  rpt strip_tac >> simp[set_prov_non_output, set_var_taint_lookup] >>
+  metis_tac[combinTheory.I_THM]
+QED
+
+(* The pre-return source cursor does not move while the target copies a word.
+   The restricted caller and the unrestricted callee remain related to the
+   new target.  Keep the resulting binding as well, for the return jump. *)
+Theorem inl_reach_inline_return_microstep:
+  inl_reach_aligned vs C C' lo D site s first w /\
+  MEM s.rc_inst.inst_opcode [RET; RETFMP] /\
+  w.rw_coframes = [g] /\ s.rc_stack = cf::stk /\
+  outs = cf.cf_inst.inst_outputs /\ k < LENGTH outs /\
+  view = inl_reach_copy_view k outs g /\ g.if_var = I /\
+  inl_reach_copy_steps C' k first t /\
+  inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+    [w.rw_frame; view] t.rc_state /\
+  inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame t.rc_prov t.rc_taint.t_var /\
+  inl_reach_frame_ghost w.rw_sites w.rw_dyn view t.rc_prov t.rc_taint.t_var /\
+  inl_reach_shared_taint s.rc_taint t.rc_taint /\
+  inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint t.rc_taint /\
+  inl_reach_active t /\ t.rc_inst.inst_opcode = ASSIGN /\
+  t.rc_inst.inst_operands = [a] /\ t.rc_inst.inst_outputs = [EL k outs] /\
+  (!v. v IN FDOM w.rw_frame.if_state.vs_vars ==> w.rw_frame.if_var v <> EL k outs) /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK p /\
+  u = t with <|rc_state := (p with vs_inst_idx := SUC t.rc_state.vs_inst_idx);
+               rc_inst := i;
+               rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst p;
+               rc_taint := step_taint t.rc_inst t.rc_state p t.rc_taint|> /\
+  inl_reach_active u ==>
+  inl_reach_return_copy vs C C' lo D site u s first w (SUC k) /\
+  inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+    [w.rw_frame; inl_reach_copy_view (SUC k) outs g] u.rc_state /\
+  inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame u.rc_prov u.rc_taint.t_var /\
+  inl_reach_shared_taint s.rc_taint u.rc_taint /\
+  inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint u.rc_taint /\
+  FLOOKUP u.rc_state.vs_vars (EL k outs) = eval_operand a t.rc_state
+Proof
+  strip_tac >>
+  `inl_reach_copy_steps C' (SUC k) first u` by
+    (simp[inl_reach_copy_steps_def] >> qexistsl [`t`,`fuel`,`p`] >> gvs[]) >>
+  `inl_reach_copy_view (SUC k) outs g = inl_reach_copy_view 1 [EL k outs] view` by
+    metis_tac[rewrite_copy_view_step] >>
+  `view.if_var = I` by fs[inl_reach_copy_view_def, LET_THM] >>
+  `?x. eval_operand a t.rc_state = SOME x /\ p = update_var (EL k outs) x t.rc_state` by
+    (drule_all rewrite_assign_post >> strip_tac >> gvs[] >> metis_tac[]) >>
+  `inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+       [w.rw_frame;inl_reach_copy_view (SUC k) outs g] u.rc_state` by
+    (simp[] >> qpat_assum `u = _` (SUBST1_TAC) >> simp[] >>
+     irule rewrite_copy_R >> gvs[]) >>
+  `inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame u.rc_prov u.rc_taint.t_var /\
+   inl_reach_frame_ghost w.rw_sites w.rw_dyn (inl_reach_copy_view (SUC k) outs g)
+     u.rc_prov u.rc_taint.t_var` by
+    (drule_all rewrite_copy_ghost >> simp[]) >>
+  `inl_scalar_opcode t.rc_inst.inst_opcode` by simp[inl_scalar_opcode_def] >>
+  `step_inst_base t.rc_inst t.rc_state = OK p` by metis_tac[inl_scalar_base] >>
+  drule_all inl_scalar_taint_fields >> disch_then (qspec_then `t.rc_taint` strip_assume_tac) >>
+  `inl_vars_agree w.rw_sites w.rw_dyn (inl_reach_copy_view (SUC k) outs g) u.rc_state` by
+    (qpat_x_assum `inl_R _ _ _ _ _ _ _ u.rc_state` mp_tac >> simp[inl_R_def, LET_THM]) >>
+  rpt conj_tac
+  >- gvs[inl_reach_return_copy_def]
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
+  >- gvs[inl_reach_shared_taint_def]
+  >- (gvs[inl_reach_mem_taint_def] >> conj_tac >> first_assum ACCEPT_TAC)
+  >> gvs[update_var_def, FLOOKUP_UPDATE]
 QED
