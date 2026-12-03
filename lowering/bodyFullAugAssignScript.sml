@@ -310,8 +310,8 @@ Proof
   qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s0`,`sa`] >> simp[]
 QED
 
-Theorem body_augassign_nested_immutable_full:
-  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+Theorem augassign_nested_immutable_pre_full[local]:
+  !cx aty bop t e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
        eval_target_place cx t s'' = (INL p,t') /\
        read_place cx p s'3' = (INL cur,t'') /\
@@ -321,10 +321,11 @@ Theorem body_augassign_nested_immutable_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty t bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty t bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    target_indices_pre_mods mods cenv cx env t /\
+    (!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
+            expr_body_pre_mods mods cenv cx env ix s) /\
+    (!s. expr_sim_inv_mods mods cenv cx env s ==>
+         expr_body_pre_mods mods cenv cx env e s) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\
     ce_locals_declared cenv env /\
@@ -358,7 +359,6 @@ Proof
   disch_then (qx_choosel_then [`src`,`id`,`root_ty`] STRIP_ASSUME_TAC) >>
   `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by
     (first_x_assum irule >> simp[augassign_root_write_access]) >>
-  drule_all augassign_full_linked_source_pre >> strip_tac >>
   `imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env t es` by
     (irule body_imm_target_place_sim_full >> simp[] >>
@@ -409,7 +409,7 @@ Proof
   suspend "nested_compose"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_compose]:
+Resume augassign_nested_immutable_pre_full[nested_compose]:
   irule (Q.INST [`sa` |-> `sa`,`d` |-> `d`,`cenv` |-> `cenv`]
      augassign_linked_sep_outcome) >>
   qexistsl_tac [`cenv`,`d`,`sa`] >>
@@ -433,7 +433,7 @@ Resume body_augassign_nested_immutable_full[nested_compose]:
   suspend "nested_target_endpoint"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_target_endpoint]:
+Resume augassign_nested_immutable_pre_full[nested_target_endpoint]:
   qx_genl_tac [`marks`,`res`,`st`,`Gtarget`,`tnt`,`v`] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon st.storage_trace` >>
   `valid_horizon cx st0 H0 st.storage_trace` by
@@ -496,7 +496,7 @@ Resume body_augassign_nested_immutable_full[nested_target_endpoint]:
   suspend "nested_load"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_load]:
+Resume augassign_nested_immutable_pre_full[nested_load]:
   rename1 `evaluate_subscripts itv iv path = INL cur` >>
   rename1 `mem_path_offset itv path = SOME (k,ptv)` >>
   rename1 `FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` >>
@@ -545,7 +545,7 @@ Resume body_augassign_nested_immutable_full[nested_load]:
   suspend "nested_rhs_compose"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_load_base]:
+Resume augassign_nested_immutable_pre_full[nested_load_base]:
   `lo <> 0` by decide_tac >>
   `immutable_base_zero cenv v` by metis_tac[stmt_state_rel_immutable_base_zero] >>
   qpat_assum `ghost_inv_at (DF H0) lo d cenv cx st Gtarget tnt v`
@@ -560,7 +560,7 @@ Resume body_augassign_nested_immutable_full[nested_load_base]:
                 ptrDisciplineTheory.op_prov_def] >> metis_tac[]
 QED
 
-Resume body_augassign_nested_immutable_full[nested_load_frame]:
+Resume augassign_nested_immutable_pre_full[nested_load_frame]:
   qx_gen_tac `H` >> disch_tac >>
   `stmt_state_rel H ctx func cenv cx st v /\ storage_well_formed_on cx st (FST H) /\
      ghost_inv_at (DF H) lo d cenv cx st Gtarget tnt v` by
@@ -577,7 +577,7 @@ Resume body_augassign_nested_immutable_full[nested_load_frame]:
   simp[]
 QED
 
-Resume body_augassign_nested_immutable_full[nested_rhs_compose]:
+Resume augassign_nested_immutable_pre_full[nested_rhs_compose]:
   drule_then assume_tac bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
   `!fn inst q. frag_reachable ctx func u fn inst q ==> dalloca_fmp_headroom inst q` by
     (qpat_assum `!D. gas_origin_ptr_path _ (v,Gtarget,tnt) [] (OK u,Gload,tnload)`
@@ -629,7 +629,7 @@ Resume body_augassign_nested_immutable_full[nested_rhs_compose]:
   suspend "nested_rhs_prefix"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_rhs_prefix]:
+Resume augassign_nested_immutable_pre_full[nested_rhs_prefix]:
   irule (Q.INST [`s1` |-> `u`,`G1` |-> `Gload`,`tn1` |-> `tnload`]
     augassign_zero_prefix_guarded_mods) >>
   conj_tac
@@ -648,7 +648,7 @@ Resume body_augassign_nested_immutable_full[nested_rhs_prefix]:
   suspend "nested_rhs"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_rhs]:
+Resume augassign_nested_immutable_pre_full[nested_rhs]:
   qx_genl_tac [`ms`,`res`,`ee`,`Gq`,`tnq`,`q`] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `Hr = storage_trace_horizon ee.storage_trace` >>
   `valid_horizon cx st0 Hr ee.storage_trace` by
@@ -696,7 +696,7 @@ Resume body_augassign_nested_immutable_full[nested_rhs]:
   suspend "nested_rhs_ready"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_rhs_ready]:
+Resume augassign_nested_immutable_pre_full[nested_rhs_ready]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        stmt_state_rel H ctx func cenv cx ee q /\
        storage_well_formed_on cx ee (FST H) /\
@@ -749,7 +749,7 @@ Resume body_augassign_nested_immutable_full[nested_rhs_ready]:
   suspend "nested_operator_success"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_operator_error]:
+Resume augassign_nested_immutable_pre_full[nested_operator_error]:
   drule_all augassign_operator_source_runtime_error >>
   disch_then (qspec_then `ee` (qx_choose_then `msg` STRIP_ASSUME_TAC)) >>
   drule_all (Q.INST [`explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
@@ -771,7 +771,7 @@ Resume body_augassign_nested_immutable_full[nested_operator_error]:
   strip_tac >> simp[haltExitProjTheory.halt_exit_not_halt]
 QED
 
-Resume body_augassign_nested_immutable_full[nested_operator_success]:
+Resume augassign_nested_immutable_pre_full[nested_operator_success]:
   rename1 `evaluate_binop _ ptv bop cur rhs = INL value` >>
   `bop_result cx aty bop [aty;expr_type e] cur rhs ee = INL value` by
     (drule_all augassign_operator_source_representation >> simp[]) >>
@@ -800,7 +800,7 @@ Resume body_augassign_nested_immutable_full[nested_operator_success]:
   suspend "nested_store"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store]:
+Resume augassign_nested_immutable_pre_full[nested_store]:
   `stmt_res_ok lctx wr` by
     (qpat_assum `gas_admissible (write_place cx p value) _ ee`
        (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
@@ -829,7 +829,7 @@ Resume body_augassign_nested_immutable_full[nested_store]:
   suspend "nested_store_exec"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_rhs_immutable]:
+Resume augassign_nested_immutable_pre_full[nested_rhs_immutable]:
   drule (REWRITE_RULE [ETA_AX] exprSimSourceTheory.eval_expr_read_INL) >>
   disch_then (qx_choosel_then [`raw`,`readState`] strip_assume_tac) >>
   qpat_assum `read_result cx raw readState = (INL rhs,ee)`
@@ -847,7 +847,7 @@ Resume body_augassign_nested_immutable_full[nested_rhs_immutable]:
   simp[NoAsms,finite_mapTheory.FLOOKUP_EMPTY]
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store_exec]:
+Resume augassign_nested_immutable_pre_full[nested_store_exec]:
   `compile_imm_store_word cenv.ce_imm_alloca (FST r) dst cd = ((),sb)` by
     fs[compile_ptr_store_def] >>
   `w2n (n2w (off+k):bytes32) + 32 <= lo` by simp[] >>
@@ -875,7 +875,7 @@ Resume body_augassign_nested_immutable_full[nested_store_exec]:
   suspend "nested_store_result"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store_provenance]:
+Resume augassign_nested_immutable_pre_full[nested_store_provenance]:
   Cases_on `FST r` >> simp[ptrDisciplineTheory.op_prov_def] >>
   rename1 `FLOOKUP Gw addrVar = NONE` >>
   `not_fresh_at cb addrVar /\ not_fresh_at cc addrVar` by simp[] >>
@@ -889,7 +889,7 @@ Resume body_augassign_nested_immutable_full[nested_store_provenance]:
   simp[NoAsms,ptrDisciplineTheory.op_prov_def]
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store_base]:
+Resume augassign_nested_immutable_pre_full[nested_store_base]:
   `lo <> 0` by decide_tac >>
   `immutable_base_zero cenv w` by metis_tac[stmt_state_rel_immutable_base_zero] >>
   qpat_assum `immutable_base_zero cenv w`
@@ -900,7 +900,7 @@ Resume body_augassign_nested_immutable_full[nested_store_base]:
   metis_tac[]
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store_result]:
+Resume augassign_nested_immutable_pre_full[nested_store_result]:
   `valid_horizon cx st0 H0 es.storage_trace` by
     (mp_tac (Q.INST [`st` |-> `es with gas_obs := reads`,
        `f` |-> `eval_target_place cx t`,`res` |-> `INL p`,
@@ -956,7 +956,7 @@ Resume body_augassign_nested_immutable_full[nested_store_result]:
   suspend "nested_store_frame"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store_frame]:
+Resume augassign_nested_immutable_pre_full[nested_store_frame]:
   drule_all_then strip_assume_tac
     (Q.INST [`sa0` |-> `sa`,`sc` |-> `cb`,`sd` |-> `cc`,`se` |-> `cd`,
             `w` |-> `w`,`H` |-> `Hr`] augassign_prefix_operator_frame) >>
@@ -1011,7 +1011,7 @@ Resume body_augassign_nested_immutable_full[nested_store_frame]:
   suspend "nested_store_finish"
 QED
 
-Resume body_augassign_nested_immutable_full[nested_store_finish]:
+Resume augassign_nested_immutable_pre_full[nested_store_finish]:
   `write_place cx (ImmutablePlace src id path) value ee = (INL (),ff)` by
     (qpat_assum `write_place cx p value ee = _` mp_tac >> simp[Abbr `p`]) >>
   qpat_assum `write_place cx (ImmutablePlace src id path) value ee = (INL (),ff)`
@@ -1047,11 +1047,14 @@ Resume body_augassign_nested_immutable_full[nested_store_finish]:
   simp[Abbr `stmtQ`] >> strip_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise body_augassign_nested_immutable_full
+Finalise augassign_nested_immutable_pre_full[local]
 
-(* Every other base target. *)
-Theorem body_augassign_other_full:
-  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+(* Dispatch by the actual target root. Local, storage-word, and
+   local/storage-attribute targets all use the ordinary place proof.
+   That proof obtains layout and writeback metadata at the reached place;
+   none of it comes from the support table. *)
+Theorem augassign_frag_full_pre:
+  !cx aty bop t e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
        eval_target_place cx t s'' = (INL p,t') /\
        read_place cx p s'3' = (INL cur,t'') /\
@@ -1061,7 +1064,6 @@ Theorem body_augassign_other_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty t bop e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AugAssign aty t bop e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -1080,20 +1082,11 @@ Theorem body_augassign_other_full:
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    ~(?id. t = NameTarget id) /\
-    ~(?nsid. t = TopLevelNameTarget nsid /\
-             FLOOKUP env.bare_global_assignable nsid = NONE /\
-             (?src id ts tr slot. nsid = (src,id) /\
-               get_module_code cx src = SOME ts /\
-               find_var_decl_by_name id ts = SOME (StorageVarDecl tr aty,id) /\
-               lookup_var_slot_from_layout cx tr src id = SOME slot)) /\
-    ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
-    ~(?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-                 FLOOKUP env.bare_global_assignable nsid = NONE /\
-                 (?src id ts tr slot sid. nsid = (src,id) /\
-                   get_module_code cx src = SOME ts /\
-                   find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
-                   lookup_var_slot_from_layout cx tr src id = SOME slot)) ==>
+    target_indices_pre_mods mods cenv cx env t /\
+    (!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
+            expr_body_pre_mods mods cenv cx env ix s) /\
+    (!s. expr_sim_inv_mods mods cenv cx env s ==>
+         expr_body_pre_mods mods cenv cx env e s) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
@@ -1105,30 +1098,22 @@ Proof
   >- (Cases_on `?src id. t = TopLevelNameTarget (src,id)`
       >- (gvs[] >> suspend "bare_immutable") >>
       `~(?nsid. t = TopLevelNameTarget nsid)` by metis_tac[pairTheory.PAIR] >>
+      `~(?id. t = NameTarget id)` by (strip_tac >> fs[immutable_root_def,target_root_def]) >>
+      `~(?id fld. t = AttributeTarget (NameTarget id) fld)` by
+        (strip_tac >> fs[immutable_root_def,target_root_def]) >>
       `cenv.ce_modules = mods` by drule_then ACCEPT_TAC contract_inv_cenv_modules >>
       `~supported_stmt_expr_exists (const_name_root_mods mods) (AugAssign aty t bop e)` by
         (drule stmt_exprs_ok_module_const_name_free >> simp[]) >>
-      irule body_augassign_nested_immutable_full >>
-      qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+      irule augassign_nested_immutable_pre_full >>
+      qpat_assum `target_indices_pre_mods _ _ _ _ _` (irule_at Any) >>
       qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-      qexistsl_tac [`mods`,`exps`] >> simp[] >> metis_tac[]) >>
-  `?pt. supported_target_info tops bindings t = SOME pt` by
-    (qpat_x_assum `supported_stmt _ _ _` mp_tac >>
-     simp[Once supported_stmt_def] >> strip_tac
-     >~ [`supported_aug_target _ _ _`]
-     >- fs[supported_aug_target_def,optionTheory.IS_SOME_EXISTS] >>
-     qpat_x_assum `supported_target _ _ _` mp_tac >>
-     Cases_on `t`
-     >- simp[supported_target_def,supportedTargetsTheory.supported_target_info_def,
-             optionTheory.IS_SOME_EXISTS]
-     >- (strip_tac >> drule_then ACCEPT_TAC supported_toplevel_target_info) >>
-     simp[Once supported_target_def,optionTheory.IS_SOME_EXISTS]) >>
+      qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "ordinary"
 QED
 
 (* Shared composition for the ordinary target-place route. *)
 Theorem augassign_ordinary_full[local]:
-  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx aty bop t e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
        eval_target_place cx t s'' = (INL p,t') /\
        read_place cx p s'3' = (INL cur,t'') /\
@@ -1138,7 +1123,6 @@ Theorem augassign_ordinary_full[local]:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty t bop e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AugAssign aty t bop e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -1153,8 +1137,9 @@ Theorem augassign_ordinary_full[local]:
     call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    (?pt. supported_target_info tops bindings t = SOME pt) /\
-    ~immutable_root cx t ==>
+    target_pre_mods mods cenv cx env t es /\
+    (!st. expr_sim_inv_mods mods cenv cx env st ==>
+          expr_body_pre_mods mods cenv cx env e st) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
@@ -1162,7 +1147,6 @@ Theorem augassign_ordinary_full[local]:
       (eval_stmt cx (AugAssign aty t bop e)) es
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all augassign_ordinary_pre_mods >> strip_tac >>
   `target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx env t es` by
     (irule body_target_place_sim_full >> qexistsl_tac [`exps`,`mods`,`tops`] >> simp[]) >>
@@ -1789,15 +1773,23 @@ QED
 
 Finalise augassign_ordinary_full[local]
 
+Resume augassign_frag_full_pre[ordinary]:
+  `target_pre_mods mods cenv cx env t es` by simp[target_pre_mods_def] >>
+  irule augassign_ordinary_full >>
+  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Resume body_augassign_local_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
-  drule_then strip_assume_tac augassign_name_target_info >>
   `~immutable_root cx (NameTarget id)` by
     simp[immutable_root_def,target_root_def] >>
+  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
   irule augassign_ordinary_full >>
-  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  simp[] >> metis_tac[]
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise body_augassign_local_full
@@ -1805,67 +1797,43 @@ Finalise body_augassign_local_full
 Resume body_augassign_toplevel_word_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
   `~immutable_root cx (TopLevelNameTarget nsid)` by
-    fs[immutable_root_def, target_root_def] >>
-  `?pt. supported_target_info tops bindings (TopLevelNameTarget nsid) = SOME pt` by
-    (qpat_assum `supported_stmt _ _ _` mp_tac >>
-     simp[NoAsms, Once supported_stmt_def, supported_aug_target_def] >>
-     strip_tac
-     >- (irule supported_toplevel_target_info >> first_assum ACCEPT_TAC) >>
-     fs[optionTheory.IS_SOME_EXISTS]) >>
+    fs[immutable_root_def,target_root_def] >>
+  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
   irule augassign_ordinary_full >>
-  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`pt`,`mods`,`exps`] >>
-  gvs[] >> first_assum ACCEPT_TAC
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise body_augassign_toplevel_word_full
 
 Resume body_augassign_attr_local_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
-  `IS_SOME (supported_target_info tops bindings
-              (AttributeTarget (NameTarget id) fld))` by
-    (qpat_x_assum `supported_stmt _ _ _` mp_tac >>
-     Cases_on `ALOOKUP bindings id` >>
-     simp[supported_stmt_def, supported_target_def, supported_aug_target_def,
-          supportedTargetsTheory.supported_target_info_def]) >>
-  pop_assum (qx_choose_then `pt` assume_tac o
-             REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
   `~immutable_root cx (AttributeTarget (NameTarget id) fld)` by
     simp[immutable_root_def,target_root_def] >>
+  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
   irule augassign_ordinary_full >>
-  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  simp[] >> qexistsl_tac [`mods`,`exps`] >> simp[] >>
-  first_assum ACCEPT_TAC
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise body_augassign_attr_local_full
 
 Resume body_augassign_attr_storage_full[use_ordinary]:
   rpt gen_tac >> strip_tac >>
-  `?pt. supported_target_info tops bindings
-          (AttributeTarget (TopLevelNameTarget nsid) fld) = SOME pt` by
-    gvs[GSYM optionTheory.IS_SOME_EXISTS, supported_stmt_def,
-        supported_target_def, supported_aug_target_def] >>
   `~immutable_root cx (AttributeTarget (TopLevelNameTarget nsid) fld)` by
-    fs[immutable_root_def, target_root_def] >>
+    fs[immutable_root_def,target_root_def] >>
+  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
   irule augassign_ordinary_full >>
-  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
   qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`pt`, `mods`, `exps`] >> simp[] >> gvs[]
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise body_augassign_attr_storage_full
 
-Resume body_augassign_other_full[ordinary]:
-  irule augassign_ordinary_full >>
-  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  simp[] >> qexistsl_tac [`mods`,`exps`] >> simp[] >> metis_tac[]
-QED
-
-Resume body_augassign_other_full[bare_immutable]:
+Resume augassign_frag_full_pre[bare_immutable]:
   `(IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
     IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)))` by
     (qpat_assum `!key. MEM (WriteAcc (StateRef key)) _ /\ _ ==> _`
@@ -1874,7 +1842,8 @@ Resume body_augassign_other_full[bare_immutable]:
           vyperSubscriptOverlapTheory.accesses_expr_def]) >>
   drule_all_then strip_assume_tac augassign_linked_immutable_root >>
   drule_all_then strip_assume_tac augassign_linked_immutable_value >>
-  drule_all_then assume_tac augassign_linked_rhs_pre >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (first_assum irule >> first_assum ACCEPT_TAC) >>
   drule_then assume_tac contract_inv_cenv_modules >>
   drule_all_then strip_assume_tac aug_place_typing_word_mods >>
   `call_evaluation_safe cx []` by
@@ -1943,7 +1912,7 @@ Resume body_augassign_other_full[bare_immutable]:
   suspend "bare_load_post"
 QED
 
-Resume body_augassign_other_full[bare_load_post]:
+Resume augassign_frag_full_pre[bare_load_post]:
   `!H. valid_horizon cx st0 H es.storage_trace ==>
      stmt_state_rel H ctx func cenv cx es u /\
      storage_well_formed_on cx es (FST H) /\
@@ -1991,7 +1960,7 @@ Resume body_augassign_other_full[bare_load_post]:
   suspend "bare_rhs_bind"
 QED
 
-Resume body_augassign_other_full[bare_rhs_bind]:
+Resume augassign_frag_full_pre[bare_rhs_bind]:
   `u.vs_memory = s0.vs_memory /\ u.vs_allocas = s0.vs_allocas` by
     fs[stateFrameTheory.state_frame_def] >>
   `!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) u` by
@@ -2099,7 +2068,7 @@ Resume body_augassign_other_full[bare_rhs_bind]:
   suspend "bare_operator_success"
 QED
 
-Resume body_augassign_other_full[bare_operator_error]:
+Resume augassign_frag_full_pre[bare_operator_error]:
   drule_all augassign_operator_source_runtime_error >>
   disch_then (qspec_then `ee` (qx_choose_then `msg` strip_assume_tac)) >>
   qpat_assum `compile_binop _ _ _ _ _ _ cc = _`
@@ -2135,7 +2104,7 @@ Resume body_augassign_other_full[bare_operator_error]:
   strip_tac >> simp[haltExitProjTheory.halt_exit_not_halt]
 QED
 
-Resume body_augassign_other_full[bare_operator_success]:
+Resume augassign_frag_full_pre[bare_operator_success]:
   rename1 `evaluate_binop _ tv bop v rhs = INL value` >>
   `bop_result cx aty bop [aty;expr_type e] v rhs ee = INL value` by
     (drule_all augassign_operator_source_representation >> simp[]) >>
@@ -2181,7 +2150,7 @@ Resume body_augassign_other_full[bare_operator_success]:
   suspend "bare_store_frame"
 QED
 
-Resume body_augassign_other_full[bare_store_frame]:
+Resume augassign_frag_full_pre[bare_store_frame]:
   `MAP FDOM ee.scopes = MAP FDOM es.scopes` by
     (qpat_assum `bind (eval_expr cx e) (read_result cx) (es with gas_obs := rhsReads) = _`
        (mp_tac o MATCH_MP stmtSimDefsTheory.eval_read_preserves_scopes_dom) >> simp[]) >>
@@ -2228,7 +2197,7 @@ Resume body_augassign_other_full[bare_store_frame]:
   suspend "bare_store_join"
 QED
 
-Resume body_augassign_other_full[bare_store_join]:
+Resume augassign_frag_full_pre[bare_store_join]:
   `local_ptrs_reserved cenv cd` by
     (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >> qexists_tac `cc` >> simp[]) >>
   `!x cap. cenv.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at cd x` by
@@ -2268,4 +2237,172 @@ Resume body_augassign_other_full[bare_store_join]:
   first_assum ACCEPT_TAC
 QED
 
-Finalise body_augassign_other_full
+Finalise augassign_frag_full_pre
+
+(* Once the calls have been resolved, source readiness is independent of
+   which module provided statement support. *)
+Theorem augassign_source_pre:
+  contract_inv mods exps ctx cenv cx /\
+  supported_stmt support_tops bindings (AugAssign ty t bop e) /\
+  EVERY (source_body_call_supported cx) (int_calls_stmt (AugAssign ty t bop e)) /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+     (AugAssign ty t bop e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  type_stmt env ret_ty (AugAssign ty t bop e) = SOME env' /\
+  stmt_exprs_ok cenv (AugAssign ty t bop e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env) (AugAssign ty t bop e) /\
+  call_evaluation_safe cx (int_calls_stmt (AugAssign ty t bop e)) ==>
+  target_indices_pre_mods mods cenv cx env t /\
+  (!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
+          expr_body_pre_mods mods cenv cx env ix s) /\
+  (!s. expr_sim_inv_mods mods cenv cx env s ==> expr_body_pre_mods mods cenv cx env e s)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac supported_stmt_body_safe >>
+  `type_place_target env t = SOME (Type ty) /\ well_typed_expr env e` by
+    (drule aug_place_typing >> simp[]) >>
+  drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contract_inv_type_env >>
+  fs[body_stmt_safe_def,stmt_exprs_ok_flat,alloc_limits_stmt_def,
+     supported_stmt_expr_exists_def,int_calls_stmt_def,EVERY_APPEND] >>
+  `call_evaluation_safe cx (int_calls_target t) /\
+   call_evaluation_safe cx (int_calls_expr e)` by
+    metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right] >>
+  `byte_widths_target t` by
+    (qpat_assum `alloc_limits_target cenv t` mp_tac >>
+     qpat_assum `~supported_target_exists (\e. ~is_extcode e /\ _) t` mp_tac >>
+     POP_ASSUM_LIST kall_tac >>
+     qid_spec_tac `t` >> recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+     simp[byte_widths_expr_def,alloc_limits_expr_def,supported_expr_exists_def] >>
+     rpt strip_tac >> CCONTR_TAC >>
+     qpat_x_assum `~supported_expr_exists _ _` mp_tac >> simp[] >>
+     irule supported_expr_exists_root >>
+     metis_tac[alloc_limits_expr_not_extcode]) >>
+  `!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
+          expr_body_pre_mods mods cenv cx env ix s` by
+    (rpt strip_tac >> irule target_indices_pre_of_body_mods >>
+     simp[] >> qexistsl_tac [`t`,`Type ty`] >> simp[]) >>
+  `target_indices_pre_mods mods cenv cx env t` by
+    (qpat_assum `alloc_limits_target cenv t` mp_tac >>
+     qpat_assum `!ix s. MEM ix (target_indices t) /\ _ ==> _` mp_tac >>
+     POP_ASSUM_LIST kall_tac >> qid_spec_tac `t` >>
+     recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+     simp[target_indices_pre_mods_def,target_indices_def,alloc_limits_expr_def] >>
+     metis_tac[]) >>
+  simp[] >> gen_tac >> strip_tac >>
+  irule (Q.INST [`calls` |-> `[]`] (SPEC_ALL stmt_expr_body_pre_mods)) >>
+  simp[expr_has_evm_run_def] >>
+  metis_tac[alloc_limits_expr_not_extcode]
+QED
+
+(* The owner-indexed entry points remain available for legacy callers. *)
+Theorem body_augassign_nested_immutable_full:
+  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
+       eval_target_place cx t s'' = (INL p,t') /\
+       read_place cx p s'3' = (INL cur,t'') /\
+       place_type_value cx p s'4' = (INL ptv,t'3') ==>
+       body_expr_full_ok_mods mods exps cx e) /\
+    body_base_target_full_ok_mods mods exps cx t /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt tops bindings (AugAssign aty t bop e) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (AugAssign aty t bop e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
+    stmt_exprs_ok cenv (AugAssign aty t bop e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AugAssign aty t bop e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty t bop e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    ~(?id. t = NameTarget id) /\
+    ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
+    immutable_root cx t /\ ~(?nsid. t = TopLevelNameTarget nsid) /\
+    ~supported_stmt_expr_exists (const_name_root_mods mods) (AugAssign aty t bop e) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))
+      (eval_stmt cx (AugAssign aty t bop e)) es
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then (assume_tac o cj 1) active_stmt_calls_resolve_mods >>
+  `EVERY (source_body_call_supported cx) (int_calls_stmt (AugAssign aty t bop e))` by
+    (first_assum irule >> first_assum (irule_at Any) >> qexists_tac `bindings` >> simp[]) >>
+  drule_all_then strip_assume_tac augassign_source_pre >>
+  irule augassign_nested_immutable_pre_full >>
+  qpat_assum `target_indices_pre_mods _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem body_augassign_other_full:
+  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
+       eval_target_place cx t s'' = (INL p,t') /\
+       read_place cx p s'3' = (INL cur,t'') /\
+       place_type_value cx p s'4' = (INL ptv,t'3') ==>
+       body_expr_full_ok_mods mods exps cx e) /\
+    body_base_target_full_ok_mods mods exps cx t /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt tops bindings (AugAssign aty t bop e) /\
+    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+       (AugAssign aty t bop e) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
+    stmt_exprs_ok cenv (AugAssign aty t bop e) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (AugAssign aty t bop e) /\
+    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty t bop e)) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
+    call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty /\
+    ~(?id. t = NameTarget id) /\
+    ~(?nsid. t = TopLevelNameTarget nsid /\
+             FLOOKUP env.bare_global_assignable nsid = NONE /\
+             (?src id ts tr slot. nsid = (src,id) /\
+               get_module_code cx src = SOME ts /\
+               find_var_decl_by_name id ts = SOME (StorageVarDecl tr aty,id) /\
+               lookup_var_slot_from_layout cx tr src id = SOME slot)) /\
+    ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
+    ~(?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
+                 FLOOKUP env.bare_global_assignable nsid = NONE /\
+                 (?src id ts tr slot sid. nsid = (src,id) /\
+                   get_module_code cx src = SOME ts /\
+                   find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
+                   lookup_var_slot_from_layout cx tr src id = SOME slot)) ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))
+      (eval_stmt cx (AugAssign aty t bop e)) es
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then (assume_tac o cj 1) active_stmt_calls_resolve_mods >>
+  `EVERY (source_body_call_supported cx) (int_calls_stmt (AugAssign aty t bop e))` by
+    (first_assum irule >> first_assum (irule_at Any) >> qexists_tac `bindings` >> simp[]) >>
+  drule_all_then strip_assume_tac augassign_source_pre >>
+  irule augassign_frag_full_pre >>
+  qpat_assum `target_indices_pre_mods _ _ _ _ _` (irule_at Any) >>
+  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
+  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
