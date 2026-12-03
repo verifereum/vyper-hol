@@ -96,7 +96,7 @@ Proof
   metis_tac[inline_label_bound_not_return_suffix]
 QED
 
-Theorem find_invoke_idx_bounds[local]:
+Theorem find_invoke_idx_bounds:
   !insts name id n i. find_invoke_idx name id insts n = SOME i ==>
     n <= i /\ i - n < LENGTH insts /\
     (EL (i - n) insts).inst_opcode = INVOKE
@@ -109,7 +109,7 @@ Proof
   simp[]
 QED
 
-Theorem find_invoke_site_indices[local]:
+Theorem find_invoke_site_indices:
   !bbs name id n b i. find_invoke_site name id bbs n = SOME (b,i) ==>
     n <= b /\ b - n < LENGTH bbs /\
     i < LENGTH (EL (b - n) bbs).bb_instructions /\
@@ -585,7 +585,7 @@ Proof
   simp[MAP_MAP_o, combinTheory.o_DEF]
 QED
 
-Theorem inline_call_site_labels[local]:
+Theorem inline_call_site_labels:
   !caller callee p r n b i.
     b < LENGTH caller.fn_blocks ==>
     fn_labels (SND (inline_call_site p r n caller callee b i)) =
@@ -606,7 +606,7 @@ Proof
   simp[GSYM fn_labels_def, clone_function_labels]
 QED
 
-Theorem inline_call_site_label_bound[local]:
+Theorem inline_call_site_label_bound:
   !caller callee n c fresh b i.
     b < LENGTH caller.fn_blocks /\
     EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
@@ -633,7 +633,7 @@ Proof
   metis_tac[inline_label_bound_mono, LESS_EQ_SUC_REFL]
 QED
 
-Theorem inline_call_site_blocks_well_formed[local]:
+Theorem inline_call_site_blocks_well_formed:
   !caller callee p r n b i.
     wf_function caller /\ wf_function callee /\
     b < LENGTH caller.fn_blocks /\
@@ -656,7 +656,7 @@ Proof
   metis_tac[inline_return_well_formed]
 QED
 
-Theorem inline_call_site_labels_distinct[local]:
+Theorem inline_call_site_labels_distinct:
   !caller callee n c fresh b i.
     wf_function caller /\ wf_function callee /\
     b < LENGTH caller.fn_blocks /\
@@ -706,7 +706,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem inline_call_site_succs_closed[local]:
+Theorem inline_call_site_succs_closed:
   !caller callee p r n b i.
     wf_function caller /\ wf_function callee /\
     b < LENGTH caller.fn_blocks /\
@@ -789,7 +789,7 @@ QED
 
 (* Moving the continuation permutes the retained ids. The only old id
    removed is that of the INVOKE, and the new ids are one interval. *)
-Theorem inline_call_site_id_layout[local]:
+Theorem inline_call_site_id_layout:
   !caller callee p r n b i n' caller'.
     b < LENGTH caller.fn_blocks /\
     i < LENGTH (EL b caller.fn_blocks).bb_instructions /\
@@ -872,7 +872,7 @@ Proof
   rpt strip_tac >> gs[] >> res_tac >> decide_tac
 QED
 
-Theorem inline_one_site_ids[local]:
+Theorem inline_one_site_ids:
   !caller callee site ist caller' ist' rest.
     EVERY (\id. id < ist.is_next_inst_id) (fn_ir_inst_ids caller ++ rest) /\
     inline_one_site caller callee site ist = SOME (caller',ist') ==>
@@ -911,7 +911,7 @@ Proof
                     ETA_AX, GSYM fn_ir_inst_ids_def]
 QED
 
-Theorem inline_one_site_structure[local]:
+Theorem inline_one_site_structure:
   !caller callee site ist caller' ist'.
     wf_function caller /\ wf_function callee /\
     EVERY (\id. id < ist.is_next_inst_id) (fn_ir_inst_ids caller) /\
@@ -1007,7 +1007,7 @@ Proof
   simp[ALL_DISTINCT_APPEND, MEM_APPEND] >> metis_tac[]
 QED
 
-Theorem inline_at_site_ids[local]:
+Theorem inline_at_site_ids:
   !fns reachable callee site ist fns' ist' rest.
     EVERY (\id. id < ist.is_next_inst_id) (FLAT (MAP fn_ir_inst_ids fns) ++ rest) /\
     inline_at_site reachable callee site fns ist = (fns',ist') ==>
@@ -1031,7 +1031,7 @@ Proof
   simp[]
 QED
 
-Theorem inline_at_site_wf[local]:
+Theorem inline_at_site_wf:
   !fns reachable callee site ist fns' ist'.
     EVERY (\id. id < ist.is_next_inst_id) (FLAT (MAP fn_ir_inst_ids fns)) /\
     EVERY wf_function (callee::fns) /\
@@ -1171,7 +1171,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem inliner_initial_id_bound[local]:
+Theorem inliner_initial_id_bound:
   !ids n.
     EVERY (\id. id < FOLDL (\n id. MAX n (SUC id)) n ids) ids /\
     n <= FOLDL (\n id. MAX n (SUC id)) n ids
