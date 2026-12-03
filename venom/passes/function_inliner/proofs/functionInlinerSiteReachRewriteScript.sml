@@ -9,7 +9,7 @@ Ancestors
   lowerDloadPtrRawReachable
   o1LowerDloadJointRelation functionInlinerDefs o1PassContract venomExecProofs
   memLocDefs finite_map pred_set words list rich_list arithmetic
-  ptrTaintClean functionInlinerSiteScalarStep runtimeProvenanceSources
+  ptrTaintClean functionInlinerSiteScalarStep runtimeProvenanceSources blockSimHelpers[qualified,ignore_grammar] frameJointRevert[qualified,ignore_grammar] simplifyCfgMergeRuns[qualified,ignore_grammar] fnFrameRequestPrefix
 
 Theorem inl_reach_synthetic_requests[local]:
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
@@ -24,6 +24,114 @@ QED
 (* None of the synthetic instructions has any memory or request effect.
    In particular, return copies do not need a correspondence between their
    operands and those of the source instruction at the level of observations. *)
+
+Theorem rewrite_param_base[local]:
+  i.inst_operands = [Lit idx] /\ i.inst_outputs = [v] /\
+  (i.inst_opcode = PARAM /\ w2n idx < LENGTH s.vs_params /\ x = EL (w2n idx) s.vs_params \/
+   i.inst_opcode = RETPC_PARAM /\ x = s.vs_return_pc_token) ==>
+  step_inst_base i s = OK (update_var v x s) /\ out_taint tn i s = {}
+Proof
+  strip_tac >> simp[Once step_inst_base_def, out_taint_def, eval_operand_def]
+QED
+
+Theorem rewrite_param_effect[local]:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  f.if_tvar = tn.t_var /\ i.inst_outputs = [v] /\
+  i.inst_operands = [Lit idx] /\
+  j.inst_opcode = ASSIGN /\ j.inst_operands = [a] /\
+  inl_effect_outputs f rest i j /\
+  (i.inst_opcode = PARAM /\ w2n idx < LENGTH f.if_state.vs_params /\
+    x = EL (w2n idx) f.if_state.vs_params \/
+   i.inst_opcode = RETPC_PARAM /\ x = f.if_state.vs_return_pc_token /\
+    retpc_var f.if_fn v /\ a = Lit 0w) /\
+  (~retpc_var f.if_fn v ==>
+    inl_value_agree sites dyn
+      (if w2n idx < LENGTH HP then EL (w2n idx) HP else NONE)
+      (if w2n idx < LENGTH PG then EL (w2n idx) PG else NONE) {} x y) /\
+  eval_operand a t = SOME y /\ step_inst fuel C' j t = OK tp ==>
+  ?sp. step_inst 0 C i f.if_state = OK sp /\
+    inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK sp) (OK tp) /\
+    out_taint tn i f.if_state = {}
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `step_inst_base i f.if_state = OK (update_var v x f.if_state) /\ out_taint tn i f.if_state = {}` by
+    (irule rewrite_param_base >> metis_tac[]) >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  `tp = update_var (f.if_var v) y t` by
+    (qpat_x_assum `step_inst _ C' j t = OK tp` mp_tac >>
+     simp[step_inst_non_invoke, Once step_inst_base_def]) >>
+  `i.inst_opcode <> INVOKE` by
+    (qpat_x_assum `i.inst_opcode = PARAM /\ _ \/ _` (DISJ_CASES_THEN strip_assume_tac) >> simp[]) >>
+  qexists_tac `update_var v x f.if_state` >>
+  simp[step_inst_non_invoke, inl_effect_result_def, LET_THM] >>
+  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_R_write_result) >>
+  qpat_x_assum `i.inst_opcode = PARAM /\ _ \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
+  gvs[inl_effect_outputs_def, codegenRelTheory.source_memory_write_ranges_def,
+      occurrence_out_def, out_prov_def] >> metis_tac[]
+QED
+
+(* An execution prefix within the rewritten return block leaves the
+   remaining whole-block result unchanged. No uniqueness of execution
+   prefixes from the activation entry is needed. *)
+
+Theorem inl_reach_return_copy_exec:
+  !k first t.
+    inl_reach_copy_steps C k first t /\
+    lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
+    ALL_DISTINCT (fn_labels first.rc_fn) /\ ~first.rc_state.vs_halted ==>
+    t.rc_fn = first.rc_fn /\ t.rc_state.vs_current_bb = first.rc_state.vs_current_bb /\
+    ~t.rc_state.vs_halted /\ t.rc_state.vs_inst_idx = first.rc_state.vs_inst_idx + k /\
+    exec_block fuel C bb t.rc_state = exec_block fuel C bb first.rc_state
+Proof
+  Induct >> simp[inl_reach_copy_steps_def] >>
+  rpt gen_tac >> strip_tac >>
+  `p.rc_fn = first.rc_fn /\ p.rc_state.vs_current_bb = first.rc_state.vs_current_bb /\
+   ~p.rc_state.vs_halted /\ p.rc_state.vs_inst_idx = first.rc_state.vs_inst_idx + k /\
+   exec_block fuel C bb p.rc_state = exec_block fuel C bb first.rc_state` by metis_tac[] >>
+  `get_instruction bb p.rc_state.vs_inst_idx = SOME p.rc_inst` by
+    (`lookup_block p.rc_state.vs_current_bb p.rc_fn.fn_blocks = SOME bb` by metis_tac[] >>
+     `ALL_DISTINCT (fn_labels p.rc_fn)` by metis_tac[] >>
+     `active_inst p.rc_fn p.rc_inst p.rc_state` by fs[inl_reach_active_def] >>
+     metis_tac[active_inst_block_lookup, optionTheory.SOME_11]) >>
+  `inl_scalar_opcode p.rc_inst.inst_opcode` by simp[inl_scalar_opcode_def] >>
+  `step_inst_base p.rc_inst p.rc_state = OK post /\ ~is_terminator p.rc_inst.inst_opcode` by
+    metis_tac[inl_scalar_base] >>
+  `post.vs_current_bb = p.rc_state.vs_current_bb /\ post.vs_halted = p.rc_state.vs_halted` by
+    metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all] >>
+  `exec_block fuel C bb p.rc_state = exec_block fuel C bb t.rc_state` by
+    (CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
+     simp[step_inst_non_invoke]) >>
+  gvs[ADD_CLAUSES] >> metis_tac[]
+QED
+
+(* The final administrative JMP has the exact state returned by the
+   whole-block semantics of the original cloned return site. *)
+
+Theorem inl_reach_return_copy_jump:
+  inl_reach_copy_steps C k first t /\
+  lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
+  ALL_DISTINCT (fn_labels first.rc_fn) /\ ~first.rc_state.vs_halted /\
+  inl_reach_active t /\ t.rc_inst.inst_opcode = JMP /\
+  step_inst fuel C t.rc_inst t.rc_state = OK p /\
+  exec_block fuel C bb first.rc_state = OK q ==> p = q
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  `get_instruction bb t.rc_state.vs_inst_idx = SOME t.rc_inst` by
+    (`lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME bb` by metis_tac[] >>
+     `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
+     `active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
+     metis_tac[active_inst_block_lookup, optionTheory.SOME_11]) >>
+  `p.vs_halted = t.rc_state.vs_halted` by
+    (qpat_x_assum `step_inst _ C t.rc_inst t.rc_state = OK p` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+     strip_tac >> gvs[jump_to_def]) >>
+  `exec_block fuel C bb t.rc_state = OK p` by
+    (CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
+     simp[is_terminator_def]) >>
+  metis_tac[exec_result_11]
+QED
+
 Theorem inl_reach_synthetic_observe:
   inl_reach_guarded vs C s /\ inl_reach_active s /\ inl_reach_active t /\
   f.if_fn = s.rc_fn /\ f.if_state = s.rc_state /\ f.if_prov = s.rc_prov /\
