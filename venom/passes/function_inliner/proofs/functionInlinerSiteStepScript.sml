@@ -3,7 +3,8 @@ Ancestors
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
-  o1LowerDloadRelocationKernel o1LowerDloadShared
+  o1LowerDloadRelocationKernel o1LowerDloadShared lowerDloadLifetime
+  o1LowerDloadOccurrence codegenRel
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
   venomState finite_map pred_set words list
@@ -509,6 +510,14 @@ Proof
   qexists_tac `g x y` >> simp[inl_value_agree_def, word_agree_except_def]
 QED
 
+Triviality inl_site_memory_agree_mono:
+  inl_site_memory_agree sites dyn lo mask sm tm /\ mask SUBSET mask' ==>
+  inl_site_memory_agree sites dyn lo mask' sm tm
+Proof
+  simp[inl_site_memory_agree_def, SUBSET_DEF] >>
+  metis_tac[ld_memory_agree_mono, SUBSET_DEF]
+QED
+
 Theorem inl_site_memory_agree_fresh_dynamic:
   inl_site_memory_agree sites dyn lo mask sm tm /\ mask SUBSET mask' /\
   (!j. j < z ==> b+j IN mask') ==>
@@ -556,16 +565,19 @@ Proof
   simp[]
 QED
 
-Triviality inl_vars_agree_extend_sites:
-  inl_vars_agree sites dyn f t /\ sites SUBMAP next /\
+Triviality inl_vars_agree_extend_maps:
+  inl_vars_agree sites dyn f t /\ sites SUBMAP next /\ dyn SUBMAP next_dyn /\
   f'.if_state.vs_vars = f.if_state.vs_vars /\ t'.vs_vars = t.vs_vars /\
   f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
   f'.if_occ = f.if_occ /\ f'.if_prov = f.if_prov /\ f'.if_tvar = f.if_tvar ==>
-  inl_vars_agree next dyn f' t'
+  inl_vars_agree next next_dyn f' t'
 Proof
   simp[inl_vars_agree_def, lookup_var_def, SUBMAP_FLOOKUP_EQN] >>
   rpt strip_tac >> res_tac >> qexists_tac `y` >> simp[] >>
-  Cases_on `FLOOKUP f.if_occ v` >> fs[inl_value_agree_def, ld_value_agree_def] >>
+  Cases_on `FLOOKUP f.if_occ v` >> fs[inl_value_agree_def, ld_value_agree_def]
+  >- (Cases_on `FLOOKUP f.if_prov v` >> gvs[] >>
+      rename1 `FLOOKUP f.if_prov v = SOME span` >>
+      PairCases_on `span` >> fs[] >> metis_tac[]) >>
   metis_tac[]
 QED
 
@@ -692,7 +704,8 @@ Proof
         simp_tac (srw_ss()) [inl_frontier_def, Abbr`f0`, Abbr`s'`, Abbr`t'`,
              update_var_def, inl_paid_allocas_cons]) >>
      `inl_vars_agree sites' dyn f0 t0` by
-       (irule inl_vars_agree_extend_sites >> simp[Abbr`f0`] >>
+       (irule (SIMP_RULE (srw_ss()) []
+           (Q.INST [`next_dyn` |-> `dyn`] inl_vars_agree_extend_maps)) >> simp[Abbr`f0`] >>
         metis_tac[]) >>
      simp_tac (srw_ss()) [EVERY_MEM, Abbr`f0`] >>
      MAP_EVERY (fn pat => qpat_assum pat (fn th => PURE_REWRITE_TAC [th]))
@@ -718,7 +731,8 @@ Proof
          metis_tac[SUBMAP_FLOOKUP_EQN])
      >- (gen_tac >> strip_tac >> qpat_assum `EVERY _ fs`
            (drule_then (strip_assume_tac o BETA_RULE) o REWRITE_RULE [EVERY_MEM]) >>
-         conj_tac >- (irule inl_vars_agree_extend_sites >> simp[] >> metis_tac[]) >>
+         conj_tac >- (irule (SIMP_RULE (srw_ss()) []
+           (Q.INST [`next_dyn` |-> `dyn`] inl_vars_agree_extend_maps)) >> simp[] >> metis_tac[]) >>
          rpt strip_tac >>
          qpat_assum `!aid b z. FLOOKUP f'.if_state.vs_allocas aid = _ ==> _`
            drule >> strip_tac >> qexists_tac `c'` >>
@@ -795,7 +809,125 @@ Theorem inl_dalloca_step:
 Proof
   strip_tac >> gs[dalloca_no_wrap_def] >>
   `w2n s.vs_fmp + ceil32 (w2n sz) < dimword (:256)` by decide_tac >>
-  simp[step_inst_base_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE,
+  PURE_ONCE_REWRITE_TAC
+    (map (MATCH_MP (inl_step_opcode ``DALLOCA``))
+      [ASSUME ``inst.inst_opcode = DALLOCA``, ASSUME ``target.inst_opcode = DALLOCA``]) >>
+  simp[update_var_def, lookup_var_def, FLOOKUP_UPDATE,
        word_add_def, w2n_n2w, arithmeticTheory.LESS_MOD] >>
   decide_tac
+QED
+
+Theorem inl_dalloca_relation_step:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  inst.inst_opcode = DALLOCA /\ inst.inst_operands = [op] /\
+  inst.inst_outputs = [v] /\ eval_operand op f.if_state = SOME sz /\
+  target.inst_opcode = DALLOCA /\ target.inst_operands = [rop] /\
+  target.inst_outputs = [f.if_var v] /\ eval_operand rop t = SOME sz /\
+  dalloca_no_wrap target t /\ f.if_tvar = tn.t_var /\
+  (!u. f.if_var u = f.if_var v ==> u = v) /\
+  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  (ceil32 (w2n sz) <> 0 ==>
+   FLOOKUP dyn (w2n f.if_state.vs_fmp,ceil32 (w2n sz)) = NONE) ==>
+  let b = w2n f.if_state.vs_fmp;
+      c = w2n t.vs_fmp;
+      z = ceil32 (w2n sz);
+      dyn' = if z = 0 then dyn else dyn |+ ((b,z),c)
+  in ?s' t'.
+    step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
+    let tn' = step_taint inst f.if_state s' tn in
+    inl_R lo D tn' sites dyn' clone_ids
+      ((f with <|if_state := s'; if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
+                 if_prov := step_prov PG f.if_prov inst s'; if_tvar := tn'.t_var|>)::fs) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  qabbrev_tac `s = f.if_state` >>
+  qabbrev_tac `z = ceil32 (w2n (sz:bytes32))` >>
+  qabbrev_tac `b = w2n s.vs_fmp` >>
+  qabbrev_tac `c = w2n t.vs_fmp` >>
+  qabbrev_tac `dyn' = if z = 0 then dyn else dyn |+ ((b,z),c)` >>
+  qabbrev_tac `s0 = s with vs_fmp := s.vs_fmp + n2w z` >>
+  qabbrev_tac `t0 = t with vs_fmp := t.vs_fmp + n2w z` >>
+  qabbrev_tac `s' = update_var v s.vs_fmp s0` >>
+  qabbrev_tac `t' = update_var (f.if_var v) t.vs_fmp t0` >>
+  `step_inst_base inst s = OK s' /\ step_inst_base target t = OK t'` by
+    (PURE_ONCE_REWRITE_TAC
+       (map (MATCH_MP (inl_step_opcode ``DALLOCA``))
+         [ASSUME ``inst.inst_opcode = DALLOCA``, ASSUME ``target.inst_opcode = DALLOCA``]) >>
+     simp_tac (srw_ss()) [Abbr`s'`, Abbr`t'`, Abbr`s0`, Abbr`t0`, Abbr`z`,
+       ASSUME ``inst.inst_operands = [op]``, ASSUME ``inst.inst_outputs = [v]``,
+       ASSUME ``target.inst_operands = [rop]``,
+       ASSUME ``target.inst_outputs = [f.if_var v]``,
+       ASSUME ``eval_operand op s = SOME (sz:bytes32)``,
+       ASSUME ``eval_operand rop t = SOME (sz:bytes32)``]) >>
+  `dyn SUBMAP dyn'` by
+    (Cases_on `z = 0` >> gvs[Abbr`dyn'`, SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE] >>
+     rpt strip_tac >> IF_CASES_TAC >> gvs[]) >>
+  qpat_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `c+z < dimword (:256)` by
+    (qpat_x_assum `dalloca_no_wrap target t` mp_tac >>
+     simp[Abbr`c`, Abbr`z`, dalloca_no_wrap_def] >>
+     disch_then (qspecl_then [`rop`, `sz`] mp_tac) >> simp[]) >>
+  `b <= c` by simp[Abbr`b`, Abbr`c`, Abbr`s`] >>
+  `b+z < dimword (:256)` by decide_tac >>
+  `w2n s0.vs_fmp = b+z /\ w2n t0.vs_fmp = c+z` by
+    simp[Abbr`s0`, Abbr`t0`, word_add_def, w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  qabbrev_tac `tn' = step_taint inst s s' tn` >>
+  `tn' = tn with <| t_mem := tn.t_mem UNION new_site_bytes s s';
+       t_var := tn.t_var |+ (v,{}) |>` by
+    (simp[Abbr`tn'`, step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
+      source_memory_write_ranges_def, range_bytes_def, store_taint_def, adopt_reset_def,
+      imm_taint_def, out_taint_def, set_var_taint_def, taint_component_equality]) >>
+  `inl_site_memory_agree sites dyn' lo tn'.t_mem s0.vs_memory t0.vs_memory` by
+    (`tn.t_mem SUBSET tn'.t_mem /\ !j. j < z ==> b+j IN tn'.t_mem` by
+      (simp[Abbr`b`, Abbr`s'`, update_var_def, new_site_bytes_def] >>
+       rpt strip_tac >> disj2_tac >> fs[Abbr`s0`] >> decide_tac) >>
+     `s0.vs_memory = f.if_state.vs_memory /\ t0.vs_memory = t.vs_memory`
+       by simp[Abbr`s0`, Abbr`t0`, Abbr`s`] >>
+     Cases_on `z = 0`
+     >- (simp_tac (srw_ss()) [Abbr`dyn'`, ASSUME ``z:num = 0``] >>
+         irule inl_site_memory_agree_mono >> qexists_tac `tn.t_mem` >>
+         asm_rewrite_tac[]) >>
+     simp_tac (srw_ss()) [Abbr`dyn'`, ASSUME ``z:num <> 0``] >>
+     irule inl_site_memory_agree_fresh_dynamic >> conj_tac >- asm_rewrite_tac[] >>
+     qexists_tac `tn.t_mem` >> asm_rewrite_tac[]) >>
+  qabbrev_tac `f0 = f with if_state := s0` >>
+  `inl_R lo D tn' sites dyn' clone_ids (f0::fs) t0` by
+    (`inl_vars_agree sites dyn' f0 t0 /\
+       !g. MEM g fs ==> inl_vars_agree sites dyn' g t0` by
+       (conj_tac
+        >- (irule inl_vars_agree_extend_maps >>
+            qexistsl_tac [`dyn`, `f`, `sites`, `t`] >>
+            simp[Abbr`f0`, Abbr`s0`, Abbr`t0`, Abbr`s`, SUBMAP_REFL]) >>
+        rpt strip_tac >> irule inl_vars_agree_extend_maps >>
+        qexistsl_tac [`dyn`, `g`, `sites`, `t`] >>
+        simp[Abbr`t0`, SUBMAP_REFL] >> fs[EVERY_MEM] >> metis_tac[]) >>
+     `inl_paid_allocas (f0::fs) = inl_paid_allocas (f::fs)` by
+       simp[Abbr`f0`, Abbr`s0`, Abbr`s`, inl_paid_allocas_cons] >>
+     fs[inl_R_def, LET_THM, inl_frontier_def, Abbr`f0`, Abbr`s0`, Abbr`t0`, Abbr`s`,
+        EVERY_MEM, ld_shared_agree_def] >>
+     rpt strip_tac >> TRY (first_x_assum drule >> simp[] >> NO_TAC) >>
+     fs[] >> TRY decide_tac >>
+     qpat_x_assum `inl_site_memory_agree sites dyn' lo tn'.t_mem _ _` mp_tac >>
+     simp[]) >>
+  qexistsl_tac [`s'`, `t'`] >>
+  simp_tac (srw_ss()) [LET_THM, Abbr`s`] >>
+  asm_rewrite_tac[] >>
+  qabbrev_tac `f' = f with <|if_state := s';
+    if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
+    if_prov := step_prov PG f.if_prov inst s'; if_tvar := tn'.t_var|>` >>
+  `out_prov PG f.if_prov inst s' = SOME (b,z)` by
+    (simp_tac (srw_ss()) [Abbr`b`, Abbr`z`] >>
+     irule ld_dalloca_provenance >>
+     simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`f` |-> `f0`, `t` |-> `t0`, `f'` |-> `f'`,
+    `dyn` |-> `dyn'`, `tn` |-> `tn'`, `x` |-> `f.if_state.vs_fmp`, `y` |-> `t.vs_fmp`]
+    (SPEC_ALL inl_R_write)) >>
+  impl_tac
+  >- (qpat_assum `inl_R _ _ _ _ _ _ (f0::fs) t0` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp[Abbr`f0`, Abbr`f'`, Abbr`s'`, occurrence_step_def, occurrence_out_def,
+        step_prov_def, set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE, inl_value_agree_def] >>
+      Cases_on `z = 0` >> simp[Abbr`dyn'`, FLOOKUP_UPDATE, Abbr`b`, Abbr`c`] >>
+      ONCE_REWRITE_TAC [WORD_ADD_COMM] >> REWRITE_TAC [WORD_ADD_SUB]) >>
+  simp_tac (srw_ss()) [Abbr`f0`, Abbr`f'`, Abbr`t'`, Abbr`tn'`, Abbr`dyn'`, Abbr`b`, Abbr`c`, Abbr`z`]
 QED
