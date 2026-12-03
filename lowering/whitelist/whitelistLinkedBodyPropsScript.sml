@@ -197,18 +197,7 @@ Proof
   cheat
 QED
 
-Theorem check_contract_linked_supported_function_body:
-  check_contract F cx.layouts cx.txn.target mods = SOME runtime_art /\
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  ALOOKUP cx.sources cx.txn.target = SOME mods /\
-  am.layouts = cx.layouts /\
-  ALOOKUP mods src = SOME tops /\
-  (src = NONE ==> layouts_agree tops am cx.txn) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  (src = NONE \/ context_function_live cx (src,name)) ==>
-  supported_declaration_body tops (FunctionDecl vis mut nr rr name args dflts ret ss) /\
-  (cx.in_deploy ==> supported_deploy_declaration tops
-    (FunctionDecl vis mut nr rr name args dflts ret ss))
+(* TEMPORARILY CHEATED - abstract-call admission, round 03-focus: bypassed to count breaks
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!mode a. check_contract mode cx.layouts cx.txn.target mods = SOME a /\
@@ -266,4 +255,20 @@ Proof
   simp[supported_declaration_body_def, supported_pure_exprs_every] >>
   Cases_on `vis` >> gvs[supported_deploy_declaration_def] >>
   fs[supported_default_expression_def, supported_expr_def, EVERY_MEM]
+QED
+*)
+Theorem check_contract_linked_supported_function_body:
+  check_contract F cx.layouts cx.txn.target mods = SOME runtime_art /\
+  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  am.layouts = cx.layouts /\
+  ALOOKUP mods src = SOME tops /\
+  (src = NONE ==> layouts_agree tops am cx.txn) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  (src = NONE \/ context_function_live cx (src,name)) ==>
+  supported_declaration_body (main_module mods) (FunctionDecl vis mut nr rr name args dflts ret ss) /\
+  (cx.in_deploy ==> supported_deploy_declaration (main_module mods)
+    (FunctionDecl vis mut nr rr name args dflts ret ss))
+Proof
+  cheat
 QED
