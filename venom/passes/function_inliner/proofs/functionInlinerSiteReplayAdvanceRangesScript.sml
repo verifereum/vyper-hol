@@ -60,3 +60,16 @@ Proof
   (conj_tac >- first_assum ACCEPT_TAC) >>
   qexists_tac `len` >> asm_rewrite_tac[] >> metis_tac[]
 QED
+
+Theorem inl_advance_direction_demands:
+  inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
+  MEM (w2n x,len) ((if wr then source_memory_write_ranges else source_memory_read_ranges) inst s) /\
+  (if wr then mem_write_ops else mem_read_ops) inst = SOME io /\
+  io.iao_ofst = op /\ access_ok lo G (fn with fn_blocks := []) inst s /\
+  occurrence_env_ok fl B owners H G /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn s t ==>
+  !k mask. k < len /\ w2n x+k NOTIN mask ==>
+    inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
+Proof
+  Cases_on `wr` >> simp_tac bool_ss [] >> metis_tac[inl_advance_range_demands]
+QED
