@@ -3,6 +3,8 @@ Ancestors
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayAdvanceBlock
   functionInlinerSiteReplayAdvanceAllocation functionInlinerSiteReplayAdvanceLayout taintAgree
+  functionInlinerSiteReplayAdvanceEffects unitShapeDefs allocaFrontierBound
+  lowerDloadSourceInterface ptrDiscipline
   functionInlinerSiteInv functionInlinerContract o1LowerDloadOccurrence
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel frameJointTransition frameExecutionPrefix
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
@@ -322,7 +324,7 @@ Proof
 QED
 
 (* Most ordinary effects do not change either allocation map. *)
-Theorem inl_site_replay_fixed_effect:
+Triviality inl_site_replay_fixed_effect:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
@@ -356,6 +358,41 @@ Proof
   `ld_joint_erasure sites (occurrence_sites_step owner B i sp)` by simp[] >>
   `i.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> INVOKE` by fs[] >>
   drule_all inl_replay_ordinary_pack >> simp[]
+QED
+
+Theorem inl_site_replay_read0:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inliner_site_inv D C vs ist /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q' /\ is_read0_opcode i.inst_opcode ==>
+  ?f' b. inl_site_boundary vs C C' lo D site q' n owner U B HP
+    (occurrence_step owner HP H i sp) f' rest b suspended sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+   ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> DRET /\
+   ~MEM i.inst_opcode [PHI; ALLOCA; DALLOCA; SETFMP; DRET; INVOKE]` by
+    fs[is_read0_opcode_def, is_param_opcode_def] >>
+  drule_all inl_advance_value_code >> strip_tac >>
+  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `MEM fn C.ctx_functions` by metis_tac[occ_frame_reachable_annotation] >>
+  `~MEM i.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM]` by
+    (irule ld_ctx_ptr_excluded_opcodes >> metis_tac[active_inst_mem_fn_insts]) >>
+  `i.inst_opcode <> MEMTOP` by fs[] >>
+  `step_inst_base i f.if_state = OK sp` by simp[] >>
+  drule_all inl_advance_read0_effect >> disch_then (qspecl_then [`PG`, `HP`] assume_tac) >>
+  `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by fs[inl_effect_outputs_def] >>
+  `~MEM i.inst_opcode [PHI; ALLOCA; DALLOCA; SETFMP; DRET] /\
+   ~MEM a.ia_inst.inst_opcode [PHI; ALLOCA; DALLOCA; SETFMP; DRET; INVOKE] /\
+   ~is_terminator a.ia_inst.inst_opcode` by fs[] >>
+  drule_all inl_site_replay_fixed_effect >> simp[]
 QED
 
 Theorem inl_site_replay_dalloca:
