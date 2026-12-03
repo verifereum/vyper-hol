@@ -1,6 +1,7 @@
 Theory functionInlinerSiteReplayAdvanceCode
 Ancestors
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerContract
+  functionInlinerSiteLayout stackPlanTypes
   contextCodegenRel contextCodegenRelProps venomWf venomInst venomInstProofs
   functionInlinerDefs functionInlinerWf venomState venomExecSemantics venomExecProofs
   contextRawReachable cfgTransform allocaFrontierBound finite_map list pred_set string
@@ -161,4 +162,144 @@ Proof
      gvs[inl_saved_frame_def] >> metis_tac[]) >>
   rpt gen_tac >> disch_tac >>
   irule inl_site_replay_frame_disjoint >> metis_tac[]
+QED
+
+Theorem inl_site_replay_retained_code:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f [] a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE ==>
+  a.ia_inst = i
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (drule_all inl_site_position_wf >> simp[wf_function_def]) >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  `active_inst a.ia_fn i a.ia_state` by
+    (Cases_on `f.if_fn = site.site_caller` >> fs[inl_site_frame_position_def]
+     >- (`ALL_DISTINCT (fn_labels site.site_caller)` by fs[wf_function_def] >>
+         drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+         `(f.if_state.vs_current_bb = site.site_block.bb_label ==>
+            f.if_state.vs_inst_idx <> site.site_index)` by
+           (qpat_assum `inl_site_layout _ _ _ _ _ _`
+              (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+            rpt strip_tac >> `bb = site.site_block` by metis_tac[optionTheory.SOME_11] >>
+            `i = call` by metis_tac[optionTheory.SOME_11] >> fs[]) >>
+         drule_all inl_site_layout_caller_inst >>
+         simp[inl_caller_pc_def, LET_THM] >> strip_tac >>
+         irule lookup_instruction_active >>
+         fs[inl_caller_pc_def, LET_THM] >> metis_tac[]) >>
+     fs[active_inst_def] >> metis_tac[]) >>
+  metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11]
+QED
+
+Theorem inl_site_replay_cloned_code:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f (g::gs) a /\ inl_at_activation vs C' a /\
+  active_inst f.if_fn i f.if_state /\ ~is_param_opcode i.inst_opcode /\
+  i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP ==>
+  inline_inst_fields a.ia_inst =
+    inline_inst_fields (clone_instruction site.site_prefix (fn_labels site.site_callee) i)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `ALL_DISTINCT (fn_labels site.site_callee) /\ ALL_DISTINCT (fn_labels site.site_target)` by
+    fs[inl_site_layout_def, LET_THM, wf_function_def] >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  fs[inl_site_frame_position_def, inl_clone_pc_def] >>
+  qpat_assum `f.if_fn = _` (RULE_ASSUM_TAC o PURE_ONCE_REWRITE_RULE o single) >>
+  `?bb. lookup_block f.if_state.vs_current_bb site.site_callee.fn_blocks = SOME bb /\
+        get_instruction bb f.if_state.vs_inst_idx = SOME i` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
+  pop_assum strip_assume_tac >> drule_all inl_site_layout_clone_inst >> strip_tac >>
+  `active_inst site.site_target j a.ia_state` by
+    (irule lookup_instruction_active >> metis_tac[]) >>
+  `j = a.ia_inst` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11] >>
+  fs[]
+QED
+
+Triviality inl_active_jump_labels:
+  wf_function fn /\ active_inst fn i s /\
+  (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) /\ MEM (Label l) i.inst_operands ==>
+  MEM l (fn_labels fn)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `is_terminator i.inst_opcode` by metis_tac[is_terminator_def] >>
+  drule_all simplifyCfgMergeRunsTheory.scfg_active_terminator_last >> strip_tac >>
+  `MEM l (bb_succs bb)` by
+    (Cases_on `bb.bb_instructions` >> fs[bb_succs_def, get_successors_def, MEM_MAP, MEM_FILTER] >>
+     qexists_tac `SOME l` >> simp[] >> qexists_tac `Label l` >> simp[get_label_def]) >>
+  fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]
+QED
+
+Theorem inl_site_replay_jump_code:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f rest a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  (i.inst_opcode = JMP /\ i.inst_operands = [Label l] \/
+   i.inst_opcode = JNZ /\ i.inst_operands = [op; Label l; Label r] /\ ~is_label_operand op) ==>
+  let lab = if rest = [] then I else STRCAT site.site_prefix in
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    a.ia_inst.inst_operands =
+      if i.inst_opcode = JMP then [Label (lab l)]
+      else [inl_map_operand f.if_var op; Label (lab l); Label (lab r)]
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE /\
+   ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP` by
+    fs[is_param_opcode_def] >>
+  Cases_on `rest`
+  >- (drule_all inl_site_replay_retained_code >> strip_tac >>
+      fs[inl_site_frame_position_def, LET_THM] >>
+      Cases_on `op` >> gvs[inl_map_operand_def]) >>
+  drule_all inl_site_replay_cloned_code >> strip_tac >>
+  `MEM l (fn_labels f.if_fn)` by
+    (irule inl_active_jump_labels >> simp[] >> qexistsl_tac [`i`, `f.if_state`] >> simp[] >>
+     qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]) >>
+  qpat_x_assum `(_ /\ _) \/ _` strip_assume_tac
+  >- gvs[inl_site_frame_position_def, LET_THM, inline_inst_fields_def,
+         clone_instruction_def, clone_operand_def] >>
+  `MEM r (fn_labels f.if_fn)` by
+    (irule inl_active_jump_labels >> simp[] >> qexistsl_tac [`i`, `f.if_state`] >> simp[]) >>
+  Cases_on `op` >>
+  gvs[inl_site_frame_position_def, LET_THM, inline_inst_fields_def,
+      clone_instruction_def, clone_operand_def, inl_map_operand_def, is_label_operand_def]
+QED
+
+Theorem inl_site_replay_jump:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f rest a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) a.ia_state /\
+  (i.inst_opcode = JMP /\ i.inst_operands = [Label l] \/
+   i.inst_opcode = JNZ /\ i.inst_operands = [op; Label l; Label r] /\ ~is_label_operand op /\
+   ?x. eval_operand op f.if_state = SOME x /\
+       eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x) /\
+  step_inst_base i f.if_state = OK post ==>
+  ?k. post = jump_to k f.if_state /\ is_terminator a.ia_inst.inst_opcode /\
+      step_inst_base a.ia_inst a.ia_state = OK
+        (jump_to (if rest = [] then k else STRCAT site.site_prefix k) a.ia_state) /\
+      inl_R lo D tn sites dyn clone_ids ((f with if_state := post)::rest)
+        (jump_to (if rest = [] then k else STRCAT site.site_prefix k) a.ia_state)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qabbrev_tac `lab = if rest = [] then I else STRCAT site.site_prefix` >>
+  `a.ia_inst.inst_opcode = i.inst_opcode /\ a.ia_inst.inst_operands =
+      if i.inst_opcode = JMP then [Label (lab l)]
+      else [inl_map_operand f.if_var op; Label (lab l); Label (lab r)]` by
+    (qpat_assum `Abbrev (lab = _)` (PURE_ONCE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     irule (SIMP_RULE (bool_ss) [LET_THM] inl_site_replay_jump_code) >>
+     metis_tac[]) >>
+  `is_terminator a.ia_inst.inst_opcode` by metis_tac[is_terminator_def] >>
+  `?k. post = jump_to k f.if_state /\
+       step_inst_base a.ia_inst a.ia_state = OK (jump_to (lab k) a.ia_state) /\
+       inl_R lo D tn sites dyn clone_ids ((f with if_state := post)::rest)
+         (jump_to (lab k) a.ia_state)` by
+    (irule inl_branch_step >> simp[] >>
+     qexistsl_tac [`l`, `i`] >> simp[] >>
+     qpat_x_assum `(_ /\ _) \/ _` strip_assume_tac >> simp[] >>
+     qexistsl_tac [`op`, `inl_map_operand f.if_var op`, `r`, `x`] >> simp[]) >>
+  Cases_on `rest` >> fs[Abbr`lab`] >> metis_tac[]
 QED
