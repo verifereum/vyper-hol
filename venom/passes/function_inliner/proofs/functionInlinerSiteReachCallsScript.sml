@@ -441,6 +441,226 @@ Proof
   fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
 QED
 
+Theorem inl_reach_return_effect_fields:
+  bind_outputs outs vals (merge_callee_state s u) = SOME post ==>
+  post.vs_current_bb = s.vs_current_bb /\ post.vs_inst_idx = s.vs_inst_idx /\
+  post.vs_labels = s.vs_labels /\ post.vs_fmp = s.vs_fmp /\ post.vs_params = s.vs_params
+Proof
+  disch_then (mp_tac o MATCH_MP o1LowerDloadJointRestoreTheory.ld_bind_outputs_vars_only) >>
+  disch_then (fn th => once_rewrite_tac[th]) >> simp[merge_callee_state_def]
+QED
+
+Theorem inl_reach_return_position:
+  inl_site_frame_position site f fs a /\
+  (f.if_fn = site.site_caller /\ fs = [] ==>
+   ~(f.if_state.vs_current_bb = site.site_block.bb_label /\
+     f.if_state.vs_inst_idx = site.site_index)) /\
+  bind_outputs outs vals (merge_callee_state f.if_state s) = SOME post /\
+  bind_outputs touts vals (merge_callee_state a.ia_state t) = SOME tp ==>
+  inl_site_frame_position site
+    (inl_reach_return_frame f outs (next_inst post)) fs
+    (a with <|ia_inst := i; ia_state := next_inst tp|>)
+Proof
+  strip_tac >> imp_res_tac inl_reach_return_effect_fields >>
+  Cases_on `fs`
+  >- (Cases_on `f.if_fn = site.site_caller`
+      >- (fs[inl_site_frame_position_def, inl_reach_return_frame_def, LET_THM] >>
+          `inl_caller_pc site.site_block.bb_label site.site_index site.site_return post tp` by
+            fs[inl_caller_pc_def] >>
+          irule inl_caller_pc_next >> fs[]) >>
+      fs[inl_site_frame_position_def, inl_reach_return_frame_def, LET_THM, next_inst_def]) >>
+  fs[inl_site_frame_position_def, inl_reach_return_frame_def, LET_THM,
+     next_inst_def, inl_clone_pc_def]
+QED
+
+Theorem inl_reach_return_values_exact:
+  inl_R lo D tn0 sites dyn clone_ids (f::fs) a /\
+  inl_site_memory_agree sites dyn lo tn.t_mem s.vs_memory t.vs_memory /\
+  ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn s t /\
+  s.vs_returndata = t.vs_returndata /\
+  ALL_DISTINCT outs /\ INJ f.if_var UNIV UNIV /\
+  (!g v k. MEM g fs /\ MEM v outs /\ k IN FDOM g.if_state.vs_vars ==>
+    g.if_var k <> f.if_var v) /\
+  ret.iret_adopt_fmp = NONE /\
+  bind_outputs (MAP f.if_var outs) ret.iret_values (merge_callee_state a t) = SOME tp ==>
+  ?sp. bind_outputs outs ret.iret_values (merge_callee_state f.if_state s) = SOME sp /\
+      inl_R lo D (tn with t_var := DRESTRICT f.if_tvar (COMPL (set outs))) sites dyn clone_ids
+        (inl_reach_return_frame f outs (next_inst sp)::fs) (next_inst tp)
+Proof
+  strip_tac >>
+  `?sp. bind_outputs outs ret.iret_values (merge_callee_state f.if_state s) = SOME sp` by
+    (Cases_on `LENGTH outs = LENGTH ret.iret_values` >> fs[bind_outputs_def]) >>
+  qexists_tac `sp` >> simp[] >>
+  `inl_R lo D tn sites dyn clone_ids (inl_reach_return_frame f outs sp::fs) tp` by
+    (drule_all inl_retained_return >> simp[inl_reach_return_frame_def, LET_THM]) >>
+  `!xs st. inl_R lo D (tn with t_var := DRESTRICT f.if_tvar (COMPL (set outs)))
+                sites dyn clone_ids xs st = inl_R lo D tn sites dyn clone_ids xs st` by
+    simp[inl_R_def, LET_THM, ld_shared_agree_def, inl_site_memory_agree_def] >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ (inl_reach_return_frame _ _ _ :: _) _`
+    (mp_tac o MATCH_MP inl_R_next_inst) >>
+  simp[inl_reach_return_frame_def, LET_THM]
+QED
+
+Theorem inl_reach_return_available:
+  inl_available ren s t /\ ALL_DISTINCT outs /\ INJ ren UNIV UNIV /\
+  bind_outputs outs vals (merge_callee_state s u) = SOME sp /\
+  bind_outputs (MAP ren outs) vals (merge_callee_state t v) = SOME tp ==>
+  inl_available ren (next_inst sp) (next_inst tp)
+Proof
+  simp[inl_available_def, next_inst_def, lookup_var_def] >> strip_tac >>
+  imp_res_tac inl_reach_return_effect_fields >> simp[] >>
+  gen_tac >> strip_tac >> rename1 `IS_SOME (FLOOKUP tp.vs_vars (ren k))` >>
+  Cases_on `MEM k outs`
+  >- (`ALL_DISTINCT (MAP ren outs)` by
+        (irule ALL_DISTINCT_MAP_INJ >> fs[pred_setTheory.INJ_DEF, EVERY_MEM]) >>
+      fs[MEM_EL] >>
+      `lookup_var (EL n (MAP ren outs)) tp = SOME (EL n vals)` by
+        (irule tailMergeStepTheory.bind_outputs_lookup_position >> simp[] >>
+         qexists_tac `merge_callee_state t v` >> simp[]) >>
+      qpat_x_assum `lookup_var (EL _ (MAP _ _)) _ = _` mp_tac >>
+      simp[EL_MAP, lookup_var_def]) >>
+  `~MEM (ren k) (MAP ren outs)` by
+    (fs[MEM_MAP, pred_setTheory.INJ_DEF] >> metis_tac[]) >>
+  `lookup_var k sp = lookup_var k (merge_callee_state s u) /\
+   lookup_var (ren k) tp = lookup_var (ren k) (merge_callee_state t v)` by
+    metis_tac[tailMergeStepTheory.bind_outputs_lookup_outside] >>
+  fs[lookup_var_def, merge_callee_state_def]
+QED
+
+Theorem inl_reach_return_coframe_available:
+  EVERY (\g. inl_available g.if_var g.if_state t) fs /\
+  (!g v k. MEM g fs /\ MEM v outs /\ k IN FDOM g.if_state.vs_vars ==>
+    g.if_var k <> ren v) /\
+  bind_outputs (MAP ren outs) vals (merge_callee_state t u) = SOME tp ==>
+  EVERY (\g. inl_available g.if_var g.if_state (next_inst tp)) fs
+Proof
+  simp[EVERY_MEM, inl_available_def, next_inst_def, lookup_var_def] >>
+  strip_tac >> gen_tac >> strip_tac >>
+  qpat_assum `!g. _` (drule_then strip_assume_tac) >>
+  drule inl_reach_return_effect_fields >> simp[] >> rpt strip_tac >>
+  `v IN FDOM g.if_state.vs_vars` by fs[FLOOKUP_DEF] >>
+  `~MEM (g.if_var v) (MAP ren outs)` by (simp[MEM_MAP] >> metis_tac[]) >>
+  `lookup_var (g.if_var v) tp = lookup_var (g.if_var v) (merge_callee_state t u)` by
+    metis_tac[tailMergeStepTheory.bind_outputs_lookup_outside] >>
+  fs[lookup_var_def, merge_callee_state_def]
+QED
+
+Theorem inl_reach_saved_activation_change:
+  !suspended stk U. inl_saved_activations vs C lo D site sites dyn a stk U suspended /\
+   a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry ==>
+   inl_saved_activations vs C lo D site sites dyn a' stk U suspended
+Proof
+  Cases >> simp[inl_saved_activations_def, pairTheory.FORALL_PROD, inl_target_call_def] >>
+  Cases_on `h` >> rename1 `(f,rest):: _` >> Cases_on `rest` >>
+  simp[inl_saved_activations_def, inl_target_call_def]
+QED
+
+Theorem inl_reach_return_operand_defined:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\ inl_reach_guarded vs C s /\
+  inl_reach_active s /\ MEM s.rc_fn (reachable_ctx C).ctx_functions /\
+  s.rc_inst.inst_opcode = RET /\ MEM op s.rc_inst.inst_operands ==>
+  IS_SOME (eval_operand op s.rc_state)
+Proof
+  strip_tac >>
+  `fn_defs_reach_uses s.rc_fn /\ fn_inst_wf s.rc_fn /\ wf_function s.rc_fn` by
+    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  fs[inl_reach_guarded_def, inl_reach_active_def] >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
+    (irule scfg_frame_reachable_entry_root >>
+     fs[inliner_shape_ok_def, LET_THM, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  `label_positions_ok s.rc_inst` by
+    (`MEM s.rc_inst (fn_insts s.rc_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def,
+        fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `op` >> simp[eval_operand_def]
+  >- (irule scfg_frame_operand_defined >>
+      qexistsl_tac [`C`,`s.rc_fn`,`s.rc_inst`,`r`] >> simp[]) >>
+  qpat_x_assum `label_positions_ok _` mp_tac >>
+  simp[label_positions_ok_def, EVERY_MEM] >>
+  disch_then (qspec_then `Label s'` mp_tac) >> simp[stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem inl_reach_return_clean:
+  inliner_shape_ok C /\ inliner_guarded_access lo C vs /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  MEM s.rc_fn (reachable_ctx C).ctx_functions /\
+  inl_reach_aligned vs C C' lo D site s t w /\ s.rc_inst.inst_opcode = RET /\
+  s.rc_inst.inst_operands = ops ++ [pc] /\ MEM op ops ==>
+  op_prov s.rc_prov op = NONE /\ op_taint s.rc_taint op = {} /\
+  (!v. op = Var v ==> ~retpc_var s.rc_fn v)
+Proof
+  strip_tac >>
+  `opaque_use_ok s.rc_fn /\ wf_function s.rc_fn` by
+    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  fs[inl_reach_aligned_def, inl_site_boundary_def, inl_reach_active_def,
+     inl_reach_guarded_def] >>
+  `MEM s.rc_inst (fn_insts s.rc_fn) /\ MEM op s.rc_inst.inst_operands` by
+    (simp[] >> metis_tac[active_inst_mem_fn_insts]) >>
+  `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
+    (fs[inliner_guarded_access_def] >> metis_tac[]) >>
+  conj_tac
+  >- (`occurrence_env_ok (dyn_floor C vs) w.rw_births
+         (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
+        fs[occurrence_annotation_ok_def] >>
+      `~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+       ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
+       (FILTER ($= op) s.rc_inst.inst_operands = [op] ==>
+         !mo. mem_read_ops s.rc_inst = SOME mo \/ mem_write_ops s.rc_inst = SOME mo ==>
+           mo.iao_ofst <> op)` by
+        simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+             memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
+      metis_tac[inl_scalar_operand_provenance]) >>
+  conj_tac >- metis_tac[o1LowerDloadGhostTheory.ret_operand_untainted] >>
+  gen_tac >> disch_tac >> irule o1LowerDloadOpaqueTheory.ret_front_non_retpc >>
+  simp[] >> qexists_tac `s.rc_inst` >> fs[rich_listTheory.FRONT_APPEND, FRONT_DEF]
+QED
+
+Theorem inl_reach_return_replay:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
+  inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  MEM s.rc_fn (reachable_ctx C).ctx_functions /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [] /\
+  t.rc_inst.inst_opcode = RET /\ step_inst fuel C' t.rc_inst t.rc_state = IntRet ret te ==>
+  s.rc_inst.inst_opcode = RET /\ step_inst 0 C s.rc_inst s.rc_state = IntRet ret s.rc_state /\
+  ret.iret_adopt_fmp = NONE /\ te = t.rc_state
+Proof
+  strip_tac >>
+  `w.rw_frame.if_var = I` by
+    fs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def] >>
+  drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >>
+  `(\op. case op of Var v => Var v | _ => op) = (I : operand -> operand)` by
+    (simp[FUN_EQ_THM] >> Cases >> simp[]) >>
+  `s.rc_inst.inst_opcode = RET /\ t.rc_inst.inst_operands = s.rc_inst.inst_operands` by fs[] >>
+  `t.rc_inst.inst_opcode <> INVOKE` by simp[] >>
+  `s.rc_inst.inst_operands <> []` by
+    (Cases_on `s.rc_inst.inst_operands = []` >> simp[] >>
+     `t.rc_inst.inst_operands = []` by metis_tac[] >>
+     `step_inst_base t.rc_inst t.rc_state = IntRet ret te` by
+       metis_tac[step_inst_non_invoke] >>
+     qpat_x_assum `t.rc_inst.inst_operands = s.rc_inst.inst_operands` kall_tac >>
+     qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, eval_operands_def]) >>
+  `?ops pc. s.rc_inst.inst_operands = ops ++ [pc]` by
+    (qspec_then `s.rc_inst.inst_operands` mp_tac (INST_TYPE [alpha |-> ``:operand``] SNOC_CASES) >>
+     simp[SNOC_APPEND] >> metis_tac[]) >>
+  `eval_operands ops s.rc_state = eval_operands ops t.rc_state` by
+    (irule eval_operands_agree >> rpt strip_tac >>
+     `MEM op s.rc_inst.inst_operands` by simp[] >>
+     `op_prov s.rc_prov op = NONE /\ op_taint s.rc_taint op = {} /\
+      (!v. op = Var v ==> ~retpc_var s.rc_fn v)` by
+       metis_tac[inl_reach_return_clean] >>
+     qpat_assum `!op. MEM op _ ==> _ /\ _` (qspec_then `op` mp_tac) >>
+     `!x:operand. (case x of Var v => Var v | _ => x) = x` by (Cases >> simp[]) >>
+     simp[] >> metis_tac[]) >>
+  `IS_SOME (eval_operand pc s.rc_state)` by
+    (`inl_reach_guarded vs C s /\ inl_reach_active s /\ MEM pc s.rc_inst.inst_operands` by
+       simp[inl_reach_guarded_def, inl_reach_active_def] >>
+     metis_tac[inl_reach_return_operand_defined]) >>
+  metis_tac[inl_reach_return_step]
+QED
+
 Theorem inl_reach_retained_call:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
   inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
