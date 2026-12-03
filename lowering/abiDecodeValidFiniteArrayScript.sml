@@ -60,12 +60,16 @@ Proof
     (qhdtm_assum `abi_malformed_entry`
        (strip_assume_tac o PURE_REWRITE_RULE [abi_malformed_entry_def]) >>
      fs[abi_malformed_allocated_window_def] >> metis_tac[LENGTH_mem_bytes_at]) >>
-  `maxn < dimword (:256)` by metis_tac[abi_decoder_coherent_array_capacity] >>
+  `maxn < dimword (:256)` by
+    qpat_assum `abi_decoder_coherent ce env sf (ArrayT ty (Dynamic maxn)) _`
+      (ACCEPT_TAC o MATCH_MP abi_decoder_coherent_array_capacity) >>
   `outsz = 32 + maxn * type_memory_size tv` by
     (qpat_assum `abi_decoder_coherent ce env sf (ArrayT _ _) _`
        (assume_tac o MATCH_MP abi_valid_allocated_array_memory_size) >>
      simp[Abbr `outsz`]) >>
-  `abi_decoder_header ce env ty tv` by metis_tac[abi_decoder_coherent_header] >>
+  `abi_decoder_header ce env ty tv` by
+    qpat_assum `abi_decoder_coherent ce env sf ty tv`
+      (ACCEPT_TAC o MATCH_MP abi_decoder_coherent_header) >>
   `abi_embedded_static_size ce.ce_struct_fields ty = abi_member_head_size (vyper_to_abi_type env ty) /\
    type_memory_bytes ce ty = type_memory_size tv` by fs[abi_decoder_header_def] >>
   qabbrev_tac `stride = abi_embedded_static_size ce.ce_struct_fields ty` >>
@@ -97,9 +101,9 @@ Proof
     [STRING #"%" (toString (ls.cs_next_var-1))]) (fn_insts func)` by
     (drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
      drule_all abi_decode_array_header_shape >> strip_tac >>
+     `inst_extends st hs` by (irule inst_extends_trans >> qexists_tac `gs` >> simp[]) >>
      `cs_extends st hs /\ cs_extends hs ls` by
-       (rpt conj_tac >> irule cs_extends_same_block >>
-        metis_tac[inst_extends_trans, inst_extends_def, IS_PREFIX_APPEND]) >>
+       (conj_tac >> irule cs_extends_same_block >> fs[inst_extends_def, IS_PREFIX_APPEND]) >>
      `fn_has_code hs ls func` by metis_tac[fn_has_code_split] >>
      drule actual_index_init_allocation_instruction >> strip_tac >>
      `ls.cs_next_id-2 = hs.cs_next_id /\ ls.cs_next_var-1 = hs.cs_next_var` by decide_tac >>
