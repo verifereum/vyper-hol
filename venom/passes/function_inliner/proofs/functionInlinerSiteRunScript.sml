@@ -7,6 +7,7 @@ Ancestors
   functionInlinerPhiTransport functionInlinerSiteLayout
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
+  venomInstProps
   frameExecutionPrefix frameInvokeReturn lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
   contextRawReachable allocaCacheProps allocaFrontierBound lowerDloadFrontier
   venomMemProofs vyperCompiler
@@ -170,6 +171,99 @@ Proof
   metis_tac[]
 QED
 
+Definition inl_caller_pc_def:
+  inl_caller_pc split idx ret s t <=>
+    let after_call = (s.vs_current_bb = split /\ idx < s.vs_inst_idx)
+    in t.vs_current_bb = (if after_call then ret else s.vs_current_bb) /\
+       t.vs_inst_idx = (if after_call then s.vs_inst_idx - SUC idx else s.vs_inst_idx)
+End
+
+Triviality inl_active_fetch:
+  lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb t.vs_inst_idx = SOME inst ==> active_inst fn inst t
+Proof
+  simp[active_inst_def, get_instruction_def, AllCaseEqs()] >>
+  metis_tac[lookup_block_label, lookup_block_MEM]
+QED
+
+Theorem inl_site_caller_active:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ ALL_DISTINCT (fn_labels caller) /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  fn_entry_label callee = SOME lbl /\
+  active_inst caller inst s /\ inst.inst_opcode <> PHI /\
+  inl_caller_pc source.bb_label i r s t ==>
+  ?j. active_inst fn' j t /\
+    (if s.vs_current_bb = source.bb_label /\ s.vs_inst_idx = i then
+       j.inst_opcode = JMP /\ j.inst_operands = [Label (STRCAT p lbl)]
+     else j = inst)
+Proof
+  strip_tac >>
+  qpat_x_assum `inl_caller_pc _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_caller_pc_def, LET_THM]) >>
+  Cases_on `s.vs_current_bb = source.bb_label /\ s.vs_inst_idx = i`
+  >- (mp_tac (Q.INST [`entry` |-> `lbl`] (SPEC_ALL inl_site_invoke_fetch)) >>
+      impl_tac >- simp[] >>
+      simp_tac (srw_ss()) [] >> strip_tac >>
+      qexists_tac `jmp` >> simp[] >>
+      irule inl_active_fetch >> qexists_tac `bb` >> fs[]) >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  rename1 `lookup_block s.vs_current_bb caller.fn_blocks = SOME bb` >>
+  mp_tac (Q.INST [`l` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
+    (SPEC_ALL inl_site_caller_fetch)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  qexists_tac `inst` >> simp[] >>
+  irule inl_active_fetch >> metis_tac[]
+QED
+
+Theorem inl_caller_pc_next:
+  inl_caller_pc split idx ret s t /\
+  ~(s.vs_current_bb = split /\ s.vs_inst_idx = idx) ==>
+  inl_caller_pc split idx ret (next_inst s) (next_inst t)
+Proof
+  simp[inl_caller_pc_def, LET_THM, next_inst_def] >>
+  rpt strip_tac >> Cases_on `s.vs_current_bb = split` >>
+  Cases_on `idx < s.vs_inst_idx` >> gvs[] >> decide_tac
+QED
+
+Theorem inl_site_caller_next:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ ALL_DISTINCT (fn_labels caller) /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  fn_entry_label callee = SOME lbl /\
+  inl_caller_pc source.bb_label i r s t /\
+  ~(s.vs_current_bb = source.bb_label /\ s.vs_inst_idx = i) /\
+  execution_prefix C' fn' entry inst t /\ ~is_terminator inst.inst_opcode /\
+  step_inst fuel C inst s = OK sp /\ step_inst fuel' C' inst t = OK tp /\
+  active_inst caller next (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+  next.inst_opcode <> PHI ==>
+  ?j. execution_prefix C' fn' entry j (tp with vs_inst_idx := SUC t.vs_inst_idx) /\
+      inl_caller_pc source.bb_label i r
+        (sp with vs_inst_idx := SUC s.vs_inst_idx)
+        (tp with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `sp.vs_current_bb = s.vs_current_bb /\ tp.vs_current_bb = t.vs_current_bb` by
+    metis_tac[step_preserves_control_flow] >>
+  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `tn = tp with vs_inst_idx := SUC t.vs_inst_idx` >>
+  `inl_caller_pc source.bb_label i r sn tn` by
+    (drule_all inl_caller_pc_next >>
+     simp[inl_caller_pc_def, LET_THM, next_inst_def, Abbr`sn`, Abbr`tn`, ADD1]) >>
+  mp_tac (Q.INST [`inst` |-> `next`, `s` |-> `sn`, `t` |-> `tn`]
+    (SPEC_ALL inl_site_caller_active)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[Abbr`sn`]]) >>
+  disch_then (qx_choose_then `j` (assume_tac o cj 1)) >>
+  qexists_tac `j` >> asm_rewrite_tac[] >>
+  `active_inst fn' inst t` by metis_tac[execution_prefix_active] >>
+  metis_tac[execution_prefix_next]
+QED
+
 Theorem inl_site_clone_fetch:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -280,6 +374,78 @@ Proof
     (mp_tac o Q.AP_TERM `DROP k`) >>
   rewrite_tac[MAP_DROP] >>
   simp[inl_drop_rewritten_prefix]
+QED
+
+Definition inl_clone_pc_def:
+  inl_clone_pc prefix s t <=>
+    t.vs_current_bb = STRCAT prefix s.vs_current_bb /\ t.vs_inst_idx = s.vs_inst_idx
+End
+
+Triviality inl_rewrite_inst_nonempty:
+  FST (rewrite_inline_inst args outs r j n) <> []
+Proof
+  simp[rewrite_inline_inst_def, LET_THM] >> rpt IF_CASES_TAC >> simp[]
+QED
+
+Theorem inl_site_clone_active:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\ wf_function callee /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  active_inst callee inst s /\ inl_clone_pc p s t /\
+  ~MEM t.vs_current_bb (fn_labels caller) /\ t.vs_current_bb <> r ==>
+  ?j. active_inst fn' j t
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels callee)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  `bb_well_formed bb` by
+    (drule lookup_block_MEM >> fs[wf_function_def, EVERY_MEM]) >>
+  fs[inl_clone_pc_def] >>
+  mp_tac (Q.INST [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`,
+      `cb` |-> `bb`] (SPEC_ALL inl_site_clone_rewrite)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
+  simp_tac (srw_ss()) [LET_THM] >>
+  disch_then (qx_choose_then `tb` strip_assume_tac) >>
+  Cases_on `DROP s.vs_inst_idx tb.bb_instructions`
+  >- fs[inl_rewrite_inst_nonempty] >>
+  qexists_tac `h` >> irule inl_active_fetch >>
+  qexists_tac `tb` >> fs[] >>
+  metis_tac[inl_get_instruction_at_suffix]
+QED
+
+Theorem inl_site_clone_next:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\ wf_function callee /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  inl_clone_pc p s t /\ ~MEM t.vs_current_bb (fn_labels caller) /\ t.vs_current_bb <> r /\
+  execution_prefix C' fn' entry j t /\
+  ~is_terminator inst.inst_opcode /\ ~is_terminator j.inst_opcode /\
+  step_inst fuel C inst s = OK sp /\ step_inst fuel' C' j t = OK tp /\
+  active_inst callee next (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?j'. execution_prefix C' fn' entry j' (tp with vs_inst_idx := SUC t.vs_inst_idx) /\
+       inl_clone_pc p (sp with vs_inst_idx := SUC s.vs_inst_idx)
+         (tp with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  `sp.vs_current_bb = s.vs_current_bb /\ tp.vs_current_bb = t.vs_current_bb` by
+    metis_tac[step_preserves_control_flow] >>
+  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `tn = tp with vs_inst_idx := SUC t.vs_inst_idx` >>
+  `inl_clone_pc p sn tn` by fs[inl_clone_pc_def, Abbr`sn`, Abbr`tn`] >>
+  mp_tac (Q.INST [`inst` |-> `next`, `s` |-> `sn`, `t` |-> `tn`]
+    (SPEC_ALL inl_site_clone_active)) >>
+  impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    (simp_tac (srw_ss()) [Abbr`sn`, Abbr`tn`] >> metis_tac[])]) >>
+  disch_then (qx_choose_then `j'` assume_tac) >>
+  `active_inst fn' j t` by metis_tac[execution_prefix_active] >>
+  qexists_tac `j'` >> asm_rewrite_tac[] >>
+  fs[Abbr`tn`] >> metis_tac[execution_prefix_next]
 QED
 
 Theorem inl_site_clone_inst:
@@ -1369,6 +1535,7 @@ Theorem inl_site_invoke_entry:
   execution_prefix C' fn' entry j t /\ inl_R lo D tn sites dyn clone_ids [f] t ==>
   ?first.
     execution_prefix C' fn' entry first (jump_to (STRCAT p lbl) t) /\
+    inl_clone_pc p s (jump_to (STRCAT p lbl) t) /\
     inl_R lo D tn sites dyn clone_ids
       [<|if_fn := callee; if_state := s; if_owner := owner; if_var := STRCAT p;
          if_alloca_id := alloc_id; if_occ := FEMPTY; if_prov := FEMPTY;
@@ -1408,6 +1575,9 @@ Proof
   mp_tac (Q.INST [`fn` |-> `callee`, `caller` |-> `f`, `entry` |-> `STRCAT p lbl`,
     `rename` |-> `STRCAT p`] (SPEC_ALL inl_invoke_entry)) >>
   impl_tac >- metis_tac[] >> strip_tac >>
+  `inl_clone_pc p s (jump_to (STRCAT p lbl) t)` by
+    gvs[inl_clone_pc_def, jump_to_def, setup_callee_def,
+        fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
   qexists_tac `first` >> asm_rewrite_tac[] >>
   irule execution_prefix_block >>
   conj_tac >- metis_tac[] >>
@@ -1474,6 +1644,7 @@ Theorem inl_site_clone_return:
   execution_prefix C' fn' entry j t /\
   inl_R lo D tn sites dyn clone_ids [f;g] t /\
   f.if_fn = callee /\ f.if_var = STRCAT p /\ g.if_var = I /\
+  g.if_state.vs_current_bb = source.bb_label /\ g.if_state.vs_inst_idx = i /\
   (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) /\
   inst.inst_operands = ops ++ [pc] /\ EVERY (\op. ~is_label_op op) ops /\
   (!v. MEM (Var v) ops ==> ~retpc_var callee v /\
@@ -1499,6 +1670,8 @@ Theorem inl_site_clone_return:
   bind_outputs outs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state g.if_state s)) = SOME s' ==>
   ?t'. execution_prefix C' fn' entry next t' /\
+       inl_caller_pc source.bb_label i r
+         (s' with vs_inst_idx := SUC g.if_state.vs_inst_idx) t' /\
        inl_R lo D tn sites dyn clone_ids
          [g with <| if_state := s' with vs_inst_idx := SUC g.if_state.vs_inst_idx;
            if_occ := DRESTRICT g.if_occ (COMPL (set outs));
@@ -1525,6 +1698,14 @@ Proof
   >- (mp_tac (Q.INST [`fuel` |-> `0`] (SPEC_ALL inl_site_return_continue)) >>
       impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
       simp[]) >>
+  conj_tac
+  >- (`s'.vs_current_bb = g.if_state.vs_current_bb` by
+       (qpat_assum `bind_outputs _ _ (adopt_return_fmp _ _) = SOME s'`
+          (mp_tac o Q.AP_TERM `\x:venom_state. x.vs_current_bb` o
+           MATCH_MP o1LowerDloadJointRestoreTheory.ld_bind_outputs_vars_only) >>
+        Cases_on `inst.inst_opcode = RET` >>
+        simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+      simp[inl_caller_pc_def, LET_THM, jump_to_def]) >>
   qabbrev_tac `g' = g with <| if_state := s';
     if_occ := DRESTRICT g.if_occ (COMPL (set outs));
     if_prov := DRESTRICT g.if_prov (COMPL (set outs));
@@ -1549,7 +1730,12 @@ Proof
       `tb` |-> `(jump_to r u).vs_current_bb`, `ti` |-> `(jump_to r u).vs_inst_idx`]
     (SPEC_ALL inl_R_set_pc)) >>
   impl_tac >- first_assum ACCEPT_TAC >>
-  simp[Abbr`g'`]
+  simp_tac (srw_ss()) [Abbr`g'`,
+    ASSUME ``s' with <|vs_prev_bb := s'.vs_prev_bb; vs_current_bb := s'.vs_current_bb;
+      vs_inst_idx := SUC g.if_state.vs_inst_idx|> =
+      s' with vs_inst_idx := SUC g.if_state.vs_inst_idx``,
+    ASSUME ``!a:venom_state. a with <|vs_prev_bb := a.vs_prev_bb;
+      vs_current_bb := a.vs_current_bb; vs_inst_idx := a.vs_inst_idx|> = a``]
 QED
 
 Theorem inl_read_memory:
