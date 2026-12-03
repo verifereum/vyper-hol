@@ -176,6 +176,18 @@ def _decode_arguments(parameters: list[dict], values) -> list:
     return [_decode_argument(parameter, value) for parameter, value in zip(parameters, values)]
 
 
+def _reset_compiler_state() -> None:
+    from vyper.codegen import core
+    from vyper.compiler import settings
+    from vyper.semantics import namespace
+    from vyper.semantics.analysis import imports
+
+    imports._builtins_cache.clear()
+    namespace._namespace = namespace.Namespace()
+    core.reset_names()
+    settings.set_global_settings(None)
+
+
 def _record_checkpoint(env, traces: list[dict], boundary: str, call_index: int) -> None:
     """Keep original deployment code and complete state from the same observation."""
     capture = getattr(env, "full_state_snapshot", None)
@@ -222,6 +234,7 @@ class ReferenceRun:
             from vyper.exceptions import ParserException, VyperException
             from bytecode_state_snapshot import env_class
 
+            _reset_compiler_state()
             source_dir = source_dir.resolve()
             checkout = _CHECKOUT
 

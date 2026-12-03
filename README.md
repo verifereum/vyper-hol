@@ -336,9 +336,9 @@ python tools/bytecode_state_fuzz.py \
 
 This restores sibling `source.vy`/`calls.json`, the recorded import directory,
 compiler settings, constructor/endowment and hash seed. Imported modules must
-remain available and unchanged; they are not copied into the archive. A fresh
-reference chain can have different block hashes, so source re-execution is not
-exact environment replay. Older artifacts without seed metadata default to zero,
+remain available and unchanged; they are not copied into the archive. A fixed
+genesis timestamp keeps the reference chain's genesis block hash stable across
+worker restarts. Older artifacts without seed metadata default to zero,
 which cannot recover an originally unrecorded random seed. `--vyper` can override
 the recorded checkout with another clean checkout at the same pin. Reference
 execution and native replay retain separate per-case timeouts

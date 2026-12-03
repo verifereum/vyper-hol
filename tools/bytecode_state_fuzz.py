@@ -22,9 +22,11 @@ import os
 from pathlib import Path
 import random
 import re
+import selectors
 import subprocess
 import sys
 import traceback
+import warnings
 
 from bytecode_fuzz import Program
 
@@ -167,51 +169,115 @@ def load_scenario(path: Path) -> dict:
     return scenario
 
 
-def reference_worker(config_path: Path) -> int:
-    """A fresh, bounded process owns compiler imports and all reference state."""
-    from bytecode_state_oracle import CompilerRejected, ReferenceRun, verify_vyper
+class ReferenceWorker:
+    def __init__(self) -> None:
+        self.provenance: dict | None = None
 
-    config = json.loads(config_path.read_text())
-    directory = config_path.parent
-    response = {"status": "reference-error", "checkpoints": 0}
-    run = None
-    try:
-        response["provenance"] = verify_vyper(Path(config["vyper"]), ROOT)
-        response["provenance"]["python_hash_seed"] = os.environ.get("PYTHONHASHSEED", "random")
-        run = ReferenceRun(
-            (directory / "source.vy").read_text(), name=config["name"],
-            source_dir=Path(config["source_dir"]),
-            constructor_args=config.get("constructor_args", []),
-            value=config.get("deployment_value", 0),
-            optimize=config["optimize"], experimental_codegen=config["experimental_codegen"],
-        )
-        calls = config["calls"]
-        if calls is None:
-            calls = ([] if run.contract is None else
-                     plan_calls(run.abi, config["seed"], config["calls_per_case"],
-                                run.addresses, generated=config.get("generated", False)))
-        write_json(directory / "calls.json", {
-            "constructor_args": config.get("constructor_args", []),
-            "deployment_value": config.get("deployment_value", 0), "calls": calls,
-        })
-        # A failed deployment is an observed outcome, not a reference failure.
-        # Keep any explicit plan as evidence, but compare only its constructor.
-        if run.contract is not None:
-            for call in calls:
-                run.call(call)
-        response["status"] = "passed"
-    except CompilerRejected as error:
-        response.update(status="compiler-rejected", error=str(error))
-    except Exception:
-        response["error"] = traceback.format_exc()
-    finally:
-        if run is not None:
-            write_json(directory / "traces.json", run.traces)
-            response["checkpoints"] = sum(
-                trace.get("trace_type") == "state_checkpoint" for trace in run.traces
+    def serve(self) -> int:
+        # Keep the acknowledgment pipe separate from Python and native output.
+        with os.fdopen(os.dup(1), "wb", buffering=0) as protocol:
+            for line in sys.stdin:
+                config_path = Path(json.loads(line))
+                directory = config_path.parent
+                with ((directory / "reference.stdout").open("wb") as stdout,
+                      (directory / "reference.stderr").open("wb") as stderr,
+                      warnings.catch_warnings()):
+                    os.dup2(stdout.fileno(), 1)
+                    os.dup2(stderr.fileno(), 2)
+                    code = self.run_case(config_path)
+                protocol.write(b"0" if code == 0 else b"2")
+                if code:
+                    return code
+        return 0
+
+    def run_case(self, config_path: Path) -> int:
+        from bytecode_state_oracle import CompilerRejected, ReferenceRun, verify_vyper
+
+        config = json.loads(config_path.read_text())
+        directory = config_path.parent
+        response = {"status": "reference-error", "checkpoints": 0}
+        run = None
+        try:
+            if self.provenance is None:
+                self.provenance = verify_vyper(Path(config["vyper"]), ROOT)
+                self.provenance["python_hash_seed"] = os.environ.get("PYTHONHASHSEED", "random")
+            response["provenance"] = self.provenance
+            run = ReferenceRun(
+                (directory / "source.vy").read_text(), name=config["name"],
+                source_dir=Path(config["source_dir"]),
+                constructor_args=config.get("constructor_args", []),
+                value=config.get("deployment_value", 0),
+                optimize=config["optimize"], experimental_codegen=config["experimental_codegen"],
             )
-        write_json(directory / "reference.json", response)
-    return 0 if response["status"] in ("passed", "compiler-rejected") else 2
+            calls = config["calls"]
+            if calls is None:
+                calls = ([] if run.contract is None else
+                         plan_calls(run.abi, config["seed"], config["calls_per_case"],
+                                    run.addresses, generated=config.get("generated", False)))
+            write_json(directory / "calls.json", {
+                "constructor_args": config.get("constructor_args", []),
+                "deployment_value": config.get("deployment_value", 0), "calls": calls,
+            })
+            # A failed deployment is an observed outcome, not a reference failure.
+            # Keep any explicit plan as evidence, but compare only its constructor.
+            if run.contract is not None:
+                for call in calls:
+                    run.call(call)
+            response["status"] = "passed"
+        except CompilerRejected as error:
+            response.update(status="compiler-rejected", error=str(error))
+        except Exception:
+            response["error"] = traceback.format_exc()
+        finally:
+            if run is not None:
+                write_json(directory / "traces.json", run.traces)
+                response["checkpoints"] = sum(
+                    trace.get("trace_type") == "state_checkpoint" for trace in run.traces
+                )
+            write_json(directory / "reference.json", response)
+        return 0 if response["status"] in ("passed", "compiler-rejected") else 2
+
+
+class ReferenceClient:
+    def __init__(self) -> None:
+        self.process: subprocess.Popen | None = None
+        self.key: tuple[Path, str] | None = None
+
+    def close(self) -> None:
+        if self.process is not None:
+            with self.process as process:
+                process.kill()
+            self.process = None
+            self.key = None
+
+    def run(self, directory: Path, config: dict, timeout: float) -> dict:
+        key = (Path(config["vyper"]).resolve(), str(config["python_hash_seed"]))
+        if self.process is None or self.process.poll() is not None or self.key != key:
+            self.close()
+            self.process = subprocess.Popen(
+                [sys.executable, "-u", str(Path(__file__).resolve()), "--_reference-worker"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                bufsize=0, env={**os.environ, "PYTHONHASHSEED": key[1]},
+            )
+            self.key = key
+        process = self.process
+        try:
+            request = json.dumps(str((directory / "case.json").resolve())) + "\n"
+            process.stdin.write(request.encode())
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                if not selector.select(timeout):
+                    raise subprocess.TimeoutExpired(process.args, timeout)
+                acknowledgment = process.stdout.read(1)
+            if acknowledgment not in (b"0", b"2"):
+                raise OSError("reference worker exited or returned an invalid acknowledgment")
+            response = json.loads((directory / "reference.json").read_text())
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            self.close()
+            raise
+        if acknowledgment == b"2":
+            self.close()
+        return response
 
 
 def native_outcome(returncode: int, stdout: str, stderr: str) -> str:
@@ -248,41 +314,37 @@ def replay(binary: Path, traces: Path, timeout: float) -> dict:
         return {"status": "native-error", "returncode": None, "stdout": "", "stderr": str(error)}
 
 
-def run_case(directory: Path, config: dict, args, binary_digest: str) -> dict:
+def run_case(directory: Path, config: dict, args, binary_digest: str, *,
+             client: ReferenceClient | None = None) -> dict:
     config = {**config, "python_hash_seed": config.get("python_hash_seed", "0")}
     write_json(directory / "case.json", config)
     report = {"schema_version": 1, "name": config["name"], "seed": config["seed"],
               "settings": {key: config[key] for key in ("optimize", "experimental_codegen")},
               "native_sha256": binary_digest, "status": "reference-error", "checkpoints": 0}
+    own_client = client is None
+    client = client or ReferenceClient()
     try:
-        result = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve()),
-             "--_reference-worker", str(directory / "case.json")],
-            capture_output=True, text=True, timeout=args.reference_timeout,
-            env={**os.environ, "PYTHONHASHSEED": str(config["python_hash_seed"])},
-        )
-        (directory / "reference.stdout").write_text(result.stdout)
-        (directory / "reference.stderr").write_text(result.stderr)
-        response = json.loads((directory / "reference.json").read_text())
+        response = client.run(directory, config, args.reference_timeout)
         report.update(response)
-        if result.returncode != 0:
-            report["status"] = "reference-error"
-        elif response["status"] == "passed":
+        if response["status"] == "passed":
             report["native"] = replay(args.runner, directory / "traces.json", args.timeout)
             report["status"] = report["native"]["status"]
-    except subprocess.TimeoutExpired as error:
+    except subprocess.TimeoutExpired:
         report.update(status="reference-timeout", error="reference process exceeded timeout")
-        (directory / "reference.stdout").write_text(captured_text(error.stdout))
-        (directory / "reference.stderr").write_text(captured_text(error.stderr))
+        (directory / "reference.stdout").touch(exist_ok=True)
+        (directory / "reference.stderr").touch(exist_ok=True)
     except (OSError, ValueError, KeyError) as error:
         report.update(status="reference-error", error=str(error))
+    finally:
+        if own_client:
+            client.close()
     write_json(directory / "report.json", report)
     return report
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--_reference-worker", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--_reference-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--vyper", type=Path,
                         help="clean compiler checkout matching VYPER_PIN")
     parser.add_argument("--runner", type=Path, default=RUNNER)
@@ -302,7 +364,7 @@ def main(argv=None) -> int:
     parser.add_argument("--calls", type=Path, help="JSON scenario for --source")
     args = parser.parse_args(argv)
     if args._reference_worker:
-        return reference_worker(args._reference_worker)
+        return ReferenceWorker().serve()
     if args.out is None:
         parser.error("--out is required")
     if args.count < 1 or args.calls_per_case < 1 or args.timeout <= 0 or args.reference_timeout <= 0:
@@ -332,39 +394,43 @@ def main(argv=None) -> int:
     counts = Counter()
     checkpoints = 0
     count = 1 if args.source or args.smoke or args.replay_case else args.count
-    for index in range(count):
-        seed = f"{args.seed}:{index}"
-        name = f"state_{index:06d}"
-        directory = args.out / name
-        directory.mkdir()
-        (directory / "source.vy").write_text(
-            source if source is not None else generated_source(seed)
-        )
-        config = {
-            "name": name, "seed": seed, "vyper": str(args.vyper),
-            "source_dir": str(args.source.resolve().parent if args.source else ROOT),
-            "optimize": args.optimize, "experimental_codegen": args.codegen == "venom",
-            "calls_per_case": args.calls_per_case,
-            "generated": source is None,
-            "calls": scenario.get("calls", SMOKE_CALLS if args.smoke else None),
-            **(generated_deployment(seed) if source is None else {
-                "constructor_args": scenario.get("constructor_args", []),
-                "deployment_value": scenario.get("deployment_value", 0),
-            }),
-        }
-        if saved is not None:
+    client = ReferenceClient()
+    try:
+        for index in range(count):
+            seed = f"{args.seed}:{index}"
+            name = f"state_{index:06d}"
+            directory = args.out / name
+            directory.mkdir()
+            (directory / "source.vy").write_text(
+                source if source is not None else generated_source(seed)
+            )
             config = {
-                **saved, "vyper": str(args.vyper),
-                "calls": scenario["calls"],
-                "constructor_args": scenario.get("constructor_args", saved.get("constructor_args", [])),
-                "deployment_value": scenario.get("deployment_value", saved.get("deployment_value", 0)),
-                "python_hash_seed": saved.get("python_hash_seed", "0"),
+                "name": name, "seed": seed, "vyper": str(args.vyper),
+                "source_dir": str(args.source.resolve().parent if args.source else ROOT),
+                "optimize": args.optimize, "experimental_codegen": args.codegen == "venom",
+                "calls_per_case": args.calls_per_case,
+                "generated": source is None,
+                "calls": scenario.get("calls", SMOKE_CALLS if args.smoke else None),
+                **(generated_deployment(seed) if source is None else {
+                    "constructor_args": scenario.get("constructor_args", []),
+                    "deployment_value": scenario.get("deployment_value", 0),
+                }),
             }
-        report = run_case(directory, config, args, binary_digest)
-        counts[report["status"]] += 1
-        checkpoints += report["checkpoints"]
-        print(json.dumps({"case": name, "status": report["status"],
-                          "checkpoints": report["checkpoints"]}), flush=True)
+            if saved is not None:
+                config = {
+                    **saved, "vyper": str(args.vyper),
+                    "calls": scenario["calls"],
+                    "constructor_args": scenario.get("constructor_args", saved.get("constructor_args", [])),
+                    "deployment_value": scenario.get("deployment_value", saved.get("deployment_value", 0)),
+                    "python_hash_seed": saved.get("python_hash_seed", "0"),
+                }
+            report = run_case(directory, config, args, binary_digest, client=client)
+            counts[report["status"]] += 1
+            checkpoints += report["checkpoints"]
+            print(json.dumps({"case": name, "status": report["status"],
+                              "checkpoints": report["checkpoints"]}), flush=True)
+    finally:
+        client.close()
     compared = counts["passed"] + counts["mismatch"]
     operational = set(counts) - {"passed", "mismatch", "compiler-rejected"}
     exitcode = 2 if operational or not compared else 1 if counts["mismatch"] else 0
