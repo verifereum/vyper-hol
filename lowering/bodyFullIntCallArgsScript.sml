@@ -46,7 +46,8 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   exprBodyPreProps[qualified] exprBodyPreCallSafetyProps[qualified]
   bodyIntCallOmittedDefaultsMods[qualified] bodyIntCallArgMetadataMods[qualified]
   bodyIntCallSuppliedDefaultsProps[qualified] bodyIntCallSuppliedCodeProps
-  bodyIntCallImportedBounds[qualified] bodyIntCallSuppliedEntryProps[qualified]
+  bodyIntCallImportedAllocSelection[qualified] bodyImportedCtorArgAllocMods[qualified]
+  bodyIntCallSuppliedEntryProps[qualified]
   compileUnit intCallAllocationProps[qualified]
   bodyFullPredsMods[qualified]
   gasOutcomeFullMods[qualified] gasOutcomeFullBindMods[qualified]
@@ -55,7 +56,7 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   bodyFullPostsMods[qualified]
   bodySimStmtFacts[qualified] gasExemptCertMods[qualified]
   bodyCopyReadPhysicalTypeMods[qualified] exprSimUnwrap[qualified]
-  bodyIntCallDefaultSliceConstRootsMods[qualified]
+  bodyIntCallDefaultSliceConstRootsMods[qualified] bodyIntCallDefaultSliceSupportMods[qualified]
 
   venomInst[qualified,ignore_grammar]
   bodyFullIfExpReach[qualified,ignore_grammar]
@@ -242,13 +243,11 @@ QED
 
 Theorem intcall_args_allocation_bounds_mods[local]:
   contract_inv mods exps ctx cenv cx /\
-  MEM (src,(mut,nr,rr,name,args,dflts,ret,ss))
-    (FST (SND (classify_functions_unit mods exps))) ==>
+  fn_allocs_ok_unit mods (src,mut,(nr:bool),(rr:bool),(name:string),args,(dflts:expr list),ret,ss) ==>
   EVERY (\ty. type_memory_bytes cenv ty < 2 ** 64) (MAP SND args) /\
   type_memory_bytes cenv ret < 2 ** 64
 Proof
   strip_tac >>
-  drule_all_then assume_tac intCallAllocationPropsTheory.contract_inv_internal_allocs >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_struct_fields >>
   rename1 `cenv.ce_struct_fields = make_struct_fields_map_mods mods` >>
   qabbrev_tac `fn_env = build_compile_env_unit mods src Internal mut name args ret ss F` >>
@@ -7795,69 +7794,6 @@ Proof
   pop_assum SUBST1_TAC >> first_assum MATCH_ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
-   call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt))` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`
-       (fn th => conj_tac >- ACCEPT_TAC (MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed th) >>
-         ACCEPT_TAC (MATCH_MP exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe th))) >>
-  `get_module_code cx src = SOME tops /\ supported_pure_exprs tops dflts` by
-    (drule_all_then (qx_choose_then `selected_tops` strip_assume_tac)
-       bodyIntCallSourceTheory.body_intcall_source_selection_mods >>
-     `selected_tops = tops` by
-       (qpat_assum `ALOOKUP mods src = SOME selected_tops` mp_tac >>
-        qpat_assum `ALOOKUP mods src = SOME tops` (fn th => simp[NoAsms, th])) >>
-     gvs[] >>
-     qpat_x_assum `lookup_callable_function cx.in_deploy name tops = SOME (_,_,_,_,_,_)` mp_tac >>
-     simp[]) >>
-  `well_typed_exprs tenv es` by
-    (rw[constSubstCorrectTheory.frame_well_typed_exprs_every, EVERY_MEM] >>
-     qpat_assum `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es`
-       (drule o BETA_RULE o REWRITE_RULE [EVERY_MEM]) >>
-     disch_then (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed)) >>
-  `body_const_cells_agree mods cx tenv ee` by
-    (`body_const_cells_agree mods cx tenv (ee with gas_obs := [])` suffices_by simp[] >>
-     irule body_const_cells_agree_exprs >>
-     goal_assum (drule_at (Pat `eval_exprs _ _ _ = _`)) >> simp[]) >>
-  SUBGOAL_THEN
-    ``mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)``
-    ASSUME_TAC >- metis_tac[] >>
-  drule_all_then (qspec_then `name` mp_tac)
-    (SIMP_RULE std_ss [LET_THM]
-       bodyIntCallDefaultPushedInvModsTheory.intcall_default_pushed_inv_retained_mods) >>
-  qpat_assum `cxd = _` (fn th => simp_tac bool_ss [GSYM th]) >>
-  strip_tac >>
-  qabbrev_tac `ed = tenv with current_src := src` >>
-  qabbrev_tac `cd = cenv with ce_module := src` >>
-  `ed = tenv with current_src := src` by simp[Abbr `ed`] >>
-  `cd = cenv with ce_module := src` by simp[Abbr `cd`] >>
-  drule_all bodyIntCallDefaultSlicePreModsTheory.intcall_default_slice_pre_mods >>
-  disch_then (qspec_then `length_skip` mp_tac) >>
-  qpat_assum `ds = _` (fn th => simp_tac bool_ss [LET_THM, GSYM th]) >>
-  strip_tac >>
-  `!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
-    eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)` by
-    (rpt gen_tac >>
-     `body_const_cells_agree mods cx tenv (ee with scopes := scs)` by simp[] >>
-     `ee with <|gas_obs := gs; scopes := scs|> =
-        (ee with scopes := scs) with gas_obs := gs` by
-       simp[NoAsms, evaluation_state_component_equality] >>
-     pop_assum SUBST1_TAC >>
-     map_every (fn q => qpat_assum q SUBST1_TAC) [`ds = _`, `cxd = _`] >>
-     irule intcall_args_defaults_source_cong >>
-     qpat_assum `body_const_cells_agree _ cx tenv (ee with scopes := scs)` (irule_at Any) >>
-     qpat_assum `contract_inv mods exps ctx cenv cx` (irule_at Any) >>
-     qpat_assum `module_body_inv mods caller_src caller_tops cenv cx` (irule_at Any) >>
-     qpat_assum `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt)` (irule_at Any) >>
-     qpat_assum `lookup_callable_function _ _ _ = SOME _` (irule_at Any) >>
-     first_assum ACCEPT_TAC) >>
-  `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
-  drule_all_then strip_assume_tac intcall_args_default_scope_replay >>
-  rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem intcall_args_defaults_source_setup[local]:
   (contract_inv mods exps ctx cenv cx /\
    module_body_inv mods caller_src caller_tops cenv cx) /\
@@ -7907,7 +7843,53 @@ Theorem intcall_args_defaults_source_setup[local]:
     bind (eval_exprs cxd ds) (\vs src. next src.scopes vs src)
       (ee with gas_obs := gs))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+  drule_then assume_tac exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
+  `get_module_code cx src = SOME tops` by
+    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_module_codes >> simp[]) >>
+  drule_all_then assume_tac bodyIntCallDefaultSliceSupportModsTheory.checked_selected_raw_defaults_support >>
+  `well_typed_exprs tenv es` by
+    (rw[constSubstCorrectTheory.frame_well_typed_exprs_every, EVERY_MEM] >>
+     qpat_assum `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es`
+       (drule o BETA_RULE o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (ACCEPT_TAC o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed)) >>
+  `body_const_cells_agree mods cx tenv ee` by
+    (`body_const_cells_agree mods cx tenv (ee with gas_obs := [])` suffices_by simp[] >>
+     irule body_const_cells_agree_exprs >>
+     goal_assum (drule_at (Pat `eval_exprs _ _ _ = _`)) >> simp[]) >>
+  SUBGOAL_THEN
+    ``mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)``
+    ASSUME_TAC >- metis_tac[] >>
+  drule_all_then (qspec_then `name` mp_tac)
+    (SIMP_RULE std_ss [LET_THM]
+       bodyIntCallDefaultPushedInvModsTheory.intcall_default_pushed_inv_retained_mods) >>
+  qpat_assum `cxd = _` (fn th => simp_tac bool_ss [GSYM th]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `ed = tenv with current_src := src` >>
+  qabbrev_tac `cd = cenv with ce_module := src` >>
+  `ed = tenv with current_src := src` by simp[Abbr `ed`] >>
+  `cd = cenv with ce_module := src` by simp[Abbr `cd`] >>
+  drule_all bodyIntCallDefaultSlicePreModsTheory.intcall_default_slice_pre_mods >>
+  disch_then (qspec_then `length_skip` mp_tac) >>
+  qpat_assum `ds = _` (fn th => simp_tac bool_ss [LET_THM, GSYM th]) >>
+  strip_tac >>
+  `!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
+    eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)` by
+    (rpt gen_tac >>
+     `body_const_cells_agree mods cx tenv (ee with scopes := scs)` by simp[] >>
+     `ee with <|gas_obs := gs; scopes := scs|> =
+        (ee with scopes := scs) with gas_obs := gs` by
+       simp[NoAsms, evaluation_state_component_equality] >>
+     pop_assum SUBST1_TAC >>
+     map_every (fn q => qpat_assum q SUBST1_TAC) [`ds = _`, `cxd = _`] >>
+     irule intcall_args_defaults_source_cong >>
+     conj_tac >- (qexistsl [`args`,`mut`,`nr`,`ret`,`ss`,`tops`] >> simp[]) >>
+     conj_tac >- (qexistsl [`ann`,`dflt`,`es`,`tenv`] >> simp[]) >>
+     qexistsl [`caller_src`,`caller_tops`,`cenv`,`ctx`,`exps`] >> simp[]) >>
+  `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) intcall_args_default_scope_replay >>
+  rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
 Theorem intcall_args_defaults_machine_setup[local]:
@@ -8194,7 +8176,153 @@ Proof
        ignore_bind_def, bind_apply, return_def, FUN_EQ_THM]
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
+Theorem intcall_args_supplied_stage_setup:
+  (contract_inv mods exps ctx cenv cx /\
+   module_body_inv mods caller_src caller_tops cenv cx) /\
+  body_const_cells_agree mods cx tenv es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
+  ALOOKUP mods src = SOME tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  ((src = NONE /\ mods = [(NONE,tops)]) \/
+    MEM (src,name) (linked_live_functions mods exps)) /\
+  LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
+  (!v. cs_appends (kc v)) /\
+  comp_bind (compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt))
+    kc sa = (out,sb) /\
+  comp_bind (compile_expr (gas_shadow_env T cenv) ty
+      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)))
+    kc shadow_sa = (out,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\
+  MEM func ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  storage_trace_domain cx st0 es0.storage_trace /\
+  (!H. valid_horizon cx st0 H es0.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es0 s0 /\
+    storage_well_formed_on cx es0 (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es0 G0 tn0 s0) /\
+  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
+  s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?compiled_dflts ds vv sm shadow_vv shadow_sm rc' rbs pvs buf_n
+   st2 st2a st3 sh_st2 sh_st2a sh_st3 sup_ops def_ops sh_def_ops entry Ga tna pin.
+    get_module_code cx src = SOME tops /\ ALOOKUP mods src = SOME tops /\
+    call_evaluation_safe cx ((src,name)::int_calls_exprs es) /\
+    ~MEM (src,name) cx.stk /\ LENGTH args - LENGTH es <= LENGTH dflts /\
+    compiled_dflts = subst_consts_exprs_mods (consts_env_mods mods) dflts /\
+    MAP expr_type compiled_dflts = MAP expr_type dflts /\
+    LENGTH compiled_dflts = LENGTH dflts /\
+    (!k. int_calls_exprs (DROP k compiled_dflts) = int_calls_exprs (DROP k dflts)) /\
+    ~supported_exprs_exists (const_name_root_mods mods) compiled_dflts /\
+    (!target. supported_exprs_exists (expr_abi_decode_target_root target) compiled_dflts ==>
+      supported_exprs_exists (expr_abi_decode_target_root target) dflts) /\
+    ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts /\
+    omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es) =
+      DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts /\
+    LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
+      LENGTH args - LENGTH es /\
+    compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+    kc vv sm = (out,sb) /\
+    compile_expr (gas_shadow_env T cenv) ty
+      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa = (shadow_vv,shadow_sm) /\
+    cenv.ce_func_info (nsid_to_string (src,name)) = (rc',rbs,pvs) /\
+    compile_stage_intcall_args compile_expr cenv es pvs
+      (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name))))
+      st2 = (sup_ops,st2a) /\
+    compile_stage_intcall_args compile_expr cenv es
+      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) st2 = (sup_ops,st2a) /\
+    compile_stage_intcall_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr es)
+      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) sh_st2 = (sup_ops,sh_st2a) /\
+    compile_stage_intcall_args compile_expr
+      (cenv_without_defaults cenv (nsid_to_string (src,name))) ds (DROP (LENGTH es) pvs)
+      (DROP (LENGTH es) (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))))
+      st2a = (def_ops,st3) /\
+    compile_stage_intcall_args compile_expr
+      (gas_shadow_env T (cenv_without_defaults cenv (nsid_to_string (src,name))))
+      (MAP gas_shadow_expr ds) (DROP (LENGTH es) pvs)
+      (DROP (LENGTH es) (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))))
+      sh_st2a = (sh_def_ops,sh_st3) /\ sh_def_ops = def_ops /\
+    (0 < rc' ==> ?rbuf results st4 u.
+      compile_alloc_buffer (32 * rc') sa = (rbuf,st2) /\
+      emit_multi_op INVOKE
+        (Label (internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+          (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
+          cenv.ce_is_ctor) :: (sup_ops ++ def_ops)) rc' st3 = (results,st4) /\
+      store_multi_results rbuf.buf_operand results 0 st4 = (u,sm) /\
+      vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf)) /\
+    (rc' = 0 /\ 0 < rbs ==> ?rbuf u.
+      compile_alloc_buffer rbs sa = (rbuf,st2) /\
+      emit_void INVOKE
+        (Label (internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+          (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
+          cenv.ce_is_ctor) :: rbuf.buf_operand :: (sup_ops ++ def_ops)) st3 = (u,sm) /\
+      vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf)) /\
+    (rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\
+      emit_void INVOKE
+        (Label (internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+          (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
+          cenv.ce_is_ctor) :: (sup_ops ++ def_ops)) st3 = (u,sm) /\
+      vv = StackValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (Lit 0w)) /\
+    gas_shadow_state st2 sh_st2 /\ gas_shadow_state st2a sh_st2a /\ gas_shadow_state st3 sh_st3 /\
+    cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
+    cs_extends st3 sm /\ cs_extends sm sb /\
+    cs_extends shadow_sa sh_st2 /\ cs_extends sh_st2 sh_st2a /\ cs_extends sh_st2a sh_st3 /\
+    cs_extends sh_st3 shadow_sm /\ cs_extends shadow_sm shadow_sb /\
+    fn_has_code sa st2 func /\ fn_has_code st2 st2a func /\
+    fn_has_code st2a st3 func /\ fn_has_code st3 sm func /\
+    fn_has_code shadow_sa sh_st2 shadow_func /\ fn_has_code sh_st2 sh_st2a shadow_func /\
+    fn_has_code sh_st2a sh_st3 shadow_func /\ fn_has_code sh_st3 shadow_sm shadow_func /\
+    cenv.ce_func_param_types (nsid_to_string (src,name)) = MAP SND args /\
+    cenv.ce_func_ids = build_func_ids_mods 0 mods /\
+    cenv.ce_func_info (nsid_to_string (src,name)) =
+      compute_func_info
+        (\n. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) n))
+        ret (type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret) (MAP SND args) /\
+    (src = NONE ==> ALL_DISTINCT (supported_function_names tops) /\ supported_program tops) /\
+    pvs = compute_pass_via_stack (MAP SND args) rc' /\ LENGTH pvs = LENGTH args /\
+    (!i. i < LENGTH args /\ EL i pvs ==> is_word_type (EL i (MAP SND args))) /\
+    expr_sim_inv_mods mods cenv cx tenv es0 /\ env_consistent tenv cx es0 /\ tenv.type_defs = get_tenv cx /\
+    LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es) (TAKE (LENGTH es) (MAP SND args)) /\
+    EVERY (supported_default_expression tops) dflts /\
+    EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args) /\
+    EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
+    type_memory_bytes cenv ret < 2 ** 64 /\ rc' <= 2 /\ rbs < 2 ** 64 /\
+    allocas_from lo s0 /\ lo <= s0.vs_alloca_next /\
+    buf_n = (if 0 < rc' then 32 * rc' else rbs) /\ buf_n < dimword (:256) /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+          (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
+    (0 < rc' \/ 0 < rbs ==>
+       ?rb q (w:bytes32). compile_alloc_buffer buf_n sa = (rb,st2) /\
+          rb.buf_operand = Var q /\ rb.buf_size = buf_n /\ pin = SOME (q,w2n w,buf_n)) /\
+    (rc' = 0 /\ rbs = 0 ==> pin = NONE) /\
+    (case pin of NONE => T | SOME (q,b,k) =>
+       FLOOKUP Ga q = SOME (b,k) /\ op_taint tna (Var q) = {} /\
+       lookup_var q entry = SOME (n2w b) /\
+       FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (b,k) /\
+       sa.cs_next_id < st2.cs_next_id /\ lo <= b /\ b+k <= entry.vs_alloca_next /\
+       not_fresh_at st2 q /\
+       (!n lb sz. local_region cenv es0.scopes entry n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
+    wb_frame cenv es0 es0 sa s0 entry /\ ghost_kept_at lo cenv es0 sa G0 tn0 s0 Ga tna /\
+    alloca_history func entry /\ sa.cs_next_id <= st2.cs_next_id /\
+    sa.cs_next_var <= st2.cs_next_var /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
+    (!n b sz. local_region cenv es0.scopes s0 n b sz <=> local_region cenv es0.scopes entry n b sz) /\
+    return_buf_frame d cenv st2 entry /\ ~entry.vs_halted /\
+    entry.vs_current_bb = st2.cs_current_bb /\ entry.vs_inst_idx = LENGTH st2.cs_current_insts /\
+    (!H. valid_horizon cx st0 H es0.storage_trace ==>
+      stmt_state_rel H ctx func cenv cx es0 entry /\
+      storage_well_formed_on cx es0 (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es0 Ga tna entry) /\
+    local_ptrs_reserved cenv st2 /\
+    (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x) /\
+    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x) /\
+    (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\
+    (!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
@@ -8234,14 +8362,21 @@ Proof
   `tenv.type_defs = get_tenv cx` by
     (drule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >> simp[]) >>
   `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es)
-     (TAKE (LENGTH es) (MAP SND args)) /\
-   EVERY (supported_default_expression tops) dflts` by
+     (TAKE (LENGTH es) (MAP SND args))` by
     (drule_all bodyIntCallSourceTheory.body_intcall_source_selection_mods >>
      qpat_assum `ALOOKUP mods src = SOME tops` (fn code =>
        qpat_assum `lookup_callable_function _ name tops = SOME _` (fn lookup =>
          qpat_assum `tenv.type_defs = get_tenv cx`
            (fn defs => simp[NoAsms, code, lookup, defs]))) >>
      strip_tac >> simp[]) >>
+  drule_all_then assume_tac bodyIntCallDefaultSliceSupportModsTheory.checked_selected_raw_defaults_support >>
+  `EVERY (supported_default_expression tops) dflts` by
+    (qpat_assum `supported_pure_exprs tops dflts`
+       (assume_tac o REWRITE_RULE [supportedExprsTheory.supported_pure_exprs_every, EVERY_MEM]) >>
+     simp[EVERY_MEM, supportedProgramTheory.supported_default_expression_def,
+          supportedExprsTheory.supported_expr_def] >>
+     rpt strip_tac >> disj1_tac >>
+     qpat_assum `!e. MEM e dflts ==> supported_pure_expr tops e` (drule_then ACCEPT_TAC)) >>
   `src = NONE ==> ALL_DISTINCT (supported_function_names tops) /\ supported_program tops` by
     (disch_then SUBST_ALL_TAC >>
      drule_all_then assume_tac bodyInvExecutionPropsTheory.contract_inv_supported_module >>
@@ -8433,15 +8568,26 @@ Proof
      disch_then (irule o CONJUNCT2) >> simp[]) >>
   `EVERY (\ty. type_memory_bytes cenv ty < 2 ** 64) (MAP SND args) /\
    type_memory_bytes cenv ret < 2 ** 64` by
-    (qpat_assum `vis = Internal \/ _` strip_assume_tac
-     >- (qpat_x_assum `vis = Internal` SUBST_ALL_TAC >>
-         irule intcall_args_allocation_bounds_mods >>
-         goal_assum (irule_at Any) >>
-         drule_all bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-         simp[constSubstModsTheory.subst_consts_fn_mods_def] >> strip_tac >>
-         rpt (first_assum (irule_at Any))) >>
-     qpat_x_assum `vis = Deploy` SUBST_ALL_TAC >>
-     drule_all_then ACCEPT_TAC bodyIntCallImportedBoundsTheory.selected_imported_ctor_arg_bounds) >>
+    (`fn_allocs_ok_unit mods
+        (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss))` by
+       (qpat_assum `vis = Internal \/ _` strip_assume_tac
+        >- (qpat_x_assum `vis = Internal` SUBST_ALL_TAC >>
+            drule_all bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
+            disch_then (qspec_then `exps` assume_tac) >>
+            drule_all_then ACCEPT_TAC intCallAllocationPropsTheory.contract_inv_internal_allocs) >>
+        qpat_x_assum `vis = Deploy` SUBST_ALL_TAC >>
+        drule_all_then (qspec_then `exps` assume_tac)
+          bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified >>
+        `?pol rbc unit. lower_vyper_deploy_unit_mods mods exps pol rbc = SOME unit` by
+          (qpat_assum `contract_inv _ _ _ _ _`
+             (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+           qpat_x_assum `?p u. (if cx.in_deploy then _ else _) /\ _` mp_tac >>
+           simp[] >> strip_tac >> rpt (goal_assum (drule_at Any))) >>
+        Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >> fs[] >>
+        drule_all_then ACCEPT_TAC bodyImportedCtorArgAllocModsTheory.selected_imported_ctor_alloc_mods) >>
+     qpat_assum `fn_allocs_ok_unit mods _`
+       (assume_tac o REWRITE_RULE [constSubstModsTheory.subst_consts_fn_mods_def]) >>
+     drule_all_then ACCEPT_TAC intcall_args_allocation_bounds_mods) >>
   `rbs < 2 ** 64 /\ buf_n < dimword (:256)` by
     (qpat_assum `type_memory_bytes cenv ret < _` mp_tac >>
      qpat_assum `rc' <= 2` mp_tac >>
@@ -8491,157 +8637,6 @@ Proof
     `entry`,`Ga`,`tna`,`pin`] >>
   rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
   first_assum ACCEPT_TAC
-QED
-*)
-Theorem intcall_args_supplied_stage_setup:
-  (contract_inv mods exps ctx cenv cx /\
-   module_body_inv mods caller_src caller_tops cenv cx) /\
-  body_const_cells_agree mods cx tenv es0 /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
-  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  ((src = NONE /\ mods = [(NONE,tops)]) \/
-    MEM (src,name) (linked_live_functions mods exps)) /\
-  LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
-  (!v. cs_appends (kc v)) /\
-  comp_bind (compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt))
-    kc sa = (out,sb) /\
-  comp_bind (compile_expr (gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)))
-    kc shadow_sa = (out,shadow_sb) /\
-  gas_shadow_state sa shadow_sa /\
-  MEM func ctx.ctx_functions /\
-  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
-  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
-  (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
-  storage_trace_domain cx st0 es0.storage_trace /\
-  (!H. valid_horizon cx st0 H es0.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es0 s0 /\
-    storage_well_formed_on cx es0 (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx es0 G0 tn0 s0) /\
-  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
-  s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?compiled_dflts ds vv sm shadow_vv shadow_sm rc' rbs pvs buf_n
-   st2 st2a st3 sh_st2 sh_st2a sh_st3 sup_ops def_ops sh_def_ops entry Ga tna pin.
-    get_module_code cx src = SOME tops /\ ALOOKUP mods src = SOME tops /\
-    call_evaluation_safe cx ((src,name)::int_calls_exprs es) /\
-    ~MEM (src,name) cx.stk /\ LENGTH args - LENGTH es <= LENGTH dflts /\
-    compiled_dflts = subst_consts_exprs_mods (consts_env_mods mods) dflts /\
-    MAP expr_type compiled_dflts = MAP expr_type dflts /\
-    LENGTH compiled_dflts = LENGTH dflts /\
-    (!k. int_calls_exprs (DROP k compiled_dflts) = int_calls_exprs (DROP k dflts)) /\
-    ~supported_exprs_exists (const_name_root_mods mods) compiled_dflts /\
-    (!target. supported_exprs_exists (expr_abi_decode_target_root target) compiled_dflts ==>
-      supported_exprs_exists (expr_abi_decode_target_root target) dflts) /\
-    ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts /\
-    omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es) =
-      DROP (LENGTH dflts - (LENGTH args - LENGTH es)) compiled_dflts /\
-    LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
-      LENGTH args - LENGTH es /\
-    compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
-    kc vv sm = (out,sb) /\
-    compile_expr (gas_shadow_env T cenv) ty
-      (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa = (shadow_vv,shadow_sm) /\
-    cenv.ce_func_info (nsid_to_string (src,name)) = (rc',rbs,pvs) /\
-    compile_stage_intcall_args compile_expr cenv es pvs
-      (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name))))
-      st2 = (sup_ops,st2a) /\
-    compile_stage_intcall_args compile_expr cenv es
-      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) st2 = (sup_ops,st2a) /\
-    compile_stage_intcall_args compile_expr (gas_shadow_env T cenv) (MAP gas_shadow_expr es)
-      (TAKE (LENGTH es) pvs) (TAKE (LENGTH es) (MAP SND args)) sh_st2 = (sup_ops,sh_st2a) /\
-    compile_stage_intcall_args compile_expr
-      (cenv_without_defaults cenv (nsid_to_string (src,name))) ds (DROP (LENGTH es) pvs)
-      (DROP (LENGTH es) (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))))
-      st2a = (def_ops,st3) /\
-    compile_stage_intcall_args compile_expr
-      (gas_shadow_env T (cenv_without_defaults cenv (nsid_to_string (src,name))))
-      (MAP gas_shadow_expr ds) (DROP (LENGTH es) pvs)
-      (DROP (LENGTH es) (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))))
-      sh_st2a = (sh_def_ops,sh_st3) /\ sh_def_ops = def_ops /\
-    (0 < rc' ==> ?rbuf results st4 u.
-      compile_alloc_buffer (32 * rc') sa = (rbuf,st2) /\
-      emit_multi_op INVOKE
-        (Label (internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
-          (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
-          cenv.ce_is_ctor) :: (sup_ops ++ def_ops)) rc' st3 = (results,st4) /\
-      store_multi_results rbuf.buf_operand results 0 st4 = (u,sm) /\
-      vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf)) /\
-    (rc' = 0 /\ 0 < rbs ==> ?rbuf u.
-      compile_alloc_buffer rbs sa = (rbuf,st2) /\
-      emit_void INVOKE
-        (Label (internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
-          (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
-          cenv.ce_is_ctor) :: rbuf.buf_operand :: (sup_ops ++ def_ops)) st3 = (u,sm) /\
-      vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rbuf)) /\
-    (rc' = 0 /\ rbs = 0 ==> ?u. st2 = sa /\
-      emit_void INVOKE
-        (Label (internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
-          (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
-          cenv.ce_is_ctor) :: (sup_ops ++ def_ops)) st3 = (u,sm) /\
-      vv = StackValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (Lit 0w)) /\
-    gas_shadow_state st2 sh_st2 /\ gas_shadow_state st2a sh_st2a /\ gas_shadow_state st3 sh_st3 /\
-    cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
-    cs_extends st3 sm /\ cs_extends sm sb /\
-    cs_extends shadow_sa sh_st2 /\ cs_extends sh_st2 sh_st2a /\ cs_extends sh_st2a sh_st3 /\
-    cs_extends sh_st3 shadow_sm /\ cs_extends shadow_sm shadow_sb /\
-    fn_has_code sa st2 func /\ fn_has_code st2 st2a func /\
-    fn_has_code st2a st3 func /\ fn_has_code st3 sm func /\
-    fn_has_code shadow_sa sh_st2 shadow_func /\ fn_has_code sh_st2 sh_st2a shadow_func /\
-    fn_has_code sh_st2a sh_st3 shadow_func /\ fn_has_code sh_st3 shadow_sm shadow_func /\
-    cenv.ce_func_param_types (nsid_to_string (src,name)) = MAP SND args /\
-    cenv.ce_func_ids = build_func_ids_mods 0 mods /\
-    cenv.ce_func_info (nsid_to_string (src,name)) =
-      compute_func_info
-        (\n. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) n))
-        ret (type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret) (MAP SND args) /\
-    (src = NONE ==> ALL_DISTINCT (supported_function_names tops) /\ supported_program tops) /\
-    pvs = compute_pass_via_stack (MAP SND args) rc' /\ LENGTH pvs = LENGTH args /\
-    (!i. i < LENGTH args /\ EL i pvs ==> is_word_type (EL i (MAP SND args))) /\
-    expr_sim_inv_mods mods cenv cx tenv es0 /\ env_consistent tenv cx es0 /\ tenv.type_defs = get_tenv cx /\
-    LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es) (TAKE (LENGTH es) (MAP SND args)) /\
-    EVERY (supported_default_expression tops) dflts /\
-    EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args) /\
-    EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
-    type_memory_bytes cenv ret < 2 ** 64 /\ rc' <= 2 /\ rbs < 2 ** 64 /\
-    allocas_from lo s0 /\ lo <= s0.vs_alloca_next /\
-    buf_n = (if 0 < rc' then 32 * rc' else rbs) /\ buf_n < dimword (:256) /\
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-          (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
-    (0 < rc' \/ 0 < rbs ==>
-       ?rb q (w:bytes32). compile_alloc_buffer buf_n sa = (rb,st2) /\
-          rb.buf_operand = Var q /\ rb.buf_size = buf_n /\ pin = SOME (q,w2n w,buf_n)) /\
-    (rc' = 0 /\ rbs = 0 ==> pin = NONE) /\
-    (case pin of NONE => T | SOME (q,b,k) =>
-       FLOOKUP Ga q = SOME (b,k) /\ op_taint tna (Var q) = {} /\
-       lookup_var q entry = SOME (n2w b) /\
-       FLOOKUP entry.vs_allocas sa.cs_next_id = SOME (b,k) /\
-       sa.cs_next_id < st2.cs_next_id /\ lo <= b /\ b+k <= entry.vs_alloca_next /\
-       not_fresh_at st2 q /\
-       (!n lb sz. local_region cenv es0.scopes entry n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
-    wb_frame cenv es0 es0 sa s0 entry /\ ghost_kept_at lo cenv es0 sa G0 tn0 s0 Ga tna /\
-    alloca_history func entry /\ sa.cs_next_id <= st2.cs_next_id /\
-    sa.cs_next_var <= st2.cs_next_var /\ s0.vs_alloca_next <= entry.vs_alloca_next /\
-    (!n b sz. local_region cenv es0.scopes s0 n b sz <=> local_region cenv es0.scopes entry n b sz) /\
-    return_buf_frame d cenv st2 entry /\ ~entry.vs_halted /\
-    entry.vs_current_bb = st2.cs_current_bb /\ entry.vs_inst_idx = LENGTH st2.cs_current_insts /\
-    (!H. valid_horizon cx st0 H es0.storage_trace ==>
-      stmt_state_rel H ctx func cenv cx es0 entry /\
-      storage_well_formed_on cx es0 (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es0 Ga tna entry) /\
-    local_ptrs_reserved cenv st2 /\
-    (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x) /\
-    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at st2 x) /\
-    (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\
-    (!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u)
-Proof
-  cheat
 QED
 
 Theorem args_alloc_buffer_site[local]:
@@ -8714,7 +8709,191 @@ QED
 
 (* The two successful argument stages share xs in their accumulator, and
    share t as the endpoint of supplied evaluation and start of defaults. *)
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus-2: bypassed to count breaks
+Theorem intcall_args_after_defaults_data:
+  (* Caller preparation and compile layout. *)
+  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
+  (contract_inv mods exps ctx cenv cx /\
+   module_body_inv mods caller_src caller_tops cenv cx) /\
+  expr_sim_inv_mods mods cenv cx tenv es0 /\
+  ~MEM (src,name) cx.stk /\
+  get_module_code cx src = SOME tops /\
+  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
+  ALOOKUP mods src = SOME tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  ((src = NONE /\ mods = [(NONE,tops)]) \/
+    MEM (src,name) (linked_live_functions mods exps)) /\
+  evaluate_type (get_tenv cx) ret = SOME rtv /\
+  call_evaluation_safe cx ((src,name)::int_calls_exprs es) /\
+  (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
+  compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+  kc vv sm = (out,sb) /\
+  fn_has_code sa sb func /\ fn_has_code sa st2 func /\ fn_has_code st3 sm func /\
+  cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
+  cs_extends st3 sm /\ cs_extends sm sb /\
+  MEM func ctx.ctx_functions /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  cenv.ce_func_info (nsid_to_string (src,name)) = (rc',rbs,pvs) /\
+  cenv.ce_func_info (nsid_to_string (src,name)) =
+    compute_func_info
+      (\n. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) n))
+      ret (type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret)
+      (MAP SND args) /\
+  cenv.ce_func_param_types (nsid_to_string (src,name)) = MAP SND args /\
+  pvs = compute_pass_via_stack (MAP SND args) rc' /\
+  (!i. i < LENGTH args /\ EL i pvs ==> is_word_type (EL i (MAP SND args))) /\
+  EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args) /\
+  LENGTH es <= LENGTH args /\
+  LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
+    LENGTH args - LENGTH es /\
+  ds = omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es) /\
+  compile_stage_intcall_args compile_expr cenv es pvs
+    (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))) st2 =
+      (sup_ops,st2a) /\
+  compile_stage_intcall_args compile_expr
+    (cenv_without_defaults cenv (nsid_to_string (src,name))) ds (DROP (LENGTH es) pvs)
+    (DROP (LENGTH es) (TAKE (LENGTH args)
+      (cenv.ce_func_param_types (nsid_to_string (src,name))))) st2a = (def_ops,st3) /\
+  ilabel = internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
+    (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
+    cenv.ce_is_ctor /\
+  (0 < rc' ==> ?rb results mid ignored.
+     compile_alloc_buffer (32 * rc') sa = (rb,st2) /\
+     emit_multi_op INVOKE (Label ilabel::(sup_ops ++ def_ops)) rc' st3 = (results,mid) /\
+     store_multi_results rb.buf_operand results 0 mid = (ignored,sm) /\
+     vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rb)) /\
+  (rc' = 0 /\ 0 < rbs ==> ?rb ignored.
+     compile_alloc_buffer rbs sa = (rb,st2) /\
+     emit_void INVOKE (Label ilabel::rb.buf_operand::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
+     vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rb)) /\
+  (rc' = 0 /\ rbs = 0 ==> ?ignored. st2 = sa /\
+     emit_void INVOKE (Label ilabel::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
+     vv = StackValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (Lit 0w)) /\
+  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
+  (0 < rc' \/ 0 < rbs ==> ?rb q (w:bytes32).
+     compile_alloc_buffer (if 0 < rc' then 32 * rc' else rbs) sa = (rb,st2) /\
+     rb.buf_operand = Var q /\ rb.buf_size = (if 0 < rc' then 32 * rc' else rbs) /\
+     pin = SOME (q,w2n w,(if 0 < rc' then 32 * rc' else rbs))) /\
+  (* Supplied-stage success and defaults preparation. *)
+  (!tail. eval_exprs cx es
+    (es0 with gas_obs := gas_explicit marks entry.vs_gas_readings ++ tail) =
+      (INL xs,ee with gas_obs := tail)) /\
+  gas_path ctx func entry (LENGTH marks) (OK t) /\
+  expr_sim_inv_mods mods cenv cx tenv ee /\
+  cxd = cx with stk updated_by CONS (src,name) /\
+  supported_pure_exprs tops ds /\
+  well_typed_exprs (defaults_env (tenv with current_src := src)) ds /\
+  well_typed_exprs (tenv with current_src := src) ds /\
+  body_const_cells_agree mods cxd (tenv with current_src := src) ee /\
+  (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
+    eval_exprs cxd (DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts)
+      (ee with <|gas_obs := gs; scopes := scs|>)) /\
+  after_defaults = (\prev dvs.
+    bind
+      (bind (lift_option_type (bind_arguments (get_tenv cx) args (xs ++ dvs))
+                "IntCall bind_arguments") (\penv.
+       bind (lift_option_type (evaluate_type (get_tenv cx) ret)
+                "IntCall eval ret") (\rtv.
+       ignore_bind (lock_if_nr cx nr (is_view_mut mut))
+         (bind (push_function (src,name) penv cx) (\cxf.
+          bind (finally_unless_halt
+            (finally
+              (try (ignore_bind (eval_stmts cxf ss) (return NoneV)) handle_function)
+              (pop_function prev))
+            (unlock_if_nr cx nr (is_view_mut mut))) (\rv.
+          bind (lift_option_type (safe_cast rtv rv) "IntCall cast ret")
+               (\crv. return (Value crv)))))))) f) /\
+  (* Defaults-stage success with the supplied accumulator. *)
+  (!tail. eval_exprs cxd ds
+    (ee with gas_obs := gas_explicit dm t.vs_gas_readings ++ tail) =
+      (INL dvs,ed with gas_obs := tail)) /\
+  gas_path ctx func t (LENGTH dm) (OK u) /\
+  storage_trace_domain cxd st0 ed.storage_trace /\
+  expr_sim_inv_mods mods
+    (cenv with ce_module := src)
+    cxd (tenv with current_src := src) ed /\
+  LENGTH wd = LENGTH ([] ++ sup_ops ++ def_ops) /\
+  LENGTH (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args)) =
+    LENGTH ([] ++ sup_ops ++ def_ops) /\
+  eval_operands ([] ++ sup_ops ++ def_ops) u = SOME wd /\
+  EVERY (\op. op_taint tnd op = {}) ([] ++ sup_ops ++ def_ops) /\
+  (!j. j < LENGTH ([] ++ sup_ops ++ def_ops) /\
+       ~EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) ==>
+    ?b cap aid. op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = SOME (b,cap) /\
+      FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
+      sa.cs_next_id <= aid /\ aid < st3.cs_next_id /\ 32 <= cap /\
+      ?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid) /\
+  (!i j b k c l. i < j /\ j < LENGTH ([] ++ sup_ops ++ def_ops) /\
+       ~EL i (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) /\
+       ~EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) /\
+       op_prov Gd (EL i ([] ++ sup_ops ++ def_ops)) = SOME (b,k) /\
+       op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = SOME (c,l) ==>
+    regions_disjoint b k c l) /\
+  (!j rt. j < LENGTH ([] ++ sup_ops ++ def_ops) /\
+    evaluate_type (get_tenv cxd)
+      (EL j (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args))) = SOME rt ==>
+    value_has_type rt (EL j (xs ++ dvs)) /\ val_wf rt (EL j (xs ++ dvs)) /\
+    val_footprint rt (EL j (xs ++ dvs)) <= type_memory_size rt /\
+    (EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) ==>
+      EL j wd = typed_val_to_w256 rt (EL j (xs ++ dvs)) /\
+      op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = NONE) /\
+    (~EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) ==>
+      ?b cap aid. op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = SOME (b,cap) /\
+        FLOOKUP u.vs_allocas aid = SOME (b,cap) /\ sa.cs_next_id <= aid /\
+        aid < st3.cs_next_id /\ lo <= b /\ b+cap <= u.vs_alloca_next /\
+        b <= w2n (EL j wd) /\ w2n (EL j wd) + type_memory_size rt <= b+cap /\
+        (!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
+          val_in_memory rt (EL j (xs ++ dvs)) (w2n (EL j wd)) mem) /\
+        (!n lb sz. local_region
+           (cenv with ce_module := src)
+           ed.scopes u n lb sz ==> b+cap <= lb \/ lb+sz <= b) /\
+        (case pin of NONE => T | SOME (rb,pb,pk) => b+cap <= pb \/ pb+pk <= b))) /\
+  (case pin of NONE => T | SOME (rb,b,k) =>
+    FLOOKUP Gd rb = SOME (b,k) /\ op_taint tnd (Var rb) = {} /\
+    lookup_var rb u = SOME (n2w b) /\ FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,k) /\
+    sa.cs_next_id < st3.cs_next_id /\ lo <= b /\ b+k <= u.vs_alloca_next /\
+    not_fresh_at st3 rb /\
+    (!n lb sz. local_region
+       (cenv with ce_module := src)
+       ed.scopes u n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
+  wb_frame (cenv with ce_module := src)
+    es0 ed sa s0 u /\
+  ghost_kept_at lo
+    (cenv with ce_module := src)
+    es0 sa G0 tn0 s0 Gd tnd /\
+  alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
+  ~u.vs_halted /\ u.vs_current_bb = st3.cs_current_bb /\
+  u.vs_inst_idx = LENGTH st3.cs_current_insts /\
+  (!H. valid_horizon cxd st0 H ed.storage_trace ==>
+    stmt_state_rel H ctx func
+      (cenv with ce_module := src)
+      cxd ed u /\
+    storage_well_formed_on cxd ed (FST H) /\
+    ghost_inv_at (DF H) lo d
+      (cenv with ce_module := src)
+      cxd ed Gd tnd u) /\
+  gas_admissible ((\dvs src. after_defaults src.scopes dvs src) dvs) P ed ==>
+  ?penv tv.
+     ~u.vs_halted /\
+     compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
+     kc vv sm = (out,sb) /\
+     (!locked. lock_if_nr cx nr (is_view_mut mut) ed = (INL (),locked) ==>
+       !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
+         bind (intcall_rest_at cx src name mut nr ss ed.scopes tv) f
+           ((ed with scopes := [penv]) with gas_obs := tail)) /\
+     (!err failed. lock_if_nr cx nr (is_view_mut mut) ed = (INR err,failed) ==>
+       !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
+         (INR err,failed with <|scopes := ed.scopes; gas_obs := tail|>)) /\
+     (!H. valid_horizon cx st0 H ed.storage_trace ==>
+       intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sm
+         vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) ed.scopes penv tv
+         (ed with scopes := [penv]) u Gd tnd) /\
+     body_const_cells_agree mods cx tenv (ed with scopes := [penv]) /\
+     (!i. active_inst func i u ==> frag_reachable ctx func s0 func i u) /\
+     (?H. valid_horizon cx st0 H ed.storage_trace) /\
+     gas_admissible (bind (intcall_rest_at cx src name mut nr ss ed.scopes tv) f)
+       P (ed with scopes := [penv])
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `ilabel = _` SUBST_ALL_TAC >>
@@ -9435,10 +9614,10 @@ Proof
             qpat_assum `compute_func_info _ _ _ _ = (rc',rbs,pvs)` mp_tac >>
             simp[NoAsms,compute_func_info_def] >> strip_tac >> simp[]) >>
          `ALL_DISTINCT (MAP FST args)` by
-           (`supported_function_body tops vis args ss` by
+           (`supported_function_body (main_module mods) vis args ss` by
               (qpat_assum `contract_inv mods exps ctx cenv cx` mp_tac >>
                simp[NoAsms,bodyInvSplitTheory.contract_inv_def] >>
-               DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+               disch_then (map_every assume_tac o CONJUNCTS) >>
                qpat_assum `!s ts v m n r f ps ds rt b. _ ==> supported_declaration_body _ _ /\ _`
                  (qspecl_then [`src`,`tops`,`vis`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`ss`] mp_tac) >>
                (impl_tac >- simp[]) >>
@@ -10153,195 +10332,6 @@ Proof
     (fn th => once_rewrite_tac[GSYM th]) >>
   qpat_assum `storage_trace_domain cxd st0 ed.storage_trace`
     (ACCEPT_TAC o REWRITE_RULE[vyperStorageFootprintTheory.storage_trace_domain_def])
-QED
-*)
-Theorem intcall_args_after_defaults_data:
-  (* Caller preparation and compile layout. *)
-  well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
-  (contract_inv mods exps ctx cenv cx /\
-   module_body_inv mods caller_src caller_tops cenv cx) /\
-  expr_sim_inv_mods mods cenv cx tenv es0 /\
-  ~MEM (src,name) cx.stk /\
-  get_module_code cx src = SOME tops /\
-  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  ((src = NONE /\ mods = [(NONE,tops)]) \/
-    MEM (src,name) (linked_live_functions mods exps)) /\
-  evaluate_type (get_tenv cx) ret = SOME rtv /\
-  call_evaluation_safe cx ((src,name)::int_calls_exprs es) /\
-  (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
-  compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
-  kc vv sm = (out,sb) /\
-  fn_has_code sa sb func /\ fn_has_code sa st2 func /\ fn_has_code st3 sm func /\
-  cs_extends sa st2 /\ cs_extends st2 st2a /\ cs_extends st2a st3 /\
-  cs_extends st3 sm /\ cs_extends sm sb /\
-  MEM func ctx.ctx_functions /\ fn_inst_ids_distinct func /\
-  local_ptrs_reserved cenv sa /\
-  cenv.ce_func_info (nsid_to_string (src,name)) = (rc',rbs,pvs) /\
-  cenv.ce_func_info (nsid_to_string (src,name)) =
-    compute_func_info
-      (\n. MAP (FST o SND) (get_struct_fields (make_struct_fields_map_mods mods) n))
-      ret (type_mem_bytes (get_struct_fields (make_struct_fields_map_mods mods)) ret)
-      (MAP SND args) /\
-  cenv.ce_func_param_types (nsid_to_string (src,name)) = MAP SND args /\
-  pvs = compute_pass_via_stack (MAP SND args) rc' /\
-  (!i. i < LENGTH args /\ EL i pvs ==> is_word_type (EL i (MAP SND args))) /\
-  EVERY (\t. type_memory_bytes cenv t < 2 ** 64) (MAP SND args) /\
-  LENGTH es <= LENGTH args /\
-  LENGTH (omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es)) =
-    LENGTH args - LENGTH es /\
-  ds = omitted_defaults cenv (nsid_to_string (src,name)) (LENGTH es) /\
-  compile_stage_intcall_args compile_expr cenv es pvs
-    (TAKE (LENGTH args) (cenv.ce_func_param_types (nsid_to_string (src,name)))) st2 =
-      (sup_ops,st2a) /\
-  compile_stage_intcall_args compile_expr
-    (cenv_without_defaults cenv (nsid_to_string (src,name))) ds (DROP (LENGTH es) pvs)
-    (DROP (LENGTH es) (TAKE (LENGTH args)
-      (cenv.ce_func_param_types (nsid_to_string (src,name))))) st2a = (def_ops,st3) /\
-  ilabel = internal_fn_label (cenv.ce_func_ids (nsid_to_string (src,name)))
-    (nsid_to_string (src,name)) (cenv.ce_func_param_types (nsid_to_string (src,name)))
-    cenv.ce_is_ctor /\
-  (0 < rc' ==> ?rb results mid ignored.
-     compile_alloc_buffer (32 * rc') sa = (rb,st2) /\
-     emit_multi_op INVOKE (Label ilabel::(sup_ops ++ def_ops)) rc' st3 = (results,mid) /\
-     store_multi_results rb.buf_operand results 0 mid = (ignored,sm) /\
-     vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rb)) /\
-  (rc' = 0 /\ 0 < rbs ==> ?rb ignored.
-     compile_alloc_buffer rbs sa = (rb,st2) /\
-     emit_void INVOKE (Label ilabel::rb.buf_operand::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
-     vv = LocatedValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (base_ptr rb)) /\
-  (rc' = 0 /\ rbs = 0 ==> ?ignored. st2 = sa /\
-     emit_void INVOKE (Label ilabel::(sup_ops ++ def_ops)) st3 = (ignored,sm) /\
-     vv = StackValue (cenv.ce_func_return_type (nsid_to_string (src,name))) (Lit 0w)) /\
-  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-       (s0,G0,tn0) [] (OK entry,Ga,tna)) /\
-  (0 < rc' \/ 0 < rbs ==> ?rb q (w:bytes32).
-     compile_alloc_buffer (if 0 < rc' then 32 * rc' else rbs) sa = (rb,st2) /\
-     rb.buf_operand = Var q /\ rb.buf_size = (if 0 < rc' then 32 * rc' else rbs) /\
-     pin = SOME (q,w2n w,(if 0 < rc' then 32 * rc' else rbs))) /\
-  (* Supplied-stage success and defaults preparation. *)
-  (!tail. eval_exprs cx es
-    (es0 with gas_obs := gas_explicit marks entry.vs_gas_readings ++ tail) =
-      (INL xs,ee with gas_obs := tail)) /\
-  gas_path ctx func entry (LENGTH marks) (OK t) /\
-  expr_sim_inv_mods mods cenv cx tenv ee /\
-  cxd = cx with stk updated_by CONS (src,name) /\
-  supported_pure_exprs tops ds /\
-  well_typed_exprs (defaults_env (tenv with current_src := src)) ds /\
-  well_typed_exprs (tenv with current_src := src) ds /\
-  body_const_cells_agree mods cxd (tenv with current_src := src) ee /\
-  (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
-    eval_exprs cxd (DROP (LENGTH dflts - (LENGTH args - LENGTH es)) dflts)
-      (ee with <|gas_obs := gs; scopes := scs|>)) /\
-  after_defaults = (\prev dvs.
-    bind
-      (bind (lift_option_type (bind_arguments (get_tenv cx) args (xs ++ dvs))
-                "IntCall bind_arguments") (\penv.
-       bind (lift_option_type (evaluate_type (get_tenv cx) ret)
-                "IntCall eval ret") (\rtv.
-       ignore_bind (lock_if_nr cx nr (is_view_mut mut))
-         (bind (push_function (src,name) penv cx) (\cxf.
-          bind (finally_unless_halt
-            (finally
-              (try (ignore_bind (eval_stmts cxf ss) (return NoneV)) handle_function)
-              (pop_function prev))
-            (unlock_if_nr cx nr (is_view_mut mut))) (\rv.
-          bind (lift_option_type (safe_cast rtv rv) "IntCall cast ret")
-               (\crv. return (Value crv)))))))) f) /\
-  (* Defaults-stage success with the supplied accumulator. *)
-  (!tail. eval_exprs cxd ds
-    (ee with gas_obs := gas_explicit dm t.vs_gas_readings ++ tail) =
-      (INL dvs,ed with gas_obs := tail)) /\
-  gas_path ctx func t (LENGTH dm) (OK u) /\
-  storage_trace_domain cxd st0 ed.storage_trace /\
-  expr_sim_inv_mods mods
-    (cenv with ce_module := src)
-    cxd (tenv with current_src := src) ed /\
-  LENGTH wd = LENGTH ([] ++ sup_ops ++ def_ops) /\
-  LENGTH (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args)) =
-    LENGTH ([] ++ sup_ops ++ def_ops) /\
-  eval_operands ([] ++ sup_ops ++ def_ops) u = SOME wd /\
-  EVERY (\op. op_taint tnd op = {}) ([] ++ sup_ops ++ def_ops) /\
-  (!j. j < LENGTH ([] ++ sup_ops ++ def_ops) /\
-       ~EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) ==>
-    ?b cap aid. op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = SOME (b,cap) /\
-      FLOOKUP u.vs_allocas aid = SOME (b,cap) /\
-      sa.cs_next_id <= aid /\ aid < st3.cs_next_id /\ 32 <= cap /\
-      ?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid) /\
-  (!i j b k c l. i < j /\ j < LENGTH ([] ++ sup_ops ++ def_ops) /\
-       ~EL i (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) /\
-       ~EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) /\
-       op_prov Gd (EL i ([] ++ sup_ops ++ def_ops)) = SOME (b,k) /\
-       op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = SOME (c,l) ==>
-    regions_disjoint b k c l) /\
-  (!j rt. j < LENGTH ([] ++ sup_ops ++ def_ops) /\
-    evaluate_type (get_tenv cxd)
-      (EL j (TAKE (LENGTH es) (MAP SND args) ++ DROP (LENGTH es) (MAP SND args))) = SOME rt ==>
-    value_has_type rt (EL j (xs ++ dvs)) /\ val_wf rt (EL j (xs ++ dvs)) /\
-    val_footprint rt (EL j (xs ++ dvs)) <= type_memory_size rt /\
-    (EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) ==>
-      EL j wd = typed_val_to_w256 rt (EL j (xs ++ dvs)) /\
-      op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = NONE) /\
-    (~EL j (TAKE (LENGTH es) pvs ++ DROP (LENGTH es) pvs) ==>
-      ?b cap aid. op_prov Gd (EL j ([] ++ sup_ops ++ def_ops)) = SOME (b,cap) /\
-        FLOOKUP u.vs_allocas aid = SOME (b,cap) /\ sa.cs_next_id <= aid /\
-        aid < st3.cs_next_id /\ lo <= b /\ b+cap <= u.vs_alloca_next /\
-        b <= w2n (EL j wd) /\ w2n (EL j wd) + type_memory_size rt <= b+cap /\
-        (!mem. mem_agree_outside tnd.t_mem u.vs_memory mem ==>
-          val_in_memory rt (EL j (xs ++ dvs)) (w2n (EL j wd)) mem) /\
-        (!n lb sz. local_region
-           (cenv with ce_module := src)
-           ed.scopes u n lb sz ==> b+cap <= lb \/ lb+sz <= b) /\
-        (case pin of NONE => T | SOME (rb,pb,pk) => b+cap <= pb \/ pb+pk <= b))) /\
-  (case pin of NONE => T | SOME (rb,b,k) =>
-    FLOOKUP Gd rb = SOME (b,k) /\ op_taint tnd (Var rb) = {} /\
-    lookup_var rb u = SOME (n2w b) /\ FLOOKUP u.vs_allocas sa.cs_next_id = SOME (b,k) /\
-    sa.cs_next_id < st3.cs_next_id /\ lo <= b /\ b+k <= u.vs_alloca_next /\
-    not_fresh_at st3 rb /\
-    (!n lb sz. local_region
-       (cenv with ce_module := src)
-       ed.scopes u n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
-  wb_frame (cenv with ce_module := src)
-    es0 ed sa s0 u /\
-  ghost_kept_at lo
-    (cenv with ce_module := src)
-    es0 sa G0 tn0 s0 Gd tnd /\
-  alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
-  ~u.vs_halted /\ u.vs_current_bb = st3.cs_current_bb /\
-  u.vs_inst_idx = LENGTH st3.cs_current_insts /\
-  (!H. valid_horizon cxd st0 H ed.storage_trace ==>
-    stmt_state_rel H ctx func
-      (cenv with ce_module := src)
-      cxd ed u /\
-    storage_well_formed_on cxd ed (FST H) /\
-    ghost_inv_at (DF H) lo d
-      (cenv with ce_module := src)
-      cxd ed Gd tnd u) /\
-  gas_admissible ((\dvs src. after_defaults src.scopes dvs src) dvs) P ed ==>
-  ?penv tv.
-     ~u.vs_halted /\
-     compile_expr cenv ty (Call ann (IntCall (src,name)) es dflt) sa = (vv,sm) /\
-     kc vv sm = (out,sb) /\
-     (!locked. lock_if_nr cx nr (is_view_mut mut) ed = (INL (),locked) ==>
-       !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
-         bind (intcall_rest_at cx src name mut nr ss ed.scopes tv) f
-           ((ed with scopes := [penv]) with gas_obs := tail)) /\
-     (!err failed. lock_if_nr cx nr (is_view_mut mut) ed = (INR err,failed) ==>
-       !tail. after_defaults ed.scopes dvs (ed with gas_obs := tail) =
-         (INR err,failed with <|scopes := ed.scopes; gas_obs := tail|>)) /\
-     (!H. valid_horizon cx st0 H ed.storage_trace ==>
-       intcall_entry_full_mods (DF,lo,d) H mods src tops ctx func cenv cx tenv name es sa sm
-         vv s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) ed.scopes penv tv
-         (ed with scopes := [penv]) u Gd tnd) /\
-     body_const_cells_agree mods cx tenv (ed with scopes := [penv]) /\
-     (!i. active_inst func i u ==> frag_reachable ctx func s0 func i u) /\
-     (?H. valid_horizon cx st0 H ed.storage_trace) /\
-     gas_admissible (bind (intcall_rest_at cx src name mut nr ss ed.scopes tv) f)
-       P (ed with scopes := [penv])
-Proof
-  cheat
 QED
 
 Theorem intcall_args_full:

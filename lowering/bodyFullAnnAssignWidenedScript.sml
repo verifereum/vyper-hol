@@ -31,7 +31,7 @@ Theorem annassign_widened_full_layout:
     arg_type_fits (lowered_value_type ce e) (expr_type e)) /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
   type_memory_bytes ce typ < 2 ** 64 /\
-  supported_expr tops e /\ ce.ce_func_return_type = build_func_return_type_mods mods /\
+  ce.ce_func_return_type = build_func_return_type_mods mods /\
   contract_inv mods exps ctx ce cx /\ module_body_inv mods ce.ce_module tops ce cx ==>
   ?stv.
     ~is_bytestring_type typ /\
@@ -202,7 +202,7 @@ QED
    allocation/RHS prefix is a theorem dependency, never an assumption. *)
 Theorem annassign_widened_full_execution:
   (contract_inv mods exps ctx old cx /\
-     module_body_inv mods old.ce_module tops old cx) /\ supported_expr tops e /\
+     module_body_inv mods old.ce_module tops old cx) /\
   type_widens_to env.type_defs (expr_type e) typ /\
   ~is_word_type typ /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
   type_memory_bytes old typ < 2 ** 64 /\
