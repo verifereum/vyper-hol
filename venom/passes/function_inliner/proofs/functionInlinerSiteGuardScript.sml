@@ -1,7 +1,8 @@
 Theory functionInlinerSiteGuard
 Ancestors
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
-  o1LowerDloadOccurrence
+  o1LowerDloadOccurrence contextRawReachable unitMemInv
+  concretizePtrCoverageStaticMemReachability
   venomExecSemantics contextCodegenRel venomInst venomState venomWf
   finite_map pred_set words list
 
@@ -80,7 +81,13 @@ Theorem guarded_frame_reachable_plain:
     guarded_frame_reachable vs C stk PG G tn fn inst s ==>
     frame_reachable vs C stk PG G tn fn inst s
 Proof
-  cheat
+  ho_match_mp_tac guarded_frame_reachable_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[frame_reachable_entry]
+  >- metis_tac[frame_reachable_next]
+  >- metis_tac[frame_reachable_block]
+  >- metis_tac[frame_reachable_call]
+  >> metis_tac[frame_reachable_ret]
 QED
 
 Theorem frame_reachable_guarded:
@@ -90,7 +97,27 @@ Theorem frame_reachable_guarded:
     frame_reachable vs C stk PG G tn fn inst s ==>
     guarded_frame_reachable vs C stk PG G tn fn inst s
 Proof
-  cheat
+  `!vs C stk PG G tn fn inst s.
+     frame_reachable vs C stk PG G tn fn inst s ==>
+     EVERY wf_function C.ctx_functions /\
+     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C ==>
+     guarded_frame_reachable vs C stk PG G tn fn inst s`
+  suffices_by metis_tac[] >>
+  ho_match_mp_tac frame_reachable_strongind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac
+  >- (rename1 `active_inst fn inst s` >>
+      `raw_reachable vs C fn inst s` by metis_tac[raw_reachable_entry] >>
+      fs[inlined_frames_fit_def] >> metis_tac[guarded_frame_reachable_entry]) >>
+  `!fn inst s. raw_reachable vs C fn inst s ==>
+       inliner_allocation_fits vs C inst s` by
+    (fs[inlined_frames_fit_def, inlined_dallocas_fit_def,
+        inliner_allocation_fits_def] >> metis_tac[]) >>
+  drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
+  first_x_assum (drule_then assume_tac) (* allocation fit at the predecessor *)
+  >- metis_tac[guarded_frame_reachable_next]
+  >- metis_tac[guarded_frame_reachable_block]
+  >- metis_tac[guarded_frame_reachable_call]
+  >> metis_tac[guarded_frame_reachable_ret]
 QED
 
 Definition inliner_guarded_access_def:
@@ -113,8 +140,106 @@ Theorem guarded_frame_reachable_occurrence_annotation:
       occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
       occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s
 Proof
-  cheat
+  `!vs C stk PG G tn fn inst s.
+    guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+    !lo P. vs.vs_allocas = FEMPTY /\
+      EVERY (fn_ptr_ok P) C.ctx_functions /\ inliner_guarded_access lo C vs ==>
+    ?n a U B HP H.
+      occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+      occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s`
+    suffices_by metis_tac[] >>
+  ho_match_mp_tac guarded_frame_reachable_strongind >> rpt conj_tac
+  >- suspend "entry"
+  >- suspend "next"
+  >- suspend "block"
+  >- suspend "call"
+  >> suspend "ret"
 QED
+
+Resume guarded_frame_reachable_occurrence_annotation[entry]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qexistsl [`1`, `0`, `[]`, `FEMPTY`, `[]`, `FEMPTY`] >>
+  conj_tac >- (irule occ_frame_reachable_entry >> metis_tac[]) >>
+  drule ptrDisciplineEmptyTaintTheory.enters_block_allocas >>
+  simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
+       occurrence_env_ok_def, occurrence_saved_ok_def]
+QED
+
+Resume guarded_frame_reachable_occurrence_annotation[next]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`lo`, `P`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl [`n`, `a`, `U`, `occurrence_sites_step a B inst s'`, `HP`,
+            `occurrence_step a HP H inst s'`] >>
+  conj_tac >- (irule occ_frame_reachable_next >> metis_tac[]) >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  drule o1LowerDloadGhostTheory.frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  `?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions` by
+    (qpat_x_assum `active_inst fn inst s` mp_tac >>
+     rewrite_tac[active_inst_def] >> strip_tac >> qexists_tac `bb` >>
+     simp[] >>
+     qpat_x_assum `EL _ _ = inst` (SUBST1_TAC o SYM) >> simp[EL_MEM]) >>
+  `inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp` by
+    (strip_tac >>
+     `MEM inst (fn_insts fn)` by
+       (simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+        qexists_tac `bb` >> simp[]) >>
+     `ctx_has_dalloca C` by
+       (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+        qexists_tac `fn` >> simp[] >> qexists_tac `inst` >> simp[]) >>
+     `allocas_below_fmp s` by
+       (qpat_x_assum `inliner_guarded_access _ _ _`
+          (strip_assume_tac o REWRITE_RULE [inliner_guarded_access_def]) >>
+        first_x_assum drule >> simp[]) >>
+     drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
+     strip_tac >>
+     gvs[dyn_floor_def, allocas_below_fmp_def]) >>
+  `(inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
+   !o1 o2. inst.inst_operands = [o1; o2] ==>
+     op_prov G o1 = NONE \/ op_prov G o2 = NONE` by
+    (rpt strip_tac >>
+     `affine_pointer_ops fn (ptr_roots P fn)` by
+       (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     qpat_x_assum `affine_pointer_ops _ _`
+       (mp_tac o SRULE [pointerConfinedDefsTheory.affine_pointer_ops_def,
+                        LET_THM, GSYM fn_pv_def]) >>
+     disch_then (qspecl_then [`bb`, `inst`, `o1`, `o2`] mp_tac) >> simp[] >>
+     Cases_on `o1` >> Cases_on `o2` >>
+     gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]) >>
+  irule occurrence_annotation_next >> metis_tac[]
+QED
+
+Resume guarded_frame_reachable_occurrence_annotation[block]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`lo`, `P`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl [`n`, `a`, `U`, `B`, `HP`, `entry_prov fn s' H`] >>
+  conj_tac >- (irule occ_frame_reachable_block >> metis_tac[]) >>
+  irule occurrence_annotation_block >> metis_tac[]
+QED
+
+Resume guarded_frame_reachable_occurrence_annotation[call]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`lo`, `P`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl [`SUC n`, `n`, `<| of_owner := a; of_prov := H; of_params := HP |> :: U`,
+            `B`, `MAP (op_prov H) ops`, `FEMPTY`] >>
+  conj_tac >- (irule occ_frame_reachable_call >> metis_tac[]) >>
+  irule occurrence_annotation_call >> metis_tac[]
+QED
+
+Resume guarded_frame_reachable_occurrence_annotation[ret]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`lo`, `P`] mp_tac) >> simp[] >> strip_tac >>
+  drule occ_frame_reachable_stack_length >> Cases_on `U` >> simp[] >> strip_tac >>
+  rename1 `LENGTH U = LENGTH stk` >>
+  rename1 `occurrence_annotation_ok _ n a (u::U) B HP H _ _ _ _` >>
+  qexistsl [`n`, `u.of_owner`, `U`, `DRESTRICT B {id | FST id <> a}`,
+            `u.of_params`, `DRESTRICT u.of_prov (COMPL (set f.cf_inst.inst_outputs))`] >>
+  conj_tac >- (irule occ_frame_reachable_ret >> metis_tac[]) >>
+  irule (INST_TYPE [alpha |-> ``:string``] occurrence_annotation_return) >>
+  metis_tac[]
+QED
+
+Finalise guarded_frame_reachable_occurrence_annotation
 
 Definition inliner_guarded_final_taint_def:
   inliner_guarded_final_taint vs C t tt R <=>
@@ -174,7 +299,29 @@ Theorem inliner_site_inv_guarded:
   !D C vs ist.
     inliner_site_inv D C vs ist ==> inliner_guarded_site_inv D C vs ist
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> drule_then assume_tac inliner_site_inv_wf >>
+  fs[inliner_site_inv_def, mem_inv_raw_reachable] >>
+  `inliner_guarded_access lo C vs` by
+    (fs[ptr_discipline_def, inliner_uncut_rfp_checked_def] >>
+     simp[inliner_guarded_access_def] >> rpt gen_tac >> strip_tac >>
+     drule_then assume_tac guarded_frame_reachable_plain >> metis_tac[]) >>
+  `!stk PG G tn fn inst s.
+     guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+     s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
+     w2n s.vs_initial_fmp <= w2n s.vs_fmp /\ dload_offset_ok C fn inst s` by
+    (rpt gen_tac >> strip_tac >>
+     drule_then assume_tac guarded_frame_reachable_plain >>
+     drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
+     fs[raw_mem_ok_def] >> metis_tac[]) >>
+  `inliner_guarded_taint D C vs` by
+    (fs[taint_within_def] >> simp[inliner_guarded_taint_def] >> conj_tac
+     >- metis_tac[guarded_frame_reachable_plain]
+     >> rpt gen_tac >> strip_tac >>
+     `final_taint vs C t tt R` by
+       (fs[inliner_guarded_final_taint_def, final_taint_def] >>
+        metis_tac[guarded_frame_reachable_plain]) >>
+     metis_tac[]) >>
+  simp[inliner_guarded_site_inv_def] >> metis_tac[]
 QED
 
 Theorem inliner_guarded_site_inv_full:
@@ -183,5 +330,27 @@ Theorem inliner_guarded_site_inv_full:
     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C ==>
     inliner_site_inv D C vs ist
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> fs[inliner_guarded_site_inv_def] >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
+     guarded_frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[frame_reachable_guarded] >>
+  `ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs` by
+    (fs[inliner_guarded_access_def] >>
+     simp[ptr_discipline_def, inliner_uncut_rfp_checked_def] >> conj_tac
+     >- (qexists_tac `P` >> simp[] >> metis_tac[])
+     >> metis_tac[]) >>
+  `!fn inst s. raw_reachable vs C fn inst s ==>
+      raw_mem_ok C fn inst s /\ dload_offset_ok C fn inst s` by
+    (rpt gen_tac >> strip_tac >> drule ptr_raw_reachable_frame >> strip_tac >>
+     fs[raw_mem_ok_def, inlined_dallocas_fit_def] >> metis_tac[]) >>
+  `taint_within D C vs` by
+    (fs[inliner_guarded_taint_def] >> simp[taint_within_def] >> conj_tac
+     >- metis_tac[]
+     >> rpt gen_tac >> strip_tac >>
+     `inliner_guarded_final_taint vs C s_h tn R` by
+       (fs[final_taint_def, inliner_guarded_final_taint_def] >>
+        metis_tac[]) >>
+     metis_tac[]) >>
+  simp[inliner_site_inv_def, mem_inv_raw_reachable] >> metis_tac[]
 QED
