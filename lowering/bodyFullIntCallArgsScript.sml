@@ -7795,54 +7795,7 @@ Proof
   pop_assum SUBST1_TAC >> first_assum MATCH_ACCEPT_TAC
 QED
 
-Theorem intcall_args_defaults_source_setup[local]:
-  (contract_inv mods exps ctx cenv cx /\
-   module_body_inv mods caller_src caller_tops cenv cx) /\
-  body_const_cells_agree mods cx tenv es0 /\
-  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
-  EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
-  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  ((src = NONE /\ mods = [(NONE,tops)]) \/
-    MEM (src,name) (linked_live_functions mods exps)) /\
-  expr_sim_inv_mods mods cenv cx tenv ee /\
-  eval_exprs cx es (es0 with gas_obs := obs) = (INL xs,ee with gas_obs := []) /\
-  length_skip = LENGTH dflts - (LENGTH args - LENGTH es) /\
-  cxd = cx with stk updated_by CONS (src,name) /\
-  ds = DROP length_skip (subst_consts_exprs_mods (consts_env_mods mods) dflts) /\
-  ~supported_exprs_exists (const_name_root_mods mods) ds ==>
-  contract_inv mods exps ctx
-    (cenv with ce_module := src) cxd /\
-  module_body_inv mods src tops
-    (cenv with ce_module := src) cxd /\
-  expr_sim_inv_mods mods
-    (cenv with ce_module := src)
-    cxd (tenv with current_src := src) ee /\
-  EVERY (\e. expr_body_pre_mods mods
-    (cenv with ce_module := src)
-    cxd (tenv with current_src := src) e ee) ds /\
-  body_const_cells_agree mods cxd (tenv with current_src := src) ee /\
-  (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
-    eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)) /\
-  supported_pure_exprs tops ds /\
-  well_typed_exprs (defaults_env (tenv with current_src := src)) ds /\
-  (!s res fin. eval_exprs cxd ds s = (res,fin) ==> fin.scopes = s.scopes) /\
-  (!s scs. eval_exprs cxd ds (s with scopes := scs) =
-    (FST (eval_exprs cxd ds s), SND (eval_exprs cxd ds s) with scopes := scs)) /\
-  EVERY (runtime_constant_expr mods) ds /\
-  ~supported_exprs_exists (\e. case e of
-      Builtin _ bt args => ~builtin_args_length_ok bt (LENGTH args)
-    | TypeBuiltin _ bt _ args => ~type_builtin_args_length_ok bt (LENGTH args)
-    | _ => F) ds /\
-  (!next gs.
-    (bind get_scopes (\prev.
-      bind (finally (ignore_bind (set_scopes [FEMPTY])
-        (eval_exprs cxd (DROP length_skip dflts))) (set_scopes prev)) (next prev))
-      (ee with gas_obs := gs) : ('r + exception) # evaluation_state) =
-    bind (eval_exprs cxd ds) (\vs src. next src.scopes vs src)
-      (ee with gas_obs := gs))
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `well_typed_expr tenv (Call ann (IntCall (src,name)) es dflt) /\
@@ -7903,6 +7856,58 @@ Proof
   `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
   drule_all_then strip_assume_tac intcall_args_default_scope_replay >>
   rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem intcall_args_defaults_source_setup[local]:
+  (contract_inv mods exps ctx cenv cx /\
+   module_body_inv mods caller_src caller_tops cenv cx) /\
+  body_const_cells_agree mods cx tenv es0 /\
+  expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+  EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es /\
+  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
+  ALOOKUP mods src = SOME tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  ((src = NONE /\ mods = [(NONE,tops)]) \/
+    MEM (src,name) (linked_live_functions mods exps)) /\
+  expr_sim_inv_mods mods cenv cx tenv ee /\
+  eval_exprs cx es (es0 with gas_obs := obs) = (INL xs,ee with gas_obs := []) /\
+  length_skip = LENGTH dflts - (LENGTH args - LENGTH es) /\
+  cxd = cx with stk updated_by CONS (src,name) /\
+  ds = DROP length_skip (subst_consts_exprs_mods (consts_env_mods mods) dflts) /\
+  ~supported_exprs_exists (const_name_root_mods mods) ds ==>
+  contract_inv mods exps ctx
+    (cenv with ce_module := src) cxd /\
+  module_body_inv mods src tops
+    (cenv with ce_module := src) cxd /\
+  expr_sim_inv_mods mods
+    (cenv with ce_module := src)
+    cxd (tenv with current_src := src) ee /\
+  EVERY (\e. expr_body_pre_mods mods
+    (cenv with ce_module := src)
+    cxd (tenv with current_src := src) e ee) ds /\
+  body_const_cells_agree mods cxd (tenv with current_src := src) ee /\
+  (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
+    eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)) /\
+  supported_pure_exprs (main_module mods) ds /\
+  well_typed_exprs (defaults_env (tenv with current_src := src)) ds /\
+  (!s res fin. eval_exprs cxd ds s = (res,fin) ==> fin.scopes = s.scopes) /\
+  (!s scs. eval_exprs cxd ds (s with scopes := scs) =
+    (FST (eval_exprs cxd ds s), SND (eval_exprs cxd ds s) with scopes := scs)) /\
+  EVERY (runtime_constant_expr mods) ds /\
+  ~supported_exprs_exists (\e. case e of
+      Builtin _ bt args => ~builtin_args_length_ok bt (LENGTH args)
+    | TypeBuiltin _ bt _ args => ~type_builtin_args_length_ok bt (LENGTH args)
+    | _ => F) ds /\
+  (!next gs.
+    (bind get_scopes (\prev.
+      bind (finally (ignore_bind (set_scopes [FEMPTY])
+        (eval_exprs cxd (DROP length_skip dflts))) (set_scopes prev)) (next prev))
+      (ee with gas_obs := gs) : ('r + exception) # evaluation_state) =
+    bind (eval_exprs cxd ds) (\vs src. next src.scopes vs src)
+      (ee with gas_obs := gs))
+Proof
+  cheat
 QED
 
 Theorem intcall_args_defaults_machine_setup[local]:

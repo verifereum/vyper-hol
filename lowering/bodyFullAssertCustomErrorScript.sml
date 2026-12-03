@@ -12,37 +12,12 @@ Ancestors
   venomExecSemantics venomState
   bodyFullPreds bodySimFull gasShadow bodySim exprSimHypsDefs supportedStmts
   reasonSourceProps loweringPosts vyperInterpreter vyperTypeSystem vyperState vyperAST list
-  bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  compileUnit bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   exprBodyPreProps[qualified,ignore_grammar]
 
 val _ = Parse.hide "body";
 
-Theorem compile_assert_custom_frag_full_from_raise:
-  !cx e err DF lo d PG tops bindings ctx shadow_ctx func
-   shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_stmt_full_ok_mods mods exps cx (Raise (RaiseCustomError err))) /\
-    body_expr_full_ok_mods mods exps cx e /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Assert e (AssertCustomError err)) /\
-    (!target. supported_stmt_expr_exists
-       (expr_abi_decode_target_root target) (Assert e (AssertCustomError err)) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (Assert e (AssertCustomError err)) = SOME env' /\
-    stmt_exprs_ok cenv (Assert e (AssertCustomError err)) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (Assert e (AssertCustomError err)) /\
-    call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assert e (AssertCustomError err)))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertCustomError err))))
-      (eval_stmt cx (Assert e (AssertCustomError err))) es
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Proof
   rpt gen_tac >> strip_tac >>
   `EVERY (source_body_call_supported cx)
@@ -111,7 +86,39 @@ Proof
   conj_tac >- gvs[halt_exit_def] >>
   Cases_on `r` >> gvs[expr_exit_def]
 QED
+*)
+Theorem compile_assert_custom_frag_full_from_raise:
+  !cx e err DF lo d PG tops bindings ctx shadow_ctx func
+   shadow_func cenv env env' ret_ty lctx RetQ es.
+    (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_stmt_full_ok_mods mods exps cx (Raise (RaiseCustomError err))) /\
+    body_expr_full_ok_mods mods exps cx e /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt (main_module mods) bindings (Assert e (AssertCustomError err)) /\
+    (!target. supported_stmt_expr_exists
+       (expr_abi_decode_target_root target) (Assert e (AssertCustomError err)) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Assert e (AssertCustomError err)) = SOME env' /\
+    stmt_exprs_ok cenv (Assert e (AssertCustomError err)) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Assert e (AssertCustomError err)) /\
+    call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err))) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ret_ty (Assert e (AssertCustomError err)))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertCustomError err))))
+      (eval_stmt cx (Assert e (AssertCustomError err))) es
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume compile_assert_custom_frag_full_from_raise[selected]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -149,7 +156,9 @@ Resume compile_assert_custom_frag_full_from_raise[selected]:
   >- suspend "true" >>
   suspend "false"
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume compile_assert_custom_frag_full_from_raise[true]:
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`G1`, `mid`, `INL ()`, `jump_to sb.cs_current_bb t`, `tn1`] >>
@@ -196,7 +205,9 @@ Resume compile_assert_custom_frag_full_from_raise[true]:
          gvs[ptrDisciplineTheory.allocas_below_fmp_def, jump_to_def] >>
          strip_tac >> fs[]]
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume compile_assert_custom_frag_full_from_raise[false]:
   qpat_assum `!H. gas_origin_ptr_path _ _ _ _`
     (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -250,7 +261,9 @@ Resume compile_assert_custom_frag_full_from_raise[false]:
   qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- suspend "post" >> simp[]
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume compile_assert_custom_frag_full_from_raise[entry]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (qpat_assum `contract_inv _ _ _ _ _` (mp_then Any mp_tac
@@ -333,12 +346,17 @@ Resume compile_assert_custom_frag_full_from_raise[entry]:
   simp[gas_shadow_stmt_def, gas_shadow_raise_reason_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume compile_assert_custom_frag_full_from_raise[post]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!tail. eval_stmt _ _ _ = _` (qspec_then `[]` assume_tac) >>
   drule eval_raise_custom_non_normal >>
   gvs[stmt_lands_def]
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Finalise compile_assert_custom_frag_full_from_raise
+*)
