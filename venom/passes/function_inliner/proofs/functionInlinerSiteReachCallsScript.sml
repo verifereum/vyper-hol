@@ -302,6 +302,145 @@ Proof
   irule scfg_frame_operand_defined >> qexistsl_tac [`C`,`s.rc_fn`,`s.rc_inst`,`r`] >> simp[]
 QED
 
+Definition inl_reach_return_cursor_def:
+  inl_reach_return_cursor c cf stk i st =
+    let keep = COMPL (set cf.cf_inst.inst_outputs) in
+      <|rc_stack := stk; rc_params := cf.cf_params;
+        rc_prov := DRESTRICT cf.cf_prov keep;
+        rc_taint := c.rc_taint with t_var := DRESTRICT cf.cf_tvar keep;
+        rc_fn := cf.cf_fn; rc_inst := i;
+        rc_state := st with vs_inst_idx := SUC cf.cf_state.vs_inst_idx|>
+End
+
+Theorem inl_reach_return_step:
+  si.inst_opcode = RET /\ ti.inst_opcode = RET /\
+  si.inst_operands = ops ++ [pc] /\ ti.inst_operands = ops ++ [pc] /\
+  eval_operands ops s = eval_operands ops t /\ IS_SOME (eval_operand pc s) /\
+  step_inst fuel C' ti t = IntRet ret te ==>
+  step_inst 0 C si s = IntRet ret s /\ ret.iret_adopt_fmp = NONE /\ te = t
+Proof
+  strip_tac >>
+  `ti.inst_opcode <> INVOKE /\ si.inst_opcode <> INVOKE` by simp[] >>
+  `step_inst_base ti t = IntRet ret te` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> simp[step_inst_non_invoke]) >>
+  `eval_operands ops t = SOME ret.iret_values /\ ret.iret_adopt_fmp = NONE /\ te = t` by
+    metis_tac[inl_ret_values] >>
+  `?tok. eval_operand pc s = SOME tok` by (Cases_on `eval_operand pc s` >> gvs[]) >>
+  `eval_operands si.inst_operands s = SOME (ret.iret_values ++ [tok])` by
+    simp[venomOperandPropsTheory.eval_operands_append, eval_operands_def] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  Cases_on `ret` >> Cases_on `l` >>
+  gvs[rich_listTheory.FRONT_APPEND, FRONT_DEF, internal_return_component_equality]
+QED
+
+Theorem inl_reach_return_guarded:
+  inl_reach_guarded vs C s /\ inl_reach_active s /\ s.rc_stack = cf::stk /\
+  s.rc_inst.inst_opcode = RET /\ step_inst fuel C s.rc_inst s.rc_state = IntRet ret s.rc_state /\
+  ret.iret_adopt_fmp = NONE /\
+  bind_outputs cf.cf_inst.inst_outputs ret.iret_values
+    (merge_callee_state cf.cf_state s.rc_state) = SOME sp /\
+  active_inst cf.cf_fn i (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) ==>
+  inl_reach_guarded vs C (inl_reach_return_cursor s cf stk i sp)
+Proof
+  simp[inl_reach_guarded_def, inl_reach_active_def, inl_reach_return_cursor_def, LET_THM] >>
+  strip_tac >> irule guarded_frame_reachable_ret >>
+  simp[adopt_return_fmp_def] >>
+  qexistsl_tac [`s.rc_prov`, `s.rc_params`, `s.rc_fn`, `fuel`, `ret`, `s.rc_inst`,
+                `s.rc_state`, `s.rc_state`] >>
+  simp[inliner_allocation_fits_def] >> metis_tac[]
+QED
+
+Theorem inl_reach_return_occurrence:
+  occ_frame_reachable vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state n owner (ofr::U) B HP H /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner (ofr::U) B HP H
+    (cf::stk) s.rc_params s.rc_prov s.rc_state /\
+  inl_reach_active s /\
+  step_inst fuel C s.rc_inst s.rc_state = IntRet ret s.rc_state /\
+  ret.iret_adopt_fmp = NONE /\
+  bind_outputs cf.cf_inst.inst_outputs ret.iret_values
+    (merge_callee_state cf.cf_state s.rc_state) = SOME sp /\
+  active_inst cf.cf_fn i (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) ==>
+  let q = inl_reach_return_cursor s cf stk i sp;
+      births = DRESTRICT B {id | FST id <> owner};
+      occ = DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs))
+  in
+  occ_frame_reachable vs C stk q.rc_params q.rc_prov q.rc_taint q.rc_fn q.rc_inst
+    q.rc_state n ofr.of_owner U births ofr.of_params occ /\
+  occurrence_annotation_ok (dyn_floor C vs) n ofr.of_owner U births ofr.of_params occ
+    stk q.rc_params q.rc_prov q.rc_state
+Proof
+  simp[inl_reach_active_def, inl_reach_return_cursor_def, LET_THM] >> strip_tac >>
+  `bind_outputs cf.cf_inst.inst_outputs ret.iret_values
+     (adopt_return_fmp ret (merge_callee_state cf.cf_state s.rc_state)) = SOME sp` by
+    simp[adopt_return_fmp_def] >>
+  conj_tac >- metis_tac[occ_frame_reachable_ret] >>
+  drule_all occurrence_annotation_return >> simp[]
+QED
+
+Theorem inl_reach_return_activation:
+  inl_at_activation vs C a /\ inl_at_activation vs C child /\
+  inl_target_call C a child /\ wf_function child.ia_fn /\
+  step_inst fuel C child.ia_inst child.ia_state = IntRet ret child.ia_state /\
+  ret.iret_adopt_fmp = NONE /\
+  bind_outputs a.ia_inst.inst_outputs ret.iret_values
+    (merge_callee_state a.ia_state child.ia_state) = SOME post /\
+  active_inst a.ia_fn i (post with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
+  inl_at_activation vs C
+    (a with <|ia_inst := i; ia_state := post with vs_inst_idx := SUC a.ia_state.vs_inst_idx|>)
+Proof
+  simp[inl_at_activation_def, inl_target_call_def] >> strip_tac >>
+  `bind_outputs a.ia_inst.inst_outputs ret.iret_values
+     (adopt_return_fmp ret (merge_callee_state a.ia_state child.ia_state)) = SOME post` by
+    simp[adopt_return_fmp_def] >>
+  drule_all inl_retained_return_prefix >> simp[]
+QED
+
+Definition inl_reach_return_frame_def:
+  inl_reach_return_frame f outs post =
+    let keep = COMPL (set outs) in
+      f with <|if_state := post;
+        if_occ := DRESTRICT f.if_occ keep;
+        if_prov := DRESTRICT f.if_prov keep;
+        if_tvar := DRESTRICT f.if_tvar keep|>
+End
+
+Theorem inl_reach_return_ghost:
+  inl_reach_frame_ghost sites dyn f tG tv /\ INJ f.if_var UNIV UNIV /\
+  bind_outputs outs vals (merge_callee_state f.if_state u) = SOME post ==>
+  inl_reach_frame_ghost sites dyn
+    (inl_reach_return_frame f outs (post with vs_inst_idx := idx))
+    (DRESTRICT tG (COMPL (set (MAP f.if_var outs))))
+    (DRESTRICT tv (COMPL (set (MAP f.if_var outs))))
+Proof
+  simp[inl_reach_frame_ghost_def, inl_reach_return_frame_def, LET_THM] >>
+  strip_tac >> gen_tac >> strip_tac >> Cases_on `MEM v outs`
+  >- (`MEM (f.if_var v) (MAP f.if_var outs)` by metis_tac[MEM_MAP] >>
+      simp[FLOOKUP_DRESTRICT, inl_reach_prov_def, op_taint_def]) >>
+  `~MEM (f.if_var v) (MAP f.if_var outs)` by
+    (fs[MEM_MAP, pred_setTheory.INJ_DEF] >> metis_tac[]) >>
+  `lookup_var v post = lookup_var v (merge_callee_state f.if_state u)` by
+    metis_tac[tailMergeStepTheory.bind_outputs_lookup_outside] >>
+  `v IN FDOM f.if_state.vs_vars` by
+    (Cases_on `v IN FDOM f.if_state.vs_vars` >>
+     gvs[lookup_var_def, merge_callee_state_def, FLOOKUP_DEF]) >>
+  first_x_assum (drule_then assume_tac) >>
+  fs[FLOOKUP_DRESTRICT, op_taint_def]
+QED
+
+Theorem inl_reach_return_coframe_ghost:
+  EVERY (\g. inl_reach_frame_ghost sites dyn g tG tv) fs /\
+  (!g v k. MEM g fs /\ MEM v outs /\ k IN FDOM g.if_state.vs_vars ==>
+    g.if_var k <> ren v) ==>
+  EVERY (\g. inl_reach_frame_ghost sites dyn g
+    (DRESTRICT tG (COMPL (set (MAP ren outs))))
+    (DRESTRICT tv (COMPL (set (MAP ren outs))))) fs
+Proof
+  simp[EVERY_MEM, inl_reach_frame_ghost_def] >> rpt strip_tac >>
+  `~MEM (g.if_var v) (MAP ren outs)` by (simp[MEM_MAP] >> metis_tac[]) >>
+  fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
+QED
+
 Theorem inl_reach_retained_call:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
   inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
