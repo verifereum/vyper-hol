@@ -2860,8 +2860,7 @@ End
 Definition inl_site_clone_ids_def:
   inl_site_clone_ids site =
     IMAGE site.site_alloca
-      {id | ?i. MEM i (fn_insts site.site_callee) /\
-                i.inst_opcode = ALLOCA /\ i.inst_id = id}
+      {inst.inst_id | MEM inst (fn_insts site.site_callee) /\ inst.inst_opcode = ALLOCA}
 End
 
 Definition inl_site_frame_position_def:
@@ -3048,4 +3047,124 @@ Proof
     ld_joint_geometry_def, inl_available_def, lookup_var_def,
     inl_caller_pc_def, LET_THM, Abbr`f`, Abbr`dst`] >>
   Cases_on `src = caller` >> simp[entry_taint_def, inl_value_agree_def, word_agree_except_def]
+QED
+
+Definition inl_site_layout_def:
+  inl_site_layout C C' id ist ist' site <=>
+    let caller = site.site_caller;
+        callee = site.site_callee;
+        dst = site.site_target;
+        bb = site.site_block;
+        i = site.site_index;
+        p = site.site_prefix;
+        r = site.site_return in
+    C'.ctx_entry = C.ctx_entry /\
+    lookup_function caller.fn_name C.ctx_functions = SOME caller /\
+    (!nm. lookup_function nm C'.ctx_functions =
+      if nm = caller.fn_name then SOME dst
+      else lookup_function nm C.ctx_functions) /\
+    MEM caller (reachable_ctx C).ctx_functions /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    wf_function caller /\ wf_function callee /\ wf_function dst /\
+    inline_one_site caller callee id ist = SOME (dst,ist') /\
+    (?b. find_invoke_site callee.fn_name id caller.fn_blocks 0 = SOME (b,i) /\
+      oEL b caller.fn_blocks = SOME bb) /\
+    lookup_block bb.bb_label caller.fn_blocks = SOME bb /\
+    (?call args. get_instruction bb i = SOME call /\
+      call.inst_id = id /\ call.inst_opcode = INVOKE /\
+      call.inst_operands = Label callee.fn_name::args) /\
+    SUC i < LENGTH bb.bb_instructions /\
+    p = inline_prefix ist.is_inline_count /\
+    r = return_block_label p ist.is_label_counter /\
+    ~MEM r (fn_labels caller) /\
+    (!l. MEM l (fn_labels callee) ==>
+       ~MEM (STRCAT p l) (fn_labels caller) /\ STRCAT p l <> r) /\
+    (!l cb k inst. lookup_block l callee.fn_blocks = SOME cb /\
+      get_instruction cb k = SOME inst /\ inst.inst_opcode = ALLOCA ==>
+      ?tb j. lookup_block (STRCAT p l) dst.fn_blocks = SOME tb /\
+             get_instruction tb k = SOME j /\ j.inst_id = site.site_alloca inst.inst_id /\
+             inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)) /\
+    INJ site.site_alloca
+      {inst.inst_id | MEM inst (fn_insts callee) /\ inst.inst_opcode = ALLOCA} UNIV /\
+    DISJOINT (inl_site_clone_ids site)
+      {inst.inst_id | MEM inst (fn_insts caller) /\ inst.inst_opcode = ALLOCA}
+End
+
+Theorem inl_site_layout:
+  inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach ==>
+  fns = C.ctx_functions /\ ist' = ist \/
+  ?site. site.site_callee = callee /\
+    inl_site_layout C (C with ctx_functions := fns) id ist ist' site
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `EVERY wf_function C.ctx_functions /\
+    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
+    fs[inliner_shape_ok_def, LET_THM] >>
+  drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
+  disj2_tac >>
+  `MEM caller C.ctx_functions /\ MEM callee C.ctx_functions /\
+    MEM caller (reachable_ctx C).ctx_functions` by
+    (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  `wf_function caller /\ wf_function callee` by fs[EVERY_MEM] >>
+  `(!k. MEM k (fn_ir_inst_ids caller) ==> k < ist.is_next_inst_id) /\
+    (!f l. MEM f (reachable_ctx C).ctx_functions /\
+           MEM l (fn_labels f) ==>
+       ~isPREFIX "inl" l \/ ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) l)` by
+    (fs[inliner_site_fresh_def, EVERY_MEM, MEM_FLAT, MEM_MAP] >>
+     metis_tac[]) >>
+  `!f bb. MEM f (reachable_ctx C).ctx_functions /\ MEM bb f.fn_blocks ==>
+    ~isPREFIX "inl" bb.bb_label \/
+    ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label` by
+    (rpt strip_tac >>
+     qpat_assum `!f l. MEM f (reachable_ctx C).ctx_functions /\ _ ==> _`
+       (qspecl_then [`f`, `bb.bb_label`] mp_tac) >>
+     simp[MEM_APPEND, fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  `wf_function caller'` by
+    (qspecl_then [`caller`, `callee`, `id`, `ist`, `caller'`, `ist'`] mp_tac
+       inline_one_site_structure >>
+     impl_tac >- (PURE_REWRITE_TAC [EVERY_MEM] >> metis_tac[]) >>
+     simp[]) >>
+  Cases_on `find_invoke_site callee.fn_name id caller.fn_blocks 0`
+  >- fs[inline_one_site_def] >>
+  PairCases_on `x` >>
+  drule find_invoke_site_indices >> drule find_invoke_site_signature >>
+  simp[LET_THM] >> strip_tac >> strip_tac >>
+  qabbrev_tac `bb = EL x0 caller.fn_blocks` >>
+  `oEL x0 caller.fn_blocks = SOME bb /\ MEM bb caller.fn_blocks` by
+    simp[oEL_THM, EL_MEM, Abbr`bb`] >>
+  `lookup_block bb.bb_label caller.fn_blocks = SOME bb /\ bb_well_formed bb` by
+    (conj_tac >- (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+     metis_tac[wf_function_def]) >>
+  `SUC x1 < LENGTH bb.bb_instructions` by
+    metis_tac[invoke_before_terminator, ADD1] >>
+  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
+  qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
+  `!v. MEM v (fn_labels caller) ==> ~isPREFIX p v` by
+    (simp_tac bool_ss [Abbr`p`] >> metis_tac[inline_label_bound_fresh]) >>
+  `!l. ~MEM (STRCAT p l) (fn_labels caller)` by
+    (strip_tac >> strip_tac >>
+     `isPREFIX p (STRCAT p l)` by
+       (PURE_REWRITE_TAC [isPREFIX_STRCAT] >> qexists_tac `l` >> REFL_TAC) >>
+     metis_tac[]) >>
+  `~MEM r (fn_labels caller) /\ (!l. MEM l (fn_labels callee) ==>
+       ~MEM (STRCAT p l) (fn_labels caller) /\ STRCAT p l <> r)` by
+    (conj_tac
+     >- (simp_tac bool_ss [Abbr`r`, return_block_label_def] >> metis_tac[]) >>
+     simp_tac bool_ss [Abbr`r`, Abbr`p`] >>
+     metis_tac[inline_return_clone_distinct]) >>
+  `fn_inst_ids_distinct caller'` by fs[wf_function_def] >>
+  mp_tac (Q.INST [`fn'` |-> `caller'`, `site_id` |-> `id`, `b` |-> `x0`,
+    `i` |-> `x1`, `source` |-> `bb`] (SPEC_ALL inl_site_clone_alloca_ids)) >>
+  impl_tac >- simp[Abbr`p`, Abbr`r`] >>
+  strip_tac >>
+  qexists_tac `<|site_caller := caller; site_callee := callee; site_target := caller';
+    site_block := bb; site_index := x1; site_prefix := p; site_return := r;
+    site_alloca := rename|>` >>
+  simp[inl_site_layout_def, LET_THM, inl_site_clone_ids_def] >>
+  qexistsl_tac [`EL x1 bb.bb_instructions`, `args`] >>
+  simp[get_instruction_def]
 QED
