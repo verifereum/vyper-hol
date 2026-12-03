@@ -3,7 +3,7 @@ Ancestors
   alist list pair pred_set finite_map supportedDecls supportedProgram vyperInterpreter compileUnit
   vyperTypeContract vyperTypeContractContext vyperTypeContractStaticMaps
   vyperTypeCallGraph constSubstMods whitelistCheckerFnSigs
-  whitelistLinkedBodyEnv whitelistLinkedBodyCallSites
+  whitelistLinkedBodyEnv whitelistLinkedBodyCallSites linkedMainConstructorCalls
 
 Theorem checked_signature_decl[local]:
   check_contract mode layouts addr mods = SOME art /\
@@ -44,41 +44,9 @@ Proof
   gvs[lookup_callable_function_def] >> metis_tac[]
 QED
 
-(* Deploy bodies use a signature map restricted to observable calls. The
-   runtime entry environment stays available for default checking. *)
-(* TEMPORARILY CHEATED - abstract-call admission, round 01: bypassed to count breaks
-Proof
-  strip_tac >> simp[] >>
-  qabbrev_tac `env = function_entry_env art mods src vis args` >>
-  qabbrev_tac `ss' = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
-  qabbrev_tac `ks = if mode /\ src = NONE then
-                    set (function_int_calls dflts ss) UNION set (int_calls_stmts ss')
-                  else UNIV` >>
-  `env.fn_sigs = art.cta_fn_sigs /\ env.type_defs = type_env_all_modules mods` by
-    simp[Abbr `env`, function_entry_env_def, FOLDL_extend_local_args_static,
-         artifact_env_def] >>
-  `IS_SOME (type_stmts env ret ss) /\ IS_SOME (type_stmts env ret ss')` by
-    fs[check_function_body_def, Abbr `env`, Abbr `ss'`] >>
-  qexists_tac `DRESTRICT env.fn_sigs ks` >>
-  conj_tac >- (Cases_on `mode` >> Cases_on `src` >> simp[Abbr `ks`, DRESTRICT_UNIV]) >>
-  conj_tac
-  >- (simp[linked_body_calls_env_def, FLOOKUP_DRESTRICT_SOME] >>
-      conj_tac >- metis_tac[checked_signature_return] >>
-      rpt gen_tac >> strip_tac >> PairCases_on `k` >> gvs[Abbr `ks`] >>
-      irule checked_main_call_return >> reverse conj_tac
-      >- metis_tac[] >>
-      Cases_on `mode` >> gvs[Abbr `ss'`] >>
-      metis_tac[linked_checked_main_call_internal]) >>
-  `set (int_calls_stmts ss) SUBSET ks /\ set (int_calls_stmts ss') SUBSET ks` by
-    (Cases_on `mode /\ src = NONE` >>
-     simp[Abbr `ks`, function_int_calls_def, LIST_TO_SET_APPEND, SUBSET_DEF]) >>
-  qpat_assum `set (int_calls_stmts ss) SUBSET ks`
-    (mp_tac o MATCH_MP (cj 2 type_stmt_fn_sigs_restrict)) >>
-  qpat_assum `set (int_calls_stmts ss') SUBSET ks`
-    (mp_tac o MATCH_MP (cj 2 type_stmt_fn_sigs_restrict)) >>
-  simp[optionTheory.IS_SOME_MAP]
-QED
-*)
+(* Runtime keeps the full signature map. Deploy drops only the unqualified
+   constructor: checked deploy bodies cannot call it, and constant
+   substitution preserves the statement call list. *)
 Theorem linked_checked_body_calls:
   check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
@@ -94,5 +62,38 @@ Theorem linked_checked_body_calls:
     IS_SOME (type_stmts ((function_entry_env art mods src vis args) with fn_sigs := fs)
       ret (subst_consts_stmts_mods (consts_env_mods mods) ss))
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `env = function_entry_env art mods src vis args` >>
+  qabbrev_tac `ss' = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
+  qabbrev_tac `ks = (if mode then UNIV DELETE (NONE,"__init__") else UNIV)
+                       : (num option # string -> bool)` >>
+  `ALOOKUP mods NONE = SOME (main_module mods)` by
+    (drule vyperImportRefsPropsTheory.check_contract_main_module_present >>
+     Cases_on `ALOOKUP mods NONE` >> simp[main_module_def]) >>
+  `env.fn_sigs = art.cta_fn_sigs /\ env.type_defs = type_env_all_modules mods` by
+    simp[Abbr `env`, function_entry_env_def, FOLDL_extend_local_args_static,
+         artifact_env_def] >>
+  `IS_SOME (type_stmts env ret ss) /\ IS_SOME (type_stmts env ret ss')` by
+    fs[check_function_body_def, Abbr `env`, Abbr `ss'`] >>
+  qexists_tac `DRESTRICT env.fn_sigs ks` >>
+  conj_tac >- simp[Abbr `ks`, DRESTRICT_UNIV] >>
+  conj_tac
+  >- (simp[linked_body_calls_env_def, FLOOKUP_DRESTRICT_SOME] >>
+      conj_tac >- metis_tac[checked_signature_return] >>
+      rpt gen_tac >> strip_tac >> PairCases_on `k` >> gvs[Abbr `ks`] >>
+      rename1 `FLOOKUP art.cta_fn_sigs (NONE,callee) = SOME _` >>
+      `(mode ==> callee <> "__init__")` by (Cases_on `mode` >> gvs[]) >>
+      drule_all checked_main_signature_internal >>
+      disch_tac >> drule_all checked_main_call_return >> simp[]) >>
+  `set (int_calls_stmts ss) SUBSET ks` by
+    (Cases_on `mode` >> gvs[Abbr `ks`, SUBSET_DELETE] >>
+     drule_all checked_function_no_main_constructor_call >>
+     simp[function_int_calls_def] >> metis_tac[]) >>
+  `set (int_calls_stmts ss') SUBSET ks` by
+    (drule checked_subst_mods_int_calls >> simp[Abbr `ss'`]) >>
+  qpat_assum `set (int_calls_stmts ss) SUBSET ks`
+    (mp_tac o MATCH_MP (cj 2 type_stmt_fn_sigs_restrict)) >>
+  qpat_assum `set (int_calls_stmts ss') SUBSET ks`
+    (mp_tac o MATCH_MP (cj 2 type_stmt_fn_sigs_restrict)) >>
+  simp[optionTheory.IS_SOME_MAP]
 QED
