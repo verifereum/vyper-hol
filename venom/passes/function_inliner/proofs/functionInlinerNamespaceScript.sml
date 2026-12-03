@@ -3,7 +3,7 @@ Theory functionInlinerNamespace
 Ancestors
   functionInlinerReturnBoundary functionInlinerOrigin functionInlinerContract
   functionInlinerWf functionInlinerDefs functionInlinerSiteLayout
-  cfgTransform cfgTransformProps venomInst unitShapeDefs
+  functionInlinerShapeCheck cfgTransform cfgTransformProps venomInst unitShapeDefs
   venomExecProofs indexedLists rich_list list string arithmetic
 
 Theorem clone_inst_vars_in:
@@ -202,16 +202,8 @@ Theorem qualified_origin_vars_bound:
 Proof
   ho_match_mp_tac qualified_origin_strongind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >>
-      qpat_x_assum `inliner_input_guard ctx` mp_tac >>
-      simp[inliner_input_guard_def, EVERY_MEM,
-        Excl "isPREFIX", Excl "isPREFIX_def"] >> strip_tac >>
-      qpat_x_assum `!fn'. MEM fn' (reachable_ctx ctx).ctx_functions ==> _`
-        (qspec_then `fn` mp_tac) >>
-      simp[Excl "isPREFIX", Excl "isPREFIX_def"] >> strip_tac >>
-      `EVERY (\v. ~isPREFIX "inl" v) (fn_all_vars fn)` by
-        (simp[fn_all_vars_in, inst_vars_in_operands, EVERY_MEM,
-          Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
-      fs[EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[])
+      drule_all inliner_input_guard_names >>
+      simp[EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[])
   >- (rpt strip_tac >> metis_tac[inline_label_bound_mono]) >>
   rpt gen_tac >> strip_tac >>
   rename1 `inline_one_site caller callee site_id ist = SOME (caller',ist')` >>
@@ -238,12 +230,4 @@ Theorem qualified_origin_vars_fresh:
     ~isPREFIX (inline_prefix n) v
 Proof
   metis_tac[qualified_origin_vars_bound, inline_label_bound_fresh]
-QED
-
-Theorem qualified_origin_clone_disjoint:
-  !ctx n fn v. qualified_origin ctx n fn ==>
-    ~MEM (STRCAT (inline_prefix n) v) (cfgTransform$fn_all_vars fn)
-Proof
-  rpt strip_tac >> drule_all qualified_origin_vars_fresh >>
-  simp[stringTheory.isPREFIX_STRCAT]
 QED

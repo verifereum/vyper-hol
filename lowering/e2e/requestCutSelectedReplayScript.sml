@@ -604,9 +604,9 @@ val replay_other_stop =
   `MEM inst8 (fn_insts fn8) /\ MEM inst9 (fn_insts fn9)` by
     (conj_tac
      >- qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
-        (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active)) >>
+        (ACCEPT_TAC o CONJUNCT2 o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_members)) >>
      qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-       (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
+       (ACCEPT_TAC o CONJUNCT2 o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
   `MEM fn8 (stage 8).ctx_functions` by
     (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
       (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>

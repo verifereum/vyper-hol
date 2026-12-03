@@ -32,15 +32,7 @@ Proof
       fs[wf_function_def, fn_has_entry_def, fn_entry_label_def,
          entry_block_def]) >>
   rpt strip_tac >>
-  `lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
-    (qspecl_then [`K T`, `ctx`, `ctx`, `vs`] mp_tac raw_reachable_ctx_agree >>
-     simp[ctx_agree_def, fn_calls_within_def] >> impl_tac
-     >- simp[listTheory.EVERY_MEM, inst_calls_within_def] >>
-     disch_then drule >> simp[]) >>
-  `MEM inst (fn_insts fn)` by
-    (drule contextRawReachableTheory.raw_reachable_active >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[listTheory.MEM_EL]) >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
   `inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2` by
     metis_tac[venomInstTheory.lookup_function_MEM] >>
   simp[inst_create_size_ok_def]

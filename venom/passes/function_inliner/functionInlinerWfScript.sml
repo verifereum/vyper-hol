@@ -952,8 +952,7 @@ Theorem inline_one_site_structure:
     wf_function caller' /\
     EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
       ?k. k < ist'.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label)
-      caller'.fn_blocks /\
-    ist'.is_inline_count = SUC ist.is_inline_count
+      caller'.fn_blocks
 Proof
   rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (fn_ir_inst_ids caller')` by
@@ -1082,6 +1081,7 @@ Proof
         mp_tac inline_blocks_bound_mono >>
       simp[]) >>
   PairCases_on `x` >> strip_tac >> gvs[AllCaseEqs()] >>
+  drule inline_one_site_counter >> strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) [] inline_one_site_structure) >>
   strip_tac >> simp[] >>
   conj_tac

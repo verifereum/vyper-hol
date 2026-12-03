@@ -124,6 +124,15 @@ Proof
   fs[active_inst_def] >> metis_tac[lookup_function_MEM, MEM_fn_insts, EL_MEM]
 QED
 
+Theorem raw_reachable_lookup:
+  !vs C fn inst s. raw_reachable vs C fn inst s ==>
+    lookup_function fn.fn_name C.ctx_functions = SOME fn
+Proof
+  ho_match_mp_tac raw_reachable_ind >>
+  simp[lookup_function_def] >> rpt strip_tac >>
+  imp_res_tac stackPlanGenTheory.FIND_SOME_MEM >> fs[]
+QED
+
 (* ===== Closure and package ===== *)
 
 (* TOP-LEVEL: closure holds for every initial state and context. *)

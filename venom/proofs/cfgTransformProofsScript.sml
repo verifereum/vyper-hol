@@ -187,3 +187,19 @@ Proof
   rw[fn_all_vars_def, listTheory.MEM_FLAT, listTheory.MEM_MAP, PULL_EXISTS] >>
   metis_tac[]
 QED
+
+Theorem inst_operand_var_in_fn_all_vars:
+  !func bb inst x.
+    MEM bb func.fn_blocks /\ MEM inst bb.bb_instructions /\
+    MEM (Var x) inst.inst_operands ==>
+    MEM x (fn_all_vars func)
+Proof
+  rpt strip_tac >>
+  `MEM inst (fn_insts func)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  `EVERY (\v. MEM v (fn_all_vars func)) (fn_all_vars func)` by
+    simp[EVERY_MEM] >>
+  pop_assum mp_tac >>
+  simp[fn_all_vars_in, EVERY_MEM, inst_vars_in_operands] >>
+  disch_then (drule_then (strip_assume_tac o BETA_RULE)) >>
+  first_x_assum (qspec_then `Var x` mp_tac) >> simp[]
+QED

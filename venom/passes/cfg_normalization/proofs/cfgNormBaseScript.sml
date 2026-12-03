@@ -180,37 +180,6 @@ Proof
 QED
 
 (* ================================================================
-   Section 3b: the variables a block or function uses
-
-   block_vars_in and fn_vars_in say every variable a block (function)
-   uses lies in V; fn_all_vars collects exactly these.
-   ================================================================ *)
-
-Definition block_vars_in_def:
-  block_vars_in V bb <=>
-    EVERY (inst_vars_in (\v. v IN V)) bb.bb_instructions
-End
-
-Definition fn_vars_in_def:
-  fn_vars_in V func <=>
-    EVERY (block_vars_in V) func.fn_blocks
-End
-
-Theorem fn_vars_in_fn_all_vars[local]:
-  !func. fn_vars_in (set (fn_all_vars func)) func
-Proof
-  gen_tac >>
-  `EVERY (\v. v IN set (fn_all_vars func)) (fn_all_vars func)` by
-    simp[listTheory.EVERY_MEM] >>
-  pop_assum mp_tac >>
-  simp[fn_all_vars_in, fn_insts_def,
-       venomFnInstsProofsTheory.fn_insts_blocks_flat, listTheory.EVERY_FLAT, listTheory.EVERY_MAP,
-       combinTheory.o_DEF, fn_vars_in_def, block_vars_in_def,
-       listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-  metis_tac[]
-QED
-
-(* ================================================================
    Section 4: insert_split correctness -- one split preserves semantics
 
    Key idea: fuel induction. For the pred_bb case, states diverge
@@ -845,22 +814,6 @@ Proof
   rpt strip_tac >>
   mp_tac step_inst_base_PHI_cases >>
   disch_then (qspecl_then [`inst`, `s`, `pred_lbl`] mp_tac) >> simp[]
-QED
-
-(* Reusable helper: operand Var name is in fn_all_vars *)
-Theorem inst_operand_var_in_fn_all_vars:
-  !func bb inst x.
-    MEM bb func.fn_blocks /\ MEM inst bb.bb_instructions /\
-    MEM (Var x) inst.inst_operands ==>
-    MEM x (fn_all_vars func)
-Proof
-  rw[] >>
-  `fn_vars_in (set (fn_all_vars func)) func` by simp[fn_vars_in_fn_all_vars] >>
-  `inst_vars_in (\v. v IN set (fn_all_vars func)) inst` by
-    (fs[fn_vars_in_def, block_vars_in_def, listTheory.EVERY_MEM] >>
-     metis_tac[]) >>
-  fs[inst_vars_in_operands, listTheory.EVERY_MEM] >>
-  first_x_assum (qspec_then `Var x` mp_tac) >> simp[]
 QED
 
 (* Reusable helper: execution_equiv + var in fn_all_vars => FLOOKUP equal *)

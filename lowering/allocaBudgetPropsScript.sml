@@ -97,6 +97,20 @@ Proof
   gvs[remaining_alloca_budget_def] >> decide_tac
 QED
 
+Theorem remaining_alloca_budget_member:
+  !insts inst s.
+    MEM inst insts /\ inst.inst_opcode = ALLOCA /\
+    inst.inst_id NOTIN FDOM s.vs_allocas ==>
+    alloca_size inst <= remaining_alloca_budget insts s
+Proof
+  rpt strip_tac >>
+  `alloca_size inst + remaining_alloca_budget insts
+      (s with vs_allocas := s.vs_allocas |+ (inst.inst_id,(0,0))) <=
+    remaining_alloca_budget insts s` by
+    (irule remaining_alloca_budget_member_debit >> simp[]) >>
+  decide_tac
+QED
+
 Theorem step_inst_base_alloca_effect:
   inst.inst_opcode = ALLOCA /\ step_inst_base inst s = OK s' ==>
   if inst.inst_id IN FDOM s.vs_allocas then
@@ -112,6 +126,21 @@ Proof
   gvs[alloca_size_def, update_var_def, FLOOKUP_DEF, AllCaseEqs()]
 QED
 
+Theorem step_inst_base_alloca_budget_unchanged:
+  step_inst_base inst s = OK t /\ inst.inst_opcode <> INVOKE /\
+  (inst.inst_opcode = ALLOCA ==> inst.inst_id IN FDOM s.vs_allocas) ==>
+  t.vs_alloca_next = s.vs_alloca_next /\
+  remaining_alloca_budget insts t = remaining_alloca_budget insts s
+Proof
+  strip_tac >>
+  Cases_on `inst.inst_opcode = ALLOCA`
+  >- (drule_all step_inst_base_alloca_effect >> fs[] >>
+      metis_tac[remaining_alloca_budget_domain_cong]) >>
+  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next` by
+    metis_tac[step_inst_base_preserves_allocas, step_inst_base_preserves_alloca_next] >>
+  simp[remaining_alloca_budget_def]
+QED
+
 (* Successful ALLOCA requires a literal size; a repeated id consumes no
    further budget. Other successful base steps preserve both fields. *)
 Theorem step_inst_base_alloca_budget:
@@ -120,17 +149,11 @@ Theorem step_inst_base_alloca_budget:
   s'.vs_alloca_next + remaining_alloca_budget insts s' =
   s.vs_alloca_next + remaining_alloca_budget insts s
 Proof
-  rpt strip_tac >> Cases_on `inst.inst_opcode = ALLOCA`
-  >- (drule_all step_inst_base_alloca_effect >>
-      Cases_on `inst.inst_id IN FDOM s.vs_allocas` >> simp[] >> strip_tac
-      >- (drule remaining_alloca_budget_domain_cong >> simp[]) >>
-      drule_all remaining_alloca_budget_fresh_debit >> strip_tac >> decide_tac) >>
-  `s'.vs_allocas = s.vs_allocas`
-    by metis_tac[step_inst_base_preserves_allocas] >>
-  `s'.vs_alloca_next = s.vs_alloca_next`
-    by metis_tac[step_inst_base_preserves_alloca_next] >>
-  `remaining_alloca_budget insts s' = remaining_alloca_budget insts s`
-    by (irule remaining_alloca_budget_domain_cong >> simp[]) >> simp[]
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode = ALLOCA /\ inst.inst_id NOTIN FDOM s.vs_allocas`
+  >- (fs[] >> drule_all step_inst_base_alloca_effect >> simp[] >> strip_tac >>
+      drule_all remaining_alloca_budget_fresh_debit >> decide_tac) >>
+  metis_tac[step_inst_base_alloca_budget_unchanged]
 QED
 
 Theorem step_inst_base_alloca_budget_le:
@@ -139,17 +162,11 @@ Theorem step_inst_base_alloca_budget_le:
   t.vs_alloca_next + remaining_alloca_budget insts t <=
   s.vs_alloca_next + remaining_alloca_budget insts s
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode = ALLOCA`
-  >- (drule_all step_inst_base_alloca_effect >>
-      Cases_on `inst.inst_id IN FDOM s.vs_allocas` >> simp[] >> strip_tac
-      >- (drule remaining_alloca_budget_domain_cong >> simp[]) >>
-      `MEM inst insts` by metis_tac[] >>
+  strip_tac >>
+  Cases_on `inst.inst_opcode = ALLOCA /\ inst.inst_id NOTIN FDOM s.vs_allocas`
+  >- (fs[] >> drule_all step_inst_base_alloca_effect >> simp[] >> strip_tac >>
       drule_all remaining_alloca_budget_member_debit >> decide_tac) >>
-  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next` by
-    metis_tac[step_inst_base_preserves_allocas, step_inst_base_preserves_alloca_next] >>
-  `remaining_alloca_budget insts t = remaining_alloca_budget insts s` by
-    (irule remaining_alloca_budget_domain_cong >> simp[]) >>
-  simp[]
+  metis_tac[step_inst_base_alloca_budget_unchanged, LESS_EQ_REFL]
 QED
 
 Theorem static_alloca_append[local]:

@@ -9066,10 +9066,8 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
         DISCH_THEN ACCEPT_TAC) >>
      `MEM inst9 (fn_insts fn9)` by
        (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-          (mp_tac o MATCH_MP contextRawReachableTheory.raw_reachable_active) >>
-        POP_ASSUM_LIST (K ALL_TAC) >>
-        simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-        metis_tac[EL_MEM]) >>
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP
+             (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
      `inst_shape_ok inst9` by
        (qpat_assum `o1_fn_shape (stage 9) fn9`
           (mp_tac o REWRITE_RULE [o1_fn_shape_def,fn_shape_ok_def,EVERY_MEM]) >>

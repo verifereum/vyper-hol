@@ -1,6 +1,4 @@
-(* Successful source returns provide a semantic output-write boundary.
-   The static namespace proof uses call/return arity to bound all
-   syntactic return rewrites. *)
+(* Static return write boundary and the source call/return arity bridge. *)
 Theory functionInlinerReturnBoundary
 Ancestors
   callLayoutDefs functionInlinerDefs venomExecProofs logEmitSim

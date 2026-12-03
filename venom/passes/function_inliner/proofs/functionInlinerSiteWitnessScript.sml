@@ -259,9 +259,7 @@ Theorem inliner_dalloca_witness_input_conditions:
 Proof
   conj_tac
   >- (irule inliner_shape_check_sound >> conj_tac
-      >- (simp[EVERY_MEM] >> rpt strip_tac >>
-          irule fn_defs_reach_uses_check_sound >>
-          pop_assum mp_tac >> EVAL_TAC >> strip_tac >> gvs[] >> EVAL_TAC) >>
+      >- (irule every_defs_reach_uses_check >> EVAL_TAC) >>
       qexists_tac `witness_rank` >> EVAL_TAC) >>
   conj_tac
   >- (simp[inliner_input_guard_def] >> conj_tac

@@ -128,6 +128,15 @@ Proof
   simp[adopt_return_fmp_alloca_next, merge_callee_state_def]
 QED
 
+Theorem step_inst_invoke_alloca_budget[local]:
+  inst.inst_opcode = INVOKE /\ step_inst fuel ctx inst s = OK t ==>
+  t.vs_alloca_next + remaining_alloca_budget insts t =
+  s.vs_alloca_next + remaining_alloca_budget insts s
+Proof
+  strip_tac >> drule_all step_inst_invoke_alloca_fields >> strip_tac >>
+  simp[remaining_alloca_budget_def]
+QED
+
 Theorem step_inst_alloca_budget:
   ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\ MEM inst insts /\
   step_inst fuel ctx inst s = OK s' ==>
@@ -135,12 +144,20 @@ Theorem step_inst_alloca_budget:
   s.vs_alloca_next + remaining_alloca_budget insts s
 Proof
   rpt strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
-  >- (drule_all step_inst_invoke_alloca_fields >> strip_tac >>
-      `remaining_alloca_budget insts s' = remaining_alloca_budget insts s`
-        by (irule remaining_alloca_budget_domain_cong >> simp[]) >>
-      simp[]) >>
+  >- metis_tac[step_inst_invoke_alloca_budget] >>
   gvs[step_inst_non_invoke] >>
   drule_all step_inst_base_alloca_budget >> simp[]
+QED
+
+Theorem step_inst_alloca_budget_le:
+  (inst.inst_opcode = ALLOCA ==> MEM inst insts) /\
+  step_inst fuel ctx inst s = OK t ==>
+  t.vs_alloca_next + remaining_alloca_budget insts t <=
+  s.vs_alloca_next + remaining_alloca_budget insts s
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
+  >- metis_tac[step_inst_invoke_alloca_budget, LESS_EQ_REFL] >>
+  fs[step_inst_non_invoke] >> metis_tac[step_inst_base_alloca_budget_le]
 QED
 
 Theorem remaining_alloca_budget_frame:

@@ -5,7 +5,7 @@
 Theory functionInlinerOrigin
 Ancestors
   functionInlinerContract functionInlinerWf functionInlinerDefs
-  functionInlinerSiteLayout o1PassContract unitShapeDefs callLayoutDefs
+  functionInlinerSiteLayout functionInlinerShapeCheck o1PassContract unitShapeDefs callLayoutDefs
   fcgDefs fmpLowerProps irSupply cfgTransform
   indexedLists venomInst venomWfProps venomWf venomExecProofs list rich_list arithmetic string
 
@@ -35,8 +35,8 @@ Proof
   >- (rpt gen_tac >> strip_tac >> conj_tac
       >- (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
           metis_tac[]) >>
-      fs[inliner_input_guard_def, EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >>
-      metis_tac[])
+      drule_all inliner_input_guard_names >>
+      simp[fn_labels_def, EVERY_MAP, Excl "isPREFIX", Excl "isPREFIX_def"])
   >- (rpt strip_tac >> metis_tac[inline_blocks_bound_mono])
   >> rpt gen_tac >> strip_tac >>
   gvs[Excl "isPREFIX", Excl "isPREFIX_def"] >>
@@ -247,17 +247,31 @@ Proof
   metis_tac[instruction_component_equality]
 QED
 
+Theorem inline_one_site_nonphi_origin:
+  inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+  MEM inst (fn_insts caller') /\ inst.inst_opcode <> PHI ==>
+  ?b i. find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+    MEM inst (fn_insts (SND (inline_call_site
+      (inline_prefix ist.is_inline_count)
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      ist.is_next_inst_id caller callee b i)))
+Proof
+  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qexistsl [`b`, `i`] >> simp[] >>
+  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  gvs[] >> metis_tac[fix_inline_phis_nonphi_origin]
+QED
+
 Theorem inline_one_site_return_origin:
   inline_one_site caller callee site_id ist = SOME (caller',ist') /\
   MEM inst (fn_insts caller') /\
   (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) ==>
   MEM inst (fn_insts caller)
 Proof
-  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
-  gvs[] >>
+  rpt strip_tac >>
   `inst.inst_opcode <> PHI` by simp[] >>
-  metis_tac[inline_call_site_return_origin, fix_inline_phis_nonphi_origin]
+  drule_all inline_one_site_nonphi_origin >> strip_tac >>
+  metis_tac[inline_call_site_return_origin]
 QED
 
 Theorem qualified_origin_returns:
@@ -278,19 +292,12 @@ Proof
   metis_tac[inline_one_site_return_origin]
 QED
 
-Theorem qualified_origin_name:
-  !ctx n fn. qualified_origin ctx n fn ==>
-    ?root. MEM root (reachable_ctx ctx).ctx_functions /\ root.fn_name = fn.fn_name
-Proof
-  metis_tac[qualified_origin_returns]
-QED
-
 Theorem qualified_origin_name_not_inline:
   !ctx n fn. qualified_origin ctx n fn ==>
     ~isPREFIX "inl" fn.fn_name
 Proof
   rpt strip_tac >>
-  drule qualified_origin_name >> strip_tac >>
+  drule qualified_origin_returns >> strip_tac >>
   drule qualified_origin_input_ok >> strip_tac >>
   fs[inliner_input_guard_def, EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >>
   metis_tac[]
@@ -332,12 +339,10 @@ Theorem inline_one_site_invoke_origin:
       orig.inst_operands = inst.inst_operands /\
       orig.inst_outputs = inst.inst_outputs
 Proof
-  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
-  gvs[] >>
+  rpt strip_tac >>
   `inst.inst_opcode <> PHI` by simp[] >>
-  metis_tac[SRULE [inline_inst_fields_def] inline_call_site_invoke_origin,
-            fix_inline_phis_nonphi_origin]
+  drule_all inline_one_site_nonphi_origin >> strip_tac >>
+  metis_tac[SRULE [inline_inst_fields_def] inline_call_site_invoke_origin]
 QED
 
 Theorem inliner_root_invoke:
@@ -423,7 +428,7 @@ Proof
   metis_tac[qualified_origin_separation]
 QED
 
-Theorem qualified_origin_calls_aux:
+Theorem qualified_origin_calls:
   !ctx n fn. qualified_origin ctx n fn ==>
     !inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE ==>
     ?target args root orig orig_args.
@@ -464,29 +469,6 @@ Proof
   gvs[]
 QED
 
-Theorem qualified_origin_call_provenance:
-  !ctx n fn inst target args.
-    qualified_origin ctx n fn /\ MEM inst (fn_insts fn) /\
-    inst.inst_opcode = INVOKE /\ inst.inst_operands = Label target::args ==>
-    ?root orig orig_args.
-      MEM root (reachable_ctx ctx).ctx_functions /\ MEM orig (fn_insts root) /\
-      orig.inst_opcode = INVOKE /\ orig.inst_operands = Label target::orig_args /\
-      LENGTH orig.inst_outputs = LENGTH inst.inst_outputs
-Proof
-  rpt strip_tac >> drule_all qualified_origin_calls_aux >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-
-Theorem qualified_origin_call_path:
-  !ctx n fn inst target args.
-    qualified_origin ctx n fn /\ MEM inst (fn_insts fn) /\
-    inst.inst_opcode = INVOKE /\ inst.inst_operands = Label target::args ==>
-    inliner_call_path ctx fn.fn_name target
-Proof
-  rpt strip_tac >> drule_all qualified_origin_calls_aux >>
-  strip_tac >> gvs[]
-QED
-
 Theorem qualified_origin_call_target_external:
   !ctx n fn call target args.
     qualified_origin ctx n fn /\
@@ -494,27 +476,8 @@ Theorem qualified_origin_call_target_external:
     call.inst_operands = Label target::args ==>
     ~MEM target (fn_labels fn)
 Proof
-  rpt strip_tac >> drule_all qualified_origin_call_provenance >> strip_tac >>
-  `inliner_call_path ctx fn.fn_name target` by
-    (irule qualified_origin_call_path >> metis_tac[]) >>
-  metis_tac[qualified_call_path_external]
-QED
-
-Theorem qualified_origin_clone_call_signature:
-  !ctx n fn call target args p.
-    qualified_origin ctx n fn /\
-    MEM call (fn_insts fn) /\ call.inst_opcode = INVOKE /\
-    call.inst_operands = Label target::args ==>
-    (clone_instruction p (fn_labels fn) call).inst_operands =
-      Label target::MAP (clone_operand p (fn_labels fn)) args /\
-    LENGTH (clone_instruction p (fn_labels fn) call).inst_outputs =
-      LENGTH call.inst_outputs /\
-    (clone_instruction p (fn_labels fn) call).inst_opcode = INVOKE
-Proof
-  rpt strip_tac >>
-  `~MEM target (fn_labels fn)` by
-    (irule qualified_origin_call_target_external >> metis_tac[]) >>
-  metis_tac[clone_instruction_call_signature]
+  rpt strip_tac >> drule_all qualified_origin_calls >> strip_tac >>
+  gvs[] >> metis_tac[qualified_call_path_external]
 QED
 
 Theorem qualified_origin_call_return_arity:
@@ -525,10 +488,14 @@ Theorem qualified_origin_call_return_arity:
     MEM r (fn_insts callee) /\ (r.inst_opcode = RET \/ r.inst_opcode = RETFMP) ==>
     raw_return_user_arity r = SOME (LENGTH call.inst_outputs)
 Proof
-  rpt strip_tac >> drule_all qualified_origin_call_provenance >> strip_tac >>
-  drule_at (Pat `qualified_origin ctx m callee`) qualified_origin_returns >>
-  strip_tac >>
-  first_x_assum (qspec_then `r` mp_tac) >> simp[] >> strip_tac >>
+  rpt strip_tac >>
+  qspecl_then [`ctx`, `n`, `caller`] mp_tac qualified_origin_calls >>
+  simp[] >> disch_then (qspec_then `call` mp_tac) >> simp[] >>
+  strip_tac >> gvs[] >>
+  qspecl_then [`ctx`, `m`, `callee`] mp_tac qualified_origin_returns >>
+  simp[] >> strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts callee) /\ _ ==> _`
+    (qspec_then `r` mp_tac) >> simp[] >> strip_tac >>
   `inliner_shape_ok ctx /\ inliner_input_guard ctx` by
     metis_tac[qualified_origin_input_ok] >>
   fs[inliner_shape_ok_def] >>

@@ -968,13 +968,20 @@ Proof
   metis_tac[]
 QED
 
+Theorem supply_subst_terminator_opcodes:
+  MAP (\i. i.inst_opcode) (subst_label_terminator old new bb).bb_instructions =
+  MAP (\i. i.inst_opcode) bb.bb_instructions
+Proof
+  simp[subst_label_terminator_def, subst_label_inst_fields, listTheory.MAP_MAP_o,
+       combinTheory.o_DEF, COND_RAND]
+QED
+
 Theorem supply_subst_terminator_well_formed:
   bb_well_formed bb ==>
   bb_well_formed (subst_label_terminator old new bb)
 Proof
   strip_tac >> irule supply_bb_well_formed_opcodes >>
-  qexists `bb` >> simp[subst_label_terminator_def,
-    listTheory.MAP_MAP_o, combinTheory.o_DEF, COND_RAND]
+  qexists `bb` >> simp[supply_subst_terminator_opcodes]
 QED
 
 Theorem supply_update_phis_well_formed:
@@ -1298,14 +1305,6 @@ Theorem supply_block_image_length[simp]:
 Proof
   simp[supply_block_image_def, update_phis_for_split_def,
        subst_label_terminator_def] >> rpt IF_CASES_TAC >> simp[]
-QED
-
-Theorem supply_subst_terminator_opcodes:
-  MAP (\i. i.inst_opcode) (subst_label_terminator old new bb).bb_instructions =
-  MAP (\i. i.inst_opcode) bb.bb_instructions
-Proof
-  simp[subst_label_terminator_def, listTheory.MAP_MAP_o,
-       combinTheory.o_DEF, COND_RAND]
 QED
 
 Theorem supply_update_phis_opcodes:
