@@ -494,3 +494,42 @@ Proof
   qexistsl_tac [`tn`, `sites`, `dyn`] >>
   simp[] >> Cases_on `fs` >> gvs[] >> Cases_on `t` >> gvs[inl_saved_frame_def]
 QED
+
+Theorem inl_site_replay_call_with_resume:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ~vs.vs_halted /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn caller call_i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_replay_resume vs C C' lo D site a fs suspended stk U sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  joint_transition C (JointConfig stk PG G tn caller call_i s oms om hs h) NONE q' ==>
+  ?HP' f' fs' a' ss'.
+    inl_site_boundary vs C C' lo D site q' (SUC n) n
+      (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) B HP' FEMPTY
+      f' fs' a' ss' sites dyn /\
+    inl_joint_resume vs C C' lo D site q'
+      (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) a' fs' ss' sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `!id. id IN FDOM sites ==> MEM (FST id) (owner::MAP (\u. u.of_owner) U)` by
+    (qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+     fs[ld_joint_erasure_def, occurrence_annotation_ok_def]) >>
+  Cases_on `fs = [] /\ caller = site.site_caller /\
+            s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index`
+  >- (pop_assum strip_assume_tac >> qpat_x_assum `fs = []` SUBST_ALL_TAC >>
+      drule_all inl_site_replay_clone_call >> strip_tac >>
+      qpat_assum `joint_transition _ _ _ _`
+        (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_call_iff]) >>
+      drule_all inl_replay_resume_push_flat >> strip_tac >>
+      qexistsl_tac [`HP'`, `f'`, `[f]`, `a'`, `suspended`] >>
+      gvs[inl_joint_resume_def]) >>
+  `(fs = [] /\ caller = site.site_caller /\ s.vs_current_bb = site.site_block.bb_label ==>
+    s.vs_inst_idx <> site.site_index)` by (strip_tac >> strip_tac >> fs[]) >>
+  drule_all inl_site_replay_retained_call >> strip_tac >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_call_iff]) >>
+  drule_all inl_replay_resume_push_retained >> strip_tac >>
+  qexistsl_tac [`HP'`, `f'`, `[]`, `b`, `(f,fs,a)::suspended`] >>
+  gvs[inl_joint_resume_def]
+QED

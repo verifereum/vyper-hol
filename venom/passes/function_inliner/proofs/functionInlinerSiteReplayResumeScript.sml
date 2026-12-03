@@ -83,3 +83,36 @@ Definition inl_joint_resume_def:
     U active fs suspended sites dyn <=>
   inl_replay_resume vs C C' lo D site active fs suspended stk U sites dyn
 End
+
+Theorem inl_replay_resume_push_retained:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a ss sites dyn /\
+  inl_replay_resume vs C C' lo D site a fs ss stk U sites dyn /\
+  (!id. id IN FDOM sites ==> MEM (FST id) (owner::MAP (\u. u.of_owner) U)) ==>
+  inl_replay_resume vs C C' lo D site b [] ((f,fs,a)::ss)
+    (<|cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+       cf_prov := G; cf_tvar := tn.t_var|> :: stk)
+    (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  irule inl_replay_resume_push >> simp[MEM] >>
+  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
+  metis_tac[]
+QED
+
+Theorem inl_replay_resume_push_flat:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f [] a ss sites dyn /\
+  inl_replay_resume vs C C' lo D site a [] ss stk U sites dyn /\
+  (!id. id IN FDOM sites ==> MEM (FST id) (owner::MAP (\u. u.of_owner) U)) /\
+  a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry ==>
+  inl_replay_resume vs C C' lo D site a' [f] ss
+    (<|cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
+       cf_prov := G; cf_tvar := tn.t_var|> :: stk)
+    (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  irule inl_replay_resume_push >> simp[MEM] >>
+  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
+  metis_tac[]
+QED
