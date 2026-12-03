@@ -3,7 +3,7 @@ Theory functionInlinerNamespace
 Ancestors
   functionInlinerReturnBoundary functionInlinerOrigin functionInlinerContract
   functionInlinerWf functionInlinerDefs functionInlinerSiteLayout
-  cfgTransform venomInst unitShapeDefs
+  cfgTransform cfgTransformProps venomInst unitShapeDefs
   venomExecProofs indexedLists rich_list list string arithmetic
 
 Theorem clone_inst_vars_in:

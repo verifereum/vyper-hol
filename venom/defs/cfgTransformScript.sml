@@ -26,7 +26,7 @@
 
 Theory cfgTransform
 Ancestors
-  venomInst irSupply venomFnInstsProofs list
+  venomInst
 
 (* ===== Block List Operations ===== *)
 
@@ -256,38 +256,6 @@ Definition fn_all_vars_def:
       bb.bb_instructions))
     func.fn_blocks)
 End
-
-Definition inst_vars_in_def:
-  inst_vars_in P inst <=> EVERY P (inst_ir_vars inst)
-End
-
-Theorem inst_vars_in_operands:
-  inst_vars_in P inst <=>
-    EVERY P inst.inst_outputs /\
-    EVERY (\op. case op of Var v => P v | _ => T) inst.inst_operands
-Proof
-  simp[inst_vars_in_def, inst_ir_vars_def, inst_uses_def,
-       EVERY_MEM, MEM_operand_vars_eq_Var] >>
-  eq_tac >> rpt strip_tac
-  >- metis_tac[]
-  >- (Cases_on `op` >> simp[] >> metis_tac[])
-  >- metis_tac[] >>
-  qpat_x_assum `!x. MEM x inst.inst_operands ==> _`
-    (qspec_then `Var e` mp_tac) >> simp[]
-QED
-
-Theorem fn_all_vars_in:
-  EVERY P (fn_all_vars fn) <=> EVERY (inst_vars_in P) (fn_insts fn)
-Proof
-  `!op. EVERY P (case op of Var v => [v] | _ => []) =
-         (case op of Var v => P v | _ => T)` by
-    (Cases >> simp[]) >>
-  `inst_vars_in P = \inst. EVERY P inst.inst_outputs /\
-    EVERY (\op. case op of Var v => P v | _ => T) inst.inst_operands` by
-    simp[FUN_EQ_THM, inst_vars_in_operands] >>
-  simp[fn_all_vars_def, fn_insts_def, fn_insts_blocks_flat,
-       EVERY_MAP, EVERY_FLAT, combinTheory.o_DEF]
-QED
 
 (* ===== Instruction ID Renumbering ===== *)
 

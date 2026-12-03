@@ -8,7 +8,7 @@ Ancestors
   frameCfgBoundary frameRawProjection functionInlinerWf
   ptrDisciplineControl venomExecProofs venomInstProofs venomMemProps
   arithmetic finite_map relation vyperCompiler
-  cfgTransform list string words
+  cfgTransform cfgTransformProps list string words
 
 Definition inliner_site_fresh_def:
   inliner_site_fresh C ist <=>
