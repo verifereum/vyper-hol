@@ -6,6 +6,7 @@ Ancestors
   o1LowerDloadOccurrence o1LowerDloadRunnerBoundary o1PassLift
   venomExecProofs venomExecSemantics venomWf venomInst contextCodegenRel
   venomState list arithmetic passSimulationDefs o1PassContract ptrDiscipline o1SafeUpto
+Libs o1LowerDloadRunnerLib
 
 val requestClauses = strip_conj (fst (dest_imp
   (concl ld_request_runner_induction)));
@@ -21,55 +22,8 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
-  `occ_frame_reachable vs C stk PG G tn fn i s1 n a U B HP H` by
-    metis_tac[ld_joint_source] >>
-  `wf_function fn` by
-    (drule occ_frame_reachable_annotation >> strip_tac >>
-     fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
-  `active_inst fn i s1` by
-    (drule occ_frame_reachable_projection >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
-  `s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_halted = s.vs_halted` by
-    metis_tac[ld_enters_block_call_ctx, ld_enters_block_halted] >>
-  Cases_on `fuel` >- fs[Once run_blocks_def, terminates_def] >>
-  qpat_assum `enters_block fn s s1`
-    (strip_assume_tac o REWRITE_RULE [enters_block_def]) >>
-  qpat_assum `enters_block fn' t0 t1`
-    (strip_assume_tac o REWRITE_RULE [enters_block_def]) >>
-  gvs[] >>
-  `s_phi.vs_current_bb = s.vs_current_bb` by
-    metis_tac[eval_phis_preserves_current_bb] >>
-  `s_phi'.vs_current_bb = t0.vs_current_bb` by
-    metis_tac[eval_phis_preserves_current_bb] >>
-  `get_instruction bb (phi_prefix_length bb.bb_instructions) = SOME i` by
-    (qpat_x_assum `active_inst fn i _` mp_tac >>
-     simp[active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
-       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-     gvs[get_instruction_def]) >>
-  qmatch_goalsub_abbrev_tac `run_blocks (SUC k) C fn s` >>
-  qmatch_asmsub_abbrev_tac `terminates (run_blocks (SUC k) C fn s)` >>
-  qmatch_asmsub_abbrev_tac `enters_block fn s sin` >>
-  `terminates (exec_block k C bb sin)` by
-    (qpat_x_assum `terminates (run_blocks _ _ _ _)` mp_tac >>
-     simp[Once run_blocks_def, Abbr `sin`] >>
-     Cases_on `exec_block k C bb
-       (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
-     simp[terminates_def]) >>
-  `lookup_block sin.vs_current_bb fn.fn_blocks = SOME bb /\
-   get_instruction bb sin.vs_inst_idx = SOME i` by simp[Abbr `sin`] >>
-  gvs[] >> first_x_assum (drule_all_then strip_assume_tac) >>
-  gvs[] >>
-  qpat_x_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `ld_joint_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
-  qpat_x_assum `active_inst _ _ _` kall_tac >>
-  qmatch_asmsub_abbrev_tac `RR stk PG fn a U HP ts A0 br bt` >>
-  Cases_on `br`
-  >- suspend "branch"
-  >- suspend "halt"
-  >- suspend "abort"
-  >- suspend "return"
-  >> fs[terminates_def]
+  ld_run_source_tac >> ld_run_entry_tac >>
+  ld_run_cases_tac
 QED
 
 Resume ld_request_runner_run_clause[halt]:
