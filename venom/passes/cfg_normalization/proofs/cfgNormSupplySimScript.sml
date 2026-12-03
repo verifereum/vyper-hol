@@ -143,7 +143,7 @@ QED
 Theorem bb_succs_instructions:
   bb_succs bb =
     if bb.bb_instructions = [] then []
-    else nub (REVERSE (get_successors (LAST bb.bb_instructions)))
+    else REVERSE (nub (get_successors (LAST bb.bb_instructions)))
 Proof
   Cases_on `bb.bb_instructions` >> simp[bb_succs_def]
 QED

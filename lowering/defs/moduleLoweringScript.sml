@@ -83,19 +83,7 @@ Definition compile_sparse_bucket_search_def:
     od
 End
 
-(* Pre-allocate bucket labels without creating blocks. *)
-Definition alloc_bucket_labels_def:
-  alloc_bucket_labels (0:num) = return ([] : string list) ∧
-  alloc_bucket_labels n =
-    do lbl <- fresh_label "bucket";
-       rest <- alloc_bucket_labels (n - 1);
-       return (lbl :: rest)
-    od
-Termination
-  WF_REL_TAC `measure I`
-End
-
-(* Create bucket blocks at pre-allocated labels. *)
+(* Create bucket blocks at the given labels. *)
 Definition create_bucket_blocks_def:
   create_bucket_blocks method_id_var [] [] fallback_lbl = return () ∧
   create_bucket_blocks method_id_var (lbl::lbls)
@@ -107,17 +95,17 @@ Definition create_bucket_blocks_def:
   create_bucket_blocks _ _ _ _ = return ()
 End
 
-(* Group selectors into buckets by (selector MOD n_buckets). Pure function. *)
-Definition group_into_buckets_def:
-  group_into_buckets [] _ = ([] : (num # (num # string # bool) list) list) ∧
-  group_into_buckets ((sel, lbl, has_tz) :: rest) n_buckets =
-    let bucket_id = sel MOD n_buckets in
-    let rest_buckets = group_into_buckets rest n_buckets in
-    let updated = MAP (λ(bid, items).
-      if bid = bucket_id then (bid, items ++ [(sel, lbl, has_tz)])
-      else (bid, items)) rest_buckets in
-    if EXISTS (λ(bid, _). bid = bucket_id) rest_buckets then updated
-    else (bucket_id, [(sel, lbl, has_tz)]) :: rest_buckets
+(* The pin's sparse buckets: mk_buckets' buckets in its order, each holding
+   its selectors in their order.
+   Mirrors Python: vyper/codegen/jumptable_utils.py:_mk_buckets *)
+Definition sparse_buckets_def:
+  sparse_buckets (selectors : (num # string # bool) list) n_buckets =
+    MAP (λ(bid, _). (bid, FILTER (λ(sel,_,_). sel MOD n_buckets = bid) selectors))
+        (mk_buckets (MAP FST selectors) n_buckets)
+End
+
+Definition sparse_bucket_label_def:
+  sparse_bucket_label (bid:num) = "selector_bucket_" ++ toString bid
 End
 
 (* ===== Sparse Jumptable Dispatch ===== *)
@@ -137,27 +125,25 @@ Definition compile_selector_dispatch_sparse_def:
             emit_inst JMP [Label fallback_lbl] []
          od
        else
-         let buckets = group_into_buckets selectors bucket_count in
-         do bucket_lbls <- alloc_bucket_labels (LENGTH buckets);
-            bucket_id_to_lbl <- return
-              (MAP2 (λ(bid, _) lbl. (bid, lbl)) buckets bucket_lbls);
-            full_target_list <- return (GENLIST (λi.
-              case ALOOKUP bucket_id_to_lbl i of
-                SOME lbl => lbl
-              | NONE => fallback_lbl) bucket_count);
-            bucket_id <- emit_op Mod [method_id; Lit (n2w bucket_count)];
-            sz_bucket_header <- return (2:num);
-            hdr_offset <- emit_op MUL [bucket_id;
-                                       Lit (n2w sz_bucket_header)];
-            base_addr <- emit_op OFFSET [Lit 0w; Label "BUCKET_HEADERS"];
+         let buckets = sparse_buckets selectors bucket_count in
+         let bucket_lbls = MAP (sparse_bucket_label o FST) buckets in
+         let full_target_list = GENLIST (λi.
+               if MEM i (MAP FST buckets) then sparse_bucket_label i
+               else fallback_lbl) bucket_count in
+         do bucket_id <- emit_op Mod [method_id; Lit (n2w bucket_count)];
+            hdr_offset <- emit_op MUL [bucket_id; Lit 2w];
+            base_addr <- emit_op OFFSET [Lit 0w; Label "selector_buckets"];
             hdr_loc <- emit_op ADD [base_addr; hdr_offset];
-            emit_void CODECOPY [Lit 30w; hdr_loc;
-                                Lit (n2w sz_bucket_header)];
-            jumpdest <- emit_op MLOAD [Lit 0w];
+            (* Python copies the 2-byte header into the last bytes of a
+               zeroed 32-byte scratch buffer and loads it as a word. *)
+            buf <- compile_alloc_buffer 32;
+            emit_void MSTORE [buf.buf_operand; Lit 0w];
+            dst <- emit_op ADD [buf.buf_operand; Lit 30w];
+            emit_void CODECOPY [dst; hdr_loc; Lit 2w];
+            jumpdest <- emit_op MLOAD [buf.buf_operand];
             emit_inst DJMP
               (jumpdest :: MAP (λl. Label l) full_target_list) [];
-            (* Data section: BUCKET_HEADERS with 2-byte label refs *)
-            emit_data_section "BUCKET_HEADERS";
+            emit_data_section "selector_buckets";
             FOLDL (λm lbl. do m; emit_data_item (DataLabel lbl) od)
                   (return ()) full_target_list;
             create_bucket_blocks method_id bucket_lbls

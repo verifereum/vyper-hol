@@ -3,7 +3,7 @@ Theory runtimeLabelGenerators
 Ancestors
   runtimeLabelExprCallbacks runtimeLabelPrimitives runtimeLabelInvariant runtimeLabelValues runtimeLabelBuiltins runtimeLabelABI
   moduleLowering stmtLowering compileEnv context emitHelper venomInst list
-  loweringShapeDefs alist
+  loweringShapeDefs runtimeLabelSparseTargets runtimeLabelSparseBuckets
 
 Theorem rb_compile_selector_checks_for[local]:
   !sels. (rb_operand_ok_for source_checks) mid /\
@@ -59,31 +59,6 @@ Proof
   first_x_assum irule >> gvs[]
 QED
 
-Theorem rb_alloc_bucket_labels_for[local]:
-  !n. (rb_step_for source_checks) (EVERY (\l. (rb_operand_ok_for source_checks) (Label l))) (alloc_bucket_labels n)
-Proof
-  completeInduct_on `n` >> Cases_on `n` >>
-  simp[Once alloc_bucket_labels_def, rb_step_return_for] >>
-  irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
-  irule rb_step_bind_for >> qexists_tac `EVERY (\l. (rb_operand_ok_for source_checks) (Label l))` >>
-  BETA_TAC >> reverse conj_tac >- (first_x_assum irule >> simp[]) >>
-  gen_tac >> strip_tac >> irule rb_step_return_for >> gvs[]
-QED
-
-Theorem rb_group_into_buckets_for[local]:
-  !sels n. EVERY (\(sel,lbl,tz). (rb_operand_ok_for source_checks) (Label lbl)) sels ==>
-  EVERY (\b. EVERY (\(sel,lbl,tz). (rb_operand_ok_for source_checks) (Label lbl)) (SND b))
-    (group_into_buckets sels n)
-Proof
-  Induct >- simp[group_into_buckets_def] >>
-  PairCases >> rpt gen_tac >> strip_tac >>
-  simp_tac std_ss [group_into_buckets_def, LET_THM] >> gvs[] >>
-  first_x_assum (qspec_then `n` mp_tac) >>
-  rw[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
-  gvs[MEM_MAP, pairTheory.EXISTS_PROD, AllCaseEqs()] >>
-  metis_tac[]
-QED
-
 Theorem rb_create_bucket_blocks_for[local]:
   !mid lbls buckets fallback.
     (rb_operand_ok_for source_checks) mid /\ (rb_operand_ok_for source_checks) (Label fallback) /\
@@ -121,22 +96,6 @@ Proof
   gen_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_emit_data_item_for]
 QED
 
-Theorem rb_sparse_target_list_for[local]:
-  EVERY (\l. (rb_operand_ok_for source_checks) (Label l)) labels /\
-  (rb_operand_ok_for source_checks) (Label fallback) ==>
-  EVERY (\l. (rb_operand_ok_for source_checks) (Label l))
-    (GENLIST (\i. case ALOOKUP (MAP2 (\(bid,items) lbl. (bid,lbl)) buckets labels) i of
-       SOME lbl => lbl | NONE => fallback) n)
-Proof
-  strip_tac >> simp[EVERY_GENLIST] >> gen_tac >> strip_tac >>
-  CASE_TAC >> gvs[] >>
-  drule alistTheory.ALOOKUP_MEM >>
-  simp[MEM_EL, LENGTH_MAP2] >>
-  disch_then (qx_choose_then `j` strip_assume_tac) >>
-  fs[] >> Cases_on `EL j buckets` >> gvs[EL_MAP2, EVERY_EL] >>
-  first_x_assum irule >> fs[]
-QED
-
 Theorem rb_compile_selector_dispatch_sparse_for[local]:
   EVERY (\(sel,lbl,tz). (rb_operand_ok_for source_checks) (Label lbl)) sels /\
   (rb_operand_ok_for source_checks) (Label fallback) ==>
@@ -153,21 +112,19 @@ Proof
       >- (irule rb_compile_selector_checks_for >>
           gvs[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
       simp[rb_emit_inst_for]) >>
-  irule rb_step_bind_for >> qexists_tac `EVERY (\l. (rb_operand_ok_for source_checks) (Label l))` >>
-  BETA_TAC >> reverse conj_tac >- simp[rb_alloc_bucket_labels_for] >>
-  gen_tac >> strip_tac >>
-  ntac 2 (irule rb_bind_return_for >> BETA_TAC) >>
+  simp_tac std_ss [LET_THM] >>
+  ntac 4 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
+  irule rb_bind_alloc_buffer_for >> BETA_TAC >>
+  qx_gen_tac `buf` >> rewrite_tac[rb_buffer_ok_for_def] >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_return_for >> BETA_TAC >>
-  ntac 3 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_void_for] >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
-  >- (irule rb_emit_inst_for >> simp[EVERY_MAP] >>
-      irule (SRULE [] rb_sparse_target_list_for) >> gvs[]) >>
+  >- (irule rb_emit_inst_for >> simp[EVERY_MAP, rb_sparse_full_target_list_ok_for]) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_data_section_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_data_label_fold_for] >>
-  irule rb_create_bucket_blocks_for >> simp[rb_group_into_buckets_for]
+  irule rb_create_bucket_blocks_for >> simp[sparse_buckets_every_items]
 QED
 
 Theorem rb_compile_abi_arg_ptr_guard_for[local]:
@@ -723,25 +680,6 @@ Proof
     (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_compile_sparse_bucket_search_for))
 QED
 
-Theorem rb_alloc_bucket_labels:
-  !n. rb_step (EVERY (\l. rb_operand_ok (Label l))) (alloc_bucket_labels n)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_alloc_bucket_labels_for))
-QED
-
-Theorem rb_group_into_buckets:
-  !sels n. EVERY (\(sel,lbl,tz). rb_operand_ok (Label lbl)) sels ==>
-  EVERY (\b. EVERY (\(sel,lbl,tz). rb_operand_ok (Label lbl)) (SND b))
-    (group_into_buckets sels n)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_group_into_buckets_for))
-QED
-
 Theorem rb_create_bucket_blocks:
   !mid lbls buckets fallback.
     rb_operand_ok mid /\ rb_operand_ok (Label fallback) /\
@@ -778,18 +716,6 @@ Proof
   ACCEPT_TAC (SIMP_RULE std_ss
     [rb_step_legacy]
     (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_data_label_fold_for))
-QED
-
-Theorem rb_sparse_target_list:
-  EVERY (\l. rb_operand_ok (Label l)) labels /\
-  rb_operand_ok (Label fallback) ==>
-  EVERY (\l. rb_operand_ok (Label l))
-    (GENLIST (\i. case ALOOKUP (MAP2 (\(bid,items) lbl. (bid,lbl)) buckets labels) i of
-       SOME lbl => lbl | NONE => fallback) n)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_sparse_target_list_for))
 QED
 
 Theorem rb_compile_selector_dispatch_sparse:

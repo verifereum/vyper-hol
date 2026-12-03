@@ -126,10 +126,13 @@ Theorem inv_abort_call_effects:
   Eff_MEMORY IN write_effects c.inst_opcode /\
   (MEM w.inst_opcode [SSTORE; TSTORE; LOG] ==> dft_must_order w c)
 Proof
+  strip_tac >> conj_tac
+  >- (pop_assum mp_tac >> simp[] >> rpt strip_tac >>
+      simp[write_effects_def, all_effects_def]) >>
+  `read_effects c.inst_opcode = all_effects` by
+    (pop_assum mp_tac >> simp[] >> rpt strip_tac >> simp[read_effects_def]) >>
   simp[] >> rpt strip_tac >>
-  gvs[write_effects_def, read_effects_def, all_effects_def,
-      dft_must_order_def, DISJOINT_DEF, EXTENSION] >>
-  metis_tac[]
+  simp[dft_must_order_def, write_effects_def, all_effects_def]
 QED
 
 Theorem inv_abort_normalized_inversion:
