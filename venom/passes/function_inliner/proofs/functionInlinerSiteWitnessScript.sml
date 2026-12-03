@@ -2,7 +2,9 @@ Theory functionInlinerSiteWitness
 Ancestors
   functionInlinerSiteInv functionInlinerReviewWitness functionInlinerShapeCheck
   functionInlinerPtrWitness functionInlinerDefs fcgDefs contextCodegenRel
-  venomExecSemantics venomInst venomState vyperCompiler list
+  functionInlinerContract defsReachCheck o1PassContract ptrDiscipline
+  unitTransformDefs lowerDloadDefs contextRawReachable venomExecSemantics
+  venomInst venomState vyperCompiler allocaFrontierBound finite_map list
 Libs
   finite_mapLib wordsLib
 
@@ -226,4 +228,109 @@ Theorem inliner_loop_alloca_frontiers:
    | _ => F)
 Proof
   conj_tac >> EVAL_TAC >> simp[]
+QED
+
+Definition site_dalloca_ctx_def:
+  site_dalloca_ctx =
+    (mk_venom_context
+      [mk_raw_function "entry"
+        [witness_block "entry"
+          [mk_inst 0 INVOKE [Label "helper"] [];
+           mk_inst 1 DALLOCA [Lit 32w] ["p"];
+           mk_inst 2 MSTORE8 [Var "p"; Lit 2w] [];
+           mk_inst 3 RETURN [Lit 32w; Lit 1w] []]];
+       mk_raw_function "helper"
+        [witness_block "helper"
+          [mk_inst 4 RETPC_PARAM [Lit 0w] ["pc"];
+           mk_inst 5 DALLOCA [Lit 32w] ["q"];
+           mk_inst 6 RET [Var "pc"] []]]]
+      (SOME "entry")) with ctx_global_reserved := [(0,96)]
+End
+
+Definition site_dalloca_ist_def:
+  site_dalloca_ist = <| is_inline_count := 0; is_label_counter := 0;
+                 is_next_inst_id := 7 |>
+End
+
+Definition site_dalloca_out_def:
+  site_dalloca_out =
+    site_dalloca_ctx with ctx_functions :=
+      FST (inline_at_site (fcg_analyze site_dalloca_ctx).fcg_reachable
+        (EL 1 site_dalloca_ctx.ctx_functions) 0
+        site_dalloca_ctx.ctx_functions site_dalloca_ist)
+End
+
+Definition site_dalloca_initial_def:
+  site_dalloca_initial =
+    (init_venom_state "entry") with
+      <| vs_alloca_next := 96; vs_initial_fmp := 32w; vs_fmp := 32w;
+         vs_labels := FEMPTY |+ ("code_end",0w) |>
+End
+
+Theorem inliner_dalloca_fixed_bytes_witness:
+  (case site_run_blocks site_dalloca_ctx (HD site_dalloca_ctx.ctx_functions)
+          ["entry"] site_dalloca_initial of
+     Halt s => s.vs_returndata = [2w] | _ => F) /\
+  (case site_run_blocks site_dalloca_out (HD site_dalloca_out.ctx_functions)
+          ["entry"; "inl0_helper"; "inl0_inline_return0"] site_dalloca_initial of
+     Halt s => s.vs_returndata = [0w] | _ => F)
+Proof
+  conj_tac >> EVAL_TAC >> simp[]
+QED
+
+Theorem inliner_dalloca_witness_input_conditions:
+  inliner_shape_ok site_dalloca_ctx /\ inliner_input_guard site_dalloca_ctx /\
+  o1_run_state_ok site_dalloca_initial /\ fmp_free_ctx site_dalloca_ctx /\
+  reserved_intervals_wf site_dalloca_ctx.ctx_global_reserved
+Proof
+  conj_tac
+  >- (irule inliner_shape_check_sound >> conj_tac
+      >- (simp[EVERY_MEM] >> rpt strip_tac >>
+          irule fn_defs_reach_uses_check_sound >>
+          pop_assum mp_tac >> EVAL_TAC >> strip_tac >> gvs[] >> EVAL_TAC) >>
+      qexists_tac `witness_rank` >> EVAL_TAC) >>
+  conj_tac
+  >- (simp[inliner_input_guard_def] >> conj_tac
+      >- (match_mp_tac rfp_self_contained_check_guard >> EVAL_TAC) >>
+      EVAL_TAC) >>
+  simp[o1_run_state_ok_def, o1_initial_state_ok_def, code_layout_valid_def] >>
+  EVAL_TAC >> simp[]
+QED
+
+Theorem inliner_dalloca_witness_fresh_allocas_fit:
+  !fn inst s.
+    raw_reachable site_dalloca_initial site_dalloca_out fn inst s /\
+    inst.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas inst.inst_id = NONE ==>
+    s.vs_alloca_next + alloca_size inst < dimword (:256) /\
+    (ctx_has_dalloca site_dalloca_out ==>
+     s.vs_alloca_next + alloca_size inst <= w2n site_dalloca_initial.vs_initial_fmp)
+Proof
+  `!vs C fn inst s. raw_reachable vs C fn inst s ==>
+      MEM fn C.ctx_functions /\ MEM inst (fn_insts fn)` by
+    (ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt gen_tac >>
+     strip_tac >> metis_tac[lookup_function_MEM, active_inst_mem_fn_insts]) >>
+  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn))
+         site_dalloca_out.ctx_functions` by EVAL_TAC >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem inliner_dalloca_witness_root_out_of_bounds:
+  ~inlined_frames_fit site_dalloca_initial site_dalloca_out
+Proof
+  `?fn inst s. raw_reachable site_dalloca_initial site_dalloca_out fn inst s` by
+    (qexistsl_tac [`HD site_dalloca_out.ctx_functions`,
+                   `HD (fn_insts (HD site_dalloca_out.ctx_functions))`,
+                   `site_dalloca_initial`] >>
+     irule raw_reachable_entry >> conj_tac
+     >- (qexists_tac `"entry"` >> EVAL_TAC) >>
+     conj_tac
+     >- (rewrite_tac[active_inst_def] >>
+         qexists_tac `HD (HD site_dalloca_out.ctx_functions).fn_blocks` >>
+         EVAL_TAC) >>
+     qexists_tac `"entry"` >> simp[enters_block_def] >>
+     EVAL_TAC >> simp[] >> qexists_tac `site_dalloca_initial` >> EVAL_TAC) >>
+  `ctx_has_dalloca site_dalloca_out` by EVAL_TAC >>
+  `~(site_dalloca_initial.vs_alloca_next <=
+     w2n site_dalloca_initial.vs_initial_fmp)` by EVAL_TAC >>
+  metis_tac[inlined_frames_fit_def]
 QED
