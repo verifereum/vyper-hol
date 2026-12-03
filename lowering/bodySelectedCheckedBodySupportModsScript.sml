@@ -2,7 +2,7 @@ Theory bodySelectedCheckedBodySupportMods
 Ancestors
   bodySelectedCalleeEnvMods bodySelectedMaterializedFormalsMods
   bodySelectedBodyAllocBoundsMods bodyImportedCtorArgAllocMods intCallAllocationProps
-  bodyCheckedLinkedSupportMods bodySelectedCheckedBodySupportEnvMods
+  bodySelectedCheckedSyntaxMods bodySelectedCheckedBodySupportEnvMods
   bodyIntCallDefaultSliceConstRootsMods bodyInvExecutionProps
   bodyLinkedSubstAbiTargetsMods bodyLinkedSubstConstRootsMods
   bodyLinkedConstRhsRangeMods linkedEntryImmutableGuards linkedConstAnnotations
@@ -105,74 +105,6 @@ Proof
 QED
 
 (* Static assembly at the actual materialized frame; no execution or replay. *)
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `env = function_entry_env _ _ _ _ _` (fn th =>
-    drule_then strip_assume_tac
-      (SIMP_RULE bool_ss [LET_THM, GSYM th] selected_entry_formals_mods)) >>
-  `!id ty. FLOOKUP env.var_types id = SOME ty ==> MEM (id,ty) args` by
-    metis_tac[] >>
-  drule_all_then strip_assume_tac selected_materialized_body_env_mods >>
-  `ce_locals_declared body_ce env` by
-    (pure_rewrite_tac[bodySimTheory.ce_locals_declared_def] >> rpt strip_tac >>
-     drule_all selected_materialized_formal_domain_mods >> simp[]) >>
-  qpat_x_assum `body_ce = _` kall_tac >>
-  drule_all_then assume_tac selected_classified_allocs >>
-  drule_then SUBST_ALL_TAC selected_package_body_eq >>
-  qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
-  qabbrev_tac `p = cx with stk updated_by CONS (src,name)` >>
-  `body_ce.ce_modules = mods` by
-    (qpat_assum `contract_inv _ _ _ body_ce _`
-       (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >> simp[]) >>
-  `qualified_stmts_decls_ok mods b` by
-    (simp[Abbr `b`] >> drule_all checked_qualified_body_decl_resolution >> simp[]) >>
-  `alloc_limits_stmts body_ce b /\ locals_alloc_ok body_ce env` by
-    (qpat_x_assum `fn_allocs_ok_unit _ _` mp_tac >>
-     simp[subst_consts_fn_mods_def, GSYM (Abbr `b`)] >> strip_tac >>
-     drule_all selected_body_alloc_bounds_mods >> simp[]) >>
-  `src = NONE ==> supported_program tops` by
-    (strip_tac >> qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
-     qpat_assum `contract_inv _ _ _ caller cx` (fn inv =>
-       qpat_assum `ALOOKUP mods NONE = SOME tops` (fn lookup =>
-         ACCEPT_TAC (MATCH_MP contract_inv_supported_module (CONJ inv lookup))))) >>
-  `(cx.in_deploy /\ src = NONE /\ vis <> Deploy ==>
-    !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
-      IS_SOME (supported_function_decl tops (NONE,callee) Internal))` by
-    (strip_tac >> qpat_x_assum `src = NONE` SUBST_ALL_TAC >> rpt strip_tac >>
-     drule_all selected_main_deploy_raw_edge_mods >> simp[]) >>
-  qabbrev_tac `env_s = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b))` >>
-  `linked_body_env tops src (type_env_all_modules mods) env_s /\
-   IS_SOME (type_stmts env_s ret b)` by
-    (simp[Abbr `env_s`, Abbr `b`] >>
-     drule_all (SIMP_RULE bool_ss [LET_THM] selected_checked_body_support_env_mods) >> simp[]) >>
-  `~supported_stmts_expr_exists (\e. ~byte_widths_expr e) b` by
-    (`linked_body_env tops src (type_env_all_modules mods)
-        (env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b)))` by
-       gvs[Abbr `env_s`] >>
-     drule_all selected_checked_entry_widths_mods >> simp[]) >>
-  `~supported_stmts_expr_exists (const_name_root_mods mods) b` by
-    (simp[Abbr `b`] >> drule checked_selected_body_no_const_roots >> simp[]) >>
-  `stmts_exprs_ok body_ce b` by
-    (irule stmt_exprs_ok_from_traversal_bounds >> simp[]) >>
-  `FDOM env_s.var_types = set (MAP FST args)` by
-    simp[Abbr `env_s`, whitelistCheckerDeclsTheory.function_entry_env_var_types_fdom] >>
-  `supported_stmts tops (args ++ supported_stmts_bindings T b ++
-     supported_stmts_bindings F b) b` by
-    (`b = subst_consts_stmts_mods (consts_env_mods mods) ss` by simp[Abbr `b`] >>
-     drule_all checked_linked_substituted_body_supported_mode >> simp[]) >>
-  `check_contract p.in_deploy p.layouts p.txn.target mods = SOME art` by
-    simp[Abbr `p`] >>
-  drule_all_then strip_assume_tac checked_selected_body_guards >>
-  `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) b ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods` by
-    (simp[Abbr `b`] >> rpt strip_tac >>
-     drule_all checked_selected_body_abi_targets >> simp[]) >>
-  qpat_x_assum `env = function_entry_env _ _ _ _ _` kall_tac >>
-  qexists_tac `args ++ supported_stmts_bindings T b ++ supported_stmts_bindings F b` >>
-  simp[Abbr `b`]
-QED
-*)
 Theorem selected_checked_body_support_alloc_mods:
   contract_inv mods exps ctx caller cx /\ ALOOKUP mods src = SOME tops /\
   (if cx.in_deploy then ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
@@ -210,5 +142,66 @@ Theorem selected_checked_body_support_alloc_mods:
       IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
       IS_SOME (FLOOKUP body_ce.ce_module_vars key))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `env = function_entry_env _ _ _ _ _` (fn th =>
+    drule_then strip_assume_tac
+      (SIMP_RULE bool_ss [GSYM th] selected_entry_formals_mods)) >>
+  `!id ty. FLOOKUP env.var_types id = SOME ty ==> MEM (id,ty) args` by
+    metis_tac[] >>
+  drule_all_then strip_assume_tac selected_materialized_body_env_mods >>
+  `ce_locals_declared body_ce env` by
+    (pure_rewrite_tac[bodySimTheory.ce_locals_declared_def] >> rpt strip_tac >>
+     drule_all selected_materialized_formal_domain_mods >> simp[]) >>
+  qpat_x_assum `body_ce = _` kall_tac >>
+  drule_all_then assume_tac selected_classified_allocs >>
+  drule_then SUBST_ALL_TAC selected_package_body_eq >>
+  qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
+  qabbrev_tac `p = cx with stk updated_by CONS (src,name)` >>
+  `body_ce.ce_modules = mods` by
+    (qpat_assum `contract_inv _ _ _ body_ce _`
+       (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >> simp[]) >>
+  `qualified_stmts_decls_ok mods b` by
+    (simp[Abbr `b`] >> drule_all checked_qualified_body_decl_resolution >> simp[]) >>
+  `alloc_limits_stmts body_ce b /\ locals_alloc_ok body_ce env` by
+    (qpat_x_assum `fn_allocs_ok_unit _ _` mp_tac >>
+     simp[subst_consts_fn_mods_def, GSYM (Abbr `b`)] >> strip_tac >>
+     drule_all selected_body_alloc_bounds_mods >> simp[]) >>
+  `src = NONE ==> supported_program tops` by
+    (disch_then SUBST_ALL_TAC >>
+     drule_all contract_inv_supported_module >> simp[]) >>
+  `(cx.in_deploy /\ src = NONE /\ vis <> Deploy ==>
+    !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
+      IS_SOME (supported_function_decl tops (NONE,callee) Internal))` by
+    (strip_tac >> qpat_x_assum `src = NONE` SUBST_ALL_TAC >> rpt strip_tac >>
+     drule_all selected_main_deploy_raw_edge_mods >> simp[]) >>
+  qabbrev_tac `env_s = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b))` >>
+  `linked_body_env (main_module mods) src (type_env_all_modules mods) env_s /\
+   IS_SOME (type_stmts env_s ret b)` by
+    (simp[Abbr `env_s`, Abbr `b`] >>
+     drule_all selected_checked_body_support_env_mods >> simp[]) >>
+  `~supported_stmts_expr_exists (\e. ~byte_widths_expr e) b` by
+    (`linked_body_env (main_module mods) src (type_env_all_modules mods)
+        (env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b)))` by
+       gvs[Abbr `env_s`] >>
+     drule_all selected_checked_entry_widths_mods >> simp[]) >>
+  `~supported_stmts_expr_exists (const_name_root_mods mods) b` by
+    (simp[Abbr `b`] >> drule checked_selected_body_no_const_roots >> simp[]) >>
+  `stmts_exprs_ok body_ce b` by
+    (irule stmt_exprs_ok_from_traversal_bounds >> simp[]) >>
+  `FDOM env_s.var_types = set (MAP FST args)` by
+    simp[Abbr `env_s`, whitelistCheckerDeclsTheory.function_entry_env_var_types_fdom] >>
+  `supported_stmts (main_module mods) (args ++ supported_stmts_bindings T b ++
+     supported_stmts_bindings F b) b` by
+    (`b = subst_consts_stmts_mods (consts_env_mods mods) ss` by simp[Abbr `b`] >>
+     drule_all selected_checked_substituted_stmts_supported >> simp[]) >>
+  `check_contract p.in_deploy p.layouts p.txn.target mods = SOME art` by
+    simp[Abbr `p`] >>
+  drule_all_then strip_assume_tac checked_selected_body_guards >>
+  `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) b ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods` by
+    (simp[Abbr `b`] >> rpt strip_tac >>
+     drule_all checked_selected_body_abi_targets >> simp[]) >>
+  qpat_x_assum `env = function_entry_env _ _ _ _ _` kall_tac >>
+  qexists_tac `args ++ supported_stmts_bindings T b ++ supported_stmts_bindings F b` >>
+  simp[GSYM (Abbr `b`)]
 QED
