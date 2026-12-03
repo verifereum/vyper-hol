@@ -13,7 +13,7 @@ Ancestors
   venomMemProofs vyperCompiler
   ctxLookupAgree ctxLookupAgreeHelpers o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
-  frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
+  frameJointTransition frameJointRevert frameDecorationComplete o1LowerDloadRootEntry
   o1LowerDloadOccurrence occurrenceGeometry o1LowerDloadStackFrontier
   o1LowerDloadHaltResult o1LowerDloadGhost o1LowerDloadJointScalar
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
@@ -1165,7 +1165,8 @@ QED
 
 Theorem inl_scalar_operand_provenance:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
   active_inst fn inst s /\ MEM op inst.inst_operands /\
   ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ] /\
   ~is_pointer_preserving_op inst.inst_opcode /\
@@ -1175,12 +1176,7 @@ Theorem inl_scalar_operand_provenance:
   op_prov G op = NONE /\ op_prov H op = NONE
 Proof
   strip_tac >>
-  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
-    (drule occ_frame_reachable_annotation >> disch_then (qspec_then `lo` mp_tac) >>
-     simp[occurrence_annotation_ok_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   drule frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -3411,8 +3407,9 @@ QED
 
 Triviality inl_forward_size_value:
   occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
-  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-  active_inst fn inst s /\ opaque_use_ok fn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn inst s /\ active_inst fn inst s /\ opaque_use_ok fn /\
   inst.inst_opcode = RETURNDATACOPY /\ inst.inst_operands = [p; Lit 0w; szop] /\
   inl_R lo D tn sites dyn clone_ids (f::fs) t /\
   f.if_state = s /\ f.if_fn = fn /\ f.if_prov = G /\ f.if_occ = H /\ f.if_tvar = tn.t_var /\
@@ -3426,11 +3423,10 @@ Proof
      simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
           memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
      Cases_on `szop = Lit 0w` >> Cases_on `szop = p` >> fs[op_prov_def]) >>
-  `taint_ok fn tn inst s` by
-    metis_tac[occ_frame_reachable_projection, ptr_discipline_def] >>
   `op_taint tn szop = {}` by
-    (spose_not_then assume_tac >> fs[taint_ok_def] >>
-     qpat_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `szop` mp_tac) >>
+    (spose_not_then assume_tac >>
+     qpat_assum `taint_ok fn tn inst s`
+       (qspec_then `szop` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
      simp[]) >>
   `!v. szop = Var v ==> ~retpc_var fn v` by
     (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
@@ -3444,8 +3440,9 @@ Theorem inl_site_forward_result:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-  wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn inst s /\ wf_function fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx + sz) /\
   rfp_cut_safe_at fn s /\
@@ -3509,4 +3506,59 @@ Proof
   qexistsl_tac [`a`, `Abort tag t'`] >> simp[] >>
   irule inl_active_result_exit >>
   simp[finite_block_iff] >> metis_tac[]
+QED
+
+Theorem inl_site_boundary_frontier:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn ==>
+  raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state /\
+  s.vs_alloca_next <= a.ia_state.vs_alloca_next
+Proof
+  simp_tac (srw_ss()) [inl_site_boundary_def, inl_at_activation_def] >>
+  metis_tac[inl_pending_context_reachable, inl_R_alloca_next]
+QED
+
+Definition inl_config_frontier_def:
+  inl_config_frontier (JointConfig stk PG G tn fn inst s oms om hs h) =
+    s.vs_alloca_next
+End
+
+Triviality inl_revert_forward_frontier_step:
+  ALL_DISTINCT (fn_labels fn) /\
+  joint_revert_suffix fn bb i j q /\
+  joint_transition C q ev q' ==>
+  inl_config_frontier q' = inl_config_frontier q
+Proof
+  Cases_on `q` >> simp[frameJointRevertTheory.joint_revert_suffix_def] >>
+  rpt strip_tac >>
+  `active_inst fn i0 v` by
+    (qpat_x_assum `joint_transition C _ _ _` mp_tac >>
+     simp_tac (srw_ss()) [Once joint_transition_cases] >>
+     rpt strip_tac >> gvs[]) >>
+  `get_instruction bb v.vs_inst_idx = SOME i0` by
+    metis_tac[frameJointRevertTheory.forwarding_active_lookup] >>
+  `MEM i0.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
+    metis_tac[inl_revert_forward_ops, optionTheory.SOME_11] >>
+  qpat_x_assum `joint_transition C _ _ _` mp_tac >>
+  simp[Once joint_transition_cases] >> rpt strip_tac >>
+  gvs[inl_config_frontier_def, is_terminator_def, step_inst_non_invoke] >>
+  TRY (qpat_assum `step_inst_base _ _ = IntRet _ _`
+         (mp_tac o MATCH_MP opcodeClassTheory.step_inst_base_intret_opcodes) >>
+       simp[] >> NO_TAC) >>
+  qspecl_then [`i0`, `v`, `s'`] mp_tac step_inst_base_preserves_alloca_next >>
+  simp[] >> strip_tac >>
+  qpat_assum `enters_block _ _ _` (mp_tac o MATCH_MP ld_enters_block_frontier) >>
+  simp[]
+QED
+
+Theorem inl_revert_forward_frontier_segment:
+  !w q qe.
+    joint_segment C q w qe /\ ALL_DISTINCT (fn_labels fn) /\
+    joint_revert_suffix fn bb i j q ==>
+    inl_config_frontier qe = inl_config_frontier q
+Proof
+  Induct >> simp[joint_segment_def] >>
+  Cases_on `h` >> simp[joint_segment_def] >>
+  metis_tac[frameJointRevertTheory.joint_revert_suffix_step,
+            inl_revert_forward_frontier_step]
 QED
