@@ -342,12 +342,17 @@ Proof
 QED
 
 Theorem inl_reach_alloc_dynamic_grow[local]:
-  inl_dynamic_geometry fl dyn s t /\ b = w2n s.vs_fmp /\ c = w2n t.vs_fmp /\
+  let b = w2n s.vs_fmp; c = w2n t.vs_fmp;
+      dyn' = if z = 0 then dyn else dyn |+ ((b,z),c) in
+  inl_dynamic_geometry fl dyn s t /\
   fl <= b /\ fl <= c /\ w2n sp.vs_fmp = b+z /\ w2n tp.vs_fmp = c+z ==>
-  let dyn' = if z = 0 then dyn else dyn |+ ((b,z),c) in
   dyn SUBMAP dyn' /\ inl_dynamic_geometry fl dyn' sp tp
 Proof
-  strip_tac >> pure_rewrite_tac[LET_THM] >> Cases_on `z = 0`
+  simp_tac bool_ss [LET_THM] >>
+  qabbrev_tac `b = w2n s.vs_fmp` >> qabbrev_tac `c = w2n t.vs_fmp` >>
+  `b = w2n s.vs_fmp /\ c = w2n t.vs_fmp` by simp[Abbr `b`, Abbr `c`] >>
+  qpat_x_assum `Abbrev (b = _)` kall_tac >> qpat_x_assum `Abbrev (c = _)` kall_tac >>
+  strip_tac >> Cases_on `z = 0`
   >- (gvs[inl_dynamic_geometry_def] >> metis_tac[]) >>
   simp[] >>
   `FLOOKUP dyn (b,z) = NONE` by
@@ -900,4 +905,300 @@ Proof
        [`(step_taint _ _ _ _).t_mem = _`,`(step_taint _ _ _ _).t_mem = _`] >>
      simp[] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[]
+QED
+
+Theorem inl_reach_dalloc_ledger[local]:
+  let i = s.rc_inst; j = t.rc_inst;
+      b = w2n s.rc_state.vs_fmp; c = w2n t.rc_state.vs_fmp;
+      sites = w.rw_sites; dyn = w.rw_dyn;
+      dyn' = if z = 0 then dyn else dyn |+ ((b,z),c);
+      tn' = step_taint i s.rc_state sp s.rc_taint;
+      tt' = step_taint j t.rc_state tp t.rc_taint
+  in
+  inl_reach_aligned vs C C' lo D site s t w /\ ctx_has_dalloca C /\
+  i.inst_opcode = DALLOCA /\ dyn_floor C vs <= b /\ dyn_floor C vs <= c /\
+  w2n sp.vs_fmp = b+z /\ w2n tp.vs_fmp = c+z /\
+  tn'.t_mem = s.rc_taint.t_mem UNION {a | b <= a /\ a < b+z} /\
+  tt'.t_mem = t.rc_taint.t_mem UNION {a | c <= a /\ a < c+z} ==>
+  dyn SUBMAP dyn' /\ ld_joint_erasure sites (occurrence_sites_step w.rw_owner w.rw_births i sp) /\
+  ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo
+    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) /\
+  ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num)) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp /\
+  inl_reach_mem_taint lo sites dyn' tn' tt'
+Proof
+  simp_tac bool_ss [LET_THM] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_aligned_def]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) w.rw_dyn s.rc_state t.rc_state` by metis_tac[] >>
+  drule_all (SIMP_RULE bool_ss [LET_THM] inl_reach_alloc_dynamic_grow) >> strip_tac >>
+  `lo <= w2n t.rc_state.vs_fmp /\
+   (!id d e l. FLOOKUP w.rw_sites id = SOME (d,e,l) ==> e+l <= w2n t.rc_state.vs_fmp)` by
+    (fs[ld_dyn_floor_ok_def] >> metis_tac[LESS_EQ_TRANS]) >>
+  `!d e l. FLOOKUP w.rw_dyn (d,l) = SOME e ==> e+l <= w2n t.rc_state.vs_fmp` by
+    (qpat_assum `inl_dynamic_geometry _ w.rw_dyn s.rc_state t.rc_state` mp_tac >>
+     simp_tac (srw_ss()) [inl_dynamic_geometry_def] >> metis_tac[]) >>
+  drule_all inl_reach_alloc_dynamic_mem >>
+  simp[occurrence_sites_step_def]
+QED
+
+Theorem inl_reach_alloc_output[local]:
+  i.inst_opcode = ALLOCA /\ i.inst_outputs = [v] /\
+  FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
+  step_prov PG G i sp = G |+ (v,(b,z)) /\
+  occurrence_step own HP H i sp = H |+ (v,(own,i.inst_id))
+Proof
+  simp[step_prov_def, out_prov_def, set_prov_def, occurrence_step_def,
+       occurrence_out_def]
+QED
+
+Theorem inl_reach_alloc_pre[local]:
+  inl_reach_aligned vs C C' lo D site s t w ==>
+  let f = w.rw_frame; fs = w.rw_coframes in
+  f.if_state = s.rc_state /\ f.if_prov = s.rc_prov /\ f.if_tvar = s.rc_taint.t_var /\
+  f.if_occ = w.rw_occ /\ f.if_owner = w.rw_owner /\
+  inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site) (f::fs) t.rc_state /\
+  inl_dynamic_geometry (dyn_floor C vs) w.rw_dyn s.rc_state t.rc_state /\
+  EVERY (\g. inl_available g.if_var g.if_state t.rc_state) (f::fs) /\
+  EVERY (\g. inl_reach_frame_ghost w.rw_sites w.rw_dyn g t.rc_prov t.rc_taint.t_var) (f::fs) /\
+  inl_reach_shared_taint s.rc_taint t.rc_taint /\ inl_reach_guarded vs C s
+Proof
+  simp_tac bool_ss [LET_THM] >>
+  simp_tac (srw_ss()) [inl_reach_aligned_def, inl_site_boundary_def] >>
+  strip_tac >> fs[] >> metis_tac[]
+QED
+
+Theorem inl_reach_dalloc_floor[local]:
+  inliner_guarded_site_inv D C vs ist /\ inl_reach_guarded vs C s /\
+  s.rc_inst.inst_opcode = DALLOCA ==>
+  ctx_has_dalloca C /\ dyn_floor C vs <= w2n s.rc_state.vs_fmp
+Proof
+  strip_tac >> fs[inl_reach_guarded_def] >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  drule frame_reachable_initial_fmp >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_guarded_site_inv_def, inliner_shape_ok_def, LET_THM] >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  drule raw_reachable_members >> strip_tac >>
+  `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
+  fs[dyn_floor_def, inliner_guarded_site_inv_def] >> metis_tac[]
+QED
+
+(* Consume the two ledgers and the precise output binding at a common
+   continuation, so both opcodes use the same guarded/occurrence advance. *)
+Theorem inl_reach_alloc_continue[local]:
+  let f = w.rw_frame; fs = w.rw_coframes; i = s.rc_inst; j = t.rc_inst;
+      tn' = step_taint i s.rc_state sp s.rc_taint;
+      tt' = step_taint j t.rc_state tp t.rc_taint;
+      G' = step_prov s.rc_params s.rc_prov i sp;
+      tG' = step_prov t.rc_params t.rc_prov j tp;
+      H' = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ i sp
+  in
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  MEM i.inst_opcode [ALLOCA;DALLOCA] /\ j.inst_opcode = i.inst_opcode /\
+  inl_effect_outputs f fs i j /\
+  inliner_allocation_fits vs C i s.rc_state /\
+  (i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp) /\
+  step_inst_base i s.rc_state = OK sp /\ step_inst fuel C' j t.rc_state = OK tp /\
+  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) /\
+  i.inst_operands = [op] /\ j.inst_operands = [top] /\ i.inst_outputs = [v] /\
+  sp.vs_params = s.rc_state.vs_params /\ tp.vs_params = t.rc_state.vs_params /\
+  sp.vs_labels = s.rc_state.vs_labels /\ tp.vs_labels = t.rc_state.vs_labels /\
+  sp.vs_vars = s.rc_state.vs_vars |+ (v,x) /\ tp.vs_vars = t.rc_state.vs_vars |+ (f.if_var v,y) /\
+  G' = s.rc_prov |+ (v,gp) /\ tG' = t.rc_prov |+ (f.if_var v,gt) /\
+  (!u. u <> v ==> FLOOKUP H' u = FLOOKUP w.rw_occ u) /\
+  inl_reach_prov sites' dyn' (FLOOKUP H' v) (SOME gp) (SOME gt) /\
+  inl_R lo D tn' sites' dyn' (inl_site_clone_ids site)
+    ((f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>)::fs) tp /\
+  w.rw_sites SUBMAP sites' /\ w.rw_dyn SUBMAP dyn' /\
+  ld_joint_erasure sites' (occurrence_sites_step w.rw_owner w.rw_births i sp) /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites' (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp /\
+  inl_reach_mem_taint lo sites' dyn' tn' tt' ==>
+  ?sp ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
+           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
+      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
+           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>) w'
+Proof
+  simp_tac bool_ss [LET_THM] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule inl_reach_alloc_pre >> simp_tac bool_ss [LET_THM] >> strip_tac >>
+  `step_inst 0 C s.rc_inst s.rc_state = OK sp` by fs[step_inst_non_invoke] >>
+  qabbrev_tac `f = w.rw_frame` >>
+  qabbrev_tac `fp = f with <|if_state := sp;
+    if_occ := occurrence_step f.if_owner w.rw_occ_params f.if_occ s.rc_inst sp;
+    if_prov := step_prov s.rc_params f.if_prov s.rc_inst sp;
+    if_tvar := (step_taint s.rc_inst f.if_state sp s.rc_taint).t_var|>` >>
+  `EVERY (\g. inl_available g.if_var g.if_state tp) (fp::w.rw_coframes) /\
+   EVERY (\g. inl_reach_frame_ghost sites' dyn' g (step_prov t.rc_params t.rc_prov t.rc_inst tp)
+                                    (step_taint t.rc_inst t.rc_state tp t.rc_taint).t_var)
+     (fp::w.rw_coframes) /\
+   inl_reach_shared_taint (step_taint s.rc_inst f.if_state sp s.rc_taint)
+                         (step_taint t.rc_inst t.rc_state tp t.rc_taint)` by
+    (simp_tac bool_ss [Abbr `fp`] >>
+     match_mp_tac (BETA_RULE (REWRITE_RULE [LET_THM] (Q.INST
+       [`dyn` |-> `w.rw_dyn`, `sites` |-> `w.rw_sites`] inl_reach_alloc_bindings))) >>
+     simp[Excl "EVERY_DEF"]) >>
+  qunabbrev_tac `fp` >> qunabbrev_tac `f` >>
+  MAP_EVERY (fn pat => qpat_assum pat (RULE_ASSUM_TAC o PURE_REWRITE_RULE o single))
+    [`w.rw_frame.if_state = _`, `w.rw_frame.if_prov = _`, `w.rw_frame.if_occ = _`,
+     `w.rw_frame.if_owner = _`] >>
+  drule_all (SIMP_RULE bool_ss [LET_THM] inl_reach_alloc_finish) >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_next_allocate:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
+  inliner_guarded_access lo C vs /\ lo <= vs.vs_alloca_next /\
+  inl_reach_aligned vs C C' lo D site src tgt w /\ inl_reach_guarded vs C' tgt /\
+  wf_function src.rc_fn /\ ALL_DISTINCT (fn_labels tgt.rc_fn) /\
+  MEM src.rc_inst.inst_opcode [ALLOCA;DALLOCA] /\
+  inliner_allocation_fits vs C src.rc_inst src.rc_state /\
+  inliner_allocation_fits vs C' tgt.rc_inst tgt.rc_state /\
+  src.rc_state.vs_alloca_next < dimword (:256) /\ tgt.rc_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  (ctx_has_dalloca C ==> src.rc_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  (ctx_has_dalloca C' ==> tgt.rc_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  step_inst fuel C' tgt.rc_inst tgt.rc_state = OK tp /\
+  active_inst tgt.rc_fn nj (tp with vs_inst_idx := SUC tgt.rc_state.vs_inst_idx) ==>
+  tp.vs_requests = tgt.rc_state.vs_requests /\
+  ?sp ni w'. step_inst 0 C src.rc_inst src.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (src with <|rc_state := sp with vs_inst_idx := SUC src.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov src.rc_params src.rc_prov src.rc_inst sp;
+           rc_taint := step_taint src.rc_inst src.rc_state sp src.rc_taint|>)
+      (tgt with <|rc_state := tp with vs_inst_idx := SUC tgt.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov tgt.rc_params tgt.rc_prov tgt.rc_inst tp;
+           rc_taint := step_taint tgt.rc_inst tgt.rc_state tp tgt.rc_taint|>) w'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_all inl_reach_allocate_mapped >> strip_tac >>
+  drule_all inl_reach_allocation_inputs >> strip_tac >>
+  `inl_effect_outputs w.rw_frame w.rw_coframes src.rc_inst tgt.rc_inst` by
+    (qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_aligned_def]) >>
+     drule_all inl_fit_distinct_local_names >>
+     simp[inl_effect_outputs_def] >> metis_tac[]) >>
+  `tgt.rc_inst.inst_opcode <> INVOKE` by fs[] >>
+  conj_tac
+  >- (`tgt.rc_inst.inst_opcode <> CALL /\ tgt.rc_inst.inst_opcode <> STATICCALL /\
+       tgt.rc_inst.inst_opcode <> CREATE /\ tgt.rc_inst.inst_opcode <> CREATE2 /\
+       tgt.rc_inst.inst_opcode <> DELEGATECALL` by fs[] >>
+      drule_all step_inst_noninvoke_oracle >> simp[]) >>
+  `step_inst_base tgt.rc_inst tgt.rc_state = OK tp` by fs[step_inst_non_invoke] >>
+  drule inl_reach_alloc_pre >> simp_tac bool_ss [LET_THM] >> strip_tac >>
+  Cases_on `src.rc_inst.inst_opcode = ALLOCA`
+  >- (`tgt.rc_inst.inst_opcode = ALLOCA /\
+       tgt.rc_inst.inst_id = w.rw_frame.if_alloca_id src.rc_inst.inst_id` by simp[] >>
+      `FLOOKUP w.rw_frame.if_state.vs_allocas src.rc_inst.inst_id = NONE ==>
+       FLOOKUP w.rw_sites (w.rw_frame.if_owner,src.rc_inst.inst_id) = NONE /\
+       tgt.rc_inst.inst_id NOTIN inl_paid_allocas (w.rw_frame::w.rw_coframes) /\
+       !b z. FLOOKUP tgt.rc_state.vs_allocas tgt.rc_inst.inst_id = SOME (b,z) ==> z = alloca_size src.rc_inst`
+        by (qpat_assum `src.rc_inst.inst_opcode = ALLOCA ==> _ /\ _` (drule_then strip_assume_tac) >>
+            MAP_EVERY (fn pat => qpat_assum pat (PURE_REWRITE_TAC o single))
+              [`w.rw_frame.if_state = _`,`w.rw_frame.if_owner = _`] >> first_assum ACCEPT_TAC) >>
+      drule_all inl_reach_alloc_run >>
+      disch_then (qspecl_then [`src.rc_params`,`w.rw_occ_params`] strip_assume_tac) >>
+      MAP_EVERY (fn pat => qpat_assum pat (RULE_ASSUM_TAC o PURE_REWRITE_RULE o single))
+        [`w.rw_frame.if_state = _`, `w.rw_frame.if_prov = _`, `w.rw_frame.if_occ = _`,
+         `w.rw_frame.if_owner = _`] >>
+      `sp.vs_alloca_next < dimword (:256) /\
+       (ctx_has_dalloca C ==> sp.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+        (match_mp_tac (Q.INST [`i` |-> `src.rc_inst`,`s` |-> `src.rc_state`]
+                              inl_reach_alloc_frontier) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      `tp.vs_alloca_next < dimword (:256) /\
+       (ctx_has_dalloca C' ==> tp.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
+        (match_mp_tac (Q.INST [`i` |-> `tgt.rc_inst`,`s` |-> `tgt.rc_state`,
+                               `v` |-> `w.rw_frame.if_var v`, `b` |-> `c`]
+                              inl_reach_alloc_frontier) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      `(ctx_has_dalloca C ==> sp.vs_alloca_next <= w2n vs.vs_initial_fmp /\
+         tp.vs_alloca_next <= w2n vs.vs_initial_fmp)` by metis_tac[] >>
+      `FLOOKUP src.rc_state.vs_allocas src.rc_inst.inst_id = NONE ==>
+       FLOOKUP w.rw_sites (w.rw_owner,src.rc_inst.inst_id) = NONE /\
+       tgt.rc_inst.inst_id NOTIN inl_paid_allocas (w.rw_frame::w.rw_coframes)` by metis_tac[] >>
+      drule_all (SIMP_RULE bool_ss [LET_THM] inl_reach_alloc_ledger) >> strip_tac >>
+      qpat_assum `step_inst_base src.rc_inst _ = _` (mp_then Any drule_all inl_reach_alloc_fields) >> strip_tac >>
+      qpat_assum `step_inst_base tgt.rc_inst _ = _` (mp_then Any drule_all inl_reach_alloc_fields) >> strip_tac >>
+      qpat_assum `FLOOKUP sp.vs_allocas _ = SOME _` (mp_then Any drule_all inl_reach_alloc_output) >>
+      disch_then (qspecl_then [`w.rw_owner`,`src.rc_params`,`w.rw_occ_params`,`w.rw_occ`,`src.rc_prov`] strip_assume_tac) >>
+      qpat_assum `FLOOKUP tp.vs_allocas _ = SOME _` (mp_then Any drule_all inl_reach_alloc_output) >>
+      disch_then (qspecl_then [`w.rw_owner`,`tgt.rc_params`,`w.rw_occ_params`,`w.rw_occ`,`tgt.rc_prov`] strip_assume_tac) >>
+      qabbrev_tac `sites' = w.rw_sites |+ ((w.rw_owner,src.rc_inst.inst_id),(b,c,z))` >>
+      `(!u. u <> v ==> FLOOKUP (occurrence_step w.rw_owner w.rw_occ_params w.rw_occ src.rc_inst sp) u = FLOOKUP w.rw_occ u) /\
+       inl_reach_prov sites' w.rw_dyn
+         (FLOOKUP (occurrence_step w.rw_owner w.rw_occ_params w.rw_occ src.rc_inst sp) v)
+         (SOME (b,z)) (SOME (c,z))` by
+        (qpat_assum `occurrence_step _ _ _ src.rc_inst sp = _` (PURE_REWRITE_TAC o single) >>
+         simp_tac (srw_ss()) [Abbr `sites'`, inl_reach_prov_def, FLOOKUP_UPDATE]) >>
+      `src.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n src.rc_state.vs_fmp` by
+        (qpat_assum `src.rc_inst.inst_opcode = ALLOCA` (simp_tac (srw_ss()) o single)) >>
+      `w.rw_dyn SUBMAP w.rw_dyn` by simp_tac (srw_ss()) [] >>
+      drule_all (BETA_RULE (REWRITE_RULE [LET_THM] inl_reach_alloc_continue)) >>
+      disch_then ACCEPT_TAC) >>
+  `src.rc_inst.inst_opcode = DALLOCA /\ tgt.rc_inst.inst_opcode = DALLOCA` by fs[] >>
+  `dalloca_no_wrap tgt.rc_inst tgt.rc_state` by fs[inliner_allocation_fits_def] >>
+  `!op. src.rc_inst.inst_operands = [op] ==>
+     eval_operand (inl_map_operand w.rw_frame.if_var op) tgt.rc_state = eval_operand op w.rw_frame.if_state` by
+    (qpat_assum `w.rw_frame.if_state = _` (PURE_REWRITE_TAC o single) >> metis_tac[]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) w.rw_dyn w.rw_frame.if_state tgt.rc_state` by
+    (qpat_assum `w.rw_frame.if_state = _` (PURE_REWRITE_TAC o single) >> first_assum ACCEPT_TAC) >>
+  drule_all inl_reach_dalloc_floor >> strip_tac >>
+  `dyn_floor C vs <= w2n tgt.rc_state.vs_fmp` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
+     simp_tac (srw_ss()) [inl_R_def, LET_THM] >> metis_tac[LESS_EQ_TRANS]) >>
+  drule_all inl_reach_dalloc_run >>
+  disch_then (qspecl_then [`src.rc_params`,`w.rw_occ_params`]
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE [LET_THM])) >>
+  MAP_EVERY (fn pat => qpat_assum pat (RULE_ASSUM_TAC o PURE_REWRITE_RULE o single))
+    [`w.rw_frame.if_state = _`, `w.rw_frame.if_prov = _`, `w.rw_frame.if_occ = _`,
+     `w.rw_frame.if_owner = _`] >>
+  qpat_assum `step_inst_base src.rc_inst _ = _` (mp_then Any drule_all inl_reach_dalloc_fields) >>
+  disch_then (qspecl_then [`w.rw_owner`,`src.rc_params`,`w.rw_occ_params`,`w.rw_occ`,`src.rc_prov`] strip_assume_tac) >>
+  qpat_assum `step_inst_base tgt.rc_inst _ = _` (mp_then Any drule_all inl_reach_dalloc_fields) >>
+  disch_then (qspecl_then [`w.rw_owner`,`tgt.rc_params`,`w.rw_occ_params`,`w.rw_occ`,`tgt.rc_prov`] strip_assume_tac) >>
+  qabbrev_tac `b = w2n src.rc_state.vs_fmp` >> qabbrev_tac `c = w2n tgt.rc_state.vs_fmp` >>
+  qabbrev_tac `z = venomLayout$ceil32 (w2n sz)` >>
+  `MEM tgt.rc_inst.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
+  `(step_taint src.rc_inst src.rc_state sp src.rc_taint).t_mem =
+   src.rc_taint.t_mem UNION {a | b <= a /\ a < b+z}` by
+    (qpat_assum `src.rc_inst.inst_operands = _` (mp_then Any drule_all inl_reach_alloc_taint_mem) >>
+     qpat_assum `new_site_bytes src.rc_state sp = _` (PURE_REWRITE_TAC o single) >> simp[]) >>
+  `(step_taint tgt.rc_inst tgt.rc_state tp tgt.rc_taint).t_mem =
+   tgt.rc_taint.t_mem UNION {a | c <= a /\ a < c+z}` by
+    (qpat_assum `tgt.rc_inst.inst_operands = _` (mp_then Any drule_all inl_reach_alloc_taint_mem) >>
+     qpat_assum `new_site_bytes tgt.rc_state tp = _` (PURE_REWRITE_TAC o single) >> simp[]) >>
+  `src.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n src.rc_state.vs_fmp` by
+    (simp[Abbr `b`]) >>
+  MAP_EVERY qunabbrev_tac [`b`,`c`,`z`] >>
+  drule_all (BETA_RULE (REWRITE_RULE [LET_THM] inl_reach_dalloc_ledger)) >> strip_tac >>
+  qabbrev_tac `b = w2n src.rc_state.vs_fmp` >> qabbrev_tac `c = w2n tgt.rc_state.vs_fmp` >>
+  qabbrev_tac `z = venomLayout$ceil32 (w2n sz)` >>
+  qabbrev_tac `dyn' = if z = 0 then w.rw_dyn else w.rw_dyn |+ ((b,z),c)` >>
+  `(!u. u <> v ==> FLOOKUP (occurrence_step w.rw_owner w.rw_occ_params w.rw_occ src.rc_inst sp) u = FLOOKUP w.rw_occ u) /\
+   inl_reach_prov w.rw_sites dyn'
+     (FLOOKUP (occurrence_step w.rw_owner w.rw_occ_params w.rw_occ src.rc_inst sp) v)
+     (SOME (b,z)) (SOME (c,z))` by
+    (qpat_assum `occurrence_step _ _ _ src.rc_inst sp = _` (PURE_REWRITE_TAC o single) >>
+     Cases_on `z = 0` >> pop_assum (fn hz =>
+       simp_tac (srw_ss()) [hz, Abbr `dyn'`, inl_reach_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE])) >>
+  `(ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo w.rw_sites
+                               (FEMPTY : (num # num) |-> (num # num)))` by metis_tac[] >>
+  `w.rw_sites SUBMAP w.rw_sites` by simp_tac (srw_ss()) [] >>
+  qunabbrev_tac `b` >>
+  drule_all (BETA_RULE (REWRITE_RULE [LET_THM] inl_reach_alloc_continue)) >>
+  disch_then ACCEPT_TAC
 QED
