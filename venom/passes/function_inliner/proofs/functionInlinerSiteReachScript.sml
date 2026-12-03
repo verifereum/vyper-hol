@@ -1,49 +1,33 @@
 Theory functionInlinerSiteReach
 Ancestors
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteInv
-  functionInlinerDefs functionInlinerContract o1PassContract
+  functionInlinerSiteGuard functionInlinerDefs functionInlinerContract
+  o1PassContract
   o1LowerDloadOccurrence ptrDiscipline contextRawReachable fcgDefs
   venomState list
 
-Theorem inline_site_reach_back:
-  !D C vs reach callee site_id ist fns ist'.
-    inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
-    MEM callee (reachable_ctx C).ctx_functions /\
-    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
-    inlined_frames_fit vs (C with ctx_functions := fns) /\
-    inlined_dallocas_fit vs (C with ctx_functions := fns) ==>
-    !lo. ptr_discipline lo C vs ==>
-      (!tstk tPG tG ttn tfn ti t.
-        frame_reachable vs (C with ctx_functions := fns) tstk tPG tG ttn tfn ti t ==>
-        ?stk PG G tn fn inst s n a U B HP H sites dyn clone_ids frames.
-          occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-          (HD frames).if_fn = fn /\ (HD frames).if_state = s /\
-          (HD frames).if_owner = a /\ (HD frames).if_occ = H /\
-          (HD frames).if_prov = G /\ (HD frames).if_tvar = tn.t_var /\
-          inl_R lo D tn sites dyn clone_ids frames t) /\
-      (!tfn ti t. raw_reachable vs (C with ctx_functions := fns) tfn ti t ==>
-        ?fn inst s tn sites dyn clone_ids frames.
-          raw_reachable vs C fn inst s /\
-          (HD frames).if_fn = fn /\ (HD frames).if_state = s /\
-          inl_R lo D tn sites dyn clone_ids frames t)
-Proof
-  cheat
-QED
+Definition inliner_cut_safe_window_def:
+  inliner_cut_safe_window fn s <=>
+    ?bb i j.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      revert_forward_pair bb i j /\ i <= s.vs_inst_idx /\ s.vs_inst_idx <= j /\
+      revert_forward_pair
+        (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
+End
 
-Theorem inline_site_reach_aligned:
+Theorem inline_site_reach_back:
   !D C C' vs reach callee site_id ist fns ist' lo.
     inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
     C' = C with ctx_functions := fns /\
     MEM callee (reachable_ctx C).ctx_functions /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
-    ptr_discipline lo C vs /\ fixed_region_reserved lo C /\
-    inliner_uncut_rfp_checked lo C vs /\
-    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
+    fixed_region_reserved lo C /\ inliner_guarded_access lo C vs ==>
     (!tstk tPG tG ttn tfn ti t.
-      frame_reachable vs C' tstk tPG tG ttn tfn ti t ==>
+      guarded_frame_reachable vs C' tstk tPG tG ttn tfn ti t /\
+      ~inliner_cut_safe_window tfn t ==>
       ?stk PG G tn fn inst s n a U B HP H sites dyn clone_ids frame frames vmap.
+        guarded_frame_reachable vs C stk PG G tn fn inst s /\
         occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
         active_inst fn inst s /\ active_inst tfn ti t /\
         frame.if_fn = fn /\ frame.if_state = s /\
@@ -98,45 +82,30 @@ Theorem inline_site_reach_aligned:
           ?fuel0 s'. inst.inst_opcode <> INVOKE /\
             step_inst fuel0 C inst s = OK s' /\
             LENGTH s.vs_requests < LENGTH s'.vs_requests)) /\
-    (!tfn ti t. raw_reachable vs C' tfn ti t ==>
-      ?fn inst s tn sites dyn clone_ids frame frames.
-        raw_reachable vs C fn inst s /\ active_inst fn inst s /\
-        frame.if_fn = fn /\ frame.if_state = s /\ frame.if_tvar = tn.t_var /\
-        inl_R lo D tn sites dyn clone_ids (frame::frames) t /\
-        s.vs_alloca_next <= t.vs_alloca_next /\
-        (!top off.
-          ((ti.inst_opcode = DLOAD /\ ti.inst_operands = [top]) \/
-           (ti.inst_opcode = DLOADBYTES /\
-            (?dst sz. ti.inst_operands = [dst; top; sz]))) /\
-          eval_operand top t = SOME off ==>
-          ?op. inst.inst_opcode = ti.inst_opcode /\
-            ((inst.inst_opcode = DLOAD /\ inst.inst_operands = [op]) \/
-             (inst.inst_opcode = DLOADBYTES /\
-              (?dst sz. inst.inst_operands = [dst; op; sz]))) /\
-            eval_operand op s = SOME off)) /\
-    (!t tt Rt. final_taint vs C' t tt Rt ==>
-      ?s tn R. final_taint vs C s tn R /\
+    (!tstk tPG tG ttn tfn ti t.
+      guarded_frame_reachable vs C' tstk tPG tG ttn tfn ti t /\
+      inliner_cut_safe_window tfn t ==>
+      ?stk PG G tn fn inst s sites dyn clone_ids frames
+       stk0 PG0 G0 tn0 first t0 bb i j.
+        guarded_frame_reachable vs C stk PG G tn fn inst s /\
+        guarded_frame_reachable vs C' stk0 PG0 G0 tn0 tfn first t0 /\
+        lookup_block t.vs_current_bb tfn.fn_blocks = SOME bb /\
+        revert_forward_pair bb i j /\ i <= t.vs_inst_idx /\ t.vs_inst_idx <= j /\
+        t0.vs_current_bb = t.vs_current_bb /\ t0.vs_inst_idx = i /\
+        rfp_cut_safe_at tfn t0 /\
+        (HD frames).if_fn = fn /\ (HD frames).if_state = s /\
+        inl_R lo D tn sites dyn clone_ids frames t0 /\
+        s.vs_alloca_next <= t0.vs_alloca_next /\
+        t0.vs_alloca_next = t.vs_alloca_next) /\
+    (!t tt Rt. inliner_guarded_final_taint vs C' t tt Rt ==>
+      ?s tn R. inliner_guarded_final_taint vs C s tn R /\
         s.vs_call_ctx.cc_address = t.vs_call_ctx.cc_address /\
         ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
         LENGTH s.vs_returndata = LENGTH t.vs_returndata /\
         (!i. i < LENGTH s.vs_returndata /\ i NOTIN R ==>
              EL i s.vs_returndata = EL i t.vs_returndata) /\
         tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans /\
-        tt.t_imm SUBSET tn.t_imm /\ Rt SUBSET R) /\
-    (!fn inst s. raw_reachable vs C fn inst s ==>
-      ?tfn ti t.
-        raw_reachable vs C' tfn ti t /\
-        s.vs_alloca_next <= t.vs_alloca_next /\
-        w2n s.vs_fmp <= w2n t.vs_fmp /\
-        (inst.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas inst.inst_id = NONE ==>
-         ti.inst_opcode = ALLOCA /\ alloca_size inst = alloca_size ti /\
-         (FLOOKUP t.vs_allocas ti.inst_id <> NONE ==>
-          s.vs_alloca_next + alloca_size inst <= t.vs_alloca_next)) /\
-        (!op sz.
-          inst.inst_opcode = DALLOCA /\ inst.inst_operands = [op] /\
-          eval_operand op s = SOME sz ==>
-          ?top. ti.inst_opcode = DALLOCA /\ ti.inst_operands = [top] /\
-                eval_operand top t = SOME sz))
+        tt.t_imm SUBSET tn.t_imm /\ Rt SUBSET R)
 Proof
   cheat
 QED

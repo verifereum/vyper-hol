@@ -1,6 +1,7 @@
 Theory functionInlinerRound
 Ancestors
   functionInlinerSiteCorrect functionInlinerSiteFit functionInlinerSiteInv
+  functionInlinerSiteGuard
   functionInlinerContract functionInlinerDefs o1PassContract
   ptrDiscipline unitShapeDefs fcgDefs venomExecSemantics venomWf venomState list
 
@@ -19,6 +20,27 @@ Theorem inline_candidate_shape:
     inline_ptr_ok P W (reachable_ctx C) ==>
     inliner_shape_ok C' /\ ctx_wf C' /\
     ~fcg_is_reachable (fcg_analyze C') name
+Proof
+  cheat
+QED
+
+Theorem inline_candidate_guarded_inv:
+  !D C vs callee ist C' ist'.
+    inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist ==>
+    inliner_guarded_site_inv D C' vs ist'
+Proof
+  cheat
+QED
+
+Theorem inline_candidate_fits_back:
+  !D C vs callee ist C' ist'.
+    inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
+    MEM callee (reachable_ctx C).ctx_functions /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
+    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C
 Proof
   cheat
 QED
@@ -44,6 +66,16 @@ Theorem remove_function_fits:
     (inlined_dallocas_fit vs (remove_function name C) <=> inlined_dallocas_fit vs C) /\
     ((ctx_has_dalloca C ==> ctx_has_dalloca (remove_function name C)) ==>
      (inlined_frames_fit vs (remove_function name C) <=> inlined_frames_fit vs C))
+Proof
+  cheat
+QED
+
+Theorem remove_function_guarded_inv:
+  !D C vs ist name.
+    inliner_guarded_site_inv D C vs ist /\
+    ~fcg_is_reachable (fcg_analyze C) name /\
+    (ctx_has_dalloca C ==> ctx_has_dalloca (remove_function name C)) ==>
+    inliner_guarded_site_inv D (remove_function name C) vs ist
 Proof
   cheat
 QED
@@ -82,6 +114,28 @@ Theorem function_inliner_round_correct:
     !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
       ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
                 t.vs_returndata = s.vs_returndata
+Proof
+  cheat
+QED
+
+Theorem function_inliner_round_guarded_inv:
+  !D C vs walk threshold ist C' walk' ist'.
+    function_inliner_round C walk threshold ist = SOME (C', walk', ist') /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist ==>
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
+    inliner_guarded_site_inv D C' vs ist'
+Proof
+  cheat
+QED
+
+Theorem function_inliner_round_fits_back:
+  !D C vs walk threshold ist C' walk' ist'.
+    function_inliner_round C walk threshold ist = SOME (C', walk', ist') /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
+    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C
 Proof
   cheat
 QED
