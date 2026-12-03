@@ -114,10 +114,6 @@ current series contains:
   subscript whose base is a `pop()` result is rejected
   (`CompilerPanic("risky overlap")`) when the index can write a variable the
   base reads, or makes a risky call.
-- `5354-phi-origins.patch`, vyperlang/vyper#5354: PHI origin traversal uses
-  an active recursion path and guarded memoization, so shared multi-origin PHIs
-  cannot disappear from a sibling operand. The pass is used by O2/O3/Os; the O1
-  fixture schedule does not run it.
 - `5375-annotation-size-typecheck.patch`, vyperlang/vyper#5375 (open): annotation
   sizes are type-checked before AST export, including references to constants
   declared later. Overflowing and incompatible intermediate expressions reject;
@@ -131,6 +127,10 @@ current series contains:
 - `5397-bytestring-copy-size.patch`, vyperlang/vyper#5397: a bytestring
   copied into memory for hashing uses the value's own type for its size.
   Map keys and comparison operands can have wider expression annotations.
+- `5420-phi-origins.patch`, vyperlang/vyper#5420: PHI origins are computed
+  in reverse dominator post order so dominating blocks provide origins first.
+  PHIs in unreachable blocks are left alone. The O1 fixture schedule does
+  not run this pass.
 
 The pin's overlap helpers (`_subscript_read_write_overlap` and the risky-call
 walk in `codegen_venom/expr.py`) serve both rejections. The same check also
