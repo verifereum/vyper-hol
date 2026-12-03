@@ -4,7 +4,7 @@ Ancestors
   functionInlinerWf functionInlinerContract frameRawProjection
   frameReachableAssignAlias allocaFrontierBound cfgTransform list string
   finite_map pred_set combin venomWf cfgTransformProofs functionInlinerDefs
-  functionInlinerSiteReachCalls functionInlinerSiteShape o1PassContract
+  functionInlinerSiteReachCalls functionInlinerSiteReachSync functionInlinerSiteShape o1PassContract
   callLayoutDefs rich_list venomExecSemantics venomState venomInst
 
 Triviality inl_replay_caller_namespace:
@@ -103,4 +103,35 @@ Proof
     (drule logEmitSimTheory.eval_operands_length >> simp[]) >>
   Cases_on `x` >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs,
                      bind_outputs_def, LENGTH_FRONT]
+QED
+
+Theorem inl_reach_clone_ret_resume_source:
+  inl_site_layout C C' id ist ist' site /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
+  s.rc_stack = cf::stk /\ s.rc_inst.inst_opcode = RET /\
+  step_inst 0 C s.rc_inst s.rc_state = IntRet ret s.rc_state /\ ret.iret_adopt_fmp = NONE /\
+  bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state cf.cf_state s.rc_state) = SOME sp ==>
+  ?next. get_instruction site.site_block (SUC site.site_index) = SOME next /\
+    inl_reach_active (inl_reach_return_cursor s cf stk next sp) /\
+    inl_reach_guarded vs C (inl_reach_return_cursor s cf stk next sp)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+   cf.cf_state.vs_inst_idx = site.site_index` by
+    (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_saved_frame_def,
+        inl_site_frame_position_def] >> metis_tac[]) >>
+  `wf_function cf.cf_fn /\
+   lookup_block site.site_block.bb_label cf.cf_fn.fn_blocks = SOME site.site_block /\
+   SUC site.site_index < LENGTH site.site_block.bb_instructions` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `?next. get_instruction site.site_block (SUC site.site_index) = SOME next` by
+    simp[get_instruction_def] >>
+  qexists_tac `next` >> simp[] >>
+  `sp.vs_current_bb = cf.cf_state.vs_current_bb` by metis_tac[inl_reach_return_effect_fields] >>
+  `active_inst cf.cf_fn next (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` by
+    (simp[contextCodegenRelTheory.active_inst_def] >> qexists_tac `site.site_block` >>
+     fs[get_instruction_def, AllCaseEqs()] >> metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  `inl_reach_guarded vs C s /\ inl_reach_active s` by fs[inl_reach_aligned_def] >>
+  conj_tac >- (simp[inl_reach_active_def, inl_reach_return_cursor_def, LET_THM] >> metis_tac[]) >>
+  metis_tac[inl_reach_return_guarded]
 QED
