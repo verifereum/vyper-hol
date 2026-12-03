@@ -4,6 +4,7 @@ Ancestors
   ptrDiscipline venomMemProofs venomExecSemantics venomInstProofs1 venomInst
   venomState dftCommutation venomExecProofs instIdxIndep finite_map pred_set
   functionInlinerDefs functionInlinerSiteLayout venomOperandProps tailMergeStep
+  functionInlinerSiteStep logEmitSim
   indexedLists list rich_list
 
 Definition inl_alloca_bytes_def:
@@ -301,4 +302,65 @@ Proof
      simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def]) >>
   fs[inl_vars_agree_def, FLOOKUP_DRESTRICT, op_taint_def] >>
   res_tac >> metis_tac[]
+QED
+
+Theorem inl_return_step:
+  inl_R lo D tn sites dyn clone_ids [callee;caller] t /\
+  callee.if_var = STRCAT prefix /\ caller.if_var = I /\ ~t.vs_halted /\
+  (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) /\
+  inst.inst_operands = ops ++ [pc] /\
+  EVERY (\op. ~is_label_op op) ops /\
+  (!v. MEM (Var v) ops ==> ~retpc_var callee.if_fn v /\
+    FLOOKUP callee.if_occ v = NONE /\ FLOOKUP callee.if_prov v = NONE /\
+    op_taint (entry_taint with t_var := callee.if_tvar) (Var v) = {}) /\
+  step_inst_base inst callee.if_state = IntRet result s /\
+  ALL_DISTINCT outs /\
+  (!v. MEM v outs ==> ~MEM (Var v) (MAP (clone_operand prefix labels) ops)) /\
+  bind_outputs outs result.iret_values
+    (adopt_return_fmp result (merge_callee_state caller.if_state s)) = SOME s' /\
+  MAP inline_inst_fields (DROP t.vs_inst_idx bb.bb_instructions) =
+    MAP inline_inst_fields
+      (FST (rewrite_inline_inst args outs dest (clone_instruction prefix labels inst) idx)) ==>
+  ?t'. exec_block fuel C bb t = OK (jump_to dest t') /\
+    inl_vars_agree sites dyn
+      (caller with <| if_state := s';
+         if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+         if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+         if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs)) |>) t'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  mp_tac (Q.INST [`s` |-> `callee.if_state`, `s'` |-> `s`, `ret` |-> `result`]
+    (SPEC_ALL inl_ret_values)) >>
+  impl_tac >- (asm_rewrite_tac []) >>
+  strip_tac >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `!l. MEM (Label l) ops ==> ~MEM l labels` by
+    (rpt strip_tac >>
+     qpat_assum `EVERY (\op. ~is_label_op op) ops`
+       (mp_tac o Q.SPEC `Label l` o REWRITE_RULE [EVERY_MEM]) >>
+     simp[is_label_op_def]) >>
+  `eval_operands (MAP (clone_operand prefix labels) ops) t = SOME result.iret_values`
+    by (irule inl_eval_cloned_operands >> simp[] >>
+        qexistsl_tac [`dyn`, `callee`, `sites`] >> simp[]) >>
+  `LENGTH ops = LENGTH result.iret_values` by (drule eval_operands_length >> simp[]) >>
+  `LENGTH outs = LENGTH result.iret_values` by
+    (Cases_on `LENGTH outs = LENGTH result.iret_values` >>
+     fs[bind_outputs_def]) >>
+  `EVERY (\op. ~is_label_op op) (MAP (clone_operand prefix labels) ops)` by
+    (simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `op` >>
+     qpat_assum `EVERY (\p. ~is_label_op p) ops`
+       (mp_tac o Q.SPEC `op` o REWRITE_RULE [EVERY_MEM]) >>
+     Cases_on `op` >> simp[is_label_op_def, clone_operand_def] >>
+     rw[is_label_op_def]) >>
+  `?t'. bind_outputs outs result.iret_values t = SOME t'` by simp[bind_outputs_def] >>
+  qexists_tac `t'` >> conj_tac
+  >- (mp_tac (Q.INST [`ret` |-> `dest`,
+        `inst` |-> `clone_instruction prefix labels inst`,
+        `ops` |-> `MAP (clone_operand prefix labels) ops`,
+        `pc` |-> `clone_operand prefix labels pc`,
+        `vals` |-> `result.iret_values`]
+        (SPEC_ALL inl_exec_return_rewrite)) >>
+      simp[clone_instruction_def]) >>
+  drule_all inl_vars_agree_return >> simp[]
 QED

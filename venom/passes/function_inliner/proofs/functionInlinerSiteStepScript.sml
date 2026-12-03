@@ -198,6 +198,19 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_vars_agree_disjoint_write:
+  inl_vars_agree sites dyn f t /\
+  (!v. v IN FDOM f.if_state.vs_vars ==> f.if_var v <> w) ==>
+  inl_vars_agree sites dyn f (update_var w y t)
+Proof
+  simp[inl_vars_agree_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  rpt strip_tac >>
+  rename1 `FLOOKUP f.if_state.vs_vars v = SOME x` >>
+  `v IN FDOM f.if_state.vs_vars` by gvs[FLOOKUP_DEF, AllCaseEqs()] >>
+  `f.if_var v <> w` by metis_tac[] >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem inl_param_assign:
   param.inst_opcode = PARAM /\ param.inst_operands = [Lit idx] /\
   param.inst_outputs = [v] /\ w2n idx < LENGTH f.if_state.vs_params /\
