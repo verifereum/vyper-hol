@@ -27,69 +27,16 @@ Proof
 QED
 
 Resume ld_request_runner_run_clause[halt]:
-  `?te. bt = Halt te` by fs[Abbr `RR`] >>
-  qpat_x_assum `Abbrev (Halt v = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `exec_block k C' bb'
-      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Halt te` by
-    fs[Abbr `bt`] >>
-  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
-  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]
+  ld_run_halt_tac
 QED
 Resume ld_request_runner_run_clause[abort]:
-  `?te. bt = Abort a' te` by fs[Abbr `RR`] >>
-  qpat_x_assum `Abbrev (Abort _ _ = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `exec_block k C' bb'
-      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = Abort a' te` by
-    fs[Abbr `bt`] >>
-  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
-  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]
+  ld_run_abort_tac
 QED
 Resume ld_request_runner_run_clause[return]:
-  `?jr tr. bt = IntRet jr tr` by
-    (fs[Abbr `RR`] >> metis_tac[]) >>
-  qpat_x_assum `Abbrev (IntRet _ _ = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `exec_block k C' bb'
-      (s_phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = IntRet jr tr` by
-    fs[Abbr `bt`] >>
-  simp[Once run_blocks_def] >> simp[Once run_blocks_def] >>
-  qpat_x_assum `RR _ _ _ _ _ _ _ _ _ _` mp_tac >> simp[]
+  ld_run_return_tac
 QED
 Resume ld_request_runner_run_clause[branch]:
-  qpat_x_assum `Abbrev (OK v = _)`
-    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `~v.vs_halted` by metis_tac[exec_block_OK_not_halted] >>
-  `terminates (run_blocks k C fn v)` by
-    (qpat_x_assum `terminates (run_blocks (SUC k) C fn s)` mp_tac >>
-     simp[Once run_blocks_def]) >>
-  qpat_assum `Abbrev (RR = _)` (fn rr =>
-    qpat_assum `RR _ _ _ _ _ _ _ _ _ _`
-      (strip_assume_tac o SIMP_RULE (srw_ss())
-        [REWRITE_RULE [markerTheory.Abbrev_def] rr])) >>
-  `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
-  `?sn. enters_block fn v sn` by
-    (Cases_on `k` >- fs[Once run_blocks_def, terminates_def] >>
-     Cases_on `lookup_block v.vs_current_bb fn.fn_blocks`
-     >- fs[Once run_blocks_def, terminates_def] >>
-     rename1 `lookup_block v.vs_current_bb fn.fn_blocks = SOME dest` >>
-     `(?p. eval_phis v dest.bb_instructions = OK p) \/
-      (?e. eval_phis v dest.bb_instructions = Error e)` by
-       metis_tac[eval_phis_ok_or_error_defs] >>
-     fs[Once run_blocks_def, terminates_def] >>
-     simp[enters_block_def] >> metis_tac[]) >>
-  drule_all (SIMP_RULE bool_ss [PULL_EXISTS] ld_branch_endpoint_consume) >>
-  strip_tac >> gvs[] >>
-  first_x_assum (drule_all_then strip_assume_tac) >>
-  `~te.vs_halted` by metis_tac[exec_block_OK_not_halted] >>
-  `run_blocks (SUC k) C fn s = run_blocks k C fn v` by
-    (qpat_assum `run_block_non_phis k C bb sin = OK v`
-       (mp_tac o SIMP_RULE (srw_ss()) [Abbr `sin`]) >>
-     simp[Once run_blocks_def]) >>
-  `run_blocks (SUC k) C' fn' t0 = run_blocks k C' fn' te` by
-    simp[Once run_blocks_def] >>
-  simp[]
+  ld_run_branch_entry_tac >> ld_run_branch_consume_tac
 QED
 Finalise ld_request_runner_run_clause
 
