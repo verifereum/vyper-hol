@@ -192,9 +192,9 @@ Proof
   `?bb i j. lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
     revert_forward_pair bb i j /\
     (f.if_state.vs_inst_idx = i \/ f.if_state.vs_inst_idx = j)` by
-    fs[in_revert_forward_def, revert_forward_at_def] >>
-  pop_assum (qx_choose_then `bb` (qx_choose_then `i` (qx_choose_then `j`
-    (MAP_EVERY assume_tac o CONJUNCTS)))) >>
+    (qpat_assum `in_revert_forward _ _` (mp_tac o PURE_REWRITE_RULE
+       [in_revert_forward_def, revert_forward_at_def]) >> metis_tac[]) >>
+
   `i < j` by (qpat_assum `revert_forward_pair bb i j`
     (mp_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >> simp[]) >>
   `i <= f.if_state.vs_inst_idx /\ f.if_state.vs_inst_idx <= j` by decide_tac >>
@@ -202,11 +202,18 @@ Proof
     metis_tac[rfp_cut_safe_at_def] >>
   drule_all inl_reach_forward_map_pair >> strip_tac >>
   `a.ia_state.vs_inst_idx = ti \/ a.ia_state.vs_inst_idx = ti + (j-i)` by decide_tac >>
-  conj_tac >- (simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
-  simp[rfp_cut_safe_at_def] >> rpt gen_tac >>
+  (conj_tac >- (PURE_REWRITE_TAC[in_revert_forward_def, revert_forward_at_def] >>
+    metis_tac[])) >>
+  PURE_REWRITE_TAC[rfp_cut_safe_at_def] >> rpt gen_tac >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  metis_tac[inl_reach_pair_endpoint_unique,
-    DECIDE ``(ti:num) + (j-i) - ti = j-i``]
+  `bb' = tb` by metis_tac[optionTheory.SOME_11] >>
+  `ti = i' /\ ti + (j-i) = j'` by
+    (qpat_x_assum `bb' = tb` SUBST_ALL_TAC >>
+     irule inl_reach_pair_endpoint_unique >>
+     conj_tac >- (qexists_tac `a.ia_state.vs_inst_idx` >> metis_tac[]) >>
+     qexists_tac `tb` >> simp[]) >>
+  `j'-i' = j-i` by decide_tac >>
+  metis_tac[]
 QED
 
 (* The head is aligned but is not itself inside the window. Only a
@@ -224,8 +231,8 @@ Theorem inl_reach_forward_enter:
 Proof
   strip_tac >>
   qabbrev_tac `i = f.if_state.vs_inst_idx` >>
-  `i < j` by (qpat_assum `revert_forward_pair bb _ j` mp_tac >>
-    simp[Abbr`i`, revert_forward_pair_def] >> metis_tac[]) >>
+  `i < j` by (qpat_assum `revert_forward_pair bb _ j`
+    (mp_tac o PURE_REWRITE_RULE [revert_forward_pair_def]) >> simp[Abbr`i`]) >>
   `revert_forward_pair (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j-i)` by
     (fs[Abbr`i`, rfp_cut_safe_at_def] >> metis_tac[]) >>
   `?tb. lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME tb /\
@@ -244,7 +251,8 @@ Proof
      Cases_on `fs` >> fs[inl_site_frame_position_def] >>
      Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
   `get_instruction tb t.rc_state.vs_inst_idx = SOME t.rc_inst` by
-    fs[inl_reach_active_def, forwarding_active_lookup] >>
+    (qpat_assum `inl_reach_active t` (assume_tac o REWRITE_RULE [inl_reach_active_def]) >>
+     drule_all forwarding_active_lookup >> disch_then ACCEPT_TAC) >>
   `t.rc_inst.inst_opcode = RETURNDATACOPY` by
     (qpat_assum `revert_forward_pair tb _ _` mp_tac >>
      PURE_REWRITE_TAC [revert_forward_pair_def] >> strip_tac >> gvs[]) >>
@@ -252,7 +260,8 @@ Proof
     simp[is_terminator_def] >>
   `t.rc_state.vs_inst_idx < t.rc_state.vs_inst_idx + (j-i) /\
    t.rc_state.vs_inst_idx + (j-i) - t.rc_state.vs_inst_idx = j-i` by decide_tac >>
-  drule inl_reach_forward_next >>
-  disch_then (qspecl_then [`t.rc_state.vs_inst_idx + (j-i)`, `fuel`, `C'`, `post`, `u`] mp_tac) >>
-  simp[]
+  `revert_forward_pair (tb with bb_instructions := DROP t.rc_state.vs_inst_idx
+    tb.bb_instructions) 0 (t.rc_state.vs_inst_idx + (j-i) - t.rc_state.vs_inst_idx)` by
+    metis_tac[] >>
+  drule_all inl_reach_forward_next >> simp[]
 QED
