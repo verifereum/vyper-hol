@@ -86,3 +86,4 @@ Proof
   drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>
   metis_tac[inl_fit_caller_namespace]
 QED
+
