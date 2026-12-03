@@ -9,7 +9,7 @@ Ancestors
   frameExecutionPrefix lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
-  functionInlinerContract venomWf
+  functionInlinerContract venomWf finite_map pred_set
 
 Definition inl_active_result_def:
   inl_active_result C fn s r <=>
@@ -284,6 +284,55 @@ Proof
   simp[eval_one_phi_def, AllCaseEqs()] >>
   Cases_on `op` >> gvs[eval_operand_def, inl_vars_agree_def] >>
   res_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem inl_parallel_phis:
+  !instrs tinstrs post.
+    inl_R lo D tn sites dyn clone_ids (f::rest) t /\ INJ f.if_var UNIV UNIV /\
+    eval_phis f.if_state instrs = OK post /\
+    (!inst v g u. MEM inst instrs /\ v IN set inst.inst_outputs /\
+      MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+    LIST_REL (\i j. (i.inst_opcode = PHI <=> j.inst_opcode = PHI) /\
+      (i.inst_opcode = PHI ==> !v x. eval_one_phi f.if_state i = SOME (v,x) ==>
+        ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
+          (~retpc_var f.if_fn v ==>
+            inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+              (phi_prov f.if_state.vs_prev_bb f.if_prov i)
+              (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y)))
+      instrs tinstrs ==>
+    ?target. eval_phis t tinstrs = OK target /\
+      inl_R lo D tn sites dyn clone_ids
+        ((f with <| if_state := post;
+           if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ instrs;
+           if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov instrs;
+           if_tvar := phis_taint f.if_state.vs_prev_bb
+             (tn with t_var := f.if_tvar) instrs |>)::rest) target
+Proof
+  Induct >> Cases_on `tinstrs` >> simp[eval_phis_def, phis_prov_def, phis_taint_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `sphi.inst_opcode = PHI <=> tphi.inst_opcode = PHI` >>
+  Cases_on `sphi.inst_opcode = PHI` >> gvs[AllCaseEqs()] >>
+  rename1 `eval_one_phi f.if_state sphi = SOME (dest,value)` >>
+  `sphi.inst_outputs = [dest]` by fs[eval_one_phi_def, AllCaseEqs()] >>
+  qpat_x_assum `!tt. _ ==> ?target. _` (qspec_then `t'` mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (qx_choose_then `target` strip_assume_tac) >>
+  qexists_tac `update_var (f.if_var dest) y target` >>
+  simp[] >>
+  qmatch_goalsub_abbrev_tac `inl_R _ _ _ _ _ _ (next::rest) _` >>
+  qabbrev_tac `mid = f with <|if_state := s'';
+    if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ instrs;
+    if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov instrs;
+    if_tvar := phis_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) instrs|>` >>
+  mp_tac (Q.INST [`f` |-> `mid`, `f'` |-> `next`, `t` |-> `target`,
+    `v` |-> `dest`, `x` |-> `value`, `fs` |-> `rest`] (SPEC_ALL inl_R_write)) >>
+  impl_tac
+  >- (simp[Abbr`next`, Abbr`mid`, INJ_DEF, set_prov_def, set_var_taint_def,
+        FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def, AllCaseEqs()] >>
+      Cases_on `phi_prov f.if_state.vs_prev_bb f.if_occ sphi` >>
+      Cases_on `phi_prov f.if_state.vs_prev_bb f.if_prov sphi` >>
+      gvs[FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, INJ_DEF] >> metis_tac[]) >>
+  simp[Abbr`mid`]
 QED
 
 Theorem inl_read_memory:
