@@ -9,7 +9,7 @@ Theorem inline_site_fixed_region_reserved:
     fixed_region_reserved lo C ==>
     fixed_region_reserved lo (C with ctx_functions := fns)
 Proof
-  cheat
+  simp[fixed_region_reserved_def]
 QED
 
 Theorem inline_site_ptr_discipline:
