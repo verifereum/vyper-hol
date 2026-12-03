@@ -7,7 +7,7 @@ Ancestors
   functionInlinerPhiTransport functionInlinerSiteLayout
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
-  frameExecutionPrefix lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
+  frameExecutionPrefix frameInvokeReturn lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
@@ -754,6 +754,26 @@ Proof
   drule execution_prefix_active >> strip_tac >>
   drule_all active_inst_block_lookup >> strip_tac >>
   metis_tac[inl_active_result_invoke_exit, inl_active_result_prefix]
+QED
+
+Theorem inl_retained_return_prefix:
+  execution_prefix C fn entry callinst t /\
+  callinst.inst_opcode = INVOKE /\ decode_invoke callinst = SOME (name,ops) /\
+  lookup_function name C.ctx_functions = SOME callee /\
+  eval_operands ops t = SOME args /\ setup_callee callee args t = SOME cs /\
+  wf_function callee /\ execution_prefix C callee cs ri u /\
+  step_inst k C ri u = IntRet ret send /\
+  bind_outputs callinst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state t send)) = SOME post /\
+  active_inst fn next (post with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  execution_prefix C fn entry next (post with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >>
+  drule_all execution_prefix_return >> strip_tac >>
+  drule_all matched_run_invoke_return >> strip_tac >>
+  irule (cj 2 execution_prefix_rules) >> simp[is_terminator_def] >>
+  qexistsl_tac [`n`, `callinst`] >> simp[is_terminator_def] >>
+  metis_tac[execution_prefix_active]
 QED
 
 Theorem inl_pending_context_finish:

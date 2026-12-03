@@ -285,6 +285,38 @@ Proof
   simp[FRONT_APPEND]
 QED
 
+Theorem inl_retained_ret_step:
+  inl_vars_agree sites dyn f t /\ f.if_var = I /\
+  f.if_state.vs_labels = t.vs_labels /\
+  inst.inst_opcode = RET /\ inst.inst_operands = ops ++ [pc] /\
+  (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\
+    FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = NONE /\
+    op_taint (entry_taint with t_var := f.if_tvar) (Var v) = {}) /\
+  eval_operand pc t = SOME token /\
+  step_inst_base inst f.if_state = IntRet ret send ==>
+  step_inst_base inst t = IntRet ret t /\
+  ret.iret_adopt_fmp = NONE /\ send = f.if_state
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`s` |-> `f.if_state`, `s'` |-> `send`]
+    (SPEC_ALL inl_ret_values)) >>
+  simp[] >> strip_tac >>
+  `clone_operand "" [] = (I : operand -> operand)` by
+    (simp[FUN_EQ_THM] >> Cases >> simp[clone_operand_def]) >>
+  `STRCAT "" = (I : string -> string)` by simp[FUN_EQ_THM] >>
+  `eval_operands ops t = SOME ret.iret_values` by
+    (mp_tac (Q.INST [`prefix` |-> `""`, `labels` |-> `[]:string list`,
+                    `xs` |-> `ret.iret_values`] (SPEC_ALL inl_eval_cloned_operands)) >>
+     simp[]) >>
+  Cases_on `ret` >> Cases_on `l` >>
+  gvs[step_inst_base_opcode_eqs, eval_operands_append, eval_operands_def,
+      internal_return_component_equality] >>
+  qmatch_goalsub_abbrev_tac `FRONT whole` >>
+  `whole = (h::t') ++ [token]` by simp[Abbr`whole`] >>
+  PURE_ONCE_REWRITE_TAC [ASSUME ``whole = (h::t') ++ [token:bytes32]``] >>
+  PURE_ONCE_REWRITE_TAC [FRONT_APPEND] >> REWRITE_TAC [FRONT_DEF, APPEND_NIL]
+QED
+
 Theorem inl_vars_agree_mapped_return:
   inl_vars_agree sites dyn caller t /\ INJ caller.if_var UNIV UNIV /\
   ALL_DISTINCT outs /\
