@@ -5466,3 +5466,157 @@ Proof
   qexistsl_tac [`x`, `z`, `w`] >>
   fs[inl_operands_mapped_def, eval_operands_def]
 QED
+
+Triviality inl_site_dalloca_step:
+  inl_site_layout C C' id ist ist' site /\ vs.vs_vars = FEMPTY /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ active_inst fn i s /\ opaque_use_ok fn /\ inst_wf i /\
+  dyn_floor C vs <= w2n s.vs_fmp /\ inlined_dallocas_fit vs C' /\
+  i.inst_opcode = DALLOCA /\ a.ia_inst.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i a.ia_inst /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  step_inst_base i s = OK sp ==>
+  dalloca_no_wrap i s /\
+  ?tp dyn'. step_inst_base a.ia_inst a.ia_state = OK tp /\
+     dyn SUBMAP dyn' /\ inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp /\
+     inl_R lo D (step_taint i s sp tn) sites dyn' (inl_site_clone_ids site)
+       ((f with <|if_state := sp; if_tvar := (step_taint i s sp tn).t_var;
+         if_prov := step_prov PG G i sp; if_occ := occurrence_step owner HP H i sp|>)::fs) tp
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?op v x. i.inst_operands = [op] /\ i.inst_outputs = [v] /\ eval_operand op s = SOME x` by
+    (qpat_x_assum `step_inst_base i s = OK sp` mp_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `a.ia_inst.inst_operands = [inl_map_operand f.if_var op]` by
+    fs[inl_operands_mapped_def] >>
+  `op_taint tn op = {}` by
+    (mp_tac ((INST_TYPE [alpha |-> ``:ir_function``] lowerDloadReachableDisciplineTheory.ld_taint_operand_clean)
+       |> Q.INST [`i` |-> `i`,`s` |-> `s`,`fn` |-> `fn`]) >> simp[]) >>
+  `eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x` by
+    (mp_tac (Q.INST [`op` |-> `op`, `x` |-> `x`] (SPEC_ALL inl_site_scalar_at)) >>
+     impl_tac >- simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+       memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
+     simp[] >> metis_tac[frameRelocationGuardedValuesTheory.word_agree_except_empty]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `dalloca_no_wrap i s /\ dalloca_no_wrap a.ia_inst a.ia_state` by
+    (mp_tac (Q.INST [`clone_ids` |-> `inl_site_clone_ids site`, `top` |-> `inl_map_operand f.if_var op`]
+       (SPEC_ALL inl_site_dalloca_headroom)) >>
+     impl_tac >- simp[] >> simp[]) >>
+  `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >> gvs[]) >>
+  `inl_effect_outputs f fs i a.ia_inst` by
+    (mp_tac (Q.INST [`j` |-> `a.ia_inst`] (SPEC_ALL inl_site_effect_outputs)) >> simp[]) >>
+  qabbrev_tac `z = venomLayout$ceil32 (w2n x)` >>
+  qabbrev_tac `dyn' = if z = 0 then dyn else dyn |+ ((w2n s.vs_fmp,z),w2n a.ia_state.vs_fmp)` >>
+  mp_tac (Q.INST [`inst` |-> `i`, `target` |-> `a.ia_inst`, `sz` |-> `x`,
+      `rop` |-> `inl_map_operand f.if_var op`, `t` |-> `a.ia_state`,
+      `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_dalloca_relation_step)) >>
+  impl_tac
+  >- (simp[Abbr`z`] >> fs[inl_effect_outputs_def, INJ_DEF] >>
+      disch_tac >> irule inl_dynamic_geometry_fresh >> simp[] >>
+      qexistsl_tac [`dyn_floor C vs`,`a.ia_state`] >> simp[]) >>
+  simp[LET_THM] >>
+  strip_tac >>
+  rename1 `step_inst_base a.ia_inst a.ia_state = OK tp` >>
+  `w2n sp.vs_fmp = w2n s.vs_fmp + z /\
+    w2n tp.vs_fmp = w2n a.ia_state.vs_fmp + z` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `target` |-> `a.ia_inst`, `sz` |-> `x`,
+        `rop` |-> `inl_map_operand f.if_var op`, `t` |-> `a.ia_state`, `w` |-> `f.if_var v`]
+        (SPEC_ALL inl_dalloca_step)) >>
+     impl_tac >- simp[] >> simp[LET_THM, Abbr`z`]) >>
+  `dyn SUBMAP dyn' /\ inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp` by
+    (mp_tac (Q.INST [`fl` |-> `dyn_floor C vs`, `t` |-> `a.ia_state`]
+       (SPEC_ALL inl_dynamic_geometry_extend)) >>
+     impl_tac >- simp[Abbr`dyn'`] >> simp[]) >>
+  qexistsl_tac [`tp`,`dyn'`] >> fs[Abbr`dyn'`]
+QED
+
+
+Theorem inl_site_dalloca_next:
+  inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site /\ vs.vs_vars = FEMPTY /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  allocas_below_fmp s /\ inlined_dallocas_fit vs C' /\
+  taint_ok fn tn i s /\ ~inl_cut_tail fn s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q /\ i.inst_opcode = DALLOCA ==>
+  dalloca_no_wrap i s /\
+  ?b dyn'. inl_site_boundary vs C C' lo D site q n owner U B HP
+       (occurrence_step owner HP H i sp)
+       (f with <|if_state := sp with vs_inst_idx := SUC s.vs_inst_idx;
+         if_tvar := (step_taint i s sp tn).t_var;
+         if_prov := step_prov PG G i sp; if_occ := occurrence_step owner HP H i sp|>)
+       fs b suspended sites dyn' /\ dyn SUBMAP dyn' /\
+      ~inl_cut_tail fn (sp with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  PURE_REWRITE_TAC [joint_transition_ordinary] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?inst'. active_inst fn inst' _ /\ _` strip_assume_tac >>
+  rename1 `active_inst fn next (sp with vs_inst_idx := SUC s.vs_inst_idx)` >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  drule_all inl_site_reachable_source >> strip_tac >>
+  mp_tac (Q.INST [`C` |-> `reachable_ctx C`] (SPEC_ALL inl_active_ordinary_shape)) >>
+  simp[] >> strip_tac >>
+  `sp.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  `next.inst_opcode <> PHI` by
+    (mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL inl_successor_nonphi)) >> simp[]) >>
+  `~inl_cut_tail fn (sp with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (CCONTR_TAC >> pop_assum (assume_tac o REWRITE_RULE []) >>
+     mp_tac (Q.INST [`t` |-> `sp with vs_inst_idx := SUC s.vs_inst_idx`]
+       (SPEC_ALL inl_cut_tail_next)) >>
+     impl_tac >- asm_simp_tac (srw_ss()) [] >>
+     disch_then strip_assume_tac >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     `get_instruction bb s.vs_inst_idx = SOME i` by
+       (mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL active_inst_block_lookup)) >> simp[]) >>
+     gvs[revert_forward_pair_def]) >>
+  `ctx_has_dalloca C` by
+    (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+     metis_tac[lookup_function_MEM, active_inst_mem_fn_insts]) >>
+  `s.vs_initial_fmp = vs.vs_initial_fmp` by
+    (drule occ_frame_reachable_projection >> strip_tac >>
+     drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> simp[]) >>
+  `dyn_floor C vs <= w2n s.vs_fmp` by fs[dyn_floor_def, allocas_below_fmp_def] >>
+  mp_tac (SPEC_ALL inl_site_active_value_inst) >>
+  impl_tac >- simp[is_param_opcode_def] >> strip_tac >>
+  mp_tac (SPEC_ALL inl_site_dalloca_step) >> impl_tac >- simp[] >> strip_tac >>
+  `inst_wf a.ia_inst` by
+    (irule inl_mapped_inst_wf >> qexistsl_tac [`i`,`f.if_var`] >> simp[]) >>
+  `fs = [] /\ fn = site.site_caller ==>
+    ~(s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index)` by
+    (strip_tac >> CCONTR_TAC >> fs[] >>
+     qpat_assum `inl_site_layout _ _ _ _ _ _`
+       (mp_tac o BETA_RULE o PURE_REWRITE_RULE [inl_site_layout_def, LET_THM]) >>
+     strip_tac >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL active_inst_block_lookup)) >>
+     impl_tac >- simp[] >> strip_tac >>
+     `bb = site.site_block` by
+       (qpat_x_assum `lookup_block s.vs_current_bb _ = SOME bb` mp_tac >> simp[]) >>
+     gvs[]) >>
+  qpat_x_assum `q = _` SUBST_ALL_TAC >>
+  asm_rewrite_tac[] >>
+  CONV_TAC SWAP_EXISTS_CONV >> qexists_tac `dyn'` >>
+  asm_rewrite_tac[] >>
+  mp_tac (Q.INST [`tfuel` |-> `0`, `sites'` |-> `sites`,
+      `tn'` |-> `step_taint i s sp tn`, `G'` |-> `step_prov PG G i sp`,
+      `H'` |-> `occurrence_step owner HP H i sp`, `B'` |-> `B`,
+      `f'` |-> `f with <|if_state := sp; if_tvar := (step_taint i s sp tn).t_var;
+        if_prov := step_prov PG G i sp; if_occ := occurrence_step owner HP H i sp|>`,
+      `oms'` |-> `oms`, `om'` |-> `origin_step PG om i sp`, `hs'` |-> `hs`,
+      `h'` |-> `h ++ [OriginOrdinary fuel sp; OriginObserve
+       (OriginSnapshot fn PG (step_prov PG G i sp) (origin_step PG om i sp) next
+          (sp with vs_inst_idx := SUC s.vs_inst_idx))]`]
+      (SPEC_ALL inl_site_boundary_next)) >>
+  impl_tac >- fs[occurrence_sites_step_def, step_inst_non_invoke] >> simp[]
+QED
