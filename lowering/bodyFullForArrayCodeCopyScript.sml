@@ -8,6 +8,7 @@ Ancestors
   context compileEnv stmtLowering emitHelper venomState valueEncoding
   valueEncodingDefs valueEncodingProps ptrDiscipline words arithmetic finite_map pred_set
   immutableCopyExecution logStoreDataOriginPtr immutableConstructorRelation
+  stateRelProj vyperImmutableMetadataFrame bodyInvSplit exprSimHypsDefs
 
 Theorem for_nonslot_code_copy_as_words[local]:
   compile_iter_elem_copy c src dst (32*n) LocCode F ty ty sa = ((),sb) /\ 0 < n ==>
@@ -84,4 +85,146 @@ Proof
   qexistsl [`J`,`u`,`z`] >> simp[IN_DIFF] >> conj_tac >-
     (gen_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   simp[CONJ_COMM]
+QED
+
+(* Translate a destination perturbation back to the source before applying
+   the robust source representation theorem. *)
+Theorem nonslot_code_copy_robust_translate[local]:
+  n = type_memory_size tv /\ val_wf tv v /\
+  (!m. mem_agree_outside dirty s.vs_memory m ==> val_in_memory tv v src m) /\
+  mem_bytes_at dst n t.vs_memory = mem_bytes_at src n s.vs_memory /\
+  (!i. i < n /\ dst+i IN dirty' ==> src+i IN dirty) ==>
+  !m. mem_agree_outside dirty' t.vs_memory m ==> val_in_memory tv v dst m
+Proof
+  strip_tac >> qx_gen_tac `m` >> disch_tac >>
+  qabbrev_tac `win = mem_bytes_at dst n m` >>
+  qabbrev_tac `spliced = (write_memory_with_expansion src win s).vs_memory` >>
+  `LENGTH win = n` by simp[Abbr `win`] >>
+  `mem_bytes_at src n spliced = mem_bytes_at dst n m` by
+    (qpat_assum `LENGTH win = n` (SUBST1_TAC o SYM) >>
+     qpat_assum `Abbrev (win = _)` kall_tac >>
+     simp[Abbr `spliced`, write_memory_mem_bytes_at_same] >>
+     simp[Abbr `win`]) >>
+  `mem_agree_outside dirty s.vs_memory spliced` by
+    (simp[Once mem_agree_outside_def] >> qx_gen_tac `j` >> disch_tac >>
+     Cases_on `src <= j /\ j < src+n` >-
+       (`?i. i < n /\ j = src+i` by (qexists `j-src` >> decide_tac) >>
+        qpat_assum `j = src+i` SUBST_ALL_TAC >>
+        `dst+i NOTIN dirty'` by metis_tac[] >>
+        `mem_bytes_at (dst+i) 1 t.vs_memory = mem_bytes_at (dst+i) 1 m` by
+          fs[mem_agree_outside_def] >>
+        `i+1 <= n` by decide_tac >>
+        metis_tac[mem_bytes_at_translated_window]) >>
+     `j + 1 <= src \/ src+n <= j` by decide_tac >>
+     simp[Abbr `spliced`, write_memory_mem_bytes_at_disjoint]) >>
+  irule valueEncodingPropsTheory.val_in_memory_relocate >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`spliced`,`n`,`src`] >> simp[]
+QED
+
+Theorem nonslot_code_copy_ctor_snapshot[local]:
+  compile_iter_elem_copy c src dst (type_memory_size tv) LocCode F ty ty sa = ((),sb) /\
+  copy_runtime_frame sa s sb t /\ c.ce_is_ctor /\ 0 < type_memory_size tv /\
+  copy_old_operand sa src /\ copy_old_operand sa dst /\
+  eval_operand src s = SOME a /\ eval_operand dst s = SOME b /\
+  (!region. c.ce_imm_alloca = SOME region ==>
+    eval_operand region s = SOME 0w /\ copy_old_operand sa region) /\
+  w2n a + type_memory_size tv < dimword (:256) /\
+  w2n b + type_memory_size tv < dimword (:256) /\
+  regions_disjoint (w2n a) (type_memory_size tv) (w2n b) (type_memory_size tv) ==>
+  mem_bytes_at (w2n b) (type_memory_size tv) t.vs_memory =
+  mem_bytes_at (w2n a) (type_memory_size tv) s.vs_memory
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `type_memory_size tv = 32 * type_slot_size tv` by simp[type_memory_size_slots] >>
+  `0 < type_slot_size tv` by decide_tac >>
+  `compile_imm_copy_to_memory T c.ce_imm_alloca src dst (type_slot_size tv) 0 sa = ((),sb)` by
+    (qpat_assum `type_memory_size tv = _` SUBST_ALL_TAC >>
+     drule_all for_nonslot_code_copy_as_words >> simp[]) >>
+  drule_all copy_ctor_run >>
+  disch_then (qx_choose_then `z` strip_assume_tac) >>
+  `z = t` by fs[copy_runtime_frame_def] >> gvs[] >>
+  `type_slot_size tv <> 0` by decide_tac >>
+  ` (immutable_transfers F T a b (type_slot_size tv) 0 s).vs_memory =
+    (write_memory_with_expansion (w2n b)
+        (mem_bytes_at (w2n a) (type_memory_size tv) s.vs_memory) s).vs_memory` by
+    (irule copy_ctor_memory_snapshot >> gvs[]) >>
+  simp[immutable_copy_memory_readback,type_memory_size_slots]
+QED
+
+(* Typed and robust readback for the very same raw endpoint as the counted
+   path, rather than a second unrelated execution witness. *)
+Theorem for_nonslot_array_code_copy_payload:
+  compile_iter_elem_copy c src dst (type_memory_size tv) LocCode F ty ty sa = ((),sb) /\
+  copy_runtime_frame sa s sb t /\ 0 < type_memory_size tv /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\ stmt_state_rel H ctx func c cx es s /\
+  immutable_holds c cx ty (Value v) a es s /\
+  copy_old_operand sa src /\ copy_old_operand sa dst /\
+  eval_operand src s = SOME a /\ eval_operand dst s = SOME b /\
+  w2n b + type_memory_size tv < dimword (:256) /\
+  (c.ce_is_ctor ==> w2n a + type_memory_size tv < dimword (:256) /\
+    regions_disjoint (w2n a) (type_memory_size tv) (w2n b) (type_memory_size tv) /\
+    (!m. mem_agree_outside dirty s.vs_memory m ==> val_in_memory tv v (w2n a) m)) /\
+  (!region. c.ce_is_ctor /\ c.ce_imm_alloca = SOME region ==>
+    eval_operand region s = SOME 0w /\ copy_old_operand sa region) /\
+  (!i. i < type_memory_size tv /\ w2n b+i IN dirty' ==> c.ce_is_ctor /\ w2n a+i IN dirty) ==>
+  typed_copy_state_frame sa (w2n b) (type_memory_size tv) s t /\
+  val_wf tv v /\ val_in_memory tv v (w2n b) t.vs_memory /\
+  (!m. mem_agree_outside dirty' t.vs_memory m ==> val_in_memory tv v (w2n b) m)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `c.ce_is_ctor ==> regions_disjoint (w2n a) (type_memory_size tv) (w2n b) (type_memory_size tv)` by
+    simp[] >>
+  drule immutable_iter_copy_typed_run_full >>
+  disch_then (drule_at (Pat `stmt_state_rel _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `immutable_holds _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `evaluate_type _ _ = SOME _`)) >>
+  disch_then (qspec_then `b` mp_tac) >>
+  impl_tac >- gvs[] >>
+  disch_then (qx_choose_then `z` strip_assume_tac) >>
+  `z = t` by fs[copy_runtime_frame_def] >>
+  qpat_assum `z = t` SUBST_ALL_TAC >>
+  conj_tac >-
+    (qpat_assum `copy_runtime_frame _ _ _ _`
+       (assume_tac o last o CONJUNCTS o REWRITE_RULE [copy_runtime_frame_def]) >>
+     simp[typed_copy_state_frame_def,typed_copy_frame_def,venom_state_component_equality] >>
+     fs[venom_state_component_equality] >>
+     rpt gen_tac >> strip_tac >> first_x_assum irule >> decide_tac) >>
+  simp[] >> Cases_on `c.ce_is_ctor` >> fs[]
+  >- (`!region. c.ce_imm_alloca = SOME region ==>
+           eval_operand region s = SOME 0w /\ copy_old_operand sa region` by simp[] >>
+      `mem_bytes_at (w2n b) (type_memory_size tv) t.vs_memory =
+       mem_bytes_at (w2n a) (type_memory_size tv) s.vs_memory` by
+        (irule nonslot_code_copy_ctor_snapshot >> simp[] >>
+         qexistsl [`c`,`dst`,`sa`,`sb`,`src`,`ty`] >> gvs[]) >>
+      qx_gen_tac `m` >> disch_tac >>
+      irule nonslot_code_copy_robust_translate >> simp[] >>
+      qexistsl [`dirty`,`dirty'`,`s`,`w2n a`,`t`] >> simp[]) >>
+  qx_gen_tac `m` >> disch_tac >>
+  irule val_in_memory_footprint_agree >> simp[] >>
+  qexists `t.vs_memory` >> simp[] >>
+  irule mem_agree_outside_window >> qexists `dirty'` >> simp[] >>
+  qx_gen_tac `j` >> strip_tac >>
+  `?i. i < type_memory_size tv /\ j = w2n b + i` by
+    (qexists `j - w2n b` >> decide_tac) >>
+  gvs[] >>
+  rename1 `i + w2n b NOTIN dirty'` >>
+  qpat_x_assum `!i. ~(i < type_memory_size tv) \/ _`
+    (qspec_then `i` mp_tac) >>
+  `i < type_memory_size tv` by decide_tac >> simp[]
+QED
+
+(* Use the current constructor source and taint, not the capture anchor. *)
+Theorem for_nonslot_array_ctor_source_read:
+  contract_inv mods exps ctx c cx /\ expr_sim_inv_mods mods c cx env es /\
+  c.ce_is_ctor /\ stmt_state_rel H ctx fn c cx es s /\
+  dead_lo_ok H D lo c cx /\ ghost_inv_at D lo d c cx es G tn s /\
+  immutable_holds c cx ty (Value v) a es s /\ evaluate_type (get_tenv cx) ty = SOME tv ==>
+  w2n a + type_memory_size tv <= lo /\
+  !m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory tv v (w2n a) m
+Proof
+  strip_tac >> drule_then assume_tac stmt_state_rel_state_rel >>
+  `immutable_metadata_frame es es` by simp[] >>
+  drule_all immutable_held_ctor_read_from_entry >>
+  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >> metis_tac[]
 QED
