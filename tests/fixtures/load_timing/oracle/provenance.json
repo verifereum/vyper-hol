@@ -97,10 +97,6 @@
       "sha256": "467574e90e3d00e5fbff7fe421702e5c4e8f3ba58f560ace0b1007162a42f210"
     },
     {
-      "path": "bytecode/patches/5354-phi-origins.patch",
-      "sha256": "e6a53dbf955e2306f3b278c7b524d0a493fd0153ff330663dc6759e6922a04de"
-    },
-    {
       "path": "bytecode/patches/5375-annotation-size-typecheck.patch",
       "sha256": "8fc529af55b5857843b37642e03f7f0e298ea8cad8852670bc8687568a6ebea4"
     },
@@ -115,6 +111,10 @@
     {
       "path": "bytecode/patches/5397-bytestring-copy-size.patch",
       "sha256": "6cf6f52005bf89176e156c8b6647d7cf20c77e43c30ab49ba1549eb8f3db4be6"
+    },
+    {
+      "path": "bytecode/patches/5420-phi-origins.patch",
+      "sha256": "e69553c6dc4e31e469935163482635f4ad591b111dab5fc4a2817bea48965eed"
     }
   ],
   "dependencies": {
