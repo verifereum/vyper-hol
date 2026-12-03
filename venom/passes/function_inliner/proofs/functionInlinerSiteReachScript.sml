@@ -53,9 +53,9 @@ Theorem inline_site_reach_back:
               NONE => op_prov tG top = NONE
             | SOME (b0,z0) =>
                 ?b1. op_prov tG top = SOME (b1,z0) /\
-                     ((?id. op_prov frame.if_occ op = SOME id /\
-                            FLOOKUP sites id = SOME (b0,b1,z0)) \/
-                      FLOOKUP dyn (b0,z0) = SOME b1 \/ z0 = 0)) /\
+                     (case op_prov frame.if_occ op of
+                        SOME id => FLOOKUP sites id = SOME (b0,b1,z0)
+                      | NONE => FLOOKUP dyn (b0,z0) = SOME b1 \/ z0 = 0)) /\
            (op_prov G op = NONE /\ op_taint tn op = {} /\
             (!v. op = Var v ==> ~retpc_var fn v) ==>
             eval_operand top t = eval_operand op s)) /\
