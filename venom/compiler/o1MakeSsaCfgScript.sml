@@ -185,82 +185,11 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-Theorem simplify_current_phi_successors:
-  get_successors (simplify_current_phi inst) = get_successors inst
-Proof
-  simp[simplify_current_phi_def, keep_current_phi_vars_def] >>
-  IF_CASES_TAC >> simp[] >>
-  simp[simplify_current_phi_raw_def] >> rpt CASE_TAC >>
-  gvs[get_successors_def, is_terminator_def]
-QED
-
-Theorem empty_successors_prefix_last:
-  !xs ys. EVERY (\i. get_successors i = []) xs ==>
-  (if xs ++ ys = [] then [] else get_successors (LAST (xs ++ ys))) =
-  (if ys = [] then [] else get_successors (LAST ys))
-Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  Cases_on `xs ++ ys = []` >> gvs[LAST_DEF] >>
-  first_x_assum (qspec_then `ys` mp_tac) >>
-  Cases_on `xs = []` >> Cases_on `ys = []` >> gvs[]
-QED
-
-Theorem simplify_current_phi_prefix_parts_successors:
-  !insts phis ordinary.
-    simplify_current_phi_prefix_parts insts = (phis,ordinary) ==>
-    EVERY (\i. get_successors i = []) phis /\
-    (if ordinary = [] then [] else get_successors (LAST ordinary)) =
-    (if insts = [] then [] else get_successors (LAST insts))
-Proof
-  Induct >- simp[simplify_current_phi_prefix_parts_def] >>
-  rpt gen_tac >> Cases_on `h.inst_opcode <> PHI`
-  >- (simp[simplify_current_phi_prefix_parts_def] >> strip_tac >> gvs[]) >>
-  simp[simplify_current_phi_prefix_parts_def] >> pairarg_tac >> gvs[] >>
-  `get_successors h = []` by gvs[get_successors_def, is_terminator_def] >>
-  `get_successors (simplify_current_phi h) = []` by
-    simp[simplify_current_phi_successors] >>
-  CASE_TAC >> strip_tac >> gvs[] >>
-  Cases_on `insts = []` >> Cases_on `ordinary = []` >>
-  gvs[LAST_DEF, simplify_current_phi_prefix_parts_def] >>
-  IF_CASES_TAC >> gvs[]
-QED
-
-Theorem reassign_current_inst_ids_last_successors:
-  (if reassign_current_inst_ids ids insts = [] then []
-   else get_successors (LAST (reassign_current_inst_ids ids insts))) =
-  (if insts = [] then [] else get_successors (LAST insts))
-Proof
-  mp_tac reassign_current_inst_ids_successors >>
-  disch_then (qspecl_then [`ids`,`insts`] mp_tac) >>
-  Cases_on `insts` >- simp[reassign_current_inst_ids_def] >>
-  Cases_on `reassign_current_inst_ids ids (h::t)` >> simp[] >>
-  strip_tac >>
-  `LAST (MAP get_successors (h'::t')) = LAST (MAP get_successors (h::t))`
-    by (pure_rewrite_tac[MAP] >> asm_rewrite_tac[]) >>
-  qpat_x_assum `LAST (MAP _ _) = _` mp_tac >>
-  pure_rewrite_tac[LAST_MAP] >> simp[]
-QED
-
-Theorem simplify_current_phi_prefix_last_successors:
-  (if simplify_current_phi_prefix insts = [] then []
-   else get_successors (LAST (simplify_current_phi_prefix insts))) =
-  (if insts = [] then [] else get_successors (LAST insts))
-Proof
-  simp[simplify_current_phi_prefix_def] >> pairarg_tac >> gvs[] >>
-  rewrite_tac[reassign_current_inst_ids_last_successors] >>
-  drule simplify_current_phi_prefix_parts_successors >> strip_tac >>
-  drule empty_successors_prefix_last >>
-  disch_then (qspec_then `ordinary` mp_tac) >> simp[]
-QED
-
 Theorem simplify_current_phi_block_cfg:
   (simplify_current_phi_block bb).bb_label = bb.bb_label /\
   bb_succs (simplify_current_phi_block bb) = bb_succs bb
 Proof
-  simp[simplify_current_phi_block_def] >> rpt CASE_TAC >> gvs[] >>
-  mp_tac (Q.SPEC `h::t` (GEN_ALL simplify_current_phi_prefix_last_successors)) >>
-  Cases_on `simplify_current_phi_prefix (h::t)` >>
-  gvs[bb_succs_def]
+  simp[simplify_current_phi_block_succs]
 QED
 
 Theorem simplify_current_phis_if_cfg:
