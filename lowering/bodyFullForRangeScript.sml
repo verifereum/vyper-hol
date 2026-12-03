@@ -2280,7 +2280,7 @@ Theorem range_full_body_entry:
       shadow_func cenv env env' ret_ty lctx RetQ tyv sa sb shadow_sa shadow_sb.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    supported_stmt tops bindings (For id typ (Range e1 e2) bound body) /\
+    supported_stmt (main_module mods) bindings (For id typ (Range e1 e2) bound body) /\
     (!target.
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>
@@ -2424,7 +2424,8 @@ Theorem range_full_body_entry:
       fn_has_code shadow_sb0 shadow_sb1 shadow_func /\
       type_stmts (extend_local env id typ F) ret_ty body = SOME body_env' /\
       (contract_inv mods exps ctx bc cx /\
-     module_body_inv mods bc.ce_module tops bc cx) /\ supported_stmts tops bindings body /\
+     module_body_inv mods bc.ce_module tops bc cx) /\
+      supported_stmts (main_module mods) bindings body /\
       (!target.
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
@@ -4515,7 +4516,7 @@ val range_full_round_statement = ``
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    supported_stmt tops bindings (For id typ (Range e1 e2) bound body) /\
+    supported_stmt (main_module mods) bindings (For id typ (Range e1 e2) bound body) /\
     (!(target :type).
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>

@@ -7889,7 +7889,7 @@ Theorem intcall_args_defaults_source_setup[local]:
   body_const_cells_agree mods cxd (tenv with current_src := src) ee /\
   (!gs scs. eval_exprs cxd ds (ee with <|gas_obs := gs; scopes := scs|>) =
     eval_exprs cxd (DROP length_skip dflts) (ee with <|gas_obs := gs; scopes := scs|>)) /\
-  supported_pure_exprs (main_module mods) ds /\
+  supported_pure_exprs tops ds /\
   well_typed_exprs (defaults_env (tenv with current_src := src)) ds /\
   (!s res fin. eval_exprs cxd ds s = (res,fin) ==> fin.scopes = s.scopes) /\
   (!s scs. eval_exprs cxd ds (s with scopes := scs) =
