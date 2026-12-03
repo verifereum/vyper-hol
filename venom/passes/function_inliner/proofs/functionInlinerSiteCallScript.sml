@@ -153,6 +153,22 @@ Proof
       o1LowerDloadSharedTheory.ld_shared_agree_def]
 QED
 
+Theorem inl_retained_invoke_entry:
+  inl_R lo D tn sites dyn clone_ids (caller::fs) t /\
+  setup_callee fn args caller.if_state = SOME s /\ ~NULL tfn.fn_blocks ==>
+  ?u. setup_callee tfn targs t = SOME u /\
+      inl_R lo D tn sites dyn child_clone_ids
+        [<|if_fn := fn; if_state := s; if_owner := owner; if_var := I;
+           if_alloca_id := alloc_id; if_occ := FEMPTY; if_prov := FEMPTY;
+           if_tvar := FEMPTY|>] u
+Proof
+  strip_tac >>
+  drule inl_R_alloca_next >> strip_tac >>
+  gvs[setup_callee_def, AllCaseEqs(), inl_R_def, LET_THM,
+      inl_paid_allocas_cons, inl_frontier_def, SUM_IMAGE_EMPTY,
+      inl_vars_agree_def, lookup_var_def, ld_shared_agree_def]
+QED
+
 Triviality inl_get_instruction_at_suffix:
   DROP n bb.bb_instructions = i::suffix ==>
   get_instruction bb n = SOME i
@@ -269,6 +285,47 @@ Proof
   simp[FRONT_APPEND]
 QED
 
+Theorem inl_vars_agree_mapped_return:
+  inl_vars_agree sites dyn caller t /\ INJ caller.if_var UNIV UNIV /\
+  ALL_DISTINCT outs /\
+  bind_outputs outs vals
+    (adopt_return_fmp ret (merge_callee_state caller.if_state callee)) = SOME s' /\
+  bind_outputs (MAP caller.if_var outs) vals t = SOME t' ==>
+  inl_vars_agree sites dyn
+    (caller with <| if_state := s';
+       if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+       if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+       if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs)) |>) t'
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (MAP caller.if_var outs)` by
+    (irule ALL_DISTINCT_MAP_INJ >> fs[INJ_DEF, EVERY_MEM]) >>
+  simp[inl_vars_agree_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `MEM v outs`
+  >- (fs[MEM_EL] >>
+      `lookup_var (EL n outs) s' = SOME (EL n vals) /\
+       lookup_var (caller.if_var (EL n outs)) t' = SOME (EL n vals)` by
+        (conj_tac >- metis_tac[bind_outputs_lookup_position] >>
+         mp_tac (Q.SPECL [`MAP caller.if_var outs`, `vals`, `t`, `t'`, `n`]
+           bind_outputs_lookup_position) >> simp[EL_MAP]) >>
+      gvs[FLOOKUP_DRESTRICT, op_taint_def, inl_value_agree_def, EL_MEM,
+          word_agree_except_def]) >>
+  `~MEM (caller.if_var v) (MAP caller.if_var outs)` by
+    (fs[MEM_MAP, INJ_DEF] >> metis_tac[]) >>
+  `lookup_var v s' = lookup_var v (adopt_return_fmp ret
+      (merge_callee_state caller.if_state callee)) /\
+   lookup_var (caller.if_var v) t' = lookup_var (caller.if_var v) t` by
+    metis_tac[bind_outputs_lookup_outside] >>
+  `lookup_var v (adopt_return_fmp ret
+      (merge_callee_state caller.if_state callee)) =
+    lookup_var v caller.if_state` by
+    (Cases_on `ret.iret_adopt_fmp` >>
+     simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def]) >>
+  fs[inl_vars_agree_def, FLOOKUP_DRESTRICT, op_taint_def] >>
+  res_tac >> metis_tac[]
+QED
+
 Theorem inl_vars_agree_return:
   inl_vars_agree sites dyn caller t /\ caller.if_var = I /\
   ALL_DISTINCT outs /\
@@ -281,27 +338,70 @@ Theorem inl_vars_agree_return:
        if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
        if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs)) |>) t'
 Proof
+  strip_tac >> irule inl_vars_agree_mapped_return >> simp[INJ_DEF] >>
+  qexistsl_tac [`callee`, `ret`, `t`, `vals`] >>
+  simp[]
+QED
+
+Theorem inl_retained_return:
+  inl_R lo D before sites dyn clone_ids (caller::fs) t /\
+  inl_site_memory_agree sites dyn lo tn.t_mem s.vs_memory u.vs_memory /\
+  ld_shared_agree D caller.if_state.vs_call_ctx.cc_address tn s u /\
+  s.vs_returndata = u.vs_returndata /\
+  ALL_DISTINCT outs /\ INJ caller.if_var UNIV UNIV /\
+  (!g v k. MEM g fs /\ MEM v outs /\ k IN FDOM g.if_state.vs_vars ==>
+    g.if_var k <> caller.if_var v) /\
+  ret.iret_adopt_fmp = NONE /\
+  bind_outputs outs ret.iret_values (merge_callee_state caller.if_state s) =
+    SOME s' ==>
+  ?t'. bind_outputs (MAP caller.if_var outs) ret.iret_values (merge_callee_state t u) =
+         SOME t' /\
+       inl_R lo D tn sites dyn clone_ids
+         ((caller with <|if_state := s';
+           if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+           if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+           if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs))|>)::fs) t'
+Proof
   strip_tac >>
-  simp[inl_vars_agree_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `MEM v outs`
-  >- (fs[MEM_EL] >>
-      `lookup_var (EL n outs) s' = SOME (EL n vals) /\
-       lookup_var (EL n outs) t' = SOME (EL n vals)` by
-        metis_tac[bind_outputs_lookup_position] >>
-      gvs[FLOOKUP_DRESTRICT, op_taint_def, inl_value_agree_def, EL_MEM,
-          word_agree_except_def]) >>
-  `lookup_var v s' = lookup_var v (adopt_return_fmp ret
-      (merge_callee_state caller.if_state callee)) /\
-   lookup_var v t' = lookup_var v t` by
-    metis_tac[bind_outputs_lookup_outside] >>
-  `lookup_var v (adopt_return_fmp ret
-      (merge_callee_state caller.if_state callee)) =
-    lookup_var v caller.if_state` by
-    (Cases_on `ret.iret_adopt_fmp` >>
-     simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def]) >>
-  fs[inl_vars_agree_def, FLOOKUP_DRESTRICT, op_taint_def] >>
-  res_tac >> metis_tac[]
+  `LENGTH outs = LENGTH ret.iret_values` by
+    (Cases_on `LENGTH outs = LENGTH ret.iret_values` >> fs[bind_outputs_def]) >>
+  `?t'. bind_outputs (MAP caller.if_var outs) ret.iret_values
+          (merge_callee_state t u) = SOME t'` by simp[bind_outputs_def] >>
+  qexists_tac `t'` >> asm_rewrite_tac[] >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ (caller::fs) _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `inl_vars_agree sites dyn caller (merge_callee_state t u)` by
+    fs[inl_vars_agree_def, lookup_var_def, merge_callee_state_def] >>
+  qabbrev_tac `caller' = caller with <|if_state := s';
+     if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+     if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+     if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs))|>` >>
+  `inl_vars_agree sites dyn caller' t'` by
+    (qunabbrev_tac `caller'` >> irule inl_vars_agree_mapped_return >> simp[] >>
+     qexistsl_tac [`s`, `ret`, `merge_callee_state t u`, `ret.iret_values`] >>
+     simp[adopt_return_fmp_def]) >>
+  `EVERY (\g. inl_vars_agree sites dyn g t') fs` by
+    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+     qpat_assum `EVERY _ fs`
+       (drule_then (strip_assume_tac o BETA_RULE) o REWRITE_RULE [EVERY_MEM]) >>
+     simp[inl_vars_agree_def] >> rpt strip_tac >>
+     `v IN FDOM g.if_state.vs_vars` by fs[lookup_var_def, FLOOKUP_DEF, AllCaseEqs()] >>
+     `~MEM (g.if_var v) (MAP caller.if_var outs)` by
+       (simp[MEM_MAP] >> metis_tac[]) >>
+     `lookup_var (g.if_var v) t' = lookup_var (g.if_var v) t` by
+       (drule_all bind_outputs_lookup_outside >>
+        simp[lookup_var_def, merge_callee_state_def]) >>
+     fs[inl_vars_agree_def] >> metis_tac[]) >>
+  `s' = merge_callee_state caller.if_state s with vs_vars := s'.vs_vars` by
+    metis_tac[ld_bind_outputs_vars_only] >>
+  `t' = merge_callee_state t u with vs_vars := t'.vs_vars` by
+    metis_tac[ld_bind_outputs_vars_only] >>
+  simp[Abbr`caller'`, inl_R_def, LET_THM] >>
+  qpat_assum `s' = _` (fn se => qpat_assum `t' = _` (fn te =>
+    PURE_ONCE_REWRITE_TAC [se,te])) >>
+  gvs[inl_paid_allocas_cons, inl_frontier_def, EVERY_MEM,
+      ld_shared_agree_def, merge_callee_state_def, inl_vars_agree_def, lookup_var_def] >>
+  metis_tac[]
 QED
 
 Theorem inl_return_restore:
