@@ -9,6 +9,10 @@ Ancestors
   lowerDloadLifetime
   o1LowerDloadOccurrence o1LowerDloadJointRead0 o1LowerDloadJointRead1 codegenRel
   o1LowerDloadJointIdentity o1LowerDloadJointRangeCopy o1LowerDloadRangeTransport
+  o1LowerDloadJointCleanWrite o1LowerDloadJointInternalEffects
+  o1LowerDloadJointStorageWrite o1LowerDloadJointExternal
+  o1LowerDloadExternalEffects lowerDloadPtrCreateInterfaces
+  contextCodegenRel venomOperandProps
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
   venomState finite_map pred_set words list arithmetic
@@ -17,6 +21,40 @@ fun inl_step_opcode opc =
   valOf (List.find (fn th =>
     aconv opc (rhs (#1 (dest_imp (#2 (strip_forall (concl th)))))))
     (CONJUNCTS step_inst_base_opcode_eqs));
+
+Definition inl_effect_result_def:
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r r' <=>
+    case r of
+      OK s =>
+        (?t. r' = OK t /\
+          let tn' = step_taint i f.if_state s tn in
+          inl_R lo D tn' sites dyn clone_ids
+            ((f with <|if_state := s;
+               if_occ := occurrence_step f.if_owner HP f.if_occ i s;
+               if_prov := step_prov PG f.if_prov i s;
+               if_tvar := tn'.t_var|>)::rest) t)
+    | Abort tag s =>
+        (?t. r' = Abort tag t /\ dead_result_rel D r r' /\
+             s.vs_returndata = t.vs_returndata)
+    | _ => F
+End
+
+Definition inl_effect_outputs_def:
+  inl_effect_outputs f rest i j <=>
+    j.inst_outputs = MAP f.if_var i.inst_outputs /\
+    INJ f.if_var UNIV UNIV /\
+    (!g u v. MEM g rest /\ u IN FDOM g.if_state.vs_vars /\
+             MEM v i.inst_outputs ==> g.if_var u <> f.if_var v)
+End
+
+Definition inl_effect_request_scope_def:
+  inl_effect_request_scope D tn s r <=>
+    !s'. r = OK s' /\ LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
+         tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
+            (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+         tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
+            (s.vs_transient s.vs_call_ctx.cc_address)
+End
 
 Theorem inl_R_alloca_next:
   inl_R lo D tn sites dyn clone_ids (f::fs) t ==>
@@ -1714,4 +1752,962 @@ Proof
       Cases_on `z = 0` >> simp[Abbr`dyn'`, FLOOKUP_UPDATE, Abbr`b`, Abbr`c`] >>
       ONCE_REWRITE_TAC [WORD_ADD_COMM] >> REWRITE_TAC [WORD_ADD_SUB]) >>
   simp_tac (srw_ss()) [Abbr`f0`, Abbr`f'`, Abbr`t'`, Abbr`tn'`, Abbr`dyn'`, Abbr`b`, Abbr`c`, Abbr`z`]
+QED
+
+Triviality inl_eval_operands_rel:
+  !ops vals s. eval_operands ops s = SOME vals ==>
+    LIST_REL (\op v. eval_operand op s = SOME v) ops vals
+Proof
+  Induct >> simp[eval_operands_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality inl_eval_storage_key:
+  eval_operands ops s = SOME [key] ==>
+  ?a. ops = [a] /\ eval_operand a s = SOME key
+Proof
+  strip_tac >> drule inl_eval_operands_rel >> simp[Once LIST_REL_cases]
+QED
+
+Triviality inl_eval_storage_pair:
+  eval_operands ops s = SOME [key;value] ==>
+  ?a w. ops = [a;w] /\ eval_operand a s = SOME key /\
+        eval_operand w s = SOME value
+Proof
+  strip_tac >> drule inl_eval_operands_rel >>
+  simp[Once LIST_REL_cases] >> simp[Once LIST_REL_cases] >> metis_tac[]
+QED
+
+Triviality inl_shared_load_words:
+  s.vs_call_ctx = t.vs_call_ctx /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t ==>
+  word_agree_except (key_taint tn.t_stor key) (sload key s) (sload key t) /\
+  word_agree_except (key_taint tn.t_trans key) (tload key s) (tload key t)
+Proof
+  strip_tac >> fs[ld_shared_agree_def] >> conj_tac
+  >- (qpat_x_assum `!a k. word_agree_except _ ((s.vs_accounts a).storage k) _`
+        (qspecl_then [`t.vs_call_ctx.cc_address`, `key`] mp_tac) >>
+      simp[sload_def, contract_storage_def, vfmStateTheory.lookup_account_def,
+           vfmStateTheory.lookup_storage_def, key_taint_def,
+           word_agree_except_def] >> metis_tac[]) >>
+  qpat_x_assum `!a k. word_agree_except _ (s.vs_transient a k) _`
+    (qspecl_then [`t.vs_call_ctx.cc_address`, `key`] mp_tac) >>
+  simp[tload_def, contract_transient_def, vfmStateTheory.lookup_storage_def,
+       key_taint_def, word_agree_except_def] >> metis_tac[]
+QED
+
+Triviality inl_storage_load_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  MEM i.inst_opcode [SLOAD;TLOAD] /\ i.inst_outputs = [v] /\
+  eval_operands i.inst_operands f.if_state = SOME [key] /\
+  eval_operands j.inst_operands t = SOME [key] ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (step_inst_base i f.if_state) (step_inst_base j t)
+Proof
+  strip_tac >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx /\
+   ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn f.if_state t` by
+    fs[inl_R_def] >>
+  drule_all inl_shared_load_words >> disch_then (qspec_then `key` strip_assume_tac) >>
+  drule inl_eval_storage_key >> disch_then strip_assume_tac >>
+  qpat_assum `eval_operands i.inst_operands _ = _`
+    (strip_assume_tac o MATCH_MP inl_eval_storage_key) >>
+  fs[inl_effect_outputs_def, MEM] >>
+  simp[step_inst_base_opcode_eqs, exec_read1_def, inl_effect_result_def, LET_THM] >>
+  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_R_write_result) >>
+  simp[source_memory_write_ranges_def, inl_value_agree_def,
+       occurrence_out_def, out_prov_def, out_taint_def]
+QED
+
+Triviality inl_store_step_taint:
+  i.inst_outputs = [] /\ i.inst_operands = [a;w] /\
+  eval_operand a s = SOME key ==>
+  (i.inst_opcode = SSTORE ==>
+     step_taint i s (sstore key x s) tn =
+       tn with t_stor := key_update tn.t_stor key (op_taint tn w)) /\
+  (i.inst_opcode = TSTORE ==>
+     step_taint i s (tstore key x s) tn =
+       tn with t_trans := key_update tn.t_trans key (op_taint tn w))
+Proof
+  strip_tac >> conj_tac >> strip_tac >>
+  simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
+       set_var_taint_def, DRESTRICT_UNIV, taint_component_equality,
+       mem_taint_def, step_writes_def, source_memory_write_ranges_def,
+       range_bytes_def, written_taint_def,
+       frameRelocationMemoryTheory.new_site_bytes_unchanged, sstore_def, tstore_def]
+QED
+
+Triviality inl_R_store_words:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ word_agree_except m x y ==>
+  inl_R lo D (tn with t_stor := key_update tn.t_stor key m) sites dyn clone_ids
+    ((f with if_state := sstore key x f.if_state)::rest) (sstore key y t) /\
+  inl_R lo D (tn with t_trans := key_update tn.t_trans key m) sites dyn clone_ids
+    ((f with if_state := tstore key x f.if_state)::rest) (tstore key y t)
+Proof
+  strip_tac >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx /\
+   ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn f.if_state t` by
+    fs[inl_R_def] >>
+  `ld_shared_agree D f.if_state.vs_call_ctx.cc_address
+     (tn with t_stor := key_update tn.t_stor key m)
+     (sstore key x f.if_state) (sstore key y t)` by
+    (irule ld_shared_sstore >> simp[] >> gvs[]) >>
+  `ld_shared_agree D f.if_state.vs_call_ctx.cc_address
+     (tn with t_trans := key_update tn.t_trans key m)
+     (tstore key x f.if_state) (tstore key y t)` by
+    (irule ld_shared_tstore >> simp[] >> gvs[]) >>
+  gvs[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+      inl_vars_agree_def, lookup_var_def, EVERY_MEM, sstore_def, tstore_def]
+QED
+
+Triviality inl_storage_store_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  j.inst_opcode = i.inst_opcode /\ MEM i.inst_opcode [SSTORE;TSTORE] /\
+  i.inst_outputs = [] /\ i.inst_operands = [a;w] /\
+  eval_operands i.inst_operands f.if_state = SOME [key;x] /\
+  eval_operands j.inst_operands t = SOME [key;y] /\
+  word_agree_except (op_taint tn w) x y ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (step_inst_base i f.if_state) (step_inst_base j t)
+Proof
+  strip_tac >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx` by fs[inl_R_def] >>
+  qpat_assum `eval_operands j.inst_operands _ = _`
+    (strip_assume_tac o MATCH_MP inl_eval_storage_pair) >>
+  qpat_assum `eval_operands i.inst_operands _ = _`
+    (mp_tac o MATCH_MP inl_eval_storage_pair) >> simp[] >> strip_tac >>
+  Cases_on `t.vs_call_ctx.cc_static`
+  >- (fs[MEM] >> simp[step_inst_base_opcode_eqs, inl_effect_result_def,
+          dead_result_rel_def, halt_state_def, set_returndata_def, eval_operands_def]) >>
+  drule_all inl_store_step_taint >> disch_then (qspec_then `x` mp_tac) >>
+  drule_all inl_R_store_words >> disch_then (qspec_then `key` strip_assume_tac) >>
+  `!s. f with <|if_state := s; if_occ := f.if_occ; if_prov := f.if_prov;
+                 if_tvar := tn.t_var|> = f with if_state := s` by
+    simp[inl_frame_component_equality] >>
+  fs[MEM] >> strip_tac >>
+  simp[step_inst_base_opcode_eqs, exec_write2_def, eval_operands_def,
+       inl_effect_result_def, LET_THM, occurrence_step_def, step_prov_def,
+       set_prov_def, DRESTRICT_UNIV] >> gvs[]
+QED
+
+Theorem inl_storage_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  ((MEM i.inst_opcode [SLOAD;TLOAD] /\ i.inst_outputs = [v] /\
+    eval_operands i.inst_operands f.if_state = SOME [key] /\
+    eval_operands j.inst_operands t = SOME [key]) \/
+   (MEM i.inst_opcode [SSTORE;TSTORE] /\ i.inst_outputs = [] /\
+    i.inst_operands = [a;w] /\
+    eval_operands i.inst_operands f.if_state = SOME [key;x] /\
+    eval_operands j.inst_operands t = SOME [key;y] /\
+    word_agree_except (op_taint tn w) x y)) /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  strip_tac >> qpat_x_assum `step_inst_base i _ = r` (SUBST_ALL_TAC o SYM) >>
+  metis_tac[inl_storage_load_step, inl_storage_store_step]
+QED
+
+Theorem inl_immutable_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  (!k. k < 32 ==>
+       inl_memory_demand sites dyn lo {} (w2n off+k) (w2n off+k)) /\
+  ((i.inst_opcode = ILOAD /\ i.inst_outputs = [v] /\
+    eval_operands i.inst_operands f.if_state = SOME [off] /\
+    eval_operands j.inst_operands t = SOME [off]) \/
+   (i.inst_opcode = ISTORE /\ i.inst_outputs = [] /\ i.inst_operands = [a;w] /\
+    eval_operands i.inst_operands f.if_state = SOME [off;x] /\
+    eval_operands j.inst_operands t = SOME [off;y] /\
+    word_agree_except (op_taint tn w) x y /\
+    (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+                 inl_memory_demand sites dyn lo {} a' b' ==>
+                 (a = a' <=> b = b')))) /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  `(!ops s. eval_operands ops s = SOME [] <=> ops = []) /\
+   (!ops s b bs. eval_operands ops s = SOME (b::bs) <=>
+      ?a as'. ops = a::as' /\ eval_operand a s = SOME b /\
+              eval_operands as' s = SOME bs)` by
+    (conj_tac >> Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]) >>
+  strip_tac
+  >- (fs[inl_effect_outputs_def] >>
+      `(?p. i.inst_operands = [p] /\ eval_operand p f.if_state = SOME off) /\
+       (?q. j.inst_operands = [q] /\ eval_operand q t = SOME off)` by
+        metis_tac[] >>
+      pop_assum strip_assume_tac >>
+      qabbrev_tac `s' = update_var v (mload (w2n off) f.if_state) f.if_state` >>
+      qabbrev_tac `t' = update_var (f.if_var v) (mload (w2n off) t) t` >>
+      `r = OK s' /\ step_inst_base j t = OK t'` by
+        (qpat_x_assum `step_inst_base i _ = r` mp_tac >>
+         simp[inl_step_opcode ``ILOAD``, exec_read1_def, Abbr`s'`, Abbr`t'`]) >>
+      simp[inl_effect_result_def, LET_THM] >>
+      `word_agree_except (mem_word_taint tn.t_mem (w2n off))
+         (mload (w2n off) f.if_state) (mload (w2n off) t)` by
+        (irule demand_agree_mload >>
+         qexists_tac `inl_memory_demand sites dyn lo tn.t_mem` >>
+         qpat_assum `inl_R _ _ _ _ _ _ _ _`
+           (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+         simp[GSYM inl_site_memory_demand, mem_word_taint_def] >>
+         fs[inl_memory_demand_def] >> metis_tac[]) >>
+      simp[Abbr`s'`, Abbr`t'`] >>
+      irule (SIMP_RULE (srw_ss()) [LET_THM] inl_R_write_result) >>
+      simp[source_memory_write_ranges_def, out_taint_def, occurrence_out_def,
+           out_prov_def, inl_value_agree_def] >>
+      metis_tac[]) >>
+  `eval_operand a f.if_state = SOME off /\ eval_operand w f.if_state = SOME x` by
+    (qpat_assum `eval_operands i.inst_operands _ = _` mp_tac >>
+     simp[eval_operands_def, AllCaseEqs()]) >>
+  pop_assum strip_assume_tac >>
+  `?p q. j.inst_operands = [p;q] /\ eval_operand p t = SOME off /\
+         eval_operand q t = SOME y` by
+    (qpat_assum `eval_operands j.inst_operands _ = _` mp_tac >>
+     qpat_assum `!ops s b bs. eval_operands ops s = SOME (b::bs) <=> _`
+       (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `!ops s. eval_operands ops s = SOME [] <=> _`
+       (fn th => simp[th]) >> rpt strip_tac >> gvs[] >>
+     metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  qabbrev_tac `s' = istore (w2n off) x f.if_state` >>
+  qabbrev_tac `t' = istore (w2n off) y t` >>
+  `r = OK s' /\ step_inst_base j t = OK t'` by
+    (qpat_x_assum `step_inst_base i _ = r` mp_tac >>
+     simp[inl_step_opcode ``ISTORE``, Abbr`s'`, Abbr`t'`]) >>
+  simp[inl_effect_result_def, LET_THM] >>
+  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
+  `tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_var = tn.t_var /\
+   tn'.t_imm = key_update tn.t_imm (w2n off) (op_taint tn w) /\
+   tn'.t_mem = (tn.t_mem DIFF {p | w2n off <= p /\ p < w2n off + 32}) UNION
+               {w2n off + k | k IN op_taint tn w}` by
+    simp[Abbr`tn'`, Abbr`s'`, step_taint_def, mem_taint_def, written_taint_def,
+         step_writes_def, source_memory_write_ranges_def, fixed_source_write_range_def,
+         range_bytes_def, frameRelocationMemoryTheory.new_site_bytes_unchanged,
+         istore_def, mstore_def, store_taint_def, imm_taint_def, adopt_reset_def,
+         set_var_taint_def, DRESTRICT_UNIV] >>
+  pop_assum strip_assume_tac >>
+  `inl_site_memory_agree sites dyn lo tn.t_mem f.if_state.vs_memory t.vs_memory /\
+   ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn f.if_state t` by
+    fs[inl_R_def, LET_THM] >>
+  pop_assum strip_assume_tac >>
+  `inl_site_memory_agree sites dyn lo tn'.t_mem s'.vs_memory t'.vs_memory` by
+    (`inl_site_memory_agree sites dyn lo tn'.t_mem
+        (write_memory_with_expansion (w2n off) (word_to_bytes x T) f.if_state).vs_memory
+        (write_memory_with_expansion (w2n off) (word_to_bytes y T) t).vs_memory` by
+       (irule inl_site_memory_write_slice >> simp[byteTheory.LENGTH_word_to_bytes] >>
+        conj_tac
+        >- (rpt strip_tac >>
+            qpat_assum `word_agree_except _ x y`
+              (qspec_then `k` mp_tac o REWRITE_RULE [word_agree_except_def]) >> simp[]) >>
+        qexists_tac `tn.t_mem` >> simp[] >> metis_tac[]) >>
+     pop_assum mp_tac >>
+     simp[Abbr`s'`, Abbr`t'`, mstore_def, write_memory_with_expansion_def,
+          byteTheory.LENGTH_word_to_bytes]) >>
+  `ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn' s' t'` by
+    (`ld_shared_agree D f.if_state.vs_call_ctx.cc_address
+        (tn with t_imm := key_update tn.t_imm (w2n off) (op_taint tn w)) s' t'` by
+       (simp[Abbr`s'`, Abbr`t'`] >>
+        irule o1LowerDloadJointInternalEffectsTheory.ld_shared_istore >> simp[]) >>
+     pop_assum mp_tac >> simp[ld_shared_agree_def]) >>
+  `!g. inl_vars_agree sites dyn g t' = inl_vars_agree sites dyn g t` by
+    simp[Abbr`t'`, istore_def, mstore_def, inl_vars_agree_def, lookup_var_def] >>
+  gvs[inl_R_def, LET_THM, Abbr`s'`, Abbr`t'`, istore_def, mstore_def,
+      inl_frontier_def, inl_paid_allocas_cons,
+      inl_vars_agree_def, lookup_var_def, occurrence_step_def, step_prov_def,
+      set_prov_def, out_prov_def, occurrence_out_def, DRESTRICT_UNIV]
+QED
+
+Theorem inl_clean_write_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  i.inst_outputs = [] /\ j.inst_opcode = i.inst_opcode /\
+  ((i.inst_opcode = MSTORE8 /\ len = 1 /\
+    eval_operands i.inst_operands f.if_state = SOME [p;value] /\
+    eval_operands j.inst_operands t = SOME [q;value]) \/
+   (MEM i.inst_opcode [CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
+    len = w2n n /\
+    eval_operands i.inst_operands f.if_state = SOME [p;src;n] /\
+    eval_operands j.inst_operands t = SOME [q;src;n]) \/
+   (i.inst_opcode = EXTCODECOPY /\ len = w2n n /\
+    eval_operands i.inst_operands f.if_state = SOME [addr;p;src;n] /\
+    eval_operands j.inst_operands t = SOME [addr;q;src;n])) /\
+  (!s'. r = OK s' ==> !k. k < len ==>
+       inl_memory_demand sites dyn lo {} (w2n p+k) (w2n q+k)) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!ops s vs. eval_operands ops s = SOME vs <=>
+     LIST_REL (\op v. eval_operand op s = SOME v) ops vs` by
+    (Induct >> Cases_on `vs` >> simp[eval_operands_def, AllCaseEqs()]) >>
+  `!m (data:word8 list) off.
+     LENGTH (TAKE m (DROP off data ++ REPLICATE m 0w)) = m` by
+    simp[LENGTH_TAKE] >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx /\
+   f.if_state.vs_code = t.vs_code /\
+   f.if_state.vs_data_section = t.vs_data_section /\
+   f.if_state.vs_returndata = t.vs_returndata /\
+   (!a. (lookup_account a f.if_state.vs_accounts).code =
+        (lookup_account a t.vs_accounts).code)` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+     drule ld_shared_account_observations >> simp[]) >>
+  `MEM i.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
+                      DLOADBYTES;EXTCODECOPY]` by
+    (qpat_x_assum `(i.inst_opcode = MSTORE8 /\ _) \/ _` mp_tac >>
+     simp[MEM] >> metis_tac[]) >>
+  `written_taint tn i f.if_state = {}` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+     Cases_on `i.inst_operands` >> simp[written_taint_def] >>
+     rename1 `i.inst_operands = _::ops` >> Cases_on `ops` >> simp[written_taint_def] >>
+     rename1 `i.inst_operands = _::_::ops` >> Cases_on `ops` >> simp[written_taint_def] >>
+     rename1 `i.inst_operands = _::_::_::ops` >> Cases_on `ops` >> simp[written_taint_def]) >>
+  `(?xs. LENGTH xs = len /\
+        source_memory_write_ranges i f.if_state = [(w2n p,len)] /\
+        step_inst_base i f.if_state = OK (write_memory_with_expansion (w2n p) xs f.if_state) /\
+        step_inst_base j t = OK (write_memory_with_expansion (w2n q) xs t)) \/
+   (step_inst_base i f.if_state = Abort ExHalt_abort (halt_state (set_returndata [] f.if_state)) /\
+    step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t)))` by
+    (qpat_x_assum `step_inst_base i _ = r` kall_tac >>
+     qpat_x_assum `(i.inst_opcode = MSTORE8 /\ _) \/ _` mp_tac >>
+     simp[MEM, LIST_REL_CONS2] >> strip_tac >>
+     asm_simp_tac (srw_ss())
+       [step_inst_base_opcode_eqs, exec_write2_def, LET_THM,
+        source_memory_write_ranges_def, fixed_source_write_range_def,
+        sized_source_write_range_def] >>
+     TRY (qpat_assum `i.inst_opcode = MSTORE8` (K all_tac) >>
+          qexists_tac `[w2w value:word8]` >>
+          simp[mstore8_def, write_memory_with_expansion_def] >> NO_TAC) >>
+     TRY (qpat_assum `i.inst_opcode = RETURNDATACOPY` (K all_tac) >>
+          Cases_on `w2n src + w2n n > LENGTH t.vs_returndata` >> simp[]) >>
+     qmatch_goalsub_abbrev_tac `write_memory_with_expansion (w2n p) bytes f.if_state` >>
+     qexists_tac `bytes` >> simp[Abbr `bytes`, LENGTH_TAKE] >> decide_tac) >>
+  qpat_x_assum `step_inst_base i _ = r` (SUBST_ALL_TAC o SYM) >>
+  simp[inl_effect_result_def, dead_result_rel_def, halt_state_def, set_returndata_def, LET_THM] >>
+  qabbrev_tac `s' = write_memory_with_expansion (w2n p) xs f.if_state` >>
+  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
+  `tn'.t_var = tn.t_var /\ tn'.t_stor = tn.t_stor /\
+   tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+   tn'.t_mem = tn.t_mem DIFF {a | w2n p <= a /\ a < w2n p+len}` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
+     simp[Abbr `tn'`, Abbr `s'`, step_taint_def, set_var_taint_def,
+          adopt_reset_def, store_taint_def, imm_taint_def, mem_taint_def,
+          step_writes_def, range_bytes_def, write_memory_with_expansion_def,
+          frameRelocationMemoryTheory.new_site_bytes_unchanged, DRESTRICT_UNIV]) >>
+  `f with <|if_state := s'; if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+            if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|> =
+   f with if_state := s'` by
+    simp[inl_frame_component_equality, occurrence_step_def, step_prov_def,
+         set_prov_def, DRESTRICT_UNIV] >>
+  asm_rewrite_tac[] >> simp[Abbr `s'`] >>
+  irule inl_R_write_memory >> simp[] >>
+  qexists_tac `tn` >> simp[] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Triviality inl_eval_operands_cons:
+  eval_operands ops s = SOME (x::xs) ==>
+  ?a as'. ops = a::as' /\ eval_operand a s = SOME x /\
+          eval_operands as' s = SOME xs
+Proof
+  Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
+QED
+
+Triviality inl_sha3_execution:
+  i.inst_opcode = SHA3 /\ i.inst_outputs = [v] /\
+  eval_operands i.inst_operands s = SOME [p;n] ==>
+  step_inst_base i s = OK (update_var v
+    (word_of_bytes T (0w:bytes32) (Keccak_256_w64 (read_memory (w2n p) (w2n n) s))) s)
+Proof
+  strip_tac >> drule inl_eval_operands_cons >> strip_tac >>
+  qpat_x_assum `eval_operands _ _ = SOME [_]`
+    (strip_assume_tac o MATCH_MP inl_eval_operands_cons) >>
+  rename1 `eval_operands tail s = SOME []` >>
+  Cases_on `tail` >> gvs[eval_operands_def, AllCaseEqs()] >>
+  simp[step_inst_base_opcode_eqs, GSYM read_memory_def]
+QED
+
+Triviality inl_log_execution:
+  i.inst_opcode = LOG /\ i.inst_operands = Lit tc :: ops /\
+  LENGTH topics = w2n tc /\ eval_operands ops s = SOME (topics ++ [n;p]) ==>
+  step_inst_base i s =
+    if s.vs_call_ctx.cc_static then Abort ExHalt_abort (halt_state (set_returndata [] s))
+    else OK (s with vs_logs := s.vs_logs ++
+      [<|logger := w2w s.vs_call_ctx.cc_address; topics := REVERSE topics;
+         data := read_memory (w2n p) (w2n n) s|>])
+Proof
+  strip_tac >>
+  `LENGTH ops = LENGTH (topics ++ [n;p])` by
+    metis_tac[inl_eval_operands_rel, LIST_REL_LENGTH] >>
+  `eval_operands (REVERSE ops) s = SOME (p::n::REVERSE topics)` by
+    simp[eval_operands_reverse, REVERSE_APPEND] >>
+  drule inl_eval_operands_cons >> strip_tac >>
+  drule inl_eval_operands_cons >> strip_tac >>
+  simp[step_inst_base_opcode_eqs, eval_operands_def, eval_operand_def,
+       GSYM read_memory_def]
+QED
+
+Triviality inl_R_append_log:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_R lo D tn sites dyn clone_ids
+    ((f with if_state := f.if_state with vs_logs := f.if_state.vs_logs ++ [ev])::rest)
+    (t with vs_logs := t.vs_logs ++ [ev])
+Proof
+  simp[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+       inl_vars_agree_def, lookup_var_def] >>
+  strip_tac >>
+  qpat_assum `f.if_state.vs_call_ctx = t.vs_call_ctx`
+    (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  irule ld_shared_logs_append >> asm_rewrite_tac[]
+QED
+
+Theorem inl_memory_observation_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  ((i.inst_opcode = SHA3 /\ i.inst_outputs = [v] /\
+    eval_operands i.inst_operands f.if_state = SOME [p;n] /\
+    eval_operands j.inst_operands t = SOME [q;n]) \/
+   (i.inst_opcode = LOG /\ i.inst_outputs = [] /\
+    i.inst_operands = Lit tc :: ops /\ j.inst_operands = Lit tc :: ops' /\
+    LENGTH topics = w2n tc /\
+    eval_operands ops f.if_state = SOME (topics ++ [n;p]) /\
+    eval_operands ops' t = SOME (topics ++ [n;q]))) /\
+  (!s'. r = OK s' ==>
+        read_memory (w2n p) (w2n n) f.if_state = read_memory (w2n q) (w2n n) t) /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  strip_tac
+  >- (fs[inl_effect_outputs_def] >>
+      `j.inst_opcode = SHA3` by simp[] >>
+      drule_all inl_sha3_execution >> strip_tac >>
+      `read_memory (w2n p) (w2n n) f.if_state =
+       read_memory (w2n q) (w2n n) t` by metis_tac[] >>
+      `?h. r = OK (update_var v h f.if_state) /\
+           step_inst_base j t = OK (update_var (f.if_var v) h t)` by
+        (qexists_tac `word_of_bytes T (0w:bytes32)
+           (Keccak_256_w64 (read_memory (w2n q) (w2n n) t))` >>
+         conj_tac >- metis_tac[] >>
+         irule inl_sha3_execution >> simp[]) >>
+      gvs[inl_effect_result_def, LET_THM] >>
+      irule (SIMP_RULE (srw_ss()) [LET_THM] inl_R_write_result) >>
+      simp[source_memory_write_ranges_def, inl_value_agree_def,
+           occurrence_out_def, out_prov_def, word_agree_except_def]) >>
+  drule_all inl_log_execution >> strip_tac >>
+  `j.inst_opcode = LOG` by simp[] >>
+  drule_all (Q.INST [`i` |-> `j:instruction`] inl_log_execution) >> strip_tac >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx` by fs[inl_R_def, LET_THM] >>
+  Cases_on `t.vs_call_ctx.cc_static`
+  >- gvs[inl_effect_result_def, dead_result_rel_def, halt_state_def, set_returndata_def] >>
+  `read_memory (w2n p) (w2n n) f.if_state =
+   read_memory (w2n q) (w2n n) t` by (fs[] >> metis_tac[]) >>
+  gvs[inl_effect_result_def, LET_THM, step_taint_log_logs,
+      occurrence_step_def, step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
+  `!s. f with <|if_state := s; if_occ := f.if_occ; if_prov := f.if_prov;
+                if_tvar := tn.t_var|> = f with if_state := s` by
+    simp[inl_frame_component_equality] >>
+  simp[] >> irule inl_R_append_log >> simp[]
+QED
+
+Triviality inl_eval_operands_list_rel:
+  !ops vs. eval_operands ops s = SOME vs <=>
+    LIST_REL (\op v. eval_operand op s = SOME v) ops vs
+Proof
+  Induct >> Cases_on `vs` >>
+  simp[eval_operands_def, AllCaseEqs()]
+QED
+
+Triviality inl_create_opcode:
+  ((i.inst_opcode = CREATE /\ salt_opt = NONE /\
+    eval_operands i.inst_operands s = SOME [value;p;n]) \/
+   (i.inst_opcode = CREATE2 /\ salt_opt = SOME salt /\
+    eval_operands i.inst_operands s = SOME [value;p;n;salt])) ==>
+  step_inst_base i s =
+    if s.vs_call_ctx.cc_static then
+      Abort ExHalt_abort (halt_state (set_returndata [] s))
+    else exec_create i s value p n salt_opt
+Proof
+  strip_tac >>
+  imp_res_tac (iffLR inl_eval_operands_list_rel) >>
+  fs[LIST_REL_CONS2] >>
+  simp[inl_step_opcode ``CREATE``, inl_step_opcode ``CREATE2``]
+QED
+
+Triviality inl_create_abort:
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (Abort ExHalt_abort (halt_state (set_returndata [] s)))
+    (Abort ExHalt_abort (halt_state (set_returndata [] t)))
+Proof
+  simp[inl_effect_result_def, dead_result_rel_def, halt_state_def,
+       set_returndata_def]
+QED
+
+Triviality inl_create_preserves_locals:
+  consume_create_outcome rq s = (w,u) ==>
+  u.vs_vars = s.vs_vars /\ u.vs_allocas = s.vs_allocas /\
+  u.vs_alloca_next = s.vs_alloca_next /\ u.vs_fmp = s.vs_fmp /\
+  u.vs_initial_fmp = s.vs_initial_fmp /\ u.vs_call_ctx = s.vs_call_ctx /\
+  u.vs_tx_ctx = s.vs_tx_ctx /\ u.vs_block_ctx = s.vs_block_ctx /\
+  u.vs_data_section = s.vs_data_section /\ u.vs_labels = s.vs_labels /\
+  u.vs_code = s.vs_code /\ u.vs_prev_hashes = s.vs_prev_hashes /\
+  u.vs_halted = s.vs_halted /\ u.vs_memory = s.vs_memory /\
+  u.vs_immutables = s.vs_immutables /\ u.vs_gas_readings = s.vs_gas_readings /\
+  u.vs_requests = record_request rq s.vs_requests
+Proof
+  disch_then (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP dload_consume_create_state th]) >>
+  simp[]
+QED
+
+Triviality inl_R_create_world:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  f.if_state.vs_outcomes <> [] /\
+  consume_create_outcome (venom_create_request f.if_state value p n salt_opt)
+    f.if_state = (w,u) /\
+  consume_create_outcome (venom_create_request t value q n salt_opt) t = (w',u') /\
+  request_agree_except D (venom_create_request f.if_state value p n salt_opt)
+    (venom_create_request t value q n salt_opt) ==>
+  w = w' /\ inl_R lo D (tn with <|t_var := tv; t_stor := {}; t_trans := {}|>)
+    sites dyn clone_ids ((f with if_state := u)::rest) u'
+Proof
+  strip_tac >>
+  `f.if_state.vs_outcomes = t.vs_outcomes /\
+   f.if_state.vs_logs = t.vs_logs /\
+   f.if_state.vs_pending_deletions = t.vs_pending_deletions` by
+    fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
+  drule_all dload_consume_create_world >> strip_tac >>
+  imp_res_tac inl_create_preserves_locals >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
+  simp[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+       inl_vars_agree_def, lookup_var_def, ld_shared_agree_def, word_agree_except_def,
+       EVERY_MEM, extCallOracleTheory.record_request_def, Excl "consume_create_outcome_eq"]
+QED
+
+Triviality inl_create_bind:
+  inl_R lo D tn' sites dyn clone_ids ((f with if_state := u)::rest) u' /\
+  tn'.t_var = f.if_tvar |+ (v,{}) /\
+  MEM i.inst_opcode [CREATE;CREATE2] /\ i.inst_outputs = [v] /\
+  inl_effect_outputs f rest i j ==>
+  inl_R lo D tn' sites dyn clone_ids
+    ((f with <|if_state := update_var v w u;
+       if_occ := occurrence_step f.if_owner HP f.if_occ i (update_var v w u);
+       if_prov := step_prov PG f.if_prov i (update_var v w u);
+       if_tvar := tn'.t_var|>)::rest) (update_var (f.if_var v) w u')
+Proof
+  strip_tac >>
+  qabbrev_tac `f0 = f with if_state := u` >>
+  `f.if_var v = f0.if_var v` by simp[Abbr `f0`] >>
+  pure_asm_rewrite_tac[] >> irule inl_R_write >>
+  fs[Abbr `f0`, MEM, occurrence_step_def, occurrence_out_def, out_prov_def,
+     step_prov_def, set_prov_def, inl_effect_outputs_def, INJ_DEF,
+     FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def, inl_value_agree_def,
+     word_agree_except_def] >> metis_tac[]
+QED
+
+Triviality inl_create_success:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\
+  MEM i.inst_opcode [CREATE;CREATE2] /\ i.inst_outputs = [v] /\
+  ~f.if_state.vs_call_ctx.cc_static /\ f.if_state.vs_outcomes <> [] /\
+  consume_create_outcome (venom_create_request f.if_state value p n salt_opt)
+    f.if_state = (w,u) /\
+  consume_create_outcome (venom_create_request t value q n salt_opt) t = (w',u') /\
+  read_memory (w2n p) (w2n n) f.if_state = read_memory (w2n q) (w2n n) t /\
+  inl_effect_request_scope D tn f.if_state (OK (update_var v w u)) ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK (update_var v w u)) (OK (update_var (f.if_var v) w' u'))
+Proof
+  strip_tac >>
+  `LENGTH f.if_state.vs_requests < LENGTH (update_var v w u).vs_requests` by
+    (qpat_assum `consume_create_outcome _ f.if_state = _`
+       (strip_assume_tac o MATCH_MP inl_create_preserves_locals) >>
+     simp[update_var_def, extCallOracleTheory.record_request_def]) >>
+  `tn.t_stor SUBSET D.d_stor f.if_state.vs_call_ctx.cc_address
+      (f.if_state.vs_accounts f.if_state.vs_call_ctx.cc_address).storage /\
+   tn.t_trans SUBSET D.d_trans f.if_state.vs_call_ctx.cc_address
+      (f.if_state.vs_transient f.if_state.vs_call_ctx.cc_address)` by
+    fs[inl_effect_request_scope_def, Excl "consume_create_outcome_eq"] >>
+  `ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn f.if_state t` by
+    fs[inl_R_def, LET_THM] >>
+  `request_agree_except D (venom_create_request f.if_state value p n salt_opt)
+      (venom_create_request t value q n salt_opt)` by
+    (irule ld_venom_create_request_masked >> simp[] >>
+     conj_tac >- (irule ld_shared_accounts_observe >> metis_tac[]) >>
+     irule ld_shared_transient_observe >> metis_tac[]) >>
+  drule_all inl_R_create_world >>
+  disch_then (qspec_then `tn.t_var |+ (v,{})` strip_assume_tac) >>
+  `step_taint i f.if_state (update_var v w u) tn =
+   tn with <|t_var := tn.t_var |+ (v,{}); t_stor := {}; t_trans := {}|>` by
+    (drule_all dload_create_taint_after_consume >>
+     Cases_on `i.inst_operands` >> gvs[set_var_taint_def, out_taint_def, MEM,
+       Excl "consume_create_outcome_eq"] >>
+     rpt CASE_TAC >> gvs[]) >>
+  qabbrev_tac `tn' = tn with <|t_var := tn.t_var |+ (v,{}); t_stor := {}; t_trans := {}|>` >>
+  simp[inl_effect_result_def, LET_THM] >>
+  irule inl_create_bind >> simp[Abbr `tn'`] >> metis_tac[]
+QED
+
+Theorem inl_create_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_outputs = [v] /\
+  ((i.inst_opcode = CREATE /\
+    eval_operands i.inst_operands f.if_state = SOME [value;p;n] /\
+    eval_operands j.inst_operands t = SOME [value;q;n]) \/
+   (i.inst_opcode = CREATE2 /\
+    eval_operands i.inst_operands f.if_state = SOME [value;p;n;salt] /\
+    eval_operands j.inst_operands t = SOME [value;q;n;salt])) /\
+  (!s'. r = OK s' ==>
+        read_memory (w2n p) (w2n n) f.if_state = read_memory (w2n q) (w2n n) t) /\
+  inl_effect_request_scope D tn f.if_state r /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `MEM i.inst_opcode [CREATE;CREATE2]` by fs[] >>
+  `?salt_opt.
+    step_inst_base i f.if_state =
+      (if f.if_state.vs_call_ctx.cc_static then
+         Abort ExHalt_abort (halt_state (set_returndata [] f.if_state))
+       else exec_create i f.if_state value p n salt_opt) /\
+    step_inst_base j t =
+      (if t.vs_call_ctx.cc_static then
+         Abort ExHalt_abort (halt_state (set_returndata [] t))
+       else exec_create j t value q n salt_opt)` by
+    (qpat_x_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac
+     >- (qexists `NONE` >> conj_tac >> irule inl_create_opcode >> simp[])
+     >> qexists `SOME salt` >> conj_tac >> irule inl_create_opcode >> simp[] >>
+     metis_tac[]) >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx /\ f.if_state.vs_outcomes = t.vs_outcomes` by
+    fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  qpat_x_assum `step_inst_base i _ = r` mp_tac >>
+  asm_rewrite_tac[] >>
+  Cases_on `t.vs_call_ctx.cc_static` >> simp[]
+  >- (disch_then (SUBST_ALL_TAC o SYM) >> irule inl_create_abort) >>
+  Cases_on `w2n n > 2 * max_code_size` >> simp[exec_create_def, Excl "consume_create_outcome_eq"]
+  >- (disch_then (SUBST_ALL_TAC o SYM) >> irule inl_create_abort) >>
+  Cases_on `t.vs_outcomes = []` >> simp[Excl "consume_create_outcome_eq"]
+  >- (disch_then (SUBST_ALL_TAC o SYM) >> irule inl_create_abort) >>
+  Cases_on `consume_create_outcome (venom_create_request f.if_state value p n salt_opt) f.if_state` >>
+  rename1 `consume_create_outcome _ f.if_state = (sw,u)` >>
+  Cases_on `consume_create_outcome (venom_create_request t value q n salt_opt) t` >>
+  rename1 `consume_create_outcome _ t = (tw,u')` >>
+  simp[Excl "consume_create_outcome_eq"] >>
+  disch_then (SUBST_ALL_TAC o SYM) >>
+  irule inl_create_success >> simp[Excl "consume_create_outcome_eq"] >> metis_tac[]
+QED
+
+Theorem inl_eval_operands_shape[local]:
+  (eval_operands ops s = SOME [] <=> ops = []) /\
+  (eval_operands ops s = SOME (w::ws) <=>
+    ?op tail. ops = op::tail /\ eval_operand op s = SOME w /\
+      eval_operands tail s = SOME ws)
+Proof
+  Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
+QED
+
+(* With evaluated operands, all three opcodes have the same finish. *)
+Theorem inl_external_call_normalize[local]:
+  i.inst_outputs = [v] /\
+  ((i.inst_opcode = CALL /\
+    eval_operands i.inst_operands s = SOME [gas;addr;value;p;n;d;z]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\ value = 0w /\
+    eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z])) ==>
+  source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+  (step_inst_base i s =
+   if s.vs_outcomes = [] \/
+      (i.inst_opcode = CALL /\ s.vs_call_ctx.cc_static /\ value <> 0w)
+   then Abort ExHalt_abort (halt_state (set_returndata [] s))
+   else
+     let rq = venom_call_request s addr value p n (i.inst_opcode = STATICCALL)
+                with <|cr_kind := (if i.inst_opcode = DELEGATECALL
+                                    then DelegateMessageCall else MessageCall);
+                       cr_gas := SOME (w2n gas)|>;
+         (w,u) = consume_call_outcome rq (w2n d) (w2n z) s
+     in OK (update_var v w u))
+Proof
+  simp[MEM, RIGHT_AND_OVER_OR, LEFT_AND_OVER_OR, DISJ_IMP_THM,
+       FORALL_AND_THM, inl_eval_operands_shape,
+       Excl "consume_call_outcome_eq"] >>
+  rpt strip_tac >>
+  simp[source_memory_write_ranges_def,
+       inl_step_opcode ``CALL``, inl_step_opcode ``STATICCALL``,
+       inl_step_opcode ``DELEGATECALL``, exec_ext_call_def,
+       exec_delegatecall_def, LET_THM, pairTheory.ELIM_UNCURRY,
+       venomCallOracleDefsTheory.venom_call_request_def,
+       Excl "consume_call_outcome_eq"] >>
+  Cases_on `s.vs_outcomes = []` >> simp[Excl "consume_call_outcome_eq"] >>
+  Cases_on `s.vs_call_ctx.cc_static` >> simp[Excl "consume_call_outcome_eq"]
+QED
+
+Theorem inl_external_call_dispatch[local]:
+  let s = f.if_state in
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_outputs = [v] /\
+  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_outcomes = t.vs_outcomes /\
+  ((i.inst_opcode = CALL /\
+    eval_operands i.inst_operands s = SOME [gas;addr;value;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;value;q;n;e;z]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\
+    eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z])) ==>
+  (step_inst_base i s = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+   step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t))) \/
+  (?rq1 rq2 w1 u1 w2 u2.
+    step_inst_base i s = OK (update_var v w1 u1) /\
+    step_inst_base j t = OK (update_var (f.if_var v) w2 u2) /\
+    consume_call_outcome rq1 (w2n d) (w2n z) s = (w1,u1) /\
+    consume_call_outcome rq2 (w2n e) (w2n z) t = (w2,u2) /\
+    source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+    rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
+    rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
+    rq1.cr_static = (i.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+    (read_memory (w2n p) (w2n n) s = read_memory (w2n q) (w2n n) t ==>
+     (rq1 with <|cr_accounts := rq2.cr_accounts; cr_tStorage := rq2.cr_tStorage|>) = rq2))
+Proof
+  simp[LET_THM, Excl "consume_call_outcome_eq"] >>
+  qabbrev_tac `s = f.if_state` >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  Q.SUBGOAL_THEN `?call_value.
+     ((i.inst_opcode = CALL /\
+       eval_operands i.inst_operands s = SOME [gas;addr;call_value;p;n;d;z]) \/
+      (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\ call_value = 0w /\
+       eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z])) /\
+     ((j.inst_opcode = CALL /\
+       eval_operands j.inst_operands t = SOME [gas;addr;call_value;q;n;e;z]) \/
+      (MEM j.inst_opcode [STATICCALL;DELEGATECALL] /\ call_value = 0w /\
+       eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z]))`
+    (qx_choose_then `call_value` (CONJUNCTS_THEN assume_tac))
+  >- (qexists_tac `if i.inst_opcode = CALL then value else 0w` >> fs[MEM]) >>
+  drule_all inl_external_call_normalize >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `j.inst_outputs = _` kall_tac >>
+  drule_all inl_external_call_normalize >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  ntac 3 (qpat_x_assum `_ \/ _` kall_tac) >>
+  qpat_x_assum `j.inst_opcode = _` SUBST_ALL_TAC >>
+  qpat_x_assum `s.vs_call_ctx = _`
+    (fn th => SUBST_ALL_TAC th >> assume_tac th) >>
+  qpat_x_assum `s.vs_outcomes = _` SUBST_ALL_TAC >>
+  qmatch_asmsub_abbrev_tac `if abort then Abort ExHalt_abort _ else _` >>
+  Cases_on `abort`
+  >- (disj1_tac >> fs[Excl "consume_call_outcome_eq"]) >>
+  disj2_tac >>
+  fs[LET_THM, pairTheory.ELIM_UNCURRY, Excl "consume_call_outcome_eq"] >>
+  qmatch_goalsub_abbrev_tac `consume_call_outcome rq1 (w2n d) (w2n z) s` >>
+  qmatch_goalsub_abbrev_tac `consume_call_outcome rq2 (w2n e) (w2n z) t` >>
+  Cases_on `consume_call_outcome rq1 (w2n d) (w2n z) s` >>
+  rename1 `consume_call_outcome rq1 _ _ s = (w1,u1)` >>
+  Cases_on `consume_call_outcome rq2 (w2n e) (w2n z) t` >>
+  rename1 `consume_call_outcome rq2 _ _ t = (w2,u2)` >>
+  qexistsl_tac [`rq1`,`rq2`,`w1`,`u1`,`w2`,`u2`] >>
+  simp[Excl "consume_call_outcome_eq"] >>
+  simp[Abbr `rq1`, Abbr `rq2`, venomCallOracleDefsTheory.venom_call_request_def]
+QED
+
+(* The appended request brings the input snapshots within the observation
+   scope. Match adoption using its guard, not by comparing the old maps
+   with the new ones: an adoption can leave a map extensionally unchanged. *)
+Theorem inl_external_call_shared[local]:
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  inl_effect_request_scope D tn s (OK (update_var v w1 u1)) /\
+  consume_call_outcome rq1 ro1 rs1 s = (w1,u1) /\
+  consume_call_outcome rq2 ro2 rs2 t = (w2,u2) /\
+  rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
+  rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
+  rq1.cr_static = (i.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+  (rq1 with <|cr_accounts := rq2.cr_accounts; cr_tStorage := rq2.cr_tStorage|>) = rq2 ==>
+  w1 = w2 /\ u1.vs_returndata = u2.vs_returndata /\
+  ld_shared_agree D s.vs_call_ctx.cc_address
+    (step_taint i s (update_var v w1 u1) tn) u1 u2
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH s.vs_requests < LENGTH (update_var v w1 u1).vs_requests` by
+    (qpat_assum `consume_call_outcome rq1 _ _ s = _` mp_tac >>
+     pure_rewrite_tac[venomCallOracleDefsTheory.consume_call_outcome_eq,
+                      pairTheory.PAIR_EQ] >>
+     disch_then (assume_tac o SYM o CONJUNCT2) >>
+     simp[extCallOracleTheory.record_request_def, update_var_def]) >>
+  qpat_x_assum `inl_effect_request_scope _ _ _ _` mp_tac >>
+  simp[inl_effect_request_scope_def, Excl "consume_call_outcome_eq"] >>
+  strip_tac >>
+  drule_all ld_shared_accounts_observe >> strip_tac >>
+  drule_all ld_shared_transient_observe >> strip_tac >>
+  `request_agree_except D rq1 rq2` by simp[request_agree_except_def] >>
+  `s.vs_outcomes = t.vs_outcomes /\
+   LIST_REL (request_agree_except D) s.vs_requests t.vs_requests` by
+    fs[ld_shared_agree_def] >>
+  drule_all o1LowerDloadExternalOracleTheory.ld_consume_call_outcome_masked_observation >>
+  strip_tac >> simp[Excl "consume_call_outcome_eq"] >>
+  drule_all ld_consume_call_outcome_shared_effects >>
+  disch_then (mp_tac o CONJUNCT2) >>
+  qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+  simp[ld_shared_agree_def, step_taint_def, adopt_reset_def, store_taint_def,
+       imm_taint_def, update_var_def, Excl "consume_call_outcome_eq"]
+QED
+
+Theorem inl_external_call_taint[local]:
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  i.inst_outputs = [v] /\ source_memory_write_ranges i s = [(d,z)] /\
+  u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp ==>
+  let tn' = step_taint i s (update_var v w u) tn in
+  tn'.t_mem = tn.t_mem DIFF {a | d <= a /\ a < d + LENGTH (TAKE z u.vs_returndata)} /\
+  tn'.t_var = tn.t_var |+ (v,{})
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `out_taint tn i s = {} /\ written_taint tn i s = {}` by
+    (qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[out_taint_def, written_taint_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
+  fs[MEM, step_taint_def, mem_taint_def, step_writes_def,
+     frameRelocationMemoryTheory.new_site_bytes_unchanged, update_var_def,
+     range_bytes_def, set_var_taint_def, LENGTH_TAKE_EQ, MIN_DEF] >>
+  Cases_on `z < LENGTH u.vs_returndata` >> simp[] >>
+  Cases_on `z <= LENGTH u.vs_returndata` >> simp[] >>
+  `z = LENGTH u.vs_returndata` by decide_tac >> simp[]
+QED
+
+Theorem inl_external_call_rebuild[local]:
+  let s = f.if_state in
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ i.inst_outputs = [v] /\
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+  (!k. k < w2n z ==> inl_memory_demand sites dyn lo {} (w2n d+k) (w2n e+k)) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  consume_call_outcome rq1 (w2n d) (w2n z) s = (w,u1) /\
+  consume_call_outcome rq2 (w2n e) (w2n z) t = (w,u2) /\
+  u1.vs_returndata = u2.vs_returndata /\
+  ld_shared_agree D s.vs_call_ctx.cc_address
+    (step_taint i s (update_var v w u1) tn) u1 u2 ==>
+  let s' = update_var v w u1 in
+  let tn' = step_taint i s s' tn in
+  inl_R lo D tn' sites dyn clone_ids
+    ((f with <|if_state := s';
+       if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+       if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest)
+    (update_var (f.if_var v) w u2)
+Proof
+  simp_tac (srw_ss()) [LET_THM, Excl "consume_call_outcome_eq"] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `s' = update_var v w u1` >>
+  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
+  qabbrev_tac `bs = TAKE (w2n z) u1.vs_returndata` >>
+  `u1 = f.if_state with <|vs_memory := (write_memory_with_expansion (w2n d) bs f.if_state).vs_memory;
+     vs_accounts := u1.vs_accounts; vs_transient := u1.vs_transient;
+     vs_logs := u1.vs_logs; vs_outcomes := u1.vs_outcomes; vs_requests := u1.vs_requests;
+     vs_pending_deletions := u1.vs_pending_deletions; vs_returndata := u1.vs_returndata|> /\
+   u2 = t with <|vs_memory := (write_memory_with_expansion (w2n e)
+     (TAKE (w2n z) u2.vs_returndata) t).vs_memory;
+     vs_accounts := u2.vs_accounts; vs_transient := u2.vs_transient;
+     vs_logs := u2.vs_logs; vs_outcomes := u2.vs_outcomes; vs_requests := u2.vs_requests;
+     vs_pending_deletions := u2.vs_pending_deletions; vs_returndata := u2.vs_returndata|>` by
+    (conj_tac
+     >- (qpat_x_assum `consume_call_outcome rq1 _ _ _ = _` mp_tac >>
+         simp[venomCallOracleDefsTheory.consume_call_outcome_eq, Abbr`bs`] >>
+         strip_tac >> gvs[venom_state_component_equality]) >>
+     qpat_x_assum `consume_call_outcome rq2 _ _ _ = _` mp_tac >>
+     simp[venomCallOracleDefsTheory.consume_call_outcome_eq] >>
+     strip_tac >> gvs[venom_state_component_equality]) >>
+  pop_assum strip_assume_tac >>
+  `u1.vs_allocas = f.if_state.vs_allocas /\ u1.vs_fmp = f.if_state.vs_fmp` by
+    (qpat_assum `u1 = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  `tn'.t_mem = tn.t_mem DIFF {a | w2n d <= a /\ a < w2n d + LENGTH bs} /\
+   tn'.t_var = tn.t_var |+ (v,{})` by
+    (simp_tac (srw_ss()) [Abbr `tn'`, Abbr `s'`, Abbr `bs`] >>
+     match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM] (GEN_ALL inl_external_call_taint)) >>
+     asm_rewrite_tac[]) >>
+  `inl_site_memory_agree sites dyn lo tn'.t_mem u1.vs_memory u2.vs_memory` by
+    (`TAKE (w2n z) u2.vs_returndata = bs` by simp[Abbr `bs`] >>
+     map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))
+       [`u1 = _`, `u2 = _`] >>
+     simp[] >> irule inl_site_memory_write_slice >>
+     `LENGTH bs <= w2n z` by
+       (simp[Abbr `bs`, LENGTH_TAKE_EQ] >> COND_CASES_TAC >> decide_tac) >>
+     simp[] >> qexists_tac `tn.t_mem` >> conj_tac
+     >- (rpt strip_tac >> fs[]) >>
+     fs[inl_R_def, LET_THM]) >>
+  `inl_R lo D tn' sites dyn clone_ids ((f with if_state := u1)::rest) u2` by
+    (qpat_x_assum `tn'.t_mem = _` kall_tac >>
+     simp[inl_R_def, LET_THM] >>
+     `u1.vs_call_ctx = f.if_state.vs_call_ctx` by
+       (qpat_assum `u1 = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+     simp[] >>
+     map_every (fn q => qpat_x_assum q (fn th => once_rewrite_tac[th]))
+       [`u1 = _`, `u2 = _`] >>
+     fs[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+        inl_vars_agree_def, lookup_var_def]) >>
+  `occurrence_out f.if_owner HP f.if_occ i s' = NONE /\
+   out_prov PG f.if_prov i s' = NONE` by
+    (qpat_x_assum `i.inst_opcode = CALL \/ _` strip_assume_tac >>
+     simp[occurrence_out_def, out_prov_def]) >>
+  `(f with if_state := u1).if_var = f.if_var` by simp[] >>
+  pop_assum (pure_once_rewrite_tac o single o SYM) >>
+  irule inl_R_write >>
+  fs[inl_effect_outputs_def, INJ_DEF, occurrence_step_def, step_prov_def,
+     set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE, op_taint_def,
+     inl_value_agree_def, word_agree_except_def, Abbr `s'`] >>
+  qexists_tac `w` >> simp[]
+QED
+
+Theorem inl_external_call_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_outputs = [v] /\
+  ((i.inst_opcode = CALL /\
+    eval_operands i.inst_operands f.if_state = SOME [gas;addr;value;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;value;q;n;e;z]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\
+    eval_operands i.inst_operands f.if_state = SOME [gas;addr;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z])) /\
+  (!s'. r = OK s' ==>
+     read_memory (w2n p) (w2n n) f.if_state = read_memory (w2n q) (w2n n) t /\
+     (!k. k < w2n z ==>
+          inl_memory_demand sites dyn lo {} (w2n d+k) (w2n e+k))) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  inl_effect_request_scope D tn f.if_state r /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `step_inst_base i f.if_state = r` (SUBST_ALL_TAC o SYM) >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx /\
+   ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn f.if_state t` by
+    fs[inl_R_def, LET_THM] >>
+  `f.if_state.vs_outcomes = t.vs_outcomes` by fs[ld_shared_agree_def] >>
+  `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
+  drule_all (BETA_RULE (PURE_REWRITE_RULE [LET_THM] inl_external_call_dispatch)) >>
+  strip_tac
+  >- simp[inl_effect_result_def, dead_result_rel_def, halt_state_def,
+          set_returndata_def] >>
+  rename1 `step_inst_base i f.if_state = OK (update_var v w1 u1)` >>
+  rename1 `step_inst_base j t = OK (update_var (f.if_var v) w2 u2)` >>
+  qpat_assum `step_inst_base i f.if_state = OK _`
+    (fn th => qpat_x_assum `inl_effect_request_scope _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE [th])) >>
+  qpat_x_assum `!s'. step_inst_base i f.if_state = OK s' ==> _`
+    (qspec_then `update_var v w1 u1` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qpat_x_assum `read_memory _ _ _ = read_memory _ _ _ ==> _` drule >>
+  strip_tac >>
+  drule_all inl_external_call_shared >>
+  strip_tac >>
+  qpat_x_assum `w1 = w2` SUBST_ALL_TAC >>
+  simp[inl_effect_result_def, LET_THM, Excl "consume_call_outcome_eq"] >>
+  drule_all (BETA_RULE (PURE_REWRITE_RULE [LET_THM] inl_external_call_rebuild)) >>
+  simp[Excl "consume_call_outcome_eq"]
 QED
