@@ -7,38 +7,6 @@ Ancestors
   s1PrefixInvalidTraceDomain s1PrefixProps vyperStorageTrace vyperStorageFootprint
   vyperState vyperInterpreter
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
-Proof
-  strip_tac >>
-  qabbrev_tac `head = bind (read_result cx a) (push_scope_with_var id tyv)` >>
-  qabbrev_tac `clean = finally (try (ignore_bind (eval_stmts cx stmts) (return F))
-    handle_loop_exception) pop_scope` >>
-  `bind head (\u:unit. clean) =
-    bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v) clean)` by
-    simp[Abbr `head`,bind_assoc,ignore_bind_def] >>
-  pop_assum (SUBST1_TAC o SYM) >>
-  `storage_trace_frame head` by
-    (simp[Abbr `head`] >> irule storage_trace_frame_bind_all >>
-     simp[storage_trace_frame_read_result,storage_trace_frame_state_updates]) >>
-  `storage_trace_frame clean` by
-    simp[Abbr `clean`,storage_trace_frame_finally,storage_trace_frame_try,
-         storage_trace_frame_ignore_bind,storage_trace_frame_pop_scope,
-         storage_trace_frame_loop_handler,storage_trace_frame_return,evaluate_storage_trace_frame] >>
-  reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
-  >- (irule gas_prefix_full_invalid_trace_domain >>
-      simp[storage_trace_frame_bind_all]) >>
-  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full _ _ _ _ _ _ _ _` drule >>
-  disch_then (mp_then Any irule gas_prefix_full_bind_replay) >>
-  BETA_TAC >> simp[] >>
-  conj_tac >- suspend "body_entry" >>
-  conj_tac >- (rpt strip_tac >> simp[sumTheory.ISR]) >>
-  conj_tac >-
-    (simp[Abbr `head`] >> irule requests_outcomes_frame_bind_all >>
-     simp[requests_outcomes_frame_read_result,requests_outcomes_frame_def,
-          vyperCallOutcomeFrameTheory.state_rel_frame_def,push_scope_with_var_def,return_def]) >>
-  suspend "silent"
-QED
-*)
 Theorem for_captured_storage_round_from_head_prefix:
   body_inv (cx_tops cx) ctx bc cx /\ shadow_body_inv (cx_tops cx) ctx shadow_ctx /\
   supported_stmts (cx_tops cx) bindings stmts /\
@@ -89,10 +57,36 @@ Theorem for_captured_storage_round_from_head_prefix:
       (finally (try (ignore_bind (eval_stmts cx stmts) (return F)) handle_loop_exception) pop_scope)))
     (es,s,G,tn)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `head = bind (read_result cx a) (push_scope_with_var id tyv)` >>
+  qabbrev_tac `clean = finally (try (ignore_bind (eval_stmts cx stmts) (return F))
+    handle_loop_exception) pop_scope` >>
+  `bind head (\u:unit. clean) =
+    bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v) clean)` by
+    simp[Abbr `head`,bind_assoc,ignore_bind_def] >>
+  pop_assum (SUBST1_TAC o SYM) >>
+  `storage_trace_frame head` by
+    (simp[Abbr `head`] >> irule storage_trace_frame_bind_all >>
+     simp[storage_trace_frame_read_result,storage_trace_frame_state_updates]) >>
+  `storage_trace_frame clean` by
+    simp[Abbr `clean`,storage_trace_frame_finally,storage_trace_frame_try,
+         storage_trace_frame_ignore_bind,storage_trace_frame_pop_scope,
+         storage_trace_frame_loop_handler,storage_trace_frame_return,evaluate_storage_trace_frame] >>
+  reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
+  >- (irule gas_prefix_full_invalid_trace_domain >>
+      simp[storage_trace_frame_bind_all]) >>
+  qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full _ _ _ _ _ _ _ _` drule >>
+  disch_then (mp_then Any irule gas_prefix_full_bind_replay) >>
+  BETA_TAC >> simp[] >>
+  conj_tac >- suspend "body_entry" >>
+  conj_tac >- (rpt strip_tac >> simp[sumTheory.ISR]) >>
+  conj_tac >-
+    (simp[Abbr `head`] >> irule requests_outcomes_frame_bind_all >>
+     simp[requests_outcomes_frame_read_result,requests_outcomes_frame_def,
+          vyperCallOutcomeFrameTheory.state_rel_frame_def,push_scope_with_var_def,return_def]) >>
+  suspend "silent"
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume for_captured_storage_round_from_head_prefix[silent]:
   irule gas_prefix_full_no_outcome >> simp[] >>
   simp[Abbr `head`] >> rpt gen_tac >>
@@ -101,9 +95,7 @@ Resume for_captured_storage_round_from_head_prefix[silent]:
   Cases_on `rr` >> simp[bind_def,push_scope_with_var_def,return_def] >>
   strip_tac >> gvs[listTheory.DROP_LENGTH_NIL]
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume for_captured_storage_round_from_head_prefix[body_entry]:
   map_every qx_gen_tac [`marks`,`eb`,`GG`,`tt`,`z`] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon eb.storage_trace` >>
@@ -111,8 +103,7 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
   qpat_assum `!H. valid_horizon _ _ H eb.storage_trace ==> _ /\ _`
     (qspec_then `H0` (drule_then strip_assume_tac)) >>
   rename1 `read_result cx a es = (INL v,es)` >>
-  `eb.storage_trace = es.storage_trace` by
-    simp[for_captured_storage_round_scope_def] >>
+  `eb.storage_trace = es.storage_trace` by simp[for_captured_storage_round_scope_def] >>
   `lookup_scopes id es.scopes = NONE` by
     (qpat_assum `storage_trace_domain _ _ _ ==> lookup_scopes _ _ = NONE` irule >>
      first_assum ACCEPT_TAC) >>
@@ -150,9 +141,7 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
   conj_tac >- (qpat_assum `eb = ei with scopes := _` SUBST1_TAC >> simp[]) >>
   suspend "singleton"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume for_captured_storage_round_from_head_prefix[singleton]:
   drule_then assume_tac bodySimTheory.body_inv_contract >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
@@ -193,33 +182,25 @@ Resume for_captured_storage_round_from_head_prefix[singleton]:
       (assume_tac o PURE_REWRITE_RULE[eq]) >>
     qpat_assum `expr_sim_inv_mods [(NONE,cx_tops cx)] bc cx _ eb`
       (assume_tac o PURE_REWRITE_RULE[eq])) >>
-  suspend "invoke"
+  conj_tac >- suspend "request" >> suspend "body_outcome"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
-Resume for_captured_storage_round_from_head_prefix[invoke]:
-  conj_tac >>
-  (fn g =>
-    if boolSyntax.is_exists (snd g) then
-      (qpat_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
-        (mp_then (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`) mp_tac
-          (BETA_RULE bodyFullForStorageTheory.for_storage_body_invoke_full)) >>
-       disch_then (fn th => qpat_assum `expr_sim_inv_mods _ bc cx _ (ei with scopes := _)`
-         (mp_then (Pat `expr_sim_inv_mods _ _ _ _ _`) mp_tac th)) >>
-       disch_then (fn th => qpat_assum `shadow_body_inv_mods _ [] _ _`
-         (mp_then (Pat `shadow_body_inv_mods _ _ _ _`) mp_tac th))) g
-    else
-      (qpat_assum `frame_ret_ok_full _ _ _ _ _`
-        (mp_then (Pat `frame_ret_ok_full _ _ _ _ _`) mp_tac
-          for_storage_body_invoke_prefix) >>
-       disch_then (fn th => qpat_assum `expr_sim_inv bc cx _ (ei with scopes := _)`
-         (mp_then (Pat `expr_sim_inv _ _ _ _`) mp_tac th))) g) >>
+Resume for_captured_storage_round_from_head_prefix[body_outcome]:
+  (* Full invocation uses the main module for support, but still takes the
+     owner declarations separately. Both are cx_tops at this singleton cut. *)
+  `supported_stmts (main_module [(NONE:num option,cx_tops cx)]) bindings stmts` by
+    simp[compileUnitTheory.main_module_def] >>
+  qpat_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
+    (mp_then (Pat `frame_ret_ok_full_mods _ _ _ _ _ _`) mp_tac
+      (BETA_RULE bodyFullForStorageTheory.for_storage_body_invoke_full)) >>
+  disch_then (fn th => qpat_assum `expr_sim_inv_mods _ bc cx _ (ei with scopes := _)`
+    (mp_then (Pat `expr_sim_inv_mods _ _ _ _ _`) mp_tac th)) >>
+  disch_then (fn th => qpat_assum `shadow_body_inv_mods _ [] _ _`
+    (mp_then (Pat `shadow_body_inv_mods _ _ _ _`) mp_tac th)) >>
   disch_then (fn th =>
-    qpat_assum `supported_stmts (cx_tops cx) bindings stmts`
+    qpat_assum `supported_stmts (main_module [(NONE:num option,cx_tops cx)]) bindings stmts`
       (mp_then (Pat `supported_stmts _ _ _`) mp_tac th)) >>
-  disch_then (fn th =>
-    qpat_assum `type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b`
+  disch_then (fn th => qpat_assum `type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b`
       (mp_then (Pat `type_stmts _ _ _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `stmts_env bc (InLoop exit incr) ret_ty stmts sb0 = _`
     (mp_then (Pat `stmts_env _ _ _ _ _`) mp_tac th)) >>
@@ -232,22 +213,33 @@ Resume for_captured_storage_round_from_head_prefix[invoke]:
   disch_then (drule_at (Pat `eval_operand _ _ = _`)) >>
   qpat_assum `eb = ei with scopes := _` (fn eq =>
     disch_then (mp_tac o PURE_REWRITE_RULE[GSYM eq])) >>
-  disch_then (qspecl_then [`st0`,`GG`,`tt`] mp_tac) >>
+  disch_then (qspecl_then [`cx_tops cx`,`st0`,`GG`,`tt`] mp_tac) >>
   (impl_tac >-
     (pure_rewrite_tac[listTheory.EXISTS_DEF,combinTheory.o_THM,pairTheory.SND,
                       boolTheory.OR_CLAUSES] >>
      rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   qpat_assum `eb = ei with scopes := _` (fn eq => ONCE_REWRITE_TAC[GSYM eq]) >>
-  disch_then (fn outcome => fn g =>
-    if boolSyntax.is_exists (snd g) then
-      (qpat_assum `bc.ce_modules = _` (fn modules =>
-         mp_tac (PURE_REWRITE_RULE
-           [modules, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] outcome)) >>
-       POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) g
-    else ACCEPT_TAC outcome g)
+  disch_then (fn outcome =>
+    qpat_assum `bc.ce_modules = _` (fn modules =>
+      assume_tac (PURE_REWRITE_RULE
+        [modules, GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] outcome))) >>
+  goal_assum (drule_at Any)
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
+Resume for_captured_storage_round_from_head_prefix[request]:
+  qpat_x_assum `eb = ei with scopes := _` SUBST_ALL_TAC >>
+  irule for_storage_body_invoke_prefix >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  goal_assum (drule_at (Pat `frame_ret_ok_full _ _ _ _ _`)) >>
+  goal_assum (drule_at (Pat `type_stmts _ _ _ = _`)) >>
+  goal_assum (drule_at (Pat `stmts_env _ _ _ (MAP gas_shadow_stmt _) _ = _`)) >>
+  goal_assum (drule_at (Pat `stmts_env _ _ _ _ _ = _`)) >>
+  qpat_assum `supported_stmts (cx_tops cx) bindings stmts`
+    (irule_at (Pat `supported_stmts _ _ _`)) >>
+  goal_assum (drule_at (Pat `eval_operand _ _ = SOME (n2w _)`)) >>
+  goal_assum (drule_at (Pat `lookup_var _ _ = SOME (n2w _)`)) >>
+  qpat_assum `lookup_var p z = _` (irule_at (Pat `lookup_var _ _ = _`)) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Finalise for_captured_storage_round_from_head_prefix
-*)
