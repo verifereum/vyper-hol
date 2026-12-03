@@ -343,3 +343,150 @@ Proof
   drule_all inl_revert_step >> disch_then (qspec_then `D` strip_assume_tac) >>
   gvs[inl_exit_pair_def]
 QED
+
+Triviality inl_replay_mapped_eval_defined:
+  inl_exit_args sites dyn f i t /\ inl_operands_mapped f.if_var i j /\
+  IS_SOME (eval_operands i.inst_operands f.if_state) ==>
+  IS_SOME (eval_operands j.inst_operands t)
+Proof
+  simp[inl_operands_mapped_def, inl_exit_args_def,
+       eval_operands_IS_SOME_EVERY, EVERY_MEM, MEM_MAP, optionTheory.IS_SOME_EXISTS] >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Triviality inl_replay_stop_sink_invalid:
+  MEM i.inst_opcode [STOP;SINK;INVALID] /\
+  j.inst_opcode = i.inst_opcode /\ step_inst_base i f.if_state = r /\
+  inl_halt_taint_at D tn i f.if_state /\ inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_exit_pair D r (step_inst_base j t)
+Proof
+  simp[MEM] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  Cases_on `i.inst_opcode = INVALID`
+  >- gvs[inl_exit_pair_def, step_inst_base_opcode_eqs, dead_result_rel_def] >>
+  mp_tac (SPEC_ALL inl_stop_sink_step) >>
+  (impl_tac >- fs[]) >> strip_tac >> gvs[inl_exit_pair_def]
+QED
+
+Triviality inl_replay_assert_exit:
+  (i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE) /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+  inl_exit_args sites dyn f i t /\ step_inst_base i f.if_state = Abort tag post ==>
+  inl_exit_pair D (Abort tag post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?op. i.inst_operands = [op] /\ eval_operand op f.if_state = SOME 0w` by
+    (qpat_x_assum `step_inst_base _ _ = Abort _ _` mp_tac >>
+     gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_scalar_use i op` by
+    fs[inl_exit_scalar_use_def, mem_read_ops_def, mem_write_ops_def] >>
+  `eval_operand (inl_map_operand f.if_var op) t = SOME 0w` by
+    (qpat_assum `inl_exit_args _ _ _ _ _`
+       (qspecl_then [`op`, `0w`] mp_tac o REWRITE_RULE[inl_exit_args_def]) >>
+     (impl_tac >- simp[]) >> strip_tac >> gvs[]) >>
+  `j.inst_operands = [inl_map_operand f.if_var op]` by fs[inl_operands_mapped_def] >>
+  `i.inst_opcode = j.inst_opcode` by simp[] >>
+  drule_all inl_assert_abort >> disch_then (qspec_then `D` strip_assume_tac) >>
+  qpat_x_assum `i.inst_opcode = j.inst_opcode` kall_tac >>
+  gvs[inl_exit_pair_def] >> metis_tac[]
+QED
+
+Triviality inl_replay_selfdestruct_exit:
+  i.inst_opcode = SELFDESTRUCT /\ j.inst_opcode = SELFDESTRUCT /\
+  inl_operands_mapped f.if_var i j /\ inl_exit_args sites dyn f i t /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  inl_halt_taint_at D tn i f.if_state /\ step_inst_base i f.if_state = Halt post ==>
+  inl_exit_pair D (Halt post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?op addr. i.inst_operands = [op] /\ eval_operand op f.if_state = SOME addr` by
+    (qpat_x_assum `step_inst_base _ _ = Halt _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs(), LET_THM] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_scalar_use i op` by simp[inl_exit_scalar_use_def, mem_read_ops_def, mem_write_ops_def] >>
+  `eval_operand (inl_map_operand f.if_var op) t = SOME addr` by
+    (qpat_assum `inl_exit_args _ _ _ _ _`
+       (qspecl_then [`op`, `addr`] mp_tac o REWRITE_RULE[inl_exit_args_def]) >>
+     (impl_tac >- simp[]) >> strip_tac >> gvs[]) >>
+  `eval_operands i.inst_operands f.if_state = SOME [addr] /\
+   eval_operands j.inst_operands t = SOME [addr]` by
+    fs[inl_operands_mapped_def, eval_operands_def] >>
+  `dead_result_rel D (Halt post) (step_inst_base j t)` by
+    (irule inl_terminal_effect_step >> metis_tac[]) >>
+  Cases_on `step_inst_base j t` >> fs[inl_exit_pair_def, dead_result_rel_def]
+QED
+
+Triviality inl_replay_exit_eval:
+  inl_exit_args sites dyn f i t /\ MEM op i.inst_operands /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      (inl_exit_scalar_use i op ==> x = y)
+Proof
+  simp[inl_exit_args_def] >> metis_tac[]
+QED
+
+Triviality inl_exit_exception:
+  inl_exit_pair D (Abort ExHalt_abort s) (Abort ExHalt_abort t)
+Proof
+  simp[inl_exit_pair_def, dead_result_rel_def]
+QED
+
+Triviality inl_replay_copy_exit:
+  i.inst_opcode = RETURNDATACOPY /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inl_exit_args sites dyn f i t /\
+  f.if_state.vs_returndata = t.vs_returndata /\ step_inst_base i f.if_state = Abort tag post ==>
+  inl_exit_pair D (Abort tag post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?dst src sz a b c. i.inst_operands = [dst;src;sz] /\
+    eval_operand dst f.if_state = SOME a /\ eval_operand src f.if_state = SOME b /\
+    eval_operand sz f.if_state = SOME c /\
+    w2n b + w2n c > LENGTH f.if_state.vs_returndata /\ tag = ExHalt_abort` by
+    (qpat_x_assum `step_inst_base _ _ = Abort _ _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_scalar_use i src /\ inl_exit_scalar_use i sz` by
+    (simp[inl_exit_scalar_use_def, mem_read_ops_def, mem_write_ops_def] >>
+     rpt conj_tac >> rpt (COND_CASES_TAC >> simp[])) >>
+  `MEM dst i.inst_operands /\ MEM src i.inst_operands /\ MEM sz i.inst_operands` by simp[] >>
+  `?d. eval_operand (inl_map_operand f.if_var dst) t = SOME d` by
+    metis_tac[inl_replay_exit_eval] >>
+  `eval_operand (inl_map_operand f.if_var src) t = SOME b /\
+   eval_operand (inl_map_operand f.if_var sz) t = SOME c` by
+    metis_tac[inl_replay_exit_eval] >>
+  gvs[inl_operands_mapped_def] >>
+  simp[step_inst_base_opcode_eqs, inl_exit_exception]
+QED
+
+Triviality inl_replay_external_abort_iff:
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\ ~s.vs_call_ctx.cc_static ==>
+  (step_inst_base i s = Abort tag post <=>
+    LENGTH i.inst_operands = (if i.inst_opcode = CALL then 7 else 6) /\
+    IS_SOME (eval_operands i.inst_operands s) /\
+    (?out. i.inst_outputs = [out]) /\ s.vs_outcomes = [] /\
+    tag = ExHalt_abort /\ post = halt_state (set_returndata [] s))
+Proof
+  simp[MEM] >> strip_tac >>
+  simp[step_inst_base_opcode_eqs, LENGTH_EQ_NUM_compute, AllCaseEqs(),
+       exec_ext_call_abort_iff, exec_delegatecall_abort_iff] >>
+  eq_tac >> strip_tac >>
+  gvs[eval_operands_IS_SOME_EVERY, EVERY_DEF, optionTheory.IS_SOME_EXISTS]
+QED
+
+Triviality inl_replay_external_exit:
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_exit_args sites dyn f i t /\ f.if_state.vs_outcomes = t.vs_outcomes /\
+  ~f.if_state.vs_call_ctx.cc_static /\ ~t.vs_call_ctx.cc_static /\
+  step_inst_base i f.if_state = Abort tag post ==>
+  inl_exit_pair D (Abort tag post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by simp[] >>
+  qpat_x_assum `step_inst_base _ _ = Abort _ _` mp_tac >>
+  simp[inl_replay_external_abort_iff] >> strip_tac >>
+  drule_all inl_replay_mapped_eval_defined >> strip_tac >>
+  `step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t))` by
+    gvs[inl_replay_external_abort_iff, inl_operands_mapped_def] >>
+  simp[inl_exit_exception]
+QED
