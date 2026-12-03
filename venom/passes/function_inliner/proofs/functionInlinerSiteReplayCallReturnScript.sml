@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReplayCallReturn
 Ancestors
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteStep
-  functionInlinerSiteReplayReturnOperands
+  functionInlinerSiteReplayReturnOperands functionInlinerSiteReplayResumeMaps
   functionInlinerSiteRel functionInlinerSiteInv functionInlinerContract
   functionInlinerDefs functionInlinerSiteLayout o1ScheduleDecompHelpers
   frameJointTransition frameHistoryCfg frameExecutionPrefix o1LowerDloadOccurrence reachableNonhalted
