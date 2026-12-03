@@ -1387,7 +1387,7 @@ Proof
   simp[]
 QED
 
-Triviality inl_vars_agree_extend_maps:
+Theorem inl_vars_agree_extend_maps:
   inl_vars_agree sites dyn f t /\ sites SUBMAP next /\ dyn SUBMAP next_dyn /\
   f'.if_state.vs_vars = f.if_state.vs_vars /\ t'.vs_vars = t.vs_vars /\
   f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
