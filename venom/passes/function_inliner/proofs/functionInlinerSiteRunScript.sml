@@ -3287,3 +3287,110 @@ Proof
   fs[inline_inst_fields_def, clone_instruction_def] >>
   irule MAP_CONG >> simp[]
 QED
+
+Triviality inl_revert_forward_ops:
+  revert_forward_pair bb i j ==>
+    i < j /\ j < LENGTH bb.bb_instructions /\
+    !k. i <= k /\ k <= j ==>
+      ?inst. get_instruction bb k = SOME inst /\
+             MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]
+Proof
+  simp[revert_forward_pair_def] >> strip_tac >>
+  `j < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  simp[] >> rpt strip_tac >>
+  Cases_on `k = i` >- fs[] >>
+  Cases_on `k = j` >- fs[] >>
+  `k < LENGTH bb.bb_instructions /\ i < k /\ k < j` by decide_tac >>
+  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by simp[get_instruction_def] >>
+  metis_tac[]
+QED
+
+Triviality inl_forward_position:
+  inl_site_frame_position site f fs a /\
+  (!k. k < SUC sz ==> ?inst. get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
+                            inst.inst_opcode <> INVOKE) /\
+  (f.if_fn = site.site_caller /\ f.if_state.vs_current_bb = site.site_block.bb_label ==>
+    bb = site.site_block /\ ?inv. get_instruction bb site.site_index = SOME inv /\
+           inv.inst_opcode = INVOKE) /\ k < SUC sz ==>
+  inl_site_frame_position site
+    (f with if_state := f.if_state with vs_inst_idx := f.if_state.vs_inst_idx + k) fs
+    (a with ia_state := a.ia_state with vs_inst_idx := a.ia_state.vs_inst_idx + k)
+Proof
+  Cases_on `fs` >- (
+    simp[inl_site_frame_position_def] >> strip_tac >>
+    Cases_on `f.if_fn = site.site_caller` >> fs[] >>
+    fs[inl_caller_pc_def, LET_THM] >>
+    Cases_on `f.if_state.vs_current_bb = site.site_block.bb_label` >> fs[] >>
+    Cases_on `site.site_index < f.if_state.vs_inst_idx`
+    >- (`site.site_index < f.if_state.vs_inst_idx + k` by decide_tac >> fs[] >> TRY decide_tac) >>
+    fs[] >>
+    `f.if_state.vs_inst_idx + k < site.site_index` by
+      (spose_not_then assume_tac >>
+       `(site.site_index - f.if_state.vs_inst_idx) < SUC sz /\
+        f.if_state.vs_inst_idx + (site.site_index - f.if_state.vs_inst_idx) = site.site_index`
+         by decide_tac >>
+       qpat_x_assum `!k. k < SUC sz ==> _`
+         (qspec_then `site.site_index - f.if_state.vs_inst_idx` mp_tac) >>
+       simp[] >> metis_tac[optionTheory.SOME_11]) >>
+    `~(site.site_index < f.if_state.vs_inst_idx + k)` by decide_tac >>
+    simp[]) >>
+  simp[inl_site_frame_position_def, inl_clone_pc_def]
+QED
+
+Theorem inl_site_forward_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb f.if_state.vs_inst_idx (f.if_state.vs_inst_idx + sz) ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    !k. k < SUC sz ==> ?i j.
+      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+      j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+      j.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (Cases_on `fs` >> fs[inl_site_frame_position_def] >>
+     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
+  `!k. k < SUC sz ==> ?inst. get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
+                            MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
+    (drule inl_revert_forward_ops >> strip_tac >>
+     rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  `!k. k < SUC sz ==> ?tb i j.
+     lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+     get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+     get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+     j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+     j.inst_outputs = MAP f.if_var i.inst_outputs` by
+    (rpt strip_tac >>
+     qabbrev_tac `f' = f with if_state :=
+       f.if_state with vs_inst_idx := f.if_state.vs_inst_idx + k` >>
+     qabbrev_tac `a' = a with ia_state :=
+       a.ia_state with vs_inst_idx := a.ia_state.vs_inst_idx + k` >>
+     `inl_site_frame_position site f' fs a'` by
+       (mp_tac (SPEC_ALL inl_forward_position) >>
+        impl_tac
+        >- (simp[] >> conj_tac >- (rpt strip_tac >> res_tac >> fs[] >> metis_tac[]) >>
+            strip_tac >>
+            qpat_assum `inl_site_layout C C' id ist ist' site` mp_tac >>
+            simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
+            strip_tac >> fs[] >> metis_tac[optionTheory.SOME_11]) >>
+        simp[Abbr`f'`, Abbr`a'`]) >>
+     qpat_assum `!k. k < SUC sz ==> _` (drule_then strip_assume_tac) >>
+     `active_inst f'.if_fn inst f'.if_state` by
+       (simp[Abbr`f'`] >> irule contextCodegenRelPropsTheory.lookup_instruction_active >>
+        qexists_tac `bb` >> simp[] >> metis_tac[ADD_COMM]) >>
+     mp_tac (Q.INST [`f` |-> `f'`, `a` |-> `a'`] (SPEC_ALL inl_site_layout_value_inst)) >>
+     impl_tac >- (simp[Abbr`f'`] >> gvs[is_param_opcode_def]) >>
+     strip_tac >>
+     `ALL_DISTINCT (fn_labels a'.ia_fn)` by simp[Abbr`a'`] >>
+     drule_all active_inst_block_lookup >> strip_tac >>
+     rename1 `lookup_block a'.ia_state.vs_current_bb a'.ia_fn.fn_blocks = SOME tb` >>
+     qexistsl_tac [`tb`, `inst`, `j`] >>
+     fs[Abbr`f'`, Abbr`a'`]) >>
+  qpat_assum `!k. k < SUC sz ==> ?tb i j. _`
+    (qspec_then `0` (strip_assume_tac o (fn th => MATCH_MP th (DECIDE ``0 < SUC sz``)))) >>
+  qexists_tac `tb` >> simp[] >> metis_tac[optionTheory.SOME_11, ADD_COMM]
+QED
