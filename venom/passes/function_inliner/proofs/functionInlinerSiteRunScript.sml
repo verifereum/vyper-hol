@@ -11,7 +11,7 @@ Ancestors
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
   ptrPhiUpdate simplifyCfgFragments functionInlinerOrigin functionInlinerDefs
-  functionInlinerWf arithmetic string
+  functionInlinerWf arithmetic string indexedLists
 
 Theorem inl_site_context_lookup:
   !fns fns' ist'.
@@ -506,6 +506,53 @@ Proof
   Cases_on `op` >> simp[]
 QED
 
+Triviality inl_clone_resolve_phi:
+  !ops. phi_well_formed ops /\
+    EVERY (\op. !l. op = Label l ==> MEM l labels) ops /\
+    resolve_phi prev ops = SOME op ==>
+    ?v. op = Var v /\
+        resolve_phi (STRCAT p prev) (MAP (clone_operand p labels) ops) =
+          SOME (Var (STRCAT p v))
+Proof
+  recInduct phi_well_formed_ind >>
+  rw[phi_well_formed_def, resolve_phi_def, clone_operand_def] >>
+  gvs[resolve_phi_def, STRCAT_11] >> metis_tac[]
+QED
+
+Theorem inl_eval_clone_phi:
+  inl_vars_agree sites dyn f t /\ f.if_var = STRCAT p /\
+  f.if_state.vs_labels = t.vs_labels /\
+  f.if_state.vs_prev_bb = SOME prev /\
+  t.vs_prev_bb = SOME (STRCAT p prev) /\
+  inline_inst_fields target = inline_inst_fields (clone_instruction p labels phi) /\
+  phi_well_formed phi.inst_operands /\
+  EVERY (\op. !l. op = Label l ==> MEM l labels) phi.inst_operands /\
+  (!w x. lookup_var w f.if_state = SOME x /\ retpc_var f.if_fn w ==>
+         ?y. lookup_var (f.if_var w) t = SOME y) /\
+  MEM phi (fn_insts f.if_fn) /\ phi.inst_opcode = PHI /\
+  eval_one_phi f.if_state phi = SOME (v,x) ==>
+  ?y. eval_one_phi t target = SOME (f.if_var v,y) /\
+      (~retpc_var f.if_fn v ==>
+       inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
+         (phi_prov f.if_state.vs_prev_bb f.if_prov phi)
+         (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) phi) x y)
+Proof
+  strip_tac >>
+  qpat_x_assum `eval_one_phi f.if_state phi = SOME (v,x)` mp_tac >>
+  simp[eval_one_phi_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all inl_clone_resolve_phi >>
+  disch_then (qspec_then `p` strip_assume_tac) >> gvs[] >>
+  rename1 `eval_operand (Var u) f.if_state = SOME x` >>
+  rename1 `phi.inst_outputs = [dest]` >>
+  fs[inline_inst_fields_def, clone_instruction_def] >>
+  simp[eval_one_phi_def, phi_prov_def, phi_taint_def] >>
+  mp_tac (Q.INST [`out` |-> `dest`, `op` |-> `Var u`] (SPEC_ALL inl_phi_value)) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >> gvs[eval_operand_def] >>
+      metis_tac[guarded_phi_classification, MEM]) >>
+  simp[]
+QED
+
 Theorem inl_parallel_phis:
   !instrs tinstrs post.
     inl_R lo D tn sites dyn clone_ids (f::rest) t /\ INJ f.if_var UNIV UNIV /\
@@ -555,6 +602,53 @@ Proof
   simp[Abbr`mid`]
 QED
 
+Triviality inl_mapped_phis:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u v. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==>
+           g.if_var u <> f.if_var v) /\
+  eval_phis f.if_state instrs = OK post /\
+  (!i. (rewrite i).inst_opcode = i.inst_opcode) /\
+  (!i j v x. MEM i instrs /\ i.inst_opcode = PHI /\
+    inline_inst_fields j = inline_inst_fields (rewrite i) /\
+    eval_one_phi f.if_state i = SOME (v,x) ==>
+    ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
+        (~retpc_var f.if_fn v ==>
+         inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+           (phi_prov f.if_state.vs_prev_bb f.if_prov i)
+           (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y)) /\
+  MAP inline_inst_fields (TAKE (phi_prefix_length tinstrs) tinstrs) =
+  MAP (inline_inst_fields o rewrite) (TAKE (phi_prefix_length instrs) instrs) ==>
+  ?target. eval_phis t tinstrs = OK target /\
+    inl_R lo D tn sites dyn clone_ids
+      ((f with <| if_state := post;
+         if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ instrs;
+         if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov instrs;
+         if_tvar := phis_taint f.if_state.vs_prev_bb
+           (tn with t_var := f.if_tvar) instrs |>)::rest) target
+Proof
+  strip_tac >>
+  qabbrev_tac `phis = TAKE (phi_prefix_length instrs) instrs` >>
+  qabbrev_tac `tphis = TAKE (phi_prefix_length tinstrs) tinstrs` >>
+  qpat_x_assum `MAP _ tphis = MAP _ phis` mp_tac >>
+  simp[LIST_EQ_REWRITE, EL_MAP] >> strip_tac >>
+  qpat_x_assum `eval_phis f.if_state instrs = _` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [scfg_eval_phis_take_prefix, phis_prov_prefix, phis_taint_prefix] >>
+  EVERY_ASSUM (fn th => if can (match_term ``Abbrev (_ = _)``) (concl th) then
+    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)] else ALL_TAC) >>
+  strip_tac >>
+  mp_tac (Q.SPECL [`phis`, `tphis`, `post`] inl_parallel_phis) >>
+  asm_simp_tac (srw_ss()) [LIST_REL_EL_EQN] >> disch_then irule >>
+  gen_tac >> strip_tac >>
+  rename1 `k < LENGTH phis` >>
+  `MEM (EL k phis) instrs` by (simp[Abbr`phis`] >> metis_tac[EL_MEM, MEM_TAKE]) >>
+  `inline_inst_fields (EL k tphis) = inline_inst_fields (rewrite (EL k phis))`
+    by (first_x_assum (qspec_then `k` mp_tac) >> simp[EL_MAP]) >>
+  `(EL k tphis).inst_opcode = (EL k phis).inst_opcode` by
+    fs[inline_inst_fields_def] >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem inl_caller_phis:
   inl_R lo D tn sites dyn clone_ids [f] t /\ f.if_var = I /\
   f.if_state.vs_prev_bb = SOME prev /\
@@ -580,32 +674,112 @@ Proof
   strip_tac >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
     fs[inl_R_def, LET_THM] >>
-  qabbrev_tac `phis = TAKE (phi_prefix_length instrs) instrs` >>
-  qabbrev_tac `tphis = TAKE (phi_prefix_length tinstrs) tinstrs` >>
-  qpat_x_assum `MAP _ tphis = MAP _ phis` mp_tac >>
-  simp[LIST_EQ_REWRITE, EL_MAP] >> strip_tac >>
-  qpat_x_assum `eval_phis f.if_state instrs = _` mp_tac >>
-  PURE_ONCE_REWRITE_TAC [scfg_eval_phis_take_prefix, phis_prov_prefix, phis_taint_prefix] >>
-  EVERY_ASSUM (fn th => if can (match_term ``Abbrev (_ = _)``) (concl th) then
-    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)] else ALL_TAC) >>
-  strip_tac >>
-  mp_tac (Q.SPECL [`phis`, `tphis`, `post`]
-    (Q.INST [`rest` |-> `[]`] inl_parallel_phis)) >>
-  simp[INJ_DEF, LIST_REL_EL_EQN] >> disch_then irule >>
-  gen_tac >> strip_tac >>
-  rename1 `k < LENGTH phis` >>
-  `MEM (EL k phis) instrs` by (simp[Abbr`phis`] >> metis_tac[EL_MEM, MEM_TAKE]) >>
-  `inline_inst_fields (EL k tphis) =
-    inline_inst_fields (if repair then subst_label_inst old fresh (EL k phis) else EL k phis)`
-    by (first_x_assum (qspec_then `k` mp_tac) >> simp[EL_MAP]) >>
-  `(EL k tphis).inst_opcode = (EL k phis).inst_opcode` by
-    (qpat_x_assum `inline_inst_fields (EL k tphis) = _` mp_tac >>
-     Cases_on `repair` >> simp_tac (srw_ss()) [inline_inst_fields_def, subst_label_inst_def]) >>
-  simp[] >> rpt strip_tac >>
-  mp_tac (Q.INST [`target` |-> `EL k tphis`, `phi` |-> `EL k phis`]
+  `!i. (if repair then subst_label_inst old fresh i else i).inst_opcode =
+       i.inst_opcode` by (Cases_on `repair` >> simp[subst_label_inst_def]) >>
+  mp_tac (Q.INST [`rest` |-> `[]`,
+    `rewrite` |-> `\i. if repair then subst_label_inst old fresh i else i`]
+    (SPEC_ALL inl_mapped_phis)) >>
+  simp[combinTheory.o_DEF, INJ_DEF] >>
+  disch_then irule >> rpt strip_tac >>
+  mp_tac (Q.INST [`target` |-> `j`, `phi` |-> `i`]
     (SPEC_ALL inl_eval_caller_phi)) >>
-  impl_tac >- (asm_rewrite_tac[] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  impl_tac >- (simp[subst_label_inst_def, EVERY_MEM] >> fs[EVERY_MEM] >> metis_tac[]) >>
   simp[]
+QED
+
+Theorem inl_clone_phis:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_var = STRCAT p /\
+  (!g u v. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==>
+           g.if_var u <> STRCAT p v) /\
+  f.if_state.vs_prev_bb = SOME prev /\ t.vs_prev_bb = SOME (STRCAT p prev) /\
+  (!w x. lookup_var w f.if_state = SOME x /\ retpc_var f.if_fn w ==>
+         ?y. lookup_var (STRCAT p w) t = SOME y) /\
+  eval_phis f.if_state instrs = OK post /\
+  EVERY (\i. MEM i (fn_insts f.if_fn) /\
+    (i.inst_opcode = PHI ==> phi_well_formed i.inst_operands /\
+     EVERY (\op. !l. op = Label l ==> MEM l labels) i.inst_operands)) instrs /\
+  MAP inline_inst_fields (TAKE (phi_prefix_length tinstrs) tinstrs) =
+  MAP (inline_inst_fields o clone_instruction p labels)
+    (TAKE (phi_prefix_length instrs) instrs) ==>
+  ?target. eval_phis t tinstrs = OK target /\
+    inl_R lo D tn sites dyn clone_ids
+      ((f with <| if_state := post;
+         if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ instrs;
+         if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov instrs;
+         if_tvar := phis_taint f.if_state.vs_prev_bb
+           (tn with t_var := f.if_tvar) instrs |>)::rest) target
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    fs[inl_R_def, LET_THM] >>
+  mp_tac (Q.INST [`rewrite` |-> `clone_instruction p labels`] (SPEC_ALL inl_mapped_phis)) >>
+  simp[INJ_DEF, STRCAT_11, clone_instruction_def] >>
+  disch_then irule >> rpt strip_tac >>
+  mp_tac (Q.INST [`target` |-> `j`, `phi` |-> `i`] (SPEC_ALL inl_eval_clone_phi)) >>
+  impl_tac >- (simp[clone_instruction_def, EVERY_MEM] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  simp[]
+QED
+
+Triviality inl_rewrite_nonphi:
+  i.inst_opcode <> PHI ==>
+  FST (rewrite_inline_inst args outs r i k) <> [] /\
+  EVERY (\j. j.inst_opcode <> PHI) (FST (rewrite_inline_inst args outs r i k))
+Proof
+  Cases_on `is_param_opcode i.inst_opcode` >> Cases_on `k < LENGTH args` >>
+  Cases_on `i.inst_opcode = RET \/ i.inst_opcode = RETFMP` >>
+  rw[rewrite_inline_inst_def, LET_THM, EVERY_MEM, MEM_MAPi] >> gvs[]
+QED
+
+Triviality inl_rewrite_clone_phis:
+  !instrs k.
+    let target = FST (rewrite_inline_insts args outs r
+      (MAP (clone_instruction p labels) instrs) k) in
+    TAKE (phi_prefix_length target) target =
+    MAP (clone_instruction p labels) (TAKE (phi_prefix_length instrs) instrs)
+Proof
+  Induct >> simp[LET_THM, rewrite_inline_insts_def, phi_prefix_length_def, pairTheory.UNCURRY] >>
+  gen_tac >> gen_tac >>
+  Cases_on `h.inst_opcode = PHI`
+  >- (simp[rewrite_inline_inst_def, clone_instruction_def, is_param_opcode_def,
+           phi_prefix_length_def] >> first_x_assum (qspec_then `k` mp_tac) >>
+      simp[clone_instruction_def]) >>
+  qabbrev_tac `head_insts = FST (rewrite_inline_inst args outs r
+                                           (clone_instruction p labels h) k)` >>
+  `head_insts <> [] /\ EVERY (\j. j.inst_opcode <> PHI) head_insts` by
+    (simp[Abbr`head_insts`] >> irule inl_rewrite_nonphi >> simp[clone_instruction_def]) >>
+  Cases_on `head_insts` >> gvs[phi_prefix_length_def]
+QED
+
+Theorem inl_site_clone_phi_prefix:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  lookup_block lbl callee.fn_blocks = SOME cb /\
+  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
+  cb.bb_instructions <> [] ==>
+  ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+    MAP inline_inst_fields (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions) =
+    MAP (inline_inst_fields o clone_instruction p (fn_labels callee))
+      (TAKE (phi_prefix_length cb.bb_instructions) cb.bb_instructions)
+Proof
+  strip_tac >>
+  Cases_on `cb.bb_instructions` >- fs[] >>
+  mp_tac (Q.INST [`pre` |-> `[]`, `inst` |-> `h`, `post` |-> `t`]
+    (SPEC_ALL inl_site_clone_fetch)) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[]) >>
+  simp_tac (srw_ss()) [LET_THM, rewrite_inline_insts_def, pairTheory.UNCURRY,
+                         Excl "MAP_APPEND"] >>
+  disch_then (qx_choose_then `tb` strip_assume_tac) >>
+  qexists_tac `tb` >> asm_rewrite_tac[] >>
+  drule inline_fields_phi_prefix_contents >> disch_then (fn th => PURE_REWRITE_TAC [th]) >>
+  mp_tac (Q.SPECL [`h::t`, `0`] (Q.INST
+    [`args` |-> `rotate_invoke_ops (EL i source.bb_instructions).inst_operands`,
+     `outs` |-> `(EL i source.bb_instructions).inst_outputs`,
+     `labels` |-> `fn_labels callee`] inl_rewrite_clone_phis)) >>
+  simp[LET_THM, rewrite_inline_insts_def, pairTheory.UNCURRY, MAP_MAP_o]
 QED
 
 Theorem inl_read_memory:
