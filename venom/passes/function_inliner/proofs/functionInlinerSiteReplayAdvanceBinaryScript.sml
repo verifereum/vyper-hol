@@ -5,6 +5,7 @@ Ancestors
   o1LowerDloadGhost o1LowerDloadJointScalar frameRelocationGuardedValues unitShapeDefs venomWf
   allocaFrontierBound venomInst venomInstProofs venomState venomExecSemantics
   finite_map list pred_set memLocDefs arithmetic o1LowerDloadJointRelation
+  functionInlinerSiteReplayAdvanceRanges
 
 (* Fetch the two evaluated values only for a successful execution. Neither
    value needs to be equal yet: the transport may move its pointer site or
@@ -196,13 +197,8 @@ Proof
       simp[occurrence_param_ok_def] >> rpt strip_tac >>
       fs[inl_value_agree_def] >> imp_res_tac word_agree_except_empty >> gvs[]) >>
   `ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))` by
-    (Cases_on `ctx_has_dalloca C` >> simp[] >>
-     fs[dyn_floor_def, ld_dyn_floor_ok_def, ld_joint_geometry_def] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>
-  `!b c z. FLOOKUP dyn (b,z) = SOME c ==> b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (qpat_x_assum `inl_dynamic_geometry _ _ _ _`
-      (assume_tac o CONJUNCT1 o REWRITE_RULE [inl_dynamic_geometry_def]) >>
-     rpt gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
-     metis_tac[wordsTheory.w2n_lt, LESS_EQ_LESS_TRANS]) >>
+    metis_tac[inl_advance_floor_geometry] >>
+  drule inl_advance_dynamic_ranges_bound >> strip_tac >>
   rename1 `op_prov f.if_prov a = SOME (base_addr,span)` >>
   `occurrence_param_ok (dyn_floor C vs) B owners (op_prov f.if_occ a) (SOME (base_addr,span)) /\
    occurrence_param_ok (dyn_floor C vs) B owners (op_prov f.if_occ b) (SOME (base_addr,span))` by metis_tac[] >>
