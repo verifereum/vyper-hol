@@ -1,6 +1,7 @@
 Theory functionInlinerSiteGuard
 Ancestors
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
+  o1LowerDloadOccurrence
   venomExecSemantics contextCodegenRel venomInst venomState venomWf
   finite_map pred_set words list
 
@@ -101,6 +102,19 @@ Definition inliner_guarded_access_def:
       allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s) /\
       (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) inst s)
 End
+
+Theorem guarded_frame_reachable_occurrence_annotation:
+  !vs C lo stk PG G tn fn inst s.
+    vs.vs_allocas = FEMPTY /\
+    (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+    inliner_guarded_access lo C vs /\
+    guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+    ?n a U B HP H.
+      occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+      occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s
+Proof
+  cheat
+QED
 
 Definition inliner_guarded_final_taint_def:
   inliner_guarded_final_taint vs C t tt R <=>
