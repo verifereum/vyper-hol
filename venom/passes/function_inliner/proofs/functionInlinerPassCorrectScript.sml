@@ -1,6 +1,7 @@
 Theory functionInlinerPassCorrect
 Ancestors
-  functionInlinerRound functionInlinerContract functionInlinerDefs
+  functionInlinerRound functionInlinerRemovalShape
+  functionInlinerContract functionInlinerDefs
   functionInlinerSiteInv functionInlinerSiteGuard
   o1PassContract ptrDiscipline unitShapeDefs
   fcgDefs venomExecSemantics venomWf venomState list
@@ -18,7 +19,29 @@ Theorem function_inliner_loop_shape:
     inline_ptr_ok P W (reachable_ctx C) ==>
     EVERY wf_function C'.ctx_functions
 Proof
-  cheat
+  Induct >- simp[function_inliner_loop_def, inliner_shape_ok_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `function_inliner_loop (SUC _) _ _ _ _ = _` mp_tac >>
+  simp[function_inliner_loop_def, function_inliner_round_def] >>
+  Cases_on `select_inline_candidate C (fcg_analyze C) threshold walk`
+  >- (strip_tac >> gvs[inliner_shape_ok_def]) >>
+  rename1 `select_inline_candidate _ _ _ _ = SOME name` >>
+  Cases_on `lookup_function name C.ctx_functions`
+  >- (simp[] >> strip_tac >> gvs[inliner_shape_ok_def]) >>
+  rename1 `lookup_function _ _ = SOME callee` >>
+  Cases_on `inline_candidate C (fcg_analyze C) callee ist` >>
+  rename1 `inline_candidate _ _ _ _ = (G,st)` >>
+  simp[] >> strip_tac >>
+  drule_all_then assume_tac select_inline_candidate_not_entry >>
+  drule_all_then strip_assume_tac inline_nonentry_candidate_shape >>
+  drule_all_then strip_assume_tac remove_function_shape_transport >>
+  drule_all_then assume_tac remove_function_reachable_names >>
+  rename1 `inline_ptr_ok P writes (reachable_ctx C)` >>
+  first_x_assum (drule_then (qspecl_then [`P`, `writes`] mp_tac)) >>
+  simp[] >> disch_then irule >>
+  conj_tac
+  >- simp[remove_function_def, EVERY_FILTER_IMP] >>
+  fs[EVERY_FILTER, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem function_inliner_loop_correct:

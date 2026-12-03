@@ -65,7 +65,7 @@ Proof
   metis_tac[RTC_MONOTONE]
 QED
 
-Theorem remove_function_reachable_names[local]:
+Theorem remove_function_reachable_names:
   ctx_wf C /\ ~fcg_is_reachable (fcg_analyze C) name ==>
   (fcg_is_reachable (fcg_analyze (remove_function name C)) nm <=>
    fcg_is_reachable (fcg_analyze C) nm)
