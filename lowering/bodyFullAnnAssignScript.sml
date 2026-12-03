@@ -8,7 +8,6 @@
  *)
 Theory bodyFullAnnAssign
 Ancestors
-  bodyActiveStmtCallsMods[qualified]
   bodyFullShadowBodyInv
   bodyFullAnnAssignWord bodyFullAnnAssignWidened bodyFullAnnAssignMemoryPost
   bodyFullAnnAssignMemory bodyFullAnnAssignOther bodyFullShared exprSimAggregateLayout typedMemoryCopy
@@ -43,9 +42,8 @@ Proof
 QED
 
 Theorem annassign_full_declared_rhs_pre:
-  body_stmt_safe tops (AnnAssign id typ e) /\
   (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ supported_expr tops e /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ ~expr_has_evm_run e /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
     (AnnAssign id typ e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
@@ -74,7 +72,6 @@ Proof
   qpat_assum `contract_inv _ _ _ c _`
     (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
   drule_then assume_tac contract_inv_type_env >>
-  drule_then assume_tac supported_expr_no_evm_run >>
   fs[stmt_exprs_ok_def,supported_stmt_expr_exists_def,alloc_limits_stmt_def,
      int_calls_stmt_def,compileVyperTheory.stmt_valued_return_def] >>
   drule_then assume_tac alloc_limits_expr_not_extcode >>
@@ -157,7 +154,7 @@ fun annassign_rhs_sim_tac g =
 (* A word local. *)
 
 Theorem body_annassign_word_full:
-  !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx id typ e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
@@ -166,7 +163,8 @@ Theorem body_annassign_word_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AnnAssign id typ e) /\
+    ~expr_has_evm_run e /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (AnnAssign id typ e)) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -189,11 +187,6 @@ Theorem body_annassign_word_full:
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (AnnAssign id typ e))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
   `FLOOKUP cenv.ce_vars id = NONE` by
     (irule declared_name_unbound >> metis_tac[]) >>
   `well_typed_expr env e /\ assignable_type env.type_defs typ /\
@@ -211,9 +204,6 @@ Proof
      qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
      simp[lift_option_type_def, return_def]) >>
   `cenv.ce_alloca_locals` by metis_tac[bodyInvExecutionPropsTheory.contract_inv_alloca_locals] >>
-  `supported_expr tops e` by fs[supported_stmt_annassign] >>
-  `body_stmt_safe tops (AnnAssign id typ e)` by
-    metis_tac[supported_stmt_body_safe] >>
   `lookup_scopes id es.scopes = NONE` by
     (fs[env_consistent_def, env_scopes_consistent_def] >>
      Cases_on `lookup_scopes id es.scopes` >> simp[] >>
@@ -263,7 +253,7 @@ QED
 
 (* A memory local whose source is stored at its own layout. *)
 Theorem body_annassign_memory_full:
-  !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx id typ e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
@@ -272,7 +262,8 @@ Theorem body_annassign_memory_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AnnAssign id typ e) /\
+    ~expr_has_evm_run e /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (AnnAssign id typ e)) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -318,23 +309,14 @@ Proof
     (first_x_assum irule >>
      qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
      simp[lift_option_type_def, return_def]) >>
-  `supported_expr tops e` by fs[supported_stmt_annassign] >>
-  `body_stmt_safe tops (AnnAssign id typ e)` by
-    metis_tac[supported_stmt_body_safe] >>
   `lookup_scopes id es.scopes = NONE` by
     (fs[env_consistent_def, env_scopes_consistent_def] >>
      Cases_on `lookup_scopes id es.scopes` >> simp[] >>
      qpat_x_assum `!id entry. lookup_scopes _ _ = _ ==> _`
        (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (AnnAssign id typ e))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
      drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-     drule_then assume_tac supported_expr_no_evm_run >>
      `alloc_limits_expr cenv e` by
        fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
      `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
@@ -358,7 +340,7 @@ QED
 
 (* A memory local whose source is a widened aggregate. *)
 Theorem body_annassign_widened_full:
-  !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx id typ e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
@@ -367,7 +349,8 @@ Theorem body_annassign_widened_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AnnAssign id typ e) /\
+    ~expr_has_evm_run e /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (AnnAssign id typ e)) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -383,7 +366,6 @@ Theorem body_annassign_widened_full:
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     ~is_word_type typ /\
-    0 < type_memory_bytes cenv typ /\
     ~(lowered_value_type cenv e = expr_type e \/
      is_bytestring_type (expr_type e) /\
      is_bytestring_type (lowered_value_type cenv e) /\
@@ -411,9 +393,6 @@ Proof
     (first_x_assum irule >>
      qexistsl_tac [`es`,`es`,`get_tenv cx`,`tyv`] >>
      simp[lift_option_type_def, return_def]) >>
-  `supported_expr tops e` by fs[supported_stmt_annassign] >>
-  `body_stmt_safe tops (AnnAssign id typ e)` by
-    metis_tac[supported_stmt_body_safe] >>
   drule_then assume_tac bodyInvExecutionPropsTheory.contract_inv_alloca_locals >>
   `lookup_scopes id es.scopes = NONE` by
     (fs[env_consistent_def, env_scopes_consistent_def] >>
@@ -422,11 +401,6 @@ Proof
        (drule_then mp_tac) >> simp[FLOOKUP_DEF]) >>
   `type_memory_bytes cenv typ < 2 ** 64` by
     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, type_alloc_ok_def] >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (AnnAssign id typ e))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
   irule annassign_widened_full_execution >> simp[] >>
   qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> simp[] >>
   rpt gen_tac >> strip_tac >>
@@ -445,7 +419,7 @@ QED
 
 (* Any other declared type. *)
 Theorem body_annassign_other_full:
-  !cx id typ e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx id typ e DF lo d PG tops ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!tenv s'' tyv t.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "AnnAssign evaluate_type" s'' =
@@ -454,7 +428,8 @@ Theorem body_annassign_other_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AnnAssign id typ e) /\
+    ~expr_has_evm_run e /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (AnnAssign id typ e)) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (AnnAssign id typ e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -498,9 +473,6 @@ Proof
         (first_x_assum irule >>
          qexistsl_tac [`es`, `es`, `get_tenv cx`, `tyv`] >>
          simp[lift_option_type_def, return_def]) >>
-      `supported_expr tops e` by fs[supported_stmt_annassign] >>
-      `body_stmt_safe tops (AnnAssign id typ e)` by
-        metis_tac[supported_stmt_body_safe] >>
       `?stv. evaluate_type (get_tenv cx) (expr_type e) = SOME stv` by
         (`well_formed_type env.type_defs (expr_type e)` by
            (irule exprSafeOperandTheory.well_typed_expr_type_well_formed >>
@@ -517,11 +489,6 @@ Proof
        (~has_length_word typ \/ ~is_empty_value_expr e)` by metis_tac[] >>
       simp[] >> qexistsl_tac [`env`, `exps`, `mods`, `tops`] >>
       simp[] >> rpt gen_tac >> strip_tac >>
-      `EVERY (source_body_call_supported cx)
-         (int_calls_stmt (AnnAssign id typ e))` by
-        (drule_all_then (mp_tac o CONJUNCT1)
-           bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-         metis_tac[]) >>
       drule_all_then strip_assume_tac annassign_full_declared_rhs_pre >>
       qpat_assum `body_expr_full_ok_mods _ _ _ _`
         (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
@@ -535,12 +502,6 @@ Proof
       qpat_assum `!DF lo d PG func shadow_func ty. _ /\ _`
         (qspecl_then [`DF`,`lo`,`d`,`PG`,`func`,`shadow_func`,`ty`] strip_assume_tac) >>
       fs[bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
-  `0 < type_memory_bytes cenv typ` by
-    (drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
-     strip_tac >>
-     `type_memory_bytes cenv typ = type_memory_size tyv` by metis_tac[] >>
-     simp[] >> irule (cj 1 valueEncodingPropsTheory.type_memory_size_pos) >>
-     metis_tac[assignable_type_slot_size_pos]) >>
   irule body_annassign_widened_full >> simp[] >>
-  qexistsl_tac [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >> simp[]
+  qexistsl_tac [`env`,`env'`,`exps`,`mods`,`tops`] >> simp[]
 QED
