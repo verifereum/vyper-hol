@@ -114,11 +114,11 @@ current series contains:
   subscript whose base is a `pop()` result is rejected
   (`CompilerPanic("risky overlap")`) when the index can write a variable the
   base reads, or makes a risky call.
-- `5375-annotation-size-typecheck.patch`, vyperlang/vyper#5375 (open): annotation
-  sizes are type-checked before AST export, including references to constants
-  declared later. Overflowing and incompatible intermediate expressions reject;
-  accepted bounds stay unchanged and their syntax receives type metadata. The
-  backport preserves the pin's positive-size rule and absent ternary folding.
+- `5375-annotation-size-typecheck.patch`, vyperlang/vyper#5375: annotation sizes
+  receive type metadata before AST export, including references to constants
+  declared later. The compiler tries candidate integer types in order, so a
+  negative intermediate can be accepted at a signed type. The backport keeps
+  the pin's positive-size rule and omits the upstream ternary test update.
 - `5386-complex-compare-reject.patch`, vyperlang/vyper#5386: `==` and `!=` on
   structs, arrays and tuples are rejected with `TypeMismatch`, as in legacy
   codegen, instead of comparing the operands' memory pointers.

@@ -4,13 +4,13 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
-import sys
 import tempfile
 import unittest
 
 from bytecode_state_fuzz import (
-    ROOT, generated_deployment, generated_source,
+    ROOT, ReferenceClient, generated_deployment, generated_source,
 )
 
 
@@ -22,9 +22,11 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
         self.case_index = 0
+        self.client = ReferenceClient()
+        self.addCleanup(self.client.close)
 
-    def worker(self, source, *, seed="explicit", generated=False, calls=None,
-               constructor_args=(), deployment_value=0, calls_per_case=6):
+    def make_case(self, source, *, seed="explicit", generated=False, calls=None,
+                  constructor_args=(), deployment_value=0, calls_per_case=6):
         directory = self.directory / str(self.case_index)
         self.case_index += 1
         directory.mkdir()
@@ -38,18 +40,42 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
             "calls_per_case": calls_per_case,
             "python_hash_seed": "0",
         }
-        config_path = directory / "case.json"
-        config_path.write_text(json.dumps(config))
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "tools/bytecode_state_fuzz.py"),
-             "--_reference-worker", str(config_path)],
-            capture_output=True, text=True, timeout=120,
-            env={**os.environ, "PYTHONHASHSEED": "0"},
-        )
-        self.assertTrue((directory / "reference.json").is_file(), result.stdout + result.stderr)
-        response = json.loads((directory / "reference.json").read_text())
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr + repr(response))
+        (directory / "case.json").write_text(json.dumps(config))
+        return directory, config
+
+    def worker(self, source, **options):
+        directory, config = self.make_case(source, **options)
+        response = self.client.run(directory, config, 120)
+        self.assertIn(response["status"], ("passed", "compiler-rejected"), response)
         return directory, response
+
+    def test_worker_reuses_process_after_compiler_reject_and_restarts_after_failures(self):
+        source = "@external\ndef hello() -> uint256:\n    return 17\n"
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
+        previous = self.client.process
+        self.assertEqual(self.worker("this is not valid Vyper")[1]["status"], "compiler-rejected")
+        self.assertIs(self.client.process, previous)
+
+        directory, config = self.make_case(source)
+        previous.send_signal(signal.SIGSTOP)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.client.run(directory, config, 0.1)
+        self.assertIsNotNone(previous.returncode)
+
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
+        previous = self.client.process
+        directory, config = self.make_case(source)
+        (directory / "case.json").write_text("{")
+        with self.assertRaises(OSError):
+            self.client.run(directory, config, 120)
+        self.assertIsNotNone(previous.returncode)
+
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
+        previous = self.client.process
+        directory, config = self.make_case(source, calls=[{"function": "missing", "args": []}])
+        self.assertEqual(self.client.run(directory, config, 120)["status"], "reference-error")
+        self.assertIsNotNone(previous.returncode)
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
 
     def generated_case(self, seed, **options):
         return self.worker(generated_source(seed), seed=seed, generated=True,
