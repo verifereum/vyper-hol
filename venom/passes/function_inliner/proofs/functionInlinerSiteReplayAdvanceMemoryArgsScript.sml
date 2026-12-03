@@ -93,3 +93,30 @@ Proof
   drule_all (SIMP_RULE bool_ss [LET_THM] inl_mload_step) >>
   simp[inl_effect_result_def, LET_THM]
 QED
+
+(* An address is justified by an actual source range, not by a numeric bound
+   on the target address alone. Return the mapped evaluation and a demand for
+   every observed byte, with the consumer selecting the old taint mask. *)
+Theorem inl_advance_address_argument:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\ MEM op i.inst_operands /\
+  eval_operand op f.if_state = SOME x /\ op_taint tn op = {} /\
+  MEM (w2n x,len) ((if wr then source_memory_write_ranges else source_memory_read_ranges) i f.if_state) /\
+  (if wr then mem_write_ops else mem_read_ops) i = SOME io /\ io.iao_ofst = op /\
+  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn f.if_state t ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      !k mask. k < len /\ w2n x+k NOTIN mask ==>
+        inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_advance_memory_argument >> strip_tac >>
+  qexists_tac `y` >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt strip_tac >> irule inl_advance_direction_demands >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`B`, `f.if_prov`, `f.if_occ`, `fl`, `f.if_fn`, `i`, `io`,
+                `len`, `op`, `owners`, `f.if_state`, `t`, `wr`] >>
+  fs[ld_joint_geometry_def] >> metis_tac[]
+QED
