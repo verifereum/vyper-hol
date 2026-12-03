@@ -90,6 +90,16 @@ Proof
   >> metis_tac[frame_reachable_ret]
 QED
 
+Theorem guarded_frame_reachable_members:
+  !vs C stk PG G tn fn inst s.
+    guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+    active_inst fn inst s /\ MEM fn C.ctx_functions /\
+    EVERY (\f. MEM f.cf_fn C.ctx_functions) stk
+Proof
+  ho_match_mp_tac guarded_frame_reachable_ind >>
+  simp[] >> rpt strip_tac >> metis_tac[lookup_function_MEM]
+QED
+
 Theorem frame_reachable_guarded:
   !vs C stk PG G tn fn inst s.
     EVERY wf_function C.ctx_functions /\

@@ -9,6 +9,16 @@ Ancestors
   cfgNormSupplySim cfgTransformProps fmpStepStructural fnPlanLineageDemand makeSsaCurrentCfg
   o1FnScheduleDecompHelpers simplifyCfgDataflow
 
+Theorem inline_one_site_fmp_metadata:
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  out.fn_eom = caller.fn_eom /\
+  out.fn_fmp_signature = caller.fn_fmp_signature
+Proof
+  strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qpat_x_assum `out = _` mp_tac >> CASE_TAC >> strip_tac >> gvs[fix_inline_phis_def] >>
+  Cases_on `oEL b caller.fn_blocks` >> simp[inline_call_site_def, pairTheory.UNCURRY]
+QED
+
 Theorem inline_at_site_split:
   !fns reach callee site ist fns' ist'.
     inline_at_site reach callee site fns ist = (fns',ist') ==>
