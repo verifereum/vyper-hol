@@ -533,3 +533,56 @@ Proof
   qexistsl_tac [`HP'`, `f'`, `[]`, `b`, `(f,fs,a)::suspended`] >>
   gvs[inl_joint_resume_def]
 QED
+
+(* Unlike a clone return, a retained callee executes its own RET. The
+   return token merely has to be present in the target state. *)
+Theorem inl_replay_retained_ret:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f [] a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  inl_available f.if_var f.if_state a.ia_state /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) [f] a.ia_state /\
+  i.inst_opcode = RET /\ i.inst_operands = ops ++ [pc] /\
+  step_inst_base i f.if_state = IntRet ret f.if_state /\
+  (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\
+    FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = NONE /\
+    op_taint (entry_taint with t_var := f.if_tvar) (Var v) = {}) ==>
+  a.ia_inst = i /\ !fuel. step_inst fuel C' a.ia_inst a.ia_state = IntRet ret a.ia_state
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+     qpat_assum `inl_site_frame_position _ _ _ _` mp_tac >>
+     simp_tac (srw_ss()) [inl_site_frame_position_def] >>
+     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
+  `(f.if_fn = site.site_caller /\ f.if_state.vs_current_bb = site.site_block.bb_label ==>
+    f.if_state.vs_inst_idx <> site.site_index)` by
+    (rpt strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+     `lookup_block site.site_block.bb_label site.site_caller.fn_blocks =
+        SOME site.site_block /\
+      ?call. get_instruction site.site_block site.site_index = SOME call /\
+             call.inst_opcode = INVOKE` by
+       (qpat_assum `inl_site_layout _ _ _ _ _ _` mp_tac >>
+        simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >> rpt strip_tac >>
+        metis_tac[]) >>
+     `bb = site.site_block` by metis_tac[optionTheory.SOME_11] >>
+     gvs[]) >>
+  `i.inst_opcode <> PHI` by simp[] >>
+  drule_all inl_replay_plain_fetch >> strip_tac >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >> drule execution_prefix_active >> simp[]) >>
+  `a.ia_inst = i` by
+    (imp_res_tac active_inst_block_lookup >> metis_tac[optionTheory.SOME_11]) >>
+  `IS_SOME (eval_operand pc f.if_state)` by
+    (Cases_on `eval_operand pc f.if_state` >> simp[] >>
+     qpat_x_assum `step_inst_base _ _ = IntRet _ _` mp_tac >>
+     simp[Once step_inst_base_def, venomOperandPropsTheory.eval_operands_append,
+          eval_operands_def] >> Cases_on `eval_operands ops f.if_state` >> simp[]) >>
+  `f.if_var = I /\ f.if_state.vs_labels = a.ia_state.vs_labels` by
+    fs[inl_available_def, inl_site_frame_position_def] >>
+  `?token. eval_operand pc a.ia_state = SOME token` by
+    (Cases_on `pc` >> fs[eval_operand_def, inl_available_def, optionTheory.IS_SOME_EXISTS]) >>
+  `inl_vars_agree sites dyn f a.ia_state` by fs[inl_R_def, LET_THM] >>
+  drule_all inl_retained_ret_step >> simp[step_inst_non_invoke]
+QED
