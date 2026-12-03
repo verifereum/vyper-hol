@@ -3,7 +3,7 @@
 Theory allocaBudgetProps
 Ancestors
   vyperCompiler venomMemProps venomExecSemantics venomState venomInst
-  finite_map list arithmetic
+  finite_map list pred_set arithmetic
 
 (* Charge each unvisited ALLOCA site once, using the compiler's literal size. *)
 Definition remaining_alloca_budget_def:
@@ -68,6 +68,35 @@ Proof
   rpt IF_CASES_TAC >> gvs[remaining_alloca_budget_def] >> decide_tac
 QED
 
+Theorem remaining_alloca_budget_domain_mono:
+  FDOM s.vs_allocas SUBSET FDOM t.vs_allocas ==>
+  remaining_alloca_budget xs t <= remaining_alloca_budget xs s
+Proof
+  Induct_on `xs` >> simp[remaining_alloca_budget_def] >>
+  rpt strip_tac >> rpt IF_CASES_TAC >>
+  gvs[remaining_alloca_budget_def, SUBSET_DEF] >>
+  metis_tac[LESS_EQ_TRANS, LESS_EQ_ADD]
+QED
+
+Theorem remaining_alloca_budget_member_debit:
+  MEM ins xs /\ ins.inst_opcode = ALLOCA /\
+  ins.inst_id NOTIN FDOM s.vs_allocas /\
+  FDOM t.vs_allocas = ins.inst_id INSERT FDOM s.vs_allocas ==>
+  alloca_size ins + remaining_alloca_budget xs t <=
+    remaining_alloca_budget xs s
+Proof
+  Induct_on `xs` >- simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `ins = h`
+  >- (gvs[] >>
+      `remaining_alloca_budget xs t <= remaining_alloca_budget xs s` by
+        (irule remaining_alloca_budget_domain_mono >> simp[]) >>
+      gvs[remaining_alloca_budget_def]) >>
+  `alloca_size ins + remaining_alloca_budget xs t <=
+     remaining_alloca_budget xs s` by metis_tac[MEM] >>
+  simp[remaining_alloca_budget_def] >> rpt IF_CASES_TAC >>
+  gvs[remaining_alloca_budget_def] >> decide_tac
+QED
+
 Theorem step_inst_base_alloca_effect:
   inst.inst_opcode = ALLOCA /\ step_inst_base inst s = OK s' ==>
   if inst.inst_id IN FDOM s.vs_allocas then
@@ -102,6 +131,25 @@ Proof
     by metis_tac[step_inst_base_preserves_alloca_next] >>
   `remaining_alloca_budget insts s' = remaining_alloca_budget insts s`
     by (irule remaining_alloca_budget_domain_cong >> simp[]) >> simp[]
+QED
+
+Theorem step_inst_base_alloca_budget_le:
+  (inst.inst_opcode = ALLOCA ==> MEM inst insts) /\
+  inst.inst_opcode <> INVOKE /\ step_inst_base inst s = OK t ==>
+  t.vs_alloca_next + remaining_alloca_budget insts t <=
+  s.vs_alloca_next + remaining_alloca_budget insts s
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = ALLOCA`
+  >- (drule_all step_inst_base_alloca_effect >>
+      Cases_on `inst.inst_id IN FDOM s.vs_allocas` >> simp[] >> strip_tac
+      >- (drule remaining_alloca_budget_domain_cong >> simp[]) >>
+      `MEM inst insts` by metis_tac[] >>
+      drule_all remaining_alloca_budget_member_debit >> decide_tac) >>
+  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next` by
+    metis_tac[step_inst_base_preserves_allocas, step_inst_base_preserves_alloca_next] >>
+  `remaining_alloca_budget insts t = remaining_alloca_budget insts s` by
+    (irule remaining_alloca_budget_domain_cong >> simp[]) >>
+  simp[]
 QED
 
 Theorem static_alloca_append[local]:

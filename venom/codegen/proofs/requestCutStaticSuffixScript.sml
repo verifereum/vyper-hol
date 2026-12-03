@@ -87,7 +87,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `s.vs_inst_idx <= j /\ j < LENGTH bb.bb_instructions` by fs[static_abort_pair_def] >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
-  `active_inst fn inst s` by metis_tac[raw_reachable_active] >>
+  `active_inst fn inst s` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   `inst = EL s.vs_inst_idx bb.bb_instructions` by
     (fs[active_inst_def, codegen_ready_fn_def, wf_function_def] >>
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb'` by

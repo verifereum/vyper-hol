@@ -194,12 +194,12 @@ Proof
   rw[decode_invoke_def, AllCaseEqs()] >> gvs[]
 QED
 
-Theorem invoke_directly_calls[local]:
-  alloca_frontier_inv ctx caller site s /\ active_inst caller site s /\
+Theorem invoke_directly_calls:
+  lookup_function caller.fn_name ctx.ctx_functions = SOME caller /\ active_inst caller site s /\
   site.inst_opcode = INVOKE /\ decode_invoke site = SOME (nm, ops) ==>
   fn_directly_calls ctx caller.fn_name nm
 Proof
-  rw[fn_directly_calls_def, alloca_frontier_inv_def] >>
+  rw[fn_directly_calls_def] >>
   qexistsl [`site`, `ops`] >>
   metis_tac[active_inst_mem_fn_insts, decode_invoke_operands]
 QED
@@ -212,7 +212,8 @@ Theorem alloca_frontier_inv_callee_entry[local]:
   fn_entry_inv alloca_frontier_inv ctx callee cs
 Proof
   rw[fn_entry_inv_def] >>
-  drule_all invoke_directly_calls >> strip_tac >>
+  `fn_directly_calls ctx caller.fn_name nm` by
+    metis_tac[invoke_directly_calls, alloca_frontier_inv_def] >>
   `callee.fn_name = nm` by metis_tac[lookup_function_result_name] >>
   `MEM callee ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
   drule enters_block_alloca_fields >> strip_tac >>

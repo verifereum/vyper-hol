@@ -1,7 +1,7 @@
 (* Successful source evaluation supplies the parameter trace, including its residual. *)
 Theory functionInlinerSourcePrefix
 Ancestors
-  fnFrameBoundaryEntryParams algebraicOptMainEntryProofs analysisSimProofsBase
+  fnFrameBoundaryEntryParams venomExecProofs
   callLayoutDefs venomExecSemantics venomInstProps venomInst list arithmetic
 
 Theorem inline_source_parameter_trace:
@@ -77,11 +77,6 @@ Theorem inline_source_entry_parameter_prefix:
     (ss (LENGTH params)).vs_inst_idx = LENGTH params /\
     exec_block fuel C entry (ss (LENGTH params)) = res
 Proof
-  strip_tac >>
-  `phi_prefix_length entry.bb_instructions = 0` by
-    metis_tac[algebraicOptMainEntryProofsTheory.ao_eval_phis_initial_prefix] >>
-  `post = source` by
-    metis_tac[analysisSimProofsBaseTheory.phi_prefix_length_zero_eval_phis_ok,
-              exec_result_11] >>
+  strip_tac >> drule_all eval_phis_no_prev >> strip_tac >>
   gvs[] >> irule inline_source_parameter_prefix >> metis_tac[]
 QED

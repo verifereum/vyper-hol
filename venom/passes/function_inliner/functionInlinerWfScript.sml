@@ -1,6 +1,6 @@
 Theory functionInlinerWf
 Ancestors
-  functionInlinerDefs ASCIInumbers rich_list string arithmetic list
+  passSharedList functionInlinerDefs ASCIInumbers rich_list string arithmetic list
   venomInst venomState venomWf venomExecProofs
   simplifyCfgLocalShape simplifyCfgGraphShape simplifyCfgStruct cfgTransform cfgTransformProps cfgTransformProofs fmpStepChunk fmpStepList indexedLists passSimulationProps
   sorting venomInstIdsProps irSupply fcgDefs
@@ -99,28 +99,61 @@ QED
 Theorem find_invoke_idx_bounds:
   !insts name id n i. find_invoke_idx name id insts n = SOME i ==>
     n <= i /\ i - n < LENGTH insts /\
-    (EL (i - n) insts).inst_opcode = INVOKE
+    (EL (i - n) insts).inst_opcode = INVOKE /\
+    (EL (i - n) insts).inst_id = id /\
+    ?args. (EL (i - n) insts).inst_operands = Label name::args
 Proof
   Induct_on `insts` >- simp[find_invoke_idx_def] >>
   rpt gen_tac >> simp[Once find_invoke_idx_def] >>
-  IF_CASES_TAC >- (strip_tac >> gvs[]) >>
+  IF_CASES_TAC
+  >- (strip_tac >> Cases_on `h.inst_operands` >> gvs[] >>
+      Cases_on `h'` >> gvs[]) >>
   strip_tac >> first_x_assum drule >> strip_tac >>
   `i - n = SUC (i - (n + 1))` by decide_tac >>
-  simp[]
+  simp[] >> metis_tac[]
 QED
 
 Theorem find_invoke_site_indices:
   !bbs name id n b i. find_invoke_site name id bbs n = SOME (b,i) ==>
     n <= b /\ b - n < LENGTH bbs /\
     i < LENGTH (EL (b - n) bbs).bb_instructions /\
-    (EL i (EL (b - n) bbs).bb_instructions).inst_opcode = INVOKE
+    (EL i (EL (b - n) bbs).bb_instructions).inst_opcode = INVOKE /\
+    (EL i (EL (b - n) bbs).bb_instructions).inst_id = id /\
+    ?args. (EL i (EL (b - n) bbs).bb_instructions).inst_operands =
+      Label name::args
 Proof
   Induct_on `bbs` >- simp[find_invoke_site_def] >>
   rpt gen_tac >> simp[Once find_invoke_site_def] >>
   Cases_on `find_invoke_idx name id h.bb_instructions 0` >> simp[]
   >- (strip_tac >> first_x_assum drule >> strip_tac >>
-      `b - n = SUC (b - SUC n)` by decide_tac >> simp[]) >>
+      `b - n = SUC (b - SUC n)` by decide_tac >> simp[] >> metis_tac[]) >>
   strip_tac >> gvs[] >> drule find_invoke_idx_bounds >> simp[]
+QED
+
+Theorem inline_one_site_SOME:
+  inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
+  ?b i. find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+    let p = inline_prefix ist.is_inline_count;
+        ret = return_block_label p ist.is_label_counter;
+        splice = inline_call_site p ret ist.is_next_inst_id caller callee b i;
+        raw = SND splice in
+    caller' = (case lookup_block ret raw.fn_blocks of
+                 NONE => raw
+               | SOME rb => fix_inline_phis (EL b caller.fn_blocks).bb_label ret rb raw) /\
+    ist' = ist with <|is_inline_count := SUC ist.is_inline_count;
+                     is_label_counter := ist.is_label_counter + 1;
+                     is_next_inst_id := FST splice|>
+Proof
+  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
+  simp[inline_one_site_def, pairTheory.UNCURRY, ADD1] >>
+  PairCases_on `x` >> simp[] >> strip_tac >> gvs[]
+QED
+
+Theorem inline_one_site_counter:
+  inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
+  ist'.is_inline_count = SUC ist.is_inline_count
+Proof
+  strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >> simp[]
 QED
 
 Theorem invoke_before_terminator:
@@ -514,7 +547,7 @@ Proof
        EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem renumber_insts_fold[local]:
+Theorem renumber_insts_fold:
   !insts n acc.
     FOLDL (\(id, acc) inst. (id + 1n, acc ++ [inst with inst_id := id]))
       (n,acc) insts =
@@ -773,13 +806,6 @@ Proof
   simp[block_ir_inst_ids_def, inline_phi_block_fields]
 QED
 
-Theorem lupdate_split[local]:
-  !bbs b x. b < LENGTH bbs ==>
-    LUPDATE x b bbs = TAKE b bbs ++ x::DROP (SUC b) bbs
-Proof
-  Induct >> Cases_on `b` >> simp[LUPDATE_def]
-QED
-
 Theorem inliner_blocks_ids[local]:
   !bbs. FLAT (MAP block_ir_inst_ids bbs) =
         MAP (\inst. inst.inst_id) (fn_insts_blocks bbs)
@@ -821,7 +847,7 @@ Proof
       simp[PERM_alt, FILTER_APPEND_DISTRIB] >> rpt gen_tac >>
       rw[] >> decide_tac) >>
   qpat_x_assum `inline_call_site _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[inline_call_site_def, oEL_THM, lupdate_split] >>
+  simp[inline_call_site_def, oEL_THM, passSharedListTheory.lupdate_take_drop] >>
   pairarg_tac >> strip_tac >> gvs[] >>
   rename1 `rewrite_inline_blocks _ _ _ _ 0 = (bbs,_)` >>
   qspecl_then [`bbs`, `SUC n`] strip_assume_tac
@@ -929,6 +955,7 @@ Theorem inline_one_site_structure:
     ist'.is_inline_count = SUC ist.is_inline_count
 Proof
   rpt gen_tac >> strip_tac >>
+  drule inline_one_site_counter >> strip_tac >>
   `ALL_DISTINCT (fn_ir_inst_ids caller')` by
     (qspecl_then [`caller`, `callee`, `site`, `ist`, `caller'`, `ist'`, `[]`]
        mp_tac inline_one_site_ids >>

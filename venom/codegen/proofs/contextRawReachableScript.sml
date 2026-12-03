@@ -109,6 +109,21 @@ Inductive raw_reachable:
      raw_reachable vs0 ctx callee inst s1)
 End
 
+Theorem raw_reachable_active:
+  !vs0 ctx fn inst s.
+    raw_reachable vs0 ctx fn inst s ==> active_inst fn inst s
+Proof
+  ho_match_mp_tac raw_reachable_ind >> simp[]
+QED
+
+Theorem raw_reachable_members:
+  !vs C fn inst s. raw_reachable vs C fn inst s ==>
+    MEM fn C.ctx_functions /\ MEM inst (fn_insts fn)
+Proof
+  ho_match_mp_tac raw_reachable_ind >> rpt strip_tac >>
+  fs[active_inst_def] >> metis_tac[lookup_function_MEM, MEM_fn_insts, EL_MEM]
+QED
+
 (* ===== Closure and package ===== *)
 
 (* TOP-LEVEL: closure holds for every initial state and context. *)

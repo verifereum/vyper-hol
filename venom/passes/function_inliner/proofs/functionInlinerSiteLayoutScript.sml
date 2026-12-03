@@ -22,15 +22,27 @@ Proof
   simp[rewrite_inline_block_def] >> pairarg_tac >> simp[]
 QED
 
-Theorem rewrite_inline_blocks_lookup:
-  !bbs args outs r k l.
-    lookup_block l (FST (rewrite_inline_blocks args outs r bbs k)) =
-    OPTION_MAP (\bb. FST (rewrite_inline_block args outs r bb k))
-      (lookup_block l bbs)
+Theorem rewrite_inline_insts_mem[local]:
+  !insts args outs ret pi ri.
+    MEM ri (FST (rewrite_inline_insts args outs ret insts pi)) ==>
+    ?inst k. MEM inst insts /\ MEM ri (FST (rewrite_inline_inst args outs ret inst k))
 Proof
-  simp[rewrite_inline_blocks_map] >> Induct >>
-  simp[lookup_block_def, FIND_thm] >> rpt gen_tac >>
-  Cases_on `h.bb_label = l` >> gvs[lookup_block_def]
+  Induct >> simp[rewrite_inline_insts_def] >> rpt gen_tac >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+  rpt strip_tac >> gvs[] >> metis_tac[pairTheory.FST]
+QED
+
+Theorem rewrite_inline_blocks_mem:
+  !bbs args outs ret pi bb' ri.
+  MEM bb' (FST (rewrite_inline_blocks args outs ret bbs pi)) /\
+  MEM ri bb'.bb_instructions ==>
+  ?bb inst k. MEM bb bbs /\ MEM inst bb.bb_instructions /\
+             MEM ri (FST (rewrite_inline_inst args outs ret inst k))
+Proof
+  simp[rewrite_inline_blocks_map, MEM_MAP] >> rpt strip_tac >>
+  qpat_x_assum `MEM ri _` mp_tac >>
+  simp[rewrite_inline_block_def] >> pairarg_tac >> simp[] >>
+  metis_tac[rewrite_inline_insts_mem, pairTheory.FST]
 QED
 
 Theorem inline_clone_lookup:
@@ -43,26 +55,14 @@ Proof
   gvs[lookup_block_def, clone_basic_block_def]
 QED
 
-Theorem renumber_insts_projection[local]:
-  !insts n acc n' res f.
-    (!i k. f (i with inst_id := k) = f i) /\
-    FOLDL (\(id,acc) i. (id + 1n, acc ++ [i with inst_id := id]))
-      (n,acc) insts = (n',res) ==>
-    MAP f res = MAP f (acc ++ insts)
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule_all >> simp[MAP_APPEND, APPEND_ASSOC]
-QED
-
 Theorem renumber_block_projection:
   !n bb f.
     (!i k. f (i with inst_id := k) = f i) ==>
     MAP f (SND (renumber_block_inst_ids n bb)).bb_instructions =
       MAP f bb.bb_instructions
 Proof
-  rpt gen_tac >> strip_tac >>
-  simp[renumber_block_inst_ids_def] >> pairarg_tac >> simp[] >>
-  drule_all renumber_insts_projection >> simp[]
+  rpt strip_tac >>
+  simp[renumber_block_inst_ids_def, renumber_insts_fold, MAP_MAPi, combinTheory.o_DEF]
 QED
 
 Theorem renumber_inline_blocks_projection:
@@ -248,7 +248,7 @@ Proof
           (rotate_invoke_ops (EL i bb.bb_instructions).inst_operands)
           (EL i bb.bb_instructions).inst_outputs r
           (clone_basic_block p (fn_labels callee) cb) 0))` by
-    simp[Abbr `raw`, rewrite_inline_blocks_lookup, clone_function_def,
+    simp[Abbr `raw`, rewrite_inline_blocks_map, lookup_block_map, clone_function_def,
          inline_clone_lookup] >>
   qspecl_then [`raw`, `SUC n`, `STRCAT p cl`, `inline_inst_fields`] mp_tac
     inline_renumber_lookup_projection >>
@@ -360,14 +360,6 @@ Definition inline_fetched_fields_def:
       get_instruction bb j = SOME inst /\ inline_inst_fields inst = fields
 End
 
-Theorem inline_fetched_fields_elim:
-  inline_fetched_fields fn b j fields ==>
-  ?bb inst. lookup_block b fn.fn_blocks = SOME bb /\
-    get_instruction bb j = SOME inst /\ inline_inst_fields inst = fields
-Proof
-  simp[inline_fetched_fields_def]
-QED
-
 Theorem inline_fetched_invoke_embedding:
   oEL b caller.fn_blocks = SOME callbb /\
   lookup_block l callee.fn_blocks = SOME cb /\
@@ -425,7 +417,9 @@ Theorem inline_fetched_invoke_embedding_indexed:
           (TAKE j cb.bb_instructions)) 0)))
       (inline_inst_fields (clone_instruction p (fn_labels callee) call))
 Proof
-  strip_tac >> drule inline_fetched_fields_elim >> strip_tac >>
+  strip_tac >>
+  qpat_x_assum `inline_fetched_fields _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inline_fetched_fields_def]) >>
   fs[get_instruction_def] >>
   `bb.bb_instructions = TAKE j bb.bb_instructions ++
       EL j bb.bb_instructions :: DROP (SUC j) bb.bb_instructions` by
@@ -485,17 +479,12 @@ Theorem inline_one_site_first_label:
   final.fn_blocks <> [] /\
   (HD final.fn_blocks).bb_label = (HD caller.fn_blocks).bb_label
 Proof
-  strip_tac >>
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0`
-  >- gvs[inline_one_site_def] >>
-  PairCases_on `x` >>
+  strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
   `fn_labels final = fn_labels caller ++
      [return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter] ++
      MAP (STRCAT (inline_prefix ist.is_inline_count)) (fn_labels callee)` by
-    (qpat_x_assum `inline_one_site _ _ _ _ = _` mp_tac >>
-     simp[inline_one_site_def, pairTheory.UNCURRY] >>
-     CASE_TAC >> strip_tac >>
+    (qpat_x_assum `final = _` mp_tac >> CASE_TAC >> strip_tac >>
      gvs[inline_call_site_labels, fix_inline_phis_structure]) >>
   Cases_on `caller.fn_blocks` >> Cases_on `final.fn_blocks` >>
   gvs[fn_labels_def]

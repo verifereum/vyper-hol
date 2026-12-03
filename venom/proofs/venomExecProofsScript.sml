@@ -2001,6 +2001,20 @@ Proof
   >- (fs[bb_well_formed_def] >> metis_tac[])
 QED
 
+Theorem bb_well_formed_drop_nonphi:
+  bb_well_formed bb /\ k < LENGTH bb.bb_instructions /\
+  (EL k bb.bb_instructions).inst_opcode <> PHI ==>
+  EVERY (\inst. inst.inst_opcode <> PHI) (DROP (SUC k) bb.bb_instructions)
+Proof
+  simp[EVERY_EL] >> rpt strip_tac >>
+  `n + SUC k < LENGTH bb.bb_instructions` by decide_tac >>
+  fs[EL_DROP] >>
+  `k < LENGTH bb.bb_instructions` by decide_tac >>
+  drule_all (Q.SPECL [`bb`, `n + SUC k`, `k`] phi_before_non_phi) >>
+  strip_tac >>
+  decide_tac
+QED
+
 (* ===== FDOM monotonicity helpers ===== *)
 
 (* Metis-friendly FDOM/FLOOKUP bridge *)

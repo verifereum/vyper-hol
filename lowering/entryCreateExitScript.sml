@@ -22,7 +22,7 @@ Proof
     fs[EVERY_MEM, wf_function_def, fn_labels_def] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by
-    metis_tac[raw_reachable_active, active_inst_block_lookup] >>
+    metis_tac[contextRawReachableTheory.raw_reachable_active, active_inst_block_lookup] >>
   `~s.vs_call_ctx.cc_static` by
     metis_tac[gasFocusReplayExitTheory.replay_exit_raw_call_ctx] >>
   `r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by metis_tac[] >>

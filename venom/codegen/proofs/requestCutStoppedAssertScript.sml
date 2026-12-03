@@ -29,7 +29,7 @@ Proof
   drule_all cfg_norm_joint_assert_abort >> strip_tac >>
   `active_inst fn9 inst9 s9` by
     (drule joint_trace_reachable >> strip_tac >>
-     metis_tac[joint_config_raw, raw_reachable_active]) >>
+     metis_tac[joint_config_raw, contextRawReachableTheory.raw_reachable_active]) >>
   `MEM inst9.inst_opcode [ASSERT; ASSERT_UNREACHABLE]` by metis_tac[] >>
   `inst9.inst_opcode <> INVOKE /\ source_memory_reads_disjoint cpl inst9 s9 /\
    context_source_memory_writes_disjoint cpl inst9 s9` by

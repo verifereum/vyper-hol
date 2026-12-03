@@ -12,7 +12,7 @@
 
 Theory doSwapSim
 Ancestors
-  spillSim strongPrefixSim planAlign planWf prefixExec
+  passSharedList spillSim strongPrefixSim planAlign planWf prefixExec
   mixedPrefixSim
   codegenRel stackOpSim blockSimHelpers
   stackPlanOps stackPlanTypes stackModel
@@ -3087,17 +3087,6 @@ Proof
 QED
 
 
-Theorem lupdate_take_drop[local]:
-  !(xs:'a list) k v.
-    k < LENGTH xs ==>
-    LUPDATE v k xs = TAKE k xs ++ v :: DROP (SUC k) xs
-Proof
-  rw[LIST_EQ_REWRITE] >>
-  simp[EL_LUPDATE, EL_APPEND_EQN, EL_TAKE, EL_DROP] >>
-  rw[] >> gvs[EL_DROP] >>
-  Cases_on `x - k` >> gvs[EL_DROP] >>
-  `x = n + SUC k` by decide_tac >> simp[]
-QED
 (* Updating two in-range positions with each other's old values is a genuine
    permutation even when the list contains duplicates. *)
 
@@ -3118,7 +3107,7 @@ Proof
   qabbrev_tac `pre = TAKE k xs` >>
   qabbrev_tac `suf = DROP (SUC k) xs` >>
   `LUPDATE v k xs = pre ++ v :: suf` by
-    simp[Abbr `pre`, Abbr `suf`, lupdate_take_drop] >>
+    simp[Abbr `pre`, Abbr `suf`, passSharedListTheory.lupdate_take_drop] >>
   `xs = pre ++ [a] ++ suf` by
     simp[Abbr `a`, Abbr `pre`, Abbr `suf`, TAKE_DROP_SUC] >>
   qpat_x_assum `LUPDATE v k xs = _` (fn th => rewrite_tac[th]) >>

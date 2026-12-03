@@ -29,7 +29,7 @@ Proof
       metis_tac[]) >>
   drule_all request_cut_cfg_codecopy >> strip_tac >>
   `wf_function fn8 /\ active_inst fn8 inst8 s8` by
-    metis_tac[raw_reachable_wf, raw_reachable_active] >>
+    metis_tac[raw_reachable_wf, contextRawReachableTheory.raw_reachable_active] >>
   `ALL_DISTINCT (fn_labels fn8)` by fs[wf_function_def] >>
   `~in_revert_forward fn8 s8` by
     (irule active_inst_not_revert_forward >>

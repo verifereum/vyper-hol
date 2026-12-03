@@ -64,7 +64,7 @@ Proof
   `~is_terminator inst.inst_opcode` by
     (drule_all step_inst_request_outcomes >> strip_tac >> fs[is_terminator_def]) >>
   drule_all step_preserves_control_flow >> strip_tac >>
-  `active_inst fn inst s` by metis_tac[raw_reachable_active] >>
+  `active_inst fn inst s` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   drule_all ptr_ordinary_next_active >> strip_tac >>
   qexists_tac `i` >> irule raw_reachable_next >> metis_tac[]
 QED

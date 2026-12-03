@@ -213,7 +213,7 @@ Proof
       `MEM f [m2v_witness_access]` by
         (drule venomInstTheory.lookup_function_MEM >>
          simp[mk_venom_context_def]) >>
-      gvs[] >> drule raw_reachable_active >>
+      gvs[] >> drule contextRawReachableTheory.raw_reachable_active >>
       disch_then (assume_tac o MATCH_MP active_inst_mem_fn_insts) >>
       fs[dalloca_no_wrap_def, m2v_witness_access_def,
          mk_raw_function_def, fn_insts_def, fn_insts_blocks_def, mk_inst_def] >>

@@ -61,31 +61,9 @@ Theorem inline_one_site_name:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   caller'.fn_name = caller.fn_name
 Proof
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >>
-  PairCases_on `x` >> simp[] >> CASE_TAC >>
-  strip_tac >> gvs[]
-QED
-
-Theorem qualified_origin_name:
-  !ctx n fn. qualified_origin ctx n fn ==>
-    ?root. MEM root (reachable_ctx ctx).ctx_functions /\ root.fn_name = fn.fn_name
-Proof
-  ho_match_mp_tac qualified_origin_ind >> rpt conj_tac
-  >- metis_tac[]
-  >- metis_tac[]
-  >> metis_tac[inline_one_site_name]
-QED
-
-Theorem qualified_origin_name_not_inline:
-  !ctx n fn. qualified_origin ctx n fn ==>
-    ~isPREFIX "inl" fn.fn_name
-Proof
-  ho_match_mp_tac qualified_origin_ind >> rpt conj_tac
-  >- (rpt strip_tac >>
-      gvs[inliner_shape_ok_def, inliner_input_guard_def, reachable_ctx_def, listTheory.EVERY_MEM] >> metis_tac[])
-  >- simp[]
-  >> metis_tac[inline_one_site_name]
+  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  gvs[]
 QED
 
 Theorem inline_call_site_original_label:
@@ -106,10 +84,10 @@ Theorem inline_one_site_original_label:
   MEM l (fn_labels caller') /\ ~isPREFIX "inl" l ==>
   MEM l (fn_labels caller)
 Proof
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY, Excl "isPREFIX", Excl "isPREFIX_def"] >>
-  PairCases_on `x` >> simp[Excl "isPREFIX", Excl "isPREFIX_def"] >> CASE_TAC >>
-  strip_tac >> gvs[fix_inline_phis_structure, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  strip_tac >> drule inline_one_site_SOME >>
+  simp[Excl "isPREFIX", Excl "isPREFIX_def"] >> strip_tac >>
+  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  gvs[fix_inline_phis_structure, Excl "isPREFIX", Excl "isPREFIX_def"] >>
   metis_tac[inline_call_site_original_label]
 QED
 
@@ -120,30 +98,20 @@ Proof
   ho_match_mp_tac qualified_origin_ind >> metis_tac[]
 QED
 
-Theorem qualified_origin_separation_aux[local]:
-  !ctx n fn. qualified_origin ctx n fn ==>
-    inliner_shape_ok ctx /\ inliner_input_guard ctx /\
-    !other. MEM other (reachable_ctx ctx).ctx_functions /\ other.fn_name <> fn.fn_name ==>
-      ~MEM other.fn_name (fn_labels fn)
-Proof
-  ho_match_mp_tac qualified_origin_ind >> rpt conj_tac
-  >- (rpt strip_tac >>
-      gvs[inliner_shape_ok_def, inliner_input_guard_def, EVERY_MEM] >> metis_tac[])
-  >- metis_tac[]
-  >> rpt gen_tac >> strip_tac >> simp[] >>
-  rpt gen_tac >> strip_tac >>
-  drule inline_one_site_name >> strip_tac >>
-  `~isPREFIX "inl" other.fn_name` by
-    (gvs[inliner_shape_ok_def, inliner_input_guard_def, EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[inline_one_site_original_label]
-QED
-
 Theorem qualified_origin_separation:
   !ctx n fn. qualified_origin ctx n fn ==>
     !other. MEM other (reachable_ctx ctx).ctx_functions /\ other.fn_name <> fn.fn_name ==>
       ~MEM other.fn_name (fn_labels fn)
 Proof
-  metis_tac[qualified_origin_separation_aux]
+  ho_match_mp_tac qualified_origin_strongind >> rpt conj_tac
+  >- (rpt strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[])
+  >- metis_tac[]
+  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule inline_one_site_name >> strip_tac >>
+  `inliner_input_guard ctx` by metis_tac[qualified_origin_input_ok] >>
+  `~isPREFIX "inl" other.fn_name` by
+    (fs[inliner_input_guard_def, EVERY_MEM] >> metis_tac[]) >>
+  metis_tac[inline_one_site_original_label]
 QED
 
 (* Rewriting introduces only assignments and continuation jumps. Other
@@ -172,53 +140,6 @@ Proof
   gvs[instruction_component_equality]
 QED
 
-Theorem rewrite_inline_insts_survivor:
-  !insts args outs ret pi ris pi' ri.
-    rewrite_inline_insts args outs ret insts pi = (ris,pi') /\
-    MEM ri ris /\ ri.inst_opcode <> ASSIGN /\ ri.inst_opcode <> JMP ==>
-    MEM ri insts
-Proof
-  Induct >> simp[rewrite_inline_insts_def] >>
-  rpt gen_tac >> pairarg_tac >> simp[] >> pairarg_tac >>
-  simp[] >> strip_tac >> gvs[] >>
-  metis_tac[rewrite_inline_inst_survivor, pairTheory.FST]
-QED
-
-Theorem rewrite_inline_insts_no_return:
-  !insts args outs ret pi ris pi' ri.
-    rewrite_inline_insts args outs ret insts pi = (ris,pi') /\
-    MEM ri ris ==>
-    ri.inst_opcode <> RET /\ ri.inst_opcode <> RETFMP
-Proof
-  Induct >> simp[rewrite_inline_insts_def] >>
-  rpt gen_tac >> pairarg_tac >> simp[] >> pairarg_tac >>
-  simp[] >> strip_tac >> gvs[] >>
-  metis_tac[rewrite_inline_inst_no_return, pairTheory.FST]
-QED
-
-Theorem rewrite_inline_block_survivor:
-  !bb args outs ret pi bb' pi' ri.
-    rewrite_inline_block args outs ret bb pi = (bb',pi') /\
-    MEM ri bb'.bb_instructions /\
-    ri.inst_opcode <> ASSIGN /\ ri.inst_opcode <> JMP ==>
-    MEM ri bb.bb_instructions
-Proof
-  rpt gen_tac >> simp[rewrite_inline_block_def] >>
-  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  metis_tac[rewrite_inline_insts_survivor]
-QED
-
-Theorem rewrite_inline_block_no_return:
-  !bb args outs ret pi bb' pi' ri.
-    rewrite_inline_block args outs ret bb pi = (bb',pi') /\
-    MEM ri bb'.bb_instructions ==>
-    ri.inst_opcode <> RET /\ ri.inst_opcode <> RETFMP
-Proof
-  rpt gen_tac >> simp[rewrite_inline_block_def] >>
-  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  metis_tac[rewrite_inline_insts_no_return]
-QED
-
 Theorem rewrite_inline_blocks_survivor:
   !bbs args outs ret pi bb' ri.
     MEM bb' (FST (rewrite_inline_blocks args outs ret bbs pi)) /\
@@ -226,10 +147,7 @@ Theorem rewrite_inline_blocks_survivor:
     ri.inst_opcode <> ASSIGN /\ ri.inst_opcode <> JMP ==>
     ?bb. MEM bb bbs /\ MEM ri bb.bb_instructions
 Proof
-  Induct >> simp[rewrite_inline_blocks_def] >>
-  rpt gen_tac >> pairarg_tac >> simp[] >> pairarg_tac >>
-  simp[] >> strip_tac >> gvs[] >>
-  metis_tac[rewrite_inline_block_survivor, pairTheory.FST]
+  metis_tac[rewrite_inline_blocks_mem, rewrite_inline_inst_survivor]
 QED
 
 Theorem rewrite_inline_blocks_no_return:
@@ -238,10 +156,7 @@ Theorem rewrite_inline_blocks_no_return:
     MEM ri bb'.bb_instructions ==>
     ri.inst_opcode <> RET /\ ri.inst_opcode <> RETFMP
 Proof
-  Induct >> simp[rewrite_inline_blocks_def] >>
-  rpt gen_tac >> pairarg_tac >> simp[] >> pairarg_tac >>
-  simp[] >> strip_tac >> gvs[] >>
-  metis_tac[rewrite_inline_block_no_return, pairTheory.FST]
+  metis_tac[rewrite_inline_blocks_mem, rewrite_inline_inst_no_return]
 QED
 
 Theorem clone_instruction_call_signature:
@@ -338,10 +253,9 @@ Theorem inline_one_site_return_origin:
   (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) ==>
   MEM inst (fn_insts caller)
 Proof
-  simp[inline_one_site_def, pairTheory.UNCURRY] >>
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[] >> PairCases_on `x` >> simp[] >> CASE_TAC >>
-  rpt strip_tac >> gvs[] >>
+  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  gvs[] >>
   `inst.inst_opcode <> PHI` by simp[] >>
   metis_tac[inline_call_site_return_origin, fix_inline_phis_nonphi_origin]
 QED
@@ -362,6 +276,24 @@ Proof
   drule inline_one_site_name >> strip_tac >>
   qexists_tac `root` >> simp[] >> rpt strip_tac >>
   metis_tac[inline_one_site_return_origin]
+QED
+
+Theorem qualified_origin_name:
+  !ctx n fn. qualified_origin ctx n fn ==>
+    ?root. MEM root (reachable_ctx ctx).ctx_functions /\ root.fn_name = fn.fn_name
+Proof
+  metis_tac[qualified_origin_returns]
+QED
+
+Theorem qualified_origin_name_not_inline:
+  !ctx n fn. qualified_origin ctx n fn ==>
+    ~isPREFIX "inl" fn.fn_name
+Proof
+  rpt strip_tac >>
+  drule qualified_origin_name >> strip_tac >>
+  drule qualified_origin_input_ok >> strip_tac >>
+  fs[inliner_input_guard_def, EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  metis_tac[]
 QED
 
 Theorem inline_call_site_invoke_origin:
@@ -400,11 +332,9 @@ Theorem inline_one_site_invoke_origin:
       orig.inst_operands = inst.inst_operands /\
       orig.inst_outputs = inst.inst_outputs
 Proof
-  rpt gen_tac >>
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >>
-  PairCases_on `x` >> simp[] >> CASE_TAC >>
-  rpt strip_tac >> gvs[] >>
+  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  gvs[] >>
   `inst.inst_opcode <> PHI` by simp[] >>
   metis_tac[SRULE [inline_inst_fields_def] inline_call_site_invoke_origin,
             fix_inline_phis_nonphi_origin]
@@ -437,46 +367,11 @@ Proof
   simp[fn_directly_calls_def] >> metis_tac[]
 QED
 
-Theorem inliner_reachable_call_target_external:
-  inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  inst.inst_operands = Label target::args ==>
-  ~MEM target (fn_labels fn)
-Proof
-  rpt strip_tac >>
-  drule_all inliner_root_invoke >> strip_tac >>
-  drule_all inliner_reachable_call_edge >> strip_tac >>
-  `target <> fn.fn_name` by
-    (strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]) >>
-  gvs[inliner_shape_ok_def] >> metis_tac[]
-QED
-
-Theorem qualified_origin_init:
-  inliner_shape_ok ctx /\ inliner_input_guard ctx /\
-  MEM fn (reachable_ctx ctx).ctx_functions ==> qualified_origin ctx 0 fn
-Proof
-  metis_tac[qualified_origin_rules]
-QED
-
-Theorem qualified_origin_weaken:
-  qualified_origin ctx n fn /\ n <= m ==> qualified_origin ctx m fn
-Proof
-  metis_tac[qualified_origin_rules]
-QED
-
 (* Nonempty paths in the fixed original call graph. *)
 Definition inliner_call_path_def:
   inliner_call_path ctx =
     TC (fn_directly_calls (reachable_ctx ctx))
 End
-
-Theorem inliner_call_path_trans:
-  !ctx a b c. inliner_call_path ctx a b /\ inliner_call_path ctx b c ==>
-    inliner_call_path ctx a c
-Proof
-  metis_tac[inliner_call_path_def, relationTheory.TC_TRANSITIVE,
-            relationTheory.transitive_def]
-QED
 
 Theorem inliner_call_path_rank:
   !ctx (rank : string -> num).
@@ -501,61 +396,13 @@ Proof
             inliner_reachable_call_edge]
 QED
 
-Theorem inliner_reachable_clone_call_signature:
-  !ctx fn inst target args p.
-    inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
-    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-    inst.inst_operands = Label target::args ==>
-    (clone_instruction p (fn_labels fn) inst).inst_operands =
-      Label target::MAP (clone_operand p (fn_labels fn)) args /\
-    LENGTH (clone_instruction p (fn_labels fn) inst).inst_outputs =
-      LENGTH inst.inst_outputs /\
-    (clone_instruction p (fn_labels fn) inst).inst_opcode = INVOKE
-Proof
-  rpt strip_tac >>
-  `~MEM target (fn_labels fn)` by
-    (irule inliner_reachable_call_target_external >> metis_tac[]) >>
-  metis_tac[clone_instruction_call_signature]
-QED
-
-Theorem find_invoke_idx_signature:
-  !insts name site_id n i. find_invoke_idx name site_id insts n = SOME i ==>
-    (EL (i - n) insts).inst_id = site_id /\
-    ?args. (EL (i - n) insts).inst_operands = Label name::args
-Proof
-  Induct >> simp[Once find_invoke_idx_def] >> rpt gen_tac >>
-  IF_CASES_TAC
-  >- (strip_tac >> Cases_on `h.inst_operands` >> gvs[] >>
-      Cases_on `h'` >> gvs[]) >>
-  strip_tac >> drule find_invoke_idx_bounds >> strip_tac >>
-  `i - n = SUC (i - (n + 1))` by decide_tac >>
-  simp[] >> metis_tac[]
-QED
-
-Theorem find_invoke_site_signature:
-  !bbs name site_id n b i.
-    find_invoke_site name site_id bbs n = SOME (b,i) ==>
-    let call = EL i (EL (b - n) bbs).bb_instructions in
-    call.inst_id = site_id /\ call.inst_opcode = INVOKE /\
-    ?args. call.inst_operands = Label name::args
-Proof
-  Induct >> simp[Once find_invoke_site_def] >> rpt gen_tac >>
-  Cases_on `find_invoke_idx name site_id h.bb_instructions 0` >> simp[]
-  >- (strip_tac >> drule find_invoke_site_indices >> strip_tac >>
-      `b - n = SUC (b - SUC n)` by decide_tac >> simp[] >> metis_tac[]) >>
-  strip_tac >> gvs[] >>
-  drule find_invoke_idx_bounds >> drule find_invoke_idx_signature >> simp[]
-QED
-
 Theorem inline_one_site_selected_call:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   ?call args. MEM call (fn_insts caller) /\ call.inst_id = site_id /\
     call.inst_opcode = INVOKE /\ call.inst_operands = Label callee.fn_name::args
 Proof
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >>
-  PairCases_on `x` >> strip_tac >>
-  drule find_invoke_site_signature >> drule find_invoke_site_indices >>
+  strip_tac >> drule inline_one_site_SOME >> strip_tac >>
+  drule find_invoke_site_indices >>
   simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]
 QED
 
@@ -612,7 +459,8 @@ Proof
   >- (strip_tac >> drule inline_one_site_selected_call >> strip_tac >>
       qpat_x_assum `!inst. MEM inst (fn_insts fn) /\ _ ==> _`
         (qspec_then `call` mp_tac) >> simp[] >> strip_tac >>
-      gvs[] >> metis_tac[inliner_call_path_trans]) >>
+      gvs[inliner_call_path_def] >>
+      metis_tac[relationTheory.TC_TRANSITIVE, relationTheory.transitive_def]) >>
   gvs[]
 QED
 
@@ -762,10 +610,9 @@ Theorem inline_one_site_phi_labels_closed:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   inliner_phi_labels_closed caller'
 Proof
-  rpt gen_tac >>
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >>
-  PairCases_on `x` >> simp[] >> CASE_TAC >> rpt strip_tac >> gvs[]
+  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  gvs[]
   >- metis_tac[inline_call_site_phi_labels_closed] >>
   irule fix_inline_phis_labels_closed >> conj_tac
   >- metis_tac[inline_call_site_phi_labels_closed] >>

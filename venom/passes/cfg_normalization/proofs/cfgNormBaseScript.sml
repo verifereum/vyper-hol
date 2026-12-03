@@ -186,53 +186,28 @@ QED
    uses lies in V; fn_all_vars collects exactly these.
    ================================================================ *)
 
-(* Condition: all var operands and outputs of bb are in V *)
 Definition block_vars_in_def:
   block_vars_in V bb <=>
-    (!inst. MEM inst bb.bb_instructions ==>
-      (!x. MEM (Var x) inst.inst_operands ==> x IN V) /\
-      (!x. MEM x inst.inst_outputs ==> x IN V))
+    EVERY (inst_vars_in (\v. v IN V)) bb.bb_instructions
 End
 
-(* Condition: all blocks of func have vars in V *)
 Definition fn_vars_in_def:
   fn_vars_in V func <=>
-    (!bb. MEM bb func.fn_blocks ==> block_vars_in V bb)
+    EVERY (block_vars_in V) func.fn_blocks
 End
 
-(* fn_all_vars collects exactly these vars *)
 Theorem fn_vars_in_fn_all_vars[local]:
   !func. fn_vars_in (set (fn_all_vars func)) func
 Proof
-  rw[fn_vars_in_def, block_vars_in_def, fn_all_vars_def] >>
-  simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-  rpt strip_tac >| [
-    qexists_tac `FLAT (MAP
-      (\inst'. inst'.inst_outputs ++
-        FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-              inst'.inst_operands)) bb.bb_instructions)` >>
-    conj_tac >- (qexists_tac `bb` >> simp[]) >>
-    simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-    qexists_tac `inst.inst_outputs ++
-      FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-            inst.inst_operands)` >>
-    conj_tac >- (qexists_tac `inst` >> simp[]) >>
-    simp[listTheory.MEM_APPEND, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-    DISJ2_TAC >> qexists_tac `[x]` >>
-    simp[] >> qexists_tac `Var x` >> simp[],
-    (* outputs case *)
-    qexists_tac `FLAT (MAP
-      (\inst'. inst'.inst_outputs ++
-        FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-              inst'.inst_operands)) bb.bb_instructions)` >>
-    conj_tac >- (qexists_tac `bb` >> simp[]) >>
-    simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-    qexists_tac `inst.inst_outputs ++
-      FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-            inst.inst_operands)` >>
-    conj_tac >- (qexists_tac `inst` >> simp[]) >>
-    simp[listTheory.MEM_APPEND]
-  ]
+  gen_tac >>
+  `EVERY (\v. v IN set (fn_all_vars func)) (fn_all_vars func)` by
+    simp[listTheory.EVERY_MEM] >>
+  pop_assum mp_tac >>
+  simp[fn_all_vars_in, fn_insts_def,
+       venomFnInstsProofsTheory.fn_insts_blocks_flat, listTheory.EVERY_FLAT, listTheory.EVERY_MAP,
+       combinTheory.o_DEF, fn_vars_in_def, block_vars_in_def,
+       listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[]
 QED
 
 (* ================================================================
@@ -881,10 +856,11 @@ Theorem inst_operand_var_in_fn_all_vars:
 Proof
   rw[] >>
   `fn_vars_in (set (fn_all_vars func)) func` by simp[fn_vars_in_fn_all_vars] >>
-  fs[fn_vars_in_def] >>
-  first_x_assum (qspec_then `bb` mp_tac) >> rw[] >>
-  fs[block_vars_in_def] >>
-  first_x_assum (qspec_then `inst` mp_tac) >> rw[]
+  `inst_vars_in (\v. v IN set (fn_all_vars func)) inst` by
+    (fs[fn_vars_in_def, block_vars_in_def, listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
+  fs[inst_vars_in_operands, listTheory.EVERY_MEM] >>
+  first_x_assum (qspec_then `Var x` mp_tac) >> simp[]
 QED
 
 (* Reusable helper: execution_equiv + var in fn_all_vars => FLOOKUP equal *)
@@ -1988,13 +1964,6 @@ Proof
   rw[subst_label_terminator_def, listTheory.EL_MAP]
 QED
 
-Theorem subst_label_inst_opcode[local]:
-  !old new inst.
-    (subst_label_inst old new inst).inst_opcode = inst.inst_opcode
-Proof
-  rw[subst_label_inst_def]
-QED
-
 (* Lift step_inst_base_subst_label_full to step_inst level *)
 Theorem step_inst_subst_label_full[local]:
   !fuel ctx inst s old_lbl new_lbl.
@@ -2012,7 +1981,7 @@ Theorem step_inst_subst_label_full[local]:
 Proof
   rpt strip_tac >>
   imp_res_tac is_terminator_not_invoke >>
-  simp[step_inst_non_invoke, subst_label_inst_opcode,
+  simp[step_inst_non_invoke, subst_label_inst_fields,
        step_inst_base_subst_label_full]
 QED
 
@@ -2042,7 +2011,7 @@ Proof
   Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
   rename1 `SOME inst` >>
   Cases_on `is_terminator inst.inst_opcode` >>
-  fs[subst_label_inst_opcode]
+  fs[subst_label_inst_fields]
   >- ((* Terminator: use step_inst_subst_label_full, then show halted preserved *)
     simp[Once step_inst_subst_label_full] >>
     imp_res_tac is_terminator_not_invoke >>
@@ -3495,14 +3464,6 @@ Proof
   fs[venom_state_component_equality]
 QED
 
-(* subst_label_inst preserves inst_opcode *)
-Theorem subst_label_inst_opcode[local]:
-  !old_lbl new_lbl inst.
-    (subst_label_inst old_lbl new_lbl inst).inst_opcode = inst.inst_opcode
-Proof
-  rw[cfgTransformTheory.subst_label_inst_def]
-QED
-
 (* Helper: conditional subst preserves inst_opcode *)
 Theorem subst_label_terminator_inst_opcode[local]:
   !old_lbl new_lbl inst.
@@ -3510,7 +3471,7 @@ Theorem subst_label_terminator_inst_opcode[local]:
      else inst).inst_opcode = inst.inst_opcode
 Proof
   Cases_on `is_terminator inst.inst_opcode` >>
-  simp[subst_label_inst_opcode]
+  simp[subst_label_inst_fields]
 QED
 
 (* Fuel monotonicity lifted to run_block_entry for no-PHI blocks *)

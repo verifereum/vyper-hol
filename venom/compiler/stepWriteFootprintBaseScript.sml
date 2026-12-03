@@ -9,13 +9,6 @@ Ancestors
   venomExecSemantics venomCallOracleDefs venomInstProofs3 venomEffects opcodeClass
   venomMemProps contextCodegenRelProps
 
-Theorem raw_reachable_active:
-  !vs0 ctx fn inst s.
-    raw_reachable vs0 ctx fn inst s ==> active_inst fn inst s
-Proof
-  ho_match_mp_tac raw_reachable_ind >> simp[]
-QED
-
 Theorem enters_block_memory:
   enters_block fn s s1 ==> s1.vs_memory = s.vs_memory
 Proof

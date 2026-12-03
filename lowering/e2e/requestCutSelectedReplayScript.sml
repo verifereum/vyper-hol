@@ -604,9 +604,9 @@ val replay_other_stop =
   `MEM inst8 (fn_insts fn8) /\ MEM inst9 (fn_insts fn9)` by
     (conj_tac
      >- qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
-        (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL raw_reachable_active)) >>
+        (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active)) >>
      qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-       (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL raw_reachable_active))) >>
+       (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
   `MEM fn8 (stage 8).ctx_functions` by
     (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
       (ACCEPT_TAC o MATCH_MP (SPEC_ALL raw_visit_function_member))) >>
@@ -721,7 +721,7 @@ val replay_endpoint_observation =
   >- suspend "static_crossing" >>
   `active_inst fn9 inst9 s9` by
     (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-      (ACCEPT_TAC o MATCH_MP (SPEC_ALL raw_reachable_active))) >>
+      (ACCEPT_TAC o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
   request_cut_symbolic_plan_own >>
   mp_tac (Q.INST [`unit` |-> `out.po_unit`, `rp` |-> `rpolicy`, `es` |-> `es0`,
     `q9` |-> `JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 hist9`,
@@ -909,9 +909,9 @@ val replay_endpoint_native_success =
   `active_inst sf inst8 u7 /\ active_inst fn8 inst8 s8` by
     (conj_tac
      >- qpat_assum `raw_reachable v7 (stage 7) sf inst8 u7`
-          (ACCEPT_TAC o MATCH_MP (SPEC_ALL raw_reachable_active)) >>
+          (ACCEPT_TAC o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active)) >>
      qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
-       (ACCEPT_TAC o MATCH_MP (SPEC_ALL raw_reachable_active))) >>
+       (ACCEPT_TAC o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
   mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`, `packet` |-> `(j,obs)`,
     `a` |-> `p`, `e` |-> `d`, `tf` |-> `fn8`, `inst` |-> `inst8`,
     `t` |-> `s8`, `u` |-> `u7`, `row_order` |-> `(retained_order:num list)`, `hin` |-> `in_state`,

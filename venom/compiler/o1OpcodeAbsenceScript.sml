@@ -38,7 +38,7 @@ Proof
      >- simp[listTheory.EVERY_MEM, inst_calls_within_def] >>
      disch_then drule >> simp[]) >>
   `MEM inst (fn_insts fn)` by
-    (drule raw_reachable_active >>
+    (drule contextRawReachableTheory.raw_reachable_active >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[listTheory.MEM_EL]) >>
   `inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2` by

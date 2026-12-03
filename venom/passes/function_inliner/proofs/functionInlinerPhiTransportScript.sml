@@ -1,7 +1,8 @@
 (* Parallel PHI evaluation across the caller continuation predecessor repair. *)
 Theory functionInlinerPhiTransport
 Ancestors
-  functionInlinerDefs functionInlinerSiteLayout simplifyCfgMergeEntry venomExecSemantics venomWf
+  functionInlinerDefs functionInlinerSiteLayout simplifyCfgMergeEntry simplifyCfgControl
+  instIdxIndep venomExecProofs venomExecSemantics venomWf
   cfgTransform venomInst venomState passSimulationProps indexedLists list rich_list arithmetic
 
 Theorem inline_eval_one_phi_repair:
@@ -20,16 +21,6 @@ Proof
   Cases_on `x` >> simp[eval_operand_def, lookup_var_def]
 QED
 
-Theorem inline_phi_prefix_repair:
-  !insts. phi_prefix_length
-    (MAP (\inst. if inst.inst_opcode <> PHI then inst
-                else subst_label_inst old fresh inst) insts) =
-    phi_prefix_length insts
-Proof
-  Induct >> simp[] >> Cases_on `h.inst_opcode = PHI` >>
-  gvs[phi_prefix_length_def, subst_label_inst_def]
-QED
-
 Theorem inline_eval_phis_repair:
   !insts s prev old fresh.
   EVERY (\inst. inst.inst_opcode = PHI ==>
@@ -42,21 +33,25 @@ Theorem inline_eval_phis_repair:
     OK u => OK (u with vs_prev_bb := SOME (if prev = old then fresh else prev))
   | err => err
 Proof
-  Induct >> simp[eval_phis_def] >> rpt gen_tac >> strip_tac >>
-  Cases_on `h.inst_opcode = PHI`
-  >- (gvs[] >>
-      `eval_one_phi (s with vs_prev_bb := SOME (if prev = old then fresh else prev))
-         (subst_label_inst old fresh h) =
-       eval_one_phi (s with vs_prev_bb := SOME prev) h` by
-        (irule inline_eval_one_phi_repair >> simp[]) >>
-      first_x_assum (qspecl_then [`s`, `prev`, `old`, `fresh`] mp_tac) >>
-      simp[] >> strip_tac >>
-      simp[eval_phis_def, subst_label_inst_def] >>
-      Cases_on `eval_one_phi (s with vs_prev_bb := SOME prev) h` >> simp[] >>
-      PairCases_on `x` >> simp[] >>
-      Cases_on `eval_phis (s with vs_prev_bb := SOME prev) insts` >>
-      gvs[update_var_def]) >>
-  simp[eval_phis_def]
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `p = SOME (if prev = old then fresh else prev)` >>
+  qabbrev_tac `src = s with vs_prev_bb := SOME prev` >>
+  qabbrev_tac `f = \inst. if inst.inst_opcode <> PHI then inst
+    else subst_label_inst old fresh inst` >>
+  `scfg_ctrl s.vs_current_bb p s.vs_inst_idx src = s with vs_prev_bb := p` by
+    simp[scfg_ctrl_def, Abbr `src`, venom_state_component_equality] >>
+  `eval_phis (scfg_ctrl s.vs_current_bb p s.vs_inst_idx src) (MAP f insts) =
+    exec_result_map (scfg_ctrl s.vs_current_bb p s.vs_inst_idx) (eval_phis src insts)` by
+    (irule scfg_eval_phis_map >>
+     simp[Abbr `f`, SF boolSimps.COND_elim_ss,
+       cfgTransformPropsTheory.subst_label_inst_fields] >>
+     rpt strip_tac >> simp[Abbr `p`, Abbr `src`] >>
+     irule inline_eval_one_phi_repair >> fs[EVERY_MEM] >> metis_tac[]) >>
+  pop_assum mp_tac >> simp[] >>
+  DISJ_CASES_THEN STRIP_ASSUME_TAC (Q.SPECL [`src`, `insts`] eval_phis_ok_or_error_defs) >>
+  fs[exec_result_map_def, Abbr `f`, Abbr `p`, Abbr `src`] >>
+  drule eval_phis_only_updates_vs_vars >>
+  simp[scfg_ctrl_def, venom_state_component_equality]
 QED
 
 Theorem inline_fix_phis_lookup:
@@ -68,17 +63,6 @@ Theorem inline_fix_phis_lookup:
 Proof
   simp[fix_inline_phis_def] >> irule lookup_block_map >>
   gen_tac >> BETA_TAC >> IF_CASES_TAC >> simp[]
-QED
-
-Theorem inline_fix_phis_lookup_some:
-  lookup_block l fn.fn_blocks = SOME bb ==>
-  lookup_block l (fix_inline_phis old fresh ret fn).fn_blocks =
-  SOME (if MEM bb.bb_label (bb_succs ret) then
-    bb with bb_instructions := MAP (\inst.
-      if inst.inst_opcode <> PHI then inst else subst_label_inst old fresh inst)
-      bb.bb_instructions else bb)
-Proof
-  simp[inline_fix_phis_lookup]
 QED
 
 (* Static closure discharges the operand freshness side condition. The
@@ -127,10 +111,11 @@ Theorem inline_eval_phis_optional_repair:
   | err => err
 Proof
   strip_tac >> Cases_on `p`
-  >- (simp[inline_eval_phis_none_repair] >> Cases_on `bb.bb_instructions` >>
-      simp[eval_phis_def] >> Cases_on `h.inst_opcode = PHI` >>
-      simp[eval_phis_def, eval_one_phi_def] >>
-      Cases_on `h.inst_outputs` >> simp[] >> Cases_on `t` >> simp[]) >>
+  >- (simp[inline_eval_phis_none_repair] >>
+      Cases_on `eval_phis (s with vs_prev_bb := NONE) bb.bb_instructions` >>
+      simp[] >>
+      drule_at (Pat `eval_phis _ _ = OK _`)
+        venomExecProofsTheory.eval_phis_no_prev >> simp[]) >>
   simp[] >> irule inline_eval_phis_closed_repair >> simp[] >> metis_tac[]
 QED
 
@@ -173,8 +158,8 @@ Proof
   strip_tac >>
   drule_all inline_call_site_lookup_return >>
   disch_then (qspecl_then [`p`, `ist.is_next_inst_id`, `i`, `callee`] mp_tac) >>
-  strip_tac >> fs[oEL_THM] >>
-  gvs[inline_one_site_def, pairTheory.UNCURRY] >>
+  strip_tac >> drule functionInlinerWfTheory.inline_one_site_SOME >>
+  simp[] >> strip_tac >> fs[oEL_THM] >> gvs[] >>
   irule inline_final_lookup_fields >> simp[]
 QED
 
@@ -269,59 +254,17 @@ Proof
   irule inline_step_id >> simp[]
 QED
 
-Theorem inline_fields_length:
-  MAP inline_inst_fields xs = MAP inline_inst_fields ys ==> LENGTH xs = LENGTH ys
-Proof
-  metis_tac[LENGTH_MAP]
-QED
-
-Theorem inline_fields_phi_prefix:
-  !xs ys. MAP inline_inst_fields xs = MAP inline_inst_fields ys ==>
-    phi_prefix_length xs = phi_prefix_length ys
-Proof
-  Induct >> Cases_on `ys` >> simp[] >>
-  rpt strip_tac >> gvs[inline_inst_fields_def, phi_prefix_length_def] >> metis_tac[]
-QED
-
-Theorem inline_invoke_suffix_nonphi:
-  bb_well_formed bb /\ i < LENGTH bb.bb_instructions /\
-  (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
-  EVERY (\inst. inst.inst_opcode <> PHI) (DROP (i+1) bb.bb_instructions)
-Proof
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  fs[MEM_EL] >>
-  `n + (i+1) < LENGTH bb.bb_instructions` by decide_tac >>
-  `(EL n (DROP (i+1) bb.bb_instructions)) =
-    EL (n + (i+1)) bb.bb_instructions` by (irule EL_DROP >> decide_tac) >>
-  fs[bb_well_formed_def] >>
-  first_x_assum (qspecl_then [`i`, `n + (i+1)`] mp_tac) >> simp[] >> gvs[]
-QED
-
-Theorem inline_invoke_suffix_phi_prefix:
-  bb_well_formed bb /\ i < LENGTH bb.bb_instructions /\
-  (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
-  phi_prefix_length (DROP (i+1) bb.bb_instructions) = 0
-Proof
-  strip_tac >> drule_all inline_invoke_suffix_nonphi >>
-  Cases_on `DROP (i+1) bb.bb_instructions` >>
-  simp[phi_prefix_length_def]
-QED
-
-Theorem inline_invoke_suffix_eval_phis:
-  bb_well_formed bb /\ i < LENGTH bb.bb_instructions /\
-  (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
-  eval_phis s (DROP (i+1) bb.bb_instructions) = OK s
-Proof
-  strip_tac >> irule venomExecProofsTheory.eval_phis_no_phis >>
-  irule inline_invoke_suffix_nonphi >> simp[]
-QED
-
 Theorem inline_fields_phi_prefix_contents:
   !xs ys. MAP inline_inst_fields xs = MAP inline_inst_fields ys ==>
     MAP inline_inst_fields (TAKE (phi_prefix_length xs) xs) =
     MAP inline_inst_fields (TAKE (phi_prefix_length ys) ys)
 Proof
-  rpt strip_tac >> drule inline_fields_phi_prefix >> strip_tac >>
+  rpt strip_tac >>
+  `LENGTH xs = LENGTH ys` by metis_tac[LENGTH_MAP] >>
+  `phi_prefix_length xs = phi_prefix_length ys` by
+    (irule venomExecProofsTheory.phi_prefix_length_eq_by_el_phi >>
+     simp[] >> rpt strip_tac >>
+     fs[LIST_EQ_REWRITE, EL_MAP, inline_inst_fields_def] >> metis_tac[]) >>
   simp[MAP_TAKE]
 QED
 
