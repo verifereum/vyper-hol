@@ -2,6 +2,7 @@ Theory functionInlinerSiteReplayAdvance
 Ancestors
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayAdvanceBlock
+  functionInlinerSiteReplayAdvanceAllocation
   functionInlinerSiteInv functionInlinerContract o1LowerDloadOccurrence
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel frameJointTransition frameExecutionPrefix
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
@@ -270,6 +271,88 @@ Proof
   asm_rewrite_tac[] >> rpt conj_tac >> asm_rewrite_tac[] >>
   TRY (first_x_assum irule >> asm_rewrite_tac[]) >>
   metis_tac[inl_param_values_extend_maps]
+QED
+
+Triviality inl_replay_ordinary_pack:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q' /\
+  i.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> PHI /\
+  ~is_terminator a.ia_inst.inst_opcode /\ a.ia_inst.inst_opcode <> INVOKE /\
+  inst_wf a.ia_inst /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  step_inst_base a.ia_inst a.ia_state = OK tp /\
+  inl_R lo D (step_taint i s sp tn) sites' dyn' (inl_site_clone_ids site)
+    ((f with <|if_state := sp; if_occ := occurrence_step owner HP H i sp;
+       if_prov := step_prov PG G i sp; if_tvar := (step_taint i s sp tn).t_var|>)::rest) tp /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+    (owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites'
+    (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp ==>
+  ?f' b. inl_site_boundary vs C C' lo D site q' n owner U
+    (occurrence_sites_step owner B i sp) HP (occurrence_step owner HP H i sp)
+    f' rest b suspended sites' dyn'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  drule_all inl_advance_source_code >> strip_tac >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  qpat_assum `EVERY _ (f::rest)` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+  `inl_available f.if_var s a.ia_state` by metis_tac[] >>
+  `inl_available f.if_var sp tp` by metis_tac[inl_replay_next_available] >>
+  `EVERY (\g. inl_available g.if_var g.if_state tp) rest` by
+    (`FDOM tp.vs_vars = FDOM a.ia_state.vs_vars UNION set a.ia_inst.inst_outputs /\
+      tp.vs_labels = a.ia_state.vs_labels` by
+       metis_tac[step_inst_base_fdom, venomInstProofs1Theory.step_inst_base_preserves_all] >>
+     fs[EVERY_MEM, inl_available_def, lookup_var_def, FLOOKUP_DEF] >>
+     rpt strip_tac >> res_tac >>
+     Cases_on `g.if_var v IN FDOM a.ia_state.vs_vars` >> fs[]) >>
+  `!ni. active_inst fn ni (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+        ni.inst_opcode <> PHI` by metis_tac[inl_advance_next_nonphi] >>
+  drule_all inl_site_replay_next_pack >> simp[]
+QED
+
+Theorem inl_site_replay_dalloca:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inliner_site_inv D C vs ist /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  inlined_dallocas_fit vs C' /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q' /\ i.inst_opcode = DALLOCA ==>
+  ?f' b dyn'. inl_site_boundary vs C C' lo D site q' n owner U B HP
+    (occurrence_step owner HP H i sp) f' rest b suspended sites dyn'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  drule_all inl_advance_dalloca_effect >> strip_tac >>
+  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  drule_all inl_advance_source_code >> strip_tac >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+   ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
+    simp[is_param_opcode_def] >>
+  drule_all inl_site_replay_value_code >> strip_tac >>
+  `inst_wf a.ia_inst` by
+    (qpat_x_assum `inst_wf i` mp_tac >> fs[inst_wf_def, inl_operands_mapped_def]) >>
+  `i.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> PHI /\
+   ~is_terminator a.ia_inst.inst_opcode /\ a.ia_inst.inst_opcode <> INVOKE /\
+   sites SUBMAP sites /\ ld_joint_erasure sites (occurrence_sites_step owner B i sp)` by
+    simp[is_terminator_def, occurrence_sites_step_def, SUBMAP_REFL] >>
+  drule_all inl_replay_ordinary_pack >> simp[occurrence_sites_step_def] >> metis_tac[]
 QED
 
 Triviality inl_replay_phi_entry_fields:
