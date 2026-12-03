@@ -9,7 +9,8 @@ Ancestors
   frameExecutionPrefix lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
-  functionInlinerContract venomWf finite_map pred_set
+  functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
+  ptrPhiUpdate simplifyCfgFragments
 
 Definition inl_active_result_def:
   inl_active_result C fn s r <=>
@@ -251,39 +252,63 @@ Proof
   Cases_on `h.inst_opcode = PHI` >> gvs[]
 QED
 
+Triviality inl_phi_value:
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
+  eval_operand op f.if_state = SOME x /\
+  (!v. op = Var v /\ retpc_var f.if_fn v ==>
+       ?y. lookup_var (f.if_var v) t = SOME y) /\
+  (!v. op = Var v /\ retpc_var f.if_fn v ==> retpc_var f.if_fn out) ==>
+  ?y. eval_operand (case op of Var v => Var (f.if_var v) | _ => op) t = SOME y /\
+      (~retpc_var f.if_fn out ==>
+       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+         (op_taint (tn with t_var := f.if_tvar) op) x y)
+Proof
+  `!w. inl_value_agree sites dyn NONE NONE {} w w` by
+    simp[inl_value_agree_def, word_agree_except_def] >>
+  Cases_on `op` >> simp[eval_operand_def, op_prov_def, op_taint_def] >>
+  rpt strip_tac >> Cases_on `retpc_var f.if_fn s` >>
+  gvs[inl_vars_agree_def, op_taint_def] >> metis_tac[]
+QED
+
 Theorem inl_eval_caller_phi:
   inl_vars_agree sites dyn f t /\ f.if_var = I /\
   f.if_state.vs_labels = t.vs_labels /\
   f.if_state.vs_prev_bb = SOME prev /\
   t.vs_prev_bb = SOME (if repair /\ prev = old then fresh else prev) /\
-  phi.inst_outputs = [v] /\
   inline_inst_fields target =
     inline_inst_fields (if repair then subst_label_inst old fresh phi else phi) /\
   phi_well_formed phi.inst_operands /\
   EVERY (\op. !l. op = Label l ==> MEM l labels) phi.inst_operands /\
   MEM prev labels /\ ~MEM fresh labels /\
-  resolve_phi prev phi.inst_operands = SOME op /\
-  (!w. op = Var w ==> ~retpc_var f.if_fn w) /\
-  eval_operand op f.if_state = SOME x ==>
-  ?y. eval_one_phi f.if_state phi = SOME (v,x) /\
-      eval_one_phi t target = SOME (v,y) /\
-      (case op of
-         Var w => inl_value_agree sites dyn (FLOOKUP f.if_occ w) (FLOOKUP f.if_prov w)
-                     (op_taint (entry_taint with t_var := f.if_tvar) op) x y
-       | _ => x = y)
+  (!w x. lookup_var w f.if_state = SOME x /\ retpc_var f.if_fn w ==>
+         ?y. lookup_var w t = SOME y) /\
+  MEM phi (fn_insts f.if_fn) /\ phi.inst_opcode = PHI /\
+  eval_one_phi f.if_state phi = SOME (v,x) ==>
+  ?y. eval_one_phi t target = SOME (f.if_var v,y) /\
+      (~retpc_var f.if_fn v ==>
+       inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
+         (phi_prov f.if_state.vs_prev_bb f.if_prov phi)
+         (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) phi) x y)
 Proof
   strip_tac >>
   mp_tac (Q.INST [`ops` |-> `phi.inst_operands`]
     (SPEC_ALL inline_resolve_phi_supported_repair)) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  `target.inst_outputs = [v] /\
+  `target.inst_outputs = phi.inst_outputs /\
    target.inst_operands =
      (if repair then MAP (subst_label_op old fresh) phi.inst_operands
       else phi.inst_operands)` by
     (Cases_on `repair` >> gvs[inline_inst_fields_def, subst_label_inst_def]) >>
-  simp[eval_one_phi_def, AllCaseEqs()] >>
-  Cases_on `op` >> gvs[eval_operand_def, inl_vars_agree_def] >>
-  res_tac >> gvs[] >> metis_tac[]
+  qpat_x_assum `eval_one_phi f.if_state phi = SOME (v,x)` mp_tac >>
+  simp[eval_one_phi_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  rename1 `eval_operand op f.if_state = SOME x` >>
+  rename1 `phi.inst_outputs = [dest]` >>
+  simp[eval_one_phi_def, phi_prov_def, phi_taint_def] >>
+  mp_tac (Q.INST [`out` |-> `dest`] (SPEC_ALL inl_phi_value)) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >> gvs[eval_operand_def] >>
+      metis_tac[guarded_phi_classification, MEM]) >>
+  Cases_on `op` >> simp[]
 QED
 
 Theorem inl_parallel_phis:
@@ -333,6 +358,59 @@ Proof
       Cases_on `phi_prov f.if_state.vs_prev_bb f.if_prov sphi` >>
       gvs[FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, INJ_DEF] >> metis_tac[]) >>
   simp[Abbr`mid`]
+QED
+
+Theorem inl_caller_phis:
+  inl_R lo D tn sites dyn clone_ids [f] t /\ f.if_var = I /\
+  f.if_state.vs_prev_bb = SOME prev /\
+  t.vs_prev_bb = SOME (if repair /\ prev = old then fresh else prev) /\
+  MEM prev labels /\ ~MEM fresh labels /\
+  (!w x. lookup_var w f.if_state = SOME x /\ retpc_var f.if_fn w ==>
+         ?y. lookup_var w t = SOME y) /\
+  eval_phis f.if_state instrs = OK post /\
+  EVERY (\i. MEM i (fn_insts f.if_fn) /\
+    (i.inst_opcode = PHI ==> phi_well_formed i.inst_operands /\
+     EVERY (\op. !l. op = Label l ==> MEM l labels) i.inst_operands)) instrs /\
+  MAP inline_inst_fields (TAKE (phi_prefix_length tinstrs) tinstrs) =
+  MAP (\i. inline_inst_fields (if repair then subst_label_inst old fresh i else i))
+    (TAKE (phi_prefix_length instrs) instrs) ==>
+  ?target. eval_phis t tinstrs = OK target /\
+    inl_R lo D tn sites dyn clone_ids
+      [f with <| if_state := post;
+         if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ instrs;
+         if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov instrs;
+         if_tvar := phis_taint f.if_state.vs_prev_bb
+           (tn with t_var := f.if_tvar) instrs |>] target
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    fs[inl_R_def, LET_THM] >>
+  qabbrev_tac `phis = TAKE (phi_prefix_length instrs) instrs` >>
+  qabbrev_tac `tphis = TAKE (phi_prefix_length tinstrs) tinstrs` >>
+  qpat_x_assum `MAP _ tphis = MAP _ phis` mp_tac >>
+  simp[LIST_EQ_REWRITE, EL_MAP] >> strip_tac >>
+  qpat_x_assum `eval_phis f.if_state instrs = _` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [scfg_eval_phis_take_prefix, phis_prov_prefix, phis_taint_prefix] >>
+  EVERY_ASSUM (fn th => if can (match_term ``Abbrev (_ = _)``) (concl th) then
+    PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)] else ALL_TAC) >>
+  strip_tac >>
+  mp_tac (Q.SPECL [`phis`, `tphis`, `post`]
+    (Q.INST [`rest` |-> `[]`] inl_parallel_phis)) >>
+  simp[INJ_DEF, LIST_REL_EL_EQN] >> disch_then irule >>
+  gen_tac >> strip_tac >>
+  rename1 `k < LENGTH phis` >>
+  `MEM (EL k phis) instrs` by (simp[Abbr`phis`] >> metis_tac[EL_MEM, MEM_TAKE]) >>
+  `inline_inst_fields (EL k tphis) =
+    inline_inst_fields (if repair then subst_label_inst old fresh (EL k phis) else EL k phis)`
+    by (first_x_assum (qspec_then `k` mp_tac) >> simp[EL_MAP]) >>
+  `(EL k tphis).inst_opcode = (EL k phis).inst_opcode` by
+    (qpat_x_assum `inline_inst_fields (EL k tphis) = _` mp_tac >>
+     Cases_on `repair` >> simp_tac (srw_ss()) [inline_inst_fields_def, subst_label_inst_def]) >>
+  simp[] >> rpt strip_tac >>
+  mp_tac (Q.INST [`target` |-> `EL k tphis`, `phi` |-> `EL k phis`]
+    (SPEC_ALL inl_eval_caller_phi)) >>
+  impl_tac >- (asm_rewrite_tac[] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem inl_read_memory:
