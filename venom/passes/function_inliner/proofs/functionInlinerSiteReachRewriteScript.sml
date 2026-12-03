@@ -14,7 +14,7 @@ Ancestors
   functionInlinerSiteReachParamRoute functionInlinerSiteReachReturnRoute
   functionInlinerSiteFitVarSupport functionInlinerSiteReachCalls
   frameRelocationCleanOperands frameRelocationOpaque venomOperandProps stackPlanGen callLayoutDefs
-  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode functionInlinerSiteReachCloneRetInputs
+  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode functionInlinerSiteReachCloneRetInputs functionInlinerSiteReplayReturnSource
 
 Theorem inl_reach_synthetic_requests[local]:
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
@@ -827,4 +827,58 @@ Proof
   drule_all inl_reach_return_suffix_fetch >>
   Cases_on `k = LENGTH cf.cf_inst.inst_outputs` >> fs[] >>
   `k < LENGTH cf.cf_inst.inst_outputs` by decide_tac >> simp[]
+QED
+
+Theorem inl_reach_return_jump_edge:
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
+  s.rc_stack = cf::stk /\ w.rw_occ_stack = ofr::U /\
+  MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
+  inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\
+  inl_reach_active t /\ t.rc_inst.inst_opcode = JMP /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK raw /\
+  enters_block t.rc_fn raw post /\ active_inst t.rc_fn ti post ==>
+  ?ret sp tp.
+    let q = inl_reach_return_cursor s cf stk ti sp;
+        B = DRESTRICT w.rw_births {id | FST id <> w.rw_owner};
+        H = DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs))
+    in
+    ret.iret_adopt_fmp = NONE /\
+    bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state cf.cf_state s.rc_state) = SOME sp /\
+    bind_outputs cf.cf_inst.inst_outputs ret.iret_values first.rc_state = SOME tp /\
+    inl_reach_active q /\ inl_reach_guarded vs C q /\
+    occ_frame_reachable vs C stk q.rc_params q.rc_prov q.rc_taint q.rc_fn q.rc_inst
+      q.rc_state w.rw_next ofr.of_owner U B ofr.of_params H /\
+    occurrence_annotation_ok (dyn_floor C vs) w.rw_next ofr.of_owner U B ofr.of_params H
+      stk q.rc_params q.rc_prov q.rc_state /\
+    post = jump_to site.site_return tp /\
+    inl_at_activation vs C' (w.rw_activation with <|ia_inst := ti; ia_state := post|>) /\
+    entry_prov t.rc_fn raw t.rc_prov = DRESTRICT first.rc_prov (COMPL (set cf.cf_inst.inst_outputs)) /\
+    (!v. op_taint (entry_taint_vars t.rc_fn raw t.rc_taint) (Var v) =
+       if MEM v cf.cf_inst.inst_outputs then {} else op_taint first.rc_taint (Var v)) /\
+    t.rc_taint.t_mem = first.rc_taint.t_mem /\ t.rc_taint.t_stor = first.rc_taint.t_stor /\
+    t.rc_taint.t_trans = first.rc_taint.t_trans /\ t.rc_taint.t_imm = first.rc_taint.t_imm /\
+    entry_taint_vars t.rc_fn raw t.rc_taint = t.rc_taint /\
+    t.rc_fn = site.site_target /\ t.rc_stack = first.rc_stack /\ t.rc_params = first.rc_params
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_return_jump_prefix >> strip_tac >>
+  drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `fuel` strip_assume_tac) >>
+  drule_all inl_reach_clone_ret_resume_source >> strip_tac >>
+  drule_all inl_reach_clone_ret_origin >> strip_tac >>
+  `inl_at_activation vs C' w.rw_activation /\ w.rw_activation.ia_fn = site.site_target /\
+   w.rw_activation.ia_state = first.rc_state` by
+    fs[inl_reach_aligned_def, inl_site_boundary_def] >>
+  `t.rc_fn = first.rc_fn` by (drule_all inl_reach_return_copy_exec >> metis_tac[]) >>
+  drule_all inl_reach_return_jump_target >> strip_tac >>
+  map_every qexists_tac [`ret`,`sp`,`tp`] >> gvs[LET_THM] >>
+  `occ_frame_reachable vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state w.rw_next w.rw_owner (ofr::U) w.rw_births w.rw_occ_params w.rw_occ /\
+   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner (ofr::U) w.rw_births
+    w.rw_occ_params w.rw_occ (cf::stk) s.rc_params s.rc_prov s.rc_state /\
+   inl_reach_active s` by fs[inl_reach_aligned_def, inl_site_boundary_def] >>
+  `active_inst cf.cf_fn next (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` by
+    fs[inl_reach_active_def, inl_reach_return_cursor_def, LET_THM] >>
+  drule_all inl_reach_return_occurrence >> simp[LET_THM]
 QED
