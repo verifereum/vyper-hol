@@ -7,7 +7,7 @@ Ancestors
   whitelistLinkedBodyCallSites whitelistCheckerDecls whitelistCheckerFnSigs
   vyperTypeContractContext vyperTypeContractStaticMaps vyperTypeCallGraph
   vyperInterpreter vyperState vyperTypeSystem externalBodyWidths
-  linkedBodyLoopCalls vyperTypeContract vyperContext
+  linkedBodyLoopCalls bodySelectedImportedCallKeys vyperTypeContract vyperContext
   constSubstMods finite_map pred_set alist list pair option
 
 Theorem selected_main_source_raw_edge[local]:
@@ -115,23 +115,31 @@ QED
 
 Theorem selected_observed_main_signature[local]:
   check_contract mode layouts addr mods = SOME art /\
-  ALOOKUP mods NONE = SOME tops /\
+  ALOOKUP mods NONE = SOME main /\
+  ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   FLOOKUP art.cta_fn_sigs (NONE,callee) = SOME sg /\
   MEM (NONE,callee) (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)) /\
-  (mode /\ vis <> Deploy ==>
+  (mode /\ src = NONE /\ vis <> Deploy ==>
     !f. MEM (NONE,f) (int_calls_stmts ss) ==>
       IS_SOME (supported_function_decl tops (NONE,f) Internal)) ==>
-  IS_SOME (supported_function_decl tops (NONE,callee) Internal)
+  IS_SOME (supported_function_decl main (NONE,callee) Internal)
 Proof
-  strip_tac >> Cases_on `mode /\ vis <> Deploy`
-  >- (drule checked_subst_consts_int_calls_mods >> strip_tac >>
-      fs[] >> metis_tac[]) >>
-  `(mode ==> vis = Deploy /\
-      (MEM (NONE,callee) (function_int_calls dflts ss) \/
-       MEM (NONE,callee) (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss))))` by
-    (Cases_on `mode` >> fs[]) >>
-  drule_all linked_checked_main_call_internal >> simp[]
+  strip_tac >> Cases_on `src`
+  >- (gvs[] >> Cases_on `mode /\ vis <> Deploy`
+      >- (drule checked_subst_consts_int_calls_mods >> strip_tac >>
+          fs[] >> metis_tac[]) >>
+      `(mode ==> vis = Deploy /\
+          (MEM (NONE,callee) (function_int_calls dflts ss) \/
+           MEM (NONE,callee) (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss))))` by
+        (Cases_on `mode` >> fs[]) >>
+      drule_all linked_checked_main_call_internal >> simp[]) >>
+  `(mode ==> callee <> "__init__")` by
+    (strip_tac >> strip_tac >> gvs[] >>
+     drule_all_then mp_tac checked_imported_selected_call_keys >>
+     simp[EXISTS_MEM] >> qexists `(NONE,"__init__")` >>
+     simp[vyperImportRefsTheory.imported_call_refs_ok_def]) >>
+  drule_all checked_main_signature_internal >> simp[]
 QED
 
 Theorem selected_source_slots[local]:
@@ -166,51 +174,6 @@ Proof
   simp[] >> disch_then drule >> strip_tac >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 03: bypassed to count breaks
-Proof
-  strip_tac >>
-  qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
-  qabbrev_tac `env = function_entry_env art mods src vis args` >>
-  qabbrev_tac `en = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b))` >>
-  reverse conj_tac
-  >- (simp[Abbr `en`, cj 2 type_stmt_fn_sigs_restrict, IS_SOME_MAP] >>
-      qpat_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
-        (mp_tac o SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>
-      simp[Abbr `env`, Abbr `b`]) >>
-  drule_all_then assume_tac linked_checked_body_type_facts >>
-  `en.type_defs = type_env_all_modules mods /\
-   en.toplevel_vtypes = art.cta_toplevel_vtypes /\
-   en.bare_globals = art.cta_bare_globals /\
-   en.bare_global_assignable = art.cta_bare_global_assignable /\
-   en.event_fields = art.cta_event_fields` by
-    simp[Abbr `en`, Abbr `env`, function_entry_env_def, artifact_env_def,
-         FOLDL_extend_local_args_static] >>
-  `linked_body_data_env tops src en` by
-    (drule linked_checked_data_env_from_slots >>
-     disch_then (drule_at (Pat `ALOOKUP _ _ = SOME _`)) >>
-     disch_then (qspec_then `en` mp_tac) >> simp[] >>
-     impl_tac
-     >- (conj_tac
-         >- (rpt strip_tac >> `supported_program tops` by fs[] >>
-             drule_all selected_source_slots >> simp[]) >>
-         strip_tac >> fs[linked_body_type_facts_def]) >>
-     simp[]) >>
-  simp[linked_body_env_def] >> rpt conj_tac
-  >- (simp[Abbr `en`, Abbr `env`] >>
-      drule (SIMP_RULE bool_ss [LET_THM] selected_entry_formals_mods) >>
-      simp[function_entry_env_def, FOLDL_extend_local_args_static, artifact_env_def] >>
-      metis_tac[])
-  >- (simp[linked_body_calls_env_def, Abbr `en`, Abbr `env`,
-           function_entry_env_fn_sigs, DRESTRICT_DEF, FLOOKUP_DRESTRICT_SOME] >>
-      reverse conj_tac
-      >- (rpt gen_tac >> strip_tac >> PairCases_on `k` >> gvs[] >>
-          `IS_SOME (supported_function_decl tops (NONE,k1) Internal)` by
-            (fs[Abbr `b`] >> drule_all selected_observed_main_signature >> simp[]) >>
-          drule_all selected_main_signature_return >> simp[]) >>
-      rpt strip_tac >> drule_all selected_signature_return >> simp[]) >>
-  drule selected_checker_assignable_globals >> simp[]
-QED
-*)
 Theorem selected_checked_body_support_env_mods:
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
@@ -223,7 +186,57 @@ Theorem selected_checked_body_support_env_mods:
   linked_body_env (main_module mods) src (type_env_all_modules mods) ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) /\
   IS_SOME (type_stmts ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) ret (subst_consts_stmts_mods (consts_env_mods mods) ss))
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
+  qabbrev_tac `env = function_entry_env art mods src vis args` >>
+  qabbrev_tac `en = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b))` >>
+  reverse conj_tac
+  >- (simp[Abbr `en`, cj 2 type_stmt_fn_sigs_restrict, IS_SOME_MAP] >>
+      qpat_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
+        (mp_tac o SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>
+      simp[Abbr `env`, Abbr `b`]) >>
+  `ALOOKUP mods NONE = SOME (main_module mods)` by
+    (drule vyperImportRefsPropsTheory.check_contract_main_module_present >>
+     Cases_on `ALOOKUP mods NONE` >> simp[main_module_def]) >>
+  `linked_body_type_facts (main_module mods) (NONE:num option) (type_env_all_modules mods)` by
+    metis_tac[linked_checked_body_type_facts] >>
+  `linked_body_type_facts (main_module mods) src (type_env_all_modules mods)` by
+    (fs[linked_body_type_facts_def] >> metis_tac[]) >>
+  `en.type_defs = type_env_all_modules mods /\
+   en.toplevel_vtypes = art.cta_toplevel_vtypes /\
+   en.bare_globals = art.cta_bare_globals /\
+   en.bare_global_assignable = art.cta_bare_global_assignable /\
+   en.event_fields = art.cta_event_fields` by
+    simp[Abbr `en`, Abbr `env`, function_entry_env_def, artifact_env_def,
+         FOLDL_extend_local_args_static] >>
+  `(src = NONE ==> !ty. assignable_type (type_env_all_modules mods) ty ==>
+                       supported_place_type tops ty)` by
+    (strip_tac >> gvs[linked_body_type_facts_def]) >>
+  `linked_body_data_env tops src en` by
+    (qpat_x_assum `ALOOKUP mods NONE = SOME (main_module mods)` kall_tac >>
+     drule linked_checked_data_env_from_slots >>
+     disch_then (drule_at (Pat `ALOOKUP _ _ = SOME _`)) >>
+     disch_then (qspec_then `en` mp_tac) >> simp[] >>
+     impl_tac >- (rpt strip_tac >> gvs[] >> drule_all selected_source_slots >> simp[]) >>
+     simp[]) >>
+  `linked_body_data_env (main_module mods) src en` by
+    (Cases_on `src = NONE` >- gvs[] >>
+     qpat_x_assum `linked_body_data_env tops src en` mp_tac >>
+     simp[linked_body_data_env_def] >> metis_tac[]) >>
+  simp[linked_body_env_def] >> rpt conj_tac
+  >- (simp[Abbr `en`, Abbr `env`] >>
+      drule selected_entry_formals_mods >>
+      simp[function_entry_env_def, FOLDL_extend_local_args_static, artifact_env_def] >>
+      metis_tac[])
+  >- (simp[linked_body_calls_env_def, Abbr `en`, Abbr `env`,
+           function_entry_env_fn_sigs, FLOOKUP_DRESTRICT_SOME] >>
+      conj_tac >- (rpt strip_tac >> drule_all selected_signature_return >> simp[]) >>
+      rpt gen_tac >> strip_tac >> PairCases_on `k` >> gvs[] >>
+      rename1 `MEM (NONE,callee) (int_calls_stmts b)` >>
+      `IS_SOME (supported_function_decl (main_module mods) (NONE,callee) Internal)` by
+        (fs[Abbr `b`] >> drule_all selected_observed_main_signature >> simp[]) >>
+      drule_all selected_main_signature_return >> simp[]) >>
+  drule selected_checker_assignable_globals >> simp[]
 QED
 
 Theorem selected_checked_vtype_well_formed[local]:
