@@ -1,6 +1,7 @@
 (* Concrete suspended caller plans on the actual source frame stack. *)
 Theory fnFramePrefixStack
 Ancestors
+  fcgAnalysisProps
   blockSimHelpers genBlockSim fnAliasStep dfgAnalysisProps dfgDefs frameViewFacts reorderSim
   fnFrameStepsRevertForward stackModel planWf stackPlanGen stackPlanTypes
   stackOpSim venomInst planExec asmSem unitShapeDefs venomWf venomExecProofs fnFramePrefix fnRunFields frameExecutionHistory calleeTransport

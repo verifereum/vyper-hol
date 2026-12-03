@@ -1,5 +1,5 @@
 (*
- * FCG Analysis Correctness (Statements Only)
+ * FCG Analysis Correctness
  *
  * Structured in five layers:
  *
@@ -20,13 +20,12 @@
  * 5) Unreachable correctness
  *    - fcg_get_unreachable is exactly the complement of reachable.
  *
- * Proofs live in fcgCorrectnessProofScript.sml; this file re-exports
- * via ACCEPT_TAC.
+ * Analysis correctness proofs live in fcgCorrectnessProofScript.sml.
  *)
 
 Theory fcgAnalysisProps
 Ancestors
-  fcgCorrectnessProof
+  fcgCorrectnessProof fcgDefs venomWf venomInst list
 
 (* ==========================================================================
    1) Domain invariants
@@ -178,4 +177,20 @@ Theorem fcg_analyze_unreachable_correct:
      ~fcg_is_reachable (fcg_analyze ctx) func.fn_name)
 Proof
   ACCEPT_TAC fcg_analyze_unreachable_correct_proof
+QED
+
+Theorem invoke_direct_call:
+  ctx_wf ctx /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label nm :: arg_ops ==>
+  fn_directly_calls ctx fn.fn_name nm
+Proof
+  strip_tac >>
+  `!fns. ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM fn fns ==>
+    lookup_function fn.fn_name fns = SOME fn` by
+    (Induct >> simp[lookup_function_def, FIND_thm, MEM_MAP] >>
+     rpt strip_tac >> gvs[GSYM lookup_function_def] >>
+     Cases_on `h.fn_name = fn.fn_name` >> gvs[] >> metis_tac[]) >>
+  fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
+     fn_directly_calls_def] >> metis_tac[]
 QED

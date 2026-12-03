@@ -12,6 +12,7 @@
 
 Theory fnFrameBoundary
 Ancestors
+  fcgAnalysisProps
   fnFrameBoundaryGenRet fnFrameBoundaryEntryParams fnFrameBoundaryInvoke
   genFrameSim frameRel codegen
   contextCodegenRel codegenRel stackOpAsmSim stackOpSim blockSimHelpers

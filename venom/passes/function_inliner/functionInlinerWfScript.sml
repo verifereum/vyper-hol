@@ -149,6 +149,33 @@ Proof
   PairCases_on `x` >> simp[] >> strip_tac >> gvs[]
 QED
 
+Theorem inline_one_site_cases:
+  inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
+  ?b i next raw.
+    find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+    let p = inline_prefix ist.is_inline_count;
+        ret = return_block_label p ist.is_label_counter in
+    inline_call_site p ret ist.is_next_inst_id caller callee b i = (next,raw) /\
+    ist' = ist with <|is_inline_count := SUC ist.is_inline_count;
+                     is_label_counter := ist.is_label_counter + 1;
+                     is_next_inst_id := next|> /\
+    (caller' = raw \/
+     ?rb. lookup_block ret raw.fn_blocks = SOME rb /\
+          caller' = fix_inline_phis (EL b caller.fn_blocks).bb_label ret rb raw)
+Proof
+  strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  qexistsl [`b`, `i`] >> simp[] >>
+  Cases_on `inline_call_site
+    (inline_prefix ist.is_inline_count)
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    ist.is_next_inst_id caller callee b i` >>
+  rename1 `inline_call_site _ _ _ _ _ b i = (next,raw)` >>
+  qexists `raw` >>
+  Cases_on `lookup_block
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    raw.fn_blocks` >> gvs[]
+QED
+
 Theorem inline_one_site_counter:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   ist'.is_inline_count = SUC ist.is_inline_count
@@ -228,19 +255,32 @@ Proof
        clone_basic_block_def]
 QED
 
+Theorem rewrite_inline_blocks_map:
+  !bbs args outs r k.
+    FST (rewrite_inline_blocks args outs r bbs k) =
+    MAP (\bb. FST (rewrite_inline_block args outs r bb k)) bbs
+Proof
+  Induct >> simp[rewrite_inline_blocks_def] >> rpt gen_tac >>
+  rpt (pairarg_tac >> gvs[]) >>
+  first_x_assum (qspecl_then [`args`, `outs`, `r`, `k`] mp_tac) >>
+  simp[]
+QED
+
+Theorem rewrite_inline_block_label[simp]:
+  (FST (rewrite_inline_block args outs r bb k)).bb_label = bb.bb_label
+Proof
+  simp[rewrite_inline_block_def] >> pairarg_tac >> simp[]
+QED
+
 Theorem rewrite_inline_blocks_labels:
   !bbs ops outs r q bbs' q'.
     rewrite_inline_blocks ops outs r bbs q = (bbs',q') ==>
     MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) bbs
 Proof
-  Induct_on `bbs` >- simp[rewrite_inline_blocks_def] >>
-  rpt gen_tac >> simp[Once rewrite_inline_blocks_def] >>
-  pairarg_tac >>
-  Cases_on `rewrite_inline_blocks ops outs r bbs q` >>
-  simp[] >> strip_tac >> gvs[] >>
-  first_x_assum drule >> simp[] >>
-  gvs[rewrite_inline_block_def] >>
-  Cases_on `rewrite_inline_insts ops outs r h.bb_instructions q` >> gvs[]
+  rpt strip_tac >>
+  mp_tac (Q.SPECL [`bbs`, `ops`, `outs`, `r`, `q`] rewrite_inline_blocks_map) >>
+  simp[] >> disch_then SUBST1_TAC >>
+  simp[MAP_MAP_o, combinTheory.o_DEF]
 QED
 
 Theorem clone_basic_block_well_formed:
@@ -908,18 +948,10 @@ Theorem inline_one_site_ids:
      ALL_DISTINCT (fn_ir_inst_ids caller' ++ rest))
 Proof
   rpt gen_tac >> strip_tac >>
-  drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  drule inline_one_site_cases >> simp[] >> strip_tac >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
-  Cases_on `inline_call_site
-    (inline_prefix ist.is_inline_count)
-    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
-    ist.is_next_inst_id caller callee b i` >>
-  rename1 `inline_call_site _ _ _ _ _ b i = (next,spliced)` >>
   drule_all inline_call_site_id_layout >> strip_tac >>
   drule_all inliner_fresh_ids >> strip_tac >>
-  Cases_on `lookup_block
-     (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
-     spliced.fn_blocks` >>
   gvs[fix_inline_phis_ids]
 QED
 
@@ -959,14 +991,10 @@ Proof
     (qspecl_then [`caller`, `callee`, `site`, `ist`, `caller'`, `ist'`, `[]`]
        mp_tac inline_one_site_ids >>
      gvs[wf_function_def, inliner_fn_ids_distinct]) >>
-  drule inline_one_site_SOME >>
+  drule inline_one_site_cases >>
   simp_tac (srw_ss() -* ["string"]) [LET_THM] >> strip_tac >>
   drule find_invoke_site_indices >>
   simp[Excl "isPREFIX", Excl "isPREFIX_def"] >> strip_tac >>
-  Cases_on `inline_call_site
-    (inline_prefix ist.is_inline_count)
-    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
-    ist.is_next_inst_id caller callee b i` >>
   rename1 `inline_call_site _ _ _ _ _ b i = (next,spliced)` >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
@@ -989,7 +1017,6 @@ Proof
   `fn_has_entry spliced` by
     (qpat_x_assum `fn_labels spliced = _` mp_tac >>
      Cases_on `spliced.fn_blocks` >> simp[fn_has_entry_def, fn_labels_def]) >>
-  Cases_on `lookup_block r spliced.fn_blocks` >>
   gvs[wf_function_def, inliner_fn_ids_distinct, fix_inline_phis_structure,
       fix_inline_phis_ids, GSYM EVERY_MEM,
       Excl "isPREFIX", Excl "isPREFIX_def"] >>

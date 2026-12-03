@@ -1,7 +1,7 @@
 Theory ctorDeployMemoryRunMemEntryShiftedFrontier
 Ancestors
   ctorDeployMemoryFrontier allocaFrontierRoom actualAllocCredit allocaBudgetProps allocaFrontierBound
-  allocaBudgetProps venomInst venomState finite_map pred_set list arithmetic words
+  venomInst venomState finite_map pred_set list arithmetic words
 
 (* The deployment's immutables region is reserved before the first ALLOCA;
    credit is measured against the shifted total, without moving any address. *)

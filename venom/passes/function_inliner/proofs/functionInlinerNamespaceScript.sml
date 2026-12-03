@@ -180,7 +180,7 @@ Theorem qualified_inline_one_site_vars_in:
     EVERY (inst_vars_in P) (fn_insts caller')
 Proof
   rpt gen_tac >> strip_tac >>
-  drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  drule inline_one_site_cases >> simp[] >> strip_tac >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
   `MEM (EL i (EL b caller.fn_blocks).bb_instructions) (fn_insts caller)` by
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
@@ -190,8 +190,7 @@ Proof
       ist.is_next_inst_id caller callee b i)))` by
     (irule inline_call_site_vars_in >> simp[oEL_THM] >> rpt strip_tac >>
      irule qualified_origin_call_return_arity >> metis_tac[]) >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >>
-  strip_tac >> gvs[] >> metis_tac[fix_inline_phis_vars_in]
+  gvs[] >> metis_tac[fix_inline_phis_vars_in]
 QED
 
 Theorem qualified_origin_vars_bound:

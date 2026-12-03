@@ -88,12 +88,7 @@ Theorem runtime_reachable_raw_fmp_opcode[local]:
 Proof
   strip_tac >>
   drule lower_vyper_runtime_unit_fn_ptr_ok >> strip_tac >>
-  `!s0 ctx fn inst s. raw_reachable s0 ctx fn inst s ==>
-    MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn)` by
-    (ho_match_mp_tac raw_reachable_ind >>
-     simp[active_inst_def, fn_labels_def] >> rpt strip_tac >>
-     metis_tac[lookup_function_MEM, MEM_fn_insts, EL_MEM]) >>
-  first_x_assum (drule_then strip_assume_tac) >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
   `fn_ptr_ok P fn` by
     (qpat_assum `EVERY (fn_ptr_ok P) _`
        (qspec_then `fn` mp_tac o REWRITE_RULE [EVERY_MEM]) >>

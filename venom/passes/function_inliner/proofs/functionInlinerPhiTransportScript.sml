@@ -3,7 +3,7 @@ Theory functionInlinerPhiTransport
 Ancestors
   functionInlinerDefs functionInlinerSiteLayout simplifyCfgMergeEntry simplifyCfgControl
   instIdxIndep venomExecProofs venomExecSemantics venomWf
-  cfgTransform venomInst venomState passSimulationProps indexedLists list rich_list arithmetic
+  cfgTransform cfgNormSim venomInst venomState passSimulationProps indexedLists list rich_list arithmetic
 
 Theorem inline_eval_one_phi_repair:
   phi_well_formed inst.inst_operands /\
@@ -295,13 +295,11 @@ Proof
         case lookup_block call_bb.bb_label (TAKE bidx caller.fn_blocks) of
           NONE => SOME call_bb
         | SOME earlier => SOME earlier` by
-        (`bidx < LENGTH caller.fn_blocks /\ EL bidx caller.fn_blocks = call_bb` by fs[oEL_THM] >>
-         `caller.fn_blocks =
-           TAKE bidx caller.fn_blocks ++ call_bb::DROP (bidx + 1) caller.fn_blocks` by
-           metis_tac[TAKE_DROP, DROP_EL_CONS] >>
-         pop_assum (fn th => CONV_TAC (LAND_CONV (RAND_CONV (REWR_CONV th)))) >>
-         simp[cfgNormSimTheory.lookup_block_APPEND] >>
-         CASE_TAC >> simp[Once lookup_block_def, FIND_thm]) >>
+        (fs[oEL_THM] >>
+         qspecl_then [`bidx`, `caller.fn_blocks`,
+           `EL bidx caller.fn_blocks`, `call_bb.bb_label`]
+           mp_tac lookup_block_lupdate_label >>
+         simp[LUPDATE_SAME]) >>
       drule inline_call_site_lookup_call >>
       disch_then (qspecl_then [`ret`, `p`, `fresh`, `i`, `callee`] assume_tac) >>
       Cases_on `lookup_block call_bb.bb_label (TAKE bidx caller.fn_blocks)` >>

@@ -6,7 +6,7 @@ Theory functionInlinerOrigin
 Ancestors
   functionInlinerContract functionInlinerWf functionInlinerDefs
   functionInlinerSiteLayout functionInlinerShapeCheck o1PassContract unitShapeDefs callLayoutDefs
-  fcgDefs fmpLowerProps irSupply cfgTransform
+  fcgDefs fcgAnalysisProps irSupply cfgTransform
   indexedLists venomInst venomWfProps venomWf venomExecProofs list rich_list arithmetic string
 
 Inductive qualified_origin:
@@ -61,9 +61,8 @@ Theorem inline_one_site_name:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   caller'.fn_name = caller.fn_name
 Proof
-  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
-  gvs[]
+  strip_tac >> drule inline_one_site_cases >> simp[] >> strip_tac >>
+  gvs[] >> metis_tac[inline_call_site_name, pairTheory.SND]
 QED
 
 Theorem inline_call_site_original_label:
@@ -84,11 +83,10 @@ Theorem inline_one_site_original_label:
   MEM l (fn_labels caller') /\ ~isPREFIX "inl" l ==>
   MEM l (fn_labels caller)
 Proof
-  strip_tac >> drule inline_one_site_SOME >>
+  strip_tac >> drule inline_one_site_cases >>
   simp[Excl "isPREFIX", Excl "isPREFIX_def"] >> strip_tac >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
   gvs[fix_inline_phis_structure, Excl "isPREFIX", Excl "isPREFIX_def"] >>
-  metis_tac[inline_call_site_original_label]
+  metis_tac[inline_call_site_original_label, pairTheory.SND]
 QED
 
 Theorem qualified_origin_input_ok:
@@ -256,10 +254,9 @@ Theorem inline_one_site_nonphi_origin:
       (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
       ist.is_next_inst_id caller callee b i)))
 Proof
-  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
-  qexistsl [`b`, `i`] >> simp[] >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
-  gvs[] >> metis_tac[fix_inline_phis_nonphi_origin]
+  strip_tac >> drule inline_one_site_cases >> simp[] >> strip_tac >>
+  qexistsl [`b`, `i`] >> gvs[] >>
+  metis_tac[fix_inline_phis_nonphi_origin]
 QED
 
 Theorem inline_one_site_return_origin:
@@ -357,21 +354,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem inliner_reachable_call_edge:
-  inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  inst.inst_operands = Label target::args ==>
-  fn_directly_calls (reachable_ctx ctx) fn.fn_name target
-Proof
-  rpt strip_tac >>
-  `ctx_wf (reachable_ctx ctx)` by
-    fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
-  `lookup_function fn.fn_name (reachable_ctx ctx).ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
-     fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  simp[fn_directly_calls_def] >> metis_tac[]
-QED
-
 (* Nonempty paths in the fixed original call graph. *)
 Definition inliner_call_path_def:
   inliner_call_path ctx =
@@ -397,8 +379,10 @@ Theorem inliner_reachable_call_path:
   inst.inst_operands = Label target::args ==>
   inliner_call_path ctx fn.fn_name target
 Proof
-  metis_tac[inliner_call_path_def, relationTheory.TC_SUBSET,
-            inliner_reachable_call_edge]
+  strip_tac >>
+  `ctx_wf (reachable_ctx ctx)` by
+    fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
+  metis_tac[inliner_call_path_def, relationTheory.TC_SUBSET, invoke_direct_call]
 QED
 
 Theorem inline_one_site_selected_call:
@@ -577,12 +561,11 @@ Theorem inline_one_site_phi_labels_closed:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   inliner_phi_labels_closed caller'
 Proof
-  rpt strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
-  qpat_x_assum `caller' = _` mp_tac >> CASE_TAC >> strip_tac >>
+  rpt strip_tac >> drule inline_one_site_cases >> simp[] >> strip_tac >>
   gvs[]
-  >- metis_tac[inline_call_site_phi_labels_closed] >>
+  >- metis_tac[inline_call_site_phi_labels_closed, pairTheory.SND] >>
   irule fix_inline_phis_labels_closed >> conj_tac
-  >- metis_tac[inline_call_site_phi_labels_closed] >>
+  >- metis_tac[inline_call_site_phi_labels_closed, pairTheory.SND] >>
   drule lookup_block_MEM >> drule lookup_block_label >>
   simp[fn_labels_def, MEM_MAP] >> metis_tac[]
 QED
