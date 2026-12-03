@@ -609,7 +609,7 @@ val replay_other_stop =
        (ACCEPT_TAC o MATCH_MP ld_active_inst_member o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_active))) >>
   `MEM fn8 (stage 8).ctx_functions` by
     (qpat_assum `raw_reachable vs0 (stage 8) fn8 inst8 s8`
-      (ACCEPT_TAC o MATCH_MP (SPEC_ALL raw_visit_function_member))) >>
+      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
   `inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET` by
     (qpat_assum `!i. i <= 9 ==> o1_ctx_shape (stage i) /\ _`
        (qspec_then `8` mp_tac) >>
@@ -921,7 +921,7 @@ val replay_endpoint_native_success =
   strip_tac >>
   `MEM sf (stage 7).ctx_functions` by
     (qpat_assum `raw_reachable v7 (stage 7) sf inst8 u7`
-      (ACCEPT_TAC o MATCH_MP (SPEC_ALL raw_visit_function_member))) >>
+      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
   `dft_fn_rel sf fn8` by
     (map_every (fn pat => qpat_assum pat mp_tac)
       [`MEM sf (stage 7).ctx_functions`, `fn8 = dft_fn sf`,

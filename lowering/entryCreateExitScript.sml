@@ -1,7 +1,7 @@
 (* Recover the failed CREATE from the selected terminating raw run. *)
 Theory entryCreateExit
 Ancestors
-  createSizeExit entryCreateReject requestCutEntryFacts stepWriteFootprintBase
+  createSizeExit entryCreateReject stepWriteFootprintBase
   lowerDloadPtrRawReachable fragExec gasFocusReplayExit[qualified,ignore_grammar]
   contextRawReachable contextCodegenRel venomRunBounded venomWf venomState
   venomInst arithmetic words list ctorDeployRunBounded actualDecoderPackaging
@@ -17,7 +17,7 @@ Proof
   `!err. run_context fuel ctx vs <> Error err` by
     metis_tac[exit_result_not_error] >>
   drule_all raw_reached_oversized_create_terminal >> strip_tac >>
-  `MEM fn ctx.ctx_functions` by metis_tac[raw_visit_function_member] >>
+  `MEM fn ctx.ctx_functions` by metis_tac[raw_reachable_members] >>
   `ALL_DISTINCT (fn_labels fn)` by
     fs[EVERY_MEM, wf_function_def, fn_labels_def] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
