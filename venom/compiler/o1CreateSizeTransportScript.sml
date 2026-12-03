@@ -675,16 +675,7 @@ Triviality o1_pre_walk_reached_external_operands:
   ?f s. raw_reachable vs unit.cu_context f i s /\
     !op. eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
-    simp[o1_contract_simplify_cfg_pre_walk] >>
-  drule_all mapped_pass_stage >> strip_tac >>
-  `o1_step_contract rp (CFP_Simple VP_DretDesugar)` by
-    simp[o1_contract_dret_desugar_pre_walk] >>
-  drule unit_labels_wf_namespace >> strip_tac >>
-  `ctx_pass_stage rp (CFP_Simple VP_DretDesugar) any_view mid.cu_context pre.cu_context` by
-    metis_tac[mapped_pass_stage] >>
-  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
+  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
   `ctx_wf pre.cu_context /\ wf_invoke_targets pre.cu_context` by
     metis_tac[o1_ctx_shape_wf] >>
   `ctx_agree (fcg_is_reachable (fcg_analyze pre.cu_context)) pre.cu_context C0` by
@@ -699,12 +690,11 @@ Proof
      (impl_tac >- (simp[] >> metis_tac[ctx_agree_sym])) >>
      disch_then (mp_tac o Q.SPECL [`g`, `i`, `t`]) >>
      simp[]) >>
-  `raw_reachable vs mid.cu_context g i t` by metis_tac[] >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
      simp[EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
-  drule_all (Q.INST [`C` |-> `unit.cu_context`, `CT` |-> `mid.cu_context`]
+  drule_all (Q.INST [`C` |-> `unit.cu_context`, `CT` |-> `pre.cu_context`]
     simplify_cfg_reached_external_operands) >> metis_tac[]
 QED
 

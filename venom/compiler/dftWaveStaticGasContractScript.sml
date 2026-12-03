@@ -1,6 +1,7 @@
 (* One source oracle witnesses simulation, abort requests and wave memory. *)
 Theory dftWaveStaticGasContract
 Ancestors
+  o1CtxShapeProps
   dftStaticContextSim dftStaticRequestSim dftGasRequestRel dftContractGas
   dftGasOracleFromList dftGasOracleToList dftGasOracleSim dftGasOracleDefs
   o1RequestContract o1PassContract o1PassLift unitShapeDefs dftRunRel dftDefs
@@ -74,7 +75,7 @@ Proof
   conj_tac
   >- (rw[ctx_sim_fuel_def] >>
       irule gas_dft_dead_result >>
-      simp[run_context_not_ok, o1_ctx_shape_run_context_no_intret] >>
+      simp[run_context_not_ok, o1_ctx_shape_no_intret] >>
       qexistsl [`ev_context orc fuel C vs'`, `ev_context orc fuel C' vs'`] >>
       simp[] >> irule dft_ev_context_sim_static >> simp[] >>
       metis_tac[gas_res_rel_terminates]) >>

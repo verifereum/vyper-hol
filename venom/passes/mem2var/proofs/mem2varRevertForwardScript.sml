@@ -5,25 +5,7 @@ Ancestors
   mem2varInvariant mem2varDefs ptrDiscipline unitTransformDefs
   contextCodegenRel codegenRel venomWf venomExecSemantics venomState
   passSimulationDefs finite_map list words venomExecProofs mem2varFrame
-  frameViewMemory regularCallEmitSim venomMemProps simplifyCfgFrameRf
-
-Theorem m2v_step_back_assign_eval:
-  step_inst fuel ctx inst s = OK t /\
-  ~is_terminator inst.inst_opcode /\
-  step_back_assign inst op = SOME op' ==>
-  eval_operand op t = eval_operand op' s
-Proof
-  rpt strip_tac >> Cases_on `op` >>
-  gvs[step_back_assign_def, eval_operand_def]
-  >- (Cases_on `MEM s' inst.inst_outputs` >>
-      gvs[AllCaseEqs()]
-      >- (Cases_on `inst.inst_operands` >> gvs[] >>
-          gvs[step_inst_non_invoke, step_inst_base_def,
-              AllCaseEqs(), lookup_var_def, update_var_def, FLOOKUP_UPDATE])
-      >> simp[eval_operand_def] >>
-      metis_tac[venomInstProofsTheory.step_preserves_non_output_vars])
-  >> metis_tac[step_inst_preserves_labels_always]
-QED
+  frameViewMemory regularCallEmitSim venomMemProps simplifyCfgFrameRf frameReachableAssignAlias
 
 Theorem m2v_public_eval_operand:
   m2v_public_rel fn s t /\ m2v_fresh_names_disjoint fn /\
@@ -101,6 +83,21 @@ Proof
   metis_tac[]
 QED
 
+Theorem m2v_reachable_call_free[local]:
+  !vs ctx stk PG G tn f inst s.
+    frame_reachable vs ctx stk PG G tn f inst s ==>
+    !name root.
+      ctx.ctx_entry = SOME name /\
+      lookup_function name ctx.ctx_functions = SOME root /\
+      EVERY (\ins. ins.inst_opcode <> INVOKE) (fn_insts root) ==>
+      stk = [] /\ f = root
+Proof
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[]
+  >- (drule_all ctxLookupAgreeHelpersTheory.EVERY_active_inst >> simp[]) >>
+  gvs[EXISTS_MEM, EVERY_MEM]
+QED
+
 Theorem m2v_reachable_prefix:
   !vs ctx stk PG G tn f inst s.
     frame_reachable vs ctx stk PG G tn f inst s ==>
@@ -116,64 +113,12 @@ Theorem m2v_reachable_prefix:
           (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
         eval_operand p s = eval_operand q s)
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
-  >- (rpt strip_tac >> gvs[enters_block_def] >>
-      drule eval_phis_preserves_current_bb >> strip_tac >>
-      `lookup_block lbl f.fn_blocks = SOME bb` by
-        (irule venomExecProofsTheory.MEM_lookup_block >>
-         gvs[wf_function_def, venomInstTheory.fn_labels_def]) >>
-      gvs[] >>
-      `!xs. EVERY (\ins. ins.inst_opcode <> ASSIGN)
-         (TAKE (phi_prefix_length xs) xs)` by
-        (gen_tac >> mp_tac (Q.SPEC `xs` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
-         simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >>
-         first_x_assum drule >> simp[]) >>
-      `p = q` by
-        (gvs[scfg_same_after_nonassigns]) >> simp[])
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-      rpt strip_tac >>
-      drule_all venomInstProofsTheory.step_preserves_control_flow >>
-      strip_tac >> gvs[active_inst_def] >>
-      rename1 `MEM oldbb f.fn_blocks` >>
-      `lookup_block oldbb.bb_label f.fn_blocks = SOME oldbb` by
-        (irule venomExecProofsTheory.MEM_lookup_block >>
-         gvs[wf_function_def, venomInstTheory.fn_labels_def]) >>
-      rename1 `step_inst fuel ctx (EL s.vs_inst_idx src.bb_instructions) s = OK s'` >>
-      `src = oldbb` by
-        (fs[wf_function_def, venomInstTheory.fn_labels_def] >>
-         metis_tac[venomExecProofsTheory.MEM_lookup_block, optionTheory.SOME_11]) >>
-      gvs[rich_listTheory.TAKE_SUC_BY_TAKE, REVERSE_SNOC,
-          same_after_assigns_def, AllCaseEqs()] >>
-      Cases_on `step_back_assign (EL s.vs_inst_idx oldbb.bb_instructions) p` >>
-      gvs[] >>
-      Cases_on `step_back_assign (EL s.vs_inst_idx oldbb.bb_instructions) q` >>
-      gvs[] >>
-      `eval_operand p s' = eval_operand q s'` by
-        metis_tac[m2v_step_back_assign_eval] >>
-      Cases_on `p` >> Cases_on `q` >>
-      gvs[eval_operand_def, lookup_var_def])
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-      rpt strip_tac >> gvs[enters_block_def] >>
-      drule eval_phis_preserves_current_bb >> strip_tac >>
-      rename1 `lookup_block s'.vs_current_bb f.fn_blocks = SOME entered` >>
-      `lookup_block bb.bb_label f.fn_blocks = SOME bb` by
-        (irule venomExecProofsTheory.MEM_lookup_block >>
-         gvs[wf_function_def, venomInstTheory.fn_labels_def]) >>
-      gvs[] >>
-      `!xs. EVERY (\ins. ins.inst_opcode <> ASSIGN)
-         (TAKE (phi_prefix_length xs) xs)` by
-        (gen_tac >> mp_tac (Q.SPEC `xs` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
-         simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >>
-         first_x_assum drule >> simp[]) >>
-      `p = q` by gvs[scfg_same_after_nonassigns] >> simp[])
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-      drule_all ctxLookupAgreeHelpersTheory.EVERY_active_inst >> simp[])
-  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  gvs[EVERY_MEM, EXISTS_MEM]
+  rpt strip_tac >> drule_all m2v_reachable_call_free >>
+  strip_tac >> gvs[] >>
+  drule frame_alias_reachable_invariant >> strip_tac >>
+  first_x_assum irule >> fs[wf_function_def] >>
+  qexists_tac `bb` >> gvs[wf_function_def, venomInstTheory.fn_labels_def] >>
+  irule venomExecProofsTheory.MEM_lookup_block >> simp[]
 QED
 
 Theorem m2v_reachable_same_after_assigns:
@@ -202,9 +147,9 @@ Proof
   Cases_on `inst.inst_outputs` >> gvs[] >>
   `!op. eval_operand op t =
      eval_operand (if op = Var h then HD inst.inst_operands else op) s` by
-    (gen_tac >> irule m2v_step_back_assign_eval >>
+    (gen_tac >> irule frame_alias_step_operand >>
      qexistsl_tac [`ctx`, `fuel`, `inst`] >>
-     Cases_on `op` >> simp[step_back_assign_def, venomInstTheory.is_terminator_def] >>
+     Cases_on `op` >> simp[step_back_assign_def] >>
      rpt strip_tac >> gvs[] >> IF_CASES_TAC >> simp[]) >>
   first_x_assum (qspec_then `op` mp_tac) >>
   Cases_on `op` >>
@@ -375,13 +320,13 @@ Proof
     gvs[m2v_public_rel_def, m2v_equiv_def, m2v_frame_def, venom_state_component_equality] >>
   Cases_on `LENGTH s1.vs_returndata < w2n sz`
   >- (disj2_tac >> once_rewrite_tac[exec_block_def] >>
-      gvs[step_inst_non_invoke, step_inst_base_def, stateEquivTheory.lift_result_def,
+      gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, stateEquivTheory.lift_result_def,
            m2v_public_finish]) >>
   qabbrev_tac `bytes = TAKE (w2n sz) s1.vs_returndata` >>
   qabbrev_tac `ss = write_memory_with_expansion (w2n dest) bytes s1` >>
   qabbrev_tac `tt = write_memory_with_expansion (w2n dest) bytes s2` >>
   `step_inst fuel ctx copy s1 = OK ss /\ step_inst fuel ctx copy s2 = OK tt` by
-    (gvs[step_inst_non_invoke, step_inst_base_def, Abbr `ss`, Abbr `tt`, Abbr `bytes`]) >>
+    (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, Abbr `ss`, Abbr `tt`, Abbr `bytes`]) >>
   `exec_block fuel ctx bb s1 = exec_block fuel ctx bb (ss with vs_inst_idx := SUC s1.vs_inst_idx) /\
    exec_block fuel ctx bb s2 = exec_block fuel ctx bb (tt with vs_inst_idx := SUC s1.vs_inst_idx)` by
     (conj_tac >> CONV_TAC (LHS_CONV (REWR_CONV exec_block_def)) >>
@@ -404,11 +349,11 @@ Proof
   >- (disj1_tac >> metis_tac[]) >>
   `!op. eval_operand op (ss with vs_inst_idx := SUC s1.vs_inst_idx) = eval_operand op s1` by
     (gen_tac >> `eval_operand op ss = eval_operand op s1` by
-      (irule m2v_step_back_assign_eval >>
+      (irule frame_alias_step_operand >>
        qexistsl_tac [`ctx`, `fuel`, `copy`] >>
        `copy.inst_outputs = []` by
          (`inst_wf copy` by metis_tac[] >> gvs[inst_wf_def]) >>
-       Cases_on `op` >> simp[step_back_assign_def, venomInstTheory.is_terminator_def]) >>
+       Cases_on `op` >> simp[step_back_assign_def]) >>
      Cases_on `op` >> gvs[eval_operand_def, lookup_var_def]) >>
   `eval_operand p' s' = SOME dest /\ eval_operand rds' s' = SOME sz` by
     (conj_tac >>
@@ -429,7 +374,7 @@ Proof
   qpat_x_assum `!op. eval_operand op (ss with vs_inst_idx := _) = _` kall_tac >>
   disj2_tac >> asm_rewrite_tac[] >>
   once_rewrite_tac[exec_block_def] >>
-  simp[step_inst_non_invoke, step_inst_base_def,
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs,
        GSYM read_memory_def, stateEquivTheory.lift_result_def,
        revert_state_def, GSYM halt_state_def, m2v_public_finish]
 QED
