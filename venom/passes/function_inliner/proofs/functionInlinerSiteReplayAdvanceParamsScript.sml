@@ -89,3 +89,36 @@ Proof
   `j = a.ia_inst` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   gvs[]
 QED
+
+Theorem inl_advance_retained_param_code:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f [] a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  is_param_opcode i.inst_opcode ==>
+  a.ia_inst = i
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  drule_all inl_site_position_wf >> strip_tac >>
+  `ALL_DISTINCT (fn_labels f.if_fn) /\ ALL_DISTINCT (fn_labels a.ia_fn)` by fs[wf_function_def] >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE` by
+    (qpat_x_assum `is_param_opcode _` mp_tac >> Cases_on `i.inst_opcode` >> simp[is_param_opcode_def]) >>
+  `?bb. lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+        get_instruction bb f.if_state.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_block_lookup] >>
+  `?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+        get_instruction tb a.ia_state.vs_inst_idx = SOME a.ia_inst` by
+    metis_tac[active_inst_block_lookup] >>
+  Cases_on `f.if_fn = site.site_caller` >- (
+    `~(f.if_state.vs_current_bb = site.site_block.bb_label /\
+       f.if_state.vs_inst_idx = site.site_index)` by
+      (strip_tac >> fs[inl_site_layout_def, LET_THM] >> metis_tac[optionTheory.SOME_11]) >>
+    `(f.if_state.vs_current_bb = site.site_block.bb_label ==> f.if_state.vs_inst_idx <> site.site_index)` by
+      metis_tac[] >>
+    `lookup_block f.if_state.vs_current_bb site.site_caller.fn_blocks = SOME bb` by (simp[] >> (bossLib.gvs [])) >>
+    drule_all inl_site_layout_caller_inst >> simp[LET_THM] >> strip_tac >>
+    fs[inl_site_frame_position_def, inl_caller_pc_def, LET_THM] >>
+    metis_tac[optionTheory.SOME_11]) >>
+  fs[inl_site_frame_position_def] >> metis_tac[optionTheory.SOME_11]
+QED
