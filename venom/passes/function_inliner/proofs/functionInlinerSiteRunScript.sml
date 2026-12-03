@@ -1244,8 +1244,10 @@ Proof
     (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
      qpat_x_assum `!e. MEM e _ ==> o1_fn_shape _ e` (drule_then mp_tac) >>
      simp[o1_fn_shape_def, reachable_ctx_def]) >>
-  Cases_on `r` >> gvs[terminates_def] >>
-  metis_tac[run_blocks_not_OK, run_blocks_no_return]
+  `!ret post. run_context fuel C vs <> IntRet ret post` by
+    (rpt gen_tac >> irule venomRetPropsTheory.run_context_not_int_ret >>
+     gvs[entry_fn_no_return_def] >> metis_tac[optionTheory.SOME_11]) >>
+  Cases_on `r` >> gvs[terminates_def] >> metis_tac[run_blocks_not_OK]
 QED
 
 Theorem inl_execution_prefix_after_block:
