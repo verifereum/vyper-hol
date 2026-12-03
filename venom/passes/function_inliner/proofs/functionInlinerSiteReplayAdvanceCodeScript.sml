@@ -140,3 +140,25 @@ Proof
     fs[SUBSET_DEF] >>
   drule_all inl_site_clone_variable_fresh >> simp[]
 QED
+
+Theorem inl_site_replay_disjoint:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn ==>
+  !g u v. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==>
+    g.if_var u <> f.if_var v
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  drule o1LowerDloadOccurrenceTheory.occ_frame_reachable_projection >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_saved_raw >> strip_tac >>
+  `!g. MEM g rest ==> ?k. raw_reachable vs C g.if_fn k g.if_state` by
+    (Cases_on `rest` >> fs[] >>
+     rename1 `case tail of [] => _ | _ => _` >> Cases_on `tail` >>
+     gvs[inl_saved_frame_def] >> metis_tac[]) >>
+  rpt gen_tac >> disch_tac >>
+  irule inl_site_replay_frame_disjoint >> metis_tac[]
+QED

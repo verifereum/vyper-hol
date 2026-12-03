@@ -1,6 +1,7 @@
 Theory functionInlinerSiteReplayAdvance
 Ancestors
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
+  functionInlinerSiteReplayAdvanceCode
   functionInlinerSiteInv functionInlinerContract o1LowerDloadOccurrence
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel frameJointTransition frameExecutionPrefix
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
@@ -55,9 +56,9 @@ Proof
 QED
 
 Triviality inl_replay_block_occurrence:
-  inl_occurrence_at vs C q n owner U B HP H /\
-  q = JointConfig stk PG G tn fn i s oms om hs h /\
-  joint_transition C q (SOME (OriginBlock fuel post)) q' ==>
+  inl_occurrence_at vs C (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel post)) q' ==>
   inl_occurrence_at vs C q' n owner U B HP (entry_prov fn post H)
 Proof
   strip_tac >> gvs[joint_transition_block_iff, inl_occurrence_at_def] >>
@@ -269,4 +270,111 @@ Proof
   asm_rewrite_tac[] >> rpt conj_tac >> asm_rewrite_tac[] >>
   TRY (first_x_assum irule >> asm_rewrite_tac[]) >>
   metis_tac[inl_param_values_extend_maps]
+QED
+
+Triviality inl_replay_phi_entry_fields:
+  !instrs s t. eval_phis s instrs = OK t ==>
+    t.vs_fmp = s.vs_fmp /\ t.vs_params = s.vs_params
+Proof
+  Induct >> simp[eval_phis_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[update_var_def] >> metis_tac[]
+QED
+
+Triviality inl_replay_enter_fields:
+  enters_block fn (jump_to lbl s) t ==>
+  t.vs_fmp = s.vs_fmp /\ t.vs_params = s.vs_params /\ t.vs_halted = s.vs_halted
+Proof
+  simp[enters_block_def, jump_to_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule inl_replay_phi_entry_fields >> drule eval_phis_preserves_halted >> simp[]
+QED
+
+Triviality inl_replay_first_nonphi:
+  !xs. phi_prefix_length xs < LENGTH xs ==>
+       (EL (phi_prefix_length xs) xs).inst_opcode <> PHI
+Proof
+  Induct >> simp[phi_prefix_length_def] >> gen_tac >>
+  Cases_on `h.inst_opcode = PHI` >> simp[]
+QED
+
+Triviality inl_replay_enter_nonphi:
+  ALL_DISTINCT (fn_labels fn) /\ enters_block fn s t /\ active_inst fn i t ==>
+  i.inst_opcode <> PHI
+Proof
+  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+  gvs[enters_block_def, AllCaseEqs()] >>
+  drule eval_phis_preserves_current_bb >> strip_tac >>
+  fs[get_instruction_def, AllCaseEqs()] >>
+  metis_tac[inl_replay_first_nonphi, optionTheory.SOME_11]
+QED
+
+Theorem inl_site_replay_block_pack:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  wf_function fn /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel (jump_to l s))) q' /\
+  enters_block fn (jump_to l s) sn /\
+  is_terminator a.ia_inst.inst_opcode /\
+  step_inst_base a.ia_inst a.ia_state = OK (jump_to k a.ia_state) /\
+  enters_block a.ia_fn (jump_to k a.ia_state) t /\
+  inl_site_frame_position site (f with if_state := sn) rest (a with ia_state := t) /\
+  inl_R lo D (entry_taint_vars fn (jump_to l s) tn) sites dyn (inl_site_clone_ids site)
+    ((f with <|if_state := sn;
+       if_occ := entry_prov fn (jump_to l s) H;
+       if_prov := entry_prov fn (jump_to l s) G;
+       if_tvar := (entry_taint_vars fn (jump_to l s) tn).t_var|>)::rest) t /\
+  inl_available f.if_var sn t /\ EVERY (\g. inl_available g.if_var g.if_state t) rest ==>
+  ?f' b. inl_site_boundary vs C C' lo D site q' n owner U B HP
+    (entry_prov fn (jump_to l s) H) f' rest b suspended sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inl_occurrence_at vs C (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H` by
+    fs[inl_occurrence_at_def, inl_site_boundary_def] >>
+  drule_all inl_replay_block_occurrence >> strip_tac >>
+  qpat_x_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
+  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `s1 = sn` by gvs[enters_block_def, AllCaseEqs()] >>
+  qpat_x_assum `s1 = sn` SUBST_ALL_TAC >>
+  `inst'.inst_opcode <> PHI` by metis_tac[inl_replay_enter_nonphi, wf_function_def] >>
+  qabbrev_tac `f1 = f with if_state := sn` >>
+  qabbrev_tac `a1 = a with ia_state := t` >>
+  `?j. active_inst a1.ia_fn j a1.ia_state` by
+    (`active_inst f1.if_fn inst' f1.if_state` by simp[Abbr`f1`] >>
+     drule_all inl_site_position_active >> simp[]) >>
+  qabbrev_tac `b = a1 with ia_inst := j` >>
+  `inl_at_activation vs C' b` by
+    (`a.ia_inst.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+     `~(jump_to k a.ia_state).vs_halted` by
+       (`~s.vs_halted` by fs[jump_to_def] >>
+        qpat_assum `inl_R _ _ tn _ _ _ _ _`
+          (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+        simp[jump_to_def] >> metis_tac[]) >>
+     fs[Abbr`b`, Abbr`a1`, inl_at_activation_def] >>
+     `active_inst a.ia_fn a.ia_inst a.ia_state` by
+       (drule execution_prefix_active >> simp[]) >>
+     irule execution_prefix_block >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`0`, `a.ia_inst`, `jump_to k a.ia_state`, `a.ia_state`] >>
+     simp[step_inst_non_invoke] >> simp[jump_to_def]) >>
+  `sn.vs_fmp = s.vs_fmp /\ t.vs_fmp = a.ia_state.vs_fmp /\
+   sn.vs_params = s.vs_params /\ t.vs_params = a.ia_state.vs_params` by
+    metis_tac[inl_replay_enter_fields] >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn sn t` by
+    (qpat_x_assum `inl_dynamic_geometry _ dyn s _` mp_tac >>
+     asm_rewrite_tac[inl_dynamic_geometry_def]) >>
+  `!xs Us. inl_saved_activations vs C' lo D site sites dyn a xs Us suspended ==>
+           inl_saved_activations vs C' lo D site sites dyn b xs Us suspended` by
+    (rpt strip_tac >> irule inl_saved_activations_advance >>
+     qexistsl_tac [`a`, `dyn`, `sites`] >> simp[Abbr`b`, Abbr`a1`, SUBMAP_REFL]) >>
+  qexistsl_tac [`f1 with <|if_occ := entry_prov fn (jump_to l s) H;
+       if_prov := entry_prov fn (jump_to l s) G;
+       if_tvar := (entry_taint_vars fn (jump_to l s) tn).t_var|>`, `b`] >>
+  qpat_x_assum `q' = _` SUBST_ALL_TAC >>
+  fs[inl_site_boundary_def, inl_occurrence_at_def, Abbr`f1`, Abbr`b`, Abbr`a1`] >>
+  Cases_on `rest` >> gvs[inl_site_frame_position_def] >>
+  TRY (Cases_on `f.if_fn = site.site_caller` >> gvs[]) >>
+  TRY (rename1 `case tail of [] => _ | _ => _` >> Cases_on `tail` >> gvs[]) >>
+  metis_tac[]
 QED
