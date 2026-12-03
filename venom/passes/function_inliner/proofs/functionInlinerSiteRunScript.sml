@@ -8,7 +8,8 @@ Ancestors
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
   frameExecutionPrefix frameInvokeReturn lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
-  contextRawReachable
+  contextRawReachable allocaCacheProps allocaFrontierBound lowerDloadFrontier
+  venomMemProofs vyperCompiler
   ctxLookupAgree ctxLookupAgreeHelpers o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
@@ -742,6 +743,72 @@ Proof
   ho_match_mp_tac execution_prefix_ind >>
   simp[inl_pending_context_def] >>
   metis_tac[raw_reachable_next, raw_reachable_block]
+QED
+
+Triviality inl_cache_enter:
+  alloca_cache_matches fn s /\ enters_block fn s t ==> alloca_cache_matches fn t
+Proof
+  metis_tac[enters_block_alloca_fields, alloca_cache_matches_fields]
+QED
+
+Theorem inl_raw_alloca_cache:
+  !vs C fn inst s. raw_reachable vs C fn inst s ==>
+    vs.vs_allocas = FEMPTY ==> alloca_cache_matches fn s
+Proof
+  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  >- (irule alloca_cache_matches_empty >>
+      drule enters_block_alloca_fields >> simp[])
+  >- (`alloca_cache_matches fn s'` by
+        metis_tac[alloca_cache_matches_step, active_inst_mem_fn_insts] >>
+      irule alloca_cache_matches_fields >>
+      qexists_tac `s'` >> simp[])
+  >- metis_tac[inl_cache_enter, alloca_cache_matches_step, active_inst_mem_fn_insts] >>
+  `cs.vs_allocas = FEMPTY` by gvs[setup_callee_def, AllCaseEqs()] >>
+  metis_tac[inl_cache_enter, alloca_cache_matches_empty]
+QED
+
+Triviality inl_alloca_next_step:
+  step_inst fuel C inst s = OK s' ==>
+  s'.vs_alloca_next =
+    if inst.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas inst.inst_id = NONE
+    then s.vs_alloca_next + alloca_size inst else s.vs_alloca_next
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
+  >- (drule_all step_inst_invoke_alloca_fields >> simp[]) >>
+  fs[step_inst_non_invoke] >> Cases_on `inst.inst_opcode = ALLOCA`
+  >- (drule_all_then strip_assume_tac alloca_success_literal >>
+      gvs[step_inst_base_opcode_eqs, exec_alloca_def, eval_operand_def,
+         update_var_def, alloca_size_def, AllCaseEqs()]) >>
+  simp[] >> metis_tac[step_inst_base_preserves_alloca_fields]
+QED
+
+Triviality inl_alloca_bound_after_step:
+  raw_reachable vs C fn inst s /\ inlined_frames_fit vs C /\
+  s.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> s.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  step_inst fuel C inst s = OK s' ==>
+  s'.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> s'.vs_alloca_next <= w2n vs.vs_initial_fmp)
+Proof
+  strip_tac >> drule inl_alloca_next_step >> disch_then SUBST1_TAC >>
+  Cases_on `inst.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas inst.inst_id = NONE` >>
+  simp[] >> fs[inlined_frames_fit_def] >> metis_tac[]
+QED
+
+Theorem inl_raw_alloca_next_bound:
+  !vs0 ctx fn inst s. raw_reachable vs0 ctx fn inst s ==> inlined_frames_fit vs0 ctx ==>
+    s.vs_alloca_next < dimword (:256) /\
+    (ctx_has_dalloca ctx ==> s.vs_alloca_next <= w2n vs0.vs_initial_fmp)
+Proof
+  ho_match_mp_tac raw_reachable_strongind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac
+  >- (drule enters_block_alloca_fields >> simp[] >> strip_tac >>
+      `raw_reachable vs0 ctx fn inst s` by metis_tac[raw_reachable_entry] >>
+      fs[inlined_frames_fit_def] >> metis_tac[])
+  >- (fs[] >> drule_all inl_alloca_bound_after_step >> simp[])
+  >- (fs[] >> drule_all inl_alloca_bound_after_step >>
+      drule ld_enters_block_frontier >> simp[]) >>
+  fs[] >> metis_tac[ld_enters_block_frontier, ld_setup_callee_frontier]
 QED
 
 Theorem inl_pending_context_root:
