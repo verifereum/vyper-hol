@@ -14,7 +14,7 @@ Ancestors
   functionInlinerSiteReachParamRoute functionInlinerSiteReachReturnRoute
   functionInlinerSiteFitVarSupport functionInlinerSiteReachCalls
   frameRelocationCleanOperands frameRelocationOpaque venomOperandProps stackPlanGen callLayoutDefs
-  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar]
+  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode
 
 Theorem inl_reach_synthetic_requests[local]:
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
@@ -753,4 +753,38 @@ Proof
   qpat_x_assum `!v. op_taint p.rc_taint (Var v) = _` (qspec_then `v` mp_tac) >>
   Cases_on `v = EL k outs` >>
   simp[step_taint_def, op_taint_def, set_var_taint_def, FLOOKUP_UPDATE]
+QED
+
+Theorem inl_reach_return_jump_target:
+  inl_site_layout C C' id ist ist' site /\ inl_at_activation vs C' a /\
+  a.ia_fn = site.site_target /\ a.ia_state = first.rc_state /\
+  first.rc_fn = site.site_target /\ t.rc_fn = first.rc_fn /\
+  get_instruction site.site_block (SUC site.site_index) = SOME next /\
+  lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
+  ALL_DISTINCT (fn_labels first.rc_fn) /\ ~first.rc_state.vs_halted /\
+  inl_reach_copy_steps C' k first t /\ inl_reach_active t /\
+  t.rc_inst.inst_opcode = JMP /\ step_inst fuel C' t.rc_inst t.rc_state = OK raw /\
+  exec_block fuel C' bb first.rc_state = OK (jump_to site.site_return p) /\
+  enters_block t.rc_fn raw post /\ active_inst t.rc_fn ti post ==>
+  raw = jump_to site.site_return p /\ post = raw /\ ti = next /\
+  inl_at_activation vs C' (a with <|ia_inst := ti; ia_state := post|>) /\
+  entry_prov t.rc_fn raw t.rc_prov = t.rc_prov /\
+  entry_taint_vars t.rc_fn raw t.rc_taint = t.rc_taint
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `raw = jump_to site.site_return p` by metis_tac[inl_reach_return_copy_jump] >>
+  `t.rc_fn = site.site_target` by metis_tac[] >>
+  `enters_block site.site_target (jump_to site.site_return p) post` by metis_tac[] >>
+  `lookup_block a.ia_state.vs_current_bb site.site_target.fn_blocks = SOME bb` by metis_tac[] >>
+  `exec_block fuel C' bb a.ia_state = OK (jump_to site.site_return p)` by metis_tac[] >>
+  `post = jump_to site.site_return p /\
+   entry_prov site.site_target raw t.rc_prov = t.rc_prov /\
+   entry_taint_vars site.site_target raw t.rc_taint = t.rc_taint` by
+    (drule_all inl_reach_return_enter_zero >> simp[]) >>
+  `inl_at_activation vs C' (a with <|ia_inst := next; ia_state := post|>)` by
+    (drule_all inl_replay_clone_continuation >> simp[]) >>
+  `active_inst site.site_target next post` by
+    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  `ti = next` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  gvs[]
 QED
