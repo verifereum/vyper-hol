@@ -7,7 +7,9 @@ Ancestors
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
   frameExecutionPrefix lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
-  cfgTransform frameFiniteControl
+  cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
+  frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
+  functionInlinerContract venomWf
 
 Definition inl_active_result_def:
   inl_active_result C fn s r <=>
@@ -104,6 +106,73 @@ Proof
   strip_tac >> irule inl_active_result_exit >> simp[] >>
   irule finite_step_block_exit >> simp[] >>
   irule finite_step_invoke_exit >> metis_tac[]
+QED
+
+Definition inl_pending_context_def:
+  inl_pending_context vs C fn entry <=>
+    !r. finite_run C fn entry r /\
+        ((?post. r = Halt post) \/ (?a post. r = Abort a post)) ==>
+        ?fuel. run_context fuel C vs = r
+End
+
+Theorem inl_pending_context_root:
+  C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl ==>
+  inl_pending_context vs C fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
+Proof
+  simp[inl_pending_context_def] >> rpt strip_tac >>
+  drule (cj 3 finite_execution_realizable) >> strip_tac >>
+  qexists_tac `n` >> simp[run_context_def, run_function_def]
+QED
+
+Theorem inl_pending_context_call:
+  inl_pending_context vs C fn entry /\ ALL_DISTINCT (fn_labels fn) /\
+  execution_prefix C fn entry inst s /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (name,ops) /\
+  lookup_function name C.ctx_functions = SOME callee /\
+  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs ==>
+  inl_pending_context vs C callee cs
+Proof
+  simp[inl_pending_context_def] >> rpt strip_tac >>
+  drule execution_prefix_active >> strip_tac >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  metis_tac[inl_active_result_invoke_exit, inl_active_result_prefix]
+QED
+
+Theorem inl_pending_context_finish:
+  inl_pending_context vs C fn entry /\ ALL_DISTINCT (fn_labels fn) /\
+  execution_prefix C fn entry inst s /\ inl_active_result C fn s r /\
+  ((?post. r = Halt post) \/ (?a post. r = Abort a post)) ==>
+  ?fuel. run_context fuel C vs = r
+Proof
+  simp[inl_pending_context_def] >> metis_tac[inl_active_result_prefix]
+QED
+
+Theorem inl_finite_context_start:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  ?fn entry q w qe d.
+    joint_initial vs C q /\ decorated_run C fn entry r q 0 w qe d
+Proof
+  strip_tac >> drule_all ld_run_context_entry >> strip_tac >>
+  `finite_run C fn s0 r` by
+    (qpat_x_assum `run_blocks fuel C fn s0 = r` (SUBST_ALL_TAC o SYM) >>
+     irule (cj 3 finite_execution_complete) >>
+     Cases_on `run_blocks fuel C fn s0` >> gvs[terminates_def]) >>
+  drule finite_run_entry_active >> strip_tac >>
+  `p = s1` by gvs[enters_block_def] >>
+  qabbrev_tac `q = JointConfig [] [] FEMPTY entry_taint fn inst' s1 [] FEMPTY []
+    [OriginInitial s0; OriginObserve (OriginSnapshot fn [] FEMPTY FEMPTY inst' s1)]` >>
+  `joint_initial vs C q` by
+    (simp[Abbr`q`] >> metis_tac[joint_initial_entry]) >>
+  `ALL_DISTINCT (fn_labels fn) /\ EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions`
+    by (fs[inliner_shape_ok_def, EVERY_MEM, wf_function_def] >>
+        metis_tac[lookup_function_MEM]) >>
+  qpat_assum `finite_run C fn s0 r`
+    (mp_tac o MATCH_MP (cj 3 finite_decoration_complete)) >>
+  disch_then (qspecl_then [`q`, `0`, `s1`] mp_tac) >>
+  simp[Abbr`q`, decoration_entry_def, decoration_at_def] >>
+  metis_tac[]
 QED
 
 Theorem inl_execution_prefix_after_block:
