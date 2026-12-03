@@ -44,7 +44,7 @@ Ancestors
   bodyFullBopOperandEntry[qualified] gasOutcomeFullZeroPrefixMods[qualified]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   gasOutcomeInitialDomainMods[qualified] exprSimAbiDecodeCompose[qualified]
-  bodyAppendStorageLinkedSource bodyAppendNestedSource bodyFullTargetDefs[qualified] internalReturnMemoryMem[qualified] bodyAppendToplevelWordEntry[qualified] bodySliceCodeSourceMods[qualified]
+  bodyAppendStorageLinkedSource bodyAppendMainSource bodyFullTargetDefs[qualified] internalReturnMemoryMem[qualified] bodyAppendToplevelWordEntry[qualified] bodySliceCodeSourceMods[qualified]
 
 val _ = Parse.hide "body";
 
@@ -3995,7 +3995,7 @@ Theorem body_append_local_nonword_frag_full:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (NameTarget id) e) /\
+  supported_stmt (main_module mods) bindings (Append (NameTarget id) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (NameTarget id) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -4794,7 +4794,7 @@ Theorem body_append_nested_frag_full[local]:
    (?base fld. t = AttributeTarget base fld)) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append t e) /\
+  supported_stmt (main_module mods) bindings (Append t e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append t e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -4825,7 +4825,14 @@ Proof
      first_assum ACCEPT_TAC) >>
   qpat_x_assum `(?bt idx. t = SubscriptTarget bt idx) \/
     (?bt fld. t = AttributeTarget bt fld)` kall_tac >>
-  drule_all_then strip_assume_tac append_nested_source_pre >>
+  drule_all_then assume_tac append_main_target_pre >>
+  `!mid. expr_sim_inv_mods mods cenv cx env mid ==> expr_body_pre_mods mods cenv cx env e mid` by
+    (rpt strip_tac >> irule append_main_rhs_pre >>
+     qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
+     qpat_assum `supported_stmt _ _ _` (irule_at Any) >> simp[]) >>
+  `type_widens_to env.type_defs (expr_type e) elem` by
+    (drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >> gvs[]) >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -6053,7 +6060,7 @@ Theorem body_append_nested_subscript_frag_full:
   body_base_target_full_ok_mods mods exps cx (SubscriptTarget base key) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (SubscriptTarget base key) e) /\
+  supported_stmt (main_module mods) bindings (Append (SubscriptTarget base key) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (SubscriptTarget base key) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -6093,7 +6100,7 @@ Theorem body_append_nested_attribute_frag_full:
   body_base_target_full_ok_mods mods exps cx (AttributeTarget base field) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (AttributeTarget base field) e) /\
+  supported_stmt (main_module mods) bindings (Append (AttributeTarget base field) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (AttributeTarget base field) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -6131,7 +6138,7 @@ Theorem body_append_storage_word_frag_full:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
+  supported_stmt (main_module mods) bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -6272,10 +6279,10 @@ Resume body_append_storage_word_frag_full[root_mods]:
      metis_tac[body_const_cells_agree_immutables]) >>
   `expr_body_pre_mods mods cenv cx env e mid` by
     (`expr_sim_inv_mods mods cenv cx env mid` by simp[Abbr `observed`] >>
-     irule bodyAppendToplevelWordEntryTheory.append_rhs_pre_mods >> simp[] >>
-     conj_tac >- (qexistsl_tac [`ctx`,`exps`] >> simp[]) >>
-     qexistsl_tac [`bindings`,`TopLevelNameTarget (nid0,nid1)`,`env'`,
-        `ret_ty`,`cenv.ce_module`,`tops`] >> simp[]) >>
+     irule append_main_rhs_pre >>
+     qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
+     qpat_assum `supported_stmt _ _ _` (irule_at Any) >> simp[]) >>
   suspend "rhs_code_mods"
 QED
 
@@ -6539,7 +6546,7 @@ Theorem body_append_storage_aggregate_frag_full[local]:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
+  supported_stmt (main_module mods) bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -6572,7 +6579,13 @@ Proof
   qpat_assum `!st. eval_target_place cx (TopLevelNameTarget (nid0,nid1)) st = _`
     (qspec_then `es` assume_tac) >>
   `body_expr_full_ok_mods mods exps cx e` by metis_tac[] >>
-  drule_all_then strip_assume_tac append_linked_rhs_pre >>
+  `expr_body_pre_mods mods cenv cx env e es` by
+    (irule append_main_rhs_pre >>
+     qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+     qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
+     qpat_assum `supported_stmt _ _ _` (irule_at Any) >> simp[]) >>
+  `type_widens_to env.type_defs (expr_type e) elem` by
+    (drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >> gvs[]) >>
   `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -6972,7 +6985,7 @@ Theorem body_append_storage_bytestring_frag_full:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
+  supported_stmt (main_module mods) bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -7008,7 +7021,7 @@ Theorem body_append_storage_flat_copy_frag_full:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
+  supported_stmt (main_module mods) bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -7044,7 +7057,7 @@ Theorem body_append_storage_typed_copy_frag_full:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
+  supported_stmt (main_module mods) bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -7081,7 +7094,7 @@ Theorem body_append_storage_tuple_layout_frag_full:
      body_expr_full_ok_mods mods exps cx e) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (Append (TopLevelNameTarget nid) e) /\
+  supported_stmt (main_module mods) bindings (Append (TopLevelNameTarget nid) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Append (TopLevelNameTarget nid) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
@@ -7111,7 +7124,12 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 05: bypassed to count breaks
+Theorem body_append_local_full:
+  !cx id e.
+    (!s'' p t'.
+       eval_target_place cx (NameTarget id) s'' = (INL p,t') ==>
+       body_expr_full_ok_mods mods exps cx e) ==>
+    body_stmt_full_ok_mods mods exps cx (Append (NameTarget id) e)
 Proof
   rpt gen_tac >> strip_tac >> Cases_on `is_word_type (expr_type e)`
   >- (irule body_append_local_primitive_full >> simp[] >> first_assum ACCEPT_TAC) >>
@@ -7126,33 +7144,7 @@ Proof
   qexistsl_tac [`bindings`, `cap`, `elem`, `env`, `env'`, `exps`, `mods`, `tops`] >>
   simp[] >> first_assum ACCEPT_TAC
 QED
-*)
-Theorem body_append_local_full:
-  !cx id e.
-    (!s'' p t'.
-       eval_target_place cx (NameTarget id) s'' = (INL p,t') ==>
-       body_expr_full_ok_mods mods exps cx e) ==>
-    body_stmt_full_ok_mods mods exps cx (Append (NameTarget id) e)
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 06: bypassed to count breaks
-Proof
-  rpt gen_tac >> strip_tac >>
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
-  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
-  Cases_on `t` >> gvs[] >>
-  irule body_append_nested_frag_full >>
-  qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
-  qpat_assum `type_place_target _ _ = SOME (Type (ArrayT _ (Dynamic _)))` (irule_at Any) >>
-  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
-  qexistsl_tac [`mods`, `exps`] >>
-  gvs[bodyInvSplitTheory.module_body_inv_def] >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem body_append_nested_full:
   !cx t e.
     (!id. t <> NameTarget id) /\ (!nid. t <> TopLevelNameTarget nid) /\
@@ -7161,10 +7153,27 @@ Theorem body_append_nested_full:
     body_base_target_full_ok_mods mods exps cx t ==>
     body_stmt_full_ok_mods mods exps cx (Append t e)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
+     bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  drule_then strip_assume_tac bodyAppendStorageFactsTheory.append_typing_target >>
+  `module_body_inv mods cenv.ce_module tops cenv cx` by
+    fs[bodyInvSplitTheory.module_body_inv_def] >>
+  irule body_append_nested_frag_full >>
+  qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
+  qpat_assum `type_place_target _ _ = SOME (Type (ArrayT _ (Dynamic _)))` (irule_at Any) >>
+  qpat_assum `supported_stmt _ _ _` (irule_at Any) >>
+  qpat_assum `module_body_inv _ cenv.ce_module _ _ _` (irule_at Any) >>
+  qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+  simp[] >> Cases_on `t` >> gvs[] >> first_assum ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 06-focus-1: bypassed to count breaks
+Theorem body_append_storage_full:
+  !cx nid e.
+    (!s'' p t'.
+       eval_target_place cx (TopLevelNameTarget nid) s'' = (INL p,t') ==>
+       body_expr_full_ok_mods mods exps cx e) ==>
+    body_stmt_full_ok_mods mods exps cx (Append (TopLevelNameTarget nid) e)
 Proof
   rpt gen_tac >> strip_tac >>
   rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
@@ -7178,21 +7187,11 @@ Proof
   >- (irule body_append_storage_word_frag_full >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      map_every qexists_tac [`bindings`,`cap`,`elem`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+      qexistsl_tac [`bindings`,`cap`,`elem`,`env`,`env'`,`exps`,`mods`,`tops`] >>
       simp[] >> first_assum ACCEPT_TAC) >>
   irule body_append_storage_aggregate_frag_full >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  map_every qexists_tac [`bindings`,`cap`,`elem`,`env`,`env'`,`exps`,`mods`,`tops`] >>
+  qexistsl_tac [`bindings`,`cap`,`elem`,`env`,`env'`,`exps`,`mods`,`tops`] >>
   simp[] >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem body_append_storage_full:
-  !cx nid e.
-    (!s'' p t'.
-       eval_target_place cx (TopLevelNameTarget nid) s'' = (INL p,t') ==>
-       body_expr_full_ok_mods mods exps cx e) ==>
-    body_stmt_full_ok_mods mods exps cx (Append (TopLevelNameTarget nid) e)
-Proof
-  cheat
 QED
