@@ -4,6 +4,8 @@ Ancestors
   functionInlinerSiteInv functionInlinerContract unitShapeDefs unitTransformDefs
   o1PassContract contextCodegenRel o1LowerDloadOccurrence ptrDiscipline memLocDefs
   allocaFrontierBound stackPlanTypes pointerConfinedDefs
+  frameRelocationCleanValueSteps frameRelocationScalarSteps frameRelocationGuardedValues
+  o1LowerDloadJointIdentity functionInlinerSiteRel
   venomWf venomInst venomState venomExecSemantics venomExecProofs finite_map list
 
 (* Away from PHI and the control-transfer instructions, renaming leaves
@@ -152,4 +154,113 @@ Proof
      !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
     fs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   metis_tac[inl_replay_scalar_exact]
+QED
+
+(* Exact evaluation of the pure scalar operands, restricted to the code
+   families which do not use a pointer base or intentionally carry taint. *)
+Theorem inl_advance_clean_arguments:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ active_inst fn i s /\
+  opaque_use_ok fn /\ f.if_fn = fn /\ f.if_state = s /\
+  f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  (clean_value_shape i \/ MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;
+       EXTCODESIZE;EXTCODEHASH;CALLDATALOAD;NOP;ASSERT;ASSERT_UNREACHABLE]) /\
+  ~MEM i.inst_opcode [ADD;SUB;MUL;LT;GT;EQ] ==>
+  !op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+    op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\ op_taint tn op = {} /\
+    eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_advance_occurrence_env >> strip_tac >>
+  `~is_pointer_preserving_op i.inst_opcode /\
+   ~MEM i.inst_opcode [INVOKE; LT; GT; EQ; ASSIGN; PHI; RET; RETFMP; DRET;
+                        MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
+   mem_read_ops i = NONE /\ mem_write_ops i = NONE` by
+    fs[clean_value_shape_def, scalar_binary_opcode_def, is_pointer_preserving_op_def,
+       mem_read_ops_def, mem_write_ops_def] >>
+  rpt gen_tac >> strip_tac >>
+  `eval_operand op s = SOME x /\
+   (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
+    metis_tac[optionTheory.NOT_NONE_SOME] >>
+  metis_tac[inl_replay_scalar_exact]
+QED
+
+Triviality inl_advance_clean_source_args:
+  inst_wf i /\
+  (clean_value_shape i \/ MEM i.inst_opcode [ASSERT;ASSERT_UNREACHABLE]) /\
+  step_inst_base i s = OK post ==>
+  EVERY (\op. IS_SOME (eval_operand op s)) i.inst_operands
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `clean_value_shape i \/ _` (DISJ_CASES_THEN assume_tac)
+  >- (qpat_x_assum `inst_wf _` kall_tac >>
+      qpat_x_assum `clean_value_shape i` mp_tac >>
+      simp[clean_value_shape_def, scalar_binary_opcode_def, LENGTH_EQ_NUM_compute] >>
+      strip_tac >> gvs[] >> qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+      simp[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
+           AllCaseEqs(), optionTheory.IS_SOME_EXISTS, PULL_EXISTS] >> rpt strip_tac >> simp[]) >>
+  fs[MEM] >> fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+  simp[step_inst_base_opcode_eqs, AllCaseEqs(), optionTheory.IS_SOME_EXISTS, PULL_EXISTS] >>
+  rpt strip_tac >> simp[]
+QED
+
+Theorem inl_advance_clean_value_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ clean_value_shape i /\ inst_wf i /\
+  (!op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+    op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\ op_taint tn op = {} /\
+    eval_operand (inl_map_operand f.if_var op) t = SOME x) /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?v. i.inst_outputs = [v]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> qpat_x_assum `clean_value_shape i` mp_tac >>
+     simp[clean_value_shape_def, scalar_binary_opcode_def] >> strip_tac >>
+     simp[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
+  `EVERY (\op. IS_SOME (eval_operand op f.if_state)) i.inst_operands` by
+    (irule inl_advance_clean_source_args >> metis_tac[]) >>
+  `EVERY (\op. op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\
+                op_taint tn op = {}) i.inst_operands` by
+    (fs[EVERY_MEM, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  `LIST_REL (\a b. !x. eval_operand a f.if_state = SOME x ==> eval_operand b t = SOME x)
+    i.inst_operands j.inst_operands` by
+    (fs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP] >>
+     metis_tac[EL_MEM]) >>
+  fs[inl_effect_outputs_def] >> drule_all inl_clean_value_step >>
+  disch_then (qspecl_then [`PG`, `HP`] (strip_assume_tac o SIMP_RULE bool_ss [LET_THM])) >>
+  simp[inl_effect_result_def, LET_THM]
+QED
+
+Theorem inl_advance_identity_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\ inst_wf i /\
+  MEM i.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] /\
+  (i.inst_opcode <> NOP ==> !op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+     eval_operand (inl_map_operand f.if_var op) t = SOME x) /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `post = f.if_state /\ step_inst_base j t = OK t` by
+    (Cases_on `i.inst_opcode = NOP` >-
+       fs[step_inst_base_opcode_eqs] >>
+     `MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]` by fs[] >>
+     `EVERY (\op. IS_SOME (eval_operand op f.if_state)) i.inst_operands` by
+       (irule inl_advance_clean_source_args >> metis_tac[]) >>
+     `LIST_REL (\a b. eval_operand a f.if_state = eval_operand b t) i.inst_operands j.inst_operands` by
+       (fs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP, EVERY_EL, optionTheory.IS_SOME_EXISTS] >>
+        metis_tac[EL_MEM]) >>
+     `i.inst_opcode = j.inst_opcode` by metis_tac[] >>
+     drule_all inl_identity_step >> simp[]) >>
+  drule_all ld_joint_identity_annotations >>
+  disch_then (qspecl_then [`tn`, `f.if_state`, `f.if_owner`, `PG`, `HP`, `f.if_occ`, `f.if_prov`] mp_tac) >>
+  simp[inl_effect_result_def, LET_THM] >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `f1::rest` >>
+  `f1 = f` by simp[Abbr `f1`, inl_frame_component_equality] >> simp[]
 QED
