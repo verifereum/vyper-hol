@@ -204,11 +204,8 @@ Proof
   `ctx_dload_count C' = 0` by
     (fs[ctx_dload_count_def, SUM_eq_0, MEM_MAP, PULL_EXISTS,
         FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
-  `MEM gn C'.ctx_functions /\ active_inst gn ti t` by
-    (qpat_x_assum `raw_reachable _ _ _ _ _` mp_tac >>
-     MAP_EVERY qid_spec_tac [`t`,`ti`,`gn`,`C'`,`vs`] >>
-     Induct_on `raw_reachable` >> rw[] >> metis_tac[lookup_function_MEM]) >>
-  `MEM ti (fn_insts gn)` by metis_tac[ld_active_inst_member] >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
+  drule contextRawReachableTheory.raw_reachable_active >> strip_tac >>
   `dload_offset_ok C' gn ti t` by
     (fs[dload_offset_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `raw_mem_ok C' gn ti t /\

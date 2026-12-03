@@ -2,7 +2,7 @@
 Theory simplifyCfgMergeStatic
 Ancestors
   simplifyCfgStaticInterface simplifyCfgDefs cfgNormSupplyProofs
-  cfgTransform venomInst list rich_list
+  cfgTransform cfgTransformProps venomInst list rich_list
   simplifyCfgStruct simplifyCfgChainDataflow
 
 Theorem scfg_merge_label:
@@ -77,7 +77,7 @@ Proof
   simp[bb_succs_def, MAP_SNOC, SNOC_APPEND, LAST_APPEND_CONS] >>
   Cases_on `l` >> simp[LAST_CONS_cond, LAST_APPEND_CONS] >>
   Cases_on `x.inst_opcode = PHI` >>
-  simp[get_successors_def, is_terminator_def]
+  simp[get_successors_def, is_terminator_def, subst_label_inst_fields]
 QED
 
 Theorem scfg_chain_lookup:

@@ -2050,7 +2050,7 @@ Theorem focus_cut_nonforwarding[local]:
   ~in_revert_forward tf s ==> ~in_revert_forward sf u
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> strip_tac >>
-  drule_then assume_tac stepWriteFootprintBaseTheory.raw_reachable_active >>
+  drule_then assume_tac contextRawReachableTheory.raw_reachable_active >>
   `wf_function sf` by fs[dft_fn_rel_def] >>
   drule_all_then assume_tac dft_packet_active_block >>
   `s.vs_current_bb = bb.bb_label` by metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>

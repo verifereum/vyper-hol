@@ -316,7 +316,7 @@ Proof
     (simp[unitTransformDefsTheory.dalloca_no_wrap_def] >> strip_tac >>
      `MEM fn' C'.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
      `ALL_DISTINCT (fn_labels fn')` by gvs[EVERY_MEM] >>
-     drule raw_reachable_active >> rewrite_tac[active_inst_def] >> strip_tac >>
+     drule contextRawReachableTheory.raw_reachable_active >> rewrite_tac[active_inst_def] >> strip_tac >>
      `lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb'` by
        (irule MEM_lookup_block >> fs[fn_labels_def]) >>
      `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
@@ -330,7 +330,7 @@ Proof
       metis_tac[]) >>
   `MEM fn' C'.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
   `ALL_DISTINCT (fn_labels fn')` by gvs[EVERY_MEM] >>
-  drule raw_reachable_active >>
+  drule contextRawReachableTheory.raw_reachable_active >>
   rewrite_tac[active_inst_def] >> strip_tac >>
   `lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb'` by
     (irule MEM_lookup_block >> fs[fn_labels_def]) >>

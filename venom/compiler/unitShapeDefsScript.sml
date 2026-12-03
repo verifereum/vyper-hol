@@ -144,6 +144,16 @@ Proof
   metis_tac[]
 QED
 
+Theorem reachable_fn_mem_inst:
+  !fn bb inst.
+    MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+    MEM inst bb.bb_instructions /\ inst.inst_opcode <> PHI ==>
+    MEM inst (fn_insts (reachable_fn fn))
+Proof
+  rpt strip_tac >> simp[MEM_reachable_fn_insts] >>
+  qexistsl [`bb`, `inst`] >> simp[reachable_inst_fields]
+QED
+
 Theorem reachable_fn_insts_mem:
   !fn inst. MEM inst (fn_insts (reachable_fn fn)) ==>
             ?lbl i. MEM i (fn_insts fn) /\ inst = reachable_inst fn lbl i

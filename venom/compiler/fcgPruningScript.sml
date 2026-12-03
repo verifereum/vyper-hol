@@ -4,8 +4,8 @@
 
 Theory fcgPruning
 Ancestors
-  fcgPostorder fcgVisit fcgCorrectnessProof fcgDefs venomWf venomCompilerWf
-  irSupply venomInst relation
+  fcgPostorder fcgVisit fcgCorrectnessProof fcgAnalysisProps fcgDefs venomWf venomCompilerWf
+  irSupply venomInst venomInstProps relation
 
 Theorem MAP_FILTER_fn_name_reachable[local]:
   !fns.
@@ -109,20 +109,6 @@ Proof
   qexists `found` >> gvs[lookup_function_def, listTheory.FIND_thm]
 QED
 
-Theorem distinct_function_names_unique_local[local]:
-  !fns fn1 fn2 name.
-  ALL_DISTINCT (MAP (\fn. fn.fn_name) fns) /\
-  MEM fn1 fns /\ MEM fn2 fns /\
-  fn1.fn_name = name /\ fn2.fn_name = name ==>
-  fn1 = fn2
-Proof
-  Induct_on `fns`
-  >- simp[]
-  >> rpt strip_tac >>
-  Cases_on `fn1 = h` >> Cases_on `fn2 = h` >>
-  gvs[listTheory.MEM_MAP] >> metis_tac[]
-QED
-
 Theorem lookup_function_name[local]:
   !fns name fn.
   lookup_function name fns = SOME fn ==> fn.fn_name = name
@@ -131,22 +117,6 @@ Proof
   simp[lookup_function_def, listTheory.FIND_thm] >>
   rpt strip_tac >>
   Cases_on `h.fn_name = name` >> gvs[lookup_function_def]
-QED
-
-
-Theorem lookup_function_of_MEM_distinct_names[local]:
-  !fns fn.
-  ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM fn fns ==>
-  lookup_function fn.fn_name fns = SOME fn
-Proof
-  rpt strip_tac >>
-  `MEM fn.fn_name (MAP (\f. f.fn_name) fns)` by
-    (simp[listTheory.MEM_MAP] >> metis_tac[]) >>
-  drule lookup_function_exists_for_name_local >> strip_tac >>
-  `MEM found fns` by metis_tac[lookup_function_MEM] >>
-  `found.fn_name = fn.fn_name` by metis_tac[lookup_function_name] >>
-  `found = fn` by metis_tac[distinct_function_names_unique_local] >>
-  gvs[]
 QED
 
 Theorem prune_fcg_reachable_direct_callee:
@@ -205,12 +175,7 @@ Proof
   qexistsl [`lbl`, `rest`] >> simp[] >>
   rewrite_tac[ctx_fn_names_def, prune_fcg_unreachable_names] >>
   simp[listTheory.MEM_FILTER] >>
-  `lookup_function func.fn_name unit.cu_context.ctx_functions = SOME func` by
-    (irule lookup_function_of_MEM_distinct_names >>
-     gvs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  `fn_directly_calls unit.cu_context func.fn_name lbl` by
-    (simp[fn_directly_calls_def] >>
-     qexistsl [`inst`, `rest`] >> simp[]) >>
+  drule_all_then assume_tac invoke_direct_call >>
   conj_tac
   >- (drule_all fcg_analyze_reachable_sound_proof >> strip_tac >> gvs[] >>
       irule fcg_analyze_reachable_complete_proof >> simp[] >>
