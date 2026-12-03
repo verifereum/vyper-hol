@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReplayCallReturn
 Ancestors
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteStep
-  functionInlinerSiteReplayReturnOperands functionInlinerSiteReplayResumeMaps
+  functionInlinerSiteReplayReturnOperands functionInlinerSiteReplayResume
   functionInlinerSiteRel functionInlinerSiteInv functionInlinerContract
   functionInlinerDefs functionInlinerSiteLayout o1ScheduleDecompHelpers
   frameJointTransition frameHistoryCfg frameExecutionPrefix o1LowerDloadOccurrence reachableNonhalted
@@ -300,7 +300,7 @@ Theorem inl_site_replay_clone_call:
   s.vs_inst_idx = site.site_index ==>
   ?HP' f' a'. inl_site_boundary vs C C' lo D site q' (SUC n) n
     (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) B HP' FEMPTY
-    f' [f] a' suspended sites dyn
+    f' [f] a' suspended sites dyn /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qpat_x_assum `joint_transition _ _ _ _`
