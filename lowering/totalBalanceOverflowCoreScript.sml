@@ -4,6 +4,22 @@ Ancestors
   totalBalanceCallTrace vyperBalanceOverflow e2eDefs e2eDeployDefs
   vfmTotalBalance
 
+Theorem source_result_ok_error_not_exempt:
+  source_result_ok r ==> !e. r = INR (Error e) ==> ~unspecified_behaviour_exempt tops e
+Proof
+  simp[unspecified_behaviour_exempt_def] >>
+  rpt strip_tac >> gvs[source_result_ok_def]
+QED
+
+Theorem source_result_ok_not_exempt:
+  source_result_ok res ==> ~source_exempt tops (res,am',rqs)
+Proof
+  Cases_on `res` >> simp[source_exempt_def] >>
+  rename1 `source_result_ok (INR ex) ==> _` >>
+  Cases_on `ex` >> simp[] >>
+  metis_tac[source_result_ok_error_not_exempt]
+QED
+
 Theorem total_balance_accounts_after_transfer:
   value_transfer_ok tx accounts ==>
   total_balance (accounts_after_transfer tx accounts) = total_balance accounts

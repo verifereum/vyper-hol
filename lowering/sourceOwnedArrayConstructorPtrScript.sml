@@ -359,7 +359,9 @@ Resume source_array_init_owned_sequence[physical_run]:
   `((FLOOKUP s.vs_allocas index_st.cs_next_id = NONE /\ p = s.vs_alloca_next) \/
     (FLOOKUP s.vs_allocas index_st.cs_next_id = SOME (p,32) /\
      p < dimword (:256) /\ p+32 <= s.vs_alloca_next))` by
-    (asm_simp_tac bool_ss [] >> metis_tac[LESS_EQ_LESS_TRANS, DECIDE ``p <= p+32``]) >>
+    (qpat_assum `index_st.cs_next_id = _` SUBST1_TAC >>
+     asm_rewrite_tac[optionTheory.NOT_SOME_NONE, optionTheory.NOT_NONE_SOME] >>
+     decide_tac) >>
   `FLOOKUP t.vs_allocas index_st.cs_next_id = SOME (p,32) /\
     (!id. id <> index_st.cs_next_id ==>
       FLOOKUP t.vs_allocas id = FLOOKUP s.vs_allocas id) /\
@@ -374,7 +376,9 @@ Resume source_array_init_owned_sequence[physical_run]:
      gvs[] >> Cases_on `FLOOKUP s.vs_allocas (loop_st.cs_next_id-2) = NONE` >> simp[]) >>
   mp_tac (Q.INST [`st` |-> `index_st`, `st'` |-> `loop_st`, `p` |-> `p`, `t` |-> `t`]
     calldata_index_init_owned_fields) >>
-  (impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[])) >> strip_tac >>
+  (impl_tac >-
+    (asm_rewrite_tac[optionTheory.NOT_SOME_NONE, optionTheory.NOT_NONE_SOME] >>
+     metis_tac[])) >> strip_tac >>
   qexistsl_tac [`t`,`p`] >>
   map_every (fn pat => qpat_assum pat mp_tac)
     [`run_inst_seq (emitted_insts st loop_st) s = OK t`,
@@ -620,10 +624,15 @@ Resume source_owned_nonbulk_array_ptr[initialize]:
   (* Attach ghosts to this exact successful physical trace. *)
   `not_fresh_at st root /\ (!x. src = Var x ==> not_fresh_at st x)` by
     (conj_tac >- (irule (iffLR calldata_operand_live_not_fresh) >> first_assum ACCEPT_TAC) >>
-     rpt strip_tac >> irule (iffLR calldata_operand_live_not_fresh) >> metis_tac[]) >>
+     gen_tac >> disch_then (fn eq =>
+       qpat_assum `abi_decoder_operand_live st.cs_next_var src`
+         (ACCEPT_TAC o MATCH_MP (iffLR calldata_operand_live_not_fresh) o
+          PURE_REWRITE_RULE [eq]))) >>
   `d < dimword (:256)` by decide_tac >>
   drule actual_index_init_literal_site >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[] >>
+  `MEM inst (fn_insts fn)` by
+    (qpat_assum `!ins. MEM ins (emitted_insts header_st loop_st) ==> MEM ins (fn_insts fn)`
+       irule >> first_assum ACCEPT_TAC) >>
   `alloca_size inst = 32` by
     (qpat_assum `inst.inst_opcode = _` mp_tac >>
      qpat_assum `inst.inst_operands = _` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
