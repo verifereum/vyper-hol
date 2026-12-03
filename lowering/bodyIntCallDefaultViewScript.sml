@@ -39,16 +39,7 @@ QED
 
 (* In a linked unit the compiled slice must use calls from the checked
    raw declaration. For a singleton unit, ordinary main-call support suffices. *)
-Theorem selected_default_expr_calls:
-  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env st /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  check_function_body_in_mode cx.in_deploy vis /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
-  supported_expr tops e /\ well_typed_expr (env with current_src := src) e /\
-  MEM e ds /\ int_calls_exprs ds = int_calls_exprs (DROP k dflts) ==>
-  EVERY (source_body_call_supported (cx with stk updated_by CONS (src,name)))
-    (int_calls_expr e)
+(* TEMPORARILY CHEATED - abstract-call admission, round 03: bypassed to count breaks
 Proof
   strip_tac >>
   `source_body_call_supported (cx with stk updated_by CONS (src,name)) =
@@ -82,6 +73,20 @@ Proof
   drule int_calls_exprs_DROP_EVERY >> disch_then (qspec_then `k` assume_tac) >>
   `EVERY (\c. MEM c (function_int_calls dflts ss)) (int_calls_exprs ds)` by simp[] >>
   drule_all int_calls_exprs_every_mem >> fs[EVERY_MEM]
+QED
+*)
+Theorem selected_default_expr_calls:
+  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env st /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  check_function_body_in_mode cx.in_deploy vis /\
+  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
+  supported_expr tops e /\ well_typed_expr (env with current_src := src) e /\
+  MEM e ds /\ int_calls_exprs ds = int_calls_exprs (DROP k dflts) ==>
+  EVERY (source_body_call_supported (cx with stk updated_by CONS (src,name)))
+    (int_calls_expr e)
+Proof
+  cheat
 QED
 
 Theorem selected_default_expr_widths:

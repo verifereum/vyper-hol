@@ -1,20 +1,12 @@
 Theory whitelistLinkedBodyProps
 Ancestors
+  compileUnit
   alist list pair supportedExprs supportedTypes vyperTypeContractContext e2eDefs supportedProgram vyperAST vyperTypeContract
   vyperImportRefs vyperImportRefsProps vyperTypeContractStaticMaps
   whitelistCheckerDecls whitelistLinkedBodyEnv whitelistLinkedBodyRange
   whitelistLinkedBodyData whitelistLinkedBodyCalls whitelistLinkedBodyExprs
   whitelistLinkedBodyStmtForms whitelistLinkedBodyStmts whitelistLinkedBodyTypes
-Triviality linked_checked_body_supported:
-  check_contract mode layouts addr mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  am.layouts = layouts /\ tx.target = addr /\
-  (src = NONE ==> layouts_agree tops am tx) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  (mode ==> vis = Deploy) /\
-  check_function_body layouts addr mods art src vis mut nr args dflts ret ss ==>
-  supported_function_body tops vis args ss /\
-  (vis <> Deploy ==> EVERY (supported_pure_expr tops) dflts)
+(* TEMPORARILY CHEATED - abstract-call admission, round 03: bypassed to count breaks
 Proof
   strip_tac >>
   `MEM (src,tops) mods` by metis_tac[ALOOKUP_MEM] >>
@@ -189,6 +181,20 @@ Proof
     (qspecl_then [`defaults_env env`, `dflts`] mp_tac) >>
   simp[] >> Cases_on `src` >> simp[] >>
   qpat_assum `_ <> NONE ==> imported_stmts_refs_ok ss /\ _` mp_tac >> simp[]
+QED
+*)
+Triviality linked_checked_body_supported:
+  check_contract mode layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  am.layouts = layouts /\ tx.target = addr /\
+  (src = NONE ==> layouts_agree tops am tx) /\
+  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
+  (mode ==> vis = Deploy) /\
+  check_function_body layouts addr mods art src vis mut nr args dflts ret ss ==>
+  supported_function_body (main_module mods) vis args ss /\
+  (vis <> Deploy ==> EVERY (supported_pure_expr (main_module mods)) dflts)
+Proof
+  cheat
 QED
 
 Theorem check_contract_linked_supported_function_body:

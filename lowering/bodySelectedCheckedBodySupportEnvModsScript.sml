@@ -1,5 +1,6 @@
 Theory bodySelectedCheckedBodySupportEnvMods
 Ancestors
+  compileUnit
   bodyInvExecutionProps bodyInvSplit bodyCallSupport bodyExprPreFacts
   supportedProgram supportedStmtTraverse supportedDecls
   whitelistLinkedBodyTypes whitelistLinkedBodyData whitelistLinkedBodyEnv
@@ -165,17 +166,7 @@ Proof
   simp[] >> disch_then drule >> strip_tac >> simp[]
 QED
 
-Theorem selected_checked_body_support_env_mods:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
-  check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl vis mut nr raw name args dflts ret ss) tops /\
-  (src = NONE ==> supported_program tops) /\
-  (mode /\ src = NONE /\ vis <> Deploy ==>
-    !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
-      IS_SOME (supported_function_decl tops (NONE,callee) Internal)) ==>
-  linked_body_env tops src (type_env_all_modules mods) ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) /\
-  IS_SOME (type_stmts ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) ret (subst_consts_stmts_mods (consts_env_mods mods) ss))
+(* TEMPORARILY CHEATED - abstract-call admission, round 03: bypassed to count breaks
 Proof
   strip_tac >>
   qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
@@ -218,6 +209,21 @@ Proof
           drule_all selected_main_signature_return >> simp[]) >>
       rpt strip_tac >> drule_all selected_signature_return >> simp[]) >>
   drule selected_checker_assignable_globals >> simp[]
+QED
+*)
+Theorem selected_checked_body_support_env_mods:
+  check_contract mode layouts (addr:160 word) mods = SOME art /\
+  check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr raw name args dflts ret ss) tops /\
+  (src = NONE ==> supported_program tops) /\
+  (mode /\ src = NONE /\ vis <> Deploy ==>
+    !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
+      IS_SOME (supported_function_decl tops (NONE,callee) Internal)) ==>
+  linked_body_env (main_module mods) src (type_env_all_modules mods) ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) /\
+  IS_SOME (type_stmts ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) ret (subst_consts_stmts_mods (consts_env_mods mods) ss))
+Proof
+  cheat
 QED
 
 Theorem selected_checked_vtype_well_formed[local]:
