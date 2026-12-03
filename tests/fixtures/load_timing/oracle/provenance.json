@@ -98,7 +98,7 @@
     },
     {
       "path": "bytecode/patches/5375-annotation-size-typecheck.patch",
-      "sha256": "8fc529af55b5857843b37642e03f7f0e298ea8cad8852670bc8687568a6ebea4"
+      "sha256": "f07409a9ca45d4bdbd6aba795960313cebc3b8e66d14121cfedf465f86a373f3"
     },
     {
       "path": "bytecode/patches/5386-complex-compare-reject.patch",

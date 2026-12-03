@@ -115,10 +115,9 @@ cannot recover, such as the spelling of Hex values.
 The patched pin type-checks annotation sizes before exporting their annotated
 ASTs. `T[expr]`, `Bytes[expr]`, `String[expr]` and `DynArray[T, expr]` therefore
 use the same typed expression translation and bounded folder as other constant
-positions. No separate mathematical annotation evaluator is used. The patch
-rejects overflowing and incompatible intermediate expressions without changing
-accepted sizes. HOL matches sizes in accepted compiler exports; it does not
-duplicate the compiler's rejection pass over arbitrary JSON.
+positions. The compiler uses the first candidate integer type that accepts the
+expression. For example, `(1 - 2) + 3` checks as `int256` and gives size
+`2`. HOL matches sizes in accepted compiler exports.
 
 For legacy exports and imported functions the compiler leaves untyped,
 `jsonASTLib.count_expr` still supplies `uint256` where a type is missing and
