@@ -12,7 +12,8 @@ Ancestors
   stackBoundSoundness callTrace guardSourceAlignment
   e2eTransactionWorld linkedCompilePhases codegenAsmProgOk asmOptNonemptyFinalizer
   linkedCallPremises e2eLifecycle loweringStateRelDefs linkedDeployHorizon linkedCallWorldFrame linkedCallWorldStorage
-
+Libs
+  e2eSingletonLib
 
 (* Deployment couples installed code with typing, deployment and storage
    facts for every well-typed transaction to the address. *)
@@ -425,22 +426,6 @@ Proof
   metis_tac[call_ready_deployed_mods]
 QED
 
-local
-  fun singleton_equivalence linked original =
-    let
-      val (linked_vars, linked_body) = strip_forall (concl linked)
-      val (original_vars as fin :: policy :: tops :: rest, _) =
-        strip_forall (concl original)
-      val instance = subst
-        (ListPair.mapEq (op |->)
-          (linked_vars, fin :: policy :: ``[(NONE:num option, ^tops)]`` ::
-            ``[]:(string # num) list`` :: rest))
-        linked_body
-    in
-      mk_eq (list_mk_forall (original_vars, instance), concl original)
-    end
-in
-
 Theorem e2e_deploy_correctness_deployed_mods_singleton:
   ^(singleton_equivalence e2e_deploy_correctness_deployed_mods
       e2e_deploy_correctness_deployed)
@@ -467,5 +452,3 @@ Proof
        call_within_mods_singleton, calldata_dispatch_mods_singleton,
        gas_source_exempt_mods_singleton]
 QED
-
-end
