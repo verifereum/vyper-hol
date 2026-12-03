@@ -40,21 +40,7 @@ Proof
   `reachable_fcg_acyclic pre.cu_context (fcg_analyze pre.cu_context)` by gvs[] >>
   `o1_ctx_shape unit.cu_context` by metis_tac[o1_source_unit_ok_ctx_shape] >>
   `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
-  qpat_assum `run_pipeline_stages _ _ _ _ = SOME (pre,t)`
-    (strip_assume_tac o MATCH_MP o1_pre_walk_runs) >>
-  rename1 `run_mapped_functions _ (CFP_Simple VP_DretDesugar) mid tm = SOME (pre,t)` >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
-     unit.cu_context mid.cu_context /\
-   o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok tm` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
-     simp[o1_contract_simplify_cfg_pre_walk]) >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
-     mid.cu_context pre.cu_context` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
-     simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
-  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
+  drule_all o1_pre_walk_stage >> strip_tac >>
   `EVERY (\fn. EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn))
       unit.cu_context.ctx_functions` by
     (fs[o1_source_unit_ok_def, EVERY_MEM, raw_opcode_ok_def] >> metis_tac[]) >>

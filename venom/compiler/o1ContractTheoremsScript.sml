@@ -11,11 +11,11 @@
  *)
 Theory o1ContractTheorems
 Ancestors
-  o1PassContract o1DretDesugarContract o1ContractFmpLowering unitMemInv
+  o1PassContract o1DretDesugarContract unitMemInv
   o1ContractCfgNorm
   venomPassSchedule venomCompilerTypes o1ContractLowerDloadStage
   o1ContractSimplifyCfg o1ContractSue
-  o1ContractMakeSsa o1ContractConcretize
+  o1ContractMakeSsa
 
 (* ===== The pre-walk runs ===== *)
 
