@@ -2,7 +2,8 @@ Theory functionInlinerSiteStep
 Ancestors
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
-  frameRelocationValues frameRelocationStoreSteps o1LowerDloadRelocationKernel
+  frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
+  o1LowerDloadRelocationKernel o1LowerDloadShared
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
   venomState finite_map pred_set words list
@@ -518,6 +519,229 @@ Proof
   simp[inl_site_memory_agree_def, FLOOKUP_UPDATE] >>
   conj_tac >- metis_tac[ld_memory_agree_mono] >>
   rpt gen_tac >> IF_CASES_TAC >> gvs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality inl_site_memory_agree_add_site:
+  inl_site_memory_agree sites dyn lo mask sm tm /\ mask SUBSET mask' /\
+  ((?j. j < z /\ b+j NOTIN mask') ==>
+   FLOOKUP sites id = SOME (b,c,z)) ==>
+  inl_site_memory_agree (sites |+ (id,(b,c,z))) dyn lo mask' sm tm
+Proof
+  simp[inl_site_memory_agree_def, ld_memory_agree_def, SUBSET_DEF,
+       FLOOKUP_UPDATE] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality inl_exec_alloca_cache:
+  inst.inst_outputs = [v] ==>
+  ?b z s0.
+    exec_alloca inst s (sz:bytes32) = OK (update_var v (n2w b) s0) /\
+    s0 = s with <|vs_allocas := s.vs_allocas |+ (inst.inst_id,(b,z));
+                  vs_alloca_next :=
+                    if inst.inst_id IN FDOM s.vs_allocas then s.vs_alloca_next
+                    else s.vs_alloca_next + w2n sz|> /\
+    (!a k. FLOOKUP s.vs_allocas inst.inst_id = SOME (a,k) ==> b = a /\ z = k) /\
+    (FLOOKUP s.vs_allocas inst.inst_id = NONE ==> b = s.vs_alloca_next /\ z = w2n sz) /\
+    s.vs_allocas SUBMAP s0.vs_allocas
+Proof
+  strip_tac >> Cases_on `FLOOKUP s.vs_allocas inst.inst_id`
+  >- (qexistsl_tac [`s.vs_alloca_next`, `w2n sz`] >>
+      fs[FLOOKUP_DEF, AllCaseEqs()] >>
+      simp[exec_alloca_def, FLOOKUP_DEF, SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE] >>
+      metis_tac[]) >>
+  PairCases_on `x` >> qexistsl_tac [`x0`, `x1`, `s`] >>
+  fs[FLOOKUP_DEF, AllCaseEqs()] >> simp[exec_alloca_def, FLOOKUP_DEF] >>
+  `s.vs_allocas |+ (inst.inst_id,(x0,x1)) = s.vs_allocas`
+    by (irule FUPDATE_ELIM >> simp[]) >>
+  simp[]
+QED
+
+Triviality inl_vars_agree_extend_sites:
+  inl_vars_agree sites dyn f t /\ sites SUBMAP next /\
+  f'.if_state.vs_vars = f.if_state.vs_vars /\ t'.vs_vars = t.vs_vars /\
+  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
+  f'.if_occ = f.if_occ /\ f'.if_prov = f.if_prov /\ f'.if_tvar = f.if_tvar ==>
+  inl_vars_agree next dyn f' t'
+Proof
+  simp[inl_vars_agree_def, lookup_var_def, SUBMAP_FLOOKUP_EQN] >>
+  rpt strip_tac >> res_tac >> qexists_tac `y` >> simp[] >>
+  Cases_on `FLOOKUP f.if_occ v` >> fs[inl_value_agree_def, ld_value_agree_def] >>
+  metis_tac[]
+QED
+
+Theorem inl_alloca_step:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\ f.if_tvar = tn.t_var /\
+  inst.inst_opcode = ALLOCA /\ inst.inst_operands = [Lit sz] /\
+  inst.inst_outputs = [v] /\
+  target.inst_opcode = ALLOCA /\ target.inst_operands = [Lit sz] /\
+  target.inst_outputs = [f.if_var v] /\ target.inst_id = f.if_alloca_id inst.inst_id /\
+  (!u. f.if_var u = f.if_var v ==> u = v) /\
+  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  (FLOOKUP f.if_state.vs_allocas inst.inst_id = NONE ==>
+    FLOOKUP sites (f.if_owner,inst.inst_id) = NONE /\
+    target.inst_id NOTIN inl_paid_allocas (f::fs) /\
+    !c z. FLOOKUP t.vs_allocas target.inst_id = SOME (c,z) ==> z = w2n sz) ==>
+  ?s' t' b c z.
+    step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
+    FLOOKUP s'.vs_allocas inst.inst_id = SOME (b,z) /\
+    FLOOKUP t'.vs_allocas target.inst_id = SOME (c,z) /\
+    let tn' = step_taint inst f.if_state s' tn in
+    inl_R lo D tn' (sites |+ ((f.if_owner,inst.inst_id),(b,c,z))) dyn clone_ids
+      ((f with <|if_state := s';
+                 if_occ := f.if_occ |+ (v,(f.if_owner,inst.inst_id));
+                 if_prov := f.if_prov |+ (v,(b,z));
+                 if_tvar := tn'.t_var|>)::fs) t'
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`s` |-> `f.if_state`] (SPEC_ALL inl_exec_alloca_cache)) >>
+  impl_tac >- (asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`b`, `z`, `s0`] strip_assume_tac) >>
+  mp_tac (Q.INST [`inst` |-> `target`, `s` |-> `t`,
+                  `v` |-> `f.if_var v`] (SPEC_ALL inl_exec_alloca_cache)) >>
+  impl_tac >- (asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`c`, `q`, `t0`] strip_assume_tac) >>
+  qabbrev_tac `s' = update_var v (n2w b) s0` >>
+  qabbrev_tac `t' = update_var (f.if_var v) (n2w c) t0` >>
+  qabbrev_tac `tn' = step_taint inst f.if_state s' tn` >>
+  qabbrev_tac `key = (f.if_owner,inst.inst_id)` >>
+  `exec_alloca inst f.if_state sz = OK s' /\ exec_alloca target t sz = OK t'`
+    by metis_tac[] >>
+  qpat_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `z = q /\ (inst.inst_id IN FDOM f.if_state.vs_allocas ==>
+     FLOOKUP sites key = SOME (b,c,z))` by
+    (Cases_on `FLOOKUP f.if_state.vs_allocas inst.inst_id`
+     >- (`inst.inst_id NOTIN FDOM f.if_state.vs_allocas` by
+           (qpat_assum `FLOOKUP f.if_state.vs_allocas inst.inst_id = NONE`
+              (mp_tac o REWRITE_RULE [FLOOKUP_DEF]) >>
+            Cases_on `inst.inst_id IN FDOM f.if_state.vs_allocas` >> simp[]) >>
+         Cases_on `FLOOKUP t.vs_allocas target.inst_id`
+         >- fs[] >>
+         PairCases_on `x` >> fs[]) >>
+     PairCases_on `x` >> fs[] >>
+     qpat_assum `!aid b z. FLOOKUP f.if_state.vs_allocas aid = _ ==> _`
+       (qspecl_then [`inst.inst_id`, `x0`, `x1`] mp_tac) >>
+     simp[Abbr`key`] >> metis_tac[]) >>
+  qabbrev_tac `sites' = sites |+ (key,(b,c,z))` >>
+  `sites SUBMAP sites'` by
+    (Cases_on `FLOOKUP f.if_state.vs_allocas inst.inst_id` >>
+     fs[] >> simp[Abbr`sites'`, SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE] >>
+     rw[] >> fs[FLOOKUP_DEF]) >>
+  `inl_site_memory_agree sites' dyn lo tn'.t_mem
+      f.if_state.vs_memory t.vs_memory` by
+    (qunabbrev_tac `sites'` >> irule inl_site_memory_agree_add_site >>
+     reverse conj_tac >- (qexists_tac `tn.t_mem` >> simp[] >>
+       simp[Abbr`tn'`, step_taint_def] >>
+       Cases_on `FLOOKUP f.if_state.vs_allocas inst.inst_id` >>
+       metis_tac[exec_alloca_fresh_taint, exec_alloca_cached_taint, SUBSET_REFL,
+                 SUBSET_UNION]) >>
+     simp[Abbr`tn'`, step_taint_def] >>
+     Cases_on `FLOOKUP f.if_state.vs_allocas inst.inst_id`
+     >- (drule_all exec_alloca_fresh_taint >>
+         disch_then (qspec_then `tn` (fn th => PURE_ONCE_REWRITE_TAC [th])) >>
+         qpat_assum `NONE = NONE ==> b = _ /\ z = _`
+           (mp_tac o SIMP_RULE (srw_ss()) []) >>
+         qpat_assum `z = q` mp_tac >>
+         POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> metis_tac[]) >>
+     `inst.inst_id IN FDOM f.if_state.vs_allocas` by
+       (qpat_assum `FLOOKUP f.if_state.vs_allocas inst.inst_id = SOME _`
+          (mp_tac o REWRITE_RULE [FLOOKUP_DEF]) >>
+        Cases_on `inst.inst_id IN FDOM f.if_state.vs_allocas` >> simp[]) >>
+     disch_tac >> qpat_assum `inst.inst_id IN FDOM _ ==> _`
+       (fn th => mp_tac (MP th (ASSUME (lhand (concl th))))) >>
+     qpat_assum `z = q` (fn th => PURE_REWRITE_TAC [th]) >> DISCH_THEN ACCEPT_TAC) >>
+  `inl_frontier ((f with if_state := s')::fs) s' t'` by
+    (irule (INST_TYPE [alpha |-> ``:256``] inl_alloca_frontier_step) >>
+     qexistsl_tac [`D`, `clone_ids`, `dyn`, `inst`, `lo`, `sites`, `sz`, `t`,
+       `target`, `tn`] >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  qexistsl_tac [`s'`, `t'`, `b`, `c`, `z`] >>
+  conj_tac
+  >- (PURE_ONCE_REWRITE_TAC [MATCH_MP (inl_step_opcode ``ALLOCA``)
+                               (ASSUME ``inst.inst_opcode = ALLOCA``)] >>
+      asm_rewrite_tac[] >> simp[eval_operand_def]) >>
+  conj_tac
+  >- (PURE_ONCE_REWRITE_TAC [MATCH_MP (inl_step_opcode ``ALLOCA``)
+                               (ASSUME ``target.inst_opcode = ALLOCA``)] >>
+      asm_rewrite_tac[] >> simp[eval_operand_def]) >>
+  `s'.vs_allocas = s0.vs_allocas /\ t'.vs_allocas = t0.vs_allocas` by
+    simp[Abbr`s'`, Abbr`t'`, update_var_def] >>
+  conj_tac >- simp[FLOOKUP_UPDATE] >>
+  conj_tac >- simp[FLOOKUP_UPDATE] >>
+  PURE_REWRITE_TAC [LET_THM] >>
+  `tn' = step_taint inst f.if_state s' tn` by simp[Abbr`tn'`] >>
+  `sites' = sites |+ (key,(b,c,z))` by simp[Abbr`sites'`] >>
+  qpat_x_assum `tn' = _` (fn tn_eq => qpat_x_assum `sites' = _` (fn sites_eq =>
+    PURE_ONCE_REWRITE_TAC [GSYM tn_eq,GSYM sites_eq])) >>
+  `s0.vs_allocas = f.if_state.vs_allocas |+ (inst.inst_id,(b,z)) /\
+   t0.vs_allocas = t.vs_allocas |+ (target.inst_id,(c,z))` by simp[] >>
+  qabbrev_tac `f0 = f with if_state := s0` >>
+  `inl_R lo D tn' sites' dyn clone_ids (f0::fs) t0` by
+    (simp_tac (srw_ss()) [inl_R_def, LET_THM] >>
+     `inl_paid_allocas (f0::fs) = target.inst_id INSERT inl_paid_allocas (f::fs)` by
+       simp[Abbr`f0`, inl_paid_allocas_cons, IMAGE_INSERT, INSERT_UNION_EQ] >>
+     `FDOM t0.vs_allocas DIFF inl_paid_allocas (f0::fs) =
+      FDOM t.vs_allocas DIFF (target.inst_id INSERT inl_paid_allocas (f::fs))` by
+       (simp[EXTENSION] >> metis_tac[]) >>
+     `FDOM t0.vs_allocas DIFF inl_paid_allocas (f0::fs) SUBSET clone_ids` by
+       (qpat_x_assum `FDOM t.vs_allocas DIFF _ SUBSET _` mp_tac >>
+        asm_rewrite_tac[] >>
+        POP_ASSUM_LIST (K ALL_TAC) >> SET_TAC[]) >>
+     `inl_frontier (f0::fs) s0 t0` by
+       (qpat_assum `inl_frontier ((f with if_state := s')::fs) s' t'` mp_tac >>
+        simp_tac (srw_ss()) [inl_frontier_def, Abbr`f0`, Abbr`s'`, Abbr`t'`,
+             update_var_def, inl_paid_allocas_cons]) >>
+     `inl_vars_agree sites' dyn f0 t0` by
+       (irule inl_vars_agree_extend_sites >> simp[Abbr`f0`] >>
+        metis_tac[]) >>
+     simp_tac (srw_ss()) [EVERY_MEM, Abbr`f0`] >>
+     MAP_EVERY (fn pat => qpat_assum pat (fn th => PURE_REWRITE_TAC [th]))
+       [`LENGTH fs <= 1`, `inl_vars_agree sites' dyn (f with if_state := s0) t0`,
+        `inl_frontier ((f with if_state := s0)::fs) s0 t0`,
+        `FDOM t0.vs_allocas DIFF _ SUBSET clone_ids`] >>
+     REWRITE_TAC [] >> rpt conj_tac
+     >- (rpt strip_tac >>
+         Cases_on `aid = inst.inst_id`
+         >- (qexists_tac `c` >>
+             qpat_x_assum `FLOOKUP s0.vs_allocas aid = _` mp_tac >>
+             simp_tac (srw_ss()) [Abbr`key`, Abbr`sites'`, FLOOKUP_UPDATE,
+                ASSUME ``aid = inst.inst_id``,
+                ASSUME ``target.inst_id = f.if_alloca_id inst.inst_id``,
+                ASSUME ``s0.vs_allocas = f.if_state.vs_allocas |+ (inst.inst_id,(b,z))``,
+                ASSUME ``t0.vs_allocas = t.vs_allocas |+ (target.inst_id,(c,z))``]) >>
+         `FLOOKUP f.if_state.vs_allocas aid = SOME (b',z')` by
+           (qpat_assum `FLOOKUP s0.vs_allocas aid = _` mp_tac >>
+            simp_tac (srw_ss()) [FLOOKUP_UPDATE, ASSUME ``aid <> inst.inst_id``,
+              ASSUME ``s0.vs_allocas = f.if_state.vs_allocas |+ (inst.inst_id,(b,z))``]) >>
+         qpat_assum `!aid b z. FLOOKUP f.if_state.vs_allocas aid = _ ==> _`
+           (qspecl_then [`aid`, `b'`, `z'`] (drule_then strip_assume_tac)) >>
+         metis_tac[SUBMAP_FLOOKUP_EQN])
+     >- (gen_tac >> strip_tac >> qpat_assum `EVERY _ fs`
+           (drule_then (strip_assume_tac o BETA_RULE) o REWRITE_RULE [EVERY_MEM]) >>
+         conj_tac >- (irule inl_vars_agree_extend_sites >> simp[] >> metis_tac[]) >>
+         rpt strip_tac >>
+         qpat_assum `!aid b z. FLOOKUP f'.if_state.vs_allocas aid = _ ==> _`
+           drule >> strip_tac >> qexists_tac `c'` >>
+         metis_tac[SUBMAP_FLOOKUP_EQN])
+     >> asm_rewrite_tac[] >> simp_tac (srw_ss()) [] >> asm_rewrite_tac[]
+     >> fs[Abbr`tn'`, step_taint_def, adopt_reset_def,
+           store_taint_def, imm_taint_def, ld_shared_agree_def] >>
+     PURE_ONCE_REWRITE_TAC [GSYM (ASSUME ``f.if_state.vs_call_ctx = t.vs_call_ctx``)] >>
+     asm_rewrite_tac[]) >>
+  qabbrev_tac `f' = f with <|if_state := s'; if_occ := f.if_occ |+ (v,key);
+                             if_prov := f.if_prov |+ (v,(b,z)); if_tvar := tn'.t_var|>` >>
+  mp_tac (Q.INST [`f` |-> `f0`, `t` |-> `t0`, `f'` |-> `f'`,
+                  `sites` |-> `sites'`, `tn` |-> `tn'`,
+                  `x` |-> `n2w b`, `y` |-> `n2w c`] (SPEC_ALL inl_R_write)) >>
+  impl_tac
+  >- (qpat_assum `inl_R _ _ _ _ _ _ (f0::fs) t0` (fn th => PURE_REWRITE_TAC [th]) >>
+      simp_tac (srw_ss()) [Abbr`f0`, Abbr`f'`, Abbr`s'`, Abbr`tn'`, step_taint_def,
+        set_var_taint_def, FLOOKUP_UPDATE, inl_value_agree_def,
+        ld_value_agree_def, Abbr`sites'`] >>
+      asm_rewrite_tac[] >>
+      simp_tac (srw_ss()) [LET_THM, FLOOKUP_UPDATE] >>
+      ONCE_REWRITE_TAC [WORD_ADD_COMM] >> REWRITE_TAC [WORD_ADD_SUB]) >>
+  simp_tac (srw_ss()) [Abbr`f0`, Abbr`t'`, Abbr`f'`]
 QED
 
 Theorem inl_R_restrict_maps:
