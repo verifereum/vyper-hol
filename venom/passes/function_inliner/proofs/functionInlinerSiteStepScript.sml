@@ -1,6 +1,7 @@
 Theory functionInlinerSiteStep
 Ancestors
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
+  frameRelocationLocalSteps
   frameRelocationValues frameRelocationStoreSteps o1LowerDloadRelocationKernel
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
@@ -306,6 +307,116 @@ Proof
       drule_all inl_target_view_lookup >> strip_tac >>
       fs[inl_vars_agree_def] >> res_tac >> gvs[]) >>
   fs[inl_site_memory_demand, inl_target_view_def]
+QED
+
+Theorem inl_R_write:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  f'.if_state = update_var v x f.if_state /\
+  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
+  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
+  (!u. f.if_var u = f.if_var v ==> u = v) /\
+  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  (!u. u <> v ==>
+    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
+    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
+    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) /\
+  (~retpc_var f.if_fn v ==>
+    inl_value_agree sites dyn (FLOOKUP f'.if_occ v) (FLOOKUP f'.if_prov v)
+      (op_taint (entry_taint with t_var := f'.if_tvar) (Var v)) x y) ==>
+  inl_R lo D tn sites dyn clone_ids (f'::fs) (update_var (f.if_var v) y t)
+Proof
+  strip_tac >>
+  fs[inl_R_def, LET_THM] >>
+  `inl_vars_agree sites dyn f' (update_var (f.if_var v) y t)` by
+    (irule inl_vars_agree_write >> goal_assum (drule_at Any) >> simp[] >>
+     qexists_tac `x` >> simp[]) >>
+  `inl_paid_allocas (f'::fs) = inl_paid_allocas (f::fs)` by
+    simp[inl_paid_allocas_cons, update_var_def] >>
+  `EVERY (\g. inl_vars_agree sites dyn g (update_var (f.if_var v) y t) /\
+      (!aid b z. FLOOKUP g.if_state.vs_allocas aid = SOME (b,z) ==>
+        ?c. FLOOKUP sites (g.if_owner,aid) = SOME (b,c,z) /\
+            FLOOKUP t.vs_allocas (g.if_alloca_id aid) = SOME (c,z))) fs` by
+    (fs[EVERY_MEM] >> gen_tac >> strip_tac >>
+     first_x_assum (drule_then strip_assume_tac) >>
+     simp[] >> irule inl_vars_agree_disjoint_write >> simp[] >> metis_tac[]) >>
+  gvs[inl_frontier_def, o1LowerDloadSharedTheory.ld_shared_agree_def,
+      update_var_def]
+QED
+
+Theorem inl_caller_arg:
+  inl_vars_agree sites dyn f t /\ f.if_var = I /\
+  f.if_state.vs_labels = t.vs_labels /\
+  inl_site_memory_agree sites dyn lo mask f.if_state.vs_memory t.vs_memory /\
+  eval_operand op f.if_state = SOME x /\
+  (!v. op = Var v ==> ~retpc_var f.if_fn v) ==>
+  ?y. eval_operand op t = SOME y
+Proof
+  strip_tac >>
+  drule_all inl_target_view_local_rel >> strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `<|inst_id := 0; inst_opcode := ASSIGN;
+        inst_operands := [op]; inst_outputs := [out]|>`, `v` |-> `out`,
+      `s` |-> `f.if_state`, `t` |-> `inl_target_view f t`,
+      `P` |-> `K F`, `P'` |-> `K F`,
+      `ptr_rel` |-> `\v a b. ~retpc_var f.if_fn v ==>
+       inl_value_agree (sites:(num # num) |-> num # num # num) dyn
+         (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+         (op_taint (entry_taint with t_var := f.if_tvar) (Var v)) a b`,
+      `ptr_rel'` |-> `\v a b. T`, `B` |-> `\v a b. T`,
+      `B'` |-> `\v a b. T`,
+      `R` |-> `inl_memory_demand (sites:(num # num) |-> num # num # num) dyn lo mask`,
+      `Obs` |-> `\s t. T`] (SPEC_ALL local_rel_assign)) >>
+  impl_tac >- (simp[] >> gvs[inl_target_view_def, combinTheory.K_DEF]) >>
+  strip_tac >>
+  Cases_on `op` >> fs[eval_operand_def]
+  >- (drule_all inl_target_view_lookup >> simp[] >>
+      disch_then (assume_tac o SYM) >> simp[]) >>
+  fs[inl_target_view_def]
+QED
+
+Theorem inl_param_assign_step:
+  inl_R lo D tn sites dyn clone_ids [f;caller] t /\
+  caller.if_var = I /\
+  caller.if_state.vs_labels = f.if_state.vs_labels /\
+  caller.if_state.vs_memory = f.if_state.vs_memory /\
+  param.inst_opcode = PARAM /\ param.inst_operands = [Lit idx] /\
+  param.inst_outputs = [v] /\ w2n idx < LENGTH f.if_state.vs_params /\
+  x = EL (w2n idx) f.if_state.vs_params /\
+  assn.inst_opcode = ASSIGN /\ assn.inst_operands = [arg] /\
+  assn.inst_outputs = [f.if_var v] /\
+  (eval_operand arg caller.if_state = SOME x \/
+   arg = Lit 0w /\ retpc_var f.if_fn v) /\
+  (!w. arg = Var w ==> ~retpc_var caller.if_fn w) /\
+  f'.if_state = update_var v x f.if_state /\
+  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
+  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
+  (!u. f.if_var u = f.if_var v ==> u = v) /\
+  (!u. u IN FDOM caller.if_state.vs_vars ==> u <> f.if_var v) /\
+  (!u. u <> v ==>
+    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
+    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
+    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) /\
+  (!y. eval_operand arg t = SOME y /\ ~retpc_var f.if_fn v ==>
+    inl_value_agree sites dyn (FLOOKUP f'.if_occ v) (FLOOKUP f'.if_prov v)
+      (op_taint (entry_taint with t_var := f'.if_tvar) (Var v)) x y) ==>
+  ?t'. step_inst_base param f.if_state = OK f'.if_state /\
+       step_inst_base assn t = OK t' /\
+       inl_R lo D tn sites dyn clone_ids [f';caller] t'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?y. eval_operand arg t = SOME y` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+     qpat_x_assum `eval_operand arg caller.if_state = _ \/ _`
+       (DISJ_CASES_THEN strip_assume_tac)
+     >- (mp_tac (Q.INST [`f` |-> `caller`, `op` |-> `arg`, `mask` |-> `tn.t_mem`]
+           (SPEC_ALL inl_caller_arg)) >> simp[]) >>
+     simp[eval_operand_def]) >>
+  qexists_tac `update_var (f.if_var v) y t` >>
+  `step_inst_base param f.if_state = OK f'.if_state /\
+   step_inst_base assn t = OK (update_var (f.if_var v) y t)` by
+    (drule_all inl_param_assign >> simp[]) >>
+  asm_rewrite_tac [] >> irule inl_R_write >>
+  simp[] >> conj_tac >- metis_tac[] >> qexists_tac `x` >> simp[]
 QED
 
 Theorem inl_site_memory_agree_fresh_dynamic:
