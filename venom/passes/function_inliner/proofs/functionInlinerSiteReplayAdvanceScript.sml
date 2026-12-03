@@ -355,6 +355,31 @@ Proof
   drule_all inl_replay_ordinary_pack >> simp[occurrence_sites_step_def] >> metis_tac[]
 QED
 
+Theorem inl_site_replay_alloca:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inliner_site_inv D C vs ist /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  lo <= vs.vs_alloca_next /\ inlined_frames_fit vs C /\ inlined_frames_fit vs C' /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q' /\ i.inst_opcode = ALLOCA ==>
+  ?f' b sites'. inl_site_boundary vs C C' lo D site q' n owner U
+    (occurrence_sites_step owner B i sp) HP (occurrence_step owner HP H i sp)
+    f' rest b suspended sites' dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  drule_all inl_advance_alloca_effect >> strip_tac >>
+  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
+  `i.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> PHI /\
+   ~is_terminator a.ia_inst.inst_opcode /\ a.ia_inst.inst_opcode <> INVOKE /\
+   dyn SUBMAP dyn` by simp[is_terminator_def, SUBMAP_REFL] >>
+  drule_all inl_replay_ordinary_pack >> metis_tac[]
+QED
+
 Triviality inl_replay_phi_entry_fields:
   !instrs s t. eval_phis s instrs = OK t ==>
     t.vs_fmp = s.vs_fmp /\ t.vs_params = s.vs_params
