@@ -282,6 +282,43 @@ Proof
   FIRST_ASSUM ACCEPT_TAC
 QED
 
+Theorem inl_site_memory_write_slice:
+  inl_site_memory_agree sites dyn lo mask s.vs_memory t.vs_memory /\
+  LENGTH xs = LENGTH ys /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  (!k. k < LENGTH xs ==>
+       inl_memory_demand sites dyn lo {} (d+k) (e+k)) /\
+  (!k. k < LENGTH xs /\ d+k NOTIN next ==> EL k xs = EL k ys) /\
+  (!a. a NOTIN next /\ ~(d <= a /\ a < d+LENGTH xs) ==> a NOTIN mask) ==>
+  inl_site_memory_agree sites dyn lo next
+    (write_memory_with_expansion d xs s).vs_memory
+    (write_memory_with_expansion e ys t).vs_memory
+Proof
+  strip_tac >>
+  `(!m a b. inl_memory_demand sites dyn lo m a b ==>
+            a NOTIN m /\ inl_memory_demand sites dyn lo {} a b) /\
+   (!m a b. inl_memory_demand sites dyn lo {} a b /\ a NOTIN m ==>
+            inl_memory_demand sites dyn lo m a b)` by
+    simp[inl_memory_demand_def] >>
+  mp_tac (SPEC_ALL inl_site_memory_write) >>
+  impl_tac
+  >- (simp[] >> conj_tac
+      >- (rpt strip_tac >>
+          `a = d+(a-d) /\ a-d < LENGTH xs` by decide_tac >>
+          `b = e+(a-d)` by metis_tac[] >>
+          `b-e = a-d` by decide_tac >>
+          TRY decide_tac >>
+          simp[] >> metis_tac[]) >>
+      rpt gen_tac >> strip_tac >>
+      (conj_tac >- metis_tac[] >>
+       CCONTR_TAC >> fs[] >>
+       `b = e+(b-e) /\ b-e < LENGTH xs` by decide_tac >>
+       `a = d+(b-e)` by metis_tac[] >> decide_tac)) >>
+  simp[]
+QED
+
 Theorem inl_target_view_lookup:
   lookup_var v f.if_state = SOME x /\ ~retpc_var f.if_fn v /\
   inl_vars_agree sites dyn f t ==>

@@ -207,6 +207,85 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_site_caller_phi_prefix:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\
+  r = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\
+  lookup_block lbl caller.fn_blocks = SOME bb ==>
+  ?tb. lookup_block lbl fn'.fn_blocks = SOME tb /\
+    MAP inline_inst_fields (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions) =
+    MAP inline_inst_fields
+      (if MEM bb.bb_label
+            (bb_succs <|bb_label := r;
+                        bb_instructions := DROP (SUC i) source.bb_instructions|>) then
+         MAP (subst_label_inst source.bb_label r)
+           (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
+       else TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
+Proof
+  strip_tac >>
+  `i < LENGTH source.bb_instructions /\
+   (EL i source.bb_instructions).inst_opcode = INVOKE` by
+    (drule find_invoke_site_indices >> fs[oEL_THM]) >>
+  `lookup_block r
+      (SND (inline_call_site (inline_prefix ist.is_inline_count)
+         r ist.is_next_inst_id caller callee b i)).fn_blocks =
+    SOME <|bb_label := r; bb_instructions := DROP (SUC i) source.bb_instructions|>` by
+    (irule inline_call_site_lookup_return >> simp[]) >>
+  drule_all inline_caller_produced_phi_prefix_fields >>
+  disch_then (qspecl_then
+    [`r`, `<|bb_label := r; bb_instructions := DROP (SUC i) source.bb_instructions|>`,
+     `inline_prefix ist.is_inline_count`, `ist.is_next_inst_id`, `callee`] mp_tac) >>
+  qpat_x_assum `r = _` SUBST_ALL_TAC >>
+  qpat_x_assum `inline_one_site _ _ _ _ = _` mp_tac >>
+  fs[inline_one_site_def, pairTheory.UNCURRY, oEL_THM] >> strip_tac >> gvs[]
+QED
+
+Theorem inl_site_caller_entry:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  wf_function fn' /\ fn_entry_label caller = SOME lbl /\
+  ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (fn_labels caller) /\
+  entry.vs_current_bb = lbl /\ entry.vs_prev_bb = NONE /\
+  enters_block caller entry s ==>
+  fn_entry_label fn' = SOME lbl /\ enters_block fn' entry s /\
+  ?j. active_inst fn' j s
+Proof
+  strip_tac >>
+  `caller.fn_blocks <> []` by
+    (Cases_on `caller.fn_blocks` >> gvs[fn_entry_label_def, entry_block_def]) >>
+  drule_all inline_one_site_first_label >> strip_tac >>
+  `fn_entry_label fn' = SOME lbl` by
+    (Cases_on `caller.fn_blocks` >> Cases_on `fn'.fn_blocks` >>
+     gvs[fn_entry_label_def, entry_block_def]) >>
+  fs[enters_block_def] >>
+  drule_all eval_phis_no_prev >> strip_tac >>
+  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0`
+  >- fs[inline_one_site_def] >>
+  PairCases_on `x` >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`b` |-> `x0`, `i` |-> `x1`,
+    `source` |-> `EL x0 caller.fn_blocks`, `r` |->
+      `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`]
+    (SPEC_ALL inl_site_caller_phi_prefix)) >>
+  impl_tac >- (simp[oEL_THM] >> metis_tac[]) >>
+  simp[TAKE_EQ_NIL] >> strip_tac >>
+  rename1 `lookup_block lbl fn'.fn_blocks = SOME tb` >>
+  `phi_prefix_length tb.bb_instructions = 0` by
+    fs[TAKE_EQ_NIL, phi_prefix_length_def, AllCaseEqs()] >>
+  `MEM tb fn'.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `tb.bb_label = lbl` by metis_tac[lookup_block_label] >>
+  `tb.bb_instructions <> []` by fs[wf_function_def, bb_well_formed_def] >>
+  qpat_x_assum `s = _` SUBST1_TAC >>
+  simp_tac (srw_ss()) [ASSUME ``entry.vs_current_bb = lbl``] >>
+  simp[] >>
+  conj_tac
+  >- (PURE_ONCE_REWRITE_TAC [scfg_eval_phis_take_prefix] >> simp[eval_phis_def]) >>
+  simp[active_inst_def] >> qexists_tac `tb` >>
+  Cases_on `tb.bb_instructions` >> gvs[]
+QED
+
 Definition inl_active_result_def:
   inl_active_result C fn s r <=>
     ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -343,6 +422,37 @@ Theorem inl_pending_context_finish:
   ?fuel. run_context fuel C vs = r
 Proof
   simp[inl_pending_context_def] >> metis_tac[inl_active_result_prefix]
+QED
+
+Theorem inl_site_root:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  wf_function fn' /\
+  ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (fn_labels caller) /\
+  C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label caller = SOME lbl /\
+  entry = (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+  enters_block caller entry s /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY ==>
+  ?j. inl_pending_context vs C' fn' entry /\
+      execution_prefix C' fn' entry j s /\
+      inl_R lo D entry_taint FEMPTY FEMPTY clone_ids
+        [<|if_fn := caller; if_state := s; if_owner := 0; if_var := I;
+           if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY;
+           if_tvar := FEMPTY |>] s
+Proof
+  strip_tac >>
+  mp_tac (SPEC_ALL inl_site_caller_entry) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qexists_tac `j` >> rpt conj_tac
+  >- metis_tac[inl_pending_context_root]
+  >- metis_tac[execution_prefix_entry] >>
+  `s.vs_vars = FEMPTY /\ s.vs_allocas = FEMPTY` by
+    (`entry.vs_prev_bb = NONE` by simp[] >>
+     fs[enters_block_def] >> drule_all eval_phis_no_prev >> simp[]) >>
+  mp_tac (Q.INST [`f` |-> `<|if_fn := caller; if_state := s; if_owner := 0;
+     if_var := I; if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY;
+     if_tvar := FEMPTY|>`, `tn` |-> `entry_taint`] (SPEC_ALL inl_R_initial)) >>
+  simp[]
 QED
 
 Theorem inl_finite_context_start:
