@@ -1291,7 +1291,9 @@ Proof
     (irule EL_DROP >> decide_tac) >>
   fs[bb_well_formed_def] >>
   qpat_assum `!i j. _` (qspecl_then [`i`, `n + (i+1)`] mp_tac) >>
-  `i < n + (i+1)` by decide_tac >> simp[] >> metis_tac[]
+  `i < n + (i+1)` by decide_tac >>
+  `n + (i+1) = i + (n+1)` by decide_tac >>
+  impl_tac >- metis_tac[] >> asm_simp_tac (srw_ss()) []
 QED
 
 Theorem inl_enter_return_block:
@@ -8148,4 +8150,180 @@ Proof
   >- (drule o1LowerDloadJointPopTheory.ld_joint_geometry_drop_owner >> simp[]) >>
   simp[ld_dyn_floor_ok_def, FLOOKUP_DRESTRICT] >>
   rpt strip_tac >> gvs[ld_dyn_floor_ok_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality inl_saved_activations_restrict:
+  !suspended child stk U sites dyn owner cap.
+    inl_saved_activations vs C lo D site sites dyn child stk U suspended /\
+    ~MEM owner (MAP (\u. u.of_owner) U) /\
+    EVERY (\cf. w2n cf.cf_state.vs_fmp <= cap) stk ==>
+    inl_saved_activations vs C lo D site (DRESTRICT sites {k | FST k <> owner})
+      (DRESTRICT dyn {k | FST k + SND k <= cap}) child stk U suspended
+Proof
+  Induct >> simp[inl_saved_activations_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp_tac (srw_ss()) [inl_saved_activations_def] >>
+  rpt gen_tac >> strip_tac >>
+  rpt (goal_assum drule) >> simp[] >>
+  conj_tac
+  >- (simp[SUBMAP_FLOOKUP_EQN, FLOOKUP_DRESTRICT] >> rpt strip_tac >>
+      `x IN FDOM sites0` by fs[FLOOKUP_DEF] >>
+      fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]) >>
+  conj_tac
+  >- (simp[SUBMAP_FLOOKUP_EQN, FLOOKUP_DRESTRICT] >>
+      Cases >> rpt strip_tac >> fs[SUBMAP_FLOOKUP_EQN, inl_saved_frame_def] >>
+      `w2n h0.if_state.vs_fmp <= cap` by gvs[] >>
+      `q + r <= w2n h0.if_state.vs_fmp` by
+        (qpat_assum `!b z c. FLOOKUP dyn0 (b,z) = SOME c ==> _`
+          (qspecl_then [`q`, `r`, `y`] mp_tac) >> simp[]) >>
+      decide_tac) >>
+  conj_tac >- metis_tac[] >>
+  Cases_on `h1` >> gvs[] >>
+  Cases_on `t` >> gvs[] >>
+  rpt (goal_assum drule) >> simp[]
+QED
+
+
+Triviality inl_param_values_restrict:
+  inl_param_values sites dyn HP PG src dst /\
+  (!id. MEM (SOME id) HP ==> id IN keep) /\
+  (!k b z. k < LENGTH PG /\ EL k PG = SOME (b,z) /\
+    (LENGTH HP <= k \/ EL k HP = NONE) /\ z <> 0 ==> (b,z) IN live) ==>
+  inl_param_values (DRESTRICT sites keep) (DRESTRICT dyn live) HP PG src dst
+Proof
+  simp[inl_param_values_def] >> strip_tac >>
+  gen_tac >> strip_tac >>
+  qabbrev_tac `h = if k < LENGTH HP then EL k HP else NONE` >>
+  qabbrev_tac `p = if k < LENGTH PG then EL k PG else NONE` >>
+  `!id. h = SOME id ==> id IN keep` by
+    (simp[Abbr`h`, AllCaseEqs()] >> metis_tac[EL_MEM]) >>
+  `!b z. h = NONE /\ p = SOME (b,z) /\ z <> 0 ==> (b,z) IN live` by
+    (simp[Abbr`h`, Abbr`p`, AllCaseEqs()] >>
+     rpt strip_tac >> first_x_assum irule >> metis_tac[NOT_LESS]) >>
+  qpat_assum `!k. k < LENGTH src ==> _` (qspec_then `k` mp_tac) >>
+  qpat_x_assum `Abbrev (h = _)` (PURE_REWRITE_TAC o single o GSYM o
+    REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_x_assum `Abbrev (p = _)` (PURE_REWRITE_TAC o single o GSYM o
+    REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  impl_tac >- simp[] >>
+  Cases_on `h` >> Cases_on `p` >>
+  gvs[inl_value_agree_def, ld_value_agree_def, FLOOKUP_DRESTRICT,
+    pairTheory.pair_CASE_def] >> PairCases_on `x` >> fs[] >> metis_tac[]
+QED
+
+
+Theorem inl_site_clone_resume_next:
+  inliner_shape_ok C /\ fmp_free_ctx C /\ ~vs.vs_halted /\
+  vs.vs_allocas = FEMPTY /\ vs.vs_vars = FEMPTY /\
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_boundary vs C C' lo D site (JointConfig (cf::stk) PG G tn fn i s oms om hs h)
+    n owner (ofr::U) B HP H f [g] a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner (ofr::U) B HP H (cf::stk) PG G s /\
+  taint_ok fn tn i s /\ w2n cf.cf_state.vs_fmp <= w2n a.ia_state.vs_fmp /\
+  EVERY (\fr. w2n fr.cf_state.vs_fmp <= w2n cf.cf_state.vs_fmp) stk /\
+  (!v b z. FLOOKUP ofr.of_prov v = NONE /\ FLOOKUP cf.cf_prov v = SOME (b,z) /\
+           z <> 0 ==> b+z <= w2n cf.cf_state.vs_fmp) /\
+  (!k b z. k < LENGTH cf.cf_params /\ EL k cf.cf_params = SOME (b,z) /\
+    (LENGTH ofr.of_params <= k \/ EL k ofr.of_params = NONE) /\ z <> 0 ==>
+    b+z <= w2n cf.cf_state.vs_fmp) /\
+  joint_transition C (JointConfig (cf::stk) PG G tn fn i s oms om hs h)
+    (SOME (OriginResume fuel fn i s ret send post)) q ==>
+  ?b. inl_site_boundary vs C C' lo D site q n ofr.of_owner U
+      (DRESTRICT B {k | FST k <> owner}) ofr.of_params
+      (DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs)))
+      (g with <|if_state := post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx;
+        if_occ := DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs));
+        if_prov := DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs));
+        if_tvar := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs))|>)
+      [] b suspended (DRESTRICT sites {k | FST k <> owner})
+      (DRESTRICT dyn {k | FST k + SND k <= w2n cf.cf_state.vs_fmp})
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) (ofr::U)) H G` by
+    fs[occurrence_annotation_ok_def] >>
+  mp_tac (SPEC_ALL inl_site_clone_resume_effect) >>
+  impl_tac >- (simp[] >> qexists_tac `P` >> simp[]) >>
+  disch_then (qx_choosel_then [`j`,`t`] strip_assume_tac) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [joint_transition_return]) >>
+  gvs[] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_boundary_def]) >>
+  `inl_saved_frame g cf ofr` by fs[] >>
+  `wf_function cf.cf_fn` by
+    (drule_all inl_site_reachable_source >> strip_tac >>
+     drule occ_frame_reachable_projection >> strip_tac >>
+     `raw_reachable vs C cf.cf_fn cf.cf_inst cf.cf_state` by
+       metis_tac[inl_saved_source_state] >>
+     `MEM cf.cf_fn C.ctx_functions` by
+       metis_tac[raw_reachable_lookup, lookup_function_MEM] >>
+     fs[inliner_shape_ok_def, LET_THM, EVERY_MEM]) >>
+  `j = inst'` by
+    (`ALL_DISTINCT (fn_labels cf.cf_fn)` by fs[wf_function_def] >>
+     MAP_EVERY (fn v => qpat_assum v (fn h =>
+       strip_assume_tac (MATCH_MP active_inst_block_lookup
+         (CONJ (ASSUME ``ALL_DISTINCT (fn_labels cf.cf_fn)``) h))))
+       [`active_inst cf.cf_fn j _`, `active_inst cf.cf_fn inst' _`] >>
+     metis_tac[optionTheory.SOME_11]) >>
+  qabbrev_tac `sp = post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx` >>
+  qabbrev_tac `st = DRESTRICT sites {k | FST k <> owner}` >>
+  qabbrev_tac `dy = DRESTRICT dyn {k | FST k + SND k <= w2n cf.cf_state.vs_fmp}` >>
+  `sp.vs_fmp = cf.cf_state.vs_fmp /\ sp.vs_params = cf.cf_state.vs_params` by
+    (simp[Abbr`sp`] >> metis_tac[inl_site_return_bindings]) >>
+  `~MEM owner (MAP (\u. u.of_owner) (ofr::U))` by fs[occurrence_annotation_ok_def] >>
+  qpat_assum `inl_saved_frame g cf ofr`
+    (strip_assume_tac o REWRITE_RULE [inl_saved_frame_def]) >>
+  `!key. MEM (SOME key) ofr.of_params ==> FST key <> owner` by
+    (fs[occurrence_annotation_ok_def, occurrence_saved_ok_def] >>
+     simp[MEM_EL] >> rpt strip_tac >>
+     qpat_assum `LIST_REL _ ofr.of_params cf.cf_params`
+       (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     disch_then (fn th => mp_tac (Q.SPEC `n'` (cj 2 th))) >>
+     `EL n' ofr.of_params = SOME key` by metis_tac[] >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     simp_tac (srw_ss()) [occurrence_param_ok_def,
+       ASSUME ``EL n' ofr.of_params = SOME key``] >> metis_tac[]) >>
+  `inl_param_values st dy ofr.of_params cf.cf_params sp.vs_params t.vs_params` by
+    (simp_tac (srw_ss()) [Abbr`st`, Abbr`dy`,
+        ASSUME ``sp.vs_params = cf.cf_state.vs_params``,
+        ASSUME ``t.vs_params = a.ia_state.vs_params``] >>
+     irule inl_param_values_restrict >> simp[] >> metis_tac[]) >>
+  qabbrev_tac `gp = g with <|if_state := sp;
+        if_occ := DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs));
+        if_prov := DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs));
+        if_tvar := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs))|>` >>
+  `inl_R lo D tn st dy (inl_site_clone_ids site) [gp] t` by
+    (simp_tac (srw_ss()) [Abbr`st`, Abbr`dy`] >>
+     irule inl_R_restrict_maps >>
+     simp[Abbr`gp`, FLOOKUP_DRESTRICT] >>
+     conj_tac >- (rpt strip_tac >> fs[] >> metis_tac[]) >>
+     fs[occurrence_annotation_ok_def, occurrence_saved_ok_def, occurrence_env_ok_def] >>
+     rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]) >>
+  `ld_joint_erasure st (DRESTRICT B {k | FST k <> owner}) /\
+    ld_joint_geometry st (FEMPTY : (num # num) |-> (num # num)) lo
+      (ofr.of_owner::MAP (\u. u.of_owner) U) /\
+    (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo st
+      (FEMPTY : (num # num) |-> (num # num)))` by
+    (mp_tac (Q.INST [`older` |-> `ofr.of_owner::MAP (\u. u.of_owner) U`,
+        `active` |-> `ctx_has_dalloca C`, `fl` |-> `dyn_floor C vs`]
+       (SPEC_ALL inl_site_return_static_maps)) >>
+     simp_tac (srw_ss()) [Abbr`st`] >> impl_tac >- asm_rewrite_tac[] >> simp[]) >>
+  qexists_tac `a with <|ia_inst := j; ia_state := t|>` >>
+  simp_tac (srw_ss()) [inl_site_boundary_def, Abbr`gp`, inl_R_update_tvar] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (simp_tac (srw_ss()) [Abbr`sp`] >>
+      irule occ_frame_reachable_ret >> metis_tac[])
+  >- (qpat_assum `inl_site_frame_position site (g with if_state := _) [] _`
+        mp_tac >> simp_tac (srw_ss()) [inl_site_frame_position_def,
+          ASSUME ``g.if_fn = cf.cf_fn``, ASSUME ``j = inst'``])
+  >- (qpat_assum `inl_site_frame_position site (g with if_state := _) [] _`
+        mp_tac >> simp_tac (srw_ss()) [inl_site_frame_position_def] >>
+        strip_tac >> asm_rewrite_tac[])
+  >- (simp_tac (srw_ss()) [Abbr`dy`, GSYM (ASSUME ``sp.vs_fmp = cf.cf_state.vs_fmp``)] >>
+      irule inl_site_return_geometry >> qexistsl_tac [`s`, `a.ia_state`] >> simp[]) >>
+  simp_tac (srw_ss()) [Abbr`st`, Abbr`dy`] >>
+  irule inl_saved_activations_restrict >>
+  fs[] >> irule inl_saved_activations_step >>
+  qexistsl_tac [`a`, `dyn`, `sites`] >> simp[]
 QED
