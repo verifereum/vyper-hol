@@ -21,6 +21,9 @@ Ancestors
   vyperTypeContract[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullForIteratorRoot[qualified]
+  bodyFullForNonslotIteratorSource bodyFullForNonslotReachedRead
+  bodyFullForNonslotReachedLength forCapturedArraySnapshotAssemble
+  bodyFullForExprCut
 
 Theorem nonslot_iterator_expr_pre:
   (contract_inv mods exps ctx c cx /\
@@ -36,29 +39,7 @@ Theorem nonslot_iterator_expr_pre:
       (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) ==>
   expr_body_pre_mods mods c cx env e es
 Proof
-  strip_tac >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-  `~expr_has_evm_run e` by
-    (Cases_on `supported_expr tops e`
-     >- drule_then ACCEPT_TAC supportedExprTraverseTheory.supported_expr_no_evm_run >>
-     Cases_on `e` >>
-     gvs[supported_iterator_def, supportedExprTraverseTheory.expr_has_evm_run_thm]) >>
-  qpat_assum `stmt_exprs_ok c _` (strip_assume_tac o SIMP_RULE std_ss
-    [stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
-     allocLimitsTheory.alloc_limits_iterator_def,
-     supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-     supportedStmtTraverseTheory.supported_iterator_exists_def, DE_MORGAN_THM]) >>
-  drule_then assume_tac allocLimitsPropsTheory.alloc_limits_expr_not_extcode >>
-  drule_then assume_tac (cj 1 allocLimitsPropsTheory.alloc_limits_expr_exists) >>
-  qspecl_then [`mods`, `c`, `cx`, `env`, `e`, `es`, `int_calls_stmts loop_body`]
-    mp_tac stmt_expr_body_pre_mods >>
-  gvs[vyperTypeSystemTheory.well_typed_iterator_def,
-      LEFT_AND_OVER_OR, supportedExprTraverseTheory.supported_expr_exists_disj,
-      supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-      supportedStmtTraverseTheory.supported_iterator_exists_def,
-      vyperTypeCallGraphTheory.int_calls_stmt_def,
-      vyperTypeCallGraphTheory.int_calls_iterator_def, EVERY_APPEND]
+  strip_tac >> drule_all_then ACCEPT_TAC nonslot_iterator_expr_pre_with_support
 QED
 
 Theorem nonslot_iterator_bare_immutable_mods:
@@ -109,49 +90,6 @@ Proof
   gvs[vyperTypeInvariantsTheory.env_immutables_consistent_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
-Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[bodySimFullTheory.stmt_frag_full_def] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `stmt_env _ _ _ (For _ _ _ _ _) _ = _` mp_tac >>
-  simp[loweringPostsTheory.stmt_env_def,declare_stmt_local_def,comp_bind_def,
-       comp_ignore_bind_def,comp_return_def] >>
-  pairarg_tac >> simp[] >> strip_tac >>
-  qpat_x_assum `cenv = cenv'` (SUBST_ALL_TAC o SYM) >>
-  `compile_stmt cenv lctx ret_ty (For id typ (Array e) n body') sa = ((),sb)`
-    by gvs[] >>
-  `compile_stmt (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body'))
-     shadow_sa = ((),shadow_sb)` by
-    (qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
-     simp[gas_shadow_stmt_def,loweringPostsTheory.stmt_env_def,declare_stmt_local_def,
-          comp_bind_def,comp_ignore_bind_def,comp_return_def] >>
-     pairarg_tac >> simp[]) >>
-  drule_then assume_tac contract_inv_alloca_locals >>
-  drule_then strip_assume_tac bodyFullForFactsTheory.type_stmt_for_projection >>
-  drule_then strip_assume_tac bodyFullForFactsTheory.supported_stmt_for_projection >>
-  `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
-    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >>
-     simp[bound_length_def]) >>
-  `~supported_expr_exists (unallocated_bare_global_root cenv env) e` by
-    fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-       supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-  `!src name. e = TopLevelName (expr_type e) (src,name) ==>
-     ?ts. ALOOKUP mods src = SOME ts /\
-       IS_SOME (supported_immutable_type ts (NONE,name))` by
-    metis_tac[nonslot_iterator_bare_immutable_mods] >>
-  mp_tac (Q.INST [`c` |-> `cenv`,`sty` |-> `typ`,`fty` |-> `typ`,
-      `loop_body` |-> `body'`,`sa0` |-> `sa`,`shadow_sa0` |-> `shadow_sa`]
-      bodyFullForArrayRoundTheory.for_nonslot_array_layout_full) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then
-    [`vv`,`sbExpr`,`shadow_sbExpr`,`loc`,`len_op`,`saL`] strip_assume_tac) >>
-  rename1 `for_nonslot_layout _ _ _ _ _ (saBod,_,_,_,_,_,_,_,_) _` >>
-  qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [for_nonslot_layout_def]) >>
-  suspend "iterator_cut"
-QED
-*)
 Theorem compile_for_nonslot_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -201,190 +139,133 @@ Theorem compile_for_nonslot_array_frag_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
       (eval_stmt cx (For id typ (Array e) n body)) es
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
-Resume compile_for_nonslot_array_frag_full[iterator_cut]:
-  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
-    (drule_then assume_tac exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env >>
-     drule vyperTypeSystemTheory.assignable_type_well_formed >>
-     simp[vyperTypeSystemTheory.well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
-  qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _`
-    (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`] mp_tac) >>
-  impl_tac >- simp[lift_option_type_def, return_def] >>
-  disch_tac >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (For id typ (Array e) n body'))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     disch_then irule >> conj_tac
-     >- (qexistsl_tac [`env'`,`ret_ty`] >> first_assum ACCEPT_TAC) >>
-     qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (mp_tac (Q.INST [`c` |-> `cenv`,`loop_body` |-> `body'`]
-        nonslot_iterator_expr_pre) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
-  `!x z. cenv.ce_return_pc = SOME (PtrVar (Var x) z) ==> not_fresh_at sa x` by
-    (rpt strip_tac >>
-     qpat_assum `ret_pc_ok cenv sa s0`
-       (drule_then (ACCEPT_TAC o CONJUNCT1) o
-        REWRITE_RULE [loweringPostsTheory.ret_pc_ok_def])) >>
-  `gas_admissible (eval_expr cx e) expr_vv_res_ok es` by
-    (irule exprSimMemorySourceTheory.forced_expr_admissible_raw >>
-     drule_then ACCEPT_TAC bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible) >>
-  mp_tac (Q.INST [`c` |-> `cenv`,`elem` |-> `typ`,
-      `s` |-> `s0`,`G` |-> `G0`,`tn` |-> `tn0`,
-      `sb` |-> `sbExpr`,`shadow_sb` |-> `shadow_sbExpr`,`sc` |-> `saL`]
-      for_nonslot_array_prefix_full) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >>
-  drule_all_then (assume_tac o BETA_RULE)
-    (Q.INST [`d` |-> `d`,`cenv` |-> `cenv`,`sa` |-> `sa`]
-       bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas) >>
-  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ Final _` >>
-  irule for_nonslot_array_prefix_continue_full_mods >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_iterator _ _) _
-      (\H res ee G' tn' t. _ /\ (!bw cap. d = SOME (bw,cap) ==> _)) _`
-    (irule_at Any) >>
-  qexistsl_tac [`tyv`,`lctx`,`bd`] >> BETA_TAC >>
-  reverse conj_tac >-
-    (conj_tac >-
-       (rpt gen_tac >> strip_tac >> qexistsl_tac [`vs`,`xs`,`et`,`av`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[]) >>
-  suspend "iterator_endpoint"
+    (drule_all_then ACCEPT_TAC nonslot_iterator_expr_pre_main_mods) >>
+  irule for_array_prepared_expr_cut_frag_full >>
+  qexistsl [`env`,`env'`,`exps`,`mods`,`tops`] >>
+  reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,`se`,
+    `she`,`bd`,`tyv`,`marks`,`rv`,`em`,`Gu`,`tu`,`u`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then (assume_tac o cj 3) type_stmt_for_projection >>
+  drule_then assume_tac supported_stmt_for_projection >>
+  `~supported_expr_exists (unallocated_bare_global_root cenv env) e` by
+    fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+       supportedStmtTraverseTheory.supported_iterator_exists_def] >>
+  mp_tac (Q.INST [`c` |-> `cenv`, `tops` |-> `main_module mods`]
+    nonslot_iterator_bare_immutable_mods) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_tac >>
+  drule_all for_nonslot_array_layout_full >>
+  disch_then (qx_choosel_then [`vvL`,`seL`,`sheL`,`loc`,`len_op`,`saL`]
+    strip_assume_tac) >>
+  (* Expose the expression and length slices, keeping the complete layout
+     as the round contract's premise. *)
+  qhdtm_assum `for_nonslot_layout`
+    (map_every assume_tac o List.take o (fn th => (CONJUNCTS th,11)) o
+      REWRITE_RULE [for_nonslot_layout_def]) >>
+  `vvL = vv /\ seL = se /\ sheL = she` by gvs[] >>
+  qpat_x_assum `vvL = vv` SUBST_ALL_TAC >>
+  qpat_x_assum `seL = se` SUBST_ALL_TAC >>
+  qpat_x_assum `sheL = she` SUBST_ALL_TAC >>
+  suspend "read"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
-Resume compile_for_nonslot_array_frag_full[iterator_endpoint]:
-  map_every qx_gen_tac [`marks`,`vs`,`em`,`Gu`,`tu`,`u`] >> strip_tac >>
-  `body_for_full_ok_mods mods exps cx tyv id body' vs` by
-    (qpat_assum `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _`
-       (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`,
-         `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ []`,
-         `vs`,`em with gas_obs := []`,`em`,`()`,`em`] mp_tac) >>
-     impl_tac >- (simp[lift_option_type_def, return_def] >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+Resume compile_for_nonslot_array_frag_full[read]:
   `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
     fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-    (?vss rv av xs et. INL vs = INL vss /\ _) /\ _`
-    (qspec_then `storage_trace_horizon em.storage_trace` mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (fn th =>
-    assume_tac (CONJUNCT2 th) >>
-    qx_choosel_then [`vss`,`rv`,`av`,`xs`,`et`]
-      (map_every assume_tac o CONJUNCTS) (CONJUNCT1 th)) >>
-  qpat_x_assum `INL vs = INL vss` (SUBST_ALL_TAC o SYM o SRULE []) >>
-  `!H. valid_horizon cx st0 H em.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx em u /\
-        storage_well_formed_on cx em (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx em Gu tu u` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-       (?vss rv av xs et. INL vs = INL vss /\ _) /\ _`
-       (qspec_then `H` (drule_then strip_assume_tac)) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `MAP FDOM em.scopes = MAP FDOM es.scopes` by
-    (qpat_assum `?obs. !tail. eval_expr cx e _ = (INL rv,_)`
-       (qx_choose_then `obs` (qspec_then `[]`
-         (mp_tac o MATCH_MP vyperEvalExprPreservesScopesDomTheory.eval_expr_preserves_scopes_dom))) >>
-     simp[EQ_SYM_EQ]) >>
-  `?delta. em.storage_trace = es.storage_trace ++ delta` by
-    (`storage_trace_frame (eval_iterator cx (Array e))` by
-       simp[cj 3 evaluate_storage_trace_frame] >>
-     qpat_assum `!tail. eval_iterator cx (Array e) _ = (INL vs,_)`
-       (qspec_then `[]` assume_tac) >>
-     drule_all storage_trace_frame_prefix >> simp[]) >>
-  `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) es.storage_trace` by
-    (irule valid_horizon_append >> qexists_tac `delta` >>
-     qpat_assum `em.storage_trace = es.storage_trace ++ delta`
-       (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `return_buf_sep d cenv em u` by
-    (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
-       (qspec_then `storage_trace_horizon em.storage_trace` (drule_then strip_assume_tac)) >>
-     drule_all_then ACCEPT_TAC bodyFullSharedTheory.return_buf_sep_locals_kept) >>
-  `!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t` by
-    (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-       (rpt strip_tac >>
-        drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi_mods) >>
-     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK u,Gu,tu)`
-       (qspec_then `storage_trace_horizon em.storage_trace` (drule_then assume_tac)) >>
-     rpt strip_tac >>
-     drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
+    (qspec_then `storage_trace_horizon em.storage_trace` (drule_then assume_tac)) >>
+  `~u.vs_halted /\ em.gas_obs = []` by fs[for_array_expr_endpoint_def] >>
+  `em with gas_obs := [] = em` by simp[vyperStateTheory.evaluation_state_component_equality] >>
+  mp_tac (Q.INST [`c` |-> `cenv`, `G` |-> `Gu`, `tn` |-> `tu`,
+      `obs` |-> `gas_explicit marks s0.vs_gas_readings`] nonslot_reached_array_read) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`av`,`xs`] (map_every assume_tac o CONJUNCTS))) >>
+  qabbrev_tac `vs = MAP Value xs` >>
+  `array_iterator_results cx (expr_type e) rv em = (INL vs,em)` by
+    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
+       qpat_assum `!tail. array_iterator_results _ _ _ _ = _`
+         (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
+  `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
+    simp[Abbr `vs`,compatible_bound_def,check_def,FUN_EQ_THM,vyperStateTheory.assert_def,
+         return_def] >>
+  `body_for_full_ok_mods mods exps cx tyv id body' vs /\
+   gas_admissible (eval_for cx tyv id body' vs) (stmt_res_ok lctx) em` by
+    (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+       (qspec_then `vs` mp_tac) >> simp[return_def]) >>
+  suspend "length"
+QED
+
+Resume compile_for_nonslot_array_frag_full[length]:
+  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  mp_tac (Q.INST [`c` |-> `cenv`, `G` |-> `Gu`, `tn` |-> `tu`,
+      `obs` |-> `gas_explicit marks s0.vs_gas_readings`] nonslot_reached_length_frame) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
+  `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC body_inv_no_phi_mods) >>
+  `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
+       (qspec_then `DF (storage_trace_horizon em.storage_trace)` assume_tac) >>
+     rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
+  qpat_assum `read_result cx rv em = _` (fn eq =>
+    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v. _`
+      (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
+  `vs = MAP Value xs` by simp[Abbr `vs`] >>
+  Q.SUBGOAL_THEN `?obs. !tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
+       (INL rv,em with gas_obs := tail)` ASSUME_TAC
+  >- (qexists `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>
   suspend "rounds"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume compile_for_nonslot_array_frag_full[rounds]:
-  mp_tac (Q.INST [`c` |-> `cenv`,`sty` |-> `typ`,`fty` |-> `typ`,
-    `loop_body` |-> `body'`,`sa0` |-> `sa`,`shadow_sa0` |-> `shadow_sa`,
-    `sa` |-> `saBod`,`es0` |-> `es`,`dtv` |-> `tyv`,`stv` |-> `et`]
-    (SPEC_ALL bodyFullForArrayRoundTheory.for_nonslot_array_round_contracts)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then [`s`,`G`,`tn`,`Inv`,`Done`] strip_assume_tac) >>
-  irule augassign_zero_prefix_guarded_mods >>
-  conj_tac >- simp[cj 4 evaluate_storage_trace_frame] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`G`,`s`,`tn`] >>
-  conj_tac >-
-    (gen_tac >> strip_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-        gas_origin_ptr_path _ (u,Gu,tu) [] (OK s,G,tn) /\ _`
-       (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
-  qabbrev_tac `Round = (\a. do v <- read_result cx a;
-    push_scope_with_var id tyv v;
-    finally (try (do eval_stmts cx body'; return F od)
-                 handle_loop_exception) pop_scope od)` >>
-  qabbrev_tac `Exit = (\H ex ee gt r.
-    (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) (INR ex) gt r) /\
-    halt_exit H cx ee (INR ex) r /\
-    (ctx_has_dalloca ctx ==> !t. (r = Halt t \/ ?ir. r = IntRet ir t) ==>
-      allocas_below_fmp t))` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cenv.ce_modules cx st0 (eval_for cx tyv id body' vs) (em,s,G,tn)
-    (\H res ee G1 tn1 t. res = INL () /\ Done H ee G1 tn1 t)
-    (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` by
-    (irule eval_for_rounds_full_mods >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`Inv`,`stmt_res_ok lctx`,`Round`] >>
-     conj_tac >-
-       (simp[Abbr `Round`,Abbr `Exit`] >> first_assum ACCEPT_TAC) >>
-     conj_tac >- simp[Abbr `Round`] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >-
-       (gen_tac >> strip_tac >>
-        qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-          gas_origin_ptr_path _ (u,Gu,tu) [] (OK s,G,tn) /\ _`
-          (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
-     first_assum ACCEPT_TAC) >>
-  irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_for _ _ _ _ _) (em,s,G,tn) _ _` (irule_at Any) >>
-  BETA_TAC >> conj_tac >-
-    (rpt gen_tac >> strip_tac >>
-     qpat_assum `res = INL ()` (fn th => simp[NoAsms,Abbr `Final`,th]) >>
-     qpat_assum `!H ee G1 tn1 t. Done H ee G1 tn1 t ==> _`
-       (drule_then strip_assume_tac) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `Exit _ _ _ _ _` mp_tac >>
-  qpat_assum `res = INR ex` (fn th => simp[NoAsms,Abbr `Exit`,th]) >>
-  strip_tac >> conj_tac >-
-    (qpat_assum `halt_exit H cx ee (INR ex) r` mp_tac >>
-     simp[NoAsms,exprSimDefsTheory.halt_exit_def]) >>
-  first_assum ACCEPT_TAC
+  rename1 `for_nonslot_layout _ _ _ _ _ (saBod,_,_,_,_,_,_,_,_) _` >>
+  mp_tac (Q.INST [`c` |-> `cenv`, `fty` |-> `typ`, `sty` |-> `typ`,
+      `loop_body` |-> `body'`, `sa0` |-> `sa`, `shadow_sa0` |-> `sha`,
+      `sbExpr` |-> `se`, `shadow_sbExpr` |-> `she`, `sa` |-> `saBod`,
+      `es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `tyv`,
+      `u` |-> `tL`, `Gu` |-> `GL`, `tu` |-> `tnL`]
+    (SPEC_ALL for_nonslot_array_round_contracts)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`sR`,`GR`,`tnR`,`Inv`,`Done`] (map_every assume_tac o CONJUNCTS)) >>
+  suspend "assemble"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
+Resume compile_for_nonslot_array_frag_full[assemble]:
+  `!H. valid_horizon cx st0 H em.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (u,Gu,tu) [] (OK tL,GL,tnL)` by
+    (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  `!H ee G1 tn1 t. Done H ee G1 tn1 t ==>
+    for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
+      H (INL ()) ee G1 tn1 t` by
+    (rpt gen_tac >> disch_tac >>
+     qpat_assum `!H ee G1 tn1 t. Done H ee G1 tn1 t ==> _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     rewrite_tac[for_array_loop_post_def] >> BETA_TAC >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule for_array_snapshot_outcome_from_rounds >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`Done`,`GR`,`GL`,`Inv`,`sR`,`tL`,`tnR`,`tnL`,`vs`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_then (fn pre =>
+        qpat_assum `!a rs src z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+          (fn round => assume_tac (MATCH_MP round pre))) >>
+      irule gas_outcome_full_mods_post_mono >> pop_assum (irule_at Any) >>
+      (* Unfold the polymorphic halt predicate at INR on both sides. *)
+      simp[NoAsms,for_array_loop_exit_def,halt_exit_def]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Finalise compile_for_nonslot_array_frag_full
-*)
-
 (* Bind the two array-loop implementations at the same expression cut. *)
 Theorem for_array_expr_cut_frag_full:
   !cx id typ e n loop_body DF lo d PG tops bindings ctx shadow_ctx func
