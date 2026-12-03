@@ -18,7 +18,12 @@ Theorem inline_candidate_shape:
     EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
       C.ctx_functions /\
     inline_ptr_ok P W (reachable_ctx C) ==>
-    inliner_shape_ok C' /\ ctx_wf C' /\
+    inliner_shape_ok C' /\ ctx_wf C' /\ inliner_site_fresh C' ist' /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx C').ctx_functions /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+      C'.ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx C') /\
     ~fcg_is_reachable (fcg_analyze C') name
 Proof
   cheat
@@ -34,22 +39,11 @@ Proof
   cheat
 QED
 
-Theorem inline_candidate_fits_back:
-  !D C vs callee ist C' ist'.
-    inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
-    MEM callee (reachable_ctx C).ctx_functions /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
-    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
-    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C
-Proof
-  cheat
-QED
-
 Theorem inline_candidate_correct:
   !D C vs callee ist C' ist'.
     inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
     MEM callee (reachable_ctx C).ctx_functions /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
     inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
     ctx_sim D C C' vs vs /\ inliner_site_inv D C' vs ist' /\
@@ -106,7 +100,7 @@ Theorem function_inliner_round_correct:
   !D C vs walk threshold ist C' walk' ist'.
     function_inliner_round C walk threshold ist = SOME (C', walk', ist') /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
     inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
     EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
@@ -125,17 +119,6 @@ Theorem function_inliner_round_guarded_inv:
     o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist ==>
     EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
     inliner_guarded_site_inv D C' vs ist'
-Proof
-  cheat
-QED
-
-Theorem function_inliner_round_fits_back:
-  !D C vs walk threshold ist C' walk' ist'.
-    function_inliner_round C walk threshold ist = SOME (C', walk', ist') /\
-    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
-    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
-    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C
 Proof
   cheat
 QED

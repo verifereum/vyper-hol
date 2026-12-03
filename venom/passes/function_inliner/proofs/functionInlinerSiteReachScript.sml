@@ -10,7 +10,7 @@ Definition inliner_cut_safe_window_def:
   inliner_cut_safe_window fn s <=>
     ?bb i j.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      revert_forward_pair bb i j /\ i <= s.vs_inst_idx /\ s.vs_inst_idx <= j /\
+      revert_forward_pair bb i j /\ i < s.vs_inst_idx /\ s.vs_inst_idx <= j /\
       revert_forward_pair
         (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
 End
@@ -26,12 +26,11 @@ Theorem inline_site_reach_back:
     (!tstk tPG tG ttn tfn ti t.
       guarded_frame_reachable vs C' tstk tPG tG ttn tfn ti t /\
       ~inliner_cut_safe_window tfn t ==>
-      ?stk PG G tn fn inst s n a U B HP H sites dyn clone_ids frame frames vmap.
+      ?stk PG G tn fn inst s sites dyn clone_ids frame frames vmap.
         guarded_frame_reachable vs C stk PG G tn fn inst s /\
-        occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
         active_inst fn inst s /\ active_inst tfn ti t /\
         frame.if_fn = fn /\ frame.if_state = s /\
-        frame.if_owner = a /\ frame.if_occ = H /\ frame.if_prov = G /\
+        frame.if_prov = G /\
         frame.if_tvar = tn.t_var /\ vmap = frame.if_var /\
         inl_R lo D tn sites dyn clone_ids (frame::frames) t /\
         s.vs_alloca_next <= t.vs_alloca_next /\
@@ -39,6 +38,9 @@ Theorem inline_site_reach_back:
         ttn.t_imm SUBSET tn.t_imm /\
         (~MEM ti.inst_opcode [ASSIGN; JMP; PHI] ==>
          inst.inst_opcode = ti.inst_opcode) /\
+        (!u. MEM (Var u) ti.inst_operands /\ ti.inst_opcode <> ASSIGN ==>
+          ?v. MEM (Var v) inst.inst_operands /\ vmap v = u /\
+              op_taint ttn (Var u) SUBSET op_taint tn (Var v)) /\
         (~MEM ti.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP] ==>
          ti.inst_operands =
            MAP (\op. case op of Var v => Var (vmap v) | _ => op)
@@ -51,13 +53,19 @@ Theorem inline_site_reach_back:
               NONE => op_prov tG top = NONE
             | SOME (b0,z0) =>
                 ?b1. op_prov tG top = SOME (b1,z0) /\
-                     ((?id. op_prov H op = SOME id /\
+                     ((?id. op_prov frame.if_occ op = SOME id /\
                             FLOOKUP sites id = SOME (b0,b1,z0)) \/
                       FLOOKUP dyn (b0,z0) = SOME b1 \/ z0 = 0)) /\
            (op_prov G op = NONE /\ op_taint tn op = {} /\
             (!v. op = Var v ==> ~retpc_var fn v) ==>
             eval_operand top t = eval_operand op s)) /\
+        (!u v b0 z0.
+          MEM (Var u) inst.inst_operands /\ MEM (Var v) inst.inst_operands /\
+          op_prov G (Var u) = SOME (b0,z0) /\ op_prov G (Var v) = SOME (b0,z0) /\
+          0 < z0 /\ MEM ti.inst_opcode [LT; GT; EQ] ==>
+          op_prov tG (Var (vmap u)) = op_prov tG (Var (vmap v))) /\
         (!writing tops off len.
+          (~in_revert_forward tfn t \/ ~rfp_cut_safe_at tfn t) /\
           (if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops /\
           MEM (off,len)
             ((if writing then source_memory_write_ranges else source_memory_read_ranges)
@@ -68,8 +76,7 @@ Theorem inline_site_reach_back:
             MEM (base_off,len)
               ((if writing then source_memory_write_ranges else source_memory_read_ranges)
                  inst s) /\
-            (~rfp_cut_safe_at tfn t ==>
-             ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
+            (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
             (!j. j < len /\ off + j IN ttn.t_mem ==> base_off + j IN tn.t_mem) /\
             (case op_prov G ops.iao_ofst of
                NONE => op_prov tG tops.iao_ofst = NONE /\ off = base_off
@@ -82,21 +89,6 @@ Theorem inline_site_reach_back:
           ?fuel0 s'. inst.inst_opcode <> INVOKE /\
             step_inst fuel0 C inst s = OK s' /\
             LENGTH s.vs_requests < LENGTH s'.vs_requests)) /\
-    (!tstk tPG tG ttn tfn ti t.
-      guarded_frame_reachable vs C' tstk tPG tG ttn tfn ti t /\
-      inliner_cut_safe_window tfn t ==>
-      ?stk PG G tn fn inst s sites dyn clone_ids frames
-       stk0 PG0 G0 tn0 first t0 bb i j.
-        guarded_frame_reachable vs C stk PG G tn fn inst s /\
-        guarded_frame_reachable vs C' stk0 PG0 G0 tn0 tfn first t0 /\
-        lookup_block t.vs_current_bb tfn.fn_blocks = SOME bb /\
-        revert_forward_pair bb i j /\ i <= t.vs_inst_idx /\ t.vs_inst_idx <= j /\
-        t0.vs_current_bb = t.vs_current_bb /\ t0.vs_inst_idx = i /\
-        rfp_cut_safe_at tfn t0 /\
-        (HD frames).if_fn = fn /\ (HD frames).if_state = s /\
-        inl_R lo D tn sites dyn clone_ids frames t0 /\
-        s.vs_alloca_next <= t0.vs_alloca_next /\
-        t0.vs_alloca_next = t.vs_alloca_next) /\
     (!t tt Rt. inliner_guarded_final_taint vs C' t tt Rt ==>
       ?s tn R. inliner_guarded_final_taint vs C s tn R /\
         s.vs_call_ctx.cc_address = t.vs_call_ctx.cc_address /\

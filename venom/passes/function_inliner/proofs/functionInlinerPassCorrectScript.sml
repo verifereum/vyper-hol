@@ -3,25 +3,20 @@ Ancestors
   functionInlinerRound functionInlinerContract functionInlinerDefs
   functionInlinerSiteInv functionInlinerSiteGuard
   o1PassContract ptrDiscipline unitShapeDefs
-  fcgDefs venomExecSemantics venomState list
+  fcgDefs venomExecSemantics venomWf venomState list
 
-Theorem function_inliner_loop_guarded_inv:
-  !n D C vs walk threshold ist C'.
+Theorem function_inliner_loop_shape:
+  !n C walk threshold ist C' P W.
     function_inliner_loop n C walk threshold ist = C' /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist ==>
-    ?ist'. inliner_guarded_site_inv D C' vs ist'
-Proof
-  cheat
-QED
-
-Theorem function_inliner_loop_fits_back:
-  !n D C vs walk threshold ist C'.
-    function_inliner_loop n C walk threshold ist = C' /\
-    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
-    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
-    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C
+    inliner_shape_ok C /\ inliner_site_fresh C ist /\
+    EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+      (reachable_ctx C).ctx_functions /\
+    (!nm. W nm SUBSET P nm) /\
+    EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+      C.ctx_functions /\
+    inline_ptr_ok P W (reachable_ctx C) ==>
+    EVERY wf_function C'.ctx_functions
 Proof
   cheat
 QED
@@ -30,7 +25,7 @@ Theorem function_inliner_loop_correct:
   !n D C vs walk threshold ist C'.
     function_inliner_loop n C walk threshold ist = C' /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
     inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
     ctx_sim D C C' vs vs /\ (?ist'. inliner_site_inv D C' vs ist') /\

@@ -1,7 +1,7 @@
 Theory functionInlinerSiteGuard
 Ancestors
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
-  venomExecSemantics contextCodegenRel venomInst venomState
+  venomExecSemantics contextCodegenRel venomInst venomState venomWf
   finite_map pred_set words list
 
 Definition inliner_allocation_fits_def:
@@ -84,6 +84,7 @@ QED
 
 Theorem frame_reachable_guarded:
   !vs C stk PG G tn fn inst s.
+    EVERY wf_function C.ctx_functions /\
     inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
     frame_reachable vs C stk PG G tn fn inst s ==>
     guarded_frame_reachable vs C stk PG G tn fn inst s
