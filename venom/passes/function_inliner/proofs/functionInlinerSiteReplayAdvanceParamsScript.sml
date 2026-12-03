@@ -1,46 +1,9 @@
 Theory functionInlinerSiteReplayAdvanceParams
 Ancestors
   callLayoutDefs functionInlinerDefs functionInlinerSiteRun functionInlinerSiteStep
-  functionInlinerSiteReplayAdvanceCode fnFrameBoundaryEntryParams lowerDloadPtrRawReachable
-  venomWf venomInst venomExecProofs venomState list rich_list arithmetic
-
-(* Rewrite indices follow the canonical parameter prefix, not a count of
-   instructions executed in the current activation. *)
-Theorem inl_advance_param_index:
-  canonical_param_prefix fn /\ MEM bb fn.fn_blocks /\ get_instruction bb k = SOME i /\
-  is_param_opcode i.inst_opcode ==>
-  i.inst_operands = [Lit (n2w k)] /\ (?v. i.inst_outputs = [v]) /\
-  EVERY (\j. is_param_opcode j.inst_opcode) (TAKE k bb.bb_instructions) /\
-  k < LENGTH (get_params (fn_entry_insts fn))
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `k < LENGTH bb.bb_instructions /\ i = EL k bb.bb_instructions` by
-    fs[get_instruction_def, AllCaseEqs()] >>
-  `MEM i bb.bb_instructions` by metis_tac[EL_MEM] >>
-  qpat_x_assum `canonical_param_prefix fn`
-    (qx_choose_then `entry` (qx_choose_then `rest`
-      (qx_choose_then `users` (qx_choose_then `fmp` (qx_choose_then `retpc`
-        (qx_choose_then `tail` (fn th => MAP_EVERY assume_tac (CONJUNCTS th)))))))
-      o REWRITE_RULE [canonical_param_prefix_iff]) >>
-  `bb = entry` by (fs[EVERY_MEM, no_param_insts_def] >> metis_tac[]) >>
-  qabbrev_tac `ps = users ++ fmp ++ retpc` >>
-  `EVERY (\j. is_param_opcode j.inst_opcode) ps` by
-    (simp[EVERY_EL] >> rpt strip_tac >>
-     `param_inst_at (0 + n) (EL n ps)` by metis_tac[param_insts_from_el] >>
-     fs[param_inst_at_def]) >>
-  `entry.bb_instructions = ps ++ tail` by fs[Abbr `ps`, APPEND_ASSOC] >>
-  `k < LENGTH ps` by
-    (CCONTR_TAC >> `MEM i tail` by
-       (fs[EL_APPEND2] >> irule EL_MEM >> fs[LENGTH_APPEND] >> decide_tac) >>
-     fs[no_param_insts_def, EVERY_MEM]) >>
-  `EL k ps = i` by fs[EL_APPEND1] >>
-  `param_inst_at k i` by metis_tac[param_insts_from_el, ADD_CLAUSES] >>
-  `get_params (fn_entry_insts fn) = ps` by
-    (simp[fn_entry_insts_def, entry_block_def] >> metis_tac[get_params_prefix]) >>
-  `TAKE k bb.bb_instructions = TAKE k ps` by
-    (asm_rewrite_tac[] >> irule TAKE_APPEND1 >> decide_tac) >>
-  fs[param_inst_at_def, LENGTH_EQ_NUM_compute] >> metis_tac[EVERY_TAKE]
-QED
+  functionInlinerSiteReplayAdvanceCode functionInlinerSiteReachParamRoute lowerDloadPtrRawReachable
+  unitShapeDefs functionInlinerSiteRel o1LowerDloadOccurrence ptrDiscipline codegenRel
+  venomWf venomInst venomExecSemantics venomExecProofs venomState words finite_map list rich_list arithmetic
 
 Theorem inl_advance_clone_param_code:
   inl_site_layout C C' id ist ist' site /\
@@ -60,7 +23,7 @@ Proof
   `ALL_DISTINCT (fn_labels f.if_fn) /\ ALL_DISTINCT (fn_labels a.ia_fn)` by fs[wf_function_def] >>
   drule_all active_inst_block_lookup >> strip_tac >>
   `MEM bb f.if_fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  drule_all inl_advance_param_index >> strip_tac >>
+  drule_all inl_reach_param_source_fetch >> strip_tac >>
   `bb.bb_label = f.if_state.vs_current_bb` by metis_tac[lookup_block_label] >>
   `bb_well_formed bb /\ MEM f.if_state.vs_current_bb (fn_labels f.if_fn)` by
     (fs[wf_function_def, fn_labels_def, MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
@@ -121,4 +84,63 @@ Proof
     fs[inl_site_frame_position_def, inl_caller_pc_def, LET_THM] >>
     metis_tac[optionTheory.SOME_11]) >>
   fs[inl_site_frame_position_def] >> metis_tac[optionTheory.SOME_11]
+QED
+
+Theorem inl_advance_retained_param_effect:
+  inl_R lo D tn sites dyn clone_ids [f] t /\ f.if_tvar = tn.t_var /\
+  f.if_var = I /\ inst_wf i /\ MEM i (fn_insts f.if_fn) /\
+  (i.inst_opcode = PARAM \/ i.inst_opcode = RETPC_PARAM) /\
+  inl_param_values sites dyn HP PG f.if_state.vs_params t.vs_params /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f [] HP PG i
+     (OK post) (step_inst_base i t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?k v. i.inst_operands = [Lit k] /\ i.inst_outputs = [v]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> qpat_x_assum `i.inst_opcode = PARAM \/ _` mp_tac >>
+     strip_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute, PULL_EXISTS]) >>
+  `inl_effect_outputs f [] i i` by simp[inl_effect_outputs_def, pred_setTheory.INJ_DEF] >>
+  `(i.inst_opcode = PARAM /\ inl_param_values sites dyn HP PG f.if_state.vs_params t.vs_params \/
+    i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v)` by
+    metis_tac[retpc_var_def, copy_phi_var_seed, MEM] >>
+  metis_tac[inl_retained_param_step]
+QED
+
+(* In a cloned activation the target instruction is a single assignment.
+   Its argument comes from the saved caller; the updated source relation is
+   the same one as for retained PARAM, including for the opaque return PC. *)
+Theorem inl_advance_clone_param_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\
+  i.inst_operands = [Lit idx] /\ i.inst_outputs = [v] /\
+  j.inst_opcode = ASSIGN /\ j.inst_operands = [op] /\ eval_operand op t = SOME y /\
+  (i.inst_opcode = PARAM /\ w2n idx < LENGTH f.if_state.vs_params /\
+   inl_value_agree sites dyn
+     (if w2n idx < LENGTH HP then EL (w2n idx) HP else NONE)
+     (if w2n idx < LENGTH PG then EL (w2n idx) PG else NONE)
+     {} (EL (w2n idx) f.if_state.vs_params) y \/
+   i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v) /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+     (OK post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  `step_inst_base j t = OK (update_var (f.if_var v) y t)` by
+    simp[step_inst_base_opcode_eqs] >>
+  qabbrev_tac `x = if i.inst_opcode = PARAM then EL (w2n idx) f.if_state.vs_params
+                   else f.if_state.vs_return_pc_token` >>
+  `post = update_var v x f.if_state /\
+   source_memory_write_ranges i f.if_state = [] /\
+   ~MEM i.inst_opcode [MSTORE; ISTORE; MCOPY; SSTORE; TSTORE] /\
+   (~retpc_var f.if_fn v ==> inl_value_agree sites dyn
+       (occurrence_out f.if_owner HP f.if_occ i post) (out_prov PG f.if_prov i post)
+       (out_taint tn i f.if_state) x y)` by
+    (qpat_x_assum `(i.inst_opcode = PARAM /\ _) \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
+     gvs[Abbr `x`, step_inst_base_opcode_eqs, source_memory_write_ranges_def,
+         occurrence_out_def, out_prov_def, out_taint_def, eval_operand_def]) >>
+  fs[inl_effect_outputs_def] >>
+  mp_tac (Q.INST [`s'` |-> `post`] (SPEC_ALL inl_R_write_result)) >>
+  impl_tac >- (asm_rewrite_tac[] >> simp[]) >>
+  simp[inl_effect_result_def, LET_THM]
 QED

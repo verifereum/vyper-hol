@@ -44,3 +44,16 @@ Proof
   drule inl_advance_return_params >> simp[] >>
   fs[inl_advance_call_origin_def]
 QED
+
+Theorem inl_advance_saved_call_reachable:
+  !vs C stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s ==>
+  !pre cf post. stk = pre ++ cf::post ==>
+    ?old. frame_reachable vs C post cf.cf_params cf.cf_prov old cf.cf_fn cf.cf_inst cf.cf_state /\
+          old.t_var = cf.cf_tvar
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  TRY (first_x_assum (qspecl_then [`pre`, `cf`, `post`] mp_tac) >> simp[] >> NO_TAC) >>
+  TRY (first_x_assum (qspecl_then [`f::pre`, `cf`, `post`] mp_tac) >> simp[] >> NO_TAC) >>
+  Cases_on `pre` >> gvs[] >> metis_tac[]
+QED
