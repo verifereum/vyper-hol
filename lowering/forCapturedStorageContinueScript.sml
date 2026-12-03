@@ -5,7 +5,7 @@ Ancestors
   vyperSubscriptOverlap[qualified]
   bodyInvExecutionProps bodyInvSplit bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
   contractInvContextProps[qualified] exprBodyPreProps[qualified]
-  bodyFullForExprCut bodyFullForArrayRound bodyFullForFacts
+  bodyFullForExprCut bodyFullForArrayRound[qualified] bodyFullForFacts
   bodyFullForArrayComposeMods bodyAugGuardedPrefixMods
   gasOutcomeInitialDomainMods gasOutcomeFullBindMods
   forCapturedStorageCode forCapturedStorageEntry forCapturedStorageHead forCapturedStorageRound
@@ -25,41 +25,6 @@ Libs monadsyntax
 
 (* The full round and Extra use the same live suffix, target entry and
    guarded read/push replay. The callback does not depend on the backedge. *)
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`sty` |-> `typ`, `fty` |-> `typ`] for_nonslot_array_layout_full_with_increment) >>
-  disch_then (qx_choosel_then [`vv0`,`se0`,`she`,`loc`,`lvo`,`sd`,`bc`,`saD`,`saA`,`p`,`nb`,`aidItem`,
-     `entry`,`cond`,`bod`,`incr`,`exit`,`idx`,`invalid`,`valid`,`dv`,`next_var`,`shead`,
-     `stride`,`off_op`,`sMul`,`sum_op`,`sAdd`,`addr`,`saCopy`,`sbCopy`,
-     `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`] (map_every assume_tac o CONJUNCTS)) >>
-  qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
-  `vv0 = vv /\ se0 = se` by metis_tac[pairTheory.PAIR_EQ] >>
-  qpat_x_assum `vv0 = vv` SUBST_ALL_TAC >> qpat_x_assum `se0 = se` SUBST_ALL_TAC >>
-  qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
-  `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-    (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS o
-       REWRITE_RULE [for_array_expr_endpoint_def]))) >>
-  qabbrev_tac `start = es with gas_obs := obs` >>
-  `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
-  `eval_expr cx e start = (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-       simp[NoAsms,Abbr `start`,eq])) >>
-  `c.ce_modules = mods` by drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  `expr_body_pre_mods mods c cx env e start` by
-    simp[Abbr `start`,exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
-  `body_const_cells_agree mods cx env em` by
-    (irule body_const_cells_agree_expr >>
-     qpat_assum `eval_expr cx e start = _`
-       (irule_at (Pat `eval_expr _ _ _ = _`)) >>
-     drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
-     simp[Abbr `start`]) >>
-  suspend "capture"
-QED
-*)
 Theorem for_captured_storage_continue_rounds_cut:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
   compile_stmt (gas_shadow_env T c) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body))
@@ -177,10 +142,41 @@ Theorem for_captured_storage_continue_rounds_cut:
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`sty` |-> `typ`, `fty` |-> `typ`]
+    bodyFullForArrayRoundTheory.for_nonslot_array_layout_full_with_increment) >>
+  disch_then (qx_choosel_then [`vv0`,`se0`,`she`,`loc`,`lvo`,`sd`,`bc`,`saD`,`saA`,`p`,`nb`,`aidItem`,
+     `entry`,`cond`,`bod`,`incr`,`exit`,`idx`,`invalid`,`valid`,`dv`,`next_var`,`shead`,
+     `stride`,`off_op`,`sMul`,`sum_op`,`sAdd`,`addr`,`saCopy`,`sbCopy`,
+     `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE
+      [bodyFullForArrayRoundTheory.for_nonslot_layout_def]) >>
+  `vv0 = vv /\ se0 = se` by metis_tac[pairTheory.PAIR_EQ] >>
+  qpat_x_assum `vv0 = vv` SUBST_ALL_TAC >> qpat_x_assum `se0 = se` SUBST_ALL_TAC >>
+  qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
+  `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
+    (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS o
+       REWRITE_RULE [for_array_expr_endpoint_def]))) >>
+  qabbrev_tac `start = es with gas_obs := obs` >>
+  `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
+  `eval_expr cx e start = (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em)` by
+    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
+       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
+       simp[NoAsms,Abbr `start`,eq])) >>
+  `c.ce_modules = mods` by drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  `expr_body_pre_mods mods c cx env e start` by
+    simp[Abbr `start`,exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
+  `body_const_cells_agree mods cx env em` by
+    (irule body_const_cells_agree_expr >>
+     qpat_assum `eval_expr cx e start = _`
+       (irule_at (Pat `eval_expr _ _ _ = _`)) >>
+     drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
+     simp[Abbr `start`]) >>
+  suspend "capture"
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[capture]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
     vv_post H ctx func c cx e start sa se s0 em (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) vv u /\
@@ -201,9 +197,7 @@ Resume for_captured_storage_continue_rounds_cut[capture]:
        reasonEndpointResourcesPtrTheory.compile_expr_old_operand) >>
   suspend "initial"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[horizon]:
   gen_tac >> disch_tac >>
   `valid_horizon cx st0 H es.storage_trace` by
@@ -226,9 +220,7 @@ Resume for_captured_storage_continue_rounds_cut[horizon]:
      simp[Abbr `start`]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[initial]:
   drule_then strip_assume_tac type_stmt_for_projection >>
   `expr_sim_inv_mods mods c cx env em` by
@@ -279,9 +271,7 @@ Resume for_captured_storage_continue_rounds_cut[initial]:
     (qx_choosel_then [`vs`,`len`,`dst`,`z`,`G`,`tn`] (map_every assume_tac o CONJUNCTS))) >>
   suspend "source"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[source]:
   qabbrev_tac `items = array_iterator_results cx (expr_type e)
     (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)))` >>
@@ -305,11 +295,9 @@ Resume for_captured_storage_continue_rounds_cut[source]:
   `body_for_full_ok_mods c.ce_modules exps cx tyv id loop_body vs` by simp[] >>
   suspend "rounds"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[rounds]:
-  drule_all for_nonslot_increment_slice >>
+  drule_all bodyFullForArrayRoundTheory.for_nonslot_increment_slice >>
   disch_then (qx_choosel_then [`si`,`sk`,`sl`,`sm`] (map_every assume_tac o CONJUNCTS)) >>
   drule_all range_body_compiler_pair >>
   disch_then (qx_choosel_then [`bc1`,`shadow_body_end`] (map_every assume_tac o CONJUNCTS)) >>
@@ -329,9 +317,7 @@ Resume for_captured_storage_continue_rounds_cut[rounds]:
       (start,sa,s0,G0,tn0) sb H (INL ()) ee GG tt t` >>
   suspend "static"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[static]:
   `~z.vs_halted` by
     (qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ for_captured_storage_live _ _ _ _ _ _ _`
@@ -359,9 +345,7 @@ Resume for_captured_storage_continue_rounds_cut[static]:
     (qpat_assum `sb.cs_current_insts = []` (fn th => simp[NoAsms,th,block_is_terminated_def])) >>
   suspend "prepare_body"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[ages]:
   `ci_mono se sd` by
     (qpat_assum `(case bd of Fixed _ => comp_return _ | Dynamic _ => _) se = (lvo,sd)` mp_tac >>
@@ -375,9 +359,7 @@ Resume for_captured_storage_continue_rounds_cut[ages]:
   qpat_assum `si.cs_next_var = sj.cs_next_var` SUBST1_TAC >>
   POP_ASSUM_LIST (K ALL_TAC) >> decide_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[item_age]:
   `p = STRING #"%" (toString sd.cs_next_var)` by
     (qpat_assum `compile_alloc_buffer nb sd = _`
@@ -387,9 +369,7 @@ Resume for_captured_storage_continue_rounds_cut[item_age]:
   POP_ASSUM_LIST (K ALL_TAC) >> simp[not_fresh_at_def] >>
   metis_tac[arithmeticTheory.LESS_EQ_REFL]
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[fresh]:
   map_every (fn q => qpat_assum q mp_tac)
     [`EVERY (\p. ~not_fresh_at sd p) [idx;dv;next_var]`,
@@ -398,9 +378,7 @@ Resume for_captured_storage_continue_rounds_cut[fresh]:
   POP_ASSUM_LIST (K ALL_TAC) >> simp[DISJ_IMP_THM,FORALL_AND_THM] >>
   metis_tac[not_fresh_at_mono]
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[cond_ids]:
   `MEM cb func.fn_blocks` by
     (qpat_assum `lookup_block cond func.fn_blocks = SOME cb`
@@ -408,9 +386,7 @@ Resume for_captured_storage_continue_rounds_cut[cond_ids]:
   drule_all mmWfProofsTheory.fn_inst_ids_distinct_block >>
   qpat_assum `cb.bb_instructions = _` (fn th => simp[NoAsms,th,mk_inst_def]) >> decide_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[prepare_body]:
   `FLOOKUP c.ce_vars id = NONE` by
     (irule bodySimDeclCasesTheory.declared_name_unbound >>
@@ -451,9 +427,7 @@ Resume for_captured_storage_continue_rounds_cut[prepare_body]:
   `frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by suspend "ret_frame" >>
   suspend "source_body"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[ret_frame]:
   qpat_assum `frame_ret_ok_full_mods mods _ _ _ c _`
     (mk_asm "original_ret" o REWRITE_RULE [bodyFullPostsModsTheory.frame_ret_ok_full_mods_def]) >>
@@ -463,9 +437,7 @@ Resume for_captured_storage_continue_rounds_cut[ret_frame]:
   conj_tac >- (irule same_frame_trans >> goal_assum (drule_at Any) >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> (metisTools.METIS_TAC [])
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[source_body]:
   `bc.ce_module = c.ce_module` by
     (qpat_assum `bc with <|ce_vars := _; ce_var_type := _; ce_dynarray_capacity := _|> = c`
@@ -489,9 +461,7 @@ Resume for_captured_storage_continue_rounds_cut[source_body]:
      REWRITE_RULE [vyperTypeCallGraphTheory.int_calls_stmt_def]) >>
   suspend "prepare_head"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[prepare_head]:
   `0 < type_slot_size tyv` by
     (irule vyperTypeSystemTheory.assignable_type_slot_size_pos >>
@@ -525,9 +495,7 @@ Resume for_captured_storage_continue_rounds_cut[prepare_head]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "head_code"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[bc_reserved]:
   `local_ptrs_reserved bc saD` by drule_all_then ACCEPT_TAC declare_local_reserved >>
   irule local_ptrs_reserved_next_var >> qexists `saD` >> reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -539,9 +507,7 @@ Resume for_captured_storage_continue_rounds_cut[bc_reserved]:
        emit_inst_def,fresh_id_def,comp_ignore_bind_def,emit_def,ci_mono_def] >>
   rpt strip_tac >> gvs[] >> decide_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[head_code]:
   qabbrev_tac `ai = mk_inst sd.cs_next_id ALLOCA [Lit (n2w nb)] [p]` >>
   `MEM ai (fn_insts func) /\ ai.inst_opcode = ALLOCA /\ ai.inst_outputs = [p] /\
@@ -566,9 +532,7 @@ Resume for_captured_storage_continue_rounds_cut[head_code]:
      simp[NoAsms,copyExecutionTheory.slot_copy_final_def,block_is_terminated_def]) >>
   suspend "package"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[package]:
   qexistsl [`vs`,`z`,`G`,`tn`,`Inv`,`Done`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -588,9 +552,7 @@ Resume for_captured_storage_continue_rounds_cut[package]:
   conj_tac >- suspend "cons" >>
   suspend "nil"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[cons]:
   rpt gen_tac >> strip_tac >>
   rename1 `!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H (a::rs) ei g tt s` >>
@@ -635,9 +597,7 @@ Resume for_captured_storage_continue_rounds_cut[cons]:
        (mp_then (Pos hd) mp_tac gas_origin_ptr_path_dalloca_fmp_headroom) >> asm_rewrite_tac[]) >>
   suspend "cons_stages"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[cons_stages]:
   `!H. valid_horizon cx st0 H ei.storage_trace ==> Live H (len - LENGTH (a::rs)) (a::rs) ei g tt s` by
     (gen_tac >> disch_tac >>
@@ -674,15 +634,15 @@ Resume for_captured_storage_continue_rounds_cut[cons_stages]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists `len - SUC (LENGTH rs)` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`bc`,`bc1`,`bindings`,`env_b`,`exit`,`incr`,`ai`,`next_var`,`ret_ty`,
+  conj_tac >- (qexists `bindings` >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`bc`,`bc1`,`env_b`,`exit`,`incr`,`ai`,`next_var`,`ret_ty`,
     `sbCopy`,`sbBody`,`shadow_func`,`shadow_sbCopy`,`shadow_sbBody`,`si`,`sj`,`sk`,`sl`,`sm`,`tops`] >>
   qpat_assum `!x. lvo = Var x ==> not_fresh_at saCopy x /\ not_fresh_at sbCopy x`
     (strip_assume_tac o SIMP_RULE bool_ss [IMP_CONJ_THM,FORALL_AND_THM]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[extra]:
   qpat_assum `storage_trace_domain _ _ _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
     (drule_then assume_tac) >>
@@ -709,9 +669,7 @@ Resume for_captured_storage_continue_rounds_cut[extra]:
        (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[head_cut]:
   disch_tac >>
   qpat_assum `!x. lvo = Var x ==> not_fresh_at saCopy x /\ not_fresh_at sbCopy x`
@@ -735,9 +693,7 @@ Resume for_captured_storage_continue_rounds_cut[head_cut]:
   qpat_x_assum `ee = (ei with <|scopes := _; gas_obs := []|>)` SUBST_ALL_TAC >>
   conj_tac >- REFL_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[head_static]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
@@ -767,9 +723,7 @@ Resume for_captured_storage_continue_rounds_cut[head_static]:
        (drule_then ACCEPT_TAC)) >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Resume for_captured_storage_continue_rounds_cut[nil]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!H. valid_horizon cx st0 H _ ==> Inv H [] _ _ _ _` mp_tac >>
@@ -785,57 +739,9 @@ Resume for_captured_storage_continue_rounds_cut[nil]:
   AP_THM_TAC >> AP_THM_TAC >> AP_THM_TAC >> AP_TERM_TAC >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 07: bypassed to count breaks
 Finalise for_captured_storage_continue_rounds_cut
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 08: bypassed to count breaks
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\ cx_tops cx = tops` by
-    metis_tac[contractInvContextPropsTheory.contract_inv_singleton_source_modules,
-              body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code] >>
-  `!ce. (contract_inv [(NONE,tops)] [] ctx ce cx /\
-          module_body_inv [(NONE,tops)] ce.ce_module tops ce cx) <=>
-        body_inv tops ctx ce cx` by
-    (`!ce. contract_inv [(NONE,tops)] [] ctx ce cx ==>
-           cenv_module_pins_mods [(NONE,tops)] ce` by simp[contract_inv_def] >>
-     simp[body_inv_split_def, module_body_inv_def, alistTheory.ALOOKUP_def,
-          cenv_module_pins_split_def, SF CONJ_ss]) >>
-  `!ce. body_inv tops ctx ce cx ==>
-    (frame_ret_ok_full_mods [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-       cx RetQ ce ret_ty <=>
-     frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ ce ret_ty)` by
-    (gen_tac >> disch_tac >> irule bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >>
-     metis_tac[body_inv_contract, body_inv_module, module_body_inv_def,
-               bodyInvCodePropsTheory.contract_inv_cenv_modules,
-               contract_inv_immutable_section_layout]) >>
-  qpat_assum `expr_body_pre c cx env e es`
-    (strip_assume_tac o REWRITE_RULE [expr_body_pre_split_def]) >>
-  drule_all_then strip_assume_tac singleton_for_allocation_guards >>
-  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
-  qpat_assum `!ce. _ <=> body_inv tops ctx ce cx` (fn inv_eq =>
-    qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` (fn sources =>
-      mp_tac (PURE_REWRITE_RULE [inv_eq, GSYM shadow_body_inv_split_def,
-        GSYM gas_outcome_full_singleton_def,
-        listTheory.EXISTS_DEF, combinTheory.o_THM, pairTheory.SND, boolTheory.OR_CLAUSES,
-        MATCH_MP bodyFullPredsModsTheory.body_for_full_ok_mods_singleton sources]
-        (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-          for_captured_storage_continue_rounds_cut)))) >>
-  impl_tac >-
-    (qpat_assum `!ce. body_inv tops ctx ce cx ==> _` (fn frame_eq =>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac >- asm_simp_tac bool_ss [frame_eq] >>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      qpat_assum `!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
-        idx p dst lvo len inst nb bop vs. _ ==> Extra a rs ei s G tn` mp_tac >>
-      asm_simp_tac bool_ss [frame_eq, SF CONJ_ss])) >>
-  disch_then (fn result =>
-    qpat_assum `cx_tops cx = tops` (rewrite_tac o single) >> ACCEPT_TAC result)
-QED
-*)
 Theorem for_captured_storage_continue_rounds_cut_singleton:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
   compile_stmt (gas_shadow_env T c) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body))
@@ -945,70 +851,59 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] /\ cx_tops cx = tops` by
+    metis_tac[contractInvContextPropsTheory.contract_inv_singleton_source_modules,
+              body_inv_contract, bodyInvCodePropsTheory.body_inv_main_code] >>
+  `!ce. (contract_inv [(NONE,tops)] [] ctx ce cx /\
+          module_body_inv [(NONE,tops)] ce.ce_module tops ce cx) <=>
+        body_inv tops ctx ce cx` by
+    (`!ce. contract_inv [(NONE,tops)] [] ctx ce cx ==>
+           cenv_module_pins_mods [(NONE,tops)] ce` by simp[contract_inv_def] >>
+     simp[body_inv_split_def, module_body_inv_def, alistTheory.ALOOKUP_def,
+          cenv_module_pins_split_def, SF CONJ_ss]) >>
+  `!ce. body_inv tops ctx ce cx ==>
+    (frame_ret_ok_full_mods [(NONE,tops)] (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       cx RetQ ce ret_ty <=>
+     frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ ce ret_ty)` by
+    (gen_tac >> disch_tac >> irule bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton >>
+     metis_tac[body_inv_contract, body_inv_module, module_body_inv_def,
+               bodyInvCodePropsTheory.contract_inv_cenv_modules,
+               contract_inv_immutable_section_layout]) >>
+  qpat_assum `expr_body_pre c cx env e es`
+    (strip_assume_tac o REWRITE_RULE [expr_body_pre_split_def]) >>
+  drule_all_then strip_assume_tac singleton_for_allocation_guards >>
+  drule_all_then assume_tac exprBodyPrePropsTheory.body_inv_expr_body_pre_mods >>
+  qpat_assum `!ce. _ <=> body_inv tops ctx ce cx` (fn inv_eq =>
+    qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` (fn sources =>
+      mp_tac (PURE_REWRITE_RULE [inv_eq, GSYM shadow_body_inv_split_def,
+        GSYM gas_outcome_full_singleton_def,
+        listTheory.EXISTS_DEF, combinTheory.o_THM, pairTheory.SND, boolTheory.OR_CLAUSES,
+        MATCH_MP bodyFullPredsModsTheory.body_for_full_ok_mods_singleton sources]
+        (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
+          for_captured_storage_continue_rounds_cut)))) >>
+  impl_tac >- suspend "singleton_premises" >>
+  disch_then (fn result =>
+    qpat_assum `cx_tops cx = tops` (rewrite_tac o single) >> ACCEPT_TAC result)
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 08: bypassed to count breaks
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  mp_tac (BETA_RULE (Q.INST [`Extra` |-> `\a rs ei s G tn. T`]
-    for_captured_storage_continue_rounds_cut)) >>
-  pure_rewrite_tac[boolTheory.FORALL_SIMP, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qx_choosel_then [`vs`,`z`,`G`,`tn`,`Inv`,`Done`] strip_assume_tac) >>
-  irule gas_outcome_full_mods_source_cong >>
-  qexists_tac `eval_for cx tyv id loop_body vs` >>
+Resume for_captured_storage_continue_rounds_cut_singleton[singleton_premises]:
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[main_module_def, alistTheory.ALOOKUP_def] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
-    (qx_gen_tac `gs` >>
-     qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (qspec_then `gs` assume_tac) >>
-     asm_simp_tac bool_ss [bind_def, sumTheory.sum_case_def, pairTheory.pair_case_def,
-       ignore_bind_def, return_def]) >>
-  irule augassign_zero_prefix_guarded_mods >>
-  conj_tac >- simp[cj 4 evaluate_storage_trace_frame] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`G`,`z`,`tn`] >>
-  conj_tac >-
-    (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  qabbrev_tac `Round = \a. do v <- read_result cx a; push_scope_with_var id tyv v;
-    finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od` >>
-  qabbrev_tac `Exit = \H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    mods cx st0 (eval_for cx tyv id loop_body vs) (em,z,G,tn)
-    (\H res ee GG tt t. res = INL () /\ Done H ee GG tt t)
-    (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` by
-    (irule eval_for_rounds_full_mods >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`Inv`,`stmt_res_ok lctx`,`Round`] >>
-     conj_tac >-
-       (rpt gen_tac >> strip_tac >> irule gas_outcome_full_mods_initial_domain >>
-        conj_tac >-
-          (simp[NoAsms,Abbr `Round`] >> irule storage_trace_frame_bind_all >>
-           simp[NoAsms,storage_trace_frame_read_result,storage_trace_frame_ignore_bind,
-             storage_trace_frame_state_updates,storage_trace_frame_finally,
-             storage_trace_frame_try,storage_trace_frame_return,storage_trace_frame_loop_handler,
-             storage_trace_frame_pop_scope,evaluate_storage_trace_frame]) >>
-        conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-        simp[NoAsms,Abbr `Round`,Abbr `Exit`] >>
-        qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
-          (drule_all_then ACCEPT_TAC)) >>
-     conj_tac >- simp[Abbr `Round`] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >-
-       (gen_tac >> disch_tac >>
-        qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
-          (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+    (qpat_assum `!ce. body_inv tops ctx ce cx ==> _` (drule_then SUBST1_TAC) >>
      first_assum ACCEPT_TAC) >>
-  irule gas_outcome_full_mods_post_mono >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_for _ _ _ _ _) (em,z,G,tn) _ _`
-    (irule_at Any) >>
-  BETA_TAC >> conj_tac >-
-    (rpt gen_tac >> strip_tac >> qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
-     first_assum (drule_then ACCEPT_TAC)) >>
-  simp[NoAsms,Abbr `Exit`] >> rpt strip_tac >>
-  qpat_x_assum `res = INR _` SUBST_ALL_TAC >> first_assum ACCEPT_TAC
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
+    idx p dst lvo len inst nb bop vs. _ ==> Extra a rs ei s G tn` mp_tac >>
+  qpat_assum `!ce. body_inv tops ctx ce cx ==> _` (fn frame_eq =>
+    asm_simp_tac bool_ss [main_module_def, alistTheory.ALOOKUP_def,
+      pairTheory.FST, pairTheory.SND, optionTheory.option_case_def, frame_eq, SF CONJ_ss])
 QED
-*)
+
+Finalise for_captured_storage_continue_rounds_cut_singleton
+
 Theorem for_captured_storage_continue_full_mods:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
   compile_stmt (gas_shadow_env T c) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body))
@@ -1067,5 +962,61 @@ Theorem for_captured_storage_continue_full_mods:
     (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
     (for_array_loop_exit ctx cx RetQ)
 Proof
-  cheat
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (BETA_RULE (Q.INST [`Extra` |-> `\a rs ei s G tn. T`]
+    for_captured_storage_continue_rounds_cut)) >>
+  pure_rewrite_tac[boolTheory.FORALL_SIMP, boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`vs`,`z`,`G`,`tn`,`Inv`,`Done`] strip_assume_tac) >>
+  irule gas_outcome_full_mods_source_cong >>
+  qexists_tac `eval_for cx tyv id loop_body vs` >>
+  conj_tac >-
+    (qx_gen_tac `gs` >>
+     qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (qspec_then `gs` assume_tac) >>
+     asm_simp_tac bool_ss [bind_def, sumTheory.sum_case_def, pairTheory.pair_case_def,
+       ignore_bind_def, return_def]) >>
+  irule augassign_zero_prefix_guarded_mods >>
+  conj_tac >- simp[cj 4 evaluate_storage_trace_frame] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`G`,`z`,`tn`] >>
+  conj_tac >-
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+  qabbrev_tac `Round = \a. do v <- read_result cx a; push_scope_with_var id tyv v;
+    finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od` >>
+  qabbrev_tac `Exit = \H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r` >>
+  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    mods cx st0 (eval_for cx tyv id loop_body vs) (em,z,G,tn)
+    (\H res ee GG tt t. res = INL () /\ Done H ee GG tt t)
+    (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` by
+    (irule eval_for_rounds_full_mods >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`Inv`,`stmt_res_ok lctx`,`Round`] >>
+     conj_tac >-
+       (rpt gen_tac >> strip_tac >> irule gas_outcome_full_mods_initial_domain >>
+        conj_tac >-
+          (simp[NoAsms,Abbr `Round`] >> irule storage_trace_frame_bind_all >>
+           simp[NoAsms,storage_trace_frame_read_result,storage_trace_frame_ignore_bind,
+             storage_trace_frame_state_updates,storage_trace_frame_finally,
+             storage_trace_frame_try,storage_trace_frame_return,storage_trace_frame_loop_handler,
+             storage_trace_frame_pop_scope,evaluate_storage_trace_frame]) >>
+        conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+        simp[NoAsms,Abbr `Round`,Abbr `Exit`] >>
+        qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+          (drule_all_then ACCEPT_TAC)) >>
+     conj_tac >- simp[Abbr `Round`] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >-
+       (gen_tac >> disch_tac >>
+        qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+     first_assum ACCEPT_TAC) >>
+  irule gas_outcome_full_mods_post_mono >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_for _ _ _ _ _) (em,z,G,tn) _ _`
+    (irule_at Any) >>
+  BETA_TAC >> conj_tac >-
+    (rpt gen_tac >> strip_tac >> qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
+     first_assum (drule_then ACCEPT_TAC)) >>
+  simp[NoAsms,Abbr `Exit`] >> rpt strip_tac >>
+  qpat_x_assum `res = INR _` SUBST_ALL_TAC >> first_assum ACCEPT_TAC
 QED
