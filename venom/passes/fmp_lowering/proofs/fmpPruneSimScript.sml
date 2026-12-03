@@ -235,10 +235,8 @@ Proof
   strip_tac >> drule_then strip_assume_tac fmp_prune_delete_block_positions >>
   drule_then strip_assume_tac fmp_prune_dead_outputs >>
   simp[fmp_prune_layout_def, fmp_prune_kept_block_def] >>
-  rpt strip_tac >> rename1 `MEM i (EL q fn.fn_blocks).bb_instructions` >>
-  `MEM i (fn_insts fn)` by metis_tac[EL_MEM, venomFnInstsProofsTheory.MEM_fn_insts] >>
-  fs[fmp_prune_keep_def, EVERY_MEM] >>
-  metis_tac[fmp_prune_chain_vars_root, is_terminator_def, MEM]
+  metis_tac[fmp_prune_kept_read_outside_chain, fmp_prune_keep_output,
+            fmp_prune_terminator_kept, EL_MEM]
 QED
 
 Triviality fmp_prune_param_insts_bound:
@@ -653,8 +651,7 @@ Proof
   strip_tac >>
   drule_then strip_assume_tac fmp_prune_dead_outputs >>
   `!v. MEM v i.inst_outputs ==> MEM v (fmp_prune_chain_vars fn root)` by
-    (rpt strip_tac >> qpat_x_assum `~fmp_prune_keep _ _ _ _` mp_tac >>
-     simp[fmp_prune_keep_def] >> metis_tac[fmp_prune_chain_vars_root, MEM]) >>
+    metis_tac[fmp_prune_keep_output] >>
   `!v x. MEM v i.inst_outputs ==>
     fmp_prune_step_rel fn (set (fmp_prune_chain_vars fn root))
       (update_var v x s) t` by
@@ -940,12 +937,10 @@ Triviality fmp_prune_phi_prefix_cons:
          (EL i xs).inst_opcode = PHI) /\
   (h.inst_opcode <> PHI ==> EVERY (\i. i.inst_opcode <> PHI) (h::xs))
 Proof
-  disch_tac >> conj_tac
-  >- (rpt strip_tac >> first_x_assum (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
-  strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
-  rename1 `MEM x xs` >>
-  `?k. k < LENGTH xs /\ EL k xs = x` by metis_tac[MEM_EL] >>
-  first_x_assum (qspecl_then [`0`, `SUC k`] mp_tac) >> simp[]
+  simp[GSYM (BETA_RULE
+    (Q.ISPEC `\inst. inst.inst_opcode = PHI`
+      (Q.GEN `P` fmpStepListTheory.list_prefix_indexed))),
+    fmpStepListTheory.list_prefix_def]
 QED
 
 Theorem fmp_prune_phi_prefix_index:

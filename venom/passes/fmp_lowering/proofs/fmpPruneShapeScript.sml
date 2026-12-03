@@ -189,7 +189,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality terminator_kept:
+Theorem fmp_prune_terminator_kept:
   param.inst_opcode = FMP_PARAM /\
   EVERY (\inst. inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI) removed /\
   is_terminator i.inst_opcode ==>
@@ -212,7 +212,7 @@ Triviality fmp_prune_kept_block_split:
     [LAST bb.bb_instructions]
 Proof
   strip_tac >> fs[bb_well_formed_def] >>
-  drule_all_then strip_assume_tac terminator_kept >>
+  drule_all_then strip_assume_tac fmp_prune_terminator_kept >>
   `bb.bb_instructions = FRONT bb.bb_instructions ++ [LAST bb.bb_instructions]` by
     simp[APPEND_FRONT_LAST] >>
   simp[fmp_prune_kept_block_def] >>
@@ -338,19 +338,38 @@ Proof
   Cases_on `op1 = op2` >> simp[contextCodegenRelPropsTheory.same_after_assigns_refl]
 QED
 
+Theorem fmp_prune_keep_output:
+  fmp_prune_dead_chain fn root = SOME removed /\ param.inst_outputs = [root] /\
+  MEM v inst.inst_outputs /\ ~MEM v (fmp_prune_chain_vars fn root) ==>
+  fmp_prune_keep first param removed inst
+Proof
+  strip_tac >> drule_then strip_assume_tac fmp_prune_dead_outputs >>
+  `inst <> param` by (strip_tac >> gvs[fmp_prune_chain_vars_root]) >>
+  simp[fmp_prune_keep_def] >> metis_tac[]
+QED
+
+Theorem fmp_prune_kept_read_outside_chain:
+  fmp_prune_dead_chain fn root = SOME removed /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\
+  fmp_prune_keep first param removed i /\ MEM (Var v) i.inst_operands ==>
+  ~MEM v (fmp_prune_chain_vars fn root)
+Proof
+  strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  drule_then strip_assume_tac fmp_prune_dead_outputs >>
+  fs[fmp_prune_keep_def] >> metis_tac[]
+QED
+
 Triviality fmp_prune_rfp_scan_ok_block:
   fmp_prune_dead_chain fn root = SOME removed /\ param.inst_outputs = [root] /\
   MEM bb fn.fn_blocks ==>
   EVERY (fmp_prune_rfp_scan_ok (fmp_prune_keep first param removed)
            (fmp_prune_chain_vars fn root)) bb.bb_instructions
 Proof
-  strip_tac >> drule_then strip_assume_tac fmp_prune_dead_outputs >>
-  simp[EVERY_MEM, fmp_prune_rfp_scan_ok_def, fmp_prune_keep_def] >>
-  qx_gen_tac `i` >> strip_tac >> IF_CASES_TAC
-  >- (fs[] >> simp[fmp_prune_rfp_safe_def] >> rpt strip_tac >>
-      `MEM i (fn_insts fn)` by metis_tac[fn_insts_def, fn_insts_blocks_MEM] >>
-      metis_tac[]) >>
-  gvs[] >> metis_tac[fmp_prune_chain_vars_root]
+  strip_tac >> simp[EVERY_MEM, fmp_prune_rfp_scan_ok_def] >>
+  qx_gen_tac `i` >> strip_tac >> IF_CASES_TAC >>
+  simp[EVERY_MEM, fmp_prune_rfp_safe_def] >>
+  metis_tac[fmp_prune_kept_read_outside_chain, fmp_prune_keep_output]
 QED
 
 Triviality fmp_prune_rfp_split_indices:
@@ -989,16 +1008,6 @@ Proof
   metis_tac[fmp_prune_ssa_kept_index]
 QED
 
-Triviality fmp_prune_keep_output:
-  fmp_prune_dead_chain fn root = SOME removed /\ param.inst_outputs = [root] /\
-  MEM v inst.inst_outputs /\ ~MEM v (fmp_prune_chain_vars fn root) ==>
-  fmp_prune_keep first param removed inst
-Proof
-  strip_tac >> drule_then strip_assume_tac fmp_prune_dead_outputs >>
-  `inst <> param` by (strip_tac >> gvs[fmp_prune_chain_vars_root]) >>
-  simp[fmp_prune_keep_def] >> metis_tac[]
-QED
-
 Triviality fmp_prune_kept_block_label[simp]:
   (fmp_prune_kept_block first n param removed bb).bb_label = bb.bb_label
 Proof
@@ -1061,19 +1070,6 @@ Proof
   gvs[] >> irule (SIMP_RULE (srw_ss()) [] fmp_prune_same_block_order) >> simp[]
 QED
 
-Triviality fmp_prune_kept_read_outside_chain:
-  fmp_prune_dead_chain fn root = SOME removed /\
-  q < LENGTH fn.fn_blocks /\ MEM i (EL q fn.fn_blocks).bb_instructions /\
-  fmp_prune_keep (q = 0) param removed i /\ MEM (Var v) i.inst_operands ==>
-  ~MEM v (fmp_prune_chain_vars fn root)
-Proof
-  strip_tac >>
-  `MEM i (fn_insts fn)` by
-    (irule venomFnInstsProofsTheory.MEM_fn_insts >> metis_tac[EL_MEM]) >>
-  drule_then strip_assume_tac fmp_prune_dead_outputs >>
-  fs[fmp_prune_keep_def] >> metis_tac[]
-QED
-
 Triviality fmp_prune_phi_uses_survive:
   fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
   ALL_DISTINCT (fn_labels fn) /\ fn_dominates fn' = fn_dominates fn /\
@@ -1101,7 +1097,8 @@ Proof
   `MEM (EL r fn'.fn_blocks) fn'.fn_blocks` by simp[EL_MEM] >>
   simp[] >> conj_tac >- metis_tac[] >>
   `MEM (Var v) i.inst_operands` by metis_tac[cfgNormBaseTheory.phi_pairs_mem_var] >>
-  drule_all_then assume_tac fmp_prune_kept_read_outside_chain >>
+  `~MEM v (fmp_prune_chain_vars fn root)` by
+    metis_tac[fmp_prune_kept_read_outside_chain, EL_MEM] >>
   `def_available_at fn' (EL r fn'.fn_blocks)
      (OPTION_MAP (fmp_prune_kept_inst (r = 0) (LENGTH (fn_user_param_insts fn))) NONE) v`
     suffices_by (simp[] >> metis_tac[]) >>
@@ -1143,7 +1140,8 @@ Proof
   strip_tac >> qx_gen_tac `v` >> strip_tac >>
   `inst_wf i` by (fs[fn_inst_wf_def] >> metis_tac[EL_MEM]) >>
   `MEM (Var v) i.inst_operands` by fs[] >>
-  drule_all_then assume_tac fmp_prune_kept_read_outside_chain >>
+  `~MEM v (fmp_prune_chain_vars fn root)` by
+    metis_tac[fmp_prune_kept_read_outside_chain, EL_MEM] >>
   qsuff_tac `def_available_at fn' (EL q fn'.fn_blocks)
     (OPTION_MAP (fmp_prune_kept_inst (q = 0) (LENGTH (fn_user_param_insts fn))) (SOME i)) v`
   >- simp[] >>
@@ -1208,7 +1206,7 @@ Triviality fmp_prune_kept_view_safe:
 Proof
   Cases_on `r` >> simp[] >> strip_tac >>
   imp_res_tac unitShapeDefsTheory.reachable_inst_fields >>
-  metis_tac[fmp_prune_kept_read_outside_chain]
+  metis_tac[fmp_prune_kept_read_outside_chain, EL_MEM]
 QED
 
 Theorem fmp_prune_delete_view_origin:
