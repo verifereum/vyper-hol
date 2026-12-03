@@ -44,9 +44,9 @@ QED
 (* The occurrence must be the one obtained by stepping the input annotation,
    not a fresh annotation inferred from the same raw successor. *)
 Triviality inl_replay_next_occurrence:
-  inl_occurrence_at vs C q n owner U B HP H /\
-  q = JointConfig stk PG G tn fn i s oms om hs h /\
-  joint_transition C q (SOME (OriginOrdinary fuel post)) q' ==>
+  inl_occurrence_at vs C (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
   inl_occurrence_at vs C q' n owner U (occurrence_sites_step owner B i post) HP
     (occurrence_step owner HP H i post)
 Proof
@@ -171,4 +171,102 @@ Proof
       metis_tac[execution_prefix_active, execution_prefix_next]) >>
   Cases_on `fs` >> fs[inl_site_frame_position_def] >>
   IF_CASES_TAC >> fs[]
+QED
+
+Triviality inl_replay_next_available:
+  inl_available ren s t /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp /\
+  inst_wf i /\ inst_wf j /\ i.inst_opcode <> PHI /\ j.inst_opcode <> PHI /\
+  ~is_terminator i.inst_opcode /\ ~is_terminator j.inst_opcode /\
+  j.inst_outputs = MAP ren i.inst_outputs ==>
+  inl_available ren sp tp
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `FDOM sp.vs_vars = FDOM s.vs_vars UNION set i.inst_outputs /\
+   FDOM tp.vs_vars = FDOM t.vs_vars UNION set j.inst_outputs` by
+    metis_tac[step_inst_base_fdom] >>
+  `sp.vs_labels = s.vs_labels /\ tp.vs_labels = t.vs_labels` by
+    metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all] >>
+  fs[inl_available_def, lookup_var_def, FLOOKUP_DEF, MEM_MAP,
+     optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >> metis_tac[optionTheory.NOT_NONE_SOME]
+QED
+
+(* Relocation has established the relation on the post-step states but
+   has not consumed the successor fetch. Assemble the boundary only after
+   the successor is shown to be the active instruction of this activation. *)
+Theorem inl_site_replay_next_pack:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q' /\
+  (!ni. active_inst fn ni (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+        ni.inst_opcode <> PHI) /\
+  ~is_terminator a.ia_inst.inst_opcode /\ a.ia_inst.inst_opcode <> INVOKE /\
+  step_inst_base a.ia_inst a.ia_state = OK tp /\
+  inl_R lo D (step_taint i s sp tn) sites' dyn' (inl_site_clone_ids site)
+    ((f with <|if_state := sp; if_occ := occurrence_step owner HP H i sp;
+       if_prov := step_prov PG G i sp; if_tvar := (step_taint i s sp tn).t_var|>)::fs) tp /\
+  inl_available f.if_var sp tp /\
+  EVERY (\g. inl_available g.if_var g.if_state tp) fs /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+    (owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites'
+    (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp ==>
+  ?f' b. inl_site_boundary vs C C' lo D site q' n owner U
+    (occurrence_sites_step owner B i sp) HP (occurrence_step owner HP H i sp)
+    f' fs b suspended sites' dyn'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inl_occurrence_at vs C (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H` by
+    fs[inl_occurrence_at_def, inl_site_boundary_def] >>
+  drule_all inl_replay_next_occurrence >> strip_tac >>
+  qpat_x_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `step_inst 0 C' a.ia_inst a.ia_state = OK tp` by simp[step_inst_non_invoke] >>
+  `inst'.inst_opcode <> PHI /\ active_inst f.if_fn i f.if_state /\
+   step_inst fuel C i f.if_state = OK sp /\
+   active_inst f.if_fn inst' (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx)` by
+    metis_tac[] >>
+  drule_all inl_site_replay_next_activation >> strip_tac >>
+  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `f0 = f with <|if_state := sp; if_occ := occurrence_step owner HP H i sp;
+       if_prov := step_prov PG G i sp; if_tvar := (step_taint i s sp tn).t_var|>` >>
+  qexistsl_tac [`f0 with if_state := sn`, `b`] >>
+  qpat_x_assum `q' = _` SUBST_ALL_TAC >>
+  fs[inl_site_boundary_def, inl_occurrence_at_def] >>
+  `sp.vs_inst_idx = s.vs_inst_idx /\ tp.vs_inst_idx = a.ia_state.vs_inst_idx /\
+   sp.vs_params = s.vs_params /\ tp.vs_params = a.ia_state.vs_params` by
+    metis_tac[step_preserves_control_flow, step_preserves_params] >>
+  `inl_R lo D (step_taint i s sp tn) sites' dyn' (inl_site_clone_ids site)
+    ((f0 with if_state := sn)::fs) (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by
+    (qpat_assum `inl_R _ _ _ sites' dyn' _ _ _` (mp_tac o MATCH_MP inl_R_next_inst) >>
+     simp[Abbr`sn`, Abbr`f0`, next_inst_def, ADD1]) >>
+  `inl_site_frame_position site (f0 with if_state := sn) fs b` by
+    (Cases_on `fs` >> Cases_on `f.if_fn = site.site_caller` >>
+     gvs[Abbr`f0`, Abbr`sn`, inl_site_frame_position_def]) >>
+  `inl_available f0.if_var sn b.ia_state /\
+   EVERY (\g. inl_available g.if_var g.if_state b.ia_state) fs` by
+    (simp[Abbr`f0`, Abbr`sn`, EVERY_MEM, inl_available_def, lookup_var_def] >>
+     fs[EVERY_MEM, inl_available_def, lookup_var_def] >> metis_tac[]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn' sn b.ia_state` by
+    (qpat_assum `b.ia_state = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     qpat_assum `inl_dynamic_geometry _ dyn' sp tp` mp_tac >>
+     simp_tac (bool_ss) [Abbr`sn`, inl_dynamic_geometry_def, venom_state_accfupds] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `(fs = [] ==> inl_param_values sites' dyn' HP PG sn.vs_params b.ia_state.vs_params)` by
+    (simp[Abbr`sn`] >> metis_tac[inl_param_values_extend_maps]) >>
+  `!xs Us. inl_saved_activations vs C' lo D site sites dyn a xs Us suspended ==>
+           inl_saved_activations vs C' lo D site sites' dyn' b xs Us suspended` by
+    (rpt strip_tac >> irule inl_saved_activations_advance >> metis_tac[]) >>
+  Cases_on `fs` >> gvs[Abbr`f0`] >>
+  TRY (rename1 `case rest of [] => _ | _ => _` >> Cases_on `rest` >> gvs[]) >>
+  asm_rewrite_tac[] >> rpt conj_tac >> asm_rewrite_tac[] >>
+  TRY (first_x_assum irule >> asm_rewrite_tac[]) >>
+  metis_tac[inl_param_values_extend_maps]
 QED
