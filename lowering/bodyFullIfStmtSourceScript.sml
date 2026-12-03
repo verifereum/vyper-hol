@@ -12,9 +12,7 @@ Ancestors
 
 Theorem if_stmt_condition_pre_mods:
   contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods src tops cenv cx /\
-  supported_stmt tops bindings (If e ss1 ss2) /\
-  body_const_cells_agree mods cx env es /\
+  supported_stmt (main_module mods) bindings (If e ss1 ss2) /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (If e ss1 ss2) = SOME env' /\
   stmt_exprs_ok cenv (If e ss1 ss2) /\
@@ -26,34 +24,19 @@ Theorem if_stmt_condition_pre_mods:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
-  `supported_expr tops e` by fs[Once supported_stmt_def, supportedExprsTheory.supported_expr_def] >>
+  `supported_expr (main_module mods) e` by
+    fs[Once supported_stmt_def, supportedExprsTheory.supported_expr_def] >>
   `well_typed_expr env e` by fs[Once type_stmt_def, optionTheory.IS_SOME_EXISTS] >>
-  drule_then assume_tac supported_expr_no_evm_run >>
-  drule_then assume_tac supported_expr_main_calls >>
-  drule_then assume_tac (cj 1 well_typed_int_calls_fn_sigs) >>
-  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (irule supported_body_calls_resolve >> simp[] >>
-     qexistsl_tac [`cenv`, `ctx`, `env`, `es`, `exps`, `mods`] >> simp[] >>
-     `?art. check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art` by
-       fs[body_const_cells_agree_def] >>
-     `ALOOKUP mods src = SOME tops` by fs[module_body_inv_def] >>
-     `linked_fn_sigs_declared mods cx env.fn_sigs` by fs[expr_sim_inv_mods_def] >>
-     qpat_x_assum `EVERY (\c. FST c = NONE ==> _) _` mp_tac >>
-     fs[EVERY_MEM, pairTheory.FORALL_PROD] >> strip_tac >> rpt strip_tac >>
-     irule checked_linked_unqualified_call >> conj_tac
-     >- (qexistsl [`src`,`tops`] >> simp[]) >>
-     qexistsl [`art`,`cx`,`env.fn_sigs`] >> simp[]) >>
+  drule_all_then strip_assume_tac supported_expr_body_calls_mods >>
   drule_then assume_tac contract_inv_cenv_modules >>
+  drule_then assume_tac contract_inv_type_env >>
   irule stmt_expr_body_pre_mods >>
   fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def,
      alloc_limits_stmt_def, int_calls_stmt_def] >>
   drule_then assume_tac (cj 1 alloc_limits_expr_exists) >>
   drule_then assume_tac alloc_limits_expr_not_extcode >>
-  simp[contract_inv_type_env, DE_MORGAN_THM, LEFT_AND_OVER_OR,
-       supported_expr_exists_disj] >>
-  reverse conj_tac
-  >- (qexists `int_calls_stmts ss1 ++ int_calls_stmts ss2` >> simp[APPEND_ASSOC]) >>
-  metis_tac[contract_inv_type_env]
+  simp[DE_MORGAN_THM, LEFT_AND_OVER_OR, supported_expr_exists_disj] >>
+  qexists `int_calls_stmts ss1 ++ int_calls_stmts ss2` >> simp[APPEND_ASSOC]
 QED
 
 Theorem expr_sim_inv_mods_push_scope:
