@@ -53,21 +53,8 @@ Theorem o1_pre_walk_no_runtime_begin:
   !fn inst. MEM fn unit'.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
     ~MEM (Label "runtime_begin") inst.inst_operands
 Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                  `u` |-> `unit`, `u'` |-> `mid`, `s'` |-> `t`]
-            mapped_pass_stage) >>
-  impl_tac >- simp[o1_contract_simplify_cfg_pre_walk] >> strip_tac >>
-  `!fn inst. MEM fn mid.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-    ~MEM (Label "runtime_begin") inst.inst_operands` by
-    metis_tac[ctx_pass_stage_no_runtime_begin] >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_DretDesugar`,
-                  `u` |-> `mid`, `s` |-> `t`, `u'` |-> `unit'`]
-            mapped_pass_stage) >>
-  impl_tac
-  >- (simp[o1_contract_dret_desugar_pre_walk] >>
-      metis_tac[unit_labels_wf_namespace]) >>
-  strip_tac >> metis_tac[ctx_pass_stage_no_runtime_begin]
+  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
+  metis_tac[ctx_pass_stage_no_runtime_begin]
 QED
 
 Theorem o1_stage_chain_no_runtime_begin:
