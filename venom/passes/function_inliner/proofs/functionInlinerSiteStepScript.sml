@@ -7,10 +7,10 @@ Ancestors
   frameRelocationGuardedSteps frameRelocationCleanValueSteps
   o1LowerDloadRelocationKernel o1LowerDloadShared o1LowerDloadJointRelation
   lowerDloadLifetime
-  o1LowerDloadOccurrence codegenRel
+  o1LowerDloadOccurrence o1LowerDloadJointRead0 codegenRel
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
-  venomState finite_map pred_set words list
+  venomState vfmState finite_map pred_set words list
 
 fun inl_step_opcode opc =
   valOf (List.find (fn th =>
@@ -773,6 +773,44 @@ Proof
   simp[occurrence_out_def, out_prov_def, source_memory_write_ranges_def,
        word_agree_except_def] >>
   fs[EVERY_MEM]
+QED
+
+Theorem inl_read0_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  is_read0_opcode i.inst_opcode /\ i.inst_opcode <> GAS /\ i.inst_opcode <> MEMTOP /\
+  j.inst_opcode = i.inst_opcode /\ i.inst_operands = [] /\ j.inst_operands = [] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  qpat_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `!a. (lookup_account a f.if_state.vs_accounts).balance =
+       (lookup_account a t.vs_accounts).balance` by
+    (drule ld_shared_accounts_fields >> strip_tac >> gen_tac >>
+     simp[lookup_account_def] >>
+     qsuff_tac `(f.if_state.vs_accounts a with storage := (t.vs_accounts a).storage).balance =
+                 (t.vs_accounts a).balance`
+     >- simp[] >> AP_TERM_TAC >> simp[]) >>
+  fs[is_read0_opcode_def] >>
+  (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_read0_def] >>
+   strip_tac >>
+   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result t` >>
+   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result`] (SPEC_ALL inl_R_write_result)) >>
+   impl_tac
+   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
+          out_prov_def, ld_out_taint_default, word_agree_except_def] >>
+       metis_tac[]) >>
+   simp[LET_THM])
 QED
 
 Theorem inl_mload_step:

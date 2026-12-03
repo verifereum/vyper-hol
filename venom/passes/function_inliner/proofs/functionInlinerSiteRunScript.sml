@@ -1235,6 +1235,68 @@ Proof
   simp[LET_THM, rewrite_inline_insts_def, pairTheory.UNCURRY, MAP_MAP_o]
 QED
 
+Theorem inl_site_invoke_entry:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\ wf_function fn' /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  fn_entry_label callee = SOME lbl /\ lookup_block lbl callee.fn_blocks = SOME cb /\
+  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
+  cb.bb_instructions <> [] /\ phi_prefix_length cb.bb_instructions = 0 /\
+  setup_callee callee args f.if_state = SOME s /\
+  t.vs_current_bb = source.bb_label /\ t.vs_inst_idx = i /\ ~t.vs_halted /\
+  execution_prefix C' fn' entry j t /\ inl_R lo D tn sites dyn clone_ids [f] t ==>
+  ?first.
+    execution_prefix C' fn' entry first (jump_to (STRCAT p lbl) t) /\
+    inl_R lo D tn sites dyn clone_ids
+      [<|if_fn := callee; if_state := s; if_owner := owner; if_var := STRCAT p;
+         if_alloca_id := alloc_id; if_occ := FEMPTY; if_prov := FEMPTY;
+         if_tvar := FEMPTY|>; f] (jump_to (STRCAT p lbl) t)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`entry` |-> `lbl`] (SPEC_ALL inl_site_invoke_fetch)) >>
+  impl_tac >- fs[wf_function_def] >> strip_tac >>
+  `j = jmp` by
+    (`ALL_DISTINCT (fn_labels fn')` by fs[wf_function_def] >>
+     drule execution_prefix_active >> strip_tac >>
+     drule_all active_inst_block_lookup >> strip_tac >> gvs[]) >>
+  mp_tac (SPEC_ALL inl_site_clone_phi_prefix) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac (srw_ss()) [ASSUME ``phi_prefix_length cb.bb_instructions = 0``,
+     TAKE_EQ_NIL] >> strip_tac >>
+  rename1 `lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb` >>
+  `tb.bb_instructions <> []` by
+    (drule lookup_block_MEM >> fs[wf_function_def, bb_well_formed_def]) >>
+  `enters_block fn' (jump_to (STRCAT p lbl) t) (jump_to (STRCAT p lbl) t)` by
+    (qabbrev_tac `u = jump_to (STRCAT p lbl) t` >>
+     `u.vs_current_bb = STRCAT p lbl /\ u.vs_inst_idx = 0` by
+       simp_tac (srw_ss()) [Abbr`u`, jump_to_def] >>
+     `eval_phis u tb.bb_instructions = OK u` by
+       (PURE_ONCE_REWRITE_TAC [scfg_eval_phis_take_prefix] >>
+        simp[eval_phis_def]) >>
+     PURE_REWRITE_TAC [enters_block_def] >> qexistsl_tac [`tb`, `u`] >>
+     PURE_REWRITE_TAC [ASSUME ``u.vs_current_bb = STRCAT p lbl``,
+       ASSUME ``lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb``,
+       ASSUME ``eval_phis u tb.bb_instructions = OK u``] >>
+     simp[venom_state_component_equality]) >>
+  `?first. active_inst fn' first (jump_to (STRCAT p lbl) t)` by
+    (`MEM tb fn'.fn_blocks /\ tb.bb_label = STRCAT p lbl` by
+       metis_tac[lookup_block_MEM, lookup_block_label] >>
+     Cases_on `tb.bb_instructions` >- fs[] >>
+     simp[active_inst_def, jump_to_def] >> qexists_tac `tb` >> simp[]) >>
+  mp_tac (Q.INST [`fn` |-> `callee`, `caller` |-> `f`, `entry` |-> `STRCAT p lbl`,
+    `rename` |-> `STRCAT p`] (SPEC_ALL inl_invoke_entry)) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  qexists_tac `first` >> asm_rewrite_tac[] >>
+  irule execution_prefix_block >>
+  conj_tac >- metis_tac[] >>
+  qexistsl_tac [`0`, `jmp`, `jump_to (STRCAT p lbl) t`, `t`] >>
+  simp[step_inst_non_invoke, is_terminator_def, jump_to_def] >>
+  metis_tac[execution_prefix_active, jump_to_def]
+QED
+
 Theorem inl_read_memory:
   inl_site_memory_agree sites dyn lo mask s.vs_memory t.vs_memory /\
   (!j. j < z ==> inl_memory_demand sites dyn lo mask (p+j) (q+j)) ==>
