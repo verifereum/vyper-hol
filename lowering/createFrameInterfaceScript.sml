@@ -1,6 +1,6 @@
 Theory createFrameInterface
 Ancestors
-  list rich_list fragExec emitHelperProps builtinCreate rawCreateContractProbe
+  list rich_list fragExec emitHelperProps builtinCreate
   vyperCompiler venomState venomExecSemantics venomInst compileEnv emitHelper
   venomMemProps
 

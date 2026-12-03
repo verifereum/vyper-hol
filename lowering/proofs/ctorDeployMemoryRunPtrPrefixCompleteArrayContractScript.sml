@@ -174,7 +174,9 @@ Proof
     alloca_history func initial)` by
    (strip_tac >> fs[Once vyperABITheory.vyper_to_abi_type_def, Excl "enc_def"] >>
     `has_type (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
-      fs[abi_decoder_metadata_def,Once vyperABITheory.vyper_to_abi_type_def, Excl "enc_def"] >>
+      qpat_assum `abi_decoder_metadata ce env (ArrayT ty (Dynamic maxn)) _ _ _ _`
+        (ACCEPT_TAC o PURE_ONCE_REWRITE_RULE [vyperABITheory.vyper_to_abi_type_def] o
+         cj 4 o PURE_REWRITE_RULE [abi_decoder_metadata_def]) >>
     drule abi_decoder_array_encoding_head_bound >>
     strip_tac >> decide_tac) >>
  asm "child" (drule o GEN_ALL o MATCH_MP prefix_complete_array_exit_staged_mode) >>
@@ -201,8 +203,10 @@ Proof
      qexists `range_bytes [(d,32 + LENGTH vs * type_memory_size tv)]` >>
      conj_tac >- simp[] >>
      `type_memory_bytes ce ty = type_memory_size tv` by
-       (drule (iffLR abi_decoder_coherent_array_iff) >> strip_tac >> gvs[] >>
-        drule abi_decoder_coherent_header >> simp[abi_decoder_header_def]) >>
+       (drule (iffLR abi_decoder_coherent_array_iff) >>
+        disch_then (mp_tac o MATCH_MP abi_decoder_coherent_header o CONJUNCT1 o
+          SIMP_RULE (srw_ss()) []) >>
+        simp_tac bool_ss [abi_decoder_header_def]) >>
      fs[Once type_memory_bytes_def, range_bytes_def, SUBSET_DEF] >>
      rpt strip_tac >> fs[] >>
      `LENGTH vs * type_memory_size tv <= maxn * type_memory_size tv` by
