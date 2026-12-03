@@ -703,3 +703,61 @@ Proof
   qpat_assum `bind_outputs _ _ (merge_callee_state f0.if_state _) = SOME p`
     (mp_tac o MATCH_MP inl_replay_bind_fields) >> simp[]
 QED
+
+(* Resume the old call-site boundary with the new activation and the exact
+   occurrence of the returning instruction. Both return paths use this pop. *)
+Theorem inl_replay_pop_boundary:
+  inl_site_boundary vs C C' lo D site
+    (JointConfig (cf::stk) PG G tn fn ri s oms om hs h)
+    n owner (u::U) B HP H f fs a ss sites dyn /\
+  inl_site_boundary vs C C' lo D site
+    (JointConfig stk cf.cf_params cf.cf_prov before cf.cf_fn cf.cf_inst cf.cf_state oms0 om0 hs0 h0)
+    k u.of_owner U B0 u.of_params u.of_prov f0 fs0 a0 ss0 sites0 dyn0 /\
+  inl_replay_resume vs C C' lo D site a0 fs0 ss0 stk U sites0 dyn0 /\
+  sites0 = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::U))} /\
+  before.t_var = cf.cf_tvar /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner (u::U) B HP H (cf::stk) PG G s /\
+  active_inst fn ri s /\ step_inst fuel C ri s = IntRet ret send /\
+  bind_outputs cf.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state cf.cf_state send)) = SOME p /\
+  active_inst cf.cf_fn next (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) /\
+  inl_at_activation vs C' b /\ b.ia_fn = a0.ia_fn /\ b.ia_entry = a0.ia_entry /\
+  p.vs_params = cf.cf_state.vs_params /\ b.ia_state.vs_params = a0.ia_state.vs_params /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn0 p b.ia_state /\
+  keep = COMPL (set cf.cf_inst.inst_outputs) /\
+  r = (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) /\
+  f1 = (f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
+         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>) /\
+  inl_site_frame_position site f1 fs0 b /\
+  inl_R lo D (tn with t_var := DRESTRICT cf.cf_tvar keep) sites0 dyn0
+    (inl_site_clone_ids site) (f1::fs0) b.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state b.ia_state) (f1::fs0) ==>
+  inl_site_boundary vs C C' lo D site
+    (JointConfig stk cf.cf_params (DRESTRICT cf.cf_prov keep)
+      (tn with t_var := DRESTRICT cf.cf_tvar keep) cf.cf_fn next r oms' om' hs' h')
+    n u.of_owner U (DRESTRICT B {id | FST id <> owner}) u.of_params (DRESTRICT u.of_prov keep)
+    f1 fs0 b ss0 sites0 dyn0 /\
+  inl_replay_resume vs C C' lo D site b fs0 ss0 stk U sites0 dyn0
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  reverse conj_tac
+  >- (irule inl_replay_resume_advance >> qexistsl_tac [`a0`, `dyn0`, `sites0`] >>
+      asm_rewrite_tac[SUBMAP_REFL]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ (JointConfig (cf::_) _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  drule_all inl_replay_pop_sites >> strip_tac >>
+  drule_all inl_replay_pop_static >>
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ (JointConfig stk _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `occ_frame_reachable vs C stk cf.cf_params (DRESTRICT cf.cf_prov keep)
+      (tn with t_var := DRESTRICT cf.cf_tvar keep) cf.cf_fn next r n u.of_owner U
+      (DRESTRICT B {id | FST id <> owner}) u.of_params (DRESTRICT u.of_prov keep)` by
+    (drule_all occ_frame_reachable_ret >> simp[]) >>
+  `sites0 = DRESTRICT sites {id | FST id <> owner}` by metis_tac[] >>
+  qpat_x_assum `sites0 = DRESTRICT sites {id | MEM (FST id) _}` kall_tac >>
+  qpat_x_assum `DRESTRICT sites {id | FST id <> owner} = _` kall_tac >>
+  fs[inl_site_boundary_def, inl_dynamic_geometry_def] >>
+  Cases_on `fs0` >> gvs[] >>
+  TRY (Cases_on `t` >> gvs[]) >> metis_tac[inl_replay_saved_child_update]
+QED
