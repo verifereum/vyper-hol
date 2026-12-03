@@ -59,12 +59,7 @@ Theorem alloca_frontier_inv_from_callee_entry[local]:
 Proof
   rw[fn_entry_inv_def] >>
   `fn_directly_calls ctx caller.fn_name nm` by
-    (fs[fn_directly_calls_def, alloca_frontier_inv_from_def] >>
-     qexistsl [`site`, `ops`] >>
-     `site.inst_operands = Label nm :: ops` by
-       (qpat_x_assum `decode_invoke _ = _` mp_tac >>
-        rw[decode_invoke_def, AllCaseEqs()] >> gvs[]) >>
-     metis_tac[active_inst_mem_fn_insts]) >>
+    metis_tac[invoke_directly_calls, alloca_frontier_inv_from_def] >>
   `callee.fn_name = nm` by metis_tac[lookup_function_result_name] >>
   `MEM callee ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
   drule enters_block_alloca_fields >> strip_tac >>

@@ -1483,7 +1483,7 @@ Proof
      simp[EL_DROP]) >>
   `MEM inst (fn_insts (reachable_fn fn))` by
     (MATCH_MP_TAC (Q.SPECL [`fn`,`bb`,`inst`]
-       fnBlockBodyHelpersTheory.reachable_fn_mem_inst) >>
+       unitShapeDefsTheory.reachable_fn_mem_inst) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac

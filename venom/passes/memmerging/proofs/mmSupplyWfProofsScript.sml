@@ -5,7 +5,7 @@
 
 Theory mmSupplyWfProofs
 Ancestors
-  mmSupplySsaProofs mmWfProofs mmTransform mmTransformSupply irSupply venomFnScheduleRunner venomWf venomInst
+  passSharedList mmSupplySsaProofs mmWfProofs mmTransform mmTransformSupply irSupply venomFnScheduleRunner venomWf venomInst
   mmScan list rich_list arithmetic
 
 (* Every input instruction becomes a list holding exactly one instruction
@@ -825,13 +825,6 @@ Proof
   drule_all transform_block_mode_supply_inst_wf >> simp[]
 QED
 
-Theorem mm_lupdate_split:
-  !xs n x. n < LENGTH xs ==>
-    LUPDATE x n xs = TAKE n xs ++ [x] ++ DROP (SUC n) xs
-Proof
-  Induct >> simp[] >> Cases_on `n` >> simp[LUPDATE_def]
-QED
-
 Theorem mm_flat_projection_split:
   n < LENGTH xs ==>
   FLAT (MAP p xs) = FLAT (MAP p (TAKE n xs)) ++ p (EL n xs) ++
@@ -863,7 +856,7 @@ Proof
   `FLAT (MAP p xs) = FLAT (MAP p (TAKE n xs)) ++ p (EL n xs) ++
     FLAT (MAP p (DROP (SUC n) xs))` by
     (irule mm_flat_projection_split >> simp[]) >>
-  gvs[mm_lupdate_split, MAP_APPEND, FLAT_APPEND] >>
+  gvs[passSharedListTheory.lupdate_take_drop, MAP_APPEND, FLAT_APPEND] >>
   metis_tac[mm_id_frame_replace, EVERY_APPEND]
 QED
 

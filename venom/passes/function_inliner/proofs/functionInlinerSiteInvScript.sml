@@ -1,14 +1,14 @@
 Theory functionInlinerSiteInv
 Ancestors
-  functionInlinerContract functionInlinerDefs o1PassContract lowerDloadDefs
+  functionInlinerContract functionInlinerShapeCheck functionInlinerDefs o1PassContract lowerDloadDefs
   ptrDiscipline contextRawReachable unitMemInv unitTransformDefs callLayoutDefs
   unitShapeDefs contextCodegenRel venomExecSemantics venomWf venomInst venomState
   allocaFrontierBound ctxLookupAgreeHelpers fcgCorrectnessProof fcgDefs
-  allocaBudgetProps allocaBudgetMonotone actualAllocCredit ctxLookupAgree
+  allocaBudgetProps actualAllocCredit ctxLookupAgree
   frameCfgBoundary frameRawProjection functionInlinerWf
   ptrDisciplineControl venomExecProofs venomInstProofs venomMemProps
   arithmetic finite_map relation vyperCompiler
-  list string words
+  cfgTransform list string words
 
 Definition inliner_site_fresh_def:
   inliner_site_fresh C ist <=>
@@ -17,11 +17,7 @@ Definition inliner_site_fresh_def:
     EVERY (\fn.
       EVERY (\l. ~isPREFIX "inl" l \/
                  ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) l)
-        (fn_labels fn ++
-         FLAT (MAP (\inst.
-           inst.inst_outputs ++
-           FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-                  inst.inst_operands)) (fn_insts fn))))
+        (fn_labels fn ++ fn_all_vars fn))
       (reachable_ctx C).ctx_functions
 End
 
@@ -73,10 +69,9 @@ End
 
 Theorem raw_reachable_call_path[local]:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>
-    lookup_function fn.fn_name C.ctx_functions = SOME fn /\
     ?entry. C.ctx_entry = SOME entry /\ fcg_path C entry fn.fn_name
 Proof
-  ho_match_mp_tac raw_reachable_ind >>
+  ho_match_mp_tac raw_reachable_strongind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- metis_tac[lookup_function_selected_name, fcg_path_def, RTC_REFL]
   >- simp[]
@@ -84,14 +79,11 @@ Proof
   >> rename1 `lookup_function nm C.ctx_functions = SOME callee` >>
   `callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
   `fn_directly_calls C fn.fn_name nm` by
-    (fs[decode_invoke_def, AllCaseEqs()] >>
-     simp[fn_directly_calls_def] >>
-     qexistsl_tac [`inst`, `ops`] >>
-     metis_tac[active_inst_mem_fn_insts]) >>
+    metis_tac[invoke_directly_calls, raw_reachable_lookup] >>
   fs[fcg_path_def] >> metis_tac[RTC_CASES2]
 QED
 
-Theorem frame_reachable_inliner_ctx[local]:
+Theorem frame_reachable_inliner_ctx:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   frame_reachable vs C stk PG G tn fn inst s ==>
@@ -104,28 +96,10 @@ Proof
      metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
   drule_all frame_reachable_raw >> strip_tac >>
   drule raw_reachable_call_path >> strip_tac >>
-  `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  drule raw_reachable_members >> strip_tac >>
   simp[reachable_ctx_def, MEM_FILTER] >>
   irule fcg_analyze_reachable_complete_proof >>
   simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[]
-QED
-
-Theorem initial_inliner_site_names[local]:
-  EVERY (\bb. ~isPREFIX "inl" bb.bb_label) fn.fn_blocks /\
-  EVERY (\inst.
-    EVERY (\v. ~isPREFIX "inl" v) inst.inst_outputs /\
-    EVERY (\op. case op of Var v => ~isPREFIX "inl" v | _ => T)
-      inst.inst_operands) (fn_insts fn) ==>
-  EVERY (\l. ~isPREFIX "inl" l)
-    (fn_labels fn ++
-     FLAT (MAP (\inst.
-       inst.inst_outputs ++
-       FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-                inst.inst_operands)) (fn_insts fn)))
-Proof
-  simp[fn_labels_def, EVERY_MAP, EVERY_FLAT] >>
-  rw[EVERY_MEM] >> res_tac >> gvs[] >>
-  Cases_on `op` >> gvs[] >> metis_tac[]
 QED
 
 Theorem inliner_stage_inv_site_inv:
@@ -137,6 +111,12 @@ Theorem inliner_stage_inv_site_inv:
            (FLAT (MAP fn_ir_inst_ids C.ctx_functions)) |>
 Proof
   strip_tac >>
+  `EVERY (\fn.
+     EVERY (\l. ~isPREFIX "inl" l)
+       (fn_labels fn ++ fn_all_vars fn))
+     (reachable_ctx C).ctx_functions` by
+    (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
+     irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
   fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def] >>
   `inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
@@ -147,16 +127,6 @@ Proof
      metis_tac[selected_block_mem]) >>
   `EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions` by fs[EVERY_MEM] >>
-  `EVERY (\fn.
-     EVERY (\l. ~isPREFIX "inl" l)
-       (fn_labels fn ++
-        FLAT (MAP (\inst.
-          inst.inst_outputs ++
-          FLAT (MAP (\op. case op of Var v => [v] | _ => [])
-                   inst.inst_operands)) (fn_insts fn))))
-     (reachable_ctx C).ctx_functions` by
-    (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
-     irule initial_inliner_site_names >> fs[EVERY_MEM] >> metis_tac[]) >>
   simp[inliner_site_inv_def, inliner_site_fresh_def,
        inliner_initial_id_bound] >> fs[] >> metis_tac[]
 QED
@@ -167,41 +137,17 @@ Proof
   simp[inliner_site_inv_def, inliner_shape_ok_def, LET_THM]
 QED
 
-Theorem active_alloca_in_reachable_fn[local]:
-  active_inst fn inst s /\ fn_reachable fn s.vs_current_bb /\
-  inst.inst_opcode = ALLOCA ==>
-  MEM inst (fn_insts (reachable_fn fn))
-Proof
-  rw[active_inst_def, MEM_reachable_fn_insts] >>
-  qexistsl_tac [`bb`, `EL s.vs_inst_idx bb.bb_instructions`] >>
-  simp[EL_MEM, reachable_inst_fields]
-QED
-
 Theorem reachable_alloca_budget_step[local]:
   active_inst fn inst s /\ fn_reachable fn s.vs_current_bb /\
   step_inst fuel C inst s = OK t ==>
   t.vs_alloca_next + remaining_alloca_budget (fn_insts (reachable_fn fn)) t <=
   s.vs_alloca_next + remaining_alloca_budget (fn_insts (reachable_fn fn)) s
 Proof
-  strip_tac >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (drule_all step_inst_invoke_alloca_fields >> strip_tac >>
-      simp[remaining_alloca_budget_def]) >>
-  fs[step_inst_non_invoke] >>
-  Cases_on `inst.inst_opcode = ALLOCA`
-  >- (drule_all step_inst_base_alloca_effect >>
-      Cases_on `inst.inst_id IN FDOM s.vs_allocas` >> simp[] >> strip_tac
-      >- (drule remaining_alloca_budget_domain_cong >> simp[]) >>
-      `MEM inst (fn_insts (reachable_fn fn))` by
-        metis_tac[active_alloca_in_reachable_fn] >>
-      drule_all remaining_alloca_budget_member_debit >> decide_tac) >>
-  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next` by
-    metis_tac[step_inst_base_preserves_allocas,
-              step_inst_base_preserves_alloca_next] >>
-  `remaining_alloca_budget (fn_insts (reachable_fn fn)) t =
-   remaining_alloca_budget (fn_insts (reachable_fn fn)) s` by
-    (irule remaining_alloca_budget_domain_cong >> simp[]) >>
-  simp[]
+  strip_tac >> irule step_inst_alloca_budget_le >>
+  qexistsl [`C`, `fuel`, `inst`] >> simp[] >>
+  qpat_x_assum `active_inst fn inst s` mp_tac >>
+  rw[active_inst_def] >>
+  irule reachable_fn_mem_inst >> simp[] >> qexists `bb` >> simp[EL_MEM]
 QED
 
 Theorem entry_after_phis[local]:
@@ -306,10 +252,12 @@ Proof
   rewrite_tac[inlined_frames_fit_def] >> strip_tac >> conj_tac
   >- (rw[] >>
       drule_all inlined_alloca_budget_at_state >> strip_tac >>
-      `active_inst fn inst s` by
-        (qpat_x_assum `raw_reachable _ _ _ _ _` mp_tac >>
-         simp[Once raw_reachable_cases] >> metis_tac[]) >>
-      drule_all active_alloca_in_reachable_fn >> strip_tac >>
+      drule raw_reachable_active >> strip_tac >>
+      `MEM inst (fn_insts (reachable_fn fn))` by
+        (qpat_assum `active_inst fn inst s`
+           (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+         gvs[] >> irule reachable_fn_mem_inst >> simp[] >>
+         qexists `bb` >> simp[EL_MEM]) >>
       `inst.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
       drule_all_then assume_tac remaining_alloca_budget_member >>
       res_tac >> decide_tac) >>

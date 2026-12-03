@@ -786,10 +786,10 @@ Resume focus_cut_owned_writer_path[post_write]:
           (mp_tac o REWRITE_RULE [EVERY_EL]) >>
         disch_then (qspec_then `LENGTH (EL t h).po_stack - (d+1)` mp_tac) >> simp[]) >>
      `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-       ((irule fmp_lookup_function_self >>
+       ((irule venomInstPropsTheory.lookup_function_self >>
         simp[] >>
         qpat_assum `o1_ctx_shape C` mp_tac >>
-        simp[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, fmp_lookup_function_self]))) >>
+        simp[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> (gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def, venomInstPropsTheory.lookup_function_self]))) >>
      drule_all ctx_pass_stage_lookup >> strip_tac >>
      rename1 `o1_walk_view rpolicy 2 C' fn observed` >>
      `wf_function fn /\ all_reachable fn` by fs[EVERY_MEM] >>
@@ -862,7 +862,7 @@ Resume focus_cut_owned_writer_path[post_write]:
           (mp_tac o REWRITE_RULE [EVERY_EL]) >>
         disch_then (qspec_then `LENGTH (EL t h).po_stack - (e+1)` mp_tac) >> simp[]) >>
      `lookup_function owner.fn_name C.ctx_functions = SOME owner` by
-       (irule fmp_lookup_function_self >>
+       (irule venomInstPropsTheory.lookup_function_self >>
         metis_tac[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
      drule_all (Q.INST [`fn` |-> `owner`, `name` |-> `owner.fn_name`]
          (SPEC_ALL ctx_pass_stage_lookup)) >> strip_tac >>

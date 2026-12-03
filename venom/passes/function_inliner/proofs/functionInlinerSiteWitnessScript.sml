@@ -32,49 +32,23 @@ Definition site_rfp_ctx_def:
       (SOME "entry")
 End
 
-Definition site_rfp_first_round_def:
-  site_rfp_first_round =
-    function_inliner_round site_rfp_ctx
-      (build_call_walk (fcg_analyze site_rfp_ctx) "entry") 0
-      <| is_inline_count := 0; is_label_counter := 0;
-         is_next_inst_id := 23 |>
-End
-
-(* The helper is over the first threshold and still has two sites after
-   the wrapper has been inlined. Raise the threshold for the second round. *)
-Definition site_rfp_second_round_def:
-  site_rfp_second_round =
-    case site_rfp_first_round of
-      NONE => site_rfp_ctx
-    | SOME (C, walk, ist) =>
-        case function_inliner_round C walk 1 ist of
-          NONE => C
-        | SOME (C', _, _) => C'
-End
-
 Definition site_rfp_clone_def:
   site_rfp_clone =
     EL 2 (HD (function_inliner_ctx 0 site_rfp_ctx).ctx_functions).fn_blocks
 End
 
 Theorem inliner_site_rfp_witness:
-  OPTION_MAP FST site_rfp_first_round =
-    SOME (function_inliner_ctx 0 site_rfp_ctx) /\
   MAP (\f. f.fn_name) (function_inliner_ctx 0 site_rfp_ctx).ctx_functions =
     ["entry"; "helper"] /\
-  MAP (\f. f.fn_name) site_rfp_second_round.ctx_functions = ["entry"] /\
   ~revert_forward_pair (HD (EL 1 site_rfp_ctx.ctx_functions).fn_blocks) 4 5 /\
-  revert_forward_pair site_rfp_clone 4 5 /\
-  (EL 2 site_rfp_clone.bb_instructions).inst_opcode = INVOKE /\
-  MAP (\i. i.inst_opcode)
-    (EL 5 (HD site_rfp_second_round.ctx_functions).fn_blocks).bb_instructions =
-    [ALLOCA; RETURNDATACOPY; REVERT] /\
-  ~revert_forward_pair
-    (EL 5 (HD site_rfp_second_round.ctx_functions).fn_blocks) 1 2
+  revert_forward_pair site_rfp_clone 4 5
 Proof
   rewrite_tac[GSYM rfp_check_eq] >> rpt conj_tac >> EVAL_TAC
 QED
 
+(* The pass creates a pair whose source resolves through the cloned PARAM.
+   Cutting at the pair drops that assignment, so the input guard's cut
+   clause need not hold on the pass result. *)
 Theorem inliner_site_rfp_unsafe:
   ~rfp_cut_safe_at (HD (function_inliner_ctx 0 site_rfp_ctx).ctx_functions)
     ((init_venom_state "inl0_wrapper") with vs_inst_idx := 4)
@@ -270,10 +244,11 @@ End
 Theorem inliner_dalloca_fixed_bytes_witness:
   (case site_run_blocks site_dalloca_ctx (HD site_dalloca_ctx.ctx_functions)
           ["entry"] site_dalloca_initial of
-     Halt s => s.vs_returndata = [2w] | _ => F) /\
+     Halt s => s.vs_current_bb = "entry" /\ s.vs_returndata = [2w] | _ => F) /\
   (case site_run_blocks site_dalloca_out (HD site_dalloca_out.ctx_functions)
           ["entry"; "inl0_helper"; "inl0_inline_return0"] site_dalloca_initial of
-     Halt s => s.vs_returndata = [0w] | _ => F)
+     Halt s => s.vs_current_bb = "inl0_inline_return0" /\ s.vs_returndata = [0w]
+   | _ => F)
 Proof
   conj_tac >> EVAL_TAC >> simp[]
 QED
@@ -285,9 +260,7 @@ Theorem inliner_dalloca_witness_input_conditions:
 Proof
   conj_tac
   >- (irule inliner_shape_check_sound >> conj_tac
-      >- (simp[EVERY_MEM] >> rpt strip_tac >>
-          irule fn_defs_reach_uses_check_sound >>
-          pop_assum mp_tac >> EVAL_TAC >> strip_tac >> gvs[] >> EVAL_TAC) >>
+      >- (irule every_defs_reach_uses_check >> EVAL_TAC) >>
       qexists_tac `witness_rank` >> EVAL_TAC) >>
   conj_tac
   >- (simp[inliner_input_guard_def] >> conj_tac
@@ -305,13 +278,9 @@ Theorem inliner_dalloca_witness_fresh_allocas_fit:
     (ctx_has_dalloca site_dalloca_out ==>
      s.vs_alloca_next + alloca_size inst <= w2n site_dalloca_initial.vs_initial_fmp)
 Proof
-  `!vs C fn inst s. raw_reachable vs C fn inst s ==>
-      MEM fn C.ctx_functions /\ MEM inst (fn_insts fn)` by
-    (ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt gen_tac >>
-     strip_tac >> metis_tac[lookup_function_MEM, active_inst_mem_fn_insts]) >>
   `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn))
          site_dalloca_out.ctx_functions` by EVAL_TAC >>
-  fs[EVERY_MEM] >> metis_tac[]
+  fs[EVERY_MEM] >> metis_tac[raw_reachable_members]
 QED
 
 Theorem inliner_dalloca_witness_root_out_of_bounds:

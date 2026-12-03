@@ -263,7 +263,7 @@ Proof
      qpat_assum `n2w _ = vs0.vs_initial_fmp` (PURE_REWRITE_TAC o single o SYM) >>
      simp[LESS_MOD]) >>
   `o1_fn_shape C8 fn8` by metis_tac[EVERY_MEM] >>
-  `active_inst fn8 inst8 s8` by metis_tac[raw_reachable_active] >>
+  `active_inst fn8 inst8 s8` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   `inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET` by
     (drule ld_active_inst_member >>
      fs[o1_fn_shape_def, fn_shape_ok_def, no_dret_def, EVERY_MEM]) >>

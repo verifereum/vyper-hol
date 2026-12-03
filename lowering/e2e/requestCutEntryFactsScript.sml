@@ -8,12 +8,6 @@ Ancestors
   finite_map words list asmRelocDataEnv fnPlanPlaceRevertPostamble
   asmOptFinalizerOwn asmSymOwnCode asmSymBridge codegenLabelDisciplined codegenAsmOpt
 
-Theorem raw_visit_function_member:
-  !initial C f i s. raw_reachable initial C f i s ==> MEM f C.ctx_functions
-Proof
-  ho_match_mp_tac raw_reachable_ind >> rpt strip_tac >> metis_tac[lookup_function_MEM]
-QED
-
 Theorem request_cut_entry_facts_own:
   o1PipelineCorrect$o1_pipeline rp unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -84,7 +78,7 @@ Proof
   simp[] >> rpt strip_tac
   >~ [`IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)`]
   >- metis_tac[] >>
-  `MEM fn out.po_unit.cu_context.ctx_functions` by metis_tac[raw_visit_function_member] >>
+  `MEM fn out.po_unit.cu_context.ctx_functions` by metis_tac[raw_reachable_members] >>
   drule raw_reachable_labels >> disch_then SUBST1_TAC >>
   fs[codegen_asm_entry_rel_reloc_def] >> metis_tac[optionTheory.IS_SOME_MAP]
 QED

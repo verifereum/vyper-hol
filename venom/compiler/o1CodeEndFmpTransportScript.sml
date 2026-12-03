@@ -530,7 +530,7 @@ Proof
   gs[EVERY_MEM] >> gen_tac >> strip_tac >>
   rename1 `MEM g C'.ctx_functions` >>
   `lookup_function g.fn_name C'.ctx_functions = SOME g` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   qpat_assum `ctx_pass_stage _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ctx_pass_stage_def]) >>

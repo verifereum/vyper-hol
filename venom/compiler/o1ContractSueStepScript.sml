@@ -758,15 +758,6 @@ Proof
   metis_tac[copy_phi_var_rules]
 QED
 
-Theorem sue_reachable_block_nonphi:
-  MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-  MEM i bb.bb_instructions /\ i.inst_opcode <> PHI ==>
-  MEM i (fn_insts (reachable_fn fn))
-Proof
-  strip_tac >> simp[MEM_reachable_fn_insts] >>
-  qexistsl_tac [`bb`,`i`] >> simp[reachable_inst_fields]
-QED
-
 Theorem sue_supply_reachable_operand_copies:
   sue_expand_function_supply s fn = (fn',s') /\
   MEM i (fn_insts (reachable_fn fn)) /\ i.inst_opcode <> PHI ==>
@@ -789,11 +780,11 @@ Proof
   drule sue_expand_block_supply_label >> strip_tac >>
   drule_all sue_expand_block_supply_operand_copies >> strip_tac >>
   qexists_tac `j` >> simp[] >> conj_tac
-  >- (irule sue_reachable_block_nonphi >> simp[] >> metis_tac[]) >>
+  >- (irule reachable_fn_mem_inst >> simp[] >> metis_tac[]) >>
   irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
   rpt strip_tac >> gvs[] >> disj2_tac >>
   qexists_tac `a` >> simp[] >>
-  irule sue_reachable_block_nonphi >> simp[] >> metis_tac[]
+  irule reachable_fn_mem_inst >> simp[] >> metis_tac[]
 QED
 
 Theorem sue_supply_reachable_operand_copies_back:
@@ -821,11 +812,11 @@ Proof
   `ir_supply_inst_ok si` by metis_tac[sue_supply_extends_def] >>
   drule_all sue_expand_block_supply_operand_copies_back >> strip_tac >>
   qexists_tac `i'` >> simp[] >> conj_tac
-  >- (irule sue_reachable_block_nonphi >> simp[] >> metis_tac[]) >>
+  >- (irule reachable_fn_mem_inst >> simp[] >> metis_tac[]) >>
   irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
   rpt strip_tac >> gvs[] >> disj2_tac >>
   qexists_tac `a` >> simp[] >>
-  irule sue_reachable_block_nonphi >> simp[] >> metis_tac[]
+  irule reachable_fn_mem_inst >> simp[] >> metis_tac[]
 QED
 
 Theorem sue_supply_retpc_old_definition:

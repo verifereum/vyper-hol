@@ -20,7 +20,7 @@ Proof
          fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   simp[] >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)

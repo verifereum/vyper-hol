@@ -97,7 +97,7 @@ Proof
   `o1_fn_shape C fn /\ EVERY wf_function C.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmpLowerPropsTheory.fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `fn_inst_ids_distinct fn` by
     (fs[o1_ctx_shape_def] >> drule_all allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn >>

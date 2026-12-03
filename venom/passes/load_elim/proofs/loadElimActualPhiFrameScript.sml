@@ -227,7 +227,7 @@ Proof
        (fs[le_phi_prefix_take] >> metis_tac[rich_listTheory.MEM_TAKE]) >>
      `MEM bb fn.fn_blocks` by metis_tac[livenessTransferProofsTheory.lookup_block_mem] >>
      `MEM v (fn_all_vars fn)` by
-       metis_tac[cfgNormBaseTheory.inst_operand_var_in_fn_all_vars] >>
+       metis_tac[cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars] >>
      fs[DISJOINT_DEF, EXTENSION] >> metis_tac[]) >>
   `!j. MEM j (phis_for_block
       (collect_phi_actions m ctx (cfg_analyze fn) (load_analyze ctx fn) fn) bb.bb_label) ==>

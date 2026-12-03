@@ -124,7 +124,7 @@ Proof
   `EVERY wf_function out.po_unit.cu_context.ctx_functions` by
     fs[codegen_context_obligations_def, codegen_ready_def,
        codegen_ready_fn_def, EVERY_MEM] >>
-  `active_inst fn inst t` by metis_tac[raw_reachable_active] >>
+  `active_inst fn inst t` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   drule_all step_inst_request_outcomes >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule frame_reachable_has_origins >> strip_tac >>
