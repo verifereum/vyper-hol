@@ -32,12 +32,30 @@ Proof
 QED
 
 Theorem function_inliner_round_has_dalloca:
-  !C walk threshold ist C' walk' ist'.
-    function_inliner_round C walk threshold ist = SOME (C', walk', ist') /\
+  !C walk threshold ist name callee C' ist'.
+    select_inline_candidate C (fcg_analyze C) threshold walk = SOME name /\
+    lookup_function name C.ctx_functions = SOME callee /\
+    inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
     inliner_shape_ok C /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    ctx_has_dalloca C ==>
-    ctx_has_dalloca C'
+    ctx_has_dalloca C' ==>
+    ctx_has_dalloca (remove_function name C')
+Proof
+  cheat
+QED
+
+Theorem function_inliner_round_correct:
+  !D C vs walk threshold ist C' walk' ist'.
+    function_inliner_round C walk threshold ist = SOME (C', walk', ist') /\
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+    o1_run_state_ok vs /\ dead_wf D /\ inliner_site_inv D C vs ist /\
+    inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+    EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C /\
+    ctx_sim D C C' vs vs /\ inliner_site_inv D C' vs ist' /\
+    !fuel s. run_context fuel C vs = Abort Revert_abort s ==>
+      ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
+                t.vs_returndata = s.vs_returndata
 Proof
   cheat
 QED
