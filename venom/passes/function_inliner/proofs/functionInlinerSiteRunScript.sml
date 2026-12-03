@@ -2062,30 +2062,34 @@ Proof
   simp[LET_THM]
 QED
 
+Definition inl_halt_taint_at_def:
+  inl_halt_taint_at D tn i s <=>
+    !post. step_inst_base i s = Halt post ==>
+      let tn' = step_taint i s post tn in
+        tn'.t_stor SUBSET D.d_stor post.vs_call_ctx.cc_address
+                               (post.vs_accounts post.vs_call_ctx.cc_address).storage /\
+        tn'.t_trans SUBSET D.d_trans post.vs_call_ctx.cc_address
+                                 (post.vs_transient post.vs_call_ctx.cc_address) /\
+        tn'.t_imm SUBSET D.d_imm post.vs_immutables /\
+        ret_taint tn i s SUBSET D.d_ret post.vs_returndata
+End
+
 Theorem inl_halt_taint:
   taint_within D C vs /\ frame_reachable vs C stk PG G tn fn i s /\
-  active_inst fn i s /\ i.inst_opcode <> INVOKE /\ step_inst_base i s = Halt post ==>
-  let tn' = step_taint i s post tn in
-    tn'.t_stor SUBSET D.d_stor post.vs_call_ctx.cc_address
-                           (post.vs_accounts post.vs_call_ctx.cc_address).storage /\
-    tn'.t_trans SUBSET D.d_trans post.vs_call_ctx.cc_address
-                             (post.vs_transient post.vs_call_ctx.cc_address) /\
-    tn'.t_imm SUBSET D.d_imm post.vs_immutables /\
-    ret_taint tn i s SUBSET D.d_ret post.vs_returndata
+  active_inst fn i s /\ i.inst_opcode <> INVOKE ==>
+  inl_halt_taint_at D tn i s
 Proof
-  strip_tac >>
+  simp[inl_halt_taint_at_def] >> rpt strip_tac >>
   `final_taint vs C post (step_taint i s post tn) (ret_taint tn i s)` by
     (simp[final_taint_def] >>
      qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`, `0`] >>
      simp[step_inst_non_invoke]) >>
-  fs[taint_within_def, LET_THM] >> metis_tac[]
+  fs[taint_within_def] >> metis_tac[]
 QED
 
 Theorem inl_stop_sink_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\
-  taint_within D C vs /\
-  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
-  active_inst f.if_fn i f.if_state /\
+  inl_halt_taint_at D tn i f.if_state /\
   (i.inst_opcode = STOP \/ i.inst_opcode = SINK) /\ j.inst_opcode = i.inst_opcode ==>
   ?s' t'. step_inst_base i f.if_state = Halt s' /\ step_inst_base j t = Halt t' /\
           dead_result_rel D (Halt s') (Halt t')
@@ -2099,9 +2103,8 @@ Proof
   qexistsl_tac [`sx`, `ty`] >> simp[] >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\ s.vs_returndata = t.vs_returndata` by
     fs[inl_R_def, LET_THM, Abbr`s`] >>
-  mp_tac (Q.INST [`post` |-> `sx`, `fn` |-> `f.if_fn`, `G` |-> `f.if_prov`]
-    (SPEC_ALL inl_halt_taint)) >>
-  impl_tac >- gvs[] >>
+  qpat_x_assum `inl_halt_taint_at D tn i _`
+    (qspec_then `sx` mp_tac o PURE_REWRITE_RULE [inl_halt_taint_at_def]) >>
   simp[LET_THM, step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
   strip_tac >>
   mp_tac (Q.INST [`s` |-> `sx`, `t` |-> `ty`, `A` |-> `s.vs_call_ctx.cc_address`,
@@ -2112,9 +2115,7 @@ QED
 
 Theorem inl_return_memory_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\
-  taint_within D C vs /\
-  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
-  active_inst f.if_fn i f.if_state /\
+  inl_halt_taint_at D tn i f.if_state /\
   i.inst_opcode = RETURN /\ i.inst_operands = [a;n] /\
   j.inst_opcode = RETURN /\ j.inst_operands = [b;n'] /\
   eval_operand a f.if_state = SOME x /\ eval_operand b t = SOME y /\
@@ -2137,9 +2138,8 @@ Proof
   `ld_shared_agree D s.vs_call_ctx.cc_address tn sx ty` by
     (qpat_x_assum `ld_shared_agree _ _ _ s t` mp_tac >>
      simp[ld_shared_agree_def, halt_state_def, set_returndata_def, Abbr`sx`, Abbr`ty`]) >>
-  mp_tac (Q.INST [`post` |-> `sx`, `fn` |-> `f.if_fn`, `G` |-> `f.if_prov`]
-    (SPEC_ALL inl_halt_taint)) >>
-  impl_tac >- simp[] >>
+  qpat_x_assum `inl_halt_taint_at D tn i _`
+    (qspec_then `sx` mp_tac o PURE_REWRITE_RULE [inl_halt_taint_at_def]) >>
   simp[LET_THM, step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
        ret_taint_def] >> strip_tac >>
   mp_tac (Q.INST [`s` |-> `sx`, `t` |-> `ty`, `A` |-> `s.vs_call_ctx.cc_address`,
@@ -2157,9 +2157,7 @@ QED
 
 Theorem inl_terminal_effect_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\
-  taint_within D C vs /\
-  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
-  active_inst f.if_fn i f.if_state /\
+  inl_halt_taint_at D tn i f.if_state /\
   j.inst_opcode = i.inst_opcode /\
   (i.inst_opcode = INVALID \/
    i.inst_opcode = SELFDESTRUCT /\
@@ -2201,8 +2199,8 @@ Proof
   `step_inst 0 C k s = Halt sx` by simp[step_inst_non_invoke] >>
   drule_all ld_shared_selfdestruct_step >>
   disch_then (qspec_then `C` strip_assume_tac) >>
-  `step_inst_base i s = Halt sx /\ i.inst_opcode <> INVOKE` by simp[] >>
-  drule_all inl_halt_taint >>
+  qpat_x_assum `inl_halt_taint_at D tn i _`
+    (qspec_then `sx` mp_tac o PURE_REWRITE_RULE [inl_halt_taint_at_def]) >>
   simp[LET_THM, step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
   strip_tac >>
   `step_inst_base k t = Halt t1` by
