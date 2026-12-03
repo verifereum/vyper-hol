@@ -14,6 +14,7 @@ Ancestors
   ctxLookupAgree ctxLookupAgreeHelpers o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
+  o1LowerDloadOccurrence occurrenceGeometry o1LowerDloadStackFrontier
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
   ptrPhiUpdate simplifyCfgFragments functionInlinerOrigin functionInlinerDefs
   functionInlinerWf arithmetic string indexedLists
@@ -1104,6 +1105,69 @@ Theorem inl_terminating_context_path:
 Proof
   strip_tac >> drule_all inl_finite_context_start >> strip_tac >>
   metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
+QED
+
+Definition inl_occurrence_at_def:
+  inl_occurrence_at vs C (JointConfig stk PG G tn fn inst s oms om hs h)
+    n a U B HP H <=>
+    occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H
+End
+
+Theorem inl_occurrence_initial:
+  joint_initial vs C q ==> inl_occurrence_at vs C q 1 0 [] FEMPTY [] FEMPTY
+Proof
+  simp[Once joint_initial_cases] >> rpt strip_tac >>
+  simp[inl_occurrence_at_def] >> metis_tac[occ_frame_reachable_entry]
+QED
+
+Theorem inl_occurrence_transition:
+  inl_occurrence_at vs C q n a U B HP H /\ joint_transition C q ev q' ==>
+  ?n' a' U' B' HP' H'. inl_occurrence_at vs C q' n' a' U' B' HP' H'
+Proof
+  simp[Once joint_transition_cases] >> rpt strip_tac >>
+  gvs[inl_occurrence_at_def]
+  >- metis_tac[occ_frame_reachable_next]
+  >- metis_tac[occ_frame_reachable_block]
+  >- metis_tac[occ_frame_reachable_call] >>
+  Cases_on `U`
+  >- (drule occ_frame_reachable_stack_length >> simp[]) >>
+  metis_tac[occ_frame_reachable_ret]
+QED
+
+Theorem inl_occurrence_segment:
+  !w q qe n a U B HP H.
+    inl_occurrence_at vs C q n a U B HP H /\ joint_segment C q w qe ==>
+    ?n' a' U' B' HP' H'. inl_occurrence_at vs C qe n' a' U' B' HP' H'
+Proof
+  Induct >> simp[joint_segment_def] >- metis_tac[] >>
+  Cases_on `h` >>
+  simp[joint_segment_def] >> metis_tac[inl_occurrence_transition]
+QED
+
+Theorem inl_occurrence_geometry:
+  !vs C stk PG G tn fn inst s n a U B HP H.
+    occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H ==>
+    vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+    occurrence_natural_geometry lo a U B stk s
+Proof
+  ho_match_mp_tac occ_frame_reachable_strongind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> strip_tac
+  >- simp[occurrence_natural_geometry_empty]
+  >- (`occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
+        (drule occ_frame_reachable_annotation >>
+         disch_then (qspec_then `lo` mp_tac) >> simp[]) >>
+      `lo <= s.vs_alloca_next` by
+        (drule occ_frame_reachable_projection >> strip_tac >>
+         drule ld_frame_reachable_current_initial_frontier >>
+         fs[ptr_discipline_def] >> decide_tac) >>
+      fs[] >> drule_all occurrence_geometry_next >> simp[])
+  >- (fs[] >> metis_tac[occurrence_geometry_block])
+  >- (drule occ_frame_reachable_annotation >> disch_then (qspec_then `lo` mp_tac) >>
+      simp[] >> strip_tac >>
+      fs[] >> drule_all occurrence_geometry_call >> simp[]) >>
+  drule occ_frame_reachable_annotation >> disch_then (qspec_then `lo` mp_tac) >>
+  simp[] >> strip_tac >>
+  fs[] >> drule_all occurrence_geometry_return >> simp[]
 QED
 
 Theorem inl_context_result_cases:
