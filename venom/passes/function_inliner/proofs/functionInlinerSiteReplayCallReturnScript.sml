@@ -11,7 +11,7 @@ Ancestors
   o1LowerDloadJointRelation allocaFrontierBound ctxLookupAgreeHelpers
   contextCodegenRel contextCodegenRelProps lowerDloadPtrRawReachable
   venomExecSemantics venomExecProofs venomInst venomWf
-  unitShapeDefs ptrDiscipline callLayoutDefs simplifyCfgFragments venomState combin finite_map list pred_set
+  unitShapeDefs ptrDiscipline callLayoutDefs simplifyCfgFragments venomState combin finite_map list pred_set functionInlinerSiteReplayCloneEffect
 
 (* With no predecessor there are no executed PHIs in a callee prologue. *)
 Triviality inl_replay_setup_entry:
@@ -834,4 +834,102 @@ Proof
   qexistsl_tac [`G`, `H`, `HP`, `PG`, `a`, `dyn`, `f`, `fn`, `[]`, `fuel`, `h`, `caller_h::hs'`, `om`,
                 `caller_om::oms'`, `p`, `ret`, `ri`, `s`, `send`, `sites`, `(f0,fs0,a0)::ss0`] >>
   simp[Abbr `r`]
+QED
+
+Theorem inl_site_replay_flat_return:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\ fmp_free_ctx C /\
+  inl_site_boundary vs C C' lo D site
+    (JointConfig stk PG G tn fn ri s oms om hs h) n owner U B HP H f (g::gs) a ss sites dyn /\
+  inl_replay_resume vs C C' lo D site a (g::gs) ss stk U sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  joint_transition C (JointConfig stk PG G tn fn ri s oms om hs h)
+    (SOME (OriginResume fuel fn ri s ret send p)) q' ==>
+  ?u Us f1 b sites0 dyn0.
+    U = u::Us /\ sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
+    inl_site_boundary vs C C' lo D site q' n u.of_owner Us
+      (DRESTRICT B {id | FST id <> owner}) u.of_params
+      (DRESTRICT u.of_prov (COMPL (set (HD stk).cf_inst.inst_outputs))) f1 [] b ss sites0 dyn0 /\
+    inl_joint_resume vs C C' lo D site q' Us b [] ss sites0 dyn0
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_return]) >>
+  gvs[] >>
+  qpat_x_assum `inl_replay_resume _ _ _ _ _ _ _ _ _ (_::_) _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [inl_replay_resume_def]) >>
+  gvs[] >>
+  rename1 `active_inst cf.cf_fn next (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` >>
+  qabbrev_tac `S0 = DRESTRICT sites {id | FST id = u.of_owner \/ MEM (FST id) (MAP (\u. u.of_owner) Us)}` >>
+  `S0 = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::Us))}` by
+    simp[Abbr `S0`] >>
+  `S0 SUBMAP sites` by simp[Abbr `S0`, DRESTRICT_SUBMAP] >>
+  drule_all inl_replay_clone_effect >>
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
+  qabbrev_tac `keep = COMPL (set cf.cf_inst.inst_outputs)` >>
+  qabbrev_tac `r = p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx` >>
+  qabbrev_tac `f1 = f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
+         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>` >>
+  `keep = COMPL (set cf.cf_inst.inst_outputs) /\ r = (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) /\
+   f1 = (f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
+         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>)` by
+    simp[Abbr `keep`, Abbr `r`, Abbr `f1`] >>
+  qexistsl_tac [`f1`, `b`, `S0`, `dyn0`] >>
+  asm_rewrite_tac[inl_joint_resume_def] >>
+  irule inl_replay_pop_boundary >>
+  qpat_x_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}`
+    (fn th => once_rewrite_tac[GSYM th] >> assume_tac th) >>
+  qpat_x_assum `keep = COMPL _` (pure_rewrite_tac o single o GSYM) >>
+  qpat_x_assum `r = p with vs_inst_idx := _` (pure_rewrite_tac o single o GSYM) >>
+  qpat_x_assum `f1 = f0 with <| if_state := _; if_occ := _; if_prov := _; if_tvar := _ |>`
+    (pure_rewrite_tac o single o GSYM) >>
+  `EVERY (\g. inl_available g.if_var g.if_state b.ia_state) [f1]` by
+    (simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
+  asm_rewrite_tac[] >>
+  conj_tac
+  >- (qexistsl_tac [`B'`, `a0`, `before`, `f0`, `h'`, `hs`, `k`, `om'`, `oms`] >>
+      qpat_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}` (pure_rewrite_tac o single o GSYM) >>
+      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `f1`])) >>
+  qexistsl_tac [`G`, `H`, `HP`, `PG`, `a`, `dyn`, `f`, `fn`, `[f0]`, `fuel`, `h`, `caller_h::hs'`, `om`,
+                `caller_om::oms'`, `p`, `ret`, `ri`, `s`, `send`, `sites`, `ss`] >>
+  simp[Abbr `r`]
+QED
+
+(* Both internal-control cases continue with the same occurrence witnesses
+   as their exact source transition, not a new annotation of a raw state. *)
+
+Theorem inl_site_replay_call_return:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\ fmp_free_ctx C /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn ri s oms om hs h)
+    n owner U B HP H f fs a ss sites dyn /\
+  inl_replay_resume vs C C' lo D site a fs ss stk U sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  joint_transition C (JointConfig stk PG G tn fn ri s oms om hs h) ev q' /\
+  (ev = NONE \/ ?fuel nm i t ret send p. ev = SOME (OriginResume fuel nm i t ret send p)) ==>
+  ?n' owner' U' B' HP' H' f' fs' b ss' sites' dyn'.
+    inl_site_boundary vs C C' lo D site q' n' owner' U' B' HP' H' f' fs' b ss' sites' dyn' /\
+    inl_joint_resume vs C C' lo D site q' U' b fs' ss' sites' dyn' /\
+    (case q' of JointConfig stk' PG' G' tn' fn' i' s' oms' om' hs' h' =>
+      occurrence_annotation_ok (dyn_floor C vs) n' owner' U' B' HP' H' stk' PG' G' s')
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?n' owner' U' B' HP' H' f' fs' b ss' sites' dyn'.
+    inl_site_boundary vs C C' lo D site q' n' owner' U' B' HP' H' f' fs' b ss' sites' dyn' /\
+    inl_joint_resume vs C C' lo D site q' U' b fs' ss' sites' dyn'` by
+    (qpat_x_assum `ev = NONE \/ _` strip_assume_tac
+     >- (gvs[] >> drule_all inl_site_replay_call_with_resume >> metis_tac[]) >>
+     gvs[] >>
+     `nm = fn /\ i = ri /\ t = s` by
+       (qpat_x_assum `joint_transition _ _ _ _` mp_tac >> simp[joint_transition_return] >> metis_tac[]) >>
+     gvs[] >> Cases_on `fs`
+     >- (drule_all inl_site_replay_retained_return >> metis_tac[]) >>
+     drule_all inl_site_replay_flat_return >> metis_tac[]) >>
+  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
+  Cases_on `q'` >> fs[inl_site_boundary_def] >>
+  qpat_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ n' _ _ _ _ _`
+    (mp_tac o MATCH_MP occ_frame_reachable_annotation) >>
+  simp[]
 QED
