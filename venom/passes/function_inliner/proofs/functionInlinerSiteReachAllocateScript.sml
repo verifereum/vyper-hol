@@ -479,3 +479,425 @@ Theorem inl_reach_alloc_R_idx[local]:
 Proof
   strip_tac >> drule inl_R_next_inst >> simp[next_inst_def, GSYM ADD1]
 QED
+
+Theorem inl_reach_alloc_post_cache[local]:
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
+  i.inst_opcode <> INVOKE /\ step_inst fuel C i s = OK sp ==>
+  frame_cache_separated stk sp /\ allocas_from lo sp
+Proof
+  strip_tac >> drule_all inl_reach_alloc_cache_stack >> strip_tac >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  `lo <= s.vs_alloca_next` by metis_tac[ld_frame_reachable_current_initial_frontier, LESS_EQ_TRANS] >>
+  `allocas_from lo vs` by simp[allocas_from_def] >>
+  `allocas_from lo s` by metis_tac[ld_frame_reachable_allocas_floor] >>
+  metis_tac[frame_cache_separated_step, allocas_from_step]
+QED
+
+Theorem inl_reach_alloc_cached[local]:
+  inl_R lo D tn sites dyn ids (f::fs) t /\
+  FLOOKUP f.if_state.vs_allocas id = SOME (b,z) /\ tid = f.if_alloca_id id ==>
+  ?c. FLOOKUP sites (f.if_owner,id) = SOME (b,c,z) /\
+      FLOOKUP t.vs_allocas tid = SOME (c,z)
+Proof
+  simp[inl_R_def, LET_THM] >> metis_tac[]
+QED
+
+Theorem inl_reach_alloc_erasure_insert[local]:
+  ld_joint_erasure sites B ==>
+  ld_joint_erasure (sites |+ (id,(b,c,z))) (B |+ (id,(b,z)))
+Proof
+  simp[ld_joint_erasure_def, FLOOKUP_UPDATE] >> strip_tac >>
+  rpt gen_tac >> IF_CASES_TAC >> gvs[] >> metis_tac[]
+QED
+
+Theorem inl_reach_alloc_nodynamic[local]:
+  ~ctx_has_dalloca C /\ inl_dynamic_geometry (dyn_floor C vs) dyn s t ==>
+  dyn = FEMPTY
+Proof
+  strip_tac >>
+  simp[TO_FLOOKUP, FUN_EQ_THM] >> PairCases >>
+  rename1 `FLOOKUP dyn (b,z) = NONE` >> Cases_on `FLOOKUP dyn (b,z)` >> simp[] >>
+  fs[dyn_floor_def, inl_dynamic_geometry_def] >>
+  qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >>
+  strip_tac >>
+  qpat_x_assum `(if ctx_has_dalloca C then _ else _) <= b` mp_tac >> simp[] >>
+  `w2n s.vs_fmp < dimword (:256)` by simp[w2n_lt] >> decide_tac
+QED
+
+Theorem inl_reach_alloc_static_mem[local]:
+  inl_reach_mem_taint lo sites dyn tn tt /\
+  tn'.t_mem = tn.t_mem UNION freshS /\ tt'.t_mem = tt.t_mem UNION freshT /\
+  lo <= c /\
+  (freshT = {} \/ freshT = {a | c <= a /\ a < c+z}) /\
+  (!d e l. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e) /\
+  (FLOOKUP sites id = SOME (b,c,z) /\ freshT = {} \/
+   FLOOKUP sites id = NONE /\ freshS = {a | b <= a /\ a < b+z} /\
+   !jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==> c+z <= e \/ e+l <= c) ==>
+  inl_reach_mem_taint lo (sites |+ (id,(b,c,z))) dyn tn' tt'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  irule inl_reach_alloc_mem >>
+  qexistsl_tac [`dyn`,`freshT`,`freshS`,`sites`,`tn`,`tt`] >>
+  qpat_x_assum `FLOOKUP sites id = SOME _ /\ _ \/ _` (DISJ_CASES_THEN strip_assume_tac)
+  >- (fs[FLOOKUP_UPDATE] >> rpt gen_tac >> IF_CASES_TAC >> gvs[]) >>
+  qpat_x_assum `freshT = _ \/ _` (DISJ_CASES_THEN assume_tac) >>
+  gvs[FLOOKUP_UPDATE] >> rpt conj_tac >> rpt gen_tac >>
+  TRY (IF_CASES_TAC >> gvs[]) >> rpt strip_tac >>
+  TRY (qpat_assum `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==> _` drule) >>
+  TRY (qpat_assum `!d e l. FLOOKUP dyn (d,l) = SOME e ==> _` drule) >> decide_tac
+QED
+
+Theorem inl_reach_alloc_dynamic_mem[local]:
+  inl_reach_mem_taint lo sites dyn tn tt /\
+  tn'.t_mem = tn.t_mem UNION {a | b <= a /\ a < b+z} /\
+  tt'.t_mem = tt.t_mem UNION {a | c <= a /\ a < c+z} /\
+  lo <= c /\
+  (!id d e l. FLOOKUP sites id = SOME (d,e,l) ==> e+l <= c) /\
+  (!d e l. FLOOKUP dyn (d,l) = SOME e ==> e+l <= c) ==>
+  inl_reach_mem_taint lo sites (if z = 0 then dyn else dyn |+ ((b,z),c)) tn' tt'
+Proof
+  strip_tac >> irule inl_reach_alloc_mem >>
+  qexistsl_tac [`dyn`,`{a | c <= a /\ a < c+z}`,`{a | b <= a /\ a < b+z}`,`sites`,`tn`,`tt`] >>
+  Cases_on `z = 0` >> gvs[FLOOKUP_UPDATE] >>
+  rpt conj_tac >> rpt gen_tac >> TRY (IF_CASES_TAC >> gvs[]) >> rpt strip_tac >>
+  TRY (qpat_assum `!id d e l. FLOOKUP sites id = SOME (d,e,l) ==> _` drule) >>
+  TRY (qpat_assum `!d e l. FLOOKUP dyn (d,l) = SOME e ==> _` drule) >> decide_tac
+QED
+
+Theorem inl_reach_alloc_boundary[local]:
+  inl_site_boundary vs C C' lo D site
+    (JointConfig stk PG G tn fn i s [] FEMPTY [] []) n owner U B HP H f fs a susp sites dyn /\
+  occ_frame_reachable vs C stk PG G' tn' fn ni sn n owner U B' HP H' /\
+  fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|> /\
+  inl_at_activation vs C' a' /\ inl_site_frame_position site fnw fs a' /\
+  a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+  sn.vs_params = s.vs_params /\ a'.ia_state.vs_params = a.ia_state.vs_params /\
+  inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fnw::fs) a'.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state a'.ia_state) (fnw::fs) /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\ ld_joint_erasure sites' B' /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites' (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sn a'.ia_state ==>
+  inl_site_boundary vs C C' lo D site
+    (JointConfig stk PG G' tn' fn ni sn [] FEMPTY [] []) n owner U B' HP H' fnw fs a' susp sites' dyn'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  fs[inl_site_boundary_def] >> conj_tac
+  >- metis_tac[inl_reach_alloc_param_values] >>
+  Cases_on `fs` >> fs[] >- metis_tac[inl_saved_activations_advance] >>
+  rename1 `case rest of [] => _ | _ => _` >> Cases_on `rest` >> fs[] >>
+  metis_tac[inl_saved_activations_advance, inl_reach_alloc_param_values]
+QED
+
+Theorem inl_reach_alloc_advance_saved[local]:
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_sites SUBMAP sites' /\ w.rw_dyn SUBMAP dyn' ==>
+  case w.rw_coframes of
+    [] => inl_reach_param_ghost sites' dyn' w.rw_occ_params s.rc_params t.rc_params /\
+          inl_reach_saved sites' dyn' s.rc_stack w.rw_occ_stack w.rw_suspended t.rc_stack
+  | [g] => ?cf stk ofr U. s.rc_stack = cf::stk /\ w.rw_occ_stack = ofr::U /\
+            inl_saved_frame g cf ofr /\ inl_reach_param_ghost sites' dyn' ofr.of_params cf.cf_params t.rc_params /\
+            inl_reach_saved sites' dyn' stk U w.rw_suspended t.rc_stack
+  | _ => F
+Proof
+  strip_tac >> fs[inl_reach_aligned_def] >>
+  Cases_on `w.rw_coframes` >> fs[]
+  >- metis_tac[inl_reach_alloc_param_ghost, inl_reach_alloc_saved_ghosts] >>
+  rename1 `case rest of [] => _ | _ => _` >> Cases_on `rest` >> fs[] >>
+  metis_tac[inl_reach_alloc_param_ghost, inl_reach_alloc_saved_ghosts]
+QED
+
+(* All field expressions here refer to the unadvanced results of the two
+   instruction steps. Only the execution and boundary witnesses advance PC. *)
+Theorem inl_reach_alloc_finish[local]:
+  let f = w.rw_frame; fs = w.rw_coframes; a = w.rw_activation;
+      i = s.rc_inst; j = t.rc_inst;
+      tn' = step_taint i s.rc_state sp s.rc_taint;
+      tt' = step_taint j t.rc_state tp t.rc_taint;
+      G' = step_prov s.rc_params s.rc_prov i sp;
+      tG' = step_prov t.rc_params t.rc_prov j tp;
+      H' = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ i sp;
+      B' = occurrence_sites_step w.rw_owner w.rw_births i sp;
+      fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>
+  in
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  MEM i.inst_opcode [ALLOCA;DALLOCA] /\ j.inst_opcode = i.inst_opcode /\
+  inliner_allocation_fits vs C i s.rc_state /\
+  (i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp) /\
+  step_inst 0 C i s.rc_state = OK sp /\ step_inst fuel C' j t.rc_state = OK tp /\
+  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) /\
+  sp.vs_params = s.rc_state.vs_params /\ tp.vs_params = t.rc_state.vs_params /\
+  inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fp::fs) tp /\
+  EVERY (\g. inl_available g.if_var g.if_state tp) (fp::fs) /\
+  w.rw_sites SUBMAP sites' /\ w.rw_dyn SUBMAP dyn' /\ ld_joint_erasure sites' B' /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites' (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp /\
+  EVERY (\g. inl_reach_frame_ghost sites' dyn' g tG' tt'.t_var) (fp::fs) /\
+  inl_reach_shared_taint tn' tt' /\ inl_reach_mem_taint lo sites' dyn' tn' tt' ==>
+  ?ni w'. inl_reach_aligned vs C C' lo D site
+    (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
+       rc_inst := ni; rc_prov := G'; rc_taint := tn'|>)
+    (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
+       rc_inst := nj; rc_prov := tG'; rc_taint := tt'|>) w'
+Proof
+  simp_tac bool_ss [LET_THM] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_alloc_advance_saved >> strip_tac >>
+  qabbrev_tac `f = w.rw_frame` >> qabbrev_tac `fs = w.rw_coframes` >>
+  qabbrev_tac `a = w.rw_activation` >>
+  qabbrev_tac `tn' = step_taint s.rc_inst s.rc_state sp s.rc_taint` >>
+  qabbrev_tac `tt' = step_taint t.rc_inst t.rc_state tp t.rc_taint` >>
+  qabbrev_tac `G' = step_prov s.rc_params s.rc_prov s.rc_inst sp` >>
+  qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
+  qabbrev_tac `H' = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp` >>
+  qabbrev_tac `B' = occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp` >>
+  qabbrev_tac `fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
+  fs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> INVOKE`
+    by fs[is_terminator_def] >>
+  `step_inst 0 C s.rc_inst f.if_state = OK sp /\
+   step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
+   active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
+   active_inst f.if_fn s.rc_inst f.if_state /\ wf_function f.if_fn /\
+   ALL_DISTINCT (fn_labels a.ia_fn) /\ a.ia_inst.inst_opcode = s.rc_inst.inst_opcode` by simp[] >>
+  `MEM s.rc_inst.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
+  drule_all inl_reach_alloc_control >> strip_tac >>
+  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
+  qabbrev_tac `tnw = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
+  qabbrev_tac `fnw = fp with if_state := sn` >>
+  `a'.ia_state = tnw /\ active_inst s.rc_fn ni sn` by
+    (simp[Abbr `tnw`, Abbr `sn`] >> metis_tac[]) >>
+  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
+    (qpat_assum `active_inst s.rc_fn ni sn` mp_tac >> simp[Abbr `sn`]) >>
+  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn` by
+    (drule_all guarded_frame_reachable_next >> simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`]) >>
+  `occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
+    w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H'` by
+    (drule_all occ_frame_reachable_next >>
+     simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `B'`, Abbr `H'`]) >>
+  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack B'
+    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
+    (simp[Abbr `G'`, Abbr `H'`, Abbr `B'`, Abbr `sn`] >>
+     irule occurrence_annotation_next >> simp[] >>
+     qexistsl_tac [`C`,`0`,`s.rc_state`] >> simp[]) >>
+  `sp.vs_inst_idx = s.rc_state.vs_inst_idx /\ tp.vs_inst_idx = t.rc_state.vs_inst_idx`
+    by metis_tac[step_preserves_control_flow] >>
+  `inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fnw::fs) tnw` by
+    (qpat_assum `inl_R _ _ tn' sites' dyn' _ (fp::fs) tp`
+       (mp_tac o MATCH_MP inl_R_next_inst) >>
+     simp[next_inst_def, GSYM ADD1, Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `tnw`]) >>
+  `EVERY (\g. inl_available g.if_var g.if_state tnw) (fnw::fs)` by
+    (qpat_assum `inl_available fp.if_var fp.if_state tp` mp_tac >>
+     qpat_assum `EVERY (\g. inl_available _ _ tp) fs` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `tnw`, EVERY_MEM,
+          inl_available_def, lookup_var_def]) >>
+  `inl_site_frame_position site fnw fs a'` by
+    (qpat_x_assum `inl_site_frame_position site (f with if_state := _) fs a'` mp_tac >>
+     Cases_on `fs` >> simp[inl_site_frame_position_def, Abbr `fnw`, Abbr `fp`, Abbr `sn`]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn' sn tnw` by
+    (qpat_assum `inl_dynamic_geometry _ dyn' sp tp` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `sn`, Abbr `tnw`, inl_dynamic_geometry_def] >> metis_tac[]) >>
+  `inl_site_boundary vs C C' lo D site
+      (JointConfig s.rc_stack s.rc_params G' tn' s.rc_fn ni sn [] FEMPTY [] [])
+      w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H' fnw fs a' w.rw_suspended sites' dyn'` by
+    (irule inl_reach_alloc_boundary >>
+     qpat_assum `a'.ia_state = tnw` (PURE_REWRITE_TAC o single) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`w.rw_births`,`s.rc_prov`,`w.rw_occ`,`a`,`w.rw_dyn`,`f`,
+                   `s.rc_inst`,`s.rc_state`,`w.rw_sites`,`s.rc_taint`] >>
+     simp[Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `tnw`]) >>
+  `inl_reach_frame_ghost sites' dyn' fnw tG' tt'.t_var` by
+    (qpat_assum `inl_reach_frame_ghost sites' dyn' fp _ _` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`, Abbr `sn`, inl_reach_frame_ghost_def]) >>
+  qexistsl_tac [`ni`, `w with <|rw_frame := fnw; rw_births := B'; rw_occ := H'; rw_activation := a';
+                               rw_sites := sites'; rw_dyn := dyn'|>`] >> simp[]
+QED
+
+Theorem inl_reach_alloc_bindings[local]:
+  let tn' = step_taint i f.if_state sp tn;
+      tt' = step_taint j t tp tt;
+      H' = occurrence_step f.if_owner HP f.if_occ i sp;
+      G' = step_prov PG f.if_prov i sp;
+      tG' = step_prov tPG tG j tp;
+      fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>
+  in
+  EVERY (\g. inl_available g.if_var g.if_state t) (f::fs) /\
+  EVERY (\g. inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs) /\
+  inl_reach_shared_taint tn tt /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f fs i j /\
+  MEM i.inst_opcode [ALLOCA;DALLOCA] /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_operands = [op] /\ j.inst_operands = [top] /\ i.inst_outputs = [v] /\
+  sp.vs_labels = f.if_state.vs_labels /\ tp.vs_labels = t.vs_labels /\
+  sp.vs_vars = f.if_state.vs_vars |+ (v,x) /\ tp.vs_vars = t.vs_vars |+ (f.if_var v,y) /\
+  G' = f.if_prov |+ (v,gp) /\ tG' = tG |+ (f.if_var v,gt) /\
+  (!u. u <> v ==> FLOOKUP H' u = FLOOKUP f.if_occ u) /\
+  inl_reach_prov sites' dyn' (FLOOKUP H' v) (SOME gp) (SOME gt) /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+  EVERY (\g. inl_available g.if_var g.if_state tp) (fp::fs) /\
+  EVERY (\g. inl_reach_frame_ghost sites' dyn' g tG' tt'.t_var) (fp::fs) /\
+  inl_reach_shared_taint tn' tt'
+Proof
+  simp_tac bool_ss [LET_THM] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `j.inst_outputs = [f.if_var v] /\ (!u. f.if_var u = f.if_var v ==> u = v) /\
+   (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v)` by
+    fs[inl_effect_outputs_def, INJ_DEF] >>
+  `MEM j.inst_opcode [ALLOCA;DALLOCA]` by metis_tac[] >>
+  `step_taint i f.if_state sp tn = tn with <|t_mem := tn.t_mem UNION new_site_bytes f.if_state sp;
+                                            t_var := tn.t_var |+ (v,{})|>` by
+    (irule inl_reach_alloc_taint >> metis_tac[]) >>
+  `step_taint j t tp tt = tt with <|t_mem := tt.t_mem UNION new_site_bytes t tp;
+                                    t_var := tt.t_var |+ (f.if_var v,{})|>` by
+    (irule inl_reach_alloc_taint >> metis_tac[]) >>
+  rpt conj_tac
+  >- (irule inl_reach_alloc_available >> qexistsl_tac [`f`,`t`,`v`,`x`,`y`] >>
+      qpat_assum `EVERY (\g. inl_available _ _ t) (f::fs)` mp_tac >> simp_tac (srw_ss()) [] >> simp[])
+  >- (MAP_EVERY (fn pat => qpat_assum pat (PURE_REWRITE_TAC o single))
+        [`step_taint j t tp tt = _`,`step_prov tPG tG j tp = _`] >>
+      simp_tac (srw_ss()) [Excl "EVERY_DEF"] >>
+      irule inl_reach_alloc_ghost >> simp[Excl "EVERY_DEF"] >>
+      rpt conj_tac >> TRY (qexistsl_tac [`dyn`,`sites`] >> simp[] >> NO_TAC) >>
+      metis_tac[]) >>
+  fs[inl_reach_shared_taint_def]
+QED
+
+Theorem inl_reach_alloc_frontier[local]:
+  i.inst_opcode = ALLOCA /\ i.inst_operands = [Lit sz] /\ i.inst_outputs = [v] /\
+  step_inst_base i s = OK sp /\ FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) /\
+  inliner_allocation_fits vs C i s /\ s.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> s.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
+  sp.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> sp.vs_alloca_next <= w2n vs.vs_initial_fmp)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_alloc_fields >> strip_tac >>
+  Cases_on `FLOOKUP s.vs_allocas i.inst_id` >>
+  gvs[inliner_allocation_fits_def, alloca_size_def] >>
+  PairCases_on `x` >> gvs[]
+QED
+
+Theorem inl_reach_alloc_taint_mem[local]:
+  MEM i.inst_opcode [ALLOCA;DALLOCA] /\ i.inst_operands = [op] /\ i.inst_outputs = [v] ==>
+  (step_taint i s sp tn).t_mem = tn.t_mem UNION new_site_bytes s sp
+Proof
+  strip_tac >> drule_all inl_reach_alloc_taint >> simp[]
+QED
+
+Theorem inl_reach_alloc_ledger[local]:
+  let i = s.rc_inst; j = t.rc_inst;
+      sk = (w.rw_owner,i.inst_id); sites = w.rw_sites; dyn = w.rw_dyn;
+      sites' = sites |+ (sk,(b,c,z));
+      tn' = step_taint i s.rc_state sp s.rc_taint;
+      tt' = step_taint j t.rc_state tp t.rc_taint
+  in
+  inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
+  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  i.inst_opcode = ALLOCA /\ j.inst_opcode = ALLOCA /\
+  i.inst_operands = [Lit sz] /\ j.inst_operands = [Lit sz] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [w.rw_frame.if_var v] /\
+  j.inst_id = w.rw_frame.if_alloca_id i.inst_id /\
+  (FLOOKUP s.rc_state.vs_allocas i.inst_id = NONE ==>
+    FLOOKUP sites sk = NONE /\ j.inst_id NOTIN inl_paid_allocas (w.rw_frame::w.rw_coframes)) /\
+  step_inst_base i s.rc_state = OK sp /\ step_inst_base j t.rc_state = OK tp /\
+  FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) /\ FLOOKUP tp.vs_allocas j.inst_id = SOME (c,z) /\
+  sp.vs_alloca_next < dimword (:256) /\ tp.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> sp.vs_alloca_next <= w2n vs.vs_initial_fmp /\ tp.vs_alloca_next <= w2n vs.vs_initial_fmp) ==>
+  sites SUBMAP sites' /\ ld_joint_erasure sites' (occurrence_sites_step w.rw_owner w.rw_births i sp) /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites' (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn sp tp /\
+  inl_reach_mem_taint lo sites' dyn tn' tt'
+Proof
+  simp_tac bool_ss [LET_THM] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qabbrev_tac `f = w.rw_frame` >> qabbrev_tac `fs = w.rw_coframes` >>
+  qabbrev_tac `sites = w.rw_sites` >> qabbrev_tac `dyn = w.rw_dyn` >>
+  qabbrev_tac `i = s.rc_inst` >> qabbrev_tac `j = t.rc_inst` >>
+  qabbrev_tac `sk = (w.rw_owner,i.inst_id)` >> qabbrev_tac `sites' = sites |+ (sk,(b,c,z))` >>
+  `step_inst 0 C i s.rc_state = OK sp /\ step_inst 0 C' j t.rc_state = OK tp` by
+    simp[step_inst_non_invoke] >>
+  `inl_R lo D s.rc_taint sites dyn (inl_site_clone_ids site) (f::fs) t.rc_state /\
+   f.if_state = s.rc_state /\ f.if_owner = w.rw_owner /\
+   inl_dynamic_geometry (dyn_floor C vs) dyn s.rc_state t.rc_state /\
+   ld_joint_erasure sites w.rw_births /\
+   ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo
+     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) /\
+   (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
+   inl_reach_mem_taint lo sites dyn s.rc_taint t.rc_taint /\ inl_reach_guarded vs C s` by
+    (fs[inl_reach_aligned_def, inl_site_boundary_def] >> metis_tac[]) >>
+  qpat_assum `inl_reach_guarded vs C s` (strip_assume_tac o REWRITE_RULE [inl_reach_guarded_def]) >>
+  qpat_assum `inl_reach_guarded vs C' t` (strip_assume_tac o REWRITE_RULE [inl_reach_guarded_def]) >>
+  `i.inst_opcode <> INVOKE /\ j.inst_opcode <> INVOKE` by simp[] >>
+  `frame_cache_separated s.rc_stack sp /\ allocas_from lo sp` by
+    (fs[Abbr `i`] >> metis_tac[inl_reach_alloc_post_cache]) >>
+  `frame_cache_separated t.rc_stack tp /\ allocas_from lo tp` by
+    (fs[Abbr `j`] >> metis_tac[inl_reach_alloc_post_cache]) >>
+  `lo <= b /\ b+z <= sp.vs_alloca_next /\ lo <= c /\ c+z <= tp.vs_alloca_next` by
+    metis_tac[inl_reach_alloc_current_bounds] >>
+  `b+z < dimword (:256) /\ c+z < dimword (:256) /\
+   (ctx_has_dalloca C ==> b+z <= dyn_floor C vs /\ c+z <= dyn_floor C vs)` by
+    (conj_tac >- decide_tac >> conj_tac >- decide_tac >>
+     strip_tac >> gvs[dyn_floor_def] >> decide_tac) >>
+  `!d e l. FLOOKUP dyn (d,l) = SOME e ==> c+z <= e` by
+    (Cases_on `ctx_has_dalloca C` >- (fs[inl_dynamic_geometry_def] >> metis_tac[LESS_EQ_TRANS]) >>
+     drule_all inl_reach_alloc_nodynamic >> simp[]) >>
+  `ld_joint_erasure sites' (occurrence_sites_step w.rw_owner w.rw_births i sp)` by
+    (simp[occurrence_sites_step_def, Abbr `sites'`, Abbr `sk`] >>
+     irule inl_reach_alloc_erasure_insert >> simp[]) >>
+  drule_all inl_reach_alloc_fields >> strip_tac >>
+  qpat_x_assum `FLOOKUP tp.vs_allocas j.inst_id = SOME _` kall_tac >>
+  drule_all inl_reach_alloc_fields >> strip_tac >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn sp tp` by
+    (qpat_x_assum `inl_dynamic_geometry _ dyn s.rc_state t.rc_state` mp_tac >>
+     pure_rewrite_tac[inl_dynamic_geometry_def] >>
+     qpat_x_assum `_ .vs_fmp = _` (PURE_REWRITE_TAC o single) >>
+     qpat_x_assum `_ .vs_fmp = _` (PURE_REWRITE_TAC o single) >> simp[]) >>
+  `MEM i.inst_opcode [ALLOCA;DALLOCA] /\ MEM j.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
+  `(step_taint i s.rc_state sp s.rc_taint).t_mem = s.rc_taint.t_mem UNION new_site_bytes s.rc_state sp /\
+   (step_taint j t.rc_state tp t.rc_taint).t_mem = t.rc_taint.t_mem UNION new_site_bytes t.rc_state tp` by
+    (conj_tac >> irule inl_reach_alloc_taint_mem >> metis_tac[]) >>
+  Cases_on `FLOOKUP s.rc_state.vs_allocas i.inst_id`
+  >- (`FLOOKUP sites sk = NONE /\ j.inst_id NOTIN inl_paid_allocas (f::fs)` by fs[] >>
+      `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==>
+         (b+z <= d \/ d+l <= b) /\ (c+z <= e \/ e+l <= c)` by
+        (unabbrev_all_tac >> gen_tac >> rpt gen_tac >> strip_tac >>
+         drule_all inl_reach_alloc_fresh_disjoint >> metis_tac[]) >>
+      `sites SUBMAP sites' /\ ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+         (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) /\
+        (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites' (FEMPTY : (num # num) |-> (num # num)))` by
+        (`FLOOKUP sites (w.rw_owner,i.inst_id) = NONE` by
+           (qpat_assum `FLOOKUP sites sk = NONE` mp_tac >> simp_tac (srw_ss()) [Abbr `sk`]) >>
+         drule_all inl_reach_alloc_grow_geometry >> simp[Abbr `sites'`, Abbr `sk`]) >>
+      `inl_reach_mem_taint lo (sites |+ (sk,(b,c,z))) dyn
+        (step_taint i s.rc_state sp s.rc_taint) (step_taint j t.rc_state tp t.rc_taint)` by
+        (irule inl_reach_alloc_static_mem >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         qexistsl_tac [`new_site_bytes s.rc_state sp`,`new_site_bytes t.rc_state tp`,`s.rc_taint`,`t.rc_taint`] >>
+         `new_site_bytes s.rc_state sp = {a | b <= a /\ a < b+z}` by metis_tac[] >>
+         `new_site_bytes t.rc_state tp = {} \/ new_site_bytes t.rc_state tp = {a | c <= a /\ a < c+z}` by
+           (Cases_on `FLOOKUP t.rc_state.vs_allocas j.inst_id` >> fs[] >>
+            PairCases_on `x` >> fs[]) >>
+         metis_tac[]) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[Abbr `sites'`]) >>
+  PairCases_on `x` >>
+  `FLOOKUP f.if_state.vs_allocas i.inst_id = SOME (b,z) /\ new_site_bytes s.rc_state sp = {}` by
+    (simp[] >> fs[]) >>
+  `?c'. FLOOKUP sites sk = SOME (b,c',z) /\ FLOOKUP t.rc_state.vs_allocas j.inst_id = SOME (c',z)` by
+    (drule_all inl_reach_alloc_cached >> simp[Abbr `sk`]) >>
+  `c' = c /\ new_site_bytes t.rc_state tp = {}` by fs[] >>
+  `sites' = sites` by
+    (simp[Abbr `sites'`, TO_FLOOKUP, FUN_EQ_THM, FLOOKUP_UPDATE] >>
+     gen_tac >> IF_CASES_TAC >> gvs[]) >>
+  `inl_reach_mem_taint lo sites dyn (step_taint i s.rc_state sp s.rc_taint)
+    (step_taint j t.rc_state tp t.rc_taint)` by
+    (qpat_x_assum `inl_reach_mem_taint lo sites dyn _ _` mp_tac >>
+     simp_tac (srw_ss()) [inl_reach_mem_taint_def] >>
+     MAP_EVERY (fn pat => qpat_x_assum pat (PURE_REWRITE_TAC o single))
+       [`(step_taint _ _ _ _).t_mem = _`,`(step_taint _ _ _ _).t_mem = _`] >>
+     simp[] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
+QED
