@@ -4117,3 +4117,110 @@ Proof
     (qpat_x_assum `a.ia_inst.inst_opcode = DALLOCA ==> _` mp_tac >> simp[]) >>
   decide_tac
 QED
+
+Theorem inl_site_effect_outputs:
+  inl_site_layout C C' id ist ist' site /\ vs.vs_vars = FEMPTY /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  j.inst_outputs = MAP f.if_var i.inst_outputs ==>
+  inl_effect_outputs f fs i j
+Proof
+  simp_tac (srw_ss()) [inl_site_boundary_def, inl_effect_outputs_def] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
+  rename1 `inl_site_frame_position site f (g::gs) a` >>
+  `gs = [] /\ f.if_var = STRCAT site.site_prefix` by fs[inl_site_frame_position_def] >>
+  gvs[] >>
+  `inl_vars_owned g.if_fn g.if_state` by
+    (drule occ_frame_reachable_projection >> strip_tac >>
+     drule inl_reachable_vars_owned >> simp[] >>
+     fs[inl_saved_frame_def] >> metis_tac[]) >>
+  conj_tac >- simp[INJ_DEF, STRCAT_11] >>
+  simp_tac (srw_ss()) [] >>
+  metis_tac[inl_site_clone_namespace]
+QED
+
+
+Theorem inl_site_boundary_next:
+  inl_site_layout C C' id ist ist' site /\ wf_function fn /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (fs = [] /\ fn = site.site_caller ==>
+    ~(s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index)) /\
+  active_inst fn i s /\ active_inst fn next (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+  i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\ next.inst_opcode <> PHI /\
+  ~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
+  a.ia_inst.inst_opcode <> PHI /\ inst_wf i /\ inst_wf a.ia_inst /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  step_inst fuel C i s = OK sp /\
+  step_inst tfuel C' a.ia_inst a.ia_state = OK tp /\
+  tn' = step_taint i s sp tn /\ G' = step_prov PG G i sp /\
+  H' = occurrence_step owner HP H i sp /\ B' = occurrence_sites_step owner B i sp /\
+  f' = f with <|if_state := sp; if_tvar := tn'.t_var; if_prov := G'; if_occ := H'|> /\
+  inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (f'::fs) tp /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  ld_joint_erasure sites' B' /\
+  ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
+    (owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites'
+    (FEMPTY : (num # num) |-> (num # num))) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn' sp tp ==>
+  ?b. inl_site_boundary vs C C' lo D site
+        (JointConfig stk PG G' tn' fn next (sp with vs_inst_idx := SUC s.vs_inst_idx) oms' om' hs' h')
+        n owner U B' HP H' (f' with if_state := sp with vs_inst_idx := SUC s.vs_inst_idx) fs
+        b suspended sites' dyn'
+Proof
+  simp_tac (srw_ss()) [inl_site_boundary_def] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `sp.vs_inst_idx = s.vs_inst_idx /\ tp.vs_inst_idx = a.ia_state.vs_inst_idx` by
+    metis_tac[step_preserves_control_flow] >>
+  `sp.vs_params = s.vs_params /\ tp.vs_params = a.ia_state.vs_params` by
+    metis_tac[step_preserves_params] >>
+  `FDOM sp.vs_vars = FDOM s.vs_vars UNION set i.inst_outputs /\
+    FDOM tp.vs_vars = FDOM a.ia_state.vs_vars UNION set (MAP f.if_var i.inst_outputs)` by
+    metis_tac[step_inst_fdom] >>
+  `sp.vs_labels = tp.vs_labels` by
+    (qpat_assum `inl_R _ _ _ _ _ _ (f'::fs) tp`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+     qpat_x_assum `f' = _` SUBST_ALL_TAC >> fs[]) >>
+  `inl_available f.if_var sp tp /\
+   EVERY (\p. inl_available p.if_var p.if_state tp) fs` by
+    (conj_tac
+     >- (irule inl_available_outputs >> simp[] >>
+         qexistsl_tac [`i.inst_outputs`, `s`, `a.ia_state`] >> simp[] >> metis_tac[]) >>
+     simp_tac (srw_ss()) [EVERY_MEM] >> rpt strip_tac >>
+     `inl_available p.if_var p.if_state a.ia_state` by fs[EVERY_MEM] >>
+     `p.if_state.vs_labels = tp.vs_labels` by
+       metis_tac[inl_available_def, step_inst_preserves_labels_always] >>
+     irule inl_available_outputs >> simp[] >>
+     qexistsl_tac [`[]`, `p.if_state`, `a.ia_state`] >> simp[]) >>
+  mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL inl_site_layout_next)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `occ_frame_reachable vs C stk PG G' tn' fn next
+    (sp with vs_inst_idx := SUC s.vs_inst_idx) n owner U B' HP H'` by
+    metis_tac[occ_frame_reachable_next] >>
+  `inl_R lo D tn' sites' dyn' (inl_site_clone_ids site)
+     ((f' with if_state := sp with vs_inst_idx := SUC s.vs_inst_idx)::fs) b.ia_state` by
+    (drule inl_R_next_inst >> simp[next_inst_def, ADD1]) >>
+  `inl_site_frame_position site
+     (f' with if_state := sp with vs_inst_idx := SUC s.vs_inst_idx) fs b` by
+    (qpat_x_assum `f' = _` SUBST_ALL_TAC >>
+     qpat_x_assum `inl_site_frame_position site (f with if_state := _) fs b` mp_tac >>
+     Cases_on `fs` >> simp[inl_site_frame_position_def]) >>
+  qexists_tac `b` >>
+  MAP_EVERY (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
+    [`f' = _`, `B' = _`, `H' = _`, `G' = _`, `tn' = _`] >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn'
+      (sp with vs_inst_idx := SUC s.vs_inst_idx) b.ia_state` by
+    (qpat_assum `b.ia_state = _` SUBST1_TAC >>
+     qpat_assum `inl_dynamic_geometry _ dyn' sp tp` mp_tac >>
+     REWRITE_TAC[inl_dynamic_geometry_def, venom_state_accfupds]) >>
+  fs[inl_available_def, lookup_var_def] >>
+  Cases_on `fs` >> fs[]
+  >- (conj_tac >- (drule_all inl_param_values_extend >> simp[]) >>
+      irule inl_saved_activations_step >> qexistsl_tac [`a`, `dyn`, `sites`] >> simp[]) >>
+  Cases_on `t` >> fs[] >>
+  rpt (goal_assum drule) >> conj_tac
+  >- (drule_all inl_param_values_extend >> simp[]) >>
+  irule inl_saved_activations_step >> qexistsl_tac [`a`, `dyn`, `sites`] >> simp[]
+QED
