@@ -10,52 +10,6 @@ Ancestors
   exprLowering supportedStmts venomInst finite_map list arithmetic
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 09: bypassed to count breaks
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  qpat_x_assum `cenv.ce_modules = mods` (SUBST_ALL_TAC o SYM) >>
-  `~supported_expr_exists (unallocated_bare_global_root cenv env)
-      (TopLevelName (ArrayT typ bd) (src,name))` by
-    fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
-       supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-  drule_all_then assume_tac for_storage_literal_expr_pre_mods >>
-  irule for_array_prepared_expr_cut_frag_full >>
-  qexistsl [`env`,`env'`,`exps`,`cenv.ce_modules`,`tops`] >>
-  reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bound`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
-  strip_tac >>
-  `bound = bd` by fs[expr_type_def] >>
-  qpat_x_assum `bound = bd` SUBST_ALL_TAC >>
-  `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
-    fs[storage_trace_domain_def] >>
-  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-  drule_at_then (Pat `valid_horizon _ _ _ _`) drule_all for_storage_literal_capture_mods >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
-  `bound_length bd <= n` by simp[] >>
-  irule forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- (qexists_tac `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qexistsl [`se`,`vv`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     disj1_tac >> qexists_tac `n2w slot` >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`tops`,`typ`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
 Theorem compile_for_storage_array_frag_full:
   !cx id typ bd src name n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -144,5 +98,48 @@ Theorem compile_for_storage_array_frag_full:
       (eval_stmt cx
         (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  qpat_x_assum `cenv.ce_modules = mods` (SUBST_ALL_TAC o SYM) >>
+  `~supported_expr_exists (unallocated_bare_global_root cenv env)
+      (TopLevelName (ArrayT typ bd) (src,name))` by
+    fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
+       supportedStmtTraverseTheory.supported_iterator_exists_def] >>
+  drule_all_then assume_tac for_storage_literal_expr_pre_mods >>
+  irule for_array_prepared_expr_cut_frag_full >>
+  qexistsl [`env`,`env'`,`exps`,`cenv.ce_modules`,`tops`] >>
+  reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
+    `se`,`she`,`bound`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+  strip_tac >>
+  `bound = bd` by fs[expr_type_def] >>
+  qpat_x_assum `bound = bd` SUBST_ALL_TAC >>
+  `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  drule_at_then (Pat `valid_horizon _ _ _ _`) drule_all for_storage_literal_capture_mods >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
+  `bound_length bd <= n` by simp[] >>
+  irule forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (qexists_tac `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qexistsl [`se`,`vv`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     disj1_tac >> qexists_tac `n2w slot` >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`typ`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED
