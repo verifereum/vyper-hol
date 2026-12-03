@@ -51,6 +51,7 @@ Ancestors
   stmtSimDeclMem stmtSimDeclEmpty exprSimStorageCopy stmtSimAssignStore stmtSimAugAssign
   stmtSimAssign stmtSimAssignMem stmtSimAssignTuple
   storageCopyBodyRaisePtr
+  storageDecodeAgree
   stmtSimAssignStorage stmtSimStoreCopy storageCopyLive stmtSimAssignStorageCopy
   stmtSimAssignAttr
   stmtSimAssignAttrStorage
