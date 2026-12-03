@@ -470,3 +470,23 @@ Proof
      qexistsl_tac [`i`, `l`, `op`, `r`] >> simp[] >> metis_tac[]) >>
   metis_tac[]
 QED
+
+Theorem inl_advance_next_nonphi:
+  wf_function fn /\ active_inst fn i s /\ ~is_terminator i.inst_opcode /\
+  step_inst fuel C i s = OK sp /\
+  active_inst fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  j.inst_opcode <> PHI
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `i.inst_opcode <> PHI` by metis_tac[simplifyCfgMergeSegmentTheory.scfg_step_OK_nonphi] >>
+  `sp.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  imp_res_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> fs[] >>
+  `bb_well_formed bb` by metis_tac[wf_function_def, lookup_block_MEM] >>
+  gvs[get_instruction_def, AllCaseEqs()] >>
+  rename1 `bb_well_formed bb` >>
+  `phi_prefix_length bb.bb_instructions <= s.vs_inst_idx` by
+    (irule blockPrefixEquivTheory.phi_prefix_length_non_phi >> simp[] >> decide_tac) >>
+  `phi_prefix_length bb.bb_instructions <= SUC s.vs_inst_idx` by decide_tac >>
+  drule_all singleUseExpansionSupplySimTheory.sue_phi_suffix_nonphi >> simp[]
+QED
