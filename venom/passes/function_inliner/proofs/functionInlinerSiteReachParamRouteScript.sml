@@ -2,7 +2,9 @@ Theory functionInlinerSiteReachParamRoute
 Ancestors
   callLayoutDefs fnPlanLineageDemand fnFrameBoundaryEntryParams
   contextCodegenRel venomInst venomWf venomExecSemantics venomExecProofs stackPlanGen
-  functionInlinerDefs words list rich_list arithmetic
+  functionInlinerDefs functionInlinerSiteRun functionInlinerSiteGuard
+  functionInlinerContract lowerDloadPtrRawReachable fnEntryStep allocaFrontierBound
+  words list rich_list arithmetic
 
 Theorem param_layout_endpoint[local]:
   EVERY (\j. j.inst_opcode <> RETPC_PARAM) pre /\
@@ -84,4 +86,109 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `fn_retpc_param fn` >>
      simp[OPTION_TO_LIST_def] >> strip_tac >> gvs[]) >>
   metis_tac[]
+QED
+
+(* Fetching the actual cloned PARAM also checks its exact rewritten operand. *)
+Theorem inl_reach_param_target_fetch:
+  inl_site_layout C C' id ist ist' site /\
+  lookup_block lbl site.site_callee.fn_blocks = SOME cb /\
+  get_instruction cb k = SOME i /\ is_param_opcode i.inst_opcode /\
+  EVERY (\j. is_param_opcode j.inst_opcode) (TAKE k cb.bb_instructions) /\
+  get_instruction site.site_block site.site_index = SOME call /\
+  k < LENGTH (rotate_invoke_ops call.inst_operands) /\
+  t.vs_current_bb = STRCAT site.site_prefix lbl /\ t.vs_inst_idx = k /\
+  active_inst site.site_target j t ==>
+  j.inst_opcode = ASSIGN /\
+  j.inst_operands = [EL k (rotate_invoke_ops call.inst_operands)] /\
+  j.inst_outputs = MAP (STRCAT site.site_prefix) i.inst_outputs
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  fs[inl_site_layout_def, LET_THM] >>
+  `MEM cb site.site_callee.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `cb.bb_label = lbl` by metis_tac[lookup_block_label] >>
+  `MEM lbl (fn_labels site.site_callee)` by (fs[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  `bb_well_formed cb` by metis_tac[wf_function_bb_well_formed] >>
+  `EL site.site_index site.site_block.bb_instructions = call` by
+    (qpat_x_assum `get_instruction site.site_block _ = SOME call` mp_tac >>
+     simp[get_instruction_def, AllCaseEqs()]) >>
+  `call.inst_opcode = INVOKE` by metis_tac[optionTheory.SOME_11] >>
+  `?tb. lookup_block t.vs_current_bb site.site_target.fn_blocks = SOME tb /\
+        get_instruction tb t.vs_inst_idx = SOME j` by
+    metis_tac[active_inst_block_lookup, wf_function_def] >>
+  `~MEM (STRCAT site.site_prefix lbl) (fn_labels site.site_caller) /\
+   STRCAT site.site_prefix lbl <> site.site_return` by metis_tac[] >>
+  `?tb jj. lookup_block (STRCAT site.site_prefix lbl) site.site_target.fn_blocks = SOME tb /\
+            get_instruction tb k = SOME jj /\ jj.inst_opcode = ASSIGN /\
+            jj.inst_operands = [EL k (rotate_invoke_ops call.inst_operands)] /\
+            jj.inst_outputs = MAP (STRCAT site.site_prefix) i.inst_outputs` by
+    (irule inl_site_clone_param >> simp[] >>
+     qexistsl_tac [`b`,`site.site_callee`,`site.site_caller`,`cb`,`site.site_index`,
+                   `ist`,`ist'`,`id`,`site.site_block`] >>
+     fs[] >> metis_tac[]) >>
+  rename1 `lookup_block (STRCAT site.site_prefix lbl) site.site_target.fn_blocks = SOME rb` >>
+  `lookup_block (STRCAT site.site_prefix lbl) site.site_target.fn_blocks = SOME tb` by metis_tac[] >>
+  `rb = tb` by metis_tac[optionTheory.SOME_11] >>
+  gvs[]
+QED
+
+Theorem inl_reach_param_layout_fetch:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_guarded_site_inv D C vs ist /\
+  active_inst site.site_caller call saved /\
+  saved.vs_current_bb = site.site_block.bb_label /\
+  saved.vs_inst_idx = site.site_index /\
+  active_inst site.site_callee i s /\
+  MEM i.inst_opcode [PARAM;RETPC_PARAM] /\
+  active_inst site.site_target j t /\ inl_clone_pc site.site_prefix s t ==>
+  ?ops v. call.inst_opcode = INVOKE /\
+    call.inst_operands = Label site.site_callee.fn_name::ops /\
+    s.vs_inst_idx < dimword (:256) /\
+    i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\ i.inst_outputs = [v] /\
+    (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH ops) /\
+    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH ops) /\
+    j.inst_opcode = ASSIGN /\
+    j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
+    j.inst_outputs = [STRCAT site.site_prefix v]
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `wf_function site.site_caller /\ wf_function site.site_callee /\
+   MEM site.site_caller (reachable_ctx C).ctx_functions /\
+   MEM site.site_callee (reachable_ctx C).ctx_functions /\
+   lookup_block saved.vs_current_bb site.site_caller.fn_blocks = SOME site.site_block /\
+   (?call0 ops. get_instruction site.site_block site.site_index = SOME call0 /\
+       call0.inst_opcode = INVOKE /\ call0.inst_operands = Label site.site_callee.fn_name::ops)` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `get_instruction site.site_block site.site_index = SOME call` by
+    metis_tac[active_inst_block_lookup, wf_function_def, optionTheory.SOME_11] >>
+  `call = call0` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `call = call0` (SUBST_ALL_TAC o SYM) >>
+  `?cb. lookup_block s.vs_current_bb site.site_callee.fn_blocks = SOME cb /\
+        get_instruction cb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_block_lookup, wf_function_def] >>
+  `is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
+  `inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
+    fs[inliner_guarded_site_inv_def, EVERY_MEM] >>
+  `canonical_param_prefix site.site_callee /\ retpc_shape_ok site.site_callee` by
+    (qpat_x_assum `inliner_shape_ok C` mp_tac >>
+     simp[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
+     disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+     qpat_x_assum `!fn. _ ==> canonical_param_prefix fn /\ _`
+       (qspec_then `site.site_callee` mp_tac) >> simp[]) >>
+  `IS_SOME (fn_retpc_param site.site_callee) /\
+   LENGTH (get_params (fn_entry_insts site.site_callee)) = SUC (LENGTH ops)` by
+    (`MEM call (fn_insts site.site_caller)` by metis_tac[active_inst_mem_fn_insts] >>
+     qpat_x_assum `inliner_shape_ok C` mp_tac >>
+     simp[inliner_shape_ok_def, LET_THM] >>
+     disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+     qpat_x_assum `!caller inst callee args. _ ==> IS_SOME _ /\ _`
+       (qspecl_then [`site.site_caller`,`call`,`site.site_callee`,`ops`] mp_tac) >>
+     simp[rotate_invoke_ops_def] >> metis_tac[]) >>
+  drule_all inl_reach_param_source_fetch >> strip_tac >>
+  `s.vs_inst_idx < LENGTH (fn_entry_insts site.site_callee)` by metis_tac[get_params_el] >>
+  `j.inst_opcode = ASSIGN /\ j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
+   j.inst_outputs = MAP (STRCAT site.site_prefix) i.inst_outputs` by
+    (`s.vs_inst_idx < LENGTH (rotate_invoke_ops call.inst_operands)` by simp[rotate_invoke_ops_def] >>
+     fs[inl_clone_pc_def] >> drule_all inl_reach_param_target_fetch >> simp[rotate_invoke_ops_def]) >>
+  qexistsl_tac [`ops`, `v`] >> gvs[] >>
+  Cases_on `fn_retpc_param site.site_callee` >> gvs[] >> decide_tac
 QED
