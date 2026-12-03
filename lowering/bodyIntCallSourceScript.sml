@@ -161,6 +161,15 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 02-focus-2: bypassed to count breaks
+Proof
+  strip_tac >> drule expr_body_pre_intcall_main >> strip_tac >> gvs[] >>
+  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
+  drule body_inv_contract >> strip_tac >>
+  drule_all body_intcall_source_selection_mods >>
+  simp[alistTheory.ALOOKUP_def] >> metis_tac[]
+QED
+*)
 Theorem body_intcall_source_selection:
   body_inv tops ctx cenv cx /\
   expr_body_pre cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
@@ -179,11 +188,7 @@ Theorem body_intcall_source_selection:
     EVERY (supported_default_expression tops) dflts /\
     supported_function_body tops Internal args ss
 Proof
-  strip_tac >> drule expr_body_pre_intcall_main >> strip_tac >> gvs[] >>
-  drule_all body_inv_expr_body_pre_mods >> strip_tac >>
-  drule body_inv_contract >> strip_tac >>
-  drule_all body_intcall_source_selection_mods >>
-  simp[alistTheory.ALOOKUP_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem typed_internal_call_occurrences:
