@@ -7,10 +7,10 @@ Ancestors
   frameRelocationGuardedSteps frameRelocationCleanValueSteps
   o1LowerDloadRelocationKernel o1LowerDloadShared o1LowerDloadJointRelation
   lowerDloadLifetime
-  o1LowerDloadOccurrence o1LowerDloadJointRead0 codegenRel
+  o1LowerDloadOccurrence o1LowerDloadJointRead0 o1LowerDloadJointRead1 codegenRel
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
-  venomState vfmState finite_map pred_set words list
+  venomState finite_map pred_set words list
 
 fun inl_step_opcode opc =
   valOf (List.find (fn th =>
@@ -793,13 +793,7 @@ Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   qpat_assum `inl_R _ _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
-  `!a. (lookup_account a f.if_state.vs_accounts).balance =
-       (lookup_account a t.vs_accounts).balance` by
-    (drule ld_shared_accounts_fields >> strip_tac >> gen_tac >>
-     simp[lookup_account_def] >>
-     qsuff_tac `(f.if_state.vs_accounts a with storage := (t.vs_accounts a).storage).balance =
-                 (t.vs_accounts a).balance`
-     >- simp[] >> AP_TERM_TAC >> simp[]) >>
+  drule ld_shared_account_observations >> strip_tac >>
   fs[is_read0_opcode_def] >>
   (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
    asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_read0_def] >>
@@ -811,6 +805,84 @@ Proof
           out_prov_def, ld_out_taint_default, word_agree_except_def] >>
        metis_tac[]) >>
    simp[LET_THM])
+QED
+
+Theorem inl_read1_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  MEM i.inst_opcode [DLOAD; BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE;
+                     EXTCODEHASH; CALLDATALOAD] /\
+  j.inst_opcode = i.inst_opcode /\ i.inst_operands = [a] /\ j.inst_operands = [b] /\
+  eval_operand a f.if_state = SOME x /\ eval_operand b t = SOME x /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  qpat_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  drule ld_shared_account_observations >> strip_tac >>
+  fs[MEM] >>
+  (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_read1_def, LET_THM] >>
+   strip_tac >>
+   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result t` >>
+   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result`] (SPEC_ALL inl_R_write_result)) >>
+   impl_tac
+   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
+          out_prov_def, ld_out_taint_default, word_agree_except_def] >>
+       metis_tac[]) >>
+   simp[LET_THM])
+QED
+
+Theorem inl_gas_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  i.inst_opcode = GAS /\ j.inst_opcode = GAS /\ i.inst_operands = [] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  `f.if_state.vs_gas_readings = t.vs_gas_readings` by
+    fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
+  `?value rs.
+     s' = update_var v value (f.if_state with vs_gas_readings := rs) /\
+     step_inst_base j t = OK (update_var (f.if_var v) value (t with vs_gas_readings := rs))` by
+    (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, exec_gas_def] >>
+     Cases_on `t.vs_gas_readings` >> simp[venom_state_component_equality] >>
+     metis_tac[]) >>
+  qexists_tac `update_var (f.if_var v) value (t with vs_gas_readings := rs)` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qabbrev_tac `f0 = f with if_state := f.if_state with vs_gas_readings := rs` >>
+  `inl_R lo D tn sites dyn clone_ids (f0::rest) (t with vs_gas_readings := rs)` by
+    (fs[Abbr`f0`, inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+        inl_vars_agree_def, lookup_var_def, ld_shared_agree_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `step_taint i f0.if_state s' tn = step_taint i f.if_state s' tn` by
+    simp[Abbr`f0`, step_taint_def, mem_taint_def, written_taint_def, out_taint_def,
+         new_site_bytes_def, step_writes_def, source_memory_write_ranges_def,
+         range_bytes_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
+  mp_tac (Q.INST [`t` |-> `t with vs_gas_readings := rs`, `f` |-> `f0`,
+                  `x` |-> `value`, `y` |-> `value`] (SPEC_ALL inl_R_write_result)) >>
+  impl_tac
+  >- (simp[Abbr`f0`, source_memory_write_ranges_def, inl_value_agree_def,
+           occurrence_out_def, out_prov_def, out_taint_def, word_agree_except_def] >>
+      metis_tac[]) >>
+  simp[LET_THM, Abbr`f0`]
 QED
 
 Theorem inl_mload_step:

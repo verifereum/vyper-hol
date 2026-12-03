@@ -8,6 +8,7 @@ Ancestors
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
   frameExecutionPrefix frameInvokeReturn lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
+  ctxLookupAgree ctxLookupAgreeHelpers o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
@@ -840,6 +841,36 @@ Proof
   disch_then (qspecl_then [`q`, `0`, `s1`] mp_tac) >>
   simp[Abbr`q`, decoration_entry_def, decoration_at_def] >>
   metis_tac[]
+QED
+
+Theorem inl_terminating_context_path:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  ?q w qe.
+    joint_initial vs C q /\ joint_segment C q w qe /\ decoration_finish C r qe
+Proof
+  strip_tac >> drule_all inl_finite_context_start >> strip_tac >>
+  metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
+QED
+
+Theorem inl_context_result_cases:
+  run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
+  (?post. r = Halt post) \/ (?tag post. r = Abort tag post)
+Proof
+  strip_tac >> drule_all ld_run_context_entry >> strip_tac >>
+  `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+  `ctx_wf C` by
+    (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_has_entry_def,
+        ctx_distinct_fn_names_def, ctx_fn_names_def, MEM_MAP] >>
+     metis_tac[lookup_function_MEM]) >>
+  `MEM fn (reachable_ctx C).ctx_functions` by
+    (simp[reachable_ctx_def, MEM_FILTER] >>
+     metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>
+  `entry_fn_no_return fn` by
+    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
+     qpat_x_assum `!e. MEM e _ ==> o1_fn_shape _ e` (drule_then mp_tac) >>
+     simp[o1_fn_shape_def, reachable_ctx_def]) >>
+  Cases_on `r` >> gvs[terminates_def] >>
+  metis_tac[run_blocks_not_OK, run_blocks_no_return]
 QED
 
 Theorem inl_execution_prefix_after_block:
