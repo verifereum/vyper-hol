@@ -244,20 +244,22 @@ explicit local step.
 
 ### Full-state differential fuzzing
 
-`tools/bytecode_state_fuzz.py` produces checkpoints and replays them through
-`tests/.emit/run-test`, without the external `fuzzing` project. It reuses
-`bytecode_fuzz.Program` for seeded source generation, compiles with **unmodified**
-Vyper at `VYPER_PIN`, and derives boundary-heavy call arguments from the ABI.
-`tools/bytecode_fuzz.py` remains the separate bytecode-parity driver.
+`tools/bytecode_state_fuzz.py` captures full-state checkpoints from unmodified
+Vyper at `VYPER_PIN` and compares them through `tests/.emit/run-test`, without the
+external `fuzzing` project. It shares `tools/bytecode_program.py` with the
+bytecode-parity driver: identical seeds produce identical source.
 
-Generated contracts add a bounded payable constructor, funding, an EOA transfer,
-and `create_copy_of(self)` to the existing random expressions. The default call
-plan starts with successful funding, transfer and endowed creation, then
-exercises random functions. This changes balances, creates an account, and
-increments the creator contract's nonce without incrementing message senders'
-nonces. Endowments and amounts are small; each contract can create at most two
-copies. Shorter `--calls-per-case` plans truncate that prefix. Saved constructor
-arguments, endowments and call plans replay unchanged through explicit-source mode.
+Generated contracts combine typed random code with one template family, which
+rotates over consecutive seeds: state-building/rollback sequences, legacy
+operand-order and overlapping-assignment stress, or nested aggregate roundtrips
+across byte/string boundaries. The default 15-call plan exercises funding,
+transfers, contract creation, the program's family, and random functions.
+Integer arguments mix small values with extrema.
+
+Use at least 11 calls to execute every family's full planned prefix; smaller
+`--calls-per-case` values truncate it. Saved constructor arguments, endowments,
+and call plans replay unchanged. Generation is seeded, not coverage-guided;
+random code may still be compiler-rejected or revert early.
 
 Use a Python 3.11.17 virtual environment with pip supporting `--group`, and a
 clean compiler checkout matching `VYPER_PIN`. Install the upstream test/backend
@@ -276,7 +278,7 @@ python tools/emit_run_test.py
 python tools/bytecode_state_fuzz.py --vyper "$VYPER_SRC" \
   --smoke --out /tmp/vyper-state-smoke
 python tools/bytecode_state_fuzz.py --vyper "$VYPER_SRC" \
-  --count 100 --seed 1629 --calls-per-case 6 --out /tmp/vyper-state-campaign
+  --count 100 --seed 1629 --calls-per-case 15 --out /tmp/vyper-state-campaign
 ```
 
 The default profile is Venom, `--optimize none`, Prague, decimals enabled,
