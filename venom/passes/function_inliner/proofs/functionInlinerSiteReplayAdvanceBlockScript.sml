@@ -210,3 +210,74 @@ Proof
      gvs[Abbr`fj`, jump_to_def, inl_frame_fupdcanon]) >>
   qexists_tac `tp` >> gvs[Abbr`fj`, Abbr`tj`, inl_clone_pc_def, inl_frame_fupdcanon]
 QED
+
+Triviality inl_caller_phi_outputs:
+  MAP inline_inst_fields ys =
+    MAP (\i. inline_inst_fields (if repair then subst_label_inst old fresh i else i)) xs ==>
+  MAP (\i. i.inst_outputs) ys = MAP (\i. i.inst_outputs) xs
+Proof
+  disch_then (mp_tac o Q.AP_TERM `MAP (SND o SND)`) >>
+  Cases_on `repair` >> simp[MAP_MAP_o, combinTheory.o_DEF, inline_inst_fields_def, subst_label_inst_def]
+QED
+
+Triviality inl_phis_pc_relation:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_R lo D tn sites dyn clone_ids ((f with if_state := f.if_state with vs_inst_idx := i)::rest)
+    (t with vs_inst_idx := j)
+Proof
+  strip_tac >>
+  `!s k. s with <|vs_prev_bb := s.vs_prev_bb; vs_current_bb := s.vs_current_bb; vs_inst_idx := k|> =
+         s with vs_inst_idx := k` by simp[venom_state_component_equality] >>
+  drule inl_R_set_pc >> metis_tac[]
+QED
+
+Theorem inl_replay_retained_phis:
+  inl_R lo D tn sites dyn clone_ids [f] t /\ f.if_var = I /\ f.if_tvar = tn.t_var /\
+  f.if_state.vs_prev_bb = SOME pred /\ MEM pred (fn_labels f.if_fn) /\
+  t.vs_prev_bb = SOME (if repair /\ pred = old then fresh else pred) /\
+  ~MEM fresh (fn_labels f.if_fn) /\ inl_available I f.if_state t /\
+  fn_inst_wf f.if_fn /\ inliner_phi_labels_closed f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME sb /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME tb /\
+  MAP inline_inst_fields (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions) =
+    MAP (\i. inline_inst_fields (if repair then subst_label_inst old fresh i else i))
+      (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions) /\
+  enters_block f.if_fn f.if_state sp ==>
+  ?tp.
+    enters_block fn' t tp /\ sp.vs_current_bb = f.if_state.vs_current_bb /\
+    t.vs_current_bb = tp.vs_current_bb /\ sp.vs_inst_idx = phi_prefix_length sb.bb_instructions /\
+    tp.vs_inst_idx = sp.vs_inst_idx /\ inl_available I sp tp /\
+    inl_R lo D (entry_taint_vars f.if_fn f.if_state tn) sites dyn clone_ids
+      [f with <|if_state := sp; if_occ := entry_prov f.if_fn f.if_state f.if_occ;
+        if_prov := entry_prov f.if_fn f.if_state f.if_prov;
+        if_tvar := (entry_taint_vars f.if_fn f.if_state tn).t_var|>] tp
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_replay_block_phi_source >> strip_tac >>
+  drule_all inl_enters_phis_post >> strip_tac >>
+  drule inl_retpc_available >> strip_tac >>
+  `?target. eval_phis t tb.bb_instructions = OK target /\
+      inl_R lo D tn sites dyn clone_ids [f with <|if_state := post;
+        if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ sb.bb_instructions;
+        if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov sb.bb_instructions;
+        if_tvar := phis_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) sb.bb_instructions|>] target` by
+    (irule inl_caller_phis >> simp[] >> conj_tac >- fs[] >>
+     qexistsl_tac [`fresh`, `fn_labels f.if_fn`, `old`, `repair`] >> simp[]) >>
+  drule inl_caller_phi_outputs >> strip_tac >>
+  `phi_prefix_length tb.bb_instructions = phi_prefix_length sb.bb_instructions` by
+    (qpat_assum `MAP _ _ = MAP _ _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+     simp[LENGTH_TAKE_EQ, phi_prefix_length_le]) >>
+  qabbrev_tac `tp = target with vs_inst_idx := phi_prefix_length tb.bb_instructions` >>
+  `enters_block fn' t tp` by (simp[Abbr`tp`, enters_block_def] >> metis_tac[]) >>
+  `inl_available I sp tp` by
+    (irule inl_enters_available >> qexistsl_tac [`f.if_fn`, `fn'`, `f.if_state`, `sb`, `t`, `tb`] >> simp[]) >>
+  qexists_tac `tp` >> simp[] >>
+  `sp.vs_current_bb = f.if_state.vs_current_bb /\ t.vs_current_bb = tp.vs_current_bb` by
+    metis_tac[inl_enters_prev_curr] >>
+  `post.vs_current_bb = f.if_state.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  simp[Abbr`tp`] >> irule inl_enters_relation_vars >> simp[] >>
+  `tn with t_var := f.if_tvar = tn` by simp[taint_component_equality] >>
+  drule_at (Pat `inl_R _ _ _ _ _ _ _ target`) inl_phis_pc_relation >>
+  disch_then (qspecl_then [`phi_prefix_length sb.bb_instructions`, `phi_prefix_length sb.bb_instructions`] mp_tac) >>
+  simp[inl_frame_fupdcanon]
+QED
