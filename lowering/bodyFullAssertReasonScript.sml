@@ -10,7 +10,7 @@
  *)
 Theory bodyFullAssertReason
 Ancestors
-  bodyActiveStmtCallsMods[qualified]
+  vyperTypeCallGraph[qualified]
   bodyFullShadowBodyInv
   bodyFullAssertReasonSource bodyFullAssertReasonControl bodyFullShared
   bodyFullRaiseReason
@@ -26,12 +26,14 @@ Ancestors
 val _ = Parse.hide "body";
 
 Theorem compile_assert_reason_frag_full_from_raise:
-  (!cx e DF lo d PG tops bindings ctx shadow_ctx func
+  (!cx e DF lo d PG tops support_tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
     body_expr_full_ok_mods mods exps cx e /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Raise (RaiseReason e)) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt support_tops bindings (Raise (RaiseReason e)) /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseReason e))) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Raise (RaiseReason e)) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -50,13 +52,15 @@ Theorem compile_assert_reason_frag_full_from_raise:
       (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason e))))
       (eval_stmt cx (Raise (RaiseReason e))) es) ==>
-  !cx e se DF lo d PG tops bindings ctx shadow_ctx func
+  !cx e se DF lo d PG tops support_tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx se) /\
     body_expr_full_ok_mods mods exps cx e /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Assert e (AssertReason se)) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt support_tops bindings (Assert e (AssertReason se)) /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (Assert e (AssertReason se))) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Assert e (AssertReason se)) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -78,13 +82,9 @@ Theorem compile_assert_reason_frag_full_from_raise:
 Proof
   disch_then (markerLib.mk_asm "producer") >>
   rpt gen_tac >> strip_tac >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (Assert e (AssertReason se)))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (irule assert_reason_condition_source_pre >> metis_tac[]) >>
+    (irule assert_reason_condition_source_pre_mods >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> first_assum ACCEPT_TAC) >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_reason] >>
   `expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by
@@ -241,6 +241,13 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
     (irule o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
                                   gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix)) >>
   drule_all assert_reason_false_source_ready >> strip_tac >>
+  `EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseReason se)))` by
+    (qpat_assum `EVERY _ (int_calls_stmt (Assert _ _))`
+       (mp_tac o REWRITE_RULE [vyperTypeCallGraphTheory.int_calls_stmt_def,
+                              vyperTypeCallGraphTheory.int_calls_assert_reason_def,
+                              EVERY_APPEND]) >>
+     simp[vyperTypeCallGraphTheory.int_calls_stmt_def,
+          vyperTypeCallGraphTheory.int_calls_raise_reason_def]) >>
   `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
      (Raise (RaiseReason se))` by
     (qpat_assum `~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
@@ -367,13 +374,15 @@ QED
 Finalise compile_assert_reason_frag_full_from_raise
 
 Theorem compile_assert_reason_frag_full:
-  !cx e se DF lo d PG tops bindings ctx shadow_ctx func
+  !cx e se DF lo d PG tops support_tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t. eval_expr cx e s'' = (INL tv,t) ==> body_expr_full_ok_mods mods exps cx se) /\
     body_expr_full_ok_mods mods exps cx e /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Assert e (AssertReason se)) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt support_tops bindings (Assert e (AssertReason se)) /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (Assert e (AssertReason se))) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Assert e (AssertReason se)) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
