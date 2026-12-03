@@ -1725,9 +1725,10 @@ Proof
   disch_then (drule_at (Pat `codegen_assembly _ _ = _`)) >>
   disch_then (drule_at (Pat `_ = build_offset_to_pc _`)) >>
   asm_simp_tac (srw_ss()) [] >> disch_tac >>
-  drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)
-    (REWRITE_RULE [GSYM (oneline cost_le_def)]
-      gen_invoke_frame_sim_deep_resource_reloc) >>
+  qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`
+    (mp_then (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`) mp_tac
+      (REWRITE_RULE [GSYM (oneline cost_le_def)]
+        gen_invoke_frame_sim_deep_resource_reloc)) >>
   disch_then (drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `codegen_context_obligations _ _ _`)) >>
   disch_then (drule_at (Pat `codegen_assembly _ _ = _`)) >>
