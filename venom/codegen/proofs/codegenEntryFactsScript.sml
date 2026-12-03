@@ -76,11 +76,7 @@ Theorem entry_not_reachable_callee[local]:
   ~MEM f.fn_name (fcg_analyze ctx).fcg_reachable
 Proof
   rpt strip_tac >>
-  `lookup_function f.fn_name ctx.ctx_functions = SOME f`
-    by (irule venomInstPropsTheory.lookup_function_self >>
-        gvs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  `fn_directly_calls ctx f.fn_name entry`
-    by (simp[fn_directly_calls_def] >> metis_tac[]) >>
+  drule_all_then assume_tac invoke_direct_call >>
   `fcg_path ctx entry f.fn_name`
     by (drule fcg_analyze_reachable_sound >>
         disch_then (qspec_then `f.fn_name` mp_tac) >>

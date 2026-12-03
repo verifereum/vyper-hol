@@ -4,7 +4,7 @@
 
 Theory fcgPruning
 Ancestors
-  fcgPostorder fcgVisit fcgCorrectnessProof fcgDefs venomWf venomCompilerWf
+  fcgPostorder fcgVisit fcgCorrectnessProof fcgAnalysisProps fcgDefs venomWf venomCompilerWf
   irSupply venomInst venomInstProps relation
 
 Theorem MAP_FILTER_fn_name_reachable[local]:
@@ -175,12 +175,7 @@ Proof
   qexistsl [`lbl`, `rest`] >> simp[] >>
   rewrite_tac[ctx_fn_names_def, prune_fcg_unreachable_names] >>
   simp[listTheory.MEM_FILTER] >>
-  `lookup_function func.fn_name unit.cu_context.ctx_functions = SOME func` by
-    (irule lookup_function_self >>
-     gvs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  `fn_directly_calls unit.cu_context func.fn_name lbl` by
-    (simp[fn_directly_calls_def] >>
-     qexistsl [`inst`, `rest`] >> simp[]) >>
+  drule_all_then assume_tac invoke_direct_call >>
   conj_tac
   >- (drule_all fcg_analyze_reachable_sound_proof >> strip_tac >> gvs[] >>
       irule fcg_analyze_reachable_complete_proof >> simp[] >>
