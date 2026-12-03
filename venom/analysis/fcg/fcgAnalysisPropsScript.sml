@@ -25,7 +25,7 @@
 
 Theory fcgAnalysisProps
 Ancestors
-  fcgCorrectnessProof fcgDefs venomWf venomInst list
+  fcgCorrectnessProof fcgDefs venomWf venomInst venomInstProps list
 
 (* ==========================================================================
    1) Domain invariants
@@ -186,11 +186,8 @@ Theorem invoke_direct_call:
   fn_directly_calls ctx fn.fn_name nm
 Proof
   strip_tac >>
-  `!fns. ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM fn fns ==>
-    lookup_function fn.fn_name fns = SOME fn` by
-    (Induct >> simp[lookup_function_def, FIND_thm, MEM_MAP] >>
-     rpt strip_tac >> gvs[GSYM lookup_function_def] >>
-     Cases_on `h.fn_name = fn.fn_name` >> gvs[] >> metis_tac[]) >>
-  fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
-     fn_directly_calls_def] >> metis_tac[]
+  `lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
+    (irule lookup_function_self >>
+     fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+  simp[fn_directly_calls_def] >> metis_tac[]
 QED

@@ -158,7 +158,7 @@ Proof
   strip_tac >>
   drule_all frame_reachable_raw_certificate >> strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `o1_fn_shape C fn /\ ssa_form fn /\ o1_fn_row 3 fn /\
    fn.fn_fmp_signature = NONE` by fs[o1_ctx_shape_def, fmp_free_ctx_def,EVERY_MEM] >>

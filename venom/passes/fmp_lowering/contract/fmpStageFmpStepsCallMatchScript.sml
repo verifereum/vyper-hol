@@ -285,7 +285,7 @@ Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn` by gvs[o1_fn_shape_def] >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   drule_all fmp_call_actual_witness >> strip_tac >> fs[] >>

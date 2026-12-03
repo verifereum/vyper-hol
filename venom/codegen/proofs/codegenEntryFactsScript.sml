@@ -77,7 +77,7 @@ Theorem entry_not_reachable_callee[local]:
 Proof
   rpt strip_tac >>
   `lookup_function f.fn_name ctx.ctx_functions = SOME f`
-    by (irule fmp_lookup_function_self >>
+    by (irule venomInstPropsTheory.lookup_function_self >>
         gvs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `fn_directly_calls ctx f.fn_name entry`
     by (simp[fn_directly_calls_def] >> metis_tac[]) >>
