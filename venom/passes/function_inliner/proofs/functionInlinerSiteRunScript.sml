@@ -1,6 +1,7 @@
 Theory functionInlinerSiteRun
 Ancestors
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
+  frameRelocationCleanValueSteps frameRelocationScalarSteps
   o1LowerDloadRangeTransport
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel o1LowerDloadShared o1PassContract functionInlinerSiteInv
   o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
@@ -4223,4 +4224,181 @@ Proof
   rpt (goal_assum drule) >> conj_tac
   >- (drule_all inl_param_values_extend >> simp[]) >>
   irule inl_saved_activations_step >> qexistsl_tac [`a`, `dyn`, `sites`] >> simp[]
+QED
+
+Triviality inl_mapped_inst_wf:
+  inst_wf i /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped ren i j /\ j.inst_outputs = MAP ren i.inst_outputs /\
+  ~MEM i.inst_opcode [DRET; JMP; JNZ; DJMP; PHI] ==>
+  inst_wf j
+Proof
+  simp_tac (srw_ss()) [inl_operands_mapped_def] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `j.inst_opcode = _` (fn th => PURE_REWRITE_TAC [inst_wf_def, th]) >>
+  qpat_x_assum `inst_wf i` (mp_tac o PURE_REWRITE_RULE [inst_wf_def]) >>
+  Cases_on `i.inst_opcode` >>
+  fs[MEM, LENGTH_MAP, inl_map_operand_def] >>
+  rpt strip_tac >> fs[inl_map_operand_def]
+QED
+
+Theorem inl_site_boundary_effect:
+  inl_site_layout C C' id ist ist' site /\ wf_function fn /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  ~MEM i.inst_opcode [INVOKE; PHI; ALLOCA; DALLOCA; SETFMP; DRET; JMP; JNZ; DJMP] /\
+  ~is_terminator i.inst_opcode /\ inst_wf i /\ next.inst_opcode <> PHI /\
+  active_inst fn i s /\ active_inst fn next (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  step_inst_base i s = OK sp /\
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i (OK sp)
+    (step_inst_base a.ia_inst a.ia_state) ==>
+  ?b. inl_site_boundary vs C C' lo D site
+        (JointConfig stk PG (step_prov PG G i sp) (step_taint i s sp tn) fn
+          next (sp with vs_inst_idx := SUC s.vs_inst_idx) oms' om' hs' h')
+        n owner U B HP (occurrence_step owner HP H i sp)
+        (f with <|if_state := sp with vs_inst_idx := SUC s.vs_inst_idx;
+          if_tvar := (step_taint i s sp tn).t_var;
+          if_prov := step_prov PG G i sp; if_occ := occurrence_step owner HP H i sp|>)
+        fs b suspended sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  qpat_x_assum `inl_effect_result _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp_tac (srw_ss()) [inl_effect_result_def, LET_THM] >> strip_tac >>
+  `sp.vs_fmp = s.vs_fmp /\ t.vs_fmp = a.ia_state.vs_fmp` by
+    (conj_tac >> irule taintAgreeTheory.step_inst_base_OK_fmp_frame >>
+     asm_simp_tac (srw_ss()) [] >> fs[MEM] >> metis_tac[]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn sp t` by
+    (qpat_x_assum `inl_dynamic_geometry _ dyn s _` mp_tac >>
+     ASM_REWRITE_TAC[inl_dynamic_geometry_def]) >>
+  `inst_wf a.ia_inst` by (irule inl_mapped_inst_wf >> qexistsl_tac [`i`, `f.if_var`] >> fs[MEM]) >>
+  `fs = [] /\ fn = site.site_caller ==>
+    ~(s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index)` by
+    (strip_tac >> CCONTR_TAC >> fs[MEM] >>
+     qpat_assum `inl_site_layout _ _ _ _ _ _`
+       (mp_tac o BETA_RULE o PURE_REWRITE_RULE [inl_site_layout_def, LET_THM]) >>
+     strip_tac >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL active_inst_block_lookup)) >>
+     impl_tac >- simp[] >> strip_tac >>
+     `bb = site.site_block` by
+       (qpat_x_assum `lookup_block s.vs_current_bb _ = SOME bb` mp_tac >> simp[]) >>
+     gvs[MEM]) >>
+  mp_tac (Q.INST [`fuel` |-> `0`, `tfuel` |-> `0`,
+      `tp` |-> `t`, `sites'` |-> `sites`, `dyn'` |-> `dyn`,
+      `tn'` |-> `step_taint i s sp tn`, `G'` |-> `step_prov PG G i sp`,
+      `H'` |-> `occurrence_step owner HP H i sp`, `B'` |-> `B`,
+      `f'` |-> `f with <|if_state := sp; if_tvar := (step_taint i s sp tn).t_var;
+        if_prov := step_prov PG G i sp; if_occ := occurrence_step owner HP H i sp|>`]
+      (SPEC_ALL inl_site_boundary_next)) >>
+  impl_tac
+  >- (fs[MEM, occurrence_sites_step_def, step_inst_non_invoke] >>
+      qpat_x_assum `inl_R _ _ (step_taint _ _ _ _) _ _ _ _ _` mp_tac >>
+      ASM_REWRITE_TAC []) >>
+  simp[]
+QED
+
+Triviality inl_active_operand_value:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  ~MEM i.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET] /\
+  MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `!v. op = Var v ==> ~retpc_var f.if_fn v` by
+    (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >> simp[] >>
+     qexistsl_tac [`i`, `f.if_state`] >> fs[retpc_use_ok_def, MEM]) >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    fs[inl_R_def, LET_THM] >>
+  mp_tac (SPEC_ALL inl_eval_operand) >> impl_tac >- simp[] >>
+  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
+  simp[inl_map_operand_case]
+QED
+
+
+Triviality inl_active_clean_operands:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  ~MEM i.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET] /\
+  EVERY (\op. op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\
+              op_taint tn op = {}) i.inst_operands /\
+  inl_operands_mapped f.if_var i j ==>
+  LIST_REL (\op op'. !x. eval_operand op f.if_state = SOME x ==> eval_operand op' t = SOME x)
+    i.inst_operands j.inst_operands
+Proof
+  simp[inl_operands_mapped_def, listTheory.LIST_REL_EL_EQN, EL_MAP, EVERY_MEM] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  `MEM (EL n i.inst_operands) i.inst_operands` by simp[EL_MEM] >>
+  mp_tac (Q.INST [`op` |-> `EL n i.inst_operands`] (SPEC_ALL inl_active_operand_value)) >>
+  impl_tac >- simp[] >>
+  first_x_assum (qspec_then `EL n i.inst_operands` mp_tac) >> simp[] >>
+  strip_tac >>
+  simp[inl_value_agree_def] >>
+  metis_tac[frameRelocationGuardedValuesTheory.word_agree_except_empty]
+QED
+
+
+Triviality inl_clean_arithmetic_inputs:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ active_inst fn i s /\
+  clean_value_shape i /\ ~MEM i.inst_opcode [ADD; SUB; MUL; EQ; LT; GT] ==>
+  EVERY (\op. op_prov H op = NONE /\ op_prov G op = NONE /\ op_taint tn op = {})
+    i.inst_operands
+Proof
+  simp_tac (srw_ss()) [EVERY_MEM] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  gen_tac >> strip_tac >>
+  `op_prov G op = NONE /\ op_prov H op = NONE` by
+    (mp_tac (Q.INST [`a` |-> `owner`, `inst` |-> `i`] (SPEC_ALL inl_scalar_operand_provenance)) >>
+     impl_tac
+     >- (fs[clean_value_shape_def, scalar_binary_opcode_def, MEM,
+            pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+            memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
+         qexists_tac `P` >> fs[EVERY_MEM]) >>
+     simp[]) >>
+  qpat_assum `taint_ok fn tn i s`
+    (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+  fs[clean_value_shape_def, scalar_binary_opcode_def, MEM]
+QED
+
+Theorem inl_site_clean_value:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ active_inst fn i s /\ opaque_use_ok fn /\
+  clean_value_shape i /\ ~MEM i.inst_opcode [ADD; SUB; MUL; EQ; LT; GT] /\
+  i.inst_outputs = [v] /\ a.ia_inst.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
+  step_inst_base i s = OK sp ==>
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i (OK sp)
+    (step_inst_base a.ia_inst a.ia_state)
+Proof
+  simp_tac (srw_ss()) [inl_effect_result_def, LET_THM] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  drule_all (SIMP_RULE (srw_ss()) [MEM] inl_clean_arithmetic_inputs) >> strip_tac >>
+  `LIST_REL (\op op'. !x. eval_operand op f.if_state = SOME x ==> eval_operand op' a.ia_state = SOME x)
+       i.inst_operands a.ia_inst.inst_operands` by
+    (mp_tac (Q.INST [`clone_ids` |-> `inl_site_clone_ids site`, `rest` |-> `fs`,
+         `t` |-> `a.ia_state`, `j` |-> `a.ia_inst`] (SPEC_ALL inl_active_clean_operands)) >>
+     impl_tac >- fs[clean_value_shape_def, scalar_binary_opcode_def, MEM] >>
+     simp[]) >>
+  mp_tac (Q.INST [`clone_ids` |-> `inl_site_clone_ids site`, `rest` |-> `fs`,
+      `t` |-> `a.ia_state`, `target` |-> `a.ia_inst`,
+      `inst` |-> `i`, `s'` |-> `sp`] (SPEC_ALL inl_clean_value_step)) >>
+  simp_tac (srw_ss()) [LET_THM] >>
+  impl_tac
+  >- (fs[inl_effect_outputs_def] >>
+      qpat_x_assum `EVERY _ i.inst_operands` mp_tac >> ASM_REWRITE_TAC []) >>
+  simp[]
 QED
