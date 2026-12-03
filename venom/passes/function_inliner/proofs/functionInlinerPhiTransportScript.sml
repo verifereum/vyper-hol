@@ -338,7 +338,6 @@ QED
 
 Theorem inline_caller_raw_phi_prefix:
   oEL bidx caller.fn_blocks = SOME call_bb /\
-  ALL_DISTINCT (fn_labels caller) /\
   lookup_block b caller.fn_blocks = SOME bb /\
   i < LENGTH call_bb.bb_instructions /\
   (EL i call_bb.bb_instructions).inst_opcode = INVOKE ==>
@@ -349,13 +348,21 @@ Theorem inline_caller_raw_phi_prefix:
 Proof
   strip_tac >> Cases_on `b = call_bb.bb_label`
   >- (gvs[] >>
-      `lookup_block call_bb.bb_label caller.fn_blocks = SOME call_bb` by
-        (irule venomExecProofsTheory.MEM_lookup_block >>
-         fs[oEL_THM, fn_labels_def] >> metis_tac[EL_MEM]) >>
-      drule_all inline_call_site_lookup_call >>
+      `lookup_block call_bb.bb_label caller.fn_blocks =
+        case lookup_block call_bb.bb_label (TAKE bidx caller.fn_blocks) of
+          NONE => SOME call_bb
+        | SOME earlier => SOME earlier` by
+        (`bidx < LENGTH caller.fn_blocks /\ EL bidx caller.fn_blocks = call_bb` by fs[oEL_THM] >>
+         `caller.fn_blocks =
+           TAKE bidx caller.fn_blocks ++ call_bb::DROP (bidx + 1) caller.fn_blocks` by
+           metis_tac[TAKE_DROP, DROP_EL_CONS] >>
+         pop_assum (fn th => CONV_TAC (LAND_CONV (RAND_CONV (REWR_CONV th)))) >>
+         simp[cfgNormSimTheory.lookup_block_APPEND] >>
+         CASE_TAC >> simp[Once lookup_block_def, FIND_thm]) >>
+      drule inline_call_site_lookup_call >>
       disch_then (qspecl_then [`ret`, `p`, `fresh`, `i`, `callee`] assume_tac) >>
-      gvs[] >>
-      simp[] >> irule inline_phi_prefix_split >> simp[]) >>
+      Cases_on `lookup_block call_bb.bb_label (TAKE bidx caller.fn_blocks)` >>
+      gvs[] >> irule inline_phi_prefix_split >> simp[]) >>
   drule_all inline_call_site_lookup_other >>
   disch_then (qspecl_then [`ret`, `p`, `fresh`, `i`, `callee`] assume_tac) >>
   metis_tac[]
@@ -373,7 +380,6 @@ QED
 
 Theorem inline_caller_produced_phi_prefix_fields:
   oEL bidx caller.fn_blocks = SOME call_bb /\
-  ALL_DISTINCT (fn_labels caller) /\
   lookup_block b caller.fn_blocks = SOME bb /\
   i < LENGTH call_bb.bb_instructions /\
   (EL i call_bb.bb_instructions).inst_opcode = INVOKE ==>
