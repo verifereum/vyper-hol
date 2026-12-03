@@ -2,6 +2,9 @@ Theory functionInlinerSiteReplayCallReturn
 Ancestors
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteStep
   functionInlinerSiteReplayReturnOperands functionInlinerSiteReplayResume
+  functionInlinerSiteReplayReturnBind functionInlinerSiteReplayReturnSource
+  functionInlinerSiteReplayResumeMaps ptrDisciplineCallCtx frameRawProjection
+  o1LowerDloadShared
   functionInlinerSiteRel functionInlinerSiteInv functionInlinerContract
   functionInlinerDefs functionInlinerSiteLayout o1ScheduleDecompHelpers
   frameJointTransition frameHistoryCfg frameExecutionPrefix o1LowerDloadOccurrence reachableNonhalted
@@ -593,4 +596,110 @@ Proof
     (Cases_on `pc` >> fs[eval_operand_def, inl_available_def, optionTheory.IS_SOME_EXISTS]) >>
   `inl_vars_agree sites dyn f a.ia_state` by fs[inl_R_def, LET_THM] >>
   drule_all inl_retained_ret_step >> simp[step_inst_non_invoke]
+QED
+
+(* The retained target callee returns to the saved target activation. The
+   source and target both restore their call-time parameters and FMPs. *)
+Theorem inl_replay_retained_effect:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\ fmp_free_ctx C /\
+  inl_site_boundary vs C C' lo D site
+    (JointConfig (cf::stk) PG G tn fn ri s oms om hs h)
+    n owner (u::U) B HP H f [] a ((f0,fs0,a0)::ss0) sites dyn /\
+  inl_site_boundary vs C C' lo D site
+    (JointConfig stk cf.cf_params cf.cf_prov before cf.cf_fn cf.cf_inst cf.cf_state oms0 om0 hs0 h0)
+    k u.of_owner U B0 u.of_params u.of_prov f0 fs0 a0 ss0 sites0 dyn0 /\
+  sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
+  a0.ia_inst.inst_outputs = MAP f0.if_var cf.cf_inst.inst_outputs /\
+  ~(fs0 = [] /\ f0.if_fn = site.site_caller /\
+    f0.if_state.vs_current_bb = site.site_block.bb_label /\
+    f0.if_state.vs_inst_idx = site.site_index) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner (u::U) B HP H (cf::stk) PG G s /\
+  active_inst fn ri s /\ step_inst fuel C ri s = IntRet ret send /\
+  bind_outputs cf.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state cf.cf_state send)) = SOME p ==>
+  let keep = COMPL (set cf.cf_inst.inst_outputs);
+      f1 = f0 with <| if_state := p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx;
+        if_occ := DRESTRICT f0.if_occ keep; if_prov := DRESTRICT f0.if_prov keep;
+        if_tvar := DRESTRICT f0.if_tvar keep |> in
+  ?b. inl_at_activation vs C' b /\ b.ia_fn = a0.ia_fn /\ b.ia_entry = a0.ia_entry /\
+      inl_site_frame_position site f1 fs0 b /\
+      inl_R lo D (tn with t_var := DRESTRICT cf.cf_tvar keep)
+        sites0 dyn0 (inl_site_clone_ids site) (f1::fs0) b.ia_state /\
+      EVERY (\g. inl_available g.if_var g.if_state b.ia_state) (f1::fs0) /\
+      f1.if_state.vs_params = f0.if_state.vs_params /\ f1.if_state.vs_fmp = f0.if_state.vs_fmp /\
+      b.ia_state.vs_params = a0.ia_state.vs_params /\ b.ia_state.vs_fmp = a0.ia_state.vs_fmp
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ (JointConfig (cf::_) _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ (JointConfig stk _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) (u::U)) H G` by
+    fs[occurrence_annotation_ok_def] >>
+  drule_all inl_replay_return_operands >> strip_tac >>
+  imp_res_tac occ_frame_reachable_projection >>
+  `wf_function fn /\ wf_function cf.cf_fn` by
+    metis_tac[inl_replay_frame_function] >>
+  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+  `wf_function a.ia_fn /\ wf_function a0.ia_fn` by
+    (Cases_on `f.if_fn = site.site_caller` >>
+     Cases_on `f0.if_fn = site.site_caller` >> Cases_on `fs0` >>
+     gvs[inl_site_frame_position_def]) >>
+  `!fuel. step_inst fuel C' a.ia_inst a.ia_state = IntRet ret a.ia_state` by
+    (`active_inst f.if_fn ri f.if_state /\ step_inst_base ri f.if_state = IntRet ret f.if_state /\
+      (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\ FLOOKUP f.if_occ v = NONE /\
+       FLOOKUP f.if_prov v = NONE /\ op_taint (entry_taint with t_var := f.if_tvar) (Var v) = {})` by simp[] >>
+     `wf_function f.if_fn /\ inl_available f.if_var f.if_state a.ia_state` by fs[] >>
+     drule_all inl_replay_retained_ret >> simp[]) >>
+  `inl_target_call C' a0 a` by gvs[Once inl_saved_activations_def] >>
+  `ALL_DISTINCT cf.cf_inst.inst_outputs` by (drule_all inl_replay_saved_invoke_outputs >> simp[]) >>
+  `cf.cf_state.vs_call_ctx = s.vs_call_ctx` by
+    (drule ptr_reachable_stack_call_ctx >> disch_then (qspec_then `cf` mp_tac) >> simp[]) >>
+  `INJ f0.if_var UNIV UNIV /\
+   (!g v k. MEM g fs0 /\ MEM v cf.cf_inst.inst_outputs /\ k IN FDOM g.if_state.vs_vars ==>
+     g.if_var k <> f0.if_var v)` by
+    (`EVERY (\g. ?j. raw_reachable vs C g.if_fn j g.if_state) fs0` by
+      (Cases_on `fs0` >> gvs[inl_site_frame_position_def] >>
+       rename1 `inl_saved_frame g cf' ofr'` >>
+       `raw_reachable vs C cf'.cf_fn cf'.cf_inst cf'.cf_state` by
+         (drule_all frame_reachable_saved_raw >> simp[]) >>
+       metis_tac[inl_saved_frame_def]) >>
+     drule_all inl_replay_retained_write_disjoint >>
+     disch_then (qspec_then `cf.cf_inst.inst_outputs` strip_assume_tac) >> simp[]) >>
+  qabbrev_tac `tn1 = tn with t_var := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs))` >>
+  `inl_site_memory_agree sites0 dyn0 lo tn1.t_mem s.vs_memory a.ia_state.vs_memory` by
+    (`inl_site_memory_agree sites dyn lo tn1.t_mem s.vs_memory a.ia_state.vs_memory` by
+       (qpat_assum `inl_R _ _ _ _ _ _ [f] _` mp_tac >> gvs[inl_R_def, LET_THM, Abbr`tn1`]) >>
+     drule_all inl_replay_memory_submap >> simp[]) >>
+  `ld_shared_agree D f0.if_state.vs_call_ctx.cc_address tn1 s a.ia_state /\
+   s.vs_returndata = a.ia_state.vs_returndata` by
+    gvs[inl_R_def, LET_THM, ld_shared_agree_def, Abbr`tn1`] >>
+  `bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state f0.if_state s) = SOME p` by
+    fs[adopt_return_fmp_def] >>
+  drule_all inl_replay_retained_binding >> disch_then (qx_choose_then `t'` strip_assume_tac) >>
+  `bind_outputs a0.ia_inst.inst_outputs ret.iret_values (merge_callee_state a0.ia_state a.ia_state) = SOME t'` by simp[] >>
+  `step_inst 0 C' a.ia_inst a.ia_state = IntRet ret a.ia_state` by simp[] >>
+  drule_all inl_replay_retained_return_activation >> strip_tac >>
+  drule inl_replay_bind_fields >> strip_tac >>
+  qabbrev_tac `f1 = f0 with <| if_state := p;
+      if_occ := DRESTRICT f0.if_occ (COMPL (set cf.cf_inst.inst_outputs));
+      if_prov := DRESTRICT f0.if_prov (COMPL (set cf.cf_inst.inst_outputs));
+      if_tvar := DRESTRICT f0.if_tvar (COMPL (set cf.cf_inst.inst_outputs)) |>` >>
+  simp[LET_THM] >> qexists_tac `b` >> simp[] >>
+  rpt conj_tac
+  >- (irule inl_replay_retained_position >> simp[] >> metis_tac[inl_replay_bind_fields])
+  >- (qpat_assum `inl_R _ _ _ _ _ _ (f1::fs0) t'`
+        (mp_tac o Q.INST [`i` |-> `SUC cf.cf_state.vs_inst_idx`,
+                          `j` |-> `SUC a0.ia_state.vs_inst_idx`] o
+         MATCH_MP inl_replay_return_bump_rel) >>
+      simp[Abbr`tn1`, Abbr`f1`])
+  >- (qpat_x_assum `EVERY _ ((f0 with if_state := p)::fs0)` mp_tac >>
+      simp[inl_available_def, lookup_var_def, EVERY_MEM])
+  >- (qpat_x_assum `EVERY _ ((f0 with if_state := p)::fs0)` mp_tac >>
+      simp[inl_available_def, lookup_var_def, EVERY_MEM]) >>
+  qpat_assum `bind_outputs _ _ (merge_callee_state f0.if_state _) = SOME p`
+    (mp_tac o MATCH_MP inl_replay_bind_fields) >> simp[]
 QED
