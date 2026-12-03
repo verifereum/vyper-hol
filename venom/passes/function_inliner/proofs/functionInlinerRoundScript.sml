@@ -1,7 +1,7 @@
 Theory functionInlinerRound
 Ancestors
   functionInlinerSiteCorrect functionInlinerSiteFit functionInlinerSiteInv
-  functionInlinerSiteGuard
+  functionInlinerSiteGuard functionInlinerCandidateFold functionInlinerCandidateMask
   functionInlinerContract functionInlinerDefs o1PassContract
   ptrDiscipline unitShapeDefs fcgDefs venomExecSemantics venomWf venomState list
 
@@ -36,7 +36,15 @@ Theorem inline_candidate_guarded_inv:
     o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist ==>
     inliner_guarded_site_inv D C' vs ist'
 Proof
-  cheat
+  rpt gen_tac >> simp[inline_candidate_def] >> pairarg_tac >>
+  rpt strip_tac >> gvs[] >>
+  `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
+  drule_all inliner_reachable_callee_lookup >> strip_tac >>
+  `!nm. MEM nm (fcg_analyze C).fcg_reachable <=>
+         fcg_is_reachable (fcg_analyze C) nm` by simp[fcg_is_reachable_def] >>
+  irule (CONJUNCT1 (SIMP_RULE (srw_ss()) [LET_THM, IMP_CONJ_THM]
+    (Q.INST [`R` |-> `\a j b k. T`] (SPEC_ALL inliner_snapshot_fold_rule)))) >>
+  metis_tac[]
 QED
 
 Theorem inline_candidate_correct:
