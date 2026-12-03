@@ -79,8 +79,11 @@ Proof
        imported_type_refs_ok_def, linked_body_type_facts_def, AllCaseEqs()] >>
   rpt strip_tac >> imp_res_tac ALOOKUP_MEM >>
   gvs[EVERY_MEM, MEM_MAP, EXISTS_PROD] >>
-  TRY (qpat_assum `!k fs. _ ==> supported_struct_fields _ _ = _` drule_all >>
-       disch_then (fn th => simp[th]) >> qexists `ty` >> simp[] >> NO_TAC) >>
+  rename1 `FLOOKUP tenv k = SOME (StructArgs fields)` >>
+  Cases_on `FST k = NONE`
+  >- (gvs[] >>
+      qpat_assum `!k fs. _ ==> supported_struct_fields _ _ = _` drule_all >>
+      disch_then (fn th => simp[th]) >> qexists `ty` >> simp[]) >>
   metis_tac[SND]
 QED
 
@@ -116,7 +119,7 @@ QED
 
 Theorem linked_internal_call[local]:
   linked_body_env tops src tenv env /\
-  (src = NONE \/ FST k <> NONE) /\ (src = NONE \/ imported_type_refs_ok ty) /\
+  (src = NONE \/ imported_type_refs_ok ty) /\
   FLOOKUP env.fn_sigs k = SOME sg /\ type_widens_to env.type_defs sg.ret_ty ty ==>
   (FST k <> NONE \/ IS_SOME (supported_function_decl tops k Internal)) /\
   checker_agg_ok tops ty
@@ -267,9 +270,34 @@ QED
 (* The expression and place conclusions share their induction: a subscript
    can read a value or continue a storage path. Only unqualified roots need
    their descriptor to agree with the one constructed from tops. *)
-(* TEMPORARILY CHEATED - abstract-call admission, round 01: bypassed to count breaks
+Theorem linked_well_typed_expr_supported:
+  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) ==>
+  (!env e. well_typed_expr env e ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
+     supported_pure_expr tops e /\ checker_agg_ok tops (expr_type e) /\
+     supported_place_expr tops e /\
+     (~qualified_place_root e ==> supported_place_info tops e = ValPT (expr_type e))) /\
+  (!env e. IS_SOME (type_place_expr env e) ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
+     supported_place_expr tops e /\
+     check_value_type env.type_defs (THE (type_place_expr env e)) /\
+     (~qualified_place_root e ==>
+      src = NONE /\ supported_place_info tops e = value_type_place (THE (type_place_expr env e)))) /\
+  (!env tgt. IS_SOME (type_place_target env tgt) ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_base_target_refs_ok tgt) ==>
+     EVERY (supported_pure_expr tops) (target_indices tgt)) /\
+  (!env es. well_typed_exprs env es ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_exprs_refs_ok es) ==>
+     EVERY (supported_pure_expr tops) es) /\
+  (!env opt. well_typed_opt env opt ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_optional_expr_refs_ok opt) ==>
+     case opt of NONE => T | SOME e => supported_pure_expr tops e) /\
+  (!env kes. well_typed_named_exprs env kes ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_field_refs_ok kes) ==>
+     EVERY (supported_pure_expr tops o SND) kes)
 Proof
-  strip_tac >>
+  (* The linked type facts already ensure support for unqualified structs. *)
+  disch_then kall_tac >>
   (* Keep the aggregate facts for a builtin's arguments in the list IH. *)
   `(!env e. well_typed_expr env e ==>
       linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
@@ -369,46 +397,37 @@ Proof
   >- (simp[well_typed_expr_def, target_indices_def, imported_expr_refs_ok_def] >>
       rpt (disch_then strip_assume_tac) >>
       gvs[optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >> res_tac >> fs[])
+  >~ [`supported_pure_expr _ (FlagMember _ _ _)`]
+  >- simp[well_typed_expr_def, supported_pure_expr_def, checker_agg_ok_def,
+          supported_place_info_def, place_type_def, expr_type_def]
+  >~ [`supported_pure_expr _ (IfExp _ _ _ _)`]
+  >- (simp[well_typed_expr_def, supported_pure_expr_def, imported_expr_refs_ok_def,
+           supported_place_info_def, place_type_def, expr_type_def] >>
+      rpt (disch_then strip_assume_tac) >> res_tac >> gvs[])
+  >~ [`supported_pure_expr _ (Literal _ _)`]
+  >- (simp[well_typed_expr_def, supported_pure_expr_def, checker_agg_ok_def,
+           supported_place_info_def, place_type_def, expr_type_def] >>
+      rpt (disch_then strip_assume_tac) >> gvs[] >>
+      rename1 `well_typed_literal _ lit` >> Cases_on `lit` >> fs[well_typed_literal_def])
+  >~ [`well_typed_exprs _ (_::_)`]
+  >- (simp[well_typed_expr_def, imported_expr_refs_ok_def] >>
+      rpt (disch_then strip_assume_tac) >> res_tac >> fs[])
+  >~ [`well_typed_opt _ (SOME _)`]
+  >- (simp[well_typed_expr_def, imported_expr_refs_ok_def] >>
+      rpt (disch_then strip_assume_tac) >> res_tac >> fs[])
+  >~ [`well_typed_named_exprs _ (_::_)`]
+  >- (simp[well_typed_expr_def, imported_expr_refs_ok_def] >>
+      rpt (disch_then strip_assume_tac) >> res_tac >> fs[])
+  (* List/option/target base cases and the remaining uniform call cases. *)
   >> simp[well_typed_expr_def, target_indices_def, imported_expr_refs_ok_def,
-          imported_call_refs_ok_def, supported_pure_expr_def, checker_agg_ok_def,
+          imported_call_refs_ok_def, supported_pure_expr_def,
           supported_pure_exprs_every, supported_place_info_def, place_type_def,
           qualified_place_root_def, expr_type_def]
-  >> rpt (disch_then strip_assume_tac) >> res_tac >>
-  gvs[GSYM checker_agg_ok_def] >>
-  TRY (rename1 `well_typed_literal _ lit` >> Cases_on `lit` >>
-       fs[well_typed_literal_def] >> NO_TAC) >>
-  rw[raw_call_return_type_def, checker_agg_ok_def, supported_place_type_def] >>
-  simp[Once supported_nested_type_def] >>
-  simp[Once supported_nested_type_def] >>
-  simp[Once supported_nested_type_def, supported_scalar_type_def,
-       supported_word_type_def, supported_string_type_def]
-QED
-*)
-Theorem linked_well_typed_expr_supported:
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) ==>
-  (!env e. well_typed_expr env e ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
-     supported_pure_expr tops e /\ checker_agg_ok tops (expr_type e) /\
-     supported_place_expr tops e /\
-     (~qualified_place_root e ==> supported_place_info tops e = ValPT (expr_type e))) /\
-  (!env e. IS_SOME (type_place_expr env e) ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
-     supported_place_expr tops e /\
-     check_value_type env.type_defs (THE (type_place_expr env e)) /\
-     (~qualified_place_root e ==>
-      src = NONE /\ supported_place_info tops e = value_type_place (THE (type_place_expr env e)))) /\
-  (!env tgt. IS_SOME (type_place_target env tgt) ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_base_target_refs_ok tgt) ==>
-     EVERY (supported_pure_expr tops) (target_indices tgt)) /\
-  (!env es. well_typed_exprs env es ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_exprs_refs_ok es) ==>
-     EVERY (supported_pure_expr tops) es) /\
-  (!env opt. well_typed_opt env opt ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_optional_expr_refs_ok opt) ==>
-     case opt of NONE => T | SOME e => supported_pure_expr tops e) /\
-  (!env kes. well_typed_named_exprs env kes ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_field_refs_ok kes) ==>
-     EVERY (supported_pure_expr tops o SND) kes)
-Proof
-  cheat
+  >> rpt (disch_then strip_assume_tac) >> res_tac >> fs[checker_agg_ok_def]
+  (* The only aggregate return among these calls is the raw-call pair. *)
+  >> rw[raw_call_return_type_def, supported_place_type_def]
+  >> simp[Once supported_nested_type_def]
+  >> simp[Once supported_nested_type_def]
+  >> simp[Once supported_nested_type_def, supported_scalar_type_def,
+          supported_word_type_def, supported_string_type_def]
 QED
