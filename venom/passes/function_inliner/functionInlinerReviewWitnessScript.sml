@@ -111,7 +111,7 @@ Proof
   simp[]
 QED
 
-Theorem every_defs_reach_uses_check[local]:
+Theorem every_defs_reach_uses_check:
   EVERY fn_defs_reach_uses_check fns ==> EVERY fn_defs_reach_uses fns
 Proof
   rw[EVERY_MEM, fn_defs_reach_uses_check_sound]

@@ -185,7 +185,7 @@ Theorem le_source_operand_lookup_agreement:
 Proof
   rpt strip_tac >>
   `MEM v (fn_all_vars fn)` by
-    metis_tac[cfgNormBaseTheory.inst_operand_var_in_fn_all_vars] >>
+    metis_tac[cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars] >>
   `v NOTIN G` by
     (fs[pred_setTheory.DISJOINT_DEF, pred_setTheory.EXTENSION] >> metis_tac[]) >>
   fs[padded_exec_equiv_def, Excl "isPREFIX"]

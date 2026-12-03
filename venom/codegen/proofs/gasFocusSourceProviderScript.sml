@@ -2898,14 +2898,6 @@ Proof
   strip_tac >> fs[] >> metis_tac[]
 QED
 
-Theorem focus_raw_reachable_members[local]:
-  !V C f i u. raw_reachable V C f i u ==>
-    MEM f C.ctx_functions /\ MEM i (fn_insts f)
-Proof
-  ho_match_mp_tac raw_reachable_ind >>
-  rpt strip_tac >> metis_tac[lookup_function_MEM, active_inst_mem_fn_insts]
-QED
-
 Theorem focus_opt_c7_section_from_image[local]:
   (!k. k < 9 ==> ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k)
       (stage k) (stage (SUC k))) /\
@@ -2931,7 +2923,7 @@ Proof
      drule_at (Pat `fn_pass_step _ _ _ _ _ _`) focus_step_no_dload >> simp[] >>
      `k = 2 \/ k = 3 \/ k = 4 \/ k = 5 \/ k = 6` by decide_tac >>
      pop_assum strip_assume_tac >> simp[o1_fn_passes_def]) >>
-  drule focus_raw_reachable_members >> strip_tac >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
   irule inst_dload_in_section_other >>
   qpat_x_assum `!k. 2 <= k /\ k <= 7 ==> _` (qspec_then `7` mp_tac) >>
   simp[EVERY_MEM] >> metis_tac[]
@@ -3009,7 +3001,7 @@ QED
 
 Resume focus_concretize_cut_read[corridor]:
   fs[ptr_observe_def] >>
-  drule raw_reachable_active >>
+  drule contextRawReachableTheory.raw_reachable_active >>
   rewrite_tac[active_inst_def] >>
   disch_then (qx_choose_then `active_bb` strip_assume_tac) >>
   `MEM ft Ct.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
@@ -6053,7 +6045,7 @@ Proof
      conj_tac >-
        (`active_inst sf inst u` by
           (qpat_assum `raw_reachable _ C7 sf inst u` mp_tac >>
-           POP_ASSUM_LIST (K all_tac) >> metis_tac[raw_reachable_active]) >>
+           POP_ASSUM_LIST (K all_tac) >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
         `wf_function sf` by
           (qpat_assum `dft_fn_rel sf tf` mp_tac >> simp[NoAsms,dftRunRelTheory.dft_fn_rel_def]) >>
         `MEM inst bb.bb_instructions` by

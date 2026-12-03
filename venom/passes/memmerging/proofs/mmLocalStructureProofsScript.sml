@@ -1,7 +1,7 @@
 (* Local memmerging phase: prefix structure and SSA preservation. *)
 Theory mmLocalStructureProofs
 Ancestors
-  venomFnInstsProofs venomInst memoryReadRel
+  passSharedList venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner allocaRemapSSA o1MakeSsaCfg makeSsaCurrentWfSsa
   cfgWf venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
@@ -2704,8 +2704,8 @@ Proof
      gvs[ssa_form_def, venomInstTheory.fn_insts_def, mmWfProofsTheory.block_outputs_projection])) >>
   strip_tac >>
   simp[ssa_form_def, venomInstTheory.fn_insts_def, mmWfProofsTheory.block_outputs_projection] >>
-  `LUPDATE bb index fn0.fn_blocks = TAKE index fn0.fn_blocks ++ [bb] ++ DROP (SUC index) fn0.fn_blocks` by
-    (irule mm_lupdate_split >> simp[]) >>
+  `LUPDATE bb index fn0.fn_blocks = TAKE index fn0.fn_blocks ++ bb :: DROP (SUC index) fn0.fn_blocks` by
+    (irule passSharedListTheory.lupdate_take_drop >> simp[]) >>
   asm_rewrite_tac[] >> simp[MAP_APPEND,FLAT_APPEND]
 
 QED

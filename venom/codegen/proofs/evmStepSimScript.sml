@@ -13,7 +13,7 @@
 
 Theory evmStepSim
 Ancestors
-  asmSem codegenRel asmWf symbolResolve vfmExecution vfmContext
+  passSharedList asmSem codegenRel asmWf symbolResolve vfmExecution vfmContext
   vfmOperation vfmExecutionProp asmToBytecodeProofs asmParseProofs
   asmEncodeParse vfmState list rich_list pair option
   finite_map arithmetic While vfmBuffer
@@ -3273,13 +3273,6 @@ Proof
   FIRST [simple_stack_ok_tac, simple_stack_error_tac]
 QED
 
-(* Helper: LUPDATE as TAKE/DROP *)
-Theorem lupdate_take_drop:
-  !n v l. n < LENGTH l ==> (LUPDATE v n l = TAKE n l ++ [v] ++ DROP (SUC n) l)
-Proof
-  Induct_on `n` >> Cases_on `l` >> simp[LUPDATE_def]
-QED
-
 (* Helper: double-LUPDATE swap = TAKE/DROP swap (using TL form for EL 0 = HD simp) *)
 Theorem swap_lupdate_eq[local]:
   !n stk. 0 < n /\ n < LENGTH stk ==>
@@ -3287,7 +3280,7 @@ Theorem swap_lupdate_eq[local]:
      EL (n - 1) (TL stk) :: TAKE (n - 1) (TL stk) ++ [HD stk] ++ DROP n (TL stk))
 Proof
   Cases_on `n` >> simp[] >>
-  Cases_on `stk` >> simp[LUPDATE_def, lupdate_take_drop]
+  Cases_on `stk` >> simp[LUPDATE_def, passSharedListTheory.lupdate_take_drop]
 QED
 
 Theorem asm_evm_step_swap_dispatch[local]:

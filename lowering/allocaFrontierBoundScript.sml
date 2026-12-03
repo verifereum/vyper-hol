@@ -128,6 +128,15 @@ Proof
   simp[adopt_return_fmp_alloca_next, merge_callee_state_def]
 QED
 
+Theorem step_inst_invoke_alloca_budget[local]:
+  inst.inst_opcode = INVOKE /\ step_inst fuel ctx inst s = OK t ==>
+  t.vs_alloca_next + remaining_alloca_budget insts t =
+  s.vs_alloca_next + remaining_alloca_budget insts s
+Proof
+  strip_tac >> drule_all step_inst_invoke_alloca_fields >> strip_tac >>
+  simp[remaining_alloca_budget_def]
+QED
+
 Theorem step_inst_alloca_budget:
   ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\ MEM inst insts /\
   step_inst fuel ctx inst s = OK s' ==>
@@ -135,12 +144,20 @@ Theorem step_inst_alloca_budget:
   s.vs_alloca_next + remaining_alloca_budget insts s
 Proof
   rpt strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
-  >- (drule_all step_inst_invoke_alloca_fields >> strip_tac >>
-      `remaining_alloca_budget insts s' = remaining_alloca_budget insts s`
-        by (irule remaining_alloca_budget_domain_cong >> simp[]) >>
-      simp[]) >>
+  >- metis_tac[step_inst_invoke_alloca_budget] >>
   gvs[step_inst_non_invoke] >>
   drule_all step_inst_base_alloca_budget >> simp[]
+QED
+
+Theorem step_inst_alloca_budget_le:
+  (inst.inst_opcode = ALLOCA ==> MEM inst insts) /\
+  step_inst fuel ctx inst s = OK t ==>
+  t.vs_alloca_next + remaining_alloca_budget insts t <=
+  s.vs_alloca_next + remaining_alloca_budget insts s
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
+  >- metis_tac[step_inst_invoke_alloca_budget, LESS_EQ_REFL] >>
+  fs[step_inst_non_invoke] >> metis_tac[step_inst_base_alloca_budget_le]
 QED
 
 Theorem remaining_alloca_budget_frame:
@@ -194,12 +211,12 @@ Proof
   rw[decode_invoke_def, AllCaseEqs()] >> gvs[]
 QED
 
-Theorem invoke_directly_calls[local]:
-  alloca_frontier_inv ctx caller site s /\ active_inst caller site s /\
+Theorem invoke_directly_calls:
+  lookup_function caller.fn_name ctx.ctx_functions = SOME caller /\ active_inst caller site s /\
   site.inst_opcode = INVOKE /\ decode_invoke site = SOME (nm, ops) ==>
   fn_directly_calls ctx caller.fn_name nm
 Proof
-  rw[fn_directly_calls_def, alloca_frontier_inv_def] >>
+  rw[fn_directly_calls_def] >>
   qexistsl [`site`, `ops`] >>
   metis_tac[active_inst_mem_fn_insts, decode_invoke_operands]
 QED
@@ -212,7 +229,8 @@ Theorem alloca_frontier_inv_callee_entry[local]:
   fn_entry_inv alloca_frontier_inv ctx callee cs
 Proof
   rw[fn_entry_inv_def] >>
-  drule_all invoke_directly_calls >> strip_tac >>
+  `fn_directly_calls ctx caller.fn_name nm` by
+    metis_tac[invoke_directly_calls, alloca_frontier_inv_def] >>
   `callee.fn_name = nm` by metis_tac[lookup_function_result_name] >>
   `MEM callee ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
   drule enters_block_alloca_fields >> strip_tac >>

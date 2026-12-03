@@ -12,7 +12,7 @@ Theorem raw_reachable_callee_entry:
   fn_entry_inv (raw_reachable vs0) ctx callee cs
 Proof
   strip_tac >> irule reachability_closed_callee >>
-  metis_tac[raw_reachable_closed, raw_reachable_active]
+  metis_tac[raw_reachable_closed, contextRawReachableTheory.raw_reachable_active]
 QED
 
 Theorem raw_reachable_exec_block_entry:
@@ -32,7 +32,7 @@ Proof
   >- (simp[] >> strip_tac >> gvs[AllCaseEqs()] >>
       simp[fn_entry_inv_def] >> rpt strip_tac >>
       irule raw_reachable_block >>
-      metis_tac[raw_reachable_active]) >>
+      metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
   simp[] >> strip_tac >>
   Cases_on `get_instruction bb (SUC s.vs_inst_idx)`
   >- (qpat_x_assum `exec_block _ _ _ (_ with vs_inst_idx := _) = _` mp_tac >>
@@ -42,7 +42,7 @@ Proof
   `active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule lookup_instruction_active >> simp[] >> metis_tac[]) >>
   `raw_reachable vs0 ctx fn next (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule raw_reachable_next >> metis_tac[raw_reachable_active]) >>
+    (irule raw_reachable_next >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
   first_x_assum (qspec_then `SUC s.vs_inst_idx` mp_tac) >>
   (impl_tac >- (gvs[get_instruction_def, AllCaseEqs()] >> decide_tac)) >>
   disch_then (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
@@ -139,7 +139,7 @@ Resume run_defs_byte_frame[suffix]:
   `active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule lookup_instruction_active >> simp[] >> metis_tac[]) >>
   `raw_reachable vs0 ctx fn next (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule raw_reachable_next >> metis_tac[raw_reachable_active]) >>
+    (irule raw_reachable_next >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
   metis_tac[]
 QED
 Resume run_defs_byte_frame[run]:

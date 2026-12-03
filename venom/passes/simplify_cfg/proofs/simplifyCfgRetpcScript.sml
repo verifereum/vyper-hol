@@ -1,7 +1,7 @@
 Theory simplifyCfgRetpc
 Ancestors
   unitShapeDefs simplifyCfgDefs simplifyCfgShape simplifyCfgLabelProps rich_list
-  simplifyCfgStruct cfgTransform venomWf venomInst list
+  simplifyCfgStruct cfgTransform cfgTransformProps venomWf venomInst list
   cfgNormBase simplifyCfgBypassPhi simplifyCfgPhiSemantics venomWfProps
   venomExecSemantics alist option
   simplifyCfgRepairDataflow simplifyCfgCollapseShape simplifyCfgPhiShape
@@ -550,7 +550,7 @@ Theorem retpc_chain_seed_iff:
    (?i. MEM i (fn_insts f) /\ i.inst_opcode = RETPC_PARAM /\ MEM v i.inst_outputs))
 Proof
   strip_tac >> BETA_TAC >> ho_match_mp_tac retpc_chain_exists >> simp[] >>
-  rpt strip_tac >> Cases_on `i.inst_outputs` >> gvs[]
+  rpt strip_tac >> Cases_on `i.inst_outputs` >> gvs[subst_label_inst_fields]
 QED
 
 Theorem retpc_chain_edge_iff:
@@ -566,7 +566,7 @@ Theorem retpc_chain_edge_iff:
 Proof
   strip_tac >> BETA_TAC >> ho_match_mp_tac retpc_chain_exists >> simp[] >>
   conj_tac
-  >- (rpt strip_tac >> Cases_on `i.inst_outputs` >> gvs[]) >>
+  >- (rpt strip_tac >> Cases_on `i.inst_outputs` >> gvs[subst_label_inst_fields]) >>
   simp[subst_label_inst_def, MEM_MAP, subst_label_op_var]
 QED
 

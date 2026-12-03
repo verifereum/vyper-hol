@@ -14,7 +14,7 @@ Theory functionInlinerShapeCheck
 Ancestors
   functionInlinerContract o1SourceUnitCheck defsReachCheck o1PassContract
   contextCodegenRel callLayoutDefs unitShapeDefs dretDesugarDefs fcgDefs
-  venomWf venomInst list rich_list
+  venomWf venomInst cfgTransform cfgTransformProps list rich_list string
 Libs
   BasicProvers
 
@@ -333,4 +333,13 @@ Proof
   imp_res_tac vyperCompilerTheory.lookup_function_result_name >> gvs[] >>
   `inliner_fn_shape_check R rank func` by res_tac >>
   drule_all inliner_invoke_check_sound >> gvs[]
+QED
+
+Theorem inliner_input_guard_names:
+  inliner_input_guard C /\ MEM fn (reachable_ctx C).ctx_functions ==>
+  EVERY (\v. ~isPREFIX "inl" v) (fn_labels fn ++ fn_all_vars fn)
+Proof
+  simp[inliner_input_guard_def, fn_labels_def, EVERY_MAP, fn_all_vars_in,
+       inst_vars_in_operands, EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  metis_tac[]
 QED
