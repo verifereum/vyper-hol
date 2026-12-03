@@ -1419,7 +1419,7 @@ Proof
   simp[unitShapeDefsTheory.retpc_shape_ok_def] >> metis_tac[]
 QED
 
-Triviality fmp_prune_delete_wf_ssa:
+Theorem fmp_prune_delete_wf_ssa:
   fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
   ALL_DISTINCT (fn_labels fn) /\ fn_dominates fn' = fn_dominates fn /\
   fn_cfg_edge fn' = fn_cfg_edge fn /\

@@ -11,6 +11,21 @@ Theory venomInstProps
 Ancestors
   venomInstProofs1 venomInstProofs2 venomInstProofs3 venomInstProofs venomWf
 
+Theorem lookup_function_self:
+  ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM fn fns ==>
+  lookup_function fn.fn_name fns = SOME fn
+Proof
+  Induct_on `fns`
+  >- simp[venomInstTheory.lookup_function_def]
+  >> rpt gen_tac
+  >> simp[venomInstTheory.lookup_function_def, listTheory.FIND_thm]
+  >> rpt strip_tac
+  >> gvs[]
+  >> `h.fn_name <> fn.fn_name` by
+       metis_tac[listTheory.MEM_MAP]
+  >> gvs[venomInstTheory.lookup_function_def]
+QED
+
 (* ===== Effect-free classification ===== *)
 
 Theorem is_effect_free_not_terminator:

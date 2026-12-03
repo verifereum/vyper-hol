@@ -2091,7 +2091,7 @@ Proof
       qpat_x_assum `mem_inv _ _ _` (strip_assume_tac o REWRITE_RULE [mem_inv_raw_reachable]) >>
       qpat_x_assum `!fn i s. raw_reachable _ _ _ _ _ ==> _` drule >> simp[]) >>
   `active_inst sf inst u` by
-    (drule stepWriteFootprintBaseTheory.raw_reachable_active >> simp[]) >>
+    (drule contextRawReachableTheory.raw_reachable_active >> simp[]) >>
   `wf_function sf` by fs[dftRunRelTheory.dft_fn_rel_def] >>
   drule_all_then assume_tac dft_packet_active_block >>
   `active_inst tf inst visit` by

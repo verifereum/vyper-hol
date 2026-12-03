@@ -184,21 +184,6 @@ Proof
   gvs[fmp_checked_seal_def, fmp_seal_def, fmp_seal_signature]
 QED
 
-Theorem fmp_lookup_function_self:
-  ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM fn fns ==>
-  lookup_function fn.fn_name fns = SOME fn
-Proof
-  Induct_on `fns`
-  >- simp[venomInstTheory.lookup_function_def]
-  >> rpt gen_tac
-  >> simp[venomInstTheory.lookup_function_def, listTheory.FIND_thm]
-  >> rpt strip_tac
-  >> gvs[]
-  >> `h.fn_name <> fn.fn_name` by
-       metis_tac[listTheory.MEM_MAP]
-  >> gvs[venomInstTheory.lookup_function_def]
-QED
-
 Theorem fmp_lower_function_idempotent:
   analyze_fmp_context ctx = SOME infos /\
   MEM fn ctx.ctx_functions /\
@@ -211,7 +196,7 @@ Proof
   `fmp_info_valid ctx infos` by
     metis_tac[analyze_fmp_context_valid] >>
   `lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      gvs[fmpAnalysisDefsTheory.fmp_info_valid_def,
          venomWfTheory.ctx_distinct_fn_names_def,
          venomInstTheory.ctx_fn_names_def]) >>

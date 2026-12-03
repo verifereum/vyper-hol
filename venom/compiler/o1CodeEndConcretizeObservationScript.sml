@@ -167,7 +167,7 @@ QED
 Resume concretize_codecopy_reflect_static[corridor]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   gvs[ptr_observe_def] >>
-  drule raw_reachable_active >>
+  drule contextRawReachableTheory.raw_reachable_active >>
   rewrite_tac[active_inst_def] >>
   disch_then (qx_choose_then `active_bb` strip_assume_tac) >>
   `MEM ft Ct.ctx_functions` by metis_tac[ptr_frame_context_membership] >>

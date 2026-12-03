@@ -174,6 +174,29 @@ Definition fmp_prune_layout_def:
           (is_terminator i.inst_opcode ==> keep q i)
 End
 
+Triviality fmp_prune_layout_at:
+  fmp_prune_layout fn fn' D keep edit /\ q < LENGTH fn.fn_blocks /\
+  b = EL q fn.fn_blocks ==>
+  LENGTH fn'.fn_blocks = LENGTH fn.fn_blocks /\
+  (EL q fn'.fn_blocks).bb_label = b.bb_label /\
+  (EL q fn'.fn_blocks).bb_instructions =
+    MAP (edit q) (FILTER (keep q) b.bb_instructions) /\
+  !i. MEM i b.bb_instructions ==>
+    (edit q i).inst_opcode = i.inst_opcode /\
+    (edit q i).inst_id = i.inst_id /\
+    (edit q i).inst_outputs = i.inst_outputs /\
+    (i.inst_opcode <> RETPC_PARAM ==> edit q i = i) /\
+    (keep q i ==> !v. MEM (Var v) i.inst_operands ==> v NOTIN D) /\
+    (~keep q i ==> !v. MEM v i.inst_outputs ==> v IN D) /\
+    (is_terminator i.inst_opcode ==> keep q i)
+Proof
+  pure_rewrite_tac[fmp_prune_layout_def, LET_THM] >> strip_tac >>
+  qpat_x_assum `b = EL q fn.fn_blocks` SUBST_ALL_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  first_x_assum (qspec_then `q` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> BETA_TAC >> disch_then ACCEPT_TAC
+QED
+
 (* These rules apply before either side advances its instruction index.
    PHIs are evaluated separately at block entry. *)
 Definition fmp_prune_block_steps_def:
@@ -1082,6 +1105,21 @@ Proof
   simp[] >> irule sue_boundary_defined_step >> metis_tac[]
 QED
 
+Triviality fmp_prune_suffix_instruction:
+  wf_function fn /\ fn_inst_wf fn /\ MEM b fn.fn_blocks /\
+  phi_prefix_length b.bb_instructions <= j /\ j < LENGTH b.bb_instructions /\
+  i = EL j b.bb_instructions ==>
+  bb_well_formed b /\ EVERY inst_wf b.bb_instructions /\
+  MEM i b.bb_instructions /\ inst_wf i /\
+  i.inst_opcode <> PHI /\ get_instruction b j = SOME i
+Proof
+  strip_tac >>
+  `bb_well_formed b /\ EVERY inst_wf b.bb_instructions` by
+    metis_tac[wf_function_def, fn_inst_wf_def, EVERY_MEM] >>
+  `i.inst_opcode <> PHI` by metis_tac[sue_phi_suffix_nonphi] >>
+  simp[get_instruction_def, EL_MEM] >> metis_tac[EVERY_MEM, EL_MEM]
+QED
+
 (* Read the assumed step contract at a concrete source cursor. *)
 Theorem fmp_prune_block_step_at:
   fmp_prune_block_steps fn fn' D keep edit /\
@@ -1131,12 +1169,10 @@ Proof
   qabbrev_tac `rank = \k. LENGTH (FILTER (keep q) (TAKE k b.bb_instructions))` >>
   qabbrev_tac `i = EL j b.bb_instructions` >>
   `MEM b fn.fn_blocks` by fs[EL_MEM] >>
-  `bb_well_formed b` by metis_tac[wf_function_def] >>
-  `EVERY inst_wf b.bb_instructions` by metis_tac[fn_inst_wf_def, EVERY_MEM] >>
-  `inst_wf i` by (simp[Abbr `i`] >> metis_tac[EVERY_EL]) >>
-  `i.inst_opcode <> PHI` by (simp[Abbr `i`] >> irule sue_phi_suffix_nonphi >> gvs[]) >>
+  `i = EL j b.bb_instructions` by simp[Abbr `i`] >>
+  drule_all_then strip_assume_tac fmp_prune_suffix_instruction >>
   `t.vs_inst_idx = rank j` by gvs[Abbr `rank`] >>
-  `get_instruction b s.vs_inst_idx = SOME i` by gvs[get_instruction_def, Abbr `i`] >>
+  `get_instruction b s.vs_inst_idx = SOME i` by gvs[] >>
   `!u v. step_inst fuel ctx i s = OK u /\ ~is_terminator i.inst_opcode /\
          v.vs_inst_idx = rank (SUC j) /\
          fmp_prune_params_rel fn fn' u v /\ fmp_prune_step_rel fn D u v ==>
@@ -1150,16 +1186,12 @@ Proof
            (exec_block fuel ctx b (u with vs_inst_idx := SUC j))
            (exec_block fuel ctx b' v)` by
     (qx_gen_tac `u` >> qx_gen_tac `target` >> strip_tac >>
-     `i = EL j b.bb_instructions` by simp[Abbr `i`] >>
      drule_all fmp_prune_suffix_next >> strip_tac >>
      qpat_x_assum `!m. _` (qspec_then `LENGTH b.bb_instructions - SUC j` mp_tac) >>
      (impl_tac >- decide_tac) >> disch_then (qspecl_then [`b`, `SUC j`] mp_tac) >>
      simp[] >> disch_then irule >>
      qpat_x_assum `b = EL q _` (pure_once_rewrite_tac o single o SYM) >>
-     `fmp_prune_params_rel fn fn' (u with vs_inst_idx := SUC j) target` by
-       (qpat_assum `fmp_prune_params_rel fn fn' u target` mp_tac >>
-        pure_rewrite_tac[fmp_prune_params_rel_def, venom_state_accfupds] >> simp[]) >>
-     simp[fmp_prune_step_rel_set_index] >> decide_tac) >>
+     fs[fmp_prune_step_rel_set_index, fmp_prune_params_rel_def] >> decide_tac) >>
   `if keep q i then
      rank j < LENGTH b'.bb_instructions /\
      EL (rank j) b'.bb_instructions = edit q i /\ rank (SUC j) = SUC (rank j)
@@ -1168,11 +1200,8 @@ Proof
      simp[Abbr `rank`, Abbr `i`]) >>
   qpat_x_assum `!m. m < _ ==> _` kall_tac >>
   `(edit q i).inst_opcode = i.inst_opcode` by
-    (`MEM i (EL q fn.fn_blocks).bb_instructions` by gvs[Abbr `i`, EL_MEM] >>
-     qpat_assum `fmp_prune_layout _ _ _ _ _`
-       (mp_tac o Q.SPEC `q` o cj 2 o REWRITE_RULE [fmp_prune_layout_def]) >>
-     simp[] >> metis_tac[]) >>
-  `i = EL j b.bb_instructions` by simp[Abbr `i`] >>
+    (drule_all_then (drule_then strip_assume_tac o cj 4) fmp_prune_layout_at >>
+     first_assum ACCEPT_TAC) >>
   drule_all_then (qspecl_then [`fuel`, `ctx`] mp_tac) fmp_prune_block_step_at >>
   qpat_x_assum `b = EL q fn.fn_blocks` (pure_once_rewrite_tac o single o SYM) >>
   qpat_x_assum `i = EL j b.bb_instructions` (pure_once_rewrite_tac o single o SYM) >>
@@ -1303,12 +1332,9 @@ Proof
   first_assum (fn h => qpat_x_assum `if keep q i then _ else _`
                          (strip_assume_tac o REWRITE_RULE [h]))
   >- (qpat_x_assum `!m. m < _ ==> _` kall_tac >>
-      `MEM i (EL q fn.fn_blocks).bb_instructions` by metis_tac[EL_MEM] >>
+      `MEM i b.bb_instructions` by metis_tac[EL_MEM] >>
       `(edit q i).inst_id = i.inst_id /\ (edit q i).inst_opcode = i.inst_opcode` by
-        (qpat_assum `fmp_prune_layout _ _ _ _ _`
-           (mp_tac o Q.SPEC `q` o cj 2 o REWRITE_RULE [fmp_prune_layout_def]) >>
-         (impl_tac >- first_assum ACCEPT_TAC) >> simp_tac std_ss [LET_THM] >>
-         disch_then (drule_then strip_assume_tac o cj 3) >>
+        (drule_all_then (drule_then strip_assume_tac o cj 4) fmp_prune_layout_at >>
          conj_tac >> first_assum ACCEPT_TAC) >>
       `t.vs_inst_idx = rank j` by simp[Abbr `rank`] >>
       `EL t.vs_inst_idx b'.bb_instructions = edit q i` by
@@ -1517,12 +1543,9 @@ Proof
        (pure_once_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      simp[]) >>
   `keep q i ==> !v. MEM (Var v) i.inst_operands ==> v NOTIN D` by
-    (qpat_assum `fmp_prune_layout _ _ _ _ _`
-       (mp_tac o Q.SPEC `q` o cj 2 o REWRITE_RULE [fmp_prune_layout_def]) >>
-     simp_tac bool_ss [LET_THM] >>
-     qpat_assum `Abbrev (b = _)`
-       (pure_once_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     metis_tac[]) >>
+    (`b = EL q fn.fn_blocks` by simp[Abbr `b`] >>
+     drule_all_then (drule_then strip_assume_tac o cj 4) fmp_prune_layout_at >>
+     first_assum ACCEPT_TAC) >>
   qpat_x_assum `_ \/ (?param root removed. _)` strip_assume_tac
   >- (FULL_SIMP_TAC bool_ss [combinTheory.I_THM, NOT_IN_EMPTY] >>
       irule (SIMP_RULE bool_ss [fmp_prune_kept_inst_def]
@@ -1568,15 +1591,9 @@ Proof
   `MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
   `s.vs_current_bb = t.vs_current_bb` by fs[fmp_prune_step_rel_def] >>
-  `LENGTH fn'.fn_blocks = LENGTH fn.fn_blocks /\ b'.bb_label = b.bb_label /\
-   b'.bb_instructions = MAP (edit q) (FILTER (keep q) b.bb_instructions) /\
-   (!i. MEM i b.bb_instructions ==>
-      (edit q i).inst_opcode = i.inst_opcode /\
-      (i.inst_opcode <> RETPC_PARAM ==> edit q i = i) /\
-      (keep q i ==> !v. MEM (Var v) i.inst_operands ==> v NOTIN D) /\
-      (~keep q i ==> !v. MEM v i.inst_outputs ==> v IN D))` by
-    (qpat_assum `fmp_prune_layout _ _ _ _ _` (strip_assume_tac o
-       SIMP_RULE bool_ss [fmp_prune_layout_def, LET_THM]) >> metis_tac[]) >>
+  qpat_assum `b' = EL q fn'.fn_blocks`
+    (fn eq => drule_all_then (strip_assume_tac o REWRITE_RULE [SYM eq])
+               fmp_prune_layout_at) >>
   `MEM b' fn'.fn_blocks` by metis_tac[EL_MEM] >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME b'` by metis_tac[wf_lookup_block] >>
   `bb_well_formed b /\ bb_well_formed b'` by metis_tac[wf_function_bb_well_formed] >>
@@ -1855,7 +1872,9 @@ Proof
   qpat_x_assum `v = paired` SUBST_ALL_TAC >>
   `active_inst fn (EL u.vs_inst_idx b.bb_instructions) u` by
     (pure_rewrite_tac[active_inst_def] >> qexists_tac `b` >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC ORELSE metis_tac[EL_MEM])) >>
+     conj_tac >- metis_tac[EL_MEM] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >> REFL_TAC) >>
   `frame_reach ctx fn s0 (EL u.vs_inst_idx b.bb_instructions) u` by
     (first_x_assum irule >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `lookup_block paired.vs_current_bb fn'.fn_blocks = SOME b'` by
@@ -2007,11 +2026,8 @@ Proof
       (Q.INST [`j` |-> `s.vs_inst_idx`] fmp_prune_frame_cursor)) >>
   `(i.inst_opcode <> RETPC_PARAM ==> i' = i) /\
    (!v. MEM (Var v) i.inst_operands ==> v NOTIN D)` by
-    (qpat_assum `fmp_prune_layout _ _ _ _ _`
-       (mp_tac o Q.SPEC `q` o cj 2 o REWRITE_RULE [fmp_prune_layout_def]) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >> simp_tac std_ss [LET_THM] >>
-     qpat_assum `b = EL q fn.fn_blocks` (pure_rewrite_tac o single o SYM) >>
-     disch_then (drule_then strip_assume_tac o cj 3) >> metis_tac[]) >>
+    (drule_all_then (drule_then strip_assume_tac o cj 4) fmp_prune_layout_at >>
+     metis_tac[]) >>
   qexistsl_tac [`i`, `s`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (mp_tac fmp_prune_layout_revert_forward >>
       (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>

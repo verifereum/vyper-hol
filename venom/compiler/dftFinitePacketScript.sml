@@ -801,7 +801,7 @@ Proof
   >- (drule_all dft_packet_cut_mem_inv >> simp[]) >>
   `active_inst sf inst u` by
     (qpat_assum `raw_reachable _ C7 sf inst u` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[raw_reachable_active]) >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
   `wf_function sf` by
     (qpat_assum `dft_fn_rel sf tf` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> simp[dft_fn_rel_def]) >>
@@ -1325,7 +1325,7 @@ Proof
     (rpt gen_tac >> disch_tac >>
      `raw_reachable root_entry C8 tf c b0` suffices_by
        (strip_tac >> conj_tac
-        >- (drule stepWriteFootprintBaseTheory.raw_reachable_active >> simp[]) >>
+        >- (drule contextRawReachableTheory.raw_reachable_active >> simp[]) >>
         drule raw_reachable_wf >> simp[o1_ctx_shape_wf_functions]) >>
      drule dft_fn_rel_entry_label >> disch_tac >>
      qpat_x_assum `MEM (key,tf,c,b0) _` mp_tac >>

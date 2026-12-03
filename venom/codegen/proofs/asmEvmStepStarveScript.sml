@@ -14,7 +14,7 @@
 
 Theory asmEvmStepStarve
 Ancestors
-  evmStepSim asmDataSuffixProps codegenRel asmSem asmWf symbolResolve
+  passSharedList evmStepSim asmDataSuffixProps codegenRel asmSem asmWf symbolResolve
   asmToBytecodeProofs asmEncodeParse vfmExecution vfmExecutionProp rich_list
   arithmetic pair vfmOperation asmParseProofs spillSim list
 Libs
@@ -2181,7 +2181,7 @@ Theorem starve_swap_stack[local]:
     LUPDATE (HD stk) (SUC n) (LUPDATE (EL (SUC n) stk) 0 stk) =
       EL n (TL stk) :: TAKE n (TL stk) ++ [HD stk] ++ DROP (SUC n) (TL stk)
 Proof
-  Cases_on `stk` >> simp[LUPDATE_def, lupdate_take_drop]
+  Cases_on `stk` >> simp[LUPDATE_def, passSharedListTheory.lupdate_take_drop]
 QED
 
 Theorem starve_swap:

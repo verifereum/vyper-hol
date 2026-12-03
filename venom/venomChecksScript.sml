@@ -25,7 +25,7 @@ Ancestors
   assertCombinerNonVacuity
   (* the function inliner's target statement, its checkers and witnesses *)
   functionInlinerShapeCheck functionInlinerReviewWitness
-  functionInlinerPtrWitness functionInlinerIdWitness
+  functionInlinerPtrWitness functionInlinerIdWitness functionInlinerSiteWitness
   (* branch_opt's output checker accepts and runs a rewritten function *)
   branchOptCheckWitness
   mmMergeWitness

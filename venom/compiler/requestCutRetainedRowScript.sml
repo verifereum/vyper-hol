@@ -70,7 +70,7 @@ Proof
   `~in_revert_forward f s` by
     (irule active_inst_not_revert_forward >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `i` >> fs[MEM] >> metis_tac[raw_reachable_active]) >>
+     qexists_tac `i` >> fs[MEM] >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
   qexistsl_tac [`h`, `stk`, `PG`, `G`, `tn`, `f`, `i`, `s`, `oms`,
     `om`, `hs`, `hist`, `fuel`, `u`, `g`, `j`, `t`, `v`] >>
   gvs[inv_memory_observation_def, MEM]

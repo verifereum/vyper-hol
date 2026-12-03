@@ -33,7 +33,7 @@ Theorem fmp_return_saved_invoke_code:
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmpLowerPropsTheory.fmp_lookup_function_self >> simp[] >>
+    (irule venomInstPropsTheory.lookup_function_self >> simp[] >>
      gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
