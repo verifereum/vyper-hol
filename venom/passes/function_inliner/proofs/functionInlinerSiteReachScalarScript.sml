@@ -123,7 +123,7 @@ Proof
   metis_tac[inl_saved_activations_advance, SUBMAP_REFL]
 QED
 
-Theorem scalar_advance_aligned[local]:
+Theorem scalar_advance_aligned:
   inl_reach_aligned vs C C' lo D site s t w /\
   step_inst 0 C s.rc_inst s.rc_state = OK sp /\
   step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
