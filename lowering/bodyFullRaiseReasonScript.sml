@@ -19,12 +19,14 @@ Ancestors
 val _ = Parse.hide "body";
 
 Theorem compile_raise_reason_frag_full:
-  !cx e DF lo d PG tops bindings ctx shadow_ctx func
+  !cx e DF lo d PG tops support_tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
     body_expr_full_ok_mods mods exps cx e /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Raise (RaiseReason e)) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt support_tops bindings (Raise (RaiseReason e)) /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseReason e))) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Raise (RaiseReason e)) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -48,11 +50,12 @@ Proof
   Cases_on `?ml str. e = Literal (BaseT (StringT ml)) (StringL str)`
   >- (gvs[] >> irule compile_raise_reason_literal_frag_full_action >>
       asm_rewrite_tac[] >>
-      qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+      qexistsl_tac [`env`, `env'`, `exps`, `mods`, `tops`] >>
       asm_rewrite_tac[]) >>
   irule compile_raise_reason_nonliteral_frag_full >>
   asm_rewrite_tac[] >> conj_tac
   >- fs[] >>
-  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  conj_tac >- (qexistsl_tac [`bindings`, `support_tops`] >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`env`, `env'`, `exps`, `mods`, `tops`] >>
   asm_rewrite_tac[]
 QED
