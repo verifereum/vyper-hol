@@ -6,6 +6,8 @@ Ancestors
   functionInlinerPhiTransport functionInlinerSiteLayout
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
+  frameExecutionPrefix lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
+  cfgTransform frameFiniteControl
 
 Definition inl_active_result_def:
   inl_active_result C fn s r <=>
@@ -53,6 +55,87 @@ Proof
   simp[inl_active_result_def] >> metis_tac[]
 QED
 
+Theorem inl_active_result_prefix:
+  !C fn entry inst s. execution_prefix C fn entry inst s ==>
+    ALL_DISTINCT (fn_labels fn) /\ inl_active_result C fn s r ==>
+    finite_run C fn entry r
+Proof
+  ho_match_mp_tac execution_prefix_ind >> rpt conj_tac
+  >- metis_tac[inl_active_result_entry]
+  >- (rpt strip_tac >> first_x_assum irule >> simp[] >>
+      mp_tac (SPEC_ALL active_inst_block_lookup) >>
+      impl_tac >- asm_rewrite_tac [] >> strip_tac >>
+      irule inl_active_result_next >>
+      qexistsl_tac [`bb`, `inst`, `post`] >>
+      drule_all_then strip_assume_tac step_preserves_control_flow >> simp[finite_step_iff] >>
+      qexists_tac `fuel` >> simp[]) >>
+  rpt strip_tac >> first_x_assum irule >> simp[] >>
+  mp_tac (SPEC_ALL active_inst_block_lookup) >>
+  impl_tac >- asm_rewrite_tac [] >> strip_tac >>
+  irule inl_active_result_jump >>
+  goal_assum (drule_at Any) >> qexistsl_tac [`s''`, `post`] >> simp[] >>
+  `finite_step C inst s (OK post)` by (simp[finite_step_iff] >> metis_tac[]) >>
+  mp_tac (Q.INST [`i` |-> `inst`] (SPEC_ALL finite_step_block_term)) >> simp[]
+QED
+
+Theorem inl_active_result_context:
+  C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  execution_prefix C fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) inst s /\
+  ALL_DISTINCT (fn_labels fn) /\ inl_active_result C fn s r ==>
+  ?fuel. run_context fuel C vs = r
+Proof
+  strip_tac >> drule_all inl_active_result_prefix >> strip_tac >>
+  drule (cj 3 finite_execution_realizable) >> strip_tac >>
+  qexists_tac `n` >> simp[run_context_def, run_function_def]
+QED
+
+Theorem inl_active_result_invoke_exit:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (name,ops) /\
+  lookup_function name C.ctx_functions = SOME callee /\
+  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+  finite_run C callee cs r /\
+  ((?post. r = Halt post) \/ (?a post. r = Abort a post)) ==>
+  inl_active_result C fn s r
+Proof
+  strip_tac >> irule inl_active_result_exit >> simp[] >>
+  irule finite_step_block_exit >> simp[] >>
+  irule finite_step_invoke_exit >> metis_tac[]
+QED
+
+Theorem inl_execution_prefix_after_block:
+  (!C i s r. finite_step C i s r ==> T) /\
+  (!C bb s r. finite_block C bb s r ==> !fn entry inst dest next post.
+    r = OK post /\
+    ALL_DISTINCT (fn_labels fn) /\
+    execution_prefix C fn entry inst s /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    enters_block fn post dest /\ active_inst fn next dest ==>
+    execution_prefix C fn entry next dest) /\
+  (!C fn s r. finite_run C fn s r ==> T)
+Proof
+  ho_match_mp_tac finite_step_strongind >> simp[] >> rpt conj_tac
+  >- (rpt strip_tac >> Cases_on `post.vs_halted` >> gvs[] >>
+      `inst = i` by
+        (drule execution_prefix_active >> strip_tac >>
+         drule_all active_inst_block_lookup >> gvs[]) >>
+      fs[finite_step_iff] >> metis_tac[execution_prefix_block,execution_prefix_active]) >>
+  rpt strip_tac >> gvs[] >>
+  rename1 `finite_step C i s (OK mid)` >>
+  `inst = i` by
+    (drule execution_prefix_active >> strip_tac >>
+     drule_all active_inst_block_lookup >> gvs[]) >>
+  drule_all_then strip_assume_tac finite_step_nonterminator_control >>
+  `?j. active_inst fn j (mid with vs_inst_idx := SUC s.vs_inst_idx)` by
+    metis_tac[finite_block_next_active] >>
+  first_x_assum irule >> simp[] >>
+  irule_at Any execution_prefix_next >>
+  fs[finite_step_iff] >> metis_tac[execution_prefix_active]
+QED
+
 Theorem inl_enter_return_block:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -97,6 +180,41 @@ Proof
   qexists_tac `tb` >> simp[enters_block_def, jump_to_def] >>
   Cases_on `tb.bb_instructions` >> gvs[phi_prefix_length_def, eval_phis_def] >>
   Cases_on `h.inst_opcode = PHI` >> gvs[]
+QED
+
+Theorem inl_eval_caller_phi:
+  inl_vars_agree sites dyn f t /\ f.if_var = I /\
+  f.if_state.vs_labels = t.vs_labels /\
+  f.if_state.vs_prev_bb = SOME prev /\
+  t.vs_prev_bb = SOME (if repair /\ prev = old then fresh else prev) /\
+  phi.inst_outputs = [v] /\
+  inline_inst_fields target =
+    inline_inst_fields (if repair then subst_label_inst old fresh phi else phi) /\
+  phi_well_formed phi.inst_operands /\
+  EVERY (\op. !l. op = Label l ==> MEM l labels) phi.inst_operands /\
+  MEM prev labels /\ ~MEM fresh labels /\
+  resolve_phi prev phi.inst_operands = SOME op /\
+  (!w. op = Var w ==> ~retpc_var f.if_fn w) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_one_phi f.if_state phi = SOME (v,x) /\
+      eval_one_phi t target = SOME (v,y) /\
+      (case op of
+         Var w => inl_value_agree sites dyn (FLOOKUP f.if_occ w) (FLOOKUP f.if_prov w)
+                     (op_taint (entry_taint with t_var := f.if_tvar) op) x y
+       | _ => x = y)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`ops` |-> `phi.inst_operands`]
+    (SPEC_ALL inline_resolve_phi_supported_repair)) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `target.inst_outputs = [v] /\
+   target.inst_operands =
+     (if repair then MAP (subst_label_op old fresh) phi.inst_operands
+      else phi.inst_operands)` by
+    (Cases_on `repair` >> gvs[inline_inst_fields_def, subst_label_inst_def]) >>
+  simp[eval_one_phi_def, AllCaseEqs()] >>
+  Cases_on `op` >> gvs[eval_operand_def, inl_vars_agree_def] >>
+  res_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem inl_read_memory:
