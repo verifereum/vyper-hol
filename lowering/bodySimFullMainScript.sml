@@ -14,6 +14,7 @@ Ancestors compileUnit bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv b
   bodyCallLiveness s1PrefixSyntaxCalls bodyStorageCases[qualified] vyperCreate[qualified]
   vyperTypeEvalProofs[qualified] vyperContext[qualified]
   bodySimFullMainWidenedFacts
+  bodyExprPreFacts[qualified] bodyFullRaiseCustomErrorSupport[qualified]
   gasOutcomeExprStmtSourceMods[qualified]
 
 val _ = Parse.hide "body";
@@ -177,19 +178,6 @@ fun linked_body_ind_wide rank_guard =
   |> CONV_RULE (DEPTH_CONV BETA_CONV);
 val ranked_linked_body_ind_wide = linked_body_ind_wide ``LENGTH (remcode cx) <= rank``;
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 14: bypassed to count breaks
-Proof
-  rpt gen_tac >> strip_tac >>
-  rewrite_tac[body_stmt_full_ok_mods_def, stmt_frag_full_mods_widened] >>
-  rpt gen_tac >> strip_tac >>
-  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
-  pop_assum SUBST_ALL_TAC >>
-  match_mp_tac (Q.SPECL [`cx`,`err`,`DF`,`lo`,`d`,`PG`,
-    `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
-    `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`] compile_raise_custom_frag_full) >>
-  asm_rewrite_tac[]
-QED
-*)
 Theorem body_raise_custom_case_full_mods:
   !cx err.
     (!id positional kwargs tops params es.
@@ -200,7 +188,22 @@ Theorem body_raise_custom_case_full_mods:
        body_exprs_full_ok_mods mods exps cx es) ==>
     body_stmt_full_ok_mods mods exps cx (Raise (RaiseCustomError err))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  rewrite_tac[body_stmt_full_ok_mods_def, stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  pop_assum SUBST_ALL_TAC >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (Raise (RaiseCustomError err)))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyExprPreFactsTheory.supported_stmts_main_calls_mods >>
+     disch_then (qspecl_then [`bindings`, `Raise (RaiseCustomError err)`,
+       `ret_ty`, `env'`] mp_tac) >> simp[]) >>
+  irule (Q.SPEC `main_module (mods : (num option # toplevel list) list)`
+    bodyFullRaiseCustomErrorSupportTheory.compile_raise_custom_frag_full_at_support) >>
+  asm_rewrite_tac[] >>
+  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  asm_rewrite_tac[]
 QED
 
 Theorem body_assert_custom_case_full_mods:
