@@ -18,7 +18,11 @@ Definition inl_replay_resume_def:
        inl_site_boundary vs C C' lo D site
          (JointConfig stk cf.cf_params cf.cf_prov before cf.cf_fn cf.cf_inst cf.cf_state oms om hs h)
          k u.of_owner Us B u.of_params u.of_prov f0 fs0 a0 ss0 sites0 dyn0 /\
-       (if fs = [] then suspended = (f0,fs0,a0)::ss0
+       (if fs = [] then suspended = (f0,fs0,a0)::ss0 /\
+            a0.ia_inst.inst_outputs = MAP f0.if_var cf.cf_inst.inst_outputs /\
+            ~(fs0 = [] /\ f0.if_fn = site.site_caller /\
+              f0.if_state.vs_current_bb = site.site_block.bb_label /\
+              f0.if_state.vs_inst_idx = site.site_index)
         else fs = [f0] /\ fs0 = [] /\ suspended = ss0 /\
              active.ia_fn = a0.ia_fn /\ active.ia_entry = a0.ia_entry) /\
        inl_replay_resume vs C C' lo D site a0 fs0 ss0 stk Us sites0 dyn0)
@@ -46,7 +50,11 @@ Theorem inl_replay_resume_push:
     n owner U B HP H f fs a ss sites dyn /\
   inl_replay_resume vs C C' lo D site a fs ss stk U sites dyn /\
   (!id. id IN FDOM sites ==> MEM (FST id) (owner::MAP (\u. u.of_owner) U)) /\
-  (if fs' = [] then ss' = (f,fs,a)::ss
+  (if fs' = [] then ss' = (f,fs,a)::ss /\
+      a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+      ~(fs = [] /\ f.if_fn = site.site_caller /\
+        f.if_state.vs_current_bb = site.site_block.bb_label /\
+        f.if_state.vs_inst_idx = site.site_index)
    else fs' = [f] /\ fs = [] /\ ss' = ss /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry) ==>
   inl_replay_resume vs C C' lo D site a' fs' ss'
     (<|cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
@@ -88,7 +96,11 @@ Theorem inl_replay_resume_push_retained:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a ss sites dyn /\
   inl_replay_resume vs C C' lo D site a fs ss stk U sites dyn /\
-  (!id. id IN FDOM sites ==> MEM (FST id) (owner::MAP (\u. u.of_owner) U)) ==>
+  (!id. id IN FDOM sites ==> MEM (FST id) (owner::MAP (\u. u.of_owner) U)) /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  ~(fs = [] /\ f.if_fn = site.site_caller /\
+    f.if_state.vs_current_bb = site.site_block.bb_label /\
+    f.if_state.vs_inst_idx = site.site_index) ==>
   inl_replay_resume vs C C' lo D site b [] ((f,fs,a)::ss)
     (<|cf_fn := fn; cf_inst := i; cf_state := s; cf_params := PG;
        cf_prov := G; cf_tvar := tn.t_var|> :: stk)

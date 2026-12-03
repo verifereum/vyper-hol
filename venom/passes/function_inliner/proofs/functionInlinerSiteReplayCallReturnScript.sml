@@ -437,9 +437,10 @@ Theorem inl_site_replay_retained_call:
   joint_transition C (JointConfig stk PG G tn caller call_i s oms om hs h) NONE q' /\
   (fs = [] /\ caller = site.site_caller /\ s.vs_current_bb = site.site_block.bb_label ==>
    s.vs_inst_idx <> site.site_index) ==>
-  ?HP' f' b. inl_site_boundary vs C C' lo D site q' (SUC n) n
+  a.ia_inst.inst_outputs = MAP f.if_var call_i.inst_outputs /\
+  (?HP' f' b. inl_site_boundary vs C C' lo D site q' (SUC n) n
     (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) B HP' FEMPTY
-    f' [] b ((f,fs,a)::suspended) sites dyn
+    f' [] b ((f,fs,a)::suspended) sites dyn)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qpat_x_assum `joint_transition _ _ _ _`
@@ -469,6 +470,7 @@ Proof
    active_inst f.if_fn call_i f.if_state` by simp[] >>
   `ALL_DISTINCT (fn_labels a.ia_fn) /\ a.ia_inst.inst_opcode = INVOKE /\
    decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops) /\
+   a.ia_inst.inst_outputs = MAP f.if_var call_i.inst_outputs /\
    (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v) /\
    (!op. MEM op ops ==> op_taint (entry_taint with t_var := f.if_tvar) op = {})` by
     (drule_all inl_replay_retained_call_instruction >> simp[]) >>
@@ -476,6 +478,7 @@ Proof
   drule_all inl_replay_retained_activation >>
   disch_then (qspec_then `n` strip_assume_tac) >>
   qmatch_asmsub_abbrev_tac `inl_R _ _ _ _ _ _ [f'] b.ia_state` >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`MAP (op_prov H) ops`, `f'`, `b`] >>
   qpat_x_assum `q' = _` SUBST1_TAC >>
   simp[inl_site_boundary_def, Abbr`f'`] >>
@@ -529,6 +532,11 @@ Proof
   drule_all inl_site_replay_retained_call >> strip_tac >>
   qpat_assum `joint_transition _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_call_iff]) >>
+  `~(fs = [] /\ f.if_fn = site.site_caller /\
+     f.if_state.vs_current_bb = site.site_block.bb_label /\
+     f.if_state.vs_inst_idx = site.site_index)` by
+    (qpat_assum `inl_site_boundary _ _ _ _ _ _ _ n _ _ _ _ _ f fs a _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >> gvs[]) >>
   drule_all inl_replay_resume_push_retained >> strip_tac >>
   qexistsl_tac [`HP'`, `f'`, `[]`, `b`, `(f,fs,a)::suspended`] >>
   gvs[inl_joint_resume_def]
