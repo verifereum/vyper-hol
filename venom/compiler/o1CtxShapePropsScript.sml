@@ -1,3 +1,5 @@
+(* TOP-LEVEL: o1_ctx_shape_no_intret
+ * Shared by the O1 stage proofs. *)
 Theory o1CtxShapeProps
 Ancestors o1PassContract venomRetProps ctxLookupAgreeHelpers
 

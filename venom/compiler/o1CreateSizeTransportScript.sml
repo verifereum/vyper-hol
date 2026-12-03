@@ -690,7 +690,6 @@ Proof
      (impl_tac >- (simp[] >> metis_tac[ctx_agree_sym])) >>
      disch_then (mp_tac o Q.SPECL [`g`, `i`, `t`]) >>
      simp[]) >>
-  `raw_reachable vs pre.cu_context g i t` by metis_tac[] >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
