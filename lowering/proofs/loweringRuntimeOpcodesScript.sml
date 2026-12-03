@@ -186,6 +186,12 @@ Proof
   TRY (qexists_tac `root`) >> simp[] >> metis_tac[]
 QED
 
+val preserve_internal_function = preserve [materialize_internal_params_defaults,
+  UNDISCH opcode_every_internal_param_decls,
+  UNDISCH opcode_every_materialize_internal_params,
+  UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_fixed_region,
+  UNDISCH opcode_every_nonreentrant_lock, UNDISCH opcode_every_nonreentrant_unlock];
+
 Theorem opcode_every_internal_function:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
@@ -198,16 +204,11 @@ Theorem opcode_every_internal_function:
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_internal_function ce params rb nr key trans view ctor imm fbody ret st)))
 Proof
   strip_tac >> strip_tac >> strip_tac >>
-  simp[compile_internal_function_def] >>
-  let val ths = [materialize_internal_params_defaults,
-        UNDISCH opcode_every_internal_param_decls,
-        UNDISCH opcode_every_materialize_internal_params,
-        UNDISCH opcode_every_alloc_buffer, UNDISCH opcode_every_fixed_region,
-        UNDISCH opcode_every_nonreentrant_lock,
-        UNDISCH opcode_every_nonreentrant_unlock]
-  in
-    preserve ths >> disch_tac >> qid_spec_tac `st` >> preserve ths
-  end
+  Cases_on `rb` >> simp[compile_internal_function_def]
+  >- (preserve_internal_function >> disch_tac >> qid_spec_tac `st` >>
+      preserve_internal_function) >>
+  preserve_internal_function >> disch_tac >> qid_spec_tac `st` >>
+  preserve_internal_function
 QED
 
 Theorem opcode_every_entry_checks:

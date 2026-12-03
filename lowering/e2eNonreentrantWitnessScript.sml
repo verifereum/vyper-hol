@@ -131,13 +131,17 @@ Proof
   rewrite_tac[deploy_state_rel_def] >>
   MAP_EVERY exists_tac deploy_witnesses >>
   rewrite_tac[ctor_encoding, dep_env, dep_tx_eval] >>
+  rpt conj_tac
+  >~ [`wf_state _`]
+  >- simp ([p23_frame_def, p23_dep_rollback_def,
+            vfmExecutionPropTheory.wf_accounts_def,
+            vfmExecutionPropTheory.wf_account_state_def] @ frame_wf @ account_simps) >>
   simp ([p23_frame_def, p23_dep_rollback_def,
          layouts_agree_def, init_am, vfmStateTheory.account_empty_def,
          value_transfer_ok_def, accounts_after_transfer_def,
-         vfmTotalBalanceTheory.balance_bounded_def, vfmTotalBalanceTheory.total_balance_def,
-         vfmExecutionPropTheory.wf_accounts_def,
-         vfmExecutionPropTheory.wf_account_state_def] @
-        frame_wf @ account_simps) >>
+         vfmExecutionPropTheory.all_accounts_def,
+         vfmTotalBalanceTheory.balance_bounded_def, vfmTotalBalanceTheory.total_balance_def] @
+        account_simps) >>
   simp [vfmTotalBalanceTheory.total_balance_def, pred_setTheory.SUM_IMAGE_ZERO,
         vyperInterpreterTheory.bind_arguments_def, listTheory.REV_DEF,
         tx_block_fields_rel_def, p23_tx_params_def,
@@ -152,11 +156,12 @@ Triviality optimized_getters_source_typing:
     source_typing_ok ^tops ^am_call (^call_tx name data)
 Proof
   rpt strip_tac >>
-  gvs ([source_typing_ok_def, am_call_eval, p23_call_tx_def, empty_tx,
-        SIMP_RULE (srw_ss())
-          [init_am, contextTheory.global_nonreentrant_slot_def] check_run, tx_wt,
-         global_cells_typed_def, account_immutables_def,
-         vyperTypeContractTheory.constants_fold_module_def] @ machine_wt) >>
+  rewrite_tac[source_typing_ok_def, am_call_eval, p23_call_tx_def, empty_tx] >>
+  simp[SIMP_RULE (srw_ss()) [init_am, contextTheory.global_nonreentrant_slot_def] check_run,
+       tx_wt] >>
+  simp[global_cells_typed_def, account_immutables_def,
+       vyperTypeContractTheory.constants_fold_module_def] >>
+  gvs machine_wt >>
   rpt gen_tac >> Cases_on `addr = 2w` >>
   simp (vfmExecutionTheory.process_deletions_def :: account_simps)
 QED
@@ -204,7 +209,11 @@ Proof
   conj_tac
   >- (rewrite_tac[evm_state_ok_def] >>
       conj_tac
-      >- simp ([p23_frame_def, p23_dep_rollback_def] @ frame_wf) >>
+      >- (rewrite_tac[vfmExecutionPropTheory.wf_state_def] >>
+          rpt conj_tac
+          >~ [`EVERY (wf_context o FST) _`]
+          >- simp[p23_frame_def, vfmExecutionPropTheory.wf_context_def] >>
+          simp ([p23_frame_def, p23_dep_rollback_def] @ frame_wf)) >>
       fs[vfmTotalBalanceTheory.balance_bounded_def, vfmExecutionPropTheory.all_accounts_def,
          vfmCalldataBoundTheory.calldata_bounded_def, p23_frame_def, p23_dep_rollback_def,
          vfmCalldataBoundTheory.memory_paid_def, vfmCalldataBoundTheory.frames_paid_def,
@@ -214,15 +223,22 @@ Proof
   conj_tac >- simp[p23_frame_def] >>
   conj_tac
   >- (rewrite_tac[frame_tx_rel_def] >>
-      simp[p23_frame_def, p23_call_tx_def, empty_tx] >>
-      conj_tac
-      >- simp ([vfmStateTheory.account_empty_def, vfmStateTheory.update_account_def] @
+      rpt conj_tac
+      >~ [`_ = account_empty _`]
+      >- simp ([p23_call_tx_def, empty_tx, vfmStateTheory.account_empty_def,
+                vfmStateTheory.update_account_def] @
                account_simps) >>
+      simp[p23_frame_def, p23_call_tx_def, empty_tx] >>
       simp[tx_block_fields_rel_def, p23_tx_params_def, loweringStateRelDefsTheory.tx_env_ok_def]) >>
   conj_tac
   >- (rewrite_tac[world_rel_def, next_source_machine_def, optimized_getters_accounts] >>
-      simp ([am_call_eval, p23_dep_rollback_def, p23_call_tx_def, empty_tx, LET_THM,
-             value_transfer_ok_def, accounts_after_transfer_def] @ account_simps)) >>
+      conj_tac
+      >- simp ([am_call_eval, p23_call_tx_def, empty_tx, LET_THM,
+                value_transfer_ok_def] @ account_simps) >>
+      conj_tac
+      >- simp ([am_call_eval, p23_dep_rollback_def, p23_call_tx_def, empty_tx, LET_THM,
+                accounts_after_transfer_def] @ account_simps) >>
+      simp[am_call_eval, p23_dep_rollback_def, LET_THM]) >>
   simp ([next_source_machine_def, optimized_getters_accounts, am_call_eval,
          p23_frame_def, p23_call_tx_def, empty_tx, p23_dep_rollback_def, LET_THM,
          source_deployment_rel_def, layouts_agree_def, vfmStateTheory.update_account_def,

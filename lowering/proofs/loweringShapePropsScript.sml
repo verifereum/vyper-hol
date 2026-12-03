@@ -9140,7 +9140,7 @@ val shape_dispatch_bytescompare_tac =
   gen_tac >> simp[] >> irule shape_step_as_stack_val_mode >>
   shape_under_tac shape_step_emit_op_plain_mode `\st. T` >> simp[shape_mode_stable_def] >> shape_opcode_tac])
 ;
-val dispatch_member_variable_tac = (
+val dispatch_member_args_tac = (
   `~supported_expr_exists (expr_shape_root_mode static) (HD args)` by
     (irule expr_shape_list_hd >> Cases_on `static` >> gvs[builtin_arity_def]) >>
   `~supported_expr_exists (expr_shape_root_mode static) (HD (TL args))` by
@@ -9149,12 +9149,16 @@ val dispatch_member_variable_tac = (
      Cases_on `static` >> gvs[builtin_arity_def]) >>
   assume_tac (Q.SPEC `cenv` cenv_shape_ok_stable_mode) >>
   CONV_TAC (LAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
-  simp[compile_builtin_dispatch_body_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  simp[compile_builtin_dispatch_body_def] >> CONV_TAC (DEPTH_CONV ETA_CONV))
+;
+val dispatch_member_needle_tac = (
   shape_dispatch_lower_tac `\st. cenv_shape_mode_ok static st cenv` `needle` all_tac >>
   qabbrev_tac `NeedleFrame = \st. cenv_shape_mode_ok static st cenv /\ plain_operand st needle` >>
   `shape_mode_stable static NeedleFrame` by
     (simp[Abbr `NeedleFrame`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[cenv_shape_ok_stable_mode] >>
-     mp_tac (Q.SPEC `[needle]` shape_stable_plain_operands_mode) >> simp[]) >>
+     mp_tac (Q.SPEC `[needle]` shape_stable_plain_operands_mode) >> simp[]))
+;
+val dispatch_member_result_tac = (
   irule shape_step_uncurry_mode >>
   qexists_tac `\v st. NeedleFrame st /\ value_shape_ok st v` >> reverse conj_tac
   >- (irule shape_step_conseq_mode >> irule_at Any shape_step_frame_mode >>
@@ -9445,8 +9449,9 @@ Resume compile_builtin_dispatch_body_shape_mode[bop]:
       >~ [`HD (TL args) = Builtin ann bi elems`]
       >- (Cases_on `bi`
           >~ [`HD (TL args) = Builtin ann (MakeArray opt bnd) elems`]
-          >- dispatch_member_literal_tac >> dispatch_member_variable_tac) >>
-      dispatch_member_variable_tac) >>
+          >- dispatch_member_literal_tac >>
+          dispatch_member_args_tac >> dispatch_member_needle_tac >> dispatch_member_result_tac) >>
+      dispatch_member_args_tac >> dispatch_member_needle_tac >> dispatch_member_result_tac) >>
   Cases_on `is_bytestring_type (expr_type (HD args)) /\ (b = Eq \/ b = NotEq)`
   >- shape_dispatch_bytescompare_tac >>
   `HD (TL args) = EL 1 args` by
