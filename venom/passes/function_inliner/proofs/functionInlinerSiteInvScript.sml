@@ -60,12 +60,15 @@ End
 
 Definition inlined_frames_fit_def:
   inlined_frames_fit vs C <=>
-    !fn inst s.
-      raw_reachable vs C fn inst s /\ inst.inst_opcode = ALLOCA /\
-      FLOOKUP s.vs_allocas inst.inst_id = NONE ==>
-      s.vs_alloca_next + alloca_size inst < dimword (:256) /\
-      (ctx_has_dalloca C ==>
-       s.vs_alloca_next + alloca_size inst <= w2n vs.vs_initial_fmp)
+    (!fn inst s.
+       raw_reachable vs C fn inst s /\ inst.inst_opcode = ALLOCA /\
+       FLOOKUP s.vs_allocas inst.inst_id = NONE ==>
+       s.vs_alloca_next + alloca_size inst < dimword (:256) /\
+       (ctx_has_dalloca C ==>
+        s.vs_alloca_next + alloca_size inst <= w2n vs.vs_initial_fmp)) /\
+    ((?fn inst s. raw_reachable vs C fn inst s) ==>
+     vs.vs_alloca_next < dimword (:256) /\
+     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp))
 End
 
 Theorem raw_reachable_call_path[local]:
@@ -278,19 +281,41 @@ Proof
   rw[] >> fs[] >> decide_tac
 QED
 
+Theorem raw_reachable_inliner_root_entry[local]:
+  !vs C fn inst s. raw_reachable vs C fn inst s ==>
+  ?root first t bb.
+    raw_reachable vs C root first t /\ entry_block root = SOME bb /\
+    t.vs_current_bb = bb.bb_label /\
+    t.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+    t.vs_alloca_next = vs.vs_alloca_next
+Proof
+  ho_match_mp_tac raw_reachable_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (rename1 `active_inst fn inst t` >>
+      drule enters_block_alloca_fields >> simp[] >> strip_tac >>
+      drule entry_after_phis >> simp[] >> strip_tac >>
+      qexistsl_tac [`fn`, `inst`, `t`, `bb`] >> simp[] >>
+      metis_tac[raw_reachable_entry]) >>
+  metis_tac[]
+QED
+
 Theorem inlined_allocas_fit_frames_fit:
   EVERY wf_function C.ctx_functions /\ inlined_allocas_fit vs C ==>
   inlined_frames_fit vs C
 Proof
-  rw[inlined_frames_fit_def] >>
-  drule_all inlined_alloca_budget_at_state >> strip_tac >>
-  `active_inst fn inst s` by
-    (qpat_x_assum `raw_reachable _ _ _ _ _` mp_tac >>
-     simp[Once raw_reachable_cases] >> metis_tac[]) >>
-  drule_all active_alloca_in_reachable_fn >> strip_tac >>
-  `inst.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
-  drule_all_then assume_tac remaining_alloca_budget_member >>
-  res_tac >> decide_tac
+  rewrite_tac[inlined_frames_fit_def] >> strip_tac >> conj_tac
+  >- (rw[] >>
+      drule_all inlined_alloca_budget_at_state >> strip_tac >>
+      `active_inst fn inst s` by
+        (qpat_x_assum `raw_reachable _ _ _ _ _` mp_tac >>
+         simp[Once raw_reachable_cases] >> metis_tac[]) >>
+      drule_all active_alloca_in_reachable_fn >> strip_tac >>
+      `inst.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
+      drule_all_then assume_tac remaining_alloca_budget_member >>
+      res_tac >> decide_tac) >>
+  strip_tac >> drule raw_reachable_inliner_root_entry >> strip_tac >>
+  fs[inlined_allocas_fit_def, LET_THM] >> first_x_assum drule_all >>
+  rw[] >> fs[] >> decide_tac
 QED
 
 Theorem inliner_site_inv_stage_inv:
