@@ -1,6 +1,7 @@
 Theory functionInlinerSiteRun
 Ancestors
-  functionInlinerSiteRel functionInlinerSiteStep o1LowerDloadRangeTransport
+  functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
+  o1LowerDloadRangeTransport
   o1LowerDloadRelocationKernel o1LowerDloadShared o1PassContract functionInlinerSiteInv
   o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
   functionInlinerPhiTransport functionInlinerSiteLayout
@@ -218,6 +219,66 @@ Proof
   simp[rewrite_inline_inst_def, clone_instruction_def, SF boolSimps.COND_elim_ss]
 QED
 
+Triviality inl_drop_rewritten_prefix:
+  LENGTH pre = k ==> DROP k ((pre ++ w) ++ c) = w ++ c
+Proof
+  strip_tac >> qpat_x_assum `LENGTH pre = k` (SUBST_ALL_TAC o GSYM) >>
+  PURE_ONCE_REWRITE_TAC [GSYM APPEND_ASSOC] >>
+  PURE_REWRITE_TAC [MATCH_MP
+    (Q.SPECL [`pre`, `LENGTH pre`] DROP_APPEND2)
+    (Q.SPEC `LENGTH pre` LESS_EQ_REFL)] >>
+  simp[]
+QED
+
+Theorem inl_site_clone_rewrite:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
+  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
+  get_instruction cb k = SOME inst ==>
+  let args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands;
+      outs = (EL i source.bb_instructions).inst_outputs;
+      labs = fn_labels callee;
+      a = rewrite_inline_insts args outs r
+            (MAP (clone_instruction p labs) (TAKE k cb.bb_instructions)) 0;
+      w = rewrite_inline_inst args outs r (clone_instruction p labs inst) (SND a);
+      c = rewrite_inline_insts args outs r
+            (MAP (clone_instruction p labs) (DROP (SUC k) cb.bb_instructions)) (SND w)
+  in ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+    MAP inline_inst_fields (DROP k tb.bb_instructions) = MAP inline_inst_fields (FST w ++ FST c)
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  fs[get_instruction_def, AllCaseEqs()] >>
+  `cb.bb_instructions = TAKE k cb.bb_instructions ++ inst::DROP (SUC k) cb.bb_instructions` by
+    metis_tac[TAKE_DROP, DROP_CONS_EL] >>
+  `EVERY (\j. j.inst_opcode <> RET /\ j.inst_opcode <> RETFMP)
+     (TAKE k cb.bb_instructions)` by
+    (simp[EVERY_EL, LENGTH_TAKE_EQ, EL_TAKE] >> rpt strip_tac >>
+     fs[bb_well_formed_def] >>
+     qpat_x_assum `!j. _ /\ is_terminator _ ==> _` (qspec_then `n` mp_tac) >>
+     simp[is_terminator_def] >> decide_tac) >>
+  mp_tac (Q.INST [`pre` |-> `TAKE k cb.bb_instructions`,
+       `post` |-> `DROP (SUC k) cb.bb_instructions`] (SPEC_ALL inl_site_clone_fetch)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `cb.bb_instructions = TAKE _ _ ++ _` (K ALL_TAC) >>
+  simp_tac (srw_ss()) [LET_THM] >>
+  disch_then (qx_choose_then `tb` strip_assume_tac) >>
+  qexists_tac `tb` >> conj_tac >- metis_tac[] >>
+  `!args outs r p labs n. LENGTH (FST (rewrite_inline_insts args outs r
+    (MAP (clone_instruction p labs) (TAKE k cb.bb_instructions)) n)) = k` by
+    (rpt gen_tac >> irule EQ_TRANS >> qexists_tac `LENGTH (TAKE k cb.bb_instructions)` >>
+     simp[LENGTH_TAKE_EQ] >>
+     metis_tac[inl_rewrite_clone_prefix_length, LENGTH_TAKE_EQ, LESS_IMP_LESS_OR_EQ]) >>
+  qpat_x_assum `MAP inline_inst_fields tb.bb_instructions = _`
+    (mp_tac o Q.AP_TERM `DROP k`) >>
+  rewrite_tac[MAP_DROP] >>
+  simp[inl_drop_rewritten_prefix]
+QED
+
 Theorem inl_site_clone_inst:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -233,19 +294,9 @@ Theorem inl_site_clone_inst:
          get_instruction tb k = SOME j /\
          inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)
 Proof
-  strip_tac >> fs[get_instruction_def, AllCaseEqs()] >>
-  `cb.bb_instructions = TAKE k cb.bb_instructions ++ inst::DROP (SUC k) cb.bb_instructions` by
-    metis_tac[TAKE_DROP, DROP_CONS_EL] >>
-  `EVERY (\j. j.inst_opcode <> RET /\ j.inst_opcode <> RETFMP)
-     (TAKE k cb.bb_instructions)` by
-    (simp[EVERY_EL, LENGTH_TAKE_EQ, EL_TAKE] >> rpt strip_tac >>
-     fs[bb_well_formed_def] >>
-     qpat_x_assum `!j. _ /\ is_terminator _ ==> _` (qspec_then `n` mp_tac) >>
-     simp[is_terminator_def] >> decide_tac) >>
-  mp_tac (Q.INST [`pre` |-> `TAKE k cb.bb_instructions`,
-       `post` |-> `DROP (SUC k) cb.bb_instructions`] (SPEC_ALL inl_site_clone_fetch)) >>
+  strip_tac >>
+  mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `cb.bb_instructions = TAKE _ _ ++ _` (K ALL_TAC) >>
   `(clone_instruction p (fn_labels callee) inst).inst_opcode = inst.inst_opcode` by
     simp[clone_instruction_def] >>
   simp_tac (srw_ss()) [LET_THM, rewrite_inline_inst_def,
@@ -253,17 +304,99 @@ Proof
     ASSUME ``~is_param_opcode inst.inst_opcode``,
     ASSUME ``inst.inst_opcode <> RET``, ASSUME ``inst.inst_opcode <> RETFMP``] >>
   disch_then (qx_choose_then `tb` strip_assume_tac) >>
-  qexists_tac `tb` >> conj_tac >- metis_tac[] >>
-  `LENGTH (FST (rewrite_inline_insts (rotate_invoke_ops (EL i source.bb_instructions).inst_operands)
-    (EL i source.bb_instructions).inst_outputs r
-    (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0)) = k` by
-    (irule EQ_TRANS >> qexists_tac `LENGTH (TAKE k cb.bb_instructions)` >>
-     simp[LENGTH_TAKE_EQ] >>
-     metis_tac[inl_rewrite_clone_prefix_length, LENGTH_TAKE_EQ, LESS_IMP_LESS_OR_EQ]) >>
-  qpat_x_assum `MAP inline_inst_fields tb.bb_instructions = _` mp_tac >>
-  simp[LIST_EQ_REWRITE, EL_MAP, EL_APPEND_EQN] >> strip_tac >>
-  `k < LENGTH tb.bb_instructions` by decide_tac >> simp[] >>
-  first_x_assum (qspec_then `k` mp_tac) >> simp[]
+  qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _`
+    (strip_assume_tac o REWRITE_RULE [MAP_EQ_CONS]) >>
+  rename1 `DROP k tb.bb_instructions = h::tail` >>
+  qexistsl_tac [`tb`, `h`] >> metis_tac[inl_get_instruction_at_suffix]
+QED
+
+Triviality inl_rewrite_param_index:
+  !pre j.
+    EVERY (\i. is_param_opcode i.inst_opcode) pre /\
+    j + LENGTH pre <= LENGTH args ==>
+    SND (rewrite_inline_insts args outs r (MAP (clone_instruction p labs) pre) j) =
+    j + LENGTH pre
+Proof
+  Induct >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
+  rpt strip_tac >>
+  `j < LENGTH args /\ (j+1) + LENGTH pre <= LENGTH args` by decide_tac >>
+  simp[rewrite_inline_inst_def, clone_instruction_def]
+QED
+
+Theorem inl_site_clone_param:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
+  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
+  get_instruction cb k = SOME inst /\ is_param_opcode inst.inst_opcode /\
+  EVERY (\j. is_param_opcode j.inst_opcode) (TAKE k cb.bb_instructions) /\
+  args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands /\ k < LENGTH args ==>
+  ?tb j. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+         get_instruction tb k = SOME j /\ j.inst_opcode = ASSIGN /\
+         j.inst_operands = [EL k args] /\
+         j.inst_outputs = MAP (STRCAT p) inst.inst_outputs
+Proof
+  strip_tac >>
+  `k < LENGTH cb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
+      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k` by
+    (irule EQ_TRANS >> qexists_tac `0 + LENGTH (TAKE k cb.bb_instructions)` >>
+     conj_tac >- (irule inl_rewrite_param_index >> simp[LENGTH_TAKE_EQ] >>
+                  metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+     simp[LENGTH_TAKE_EQ]) >>
+  `is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode` by
+    simp[clone_instruction_def] >>
+  mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac (srw_ss()) [LET_THM, rewrite_inline_inst_def,
+    GSYM (ASSUME ``args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands``),
+    ASSUME ``is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode``,
+    ASSUME ``k < LENGTH (args:operand list)``,
+    ASSUME ``SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
+      (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k``] >>
+  disch_then (qx_choose_then `tb` strip_assume_tac) >>
+  qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _`
+    (strip_assume_tac o REWRITE_RULE [MAP_EQ_CONS]) >>
+  rename1 `DROP k tb.bb_instructions = h::tail` >>
+  drule inl_get_instruction_at_suffix >> strip_tac >>
+  qexistsl_tac [`tb`, `h`] >>
+  fs[inline_inst_fields_def, clone_instruction_def, ETA_THM] >>
+  metis_tac[]
+QED
+
+Theorem inl_site_clone_return_suffix:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
+  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
+  get_instruction cb k = SOME inst /\
+  (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) ==>
+  ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+    MAP inline_inst_fields (DROP k tb.bb_instructions) =
+    MAP inline_inst_fields
+      (FST (rewrite_inline_inst []
+         (EL i source.bb_instructions).inst_outputs r
+         (clone_instruction p (fn_labels callee) inst) 0))
+Proof
+  strip_tac >>
+  `k < LENGTH cb.bb_instructions /\ EL k cb.bb_instructions = inst` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `SUC k = LENGTH cb.bb_instructions` by
+    (fs[bb_well_formed_def] >>
+     qpat_x_assum `!j. _ /\ is_terminator _ ==> _` (qspec_then `k` mp_tac) >>
+     simp[is_terminator_def] >> decide_tac) >>
+  mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[LET_THM, rewrite_inline_inst_def, rewrite_inline_insts_def,
+       is_param_opcode_def, clone_instruction_def]
 QED
 
 Theorem inl_site_caller_phi_prefix:

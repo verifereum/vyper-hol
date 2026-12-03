@@ -169,7 +169,7 @@ Proof
       inl_vars_agree_def, lookup_var_def, ld_shared_agree_def]
 QED
 
-Triviality inl_get_instruction_at_suffix:
+Theorem inl_get_instruction_at_suffix:
   DROP n bb.bb_instructions = i::suffix ==>
   get_instruction bb n = SOME i
 Proof
