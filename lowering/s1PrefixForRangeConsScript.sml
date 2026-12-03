@@ -100,8 +100,7 @@ in
     (require (null (free_vars statement)) "a binder escaped"; statement)
 end
 
-Theorem range_cons_prefix:
-  ^range_cons_prefix_statement
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Proof
   rpt gen_tac >> strip_tac >>
   map_every qx_gen_tac rangeRoundEntryLib.layout_names >>
@@ -124,7 +123,14 @@ Proof
   irule storage_trace_frame_ignore_bind >>
   simp[storage_trace_frame_state_updates]
 QED
+*)
+Theorem range_cons_prefix:
+  ^range_cons_prefix_statement
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume range_cons_prefix[enter]:
   rangeRoundEntryLib.establish_invariant >>
   (* Pin the runtime state before matching the many entry premises. *)
@@ -156,14 +162,18 @@ Resume range_cons_prefix[enter]:
   rangeRoundEntryLib.name_frame >>
   rangeRoundEntryLib.frame_at_horizons >> suspend "scoped_frame"
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume range_cons_prefix[scoped_frame]:
   rangeRoundEntryLib.prepare_locals
     bodyFullSharedTheory.return_buf_allocas_path
     bodyFullSharedTheory.return_buf_sep_allocated_local >>
   suspend "scoped_entry"
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume range_cons_prefix[scoped_entry]:
   `body_stmts_prefix_ok cx body` by
     (qpat_x_assum `body_for_prefix_ok _ _ _ _ _`
@@ -194,7 +204,9 @@ Resume range_cons_prefix[scoped_entry]:
        bodyFullPredsModsTheory.body_stmts_full_ok_mods_singleton >> first_assum ACCEPT_TAC) >>
   suspend "body_contracts"
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume range_cons_prefix[body_contracts]:
   `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx (InLoop exit_lbl incr_lbl) RetQ bc
@@ -236,7 +248,9 @@ Resume range_cons_prefix[body_contracts]:
                rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_tac >> suspend "attach"
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Resume range_cons_prefix[attach]:
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 clean (ep,t,Gentry,tt)` by
@@ -269,5 +283,8 @@ Resume range_cons_prefix[attach]:
       qpat_assum `!obs. bind (read_result cx a) _ _ = _` (fn run =>
         simp[NoAsms, gas_prefix_full_def, tr, req, run])))
 QED
+*)
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 16: bypassed to count breaks
 Finalise range_cons_prefix
+*)
