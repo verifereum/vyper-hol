@@ -41,6 +41,13 @@ Definition inl_paid_allocas_def:
                   id = f.if_alloca_id aid}
 End
 
+Theorem inl_paid_allocas_cons:
+  inl_paid_allocas (f::fs) =
+    IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas) UNION inl_paid_allocas fs
+Proof
+  simp[EXTENSION, inl_paid_allocas_def, IN_IMAGE] >> metis_tac[]
+QED
+
 Definition inl_frontier_def:
   inl_frontier frames (s:venom_state) (t:venom_state) <=>
     s.vs_alloca_next +
@@ -81,3 +88,12 @@ Definition inl_R_def:
     inl_site_memory_agree sites dyn lo tn.t_mem s.vs_memory t.vs_memory /\
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t
 End
+
+Theorem inl_R_initial:
+  f.if_state.vs_vars = FEMPTY /\ f.if_state.vs_allocas = FEMPTY ==>
+  inl_R lo D tn FEMPTY FEMPTY clone_ids [f] f.if_state
+Proof
+  simp[inl_R_def, inl_frontier_def, inl_vars_agree_def, lookup_var_def,
+       inl_site_memory_agree_def, ld_memory_agree_def, ld_shared_agree_refl,
+       SUM_IMAGE_EMPTY]
+QED
