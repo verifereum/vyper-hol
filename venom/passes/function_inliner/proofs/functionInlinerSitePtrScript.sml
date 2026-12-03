@@ -343,9 +343,10 @@ Theorem inline_ptr_one_site_fields[local]:
           (clone_function (inline_prefix ist.is_inline_count) callee).fn_blocks 0)))))
 Proof
   strip_tac >>
-  drule functionInlinerWfTheory.find_invoke_site_indices >> strip_tac >>
-  `(EL i (EL b caller.fn_blocks).bb_instructions).inst_opcode = INVOKE` by
-    (drule functionInlinerOriginTheory.find_invoke_site_signature >> simp[]) >>
+  `b < LENGTH caller.fn_blocks /\
+    i < LENGTH (EL b caller.fn_blocks).bb_instructions /\
+    (EL i (EL b caller.fn_blocks).bb_instructions).inst_opcode = INVOKE` by
+    (drule functionInlinerWfTheory.find_invoke_site_indices >> simp[]) >>
   qpat_x_assum `inline_one_site _ _ _ _ = _` mp_tac >>
   simp[inline_one_site_def, pairTheory.UNCURRY] >> CASE_TAC >>
   simp[] >> strip_tac >> gvs[inline_ptr_fields_fix_phis] >>
@@ -2223,7 +2224,10 @@ Proof
   `~isPREFIX "inl" v \/ ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) v` by
     (qpat_x_assum `inliner_site_fresh _ _` mp_tac >>
      simp[inliner_site_fresh_def, EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS,
-          Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
+          Excl "isPREFIX", Excl "isPREFIX_def"] >>
+     fs[fn_insts_def, MEM_fn_insts_blocks_iff, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+     metis_tac[cfgTransformProofsTheory.inst_output_in_fn_all_vars,
+               cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars]) >>
   `~isPREFIX (inline_prefix ist.is_inline_count) v` by
     (irule functionInlinerWfTheory.inline_label_bound_fresh >> metis_tac[]) >>
   metis_tac[stringTheory.isPREFIX_STRCAT]
@@ -2283,7 +2287,7 @@ Proof
   strip_tac >> Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0`
   >- gvs[inline_one_site_def] >>
   PairCases_on `x` >> simp[] >>
-  drule find_invoke_site_signature >> simp[] >> strip_tac >>
+  drule functionInlinerWfTheory.find_invoke_site_indices >> simp[] >> strip_tac >>
   qexists_tac `args` >>
   simp[decode_invoke_def] >>
   `MEM (EL x1 (EL x0 caller.fn_blocks).bb_instructions) (fn_insts caller)` by

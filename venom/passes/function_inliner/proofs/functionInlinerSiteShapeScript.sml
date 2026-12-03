@@ -6,7 +6,7 @@ Ancestors
   functionInlinerWf functionInlinerDefs ptrDiscipline unitShapeDefs venomInst
   callLayoutDefs pointerConfinedDefs o1LowerDloadClosure o1PassContract venomWf
   list option rich_list arithmetic pred_set words functionInlinerPhiTransport functionInlinerNamespace string irSupply
-  cfgNormSupplySim fmpStepStructural fnPlanLineageDemand makeSsaCurrentCfg
+  cfgNormSupplySim cfgTransformProps fmpStepStructural fnPlanLineageDemand makeSsaCurrentCfg
   o1FnScheduleDecompHelpers simplifyCfgDataflow
 
 Theorem inline_at_site_split:
@@ -82,7 +82,7 @@ Proof
   Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0` >>
   simp[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
   rename1 `find_invoke_site _ _ _ 0 = SOME (b,i)` >>
-  drule find_invoke_site_indices >> drule find_invoke_site_signature >>
+  drule find_invoke_site_indices >>
   simp[] >> rpt strip_tac >>
   qabbrev_tac `spliced = SND (inline_call_site
     (inline_prefix ist.is_inline_count)
@@ -197,12 +197,43 @@ Theorem inliner_reachable_ctx_edge[local]:
   fn_directly_calls C nm target
 Proof
   rw[fn_directly_calls_def] >>
-  drule lookup_function_MEM >> drule lookup_function_name >> strip_tac >>
+  drule lookup_function_MEM >> drule fmpAnalysisPropsTheory.lookup_function_name >> strip_tac >>
   simp[reachable_ctx_def, MEM_FILTER] >> rpt strip_tac >>
   rename1 `MEM src C.ctx_functions` >>
   `lookup_function src.fn_name C.ctx_functions = SOME src` by
     (irule fmp_lookup_function_self >> fs[inliner_shape_ok_def]) >>
   metis_tac[]
+QED
+
+Theorem inliner_reachable_call_target_external:
+  inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  inst.inst_operands = Label target::args ==>
+  ~MEM target (fn_labels fn)
+Proof
+  rpt strip_tac >>
+  drule_all inliner_root_invoke >> strip_tac >>
+  drule_all inliner_reachable_call_edge >> strip_tac >>
+  `target <> fn.fn_name` by
+    (strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]) >>
+  gvs[inliner_shape_ok_def] >> metis_tac[]
+QED
+
+Theorem inliner_reachable_clone_call_signature:
+  !ctx fn inst target args p.
+    inliner_shape_ok ctx /\ MEM fn (reachable_ctx ctx).ctx_functions /\
+    MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+    inst.inst_operands = Label target::args ==>
+    (clone_instruction p (fn_labels fn) inst).inst_operands =
+      Label target::MAP (clone_operand p (fn_labels fn)) args /\
+    LENGTH (clone_instruction p (fn_labels fn) inst).inst_outputs =
+      LENGTH inst.inst_outputs /\
+    (clone_instruction p (fn_labels fn) inst).inst_opcode = INVOKE
+Proof
+  rpt strip_tac >>
+  `~MEM target (fn_labels fn)` by
+    (irule inliner_reachable_call_target_external >> metis_tac[]) >>
+  metis_tac[clone_instruction_call_signature]
 QED
 
 Theorem inline_one_site_call_path:
@@ -229,7 +260,7 @@ Proof
     metis_tac[inline_one_site_selected_call, inliner_reachable_call_path] >>
   `inliner_call_path C callee.fn_name fn.fn_name` by
     metis_tac[inliner_reachable_call_path] >>
-  gvs[] >> metis_tac[inliner_call_path_trans]
+  gvs[inliner_call_path_def] >> metis_tac[TC_TRANSITIVE, transitive_def]
 QED
 
 Theorem inline_at_site_edge_path[local]:
@@ -245,7 +276,7 @@ Proof
     (strip_assume_tac o REWRITE_RULE [fn_directly_calls_def]) >>
   rename1 `lookup_function nm _ = SOME out` >>
   `MEM out fns /\ out.fn_name = nm` by
-    (fs[] >> metis_tac[lookup_function_MEM, lookup_function_name]) >>
+    (fs[] >> metis_tac[lookup_function_MEM, fmpAnalysisPropsTheory.lookup_function_name]) >>
   drule_all inline_at_site_function_origin >> strip_tac
   >- (irule TC_SUBSET >> rw[fn_directly_calls_def] >>
       `lookup_function out.fn_name C.ctx_functions = SOME out` by
@@ -537,7 +568,7 @@ Proof
   fs[fn_directly_calls_def] >>
   rename1 `lookup_function caller _ = SOME fn` >>
   `MEM fn (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
-   fn.fn_name = caller` by metis_tac[lookup_function_MEM, lookup_function_name] >>
+   fn.fn_name = caller` by metis_tac[lookup_function_MEM, fmpAnalysisPropsTheory.lookup_function_name] >>
   drule_all inline_at_site_call_origin >> strip_tac >> gvs[]
 QED
 
@@ -904,7 +935,7 @@ Proof
   Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0` >>
   fs[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
   rename1 `find_invoke_site _ _ _ _ = SOME (b,i)` >>
-  drule find_invoke_site_indices >> drule find_invoke_site_signature >>
+  drule find_invoke_site_indices >>
   simp[] >> rpt strip_tac >>
   qabbrev_tac `bb = EL b caller.fn_blocks` >>
   `MEM (EL i bb.bb_instructions) (fn_insts caller)` by
@@ -1267,7 +1298,7 @@ Theorem inline_cfg_find_site:
     (\l. ?cb. lookup_block l callee.fn_blocks = SOME cb /\ inline_cfg_returns cb)
 Proof
   strip_tac >> simp[LET_THM] >>
-  drule find_invoke_site_indices >> drule find_invoke_site_signature >> simp[] >>
+  drule find_invoke_site_indices >> simp[] >>
   rpt (disch_then strip_assume_tac) >>
   qabbrev_tac `bb = EL b caller.fn_blocks` >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
@@ -1617,9 +1648,25 @@ Proof
   `MEM ri (clone_basic_block p (fn_labels callee) cb).bb_instructions` by
     (qpat_x_assum `Abbrev (ub = _)` (assume_tac o REWRITE_RULE[markerTheory.Abbrev_def]) >>
      `ri.inst_opcode <> ASSIGN /\ ri.inst_opcode <> JMP` by simp[] >>
-     metis_tac[rewrite_inline_block_survivor, pairTheory.PAIR]) >>
+     `MEM ub (FST (rewrite_inline_blocks
+       (rotate_invoke_ops (EL i bb.bb_instructions).inst_operands)
+       (EL i bb.bb_instructions).inst_outputs r
+       [clone_basic_block p (fn_labels callee) cb] 0))` by
+       simp[rewrite_inline_blocks_map] >>
+     drule_all rewrite_inline_blocks_survivor >> simp[]) >>
   fs[clone_basic_block_def, MEM_MAP, clone_instruction_def] >>
   rename1 `MEM source cb.bb_instructions` >> qexists `source` >> gvs[]
+QED
+
+Theorem inline_invoke_suffix_nonphi:
+  bb_well_formed bb /\ i < LENGTH bb.bb_instructions /\
+  (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
+  EVERY (\inst. inst.inst_opcode <> PHI) (DROP (SUC i) bb.bb_instructions)
+Proof
+  simp[EVERY_EL, LENGTH_DROP, EL_DROP] >> rpt strip_tac >>
+  `n + SUC i < LENGTH bb.bb_instructions` by decide_tac >>
+  `(EL i bb.bb_instructions).inst_opcode <> PHI` by simp[] >>
+  drule_all venomExecProofsTheory.phi_before_non_phi >> decide_tac
 QED
 
 Theorem inline_cfg_raw_phi_return:
@@ -1638,7 +1685,7 @@ Proof
     (sg `tbb = <|bb_label := r; bb_instructions := DROP (SUC i) bb.bb_instructions|>`
      >- metis_tac[SOME_11] >>
      pop_assum (mp_tac o Q.AP_TERM `basic_block_bb_instructions`) >> simp[]) >>
-  drule_all inline_invoke_suffix_nonphi >> gvs[EVERY_MEM, ADD1]
+  drule_all inline_invoke_suffix_nonphi >> gvs[EVERY_MEM]
 QED
 
 Definition inline_cfg_phi_origins_def:
@@ -2414,11 +2461,11 @@ Theorem site_names_fields[local]:
     inst.inst_outputs ++ FLAT (MAP (\op. case op of Var v => [v] | _ => [])
       inst.inst_operands)) (fn_insts fn))) <=>
   EVERY (\bb. P bb.bb_label) fn.fn_blocks /\
-  EVERY (inline_inst_vars_in P) (fn_insts fn)
+  EVERY (inst_vars_in P) (fn_insts fn)
 Proof
   simp[fn_labels_def, EVERY_APPEND, EVERY_FLAT, EVERY_MAP,
        combinTheory.o_DEF, site_operand_names] >>
-  simp[GSYM inline_inst_vars_in_def, SF ETA_ss]
+  simp[GSYM inst_vars_in_operands, SF ETA_ss]
 QED
 
 Theorem site_fresh_fields[local]:
@@ -2429,11 +2476,11 @@ Theorem site_fresh_fields[local]:
     EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
       ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label)
       fn.fn_blocks /\
-    EVERY (inline_inst_vars_in (\v. ~isPREFIX "inl" v \/
+    EVERY (inst_vars_in (\v. ~isPREFIX "inl" v \/
       ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) v))
       (fn_insts fn)) (reachable_ctx C).ctx_functions
 Proof
-  simp[inliner_site_fresh_def, site_names_fields,
+  simp[inliner_site_fresh_def, site_names_fields, fn_labels_def, fn_all_vars_in, EVERY_MAP,
        Excl "isPREFIX", Excl "isPREFIX_def"]
 QED
 
@@ -2456,20 +2503,20 @@ Theorem inline_one_site_vars_in_context[local]:
   inliner_shape_ok C /\ MEM caller (reachable_ctx C).ctx_functions /\
   MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site_id ist = SOME (caller',ist') /\
-  EVERY (inline_inst_vars_in P) (fn_insts caller) /\
+  EVERY (inst_vars_in P) (fn_insts caller) /\
   (!v. P (STRCAT (inline_prefix ist.is_inline_count) v)) ==>
-  EVERY (inline_inst_vars_in P) (fn_insts caller')
+  EVERY (inst_vars_in P) (fn_insts caller')
 Proof
   strip_tac >>
   Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0`
   >- gvs[inline_one_site_def] >>
   PairCases_on `x` >>
-  drule find_invoke_site_indices >> drule find_invoke_site_signature >>
+  drule find_invoke_site_indices >>
   simp[] >> rpt strip_tac >>
   rename1 `find_invoke_site _ _ _ 0 = SOME (b,i)` >>
   `MEM (EL i (EL b caller.fn_blocks).bb_instructions) (fn_insts caller)` by
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
-  `EVERY (inline_inst_vars_in P)
+  `EVERY (inst_vars_in P)
     (fn_insts (SND (inline_call_site (inline_prefix ist.is_inline_count)
       (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
       ist.is_next_inst_id caller callee b i)))` by
@@ -2481,16 +2528,12 @@ Proof
 QED
 
 Theorem site_vars_bound_mono[local]:
-  n <= m /\ EVERY (inline_inst_vars_in (\v. ~isPREFIX "inl" v \/
+  n <= m /\ EVERY (inst_vars_in (\v. ~isPREFIX "inl" v \/
     ?k. k < n /\ isPREFIX (inline_prefix k) v)) insts ==>
-  EVERY (inline_inst_vars_in (\v. ~isPREFIX "inl" v \/
+  EVERY (inst_vars_in (\v. ~isPREFIX "inl" v \/
     ?k. k < m /\ isPREFIX (inline_prefix k) v)) insts
 Proof
-  simp[EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >> rpt strip_tac >>
-  irule inline_inst_vars_in_mono >>
-  qexists_tac `\v. ~isPREFIX "inl" v \/
-     ?k. k < n /\ isPREFIX (inline_prefix k) v` >>
-  simp[Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  simp[EVERY_MEM, inst_vars_in_def, Excl "isPREFIX", Excl "isPREFIX_def"] >>
   metis_tac[inline_label_bound_mono]
 QED
 
@@ -2503,7 +2546,7 @@ Theorem site_changed_function_structure[local]:
   EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
      ?k. k < ist'.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label)
      caller'.fn_blocks /\
-  EVERY (inline_inst_vars_in (\v. ~isPREFIX "inl" v \/
+  EVERY (inst_vars_in (\v. ~isPREFIX "inl" v \/
     ?k. k < ist'.is_inline_count /\ isPREFIX (inline_prefix k) v))
     (fn_insts caller')
 Proof
@@ -2521,6 +2564,7 @@ Proof
   irule inline_one_site_vars_in_context >>
   goal_assum (drule_at (Pat `inline_one_site _ _ _ _ = _`)) >>
   qexists_tac `C` >>
+  drule inline_one_site_counter >> strip_tac >>
   simp[inline_label_bound_clone, Excl "isPREFIX", Excl "isPREFIX_def"] >>
   irule site_vars_bound_mono >>
   qexists_tac `ist.is_inline_count` >>
@@ -3588,7 +3632,7 @@ Theorem inline_da_selected_return_layout:
     raw_return_user_arity ri = SOME (LENGTH (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs) /\
     label_positions_ok ri
 Proof
-  strip_tac >> drule find_invoke_site_indices >> drule find_invoke_site_signature >>
+  strip_tac >> drule find_invoke_site_indices >>
   simp[] >> rpt (disch_then strip_assume_tac) >>
   `MEM (EL i (EL b caller.fn_blocks).bb_instructions) (fn_insts caller)` by
     metis_tac[fn_insts_def, MEM_fn_insts_blocks, EL_MEM] >>
@@ -4748,7 +4792,7 @@ Proof
      `~isPREFIX (inline_prefix ist.is_inline_count) x` suffices_by
        (strip_tac >> gvs[IS_PREFIX_APPEND] >> metis_tac[]) >>
      irule inline_label_bound_fresh >>
-     fs[site_fresh_fields, inline_inst_vars_in_def, EVERY_MEM,
+     fs[site_fresh_fields, inst_vars_in_operands, EVERY_MEM,
         Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
   `!i x. MEM i (fn_insts caller) /\ MEM x i.inst_outputs /\ retpc_var caller x ==>
          i.inst_opcode <> INVOKE` by
@@ -4786,7 +4830,7 @@ Proof
   strip_tac >> Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0`
   >- gvs[inline_one_site_def] >>
   PairCases_on `x` >> rename1 `find_invoke_site _ _ _ _ = SOME (b,i)` >>
-  drule find_invoke_site_indices >> drule find_invoke_site_signature >> simp[LET_THM] >>
+  drule find_invoke_site_indices >> simp[LET_THM] >>
   rpt (disch_then strip_assume_tac) >>
   qabbrev_tac `bb = EL b caller.fn_blocks` >>
   qabbrev_tac `call = EL i bb.bb_instructions` >>

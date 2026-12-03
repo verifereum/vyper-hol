@@ -1,6 +1,7 @@
 Theory functionInlinerSiteRun
 Ancestors
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
+  functionInlinerSiteShape venomRetProps
   o1LowerDloadRangeTransport
   o1LowerDloadRelocationKernel o1LowerDloadShared o1PassContract functionInlinerSiteInv
   o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
@@ -1174,21 +1175,21 @@ Theorem inl_context_result_cases:
   run_context fuel C vs = r /\ terminates r /\ inliner_shape_ok C ==>
   (?post. r = Halt post) \/ (?tag post. r = Abort tag post)
 Proof
-  strip_tac >> drule_all ld_run_context_entry >> strip_tac >>
-  `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-  `ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_has_entry_def,
-        ctx_distinct_fn_names_def, ctx_fn_names_def, MEM_MAP] >>
-     metis_tac[lookup_function_MEM]) >>
-  `MEM fn (reachable_ctx C).ctx_functions` by
-    (simp[reachable_ctx_def, MEM_FILTER] >>
-     metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>
-  `entry_fn_no_return fn` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-     qpat_x_assum `!e. MEM e _ ==> o1_fn_shape _ e` (drule_then mp_tac) >>
-     simp[o1_fn_shape_def, reachable_ctx_def]) >>
-  Cases_on `r` >> gvs[terminates_def] >>
-  metis_tac[run_blocks_not_OK, run_blocks_no_return]
+  strip_tac >>
+  `!vals t. run_context fuel C vs <> IntRet vals t` by
+    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
+     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+     `ctx_wf C` by
+       (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_has_entry_def,
+           ctx_distinct_fn_names_def, ctx_fn_names_def, MEM_MAP] >>
+        metis_tac[lookup_function_MEM]) >>
+     `MEM fn (reachable_ctx C).ctx_functions` by
+       (simp[reachable_ctx_def, MEM_FILTER] >>
+        metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>
+     `o1_fn_shape (reachable_ctx C) fn` by
+       fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
+     gvs[o1_fn_shape_def, entry_fn_no_return_def, reachable_ctx_def]) >>
+  Cases_on `r` >> gvs[terminates_def] >> metis_tac[run_context_not_ok]
 QED
 
 Theorem inl_execution_prefix_after_block:
@@ -1248,7 +1249,7 @@ Proof
   disch_then (qx_choose_then `tb` strip_assume_tac) >>
   qpat_x_assum `r = return_block_label _ _` (K ALL_TAC) >>
   `!inst. MEM inst suffix ==> inst.inst_opcode <> PHI` by
-    (simp[Abbr`suffix`, GSYM EVERY_MEM, arithmeticTheory.ADD1] >>
+    (simp[Abbr`suffix`, GSYM EVERY_MEM] >>
      irule inline_invoke_suffix_nonphi >> simp[]) >>
   `MAP (\inst. if inst.inst_opcode <> PHI then inst
                else subst_label_inst source_bb.bb_label r inst) suffix = suffix` by
@@ -1258,10 +1259,12 @@ Proof
     (qpat_x_assum `MAP inline_inst_fields tb.bb_instructions = _` mp_tac >>
      simp[] >>
      Cases_on `MEM r (bb_succs <|bb_label := r; bb_instructions := suffix|>)` >> simp[]) >>
+  `EVERY (\inst. inst.inst_opcode <> PHI) tb.bb_instructions` by
+    (qpat_assum `MAP inline_inst_fields tb.bb_instructions = _`
+       (mp_tac o Q.AP_TERM `EVERY (\fields. FST fields <> PHI)`) >>
+     simp[EVERY_MAP, inline_inst_fields_def, EVERY_MEM]) >>
   `phi_prefix_length tb.bb_instructions = 0` by
-    (drule inline_fields_phi_prefix >>
-     simp[Abbr`suffix`, arithmeticTheory.ADD1] >>
-     drule_all inline_invoke_suffix_phi_prefix >> simp[]) >>
+    simp[no_phis_phi_prefix_length_zero] >>
   qexists_tac `tb` >> simp[enters_block_def, jump_to_def] >>
   Cases_on `tb.bb_instructions` >> gvs[phi_prefix_length_def, eval_phis_def] >>
   Cases_on `h.inst_opcode = PHI` >> gvs[]
