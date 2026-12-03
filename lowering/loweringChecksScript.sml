@@ -32,6 +32,8 @@ Ancestors
   (* compiled creation code *)
   vyperCtorAliasTest createImmutableBytecodeTest createCompletionProbe
   ctorImmutableAppendTest
+  (* builtin-CREATE counterexample probe (tests/) *)
+  rawCreateContractProbe
   e2eWitnessCompute e2eWitness e2eNonreentrantWitness e2eCompose e2eERC20Witness
   e2eModsWitness linkedBodyWitness linkedBodyWitnessContext linkedBodyDeadImportWitness
   e2eModsHeadlineWitness
