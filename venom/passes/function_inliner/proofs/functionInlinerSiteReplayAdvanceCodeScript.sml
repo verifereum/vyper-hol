@@ -323,6 +323,38 @@ Proof
   simp[] >> Cases_on `op` >> simp[inl_map_operand_def]
 QED
 
+Theorem inl_replay_scalar_exact:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
+  f.if_fn = fn /\ f.if_state = s /\ f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  MEM op i.inst_operands /\ ~is_pointer_preserving_op i.inst_opcode /\
+  ~MEM i.inst_opcode [INVOKE; LT; GT; EQ; ASSIGN; PHI; RET; RETFMP; DRET;
+                      MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
+  (FILTER ($= op) i.inst_operands = [op] ==>
+    !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) /\
+  eval_operand op s = SOME x ==>
+  op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
+  eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >> irule o1LowerDloadJointScalarTheory.ld_active_operand_non_retpc >>
+     simp[] >> qexistsl_tac [`i`, `s`] >> fs[retpc_use_ok_def]) >>
+  `op_taint tn op = {}` by
+    (qpat_assum `taint_ok _ _ _ _`
+       (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >> fs[]) >>
+  `op_prov G op = NONE /\ op_prov H op = NONE` by
+    (`~MEM i.inst_opcode [INVOKE;LT;GT;EQ]` by fs[] >>
+     drule_all inl_scalar_operand_provenance >> simp[]) >>
+  `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y` by
+    (irule inl_replay_value_operand >> simp[] >> metis_tac[]) >>
+  gvs[inl_value_agree_def, word_agree_except_empty]
+QED
+
 Theorem inl_replay_jump_condition:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -335,23 +367,14 @@ Theorem inl_replay_jump_condition:
   eval_operand (inl_map_operand f.if_var op) t = SOME x
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM op i.inst_operands` by simp[] >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (gen_tac >> disch_tac >> irule o1LowerDloadJointScalarTheory.ld_active_operand_non_retpc >>
-     simp[] >> qexistsl_tac [`i`, `s`] >> fs[retpc_use_ok_def]) >>
-  `op_taint tn op = {}` by
-    (qpat_assum `taint_ok _ _ _ _`
-       (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >> simp[]) >>
-  `op_prov G op = NONE /\ op_prov H op = NONE` by
-    (`~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\ ~is_pointer_preserving_op i.inst_opcode /\
-       (FILTER ($= op) i.inst_operands = [op] ==>
-        !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
-       simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
-     metis_tac[inl_scalar_operand_provenance]) >>
-  `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y` by
-    (irule inl_replay_value_operand >> simp[] >> metis_tac[]) >>
-  gvs[inl_value_agree_def, word_agree_except_empty]
+  `MEM op i.inst_operands /\ ~is_pointer_preserving_op i.inst_opcode /\
+   ~MEM i.inst_opcode [INVOKE; LT; GT; EQ; ASSIGN; PHI; RET; RETFMP; DRET;
+                       MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by
+    simp[is_pointer_preserving_op_def] >>
+  `(FILTER ($= op) i.inst_operands = [op] ==>
+    !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
+    simp[mem_read_ops_def, mem_write_ops_def] >>
+  metis_tac[inl_replay_scalar_exact]
 QED
 
 Theorem inl_phis_available:
