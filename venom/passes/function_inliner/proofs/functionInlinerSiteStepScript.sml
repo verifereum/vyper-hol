@@ -5,7 +5,8 @@ Ancestors
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
   frameRelocationLoadSteps o1LowerDloadAddressArithmetic
   frameRelocationGuardedSteps
-  o1LowerDloadRelocationKernel o1LowerDloadShared lowerDloadLifetime
+  o1LowerDloadRelocationKernel o1LowerDloadShared o1LowerDloadJointRelation
+  lowerDloadLifetime
   o1LowerDloadOccurrence codegenRel
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
@@ -210,6 +211,34 @@ Proof
   eq_tac >> rpt strip_tac >> gvs[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
+Theorem inl_memory_demand_injective:
+  ld_joint_geometry sites FEMPTY lo owners /\
+  ld_dyn_floor_ok floor lo sites FEMPTY /\
+  (!b z c. FLOOKUP dyn (b,z) = SOME c ==> floor <= b /\ floor <= c) /\
+  (!b z c b' z' c'. FLOOKUP dyn (b,z) = SOME c /\
+    FLOOKUP dyn (b',z') = SOME c' /\ (b,z) <> (b',z') /\ 0 < z /\ 0 < z' ==>
+    (b+z <= b' \/ b'+z' <= b) /\ (c+z <= c' \/ c'+z' <= c)) /\
+  inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
+  (a = a' <=> b = b')
+Proof
+  strip_tac >>
+  fs[ld_joint_geometry_def, ld_dyn_floor_ok_def, inl_memory_demand_def] >> gvs[] >>
+  FIRST
+    [ (rename1 `FLOOKUP sites id = SOME (p,q,z)` >>
+       rename1 `FLOOKUP sites id' = SOME (p',q',z')` >>
+       Cases_on `id = id'` >- (gvs[] >> decide_tac) >>
+       qpat_x_assum `!a b c d e f g h. _ /\ _ /\ _ /\ _ /\ _ ==> _`
+         (qspecl_then [`id`, `id'`, `p`, `q`, `z`, `p'`, `q'`, `z'`] mp_tac) >>
+       simp[] >> decide_tac),
+      (rename1 `FLOOKUP dyn (p,z) = SOME q` >>
+       rename1 `FLOOKUP dyn (p',z') = SOME q'` >>
+       Cases_on `p = p' /\ z = z'` >- (gvs[] >> decide_tac) >>
+       qpat_x_assum `!a b c d e f. _ /\ _ /\ _ /\ _ /\ _ ==> _`
+         (qspecl_then [`p`, `z`, `q`, `p'`, `z'`, `q'`] mp_tac) >>
+       simp[] >> decide_tac),
+      (res_tac >> decide_tac) ]
+QED
+
 Theorem inl_value_range:
   inl_value_agree sites dyn h g {} x y /\
   (len <> 0 ==>
@@ -317,6 +346,79 @@ Proof
        `b = e+(b-e) /\ b-e < LENGTH xs` by decide_tac >>
        `a = d+(b-e)` by metis_tac[] >> decide_tac)) >>
   simp[]
+QED
+
+Theorem inl_R_write_memory:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  LENGTH xs = LENGTH ys /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  (!k. k < LENGTH xs ==> inl_memory_demand sites dyn lo {} (d+k) (e+k)) /\
+  (!k. k < LENGTH xs /\ d+k NOTIN tn'.t_mem ==> EL k xs = EL k ys) /\
+  (!a. a NOTIN tn'.t_mem /\ ~(d <= a /\ a < d+LENGTH xs) ==> a NOTIN tn.t_mem) /\
+  tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm ==>
+  inl_R lo D tn' sites dyn clone_ids
+    ((f with if_state := write_memory_with_expansion d xs f.if_state)::rest)
+    (write_memory_with_expansion e ys t)
+Proof
+  strip_tac >>
+  `inl_site_memory_agree sites dyn lo tn'.t_mem
+     (write_memory_with_expansion d xs f.if_state).vs_memory
+     (write_memory_with_expansion e ys t).vs_memory` by
+    (irule inl_site_memory_write_slice >> fs[inl_R_def, LET_THM] >> metis_tac[]) >>
+  `inl_vars_agree sites dyn
+      (f with if_state := write_memory_with_expansion d xs f.if_state)
+      (write_memory_with_expansion e ys t) = inl_vars_agree sites dyn f t` by
+    simp[inl_vars_agree_def, write_memory_with_expansion_def, lookup_var_def] >>
+  `!g. inl_vars_agree sites dyn g (write_memory_with_expansion e ys t) =
+       inl_vars_agree sites dyn g t` by
+    simp[inl_vars_agree_def, write_memory_with_expansion_def, lookup_var_def] >>
+  gvs[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+      write_memory_with_expansion_def, ld_shared_agree_def]
+QED
+
+Theorem inl_mstore_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inst.inst_opcode = MSTORE /\ target.inst_opcode = MSTORE /\
+  inst.inst_operands = [d;v] /\ target.inst_operands = [d';v'] /\
+  inst.inst_outputs = [] /\
+  eval_operand d f.if_state = SOME addr /\ eval_operand d' t = SOME addr' /\
+  eval_operand v f.if_state = SOME value /\ eval_operand v' t = SOME value' /\
+  word_agree_except (op_taint tn v) value value' /\
+  (!k. k < 32 ==> inl_memory_demand sites dyn lo {} (w2n addr+k) (w2n addr'+k)) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) ==>
+  ?s' t'. step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
+    inl_R lo D (step_taint inst f.if_state s' tn) sites dyn clone_ids
+      ((f with if_state := s')::rest) t'
+Proof
+  strip_tac >>
+  qabbrev_tac `s' = mstore (w2n addr) value f.if_state` >>
+  qabbrev_tac `t' = mstore (w2n addr') value' t` >>
+  qexistsl_tac [`s'`, `t'`] >>
+  `s' = write_memory_with_expansion (w2n addr) (word_to_bytes value T) f.if_state /\
+   t' = write_memory_with_expansion (w2n addr') (word_to_bytes value' T) t` by
+    simp[Abbr`s'`, Abbr`t'`, mstore_def, write_memory_with_expansion_def,
+         byteTheory.LENGTH_word_to_bytes] >>
+  qabbrev_tac `tn' = step_taint inst f.if_state s' tn` >>
+  `tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+   tn'.t_mem =
+     (tn.t_mem DIFF {j | w2n addr <= j /\ j < w2n addr + 32}) UNION
+     {w2n addr + k | k IN op_taint tn v}` by
+    simp[Abbr`tn'`, step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
+         source_memory_write_ranges_def, fixed_source_write_range_def,
+         range_bytes_def, frameRelocationMemoryTheory.new_site_bytes_unchanged,
+         write_memory_with_expansion_def, store_taint_def, imm_taint_def,
+         adopt_reset_def] >>
+  `step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t'` by
+    simp[step_inst_base_opcode_eqs, exec_write2_def, Abbr`s'`, Abbr`t'`] >>
+  asm_rewrite_tac[] >>
+  irule inl_R_write_memory >> simp[byteTheory.LENGTH_word_to_bytes] >>
+  conj_tac
+  >- (fs[word_agree_except_def] >> metis_tac[]) >>
+  qexists_tac `tn` >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_target_view_lookup:
