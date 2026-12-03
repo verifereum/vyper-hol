@@ -403,3 +403,61 @@ Proof
   simp[] >> irule blockPrefixEquivTheory.phi_prefix_length_non_phi >>
   fs[inl_site_layout_def, LET_THM, get_instruction_def, AllCaseEqs()]
 QED
+
+(* Replay the selected edge and enter the actual target block, including its PHIs. *)
+Theorem inl_advance_block_effect:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  active_inst fn i s /\ is_terminator i.inst_opcode /\ step_inst_base i s = OK post /\
+  ~post.vs_halted /\ enters_block fn post sp ==>
+  ?l k tp. post = jump_to l s /\ wf_function fn /\
+    is_terminator a.ia_inst.inst_opcode /\
+    step_inst_base a.ia_inst a.ia_state = OK (jump_to k a.ia_state) /\
+    enters_block a.ia_fn (jump_to k a.ia_state) tp /\
+    inl_site_frame_position site (f with if_state := sp) rest (a with ia_state := tp) /\
+    inl_R lo D (entry_taint_vars fn post tn) sites dyn (inl_site_clone_ids site)
+      ((f with <|if_state := sp; if_occ := entry_prov fn post H;
+        if_prov := entry_prov fn post G; if_tvar := (entry_taint_vars fn post tn).t_var|>)::rest) tp /\
+    inl_available f.if_var sp tp /\ EVERY (\g. inl_available g.if_var g.if_state tp) rest
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\ inliner_site_fresh C ist` by fs[inliner_site_inv_def] >>
+  `vs.vs_vars = FEMPTY` by
+    fs[o1PassContractTheory.o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `!g u v. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v` by
+    (rpt gen_tac >> disch_tac >> irule inl_site_replay_disjoint >> metis_tac[]) >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  drule o1LowerDloadOccurrenceTheory.occ_frame_reachable_projection >> strip_tac >>
+  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_env >> strip_tac >>
+  `!op l r x. i.inst_opcode = JNZ /\ i.inst_operands = [op; Label l; Label r] /\
+      eval_operand op f.if_state = SOME x ==>
+      eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x` by
+    (rpt gen_tac >> strip_tac >> irule inl_replay_jump_condition >> simp[] >> metis_tac[]) >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+   step_inst_base i f.if_state = OK post` by simp[] >>
+  drule_all inl_advance_replay_jump >> strip_tac >>
+  rename1 `post = jump_to l f.if_state` >>
+  qpat_x_assum `post = _` SUBST_ALL_TAC >>
+  `fn_inst_wf f.if_fn /\ fn_shape_ok f.if_fn /\ inliner_phi_labels_closed f.if_fn /\
+   enters_block f.if_fn (jump_to l f.if_state) sp /\ ~f.if_state.vs_halted` by fs[jump_to_def] >>
+  Cases_on `rest` >> fs[]
+  >- (drule_all inl_site_replay_retained_enters >> strip_tac >> qexistsl_tac [`l`, `l`, `tp`] >> simp[] >>
+      qpat_x_assum `inl_R _ _ (entry_taint_vars _ _ _) _ _ _ _ _` mp_tac >> simp[]) >>
+  rename1 `inl_site_frame_position site f (g::gs) a` >>
+  `MEM l (fn_labels f.if_fn)` by
+    (qpat_assum `enters_block _ (jump_to _ _) _`
+       (mp_tac o PURE_REWRITE_RULE [enters_block_def]) >>
+     simp[jump_to_def, AllCaseEqs(), fn_labels_def] >>
+     metis_tac[stackPlanGenTheory.lookup_block_mem_fn_labels]) >>
+  `f.if_var = STRCAT site.site_prefix /\ g.if_var = I` by fs[inl_site_frame_position_def] >>
+  `!v. STRCAT site.site_prefix v NOTIN FDOM g.if_state.vs_vars` by metis_tac[combinTheory.I_THM] >>
+  `EVERY (\h. inl_available h.if_var h.if_state a.ia_state) (f::g::gs)` by simp[] >>
+  drule_all inl_site_replay_clone_enters >> strip_tac >>
+  qexistsl_tac [`l`, `STRCAT site.site_prefix l`, `tp`] >> simp[] >>
+  qpat_x_assum `EVERY _ (g::gs)` mp_tac >> simp[] >>
+  qpat_x_assum `inl_R _ _ (entry_taint_vars _ _ _) _ _ _ _ _` mp_tac >> simp[]
+QED

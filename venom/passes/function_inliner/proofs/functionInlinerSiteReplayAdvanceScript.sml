@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReplayAdvance
 Ancestors
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
-  functionInlinerSiteReplayAdvanceCode
+  functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayAdvanceBlock
   functionInlinerSiteInv functionInlinerContract o1LowerDloadOccurrence
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel frameJointTransition frameExecutionPrefix
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
@@ -377,4 +377,28 @@ Proof
   TRY (Cases_on `f.if_fn = site.site_caller` >> gvs[]) >>
   TRY (rename1 `case tail of [] => _ | _ => _` >> Cases_on `tail` >> gvs[]) >>
   metis_tac[]
+QED
+
+Theorem inl_site_replay_block:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a suspended sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel post)) q' ==>
+  ?f' b. inl_site_boundary vs C C' lo D site q' n owner U B HP
+    (entry_prov fn post H) f' rest b suspended sites dyn
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?lbl. fn_entry_label site.site_callee = SOME lbl` by
+    (`wf_function site.site_callee` by fs[inl_site_layout_def, LET_THM] >>
+     fs[wf_function_def, fn_has_entry_def, fn_entry_label_def] >>
+     Cases_on `site.site_callee.fn_blocks` >> fs[entry_block_def]) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
+  `step_inst_base i s = OK post` by
+    (`i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >> fs[step_inst_non_invoke]) >>
+  drule_all inl_advance_block_effect >> strip_tac >>
+  qpat_x_assum `post = jump_to _ _` SUBST_ALL_TAC >>
+  drule_all inl_site_replay_block_pack >> simp[]
 QED

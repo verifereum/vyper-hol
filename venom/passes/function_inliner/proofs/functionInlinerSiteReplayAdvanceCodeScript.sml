@@ -368,3 +368,82 @@ Proof
     (assume_tac o Q.AP_TERM `FLAT`) >>
   fs[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
+
+(* Project the static code facts from the function selected by this execution. *)
+Theorem inl_advance_source_code:
+  inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
+  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s ==>
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\ opaque_use_ok fn /\
+  inliner_phi_labels_closed fn /\ inst_shape_ok i /\ inst_wf i
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM fn (reachable_ctx C).ctx_functions` by
+    (`ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\ EVERY wf_function C.ctx_functions` by
+       fs[inliner_shape_ok_def, LET_THM] >>
+     drule_all frame_reachable_inliner_ctx >> simp[]) >>
+  drule active_inst_mem_fn_insts >> strip_tac >>
+  `o1_fn_shape (reachable_ctx C) fn` by
+    fs[inliner_shape_ok_def, LET_THM, o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM] >>
+  fs[o1PassContractTheory.o1_fn_shape_def, fn_shape_ok_def, fn_inst_wf_def, EVERY_MEM,
+     inliner_phi_labels_closed_def, inliner_shape_ok_def, LET_THM] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac >- (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum `!fn'. MEM fn' (reachable_ctx C).ctx_functions ==> _`
+    (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_advance_branch_form:
+  inst_shape_ok i /\ is_terminator i.inst_opcode /\ step_inst_base i s = OK post ==>
+  (i.inst_opcode = JMP /\ ?l. i.inst_operands = [Label l]) \/
+  (i.inst_opcode = JNZ /\ ?op l r x. i.inst_operands = [op; Label l; Label r] /\
+    ~is_label_operand op /\ eval_operand op s = SOME x)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all step_inst_base_ok_terminator_jump >> strip_tac >>
+  fs[inst_shape_ok_def, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  fs[label_positions_ok_def]
+QED
+
+Theorem inl_advance_occurrence_env:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs ==>
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn i s /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `vs.vs_allocas = FEMPTY` by
+    fs[o1PassContractTheory.o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
+    (drule occ_frame_reachable_annotation >>
+     disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]) >>
+  fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem inl_advance_replay_jump:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f rest a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\ inst_shape_ok i /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) a.ia_state /\
+  is_terminator i.inst_opcode /\ step_inst_base i f.if_state = OK post /\
+  (!op l r x. i.inst_opcode = JNZ /\ i.inst_operands = [op; Label l; Label r] /\
+             eval_operand op f.if_state = SOME x ==>
+             eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x) ==>
+  ?k. post = jump_to k f.if_state /\ is_terminator a.ia_inst.inst_opcode /\
+      step_inst_base a.ia_inst a.ia_state = OK
+        (jump_to (if rest = [] then k else STRCAT site.site_prefix k) a.ia_state)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?k. post = jump_to k f.if_state /\ is_terminator a.ia_inst.inst_opcode /\
+       step_inst_base a.ia_inst a.ia_state = OK
+         (jump_to (if rest = [] then k else STRCAT site.site_prefix k) a.ia_state) /\
+       inl_R lo D tn sites dyn clone_ids ((f with if_state := post)::rest)
+         (jump_to (if rest = [] then k else STRCAT site.site_prefix k) a.ia_state)` by
+    (irule inl_site_replay_jump >> simp[] >>
+     reverse conj_tac >- (qexistsl_tac [`C`, `C'`, `id`, `ist`, `ist'`, `vs`] >> simp[]) >>
+     drule_all inl_advance_branch_form >> strip_tac
+     >- (qexistsl_tac [`i`, `l`, `Lit 0w`, `l`] >> simp[]) >>
+     qexistsl_tac [`i`, `l`, `op`, `r`] >> simp[] >> metis_tac[]) >>
+  metis_tac[]
+QED
