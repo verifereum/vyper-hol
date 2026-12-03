@@ -8,9 +8,10 @@ Ancestors
   o1LowerDloadRelocationKernel o1LowerDloadShared o1LowerDloadJointRelation
   lowerDloadLifetime
   o1LowerDloadOccurrence o1LowerDloadJointRead0 o1LowerDloadJointRead1 codegenRel
+  o1LowerDloadJointIdentity o1LowerDloadJointRangeCopy o1LowerDloadRangeTransport
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
-  venomState finite_map pred_set words list
+  venomState finite_map pred_set words list arithmetic
 
 fun inl_step_opcode opc =
   valOf (List.find (fn th =>
@@ -462,6 +463,72 @@ Proof
   conj_tac
   >- (fs[word_agree_except_def] >> metis_tac[]) >>
   qexists_tac `tn` >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_mcopy_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  inst.inst_opcode = MCOPY /\ target.inst_opcode = MCOPY /\
+  inst.inst_operands = [d;r;l] /\ target.inst_operands = [d';r';l'] /\
+  eval_operand d f.if_state = SOME dst /\ eval_operand d' t = SOME dst' /\
+  eval_operand r f.if_state = SOME src /\ eval_operand r' t = SOME src' /\
+  eval_operand l f.if_state = SOME len /\ eval_operand l' t = SOME len /\
+  (!k. k < w2n len ==> inl_memory_demand sites dyn lo {}
+     (w2n dst+k) (w2n dst'+k)) /\
+  (!k. k < w2n len /\ w2n src+k NOTIN tn.t_mem ==>
+     inl_memory_demand sites dyn lo tn.t_mem (w2n src+k) (w2n src'+k)) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) ==>
+  ?s' t'. step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
+    inl_R lo D (step_taint inst f.if_state s' tn) sites dyn clone_ids
+      ((f with if_state := s')::rest) t'
+Proof
+  strip_tac >>
+  qabbrev_tac `s' = mcopy (w2n dst) (w2n src) (w2n len) f.if_state` >>
+  qabbrev_tac `t' = mcopy (w2n dst') (w2n src') (w2n len) t` >>
+  qexistsl_tac [`s'`, `t'`] >>
+  `step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t'` by
+    simp[step_inst_base_opcode_eqs, Abbr`s'`, Abbr`t'`] >>
+  `s' = write_memory_with_expansion (w2n dst)
+       (read_memory (w2n src) (w2n len) f.if_state) f.if_state /\
+   t' = write_memory_with_expansion (w2n dst')
+       (read_memory (w2n src') (w2n len) t) t` by
+    simp[Abbr`s'`, Abbr`t'`, mcopy_def, read_memory_def] >>
+  qabbrev_tac `tn' = step_taint inst f.if_state s' tn` >>
+  `tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm` by
+    simp[Abbr`tn'`, step_taint_def, adopt_reset_def, store_taint_def, imm_taint_def] >>
+  `tn'.t_mem =
+     (tn.t_mem DIFF {j | w2n dst <= j /\ j < w2n dst+w2n len}) UNION
+     {w2n dst+k | k < w2n len /\ w2n src+k IN tn.t_mem}` by
+    (simp_tac (srw_ss()) [Abbr`tn'`, Abbr`s'`, step_taint_def] >>
+     drule_all (Q.INST [`s` |-> `f.if_state`] (SPEC_ALL ld_mem_taint_mcopy)) >>
+     simp[]) >>
+  asm_rewrite_tac[] >>
+  irule inl_R_write_memory >> simp[ld_read_memory_length] >>
+  conj_tac
+  >- (rpt strip_tac >> simp[ld_read_memory_element] >>
+      fs[inl_R_def, LET_THM, inl_site_memory_demand, demand_agree_def] >>
+      metis_tac[]) >>
+  qexists_tac `tn` >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_identity_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  inst_wf inst /\ inst.inst_opcode = target.inst_opcode /\
+  MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] /\
+  LIST_REL (\op op'. eval_operand op f.if_state = eval_operand op' t)
+    inst.inst_operands target.inst_operands /\
+  step_inst_base inst f.if_state = OK s' ==>
+  step_inst_base target t = OK t /\ s' = f.if_state /\
+  inl_R lo D (step_taint inst f.if_state s' tn) sites dyn clone_ids
+    ((f with <| if_state := s'; if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
+       if_prov := step_prov PG f.if_prov inst s' |>)::rest) t
+Proof
+  strip_tac >>
+  `s' = f.if_state /\ step_inst_base target t = OK t` by
+    (fs[MEM] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
+  drule_all ld_joint_identity_annotations >>
+  simp[inl_frame_component_equality]
 QED
 
 Theorem inl_target_view_lookup:

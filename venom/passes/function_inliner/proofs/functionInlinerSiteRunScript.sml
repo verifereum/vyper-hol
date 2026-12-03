@@ -8,6 +8,7 @@ Ancestors
   ptrDiscipline list rich_list venomExecSemantics venomExecProofs venomState
   venomInst words frameRelocationDemand frameFiniteExecution returndataForwardReadback
   frameExecutionPrefix frameInvokeReturn lowerDloadPtrRawReachable venomInstProofs passSimulationDefs
+  contextRawReachable
   ctxLookupAgree ctxLookupAgreeHelpers o1ContractSimplifyCfg o1PassLift frameDecoratedEndpoints
   cfgTransform frameFiniteControl frameFiniteJointTrace frameFiniteJointDecoration
   frameJointTransition frameDecorationComplete o1LowerDloadRootEntry
@@ -727,10 +728,21 @@ QED
 
 Definition inl_pending_context_def:
   inl_pending_context vs C fn entry <=>
-    !r. finite_run C fn entry r /\
-        ((?post. r = Halt post) \/ (?a post. r = Abort a post)) ==>
-        ?fuel. run_context fuel C vs = r
+    (!inst s. enters_block fn entry s /\ active_inst fn inst s ==>
+      raw_reachable vs C fn inst s) /\
+    (!r. finite_run C fn entry r /\
+         ((?post. r = Halt post) \/ (?a post. r = Abort a post)) ==>
+         ?fuel. run_context fuel C vs = r)
 End
+
+Theorem inl_pending_context_reachable:
+  !C fn entry inst s. execution_prefix C fn entry inst s ==>
+  !vs. inl_pending_context vs C fn entry ==> raw_reachable vs C fn inst s
+Proof
+  ho_match_mp_tac execution_prefix_ind >>
+  simp[inl_pending_context_def] >>
+  metis_tac[raw_reachable_next, raw_reachable_block]
+QED
 
 Theorem inl_pending_context_root:
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
@@ -738,7 +750,9 @@ Theorem inl_pending_context_root:
   inl_pending_context vs C fn
     (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
 Proof
-  simp[inl_pending_context_def] >> rpt strip_tac >>
+  simp[inl_pending_context_def] >> strip_tac >> conj_tac
+  >- metis_tac[raw_reachable_entry] >>
+  rpt strip_tac >>
   drule (cj 3 finite_execution_realizable) >> strip_tac >>
   qexists_tac `n` >> simp[run_context_def, run_function_def]
 QED
@@ -751,10 +765,17 @@ Theorem inl_pending_context_call:
   eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs ==>
   inl_pending_context vs C callee cs
 Proof
-  simp[inl_pending_context_def] >> rpt strip_tac >>
-  drule execution_prefix_active >> strip_tac >>
-  drule_all active_inst_block_lookup >> strip_tac >>
-  metis_tac[inl_active_result_invoke_exit, inl_active_result_prefix]
+  strip_tac >>
+  `raw_reachable vs C fn inst s` by metis_tac[inl_pending_context_reachable] >>
+  `active_inst fn inst s` by metis_tac[execution_prefix_active] >>
+  simp[inl_pending_context_def] >> conj_tac
+  >- metis_tac[raw_reachable_callee] >>
+  qx_gen_tac `r` >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inl_active_result C fn s r` by
+    (drule_all active_inst_block_lookup >> strip_tac >>
+     metis_tac[inl_active_result_invoke_exit]) >>
+  `finite_run C fn entry r` by metis_tac[inl_active_result_prefix] >>
+  fs[inl_pending_context_def]
 QED
 
 Theorem inl_retained_return_prefix:
