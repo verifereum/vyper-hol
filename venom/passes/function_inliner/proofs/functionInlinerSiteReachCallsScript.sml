@@ -249,3 +249,111 @@ Proof
   `ts = ct` by (gvs[enters_block_def] >> metis_tac[optionTheory.SOME_11, exec_result_11]) >>
   simp[] >> metis_tac[]
 QED
+
+Theorem inl_reach_call_values[local]:
+  !ops ys.
+  inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_tvar = tn.t_var /\
+  (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\ IS_SOME (lookup_var v f.if_state)) /\
+  (!op. MEM op ops ==> op_taint tn op = {}) /\
+  eval_operands (MAP (inl_map_operand f.if_var) ops) t = SOME ys ==>
+  ?xs. eval_operands ops f.if_state = SOME xs /\
+       inl_param_values sites dyn (MAP (op_prov f.if_occ) ops)
+         (MAP (op_prov f.if_prov) ops) xs ys
+Proof
+  Induct >> simp[eval_operands_def, inl_param_values_def] >>
+  rpt gen_tac >> strip_tac >>
+  gvs[eval_operands_def, AllCaseEqs()] >>
+  rename1 `eval_operand (inl_map_operand f.if_var h) t = SOME y` >>
+  `f.if_state.vs_labels = t.vs_labels /\ inl_vars_agree sites dyn f t` by
+    fs[inl_R_def, LET_THM] >>
+  `?x. eval_operand h f.if_state = SOME x` by
+    (Cases_on `h` >> gvs[eval_operand_def, inl_map_operand_def] >>
+     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+  `inl_value_agree sites dyn (op_prov f.if_occ h) (op_prov f.if_prov h) {} x y` by
+    (`!v. h = Var v ==> ~retpc_var f.if_fn v` by metis_tac[] >>
+     drule_all inl_eval_operand >>
+     disch_then (qspec_then `tn` mp_tac) >>
+     Cases_on `h` >> gvs[inl_map_operand_def]) >>
+  qexists_tac `x::xs` >> fs[inl_param_values_def] >>
+  Cases >> simp[]
+QED
+
+Theorem inl_reach_call_source_shape[local]:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
+  inl_reach_guarded vs C s /\ inl_reach_active s /\
+  MEM s.rc_fn (reachable_ctx C).ctx_functions /\
+  s.rc_inst.inst_opcode = INVOKE /\ decode_invoke s.rc_inst = SOME (nm,ops) ==>
+  !v. MEM (Var v) ops ==> ~retpc_var s.rc_fn v /\ IS_SOME (lookup_var v s.rc_state)
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  `s.rc_inst.inst_operands = Label nm::ops /\ MEM (Var v) s.rc_inst.inst_operands` by
+    gvs[decode_invoke_def, AllCaseEqs()] >>
+  `opaque_use_ok s.rc_fn /\ fn_inst_wf s.rc_fn /\ fn_defs_reach_uses s.rc_fn` by
+    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  fs[inl_reach_guarded_def] >> drule guarded_frame_reachable_plain >> strip_tac >>
+  `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
+    (irule scfg_frame_reachable_entry_root >>
+     fs[inliner_shape_ok_def, LET_THM, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  `wf_function s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn)` by
+    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def,
+        EVERY_MEM, inl_reach_active_def] >> metis_tac[active_inst_mem_fn_insts]) >>
+  conj_tac >- metis_tac[invoke_arguments_not_retpc] >>
+  irule scfg_frame_operand_defined >> qexistsl_tac [`C`,`s.rc_fn`,`s.rc_inst`,`r`] >> simp[]
+QED
+
+Theorem inl_reach_retained_call:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
+  inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  MEM s.rc_fn (reachable_ctx C).ctx_functions /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  t.rc_inst.inst_opcode = INVOKE /\ decode_invoke t.rc_inst = SOME (nm,tops) /\
+  lookup_function nm C'.ctx_functions = SOME tf /\ eval_operands tops t.rc_state = SOME targs /\
+  setup_callee tf targs t.rc_state = SOME ct /\ enters_block tf ct ts /\ active_inst tf ti ts ==>
+  ?ops fn i cs w'. inl_reach_aligned vs C C' lo D site
+    (inl_reach_call_cursor s ops fn i cs) (inl_reach_call_cursor t tops tf ti ts) w'
+Proof
+  strip_tac >> drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >>
+  `s.rc_inst.inst_opcode = INVOKE` by fs[] >>
+  `?ops. decode_invoke s.rc_inst = SOME (nm,ops) /\
+         tops = MAP (inl_map_operand w.rw_frame.if_var) ops` by
+    (`(\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op) =
+       inl_map_operand w.rw_frame.if_var` by
+       (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+     gvs[decode_invoke_def, AllCaseEqs()] >>
+     Cases_on `s.rc_inst.inst_operands` >> gvs[] >>
+     Cases_on `h` >> gvs[inl_map_operand_def]) >>
+  `active_inst s.rc_fn s.rc_inst s.rc_state /\ inl_reach_active s /\
+   inl_reach_guarded vs C s` by simp[inl_reach_active_def, inl_reach_guarded_def] >>
+  `!v. MEM (Var v) ops ==> ~retpc_var s.rc_fn v /\ IS_SOME (lookup_var v s.rc_state)` by
+    metis_tac[inl_reach_call_source_shape] >>
+  `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
+    (fs[inliner_guarded_access_def] >> metis_tac[]) >>
+  `!op. MEM op ops ==> op_taint s.rc_taint op = {}` by
+    (rpt strip_tac >> `MEM op s.rc_inst.inst_operands` by
+       gvs[decode_invoke_def, AllCaseEqs()] >> metis_tac[taint_ok_invoke_operand]) >>
+  `w.rw_frame.if_occ = w.rw_occ` by
+    fs[inl_reach_aligned_def, inl_site_boundary_def] >>
+  `?args. eval_operands ops s.rc_state = SOME args /\
+    inl_param_values w.rw_sites w.rw_dyn
+      (MAP (op_prov w.rw_occ) ops) (MAP (op_prov s.rc_prov) ops) args targs` by
+    (qsuff_tac `?args. eval_operands ops w.rw_frame.if_state = SOME args /\
+      inl_param_values w.rw_sites w.rw_dyn
+        (MAP (op_prov w.rw_frame.if_occ) ops) (MAP (op_prov w.rw_frame.if_prov) ops) args targs`
+     >- simp[] >>
+     irule inl_reach_call_values >> conj_tac >- simp[] >>
+     qexistsl_tac [`D`, `w.rw_coframes`, `inl_site_clone_ids site`, `lo`, `t.rc_state`, `s.rc_taint`] >>
+     fs[]) >>
+  `inl_reach_param_ghost w.rw_sites w.rw_dyn (MAP (op_prov w.rw_occ) ops)
+    (MAP (op_prov s.rc_prov) ops) (MAP (op_prov t.rc_prov) tops)` by
+    (simp[] >> irule inl_reach_call_param_ghost >> rpt strip_tac >>
+     `MEM op s.rc_inst.inst_operands` by gvs[decode_invoke_def, AllCaseEqs()] >>
+     `inl_map_operand w.rw_frame.if_var op =
+       (case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
+       (Cases_on `op` >> simp[inl_map_operand_def]) >>
+     fs[inl_reach_prov_def] >> metis_tac[]) >>
+  drule_all inl_reach_call_resolve >> strip_tac >>
+  drule_all inl_reach_call_entry >>
+  disch_then (qspecl_then [`s.rc_state`, `args`] strip_assume_tac) >>
+  `enters_block tf ct ct /\ active_inst tf ti ct` by metis_tac[] >>
+  drule_all inl_reach_call_aligned >> strip_tac >> metis_tac[]
+QED
