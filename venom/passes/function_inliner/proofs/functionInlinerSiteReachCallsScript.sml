@@ -1,0 +1,251 @@
+Theory functionInlinerSiteReachCalls
+Ancestors
+  functionInlinerSiteReachSync functionInlinerSiteReachOperands
+  functionInlinerSiteCall functionInlinerSiteStep functionInlinerSiteRun
+  o1LowerDloadJointPop lowerDloadPtrInvoke fnFrameBoundaryInvoke
+  o1ContractSimplifyCfgSrcFrame functionInlinerOrigin frameRawProjection
+  venomExecProps contextCodegenRelProps combin o1LowerDloadJointRelation
+  finite_map venomExecSemantics functionInlinerSiteRel o1LowerDloadShared
+  venomState frameExecutionPrefix functionInlinerSiteGuard unitTransformDefs
+  o1LowerDloadOccurrence ptrDiscipline list venomInst venomWf
+  functionInlinerContract o1PassContract contextRawReachable contextCodegenRel
+  o1LowerDloadSourceEntry o1LowerDloadEntryFetch allocaFrontierBound
+  simplifyCfgAvailability unitShapeDefs
+
+Definition inl_reach_call_frame_def:
+  inl_reach_call_frame c =
+    <|cf_fn := c.rc_fn; cf_inst := c.rc_inst; cf_state := c.rc_state;
+      cf_params := c.rc_params; cf_prov := c.rc_prov; cf_tvar := c.rc_taint.t_var|>
+End
+
+Definition inl_reach_call_occ_def:
+  inl_reach_call_occ w =
+    <|of_owner := w.rw_owner; of_prov := w.rw_occ; of_params := w.rw_occ_params|>
+End
+
+Definition inl_reach_call_cursor_def:
+  inl_reach_call_cursor c ops fn i st =
+    <|rc_stack := inl_reach_call_frame c :: c.rc_stack;
+      rc_params := MAP (op_prov c.rc_prov) ops; rc_prov := FEMPTY;
+      rc_taint := c.rc_taint with t_var := FEMPTY;
+      rc_fn := fn; rc_inst := i; rc_state := st|>
+End
+
+Theorem inl_reach_call_param_ghost[local]:
+  (!op. MEM op ops ==>
+    inl_reach_prov sites dyn (op_prov H op) (op_prov G op)
+      (op_prov tG (inl_map_operand ren op))) ==>
+  inl_reach_param_ghost sites dyn
+    (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+    (MAP (op_prov tG) (MAP (inl_map_operand ren) ops))
+Proof
+  simp[inl_reach_param_ghost_def, listTheory.LIST_REL_EL_EQN,
+       listTheory.EL_ZIP, listTheory.EL_MAP] >> metis_tac[listTheory.EL_MEM]
+QED
+
+Theorem inl_reach_call_geometry_push[local]:
+  ld_joint_geometry sites FEMPTY lo (owner::owners) ==>
+  ld_joint_geometry sites FEMPTY lo (n::owner::owners)
+Proof
+  simp[ld_joint_geometry_def] >> metis_tac[]
+QED
+
+Theorem inl_reach_call_saved_push[local]:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inl_target_call C' w.rw_activation b ==>
+  inl_saved_activations vs C' lo D site w.rw_sites w.rw_dyn b
+    (inl_reach_call_frame s::s.rc_stack)
+    (inl_reach_call_occ w::w.rw_occ_stack)
+    ((w.rw_frame,w.rw_coframes,w.rw_activation)::w.rw_suspended) /\
+  inl_reach_saved w.rw_sites w.rw_dyn
+    (inl_reach_call_frame s::s.rc_stack)
+    (inl_reach_call_occ w::w.rw_occ_stack)
+    ((w.rw_frame,w.rw_coframes,w.rw_activation)::w.rw_suspended)
+    (inl_reach_call_frame t::t.rc_stack)
+Proof
+  strip_tac >>
+  fs[inl_reach_aligned_def, inl_site_boundary_def] >>
+  simp[Once inl_saved_activations_def] >>
+  simp[Once inl_reach_saved_def, inl_reach_call_frame_def,
+       inl_reach_call_occ_def, inl_saved_frame_def] >>
+  Cases_on `w.rw_coframes` >> fs[] >- metis_tac[SUBMAP_REFL] >>
+  Cases_on `t'` >> gvs[inl_saved_frame_def] >> metis_tac[SUBMAP_REFL]
+QED
+
+Theorem inl_reach_call_setup_rel[local]:
+  inl_R lo D tn sites dyn ids (f::fs) t /\
+  setup_callee fn args f.if_state = SOME cs /\
+  setup_callee tf targs t = SOME ct ==>
+  inl_R lo D (tn with t_var := FEMPTY) sites dyn ids
+    [<|if_fn := fn; if_state := cs; if_owner := n; if_var := I;
+       if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY; if_tvar := FEMPTY|>] ct /\
+  inl_available I cs ct /\
+  cs.vs_params = args /\ ct.vs_params = targs /\
+  cs.vs_fmp = f.if_state.vs_fmp /\ ct.vs_fmp = t.vs_fmp
+Proof
+  strip_tac >>
+  `~NULL tf.fn_blocks` by (Cases_on `tf.fn_blocks` >> fs[setup_callee_def]) >>
+  drule_all inl_retained_invoke_entry >>
+  disch_then (qspecl_then [`targs`, `n`, `ids`, `I`] strip_assume_tac) >>
+  gvs[inl_R_def, LET_THM, inl_available_def, ld_shared_agree_def,
+      setup_callee_def, lookup_var_def, AllCaseEqs()]
+QED
+
+(* Real calls move the entire current group to the saved stack; this also
+   handles a call issued by a clone whose source caller is already saved. *)
+Theorem inl_reach_call_aligned[local]:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  s.rc_inst.inst_opcode = INVOKE /\ t.rc_inst.inst_opcode = INVOKE /\
+  decode_invoke s.rc_inst = SOME (nm,ops) /\
+  decode_invoke t.rc_inst = SOME (nm,tops) /\
+  lookup_function nm C.ctx_functions = SOME fn /\
+  lookup_function nm C'.ctx_functions = SOME tf /\
+  ALL_DISTINCT (fn_labels t.rc_fn) /\
+  eval_operands ops s.rc_state = SOME args /\
+  eval_operands tops t.rc_state = SOME targs /\
+  setup_callee fn args s.rc_state = SOME cs /\
+  setup_callee tf targs t.rc_state = SOME ct /\
+  enters_block fn cs cs /\ active_inst fn i cs /\
+  enters_block tf ct ct /\ active_inst tf ti ct /\
+  tf = (if fn = site.site_caller then site.site_target else fn) /\
+  fn_entry_label fn = fn_entry_label tf /\
+  inl_param_values w.rw_sites w.rw_dyn
+    (MAP (op_prov w.rw_occ) ops) (MAP (op_prov s.rc_prov) ops) args targs /\
+  inl_reach_param_ghost w.rw_sites w.rw_dyn
+    (MAP (op_prov w.rw_occ) ops) (MAP (op_prov s.rc_prov) ops)
+    (MAP (op_prov t.rc_prov) tops) ==>
+  ?w'. inl_reach_aligned vs C C' lo D site
+    (inl_reach_call_cursor s ops fn i cs)
+    (inl_reach_call_cursor t tops tf ti ct) w'
+Proof
+  strip_tac >>
+  qabbrev_tac `b = <|ia_fn := tf; ia_entry := ct; ia_inst := ti; ia_state := ct|>` >>
+  `inl_target_call C' w.rw_activation b` by
+    (fs[inl_reach_aligned_def] >> simp[inl_target_call_def, Abbr`b`] >> metis_tac[]) >>
+  drule_all inl_reach_call_saved_push >> strip_tac >>
+  fs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `inl_at_activation vs C' b` by
+    (fs[inl_at_activation_def, Abbr`b`] >> conj_tac
+     >- (irule inl_pending_context_call >> metis_tac[]) >>
+     metis_tac[execution_prefix_entry]) >>
+  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
+    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  `guarded_frame_reachable vs C (inl_reach_call_frame s::s.rc_stack)
+     (MAP (op_prov s.rc_prov) ops) FEMPTY (s.rc_taint with t_var := FEMPTY) fn i cs` by
+    (simp[inl_reach_call_frame_def] >> drule_all guarded_frame_reachable_call >> simp[]) >>
+  `occ_frame_reachable vs C (inl_reach_call_frame s::s.rc_stack)
+     (MAP (op_prov s.rc_prov) ops) FEMPTY (s.rc_taint with t_var := FEMPTY) fn i cs
+     (SUC w.rw_next) w.rw_next (inl_reach_call_occ w::w.rw_occ_stack) w.rw_births
+     (MAP (op_prov w.rw_occ) ops) FEMPTY` by
+    (simp[inl_reach_call_frame_def, inl_reach_call_occ_def] >>
+     drule_all occ_frame_reachable_call >> simp[]) >>
+  `occurrence_annotation_ok (dyn_floor C vs) (SUC w.rw_next) w.rw_next
+     (inl_reach_call_occ w::w.rw_occ_stack) w.rw_births (MAP (op_prov w.rw_occ) ops) FEMPTY
+     (inl_reach_call_frame s::s.rc_stack) (MAP (op_prov s.rc_prov) ops) FEMPTY cs` by
+    (simp[inl_reach_call_frame_def, inl_reach_call_occ_def] >>
+     drule_all occurrence_annotation_call >> simp[]) >>
+  `setup_callee fn args w.rw_frame.if_state = SOME cs /\
+   setup_callee tf targs w.rw_activation.ia_state = SOME ct` by simp[] >>
+  drule_all inl_reach_call_setup_rel >>
+  disch_then (qspec_then `w.rw_next` strip_assume_tac) >>
+  qabbrev_tac `f = <|if_fn := fn; if_state := cs; if_owner := w.rw_next;
+    if_var := I; if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY;
+    if_tvar := FEMPTY|>` >>
+  `cs.vs_vars = FEMPTY /\ cs.vs_current_bb = ct.vs_current_bb /\
+   cs.vs_inst_idx = 0 /\ ct.vs_inst_idx = 0` by
+    (qpat_assum `setup_callee fn args s.rc_state = SOME cs`
+       (strip_assume_tac o MATCH_MP setup_callee_props) >>
+     qpat_assum `setup_callee tf targs w.rw_activation.ia_state = SOME ct`
+       (strip_assume_tac o MATCH_MP setup_callee_props) >>
+     fs[FDOM_EQ_EMPTY]) >>
+  qexists_tac `w with <|rw_next := SUC w.rw_next; rw_owner := w.rw_next;
+    rw_occ_stack := inl_reach_call_occ w::w.rw_occ_stack;
+    rw_occ_params := MAP (op_prov w.rw_occ) ops; rw_occ := FEMPTY;
+    rw_frame := f; rw_coframes := []; rw_activation := b;
+    rw_suspended := (w.rw_frame,w.rw_coframes,w.rw_activation)::w.rw_suspended|>` >>
+  simp[inl_reach_aligned_def, inl_reach_active_def, inl_reach_guarded_def,
+       inl_site_boundary_def, inl_reach_call_cursor_def] >>
+  simp[Abbr`b`, Abbr`f`, inl_site_frame_position_def, inl_reach_frame_ghost_def,
+       inl_reach_shared_taint_def, inl_reach_mem_taint_def, inl_dynamic_geometry_def] >>
+  conj_tac >-
+    (simp[inl_reach_call_occ_def] >> Cases_on `fn = site.site_caller` >>
+     gvs[inl_caller_pc_def, LET_THM, inl_dynamic_geometry_def] >>
+     metis_tac[inl_reach_call_geometry_push]) >>
+  reverse conj_tac >-
+    (qpat_assum `inl_reach_mem_taint _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [inl_reach_mem_taint_def]) >>
+     strip_tac >> fs[inl_reach_shared_taint_def] >> metis_tac[]) >>
+  simp[inl_reach_call_occ_def, inl_reach_call_frame_def] >>
+  irule occurrence_annotation_call >> asm_rewrite_tac[] >> metis_tac[]
+QED
+
+Theorem inl_reach_call_resolve[local]:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  active_inst caller ci s /\ MEM caller (reachable_ctx C).ctx_functions /\
+  ci.inst_opcode = INVOKE /\ decode_invoke ci = SOME (nm,ops) /\
+  lookup_function nm C'.ctx_functions = SOME tf ==>
+  ?fn. lookup_function nm C.ctx_functions = SOME fn /\
+       MEM fn (reachable_ctx C).ctx_functions /\
+       o1_fn_shape (reachable_ctx C) fn /\
+       tf = (if fn = site.site_caller then site.site_target else fn)
+Proof
+  strip_tac >>
+  `MEM ci (fn_insts caller)` by metis_tac[active_inst_mem_fn_insts] >>
+  drule_all inliner_root_invoke >> strip_tac >>
+  `nm = callee.fn_name` by fs[decode_invoke_def, AllCaseEqs()] >>
+  `MEM callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  `lookup_function nm C.ctx_functions = SOME callee` by
+    (fs[inliner_shape_ok_def, LET_THM] >> metis_tac[intCallLookupTheory.lookup_function_distinct_mem]) >>
+  `o1_fn_shape (reachable_ctx C) callee` by
+    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
+  qexists_tac `callee` >> asm_rewrite_tac[] >>
+  fs[inl_site_layout_def, LET_THM] >>
+  `nm = site.site_caller.fn_name <=> callee = site.site_caller` by
+    metis_tac[optionTheory.SOME_11] >>
+  qpat_assum `!nm. lookup_function nm C'.ctx_functions = _`
+    (qspec_then `callee.fn_name` assume_tac) >>
+  Cases_on `callee = site.site_caller` >> gvs[]
+QED
+
+Theorem inl_reach_call_entry[local]:
+  inl_site_layout C C' id ist ist' site /\
+  o1_fn_shape (reachable_ctx C) fn /\
+  tf = (if fn = site.site_caller then site.site_target else fn) /\
+  setup_callee tf targs t = SOME ct /\ enters_block tf ct ts ==>
+  ts = ct /\ fn_entry_label fn = fn_entry_label tf /\
+  ?cs i. setup_callee fn args s = SOME cs /\
+        enters_block fn cs cs /\ active_inst fn i cs
+Proof
+  strip_tac >> fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `?cs. setup_callee fn args s = SOME cs` by
+    (Cases_on `fn.fn_blocks` >> fs[fn_entry_label_def, entry_block_def, setup_callee_def]) >>
+  `enters_block fn cs cs` by metis_tac[dload_setup_no_phi_entry] >>
+  `?i. active_inst fn i cs` by metis_tac[ld_wf_enters_block_fetch] >>
+  `ct.vs_prev_bb = NONE` by
+    metis_tac[frameOriginHistoryCompletedWritesTheory.setup_callee_no_predecessor] >>
+  `cs.vs_current_bb = fn.fn_name /\ cs.vs_prev_bb = NONE` by
+    metis_tac[setup_callee_props, optionTheory.SOME_11,
+      frameOriginHistoryCompletedWritesTheory.setup_callee_no_predecessor] >>
+  `fn_entry_label tf = SOME fn.fn_name` by
+    (Cases_on `fn = site.site_caller` >> fs[inl_site_layout_def, LET_THM] >>
+     irule (cj 1 inl_site_caller_entry) >> simp[] >> metis_tac[]) >>
+  `ct.vs_current_bb = fn.fn_name` by
+    (qpat_assum `setup_callee tf targs t = SOME ct` (mp_tac o MATCH_MP setup_callee_props) >> simp[]) >>
+  `ct.vs_inst_idx = 0` by metis_tac[setup_callee_props] >>
+  `ct = ct with <|vs_prev_bb := NONE; vs_current_bb := fn.fn_name; vs_inst_idx := 0|>` by
+    simp[venom_state_component_equality] >>
+  `enters_block fn ct ct` by
+    (qpat_assum `ct = ct with <|vs_prev_bb := NONE; vs_current_bb := _; vs_inst_idx := 0|>` (fn th =>
+       drule_all dload_no_phi_entry >>
+       disch_then (qspecl_then [`ct`, `ct`] (mp_tac o REWRITE_RULE [GSYM th]))) >>
+     simp[]) >>
+  `enters_block tf ct ct` by
+    (Cases_on `fn = site.site_caller` >> gvs[] >>
+     fs[inl_site_layout_def, LET_THM] >>
+     drule (cj 2 inl_site_caller_entry) >> disch_then irule >>
+     fs[] >> metis_tac[]) >>
+  `ts = ct` by (gvs[enters_block_def] >> metis_tac[optionTheory.SOME_11, exec_result_11]) >>
+  simp[] >> metis_tac[]
+QED
