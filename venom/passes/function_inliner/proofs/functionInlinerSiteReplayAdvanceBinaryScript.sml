@@ -4,7 +4,7 @@ Ancestors
   functionInlinerSiteRun ptrDiscipline pointerConfinedDefs o1LowerDloadOccurrence
   o1LowerDloadGhost o1LowerDloadJointScalar frameRelocationGuardedValues unitShapeDefs venomWf
   allocaFrontierBound venomInst venomInstProofs venomState venomExecSemantics
-  finite_map list pred_set
+  finite_map list pred_set memLocDefs
 
 (* Fetch the two evaluated values only for a successful execution. Neither
    value needs to be equal yet: the transport may move its pointer site or
@@ -92,4 +92,52 @@ Proof
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE bool_ss [LET_THM] inl_affine_step) >>
   fs[] >> metis_tac[]
+QED
+
+Theorem inl_advance_masked_binary_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [SHL;SHR;SAR;MUL] /\
+  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state n owner U B HP f.if_occ /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ taint_ok f.if_fn tn i f.if_state /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) f.if_occ f.if_prov /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
+  drule_all inl_advance_binary_values >> strip_tac >>
+  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
+  `!op. MEM op i.inst_operands ==> op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
+    (rpt gen_tac >> disch_tac >>
+     `mem_read_ops i = NONE /\ mem_write_ops i = NONE /\
+      ~is_pointer_preserving_op i.inst_opcode /\ ~MEM i.inst_opcode [INVOKE;LT;GT;EQ]` by
+       (qpat_x_assum `MEM i.inst_opcode [SHL;SHR;SAR;MUL]` mp_tac >> simp[] >> strip_tac >>
+        simp[mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
+     drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `word_agree_except (op_taint tn a) x y /\ word_agree_except (op_taint tn b) z w` by
+    (qpat_x_assum `!op. MEM op _ ==> _` mp_tac >> simp[] >> strip_tac >> fs[inl_value_agree_def]) >>
+  `i.inst_opcode <> MUL ==> x = y` by
+    (strip_tac >>
+     `op_taint tn a = {}` by
+       (qpat_assum `taint_ok _ _ _ _`
+         (qspec_then `a` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> fs[] >> metis_tac[]) >>
+     fs[word_agree_except_empty]) >>
+  `i.inst_opcode = MUL ==>
+     (op_taint tn a = {} \/ op_taint tn b = {} /\ (z = 0w \/ z = 1w)) /\
+     (op_taint tn b = {} \/ op_taint tn a = {} /\ (x = 0w \/ x = 1w))` by
+    (strip_tac >> conj_tac
+      >- (Cases_on `op_taint tn a = {}` >> simp[] >>
+          qpat_assum `taint_ok _ _ _ _`
+           (qspec_then `a` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> simp[] >>
+          strip_tac >> gvs[]) >>
+     Cases_on `op_taint tn b = {}` >> simp[] >>
+     qpat_assum `taint_ok _ _ _ _`
+       (qspec_then `b` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> simp[] >>
+     strip_tac >> gvs[]) >>
+  simp[inl_effect_result_def, LET_THM] >>
+  irule (SIMP_RULE bool_ss [LET_THM] inl_masked_binary_step) >> fs[] >>
+  simp[word_agree_except_def]
 QED
