@@ -1,7 +1,7 @@
 (* Nonliteral RaiseReason over the joint finite-horizon judgment. *)
 Theory bodyFullRaiseReasonNonliteral
 Ancestors
-  bodyActiveStmtCallsMods[qualified] bodySimFullMainWidenedFacts[qualified,ignore_grammar]
+  bodySimFullMainWidenedFacts[qualified,ignore_grammar]
   gasOutcomeFullBindMods gasExemptCertMods
   vyperTypeInvariants vyperTypeExprSoundness vyperValue allocLimits arithmetic
   bodyFullShadowBodyInv bodyInvCodeProps bodyInvMetadataProps exprBodyPreProps
@@ -22,12 +22,14 @@ Ancestors
 val _ = Parse.hide "body";
 
 Theorem compile_raise_reason_nonliteral_frag_full:
-  !cx e DF lo d PG tops bindings ctx shadow_ctx func
+  !cx e DF lo d PG tops support_tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
     body_expr_full_ok_mods mods exps cx e /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Raise (RaiseReason e)) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt support_tops bindings (Raise (RaiseReason e)) /\
+    EVERY (source_body_call_supported cx) (int_calls_stmt (Raise (RaiseReason e))) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Raise (RaiseReason e)) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -49,15 +51,10 @@ Theorem compile_raise_reason_nonliteral_frag_full:
       (eval_stmt cx (Raise (RaiseReason e))) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `supported_string_reason tops e` by
+  `supported_string_reason support_tops e` by
     fs[supported_stmt_raise_reason, supported_raise_reason_def] >>
   `well_typed_expr env e` by fs[type_stmt_raise_reason] >>
-  `EVERY (source_body_call_supported cx)
-     (int_calls_stmt (Raise (RaiseReason e)))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
-  `supported_expr tops e` by
+  `supported_expr support_tops e` by
     (Cases_on `e` >>
      gvs[supported_string_reason_def, supportedExprsTheory.supported_expr_def] >>
      rename1 `Literal _ lit` >> Cases_on `lit` >>
