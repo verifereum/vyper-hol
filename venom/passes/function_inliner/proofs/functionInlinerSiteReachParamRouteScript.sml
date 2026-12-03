@@ -4,6 +4,7 @@ Ancestors
   contextCodegenRel venomInst venomWf venomExecSemantics venomExecProofs stackPlanGen
   functionInlinerDefs functionInlinerSiteRun functionInlinerSiteGuard
   functionInlinerContract lowerDloadPtrRawReachable fnEntryStep allocaFrontierBound
+  symFrameBoundaryNumeric[qualified,ignore_grammar]
   words list rich_list arithmetic
 
 Theorem param_layout_endpoint[local]:
@@ -145,7 +146,7 @@ Theorem inl_reach_param_layout_fetch:
     s.vs_inst_idx < dimword (:256) /\
     i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\ i.inst_outputs = [v] /\
     (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH ops) /\
-    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH ops) /\
+    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH ops /\ retpc_var site.site_callee v) /\
     j.inst_opcode = ASSIGN /\
     j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
     j.inst_outputs = [STRCAT site.site_prefix v]
@@ -189,6 +190,11 @@ Proof
    j.inst_outputs = MAP (STRCAT site.site_prefix) i.inst_outputs` by
     (`s.vs_inst_idx < LENGTH (rotate_invoke_ops call.inst_operands)` by simp[rotate_invoke_ops_def] >>
      fs[inl_clone_pc_def] >> drule_all inl_reach_param_target_fetch >> simp[rotate_invoke_ops_def]) >>
+  `(i.inst_opcode = RETPC_PARAM) ==> retpc_var site.site_callee v` by
+    (`MEM i (fn_insts site.site_callee)` by metis_tac[active_inst_mem_fn_insts] >>
+     `MEM v i.inst_outputs` by simp[] >>
+     `MEM i.inst_opcode [PARAM;FMP_PARAM;RETPC_PARAM]` by fs[] >>
+     drule_all symFrameBoundaryNumericTheory.param_output_retpc_kind >> simp[]) >>
   qexistsl_tac [`ops`, `v`] >> gvs[] >>
   Cases_on `fn_retpc_param site.site_callee` >> gvs[] >> decide_tac
 QED
