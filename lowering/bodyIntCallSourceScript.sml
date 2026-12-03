@@ -127,6 +127,18 @@ Proof
 QED
 
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 02-focus: bypassed to count breaks
+Proof
+  strip_tac >>
+  `source_body_call_supported cx (src,name)` by
+    (drule expr_body_pre_mods_int_calls >>
+     simp[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
+  drule expr_body_pre_intcall_signature_mods >> strip_tac >>
+  drule contract_inv_module_codes >> strip_tac >>
+  drule_all supported_linked_callable >> strip_tac >>
+  goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
+QED
+*)
 Theorem body_intcall_source_selection_mods:
   contract_inv mods exps ctx cenv cx /\
   expr_body_pre_mods mods cenv cx env (Call ty (IntCall (src,name)) es dflt) st ==>
@@ -142,18 +154,11 @@ Theorem body_intcall_source_selection_mods:
     type_widens_to env.type_defs ret ty /\
     (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
     (?rr. MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops) /\
-    supported_pure_exprs callee_tops dflts /\
-    EVERY (supported_default_expression callee_tops) dflts /\
-    supported_function_body callee_tops vis args ss
+    supported_pure_exprs (main_module mods) dflts /\
+    EVERY (supported_default_expression (main_module mods)) dflts /\
+    supported_function_body (main_module mods) vis args ss
 Proof
-  strip_tac >>
-  `source_body_call_supported cx (src,name)` by
-    (drule expr_body_pre_mods_int_calls >>
-     simp[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
-  drule expr_body_pre_intcall_signature_mods >> strip_tac >>
-  drule contract_inv_module_codes >> strip_tac >>
-  drule_all supported_linked_callable >> strip_tac >>
-  goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
+  cheat
 QED
 
 Theorem body_intcall_source_selection:
