@@ -271,17 +271,18 @@ Theorem inline_call_site_lookup_clone_focus:
   lookup_block cl callee.fn_blocks = SOME cb /\
   ~MEM (STRCAT p cl) (fn_labels caller) /\ STRCAT p cl <> r /\
   cb.bb_instructions = pre ++ inst::post ==>
-  let args = rotate_invoke_ops (EL i bb.bb_instructions).inst_operands;
-      outs = (EL i bb.bb_instructions).inst_outputs;
-      labs = fn_labels callee;
-      a = rewrite_inline_insts args outs r (MAP (clone_instruction p labs) pre) 0;
-      w = rewrite_inline_inst args outs r (clone_instruction p labs inst) (SND a);
-      c = rewrite_inline_insts args outs r (MAP (clone_instruction p labs) post) (SND w)
-  in ?tb. lookup_block (STRCAT p cl)
-            (SND (inline_call_site p r n caller callee b i)).fn_blocks = SOME tb /\
-       tb.bb_label = STRCAT p cl /\
-       MAP inline_inst_fields tb.bb_instructions =
-         MAP inline_inst_fields (FST a ++ FST w ++ FST c)
+  ?args outs labs a w c tb.
+    args = rotate_invoke_ops (EL i bb.bb_instructions).inst_operands /\
+    outs = (EL i bb.bb_instructions).inst_outputs /\
+    labs = fn_labels callee /\
+    a = rewrite_inline_insts args outs r (MAP (clone_instruction p labs) pre) 0 /\
+    w = rewrite_inline_inst args outs r (clone_instruction p labs inst) (SND a) /\
+    c = rewrite_inline_insts args outs r (MAP (clone_instruction p labs) post) (SND w) /\
+    lookup_block (STRCAT p cl)
+      (SND (inline_call_site p r n caller callee b i)).fn_blocks = SOME tb /\
+    tb.bb_label = STRCAT p cl /\
+    MAP inline_inst_fields tb.bb_instructions =
+      MAP inline_inst_fields (FST a ++ FST w ++ FST c)
 Proof
   strip_tac >> drule_all inline_call_site_lookup_clone >>
   simp[rewrite_inline_block_def, clone_basic_block_def, pairTheory.UNCURRY,
@@ -320,15 +321,15 @@ Theorem inline_fetched_invoke_embedding:
   lookup_block l callee.fn_blocks = SOME cb /\
   cb.bb_instructions = pre ++ call::post /\ call.inst_opcode = INVOKE /\
   ~MEM (STRCAT p l) (fn_labels caller) /\ STRCAT p l <> ret ==>
-  let args = rotate_invoke_ops (EL i callbb.bb_instructions).inst_operands;
-      outs = (EL i callbb.bb_instructions).inst_outputs;
-      k = LENGTH (FST (rewrite_inline_insts args outs ret
-            (MAP (clone_instruction p (fn_labels callee)) pre) 0));
-      final = SND (inline_call_site p ret n caller callee b i)
-  in inline_fetched_fields final (STRCAT p l) k
-       (inline_inst_fields (clone_instruction p (fn_labels callee) call))
+  inline_fetched_fields (SND (inline_call_site p ret n caller callee b i))
+    (STRCAT p l)
+    (LENGTH (FST (rewrite_inline_insts
+      (rotate_invoke_ops (EL i callbb.bb_instructions).inst_operands)
+      (EL i callbb.bb_instructions).inst_outputs ret
+      (MAP (clone_instruction p (fn_labels callee)) pre) 0)))
+    (inline_inst_fields (clone_instruction p (fn_labels callee) call))
 Proof
-  strip_tac >> simp[LET_THM] >>
+  strip_tac >>
   qabbrev_tac `a = rewrite_inline_insts
     (rotate_invoke_ops (EL i callbb.bb_instructions).inst_operands)
     (EL i callbb.bb_instructions).inst_outputs ret
@@ -396,9 +397,9 @@ Theorem inline_fetched_invoke_two_embeddings:
   oEL bidx2 caller2.fn_blocks = SOME callbb2 /\
   ~MEM (STRCAT p2 (STRCAT p1 b)) (fn_labels caller2) /\
   STRCAT p2 (STRCAT p1 b) <> ret2 ==>
-  let mid = SND (inline_call_site p1 ret1 n1 caller1 callee bidx1 i1);
-      final = SND (inline_call_site p2 ret2 n2 caller2 mid bidx2 i2)
-  in ?cb1 k1 cb2 k2.
+  ?mid final cb1 k1 cb2 k2.
+    mid = SND (inline_call_site p1 ret1 n1 caller1 callee bidx1 i1) /\
+    final = SND (inline_call_site p2 ret2 n2 caller2 mid bidx2 i2) /\
     lookup_block b callee.fn_blocks = SOME cb1 /\
     k1 = LENGTH (FST (rewrite_inline_insts
       (rotate_invoke_ops (EL i1 callbb1.bb_instructions).inst_operands)
@@ -417,7 +418,7 @@ Theorem inline_fetched_invoke_two_embeddings:
       (inline_inst_fields (clone_instruction p2 (fn_labels mid)
         (clone_instruction p1 (fn_labels callee) call)))
 Proof
-  strip_tac >> simp[LET_THM] >>
+  strip_tac >> simp[] >>
   drule_all inline_fetched_invoke_embedding_indexed >>
   disch_then (qspecl_then [`n1`, `i1`] strip_assume_tac) >>
   qpat_x_assum `inline_fetched_fields callee b j _` kall_tac >>

@@ -132,14 +132,15 @@ QED
 
 Theorem inline_one_site_SOME:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
-  ?b i. find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
-    let p = inline_prefix ist.is_inline_count;
-        ret = return_block_label p ist.is_label_counter;
-        splice = inline_call_site p ret ist.is_next_inst_id caller callee b i;
-        raw = SND splice in
-    caller' = (case lookup_block ret raw.fn_blocks of
-                 NONE => raw
-               | SOME rb => fix_inline_phis (EL b caller.fn_blocks).bb_label ret rb raw) /\
+  ?b i ret splice.
+    find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+    ret = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter /\
+    splice = inline_call_site (inline_prefix ist.is_inline_count) ret
+      ist.is_next_inst_id caller callee b i /\
+    caller' = (case lookup_block ret (SND splice).fn_blocks of
+                 NONE => SND splice
+               | SOME rb => fix_inline_phis (EL b caller.fn_blocks).bb_label
+                   ret rb (SND splice)) /\
     ist' = ist with <|is_inline_count := SUC ist.is_inline_count;
                      is_label_counter := ist.is_label_counter + 1;
                      is_next_inst_id := FST splice|>
@@ -153,15 +154,19 @@ Theorem inline_one_site_cases:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   ?b i next raw.
     find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
-    let p = inline_prefix ist.is_inline_count;
-        ret = return_block_label p ist.is_label_counter in
-    inline_call_site p ret ist.is_next_inst_id caller callee b i = (next,raw) /\
+    inline_call_site (inline_prefix ist.is_inline_count)
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      ist.is_next_inst_id caller callee b i = (next,raw) /\
     ist' = ist with <|is_inline_count := SUC ist.is_inline_count;
                      is_label_counter := ist.is_label_counter + 1;
                      is_next_inst_id := next|> /\
     (caller' = raw \/
-     ?rb. lookup_block ret raw.fn_blocks = SOME rb /\
-          caller' = fix_inline_phis (EL b caller.fn_blocks).bb_label ret rb raw)
+     ?rb. lookup_block
+            (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+            raw.fn_blocks = SOME rb /\
+          caller' = fix_inline_phis (EL b caller.fn_blocks).bb_label
+            (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+            rb raw)
 Proof
   strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
   qexistsl [`b`, `i`] >> simp[] >>

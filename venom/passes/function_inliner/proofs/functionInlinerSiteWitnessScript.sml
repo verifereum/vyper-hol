@@ -244,10 +244,11 @@ End
 Theorem inliner_dalloca_fixed_bytes_witness:
   (case site_run_blocks site_dalloca_ctx (HD site_dalloca_ctx.ctx_functions)
           ["entry"] site_dalloca_initial of
-     Halt s => s.vs_returndata = [2w] | _ => F) /\
+     Halt s => s.vs_current_bb = "entry" /\ s.vs_returndata = [2w] | _ => F) /\
   (case site_run_blocks site_dalloca_out (HD site_dalloca_out.ctx_functions)
           ["entry"; "inl0_helper"; "inl0_inline_return0"] site_dalloca_initial of
-     Halt s => s.vs_returndata = [0w] | _ => F)
+     Halt s => s.vs_current_bb = "inl0_inline_return0" /\ s.vs_returndata = [0w]
+   | _ => F)
 Proof
   conj_tac >> EVAL_TAC >> simp[]
 QED
