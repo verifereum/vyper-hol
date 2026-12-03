@@ -120,3 +120,39 @@ Proof
                 `len`, `op`, `owners`, `f.if_state`, `t`, `wr`] >>
   fs[ld_joint_geometry_def] >> metis_tac[]
 QED
+
+(* On an operand position outside the access slots, an equal address operand
+   would occur twice. Thus the syntactic singleton requirement is sufficient
+   even when the instruction names the same variable in multiple positions. *)
+Theorem inl_advance_operand_elsewhere:
+  MEM op (pre ++ post) /\ FILTER ($= op) (pre ++ [d] ++ post) = [op] ==> op <> d
+Proof
+  Cases_on `op = d` >> simp[rich_listTheory.FILTER_APPEND] >> gvs[] >>
+  Cases_on `FILTER ($= d) pre` >> Cases_on `FILTER ($= d) post` >> gvs[] >>
+  fs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem inl_advance_eval_operands_map:
+  !ops vals. eval_operands ops s = SOME vals /\
+    (!op x. MEM op ops /\ eval_operand op s = SOME x ==> eval_operand (m op) t = SOME x) ==>
+    eval_operands (MAP m ops) t = SOME vals
+Proof
+  Induct >> simp[eval_operands_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem inl_advance_clean_memory_argument:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET;INVOKE;LT;GT;EQ] /\
+  ~is_pointer_preserving_op i.inst_opcode /\ MEM op i.inst_operands /\
+  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state n owner U B HP f.if_occ /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) f.if_occ f.if_prov /\
+  (FILTER ($= op) i.inst_operands = [op] ==>
+    !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) /\
+  eval_operand op f.if_state = SOME x /\ op_taint tn op = {} ==>
+  eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_advance_scalar_memory_argument >> strip_tac >> gvs[]
+QED
