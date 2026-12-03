@@ -1,0 +1,209 @@
+Theory functionInlinerSiteAccessWindow
+Ancestors
+  functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
+  functionInlinerSiteShape
+  functionInlinerContract functionInlinerSiteAccessShape
+  simplifyCfgFramePrefixes lowerDloadPtrForward
+  concretizePtrForwardingTaintHistory concretizePtrChronologicalHistory
+  contextCodegenRel ptrDiscipline venomInst venomWf venomState
+  fcgDefs fcgPruning fcgCorrectnessProof ctxLookupAgree ctxLookupAgreeHelpers fmpLowerProps
+  frameAllocationOwnership allocaFrontierBound fnBlockBodySteps
+  venomExecProofs venomExecSemantics venomCompilerTypes o1PassContract
+  fmpStepStructural list pred_set arithmetic relation
+
+Theorem inl_revert_forward_unique_start[local]:
+  revert_forward_pair bb i j /\ revert_forward_pair bb k j ==> i = k
+Proof
+  strip_tac >>
+  `i < j /\ k < j /\
+   (?a. get_instruction bb i = SOME a /\ a.inst_opcode = RETURNDATACOPY) /\
+   (?b. get_instruction bb k = SOME b /\ b.inst_opcode = RETURNDATACOPY)` by
+    metis_tac[revert_forward_pair_def] >>
+  `i < k \/ k < i \/ i = k` by decide_tac >>
+  fs[revert_forward_pair_def] >>
+  first_x_assum (fn th => (qspecl_then [`k`,`b`] mp_tac th >> simp[] >> NO_TAC)
+                         ORELSE (qspecl_then [`i`,`a`] mp_tac th >> simp[] >> NO_TAC))
+QED
+
+Theorem inl_cut_safe_window_cases:
+  wf_function fn /\ active_inst fn inst s /\ inliner_cut_safe_window fn s ==>
+  inst.inst_opcode = ASSIGN \/
+  (inst.inst_opcode = REVERT /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s)
+Proof
+  simp[inliner_cut_safe_window_def] >> rpt strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[scfg_active_lookup] >>
+  `i <= s.vs_inst_idx` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> strip_tac >> fs[] >>
+  conj_tac >- (simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
+  simp[rfp_cut_safe_at_def] >> rpt strip_tac >> gvs[]
+  >- (qpat_x_assum `revert_forward_pair bb s.vs_inst_idx _` mp_tac >>
+      simp[revert_forward_pair_def] >> metis_tac[]) >>
+  `i' = i` by metis_tac[inl_revert_forward_unique_start] >> simp[]
+QED
+
+Theorem inl_cut_safe_window_checked_read:
+  wf_function fn /\ active_inst fn inst s /\ ~inliner_cut_safe_window fn s /\
+  MEM (off,len) (source_memory_read_ranges inst s) ==>
+  ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s
+Proof
+  CCONTR_TAC >> gvs[in_revert_forward_def, revert_forward_at_def]
+  >- (`get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[scfg_active_lookup] >>
+      `inst.inst_opcode = RETURNDATACOPY` by
+        (qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
+         simp[revert_forward_pair_def] >> metis_tac[]) >>
+      fs[source_memory_read_ranges_def]) >>
+  `j < s.vs_inst_idx` by fs[revert_forward_pair_def] >>
+  fs[rfp_cut_safe_at_def, inliner_cut_safe_window_def] >> metis_tac[LESS_EQ_REFL]
+QED
+
+Theorem inl_reachable_lookup[local]:
+  fcg_is_reachable (fcg_analyze C) nm ==>
+  lookup_function nm (reachable_ctx C).ctx_functions = lookup_function nm C.ctx_functions
+Proof
+  qspec_then `<|cu_context := C; cu_data_segment := []|>` mp_tac
+    (GEN_ALL lookup_function_prune_fcg_reachable)
+  >> simp[prune_unit_fcg_unreachable_def, reachable_ctx_def]
+QED
+
+(* Forget the allocation guard only in the step witness, not in the members
+   of its history. Pruning keeps just the functions with well-formed code. *)
+Definition inl_guarded_observe_def:
+  inl_guarded_observe vs C a <=>
+    guarded_frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+      a.po_fn a.po_inst a.po_state
+End
+
+Definition inl_guarded_chrono_def:
+  inl_guarded_chrono vs C a <=>
+    ?h. ptr_chrono_history vs (reachable_ctx C) h a /\
+        EVERY (inl_guarded_observe vs C) h
+End
+
+Theorem inl_guarded_chrono_extend[local]:
+  inl_guarded_chrono vs C a /\ ptr_chrono_step (reachable_ctx C) a b /\
+  inl_guarded_observe vs C b ==> inl_guarded_chrono vs C b
+Proof
+  rw[inl_guarded_chrono_def] >> qexists_tac `h ++ [b]` >>
+  simp[EVERY_APPEND] >> metis_tac[ptr_chrono_history_snoc]
+QED
+
+Theorem inl_guarded_chrono_fn[local]:
+  inl_guarded_chrono vs C (ptr_observe stk PG G tn fn inst s) ==>
+  MEM fn (reachable_ctx C).ctx_functions
+Proof
+  rw[inl_guarded_chrono_def] >> drule ptr_chrono_history_reachable >>
+  simp[ptr_observation_reachable_def, ptr_observe_def] >>
+  metis_tac[frame_reachable_functions_member]
+QED
+
+Theorem inl_guarded_chrono[local]:
+  !vs C stk PG G tn fn inst s.
+    guarded_frame_reachable vs C stk PG G tn fn inst s ==> ctx_wf C ==>
+    inl_guarded_chrono vs C (ptr_observe stk PG G tn fn inst s)
+Proof
+  ho_match_mp_tac guarded_frame_reachable_strongind >> rpt conj_tac
+  >- (rpt strip_tac >> simp[inl_guarded_chrono_def] >>
+      qexists_tac `[ptr_observe [] [] FEMPTY entry_taint fn inst s]` >> simp[] >>
+      conj_tac >- (irule ptr_chrono_history_entry >>
+        `lookup_function name (reachable_ctx C).ctx_functions = SOME fn` by
+          metis_tac[inl_reachable_lookup, fcg_analyze_entry_reachable] >>
+        fs[reachable_ctx_def] >> metis_tac[]) >>
+      simp[inl_guarded_observe_def, ptr_observe_def] >>
+      metis_tac[guarded_frame_reachable_entry])
+  >- (rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+      irule inl_guarded_chrono_extend >> conj_tac
+      >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
+          metis_tac[guarded_frame_reachable_next]) >>
+      goal_assum (drule_at Any) >>
+      metis_tac[ptr_chrono_step_next, step_inst_non_invoke])
+  >- (rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+      irule inl_guarded_chrono_extend >> conj_tac
+      >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
+          metis_tac[guarded_frame_reachable_block]) >>
+      goal_assum (drule_at Any) >>
+      `inst.inst_opcode <> INVOKE` by
+        (drule_all step_inst_ok_terminator_jump >> rpt strip_tac >> gvs[]) >>
+      metis_tac[ptr_chrono_step_block, step_inst_non_invoke])
+  >- (rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+      drule inl_guarded_chrono_fn >> strip_tac >>
+      qmatch_asmsub_rename_tac `decode_invoke calli = SOME (nm,ops)` >>
+      qmatch_asmsub_rename_tac `lookup_function nm C.ctx_functions = SOME callee` >>
+      `calli.inst_operands = Label nm :: ops` by
+        (qpat_x_assum `decode_invoke calli = SOME (nm,ops)` mp_tac >>
+         rw[decode_invoke_def, AllCaseEqs()] >> gvs[]) >>
+      `MEM nm (ctx_fn_names C)` by
+        (simp[ctx_fn_names_def] >> metis_tac[venomInstTheory.lookup_function_mem]) >>
+      `fcg_is_reachable (fcg_analyze C) nm` by
+        metis_tac[reachable_ctx_call_target, allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+      `lookup_function nm (reachable_ctx C).ctx_functions = SOME callee` by
+        metis_tac[inl_reachable_lookup] >>
+      irule inl_guarded_chrono_extend >> conj_tac
+      >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
+          metis_tac[guarded_frame_reachable_call]) >>
+      goal_assum (drule_at Any) >>
+      irule ptr_chrono_step_call >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> disch_tac >> res_tac >>
+  irule inl_guarded_chrono_extend >> conj_tac
+  >- (simp[inl_guarded_observe_def, ptr_observe_def] >>
+      metis_tac[guarded_frame_reachable_ret]) >>
+  goal_assum (drule_at Any) >>
+  metis_tac[ptr_chrono_step_ret, step_inst_invoke_not_intret, step_inst_non_invoke]
+QED
+
+Theorem inl_chrono_revert_taint[local]:
+  ptr_chrono_history vs C h a /\
+  EVERY wf_function C.ctx_functions /\
+  EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  (!b op. MEM b h /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
+          MEM op b.po_inst.inst_operands ==> op_taint b.po_taint op = {}) /\
+  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i a.po_state.vs_inst_idx ==>
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state
+Proof
+  strip_tac >>
+  `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
+    metis_tac[ptr_chrono_forward_revert_operands_clean] >>
+  `DISJOINT (range_bytes (source_memory_read_ranges a.po_inst a.po_state)) a.po_taint.t_mem` by
+    metis_tac[ptr_chrono_forward_revert_range_clean] >>
+  fs[taint_ok_def, DISJOINT_ALT, range_bytes_def] >> metis_tac[]
+QED
+
+Theorem inl_guarded_window_taint:
+  guarded_frame_reachable vs C stk PG G tn fn inst s /\
+  inliner_shape_ok C /\ inliner_cut_safe_window fn s /\
+  (!stk' PG' G' tn' fn' inst' s'.
+     guarded_frame_reachable vs C stk' PG' G' tn' fn' inst' s' /\
+     ~inliner_cut_safe_window fn' s' /\ inst'.inst_opcode = RETURNDATACOPY ==>
+     !op. MEM op inst'.inst_operands ==> op_taint tn' op = {}) ==>
+  taint_ok fn tn inst s
+Proof
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions /\ o1_ctx_shape (reachable_ctx C) /\ ctx_wf C` by
+    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, ctx_wf_def,
+        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
+        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+  `EVERY wf_function (reachable_ctx C).ctx_functions /\
+   EVERY (\fn. EVERY inst_wf (fn_insts fn)) (reachable_ctx C).ctx_functions` by
+    (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_fn_insts, EVERY_MEM] >>
+     metis_tac[]) >>
+  drule_all inl_guarded_chrono >> simp[inl_guarded_chrono_def] >> strip_tac >>
+  drule guarded_frame_reachable_members >> strip_tac >>
+  `wf_function fn` by fs[EVERY_MEM] >>
+  qpat_x_assum `inliner_cut_safe_window fn s` mp_tac >>
+  simp[inliner_cut_safe_window_def] >> strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[scfg_active_lookup] >>
+  `i <= s.vs_inst_idx` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> strip_tac >> gvs[]
+  >- simp[taint_ok_def, source_memory_read_ranges_def] >>
+  `!b op. MEM b h /\ b.po_inst.inst_opcode = RETURNDATACOPY /\
+          MEM op b.po_inst.inst_operands ==> op_taint b.po_taint op = {}` by
+    (rpt strip_tac >>
+     `inl_guarded_observe vs C b` by fs[EVERY_MEM] >>
+     fs[inl_guarded_observe_def] >>
+     drule guarded_frame_reachable_members >> strip_tac >>
+     `wf_function b.po_fn` by fs[EVERY_MEM] >>
+     `~inliner_cut_safe_window b.po_fn b.po_state` by
+       (strip_tac >> drule_all inl_cut_safe_window_cases >> rpt strip_tac >> gvs[]) >>
+     metis_tac[]) >>
+  drule inl_chrono_revert_taint >> simp[ptr_observe_def] >> metis_tac[]
+QED
