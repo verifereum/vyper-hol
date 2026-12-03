@@ -1,11 +1,16 @@
 Theory functionInlinerSiteStep
 Ancestors
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
-  frameRelocationLocalSteps
+  frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps o1LowerDloadRelocationKernel
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
   venomState finite_map pred_set words list
+
+fun inl_step_opcode opc =
+  valOf (List.find (fn th =>
+    aconv opc (rhs (#1 (dest_imp (#2 (strip_forall (concl th)))))))
+    (CONJUNCTS step_inst_base_opcode_eqs));
 
 Theorem inl_R_alloca_next:
   inl_R lo D tn sites dyn clone_ids (f::fs) t ==>
@@ -417,6 +422,90 @@ Proof
     (drule_all inl_param_assign >> simp[]) >>
   asm_rewrite_tac [] >> irule inl_R_write >>
   simp[] >> conj_tac >- metis_tac[] >> qexists_tac `x` >> simp[]
+QED
+
+Theorem inl_retpc_assign_step:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  param.inst_opcode = RETPC_PARAM /\ param.inst_operands = [Lit idx] /\
+  param.inst_outputs = [v] /\ retpc_var f.if_fn v /\
+  assn.inst_opcode = ASSIGN /\ assn.inst_operands = [Lit 0w] /\
+  assn.inst_outputs = [f.if_var v] /\
+  f'.if_state = update_var v f.if_state.vs_return_pc_token f.if_state /\
+  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
+  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
+  (!u. f.if_var u = f.if_var v ==> u = v) /\
+  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  (!u. u <> v ==>
+    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
+    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
+    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) ==>
+  ?t'. step_inst_base param f.if_state = OK f'.if_state /\
+       step_inst_base assn t = OK t' /\
+       inl_R lo D tn sites dyn clone_ids (f'::fs) t'
+Proof
+  strip_tac >> qexists_tac `update_var (f.if_var v) 0w t` >>
+  conj_tac >-
+    (qpat_assum `param.inst_opcode = RETPC_PARAM`
+       (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP (inl_step_opcode ``RETPC_PARAM``) th]) >>
+     asm_rewrite_tac [] >> POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
+  conj_tac >-
+    (qpat_assum `assn.inst_opcode = ASSIGN`
+       (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP (inl_step_opcode ``ASSIGN``) th]) >>
+     asm_rewrite_tac [] >> POP_ASSUM_LIST (K ALL_TAC) >> simp[eval_operand_def]) >>
+  irule inl_R_write >> simp[] >>
+  qexists_tac `f.if_state.vs_return_pc_token` >> simp[]
+QED
+
+Theorem inl_clone_scalar_binary_step:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  f.if_var = STRCAT prefix /\
+  scalar_binary_opcode inst.inst_opcode /\ inst.inst_outputs = [v] /\
+  inline_inst_fields target = inline_inst_fields (clone_instruction prefix labels inst) /\
+  (!w. MEM (Var w) inst.inst_operands ==> ~retpc_var f.if_fn w /\
+    FLOOKUP f.if_occ w = NONE /\ FLOOKUP f.if_prov w = NONE /\
+    op_taint (entry_taint with t_var := f.if_tvar) (Var w) = {}) /\
+  (!l. MEM (Label l) inst.inst_operands ==> ~MEM l labels) /\
+  step_inst_base inst f.if_state = OK f'.if_state /\
+  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
+  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
+  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  (!u. u <> v ==>
+    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
+    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
+    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) /\
+  FLOOKUP f'.if_occ v = NONE /\ FLOOKUP f'.if_prov v = NONE ==>
+  ?t'. step_inst_base target t = OK t' /\
+       inl_R lo D tn sites dyn clone_ids (f'::fs) t'
+Proof
+  strip_tac >>
+  `target.inst_opcode = inst.inst_opcode /\
+   target.inst_operands = MAP (clone_operand prefix labels) inst.inst_operands /\
+   target.inst_outputs = [f.if_var v]` by
+    gvs[inline_inst_fields_def, clone_instruction_def] >>
+  `?g. (!s. step_inst_base inst s = exec_pure2 g inst s) /\
+       (!s. step_inst_base target s = exec_pure2 g target s)` by
+    (qpat_assum `scalar_binary_opcode _` mp_tac >>
+     qpat_assum `target.inst_opcode = inst.inst_opcode` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[scalar_binary_opcode_def] >> rpt strip_tac >>
+     qpat_assum `inst.inst_opcode = _` (fn th =>
+       simp[inl_step_opcode (rhs (concl th))]) >> metis_tac[]) >>
+  `?a b x y. inst.inst_operands = [a;b] /\
+    eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME y /\
+    f'.if_state = update_var v (g x y) f.if_state` by
+    (qpat_x_assum `step_inst_base inst f.if_state = _` mp_tac >>
+     simp[exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `eval_operand (clone_operand prefix labels a) t = SOME x /\
+   eval_operand (clone_operand prefix labels b) t = SOME y` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+     conj_tac >> irule inl_eval_cloned_scalar >> simp[] >>
+     qexistsl_tac [`dyn`, `f`, `sites`] >> simp[] >> metis_tac[]) >>
+  qexists_tac `update_var (f.if_var v) (g x y) t` >>
+  conj_tac >- simp[exec_pure2_def] >>
+  irule inl_R_write >>
+  simp[stringTheory.STRCAT_11] >>
+  qexists_tac `g x y` >> simp[inl_value_agree_def, word_agree_except_def]
 QED
 
 Theorem inl_site_memory_agree_fresh_dynamic:
