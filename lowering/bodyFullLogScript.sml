@@ -921,24 +921,20 @@ Proof
   simp[AND_IMP_INTRO, Abbr `src`, Abbr `decl`, Abbr `vs`]
 QED
 
-Theorem compile_log_frag_full:
-  !cx id args DF lo d PG tops bindings ctx shadow_ctx func
-   shadow_func cenv env env' ret_ty lctx RetQ es.
+(* Event selection and emission take prepared operands at their reached states;
+   the caller chooses how to establish source support for those operands. *)
+Theorem compile_log_frag_full_from_arguments:
+  !cx id args DF lo d PG tops ctx shadow_ctx func
+   shadow_func cenv env ret_ty lctx RetQ es.
     body_exprs_full_ok_mods mods exps cx args /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Log id args) /\
-    (!target. supported_stmt_expr_exists
-       (expr_abi_decode_target_root target) (Log id args) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (Log id args) = SOME env' /\
+    expr_sim_inv_mods mods cenv cx env es /\
+    (!e st. MEM e args /\ expr_sim_inv_mods mods cenv cx env st ==>
+      expr_body_pre_mods mods cenv cx env e st) /\
     stmt_exprs_ok cenv (Log id args) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (Log id args) /\
-    call_evaluation_safe cx (int_calls_stmt (Log id args)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -952,10 +948,6 @@ Proof
   `qualified_stmt_decls_ok mods (Log id args)` by fs[stmt_exprs_ok_def] >>
   drule_all_then (qx_choosel_then [`event_tops`,`fields`,`h`] strip_assume_tac)
     body_log_linked_metadata >>
-  `!e st. MEM e args /\ expr_sim_inv_mods mods cenv cx env st ==>
-      expr_body_pre_mods mods cenv cx env e st` by
-    (match_mp_tac (Q.INST [`ret` |-> `ret_ty`] body_log_linked_child_pre) >>
-     asm_rewrite_tac[]) >>
   `log_alloc_ok cenv id args` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
   `cenv' = cenv /\ compile_stmt cenv lctx ret_ty (Log id args) sa = ((),sb)` by
@@ -1025,7 +1017,7 @@ Proof
   suspend "selected_capture"
 QED
 
-Resume compile_log_frag_full[selected_capture]:
+Resume compile_log_frag_full_from_arguments[selected_capture]:
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
   BETA_TAC >> strip_tac >>
   qunabbrev_tac `captureQ` >> RULE_ASSUM_TAC BETA_RULE >>
@@ -1117,7 +1109,7 @@ Resume compile_log_frag_full[selected_capture]:
   suspend "captured_values"
 QED
 
-Resume compile_log_frag_full[captured_values]:
+Resume compile_log_frag_full_from_arguments[captured_values]:
   `LIST_REL (log_saved_row cenv cx st0 mid sa sm t G1 tn1) rows vs` by
     (simp[LIST_REL_EL_EQN] >> qx_gen_tac `i` >> strip_tac >>
      `i < LENGTH saved /\ i < LENGTH args` by fs[Abbr `rows`,Abbr `atys`,LENGTH_ZIP] >>
@@ -1159,7 +1151,7 @@ Resume compile_log_frag_full[captured_values]:
   suspend "captured_rows"
 QED
 
-Resume compile_log_frag_full[captured_rows]:
+Resume compile_log_frag_full_from_arguments[captured_rows]:
   `LIST_REL (\(flag,row) v. flag ==>
        supported_event_leaf_type (SND row) /\ log_saved_row cenv cx st0 mid sa sm t G1 tn1 row v)
      (ZIP (flags,rows)) vs` by
@@ -1185,7 +1177,7 @@ Resume compile_log_frag_full[captured_rows]:
   suspend "selected_topics"
 QED
 
-Resume compile_log_frag_full[selected_topics]:
+Resume compile_log_frag_full_from_arguments[selected_topics]:
   `cenv.ce_event_info (nsid_to_string id) = SOME (h,dtys,flags)` by
     (simp_tac bool_ss [Abbr `dtys`, Abbr `flags`] >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`hash` |-> `h`, `declared` |-> `dtys`, `ty` |-> `ret_ty`, `sf` |-> `sb`]
@@ -1317,7 +1309,7 @@ Resume compile_log_frag_full[selected_topics]:
   suspend "selected_data"
 QED
 
-Resume compile_log_frag_full[selected_data]:
+Resume compile_log_frag_full_from_arguments[selected_data]:
   `MAP SND data_rows = log_non_indexed_types flags atys` by
     simp[Abbr `data_rows`, split_log_ops_data_types] >>
   `LIST_REL (log_saved_row cenv cx st0 mid sa sm t G1 tn1)
@@ -1354,7 +1346,7 @@ Resume compile_log_frag_full[selected_data]:
   suspend "direct_data"
 QED
 
-Resume compile_log_frag_full[empty_data]:
+Resume compile_log_frag_full_from_arguments[empty_data]:
   `log_non_indexed_types flags atys = [] /\ log_non_indexed_values flags vs = []` by
     (qpat_assum `data_rows = []` (fn empty =>
        qpat_assum `MAP SND data_rows = _` (mp_tac o PURE_REWRITE_RULE [empty]) >>
@@ -1398,7 +1390,7 @@ Resume compile_log_frag_full[empty_data]:
           (REWRITE_RULE [gas_outcome_full_singleton_def] outcome)))))
 QED
 
-Resume compile_log_frag_full[direct_data]:
+Resume compile_log_frag_full_from_arguments[direct_data]:
   qabbrev_tac `dvs = log_non_indexed_values flags vs` >>
   qabbrev_tac `ats = vyper_to_abi_types (get_tenv cx) (MAP SND data_rows)` >>
   qabbrev_tac `bytes = log_ev.data` >>
@@ -1469,7 +1461,7 @@ Resume compile_log_frag_full[direct_data]:
   suspend "direct_rows"
 QED
 
-Resume compile_log_frag_full[direct_rows]:
+Resume compile_log_frag_full_from_arguments[direct_rows]:
   `LIST_REL (log_saved_row cenv cx st0 mid sa se tp Gp tnp) data_rows dvs` by
     (irule LIST_REL_mono >> goal_assum (drule_at Any) >>
      rpt gen_tac >> PairCases_on `x` >> disch_tac >>
@@ -1725,7 +1717,41 @@ Resume compile_log_frag_full[direct_rows]:
           (REWRITE_RULE [gas_outcome_full_singleton_def] outcome)))))
 QED
 
-Finalise compile_log_frag_full
+Finalise compile_log_frag_full_from_arguments
+
+Theorem compile_log_frag_full:
+  !cx id args DF lo d PG tops bindings ctx shadow_ctx func
+   shadow_func cenv env env' ret_ty lctx RetQ es.
+    body_exprs_full_ok_mods mods exps cx args /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Log id args) /\
+    (!target. supported_stmt_expr_exists
+       (expr_abi_decode_target_root target) (Log id args) ==>
+       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+    body_const_cells_agree mods cx env es /\
+    expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
+    locals_alloc_ok cenv env /\
+    type_stmt env ret_ty (Log id args) = SOME env' /\
+    stmt_exprs_ok cenv (Log id args) /\
+    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+      (Log id args) /\
+    call_evaluation_safe cx (int_calls_stmt (Log id args)) /\
+    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx RetQ cenv ret_ty ==>
+    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+      cx lctx RetQ cenv
+      (stmt_env cenv lctx ret_ty (Log id args))
+      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Log id args)))
+      (eval_stmt cx (Log id args)) es
+Proof
+  rpt gen_tac >> strip_tac >>
+  irule compile_log_frag_full_from_arguments >>
+  asm_rewrite_tac[] >> qexistsl_tac [`env`,`exps`,`mods`,`tops`] >>
+  asm_rewrite_tac[] >>
+  match_mp_tac (Q.INST [`ret` |-> `ret_ty`] body_log_linked_child_pre) >>
+  asm_rewrite_tac[]
+QED
 
 Theorem body_log_aggregate_full:
   !cx id args fields DF lo d PG tops ctx shadow_ctx func
