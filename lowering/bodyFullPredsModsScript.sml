@@ -5,7 +5,7 @@ Ancestors
   bodySingletonAllocationGuards
   exprSimHypsDefs exprSimMapDefs supportedStmts supportedProgram
   supportedExprTraverse allocLimits allocLimitsProps[qualified] placeTypingProps
-  compileEnv exprLowering
+  compileEnv compileUnit exprLowering
   gasShadow gasContext bodySimFull vyperInterpreter vyperTypeSystem vyperTypeCallGraph
   vyperTypeCallStackSoundness vyperState vyperContext vyperAST
   vyperTypeInvariants list alist option pair finite_map
@@ -65,7 +65,7 @@ Definition body_stmt_full_ok_mods_def[nocompute]:
       contract_inv mods exps ctx cenv cx /\
       module_body_inv mods src tops cenv cx /\
       shadow_body_inv_mods mods exps ctx shadow_ctx /\
-      supported_stmt tops bindings s /\
+      supported_stmt (main_module mods) bindings s /\
       (!target. supported_stmt_expr_exists
          (expr_abi_decode_target_root target) s ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -95,7 +95,7 @@ Definition body_stmts_full_ok_mods_def[nocompute]:
       contract_inv mods exps ctx cenv cx /\
       module_body_inv mods src tops cenv cx /\
       shadow_body_inv_mods mods exps ctx shadow_ctx /\
-      supported_stmts tops bindings ss /\
+      supported_stmts (main_module mods) bindings ss /\
       (!target. supported_stmts_expr_exists
          (expr_abi_decode_target_root target) ss ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\
