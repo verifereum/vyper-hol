@@ -10,38 +10,12 @@ Ancestors concretizeAssignProps concretizeLayoutCutSafe concretizeLayoutCanonica
   concretizeLayoutCanonicalBaseMemory concretizeLayoutCanonicalBaseCertificate
   returndataForwardReadback
 
-Theorem layout_prefix_alias_success:
-  (!p q. same_after_assigns xs p q ==> eval_operand p s = eval_operand q s) /\
-  step_inst fuel C i s = OK post /\ ~is_terminator i.inst_opcode ==>
-  (!p q. same_after_assigns (i::xs) p q ==>
-    eval_operand p post = eval_operand q post)
-Proof
-  strip_tac >> match_mp_tac frameReachableAssignAliasTheory.frame_alias_advance_cons >>
-  simp[] >> rpt strip_tac >> drule_all frameReachableAssignAliasTheory.frame_alias_step_operand >> simp[]
-QED
-
-Theorem layout_prefix_alias_index:
-  (!p q. same_after_assigns xs p q ==> eval_operand p s = eval_operand q s) ==>
-  (!p q. same_after_assigns xs p q ==>
-    eval_operand p (s with vs_inst_idx := k) =
-    eval_operand q (s with vs_inst_idx := k))
-Proof
-  simp[instIdxIndepTheory.eval_op_inst_idx]
-QED
-
 Theorem layout_prefix_alias_initialize:
   !is s p q.
     same_after_assigns (REVERSE (TAKE (phi_prefix_length is) is)) p q ==>
     eval_operand p s = eval_operand q s
 Proof
-  rpt gen_tac >>
-  `EVERY (\i. i.inst_opcode <> ASSIGN)
-     (REVERSE (TAKE (phi_prefix_length is) is))` by
-    (simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >>
-     mp_tac (Q.SPEC `is` phi_prefix_all_phi) >>
-     simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  simp[simplifyCfgFrameRfTheory.scfg_same_after_nonassigns]
+  rpt strip_tac >> drule frameReachableAssignAliasTheory.frame_alias_phi_prefix >> simp[]
 QED
 
 Theorem layout_prefix_alias_phi_reset:
@@ -117,22 +91,6 @@ Proof
   metis_tac[layout_prefix_alias_initialize]
 QED
 
-Theorem layout_prefix_alias_advance[local]:
-  (!a b. same_after_assigns
-    (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) a b ==>
-    eval_operand a s = eval_operand b s) /\
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  finite_step C i s (OK p) /\ ~is_terminator i.inst_opcode ==>
-  (!a b. same_after_assigns
-    (REVERSE (TAKE (SUC s.vs_inst_idx) bb.bb_instructions)) a b ==>
-    eval_operand a (p with vs_inst_idx := SUC s.vs_inst_idx) =
-    eval_operand b (p with vs_inst_idx := SUC s.vs_inst_idx))
-Proof
-  simp[get_instruction_def, finite_step_iff] >> rpt strip_tac >>
-  gvs[rich_listTheory.TAKE_SUC_BY_TAKE, REVERSE_SNOC] >>
-  metis_tac[layout_prefix_alias_success, layout_prefix_alias_index]
-QED
-
 Theorem layout_paired_prefix_alias_retained:
   layout_paired_prefix_alias bb s bb' t /\
   get_instruction bb s.vs_inst_idx = SOME i /\
@@ -143,7 +101,8 @@ Theorem layout_paired_prefix_alias_retained:
     bb' (tp with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   simp[layout_paired_prefix_alias_def] >> rpt strip_tac >>
-  irule layout_prefix_alias_advance >> metis_tac[]
+  irule frameReachableAssignAliasTheory.frame_alias_step_advance >>
+  metis_tac[finite_step_iff]
 QED
 
 Theorem layout_paired_prefix_alias_nop:
@@ -151,14 +110,13 @@ Theorem layout_paired_prefix_alias_nop:
   get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode = NOP ==>
   layout_paired_prefix_alias bb (s with vs_inst_idx := SUC s.vs_inst_idx) bb' t
 Proof
-  simp[layout_paired_prefix_alias_def, get_instruction_def] >>
+  simp[layout_paired_prefix_alias_def] >> rpt strip_tac >>
+  irule frameReachableAssignAliasTheory.frame_alias_advance >>
+  goal_assum (drule_at (Pat `get_instruction`)) >> simp[] >>
   rpt strip_tac >>
-  gvs[rich_listTheory.TAKE_SUC_BY_TAKE, REVERSE_SNOC,
-    instIdxIndepTheory.eval_op_inst_idx,
-    contextCodegenRelTheory.same_after_assigns_def,
-    contextCodegenRelTheory.step_back_assign_def] >>
-  Cases_on `p` >> Cases_on `q` >>
-  gvs[AllCaseEqs(), SF boolSimps.COND_elim_ss] >> metis_tac[]
+  `i.inst_opcode <> ASSIGN` by simp[] >>
+  `a = b` by metis_tac[simplifyCfgFrameRfTheory.scfg_step_back_nonassign] >>
+  simp[]
 QED
 
 Theorem layout_filter_rank_take[local]:

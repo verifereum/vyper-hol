@@ -1539,7 +1539,7 @@ Theorem ld_frame_copy_terminal_entry[local]:
       ?pre u. lower_dload_insts_supply bs
         (TAKE (ss.vs_inst_idx+k) bb.bb_instructions) = (pre,u) /\
         LENGTH pre = tt.vs_inst_idx+k) /\
-    revert_forward_pair tb (tt.vs_inst_idx-1) (tt.vs_inst_idx+LENGTH mid-1)
+    revert_forward_pair tb t.vs_inst_idx (t.vs_inst_idx + LENGTH mid)
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `active_inst g i t` by
@@ -4300,15 +4300,6 @@ Resume ld_frame_actual_occurrence[singleton_copy_clean]:
     (`bb = tb` by
        (qpat_assum `lookup_block t0.vs_current_bb _ = SOME bb` mp_tac >> simp[]) >>
      qpat_x_assum `bb = tb` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
-  `revert_forward_pair tb t0.vs_inst_idx (t0.vs_inst_idx + LENGTH mid)` by
-    (`LENGTH mid + SUC t0.vs_inst_idx - 1 = t0.vs_inst_idx + LENGTH mid` by decide_tac >>
-     qpat_assum `LENGTH mid + SUC t0.vs_inst_idx - 1 = _` (fn idx =>
-       qpat_assum `revert_forward_pair tb _ _` (ACCEPT_TAC o PURE_REWRITE_RULE [idx]))) >>
-  drule_all dload_copy_slice_end >> strip_tac >>
-  suspend "singleton_copy_clean_range"
-QED
-
-Resume ld_frame_actual_occurrence[singleton_copy_clean_range]:
   `MEM tb (ld_image f).fn_blocks /\ tb.bb_label = t0.vs_current_bb` by
     (qpat_assum `lookup_block t0.vs_current_bb _ = SOME tb`
        (mp_tac o MATCH_MP simplifyCfgDefsTheory.lookup_block_member_label) >> simp[]) >>
@@ -4316,27 +4307,9 @@ Resume ld_frame_actual_occurrence[singleton_copy_clean_range]:
          eval_operand p t0 = eval_operand q t0` by
     (rpt strip_tac >> irule frame_reachable_same_after_assigns_eval >>
      goal_assum (drule_at (Pat `frame_reachable`)) >> qexists_tac `tb` >> simp[]) >>
-  `(!op. eval_operand op (s' with vs_inst_idx := SUC t0.vs_inst_idx) =
-         eval_operand op t0) /\
-   DISJOINT (range_bytes (memory_range_of_operands dst sz t0))
-     (step_taint inst t0 s' un0).t_mem` by
-    (qpat_x_assum `step_inst fuel C' inst t0 = OK s'` mp_tac >>
-     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-     disch_then strip_assume_tac >>
-     gvs[venomMemPropsTheory.eval_operand_write_memory_with_expansion] >>
-     simp[memory_range_of_operands_def, step_taint_def, mem_taint_def,
-          written_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-          codegenRelTheory.sized_source_write_range_def, pred_setTheory.DISJOINT_DIFF]) >>
-  rpt strip_tac >>
-  `eval_operand (resolve_block_assigns (REVERSE (FRONT mid)) po) t0 =
-     eval_operand dst t0 /\
-   eval_operand (resolve_block_assigns (REVERSE (FRONT mid)) no) t0 =
-     eval_operand sz t0` by
-    (qpat_x_assum `revert_forward_pair tb t0.vs_inst_idx (_ + _)` mp_tac >>
-     simp[revert_forward_pair_def] >> strip_tac >> gvs[] >>
-     conj_tac >> sym_tac >> first_assum irule >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `DISJOINT (range_bytes (memory_range_of_operands dst sz t0)) _` mp_tac >>
-  simp[memory_range_of_operands_def]
+  match_mp_tac (Q.INST [`C` |-> `C'`, `s` |-> `t0`, `t` |-> `s'`,
+    `i` |-> `inst`, `un` |-> `un0`] dload_copy_slice_clean) >>
+  simp[arithmeticTheory.ADD_COMM]
 QED
 
 Resume ld_frame_actual_occurrence[singleton_after_copy]:

@@ -269,8 +269,7 @@ Proof
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
   qpat_x_assum `!s asms. _` (qspecl_then [`v`, `h::asms`] mp_tac) >>
   simp[] >> impl_tac
-  >- (match_mp_tac frame_alias_advance_cons >> simp[] >>
-      rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]) >>
+  >- metis_tac[frame_alias_step_cons] >>
   simp[]
 QED
 
@@ -806,9 +805,9 @@ Proof
   mp_tac (Q.INST [`name` |-> `fn.fn_name`, `n` |-> `n1`, `u` |-> `t1`]
     fmp_payload_alias_run) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-  mp_tac (Q.INST [`bb` |-> `bb'`, `i` |-> `inv'`,
-     `s` |-> `t1`, `t` |-> `t3`] frame_alias_advance) >>
-  impl_tac >- (simp[] >> rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]) >>
+  mp_tac (Q.INST [`C` |-> `C'`, `fuel` |-> `k`, `bb` |-> `bb'`, `i` |-> `inv'`,
+     `s` |-> `t1`, `t` |-> `t3`] frame_alias_step_advance) >>
+  impl_tac >- simp[] >>
   strip_tac >>
   qspecl_then [`s1`, `t3 with vs_inst_idx := SUC t1.vs_inst_idx`] mp_tac fmp_stage_block_succ >>
   impl_tac
@@ -998,9 +997,9 @@ Proof
         (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
       qpat_x_assum `r' = OK _` SUBST_ALL_TAC >>
       drule_all source_next_active >> strip_tac >>
-      mp_tac (Q.INST [`bb` |-> `bb'`, `i` |-> `inst`,
-         `s` |-> `t`, `t` |-> `t1`] frame_alias_advance) >>
-      impl_tac >- (simp[] >> rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]) >>
+      mp_tac (Q.INST [`C` |-> `C'`, `fuel` |-> `k`, `bb` |-> `bb'`, `i` |-> `inst`,
+         `s` |-> `t`, `t` |-> `t1`] frame_alias_step_advance) >>
+      impl_tac >- simp[] >>
       strip_tac >>
       qspecl_then [`s1`, `t1 with vs_inst_idx := SUC t.vs_inst_idx`] mp_tac fmp_stage_block_succ >>
       impl_tac
@@ -1040,29 +1039,12 @@ Theorem fmp_stage_block_sim:
        te.vs_returndata = se.vs_returndata)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  `!f a b blk. enters_block f a b /\ lookup_block b.vs_current_bb f.fn_blocks = SOME blk ==>
-               b.vs_inst_idx = phi_prefix_length blk.bb_instructions` by
-    (rpt gen_tac >> strip_tac >> drule frameCfgBoundaryTheory.enters_block_control_labels >> strip_tac >>
-     qpat_x_assum `enters_block f a b` mp_tac >> simp[contextCodegenRelTheory.enters_block_def] >>
-     disch_then (qx_choosel_then [`entry_bb`, `sp`] strip_assume_tac) >>
-     `entry_bb = blk` by
-       (qpat_assum `lookup_block b.vs_current_bb f.fn_blocks = SOME blk` mp_tac >>
-        qpat_assum `b.vs_current_bb = a.vs_current_bb` (fn th => PURE_REWRITE_TAC [th]) >>
-        qpat_assum `lookup_block a.vs_current_bb f.fn_blocks = SOME entry_bb`
-          (fn th => pure_rewrite_tac[th, optionTheory.SOME_11]) >> disch_tac >> first_assum ACCEPT_TAC) >>
-     qpat_assum `b = _` (fn th => PURE_REWRITE_TAC [th]) >> simp[]) >>
   `s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
    tp.vs_inst_idx = phi_prefix_length bb'.bb_instructions` by
-    (conj_tac >> first_assum irule >> rpt (goal_assum (drule_at Any))) >>
-  `!xs p q. same_after_assigns (REVERSE (TAKE (phi_prefix_length xs) xs)) p q ==> p = q` by
-    (rpt gen_tac >>
-     `EVERY (\i. i.inst_opcode <> ASSIGN) (REVERSE (TAKE (phi_prefix_length xs) xs))` by
-       (simp[rich_listTheory.EVERY_REVERSE, EVERY_MEM] >>
-        qspec_then `xs` mp_tac analysisSimProofsBaseTheory.phi_prefix_all_phi >>
-        simp[EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
-     simp[simplifyCfgFrameRfTheory.scfg_same_after_nonassigns]) >>
+    (conj_tac >> irule frame_alias_entry_index >> metis_tac[]) >>
   `!p q. same_after_assigns (REVERSE (TAKE tp.vs_inst_idx bb'.bb_instructions)) p q ==>
-       eval_operand p tp = eval_operand q tp` by metis_tac[] >>
+       eval_operand p tp = eval_operand q tp` by
+    metis_tac[frame_alias_phi_prefix] >>
   `!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
        eval_operand p t = eval_operand q t` by
     (rpt gen_tac >> strip_tac >> Cases_on `tp = t` >- fs[] >> fs[] >>

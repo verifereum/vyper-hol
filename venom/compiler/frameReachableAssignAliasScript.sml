@@ -7,23 +7,33 @@ Ancestors
   analysisSimProofsBase simplifyCfgFrameRf frameHistoryInstructions
   frameHistoryCfg
 
-Theorem frame_alias_at_entry[local]:
-  !fn s t. ALL_DISTINCT (fn_labels fn) /\ enters_block fn s t ==>
-  !bb p q. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
-    same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) p q ==>
-    eval_operand p t = eval_operand q t
+Theorem frame_alias_entry_index:
+  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb ==>
+  t.vs_inst_idx = phi_prefix_length bb.bb_instructions
 Proof
-  rpt strip_tac >> drule enters_block_entry_index >>
-  disch_then (qx_choose_then `entry_bb` strip_assume_tac) >>
-  `entry_bb = bb` by
-    (fs[fn_labels_def] >> metis_tac[venomExecProofsTheory.MEM_lookup_block, optionTheory.SOME_11]) >>
-  gvs[] >>
+  rw[enters_block_def] >>
+  drule_then assume_tac venomExecProofsTheory.eval_phis_preserves_current_bb >> gvs[]
+QED
+
+Theorem frame_alias_phi_prefix:
+  same_after_assigns (REVERSE (TAKE (phi_prefix_length xs) xs)) p q ==> p = q
+Proof
   `EVERY (\i. i.inst_opcode <> ASSIGN)
-     (REVERSE (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions))` by
+     (REVERSE (TAKE (phi_prefix_length xs) xs))` by
     (simp[rich_listTheory.EVERY_REVERSE, listTheory.EVERY_MEM] >>
-     qspec_then `bb.bb_instructions` mp_tac phi_prefix_all_phi >>
-     simp[listTheory.EVERY_MEM] >> strip_tac >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  metis_tac[scfg_same_after_nonassigns]
+     qspec_then `xs` mp_tac phi_prefix_all_phi >>
+     simp[listTheory.EVERY_MEM] >> strip_tac >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  simp[scfg_same_after_nonassigns]
+QED
+
+Theorem frame_alias_at_entry[local]:
+  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+  same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb.bb_instructions)) p q ==>
+  eval_operand p t = eval_operand q t
+Proof
+  strip_tac >> drule_all frame_alias_entry_index >> strip_tac >>
+  gvs[] >> drule frame_alias_phi_prefix >> simp[]
 QED
 
 Theorem frame_alias_step_operand:
@@ -45,7 +55,7 @@ Proof
   >> metis_tac[step_inst_preserves_labels_always]
 QED
 
-Theorem frame_alias_advance_cons:
+Theorem frame_alias_advance_cons[local]:
   (!p q. same_after_assigns xs p q ==> eval_operand p s = eval_operand q s) /\
   (!p old. step_back_assign i p = SOME old ==> eval_operand p t = eval_operand old s) ==>
   !p q. same_after_assigns (i::xs) p q ==> eval_operand p t = eval_operand q t
@@ -69,6 +79,28 @@ Proof
   `TAKE (SUC s.vs_inst_idx) bb.bb_instructions = SNOC i (TAKE s.vs_inst_idx bb.bb_instructions)` by
     gvs[get_instruction_def, AllCaseEqs(), rich_listTheory.TAKE_SUC_BY_TAKE] >>
   simp[listTheory.REVERSE_SNOC] >> match_mp_tac frame_alias_advance_cons >> simp[]
+QED
+
+Theorem frame_alias_step_cons:
+  (!p q. same_after_assigns xs p q ==> eval_operand p s = eval_operand q s) /\
+  step_inst fuel C i s = OK t ==>
+  !p q. same_after_assigns (i::xs) p q ==> eval_operand p t = eval_operand q t
+Proof
+  strip_tac >> match_mp_tac frame_alias_advance_cons >> simp[] >>
+  rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]
+QED
+
+Theorem frame_alias_step_advance:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
+          eval_operand p s = eval_operand q s) /\
+  step_inst fuel C i s = OK t ==>
+  !p q. same_after_assigns (REVERSE (TAKE (SUC s.vs_inst_idx) bb.bb_instructions)) p q ==>
+    eval_operand p (t with vs_inst_idx := SUC s.vs_inst_idx) =
+    eval_operand q (t with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >> match_mp_tac frame_alias_advance >> simp[] >>
+  rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]
 QED
 
 Theorem frame_alias_return_operand[local]:

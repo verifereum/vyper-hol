@@ -1037,14 +1037,6 @@ Proof
    gvs[] >> simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[])
 QED
 
-Theorem dload_fetch_after_entry[local]:
-  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME bb ==>
-  t.vs_inst_idx = phi_prefix_length bb.bb_instructions
-Proof
-  rw[enters_block_def] >>
-  drule_then assume_tac venomExecProofsTheory.eval_phis_preserves_current_bb >> gvs[]
-QED
-
 Theorem dload_forward_resolve_snoc[local]:
   a < k /\ get_instruction bb k = SOME i ==>
   REVERSE (TAKE (k - a) (DROP (SUC a) bb.bb_instructions)) =
@@ -1055,21 +1047,6 @@ Proof
   `k - SUC a < LENGTH (DROP (SUC a) bb.bb_instructions)` by
     (simp[LENGTH_DROP] >> decide_tac) >>
   asm_simp_tac bool_ss [TAKE_SUC_BY_TAKE, REVERSE_SNOC, EL_DROP]
-QED
-
-Theorem dload_forward_copy_clears[local]:
-  i.inst_opcode = RETURNDATACOPY /\ i.inst_operands = [d;b;n] /\
-  step_inst fuel C i s = OK t ==>
-  (!p. eval_operand p (t with vs_inst_idx := k) = eval_operand p s) /\
-  DISJOINT (range_bytes (memory_range_of_operands d n s))
-    (step_taint i s t tn).t_mem
-Proof
-  strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  simp[instIdxIndepTheory.eval_op_inst_idx,
-       venomMemPropsTheory.eval_operand_write_memory_with_expansion] >>
-  simp[step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
-    source_memory_write_ranges_def, sized_source_write_range_def,
-    memory_range_of_operands_def, DISJOINT_DEF, EXTENSION] >> metis_tac[]
 QED
 
 Theorem dload_forward_assign_range[local]:
@@ -1115,12 +1092,12 @@ Proof
      drule venomExecProofsTheory.phi_prefix_length_el_phi >> strip_tac >>
      gvs[revert_forward_pair_def, get_instruction_def, AllCaseEqs()]) >>
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
-  >- (rpt strip_tac >> drule_all dload_fetch_after_entry >>
+  >- (rpt strip_tac >> drule_all frame_alias_entry_index >>
       qpat_assum `!bb a j. revert_forward_pair bb a j ==> _` drule >> decide_tac)
   >- suspend "next"
-  >- (rpt strip_tac >> drule_all dload_fetch_after_entry >>
+  >- (rpt strip_tac >> drule_all frame_alias_entry_index >>
       qpat_assum `!bb a j. revert_forward_pair bb a j ==> _` drule >> decide_tac)
-  >- (rpt strip_tac >> drule_all dload_fetch_after_entry >>
+  >- (rpt strip_tac >> drule_all frame_alias_entry_index >>
       qpat_assum `!bb a j. revert_forward_pair bb a j ==> _` drule >> decide_tac) >>
   suspend "return"
 QED
@@ -1145,7 +1122,7 @@ QED
 
 Resume dload_forward_window_clean[copy]:
   gvs[resolve_block_assigns_def] >>
-  drule_all dload_forward_copy_clears >>
+  drule_all dload_copy_step_clears >>
   disch_then (qspecl_then [`tn`, `SUC s'.vs_inst_idx`] strip_assume_tac) >>
   qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
     (mp_tac o MATCH_MP frame_alias_reachable_invariant) >>

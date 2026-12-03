@@ -167,36 +167,16 @@ Proof
      drule_all_then strip_assume_tac
        (SIMP_RULE (srw_ss()) [fn_labels_def] active_inst_block_lookup) >>
      gvs[]) >>
-  `revert_forward_pair tb t.vs_inst_idx (t.vs_inst_idx + LENGTH mid)` by
-    (`LENGTH mid + SUC t.vs_inst_idx - 1 = t.vs_inst_idx + LENGTH mid` by decide_tac >>
-     qpat_assum `LENGTH mid + SUC t.vs_inst_idx - 1 = _` (fn idx =>
-       qpat_assum `revert_forward_pair tb _ _` (ACCEPT_TAC o PURE_REWRITE_RULE [idx]))) >>
-  drule_all dload_copy_slice_end >> strip_tac >>
-  (* A successful copy has all three inputs and leaves their evaluation
-     environment unchanged. *)
-  `(!op. eval_operand op (t' with vs_inst_idx := SUC t.vs_inst_idx) =
-         eval_operand op t) /\
-   (?dw ow nw. eval_operand dst t = SOME dw /\ eval_operand off t = SOME ow /\
-               eval_operand sz t = SOME nw)` by
-    (qpat_x_assum `step_inst _ _ i t = OK t'` mp_tac >>
-     simp[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(),
-          write_memory_with_expansion_def] >>
-     strip_tac >> gvs[] >> Cases >> simp[eval_operand_def, lookup_var_def]) >>
   `!po no. (LAST mid).inst_operands = [po;no] ==>
      DISJOINT (range_bytes (memory_range_of_operands
        (resolve_block_assigns (REVERSE (FRONT mid)) po)
        (resolve_block_assigns (REVERSE (FRONT mid)) no)
        (t' with vs_inst_idx := SUC t.vs_inst_idx))) (step_taint i t t' un).t_mem` by
-    (rpt strip_tac >>
-     `eval_operand (resolve_block_assigns (REVERSE (FRONT mid)) po) t =
-        eval_operand dst t /\
-      eval_operand (resolve_block_assigns (REVERSE (FRONT mid)) no) t =
-        eval_operand sz t` by
-       (qpat_x_assum `revert_forward_pair _ _ (_ + _)` mp_tac >>
-        simp[revert_forward_pair_def] >> strip_tac >> gvs[] >> metis_tac[]) >>
-     simp[memory_range_of_operands_def, step_taint_def, mem_taint_def,
-          written_taint_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-          codegenRelTheory.sized_source_write_range_def, pred_setTheory.DISJOINT_DIFF]) >>
+    (match_mp_tac (Q.INST [`C` |-> `Ct`] dload_copy_slice_clean) >>
+     simp[arithmeticTheory.ADD_COMM] >>
+     rpt strip_tac >>
+     qpat_assum `!tb p q. _ ==> eval_operand p t = eval_operand q t`
+       (qspecl_then [`tb`,`p`,`q`] mp_tac) >> simp[]) >>
   rewrite_tac[dload_terminal_mode_def] >>
   qrefinel [`_`,`_`,`_`,`_`,`_`,`s' with vs_inst_idx := SUC s.vs_inst_idx`,
     `_`,`_`,`_`,`_`,`_`,`mid`,`_`,`_`,`0`] >>
