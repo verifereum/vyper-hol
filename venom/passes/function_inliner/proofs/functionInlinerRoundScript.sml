@@ -181,5 +181,9 @@ Theorem function_inliner_round_guarded_inv:
     EVERY (\nm. fcg_is_reachable (fcg_analyze C') nm) walk' /\
     inliner_guarded_site_inv D C' vs ist'
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all inliner_round_success_boundary >> strip_tac >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  drule_all inline_candidate_guarded_inv >> strip_tac >>
+  gvs[] >> irule remove_function_guarded_inv >> simp[]
 QED
