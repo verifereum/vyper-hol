@@ -14,7 +14,7 @@ Ancestors
   venomExecSemantics venomExecProofs venomState venomWf venomInst
   finite_map list pred_set arithmetic words option pair
 
-Theorem aligned_effect_source[local]:
+Theorem aligned_effect_source:
   inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s /\ i.inst_opcode <> PHI ==>
   wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\
@@ -162,7 +162,7 @@ Proof
   Cases_on `a` >> gvs[inl_map_operand_def]
 QED
 
-Theorem aligned_effect_bytes[local]:
+Theorem aligned_effect_bytes:
   inl_reach_aligned vs C C' lo D site s t w /\
   access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
   ~in_revert_forward s.rc_fn s.rc_state /\
@@ -198,7 +198,7 @@ Proof
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem aligned_effect_empty_mask_injective[local]:
+Theorem aligned_effect_empty_mask_injective:
   inl_reach_aligned vs C C' lo D site s t w /\
   inl_memory_demand w.rw_sites w.rw_dyn lo {} a b /\
   inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==>
