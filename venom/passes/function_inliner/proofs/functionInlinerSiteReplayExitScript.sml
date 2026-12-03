@@ -245,7 +245,7 @@ Triviality inl_replay_terminal_mem:
   eval_operand z_op f.if_state = SOME z /\ inl_exit_args sites dyn f i t /\
   access_ok lo f.if_prov access_fn i f.if_state /\ ~in_revert_forward access_fn f.if_state /\
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn f.if_state t ==>
+  ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\ inl_dynamic_geometry fl dyn f.if_state t ==>
   ?q. eval_operand (inl_map_operand f.if_var p_op) t = SOME q /\
       eval_operand (inl_map_operand f.if_var z_op) t = SOME z /\
       !k mask. k < w2n z /\ w2n p + k NOTIN mask ==>
@@ -278,7 +278,9 @@ Proof
     (irule inl_access_range >> conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`B`, `f.if_prov`, `f.if_occ`, `fl`, `access_fn`, `i`,
        `<|iao_ofst := p_op; iao_size := SOME z_op; iao_max_size := SOME z_op|>`,
-       `p_op`, `owners`, `f.if_state`] >> simp[]) >>
+              `p_op`, `owners`, `f.if_state`] >>
+     fs[o1LowerDloadJointRelationTheory.ld_joint_geometry_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >>
   ONCE_REWRITE_TAC[ADD_COMM] >> irule inl_range_demands >>
   (conj_tac >- (ONCE_REWRITE_TAC[ADD_COMM] >> first_assum ACCEPT_TAC)) >>
@@ -312,7 +314,7 @@ Triviality inl_replay_memory_exit:
   taint_ok f.if_fn tn i f.if_state /\ inl_exit_args sites dyn f i t /\
   access_ok lo f.if_prov access_fn i f.if_state /\ ~in_revert_forward access_fn f.if_state /\
   occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn f.if_state t ==>
+  ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\ inl_dynamic_geometry fl dyn f.if_state t ==>
   inl_exit_pair D r (step_inst_base j t)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
@@ -482,11 +484,154 @@ Triviality inl_replay_external_exit:
   inl_exit_pair D (Abort tag post) (step_inst_base j t)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by simp[] >>
+  `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[] >>
   qpat_x_assum `step_inst_base _ _ = Abort _ _` mp_tac >>
   simp[inl_replay_external_abort_iff] >> strip_tac >>
   drule_all inl_replay_mapped_eval_defined >> strip_tac >>
   `step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t))` by
     gvs[inl_replay_external_abort_iff, inl_operands_mapped_def] >>
   simp[inl_exit_exception]
+QED
+
+Triviality inl_replay_create_exit:
+  (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_exit_args sites dyn f i t /\ f.if_state.vs_outcomes = t.vs_outcomes /\
+  ~f.if_state.vs_call_ctx.cc_static /\ ~t.vs_call_ctx.cc_static /\
+  step_inst_base i f.if_state = Abort tag post ==>
+  inl_exit_pair D (Abort tag post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?value off sz tail a b c.
+    i.inst_operands = value::off::sz::tail /\
+    eval_operand value f.if_state = SOME a /\ eval_operand off f.if_state = SOME b /\
+    eval_operand sz f.if_state = SOME c /\
+    (if i.inst_opcode = CREATE then tail = [] else
+       ?salt d. tail = [salt] /\ eval_operand salt f.if_state = SOME d) /\
+    (?out. i.inst_outputs = [out]) /\
+    (w2n c > 2 * max_code_size \/ f.if_state.vs_outcomes = []) /\ tag = ExHalt_abort` by
+    (qpat_x_assum `step_inst_base _ _ = Abort _ _` mp_tac >>
+     qpat_assum `i.inst_opcode = CREATE \/ _` strip_assume_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs(), exec_create_abort_iff] >>
+     rpt strip_tac >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `MEM value i.inst_operands /\ MEM off i.inst_operands /\ MEM sz i.inst_operands` by simp[] >>
+  `inl_exit_scalar_use i sz` by
+    (qpat_assum `i.inst_opcode = CREATE \/ _` strip_assume_tac >>
+     gvs[inl_exit_scalar_use_def, mem_read_ops_def, mem_write_ops_def] >>
+     rpt (COND_CASES_TAC >> simp[])) >>
+  `(?va. eval_operand (inl_map_operand f.if_var value) t = SOME va) /\
+   (?ob. eval_operand (inl_map_operand f.if_var off) t = SOME ob) /\
+   eval_operand (inl_map_operand f.if_var sz) t = SOME c` by metis_tac[inl_replay_exit_eval] >>
+  pop_assum strip_assume_tac >>
+  qpat_x_assum `i.inst_opcode = CREATE \/ _` strip_assume_tac
+  >> gvs[] >>
+  TRY (`MEM salt i.inst_operands` by simp[] >>
+       `?d'. eval_operand (inl_map_operand f.if_var salt) t = SOME d'` by
+         metis_tac[inl_replay_exit_eval]) >>
+  simp[inl_operands_mapped_def] >> fs[inl_operands_mapped_def] >>
+  simp[step_inst_base_opcode_eqs, exec_create_def, LET_THM, inl_exit_exception]
+QED
+
+Triviality inl_replay_value_exit:
+  step_inst_base i f.if_state = r /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+  j.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ inl_halt_taint_at D tn i f.if_state /\
+  taint_ok f.if_fn tn i f.if_state /\ inl_exit_args sites dyn f i t /\
+  ((i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+    access_ok lo f.if_prov access_fn i f.if_state /\ ~in_revert_forward access_fn f.if_state) /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\ inl_dynamic_geometry fl dyn f.if_state t /\
+  ~f.if_state.vs_call_ctx.cc_static ==>
+  inl_exit_pair D r (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `~t.vs_call_ctx.cc_static` by (fs[inl_R_def, LET_THM] >> metis_tac[]) >>
+  `f.if_state.vs_returndata = t.vs_returndata /\ f.if_state.vs_outcomes = t.vs_outcomes` by
+    fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
+  Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT`
+  >- (res_tac >> irule inl_replay_memory_exit >> metis_tac[]) >>
+  Cases_on `MEM i.inst_opcode [STOP;SINK;INVALID]`
+  >- (irule inl_replay_stop_sink_invalid >> metis_tac[]) >>
+  qpat_x_assum `(?post. r = Halt post) \/ _` strip_assume_tac
+  >- (gvs[] >> drule step_inst_base_halt_opcodes >> strip_tac >> fs[] >>
+      irule inl_replay_selfdestruct_exit >> metis_tac[]) >>
+  gvs[] >> drule step_inst_base_abort_opcodes >> strip_tac >> gvs[] >>
+  FIRST [irule inl_replay_assert_exit >> metis_tac[],
+         irule inl_replay_copy_exit >> metis_tac[],
+         irule inl_replay_external_exit >> fs[MEM] >> metis_tac[],
+         irule inl_replay_create_exit >> metis_tac[]]
+QED
+
+Triviality inl_replay_access_exit:
+  frame_reachable vs C stk PG G tn fn i s /\
+  inliner_uncut_rfp_checked lo C vs /\ access_ok lo G fn i s /\
+  (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
+  ?access_fn. access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  reverse (Cases_on `in_revert_forward fn s`) >- metis_tac[] >>
+  qexists_tac `fn with fn_blocks := []` >>
+  conj_tac >- (fs[inliner_uncut_rfp_checked_def] >> metis_tac[]) >>
+  simp[in_revert_forward_def, lookup_block_def, FIND_def, INDEX_FIND_def]
+QED
+
+Triviality inl_replay_return_not_forward:
+  wf_function fn /\ active_inst fn i s /\ i.inst_opcode = RETURN ==>
+  ~in_revert_forward fn s
+Proof
+  strip_tac >> `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  simp[in_revert_forward_def, revert_forward_at_def] >>
+  rpt strip_tac >> gvs[revert_forward_pair_def]
+QED
+
+Theorem inl_site_replay_exit:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  decoration_finish C r (JointConfig stk PG G tn fn i s oms om hs h) /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  (i.inst_opcode = REVERT ==> ~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
+  inl_target_result D C' vs r
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs` by
+    fs[inliner_site_inv_def] >>
+  `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
+    fs[inl_site_boundary_def] >>
+  drule_all inl_replay_source_facts >> strip_tac >>
+  drule_all inl_decoration_base_exit >> strip_tac >>
+  drule_all inl_replay_exit_opcode >> strip_tac >>
+  drule_all inl_halt_taint >> strip_tac >>
+  `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
+    fs[inl_exit_opcode_def, is_param_opcode_def] >>
+  qhdtm_x_assum `inl_site_boundary`
+    (strip_assume_tac o PURE_REWRITE_RULE[inl_site_boundary_def]) >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
+  `?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = i.inst_opcode /\
+       inl_operands_mapped f.if_var i j /\ j.inst_outputs = MAP f.if_var i.inst_outputs` by
+    (drule_all inl_site_layout_value_inst >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_args sites dyn f i a.ia_state` by
+    (irule inl_replay_exit_args >> simp[] >> metis_tac[]) >>
+  `?access_fn. (i.inst_opcode = RETURN \/ i.inst_opcode = REVERT) ==>
+    access_ok lo G access_fn i s /\ ~in_revert_forward access_fn s` by
+    (Cases_on `i.inst_opcode = RETURN \/ i.inst_opcode = REVERT` >> simp[] >>
+     irule inl_replay_access_exit >> simp[] >> metis_tac[inl_replay_return_not_forward]) >>
+  pop_assum strip_assume_tac >>
+  `inl_exit_pair D r (step_inst_base j a.ia_state)` by
+    (irule inl_replay_value_exit >> simp[] >>
+     qexistsl_tac [`B`, `access_fn`, `inl_site_clone_ids site`, `dyn`, `f`,
+       `dyn_floor C vs`, `i`, `lo`, `owner::MAP (\u. u.of_owner) U`, `fs`, `sites`, `tn`] >>
+     simp[] >> first_assum ACCEPT_TAC) >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+     Cases_on `fs` >> fs[inl_site_frame_position_def] >>
+     TRY (Cases_on `f.if_fn = site.site_caller`) >> gvs[wf_function_def]) >>
+  qpat_x_assum `inl_exit_pair _ _ _` (strip_assume_tac o PURE_REWRITE_RULE[inl_exit_pair_def]) >>
+  irule inl_replay_base_finish >> simp[] >> metis_tac[]
 QED
