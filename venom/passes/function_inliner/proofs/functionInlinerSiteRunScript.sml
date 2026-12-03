@@ -399,6 +399,155 @@ Proof
        is_param_opcode_def, clone_instruction_def]
 QED
 
+Triviality inl_get_instruction_member:
+  lookup_block l bbs = SOME bb /\ get_instruction bb k = SOME inst ==>
+  MEM inst.inst_id
+    (FLAT (MAP (\b. MAP (\j. j.inst_id) b.bb_instructions) bbs))
+Proof
+  strip_tac >>
+  `MEM bb bbs` by metis_tac[lookup_block_MEM] >>
+  fs[get_instruction_def, AllCaseEqs(), MEM_FLAT, MEM_MAP] >>
+  qexists_tac `MAP (\j. j.inst_id) bb.bb_instructions` >>
+  simp[MEM_MAP] >> metis_tac[EL_MEM]
+QED
+
+Theorem inl_distinct_instruction_location:
+  !bbs l m lb mb k j inst tgt.
+  ALL_DISTINCT (FLAT (MAP (\b. MAP (\i. i.inst_id) b.bb_instructions) bbs)) /\
+  lookup_block l bbs = SOME lb /\ lookup_block m bbs = SOME mb /\
+  get_instruction lb k = SOME inst /\ get_instruction mb j = SOME tgt /\
+  inst.inst_id = tgt.inst_id ==>
+  l = m /\ k = j
+Proof
+  Induct >> simp_tac (srw_ss()) [lookup_block_def, FIND_thm, ALL_DISTINCT_APPEND] >>
+  rpt gen_tac >> Cases_on `h.bb_label = l` >> Cases_on `h.bb_label = m` >>
+  simp[] >> strip_tac
+  >- (gvs[get_instruction_def, AllCaseEqs()] >>
+      qspecl_then [`MAP (\i. i.inst_id) h.bb_instructions`, `k`, `j`]
+        mp_tac ALL_DISTINCT_EL_IMP >> simp[EL_MAP])
+  >- (`MEM tgt.inst_id
+         (FLAT (MAP (\b. MAP (\i. i.inst_id) b.bb_instructions) bbs))` by
+        metis_tac[inl_get_instruction_member, lookup_block_def] >>
+      fs[get_instruction_def, AllCaseEqs(), MEM_MAP] >> metis_tac[EL_MEM])
+  >- (`MEM inst.inst_id
+         (FLAT (MAP (\b. MAP (\i. i.inst_id) b.bb_instructions) bbs))` by
+        metis_tac[inl_get_instruction_member, lookup_block_def] >>
+      fs[get_instruction_def, AllCaseEqs(), MEM_MAP] >> metis_tac[EL_MEM]) >>
+  metis_tac[lookup_block_def]
+QED
+
+Theorem inl_site_clone_alloca_ids:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\ wf_function callee /\
+  fn_inst_ids_distinct fn' /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  (!l. MEM l (fn_labels callee) ==> ~MEM (STRCAT p l) (fn_labels caller) /\ STRCAT p l <> r) ==>
+  ?rename.
+    (!l bb k inst. lookup_block l callee.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME inst /\ inst.inst_opcode = ALLOCA ==>
+      ?tb j. lookup_block (STRCAT p l) fn'.fn_blocks = SOME tb /\
+             get_instruction tb k = SOME j /\ j.inst_id = rename inst.inst_id /\
+             inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)) /\
+    INJ rename {inst.inst_id | MEM inst (fn_insts callee) /\ inst.inst_opcode = ALLOCA} UNIV /\
+    DISJOINT (IMAGE rename {inst.inst_id | MEM inst (fn_insts callee) /\ inst.inst_opcode = ALLOCA})
+      {inst.inst_id | MEM inst (fn_insts caller) /\ inst.inst_opcode = ALLOCA}
+Proof
+  strip_tac >>
+  `!l bb k inst. lookup_block l callee.fn_blocks = SOME bb /\
+      get_instruction bb k = SOME inst /\ inst.inst_opcode = ALLOCA ==>
+      ?tb j. lookup_block (STRCAT p l) fn'.fn_blocks = SOME tb /\
+             get_instruction tb k = SOME j /\
+             inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)` by
+    (rpt strip_tac >> irule inl_site_clone_inst >>
+     `MEM bb callee.fn_blocks /\ bb.bb_label = l` by metis_tac[lookup_block_MEM, lookup_block_label] >>
+     `MEM l (fn_labels callee)` by metis_tac[fn_labels_def, MEM_MAP] >>
+     `bb_well_formed bb` by metis_tac[wf_function_def] >>
+     simp[is_param_opcode_def] >> qexistsl_tac [`b`, `caller`, `i`, `ist`, `ist'`, `site_id`, `source`] >>
+     simp[] >> metis_tac[]) >>
+  `!f inst. wf_function f /\ MEM inst (fn_insts f) ==>
+     ?l bb k. lookup_block l f.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst` by
+    (rpt strip_tac >>
+     qpat_x_assum `MEM inst (fn_insts f)`
+       (strip_assume_tac o REWRITE_RULE [fn_insts_def, fn_insts_blocks_MEM]) >>
+     qpat_x_assum `MEM inst _.bb_instructions`
+       (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     rename1 `inst = EL k bb.bb_instructions` >>
+     qexistsl_tac [`bb.bb_label`, `bb`, `k`] >> simp[get_instruction_def] >>
+     irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+  `!aid. ?jid. !l bb k inst. lookup_block l callee.fn_blocks = SOME bb /\
+    get_instruction bb k = SOME inst /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid ==>
+    ?tb j. lookup_block (STRCAT p l) fn'.fn_blocks = SOME tb /\
+           get_instruction tb k = SOME j /\ j.inst_id = jid /\
+           inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)` by
+    (gen_tac >>
+     Cases_on `?l bb k inst. lookup_block l callee.fn_blocks = SOME bb /\
+          get_instruction bb k = SOME inst /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = aid`
+     >- (pop_assum strip_assume_tac >>
+         `?tb j. lookup_block (STRCAT p l) fn'.fn_blocks = SOME tb /\
+             get_instruction tb k = SOME j /\
+             inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)`
+           by metis_tac[] >>
+         pop_assum strip_assume_tac >> qexists_tac `j.inst_id` >>
+         rpt strip_tac >>
+         `fn_inst_ids_distinct callee` by fs[wf_function_def] >>
+         `l = l' /\ k = k'` by
+           (irule inl_distinct_instruction_location >> fs[fn_inst_ids_distinct_def] >> metis_tac[]) >>
+         gvs[] >> metis_tac[]) >>
+     qexists_tac `aid` >> metis_tac[]) >>
+  pop_assum (qx_choose_then `rename` assume_tac o CONV_RULE SKOLEM_CONV) >>
+  qexists_tac `rename` >> conj_tac >- metis_tac[] >>
+  conj_tac
+  >- (simp[INJ_DEF, PULL_EXISTS] >> rpt strip_tac >>
+      rename1 `rename inst.inst_id = rename inst'.inst_id` >>
+      `?l bb k. lookup_block l callee.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst`
+        by metis_tac[] >>
+      `?l' bb' k'. lookup_block l' callee.fn_blocks = SOME bb' /\ get_instruction bb' k' = SOME inst'`
+        by metis_tac[] >>
+      `?tb j. lookup_block (STRCAT p l) fn'.fn_blocks = SOME tb /\
+        get_instruction tb k = SOME j /\ j.inst_id = rename inst.inst_id`
+        by metis_tac[] >>
+      `?tb' j'. lookup_block (STRCAT p l') fn'.fn_blocks = SOME tb' /\
+        get_instruction tb' k' = SOME j' /\ j'.inst_id = rename inst'.inst_id`
+        by metis_tac[] >>
+      `STRCAT p l = STRCAT p l' /\ k = k'` by
+        (irule inl_distinct_instruction_location >> fs[fn_inst_ids_distinct_def] >> metis_tac[]) >>
+      fs[STRCAT_11] >> gvs[]) >>
+  simp[DISJOINT_ALT, IN_IMAGE, PULL_EXISTS] >> rpt strip_tac >>
+  rename1 `rename inst.inst_id = ci.inst_id` >>
+  `?l bb k. lookup_block l callee.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst`
+    by metis_tac[] >>
+  `?m cb d. lookup_block m caller.fn_blocks = SOME cb /\ get_instruction cb d = SOME ci`
+    by metis_tac[] >>
+  `?tb j. lookup_block (STRCAT p l) fn'.fn_blocks = SOME tb /\
+    get_instruction tb k = SOME j /\ j.inst_id = rename inst.inst_id`
+    by metis_tac[] >>
+  `m = source.bb_label ==> d <> i` by
+    (rpt strip_tac >> fs[oEL_THM, get_instruction_def, AllCaseEqs()] >>
+     `lookup_block source.bb_label caller.fn_blocks = SOME source` by
+       (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def] >> metis_tac[EL_MEM]) >>
+     gvs[]) >>
+  qabbrev_tac `dest = if m = source.bb_label /\ i < d then r else m` >>
+  qabbrev_tac `didx = if m = source.bb_label /\ i < d then d - SUC i else d` >>
+  `?db. lookup_block dest fn'.fn_blocks = SOME db /\ get_instruction db didx = SOME ci` by
+    (mp_tac (Q.INST [`l` |-> `m`, `bb` |-> `cb`, `k` |-> `d`, `inst` |-> `ci`]
+       (SPEC_ALL inl_site_caller_fetch)) >>
+     impl_tac >- fs[wf_function_def] >>
+     simp_tac (srw_ss()) [LET_THM, Abbr`dest`, Abbr`didx`]) >>
+  `STRCAT p l = dest /\ k = didx` by
+    (irule inl_distinct_instruction_location >> simp[fn_inst_ids_distinct_def] >>
+     qexistsl_tac [`fn'.fn_blocks`, `j`, `tb`, `db`, `ci`] >>
+     rpt conj_tac >> metis_tac[fn_inst_ids_distinct_def]) >>
+  `MEM l (fn_labels callee) /\ MEM m (fn_labels caller)` by
+    (simp_tac (srw_ss()) [fn_labels_def, MEM_MAP] >> conj_tac
+     >- (qexists_tac `bb` >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+     qexists_tac `cb` >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  qpat_x_assum `!l. MEM l (fn_labels callee) ==> _` (qspec_then `l` mp_tac) >>
+  Cases_on `m = source.bb_label` >> Cases_on `i < d` >> gvs[Abbr`dest`]
+QED
+
 Theorem inl_site_caller_phi_prefix:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
