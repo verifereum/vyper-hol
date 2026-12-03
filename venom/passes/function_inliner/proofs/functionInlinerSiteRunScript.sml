@@ -3128,8 +3128,7 @@ Proof
   Cases_on `find_invoke_site callee.fn_name id caller.fn_blocks 0`
   >- fs[inline_one_site_def] >>
   PairCases_on `x` >>
-  drule find_invoke_site_indices >> drule find_invoke_site_signature >>
-  simp[LET_THM] >> strip_tac >> strip_tac >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
   qabbrev_tac `bb = EL x0 caller.fn_blocks` >>
   `oEL x0 caller.fn_blocks = SOME bb /\ MEM bb caller.fn_blocks` by
     simp[oEL_THM, EL_MEM, Abbr`bb`] >>
