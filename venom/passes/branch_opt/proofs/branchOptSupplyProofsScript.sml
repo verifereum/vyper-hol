@@ -213,7 +213,7 @@ QED
 
 Theorem bb_succs_snoc[local]:
   bb.bb_instructions = front ++ [t] ==>
-  bb_succs bb = nub (REVERSE (get_successors t))
+  bb_succs bb = REVERSE (nub (get_successors t))
 Proof
   strip_tac >> simp[bb_succs_def] >>
   Cases_on `front` >> simp[] >>
@@ -223,14 +223,14 @@ QED
 
 Theorem bb_succs_with_snoc[local]:
   bb_succs (bb with bb_instructions := front ++ [t]) =
-  nub (REVERSE (get_successors t))
+  REVERSE (nub (get_successors t))
 Proof
   irule bb_succs_snoc >> qexists_tac `front` >> simp[]
 QED
 
 Theorem bb_succs_with_snoc2[local]:
   bb_succs (bb with bb_instructions := front ++ [a; t]) =
-  nub (REVERSE (get_successors t))
+  REVERSE (nub (get_successors t))
 Proof
   irule bb_succs_snoc >> qexists_tac `front ++ [a]` >> simp[]
 QED

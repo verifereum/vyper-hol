@@ -598,13 +598,9 @@ QED
 Theorem entry_ret_family_succs[local]:
   bb_succs (HD (entry_ret_family n).fn_blocks) = []
 Proof
-  `!bb. bb.bb_instructions <> [] ==>
-     bb_succs bb = nub (REVERSE (get_successors (LAST bb.bb_instructions)))` by
-    (rpt strip_tac >> simp[bb_succs_def] >>
-     Cases_on `bb.bb_instructions` >> gvs[]) >>
-  pop_assum (qspec_then `HD (entry_ret_family n).fn_blocks` mp_tac) >>
-  simp[entry_ret_family_def] >> disch_then kall_tac >>
-  simp[get_successors_def, mk_inst_def, is_terminator_def, get_label_def,
+  Cases_on `entry_probe_params n` >>
+  simp[entry_ret_family_def, bb_succs_def, LAST_APPEND_CONS, LAST_DEF,
+       get_successors_def, mk_inst_def, is_terminator_def, get_label_def,
        nub_def]
 QED
 

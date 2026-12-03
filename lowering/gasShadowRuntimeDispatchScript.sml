@@ -35,13 +35,6 @@ Proof
        gen_tac >> BETA_TAC) >> simp[]
 QED
 
-Theorem gas_shadow_compiles_alloc_bucket_labels:
-  !n. gas_shadow_compiles (alloc_bucket_labels n) (alloc_bucket_labels n)
-Proof
-  Induct >> simp[alloc_bucket_labels_def, gas_shadow_compiles_return,
-    gas_shadow_compiles_bind, gas_shadow_compiles_emit_op_same, gas_shadow_compiles_fresh_label]
-QED
-
 Theorem gas_shadow_compiles_create_bucket_blocks:
   !mid lbls buckets fb.
   gas_shadow_compiles (create_bucket_blocks mid lbls buckets fb)
@@ -93,7 +86,7 @@ Proof
        >- simp[gas_shadow_compiles_emit_op_same, gas_shadow_compiles_fresh_label,
                gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
                gas_shadow_compiles_compile_selector_checks,
-               gas_shadow_compiles_alloc_bucket_labels, gas_shadow_compiles_return,
+               gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_return,
                gas_shadow_compiles_emit_void, gas_shadow_compiles_emit_data_section] >>
        gen_tac >> BETA_TAC) >>
   simp[gas_shadow_compiles_emit_inst, gas_shadow_compiles_create_bucket_blocks] >>

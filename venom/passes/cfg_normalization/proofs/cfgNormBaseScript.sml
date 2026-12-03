@@ -3742,7 +3742,7 @@ QED
 (* bb_succs for non-empty blocks: uses LAST instruction's successors *)
 Theorem bb_succs_nonempty:
   !bb. bb.bb_instructions <> [] ==>
-    bb_succs bb = nub (REVERSE (get_successors (LAST bb.bb_instructions)))
+    bb_succs bb = REVERSE (nub (get_successors (LAST bb.bb_instructions)))
 Proof
   rw[bb_succs_def] >> Cases_on `bb.bb_instructions` >> fs[]
 QED

@@ -69,7 +69,7 @@ QED
 
 Theorem scfg_single_successor_transfer:
   inst_wf i /\ scfg_inst_shape i /\
-  nub (REVERSE (get_successors i)) = [l] ==>
+  REVERSE (nub (get_successors i)) = [l] ==>
   (i.inst_opcode = JMP /\ i.inst_operands = [Label l]) \/
   (?c. i.inst_opcode = JNZ /\ i.inst_operands = [c; Label l; Label l] /\
        ~is_label_operand c)
