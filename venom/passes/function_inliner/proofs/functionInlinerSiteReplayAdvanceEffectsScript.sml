@@ -2,8 +2,9 @@ Theory functionInlinerSiteReplayAdvanceEffects
 Ancestors
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteRun functionInlinerSiteStep
   functionInlinerSiteInv functionInlinerContract unitShapeDefs unitTransformDefs
-  o1PassContract contextCodegenRel o1LowerDloadOccurrence
-  venomWf venomInst venomExecSemantics venomExecProofs finite_map list
+  o1PassContract contextCodegenRel o1LowerDloadOccurrence ptrDiscipline memLocDefs
+  allocaFrontierBound stackPlanTypes pointerConfinedDefs
+  venomWf venomInst venomState venomExecSemantics venomExecProofs finite_map list
 
 (* Away from PHI and the control-transfer instructions, renaming leaves
    instruction arity unchanged. *)
@@ -70,4 +71,85 @@ Proof
   drule_all inl_read0_step >>
   disch_then (qspecl_then [`PG`, `HP`] (strip_assume_tac o SIMP_RULE bool_ss [LET_THM])) >>
   simp[inl_effect_result_def, LET_THM]
+QED
+
+Theorem inl_advance_assign_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ i.inst_opcode = ASSIGN /\
+  MEM i (fn_insts f.if_fn) /\ inl_available f.if_var f.if_state t /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?op v. i.inst_operands = [op] /\ i.inst_outputs = [v]` by
+    fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  `?x. eval_operand op f.if_state = SOME x` by
+    (Cases_on `eval_operand op f.if_state` >> simp[] >>
+     qpat_x_assum `step_inst_base i f.if_state = OK post` mp_tac >>
+     simp[Once step_inst_base_def]) >>
+  `j.inst_opcode = ASSIGN /\ j.inst_outputs = [f.if_var v] /\
+   j.inst_operands = [case op of Var u => Var (f.if_var u) | _ => op]` by
+    (Cases_on `op` >> fs[inl_effect_outputs_def, inl_operands_mapped_def, inl_map_operand_def]) >>
+  `!u w. lookup_var u f.if_state = SOME w /\ retpc_var f.if_fn u ==>
+         ?y. lookup_var (f.if_var u) t = SOME y` by
+    (qpat_x_assum `inl_available _ _ _` (strip_assume_tac o REWRITE_RULE [inl_available_def]) >>
+     rpt strip_tac >> first_x_assum (qspec_then `u` mp_tac) >>
+     Cases_on `lookup_var (f.if_var u) t` >> simp[]) >>
+  fs[inl_effect_outputs_def] >> drule_all inl_assign_step >>
+  disch_then (qspecl_then [`PG`, `HP`] (strip_assume_tac o SIMP_RULE bool_ss [LET_THM])) >>
+  `s' = post` by fs[] >> gvs[inl_effect_result_def, LET_THM]
+QED
+
+Theorem inl_advance_read1_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\
+  MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] /\
+  (!op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+     eval_operand (inl_map_operand f.if_var op) t = SOME x) /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?op v. i.inst_operands = [op] /\ i.inst_outputs = [v]` by
+    (qpat_x_assum `inst_wf i` mp_tac >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     simp[] >> strip_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute, PULL_EXISTS]) >>
+  `?x. eval_operand op f.if_state = SOME x` by
+    (qpat_x_assum `step_inst_base i f.if_state = OK post` mp_tac >>
+     qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+     simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >> metis_tac[]) >>
+  `eval_operand (inl_map_operand f.if_var op) t = SOME x` by fs[] >>
+  qpat_x_assum `inl_effect_outputs _ _ _ _` (strip_assume_tac o REWRITE_RULE [inl_effect_outputs_def]) >>
+  `j.inst_outputs = [f.if_var v] /\ j.inst_operands = [inl_map_operand f.if_var op] /\
+   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v)` by
+    (qpat_x_assum `inl_operands_mapped _ _ _` (assume_tac o REWRITE_RULE [inl_operands_mapped_def]) >> simp[]) >>
+  drule_all inl_read1_step >>
+  disch_then (qspecl_then [`PG`, `HP`] (strip_assume_tac o SIMP_RULE bool_ss [LET_THM])) >>
+  simp[inl_effect_result_def, LET_THM]
+QED
+
+Theorem inl_advance_read1_arguments:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ active_inst fn i s /\
+  opaque_use_ok fn /\ f.if_fn = fn /\ f.if_state = s /\
+  f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] ==>
+  !op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+    eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_advance_occurrence_env >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `eval_operand op s = SOME x` by metis_tac[] >>
+  `~is_pointer_preserving_op i.inst_opcode /\
+   ~MEM i.inst_opcode [INVOKE; LT; GT; EQ; ASSIGN; PHI; RET; RETFMP; DRET;
+                        MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
+   (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
+    fs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
+  metis_tac[inl_replay_scalar_exact]
 QED
