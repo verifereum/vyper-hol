@@ -39,7 +39,7 @@ Ancestors
   e2eCorrectness loweringCalldataCorrect dispatchedValueSelection callPremiseDispatch entryStateRel
   callRawVariant callDynamicMemory[qualified,ignore_grammar] vyperTypeContract
   asmOptimizer callTrace
-  e2eDeployCorrectness e2eDeployAtMarks e2eDeployDefs e2eDeployRawFmp ctorDeployDefs ctorDeployBodyJoint
+  e2eDeployAtMarks e2eDeployDefs e2eDeployRawFmp ctorDeployDefs ctorDeployBodyJoint
   ctorDeployFrame ctorDeployShape ctorDeployDefsReach ctorDeployInitcode
   ctorDeployEntry ctorDeployDead ctorDeployRunBounded ctorDeployImmBudget
   ctorDeployMemoryFrontier deployUnitExecution deployUnitExitSafe deployUnitProducers o1SafeUpto

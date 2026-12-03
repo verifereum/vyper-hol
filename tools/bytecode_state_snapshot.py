@@ -26,6 +26,10 @@ from eth.vm.transient_storage import TransientStorage
 from eth_hash.auto import keccak
 from trie import HexaryTrie
 from trie.iter import NodeIterator
+from unittest.mock import patch
+
+
+_GENESIS_TIMESTAMP = 1_700_000_000 - 12
 
 
 class _ReadDB:
@@ -251,6 +255,7 @@ def env_class():
     """
     from tests.evm_backends.pyevm_env import PyEvmEnv
     from eth.exceptions import InsufficientFunds, OutOfGas
+    from eth._utils import headers
     from tests.evm_backends.base_env import EvmError
 
     class SnapshotPyEvmEnv(PyEvmEnv):
@@ -259,7 +264,9 @@ def env_class():
             self._operation_computation = None
             self._operation_exception = None
             self._operation_checkpoint = None
-            super().__init__(gas_limit, account_keys, tracing, block_number, evm_version, exporter)
+            # py-evm uses the wall clock when the fixture omits the genesis timestamp.
+            with patch.object(headers, "eth_now", return_value=_GENESIS_TIMESTAMP):
+                super().__init__(gas_limit, account_keys, tracing, block_number, evm_version, exporter)
 
         @cached_property
         def _vm(self):

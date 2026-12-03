@@ -18,31 +18,33 @@ Theorem assign_suffix_abort_requests:
     exec_block fuel ctx bb s = Abort reason t ==>
     t.vs_requests = s.vs_requests
 Proof
-  Induct_on `n`
-  >- (rpt strip_tac >> gvs[] >>
-      qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-      simp[Once exec_block_def, step_inst_non_invoke] >>
-      asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-      simp[AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `get_instruction bb s.vs_inst_idx`
-  >- (qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-      simp[Once exec_block_def]) >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME cur` >>
-  `cur.inst_opcode = ASSIGN` by
-    (first_x_assum irule >> qexists_tac `s.vs_inst_idx` >> simp[]) >>
-  qpat_x_assum `exec_block _ _ _ _ = _` mp_tac >>
-  simp[Once exec_block_def, step_inst_non_invoke] >>
+  `j < LENGTH bb.bb_instructions /\ EL j bb.bb_instructions = inst` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `DROP n (DROP s.vs_inst_idx bb.bb_instructions) =
+     inst::DROP (SUC j) bb.bb_instructions` by
+    (`n + s.vs_inst_idx = j` by decide_tac >>
+     qpat_x_assum `j = _` kall_tac >>
+     asm_rewrite_tac[rich_listTheory.DROP_DROP_T] >>
+     drule rich_listTheory.DROP_CONS_EL >> simp[]) >>
+  `DROP s.vs_inst_idx bb.bb_instructions =
+     TAKE n (DROP s.vs_inst_idx bb.bb_instructions) ++
+     inst::DROP (SUC j) bb.bb_instructions` by
+    (qpat_assum `DROP n _ = _` (fn th => pure_rewrite_tac[GSYM th, TAKE_DROP]) >>
+     REFL_TAC) >>
+  `EVERY (\i. i.inst_opcode = ASSIGN)
+     (TAKE n (DROP s.vs_inst_idx bb.bb_instructions))` by
+    (simp[EVERY_EL] >> rpt strip_tac >>
+     first_x_assum (qspecl_then
+       [`k + s.vs_inst_idx`, `EL k (TAKE n (DROP s.vs_inst_idx bb.bb_instructions))`]
+       irule) >>
+     fs[get_instruction_def, EL_TAKE, EL_DROP, LENGTH_DROP] >> decide_tac) >>
+  drule_all returndataForwardReadbackTheory.assign_revert_suffix >> strip_tac >>
+  qpat_x_assum `step_inst fuel ctx inst u = _` mp_tac >>
+  simp[step_inst_non_invoke] >>
   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[AllCaseEqs(), is_terminator_def] >> strip_tac >>
-  qpat_x_assum `update_var _ _ _ = _` (SUBST_ALL_TAC o SYM) >>
-  first_x_assum (drule_at (Pat `exec_block _ _ _ _ = _`)) >>
-  simp[update_var_def, arithmeticTheory.ADD_CLAUSES] >>
-  disch_then irule >>
-  gvs[arithmeticTheory.ADD_CLAUSES, arithmeticTheory.ADD_COMM] >>
-  rpt strip_tac >>
-  qpat_x_assum `!k inst. _` (qspec_then `k` mp_tac) >>
-  simp[] >> disch_then irule >> decide_tac
+  simp[AllCaseEqs(), revert_state_def, set_returndata_def] >>
+  strip_tac >> gvs[]
 QED
 
 Theorem copy_assign_suffix_abort_requests:
@@ -116,41 +118,22 @@ Proof
     simp[ptr_discipline_upto_whole] >>
   `gas_cut (SUC (LENGTH vs.vs_gas_readings)) vs s` by
     simp[gas_cut_whole] >>
-  drule_all ld_joint_forward_abort >> strip_tac >>
-  `MEM fn C.ctx_functions` by
-    (drule ld_joint_source >> strip_tac >>
-     drule occ_frame_reachable_annotation >> simp[]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    (gvs[o1_ctx_shape_def, EVERY_MEM] >>
-     first_x_assum drule >> simp[o1_fn_shape_def, wf_function_def, fn_labels_def]) >>
-  `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (qpat_assum `active_inst _ _ _` mp_tac >>
-     simp[NoAsms, active_inst_def] >> strip_tac >>
-     `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
-       (irule MEM_lookup_block >> simp[]) >> gvs[get_instruction_def]) >>
-  `?j. revert_forward_pair bb s.vs_inst_idx j` by
-    (qpat_x_assum `in_revert_forward _ _`
-       (strip_assume_tac o REWRITE_RULE [in_revert_forward_def, revert_forward_at_def]) >>
-     gvs[] >- metis_tac[] >>
-     qpat_x_assum `revert_forward_pair _ _ _`
-       (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >> gvs[]) >>
-  `s1.vs_requests = s.vs_requests` by
-    (irule ld_forward_fetch_abort_requests >>
-     goal_assum (drule_at Any) >> metis_tac[]) >>
+  drule_all ld_joint_forward_abort >>
   qhdtm_assum `ld_joint_boundary`
     (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
   qhdtm_assum `ld_joint_frame`
     (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn''.fn_blocks)` by
-    (qhdtm_assum `ld_joint_control`
-      (strip_assume_tac o REWRITE_RULE [ld_joint_control_def]) >>
-     drule lower_dload_function_supply_labels >> simp[fn_labels_def]) >>
-  `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
-  drule_all ld_joint_control_forward_fetch >> strip_tac >>
-  `bb'' = bb'` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
+  drule_all ld_joint_forward_layout >> strip_tac >>
+  simp[] >> strip_tac >>
+  `s1.vs_requests = s.vs_requests` by
+    (irule (Q.INST [`bb'` |-> `bb`, `t` |-> `s`] ld_forward_fetch_abort_requests) >>
+     goal_assum (drule_at (Pat `revert_forward_pair _ _ _`)) >> simp[] >>
+     goal_assum (drule_at Any)) >>
   `t1.vs_requests = t.vs_requests` by
     (irule ld_forward_fetch_abort_requests >>
-     simp[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+     goal_assum (drule_at (Pat `exec_block _ _ _ _ = _`)) >>
+     goal_assum (drule_at (Pat `revert_forward_pair _ _ _`)) >>
+     simp[arithmeticTheory.ADD_COMM]) >>
   fs[ld_shared_agree_def]
 QED
 

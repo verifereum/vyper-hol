@@ -1,0 +1,280 @@
+{
+    "ast": {
+        "ast_type": "Module",
+        "body": [
+            {
+                "annotation": {
+                    "ast_type": "Subscript",
+                    "col_offset": 3,
+                    "end_col_offset": 23,
+                    "end_lineno": 1,
+                    "lineno": 1,
+                    "node_id": 4,
+                    "slice": {
+                        "ast_type": "BinOp",
+                        "col_offset": 11,
+                        "end_col_offset": 22,
+                        "end_lineno": 1,
+                        "folded_value": {
+                            "ast_type": "Int",
+                            "col_offset": 11,
+                            "end_col_offset": 22,
+                            "end_lineno": 1,
+                            "lineno": 1,
+                            "node_id": 7,
+                            "src": "11:11:0",
+                            "type": {
+                                "bits": 256,
+                                "is_signed": true,
+                                "name": "int256",
+                                "typeclass": "integer"
+                            },
+                            "value": 2
+                        },
+                        "left": {
+                            "ast_type": "BinOp",
+                            "col_offset": 12,
+                            "end_col_offset": 17,
+                            "end_lineno": 1,
+                            "folded_value": {
+                                "ast_type": "Int",
+                                "col_offset": 12,
+                                "end_col_offset": 17,
+                                "end_lineno": 1,
+                                "lineno": 1,
+                                "node_id": 8,
+                                "src": "12:5:0",
+                                "type": {
+                                    "bits": 256,
+                                    "is_signed": true,
+                                    "name": "int256",
+                                    "typeclass": "integer"
+                                },
+                                "value": -1
+                            },
+                            "left": {
+                                "ast_type": "Int",
+                                "col_offset": 12,
+                                "end_col_offset": 13,
+                                "end_lineno": 1,
+                                "folded_value": {
+                                    "ast_type": "Int",
+                                    "col_offset": 12,
+                                    "end_col_offset": 13,
+                                    "end_lineno": 1,
+                                    "lineno": 1,
+                                    "node_id": 9,
+                                    "src": "12:1:0",
+                                    "type": {
+                                        "bits": 256,
+                                        "is_signed": true,
+                                        "name": "int256",
+                                        "typeclass": "integer"
+                                    },
+                                    "value": 1
+                                },
+                                "lineno": 1,
+                                "node_id": 9,
+                                "src": "12:1:0",
+                                "type": {
+                                    "bits": 256,
+                                    "is_signed": true,
+                                    "name": "int256",
+                                    "typeclass": "integer"
+                                },
+                                "value": 1
+                            },
+                            "lineno": 1,
+                            "node_id": 8,
+                            "op": {
+                                "ast_type": "Sub",
+                                "col_offset": 12,
+                                "end_col_offset": 17,
+                                "end_lineno": 1,
+                                "lineno": 1,
+                                "node_id": 10,
+                                "src": "12:5:0"
+                            },
+                            "right": {
+                                "ast_type": "Int",
+                                "col_offset": 16,
+                                "end_col_offset": 17,
+                                "end_lineno": 1,
+                                "folded_value": {
+                                    "ast_type": "Int",
+                                    "col_offset": 16,
+                                    "end_col_offset": 17,
+                                    "end_lineno": 1,
+                                    "lineno": 1,
+                                    "node_id": 11,
+                                    "src": "16:1:0",
+                                    "type": {
+                                        "bits": 256,
+                                        "is_signed": true,
+                                        "name": "int256",
+                                        "typeclass": "integer"
+                                    },
+                                    "value": 2
+                                },
+                                "lineno": 1,
+                                "node_id": 11,
+                                "src": "16:1:0",
+                                "type": {
+                                    "bits": 256,
+                                    "is_signed": true,
+                                    "name": "int256",
+                                    "typeclass": "integer"
+                                },
+                                "value": 2
+                            },
+                            "src": "12:5:0",
+                            "type": {
+                                "bits": 256,
+                                "is_signed": true,
+                                "name": "int256",
+                                "typeclass": "integer"
+                            }
+                        },
+                        "lineno": 1,
+                        "node_id": 7,
+                        "op": {
+                            "ast_type": "Add",
+                            "col_offset": 11,
+                            "end_col_offset": 22,
+                            "end_lineno": 1,
+                            "lineno": 1,
+                            "node_id": 12,
+                            "src": "11:11:0"
+                        },
+                        "right": {
+                            "ast_type": "Int",
+                            "col_offset": 21,
+                            "end_col_offset": 22,
+                            "end_lineno": 1,
+                            "folded_value": {
+                                "ast_type": "Int",
+                                "col_offset": 21,
+                                "end_col_offset": 22,
+                                "end_lineno": 1,
+                                "lineno": 1,
+                                "node_id": 13,
+                                "src": "21:1:0",
+                                "type": {
+                                    "bits": 256,
+                                    "is_signed": true,
+                                    "name": "int256",
+                                    "typeclass": "integer"
+                                },
+                                "value": 3
+                            },
+                            "lineno": 1,
+                            "node_id": 13,
+                            "src": "21:1:0",
+                            "type": {
+                                "bits": 256,
+                                "is_signed": true,
+                                "name": "int256",
+                                "typeclass": "integer"
+                            },
+                            "value": 3
+                        },
+                        "src": "11:11:0",
+                        "type": {
+                            "bits": 256,
+                            "is_signed": true,
+                            "name": "int256",
+                            "typeclass": "integer"
+                        }
+                    },
+                    "src": "3:20:0",
+                    "value": {
+                        "ast_type": "Name",
+                        "col_offset": 3,
+                        "end_col_offset": 10,
+                        "end_lineno": 1,
+                        "id": "uint256",
+                        "lineno": 1,
+                        "node_id": 5,
+                        "src": "3:7:0"
+                    }
+                },
+                "ast_type": "VariableDecl",
+                "col_offset": 0,
+                "end_col_offset": 23,
+                "end_lineno": 1,
+                "is_constant": false,
+                "is_immutable": false,
+                "is_public": false,
+                "is_reentrant": false,
+                "is_transient": false,
+                "lineno": 1,
+                "node_id": 1,
+                "src": "0:23:0",
+                "target": {
+                    "ast_type": "Name",
+                    "col_offset": 0,
+                    "end_col_offset": 1,
+                    "end_lineno": 1,
+                    "id": "x",
+                    "lineno": 1,
+                    "node_id": 2,
+                    "src": "0:1:0",
+                    "type": {
+                        "length": 2,
+                        "name": "$SArray",
+                        "typeclass": "static_array",
+                        "value_type": {
+                            "bits": 256,
+                            "is_signed": false,
+                            "name": "uint256",
+                            "typeclass": "integer"
+                        }
+                    }
+                },
+                "type": {
+                    "length": 2,
+                    "name": "$SArray",
+                    "typeclass": "static_array",
+                    "value_type": {
+                        "bits": 256,
+                        "is_signed": false,
+                        "name": "uint256",
+                        "typeclass": "integer"
+                    }
+                },
+                "value": null
+            }
+        ],
+        "col_offset": 0,
+        "doc_string": null,
+        "end_col_offset": 24,
+        "end_lineno": 1,
+        "is_interface": false,
+        "lineno": 1,
+        "name": null,
+        "node_id": 0,
+        "path": "tests/fixtures/check_contract/constant_signed_size.vy",
+        "resolved_path": "tests/fixtures/check_contract/constant_signed_size.vy",
+        "settings": {},
+        "source_id": 0,
+        "source_sha256sum": "f40793bcd9a6b43f572732a8b1855b76320f8ddf1d51c43ec0de029095c6c4c1",
+        "src": "0:24:0",
+        "type": {
+            "name": "tests/fixtures/check_contract/constant_signed_size.vy",
+            "type_decl_node": {
+                "node_id": 0,
+                "source_id": 0
+            },
+            "typeclass": "module"
+        }
+    },
+    "contract_name": "tests/fixtures/check_contract/constant_signed_size.vy",
+    "imports": [],
+    "storage_layout": {
+        "x": {
+            "n_slots": 2,
+            "slot": 0,
+            "type": "uint256[2]"
+        }
+    }
+}

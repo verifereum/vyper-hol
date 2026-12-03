@@ -191,7 +191,56 @@
   },
   "test_checkpoint_raw_fallback": {
     "item_type": "test",
-    "deps": [],
+    "deps": [
+      "raw_fallback_call"
+    ],
+    "traces": [
+      {
+        "trace_type": "state_checkpoint",
+        "boundary": "call",
+        "call_index": 0,
+        "accounts": [
+          {
+            "address": "0xc28b8a66397691f40c92271a9ebc04cabc1acca1",
+            "balance": 100,
+            "nonce": 1,
+            "code": "",
+            "storage": []
+          },
+          {
+            "address": "0xed4efeaed8057c619a6d7aacc0459874eaf3c166",
+            "balance": 0,
+            "nonce": 1,
+            "code": "6001600055600260015d602a600052600160206000a100",
+            "storage": [
+              {
+                "slot": 0,
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "transient_storage": [
+          {
+            "address": "0xed4efeaed8057c619a6d7aacc0459874eaf3c166",
+            "slot": 1,
+            "value": 2
+          }
+        ],
+        "logs": [
+          {
+            "address": "0xed4efeaed8057c619a6d7aacc0459874eaf3c166",
+            "topics": [
+              "0000000000000000000000000000000000000000000000000000000000000001"
+            ],
+            "data": "000000000000000000000000000000000000000000000000000000000000002a"
+          }
+        ]
+      }
+    ]
+  },
+  "raw_fallback_call": {
+    "item_type": "fixture",
     "traces": [
       {
         "trace_type": "set_balance",
@@ -295,7 +344,15 @@
           "kwargs": {}
         },
         "function_name": null
-      },
+      }
+    ]
+  },
+  "test_checkpoint_unexpected_storage": {
+    "item_type": "test",
+    "deps": [
+      "raw_fallback_call"
+    ],
+    "traces": [
       {
         "trace_type": "state_checkpoint",
         "boundary": "call",
@@ -313,12 +370,7 @@
             "balance": 0,
             "nonce": 1,
             "code": "6001600055600260015d602a600052600160206000a100",
-            "storage": [
-              {
-                "slot": 0,
-                "value": 1
-              }
-            ]
+            "storage": []
           }
         ],
         "transient_storage": [

@@ -20,7 +20,7 @@ Ancestors
   stackPlanGen e2eEntry vyperTypeContract
   e2eGasSufficient asmFrameRel codegenEntryRel codegenLabelDisciplined codegenRel frameRel
   ctorDeployFrame deployFrameReplay frameStep vfmExecutionProp venomLayout o1PassContract
-  e2eCorrectness[qualified] e2eDeployCorrectness[qualified]
+  e2eCorrectness[qualified]
   e2eGasSufficientTop[qualified] e2eDefs
   vyperInterpreter frameOutcome frameGas callTrace vfmExecution vfmConstants
   vfmContext asmIR list codegenAsmOpt codegenCorrectness passSimulationDefs
@@ -50,6 +50,9 @@ Ancestors
   vyperTypeContractModes[qualified] e2eDeployEntry[qualified,ignore_grammar]
   vyperImportRefsProps vyperCallFiniteStorage vyperStorageBackend frameRunRaises
   totalBalanceOverflow[qualified] vyperBalanceOverflow[qualified] sourceExemptMods[qualified]
+
+Libs
+  e2eSingletonLib
 
 val linked_runtime_rejection_tac = fn tx_quote =>
   qspecl_then [`mods`,`exps`,`rpolicy`,`runtime_unit`,`am`,tx_quote,`vi`]
@@ -14814,32 +14817,6 @@ QED
 
 Finalise vyper_call_gas_sufficient_mods
 
-val singleton_equivalence =
-  let
-    fun specialize ([], [], body) = body
-      | specialize (variable :: variables, value :: values, body) =
-          specialize (variables, values, subst [variable |-> value] body)
-      | specialize _ = raise Fail "unexpected linked top binder list"
-  in
-    fn lifted => fn original =>
-      let
-        val (lifted_vars, lifted_body) = strip_forall (concl lifted)
-        val (original_vars, _) = strip_forall (concl original)
-      in
-        case original_vars of
-          fin :: policy :: tops :: rest =>
-            let
-              val mods = ``[(NONE : num option, ^tops)]``
-              val exps = ``[] : (string # num) list``
-              val instance = specialize
-                (lifted_vars, fin :: policy :: mods :: exps :: rest, lifted_body)
-            in
-              mk_eq (list_mk_forall (original_vars, instance), concl original)
-            end
-        | _ => raise Fail "unexpected singleton top binder list"
-      end
-  end;
-
 Theorem vyper_call_correct_mods_singleton:
   ^(singleton_equivalence vyper_call_correct_mods
       e2eCorrectnessTheory.vyper_call_correct)
@@ -14847,15 +14824,6 @@ Proof
   simp[compile_vyper_mods_singleton,
        source_typing_ok_mods_singleton, call_state_rel_mods_singleton,
        call_within_mods_singleton, calldata_result_rel_mods_singleton]
-QED
-
-Theorem e2e_deploy_correctness_mods_singleton:
-  ^(singleton_equivalence e2e_deploy_correctness_mods
-      e2eDeployCorrectnessTheory.e2e_deploy_correctness)
-Proof
-  simp[compile_vyper_mods_singleton,
-       deploy_typing_ok_mods_singleton, deploy_state_rel_mods_singleton,
-       deploy_call_result_rel_mods_singleton]
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods_singleton:

@@ -184,6 +184,7 @@ Proof
   >- (qexistsl [`RetQ`,`bindings`,`cenv`,`cenv'`,`d`,`env`,`env'`,`lctx`,
                `ret_ty`,`sa`,`sb`,`shadow_func`,`shadow_sa`,`shadow_sb`,`tops`] >>
       rpt conj_tac >>
+      TRY (first_assum ACCEPT_TAC) >>
       simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def,
            GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def,
            bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,

@@ -1,18 +1,18 @@
 Upstream: https://github.com/vyperlang/vyper/pull/5375
-Status: open, awaiting maintainer review (2026-11-14)
-Commit: 1827d969dc0253e6ea237807b02c96338199b858
+Status: merged (2026-12-03)
+Commit: eef0de7ca0f82743e6c88f4b55e1228c87307579
 
 Backport size-expression type checking to VYPER_PIN 577d2534.
 Keep the pin's existing positive-size rule; master permits zero sizes.
 Omit the master-only ternary test update: this pin does not fold IfExp.
-Module visitor APIs and imports remain those of the pin. No size is changed.
+Keep the pin's module visitor APIs and imports.
 
 diff --git a/tests/functional/syntax/test_annotation_size.py b/tests/functional/syntax/test_annotation_size.py
 new file mode 100644
-index 00000000..b6897ce0
+index 00000000..47a62bbf
 --- /dev/null
 +++ b/tests/functional/syntax/test_annotation_size.py
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,238 @@
 +"""
 +The size expression in a type annotation (`T[n]`, `Bytes[n]`, `String[n]`,
 +`DynArray[T, n]`) is type-checked like the value of an integer constant.
@@ -151,6 +151,30 @@ index 00000000..b6897ce0
 +    f = next(item for item in abi if item.get("name") == "f")
 +    assert f["inputs"][0]["type"] == "uint256[10]"
 +    assert f["outputs"][0]["type"] == "uint256[11]"
++
++
++@pytest.mark.parametrize(
++    "code",
++    [
++        """
++@external
++def f(a: uint256[(1 - 2) + 3]):
++    pass
++        """,
++        """
++N: constant(int256) = (1 - 2) + 3
++
++@external
++def f(a: uint256[N]):
++    pass
++        """,
++    ],
++)
++def test_annotation_size_signed_intermediate(code):
++    # a negative intermediate is fine when the expression checks as a
++    # signed type, as it would as a constant's value
++    abi = compile_code(code, output_formats=["abi"])["abi"]
++    assert abi[0]["inputs"][0]["type"] == "uint256[2]"
 +
 +
 +def test_annotation_size_decimal_subexpr():
@@ -441,10 +465,24 @@ index 5e2966fe..c092c53a 100644
          self._visit_nodes_linear(vy_ast.ExportsDecl)
  
 diff --git a/vyper/semantics/types/utils.py b/vyper/semantics/types/utils.py
-index bd9052f9..133cfcf6 100644
+index a2c65a31..f67a5003 100644
 --- a/vyper/semantics/types/utils.py
 +++ b/vyper/semantics/types/utils.py
-@@ -228,6 +228,7 @@ def get_index_value(node: vy_ast.VyperNode) -> LengthUpperBound:
+@@ -1,4 +1,5 @@
+ from vyper import ast as vy_ast
++from vyper.ast.metadata import NodeMetadata
+ from vyper.compiler.input_bundle import BUILTIN
+ from vyper.compiler.settings import get_global_settings
+ from vyper.exceptions import (
+@@ -10,6 +11,7 @@ from vyper.exceptions import (
+     StructureException,
+     UndeclaredDefinition,
+     UnknownType,
++    VyperException,
+ )
+ from vyper.semantics.analysis.levenshtein_utils import get_levenshtein_error_suggestions
+ from vyper.semantics.data_locations import DataLocation
+@@ -212,6 +214,7 @@ def get_index_value(node: vy_ast.VyperNode) -> LengthUpperBound:
              raise InvalidType("Wildcard length is only allowed in interfaces", node)
          return WILDCARD
  
@@ -452,7 +490,7 @@ index bd9052f9..133cfcf6 100644
      node = node.reduced()
  
      # TODO: Maybe instead check that get_possible_types_from_node(node) is _Inf ?
-@@ -249,4 +250,32 @@ def get_index_value(node: vy_ast.VyperNode) -> LengthUpperBound:
+@@ -231,4 +234,40 @@ def get_index_value(node: vy_ast.VyperNode) -> LengthUpperBound:
      if node.value <= 0:
          raise ArrayIndexException("Subscript must be greater than 0", node)
  
@@ -473,17 +511,23 @@ index bd9052f9..133cfcf6 100644
 +
 +def check_size_expr(node: vy_ast.VyperNode) -> None:
 +    """
-+    Type-check the size expression of a type annotation the way the value
-+    of an integer constant is checked. Constant folding works on unbounded
-+    integers, so the folded size alone can hide an overflow in an
-+    intermediate value (e.g. `(1 << 256) >> 255`).
++    Type-check the size expression of a type annotation: it must type-check
++    as the value of an integer constant of some type. Constant folding works
++    on unbounded integers, so the folded size alone can hide an overflow in
++    an intermediate value (e.g. `(1 << 256) >> 255`).
 +    """
 +    from vyper.semantics.analysis.local import ExprVisitor
 +    from vyper.semantics.analysis.utils import get_possible_types_from_node
 +
-+    # the widest type the expression can have; typed constants and
-+    # builtins only have their own
-+    typ = get_possible_types_from_node(node)[0]
-+    ExprVisitor().visit(node, typ)
-
-
++    # typed constants and builtins have only their own type; literals can
++    # have any integer type, e.g. `(1 - 2) + 3` checks as int256 only
++    errors = []
++    for typ in get_possible_types_from_node(node):
++        try:
++            # At the pin, type inference reads earlier annotations from metadata.
++            with NodeMetadata.enter_typechecker_speculation():
++                ExprVisitor().visit(node, typ)
++            return
++        except VyperException as e:
++            errors.append(e)
++    raise errors[0]

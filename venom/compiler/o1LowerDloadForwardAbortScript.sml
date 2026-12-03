@@ -236,7 +236,7 @@ Proof
 QED
 
 (* A forwarding RETURNDATACOPY's source pair and its aligned target block. *)
-Theorem ld_joint_forward_layout[local]:
+Theorem ld_joint_forward_layout:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   ld_joint_control u fn fn' s t /\ o1_ctx_shape C /\ active_inst fn inst s /\
   inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\

@@ -130,6 +130,13 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
+val reason_tail_abort_step =
+  qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
+    (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
+  reverse TOP_CASE_TAC >> simp[]
+  >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
+  strip_tac;
+
 Theorem reason_tail_run_mem_split:
   run_inst_seq (reason_tail j u v op) s = Abort Revert_abort z /\
   run_inst_seq_mem_ok (reason_tail j u v op) s ==>
@@ -149,43 +156,9 @@ Proof
     (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
   qpat_x_assum `run_inst_seq_mem_ok _ _`
     (assume_tac o SRULE [reason_tail_def, LET_THM]) >>
-  ntac 3
-    (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
-     reverse TOP_CASE_TAC >> simp[]
-     >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
-     strip_tac) >>
-  ntac 3
-    (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
-     reverse TOP_CASE_TAC >> simp[]
-     >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
-     strip_tac) >>
+  ntac 6 reason_tail_abort_step >>
   rename1 `run_inst_seq _ s6 = Abort Revert_abort z` >>
-  ntac 6
-    (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
-     reverse TOP_CASE_TAC >> simp[]
-     >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
-     strip_tac) >>
-  ntac 6
-    (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
-     reverse TOP_CASE_TAC >> simp[]
-     >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
-     strip_tac) >>
-  ntac 6
-    (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
-     reverse TOP_CASE_TAC >> simp[]
-     >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
-     strip_tac) >>
-  ntac 5
-    (qpat_x_assum `run_inst_seq (_::_) _ = Abort Revert_abort _`
-       (mp_tac o PURE_ONCE_REWRITE_RULE [run_inst_seq_def]) >>
-     reverse TOP_CASE_TAC >> simp[]
-     >- (drule step_inst_base_abort_opcodes >> simp[mk_inst_def]) >>
-     strip_tac) >>
+  ntac 23 reason_tail_abort_step >>
   rename1 `run_inst_seq _ s29 = Abort Revert_abort z` >>
   simp[NoAsms, reason_tail_def, LET_THM] >>
   qexistsl_tac [`s6`, `s29`] >>
