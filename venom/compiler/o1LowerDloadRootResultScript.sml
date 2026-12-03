@@ -1,5 +1,6 @@
 Theory o1LowerDloadRootResult
 Ancestors
+  o1CtxShapeProps
   o1ContractSimplifyCfg o1PassLift o1PassContract venomExecSemantics venomInst
 
 Theorem ld_root_result_shape:

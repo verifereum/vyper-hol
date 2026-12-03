@@ -1,5 +1,6 @@
 Theory concretizeLayoutStageSimulation
 Ancestors
+  o1CtxShapeProps concretizeLayoutLocalReturn
   concretizeLayoutCutSafe frameGasEvents gasEvents concretizeLayoutCanonicalContract concretizeLayoutStageEntry
   frameSelectedSimulation frameDecorationComplete frameResolvedCoherent frameFiniteJointDecoration frameJointTrace
   frameSelectedDecoration list concretizePtrParamShape unitTransformDefs o1PassContract
@@ -508,10 +509,6 @@ Proof
   qpat_x_assum `layout_ordinary_state _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[concretizeLayoutPhaseOriginTheory.layout_ordinary_state_def] >> strip_tac >>
   gvs[concretize_positions_unchanged] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule frameResolvedTraceTheory.resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule frameRelocationReachableSupportTheory.reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
   `s.vs_labels = t.vs_labels` by fs[frameRelocationEnvironmentTheory.relocation_env_def] >>
   `?opd opn off sz. i.inst_operands = [opd;opn] /\
     eval_operand opd s = SOME off /\ eval_operand opn s = SOME sz /\
@@ -521,47 +518,25 @@ Proof
      simp[AllCaseEqs()] >> strip_tac >>
      gvs[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def] >>
      simp[venomStateTheory.read_memory_def]) >>
-  `!v. opn = Var v ==> FLOOKUP rv v = NONE` by
-    (rpt strip_tac >> spose_not_then assume_tac >>
-     `v IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
-     qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-     simp[ptr_use_ok_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
-          memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def] >>
-     qexists `v` >> Cases_on `opd = Var v` >> gvs[]) >>
-  `eval_operand opn t = SOME sz` by
-    (`MEM opn i.inst_operands` by simp[] >>
-     `~MEM i.inst_opcode
-        [ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by simp[] >>
-     drule_all frameRelocationCleanOperandsTheory.disciplined_scalar_operand >> simp[]) >>
   `MEM (w2n off,w2n sz) (source_memory_read_ranges i s)` by
     simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
   `!k. k < w2n sz ==> w2n off + k NOTIN tn.t_mem` by
     (rpt strip_tac >> qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      rewrite_tac[taint_ok_def] >> disch_then (mp_tac o CONJUNCT2) >>
      disch_then (qspecl_then [`w2n off`, `w2n sz`, `w2n off + k`] mp_tac) >> simp[]) >>
-  `~joint_read_exempt (EL g.lop_cursor (q0::qs))` by
-    fs[frameRelocationBindingTheory.joint_read_exempt_def] >>
   `g.lop_cursor <= LENGTH es` by
     (fs[joint_trace_def] >> imp_res_tac joint_chain_length >> decide_tac) >>
-  `?offT. eval_operand opd t = SOME offT /\
-    (!k. k < w2n sz /\ w2n off+k NOTIN tn.t_mem ==>
-       joint_relocation_demand lo (concretize_positions C')
-         q0 es qs g.lop_cursor (w2n off+k) (w2n offT+k))` by
-    (irule concretizeLayoutLocalSha3Theory.concretize_read_demand_geometry_headroom_static >>
-     simp[] >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `resolved_config_ok _ _ _`)) >>
-     qexistsl [`P`, `g.lop_bound`,
-       `<|iao_ofst := opd; iao_size := SOME opn; iao_max_size := SOME opn|>`,
-       `rpolicy`] >> simp[memLocDefsTheory.mem_read_ops_def]) >>
+  `active_inst fn i s` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     pure_once_rewrite_tac[frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
+  `~ctx_has_dalloca C ==>
+    resolved_complete (EL g.lop_cursor (q0::qs)) ((rp,rv)::anns)` by fs[] >>
+  (Q.SUBGOAL_THEN `i.inst_opcode = RETURN \/
+    i.inst_opcode = REVERT /\ ~in_revert_forward fn s` assume_tac
+   >- simp[]) >>
+  drule_all concretize_return_read_agreement_headroom_static >> strip_tac >>
   `read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t` by
-    (irule o1LowerDloadRangeTransportTheory.read_memory_eq_from_bytes >>
-     rpt strip_tac >>
-     drule frameRelocationLocalTheory.local_rel_demand >>
-     simp[frameRelocationDemandTheory.demand_agree_def] >> metis_tac[]) >>
+    (irule o1LowerDloadRangeTransportTheory.read_memory_eq_from_bytes >> simp[]) >>
   qpat_x_assum `step_inst fuel C' i t = _` mp_tac >>
   asm_simp_tac (srw_ss()) [step_inst_non_invoke, step_inst_base_opcode_eqs] >>
   simp[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def,

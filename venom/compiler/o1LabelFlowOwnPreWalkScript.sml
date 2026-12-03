@@ -1,5 +1,6 @@
 Theory o1LabelFlowOwnPreWalk
 Ancestors
+  o1PipelineCompose
   codegenSymOwnRel
   o1LabelFlowCompose
   o1LabelFlowSourceCfgLabels
@@ -28,19 +29,8 @@ Theorem o1_pre_walk_seed_free_own_flow:
   (!f i. MEM f unit'.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
     ~MEM (Label "code_end") i.inst_operands)
 Proof
-  rpt gen_tac >> strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                  `u` |-> `unit`, `u'` |-> `mid`, `s'` |-> `t`]
-            mapped_pass_stage) >>
-  (impl_tac >- simp[o1_contract_simplify_cfg_pre_walk]) >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_DretDesugar`,
-                  `u` |-> `mid`, `s` |-> `t`, `u'` |-> `unit'`]
-            mapped_pass_stage) >>
-  (impl_tac
-   >- simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
-  strip_tac >>
-  `unit'.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
-  `mid.cu_context.ctx_functions =
+  rpt gen_tac >> strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
+  `unit'.cu_context.ctx_functions =
      MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
     metis_tac[simplify_cfg_stage_functions] >>
   `!f i. MEM f unit'.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
