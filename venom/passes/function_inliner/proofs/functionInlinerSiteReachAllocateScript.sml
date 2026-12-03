@@ -5,6 +5,9 @@ Ancestors
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteGuard
   functionInlinerContract functionInlinerSiteRel functionInlinerSiteReplayAdvance
   o1LowerDloadOccurrence o1LowerDloadJointRelation allocaCacheProps
+  functionInlinerSiteReachAllocationGeometry frameActivationSeparation
+  fnFrameRequestPrefix venomExecProofs venomInstProofs lowerDloadPtrRawReachable
+  oracleExecProps lowerDloadReachableFloor o1LowerDloadStackFrontier ptrDisciplineEmptyTaint
   contextRawReachable contextCodegenRel o1PassContract venomWf venomInst
   venomState venomExecSemantics unitTransformDefs ptrDiscipline vyperCompiler
   finite_map pred_set words list arithmetic
@@ -311,4 +314,168 @@ Proof
   qexistsl_tac [`s'`, `a`, `out`, `sz`] >>
   `s'' = s' /\ t'' = tp /\ t' = tp` by fs[] >>
   gvs[LET_THM]
+QED
+
+(* On an old slice, the target cannot acquire fresh taint. On a new
+   slice the source has marked every byte, including when the target reused
+   a cached slot. The two maps need not grow together. *)
+Theorem inl_reach_alloc_mem[local]:
+  inl_reach_mem_taint lo sites dyn tn tt /\
+  tn'.t_mem = tn.t_mem UNION ns /\ tt'.t_mem = tt.t_mem UNION freshT /\
+  (!a. a < lo ==> a NOTIN freshT) /\
+  (!id b c z j. FLOOKUP sites' id = SOME (b,c,z) /\ j < z ==>
+     b+j IN ns \/ (FLOOKUP sites id = SOME (b,c,z) /\ c+j NOTIN freshT)) /\
+  (!b c z j. FLOOKUP dyn' (b,z) = SOME c /\ j < z ==>
+     b+j IN ns \/ (FLOOKUP dyn (b,z) = SOME c /\ c+j NOTIN freshT)) ==>
+  inl_reach_mem_taint lo sites' dyn' tn' tt'
+Proof
+  fs[inl_reach_mem_taint_def, IN_UNION] >> metis_tac[]
+QED
+
+Theorem inl_reach_prov_submaps[local]:
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\ inl_reach_prov sites dyn h g q ==>
+  inl_reach_prov sites' dyn' h g q
+Proof
+  Cases_on `g` >> simp[inl_reach_prov_def] >>
+  PairCases_on `x` >> Cases_on `h` >> simp[inl_reach_prov_def] >>
+  fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]
+QED
+
+Theorem inl_reach_alloc_dynamic_grow[local]:
+  inl_dynamic_geometry fl dyn s t /\ b = w2n s.vs_fmp /\ c = w2n t.vs_fmp /\
+  fl <= b /\ fl <= c /\ w2n sp.vs_fmp = b+z /\ w2n tp.vs_fmp = c+z ==>
+  let dyn' = if z = 0 then dyn else dyn |+ ((b,z),c) in
+  dyn SUBMAP dyn' /\ inl_dynamic_geometry fl dyn' sp tp
+Proof
+  strip_tac >> pure_rewrite_tac[LET_THM] >> Cases_on `z = 0`
+  >- (gvs[inl_dynamic_geometry_def] >> metis_tac[]) >>
+  simp[] >>
+  `FLOOKUP dyn (b,z) = NONE` by
+    (Cases_on `FLOOKUP dyn (b,z)` >> simp[] >>
+     fs[inl_dynamic_geometry_def] >>
+     qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >> decide_tac) >>
+  conj_tac >- gvs[SUBMAP_FUPDATE_FLOOKUP, FLOOKUP_DEF] >>
+  fs[inl_dynamic_geometry_def] >> conj_tac
+  >- (rpt gen_tac >> simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >>
+      strip_tac >> qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >>
+      decide_tac) >>
+  rpt gen_tac >> simp[FLOOKUP_UPDATE] >> rpt (IF_CASES_TAC >> gvs[]) >>
+  rpt strip_tac >>
+  TRY (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >> decide_tac) >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_alloc_param_values[local]:
+  inl_param_values sites dyn HP PG ps qs /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+  inl_param_values sites' dyn' HP PG ps qs
+Proof
+  simp[inl_param_values_def] >> strip_tac >> qx_gen_tac `k` >> strip_tac >>
+  first_x_assum (qspec_then `k` mp_tac) >>
+  simp[inl_value_agree_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def] >>
+  rpt (CASE_TAC >> simp[]) >> fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]
+QED
+
+Theorem inl_reach_alloc_param_ghost[local]:
+  inl_reach_param_ghost sites dyn HP PG tPG /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+  inl_reach_param_ghost sites' dyn' HP PG tPG
+Proof
+  simp[inl_reach_param_ghost_def] >> strip_tac >> irule LIST_REL_mono >>
+  goal_assum (drule_at Any) >> simp[pairTheory.FORALL_PROD] >>
+  metis_tac[inl_reach_prov_submaps]
+QED
+
+Theorem inl_reach_alloc_old_frames[local]:
+  EVERY (\f. inl_reach_frame_ghost sites dyn f G tv) fs /\
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+  EVERY (\f. inl_reach_frame_ghost sites' dyn' f G tv) fs
+Proof
+  simp[EVERY_MEM, inl_reach_frame_ghost_def] >> metis_tac[inl_reach_prov_submaps]
+QED
+
+Theorem inl_reach_alloc_saved_ghosts[local]:
+  !suspended stk U tstk.
+    inl_reach_saved sites dyn stk U suspended tstk /\
+    sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+    inl_reach_saved sites' dyn' stk U suspended tstk
+Proof
+  Induct >> simp[inl_reach_saved_def] >>
+  gen_tac >> PairCases_on `h` >> simp[inl_reach_saved_def] >> rpt gen_tac >>
+  strip_tac >> gvs[] >>
+  `EVERY (\g. inl_reach_frame_ghost sites' dyn' g tf.cf_prov tf.cf_tvar) (h0::h1)` by
+    (irule inl_reach_alloc_old_frames >> simp[] >> metis_tac[]) >>
+  Cases_on `h1` >> gvs[] >- metis_tac[inl_reach_alloc_param_ghost] >>
+  rename1 `case rest of [] => _ | _ => _` >>
+  Cases_on `rest` >> gvs[] >> metis_tac[inl_reach_alloc_param_ghost]
+QED
+
+Theorem inl_reach_alloc_available[local]:
+  EVERY (\g. inl_available g.if_var g.if_state t) (f::fs) /\
+  f'.if_state.vs_vars = f.if_state.vs_vars |+ (v,x) /\ f'.if_var = f.if_var /\
+  f'.if_state.vs_labels = f.if_state.vs_labels /\ tp.vs_labels = t.vs_labels /\
+  tp.vs_vars = t.vs_vars |+ (f.if_var v,y) ==>
+  EVERY (\g. inl_available g.if_var g.if_state tp) (f'::fs)
+Proof
+  simp[EVERY_MEM, inl_available_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  strip_tac >> gvs[] >> rpt strip_tac >>
+  rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
+QED
+
+Theorem inl_reach_dalloc_fields[local]:
+  i.inst_opcode = DALLOCA /\ i.inst_operands = [op] /\ i.inst_outputs = [v] /\
+  eval_operand op s = SOME sz /\ step_inst_base i s = OK sp /\
+  w2n sp.vs_fmp = w2n s.vs_fmp + z ==>
+  sp.vs_allocas = s.vs_allocas /\ sp.vs_params = s.vs_params /\
+  sp.vs_labels = s.vs_labels /\ sp.vs_vars = s.vs_vars |+ (v,s.vs_fmp) /\
+  step_prov PG G i sp = G |+ (v,(w2n s.vs_fmp,z)) /\
+  occurrence_step own HP H i sp = DRESTRICT H (COMPL {v}) /\
+  new_site_bytes s sp = {a | w2n s.vs_fmp <= a /\ a < w2n s.vs_fmp + z}
+Proof
+  strip_tac >> drule_all inl_reach_dalloc_success >> strip_tac >>
+  gvs[update_var_def, step_prov_def, out_prov_def, lookup_var_def, FLOOKUP_UPDATE,
+      occurrence_step_def, occurrence_out_def, set_prov_def] >>
+  simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF] >> metis_tac[]
+QED
+
+Theorem inl_reach_alloc_control[local]:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
+  active_inst f.if_fn i f.if_state /\ MEM i.inst_opcode [ALLOCA;DALLOCA] /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\
+  step_inst 0 C i f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
+  active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
+  ?ni a'. active_inst f.if_fn ni (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) /\
+    inl_at_activation vs C' a' /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\ a'.ia_inst = nj /\
+    inl_site_frame_position site (f with if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\ i.inst_opcode <> INVOKE`
+    by fs[is_terminator_def] >>
+  drule_all active_inst_next_nonterminator >> strip_tac >>
+  `inst'.inst_opcode <> PHI` by
+    (strip_tac >> `sp.vs_current_bb = f.if_state.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+     `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
+     imp_res_tac active_inst_block_lookup >>
+     gvs[get_instruction_def, AllCaseEqs()] >>
+     `bb_well_formed bb` by (fs[wf_function_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
+     `f.if_state.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+     ` (EL (SUC f.if_state.vs_inst_idx) bb.bb_instructions).inst_opcode = PHI /\
+       (EL f.if_state.vs_inst_idx bb.bb_instructions).inst_opcode <> PHI` by simp[] >>
+     drule_all phi_before_non_phi >> decide_tac) >>
+  drule_all inl_site_replay_next_activation >> strip_tac >>
+  `active_inst b.ia_fn b.ia_inst b.ia_state` by
+    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  `b.ia_inst = nj` by
+    (`active_inst a.ia_fn b.ia_inst (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by metis_tac[] >>
+     imp_res_tac active_inst_block_lookup >> metis_tac[optionTheory.SOME_11]) >>
+  metis_tac[]
+QED
+
+Theorem inl_reach_alloc_R_idx[local]:
+  inl_R lo D tn sites dyn ids (f::fs) t /\ k = f.if_state.vs_inst_idx /\ j = t.vs_inst_idx ==>
+  inl_R lo D tn sites dyn ids ((f with if_state := f.if_state with vs_inst_idx := SUC k)::fs)
+    (t with vs_inst_idx := SUC j)
+Proof
+  strip_tac >> drule inl_R_next_inst >> simp[next_inst_def, GSYM ADD1]
 QED
