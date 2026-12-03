@@ -4,7 +4,7 @@ Ancestors
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
   frameRelocationLoadSteps o1LowerDloadAddressArithmetic
-  frameRelocationGuardedSteps frameRelocationCleanValueSteps
+  frameRelocationGuardedSteps frameRelocationGuardedValues frameRelocationCleanValueSteps
   o1LowerDloadRelocationKernel o1LowerDloadShared o1LowerDloadJointRelation
   lowerDloadLifetime
   o1LowerDloadOccurrence o1LowerDloadJointRead0 o1LowerDloadJointRead1 codegenRel
@@ -519,6 +519,37 @@ Proof
   qexists_tac `x` >> fs[inl_value_agree_def, word_agree_except_def] >> metis_tac[]
 QED
 
+Theorem inl_same_site_comparisons:
+  inl_value_agree sites dyn h1 (SOME (b,z)) {} x y /\
+  inl_value_agree sites dyn h2 (SOME (b,z)) {} u v /\
+  occurrence_param_ok fl B owners h1 (SOME (b,z)) /\
+  occurrence_param_ok fl B owners h2 (SOME (b,z)) /\
+  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
+  ld_dyn_floor_ok fl lo sites FEMPTY /\ 0 < z /\
+  (!b c z. FLOOKUP dyn (b,z) = SOME c ==>
+    b+z < dimword (:256) /\ c+z < dimword (:256)) /\
+  b <= w2n x /\ w2n x <= b+z /\ b <= w2n u /\ w2n u <= b+z ==>
+  (x = u <=> y = v) /\ (w2n x < w2n u <=> w2n y < w2n v) /\
+  (w2n u < w2n x <=> w2n v < w2n y)
+Proof
+  strip_tac >>
+  `?c. y = x + n2w c - n2w b /\ v = u + n2w c - n2w b /\
+       b+z < dimword (:256) /\ c+z < dimword (:256)` by
+    (Cases_on `h1` >> Cases_on `h2` >>
+     gvs[occurrence_param_ok_def, inl_value_agree_def, ld_value_agree_pointer,
+         ld_joint_erasure_def] >>
+     res_tac >> gvs[]
+     >- (qexists_tac `c` >> simp[] >> irule arithmeticTheory.LESS_MOD >> decide_tac)
+     >- (fs[ld_dyn_floor_ok_def] >> `b+z <= fl` by metis_tac[] >> `F` by decide_tac >> fs[])
+     >- (fs[ld_dyn_floor_ok_def] >> `b+z <= fl` by metis_tac[] >> `F` by decide_tac >> fs[]) >>
+     `x' = x''` by
+       (spose_not_then assume_tac >> fs[ld_joint_geometry_def] >>
+        `b+z <= b` by metis_tac[] >> decide_tac) >>
+     gvs[ld_joint_geometry_def] >>
+     qexists_tac `c` >> simp[] >> metis_tac[]) >>
+  metis_tac[lower_dload_translate_comparisons]
+QED
+
 Theorem inl_eval_copy_operand:
   inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
   eval_operand op f.if_state = SOME x /\
@@ -773,6 +804,138 @@ Proof
   simp[occurrence_out_def, out_prov_def, source_memory_write_ranges_def,
        word_agree_except_def] >>
   fs[EVERY_MEM]
+QED
+
+Triviality inl_affine_value:
+  inl_value_agree sites dyn h g {} x y ==>
+  inl_value_agree sites dyn h g {} (x + z) (y + z) /\
+  inl_value_agree sites dyn h g {} (z + x) (z + y) /\
+  inl_value_agree sites dyn h g {} (x - z) (y - z)
+Proof
+  `!x y:bytes32. x + y = y + x` by simp[WORD_ADD_COMM] >>
+  `!h g. inl_value_agree sites dyn h g {} x y ==>
+     inl_value_agree sites dyn h g {} (x + z) (y + z) /\
+     inl_value_agree sites dyn h g {} (x - z) (y - z)` suffices_by
+    metis_tac[] >>
+  Cases >> Cases
+  >- (simp[inl_value_agree_def] >> disch_then (assume_tac o MATCH_MP word_agree_except_empty) >>
+      simp[word_agree_except_def])
+  >- (PairCases_on `x'` >> simp[inl_value_agree_def] >>
+      rpt strip_tac >> gvs[lower_dload_translate_add, lower_dload_translate_sub])
+  >> simp[inl_value_agree_def, ld_value_agree_pointer] >>
+  rpt strip_tac >> gvs[lower_dload_translate_add, lower_dload_translate_sub] >>
+  metis_tac[]
+QED
+
+Theorem inl_affine_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  (i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_operands = [a;b] /\ j.inst_operands = [a';b'] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z /\
+  eval_operand a' t = SOME y /\ eval_operand b' t = SOME w /\
+  inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
+  inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w /\
+  (op_prov f.if_occ b = NONE /\ op_prov f.if_prov b = NONE \/
+   i.inst_opcode = ADD /\ op_prov f.if_occ a = NONE /\ op_prov f.if_prov a = NONE) /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  `!a b. inl_value_agree sites dyn NONE NONE {} a b ==> a = b` by
+    simp[inl_value_agree_def, word_agree_except_empty] >>
+  rpt strip_tac >>
+  (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_pure2_def, LET_THM] >>
+   strip_tac >>
+   qmatch_asmsub_abbrev_tac `update_var v result f.if_state` >>
+   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result' t` >>
+   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result'`] (SPEC_ALL inl_R_write_result)) >>
+   impl_tac
+   >- (simp[source_memory_write_ranges_def, occurrence_out_def, out_prov_def,
+            first_prov_def, out_taint_def] >>
+       fs[Abbr`result`, Abbr`result'`, ETA_THM] >>
+       metis_tac[inl_affine_value]) >>
+   simp[LET_THM, Abbr`result`, Abbr`result'`])
+QED
+
+Theorem inl_compare_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  MEM i.inst_opcode [EQ; LT; GT] /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_operands = [a;b] /\ j.inst_operands = [a';b'] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z /\
+  eval_operand a' t = SOME y /\ eval_operand b' t = SOME w /\
+  (x = z <=> y = w) /\ (w2n x < w2n z <=> w2n y < w2n w) /\
+  (w2n z < w2n x <=> w2n w < w2n y) /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM, MEM] >> strip_tac >>
+  (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_pure2_def,
+                           arithmeticTheory.GREATER_DEF] >>
+   strip_tac >>
+   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result t` >>
+   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result`] (SPEC_ALL inl_R_write_result)) >>
+   impl_tac
+   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
+          out_prov_def, out_taint_def, word_agree_except_def] >>
+       fs[Abbr`result`]) >>
+   simp[LET_THM])
+QED
+
+Theorem inl_masked_binary_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  MEM i.inst_opcode [SHL; SHR; SAR; MUL] /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_operands = [a;b] /\ j.inst_operands = [a';b'] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z /\
+  eval_operand a' t = SOME y /\ eval_operand b' t = SOME w /\
+  word_agree_except (op_taint tn a) x y /\ word_agree_except (op_taint tn b) z w /\
+  (i.inst_opcode <> MUL ==> x = y) /\
+  (i.inst_opcode = MUL ==>
+    (op_taint tn a = {} \/ (op_taint tn b = {} /\ (z = 0w \/ z = 1w))) /\
+    (op_taint tn b = {} \/ (op_taint tn a = {} /\ (x = 0w \/ x = 1w)))) /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM, MEM] >> strip_tac >>
+  (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
+   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_pure2_def] >>
+   strip_tac >>
+   qmatch_asmsub_abbrev_tac `update_var v result f.if_state` >>
+   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result' t` >>
+   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result'`] (SPEC_ALL inl_R_write_result)) >>
+   impl_tac
+   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
+          out_prov_def, out_taint_def] >>
+       fs[Abbr`result`, Abbr`result'`] >>
+       strip_tac >>
+       FIRST [irule word_agree_except_shl, irule word_agree_except_shr,
+              irule word_agree_except_sar, irule word_agree_except_selector_mul] >>
+       fs[]) >>
+   simp[LET_THM, Abbr`result`, Abbr`result'`])
 QED
 
 Theorem inl_read0_step:
