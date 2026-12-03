@@ -4,7 +4,7 @@ Ancestors
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
   frameRelocationLoadSteps o1LowerDloadAddressArithmetic
-  frameRelocationGuardedSteps
+  frameRelocationGuardedSteps frameRelocationCleanValueSteps
   o1LowerDloadRelocationKernel o1LowerDloadShared o1LowerDloadJointRelation
   lowerDloadLifetime
   o1LowerDloadOccurrence codegenRel
@@ -275,6 +275,49 @@ Proof
     (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
   disj2_tac >> disj1_tac >>
   qexistsl_tac [`id`, `b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac
+QED
+
+Theorem inl_access_range:
+  inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
+  ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\
+    mem_write_ops inst = SOME io) \/
+   (MEM (w2n x,len) (source_memory_read_ranges inst s) /\
+    mem_read_ops inst = SOME io)) /\ io.iao_ofst = op /\
+  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  occurrence_env_ok fl B owners H G /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo owners /\
+  (!b c z. FLOOKUP dyn (b,z) = SOME c ==>
+    b+z < dimword (:256) /\ c+z < dimword (:256)) ==>
+  len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
+  (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+len <= z /\
+                  w2n x = b+j /\ w2n y = c+j) \/
+  (?b c z j. FLOOKUP dyn (b,z) = SOME c /\ j+len <= z /\
+               w2n x = b+j /\ w2n y = c+j)
+Proof
+  strip_tac >>
+  Cases_on `len = 0` >> simp[] >>
+  `lo < w2n x+len \/ op_prov G op <> NONE ==>
+    ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
+      b <= w2n x /\ w2n x + len <= b+z` by
+    (strip_tac >> qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
+     simp[access_ok_def] >> metis_tac[]) >>
+  `occurrence_param_ok fl B owners (op_prov H op) (op_prov G op)` by
+    metis_tac[occurrence_op_erasure] >>
+  (mp_tac (Q.INST [`h` |-> `op_prov H op`, `g` |-> `op_prov G op`]
+     (SPEC_ALL inl_value_range)) >>
+   impl_tac
+   >- (simp[] >> conj_tac
+       >- (Cases_on `op` >> fs[op_prov_def] >> rpt strip_tac >>
+           qpat_x_assum `_ ==> ?b z. FLOOKUP G _ = SOME (b,z) /\ _` mp_tac >>
+           simp[] >> metis_tac[arithmeticTheory.NOT_LESS]) >>
+       conj_tac
+       >- (rpt strip_tac >>
+           `FLOOKUP B id = SOME (b,z)` by
+             (drule ld_joint_erasure_lookup >> disch_then (fn th => PURE_REWRITE_TAC [th]) >>
+              qexists_tac `c` >> simp[]) >>
+           fs[occurrence_param_ok_def, ld_joint_geometry_def] >> metis_tac[]) >>
+       metis_tac[]) >>
+   simp[])
 QED
 
 Theorem inl_range_demands:
@@ -673,6 +716,65 @@ Proof
   gvs[INJ_DEF, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 
+Triviality inl_clean_value_execution:
+  clean_value_shape inst /\ target.inst_opcode = inst.inst_opcode /\
+  inst.inst_outputs = [v] /\ target.inst_outputs = [w] /\
+  LIST_REL (\a b. !x. eval_operand a s = SOME x ==> eval_operand b t = SOME x)
+    inst.inst_operands target.inst_operands /\
+  step_inst_base inst s = OK post ==>
+  ?x. post = update_var v x s /\ step_inst_base target t = OK (update_var w x t)
+Proof
+  strip_tac >>
+  `LENGTH target.inst_operands = LENGTH inst.inst_operands` by metis_tac[LIST_REL_LENGTH] >>
+  qpat_x_assum `clean_value_shape _`
+    (mp_tac o REWRITE_RULE [clean_value_shape_def, scalar_binary_opcode_def]) >>
+  strip_tac >>
+  gvs[LENGTH_EQ_NUM_compute, step_inst_base_opcode_eqs,
+      exec_pure1_def, exec_pure2_def, exec_pure3_def, AllCaseEqs()] >>
+  qmatch_goalsub_abbrev_tac `update_var v result s` >> qexists_tac `result` >> simp[]
+QED
+
+Theorem inl_clean_value_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  clean_value_shape inst /\ target.inst_opcode = inst.inst_opcode /\
+  inst.inst_outputs = [v] /\ target.inst_outputs = [f.if_var v] /\
+  EVERY (\op. op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\
+              op_taint tn op = {}) inst.inst_operands /\
+  LIST_REL (\a b. !x. eval_operand a f.if_state = SOME x ==> eval_operand b t = SOME x)
+    inst.inst_operands target.inst_operands /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  step_inst_base inst f.if_state = OK s' ==>
+  ?t'. step_inst_base target t = OK t' /\
+    let tn' = step_taint inst f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
+         if_prov := step_prov PG f.if_prov inst s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  drule_all inl_clean_value_execution >> strip_tac >>
+  qexists_tac `update_var (f.if_var v) x t` >> simp_tac (srw_ss()) [] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `out_taint tn inst f.if_state = {}` by
+    (`step_taint inst f.if_state s' tn = tn with t_var := tn.t_var |+ (v,{})` by
+       (PURE_REWRITE_TAC [ASSUME ``s' = update_var v x f.if_state``] >>
+        irule clean_value_taint >> simp[EVERY_MEM] >> fs[EVERY_MEM]) >>
+     qpat_x_assum `step_taint _ _ _ _ = _` (mp_tac o Q.AP_TERM `\a. FLOOKUP a.t_var v`) >>
+     simp[step_taint_def, set_var_taint_def, FLOOKUP_UPDATE]) >>
+  `!G. EVERY (\op. op_prov G op = NONE) inst.inst_operands ==>
+       first_prov G inst.inst_operands = NONE` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> gen_tac >>
+     qspec_tac (`inst.inst_operands`, `ops`) >> Induct >> simp[first_prov_def]) >>
+  mp_tac (Q.INST [`i` |-> `inst`, `y` |-> `x`] (SPEC_ALL inl_R_write_result)) >>
+  simp[LET_THM, inl_value_agree_def] >>
+  qpat_x_assum `clean_value_shape _` mp_tac >>
+  simp[clean_value_shape_def, scalar_binary_opcode_def] >> strip_tac >>
+  simp[occurrence_out_def, out_prov_def, source_memory_write_ranges_def,
+       word_agree_except_def] >>
+  fs[EVERY_MEM]
+QED
+
 Theorem inl_mload_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   i.inst_opcode = MLOAD /\ j.inst_opcode = MLOAD /\
@@ -850,58 +952,6 @@ Proof
      asm_rewrite_tac [] >> POP_ASSUM_LIST (K ALL_TAC) >> simp[eval_operand_def]) >>
   irule inl_R_write >> simp[] >>
   qexists_tac `f.if_state.vs_return_pc_token` >> simp[]
-QED
-
-Theorem inl_clone_scalar_binary_step:
-  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
-  f.if_var = STRCAT prefix /\
-  scalar_binary_opcode inst.inst_opcode /\ inst.inst_outputs = [v] /\
-  inline_inst_fields target = inline_inst_fields (clone_instruction prefix labels inst) /\
-  (!w. MEM (Var w) inst.inst_operands ==> ~retpc_var f.if_fn w /\
-    FLOOKUP f.if_occ w = NONE /\ FLOOKUP f.if_prov w = NONE /\
-    op_taint (entry_taint with t_var := f.if_tvar) (Var w) = {}) /\
-  (!l. MEM (Label l) inst.inst_operands ==> ~MEM l labels) /\
-  step_inst_base inst f.if_state = OK f'.if_state /\
-  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
-  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
-  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
-  (!u. u <> v ==>
-    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
-    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
-    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) /\
-  FLOOKUP f'.if_occ v = NONE /\ FLOOKUP f'.if_prov v = NONE ==>
-  ?t'. step_inst_base target t = OK t' /\
-       inl_R lo D tn sites dyn clone_ids (f'::fs) t'
-Proof
-  strip_tac >>
-  `target.inst_opcode = inst.inst_opcode /\
-   target.inst_operands = MAP (clone_operand prefix labels) inst.inst_operands /\
-   target.inst_outputs = [f.if_var v]` by
-    gvs[inline_inst_fields_def, clone_instruction_def] >>
-  `?g. (!s. step_inst_base inst s = exec_pure2 g inst s) /\
-       (!s. step_inst_base target s = exec_pure2 g target s)` by
-    (qpat_assum `scalar_binary_opcode _` mp_tac >>
-     qpat_assum `target.inst_opcode = inst.inst_opcode` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[scalar_binary_opcode_def] >> rpt strip_tac >>
-     qpat_assum `inst.inst_opcode = _` (fn th =>
-       simp[inl_step_opcode (rhs (concl th))]) >> metis_tac[]) >>
-  `?a b x y. inst.inst_operands = [a;b] /\
-    eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME y /\
-    f'.if_state = update_var v (g x y) f.if_state` by
-    (qpat_x_assum `step_inst_base inst f.if_state = _` mp_tac >>
-     simp[exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
-  `eval_operand (clone_operand prefix labels a) t = SOME x /\
-   eval_operand (clone_operand prefix labels b) t = SOME y` by
-    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
-       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
-     conj_tac >> irule inl_eval_cloned_scalar >> simp[] >>
-     qexistsl_tac [`dyn`, `f`, `sites`] >> simp[] >> metis_tac[]) >>
-  qexists_tac `update_var (f.if_var v) (g x y) t` >>
-  conj_tac >- simp[exec_pure2_def] >>
-  irule inl_R_write >>
-  simp[stringTheory.STRCAT_11] >>
-  qexists_tac `g x y` >> simp[inl_value_agree_def, word_agree_except_def]
 QED
 
 Triviality inl_site_memory_agree_mono:
