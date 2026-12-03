@@ -951,25 +951,6 @@ Proof
 QED
 
 (* The statement-list judgment of a linked contract's active module. *)
-(* TEMPORARILY CHEATED - abstract-call admission, round 15: bypassed to count breaks
-Proof
-  rpt gen_tac >> strip_tac >>
-  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
-    (qpat_assum `contract_inv _ _ _ _ _`
-       (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def])) >>
-  `IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target mods)` by
-    (drule_then ACCEPT_TAC body_const_cells_agree_runtime_check) >>
-  `body_stmts_full_ok_mods mods exps cx ss` by
-    (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
-     asm_rewrite_tac[]) >>
-  qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-    (mp_tac o Q.SPECL [`DF`, `lo`, `d`, `PG`, `src`, `tops`, `bindings`,
-        `ctx`, `shadow_ctx`, `func`, `shadow_func`, `cenv`, `env`, `env'`,
-        `ret_ty`, `lctx`, `RetQ`, `es`] o
-     REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
-  asm_rewrite_tac[]
-QED
-*)
 Theorem body_stmts_sim_full_mods:
   !DF lo d PG mods exps src tops bindings ctx shadow_ctx func shadow_func
     cenv cx env env' ret_ty lctx RetQ ss es.
@@ -1009,5 +990,18 @@ Theorem body_stmts_sim_full_mods:
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_then assume_tac body_const_cells_agree_runtime_check >>
+  `body_stmts_full_ok_mods mods exps cx ss` by
+    (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
+     asm_rewrite_tac[]) >>
+  qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
+    (mp_tac o REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
+  disch_then irule >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC)
+  >- (qexistsl_tac [`env`,`env'`] >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`src`,`tops`] >> first_assum ACCEPT_TAC
 QED
