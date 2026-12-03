@@ -52,13 +52,6 @@ Definition rb_state_ok_for_def:
     EVERY (source_inst_ok source_checks) (state_insts st)
 End
 
-Theorem rb_state_ok_legacy:
-  rb_state_ok_for ({"runtime_begin"}, F) = rb_state_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_state_ok_for_def, rb_state_ok_def, rb_operand_ok_legacy, source_inst_ok_def, source_codecopy_arity_ok_def, EVERY_MEM]
-QED
-
 Definition rb_step_def:
   rb_step Q (action : 'a compiler) <=>
     !st. rb_state_ok st ==>
@@ -71,13 +64,6 @@ Definition rb_step_for_def:
       let (v,st') = action st in (rb_state_ok_for source_checks) st' /\ Q v
 End
 
-Theorem rb_step_legacy:
-  rb_step_for ({"runtime_begin"}, F) = rb_step
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_step_for_def, rb_step_def, rb_state_ok_legacy]
-QED
-
 Definition rb_buffer_ok_def:
   rb_buffer_ok buf <=> rb_operand_ok buf.buf_operand
 End
@@ -85,13 +71,6 @@ End
 Definition rb_buffer_ok_for_def:
   rb_buffer_ok_for source_checks buf <=> (rb_operand_ok_for source_checks) buf.buf_operand
 End
-
-Theorem rb_buffer_ok_legacy:
-  rb_buffer_ok_for ({"runtime_begin"}, F) = rb_buffer_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_buffer_ok_for_def, rb_buffer_ok_def, rb_operand_ok_legacy]
-QED
 
 Definition rb_ptr_ok_def:
   rb_ptr_ok p <=> rb_operand_ok p.ptr_operand /\
@@ -103,13 +82,6 @@ Definition rb_ptr_ok_for_def:
     (case p.ptr_buf of NONE => T | SOME b => (rb_buffer_ok_for source_checks) b)
 End
 
-Theorem rb_ptr_ok_legacy[local]:
-  rb_ptr_ok_for ({"runtime_begin"}, F) = rb_ptr_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_ptr_ok_for_def, rb_ptr_ok_def, rb_buffer_ok_legacy, rb_operand_ok_legacy]
-QED
-
 Definition rb_value_ok_def:
   rb_value_ok (StackValue ty op) = rb_operand_ok op /\
   rb_value_ok (LocatedValue ty p) = rb_ptr_ok p
@@ -119,13 +91,6 @@ Definition rb_value_ok_for_def:
   rb_value_ok_for source_checks (StackValue ty op) = (rb_operand_ok_for source_checks) op /\
   rb_value_ok_for source_checks (LocatedValue ty p) = (rb_ptr_ok_for source_checks) p
 End
-
-Theorem rb_value_ok_legacy:
-  rb_value_ok_for ({"runtime_begin"}, F) = rb_value_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  Cases_on `x` >> simp[rb_value_ok_for_def, rb_value_ok_def, rb_operand_ok_legacy, rb_ptr_ok_legacy]
-QED
 
 Definition rb_location_ok_def:
   rb_location_ok (PtrVar op n) = rb_operand_ok op /\
@@ -142,13 +107,6 @@ Definition rb_location_ok_for_def:
   rb_location_ok_for source_checks (TransientLoc slot) = T /\
   rb_location_ok_for source_checks (ImmutableLoc off) = T
 End
-
-Theorem rb_location_ok_legacy:
-  rb_location_ok_for ({"runtime_begin"}, F) = rb_location_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  Cases_on `x` >> simp[rb_location_ok_for_def, rb_location_ok_def, rb_operand_ok_legacy]
-QED
 
 Definition rb_env_ok_def:
   rb_env_ok env <=>
@@ -172,13 +130,6 @@ Definition rb_env_ok_for_def:
        | SOME l => (rb_operand_ok_for source_checks) (Label l))
 End
 
-Theorem rb_env_ok_legacy:
-  rb_env_ok_for ({"runtime_begin"}, F) = rb_env_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_env_ok_for_def, rb_env_ok_def, rb_location_ok_legacy, rb_operand_ok_legacy]
-QED
-
 Definition rb_loop_ok_def:
   rb_loop_ok NoLoop = T /\
   rb_loop_ok (InLoop exit incr) =
@@ -191,13 +142,6 @@ Definition rb_loop_ok_for_def:
     ((rb_operand_ok_for source_checks) (Label exit) /\ (rb_operand_ok_for source_checks) (Label incr))
 End
 
-Theorem rb_loop_ok_legacy[local]:
-  rb_loop_ok_for ({"runtime_begin"}, F) = rb_loop_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  Cases_on `x` >> simp[rb_loop_ok_for_def, rb_loop_ok_def, rb_operand_ok_legacy]
-QED
-
 Definition rb_expr_callback_def:
   rb_expr_callback bound cfn <=>
     !env ty e. expr_size e + cenv_defaults_size env < bound /\ rb_env_ok env ==>
@@ -209,13 +153,6 @@ Definition rb_expr_callback_for_def:
     !env ty e. expr_size e + cenv_defaults_size env < bound /\ (rb_env_ok_for source_checks) env ==>
       (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ty e)
 End
-
-Theorem rb_expr_callback_legacy[local]:
-  rb_expr_callback_for ({"runtime_begin"}, F) = rb_expr_callback
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_expr_callback_for_def, rb_expr_callback_def, rb_env_ok_legacy, rb_step_legacy, rb_value_ok_legacy]
-QED
 
 Definition rb_builtin_callback_def:
   rb_builtin_callback bound cfn <=>
@@ -231,13 +168,6 @@ Definition rb_builtin_callback_for_def:
       (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ret_ty ty bi args)
 End
 
-Theorem rb_builtin_callback_legacy[local]:
-  rb_builtin_callback_for ({"runtime_begin"}, F) = rb_builtin_callback
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_builtin_callback_for_def, rb_builtin_callback_def, rb_env_ok_legacy, rb_step_legacy, rb_value_ok_legacy]
-QED
-
 Definition rb_type_callback_def:
   rb_type_callback bound cfn <=>
     !env vv_ty ty tb ret_ty args.
@@ -251,13 +181,6 @@ Definition rb_type_callback_for_def:
       list_size expr_size args + cenv_defaults_size env < bound /\ (rb_env_ok_for source_checks) env ==>
       (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env vv_ty ty tb ret_ty args)
 End
-
-Theorem rb_type_callback_legacy[local]:
-  rb_type_callback_for ({"runtime_begin"}, F) = rb_type_callback
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_type_callback_for_def, rb_type_callback_def, rb_env_ok_legacy, rb_step_legacy, rb_value_ok_legacy]
-QED
 
 Definition rb_expr_contract_def:
   rb_expr_contract <=>
@@ -281,13 +204,6 @@ Definition rb_expr_contract_for_def:
         (compile_type_builtin_dispatch env vv_ty ty tb ret_ty args))
 End
 
-Theorem rb_expr_contract_legacy:
-  rb_expr_contract_for ({"runtime_begin"}, F) = rb_expr_contract
-Proof
-
-  simp[rb_expr_contract_for_def, rb_expr_contract_def, rb_env_ok_legacy, rb_step_legacy, rb_value_ok_legacy]
-QED
-
 Definition rb_stmt_contract_def:
   rb_stmt_contract <=>
     (!env lctx ty s. rb_env_ok env /\ rb_loop_ok lctx ==>
@@ -303,13 +219,6 @@ Definition rb_stmt_contract_for_def:
     (!env lctx ty ss. (rb_env_ok_for source_checks) env /\ (rb_loop_ok_for source_checks) lctx ==>
       (rb_step_for source_checks) (K T) (compile_stmts env lctx ty ss))
 End
-
-Theorem rb_stmt_contract_legacy:
-  rb_stmt_contract_for ({"runtime_begin"}, F) = rb_stmt_contract
-Proof
-
-  simp[rb_stmt_contract_for_def, rb_stmt_contract_def, rb_env_ok_legacy, rb_loop_ok_legacy, rb_step_legacy]
-QED
 
 Theorem rb_step_return_for:
   Q x ==> (rb_step_for source_checks) Q (comp_return x)
@@ -415,13 +324,6 @@ Definition rb_external_package_ok_for_def:
       (rb_env_ok_for source_checks) env /\ ~env.ce_is_ctor /\ (rb_operand_ok_for source_checks) (Label lbl)
 End
 
-Theorem rb_external_package_ok_legacy:
-  rb_external_package_ok_for ({"runtime_begin"}, F) = rb_external_package_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  PairCases_on `x` >> simp[rb_external_package_ok_for_def, rb_external_package_ok_def, rb_env_ok_legacy, rb_operand_ok_legacy, rb_operand_ok_def]
-QED
-
 Definition rb_internal_package_ok_def:
   rb_internal_package_ok
     (lbl,env,params,has_buf,nr,key,trans,view,ctor,imm_len,body,ret) <=>
@@ -434,13 +336,6 @@ Definition rb_internal_package_ok_for_def:
       (rb_env_ok_for source_checks) env /\ ~env.ce_is_ctor /\ ~ctor /\ (rb_operand_ok_for source_checks) (Label lbl)
 End
 
-Theorem rb_internal_package_ok_legacy[local]:
-  rb_internal_package_ok_for ({"runtime_begin"}, F) = rb_internal_package_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  PairCases_on `x` >> simp[rb_internal_package_ok_for_def, rb_internal_package_ok_def, rb_env_ok_legacy, rb_operand_ok_legacy, rb_operand_ok_def]
-QED
-
 Definition rb_fallback_ok_def:
   rb_fallback_ok NONE = T /\
   rb_fallback_ok (SOME (env,payable,nr,key,trans,view,body,ret)) =
@@ -452,13 +347,6 @@ Definition rb_fallback_ok_for_def:
   rb_fallback_ok_for source_checks (SOME (env,payable,nr,key,trans,view,body,ret)) =
     ((rb_env_ok_for source_checks) env /\ ~env.ce_is_ctor)
 End
-
-Theorem rb_fallback_ok_legacy[local]:
-  rb_fallback_ok_for ({"runtime_begin"}, F) = rb_fallback_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  Cases_on `x` >> TRY (PairCases_on `x'`) >> simp[rb_fallback_ok_for_def, rb_fallback_ok_def, rb_env_ok_legacy]
-QED
 
 Definition rb_runtime_inputs_ok_def:
   rb_runtime_inputs_ok selectors externals internals fallback <=>
@@ -473,13 +361,6 @@ Definition rb_runtime_inputs_ok_for_def:
     EVERY (rb_external_package_ok_for source_checks) externals /\
     EVERY (rb_internal_package_ok_for source_checks) internals /\ (rb_fallback_ok_for source_checks) fallback
 End
-
-Theorem rb_runtime_inputs_ok_legacy:
-  rb_runtime_inputs_ok_for ({"runtime_begin"}, F) = rb_runtime_inputs_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_runtime_inputs_ok_for_def, rb_runtime_inputs_ok_def, rb_external_package_ok_legacy, rb_fallback_ok_legacy, rb_internal_package_ok_legacy, rb_operand_ok_legacy, rb_operand_ok_def]
-QED
 
 Definition rb_group_ok_def:
   rb_group_ok (ExternalSingle (sel,lbl,tz) package) =
@@ -499,13 +380,6 @@ Definition rb_group_ok_for_def:
      EVERY (\(sel,lbl,min_cds,k). (rb_operand_ok_for source_checks) (Label lbl)) entries)
 End
 
-Theorem rb_group_ok_legacy:
-  rb_group_ok_for ({"runtime_begin"}, F) = rb_group_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  Cases_on `x` >> TRY (PairCases_on `p`) >> simp[rb_group_ok_for_def, rb_group_ok_def, rb_env_ok_legacy, rb_external_package_ok_legacy, rb_operand_ok_legacy, rb_operand_ok_def]
-QED
-
 Definition rb_grouped_runtime_inputs_ok_def:
   rb_grouped_runtime_inputs_ok groups internals fallback <=>
     EVERY rb_group_ok groups /\ EVERY rb_internal_package_ok internals /\
@@ -517,13 +391,6 @@ Definition rb_grouped_runtime_inputs_ok_for_def:
     EVERY (rb_group_ok_for source_checks) groups /\ EVERY (rb_internal_package_ok_for source_checks) internals /\
     (rb_fallback_ok_for source_checks) fallback
 End
-
-Theorem rb_grouped_runtime_inputs_ok_legacy:
-  rb_grouped_runtime_inputs_ok_for ({"runtime_begin"}, F) = rb_grouped_runtime_inputs_ok
-Proof
-  rw[FUN_EQ_THM] >>
-  simp[rb_grouped_runtime_inputs_ok_for_def, rb_grouped_runtime_inputs_ok_def, rb_fallback_ok_legacy, rb_group_ok_legacy, rb_internal_package_ok_legacy]
-QED
 
 Theorem rb_emit_void_for:
   EVERY (rb_operand_ok_for source_checks) ops /\ source_codecopy_arity_ok source_checks opc ops ==> (rb_step_for source_checks) (K T) (emit_void opc ops)
@@ -614,205 +481,9 @@ QED
 
 (* The runtime-begin exclusions use the original checks. *)
 
-Theorem rb_step_return:
-  Q x ==> rb_step Q (comp_return x)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_step_return_for))
-QED
-
-Theorem rb_step_bind:
-  rb_step P m /\ (!x. P x ==> rb_step Q (f x)) ==>
-  rb_step Q (comp_bind m f)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_step_bind_for))
-QED
-
 Theorem rb_operand_basic[simp]:
   rb_operand_ok (Var v) /\ rb_operand_ok (Lit n) /\
   (rb_operand_ok (Label l) <=> l <> "runtime_begin")
 Proof
   simp[rb_operand_ok_def]
-QED
-
-Theorem rb_emit:
-  EVERY rb_operand_ok inst.inst_operands ==> rb_step (K T) (emit inst)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_step_legacy,
-     source_inst_ok_def,
-     source_codecopy_arity_ok_def,
-     rb_operand_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_emit_for))
-QED
-
-Theorem rb_new_block:
-  rb_step (K T) (new_block label)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_new_block_for))
-QED
-
-Theorem rb_fresh_label:
-  rb_step (\l. rb_operand_ok (Label l)) (fresh_label suffix)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_fresh_label_for))
-QED
-
-Theorem rb_fresh_var:
-  rb_step (K T) fresh_var
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_fresh_var_for))
-QED
-
-Theorem rb_fresh_id:
-  rb_step (K T) fresh_id
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_fresh_id_for))
-QED
-
-Theorem rb_emit_inst:
-  EVERY rb_operand_ok ops ==> rb_step (K T) (emit_inst opc ops outs)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_step_legacy,
-     source_codecopy_arity_ok_def, pairTheory.SND]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_emit_inst_for))
-QED
-
-Theorem rb_base_ptr:
-  rb_buffer_ok b ==> rb_ptr_ok (base_ptr b)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_buffer_ok_legacy,
-     rb_ptr_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_base_ptr_for))
-QED
-
-Theorem rb_mk_ptr:
-  rb_operand_ok op ==> rb_ptr_ok (mk_ptr op loc)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_ptr_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_mk_ptr_for))
-QED
-
-Theorem rb_value_operand:
-  rb_value_ok v ==> rb_operand_ok (vv_operand v)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_value_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_value_operand_for))
-QED
-
-Theorem rb_internal_fn_label:
-  rb_operand_ok (Label (internal_fn_label id name tys ctor))
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_internal_fn_label_for))
-QED
-
-Theorem rb_emit_void:
-  EVERY rb_operand_ok ops ==> rb_step (K T) (emit_void opc ops)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_step_legacy,
-     source_codecopy_arity_ok_def, pairTheory.SND]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_emit_void_for))
-QED
-
-Theorem rb_emit_op:
-  EVERY rb_operand_ok ops ==> rb_step rb_operand_ok (emit_op opc ops)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_operand_ok_legacy,
-     rb_step_legacy,
-     source_codecopy_arity_ok_def, pairTheory.SND]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_emit_op_for))
-QED
-
-Theorem rb_step_weaken:
-  rb_step P m /\ (!x. P x ==> Q x) ==> rb_step Q m
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_step_weaken_for))
-QED
-
-Theorem rb_step_ignore_bind:
-  rb_step P m /\ rb_step Q n ==> rb_step Q (comp_ignore_bind m n)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_step_ignore_bind_for))
-QED
-
-Theorem rb_invalid_expr_call:
-  rb_step rb_value_ok (invalid_expr_call ty)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_step_legacy,
-     rb_value_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_invalid_expr_call_for))
-QED
-
-Theorem rb_expr_child_callback:
-  rb_expr_callback bound cfn /\ rb_env_ok env ==>
-  rb_step rb_value_ok (expr_child_callback bound cfn env ty e)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_env_ok_legacy,
-     rb_expr_callback_legacy,
-     rb_step_legacy,
-     rb_value_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_expr_child_callback_for))
-QED
-
-Theorem rb_builtin_child_callback:
-  rb_builtin_callback bound cfn /\ rb_env_ok env ==>
-  rb_step rb_value_ok (builtin_child_callback bound cfn env ret_ty ty bi args)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_builtin_callback_legacy,
-     rb_env_ok_legacy,
-     rb_step_legacy,
-     rb_value_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_builtin_child_callback_for))
-QED
-
-Theorem rb_type_child_callback:
-  rb_type_callback bound cfn /\ rb_env_ok env ==>
-  rb_step rb_value_ok (type_child_callback bound cfn env vv_ty ty tb ret_ty args)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_env_ok_legacy,
-     rb_step_legacy,
-     rb_type_callback_legacy,
-     rb_value_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_type_child_callback_for))
-QED
-
-Theorem rb_env_ok_without_defaults:
-  !ce name. rb_env_ok ce ==> rb_env_ok (cenv_without_defaults ce name)
-Proof
-  ACCEPT_TAC (SIMP_RULE std_ss
-    [rb_env_ok_legacy]
-    (Q.INST [`source_checks` |-> `({"runtime_begin"}, F)`] rb_env_ok_without_defaults_for))
 QED
