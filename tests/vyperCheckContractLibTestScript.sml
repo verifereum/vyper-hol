@@ -2195,8 +2195,7 @@ val () = List.app (fn in_deploy =>
         self_member_hashmap ``Private``, self_member_hashmap ``Public F``])
        [``Internal``, ``External``]))) [false, true]
 
-(* An imported body must keep its source id on calls, even if main
-   declares a function of the same name. *)
+(* An imported body may call its own helper or the main module helper. *)
 fun import_call_modules source =
   ``[(NONE,
        [FunctionDecl Internal Pure F F "helper" [] [] NoneT [Pass];
@@ -2210,7 +2209,8 @@ fun import_call_modules source =
 
 val () = check_accepts "qualified internal call in import" false
   empty_layouts (import_call_modules ``SOME 1``)
-val () = check_rejects empty_layouts (import_call_modules ``NONE : num option``)
+val () = check_accepts "main-module internal call in import" false
+  empty_layouts (import_call_modules ``NONE : num option``)
 
 (* Linked units must have a main entry, even when all storage and code
    belong to imports. *)

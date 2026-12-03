@@ -5,11 +5,7 @@ Ancestors
   vyperImportRefs vyperImportRefsProps vyperTypeCallGraph vyperTypeCallGraphSoundness
   vyperAST finite_map option list pair alist relation
 
-Theorem check_contract_linked_body_calls_resolved:
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  check_contract F cx.layouts cx.txn.target mods = SOME runtime_art /\
-  ALOOKUP cx.sources cx.txn.target = SOME mods ==>
-  linked_body_calls_resolved mods cx
+(* TEMPORARILY CHEATED - abstract-call admission, round 01: bypassed to count breaks
 Proof
   strip_tac >> PURE_REWRITE_TAC [linked_body_calls_resolved_def] >>
   strip_tac >> rpt gen_tac >> strip_tac >>
@@ -149,4 +145,13 @@ Proof
   qpat_assum `EVERY _ (function_int_calls dflts ss)`
     (mp_tac o Q.SPEC `(call_src,call_name)` o REWRITE_RULE [EVERY_MEM]) >>
   simp[]
+QED
+*)
+Theorem check_contract_linked_body_calls_resolved:
+  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
+  check_contract F cx.layouts cx.txn.target mods = SOME runtime_art /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods ==>
+  linked_body_calls_resolved mods cx
+Proof
+  cheat
 QED

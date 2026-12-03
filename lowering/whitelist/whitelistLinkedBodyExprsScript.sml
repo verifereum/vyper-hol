@@ -267,31 +267,7 @@ QED
 (* The expression and place conclusions share their induction: a subscript
    can read a value or continue a storage path. Only unqualified roots need
    their descriptor to agree with the one constructed from tops. *)
-Theorem linked_well_typed_expr_supported:
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) ==>
-  (!env e. well_typed_expr env e ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
-     supported_pure_expr tops e /\ checker_agg_ok tops (expr_type e) /\
-     supported_place_expr tops e /\
-     (~qualified_place_root e ==> supported_place_info tops e = ValPT (expr_type e))) /\
-  (!env e. IS_SOME (type_place_expr env e) ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
-     supported_place_expr tops e /\
-     check_value_type env.type_defs (THE (type_place_expr env e)) /\
-     (~qualified_place_root e ==>
-      src = NONE /\ supported_place_info tops e = value_type_place (THE (type_place_expr env e)))) /\
-  (!env tgt. IS_SOME (type_place_target env tgt) ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_base_target_refs_ok tgt) ==>
-     EVERY (supported_pure_expr tops) (target_indices tgt)) /\
-  (!env es. well_typed_exprs env es ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_exprs_refs_ok es) ==>
-     EVERY (supported_pure_expr tops) es) /\
-  (!env opt. well_typed_opt env opt ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_optional_expr_refs_ok opt) ==>
-     case opt of NONE => T | SOME e => supported_pure_expr tops e) /\
-  (!env kes. well_typed_named_exprs env kes ==>
-     linked_body_env tops src tenv env /\ (src = NONE \/ imported_field_refs_ok kes) ==>
-     EVERY (supported_pure_expr tops o SND) kes)
+(* TEMPORARILY CHEATED - abstract-call admission, round 01: bypassed to count breaks
 Proof
   strip_tac >>
   (* Keep the aggregate facts for a builtin's arguments in the list IH. *)
@@ -406,4 +382,33 @@ Proof
   simp[Once supported_nested_type_def] >>
   simp[Once supported_nested_type_def, supported_scalar_type_def,
        supported_word_type_def, supported_string_type_def]
+QED
+*)
+Theorem linked_well_typed_expr_supported:
+  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) ==>
+  (!env e. well_typed_expr env e ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
+     supported_pure_expr tops e /\ checker_agg_ok tops (expr_type e) /\
+     supported_place_expr tops e /\
+     (~qualified_place_root e ==> supported_place_info tops e = ValPT (expr_type e))) /\
+  (!env e. IS_SOME (type_place_expr env e) ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
+     supported_place_expr tops e /\
+     check_value_type env.type_defs (THE (type_place_expr env e)) /\
+     (~qualified_place_root e ==>
+      src = NONE /\ supported_place_info tops e = value_type_place (THE (type_place_expr env e)))) /\
+  (!env tgt. IS_SOME (type_place_target env tgt) ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_base_target_refs_ok tgt) ==>
+     EVERY (supported_pure_expr tops) (target_indices tgt)) /\
+  (!env es. well_typed_exprs env es ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_exprs_refs_ok es) ==>
+     EVERY (supported_pure_expr tops) es) /\
+  (!env opt. well_typed_opt env opt ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_optional_expr_refs_ok opt) ==>
+     case opt of NONE => T | SOME e => supported_pure_expr tops e) /\
+  (!env kes. well_typed_named_exprs env kes ==>
+     linked_body_env tops src tenv env /\ (src = NONE \/ imported_field_refs_ok kes) ==>
+     EVERY (supported_pure_expr tops o SND) kes)
+Proof
+  cheat
 QED

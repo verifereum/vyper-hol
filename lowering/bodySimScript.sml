@@ -198,6 +198,39 @@ Proof
   PairCases_on `fs` >> simp[classify_functions_unit_singleton]
 QED
 
+(* TEMPORARILY CHEATED - abstract-call admission, round 01: bypassed to count breaks
+Proof
+  Cases_on `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` >>
+  simp[body_inv_split_def, contract_inv_def, module_body_inv_def,
+       vyperTypeContractTheory.check_linked_state_ownership_def,
+       cenv_module_pins_split_def, cenv_module_pins_mods_def, type_env_def,
+       ALOOKUP_def, optionTheory.FORALL_OPTION, nsid_to_string_def,
+       get_module_code_def, get_tenv_def, type_env_all_modules_def, FUNION_FEMPTY_2,
+       lower_vyper_deploy_unit_mods_singleton, lower_vyper_runtime_unit_mods_singleton,
+       classify_functions_unit_has_ctor_singleton, build_func_ids_mods_singleton,
+       build_func_param_types_mods_singleton, build_func_info_mods_singleton,
+       build_func_return_type_mods_singleton, build_event_info_mods_singleton,
+       make_struct_fields_map_mods_singleton, build_hashmap_info_mods_singleton,
+       collect_module_vars_mods_singleton, build_func_defaults_mods_singleton,
+       build_func_mutability_mods_singleton, build_var_type_map_mods_singleton,
+       add_module_var_locations_mods_singleton, add_immutable_locations_unit_singleton,
+       build_flag_info_mods_singleton, lookup_custom_error_args_mods_singleton] >>
+  eq_tac >> strip_tac >> simp[]
+  >- (fs[cenv_module_pins_def] >> metis_tac[]) >>
+  conj_tac >- metis_tac[bodyCallSupportTheory.supported_program_module_headers] >>
+  rpt conj_tac
+  >- (qexistsl [`rpolicy`, `unit`] >> simp[])
+  >- (rpt strip_tac >> gvs[] >>
+      gvs[supported_program_deploy_def, EVERY_MEM, supported_deploy_declaration_def] >>
+      res_tac >> gvs[])
+  >- (rpt strip_tac >> gvs[] >>
+      imp_res_tac supported_program_declaration >>
+      gvs[supported_program_deploy_def, EVERY_MEM, supported_deploy_declaration_def] >>
+      res_tac >> gvs[]) >>
+  irule singleton_immutable_section_layout >>
+  simp[cenv_module_pins_def, type_env_def]
+QED
+*)
 Theorem body_inv_def:
   body_inv tops ctx cenv cx <=>
     supported_program tops /\
@@ -240,35 +273,7 @@ Theorem body_inv_def:
        MEM (FunctionDecl vis mut T rr name args dflts ret ss) tops ==>
        cx.nonreentrant_slot = SOME global_nonreentrant_slot)
 Proof
-  Cases_on `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` >>
-  simp[body_inv_split_def, contract_inv_def, module_body_inv_def,
-       vyperTypeContractTheory.check_linked_state_ownership_def,
-       cenv_module_pins_split_def, cenv_module_pins_mods_def, type_env_def,
-       ALOOKUP_def, optionTheory.FORALL_OPTION, nsid_to_string_def,
-       get_module_code_def, get_tenv_def, type_env_all_modules_def, FUNION_FEMPTY_2,
-       lower_vyper_deploy_unit_mods_singleton, lower_vyper_runtime_unit_mods_singleton,
-       classify_functions_unit_has_ctor_singleton, build_func_ids_mods_singleton,
-       build_func_param_types_mods_singleton, build_func_info_mods_singleton,
-       build_func_return_type_mods_singleton, build_event_info_mods_singleton,
-       make_struct_fields_map_mods_singleton, build_hashmap_info_mods_singleton,
-       collect_module_vars_mods_singleton, build_func_defaults_mods_singleton,
-       build_func_mutability_mods_singleton, build_var_type_map_mods_singleton,
-       add_module_var_locations_mods_singleton, add_immutable_locations_unit_singleton,
-       build_flag_info_mods_singleton, lookup_custom_error_args_mods_singleton] >>
-  eq_tac >> strip_tac >> simp[]
-  >- (fs[cenv_module_pins_def] >> metis_tac[]) >>
-  conj_tac >- metis_tac[bodyCallSupportTheory.supported_program_module_headers] >>
-  rpt conj_tac
-  >- (qexistsl [`rpolicy`, `unit`] >> simp[])
-  >- (rpt strip_tac >> gvs[] >>
-      gvs[supported_program_deploy_def, EVERY_MEM, supported_deploy_declaration_def] >>
-      res_tac >> gvs[])
-  >- (rpt strip_tac >> gvs[] >>
-      imp_res_tac supported_program_declaration >>
-      gvs[supported_program_deploy_def, EVERY_MEM, supported_deploy_declaration_def] >>
-      res_tac >> gvs[]) >>
-  irule singleton_immutable_section_layout >>
-  simp[cenv_module_pins_def, type_env_def]
+  cheat
 QED
 
 Theorem body_inv_contract:
