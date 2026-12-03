@@ -447,24 +447,6 @@ Proof
   Cases_on `h.inst_opcode = PHI` >> gvs[]
 QED
 
-Triviality inl_phi_value:
-  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
-  eval_operand op f.if_state = SOME x /\
-  (!v. op = Var v /\ retpc_var f.if_fn v ==>
-       ?y. lookup_var (f.if_var v) t = SOME y) /\
-  (!v. op = Var v /\ retpc_var f.if_fn v ==> retpc_var f.if_fn out) ==>
-  ?y. eval_operand (case op of Var v => Var (f.if_var v) | _ => op) t = SOME y /\
-      (~retpc_var f.if_fn out ==>
-       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
-         (op_taint (tn with t_var := f.if_tvar) op) x y)
-Proof
-  `!w. inl_value_agree sites dyn NONE NONE {} w w` by
-    simp[inl_value_agree_def, word_agree_except_def] >>
-  Cases_on `op` >> simp[eval_operand_def, op_prov_def, op_taint_def] >>
-  rpt strip_tac >> Cases_on `retpc_var f.if_fn s` >>
-  gvs[inl_vars_agree_def, op_taint_def] >> metis_tac[]
-QED
-
 Theorem inl_eval_caller_phi:
   inl_vars_agree sites dyn f t /\ f.if_var = I /\
   f.if_state.vs_labels = t.vs_labels /\
@@ -499,7 +481,7 @@ Proof
   rename1 `eval_operand op f.if_state = SOME x` >>
   rename1 `phi.inst_outputs = [dest]` >>
   simp[eval_one_phi_def, phi_prov_def, phi_taint_def] >>
-  mp_tac (Q.INST [`out` |-> `dest`] (SPEC_ALL inl_phi_value)) >>
+  mp_tac (Q.INST [`out` |-> `dest`] (SPEC_ALL inl_eval_copy_operand)) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >> gvs[eval_operand_def] >>
       metis_tac[guarded_phi_classification, MEM]) >>
@@ -546,7 +528,7 @@ Proof
   rename1 `phi.inst_outputs = [dest]` >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
   simp[eval_one_phi_def, phi_prov_def, phi_taint_def] >>
-  mp_tac (Q.INST [`out` |-> `dest`, `op` |-> `Var u`] (SPEC_ALL inl_phi_value)) >>
+  mp_tac (Q.INST [`out` |-> `dest`, `op` |-> `Var u`] (SPEC_ALL inl_eval_copy_operand)) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >> gvs[eval_operand_def] >>
       metis_tac[guarded_phi_classification, MEM]) >>

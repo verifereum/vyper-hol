@@ -4,6 +4,7 @@ Ancestors
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
   frameRelocationLoadSteps o1LowerDloadAddressArithmetic
+  frameRelocationGuardedSteps
   o1LowerDloadRelocationKernel o1LowerDloadShared lowerDloadLifetime
   o1LowerDloadOccurrence codegenRel
   ptrDiscipline unitShapeDefs
@@ -336,6 +337,22 @@ Proof
   qexists_tac `x` >> fs[inl_value_agree_def, word_agree_except_def] >> metis_tac[]
 QED
 
+Theorem inl_eval_copy_operand:
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
+  eval_operand op f.if_state = SOME x /\
+  (!v. op = Var v /\ retpc_var f.if_fn v ==>
+       ?y. lookup_var (f.if_var v) t = SOME y) /\
+  (!v. op = Var v /\ retpc_var f.if_fn v ==> retpc_var f.if_fn out) ==>
+  ?y. eval_operand (case op of Var v => Var (f.if_var v) | _ => op) t = SOME y /\
+      (~retpc_var f.if_fn out ==>
+       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+         (op_taint (tn with t_var := f.if_tvar) op) x y)
+Proof
+  strip_tac >> Cases_on `?v. op = Var v /\ retpc_var f.if_fn v`
+  >- (gvs[eval_operand_def] >> metis_tac[]) >>
+  mp_tac (SPEC_ALL inl_eval_operand) >> impl_tac >- metis_tac[] >> metis_tac[]
+QED
+
 Theorem inl_eval_cloned_scalar:
   f.if_var = STRCAT prefix /\ inl_vars_agree sites dyn f t /\
   f.if_state.vs_labels = t.vs_labels /\
@@ -475,6 +492,48 @@ Proof
       update_var_def]
 QED
 
+Theorem inl_R_write_result:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  i.inst_outputs = [v] /\ s' = update_var v x f.if_state /\
+  source_memory_write_ranges i f.if_state = [] /\
+  ~MEM i.inst_opcode [MSTORE; ISTORE; MCOPY; SSTORE; TSTORE] /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  (~retpc_var f.if_fn v ==>
+   inl_value_agree sites dyn (occurrence_out f.if_owner HP f.if_occ i s')
+     (out_prov PG f.if_prov i s') (out_taint tn i f.if_state) x y) ==>
+  let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest)
+      (update_var (f.if_var v) y t)
+Proof
+  simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
+  `written_taint tn i f.if_state = {}` by
+    (simp[written_taint_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
+  `tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+   tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+   tn'.t_var = tn.t_var |+ (v,out_taint tn i f.if_state)` by
+    simp[Abbr`tn'`, step_taint_def, mem_taint_def,
+         frameRelocationMemoryTheory.new_site_bytes_unchanged, update_var_def,
+         step_writes_def, range_bytes_def, store_taint_def, imm_taint_def,
+         adopt_reset_def, set_var_taint_def] >>
+  `inl_R lo D tn' sites dyn clone_ids (f::rest) t` by
+    (qpat_x_assum `inl_R _ _ tn _ _ _ _ _` mp_tac >>
+     PURE_REWRITE_TAC [inl_R_def, LET_THM, ld_shared_agree_def,
+       ASSUME ``tn'.t_mem = tn.t_mem``, ASSUME ``tn'.t_stor = tn.t_stor``,
+       ASSUME ``tn'.t_trans = tn.t_trans``, ASSUME ``tn'.t_imm = tn.t_imm``] >>
+     REWRITE_TAC[]) >>
+  irule inl_R_write >>
+  simp[INJ_DEF, occurrence_step_def, step_prov_def, set_prov_def,
+       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def, AllCaseEqs()] >>
+  Cases_on `occurrence_out f.if_owner HP f.if_occ i s'` >>
+  Cases_on `out_prov PG f.if_prov i s'` >>
+  gvs[INJ_DEF, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >> metis_tac[]
+QED
+
 Theorem inl_mload_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   i.inst_opcode = MLOAD /\ j.inst_opcode = MLOAD /\
@@ -499,33 +558,51 @@ Proof
   `step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t'` by
     simp[step_inst_base_opcode_eqs, exec_read1_def, Abbr`s'`, Abbr`t'`] >>
   simp[LET_THM] >>
-  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
-  `tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
-   tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-   tn'.t_var = tn.t_var |+ (v,mem_word_taint tn.t_mem (w2n x))` by
-    simp[Abbr`tn'`, Abbr`s'`, step_taint_def, out_taint_def, mem_taint_def,
-         frameRelocationMemoryTheory.new_site_bytes_unchanged,
-         step_writes_def, source_memory_write_ranges_def,
-         written_taint_def, range_bytes_def, store_taint_def, imm_taint_def,
-         adopt_reset_def, set_var_taint_def, update_var_def] >>
   `word_agree_except (mem_word_taint tn.t_mem (w2n x))
      (mload (w2n x) f.if_state) (mload (w2n y) t)` by
     (irule demand_agree_mload >>
      qexists_tac `inl_memory_demand sites dyn lo tn.t_mem` >>
      fs[inl_R_def, LET_THM, inl_site_memory_demand, mem_word_taint_def] >>
      metis_tac[]) >>
-  `inl_R lo D tn' sites dyn clone_ids (f::rest) t` by
-    (qpat_x_assum `inl_R _ _ tn _ _ _ _ _` mp_tac >>
-     PURE_REWRITE_TAC [inl_R_def, LET_THM, ld_shared_agree_def,
-       ASSUME ``tn'.t_mem = tn.t_mem``, ASSUME ``tn'.t_stor = tn.t_stor``,
-       ASSUME ``tn'.t_trans = tn.t_trans``, ASSUME ``tn'.t_imm = tn.t_imm``] >>
-     REWRITE_TAC[]) >>
   simp_tac (srw_ss()) [Abbr`t'`] >>
-  irule inl_R_write >>
-  fs[Abbr`s'`, INJ_DEF, occurrence_step_def, occurrence_out_def,
-     step_prov_def, out_prov_def, set_prov_def, op_taint_def,
-     FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, inl_value_agree_def] >>
-  qexists_tac `mload (w2n x) f.if_state` >> simp[]
+  mp_tac (Q.INST [`x` |-> `mload (w2n x) f.if_state`, `y` |-> `mload (w2n y) t`,
+     `s'` |-> `s'`] (SPEC_ALL inl_R_write_result)) >>
+  simp[LET_THM, Abbr`s'`, source_memory_write_ranges_def,
+       out_taint_def, occurrence_out_def, out_prov_def, inl_value_agree_def]
+QED
+
+Theorem inl_assign_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  MEM i (fn_insts f.if_fn) /\ i.inst_opcode = ASSIGN /\ j.inst_opcode = ASSIGN /\
+  i.inst_operands = [a] /\
+  j.inst_operands = [case a of Var u => Var (f.if_var u) | _ => a] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  eval_operand a f.if_state = SOME x /\
+  (!u w. lookup_var u f.if_state = SOME w /\ retpc_var f.if_fn u ==>
+         ?y. lookup_var (f.if_var u) t = SOME y) /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) ==>
+  ?s' t'. step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    fs[inl_R_def, LET_THM] >>
+  mp_tac (Q.INST [`op` |-> `a`, `out` |-> `v`] (SPEC_ALL inl_eval_copy_operand)) >>
+  impl_tac
+  >- (simp[eval_operand_def] >> rpt strip_tac >> gvs[eval_operand_def] >>
+      metis_tac[retpc_assign_classification]) >>
+  disch_then (qx_choose_then `y` strip_assume_tac) >>
+  qexistsl_tac [`update_var v x f.if_state`, `update_var (f.if_var v) y t`] >>
+  simp[step_inst_base_opcode_eqs, LET_THM] >>
+  mp_tac (Q.INST [`s'` |-> `update_var v x f.if_state`] (SPEC_ALL inl_R_write_result)) >>
+  simp[LET_THM, source_memory_write_ranges_def, out_taint_def,
+       occurrence_out_def, out_prov_def, first_prov_def, ETA_THM] >>
+  Cases_on `a` >> gvs[op_taint_def]
 QED
 
 Theorem inl_caller_arg:
