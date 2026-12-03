@@ -5086,3 +5086,200 @@ Proof
     >> (irule inl_saved_activations_step >> metis_tac[SUBMAP_REFL])) >>
   metis_tac[inl_cut_tail_entry]
 QED
+
+Triviality inl_invoke_label_external:
+  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  o1_fn_shape (reachable_ctx C) fn /\ MEM i (fn_insts fn) /\
+  i.inst_opcode = INVOKE /\ i.inst_operands = Label name::ops ==>
+  ~MEM name (fn_labels fn) /\ EVERY (\op. ~is_label_operand op) ops
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM name (ctx_fn_names (reachable_ctx C))` by
+    (fs[o1_fn_shape_def, fn_invoke_ok_def] >>
+     qpat_x_assum `!inst. MEM inst _ /\ _ ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
+  fs[inliner_shape_ok_def, LET_THM] >>
+  `name <> fn.fn_name` by
+    (strip_tac >>
+     `lookup_function fn.fn_name (reachable_ctx C).ctx_functions = SOME fn` by
+       (`ALL_DISTINCT (MAP (\p. p.fn_name) (reachable_ctx C).ctx_functions)` by
+          fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+        drule o1ScheduleDecompHelpersTheory.lookup_function_member_iff >> simp[]) >>
+     `fn_directly_calls (reachable_ctx C) fn.fn_name fn.fn_name` by
+       (simp[fcgDefsTheory.fn_directly_calls_def] >> metis_tac[]) >>
+     res_tac >> fs[]) >>
+  conj_tac
+  >- (qpat_x_assum `MEM name (ctx_fn_names _)` mp_tac >>
+      simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
+  `label_positions_ok i` by
+    (qpat_x_assum `EVERY (\g. canonical_param_prefix g /\ _) _`
+       (qspec_then `fn` mp_tac o PURE_REWRITE_RULE [EVERY_MEM]) >>
+     simp[] >> strip_tac >> qpat_x_assum `!j. MEM j (fn_insts fn) ==> _`
+       (qspec_then `i` mp_tac) >> simp[]) >>
+  qpat_x_assum `label_positions_ok i` mp_tac >>
+  ASM_REWRITE_TAC [label_positions_ok_def] >> simp[]
+QED
+
+Triviality inl_retained_invoke_inst:
+  inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
+  MEM f.if_fn (reachable_ctx C).ctx_functions /\
+  o1_fn_shape (reachable_ctx C) f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode = INVOKE /\ i.inst_operands = Label name::ops /\
+  (fs = [] /\ f.if_fn = site.site_caller /\
+    f.if_state.vs_current_bb = site.site_block.bb_label ==>
+    f.if_state.vs_inst_idx <> site.site_index) ==>
+  a.ia_inst.inst_opcode = INVOKE /\
+  decode_invoke a.ia_inst = SOME (name,MAP (inl_map_operand f.if_var) ops) /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `wf_function f.if_fn` by fs[o1_fn_shape_def] >>
+  `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  `?j. active_inst a.ia_fn j a.ia_state /\ j.inst_opcode = INVOKE /\
+       decode_invoke j = SOME (name,MAP (inl_map_operand f.if_var) ops) /\
+       j.inst_outputs = MAP f.if_var i.inst_outputs` by (
+
+    Cases_on `fs` >- (
+      `inl_map_operand I = I` by (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+      fs[inl_site_frame_position_def] >>
+      Cases_on `f.if_fn = site.site_caller`
+      >- (fs[] >>
+          mp_tac (Q.INST [`l` |-> `f.if_state.vs_current_bb`, `k` |-> `f.if_state.vs_inst_idx`,
+            `inst` |-> `i`] (SPEC_ALL inl_site_layout_caller_inst)) >>
+          impl_tac >- simp[] >>
+          fs[inl_caller_pc_def, LET_THM] >> strip_tac >>
+          qexists_tac `i` >>
+          simp[decode_invoke_def] >>
+          irule contextCodegenRelPropsTheory.lookup_instruction_active >>
+          metis_tac[]) >>
+      fs[] >> qexists_tac `i` >> simp[decode_invoke_def, inl_map_operand_case] >>
+      irule contextCodegenRelPropsTheory.lookup_instruction_active >> metis_tac[]) >>
+    `~MEM name (fn_labels f.if_fn) /\ EVERY (\op. ~is_label_operand op) ops` by
+      (mp_tac (Q.INST [`fn` |-> `f.if_fn`] (SPEC_ALL inl_invoke_label_external)) >>
+       impl_tac >- metis_tac[active_inst_mem_fn_insts] >> simp[]) >>
+    fs[inl_site_frame_position_def] >>
+    qpat_assum `f.if_fn = site.site_callee` (RULE_ASSUM_TAC o ONCE_REWRITE_RULE o single) >>
+    mp_tac (Q.INST [`l` |-> `f.if_state.vs_current_bb`, `k` |-> `f.if_state.vs_inst_idx`,
+      `inst` |-> `i`] (SPEC_ALL inl_site_layout_clone_inst)) >>
+    impl_tac >- simp[is_param_opcode_def] >> strip_tac >>
+    `MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops =
+      MAP (inl_map_operand (STRCAT site.site_prefix)) ops` by
+      (irule MAP_CONG >> fs[EVERY_MEM] >> gen_tac >> Cases_on `x` >>
+       simp[clone_operand_def, inl_map_operand_def] >>
+       qpat_x_assum `!op. MEM op ops ==> _`
+         (qspec_then `Label s` mp_tac) >> simp[is_label_operand_def]) >>
+    qexists_tac `j` >> conj_tac
+    >- (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
+        fs[inl_clone_pc_def] >> metis_tac[]) >>
+    gvs[inline_inst_fields_def, clone_instruction_def, clone_operand_def, decode_invoke_def] >>
+    irule MAP_CONG >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[inl_at_activation_def, execution_prefix_active] >>
+  `j = a.ia_inst` by
+    metis_tac[wf_function_def, active_inst_block_lookup, optionTheory.SOME_11] >>
+  gvs[]
+QED
+
+
+Triviality inl_invoke_args:
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  taint_ok f.if_fn tn i f.if_state /\ i.inst_opcode = INVOKE /\
+  i.inst_operands = Label name::ops /\ eval_operands ops f.if_state = SOME args /\
+  f.if_tvar = tn.t_var /\ inl_R lo D tn sites dyn clone_ids (f::fs) t ==>
+  ?dst. eval_operands (MAP (inl_map_operand f.if_var) ops) t = SOME dst /\
+    inl_param_values sites dyn (MAP (op_prov f.if_occ) ops)
+      (MAP (op_prov f.if_prov) ops) args dst
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  mp_tac (Q.INST [`src` |-> `args`, `ops` |-> `ops`] (SPEC_ALL inl_eval_invoke_args)) >>
+  impl_tac >- (
+    qpat_x_assum `inl_R _ _ _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [inl_R_def, LET_THM]) >>
+    gvs[] >> rpt conj_tac
+    >- (rpt strip_tac >>
+        `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+        qpat_x_assum `opaque_use_ok f.if_fn`
+          (qspecl_then [`i`,`v`] mp_tac o REWRITE_RULE [opaque_use_ok_def]) >>
+        simp[retpc_use_ok_def])
+    >> (gen_tac >> qpat_x_assum `taint_ok _ _ _ _`
+          (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
+        simp[] >> metis_tac[])) >>
+  simp[]
+QED
+
+Theorem inl_site_retained_call:
+  inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  taint_ok fn tn i s /\
+  (fs = [] /\ fn = site.site_caller /\ s.vs_current_bb = site.site_block.bb_label ==>
+    s.vs_inst_idx <> site.site_index) /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) NONE q ==>
+  ?b ops callee cs.
+    inl_site_boundary vs C C' lo D site q (SUC n) n
+      (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) B
+      (MAP (op_prov H) ops) FEMPTY
+      <| if_fn := callee; if_state := cs; if_owner := n; if_var := I;
+         if_alloca_id := I; if_occ := FEMPTY; if_prov := FEMPTY; if_tvar := FEMPTY |>
+      [] b ((f,fs,a)::suspended) sites dyn /\ ~inl_cut_tail callee cs
+Proof
+  PURE_REWRITE_TAC [joint_transition_call_iff] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?nm ops callee args cs s1 j. _` strip_assume_tac >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  mp_tac (SPEC_ALL inl_site_reachable_source) >> impl_tac >- simp[] >> strip_tac >>
+  `opaque_use_ok fn /\ wf_function fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `i.inst_operands = Label nm::ops` by gvs[decode_invoke_def, AllCaseEqs()] >>
+  `a.ia_inst.inst_opcode = INVOKE /\
+    decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops)` by
+    (mp_tac (Q.INST [`name` |-> `nm`] (SPEC_ALL inl_retained_invoke_inst)) >>
+     impl_tac >- simp[] >> simp[]) >>
+  `?dst. eval_operands (MAP (inl_map_operand f.if_var) ops) a.ia_state = SOME dst /\
+     inl_param_values sites dyn (MAP (op_prov H) ops) (MAP (op_prov G) ops) args dst` by
+    (mp_tac (Q.INST [`name` |-> `nm`, `clone_ids` |-> `inl_site_clone_ids site`,
+       `t` |-> `a.ia_state`] (SPEC_ALL inl_invoke_args)) >>
+     impl_tac >- simp[] >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `wf_function a.ia_fn /\ wf_function callee` by
+    (conj_tac >- metis_tac[inl_site_position_wf] >>
+     `MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     fs[inliner_shape_ok_def, LET_THM, EVERY_MEM]) >>
+  rename1 `enters_block callee cs callee_state` >>
+  rename1 `eval_operands (MAP (inl_map_operand f.if_var) ops) a.ia_state = SOME dst` >>
+  mp_tac (Q.INST [`fn` |-> `callee`, `s` |-> `callee_state`, `owner` |-> `n`,
+      `name` |-> `nm`, `targs` |-> `dst`, `ops` |-> `MAP (inl_map_operand f.if_var) ops`]
+    (SPEC_ALL inl_site_layout_call_entry)) >>
+  impl_tac >- simp[] >> disch_then (qx_choose_then `active` strip_assume_tac) >>
+  `callee_state.vs_fmp = f.if_state.vs_fmp /\ callee_state.vs_params = args /\
+    callee_state.vs_vars = FEMPTY` by
+    (`cs.vs_prev_bb = NONE /\ cs.vs_inst_idx = 0` by gvs[setup_callee_def, AllCaseEqs()] >>
+     `callee_state = cs` by
+       (qpat_x_assum `enters_block callee cs callee_state` mp_tac >>
+        simp[enters_block_def] >> strip_tac >> drule_all eval_phis_no_prev >>
+        simp[venom_state_component_equality]) >>
+     gvs[setup_callee_def, AllCaseEqs()]) >>
+  `active.ia_state.vs_fmp = a.ia_state.vs_fmp` by
+    (qpat_assum `inl_target_call C' a active`
+       (strip_assume_tac o REWRITE_RULE [inl_target_call_def]) >>
+     qpat_x_assum `setup_callee _ _ _ = SOME active.ia_entry`
+       (mp_tac o AP_TERM ``OPTION_MAP (\st:venom_state. st.vs_fmp)``) >>
+     simp[setup_callee_def, AllCaseEqs()]) >>
+  qexistsl_tac [`active`, `ops`, `callee`, `callee_state`] >>
+  conj_tac >- (
+    qpat_x_assum `q = _` SUBST_ALL_TAC >>
+    gvs[inl_site_boundary_def, inl_saved_activations_def, inl_saved_frame_def] >>
+    rpt conj_tac
+    >- (irule occ_frame_reachable_call >> metis_tac[])
+    >- (qpat_x_assum `inl_R _ _ (tn with t_var := FEMPTY) _ _ _ _ _` mp_tac >>
+        simp[inl_R_def, LET_THM, inl_available_def, lookup_var_def])
+    >- (qpat_x_assum `ld_joint_geometry _ _ _ _` mp_tac >>
+        simp[ld_joint_geometry_def] >> metis_tac[])
+    >- (qpat_x_assum `inl_dynamic_geometry _ dyn f.if_state a.ia_state` mp_tac >>
+        ASM_REWRITE_TAC [inl_dynamic_geometry_def])
+    >> (qexistsl_tac [`tn`,`sites`,`dyn`] >> simp[SUBMAP_REFL] >>
+        Cases_on `fs` >- fs[] >> Cases_on `t` >> fs[] >> metis_tac[])) >>
+  metis_tac[inl_cut_tail_entry]
+QED
