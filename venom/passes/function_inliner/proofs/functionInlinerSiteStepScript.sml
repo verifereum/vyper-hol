@@ -1,9 +1,10 @@
 Theory functionInlinerSiteStep
 Ancestors
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
-  frameRelocationValues o1LowerDloadRelocationKernel ptrDiscipline unitShapeDefs
+  frameRelocationValues frameRelocationStoreSteps o1LowerDloadRelocationKernel
+  ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
-  venomState finite_map pred_set words
+  venomState finite_map pred_set words list
 
 Theorem inl_R_alloca_next:
   inl_R lo D tn sites dyn clone_ids (f::fs) t ==>
@@ -80,6 +81,42 @@ Proof
   gs[inl_frontier_def] >> decide_tac
 QED
 
+Theorem inl_alloca_frontier_step:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  target.inst_id = f.if_alloca_id inst.inst_id /\
+  (FLOOKUP f.if_state.vs_allocas inst.inst_id = NONE ==>
+    target.inst_id NOTIN inl_paid_allocas (f::fs) /\
+    !c z. FLOOKUP t.vs_allocas target.inst_id = SOME (c,z) ==> z = w2n sz) /\
+  exec_alloca inst f.if_state sz = OK s' /\ exec_alloca target t sz = OK t' ==>
+  inl_frontier ((f with if_state := s')::fs) s' t'
+Proof
+  strip_tac >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  Cases_on `FLOOKUP f.if_state.vs_allocas inst.inst_id`
+  >- (Cases_on `FLOOKUP t.vs_allocas (f.if_alloca_id inst.inst_id)`
+      >- (irule inl_frontier_alloca_fresh >>
+          qexistsl_tac [`f.if_state.vs_alloca_next`, `t.vs_alloca_next`, `inst.inst_id`, `t`,
+            `w2n sz`] >>
+          qpat_assum `FLOOKUP t.vs_allocas _ = NONE` (assume_tac o SIMP_RULE (srw_ss()) [FLOOKUP_DEF, AllCaseEqs()]) >>
+          gvs[exec_alloca_def, AllCaseEqs(), update_var_def]) >>
+      rename1 `FLOOKUP t.vs_allocas (f.if_alloca_id inst.inst_id) = SOME cached` >>
+      PairCases_on `cached` >>
+      `t'.vs_alloca_next = t.vs_alloca_next /\ t'.vs_allocas = t.vs_allocas` by
+        gvs[exec_alloca_def, AllCaseEqs(), update_var_def] >>
+      `inl_frontier ((f with if_state := s')::fs) s' t` suffices_by
+        asm_rewrite_tac[inl_frontier_def] >>
+      irule inl_frontier_alloca_cached >> reverse conj_tac >- (asm_rewrite_tac []) >>
+      qexistsl_tac [`f.if_state.vs_alloca_next`, `cached0`, `inst.inst_id`, `w2n sz`] >>
+      gvs[exec_alloca_def, AllCaseEqs(), update_var_def]) >>
+  rename1 `FLOOKUP f.if_state.vs_allocas inst.inst_id = SOME storage` >>
+  PairCases_on `storage` >>
+  `?c. FLOOKUP t.vs_allocas (f.if_alloca_id inst.inst_id) = SOME (c,storage1)` by
+    metis_tac[] >>
+  gvs[exec_alloca_def, AllCaseEqs(), update_var_def, inl_frontier_def,
+      inl_paid_allocas_cons]
+QED
+
 (* A repeated clone can still contain variable bindings from its last
    activation. Restrict its view to the current source activation. *)
 Definition inl_target_view_def:
@@ -97,6 +134,32 @@ Definition inl_memory_demand_def:
      (?p q z j. FLOOKUP dyn (p,z) = SOME q /\ j < z /\
                 a = p+j /\ b = q+j))
 End
+
+Theorem inl_site_memory_demand:
+  inl_site_memory_agree sites dyn lo mask sm tm <=>
+  demand_agree (inl_memory_demand sites dyn lo mask)
+    (\a. read_byte a sm) (\b. read_byte b tm)
+Proof
+  simp[inl_site_memory_agree_def, ld_memory_agree_def, demand_agree_def,
+       inl_memory_demand_def] >>
+  eq_tac >> rpt strip_tac >> gvs[] >> metis_tac[arithmeticTheory.ADD_COMM]
+QED
+
+Theorem inl_site_memory_write:
+  inl_site_memory_agree sites dyn lo mask s.vs_memory t.vs_memory /\
+  (!a b. inl_memory_demand sites dyn lo next a b /\ d <= a /\ a < d+LENGTH xs ==>
+    e <= b /\ b < e+LENGTH ys /\ EL (a-d) xs = EL (b-e) ys) /\
+  (!a b. inl_memory_demand sites dyn lo next a b /\ ~(d <= a /\ a < d+LENGTH xs) ==>
+    inl_memory_demand sites dyn lo mask a b /\ ~(e <= b /\ b < e+LENGTH ys)) ==>
+  inl_site_memory_agree sites dyn lo next
+    (write_memory_with_expansion d xs s).vs_memory
+    (write_memory_with_expansion e ys t).vs_memory
+Proof
+  simp[inl_site_memory_demand] >> strip_tac >>
+  irule demand_agree_write_memory >> conj_tac >- (FIRST_ASSUM ACCEPT_TAC) >>
+  qexists_tac `inl_memory_demand sites dyn lo mask` >> simp[] >>
+  FIRST_ASSUM ACCEPT_TAC
+QED
 
 Theorem inl_target_view_lookup:
   lookup_var v f.if_state = SOME x /\ ~retpc_var f.if_fn v /\
@@ -242,9 +305,7 @@ Proof
   >- (simp[local_values_def] >> rpt strip_tac >>
       drule_all inl_target_view_lookup >> strip_tac >>
       fs[inl_vars_agree_def] >> res_tac >> gvs[]) >>
-  fs[demand_agree_def, inl_memory_demand_def, inl_target_view_def,
-     inl_site_memory_agree_def, ld_memory_agree_def] >>
-  rpt strip_tac >> gvs[] >> metis_tac[arithmeticTheory.ADD_COMM]
+  fs[inl_site_memory_demand, inl_target_view_def]
 QED
 
 Theorem inl_site_memory_agree_fresh_dynamic:
@@ -257,6 +318,40 @@ Proof
   simp[inl_site_memory_agree_def, FLOOKUP_UPDATE] >>
   conj_tac >- metis_tac[ld_memory_agree_mono] >>
   rpt gen_tac >> IF_CASES_TAC >> gvs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem inl_R_restrict_maps:
+  inl_R lo D tn sites dyn clone_ids frames t /\
+  (!f id b z. MEM f frames /\ FLOOKUP f.if_state.vs_allocas id = SOME (b,z) ==>
+    (f.if_owner,id) IN live_sites) /\
+  (!f v id. MEM f frames /\ FLOOKUP f.if_occ v = SOME id ==> id IN live_sites) /\
+  (!f v b z. MEM f frames /\ FLOOKUP f.if_occ v = NONE /\
+    FLOOKUP f.if_prov v = SOME (b,z) /\ z <> 0 ==> (b,z) IN live_dyn) ==>
+  inl_R lo D tn (DRESTRICT sites live_sites) (DRESTRICT dyn live_dyn)
+    clone_ids frames t
+Proof
+  simp[inl_R_def, LET_THM, EVERY_MEM] >> rpt strip_tac
+  >- (fs[inl_vars_agree_def] >>
+      qpat_assum `!f. MEM f frames ==> _` (drule_then strip_assume_tac) >>
+      rename1 `MEM live frames` >> rpt strip_tac >>
+      qpat_assum `!v x. lookup_var v live.if_state = SOME x /\ _ ==> _`
+        (qspecl_then [`v`, `x`] mp_tac) >>
+      impl_tac >- (asm_rewrite_tac []) >> strip_tac >>
+      qexists_tac `y` >> asm_rewrite_tac [] >>
+      Cases_on `FLOOKUP live.if_occ v`
+      >- (Cases_on `FLOOKUP live.if_prov v` >> fs[inl_value_agree_def] >>
+          rename1 `FLOOKUP live.if_prov v = SOME span` >>
+          PairCases_on `span` >> fs[FLOOKUP_DRESTRICT] >> metis_tac[]) >>
+      fs[inl_value_agree_def, ld_value_agree_def, FLOOKUP_DRESTRICT] >>
+      metis_tac[])
+  >- (qpat_assum `!f. MEM f frames ==> _` (drule_then strip_assume_tac) >>
+      rename1 `MEM live frames` >>
+      qpat_assum `!id b z. FLOOKUP live.if_state.vs_allocas id = SOME (b,z) ==> _`
+        (qspecl_then [`aid`, `b`, `z`] mp_tac) >>
+      impl_tac >- (asm_rewrite_tac []) >> strip_tac >>
+      qexists_tac `c` >> simp[FLOOKUP_DRESTRICT] >> metis_tac[]) >>
+  fs[inl_site_memory_agree_def, ld_memory_agree_def, FLOOKUP_DRESTRICT] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
 Theorem inl_dalloca_step:
