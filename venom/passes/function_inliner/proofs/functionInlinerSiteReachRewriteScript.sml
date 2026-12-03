@@ -14,7 +14,7 @@ Ancestors
   functionInlinerSiteReachParamRoute functionInlinerSiteReachReturnRoute
   functionInlinerSiteFitVarSupport functionInlinerSiteReachCalls
   frameRelocationCleanOperands frameRelocationOpaque venomOperandProps stackPlanGen callLayoutDefs
-  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode
+  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode functionInlinerSiteReachCloneRetInputs
 
 Theorem inl_reach_synthetic_requests[local]:
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
@@ -787,4 +787,44 @@ Proof
     (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
   `ti = next` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   gvs[]
+QED
+
+Theorem inl_reach_return_jump_prefix:
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
+  s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
+  inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\
+  inl_reach_active t /\ t.rc_inst.inst_opcode = JMP ==>
+  t.rc_inst.inst_operands = [Label site.site_return] /\ t.rc_inst.inst_outputs = [] /\
+  k = LENGTH cf.cf_inst.inst_outputs /\
+  t.rc_prov = DRESTRICT first.rc_prov (COMPL (set cf.cf_inst.inst_outputs)) /\
+  (!v. op_taint t.rc_taint (Var v) =
+       if MEM v cf.cf_inst.inst_outputs then {} else op_taint first.rc_taint (Var v)) /\
+  t.rc_taint.t_mem = first.rc_taint.t_mem /\ t.rc_taint.t_stor = first.rc_taint.t_stor /\
+  t.rc_taint.t_trans = first.rc_taint.t_trans /\ t.rc_taint.t_imm = first.rc_taint.t_imm /\
+  t.rc_stack = first.rc_stack /\ t.rc_params = first.rc_params
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
+  drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
+  `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME t.rc_inst` by
+    (`active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
+     `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
+     drule_all active_inst_block_lookup >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
+  qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
+  qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
+  `ci.inst_opcode = RET /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
+    simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
+  `MEM ci.inst_opcode [RET;RETFMP]` by simp[] >>
+  `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
+    (fs[EVERY_MEM, MEM_MAP, Abbr `ren`, PULL_EXISTS] >> Cases >>
+     simp[clone_operand_def, is_label_op_def] >> metis_tac[is_label_op_def]) >>
+  `k <= LENGTH (MAP ren ops)` by simp[] >>
+  `LENGTH (MAP ren ops) = LENGTH cf.cf_inst.inst_outputs` by simp[] >>
+  `!v. MEM (Var v) (MAP ren ops) ==> ~MEM v cf.cf_inst.inst_outputs` by metis_tac[] >>
+  drule_all inl_reach_return_copy_clean >> strip_tac >>
+  drule_all inl_reach_return_suffix_fetch >>
+  Cases_on `k = LENGTH cf.cf_inst.inst_outputs` >> fs[] >>
+  `k < LENGTH cf.cf_inst.inst_outputs` by decide_tac >> simp[]
 QED

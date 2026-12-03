@@ -81,6 +81,8 @@ Theorem inl_reach_clone_ret_exec:
   s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] ==>
   ?ops pc bb ret sp tp.
     s.rc_inst.inst_opcode = RET /\ s.rc_inst.inst_operands = ops ++ [pc] /\
+    ALL_DISTINCT cf.cf_inst.inst_outputs /\ ~t.rc_state.vs_halted /\
+    ALL_DISTINCT (fn_labels t.rc_fn) /\
     EVERY (\a. ~is_label_op a) ops /\ LENGTH ops = LENGTH cf.cf_inst.inst_outputs /\
     (!a. MEM a (MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops) ==>
          op_prov t.rc_prov a = NONE /\ op_taint t.rc_taint a = {}) /\
@@ -133,5 +135,7 @@ Proof
         (adopt_return_fmp ret (merge_callee_state g.if_state s.rc_state)) = SOME sp` by
        simp[adopt_return_fmp_def] >>
      metis_tac[inl_return_step]) >>
+  `ALL_DISTINCT (fn_labels t.rc_fn)` by
+    fs[inl_site_layout_def, LET_THM, wf_function_def] >>
   map_every qexists_tac [`ops`,`pc`,`tb`,`ret`,`sp`,`tp`] >> simp[]
 QED
