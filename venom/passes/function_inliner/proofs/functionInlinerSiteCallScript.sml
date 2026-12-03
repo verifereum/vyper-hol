@@ -4,7 +4,7 @@ Ancestors
   ptrDiscipline venomMemProofs venomExecSemantics venomInstProofs1 venomInst
   venomState dftCommutation venomExecProofs instIdxIndep finite_map pred_set
   functionInlinerDefs functionInlinerSiteLayout venomOperandProps tailMergeStep
-  functionInlinerSiteStep logEmitSim
+  functionInlinerSiteStep logEmitSim o1LowerDloadJointRestore o1LowerDloadShared
   indexedLists list rich_list
 
 Definition inl_alloca_bytes_def:
@@ -304,6 +304,73 @@ Proof
   res_tac >> metis_tac[]
 QED
 
+Theorem inl_return_restore:
+  inl_R lo D tn sites dyn clone_ids [callee;caller] t /\
+  caller.if_var = I /\ ~caller.if_state.vs_halted /\ ~t.vs_halted /\
+  w2n caller.if_state.vs_fmp <= w2n t.vs_fmp /\
+  (ret.iret_adopt_fmp = NONE \/ ret.iret_adopt_fmp = SOME callee.if_state.vs_fmp) /\
+  caller.if_state.vs_initial_fmp = callee.if_state.vs_initial_fmp /\
+  caller.if_state.vs_call_ctx = callee.if_state.vs_call_ctx /\
+  caller.if_state.vs_tx_ctx = callee.if_state.vs_tx_ctx /\
+  caller.if_state.vs_block_ctx = callee.if_state.vs_block_ctx /\
+  caller.if_state.vs_data_section = callee.if_state.vs_data_section /\
+  caller.if_state.vs_labels = callee.if_state.vs_labels /\
+  caller.if_state.vs_code = callee.if_state.vs_code /\
+  caller.if_state.vs_prev_hashes = callee.if_state.vs_prev_hashes /\
+  callee.if_state.vs_alloca_next =
+    caller.if_state.vs_alloca_next + inl_alloca_bytes callee.if_state.vs_allocas /\
+  INJ callee.if_alloca_id (FDOM callee.if_state.vs_allocas) UNIV /\
+  DISJOINT (IMAGE callee.if_alloca_id (FDOM callee.if_state.vs_allocas))
+           (inl_paid_allocas [caller]) /\
+  IMAGE callee.if_alloca_id (FDOM callee.if_state.vs_allocas) SUBSET clone_ids /\
+  ALL_DISTINCT outs /\
+  bind_outputs outs vals
+    (adopt_return_fmp ret (merge_callee_state caller.if_state callee.if_state)) = SOME s' /\
+  bind_outputs outs vals t = SOME t' ==>
+  inl_R lo D tn sites dyn clone_ids
+    [caller with <| if_state := s';
+       if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+       if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+       if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs)) |>] (jump_to dest t')
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
+  `inl_vars_agree sites dyn
+      (caller with <| if_state := s';
+         if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+         if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+         if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs)) |>) t'` by
+    (irule inl_vars_agree_return >> simp[] >>
+     qexistsl_tac [`callee.if_state`, `ret`, `t`, `vals`] >> simp[]) >>
+  `s' = (adopt_return_fmp ret (merge_callee_state caller.if_state callee.if_state))
+    with vs_vars := s'.vs_vars` by (irule ld_bind_outputs_vars_only >> goal_assum drule) >>
+  `t' = t with vs_vars := t'.vs_vars` by (irule ld_bind_outputs_vars_only >> goal_assum drule) >>
+  `s'.vs_allocas = caller.if_state.vs_allocas /\
+   s'.vs_alloca_next = caller.if_state.vs_alloca_next` by
+    (qpat_assum `s' = _` (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th])) >>
+                                    CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+     Cases_on `ret.iret_adopt_fmp` >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>
+  `inl_frontier [caller with if_state := s'] s' t` by
+    (irule inl_frontier_return >> simp[] >> qexists_tac `callee` >> simp[] >>
+     rpt strip_tac >>
+     qpat_assum `!aid b z. FLOOKUP callee.if_state.vs_allocas aid = _ ==> _`
+       (qspecl_then [`id`, `b`, `z`] mp_tac) >>
+     impl_tac >- (asm_rewrite_tac []) >> strip_tac >>
+     qexists_tac `c` >> asm_rewrite_tac []) >>
+  `FDOM t.vs_allocas DIFF inl_paid_allocas [caller] SUBSET clone_ids` by
+    (qpat_assum `FDOM t.vs_allocas DIFF inl_paid_allocas [callee;caller] SUBSET _`
+       (mp_tac o REWRITE_RULE [Once inl_paid_allocas_cons]) >>
+     qpat_assum `IMAGE callee.if_alloca_id _ SUBSET clone_ids` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> SET_TAC[]) >>
+  qpat_x_assum `ret.iret_adopt_fmp = NONE \/ _` (DISJ_CASES_THEN assume_tac) >>
+  gvs[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+      inl_vars_agree_def, lookup_var_def, adopt_return_fmp_def,
+      merge_callee_state_def, jump_to_def, ld_shared_agree_def] >>
+  qpat_assum `s' = _` (fn se => qpat_assum `t' = _` (fn te =>
+    PURE_ONCE_REWRITE_TAC [se,te])) >> simp[]
+QED
+
 Theorem inl_return_step:
   inl_R lo D tn sites dyn clone_ids [callee;caller] t /\
   callee.if_var = STRCAT prefix /\ caller.if_var = I /\ ~t.vs_halted /\
@@ -321,7 +388,8 @@ Theorem inl_return_step:
   MAP inline_inst_fields (DROP t.vs_inst_idx bb.bb_instructions) =
     MAP inline_inst_fields
       (FST (rewrite_inline_inst args outs dest (clone_instruction prefix labels inst) idx)) ==>
-  ?t'. exec_block fuel C bb t = OK (jump_to dest t') /\
+  ?t'. bind_outputs outs result.iret_values t = SOME t' /\
+    exec_block fuel C bb t = OK (jump_to dest t') /\
     inl_vars_agree sites dyn
       (caller with <| if_state := s';
          if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
@@ -354,7 +422,7 @@ Proof
      Cases_on `op` >> simp[is_label_op_def, clone_operand_def] >>
      rw[is_label_op_def]) >>
   `?t'. bind_outputs outs result.iret_values t = SOME t'` by simp[bind_outputs_def] >>
-  qexists_tac `t'` >> conj_tac
+  qexists_tac `t'` >> asm_rewrite_tac [] >> conj_tac
   >- (mp_tac (Q.INST [`ret` |-> `dest`,
         `inst` |-> `clone_instruction prefix labels inst`,
         `ops` |-> `MAP (clone_operand prefix labels) ops`,
