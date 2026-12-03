@@ -3,6 +3,7 @@ Ancestors
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
+  frameRelocationLoadSteps o1LowerDloadAddressArithmetic
   o1LowerDloadRelocationKernel o1LowerDloadShared lowerDloadLifetime
   o1LowerDloadOccurrence codegenRel
   ptrDiscipline unitShapeDefs
@@ -19,6 +20,61 @@ Theorem inl_R_alloca_next:
   f.if_state.vs_alloca_next <= t.vs_alloca_next
 Proof
   simp[inl_R_def, inl_frontier_def] >> strip_tac >> decide_tac
+QED
+
+Theorem inl_R_set_pc:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_R lo D tn sites dyn clone_ids
+    ((f with if_state := f.if_state with
+       <|vs_prev_bb := sp; vs_current_bb := sb; vs_inst_idx := si|>)::rest)
+    (t with <|vs_prev_bb := tp; vs_current_bb := tb; vs_inst_idx := ti|>)
+Proof
+  simp[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+       inl_vars_agree_def, lookup_var_def, ld_shared_agree_def] >>
+  strip_tac >>
+  qpat_x_assum `f.if_state.vs_call_ctx = t.vs_call_ctx`
+    (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  asm_rewrite_tac[]
+QED
+
+Theorem inl_R_jump_to:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_R lo D tn sites dyn clone_ids
+    ((f with if_state := jump_to sb f.if_state)::rest) (jump_to tb t)
+Proof
+  simp[jump_to_def] >> metis_tac[inl_R_set_pc]
+QED
+
+Theorem inl_R_next_inst:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_R lo D tn sites dyn clone_ids
+    ((f with if_state := next_inst f.if_state)::rest) (next_inst t)
+Proof
+  `!s:venom_state. s with
+      <|vs_prev_bb := s.vs_prev_bb; vs_current_bb := s.vs_current_bb;
+        vs_inst_idx := s.vs_inst_idx + 1|> = next_inst s` by
+    simp[venom_state_component_equality, next_inst_def] >>
+  metis_tac[inl_R_set_pc]
+QED
+
+Theorem inl_branch_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  i.inst_opcode = j.inst_opcode /\
+  (i.inst_opcode = JMP /\ i.inst_operands = [Label a] /\
+     j.inst_operands = [Label (rename a)] \/
+   i.inst_opcode = JNZ /\ ?sc tc b x.
+     i.inst_operands = [sc; Label a; Label b] /\
+     j.inst_operands = [tc; Label (rename a); Label (rename b)] /\
+     eval_operand sc f.if_state = SOME x /\ eval_operand tc t = SOME x) /\
+  step_inst_base i f.if_state = OK s' ==>
+  ?l. s' = jump_to l f.if_state /\
+      step_inst_base j t = OK (jump_to (rename l) t) /\
+      inl_R lo D tn sites dyn clone_ids
+        ((f with if_state := s')::rest) (jump_to (rename l) t)
+Proof
+  rpt strip_tac >> gvs[step_inst_base_opcode_eqs] >>
+  TRY (Cases_on `x = 0w` >> gvs[]) >>
+  metis_tac[inl_R_jump_to]
 QED
 
 Theorem inl_frontier_cached_alloca:
@@ -153,6 +209,62 @@ Proof
   eq_tac >> rpt strip_tac >> gvs[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
+Theorem inl_value_range:
+  inl_value_agree sites dyn h g {} x y /\
+  (len <> 0 ==>
+    (g = NONE ==> w2n x + len <= lo) /\
+    (!b z. g = SOME (b,z) ==> b <= w2n x /\ w2n x + len <= b+z)) /\
+  (!id b c z. h = SOME id /\ FLOOKUP sites id = SOME (b,c,z) ==>
+    g = SOME (b,z) /\ b+z < dimword (:256) /\ c+z < dimword (:256)) /\
+  (!b c z. FLOOKUP dyn (b,z) = SOME c ==>
+    b+z < dimword (:256) /\ c+z < dimword (:256)) ==>
+  len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
+  (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+len <= z /\
+                  w2n x = b+j /\ w2n y = c+j) \/
+  (?b c z j. FLOOKUP dyn (b,z) = SOME c /\ j+len <= z /\
+               w2n x = b+j /\ w2n y = c+j)
+Proof
+  strip_tac >> Cases_on `len = 0` >> simp[] >>
+  Cases_on `h`
+  >- (Cases_on `g`
+      >- (fs[inl_value_agree_def] >>
+          metis_tac[ld_value_agree_clean, ld_value_agree_scalar]) >>
+      PairCases_on `x'` >>
+      gvs[inl_value_agree_def] >>
+      rename1 `FLOOKUP dyn (b,z) = SOME c` >>
+      `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
+      `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
+        (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
+      disj2_tac >> disj2_tac >>
+      qexistsl_tac [`b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac) >>
+  fs[inl_value_agree_def, ld_value_agree_pointer] >>
+  rename1 `FLOOKUP sites id = SOME (b,c,z)` >>
+  `g = SOME (b,z) /\ b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
+  gvs[] >>
+  `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
+    (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
+  disj2_tac >> disj1_tac >>
+  qexistsl_tac [`id`, `b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac
+QED
+
+Theorem inl_range_demands:
+  (len = 0 \/ (p = q /\ p+len <= lo) \/
+   (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+len <= z /\
+                 p = b+j /\ q = c+j) \/
+   (?b c z j. FLOOKUP dyn (b,z) = SOME c /\ j+len <= z /\
+              p = b+j /\ q = c+j)) /\
+  k < len /\ p+k NOTIN mask ==>
+  inl_memory_demand sites dyn lo mask (p+k) (q+k)
+Proof
+  rpt strip_tac
+  >- gvs[]
+  >- (simp[inl_memory_demand_def] >> disj1_tac >> decide_tac)
+  >- (simp[inl_memory_demand_def] >> disj2_tac >> disj1_tac >>
+      qexistsl_tac [`id`, `b`, `c`, `z`, `j+k`] >> simp[] >> decide_tac) >>
+  simp[inl_memory_demand_def] >> disj2_tac >> disj2_tac >>
+  qexistsl_tac [`b`, `c`, `z`, `j+k`] >> simp[] >> decide_tac
+QED
+
 Theorem inl_site_memory_write:
   inl_site_memory_agree sites dyn lo mask s.vs_memory t.vs_memory /\
   (!a b. inl_memory_demand sites dyn lo next a b /\ d <= a /\ a < d+LENGTH xs ==>
@@ -209,6 +321,21 @@ Proof
   simp[inl_target_view_def]
 QED
 
+Theorem inl_eval_operand:
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
+  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (case op of Var v => Var (f.if_var v) | _ => op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint (tn with t_var := f.if_tvar) op) x y
+Proof
+  Cases_on `op` >> simp[eval_operand_def, op_prov_def, op_taint_def] >>
+  rpt strip_tac
+  >- simp[inl_value_agree_def, word_agree_except_def]
+  >- (fs[inl_vars_agree_def, op_taint_def] >> metis_tac[]) >>
+  qexists_tac `x` >> fs[inl_value_agree_def, word_agree_except_def] >> metis_tac[]
+QED
+
 Theorem inl_eval_cloned_scalar:
   f.if_var = STRCAT prefix /\ inl_vars_agree sites dyn f t /\
   f.if_state.vs_labels = t.vs_labels /\
@@ -219,13 +346,11 @@ Theorem inl_eval_cloned_scalar:
   eval_operand op f.if_state = SOME x ==>
   eval_operand (clone_operand prefix labels op) t = SOME x
 Proof
-  Cases_on `op` >>
-  simp[clone_operand_def, eval_operand_def] >> rpt strip_tac >>
-  gs[eval_operand_def] >>
-  fs[inl_vars_agree_def] >>
-  rename1 `lookup_var v f.if_state = SOME x` >>
-  qpat_x_assum `!u w. _` (qspecl_then [`v`, `x`] mp_tac) >>
-  asm_simp_tac (srw_ss()) [inl_value_agree_def] >>
+  strip_tac >>
+  mp_tac (Q.INST [`tn` |-> `entry_taint`] (SPEC_ALL inl_eval_operand)) >>
+  impl_tac >- metis_tac[] >>
+  Cases_on `op` >> simp[inl_value_agree_def, clone_operand_def, op_prov_def, op_taint_def] >>
+  rpt strip_tac >> fs[op_taint_def] >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
 QED
 
@@ -348,6 +473,59 @@ Proof
      simp[] >> irule inl_vars_agree_disjoint_write >> simp[] >> metis_tac[]) >>
   gvs[inl_frontier_def, o1LowerDloadSharedTheory.ld_shared_agree_def,
       update_var_def]
+QED
+
+Theorem inl_mload_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  i.inst_opcode = MLOAD /\ j.inst_opcode = MLOAD /\
+  i.inst_operands = [a] /\ j.inst_operands = [b] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [f.if_var v] /\
+  eval_operand a f.if_state = SOME x /\ eval_operand b t = SOME y /\
+  (!k. k < 32 /\ w2n x+k NOTIN tn.t_mem ==>
+    inl_memory_demand sites dyn lo tn.t_mem (w2n x+k) (w2n y+k)) /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) ==>
+  ?s' t'. step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t' /\
+    let tn' = step_taint i f.if_state s' tn in
+    inl_R lo D tn' sites dyn clone_ids
+      ((f with <|if_state := s';
+         if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+Proof
+  strip_tac >>
+  qabbrev_tac `s' = update_var v (mload (w2n x) f.if_state) f.if_state` >>
+  qabbrev_tac `t' = update_var (f.if_var v) (mload (w2n y) t) t` >>
+  qexistsl_tac [`s'`, `t'`] >>
+  `step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t'` by
+    simp[step_inst_base_opcode_eqs, exec_read1_def, Abbr`s'`, Abbr`t'`] >>
+  simp[LET_THM] >>
+  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
+  `tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+   tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+   tn'.t_var = tn.t_var |+ (v,mem_word_taint tn.t_mem (w2n x))` by
+    simp[Abbr`tn'`, Abbr`s'`, step_taint_def, out_taint_def, mem_taint_def,
+         frameRelocationMemoryTheory.new_site_bytes_unchanged,
+         step_writes_def, source_memory_write_ranges_def,
+         written_taint_def, range_bytes_def, store_taint_def, imm_taint_def,
+         adopt_reset_def, set_var_taint_def, update_var_def] >>
+  `word_agree_except (mem_word_taint tn.t_mem (w2n x))
+     (mload (w2n x) f.if_state) (mload (w2n y) t)` by
+    (irule demand_agree_mload >>
+     qexists_tac `inl_memory_demand sites dyn lo tn.t_mem` >>
+     fs[inl_R_def, LET_THM, inl_site_memory_demand, mem_word_taint_def] >>
+     metis_tac[]) >>
+  `inl_R lo D tn' sites dyn clone_ids (f::rest) t` by
+    (qpat_x_assum `inl_R _ _ tn _ _ _ _ _` mp_tac >>
+     PURE_REWRITE_TAC [inl_R_def, LET_THM, ld_shared_agree_def,
+       ASSUME ``tn'.t_mem = tn.t_mem``, ASSUME ``tn'.t_stor = tn.t_stor``,
+       ASSUME ``tn'.t_trans = tn.t_trans``, ASSUME ``tn'.t_imm = tn.t_imm``] >>
+     REWRITE_TAC[]) >>
+  simp_tac (srw_ss()) [Abbr`t'`] >>
+  irule inl_R_write >>
+  fs[Abbr`s'`, INJ_DEF, occurrence_step_def, occurrence_out_def,
+     step_prov_def, out_prov_def, set_prov_def, op_taint_def,
+     FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, inl_value_agree_def] >>
+  qexists_tac `mload (w2n x) f.if_state` >> simp[]
 QED
 
 Theorem inl_caller_arg:
