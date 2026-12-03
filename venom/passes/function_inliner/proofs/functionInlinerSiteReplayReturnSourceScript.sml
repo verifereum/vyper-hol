@@ -3,7 +3,7 @@ Ancestors
   functionInlinerSiteRun functionInlinerSiteInv functionInlinerSiteFitVarSupport
   functionInlinerWf functionInlinerContract frameRawProjection
   frameReachableAssignAlias allocaFrontierBound cfgTransform list string
-  finite_map pred_set combin venomWf
+  finite_map pred_set combin venomWf cfgTransformProofs functionInlinerDefs
 
 Theorem inl_replay_frame_function:
   inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
@@ -72,4 +72,26 @@ Proof
   `isPREFIX (inline_prefix ist.is_inline_count) (STRCAT (inline_prefix ist.is_inline_count) v)` by
     metis_tac[stringTheory.isPREFIX_STRCAT] >>
   metis_tac[inl_replay_caller_namespace]
+QED
+
+Theorem inl_replay_clone_output_disjoint:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
+  active_inst site.site_caller call s ==>
+  !v. MEM v call.inst_outputs ==>
+      ~MEM (Var v) (MAP (clone_operand site.site_prefix labs) ops)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `site.site_prefix = inline_prefix ist.is_inline_count /\
+   MEM site.site_caller (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
+  rpt strip_tac >>
+  `MEM v (fn_all_vars site.site_caller)` by
+    (qpat_x_assum `active_inst _ _ _` (strip_assume_tac o PURE_REWRITE_RULE [contextCodegenRelTheory.active_inst_def]) >>
+     irule inst_output_in_fn_all_vars >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[EL_MEM]) >>
+  `~isPREFIX (inline_prefix ist.is_inline_count) v` by
+    (irule inl_replay_caller_namespace >> metis_tac[]) >>
+  qpat_x_assum `MEM (Var _) (MAP _ _)` (strip_assume_tac o PURE_REWRITE_RULE [MEM_MAP]) >>
+  rename1 `Var v = clone_operand _ _ op` >>
+  Cases_on `op` >> fs[clone_operand_def, AllCaseEqs()] >>
+  metis_tac[stringTheory.isPREFIX_STRCAT]
 QED
