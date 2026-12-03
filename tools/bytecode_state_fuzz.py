@@ -20,15 +20,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import random
-import re
 import selectors
 import subprocess
 import sys
 import traceback
 import warnings
 
-from bytecode_fuzz import Program
+from bytecode_program import generated_deployment, generated_source, plan_calls
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests/.emit/run-test"
@@ -56,104 +54,8 @@ SMOKE_CALLS = [
 ]
 
 
-def generated_source(seed: str) -> str:
-    """Keep Program's expressions, adding bounded full-world state operations."""
-    return """state_initial: uint256
-state_creations: uint256
-
-@deploy
-@payable
-def __init__(initial: uint256):
-    assert initial <= 32
-    assert msg.value <= 128
-    self.state_initial = initial
-
-""" + Program(random.Random(seed)).generate() + """
-@external
-@payable
-def state_fund():
-    assert msg.value <= 32
-
-@external
-def state_send(recipient: address, amount: uint256):
-    assert amount <= 16
-    send(recipient, amount)
-
-@external
-@payable
-def state_create(amount: uint256) -> address:
-    assert msg.value <= 32
-    assert amount <= 16
-    assert self.state_creations < 2
-    self.state_creations += 1
-    return create_copy_of(self, value=amount)
-"""
-
-
-def generated_deployment(seed: str) -> dict:
-    """Endow every generated deployment enough for its successful call prefix."""
-    rng = random.Random(f"{seed}:deployment")
-    return {"constructor_args": [rng.randint(1, 32)],
-            "deployment_value": rng.randint(64, 128)}
-
-
 def write_json(path: Path, value) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n")
-
-
-def abi_value(item: dict, rng: random.Random, addresses: tuple) -> object:
-    """Produce boundary-heavy ABI values for bytecode_fuzz.Program's types."""
-    ty = item["type"]
-    array = re.fullmatch(r"(.+)\[([0-9]*)\]", ty)
-    if array:
-        element = {**item, "type": array[1]}
-        # Program's only dynamic array type is DynArray[uint256, 3].
-        length = int(array[2]) if array[2] else rng.randrange(4)
-        return [abi_value(element, rng, addresses) for _ in range(length)]
-    integer = re.fullmatch(r"(u?int)([0-9]+)", ty)
-    if integer:
-        bits = int(integer[2])
-        low, high = ((0, 2**bits - 1) if integer[1] == "uint"
-                     else (-2**(bits - 1), 2**(bits - 1) - 1))
-        return rng.choice([low, low + 1, 0, 1, high - 1, high,
-                           rng.randint(low, high)])
-    if ty == "bool":
-        return bool(rng.getrandbits(1))
-    if ty == "address":
-        return rng.choice(addresses)
-    fixed_bytes = re.fullmatch(r"bytes([0-9]+)", ty)
-    if fixed_bytes:
-        return "0x" + rng.randbytes(int(fixed_bytes[1])).hex()
-    raise ValueError(f"unsupported generated ABI type: {ty}")
-
-
-def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
-               *, generated: bool = False) -> list[dict]:
-    rng = random.Random(seed)
-    functions = [item for item in abi if item.get("type") == "function"]
-    if not functions:
-        raise ValueError("generated program has no external functions")
-    prefix = []
-    if generated:
-        # ReferenceRun lists its funded EOAs first and the deployed contract last.
-        # These small values succeed independently of Program's random arithmetic
-        # and assertions, rather than hoping a full-width amount is affordable.
-        amount = rng.randint(1, 16)
-        prefix = [
-            {"function": "state_fund", "args": [], "value": rng.randint(1, 32)},
-            {"function": "state_send",
-             "args": [rng.choice(addresses[:-1]), rng.randint(1, 16)]},
-            {"function": "state_create", "args": [amount], "value": amount},
-        ][:count]
-        functions = [item for item in functions
-                     if item["name"] not in ("state_fund", "state_send", "state_create")]
-    rng.shuffle(functions)
-    return prefix + [
-        {"function": item["name"],
-         "args": [abi_value(arg, rng, addresses) for arg in item["inputs"]]}
-        for item in (functions[index % len(functions)]
-                     for index in range(count - len(prefix)))
-    ]
 
 
 def load_scenario(path: Path) -> dict:
@@ -351,7 +253,8 @@ def main(argv=None) -> int:
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--calls-per-case", type=int, default=6)
+    parser.add_argument("--calls-per-case", type=int, default=15,
+                        help="truncate the planned prefix, then fill with ABI calls (default: 15)")
     parser.add_argument("--timeout", type=float, default=30, help="native timeout per case in seconds")
     parser.add_argument("--reference-timeout", type=float, default=60)
     parser.add_argument("--optimize", choices=("none", "gas", "codesize"), default="none")
