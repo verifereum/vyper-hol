@@ -5459,12 +5459,11 @@ Proof
   drule opcodeClassTheory.step_inst_abort_opcodes >> rpt strip_tac >>
   simp[is_terminator_def, dftDefsTheory.dft_abort_compatible_def,
        dftDefsTheory.dft_abort_kind_def] >>
-  simp[dftScheduleOrderTheory.dft_must_order_def,
-       venomEffectsTheory.read_effects_def,
-       venomEffectsTheory.write_effects_def,
-       venomEffectsTheory.all_effects_def,
-       pred_setTheory.DISJOINT_INSERT,
-       pred_setTheory.DISJOINT_INSERT']
+  rewrite_tac[dftScheduleOrderTheory.dft_must_order_def] >>
+  disj2_tac >> disj1_tac >>
+  simp[venomEffectsTheory.read_effects_def, venomEffectsTheory.write_effects_def] >>
+  simp[venomEffectsTheory.all_effects_def,
+       pred_setTheory.DISJOINT_INSERT, pred_setTheory.DISJOINT_INSERT']
 QED
 
 Theorem focus_live_residual_invoke_unrecorded:

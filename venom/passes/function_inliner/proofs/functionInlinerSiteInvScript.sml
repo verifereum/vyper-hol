@@ -83,7 +83,7 @@ Proof
   fs[fcg_path_def] >> metis_tac[RTC_CASES2]
 QED
 
-Theorem frame_reachable_inliner_ctx[local]:
+Theorem frame_reachable_inliner_ctx:
   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   frame_reachable vs C stk PG G tn fn inst s ==>
