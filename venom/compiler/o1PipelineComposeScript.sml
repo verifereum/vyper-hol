@@ -242,8 +242,8 @@ Proof
           drule_all (Q.INST
             [`D` |-> `<| d_stor := K (K {}); d_trans := K (K {});
                          d_imm := K {}; d_ret := K {} |>`]
-            dft_ctx_sim_gas_revert_payload) >>
-          disch_then (qx_choose_then `vi` strip_assume_tac) >>
+            dft_ctx_sim_gas_oracle) >>
+          disch_then (qx_choosel_then [`vi`, `orc`] strip_assume_tac) >>
           `EVERY wf_ssa C'.ctx_functions` by metis_tac[dft_stage_wf_ssa] >>
           qexists_tac `vi` >> simp[o1_inv_def, o1_ssa_inv_def] >> rpt strip_tac
           >- (qpat_x_assum `ctx_sim_fuel I _ C C' vi vo` mp_tac >>
@@ -373,6 +373,30 @@ Proof
   disch_then drule_all >> simp[]
 QED
 
+Theorem o1_pre_walk_stage:
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
+    SOME (pre, s') /\
+  o1_ctx_shape unit.cu_context /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s ==>
+  ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
+    unit.cu_context pre.cu_context /\ o1_ctx_shape pre.cu_context
+Proof
+  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
+     unit.cu_context mid.cu_context /\
+   o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
+    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
+       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
+     simp[o1_contract_simplify_cfg_pre_walk]) >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
+     mid.cu_context pre.cu_context` by
+    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
+       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
+     simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
+  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
+  simp[]
+QED
+
 Theorem o1_pre_walk_sim:
   run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
     SOME (unit', s') /\
@@ -461,20 +485,9 @@ Theorem o1_pre_walk_rows:
    EVERY no_raw_fmp_ops unit'.cu_context.ctx_functions) /\
   EVERY fmp_sig_no_param unit'.cu_context.ctx_functions
 Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                  `u` |-> `unit`, `u'` |-> `mid`, `s'` |-> `t`]
-            mapped_pass_stage) >>
-  impl_tac >- simp[o1_contract_simplify_cfg_pre_walk] >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_DretDesugar`,
-                  `u` |-> `mid`, `s` |-> `t`, `u'` |-> `unit'`]
-            mapped_pass_stage) >>
-  impl_tac
-  >- simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace] >>
-  strip_tac >>
-  `unit'.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
-  `EVERY make_ssa_input_ok mid.cu_context.ctx_functions` by
-    (`mid.cu_context.ctx_functions =
+  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
+  `EVERY make_ssa_input_ok unit'.cu_context.ctx_functions` by
+    (`unit'.cu_context.ctx_functions =
         MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
        metis_tac[simplify_cfg_stage_functions] >>
      asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
@@ -485,8 +498,8 @@ Proof
          res_tac >> gvs[raw_opcode_ok_def]) >>
      qexists_tac `unit.cu_context` >> fs[o1_ctx_shape_def, EVERY_MEM]) >>
   `~ctx_has_dalloca unit.cu_context ==>
-   EVERY no_raw_fmp_ops mid.cu_context.ctx_functions` by
-    (strip_tac >> mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `mid.cu_context`,
+   EVERY no_raw_fmp_ops unit'.cu_context.ctx_functions` by
+    (strip_tac >> mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
                      `pass` |-> `CFP_Simple VP_SimplifyCFG`,
                      `view` |-> `any_view`, `P` |-> `no_raw_fmp_ops`]
                ctx_pass_stage_every) >>
@@ -500,8 +513,8 @@ Proof
          simp[] >> metis_tac[]) >>
      simp[EVERY_MEM] >> metis_tac[source_no_raw_fmp_ops]) >>
      simp[]) >>
-  `EVERY pre_fmp_ops mid.cu_context.ctx_functions` by
-    (`mid.cu_context.ctx_functions =
+  `EVERY pre_fmp_ops unit'.cu_context.ctx_functions` by
+    (`unit'.cu_context.ctx_functions =
         MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
        metis_tac[simplify_cfg_stage_functions] >>
      asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
@@ -509,8 +522,8 @@ Proof
      simp[pre_fmp_ops_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
      irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
      fs[pre_fmp_opcode_def]) >>
-  `EVERY fmp_sig_no_param mid.cu_context.ctx_functions` by
-    (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `mid.cu_context`,
+  `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by
+    (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
                      `pass` |-> `CFP_Simple VP_SimplifyCFG`,
                      `view` |-> `any_view`, `P` |-> `fmp_sig_no_param`]
                ctx_pass_stage_every) >>
@@ -950,19 +963,7 @@ Theorem o1_pre_walk_revert_payload:
   ?tpost. run_context fuel pre.cu_context vs = Abort Revert_abort tpost /\
           tpost.vs_returndata = post.vs_returndata
 Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) any_view
-     unit.cu_context mid.cu_context /\
-   o1_ctx_shape mid.cu_context /\ unit_labels_wf mid /\ ir_supply_inst_ok t` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_SimplifyCFG) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
-     simp[o1_contract_simplify_cfg_pre_walk]) >>
-  `ctx_pass_stage rpolicy (CFP_Simple VP_DretDesugar) any_view
-     mid.cu_context pre.cu_context` by
-    (qpat_assum `run_mapped_functions _ (CFP_Simple VP_DretDesugar) _ _ = _`
-       (mp_then (Pat `run_mapped_functions _ _ _ _ = _`) mp_tac mapped_pass_stage) >>
-     simp[o1_contract_dret_desugar_pre_walk, unit_labels_wf_namespace]) >>
-  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
+  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
     (gvs[o1_ctx_shape_def, o1_pre_walk_inv_def, EVERY_MEM] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
