@@ -16,13 +16,8 @@ Theorem layout_prefix_alias_success:
   (!p q. same_after_assigns (i::xs) p q ==>
     eval_operand p post = eval_operand q post)
 Proof
-  rpt strip_tac >>
-  Cases_on `p = q` >- gvs[] >>
-  Cases_on `step_back_assign i p` >>
-  Cases_on `step_back_assign i q` >>
-  gvs[contextCodegenRelTheory.same_after_assigns_def] >>
-  imp_res_tac m2v_step_back_assign_eval >>
-  metis_tac[]
+  strip_tac >> match_mp_tac frameReachableAssignAliasTheory.frame_alias_advance_cons >>
+  simp[] >> rpt strip_tac >> drule_all frameReachableAssignAliasTheory.frame_alias_step_operand >> simp[]
 QED
 
 Theorem layout_prefix_alias_index:

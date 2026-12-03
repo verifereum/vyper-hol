@@ -6,7 +6,7 @@ Ancestors lowerDloadPtrRegion lowerDloadPtrRel lowerDloadPtrCompare lowerDloadPt
   venomExecSemantics venomState venomInst lowerDloadSupplyProofs rich_list finite_map words list pred_set
   contextCodegenRel codegenRel memLocDefs pointerConfinedDefs arithmetic
   lowerDloadPtrAggregate lowerDloadPtrSupport lowerDloadPtrCall o1PassContract
-  unitShapeDefs venomWf
+  unitShapeDefs venomWf frameReachableAssignAlias
 
 Theorem dload_matched_defined_provenance:
   dload_vars_match fl fs V G H tn un s t /\ s.vs_labels = t.vs_labels /\
@@ -1045,124 +1045,6 @@ Proof
   drule_then assume_tac venomExecProofsTheory.eval_phis_preserves_current_bb >> gvs[]
 QED
 
-Theorem dload_backward_operand_return[local]:
-  bind_outputs i.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state s se)) = SOME t ==>
-  t.vs_current_bb = s.vs_current_bb /\
-  (!op p. i.inst_opcode = INVOKE /\ step_back_assign i op = SOME p ==>
-    eval_operand op t = eval_operand p s)
-Proof
-  strip_tac >> conj_tac
-  >- (`t.vs_current_bb = (adopt_return_fmp ret (merge_callee_state s se)).vs_current_bb` by
-        (irule venomInstProofs1Theory.bind_outputs_preserves >>
-         simp[update_var_def] >> metis_tac[]) >>
-      Cases_on `ret.iret_adopt_fmp` >> gvs[adopt_return_fmp_def, merge_callee_state_def]) >>
-  rpt strip_tac >> Cases_on `op` >> gvs[step_back_assign_def, AllCaseEqs(), eval_operand_def]
-  >- (drule_all dftGasInvCallPartnerTheory.inv_bind_outputs_lookup_outside >>
-      Cases_on `ret.iret_adopt_fmp` >>
-      simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def]) >>
-  `t.vs_labels = (adopt_return_fmp ret (merge_callee_state s se)).vs_labels` by
-    (irule venomInstProofs1Theory.bind_outputs_preserves >>
-     simp[update_var_def] >> metis_tac[]) >>
-  Cases_on `ret.iret_adopt_fmp` >> gvs[adopt_return_fmp_def, merge_callee_state_def]
-QED
-
-Theorem dload_forward_prefix_advance[local]:
-  get_instruction bb s.vs_inst_idx = SOME i /\
-  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-          eval_operand p s = eval_operand q s) /\
-  (!a b. step_back_assign i a = SOME b ==> eval_operand a t = eval_operand b s) /\
-  same_after_assigns (REVERSE (TAKE (SUC s.vs_inst_idx) bb.bb_instructions)) p q ==>
-  eval_operand p (t with vs_inst_idx := SUC s.vs_inst_idx) =
-  eval_operand q (t with vs_inst_idx := SUC s.vs_inst_idx)
-Proof
-  simp[instIdxIndepTheory.eval_op_inst_idx] >>
-  strip_tac >> Cases_on `p = q` >- simp[] >>
-  gvs[get_instruction_def, AllCaseEqs(), TAKE_SUC_BY_TAKE, REVERSE_SNOC,
-      same_after_assigns_def] >>
-  Cases_on `step_back_assign (EL s.vs_inst_idx bb.bb_instructions) p` >> gvs[] >>
-  Cases_on `step_back_assign (EL s.vs_inst_idx bb.bb_instructions) q` >> gvs[] >>
-  metis_tac[]
-QED
-
-(* Forwarding compares each resolved operand with the copy operand at
-   the opener. This prefix invariant validates those comparisons, including
-   in callers suspended across INVOKE. *)
-Theorem dload_reached_resolver_prefix[local]:
-  !vs ctx stk PG G tn fn i s.
-    frame_reachable vs ctx stk PG G tn fn i s ==>
-    (!bb p q. ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
-       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-       same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-       eval_operand p s = eval_operand q s) /\
-    EVERY (\cf. active_inst cf.cf_fn cf.cf_inst cf.cf_state /\
-      cf.cf_inst.inst_opcode = INVOKE /\
-      !bb p q. ALL_DISTINCT (MAP (\bb. bb.bb_label) cf.cf_fn.fn_blocks) /\
-        lookup_block cf.cf_state.vs_current_bb cf.cf_fn.fn_blocks = SOME bb /\
-        same_after_assigns (REVERSE (TAKE cf.cf_state.vs_inst_idx bb.bb_instructions)) p q ==>
-        eval_operand p cf.cf_state = eval_operand q cf.cf_state) stk
-Proof
-  `!is p q. same_after_assigns (REVERSE (TAKE (phi_prefix_length is) is)) p q ==>
-      p = q` by
-    (rpt gen_tac >>
-     `EVERY (\i. i.inst_opcode <> ASSIGN) (REVERSE (TAKE (phi_prefix_length is) is))` by
-       (simp[EVERY_REVERSE] >>
-        qspec_then `is` mp_tac analysisSimProofsBaseTheory.phi_prefix_all_phi >>
-        simp[EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >> simp[]) >>
-     pop_assum (mp_tac o MATCH_MP same_after_nonassign_chunk) >>
-     disch_then (qspecl_then [`[]`, `p`, `q`] mp_tac) >>
-     simp[same_after_assigns_def] >> metis_tac[]) >>
-  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
-  >- (rpt strip_tac >> simp[] >> drule_all dload_fetch_after_entry >> metis_tac[])
-  >- (rpt strip_tac >> simp[] >>
-      rename1 `step_inst _ _ inst s = OK t` >>
-      `t.vs_current_bb = s.vs_current_bb` by
-        (drule_all venomInstProofsTheory.step_preserves_control_flow >> simp[]) >>
-      `!op p. step_back_assign inst op = SOME p ==> eval_operand op t = eval_operand p s` by
-        (Cases
-         >- simp[step_back_assign_def, eval_operand_def]
-         >- (rename1 `step_back_assign inst (Var v) = SOME _ ==> _` >>
-             rpt strip_tac >> Cases_on `MEM v inst.inst_outputs`
-             >- (`inst.inst_opcode = ASSIGN` by
-                   (Cases_on `inst.inst_opcode = ASSIGN` >> gvs[step_back_assign_def]) >>
-                 drule lowerDloadPtrOrdinaryTheory.assign_step_success >>
-                 disch_then (fn th =>
-                   qpat_x_assum `step_inst _ _ inst s = OK t`
-                     (strip_assume_tac o REWRITE_RULE [th])) >>
-                 gvs[] >> rename1 `eval_operand (Var out) _ = _` >>
-                 drule_all contextCodegenRelPropsTheory.step_back_assign_copy >>
-                 disch_then (qspec_then `Var out` assume_tac) >>
-                 gvs[eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE]) >>
-             `step_back_assign inst (Var v) = SOME (Var v)` by
-               (irule contextCodegenRelPropsTheory.step_back_assign_no_write >> simp[]) >>
-             `lookup_var v t = lookup_var v s` by
-               (drule_all venomInstProofsTheory.step_preserves_non_output_vars >> simp[]) >>
-             gvs[eval_operand_def]) >>
-         drule_then assume_tac venomExecProofsTheory.step_inst_preserves_labels_always >>
-         simp[step_back_assign_def, eval_operand_def]) >>
-      gvs[] >>
-      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by metis_tac[] >>
-      `ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
-      `get_instruction bb s.vs_inst_idx = SOME inst` by
-        (qpat_assum `active_inst fn inst s`
-           (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
-         simp[]) >>
-      irule dload_forward_prefix_advance >> goal_assum (drule_at Any) >>
-      simp[])
-  >- (rpt strip_tac >> simp[] >> drule_all dload_fetch_after_entry >> metis_tac[])
-  >- (rpt strip_tac >> gvs[] >> drule_all dload_fetch_after_entry >> metis_tac[]) >>
-  rpt strip_tac >> gvs[] >>
-  drule dload_backward_operand_return >> strip_tac >> gvs[] >>
-  `lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb` by metis_tac[] >>
-  `ALL_DISTINCT (fn_labels f.cf_fn)` by simp[fn_labels_def] >>
-  `get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by
-    (qpat_assum `active_inst f.cf_fn f.cf_inst f.cf_state`
-       (mp_then (Pos last) mp_tac lowerDloadPtrRawReachableTheory.active_inst_block_lookup) >>
-     simp[]) >>
-  irule dload_forward_prefix_advance >> goal_assum (drule_at Any) >>
-  simp[]
-QED
-
 Theorem dload_forward_resolve_snoc[local]:
   a < k /\ get_instruction bb k = SOME i ==>
   REVERSE (TAKE (k - a) (DROP (SUC a) bb.bb_instructions)) =
@@ -1266,10 +1148,11 @@ Resume dload_forward_window_clean[copy]:
   drule_all dload_forward_copy_clears >>
   disch_then (qspecl_then [`tn`, `SUC s'.vs_inst_idx`] strip_assume_tac) >>
   qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
-    (mp_tac o MATCH_MP dload_reached_resolver_prefix) >>
+    (mp_tac o MATCH_MP frame_alias_reachable_invariant) >>
   simp[] >> strip_tac >>
   `eval_operand d s = eval_operand p s /\ eval_operand n s = eval_operand sz s` by
-    (conj_tac >> first_x_assum irule >> gvs[resolve_block_assigns_def]) >>
+    (conj_tac >> qpat_assum `!p q. _ ==> eval_operand p s = eval_operand q s` irule >>
+     first_assum ACCEPT_TAC) >>
   fs[memory_range_of_operands_def]
 QED
 
@@ -1296,10 +1179,10 @@ QED
 
 Resume dload_forward_window_clean[return]:
   rpt strip_tac >> gvs[] >>
-  drule dload_backward_operand_return >> strip_tac >>
+  drule frameHistoryCfgTheory.return_binding_current_bb >> strip_tac >>
   `lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb` by metis_tac[] >>
   qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _`
-    (mp_tac o MATCH_MP dload_reached_resolver_prefix) >>
+    (mp_tac o MATCH_MP frame_alias_reachable_invariant) >>
   simp[] >> strip_tac >>
   `ALL_DISTINCT (fn_labels f.cf_fn)` by simp[fn_labels_def] >>
   `get_instruction bb f.cf_state.vs_inst_idx = SOME f.cf_inst` by

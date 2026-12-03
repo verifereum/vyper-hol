@@ -700,8 +700,9 @@ Theorem external_copy_control_fields:
   s'.vs_current_bb = s.vs_current_bb /\ s'.vs_prev_bb = s.vs_prev_bb /\
   s'.vs_inst_idx = s.vs_inst_idx
 Proof
-  strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(),
-    write_memory_with_expansion_def]
+  strip_tac >>
+  `~is_terminator i.inst_opcode` by gvs[is_terminator_def] >>
+  drule_all venomInstProofsTheory.step_preserves_control_flow >> simp[]
 QED
 
 Theorem dload_actual_copy_terminal_next:
@@ -790,25 +791,18 @@ Theorem dload_copy_exempt_terminal_slice:
     SUC t.vs_inst_idx + LENGTH mid <= LENGTH tb.bb_instructions /\
     EVERY (\j. j.inst_opcode = ASSIGN) (FRONT mid) /\
     (LAST mid).inst_opcode = REVERT /\
-    (revert_forward_pair tb t.vs_inst_idx
-       (SUC t.vs_inst_idx + LENGTH mid - 1) \/ LENGTH mid = 1)
+    revert_forward_pair tb t.vs_inst_idx (SUC t.vs_inst_idx + LENGTH mid - 1)
 Proof
-  strip_tac
-  >- (gvs[in_revert_forward_def, revert_forward_at_def] >>
-      `get_instruction bb t.vs_inst_idx = SOME i` by
-        (gvs[active_inst_def] >>
-         drule_all venomExecProofsTheory.MEM_lookup_block >> strip_tac >>
-         gvs[get_instruction_def]) >>
-      `?b. revert_forward_pair bb t.vs_inst_idx b` by
-        (gvs[revert_forward_pair_def] >> metis_tac[]) >>
-      drule revert_forward_pair_terminal_slice >> strip_tac >>
-      qexists `mid` >> gvs[arithmeticTheory.ADD_COMM]) >>
-  gvs[] >>
-  qpat_x_assum `active_inst g rinst _` mp_tac >>
-  simp[active_inst_def, get_instruction_def, AllCaseEqs()] >> strip_tac >>
-  qexistsl [`bb`,`[rinst]`] >> gvs[] >>
-  simp[TAKE1_DROP, LENGTH_DROP] >>
-  irule venomExecProofsTheory.MEM_lookup_block >> simp[]
+  strip_tac >>
+  gvs[in_revert_forward_def, revert_forward_at_def] >>
+  `get_instruction bb t.vs_inst_idx = SOME i` by
+    (gvs[active_inst_def] >>
+     drule_all venomExecProofsTheory.MEM_lookup_block >> strip_tac >>
+     gvs[get_instruction_def]) >>
+  `?b. revert_forward_pair bb t.vs_inst_idx b` by
+    (gvs[revert_forward_pair_def] >> metis_tac[]) >>
+  drule revert_forward_pair_terminal_slice >> strip_tac >>
+  qexists `mid` >> gvs[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem dload_control_cover_terminal_slice:
@@ -927,8 +921,7 @@ Theorem dload_actual_copy_terminal_entry:
       ?pre u. lower_dload_insts_supply bs
         (TAKE (ss.vs_inst_idx+k) bb.bb_instructions) = (pre,u) /\
         LENGTH pre = tt.vs_inst_idx+k) /\
-    (revert_forward_pair tb (tt.vs_inst_idx-1)
-       (tt.vs_inst_idx+LENGTH mid-1) \/ LENGTH mid = 1)
+    revert_forward_pair tb (tt.vs_inst_idx-1) (tt.vs_inst_idx+LENGTH mid-1)
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `active_inst g i t` by
@@ -1003,6 +996,27 @@ Proof
   `a+k < LENGTH xs` by decide_tac >>
   `EL k (TAKE (LENGTH mid) (DROP a xs)) = EL k mid` by simp[] >>
   gvs[EL_TAKE, EL_DROP, arithmeticTheory.ADD_COMM]
+QED
+
+Theorem dload_copy_slice_end:
+  mid <> [] /\
+  TAKE (LENGTH mid) (DROP (SUC i) tb.bb_instructions) = mid /\
+  LENGTH mid + SUC i <= LENGTH tb.bb_instructions ==>
+  get_instruction tb (i + LENGTH mid) = SOME (LAST mid) /\
+  TAKE (i + LENGTH mid - SUC i) (DROP (SUC i) tb.bb_instructions) = FRONT mid
+Proof
+  strip_tac >> `0 < LENGTH mid` by simp[LENGTH_NON_NIL] >>
+  conj_tac
+  >- (`EL (SUC i + (LENGTH mid - 1)) tb.bb_instructions = EL (LENGTH mid - 1) mid` by
+        (irule dload_slice_el >> simp[] >> decide_tac) >>
+      `SUC i + (LENGTH mid - 1) = i + LENGTH mid` by decide_tac >>
+      `i + LENGTH mid < LENGTH tb.bb_instructions` by decide_tac >>
+      qpat_assum `SUC i + (LENGTH mid - 1) = _` (fn idx =>
+        qpat_assum `EL (SUC i + _) _ = _` (assume_tac o PURE_REWRITE_RULE [idx])) >>
+      simp[get_instruction_def, LAST_EL, arithmeticTheory.PRE_SUB1]) >>
+  `i + LENGTH mid - SUC i = LENGTH mid - 1` by decide_tac >>
+  qspecl_then [`DROP (SUC i) tb.bb_instructions`, `LENGTH mid`] mp_tac FRONT_TAKE >>
+  (impl_tac >- (simp[LENGTH_DROP] >> decide_tac)) >> simp[]
 QED
 
 Theorem dload_slice_active:

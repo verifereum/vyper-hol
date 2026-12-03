@@ -1539,8 +1539,7 @@ Theorem ld_frame_copy_terminal_entry[local]:
       ?pre u. lower_dload_insts_supply bs
         (TAKE (ss.vs_inst_idx+k) bb.bb_instructions) = (pre,u) /\
         LENGTH pre = tt.vs_inst_idx+k) /\
-    (revert_forward_pair tb (tt.vs_inst_idx-1)
-       (tt.vs_inst_idx+LENGTH mid-1) \/ LENGTH mid = 1)
+    revert_forward_pair tb (tt.vs_inst_idx-1) (tt.vs_inst_idx+LENGTH mid-1)
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `active_inst g i t` by
@@ -2095,11 +2094,11 @@ Proof
     t0.vs_alloca_next + 32 < dimword (:256))` by suspend "reserve" >>
   `!bb sz. FLOOKUP t0.vs_allocas (EL 0 emitted).inst_id = SOME (bb,sz) ==>
     sz = 32 /\ bb + 32 < dimword (:256)` by suspend "cached" >>
-  irule dload_supply_prefix_safety >> simp[] >>
-  goal_assum (drule_at (Pat `dload_prefix_match`)) >>
-  goal_assum (drule_at (Pat `lower_dload_inst_supply`)) >>
-  qexistsl_tac [`off`,`out`,`x`] >>
-  rpt conj_tac >> first_assum (MATCH_ACCEPT_TAC o SIMP_RULE (srw_ss()) [])
+  irule dload_supply_prefix_safety >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`C'`, `H0`, `PH`, `av`, `cv`, `pfuel`, `i`, `after`,
+    `off`, `out`, `supply`, `t0`, `un0`, `x`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume ld_frame_dload_later_rows[shape]:
@@ -4301,57 +4300,11 @@ Resume ld_frame_actual_occurrence[singleton_copy_clean]:
     (`bb = tb` by
        (qpat_assum `lookup_block t0.vs_current_bb _ = SOME bb` mp_tac >> simp[]) >>
      qpat_x_assum `bb = tb` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
-  (* The entry witness does not give the aliases when the slice is a singleton. *)
-  `?j. revert_forward_pair tb t0.vs_inst_idx j` by
-    (qpat_x_assum `in_revert_forward (ld_image f) t0` mp_tac >>
-     simp[in_revert_forward_def, revert_forward_at_def] >>
-     strip_tac >- metis_tac[] >>
-     gvs[revert_forward_pair_def]) >>
-  `!k. k < LENGTH mid ==>
-       get_instruction tb (SUC t0.vs_inst_idx + k) = SOME (EL k mid)` by
-    (rpt strip_tac >>
-     `EL (SUC t0.vs_inst_idx + k) tb.bb_instructions = EL k mid` by
-       (irule dload_slice_el >> simp[]) >>
-     simp[get_instruction_def] >> decide_tac) >>
-  `0 < LENGTH mid` by simp[LENGTH_NON_NIL] >>
-  `get_instruction tb (t0.vs_inst_idx + LENGTH mid) = SOME (LAST mid)` by
-    (`SUC t0.vs_inst_idx + (LENGTH mid - 1) = t0.vs_inst_idx + LENGTH mid` by
-       decide_tac >>
-     qpat_assum `!k. k < LENGTH mid ==> get_instruction _ _ = _`
-       (qspec_then `LENGTH mid - 1` mp_tac) >>
-     (impl_tac >- decide_tac) >> strip_tac >>
-     qpat_assum `SUC t0.vs_inst_idx + (LENGTH mid - 1) = _`
-       (fn h => pure_once_rewrite_tac[GSYM h]) >>
-     simp[LAST_EL, arithmeticTheory.PRE_SUB1]) >>
-  (* Neither slice can run past the other's REVERT through ASSIGNs. *)
   `revert_forward_pair tb t0.vs_inst_idx (t0.vs_inst_idx + LENGTH mid)` by
-    (`t0.vs_inst_idx < j` by fs[revert_forward_pair_def] >>
-     Cases_on `j = t0.vs_inst_idx + LENGTH mid`
-     >- (qpat_x_assum `j = _` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
-     Cases_on `t0.vs_inst_idx + LENGTH mid < j`
-     >- (qpat_x_assum `revert_forward_pair _ _ j` mp_tac >>
-         simp[revert_forward_pair_def] >> strip_tac >>
-         qpat_x_assum `!k i. _ /\ _ /\ get_instruction _ k = SOME i ==> _`
-           (qspecl_then [`t0.vs_inst_idx + LENGTH mid`,`LAST mid`] mp_tac) >>
-         (impl_tac >- (conj_tac >- decide_tac >> simp[])) >> simp[]) >>
-     `j = SUC t0.vs_inst_idx + (j - SUC t0.vs_inst_idx) /\
-      j - SUC t0.vs_inst_idx < LENGTH mid` by decide_tac >>
-     `get_instruction tb j = SOME (EL (j - SUC t0.vs_inst_idx) mid)` by
-       (qpat_assum `!k. k < LENGTH mid ==> get_instruction _ _ = _`
-          (qspec_then `j - SUC t0.vs_inst_idx` mp_tac) >>
-        (impl_tac >- simp[]) >>
-        qpat_assum `j = SUC t0.vs_inst_idx + _`
-          (fn h => disch_then (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM h]))) >>
-     `(EL (j - SUC t0.vs_inst_idx) mid).inst_opcode = ASSIGN` by
-       (irule (cj 1 dload_terminal_slice_opcode) >> simp[] >> decide_tac) >>
-     qpat_x_assum `revert_forward_pair _ _ j` mp_tac >> simp[revert_forward_pair_def]) >>
-  `TAKE (t0.vs_inst_idx + LENGTH mid - SUC t0.vs_inst_idx)
-    (DROP (SUC t0.vs_inst_idx) tb.bb_instructions) = FRONT mid` by
-    (`t0.vs_inst_idx + LENGTH mid - SUC t0.vs_inst_idx = LENGTH mid - 1` by
-       decide_tac >>
-     qspecl_then [`DROP (SUC t0.vs_inst_idx) tb.bb_instructions`,`LENGTH mid`]
-       mp_tac FRONT_TAKE >>
-     (impl_tac >- (simp[LENGTH_DROP] >> decide_tac)) >> simp[]) >>
+    (`LENGTH mid + SUC t0.vs_inst_idx - 1 = t0.vs_inst_idx + LENGTH mid` by decide_tac >>
+     qpat_assum `LENGTH mid + SUC t0.vs_inst_idx - 1 = _` (fn idx =>
+       qpat_assum `revert_forward_pair tb _ _` (ACCEPT_TAC o PURE_REWRITE_RULE [idx]))) >>
+  drule_all dload_copy_slice_end >> strip_tac >>
   suspend "singleton_copy_clean_range"
 QED
 
@@ -4936,7 +4889,8 @@ Resume ld_frame_actual_occurrence[singleton_alloca_fresh_pack]:
   `ss.vs_memory = f.lf_src.vs_memory /\ s'.vs_memory = f.lf_tgt.vs_memory` by
     (qpat_assum `exec_alloca inst f.lf_src sz = OK ss` mp_tac >>
      qpat_assum `exec_alloca inst f.lf_tgt sz = OK s'` mp_tac >>
-     simp[NoAsms,exec_alloca_def,update_var_def,AllCaseEqs()] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[exec_alloca_def,update_var_def,AllCaseEqs()] >>
      rpt strip_tac >> gvs[]) >>
   `ld_dyn_agree (dyn_floor C vs) (step_taint inst f.lf_src ss tn).t_mem
      sn.vs_memory tnext.vs_memory` by

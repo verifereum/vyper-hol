@@ -4,6 +4,10 @@
  * the target's block run.  The INVOKE case is the hypothesis
  * fmp_invoke_sim, which the runner induction (fmpStageRunner) discharges.
  *
+ * The block-entry witnesses allow the target to be before its restores.
+ * The INVOKE revert callback preserves returndata when both calls revert,
+ * which gives the same guarantee for the two block runs.
+ *
  * TOP-LEVEL:
  *   fmp_stage_block_entry - a jump's block entry keeps the relation
  *   fmp_stage_block_sim   - one exec_block, from a point before its restores
@@ -184,41 +188,6 @@ Proof
   strip_tac >> qexists_tac `y` >> simp[]
 QED
 
-Theorem fmp_payload_operand_back[local]:
-  step_inst k C i s = OK t /\ step_back_assign i p = SOME old ==>
-  eval_operand p t = eval_operand old s
-Proof
-  strip_tac >> Cases_on `p` >> gvs[contextCodegenRelTheory.step_back_assign_def,
-                                  eval_operand_def]
-  >- (rename1 `lookup_var v t = _` >> Cases_on `MEM v i.inst_outputs` >>
-      gvs[AllCaseEqs()]
-      >- (fs[o1LowerDloadJointAssignTheory.ld_assign_success_iff] >>
-          gvs[eval_operand_def, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
-      simp[eval_operand_def, lookup_var_def] >>
-      metis_tac[fnAliasStepTheory.step_inst_ok_non_output_lookup]) >>
-  metis_tac[venomExecPropsTheory.step_inst_preserves_labels_always]
-QED
-
-Theorem fmp_payload_alias_next[local]:
-  get_instruction bb s.vs_inst_idx = SOME i /\ step_inst k C i s = OK t /\
-  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-     eval_operand p s = eval_operand q s) ==>
-  !p q. same_after_assigns (REVERSE (TAKE (SUC s.vs_inst_idx) bb.bb_instructions)) p q ==>
-    eval_operand p (t with vs_inst_idx := SUC s.vs_inst_idx) =
-    eval_operand q (t with vs_inst_idx := SUC s.vs_inst_idx)
-Proof
-  strip_tac >>
-  `TAKE (SUC s.vs_inst_idx) bb.bb_instructions =
-   SNOC i (TAKE s.vs_inst_idx bb.bb_instructions)` by
-    gvs[get_instruction_def, AllCaseEqs(), rich_listTheory.TAKE_SUC_BY_TAKE] >>
-  simp[REVERSE_SNOC, instIdxIndepTheory.eval_op_inst_idx] >>
-  rpt gen_tac >> Cases_on `p = q` >> simp[contextCodegenRelTheory.same_after_assigns_def] >>
-  Cases_on `step_back_assign i p` >> Cases_on `step_back_assign i q` >>
-  simp[] >> strip_tac >>
-  drule_all fmp_payload_operand_back >> disch_then (fn th => simp[th]) >>
-  metis_tac[fmp_payload_operand_back]
-QED
-
 Theorem fmp_payload_forward_slice[local]:
   revert_forward_pair bb s.vs_inst_idx j /\
   get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_operands = [dst;src;sz] /\
@@ -299,10 +268,9 @@ Proof
   Cases_on `step_inst k C h s` >> simp[] >> strip_tac >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
   qpat_x_assum `!s asms. _` (qspecl_then [`v`, `h::asms`] mp_tac) >>
-  simp[] >> (impl_tac
-    >- (rpt gen_tac >> Cases_on `p = q` >> simp[contextCodegenRelTheory.same_after_assigns_def] >>
-        Cases_on `step_back_assign h p` >> Cases_on `step_back_assign h q` >>
-        simp[] >> strip_tac >> metis_tac[fmp_payload_operand_back])) >>
+  simp[] >> impl_tac
+  >- (match_mp_tac frame_alias_advance_cons >> simp[] >>
+      rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]) >>
   simp[]
 QED
 
@@ -362,9 +330,9 @@ Proof
            revert_state_def, set_returndata_def] >>
       strip_tac >> gvs[]) >>
   `~is_terminator inst.inst_opcode` by
-    (drule step_inst_abort_opcodes >> rpt strip_tac >>
-     gvs[is_terminator_def, step_inst_non_invoke,
-         step_inst_base_opcode_eqs, AllCaseEqs()]) >>
+    (drule step_inst_abort_opcodes >> rpt strip_tac >> gvs[is_terminator_def] >>
+     qpat_x_assum `step_inst k C inst s = _` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   `se.vs_returndata = [] /\ te.vs_returndata = []` by
     (conj_tac
      >- (irule step_inst_base_abort_returndata >>
@@ -838,9 +806,10 @@ Proof
   mp_tac (Q.INST [`name` |-> `fn.fn_name`, `n` |-> `n1`, `u` |-> `t1`]
     fmp_payload_alias_run) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-  mp_tac (Q.INST [`C` |-> `C'`, `bb` |-> `bb'`, `i` |-> `inv'`,
-     `s` |-> `t1`, `t` |-> `t3`] fmp_payload_alias_next) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  mp_tac (Q.INST [`bb` |-> `bb'`, `i` |-> `inv'`,
+     `s` |-> `t1`, `t` |-> `t3`] frame_alias_advance) >>
+  impl_tac >- (simp[] >> rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]) >>
+  strip_tac >>
   qspecl_then [`s1`, `t3 with vs_inst_idx := SUC t1.vs_inst_idx`] mp_tac fmp_stage_block_succ >>
   impl_tac
   >- (conj_tac
@@ -1029,9 +998,10 @@ Proof
         (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
       qpat_x_assum `r' = OK _` SUBST_ALL_TAC >>
       drule_all source_next_active >> strip_tac >>
-      mp_tac (Q.INST [`C` |-> `C'`, `bb` |-> `bb'`, `i` |-> `inst`,
-         `s` |-> `t`, `t` |-> `t1`] fmp_payload_alias_next) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+      mp_tac (Q.INST [`bb` |-> `bb'`, `i` |-> `inst`,
+         `s` |-> `t`, `t` |-> `t1`] frame_alias_advance) >>
+      impl_tac >- (simp[] >> rpt strip_tac >> drule_all frame_alias_step_operand >> simp[]) >>
+      strip_tac >>
       qspecl_then [`s1`, `t1 with vs_inst_idx := SUC t.vs_inst_idx`] mp_tac fmp_stage_block_succ >>
       impl_tac
       >- (conj_tac
