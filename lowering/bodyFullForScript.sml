@@ -22,13 +22,6 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 11: bypassed to count breaks
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `it`
-  >- suspend "array"
-  >> suspend "range"
-QED
-*)
 Theorem compile_for_frag_full:
   !cx id typ it n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -70,13 +63,14 @@ Theorem compile_for_frag_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ it n body)))
       (eval_stmt cx (For id typ it n body)) es
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> Cases_on `it`
+  >- suspend "array"
+  >> suspend "range"
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 11: bypassed to count breaks
 Resume compile_for_frag_full[range]:
   irule bodyFullForRangeTheory.compile_for_range_frag_full >>
-  conj_tac >- (simp[] >> MATCH_ACCEPT_TAC (SRULE [] for_full_exit_scopes_gas_obs)) >>
+  conj_tac >- MATCH_ACCEPT_TAC for_full_exit_scopes_gas_obs >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >>
       drule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
@@ -87,16 +81,14 @@ Resume compile_for_frag_full[range]:
       (impl_tac >- first_assum ACCEPT_TAC) >>
       rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
       disch_then (irule o MATCH_MP bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules)) >>
-  conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_full_frame_compose) >>
-  conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_full_frame_pop) >>
+  conj_tac >- MATCH_ACCEPT_TAC for_full_frame_compose >>
+  conj_tac >- MATCH_ACCEPT_TAC for_full_frame_pop >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 11: bypassed to count breaks
 Resume compile_for_frag_full[array]:
   rename1 `For id typ (Array e) n body` >>
   Cases_on `?bd src name ts tr slot.
@@ -107,9 +99,9 @@ Resume compile_for_frag_full[array]:
   >- (pop_assum (qx_choosel_then [`bd`,`src`,`name`,`ts`,`tr`,`slot`] strip_assume_tac) >>
       qpat_assum `e = TopLevelName _ _` SUBST_ALL_TAC >>
       irule bodyFullForStorageRouteTheory.compile_for_storage_array_frag_full >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC stmtSimDefsTheory.alloca_frame_trans) >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC bodySimFullTheory.alloca_taint_kept_trans) >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC halt_exit_scopes_gas_obs) >>
+      conj_tac >- MATCH_ACCEPT_TAC stmtSimDefsTheory.alloca_frame_trans >>
+      conj_tac >- MATCH_ACCEPT_TAC bodySimFullTheory.alloca_taint_kept_trans >>
+      conj_tac >- MATCH_ACCEPT_TAC halt_exit_scopes_gas_obs >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
@@ -132,9 +124,7 @@ Resume compile_for_frag_full[array]:
   qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 11: bypassed to count breaks
 Resume compile_for_frag_full[nested_array]:
   `well_typed_expr env e` by
     fs[Once type_stmt_def, well_typed_iterator_def, AllCaseEqs()] >>
@@ -154,8 +144,5 @@ Resume compile_for_frag_full[nested_array]:
   conj_tac >- (qexistsl [`tgt`,`nid0`,`nid1`,`ts`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 11: bypassed to count breaks
 Finalise compile_for_frag_full
-*)
