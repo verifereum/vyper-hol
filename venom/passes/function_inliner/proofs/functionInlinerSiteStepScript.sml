@@ -108,6 +108,21 @@ Proof
   gvs[inl_target_view_def, FUN_FMAP_DEF]
 QED
 
+Theorem inl_target_view_write:
+  f'.if_state = update_var v x f.if_state /\ f'.if_var = f.if_var /\
+  (!u. f.if_var u = f.if_var v ==> u = v) ==>
+  inl_target_view f' (update_var (f.if_var v) y t) =
+  update_var v y (inl_target_view f t)
+Proof
+  strip_tac >>
+  simp[inl_target_view_def, update_var_def, venom_state_component_equality] >>
+  simp[fmap_EXT, FUN_FMAP_DEF, FDOM_FUPDATE] >>
+  rpt strip_tac >>
+  rename1 `(t.vs_vars |+ (f.if_var v,y)) ' (f.if_var u) = _` >>
+  Cases_on `u = v` >> gs[FAPPLY_FUPDATE_THM, FUN_FMAP_DEF] >>
+  `f.if_var u <> f.if_var v` by metis_tac[] >> simp[]
+QED
+
 Theorem inl_eval_cloned_operand:
   f.if_var = STRCAT prefix /\ inl_vars_agree sites dyn f t /\
   (!v. op = Var v ==> ~retpc_var f.if_fn v /\
@@ -121,6 +136,44 @@ Proof
   rpt strip_tac >>
   drule_all inl_target_view_lookup >>
   simp[inl_target_view_def]
+QED
+
+Theorem inl_eval_cloned_scalar:
+  f.if_var = STRCAT prefix /\ inl_vars_agree sites dyn f t /\
+  f.if_state.vs_labels = t.vs_labels /\
+  (!v. op = Var v ==> ~retpc_var f.if_fn v /\
+    FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = NONE /\
+    op_taint (entry_taint with t_var := f.if_tvar) op = {}) /\
+  (!l. op = Label l ==> ~MEM l labels) /\
+  eval_operand op f.if_state = SOME x ==>
+  eval_operand (clone_operand prefix labels op) t = SOME x
+Proof
+  Cases_on `op` >>
+  simp[clone_operand_def, eval_operand_def] >> rpt strip_tac >>
+  gs[eval_operand_def] >>
+  fs[inl_vars_agree_def] >>
+  rename1 `lookup_var v f.if_state = SOME x` >>
+  qpat_x_assum `!u w. _` (qspecl_then [`v`, `x`] mp_tac) >>
+  asm_simp_tac (srw_ss()) [inl_value_agree_def] >>
+  metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
+QED
+
+Theorem inl_eval_cloned_operands:
+  !ops xs.
+    f.if_var = STRCAT prefix /\ inl_vars_agree sites dyn f t /\
+    f.if_state.vs_labels = t.vs_labels /\
+    (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\
+      FLOOKUP f.if_occ v = NONE /\ FLOOKUP f.if_prov v = NONE /\
+      op_taint (entry_taint with t_var := f.if_tvar) (Var v) = {}) /\
+    (!l. MEM (Label l) ops ==> ~MEM l labels) /\
+    eval_operands ops f.if_state = SOME xs ==>
+    eval_operands (MAP (clone_operand prefix labels) ops) t = SOME xs
+Proof
+  Induct >> simp[eval_operands_def, AllCaseEqs()] >> rpt strip_tac >>
+  qexists_tac `v` >> conj_tac
+  >- (irule inl_eval_cloned_scalar >> simp[] >> metis_tac[]) >>
+  qexists_tac `vs` >> simp[] >> first_x_assum irule >> simp[] >>
+  metis_tac[]
 QED
 
 Theorem inl_vars_agree_write:

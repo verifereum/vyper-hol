@@ -1,8 +1,9 @@
 Theory functionInlinerSiteRun
 Ancestors
   functionInlinerSiteRel functionInlinerSiteStep o1LowerDloadRangeTransport
-  o1LowerDloadRelocationKernel o1PassContract
-  ptrDiscipline list venomExecSemantics venomState venomInst words
+  o1LowerDloadRelocationKernel o1PassContract functionInlinerSiteInv
+  o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
+  ptrDiscipline list rich_list venomExecSemantics venomState venomInst words
 
 Theorem inl_read_memory:
   inl_site_memory_agree sites dyn lo mask s.vs_memory t.vs_memory /\
@@ -36,4 +37,32 @@ Proof
   conj_tac >- fs[step_inst_base_opcode_eqs, read_memory_def] >>
   conj_tac >- fs[step_inst_base_opcode_eqs, read_memory_def] >>
   simp[dead_result_rel_def, revert_state_def, set_returndata_def]
+QED
+
+Theorem inl_revert_forward_suffix:
+  rfp_cut_safe_at fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb i j /\
+  (s.vs_inst_idx = i \/ s.vs_inst_idx = j) /\ n <= i ==>
+  revert_forward_pair
+    (bb with bb_instructions := DROP n bb.bb_instructions) (i-n) (j-n)
+Proof
+  strip_tac >>
+  `revert_forward_pair (bb with bb_instructions := DROP i bb.bb_instructions)
+    0 (j-i)` by metis_tac[rfp_cut_safe_at_def] >>
+  `i < LENGTH bb.bb_instructions /\ i < j` by
+    (qpat_assum `revert_forward_pair bb i j`
+       (mp_tac o MATCH_MP revert_forward_pair_split) >>
+     strip_tac >> simp[] >> decide_tac) >>
+  qabbrev_tac `pre = TAKE (i-n) (DROP n bb.bb_instructions)` >>
+  `LENGTH pre = i-n` by
+    (simp[Abbr`pre`, LENGTH_TAKE_EQ] >> decide_tac) >>
+  `pre ++ DROP i bb.bb_instructions = DROP n bb.bb_instructions` by
+    (`DROP (i-n) (DROP n bb.bb_instructions) = DROP i bb.bb_instructions` by
+       (simp[DROP_DROP_T] >> `i-n+n = i` by decide_tac >> simp[]) >>
+     metis_tac[TAKE_DROP]) >>
+  qpat_assum `revert_forward_pair (_ with bb_instructions := DROP i _) 0 _`
+    (mp_tac o MATCH_MP (Q.SPEC `pre` scfg_revert_forward_pair_prefix)) >>
+  `i-n + (j-i) = j-n` by decide_tac >>
+  simp[]
 QED

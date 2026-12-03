@@ -3,7 +3,8 @@ Ancestors
   functionInlinerSiteRel o1LowerDloadStackFrontier allocaFrontierBound
   ptrDiscipline venomMemProofs venomExecSemantics venomInstProofs1 venomInst
   venomState dftCommutation venomExecProofs instIdxIndep finite_map pred_set
-  list rich_list
+  functionInlinerDefs functionInlinerSiteLayout venomOperandProps tailMergeStep
+  indexedLists list rich_list
 
 Definition inl_alloca_bytes_def:
   inl_alloca_bytes (cache : num |-> num # num) =
@@ -207,4 +208,97 @@ Proof
     `update_var dest word start with vs_inst_idx := SUC start.vs_inst_idx`,
     `st_final with vs_inst_idx := SUC start.vs_inst_idx`,`bb`] mp_tac) >>
   simp[eval_ops_inst_idx, bind_outputs_idx, jump_to_def, update_var_def]
+QED
+
+Theorem inl_exec_return_rewrite:
+  (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) /\
+  inst.inst_operands = ops ++ [pc] /\
+  EVERY (\op. ~is_label_op op) ops /\
+  LENGTH ops = LENGTH outs /\
+  (!v. MEM v outs ==> ~MEM (Var v) ops) /\
+  eval_operands ops t = SOME vals /\ bind_outputs outs vals t = SOME t' /\
+  MAP inline_inst_fields (DROP t.vs_inst_idx bb.bb_instructions) =
+    MAP inline_inst_fields (FST (rewrite_inline_inst args outs ret inst idx)) /\
+  ~t.vs_halted ==>
+  exec_block fuel C bb t = OK (jump_to ret t')
+Proof
+  strip_tac >>
+  `FILTER (\op. ~is_label_op op) ops = ops` by simp[FILTER_EQ_ID] >>
+  qabbrev_tac `copies = MAPi (\i rv.
+    <| inst_id := 0; inst_opcode := ASSIGN; inst_operands := [rv];
+       inst_outputs := [EL i outs] |>) ops` >>
+  `MAP inline_inst_fields (DROP t.vs_inst_idx bb.bb_instructions) =
+    MAP inline_inst_fields copies ++ [(JMP,[Label ret],[])]` by
+    gvs[Abbr`copies`, rewrite_inline_inst_def, is_param_opcode_def,
+        TAKE_APPEND, TAKE_LENGTH_TOO_LONG, FILTER_EQ_ID, inline_inst_fields_def] >>
+  qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _ ++ [_]`
+    (strip_assume_tac o REWRITE_RULE [MAP_EQ_APPEND]) >>
+  qpat_x_assum `[_] = MAP inline_inst_fields _` (mp_tac o GSYM) >>
+  simp[MAP_EQ_CONS, inline_inst_fields_def] >>
+  disch_then (qx_choose_then `jmp` strip_assume_tac) >>
+  rename1 `MAP inline_inst_fields copies = MAP inline_inst_fields copy` >>
+  `LENGTH copy = LENGTH ops` by
+    (qpat_x_assum `MAP inline_inst_fields copies = MAP inline_inst_fields copy`
+       (mp_tac o AP_TERM ``LENGTH : (opcode # operand list # string list) list -> num``) >>
+     simp[Abbr`copies`]) >>
+  `!n. n < LENGTH ops ==> inline_inst_fields (EL n copy) =
+      (ASSIGN, [EL n ops], [EL n outs])` by
+    (rpt strip_tac >>
+     qpat_x_assum `MAP inline_inst_fields copies = MAP inline_inst_fields copy`
+       (mp_tac o Q.AP_TERM `EL n`) >>
+     simp[Abbr`copies`, EL_MAP, EL_MAPi, inline_inst_fields_def]) >>
+  irule inl_exec_return_assigns >> simp[] >>
+  qexistsl_tac [`ops`, `outs`, `vals`] >>
+  simp[LIST_REL_EL_EQN, EL_ZIP] >>
+  fs[inline_inst_fields_def]
+QED
+
+Theorem inl_ret_values:
+  (inst.inst_opcode = RET \/ inst.inst_opcode = RETFMP) /\
+  inst.inst_operands = ops ++ [pc] /\
+  step_inst_base inst s = IntRet ret s' ==>
+  eval_operands ops s = SOME ret.iret_values /\ s' = s /\
+  ret.iret_adopt_fmp =
+    (if inst.inst_opcode = RET then NONE else SOME s.vs_fmp)
+Proof
+  strip_tac >>
+  gvs[step_inst_base_opcode_eqs, eval_operands_append, eval_operands_def,
+      AllCaseEqs()] >>
+  qpat_x_assum `_ ++ [_] = _::_` (fn th => once_rewrite_tac[GSYM th]) >>
+  simp[FRONT_APPEND]
+QED
+
+Theorem inl_vars_agree_return:
+  inl_vars_agree sites dyn caller t /\ caller.if_var = I /\
+  ALL_DISTINCT outs /\
+  bind_outputs outs vals
+    (adopt_return_fmp ret (merge_callee_state caller.if_state callee)) = SOME s' /\
+  bind_outputs outs vals t = SOME t' ==>
+  inl_vars_agree sites dyn
+    (caller with <| if_state := s';
+       if_occ := DRESTRICT caller.if_occ (COMPL (set outs));
+       if_prov := DRESTRICT caller.if_prov (COMPL (set outs));
+       if_tvar := DRESTRICT caller.if_tvar (COMPL (set outs)) |>) t'
+Proof
+  strip_tac >>
+  simp[inl_vars_agree_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `MEM v outs`
+  >- (fs[MEM_EL] >>
+      `lookup_var (EL n outs) s' = SOME (EL n vals) /\
+       lookup_var (EL n outs) t' = SOME (EL n vals)` by
+        metis_tac[bind_outputs_lookup_position] >>
+      gvs[FLOOKUP_DRESTRICT, op_taint_def, inl_value_agree_def, EL_MEM,
+          word_agree_except_def]) >>
+  `lookup_var v s' = lookup_var v (adopt_return_fmp ret
+      (merge_callee_state caller.if_state callee)) /\
+   lookup_var v t' = lookup_var v t` by
+    metis_tac[bind_outputs_lookup_outside] >>
+  `lookup_var v (adopt_return_fmp ret
+      (merge_callee_state caller.if_state callee)) =
+    lookup_var v caller.if_state` by
+    (Cases_on `ret.iret_adopt_fmp` >>
+     simp[adopt_return_fmp_def, merge_callee_state_def, lookup_var_def]) >>
+  fs[inl_vars_agree_def, FLOOKUP_DRESTRICT, op_taint_def] >>
+  res_tac >> metis_tac[]
 QED
