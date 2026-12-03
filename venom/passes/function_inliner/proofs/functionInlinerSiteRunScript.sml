@@ -180,14 +180,6 @@ Definition inl_caller_pc_def:
        t.vs_inst_idx = (if after_call then s.vs_inst_idx - SUC idx else s.vs_inst_idx)
 End
 
-Triviality inl_active_fetch:
-  lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb t.vs_inst_idx = SOME inst ==> active_inst fn inst t
-Proof
-  simp[active_inst_def, get_instruction_def, AllCaseEqs()] >>
-  metis_tac[lookup_block_label, lookup_block_MEM]
-QED
-
 Theorem inl_site_caller_active:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -210,7 +202,7 @@ Proof
       impl_tac >- simp[] >>
       simp_tac (srw_ss()) [] >> strip_tac >>
       qexists_tac `jmp` >> simp[] >>
-      irule inl_active_fetch >> qexists_tac `bb` >> fs[]) >>
+      irule contextCodegenRelPropsTheory.lookup_instruction_active >> qexists_tac `bb` >> fs[]) >>
   drule_all active_inst_block_lookup >> strip_tac >>
   rename1 `lookup_block s.vs_current_bb caller.fn_blocks = SOME bb` >>
   mp_tac (Q.INST [`l` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
@@ -218,7 +210,7 @@ Proof
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, metis_tac[]]) >>
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   qexists_tac `inst` >> simp[] >>
-  irule inl_active_fetch >> metis_tac[]
+  irule contextCodegenRelPropsTheory.lookup_instruction_active >> metis_tac[]
 QED
 
 Theorem inl_caller_pc_next:
@@ -413,7 +405,7 @@ Proof
   disch_then (qx_choose_then `tb` strip_assume_tac) >>
   Cases_on `DROP s.vs_inst_idx tb.bb_instructions`
   >- fs[inl_rewrite_inst_nonempty] >>
-  qexists_tac `h` >> irule inl_active_fetch >>
+  qexists_tac `h` >> irule contextCodegenRelPropsTheory.lookup_instruction_active >>
   qexists_tac `tb` >> fs[] >>
   metis_tac[inl_get_instruction_at_suffix]
 QED

@@ -2403,3 +2403,311 @@ Proof
   disch_then (SUBST_ALL_TAC o SYM) >>
   irule inl_create_success >> simp[Excl "consume_create_outcome_eq"] >> metis_tac[]
 QED
+
+Theorem inl_eval_operands_shape[local]:
+  (eval_operands ops s = SOME [] <=> ops = []) /\
+  (eval_operands ops s = SOME (w::ws) <=>
+    ?op tail. ops = op::tail /\ eval_operand op s = SOME w /\
+      eval_operands tail s = SOME ws)
+Proof
+  Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
+QED
+
+(* With evaluated operands, all three opcodes have the same finish. *)
+Theorem inl_external_call_normalize[local]:
+  i.inst_outputs = [v] /\
+  ((i.inst_opcode = CALL /\
+    eval_operands i.inst_operands s = SOME [gas;addr;value;p;n;d;z]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\ value = 0w /\
+    eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z])) ==>
+  source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+  (step_inst_base i s =
+   if s.vs_outcomes = [] \/
+      (i.inst_opcode = CALL /\ s.vs_call_ctx.cc_static /\ value <> 0w)
+   then Abort ExHalt_abort (halt_state (set_returndata [] s))
+   else
+     let rq = venom_call_request s addr value p n (i.inst_opcode = STATICCALL)
+                with <|cr_kind := (if i.inst_opcode = DELEGATECALL
+                                    then DelegateMessageCall else MessageCall);
+                       cr_gas := SOME (w2n gas)|>;
+         (w,u) = consume_call_outcome rq (w2n d) (w2n z) s
+     in OK (update_var v w u))
+Proof
+  simp[MEM, RIGHT_AND_OVER_OR, LEFT_AND_OVER_OR, DISJ_IMP_THM,
+       FORALL_AND_THM, inl_eval_operands_shape,
+       Excl "consume_call_outcome_eq"] >>
+  rpt strip_tac >>
+  simp[source_memory_write_ranges_def,
+       inl_step_opcode ``CALL``, inl_step_opcode ``STATICCALL``,
+       inl_step_opcode ``DELEGATECALL``, exec_ext_call_def,
+       exec_delegatecall_def, LET_THM, pairTheory.ELIM_UNCURRY,
+       venomCallOracleDefsTheory.venom_call_request_def,
+       Excl "consume_call_outcome_eq"] >>
+  Cases_on `s.vs_outcomes = []` >> simp[Excl "consume_call_outcome_eq"] >>
+  Cases_on `s.vs_call_ctx.cc_static` >> simp[Excl "consume_call_outcome_eq"]
+QED
+
+Theorem inl_external_call_dispatch[local]:
+  let s = f.if_state in
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_outputs = [v] /\
+  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_outcomes = t.vs_outcomes /\
+  ((i.inst_opcode = CALL /\
+    eval_operands i.inst_operands s = SOME [gas;addr;value;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;value;q;n;e;z]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\
+    eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z])) ==>
+  (step_inst_base i s = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+   step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t))) \/
+  (?rq1 rq2 w1 u1 w2 u2.
+    step_inst_base i s = OK (update_var v w1 u1) /\
+    step_inst_base j t = OK (update_var (f.if_var v) w2 u2) /\
+    consume_call_outcome rq1 (w2n d) (w2n z) s = (w1,u1) /\
+    consume_call_outcome rq2 (w2n e) (w2n z) t = (w2,u2) /\
+    source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+    rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
+    rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
+    rq1.cr_static = (i.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+    (read_memory (w2n p) (w2n n) s = read_memory (w2n q) (w2n n) t ==>
+     (rq1 with <|cr_accounts := rq2.cr_accounts; cr_tStorage := rq2.cr_tStorage|>) = rq2))
+Proof
+  simp[LET_THM, Excl "consume_call_outcome_eq"] >>
+  qabbrev_tac `s = f.if_state` >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  Q.SUBGOAL_THEN `?call_value.
+     ((i.inst_opcode = CALL /\
+       eval_operands i.inst_operands s = SOME [gas;addr;call_value;p;n;d;z]) \/
+      (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\ call_value = 0w /\
+       eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z])) /\
+     ((j.inst_opcode = CALL /\
+       eval_operands j.inst_operands t = SOME [gas;addr;call_value;q;n;e;z]) \/
+      (MEM j.inst_opcode [STATICCALL;DELEGATECALL] /\ call_value = 0w /\
+       eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z]))`
+    (qx_choose_then `call_value` (CONJUNCTS_THEN assume_tac))
+  >- (qexists_tac `if i.inst_opcode = CALL then value else 0w` >> fs[MEM]) >>
+  drule_all inl_external_call_normalize >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `j.inst_outputs = _` kall_tac >>
+  drule_all inl_external_call_normalize >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  ntac 3 (qpat_x_assum `_ \/ _` kall_tac) >>
+  qpat_x_assum `j.inst_opcode = _` SUBST_ALL_TAC >>
+  qpat_x_assum `s.vs_call_ctx = _`
+    (fn th => SUBST_ALL_TAC th >> assume_tac th) >>
+  qpat_x_assum `s.vs_outcomes = _` SUBST_ALL_TAC >>
+  qmatch_asmsub_abbrev_tac `if abort then Abort ExHalt_abort _ else _` >>
+  Cases_on `abort`
+  >- (disj1_tac >> fs[Excl "consume_call_outcome_eq"]) >>
+  disj2_tac >>
+  fs[LET_THM, pairTheory.ELIM_UNCURRY, Excl "consume_call_outcome_eq"] >>
+  qmatch_goalsub_abbrev_tac `consume_call_outcome rq1 (w2n d) (w2n z) s` >>
+  qmatch_goalsub_abbrev_tac `consume_call_outcome rq2 (w2n e) (w2n z) t` >>
+  Cases_on `consume_call_outcome rq1 (w2n d) (w2n z) s` >>
+  rename1 `consume_call_outcome rq1 _ _ s = (w1,u1)` >>
+  Cases_on `consume_call_outcome rq2 (w2n e) (w2n z) t` >>
+  rename1 `consume_call_outcome rq2 _ _ t = (w2,u2)` >>
+  qexistsl_tac [`rq1`,`rq2`,`w1`,`u1`,`w2`,`u2`] >>
+  simp[Excl "consume_call_outcome_eq"] >>
+  simp[Abbr `rq1`, Abbr `rq2`, venomCallOracleDefsTheory.venom_call_request_def]
+QED
+
+(* The appended request brings the input snapshots within the observation
+   scope. Match adoption using its guard, not by comparing the old maps
+   with the new ones: an adoption can leave a map extensionally unchanged. *)
+Theorem inl_external_call_shared[local]:
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
+  inl_effect_request_scope D tn s (OK (update_var v w1 u1)) /\
+  consume_call_outcome rq1 ro1 rs1 s = (w1,u1) /\
+  consume_call_outcome rq2 ro2 rs2 t = (w2,u2) /\
+  rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
+  rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
+  rq1.cr_static = (i.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+  (rq1 with <|cr_accounts := rq2.cr_accounts; cr_tStorage := rq2.cr_tStorage|>) = rq2 ==>
+  w1 = w2 /\ u1.vs_returndata = u2.vs_returndata /\
+  ld_shared_agree D s.vs_call_ctx.cc_address
+    (step_taint i s (update_var v w1 u1) tn) u1 u2
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH s.vs_requests < LENGTH (update_var v w1 u1).vs_requests` by
+    (qpat_assum `consume_call_outcome rq1 _ _ s = _` mp_tac >>
+     pure_rewrite_tac[venomCallOracleDefsTheory.consume_call_outcome_eq,
+                      pairTheory.PAIR_EQ] >>
+     disch_then (assume_tac o SYM o CONJUNCT2) >>
+     simp[extCallOracleTheory.record_request_def, update_var_def]) >>
+  qpat_x_assum `inl_effect_request_scope _ _ _ _` mp_tac >>
+  simp[inl_effect_request_scope_def, Excl "consume_call_outcome_eq"] >>
+  strip_tac >>
+  drule_all ld_shared_accounts_observe >> strip_tac >>
+  drule_all ld_shared_transient_observe >> strip_tac >>
+  `request_agree_except D rq1 rq2` by simp[request_agree_except_def] >>
+  `s.vs_outcomes = t.vs_outcomes /\
+   LIST_REL (request_agree_except D) s.vs_requests t.vs_requests` by
+    fs[ld_shared_agree_def] >>
+  drule_all o1LowerDloadExternalOracleTheory.ld_consume_call_outcome_masked_observation >>
+  strip_tac >> simp[Excl "consume_call_outcome_eq"] >>
+  drule_all ld_consume_call_outcome_shared_effects >>
+  disch_then (mp_tac o CONJUNCT2) >>
+  qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+  simp[ld_shared_agree_def, step_taint_def, adopt_reset_def, store_taint_def,
+       imm_taint_def, update_var_def, Excl "consume_call_outcome_eq"]
+QED
+
+Theorem inl_external_call_taint[local]:
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  i.inst_outputs = [v] /\ source_memory_write_ranges i s = [(d,z)] /\
+  u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp ==>
+  let tn' = step_taint i s (update_var v w u) tn in
+  tn'.t_mem = tn.t_mem DIFF {a | d <= a /\ a < d + LENGTH (TAKE z u.vs_returndata)} /\
+  tn'.t_var = tn.t_var |+ (v,{})
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `out_taint tn i s = {} /\ written_taint tn i s = {}` by
+    (qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[out_taint_def, written_taint_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
+  fs[MEM, step_taint_def, mem_taint_def, step_writes_def,
+     frameRelocationMemoryTheory.new_site_bytes_unchanged, update_var_def,
+     range_bytes_def, set_var_taint_def, LENGTH_TAKE_EQ, MIN_DEF] >>
+  Cases_on `z < LENGTH u.vs_returndata` >> simp[] >>
+  Cases_on `z <= LENGTH u.vs_returndata` >> simp[] >>
+  `z = LENGTH u.vs_returndata` by decide_tac >> simp[]
+QED
+
+Theorem inl_external_call_rebuild[local]:
+  let s = f.if_state in
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ i.inst_outputs = [v] /\
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+  (!k. k < w2n z ==> inl_memory_demand sites dyn lo {} (w2n d+k) (w2n e+k)) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  consume_call_outcome rq1 (w2n d) (w2n z) s = (w,u1) /\
+  consume_call_outcome rq2 (w2n e) (w2n z) t = (w,u2) /\
+  u1.vs_returndata = u2.vs_returndata /\
+  ld_shared_agree D s.vs_call_ctx.cc_address
+    (step_taint i s (update_var v w u1) tn) u1 u2 ==>
+  let s' = update_var v w u1 in
+  let tn' = step_taint i s s' tn in
+  inl_R lo D tn' sites dyn clone_ids
+    ((f with <|if_state := s';
+       if_occ := occurrence_step f.if_owner HP f.if_occ i s';
+       if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest)
+    (update_var (f.if_var v) w u2)
+Proof
+  simp_tac (srw_ss()) [LET_THM, Excl "consume_call_outcome_eq"] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `s' = update_var v w u1` >>
+  qabbrev_tac `tn' = step_taint i f.if_state s' tn` >>
+  qabbrev_tac `bs = TAKE (w2n z) u1.vs_returndata` >>
+  `u1 = f.if_state with <|vs_memory := (write_memory_with_expansion (w2n d) bs f.if_state).vs_memory;
+     vs_accounts := u1.vs_accounts; vs_transient := u1.vs_transient;
+     vs_logs := u1.vs_logs; vs_outcomes := u1.vs_outcomes; vs_requests := u1.vs_requests;
+     vs_pending_deletions := u1.vs_pending_deletions; vs_returndata := u1.vs_returndata|> /\
+   u2 = t with <|vs_memory := (write_memory_with_expansion (w2n e)
+     (TAKE (w2n z) u2.vs_returndata) t).vs_memory;
+     vs_accounts := u2.vs_accounts; vs_transient := u2.vs_transient;
+     vs_logs := u2.vs_logs; vs_outcomes := u2.vs_outcomes; vs_requests := u2.vs_requests;
+     vs_pending_deletions := u2.vs_pending_deletions; vs_returndata := u2.vs_returndata|>` by
+    (conj_tac
+     >- (qpat_x_assum `consume_call_outcome rq1 _ _ _ = _` mp_tac >>
+         simp[venomCallOracleDefsTheory.consume_call_outcome_eq, Abbr`bs`] >>
+         strip_tac >> gvs[venom_state_component_equality]) >>
+     qpat_x_assum `consume_call_outcome rq2 _ _ _ = _` mp_tac >>
+     simp[venomCallOracleDefsTheory.consume_call_outcome_eq] >>
+     strip_tac >> gvs[venom_state_component_equality]) >>
+  pop_assum strip_assume_tac >>
+  `u1.vs_allocas = f.if_state.vs_allocas /\ u1.vs_fmp = f.if_state.vs_fmp` by
+    (qpat_assum `u1 = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  `tn'.t_mem = tn.t_mem DIFF {a | w2n d <= a /\ a < w2n d + LENGTH bs} /\
+   tn'.t_var = tn.t_var |+ (v,{})` by
+    (simp_tac (srw_ss()) [Abbr `tn'`, Abbr `s'`, Abbr `bs`] >>
+     match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM] (GEN_ALL inl_external_call_taint)) >>
+     asm_rewrite_tac[]) >>
+  `inl_site_memory_agree sites dyn lo tn'.t_mem u1.vs_memory u2.vs_memory` by
+    (`TAKE (w2n z) u2.vs_returndata = bs` by simp[Abbr `bs`] >>
+     map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))
+       [`u1 = _`, `u2 = _`] >>
+     simp[] >> irule inl_site_memory_write_slice >>
+     `LENGTH bs <= w2n z` by
+       (simp[Abbr `bs`, LENGTH_TAKE_EQ] >> COND_CASES_TAC >> decide_tac) >>
+     simp[] >> qexists_tac `tn.t_mem` >> conj_tac
+     >- (rpt strip_tac >> fs[]) >>
+     fs[inl_R_def, LET_THM]) >>
+  `inl_R lo D tn' sites dyn clone_ids ((f with if_state := u1)::rest) u2` by
+    (qpat_x_assum `tn'.t_mem = _` kall_tac >>
+     simp[inl_R_def, LET_THM] >>
+     `u1.vs_call_ctx = f.if_state.vs_call_ctx` by
+       (qpat_assum `u1 = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+     simp[] >>
+     map_every (fn q => qpat_x_assum q (fn th => once_rewrite_tac[th]))
+       [`u1 = _`, `u2 = _`] >>
+     fs[inl_R_def, LET_THM, inl_frontier_def, inl_paid_allocas_cons,
+        inl_vars_agree_def, lookup_var_def]) >>
+  `occurrence_out f.if_owner HP f.if_occ i s' = NONE /\
+   out_prov PG f.if_prov i s' = NONE` by
+    (qpat_x_assum `i.inst_opcode = CALL \/ _` strip_assume_tac >>
+     simp[occurrence_out_def, out_prov_def]) >>
+  `(f with if_state := u1).if_var = f.if_var` by simp[] >>
+  pop_assum (pure_once_rewrite_tac o single o SYM) >>
+  irule inl_R_write >>
+  fs[inl_effect_outputs_def, INJ_DEF, occurrence_step_def, step_prov_def,
+     set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE, op_taint_def,
+     inl_value_agree_def, word_agree_except_def, Abbr `s'`] >>
+  qexists_tac `w` >> simp[]
+QED
+
+Theorem inl_external_call_step:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  i.inst_outputs = [v] /\
+  ((i.inst_opcode = CALL /\
+    eval_operands i.inst_operands f.if_state = SOME [gas;addr;value;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;value;q;n;e;z]) \/
+   (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\
+    eval_operands i.inst_operands f.if_state = SOME [gas;addr;p;n;d;z] /\
+    eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z])) /\
+  (!s'. r = OK s' ==>
+     read_memory (w2n p) (w2n n) f.if_state = read_memory (w2n q) (w2n n) t /\
+     (!k. k < w2n z ==>
+          inl_memory_demand sites dyn lo {} (w2n d+k) (w2n e+k))) /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+               inl_memory_demand sites dyn lo {} a' b' ==>
+               (a = a' <=> b = b')) /\
+  inl_effect_request_scope D tn f.if_state r /\
+  step_inst_base i f.if_state = r ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r
+    (step_inst_base j t)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `step_inst_base i f.if_state = r` (SUBST_ALL_TAC o SYM) >>
+  `f.if_state.vs_call_ctx = t.vs_call_ctx /\
+   ld_shared_agree D f.if_state.vs_call_ctx.cc_address tn f.if_state t` by
+    fs[inl_R_def, LET_THM] >>
+  `f.if_state.vs_outcomes = t.vs_outcomes` by fs[ld_shared_agree_def] >>
+  `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
+  drule_all (BETA_RULE (PURE_REWRITE_RULE [LET_THM] inl_external_call_dispatch)) >>
+  strip_tac
+  >- simp[inl_effect_result_def, dead_result_rel_def, halt_state_def,
+          set_returndata_def] >>
+  rename1 `step_inst_base i f.if_state = OK (update_var v w1 u1)` >>
+  rename1 `step_inst_base j t = OK (update_var (f.if_var v) w2 u2)` >>
+  qpat_assum `step_inst_base i f.if_state = OK _`
+    (fn th => qpat_x_assum `inl_effect_request_scope _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE [th])) >>
+  qpat_x_assum `!s'. step_inst_base i f.if_state = OK s' ==> _`
+    (qspec_then `update_var v w1 u1` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qpat_x_assum `read_memory _ _ _ = read_memory _ _ _ ==> _` drule >>
+  strip_tac >>
+  drule_all inl_external_call_shared >>
+  strip_tac >>
+  qpat_x_assum `w1 = w2` SUBST_ALL_TAC >>
+  simp[inl_effect_result_def, LET_THM, Excl "consume_call_outcome_eq"] >>
+  drule_all (BETA_RULE (PURE_REWRITE_RULE [LET_THM] inl_external_call_rebuild)) >>
+  simp[Excl "consume_call_outcome_eq"]
+QED
