@@ -1,0 +1,88 @@
+Theory functionInlinerSiteFitVarSupport
+Ancestors
+  contextRawReachable contextCodegenRel contextCodegenRelProps
+  allocaFrontierBound cfgTransformProofs cfgTransform basePtrProofs
+  venomExecProps venomExecProofs venomExecSemantics venomState venomInst
+  venomFnInstsProofs finite_map pred_set list string
+  functionInlinerSiteRun functionInlinerSiteInv functionInlinerWf
+  functionInlinerDefs o1LowerDloadOccurrence frameRawProjection
+
+Triviality inl_fit_caller_namespace:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist ==>
+  ~MEM (STRCAT site.site_prefix v) (fn_all_vars site.site_caller)
+Proof
+  strip_tac >>
+  `MEM site.site_caller (reachable_ctx C).ctx_functions /\
+   site.site_prefix = inline_prefix ist.is_inline_count` by
+    fs[inl_site_layout_def, LET_THM] >>
+  strip_tac >>
+  `isPREFIX "inl" (STRCAT site.site_prefix v)` by
+    simp[inline_prefix_def, APPEND_ASSOC] >>
+  qhdtm_x_assum `inliner_site_fresh`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_site_fresh_def, EVERY_MEM]) >>
+  qpat_x_assum `!fn. MEM fn _ ==> _` (qspec_then `site.site_caller` mp_tac) >>
+  impl_tac >- (first_assum ACCEPT_TAC) >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_then (qspec_then `STRCAT site.site_prefix v` mp_tac) >>
+  asm_simp_tac bool_ss [MEM_APPEND, inline_prefix_overlap] >>
+  simp[]
+QED
+
+Triviality inl_fit_enter_var_support:
+  FDOM s.vs_vars SUBSET set (fn_all_vars fn) /\ enters_block fn s sp ==>
+  FDOM sp.vs_vars SUBSET set (fn_all_vars fn)
+Proof
+  simp[enters_block_def, SUBSET_DEF, PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
+  drule eval_phis_lookup_cases >> disch_then (qspec_then `x` strip_assume_tac)
+  >- (Cases_on `x IN FDOM s.vs_vars` >> fs[lookup_var_def, FLOOKUP_DEF]) >>
+  metis_tac[venomExecProofsTheory.lookup_block_MEM, inst_output_in_fn_all_vars, MEM]
+QED
+
+Triviality inl_fit_active_output_in_vars:
+  active_inst fn i s /\ MEM v i.inst_outputs ==> MEM v (fn_all_vars fn)
+Proof
+  strip_tac >> drule active_inst_mem_fn_insts >>
+  simp[fn_insts_def] >> metis_tac[inst_output_in_fn_all_vars, mem_fn_insts_blocks_rev]
+QED
+
+Triviality inl_fit_step_var_support:
+  FDOM s.vs_vars SUBSET set (fn_all_vars fn) /\ active_inst fn i s /\
+  step_inst fuel C i s = OK sp ==> FDOM sp.vs_vars SUBSET set (fn_all_vars fn)
+Proof
+  simp[SUBSET_DEF] >> strip_tac >> rpt strip_tac >>
+  Cases_on `MEM x i.inst_outputs` >- metis_tac[inl_fit_active_output_in_vars] >>
+  drule_all step_inst_preserves_lookup >>
+  fs[lookup_var_def, FLOOKUP_DEF] >> metis_tac[]
+QED
+
+Theorem inl_fit_raw_var_support:
+  !vs C fn i s. raw_reachable vs C fn i s ==>
+    vs.vs_vars = FEMPTY ==> FDOM s.vs_vars SUBSET set (fn_all_vars fn)
+Proof
+  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  >- (irule inl_fit_enter_var_support >>
+      qexists_tac `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+      simp[])
+  >- (simp[] >> metis_tac[inl_fit_step_var_support])
+  >- metis_tac[inl_fit_enter_var_support,inl_fit_step_var_support]
+  >> drule setup_callee_props >> strip_tac >>
+  irule inl_fit_enter_var_support >> qexists_tac `cs` >> simp[]
+QED
+
+Theorem inl_fit_distinct_local_names:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
+  vs.vs_vars = FEMPTY /\ EVERY wf_function C.ctx_functions /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn ==>
+  INJ f.if_var UNIV UNIV /\
+  (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v)
+Proof
+  strip_tac >> qhdtm_x_assum `inl_site_boundary`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
+  Cases_on `fs` >- fs[inl_site_frame_position_def, INJ_I] >>
+  fs[inl_site_frame_position_def, INJ_DEF] >>
+  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  drule_all frame_reachable_saved_raw >> strip_tac >>
+  gvs[inl_saved_frame_def] >>
+  drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>
+  metis_tac[inl_fit_caller_namespace]
+QED
