@@ -4,7 +4,8 @@ Ancestors
   functionInlinerSiteReachFrameFmp functionInlinerSiteReachReturnEnv
   functionInlinerSiteReachCloneAllocas functionInlinerSiteCall
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteGuard
-  o1PassContract o1LowerDloadShared ptrDiscipline reachableNonhalted unitTransformDefs
+  o1PassContract o1LowerDloadShared o1LowerDloadJointRestore ptrDiscipline
+  reachableNonhalted unitTransformDefs pred_set
   functionInlinerSiteReachCallOrigin venomExecSemantics venomState finite_map sorting words list
 
 Theorem inl_reach_clone_restore:
@@ -55,4 +56,34 @@ Proof
      strip_tac >> gvs[]) >>
   drule_all inl_reach_return_effect_fields >>
   simp[inl_site_frame_position_def, inl_caller_pc_def, jump_to_def] >> strip_tac >> gvs[]
+QED
+
+Theorem inl_reach_clone_bind_geometry:
+  bind_outputs outs vals (merge_callee_state caller callee) = SOME sp /\
+  bind_outputs outs vals first = SOME tp /\ ALL_DISTINCT outs /\
+  inl_available I caller first /\
+  inl_dynamic_geometry fl dyn caller saved /\
+  inl_dynamic_geometry fl dyn' callee first /\ dyn SUBMAP dyn' ==>
+  post = jump_to label tp ==>
+  inl_available I (sp with vs_inst_idx := k) post /\
+  post.vs_params = first.vs_params /\ sp.vs_params = caller.vs_params /\
+  inl_dynamic_geometry fl dyn (sp with vs_inst_idx := k) post
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >> strip_tac >>
+  `merge_callee_state first first = first` by simp[merge_callee_state_def, venom_state_component_equality] >>
+  `bind_outputs (MAP I outs) vals (merge_callee_state first first) = SOME tp` by simp[] >>
+  `INJ (I : string -> string) UNIV UNIV` by simp[INJ_DEF] >>
+  `inl_available I (next_inst sp) (next_inst tp)` by
+    (irule inl_reach_return_available >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`outs`,`caller`,`first`,`callee`,`first`,`vals`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `sp.vs_fmp = caller.vs_fmp /\ sp.vs_params = caller.vs_params` by
+    metis_tac[inl_reach_return_effect_fields] >>
+  `tp.vs_params = first.vs_params /\ tp.vs_fmp = first.vs_fmp` by
+    (qpat_assum `bind_outputs outs vals first = SOME tp` (mp_tac o MATCH_MP ld_bind_outputs_vars_only) >>
+     disch_then (fn th => PURE_ONCE_REWRITE_TAC[th]) >> simp[]) >>
+  conj_tac >-
+    fs[inl_available_def, next_inst_def, jump_to_def, lookup_var_def] >>
+  simp[jump_to_def, inl_dynamic_geometry_def] >>
+  fs[inl_dynamic_geometry_def] >> metis_tac[FLOOKUP_SUBMAP]
 QED
