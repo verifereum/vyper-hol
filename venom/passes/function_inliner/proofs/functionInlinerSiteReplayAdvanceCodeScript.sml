@@ -1,7 +1,9 @@
 Theory functionInlinerSiteReplayAdvanceCode
 Ancestors
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerContract
-  functionInlinerSiteLayout stackPlanTypes
+  functionInlinerSiteLayout functionInlinerSiteRel stackPlanTypes
+  o1LowerDloadOccurrence ptrDiscipline unitShapeDefs unitTransformDefs memLocDefs
+  pointerConfinedDefs frameRelocationGuardedValues o1LowerDloadShared
   contextCodegenRel contextCodegenRelProps venomWf venomInst venomInstProofs
   functionInlinerDefs functionInlinerWf venomState venomExecSemantics venomExecProofs
   contextRawReachable cfgTransform allocaFrontierBound finite_map list pred_set string
@@ -46,15 +48,16 @@ Proof
   rpt strip_tac >> qexists_tac `bb` >> simp[] >> qexists_tac `i` >> simp[]
 QED
 
-Triviality inl_eval_phis_dom:
-  !instrs s t names.
-    eval_phis s instrs = OK t /\ FDOM s.vs_vars SUBSET names /\
-    (!i. MEM i instrs ==> set i.inst_outputs SUBSET names) ==>
-    FDOM t.vs_vars SUBSET names
+Theorem inl_eval_phis_dom:
+  !instrs s t. eval_phis s instrs = OK t ==>
+    FDOM t.vs_vars = FDOM s.vs_vars UNION
+      set (FLAT (MAP (\i. i.inst_outputs) (TAKE (phi_prefix_length instrs) instrs)))
 Proof
-  Induct >> simp[eval_phis_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  simp[update_var_def, INSERT_SUBSET] >>
-  metis_tac[eval_one_phi_output_mem, SUBSET_DEF]
+  Induct >> simp[eval_phis_def, phi_prefix_length_def] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  `h.inst_outputs = [out]` by fs[eval_one_phi_def, AllCaseEqs()] >>
+  first_x_assum drule >> simp[update_var_def, EXTENSION] >> metis_tac[]
 QED
 
 Triviality inl_enters_block_dom:
@@ -62,10 +65,11 @@ Triviality inl_enters_block_dom:
   FDOM t.vs_vars SUBSET set (fn_all_vars fn)
 Proof
   simp[enters_block_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  irule inl_eval_phis_dom >> qexistsl_tac [`bb.bb_instructions`, `s`] >> simp[SUBSET_DEF] >>
-  rpt strip_tac >> irule inl_output_in_vars >> qexists_tac `i` >>
+  drule inl_eval_phis_dom >> disch_then SUBST1_TAC >> simp[UNION_SUBSET] >>
+  simp[SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  irule inl_output_in_vars >> qexists_tac `i` >>
   simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
-  metis_tac[lookup_block_MEM]
+  metis_tac[lookup_block_MEM, rich_listTheory.MEM_TAKE]
 QED
 
 Triviality inl_continue_terminator_vars:
@@ -302,4 +306,65 @@ Proof
      qpat_x_assum `(_ /\ _) \/ _` strip_assume_tac >> simp[] >>
      qexistsl_tac [`op`, `inl_map_operand f.if_var op`, `r`, `x`] >> simp[]) >>
   Cases_on `rest` >> fs[Abbr`lab`] >> metis_tac[]
+QED
+
+Theorem inl_replay_value_operand:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\ eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    fs[inl_R_def, LET_THM] >>
+  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
+  `tn with t_var := f.if_tvar = tn` by simp[taint_component_equality] >>
+  simp[] >> Cases_on `op` >> simp[inl_map_operand_def]
+QED
+
+Theorem inl_replay_jump_condition:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
+  f.if_fn = fn /\ f.if_state = s /\ f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  i.inst_opcode = JNZ /\ i.inst_operands = [op; Label l; Label r] /\
+  eval_operand op s = SOME x ==>
+  eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM op i.inst_operands` by simp[] >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >> irule o1LowerDloadJointScalarTheory.ld_active_operand_non_retpc >>
+     simp[] >> qexistsl_tac [`i`, `s`] >> fs[retpc_use_ok_def]) >>
+  `op_taint tn op = {}` by
+    (qpat_assum `taint_ok _ _ _ _`
+       (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >> simp[]) >>
+  `op_prov G op = NONE /\ op_prov H op = NONE` by
+    (`~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\ ~is_pointer_preserving_op i.inst_opcode /\
+       (FILTER ($= op) i.inst_operands = [op] ==>
+        !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
+       simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
+     metis_tac[inl_scalar_operand_provenance]) >>
+  `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y` by
+    (irule inl_replay_value_operand >> simp[] >> metis_tac[]) >>
+  gvs[inl_value_agree_def, word_agree_except_empty]
+QED
+
+Theorem inl_phis_available:
+  inl_available ren s t /\ eval_phis s xs = OK sp /\ eval_phis t ys = OK tp /\
+  MAP (\i. i.inst_outputs) (TAKE (phi_prefix_length ys) ys) =
+    MAP (\i. MAP ren i.inst_outputs) (TAKE (phi_prefix_length xs) xs) ==>
+  inl_available ren sp tp
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  imp_res_tac venomExecPropsTheory.eval_phis_preserves_labels >>
+  imp_res_tac inl_eval_phis_dom >>
+  fs[inl_available_def, lookup_var_def, optionTheory.IS_SOME_EXISTS, FLOOKUP_DEF, AllCaseEqs()] >>
+  rpt strip_tac >> qpat_x_assum `MAP _ _ = MAP _ _`
+    (assume_tac o Q.AP_TERM `FLAT`) >>
+  fs[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
