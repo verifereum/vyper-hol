@@ -4883,7 +4883,8 @@ val range_full_round_with_entry_statement =
       mk_imp (run_pre, list_mk_exists (layout, retain_entry round))))
   end;
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
+Theorem range_full_round_with_entry:
+  ^range_full_round_with_entry_statement
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "entry")
     (CONJUNCTS_THEN2 (mk_asm "frame_compose")
@@ -4983,14 +4984,12 @@ Proof
          (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
     (qpat_assum `body_stmts_full_ok_mods mods exps cx body`
        (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qexistsl_tac [`bindings`, `bc.ce_module`, `tops`] >>
-        conj_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+            qexists_tac `bindings` >> first_assum ACCEPT_TAC,
+            qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
+              rpt conj_tac >> first_assum ACCEPT_TAC,
+            qexistsl_tac [`bc.ce_module`, `tops`] >> first_assum ACCEPT_TAC]) >>
   qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
                   `t`, `Gentry`, `tt`, `body_cenv`] mp_tac o
@@ -5062,14 +5061,7 @@ Proof
   pop_assum (mk_asm "clean_outcome") >>
   suspend "attach_prefix"
 QED
-*)
-Theorem range_full_round_with_entry:
-  ^range_full_round_with_entry_statement
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume range_full_round_with_entry[exception_suffix]:
   rpt gen_tac >> simp[Abbr `BR`] >> strip_tac >>
   rename1 `halt_exit H cx (ee with scopes := sc::ee.scopes) raw r` >>
@@ -5103,9 +5095,7 @@ Resume range_full_round_with_entry[exception_suffix]:
   irule bodyFullForControlTheory.halt_exit_scopes_gas_obs >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume range_full_round_with_entry[normal_suffix]:
   rpt gen_tac >> simp[NoAsms, Abbr `EnrichedQ`, Abbr `SourceQ`, Abbr `BQ`] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "body_post")) >>
@@ -5339,9 +5329,7 @@ Resume range_full_round_with_entry[normal_suffix]:
       simp[NoAsms]) >>
   suspend "backedge"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume range_full_round_with_entry[backedge]:
   qpat_assum `landing_raw <> INR BreakException` (fn th => simp[NoAsms, th]) >>
   qpat_assum `for_code _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -5600,9 +5588,7 @@ Resume range_full_round_with_entry[backedge]:
                         lookup_var x (jump_to _ _) = SOME v`
     (ACCEPT_TAC o SRULE [NoAsms])
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume range_full_round_with_entry[loop_registers]:
   `!x u. x <> dv /\ not_fresh_at sb0 x /\ lookup_var x s = SOME u ==>
     lookup_var x t' = SOME u /\ FLOOKUP G1 x = FLOOKUP G x /\
@@ -5652,9 +5638,7 @@ Resume range_full_round_with_entry[loop_registers]:
   conj_tac >- first_assum ACCEPT_TAC >> goal_assum (drule_at Any) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Resume range_full_round_with_entry[attach_prefix]:
   qabbrev_tac `head = bind (read_result cx a) (push_scope_with_var id tyv)` >>
   qabbrev_tac `clean =
@@ -5720,11 +5704,8 @@ Resume range_full_round_with_entry[attach_prefix]:
             []
         end)))
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04: bypassed to count breaks
 Finalise range_full_round_with_entry
-*)
 
 Theorem range_full_round:
   ^range_full_round_statement
@@ -5765,34 +5746,6 @@ Proof
   irule bitTheory.TWOEXP_MONO2 >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
-Proof
-  rpt gen_tac >>
-  disch_then (fn th =>
-    let val clauses = CONJUNCTS th in
-      EVERY (map assume_tac clauses) >> mk_asm "frame_comp" (hd clauses)
-    end) >>
-  pure_once_rewrite_tac [bodySimFullTheory.stmt_frag_full_def] >>
-  rpt gen_tac >> strip_tac >>
-  rangeForDriverLib.range_driver_static_tac range_full_outer_env
-    (BETA_RULE (Q.INST
-      [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
-      range_full_static_pre)) >>
-  `cenv.ce_modules = mods` by
-    (irule contract_inv_cenv_modules >>
-     qexistsl [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
-  qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
-              _ ==> gas_outcome_full_mods _ cenv.ce_modules _ _
-                      (finally _ pop_scope) _ _ _`
-    (fn transport => qpat_assum `cenv.ce_modules = mods`
-      (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
-  rangeForDriverLib.range_driver_layout_tac
-    (mp_tac range_full_round >>
-     impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
-                  rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  rangeForDriverLib.range_driver_cases_tac (suspend "literal") (suspend "checked")
-QED
-*)
 Theorem compile_for_range_frag_full:
 !cx id typ e1 e2 n body DF lo d PG tops bindings ctx shadow_ctx func
  shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -5953,7 +5906,30 @@ Theorem compile_for_range_frag_full:
       (gas_shadow_stmt (For id typ (Range e1 e2) n body)))
    (eval_stmt cx (For id typ (Range e1 e2) n body)) es
 Proof
-  cheat
+  rpt gen_tac >>
+  disch_then (fn th =>
+    let val clauses = CONJUNCTS th in
+      EVERY (map assume_tac clauses) >> mk_asm "frame_comp" (hd clauses)
+    end) >>
+  pure_once_rewrite_tac [bodySimFullTheory.stmt_frag_full_def] >>
+  rpt gen_tac >> strip_tac >>
+  rangeForDriverLib.range_driver_static_tac range_full_outer_env
+    (BETA_RULE (Q.INST
+      [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+      range_full_static_pre)) >>
+  `cenv.ce_modules = mods` by
+    (irule contract_inv_cenv_modules >>
+     qexistsl [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
+  qpat_assum `!DF0 lo0 d0 ctx0 func0 PG0 cx0 st0 body0 es0 s G tn Q R.
+              _ ==> gas_outcome_full_mods _ cenv.ce_modules _ _
+                      (finally _ pop_scope) _ _ _`
+    (fn transport => qpat_assum `cenv.ce_modules = mods`
+      (fn eq => assume_tac (PURE_REWRITE_RULE [eq] transport))) >>
+  rangeForDriverLib.range_driver_layout_tac
+    (mp_tac range_full_round >>
+     impl_tac >- (conj_tac >- ACCEPT_TAC range_full_body_entry >>
+                  rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  rangeForDriverLib.range_driver_cases_tac (suspend "literal") (suspend "checked")
 QED
 
 val range_join_endpoints_tac =
@@ -6092,7 +6068,6 @@ val range_join_rounds_nil_tac =
      strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC;
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[literal]:
   rangeForDriverLib.range_literal_code_tac >>
   irule gas_outcome_full_mods_initial_domain >>
@@ -6121,7 +6096,6 @@ Resume compile_for_range_frag_full[literal]:
   rangeForDriverLib.range_literal_iterator_replay_tac >>
   suspend "literal_rounds"
 QED
-*)
 
 val range_join_rounds_tac =
   range_join_rounds_source_tac >>
@@ -6137,11 +6111,9 @@ val range_join_rounds_tac =
   rangeForDriverLib.range_join_rounds_sep_tac >>
   rangeForDriverLib.range_join_rounds_pack_tac;
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[literal_rounds]:
   range_join_rounds_tac
 QED
-*)
 
 fun range_bound_run_tac endpoint source entry_args ready =
   sg (`expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx typ ` @
@@ -6160,12 +6132,11 @@ val range_bound_gas_tac =
   irule bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible >>
   goal_assum (drule_at Any);
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[checked]:
   rangeForDriverLib.range_checked_shadow_edges_tac >>
   rangeForDriverLib.range_checked_code_with_tac
     (drule_then ACCEPT_TAC contract_inv_alloca_locals) >>
-  `supported_pure_expr tops e1 /\ supported_pure_expr tops e2` by
+  `supported_pure_expr (main_module mods) e1 /\ supported_pure_expr (main_module mods) e2` by
     (qpat_assum `supported_iterator _ _ _ _` mp_tac >>
      qpat_assum `~(?a1 m1 a2 m2. e1 = _ /\ e2 = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -6184,16 +6155,12 @@ Resume compile_for_range_frag_full[checked]:
     (irule range_bound_body_pre_mods >>
      rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,
-            qexists `es` >> first_assum ACCEPT_TAC,
-            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC,
-            qexistsl [`cenv.ce_module`,`tops`] >> conj_tac >> first_assum ACCEPT_TAC]) >>
+            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC]) >>
   `!ee. expr_sim_inv_mods mods cenv cx env ee ==> expr_body_pre_mods mods cenv cx env e2 ee` by
     (rpt strip_tac >> irule range_bound_body_pre_mods >>
      rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,
-            qexists `es` >> first_assum ACCEPT_TAC,
-            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC,
-            qexistsl [`cenv.ce_module`,`tops`] >> conj_tac >> first_assum ACCEPT_TAC]) >>
+            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC]) >>
   qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _`
     (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`] mp_tac) >>
   impl_tac >- simp[lift_option_type_def, return_def] >>
@@ -6210,7 +6177,6 @@ Resume compile_for_range_frag_full[checked]:
      suspend "first_exit") >>
   suspend "first_success"
 QED
-*)
 
 (* Strengthen the reached normal cut, then transport the endpoint's exempt exit
    to the enclosing statement result type. *)
@@ -6263,14 +6229,11 @@ fun range_bound_post_tac endpoint entry sa buffer =
     simp[NoAsms,exprSimDefsTheory.expr_exit_def]
   end;
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[first_exit]:
   range_bound_post_tac `e1` `(es,s0,G0,tn0)` `sa`
     bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[first_success]:
   map_every qx_gen_tac [`marks1`,`v1`,`mid1`,`G1`,`tn1`,`t1`] >> strip_tac >>
   qpat_assum `!tail. bind (eval_expr cx e1) (read_result cx) _ = (INL v1,mid1 with gas_obs := tail)`
@@ -6304,9 +6267,7 @@ Resume compile_for_range_frag_full[first_success]:
   conj_tac >- suspend "second_exit" >>
   suspend "second_success"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[second_exit]:
   range_bound_run_tac `e2` `mid1`
     [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`]
@@ -6314,15 +6275,11 @@ Resume compile_for_range_frag_full[second_exit]:
   range_bound_post_tac `e2` `(mid1,t1,G1,tn1)` `s1`
     bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas_from
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[second_entry]:
   rangeForDriverLib.range_second_entry_with_tac range_bound_gas_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[second_success]:
   map_every qx_gen_tac [`marks2`,`v2`,`mid2`,`G2`,`tn2`,`t2`] >> strip_tac >>
   qpat_assum `!tail. bind (eval_expr cx e2) (read_result cx) _ = (INL v2,mid2 with gas_obs := tail)`
@@ -6363,9 +6320,7 @@ Resume compile_for_range_frag_full[second_success]:
     drule_all_then ACCEPT_TAC expr_sim_inv_mods_scope_lookup_none >>
   suspend "checked_init"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[checked_init]:
   rangeForDriverLib.range_computed_init_tac range_full_computed_bound range_full_init >>
   drule_all_then (assume_tac o BETA_RULE)
@@ -6382,13 +6337,8 @@ Resume compile_for_range_frag_full[checked_init]:
   rangeForDriverLib.range_computed_iterator_replay_tac >>
   suspend "range_rounds"
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Resume compile_for_range_frag_full[range_rounds]:
   range_join_rounds_tac
 QED
-*)
-(* TEMPORARILY CHEATED - abstract-call admission, round 04-focus: bypassed to count breaks
 Finalise compile_for_range_frag_full
-*)
