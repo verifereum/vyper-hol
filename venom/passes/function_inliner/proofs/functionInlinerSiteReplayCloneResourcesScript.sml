@@ -7,12 +7,12 @@ Ancestors
 Theorem inl_replay_clone_allocation:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f [f0] a /\ f0.if_state = cf.cf_state /\
-  f.if_state = s /\ cf.cf_fn = f0.if_fn /\ fn = f.if_fn /\
-  frame_reachable vs C (cf::stk) PG G tn fn ri s /\ vs.vs_allocas = FEMPTY ==>
-  s.vs_alloca_next = f0.if_state.vs_alloca_next + inl_alloca_bytes s.vs_allocas /\
-  INJ f.if_alloca_id (FDOM s.vs_allocas) UNIV /\
-  DISJOINT (IMAGE f.if_alloca_id (FDOM s.vs_allocas)) (inl_paid_allocas [f0]) /\
-  IMAGE f.if_alloca_id (FDOM s.vs_allocas) SUBSET inl_site_clone_ids site
+  cf.cf_fn = f0.if_fn /\
+  frame_reachable vs C (cf::stk) PG G tn f.if_fn ri f.if_state /\ vs.vs_allocas = FEMPTY ==>
+  f.if_state.vs_alloca_next = f0.if_state.vs_alloca_next + inl_alloca_bytes f.if_state.vs_allocas /\
+  INJ f.if_alloca_id (FDOM f.if_state.vs_allocas) UNIV /\
+  DISJOINT (IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas)) (inl_paid_allocas [f0]) /\
+  IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas) SUBSET inl_site_clone_ids site
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_reachable_stack_frontier >> simp_tac (srw_ss()) [inl_stack_frontier_def] >> strip_tac >>
