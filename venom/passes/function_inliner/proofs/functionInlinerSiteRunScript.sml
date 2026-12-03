@@ -4611,3 +4611,76 @@ Proof
      fs[]) >>
   mp_tac (SPEC_ALL inl_site_clean_value) >> simp[]
 QED
+
+Triviality inl_successor_nonphi:
+  wf_function fn /\ active_inst fn inst s /\
+  inst.inst_opcode <> PHI /\
+  active_inst fn next (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+  sp.vs_current_bb = s.vs_current_bb ==>
+  next.inst_opcode <> PHI
+Proof
+  simp[wf_function_def] >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  mp_tac (Q.INST [`inst` |-> `next`,
+    `s` |-> `sp with vs_inst_idx := SUC s.vs_inst_idx`] (SPEC_ALL active_inst_block_lookup)) >>
+  impl_tac >- simp[] >> simp[] >> strip_tac >>
+  mp_tac (SPEC_ALL active_inst_block_lookup) >> impl_tac >- simp[] >> strip_tac >>
+  `bb_well_formed bb` by metis_tac[lookup_block_MEM] >>
+  gvs[get_instruction_def, AllCaseEqs(), bb_well_formed_def] >>
+  rpt strip_tac >>
+  qpat_x_assum `!i j. i < j /\ _ ==> _`
+    (qspecl_then [`s.vs_inst_idx`, `SUC s.vs_inst_idx`] mp_tac) >> simp[]
+QED
+
+Theorem inl_site_scalar_next:
+  inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site /\ vs.vs_vars = FEMPTY /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn i s /\ ~inl_cut_tail fn s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel sp)) q /\
+  (i.inst_opcode = ASSIGN \/ is_read0_opcode i.inst_opcode \/
+   MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] \/
+   clean_value_shape i /\ ~MEM i.inst_opcode [ADD;SUB;MUL;EQ;LT;GT]) ==>
+  ?b. inl_site_boundary vs C C' lo D site q n owner U B HP (occurrence_step owner HP H i sp)
+       (f with <|if_state := sp with vs_inst_idx := SUC s.vs_inst_idx;
+         if_tvar := (step_taint i s sp tn).t_var;
+         if_prov := step_prov PG G i sp; if_occ := occurrence_step owner HP H i sp|>)
+       fs b suspended sites dyn /\
+      ~inl_cut_tail fn (sp with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  PURE_REWRITE_TAC [joint_transition_ordinary] >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?inst'. active_inst fn inst' _ /\ _` strip_assume_tac >>
+  rename1 `active_inst fn next (sp with vs_inst_idx := SUC s.vs_inst_idx)` >>
+  `sp.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  drule_all inl_site_scalar_effect >> strip_tac >>
+  `wf_function fn /\ inst_wf i` by
+    (qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+     drule_all inl_site_reachable_source >> strip_tac >>
+     mp_tac (Q.INST [`C` |-> `reachable_ctx C`] (SPEC_ALL inl_active_ordinary_shape)) >> simp[]) >>
+  `i.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+  `next.inst_opcode <> PHI` by (drule_all inl_successor_nonphi >> simp[]) >>
+  `~MEM i.inst_opcode [INVOKE; PHI; ALLOCA; DALLOCA; SETFMP; DRET; JMP; JNZ; DJMP] /\
+    i.inst_opcode <> RETURNDATACOPY` by
+    (qpat_assum `_ \/ is_read0_opcode _ \/ _` strip_assume_tac >>
+     fs[is_read0_opcode_def, clean_value_shape_def, scalar_binary_opcode_def, MEM]) >>
+  `~inl_cut_tail fn (sp with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (CCONTR_TAC >> pop_assum (assume_tac o REWRITE_RULE []) >>
+     mp_tac (Q.INST [`t` |-> `sp with vs_inst_idx := SUC s.vs_inst_idx`]
+       (SPEC_ALL inl_cut_tail_next)) >>
+     impl_tac >- asm_simp_tac (srw_ss()) [] >>
+     disch_then strip_assume_tac >>
+     `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+     `get_instruction bb s.vs_inst_idx = SOME i` by
+       (mp_tac (Q.INST [`inst` |-> `i`] (SPEC_ALL active_inst_block_lookup)) >> simp[]) >>
+     gvs[revert_forward_pair_def]) >>
+  qpat_x_assum `q = _` SUBST_ALL_TAC >>
+  asm_rewrite_tac[] >>
+  irule inl_site_boundary_effect >> asm_rewrite_tac[] >> conj_tac
+  >- (qexistsl_tac [`id`, `ist`, `ist'`] >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`a`, `h`, `hs`, `om`, `oms`] >> asm_rewrite_tac[]
+QED
