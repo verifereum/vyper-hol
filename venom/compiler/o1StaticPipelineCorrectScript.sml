@@ -31,23 +31,11 @@ Theorem o1_pre_walk_sim_static_abort[local]:
     o1_walk_src_inv D unit'.cu_context vs
 Proof
   strip_tac >> drule_all o1_pre_walk_sim >> strip_tac >> simp[] >>
-  drule o1_pre_walk_runs >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                  `u` |-> `unit`, `u'` |-> `mid`, `s'` |-> `t`]
-            mapped_pass_stage) >>
-  impl_tac >- simp[o1_contract_simplify_cfg_pre_walk] >> strip_tac >>
-  mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_DretDesugar`,
-                  `u` |-> `mid`, `s` |-> `t`, `u'` |-> `unit'`]
-            mapped_pass_stage) >>
-  impl_tac
-  >- (simp[o1_contract_dret_desugar_pre_walk] >>
-      metis_tac[unit_labels_wf_namespace]) >> strip_tac >>
-  `unit'.cu_context = mid.cu_context` by
-    metis_tac[dret_desugar_stage_identity] >>
+  drule_all o1_pre_walk_stage >> strip_tac >>
   rpt gen_tac >> strip_tac >> gvs[] >>
-  `ctx_sim_fuel I D unit.cu_context mid.cu_context vs vs /\
-   o1_walk_src_inv D mid.cu_context vs` by
-    (mp_tac (Q.SPECL [`unit.cu_context`, `mid.cu_context`, `vs`]
+  `ctx_sim_fuel I D unit.cu_context unit'.cu_context vs vs /\
+   o1_walk_src_inv D unit'.cu_context vs` by
+    (mp_tac (Q.SPECL [`unit.cu_context`, `unit'.cu_context`, `vs`]
        (Q.INST [`view` |-> `any_view`] o1_static_pre_walk_simplify_cfg)) >>
      simp[no_pre_def, pass_fuel_def]) >>
   simp[] >> irule ctx_bisim_ctx_abort_rq >>

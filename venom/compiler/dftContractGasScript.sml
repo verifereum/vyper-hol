@@ -19,6 +19,7 @@
  *)
 Theory dftContractGas
 Ancestors
+  o1CtxShapeProps dftGasRequestRel
   dftGasOracleFromList dftGasOracleToList dftGasOracleSim dftGasOracleInv
   dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
   o1ContractCfgNorm gasOracleReplay dftWf dftCorrectnessFinal stackPlanGen contextCodegenRel
@@ -165,23 +166,6 @@ Proof
   gvs[dead_result_rel_def]
 QED
 
-Theorem lookup_function_name[local]:
-  !fns. lookup_function name fns = SOME fn ==> fn.fn_name = name
-Proof
-  Induct >> rw[lookup_function_def, FIND_thm] >> gvs[lookup_function_def]
-QED
-
-(* o1_fn_shape: the entry function has no RET, RETFMP or DRET. *)
-Theorem o1_ctx_shape_run_context_no_intret:
-  o1_ctx_shape C ==> run_context fuel C vs <> IntRet vals t
-Proof
-  strip_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
-  `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-  `fn.fn_name = name` by metis_tac[lookup_function_name] >>
-  `o1_fn_shape C fn` by gvs[o1_ctx_shape_def, EVERY_MEM] >>
-  gvs[o1_fn_shape_def, entry_fn_no_return_def]
-QED
-
 Theorem o1_ctx_shape_wf_functions:
   o1_ctx_shape C ==> EVERY wf_function C.ctx_functions
 Proof
@@ -251,64 +235,6 @@ Proof
     (irule supply_inst_mem_ranges_cong >> simp[]) >>
   simp[lowered_mem_fact_def, lowered_mem_ok_def, in_revert_forward_def]
 QED
-
-(* The witness vs holds the readings C' consumes from vs', reordered to
-   the order C reads them in.  Through the oracle semantics
-   (dftGasOracleDefs): gas_oracle_from_list turns the run of C' from vs'
-   into an oracle run, gas_oracle_to_list turns the oracle run of C into a
-   list run from vs' with readings W, and the two oracle runs agree
-   (dft_ev_context_sim) and carry the memory fact (dft_ev_lowered_inv); vs
-   is vs' with readings W and fuel' is fuel.  The entry function returns
-   no internal value (o1_fn_shape; venomRetProps' run_context_not_int_ret),
-   so the context's run never ends in IntRet.  lowered_mem_fact reads
-   operands, memory ranges and vs_initial_fmp, not vs_gas_readings, and
-   dft_fn keeps fn_eom, so max_live_eom C' = max_live_eom C. *)
-Theorem dft_ctx_sim_gas_oracle:
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
-  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
-  o1_ctx_shape C /\
-  ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' ==>
-  ?vs orc. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
-       (o1_lowered_inv C vs ==> o1_lowered_inv C' vs') /\
-       (!fn inst t. raw_reachable vs' C' fn inst t ==>
-         ?p d. ev_reachable orc vs' C' p d fn inst
-           (t with vs_gas_readings := vs'.vs_gas_readings)) /\
-       (!p d fn inst t. ev_reachable orc vs' C p d fn inst t ==>
-         ?ws. raw_reachable vs C fn inst (t with vs_gas_readings := ws))
-Proof
-  strip_tac >>
-  drule dft_ctx_functions_map >> strip_tac >>
-  drule_all dft_ctx_gas_replay_witness >>
-  disch_then (qspec_then `vs'`
-    (qx_choosel_then [`orc`, `rds`] strip_assume_tac)) >>
-  qexistsl_tac [`vs' with vs_gas_readings := rds`,`orc`] >>
-  conj_tac >- simp[gas_variant_def, venom_state_component_equality] >>
-  conj_tac
-  >- (rw[ctx_sim_fuel_def] >>
-      irule gas_dft_dead_result >>
-      simp[run_context_not_ok, o1_ctx_shape_run_context_no_intret] >>
-      qexistsl [`ev_context orc fuel C vs'`, `ev_context orc fuel C' vs'`] >>
-      simp[] >> irule dft_ev_context_sim >> simp[] >>
-      metis_tac[gas_res_rel_terminates]) >>
-  reverse conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-  rw[o1_lowered_inv_def] >> qexists_tac `eom` >>
-  conj_tac >- gvs[max_live_eom_def, collect_fn_eoms_dft] >>
-  gvs[mem_inv_raw_reachable] >>
-  `!p d fn inst t. ev_reachable orc vs' C p d fn inst t ==>
-     lowered_mem_fact eom C fn inst t` by
-    (rpt strip_tac >> first_x_assum drule >> strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  `!p d fn inst t. ev_reachable orc vs' C' p d fn inst t ==>
-     lowered_mem_fact eom C' fn inst t` by
-    (mp_tac (Q.INST [`s:venom_state` |-> `vs'`] dft_ev_lowered_inv) >>
-     simp[] >> impl_tac >- first_assum ACCEPT_TAC >> simp[]) >>
-  conj_tac
-  >- (simp[lookup_function_map, dft_fn_entry_label] >> metis_tac[]) >>
-  rpt strip_tac >> first_x_assum drule >> strip_tac >>
-  first_x_assum drule >> simp[]
-QED
-
 
 (* Revert bytes are a separate observation from dft_res_rel.  First
    preserve them under scheduling, then under context transport, and
@@ -984,49 +910,65 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem dft_ctx_sim_gas_revert_payload:
+(* The witness vs holds the readings C' consumes from vs', reordered to
+   the order C reads them in.  Through the oracle semantics
+   (dftGasOracleDefs): gas_oracle_from_list turns the run of C' from vs'
+   into an oracle run, gas_oracle_to_list turns the oracle run of C into a
+   list run from vs' with readings W, and the two oracle runs agree
+   (dft_ev_context_sim) and carry the memory fact (dft_ev_lowered_inv); vs
+   is vs' with readings W and fuel' is fuel.  The entry function returns
+   no internal value (o1_fn_shape; venomRetProps' run_context_not_int_ret),
+   so the context's run never ends in IntRet.  lowered_mem_fact reads
+   operands, memory ranges and vs_initial_fmp, not vs_gas_readings, and
+   dft_fn keeps fn_eom, so max_live_eom C' = max_live_eom C. *)
+Theorem dft_ctx_sim_gas_oracle:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ C'.ctx_global_reserved = C.ctx_global_reserved /\
   o1_ctx_shape C /\
   ctx_labels_bound C vs'.vs_labels /\ o1_run_state_ok vs' ==>
-  ?vs. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
-       (o1_lowered_inv C vs ==> o1_lowered_inv C' vs') /\
+  ?vs orc. gas_variant vs vs' /\ ctx_sim_fuel I D C C' vs vs' /\
        (!fuel s. run_context fuel C vs = Abort Revert_abort s ==>
           ?t. run_context fuel C' vs' = Abort Revert_abort t /\
-              t.vs_returndata = s.vs_returndata)
+              t.vs_returndata = s.vs_returndata) /\
+       (o1_lowered_inv C vs ==> o1_lowered_inv C' vs') /\
+       (!fn inst t. raw_reachable vs' C' fn inst t ==>
+         ?p d. ev_reachable orc vs' C' p d fn inst
+           (t with vs_gas_readings := vs'.vs_gas_readings)) /\
+       (!p d fn inst t. ev_reachable orc vs' C p d fn inst t ==>
+         ?ws. raw_reachable vs C fn inst (t with vs_gas_readings := ws))
 Proof
   strip_tac >>
   drule dft_ctx_functions_map >> strip_tac >>
   drule_all dft_ctx_gas_replay_witness >>
   disch_then (qspec_then `vs'`
     (qx_choosel_then [`orc`, `rds`] strip_assume_tac)) >>
-  qexists_tac `vs' with vs_gas_readings := rds` >>
+  qexistsl_tac [`vs' with vs_gas_readings := rds`,`orc`] >>
   conj_tac >- simp[gas_variant_def, venom_state_component_equality] >>
   conj_tac
   >- (rw[ctx_sim_fuel_def] >>
       irule gas_dft_dead_result >>
-      simp[run_context_not_ok, o1_ctx_shape_run_context_no_intret] >>
+      simp[run_context_not_ok, o1_ctx_shape_no_intret] >>
       qexistsl [`ev_context orc fuel C vs'`, `ev_context orc fuel C' vs'`] >>
       simp[] >> irule dft_ev_context_sim >> simp[] >>
       metis_tac[gas_res_rel_terminates]) >>
-  reverse conj_tac
-  >- (rpt strip_tac >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
       qpat_x_assum `!fuel. gas_res_rel (run_context fuel C _) _`
         (qspec_then `fuel` mp_tac) >>
-      Cases_on `ev_context orc fuel C vs'` >>
-      simp[gas_res_rel_def] >> strip_tac >> gvs[] >>
-      `v.vs_returndata = s.vs_returndata` by
-        fs[gas_variant_def, venom_state_component_equality] >>
-      `?b. ev_context orc fuel C' vs' = Abort Revert_abort b /\
-           b.vs_returndata = v.vs_returndata` by
+      simp[gas_res_rel_abort] >> strip_tac >>
+      rename1 `ev_context orc fuel C vs' = Abort Revert_abort source` >>
+      `?target. ev_context orc fuel C' vs' = Abort Revert_abort target /\
+                target.vs_returndata = source.vs_returndata` by
         (irule dft_ev_context_revert_payload >> simp[] >>
          qexists_tac `C` >> gvs[o1_run_state_ok_def]) >>
       qpat_x_assum `!fuel. gas_res_rel (run_context fuel C' _) _`
         (qspec_then `fuel` mp_tac) >>
-      Cases_on `run_context fuel C' vs'` >>
-      simp[gas_res_rel_def, gas_variant_def, venom_state_component_equality] >>
-      rpt strip_tac >> gvs[] >> qexists_tac `v'` >> simp[]) >>
+      simp[gas_res_rel_abort] >> strip_tac >>
+      rename1 `run_context fuel C' vs' = Abort Revert_abort post` >>
+      qexists_tac `post` >>
+      fs[gas_variant_def, venom_state_component_equality]) >>
+  reverse conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   rw[o1_lowered_inv_def] >> qexists_tac `eom` >>
   conj_tac >- gvs[max_live_eom_def, collect_fn_eoms_dft] >>
   gvs[mem_inv_raw_reachable] >>

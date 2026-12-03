@@ -47,6 +47,9 @@ Proof
   `g.lop_cursor <= LENGTH es` by simp[] >>
   `~ctx_has_dalloca C ==>
    resolved_complete (EL g.lop_cursor (q0::qs)) ((rp,rv)::anns)` by fs[] >>
+  (Q.SUBGOAL_THEN `inst.inst_opcode = RETURN \/
+    inst.inst_opcode = REVERT /\ ~in_revert_forward fn s` assume_tac
+   >- simp[]) >>
   drule_all concretize_return_read_agreement_headroom_static >> strip_tac >>
   `concretize_local_obs s t` by metis_tac[local_rel_def] >>
   `taint_within_upto D ncut C vs0` by fs[layout_cut_safe_def] >>

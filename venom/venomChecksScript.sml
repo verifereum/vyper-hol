@@ -15,6 +15,8 @@ Ancestors
   calleeMemoryWitness cleanupPromiseWitness joinSpillWitness
   (* the compiler's unit-shape and unit-transform hypotheses *)
   unitShapeChecks unitTransformChecks
+  (* CFG successor order with repeated labels *)
+  bbSuccsOrderTest
   (* passes: call-frame allocation, effect and abort order in DFT, FMP aliasing, DSE checks *)
   concretizeCallFrameRegression concretizeEscapeOrderRegression
   dftEffectOrderTest dftAbortOrderTest fmpAliasProbe dsePassChecks

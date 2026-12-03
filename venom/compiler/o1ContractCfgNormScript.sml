@@ -13,6 +13,7 @@
  *)
 Theory o1ContractCfgNorm
 Ancestors
+  o1CtxShapeProps
   o1PassLift cfgNormDefs cfgNormSupplyProofs venomFnScheduleRunner venomWf
   venomInst irSupply cfgNormSupplySim contextCodegenRel venomExecSemantics
   venomExecProofs venomStepProps ctxLookupAgreeHelpers o1ContractCfgNormStep
@@ -999,8 +1000,10 @@ Theorem supply_read_ranges_cong:
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = LOG`
   >- (irule supply_log_read_cong >> simp[]) >>
+  pure_rewrite_tac[contextCodegenRelTheory.source_memory_read_ranges_def] >>
   Cases_on `inst.inst_opcode` >>
-  gvs[contextCodegenRelTheory.source_memory_read_ranges_def]
+  qpat_assum `inst.inst_opcode = _` (fn eq => pure_rewrite_tac[eq]) >>
+  pure_rewrite_tac[TypeBase.case_def_of ``:opcode``] >> simp[]
   >~ [`dret_memory_read_ranges _ _ = _`]
   >- (irule supply_dret_read_cong >> simp[]) >>
   simp[contextCodegenRelTheory.memory_range_of_operands_def] >>
@@ -2175,12 +2178,7 @@ Proof
   drule_all cfg_norm_stage_fn_bisim_fuel >> strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
-     `MEM fn C.ctx_functions /\ fn.fn_name = name` by
-       metis_tac[venomInstTheory.lookup_function_MEM,
-                 ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, listTheory.EVERY_MEM,
-         entry_fn_no_return_def] >> metis_tac[]) >>
+    metis_tac[o1_ctx_shape_no_intret] >>
   simp[cfg_norm_fuel_def] >>
   irule fn_bisim_fuel_run_context >> simp[le_exp2_mult] >>
   once_rewrite_tac[arithmeticTheory.MULT_COMM] >> first_assum ACCEPT_TAC
@@ -2200,12 +2198,7 @@ Proof
   drule_all cfg_norm_stage_fn_bisim_fuel >> strip_tac >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
-     `MEM fn C.ctx_functions /\ fn.fn_name = name` by
-       metis_tac[venomInstTheory.lookup_function_MEM,
-                 ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, listTheory.EVERY_MEM,
-         entry_fn_no_return_def] >> metis_tac[]) >>
+    metis_tac[o1_ctx_shape_no_intret] >>
   `frame_result_rel (run_context fuel C vs)
      (run_context (cfg_norm_fuel C' fuel) C' vs)` by
     (pure_rewrite_tac[cfg_norm_fuel_def] >>

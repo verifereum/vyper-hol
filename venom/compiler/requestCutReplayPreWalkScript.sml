@@ -238,21 +238,12 @@ Theorem request_cut_pre_walk:
   raw_safe_rq_upto D lo k unit.cu_context vs ==>
   raw_safe_rq_upto D lo k C0 vs /\ ctx_rq_upto D k unit.cu_context C0 vs vs
 Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  `o1_step_contract rp (CFP_Simple VP_SimplifyCFG)` by
-    simp[o1_contract_simplify_cfg_pre_walk] >>
-  drule_all mapped_pass_stage >> strip_tac >>
+  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
   `EVERY simplify_cfg_fn_ok unit.cu_context.ctx_functions` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >>
      rpt strip_tac >> irule simplify_cfg_fn_ok_no_phi >>
      simp[EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
   drule_all simplify_cfg_stage_raw_safe_rq_upto >> strip_tac >>
-  `o1_step_contract rp (CFP_Simple VP_DretDesugar)` by
-    simp[o1_contract_dret_desugar_pre_walk] >>
-  drule unit_labels_wf_namespace >> strip_tac >>
-  `ctx_pass_stage rp (CFP_Simple VP_DretDesugar) any_view mid.cu_context pre.cu_context` by
-    metis_tac[mapped_pass_stage] >>
-  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
   `raw_safe_rq_upto D lo k C0 vs /\ ctx_rq_upto D k pre.cu_context C0 vs vs` by
     (qpat_x_assum `C0 = _` SUBST1_TAC >>
      irule prune_raw_safe_rq_upto >> metis_tac[]) >>
