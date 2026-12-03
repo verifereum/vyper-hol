@@ -44,6 +44,10 @@ diverge. In Vyper, entry is always the first block created.
 - `get_successors` extracts labels in **operand order** from `inst_operands`.
 - `bb_succs` applies `REVERSE` to that list, so final order is also **reverse of
   terminator label operand order**.
+- If a terminator repeats a label, as `DJMP` can, `bb_succs` keeps its first
+  occurrence in the reversed list, as Vyper's `OrderedSet` does. For example,
+  `[a; b; a]` gives `[a; b]`. HOL applies `nub`, which keeps the last copy,
+  before `REVERSE`.
 
 **Conclusion:** Successor order matches Vyper *if terminator operand order
 matches Vyper’s IR*. For example:

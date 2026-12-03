@@ -14,6 +14,7 @@
  *)
 Theory o1ContractMakeSsa
 Ancestors
+  o1CtxShapeProps
   o1PassContract o1PassLift o1ComposeSupport venomPassSchedule
   venomPassDispatcher venomCompilerTypes venomRetProps unitMemInv
   unitTransformDefs ptrDiscipline ctxLookupAgreeHelpers venomInst venomWf
@@ -99,12 +100,7 @@ Proof
      metis_tac[]) >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
-     `MEM fn C.ctx_functions /\ fn.fn_name = name` by
-       metis_tac[lookup_function_MEM,
-                 ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM,
-         entry_fn_no_return_def] >> metis_tac[]) >>
+    metis_tac[o1_ctx_shape_no_intret] >>
   rw[ctx_sim_fuel_def] >>
   mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context) >>
   simp[lift_fuel_I]
@@ -128,12 +124,7 @@ Proof
      metis_tac[]) >>
   `C'.ctx_entry = C.ctx_entry` by gvs[ctx_pass_stage_def] >>
   `!fuel v t. run_context fuel C vs <> IntRet v t` by
-    (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
-     `MEM fn C.ctx_functions /\ fn.fn_name = name` by
-       metis_tac[lookup_function_MEM,
-                 ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
-     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM,
-         entry_fn_no_return_def] >> metis_tac[]) >>
+    metis_tac[o1_ctx_shape_no_intret] >>
   `frame_result_rel (run_context fuel C vs) (run_context fuel C' vs)` by
     (mp_tac (Q.INST [`fm` |-> `I`] fn_bisim_fuel_run_context_frame) >>
      simp[lift_fuel_I, passSimulationDefsTheory.terminates_def]) >>
