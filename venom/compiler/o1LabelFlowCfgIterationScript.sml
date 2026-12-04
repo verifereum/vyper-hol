@@ -32,12 +32,14 @@ Theorem cfg_norm_iter_supply_label_flow_invariants:
 Proof
   Induct >- simp[cfg_norm_iter_supply_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-  `wf_function fn1 /\ ir_supply_covers_fn s1 fn1 /\ ir_supply_inst_ok s1 /\
-   label_flow_ok (ctx with ctx_functions := [fn1])` by
-    metis_tac[cfg_norm_round_supply_label_flow_invariants] >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def] >> metis_tac[]
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
+  drule_all cfg_norm_round_supply_label_flow_invariants >> strip_tac >>
+  Cases_on `changed`
+  >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >> metis_tac[]) >>
+  gvs[cfg_norm_iter_supply_def]
 QED
 
 Theorem cfg_norm_function_supply_label_flow_ok:
