@@ -135,7 +135,7 @@ Theorem aligned_fields_cloned[local]:
   aligned_inst_fields (STRCAT p) i j
 Proof
   simp[inline_inst_fields_def, clone_instruction_def, aligned_inst_fields_def,
-       inl_operands_mapped_def] >> strip_tac >> simp[inline_da_clone_operand_var]
+       inl_operands_mapped_def] >> strip_tac >> simp[inline_da_clone_operand_var] >> metis_tac[]
 QED
 
 Theorem aligned_fields_cloned_invoke[local]:

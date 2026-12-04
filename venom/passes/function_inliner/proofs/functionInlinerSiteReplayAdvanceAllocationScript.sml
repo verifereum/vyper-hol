@@ -88,8 +88,6 @@ Proof
   drule_all inl_site_replay_value_code >> strip_tac >>
   drule_all inl_site_position_wf >> strip_tac >>
   `inl_effect_outputs f rest i a.ia_inst` by simp[inl_effect_outputs_def] >>
-  `inst_wf a.ia_inst` by
-    (qpat_assum `inst_wf i` mp_tac >> fs[inst_wf_def, inl_operands_mapped_def, LENGTH_MAP]) >>
   `?op v. i.inst_operands = [op] /\ i.inst_outputs = [v]` by
     (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   `?sz. eval_operand op s = SOME sz` by
@@ -107,6 +105,7 @@ Proof
    step_inst_base i f.if_state = OK sp /\ eval_operand op f.if_state = SOME sz /\
    inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state a.ia_state /\
    dyn_floor C vs <= w2n f.if_state.vs_fmp` by fs[inl_operands_mapped_def] >>
+  `inst_wf a.ia_inst` by simp[inst_wf_def] >>
   drule_all inl_advance_dalloca_local >>
   disch_then (qspecl_then [`PG`, `HP`] strip_assume_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >>

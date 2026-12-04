@@ -139,7 +139,7 @@ Theorem inl_reach_ordinary_post_step:
     (occurrence_step a HP H i sp) stk PG (step_prov PG G i sp) sn
 Proof
   strip_tac >> gvs[] >> rpt conj_tac
-  >- (drule_all guarded_frame_reachable_next >> simp[]) >>
+  >- (drule_all guarded_frame_reachable_next >> simp[])
   >- (drule_all occ_frame_reachable_next >> simp[]) >>
   drule_all occurrence_annotation_next >> simp[]
 QED

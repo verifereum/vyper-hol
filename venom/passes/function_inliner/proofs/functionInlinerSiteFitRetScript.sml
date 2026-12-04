@@ -104,7 +104,8 @@ Proof
   `op_prov H (Var v) = NONE` by
     (gs[occurrence_env_ok_def,op_prov_def] >> Cases_on `FLOOKUP H v` >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
   `op_taint tn (Var v) = {}` by
-    (drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[]) >>
+    (`~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by simp[] >>
+     drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[]) >>
   fs[op_prov_def,op_taint_def]
 QED
 
