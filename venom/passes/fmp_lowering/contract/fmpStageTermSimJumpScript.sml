@@ -40,8 +40,8 @@ Proof
   `inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[MEM] >> strip_tac >>
-  gvs[fmp_value_rel_def, ld_value_agree_scalar] >>
-  metis_tac[word_agree_except_empty]
+  gvs[fmp_value_rel_def] >>
+  metis_tac[ld_value_agree_clean]
 QED
 
 Theorem jump_success_transport[local]:
@@ -56,9 +56,28 @@ Theorem jump_success_transport[local]:
 Proof
   strip_tac >> fs[MEM] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  strip_tac >> gvs[terminates_def] >>
-  metis_tac[MEM]
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
+  >- (disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
+      gvs[terminates_def] >> qexists `lbl` >> simp[])
+  >- (disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
+      gvs[terminates_def] >>
+      qpat_x_assum `!op x. _` (qspec_then `cond_op` mp_tac) >>
+      simp[] >> strip_tac >> simp[] >- (qexists `if_nonzero` >> simp[]) >>
+      qexists `if_zero` >> simp[]) >>
+  (* Invert the source DJMP only; the resolver and target-list test replay. *)
+  namedCases_on `inst.inst_operands` ["", "selector label_ops"] >> simp[]
+  >- (strip_tac >> gvs[terminates_def]) >>
+  namedCases_on `eval_operand selector s` ["", "addr"] >> simp[]
+  >- (strip_tac >> gvs[terminates_def]) >>
+  namedCases_on `extract_labels label_ops` ["", "labels"] >> simp[]
+  >- (strip_tac >> gvs[terminates_def]) >>
+  namedCases_on `resolve_label_addr s.vs_labels addr` ["", "lbl"] >> simp[]
+  >- (strip_tac >> gvs[terminates_def]) >>
+  Cases_on `MEM lbl labels` >> simp[] >> strip_tac >> gvs[terminates_def] >>
+  `eval_operand selector t = SOME addr` by
+    (qpat_x_assum `!op x. _` (qspec_then `selector` mp_tac) >> simp[]) >>
+  `resolve_label_addr t.vs_labels addr = SOME lbl` by metis_tac[] >>
+  qexists `lbl` >> simp[]
 QED
 
 Theorem fmp_stage_jump_result:
