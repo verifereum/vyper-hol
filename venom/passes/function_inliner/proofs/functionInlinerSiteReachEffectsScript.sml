@@ -145,9 +145,8 @@ QED
    input's maximum requested return-buffer length. *)
 Theorem inl_reach_effect_mask[local]:
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  i.inst_outputs = [v] /\ step_inst_base i s = OK sp ==>
-  (step_taint i s sp tn).t_mem = tn.t_mem DIFF range_bytes (step_writes i s sp) /\
-  (step_taint i s sp tn).t_var = tn.t_var |+ (v,{})
+  step_inst_base i s = OK sp ==>
+  (step_taint i s sp tn).t_mem = tn.t_mem DIFF range_bytes (step_writes i s sp)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `s.vs_allocas = sp.vs_allocas /\ s.vs_fmp = sp.vs_fmp` by
@@ -158,8 +157,7 @@ Proof
      drule_all step_inst_base_preserves_alloca_state >> simp[]) >>
   `new_site_bytes s sp = {}` by metis_tac[new_site_bytes_unchanged] >>
   qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
-  simp[step_taint_def, mem_taint_def, set_var_taint_def,
-       out_taint_def, written_taint_def] >>
+  simp[step_taint_def, mem_taint_def, written_taint_def] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[]
 QED
 
@@ -202,7 +200,6 @@ Theorem inl_reach_effect_mem[local]:
   inl_reach_effect_inputs lo sites dyn i s j t (OK sp) /\
   j.inst_opcode = i.inst_opcode /\ sp.vs_returndata = tp.vs_returndata /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  i.inst_outputs = [v] /\ j.inst_outputs = [tv] /\
   step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
   inl_reach_mem_taint lo sites dyn (step_taint i s sp tn) (step_taint j t tp tt)
 Proof
@@ -321,7 +318,6 @@ Proof
   pure_rewrite_tac[LET_THM, EVERY_DEF] >> BETA_TAC >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule inl_reach_effect_opcodes >> strip_tac >>
-  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
   `f.if_state.vs_call_ctx = t.vs_call_ctx /\ f.if_state.vs_outcomes = t.vs_outcomes` by
     fs[inl_R_def, LET_THM, ld_shared_agree_def] >>
   `sp.vs_outcomes = tp.vs_outcomes /\ sp.vs_returndata = tp.vs_returndata /\
@@ -373,6 +369,15 @@ Proof
   `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> INVOKE /\
    ~is_terminator a.ia_inst.inst_opcode` by fs[MEM, is_terminator_def] >>
   drule_all inl_reach_ordinary_control >> strip_tac >> qexists_tac `ni` >>
+  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> ALLOCA /\
+   s.rc_inst.inst_opcode <> DALLOCA /\ s.rc_inst.inst_opcode <> ADD /\
+   s.rc_inst.inst_opcode <> SUB` by fs[MEM, is_terminator_def] >>
+  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
+    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
+   step_inst 0 C s.rc_inst s.rc_state = OK sp` by metis_tac[] >>
+  drule_all inl_reach_ordinary_post_step_no_dalloca_add_sub >>
+  simp[occurrence_sites_step_def] >> strip_tac >>
   (* Use the actual post states and next fetch, with no change of activation. *)
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
   qabbrev_tac `un = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
@@ -388,27 +393,6 @@ Proof
   `inl_site_frame_position site fnw w.rw_coframes a'` by
     (qpat_x_assum `inl_site_frame_position site (f with if_state := _) _ a'` mp_tac >>
      Cases_on `w.rw_coframes` >> simp[inl_site_frame_position_def, Abbr `fnw`, Abbr `fp`, Abbr `sn`]) >>
-  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> ALLOCA /\
-   s.rc_inst.inst_opcode <> DALLOCA /\ s.rc_inst.inst_opcode <> ADD /\
-   s.rc_inst.inst_opcode <> SUB` by fs[MEM, is_terminator_def] >>
-  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
-    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
-  `active_inst s.rc_fn ni sn` by (simp_tac bool_ss [Abbr `sn`] >> metis_tac[]) >>
-  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
-  `s.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp` by simp[] >>
-  `(s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB) ==>
-   !o1 o2. s.rc_inst.inst_operands = [o1;o2] ==>
-    op_prov s.rc_prov o1 = NONE \/ op_prov s.rc_prov o2 = NONE` by simp[] >>
-  `s.rc_inst.inst_opcode <> INVOKE` by fs[] >>
-  `step_inst 0 C s.rc_inst s.rc_state = OK sp` by metis_tac[] >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
-   occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H' /\
-   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (drule_all inl_reach_ordinary_post_step >>
-     simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
-  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   `sp.vs_labels = s.rc_state.vs_labels /\ sp.vs_params = s.rc_state.vs_params /\
    sp.vs_fmp = s.rc_state.vs_fmp /\ sp.vs_inst_idx = s.rc_state.vs_inst_idx /\
    FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs` by

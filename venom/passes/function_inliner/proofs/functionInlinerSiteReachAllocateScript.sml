@@ -794,15 +794,13 @@ Proof
   qabbrev_tac `f = w.rw_frame` >> qabbrev_tac `fs = w.rw_coframes` >>
   qabbrev_tac `a = w.rw_activation` >>
   qabbrev_tac `tn' = step_taint s.rc_inst s.rc_state sp s.rc_taint` >>
-  qabbrev_tac `tt' = step_taint t.rc_inst t.rc_state tp t.rc_taint` >>
   qabbrev_tac `G' = step_prov s.rc_params s.rc_prov s.rc_inst sp` >>
-  qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
   qabbrev_tac `H' = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp` >>
-  qabbrev_tac `B' = occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp` >>
   qabbrev_tac `fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
-  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
+  qabbrev_tac `B' = occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp` >>
+  qabbrev_tac `tt' = step_taint t.rc_inst t.rc_state tp t.rc_taint` >>
+  qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
   qabbrev_tac `tw = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
-  qabbrev_tac `fw = fp with if_state := sn` >>
   fs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def] >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
@@ -812,23 +810,27 @@ Proof
    step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
    active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
    active_inst f.if_fn s.rc_inst f.if_state /\ wf_function f.if_fn /\
-   ALL_DISTINCT (fn_labels a.ia_fn) /\ a.ia_inst.inst_opcode = s.rc_inst.inst_opcode` by
+   ALL_DISTINCT (fn_labels a.ia_fn)` by
     simp[Abbr `tw`] >>
   drule_all inl_reach_ordinary_control >> strip_tac >>
-  `a'.ia_state = tw /\ active_inst s.rc_fn ni sn` by
-    (simp[Abbr `tw`, Abbr `sn`] >> metis_tac[]) >>
-  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
+  `a'.ia_state = tw /\
+   active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
+    (simp[Abbr `tw`] >> metis_tac[]) >>
   `(s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB) ==>
    !o1 o2. s.rc_inst.inst_operands = [o1;o2] ==>
     op_prov s.rc_prov o1 = NONE \/ op_prov s.rc_prov o2 = NONE` by simp[] >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
-   occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H' /\
+  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni
+      (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
+   occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni
+      (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)
+      w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H' /\
    occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack B'
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
+      w.rw_occ_params H' s.rc_stack s.rc_params G'
+      (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
     (drule_all inl_reach_ordinary_post_step >>
-     simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, Abbr `B'`]) >>
-  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
+     simp[Abbr `G'`, Abbr `tn'`, Abbr `H'`, Abbr `B'`]) >>
+  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
+  qabbrev_tac `fw = fp with if_state := sn` >>
   `sp.vs_inst_idx = s.rc_state.vs_inst_idx /\ tp.vs_inst_idx = t.rc_state.vs_inst_idx`
     by metis_tac[step_preserves_control_flow] >>
   `inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fw::fs) tw` by

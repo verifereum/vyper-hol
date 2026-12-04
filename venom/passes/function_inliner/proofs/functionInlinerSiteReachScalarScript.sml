@@ -113,6 +113,12 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def,
        inl_reach_scalar_advance_def, inl_reach_guarded_def, inl_reach_active_def] >>
+  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
+                                     inl_reach_guarded_def, inl_reach_active_def]) >>
+  `s.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp` by simp[] >>
+  drule_all inl_reach_ordinary_post_step >>
+  simp[occurrence_sites_step_def] >> strip_tac >>
   qabbrev_tac `H = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp` >>
   qabbrev_tac `G = step_prov s.rc_params s.rc_prov s.rc_inst sp` >>
   qabbrev_tac `tn = step_taint s.rc_inst s.rc_state sp s.rc_taint` >>
@@ -128,22 +134,6 @@ Proof
    sp.vs_labels = s.rc_state.vs_labels /\ tp.vs_labels = t.rc_state.vs_labels /\
    sp.vs_current_bb = s.rc_state.vs_current_bb /\ tp.vs_current_bb = t.rc_state.vs_current_bb` by
     metis_tac[step_inst_base_preserves_all] >>
-  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
-                                     inl_reach_guarded_def, inl_reach_active_def]) >>
-  `occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp = w.rw_births` by
-    simp[occurrence_sites_step_def] >>
-  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
-  `s.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp` by simp[] >>
-  `active_inst s.rc_fn si sn` by simp[Abbr `sn`] >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn /\
-   occ_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn
-     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H /\
-   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H s.rc_stack s.rc_params G sn` by
-    (drule_all inl_reach_ordinary_post_step >>
-     simp[Abbr `G`, Abbr `tn`, Abbr `sn`, Abbr `H`, occurrence_sites_step_def]) >>
-  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   `inl_at_activation vs C' a'` by
     (qpat_assum `inl_at_activation vs C' w.rw_activation` mp_tac >>
      simp_tac (srw_ss()) [inl_at_activation_def, Abbr `a'`, Abbr `tns`] >>

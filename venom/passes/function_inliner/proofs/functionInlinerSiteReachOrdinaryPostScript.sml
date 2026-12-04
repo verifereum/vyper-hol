@@ -115,12 +115,12 @@ Theorem scalar_ghost_write:
   inl_reach_frame_ghost sites dyn f tG tt.t_var /\ f.if_tvar = tn.t_var /\
   (i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]) /\
   inl_effect_outputs f fs i j /\
-  FDOM sp.vs_vars SUBSET FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
+  FDOM post.vs_vars SUBSET FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
   inl_reach_prov sites dyn (occurrence_out f.if_owner HP f.if_occ i sp)
     (out_prov PG f.if_prov i sp) (out_prov tPG tG j tp) /\
   out_taint tt j t SUBSET out_taint tn i f.if_state ==>
   inl_reach_frame_ghost sites dyn
-    (f with <| if_state := sp with vs_inst_idx := k;
+    (f with <| if_state := post;
                if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
                if_prov := step_prov PG f.if_prov i sp;
                if_tvar := (step_taint i f.if_state sp tn).t_var |>)
@@ -169,19 +169,46 @@ Theorem inl_reach_ordinary_post_step:
    !o1 o2. i.inst_operands = [o1;o2] ==>
      op_prov G o1 = NONE \/ op_prov G o2 = NONE) /\
   step_inst fuel C i s = OK sp /\
-  sn = sp with vs_inst_idx := SUC s.vs_inst_idx /\ active_inst fn j sn ==>
+  active_inst fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
   guarded_frame_reachable vs C stk PG (step_prov PG G i sp)
-    (step_taint i s sp tn) fn j sn /\
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
   occ_frame_reachable vs C stk PG (step_prov PG G i sp)
-    (step_taint i s sp tn) fn j sn
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx)
     n a U (occurrence_sites_step a B i sp) HP (occurrence_step a HP H i sp) /\
   occurrence_annotation_ok (dyn_floor C vs) n a U (occurrence_sites_step a B i sp) HP
-    (occurrence_step a HP H i sp) stk PG (step_prov PG G i sp) sn
+    (occurrence_step a HP H i sp) stk PG (step_prov PG G i sp)
+    (sp with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
-  strip_tac >> gvs[] >> rpt conj_tac
+  strip_tac >> rpt conj_tac
   >- (drule_all guarded_frame_reachable_next >> simp[])
   >- (drule_all occ_frame_reachable_next >> simp[]) >>
   drule_all occurrence_annotation_next >> simp[]
+QED
+
+Theorem inl_reach_ordinary_post_step_no_dalloca_add_sub:
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
+  active_inst fn i s /\ inliner_allocation_fits vs C i s /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
+  i.inst_opcode <> DALLOCA /\ i.inst_opcode <> ADD /\ i.inst_opcode <> SUB /\
+  step_inst fuel C i s = OK sp /\
+  active_inst fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  guarded_frame_reachable vs C stk PG (step_prov PG G i sp)
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+  occ_frame_reachable vs C stk PG (step_prov PG G i sp)
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx)
+    n a U (occurrence_sites_step a B i sp) HP (occurrence_step a HP H i sp) /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U (occurrence_sites_step a B i sp) HP
+    (occurrence_step a HP H i sp) stk PG (step_prov PG G i sp)
+    (sp with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  `i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp` by simp[] >>
+  `(i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
+   !o1 o2. i.inst_operands = [o1;o2] ==>
+     op_prov G o1 = NONE \/ op_prov G o2 = NONE` by simp[] >>
+  drule_all inl_reach_ordinary_post_step >> simp[]
 QED
 
 Theorem inl_reach_post_available:
