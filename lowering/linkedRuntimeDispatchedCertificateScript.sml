@@ -5353,18 +5353,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_sup
   suspend "linked_linear_declared_body_supported"
 QED
 
-(* Data facts referring to unqualified declarations are used only by the
-   main source. The selected owner remains unchanged for code and layout. *)
-Theorem linked_body_data_env_on_main[local]:
-  check_contract mode layouts addr mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\ linked_body_data_env tops src env ==>
-  linked_body_data_env (main_module mods) src env
-Proof
-  strip_tac >> Cases_on `src = NONE`
-  >- (drule_then assume_tac whitelistLinkedBodyPropsTheory.checked_main_lookup >> gvs[]) >>
-  fs[linked_body_data_env_def] >> first_assum ACCEPT_TAC
-QED
-
 val linked_main_body_type_facts_tac =
   `linked_body_type_facts (main_module mods) (src:num option)
       (type_env_all_modules mods)` by
@@ -5390,7 +5378,8 @@ val linked_declared_body_env_tac =
      simp[NoAsms] >> disch_then irule >> first_assum ACCEPT_TAC) >>
   linked_main_body_type_facts_tac >>
   `linked_body_data_env (main_module mods) src entry_types` by
-    drule_all_then ACCEPT_TAC linked_body_data_env_on_main >>
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
   `linked_body_env (main_module mods) src (type_env_all_modules mods) entry_types` by
     (pure_rewrite_tac [linked_body_env_def] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
@@ -7705,7 +7694,8 @@ val linked_positional_getter_restrict_tac =
 val linked_positional_getter_support_env_tac =
   linked_main_body_type_facts_tac >>
   `linked_body_data_env (main_module mods) src entry_types` by
-    drule_all_then ACCEPT_TAC linked_body_data_env_on_main >>
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
   (Q.SUBGOAL_THEN `linked_body_data_env (main_module mods) (src:num option)
        (entry_types with fn_sigs := FEMPTY)` assume_tac
    >- (simp[NoAsms, linked_body_data_env_def] >>
@@ -8864,7 +8854,8 @@ val linked_empty_body_types_tac =
          simp[NoAsms, main])]) >>
   linked_main_body_type_facts_tac >>
   `linked_body_data_env (main_module mods) src fallback_types` by
-    drule_all_then ACCEPT_TAC linked_body_data_env_on_main >>
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
   `linked_body_env (main_module mods) src (type_env_all_modules mods) fallback_types` by
     (PURE_REWRITE_TAC [linked_body_env_def] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
@@ -15328,7 +15319,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
            mp_tac >> simp[NoAsms, main])]) >>
   linked_main_body_type_facts_tac >>
   `linked_body_data_env (main_module mods) src entry_types` by
-    drule_all_then ACCEPT_TAC linked_body_data_env_on_main >>
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
   `linked_body_calls_env (main_module mods) src entry_types` by
     (Q.SUBGOAL_THEN
        `check_contract F am.layouts tx.target mods = SOME art /\
