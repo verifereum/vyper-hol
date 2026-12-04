@@ -183,7 +183,7 @@ Proof
     (`!v. h = Var v ==> ~retpc_var f.if_fn v` by metis_tac[] >>
      drule_all inl_eval_operand >>
      disch_then (qspec_then `tn` mp_tac) >>
-     gvs[GSYM inl_map_operand_case]) >>
+     gvs[GSYM inl_map_operand_case, ETA_THM] >> metis_tac[optionTheory.SOME_11]) >>
   qexists_tac `x::xs` >> fs[inl_param_values_def] >>
   Cases >> simp[]
 QED

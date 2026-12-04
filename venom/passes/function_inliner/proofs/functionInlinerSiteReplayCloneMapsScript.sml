@@ -15,8 +15,9 @@ Theorem inl_replay_value_saved_maps:
   inl_value_agree sites0 dyn0 h g mask x y
 Proof
   Cases_on `h` >> Cases_on `g` >>
-  TRY (rename1 `inl_value_agree _ _ _ (SOME range) _ _ _` >> PairCases_on `range`) >>
   simp[inl_value_agree_def, ld_value_agree_def, pairTheory.FORALL_PROD] >>
+  TRY (rename1 `case (range_pair:num # num) of (b,z) => _` >>
+       PairCases_on `range_pair` >> simp[]) >>
   metis_tac[FLOOKUP_SUBMAP, optionTheory.SOME_11]
 QED
 

@@ -35,8 +35,8 @@ Proof
       `x = y` by metis_tac[word_agree_except_empty] >>
       gvs[inl_reach_mem_taint_def] >> rpt strip_tac >>
       `w2n y + j < lo` by decide_tac >> metis_tac[ADD_COMM]) >>
-  rename1 `inl_value_agree _ _ _ (SOME range) _ _ _` >>
-  PairCases_on `range` >> rename1 `inl_value_agree _ _ _ (SOME (b,z)) _ _ _` >>
+  rename1 `inl_value_agree _ _ _ (SOME (range_pair:num # num)) _ _ _` >>
+  PairCases_on `range_pair` >> rename1 `inl_value_agree _ _ _ (SOME (b,z)) _ _ _` >>
   `b <= w2n x /\ w2n x + len <= b+z` by metis_tac[] >>
   `0 < z` by decide_tac >>
   Cases_on `h`

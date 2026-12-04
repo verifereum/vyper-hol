@@ -409,7 +409,7 @@ Proof
   `(s.rc_taint with t_var := w.rw_frame.if_tvar) = s.rc_taint` by
     simp[taint_component_equality] >>
   drule_all inl_eval_operand >> disch_then (qspec_then `s.rc_taint` mp_tac) >>
-  gvs[GSYM inl_map_operand_case]
+  gvs[GSYM inl_map_operand_case, ETA_THM] >> metis_tac[optionTheory.SOME_11]
 QED
 
 Theorem inl_reach_aligned_address:
