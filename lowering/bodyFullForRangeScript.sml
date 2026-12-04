@@ -136,23 +136,11 @@ Theorem range_body_static_transport:
     ?body_env'. type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_then assume_tac contract_inv_alloca_locals >>
-  `same_frame cenv bc` by (drule_all declare_local_same_frame >> simp[]) >>
-  conj_tac >- simp[] >>
-  conj_tac >-
-    (`bc.ce_module = cenv.ce_module` by
-       (qpat_x_assum `same_frame cenv bc` mp_tac >>
-        simp[same_frame_def, compile_env_component_equality]) >>
-     simp[] >> irule body_inv_same_frame_mods >>
-     qexists `cenv` >> simp[]) >>
-  conj_tac >- (drule_all for_declare_stmts_exprs_ok >> simp[]) >>
-  reverse conj_tac >- gvs[optionTheory.IS_SOME_EXISTS] >>
-  qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _` mp_tac >>
-  simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
-  disch_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> simp[] >>
-  conj_tac >- (irule same_frame_trans >> qexists `bc` >> simp[]) >>
-  qexists `env'` >> simp[]
+  drule_all range_body_static_transport_mods >> strip_tac >>
+  `bc.ce_module = cenv.ce_module` by
+    (qpat_x_assum `same_frame cenv bc` mp_tac >>
+     simp[same_frame_def, compile_env_component_equality]) >>
+  fs[] >> HINT_EXISTS_TAC >> simp[]
 QED
 
 Theorem range_full_body_ih:
