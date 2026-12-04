@@ -159,11 +159,11 @@ Resume inl_reach_aligned_scalar_binary_inputs[compare]:
   drule_all scalar_compare_source >> strip_tac
   >- (gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]) >>
   qmatch_asmsub_rename_tac `SOME (pb0:num,extent0:num)` >>
-  irule inl_fit_compare_same_prov >>
-  qexistsl_tac [`w.rw_births`, `C`, `pb0`, `w.rw_dyn`,
-    `op_prov w.rw_frame.if_occ a`, `op_prov w.rw_frame.if_occ b`,
-    `lo`, `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`,
-    `w.rw_sites`, `s.rc_state`, `extent0`, `w.rw_activation.ia_state`, `vs`] >>
+  irule (Q.INST [`B` |-> `w.rw_births`, `C` |-> `C`, `b` |-> `pb0`, `dyn` |-> `w.rw_dyn`,
+    `h1` |-> `op_prov w.rw_frame.if_occ a`, `h2` |-> `op_prov w.rw_frame.if_occ b`,
+    `lo` |-> `lo`, `owners` |-> `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`,
+    `sites` |-> `w.rw_sites`, `s` |-> `s.rc_state`, `z` |-> `extent0`,
+    `t` |-> `w.rw_activation.ia_state`, `vs` |-> `vs`] (SPEC_ALL inl_fit_compare_same_prov)) >>
   gvs[] >> metis_tac[]
 QED
 

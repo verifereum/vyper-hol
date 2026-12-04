@@ -160,7 +160,12 @@ Proof
   qpat_x_assum `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` kall_tac >>
   `inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
    inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w` by fs[] >>
-  drule_all inl_fit_comparison_values >> strip_tac >>
+  `(x = z <=> y = w) /\ (w2n x < w2n z <=> w2n y < w2n w) /\
+   (w2n z < w2n x <=> w2n w < w2n y)` by
+    (irule (Q.INST [`C` |-> `C`, `vs` |-> `vs`, `B` |-> `B`, `owners` |-> `owners`,
+       `f` |-> `f`, `t` |-> `t`, `lo` |-> `lo`, `sites` |-> `sites`, `dyn` |-> `dyn`,
+       `a` |-> `a`, `b` |-> `b`] (SPEC_ALL inl_fit_comparison_values)) >>
+     simp[] >> metis_tac[]) >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE bool_ss [LET_THM] inl_compare_step) >> fs[]
 QED

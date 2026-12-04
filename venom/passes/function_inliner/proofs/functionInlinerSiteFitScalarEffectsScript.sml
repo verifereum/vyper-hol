@@ -1,6 +1,7 @@
 Theory functionInlinerSiteFitScalarEffects
 Ancestors
-  functionInlinerSiteFitOrdinarySupport functionInlinerSiteRun functionInlinerSiteStep
+  functionInlinerSiteFitDynamic functionInlinerSiteFitOrdinarySupport
+  functionInlinerSiteRun functionInlinerSiteStep
   frameRelocationScalarSteps frameRelocationCleanValueSteps
   o1LowerDloadOccurrence ptrDiscipline pointerConfinedDefs memLocDefs
   unitShapeDefs venomInst venomWf venomState contextCodegenRel allocaFrontierBound
