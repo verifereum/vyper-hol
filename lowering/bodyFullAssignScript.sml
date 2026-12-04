@@ -3743,9 +3743,12 @@ Resume body_assign_local_memory_nonempty_full[staged]:
   gen_tac >> strip_tac >>
   qpat_assum `!H D d. _ ==> stmt_state_rel H _ _ _ _ ff t /\ _`
     (drule_all_then strip_assume_tac) >>
-  rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]] >>
-  qpat_assum `!aid off len i. _ ==> i IN ti.t_mem` mp_tac >>
-  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[ADD_COMM]
+  ntac 2 (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  qx_genl_tac [`aid`,`off`,`sz`,`i`] >>
+  `off + sz = sz + off` by (irule arithmeticTheory.ADD_COMM) >>
+  pop_assum (fn comm =>
+    qpat_assum `!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ _ ==> i IN ti.t_mem`
+      (qspecl_then [`aid`,`off`,`sz`,`i`] (ACCEPT_TAC o PURE_REWRITE_RULE [comm])))
 QED
 
 Resume body_assign_local_memory_nonempty_full[direct]:
@@ -3891,9 +3894,12 @@ Resume body_assign_local_memory_nonempty_full[direct_post]:
      strip_tac >> first_assum ACCEPT_TAC) >>
   impl_tac
   >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
-  strip_tac >> rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]] >>
-  qpat_assum `!aid off len i. _ ==> i IN ti.t_mem` mp_tac >>
-  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[arithmeticTheory.ADD_COMM]
+  strip_tac >> rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  qx_genl_tac [`aid`,`off`,`sz`,`i`] >>
+  `off + sz = sz + off` by (irule arithmeticTheory.ADD_COMM) >>
+  pop_assum (fn comm =>
+    qpat_assum `!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ _ ==> i IN ti.t_mem`
+      (qspecl_then [`aid`,`off`,`sz`,`i`] (ACCEPT_TAC o PURE_REWRITE_RULE [comm])))
 QED
 
 Resume body_assign_local_memory_nonempty_full[landing]:
@@ -3976,9 +3982,12 @@ Resume body_assign_local_memory_nonempty_full[landing_alloca]:
        body_assign_widened_frame_compose) >>
   disch_then (qspecl_then [`tn0`,`ti`,`tf`,`t`,`ff`] mp_tac) >>
   impl_tac >-
-    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-      qpat_assum `!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ _ ==> i IN ti.t_mem` mp_tac >>
-      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[arithmeticTheory.ADD_COMM]]) >>
+    (ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >>
+     map_every qx_gen_tac [`aid`,`off`,`sz`,`i`] >>
+     `sz + off = off + sz` by (irule arithmeticTheory.ADD_COMM) >>
+     pop_assum (fn comm =>
+       qpat_assum `!aid off len i. FLOOKUP u.vs_allocas aid = SOME (off,len) /\ _ ==> i IN ti.t_mem`
+         (qspecl_then [`aid`,`off`,`sz`,`i`] (ACCEPT_TAC o PURE_REWRITE_RULE [comm])))) >>
   disch_then ACCEPT_TAC
 QED
 
@@ -8354,7 +8363,10 @@ Resume body_assign_other_immutable_frontier_bind[store]:
     (simp[arithmeticTheory.ADD_COMM] >> conj_tac >- first_assum ACCEPT_TAC >>
      gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _`
-       (drule_then (strip_assume_tac o BETA_RULE)) >> gvs[])) >>
+       (drule_then (strip_assume_tac o BETA_RULE)) >>
+     qpat_x_assum `INL v = INL v'`
+       (SUBST_ALL_TAC o SYM o PURE_REWRITE_RULE [sumTheory.INL_11]) >>
+     conj_tac >> first_assum ACCEPT_TAC)) >>
   simp[]
 QED
 
