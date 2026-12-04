@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachCalls
 Ancestors
+  functionInlinerSiteReplayReturnBind
   functionInlinerSiteShape
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
   functionInlinerSiteCall functionInlinerSiteStep functionInlinerSiteRun
@@ -329,15 +330,6 @@ Proof
   fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
 QED
 
-Theorem inl_reach_return_effect_fields:
-  bind_outputs outs vals (merge_callee_state s u) = SOME post ==>
-  post.vs_current_bb = s.vs_current_bb /\ post.vs_inst_idx = s.vs_inst_idx /\
-  post.vs_labels = s.vs_labels /\ post.vs_fmp = s.vs_fmp /\ post.vs_params = s.vs_params
-Proof
-  disch_then (mp_tac o MATCH_MP o1LowerDloadJointRestoreTheory.ld_bind_outputs_vars_only) >>
-  disch_then (fn th => once_rewrite_tac[th]) >> simp[merge_callee_state_def]
-QED
-
 Theorem inl_reach_return_position:
   inl_site_frame_position site f fs a /\
   (f.if_fn = site.site_caller /\ fs = [] ==>
@@ -349,7 +341,7 @@ Theorem inl_reach_return_position:
     (inl_reach_return_frame f outs (next_inst post)) fs
     (a with <|ia_inst := i; ia_state := next_inst tp|>)
 Proof
-  strip_tac >> imp_res_tac inl_reach_return_effect_fields >>
+  strip_tac >> imp_res_tac inl_replay_bind_fields >>
   Cases_on `fs`
   >- (Cases_on `f.if_fn = site.site_caller`
       >- (fs[inl_site_frame_position_def, inl_reach_return_frame_def, LET_THM] >>
@@ -396,7 +388,7 @@ Theorem inl_reach_return_available:
   inl_available ren (next_inst sp) (next_inst tp)
 Proof
   simp[inl_available_def, next_inst_def, lookup_var_def] >> strip_tac >>
-  imp_res_tac inl_reach_return_effect_fields >> simp[] >>
+  imp_res_tac inl_replay_bind_fields >> simp[] >>
   gen_tac >> strip_tac >> rename1 `IS_SOME (FLOOKUP tp.vs_vars (ren k))` >>
   Cases_on `MEM k outs`
   >- (`ALL_DISTINCT (MAP ren outs)` by
@@ -425,7 +417,7 @@ Proof
   simp[EVERY_MEM, inl_available_def, next_inst_def, lookup_var_def] >>
   strip_tac >> gen_tac >> strip_tac >>
   qpat_assum `!g. _` (drule_then strip_assume_tac) >>
-  drule inl_reach_return_effect_fields >> simp[] >> rpt strip_tac >>
+  drule inl_replay_bind_fields >> simp[] >> rpt strip_tac >>
   `v IN FDOM g.if_state.vs_vars` by fs[FLOOKUP_DEF] >>
   `~MEM (g.if_var v) (MAP ren outs)` by (simp[MEM_MAP] >> metis_tac[]) >>
   `lookup_var (g.if_var v) tp = lookup_var (g.if_var v) (merge_callee_state t u)` by
@@ -571,7 +563,7 @@ Theorem inl_reach_return_next_active:
   bind_outputs outs vals (merge_callee_state s u) = SOME post ==>
   ?j. active_inst fn j (next_inst post)
 Proof
-  strip_tac >> drule inl_reach_return_effect_fields >> strip_tac >>
+  strip_tac >> drule inl_replay_bind_fields >> strip_tac >>
   fs[active_inst_def, next_inst_def] >>
   `bb_well_formed bb` by fs[wf_function_def, EVERY_MEM] >>
   `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode` by
@@ -813,11 +805,11 @@ Proof
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_reach_return_snapshot_def, LET_THM]) >>
   fs[GSYM markerTheory.Abbrev_def, Excl "inl_reach_return_cursor_def"] >>
   `q.rc_state = next_inst sp /\ r.rc_state = next_inst tp` by
-    (imp_res_tac inl_reach_return_effect_fields >>
+    (imp_res_tac inl_replay_bind_fields >>
      simp[Abbr `q`, Abbr `r`, inl_reach_return_cursor_def, LET_THM, next_inst_def,
           arithmeticTheory.ADD1]) >>
   `inl_reach_active q /\ inl_reach_active r` by
-    (imp_res_tac inl_reach_return_effect_fields >>
+    (imp_res_tac inl_replay_bind_fields >>
      fs[Abbr `q`, Abbr `r`, inl_reach_active_def, inl_reach_return_cursor_def,
         LET_THM, next_inst_def, arithmeticTheory.ADD1]) >>
   `inl_site_frame_position site f' fs a'` by
@@ -838,11 +830,11 @@ Proof
   `inl_at_activation vs C' a'` by
     (qunabbrev_tac `a'` >>
      `next_inst tp = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx` by
-       (imp_res_tac inl_reach_return_effect_fields >>
+       (imp_res_tac inl_replay_bind_fields >>
         simp[next_inst_def, arithmeticTheory.ADD1]) >>
      asm_rewrite_tac[] >> irule inl_reach_return_activation >> simp[] >>
      qexistsl_tac [`w.rw_activation`, `fuel`, `ret`] >> fs[] >> metis_tac[]) >>
-  imp_res_tac inl_reach_return_effect_fields >>
+  imp_res_tac inl_replay_bind_fields >>
   `q.rc_stack = stk /\ r.rc_stack = tstk /\ q.rc_params = cf.cf_params /\ r.rc_params = tf.cf_params /\
    f'.if_fn = q.rc_fn /\ f'.if_state = q.rc_state /\ f'.if_owner = ofr.of_owner /\
    f'.if_prov = q.rc_prov /\ f'.if_tvar = q.rc_taint.t_var /\ f'.if_var = f.if_var /\
@@ -938,9 +930,9 @@ Proof
   `?i. active_inst cf.cf_fn i (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` by
     (fs[inl_reach_return_snapshot_def] >>
      drule_all inl_reach_return_next_active >>
-     drule inl_reach_return_effect_fields >> simp[next_inst_def, arithmeticTheory.ADD1]) >>
+     drule inl_replay_bind_fields >> simp[next_inst_def, arithmeticTheory.ADD1]) >>
   qexistsl_tac [`i`,`sp`] >>
-  reverse conj_tac >- (imp_res_tac inl_reach_return_effect_fields >> simp[]) >>
+  reverse conj_tac >- (imp_res_tac inl_replay_bind_fields >> simp[]) >>
   `f.if_tvar = cf.cf_tvar` by fs[inl_reach_return_snapshot_def, inl_saved_frame_def] >>
   qunabbrev_tac `sites` >>
   irule inl_reach_return_select_pack >> simp[inl_reach_return_cursor_def, LET_THM] >>

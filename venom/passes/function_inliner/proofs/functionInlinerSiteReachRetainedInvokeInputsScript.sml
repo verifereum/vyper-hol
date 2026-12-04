@@ -57,15 +57,9 @@ Theorem retained_invoke_position_outputs[local]:
        f.if_state.vs_inst_idx = site.site_index)) /\
   j.inst_outputs = MAP f.if_var i.inst_outputs
 Proof
-  strip_tac >> Cases_on `fs`
-  >- (fs[inl_site_frame_position_def] >> Cases_on `f.if_fn = site.site_caller` >> fs[]
-      >- (`fn_entry_label site.site_callee = SOME site.site_callee.fn_name` by
-            metis_tac[inliner_site_callee_entry_label] >>
-          gvs[] >> drule_all retained_invoke_caller_fetch >> simp[]) >>
-      `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
-      `i = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-      simp[]) >>
-  fs[inl_site_frame_position_def] >> metis_tac[retained_invoke_clone_outputs]
+  strip_tac >> drule_all inl_reach_position_cases >> strip_tac >> gvs[]
+  >- (drule_all retained_invoke_caller_fetch >> simp[])
+  >> metis_tac[retained_invoke_clone_outputs]
 QED
 
 Theorem inl_reach_retained_invoke_ledger_inputs:

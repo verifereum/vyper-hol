@@ -41,6 +41,7 @@ Ancestors
   linkedConstructorBodyShadowCode linkedDeployShadowBodyInv
   ctorDeployMemoryRunPtrPrefixEntrySemanticMods
   linkedRuntimeDispatchedCertificate linkedRuntimeCertificateExit vyperStorageFootprint
+  linkedSubstitutionAbiTargets[qualified]
   exprSimHypsDefs vfmCalldataBound vfmBuffer
   linkedRuntimeDallocaWindows runtimePeakMemoryProof runtimePeakMemoryCode
   loweringBudgetAccountCodes linkedConstructorSourceTrace linkedConstructorRegistrationMetadata
@@ -5093,159 +5094,21 @@ val linked_ctor_struct_args_tac =
      qpat_assum `!sid ts. MEM (sid,ts) mods ==> struct_args_unique ts`
        (drule_then ACCEPT_TAC));
 
-(* Constant replacements cannot introduce ABI decode, even across modules. *)
-val linked_ctor_decode_expr_reflect_tac =
-  `EVERY (constant_expr mods o SND) (consts_env_mods mods)` by
-    (qpat_assum `check_contract T _ _ mods = SOME _`
-       (ACCEPT_TAC o MATCH_MP whitelistLinkedBodyCallSitesTheory.checked_const_mods_constant)) >>
-  `!key replacement target. ALOOKUP (consts_env_mods mods) key = SOME replacement ==>
-     ~supported_expr_exists (expr_abi_decode_target_root target) replacement` by
-    (map_every qx_gen_tac [`decode_key`,`decode_replacement`,`decode_ty`] >> disch_tac >>
-     `MEM (decode_key,decode_replacement) (consts_env_mods mods)` by
-       (irule alistTheory.ALOOKUP_MEM >> FIRST_ASSUM ACCEPT_TAC) >>
-     `constant_expr mods decode_replacement` by
-       (qpat_assum `EVERY (constant_expr mods o SND) _`
-          (qspec_then `(decode_key,decode_replacement)` mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
-        simp[combinTheory.o_THM]) >>
-     irule (cj 1 constSubstStmtsPreserveTheory.constant_expr_no_abi_decode) >>
-     qexists_tac `mods` >> FIRST_ASSUM ACCEPT_TAC) >>
-  `!target.
-     (!env e. (!key r. ALOOKUP env key = SOME r ==>
-                 ~supported_expr_exists (expr_abi_decode_target_root target) r) ==>
-          supported_expr_exists (expr_abi_decode_target_root target)
-            (subst_consts_expr_mods env e) ==>
-          supported_expr_exists (expr_abi_decode_target_root target) e) /\
-     (!env t. (!key r. ALOOKUP env key = SOME r ==>
-                 ~supported_expr_exists (expr_abi_decode_target_root target) r) ==>
-          supported_target_exists (expr_abi_decode_target_root target)
-            (subst_consts_btarget_mods env t) ==>
-          supported_target_exists (expr_abi_decode_target_root target) t) /\
-     (!env es. (!key r. ALOOKUP env key = SOME r ==>
-                  ~supported_expr_exists (expr_abi_decode_target_root target) r) ==>
-          supported_exprs_exists (expr_abi_decode_target_root target)
-            (subst_consts_exprs_mods env es) ==>
-          supported_exprs_exists (expr_abi_decode_target_root target) es) /\
-     (!env opt. (!key r. ALOOKUP env key = SOME r ==>
-                   ~supported_expr_exists (expr_abi_decode_target_root target) r) ==>
-          supported_opt_exists (expr_abi_decode_target_root target)
-            (subst_consts_opt_mods env opt) ==>
-          supported_opt_exists (expr_abi_decode_target_root target) opt) /\
-     (!env fs. (!key r. ALOOKUP env key = SOME r ==>
-                  ~supported_expr_exists (expr_abi_decode_target_root target) r) ==>
-          supported_fields_exists (expr_abi_decode_target_root target)
-            (subst_consts_fields_mods env fs) ==>
-          supported_fields_exists (expr_abi_decode_target_root target) fs)` by
-    (POP_ASSUM_LIST (K ALL_TAC) >> qx_gen_tac `decode_ty` >>
-     ho_match_mp_tac constSubstModsTheory.subst_consts_expr_mods_ind >>
-     simp[constSubstModsTheory.subst_consts_expr_mods_def,
-          supportedExprTraverseTheory.supported_expr_exists_def,
-          supportedProgramTheory.expr_abi_decode_target_root_def] >>
-     rpt strip_tac >> gvs[]
-     >~ [`F`]
-     >- (qmatch_asmsub_rename_tac `ALOOKUP decode_env (decode_ns,decode_id)` >>
-         Cases_on `ALOOKUP decode_env (decode_ns,decode_id)` >>
-         gvs[supportedExprTraverseTheory.supported_expr_exists_def,
-             supportedProgramTheory.expr_abi_decode_target_root_def] >> metis_tac[])
-     >~ [`expr_abi_decode_target_root _ (TypeBuiltin _ _ _ _)`]
-     >- (qmatch_goalsub_rename_tac `expr_abi_decode_target_root _
-               (TypeBuiltin _ decode_builtin _ _)` >>
-         Cases_on `decode_builtin` >>
-         gvs[supportedProgramTheory.expr_abi_decode_target_root_def] >> metis_tac[])
-     >> metis_tac[]);
-
-(* Lift qualified decode-root reflection from expressions to a whole body. *)
-val linked_ctor_decode_target_reflection_tac =
-  `(!E' t. E' = E ==>
-      supported_assignment_exists p (subst_consts_target_mods E' t) ==>
-      supported_assignment_exists p t) /\
-   (!E' ts. E' = E ==>
-      supported_assignments_exists p (subst_consts_targets_mods E' ts) ==>
-      supported_assignments_exists p ts)` by
-    (ho_match_mp_tac constSubstModsTheory.subst_consts_target_mods_ind >>
-     simp[constSubstModsTheory.subst_consts_target_mods_def,
-          supportedStmtTraverseTheory.supported_assignment_exists_def] >>
-     metis_tac[]);
-
-val linked_ctor_decode_reason_reflection_tac =
-  `!es fs. EXISTS (supported_expr_exists p) (es ++ MAP SND fs) <=>
-      supported_exprs_exists p es \/ supported_fields_exists p fs` by
-    simp[listTheory.EXISTS_APPEND, listTheory.EXISTS_MAP, combinTheory.o_DEF,
-         supportedExprTraverseTheory.supported_exprs_exists_every,
-         supportedExprTraverseTheory.supported_fields_exists_every] >>
-  `!err. EXISTS (supported_expr_exists p)
-          (custom_error_exprs (subst_consts_error_mods E err)) ==>
-        EXISTS (supported_expr_exists p) (custom_error_exprs err)` by
-    (Cases >> simp[constSubstModsTheory.subst_consts_error_mods_def,
-                   vyperASTTheory.custom_error_exprs_def] >> metis_tac[]) >>
-  `!r. supported_assert_exists p (subst_consts_areason_mods E r) ==>
-       supported_assert_exists p r` by
-    (Cases >> simp[constSubstModsTheory.subst_consts_areason_mods_def,
-                   supportedStmtTraverseTheory.supported_assert_exists_def]) >>
-  `!r. supported_raise_exists p (subst_consts_rreason_mods E r) ==>
-       supported_raise_exists p r` by
-    (Cases >> simp[constSubstModsTheory.subst_consts_rreason_mods_def,
-                   supportedStmtTraverseTheory.supported_raise_exists_def]) >>
-  `!it. supported_iterator_exists p (subst_consts_iter_mods E it) ==>
-        supported_iterator_exists p it` by
-    (Cases >> simp[constSubstModsTheory.subst_consts_iter_mods_def,
-                   supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-     metis_tac[]);
-
-val linked_ctor_decode_stmt_reflection_tac =
-  linked_ctor_decode_target_reflection_tac >>
-  linked_ctor_decode_reason_reflection_tac >>
-  `(!E' s. E' = E ==>
-      supported_stmt_expr_exists p (subst_consts_stmt_mods E' s) ==>
-      supported_stmt_expr_exists p s) /\
-   (!E' ss. E' = E ==>
-      supported_stmts_expr_exists p (subst_consts_stmts_mods E' ss) ==>
-      supported_stmts_expr_exists p ss)` by
-    (ho_match_mp_tac constSubstModsTheory.subst_consts_stmt_mods_ind >>
-     simp[constSubstModsTheory.subst_consts_stmt_mods_def,
-          supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
-     metis_tac[]) >>
-  qpat_assum `!E' ss. E' = E ==> supported_stmts_expr_exists p _ ==> _`
-    (qspec_then `E` mp_tac) >> simp[];
-
 val linked_ctor_decode_occurrence_tac =
-  sg `(!target.
-      (!e. supported_expr_exists (expr_abi_decode_target_root target)
-             (subst_consts_expr_mods (consts_env_mods mods) e) ==>
-           supported_expr_exists (expr_abi_decode_target_root target) e) /\
-      (!t. supported_target_exists (expr_abi_decode_target_root target)
-             (subst_consts_btarget_mods (consts_env_mods mods) t) ==>
-           supported_target_exists (expr_abi_decode_target_root target) t) /\
-      (!es. supported_exprs_exists (expr_abi_decode_target_root target)
-              (subst_consts_exprs_mods (consts_env_mods mods) es) ==>
-            supported_exprs_exists (expr_abi_decode_target_root target) es) /\
-      (!opt. supported_opt_exists (expr_abi_decode_target_root target)
-               (subst_consts_opt_mods (consts_env_mods mods) opt) ==>
-             supported_opt_exists (expr_abi_decode_target_root target) opt) /\
-      (!fs. supported_fields_exists (expr_abi_decode_target_root target)
-              (subst_consts_fields_mods (consts_env_mods mods) fs) ==>
-            supported_fields_exists (expr_abi_decode_target_root target) fs)) ==>
-      !target. supported_stmts_expr_exists (expr_abi_decode_target_root target) cpkg6 ==>
-        EXISTS (occurs_abi_decode_target target o SND) mods`
-  >- (disch_then (fn family =>
-        qx_gen_tac `target` >> qspec_then `target` assume_tac family) >>
-      qabbrev_tac `p = expr_abi_decode_target_root target` >>
-      qabbrev_tac `E = consts_env_mods mods` >>
-      sg `!ss. supported_stmts_expr_exists p (subst_consts_stmts_mods E ss) ==>
-               supported_stmts_expr_exists p ss`
-      >- (qpat_assum `(!e. supported_expr_exists p _ ==> _) /\ _`
-            (fn clauses => POP_ASSUM_LIST (K ALL_TAC) >>
-              map_every assume_tac (CONJUNCTS clauses)) >>
-          linked_ctor_decode_stmt_reflection_tac) >>
-      qpat_assum `cpkg6 = _` SUBST1_TAC >> disch_tac >>
-      `supported_stmts_expr_exists p raw_body` by
-        (qpat_assum `!ss. supported_stmts_expr_exists p _ ==> _` irule >>
-         simp[Abbr `E`]) >>
-      simp[NoAsms, listTheory.EXISTS_MEM, supportedProgramTheory.occurs_abi_decode_target_def] >>
-      qexists_tac `(NONE,tops')` >> conj_tac
-      >- (irule alistTheory.ALOOKUP_MEM >> FIRST_ASSUM ACCEPT_TAC) >>
-      qexists_tac `FunctionDecl Deploy mut F F "__init__" src_args [] NoneT raw_body` >>
-      qpat_assum `supported_stmts_expr_exists p raw_body` mp_tac >>
-      simp[Abbr `p`, supportedProgramTheory.declaration_abi_decode_target_def]);
+  `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) cpkg6 ==>
+     EXISTS (occurs_abi_decode_target target o SND) mods` by
+    (qx_gen_tac `target` >>
+     qpat_assum `cpkg6 = subst_consts_stmts_mods _ raw_body` SUBST1_TAC >>
+     disch_tac >>
+     `supported_stmts_expr_exists (expr_abi_decode_target_root target) raw_body` by
+       drule_all_then ACCEPT_TAC
+         linkedSubstitutionAbiTargetsTheory.checked_linked_const_substitution_abi_decode_target >>
+     simp[NoAsms, listTheory.EXISTS_MEM, supportedProgramTheory.occurs_abi_decode_target_def] >>
+     qexists_tac `(NONE,tops')` >> conj_tac
+     >- (irule alistTheory.ALOOKUP_MEM >> FIRST_ASSUM ACCEPT_TAC) >>
+     qexists_tac `FunctionDecl Deploy mut F F "__init__" src_args [] NoneT raw_body` >>
+     qpat_assum `supported_stmts_expr_exists (expr_abi_decode_target_root target) raw_body` mp_tac >>
+     simp[supportedProgramTheory.declaration_abi_decode_target_def]);
 
 (* Access-free constant replacements are fixed points of qualified substitution. *)
 val linked_ctor_closed_subst_tac =
@@ -7298,8 +7161,6 @@ fun linked_ctor_replay_prefix_goal_tac retain_eval frame =
             R H res (ee with gas_obs := []) (G',tn') r)))`)
     (mk_asm "linked_ctor_replay_prefix");
 
-val linked_ctor_replay_prefix_tac = linked_ctor_replay_prefix_goal_tac false;
-
 val linked_ctor_focus_prepend_tac =
   rename1 `gas_origin_ptr_focus (linked_ret_DF chosen_horizon,_,_,_,_,_)
                   (ent,G0,tn0) marks (focus_fn,focus_pg,focus_g,focus_tn,focus_end)` >>
@@ -7978,8 +7839,6 @@ fun linked_ctor_native_replay_projection_goal_tac retain_eval frame =
               final.vs_returndata = [] /\ halt_rel H cx (ee with gas_obs := []) final) \/
            (?err final abort. res = INR err /\ terminal = Abort abort final /\ expr_exit res terminal)))`)
     (mk_asm "linked_ctor_native_replay");
-
-val linked_ctor_native_replay_goal_tac = linked_ctor_native_replay_projection_goal_tac false;
 
 val linked_ctor_native_replay_open_tac =
   map_every qx_gen_tac [`nat_root`,`nat_ent`,`nat_G0`,`nat_tn0`] >>
@@ -8890,15 +8749,31 @@ val linked_positive_epilogue_run_producers_tac =
   linked_epilogue_ptr_next_tac >> linked_epilogue_ptr_halt_tac >>
   linked_epilogue_below_fmp_tac >> linked_epilogue_alloca_resources_tac >> linked_epilogue_alloca_frame_tac;
 
-val linked_ctor_decode_unconditional_tac =
-  `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) cpkg6 ==>
-     EXISTS (occurs_abi_decode_target target o SND) mods` by
-    (qpat_assum `_ ==> !target. supported_stmts_expr_exists _ cpkg6 ==> _` mp_tac >>
-     impl_tac
-     >- (qpat_assum `!target. (!env e. _ ==> supported_expr_exists _ _ ==> _) /\ _` mp_tac >>
-         qpat_assum `!key r target. ALOOKUP (consts_env_mods mods) key = SOME r ==> _` mp_tac >>
-         POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >> metis_tac[]) >>
-     disch_then ACCEPT_TAC);
+val linked_positive_epilogue_walk_entry_tac =
+  linked_positive_epilogue_setup_tac >> linked_positive_epilogue_entry_tac >>
+  (linked_positive_epilogue_imm_ghost_goal >- linked_positive_epilogue_imm_ghost_tac) >>
+  linked_positive_epilogue_fresh_tac >> linked_positive_epilogue_alloc_tac >>
+  linked_positive_epilogue_open_alloc_tac >> linked_positive_epilogue_alloc_ghost_tac >>
+  (linked_positive_epilogue_after_alloc_goal >- linked_positive_epilogue_after_alloc_proof);
+
+val linked_positive_epilogue_walk_copy_tac =
+  linked_positive_epilogue_after_alloc_tac >> linked_positive_epilogue_add_tac >>
+  linked_positive_epilogue_after_add_tac >> linked_positive_epilogue_mcopy_tac >>
+  linked_positive_epilogue_after_mcopy_tac >> linked_positive_epilogue_codecopy_join_tac >>
+  linked_positive_epilogue_after_codecopy_tac >> linked_positive_epilogue_run_halt_tac >> linked_positive_epilogue_identify_halt_tac;
+
+val linked_positive_epilogue_walk_finish_tac =
+  linked_positive_epilogue_return_check_tac >> linked_positive_epilogue_scalar_checks_tac >>
+  linked_positive_epilogue_begin_block_tac >>
+  linked_positive_epilogue_next (`G`,`tn`,`s`,`i0`,`u0`) `Abbrev (s1 = _)`
+    [`step_prov [] G i0 u0 = G1`,`step_taint i0 s u0 tn = tn1`] >>
+  linked_positive_epilogue_next (`G1`,`tn1`,`s1`,`i1`,`u1`) `Abbrev (s2 = _)`
+    [`step_prov [] G1 i1 u1 = G2`,`step_taint i1 s1 u1 tn1 = tn2`] >>
+  linked_positive_epilogue_next (`G2`,`tn2`,`s2`,`i2`,`u2`) `Abbrev (s3 = _)`
+    [`step_prov [] G2 i2 u2 = G2`,`step_taint i2 s2 u2 tn2 = tn3`] >>
+  linked_positive_epilogue_next (`G2`,`tn3`,`s3`,`i3`,`u3`) `Abbrev (s4 = _)`
+    [`step_prov [] G2 i3 u3 = G2`,`step_taint i3 s3 u3 tn3 = tn4`] >>
+  linked_positive_epilogue_finish_block_tac;
 
 val linked_ctor_support_unconditional_tac =
   `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==>
@@ -10912,43 +10787,20 @@ val linked_correctness_installed_type_finish_tac =
     (fn cell => qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv0` (fn typ =>
        simp[NoAsms,cell,typ]));
 
-Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
-  rpt disch_tac >>
-  (linked_positive_epilogue_goal >-
-    (linked_positive_epilogue_alloc_producers_tac >> linked_positive_epilogue_copy_producers_tac >>
-     linked_positive_epilogue_run_producers_tac >>
-     linked_positive_epilogue_setup_tac >> linked_positive_epilogue_entry_tac >>
-     (linked_positive_epilogue_imm_ghost_goal >- linked_positive_epilogue_imm_ghost_tac) >>
-     linked_positive_epilogue_fresh_tac >> linked_positive_epilogue_alloc_tac >>
-     linked_positive_epilogue_open_alloc_tac >> linked_positive_epilogue_alloc_ghost_tac >>
-     (linked_positive_epilogue_after_alloc_goal >- linked_positive_epilogue_after_alloc_proof) >>
-     linked_positive_epilogue_after_alloc_tac >> linked_positive_epilogue_add_tac >>
-     linked_positive_epilogue_after_add_tac >> linked_positive_epilogue_mcopy_tac >>
-     linked_positive_epilogue_after_mcopy_tac >> linked_positive_epilogue_codecopy_join_tac >>
-     linked_positive_epilogue_after_codecopy_tac >> linked_positive_epilogue_run_halt_tac >> linked_positive_epilogue_identify_halt_tac >>
-     linked_positive_epilogue_return_check_tac >> linked_positive_epilogue_scalar_checks_tac >>
-     linked_positive_epilogue_begin_block_tac >>
-     linked_positive_epilogue_next (`G`,`tn`,`s`,`i0`,`u0`) `Abbrev (s1 = _)`
-       [`step_prov [] G i0 u0 = G1`,`step_taint i0 s u0 tn = tn1`] >>
-     linked_positive_epilogue_next (`G1`,`tn1`,`s1`,`i1`,`u1`) `Abbrev (s2 = _)`
-       [`step_prov [] G1 i1 u1 = G2`,`step_taint i1 s1 u1 tn1 = tn2`] >>
-     linked_positive_epilogue_next (`G2`,`tn2`,`s2`,`i2`,`u2`) `Abbrev (s3 = _)`
-       [`step_prov [] G2 i2 u2 = G2`,`step_taint i2 s2 u2 tn2 = tn3`] >>
-     linked_positive_epilogue_next (`G2`,`tn3`,`s3`,`i3`,`u3`) `Abbrev (s4 = _)`
-       [`step_prov [] G2 i3 u3 = G2`,`step_taint i3 s3 u3 tn3 = tn4`] >>
-     linked_positive_epilogue_finish_block_tac)) >>
+val linked_ctor_checked_body_tac =
   linked_ctor_active_contract_tac >>
   linked_ctor_checker_calls_tac >>
   linked_ctor_struct_args_tac >>
   linked_ctor_rewritten_supported_stmts_tac >>
-  linked_ctor_decode_expr_reflect_tac >>
   linked_ctor_decode_occurrence_tac >>
   linked_ctor_subst_idempotent_tac >>
   linked_ctor_registration_fields_tac >>
   linked_ctor_package_fields_tac >>
   linked_ctor_transport_contract_tac >>
   linked_ctor_stmts_env_code_tac >>
-  (linked_ctor_conditional_body_goal >- linked_ctor_conditional_body_proof) >>
+  (linked_ctor_conditional_body_goal >- linked_ctor_conditional_body_proof);
+
+val linked_ctor_return_replay_tac =
   (linked_ctor_return_fields_goal_tac >- linked_ctor_return_fields_tac) >>
   linked_ctor_return_fragment_tac
   >- (linked_ctor_return_open_fragment_tac >>
@@ -10958,7 +10810,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
       linked_ctor_return_epilogue_tac >> linked_ctor_return_outcome_tac >>
       (conj_tac >- ((linked_ctor_return_prepend_tac >- linked_ctor_return_jmp_path_tac) >>
                     linked_ctor_return_append_tac)) >>
-      linked_ctor_return_post_tac) >>
+      linked_ctor_return_post_tac);
+
+val linked_ctor_marked_tail_tac =
   linked_ctor_constant_guards_tac >>
   linked_ctor_constant_cells_tac >>
   linked_ctor_constant_folds_tac >>
@@ -10973,7 +10827,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     linked_ctor_zero_epilogue_copy_tac >> linked_ctor_zero_epilogue_return_tac)) >>
   linked_ctor_uniform_marked_tail_tac >>
   linked_ctor_epilogue_run_tac >>
-  pop_assum (mk_asm "linked_epilogue_raw") >>
+  pop_assum (mk_asm "linked_epilogue_raw");
+
+val linked_ctor_source_entry_tac =
   linked_ctor_replacement_no_risky_tac >>
   linked_ctor_replacement_access_tac >>
   linked_ctor_constant_replacement_tac >>
@@ -10986,7 +10842,9 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   linked_ctor_source_accounts_tac >>
   linked_ctor_send_value_tac >>
   linked_ctor_paid_accounts_tac >>
-  linked_ctor_env_consistency_tac >>
+  linked_ctor_env_consistency_tac;
+
+val linked_ctor_registration_tac =
   linked_ctor_bare_globals_layout_tac
   >- (linked_ctor_bare_globals_layout_setup_tac >>
       linked_ctor_bare_globals_regions_tac >>
@@ -11002,7 +10860,256 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   linked_ctor_registration_map_tac >>
   linked_ctor_registered_pointers_tac >>
   linked_ctor_formal_pointers_tac >>
-  linked_ctor_formal_types_tac >>
+  linked_ctor_formal_types_tac;
+
+val linked_ctor_expression_support_tac =
+  linked_ctor_expr_metadata_tac >>
+  linked_ctor_struct_fields_tac >>
+  linked_ctor_flags_tac >>
+  linked_ctor_flag_fold_tac >>
+  linked_ctor_flag_index_helpers_tac >>
+  linked_ctor_flag_namespace_tac >>
+  linked_ctor_flag_member_tac >>
+  (linked_ctor_const_name_free_tac >- (linked_ctor_const_name_free_body_tac >>
+    (linked_ctor_const_key_tac >- linked_ctor_const_key_member_tac) >>
+    linked_ctor_access_free_root_tac >> linked_ctor_subst_expr_roots_tac >>
+    linked_ctor_subst_stmt_roots_tac)) >>
+  linked_ctor_stmts_exprs_ok_tac;
+
+val linked_ctor_checked_return_tac =
+  linked_ctor_return_decl_tac >>
+  (linked_ctor_return_miss_goal >- linked_ctor_return_miss_tac) >>
+  linked_ctor_return_key_member_tac >>
+  (linked_ctor_return_hit_goal >- linked_ctor_return_hit_tac) >>
+  linked_ctor_return_checked_keys_tac >>
+  linked_ctor_return_mod_key_tac >>
+  (linked_ctor_return_mods_goal >- linked_ctor_return_mods_tac) >>
+  linked_ctor_return_types_tac;
+
+val linked_ctor_checked_layout_tac =
+  (linked_ctor_bare_endpoint_tac >- linked_ctor_bare_endpoint_proof_tac) >>
+  linked_ctor_bare_slot_source_tac >>
+  linked_ctor_bare_slot_frame_tac >>
+  (linked_ctor_bare_classify_tac >-
+   (linked_ctor_bare_classify_prefix_tac >> linked_ctor_bare_classify_checker_tac)) >>
+  linked_ctor_bare_slot_cleanup_tac >>
+  linked_ctor_bare_placement_tac >>
+  (linked_ctor_immutable_region_type_goal_tac >-
+   (linked_ctor_immutable_region_type_tac >>
+    (linked_ctor_immutable_region_open_tac >- linked_ctor_immutable_region_lookup_tac) >>
+    linked_ctor_immutable_region_size_tac)) >>
+  linked_ctor_checked_storage_tables_tac >>
+  linked_ctor_checked_map_projections_tac >>
+  linked_ctor_checked_place_tables_tac >>
+  linked_ctor_checked_bare_hash_tac;
+
+val linked_ctor_deploy_registration_tac =
+  linked_deploy_registration_inputs_tac >>
+  (linked_deploy_registration_replay_entry_tac >-
+    (qx_gen_tac `vi` >> disch_tac >>
+     linked_deploy_registration_prefix_tac >>
+     linked_deploy_registration_decode_tac >>
+     linked_deploy_registration_path_tac >>
+     linked_deploy_registration_replay_bytes_tac >>
+     linked_deploy_registration_replay_finish_tac));
+
+val linked_ctor_builder_tac =
+  linked_ctor_builder_src_other_tac >>
+  linked_ctor_builder_src_absent_tac >>
+  linked_ctor_builder_src_decl_tac >>
+  linked_ctor_builder_mods_absent_tac >>
+  linked_ctor_builder_mods_var_tac >>
+  linked_ctor_builder_mods_hash_tac >>
+  linked_ctor_builder_decl_tac >>
+  linked_ctor_support_unconditional_tac;
+
+fun linked_ctor_registered_headroom_tac frame =
+  linked_ctor_install_epilogue_exit_tac >>
+  linked_ctor_install_epilogue_placement_tac >>
+  linked_ctor_install_epilogue_reserved_tac >>
+  linked_ctor_install_epilogue_fresh_tac >>
+  linked_ctor_registered_imm_transport_tac >>
+  linked_ctor_registered_return_buf_tac >>
+  (linked_ctor_registered_control_goal >- linked_ctor_registered_control_tac) >>
+  linked_ctor_dalloca_windows_tac >>
+  linked_ctor_raw_headroom_tac >>
+  linked_ctor_variant_headroom_tac frame >>
+  (linked_ctor_registered_headroom_goal >-
+   (linked_ctor_registered_headroom_setup_tac >> linked_ctor_registered_headroom_transfer_tac)) >>
+  linked_ctor_frame_headroom_tac frame >>
+  (linked_ctor_registered_ghost_goal >-
+   (linked_ctor_registered_ghost_open_tac
+    >- (linked_ctor_registered_ghost_frame_tac >> rpt conj_tac
+        >- linked_ctor_registered_ghost_low_tac
+        >- linked_ctor_registered_ghost_imm_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+    linked_ctor_registered_ghost_lookup_tac >> linked_ctor_registered_ghost_support_tac >>
+    linked_ctor_registered_ghost_scope_tac >> linked_ctor_registered_ghost_bytes_tac));
+
+fun linked_ctor_joined_body_tac frame =
+  disch_tac >>
+  linked_ctor_expr_roots_join_tac >>
+  linked_ctor_expr_table_join_tac >>
+  linked_ctor_expr_layout_join_tac >>
+  (linked_ctor_observed_expr_inv_tac frame >-
+   (linked_ctor_observed_expr_project_tac frame >>
+    linked_ctor_observed_expr_finish_tac)) >>
+  linked_ctor_body_except_frame_tac frame >>
+  linked_ctor_body_at_return_frame_tac >>
+  linked_ctor_subst_control_tac >>
+  linked_ctor_source_admissible_tac frame >>
+  linked_ctor_paired_env_tac >>
+  linked_ctor_body_dead_low_tac;
+
+fun linked_entry_machine_tac frame =
+  linked_entry_machine_slots_tac >>
+  (linked_entry_machine_parts_goal_tac frame >-
+   (map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
+    disch_then (map_every assume_tac o CONJUNCTS) >>
+    qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
+      outcomes := SOME (MAP SND (call_trace ^frame))|>` >>
+    linked_entry_machine_variant_tac >>
+    linked_entry_machine_frame_tac frame >>
+    linked_entry_machine_world_tac frame >>
+    `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` by
+      linked_entry_machine_call_tac frame >>
+    `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac >>
+    rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE linked_entry_machine_conjuncts_tac)));
+
+fun linked_ctor_checked_entry_tac frame =
+  linked_entry_immutable_tac frame >>
+  (linked_checked_ctor_entry_goal >-
+   (linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
+    linked_checked_ctor_root_bound_tac >>
+    (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+    linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac >>
+    linked_checked_ctor_suffix_inputs_tac >>
+    (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
+    linked_checked_ctor_suffix_open_tac >>
+    (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
+    linked_checked_ctor_join_mem_tac >>
+    linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac >>
+    linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
+    (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
+    linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
+    linked_checked_ctor_finish_tac));
+
+fun linked_ctor_registered_source_tac frame =
+  linked_ctor_paid_fields_tac >>
+  linked_ctor_paid_backends_tac frame >>
+  linked_ctor_entry_storage_tac frame >>
+  linked_registered_state_frame_tac frame >>
+  linked_ctor_replay_source_tac frame;
+
+val linked_ctor_exit_tac =
+  linked_ctor_terminal_install_tac >>
+  (linked_ctor_terminal_exit_goal_tac >-
+   (linked_ctor_terminal_exit_open_tac
+    >~ [`expr_exit post_res _`] >- linked_ctor_terminal_exit_expr_tac >>
+    simp[])) >>
+  (linked_ctor_fallthrough_goal_tac >-
+   (linked_ctor_fallthrough_open_tac >>
+    (linked_ctor_fallthrough_fmp_goal_tac >- linked_ctor_fallthrough_fmp_tac) >>
+    (linked_ctor_fallthrough_inv_goal_tac >-
+      (linked_ctor_fallthrough_inv_tac >>
+       (conj_tac >- linked_ctor_fallthrough_state_tac) >>
+       (conj_tac >- linked_ctor_fallthrough_imm_tac) >>
+       linked_ctor_fallthrough_ghost_tac)) >>
+    linked_ctor_fallthrough_epilogue_tac >>
+    (conj_tac >-
+     ((linked_ctor_fallthrough_jmp_goal_tac >- linked_ctor_fallthrough_jmp_tac) >>
+      linked_ctor_fallthrough_append_tac)) >>
+    linked_ctor_fallthrough_install_tac >>
+    (conj_tac >- linked_ctor_fallthrough_install_state_tac) >>
+    (conj_tac >- linked_ctor_fallthrough_install_imm_tac) >>
+    rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC));
+
+val linked_ctor_terminal_replay_tac =
+  (linked_ctor_terminal_replay_goal_tac >-
+   (reverse linked_ctor_terminal_replay_open_tac >-
+      (linked_ctor_terminal_replay_exit_tac >> linked_ctor_terminal_replay_exit_close_tac) >>
+    linked_ctor_terminal_replay_landed_tac >>
+    linked_ctor_terminal_replay_land_fields_tac >>
+    linked_ctor_terminal_replay_land_epilogue_tac >>
+    linked_ctor_terminal_replay_land_close_tac)) >>
+  linked_ctor_native_source_tac >> linked_ctor_native_posts_tac >> linked_ctor_native_land_tac;
+
+fun linked_ctor_registered_body_tac frame =
+  (linked_registered_body_source_replay_goal >-
+   (linked_registered_body_source_replay_tac >> linked_registered_body_source_witness_tac)) >>
+  (linked_registered_body_goal_tac frame >-
+   (linked_registered_body_open_tac >>
+    (linked_registered_body_local_ptr_goal >- linked_registered_body_local_ptr_tac) >>
+    linked_registered_body_static_tac >>
+    (linked_registered_body_state_tac >- linked_registered_body_state_premises_tac) >>
+    linked_registered_body_state_close_tac >>
+    linked_registered_body_control_tac >> linked_registered_body_headroom_tac >>
+    (linked_registered_body_ghost_goal >-
+     (linked_registered_body_ghost_open_tac >- linked_registered_body_ghost_frame_tac >>
+      linked_registered_body_formals_tac >> linked_ctor_registered_ghost_bytes_tac)) >>
+    (linked_registered_body_apply_tac >- linked_registered_body_apply_premises_tac) >>
+    linked_registered_body_apply_close_tac));
+
+val linked_ctor_install_epilogue_tac =
+  linked_ctor_install_epilogue_static_tac >>
+  (linked_ctor_install_epilogue_open_tac >-
+   (linked_ctor_install_epilogue_entry_tac >> linked_ctor_install_epilogue_horizon_tac >>
+    (linked_ctor_install_epilogue_run_tac >-
+     (ntac 7 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+      (conj_tac >- asm "epilogue_entry_state_rel" ACCEPT_TAC) >>
+      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+    linked_ctor_install_epilogue_run_result_tac >>
+    (linked_ctor_install_epilogue_ptr_goal >-
+      (linked_ctor_install_epilogue_ptr_setup_tac >> Cases_on `imm_len_mods mods = 0`
+       >- (linked_ctor_install_epilogue_zero_code_tac >> linked_ctor_install_epilogue_zero_tac) >>
+       linked_ctor_install_epilogue_ptr_fresh_tac >> linked_ctor_install_epilogue_positive_tac >>
+       conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+       conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`] >>
+       qexistsl_tac [`H`,`body_ce`,`tail_codepos`,`ctor_ce`,`cx`,`src`,`st_epilogue`,
+                    `tail_final`,`imm`,`LENGTH runtime_bc`,`st_final`] >>
+       ntac 6 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+       (conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`]) >>
+       rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+    linked_ctor_install_epilogue_endpoint_tac));
+
+fun linked_ctor_replay_prefix_tac retain_eval frame =
+  (linked_ctor_replay_prefix_goal_tac retain_eval frame >-
+    (reverse (linked_ctor_replay_prefix_open_tac frame >-
+       linked_ctor_replay_bad_tac frame) >-
+    (linked_ctor_replay_exempt_open_tac >> linked_ctor_replay_exempt_eval_tac >>
+     linked_ctor_replay_exempt_finish_tac >> linked_ctor_replay_exempt_error_tac) >>
+     linked_ctor_replay_started_tac >>
+     (if retain_eval then conj_tac >- linked_ctor_replay_eval_tac else ALL_TAC) >>
+     (conj_tac >- linked_ctor_replay_trace_tac) >>
+     linked_ctor_replay_path_tac));
+
+fun linked_ctor_native_replay_tac retain_eval frame =
+  (linked_ctor_native_replay_projection_goal_tac retain_eval frame >-
+   (linked_ctor_native_replay_open_tac >- (disj1_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+    (linked_ctor_native_replay_terminal_tac >-
+     (linked_ctor_native_replay_premises_tac >>
+      (conj_tac >- linked_ctor_native_replay_q_tac) >>
+      linked_ctor_native_replay_r_tac)) >>
+    linked_ctor_native_replay_close_tac));
+
+fun linked_registered_terminal_replay_tac retain_eval frame =
+  (linked_registered_terminal_projection_goal_tac retain_eval frame >-
+   ((linked_registered_terminal_tac >- linked_registered_terminal_premises_tac) >>
+    disch_then ACCEPT_TAC));
+
+Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
+  rpt disch_tac >>
+  (linked_positive_epilogue_goal >-
+   (linked_positive_epilogue_alloc_producers_tac >>
+    linked_positive_epilogue_copy_producers_tac >>
+    linked_positive_epilogue_run_producers_tac >>
+    linked_positive_epilogue_walk_entry_tac >>
+    linked_positive_epilogue_walk_copy_tac >>
+    linked_positive_epilogue_walk_finish_tac)) >>
+  linked_ctor_checked_body_tac >>
+  linked_ctor_return_replay_tac >>
+  linked_ctor_marked_tail_tac >>
+  linked_ctor_source_entry_tac >>
+  linked_ctor_registration_tac >>
   (* The dead-result relation transports the abort tag, but only the replay
      payload clause transports the bytes of a REVERT. *)
   `!gs H a s u'.
@@ -11033,113 +11140,16 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
        linked_correctness_halt_live_bytes_tac) >>
       disch_then ACCEPT_TAC)) >>
     map_every qexists_tac [`sec`, `sec'`] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  linked_ctor_expr_metadata_tac >>
-  linked_ctor_struct_fields_tac >>
-  linked_ctor_flags_tac >>
-  linked_ctor_flag_fold_tac >>
-  linked_ctor_flag_index_helpers_tac >>
-  linked_ctor_flag_namespace_tac >>
-  linked_ctor_flag_member_tac >>
-  (linked_ctor_const_name_free_tac >- (linked_ctor_const_name_free_body_tac >>
-    (linked_ctor_const_key_tac >- linked_ctor_const_key_member_tac) >>
-    linked_ctor_access_free_root_tac >> linked_ctor_subst_expr_roots_tac >>
-    linked_ctor_subst_stmt_roots_tac)) >>
-  linked_ctor_stmts_exprs_ok_tac >>
+  linked_ctor_expression_support_tac >>
   linked_ctor_source_observation_tac ``es:execution_state`` >>
   linked_ctor_observed_env_tac ``es:execution_state`` >>
-  linked_ctor_return_decl_tac >>
-  (linked_ctor_return_miss_goal >- linked_ctor_return_miss_tac) >>
-  linked_ctor_return_key_member_tac >>
-  (linked_ctor_return_hit_goal >- linked_ctor_return_hit_tac) >>
-  linked_ctor_return_checked_keys_tac >>
-  linked_ctor_return_mod_key_tac >>
-  (linked_ctor_return_mods_goal >- linked_ctor_return_mods_tac) >>
-  linked_ctor_return_types_tac >>
-  (linked_ctor_bare_endpoint_tac >- linked_ctor_bare_endpoint_proof_tac) >>
-  linked_ctor_bare_slot_source_tac >>
-  linked_ctor_bare_slot_frame_tac >>
-  (linked_ctor_bare_classify_tac >-
-   (linked_ctor_bare_classify_prefix_tac >> linked_ctor_bare_classify_checker_tac)) >>
-  linked_ctor_bare_slot_cleanup_tac >>
-  linked_ctor_bare_placement_tac >>
-  (linked_ctor_immutable_region_type_goal_tac >-
-   (linked_ctor_immutable_region_type_tac >>
-    (linked_ctor_immutable_region_open_tac >- linked_ctor_immutable_region_lookup_tac) >>
-    linked_ctor_immutable_region_size_tac)) >>
-  linked_ctor_checked_storage_tables_tac >>
-  linked_ctor_checked_map_projections_tac >>
-  linked_ctor_checked_place_tables_tac >>
-  linked_ctor_checked_bare_hash_tac >>
-  linked_deploy_registration_inputs_tac >>
-  (linked_deploy_registration_replay_entry_tac >-
-    (qx_gen_tac `vi` >> disch_tac >>
-     linked_deploy_registration_prefix_tac >>
-     linked_deploy_registration_decode_tac >>
-     linked_deploy_registration_path_tac >>
-     linked_deploy_registration_replay_bytes_tac >>
-     linked_deploy_registration_replay_finish_tac)) >>
-  linked_ctor_builder_src_other_tac >>
-  linked_ctor_builder_src_absent_tac >>
-  linked_ctor_builder_src_decl_tac >>
-  linked_ctor_builder_mods_absent_tac >>
-  linked_ctor_builder_mods_var_tac >>
-  linked_ctor_builder_mods_hash_tac >>
-  linked_ctor_builder_decl_tac >>
-  linked_ctor_decode_unconditional_tac >>
-  linked_ctor_support_unconditional_tac >>
-  linked_ctor_install_epilogue_exit_tac >>
-  linked_ctor_install_epilogue_placement_tac >>
-  linked_ctor_install_epilogue_reserved_tac >>
-  linked_ctor_install_epilogue_fresh_tac >>
-  linked_ctor_registered_imm_transport_tac >>
-  linked_ctor_registered_return_buf_tac >>
-  (linked_ctor_registered_control_goal >- linked_ctor_registered_control_tac) >>
-  linked_ctor_dalloca_windows_tac >>
-  linked_ctor_raw_headroom_tac >>
-  linked_ctor_variant_headroom_tac ``es:execution_state`` >>
-  (linked_ctor_registered_headroom_goal >-
-   (linked_ctor_registered_headroom_setup_tac >> linked_ctor_registered_headroom_transfer_tac)) >>
-  linked_ctor_frame_headroom_tac ``es:execution_state`` >>
-  (linked_ctor_registered_ghost_goal >-
-   (linked_ctor_registered_ghost_open_tac
-    >- (linked_ctor_registered_ghost_frame_tac >> rpt conj_tac
-        >- linked_ctor_registered_ghost_low_tac
-        >- linked_ctor_registered_ghost_imm_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-    linked_ctor_registered_ghost_lookup_tac >> linked_ctor_registered_ghost_support_tac >>
-    linked_ctor_registered_ghost_scope_tac >> linked_ctor_registered_ghost_bytes_tac)) >>
-  linked_ctor_install_epilogue_static_tac >>
-  (linked_ctor_install_epilogue_open_tac >-
-   (linked_ctor_install_epilogue_entry_tac >> linked_ctor_install_epilogue_horizon_tac >>
-    (linked_ctor_install_epilogue_run_tac >-
-     (ntac 7 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-      (conj_tac >- asm "epilogue_entry_state_rel" ACCEPT_TAC) >>
-      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_ctor_install_epilogue_run_result_tac >>
-    (linked_ctor_install_epilogue_ptr_goal >-
-      (linked_ctor_install_epilogue_ptr_setup_tac >> Cases_on `imm_len_mods mods = 0`
-       >- (linked_ctor_install_epilogue_zero_code_tac >> linked_ctor_install_epilogue_zero_tac) >>
-       linked_ctor_install_epilogue_ptr_fresh_tac >> linked_ctor_install_epilogue_positive_tac >>
-       conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-       conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`] >>
-       qexistsl_tac [`H`,`body_ce`,`tail_codepos`,`ctor_ce`,`cx`,`src`,`st_epilogue`,
-                    `tail_final`,`imm`,`LENGTH runtime_bc`,`st_final`] >>
-       ntac 6 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-       (conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`]) >>
-       rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_ctor_install_epilogue_endpoint_tac)) >>
-  disch_tac >>
-  linked_ctor_expr_roots_join_tac >>
-  linked_ctor_expr_table_join_tac >>
-  linked_ctor_expr_layout_join_tac >>
-  (linked_ctor_observed_expr_inv_tac ``es:execution_state`` >-
-   (linked_ctor_observed_expr_project_tac ``es:execution_state`` >>
-    linked_ctor_observed_expr_finish_tac)) >>
-  linked_ctor_body_except_frame_tac ``es:execution_state`` >>
-  linked_ctor_body_at_return_frame_tac >>
-  linked_ctor_subst_control_tac >>
-  linked_ctor_source_admissible_tac ``es:execution_state`` >>
-  linked_ctor_paired_env_tac >>
-  linked_ctor_body_dead_low_tac >>
+  linked_ctor_checked_return_tac >>
+  linked_ctor_checked_layout_tac >>
+  linked_ctor_deploy_registration_tac >>
+  linked_ctor_builder_tac >>
+  linked_ctor_registered_headroom_tac ``es:execution_state`` >>
+  linked_ctor_install_epilogue_tac >>
+  linked_ctor_joined_body_tac ``es:execution_state`` >>
   (linked_correctness_section_goal >-
    (linked_correctness_section_setup_tac >>
     (linked_correctness_section_live_goal >-
@@ -11149,130 +11159,20 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     (linked_correctness_section_frame_tac >- linked_correctness_section_memory_tac) >>
     linked_correctness_section_mask_tac >> linked_correctness_section_slice_tac >>
     linked_correctness_section_support_tac)) >>
-  linked_entry_machine_slots_tac >>
-  (linked_entry_machine_parts_goal_tac ``es:execution_state`` >-
-   (map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
-    disch_then (map_every assume_tac o CONJUNCTS) >>
-    qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
-      outcomes := SOME (MAP SND (call_trace es))|>` >>
-    linked_entry_machine_variant_tac >>
-    linked_entry_machine_frame_tac ``es:execution_state`` >>
-    linked_entry_machine_world_tac ``es:execution_state`` >>
-    (sg `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` >-
-      (linked_entry_machine_call_fields_tac ``es:execution_state`` >>
-       linked_entry_machine_call_hashes_tac ``es:execution_state``)) >>
-    `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac >>
-    (conj_tac >-
-      (irule exprLoweringPropsTheory.local_ptrs_rel_cenv_cong >>
-       qexists_tac `ce1` >>
-       qpat_assum `ctor_ce = _` SUBST1_TAC >> simp[Abbr `entry_src`])) >>
-    (conj_tac >- simp[storage_rel_def, contract_storage_def]) >>
-    (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-    (conj_tac >- simp[transient_rel_def, contract_transient_def]) >>
-    (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-    (conj_tac >- simp[accounts_rel_def, accounts_agree_def, transient_agree_def]) >>
-    (conj_tac >- simp[logs_rel_def]) >>
-    ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-    (conj_tac >- simp[]) >>
-    ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-    (conj_tac >-
-      (irule allocaFrontierRoomTheory.deploy_ctor_frontier_alloca_room >>
-       qexistsl_tac [`imm_len_mods mods`,`mk_inst 0 STOP [] []`] >>
-       (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-       qpat_assum `!site. alloca_frontier_inv_from _ _ _ site actual`
-         (qspec_then `mk_inst 0 STOP [] []` ACCEPT_TAC))) >>
-    (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
-    (conj_tac >- linked_entry_machine_base_tac) >>
-    FIRST_ASSUM ACCEPT_TAC)) >>
-  linked_entry_immutable_tac ``es:execution_state`` >>
-  (linked_checked_ctor_entry_goal >-
-   (linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
-    linked_checked_ctor_root_bound_tac >>
-    (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac >>
-    linked_checked_ctor_suffix_inputs_tac >>
-    (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
-    linked_checked_ctor_suffix_open_tac >>
-    (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
-    linked_checked_ctor_join_mem_tac >>
-    linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac >>
-    linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
-    (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
-    linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
-    linked_checked_ctor_finish_tac)) >>
-  linked_ctor_paid_fields_tac >>
-  linked_ctor_paid_backends_tac ``es:execution_state`` >>
-  linked_ctor_entry_storage_tac ``es:execution_state`` >>
-  linked_registered_state_frame_tac ``es:execution_state`` >>
-  linked_ctor_replay_source_tac ``es:execution_state`` >>
+  linked_entry_machine_tac ``es:execution_state`` >>
+  linked_ctor_checked_entry_tac ``es:execution_state`` >>
+  linked_ctor_registered_source_tac ``es:execution_state`` >>
   (linked_correctness_installed_type_goal >-
    (linked_correctness_installed_type_run_tac >>
     linked_correctness_installed_type_map_tac >>
     linked_correctness_installed_type_entry_tac >>
     linked_correctness_installed_type_finish_tac)) >>
-  (linked_ctor_replay_prefix_goal_tac true ``es:execution_state`` >-
-    (reverse (linked_ctor_replay_prefix_open_tac ``es:execution_state`` >-
-       linked_ctor_replay_bad_tac ``es:execution_state``) >-
-    (linked_ctor_replay_exempt_open_tac >> linked_ctor_replay_exempt_eval_tac >>
-     linked_ctor_replay_exempt_finish_tac >> linked_ctor_replay_exempt_error_tac) >>
-     linked_ctor_replay_started_tac >>
-     (conj_tac >- linked_ctor_replay_eval_tac) >>
-     (conj_tac >- linked_ctor_replay_trace_tac) >>
-     linked_ctor_replay_path_tac)) >>
-  linked_ctor_terminal_install_tac >>
-  (linked_ctor_terminal_exit_goal_tac >-
-   (linked_ctor_terminal_exit_open_tac
-    >~ [`expr_exit post_res _`] >- linked_ctor_terminal_exit_expr_tac >>
-    simp[])) >>
-  (linked_ctor_fallthrough_goal_tac >-
-   (linked_ctor_fallthrough_open_tac >>
-    (linked_ctor_fallthrough_fmp_goal_tac >- linked_ctor_fallthrough_fmp_tac) >>
-    (linked_ctor_fallthrough_inv_goal_tac >-
-      (linked_ctor_fallthrough_inv_tac >>
-       (conj_tac >- linked_ctor_fallthrough_state_tac) >>
-       (conj_tac >- linked_ctor_fallthrough_imm_tac) >>
-       linked_ctor_fallthrough_ghost_tac)) >>
-    linked_ctor_fallthrough_epilogue_tac >>
-    (conj_tac >-
-     ((linked_ctor_fallthrough_jmp_goal_tac >- linked_ctor_fallthrough_jmp_tac) >>
-      linked_ctor_fallthrough_append_tac)) >>
-    linked_ctor_fallthrough_install_tac >>
-    (conj_tac >- linked_ctor_fallthrough_install_state_tac) >>
-    (conj_tac >- linked_ctor_fallthrough_install_imm_tac) >>
-    rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  (linked_ctor_terminal_replay_goal_tac >-
-   (reverse linked_ctor_terminal_replay_open_tac >-
-      (linked_ctor_terminal_replay_exit_tac >> linked_ctor_terminal_replay_exit_close_tac) >>
-    linked_ctor_terminal_replay_landed_tac >>
-    linked_ctor_terminal_replay_land_fields_tac >>
-    linked_ctor_terminal_replay_land_epilogue_tac >>
-    linked_ctor_terminal_replay_land_close_tac)) >>
-  linked_ctor_native_source_tac >> linked_ctor_native_posts_tac >> linked_ctor_native_land_tac >>
-  (linked_ctor_native_replay_projection_goal_tac true ``es:execution_state`` >-
-   (linked_ctor_native_replay_open_tac >- (disj1_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-    (linked_ctor_native_replay_terminal_tac >-
-     (linked_ctor_native_replay_premises_tac >>
-      (conj_tac >- linked_ctor_native_replay_q_tac) >>
-      linked_ctor_native_replay_r_tac)) >>
-    linked_ctor_native_replay_close_tac)) >>
-  (linked_registered_body_source_replay_goal >-
-   (linked_registered_body_source_replay_tac >> linked_registered_body_source_witness_tac)) >>
-  (linked_registered_body_goal_tac ``es:execution_state`` >-
-   (linked_registered_body_open_tac >>
-    (linked_registered_body_local_ptr_goal >-
-     linked_registered_body_local_ptr_tac) >>
-    linked_registered_body_static_tac >>
-    (linked_registered_body_state_tac >- linked_registered_body_state_premises_tac) >>
-    linked_registered_body_state_close_tac >>
-    linked_registered_body_control_tac >> linked_registered_body_headroom_tac >>
-    (linked_registered_body_ghost_goal >-
-     (linked_registered_body_ghost_open_tac >- linked_registered_body_ghost_frame_tac >>
-      linked_registered_body_formals_tac >> linked_ctor_registered_ghost_bytes_tac)) >>
-    (linked_registered_body_apply_tac >- linked_registered_body_apply_premises_tac) >>
-    linked_registered_body_apply_close_tac)) >>
-  (linked_registered_terminal_projection_goal_tac true ``es:execution_state`` >-
-   ((linked_registered_terminal_tac >- linked_registered_terminal_premises_tac) >>
-    disch_then ACCEPT_TAC)) >>
+  linked_ctor_replay_prefix_tac true ``es:execution_state`` >>
+  linked_ctor_exit_tac >>
+  linked_ctor_terminal_replay_tac >>
+  linked_ctor_native_replay_tac true ``es:execution_state`` >>
+  linked_ctor_registered_body_tac ``es:execution_state`` >>
+  linked_registered_terminal_replay_tac true ``es:execution_state`` >>
   (linked_registered_terminal_goal_tac ``es:execution_state`` >-
    linked_registered_terminal_forget_eval_tac) >>
   (linked_correct_exit_goal >-
@@ -13265,141 +13165,25 @@ val linked_accepted_gas_selected_mem_tac =
 Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[linked_accepted_value_gas_replay]:
   rpt (disch_then assume_tac) >>
   (linked_positive_epilogue_goal >-
-    (linked_positive_epilogue_alloc_producers_tac >> linked_positive_epilogue_copy_producers_tac >>
-     linked_positive_epilogue_run_producers_tac >>
-     linked_positive_epilogue_setup_tac >> linked_positive_epilogue_entry_tac >>
-     (linked_positive_epilogue_imm_ghost_goal >- linked_positive_epilogue_imm_ghost_tac) >>
-     linked_positive_epilogue_fresh_tac >> linked_positive_epilogue_alloc_tac >>
-     linked_positive_epilogue_open_alloc_tac >> linked_positive_epilogue_alloc_ghost_tac >>
-     (linked_positive_epilogue_after_alloc_goal >- linked_positive_epilogue_after_alloc_proof) >>
-     linked_positive_epilogue_after_alloc_tac >> linked_positive_epilogue_add_tac >>
-     linked_positive_epilogue_after_add_tac >> linked_positive_epilogue_mcopy_tac >>
-     linked_positive_epilogue_after_mcopy_tac >> linked_positive_epilogue_codecopy_join_tac >>
-     linked_positive_epilogue_after_codecopy_tac >> linked_positive_epilogue_run_halt_tac >> linked_positive_epilogue_identify_halt_tac >>
-     linked_positive_epilogue_return_check_tac >> linked_positive_epilogue_scalar_checks_tac >>
-     linked_positive_epilogue_begin_block_tac >>
-     linked_positive_epilogue_next (`G`,`tn`,`s`,`i0`,`u0`) `Abbrev (s1 = _)`
-       [`step_prov [] G i0 u0 = G1`,`step_taint i0 s u0 tn = tn1`] >>
-     linked_positive_epilogue_next (`G1`,`tn1`,`s1`,`i1`,`u1`) `Abbrev (s2 = _)`
-       [`step_prov [] G1 i1 u1 = G2`,`step_taint i1 s1 u1 tn1 = tn2`] >>
-     linked_positive_epilogue_next (`G2`,`tn2`,`s2`,`i2`,`u2`) `Abbrev (s3 = _)`
-       [`step_prov [] G2 i2 u2 = G2`,`step_taint i2 s2 u2 tn2 = tn3`] >>
-     linked_positive_epilogue_next (`G2`,`tn3`,`s3`,`i3`,`u3`) `Abbrev (s4 = _)`
-       [`step_prov [] G2 i3 u3 = G2`,`step_taint i3 s3 u3 tn3 = tn4`] >>
-     linked_positive_epilogue_finish_block_tac)) >>
+   (linked_positive_epilogue_alloc_producers_tac >>
+    linked_positive_epilogue_copy_producers_tac >>
+    linked_positive_epilogue_run_producers_tac >>
+    linked_positive_epilogue_walk_entry_tac >>
+    linked_positive_epilogue_walk_copy_tac >>
+    linked_positive_epilogue_walk_finish_tac)) >>
   linked_epilogue_ptr_next_tac >>
   linked_epilogue_ptr_halt_tac >>
-  linked_ctor_active_contract_tac >>
-  linked_ctor_checker_calls_tac >>
-  linked_ctor_struct_args_tac >>
-  linked_ctor_rewritten_supported_stmts_tac >>
-  linked_ctor_decode_expr_reflect_tac >>
-  linked_ctor_decode_occurrence_tac >>
-  linked_ctor_subst_idempotent_tac >>
-  linked_ctor_registration_fields_tac >>
-  linked_ctor_package_fields_tac >>
-  linked_ctor_transport_contract_tac >>
-  linked_ctor_stmts_env_code_tac >>
-  (linked_ctor_conditional_body_goal >- linked_ctor_conditional_body_proof) >>
-  (linked_ctor_return_fields_goal_tac >- linked_ctor_return_fields_tac) >>
-  linked_ctor_return_fragment_tac
-  >- (linked_ctor_return_open_fragment_tac >>
-      (linked_ctor_return_jump_entry_tac >- linked_ctor_return_jmp_code_tac) >>
-      (linked_ctor_return_landing_tac >- linked_ctor_return_alloca_tac) >>
-      (linked_ctor_return_inv_goal_tac >- linked_ctor_return_inv_tac) >>
-      linked_ctor_return_epilogue_tac >> linked_ctor_return_outcome_tac >>
-      (conj_tac >- ((linked_ctor_return_prepend_tac >- linked_ctor_return_jmp_path_tac) >>
-                    linked_ctor_return_append_tac)) >>
-      linked_ctor_return_post_tac) >>
-  linked_ctor_constant_guards_tac >>
-  linked_ctor_constant_cells_tac >>
-  linked_ctor_constant_folds_tac >>
-  linked_ctor_error_annotation_tac >>
-  linked_ctor_error_resolution_tac >>
-  linked_ctor_custom_errors_tac >>
-  (linked_ctor_zero_epilogue_ptr_goal >-
-   (linked_ctor_zero_epilogue_setup_tac >> linked_ctor_zero_epilogue_alloc_tac >>
-    linked_ctor_zero_epilogue_alloc_step_tac >> linked_ctor_zero_epilogue_alloc_exec_tac >>
-    linked_ctor_zero_epilogue_alloc_fmp_tac >>
-    linked_ctor_zero_epilogue_alloc_frame_tac >>
-    linked_ctor_zero_epilogue_copy_tac >> linked_ctor_zero_epilogue_return_tac)) >>
-  linked_ctor_uniform_marked_tail_tac >>
-  linked_ctor_epilogue_run_tac >>
-  pop_assum (mk_asm "linked_epilogue_raw") >>
-  linked_ctor_replacement_no_risky_tac >>
-  linked_ctor_replacement_access_tac >>
-  linked_ctor_constant_replacement_tac >>
-  linked_ctor_constant_roots_tac >>
-  linked_ctor_constant_entry_tac >>
-  linked_ctor_checked_entry_env_tac >>
-  linked_ctor_immutable_guards_tac >>
-  linked_ctor_source_well_typed_tac >>
-  linked_ctor_source_scope_tac >>
-  linked_ctor_source_accounts_tac >>
-  linked_ctor_send_value_tac >>
-  linked_ctor_paid_accounts_tac >>
-  linked_ctor_env_consistency_tac >>
-  linked_ctor_bare_globals_layout_tac
-  >- (linked_ctor_bare_globals_layout_setup_tac >>
-      linked_ctor_bare_globals_regions_tac >>
-      linked_ctor_bare_globals_layout_head_tac >>
-      (conj_tac >- (linked_ctor_bare_globals_disjoint_tac >>
-                    linked_ctor_bare_globals_disjoint_finish_tac)) >>
-      linked_ctor_bare_globals_modules_tac) >>
-  linked_ctor_alloc_env_tac >>
-  linked_ctor_typed_allocation_tac >>
-  linked_ctor_register_domain_tac >>
-  linked_ctor_formal_domain_tac >>
-  linked_ctor_post_registration_domain_tac >>
-  linked_ctor_registration_map_tac >>
-  linked_ctor_registered_pointers_tac >>
-  linked_ctor_formal_pointers_tac >>
-  linked_ctor_formal_types_tac >>
-  linked_ctor_expr_metadata_tac >>
-  linked_ctor_struct_fields_tac >>
-  linked_ctor_flags_tac >>
-  linked_ctor_flag_fold_tac >>
-  linked_ctor_flag_index_helpers_tac >>
-  linked_ctor_flag_namespace_tac >>
-  linked_ctor_flag_member_tac >>
-  (linked_ctor_const_name_free_tac >- (linked_ctor_const_name_free_body_tac >>
-    (linked_ctor_const_key_tac >- linked_ctor_const_key_member_tac) >>
-    linked_ctor_access_free_root_tac >> linked_ctor_subst_expr_roots_tac >>
-    linked_ctor_subst_stmt_roots_tac)) >>
-  linked_ctor_stmts_exprs_ok_tac >>
+  linked_ctor_checked_body_tac >>
+  linked_ctor_return_replay_tac >>
+  linked_ctor_marked_tail_tac >>
+  linked_ctor_source_entry_tac >>
+  linked_ctor_registration_tac >>
+  linked_ctor_expression_support_tac >>
   linked_ctor_source_observation_tac ``eg:execution_state`` >>
   linked_ctor_observed_env_tac ``eg:execution_state`` >>
-  linked_ctor_return_decl_tac >>
-  (linked_ctor_return_miss_goal >- linked_ctor_return_miss_tac) >>
-  linked_ctor_return_key_member_tac >>
-  (linked_ctor_return_hit_goal >- linked_ctor_return_hit_tac) >>
-  linked_ctor_return_checked_keys_tac >>
-  linked_ctor_return_mod_key_tac >>
-  (linked_ctor_return_mods_goal >- linked_ctor_return_mods_tac) >>
-  linked_ctor_return_types_tac >>
-  (linked_ctor_bare_endpoint_tac >- linked_ctor_bare_endpoint_proof_tac) >>
-  linked_ctor_bare_slot_source_tac >>
-  linked_ctor_bare_slot_frame_tac >>
-  (linked_ctor_bare_classify_tac >-
-   (linked_ctor_bare_classify_prefix_tac >> linked_ctor_bare_classify_checker_tac)) >>
-  linked_ctor_bare_slot_cleanup_tac >>
-  linked_ctor_bare_placement_tac >>
-  (linked_ctor_immutable_region_type_goal_tac >-
-   (linked_ctor_immutable_region_type_tac >>
-    (linked_ctor_immutable_region_open_tac >- linked_ctor_immutable_region_lookup_tac) >>
-    linked_ctor_immutable_region_size_tac)) >>
-  linked_ctor_checked_storage_tables_tac >>
-  linked_ctor_checked_map_projections_tac >>
-  linked_ctor_checked_place_tables_tac >>
-  linked_ctor_checked_bare_hash_tac >>
-  linked_deploy_registration_inputs_tac >>
-  (linked_deploy_registration_replay_entry_tac >-
-    (qx_gen_tac `vi` >> disch_tac >>
-     linked_deploy_registration_prefix_tac >>
-     linked_deploy_registration_decode_tac >>
-     linked_deploy_registration_path_tac >>
-     linked_deploy_registration_replay_bytes_tac >>
-     linked_deploy_registration_replay_finish_tac)) >>
+  linked_ctor_checked_return_tac >>
+  linked_ctor_checked_layout_tac >>
+  linked_ctor_deploy_registration_tac >>
   `!u. terminates u /\
        (!p. u = Halt p ==> LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len_mods mods) /\
        (?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
@@ -13440,160 +13224,19 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
         linked_accepted_gas_shadow_code_end_nonstatic_tac)) >>
      linked_accepted_gas_shadow_sim_tac >> linked_accepted_gas_shadow_result_tac)) >>
   pop_assum (mk_asm "linked_accepted_gas_shadow") >>
-  linked_ctor_builder_src_other_tac >>
-  linked_ctor_builder_src_absent_tac >>
-  linked_ctor_builder_src_decl_tac >>
-  linked_ctor_builder_mods_absent_tac >>
-  linked_ctor_builder_mods_var_tac >>
-  linked_ctor_builder_mods_hash_tac >>
-  linked_ctor_builder_decl_tac >>
-  linked_ctor_decode_unconditional_tac >>
-  linked_ctor_support_unconditional_tac >>
-  linked_ctor_install_epilogue_exit_tac >>
-  linked_ctor_install_epilogue_placement_tac >>
-  linked_ctor_install_epilogue_reserved_tac >>
-  linked_ctor_install_epilogue_fresh_tac >>
-  linked_ctor_registered_imm_transport_tac >>
-  linked_ctor_registered_return_buf_tac >>
-  (linked_ctor_registered_control_goal >- linked_ctor_registered_control_tac) >>
-  linked_ctor_dalloca_windows_tac >>
-  linked_ctor_raw_headroom_tac >>
-  linked_ctor_variant_headroom_tac ``eg:execution_state`` >>
-  (linked_ctor_registered_headroom_goal >-
-   (linked_ctor_registered_headroom_setup_tac >> linked_ctor_registered_headroom_transfer_tac)) >>
-  linked_ctor_frame_headroom_tac ``eg:execution_state`` >>
-  (linked_ctor_registered_ghost_goal >-
-   (linked_ctor_registered_ghost_open_tac
-    >- (linked_ctor_registered_ghost_frame_tac >> rpt conj_tac
-        >- linked_ctor_registered_ghost_low_tac
-        >- linked_ctor_registered_ghost_imm_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-    linked_ctor_registered_ghost_lookup_tac >> linked_ctor_registered_ghost_support_tac >>
-    linked_ctor_registered_ghost_scope_tac >> linked_ctor_registered_ghost_bytes_tac)) >>
-  linked_ctor_install_epilogue_static_tac >>
-  (linked_ctor_install_epilogue_open_tac >-
-   (linked_ctor_install_epilogue_entry_tac >> linked_ctor_install_epilogue_horizon_tac >>
-    (linked_ctor_install_epilogue_run_tac >-
-     (asm "epilogue_entry_state_rel" assume_tac >>
-      rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_ctor_install_epilogue_run_result_tac >>
-    (linked_ctor_install_epilogue_ptr_goal >-
-      (linked_ctor_install_epilogue_ptr_setup_tac >> Cases_on `imm_len_mods mods = 0`
-       >- (linked_ctor_install_epilogue_zero_code_tac >> linked_ctor_install_epilogue_zero_tac) >>
-       linked_ctor_install_epilogue_ptr_fresh_tac >> linked_ctor_install_epilogue_positive_tac >>
-       conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-       conj_tac >- simp[NoAsms, Abbr `linked_ret_DF`] >>
-       qexistsl_tac [`H`,`body_ce`,`tail_codepos`,`ctor_ce`,`cx`,`src`,`st_epilogue`,
-                    `tail_final`,`imm`,`LENGTH runtime_bc`,`st_final`] >>
-       rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE simp[NoAsms, Abbr `linked_ret_DF`]))) >>
-    linked_ctor_install_epilogue_endpoint_tac)) >>
-  disch_tac >>
-  linked_ctor_expr_roots_join_tac >>
-  linked_ctor_expr_table_join_tac >>
-  linked_ctor_expr_layout_join_tac >>
-  (linked_ctor_observed_expr_inv_tac ``eg:execution_state`` >-
-   (linked_ctor_observed_expr_project_tac ``eg:execution_state`` >>
-    linked_ctor_observed_expr_finish_tac)) >>
-  linked_ctor_body_except_frame_tac ``eg:execution_state`` >>
-  linked_ctor_body_at_return_frame_tac >>
-  linked_ctor_subst_control_tac >>
-  linked_ctor_source_admissible_tac ``eg:execution_state`` >>
-  linked_ctor_paired_env_tac >>
-  linked_ctor_body_dead_low_tac >>
-  linked_entry_machine_slots_tac >>
-  (linked_entry_machine_parts_goal_tac ``eg:execution_state`` >-
-   (map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
-    disch_then (map_every assume_tac o CONJUNCTS) >>
-    qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
-      outcomes := SOME (MAP SND (call_trace eg))|>` >>
-    linked_entry_machine_variant_tac >>
-    linked_entry_machine_frame_tac ``eg:execution_state`` >>
-    linked_entry_machine_world_tac ``eg:execution_state`` >>
-    `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` by
-      linked_entry_machine_call_tac ``eg:execution_state`` >>
-    `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac >>
-    rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE linked_entry_machine_conjuncts_tac))) >>
-  linked_entry_immutable_tac ``eg:execution_state`` >>
-  (linked_checked_ctor_entry_goal >-
-   (linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
-    linked_checked_ctor_root_bound_tac >>
-    (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac >>
-    linked_checked_ctor_suffix_inputs_tac >>
-    (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
-    linked_checked_ctor_suffix_open_tac >>
-    (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
-    linked_checked_ctor_join_mem_tac >>
-    linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac >>
-    linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
-    (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
-    linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
-    linked_checked_ctor_finish_tac)) >>
-  linked_ctor_paid_fields_tac >>
-  linked_ctor_paid_backends_tac ``eg:execution_state`` >>
-  linked_ctor_entry_storage_tac ``eg:execution_state`` >>
-  linked_registered_state_frame_tac ``eg:execution_state`` >>
-  linked_ctor_replay_source_tac ``eg:execution_state`` >>
-  (linked_ctor_replay_prefix_tac ``eg:execution_state`` >-
-    (reverse (linked_ctor_replay_prefix_open_tac ``eg:execution_state`` >-
-       linked_ctor_replay_bad_tac ``eg:execution_state``) >-
-       (linked_ctor_replay_exempt_open_tac >> linked_ctor_replay_exempt_eval_tac >>
-        linked_ctor_replay_exempt_finish_tac >> linked_ctor_replay_exempt_error_tac) >>
-     linked_ctor_replay_started_tac >>
-     (conj_tac >- linked_ctor_replay_trace_tac) >>
-     linked_ctor_replay_path_tac)) >>
-  linked_ctor_terminal_install_tac >>
-  (linked_ctor_terminal_exit_goal_tac >-
-   (linked_ctor_terminal_exit_open_tac
-    >~ [`expr_exit post_res _`] >- linked_ctor_terminal_exit_expr_tac >>
-    simp[])) >>
-  (linked_ctor_fallthrough_goal_tac >-
-   (linked_ctor_fallthrough_open_tac >>
-    (linked_ctor_fallthrough_fmp_goal_tac >- linked_ctor_fallthrough_fmp_tac) >>
-    (linked_ctor_fallthrough_inv_goal_tac >-
-      (linked_ctor_fallthrough_inv_tac >>
-       (conj_tac >- linked_ctor_fallthrough_state_tac) >>
-       (conj_tac >- linked_ctor_fallthrough_imm_tac) >>
-       linked_ctor_fallthrough_ghost_tac)) >>
-    linked_ctor_fallthrough_epilogue_tac >>
-    (conj_tac >-
-     ((linked_ctor_fallthrough_jmp_goal_tac >- linked_ctor_fallthrough_jmp_tac) >>
-      linked_ctor_fallthrough_append_tac)) >>
-    linked_ctor_fallthrough_install_tac >>
-    (conj_tac >- linked_ctor_fallthrough_install_state_tac) >>
-    (conj_tac >- linked_ctor_fallthrough_install_imm_tac) >>
-    rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  (linked_ctor_terminal_replay_goal_tac >-
-   (reverse linked_ctor_terminal_replay_open_tac >-
-      (linked_ctor_terminal_replay_exit_tac >> linked_ctor_terminal_replay_exit_close_tac) >>
-    linked_ctor_terminal_replay_landed_tac >>
-    linked_ctor_terminal_replay_land_fields_tac >>
-    linked_ctor_terminal_replay_land_epilogue_tac >>
-    linked_ctor_terminal_replay_land_close_tac)) >>
-  linked_ctor_native_source_tac >> linked_ctor_native_posts_tac >> linked_ctor_native_land_tac >>
-  (linked_ctor_native_replay_goal_tac ``eg:execution_state`` >-
-   (linked_ctor_native_replay_open_tac >- (disj1_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-    (linked_ctor_native_replay_terminal_tac >-
-     (linked_ctor_native_replay_premises_tac >>
-      (conj_tac >- linked_ctor_native_replay_q_tac) >>
-      linked_ctor_native_replay_r_tac)) >>
-    linked_ctor_native_replay_close_tac)) >>
-  (linked_registered_body_source_replay_goal >-
-   (linked_registered_body_source_replay_tac >> linked_registered_body_source_witness_tac)) >>
-  (linked_registered_body_goal_tac ``eg:execution_state`` >-
-   (linked_registered_body_open_tac >>
-    (linked_registered_body_local_ptr_goal >- linked_registered_body_local_ptr_tac) >>
-    linked_registered_body_static_tac >>
-    (linked_registered_body_state_tac >- linked_registered_body_state_premises_tac) >>
-    linked_registered_body_state_close_tac >>
-    linked_registered_body_control_tac >> linked_registered_body_headroom_tac >>
-    (linked_registered_body_ghost_goal >-
-     (linked_registered_body_ghost_open_tac >- linked_registered_body_ghost_frame_tac >>
-      linked_registered_body_formals_tac >> linked_ctor_registered_ghost_bytes_tac)) >>
-    (linked_registered_body_apply_tac >- linked_registered_body_apply_premises_tac) >>
-    linked_registered_body_apply_close_tac)) >>
-  (linked_registered_terminal_goal_tac ``eg:execution_state`` >-
-   ((linked_registered_terminal_tac >- linked_registered_terminal_premises_tac) >>
-    disch_then ACCEPT_TAC)) >>
+  linked_ctor_builder_tac >>
+  linked_ctor_registered_headroom_tac ``eg:execution_state`` >>
+  linked_ctor_install_epilogue_tac >>
+  linked_ctor_joined_body_tac ``eg:execution_state`` >>
+  linked_entry_machine_tac ``eg:execution_state`` >>
+  linked_ctor_checked_entry_tac ``eg:execution_state`` >>
+  linked_ctor_registered_source_tac ``eg:execution_state`` >>
+  linked_ctor_replay_prefix_tac false ``eg:execution_state`` >>
+  linked_ctor_exit_tac >>
+  linked_ctor_terminal_replay_tac >>
+  linked_ctor_native_replay_tac false ``eg:execution_state`` >>
+  linked_ctor_registered_body_tac ``eg:execution_state`` >>
+  linked_registered_terminal_replay_tac false ``eg:execution_state`` >>
   (linked_accepted_gas_raw_exit_goal >-
     (linked_accepted_gas_select_tac >> linked_accepted_gas_raw_exec_tac >>
      conj_tac >- linked_accepted_gas_raw_length_tac >>

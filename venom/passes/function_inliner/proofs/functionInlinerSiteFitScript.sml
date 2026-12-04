@@ -1,7 +1,6 @@
 Theory functionInlinerSiteFit
 Ancestors
-  functionInlinerSiteFitPrefix functionInlinerSiteFitOrdinaryNext
-  functionInlinerSiteFitHistoryRet functionInlinerSiteFitHistory
+  functionInlinerSiteFitPrefix
   functionInlinerSiteRun functionInlinerSiteShape
   functionInlinerSiteInv functionInlinerSiteGuard
   functionInlinerContract functionInlinerDefs
@@ -27,13 +26,11 @@ Proof
   `!ef ei es. raw_reachable vs C ef ei es ==>
      inliner_allocation_fits vs C ei es /\ vs.vs_alloca_next < dimword (:256) /\
      (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
-    (rpt gen_tac >> disch_tac >> irule inl_fit_raw_prefix_from_edges >>
-     simp[] >> conj_tac >- metis_tac[] >>
-     qexistsl_tac [`C with ctx_functions := fns`, `D`, `site_id`, `ist`, `ist'`, `lo`, `site`] >>
-     simp[] >> conj_tac
-     >- (rpt gen_tac >> strip_tac >> drule_all inl_fit_live_history_ret >> simp[]) >>
-     rpt gen_tac >> strip_tac >> irule inl_fit_live_history_ordinary_next >>
-     simp[] >> metis_tac[]) >>
+    (rpt gen_tac >> disch_tac >> irule inl_fit_raw_prefix >>
+     simp[] >> conj_tac >- (qexists_tac `lo` >> simp[]) >>
+     conj_tac >- (qexists_tac `ef` >> simp[]) >>
+     qexistsl_tac [`C with ctx_functions := fns`, `D`, `site_id`, `ist`, `ist'`, `site`] >>
+     simp[]) >>
   qpat_x_assum `!ef ei es. raw_reachable _ _ _ _ _ ==> _`
     (assume_tac o REWRITE_RULE [inliner_allocation_fits_def]) >>
   simp[inlined_frames_fit_def, inlined_dallocas_fit_def] >>

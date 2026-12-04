@@ -39,26 +39,19 @@ Proof
   PairCases_on `range_pair` >> rename1 `inl_value_agree _ _ _ (SOME (b,z)) _ _ _` >>
   `b <= w2n x /\ w2n x + len <= b+z` by metis_tac[] >>
   `0 < z` by decide_tac >>
-  Cases_on `h`
-  >- (gvs[inl_reach_prov_def, inl_value_agree_def] >>
-      rename1 `FLOOKUP dyn (b,z) = SOME c` >>
-      `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
-      `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-        (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
-      conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
-        `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
-         c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>
-      decide_tac) >>
+  `?c. tg = SOME (c,z) /\ y = x + n2w c - n2w b /\
+       b+z < dimword (:256) /\ c+z < dimword (:256) /\
+       (!j. j < z /\ c+j IN tt.t_mem ==> b+j IN tn.t_mem)` suffices_by
+    (strip_tac >> simp[] >>
+     `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
+       (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
+     conj_tac >- (rpt strip_tac >>
+       `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
+        c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>
+     decide_tac) >>
+  Cases_on `h` >>
   gvs[inl_reach_prov_def, inl_value_agree_def, ld_value_agree_pointer] >>
-  rename1 `FLOOKUP sites id = SOME (b,c,z)` >>
-  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[ld_joint_geometry_def] >> metis_tac[]) >>
-  `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
-  conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
-    `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
-     c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>
-  decide_tac
+  fs[ld_joint_geometry_def, inl_reach_mem_taint_def] >> metis_tac[]
 QED
 
 (* On the single-access interface, a descriptor and one actual range
@@ -313,7 +306,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `~in_revert_forward s.rc_fn s.rc_state \/ ~rfp_cut_safe_at s.rc_fn s.rc_state` by metis_tac[] >>
   drule inl_reach_range_opcode >> strip_tac >>
-  `t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> PHI` by fs[] >>
+  `t.rc_inst.inst_opcode = s.rc_inst.inst_opcode` by fs[] >>
   `(\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op) =
     inl_map_operand w.rw_frame.if_var` by
     simp[inl_map_operand_fn] >>
