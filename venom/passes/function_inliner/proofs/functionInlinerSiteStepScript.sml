@@ -820,11 +820,10 @@ Theorem inl_R_write_result:
   (~retpc_var f.if_fn v ==>
    inl_value_agree sites dyn (occurrence_out f.if_owner HP f.if_occ i s')
      (out_prov PG f.if_prov i s') (out_taint tn i f.if_state) x y) ==>
-  let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest)
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s' tn).t_var|>)::rest)
       (update_var (f.if_var v) y t)
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
@@ -882,11 +881,11 @@ Theorem inl_clean_value_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base inst f.if_state = OK s' ==>
   ?t'. step_inst_base target t = OK t' /\
-    let tn' = step_taint inst f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint inst f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
-         if_prov := step_prov PG f.if_prov inst s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov inst s'; if_tvar := (step_taint inst f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   drule_all inl_clean_value_execution >> strip_tac >>
@@ -947,11 +946,11 @@ Theorem inl_affine_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base i f.if_state = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   `!a b. inl_value_agree sites dyn NONE NONE {} a b ==> a = b` by
     simp[inl_value_agree_def, word_agree_except_empty] >>
@@ -983,11 +982,11 @@ Theorem inl_compare_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base i f.if_state = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   simp_tac (srw_ss()) [LET_THM, MEM] >> strip_tac >>
   (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
@@ -1019,11 +1018,11 @@ Theorem inl_masked_binary_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base i f.if_state = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   simp_tac (srw_ss()) [LET_THM, MEM] >> strip_tac >>
   (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
@@ -1052,11 +1051,11 @@ Theorem inl_read0_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base i f.if_state = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   qpat_assum `inl_R _ _ _ _ _ _ _ _`
@@ -1086,11 +1085,11 @@ Theorem inl_read1_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base i f.if_state = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   qpat_assum `inl_R _ _ _ _ _ _ _ _`
@@ -1117,11 +1116,11 @@ Theorem inl_gas_step:
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   step_inst_base i f.if_state = OK s' ==>
   ?t'. step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   `f.if_state.vs_gas_readings = t.vs_gas_readings` by
@@ -1164,11 +1163,11 @@ Theorem inl_mload_step:
   INJ f.if_var UNIV UNIV /\
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) ==>
   ?s' t'. step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   strip_tac >>
   qabbrev_tac `s' = update_var v (mload (w2n x) f.if_state) f.if_state` >>
@@ -1202,11 +1201,11 @@ Theorem inl_assign_step:
   INJ f.if_var UNIV UNIV /\
   (!g u. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) ==>
   ?s' t'. step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t' /\
-    let tn' = step_taint i f.if_state s' tn in
-    inl_R lo D tn' sites dyn clone_ids
+    inl_R lo D (step_taint i f.if_state s' tn) sites dyn clone_ids
       ((f with <|if_state := s';
          if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-         if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t'
+         if_prov := step_prov PG f.if_prov i s'; if_tvar := (step_taint i f.if_state s'
+           tn).t_var|>)::rest) t'
 Proof
   strip_tac >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
@@ -1419,12 +1418,12 @@ Theorem inl_alloca_step:
     step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
     FLOOKUP s'.vs_allocas inst.inst_id = SOME (b,z) /\
     FLOOKUP t'.vs_allocas target.inst_id = SOME (c,z) /\
-    let tn' = step_taint inst f.if_state s' tn in
-    inl_R lo D tn' (sites |+ ((f.if_owner,inst.inst_id),(b,c,z))) dyn clone_ids
+    inl_R lo D (step_taint inst f.if_state s' tn) (sites |+ ((f.if_owner,inst.inst_id),(b,c,z))) dyn
+      clone_ids
       ((f with <|if_state := s';
                  if_occ := f.if_occ |+ (v,(f.if_owner,inst.inst_id));
                  if_prov := f.if_prov |+ (v,(b,z));
-                 if_tvar := tn'.t_var|>)::fs) t'
+                 if_tvar := (step_taint inst f.if_state s' tn).t_var|>)::fs) t'
 Proof
   strip_tac >>
   mp_tac (Q.INST [`s` |-> `f.if_state`] (SPEC_ALL inl_exec_alloca_cache)) >>
@@ -1620,12 +1619,11 @@ Theorem inl_dalloca_step:
   target.inst_opcode = DALLOCA /\ target.inst_operands = [rop] /\
   target.inst_outputs = [w] /\ eval_operand rop t = SOME sz /\
   w2n s.vs_fmp <= w2n t.vs_fmp /\ dalloca_no_wrap target t ==>
-  let bytes = ceil32 (w2n sz) in
   ?s' t'.
     step_inst_base inst s = OK s' /\ step_inst_base target t = OK t' /\
     lookup_var v s' = SOME s.vs_fmp /\ lookup_var w t' = SOME t.vs_fmp /\
-    w2n s'.vs_fmp = w2n s.vs_fmp + bytes /\
-    w2n t'.vs_fmp = w2n t.vs_fmp + bytes /\
+    w2n s'.vs_fmp = w2n s.vs_fmp + (ceil32 (w2n sz)) /\
+    w2n t'.vs_fmp = w2n t.vs_fmp + (ceil32 (w2n sz)) /\
     w2n s'.vs_fmp <= w2n t'.vs_fmp /\
     s'.vs_memory = s.vs_memory /\ t'.vs_memory = t.vs_memory
 Proof
@@ -1650,16 +1648,13 @@ Theorem inl_dalloca_relation_step:
   (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
   (ceil32 (w2n sz) <> 0 ==>
    FLOOKUP dyn (w2n f.if_state.vs_fmp,ceil32 (w2n sz)) = NONE) ==>
-  let b = w2n f.if_state.vs_fmp;
-      c = w2n t.vs_fmp;
-      z = ceil32 (w2n sz);
-      dyn' = if z = 0 then dyn else dyn |+ ((b,z),c)
-  in ?s' t'.
+  ?s' t'.
     step_inst_base inst f.if_state = OK s' /\ step_inst_base target t = OK t' /\
-    let tn' = step_taint inst f.if_state s' tn in
-    inl_R lo D tn' sites dyn' clone_ids
+    inl_R lo D (step_taint inst f.if_state s' tn) sites (if (ceil32 (w2n sz)) = 0 then dyn else dyn |+
+      (((w2n f.if_state.vs_fmp),(ceil32 (w2n sz))),(w2n t.vs_fmp))) clone_ids
       ((f with <|if_state := s'; if_occ := occurrence_step f.if_owner HP f.if_occ inst s';
-                 if_prov := step_prov PG f.if_prov inst s'; if_tvar := tn'.t_var|>)::fs) t'
+                 if_prov := step_prov PG f.if_prov inst s'; if_tvar := (step_taint inst f.if_state s'
+                   tn).t_var|>)::fs) t'
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   qabbrev_tac `s = f.if_state` >>
@@ -2426,12 +2421,12 @@ Theorem inl_external_call_normalize[local]:
       (i.inst_opcode = CALL /\ s.vs_call_ctx.cc_static /\ value <> 0w)
    then Abort ExHalt_abort (halt_state (set_returndata [] s))
    else
-     let rq = venom_call_request s addr value p n (i.inst_opcode = STATICCALL)
-                with <|cr_kind := (if i.inst_opcode = DELEGATECALL
-                                    then DelegateMessageCall else MessageCall);
-                       cr_gas := SOME (w2n gas)|>;
-         (w,u) = consume_call_outcome rq (w2n d) (w2n z) s
-     in OK (update_var v w u))
+     OK (update_var v (FST (consume_call_outcome (venom_call_request s addr value p n (i.inst_opcode =
+       STATICCALL) with <|cr_kind := (if i.inst_opcode = DELEGATECALL then DelegateMessageCall else
+       MessageCall); cr_gas := SOME (w2n gas)|>) (w2n d) (w2n z) s)) (SND (consume_call_outcome
+       (venom_call_request s addr value p n (i.inst_opcode = STATICCALL) with <|cr_kind := (if
+       i.inst_opcode = DELEGATECALL then DelegateMessageCall else MessageCall); cr_gas := SOME (w2n
+       gas)|>) (w2n d) (w2n z) s))))
 Proof
   simp[MEM, RIGHT_AND_OVER_OR, LEFT_AND_OVER_OR, DISJ_IMP_THM,
        FORALL_AND_THM, inl_eval_operands_shape,
@@ -2448,28 +2443,27 @@ Proof
 QED
 
 Theorem inl_external_call_dispatch[local]:
-  let s = f.if_state in
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
   i.inst_outputs = [v] /\
-  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_outcomes = t.vs_outcomes /\
+  f.if_state.vs_call_ctx = t.vs_call_ctx /\ f.if_state.vs_outcomes = t.vs_outcomes /\
   ((i.inst_opcode = CALL /\
-    eval_operands i.inst_operands s = SOME [gas;addr;value;p;n;d;z] /\
+    eval_operands i.inst_operands f.if_state = SOME [gas;addr;value;p;n;d;z] /\
     eval_operands j.inst_operands t = SOME [gas;addr;value;q;n;e;z]) \/
    (MEM i.inst_opcode [STATICCALL;DELEGATECALL] /\
-    eval_operands i.inst_operands s = SOME [gas;addr;p;n;d;z] /\
+    eval_operands i.inst_operands f.if_state = SOME [gas;addr;p;n;d;z] /\
     eval_operands j.inst_operands t = SOME [gas;addr;q;n;e;z])) ==>
-  (step_inst_base i s = Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+  (step_inst_base i f.if_state = Abort ExHalt_abort (halt_state (set_returndata [] f.if_state)) /\
    step_inst_base j t = Abort ExHalt_abort (halt_state (set_returndata [] t))) \/
   (?rq1 rq2 w1 u1 w2 u2.
-    step_inst_base i s = OK (update_var v w1 u1) /\
+    step_inst_base i f.if_state = OK (update_var v w1 u1) /\
     step_inst_base j t = OK (update_var (f.if_var v) w2 u2) /\
-    consume_call_outcome rq1 (w2n d) (w2n z) s = (w1,u1) /\
+    consume_call_outcome rq1 (w2n d) (w2n z) f.if_state = (w1,u1) /\
     consume_call_outcome rq2 (w2n e) (w2n z) t = (w2,u2) /\
-    source_memory_write_ranges i s = [(w2n d,w2n z)] /\
-    rq1.cr_accounts = s.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
-    rq1.cr_tStorage = s.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
-    rq1.cr_static = (i.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
-    (read_memory (w2n p) (w2n n) s = read_memory (w2n q) (w2n n) t ==>
+    source_memory_write_ranges i f.if_state = [(w2n d,w2n z)] /\
+    rq1.cr_accounts = f.if_state.vs_accounts /\ rq2.cr_accounts = t.vs_accounts /\
+    rq1.cr_tStorage = f.if_state.vs_transient /\ rq2.cr_tStorage = t.vs_transient /\
+    rq1.cr_static = (i.inst_opcode = STATICCALL \/ f.if_state.vs_call_ctx.cc_static) /\
+    (read_memory (w2n p) (w2n n) f.if_state = read_memory (w2n q) (w2n n) t ==>
      (rq1 with <|cr_accounts := rq2.cr_accounts; cr_tStorage := rq2.cr_tStorage|>) = rq2))
 Proof
   simp[LET_THM, Excl "consume_call_outcome_eq"] >>
@@ -2559,9 +2553,9 @@ Theorem inl_external_call_taint[local]:
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
   i.inst_outputs = [v] /\ source_memory_write_ranges i s = [(d,z)] /\
   u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp ==>
-  let tn' = step_taint i s (update_var v w u) tn in
-  tn'.t_mem = tn.t_mem DIFF {a | d <= a /\ a < d + LENGTH (TAKE z u.vs_returndata)} /\
-  tn'.t_var = tn.t_var |+ (v,{})
+  (step_taint i s (update_var v w u) tn).t_mem = tn.t_mem DIFF {a | d <= a /\ a < d + LENGTH (TAKE z
+    u.vs_returndata)} /\
+  (step_taint i s (update_var v w u) tn).t_var = tn.t_var |+ (v,{})
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `out_taint tn i s = {} /\ written_taint tn i s = {}` by
@@ -2576,26 +2570,24 @@ Proof
 QED
 
 Theorem inl_external_call_rebuild[local]:
-  let s = f.if_state in
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ i.inst_outputs = [v] /\
   MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
-  source_memory_write_ranges i s = [(w2n d,w2n z)] /\
+  source_memory_write_ranges i f.if_state = [(w2n d,w2n z)] /\
   (!k. k < w2n z ==> inl_memory_demand sites dyn lo {} (w2n d+k) (w2n e+k)) /\
   (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
                inl_memory_demand sites dyn lo {} a' b' ==>
                (a = a' <=> b = b')) /\
-  consume_call_outcome rq1 (w2n d) (w2n z) s = (w,u1) /\
+  consume_call_outcome rq1 (w2n d) (w2n z) f.if_state = (w,u1) /\
   consume_call_outcome rq2 (w2n e) (w2n z) t = (w,u2) /\
   u1.vs_returndata = u2.vs_returndata /\
-  ld_shared_agree D s.vs_call_ctx.cc_address
-    (step_taint i s (update_var v w u1) tn) u1 u2 ==>
-  let s' = update_var v w u1 in
-  let tn' = step_taint i s s' tn in
-  inl_R lo D tn' sites dyn clone_ids
-    ((f with <|if_state := s';
-       if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-       if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest)
+  ld_shared_agree D f.if_state.vs_call_ctx.cc_address
+    (step_taint i f.if_state (update_var v w u1) tn) u1 u2 ==>
+  inl_R lo D (step_taint i f.if_state (update_var v w u1) tn) sites dyn clone_ids
+    ((f with <|if_state := (update_var v w u1);
+       if_occ := occurrence_step f.if_owner HP f.if_occ i (update_var v w u1);
+       if_prov := step_prov PG f.if_prov i (update_var v w u1); if_tvar := (step_taint i f.if_state
+         (update_var v w u1) tn).t_var|>)::rest)
     (update_var (f.if_var v) w u2)
 Proof
   simp_tac (srw_ss()) [LET_THM, Excl "consume_call_outcome_eq"] >>

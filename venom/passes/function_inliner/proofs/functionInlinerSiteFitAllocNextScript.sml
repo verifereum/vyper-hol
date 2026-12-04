@@ -167,40 +167,6 @@ Proof
   simp[]
 QED
 
-Triviality inl_fit_dyn_fresh:
-  inl_dynamic_geometry fl dyn s t /\ z <> 0 ==>
-  FLOOKUP dyn (w2n s.vs_fmp,z) = NONE
-Proof
-  simp[inl_dynamic_geometry_def] >> strip_tac >>
-  Cases_on `FLOOKUP dyn (w2n s.vs_fmp,z)` >> simp[] >>
-  qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
-    (drule_then strip_assume_tac) >> decide_tac
-QED
-
-Triviality inl_fit_dyn_advance:
-  inl_dynamic_geometry fl dyn s t /\ fl <= w2n s.vs_fmp /\ fl <= w2n t.vs_fmp /\
-  w2n s'.vs_fmp = w2n s.vs_fmp + z /\ w2n t'.vs_fmp = w2n t.vs_fmp + z ==>
-  dyn SUBMAP (if z = 0 then dyn else dyn |+ ((w2n s.vs_fmp,z),w2n t.vs_fmp)) /\ inl_dynamic_geometry
-    fl (if z = 0 then dyn else dyn |+ ((w2n s.vs_fmp,z),w2n t.vs_fmp)) s' t'
-Proof
-  strip_tac >> Cases_on `z = 0`
-  >- (simp[LET_THM] >> fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
-  simp[LET_THM] >>
-  `FLOOKUP dyn (w2n s.vs_fmp,z) = NONE` by metis_tac[inl_fit_dyn_fresh] >>
-  conj_tac >- (simp[SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE] >> fs[FLOOKUP_DEF]) >>
-  qpat_x_assum `inl_dynamic_geometry _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [inl_dynamic_geometry_def]) >>
-  PURE_REWRITE_TAC [inl_dynamic_geometry_def] >> conj_tac
-  >- (rpt gen_tac >> simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> strip_tac >> fs[] >>
-      qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
-        (drule_then strip_assume_tac) >> decide_tac) >>
-  rpt gen_tac >> simp[FLOOKUP_UPDATE] >>
-  IF_CASES_TAC >> IF_CASES_TAC >> strip_tac >> fs[] >>
-  TRY (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
-        (drule_then strip_assume_tac) >> decide_tac >> NO_TAC) >>
-  metis_tac[]
-QED
-
 Triviality inl_fit_param_advance:
   sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
   inl_param_values sites dyn HP PG src dst /\ src' = src /\ dst' = dst ==>
@@ -262,7 +228,7 @@ Proof
   `fl <= w2n t.vs_fmp` by decide_tac >>
   `(venomLayout$ceil32 (w2n sz) <> 0 ==> FLOOKUP dyn
     (w2n f.if_state.vs_fmp,venomLayout$ceil32 (w2n sz)) = NONE)` by
-    metis_tac[inl_fit_dyn_fresh] >>
+    metis_tac[inl_dynamic_geometry_fresh] >>
   drule_all inl_dalloca_relation_step >> simp[LET_THM] >>
   disch_then (qspecl_then [`PG`,`HP`] strip_assume_tac) >>
   qexistsl_tac [`t'`,`if venomLayout$ceil32 (w2n sz) = 0 then dyn
@@ -278,7 +244,7 @@ Proof
   `t'.vs_vars = t.vs_vars |+ (f.if_var v,t.vs_fmp)` by
     metis_tac[inl_fit_dalloca_result_fields] >>
   asm_rewrite_tac[] >>
-  drule_all inl_fit_dyn_advance >> simp[LET_THM]
+  drule_all inl_dynamic_geometry_advance >> simp[LET_THM]
 QED
 
 (* Reassemble an ordinary next edge using the same occurrence owner and the

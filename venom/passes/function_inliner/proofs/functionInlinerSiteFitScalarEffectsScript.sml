@@ -5,6 +5,7 @@ Ancestors
   o1LowerDloadOccurrence ptrDiscipline pointerConfinedDefs memLocDefs
   unitShapeDefs venomInst venomWf venomState contextCodegenRel allocaFrontierBound
   finite_map list
+  functionInlinerSiteReplayAdvanceEffects
 
 (* After dispatching affine operations, comparisons, NOP and ASSIGN,
    the remaining scalar operations neither preserve pointers nor take
@@ -27,7 +28,7 @@ Proof
   simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]
 QED
 
-Triviality inl_fit_scalar_clean_shape:
+Theorem inl_fit_scalar_clean_shape:
   inst_wf i /\
   (scalar_binary_opcode i.inst_opcode \/ MEM i.inst_opcode [ISZERO;NOT;ADDMOD;MULMOD]) ==>
   clean_value_shape i
@@ -64,10 +65,10 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   qpat_assum `?P. EVERY (fn_ptr_ok P) C.ctx_functions` (qx_choose_then `P` assume_tac) >>
   Cases_on `is_read0_opcode i.inst_opcode`
-  >- (irule inl_fit_read0_effect >> simp[]) >>
+  >- (irule inl_advance_read0_effect >> simp[]) >>
   `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   Cases_on `i.inst_opcode = ASSIGN`
-  >- (irule inl_fit_assign_effect >> simp[]) >>
+  >- (irule inl_advance_assign_effect >> simp[]) >>
   Cases_on `i.inst_opcode = NOP`
   >- (irule inl_fit_identity_effect >> simp[]) >>
   `frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state` by

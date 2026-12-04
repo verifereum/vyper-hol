@@ -25,7 +25,7 @@ Proof
   fs[lookup_var_def, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-Triviality inl_fit_enter_var_support:
+Theorem inl_fit_enter_var_support:
   FDOM s.vs_vars SUBSET set (fn_all_vars fn) /\ enters_block fn s sp ==>
   FDOM sp.vs_vars SUBSET set (fn_all_vars fn)
 Proof

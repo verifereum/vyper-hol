@@ -11,6 +11,7 @@ Ancestors
   frameJointTransition frameOriginUpdates frameExecutionHistory
   contextCodegenRel o1PassContract venomExecSemantics venomInst venomWf
   venomState lowerDloadDefs unitTransformDefs o1LowerDloadJointRelation finite_map pred_set list
+  functionInlinerSiteReplayAdvanceMemoryArgs
 
 Triviality inl_fit_geometry_empty_cache:
   ld_joint_geometry sites (FEMPTY : num # num |-> 'aid # num) lo owners <=>
@@ -61,7 +62,7 @@ Proof
     fs[occurrence_annotation_ok_def] >>
   rename1 `EVERY (fn_ptr_ok ptrs) C.ctx_functions` >>
   Cases_on `i.inst_opcode = MLOAD`
-  >- (irule inl_fit_mload_effect >> simp[] >>
+  >- (irule inl_advance_mload_effect >> simp[] >>
       qexistsl_tac [`B`,`dyn_floor C vs`,`owner::MAP (\u. u.of_owner) U`] >>
       simp[inl_fit_geometry_empty_cache]) >>
   Cases_on `MEM i.inst_opcode [MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;

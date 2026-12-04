@@ -3,8 +3,9 @@ Ancestors
   functionInlinerRound functionInlinerRemovalShape
   functionInlinerContract functionInlinerDefs
   functionInlinerSiteInv functionInlinerSiteGuard
+  functionInlinerLoopTransport functionInlinerResultTransport
   o1PassContract ptrDiscipline unitShapeDefs
-  fcgDefs venomExecSemantics venomWf venomState list
+  fcgDefs venomExecSemantics venomWf venomState list functionInlinerPassEntry
 
 Theorem function_inliner_loop_shape:
   !n C walk threshold ist C' P W.
@@ -44,6 +45,28 @@ Proof
   fs[EVERY_FILTER, EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem function_inliner_ctx_guarded_fit_entry:
+  !D C vs threshold.
+    inliner_stage_inv D C vs /\ inliner_input_guard C /\
+    inlined_allocas_fit vs (function_inliner_ctx threshold C) ==>
+    ?walk ist.
+      function_inliner_ctx threshold C =
+        function_inliner_loop (LENGTH C.ctx_functions) C walk threshold ist /\
+      EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
+      inliner_guarded_site_inv D C vs ist /\
+      inlined_frames_fit vs (function_inliner_ctx threshold C)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all function_inliner_ctx_loop_entry >>
+  disch_then (qspec_then `threshold` strip_assume_tac) >>
+  qexistsl_tac [`walk`, `ist`] >>
+  simp[inliner_site_inv_guarded] >>
+  irule inlined_allocas_fit_frames_fit >> conj_tac
+  >- (irule function_inliner_loop_shape >>
+      fs[inliner_site_inv_def] >> metis_tac[]) >>
+  fs[]
+QED
+
 Theorem function_inliner_loop_correct:
   !n D C vs walk threshold ist C'.
     function_inliner_loop n C walk threshold ist = C' /\
@@ -56,13 +79,35 @@ Theorem function_inliner_loop_correct:
       ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
                 t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule inliner_result_transport_laws >>
+  disch_then (qspec_then `vs` mp_tac) >> simp[LET_THM] >> strip_tac >>
+  qspecl_then [`D`, `vs`, `threshold`,
+    `\A B. ctx_sim D A B vs vs /\
+      (!fuel s. run_context fuel A vs = Abort Revert_abort s ==>
+        ?fuel' t. run_context fuel' B vs = Abort Revert_abort t /\
+                  t.vs_returndata = s.vs_returndata)`]
+    mp_tac function_inliner_loop_guarded_transport >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  (impl_tac >-
+    (simp[] >> conj_tac
+     >- metis_tac[inliner_guarded_site_inv_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     drule_all function_inliner_round_correct >> strip_tac >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`n`, `C`, `walk`, `ist`, `C'`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem function_inliner_pass_correct:
   function_inliner_pass_correct_stmt
 Proof
-  cheat
+  simp[function_inliner_pass_correct_stmt_def, LET_THM] >>
+  rpt gen_tac >> strip_tac >>
+  drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
+  qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
+  drule_all function_inliner_loop_correct >> strip_tac >>
+  simp[] >> irule inliner_site_inv_stage_inv >> metis_tac[]
 QED
 
 Theorem function_inliner_revert_payload:
@@ -77,5 +122,9 @@ Theorem function_inliner_revert_payload:
         Abort Revert_abort t /\
       t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
+  qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
+  drule_all function_inliner_loop_correct >> strip_tac >>
+  first_x_assum drule >> simp[]
 QED

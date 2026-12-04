@@ -255,22 +255,6 @@ Proof
   qexistsl_tac [`B`,`G`,`H`,`fl`,`fn with fn_blocks := []`,`inst`,`io`,`op`,`owners`,`s`] >> simp[]
 QED
 
-Theorem inl_fit_eval_mapped:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
-  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
-  eval_operand op f.if_state = SOME x ==>
-  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
-        (op_taint tn op) x y
-Proof
-  strip_tac >>
-  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  Cases_on `op` >> simp[inl_map_operand_def]
-QED
-
 Theorem inl_fit_eval_clean_mapped:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -278,7 +262,7 @@ Theorem inl_fit_eval_clean_mapped:
   eval_operand op f.if_state = SOME x ==>
   eval_operand (inl_map_operand f.if_var op) t = SOME x
 Proof
-  strip_tac >> drule_all inl_fit_eval_mapped >>
+  strip_tac >> drule_all inl_eval_mapped_operand >>
   simp[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 
@@ -457,27 +441,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_fit_read0_effect:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\ inst_shape_ok i /\
-  is_read0_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\
-  step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
-    (OK post) (step_inst_base j t)
-Proof
-  strip_tac >>
-  `i.inst_operands = []` by fs[inst_shape_ok_def] >>
-  `?v. i.inst_outputs = [v]` by
-    (Cases_on `i.inst_opcode` >>
-     fs[is_read0_opcode_def, inst_wf_def, LENGTH_EQ_NUM_compute]) >>
-  fs[inl_effect_outputs_def, inl_operands_mapped_def] >>
-  simp[inl_effect_result_def, LET_THM] >>
-  Cases_on `i.inst_opcode = GAS`
-  >- (irule (SIMP_RULE (srw_ss()) [LET_THM] inl_gas_step) >> simp[]) >>
-  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_read0_step) >> simp[]
-QED
-
 Theorem inl_fit_clean_operand_list:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   (!op. MEM op ops ==> op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\
@@ -538,31 +501,6 @@ Proof
   simp[inl_effect_result_def, LET_THM] >>
   `f with <|if_state := f.if_state; if_occ := f.if_occ; if_prov := f.if_prov;
             if_tvar := tn.t_var|> = f` by simp[inl_frame_component_equality] >> simp[]
-QED
-
-Theorem inl_fit_assign_effect:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\
-  i.inst_opcode = ASSIGN /\ MEM i (fn_insts f.if_fn) /\
-  inl_available f.if_var f.if_state t /\
-  step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
-    (OK post) (step_inst_base j t)
-Proof
-  strip_tac >>
-  `(?op. i.inst_operands = [op]) /\ (?v. i.inst_outputs = [v])` by
-    fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  `?x. eval_operand op f.if_state = SOME x` by
-    (qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-     simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>
-  `!u w. lookup_var u f.if_state = SOME w /\ retpc_var f.if_fn u ==>
-       ?y. lookup_var (f.if_var u) t = SOME y` by
-    fs[inl_available_def, optionTheory.IS_SOME_EXISTS] >>
-  `j.inst_operands = [case op of Var u => Var (f.if_var u) | _ => op]` by
-    (Cases_on `op` >> fs[inl_operands_mapped_def, inl_map_operand_def]) >>
-  fs[inl_effect_outputs_def] >>
-  drule_all inl_assign_step >> simp[inl_effect_result_def, LET_THM]
 QED
 
 (* Syntactic coverage of the ordinary branches.  Keep the opcode test separate
@@ -646,50 +584,6 @@ Proof
   strip_tac >>
   irule ld_active_operand_non_retpc >> simp[] >>
   qexistsl_tac [`i`,`s`] >> fs[retpc_use_ok_def, MEM]
-QED
-
-Theorem inl_fit_mload_effect:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\ i.inst_opcode = MLOAD /\
-  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
-  taint_ok f.if_fn tn i f.if_state /\
-  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn f.if_state t /\
-  step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
-    (OK post) (step_inst_base j t)
-Proof
-  strip_tac >>
-  `(?op. i.inst_operands = [op]) /\ (?v. i.inst_outputs = [v])` by
-    fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  `?x. eval_operand op f.if_state = SOME x` by
-    (qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-     simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >> metis_tac[]) >>
-  `!v. op = Var v ==> ~retpc_var f.if_fn v` by
-    (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >> simp[] >>
-     qexistsl_tac [`i`,`f.if_state`] >> simp[]) >>
-  drule_all inl_fit_eval_mapped >> strip_tac >>
-  `op_taint tn op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def]) >>
-  `!k. k < 32 /\ w2n x+k NOTIN tn.t_mem ==>
-       inl_memory_demand sites dyn lo tn.t_mem (w2n x+k) (w2n y+k)` by
-    (rpt strip_tac >> irule inl_fit_ordinary_range_demands >>
-     simp[] >>
-     qexistsl_tac [`B`,`f.if_prov`,`f.if_occ`,`fl`,`f.if_fn`,`i`,
-       `<|iao_ofst := op; iao_size := SOME (Lit 32w); iao_max_size := SOME (Lit 32w)|>`,
-       `32`,`owners`,`f.if_state`,`t`] >>
-     fs[mem_read_ops_def, source_memory_read_ranges_def]) >>
-  fs[inl_effect_outputs_def, inl_operands_mapped_def] >>
-  `?s' t'. step_inst_base i f.if_state = OK s' /\ step_inst_base j t = OK t' /\
-     (let tn' = step_taint i f.if_state s' tn in
-      inl_R lo D tn' sites dyn clone_ids
-        ((f with <|if_state := s'; if_occ := occurrence_step f.if_owner HP f.if_occ i s';
-           if_prov := step_prov PG f.if_prov i s'; if_tvar := tn'.t_var|>)::rest) t')` suffices_by
-    simp[inl_effect_result_def, LET_THM] >>
-  irule inl_mload_step >>
-  simp[]
 QED
 
 Theorem inl_fit_comparison_provenance:
@@ -791,7 +685,7 @@ Proof
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!op. MEM op i.inst_operands ==> _`
        (qspec_then `op` mp_tac) >> simp[] >> strip_tac >>
-     drule inl_fit_eval_mapped >> disch_then (qspecl_then [`w'`,`op`] mp_tac) >> gs[]) >>
+     drule inl_eval_mapped_operand >> disch_then (qspecl_then [`w'`,`op`] mp_tac) >> gs[]) >>
   `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y` by
     (qpat_assum `!op w. _ ==> ?w'. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>
@@ -841,7 +735,7 @@ Theorem inl_fit_eval_unmasked_mapped:
   ?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
     inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y
 Proof
-  strip_tac >> drule_all inl_fit_eval_mapped >> simp[]
+  strip_tac >> drule_all inl_eval_mapped_operand >> simp[]
 QED
 
 Theorem inl_fit_affine_effect:
@@ -926,7 +820,7 @@ Theorem inl_fit_mapped_regular_operand:
   ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y
 Proof
-  strip_tac >> irule inl_fit_eval_mapped >> simp[] >> conj_tac
+  strip_tac >> irule inl_eval_mapped_operand >> simp[] >> conj_tac
   >- (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >> simp[] >>
       qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
   metis_tac[]

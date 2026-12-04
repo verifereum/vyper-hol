@@ -11,6 +11,7 @@ Ancestors
   functionInlinerWf functionInlinerSiteShape ptrDiscipline tailMergeStep
   venomExecSemantics venomExecProofs venomState venomWf venomInst venomOperandProps
   finite_map pred_set list words arithmetic option
+  functionInlinerSiteReplayCloneMaps
 
 (* Fetch the exact target return suffix, including the rewritten output bindings. *)
 Triviality inl_fit_clone_suffix:
@@ -82,19 +83,6 @@ QED
 
 (* Only the key demanded by a value needs to survive. Its lookup in the
    saved relation also fixes the live lookup, by submap agreement. *)
-Triviality inl_fit_clone_value_pop:
-  small SUBMAP sites /\ old SUBMAP dyn /\
-  inl_value_agree small old h g m x y0 /\ inl_value_agree sites dyn h g m x y ==>
-  inl_value_agree small old h g m x y
-Proof
-  Cases_on `h`
-  >- (Cases_on `g` >- simp[inl_value_agree_def] >>
-      rename1 `SOME k` >> PairCases_on `k` >>
-      Cases_on `k1 = 0` >> simp[inl_value_agree_def] >> metis_tac[FLOOKUP_SUBMAP,SOME_11]) >>
-  simp[inl_value_agree_def,ld_value_agree_def] >>
-  metis_tac[FLOOKUP_SUBMAP,SOME_11,pairTheory.PAIR_EQ]
-QED
-
 Triviality inl_fit_clone_vars_pop:
   small SUBMAP sites /\ old SUBMAP dyn /\
   inl_vars_agree small old g t0 /\ inl_vars_agree sites dyn
@@ -121,7 +109,7 @@ Proof
   fs[lookup_var_def,merge_callee_state_def] >>
   qpat_assum `!v x. FLOOKUP g.if_state.vs_vars v = SOME x /\ _ ==> _`
     (drule_all_then strip_assume_tac) >>
-  metis_tac[inl_fit_clone_value_pop]
+  metis_tac[inl_replay_value_saved_maps]
 QED
 
 Triviality inl_fit_clone_relation_pop:

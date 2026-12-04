@@ -103,9 +103,8 @@ Theorem inl_site_caller_fetch:
   ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
   lookup_block l caller.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst /\
   inst.inst_opcode <> PHI /\ (l = source.bb_label ==> k <> i) ==>
-  let after_call = (l = source.bb_label /\ i < k) in
-  ?tb. lookup_block (if after_call then r else l) fn'.fn_blocks = SOME tb /\
-       get_instruction tb (if after_call then k - SUC i else k) = SOME inst
+  ?tb. lookup_block (if ((l = source.bb_label /\ i < k)) then r else l) fn'.fn_blocks = SOME tb /\
+       get_instruction tb (if ((l = source.bb_label /\ i < k)) then k - SUC i else k) = SOME inst
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   Cases_on `l = source.bb_label`
@@ -269,15 +268,23 @@ Theorem inl_site_clone_fetch:
   lookup_block lbl callee.fn_blocks = SOME cb /\
   ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
   cb.bb_instructions = pre ++ inst::post ==>
-  let args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands;
-      outs = (EL i source.bb_instructions).inst_outputs;
-      labs = fn_labels callee;
-      a = rewrite_inline_insts args outs r (MAP (clone_instruction p labs) pre) 0;
-      w = rewrite_inline_inst args outs r (clone_instruction p labs inst) (SND a);
-      c = rewrite_inline_insts args outs r (MAP (clone_instruction p labs) post) (SND w)
-  in ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+  ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
           MAP inline_inst_fields tb.bb_instructions =
-            MAP inline_inst_fields (FST a ++ FST w ++ FST c)
+            MAP inline_inst_fields (FST (rewrite_inline_insts (rotate_invoke_ops (EL i
+              source.bb_instructions).inst_operands) ((EL i source.bb_instructions).inst_outputs) r (MAP
+              (clone_instruction p (fn_labels callee)) pre) 0) ++ FST (rewrite_inline_inst
+              (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL i
+              source.bb_instructions).inst_outputs) r (clone_instruction p (fn_labels callee) inst) (SND
+              (rewrite_inline_insts (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL
+              i source.bb_instructions).inst_outputs) r (MAP (clone_instruction p (fn_labels callee))
+              pre) 0))) ++ FST (rewrite_inline_insts (rotate_invoke_ops (EL i
+              source.bb_instructions).inst_operands) ((EL i source.bb_instructions).inst_outputs) r (MAP
+              (clone_instruction p (fn_labels callee)) post) (SND (rewrite_inline_inst
+              (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL i
+              source.bb_instructions).inst_outputs) r (clone_instruction p (fn_labels callee) inst) (SND
+              (rewrite_inline_insts (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL
+              i source.bb_instructions).inst_outputs) r (MAP (clone_instruction p (fn_labels callee))
+              pre) 0))))))
 Proof
   strip_tac >>
   `MEM source caller.fn_blocks` by (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
@@ -332,16 +339,20 @@ Theorem inl_site_clone_rewrite:
   lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
   ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
   get_instruction cb k = SOME inst ==>
-  let args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands;
-      outs = (EL i source.bb_instructions).inst_outputs;
-      labs = fn_labels callee;
-      a = rewrite_inline_insts args outs r
-            (MAP (clone_instruction p labs) (TAKE k cb.bb_instructions)) 0;
-      w = rewrite_inline_inst args outs r (clone_instruction p labs inst) (SND a);
-      c = rewrite_inline_insts args outs r
-            (MAP (clone_instruction p labs) (DROP (SUC k) cb.bb_instructions)) (SND w)
-  in ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
-    MAP inline_inst_fields (DROP k tb.bb_instructions) = MAP inline_inst_fields (FST w ++ FST c)
+  ?tb. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+    MAP inline_inst_fields (DROP k tb.bb_instructions) = MAP inline_inst_fields (FST
+      (rewrite_inline_inst (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL i
+      source.bb_instructions).inst_outputs) r (clone_instruction p (fn_labels callee) inst) (SND
+      (rewrite_inline_insts (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL i
+      source.bb_instructions).inst_outputs) r (MAP (clone_instruction p (fn_labels callee)) (TAKE k
+      cb.bb_instructions)) 0))) ++ FST (rewrite_inline_insts (rotate_invoke_ops (EL i
+      source.bb_instructions).inst_operands) ((EL i source.bb_instructions).inst_outputs) r (MAP
+      (clone_instruction p (fn_labels callee)) (DROP (SUC k) cb.bb_instructions)) (SND
+      (rewrite_inline_inst (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL i
+      source.bb_instructions).inst_outputs) r (clone_instruction p (fn_labels callee) inst) (SND
+      (rewrite_inline_insts (rotate_invoke_ops (EL i source.bb_instructions).inst_operands) ((EL i
+      source.bb_instructions).inst_outputs) r (MAP (clone_instruction p (fn_labels callee)) (TAKE k
+      cb.bb_instructions)) 0))))))
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   fs[get_instruction_def, AllCaseEqs()] >>
@@ -1592,9 +1603,9 @@ QED
 
 Triviality inl_rewrite_clone_phis:
   !instrs k.
-    let target = FST (rewrite_inline_insts args outs r
-      (MAP (clone_instruction p labels) instrs) k) in
-    TAKE (phi_prefix_length target) target =
+    TAKE (phi_prefix_length (FST (rewrite_inline_insts args outs r (MAP (clone_instruction p labels)
+      instrs) k))) (FST (rewrite_inline_insts args outs r (MAP (clone_instruction p labels) instrs) k))
+      =
     MAP (clone_instruction p labels) (TAKE (phi_prefix_length instrs) instrs)
 Proof
   Induct >> simp[LET_THM, rewrite_inline_insts_def, phi_prefix_length_def, pairTheory.UNCURRY] >>
@@ -2024,6 +2035,19 @@ Definition inl_param_values_def:
         {} (EL k src) (EL k dst)
 End
 
+Theorem inl_param_values_extend_maps:
+  inl_param_values sites dyn HP PG ps qs /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
+  inl_param_values sites' dyn' HP PG ps qs
+Proof
+  simp[inl_param_values_def] >> strip_tac >>
+  rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
+  simp[] >>
+  qmatch_goalsub_abbrev_tac `inl_value_agree sites dyn hp pg _ _ _` >>
+  Cases_on `hp` >- (Cases_on `pg` >> simp[inl_value_agree_def, pairTheory.UNCURRY] >>
+    PairCases_on `x` >> simp[inl_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]) >>
+  simp[inl_value_agree_def, ld_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]
+QED
+
 Theorem inl_retained_param_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
@@ -2313,6 +2337,22 @@ Definition inl_map_operand_def:
   inl_map_operand f (Var v) = Var (f v) /\
   inl_map_operand f (Label l) = Label l
 End
+
+Theorem inl_eval_mapped_operand:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    fs[inl_R_def, LET_THM] >>
+  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
+  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
+  Cases_on `op` >> simp[inl_map_operand_def]
+QED
 
 Triviality inl_map_operand_case:
   inl_map_operand f op = (case op of Var v => Var (f v) | _ => op)
@@ -2931,6 +2971,55 @@ Proof
   simp[inl_dynamic_geometry_def] >> metis_tac[FLOOKUP_SUBMAP]
 QED
 
+Theorem inl_joint_erasure_insert:
+  ld_joint_erasure sites B ==>
+  ld_joint_erasure (sites |+ (id,(b,c,z))) (B |+ (id,(b,z)))
+Proof
+  strip_tac >> fs[ld_joint_erasure_def, FLOOKUP_UPDATE] >>
+  rpt gen_tac >> IF_CASES_TAC >> fs[]
+QED
+
+Theorem inl_joint_geometry_push_owner:
+  ld_joint_geometry sites X lo owners ==>
+  ld_joint_geometry sites X lo (n::owners)
+Proof
+  simp[ld_joint_geometry_def] >> metis_tac[]
+QED
+
+Theorem inl_dynamic_geometry_fresh:
+  inl_dynamic_geometry fl dyn s t /\ z <> 0 ==>
+  FLOOKUP dyn (w2n s.vs_fmp,z) = NONE
+Proof
+  simp[inl_dynamic_geometry_def] >> strip_tac >>
+  Cases_on `FLOOKUP dyn (w2n s.vs_fmp,z)` >> simp[] >>
+  qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
+    (drule_then strip_assume_tac) >> decide_tac
+QED
+
+Theorem inl_dynamic_geometry_advance:
+  inl_dynamic_geometry fl dyn s t /\ fl <= w2n s.vs_fmp /\ fl <= w2n t.vs_fmp /\
+  w2n s'.vs_fmp = w2n s.vs_fmp + z /\ w2n t'.vs_fmp = w2n t.vs_fmp + z ==>
+  dyn SUBMAP (if z = 0 then dyn else dyn |+ ((w2n s.vs_fmp,z),w2n t.vs_fmp)) /\ inl_dynamic_geometry
+    fl (if z = 0 then dyn else dyn |+ ((w2n s.vs_fmp,z),w2n t.vs_fmp)) s' t'
+Proof
+  strip_tac >> Cases_on `z = 0`
+  >- (simp[LET_THM] >> fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
+  simp[LET_THM] >>
+  `FLOOKUP dyn (w2n s.vs_fmp,z) = NONE` by metis_tac[inl_dynamic_geometry_fresh] >>
+  conj_tac >- (simp[SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE] >> fs[FLOOKUP_DEF]) >>
+  qpat_x_assum `inl_dynamic_geometry _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_dynamic_geometry_def]) >>
+  PURE_REWRITE_TAC [inl_dynamic_geometry_def] >> conj_tac
+  >- (rpt gen_tac >> simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> strip_tac >> fs[] >>
+      qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
+        (drule_then strip_assume_tac) >> decide_tac) >>
+  rpt gen_tac >> simp[FLOOKUP_UPDATE] >>
+  IF_CASES_TAC >> IF_CASES_TAC >> strip_tac >> fs[] >>
+  TRY (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
+        (drule_then strip_assume_tac) >> decide_tac >> NO_TAC) >>
+  metis_tac[]
+QED
+
 Definition inl_site_boundary_def:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
@@ -2956,17 +3045,6 @@ Definition inl_site_boundary_def:
           inl_saved_activations vs C' lo D site sites dyn active stk' U' suspended
      | _ => F)
 End
-
-Triviality inl_result_refl:
-  inliner_shape_ok C /\ terminates (run_context fuel C vs) ==>
-  dead_result_rel D (run_context fuel C vs) (run_context fuel C vs)
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`r` |-> `run_context fuel C vs`] (SPEC_ALL inl_context_result_cases)) >>
-  impl_tac >- simp[] >> strip_tac >>
-  irule unit_result_rel_dead_result_rel >>
-  simp[unitTransformDefsTheory.unit_result_rel_def, stateEquivTheory.observable_equiv_def]
-QED
 
 Definition inl_target_result_def:
   inl_target_result D C' vs r <=>
@@ -3209,10 +3287,11 @@ Theorem inl_site_layout_caller_inst:
   get_instruction bb k = SOME inst /\
   inst.inst_opcode <> PHI /\
   (l = site.site_block.bb_label ==> k <> site.site_index) ==>
-  let after_call = (l = site.site_block.bb_label /\ site.site_index < k) in
-  ?tb. lookup_block (if after_call then site.site_return else l)
+  ?tb. lookup_block (if ((l = site.site_block.bb_label /\ site.site_index < k)) then site.site_return
+    else l)
          site.site_target.fn_blocks = SOME tb /\
-       get_instruction tb (if after_call then k - SUC site.site_index else k) = SOME inst
+       get_instruction tb (if ((l = site.site_block.bb_label /\ site.site_index < k)) then k - SUC
+         site.site_index else k) = SOME inst
 Proof
   simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
   disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
