@@ -16,9 +16,10 @@ Ancestors
 (* Deployment couples installed code with typing, deployment and storage
    facts for every well-typed transaction to the address. *)
 Definition deployed_def:
-  deployed H tops runtime_bc am a <=>
+  deployed H tops runtime_bc am p a <=>
+    (p <> a ==> (lookup_account a am.accounts).code <> []) /\
     installed_code_rel tops runtime_bc (account_immutables am a)
-      (lookup_account a am.accounts).code /\
+      (lookup_account p am.accounts).code /\
     !tx. tx.target = a /\ call_tx_well_typed tx ==>
          source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
          storage_ok H am tx
@@ -26,14 +27,14 @@ End
 
 (* The fresh EVM frame for this transaction and its entry value transfer. *)
 Definition call_entry_rel_def:
-  call_entry_rel am tx es <=>
+  call_entry_rel p am tx es <=>
     ?ctxt rb rest.
       es.contexts = (ctxt, rb) :: rest /\
       evm_state_ok es /\ (?d. es.msdomain = Collect d) /\
       frame_fresh ctxt /\ (?mr. ctxt.msgParams.outputTo = Memory mr) /\
       frame_tx_rel tx es ctxt /\ world_rel am tx es /\
-      (lookup_account tx.target es.rollback.accounts).code =
-        ctxt.msgParams.code
+      (lookup_account tx.target es.rollback.accounts).code <> [] /\
+      (lookup_account p es.rollback.accounts).code = ctxt.msgParams.code
 End
 
 Theorem call_ready_deployed:
@@ -411,7 +412,7 @@ Theorem e2e_deploy_correctness_deployed:
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     [(NONE, tops)] [] = INL (am', rqs) ==>
                   deployed H tops runtime_bc (next_source_machine am' es')
-                    tx.target)))
+                    tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>
   `deploy_state_rel tops deploy_bc am tx es /\
@@ -858,11 +859,11 @@ QED
 
 (* TOP-LEVEL: call correctness and preservation of a surviving deployment. *)
 Theorem vyper_call_correct_deployed:
-  !fin policy tops deploy_bc runtime_bc am tx es H.
+  !fin policy tops deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-    deployed H tops runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es /\
+    deployed H tops runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es /\
     LENGTH (call_trace es) < 2 ** 64 /\
     call_within H tops am tx es
     ==>
@@ -870,8 +871,9 @@ Theorem vyper_call_correct_deployed:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel H tops am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
-       deployed H tops runtime_bc (world_after_call am r es') tx.target)
+      (~MEM tx.target es'.rollback.toDelete /\ ~MEM p es'.rollback.toDelete /\
+       frame_entered_at am es ==>
+       deployed H tops runtime_bc (world_after_call am r es') p tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
   `runtime_bc <> []` by
@@ -941,11 +943,11 @@ QED
 
 (* TOP-LEVEL: the sufficient-gas companion for a deployed call. *)
 Theorem vyper_call_gas_sufficient_deployed:
-  !fin policy tops deploy_bc runtime_bc am tx es H.
+  !fin policy tops deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-    deployed H tops runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+    deployed H tops runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
     ==>
     ?g. !g'.
       g <= g' ==>

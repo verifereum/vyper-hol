@@ -331,7 +331,7 @@ Definition world_rel_def:
     am.logs = []
 End
 
-(* es is a fresh frame running the installed code, started from am by tx *)
+(* es is a fresh frame for runtime_bc, started from am by tx *)
 Definition call_state_rel_def:
   call_state_rel tops runtime_bc am tx es <=>
     ?ctxt rb rest.
@@ -342,8 +342,8 @@ Definition call_state_rel_def:
       world_rel am tx es /\
       installed_code_rel tops runtime_bc (account_immutables am tx.target)
         ctxt.msgParams.code /\
-      (lookup_account tx.target es.rollback.accounts).code =
-        ctxt.msgParams.code /\
+      (lookup_account tx.target es.rollback.accounts).code <> [] /\
+      LENGTH ctxt.msgParams.code <= 24576 /\
       source_deployment_rel tops am tx
 End
 

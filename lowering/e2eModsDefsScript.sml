@@ -137,8 +137,8 @@ Definition call_state_rel_mods_def:
       world_rel am tx es /\
       installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
         ctxt.msgParams.code /\
-      (lookup_account tx.target es.rollback.accounts).code =
-        ctxt.msgParams.code /\
+      (lookup_account tx.target es.rollback.accounts).code <> [] /\
+      LENGTH ctxt.msgParams.code <= 24576 /\
       source_deployment_rel_mods mods exps am tx
 End
 

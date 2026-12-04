@@ -18,9 +18,10 @@ Libs
 (* Deployment couples installed code with typing, deployment and storage
    facts for every well-typed transaction to the address. *)
 Definition deployed_mods_def:
-  deployed_mods H mods exps runtime_bc am a <=>
+  deployed_mods H mods exps runtime_bc am p a <=>
+    (p <> a ==> (lookup_account a am.accounts).code <> []) /\
     installed_code_rel_mods mods runtime_bc (account_immutables am a)
-      (lookup_account a am.accounts).code /\
+      (lookup_account p am.accounts).code /\
     !tx. tx.target = a /\ call_tx_well_typed tx ==>
          source_typing_ok_mods mods exps am tx /\
          source_deployment_rel_mods mods exps am tx /\
@@ -222,11 +223,11 @@ QED
 
 (* TOP-LEVEL: linked call correctness and preservation of a surviving deployment. *)
 Theorem vyper_call_correct_deployed_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+  !fin policy mods exps deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deployed_mods H mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es /\
+    deployed_mods H mods exps runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es /\
     LENGTH (call_trace es) < 2 ** 64 /\
     call_within_mods H mods exps am tx es
     ==>
@@ -234,8 +235,9 @@ Theorem vyper_call_correct_deployed_mods:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel_mods H mods exps am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
-       deployed_mods H mods exps runtime_bc (world_after_call am r es') tx.target)
+      (~MEM tx.target es'.rollback.toDelete /\ ~MEM p es'.rollback.toDelete /\
+       frame_entered_at am es ==>
+       deployed_mods H mods exps runtime_bc (world_after_call am r es') p tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
   `runtime_bc <> []` by (drule_all compile_vyper_mods_runtime_nonempty >> simp[]) >>
@@ -275,11 +277,11 @@ QED
 
 (* TOP-LEVEL: sufficient gas for a deployed linked call. *)
 Theorem vyper_call_gas_sufficient_deployed_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+  !fin policy mods exps deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deployed_mods H mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+    deployed_mods H mods exps runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
     ==>
     ?g. !g'.
       g <= g' ==>
@@ -387,7 +389,7 @@ Theorem e2e_deploy_correctness_deployed_mods:
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     mods exps = INL (am', rqs) ==>
                   deployed_mods H mods exps runtime_bc (next_source_machine am' es')
-                    tx.target)))
+                    tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>
   `deploy_state_rel_mods mods exps deploy_bc am tx es /\
