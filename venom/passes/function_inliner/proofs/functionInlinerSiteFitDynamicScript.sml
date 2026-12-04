@@ -112,9 +112,13 @@ Proof
   `MEM i.inst_opcode [JNZ;DALLOCA] /\ MEM op i.inst_operands` by simp[] >>
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (drule inl_R_vars_labels >> simp[]) >>
-  `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by fs[inl_R_def, LET_THM] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[] >>
-  drule_all inl_fit_branch_alloc_operand_eval >> fs[inl_operands_mapped_def]
+  `w2n f.if_state.vs_fmp <= w2n a.ia_state.vs_fmp` by
+    fs[inl_R_def, LET_THM] >>
+  `eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME sz` by
+    (irule inl_fit_branch_alloc_operand_eval >>
+     qexistsl_tac [`B`,`C`,`G`,`H`,`HP`,`PG`,`U`,`dyn`,`fn`,`i`,`n`,`owner`,`s`,
+                    `sites`,`stk`,`tn`,`vs`] >> simp[] >> metis_tac[]) >>
+  fs[inl_operands_mapped_def] >> metis_tac[]
 QED
 
 Theorem inl_fit_dynamic_pending:

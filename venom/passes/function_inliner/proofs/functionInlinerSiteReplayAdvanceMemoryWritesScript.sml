@@ -133,10 +133,11 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET;INVOKE;LT;GT;EQ] /\
    ~is_pointer_preserving_op i.inst_opcode /\ mem_read_ops i = NONE /\
-   (!op. MEM op i.inst_operands ==> op_taint tn op = {})` by
+   ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
-     simp[is_pointer_preserving_op_def, mem_read_ops_def] >>
-     metis_tac[taint_ok_operand_exclusion, MEM]) >>
+     simp[is_pointer_preserving_op_def, mem_read_ops_def]) >>
+  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
+    (rpt strip_tac >> drule_all taint_ok_operand_exclusion >> simp[]) >>
   `!op x. MEM op (pre ++ suffix) /\ eval_operand op f.if_state = SOME x ==>
      eval_operand (inl_map_operand f.if_var op) t = SOME x` by
     (rpt gen_tac >> strip_tac >>
