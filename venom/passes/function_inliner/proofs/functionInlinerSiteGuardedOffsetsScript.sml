@@ -35,8 +35,7 @@ Proof
   drule_all inl_reach_source_shape >> strip_tac >>
   `active_inst fn inst s` by metis_tac[guarded_frame_reachable_members] >>
   `taint_ok fn tn inst s` by metis_tac[inliner_guarded_access_def] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
   drule frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `fn_ptr_ok P fn` by metis_tac[EVERY_MEM] >>

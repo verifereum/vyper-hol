@@ -52,16 +52,6 @@ Proof
   first_x_assum drule >> simp[update_var_def, EXTENSION] >> metis_tac[]
 QED
 
-Triviality inl_continue_terminator_vars:
-  is_terminator i.inst_opcode /\ step_inst fuel C i s = OK t /\ ~t.vs_halted ==>
-  t.vs_vars = s.vs_vars
-Proof
-  strip_tac >>
-  `i.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
-  fs[step_inst_non_invoke] >> drule_all step_inst_base_ok_terminator_jump >>
-  strip_tac >> gvs[step_inst_base_opcode_eqs, jump_to_def, AllCaseEqs()]
-QED
-
 Theorem inl_site_replay_frame_disjoint:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\

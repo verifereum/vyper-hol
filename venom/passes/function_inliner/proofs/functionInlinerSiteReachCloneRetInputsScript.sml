@@ -101,9 +101,8 @@ Theorem inl_reach_clone_ret_exec:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_reach_clone_ret_origin >> strip_tac >>
-  `inliner_shape_ok C /\ fmp_free_ctx C /\ inliner_site_fresh C ist /\
-   (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  `fmp_free_ctx C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
   `active_inst site.site_callee s.rc_inst s.rc_state /\ inl_reach_active s /\
    inl_reach_guarded vs C s` by fs[inl_reach_aligned_def, inl_reach_active_def] >>
   `MEM s.rc_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>

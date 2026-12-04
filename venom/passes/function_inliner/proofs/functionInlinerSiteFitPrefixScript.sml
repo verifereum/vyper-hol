@@ -141,8 +141,8 @@ Proof
   drule_all inl_fit_live_history_initial >>
   disch_then (qspec_then `D` strip_assume_tac) >> simp[] >>
   `active_inst ef ei es` by metis_tac[raw_reachable_active] >>
-  `inliner_shape_ok C /\ inliner_site_fresh C ist /\ ?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  `inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule inl_fit_chain_segment >> strip_tac >>

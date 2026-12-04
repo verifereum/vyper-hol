@@ -24,9 +24,8 @@ Proof
     n owner U B HP H head fs a ss sites dyn` >>
   Cases_on `U` >- fs[inl_fit_history_def] >>
   rename1 `inl_fit_history _ _ _ _ _ _ a fs ss (cf::stk) (u::U) sites dyn` >>
-  `inliner_shape_ok C /\ fmp_free_ctx C /\ inliner_site_fresh C ist /\
-   (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  `fmp_free_ctx C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def,o1_initial_state_ok_def] >>
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>

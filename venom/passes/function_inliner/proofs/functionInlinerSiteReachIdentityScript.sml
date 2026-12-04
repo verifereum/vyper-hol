@@ -169,8 +169,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `active_inst tfn ti t` by metis_tac[identity_reachable_active] >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
   `?n a U B HP H.
      occ_frame_reachable vs C tstk tPG tG ttn tfn ti t n a U B HP H /\
      occurrence_annotation_ok (dyn_floor C vs) n a U B HP H tstk tPG tG t` by

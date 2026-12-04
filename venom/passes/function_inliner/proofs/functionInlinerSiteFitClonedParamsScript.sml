@@ -122,8 +122,7 @@ Proof
   drule inl_fit_occ_call_arguments >> simp[inl_fit_call_arguments_def] >> strip_tac >>
   `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
   `raw_reachable vs C fn i s` by metis_tac[occ_frame_reachable_projection, frame_reachable_raw] >>
   `active_inst site.site_callee i s` by metis_tac[raw_reachable_active] >>
   `active_inst site.site_target a.ia_inst a.ia_state` by
