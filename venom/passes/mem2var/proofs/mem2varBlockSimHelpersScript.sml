@@ -3956,10 +3956,21 @@ Proof
       every_case_tac >> gvs[lift_result_def] >>
       metis_tac[m2v_inv_noix_jump_to, m2v_non32_ok_jump_to,
                 m2v_ao_undef_sync_jump_to])
-  >- (with_step_inst_base_opcode ASM_REWRITE_TAC >> simp[] >>
-      every_case_tac >> gvs[lift_result_def] >>
-      metis_tac[m2v_inv_noix_jump_to, m2v_non32_ok_jump_to,
-                m2v_ao_undef_sync_jump_to])
+  >- (`s1.vs_labels = s2.vs_labels` by gvs[m2v_inv_noix_def] >>
+      with_step_inst_base_opcode ASM_REWRITE_TAC >>
+      Cases_on `inst.inst_operands` >- simp[lift_result_def] >>
+      rename1 `inst.inst_operands = selector::targets` >>
+      `eval_operand selector s1 = eval_operand selector s2` by gvs[] >>
+      simp[] >>
+      Cases_on `eval_operand selector s2` >- simp[lift_result_def] >>
+      rename1 `eval_operand selector s2 = SOME addr` >>
+      Cases_on `extract_labels targets` >- simp[lift_result_def] >>
+      rename1 `extract_labels targets = SOME labels` >>
+      Cases_on `resolve_label_addr s2.vs_labels addr` >- simp[lift_result_def] >>
+      rename1 `resolve_label_addr s2.vs_labels addr = SOME lbl` >>
+      Cases_on `MEM lbl labels` >>
+      simp[lift_result_def, m2v_inv_noix_jump_to, m2v_non32_ok_jump_to,
+           m2v_ao_undef_sync_jump_to])
   >- (with_step_inst_base_opcode ASM_REWRITE_TAC >>
       (Cases_on `eval_operands inst.inst_operands s2`
        >- gvs[lift_result_def]) >>
