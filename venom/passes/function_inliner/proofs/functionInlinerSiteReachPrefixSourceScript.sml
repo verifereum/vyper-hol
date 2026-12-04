@@ -3,7 +3,7 @@ Ancestors
   functionInlinerSiteReachSync functionInlinerSiteGuard functionInlinerContract
   functionInlinerSiteFitDynamic functionInlinerSiteRun functionInlinerSiteReachEffectInputs
   contextRawReachable contextCodegenRel frameRawProjection ctxLookupAgreeHelpers
-  venomExecProofs venomInst venomWf o1PassContract unitShapeDefs list allocaFrontierBound
+  venomExecProofs venomInst venomWf o1PassContract unitShapeDefs list allocaFrontierBound ptrDiscipline
 
 Theorem inl_reach_prefix_source:
   inliner_guarded_site_inv D C vs ist /\ inl_reach_aligned vs C C' lo D site s t w ==>
@@ -27,4 +27,24 @@ Proof
     (fs[reachable_ctx_def, MEM_FILTER] >> metis_tac[active_inst_mem_fn_insts]) >>
   simp[] >>
   fs[inliner_shape_ok_def, LET_THM, EVERY_MEM, fmp_free_ctx_def, pre_fmp_ops_def] >> metis_tac[]
+QED
+
+Theorem inl_reach_prefix_source_inst:
+  inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
+  inl_reach_aligned vs C C' lo D site s t w ==>
+  inst_wf s.rc_inst /\ s.rc_inst.inst_opcode <> MEMTOP /\ s.rc_inst.inst_opcode <> OFFSET
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_reach_prefix_source >> strip_tac >>
+  `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
+    (fs[inliner_guarded_site_inv_def,EVERY_MEM] >> metis_tac[]) >>
+  `fn_inst_wf s.rc_fn /\ fn_shape_ok s.rc_fn` by
+    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+  conj_tac
+  >- (qpat_x_assum `MEM s.rc_inst (fn_insts s.rc_fn)`
+        (strip_assume_tac o REWRITE_RULE[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+      fs[fn_inst_wf_def] >> metis_tac[]) >>
+  conj_tac
+  >- (fs[EVERY_MEM] >> res_tac >> metis_tac[fn_ptr_ok_def]) >>
+  fs[fn_shape_ok_def,EVERY_MEM] >> metis_tac[inst_shape_ok_def,MEM]
 QED
