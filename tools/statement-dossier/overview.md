@@ -21,7 +21,8 @@ module and no exports:
   whole transaction, when the contract isn't scheduled for deletion and
   the frame was entered by a call made in the world it started from
   (below), the contract is still deployed for the next call, storage
-  condition included.
+  condition included. The code may be held by another account than the
+  one it runs for, as with an EIP-7702 delegated account (below).
 - **Gas sufficiency for deployment and for calls**
   ([`e2e_deploy_gas_sufficient_mods`](#thm-e2eModsDeployed-e2e_deploy_gas_sufficient_mods),
   [`vyper_call_gas_sufficient_deployed_mods`](#thm-e2eModsDeployed-vyper_call_gas_sufficient_deployed_mods)):
@@ -116,8 +117,9 @@ plain-language note on each. In groups:
 - **The EVM starts where the source starts.** A fresh frame (for deployment,
   a fresh creation frame) whose caller, callee, value, calldata and block
   fields match the source transaction, after the value transfer, and an
-  EVM state with in-range balances and buffers. For a call, the code it runs
-  is the code installed at the target.
+  EVM state with in-range balances and buffers. For a call, the frame runs
+  the code held at an address `p`, the target itself or another account,
+  and the target's account has code.
 - **Bounded call trace.** Fewer than 2⁶⁴ external calls are observed.
 - **A fixed set of storage regions, `H`.** Vyper places `HashMap` entries at
   keccak-derived slots. Rather than assume keccak never collides, the
@@ -154,7 +156,7 @@ or:
   source constructor fails, the frame fails as described for calls below; and
 - on success, unless the new account is scheduled for deletion, the
   contract is [`deployed_mods`](#def-e2eModsDeployed-deployed_mods) at its address:
-  its code is installed, and for every well-typed transaction to it the
+  its code is installed there, and for every well-typed transaction to it the
   source state is well typed and deployed, and its storage meets the
   storage condition for `H`.
 
@@ -193,7 +195,22 @@ and either the frame is starved, or
     the frame's revert data is exactly that data; any other runtime error of
     the source (an overflow, an index out of bounds) makes the frame fail.
 
-Whether or not the frame starved, when the contract is not scheduled for
+The contract's state lives at the transaction's target; its code is held
+at an address `p`
+([`deployed_mods`](#def-e2eModsDeployed-deployed_mods),
+[`call_entry_rel`](#def-e2eDeployed-call_entry_rel)). After a deployment
+`p` is the target. The two differ when the EVM runs one account's code
+for another: a call to an EIP-7702 delegated account, a `CALLCODE`, or a
+`DELEGATECALL` carrying no value. The account at `p` then holds the
+runtime bytecode followed by the encoding of the target's immutables, the
+target's account has code of its own, and storage, balances and the
+source state are the target's. The deployment theorem establishes
+`deployed_mods` only with `p` the new account; for another `p` it is the
+theorem user's to establish. `self.codesize` is the length of the running
+code, immutables included.
+
+Whether or not the frame starved, when neither the contract nor `p` is
+scheduled for
 deletion afterwards and the frame was entered by a call made in the world
 it started from (the snapshot condition below), it is still `deployed_mods H`,
 storage condition included,
@@ -271,12 +288,13 @@ frame, it does not run out of gas.
 - **Reason strings and exact gas.** The revert data of an `assert` or a
   `raise` without a custom error, such as a reason string, isn't compared.
   Gas sufficiency says some amount of gas is enough; it gives no bound.
-- **The contract's code under another address, and deployment by another
-  contract.** Frames running the contract's code under another address
-  (`DELEGATECALL` from a proxy, an EIP-7702 delegation) and creation
-  frames started by another contract's `CREATE` are outside the theorems'
-  entry hypotheses. Calls from other contracts to the deployed contract
-  are covered.
+- **`DELEGATECALL` carrying value, and deployment by another contract.**
+  A `DELEGATECALL` frame whose inherited `msg.value` is nonzero is outside
+  the call theorems' entry hypotheses, which have the value transferred on
+  entry while the EVM moves none there. Creation frames started by another
+  contract's `CREATE` are outside the deployment theorems'. Calls from
+  other contracts to the deployed contract are covered, and so are frames
+  running its code for another account without inherited value (above).
 
 ## Checking it yourself
 

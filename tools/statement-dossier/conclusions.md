@@ -33,7 +33,7 @@ The source constructor succeeds, giving the source machine `am'`.
 
 The contract is then deployed at its address in the next source machine,
 storage condition for `H` included: the `deployed_mods H` the call
-theorems assume.
+theorems assume, with the new account holding both the code and the state.
 
 # vyper_call_correct_deployed_mods
 
@@ -56,8 +56,8 @@ decoded arguments.
 
 ## IN
 
-Whatever the result, when the contract is not scheduled for deletion
-after the run,
+Whatever the result, when neither the contract nor the address `p` holding
+its code is scheduled for deletion after the run,
 
 ## frame_entered_at
 
@@ -68,7 +68,8 @@ has no caller, so nothing is asked of it.
 
 ## deployed_mods
 
-then the same `deployed_mods H`, storage condition included, holds in the
+then the same `deployed_mods H`, with the same `p`, storage condition
+included, holds in the
 source world after the call (`world_after_call`), whether the frame was
 nested or the whole transaction.
 
