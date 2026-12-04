@@ -29,7 +29,8 @@ val deploy_handoff = MATCH_MP (SPEC_ALL e2e_deploy_handoff_mods)
    same source machine and requests for every filling. *)
 Theorem linked_witness_deployed_for_call:
   deployed_mods ^horizon linked_witness_mods linked_witness_exports
-    linked_witness_runtime_bc linked_witness_am_call linked_witness_call_tx.target
+    linked_witness_runtime_bc linked_witness_am_call
+    linked_witness_call_tx.target linked_witness_call_tx.target
 Proof
   mp_tac deploy_handoff >>
   simp[deploy_trace, source_load, pairTheory.PAIR_EQ, target_eq, call_machine] >>

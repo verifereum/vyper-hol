@@ -166,8 +166,7 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (world_rel am tx es) ⇒
   (installed_code_rel_mods mods runtime_bc
          (account_immutables am tx.target) ctxt.msgParams.code) ⇒
-  ((lookup_account tx.target es.rollback.accounts).code =
-       ctxt.msgParams.code) ⇒
+  ((lookup_account tx.target es.rollback.accounts).code <> []) ⇒
   (source_deployment_rel_mods mods exps am tx) ⇒
   (check_contract F am.layouts tx.target mods = SOME art) ⇒
   (checked_contract_runtime_ready art mods am tx) ⇒

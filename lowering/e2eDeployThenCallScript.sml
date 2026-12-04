@@ -39,7 +39,7 @@ Theorem vyper_deploy_then_call_mods:
     ?gs am rqs.
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) mods exps = INL (am, rqs) /\
-      deployed_mods H mods exps runtime_bc (source_world am accs1) a /\
+      deployed_mods H mods exps runtime_bc (source_world am accs1) a a /\
       !accs2 dom' chainId' ph' blk' ctx acc s p.
         history H mods exps am a accs1 accs2 /\
         ctx.to = SOME a /\
@@ -114,7 +114,7 @@ Theorem vyper_deploy_then_call:
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) [(NONE, tops)] [] =
         INL (am, rqs) /\
-      deployed H tops runtime_bc (source_world am accs1) a /\
+      deployed H tops runtime_bc (source_world am accs1) a a /\
       !accs2 dom' chainId' ph' blk' ctx acc s p.
         history H [(NONE, tops)] [] am a accs1 accs2 /\
         ctx.to = SOME a /\

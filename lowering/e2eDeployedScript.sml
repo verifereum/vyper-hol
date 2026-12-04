@@ -41,7 +41,7 @@ Theorem call_ready_deployed:
   (call_ready tops runtime_bc am a /\
    (!tx. tx.target = a /\ call_tx_well_typed tx ==> storage_ok H am tx)) <=>
     am.logs = [] /\ am.pending_deletions = [] /\
-    deployed H tops runtime_bc am a
+    deployed H tops runtime_bc am a a
 Proof
   simp[call_ready_def, deployed_def] >> metis_tac[]
 QED
@@ -56,10 +56,11 @@ Proof
 QED
 
 Triviality call_state_rel_entry:
-  call_state_rel tops runtime_bc am tx es <=>
-    call_entry_rel am tx es /\
+  call_state_rel tops runtime_bc am tx es /\
+  (lookup_account p am.accounts).code = tx.code <=>
+    call_entry_rel p am tx es /\
     installed_code_rel tops runtime_bc (account_immutables am tx.target)
-      (lookup_account tx.target am.accounts).code /\
+      (lookup_account p am.accounts).code /\
     source_deployment_rel tops am tx
 Proof
   simp[call_state_rel_def, call_entry_rel_def] >>
@@ -106,9 +107,9 @@ QED
 
 Theorem call_premises_deployed:
   source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
-  storage_ok H am tx <=>
-    deployed H tops runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+  storage_ok H am tx /\ (lookup_account p am.accounts).code = tx.code <=>
+    deployed H tops runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
 Proof
   simp[call_state_rel_entry, deployed_def] >>
   metis_tac[call_source_premises, storage_ok_target]
@@ -451,7 +452,7 @@ Proof
 QED
 
 Triviality call_entry_stack_check:
-  call_entry_rel am tx es /\
+  call_entry_rel p am tx es /\
   bytecode_stack_check fuel stack_limit (FST (HD es.contexts)).msgParams.code ==>
   ~frame_raises es StackOverflow
 Proof
@@ -465,13 +466,14 @@ Proof
 QED
 
 Theorem call_preserves_deployed:
-  deployed H tops runtime_bc am tx.target /\ call_tx_well_typed tx /\
-  runtime_bc <> [] /\ call_entry_rel am tx es /\ LENGTH es.contexts = 1 /\
+  deployed H tops runtime_bc am p tx.target /\ call_tx_well_typed tx /\
+  runtime_bc <> [] /\ call_entry_rel p am tx es /\ LENGTH es.contexts = 1 /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
+  ~MEM p es'.rollback.toDelete /\
   call_external orc gobs am tx = (res, am', rqs) /\
   (!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
          storage_ok H (next_source_machine am' es') tx') ==>
-  deployed H tops runtime_bc (next_source_machine am' es') tx.target
+  deployed H tops runtime_bc (next_source_machine am' es') p tx.target
 Proof
   strip_tac >>
   `source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
@@ -715,12 +717,12 @@ Definition frame_entered_at_def:
 End
 
 Triviality nested_failed_call_deployed:
-  deployed H tops runtime_bc am a /\
+  deployed H tops runtime_bc am p a /\
   2 <= LENGTH es.contexts /\
   (SND (HD es.contexts)).accounts = am.accounts /\
   (SND (HD es.contexts)).tStorage = am.tStorage /\
   frame_outcome es r es' (SOME exc) out lgs ==>
-  deployed H tops runtime_bc (world_after_call am r es') a
+  deployed H tops runtime_bc (world_after_call am r es') p a
 Proof
   strip_tac >> drule_all guard_nested_frame_outcome >> strip_tac >>
   Cases_on `r` >> gvs[world_after_call_def] >>
@@ -823,12 +825,12 @@ Proof
 QED
 
 Triviality deployed_after_nested_call:
-  runtime_bc <> [] /\ deployed H tops runtime_bc am tx.target /\
-  call_entry_rel am tx es /\ 2 <= LENGTH es.contexts /\
+  runtime_bc <> [] /\ deployed H tops runtime_bc am p tx.target /\
+  call_entry_rel p am tx es /\ 2 <= LENGTH es.contexts /\
   (SND (HD es.contexts)).accounts = am.accounts /\
   run_call es = SOME (INL (),es') /\
   (!tx'. tx'.target = tx.target ==> storage_ok H (world_after_call am (INL () : unit + vfmExecution$exception option) es') tx') ==>
-  deployed H tops runtime_bc (world_after_call am (INL () : unit + vfmExecution$exception option) es') tx.target
+  deployed H tops runtime_bc (world_after_call am (INL () : unit + vfmExecution$exception option) es') p tx.target
 Proof
   strip_tac >>
   `wf_state es /\ balance_bounded (2 ** 256 - 1) es /\

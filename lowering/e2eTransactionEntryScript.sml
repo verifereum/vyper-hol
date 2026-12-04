@@ -265,7 +265,7 @@ Theorem run_create_call_premises:
   (lookup_account a accs).code <> [] /\
   ~is_delegation (lookup_account a accs).code /\ entry_into a s e /\
   ~is_delegation (lookup_account a (SND (HD e.contexts)).accounts).code ==>
-  call_entry_rel (entry_world am e) (entry_txn e) e /\
+  call_entry_rel a (entry_world am e) (entry_txn e) e /\
   call_tx_well_typed (entry_txn e) /\
   frame_entered_at (entry_world am e) e /\
   (entry_txn e).target = a /\ LENGTH (call_trace e) < 2 ** 64

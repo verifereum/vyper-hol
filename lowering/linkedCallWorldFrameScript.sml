@@ -6,7 +6,7 @@ Ancestors
   vyperTypeInitialState vyperTypeExternalCallMachine
 
 Theorem call_entry_resource_starved:
-  call_entry_rel am tx es /\ frame_resource_starved es r es' ==>
+  call_entry_rel p am tx es /\ frame_resource_starved es r es' ==>
   frame_starved es r es'
 Proof
   strip_tac >> fs[frame_resource_starved_def] >>
@@ -32,14 +32,14 @@ Proof
 QED
 
 Theorem call_world_typed_code:
-  call_entry_rel am tx es /\ machine_well_typed am /\
-  (lookup_account tx.target am.accounts).code <> [] /\
-  run_call es = SOME (r,es') /\ ~MEM tx.target es'.rollback.toDelete /\
+  call_entry_rel p am tx es /\ machine_well_typed am /\
+  (lookup_account a am.accounts).code <> [] /\
+  run_call es = SOME (r,es') /\ ~MEM a es'.rollback.toDelete /\
   (2 <= LENGTH es.contexts ==>
       (SND (HD es.contexts)).accounts = am.accounts) ==>
   machine_well_typed (world_after_call am r es') /\
-  (lookup_account tx.target (world_after_call am r es').accounts).code =
-    (lookup_account tx.target am.accounts).code
+  (lookup_account a (world_after_call am r es').accounts).code =
+    (lookup_account a am.accounts).code
 Proof
   strip_tac >>
   `wf_state es /\ balance_bounded (2 ** 256 - 1) es /\

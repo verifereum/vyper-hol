@@ -169,6 +169,8 @@ Theorem call_frame_preserves_call_ready_mods:
      source_deployment_rel_mods mods exps am tx2) /\
   call_tx_well_typed tx /\
   runtime_bc <> [] /\
+  installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
+    (lookup_account tx.target am.accounts).code /\
   call_state_rel_mods mods exps runtime_bc am tx es /\ LENGTH es.contexts = 1 /\
   balance_bounded (2 ** 256 - 1) es /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\

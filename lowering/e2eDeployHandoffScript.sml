@@ -21,7 +21,7 @@ Theorem e2e_deploy_handoff_mods:
       load_contract (SOME (MAP SND (call_trace es))) gs am tx
         mods exps = INL (am', rqs) /\
       deploy_result_rel_at_mods gs mods exps runtime_bc am tx es (INR NONE) es' /\
-      deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target
+      deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target tx.target
 Proof
   rpt gen_tac >> strip_tac >>
   `!exc out lgs. ~frame_outcome es (INR NONE) es' (SOME exc) out lgs` by
@@ -63,7 +63,7 @@ Theorem e2e_deploy_handoff:
       load_contract (SOME (MAP SND (call_trace es))) gs am tx
         [(NONE, tops)] [] = INL (am', rqs) /\
       deploy_result_rel_at gs tops runtime_bc am tx es (INR NONE) es' /\
-      deployed H tops runtime_bc (next_source_machine am' es') tx.target
+      deployed H tops runtime_bc (next_source_machine am' es') tx.target tx.target
 Proof
   rpt gen_tac >>
   qspecl_then [`fin`, `policy`, `[(NONE, tops)]`, `[]`, `deploy_bc`,

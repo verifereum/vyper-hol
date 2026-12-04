@@ -13,7 +13,7 @@ Theorem call_ready_mods_entry:
   !mods exps runtime_bc am tx es.
     call_ready_mods mods exps runtime_bc
       (am with pending_deletions := []) tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es ==>
+    call_tx_well_typed tx /\ call_entry_rel tx.target am tx es ==>
     source_typing_ok_mods mods exps am tx /\
     call_state_rel_mods mods exps runtime_bc am tx es
 Proof

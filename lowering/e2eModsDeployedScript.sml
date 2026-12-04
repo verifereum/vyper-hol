@@ -40,7 +40,7 @@ Theorem call_ready_deployed_mods:
   (call_ready_mods mods exps runtime_bc am a /\
    (!tx. tx.target = a /\ call_tx_well_typed tx ==> storage_ok H am tx)) <=>
     am.logs = [] /\ am.pending_deletions = [] /\
-    deployed_mods H mods exps runtime_bc am a
+    deployed_mods H mods exps runtime_bc am a a
 Proof
   simp[call_ready_mods_def, deployed_mods_def] >> metis_tac[]
 QED
@@ -48,9 +48,9 @@ QED
 Theorem call_premises_deployed_mods:
   source_typing_ok_mods mods exps am tx /\
   call_state_rel_mods mods exps runtime_bc am tx es /\
-  storage_ok H am tx <=>
-    deployed_mods H mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+  storage_ok H am tx /\ (lookup_account p am.accounts).code = tx.code <=>
+    deployed_mods H mods exps runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
 Proof
   `call_state_rel_mods mods exps runtime_bc am tx es <=>
      call_entry_rel am tx es /\
@@ -99,13 +99,13 @@ Proof
 QED
 
 Theorem call_preserves_deployed_mods:
-  deployed_mods H mods exps runtime_bc am tx.target /\ call_tx_well_typed tx /\
-  runtime_bc <> [] /\ call_entry_rel am tx es /\ LENGTH es.contexts = 1 /\
+  deployed_mods H mods exps runtime_bc am tx.target tx.target /\ call_tx_well_typed tx /\
+  runtime_bc <> [] /\ call_entry_rel tx.target am tx es /\ LENGTH es.contexts = 1 /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
   call_external orc gobs am tx = (res, am', rqs) /\
   (!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
          storage_ok H (next_source_machine am' es') tx') ==>
-  deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target
+  deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target tx.target
 Proof
   strip_tac >>
   `source_typing_ok_mods mods exps am tx /\
