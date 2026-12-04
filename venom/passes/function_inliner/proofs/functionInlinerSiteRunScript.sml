@@ -1745,49 +1745,6 @@ Proof
   metis_tac[execution_prefix_active, jump_to_def]
 QED
 
-Triviality inl_site_return_continue:
-  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
-  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
-  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\ wf_function fn' /\
-  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
-  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
-  (EL i source.bb_instructions).inst_opcode = INVOKE /\
-  get_instruction source (SUC i) = SOME next /\
-  execution_prefix C' fn' entry j t /\
-  lookup_block t.vs_current_bb fn'.fn_blocks = SOME tb /\
-  exec_block fuel C' tb t = OK (jump_to r u) ==>
-  execution_prefix C' fn' entry next (jump_to r u)
-Proof
-  strip_tac >>
-  `MEM source caller.fn_blocks` by (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
-  `bb_well_formed source /\ ALL_DISTINCT (fn_labels caller) /\
-   ALL_DISTINCT (fn_labels fn')` by fs[wf_function_def] >>
-  `lookup_block source.bb_label caller.fn_blocks = SOME source` by
-    (irule MEM_lookup_block >> fs[fn_labels_def]) >>
-  `next.inst_opcode <> PHI` by
-    (`SUC i < LENGTH source.bb_instructions /\
-      EL (SUC i) source.bb_instructions = next` by fs[get_instruction_def, AllCaseEqs()] >>
-     `MEM next (DROP (SUC i) source.bb_instructions)` by
-       (`0 < LENGTH (DROP (SUC i) source.bb_instructions)` by
-          (simp[LENGTH_DROP] >> decide_tac) >>
-        drule EL_MEM >> simp[HD_DROP]) >>
-     drule_all inline_invoke_suffix_nonphi >>
-     simp[EVERY_MEM, GSYM ADD1] >> metis_tac[]) >>
-  mp_tac (Q.INST [`l` |-> `source.bb_label`, `bb` |-> `source`,
-                  `k` |-> `SUC i`, `inst` |-> `next`] (SPEC_ALL inl_site_caller_fetch)) >>
-  impl_tac >- simp[] >> simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
-  `active_inst fn' next (jump_to r u)` by
-    (simp[active_inst_def, jump_to_def] >>
-     rename1 `lookup_block r fn'.fn_blocks = SOME after` >>
-     qexists_tac `after` >> fs[get_instruction_def, AllCaseEqs()] >>
-     metis_tac[lookup_block_label, lookup_block_MEM]) >>
-  `enters_block fn' (jump_to r u) (jump_to r u)` by
-    metis_tac[inl_enter_return_block] >>
-  `finite_block C' tb t (OK (jump_to r u))` by
-    (simp[finite_block_iff] >> qexists_tac `fuel` >> simp[]) >>
-  metis_tac[cj 2 inl_execution_prefix_after_block]
-QED
-
 Theorem inl_read_memory:
   inl_site_memory_agree sites dyn lo mask s.vs_memory t.vs_memory /\
   (!j. j < z ==> inl_memory_demand sites dyn lo mask (p+j) (q+j)) ==>
@@ -3390,37 +3347,4 @@ Theorem inl_site_boundary_frontier:
 Proof
   simp_tac (srw_ss()) [inl_site_boundary_def, inl_at_activation_def] >>
   metis_tac[inl_pending_context_reachable, inl_R_alloca_next]
-QED
-
-Definition inl_config_frontier_def:
-  inl_config_frontier (JointConfig stk PG G tn fn inst s oms om hs h) =
-    s.vs_alloca_next
-End
-
-Triviality inl_revert_forward_frontier_step:
-  ALL_DISTINCT (fn_labels fn) /\
-  joint_revert_suffix fn bb i j q /\
-  joint_transition C q ev q' ==>
-  inl_config_frontier q' = inl_config_frontier q
-Proof
-  Cases_on `q` >> simp[frameJointRevertTheory.joint_revert_suffix_def] >>
-  rpt strip_tac >>
-  `active_inst fn i0 v` by
-    (qpat_x_assum `joint_transition C _ _ _` mp_tac >>
-     simp_tac (srw_ss()) [Once joint_transition_cases] >>
-     rpt strip_tac >> gvs[]) >>
-  `get_instruction bb v.vs_inst_idx = SOME i0` by
-    metis_tac[frameJointRevertTheory.forwarding_active_lookup] >>
-  `MEM i0.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
-    metis_tac[inl_revert_forward_ops, optionTheory.SOME_11] >>
-  qpat_x_assum `joint_transition C _ _ _` mp_tac >>
-  simp[Once joint_transition_cases] >> rpt strip_tac >>
-  gvs[inl_config_frontier_def, is_terminator_def, step_inst_non_invoke] >>
-  TRY (qpat_assum `step_inst_base _ _ = IntRet _ _`
-         (mp_tac o MATCH_MP opcodeClassTheory.step_inst_base_intret_opcodes) >>
-       simp[] >> NO_TAC) >>
-  qspecl_then [`i0`, `v`, `s'`] mp_tac step_inst_base_preserves_alloca_next >>
-  simp[] >> strip_tac >>
-  qpat_assum `enters_block _ _ _` (mp_tac o MATCH_MP ld_enters_block_frontier) >>
-  simp[]
 QED

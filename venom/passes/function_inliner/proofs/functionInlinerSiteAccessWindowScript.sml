@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
+  functionInlinerSiteReachSync
   functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteShape
   functionInlinerContract functionInlinerSiteAccessShape

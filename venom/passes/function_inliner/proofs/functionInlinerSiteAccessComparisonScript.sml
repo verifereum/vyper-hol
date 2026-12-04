@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessComparison
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteReach functionInlinerSiteStep functionInlinerSiteRel
   functionInlinerSiteGuard functionInlinerSiteAccessTransport
   functionInlinerContract o1PassContract

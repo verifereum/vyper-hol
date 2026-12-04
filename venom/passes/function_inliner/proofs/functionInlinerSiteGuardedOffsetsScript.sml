@@ -1,5 +1,6 @@
 Theory functionInlinerSiteGuardedOffsets
 Ancestors
+  functionInlinerSiteReachSync
   functionInlinerSiteReach functionInlinerSiteShape
   lowerDloadPtrBackward lowerDloadPtrBytesTransport lowerDloadPtrForward
   lowerDloadPtrRawReachable ptrDisciplineAgree
