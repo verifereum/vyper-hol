@@ -70,7 +70,6 @@ Proof
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
-  `s.rc_inst.inst_opcode <> PHI` by fs[] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>

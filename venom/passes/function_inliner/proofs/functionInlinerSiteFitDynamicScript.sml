@@ -36,9 +36,7 @@ Theorem inl_fit_ordinary_scalar_operand:
   ~is_pointer_preserving_op i.inst_opcode /\
   (FILTER ($= op) i.inst_operands = [op] ==>
    !ops. mem_read_ops i = SOME ops \/ mem_write_ops i = SOME ops ==> ops.iao_ofst <> op) /\
-  (i.inst_opcode = MUL ==> !b. i.inst_operands = [op;b] \/ i.inst_operands = [b;op] ==>
-       op_taint tn b <> {} \/ (eval_operand b s <> SOME 0w /\ eval_operand b s <> SOME 1w)) /\
-  ~MEM i.inst_opcode [SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] ==>
+  ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] ==>
   op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
@@ -46,11 +44,8 @@ Proof
   `op_prov G op = NONE /\ op_prov H op = NONE` by
     (drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
      impl_tac >- (fs[] >> metis_tac[]) >> simp[]) >>
-  `op_taint tn op = {}` by
-    (Cases_on `op_taint tn op = {}` >> simp[] >>
-     qpat_assum `taint_ok fn tn i s`
-       (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
-     fs[] >> metis_tac[]) >>
+  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by fs[MEM] >>
+  drule_all taint_ok_operand_exclusion >> strip_tac >>
   simp[] >> gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
   simp[] >> qexistsl_tac [`i`,`s`] >> fs[retpc_use_ok_def]
 QED
@@ -67,6 +62,24 @@ Proof
   strip_tac >> drule inl_fit_ordinary_scalar_operand >> disch_then irule >>
   fs[MEM] >> simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   metis_tac[]
+QED
+
+Theorem inl_fit_branch_alloc_operand_eval:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\ active_inst fn i s /\ opaque_use_ok fn /\
+  MEM i.inst_opcode [JNZ;DALLOCA] /\ MEM op i.inst_operands /\ eval_operand op s = SOME x /\
+  f.if_state = s /\ f.if_fn = fn /\ f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
+  inl_vars_agree sites dyn f t /\ s.vs_labels = t.vs_labels ==>
+  eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  strip_tac >>
+  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
+  `eval_operand op f.if_state = SOME x /\ f.if_state.vs_labels = t.vs_labels /\
+   (!v. op = Var v ==> ~retpc_var f.if_fn v)` by simp[] >>
+  drule_all inl_eval_mapped_operand_vars >> strip_tac >>
+  fs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 
 Theorem inl_fit_dynamic_size:
@@ -97,20 +110,10 @@ Proof
   `opaque_use_ok fn` by (drule_all inl_fit_reachable_fn_shape >> simp[]) >>
   `taint_ok fn tn i s` by (fs[inliner_guarded_access_def] >> metis_tac[]) >>
   `MEM i.inst_opcode [JNZ;DALLOCA] /\ MEM op i.inst_operands` by simp[] >>
-  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
-  `inl_vars_agree sites dyn f a.ia_state /\
-   f.if_state.vs_labels = a.ia_state.vs_labels /\
-   w2n f.if_state.vs_fmp <= w2n a.ia_state.vs_fmp` by fs[inl_R_def, LET_THM] >>
-  `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by metis_tac[] >>
-  fs[inl_operands_mapped_def] >>
-  `eval_operand op f.if_state = SOME sz` by simp[] >>
-  `!v. op = Var v ==> ~retpc_var f.if_fn v` by simp[] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` strip_assume_tac) >>
-  `op_taint (tn with t_var := f.if_tvar) op = {}` by
-    fs[op_taint_def] >>
-  `inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-    simp[inl_map_operand_case] >>
-  gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
+  `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
+    (drule inl_R_vars_labels >> simp[]) >>
+  `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by fs[inl_R_def, LET_THM] >>
+  drule_all inl_fit_branch_alloc_operand_eval >> fs[inl_operands_mapped_def]
 QED
 
 Theorem inl_fit_dynamic_pending:

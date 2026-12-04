@@ -283,17 +283,6 @@ Proof
       (res_tac >> decide_tac) ]
 QED
 
-Theorem inl_translate_range_endpoint:
-  !x b c z len.
-    b <= w2n (x:bytes32) /\ w2n x + len <= b+z /\
-    b+z < dimword (:256) /\ c+z < dimword (:256) ==>
-    w2n (x + n2w c - n2w b) = c + (w2n x-b)
-Proof
-  rpt strip_tac >>
-  MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`] lower_dload_translate_endpoint) >>
-  simp[] >> decide_tac
-QED
-
 Theorem inl_value_range:
   inl_value_agree sites dyn h g {} x y /\
   (len <> 0 ==>
@@ -319,8 +308,7 @@ Proof
       rename1 `FLOOKUP dyn (b,z) = SOME c` >>
       `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
       `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-        (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
-         simp[]) >>
+        (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
       disj2_tac >> disj2_tac >>
       qexistsl_tac [`b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac) >>
   fs[inl_value_agree_def, ld_value_agree_pointer] >>
@@ -328,8 +316,7 @@ Proof
   `g = SOME (b,z) /\ b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
   gvs[] >>
   `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
-     simp[]) >>
+    (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
   disj2_tac >> disj1_tac >>
   qexistsl_tac [`id`, `b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac
 QED

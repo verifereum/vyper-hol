@@ -53,7 +53,6 @@ Proof
   qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                     inl_reach_guarded_def, inl_reach_active_def]) >>
-  `s.rc_inst.inst_opcode <> PHI` by fs[] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\

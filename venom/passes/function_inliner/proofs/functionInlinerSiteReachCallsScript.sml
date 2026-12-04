@@ -175,15 +175,12 @@ Proof
   rpt gen_tac >> strip_tac >>
   gvs[eval_operands_def, AllCaseEqs()] >>
   rename1 `eval_operand (inl_map_operand f.if_var h) t = SOME y` >>
-  `f.if_state.vs_labels = t.vs_labels /\ inl_vars_agree sites dyn f t` by
-    fs[inl_R_def, LET_THM] >>
+  drule inl_R_vars_labels >> strip_tac >>
   `?x. eval_operand h f.if_state = SOME x` by
     metis_tac[inl_mapped_eval_defined_back, optionTheory.IS_SOME_EXISTS] >>
   `inl_value_agree sites dyn (op_prov f.if_occ h) (op_prov f.if_prov h) {} x y` by
     (`!v. h = Var v ==> ~retpc_var f.if_fn v` by metis_tac[] >>
-     drule_all inl_eval_operand >>
-     disch_then (qspec_then `tn` mp_tac) >>
-     gvs[GSYM inl_map_operand_case, ETA_THM] >> metis_tac[optionTheory.SOME_11]) >>
+     drule_all inl_eval_mapped_operand_vars >> simp[]) >>
   qexists_tac `x::xs` >> fs[inl_param_values_def] >>
   Cases >> simp[]
 QED
@@ -201,7 +198,6 @@ Proof
   fs[inl_reach_guarded_def] >> drule guarded_frame_reachable_plain >> strip_tac >>
   drule_all inl_reach_source_shape >> strip_tac >>
   conj_tac >- metis_tac[invoke_arguments_not_retpc] >>
-  `s.rc_inst.inst_opcode <> PHI` by simp[] >>
   metis_tac[inl_reach_source_cursor]
 QED
 
@@ -453,7 +449,6 @@ Proof
   strip_tac >>
   fs[inl_reach_guarded_def] >> drule guarded_frame_reachable_plain >> strip_tac >>
   drule_all inl_reach_source_shape >> strip_tac >>
-  `s.rc_inst.inst_opcode <> PHI` by simp[] >>
   Cases_on `op` >> simp[eval_operand_def]
   >- metis_tac[inl_reach_source_cursor] >>
   qpat_x_assum `label_positions_ok _` mp_tac >>

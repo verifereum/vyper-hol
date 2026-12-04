@@ -407,11 +407,7 @@ Proof
   strip_tac >> fs[inl_site_boundary_def] >>
   `active_inst f.if_fn i f.if_state /\ step_inst k C i f.if_state = OK sp /\
    active_inst f.if_fn ni (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx)` by simp[] >>
-  drule_all inl_site_replay_next_activation >> strip_tac >>
-  qexists_tac `b` >> simp[] >>
-  `active_inst b.ia_fn b.ia_inst b.ia_state` by
-    (fs[inl_at_activation_def] >> irule execution_prefix_active >> metis_tac[]) >>
-  metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11]
+  drule_all inl_reach_next_activation >> simp[]
 QED
 
 Theorem inl_reach_memory_step_ghosts[local]:

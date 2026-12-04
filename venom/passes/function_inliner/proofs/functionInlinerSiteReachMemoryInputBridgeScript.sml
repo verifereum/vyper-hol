@@ -169,14 +169,11 @@ Proof
   drule memory_opcode_qualifiers >>
   disch_then (strip_assume_tac o REWRITE_RULE[MEM, DE_MORGAN_THM]) >>
   `~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ]` by simp[MEM] >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (qhdtm_assum `inliner_guarded_site_inv` mp_tac >>
-     simp_tac (srw_ss()) [inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
   qhdtm_assum `inl_reach_aligned`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_reach_active_def,
                                      inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  `inliner_shape_ok C` by metis_tac[inliner_guarded_shape_ptr] >>
   drule_all_then strip_assume_tac inl_reach_nonphi_source >>
   `occurrence_env_ok (dyn_floor C vs) w.rw_births
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by

@@ -1,6 +1,7 @@
 Theory functionInlinerSiteAccessTransport
 Ancestors
-  functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
+  functionInlinerSiteReach functionInlinerSiteReachSync
+  functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteAccessShape functionInlinerSiteShape functionInlinerContract
   o1LowerDloadJointScalar o1LowerDloadGhost o1PassContract
   ctxLookupAgreeHelpers frameRawProjection contextRawReachable contextCodegenRel
@@ -22,21 +23,12 @@ Theorem guarded_source_range_bounds[local]:
   ?v b sz. ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (b,sz) /\
            b <= off /\ off + len <= b + sz
 Proof
-  disch_tac >> simp[inliner_guarded_access_def] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!a b c d e f g. guarded_frame_reachable _ _ a b c d e f g ==> _`
-    (fn th => drule th >> strip_tac) >>
-  `~in_revert_forward (fn with fn_blocks := []) s` by
-    simp[in_revert_forward_def, lookup_block_def, FIND_thm] >>
-  `?g. access_ok lo G g inst s /\ ~in_revert_forward g s` by metis_tac[] >>
-  qpat_x_assum `access_ok lo G g inst s` mp_tac >> simp[access_ok_def] >>
-  disch_then (strip_assume_tac o CONJUNCT1) >>
-  Cases_on `writing` >> fs[] >>
-  FIRST [
-    qpat_assum `!a n. MEM (a,n) (source_memory_write_ranges inst s) /\ _ ==> _`
-      (qspecl_then [`off`, `len`] mp_tac) >> simp[] >> NO_TAC,
-    qpat_assum `!a n. MEM (a,n) (source_memory_read_ranges inst s) /\ _ ==> _`
-      (qspecl_then [`off`, `len`] mp_tac) >> simp[]]
+  strip_tac >> drule_all inl_reach_range_guard >> strip_tac >>
+  drule_all inl_reach_range_source_bounds >> strip_tac >>
+  Cases_on `op_prov G ops.iao_ofst` >- gvs[] >>
+  rename1 `op_prov G ops.iao_ofst = SOME bounds` >> PairCases_on `bounds` >>
+  Cases_on `ops.iao_ofst` >> gvs[op_prov_def] >>
+  metis_tac[optionTheory.SOME_11]
 QED
 
 val inline_site_reach_source_tac =

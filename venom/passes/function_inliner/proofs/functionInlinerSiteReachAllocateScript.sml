@@ -385,32 +385,6 @@ Proof
   simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-Theorem inl_reach_alloc_control[local]:
-  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
-  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
-  wf_function f.if_fn /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
-  active_inst f.if_fn i f.if_state /\ MEM i.inst_opcode [ALLOCA;DALLOCA] /\
-  a.ia_inst.inst_opcode = i.inst_opcode /\
-  step_inst 0 C i f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
-  active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
-  ?ni a'. active_inst f.if_fn ni (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) /\
-    inl_at_activation vs C' a' /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\ a'.ia_inst = nj /\
-    inl_site_frame_position site (f with if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a'
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\ i.inst_opcode <> INVOKE`
-    by fs[is_terminator_def] >>
-  drule_all_then (qx_choose_then `inst'` strip_assume_tac) inl_advance_next_fetch >>
-  drule_all inl_site_replay_next_activation >> strip_tac >>
-  `active_inst b.ia_fn b.ia_inst b.ia_state` by
-    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
-  `b.ia_inst = nj` by
-    (`active_inst a.ia_fn b.ia_inst (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by metis_tac[] >>
-     imp_res_tac active_inst_block_lookup >> metis_tac[optionTheory.SOME_11]) >>
-  metis_tac[]
-QED
-
 Theorem inl_reach_alloc_post_cache[local]:
   guarded_frame_reachable vs C stk PG G tn fn i s /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
@@ -832,16 +806,15 @@ Proof
   fs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def] >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
-  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> INVOKE`
-    by fs[is_terminator_def] >>
+  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> INVOKE /\
+   ~is_terminator a.ia_inst.inst_opcode` by fs[is_terminator_def] >>
   `step_inst 0 C s.rc_inst f.if_state = OK sp /\
    step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
    active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
    active_inst f.if_fn s.rc_inst f.if_state /\ wf_function f.if_fn /\
    ALL_DISTINCT (fn_labels a.ia_fn) /\ a.ia_inst.inst_opcode = s.rc_inst.inst_opcode` by
     simp[Abbr `tw`] >>
-  `MEM s.rc_inst.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
-  drule_all inl_reach_alloc_control >> strip_tac >>
+  drule_all inl_reach_ordinary_control >> strip_tac >>
   `a'.ia_state = tw /\ active_inst s.rc_fn ni sn` by
     (simp[Abbr `tw`, Abbr `sn`] >> metis_tac[]) >>
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>

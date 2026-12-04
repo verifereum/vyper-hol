@@ -132,7 +132,7 @@ Proof
   `?token. eval_operand pc a.ia_state = SOME token` by
     (Cases_on `pc` >> fs[eval_operand_def,inl_available_def,IS_SOME_EXISTS] >> metis_tac[]) >>
   `inl_vars_agree sites dyn f a.ia_state /\ f.if_state.vs_labels = a.ia_state.vs_labels` by
-    fs[inl_R_def,LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   drule_all inl_retained_ret_step >>
   simp[step_inst_non_invoke]
 QED

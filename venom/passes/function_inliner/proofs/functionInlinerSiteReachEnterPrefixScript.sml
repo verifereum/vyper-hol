@@ -40,7 +40,6 @@ Proof
     metis_tac[inliner_reachable_fn_lookup_self] >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     fs[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
-  `s.rc_inst.inst_opcode <> PHI` by simp[] >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `EVERY (\op. ~is_label_operand op) args` by fs[label_positions_ok_def] >>
   `?values. eval_operands args s.rc_state = SOME values` by

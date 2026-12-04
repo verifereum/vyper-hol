@@ -395,10 +395,8 @@ Proof
   `eval_operand a w.rw_frame.if_state = SOME x /\
    w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels /\
    (!v. a = Var v ==> ~retpc_var w.rw_frame.if_fn v)` by simp[] >>
-  `(s.rc_taint with t_var := w.rw_frame.if_tvar) = s.rc_taint` by
-    simp[taint_component_equality] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `s.rc_taint` mp_tac) >>
-  gvs[GSYM inl_map_operand_case, ETA_THM] >> metis_tac[optionTheory.SOME_11]
+  drule_all inl_eval_mapped_operand_vars >> strip_tac >>
+  qexists_tac `x` >> fs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
 Theorem inl_reach_aligned_address:

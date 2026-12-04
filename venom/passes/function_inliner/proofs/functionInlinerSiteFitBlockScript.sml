@@ -59,28 +59,6 @@ Proof
   gvs[inst_shape_ok_def, label_positions_ok_def]
 QED
 
-Triviality inl_fit_jnz_condition:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\ active_inst fn i s /\ opaque_use_ok fn /\
-  i.inst_opcode = JNZ /\ MEM op i.inst_operands /\ eval_operand op s = SOME x /\
-  f.if_state = s /\ f.if_fn = fn /\ f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
-  inl_vars_agree sites dyn f t /\ s.vs_labels = t.vs_labels ==>
-  eval_operand (inl_map_operand f.if_var op) t = SOME x
-Proof
-  strip_tac >>
-  `MEM i.inst_opcode [JNZ;DALLOCA]` by simp[] >>
-  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
-  `eval_operand op f.if_state = SOME x` by simp[] >>
-  `f.if_state.vs_labels = t.vs_labels /\ (!v. op = Var v ==> ~retpc_var f.if_fn v)` by simp[] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` strip_assume_tac) >>
-  `op_taint (tn with t_var := f.if_tvar) op = {}` by fs[op_taint_def] >>
-  `inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-    simp[inl_map_operand_case] >>
-  gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
-QED
-
 (* Cloning renames only labels of this function; the selected destination
    is one of those labels, as witnessed by the actual source block entry. *)
 Triviality inl_fit_branch_fetch:
@@ -603,7 +581,7 @@ Proof
   `!op x. i.inst_opcode = JNZ /\ MEM op i.inst_operands /\
      eval_operand op f.if_state = SOME x ==>
      eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x` by
-    (simp[] >> rpt strip_tac >> irule inl_fit_jnz_condition >>
+    (simp[] >> rpt strip_tac >> irule inl_fit_branch_alloc_operand_eval >>
      conj_tac >- (qexistsl_tac [`dyn`,`sites`] >> simp[]) >>
      qexistsl_tac [`B`,`C`,`G`,`H`,`HP`,`PG`,`U`,`fn`,`i`,`n`,`owner`,`s`,`stk`,`tn`,`vs`] >>
      asm_rewrite_tac[] >> qexists_tac `P` >> simp[]) >>

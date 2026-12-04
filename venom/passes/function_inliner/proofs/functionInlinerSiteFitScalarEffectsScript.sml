@@ -92,7 +92,7 @@ Proof
   >- (irule inl_fit_masked_binary_effect >> simp[] >> gen_tac >> disch_tac >>
       drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
       (impl_tac >- (simp[] >> qexists_tac `P` >> simp[])) >> simp[]) >>
-  `i.inst_opcode <> MUL /\ ~MEM i.inst_opcode [SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+  `~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     (qpat_x_assum `~MEM i.inst_opcode [SHL;SHR;SAR;MUL]` mp_tac >>
      qpat_x_assum `~MEM i.inst_opcode [MSTORE;SSTORE;TSTORE;ISTORE]` mp_tac >>
      simp[MEM] >> metis_tac[]) >>

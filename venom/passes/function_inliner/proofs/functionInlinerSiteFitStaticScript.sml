@@ -30,12 +30,8 @@ Proof
   drule raw_reachable_members >> strip_tac >>
   `wf_function fn /\ active_inst fn i s` by
     metis_tac[EVERY_MEM, raw_reachable_active] >>
-  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-  `a.ia_fn = site.site_target \/ a.ia_fn = fn` by
-    (qpat_x_assum `inl_site_frame_position _ _ _ _` mp_tac >>
-     Cases_on `fs` >> simp[inl_site_frame_position_def] >> metis_tac[]) >>
-  `wf_function a.ia_fn` by metis_tac[] >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
+  `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
   drule_all inl_site_layout_value_inst >> strip_tac >>
   `active_inst a.ia_fn a.ia_inst a.ia_state` by metis_tac[raw_reachable_active] >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by fs[wf_function_def] >>

@@ -44,8 +44,7 @@ Proof
       rename1 `FLOOKUP dyn (b,z) = SOME c` >>
       `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
       `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-        (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
-         simp[]) >>
+        (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
       conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
         `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
          c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>
@@ -55,8 +54,7 @@ Proof
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by
     (fs[ld_joint_geometry_def] >> metis_tac[]) >>
   `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
-     simp[]) >>
+    (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
   conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
     `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
      c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>
@@ -322,8 +320,7 @@ Proof
   gvs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def, inl_site_boundary_def] >>
   `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
    s.rc_state.vs_labels = t.rc_state.vs_labels` by
-    (qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
-     simp[inl_R_def, LET_THM] >> metis_tac[]) >>
+    (drule inl_R_vars_labels >> simp[]) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     metis_tac[inliner_guarded_shape_ptr] >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by

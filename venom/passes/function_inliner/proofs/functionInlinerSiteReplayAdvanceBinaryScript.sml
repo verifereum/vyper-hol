@@ -109,24 +109,8 @@ Proof
      simp[] >> metis_tac[]) >>
   `word_agree_except (op_taint tn a) x y /\ word_agree_except (op_taint tn b) z w` by
     (qpat_x_assum `!op. MEM op _ ==> _` mp_tac >> simp[] >> strip_tac >> fs[inl_value_agree_def]) >>
-  `i.inst_opcode <> MUL ==> x = y` by
-    (strip_tac >>
-     `op_taint tn a = {}` by
-       (qpat_assum `taint_ok _ _ _ _`
-         (qspec_then `a` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> fs[] >> metis_tac[]) >>
-     fs[word_agree_except_empty]) >>
-  `i.inst_opcode = MUL ==>
-     (op_taint tn a = {} \/ op_taint tn b = {} /\ (z = 0w \/ z = 1w)) /\
-     (op_taint tn b = {} \/ op_taint tn a = {} /\ (x = 0w \/ x = 1w))` by
-    (strip_tac >> conj_tac
-      >- (Cases_on `op_taint tn a = {}` >> simp[] >>
-          qpat_assum `taint_ok _ _ _ _`
-           (qspec_then `a` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> simp[] >>
-          strip_tac >> gvs[]) >>
-     Cases_on `op_taint tn b = {}` >> simp[] >>
-     qpat_assum `taint_ok _ _ _ _`
-       (qspec_then `b` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> simp[] >>
-     strip_tac >> gvs[]) >>
+  drule_all inl_fit_masked_binary_side >> strip_tac >>
+  `i.inst_opcode <> MUL ==> x = y` by metis_tac[word_agree_except_empty] >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE bool_ss [LET_THM] inl_masked_binary_step) >> fs[] >>
   simp[word_agree_except_def]

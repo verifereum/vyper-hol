@@ -48,7 +48,7 @@ Proof
 QED
 
 Theorem inl_reach_nonphi_source:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\ i.inst_opcode <> PHI /\
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s ==>
   label_positions_ok i /\ opaque_use_ok fn /\ wf_function fn /\ inst_wf i /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)

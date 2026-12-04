@@ -333,32 +333,6 @@ Proof
   irule scalar_ghost_coframes >> metis_tac[]
 QED
 
-Theorem inl_reach_effect_replay[local]:
-  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
-  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
-  wf_function f.if_fn /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
-  active_inst f.if_fn i f.if_state /\
-  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  a.ia_inst.inst_opcode = i.inst_opcode /\
-  step_inst 0 C i f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
-  active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
-  ?ni. active_inst f.if_fn ni (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) /\
-    ?a'. inl_at_activation vs C' a' /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-      a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\ a'.ia_inst = nj /\
-      inl_site_frame_position site (f with if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a'
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
-   i.inst_opcode <> INVOKE` by fs[MEM, is_terminator_def] >>
-  drule_all_then (qx_choose_then `ni` strip_assume_tac) inl_advance_next_fetch >>
-  qexists_tac `ni` >> simp[] >>
-  drule_all inl_site_replay_next_activation >> strip_tac >>
-  qexists_tac `b` >> simp[] >>
-  `active_inst b.ia_fn b.ia_inst b.ia_state` by
-    (fs[inl_at_activation_def] >> metis_tac[execution_prefix_active]) >>
-  metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
-QED
-
 (* Continue from the same effect witnesses used for the request observation. *)
 Theorem inl_reach_next_effect_post:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
@@ -396,7 +370,9 @@ Proof
    ALL_DISTINCT (fn_labels a.ia_fn) /\ active_inst f.if_fn s.rc_inst f.if_state /\
    step_inst 0 C s.rc_inst f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
    active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by simp[] >>
-  drule_all inl_reach_effect_replay >> strip_tac >> qexists_tac `ni` >>
+  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> INVOKE /\
+   ~is_terminator a.ia_inst.inst_opcode` by fs[MEM, is_terminator_def] >>
+  drule_all inl_reach_ordinary_control >> strip_tac >> qexists_tac `ni` >>
   (* Use the actual post states and next fetch, with no change of activation. *)
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
   qabbrev_tac `un = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>

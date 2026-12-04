@@ -12,16 +12,6 @@ Proof
   metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]
 QED
 
-Theorem inl_advance_floor_geometry:
-  ld_joint_geometry sites FEMPTY lo owners /\ lo <= dimword (:256) /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) ==>
-  ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY
-Proof
-  Cases_on `ctx_has_dalloca C` >>
-  simp[dyn_floor_def, ld_dyn_floor_ok_def, ld_joint_geometry_def] >>
-  metis_tac[LESS_IMP_LESS_OR_EQ]
-QED
-
 (* Treat any cut-safe forwarding window before applying this adapter. The
    erased-block access assertion is precisely the uncut-RFP check. *)
 Theorem inl_advance_range_demands:

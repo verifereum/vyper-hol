@@ -245,7 +245,7 @@ Proof
      Cases_on `fn = site.site_caller` >>
      gvs[Abbr`tfn`, wf_function_def, fn_has_entry_def, NULL_EQ, setup_callee_def, AllCaseEqs()]) >>
   `inl_vars_agree sites dyn f a.ia_state /\ f.if_state.vs_labels = a.ia_state.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   drule_all inl_replay_args >> strip_tac >>
   drule_all inl_retained_invoke_entry >>
   disch_then (qspecl_then [`targs`, `n`, `inl_site_clone_ids site`, `I`] strip_assume_tac) >>

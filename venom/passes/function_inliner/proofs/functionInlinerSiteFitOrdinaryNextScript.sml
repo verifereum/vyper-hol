@@ -44,11 +44,9 @@ Triviality inl_fit_ordinary_mapped_effect:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qhdtm_x_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
   qhdtm_x_assum `inliner_guarded_site_inv`
     (strip_assume_tac o PURE_REWRITE_RULE [inliner_guarded_site_inv_def]) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (rename1 `EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) _` >>
-     qexists_tac `P` >> fs[EVERY_MEM]) >>
   `i.inst_opcode <> INVOKE /\ i.inst_opcode <> MEMTOP` by fs[MEM] >>
   drule_all inl_fit_boundary_mapped_outputs >> strip_tac >>
   conj_tac >- simp[] >>
@@ -233,12 +231,8 @@ Triviality inl_fit_ordinary_next_at:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
-  `inliner_shape_ok C /\ fmp_free_ctx C /\ inliner_site_fresh C ist /\
-   (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (qhdtm_x_assum `inliner_guarded_site_inv`
-       (strip_assume_tac o PURE_REWRITE_RULE [inliner_guarded_site_inv_def]) >>
-     simp[] >> rename1 `EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) _` >>
-     qexists_tac `P` >> fs[EVERY_MEM]) >>
+  `fmp_free_ctx C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
   `raw_reachable vs C fn i s` by
     (`EVERY wf_function C.ctx_functions` by fs[functionInlinerContractTheory.inliner_shape_ok_def, LET_THM] >>
      qhdtm_assum `inl_site_boundary`

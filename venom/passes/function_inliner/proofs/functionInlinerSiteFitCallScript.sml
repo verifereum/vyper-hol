@@ -97,8 +97,7 @@ Proof
   >- (rpt strip_tac >>
       `MEM (Var v) ci.inst_operands` by simp[] >>
       drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-  simp[taint_ok_def] >> metis_tac[]
+  metis_tac[taint_ok_invoke_operand]
 QED
 
 Triviality inl_fit_retained_invoke_inst:
@@ -436,7 +435,7 @@ Resume inl_fit_call_at[retain]:
    (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v)` by simp[] >>
   drule_all inl_fit_retained_invoke_inst >> strip_tac >>
   `inl_vars_agree sites dyn f a.ia_state /\ f.if_state.vs_labels = a.ia_state.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   `eval_operands ops f.if_state = SOME args` by simp[] >>
   `!op. MEM op ops ==> op_taint (tn with t_var := f.if_tvar) op = {}` by
     (`tn with t_var := f.if_tvar = tn` by simp[taint_component_equality] >> simp[]) >>

@@ -20,10 +20,12 @@ Proof
    (?a. get_instruction bb i = SOME a /\ a.inst_opcode = RETURNDATACOPY) /\
    (?b. get_instruction bb k = SOME b /\ b.inst_opcode = RETURNDATACOPY)` by
     metis_tac[revert_forward_pair_def] >>
-  `i < k \/ k < i \/ i = k` by decide_tac >>
+  Cases_on `i = k` >> simp[] >>
+  `i < k \/ k < i` by decide_tac
+  >- (fs[revert_forward_pair_def] >>
+      qpat_assum `!m a. i < m /\ _ ==> _` (qspecl_then [`k`,`b`] mp_tac) >> simp[]) >>
   fs[revert_forward_pair_def] >>
-  first_x_assum (fn th => (qspecl_then [`k`,`b`] mp_tac th >> simp[] >> NO_TAC)
-                         ORELSE (qspecl_then [`i`,`a`] mp_tac th >> simp[] >> NO_TAC))
+  qpat_assum `!m b. k < m /\ _ ==> _` (qspecl_then [`i`,`a`] mp_tac) >> simp[]
 QED
 
 Theorem inl_cut_safe_window_cases:

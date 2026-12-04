@@ -43,7 +43,7 @@ Theorem inl_bounded_pointer_eval[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `inl_vars_agree sites dyn frame t /\ frame.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   pop_assum (map_every assume_tac o CONJUNCTS) >>
   drule_all (SRULE [op_prov_def]
     (Q.INST [`op` |-> `Var v`] (SPEC_ALL inl_eval_operand))) >>

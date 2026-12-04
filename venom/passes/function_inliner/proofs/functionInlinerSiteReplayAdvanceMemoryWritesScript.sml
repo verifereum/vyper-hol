@@ -3,6 +3,7 @@ Ancestors
   functionInlinerSiteReplayAdvanceMemoryArgs functionInlinerSiteReplayAdvanceRanges
   functionInlinerSiteStep functionInlinerSiteRun functionInlinerSiteRel
   o1LowerDloadOccurrence o1LowerDloadJointRelation ptrDiscipline unitShapeDefs
+  frameRelocationCleanOperands
   contextCodegenRel codegenRel memLocDefs venomWf venomInst venomExecSemantics
   finite_map list pred_set arithmetic pointerConfinedDefs
   algebraicOptMainCallProofs[qualified]
@@ -83,8 +84,7 @@ Proof
      rpt strip_tac >> gvs[]) >>
   drule_all inl_advance_scalar_memory_argument >> strip_tac >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
-     simp[] >> metis_tac[]) >>
+    (rpt strip_tac >> drule_all taint_ok_operand_exclusion >> simp[]) >>
   `op_taint tn d = {} /\ op_taint tn r = {} /\ op_taint tn l = {}` by metis_tac[] >>
   `?dio. mem_write_ops i = SOME dio /\ dio.iao_ofst = d` by simp[mem_write_ops_def] >>
   `?rio. mem_read_ops i = SOME rio /\ rio.iao_ofst = r` by simp[mem_read_ops_def] >>
@@ -135,8 +135,7 @@ Proof
    (!op. MEM op i.inst_operands ==> op_taint tn op = {})` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
      simp[is_pointer_preserving_op_def, mem_read_ops_def] >>
-     qpat_x_assum `taint_ok _ _ _ _` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
-     simp[] >> metis_tac[]) >>
+     metis_tac[taint_ok_operand_exclusion, MEM]) >>
   `!op x. MEM op (pre ++ suffix) /\ eval_operand op f.if_state = SOME x ==>
      eval_operand (inl_map_operand f.if_var op) t = SOME x` by
     (rpt gen_tac >> strip_tac >>

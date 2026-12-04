@@ -7,7 +7,7 @@ Ancestors
   opcodeClass venomExecSemantics venomExecProofs venomInst venomWf
   o1PassContract ptrDiscipline unitShapeDefs unitTransformDefs list arithmetic
   lowerDloadPtrRawReachable o1LowerDloadJointScalar dftGasInvOracleFrame
-  functionInlinerSiteRel frameRelocationGuardedValues o1LowerDloadShared
+  functionInlinerSiteRel frameRelocationCleanOperands frameRelocationGuardedValues o1LowerDloadShared
   memLocDefs pointerConfinedDefs venomState words pred_set
 
 (* An INVOKE endpoint is represented at the instruction that actually halts
@@ -196,9 +196,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   simp[inl_exit_args_def] >> rpt strip_tac >>
   `op_taint tn op = {}` by
-    (qpat_assum `taint_ok fn tn i s`
-       (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
-     fs[inl_exit_opcode_def, MEM]) >>
+    (drule_all taint_ok_operand_exclusion >> fs[inl_exit_opcode_def, MEM] >> metis_tac[]) >>
   drule_at (Pat `inl_R _ _ _ _ _ _ _ _`) inl_replay_exit_operand >>
   disch_then drule >> simp[] >>
   disch_then (qspecl_then [`x`, `op`] mp_tac) >> simp[] >> strip_tac >>

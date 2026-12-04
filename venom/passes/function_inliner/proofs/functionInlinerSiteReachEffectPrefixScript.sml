@@ -19,7 +19,6 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_reach_aligned_effect_inputs >> strip_tac >>
   `inliner_shape_ok C /\ inliner_guarded_taint D C vs` by fs[inliner_guarded_site_inv_def] >>
-  `s.rc_inst.inst_opcode <> PHI` by fs[MEM] >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     fs[inl_reach_aligned_def,inl_reach_guarded_def,guarded_frame_reachable_plain] >>
   drule_all inl_reach_nonphi_source >> strip_tac >>

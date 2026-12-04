@@ -166,14 +166,12 @@ Resume inl_reach_aligned_branch_match[selector]:
     metis_tac[inliner_guarded_access_def] >>
   `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA]` by simp[] >>
   drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
-  `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
-   w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels` by fs[inl_R_def, LET_THM] >>
-  `(s.rc_taint with t_var := w.rw_frame.if_tvar) = s.rc_taint` by
-    simp[taint_component_equality] >>
+  drule inl_R_vars_labels >> strip_tac >>
   `!u. Var v = Var u ==> ~retpc_var w.rw_frame.if_fn u` by simp[] >>
   `eval_operand (Var v) w.rw_frame.if_state = SOME y` by simp[eval_operand_def] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `s.rc_taint` mp_tac) >>
-  simp[eval_operand_def, inl_value_agree_def] >> metis_tac[word_agree_except_empty]
+  drule_all inl_eval_mapped_operand_vars >>
+  simp[eval_operand_def, inl_map_operand_def, inl_value_agree_def] >>
+  metis_tac[word_agree_except_empty]
 QED
 
 Finalise inl_reach_aligned_branch_match

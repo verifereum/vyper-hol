@@ -34,13 +34,13 @@ Proof
   `bb_well_formed bb /\ MEM f.if_state.vs_current_bb (fn_labels f.if_fn)` by
     (fs[wf_function_def, fn_labels_def, MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
   `f.if_state.vs_inst_idx < LENGTH (rotate_invoke_ops call.inst_operands)` by decide_tac >>
+  drule inl_site_selected_invoke >> strip_tac >>
   qpat_x_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
   qpat_x_assum `inl_site_frame_position _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_site_frame_position_def, inl_clone_pc_def]) >>
-  `call.inst_opcode = INVOKE /\ site.site_index < LENGTH site.site_block.bb_instructions /\
-   EL site.site_index site.site_block.bb_instructions = call` by
-    (conj_tac >- metis_tac[optionTheory.SOME_11] >> fs[get_instruction_def, AllCaseEqs()]) >>
+  `EL site.site_index site.site_block.bb_instructions = call` by
+    fs[get_instruction_def, AllCaseEqs()] >>
   `~MEM (STRCAT site.site_prefix f.if_state.vs_current_bb) (fn_labels site.site_caller) /\
    STRCAT site.site_prefix f.if_state.vs_current_bb <> site.site_return` by metis_tac[] >>
   `?tb j. lookup_block (STRCAT site.site_prefix f.if_state.vs_current_bb) site.site_target.fn_blocks = SOME tb /\

@@ -4,6 +4,46 @@ Ancestors
   functionInlinerSiteStep functionInlinerSiteGuard venomExecSemantics ptrTaintClean finite_map pred_set arithmetic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   o1LowerDloadOccurrence venomState list
+  functionInlinerSiteReplayAdvance functionInlinerSiteReplayAdvanceCode
+  frameExecutionPrefix lowerDloadPtrRawReachable
+
+Theorem inl_reach_next_activation:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
+  active_inst f.if_fn i f.if_state /\ i.inst_opcode <> INVOKE /\
+  ~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
+  step_inst k C i f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
+  active_inst f.if_fn ni (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) /\
+  ni.inst_opcode <> PHI /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
+  active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
+  ?a'. inl_at_activation vs C' a' /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+       a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\ a'.ia_inst = nj /\
+       inl_site_frame_position site
+         (f with if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a'
+Proof
+  strip_tac >> drule_all inl_site_replay_next_activation >> strip_tac >>
+  qexists_tac `b` >> simp[] >>
+  `active_inst b.ia_fn b.ia_inst b.ia_state` by
+    (fs[inl_at_activation_def] >> metis_tac[execution_prefix_active]) >>
+  metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11]
+QED
+
+Theorem inl_reach_ordinary_control:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
+  wf_function f.if_fn /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
+  active_inst f.if_fn i f.if_state /\ i.inst_opcode <> INVOKE /\
+  ~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
+  step_inst k C i f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
+  active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
+  ?ni a'. active_inst f.if_fn ni (sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) /\
+    inl_at_activation vs C' a' /\ a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\ a'.ia_inst = nj /\
+    inl_site_frame_position site (f with if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a'
+Proof
+  strip_tac >> drule_all inl_advance_next_fetch >> strip_tac >>
+  drule_all inl_reach_next_activation >> metis_tac[]
+QED
 
 (* Select the witness at the supplied successor cursors. This also covers
    block entry: neither post-instruction nor post-state is recomputed here. *)
