@@ -2,7 +2,7 @@ Theory concretizePtrMetadataTransport
 Ancestors
   o1PassContract venomPassDispatcher venomPassSchedule
   fmpLowerDefs makeSsaDefs simplifyCfgDefs singleUseExpansionDefs
-  cfgNormDefs dftDefs venomInst list
+  cfgNormDefs concretizeSuffixMetadataCFG dftDefs venomInst list
 
 Theorem ptr_make_ssa_mems[local]:
   (FST (make_ssa_current_fn s fn)).fn_mems_used = fn.fn_mems_used
@@ -32,39 +32,6 @@ Proof
   simp[fmp_lower_function_def, fmp_lower_function_with_info_def,
        fmp_checked_seal_def, fmp_seal_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[AllCaseEqs()]
-QED
-
-Theorem ptr_insert_split_mems[local]:
-  !s fn pred bb. (FST (insert_split_supply s fn pred bb)).fn_mems_used = fn.fn_mems_used
-Proof
-  rpt gen_tac >> simp[insert_split_supply_def] >>
-  Cases_on `build_split_block_supply s pred bb` >>
-  rename1 `_ = (first,rest)` >> PairCases_on `rest` >> simp[]
-QED
-
-Theorem ptr_find_split_mems[local]:
-  !bbs fn s out changed rels s'.
-    find_and_split_supply fn s bbs = SOME (out,changed,rels,s') ==>
-    out.fn_mems_used = fn.fn_mems_used
-Proof
-  Induct >> simp[find_and_split_supply_def] >> rpt gen_tac >>
-  IF_CASES_TAC >- simp[] >>
-  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)` >> simp[] >>
-  Cases_on `insert_split_supply s fn x h` >>
-  qspecl_then [`s`,`fn`,`x`,`h`] mp_tac ptr_insert_split_mems >> simp[]
-QED
-
-Theorem ptr_cfg_iter_mems[local]:
-  !n s fn out rels s'.
-    cfg_norm_iter_supply n s fn = SOME (out,rels,s') ==>
-    out.fn_mems_used = fn.fn_mems_used
-Proof
-  Induct >> simp[cfg_norm_iter_supply_def] >> rpt gen_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >>
-  rename1 `_ = (first,rest)` >> PairCases_on `rest` >> simp[] >>
-  qspec_then `fn.fn_blocks` (qspecl_then [`fn`,`s`] mp_tac) ptr_find_split_mems >>
-  simp[GSYM cfg_norm_round_supply_def] >> strip_tac >>
-  IF_CASES_TAC >> simp[]
 QED
 
 Theorem ptr_merge_jump_mems[local]:
@@ -158,8 +125,8 @@ Proof
       execute_configured_fn_pass_dft,
       execute_configured_fn_pass_cfg_normalization, AllCaseEqs()] >>
   metis_tac[ptr_fmp_mems, ptr_make_ssa_mems, ptr_sue_mems,
-            ptr_dft_mems, ptr_cfg_iter_mems, ptr_cfg_simplify_iter_mems,
-            cfg_norm_function_supply_def, simplify_cfg_fn_with_labels_def,
+            ptr_dft_mems, cfg_norm_function_supply_mems_used,
+            ptr_cfg_simplify_iter_mems, simplify_cfg_fn_with_labels_def,
             pairTheory.FST]
 QED
 
