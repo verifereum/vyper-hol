@@ -497,8 +497,7 @@ Triviality inl_fit_block_act:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `wf_function a.ia_fn` by
-    (Cases_on `fs` >> Cases_on `f.if_fn = site.site_caller` >>
-     gvs[inl_site_frame_position_def, inl_site_layout_def, LET_THM]) >>
+    metis_tac[inl_site_position_wf] >>
   drule_all ld_wf_enters_block_fetch >> strip_tac >>
   qexists_tac `a with <|ia_state := target; ia_inst := inst|>` >>
   simp[inl_at_activation_def] >>
@@ -560,7 +559,7 @@ Theorem inl_fit_block_at:
       n owner U B HP (entry_prov fn sp H) f' fs a' suspended sites dyn
 Proof
   pure_rewrite_tac[inl_fit_at_def] >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   drule_all inl_fit_distinct_local_names >> strip_tac >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_site_boundary_def]) >>

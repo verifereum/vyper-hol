@@ -144,6 +144,28 @@ Proof
   fs[] >> metis_tac[SUBMAP_TRANS, inl_fit_target_call_cong]
 QED
 
+Theorem inl_fit_live_history_advance:
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q /\
+  inl_fit_at vs C C' lo D site q n owner U B HP H f' fs a' ss sites' dyn' /\
+  inl_fit_history vs C C' lo D site a fs ss stk U sites dyn /\
+  a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+  a'.ia_state.vs_params = a.ia_state.vs_params /\
+  DRESTRICT sites' {id | MEM (FST id) (MAP (\u. u.of_owner) U)} =
+    DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) U)} /\
+  dyn SUBMAP dyn' ==>
+  inl_fit_live_history vs C C' lo D site q
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qhdtm_x_assum `joint_transition`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  qpat_x_assum `q = _` SUBST_ALL_TAC >>
+  pure_rewrite_tac[inl_fit_live_history_def] >>
+  qexistsl_tac [`n`,`owner`,`U`,`B`,`HP`,`H`,`f'`,`fs`,`a'`,`ss`,`sites'`,`dyn'`] >>
+  asm_rewrite_tac[] >> irule inl_fit_history_advance >>
+  qexistsl_tac [`a`,`dyn`,`sites`] >> asm_rewrite_tac[]
+QED
+
 Theorem inl_fit_history_pop_retained:
   inl_fit_history vs C C' lo D site a [] ((f0,fs0,a0)::ss0)
     (cf::stk) (u::U) sites dyn ==>

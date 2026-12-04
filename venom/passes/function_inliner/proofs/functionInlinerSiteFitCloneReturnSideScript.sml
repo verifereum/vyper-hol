@@ -106,7 +106,7 @@ Proof
      qexistsl_tac [`C`,`C'`,`id`,`ist`,`ist'`] >> simp[]) >>
   `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by gvs[inl_R_def, LET_THM] >>
   gvs[] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   drule_all frame_reachable_saved_raw >> simp[] >> strip_tac >>
   `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
    cf.cf_state.vs_inst_idx = site.site_index` by gvs[inl_site_frame_position_def] >>

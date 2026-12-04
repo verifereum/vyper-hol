@@ -1,24 +1,10 @@
 Theory functionInlinerSiteReplayAdvanceMemoryArgs
 Ancestors
-  functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayAdvanceRanges
   functionInlinerSiteStep functionInlinerSiteRun functionInlinerSiteRel
   o1LowerDloadOccurrence o1LowerDloadJointScalar o1LowerDloadJointRelation ptrDiscipline
   unitShapeDefs contextCodegenRel venomExecSemantics venomInst venomWf venomState
   frameRelocationGuardedValues frameRelocationCleanOperands[qualified]
   finite_map list pred_set arithmetic
-
-Theorem inl_advance_memory_argument:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\ MEM op i.inst_operands /\
-  eval_operand op f.if_state = SOME x ==>
-  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
-  irule inl_eval_mapped_operand >> simp[] >> metis_tac[ld_active_operand_non_retpc]
-QED
 
 Theorem inl_advance_mload_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
@@ -38,7 +24,7 @@ Proof
     (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
      simp[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >> metis_tac[]) >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\ MEM op i.inst_operands` by simp[] >>
-  drule_all inl_advance_memory_argument >> strip_tac >>
+  drule_all inl_mapped_regular_operand >> strip_tac >>
   `op_taint tn op = {}` by
     (drule frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[]) >>
   `?io. mem_read_ops i = SOME io /\ io.iao_ofst = op` by simp[memLocDefsTheory.mem_read_ops_def] >>
@@ -46,7 +32,7 @@ Proof
   `inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} x y` by fs[] >>
   `!k mask. k < 32 /\ w2n x+k NOTIN mask ==>
      inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)` by
-    (rpt strip_tac >> irule (SIMP_RULE bool_ss [] (Q.INST [`wr` |-> `F`] inl_advance_direction_demands)) >>
+    (rpt strip_tac >> irule inl_fit_ordinary_range_demands >>
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl_tac [`B`, `f.if_prov`, `f.if_occ`, `fl`, `f.if_fn`, `i`, `io`,
                    `32`, `op`, `owners`, `f.if_state`, `t`] >> fs[ld_joint_geometry_def] >> metis_tac[]) >>

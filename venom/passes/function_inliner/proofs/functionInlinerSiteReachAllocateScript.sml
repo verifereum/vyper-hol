@@ -70,7 +70,7 @@ Proof
   drule_all inl_reach_allocate_mapped >> strip_tac >>
   drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >>
   gvs[inl_reach_aligned_def, inl_site_boundary_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   `raw_reachable vs C s.rc_fn s.rc_inst s.rc_state` by
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   `opaque_use_ok s.rc_fn` by metis_tac[inl_fit_reachable_fn_shape] >>
@@ -124,15 +124,6 @@ Theorem inl_reach_alloc_exec[local]:
   step_inst_base i s = exec_alloca i s sz
 Proof
   strip_tac >> asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs]
-QED
-
-Theorem inl_reach_alloc_success[local]:
-  i.inst_opcode = ALLOCA /\ step_inst_base i s = OK sp ==>
-  ?sz v. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]
-Proof
-  strip_tac >> drule_all alloca_success_literal >> strip_tac >>
-  `exec_alloca i s size_word = OK sp` by metis_tac[inl_reach_alloc_exec] >>
-  Cases_on `i.inst_outputs` >> gvs[exec_alloca_def, AllCaseEqs()]
 QED
 
 Theorem inl_reach_alloc_fields[local]:
@@ -216,7 +207,8 @@ Theorem inl_reach_alloc_run[local]:
         if_prov := step_prov PG f.if_prov i sp;
         if_tvar := (step_taint i f.if_state sp tn).t_var |>)::fs) tp
 Proof
-  strip_tac >> drule_all inl_reach_alloc_success >> strip_tac >>
+  strip_tac >>
+  drule_all inl_alloca_success_shape >> strip_tac >>
   `i.inst_operands = [Lit sz]` by
     (fs[inl_operands_mapped_def] >>
      Cases_on `i.inst_operands` >> gvs[] >>
@@ -724,7 +716,7 @@ Proof
   strip_tac >> fs[inl_reach_guarded_def] >>
   drule guarded_frame_reachable_plain >> strip_tac >>
   drule frame_reachable_initial_fmp >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_guarded_site_inv_def, inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions, inliner_guarded_shape_ptr] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule raw_reachable_members >> strip_tac >>
   `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
@@ -919,7 +911,7 @@ Theorem inl_reach_next_allocate_select:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule_all inl_reach_allocate_mapped >> strip_tac >>
   drule_all inl_reach_allocation_inputs >> strip_tac >>

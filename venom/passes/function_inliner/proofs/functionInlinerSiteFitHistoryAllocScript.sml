@@ -53,12 +53,5 @@ Proof
        (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [occurrence_annotation_ok_def]) >>
      simp_tac (srw_ss()) []) >>
   drule_all inl_fit_saved_static_advance >> strip_tac >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-  qpat_x_assum `q' = _` SUBST_ALL_TAC >>
-  pure_rewrite_tac[inl_fit_live_history_def] >>
-  qexistsl_tac [`n`,`owner`,`U`,`occurrence_sites_step owner B i sp`,`HP`,
-    `occurrence_step owner HP H i sp`,`f'`,`fs`,`na`,`ss`,`sites'`,`dyn'`] >>
-  asm_rewrite_tac[] >> irule inl_fit_history_advance >>
-  qexistsl_tac [`a`,`dyn`,`sites`] >> asm_rewrite_tac[]
+  drule_all inl_fit_live_history_advance >> simp[]
 QED

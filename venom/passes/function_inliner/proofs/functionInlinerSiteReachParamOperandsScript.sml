@@ -1,6 +1,7 @@
 Theory functionInlinerSiteReachParamOperands
 Ancestors
   functionInlinerSiteReachSync functionInlinerSiteReachCallOrigin
+  functionInlinerSiteRun
   functionInlinerSiteRel functionInlinerSiteGuard functionInlinerContract
   frameRelocationCleanOperands frameRelocationOpaque allocaFrontierBound
   o1PassContract unitShapeDefs venomOperandProps venomState stackPlanTypes
@@ -16,14 +17,12 @@ Theorem inl_reach_param_operand:
       inl_reach_prov sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) (op_prov tG a) /\
       op_taint tt a = {}
 Proof
-  Cases_on `a` >> simp[is_label_operand_def, eval_operand_def, op_prov_def, op_taint_def]
-  >- simp[inl_value_agree_def, inl_reach_prov_def, word_agree_except_def] >>
-  rpt gen_tac >> strip_tac >>
+  strip_tac >> drule_all inl_call_argument_value >> strip_tac >>
+  qexists_tac `y` >> asm_rewrite_tac[] >>
+  Cases_on `a` >> gvs[is_label_operand_def, eval_operand_def, op_prov_def, op_taint_def]
+  >- simp[inl_reach_prov_def] >>
   rename1 `lookup_var u f.if_state = SOME x` >>
   `u IN FDOM f.if_state.vs_vars` by fs[lookup_var_def, FLOOKUP_DEF, AllCaseEqs()] >>
-  fs[inl_vars_agree_def, inl_reach_frame_ghost_def] >>
-  qpat_x_assum `!v x. _ ==> _` (qspecl_then [`u`,`x`] mp_tac) >>
-  simp[op_taint_def] >>
-  qpat_x_assum `!v. v IN _ ==> _` (qspec_then `u` mp_tac) >>
-  simp[op_taint_def] >> metis_tac[SUBSET_EMPTY]
+  qhdtm_x_assum `inl_reach_frame_ghost` (mp_tac o REWRITE_RULE[inl_reach_frame_ghost_def]) >>
+  disch_then (qspec_then `u` mp_tac) >> simp[op_taint_def] >> metis_tac[SUBSET_EMPTY]
 QED

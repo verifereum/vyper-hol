@@ -14,7 +14,7 @@ Theorem aligned_access_transport[local]:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[inl_reach_aligned_def, inl_site_boundary_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule raw_reachable_members >> strip_tac >>

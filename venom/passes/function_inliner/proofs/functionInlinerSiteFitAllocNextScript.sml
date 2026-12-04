@@ -12,22 +12,6 @@ Ancestors
   ptrDiscipline venomInstProofs venomInstProofs1 venomWf venomExecSemantics
   venomLayout venomInst venomState string finite_map pred_set words list
 
-(* Allocation does not cross a phi prefix within the same basic block. *)
-Triviality inl_fit_after_nonphi:
-  wf_function fn /\ active_inst fn i s /\
-  active_inst fn j (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
-  s'.vs_current_bb = s.vs_current_bb /\ i.inst_opcode <> PHI ==>
-  j.inst_opcode <> PHI
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  imp_res_tac active_inst_block_lookup >> gvs[] >>
-  `bb_well_formed bb` by metis_tac[wf_function_def, lookup_block_MEM] >>
-  fs[bb_well_formed_def, get_instruction_def, AllCaseEqs()] >>
-  first_x_assum (qspecl_then [`s.vs_inst_idx`, `SUC s.vs_inst_idx`] mp_tac) >>
-  simp[]
-QED
-
 (* Carry the exact pending context across one instruction in this activation. *)
 Theorem inl_fit_value_next_position:
   inl_site_layout C C' id ist ist' site /\
@@ -47,7 +31,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `sp.vs_current_bb = f.if_state.vs_current_bb /\
    tp.vs_current_bb = a.ia_state.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
-  `ni.inst_opcode <> PHI` by metis_tac[inl_fit_after_nonphi] >>
+  `ni.inst_opcode <> PHI` by metis_tac[inl_after_nonphi] >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC f.if_state.vs_inst_idx` >>
   qabbrev_tac `t = a.ia_state` >>
   qabbrev_tac `tn = tp with vs_inst_idx := SUC t.vs_inst_idx` >>
@@ -346,7 +330,7 @@ Triviality inl_fit_boundary_alloc_inst:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
-   ~is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
+   ~is_param_opcode i.inst_opcode` by metis_tac[inl_allocation_value_opcode] >>
   drule_all inl_fit_boundary_value_inst >> strip_tac >>
   qhdtm_x_assum `inl_site_boundary`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
@@ -446,6 +430,15 @@ Proof
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`dyn`,`f`,`sites`,`0`,`tp`,`v`,`s.vs_fmp`,`a.ia_state.vs_fmp`] >>
   asm_simp_tac (srw_ss()) [SUBMAP_REFL]
+QED
+
+Theorem inl_alloca_success_shape:
+  i.inst_opcode = ALLOCA /\ step_inst_base i s = OK sp ==>
+  ?sz v. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]
+Proof
+  strip_tac >>
+  `step_inst 0 (ARB:venom_context) i s = OK sp` by simp[step_inst_non_invoke] >>
+  drule_all lowerDloadPtrJointAllocTheory.dload_alloca_step_shape >> metis_tac[]
 QED
 
 Triviality inl_fit_alloca_replay:
@@ -568,9 +561,7 @@ Proof
   drule_all inl_fit_boundary_alloc_inst >> strip_tac >>
   drule_all inl_fit_distinct_local_names >> strip_tac >>
   `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
-  `?v sz. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]` by
-    (drule_all lowerDloadPtrJointAllocTheory.dload_alloca_step_shape >>
-     metis_tac[]) >>
+  drule_all inl_alloca_success_shape >> strip_tac >>
   qpat_x_assum `MEM i.inst_opcode _` kall_tac >>
   `a.ia_inst.inst_opcode = ALLOCA /\ a.ia_inst.inst_operands = [Lit sz] /\
    a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\

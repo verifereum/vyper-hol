@@ -231,7 +231,7 @@ Proof
       Cases_on `qc` >> gvs[] >> strip_tac >>
       irule inl_site_replay_forward_exit >> goal_assum (drule_at Any) >>
       simp[] >> metis_tac[ADD_COMM]) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_site_inv_def, inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions, inliner_site_inv_def] >>
   `cut_ordinary qe` by (irule inl_cut_no_head_ordinary >> metis_tac[]) >>
   qexistsl_tac [`path`, `[]`, `qe`] >>
   conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[joint_segment_def] >>

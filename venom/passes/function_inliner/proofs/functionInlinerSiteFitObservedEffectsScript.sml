@@ -150,7 +150,7 @@ Proof
      `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
          inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
            (op_taint tn op) (w op) y` by
-       (irule inl_fit_mapped_regular_operand >> simp[] >>
+       (irule inl_mapped_regular_operand >> simp[] >>
         (conj_tac >- (qexists_tac `i` >> fs[MEM])) >> metis_tac[]) >>
      `op_taint tn op = {}` by metis_tac[ld_taint_operand_clean] >> metis_tac[]) >>
   `!op. MEM op i.inst_operands /\

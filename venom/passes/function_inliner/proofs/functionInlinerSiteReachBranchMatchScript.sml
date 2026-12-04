@@ -133,7 +133,7 @@ Proof
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     metis_tac[inliner_guarded_shape_ptr] >>
   `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-    (conj_tac >- fs[inliner_shape_ok_def] >> metis_tac[inliner_shape_ctx_wf]) >>
+    metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions, inliner_shape_ctx_wf] >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                      inl_reach_guarded_def, inl_reach_active_def]) >>

@@ -46,17 +46,6 @@ Proof
   gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, fn_pv_def] >> metis_tac[]
 QED
 
-Theorem inl_fit_ordinary_access:
-  inliner_guarded_access lo C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
-  (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
-  access_ok lo G (fn with fn_blocks := []) i s /\ taint_ok fn tn i s
-Proof
-  strip_tac >> fs[inliner_guarded_access_def] >>
-  first_x_assum drule >> strip_tac >>
-  fs[access_ok_def, in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
-  metis_tac[]
-QED
-
 (* With an already-advanced activation and effect relation, all saved
    activations and all static occurrence geometry remain unchanged. *)
 
@@ -120,30 +109,6 @@ Proof
   fs[EVERY_MEM] >> rpt strip_tac >> rename1 `MEM p fs` >>
   irule inl_fit_available_extend >> qexistsl_tac [`[]`,`p.if_state`,`t`] >>
   fs[SUBSET_DEF]
-QED
-
-Theorem inl_fit_ordinary_range_demands:
-  inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
-  ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\ mem_write_ops inst = SOME io) \/
-   (MEM (w2n x,len) (source_memory_read_ranges inst s) /\ mem_read_ops inst = SOME io)) /\
-  io.iao_ofst = op /\ access_ok lo G (fn with fn_blocks := []) inst s /\
-  occurrence_env_ok fl B owners H G /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn s t ==>
-  !k. k < len /\ w2n x+k NOTIN mask ==>
-      inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
-Proof
-  strip_tac >> rpt strip_tac >>
-  `!b c z. FLOOKUP dyn (b,z) = SOME c ==>
-            b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> rpt strip_tac >> res_tac >>
-     mp_tac (Q.ISPEC `s.vs_fmp` w2n_lt) >>
-     mp_tac (Q.ISPEC `t.vs_fmp` w2n_lt) >> decide_tac) >>
-  `~in_revert_forward (fn with fn_blocks := []) s` by
-    simp[in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
-  irule inl_range_demands >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexists_tac `len` >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  irule inl_access_range >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`B`,`G`,`H`,`fl`,`fn with fn_blocks := []`,`inst`,`io`,`op`,`owners`,`s`] >> simp[]
 QED
 
 (* All opcode families discharge the same effect interface.  The activation
@@ -250,7 +215,7 @@ Proof
   drule inl_fit_boundary_outputs >> disch_then irule >>
   simp[] >> conj_tac >- metis_tac[inliner_raw_prefix_shape] >>
   conj_tac >- fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  conj_tac >- fs[inliner_shape_ok_def, LET_THM] >>
+  conj_tac >- metis_tac[inliner_shape_context_functions] >>
   metis_tac[]
 QED
 
@@ -613,21 +578,6 @@ Proof
   first_x_assum drule >> simp[step_inst_non_invoke] >> metis_tac[]
 QED
 
-Theorem inl_fit_mapped_regular_operand:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  MEM i (fn_insts f.if_fn) /\ MEM op i.inst_operands /\
-  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
-  eval_operand op f.if_state = SOME x ==>
-  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y
-Proof
-  strip_tac >> irule inl_eval_mapped_operand >> simp[] >> conj_tac
-  >- (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >> simp[] >>
-      qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
-  metis_tac[]
-QED
-
 Theorem inl_fit_value_no_prov:
   inl_value_agree sites dyn (op_prov H op) (op_prov G op) A x y /\
   op_prov H op = NONE /\ op_prov G op = NONE ==>
@@ -647,7 +597,7 @@ Theorem inl_fit_mapped_regular_no_prov:
 Proof
   rpt strip_tac >>
   `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by metis_tac[] >>
-  drule_all inl_fit_mapped_regular_operand >> metis_tac[inl_fit_value_no_prov]
+  drule_all inl_mapped_regular_operand >> metis_tac[inl_fit_value_no_prov]
 QED
 
 Theorem inl_fit_masked_binary_side:

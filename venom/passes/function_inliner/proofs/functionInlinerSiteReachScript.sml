@@ -191,7 +191,7 @@ Proof
                        rc_fn := fn; rc_inst := inst; rc_state := s|>` >>
   `inl_reach_prefix vs C C' lo D site q /\ inl_reach_guarded vs C' q` by
     simp[Abbr `q`,inl_reach_guarded_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def,LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   drule_all inl_reach_guarded_target_shape >> strip_tac >>
   `q.rc_inst.inst_opcode <> INVOKE /\ step_inst fuel C' q.rc_inst q.rc_state = Halt t` by simp[Abbr `q`] >>
   `inl_reach_prefix_aligned vs C C' lo D site q` by

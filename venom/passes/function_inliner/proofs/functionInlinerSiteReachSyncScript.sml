@@ -447,10 +447,8 @@ Theorem inl_reach_range_guard:
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   ?f. access_ok lo G f i s /\ ~in_revert_forward f s
 Proof
-  strip_tac >> fs[inliner_guarded_access_def] >>
-  `access_ok lo G fn i s /\
-    (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s)` by metis_tac[]
-  >- metis_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_guarded_ordinary_access >> strip_tac >>
   qexists_tac `fn with fn_blocks := []` >>
   simp[in_revert_forward_def, lookup_block_def, FIND_thm]
 QED

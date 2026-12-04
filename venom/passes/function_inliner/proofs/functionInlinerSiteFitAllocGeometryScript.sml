@@ -96,22 +96,6 @@ Proof
   (impl_tac >- simp[allocas_from_def]) >> simp[]
 QED
 
-Triviality inl_fit_matched_cache:
-  inl_R lo D tn sites0 dyn ids fs t /\ sites0 SUBMAP sites /\ MEM f fs /\
-  FLOOKUP f.if_state.vs_allocas aid = SOME (b,z) /\
-  FLOOKUP sites (f.if_owner,aid) = SOME (b,c,z) ==>
-  FLOOKUP t.vs_allocas (f.if_alloca_id aid) = SOME (c,z) /\
-  f.if_alloca_id aid IN inl_paid_allocas fs
-Proof
-  strip_tac >> reverse conj_tac
-  >- (simp[inl_paid_allocas_def] >> qexistsl_tac [`f`,`aid`] >>
-      fs[FLOOKUP_DEF]) >>
-  qhdtm_x_assum `inl_R` (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM, EVERY_MEM]) >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]
-QED
-
 Triviality inl_fit_parent_site_end:
   inl_target_call C parent child /\ inl_at_activation vs C parent /\
   vs.vs_allocas = FEMPTY /\ inl_R lo D tn sites0 dyn ids fs parent.ia_state /\
@@ -119,7 +103,7 @@ Triviality inl_fit_parent_site_end:
   FLOOKUP sites (f.if_owner,aid) = SOME (b,c,z) ==>
   c+z <= child.ia_entry.vs_alloca_next
 Proof
-  strip_tac >> drule_all inl_fit_matched_cache >> strip_tac >>
+  strip_tac >> drule_all inl_matched_alloca_cache >> strip_tac >>
   drule_all inl_fit_activation_cache_inv >> strip_tac >>
   drule inl_fit_target_entry_cache >> strip_tac >>
   fs[alloca_inv_def,alloca_next_valid_def] >> metis_tac[]
@@ -175,7 +159,7 @@ Proof
   strip_tac >> qexists_tac `f.if_alloca_id aid` >>
   `FLOOKUP f.if_state.vs_allocas aid = SOME (b,z)` by metis_tac[occurrence_allocas_ok_def] >>
   `sites SUBMAP sites` by simp[] >>
-  drule_all inl_fit_matched_cache >> simp[]
+  drule_all inl_matched_alloca_cache >> simp[]
 QED
 
 Triviality inl_fit_live_site_target:
