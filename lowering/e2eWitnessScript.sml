@@ -250,10 +250,11 @@ Proof
            vfmExecutionPropTheory.wf_account_state_def] >>
       qx_gen_tac `address` >> EVAL_TAC >>
       Cases_on `2w = address` >> simp[] >> EVAL_TAC) >>
-  rewrite_tac[immutableSectionRelTheory.installed_code_rel_def] >>
   conj_tac
   >- (simp[vfmStateTheory.account_empty_def, EQT_ELIM p23_committed_code_eval] >>
       EVAL_TAC) >>
+  reverse conj_tac >- EVAL_TAC >>
+  rewrite_tac[immutableSectionRelTheory.installed_code_rel_def] >>
   qexists_tac `word_to_bytes (42w : bytes32) T` >>
   simp[] >>
   mp_tac p23_immutables_section >>
@@ -399,6 +400,14 @@ Proof
        storage_trace_backends_well_formed_def]
 QED
 
+(* For this ordinary call the target also provides the executed code. *)
+Theorem p23_call_provider_code[local]:
+  (lookup_account p23_call_tx.target p23_am_call.accounts).code = p23_call_tx.code
+Proof
+  simp[p23_am_call_def, next_source_machine_def, p23_call_tx_def,
+       vyperContextTheory.empty_call_txn_def, EQT_ELIM p23_committed_code_eval]
+QED
+
 (* Check the live deployment-to-call handoff without storing its instances. *)
 local
   val accepted = prove (``(K SOME) IN accepted_finalizers``,
@@ -409,7 +418,8 @@ local
     simp[p23_call_trace])
   val call_entry_premises = CONJUNCTS (CONJUNCT2
     (REWRITE_RULE [call_premises_deployed]
-      (LIST_CONJ [p23_source_typing, p23_call_state, p23_storage_ok])))
+      (LIST_CONJ [p23_source_typing, p23_call_state, p23_storage_ok,
+                  p23_call_provider_code])))
   val dep_horizon = prove
     (``horizon_ok ([], [])``,
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])
@@ -452,7 +462,8 @@ in
                 p23_deploy_within, p23_dep_run, dep_survives])
   val dep_result = MATCH_MP dep_thm dep_prem
   val handoff = prove
-    (``deployed ([], []) p23_tops p23_runtime_bc p23_am_call p23_call_tx.target``,
+    (``deployed ([], []) p23_tops p23_runtime_bc p23_am_call
+         p23_call_tx.target p23_call_tx.target``,
      mp_tac dep_result >>
      simp[p23_dep_trace, p23_load, pairTheory.PAIR_EQ, p23_am_call_def,
           call_target] >>
@@ -460,7 +471,8 @@ in
   val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
       `p23_deploy_bc`, `p23_runtime_bc`, `p23_am_call`, `p23_call_tx`,
-      `p23_es_call`, `([], [])`] vyper_call_correct_deployed)
+      `p23_es_call`, `([], [])`, `p23_call_tx.target`]
+      vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, p23_compile, handoff] @ call_entry_premises @
                 [call_bound, p23_call_within]))
   val call_guard = prove
@@ -473,7 +485,8 @@ in
      CONJUNCTS call_guard) call_result)
   val _ = Lib.assert (aconv
     ``deployed ([], []) p23_tops p23_runtime_bc
-        (next_source_machine p23_am_call p23_es_call_post) p23_call_tx.target``)
+        (next_source_machine p23_am_call p23_es_call_post)
+        p23_call_tx.target p23_call_tx.target``)
     (concl call_handoff)
 end
 
