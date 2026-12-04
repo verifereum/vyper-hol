@@ -33,12 +33,6 @@ QED
 
 (* ===== Raw termination and pipeline transport ===== *)
 
-Theorem initial_evaluation_context_txn[local,simp]:
-  (initial_evaluation_context srcs layouts tx src_id_opt).txn = tx
-Proof
-  simp[initial_evaluation_context_def]
-QED
-
 Theorem storage_agree_except_storage_dead:
   storage_agree_except {(k,b) | storage_dead H tr st (w2n k) b} st st' <=>
   storage_agree (storage_dead H tr st) st st'

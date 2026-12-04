@@ -8,7 +8,7 @@
 
 Theory dftFrontEquiv
 Ancestors
-  venomWf venomInst list rich_list
+  venomWf venomWfProps venomInst list rich_list
 Libs
   wordsLib BasicProvers
 
@@ -28,20 +28,13 @@ Theorem prefix_filter_partition:
     (!i j. i < j /\ j < LENGTH l /\ P (EL j l) ==> P (EL i l)) ==>
     l = FILTER P l ++ FILTER (\x. ~P x) l
 Proof
-  gen_tac >> Induct_on `l`
-  >- simp[]
-  >> rpt strip_tac >> Cases_on `P h` >> simp[]
-  >- (`!i j. i < j /\ j < LENGTH l /\ P (EL j l) ==> P (EL i l)` by
-        (rpt strip_tac >>
-         first_x_assum (qspecl_then [`SUC i`,`SUC j`] mp_tac) >> simp[]) >>
-      metis_tac[])
-  >> `FILTER P l = []` by
-       (simp[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >>
-        CCONTR_TAC >>
-        `?n. n < LENGTH l /\ EL n l = x` by metis_tac[MEM_EL] >>
-        first_x_assum (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[EL_CONS]) >>
-     `EVERY (\x. ~P x) l` by metis_tac[FILTER_EQ_NIL] >>
-     simp[FILTER_EQ_ID]
+  rpt strip_tac >>
+  qspecl_then [`P`, `l`] (mp_tac o iffLR) every_prefix_split >>
+  impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  `FILTER P ps = ps /\ FILTER P rs = [] /\
+   FILTER (\x. ~P x) ps = [] /\ FILTER (\x. ~P x) rs = rs` by
+    simp[FILTER_EQ_ID, FILTER_EQ_NIL, ETA_AX] >>
+  simp[FILTER_APPEND_DISTRIB]
 QED
 
 (* FILTER congruence: removing ~is_terminator when EVERY holds *)

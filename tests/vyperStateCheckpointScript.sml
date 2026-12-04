@@ -66,11 +66,55 @@ Datatype:
   |>
 End
 
+(* Carry the stride instead of recovering it from the index at each branch. *)
+Definition checkpoint_tree_entries_def:
+  checkpoint_tree_entries i stride acc LN = acc ∧
+  checkpoint_tree_entries i stride acc (LS v) = (i,v)::acc ∧
+  (checkpoint_tree_entries i stride acc (BN l r) =
+    let next = 2 * stride in
+      checkpoint_tree_entries (i + stride) next
+        (checkpoint_tree_entries (i + next) next acc l) r) ∧
+  (checkpoint_tree_entries i stride acc (BS l v r) =
+    let next = 2 * stride in
+      checkpoint_tree_entries (i + stride) next
+        ((i,v)::checkpoint_tree_entries (i + next) next acc l) r)
+End
+val () = cv_auto_trans checkpoint_tree_entries_def;
+
+Triviality checkpoint_tree_stride:
+  sptree$lrnext (i + sptree$lrnext i) = 2 * sptree$lrnext i ∧
+  sptree$lrnext (i + 2 * sptree$lrnext i) = 2 * sptree$lrnext i
+Proof
+  `spt_acc i 3 = spt_acc (i + sptree$lrnext i) 1` by
+    (CONV_TAC (LAND_CONV (REWR_CONV spt_acc_thm)) >> simp[]) >>
+  `spt_acc i 4 = spt_acc (i + 2 * sptree$lrnext i) 1` by
+    (CONV_TAC (LAND_CONV (REWR_CONV spt_acc_thm)) >> simp[]) >>
+  fs[spt_acc_eqn] >>
+  decide_tac
+QED
+
+Triviality checkpoint_tree_entries_fold:
+  ∀t i acc.
+    foldi (λk v ls. (k,v)::ls) i acc t =
+    checkpoint_tree_entries i (sptree$lrnext i) acc t
+Proof
+  Induct >> simp[foldi_def, checkpoint_tree_entries_def, checkpoint_tree_stride]
+QED
+
+Triviality checkpoint_tree_entries_toAList:
+  toAList = checkpoint_tree_entries 0 1 []
+Proof
+  simp[FUN_EQ_THM, toAList_def, checkpoint_tree_entries_fold, lrnext_thm]
+QED
+
+val translate_checkpoint_entries =
+  cv_auto_trans o REWRITE_RULE [checkpoint_tree_entries_toAList];
+
 Definition checkpoint_storage_def:
   checkpoint_storage s =
     MAP (λ(k,v). (k,w2n v)) (toAList (checkpoint_storage_tree s))
 End
-val () = cv_auto_trans checkpoint_storage_def;
+val () = translate_checkpoint_entries checkpoint_storage_def;
 
 Definition checkpoint_accounts_def:
   checkpoint_accounts a = MAP (λ(k,v). <|
@@ -78,14 +122,14 @@ Definition checkpoint_accounts_def:
     cpCode := v.code; cpStorage := checkpoint_storage v.storage |>)
     (toAList (checkpoint_accounts_tree a))
 End
-val () = cv_auto_trans checkpoint_accounts_def;
+val () = translate_checkpoint_entries checkpoint_accounts_def;
 
 Definition checkpoint_transient_def:
   checkpoint_transient t = FLAT (MAP (λ(a,s).
     MAP (λ(k,v). (n2w a:address,k,v)) (checkpoint_storage s))
     (toAList (checkpoint_transient_tree t)))
 End
-val () = cv_auto_trans checkpoint_transient_def;
+val () = translate_checkpoint_entries checkpoint_transient_def;
 
 
 (* Typed cells retain the original byte/topic lists.  Rendering is confined to

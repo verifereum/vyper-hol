@@ -818,7 +818,7 @@ Proof
   qexistsl_tac [`name0`, `entry0`, `lbl0`, `entered0`, `history0`, `marks0`,
     `<| bp_stack := stk0; bp_params := PG0; bp_prov := G0;
         bp_taint := tn0; bp_fn := fn; bp_state := s |>`] >>
-  simp[] >> metis_tac[stepWriteFootprintBaseTheory.raw_reachable_active]
+  simp[] >> metis_tac[contextRawReachableTheory.raw_reachable_active]
 QED
 
 Theorem lower_budget_filter_indices_length[local]:

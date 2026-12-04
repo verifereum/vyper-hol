@@ -43,7 +43,9 @@ Proof
        (DROP (w2n off) s.vs_memory ++ REPLICATE (w2n sz) 0w)) s)`,
     `halt_state (set_returndata (TAKE (w2n sz)
        (DROP (w2n offT) t.vs_memory ++ REPLICATE (w2n sz) 0w)) t)`] >>
-  simp[step_inst_base_def, halt_state_def, set_returndata_def,
+  pure_once_rewrite_tac[step_inst_base_def] >>
+  asm_rewrite_tac[venomInstTheory.opcode_case_def] >>
+  simp[halt_state_def, set_returndata_def,
        LENGTH_TAKE_EQ, LENGTH_APPEND, LENGTH_DROP, ret_taint_def] >>
   qx_gen_tac `j` >> strip_tac >>
   `codegenRel$read_byte (w2n off+j) s.vs_memory =
@@ -130,16 +132,20 @@ Theorem concretize_return_read_agreement_headroom_static:
         (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
     (guarded_bytes (retpc_var fn) rv tn)
     (joint_relocation_demand lo (concretize_positions C') q0 es qs c) Obs s t /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [opd;opn] /\
+  (inst.inst_opcode = RETURN \/
+   inst.inst_opcode = REVERT /\ ~in_revert_forward fn s) /\
+  inst.inst_operands = [opd;opn] /\
   eval_operand opd s = SOME off /\ eval_operand opn s = SOME sz ==>
   ?offT. eval_operand opd t = SOME offT /\ eval_operand opn t = SOME sz /\
     (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
       codegenRel$read_byte (w2n off+i) s.vs_memory =
       codegenRel$read_byte (w2n offT+i) t.vs_memory)
 Proof
-  strip_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~joint_read_exempt (EL c (q0::qs))` by
-    (simp[joint_read_exempt_def] >> irule active_inst_not_revert_forward >>
+    (simp[joint_read_exempt_def] >>
+     Cases_on `inst.inst_opcode = RETURN` >> fs[] >>
+     irule active_inst_not_revert_forward >>
      conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
      qexists_tac `inst` >> simp[]) >>
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
@@ -160,12 +166,13 @@ Proof
      conj_tac >- (rpt strip_tac >> spose_not_then assume_tac >>
        `v IN fn_pv P fn` by metis_tac[] >>
        `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+       Cases_on `inst.inst_opcode = RETURN` >>
        gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
            mem_write_ops_def, mem_read_ops_def] >>
        first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
        Cases_on `opd = Var v` >> gvs[]) >>
      conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-     qexists_tac `inst` >> simp[]) >>
+     qexists_tac `inst` >> Cases_on `inst.inst_opcode = RETURN` >> fs[]) >>
   `eval_operand opn t = SOME sz` by metis_tac[] >>
   `?offT. eval_operand opd t = SOME offT /\
     (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
@@ -175,7 +182,8 @@ Proof
      goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-     simp[mem_read_ops_def, source_memory_read_ranges_def,
+     Cases_on `inst.inst_opcode = RETURN` >>
+     fs[mem_read_ops_def, source_memory_read_ranges_def,
           memory_range_of_operands_def] >> metis_tac[]) >>
   qexists_tac `offT` >> simp[] >> rpt strip_tac >>
   drule local_rel_demand >> simp[demand_agree_def] >>
@@ -206,7 +214,9 @@ Theorem concretize_return_read_agreement:
         (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
     (guarded_bytes (retpc_var fn) rv tn)
     (joint_relocation_demand lo (concretize_positions C') q0 es qs c) Obs s t /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [opd;opn] /\
+  (inst.inst_opcode = RETURN \/
+   inst.inst_opcode = REVERT /\ ~in_revert_forward fn s) /\
+  inst.inst_operands = [opd;opn] /\
   eval_operand opd s = SOME off /\ eval_operand opn s = SOME sz ==>
   ?offT. eval_operand opd t = SOME offT /\ eval_operand opn t = SOME sz /\
     (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>

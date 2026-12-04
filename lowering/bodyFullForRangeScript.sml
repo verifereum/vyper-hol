@@ -4897,7 +4897,13 @@ Proof
       simp[storage_trace_frame_loop_handler, evaluate_storage_trace_frame,
            storage_trace_frame_return, storage_trace_frame_ignore_bind]) >>
   asm_rewrite_tac [] >> strip_tac >>
-  rangeRoundEntryLib.establish_invariant >> rangeRoundEntryLib.enter_round >>
+  rangeRoundEntryLib.establish_invariant >>
+  asm_x "enter_cons" (mp_tac o Q.SPECL
+    [`st0`, `es0`, `s0`, `G0`, `tn0`, `n1`, `n2`, `N`, `k`, `a`, `rs`, `es`, `s`,
+     `G`, `tn`, `w`]) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (strip_assume_tac o CONV_RULE (TOP_DEPTH_CONV BETA_CONV) o
+    PURE_REWRITE_RULE [LET_THM]) >>
   qmatch_asmsub_abbrev_tac `expr_sim_inv_mods mods bc cx (extend_local env id typ F) ep` >>
   qmatch_asmsub_abbrev_tac `ret_pc_ok bc sb0 t` >>
   qabbrev_tac `s_eq = update_var dv (bool_to_word F) s` >>

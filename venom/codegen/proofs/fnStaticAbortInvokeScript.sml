@@ -1,5 +1,6 @@
 Theory fnStaticAbortInvoke
 Ancestors
+  fcgAnalysisProps
   fnStaticAbortSpec fnStaticAbortBodyFacts fnBlockBodyClasses
   fnStaticAbortBoundary fnBlockBodySteps contextCodegenRel
   contextStaticAbortRel codegenRel stackPlanTypes

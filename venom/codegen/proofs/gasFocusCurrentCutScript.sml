@@ -281,7 +281,7 @@ Proof
        (strip_tac >>
         `active_inst sf inst8 u` by
           (qpat_assum `raw_reachable _ (stage 7) sf inst8 u` mp_tac >>
-           POP_ASSUM_LIST (K all_tac) >> metis_tac[raw_reachable_active]) >>
+           POP_ASSUM_LIST (K all_tac) >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
         `wf_function sf` by
           (qpat_assum `dft_fn_rel sf fn8` mp_tac >> simp[NoAsms,dftRunRelTheory.dft_fn_rel_def]) >>
         `MEM inst8 bb.bb_instructions` by

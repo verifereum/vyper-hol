@@ -133,7 +133,7 @@ Proof
        codegen_ready_fn_def, EVERY_MEM] >>
   `(entry_venom_state prog cplan es).vs_initial_fmp =
      n2w cplan.cp_initial_fmp` by simp[entry_venom_state_def] >>
-  `active_inst fn inst t` by metis_tac[raw_reachable_active] >>
+  `active_inst fn inst t` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   drule_all step_inst_request_outcomes >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule frame_reachable_has_origins >> strip_tac >>

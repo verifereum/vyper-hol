@@ -53,19 +53,6 @@ Definition succs_preserved_def:
             bb_succs bb = bb_succs bb0
 End
 
-Triviality phi_prefix_preserves_succs:
-  !bb1 bb2 phis.
-    bb1.bb_instructions = phis ++ bb2.bb_instructions /\
-    EVERY (\i. i.inst_opcode = PHI) phis ==>
-    bb_succs bb1 = bb_succs bb2
-Proof
-  rpt strip_tac >>
-  `bb_succs bb1 = bb_succs (bb1 with bb_instructions := bb2.bb_instructions)` by
-    (irule bb_succs_non_terminator_prefix >> qexists_tac `phis` >>
-     fs[EVERY_MEM, is_terminator_def]) >>
-  pop_assum SUBST1_TAC >> simp[bb_succs_def]
-QED
-
 Theorem phi_extends_succs_preserved:
   !bbs bbs'. phi_extends bbs bbs' /\
     ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs) ==>
@@ -82,7 +69,11 @@ Proof
      simp[EL_MAP]) >>
   conj_tac
   >- (irule MEM_lookup_block >> gvs[MEM_EL] >> metis_tac[])
-  >> metis_tac[phi_prefix_preserves_succs]
+  >> qsuff_tac `bb_succs (EL n bbs') =
+       bb_succs (EL n bbs' with bb_instructions := (EL n bbs).bb_instructions)`
+  >- simp[bb_succs_def] >>
+  irule bb_succs_non_terminator_prefix >> qexists_tac `phis` >>
+  fs[EVERY_MEM, is_terminator_def]
 QED
 
 (* Ownership refers to the immutable original output occurrence, never to
@@ -5226,70 +5217,6 @@ Proof
   gvs[] >> qexistsl_tac [`db`, `di`] >> simp[]
 QED
 
-Theorem current_wf_cleanup_phi_successors[local]:
-  i.inst_opcode = PHI ==> get_successors (simplify_current_phi i) = []
-Proof
-  strip_tac >>
-  simp[simplify_current_phi_def, keep_current_phi_vars_def] >>
-  IF_CASES_TAC >> simp[get_successors_def, is_terminator_def] >>
-  simp[simplify_current_phi_raw_def] >>
-  Cases_on `current_phi_output i.inst_outputs` >> simp[get_successors_def, is_terminator_def] >>
-  Cases_on `current_phi_values (remove_current_phi_self x i.inst_operands)` >>
-  simp[get_successors_def, is_terminator_def] >>
-  Cases_on `x'` >> simp[get_successors_def, is_terminator_def] >>
-  Cases_on `EVERY (\w. w = h) t` >> simp[get_successors_def, is_terminator_def]
-QED
-
-Definition current_wf_list_succs_def:
-  current_wf_list_succs insts =
-    if insts = [] then [] else get_successors (LAST insts)
-End
-
-Theorem current_wf_list_succs_no_id[local]:
-  !xs ys. MAP current_inst_no_id xs = MAP current_inst_no_id ys ==>
-    current_wf_list_succs xs = current_wf_list_succs ys
-Proof
-  rpt gen_tac >> strip_tac >>
-  Cases_on `xs = []` >> Cases_on `ys = []` >> gvs[current_wf_list_succs_def] >>
-  `current_inst_no_id (LAST xs) = current_inst_no_id (LAST ys)` by
-    metis_tac[LAST_MAP] >>
-  drule current_wf_no_id_fields >> simp[get_successors_def]
-QED
-
-Theorem current_wf_list_succs_prefix[local]:
-  EVERY (\i. get_successors i = []) pre ==>
-  current_wf_list_succs (pre ++ tail) = current_wf_list_succs tail
-Proof
-  strip_tac >> Cases_on `tail = []` >> simp[current_wf_list_succs_def, LAST_APPEND_NOT_NIL] >>
-  Cases_on `pre = []` >> simp[] >> fs[EVERY_MEM] >> metis_tac[LAST_MEM]
-QED
-
-Theorem current_wf_cleanup_block_succs:
-  bb_succs (simplify_current_phi_block bb) = bb_succs bb
-Proof
-  qspec_then `bb.bb_instructions` strip_assume_tac current_wf_leading_phi_split >>
-  `MAP current_inst_no_id (simplify_current_phi_block bb).bb_instructions =
-    MAP current_inst_no_id
-      ((FILTER (\i. i.inst_opcode = PHI) (MAP simplify_current_phi pre) ++
-        FILTER (\i. i.inst_opcode <> PHI) (MAP simplify_current_phi pre)) ++ tail)` by
-    (irule current_wf_cleanup_block_no_id >> metis_tac[]) >>
-  drule current_wf_list_succs_no_id >> disch_tac >>
-  `EVERY (\i. get_successors i = []) pre` by
-    (fs[EVERY_MEM] >> simp[get_successors_def, is_terminator_def]) >>
-  `EVERY (\i. get_successors i = [])
-    (FILTER (\i. i.inst_opcode = PHI) (MAP simplify_current_phi pre) ++
-     FILTER (\i. i.inst_opcode <> PHI) (MAP simplify_current_phi pre))` by
-    (fs[EVERY_MEM, MEM_FILTER, MEM_MAP] >> rpt strip_tac >> gvs[] >>
-     irule current_wf_cleanup_phi_successors >> metis_tac[]) >>
-  `current_wf_list_succs (simplify_current_phi_block bb).bb_instructions =
-    current_wf_list_succs bb.bb_instructions` by
-    metis_tac[current_wf_list_succs_prefix] >>
-  `!b. bb_succs b = REVERSE (nub (current_wf_list_succs b.bb_instructions))` by
-    (gen_tac >> Cases_on `b.bb_instructions` >>
-     simp[bb_succs_def, current_wf_list_succs_def]) >>
-  simp[]
-QED
-
 Theorem current_wf_cleanup_cfg:
   g.fn_blocks = MAP simplify_current_phi_block f.fn_blocks ==>
   fn_entry_label g = fn_entry_label f /\
@@ -5299,7 +5226,7 @@ Proof
   >- (Cases_on `f.fn_blocks` >>
       simp[fn_entry_label_def, entry_block_def]) >>
   simp[fn_cfg_edge_def, MEM_MAP] >>
-  metis_tac[current_wf_cleanup_block_succs, current_cleanup_block_label]
+  metis_tac[simplify_current_phi_block_succs]
 QED
 
 Theorem current_wf_entry_phi_free[local]:

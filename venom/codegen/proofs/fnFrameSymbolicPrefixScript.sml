@@ -1,6 +1,7 @@
 (* Symbolic annotations of the finite source-frame packets. *)
 Theory fnFrameSymbolicPrefix
 Ancestors asmSymModeOwn[qualified,ignore_grammar]
+  fcgAnalysisProps
   codegenEntryFacts codegenEntrySymbolicOwn fnFramePairedPrefixOwn
   fnPlanPlaceRevertPostamble asmSymOwnStep
   fnFramePrefixDriver fnFramePrefix fnFramePrefixEntry fnFramePrefixStack

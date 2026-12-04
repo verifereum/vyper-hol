@@ -18,8 +18,8 @@ Ancestors
   fmpStageOpSteps
   fmpStageFmpSteps
   fmpStageBlockSim
-  (* FmpPrune (O2/O3/Os) definition *)
-  fmpPruneDefs
+  (* FmpPrune (O2/O3/Os) *)
+  fmpPruneSim
   (* lower dload/dloadbytes *)
   lowerDload
   lowerDloadCoverageOrdinary
@@ -53,7 +53,8 @@ Ancestors
   cse
   sccp
   (* interprocedural *)
-  functionInliner
+  functionInliner functionInlinerSiteInv
+  functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   (* dead function traversal *)

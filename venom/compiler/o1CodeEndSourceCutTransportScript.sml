@@ -86,20 +86,7 @@ Theorem code_end_pre_walk_section_upto[local]:
   (!f i. MEM f pre.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
      ~MEM (Label "code_end") i.inst_operands)
 Proof
-  strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
-  `unit_labels_wf mid /\ ir_supply_inst_ok t /\ o1_ctx_shape mid.cu_context /\
-   ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) any_view
-      unit.cu_context mid.cu_context` by
-    (mp_tac (Q.INST [`pass` |-> `CFP_Simple VP_SimplifyCFG`,
-       `u` |-> `unit`, `u'` |-> `mid`, `s` |-> `supply`, `s'` |-> `t`]
-       mapped_pass_stage) >> simp[o1_contract_simplify_cfg_pre_walk]) >>
-  `ctx_pass_stage rp (CFP_Simple VP_DretDesugar) any_view
-      mid.cu_context pre.cu_context` by
-    (drule unit_labels_wf_namespace >> strip_tac >>
-     mp_tac (Q.INST [`pass` |-> `CFP_Simple VP_DretDesugar`,
-       `u` |-> `mid`, `u'` |-> `pre`, `s` |-> `t`, `s'` |-> `supply'`]
-       mapped_pass_stage) >> simp[o1_contract_dret_desugar_pre_walk]) >>
-  `pre.cu_context = mid.cu_context` by metis_tac[dret_desugar_stage_identity] >>
+  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
   conj_tac
   >- metis_tac[code_end_simplify_cfg_section_upto] >>
   metis_tac[o1CodeEndSourceTransportTheory.code_end_simplify_cfg_no_label]

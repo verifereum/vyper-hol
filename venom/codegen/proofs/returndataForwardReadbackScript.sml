@@ -5,7 +5,7 @@ Ancestors contextCodegenRel contextCodegenRelProps venomExecSemantics
 Theorem assign_step_resolve[local]:
   i.inst_opcode = ASSIGN /\ step_inst k C i s = OK t ==>
   LENGTH i.inst_outputs = 1 /\ LENGTH i.inst_operands = 1 /\
-  t.vs_memory = s.vs_memory /\
+  t.vs_memory = s.vs_memory /\ t.vs_requests = s.vs_requests /\
   !p. eval_operand p t = eval_operand (resolve_block_assigns [i] p) s
 Proof
   strip_tac >> qpat_x_assum `step_inst k C i s = _` mp_tac >>
@@ -16,13 +16,14 @@ Proof
   rw[] >> gvs[eval_operand_def, lookup_var_def]
 QED
 
-Theorem assign_revert_suffix[local]:
+Theorem assign_revert_suffix:
   !mid s. DROP s.vs_inst_idx bb.bb_instructions = mid ++ rev::tail /\
   EVERY (\i. i.inst_opcode = ASSIGN) mid /\ rev.inst_opcode = REVERT /\
-  exec_block k C bb s = Abort Revert_abort se ==>
+  exec_block k C bb s = Abort reason se ==>
   EVERY (\i. i.inst_opcode = ASSIGN /\ LENGTH i.inst_outputs = 1 /\
              LENGTH i.inst_operands = 1) mid /\
-  ?u. step_inst k C rev u = Abort Revert_abort se /\ u.vs_memory = s.vs_memory /\
+  ?u. step_inst k C rev u = Abort reason se /\ u.vs_memory = s.vs_memory /\
+      u.vs_requests = s.vs_requests /\
       !p. eval_operand p u = eval_operand (resolve_block_assigns (REVERSE mid) p) s
 Proof
   Induct >> simp[] >> rpt gen_tac >> strip_tac >>
@@ -79,7 +80,8 @@ Proof
   qabbrev_tac `bs = TAKE (w2n n) (DROP (w2n r) s.vs_returndata)` >>
   qabbrev_tac `copy_state = write_memory_with_expansion (w2n d) bs s` >>
   qspecl_then [`mid`, `copy_state with vs_inst_idx := SUC s.vs_inst_idx`]
-    mp_tac (Q.INST [`rev` |-> `rev`, `tail` |-> `tail`] assign_revert_suffix) >>
+    mp_tac (Q.INST [`rev` |-> `rev`, `tail` |-> `tail`,
+                    `reason` |-> `Revert_abort`] assign_revert_suffix) >>
   simp[instIdxIndepTheory.eval_op_inst_idx] >> strip_tac >>
   `eval_operand ptr_op u = SOME d /\ eval_operand len u = SOME n` by
     (conj_tac

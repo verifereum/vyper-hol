@@ -167,7 +167,7 @@ Proof
   qhdtm_assum `body_inv_abort_reloc`
     (strip_assume_tac o REWRITE_RULE [body_inv_abort_reloc_def]) >>
   `MEM inst (fn_insts (reachable_fn fn))` by
-    (irule fnBlockBodyHelpersTheory.reachable_fn_mem_inst >>
+    (irule unitShapeDefsTheory.reachable_fn_mem_inst >>
      simp[] >> metis_tac[]) >>
   `ps'.ps_stack = []` by metis_tac[] >>
   `fn_shape_ok fn` by

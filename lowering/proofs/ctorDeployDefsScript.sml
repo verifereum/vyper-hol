@@ -1,6 +1,7 @@
 (* Definitions for the deployment composition (e2e_deploy_correctness).
  * TOP-LEVEL: deploy_phases, deploy_entry_state, deploy_source_ok, deploy_dead,
- * deploy_source_exempt, deploy_venom_result_rel.
+ * deploy_source_exempt, deploy_venom_result_rel,
+ * deploy_revert_result_requires_exact_bytes.
  * Helper: deploy_venom_result_rel_terminates.  imm_len, mem_dead_bytes
  * and imm_section_dead are immSectionDead's.
  * deploy_venom_result_rel is the Venom-level counterpart of deploy_result_rel:

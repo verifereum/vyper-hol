@@ -139,7 +139,7 @@ Proof
   `ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
      (o1_walk_view rpolicy 3) C C'` by gvs[fmp_stage_ctx_def] >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
          ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `?fn'. lookup_function fn.fn_name C'.ctx_functions = SOME fn'` by

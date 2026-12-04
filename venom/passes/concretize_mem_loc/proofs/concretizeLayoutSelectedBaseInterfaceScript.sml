@@ -1,6 +1,6 @@
 Theory concretizeLayoutSelectedBaseInterface
 Ancestors concretizeLayoutCutSafe frameSelectedSimulation concretizeLayoutAlignedControl
-  concretizeLayoutPhaseExternal concretizeLayoutPhaseCorridor
+  concretizeLayoutPhaseCorridor
   frameFiniteJointDecoration frameSelectedDecoration concretizeLayoutEntryFlags
   concretizeLayoutScopedPhase concretizeLayoutPhaseOrigin frameControlAgreement
   venomExecSemantics venomInst list arithmetic

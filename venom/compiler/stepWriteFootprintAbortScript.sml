@@ -111,7 +111,7 @@ Resume run_defs_abort_byte_frame[suffix]:
   `active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule lookup_instruction_active >> simp[] >> metis_tac[]) >>
   `raw_reachable vs0 ctx fn next (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule raw_reachable_next >> metis_tac[raw_reachable_active]) >>
+    (irule raw_reachable_next >> metis_tac[contextRawReachableTheory.raw_reachable_active]) >>
   metis_tac[]
 QED
 Resume run_defs_abort_byte_frame[run]:

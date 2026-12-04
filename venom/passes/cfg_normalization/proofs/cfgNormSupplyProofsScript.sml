@@ -1,6 +1,6 @@
 Theory cfgNormSupplyProofs
 Ancestors
-  cfgNormDefs irSupply cfgTransform fcgDefs
+  cfgNormDefs irSupply cfgTransform cfgTransformProps fcgDefs
 
 Definition cfg_supply_extends_def:
   cfg_supply_extends s s' <=>
@@ -2418,12 +2418,6 @@ Proof
        cfg_fn_insts_blocks_invoke_labels]
 QED
 
-Theorem subst_label_inst_opcode[simp]:
-  (subst_label_inst old new inst).inst_opcode = inst.inst_opcode
-Proof
-  simp[subst_label_inst_def]
-QED
-
 Theorem map_subst_label_terminator_invoke_labels:
   !insts.
     MAP FST
@@ -2437,7 +2431,7 @@ Proof
   >- (`h.inst_opcode <> INVOKE` by
         (strip_tac >> gvs[venomInstTheory.is_terminator_def]) >>
       simp[Once get_invoke_targets_def] >>
-      once_rewrite_tac[get_invoke_targets_def] >> simp[])
+      once_rewrite_tac[get_invoke_targets_def] >> simp[subst_label_inst_fields])
   >> simp[Once listTheory.MAP] >>
      once_rewrite_tac[cfg_invoke_labels_cons] >> simp[]
 QED
@@ -2965,7 +2959,7 @@ Theorem subst_label_terminator_no_raw[local]:
         (subst_label_terminator old new bb).bb_instructions
 Proof
   simp[subst_label_terminator_def,listTheory.EVERY_MAP,COND_RAND,
-       subst_label_inst_opcode]
+       subst_label_inst_fields]
 QED
 
 Theorem update_phis_for_split_no_raw[local]:

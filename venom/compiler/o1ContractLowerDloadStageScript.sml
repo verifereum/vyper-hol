@@ -86,13 +86,6 @@ Proof
   gvs[lower_dload_inst_supply_def]
 QED
 
-Theorem raw_reachable_lookup[local]:
-  !vs ctx fn inst s. raw_reachable vs ctx fn inst s ==>
-    active_inst fn inst s /\ ?nm. lookup_function nm ctx.ctx_functions = SOME fn
-Proof
-  Induct_on `raw_reachable` >> rw[] >> metis_tac[]
-QED
-
 (* The output has no DLOAD or DLOADBYTES. *)
 Theorem lower_dload_stage_no_dload:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
@@ -121,11 +114,7 @@ Proof
       drule lower_dload_function_supply_labels >> strip_tac >>
       fs[ctx_pass_stage_def] >> metis_tac[]) >>
   rpt strip_tac >> rename1 `raw_reachable vs C' g inst s` >>
-  drule raw_reachable_lookup >> strip_tac >>
-  `MEM g C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `MEM inst (fn_insts g)` by
-    (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[EL_MEM]) >>
+  drule contextRawReachableTheory.raw_reachable_members >> strip_tac >>
   drule_all lower_dload_stage_no_dload >> simp[dload_offset_ok_def]
 QED
 

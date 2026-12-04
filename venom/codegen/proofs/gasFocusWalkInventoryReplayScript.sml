@@ -5459,12 +5459,11 @@ Proof
   drule opcodeClassTheory.step_inst_abort_opcodes >> rpt strip_tac >>
   simp[is_terminator_def, dftDefsTheory.dft_abort_compatible_def,
        dftDefsTheory.dft_abort_kind_def] >>
-  simp[dftScheduleOrderTheory.dft_must_order_def,
-       venomEffectsTheory.read_effects_def,
-       venomEffectsTheory.write_effects_def,
-       venomEffectsTheory.all_effects_def,
-       pred_setTheory.DISJOINT_INSERT,
-       pred_setTheory.DISJOINT_INSERT']
+  rewrite_tac[dftScheduleOrderTheory.dft_must_order_def] >>
+  disj2_tac >> disj1_tac >>
+  simp[venomEffectsTheory.read_effects_def, venomEffectsTheory.write_effects_def] >>
+  simp[venomEffectsTheory.all_effects_def,
+       pred_setTheory.DISJOINT_INSERT, pred_setTheory.DISJOINT_INSERT']
 QED
 
 Theorem focus_live_residual_invoke_unrecorded:
@@ -6768,7 +6767,7 @@ Theorem focus_native_cut_memory_transfer[local]:
   lowered_mem_fact eom C8 tf i s
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-  drule stepWriteFootprintBaseTheory.raw_reachable_active >>
+  drule contextRawReachableTheory.raw_reachable_active >>
   strip_tac >>
   `o1_fn_shape C7 sf` by
     (qpat_assum `o1_ctx_shape C7` (mp_tac o REWRITE_RULE [o1_ctx_shape_def, EVERY_MEM]) >>
@@ -8291,7 +8290,7 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
   `raw_reachable vs0 (stage 8) fn8 inst8 s8` by
     (irule focus_joint_trace_raw >> rpt (goal_assum (drule_at Any))) >>
   `active_inst fn8 inst8 s8` by
-    (drule stepWriteFootprintBaseTheory.raw_reachable_active >> simp[]) >>
+    (drule contextRawReachableTheory.raw_reachable_active >> simp[]) >>
   `inst_shape_ok inst8` by
     (PairCases_on `current` >>
      qpat_x_assum `cfg_norm_joint_cursors (stage 8) (stage 9) _ _ _`
@@ -8660,7 +8659,7 @@ Resume focus_stopped_filling_replay_for[forwarding]:
   `raw_reachable vs0 (stage 9) fn9 inst9 s9` by
     (irule focus_joint_trace_raw >> rpt (goal_assum (drule_at Any))) >>
   `active_inst fn9 inst9 s9` by
-    (drule stepWriteFootprintBaseTheory.raw_reachable_active >> simp[]) >>
+    (drule contextRawReachableTheory.raw_reachable_active >> simp[]) >>
   `wf_function fn9` by
     (drule dftGasFromListLookupTheory.raw_reachable_wf >>
      disch_then irule >>
@@ -9066,10 +9065,8 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
         DISCH_THEN ACCEPT_TAC) >>
      `MEM inst9 (fn_insts fn9)` by
        (qpat_assum `raw_reachable vs0 (stage 9) fn9 inst9 s9`
-          (mp_tac o MATCH_MP stepWriteFootprintBaseTheory.raw_reachable_active) >>
-        POP_ASSUM_LIST (K ALL_TAC) >>
-        simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-        metis_tac[EL_MEM]) >>
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP
+             (SPEC_ALL contextRawReachableTheory.raw_reachable_members))) >>
      `inst_shape_ok inst9` by
        (qpat_assum `o1_fn_shape (stage 9) fn9`
           (mp_tac o REWRITE_RULE [o1_fn_shape_def,fn_shape_ok_def,EVERY_MEM]) >>

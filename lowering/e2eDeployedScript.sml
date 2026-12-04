@@ -658,14 +658,7 @@ Proof
   `source_result_ok res` by
     metis_tac[call_state_rel_no_recipient_overflow_public] >>
   `~source_exempt tops (res,am',rqs)` by
-    (Cases_on `res`
-     >- gvs[source_exempt_def]
-     >- (Cases_on `y` >>
-         gvs[source_exempt_def, unspecified_behaviour_exempt_def,
-             vyperBalanceOverflowTheory.source_result_ok_def] >>
-         Cases_on `e` >>
-         gvs[source_exempt_def, unspecified_behaviour_exempt_def,
-             vyperBalanceOverflowTheory.source_result_ok_def])) >>
+    (irule source_result_ok_not_exempt >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!gobs tail. _`
     (qspecl_then [`gs`, `[]`] mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >>
@@ -784,10 +777,7 @@ Proof
   `source_result_ok res` by
     metis_tac[call_state_rel_no_recipient_overflow_public] >>
   `~source_exempt tops (res,am',rqs)` by
-    (Cases_on `res` >- simp[source_exempt_def] >>
-     Cases_on `y` >>
-     gvs[source_exempt_def, unspecified_behaviour_exempt_def, source_result_ok_def] >>
-     Cases_on `e` >> gvs[source_result_ok_def]) >>
+    (irule source_result_ok_not_exempt >> first_assum ACCEPT_TAC) >>
   `?exc out lgs. frame_outcome es r es' exc out lgs` by
     metis_tac[call_at_has_frame_outcome] >>
   `r = INL ()` by
