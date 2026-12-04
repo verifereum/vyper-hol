@@ -213,6 +213,25 @@ Proof
   Cases_on `h` >> simp[unitLabelMapTheory.apply_unit_data_relabel_def]
 QED
 
+Theorem apply_unit_data_relabels_segment:
+  (apply_unit_data_relabels relabels unit).cu_data_segment =
+    MAP (\section. FOLDL (\ds entry. map_unit_data_section [entry] ds)
+                         section relabels) unit.cu_data_segment
+Proof
+  simp[unitLabelMapTheory.apply_unit_data_relabels_def] >>
+  qid_spec_tac `unit` >> Induct_on `relabels` >> simp[] >>
+  Cases_on `h` >> simp[unitLabelMapTheory.apply_unit_data_relabel_def,
+                       listTheory.MAP_MAP_o, combinTheory.o_DEF]
+QED
+
+Theorem fold_data_relabels_fixed_section:
+  EVERY (\entry. map_unit_data_section [entry] section = section) relabels ==>
+  FOLDL (\ds entry. map_unit_data_section [entry] ds) section relabels =
+    section
+Proof
+  Induct_on `relabels` >> simp[] >> rw[]
+QED
+
 Theorem run_fn_schedule_name_order:
   run_fn_schedule rpolicy passes name unit = SOME (unit',s') ==>
   ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context
