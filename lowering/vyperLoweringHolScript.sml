@@ -18,6 +18,7 @@ Ancestors
   e2eDeployThenCall[qualified,ignore_grammar]
   e2eBlockHistory[qualified,ignore_grammar]
   e2eDeployThenCallBlocks[qualified,ignore_grammar]
+  e2eGuardedLifecycle[qualified,ignore_grammar]
   e2eModsLifecycle e2eModsDeployed
   e2eCodeFrame ownSymSrcUnit
   e2eCallTraceBound
