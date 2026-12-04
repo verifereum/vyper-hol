@@ -435,11 +435,17 @@ Theorem le_padded_djmp:
   lift_result (le_padded_control V) (padded_exec_equiv V) (padded_exec_equiv V)
     (step_inst_base i s) (step_inst_base i t)
 Proof
-  strip_tac >> simp[step_inst_base_opcode_eqs] >>
+  strip_tac >>
+  `s.vs_labels = t.vs_labels` by
+    (qpat_x_assum `le_padded_control V s t` mp_tac >>
+     simp[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
+          venom_state_component_equality]) >>
+  simp[step_inst_base_opcode_eqs] >>
   namedCases_on `i.inst_operands` ["", "op rest"] >> simp[lift_result_def] >>
   `eval_operand op s = eval_operand op t` by simp[] >>
-  Cases_on `eval_operand op t` >> gvs[lift_result_def] >>
+  namedCases_on `eval_operand op t` ["", "addr"] >> gvs[lift_result_def] >>
   Cases_on `extract_labels rest` >> simp[lift_result_def] >>
+  Cases_on `resolve_label_addr t.vs_labels addr` >> simp[lift_result_def] >>
   IF_CASES_TAC >> simp[lift_result_def, le_padded_control_jump]
 QED
 
@@ -825,13 +831,19 @@ Proof
    s.vs_logs = t.vs_logs /\ s.vs_pending_deletions = t.vs_pending_deletions` by
     gvs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
         venom_state_component_equality] >>
-  `!bytes. le_padded_control V (write_memory_with_expansion ro bytes s)
-      (write_memory_with_expansion ro bytes t)` by
-    simp[le_padded_control_write_memory] >>
+  `!j. read_byte j s.vs_memory = read_byte j t.vs_memory` by
+    metis_tac[le_padded_control_def, padded_exec_equiv_read_byte] >>
   simp[consume_call_outcome_eq] >>
-  gvs[le_padded_control_def, padded_exec_equiv_def, lookup_var_def,
-      read_memory_def, execution_frame_def, venom_state_component_equality,
-      write_memory_with_expansion_def]
+  pure_rewrite_tac[le_padded_control_def, padded_exec_equiv_def] >>
+  conj_tac
+  >- (conj_tac
+      >- gvs[le_padded_control_def, padded_exec_equiv_def, lookup_var_def] >>
+      conj_tac
+      >- (gen_tac >> irule read_memory_read_byte_ext >>
+          simp[regularCallEmitSimTheory.read_byte_write_memory_with_expansion]) >>
+      gvs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
+          venom_state_component_equality]) >>
+  gvs[le_padded_control_def]
 QED
 
 Theorem le_padded_exec_ext_call:
