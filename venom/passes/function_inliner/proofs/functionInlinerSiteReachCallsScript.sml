@@ -178,13 +178,12 @@ Proof
   `f.if_state.vs_labels = t.vs_labels /\ inl_vars_agree sites dyn f t` by
     fs[inl_R_def, LET_THM] >>
   `?x. eval_operand h f.if_state = SOME x` by
-    (Cases_on `h` >> gvs[eval_operand_def, inl_map_operand_def] >>
-     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+    metis_tac[inl_mapped_eval_defined_back, optionTheory.IS_SOME_EXISTS] >>
   `inl_value_agree sites dyn (op_prov f.if_occ h) (op_prov f.if_prov h) {} x y` by
     (`!v. h = Var v ==> ~retpc_var f.if_fn v` by metis_tac[] >>
      drule_all inl_eval_operand >>
      disch_then (qspec_then `tn` mp_tac) >>
-     Cases_on `h` >> gvs[inl_map_operand_def]) >>
+     gvs[GSYM inl_map_operand_case]) >>
   qexists_tac `x::xs` >> fs[inl_param_values_def] >>
   Cases >> simp[]
 QED

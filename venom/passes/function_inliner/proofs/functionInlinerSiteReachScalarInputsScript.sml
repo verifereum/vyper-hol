@@ -88,8 +88,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `EVERY (\a. IS_SOME (eval_operand a t)) j.inst_operands` by
     (asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >>
-     Cases >> simp[inl_map_operand_def, eval_operand_def] >>
-     fs[inl_available_def, EVERY_MEM, eval_operand_def] >> metis_tac[eval_operand_def]) >>
+     simp[inl_map_operand_case] >> fs[EVERY_MEM] >> metis_tac[inl_available_operand]) >>
   rpt gen_tac >> strip_tac >> gvs[IS_SOME_EXISTS] >> metis_tac[]
 QED
 

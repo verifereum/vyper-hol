@@ -14,17 +14,6 @@ Ancestors
   venomExecSemantics venomExecProofs venomState venomWf venomInst
   finite_map list pred_set arithmetic words option pair
 
-Theorem aligned_effect_source:
-  inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
-  frame_reachable vs C stk PG G tn fn i s /\ i.inst_opcode <> PHI ==>
-  wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\
-  (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s))
-Proof
-  strip_tac >> `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
-  drule_all inl_reach_source_shape >> strip_tac >>
-  metis_tac[inl_reach_source_operands]
-QED
-
 Theorem aligned_effect_outputs[local]:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inl_reach_aligned vs C C' lo D site s t w /\
@@ -93,7 +82,7 @@ Proof
     metis_tac[inliner_guarded_access_def] >>
   `s.rc_inst.inst_opcode <> PHI` by fs[] >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all aligned_effect_source >> strip_tac >>
+  drule_all inl_reach_nonphi_source >> strip_tac >>
   `~in_revert_forward s.rc_fn s.rc_state` by (drule_all aligned_effect_not_forward >> simp[]) >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
   drule_all inl_reach_halt_effect_clean_operand >> strip_tac >>

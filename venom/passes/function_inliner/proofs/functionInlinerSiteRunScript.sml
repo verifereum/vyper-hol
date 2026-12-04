@@ -2060,20 +2060,20 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
-Theorem inl_clone_nonlabel_operands:
-  EVERY (\op. ~is_label_operand op) ops ==>
+Theorem inl_clone_unrenamed_label_operands:
+  (!l. MEM (Label l) ops ==> ~MEM l labs) ==>
   MAP (clone_operand p labs) ops = MAP (inl_map_operand (STRCAT p)) ops
 Proof
-  strip_tac >> irule MAP_CONG >> fs[EVERY_MEM] >>
+  strip_tac >> irule MAP_CONG >> simp[] >>
   Cases >> simp[inl_clone_operand_case, inl_map_operand_def] >>
-  strip_tac >> res_tac >> fs[is_label_operand_def]
+  strip_tac >> res_tac >> simp[]
 QED
 
 Theorem inl_allocation_value_opcode:
   MEM opc [ALLOCA;DALLOCA] ==>
   ~MEM opc [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode opc
 Proof
-  simp[is_param_opcode_def] >> metis_tac[]
+  simp[MEM] >> strip_tac >> simp[is_param_opcode_def]
 QED
 
 Theorem inl_map_operand_id:
@@ -2109,6 +2109,15 @@ Definition inl_available_def:
     !v. IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var (f v) t)
 End
 
+Theorem inl_mapped_eval_defined_back:
+  s.vs_labels = t.vs_labels /\
+  (!v. op = Var v ==> IS_SOME (lookup_var v s)) /\
+  IS_SOME (eval_operand (inl_map_operand ren op) t) ==>
+  IS_SOME (eval_operand op s)
+Proof
+  Cases_on `op` >> simp[inl_map_operand_def, eval_operand_def]
+QED
+
 Theorem inl_available_lookup:
   inl_available f s t ==>
   !w x. lookup_var w s = SOME x ==> ?y. lookup_var (f w) t = SOME y
@@ -2116,7 +2125,7 @@ Proof
   simp[inl_available_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
-Triviality inl_available_operand:
+Theorem inl_available_operand:
   inl_available f s t /\ IS_SOME (eval_operand op s) ==>
   IS_SOME (eval_operand (case op of Var v => Var (f v) | _ => op) t)
 Proof

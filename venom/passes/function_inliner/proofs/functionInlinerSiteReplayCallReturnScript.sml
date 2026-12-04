@@ -126,7 +126,8 @@ Triviality inl_replay_clone_invoke_operands:
 Proof
   simp[inline_inst_fields_def, clone_instruction_def, decode_invoke_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[clone_operand_def, label_positions_ok_def] >>
-  metis_tac[inl_clone_nonlabel_operands]
+  irule inl_clone_unrenamed_label_operands >>
+  fs[EVERY_MEM] >> metis_tac[stackPlanTypesTheory.is_label_operand_def]
 QED
 
 Triviality inl_replay_plain_fetch:

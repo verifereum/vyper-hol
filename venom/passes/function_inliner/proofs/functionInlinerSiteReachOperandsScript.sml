@@ -166,7 +166,8 @@ Proof
        (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `label_positions_ok i` mp_tac >>
   simp[label_positions_ok_def, inl_map_operand_def] >>
-  metis_tac[inl_clone_nonlabel_operands]
+  strip_tac >> irule inl_clone_unrenamed_label_operands >>
+  fs[EVERY_MEM] >> metis_tac[is_label_operand_def]
 QED
 
 Theorem aligned_caller_fields[local]:
@@ -401,14 +402,14 @@ Proof
    w.rw_frame.if_tvar = s.rc_taint.t_var /\ s.rc_state.vs_labels = t.rc_state.vs_labels` by
     gvs[inl_reach_aligned_def, inl_site_boundary_def, inl_R_def, LET_THM] >>
   `?x. eval_operand a s.rc_state = SOME x` by
-    (Cases_on `a` >> gvs[eval_operand_def, inl_map_operand_def, IS_SOME_EXISTS]) >>
+    metis_tac[inl_mapped_eval_defined_back, IS_SOME_EXISTS] >>
   `eval_operand a w.rw_frame.if_state = SOME x /\
    w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels /\
    (!v. a = Var v ==> ~retpc_var w.rw_frame.if_fn v)` by simp[] >>
   `(s.rc_taint with t_var := w.rw_frame.if_tvar) = s.rc_taint` by
     simp[taint_component_equality] >>
   drule_all inl_eval_operand >> disch_then (qspec_then `s.rc_taint` mp_tac) >>
-  Cases_on `a` >> gvs[inl_map_operand_def]
+  gvs[GSYM inl_map_operand_case]
 QED
 
 Theorem inl_reach_aligned_address:

@@ -22,7 +22,7 @@ Proof
   `s.rc_inst.inst_opcode <> PHI` by fs[MEM] >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     fs[inl_reach_aligned_def,inl_reach_guarded_def,guarded_frame_reachable_plain] >>
-  drule_all aligned_effect_source >> strip_tac >>
+  drule_all inl_reach_nonphi_source >> strip_tac >>
   `inst_wf t.rc_inst` by
     (drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >>
      `t.rc_inst.inst_operands = MAP (\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op)

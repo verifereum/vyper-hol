@@ -161,7 +161,7 @@ Resume inl_fit_retained_invoke_inst[cloned]:
   `a.ia_inst = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   `MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops =
    MAP (inl_map_operand f.if_var) ops` by
-    metis_tac[inl_clone_nonlabel_operands] >>
+    metis_tac[inl_clone_unrenamed_label_operands] >>
   gvs[decode_invoke_def, inline_inst_fields_def, clone_instruction_def, clone_operand_def] >>
   (metisTools.METIS_TAC [])
 QED

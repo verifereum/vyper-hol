@@ -287,7 +287,7 @@ Proof
     metis_tac[ld_active_operand_non_retpc] >>
   `!op. MEM op i.inst_operands /\ IS_SOME (eval_operand (inl_map_operand f.if_var op) t) ==>
         IS_SOME (eval_operand op s)` by
-    (Cases >> simp[inl_map_operand_def, eval_operand_def]) >>
+    metis_tac[inl_mapped_eval_defined_back] >>
   `!op. MEM op i.inst_operands /\ ~MEM i.inst_opcode [MSTORE; ISTORE] /\
         (FILTER ($= op) i.inst_operands = [op] ==>
           !a. mem_read_ops i = SOME a \/ mem_write_ops i = SOME a ==> a.iao_ofst <> op) ==>

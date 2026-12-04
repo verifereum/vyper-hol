@@ -90,7 +90,8 @@ Proof
   qhdtm_assum `inl_site_boundary`
     (strip_assume_tac o REWRITE_RULE[inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all_then strip_assume_tac aligned_effect_source >>
+  `inliner_shape_ok C` by metis_tac[inliner_guarded_shape_ptr] >>
+  drule_all_then strip_assume_tac inl_reach_nonphi_source >>
   qpat_x_assum `w.rw_activation.ia_inst = t.rc_inst` SUBST_ALL_TAC >>
   qpat_x_assum `w.rw_activation.ia_fn = t.rc_fn` SUBST_ALL_TAC >>
   qhdtm_x_assum `inl_operands_mapped`
@@ -230,7 +231,8 @@ Proof
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_reach_active_def,
                                      inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all_then strip_assume_tac aligned_effect_source >>
+  `inliner_shape_ok C` by metis_tac[inliner_guarded_shape_ptr] >>
+  drule_all_then strip_assume_tac inl_reach_nonphi_source >>
   `occurrence_env_ok (dyn_floor C vs) w.rw_births
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
     fs[occurrence_annotation_ok_def] >>
