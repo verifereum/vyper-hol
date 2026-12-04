@@ -8789,7 +8789,10 @@ Proof
   HEADGOAL (
     irule stmtSimDefsTheory.alloca_frame_trans >>
     qexistsl [`cenv`,`mid`,`m`,`target_cs`] >>
-    rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>>
+    `sa.cs_next_id <= target_cs.cs_next_id` by
+      (irule LESS_EQ_TRANS >> qexists_tac `cur.cs_next_id` >>
+       conj_tac >> first_assum ACCEPT_TAC) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>>
   HEADGOAL (
     `sa.cs_next_id <= sm.cs_next_id /\ sa.cs_next_var <= sm.cs_next_var` by
       (map_every (fn pat => qpat_assum pat mp_tac)
@@ -16402,7 +16405,7 @@ Proof
         (qx_gen_tac `byte_offset` >> disch_then (map_every assume_tac o CONJUNCTS) >>
          qpat_assum `!j. _ ==> j IN tf.t_mem`
            (qspec_then `w2n w + byte_offset` match_mp_tac) >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+         conj_tac >- simp[] >> conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
       simp_tac bool_ss [valueEncodingPropsTheory.val_in_memory_tuple] >>
       first_assum ACCEPT_TAC) >>
    mp_tac (Q.INST [`H` |-> `H0`, `es` |-> `src`, `sa` |-> `c`, `sb` |-> `place_cs`,
@@ -16588,7 +16591,7 @@ Proof
       qx_gen_tac `rhs_byte` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
         (qspec_then `w2n w+rhs_byte` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      conj_tac >- simp[] >> conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
    `pending (SUC i) write_cs q Gq tq` by
      (qpat_assum `Abbrev (pending = _)` (fn definition =>
         PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] definition] >> BETA_TAC) >>
@@ -16600,7 +16603,7 @@ Proof
       qx_gen_tac `member_index` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `pending i place_cs sp Gp tp` mp_tac >> simp[NoAsms,Abbr `pending`] >>
       disch_then (qspec_then `member_index` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
    `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP q.vs_allocas aid = SOME b` by
      (qx_genl_tac [`alloc_id`,`alloc_entry`] >> disch_tac >>
       qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP sp.vs_allocas aid = SOME b`
@@ -16647,7 +16650,7 @@ Proof
    `alloca_frame cenv src c s cenv ff q` by
      (irule stmtSimDefsTheory.alloca_frame_trans >>
       qexistsl [`cenv`,`mid`,`sp`,`place_cs`] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
    `alloca_frame cenv es sa s0 cenv ff q` by
      (irule stmtSimDefsTheory.alloca_frame_trans >>
       qexistsl [`cenv`,`src`,`s`,`c`] >> simp[]) >>
@@ -16677,22 +16680,28 @@ Proof
    `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> j IN tf.t_mem` by
      (qx_gen_tac `byte_offset` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!j. w2n w <= j /\ _ ==> j IN tf.t_mem` (qspec_then `byte_offset` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      rpt conj_tac
       >~ [`byte_offset IN tn.t_mem (* g *)`] >-
-        (qpat_assum `!aid a n j. FLOOKUP s.vs_allocas aid = SOME (a,n) /\ _ ==> j IN tn.t_mem`
+        (`snap_base' <= byte_offset /\ byte_offset < snap_base' + snap_cap'` by decide_tac >>
+         qpat_assum `!aid a n j. FLOOKUP s.vs_allocas aid = SOME (a,n) /\ _ ==> j IN tn.t_mem`
            (qspecl_then [`snap_id'`,`snap_base'`,`snap_cap'`,`byte_offset`] match_mp_tac) >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+         rpt conj_tac
          >~ [`byte_offset IN tp.t_mem (* g *)`] >-
            (qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
               (qspec_then `byte_offset` (drule_all_then ACCEPT_TAC))) >>
-         decide_tac) >>
-      decide_tac) >>
+         first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
    `snapshot write_cs ff q tq` by
      (qpat_assum `Abbrev (snapshot = _)`
-        (fn def => simp[NoAsms,REWRITE_RULE [markerTheory.Abbrev_def] def]) >>
+        (fn def => simp_tac bool_ss [REWRITE_RULE [markerTheory.Abbrev_def] def]) >>
       (conj_tac >-
-        (qexistsl [`snap_id'`,`snap_base'`,`snap_cap'`] >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+        (`snap_id' < write_cs.cs_next_id` by
+           (irule LESS_LESS_EQ_TRANS >> qexists_tac `place_cs.cs_next_id` >>
+            reverse conj_tac >- first_assum ACCEPT_TAC >>
+            irule LESS_LESS_EQ_TRANS >> qexists_tac `c.cs_next_id` >>
+            conj_tac >> first_assum ACCEPT_TAC) >>
+         qexistsl [`snap_id'`,`snap_base'`,`snap_cap'`] >>
+         rpt conj_tac
          >~ [`FLOOKUP q.vs_allocas snap_id' = _ (* g *)`] >-
            (qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP q.vs_allocas aid = SOME b`
               (drule_then ACCEPT_TAC))
@@ -16705,12 +16714,12 @@ Proof
                    (assume_tac o REWRITE_RULE [eq]))) >>
             qpat_assum `!n b cap. local_region cenv src.scopes s n b cap ==> _`
               (qspecl_then [`name`,`addr`,`cap`] (drule_then ACCEPT_TAC))) >>
-         decide_tac)) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         first_assum ACCEPT_TAC)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
       qx_gen_tac `byte_offset` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
         (qspec_then `byte_offset` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!aid off sz j. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < c.cs_next_id /\
       (!n b z. local_region cenv src.scopes s n b z ==> off+sz <= b \/ b+z <= off) /\
       off <= j /\ j < off+sz /\ j IN tq.t_mem ==> j IN tn.t_mem` by
@@ -16941,9 +16950,11 @@ Resume tuple_widened_nested_write_advance[computed_immutable_write]:
         qpat_assum `if is_word_type (EL i tys) then copy_old_operand place_cs (EL i elems) /\ _ else _`
           (qx_choosel_then [`rhs_var`,`rhs_addr`] (map_every assume_tac o CONJUNCTS) o
            REWRITE_RULE [word]) >> simp_tac bool_ss [word]) >>
+      `lo <= w2n (rhs_addr:bytes32)` by
+        (irule LESS_EQ_TRANS >> qexists_tac `w2n w` >> conj_tac >> first_assum ACCEPT_TAC) >>
       qexistsl [`rhs_var`,`w2n (rhs_addr:bytes32)`] >>
-      simp[NoAsms,wordsTheory.n2w_w2n] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      simp_tac bool_ss [wordsTheory.n2w_w2n] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
    mp_tac (Q.INST [`ce` |-> `cenv`,`dst` |-> `FST (place_result : operand # data_location option # place_ty option)`,
      `sty` |-> `EL i tys`,`dty` |-> `EL i dtys`,`stv` |-> `EL i tvs`,`dtv` |-> `ptv`,
      `v` |-> `EL i vs`,`op` |-> `EL i elems`,`off` |-> `off+leaf_off`,
