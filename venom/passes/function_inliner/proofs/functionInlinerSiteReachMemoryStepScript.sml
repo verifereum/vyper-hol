@@ -514,8 +514,7 @@ Proof
   simp[] >>
   `?ni. active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
     ni.inst_opcode <> PHI` by
-    (irule (Q.INST [`i` |-> `s.rc_inst`, `C` |-> `C`, `fuel` |-> `0`]
-       (SPEC_ALL inl_advance_next_fetch)) >> first_assum ACCEPT_TAC ORELSE simp[]) >>
+    (irule inl_advance_next_fetch >> qexistsl_tac [`C`, `0`, `s.rc_inst`] >> simp[]) >>
   qmatch_asmsub_rename_tac `active_inst s.rc_fn ni (sp with vs_inst_idx := _)` >>
   qexists_tac `ni` >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
@@ -543,6 +542,7 @@ Proof
     w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
+  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   drule_all_then strip_assume_tac inl_reach_memory_fixed_fields >>
   `inl_R lo D tn' sites dyn (inl_site_clone_ids site) (fp::fs) tp` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ (_::_) tp` mp_tac >>

@@ -432,6 +432,7 @@ Proof
     w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
+  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   `sp.vs_labels = s.rc_state.vs_labels /\ sp.vs_params = s.rc_state.vs_params /\
    sp.vs_fmp = s.rc_state.vs_fmp /\ sp.vs_inst_idx = s.rc_state.vs_inst_idx /\
    FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs` by
@@ -469,7 +470,7 @@ Proof
      simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`]) >>
   qpat_assum `EVERY (\g. inl_reach_frame_ghost _ _ _ _ _) (fnw::w.rw_coframes)`
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF]) >>
-  simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def, LET_THM,
+  simp_tac (srw_ss()) [inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def, LET_THM,
        inl_reach_guarded_def, inl_reach_active_def] >>
   qpat_x_assum `inl_at_activation vs C' a'` mp_tac >>
   qpat_x_assum `inl_site_frame_position site fnw _ a'` mp_tac >>

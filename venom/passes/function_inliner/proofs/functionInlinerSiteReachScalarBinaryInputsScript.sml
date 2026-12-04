@@ -166,7 +166,7 @@ Resume inl_reach_aligned_scalar_binary_inputs[compare]:
     `s.rc_state`, `w.rw_sites`, `w.rw_activation.ia_state`, `vs`, `extent0`] >>
   gvs[] >> rpt conj_tac
   >- (fs[ld_dyn_floor_ok_def] >> metis_tac[])
-  >- fs[ld_joint_geometry_def] >>
+  >- (fs[ld_joint_geometry_def] >> metis_tac[]) >>
   metis_tac[]
 QED
 

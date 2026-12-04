@@ -855,6 +855,7 @@ Proof
     w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, Abbr `B'`]) >>
+  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   `sp.vs_inst_idx = s.rc_state.vs_inst_idx /\ tp.vs_inst_idx = t.rc_state.vs_inst_idx`
     by metis_tac[step_preserves_control_flow] >>
   `inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fw::fs) tw` by

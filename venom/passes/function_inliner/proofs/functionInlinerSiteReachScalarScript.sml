@@ -143,6 +143,7 @@ Proof
     w.rw_occ_params H s.rc_stack s.rc_params G sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G`, Abbr `tn`, Abbr `sn`, Abbr `H`, occurrence_sites_step_def]) >>
+  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   `inl_at_activation vs C' a'` by
     (qpat_assum `inl_at_activation vs C' w.rw_activation` mp_tac >>
      simp_tac (srw_ss()) [inl_at_activation_def, Abbr `a'`, Abbr `tns`] >>
@@ -173,7 +174,9 @@ Proof
      irule (SIMP_RULE (srw_ss()) [] scalar_ghost_write) >>
      fs[EVERY_DEF, SUBSET_REFL] >> qexists_tac `w.rw_coframes` >> simp[]) >>
   `EVERY (\g. inl_reach_frame_ghost w.rw_sites w.rw_dyn g tG tt.t_var) w.rw_coframes` by
-    (simp[Abbr`tG`, Abbr`tt`] >> irule scalar_ghost_coframes >> fs[EVERY_DEF] >>
+    (simp_tac (srw_ss()) [Abbr `tG`, Abbr `tt`] >> irule scalar_ghost_coframes >>
+     qpat_assum `EVERY _ (w.rw_frame::w.rw_coframes)`
+       (strip_assume_tac o REWRITE_RULE[EVERY_DEF]) >>
      qexistsl_tac [`w.rw_frame`, `s.rc_inst`] >> simp[]) >>
   unabbrev_all_tac >> fs[]
 QED
