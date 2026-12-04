@@ -416,6 +416,10 @@ local
   val parent_waiting = ``^parent with <|stack := []; gasUsed := 1005203|>``
   val waiting = ``^caller with <|rollback := ^call_rb; msdomain := ^call_domain;
     contexts := [(^parent_waiting, ^rb)]|>``
+  val child_base = ``p23_frame ^payload p23_get_calldata ^output``
+  val child = ``^child_base with msgParams :=
+    (^child_base).msgParams with <|caller := 0x201w; callee := 0x200w|>``
+  val entry = ``^waiting with contexts := [(^child, ^call_rb); (^parent_waiting, ^rb)]``
   val prepared = Q.INST
     [`op` |-> `Call`, `s` |-> `^caller`, `caller` |-> `^parent`,
      `cb` |-> `^rb`, `cs` |-> `[]`, `rb` |-> `^rb`, `d` |-> `^domain`,
@@ -429,6 +433,16 @@ local
      `stipend` |-> `1000000`, `gasCost` |-> `1005200`]
     vfmProgTheory.step_call_prepared
 in
+Triviality p23_call_at_zero:
+  FLOOKUP (parse_code 0 FEMPTY [0xf1w; 0w]) 0 = SOME Call
+Proof
+  simp[Once vfmContextTheory.parse_code_def,
+       vfmOperationTheory.parse_opcode_cond_thm, vfmOperationTheory.opcode_def] >>
+  simp[Once vfmContextTheory.parse_code_def,
+       vfmOperationTheory.parse_opcode_cond_thm, vfmOperationTheory.opcode_def] >>
+  simp[Once vfmContextTheory.parse_code_def, finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
 Triviality p23_delegated_call_prepared:
   step_call Call ^caller =
     proceed_call Call 0x201w 0x200w 0 0 4 ^payload 1000000 ^output ^waiting
@@ -446,6 +460,31 @@ Proof
        vfmProgTheory.access_cost_def, vfmProgTheory.accesses_add_def,
        vfmConstantsTheory.cold_access_cost_def, vfmExecutionTheory.call_gas_def,
        wordsTheory.w2w_n2w, arithmeticTheory.MAX_DEF, arithmeticTheory.MIN_DEF]
+QED
+
+Triviality p23_delegated_call_step:
+  next_opcode (FST (HD (^caller).contexts)) = SOME Call /\
+  step ^caller = (INL (), ^entry)
+Proof
+  conj_tac >- simp[next_opcode_def, p23_frame_def, p23_call_at_zero] >>
+  `~fIN (0x200w : address) precompile_addresses` by
+    (simp[vfmContextTheory.precompile_addresses_def, finite_setTheory.fIN_fset_ABS] >>
+     EVAL_TAC) >>
+  `buffer_take 0 4 ^mem = p23_get_calldata` by
+    simp[vfmBufferTheory.buffer_take_to_list, p23_get_calldata_def] >>
+  simp[vfmExecutionTheory.step_def, vfmExecutionTheory.get_current_context_def,
+       vfmExecutionTheory.handle_def, vfmExecutionTheory.bind_def,
+       vfmExecutionTheory.ignore_bind_def, vfmExecutionTheory.return_def,
+       vfmExecutionTheory.inc_pc_or_jump_def, vfmExecutionTheory.is_call_def,
+       vfmExecutionTheory.step_inst_def, p23_frame_def, p23_call_at_zero,
+       SIMP_RULE (srw_ss()) [p23_frame_def] p23_delegated_call_prepared] >>
+  simp[vfmExecutionTheory.proceed_call_def, vfmExecutionTheory.get_rollback_def,
+       vfmExecutionTheory.read_memory_def, vfmExecutionTheory.get_caller_def,
+       vfmExecutionTheory.get_value_def, vfmExecutionTheory.get_static_def,
+       vfmExecutionTheory.push_context_def, vfmExecutionTheory.get_current_context_def,
+       vfmExecutionTheory.bind_def, vfmExecutionTheory.ignore_bind_def,
+       vfmExecutionTheory.return_def, vfmContextTheory.initial_context_def,
+       vfmContextTheory.initial_msg_params_def, p23_frame_def]
 QED
 end
 
