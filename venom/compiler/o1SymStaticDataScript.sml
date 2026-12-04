@@ -1,7 +1,7 @@
 (* Byte-only data is unchanged by the generic pipeline's label maps. *)
 Theory o1SymStaticData
 Ancestors
-  venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
+  venomPipelineDriver venomPipelineRunner venomFnScheduleRunner venomFnScheduleRunnerProps
   unitLabelMap unitLabelMapIdentity fcgPruning venomCompilerTypes asmIR list finite_map
 
 Theorem map_unit_data_section_bytes_only:
@@ -44,17 +44,11 @@ Theorem apply_unit_data_relabels_bytes_only[local]:
       ds.ds_items) unit.cu_data_segment ==>
     (apply_unit_data_relabels relabels unit).cu_data_segment = unit.cu_data_segment
 Proof
-  Induct >> simp[apply_unit_data_relabels_def] >>
-  Cases >> rpt strip_tac >>
-  rename1 `apply_unit_data_relabel unit (old,new)` >>
-  `(apply_unit_data_relabel unit (old,new)).cu_data_segment =
-   unit.cu_data_segment` by
-    (`(apply_resolved_unit_label_map [(old,new)] unit).cu_data_segment =
-      unit.cu_data_segment` suffices_by
-       simp[apply_resolved_unit_label_map_def, apply_unit_data_relabel_def] >>
-     irule apply_resolved_unit_label_map_bytes_only >> simp[]) >>
-  first_x_assum (qspec_then `apply_unit_data_relabel unit (old,new)` mp_tac) >>
-  simp[apply_unit_data_relabels_def]
+  simp[apply_unit_data_relabels_segment] >> rpt strip_tac >>
+  irule MAP_eq_self >> fs[EVERY_MEM] >> rpt strip_tac >>
+  irule fold_data_relabels_fixed_section >> simp[EVERY_MEM] >>
+  rpt strip_tac >> irule map_unit_data_section_bytes_only >>
+  first_x_assum drule >> simp[EVERY_MEM]
 QED
 
 Theorem run_configured_fn_passes_bytes_only:
