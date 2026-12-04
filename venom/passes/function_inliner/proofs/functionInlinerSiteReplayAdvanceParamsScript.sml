@@ -257,7 +257,7 @@ Proof
   gvs[rotate_invoke_ops_def, EL_APPEND_EQN] >>
   rename1 `decode_invoke _ = SOME (_,args)` >>
   `f.if_state.vs_inst_idx < LENGTH args \/ f.if_state.vs_inst_idx = LENGTH args` by decide_tac >>
-  fs[] >> TRY decide_tac
+  fs[] >> decide_tac
 QED
 
 Triviality inl_advance_cloned_param_certificate:

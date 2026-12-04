@@ -332,10 +332,8 @@ Resume inl_fit_allocation_reclose[post]:
   >- metis_tac[inl_fit_param_advance]
   >- (qpat_x_assum `inl_dynamic_geometry _ dyn' sp tp` mp_tac >>
       simp[inl_dynamic_geometry_def] >> metis_tac[])
-  >> (Cases_on `fs` >> fs[]
-      >> (rename1 `case rest of [] => _ | _::_ => _` ORELSE
-          (metis_tac[inl_fit_saved_advance] >> NO_TAC))
-      >> Cases_on `rest` >> fs[] >>
+  >> (Cases_on `fs` >> fs[] >>
+      TRY (rename1 `case rest of [] => _ | _::_ => _` >> Cases_on `rest` >> fs[]) >>
       metis_tac[inl_fit_saved_advance, inl_fit_param_maps])
 QED
 

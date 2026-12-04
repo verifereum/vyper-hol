@@ -514,11 +514,14 @@ Proof
    (?ob. eval_operand (inl_map_operand f.if_var off) t = SOME ob) /\
    eval_operand (inl_map_operand f.if_var sz) t = SOME c` by metis_tac[inl_replay_exit_eval] >>
   pop_assum strip_assume_tac >>
-  qpat_x_assum `i.inst_opcode = CREATE \/ _` strip_assume_tac
-  >> gvs[] >>
-  TRY (`MEM salt i.inst_operands` by simp[] >>
-       `?d'. eval_operand (inl_map_operand f.if_var salt) t = SOME d'` by
-         metis_tac[inl_replay_exit_eval]) >>
+  `i.inst_opcode = CREATE2 ==>
+   ?salt d'. i.inst_operands = [value;off;sz;salt] /\
+             eval_operand (inl_map_operand f.if_var salt) t = SOME d'` by
+    (strip_tac >> gvs[] >>
+     `MEM salt i.inst_operands` by simp[] >> metis_tac[inl_replay_exit_eval]) >>
+  qpat_x_assum `i.inst_opcode = CREATE \/ _` strip_assume_tac >>
+  TRY (qpat_x_assum `i.inst_opcode = CREATE2 ==> _` (drule_then strip_assume_tac)) >>
+  gvs[] >>
   simp[inl_operands_mapped_def] >> fs[inl_operands_mapped_def] >>
   simp[step_inst_base_opcode_eqs, exec_create_def, LET_THM, inl_exit_exception]
 QED

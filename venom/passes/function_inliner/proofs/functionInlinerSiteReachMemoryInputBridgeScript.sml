@@ -287,7 +287,7 @@ Proof
           (op_prov w.rw_occ a) (op_prov s.rc_prov a) (op_taint s.rc_taint a) x y` by
     (rpt gen_tac >> strip_tac >> irule memory_aligned_value_pair >> conj_tac
      >- (gen_tac >> disch_then SUBST_ALL_TAC >> conj_tac
-         >- (first_x_assum drule >> first_assum ACCEPT_TAC ORELSE metis_tac[]) >>
+         >- (first_x_assum drule >> metis_tac[]) >>
          drule_all_then ACCEPT_TAC ld_active_operand_non_retpc) >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
   conj_tac >- (rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[] >> metis_tac[]) >>

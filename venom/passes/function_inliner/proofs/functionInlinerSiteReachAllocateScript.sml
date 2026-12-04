@@ -339,33 +339,6 @@ Proof
   fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]
 QED
 
-Theorem inl_reach_alloc_dynamic_grow[local]:
-  inl_dynamic_geometry fl dyn s t /\
-  fl <= (w2n s.vs_fmp) /\ fl <= (w2n t.vs_fmp) /\ w2n sp.vs_fmp = (w2n s.vs_fmp)+z /\ w2n tp.vs_fmp = (w2n t.vs_fmp)+z ==>
-  dyn SUBMAP (if z = 0 then dyn else dyn |+ (((w2n s.vs_fmp),z),(w2n t.vs_fmp))) /\ inl_dynamic_geometry fl (if z = 0 then dyn else dyn |+ (((w2n s.vs_fmp),z),(w2n t.vs_fmp))) sp tp
-Proof
-  simp_tac bool_ss [LET_THM] >>
-  qabbrev_tac `b = w2n s.vs_fmp` >> qabbrev_tac `c = w2n t.vs_fmp` >>
-  `b = w2n s.vs_fmp /\ c = w2n t.vs_fmp` by simp[Abbr `b`, Abbr `c`] >>
-  qpat_x_assum `Abbrev (b = _)` kall_tac >> qpat_x_assum `Abbrev (c = _)` kall_tac >>
-  strip_tac >> Cases_on `z = 0`
-  >- (gvs[inl_dynamic_geometry_def] >> metis_tac[]) >>
-  simp[] >>
-  `FLOOKUP dyn (b,z) = NONE` by
-    (Cases_on `FLOOKUP dyn (b,z)` >> simp[] >>
-     fs[inl_dynamic_geometry_def] >>
-     qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >> decide_tac) >>
-  conj_tac >- gvs[SUBMAP_FUPDATE_FLOOKUP, FLOOKUP_DEF] >>
-  fs[inl_dynamic_geometry_def] >> conj_tac
-  >- (rpt gen_tac >> simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >>
-      strip_tac >> qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >>
-      decide_tac) >>
-  rpt gen_tac >> simp[FLOOKUP_UPDATE] >> rpt (IF_CASES_TAC >> gvs[]) >>
-  rpt strip_tac >>
-  TRY (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` drule >> decide_tac) >>
-  metis_tac[]
-QED
-
 Theorem inl_reach_alloc_param_ghost[local]:
   inl_reach_param_ghost sites dyn HP PG tPG /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
   inl_reach_param_ghost sites' dyn' HP PG tPG
@@ -772,7 +745,7 @@ Proof
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
   `inl_dynamic_geometry (dyn_floor C vs) w.rw_dyn s.rc_state t.rc_state` by metis_tac[] >>
-  drule_all (SIMP_RULE bool_ss [LET_THM] inl_reach_alloc_dynamic_grow) >> strip_tac >>
+  drule_all inl_dynamic_geometry_advance >> strip_tac >>
   `lo <= w2n t.rc_state.vs_fmp /\
    (!id d e l. FLOOKUP w.rw_sites id = SOME (d,e,l) ==> e+l <= w2n t.rc_state.vs_fmp)` by
     (fs[ld_dyn_floor_ok_def] >> metis_tac[LESS_EQ_TRANS]) >>

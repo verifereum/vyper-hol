@@ -3023,9 +3023,11 @@ Proof
       qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
         (drule_then strip_assume_tac) >> decide_tac) >>
   rpt gen_tac >> simp[FLOOKUP_UPDATE] >>
-  IF_CASES_TAC >> IF_CASES_TAC >> strip_tac >> fs[] >>
-  TRY (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
-        (drule_then strip_assume_tac) >> decide_tac >> NO_TAC) >>
+  IF_CASES_TAC >> IF_CASES_TAC >> strip_tac >> fs[]
+  >- (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
+        (drule_then strip_assume_tac) >> decide_tac)
+  >- (qpat_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _`
+        (drule_then strip_assume_tac) >> decide_tac) >>
   metis_tac[]
 QED
 
@@ -3415,7 +3417,7 @@ Proof
     fs[inl_caller_pc_def, LET_THM] >>
     Cases_on `f.if_state.vs_current_bb = site.site_block.bb_label` >> fs[] >>
     Cases_on `site.site_index < f.if_state.vs_inst_idx`
-    >- (`site.site_index < f.if_state.vs_inst_idx + k` by decide_tac >> fs[] >> TRY decide_tac) >>
+    >- (`site.site_index < f.if_state.vs_inst_idx + k` by decide_tac >> fs[] >> decide_tac) >>
     fs[] >>
     `f.if_state.vs_inst_idx + k < site.site_index` by
       (spose_not_then assume_tac >>

@@ -153,7 +153,6 @@ Proof
     metis_tac[inl_reach_saved_ledger_child] >>
   `tf = inl_reach_call_frame q /\ tstk = q.rc_stack` by metis_tac[CONS_11] >>
   qpat_x_assum `tf = _` SUBST_ALL_TAC >> qpat_x_assum `tstk = _` SUBST_ALL_TAC >>
-  qexistsl_tac [`p`,`q`,`v`,`L0`] >> rpt conj_tac >>
-  (REFL_TAC ORELSE first_assum ACCEPT_TAC ORELSE
-   (irule inl_reach_saved_ledger_restore >> metis_tac[]))
+  qexistsl_tac [`p`,`q`,`v`,`L0`] >> simp[] >>
+  irule inl_reach_saved_ledger_restore >> metis_tac[]
 QED

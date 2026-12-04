@@ -27,10 +27,11 @@ Theorem inl_reach_pair_endpoint_unique[local]:
   (k = i \/ k = j) /\ (k = p \/ k = q) ==> i = p /\ j = q
 Proof
   simp_tac (srw_ss()) [revert_forward_pair_def] >>
-  rpt strip_tac >> gvs[] >>
-  (CCONTR_TAC >>
-   (`j < q \/ q < j` by decide_tac ORELSE `i < p \/ p < i` by decide_tac) >>
-   metis_tac[EVAL ``REVERT <> ASSIGN /\ RETURNDATACOPY <> ASSIGN``])
+  rpt strip_tac >>
+  `(i = p /\ j = q) \/ i = q \/ j = p \/
+   (i < q /\ q < j) \/ (p < j /\ j < q) \/
+   (i < p /\ p < j) \/ (p < i /\ i < q)` by decide_tac >>
+  gvs[] >> metis_tac[EVAL ``REVERT <> ASSIGN /\ RETURNDATACOPY <> ASSIGN /\ RETURNDATACOPY <> REVERT``]
 QED
 
 Theorem inl_reach_forward_next[local]:

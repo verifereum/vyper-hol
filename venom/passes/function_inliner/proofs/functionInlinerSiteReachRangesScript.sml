@@ -228,8 +228,8 @@ Proof
   Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
   gvs[] >> rpt strip_tac >>
-  TRY (rename1 `REVERSE i.inst_operands = dst::_` >>
-       `MEM dst i.inst_operands` by metis_tac[MEM_REVERSE, MEM]) >>
+  TRY (drule_then assume_tac
+    (METIS_PROVE [MEM_REVERSE, MEM] ``REVERSE xs = x::ys ==> MEM x xs``)) >>
   spose_not_then assume_tac >>
   qpat_assum `taint_ok _ _ _ _` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
   fs[] >> metis_tac[]

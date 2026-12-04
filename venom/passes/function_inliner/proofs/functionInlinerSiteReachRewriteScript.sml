@@ -582,7 +582,7 @@ Proof
          qpat_assum `g.if_occ = ofr.of_prov` (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >>
          qpat_assum `g.if_prov = cf.cf_prov` (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >>
          irule inl_reach_param_operand >> simp[] >>
-         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[])) >>
+         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
       qexistsl_tac [`n2w k`, `v`, `EL k ops`, `EL k s.rc_state.vs_params`, `y`] >>
       simp[occurrence_out_def, out_prov_def, EL_MAP]) >>
   `k = LENGTH ops /\ retpc_var s.rc_fn v` by fs[] >>

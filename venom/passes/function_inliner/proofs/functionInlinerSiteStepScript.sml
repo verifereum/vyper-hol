@@ -416,11 +416,13 @@ Proof
   mp_tac (SPEC_ALL inl_site_memory_write) >>
   impl_tac
   >- (simp[] >> conj_tac
-      >- (rpt strip_tac >>
+      >- (rpt gen_tac >> strip_tac >>
           `a = d+(a-d) /\ a-d < LENGTH xs` by decide_tac >>
           `b = e+(a-d)` by metis_tac[] >>
           `b-e = a-d` by decide_tac >>
-          TRY decide_tac >>
+          `e <= b /\ b < e + LENGTH ys` by
+            (qpat_assum `LENGTH xs = LENGTH ys`
+               (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >> decide_tac) >>
           simp[] >> metis_tac[]) >>
       rpt gen_tac >> strip_tac >>
       (conj_tac >- metis_tac[] >>
@@ -1724,9 +1726,11 @@ Proof
      fs[inl_R_def, LET_THM, inl_frontier_def, Abbr`f0`, Abbr`s0`, Abbr`t0`, Abbr`s`,
         EVERY_MEM, ld_shared_agree_def] >>
      rpt strip_tac >> TRY (first_x_assum drule >> simp[] >> NO_TAC) >>
-     fs[] >> TRY decide_tac >>
-     qpat_x_assum `inl_site_memory_agree sites dyn' lo tn'.t_mem _ _` mp_tac >>
-     simp[]) >>
+     fs[]
+     >~ [`inl_site_memory_agree _ _ _ _ _ _`]
+     >- (qpat_x_assum `inl_site_memory_agree sites dyn' lo tn'.t_mem _ _` mp_tac >>
+         simp[]) >>
+     decide_tac) >>
   qexistsl_tac [`s'`, `t'`] >>
   simp_tac (srw_ss()) [LET_THM, Abbr`s`] >>
   asm_rewrite_tac[] >>
