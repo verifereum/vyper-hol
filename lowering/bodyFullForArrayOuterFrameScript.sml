@@ -6,23 +6,7 @@ Ancestors
   stateRelProj typedMemoryCopy typedCopyOriginPtrBase fragGasOriginPtrLoop
   loweringPosts loweringStateRelDefs ptrDiscipline venomMemDefs venomState
   compileEnv vyperState list finite_map words
-
-(* The installed environment names only the already reserved outer pointers
-   and the item pointer, which was allocated before the copy. *)
-Theorem array_item_reserved_at_entry[local]:
-  cenv_top_ext c bc (FEMPTY :: es.scopes) /\
-  local_ptrs_reserved c sa /\ local_ptrs_reserved bc sb /\
-  FLOOKUP bc.ce_vars id = SOME (PtrVar (Var xd) capacity) /\
-  (!name. name <> id ==> FLOOKUP bc.ce_vars name = FLOOKUP c.ce_vars name) /\
-  not_fresh_at sa xd ==>
-  local_ptrs_reserved bc sa
-Proof
-  strip_tac >>
-  `bc.ce_imm_alloca = c.ce_imm_alloca` by
-    fs[cenv_top_ext_def,compile_env_component_equality] >>
-  fs[local_ptrs_reserved_def] >> rpt strip_tac >>
-  Cases_on `n1 = id` >> fs[] >> metis_tac[]
-QED
+  bodyFullForArrayItemReserved[qualified]
 
 Theorem array_copy_older_region[local]:
   allocas_non_overlapping s /\
@@ -110,7 +94,7 @@ Theorem for_nonslot_array_copy_outer_frames:
     off <= i /\ i < off + sz /\ i IN tnf.t_mem ==> i IN tn0.t_mem)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all array_item_reserved_at_entry >> strip_tac >>
+  drule_all bodyFullForArrayItemReservedTheory.array_item_reserved_at_entry >> strip_tac >>
   drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
   `allocas_non_overlapping s` by fs[alloca_inv_def] >>
   qpat_assum `!D. gas_origin_ptr_path _ _ _ _` (qspec_then `ARB:dead` assume_tac) >>

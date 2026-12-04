@@ -7,26 +7,13 @@ Ancestors
   vyperStorageFootprint vyperState loweringPosts bodyPtrDefs
   exprLoweringProps loweringStateRelDefs localPtrsProps compileEnv
   venomState venomMemDefs ptrDiscipline finite_map words arithmetic pred_set
+  bodyFullForArrayItemReserved[qualified]
 
 Theorem array_copy_scope_imm_base[local]:
   cenv_top_ext c bc scopes ==> bc.ce_imm_alloca = c.ce_imm_alloca
 Proof
   simp[cenv_top_ext_def] >> strip_tac >>
   qpat_x_assum `_ = c` (SUBST1_TAC o SYM) >> simp[]
-QED
-
-Theorem array_copy_scope_reserved[local]:
-  cenv_top_ext c bc (FEMPTY :: es.scopes) /\
-  local_ptrs_reserved c sa /\ local_ptrs_reserved bc sb /\
-  FLOOKUP bc.ce_vars id = SOME (PtrVar (Var xd) cap) /\
-  (!name. name <> id ==> FLOOKUP bc.ce_vars name = FLOOKUP c.ce_vars name) /\
-  not_fresh_at sa xd ==>
-  local_ptrs_reserved bc sa
-Proof
-  strip_tac >> drule_then assume_tac array_copy_scope_imm_base >>
-  fs[local_ptrs_reserved_def] >> rpt conj_tac
-  >- (rpt strip_tac >> Cases_on `n1 = id` >> fs[] >> metis_tac[])
-  >> metis_tac[]
 QED
 
 Theorem array_copy_scope_not_local[local]:
@@ -217,7 +204,7 @@ Theorem for_nonslot_array_install_copy_scope:
       ghost_inv_at (DF H) lo d bc cx ee Gf tnf t)
 Proof
   strip_tac >>
-  drule_all_then assume_tac array_copy_scope_reserved >>
+  drule_all_then assume_tac bodyFullForArrayItemReservedTheory.array_item_reserved_at_entry >>
   drule_all_then strip_assume_tac array_copy_scope_not_local >>
   qexists_tac `es with scopes :=
     (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes` >>
