@@ -2,6 +2,7 @@ Theory functionInlinerPassCorrect
 Ancestors
   functionInlinerRound functionInlinerContract functionInlinerDefs
   functionInlinerSiteInv functionInlinerSiteGuard
+  functionInlinerLoopTransport functionInlinerResultTransport
   o1PassContract ptrDiscipline unitShapeDefs
   fcgDefs venomExecSemantics venomWf venomState list functionInlinerPassEntry
 
@@ -55,7 +56,24 @@ Theorem function_inliner_loop_correct:
       ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
                 t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule inliner_result_transport_laws >>
+  disch_then (qspec_then `vs` mp_tac) >> simp[LET_THM] >> strip_tac >>
+  qspecl_then [`D`, `vs`, `threshold`,
+    `\A B. ctx_sim D A B vs vs /\
+      (!fuel s. run_context fuel A vs = Abort Revert_abort s ==>
+        ?fuel' t. run_context fuel' B vs = Abort Revert_abort t /\
+                  t.vs_returndata = s.vs_returndata)`]
+    mp_tac function_inliner_loop_guarded_transport >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  (impl_tac >-
+    (simp[] >> conj_tac
+     >- metis_tac[inliner_guarded_site_inv_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     rpt gen_tac >> strip_tac >>
+     drule_all function_inliner_round_correct >> strip_tac >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`n`, `C`, `walk`, `ist`, `C'`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem function_inliner_pass_correct:
