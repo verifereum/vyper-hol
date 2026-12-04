@@ -130,7 +130,7 @@ Proof
   strip_tac >> gvs[] >> drule find_invoke_idx_bounds >> simp[]
 QED
 
-Theorem inline_one_site_SOME:
+Theorem inline_one_site_SOME[local]:
   inline_one_site caller callee site_id ist = SOME (caller',ist') ==>
   ?b i ret splice.
     find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -160,7 +160,9 @@ Theorem inline_one_site_cases:
     ist' = ist with <|is_inline_count := SUC ist.is_inline_count;
                      is_label_counter := ist.is_label_counter + 1;
                      is_next_inst_id := next|> /\
-    (caller' = raw \/
+    ((lookup_block
+         (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+         raw.fn_blocks = NONE /\ caller' = raw) \/
      ?rb. lookup_block
             (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
             raw.fn_blocks = SOME rb /\

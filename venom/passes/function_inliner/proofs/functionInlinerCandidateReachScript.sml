@@ -40,16 +40,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality repaired_splice_contains_invoke:
-  caller' = (case lookup_block r raw.fn_blocks of
-               NONE => raw | SOME rb => fix_inline_phis l r rb raw) /\
-  MEM inst (fn_insts raw) /\ inst.inst_opcode = INVOKE ==>
-  MEM inst (fn_insts caller')
-Proof
-  Cases_on `lookup_block r raw.fn_blocks` >> simp[] >> strip_tac >>
-  gvs[] >> irule fix_inline_phis_retains_nonphi >> simp[]
-QED
-
 Triviality splice_invoke_edges:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions ==>
@@ -61,7 +51,8 @@ Triviality splice_invoke_edges:
     ?j args. MEM j (fn_insts caller') /\ j.inst_opcode = INVOKE /\
              j.inst_operands = Label target::args
 Proof
-  strip_tac >> drule inline_one_site_SOME >> strip_tac >> gvs[LET_THM] >>
+  strip_tac >> drule inline_one_site_cases >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (assume_tac o CONJUNCT1)) >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
@@ -71,13 +62,23 @@ Proof
   >- (`inst <> EL i (EL b caller.fn_blocks).bb_instructions` by
         (strip_tac >> gvs[]) >>
       `MEM inst (fn_insts raw)` by
-        (simp[Abbr `raw`] >> irule splice_retains_unselected >> metis_tac[]) >>
-      metis_tac[repaired_splice_contains_invoke]) >>
+        (simp[Abbr `raw`] >>
+         irule splice_retains_unselected >> metis_tac[]) >>
+      qexists_tac `inst` >> simp[] >>
+      irule inline_one_site_retains_spliced_nonphi >> simp[] >>
+      qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
+      fs[Abbr `raw`, Abbr `r`, Abbr `p`]) >>
   drule_all inliner_reachable_clone_call_signature >> strip_tac >>
   `?j. MEM j (fn_insts raw) /\
        inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)` by
-    (simp[Abbr `raw`] >> irule splice_contains_cloned_invoke >> metis_tac[]) >>
-  gvs[inline_inst_fields_def] >> metis_tac[repaired_splice_contains_invoke]
+    (simp[Abbr `raw`] >>
+     irule splice_contains_cloned_invoke >> metis_tac[]) >>
+  qpat_x_assum `inline_inst_fields j = _` mp_tac >>
+  simp[inline_inst_fields_def] >> strip_tac >>
+  qexists_tac `j` >> simp[] >>
+  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
+  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
+  fs[Abbr `raw`, Abbr `r`, Abbr `p`]
 QED
 
 (* All edges survive except possibly caller -> callee. Every old successor

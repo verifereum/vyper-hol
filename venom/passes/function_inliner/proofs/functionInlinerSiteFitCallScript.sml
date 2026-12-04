@@ -167,7 +167,7 @@ Resume inl_fit_retained_invoke_inst[cloned]:
   (metisTools.METIS_TAC [])
 QED
 
-Finalise inl_fit_retained_invoke_inst
+Finalise inl_fit_retained_invoke_inst[local]
 
 Triviality inl_fit_entry_rebase:
   enters_block fn cs cs /\ active_inst fn j cs /\
