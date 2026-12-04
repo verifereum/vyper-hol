@@ -18,7 +18,7 @@ Theorem guarded_comparison_non_retpc[local]:
   ~retpc_var fn v
 Proof
   strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule guarded_frame_reachable_plain >> strip_tac >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>

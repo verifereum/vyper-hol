@@ -83,7 +83,8 @@ Proof
      metis_tac[ctxLookupAgreeTheory.raw_reachable_initial_fmp]) >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
    ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
-    simp[is_param_opcode_def] >>
+    (conj_tac >- simp[] >> conj_tac >- simp[] >>
+     irule inl_allocation_value_opcode >> simp[]) >>
   drule_all inl_site_replay_value_code >> strip_tac >>
   drule_all inl_site_position_wf >> strip_tac >>
   `inl_effect_outputs f rest i a.ia_inst` by simp[inl_effect_outputs_def] >>

@@ -109,7 +109,7 @@ Theorem inl_fit_static_cache_credit:
 Proof
   strip_tac >>
   `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
-   ~is_param_opcode i.inst_opcode` by simp[is_param_opcode_def] >>
+   ~is_param_opcode i.inst_opcode` by (irule inl_allocation_value_opcode >> simp[]) >>
   drule_all inl_fit_boundary_value_inst >> strip_tac >>
   drule_all inl_fit_static_unpaid >> strip_tac >>
   `alloca_size a.ia_inst = alloca_size i` by metis_tac[inl_fit_mapped_alloca_size] >>

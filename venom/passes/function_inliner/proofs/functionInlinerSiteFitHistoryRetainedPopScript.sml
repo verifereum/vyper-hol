@@ -105,7 +105,7 @@ Triviality inl_fit_retained_output_names:
     g.if_var k <> f.if_var v)
 Proof
   simp[inl_fit_at_def] >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `!g j t. raw_reachable vs C g j t ==> inst_wf j` by
     metis_tac[inliner_raw_prefix_shape] >>
   drule_all inl_fit_boundary_outputs >> strip_tac >>
@@ -142,7 +142,7 @@ Proof
   PairCases_on `saved` >> rename1 `inl_fit_history _ _ _ _ _ _ a [] ((f0,fs0,a0)::ss0) _ _ _ _` >>
   drule inl_fit_history_pop_retained >> strip_tac >>
   drule_all inl_fit_retained_exit >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `frame_reachable vs C (cf::stk) PG G tn fn i s` by
     (qpat_assum `inl_fit_at _ _ _ _ _ _ (JointConfig (cf::stk) _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def, inl_site_boundary_def]) >>

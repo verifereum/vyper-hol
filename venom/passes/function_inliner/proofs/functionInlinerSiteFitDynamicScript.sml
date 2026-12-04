@@ -36,10 +36,8 @@ Theorem inl_fit_branch_alloc_operand_clean:
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
   strip_tac >>
-  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    fs[occurrence_annotation_ok_def] >>
   `op_prov G op = NONE /\ op_prov H op = NONE` by
-    (drule inl_scalar_operand_provenance >>
+    (drule inl_annotated_scalar_operand_provenance >>
      disch_then (qspec_then `op` mp_tac) >>
      fs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
      metis_tac[]) >>
@@ -67,12 +65,12 @@ Theorem inl_fit_dynamic_size:
 Proof
   strip_tac >>
   `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
-   ~is_param_opcode i.inst_opcode` by simp[is_param_opcode_def] >>
+   ~is_param_opcode i.inst_opcode` by (irule inl_allocation_value_opcode >> simp[]) >>
   drule_all inl_fit_boundary_value_inst >> strip_tac >>
   `active_inst a.ia_fn a.ia_inst a.ia_state` by metis_tac[raw_reachable_active] >>
   qhdtm_x_assum `inl_site_boundary`
     (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `raw_reachable vs C fn i s` by
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   `active_inst fn i s` by metis_tac[raw_reachable_active] >>

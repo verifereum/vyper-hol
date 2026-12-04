@@ -79,7 +79,7 @@ Triviality inl_fit_call_syntax:
   (!op. MEM op ops ==> op_taint tn op = {})
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>

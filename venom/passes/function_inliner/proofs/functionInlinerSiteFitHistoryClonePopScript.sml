@@ -385,7 +385,7 @@ Proof
   drule_all inl_fit_ret_source >>
   disch_then (fn th => MAP_EVERY assume_tac (List.take (CONJUNCTS th, 5))) >>
   drule_all inl_fit_ret_source_pop >> simp[LET_THM] >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   qpat_assum `occ_frame_reachable _ _ (cf::stk) _ _ _ _ _ _ _ _ _ _ _ _`
     (assume_tac o MATCH_MP occ_frame_reachable_projection) >>
   drule_all frame_reachable_saved_raw >> simp[] >> strip_tac >>

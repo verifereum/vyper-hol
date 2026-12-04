@@ -605,7 +605,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ (JointConfig stk _ _ _ _ _ _ _ _ _ _) _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) (u::U)) H G` by
     fs[occurrence_annotation_ok_def] >>
   drule_all inl_replay_return_operands >> strip_tac >>

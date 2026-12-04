@@ -89,6 +89,13 @@ Definition inl_R_def:
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t
 End
 
+Theorem inl_R_vars_labels:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t ==>
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels
+Proof
+  simp[inl_R_def, LET_THM]
+QED
+
 Theorem inl_R_clear_var_taint:
   inl_R lo D tn sites dyn clone_ids frames t ==>
   inl_R lo D (tn with t_var := FEMPTY) sites dyn clone_ids frames t

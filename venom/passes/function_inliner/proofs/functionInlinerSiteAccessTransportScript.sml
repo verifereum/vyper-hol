@@ -156,7 +156,7 @@ Theorem guarded_source_mul_scalar[local]:
 Proof
   strip_tac >> drule guarded_frame_reachable_plain >> strip_tac >>
   fs[inliner_guarded_site_inv_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `raw_reachable vs C fn inst s` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -178,7 +178,7 @@ Theorem guarded_target_control_shape[local]:
   (inst.inst_opcode = JMP ==> ?lbl. inst.inst_operands = [Label lbl])
 Proof
   strip_tac >> drule guarded_frame_reachable_plain >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   conj_tac >- metis_tac[raw_prefix_non_phi] >>

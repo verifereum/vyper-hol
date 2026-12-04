@@ -162,10 +162,8 @@ Theorem inl_fit_ordinary_scalar_operand:
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
   strip_tac >>
-  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    fs[occurrence_annotation_ok_def] >>
   `op_prov G op = NONE /\ op_prov H op = NONE` by
-    (drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
+    (drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
      impl_tac >- (fs[] >> metis_tac[]) >> simp[]) >>
   `op_taint tn op = {}` by
     (Cases_on `op_taint tn op = {}` >> simp[] >>
@@ -251,7 +249,7 @@ Proof
   >- (`fn_inst_wf site.site_target` by
         (fs[inl_site_layout_def, LET_THM] >> metis_tac[inline_one_site_syntax_from_context]) >>
       fs[active_inst_def, fn_inst_wf_def] >> metis_tac[MEM_EL]) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   `raw_reachable vs C fn i s` by
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   `ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s` by

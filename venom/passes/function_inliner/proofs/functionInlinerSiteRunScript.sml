@@ -1134,6 +1134,22 @@ Proof
   Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
 QED
 
+Theorem inl_annotated_scalar_operand_provenance:
+  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
+  active_inst fn inst s /\ MEM op inst.inst_operands /\
+  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  ~is_pointer_preserving_op inst.inst_opcode /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  op_prov G op = NONE /\ op_prov H op = NONE
+Proof
+  strip_tac >> irule inl_scalar_operand_provenance >>
+  fs[occurrence_annotation_ok_def] >> metis_tac[]
+QED
+
 Triviality inl_clone_reserved_label:
   label_positions_ok inst /\ MEM (Label l) inst.inst_operands /\
   ~MEM inst.inst_opcode [JMP;JNZ;PHI;INVOKE] ==> reserved_label l
@@ -1471,7 +1487,7 @@ Theorem inl_caller_phis:
 Proof
   strip_tac >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   `!i. (if repair then subst_label_inst old fresh i else i).inst_opcode =
        i.inst_opcode` by (Cases_on `repair` >> simp[subst_label_inst_def]) >>
   mp_tac (Q.INST [`rest` |-> `[]`,
@@ -1509,7 +1525,7 @@ Theorem inl_clone_phis:
 Proof
   strip_tac >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   mp_tac (Q.INST [`rewrite` |-> `clone_instruction p labels`] (SPEC_ALL inl_mapped_phis)) >>
   simp[INJ_DEF, STRCAT_11, clone_instruction_def] >>
   disch_then irule >> rpt strip_tac >>
@@ -2049,7 +2065,15 @@ Theorem inl_clone_nonlabel_operands:
   MAP (clone_operand p labs) ops = MAP (inl_map_operand (STRCAT p)) ops
 Proof
   strip_tac >> irule MAP_CONG >> fs[EVERY_MEM] >>
-  Cases >> simp[inl_clone_operand_case, inl_map_operand_def, is_label_operand_def]
+  Cases >> simp[inl_clone_operand_case, inl_map_operand_def] >>
+  strip_tac >> res_tac >> fs[is_label_operand_def]
+QED
+
+Theorem inl_allocation_value_opcode:
+  MEM opc [ALLOCA;DALLOCA] ==>
+  ~MEM opc [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode opc
+Proof
+  simp[is_param_opcode_def] >> metis_tac[]
 QED
 
 Theorem inl_map_operand_id:
@@ -2068,7 +2092,7 @@ Theorem inl_eval_mapped_operand:
 Proof
   strip_tac >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
   `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
   simp[inl_map_operand_case]

@@ -563,7 +563,7 @@ Triviality inl_fit_alloca_live_next:
       HP (occurrence_step owner HP H i sp) f' fs na suspended sites' dyn'
 Proof
   simp_tac (srw_ss()) [joint_transition_ordinary] >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all inl_fit_boundary_source_raw >> strip_tac >>
   `wf_function fn` by metis_tac[raw_reachable_members,EVERY_MEM] >>
   `MEM i.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>

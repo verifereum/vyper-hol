@@ -51,7 +51,7 @@ Proof
     (drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
      Cases_on `op_prov f.if_occ op` >> simp[occurrence_param_ok_def]) >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
+    (drule inl_R_vars_labels >> simp[]) >>
   Cases_on `op` >> fs[inl_map_operand_def, eval_operand_def] >>
   rename1 `Var v` >>
   `?x. lookup_var v f.if_state = SOME x` by fs[lookup_var_def, FLOOKUP_DEF] >>

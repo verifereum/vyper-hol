@@ -35,7 +35,8 @@ Proof
       `x = y` by metis_tac[word_agree_except_empty] >>
       gvs[inl_reach_mem_taint_def] >> rpt strip_tac >>
       `w2n y + j < lo` by decide_tac >> metis_tac[ADD_COMM]) >>
-  PairCases_on `x'` >> rename1 `inl_value_agree _ _ _ (SOME (b,z)) _ _ _` >>
+  rename1 `inl_value_agree _ _ _ (SOME range) _ _ _` >>
+  PairCases_on `range` >> rename1 `inl_value_agree _ _ _ (SOME (b,z)) _ _ _` >>
   `b <= w2n x /\ w2n x + len <= b+z` by metis_tac[] >>
   `0 < z` by decide_tac >>
   Cases_on `h`
@@ -43,7 +44,8 @@ Proof
       rename1 `FLOOKUP dyn (b,z) = SOME c` >>
       `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
       `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-        (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
+        (irule (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
+         simp[]) >>
       conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
         `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
          c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>
@@ -53,7 +55,8 @@ Proof
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by
     (fs[ld_joint_geometry_def] >> metis_tac[]) >>
   `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (irule lower_dload_translate_endpoint >> simp[] >> qexists_tac `z` >> simp[] >> decide_tac) >>
+    (irule (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
+     simp[]) >>
   conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
     `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
      c+(w2n x-b+j) = w2n (x + n2w c - n2w b)+j` by decide_tac >> metis_tac[ADD_COMM]) >>

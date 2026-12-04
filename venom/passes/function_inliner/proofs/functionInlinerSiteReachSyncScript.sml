@@ -16,7 +16,7 @@ Theorem inl_reach_source_shape:
   inst_wf i /\ label_positions_ok i
 Proof
   strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule_all frame_reachable_raw >> strip_tac >>
   `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>

@@ -373,7 +373,8 @@ Proof
   drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
    ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
-    simp[is_param_opcode_def] >>
+    (conj_tac >- simp[] >> conj_tac >- simp[] >>
+     irule inl_allocation_value_opcode >> simp[]) >>
   drule_all inl_site_replay_value_code >> strip_tac >>
   `inst_wf a.ia_inst` by
     (qpat_x_assum `inst_wf i` mp_tac >> fs[inst_wf_def, inl_operands_mapped_def]) >>

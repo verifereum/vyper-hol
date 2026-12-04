@@ -164,13 +164,9 @@ Triviality inl_replay_exit_operand:
         (op_taint tn op) x y
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
   `!v. op = Var v ==> ~retpc_var f.if_fn v` by
     metis_tac[inl_replay_exit_not_retpc] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
-  `tn with t_var := f.if_tvar = tn` by simp[taint_component_equality] >>
-  simp[] >> Cases_on `op` >> simp[inl_map_operand_def]
+  drule_all inl_eval_mapped_operand >> simp[]
 QED
 
 Definition inl_exit_scalar_use_def:

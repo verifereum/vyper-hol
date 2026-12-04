@@ -35,11 +35,7 @@ Theorem scalar_evaluated_agreement[local]:
     (op_taint tn op) x y
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    fs[inl_R_def, LET_THM] >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
-  Cases_on `op` >> gvs[inl_map_operand_def]
+  drule_all inl_eval_mapped_operand >> simp[]
 QED
 
 Theorem scalar_affine_nonpointer[local]:

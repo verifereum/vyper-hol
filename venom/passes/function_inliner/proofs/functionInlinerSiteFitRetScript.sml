@@ -24,7 +24,7 @@ Theorem inl_fit_ret_source:
   ?ops pc. i.inst_operands = ops ++ [pc]
 Proof
   strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all frame_reachable_prefix_stack >> strip_tac >>
   `MEM fn C.ctx_functions` by

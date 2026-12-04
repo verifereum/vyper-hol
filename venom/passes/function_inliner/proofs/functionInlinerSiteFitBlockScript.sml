@@ -113,7 +113,7 @@ Proof
   `a.ia_inst = j` by
     (fs[inl_clone_pc_def] >> metis_tac[active_inst_block_lookup, optionTheory.SOME_11]) >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
-  simp[GSYM inl_clone_operand_case]
+  simp[inl_clone_operand_case]
 QED
 
 Triviality inl_fit_branch_jump:
