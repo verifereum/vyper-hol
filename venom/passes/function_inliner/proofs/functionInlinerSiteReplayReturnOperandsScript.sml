@@ -67,7 +67,7 @@ Proof
   `taint_ok fn tn i s /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `op_taint tn (Var v) = {}` by
-    (irule frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[] >> metis_tac[]) >>
+    (drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[]) >>
   `op_prov G (Var v) = NONE /\ op_prov H (Var v) = NONE` by
     (drule (Q.INST [`op` |-> `Var v`] (SPEC_ALL inl_scalar_operand_provenance)) >>
      simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>

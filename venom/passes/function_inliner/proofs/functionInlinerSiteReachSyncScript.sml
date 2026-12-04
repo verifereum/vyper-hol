@@ -436,7 +436,7 @@ Proof
   `lo < off+len \/ op_prov G ops.iao_ofst <> NONE ==>
    ?v b z. ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (b,z) /\
        b <= off /\ off + len <= b+z` by
-    (Cases_on `writing` >> fs[access_ok_def] >> metis_tac[SOME_11]) >>
+    (Cases_on `writing` >> fs[access_ok_def] >> metis_tac[optionTheory.SOME_11]) >>
   Cases_on `ops.iao_ofst` >> fs[op_prov_def] >>
   rename1 `FLOOKUP G v = NONE ==> _` >>
   Cases_on `FLOOKUP G v` >> gvs[NOT_LESS] >> metis_tac[]

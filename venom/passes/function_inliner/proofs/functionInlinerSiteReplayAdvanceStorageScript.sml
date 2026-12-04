@@ -18,7 +18,9 @@ Theorem inl_advance_storage_argument[local]:
   ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
       word_agree_except (op_taint tn op) x y /\ (op_taint tn op = {} ==> x = y)
 Proof
-  strip_tac >> drule_all inl_fit_storage_operand_prov >> strip_tac >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE]` by fs[] >>
+  drule_all inl_fit_storage_operand_prov >> strip_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by fs[] >>
   drule_all inl_advance_memory_argument >> strip_tac >>
   qpat_x_assum `inl_value_agree _ _ _ _ _ _ _` mp_tac >>

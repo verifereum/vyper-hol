@@ -64,8 +64,7 @@ Theorem inl_fit_branch_alloc_operand_clean:
   op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
-  strip_tac >> irule inl_fit_ordinary_scalar_operand >>
-  goal_assum (drule_at (Pat `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  strip_tac >> drule inl_fit_ordinary_scalar_operand >> disch_then irule >>
   fs[MEM] >> simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   metis_tac[]
 QED
