@@ -9195,3 +9195,238 @@ Proof
   impl_tac >- fs[inl_effect_outputs_def, inl_operands_mapped_def] >>
   simp[inl_effect_result_def, LET_THM]
 QED
+
+Triviality inl_site_access_value:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  access_ok lo G (fn with fn_blocks := []) i s /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn i s /\ opaque_use_ok fn /\
+  ~MEM i.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET] /\
+  MEM op i.inst_operands /\ op_taint tn op = {} /\ eval_operand op s = SOME x /\
+  ((MEM (w2n x,len) (source_memory_write_ranges i s) /\ mem_write_ops i = SOME io) \/
+   (MEM (w2n x,len) (source_memory_read_ranges i s) /\ mem_read_ops i = SOME io)) /\
+  io.iao_ofst = op ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME y /\
+      !mask k. k < len /\ w2n x + k NOTIN mask ==>
+        inl_memory_demand sites dyn lo mask (w2n x + k) (w2n y + k)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  mp_tac (SPEC_ALL inl_site_operand_value) >> impl_tac >- simp[] >>
+  disch_then (qx_choose_then `y` strip_assume_tac) >>
+  qexists_tac `y` >> simp[] >>
+  qpat_assum `op_taint tn op = {}` (fn eq =>
+    qpat_x_assum `inl_value_agree _ _ _ _ _ _ _` (assume_tac o PURE_REWRITE_RULE [eq])) >>
+  mp_tac (SPEC_ALL inl_site_access_demands) >> simp[]
+QED
+
+Triviality inl_site_clean_scalar_at:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn i s /\ opaque_use_ok fn /\
+  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET] /\
+  ~is_pointer_preserving_op i.inst_opcode /\
+  MEM op i.inst_operands /\ op_taint tn op = {} /\ eval_operand op s = SOME x /\
+  (FILTER ($= op) i.inst_operands = [op] ==>
+    !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==>
+         io.iao_ofst <> op) ==>
+  eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME x
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  mp_tac (SPEC_ALL inl_site_scalar_at) >> impl_tac >- asm_rewrite_tac[] >>
+  simp[] >> metis_tac[frameRelocationGuardedValuesTheory.word_agree_except_empty]
+QED
+
+Theorem inl_site_mcopy_effect:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  access_ok lo G (fn with fn_blocks := []) i s /\ (ctx_has_dalloca C \/ dyn = FEMPTY) /\
+  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\ inst_wf i /\
+  i.inst_opcode = MCOPY /\ a.ia_inst.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i a.ia_inst /\ step_inst_base i s = OK sp ==>
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i (OK sp)
+      (step_inst_base a.ia_inst a.ia_state)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `?dst src sz p q nbytes. i.inst_operands = [dst;src;sz] /\ i.inst_outputs = [] /\
+    eval_operand dst s = SOME p /\ eval_operand src s = SOME q /\ eval_operand sz s = SOME nbytes` by
+    (qpat_x_assum `step_inst_base i s = OK sp` mp_tac >>
+     fs[step_inst_base_opcode_eqs, inst_wf_def, AllCaseEqs()] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
+    (rpt strip_tac >>
+     qpat_assum `taint_ok fn tn i s`
+       (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >> simp[]) >>
+  `eval_operand (inl_map_operand f.if_var sz) a.ia_state = SOME nbytes` by
+    (mp_tac (Q.INST [`op` |-> `sz`, `x` |-> `nbytes`]
+        (SPEC_ALL inl_site_clean_scalar_at)) >>
+     impl_tac
+     >- (simp[MEM, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+              memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
+         Cases_on `sz = dst` >> Cases_on `sz = src` >> simp[] >>
+         rw[] >> gvs[]) >> simp[]) >>
+  `?p'. eval_operand (inl_map_operand f.if_var dst) a.ia_state = SOME p' /\
+      !k. k < w2n nbytes ==> inl_memory_demand sites dyn lo {} (w2n p+k) (w2n p'+k)` by
+    (mp_tac (Q.INST [`op` |-> `dst`, `x` |-> `p`, `len` |-> `w2n (nbytes:bytes32)`,
+        `io` |-> `<|iao_ofst := dst; iao_size := SOME sz; iao_max_size := SOME sz|>`]
+         (SPEC_ALL inl_site_access_value)) >>
+     impl_tac
+     >- simp[source_memory_write_ranges_def, sized_source_write_range_def,
+             memLocDefsTheory.mem_write_ops_def] >>
+     disch_then (qx_choose_then `p'` strip_assume_tac) >>
+     qexists_tac `p'` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `?q'. eval_operand (inl_map_operand f.if_var src) a.ia_state = SOME q' /\
+      !k. k < w2n nbytes /\ w2n q+k NOTIN tn.t_mem ==>
+        inl_memory_demand sites dyn lo tn.t_mem (w2n q+k) (w2n q'+k)` by
+    (mp_tac (Q.INST [`op` |-> `src`, `x` |-> `q`, `len` |-> `w2n (nbytes:bytes32)`,
+         `io` |-> `<|iao_ofst := src; iao_size := SOME sz; iao_max_size := SOME sz|>`]
+         (SPEC_ALL inl_site_access_value)) >>
+     impl_tac
+     >- simp[source_memory_read_ranges_def, memLocDefsTheory.mem_read_ops_def] >>
+     disch_then (qx_choose_then `q'` strip_assume_tac) >>
+     qexists_tac `q'` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `!u v w z. inl_memory_demand sites dyn lo {} u v /\
+      inl_memory_demand sites dyn lo {} w z ==> (u = w <=> v = z)` by
+    metis_tac[inl_site_demand_injective] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  mp_tac (Q.INST [`inst` |-> `i`, `target` |-> `a.ia_inst`, `t` |-> `a.ia_state`,
+     `rest` |-> `fs`, `clone_ids` |-> `inl_site_clone_ids site`, `len` |-> `nbytes`,
+     `d` |-> `dst`, `r` |-> `src`, `l` |-> `sz`,
+     `d'` |-> `inl_map_operand f.if_var dst`, `r'` |-> `inl_map_operand f.if_var src`,
+     `l'` |-> `inl_map_operand f.if_var sz`, `dst'` |-> `p'`, `src'` |-> `q'`]
+    (Q.INST [`dst` |-> `p`, `src` |-> `q`] (SPEC_ALL inl_mcopy_step))) >>
+  impl_tac >- gvs[inl_operands_mapped_def] >>
+  disch_then strip_assume_tac >>
+  `f with <|if_state := sp; if_occ := f.if_occ; if_prov := f.if_prov; if_tvar := tn.t_var|> =
+   f with if_state := sp` by
+    simp[inl_frame_component_equality] >>
+  gvs[inl_effect_result_def, LET_THM, occurrence_step_def, step_prov_def,
+      set_prov_def, DRESTRICT_UNIV, step_taint_def, set_var_taint_def, adopt_reset_def]
+QED
+
+Triviality inl_site_clean_write_inputs:
+  inst_wf i /\ MEM i.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
+                                DLOADBYTES;EXTCODECOPY] /\
+  ((?sp. step_inst_base i s = OK sp) \/ (?tag sp. step_inst_base i s = Abort tag sp)) ==>
+  i.inst_outputs = [] /\
+  ?op tail p ws len io.
+    eval_operand op s = SOME p /\ eval_operands tail s = SOME ws /\
+    mem_write_ops i = SOME io /\ io.iao_ofst = op /\
+    MEM (w2n p,len) (source_memory_write_ranges i s) /\
+    ((i.inst_opcode = MSTORE8 /\ i.inst_operands = op::tail /\
+      ?w. ws = [w] /\ len = 1) \/
+     (MEM i.inst_opcode [CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
+      i.inst_operands = op::tail /\ ?w z. ws = [w;z] /\ len = w2n z) \/
+     (i.inst_opcode = EXTCODECOPY /\
+      ?addr args v w z. i.inst_operands = addr::op::args /\ tail = addr::args /\
+        ws = [v;w;z] /\ len = w2n z))
+Proof
+  simp[MEM] >> strip_tac >>
+  qpat_x_assum `step_inst_base i s = _` mp_tac >>
+  simp[step_inst_base_opcode_eqs, exec_write2_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[inst_wf_def] >>
+  simp[eval_operands_def, source_memory_write_ranges_def, fixed_source_write_range_def,
+       sized_source_write_range_def, memLocDefsTheory.mem_write_ops_def] >>
+  qexistsl_tac [`[op_addr;op_src;op_size]`,`[addr;src;size_val]`] >>
+  simp[eval_operands_def]
+QED
+
+Triviality inl_eval_operands_map:
+  !ops ws. eval_operands ops s = SOME ws /\
+    (!u x. MEM u ops /\ eval_operand u s = SOME x ==> eval_operand (f u) t = SOME x) ==>
+  eval_operands (MAP f ops) t = SOME ws
+Proof
+  Induct >> simp[eval_operands_def, AllCaseEqs()] >> rpt strip_tac >>
+  `eval_operand (f h) t = SOME v` by metis_tac[] >>
+  `eval_operands (MAP f ops) t = SOME vs` by
+    (first_x_assum irule >> metis_tac[]) >>
+  simp[eval_operands_def]
+QED
+
+Theorem inl_site_clean_write_effect:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  access_ok lo G (fn with fn_blocks := []) i s /\ (ctx_has_dalloca C \/ dyn = FEMPTY) /\
+  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\ inst_wf i /\
+  MEM i.inst_opcode [MSTORE8;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
+  step_inst_base i s = r /\ ((?sp. r = OK sp) \/ (?tag sp. r = Abort tag sp)) ==>
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i r
+      (step_inst_base a.ia_inst a.ia_state)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  mp_tac (SPEC_ALL inl_site_clean_write_inputs) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?op tail p ws len io. _`
+    (qx_choose_then `op` (qx_choose_then `tail` (qx_choose_then `p`
+      (qx_choose_then `ws` (qx_choose_then `len` (qx_choose_then `io`
+        (MAP_EVERY assume_tac o CONJUNCTS))))))) >>
+  `!a. MEM a tail ==> MEM a i.inst_operands /\ (a = op ==>
+      FILTER ($= a) i.inst_operands <> [a])` by
+    (qpat_assum `(_ /\ _ /\ (?w. _)) \/ _` strip_assume_tac >>
+     simp[GSYM FILTER_EQ_NIL] >>
+     rw[] >> gvs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  `MEM op i.inst_operands` by
+    (qpat_assum `(_ /\ _ /\ (?w. _)) \/ _` strip_assume_tac >> simp[]) >>
+  `!u. MEM u i.inst_operands ==> op_taint tn u = {}` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `taint_ok fn tn i s`
+       (qspec_then `u` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
+     fs[MEM]) >>
+  `?q. eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME q /\
+     !k. k < len ==> inl_memory_demand sites dyn lo {} (w2n p+k) (w2n q+k)` by
+    (mp_tac (Q.INST [`x` |-> `p`] (SPEC_ALL inl_site_access_value)) >>
+     impl_tac >- fs[MEM] >>
+     disch_then (qx_choose_then `q` strip_assume_tac) >>
+     qexists_tac `q` >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET] /\
+    ~is_pointer_preserving_op i.inst_opcode /\ mem_read_ops i = NONE` by
+    fs[MEM, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+       memLocDefsTheory.mem_read_ops_def] >>
+  `!u x. MEM u tail /\ eval_operand u s = SOME x ==>
+     eval_operand (inl_map_operand f.if_var u) a.ia_state = SOME x` by
+    (rpt gen_tac >> strip_tac >>
+     drule_then strip_assume_tac (ASSUME
+       ``!a. MEM a tail ==> MEM a i.inst_operands /\ (a = op ==>
+                          FILTER ($= a) i.inst_operands <> [a])``) >>
+     mp_tac (Q.INST [`op` |-> `u`] (SPEC_ALL inl_site_clean_scalar_at)) >>
+     impl_tac
+     >- (asm_rewrite_tac[] >> conj_tac
+         >- metis_tac[] >>
+         strip_tac >> gen_tac >> simp[] >>
+         disch_then (SUBST1_TAC o SYM) >> metis_tac[]) >>
+     simp[]) >>
+  `eval_operands (MAP (inl_map_operand f.if_var) tail) a.ia_state = SOME ws` by
+    metis_tac[inl_eval_operands_map] >>
+  `!u v w z. inl_memory_demand sites dyn lo {} u v /\
+      inl_memory_demand sites dyn lo {} w z ==> (u = w <=> v = z)` by
+    metis_tac[inl_site_demand_injective] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `a.ia_inst.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands` by
+    fs[inl_operands_mapped_def] >>
+  qpat_x_assum `(_ /\ _ /\ (?w. _)) \/ _` strip_assume_tac
+  >- (mp_tac (Q.INST [`value` |-> `w:bytes32`,
+         `t` |-> `a.ia_state`, `j` |-> `a.ia_inst`, `rest` |-> `fs`,
+         `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_clean_write_step)) >>
+      gvs[eval_operands_def])
+  >- (mp_tac (Q.INST [`src` |-> `w:bytes32`, `n` |-> `z:bytes32`,
+         `t` |-> `a.ia_state`, `j` |-> `a.ia_inst`, `rest` |-> `fs`,
+         `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_clean_write_step)) >>
+      gvs[eval_operands_def]) >>
+  mp_tac (Q.INST [`addr` |-> `v:bytes32`, `src` |-> `w:bytes32`, `n` |-> `z:bytes32`,
+      `t` |-> `a.ia_state`, `j` |-> `a.ia_inst`, `rest` |-> `fs`,
+      `clone_ids` |-> `inl_site_clone_ids site`] (SPEC_ALL inl_clean_write_step)) >>
+  gvs[eval_operands_def, AllCaseEqs()]
+QED
