@@ -9,6 +9,7 @@ Ancestors
   frameExecutionPrefix venomExecProofs unitTransformDefs
   functionInlinerSiteReplayAdvance frameJointTransition contextCodegenRel
   functionInlinerContract fnFrameRequestPrefix functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteReachOrdinaryPack
 
 (* Drop the mask when talking about ghost inclusion: tainted bytes must
    themselves be paired, not just bytes on which the values agree. *)
@@ -671,4 +672,37 @@ Proof
     (strip_assume_tac o SIMP_RULE pure_ss [EVERY_DEF]) >>
   simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def,
        inl_reach_guarded_def, inl_reach_active_def, Abbr `sn`, Abbr `tnew`]
+QED
+
+(* Retain the aligned interface by packing the exact ordinary successor. *)
+Theorem inl_reach_next_memory:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
+  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
+  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+  inl_reach_memory_inputs (inl_memory_demand w.rw_sites w.rw_dyn lo {})
+    s.rc_taint s.rc_inst s.rc_state t.rc_inst t.rc_state /\
+  (!a b a' b'. inl_memory_demand w.rw_sites w.rw_dyn lo {} a b /\
+    inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==> (a = a' <=> b = b')) /\
+  LIST_REL (\a b. op_taint t.rc_taint b SUBSET op_taint s.rc_taint a)
+    s.rc_inst.inst_operands t.rc_inst.inst_operands /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  tp.vs_requests = t.rc_state.vs_requests /\
+  ?sp ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
+           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
+      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
+           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>) w'
+Proof
+  strip_tac >> drule_all inl_reach_next_memory_post >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`sp`, `ni`] >>
+  PURE_ASM_REWRITE_TAC [] >>
+  drule_all inl_reach_ordinary_pack >> disch_then (irule_at Any) >>
+  REFL_TAC
 QED
