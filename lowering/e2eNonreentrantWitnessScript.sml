@@ -361,7 +361,7 @@ QED
       val call_target = EVAL ``(^tx).target``
     in
       prove
-        (``deployed ^horizon ^tops ^runtime_bc ^am_call (^tx).target``,
+        (``deployed ^horizon ^tops ^runtime_bc ^am_call (^tx).target (^tx).target``,
          mp_tac dep_result >>
          (* Keep the evaluated records in the form used by the run and load facts. *)
          SIMP_TAC bool_ss [dep_run, dep_trace, dep_not_starved, dep_survives,
@@ -386,20 +386,33 @@ QED
 
   fun check_call (horizon, tx, es, run, entry_facts, bound, storage, within) =
     let
-      val args = compiler_args @ [am_call, tx, es]
+      val provider = ``(^tx).target``
+      val args = compiler_args @ [am_call, tx, es, horizon, provider]
+      (* Project the needed fields without evaluating the whole records. *)
+      val tx_projection = REWRITE_CONV
+        [p23_call_tx_def, vyperContextTheory.call_txn_accfupds, combinTheory.K_THM]
+      val call_target = tx_projection provider
+      val call_code = tx_projection ``(^tx).code``
+      val installed_code = EQT_ELIM
+        ((REWRITE_CONV [call_target, call_code, next_source_machine_def,
+                        vyperInterpreterTheory.abstract_machine_accfupds,
+                        combinTheory.K_THM, optimized_getters_accounts] THENC
+          REWRITE_CONV [vfmStateTheory.lookup_account_def,
+                        vfmStateTheory.update_account_def,
+                        vfmStateTheory.account_state_accfupds,
+                        combinTheory.APPLY_UPDATE_THM, combinTheory.K_THM])
+         ``(lookup_account ^provider (^am_call).accounts).code = (^tx).code``)
       val call_entry_premises = CONJUNCTS (CONJUNCT2
-        (REWRITE_RULE [call_premises_deployed] (LIST_CONJ (entry_facts @ [storage]))))
+        (MATCH_MP (iffLR call_premises_deployed)
+          (LIST_CONJ (entry_facts @ [storage, installed_code]))))
       val handoff = deploy_handoff (horizon, tx)
       val premises = common_premises @ [handoff] @ call_entry_premises
       val call_result = MATCH_MP
-        (SPECL (args @ [horizon]) vyper_call_correct_deployed)
+        (SPECL args vyper_call_correct_deployed)
         (LIST_CONJ (premises @ [bound, within]))
       val post = run_post run
       (* Project out the guard fields before evaluating. The unused fields
          include the compiled code and the full account maps. *)
-      val call_target = REWRITE_CONV
-        [p23_call_tx_def, vyperContextTheory.call_txn_accfupds, combinTheory.K_THM]
-        ``(^tx).target``
       val call_survives = EQT_ELIM ((REWRITE_CONV
         [call_target, vfmContextTheory.execution_state_accessors,
          vfmContextTheory.execution_state_accfupds,
@@ -415,7 +428,7 @@ QED
          SIMP_TAC bool_ss [frame_entered_at_def, call_depth])
       val _ = prove
         (``deployed ^horizon ^tops ^runtime_bc
-             (next_source_machine ^am_call ^post) (^tx).target``,
+             (next_source_machine ^am_call ^post) ^provider (^tx).target``,
          mp_tac call_result >>
          disch_then (qx_choosel_then [`r`, `es'`]
            (CONJUNCTS_THEN2
@@ -427,7 +440,7 @@ QED
             sumTheory.sum_case_def, optionTheory.option_case_def])
     in
       MATCH_MP
-        (SPECL (args @ [horizon]) vyper_call_gas_sufficient_deployed)
+        (SPECL args vyper_call_gas_sufficient_deployed)
         (LIST_CONJ premises)
     end
   val get_gas = check_call
