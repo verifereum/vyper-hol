@@ -48,12 +48,10 @@ Theorem halt_source_qualify[local]:
            io.iao_ofst <> op) ==> op_prov s.rc_prov op = NONE)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    metis_tac[inliner_guarded_shape_ptr] >>
+  drule_all inl_reach_aligned_source >> strip_tac >>
   qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                     inl_reach_guarded_def, inl_reach_active_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by

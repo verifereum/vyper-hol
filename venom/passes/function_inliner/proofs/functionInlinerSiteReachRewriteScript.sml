@@ -70,7 +70,7 @@ QED
    remaining whole-block result unchanged. No uniqueness of execution
    prefixes from the activation entry is needed. *)
 
-Theorem inl_reach_return_copy_exec:
+Theorem inl_reach_return_copy_exec[local]:
   !k first t.
     inl_reach_copy_steps C k first t /\
     lookup_block first.rc_state.vs_current_bb first.rc_fn.fn_blocks = SOME bb /\
@@ -775,6 +775,16 @@ Proof
   gvs[]
 QED
 
+val return_copy_fields_tac =
+  drule_all inl_reach_clone_ret_exec >>
+  disch_then (qspec_then `0` strip_assume_tac) >>
+  qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
+  qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
+  (`MEM ci.inst_opcode [RET;RETFMP] /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
+     simp[Abbr `ci`, Abbr `ren`, clone_instruction_def]) >>
+  (`EVERY (\a. ~is_label_op a) (MAP ren ops)` by
+     (simp[Abbr `ren`] >> metis_tac[inl_clone_operands_nonlabel]))
+
 Theorem inl_reach_return_copy_opcode:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
@@ -788,18 +798,12 @@ Theorem inl_reach_return_copy_opcode:
        t.rc_inst.inst_outputs = []
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
+  return_copy_fields_tac >>
   drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
   `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME t.rc_inst` by
     (`active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
      `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
      drule_all active_inst_block_lookup >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
-  qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
-  qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
-  `MEM ci.inst_opcode [RET;RETFMP] /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
-    simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
-  `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
-    (simp[Abbr `ren`] >> metis_tac[inl_clone_operands_nonlabel]) >>
   `k <= LENGTH (MAP ren ops)` by simp[] >>
   drule_all inl_reach_return_suffix_fetch >> simp[] >>
   Cases_on `k < LENGTH cf.cf_inst.inst_outputs` >> simp[]
@@ -827,15 +831,7 @@ Proof
     (drule_all inl_reach_return_copy_opcode >>
      Cases_on `k < LENGTH cf.cf_inst.inst_outputs`
      >- simp[] >> simp[] >> decide_tac) >>
-  drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
-  drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
-  qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
-  qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
-  `ci.inst_opcode = RET /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
-    simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
-  `MEM ci.inst_opcode [RET;RETFMP]` by simp[] >>
-  `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
-    (simp[Abbr `ren`] >> metis_tac[inl_clone_operands_nonlabel]) >>
+  return_copy_fields_tac >>
   `LENGTH (MAP ren ops) = LENGTH cf.cf_inst.inst_outputs` by simp[] >>
   `!v. MEM (Var v) (MAP ren ops) ==> ~MEM v cf.cf_inst.inst_outputs` by metis_tac[] >>
   drule_all inl_reach_return_copy_clean >> simp[]

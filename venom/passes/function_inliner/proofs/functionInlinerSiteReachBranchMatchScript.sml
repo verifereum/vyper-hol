@@ -160,18 +160,21 @@ Resume inl_reach_aligned_branch_match[selector]:
   disch_tac >> Cases >> simp[is_label_operand_def, eval_operand_def, inl_map_operand_def] >>
   rename1 `MEM (Var v) s.rc_inst.inst_operands` >>
   gen_tac >> strip_tac >>
-  `?y. lookup_var v s.rc_state = SOME y` by
-    metis_tac[optionTheory.IS_SOME_EXISTS] >>
+  `?y. eval_operand (Var v) s.rc_state = SOME y` by
+    (simp[eval_operand_def] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
   `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA]` by simp[] >>
-  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
-  drule inl_R_vars_labels >> strip_tac >>
-  `!u. Var v = Var u ==> ~retpc_var w.rw_frame.if_fn u` by simp[] >>
-  `eval_operand (Var v) w.rw_frame.if_state = SOME y` by simp[eval_operand_def] >>
-  drule_all inl_eval_mapped_operand_vars >>
-  simp[eval_operand_def, inl_map_operand_def, inl_value_agree_def] >>
-  metis_tac[word_agree_except_empty]
+  `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
+   s.rc_state.vs_labels = t.rc_state.vs_labels` by (drule inl_R_vars_labels >> simp[]) >>
+  `eval_operand (inl_map_operand w.rw_frame.if_var (Var v)) t.rc_state = SOME y` by
+    (irule inl_fit_branch_alloc_operand_eval >>
+     conj_tac >- (qexistsl_tac [`w.rw_dyn`, `w.rw_sites`] >> simp[]) >>
+     qexistsl_tac [`w.rw_births`, `C`, `s.rc_prov`, `w.rw_occ`, `w.rw_occ_params`,
+                   `s.rc_params`, `w.rw_occ_stack`, `s.rc_fn`, `s.rc_inst`, `w.rw_next`,
+                   `w.rw_owner`, `s.rc_state`, `s.rc_stack`, `s.rc_taint`, `vs`] >>
+     asm_rewrite_tac[] >> qexists_tac `P` >> simp[]) >>
+  fs[eval_operand_def, inl_map_operand_def]
 QED
 
 Finalise inl_reach_aligned_branch_match

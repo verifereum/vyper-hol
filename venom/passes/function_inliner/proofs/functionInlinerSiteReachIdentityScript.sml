@@ -77,13 +77,6 @@ Proof
   Cases_on `p` >> simp[] >> rename1 `pair_CASE p _` >> PairCases_on `p` >> simp[]
 QED
 
-Theorem identity_reachable_active[local]:
-  guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-  active_inst fn inst s
-Proof
-  rw[Once guarded_frame_reachable_cases] >> first_assum ACCEPT_TAC
-QED
-
 Theorem inl_reach_identity:
   !D C vs ist lo.
     o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
@@ -167,7 +160,7 @@ Proof
   >- (rpt strip_tac >> map_every qexists_tac [`t`,`tt`,`Rt`] >>
       simp[ld_shared_agree_refl]) >>
   rpt gen_tac >> strip_tac >>
-  `active_inst tfn ti t` by metis_tac[identity_reachable_active] >>
+  drule guarded_frame_reachable_members >> strip_tac >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
   `?n a U B HP H.
