@@ -224,6 +224,12 @@ Definition extract_labels_def:
   extract_labels _ = NONE
 End
 
+Definition resolve_label_addr_def:
+  resolve_label_addr (labels : (string, bytes32) fmap) (addr : bytes32) =
+    let matches = {lbl | FLOOKUP labels lbl = SOME addr} in
+    if SING matches then SOME (CHOICE matches) else NONE
+End
+
 (* --------------------------------------------------------------------------
    Instruction Semantics
    -------------------------------------------------------------------------- *)
@@ -724,11 +730,12 @@ Definition step_inst_base_def:
         (case inst.inst_operands of
           selector_op :: label_ops =>
             (case (eval_operand selector_op s, extract_labels label_ops) of
-              (SOME idx, SOME labels) =>
-                let i = w2n idx in
-                if i < LENGTH labels then
-                  OK (jump_to (EL i labels) s)
-                else Error "djmp: index out of range"
+              (SOME addr, SOME labels) =>
+                (case resolve_label_addr s.vs_labels addr of
+                   SOME lbl =>
+                     if MEM lbl labels then OK (jump_to lbl s)
+                     else Error "djmp: target not listed"
+                 | NONE => Error "djmp: no unique label at the target address")
             | _ => Error "djmp: undefined operand or invalid labels")
         | _ => Error "djmp requires selector and labels")
 
