@@ -1864,13 +1864,32 @@ Proof
   pop_assum SUBST1_TAC >>
   `!op. eval_operand (subst_label_map_op m op) st = eval_operand op st` by (
     rpt strip_tac >> irule eval_operand_subst_label_map >> simp[]) >>
-  simp[opcode_clause ``DJMP``, subst_label_map_op_def,
-       extract_labels_map_subst, is_terminator_def] >>
-  Cases_on `inst.inst_operands` >> simp[subst_label_map_op_def] >>
-  BasicProvers.every_case_tac >>
-  gvs[extract_labels_map_subst, listTheory.EL_MAP,
-      jump_to_def, optionTheory.OPTION_MAP_DEF] >>
-  pick_jump_witness_tac >> simp[]
+  Cases_on `inst.inst_operands` >>
+  simp[opcode_clause ``DJMP``, extract_labels_map_subst] >>
+  rename1 `inst.inst_operands = sel::ops` >>
+  Cases_on `eval_operand sel st` >> simp[] >>
+  rename1 `eval_operand sel st = SOME addr` >>
+  Cases_on `extract_labels ops` >> simp[] >>
+  rename1 `extract_labels ops = SOME labels` >>
+  Cases_on `resolve_label_addr st.vs_labels addr` >> simp[] >>
+  rename1 `resolve_label_addr st.vs_labels addr = SOME lbl` >>
+  `FLOOKUP st.vs_labels lbl = SOME addr` by
+    (qpat_x_assum `resolve_label_addr _ _ = _` mp_tac >>
+     simp[resolve_label_addr_def] >> strip_tac >>
+     gvs[pred_setTheory.SING_DEF] >>
+     pop_assum (mp_tac o Q.AP_TERM `$IN lbl`) >> simp[]) >>
+  `~MEM lbl (MAP FST m) /\ ~MEM lbl (MAP SND m)` by metis_tac[optionTheory.NOT_SOME_NONE] >>
+  `ALOOKUP m lbl = NONE` by simp[alistTheory.ALOOKUP_NONE] >>
+  `!l. (lbl = case ALOOKUP m l of NONE => l | SOME k => k) <=> lbl = l` by
+    (gen_tac >> Cases_on `ALOOKUP m l` >> simp[] >>
+     rename1 `ALOOKUP m l = SOME k` >>
+     drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+     `MEM k (MAP SND m)` by
+       (simp[listTheory.MEM_MAP] >> qexists_tac `(l,k)` >> simp[]) >>
+     eq_tac >> strip_tac >> gvs[]) >>
+  `MEM lbl (MAP (\l. case ALOOKUP m l of NONE => l | SOME k => k) labels) =
+   MEM lbl labels` by simp[listTheory.MEM_MAP] >>
+  Cases_on `MEM lbl labels` >> simp[] >> qexists_tac `lbl` >> simp[]
 QED
 
 (* Unified: for any jumping terminator, step_inst_base gives same Error or
@@ -3439,7 +3458,9 @@ Proof
   `subst_label_map_op m sel = sel` by
     (Cases_on `sel` >> gvs[stackPlanTypesTheory.is_label_operand_def,
       subst_label_map_op_def]) >>
-  simp[] >> Cases_on `eval_operand sel st` >> simp[]
+  simp[] >> Cases_on `eval_operand sel st` >> simp[] >>
+  rename1 `eval_operand sel st = SOME addr` >>
+  Cases_on `resolve_label_addr st.vs_labels addr` >> simp[]
 QED
 
 Theorem run_block_subst_term_shape[local]:
