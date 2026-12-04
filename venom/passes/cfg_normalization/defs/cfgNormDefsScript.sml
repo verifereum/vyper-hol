@@ -27,7 +27,7 @@
 
 Theory cfgNormDefs
 Ancestors
-  cfgTransform venomWf venomExecSemantics irSupply
+  cfgTransform venomWf venomExecSemantics irSupply unitLabelMap
 
 (* ===== Forwarding Store Detection ===== *)
 
@@ -263,8 +263,13 @@ Definition insert_split_supply_def:
       (func2 with fn_blocks := func2.fn_blocks ++ [split_bb],s1)
 End
 
+Definition bb_ends_in_djmp_def:
+  bb_ends_in_djmp bb <=>
+    bb.bb_instructions <> [] /\ (LAST bb.bb_instructions).inst_opcode = DJMP
+End
+
 Definition find_and_split_supply_def:
-  find_and_split_supply func s [] = (func,F,s) /\
+  find_and_split_supply func s [] = SOME (func,F,[],s) /\
   find_and_split_supply func s (bb::rest) =
     let preds = block_preds func bb.bb_label in
     if LENGTH preds <= 1 then find_and_split_supply func s rest
@@ -272,8 +277,15 @@ Definition find_and_split_supply_def:
       case FIND (\p. num_succs p > 1) preds of
         NONE => find_and_split_supply func s rest
       | SOME pred_bb =>
-          (case insert_split_supply s func pred_bb bb of (func',s1) =>
-             (func',T,s1))
+          let djmp = bb_ends_in_djmp pred_bb in
+          if djmp /\ 1 < LENGTH (FILTER bb_ends_in_djmp preds) then NONE
+          else
+            case insert_split_supply s func pred_bb bb of (func',s1) =>
+              let relabels =
+                if djmp then [(bb.bb_label,(LAST func'.fn_blocks).bb_label)]
+                else []
+              in
+                SOME (func',T,relabels,s1)
 End
 
 Definition cfg_norm_round_supply_def:
@@ -282,11 +294,17 @@ Definition cfg_norm_round_supply_def:
 End
 
 Definition cfg_norm_iter_supply_def:
-  cfg_norm_iter_supply 0 s func = (func,s) /\
+  cfg_norm_iter_supply 0 s func = SOME (func,[],s) /\
   cfg_norm_iter_supply (SUC n) s func =
-    case cfg_norm_round_supply s func of (func',changed,s1) =>
-      if changed then cfg_norm_iter_supply n s1 func'
-      else (func',s1)
+    case cfg_norm_round_supply s func of
+      NONE => NONE
+    | SOME (func',changed,relabels,s1) =>
+        if changed then
+          case cfg_norm_iter_supply n s1 func' of
+            NONE => NONE
+          | SOME (func'',rest_relabels,s2) =>
+              SOME (func'',relabels ++ rest_relabels,s2)
+        else SOME (func',relabels,s1)
 End
 
 Definition cfg_norm_function_supply_def:
@@ -295,23 +313,31 @@ Definition cfg_norm_function_supply_def:
 End
 
 Definition cfg_norm_functions_supply_def:
-  cfg_norm_functions_supply s [] = ([],s) /\
+  cfg_norm_functions_supply s [] = SOME ([],[],s) /\
   cfg_norm_functions_supply s (func::funcs) =
-    case cfg_norm_function_supply s func of (func',s1) =>
-    case cfg_norm_functions_supply s1 funcs of (funcs',s2) =>
-      (func'::funcs',s2)
+    case cfg_norm_function_supply s func of
+      NONE => NONE
+    | SOME (func',relabels,s1) =>
+        case cfg_norm_functions_supply s1 funcs of
+          NONE => NONE
+        | SOME (funcs',rest_relabels,s2) =>
+            SOME (func'::funcs',relabels ++ rest_relabels,s2)
 End
 
 Definition cfg_norm_context_supply_def:
   cfg_norm_context_supply s ctx =
-    case cfg_norm_functions_supply s ctx.ctx_functions of (funcs,s1) =>
-      (ctx with ctx_functions := funcs,s1)
+    case cfg_norm_functions_supply s ctx.ctx_functions of
+      NONE => NONE
+    | SOME (funcs,relabels,s1) =>
+        SOME (ctx with ctx_functions := funcs,relabels,s1)
 End
 
 Definition cfg_norm_unit_supply_def:
   cfg_norm_unit_supply s unit =
-    case cfg_norm_context_supply s unit.cu_context of (ctx,s1) =>
-      (unit with cu_context := ctx,s1)
+    case cfg_norm_context_supply s unit.cu_context of
+      NONE => NONE
+    | SOME (ctx,relabels,s1) =>
+        SOME (apply_unit_data_relabels relabels (unit with cu_context := ctx),s1)
 End
 
 Definition cfg_norm_configured_with_supply_def:
