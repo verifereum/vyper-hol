@@ -298,13 +298,11 @@ Theorem execute_configured_fn_pass_lower_dload[simp]:
     (CFP_Simple VP_LowerDload) unit s fn =
   case lower_dload_function_supply s fn of
     (fn',s') =>
-      let s'' =
-        if MEM "code_end" s'.irs_used_labels then s'
-        else s' with irs_used_labels := "code_end" :: s'.irs_used_labels
-      in
-        SOME <| fpo_function := fn'; fpo_label_map := [];
-                fpo_data_relabels := [];
-                fpo_supply := s'' |>
+      SOME <| fpo_function := fn'; fpo_label_map := [];
+              fpo_data_relabels := [];
+              fpo_supply :=
+                (if MEM "code_end" s'.irs_used_labels then s'
+                 else s' with irs_used_labels := "code_end" :: s'.irs_used_labels) |>
 Proof
   simp[execute_configured_fn_pass_def]
 QED
