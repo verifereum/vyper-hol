@@ -3,6 +3,7 @@ Ancestors
   vyperBalanceOverflow
   vyperCallFiniteStorage
   vyperFiniteStoragePreservation
+  vyperStorageTraceRoots
   vyperImmutableAccessFrame
   vyperLogPreservation
   vyperEvalPureExpr
