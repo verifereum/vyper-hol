@@ -87,17 +87,10 @@ Theorem find_split_label_absent[local]:
   find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
   cfg_label_absent "runtime_begin" fn'
 Proof
-  Induct_on `bbs` >> rpt strip_tac
-  >- gvs[find_and_split_supply_def] >>
-  Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[]) >>
-  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[]) >>
-  Cases_on `insert_split_supply s fn x h` >>
-  gvs[find_and_split_supply_def] >>
-  `MEM x (block_preds fn h.bb_label)` by metis_tac[cfgNormSupplyProofsTheory.FIND_SOME_MEM] >>
-  `MEM x fn.fn_blocks` by gvs[block_preds_def, MEM_FILTER] >>
-  metis_tac[insert_split_label_absent]
+  rpt strip_tac >>
+  drule cfgNormSupplySimTheory.find_and_split_supply_cases >> strip_tac
+  >- gvs[] >>
+  fs[EVERY_MEM] >> metis_tac[insert_split_label_absent]
 QED
 
 Theorem iter_label_absent[local]:
@@ -108,13 +101,20 @@ Theorem iter_label_absent[local]:
 Proof
   Induct >> rpt strip_tac
   >- gvs[cfg_norm_iter_supply_def] >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,round_rels,s1)` >>
   `cfg_label_absent "runtime_begin" fn1` by
-    (irule find_split_label_absent >>
-     qexistsl [`fn.fn_blocks`, `changed`, `fn`, `s`, `s1`] >>
-     gvs[cfg_norm_round_supply_def, EVERY_MEM]) >>
-  gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >> metis_tac[]
+    (fs[cfg_norm_round_supply_def] >>
+     `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by simp[EVERY_MEM] >>
+     drule_all find_split_label_absent >> simp[]) >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  gvs[cfg_norm_iter_supply_def] >> metis_tac[]
 QED
 
 Theorem cfgnorm_pass_no_runtime_begin:
