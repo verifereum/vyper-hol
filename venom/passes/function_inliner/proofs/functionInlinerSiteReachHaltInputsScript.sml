@@ -59,11 +59,6 @@ Proof
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
-  `~in_revert_forward s.rc_fn s.rc_state` by
-    (strip_tac >> fs[wf_function_def, in_revert_forward_def] >>
-     drule_all active_inst_block_lookup >> strip_tac >>
-     `s.rc_inst.inst_opcode = RETURNDATACOPY \/ s.rc_inst.inst_opcode = REVERT` by
-       metis_tac[revert_forward_at_opcode, SOME_11] >> fs[]) >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
   drule_all inl_reach_halt_effect_clean_operand >> metis_tac[]
 QED

@@ -36,17 +36,6 @@ Proof
   simp[inl_effect_outputs_def]
 QED
 
-Theorem aligned_effect_not_forward[local]:
-  wf_function fn /\ active_inst fn i s /\
-  MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
-  ~in_revert_forward fn s
-Proof
-  strip_tac >> `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  drule_all active_inst_block_lookup >> strip_tac >>
-  simp[in_revert_forward_def] >> rpt strip_tac >> gvs[] >>
-  drule_all revert_forward_at_opcode >> gvs[MEM]
-QED
-
 Theorem aligned_effect_qualify[local]:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
@@ -83,7 +72,6 @@ Proof
   `s.rc_inst.inst_opcode <> PHI` by fs[] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
-  `~in_revert_forward s.rc_fn s.rc_state` by (drule_all aligned_effect_not_forward >> simp[]) >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
   drule_all inl_reach_halt_effect_clean_operand >> strip_tac >>
   simp[] >> rpt gen_tac >> strip_tac >>

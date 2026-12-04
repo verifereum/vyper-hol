@@ -118,7 +118,9 @@ Theorem inl_reach_range_size[local]:
 Proof
   Cases_on `writing` >> strip_tac >>
   qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
-  Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
+  Cases_on `i.inst_opcode` >>
+  ASM_REWRITE_TAC [mem_read_ops_def, mem_write_ops_def, opcode_case_def] >>
+  simp[] >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
   gvs[mem_read_ops_def, mem_write_ops_def, MAP_REVERSE, inl_map_operand_def] >>
   TRY (rpt strip_tac >> gvs[AllCaseEqs(), inl_map_operand_def] >> NO_TAC) >>
@@ -199,7 +201,9 @@ Theorem inl_reach_range_untainted[local]:
 Proof
   Cases_on `writing` >> strip_tac >>
   qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
-  Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
+  Cases_on `i.inst_opcode` >>
+  ASM_REWRITE_TAC [mem_read_ops_def, mem_write_ops_def, opcode_case_def] >>
+  simp[] >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
   gvs[] >> rpt strip_tac >>
   TRY (drule_then assume_tac

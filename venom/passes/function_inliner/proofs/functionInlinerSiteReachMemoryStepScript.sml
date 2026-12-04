@@ -160,8 +160,9 @@ Theorem inl_reach_memory_opcodes[local]:
   ~MEM i.inst_opcode [ALLOCA;DALLOCA;SETFMP;INVOKE;PHI;PARAM;ADD;SUB;ASSIGN;
                       CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]
 Proof
-  Cases_on `i.inst_opcode` >> simp[inl_reach_memory_inputs_def, is_terminator_def,
-    is_alloca_op_def, is_ext_call_op_def]
+  strip_tac >> conj_tac >- fs[inl_reach_memory_inputs_def] >>
+  drule inl_reach_memory_family >> simp[MEM] >> strip_tac >>
+  simp[is_terminator_def, is_alloca_op_def, is_ext_call_op_def]
 QED
 
 Theorem inl_reach_empty_fresh[local]:

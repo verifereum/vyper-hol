@@ -14,7 +14,7 @@ Ancestors
   functionInlinerDefs functionInlinerSiteLayout string callLayoutDefs
   unitTransformDefs venomExecProofs contextRawReachable functionInlinerOrigin
   ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound stackPlanTypes
-  functionInlinerSiteCall functionInlinerSiteShape
+  functionInlinerSiteCall functionInlinerSiteShape pointerConfinedDefs memSafeRun
 
 Theorem aligned_source_cursor[local]:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
@@ -484,8 +484,9 @@ Theorem inl_reach_halt_effect_clean_operand:
   occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
-  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
+  active_inst fn i s /\ wf_function fn /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
   MEM i.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
+  ~in_revert_forward fn s /\
   !op. MEM op i.inst_operands ==>
     op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v) /\
     ((FILTER ($= op) i.inst_operands = [op] ==>
@@ -493,7 +494,16 @@ Theorem inl_reach_halt_effect_clean_operand:
            io.iao_ofst <> op) ==> op_prov G op = NONE)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule inl_reach_source_clean_operand >> simp[] >>
-  disch_then irule >>
-  fs[occurrence_annotation_ok_def, is_pointer_preserving_op_def, retpc_use_ok_def]
+  conj_tac
+  >- (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+      drule_all active_inst_block_lookup >> strip_tac >>
+      simp[in_revert_forward_def] >> rpt strip_tac >> gvs[] >>
+      drule_all revert_forward_at_opcode >> fs[MEM]) >>
+  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
+    fs[occurrence_annotation_ok_def] >>
+  `(!v. ~retpc_use_ok i v) /\ ~is_pointer_preserving_op i.inst_opcode /\
+   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
+   ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
+  drule_all inl_reach_source_clean_operand >> simp[]
 QED
