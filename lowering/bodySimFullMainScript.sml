@@ -14,7 +14,7 @@ Ancestors compileUnit bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv b
   bodyCallLiveness s1PrefixSyntaxCalls bodyStorageCases[qualified] vyperCreate[qualified]
   vyperTypeEvalProofs[qualified] vyperContext[qualified]
   bodySimFullMainWidenedFacts
-  bodyExprPreFacts[qualified] bodyFullRaiseCustomErrorSupport[qualified]
+  bodyExprPreFacts[qualified]
   gasOutcomeExprStmtSourceMods[qualified]
 
 val _ = Parse.hide "body";
@@ -200,7 +200,7 @@ Proof
      disch_then (qspecl_then [`bindings`, `Raise (RaiseCustomError err)`,
        `ret_ty`, `env'`] mp_tac) >> simp[]) >>
   irule (Q.SPEC `main_module (mods : (num option # toplevel list) list)`
-    bodyFullRaiseCustomErrorSupportTheory.compile_raise_custom_frag_full_at_support) >>
+    bodyFullRaiseCustomErrorTheory.compile_raise_custom_frag_full_at_support) >>
   asm_rewrite_tac[] >>
   qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
   asm_rewrite_tac[]
