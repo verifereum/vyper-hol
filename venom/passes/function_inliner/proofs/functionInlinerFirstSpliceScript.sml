@@ -93,14 +93,8 @@ Proof
   conj_asm1_tac
   >- (rpt gen_tac >> Cases_on `inline_one_site callee callee id st` >> simp[] >>
       PairCases_on `x` >> drule inline_one_site_selected_call >> strip_tac >>
-      `ctx_wf (reachable_ctx C)` by
-        fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
-      drule_all fcgAnalysisPropsTheory.invoke_direct_call >> strip_tac >>
-      fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]) >>
-  `ctx_wf C` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+      metis_tac[inliner_reachable_call_target_not_self]) >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
   Cases_on `fcg_get_call_sites (fcg_analyze C) callee.fn_name` >> gvs[] >>
   rename1 `fcg_get_call_sites _ _ = site::sites` >>
   `MEM site (fcg_get_call_sites (fcg_analyze C) callee.fn_name)` by simp[] >>
@@ -119,7 +113,7 @@ Proof
   rename1 `inline_one_site src callee _ _ = SOME (out,st)` >>
   `src.fn_name <> callee.fn_name` by
     (strip_tac >> `MEM src C.ctx_functions` by simp[] >>
-     `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by fs[inliner_shape_ok_def] >>
+     `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
      drule_all venomInstPropsTheory.lookup_function_self >>
      qpat_x_assum `C.ctx_functions = _` kall_tac >> simp[] >>
      disch_then SUBST_ALL_TAC >>

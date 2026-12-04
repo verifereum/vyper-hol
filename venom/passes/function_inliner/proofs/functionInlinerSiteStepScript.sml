@@ -17,12 +17,21 @@ Ancestors
   contextCodegenRel venomOperandProps
   ptrDiscipline unitShapeDefs
   unitTransformDefs functionInlinerDefs venomExecSemantics venomInst
-  venomState finite_map pred_set words list arithmetic
+  venomState venomWf finite_map pred_set words list arithmetic
 
 fun inl_step_opcode opc =
   valOf (List.find (fn th =>
     aconv opc (rhs (#1 (dest_imp (#2 (strip_forall (concl th)))))))
     (CONJUNCTS step_inst_base_opcode_eqs));
+
+Theorem inl_sha3_inst_shape:
+  i.inst_opcode = SHA3 /\ inst_wf i ==>
+  ?a b v. i.inst_operands = [a;b] /\ i.inst_outputs = [v]
+Proof
+  strip_tac >>
+  qpat_x_assum `inst_wf i` mp_tac >>
+  simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]
+QED
 
 Definition inl_effect_result_def:
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i r r' <=>
@@ -1421,6 +1430,29 @@ Proof
   decide_tac
 QED
 
+Theorem inl_alloca_step_annotations:
+  i.inst_opcode = ALLOCA /\ i.inst_outputs = [v] /\
+  FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
+  step_prov PG G i sp = G |+ (v,(b,z)) /\
+  occurrence_step own HP H i sp = H |+ (v,(own,i.inst_id))
+Proof
+  simp[step_prov_def, out_prov_def, set_prov_def, occurrence_step_def,
+       occurrence_out_def]
+QED
+
+Theorem inl_alloc_step_taint:
+  MEM i.inst_opcode [ALLOCA; DALLOCA] /\ i.inst_operands = [op] /\
+  i.inst_outputs = [v] ==>
+  step_taint i s sp tn = tn with <| t_mem := tn.t_mem UNION new_site_bytes s sp;
+                                     t_var := tn.t_var |+ (v,{}) |>
+Proof
+  strip_tac >> gvs[step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
+       codegenRelTheory.source_memory_write_ranges_def, range_bytes_def,
+       store_taint_def, adopt_reset_def, imm_taint_def, out_taint_def,
+       taint_component_equality, set_var_taint_def] >>
+  Cases_on `eval_operand op s` >> simp[EXTENSION]
+QED
+
 Theorem inl_dalloca_relation_step:
   inl_R lo D tn sites dyn clone_ids (f::fs) t /\
   inst.inst_opcode = DALLOCA /\ inst.inst_operands = [op] /\
@@ -1476,9 +1508,7 @@ Proof
   qabbrev_tac `tn' = step_taint inst s s' tn` >>
   `tn' = tn with <| t_mem := tn.t_mem UNION new_site_bytes s s';
        t_var := tn.t_var |+ (v,{}) |>` by
-    (simp[Abbr`tn'`, step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
-      source_memory_write_ranges_def, range_bytes_def, store_taint_def, adopt_reset_def,
-      imm_taint_def, out_taint_def, set_var_taint_def, taint_component_equality]) >>
+    (simp_tac bool_ss [Abbr`tn'`] >> irule inl_alloc_step_taint >> simp[]) >>
   `inl_site_memory_agree sites dyn' lo tn'.t_mem s0.vs_memory t0.vs_memory` by
     (`tn.t_mem SUBSET tn'.t_mem /\ !j. j < z ==> b+j IN tn'.t_mem` by
       (simp[Abbr`b`, Abbr`s'`, update_var_def, new_site_bytes_def] >>
@@ -1930,6 +1960,20 @@ Proof
   qpat_assum `f.if_state.vs_call_ctx = t.vs_call_ctx`
     (fn th => PURE_REWRITE_TAC [GSYM th]) >>
   irule ld_shared_logs_append >> asm_rewrite_tac[]
+QED
+
+Theorem inl_nooutput_effect:
+  i.inst_outputs = [] /\ f.if_tvar = tn.t_var /\
+  inl_R lo D (step_taint i f.if_state post tn) sites dyn clone_ids ((f with if_state := post)::rest) tp ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (OK tp)
+Proof
+  strip_tac >> simp[inl_effect_result_def, LET_THM] >>
+  `((f with if_state := post) =
+    f with <|if_state := post; if_occ := occurrence_step f.if_owner HP f.if_occ i post;
+             if_prov := step_prov PG f.if_prov i post;
+             if_tvar := (step_taint i f.if_state post tn).t_var|>)` suffices_by metis_tac[] >>
+  simp[inl_frame_component_equality, occurrence_step_def, step_prov_def, set_prov_def,
+       step_taint_def, set_var_taint_def, DRESTRICT_UNIV]
 QED
 
 Theorem inl_memory_observation_step:

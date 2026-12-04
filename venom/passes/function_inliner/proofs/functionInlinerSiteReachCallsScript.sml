@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachCalls
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
   functionInlinerSiteCall functionInlinerSiteStep functionInlinerSiteRun
   o1LowerDloadJointPop lowerDloadPtrInvoke fnFrameBoundaryInvoke
@@ -107,7 +108,7 @@ Proof
   `nm = callee.fn_name` by fs[decode_invoke_def, AllCaseEqs()] >>
   `MEM callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
   `lookup_function nm C.ctx_functions = SOME callee` by
-    (fs[inliner_shape_ok_def, LET_THM] >> metis_tac[intCallLookupTheory.lookup_function_distinct_mem]) >>
+    metis_tac[inliner_reachable_fn_lookup_self] >>
   `o1_fn_shape (reachable_ctx C) callee` by
     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
   qexists_tac `callee` >> asm_rewrite_tac[] >>

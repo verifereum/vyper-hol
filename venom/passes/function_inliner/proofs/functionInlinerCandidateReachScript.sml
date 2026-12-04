@@ -98,7 +98,7 @@ Proof
       irule splice_invoke_edges >> simp[] >> metis_tac[]) >>
   rpt strip_tac >>
   `lookup_function callee.fn_name C.ctx_functions = SOME callee` by
-    (irule venomInstPropsTheory.lookup_function_self >> fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER]) >>
+    metis_tac[inliner_reachable_fn_lookup_self] >>
   gvs[] >> irule splice_invoke_edges >> simp[] >> metis_tac[]
 QED
 
@@ -139,14 +139,13 @@ Theorem inline_at_site_reachable_other:
    fcg_is_reachable (fcg_analyze C) nm)
 Proof
   strip_tac >> iff_tac >- metis_tac[inline_at_site_reachable_name] >> strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by fs[inliner_shape_ok_def] >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
   drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
   qabbrev_tac `C' = C with ctx_functions := fns` >>
   `ctx_wf C` by
     metis_tac[inliner_shape_ctx_wf] >>
-  `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry` by
-    (simp[Abbr `C'`, ctx_fn_names_def] >> metis_tac[inline_at_site_fn_names]) >>
-  `ctx_wf C'` by fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
+  `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry /\ ctx_wf C'` by
+    (simp[Abbr `C'`] >> metis_tac[inline_at_site_context_shape]) >>
   drule_all fcg_analyze_reachable_sound >> strip_tac >>
   `MEM nm (ctx_fn_names C)` by metis_tac[fcg_analyze_reachable_in_context] >>
   `MEM caller (reachable_ctx C).ctx_functions` by

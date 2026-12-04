@@ -626,23 +626,6 @@ Proof
   irule (SIMP_RULE (srw_ss()) [LET_THM] inl_affine_step) >> simp[]
 QED
 
-Theorem inl_fit_nooutput_effect:
-  i.inst_outputs = [] /\ f.if_tvar = tn.t_var /\
-  inl_R lo D (step_taint i f.if_state post tn) sites dyn clone_ids
-    ((f with if_state := post)::rest) target_post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (OK target_post)
-Proof
-  strip_tac >>
-  `occurrence_step f.if_owner HP f.if_occ i post = f.if_occ /\
-   step_prov PG f.if_prov i post = f.if_prov /\
-   (step_taint i f.if_state post tn).t_var = f.if_tvar` by
-    simp[occurrence_step_def, step_prov_def, set_prov_def,
-         step_taint_def, LET_THM, set_var_taint_def, DRESTRICT_UNIV] >>
-  simp[inl_effect_result_def, LET_THM] >>
-  `f with <|if_state := post; if_occ := f.if_occ; if_prov := f.if_prov; if_tvar := tn.t_var|> =
-   f with if_state := post` by simp[inl_frame_component_equality] >> simp[]
-QED
-
 Theorem inl_fit_request_scope:
   inliner_guarded_taint D C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE ==>

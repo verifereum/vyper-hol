@@ -171,10 +171,7 @@ Theorem inl_reach_clone_ret_resume_source:
     inl_reach_guarded vs C (inl_reach_return_cursor s cf stk next sp)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
-   cf.cf_state.vs_inst_idx = site.site_index` by
-    (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_saved_frame_def,
-        inl_site_frame_position_def] >> metis_tac[]) >>
+  drule_all inl_reach_saved_caller_position >> strip_tac >>
   `wf_function cf.cf_fn /\
    lookup_block site.site_block.bb_label cf.cf_fn.fn_blocks = SOME site.site_block /\
    SUC site.site_index < LENGTH site.site_block.bb_instructions` by

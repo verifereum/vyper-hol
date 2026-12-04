@@ -5,7 +5,7 @@ Ancestors
   functionInlinerContract frameRawProjection contextRawReachable ctxLookupAgree
   ctxLookupAgreeHelpers allocaFrontierBound
   o1PassContract o1LowerDloadOccurrence o1LowerDloadJointScalar
-  frameRelocationGuardedValues ptrDiscipline pointerConfinedDefs memLocDefs
+  frameRelocationCleanOperands frameRelocationGuardedValues ptrDiscipline pointerConfinedDefs memLocDefs
   unitShapeDefs unitTransformDefs venomWf venomInst venomExecSemantics words list
 
 (* Reachable-context shape applies at any finite source prefix, without a
@@ -20,22 +20,18 @@ Theorem inl_fit_reachable_fn_shape:
     (j.inst_opcode = INVOKE ==> ALL_DISTINCT j.inst_outputs)) (fn_insts fn)
 Proof
   strip_tac >>
-  `ctx_wf C` by
-    (qpat_x_assum `inliner_shape_ok C` mp_tac >>
-     simp[inliner_shape_ok_def, o1_ctx_shape_def, LET_THM, ctx_wf_def,
-          ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-          reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >> metis_tac[]) >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
   drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
   fs[inliner_shape_ok_def, o1_ctx_shape_def, LET_THM, EVERY_MEM] >>
   rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
-Theorem inl_fit_dalloca_scalar:
+Theorem inl_fit_branch_alloc_operand_clean:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   taint_ok fn tn i s /\ active_inst fn i s /\ opaque_use_ok fn /\
-  i.inst_opcode = DALLOCA /\ i.inst_operands = [op] ==>
+  MEM i.inst_opcode [JNZ;DALLOCA] /\ MEM op i.inst_operands ==>
   op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
@@ -45,12 +41,11 @@ Proof
   `op_prov G op = NONE /\ op_prov H op = NONE` by
     (drule inl_scalar_operand_provenance >>
      disch_then (qspec_then `op` mp_tac) >>
-     simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
+     fs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
      metis_tac[]) >>
-  `op_taint tn op = {}` by
-    (qpat_assum `taint_ok fn tn i s`
-       (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
-     simp[]) >>
+  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    fs[MEM] >>
+  `op_taint tn op = {}` by metis_tac[taint_ok_operand_exclusion] >>
   simp[] >> gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
   conj_tac >- simp[] >>
   qexistsl_tac [`i`, `s`] >> gvs[retpc_use_ok_def]
@@ -83,7 +78,8 @@ Proof
   `active_inst fn i s` by metis_tac[raw_reachable_active] >>
   `opaque_use_ok fn` by (drule_all inl_fit_reachable_fn_shape >> simp[]) >>
   `taint_ok fn tn i s` by (fs[inliner_guarded_access_def] >> metis_tac[]) >>
-  drule_all inl_fit_dalloca_scalar >> strip_tac >>
+  `MEM i.inst_opcode [JNZ;DALLOCA] /\ MEM op i.inst_operands` by simp[] >>
+  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
   `inl_vars_agree sites dyn f a.ia_state /\
    f.if_state.vs_labels = a.ia_state.vs_labels /\
    w2n f.if_state.vs_fmp <= w2n a.ia_state.vs_fmp` by fs[inl_R_def, LET_THM] >>

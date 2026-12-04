@@ -98,9 +98,7 @@ Proof
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (ACCEPT_TAC o SIMP_RULE (srw_ss()) [op_prov_def] o CONJUNCT1 o CONJUNCT2)) >>
   `access_ok lo frame.if_prov frame.if_fn inst frame.if_state` by
-    (fs[inliner_guarded_access_def] >>
-     qpat_assum `!a b c d e f g. guarded_frame_reachable vs C a b c d e f g ==> _`
-       (fn th => drule th >> simp[])) >>
+    metis_tac[inliner_guarded_frame_access] >>
   `?b z x y. FLOOKUP frame.if_prov a = SOME (b,z) /\
       FLOOKUP frame.if_prov d = SOME (b,z) /\ 0 < z /\
       eval_operand (Var a) frame.if_state = SOME x /\

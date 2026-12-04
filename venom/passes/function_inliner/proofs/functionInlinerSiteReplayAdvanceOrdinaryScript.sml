@@ -49,8 +49,7 @@ Proof
     metis_tac[occ_frame_reachable_annotation, active_inst_mem_fn_insts] >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    (drule occ_frame_reachable_annotation >> disch_then (qspec_then `lo` mp_tac) >>
-     simp[occurrence_annotation_ok_def]) >>
+    metis_tac[inl_occurrence_env_of_reachable] >>
   `~MEM i.inst_opcode [MEMTOP;DRET;GETFMP;SETFMP;RETFMP;FMP_PARAM]` by
     (drule_all ld_ctx_ptr_excluded_opcodes >> simp[]) >>
   `i.inst_opcode <> OFFSET` by fs[inst_shape_ok_def] >>

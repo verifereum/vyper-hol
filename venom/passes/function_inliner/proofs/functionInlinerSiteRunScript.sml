@@ -1176,15 +1176,11 @@ Proof
   `!vals t. run_context fuel C vs <> IntRet vals t` by
     (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >>
      `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `ctx_wf C` by
-       (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_has_entry_def,
-           ctx_distinct_fn_names_def, ctx_fn_names_def, MEM_MAP] >>
-        metis_tac[lookup_function_MEM]) >>
+     `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (simp[reachable_ctx_def, MEM_FILTER] >>
         metis_tac[fcg_analyze_entry_reachable, lookup_function_MEM]) >>
-     `o1_fn_shape (reachable_ctx C) fn` by
-       fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
+     `o1_fn_shape (reachable_ctx C) fn` by metis_tac[inliner_reachable_fn_shape] >>
      gvs[o1_fn_shape_def, entry_fn_no_return_def, reachable_ctx_def]) >>
   Cases_on `r` >> gvs[terminates_def] >> metis_tac[run_context_not_ok]
 QED
@@ -2908,6 +2904,67 @@ Definition inl_site_layout_def:
       {inst.inst_id | MEM inst (fn_insts caller) /\ inst.inst_opcode = ALLOCA}
 End
 
+Theorem inl_site_selected_invoke:
+  inl_site_layout C C' id ist ist' site ==>
+  site.site_index < LENGTH site.site_block.bb_instructions /\
+  (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE
+Proof
+  rw[inl_site_layout_def, LET_THM] >>
+  fs[get_instruction_def, AllCaseEqs()]
+QED
+
+Theorem inliner_site_callee_entry_label:
+  inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site ==>
+  fn_entry_label site.site_callee = SOME site.site_callee.fn_name
+Proof
+  strip_tac >>
+  `MEM site.site_callee (reachable_ctx C).ctx_functions` by
+    fs[inl_site_layout_def, LET_THM] >>
+  drule_all inliner_reachable_fn_shape >> simp[o1_fn_shape_def, fn_shape_ok_def]
+QED
+
+Theorem inl_site_caller_fetch_at:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  active_inst site.site_caller i s /\ i.inst_opcode <> PHI /\
+  inl_caller_pc site.site_block.bb_label site.site_index site.site_return s t /\
+  active_inst site.site_target j t ==>
+  if s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index
+  then j.inst_opcode = JMP /\ j.inst_operands = [Label (STRCAT site.site_prefix lbl)]
+  else j = i
+Proof
+  strip_tac >>
+  `?k. active_inst site.site_target k t /\
+    (if s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index
+     then k.inst_opcode = JMP /\ k.inst_operands = [Label (STRCAT site.site_prefix lbl)]
+     else k = i)` by
+    (irule inl_site_caller_active >>
+     fs[inl_site_layout_def, LET_THM, wf_function_def] >> metis_tac[DECIDE ``SUC n < m ==> n < m``]) >>
+  `ALL_DISTINCT (fn_labels site.site_target)` by
+    fs[inl_site_layout_def, LET_THM, wf_function_def] >>
+  `k = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  metis_tac[]
+QED
+
+Theorem inl_site_position_wf:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn ==>
+  wf_function a.ia_fn /\ INJ f.if_var UNIV UNIV
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
+  Cases_on `fs` >> fs[inl_site_frame_position_def, INJ_DEF, STRCAT_11] >>
+  Cases_on `f.if_fn = site.site_caller` >> fs[]
+QED
+
+Theorem inl_occurrence_env_of_reachable:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
+Proof
+  strip_tac >> drule occ_frame_reachable_annotation >>
+  disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]
+QED
+
 Theorem inl_site_layout:
   inline_at_site reach callee id C.ctx_functions ist = (fns,ist') /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -2920,7 +2977,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `EVERY wf_function C.ctx_functions /\
     ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    fs[inliner_shape_ok_def, LET_THM] >>
+    metis_tac[inliner_shape_context_functions] >>
   drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
   disj2_tac >>
   `MEM caller C.ctx_functions /\ MEM callee C.ctx_functions /\
@@ -3283,13 +3340,9 @@ Proof
        (qspecl_then [`bb`, `s.vs_inst_idx`, `s.vs_inst_idx + sz`] mp_tac o
         PURE_REWRITE_RULE [rfp_cut_safe_at_def]) >>
      simp[]) >>
-  `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-     Cases_on `fs` >> fs[inl_site_frame_position_def] >>
-     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
-  `INJ f.if_var UNIV UNIV` by
-    (Cases_on `fs` >> fs[inl_site_frame_position_def] >>
-     simp[INJ_DEF, STRCAT_11]) >>
+  `wf_function f.if_fn` by simp[] >>
+  drule_all inl_site_position_wf >> strip_tac >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by fs[wf_function_def] >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     metis_tac[active_inst_block_lookup, wf_function_def, optionTheory.SOME_11] >>
   `inst.inst_opcode = RETURNDATACOPY` by

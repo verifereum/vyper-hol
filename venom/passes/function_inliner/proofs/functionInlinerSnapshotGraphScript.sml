@@ -41,11 +41,7 @@ Proof
       metis_tac[]) >>
   strip_tac >>
   `fn.fn_name <> k` by
-    (`EVERY (o1_fn_shape (reachable_ctx G)) (reachable_ctx G).ctx_functions` by
-       fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
-     `MEM fn.fn_name (fn_labels fn)` by metis_tac[EVERY_MEM, o1_fn_shape_name_label] >>
-     drule_all_then assume_tac inliner_reachable_call_target_external >>
-     metis_tac[]) >>
+    metis_tac[inliner_reachable_call_target_not_self] >>
   fs[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >>
   `fcg_is_reachable (fcg_analyze H) fn.fn_name` by metis_tac[] >>
   Cases_on `fn = caller` >> gvs[]
@@ -85,11 +81,7 @@ Proof
   `MEM caller (reachable_ctx G).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >> metis_tac[EVERY_MEM]) >>
   `caller.fn_name <> callee.fn_name` by
-    (`EVERY (o1_fn_shape (reachable_ctx G)) (reachable_ctx G).ctx_functions` by
-       fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
-     `MEM caller.fn_name (fn_labels caller)` by metis_tac[EVERY_MEM, o1_fn_shape_name_label] >>
-     drule_all_then assume_tac inliner_reachable_call_target_external >>
-     metis_tac[]) >>
+    metis_tac[inliner_reachable_call_target_not_self] >>
   conj_tac
   >- (`callee <> caller` by metis_tac[] >>
       qpat_x_assum `MEM callee (reachable_ctx G).ctx_functions` mp_tac >>

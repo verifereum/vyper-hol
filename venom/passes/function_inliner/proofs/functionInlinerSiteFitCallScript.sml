@@ -88,8 +88,7 @@ Proof
   `ci.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   `~MEM nm (fn_labels fn)` by metis_tac[inliner_reachable_call_target_external] >>
   `label_positions_ok ci /\ opaque_use_ok fn` by
-    (qpat_x_assum `inliner_shape_ok _` mp_tac >>
-     simp[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_reachable_inst_labels] >>
   simp[] >> rpt conj_tac
   >- fs[EVERY_MEM]
   >- (qpat_x_assum `label_positions_ok ci` mp_tac >>
@@ -208,15 +207,6 @@ Proof
   qexists_tac `i` >> simp[]
 QED
 
-Triviality inl_fit_R_call_taint:
-  inl_R lo D tn sites dyn clone_ids frames t ==>
-  inl_R lo D (tn with t_var := FEMPTY) sites dyn clone_ids frames t
-Proof
-  `!addr s. ld_shared_agree D addr (tn with t_var := FEMPTY) s t <=>
-             ld_shared_agree D addr tn s t` by simp[ld_shared_agree_def] >>
-  simp[inl_R_def, LET_THM]
-QED
-
 Triviality inl_fit_retained_child_position:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
@@ -261,7 +251,7 @@ Proof
   qexists_tac `<|ia_fn := tfn; ia_entry := ts; ia_inst := j; ia_state := ts|>` >>
   Cases_on `fn = site.site_caller` >>
   gvs[inl_at_activation_def, inl_target_call_def, inl_site_frame_position_def,
-      inl_caller_pc_def, LET_THM, inl_fit_R_call_taint] >> metis_tac[]
+      inl_caller_pc_def, LET_THM, inl_R_clear_var_taint] >> metis_tac[]
 QED
 
 Triviality inl_fit_splice_child_position:
@@ -285,13 +275,11 @@ Triviality inl_fit_splice_child_position:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_fit_call_entry_fields >> strip_tac >>
+  drule inl_site_selected_invoke >> strip_tac >>
   fs[inl_site_layout_def, LET_THM, inl_site_frame_position_def, inl_caller_pc_def,
      inl_at_activation_def] >>
   `MEM lbl (fn_labels site.site_callee)` by
     (simp[fn_labels_def, MEM_MAP] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    fs[get_instruction_def, AllCaseEqs()] >>
   `bb.bb_instructions <> []` by
     (drule lookup_block_MEM >> fs[wf_function_def, bb_well_formed_def] >> metis_tac[]) >>
   `~MEM (STRCAT site.site_prefix lbl) (fn_labels site.site_caller) /\
@@ -303,7 +291,7 @@ Proof
   qexists_tac `a with <| ia_inst := first; ia_state := ts |>` >>
   `inl_available g.if_var cs ts /\ inl_available f.if_var f.if_state ts` by
     gvs[inl_available_def, lookup_var_def, jump_to_def, Abbr`ts`] >>
-  gvs[inl_at_activation_def, inl_site_frame_position_def, inl_fit_R_call_taint] >>
+  gvs[inl_at_activation_def, inl_site_frame_position_def, inl_R_clear_var_taint] >>
   simp[Abbr`ts`, jump_to_def]
 QED
 
@@ -384,10 +372,8 @@ Proof
   qpat_x_assum `q' = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
   `inliner_shape_ok C /\ ctx_wf C` by
     (qpat_assum `inliner_guarded_site_inv _ _ _ _` mp_tac >>
-     PURE_REWRITE_TAC [inliner_guarded_site_inv_def] >> strip_tac >>
-     fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_distinct_fn_names_def,
-        ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >>
-     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
+     PURE_REWRITE_TAC [inliner_guarded_site_inv_def] >>
+     metis_tac[inliner_shape_ctx_wf]) >>
   `taint_ok fn tn ci s` by
     (qpat_assum `inliner_guarded_access _ _ _` (strip_assume_tac o REWRITE_RULE [inliner_guarded_access_def]) >>
      qpat_assum `guarded_frame_reachable vs C stk PG G tn fn ci s` (fn th => first_x_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
@@ -406,10 +392,8 @@ Resume inl_fit_call_at[splice]:
        (strip_assume_tac o PURE_REWRITE_RULE [inl_site_layout_def, LET_THM]) >>
      `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
      drule_all active_inst_block_lookup >> strip_tac >>
-     `MEM site.site_callee C.ctx_functions /\
-      ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)` by
-       fs[reachable_ctx_def, MEM_FILTER, inliner_shape_ok_def, LET_THM] >>
-     drule_all intCallLookupTheory.lookup_function_distinct_mem >> strip_tac >>
+     `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
+       metis_tac[inliner_reachable_fn_lookup_self] >>
      gvs[] >> metis_tac[optionTheory.SOME_11, CONS_11]) >>
   qpat_x_assum `callee = _` SUBST_ALL_TAC >>
   `~a.ia_state.vs_halted` by

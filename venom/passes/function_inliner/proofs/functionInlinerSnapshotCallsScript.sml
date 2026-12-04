@@ -152,11 +152,7 @@ Proof
               i.inst_operands = Label callee.fn_name::args)` suffices_by
     metis_tac[clone_function_invoke_targets] >>
   rpt strip_tac >>
-  `EVERY (o1_fn_shape (reachable_ctx G)) (reachable_ctx G).ctx_functions` by
-    fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
-  `MEM callee.fn_name (fn_labels callee)` by metis_tac[EVERY_MEM, o1_fn_shape_name_label] >>
-  drule_all_then assume_tac inliner_reachable_call_target_external >>
-  fs[]
+  metis_tac[inliner_reachable_call_target_not_self]
 QED
 
 Theorem inline_one_site_snapshot_calls:

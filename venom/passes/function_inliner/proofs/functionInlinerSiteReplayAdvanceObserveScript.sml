@@ -98,8 +98,7 @@ Theorem inl_advance_single_read_shape[local]:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac
-  >- (`?a b v. i.inst_operands = [a;b] /\ i.inst_outputs = [v]` by
-        fs[inst_wf_def, LENGTH_EQ_NUM_compute, PULL_EXISTS] >>
+  >- (drule_all inl_sha3_inst_shape >> strip_tac >>
       `?p z. eval_operand a s = SOME p /\ eval_operand b s = SOME z` by
         (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
          simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>

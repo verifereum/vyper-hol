@@ -217,9 +217,7 @@ Proof
                          (SPEC_ALL inline_site_reach_back))) >>
   disch_then (mp_tac o CONJUNCT1) >> disch_then drule_all >> strip_tac >>
   `taint_ok frame.if_fn tn inst frame.if_state` by
-    (fs[inliner_guarded_access_def] >>
-     qpat_assum `!a b c d e f g. guarded_frame_reachable vs C a b c d e f g ==> _`
-       (fn th => drule th >> simp[])) >>
+    metis_tac[inliner_guarded_frame_access] >>
   pure_rewrite_tac[taint_ok_def] >> conj_tac
   >- (rpt strip_tac >> Cases_on `ti.inst_opcode = ASSIGN` >- simp[] >>
       `inliner_shape_ok (C with ctx_functions := fns)` by

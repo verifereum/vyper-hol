@@ -6,7 +6,7 @@ Ancestors
   o1PassContract functionInlinerContract unitShapeDefs stackPlanTypes
   o1ScheduleDecompHelpers lowerDloadPtrInvoke o1LowerDloadEntryFetch
   functionInlinerSiteReachCloneRestore functionInlinerSiteReachSync
-  functionInlinerSiteRun venomWf venomState venomInst venomExecSemantics fcgDefs option list
+  functionInlinerSiteShape functionInlinerSiteRun venomWf venomState venomInst venomExecSemantics fcgDefs option list
   lowerDloadPtrRawReachable
 
 Theorem inl_reach_inline_entry_inputs:
@@ -33,13 +33,11 @@ Proof
   `s.rc_inst.inst_opcode = INVOKE /\ s.rc_inst.inst_operands = Label site.site_callee.fn_name::args` by
     metis_tac[SOME_11] >>
   `first_block_no_phi site.site_callee` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+    metis_tac[inliner_reachable_fn_shape, o1_fn_shape_def] >>
   `?lbl. fn_entry_label site.site_callee = SOME lbl` by
-    (Cases_on `site.site_callee.fn_blocks` >>
-     fs[wf_function_def, fn_has_entry_def, fn_entry_label_def, entry_block_def]) >>
+    metis_tac[inliner_site_callee_entry_label] >>
   `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
-    (irule intCallLookupTheory.lookup_function_distinct_mem >>
-     fs[inliner_shape_ok_def, LET_THM, reachable_ctx_def, MEM_FILTER]) >>
+    metis_tac[inliner_reachable_fn_lookup_self] >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     fs[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
   `s.rc_inst.inst_opcode <> PHI` by simp[] >>

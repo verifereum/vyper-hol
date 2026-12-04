@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayReturnOperands
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteInv
   functionInlinerContract lowerDloadOpaqueExecution venomRetProps
   o1PassContract ptrDiscipline pointerConfinedDefs memLocDefs
@@ -23,7 +24,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule occ_frame_reachable_projection >> strip_tac >>
   `EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    fs[inliner_shape_ok_def, LET_THM] >>
+    metis_tac[inliner_shape_context_functions] >>
   drule_all frame_reachable_inliner_ctx >> strip_tac >>
   drule active_inst_mem_fn_insts >> strip_tac >>
   `MEM fn C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>

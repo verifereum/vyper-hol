@@ -18,18 +18,10 @@ Theorem retained_invoke_caller_fetch[local]:
   j = i
 Proof
   strip_tac >>
-  `?k. active_inst site.site_target k t /\
-     (if s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index
-      then k.inst_opcode = JMP /\ k.inst_operands = [Label (STRCAT site.site_prefix lbl)]
-      else k = i)` by
-    (irule inl_site_caller_active >>
-     fs[inl_site_layout_def, LET_THM, wf_function_def] >>
-     metis_tac[DECIDE ``SUC n < m ==> n < m``]) >>
-  `ALL_DISTINCT (fn_labels site.site_target)` by
-    fs[inl_site_layout_def, LET_THM, wf_function_def] >>
-  `k = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  `i.inst_opcode <> PHI` by simp[] >>
+  drule_all inl_site_caller_fetch_at >>
   Cases_on `s.vs_current_bb = site.site_block.bb_label /\ s.vs_inst_idx = site.site_index` >>
-  gvs[]
+  simp[] >> metis_tac[]
 QED
 
 Theorem retained_invoke_clone_outputs[local]:
@@ -68,8 +60,7 @@ Proof
   strip_tac >> Cases_on `fs`
   >- (fs[inl_site_frame_position_def] >> Cases_on `f.if_fn = site.site_caller` >> fs[]
       >- (`fn_entry_label site.site_callee = SOME site.site_callee.fn_name` by
-            (fs[inl_site_layout_def, LET_THM, inliner_shape_ok_def, o1_ctx_shape_def,
-                o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+            metis_tac[inliner_site_callee_entry_label] >>
           gvs[] >> drule_all retained_invoke_caller_fetch >> simp[]) >>
       `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
       `i = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>

@@ -49,7 +49,7 @@ Triviality inl_fit_write_finish:
       ((f with if_state := s')::rest) t') ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
-  strip_tac >> gvs[] >> irule inl_fit_nooutput_effect >> simp[]
+  strip_tac >> gvs[] >> irule inl_nooutput_effect >> simp[]
 QED
 
 fun write_map_arg opq xq =

@@ -90,8 +90,7 @@ Proof
     (fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
      metis_tac[frame_reachable_not_halted]) >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    (drule occ_frame_reachable_annotation >>
-     disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]) >>
+    metis_tac[inl_occurrence_env_of_reachable] >>
   `MEM fn (reachable_ctx C).ctx_functions` by
     (irule frame_reachable_inliner_ctx >>
      fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>

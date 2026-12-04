@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachPrefixSource
 Ancestors
-  functionInlinerSiteReachSync functionInlinerSiteGuard functionInlinerContract
+  functionInlinerSiteShape functionInlinerSiteReachSync functionInlinerSiteGuard functionInlinerContract
   functionInlinerSiteFitDynamic functionInlinerSiteRun functionInlinerSiteReachEffectInputs
   contextRawReachable contextCodegenRel frameRawProjection ctxLookupAgreeHelpers
   o1ContractSimplifyCfgSrcFrame simplifyCfgFramePrefixes simplifyCfgMergeSemantics
@@ -32,7 +32,7 @@ Proof
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     (fs[inliner_guarded_site_inv_def,EVERY_MEM] >> metis_tac[]) >>
   `fn_inst_wf s.rc_fn /\ fn_shape_ok s.rc_fn` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+    metis_tac[inliner_reachable_fn_shape, o1_fn_shape_def] >>
   conj_tac
   >- (qpat_x_assum `MEM s.rc_inst (fn_insts s.rc_fn)`
         (strip_assume_tac o REWRITE_RULE[fn_insts_def, MEM_fn_insts_blocks_iff]) >>

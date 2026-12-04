@@ -69,6 +69,5 @@ Proof
   qexistsl_tac [`f`,`a`] >> simp[] >>
   conj_tac >- metis_tac[guarded_frame_reachable_entry] >>
   drule enters_block_alloca_fields >> simp[] >> strip_tac >>
-  simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
-       occurrence_env_ok_def, occurrence_saved_ok_def]
+  simp[inl_entry_occurrence_annotation]
 QED

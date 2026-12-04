@@ -111,9 +111,8 @@ Proof
   `reachable_ctx (remove_function name C) = reachable_ctx C` by
     metis_tac[reachable_ctx_remove_function] >>
   `ALL_DISTINCT (MAP (\fn. fn.fn_name) (remove_function name C).ctx_functions)` by
-    (irule (REWRITE_RULE [ctx_distinct_fn_names_def, ctx_fn_names_def]
-              remove_function_names_distinct) >>
-     fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+    (drule_all remove_function_ctx_wf >>
+     simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   simp[] >> conj_tac
   >- (`ctx_inst_ids_distinct (remove_function name C)` by
         (simp[ctx_inst_ids_distinct_ir_ids, remove_function_def] >>

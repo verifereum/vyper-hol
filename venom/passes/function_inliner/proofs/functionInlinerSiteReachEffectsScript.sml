@@ -486,7 +486,7 @@ Proof
           Abbr `tn'`, Abbr `tt'`, Abbr `tG'`]) >>
   `EVERY (\g. inl_available g.if_var g.if_state un) (fnw::w.rw_coframes)` by
     (`!m:(string, bytes32) fmap. !k. IS_SOME (FLOOKUP m k) <=> k IN FDOM m` by
-       (rpt gen_tac >> simp[FLOOKUP_DEF] >> IF_CASES_TAC >> simp[]) >>
+       metis_tac[optionTheory.IS_SOME_EXISTS, venomExecProofsTheory.FDOM_FLOOKUP] >>
      `t.rc_inst.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
      qpat_x_assum `EVERY (\g. inl_available _ _ _) (f::w.rw_coframes)` mp_tac >>
      simp[EVERY_MEM, inl_available_def, lookup_var_def,

@@ -182,6 +182,17 @@ Definition inl_reach_aligned_def:
     | _ => F
 End
 
+Theorem inl_reach_saved_caller_position:
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
+  s.rc_stack = cf::stk ==>
+  cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+  cf.cf_state.vs_inst_idx = site.site_index
+Proof
+  strip_tac >>
+  fs[inl_reach_aligned_def, inl_site_boundary_def, inl_saved_frame_def,
+     inl_site_frame_position_def] >> metis_tac[]
+QED
+
 (* Before jumping to the continuation, a rewritten return executes a
    finite prefix of ASSIGNs. Retain the original pre-return pair. *)
 Definition inl_reach_copy_steps_def:
@@ -242,13 +253,10 @@ Proof
   simp[LET_THM] >> strip_tac >>
   `MEM fn C.ctx_functions /\ fn.fn_name = name` by
     metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
-  `ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_distinct_fn_names_def,
-        ctx_has_entry_def, ctx_fn_names_def] >> metis_tac[MEM_MAP]) >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
   `MEM fn (reachable_ctx C).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER] >> metis_tac[fcg_analyze_entry_reachable]) >>
-  `o1_fn_shape (reachable_ctx C) fn` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  `o1_fn_shape (reachable_ctx C) fn` by metis_tac[inliner_reachable_fn_shape] >>
   fs[o1_fn_shape_def] >>
   `enters_block fn (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
                    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)` by

@@ -6,20 +6,6 @@ Ancestors
   unitShapeDefs contextCodegenRel venomExecSemantics venomInst venomWf venomState
   frameRelocationGuardedValues finite_map list pred_set arithmetic
 
-Theorem inl_advance_nooutput_effect:
-  i.inst_outputs = [] /\ f.if_tvar = tn.t_var /\
-  inl_R lo D (step_taint i f.if_state post tn) sites dyn clone_ids ((f with if_state := post)::rest) tp ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (OK tp)
-Proof
-  strip_tac >> simp[inl_effect_result_def, LET_THM] >>
-  `((f with if_state := post) =
-    f with <|if_state := post; if_occ := occurrence_step f.if_owner HP f.if_occ i post;
-             if_prov := step_prov PG f.if_prov i post;
-             if_tvar := (step_taint i f.if_state post tn).t_var|>)` suffices_by metis_tac[] >>
-  simp[inl_frame_component_equality, occurrence_step_def, step_prov_def, set_prov_def,
-       step_taint_def, set_var_taint_def, DRESTRICT_UNIV]
-QED
-
 Theorem inl_advance_memory_argument:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\

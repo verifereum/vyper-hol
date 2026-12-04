@@ -10,14 +10,7 @@ Theorem inliner_reachable_callee_lookup:
   ~(?call args. MEM call (fn_insts callee) /\ call.inst_opcode = INVOKE /\
                 call.inst_operands = Label callee.fn_name::args)
 Proof
-  strip_tac >> conj_tac
-  >- (irule venomInstPropsTheory.lookup_function_self >>
-      fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER]) >>
-  strip_tac >>
-  `ctx_wf (reachable_ctx C)` by
-    fs[inliner_shape_ok_def, o1PassContractTheory.o1_ctx_shape_def] >>
-  drule_all fcgAnalysisPropsTheory.invoke_direct_call >> strip_tac >>
-  fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]
+  metis_tac[inliner_reachable_fn_lookup_self, inliner_reachable_call_target_not_self]
 QED
 
 Triviality inline_at_site_mask_cong:
@@ -45,7 +38,7 @@ Theorem inliner_snapshot_site_mask:
     SOME callee
 Proof
   strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by fs[inliner_shape_ok_def] >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
   `inline_one_site callee callee id ist = NONE` by
     (Cases_on `inline_one_site callee callee id ist` >> simp[] >>
      PairCases_on `x` >> metis_tac[inline_one_site_selected_call]) >>
@@ -68,7 +61,7 @@ Theorem inliner_unreachable_callee_site_noop:
     (C.ctx_functions,ist)
 Proof
   strip_tac >>
-  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by fs[inliner_shape_ok_def] >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by metis_tac[inliner_shape_distinct_fn_names] >>
   Cases_on `inline_at_site (fcg_analyze C).fcg_reachable callee id C.ctx_functions ist` >>
   drule_all inl_site_context_lookup >> strip_tac >- gvs[] >>
   `MEM caller (reachable_ctx C).ctx_functions` by

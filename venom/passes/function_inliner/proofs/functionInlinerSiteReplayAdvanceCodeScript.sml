@@ -10,17 +10,6 @@ Ancestors
   contextRawReachable cfgTransform allocaFrontierBound finite_map list pred_set string
   functionInlinerSiteFitVarSupport
 
-Theorem inl_site_position_wf:
-  inl_site_layout C C' id ist ist' site /\
-  inl_site_frame_position site f fs a /\ wf_function f.if_fn ==>
-  wf_function a.ia_fn /\ INJ f.if_var UNIV UNIV
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-  Cases_on `fs` >> fs[inl_site_frame_position_def, INJ_DEF, STRCAT_11] >>
-  Cases_on `f.if_fn = site.site_caller` >> fs[]
-QED
-
 Theorem inl_site_replay_value_code:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
@@ -406,8 +395,7 @@ Proof
     fs[o1PassContractTheory.o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule occ_frame_reachable_projection >> strip_tac >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    (drule occ_frame_reachable_annotation >>
-     disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]) >>
+    metis_tac[inl_occurrence_env_of_reachable] >>
   fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]
 QED
 

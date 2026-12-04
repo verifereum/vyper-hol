@@ -453,15 +453,6 @@ Proof
   asm_simp_tac (srw_ss()) [SUBMAP_REFL]
 QED
 
-Triviality inl_fit_alloca_annotations:
-  i.inst_opcode = ALLOCA /\ i.inst_outputs = [v] /\
-  FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
-  occurrence_step owner HP H i sp = H |+ (v,(owner,i.inst_id)) /\
-  step_prov PG G i sp = G |+ (v,(b,z))
-Proof
-  simp[occurrence_step_def,occurrence_out_def,step_prov_def,out_prov_def,set_prov_def]
-QED
-
 Triviality inl_fit_alloca_replay:
   inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_tvar = tn.t_var /\
   i.inst_opcode = ALLOCA /\ i.inst_operands = [Lit sz] /\ i.inst_outputs = [v] /\
@@ -489,7 +480,7 @@ Triviality inl_fit_alloca_replay:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_alloca_step >> simp[LET_THM] >> strip_tac >>
-  drule_all inl_fit_alloca_annotations >> strip_tac >>
+  drule_all inl_alloca_step_annotations >> strip_tac >>
   qexistsl_tac [`t'`,`b`,`c`,`z`] >> simp[] >>
   metis_tac[inl_fit_alloca_result_fields,optionTheory.SOME_11,pairTheory.PAIR_EQ]
 QED

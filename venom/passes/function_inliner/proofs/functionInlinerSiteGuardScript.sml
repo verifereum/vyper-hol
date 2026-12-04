@@ -142,6 +142,22 @@ Definition inliner_guarded_access_def:
       (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) inst s)
 End
 
+Theorem inl_entry_occurrence_annotation:
+  s.vs_allocas = FEMPTY ==>
+  occurrence_annotation_ok fl 1 0 [] FEMPTY [] FEMPTY [] [] FEMPTY s
+Proof
+  simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
+       occurrence_env_ok_def, occurrence_saved_ok_def]
+QED
+
+Theorem inliner_guarded_frame_access:
+  inliner_guarded_access lo C vs /\
+  guarded_frame_reachable vs C stk PG G tn fn i s ==>
+  access_ok lo G fn i s /\ taint_ok fn tn i s
+Proof
+  simp[inliner_guarded_access_def] >> metis_tac[]
+QED
+
 Theorem guarded_frame_reachable_occurrence_annotation:
   !vs C lo stk PG G tn fn inst s.
     vs.vs_allocas = FEMPTY /\
@@ -173,8 +189,7 @@ Resume guarded_frame_reachable_occurrence_annotation[entry]:
   qexistsl [`1`, `0`, `[]`, `FEMPTY`, `[]`, `FEMPTY`] >>
   conj_tac >- (irule occ_frame_reachable_entry >> metis_tac[]) >>
   drule ptrDisciplineEmptyTaintTheory.enters_block_allocas >>
-  simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
-       occurrence_env_ok_def, occurrence_saved_ok_def]
+  simp[inl_entry_occurrence_annotation]
 QED
 
 Resume guarded_frame_reachable_occurrence_annotation[next]:

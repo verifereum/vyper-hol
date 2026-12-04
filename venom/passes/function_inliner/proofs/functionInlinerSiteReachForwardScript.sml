@@ -149,8 +149,7 @@ Theorem inl_reach_forward_map_pair[local]:
     revert_forward_pair (tb with bb_instructions := DROP ti tb.bb_instructions) 0 (j-i)
 Proof
   strip_tac >>
-  `INJ f.if_var UNIV UNIV` by
-    (Cases_on `fs` >> fs[inl_site_frame_position_def] >> simp[INJ_DEF, STRCAT_11]) >>
+  `INJ f.if_var UNIV UNIV` by (drule_all inl_site_position_wf >> simp[]) >>
   qabbrev_tac `ti = a.ia_state.vs_inst_idx - (f.if_state.vs_inst_idx - i)` >>
   qabbrev_tac `f0 = f with if_state := f.if_state with vs_inst_idx := i` >>
   qabbrev_tac `a0 = a with ia_state := a.ia_state with vs_inst_idx := ti` >>
@@ -246,9 +245,7 @@ Proof
      irule inl_reach_forward_map_pair >> simp[Abbr`i`] >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   `ALL_DISTINCT (fn_labels t.rc_fn)` by
-    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-     Cases_on `fs` >> fs[inl_site_frame_position_def] >>
-     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
+    (drule_all inl_site_position_wf >> fs[wf_function_def]) >>
   `get_instruction tb t.rc_state.vs_inst_idx = SOME t.rc_inst` by
     (qpat_assum `inl_reach_active t` (assume_tac o REWRITE_RULE [inl_reach_active_def]) >>
      drule_all forwarding_active_lookup >> disch_then ACCEPT_TAC) >>

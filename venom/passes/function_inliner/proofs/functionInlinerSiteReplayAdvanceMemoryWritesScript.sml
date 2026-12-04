@@ -50,7 +50,7 @@ Proof
   `!k. k < 32 ==> inl_memory_demand sites dyn lo {} (w2n x+k) (w2n dst_t+k)` by
     (ONCE_REWRITE_TAC[ADD_COMM] >> metis_tac[pred_setTheory.NOT_IN_EMPTY]) >>
   drule_all inl_mstore_step >> strip_tac >>
-  gvs[] >> irule inl_advance_nooutput_effect >> simp[]
+  gvs[] >> irule inl_nooutput_effect >> simp[]
 QED
 
 Theorem inl_advance_mcopy_effect:
@@ -107,7 +107,7 @@ Proof
      inl_memory_demand sites dyn lo tn.t_mem (w2n z+k) (w2n src_t+k)` by
     (ONCE_REWRITE_TAC[ADD_COMM] >> metis_tac[]) >>
   drule_all inl_mcopy_step >> strip_tac >>
-  gvs[] >> irule inl_advance_nooutput_effect >> simp[]
+  gvs[] >> irule inl_nooutput_effect >> simp[]
 QED
 
 Theorem inl_advance_clean_write_arguments[local]:

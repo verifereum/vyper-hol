@@ -555,9 +555,10 @@ Proof
       `~stackPlanTypes$is_label_operand (EL k ops) /\
        (!u. EL k ops = Var u ==> ~retpc_var cf.cf_fn u) /\
        op_taint (entry_taint with t_var := cf.cf_tvar) (EL k ops) = {}` by
-        (irule inl_reach_call_arg_clean >> simp[EL_MEM] >>
-         qexistsl_tac [`C`,`D`,`s.rc_prov`,`s.rc_params`,`s.rc_fn`,`s.rc_inst`,`ist`,`lo`,
-                       `s.rc_state`,`stk`,`s.rc_taint`,`vs`] >> simp[]) >>
+        (irule inl_saved_call_operand_clean >> simp[EL_MEM] >>
+         qexistsl_tac [`C`,`s.rc_prov`,`s.rc_params`,`s.rc_fn`,`s.rc_inst`,`lo`,
+                       `s.rc_state`,`stk`,`s.rc_taint`,`vs`] >>
+         fs[inliner_guarded_site_inv_def]) >>
       `?y. eval_operand (EL k ops) t.rc_state = SOME y /\
            inl_value_agree w.rw_sites w.rw_dyn
              (op_prov ofr.of_prov (EL k ops)) (op_prov cf.cf_prov (EL k ops)) {} (EL k s.rc_state.vs_params) y /\

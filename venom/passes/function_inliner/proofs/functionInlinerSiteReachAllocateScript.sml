@@ -75,7 +75,8 @@ Proof
   `opaque_use_ok s.rc_fn` by metis_tac[inl_fit_reachable_fn_shape] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     (fs[inliner_guarded_access_def] >> metis_tac[]) >>
-  drule_all inl_fit_dalloca_scalar >> strip_tac >>
+  `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA] /\ MEM op s.rc_inst.inst_operands` by simp[] >>
+  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
   `inl_map_operand w.rw_frame.if_var op =
     (case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
       (Cases_on `op` >> simp[inl_map_operand_def]) >>
@@ -155,19 +156,6 @@ Proof
   drule_all lowerDloadPtrAllocTransportTheory.exec_alloca_repeated_new_bytes >>
   gvs[exec_alloca_def, update_var_def] >>
   simp[TO_FLOOKUP, FUN_EQ_THM, FLOOKUP_UPDATE] >> metis_tac[]
-QED
-
-Theorem inl_reach_alloc_taint[local]:
-  MEM i.inst_opcode [ALLOCA; DALLOCA] /\ i.inst_operands = [op] /\
-  i.inst_outputs = [v] ==>
-  step_taint i s sp tn = tn with <| t_mem := tn.t_mem UNION new_site_bytes s sp;
-                                     t_var := tn.t_var |+ (v,{}) |>
-Proof
-  strip_tac >> gvs[step_taint_def, mem_taint_def, written_taint_def, step_writes_def,
-       codegenRelTheory.source_memory_write_ranges_def, range_bytes_def,
-       store_taint_def, adopt_reset_def, imm_taint_def, out_taint_def,
-       taint_component_equality, set_var_taint_def] >>
-  Cases_on `eval_operand op s` >> simp[EXTENSION]
 QED
 
 (* Domain and unchanged bindings suffice for the frame-ghost update; the
@@ -576,10 +564,10 @@ Proof
   `MEM j.inst_opcode [ALLOCA;DALLOCA]` by metis_tac[] >>
   `step_taint i f.if_state sp tn = tn with <|t_mem := tn.t_mem UNION new_site_bytes f.if_state sp;
                                             t_var := tn.t_var |+ (v,{})|>` by
-    (irule inl_reach_alloc_taint >> metis_tac[]) >>
+    (irule inl_alloc_step_taint >> metis_tac[]) >>
   `step_taint j t tp tt = tt with <|t_mem := tt.t_mem UNION new_site_bytes t tp;
                                     t_var := tt.t_var |+ (f.if_var v,{})|>` by
-    (irule inl_reach_alloc_taint >> metis_tac[]) >>
+    (irule inl_alloc_step_taint >> metis_tac[]) >>
   rpt conj_tac
   >- (irule inl_reach_alloc_available >> qexistsl_tac [`f`,`t`,`v`,`x`,`y`] >>
       qpat_assum `EVERY (\g. inl_available _ _ t) (f::fs)` mp_tac >> simp_tac (srw_ss()) [] >> simp[])
@@ -611,7 +599,7 @@ Theorem inl_reach_alloc_taint_mem[local]:
   MEM i.inst_opcode [ALLOCA;DALLOCA] /\ i.inst_operands = [op] /\ i.inst_outputs = [v] ==>
   (step_taint i s sp tn).t_mem = tn.t_mem UNION new_site_bytes s sp
 Proof
-  strip_tac >> drule_all inl_reach_alloc_taint >> simp[]
+  strip_tac >> drule_all inl_alloc_step_taint >> simp[]
 QED
 
 Theorem inl_reach_alloc_ledger[local]:
@@ -751,16 +739,6 @@ Proof
      simp_tac (srw_ss()) [inl_dynamic_geometry_def] >> metis_tac[]) >>
   drule_all inl_reach_alloc_dynamic_mem >>
   simp[occurrence_sites_step_def]
-QED
-
-Theorem inl_reach_alloc_output[local]:
-  i.inst_opcode = ALLOCA /\ i.inst_outputs = [v] /\
-  FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
-  step_prov PG G i sp = G |+ (v,(b,z)) /\
-  occurrence_step own HP H i sp = H |+ (v,(own,i.inst_id))
-Proof
-  simp[step_prov_def, out_prov_def, set_prov_def, occurrence_step_def,
-       occurrence_out_def]
 QED
 
 Theorem inl_reach_alloc_pre[local]:
@@ -1035,9 +1013,9 @@ Resume inl_reach_next_allocate_select[static]:
   drule_all (SIMP_RULE bool_ss [LET_THM] inl_reach_alloc_ledger) >> strip_tac >>
   qpat_assum `step_inst_base src.rc_inst _ = _` (mp_then Any drule_all inl_reach_alloc_fields) >> strip_tac >>
   qpat_assum `step_inst_base tgt.rc_inst _ = _` (mp_then Any drule_all inl_reach_alloc_fields) >> strip_tac >>
-  qpat_assum `FLOOKUP sp.vs_allocas _ = SOME _` (mp_then Any drule_all inl_reach_alloc_output) >>
+  qpat_assum `FLOOKUP sp.vs_allocas _ = SOME _` (mp_then Any drule_all inl_alloca_step_annotations) >>
   disch_then (qspecl_then [`w.rw_owner`,`src.rc_params`,`w.rw_occ_params`,`w.rw_occ`,`src.rc_prov`] strip_assume_tac) >>
-  qpat_assum `FLOOKUP tp.vs_allocas _ = SOME _` (mp_then Any drule_all inl_reach_alloc_output) >>
+  qpat_assum `FLOOKUP tp.vs_allocas _ = SOME _` (mp_then Any drule_all inl_alloca_step_annotations) >>
   disch_then (qspecl_then [`w.rw_owner`,`tgt.rc_params`,`w.rw_occ_params`,`w.rw_occ`,`tgt.rc_prov`] strip_assume_tac) >>
   qabbrev_tac `sites' = w.rw_sites |+ ((w.rw_owner,src.rc_inst.inst_id),(b,c,z))` >>
   `(!u. u <> v ==> FLOOKUP (occurrence_step w.rw_owner w.rw_occ_params w.rw_occ src.rc_inst sp) u = FLOOKUP w.rw_occ u) /\

@@ -70,18 +70,8 @@ Triviality inl_fit_jnz_condition:
   eval_operand (inl_map_operand f.if_var op) t = SOME x
 Proof
   strip_tac >>
-  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
-    fs[occurrence_annotation_ok_def] >>
-  `op_prov G op = NONE /\ op_prov H op = NONE` by
-    (drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
-     simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
-     metis_tac[]) >>
-  `op_taint tn op = {}` by
-    (qpat_assum `taint_ok fn tn i s`
-       (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >> simp[]) >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
-     conj_tac >- simp[] >> qexistsl_tac [`i`, `s`] >> gvs[retpc_use_ok_def]) >>
+  `MEM i.inst_opcode [JNZ;DALLOCA]` by simp[] >>
+  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
   `eval_operand op f.if_state = SOME x` by simp[] >>
   `f.if_state.vs_labels = t.vs_labels /\ (!v. op = Var v ==> ~retpc_var f.if_fn v)` by simp[] >>
   drule_all inl_eval_operand >> disch_then (qspec_then `tn` strip_assume_tac) >>

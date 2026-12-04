@@ -1,5 +1,6 @@
 Theory functionInlinerSiteShape
 Ancestors
+  o1ScheduleDecompHelpers
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin
@@ -225,6 +226,38 @@ Proof
   gvs[MEM_APPEND] >> metis_tac[inline_one_site_name]
 QED
 
+Theorem ctx_wf_lookup_function_self:
+  ctx_wf C /\ MEM fn C.ctx_functions ==>
+  lookup_function fn.fn_name C.ctx_functions = SOME fn
+Proof
+  strip_tac >> irule venomInstPropsTheory.lookup_function_self >>
+  fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]
+QED
+
+Theorem inliner_shape_distinct_fn_names:
+  inliner_shape_ok C ==> ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
+Proof
+  strip_tac >> drule inliner_shape_ctx_wf >>
+  simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]
+QED
+
+Theorem inliner_shape_context_functions:
+  inliner_shape_ok C ==>
+  EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)
+Proof
+  strip_tac >> conj_tac
+  >- fs[inliner_shape_ok_def] >>
+  metis_tac[inliner_shape_distinct_fn_names]
+QED
+
+Theorem inliner_reachable_fn_lookup_self:
+  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions ==>
+  lookup_function fn.fn_name C.ctx_functions = SOME fn
+Proof
+  simp[reachable_ctx_def, MEM_FILTER] >>
+  metis_tac[inliner_shape_ctx_wf, ctx_wf_lookup_function_self]
+QED
+
 Theorem inliner_reachable_ctx_edge[local]:
   inliner_shape_ok C /\ fn_directly_calls (reachable_ctx C) nm target ==>
   fn_directly_calls C nm target
@@ -234,8 +267,23 @@ Proof
   simp[reachable_ctx_def, MEM_FILTER] >> rpt strip_tac >>
   rename1 `MEM src C.ctx_functions` >>
   `lookup_function src.fn_name C.ctx_functions = SOME src` by
-    (irule venomInstPropsTheory.lookup_function_self >> fs[inliner_shape_ok_def]) >>
+    metis_tac[ctx_wf_lookup_function_self, inliner_shape_ctx_wf] >>
   metis_tac[]
+QED
+
+Theorem inliner_reachable_fn_shape:
+  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions ==>
+  o1_fn_shape (reachable_ctx C) fn
+Proof
+  simp[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem inliner_reachable_inst_labels:
+  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM i (fn_insts fn) ==>
+  label_positions_ok i /\ opaque_use_ok fn
+Proof
+  simp[inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem inliner_reachable_call_target_external:
@@ -252,6 +300,18 @@ Proof
   `target <> fn.fn_name` by
     (strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]) >>
   gvs[inliner_shape_ok_def] >> metis_tac[]
+QED
+
+Theorem inliner_reachable_call_target_not_self:
+  inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+  i.inst_operands = Label k::args ==>
+  fn.fn_name <> k
+Proof
+  strip_tac >>
+  drule_all inliner_reachable_fn_shape >>
+  strip_tac >> drule o1_fn_shape_name_label >> strip_tac >>
+  drule_all inliner_reachable_call_target_external >> metis_tac[]
 QED
 
 Theorem inliner_reachable_clone_call_signature:
@@ -315,7 +375,7 @@ Proof
   drule_all inline_at_site_function_origin >> strip_tac
   >- (irule TC_SUBSET >> rw[fn_directly_calls_def] >>
       `lookup_function out.fn_name C.ctx_functions = SOME out` by
-        (irule venomInstPropsTheory.lookup_function_self >> fs[inliner_shape_ok_def]) >>
+        metis_tac[ctx_wf_lookup_function_self, inliner_shape_ctx_wf] >>
       metis_tac[]) >>
   `MEM src (reachable_ctx C).ctx_functions` by
     (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> res_tac) >>
@@ -323,6 +383,18 @@ Proof
   gvs[inliner_call_path_def] >>
   irule TC_MONOTONE >> qexists_tac `fn_directly_calls (reachable_ctx C)` >>
   simp[] >> metis_tac[inliner_reachable_ctx_edge]
+QED
+
+Theorem inline_at_site_context_shape:
+  ctx_wf C /\ inline_at_site reach callee id C.ctx_functions ist = (fns,ist') ==>
+  ctx_fn_names (C with ctx_functions := fns) = ctx_fn_names C /\
+  (C with ctx_functions := fns).ctx_entry = C.ctx_entry /\
+  ctx_wf (C with ctx_functions := fns)
+Proof
+  strip_tac >> drule inline_at_site_fn_names >> strip_tac >>
+  `ctx_fn_names (C with ctx_functions := fns) = ctx_fn_names C` by
+    simp[ctx_fn_names_def] >>
+  drule ctx_wf_names_entry >> simp[]
 QED
 
 Theorem inline_at_site_reachable_name:
@@ -336,9 +408,8 @@ Proof
   strip_tac >>
   qabbrev_tac `C' = C with ctx_functions := fns` >>
   `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
-  `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry` by
-    (simp[Abbr `C'`, ctx_fn_names_def] >> metis_tac[inline_at_site_fn_names]) >>
-  `ctx_wf C'` by fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>
+  `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry /\ ctx_wf C'` by
+    (simp[Abbr `C'`] >> metis_tac[inline_at_site_context_shape]) >>
   drule_all fcg_analyze_reachable_sound >> strip_tac >>
   `C.ctx_entry = SOME entry_name` by metis_tac[] >>
   `MEM nm (ctx_fn_names C)` by metis_tac[fcg_analyze_reachable_in_context] >>
@@ -505,8 +576,7 @@ Proof
     fs[reachable_ctx_def, MEM_FILTER] >>
   drule_all fcg_analyze_reachable_sound >> strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule venomInstPropsTheory.lookup_function_self >>
-     fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+    metis_tac[ctx_wf_lookup_function_self] >>
   `fn_directly_calls C fn.fn_name target` by
     (simp[fn_directly_calls_def] >> metis_tac[]) >>
   irule fcg_analyze_reachable_complete >>
@@ -683,9 +753,7 @@ Theorem inline_at_site_context_clauses:
 Proof
   strip_tac >>
   `ctx_wf (C with ctx_functions := fns)` by
-    (drule inline_at_site_fn_names >> strip_tac >>
-     drule inliner_shape_ctx_wf >>
-     simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def]) >>
+    metis_tac[inliner_shape_ctx_wf, inline_at_site_context_shape] >>
   conj_asm1_tac >- metis_tac[reachable_ctx_wf_of_ctx_wf] >>
   conj_tac
   >- (simp[EVERY_MEM, fn_invoke_ok_def, ctx_fn_names_def, MEM_MAP] >>

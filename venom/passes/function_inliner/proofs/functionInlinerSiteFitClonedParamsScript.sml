@@ -54,43 +54,6 @@ Proof
   fs[inl_fit_call_arguments_def]
 QED
 
-Triviality inl_fit_saved_operand_clean:
-  inliner_shape_ok C /\ inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs C (cf::stk) PG G tn fn i s /\
-  MEM cf.cf_fn (reachable_ctx C).ctx_functions /\
-  active_inst cf.cf_fn cf.cf_inst cf.cf_state /\ cf.cf_inst.inst_opcode = INVOKE /\
-  cf.cf_inst.inst_operands = Label nm::ops /\ MEM op ops ==>
-  ~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var cf.cf_fn u) /\
-  op_taint (entry_taint with t_var := cf.cf_tvar) op = {}
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
-  `?ta. guarded_frame_reachable vs C stk cf.cf_params cf.cf_prov ta
-           cf.cf_fn cf.cf_inst cf.cf_state /\ ta.t_var = cf.cf_tvar` by
-    (drule inl_reach_guarded_saved_calls >>
-     disch_then (qspecl_then [`[]`,`cf`,`stk`] mp_tac) >> simp[]) >>
-  `taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state` by
-    (qpat_x_assum `inliner_guarded_access _ _ _` (strip_assume_tac o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_x_assum `!stk PG G tn fn inst s. _` (drule_at (Pat `guarded_frame_reachable _ _ stk _ _ ta _ _ _`)) >> simp[]) >>
-  `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `label_positions_ok cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
-    (qpat_x_assum `inliner_shape_ok _` mp_tac >>
-     simp[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
-  `MEM op cf.cf_inst.inst_operands` by simp[] >>
-  conj_tac
-  >- (qpat_x_assum `label_positions_ok cf.cf_inst` mp_tac >>
-      simp[label_positions_ok_def, EVERY_MEM] >> Cases_on `op` >>
-      gvs[is_label_operand_def] >> metis_tac[]) >>
-  conj_tac
-  >- (rpt strip_tac >> gvs[] >>
-      `MEM (Var u) cf.cf_inst.inst_operands` by simp[] >>
-      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  `op_taint ta op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o REWRITE_RULE[taint_ok_def]) >>
-     strip_tac >> qpat_x_assum `!a. MEM a _ /\ _ ==> _`
-       (qspec_then `op` mp_tac) >> simp[]) >>
-  Cases_on `op` >> gvs[op_taint_def]
-QED
-
 (* The flat caller's argument is still available in the current target
    activation. No agreement on the caller's saved memory is needed. *)
 Triviality inl_fit_call_argument_value:
@@ -200,7 +163,7 @@ Resume inl_fit_cloned_param_effect[parameter]:
   `MEM cf.cf_fn (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   qpat_x_assum `stk = cf::stk'` SUBST_ALL_TAC >>
   qpat_x_assum `xs = ops` SUBST_ALL_TAC >>
-  drule_all inl_fit_saved_operand_clean >> strip_tac >>
+  drule_all inl_saved_call_operand_clean >> strip_tac >>
   drule (iffLR inl_eval_operands_list_rel) >> simp[LIST_REL_EL_EQN] >> strip_tac >>
   `eval_operand op g.if_state = SOME (EL s.vs_inst_idx s.vs_params)` by
     (qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `s.vs_inst_idx` mp_tac) >>

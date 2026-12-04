@@ -16,14 +16,7 @@ Proof
    inl_caller_pc site.site_block.bb_label site.site_index site.site_return s.rc_state t.rc_state /\
    active_inst site.site_caller s.rc_inst s.rc_state /\ active_inst site.site_target t.rc_inst t.rc_state` by
     gvs[inl_reach_aligned_def,inl_site_boundary_def,inl_site_frame_position_def,inl_reach_active_def] >>
-  `?j. active_inst site.site_target j t.rc_state /\
-    (if s.rc_state.vs_current_bb = site.site_block.bb_label /\ s.rc_state.vs_inst_idx = site.site_index then
-       j.inst_opcode = JMP /\ j.inst_operands = [Label (STRCAT site.site_prefix lbl)]
-     else j = s.rc_inst)` by
-    (irule inl_site_caller_active >>
-     fs[inl_site_layout_def,LET_THM,wf_function_def] >> metis_tac[DECIDE ``SUC n < m ==> n < m``]) >>
-  `ALL_DISTINCT (fn_labels site.site_target)` by fs[inl_site_layout_def,LET_THM,wf_function_def] >>
-  `j = t.rc_inst` by metis_tac[active_inst_unique] >> fs[]
+  drule_all inl_site_caller_fetch_at >> simp[]
 QED
 
 Theorem inl_reach_prefix_fetch_other:

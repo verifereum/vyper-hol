@@ -182,24 +182,6 @@ Proof
   simp[inl_memory_demand_def]
 QED
 
-Theorem inl_reach_memory_write_result[local]:
-  i.inst_outputs = [] /\ f.if_tvar = tn.t_var /\ step_inst_base i f.if_state = OK sp /\
-  step_inst_base j t = OK tp /\
-  inl_R lo D (step_taint i f.if_state sp tn) sites dyn ids
-    ((f with if_state := sp)::fs) tp ==>
-  inl_effect_result lo D tn sites dyn ids f fs HP PG i
-    (step_inst_base i f.if_state) (step_inst_base j t)
-Proof
-  strip_tac >>
-  `f with <|if_state := sp; if_occ := f.if_occ; if_prov := f.if_prov;
-            if_tvar := tn.t_var|> = f with if_state := sp` by
-    simp[inl_frame_component_equality] >>
-  `(step_taint i f.if_state sp tn).t_var = tn.t_var` by
-    simp[step_taint_def, set_var_taint_def, DRESTRICT_UNIV] >>
-  simp[inl_effect_result_def, occurrence_step_def, step_prov_def,
-       set_prov_def, DRESTRICT_UNIV]
-QED
-
 Theorem inl_reach_memory_effect[local]:
   inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f fs i j /\
@@ -232,7 +214,7 @@ Proof
       unfold_operands >>
       `!k. k < 32 ==> inl_memory_demand sites dyn lo {} (w2n p+k) (w2n q+k)` by simp[] >>
       drule_all inl_mstore_step >> strip_tac >>
-      irule inl_reach_memory_write_result >> metis_tac[]
+      simp[] >> irule inl_nooutput_effect >> metis_tac[]
     val mcopy =
       unfold_operands >>
       rename1 `!k. k < w2n n ==> inl_memory_demand sites dyn lo {} (k + w2n r) (k + w2n u)` >>
@@ -241,7 +223,7 @@ Proof
         (rpt strip_tac >> irule inl_reach_memory_masked_demand >> simp[]) >>
       `!k. k < w2n n ==> inl_memory_demand sites dyn lo {} (w2n p+k) (w2n q+k)` by simp[] >>
       drule_all inl_mcopy_step >> strip_tac >>
-      irule inl_reach_memory_write_result >> metis_tac[]
+      simp[] >> irule inl_nooutput_effect >> metis_tac[]
   in
     [mload, mstore, mcopy, clean, clean, clean, clean, clean, clean,
      observe, observe, storage, storage, immutable, storage, storage, immutable]
@@ -417,7 +399,7 @@ Proof
   `j.inst_opcode <> PHI /\ ~is_terminator j.inst_opcode` by simp[] >>
   imp_res_tac step_inst_base_fdom >>
   `!m:(string, bytes32) fmap. !k. IS_SOME (FLOOKUP m k) <=> k IN FDOM m` by
-    (rpt gen_tac >> simp[FLOOKUP_DEF] >> IF_CASES_TAC >> simp[]) >>
+    metis_tac[optionTheory.IS_SOME_EXISTS, venomExecProofsTheory.FDOM_FLOOKUP] >>
   fs[inl_effect_outputs_def, inl_available_def, lookup_var_def, EVERY_MEM] >>
   rpt strip_tac >> gvs[] >> metis_tac[MEM_MAP]
 QED

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayCallReturn
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteStep
   functionInlinerSiteReplayReturnOperands functionInlinerSiteReplayResume
   functionInlinerSiteReplayReturnBind functionInlinerSiteReplayReturnSource
@@ -95,6 +96,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_replay_setup_entry >> strip_tac >> gvs[] >>
   drule_all setup_enters_block_entry >> strip_tac >>
+  drule inl_site_selected_invoke >> strip_tac >>
   fs[inl_site_frame_position_def, inl_at_activation_def, inl_caller_pc_def,
      inl_site_layout_def, LET_THM] >>
   `MEM bb site.site_callee.fn_blocks /\ bb.bb_label = cs.vs_current_bb` by
@@ -102,14 +104,9 @@ Proof
   `bb.bb_instructions <> [] /\ MEM cs.vs_current_bb (fn_labels site.site_callee)` by
     (conj_tac >- fs[wf_function_def, bb_well_formed_def] >>
      fs[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    gvs[get_instruction_def, AllCaseEqs()] >>
   `inl_R lo D (tn with t_var := FEMPTY) sites dyn
      (inl_site_clone_ids site) [f] a.ia_state` by
-    (qpat_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
-     simp_tac (srw_ss()) [inl_R_def, LET_THM, o1LowerDloadSharedTheory.ld_shared_agree_def] >>
-     strip_tac >> gvs[]) >>
+    metis_tac[inl_R_clear_var_taint] >>
   `~MEM (STRCAT site.site_prefix cs.vs_current_bb) (fn_labels site.site_caller) /\
    STRCAT site.site_prefix cs.vs_current_bb <> site.site_return` by metis_tac[] >>
   `execution_prefix C' site.site_target a.ia_entry a.ia_inst a.ia_state` by metis_tac[] >>
@@ -301,11 +298,8 @@ Proof
      `call_i = call` by metis_tac[optionTheory.SOME_11] >>
      rename1 `decode_invoke call_i = SOME (name,ops)` >>
      `name = site.site_callee.fn_name` by fs[decode_invoke_def] >>
-     `MEM site.site_callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
-     `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-       fs[inliner_shape_ok_def, LET_THM] >>
      `lookup_function site.site_callee.fn_name C.ctx_functions = SOME site.site_callee` by
-       (drule lookup_function_member_iff >> simp[]) >>
+       metis_tac[inliner_reachable_fn_lookup_self] >>
      qpat_assum `lookup_function name _ = SOME callee` mp_tac >> gvs[]) >>
   qhdtm_assum `inl_site_boundary`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
@@ -366,36 +360,17 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `EVERY wf_function C.ctx_functions /\
    ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    fs[inliner_shape_ok_def, LET_THM] >>
+    metis_tac[inliner_shape_context_functions] >>
   drule_all frame_reachable_inliner_ctx >> strip_tac >>
   `wf_function f.if_fn` by fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-     Cases_on `fs` >> gvs[inl_site_frame_position_def, wf_function_def] >>
-     Cases_on `f.if_fn = site.site_caller` >> gvs[]) >>
-  `lookup_function f.if_fn.fn_name (reachable_ctx C).ctx_functions = SOME f.if_fn` by
-    (`MAP (\fn. fn.fn_name) (reachable_ctx C).ctx_functions =
-       FILTER (fcg_is_reachable (fcg_analyze C)) (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-       simp[reachable_ctx_def, rich_listTheory.FILTER_MAP, combinTheory.o_DEF] >>
-     `ALL_DISTINCT (MAP (\fn. fn.fn_name) (reachable_ctx C).ctx_functions)` by
-       simp[FILTER_ALL_DISTINCT] >>
-     drule lookup_function_member_iff >> simp[]) >>
-  drule_all invoke_directly_calls >> strip_tac >>
-  `nm <> f.if_fn.fn_name` by
-    (qpat_assum `inliner_shape_ok _` mp_tac >>
-     simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM] >>
-     strip_tac >> CCONTR_TAC >> gvs[] >> first_x_assum drule >> simp[]) >>
+    (drule_all inl_site_position_wf >> simp[wf_function_def]) >>
+  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `i.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   `~MEM nm (fn_labels f.if_fn)` by
-    (`callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
-     qpat_assum `inliner_shape_ok _` mp_tac >>
-     simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM] >> strip_tac >>
-     first_x_assum (qspecl_then [`f.if_fn`, `callee`] mp_tac) >> fs[]) >>
-  drule active_inst_mem_fn_insts >> strip_tac >>
+    metis_tac[inliner_reachable_call_target_external] >>
   `opaque_use_ok f.if_fn /\ label_positions_ok i` by
-    (qpat_assum `inliner_shape_ok _` mp_tac >>
-     simp_tac (srw_ss()) [inliner_shape_ok_def, LET_THM, EVERY_MEM] >> strip_tac >>
-     qpat_assum `!fn. _ ==> canonical_param_prefix fn /\ _` (qspec_then `f.if_fn` mp_tac) >>
-     simp[]) >>
+    metis_tac[inliner_reachable_inst_labels] >>
   `(fs = [] /\ f.if_fn = site.site_caller /\
     f.if_state.vs_current_bb = site.site_block.bb_label ==>
     f.if_state.vs_inst_idx <> site.site_index)` by (strip_tac >> strip_tac >> fs[]) >>
@@ -404,7 +379,6 @@ Proof
     (fs[inl_at_activation_def] >> drule execution_prefix_active >> simp[]) >>
   `j = a.ia_inst` by
     (imp_res_tac active_inst_block_lookup >> metis_tac[optionTheory.SOME_11]) >>
-  `i.inst_operands = Label nm::ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   `taint_ok f.if_fn tn i f.if_state` by
     (fs[ptr_discipline_def] >> first_x_assum drule >> simp[]) >>
   fs[] >> conj_tac
@@ -437,7 +411,7 @@ Proof
   qpat_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
   `EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-    fs[inliner_shape_ok_def, LET_THM] >>
+    metis_tac[inliner_shape_context_functions] >>
   `?stk' H' U'. occ_frame_reachable vs C stk' (MAP (op_prov G) ops) FEMPTY
     (tn with t_var := FEMPTY) callee inst s1 (SUC n) n U' B H' FEMPTY /\
     stk' = <|cf_fn := caller; cf_inst := call_i; cf_state := s;

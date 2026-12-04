@@ -89,6 +89,15 @@ Definition inl_R_def:
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t
 End
 
+Theorem inl_R_clear_var_taint:
+  inl_R lo D tn sites dyn clone_ids frames t ==>
+  inl_R lo D (tn with t_var := FEMPTY) sites dyn clone_ids frames t
+Proof
+  `!addr s. ld_shared_agree D addr (tn with t_var := FEMPTY) s t <=>
+             ld_shared_agree D addr tn s t` by simp[ld_shared_agree_def] >>
+  simp[inl_R_def, LET_THM]
+QED
+
 Theorem inl_R_initial:
   f.if_state.vs_vars = FEMPTY /\ f.if_state.vs_allocas = FEMPTY ==>
   inl_R lo D tn FEMPTY FEMPTY clone_ids [f] f.if_state

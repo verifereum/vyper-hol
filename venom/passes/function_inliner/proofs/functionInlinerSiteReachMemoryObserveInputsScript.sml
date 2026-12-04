@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReachMemoryObserveInputs
 Ancestors
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachSync
-  functionInlinerSiteRun functionInlinerSiteRel
+  functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
   lowerDloadPtrLog lowerDloadSafetyHashLog lowerDloadSafetyValues
   contextCodegenRelProps contextCodegenRel memLocDefs ptrDiscipline
   venomOperandProps venomExecSemantics venomState venomWf venomInst
@@ -118,9 +118,7 @@ Proof
 QED
 
 Resume inl_reach_memory_inputs_observed[sha3]:
-  `?a b v. i.inst_operands = [a;b] /\ i.inst_outputs = [v]` by
-    (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-     metis_tac[]) >>
+  drule_all inl_sha3_inst_shape >> strip_tac >>
   `j.inst_opcode = SHA3` by simp[] >>
   `step_inst_base j ts = OK tp` by
     (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >> simp[step_inst_non_invoke]) >>

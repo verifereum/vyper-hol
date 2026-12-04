@@ -33,8 +33,7 @@ Proof
   strip_tac >> eq_tac
   >- (simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >> strip_tac >>
       `lookup_function fn.fn_name G.ctx_functions = SOME fn` by
-        (irule venomInstPropsTheory.lookup_function_self >>
-         fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+        metis_tac[ctx_wf_lookup_function_self] >>
       drule_all_then ACCEPT_TAC fcg_analyze_call_sites_complete) >>
   strip_tac >> drule_all fcg_analyze_call_sites_sound >>
   simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >>
@@ -95,11 +94,7 @@ Proof
   `fcg_is_reachable (fcg_analyze G) callee.fn_name` by
     metis_tac[reachable_ctx_call_target] >>
   `fn.fn_name <> callee.fn_name` by
-    (`EVERY (o1_fn_shape (reachable_ctx G)) (reachable_ctx G).ctx_functions` by
-       fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
-     `MEM fn.fn_name (fn_labels fn)` by metis_tac[EVERY_MEM, o1_fn_shape_name_label] >>
-     drule_all_then assume_tac inliner_reachable_call_target_external >>
-     metis_tac[]) >>
+    metis_tac[inliner_reachable_call_target_not_self] >>
   fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]
 QED
 
@@ -441,7 +436,7 @@ Proof
   drule inline_site_fold_dalloca_witness >>
   disch_then (mp_tac o CONJUNCT2) >> impl_tac
   >- (simp[] >> `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
-        fs[inliner_shape_ok_def] >>
+        metis_tac[inliner_shape_distinct_fn_names] >>
       rpt strip_tac >> drule_all venomInstPropsTheory.lookup_function_self >> simp[]) >>
   strip_tac >>
   qpat_x_assum `C with ctx_functions := fns = C'` (SUBST_ALL_TAC o SYM) >>
