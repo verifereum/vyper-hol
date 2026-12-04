@@ -19,12 +19,7 @@ Theorem opt_entry_code_layout_valid_own_mods:
 Proof
   rpt gen_tac >> strip_tac >>
   `LENGTH (FST (HD es.contexts)).msgParams.code <= 24576` by
-    (`wf_state es /\ (lookup_account tx.target es.rollback.accounts).code =
-         (FST (HD es.contexts)).msgParams.code` by
-       fs[call_state_rel_mods_def, evm_state_ok_def] >>
-     `wf_accounts es.rollback.accounts` by fs[wf_state_def, all_accounts_def] >>
-     fs[wf_accounts_def, wf_account_state_def, lookup_account_def] >>
-     first_x_assum (qspec_then `tx.target` mp_tac) >> simp[]) >>
+    gvs[call_state_rel_mods_def] >>
   `?section. (FST (HD es.contexts)).msgParams.code = assemble prog' ++ section` by
     fs[call_state_rel_mods_def, installed_code_rel_mods_def] >>
   `LENGTH (assemble prog') < 65536` by fs[LENGTH_APPEND] >>
