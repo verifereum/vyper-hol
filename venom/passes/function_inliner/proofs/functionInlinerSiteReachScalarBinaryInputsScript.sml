@@ -18,13 +18,10 @@ Theorem scalar_active_source[local]:
   opaque_use_ok fn /\ fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
-  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  `MEM fn (reachable_ctx C).ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx] >>
+  drule_all inl_reach_source_shape >> strip_tac >>
   drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]
+  fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem scalar_affine_nonpointer[local]:

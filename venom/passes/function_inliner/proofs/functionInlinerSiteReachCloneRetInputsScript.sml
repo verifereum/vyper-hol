@@ -64,7 +64,6 @@ Proof
   `wf_function site.site_caller /\
    lookup_block site.site_block.bb_label site.site_caller.fn_blocks = SOME site.site_block` by
     fs[inl_site_layout_def, LET_THM] >>
-  drule_all inl_reach_saved_caller_position >> strip_tac >>
   fs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def, inl_saved_frame_def] >>
   `active_inst cf.cf_fn cf.cf_inst cf.cf_state` by
     (drule inl_reach_occ_call_origin >> simp[inl_reach_call_origin_def] >> metis_tac[]) >>
