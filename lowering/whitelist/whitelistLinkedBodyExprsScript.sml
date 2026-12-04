@@ -271,7 +271,6 @@ QED
    can read a value or continue a storage path. Only unqualified roots need
    their descriptor to agree with the one constructed from tops. *)
 Theorem linked_well_typed_expr_supported:
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) ==>
   (!env e. well_typed_expr env e ==>
      linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>
      supported_pure_expr tops e /\ checker_agg_ok tops (expr_type e) /\
@@ -296,8 +295,6 @@ Theorem linked_well_typed_expr_supported:
      linked_body_env tops src tenv env /\ (src = NONE \/ imported_field_refs_ok kes) ==>
      EVERY (supported_pure_expr tops o SND) kes)
 Proof
-  (* The linked type facts already ensure support for unqualified structs. *)
-  disch_then kall_tac >>
   (* Keep the aggregate facts for a builtin's arguments in the list IH. *)
   `(!env e. well_typed_expr env e ==>
       linked_body_env tops src tenv env /\ (src = NONE \/ imported_expr_refs_ok e) ==>

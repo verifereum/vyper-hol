@@ -1,7 +1,7 @@
 Theory bodySelectedCheckedBodySupportMods
 Ancestors
   bodySelectedCalleeEnvMods bodySelectedMaterializedFormalsMods
-  bodySelectedBodyAllocBoundsMods bodyImportedCtorArgAllocMods intCallAllocationProps
+  bodySelectedBodyAllocBoundsMods intCallAllocationProps
   bodySelectedCheckedSyntaxMods bodySelectedCheckedBodySupportEnvMods
   bodyIntCallDefaultSliceConstRootsMods bodyInvExecutionProps
   bodyLinkedSubstAbiTargetsMods bodyLinkedSubstConstRootsMods
@@ -88,20 +88,6 @@ Theorem selected_package_body_eq[local]:
 Proof
   simp[subst_consts_fn_mods_def, package_internal_fn_unit_def,
        set_internal_package_target_def] >> simp[]
-QED
-
-Theorem selected_classified_allocs:
-  contract_inv mods exps ctx caller cx /\
-  (if cx.in_deploy then ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
-   else lower_vyper_runtime_unit_mods mods exps policy = SOME unit) /\
-  classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors) /\
-  (MEM f ints \/ (cx.in_deploy /\ MEM f imp_ctors)) ==>
-  fn_allocs_ok_unit mods f
-Proof
-  strip_tac
-  >- (`MEM f (FST (SND (classify_functions_unit mods exps)))` by simp[] >>
-      drule_all contract_inv_internal_allocs >> simp[]) >>
-  fs[] >> drule_all selected_imported_ctor_alloc_mods >> simp[]
 QED
 
 (* Static assembly at the actual materialized frame; no execution or replay. *)

@@ -5360,9 +5360,7 @@ val linked_main_body_type_facts_tac =
 
 val linked_main_body_checks_tac =
   `src = NONE ==> ALOOKUP mods NONE = SOME (main_module mods)` by
-    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_lookup) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) (main_module mods)` by
-    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_structs_nonempty);
+    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_lookup);
 
 val linked_declared_body_env_tac =
   `!x ty. FLOOKUP entry_types.var_types x = SOME ty ==>
@@ -7706,9 +7704,7 @@ val linked_positional_getter_support_env_tac =
     (simp[NoAsms, linked_body_env_def, linked_body_calls_env_def] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
        qpat_assum `entry_types.type_defs = get_tenv cx` SUBST1_TAC >> first_assum ACCEPT_TAC,
-       qpat_assum `entry_types.bare_global_assignable = FEMPTY` (fn empty => simp[NoAsms, empty])]) >>
-  `!name. ~MEM (StructDecl name []) (main_module mods)` by
-    drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_structs_nonempty;
+       qpat_assum `entry_types.bare_global_assignable = FEMPTY` (fn empty => simp[NoAsms, empty])]);
 
 val linked_positional_getter_support_tac =
   Q.SUBGOAL_THEN `((src:num option) = NONE \/ imported_stmts_refs_ok body_code) ==>
@@ -7735,8 +7731,7 @@ val linked_positional_getter_support_tac =
                      `tenv` |-> `type_env_all_modules mods`]
                (Q.ISPEC `(src:num option)` (Q.GEN `src`
                  whitelistLinkedBodyExprsTheory.linked_well_typed_expr_supported))) >>
-     (impl_tac >- (disch_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then (map_every assume_tac o CONJUNCTS) >>
+     disch_then (assume_tac o cj 1) >>
      qpat_assum `!env e. well_typed_expr env e ==> _`
        (qspecl_then [`entry_types with fn_sigs := FEMPTY`,`getter_code`] mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
