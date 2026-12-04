@@ -8,7 +8,82 @@ Ancestors
   frameRel finite_map list loweringStateRelDefs callTrace venomState vyperArith
   ctorDeployInitcode ctorDeployDefs compileVyper compileEnv abiTypeBoundProps
   vyperTypeABI vyperTyping vyperABI vyperAST moduleLowering constSubst constSubstMods
-  vyperInterpreter pair option rich_list
+  vyperInterpreter pair option rich_list unitShapeDefs
+
+Theorem deploy_entry_state_initial_ctx_rel_mods:
+  deploy_state_rel_mods mods exps (assemble prog) am tx es /\
+  unit_shape_ok u ==>
+  initial_ctx_rel cplan prog u.cu_context
+    (entry_venom_state prog cplan es with vs_alloca_next := n) (shadow_root es)
+Proof
+  rpt strip_tac >>
+  qpat_assum `deploy_state_rel_mods _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
+  qabbrev_tac `vs = entry_venom_state prog cplan es with vs_alloca_next := n` >>
+  `es.txParams.blockNumber < dimword (:256)` by
+    (fs[tx_block_fields_rel_def, tx_env_ok_def] >>
+     irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
+  `call_trace (shadow_root es) = call_trace es` by
+    simp[call_trace_def, shadow_root_frame_obs] >>
+  `gas_readings (shadow_root es) = gas_readings es` by
+    simp[gas_readings_def, shadow_root_frame_obs] >>
+  `?fn fns. u.cu_context.ctx_functions = fn::fns /\
+            get_params (HD fn.fn_blocks).bb_instructions = []` by
+    (qpat_assum `unit_shape_ok _`
+       (mp_tac o PURE_REWRITE_RULE [unit_shape_ok_def, entry_fn_first_def]) >>
+     disch_then (CONJUNCTS_THEN2
+       (qx_choosel_then [`entry_name`, `entry_fn`, `other_fns`] strip_assume_tac)
+       strip_assume_tac) >>
+     qexistsl [`entry_fn`, `other_fns`] >> conj_tac
+     >- FIRST_ASSUM ACCEPT_TAC >>
+     qpat_assum `get_params (HD (HD _).fn_blocks).bb_instructions = []` mp_tac >>
+     qpat_assum `u.cu_context.ctx_functions = entry_fn::other_fns` SUBST1_TAC >>
+     simp[NoAsms]) >>
+  qabbrev_tac `c = ctxt with msgParams updated_by
+                       (\mp. mp with outputTo := Memory <|offset := 0; size := 0|>)` >>
+  `(shadow_root es).contexts = [(c,rb)]` by
+    simp[Abbr `c`, shadow_root_def, shadow_root_contexts_def] >>
+  `msg_ctx_rel vs.vs_call_ctx c.msgParams /\
+   tx_ctx_rel vs.vs_tx_ctx (shadow_root es).txParams /\
+   block_ctx_rel vs.vs_block_ctx (shadow_root es).txParams /\
+   blockhash_rel vs (shadow_root es).txParams` by
+    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     qspecl_then [`es`,`ctxt`,`rb`,`[]`,`prog`,`cplan`] mp_tac
+       entry_venom_state_evm_environment >>
+     impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     simp[NoAsms, Abbr `c`, shadow_root_def, msg_ctx_rel_def, blockhash_rel_def]) >>
+  `vs.vs_params = []` by
+    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
+  `initial_state_rel cplan prog 0 fn vs (shadow_root es)` by
+    (PURE_REWRITE_TAC [initial_state_rel_def] >>
+     qpat_assum `(shadow_root es).contexts = [(c,rb)]` (fn th =>
+       simp_tac (srw_ss()) [th, stack_params_rel_def]) >>
+     asm_rewrite_tac[] >>
+     qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[entry_venom_state_fresh, entry_venom_state_frame_fields,
+          entry_venom_state_created_in_tx, asm_pc_to_offset_zero,
+          context_memory_rel_def, Abbr `c`, shadow_root_def,
+          rich_listTheory.DROP_LENGTH_APPEND]) >>
+  PURE_REWRITE_TAC [initial_ctx_rel_def] >>
+  qexistsl [`fn`, `fns`, `c`, `rb`, `[]`] >>
+  `(shadow_root es).msdomain = es.msdomain` by simp[shadow_root_def] >>
+  `c.msgParams.code = assemble prog ++ vs.vs_data_section` by
+    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[Abbr `c`, entry_venom_state_frame_fields, rich_listTheory.DROP_LENGTH_APPEND]) >>
+  `vs.vs_call_ctx.cc_created_in_tx` by
+    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[entry_venom_state_created_in_tx]) >>
+  `c.msgParams.parsed = parse_code 0 FEMPTY c.msgParams.code /\ c.logs = []` by
+    (simp[NoAsms, Abbr `c`] >> conj_tac
+     >- (qpat_assum `ctxt.msgParams.code = assemble prog ++ args_bytes`
+           (fn th => REWRITE_TAC [th]) >> FIRST_ASSUM ACCEPT_TAC) >>
+     FIRST_ASSUM ACCEPT_TAC) >>
+  simp[shadow_root_wf_state] >>
+  qunabbrev_tac `vs` >>
+  simp[entry_venom_state_fresh, entry_venom_state_frame_fields] >>
+  simp[initial_codegen_state_rel_def, entry_venom_state_def, init_venom_state_def]
+QED
 
 Theorem deploy_own_txp_identity_mods:
   !mods exps bc am tx prog prog' cplan es.

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachRewrite
 Ancestors
+  functionInlinerSiteFitAllocNext
   lowerDloadPtrOrdinary oracleExecProps
   functionInlinerSiteReachSync functionInlinerSiteStep functionInlinerSiteCall
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteGuard functionInlinerContract
@@ -324,7 +325,7 @@ Proof
       simp[is_terminator_def]) >>
   `inl_saved_activations vs C' lo D site w.rw_sites w.rw_dyn
      w'.rw_activation s.rc_stack w.rw_occ_stack w.rw_suspended` by
-    (irule inl_saved_activations_advance >> simp[Abbr`w'`, inl_reach_clone_entry_witness_def] >>
+    (irule inl_fit_saved_advance >> simp[Abbr`w'`, inl_reach_clone_entry_witness_def] >>
      qexistsl_tac [`w.rw_activation`, `w.rw_dyn`, `w.rw_sites`] >> gvs[]) >>
   `inl_dynamic_geometry (dyn_floor C vs) w.rw_dyn cs u` by
     (qpat_x_assum `inl_dynamic_geometry _ _ _ _` mp_tac >>
