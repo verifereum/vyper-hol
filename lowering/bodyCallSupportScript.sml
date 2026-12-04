@@ -1,6 +1,6 @@
 Theory bodyCallSupport
 Ancestors
-  supportedProgram supportedDecls supportedTypes vyperContext vyperTypeContract
+  supportedProgram supportedDecls supportedTypes gasContext vyperContext vyperTypeContract
   vyperTypeCallGraph vyperTypeContractStaticMaps vyperInterpreter vyperAST
   alist finite_map list pair
 
@@ -67,9 +67,9 @@ Definition source_body_call_supported_def:
                 MEM (FunctionDecl vis mut nr raw (SND call) args dflts ret ss) tops /\
                 lookup_callable_function cx.in_deploy (SND call) tops =
                   SOME (mut,nr,args,dflts,ret,ss) /\
-                supported_declaration_body tops
+                supported_declaration_body (cx_tops cx)
                   (FunctionDecl vis mut nr raw (SND call) args dflts ret ss) /\
-                (cx.in_deploy ==> supported_deploy_declaration tops
+                (cx.in_deploy ==> supported_deploy_declaration (cx_tops cx)
                   (FunctionDecl vis mut nr raw (SND call) args dflts ret ss)))
 End
 

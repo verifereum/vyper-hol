@@ -8,7 +8,9 @@
  *)
 Theory bodyFullAssignTuple
 Ancestors exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
-  bodyActiveStmtCallsMods[qualified,ignore_grammar]
+  bodyAssignCallSupport[qualified,ignore_grammar]
+  bodyLinkedCallResolution[qualified] supportedDecls[qualified]
+  whitelistCheckerDecls[qualified]
   immutableWordStorePath[qualified,ignore_grammar]
   immutableDeployAssignPathGhost[qualified,ignore_grammar] immutableRootLinkedPost[qualified]
   bodyTypedTargetScope bodyFullShadowBodyInv bodyStorageCases[qualified,ignore_grammar]
@@ -98,6 +100,43 @@ Proof
   simp_tac bool_ss [Once supported_stmt_def]
 QED
 
+Theorem tuple_assignment_rhs_with_support[local]:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\
+  (stops <> tops ==> stops = main_module mods) /\
+  supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  body_const_cells_agree mods cx env es /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
+  stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (TupleTarget gs) e) /\
+  call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) ==>
+  expr_body_pre_mods mods cenv cx env e es
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `well_typed_expr env e` by gvs[type_stmt_assigntuple] >>
+  `supported_expr stops e` by
+    fs[Once supported_stmt_def, supported_assignment_def] >>
+  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
+  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
+    (drule_all bodyAssignCallSupportTheory.assign_stmt_calls_at_support >>
+     simp[int_calls_stmt_def, EVERY_APPEND]) >>
+  `call_evaluation_safe cx (int_calls_expr e)` by
+    (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
+     simp[int_calls_stmt_def] >>
+     metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]) >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `alloc_limits_expr cenv e` by
+    fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def] >>
+  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
+  qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`] mp_tac stmt_expr_body_pre_mods >>
+  fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, supported_assignment_exists_def]
+QED
+
 Theorem tuple_assignment_rhs_pre:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -114,27 +153,8 @@ Theorem tuple_assignment_rhs_pre:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `well_typed_expr env e` by gvs[type_stmt_assigntuple] >>
-  `supported_expr tops e` by
-    fs[Once supported_stmt_def, supported_assignment_def] >>
-  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
-  drule_all_then (map_every assume_tac o CONJUNCTS)
-    bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (qpat_assum `!bindings s ret env'. supported_stmt tops bindings s /\ _ ==> _`
-       (qspecl_then [`bindings`, `Assign (TupleTarget gs) e`, `ret_ty`, `env'`] mp_tac) >>
-     simp[int_calls_stmt_def, EVERY_APPEND]) >>
-  `call_evaluation_safe cx (int_calls_expr e)` by
-    (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
-     simp[int_calls_stmt_def] >>
-     metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]) >>
-  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-  `alloc_limits_expr cenv e` by
-    fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def] >>
-  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
-  qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`] mp_tac stmt_expr_body_pre_mods >>
-  fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, supported_assignment_exists_def]
+  drule_all_then ACCEPT_TAC
+    (REWRITE_RULE [] (Q.INST [`stops` |-> `tops`] tuple_assignment_rhs_with_support))
 QED
 
 (* A local copy preserves the disjoint snapshot used by later tuple targets. *)
@@ -2299,7 +2319,7 @@ Finalise tuple_immutable_normalized_prefix[local]
 
 (* Every target a local, a scalar top-level variable or a storage word field. *)
 Theorem body_assign_tuple_targets_word_full:
-  !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -2307,7 +2327,8 @@ Theorem body_assign_tuple_targets_word_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -2360,7 +2381,7 @@ Proof
   drule_then assume_tac bodyLoweringTargetPropsTheory.body_inv_mcopy_mods >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_pre >> simp[]) >>
+    (drule_all tuple_assignment_rhs_with_support >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (TupleT tys) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
@@ -3073,8 +3094,25 @@ Proof
 QED
 
 (* Every target a local. *)
+Theorem tuple_stmt_const_name_free:
+  contract_inv mods exps ctx cenv cx /\ stmt_exprs_ok cenv s ==>
+  ~supported_stmt_expr_exists (const_name_root cx) s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!x. const_name_root cx x ==> const_name_root_mods cenv.ce_modules x` by
+    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_module_codes >>
+     Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
+     rename1 `cx_const_name cx nsid` >> PairCases_on `nsid` >>
+     simp[cx_const_name_def,cx_const_name_mods_def] >>
+     Cases_on `ALOOKUP mods NONE` >> fs[cx_tops_def,constSubstTheory.module_consts_env_def]) >>
+  strip_tac >> drule stmt_exprs_ok_module_const_name_free >> disch_then irule >>
+  irule (cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
+  qexists_tac `const_name_root cx` >> simp[]
+QED
+
 Theorem body_assign_tuple_locals_full:
-  !cx ids e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx ids e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget (MAP (BaseTarget o NameTarget) ids)) v) /\
@@ -3082,7 +3120,8 @@ Theorem body_assign_tuple_locals_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -3112,22 +3151,11 @@ Theorem body_assign_tuple_locals_full:
       (eval_stmt cx (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule bodyInvCodePropsTheory.contract_inv_cenv_modules >> disch_tac >>
-  drule bodyInvCodePropsTheory.contract_inv_module_codes >> disch_tac >>
-  `!x. const_name_root cx x ==> const_name_root_mods cenv.ce_modules x` by
-    (Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
-     rename1 `cx_const_name cx nsid` >> PairCases_on `nsid` >>
-     simp[cx_const_name_def,cx_const_name_mods_def] >>
-     Cases_on `ALOOKUP mods NONE` >>
-     fs[cx_tops_def,constSubstTheory.module_consts_env_def]) >>
   `~supported_stmt_expr_exists (const_name_root cx)
        (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)` by
-    (strip_tac >> drule stmt_exprs_ok_module_const_name_free >>
-     disch_then irule >>
-     irule (CONJUNCT1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
-     qexists_tac `const_name_root cx` >> simp[]) >>
+    (drule_all_then ACCEPT_TAC tuple_stmt_const_name_free) >>
   irule body_assign_tuple_targets_word_full >> simp[] >>
-  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
+  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `stops`, `tops`] >>
   simp[EVERY_MAP] >> first_assum ACCEPT_TAC
 QED
 
@@ -6917,10 +6945,13 @@ Proof
         (fn regions => PURE_REWRITE_TAC [regions]) >>
       qpat_x_assum `(?aid b cap. FLOOKUP s.vs_allocas _ = _ /\ _) \/ _`
         (DISJ_CASES_THEN strip_assume_tac)
-      >- (disj1_tac >> qexistsl [`aid`,`b`,`cap`] >> rpt conj_tac >>
-          TRY (first_assum ACCEPT_TAC) >> TRY (decide_tac >> NO_TAC) >>
-          qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> _`
-            (drule_then ACCEPT_TAC)) >>
+      >- (disj1_tac >> qexistsl [`aid`,`b`,`cap`] >> conj_tac
+          >- qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> _`
+               (drule_then ACCEPT_TAC) >>
+          conj_tac
+          >- (irule LESS_LESS_EQ_TRANS >> qexists_tac `sa.cs_next_id` >>
+              rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disj2_tac >> qexistsl [`name`,`b`,`cap`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >| [ALL_TAC,first_assum ACCEPT_TAC] >>
   fs[ghost_kept_at_def] >> rpt strip_tac >>
@@ -7141,7 +7172,7 @@ val finish_tuple_exact_cursor_post =
     qpat_assum `fin.gas_obs = []` mp_tac >>
       simp[NoAsms,evaluation_state_component_equality]]
 
-Theorem tuple_assign_exact_store_head_outcome:
+Theorem tuple_assign_exact_store_head_with_support:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
@@ -7164,7 +7195,7 @@ Theorem tuple_assign_exact_store_head_outcome:
       local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
       mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
         mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
-  bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+  bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
     (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
     (tys,tvs,vs) (BaseTarget bt::todo,sty::tys_tail,stv::tvs_tail,vi::vs_tail,op0::ops_tail,k,p)
     (cur,shadow_cur,src,u,Gu,tu) ==>
@@ -7175,7 +7206,7 @@ Theorem tuple_assign_exact_store_head_outcome:
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (assign_tuple_targets cx (BaseTarget bt) vi) (src,u,Gu,tu)
       (\H res fin Gq tq q. res = INL () /\ fin.gas_obs = [] /\ ~q.vs_halted /\
-        bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,tops,bindings)
+        bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,stops,bindings)
           (lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
           (tys,tvs,vs) (todo,tys_tail,tvs_tail,vs_tail,ops_tail,SUC k,p)
           (sm,shadow_sm,fin,q,Gq,tq) /\
@@ -7373,7 +7404,7 @@ Proof
        qpat_assum `assign_tuple_targets cx (BaseTarget (TopLevelNameTarget (ns,id))) vi src = _`
          (irule_at Any) >> simp[])) >>>
   HEADGOAL (
-    sg `bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+    sg `bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) (todo,tys_tail,tvs_tail,vs_tail,ops_tail,SUC k,p)
       (sm,shadow_sm,fin,q,Gq,tq)`) >>>
@@ -7809,7 +7840,7 @@ Proof
        simp[NoAsms] >> rename1 `get_place pv st = _ ==> _` >>
        Cases_on `pv` >> simp[NoAsms,get_place_def,return_def,raise_def])) >>>
   HEADGOAL (
-    `EVERY (supported_expr tops) (target_indices bt)` by
+    `EVERY (supported_expr stops) (target_indices bt)` by
       (simp[NoAsms,EVERY_MEM] >> rpt strip_tac >>
        drule_all entryStatementTargetSupportTheory.supported_target_index >> simp[]) >>
     `MAP FDOM src.scopes = MAP FDOM mid.scopes` by
@@ -8764,7 +8795,10 @@ Proof
   HEADGOAL (
     irule stmtSimDefsTheory.alloca_frame_trans >>
     qexistsl [`cenv`,`mid`,`m`,`target_cs`] >>
-    rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>>
+    `sa.cs_next_id <= target_cs.cs_next_id` by
+      (irule LESS_EQ_TRANS >> qexists_tac `cur.cs_next_id` >>
+       conj_tac >> first_assum ACCEPT_TAC) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>>
   HEADGOAL (
     `sa.cs_next_id <= sm.cs_next_id /\ sa.cs_next_var <= sm.cs_next_var` by
       (map_every (fn pat => qpat_assum pat mp_tac)
@@ -9928,7 +9962,7 @@ Proof
     simp[Abbr `suffixR`,stmt_exit_ptr_def,halt_exit_def,expr_exit_def])
 QED
 (* The successful RHS only. Staging and loads take no explicit gas marks. *)
-Theorem tuple_assign_exact_store_entry:
+Theorem tuple_assign_exact_store_entry_with_support[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\
   expr_body_pre_mods mods cenv cx env e es /\
@@ -9936,7 +9970,8 @@ Theorem tuple_assign_exact_store_entry:
   expr_type e = TupleT tys /\ lowered_value_type cenv e = TupleT tys /\
   assignable_type env.type_defs (TupleT tys) /\
   LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\
-  EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt
+  (stops <> tops ==> stops = main_module mods) /\
+  EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt
                       | TupleTarget ts => F) gs /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -9995,14 +10030,14 @@ Theorem tuple_assign_exact_store_entry:
   ?tvs vs p u Gu tu.
     source_v = ArrayV (TupleV vs) /\
     LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys tvs /\
-    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb)
       (es,s0,G0,tn0) (tys,tvs,vs) (gs,tys,tvs,vs,elems,0,p)
       (ss,shadow_ss,ee with gas_obs := [],u,Gu,tu) /\
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (v,G',tn') [] (OK u,Gu,tu))
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
   drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
   drule_then assume_tac exprBodyPrePropsTheory.expr_sim_inv_mods_env >>
@@ -10120,14 +10155,14 @@ Proof
      metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right]) ) >>>
   HEADGOAL (
     sg `!i. i < LENGTH gs ==> ?head.
-      EL i gs = BaseTarget head /\ supported_target tops bindings head /\
+      EL i gs = BaseTarget head /\ supported_target stops bindings head /\
       well_typed_target env head (EL i tys) /\
       call_evaluation_safe cx (int_calls_target head) /\
       target_indices_pre_mods mods cenv cx env head`) >>>
   HEADGOAL (qx_gen_tac `i` >> strip_tac >>
      `MEM (EL i gs) gs` by simp[listTheory.EL_MEM] >>
-     `?head. EL i gs = BaseTarget head /\ supported_target tops bindings head` by
-       (qpat_assum `EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt | TupleTarget ts => F) gs`
+     `?head. EL i gs = BaseTarget head /\ supported_target stops bindings head` by
+       (qpat_assum `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt | TupleTarget ts => F) gs`
           (qspec_then `EL i gs` mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
         BETA_TAC >> impl_tac >- first_assum ACCEPT_TAC >>
         Cases_on `EL i gs` >> simp[])) >>>
@@ -10185,7 +10220,8 @@ Proof
         metis_tac[])) >>>
   HEADGOAL (
     `IS_SOME (type_place_target env head)` by simp[] >>
-    drule_all_then strip_assume_tac bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods) >>>
+    drule_all_then strip_assume_tac
+      bodyAssignCallSupportTheory.assign_target_calls_at_support) >>>
   HEADGOAL (sg `byte_widths_target head`) >>>
   HEADGOAL (irule tuple_assign_target_widths >>
     conj_tac >- first_assum ACCEPT_TAC >>
@@ -10203,7 +10239,7 @@ Proof
     simp[target_indices_pre_mods_def, supportedExprsTheory.target_indices_def,
          allocLimitsTheory.alloc_limits_expr_def] >> metis_tac[]) >>>
   HEADGOAL (
-    `EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt /\
+    `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt /\
             target_indices_pre_mods mods cenv cx env bt | TupleTarget ts => F) gs` by
       (rewrite_tac[EVERY_EL] >> qx_gen_tac `i` >> strip_tac >>
        qpat_assum `!i. i < LENGTH gs ==> ?head. _`
@@ -10985,7 +11021,86 @@ QED
 
 
 
-Resume tuple_assign_exact_store_head_outcome[nested_immutable]:
+(* Owner-indexed entry retained for the singleton prefix consumers. *)
+Theorem tuple_assign_exact_store_entry:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\
+  expr_body_pre_mods mods cenv cx env e es /\
+  body_const_cells_agree mods cx env es /\
+  expr_type e = TupleT tys /\ lowered_value_type cenv e = TupleT tys /\
+  assignable_type env.type_defs (TupleT tys) /\
+  LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\
+  EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt
+                      | TupleTarget ts => F) gs /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+      (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  ~supported_stmt_expr_exists (const_name_root cx) (Assign (TupleTarget gs) e) /\
+  stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (TupleTarget gs) e) /\
+  call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
+  lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
+  (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+      EXISTS (\t. ~is_word_type t) tys /\
+      0 < SUM (MAP (type_memory_bytes cenv) tys) then
+     comp_bind (compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys)))
+       (\buf. comp_bind (comp_return buf.buf_operand)
+         (\ptr. comp_ignore_bind (emit_void MCOPY [ptr; op;
+                     Lit (n2w (SUM (MAP (type_memory_bytes cenv) tys)))])
+                 (comp_return ptr)))
+   else comp_return op) su = (staged,sl) /\
+  compile_tuple_load_all cenv staged tys 0 sl = (elems,ss) /\
+  compile_tuple_store_all cenv tys gs elems ss = ((),sb) /\
+  compile_tuple_store_all (gas_shadow_env T cenv) tys (MAP gas_shadow_assignment gs)
+    elems shadow_ss = ((),shadow_sb) /\
+  gas_shadow_state ss shadow_ss /\
+  fn_has_code sa su func /\ fn_has_code su sl func /\ fn_has_code sl ss func /\
+  fn_has_code ss sb func /\ fn_has_code shadow_ss shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\
+  cs_extends sa su /\ cs_extends su sl /\ cs_extends sl ss /\
+  sa.cs_next_var <= su.cs_next_var /\ su.cs_next_var <= sl.cs_next_var /\
+  sl.cs_next_var <= ss.cs_next_var /\
+  local_ptrs_reserved cenv sa /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ~block_is_terminated sa /\ return_buf_frame d cenv sa s0 /\
+  alloca_history func s0 /\ ~s0.vs_halted /\
+  s0.vs_current_bb = sa.cs_current_bb /\ s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    storage_well_formed_on cx es (FST H) /\ ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
+  storage_trace_domain cx st0 ee.storage_trace /\
+  (!tail. bind (eval_expr cx e) (read_result cx)
+    (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
+      (INL source_v,ee with gas_obs := tail)) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (s0,G0,tn0) marks (OK v,G',tn') /\
+    expr_post H ctx func cenv cx e es sa su s0 (ee with gas_obs := []) source_v op v /\
+    ghost_inv_at (DF H) lo d cenv cx (ee with gas_obs := []) G' tn' v) /\
+  expr_store_bound cx (TupleT tys) source_v op v /\
+  v.vs_current_bb = su.cs_current_bb /\ v.vs_inst_idx = LENGTH su.cs_current_insts /\
+  alloca_history func v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+  s0.vs_alloca_next <= v.vs_alloca_next /\
+  ptr_val_ok cx (TupleT tys) source_v op G' tn' v /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' ==>
+  ?tvs vs p u Gu tu.
+    source_v = ArrayV (TupleV vs) /\
+    LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys tvs /\
+    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+      (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb)
+      (es,s0,G0,tn0) (tys,tvs,vs) (gs,tys,tvs,vs,elems,0,p)
+      (ss,shadow_ss,ee with gas_obs := [],u,Gu,tu) /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (v,G',tn') [] (OK u,Gu,tu))
+Proof
+  ACCEPT_TAC (REWRITE_RULE []
+    (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_entry_with_support))
+QED
+
+Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
   ALL_TAC >>>
   HEADGOAL (
     `mods = cenv.ce_modules` by
@@ -11031,7 +11146,7 @@ Resume tuple_assign_exact_store_head_outcome[nested_immutable]:
   HEADGOAL (qunabbrev_tac `immutableQ` >> BETA_TAC >> suspend "target_frame")
 QED
 
-Resume tuple_assign_exact_store_head_outcome[target_frame]:
+Resume tuple_assign_exact_store_head_with_support[target_frame]:
   ALL_TAC >>>
   HEADGOAL (
     map_every qx_gen_tac [`nested_marks`,`target_res`,`mid`,`Gmid`,`tmid`,`m`] >>
@@ -11241,7 +11356,7 @@ Resume tuple_assign_exact_store_head_outcome[target_frame]:
   HEADGOAL (suspend "suffix_frame")
 QED
 
-Resume tuple_assign_exact_store_head_outcome[suffix_frame]:
+Resume tuple_assign_exact_store_head_with_support[suffix_frame]:
   ALL_TAC >>>
   HEADGOAL (
     sg `!H. valid_horizon cx st0 H fin.storage_trace ==>
@@ -11563,7 +11678,7 @@ Resume tuple_assign_exact_store_head_outcome[suffix_frame]:
     finish_tuple_exact_cursor_post)
 QED
 
-Resume tuple_assign_exact_store_head_outcome[computed_immutable_write]:
+Resume tuple_assign_exact_store_head_with_support[computed_immutable_write]:
   ALL_TAC >>>
   HEADGOAL (
     `ptv = stv` by
@@ -11640,10 +11755,57 @@ Resume tuple_assign_exact_store_head_outcome[computed_immutable_write]:
 
 QED
 
-Finalise tuple_assign_exact_store_head_outcome
+Finalise tuple_assign_exact_store_head_with_support[local]
+
+Theorem tuple_assign_exact_store_head_outcome:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\
+  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
+  values_have_types tvs vs /\ val_wf (TupleTV tvs) (ArrayV (TupleV vs)) /\
+  body_base_target_full_ok_mods mods exps cx bt /\
+  (!src id. target_root bt = TopLevelNameTarget (src,id) /\
+           IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
+           IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))) /\
+  (immutable_root cx bt /\ ~(?nsid. bt = TopLevelNameTarget nsid) ==>
+    !(H : (bool # bytes32 # type_value) list # num list) src mid u t sa sb msrc id path ty r obs name b cap p tvs.
+      eval_target_place cx bt (src with gas_obs := obs) =
+        (INL (ImmutablePlace msrc id path),mid) /\
+      bodyFullTargetDefs$imm_target_post H ctx func cenv cx src sa sb u mid msrc id path ty r t /\
+      local_region cenv src.scopes u name b cap /\
+      b <= p /\ p + type_memory_size_list tvs <= b+cap /\
+      local_path_at cenv cx name (p-b) (TupleTV tvs) ==>
+      mem_bytes_at p (type_memory_size_list tvs) t.vs_memory =
+        mem_bytes_at p (type_memory_size_list tvs) u.vs_memory) /\
+  bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+    (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
+    (tys,tvs,vs) (BaseTarget bt::todo,sty::tys_tail,stv::tvs_tail,vi::vs_tail,op0::ops_tail,k,p)
+    (cur,shadow_cur,src,u,Gu,tu) ==>
+  ?sm shadow_sm.
+    compile_tuple_store_all cenv [sty] [BaseTarget bt] [op0] cur = ((),sm) /\
+    compile_tuple_store_all (gas_shadow_env T cenv) [sty] [BaseTarget (gas_shadow_target bt)]
+      [op0] shadow_cur = ((),shadow_sm) /\
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+      (assign_tuple_targets cx (BaseTarget bt) vi) (src,u,Gu,tu)
+      (\H res fin Gq tq q. res = INL () /\ fin.gas_obs = [] /\ ~q.vs_halted /\
+        bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,tops,bindings)
+          (lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
+          (tys,tvs,vs) (todo,tys_tail,tvs_tail,vs_tail,ops_tail,SUC k,p)
+          (sm,shadow_sm,fin,q,Gq,tq) /\
+        bodyTupleExactStoreCursor$tuple_exact_cursor_at (cenv,cx) (DF,lo,d,ctx,func) H fin q Gq tq)
+      (\H res ee gt r. (?exc. res = INR exc) /\
+        (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+        halt_exit H cx ee res r /\
+        (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==> allocas_below_fmp s))
+Proof
+  ACCEPT_TAC (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_head_with_support)
+QED
 
 Theorem tuple_assign_exact_with_borrowed_frame[local]:
-  !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -11651,7 +11813,8 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -11696,7 +11859,7 @@ Proof
   drule_then assume_tac bodyLoweringTargetPropsTheory.body_inv_mcopy_mods >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_pre >> simp[]) >>
+    (drule_all tuple_assignment_rhs_with_support >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (TupleT tys) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
@@ -11768,7 +11931,7 @@ Proof
   `cs_extends sa su` by metis_tac[cs_extends_trans] >>
   qpat_assum `post_value_type cenv e = TupleT tys`
     (fn eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq])) >>
-  `EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt
+  `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt
                          | TupleTarget ts => F) gs` by
     fs[supported_stmt_assigntuple,Once supported_assignment_def] >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -11783,15 +11946,15 @@ Proof
   sg `?tvs vs p t' Gf' tf'.
     source_v = ArrayV (TupleV vs) /\
     LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys tvs /\
-    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb)
       (es,s0,G0,tn0) (tys,tvs,vs) (gs,tys,tvs,vs,elems,0,p)
       (ss,shadow_ss,ee with gas_obs := [],t',Gf',tf') /\
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (v,G',tn') [] (OK t',Gf',tf'))`
-  >- (irule tuple_assign_exact_store_entry >>
+  >- (irule tuple_assign_exact_store_entry_with_support >>
       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC] >>
-      qexistsl_tac [`e`,`exps`,`marks`,`cenv.ce_modules`,`op`,`sl`,`staged`,`su`,`vv`] >>
+      qexistsl_tac [`e`,`exps`,`marks`,`cenv.ce_modules`,`op`,`sl`,`staged`,`su`,`tops`,`vv`] >>
       rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC] >> simp[]) >>
   qpat_x_assum `source_v = ArrayV (TupleV vs)` SUBST_ALL_TAC >>
   `?obs. bind (eval_expr cx e) (read_result cx) (es with gas_obs := obs) =
@@ -11845,12 +12008,12 @@ QED
 Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ _ storeR` >>
   qabbrev_tac `storeQ = \H (res : unit + vyperState$exception) fin G tn t. res = INL () /\
-    (?k. bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,tops,bindings)
+    (?k. bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,stops,bindings)
       (lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) ([],[],[],[],[],k,p) (sb,shadow_sb,fin,t,G,tn)) /\
     bodyTupleExactStoreCursor$tuple_exact_cursor_at (cenv,cx) (DF,lo,d,ctx,func) H fin t G tn` >>
   sg `!todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
-    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,tops,bindings)
+    bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) (todo,tys1,tvs1,vs1,ops1,k,p) (cur,shadow_cur,src,u,Gu,tu) /\
     (!bt. MEM (BaseTarget bt) todo ==> MEM (BaseTarget bt) gs) /\
@@ -11916,8 +12079,8 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
         (qpat_assum `!x. MEM (BaseTarget x) (BaseTarget bt::todo) ==> _`
           (qspec_then `bt` mp_tac) >> simp[NoAsms]) >>
       qpat_assum `bodyTupleExactStoreCursor$tuple_exact_store_cursor _ _ _ _ _ _ _`
-        (mp_then Any (qspecl_then [`shadow_ctx`,`exps`,`RetQ`,`PG`] mp_tac)
-          (Q.INST [`mods` |-> `cenv.ce_modules`] tuple_assign_exact_store_head_outcome)) >>
+        (mp_then Any (qspecl_then [`tops`,`shadow_ctx`,`exps`,`RetQ`,`PG`] mp_tac)
+          (Q.INST [`mods` |-> `cenv.ce_modules`] tuple_assign_exact_store_head_with_support)) >>
       (impl_tac >- (
         (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, ALL_TAC]
         >- (rpt strip_tac >> first_x_assum irule >> simp[] >>
@@ -12074,7 +12237,7 @@ QED
 Finalise tuple_assign_exact_with_borrowed_frame[local]
 
 Theorem body_assign_tuple_other_full:
-  !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -12082,7 +12245,8 @@ Theorem body_assign_tuple_other_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -12114,7 +12278,7 @@ Theorem body_assign_tuple_other_full:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`stops`,`bindings`,`ctx`,
     `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
     match_mp_tac tuple_assign_exact_with_borrowed_frame >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -12626,11 +12790,12 @@ QED
 
 Finalise tuple_widened_load_entry_zero
 
-Theorem tuple_widened_head_static:
+Theorem tuple_widened_head_static_with_support[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env src /\
   body_const_cells_agree mods cx env src /\
-  supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+  (stops <> tops ==> stops = main_module mods) /\
+  supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
@@ -12638,12 +12803,12 @@ Theorem tuple_widened_head_static:
     (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
   LIST_REL (\g ty. well_typed_atarget env g ty) gs dtys /\ i < LENGTH gs ==>
-  ?head. EL i gs = BaseTarget head /\ supported_target tops bindings head /\
+  ?head. EL i gs = BaseTarget head /\ supported_target stops bindings head /\
     well_typed_target env head (EL i dtys) /\
     call_evaluation_safe cx (int_calls_target head) /\
     target_indices_pre_mods mods cenv cx env head
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `!ats p g. MEM g ats /\ supported_assignment_exists p g ==>
       supported_assignments_exists p ats` by
     (Induct >> simp[NoAsms,supported_assignment_exists_def] >> metis_tac[]) >>
@@ -12655,7 +12820,7 @@ Proof
     (Induct >> simp[NoAsms,int_calls_atarget_def] >>
      metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right]) >>
   `MEM (EL i gs) gs` by simp[listTheory.EL_MEM] >>
-  `?head. EL i gs = BaseTarget head /\ supported_target tops bindings head` by
+  `?head. EL i gs = BaseTarget head /\ supported_target stops bindings head` by
     (qpat_assum `supported_stmt _ _ (Assign _ e)` mp_tac >>
      simp[NoAsms,supported_stmt_assigntuple,supported_assignment_def,listTheory.EVERY_MEM] >>
      strip_tac >> first_x_assum (drule_then mp_tac) >>
@@ -12690,7 +12855,7 @@ Proof
      simp[allocLimitsTheory.alloc_limits_assignment_def]) >>
   qexists_tac `head` >> asm_simp_tac bool_ss [well_typed_target_def] >>
   `IS_SOME (type_place_target env head)` by simp[] >>
-  drule_all_then strip_assume_tac bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods >>
+  drule_all_then strip_assume_tac bodyAssignCallSupportTheory.assign_target_calls_at_support >>
   `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `~supported_target_exists (const_name_root_mods mods) head` by
     (drule stmt_exprs_ok_module_const_name_free >> metis_tac[]) >>
@@ -12777,6 +12942,28 @@ Proof
   irule tuple_assign_prefix_preserves_const_cells >>
   qpat_assum `!tail. assign_tuple_target_list cx (TAKE i gs) (TAKE i vs) _ = _`
     (qspec_then `[]` (irule_at Any)) >> simp[]
+QED
+
+Theorem tuple_widened_head_static:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env src /\
+  body_const_cells_agree mods cx env src /\
+  supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (TupleTarget gs) e) /\
+  call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
+  LIST_REL (\g ty. well_typed_atarget env g ty) gs dtys /\ i < LENGTH gs ==>
+  ?head. EL i gs = BaseTarget head /\ supported_target tops bindings head /\
+    well_typed_target env head (EL i dtys) /\
+    call_evaluation_safe cx (int_calls_target head) /\
+    target_indices_pre_mods mods cenv cx env head
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then ACCEPT_TAC
+    (REWRITE_RULE [] (Q.INST [`stops` |-> `tops`] tuple_widened_head_static_with_support))
 QED
 
 Theorem tuple_widened_place_head_parts:
@@ -13339,7 +13526,7 @@ Proof
     (qspec_then `j` mp_tac) >> simp[ADD_COMM]
 QED
 Theorem tuple_assign_widened_with_immutable_paths[local]:
-  !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -13347,7 +13534,8 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -13378,7 +13566,7 @@ Proof
   `mods = cenv.ce_modules` by
     metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_pre >> simp[]) >>
+    (drule_all tuple_assignment_rhs_with_support >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (expr_type e) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
@@ -16223,7 +16411,7 @@ Proof
         (qx_gen_tac `byte_offset` >> disch_then (map_every assume_tac o CONJUNCTS) >>
          qpat_assum `!j. _ ==> j IN tf.t_mem`
            (qspec_then `w2n w + byte_offset` match_mp_tac) >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+         conj_tac >- simp[] >> conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
       simp_tac bool_ss [valueEncodingPropsTheory.val_in_memory_tuple] >>
       first_assum ACCEPT_TAC) >>
    mp_tac (Q.INST [`H` |-> `H0`, `es` |-> `src`, `sa` |-> `c`, `sb` |-> `place_cs`,
@@ -16409,7 +16597,7 @@ Proof
       qx_gen_tac `rhs_byte` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
         (qspec_then `w2n w+rhs_byte` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      conj_tac >- simp[] >> conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
    `pending (SUC i) write_cs q Gq tq` by
      (qpat_assum `Abbrev (pending = _)` (fn definition =>
         PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] definition] >> BETA_TAC) >>
@@ -16421,7 +16609,7 @@ Proof
       qx_gen_tac `member_index` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `pending i place_cs sp Gp tp` mp_tac >> simp[NoAsms,Abbr `pending`] >>
       disch_then (qspec_then `member_index` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
    `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP q.vs_allocas aid = SOME b` by
      (qx_genl_tac [`alloc_id`,`alloc_entry`] >> disch_tac >>
       qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP sp.vs_allocas aid = SOME b`
@@ -16468,7 +16656,7 @@ Proof
    `alloca_frame cenv src c s cenv ff q` by
      (irule stmtSimDefsTheory.alloca_frame_trans >>
       qexistsl [`cenv`,`mid`,`sp`,`place_cs`] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
    `alloca_frame cenv es sa s0 cenv ff q` by
      (irule stmtSimDefsTheory.alloca_frame_trans >>
       qexistsl [`cenv`,`src`,`s`,`c`] >> simp[]) >>
@@ -16498,22 +16686,28 @@ Proof
    `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> j IN tf.t_mem` by
      (qx_gen_tac `byte_offset` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!j. w2n w <= j /\ _ ==> j IN tf.t_mem` (qspec_then `byte_offset` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      rpt conj_tac
       >~ [`byte_offset IN tn.t_mem (* g *)`] >-
-        (qpat_assum `!aid a n j. FLOOKUP s.vs_allocas aid = SOME (a,n) /\ _ ==> j IN tn.t_mem`
+        (`snap_base' <= byte_offset /\ byte_offset < snap_base' + snap_cap'` by decide_tac >>
+         qpat_assum `!aid a n j. FLOOKUP s.vs_allocas aid = SOME (a,n) /\ _ ==> j IN tn.t_mem`
            (qspecl_then [`snap_id'`,`snap_base'`,`snap_cap'`,`byte_offset`] match_mp_tac) >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+         rpt conj_tac
          >~ [`byte_offset IN tp.t_mem (* g *)`] >-
            (qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
               (qspec_then `byte_offset` (drule_all_then ACCEPT_TAC))) >>
-         decide_tac) >>
-      decide_tac) >>
+         first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
    `snapshot write_cs ff q tq` by
      (qpat_assum `Abbrev (snapshot = _)`
-        (fn def => simp[NoAsms,REWRITE_RULE [markerTheory.Abbrev_def] def]) >>
+        (fn def => simp_tac bool_ss [REWRITE_RULE [markerTheory.Abbrev_def] def]) >>
       (conj_tac >-
-        (qexistsl [`snap_id'`,`snap_base'`,`snap_cap'`] >>
-         rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+        (`snap_id' < write_cs.cs_next_id` by
+           (irule LESS_LESS_EQ_TRANS >> qexists_tac `place_cs.cs_next_id` >>
+            reverse conj_tac >- first_assum ACCEPT_TAC >>
+            irule LESS_LESS_EQ_TRANS >> qexists_tac `c.cs_next_id` >>
+            conj_tac >> first_assum ACCEPT_TAC) >>
+         qexistsl [`snap_id'`,`snap_base'`,`snap_cap'`] >>
+         rpt conj_tac
          >~ [`FLOOKUP q.vs_allocas snap_id' = _ (* g *)`] >-
            (qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP q.vs_allocas aid = SOME b`
               (drule_then ACCEPT_TAC))
@@ -16526,12 +16720,12 @@ Proof
                    (assume_tac o REWRITE_RULE [eq]))) >>
             qpat_assum `!n b cap. local_region cenv src.scopes s n b cap ==> _`
               (qspecl_then [`name`,`addr`,`cap`] (drule_then ACCEPT_TAC))) >>
-         decide_tac)) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+         first_assum ACCEPT_TAC)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
       qx_gen_tac `byte_offset` >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
         (qspec_then `byte_offset` match_mp_tac) >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!aid off sz j. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < c.cs_next_id /\
       (!n b z. local_region cenv src.scopes s n b z ==> off+sz <= b \/ b+z <= off) /\
       off <= j /\ j < off+sz /\ j IN tq.t_mem ==> j IN tn.t_mem` by
@@ -16762,9 +16956,11 @@ Resume tuple_widened_nested_write_advance[computed_immutable_write]:
         qpat_assum `if is_word_type (EL i tys) then copy_old_operand place_cs (EL i elems) /\ _ else _`
           (qx_choosel_then [`rhs_var`,`rhs_addr`] (map_every assume_tac o CONJUNCTS) o
            REWRITE_RULE [word]) >> simp_tac bool_ss [word]) >>
+      `lo <= w2n (rhs_addr:bytes32)` by
+        (irule LESS_EQ_TRANS >> qexists_tac `w2n w` >> conj_tac >> first_assum ACCEPT_TAC) >>
       qexistsl [`rhs_var`,`w2n (rhs_addr:bytes32)`] >>
-      simp[NoAsms,wordsTheory.n2w_w2n] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> decide_tac) >>
+      simp_tac bool_ss [wordsTheory.n2w_w2n] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
    mp_tac (Q.INST [`ce` |-> `cenv`,`dst` |-> `FST (place_result : operand # data_location option # place_ty option)`,
      `sty` |-> `EL i tys`,`dty` |-> `EL i dtys`,`stv` |-> `EL i tvs`,`dtv` |-> `ptv`,
      `v` |-> `EL i vs`,`op` |-> `EL i elems`,`off` |-> `off+leaf_off`,
@@ -17071,7 +17267,7 @@ Resume tuple_assign_widened_with_immutable_paths[store_step]:
   `body_const_cells_agree mods cx env src` by
     (drule_all tuple_widened_head_const_cells >> simp[]) >>
   `expr_sim_inv_mods mods cenv cx env src` by simp[] >>
-  drule_all tuple_widened_head_static >>
+  drule_all tuple_widened_head_static_with_support >>
   disch_then (qx_choose_then `head` (map_every assume_tac o CONJUNCTS)) >>
   `body_tuple_targets_full_ok_mods mods exps cx (DROP i gs) (DROP i vs)` by simp[] >>
   drule_all tuple_widened_head_source >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -17297,7 +17493,7 @@ QED
 Finalise tuple_assign_widened_with_immutable_paths[local]
 
 Theorem body_assign_tuple_widened_full:
-  !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -17305,7 +17501,8 @@ Theorem body_assign_tuple_widened_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -17335,14 +17532,14 @@ Theorem body_assign_tuple_widened_full:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`stops`,`bindings`,`ctx`,
     `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
     match_mp_tac tuple_assign_widened_with_immutable_paths >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem body_assign_tuple_nested_immutable_conditional[local]:
-  !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -17350,7 +17547,8 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -17391,7 +17589,7 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `lowered_value_type cenv e = expr_type e`
-  >- (qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+  >- (qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`stops`,`bindings`,`ctx`,
         `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
         match_mp_tac tuple_assign_exact_with_borrowed_frame >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -17400,14 +17598,14 @@ Proof
       qpat_assum `EXISTS _ (MAP _ ids)` mp_tac >>
       simp[listTheory.EXISTS_MAP,listTheory.EVERY_MAP,combinTheory.o_DEF,
            immutable_root_def,target_root_def]) >>
-  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`stops`,`bindings`,`ctx`,
     `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
     match_mp_tac tuple_assign_widened_with_immutable_paths >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem body_assign_tuple_nested_immutable_full:
-  !cx gs e DF lo d PG src tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
+  !cx gs e DF lo d PG src tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
        body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
@@ -17415,7 +17613,8 @@ Theorem body_assign_tuple_nested_immutable_full:
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods src tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (Assign (TupleTarget gs) e) /\
+    (stops <> tops ==> stops = main_module mods) /\
+    supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (Assign (TupleTarget gs) e) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -17446,7 +17645,7 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `module_body_inv mods cenv.ce_module tops cenv cx` by
     fs[bodyInvSplitTheory.module_body_inv_def] >>
-  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,
+  qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`stops`,`bindings`,`ctx`,
     `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
     match_mp_tac body_assign_tuple_nested_immutable_conditional >>
   rpt conj_tac >> asm_rewrite_tac [] >> rpt strip_tac >>

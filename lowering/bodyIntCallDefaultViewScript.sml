@@ -37,53 +37,6 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-(* In a linked unit the compiled slice must use calls from the checked
-   raw declaration. For a singleton unit, ordinary main-call support suffices. *)
-Theorem selected_default_expr_calls:
-  contract_inv mods exps ctx ce cx /\ expr_sim_inv_mods mods ce cx env st /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-  check_function_body_in_mode cx.in_deploy vis /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
-  supported_expr tops e /\ well_typed_expr (env with current_src := src) e /\
-  MEM e ds /\ int_calls_exprs ds = int_calls_exprs (DROP k dflts) ==>
-  EVERY (source_body_call_supported (cx with stk updated_by CONS (src,name)))
-    (int_calls_expr e)
-Proof
-  strip_tac >>
-  `source_body_call_supported (cx with stk updated_by CONS (src,name)) =
-   source_body_call_supported cx` by
-    simp[FUN_EQ_THM, source_body_call_supported_def, get_module_code_stk_irrelevant] >>
-  simp[] >>
-  `EVERY (\c. c IN FDOM env.fn_sigs) (int_calls_expr e)` by
-    (qpat_assum `well_typed_expr (env with current_src := src) e`
-       (mp_tac o MATCH_MP (cj 1 well_typed_int_calls_fn_sigs)) >> simp[]) >>
-  Cases_on `?ts. mods = [(NONE,ts)]`
-  >- (gvs[alistTheory.ALOOKUP_def] >> irule supported_body_calls_resolve >>
-      qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
-      qpat_assum `expr_sim_inv_mods _ ce _ env _` (irule_at Any) >>
-      simp[main_module_def, alistTheory.ALOOKUP_def, supported_expr_main_calls]) >>
-  `context_function_live cx (src,name)` by
-    (drule_then assume_tac expr_sim_inv_mods_env >>
-     `fn_sigs_live env.fn_sigs cx` by fs[env_consistent_def, env_context_consistent_def] >>
-     qpat_assum `well_typed_expr env (Call _ _ _ _)`
-       (mp_tac o MATCH_MP (cj 1 well_typed_int_calls_fn_sigs)) >>
-     simp[int_calls_expr_def, EVERY_APPEND] >> strip_tac >>
-     `?sg. FLOOKUP env.fn_sigs (src,name) = SOME sg` by simp[finite_mapTheory.FLOOKUP_DEF] >>
-     fs[fn_sigs_live_def] >> metis_tac[]) >>
-  irule linked_body_calls_resolve >>
-  qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `expr_sim_inv_mods _ ce _ env _` (irule_at Any) >>
-  qpat_assum `MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops` (irule_at Any) >>
-  qpat_assum `ALOOKUP mods src = SOME tops` (irule_at Any) >>
-  simp[] >> conj_tac >- metis_tac[] >>
-  `EVERY (\c. MEM c (function_int_calls dflts ss)) (int_calls_exprs dflts)` by
-    simp[function_int_calls_def, EVERY_MEM] >>
-  drule int_calls_exprs_DROP_EVERY >> disch_then (qspec_then `k` assume_tac) >>
-  `EVERY (\c. MEM c (function_int_calls dflts ss)) (int_calls_exprs ds)` by simp[] >>
-  drule_all int_calls_exprs_every_mem >> fs[EVERY_MEM]
-QED
-
 Theorem selected_default_expr_widths:
   env_consistent env cx st /\ well_typed_expr (defaults_env env) e ==>
   byte_widths_expr e

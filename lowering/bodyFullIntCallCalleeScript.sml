@@ -7,7 +7,7 @@ Ancestors bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] lo
   exprPtrUnwrapFrames[qualified,ignore_grammar]
   bodyFullGhostFrame[qualified,ignore_grammar] augAssignFullStoreGhost[qualified,ignore_grammar]
   ghostPcTransportPtr[qualified,ignore_grammar]
-  bodyIntCallSeams bodyFullPredsMods
+  bodyIntCallSeams bodyFullPredsMods bodyIntCallImportedAllocSelection[qualified]
   bodySelectedCheckedBodySupportMods[qualified] bodyFullShadowInternalRun[qualified]
   bodySelectedVoidReturnMods bodySelectedWordReturnMods bodySelectedStackReturnMods
   bodySelectedUnlockTaintMods
@@ -1255,14 +1255,18 @@ Proof
       >- (simp[emit_op_def, emit_void_def, comp_bind_def,
                comp_ignore_bind_def, comp_return_def, fresh_id_def,
                fresh_var_def, emit_def] >>
-          strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-          TRY decide_tac
-          >- (strip_tac >>
+          strip_tac >>
+          first_x_assum (drule_then (strip_assume_tac o SRULE [])) >>
+          qmatch_asmsub_abbrev_tac `materialize_internal_params _ caps cs = _` >>
+          `st.cs_next_var <= cs.cs_next_var` by simp[Abbr `cs`] >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac
+          >- (irule arithmeticTheory.LESS_EQ_TRANS >>
+              qexists_tac `cs.cs_next_var` >> simp[Abbr `cs`]) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac >- (strip_tac >>
               qpat_x_assum `EVERY _ caps /\ _ ==> !n p sz. _` mp_tac >>
               (impl_tac >- (
-                qmatch_asmsub_abbrev_tac `materialize_internal_params _ caps cs = _` >>
-                `st.cs_next_var <= cs.cs_next_var` by simp[Abbr `cs`] >>
                 conj_tac
                 >- (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
                     irule freshWritesTheory.not_fresh_at_mono >>
@@ -3039,7 +3043,7 @@ val intcall_callee_full_with_prefix_statement = ``
           contract_inv mods exps ctx body_ce (cx with stk updated_by CONS (src,name)) /\
           module_body_inv mods src tops body_ce (cx with stk updated_by CONS (src,name)) /\
           shadow_body_inv_mods mods exps ctx shadow_ctx /\
-          supported_stmts tops bindings (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
+          supported_stmts (main_module mods) bindings (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
           (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target)
              (subst_consts_stmts_mods (consts_env_mods mods) ss) ==>
              EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -3516,73 +3520,6 @@ Proof
   simp[] >> qexistsl_tac [`pv`, `v`] >> simp[]
 QED
 
-Theorem intcall_callee_deploy_decl_fold[local]:
-  !tops.
-    MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops /\
-    (!m n raw f a d r body. MEM (FunctionDecl Deploy m n raw f a d r body) tops ==>
-       FunctionDecl Deploy m n raw f a d r body =
-       FunctionDecl Deploy mut nr rr name args dflts ret ss) ==>
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) =
-      SOME (mut,nr,rr,name,args,dflts,ret,ss)
-Proof
-  Induct >- simp[] >>
-  gen_tac >> strip_tac >>
-  Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >>
-  PairCases_on `r` >>
-  `MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops ==>
-    r2 = SOME (mut,nr,rr,name,args,dflts,ret,ss)` by
-    (disch_tac >>
-     qpat_assum `_ ==> SND (SND (SND (_,_,_,_))) = _` mp_tac >>
-     simp[] >> disch_then irule >>
-     rpt gen_tac >> disch_tac >>
-     qpat_assum `!m n raw f a d r body. MEM _ (_::tops) ==> _`
-       (qspecl_then [`m`,`n`,`raw`,`f`,`a`,`d`,`r`,`body'`] mp_tac) >>
-     simp[]) >>
-  qpat_assum `FOLDR classify_function ([],[],NONE,NONE) tops = _` (fn tail =>
-    Cases_on `h` >>
-    simp_tac std_ss [listTheory.FOLDR, tail, classify_function_def, pairTheory.SND]) >>
-  TRY (Cases_on `f`) >>
-  simp_tac std_ss [TypeBase.case_def_of ``:function_visibility``,
-                   pairTheory.SND, COND_RAND, COND_RATOR] >>
-  TRY (qpat_assum `MEM _ (_::tops)` mp_tac >>
-       simp_tac std_ss [listTheory.MEM, vyperASTTheory.toplevel_distinct, vyperASTTheory.toplevel_11,
-                        vyperASTTheory.function_visibility_distinct, pairTheory.SND] >>
-       disch_tac >>
-       qpat_assum `MEM _ tops ==> r2 = _` (drule_then (rewrite_tac o single)) >>
-       simp_tac std_ss [] >> NO_TAC) >>
-  qpat_assum `!m n raw f a d r body. MEM _ (_::tops) ==> _`
-    (qspecl_then [`f0`,`b`,`b0`,`s`,`l`,`l0`,`t`,`l1`] mp_tac) >>
-  simp_tac std_ss [listTheory.MEM, vyperASTTheory.toplevel_11, optionTheory.SOME_11,
-                   pairTheory.SND, pairTheory.PAIR_EQ]
-QED
-
-Theorem intcall_callee_imported_ctor_member[local]:
-  !mods src tops f.
-    ALOOKUP mods src = SOME tops /\ src <> NONE /\
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) = SOME f ==>
-    MEM (src,f) (imported_ctors mods)
-Proof
-  Induct >- simp[imported_ctors_def] >>
-  PairCases >> rpt gen_tac >>
-  simp[alistTheory.ALOOKUP_def, imported_ctors_def] >>
-  rpt (pairarg_tac >> simp[]) >>
-  IF_CASES_TAC >> simp[] >> strip_tac >>
-  Cases_on `src` >> gvs[] >>
-  metis_tac[]
-QED
-
-Theorem intcall_callee_deploy_decl_name[local]:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops ==>
-  name = "__init__"
-Proof
-  disch_then (mp_tac o MATCH_MP
-    vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked) >>
-  simp[vyperTypeContractTheory.check_toplevel_decl_def,
-       vyperTypeContractTheory.function_header_ok_def]
-QED
-
 Theorem intcall_callee_classified_member[local]:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
@@ -3600,40 +3537,10 @@ Proof
       qpat_assum `vis = Internal` (SUBST_ALL_TAC) >>
       conj_tac >> first_assum ACCEPT_TAC) >>
   disj2_tac >>
-  `cx.in_deploy /\ src <> NONE /\ vis = Deploy` by metis_tac[] >>
-  pop_assum strip_assume_tac >>
+  qpat_x_assum `vis = Internal \/ _` mp_tac >> simp[] >> strip_tac >>
   qpat_assum `vis = Deploy` SUBST_ALL_TAC >>
-  `ALL_DISTINCT (FLAT (MAP (self_member_keys_toplevel src) tops))` by
-    (irule vyperTypeContractTheory.contract_keys_module_distinct >>
-     qexists_tac `mods` >>
-     conj_tac
-     >- (qpat_assum `check_contract _ _ _ mods = SOME art`
-           (mp_tac o MATCH_MP vyperTypeContractStaticMapsTheory.check_contract_runtime_namespaces) >>
-         simp[NoAsms, vyperTypeContractTheory.contract_namespaces_ok_def]) >>
-     metis_tac[alistTheory.ALOOKUP_MEM]) >>
-  `name = "__init__"` by
-    (irule intcall_callee_deploy_decl_name >>
-     qexistsl_tac [`cx.txn.target`,`args`,`art`,`dflts`,`cx.layouts`,
-                   `cx.in_deploy`,`mods`,`mut`,`nr`,`ret`,`rr`,`src`,`ss`,`tops`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!m n raw f a d r body. MEM (FunctionDecl Deploy m n raw f a d r body) tops ==>
-       FunctionDecl Deploy m n raw f a d r body =
-       FunctionDecl Deploy mut nr rr name args dflts ret ss` by
-    (rpt gen_tac >> disch_tac >>
-     `f = "__init__"` by (irule intcall_callee_deploy_decl_name >>
-        qexistsl_tac [`cx.txn.target`,`a`,`art`,`d`,`cx.layouts`,
-                      `cx.in_deploy`,`mods`,`m`,`n`,`r`,`raw`,`src`,`body'`,`tops`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     irule (INST_TYPE [alpha |-> ``:toplevel``, beta |-> ``:num option # string``]
-              venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
-     qexistsl_tac [`self_member_keys_toplevel src`,`tops`,`(src,name)`] >>
-     simp[vyperTypeContractTheory.self_member_keys_toplevel_def]) >>
-  drule_all_then assume_tac intcall_callee_deploy_decl_fold >>
-  drule_all_then assume_tac intcall_callee_imported_ctor_member >>
-  simp[classify_functions_unit_def] >>
-  rpt (pairarg_tac >> simp[]) >>
-  simp[listTheory.MEM_MAP] >>
-  qexists_tac `(src,mut,nr,rr,name,args,dflts,ret,ss)` >> simp[]
+  drule_all_then MATCH_ACCEPT_TAC
+    bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified
 QED
 
 
@@ -4337,9 +4244,10 @@ Proof
      disch_then (qspecl_then [`lo`, `entry`] mp_tac) >> simp[]) >>
   `(if has_rb then 1 else 0) + LENGTH params <= LENGTH entered.vs_params /\
    LENGTH entered.vs_params < dimword (:256)` by
-    ((qpat_assum `internal_args_rel ce params _ _ _ _ _`
-       (mp_tac o REWRITE_RULE [internal_args_rel_def]) >>
-     strip_tac >> simp[] >> (gvs[]))) >>
+    (qpat_assum `entered.vs_params = argv` (pure_rewrite_tac o single) >>
+     qpat_assum `internal_args_rel ce params _ _ argv _ _`
+       (strip_assume_tac o REWRITE_RULE [internal_args_rel_def]) >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `fmp_room ctx callee entered` by
     (qpat_assum `entered = setup` (rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp entered` by
@@ -4464,8 +4372,10 @@ Proof
    (!n e. FLOOKUP penv n = SOME e ==> value_has_type e.type e.value)` by
     (qhdtm_assum `intcall_entry_full_mods`
        (strip_assume_tac o REWRITE_RULE [intcall_entry_full_mods_def]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      drule vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success >>
-     simp[vyperTypeInvariantsTheory.scope_well_typed_def, NoAsms] >> metis_tac[]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[vyperTypeInvariantsTheory.scope_well_typed_def] >> metis_tac[]) >>
   `ALL_DISTINCT (MAP FST caps)` by
     (qpat_assum `internal_args_rel ce1 params penv _ argv _ _`
        (strip_assume_tac o REWRITE_RULE [internal_args_rel_def]) >>
@@ -4748,7 +4658,8 @@ Proof
      simp[NoAsms, Abbr `at_mat`, ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
      qpat_assum `!D. D IN Ds ==> ghost_inv_at D lo ret_dest entry_info0 cx es1 Gmat tnmat mat_state`
        irule >>
-     simp[Abbr `Ds`, pred_setTheory.GSPECIFICATION, PULL_EXISTS] >> metis_tac[]) >>
+     simp[NoAsms, Abbr `Ds`, pred_setTheory.GSPECIFICATION, PULL_EXISTS] >>
+     qexists_tac `H` >> simp[]) >>
   qpat_assum `materialize_internal_params ce1 caps reserved = (entry_info0,materialized)`
     (mp_then (Pos hd) mp_tac intcall_callee_materialize_shape) >> strip_tac >>
   `~at_mat.vs_halted /\ at_mat.vs_current_bb = materialized.cs_current_bb /\
@@ -4878,10 +4789,14 @@ Proof
     (gen_tac >> irule gas_origin_ptr_path_trans >>
      qexistsl_tac [`Gmat`,`at_mat`,`tnmat`] >>
      conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  `LENGTH caps = LENGTH params` by
+    (qpat_assum `MAP FST caps = MAP FST params` (mp_tac o Q.AP_TERM `LENGTH`) >>
+     simp[NoAsms, listTheory.LENGTH_MAP]) >>
   `EVERY (\c. !q. SND (SND c) = Var q ==> not_fresh_at reserved q) caps` by
     (simp[NoAsms, listTheory.EVERY_EL] >> qx_gen_tac `i` >> strip_tac >>
-     `LENGTH caps = LENGTH params` by metis_tac[listTheory.LENGTH_MAP] >>
-     `i < LENGTH params` by metis_tac[] >>
+     `i < LENGTH params` by
+       (qpat_assum `LENGTH caps = LENGTH params` (pure_rewrite_tac o single o SYM) >>
+        first_assum ACCEPT_TAC) >>
      qpat_assum `!i. i < LENGTH params ==> ?p. _ /\ not_fresh_at reserved p /\ _`
        (qspec_then `i` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (qx_choose_then `pp` strip_assume_tac) >>
@@ -4902,9 +4817,12 @@ Proof
     (qpat_assum `entry_info0 = ce1 with ce_vars := _` (once_rewrite_tac o single) >> simp[]) >>
   `(!q sz. entry_info0.ce_return_buf = SOME (PtrVar (Var q) sz) ==> not_fresh_at materialized q) /\
    (!q sz. entry_info0.ce_return_pc = SOME (PtrVar (Var q) sz) ==> not_fresh_at materialized q)` by
-    (conj_tac >> rpt gen_tac >> strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-     qexists_tac `reserved` >> conj_tac >- first_assum ACCEPT_TAC >>
-     metis_tac[]) >>
+    (qpat_assum `entry_info0.ce_return_buf = ce1.ce_return_buf` (pure_rewrite_tac o single) >>
+     qpat_assum `entry_info0.ce_return_pc = ce1.ce_return_pc` (pure_rewrite_tac o single) >>
+     conj_tac >> map_every qx_gen_tac [`q`,`sz`] >> strip_tac >>
+     irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `reserved` >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     simp[]) >>
   `!H. valid_horizon cx st0 H es1.storage_trace ==>
         ghost_inv_at (DF H) lo ret_dest entry_info0 cx es1 Gpro tnpro at_pro` by
     (gen_tac >> disch_tac >>
@@ -5021,14 +4939,17 @@ Proof
              qpat_assum `!q. not_fresh_at reserved q ==> lookup_var q mat_state = _`
                (qspec_then `imm_var` mp_tac) >>
              (impl_tac >- first_assum ACCEPT_TAC) >> disch_tac >>
-             `base' = Var imm_var` by metis_tac[optionTheory.SOME_11] >>
+             `base' = Var imm_var` by
+               (qpat_assum `entry_info2 = SOME base'` (mp_tac o SYM) >>
+                qpat_assum `entry_info2 = SOME (Var imm_var)` (pure_rewrite_tac o single) >>
+                simp[NoAsms]) >>
              qpat_assum `base' = Var imm_var` (rewrite_tac o single) >>
              pure_rewrite_tac [eval_operand_def] >>
              qpat_assum `lookup_var imm_var at_pro = lookup_var imm_var at_mat`
                (rewrite_tac o single) >>
              `lookup_var imm_var at_mat = lookup_var imm_var mat_state` by
                simp[NoAsms, Abbr `at_mat`, lookup_var_def] >>
-             metis_tac[]) >>
+             simp[]) >>
          simp[]) >>
      qpat_assum `ce.ce_is_ctor = body_ce.ce_is_ctor` (rewrite_tac o single o SYM) >>
      simp[Abbr `at_mat`]) >>
@@ -5179,7 +5100,9 @@ Proof
      disj2_tac >>
      qpat_assum `!n b sz. mr n = SOME (b,sz) <=> _` (drule_then strip_assume_tac o iffLR) >>
      `FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off lsz)` by
-       metis_tac[] >>
+       (qpat_assum `ce1.ce_vars = ce.ce_vars` (pure_rewrite_tac o single o SYM) >>
+        qpat_assum `FST (EL i params) = nm` (pure_rewrite_tac o single) >>
+        first_assum ACCEPT_TAC) >>
      qpat_assum `!i off sz. i < LENGTH params /\ ~SND (EL i params) /\ _ ==>
        ?inst b cap. MEM inst (fn_insts func) /\ _` (drule_all_then strip_assume_tac) >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
@@ -5196,13 +5119,19 @@ Proof
          `FLOOKUP at_pro.vs_allocas slot_id = SOME slot` by
            (qpat_assum `!aid r. FLOOKUP at_mat.vs_allocas aid = _ ==> _`
               (qspecl_then [`slot_id`,`slot`] irule) >> first_assum ACCEPT_TAC) >>
-         `slot = (slot_base,slot_size)` by metis_tac[optionTheory.SOME_11] >>
+         `slot = (slot_base,slot_size)` by
+           (qpat_assum `FLOOKUP at_pro.vs_allocas slot_id = SOME slot` (mp_tac o SYM) >>
+            qpat_assum `FLOOKUP at_pro.vs_allocas slot_id = SOME (slot_base,slot_size)`
+              (pure_rewrite_tac o single) >> simp[NoAsms]) >>
          `FLOOKUP mat_state.vs_allocas slot_id = SOME (slot_base,slot_size)` by
            (qpat_assum `FLOOKUP at_mat.vs_allocas slot_id = SOME slot` mp_tac >>
             simp[NoAsms, Abbr `at_mat`] >>
             qpat_assum `slot = (slot_base,slot_size)` (pure_rewrite_tac o single) >> simp[]) >>
          qpat_assum `!aid b sz. FLOOKUP mat_state.vs_allocas aid = _ ==> _`
            (qspecl_then [`slot_id`,`slot_base`,`slot_size`] mp_tac) >> simp[]) >>
+  `t.vs_alloca_next <= at_pro.vs_alloca_next` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `at_mat.vs_alloca_next` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `!sid ts. ALOOKUP body_ce.ce_modules sid = SOME ts ==>
        immutable_alloca_sep callee (body_ce with ce_module := sid) cx es1 at_pro` by
     (qx_gen_tac `sid` >> qx_gen_tac `ts` >> disch_tac >>
@@ -5215,12 +5144,15 @@ Proof
      irule intcall_callee_immutable_sep >>
      qexistsl_tac [`func`,`cenv with ce_module := sid`,`es1 with scopes := prev`,`t`] >>
      simp[NoAsms] >>
-     rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-            (sym_tac >> first_assum ACCEPT_TAC),
-            (qpat_assum `!nm lb lsz. local_region body_ce es1.scopes at_pro nm lb lsz ==> _` mp_tac >>
-             simp[NoAsms, loweringStateRelDefsTheory.local_region_def] >> NO_TAC),
-            decide_tac]) >>
+     conj_tac >-
+       (qpat_assum `!nm lb lsz. local_region body_ce es1.scopes at_pro nm lb lsz ==> _` mp_tac >>
+        simp[NoAsms, loweringStateRelDefsTheory.local_region_def]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `immutable_alloca_sep callee body_ce cx es1 at_pro` by
     (qpat_assum `!sid ts. ALOOKUP body_ce.ce_modules sid = SOME ts ==> _`
        (mp_tac o Q.SPECL [`src`,`tops`]) >>
@@ -5263,7 +5195,8 @@ Proof
      simp[NoAsms, Abbr `at_mat`, ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
      qpat_assum `!D. D IN Ds ==> ghost_inv_at D lo ret_dest body_ce cx es1 Gmat tnmat mat_state`
        irule >>
-     simp[Abbr `Ds`, pred_setTheory.GSPECIFICATION, PULL_EXISTS] >> metis_tac[]) >>
+     simp[NoAsms, Abbr `Ds`, pred_setTheory.GSPECIFICATION, PULL_EXISTS] >>
+     qexists_tac `H` >> simp[]) >>
   `local_ptrs_rel callee body_ce es1.scopes at_mat` by
     (irule local_ptrs_rel_cenv_cong >> qexists_tac `entry_info0` >>
      conj_tac >- simp[NoAsms, Abbr `body_ce`] >> first_assum ACCEPT_TAC) >>
@@ -5284,7 +5217,6 @@ Proof
   `~block_is_terminated materialized` by
     (irule intcall_callee_open_append >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> first_assum ACCEPT_TAC) >>
-  `LENGTH caps = LENGTH params` by metis_tac[listTheory.LENGTH_MAP] >>
   `ALL_DISTINCT (MAP (SND o SND) caps)` by
     (simp[listTheory.EL_ALL_DISTINCT_EL_EQ, listTheory.EL_MAP,
           combinTheory.o_DEF] >> rpt strip_tac >>
@@ -5329,7 +5261,8 @@ Proof
        (mp_tac o MATCH_MP intcall_callee_package_bound_mods) >>
      qpat_assum `ce1.ce_vars = ce.ce_vars` (rewrite_tac o single) >>
      qpat_assum `MAP FST caps = MAP FST params` (rewrite_tac o single) >>
-     simp_tac bool_ss [] >> metis_tac[]) >>
+     disch_then (fn bound => map_every qx_gen_tac [`nm`,`cap_off`,`cap_sz`] >>
+       MATCH_ACCEPT_TAC (Q.SPECL [`nm`,`MemLoc cap_off cap_sz`] bound))) >>
   `local_ptrs_reserved entry_info0 materialized` by
     (irule materialize_internal_params_reserved >>
      qexistsl_tac [`caps`,`ce1`,`reserved`] >>
@@ -5402,8 +5335,9 @@ Proof
            _ ==> function_mutability_ok mods vis mut nr dflts ss /\ _`
            (qspecl_then [`src`,`tops`,`vis`,`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`ss`]
              mp_tac) >>
-         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-                       metis_tac[]) >>
+         (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+           qpat_assum `src = NONE /\ mods = [(NONE,tops)] \/ _` mp_tac >>
+           POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])) >>
          qpat_assum `view <=> mut = View` (PURE_ONCE_REWRITE_TAC o single) >>
          qpat_assum `nr` (fn active =>
            simp[NoAsms, active, vyperTypeContractTheory.function_mutability_ok_def])) >>
@@ -5420,9 +5354,8 @@ Proof
       conj_tac >- first_assum ACCEPT_TAC >>
       spose_not_then strip_assume_tac >>
       `cx.nonreentrant_slot = SOME key` by simp[] >>
-      (drule_all externalCallSelectedTheory.lock_if_nr_success_trace ORELSE
-       drule_all (REWRITE_RULE [lock_if_nr_def]
-         externalCallSelectedTheory.lock_if_nr_success_trace)) >>
+      drule_all (REWRITE_RULE [lock_if_nr_def]
+        externalCallSelectedTheory.lock_if_nr_success_trace) >>
       disch_then (fn trace =>
         qpat_assum `storage_trace_domain cx st0 locked.storage_trace`
           (mp_tac o PURE_REWRITE_RULE [trace])) >>
@@ -5434,7 +5367,11 @@ Proof
          valid_horizon cx st0 (storage_trace_horizon (es1.storage_trace ++ [StorageLock key]))
            (es1.storage_trace ++ [StorageLock key])` by
     (strip_tac >> conj_tac
-     >- (qpat_assum `lock prologue = ((),a)` mp_tac >> simp[Abbr `lock`] >> gvs[]) >>
+     >- (qpat_assum `lock prologue = ((),a)` mp_tac >>
+         qpat_assum `nr' = nr` (fn flag =>
+           qpat_assum `nr` (fn active =>
+             qpat_assum `trans = T` (fn slot =>
+               simp[NoAsms, Abbr `lock`, flag, active, slot])))) >>
      conj_tac >- simp[contextTheory.global_nonreentrant_slot_def, wordsTheory.dimword_def] >>
      qpat_assum `~(nr /\ ~storage_trace_domain cx st0 _)` mp_tac >>
      simp[storage_trace_domain_def]) >>
@@ -5650,7 +5587,7 @@ Proof
     (gen_tac >> Cases_on `nr`
      >- (qpat_assum `T ==> locked.storage_trace = _`
            (pure_rewrite_tac o single o SIMP_RULE bool_ss []) >>
-         metis_tac[intcall_callee_lock_horizon]) >>
+         disch_then (ACCEPT_TAC o CONJUNCT1 o MATCH_MP intcall_callee_lock_horizon)) >>
      simp[]) >>
   qabbrev_tac `Hlock = storage_trace_horizon locked.storage_trace` >>
   `valid_horizon cx st0 Hlock locked.storage_trace` by
@@ -5830,7 +5767,9 @@ Proof
               ghost_inv_at (DF H) lo ret_dest body_ce cx es1 Gpro tnpro at_pro` irule >>
          qpat_assum `locked = es1` (pure_rewrite_tac o single o SYM) >>
          first_assum ACCEPT_TAC)) >>
-  `MEM callee ctx.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `MEM callee ctx.ctx_functions` by
+    (qpat_assum `lookup_function lbl ctx.ctx_functions = SOME callee`
+       (ACCEPT_TAC o MATCH_MP venomInstTheory.lookup_function_MEM)) >>
   `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
       MAP (op_prov G) arg_ops)
       (entered,FEMPTY,tn with t_var := FEMPTY) [] (OK at_body,Gl,tnl)` by
@@ -6182,7 +6121,7 @@ Proof
   qpat_assum `classify_functions_unit mods exps = _`
     (fn classified => simp_tac bool_ss [LET_THM, classified, pairTheory.FST, pairTheory.SND]) >>
   disch_then assume_tac >>
-  `?bindings. supported_stmts tops bindings compiled_ss /\
+  `?bindings. supported_stmts (main_module mods) bindings compiled_ss /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) compiled_ss ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     ce_locals_declared body_ce checked_env /\ locals_alloc_ok body_ce checked_env /\
@@ -6358,9 +6297,10 @@ Proof
    stmts_env (gas_shadow_env T body_ce) NoLoop ret (MAP gas_shadow_stmt compiled_ss) =
      stmts_env (gas_shadow_env T body_ce) NoLoop body_ty (MAP gas_shadow_stmt compiled_ss)` by
     (simp[NoAsms, Abbr `body_ty`] >>
-     match_mp_tac (Q.INST [`tops` |-> `tops`, `bindings` |-> `bindings`,
-                          `env` |-> `env`, `env'` |-> `env_after`]
-                   intcall_callee_body_return_type) >>
+     match_mp_tac (Q.INST
+       [`tops` |-> `main_module (mods : (num option # toplevel list) list)`,
+        `bindings` |-> `bindings`, `env` |-> `env`, `env'` |-> `env_after`]
+       intcall_callee_body_return_type) >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
      qpat_assum `compiled_ss = subst_consts_stmts_mods _ _`
        (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
@@ -7178,11 +7118,11 @@ Proof
        CONJUNCT2 (MATCH_MP body_inv_main_code inv),
        CONJUNCT1 (MATCH_MP body_inv_module_locations inv)]) >>
   `ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
-    metis_tac[contract_inv_singleton_source_modules] >>
+    (drule contract_inv_singleton_source_modules >> simp[]) >>
   `immutable_section_layout_mods [(NONE,tops)] cenv` by
-    metis_tac[contract_inv_immutable_section_layout] >>
+    (drule contract_inv_immutable_section_layout >> simp[]) >>
   `nr ==> cx.nonreentrant_slot = SOME global_nonreentrant_slot` by
-    metis_tac[bodySimTheory.body_inv_nonreentrant_slot] >>
+    (strip_tac >> drule_all_then ACCEPT_TAC bodySimTheory.body_inv_nonreentrant_slot) >>
   `ALOOKUP ((cx with stk updated_by CONS (NONE,name)).sources) cx.txn.target =
       SOME [(NONE,tops)]` by simp[] >>
   mp_tac (Q.SPECL [`B`,`Run`,`Out`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`func`,
@@ -7190,19 +7130,24 @@ Proof
        `cenv`,`cx`,`tenv`,`name`,`es`,`st0`,`sa`,`sb`,`vv`,`s0`,`es0`,
        `G0`,`tn0`,`mut`,`nr`,`args`,`ret`,`ss`,`rr`,`prev`,`penv`,`rtv`,`es1`,
        `t`,`G`,`tn`,`callee`,`entered`,`ret_count`,`rbs`,`pvs`,`dflts`] intcall_callee_full_with_prefix) >>
-  impl_tac
-  >- (asm_simp_tac (srw_ss())
-        [alistTheory.ALOOKUP_def, GSYM shadow_body_inv_split_def,
-         consts_env_mods_singleton, subst_consts_mods_singleton,
-         body_stmts_full_ok_mods_singleton, intcall_entry_full_mods_singleton] >>
-      first_assum ACCEPT_TAC) >>
-  simp[GSYM gas_outcome_full_singleton_def, GSYM intcall_callee_src_singleton_def,
-       intcall_callee_exit_full_singleton_def, consts_env_mods_singleton, subst_consts_mods_singleton,
-       GSYM shadow_body_inv_split_def]
-  >> disch_then (fn general => rpt gen_tac >>
+  (impl_tac >-
+    (asm_simp_tac (srw_ss())
+       [alistTheory.ALOOKUP_def, GSYM shadow_body_inv_split_def,
+        consts_env_mods_singleton, subst_consts_mods_singleton,
+        body_stmts_full_ok_mods_singleton, intcall_entry_full_mods_singleton] >>
+     first_assum ACCEPT_TAC)) >>
+  qpat_assum `cx_tops cx = tops` (fn main =>
+    simp_tac bool_ss
+      [main, gas_outcome_full_singleton_def, intcall_callee_src_singleton_def,
+       intcall_callee_exit_full_singleton_def, consts_env_mods_singleton,
+       subst_consts_mods_singleton, GSYM shadow_body_inv_split_def,
+       main_module_def, alistTheory.ALOOKUP_def, pairTheory.FST, pairTheory.SND,
+       listTheory.EXISTS_DEF, combinTheory.o_THM, optionTheory.option_case_def]) >>
+  disch_then (fn general => rpt gen_tac >>
     disch_then (fn decode =>
       mp_tac (MATCH_MP (Q.SPECL [`bb`,`inst`,`lbl`,`arg_ops`,`argv`] general) decode))) >>
   disch_then (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC) >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `(_ /\ _ /\ _ /\ _) ==> Out _ _ _ _ _` match_mp_tac >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>

@@ -178,14 +178,14 @@ Proof
   drule_then assume_tac bodySimTheory.body_inv_module >>
   drule_then (assume_tac o CONJUNCT1) bodyInvCodePropsTheory.body_inv_module_locations >>
   pure_once_rewrite_tac[stmt_frag_prefix_def] >> rpt gen_tac >> disch_tac >>
-  irule (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-    (SPEC_ALL range_frag_prefix_from_cons)) >>
+  irule range_frag_prefix_from_cons >>
   reverse (rpt conj_tac)
   >- (qexistsl [`RetQ`,`bindings`,`cenv`,`cenv'`,`d`,`env`,`env'`,`lctx`,
                `ret_ty`,`sa`,`sb`,`shadow_func`,`shadow_sa`,`shadow_sb`,`tops`] >>
       rpt conj_tac >>
       TRY (first_assum ACCEPT_TAC) >>
-      simp[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def,
+      simp[compileUnitTheory.main_module_def,
+           GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def,
            GSYM bodyFullShadowBodyInvTheory.shadow_body_inv_split_def,
            bodyFullPostsModsTheory.expr_sim_inv_mods_singleton,
            bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton,

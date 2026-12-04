@@ -1,7 +1,6 @@
 (* Compose the checked condition with the lazy custom-error branch. *)
 Theory bodyFullAssertCustomError
 Ancestors
-  bodyActiveStmtCallsMods[qualified]
   bodyFullShadowBodyInv
   bodyFullCustomErrorSource bodyFullCustomErrorLayout bodyCustomErrorWriteGuard
   bodyFullAssertReasonControl bodyFullShared
@@ -12,7 +11,7 @@ Ancestors
   venomExecSemantics venomState
   bodyFullPreds bodySimFull gasShadow bodySim exprSimHypsDefs supportedStmts
   reasonSourceProps loweringPosts vyperInterpreter vyperTypeSystem vyperState vyperAST list
-  bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  compileUnit bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   exprBodyPreProps[qualified,ignore_grammar]
 
 val _ = Parse.hide "body";
@@ -24,7 +23,8 @@ Theorem compile_assert_custom_frag_full_from_raise:
     body_expr_full_ok_mods mods exps cx e /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (Assert e (AssertCustomError err)) /\
+    shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    supported_stmt (main_module mods) bindings (Assert e (AssertCustomError err)) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (Assert e (AssertCustomError err)) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -47,11 +47,11 @@ Proof
   rpt gen_tac >> strip_tac >>
   `EVERY (source_body_call_supported cx)
      (int_calls_stmt (Assert e (AssertCustomError err)))` by
-    (drule_all_then (mp_tac o CONJUNCT1)
-       bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-     metis_tac[]) >>
+    (drule_all_then (mp_tac o CONJUNCT1) supported_stmts_main_calls_mods >>
+     disch_then (qspecl_then [`bindings`, `Assert e (AssertCustomError err)`,
+       `ret_ty`, `env'`] mp_tac) >> simp[]) >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (irule assert_custom_condition_source_pre >> metis_tac[]) >>
+    (drule_all_then ACCEPT_TAC assert_custom_condition_source_pre_at_support) >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_custom] >>
   `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by
@@ -65,7 +65,7 @@ Proof
   fs[gas_shadow_stmt_def, gas_shadow_assert_reason_def] >>
   drule_all compile_assert_custom_layout_full >> strip_tac >> gvs[] >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
-    metis_tac[assert_custom_expr_admissible] >>
+    (drule_then ACCEPT_TAC assert_custom_expr_admissible) >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
     not_fresh_at sa x` by metis_tac[ret_pc_ok_def] >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _` mp_tac >>

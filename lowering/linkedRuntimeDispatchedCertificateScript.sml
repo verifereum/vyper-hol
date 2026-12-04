@@ -52,6 +52,7 @@ Ancestors
   venomExecProps[qualified] linkedGroupedKeywordInitialize[qualified]
   entryRejectAllocationIds exprSafeOperand allocLimitsProps whitelistLinkedBodyCalls
   whitelistLinkedBodyData whitelistLinkedBodyTypes whitelistLinkedBodyEnv placeTypingProps
+  whitelistLinkedBodyProps[qualified]
   whitelistCheckerFnSigs[qualified] whitelistLinkedBodyExprs[qualified] supportedExprs[qualified] supportedStmts[qualified]
   moduleVariableKeyProps linkedStructMemorySize structFieldsProps linkedGetterConstantSubstitution
   linkedConstantReplacementTyping linkedConstantReplacementValue vyperTypeSystem vyperAST
@@ -1182,7 +1183,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
           MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) ∧
           IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ⇒
           IS_SOME (FLOOKUP registered_env.ce_module_vars key)) ∧
-       supported_stmts tops
+       supported_stmts (main_module mods)
          (args ⧺ supported_stmts_bindings T body_code ⧺
           supported_stmts_bindings F body_code) body_code)
 Proof
@@ -2128,7 +2129,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
           MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) ∧
           IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ⇒
           IS_SOME (FLOOKUP registered_env.ce_module_vars key)) ∧
-       supported_stmts tops
+       supported_stmts (main_module mods)
          (args ⧺ supported_stmts_bindings T body_code ⧺
           supported_stmts_bindings F body_code) body_code)
 Proof
@@ -5352,6 +5353,17 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_sup
   suspend "linked_linear_declared_body_supported"
 QED
 
+val linked_main_body_type_facts_tac =
+  `linked_body_type_facts (main_module mods) (src:num option)
+      (type_env_all_modules mods)` by
+    drule_then MATCH_ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_body_type_facts;
+
+val linked_main_body_checks_tac =
+  `src = NONE ==> ALOOKUP mods NONE = SOME (main_module mods)` by
+    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_lookup) >>
+  `src = NONE ==> !name. ~MEM (StructDecl name []) (main_module mods)` by
+    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_structs_nonempty);
+
 val linked_declared_body_env_tac =
   `!x ty. FLOOKUP entry_types.var_types x = SOME ty ==>
       assignable_type (type_env_all_modules mods) ty` by
@@ -5364,7 +5376,11 @@ val linked_declared_body_env_tac =
      qpat_assum `EVERY _ args` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then (qspec_then `(param,ty)` mp_tac) >>
      simp[NoAsms] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  `linked_body_env tops src (type_env_all_modules mods) entry_types` by
+  linked_main_body_type_facts_tac >>
+  `linked_body_data_env (main_module mods) src entry_types` by
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
+  `linked_body_env (main_module mods) src (type_env_all_modules mods) entry_types` by
     (pure_rewrite_tac [linked_body_env_def] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
        qpat_assum `entry_types.type_defs = get_tenv cx` SUBST1_TAC >>
@@ -5382,14 +5398,7 @@ val linked_declared_body_typed_tac =
      simp_tac bool_ss [Abbr `body_code`] >>
      drule_all_then (ACCEPT_TAC o CONJUNCT2)
        check_contract_subst_imported_function_refs_ok) >>
-  `!name. ~MEM (StructDecl name []) tops` by
-    (qx_gen_tac `empty_struct` >> strip_tac >>
-     qpat_assum `check_contract F am.layouts tx.target mods = SOME art` (fn cc =>
-       qpat_assum `ALOOKUP mods src = SOME tops` (fn owner =>
-         qpat_assum `MEM (StructDecl empty_struct []) tops`
-           (mp_tac o MATCH_MP check_contract_toplevel_decl_MEM_checked o
-            CONJ cc o CONJ owner))) >>
-     simp[NoAsms, check_toplevel_decl_def]) >>
+  linked_main_body_checks_tac >>
   qpat_assum `IS_SOME (type_stmts entry_types ret
                  (subst_consts_stmts_mods (consts_env_mods mods) fbody))`
     (fn typed => qpat_assum `Abbrev (body_code = _)` (fn code =>
@@ -5430,8 +5439,6 @@ val linked_declared_body_const_guards_tac =
           External mut nr args [] ret fbody` (fn cb =>
            ACCEPT_TAC (MATCH_MP checked_linked_custom_errors_after_substitution
              (CONJ cc cb))))) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) tops` by
-    (strip_tac >> first_assum ACCEPT_TAC) >>
   `IS_SOME (type_stmts entry_types ret
       (subst_consts_stmts_mods (consts_env_mods mods) body_code))` by
     (qpat_assum `subst_consts_stmts_mods _ body_code = body_code` (fn stable =>
@@ -5439,8 +5446,8 @@ val linked_declared_body_const_guards_tac =
          (fn typed => simp[NoAsms, stable, typed])));
 
 val linked_declared_supported_tac =
-  `supported_function_body tops External args body_code` by
-    drule_all_then MATCH_ACCEPT_TAC checked_linked_typed_body_supported;
+  `supported_function_body (main_module mods) External args body_code` by
+    drule_all_then MATCH_ACCEPT_TAC checked_linked_typed_body_supported_on_main;
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_declared_body_guards]:
   linked_declared_body_const_guards_tac >>
@@ -5451,8 +5458,8 @@ QED
 val linked_declared_exec_bindings_tac =
   qabbrev_tac `bindings =
     args ++ supported_stmts_bindings T body_code ++ supported_stmts_bindings F body_code` >>
-  `supported_stmts tops bindings body_code` by
-    (qpat_assum `supported_function_body tops External args body_code`
+  `supported_stmts (main_module mods) bindings body_code` by
+    (qpat_assum `supported_function_body (main_module mods) External args body_code`
        (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [supported_function_body_def, LET_THM]) >>
      simp[NoAsms, Abbr `bindings`] >> first_assum ACCEPT_TAC);
 
@@ -5594,7 +5601,7 @@ val linked_registered_stmts_env_tac =
      Cases_on `ret = NoneT`
      >- (qpat_assum `ret = NoneT` SUBST_ALL_TAC >>
          drule_then assume_tac externalCallSelectedTheory.type_stmts_none_valued_return >>
-         qspecl_then [`body_code`,`tops`,`bindings`,`registered_env`,`NoLoop`,`NoneT`,`BaseT BoolT`]
+         qspecl_then [`body_code`,`main_module mods`,`bindings`,`registered_env`,`NoLoop`,`NoneT`,`BaseT BoolT`]
            mp_tac stmtsEnvRetTyTheory.stmts_env_ret_ty_no_valued_return >>
          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
          disch_then (fn state => simp[NoAsms, state])) >>
@@ -6084,7 +6091,7 @@ val linked_registered_fragment_tac =
       (stmts_env (gas_shadow_env T registered_env) NoLoop ret (MAP gas_shadow_stmt body_code))
       (eval_stmts cx body_code) es_lock` by
     linked_body_fragment_tac
-      [`supported_stmts tops bindings body_code`,
+      [`supported_stmts (main_module mods) bindings body_code`,
        `type_stmts entry_types ret body_code = SOME after_body`,
        `contract_inv mods exps unit.cu_context registered_env cx`,
        `module_body_inv mods src tops registered_env cx`];
@@ -6128,12 +6135,12 @@ val linked_registered_shadow_tac =
                  qpat_assum `type_stmts entry_types ret body_code = SOME after_body`
                    (mp_tac o PURE_REWRITE_RULE [none])) >>
                disch_then (ACCEPT_TAC o MATCH_MP externalCallSelectedTheory.type_stmts_none_valued_return)) >>
-            qspecl_then [`MAP gas_shadow_stmt body_code`,`tops`,`bindings`,
+            qspecl_then [`MAP gas_shadow_stmt body_code`,`main_module mods`,`bindings`,
               `gas_shadow_env T registered_env`,`NoLoop`,`NoneT`,`BaseT BoolT`] mp_tac
                stmtsEnvRetTyTheory.stmts_env_ret_ty_no_valued_return >>
             impl_tac
             >- (conj_tac
-                >- (qpat_assum `supported_stmts tops bindings body_code`
+                >- (qpat_assum `supported_stmts (main_module mods) bindings body_code`
                       (ACCEPT_TAC o MATCH_MP gasShadowStmtEnvTheory.gas_shadow_supported_stmts)) >>
                 PURE_REWRITE_TAC [gasShadowStmtEnvTheory.gas_shadow_valued_return] >>
                 first_assum ACCEPT_TAC) >>
@@ -7279,7 +7286,7 @@ fun linked_positional_getter_properties_tac continue_tac =
    (!key. MEM (WriteAcc (StateRef key)) (accesses_stmts body_code) /\
           IS_SOME (FLOOKUP entry_types.bare_global_assignable key) ==>
           IS_SOME (FLOOKUP registered_env.ce_module_vars key)) /\
-   supported_stmts tops
+   supported_stmts (main_module mods)
      (args ++ supported_stmts_bindings T body_code ++ supported_stmts_bindings F body_code) body_code`
     suffices_by
     (disch_then (CONJUNCTS_THEN2 (qx_choose_then `after_body` assume_tac)
@@ -7685,25 +7692,27 @@ val linked_positional_getter_restrict_tac =
         (fn typed => simp[NoAsms, DRESTRICT_IS_FEMPTY, typed]));
 
 val linked_positional_getter_support_env_tac =
-  (Q.SUBGOAL_THEN `linked_body_data_env tops (src:num option)
+  linked_main_body_type_facts_tac >>
+  `linked_body_data_env (main_module mods) src entry_types` by
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
+  (Q.SUBGOAL_THEN `linked_body_data_env (main_module mods) (src:num option)
        (entry_types with fn_sigs := FEMPTY)` assume_tac
    >- (simp[NoAsms, linked_body_data_env_def] >>
-       qpat_assum `linked_body_data_env tops src entry_types`
+       qpat_assum `linked_body_data_env (main_module mods) src entry_types`
          (ACCEPT_TAC o SIMP_RULE (srw_ss()) [linked_body_data_env_def]))) >>
-  `linked_body_env tops (src:num option) (type_env_all_modules mods)
+  `linked_body_env (main_module mods) (src:num option) (type_env_all_modules mods)
       (entry_types with fn_sigs := FEMPTY)` by
     (simp[NoAsms, linked_body_env_def, linked_body_calls_env_def] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
        qpat_assum `entry_types.type_defs = get_tenv cx` SUBST1_TAC >> first_assum ACCEPT_TAC,
        qpat_assum `entry_types.bare_global_assignable = FEMPTY` (fn empty => simp[NoAsms, empty])]) >>
-  `!name. ~MEM (StructDecl name []) tops` by
-    (qx_gen_tac `empty_struct` >> strip_tac >>
-     drule_all check_contract_toplevel_decl_MEM_checked >>
-     simp[NoAsms, check_toplevel_decl_def]);
+  `!name. ~MEM (StructDecl name []) (main_module mods)` by
+    drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_structs_nonempty;
 
 val linked_positional_getter_support_tac =
   Q.SUBGOAL_THEN `((src:num option) = NONE \/ imported_stmts_refs_ok body_code) ==>
-     supported_stmts tops
+     supported_stmts (main_module mods)
        (args ++ supported_stmts_bindings T body_code ++ supported_stmts_bindings F body_code)
        body_code` assume_tac
   >- (disch_tac >>
@@ -7722,7 +7731,8 @@ val linked_positional_getter_support_tac =
             qpat_assum `src = NONE \/ imported_stmts_refs_ok body_code`
               (mp_tac o PURE_REWRITE_RULE [body])) >>
           simp[NoAsms, imported_stmt_refs_ok_def, imported_expr_refs_ok_def])) >>
-     mp_tac (Q.INST [`tenv` |-> `type_env_all_modules mods`]
+     mp_tac (Q.INST [`tops` |-> `main_module (mods:(num option # toplevel list) list)`,
+                     `tenv` |-> `type_env_all_modules mods`]
                (Q.ISPEC `(src:num option)` (Q.GEN `src`
                  whitelistLinkedBodyExprsTheory.linked_well_typed_expr_supported))) >>
      (impl_tac >- (disch_tac >> first_assum ACCEPT_TAC)) >>
@@ -7919,7 +7929,7 @@ val linked_positional_getter_replacement_refs_tac =
      map_every qexists_tac [`consts_env_mods mods`,`k`] >> simp[]);
 
 val linked_positional_getter_properties_finish_tac =
-  `supported_stmts tops
+  `supported_stmts (main_module mods)
      (args ++ supported_stmts_bindings T body_code ++ supported_stmts_bindings F body_code) body_code` by
     (qpat_assum `(src = NONE \/ imported_stmts_refs_ok body_code) ==> supported_stmts _ _ body_code`
        (drule_then ACCEPT_TAC)) >>
@@ -8040,7 +8050,7 @@ QED
 val linked_positional_getter_registered_tac =
   qabbrev_tac `bindings =
     args ++ supported_stmts_bindings T body_code ++ supported_stmts_bindings F body_code` >>
-  `supported_stmts tops bindings body_code` by
+  `supported_stmts (main_module mods) bindings body_code` by
     (simp[NoAsms, Abbr `bindings`] >> first_assum ACCEPT_TAC) >>
   `MEM (src,tops) mods` by drule_then ACCEPT_TAC ALOOKUP_MEM >>
   `IS_SOME (check_contract F cx.layouts cx.txn.target mods)` by
@@ -8842,7 +8852,11 @@ val linked_empty_body_types_tac =
            (map_every assume_tac o CONJUNCTS o REWRITE_RULE [linked_body_type_facts_def]) >>
          qpat_assum `!ty. assignable_type _ ty /\ _ ==> supported_place_type _ ty` mp_tac >>
          simp[NoAsms, main])]) >>
-  `linked_body_env tops src (type_env_all_modules mods) fallback_types` by
+  linked_main_body_type_facts_tac >>
+  `linked_body_data_env (main_module mods) src fallback_types` by
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
+  `linked_body_env (main_module mods) src (type_env_all_modules mods) fallback_types` by
     (PURE_REWRITE_TAC [linked_body_env_def] >>
      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
        qpat_assum `fallback_types.var_types = FEMPTY`
@@ -8865,10 +8879,7 @@ val linked_empty_body_support_tac =
       simp_tac bool_ss [Abbr `fallback_code`] >>
       drule_all_then (ACCEPT_TAC o CONJUNCT2)
         check_contract_subst_imported_function_refs_ok) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) tops` by
-    (strip_tac >> qx_gen_tac `empty_struct` >> strip_tac >>
-     drule_all_then mp_tac check_contract_toplevel_decl_MEM_checked >>
-     simp[NoAsms, check_toplevel_decl_def]) >>
+  linked_main_body_checks_tac >>
   qpat_assum `IS_SOME (type_stmts fallback_types ret fallback_code)`
     (qx_choose_then `after_body` assume_tac o
        PURE_REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
@@ -8891,12 +8902,12 @@ val linked_empty_body_support_tac =
        (simp_tac bool_ss [Abbr `fallback_code`] >>
         MATCH_MP_TAC subst_consts_stmts_mods_idempotent >> first_assum ACCEPT_TAC) >>
      pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  `supported_function_body tops External args fallback_code` by
-    drule_all_then MATCH_ACCEPT_TAC checked_linked_typed_body_supported >>
+  `supported_function_body (main_module mods) External args fallback_code` by
+    drule_all_then MATCH_ACCEPT_TAC checked_linked_typed_body_supported_on_main >>
   qabbrev_tac `bindings =
     args ++ supported_stmts_bindings T fallback_code ++ supported_stmts_bindings F fallback_code` >>
-  `supported_stmts tops bindings fallback_code` by
-    (qpat_assum `supported_function_body tops External args fallback_code`
+  `supported_stmts (main_module mods) bindings fallback_code` by
+    (qpat_assum `supported_function_body (main_module mods) External args fallback_code`
        (strip_assume_tac o BETA_RULE o PURE_REWRITE_RULE [supported_function_body_def, LET_THM]) >>
      simp[NoAsms, Abbr `bindings`] >> first_assum ACCEPT_TAC);
 
@@ -15306,7 +15317,11 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
            (strip_assume_tac o REWRITE_RULE [linked_body_type_facts_def]) >>
          qpat_assum `!ty. assignable_type _ ty /\ _ ==> supported_place_type _ ty`
            mp_tac >> simp[NoAsms, main])]) >>
-  `linked_body_calls_env selected_tops src entry_types` by
+  linked_main_body_type_facts_tac >>
+  `linked_body_data_env (main_module mods) src entry_types` by
+    drule_all_then ACCEPT_TAC
+      whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main >>
+  `linked_body_calls_env (main_module mods) src entry_types` by
     (Q.SUBGOAL_THEN
        `check_contract F am.layouts tx.target mods = SOME art /\
         ALOOKUP mods src = SOME selected_tops /\
@@ -15316,11 +15331,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
        (mp_tac o MATCH_MP linked_checked_body_calls)
      >- (simp[NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `Abbrev (entry_types = _)` (fn alias =>
-       simp[NoAsms, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] alias)]) >>
-     disch_then (qx_choose_then `fs` strip_assume_tac) >>
-     qpat_assum `fs = entry_types.fn_sigs` SUBST_ALL_TAC >>
-     qpat_assum `linked_body_calls_env selected_tops src _`
-       (mp_tac o SIMP_RULE (srw_ss()) []) >> simp[NoAsms]) >>
+       simp[NoAsms, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] alias)])) >>
   `!x ty. FLOOKUP entry_types.var_types x = SOME ty ==>
       assignable_type (type_env_all_modules mods) ty` by
     (rpt gen_tac >> strip_tac >>
@@ -15331,7 +15342,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      qpat_assum `EVERY _ args` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then (qspec_then `(x,ty)` mp_tac) >>
      simp[NoAsms] >> disch_then irule >> first_assum ACCEPT_TAC) >>
-  `linked_body_env selected_tops src (type_env_all_modules mods) entry_types` by
+  `linked_body_env (main_module mods) src (type_env_all_modules mods) entry_types` by
     (PURE_REWRITE_TAC [linked_body_env_def] >> rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
        qpat_assum `entry_types.bare_global_assignable = FEMPTY`
          (fn empty => simp[NoAsms, empty])]) >>
@@ -15342,14 +15353,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
    >- (Cases_on `src` >> simp[NoAsms] >>
        simp_tac bool_ss [Abbr `body_code`] >>
        drule_all_then (ACCEPT_TAC o CONJUNCT2) check_contract_subst_imported_function_refs_ok)) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) selected_tops` by
-    (strip_tac >> qx_gen_tac `empty_struct` >> strip_tac >>
-     qpat_assum `check_contract F am.layouts tx.target mods = SOME art` (fn cc =>
-       qpat_assum `ALOOKUP mods src = SOME selected_tops` (fn owner =>
-         qpat_assum `MEM (StructDecl empty_struct []) selected_tops`
-           (mp_tac o MATCH_MP check_contract_toplevel_decl_MEM_checked o
-            CONJ cc o CONJ owner))) >>
-     simp[NoAsms, check_toplevel_decl_def]) >>
+  linked_main_body_checks_tac >>
   `subst_consts_stmts_mods (consts_env_mods mods) body_code = body_code` by
     (qpat_assum `Abbrev (body_code = _)` (fn code =>
        PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] code]) >>
@@ -15364,20 +15368,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      conj_tac >> first_assum ACCEPT_TAC) >>
   `IS_SOME (type_stmts entry_types ret (subst_consts_stmts_mods (consts_env_mods mods) body_code))` by
     (qpat_assum `subst_consts_stmts_mods _ body_code = body_code` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  `supported_function_body selected_tops External args body_code` by
-    (qpat_assum `check_contract F am.layouts tx.target mods = SOME art`
-       (irule o GEN_ALL o REWRITE_RULE [AND_IMP_INTRO] o
-         MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-           checked_linked_typed_body_supported)) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`entry_types`,`after_body`,`ret`,`src`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  qabbrev_tac `bindings = args ++ supported_stmts_bindings T body_code ++ supported_stmts_bindings F body_code` >>
-  `supported_stmts selected_tops bindings body_code` by
-    (qpat_assum `supported_function_body selected_tops External args body_code`
-       (mp_tac o BETA_RULE o PURE_REWRITE_RULE [supported_function_body_def, LET_THM]) >>
-     simp[NoAsms, Abbr `bindings`]) >>
+  linked_declared_supported_tac >>
+  linked_declared_exec_bindings_tac >>
   qabbrev_tac `shadow_registered_env = gas_shadow_env T registered_env` >>
   `stmt_frag_full_mods
       ((\H. cx_dead H cx),0,NONE,unit.cu_context,shadow_unit.cu_context,[],fn,shfn)
@@ -15386,11 +15378,11 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
       (stmts_env shadow_registered_env NoLoop ret (MAP gas_shadow_stmt body_code))
       (eval_stmts cx body_code) es_lock` by
     (simp_tac bool_ss [Abbr `shadow_registered_env`] >>
-     irule bodySimFullMainTheory.body_stmts_sim_full_mods >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`bindings`,`entry_types`,`after_body`,`exps`,`mods`,`src`,`selected_tops`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     linked_body_fragment_tac
+       [`supported_stmts (main_module mods) bindings body_code`,
+        `type_stmts entry_types ret body_code = SOME after_body`,
+        `contract_inv mods exps unit.cu_context registered_env cx`,
+        `module_body_inv mods src selected_tops registered_env cx`]) >>
   `gas_shadow_state locked shadow_locked` by
     (`gas_shadow_compiles
        (if nr then compile_nonreentrant_lock global_nonreentrant_slot T (mut = View)
@@ -15413,7 +15405,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      Cases_on `ret = NoneT`
      >- (qpat_assum `ret = NoneT` SUBST_ALL_TAC >>
          drule_then assume_tac externalCallSelectedTheory.type_stmts_none_valued_return >>
-         qspecl_then [`body_code`,`selected_tops`,`bindings`,`registered_env`,`NoLoop`,`NoneT`,`BaseT BoolT`]
+         qspecl_then [`body_code`,`main_module mods`,`bindings`,`registered_env`,`NoLoop`,`NoneT`,`BaseT BoolT`]
            mp_tac stmtsEnvRetTyTheory.stmts_env_ret_ty_no_valued_return >>
          (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
          disch_then (fn state => simp[NoAsms,state])) >>
@@ -15425,7 +15417,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      Cases_on `ret = NoneT`
      >- (qpat_assum `ret = NoneT` SUBST_ALL_TAC >>
          drule_then assume_tac externalCallSelectedTheory.type_stmts_none_valued_return >>
-         qspecl_then [`MAP gas_shadow_stmt body_code`,`selected_tops`,`bindings`,`shadow_registered_env`,
+         qspecl_then [`MAP gas_shadow_stmt body_code`,`main_module mods`,`bindings`,`shadow_registered_env`,
            `NoLoop`,`NoneT`,`BaseT BoolT`] mp_tac stmtsEnvRetTyTheory.stmts_env_ret_ty_no_valued_return >>
          (impl_tac >- (conj_tac
             >- drule_then ACCEPT_TAC gasShadowStmtEnvTheory.gas_shadow_supported_stmts >>

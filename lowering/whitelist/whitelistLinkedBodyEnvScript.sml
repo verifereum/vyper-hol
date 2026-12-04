@@ -52,10 +52,10 @@ End
 (* In deploy mode the caller can first restrict fn_sigs to observable keys.
    The main declaration records the exact return type used by array loops. *)
 Definition linked_body_calls_env_def:
-  linked_body_calls_env tops src env <=>
+  linked_body_calls_env tops (src : 'a option) env <=>
     (!k sg. FLOOKUP env.fn_sigs k = SOME sg ==>
             sg.ret_ty = NoneT \/ assignable_type env.type_defs sg.ret_ty) /\
-    (!k sg. src = NONE /\ FST k = NONE /\ FLOOKUP env.fn_sigs k = SOME sg ==>
+    (!k sg. FST k = NONE /\ FLOOKUP env.fn_sigs k = SOME sg ==>
             ?mut nr rr args dflts ss.
               supported_function_decl tops k Internal =
               SOME (mut,nr,rr,args,dflts,sg.ret_ty,ss))
