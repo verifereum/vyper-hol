@@ -73,7 +73,12 @@ Theorem dse_barrier_effects_exclusion:
 Proof
   simp[dse_barrier_case_def] >> strip_tac >>
   gvs[is_memory_def_opcode_def, is_terminator_def, write_effects_def,
-      empty_effects_def, all_effects_def, effects_in_space_def]
+      empty_effects_def, all_effects_def] >>
+  (* The remaining calls read the frame-memory pointer in every space. *)
+  pure_rewrite_tac[effects_in_space_def, LET_THM, pred_setTheory.SUBSET_DEF] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  disch_then (qspec_then `Eff_FMP` mp_tac) >>
+  simp[read_effects_def, all_effects_def]
 QED
 
 Theorem dse_barrier_retained:
