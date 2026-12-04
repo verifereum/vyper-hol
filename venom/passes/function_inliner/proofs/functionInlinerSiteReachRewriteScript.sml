@@ -27,7 +27,7 @@ Theorem rewrite_param_base[local]:
    i.inst_opcode = RETPC_PARAM /\ x = s.vs_return_pc_token) ==>
   step_inst_base i s = OK (update_var v x s) /\ out_taint tn i s = {}
 Proof
-  strip_tac >> simp[Once step_inst_base_def, out_taint_def, eval_operand_def]
+  strip_tac >> simp[step_inst_base_opcode_eqs, out_taint_def, eval_operand_def]
 QED
 
 Theorem rewrite_param_effect[local]:
