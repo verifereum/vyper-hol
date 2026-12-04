@@ -683,7 +683,9 @@ Proof
   `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
      ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
          word_agree_except (op_taint tn op) w y` by
-    (rpt strip_tac >> drule_all inl_fit_mapped_regular_no_prov >> simp[]) >>
+    (rpt strip_tac >>
+     `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by metis_tac[] >>
+     drule_all inl_fit_mapped_regular_no_prov >> simp[]) >>
   `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
        word_agree_except (op_taint tn a) x y` by
     (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>

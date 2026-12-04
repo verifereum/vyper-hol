@@ -97,7 +97,9 @@ Proof
   >- (rpt strip_tac >>
       `MEM (Var v) ci.inst_operands` by simp[] >>
       drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  metis_tac[taint_ok_invoke_operand]
+  rpt strip_tac >>
+  `MEM op ci.inst_operands` by simp[] >>
+  drule_all taint_ok_invoke_operand >> simp[]
 QED
 
 Triviality inl_fit_retained_invoke_inst:

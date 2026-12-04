@@ -584,7 +584,7 @@ Proof
     (simp[] >> rpt strip_tac >> irule inl_fit_branch_alloc_operand_eval >>
      conj_tac >- (qexistsl_tac [`dyn`,`sites`] >> simp[]) >>
      qexistsl_tac [`B`,`C`,`G`,`H`,`HP`,`PG`,`U`,`fn`,`i`,`n`,`owner`,`s`,`stk`,`tn`,`vs`] >>
-     asm_rewrite_tac[] >> qexists_tac `P` >> simp[]) >>
+     asm_rewrite_tac[] >> simp[MEM] >> metis_tac[]) >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
    step_inst fuel C i f.if_state = OK sp /\ enters_block f.if_fn sp sn` by simp[] >>
   drule_all inl_fit_match_jump >> strip_tac >>
