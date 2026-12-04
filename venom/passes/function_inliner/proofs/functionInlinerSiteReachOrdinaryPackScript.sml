@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachOrdinaryPack
 Ancestors
+  functionInlinerSiteFitAllocNext
   functionInlinerSiteReachOrdinaryPost functionInlinerSiteReplayAdvance
   functionInlinerSiteReachSync functionInlinerSiteRun finite_map list
 
@@ -20,12 +21,12 @@ Proof
      PURE_REWRITE_TAC [inl_dynamic_geometry_def] >> asm_rewrite_tac[]) >>
   simp[] >>
   Cases_on `w.rw_coframes` >> fs[]
-  >- (irule inl_saved_activations_advance >>
+  >- (irule inl_fit_saved_advance >>
       qexistsl_tac [`w.rw_activation`, `w.rw_dyn`, `w.rw_sites`] >>
       simp[inl_reach_ordinary_witness_def, SUBMAP_REFL]) >>
   rename1 `case rest of [] => _ | _ => _` >> Cases_on `rest` >> fs[] >>
   gvs[] >>
-  irule inl_saved_activations_advance >>
+  irule inl_fit_saved_advance >>
   qexistsl_tac [`w.rw_activation`, `w.rw_dyn`, `w.rw_sites`] >>
   simp[inl_reach_ordinary_witness_def, SUBMAP_REFL]
 QED

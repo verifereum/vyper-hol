@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachCloneResume
 Ancestors
+  functionInlinerSiteFitAllocNext
   functionInlinerSiteReachCloneLedger functionInlinerSiteReachCloneRestore
   functionInlinerSiteReachCloneGhost functionInlinerSiteReplayCloneMaps
   functionInlinerSiteReplayAdvance functionInlinerSiteReachSync functionInlinerSiteReachCalls
@@ -40,7 +41,7 @@ Proof
       inl_saved_frame_def, inl_reach_call_frame_def, inl_reach_call_occ_def,
       SUBMAP_REFL] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  irule inl_saved_activations_advance >> simp[SUBMAP_REFL] >>
+  irule inl_fit_saved_advance >> simp[SUBMAP_REFL] >>
   qexistsl_tac [`v.rw_activation`, `v.rw_dyn`, `DRESTRICT w.rw_sites {id | FST id <> w.rw_owner}`] >>
   simp[SUBMAP_REFL]
 QED
