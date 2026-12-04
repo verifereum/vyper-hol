@@ -116,8 +116,9 @@ Proof
     fs[inl_R_def, LET_THM] >>
   `eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME sz` by
     (irule inl_fit_branch_alloc_operand_eval >>
-     qexistsl_tac [`B`,`C`,`G`,`H`,`HP`,`PG`,`U`,`dyn`,`fn`,`i`,`n`,`owner`,`s`,
-                    `sites`,`stk`,`tn`,`vs`] >> simp[] >> metis_tac[]) >>
+     conj_tac >- (qexistsl_tac [`dyn`,`sites`] >> simp[]) >>
+     qexistsl_tac [`B`,`C`,`G`,`H`,`HP`,`PG`,`U`,`fn`,`i`,`n`,`owner`,`s`,`stk`,`tn`,`vs`] >>
+     asm_rewrite_tac[] >> qexists_tac `P` >> simp[]) >>
   fs[inl_operands_mapped_def] >> metis_tac[]
 QED
 
