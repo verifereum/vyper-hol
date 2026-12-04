@@ -53,6 +53,12 @@ Proof
   fs[MEM] >> metis_tac[taint_ok_operand_exclusion, MEM]
 QED
 
+val advance_binary_values_tac =
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
+  drule_all inl_advance_binary_values >> strip_tac >>
+  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac;
+
 Theorem inl_advance_affine_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
@@ -64,10 +70,7 @@ Theorem inl_advance_affine_effect:
   step_inst_base i f.if_state = OK post ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
-  drule_all inl_advance_binary_values >> strip_tac >>
-  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
+  advance_binary_values_tac >>
   drule_all inl_fit_affine_prov >> disch_then assume_tac >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
   drule_all inl_advance_binary_clean_taint >> strip_tac >>
@@ -91,10 +94,7 @@ Theorem inl_advance_masked_binary_effect:
   step_inst_base i f.if_state = OK post ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
-  drule_all inl_advance_binary_values >> strip_tac >>
-  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
+  advance_binary_values_tac >>
   `!op. MEM op i.inst_operands ==> op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
     (rpt gen_tac >> disch_tac >>
      `mem_read_ops i = NONE /\ mem_write_ops i = NONE /\
@@ -210,10 +210,7 @@ Theorem inl_advance_compare_effect:
   step_inst_base i f.if_state = OK post ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
-  drule_all inl_advance_binary_values >> strip_tac >>
-  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
+  advance_binary_values_tac >>
   drule_all inl_advance_compare_provenance >> disch_then assume_tac >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
   drule_all inl_advance_binary_clean_taint >> strip_tac >>

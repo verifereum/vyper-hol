@@ -259,6 +259,12 @@ Proof
   metis_tac[execution_prefix_next]
 QED
 
+val clone_rewrite_drop_tac =
+  disch_then (qx_choose_then `tb` strip_assume_tac) >>
+  qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _`
+    (strip_assume_tac o REWRITE_RULE [MAP_EQ_CONS]) >>
+  rename1 `DROP k tb.bb_instructions = h::tail`;
+
 Theorem inl_site_clone_fetch:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -479,10 +485,7 @@ Proof
     ASSUME ``(clone_instruction p (fn_labels callee) inst).inst_opcode = inst.inst_opcode``,
     ASSUME ``~is_param_opcode inst.inst_opcode``,
     ASSUME ``inst.inst_opcode <> RET``, ASSUME ``inst.inst_opcode <> RETFMP``] >>
-  disch_then (qx_choose_then `tb` strip_assume_tac) >>
-  qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _`
-    (strip_assume_tac o REWRITE_RULE [MAP_EQ_CONS]) >>
-  rename1 `DROP k tb.bb_instructions = h::tail` >>
+  clone_rewrite_drop_tac >>
   qexistsl_tac [`tb`, `h`] >> metis_tac[ao_cmp_get_instruction_drop]
 QED
 
@@ -534,10 +537,7 @@ Proof
     ASSUME ``k < LENGTH (args:operand list)``,
     ASSUME ``SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
       (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k``] >>
-  disch_then (qx_choose_then `tb` strip_assume_tac) >>
-  qpat_x_assum `MAP inline_inst_fields (DROP _ _) = _`
-    (strip_assume_tac o REWRITE_RULE [MAP_EQ_CONS]) >>
-  rename1 `DROP k tb.bb_instructions = h::tail` >>
+  clone_rewrite_drop_tac >>
   drule ao_cmp_get_instruction_drop >> strip_tac >>
   qexistsl_tac [`tb`, `h`] >>
   fs[inline_inst_fields_def, clone_instruction_def, ETA_THM] >>

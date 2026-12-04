@@ -42,6 +42,13 @@ Definition inl_reach_effect_inputs_def:
          read_memory (w2n p) (w2n n) s = read_memory (w2n q) (w2n n) t)
 End
 
+val reach_effect_cases_tac =
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `inl_reach_effect_inputs _ _ _ _ _ _ _ _`
+    (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN
+                      (REPEAT_TCL CONJUNCTS_THEN assume_tac)) o
+     REWRITE_RULE [inl_reach_effect_inputs_def]);
+
 Theorem inl_reach_effect_sim[local]:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
@@ -52,11 +59,7 @@ Theorem inl_reach_effect_sim[local]:
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
     (step_inst_base i f.if_state) (step_inst_base j t)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qpat_x_assum `inl_reach_effect_inputs _ _ _ _ _ _ _ _`
-    (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN
-                      (REPEAT_TCL CONJUNCTS_THEN assume_tac)) o
-     REWRITE_RULE [inl_reach_effect_inputs_def])
+  reach_effect_cases_tac
   >- (irule inl_external_call_step >> asm_rewrite_tac[] >>
       conj_tac >- (qexists_tac `v` >> simp[]) >>
       qexistsl_tac [`addr`,`d`,`e`,`gas`,`n`,`p`,`q`,`value`,`z`] >> simp[]) >>
@@ -187,11 +190,7 @@ Theorem inl_reach_effect_write_cong[local]:
   a IN range_bytes (step_writes i s sp) ==>
   b IN range_bytes (step_writes j t tp)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  qpat_x_assum `inl_reach_effect_inputs _ _ _ _ _ _ _ _`
-    (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN
-                      (REPEAT_TCL CONJUNCTS_THEN assume_tac)) o
-     REWRITE_RULE [inl_reach_effect_inputs_def])
+  reach_effect_cases_tac
   >- (`step_writes i s sp = [(w2n d, MIN (w2n z) (LENGTH sp.vs_returndata))] /\
        step_writes j t tp = [(w2n e, MIN (w2n z) (LENGTH tp.vs_returndata))]` by
        (rpt conj_tac >> irule inl_reach_effect_call_writes >> metis_tac[]) >>

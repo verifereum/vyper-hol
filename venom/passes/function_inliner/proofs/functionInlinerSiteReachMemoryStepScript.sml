@@ -296,16 +296,19 @@ Proof
   fs[demand_taint_def] >> metis_tac[]
 QED
 
+val reach_memory_taint_cases_tac =
+  strip_tac >> drule inl_reach_memory_family >>
+  simp_tac (srw_ss()) [MEM] >> strip_tac >>
+  gvs[inl_reach_memory_inputs_def, inl_eval_operands_list_rel, LIST_REL_CONS2,
+      inl_reach_shared_taint_def];
+
 Theorem inl_reach_memory_taint_shared[local]:
   inl_reach_memory_inputs R tn i s j t /\
   LIST_REL (\a b. op_taint tt b SUBSET op_taint tn a) i.inst_operands j.inst_operands /\
   inl_reach_shared_taint tn tt ==>
   inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt)
 Proof
-  strip_tac >> drule inl_reach_memory_family >>
-  simp_tac (srw_ss()) [MEM] >> strip_tac >>
-  gvs[inl_reach_memory_inputs_def, inl_eval_operands_list_rel, LIST_REL_CONS2,
-      inl_reach_shared_taint_def] >>
+  reach_memory_taint_cases_tac >>
   simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def] >>
   irule ld_key_update_mono >> simp[]
 QED
@@ -315,10 +318,7 @@ Theorem inl_reach_memory_taint_out[local]:
   inl_reach_shared_taint tn tt /\ demand_taint R tn.t_mem tt.t_mem ==>
   out_taint tt j t SUBSET out_taint tn i s
 Proof
-  strip_tac >> drule inl_reach_memory_family >>
-  simp_tac (srw_ss()) [MEM] >> strip_tac >>
-  gvs[inl_reach_memory_inputs_def, inl_eval_operands_list_rel, LIST_REL_CONS2,
-      inl_reach_shared_taint_def] >>
+  reach_memory_taint_cases_tac >>
   simp[out_taint_def] >>
   FIRST [irule frameRelocationTaintOrderTheory.mem_word_taint_subset >> qexists_tac `R` >> simp[],
          irule inl_reach_key_taint_mono >> simp[],

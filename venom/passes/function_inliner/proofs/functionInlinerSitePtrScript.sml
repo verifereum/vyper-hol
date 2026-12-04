@@ -454,6 +454,7 @@ Proof
   strip_tac >>
   `len + 1 < dimword (:256)` by
     (drule_all inline_ptr_canonical_parts >> strip_tac >>
+     `len + 1 = SUC (LENGTH users)` by metis_tac[] >>
      fs[fn_entry_insts_def, entry_block_def] >> decide_tac) >>
   `k < dimword (:256)` by decide_tac >>
   drule_all inline_ptr_retpc_binding >> simp[]

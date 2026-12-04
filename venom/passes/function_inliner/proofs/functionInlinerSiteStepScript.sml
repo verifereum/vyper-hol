@@ -975,6 +975,16 @@ Proof
    simp[LET_THM, Abbr`result`, Abbr`result'`])
 QED
 
+val inl_read_step_result_tac =
+  strip_tac >>
+   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result t` >>
+   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result`] (SPEC_ALL inl_R_write_result)) >>
+   impl_tac
+   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
+          out_prov_def, ld_out_taint_default, word_agree_except_def] >>
+       metis_tac[]) >>
+   simp[LET_THM];
+
 Theorem inl_read0_step:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   is_read0_opcode i.inst_opcode /\ i.inst_opcode <> GAS /\ i.inst_opcode <> MEMTOP /\
@@ -997,14 +1007,7 @@ Proof
   fs[is_read0_opcode_def] >>
   (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
    asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_read0_def] >>
-   strip_tac >>
-   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result t` >>
-   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result`] (SPEC_ALL inl_R_write_result)) >>
-   impl_tac
-   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
-          out_prov_def, ld_out_taint_default, word_agree_except_def] >>
-       metis_tac[]) >>
-   simp[LET_THM])
+   inl_read_step_result_tac)
 QED
 
 Theorem inl_read1_step:
@@ -1031,14 +1034,7 @@ Proof
   fs[MEM] >>
   (qpat_x_assum `step_inst_base i _ = _` mp_tac >>
    asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, exec_read1_def, LET_THM] >>
-   strip_tac >>
-   qmatch_goalsub_abbrev_tac `update_var (f.if_var v) result t` >>
-   mp_tac (Q.INST [`x` |-> `result`, `y` |-> `result`] (SPEC_ALL inl_R_write_result)) >>
-   impl_tac
-   >- (simp[source_memory_write_ranges_def, inl_value_agree_def, occurrence_out_def,
-          out_prov_def, ld_out_taint_default, word_agree_except_def] >>
-       metis_tac[]) >>
-   simp[LET_THM])
+   inl_read_step_result_tac)
 QED
 
 Theorem inl_gas_step:

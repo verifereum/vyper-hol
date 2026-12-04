@@ -4295,6 +4295,13 @@ Proof
   metis_tac[cj 3 copy_phi_var_rules]
 QED
 
+val copy_phi_transport_step_tac =
+  `copy_phi_var seed dst u` by
+    (qpat_assum `!dst. _ ==> copy_phi_var seed dst u`
+       (qspec_then `dst` mp_tac) >>
+     (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then ACCEPT_TAC);
+
 Triviality inline_copy_phi_transport:
   !seed src x. copy_phi_var seed src x ==>
   !dst.
@@ -4312,21 +4319,13 @@ Proof
   Induct_on `copy_phi_var` >> rpt strip_tac
   >- metis_tac[]
   >- (rename1 `copy_phi_var seed src u` >>
-      `copy_phi_var seed dst u` by
-        (qpat_assum `!dst. _ ==> copy_phi_var seed dst u`
-           (qspec_then `dst` mp_tac) >>
-         (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-         disch_then ACCEPT_TAC) >>
+      copy_phi_transport_step_tac >>
       `copy_phi_var seed src x` by metis_tac[cj 2 copy_phi_var_rules] >>
       qpat_assum `!i v w. MEM i _ /\ _ ==> ?j. _`
         (qspecl_then [`inst`, `x`, `u`] mp_tac) >> simp[] >> strip_tac >>
       metis_tac[inline_copy_phi_match]) >>
   rename1 `MEM (Var u) inst.inst_operands` >>
-  `copy_phi_var seed dst u` by
-        (qpat_assum `!dst. _ ==> copy_phi_var seed dst u`
-           (qspec_then `dst` mp_tac) >>
-         (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
-         disch_then ACCEPT_TAC) >>
+  copy_phi_transport_step_tac >>
   `copy_phi_var seed src x` by metis_tac[cj 3 copy_phi_var_rules] >>
   qpat_assum `!i v w. MEM i _ /\ _ ==> ?j. _`
     (qspecl_then [`inst`, `x`, `u`] mp_tac) >> simp[] >> strip_tac >>

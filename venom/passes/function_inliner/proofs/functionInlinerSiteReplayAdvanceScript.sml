@@ -314,6 +314,12 @@ Proof
 QED
 
 (* Most ordinary effects do not change either allocation map. *)
+val replay_ordinary_step_tac =
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke];
+
 Triviality inl_site_replay_fixed_effect:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
@@ -331,10 +337,7 @@ Triviality inl_site_replay_fixed_effect:
     inl_site_boundary vs C C' lo D site q' n owner U B HP
     (occurrence_step owner HP H i sp) f' rest b suspended sites dyn
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_assum `joint_transition _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  replay_ordinary_step_tac >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
   qpat_x_assum `inl_effect_result _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -363,10 +366,7 @@ Theorem inl_site_replay_dalloca:
     inl_site_boundary vs C C' lo D site q' n owner U B HP
     (occurrence_step owner HP H i sp) f' rest b suspended sites dyn'
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_assum `joint_transition _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  replay_ordinary_step_tac >>
   drule_all inl_advance_dalloca_effect >> strip_tac >>
   `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -400,10 +400,7 @@ Theorem inl_site_replay_alloca:
     (occurrence_sites_step owner B i sp) HP (occurrence_step owner HP H i sp)
     f' rest b suspended sites' dyn
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_assum `joint_transition _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+  replay_ordinary_step_tac >>
   drule_all inl_advance_alloca_effect >> strip_tac >>
   `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
   `i.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> PHI /\

@@ -100,6 +100,12 @@ Proof
   metis_tac[EVERY_REVERSE]
 QED
 
+val reach_range_opcode_cases_tac =
+  Cases_on `writing` >> strip_tac >>
+  qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
+  Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
+  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]);
+
 Theorem inl_reach_range_size[local]:
   ti.inst_opcode = i.inst_opcode /\
   ti.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
@@ -113,10 +119,7 @@ Theorem inl_reach_range_size[local]:
       !a. mem_read_ops i = SOME a \/ mem_write_ops i = SOME a ==>
           a.iao_ofst <> sz))
 Proof
-  Cases_on `writing` >> strip_tac >>
-  qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
-  Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
-  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
+  reach_range_opcode_cases_tac >>
   gvs[mem_read_ops_def, mem_write_ops_def, MAP_REVERSE, inl_map_operand_def] >>
   TRY (rpt strip_tac >> gvs[AllCaseEqs(), inl_map_operand_def] >> NO_TAC) >>
   `REVERSE (MAP (inl_map_operand ren) i.inst_operands) =
@@ -194,10 +197,7 @@ Theorem inl_reach_range_untainted[local]:
   !op. MEM op i.inst_operands /\ ~MEM i.inst_opcode [MSTORE; ISTORE] ==>
     op_taint tn op = {}
 Proof
-  Cases_on `writing` >> strip_tac >>
-  qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
-  Cases_on `i.inst_opcode` >> simp[mem_read_ops_def, mem_write_ops_def] >>
-  disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
+  reach_range_opcode_cases_tac >>
   gvs[] >> rpt strip_tac >>
   TRY (drule_then assume_tac
     (METIS_PROVE [MEM_REVERSE, MEM] ``REVERSE xs = x::ys ==> MEM x xs``)) >>
