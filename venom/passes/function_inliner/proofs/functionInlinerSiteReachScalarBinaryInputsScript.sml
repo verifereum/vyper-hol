@@ -184,7 +184,8 @@ Resume inl_reach_aligned_scalar_binary_inputs[masked]:
        `w.rw_occ_stack`, `w.rw_owner`, `s.rc_fn`, `s.rc_inst`, `w.rw_next`,
        `s.rc_state`, `s.rc_stack`, `s.rc_taint`, `vs`] >>
      simp[] >> metis_tac[]) >>
-  `MEM s.rc_inst.inst_opcode [SHL;SHR;SAR;MUL]` by simp[inl_scalar_masked_def] >>
+  `MEM s.rc_inst.inst_opcode [SHL;SHR;SAR;MUL]` by
+    (qpat_assum `inl_scalar_masked _` (ACCEPT_TAC o REWRITE_RULE[inl_scalar_masked_def])) >>
   drule_all inl_fit_masked_binary_side >>
   gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED

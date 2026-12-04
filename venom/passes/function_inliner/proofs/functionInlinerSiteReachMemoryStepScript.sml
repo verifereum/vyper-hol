@@ -514,7 +514,8 @@ Proof
   simp[] >>
   `?ni. active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
     ni.inst_opcode <> PHI` by
-    (irule inl_advance_next_fetch >> qexistsl_tac [`C`, `0`, `s.rc_inst`] >> simp[]) >>
+    (irule inl_advance_next_fetch >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`C`, `0`, `s.rc_inst`] >> simp[]) >>
   qmatch_asmsub_rename_tac `active_inst s.rc_fn ni (sp with vs_inst_idx := _)` >>
   qexists_tac `ni` >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>

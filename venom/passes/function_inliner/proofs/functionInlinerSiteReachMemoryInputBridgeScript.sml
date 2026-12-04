@@ -59,6 +59,7 @@ Theorem inl_reach_aligned_memory_shape:
     inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==> (a = a' <=> b = b'))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
   drule_all inl_reach_aligned_operands >>
   disch_then (strip_assume_tac o BETA_RULE o REWRITE_RULE[LET_THM]) >>
   drule memory_opcode_qualifiers >> disch_then (strip_assume_tac o REWRITE_RULE[MEM, DE_MORGAN_THM]) >>

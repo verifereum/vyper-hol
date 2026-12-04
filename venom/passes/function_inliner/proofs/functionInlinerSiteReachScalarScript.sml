@@ -177,6 +177,7 @@ Proof
     (simp_tac (srw_ss()) [Abbr `tG`, Abbr `tt`] >> irule scalar_ghost_coframes >>
      qpat_assum `EVERY _ (w.rw_frame::w.rw_coframes)`
        (strip_assume_tac o REWRITE_RULE[EVERY_DEF]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl_tac [`w.rw_frame`, `s.rc_inst`] >> simp[]) >>
   unabbrev_all_tac >> fs[]
 QED
