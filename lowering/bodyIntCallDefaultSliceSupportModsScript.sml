@@ -8,7 +8,7 @@ Ancestors
   whitelistLinkedBodyTypes whitelistLinkedBodyData supportedProgram supportedDecls
   vyperState vyperTypeExternalDefaults bodyFullPreds bodyInvExecutionProps
   vyperTypeSystem constSubstCorrect bodyIntCallCheckedBareGlobals
-  bodyIntCallSupportedSlots[qualified]
+  bodyIntCallSupportedSlots[qualified] bodyCheckedLinkedSupportMods[qualified]
 
 Triviality slice_raw_support:
   supported_pure_exprs tops dflts ==>
@@ -64,15 +64,6 @@ Proof
   simp[DRESTRICT_IS_FEMPTY]
 QED
 
-Triviality slice_no_empty_main_struct:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
-  ALOOKUP mods NONE = SOME tops ==>
-  !name. ~MEM (StructDecl name []) tops
-Proof
-  rpt strip_tac >> drule_all check_contract_toplevel_decl_MEM_checked >>
-  simp[check_toplevel_decl_def]
-QED
-
 (* Only the data part of the checked environment is needed as an input here.
    The selected defaults cannot call, so retaining any call signature is
    unnecessary, including out-of-slice main signatures in deploy mode. *)
@@ -98,7 +89,9 @@ Proof
           linked_body_data_env_def, linked_body_calls_env_def] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `src = NONE ==> !name. ~MEM (StructDecl name []) tops` by
-    (strip_tac >> gvs[] >> drule_all slice_no_empty_main_struct >> simp[]) >>
+    (disch_then SUBST_ALL_TAC >>
+     drule_all_then ACCEPT_TAC
+       bodyCheckedLinkedSupportModsTheory.linked_main_structs_nonempty) >>
   simp[supported_pure_exprs_every] >> drule linked_well_typed_expr_supported >>
   disch_then (qspec_then `type_env_all_modules mods` (mp_tac o cj 4)) >>
   disch_then (qspecl_then [`env`,`es`] mp_tac) >> simp[]
