@@ -6991,10 +6991,13 @@ Proof
         (fn regions => PURE_REWRITE_TAC [regions]) >>
       qpat_x_assum `(?aid b cap. FLOOKUP s.vs_allocas _ = _ /\ _) \/ _`
         (DISJ_CASES_THEN strip_assume_tac)
-      >- (disj1_tac >> qexistsl [`aid`,`b`,`cap`] >> rpt conj_tac >>
-          TRY (first_assum ACCEPT_TAC) >> TRY (decide_tac >> NO_TAC) >>
-          qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> _`
-            (drule_then ACCEPT_TAC)) >>
+      >- (disj1_tac >> qexistsl [`aid`,`b`,`cap`] >> conj_tac
+          >- qpat_assum `!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> _`
+               (drule_then ACCEPT_TAC) >>
+          conj_tac
+          >- (irule LESS_LESS_EQ_TRANS >> qexists_tac `sa.cs_next_id` >>
+              rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disj2_tac >> qexistsl [`name`,`b`,`cap`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >| [ALL_TAC,first_assum ACCEPT_TAC] >>
   fs[ghost_kept_at_def] >> rpt strip_tac >>
