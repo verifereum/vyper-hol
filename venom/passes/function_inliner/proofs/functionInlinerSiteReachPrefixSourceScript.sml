@@ -3,7 +3,8 @@ Ancestors
   functionInlinerSiteReachSync functionInlinerSiteGuard functionInlinerContract
   functionInlinerSiteFitDynamic functionInlinerSiteRun functionInlinerSiteReachEffectInputs
   contextRawReachable contextCodegenRel frameRawProjection ctxLookupAgreeHelpers
-  venomExecProofs venomInst venomWf o1PassContract unitShapeDefs list allocaFrontierBound ptrDiscipline
+  o1ContractSimplifyCfgSrcFrame simplifyCfgFramePrefixes simplifyCfgMergeSemantics
+  venomExecProofs venomInst venomWf o1PassContract unitShapeDefs unitTransformDefs list allocaFrontierBound ptrDiscipline
 
 Theorem inl_reach_prefix_source:
   inliner_guarded_site_inv D C vs ist /\ inl_reach_aligned vs C C' lo D site s t w ==>
@@ -47,4 +48,24 @@ Proof
   conj_tac
   >- (fs[EVERY_MEM] >> res_tac >> metis_tac[fn_ptr_ok_def]) >>
   fs[fn_shape_ok_def,EVERY_MEM] >> metis_tac[inst_shape_ok_def,MEM]
+QED
+
+Theorem inl_reach_prefix_source_nonphi:
+  inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
+  inl_reach_aligned vs C C' lo D site s t w ==>
+  s.rc_inst.inst_opcode <> PHI
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_reach_prefix_source >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    fs[inliner_guarded_site_inv_def,inliner_shape_ok_def,LET_THM] >>
+  `inl_reach_guarded vs C s` by fs[inl_reach_aligned_def] >>
+  fs[inl_reach_guarded_def] >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
+    (irule scfg_frame_reachable_entry_root >>
+     fs[o1_run_state_ok_def,o1_initial_state_ok_def,EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  drule_all scfg_frame_reach_decompose >> strip_tac >>
+  metis_tac[scfg_wf_prefix_instruction_nonphi]
 QED

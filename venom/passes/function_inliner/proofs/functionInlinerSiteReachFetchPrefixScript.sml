@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReachFetchPrefix
 Ancestors
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteReachPrefixSource
-  functionInlinerSiteGuard fmpStageBlockSimCode venomWf venomInst arithmetic
+  functionInlinerSiteGuard functionInlinerSiteLayout functionInlinerDefs fmpStageBlockSimCode venomWf venomInst arithmetic
 
 Theorem inl_reach_prefix_fetch_caller:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
@@ -39,4 +39,32 @@ Proof
     gvs[inl_reach_aligned_def,inl_site_boundary_def,inl_site_frame_position_def,inl_reach_active_def] >>
   fs[] >>
   metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11]
+QED
+
+Theorem inl_reach_prefix_fetch_clone_opcode:
+  inl_site_layout C C' id ist ist' site /\ wf_function s.rc_fn /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes <> [] /\
+  ~is_param_opcode s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> RET /\
+  s.rc_inst.inst_opcode <> RETFMP ==>
+  t.rc_inst.inst_opcode = s.rc_inst.inst_opcode
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `s.rc_fn = site.site_callee /\ t.rc_fn = site.site_target /\
+   t.rc_state.vs_current_bb = STRCAT site.site_prefix s.rc_state.vs_current_bb /\
+   t.rc_state.vs_inst_idx = s.rc_state.vs_inst_idx /\
+   active_inst s.rc_fn s.rc_inst s.rc_state /\ active_inst t.rc_fn t.rc_inst t.rc_state` by
+    (Cases_on `w.rw_coframes` >>
+     gvs[inl_reach_aligned_def,inl_site_boundary_def,inl_site_frame_position_def,inl_reach_active_def,inl_clone_pc_def]) >>
+  `ALL_DISTINCT (fn_labels s.rc_fn) /\ ALL_DISTINCT (fn_labels t.rc_fn)` by
+    fs[inl_site_layout_def,LET_THM,wf_function_def] >>
+  `?bb. lookup_block s.rc_state.vs_current_bb site.site_callee.fn_blocks = SOME bb /\
+        get_instruction bb s.rc_state.vs_inst_idx = SOME s.rc_inst` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
+  pop_assum strip_assume_tac >>
+  drule_all inl_site_layout_clone_inst >> strip_tac >>
+  `?bb. lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME bb /\
+        get_instruction bb t.rc_state.vs_inst_idx = SOME t.rc_inst` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
+  `j = t.rc_inst` by metis_tac[optionTheory.SOME_11] >>
+  fs[inline_inst_fields_def,clone_instruction_def]
 QED
