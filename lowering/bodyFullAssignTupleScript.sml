@@ -8,7 +8,7 @@
  *)
 Theory bodyFullAssignTuple
 Ancestors exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
-  bodyActiveStmtCallsMods[qualified,ignore_grammar]
+  bodyAssignCallSupport[qualified,ignore_grammar]
   bodyLinkedCallResolution[qualified] supportedDecls[qualified]
   whitelistCheckerDecls[qualified]
   immutableWordStorePath[qualified,ignore_grammar]
@@ -100,58 +100,6 @@ Proof
   simp_tac bool_ss [Once supported_stmt_def]
 QED
 
-(* Source admission can use the main table without changing the owner
-   used by the layout and execution invariants. *)
-Theorem tuple_stmt_calls_with_support[local]:
-  contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods cenv.ce_module tops cenv cx /\
-  expr_sim_inv_mods mods cenv cx env es /\ body_const_cells_agree mods cx env es /\
-  (stops <> tops ==> stops = main_module mods) /\
-  supported_stmt stops bindings s /\ type_stmt env ret_ty s = SOME env' ==>
-  EVERY (source_body_call_supported cx) (int_calls_stmt s)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `stops = tops`
-  >- (gvs[] >>
-      drule_all_then (strip_assume_tac o CONJUNCT1)
-        bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-      first_assum drule_all >> simp[]) >>
-  `stops = main_module mods` by fs[] >>
-  pop_assum SUBST_ALL_TAC >>
-  drule_then (assume_tac o REWRITE_RULE [body_stmt_safe_def]) supported_stmt_body_safe >>
-  drule_then assume_tac (cj 1 whitelistCheckerDeclsTheory.type_stmt_int_calls_fn_sigs) >>
-  irule bodyLinkedCallResolutionTheory.supported_body_calls_resolve >>
-  qexistsl_tac [`cenv`, `ctx`, `env`, `es`, `exps`, `mods`] >> fs[]
-QED
-
-Theorem tuple_target_calls_with_support[local]:
-  contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods cenv.ce_module tops cenv cx /\
-  expr_sim_inv_mods mods cenv cx env es /\ body_const_cells_agree mods cx env es /\
-  (stops <> tops ==> stops = main_module mods) /\
-  IS_SOME (type_place_target env t) /\ supported_target stops bindings t ==>
-  ~supported_target_exists expr_evm_run_root t /\
-  EVERY (source_body_call_supported cx) (int_calls_target t)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `stops = tops`
-  >- (gvs[] >> drule_all bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods >> simp[]) >>
-  `stops = main_module mods` by fs[] >>
-  pop_assum SUBST_ALL_TAC >>
-  `~supported_target_exists expr_evm_run_root t /\
-   EVERY (\c. FST c = NONE ==>
-     IS_SOME (supported_function_decl (main_module mods) c Internal)) (int_calls_target t)` by
-    (Cases_on `t` >>
-     gvs[supported_target_def, supportedExprTraverseTheory.supported_expr_exists_def,
-         vyperTypeCallGraphTheory.int_calls_expr_def] >>
-     drule_then mp_tac bodyStorageCasesTheory.supported_target_info_main_calls >>
-     simp[supportedExprTraverseTheory.supported_expr_exists_def,
-          vyperTypeCallGraphTheory.int_calls_expr_def]) >>
-  drule_then assume_tac (cj 3 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >>
-  simp[] >> irule bodyLinkedCallResolutionTheory.supported_body_calls_resolve >>
-  qexistsl_tac [`cenv`, `ctx`, `env`, `es`, `exps`, `mods`] >> fs[]
-QED
-
 Theorem tuple_assignment_rhs_with_support[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -174,7 +122,7 @@ Proof
     fs[Once supported_stmt_def, supported_assignment_def] >>
   drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
   `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (drule_all tuple_stmt_calls_with_support >>
+    (drule_all bodyAssignCallSupportTheory.assign_stmt_calls_at_support >>
      simp[int_calls_stmt_def, EVERY_APPEND]) >>
   `call_evaluation_safe cx (int_calls_expr e)` by
     (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
@@ -10263,7 +10211,8 @@ Proof
         metis_tac[])) >>>
   HEADGOAL (
     `IS_SOME (type_place_target env head)` by simp[] >>
-    drule_all_then strip_assume_tac tuple_target_calls_with_support) >>>
+    drule_all_then strip_assume_tac
+      bodyAssignCallSupportTheory.assign_target_calls_at_support) >>>
   HEADGOAL (sg `byte_widths_target head`) >>>
   HEADGOAL (irule tuple_assign_target_widths >>
     conj_tac >- first_assum ACCEPT_TAC >>
@@ -12897,7 +12846,7 @@ Proof
      simp[allocLimitsTheory.alloc_limits_assignment_def]) >>
   qexists_tac `head` >> asm_simp_tac bool_ss [well_typed_target_def] >>
   `IS_SOME (type_place_target env head)` by simp[] >>
-  drule_all_then strip_assume_tac tuple_target_calls_with_support >>
+  drule_all_then strip_assume_tac bodyAssignCallSupportTheory.assign_target_calls_at_support >>
   `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `~supported_target_exists (const_name_root_mods mods) head` by
     (drule stmt_exprs_ok_module_const_name_free >> metis_tac[]) >>
