@@ -297,7 +297,7 @@ Proof
   mp_tac (Q.INST [`bb` |-> `source`, `cl` |-> `lbl`, `n` |-> `ist.is_next_inst_id`]
     (SPEC_ALL inline_call_site_lookup_clone_focus)) >>
   impl_tac >- asm_rewrite_tac[] >>
-  simp_tac (srw_ss()) [LET_THM] >> disch_then (qx_choose_then `raw` strip_assume_tac) >>
+  simp_tac (srw_ss()) [] >> disch_then (qx_choose_then `raw` strip_assume_tac) >>
   mp_tac (Q.INST [`ret` |-> `r`, `l` |-> `STRCAT p lbl`, `lbl` |-> `source.bb_label`,
       `bb` |-> `raw`, `source_bb` |-> `source`] (SPEC_ALL inline_one_site_lookup_fields)) >>
   impl_tac >- asm_rewrite_tac[] >>

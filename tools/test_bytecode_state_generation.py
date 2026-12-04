@@ -4,14 +4,46 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
-import sys
 import tempfile
 import unittest
 
-from bytecode_state_fuzz import (
-    ROOT, generated_deployment, generated_source,
-)
+from bytecode_program import generated_deployment, generated_source, plan_calls
+from bytecode_state_fuzz import ROOT, ReferenceClient
+
+
+FAMILY_PREFIXES = ("state_sequence_", "state_stress_", "state_shape_")
+
+
+class FamilyRotationTests(unittest.TestCase):
+    def test_each_program_has_one_family_and_seeds_rotate_all_three(self):
+        abi = [{"type": "function", "name": "f1", "inputs": []}]
+        for base in (0, 20261202):
+            chosen = []
+            for index in range(6):
+                seed = f"{base}:{index}"
+                source = generated_source(seed)
+                present = [prefix for prefix in FAMILY_PREFIXES if prefix in source]
+                self.assertEqual(len(present), 1, seed)
+                planned = {call["function"] for call in plan_calls(abi, seed, 15, ("0x01", "0x02"),
+                                                                   generated=True)}
+                self.assertTrue(any(name.startswith(present[0]) for name in planned), seed)
+                self.assertFalse(any(name.startswith(prefix) for name in planned
+                                     for prefix in FAMILY_PREFIXES if prefix != present[0]), seed)
+                chosen.append(present[0])
+            self.assertEqual(chosen[:3], chosen[3:])
+            self.assertEqual(set(chosen), set(FAMILY_PREFIXES))
+        firsts = {prefix for base in range(3) for prefix in FAMILY_PREFIXES
+                  if prefix in generated_source(f"{base}:0")}
+        self.assertEqual(firsts, set(FAMILY_PREFIXES))
+
+    def test_calls_per_case_truncates_the_family_prefix(self):
+        abi = [{"type": "function", "name": "f1", "inputs": []}]
+        plan = plan_calls(abi, "0:0", 5, ("0x01", "0x02"), generated=True)
+        self.assertEqual([call["function"] for call in plan],
+                         ["state_fund", "state_send", "state_create",
+                          "state_sequence_seed", "state_sequence_update"])
 
 
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),
@@ -22,9 +54,11 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
         self.case_index = 0
+        self.client = ReferenceClient()
+        self.addCleanup(self.client.close)
 
-    def worker(self, source, *, seed="explicit", generated=False, calls=None,
-               constructor_args=(), deployment_value=0, calls_per_case=6):
+    def make_case(self, source, *, seed="explicit", generated=False, calls=None,
+                  constructor_args=(), deployment_value=0, calls_per_case=6):
         directory = self.directory / str(self.case_index)
         self.case_index += 1
         directory.mkdir()
@@ -38,18 +72,42 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
             "calls_per_case": calls_per_case,
             "python_hash_seed": "0",
         }
-        config_path = directory / "case.json"
-        config_path.write_text(json.dumps(config))
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "tools/bytecode_state_fuzz.py"),
-             "--_reference-worker", str(config_path)],
-            capture_output=True, text=True, timeout=120,
-            env={**os.environ, "PYTHONHASHSEED": "0"},
-        )
-        self.assertTrue((directory / "reference.json").is_file(), result.stdout + result.stderr)
-        response = json.loads((directory / "reference.json").read_text())
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr + repr(response))
+        (directory / "case.json").write_text(json.dumps(config))
+        return directory, config
+
+    def worker(self, source, **options):
+        directory, config = self.make_case(source, **options)
+        response = self.client.run(directory, config, 120)
+        self.assertIn(response["status"], ("passed", "compiler-rejected"), response)
         return directory, response
+
+    def test_worker_reuses_process_after_compiler_reject_and_restarts_after_failures(self):
+        source = "@external\ndef hello() -> uint256:\n    return 17\n"
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
+        previous = self.client.process
+        self.assertEqual(self.worker("this is not valid Vyper")[1]["status"], "compiler-rejected")
+        self.assertIs(self.client.process, previous)
+
+        directory, config = self.make_case(source)
+        previous.send_signal(signal.SIGSTOP)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.client.run(directory, config, 0.1)
+        self.assertIsNotNone(previous.returncode)
+
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
+        previous = self.client.process
+        directory, config = self.make_case(source)
+        (directory / "case.json").write_text("{")
+        with self.assertRaises(OSError):
+            self.client.run(directory, config, 120)
+        self.assertIsNotNone(previous.returncode)
+
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
+        previous = self.client.process
+        directory, config = self.make_case(source, calls=[{"function": "missing", "args": []}])
+        self.assertEqual(self.client.run(directory, config, 120)["status"], "reference-error")
+        self.assertIsNotNone(previous.returncode)
+        self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
 
     def generated_case(self, seed, **options):
         return self.worker(generated_source(seed), seed=seed, generated=True,
@@ -150,6 +208,59 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         self.assertEqual(after[contract]["nonce"], before[contract]["nonce"] + 1)
         for world in worlds[-4:]:
             self.assertEqual(self.accounts(world), after)
+
+    def test_planned_sequence_checks_rollback_then_recovers(self):
+        from eth_abi import decode
+
+        directory, response = self.generated_case("20261202:0", calls_per_case=11)
+        self.assertEqual(response["status"], "passed", response)
+        _, worlds, calls = self.execution(directory)
+        plan = json.loads((directory / "calls.json").read_text())["calls"][3:]
+        sequence = calls[3:]
+        self.assertEqual([call["call_succeeded"] for call in sequence],
+                         [True, True, True, False, False, True, True, True])
+        # Both failures follow real mutations in the contract and must preserve
+        # the complete post-pop world, not just the value returned by a getter.
+        self.assertEqual(worlds[6]["accounts"], worlds[7]["accounts"])
+        self.assertEqual(worlds[6]["accounts"], worlds[8]["accounts"])
+        values = plan[0]["args"][1].copy()
+        _, index, value = plan[1]["args"]
+        values[index] = value
+        popped = values.pop()
+        self.assertEqual(decode(["uint256", "uint256"],
+                                bytes.fromhex(sequence[2]["output"])), (popped, value))
+        self.assertEqual(decode(["uint256[]", "uint256"],
+                                bytes.fromhex(sequence[5]["output"])), (tuple(values), value))
+        _, index, recovered = plan[6]["args"]
+        values[index] = recovered
+        self.assertEqual(decode(["uint256[]", "uint256"],
+                                bytes.fromhex(sequence[7]["output"])),
+                         (tuple(values), value + recovered))
+
+    def test_nested_aggregate_roundtrips_shrink_and_cross_word_boundaries(self):
+        from eth_abi import decode
+        from bytecode_program_shapes import calls as shape_calls
+
+        seed = "20261202:2"
+        plan = shape_calls(seed)
+        directory, response = self.worker(
+            generated_source(seed), calls=plan, **generated_deployment(seed))
+        self.assertEqual(response["status"], "passed", response)
+        _, _, calls = self.execution(directory)
+        self.assertTrue(all(call["call_succeeded"] for call in calls))
+        leaf_type = "(bytes,string,uint256[2])"
+        types = [f"({leaf_type},{leaf_type}[],uint256[][])", "bytes", "string", "uint256"]
+
+        def leaf(value):
+            return bytes.fromhex(value[0][2:]), value[1], tuple(value[2])
+
+        for operation, call in zip(plan[:-1], calls[:-1]):
+            packet, blob, text = operation["args"]
+            expected = (leaf(packet[0]), tuple(map(leaf, packet[1])),
+                        tuple(tuple(row) for row in packet[2]))
+            actual = decode(types, bytes.fromhex(call["output"]))
+            self.assertEqual(actual[:3], (expected, bytes.fromhex(blob[2:]), text))
+        self.assertEqual(calls[-1]["output"], calls[-2]["output"])
 
 
 if __name__ == "__main__":

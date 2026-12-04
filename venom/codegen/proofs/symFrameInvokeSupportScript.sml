@@ -2,6 +2,7 @@
    symFrameInvoke. The canonical owner retains exact-statement aliases. *)
 Theory symFrameInvokeSupport
 Ancestors
+  fcgAnalysisProps
   asmSplice[qualified]
   symInvokeEntryFacts symInvokeEntryOwn asmSymOwnStep
   symPostfixSim
@@ -1736,7 +1737,7 @@ Proof
      qexists `inst` >> simp[]) >>
   `LENGTH rv.iret_values = LENGTH inst.inst_outputs` by
     gvs[bind_outputs_def, AllCaseEqs()] >>
-  drule_all fnFrameBoundaryInvokeTheory.invoke_direct_call >> strip_tac >>
+  drule_all invoke_direct_call >> strip_tac >>
   drule_all fnFrameBoundaryInvokeTheory.invoke_context_no_cycle >> strip_tac >>
   drule_all genBlockSimTheory.codegen_ready_inst_outputs_distinct >> strip_tac >>
   gvs[codegen_ready_fn_def]

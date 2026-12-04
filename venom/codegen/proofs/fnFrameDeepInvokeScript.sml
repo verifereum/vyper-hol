@@ -11,6 +11,7 @@
 
 Theory fnFrameDeepInvoke
 Ancestors
+  fcgAnalysisProps
   deepResidualSim deepResidualBudget fnPlanPrefix fnFrameBoundary fnFrameBoundaryInvoke
   fnFrameBoundaryGenRet venomOperandProps
   fnFrameBoundaryEntryParams fnFrameTerminalPrep genFrameSim frameRel contextCodegenRel

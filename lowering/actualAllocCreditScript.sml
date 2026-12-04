@@ -34,13 +34,3 @@ Theorem actual_word_alloca_fresh_debit:
 Proof
   strip_tac >> drule_all remaining_alloca_budget_fresh_debit >> simp[]
 QED
-
-Theorem actual_alloca_reuse_credit:
-  inst.inst_opcode = ALLOCA /\ inst.inst_id IN FDOM s.vs_allocas /\
-  step_inst_base inst s = OK t ==>
-  t.vs_alloca_next = s.vs_alloca_next /\
-  remaining_alloca_budget insts t = remaining_alloca_budget insts s
-Proof
-  strip_tac >>
-  irule step_inst_base_alloca_budget_unchanged >> qexists `inst` >> simp[]
-QED

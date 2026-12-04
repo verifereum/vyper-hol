@@ -606,19 +606,6 @@ Proof
   metis_tac[asm_block_labels_reloc, fnPlanPlaceRevertPostambleTheory.code_labels_agree_refl]
 QED
 
-Theorem reachable_fn_mem_inst:
-  !fn bb inst.
-    MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-    MEM inst bb.bb_instructions /\ inst.inst_opcode <> PHI ==>
-    MEM inst (fn_insts (reachable_fn fn))
-Proof
-  rpt strip_tac >>
-  simp[reachable_fn_def, fn_insts_def, MEM_fn_insts_blocks_iff, MEM_MAP,
-       MEM_FILTER, PULL_EXISTS] >>
-  qexists_tac `bb` >> simp[] >>
-  qexists_tac `inst` >> simp[reachable_inst_fields]
-QED
-
 (* ===== How exec_block unfolds at an instruction ===== *)
 
 Theorem exec_block_step:

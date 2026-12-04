@@ -77,6 +77,7 @@ val expected_status =
    ("test_checkpoint_eoa_message",true), ("test_checkpoint_self_message",true),
    ("test_checkpoint_insufficient_message",true),
    ("test_checkpoint_raw_fallback",true),
+   ("test_checkpoint_unexpected_storage",false),
    ("test_checkpoint_trace_code_ignored",true),
    ("test_checkpoint_trace_code_nonce_mismatch",false),
    ("test_checkpoint_raw_code_mismatch",false),
@@ -100,6 +101,8 @@ val expected_errors =
     "field=balance slot=none expected=8 actual=7"),
    ("test_checkpoint_source_storage_mismatch",
     "field=storage slot=0 expected=10 actual=9"),
+   ("test_checkpoint_unexpected_storage",
+    "boundary=call index=0 address=1354792456827635598519785933279412264842302832998 field=storage slot=0 expected=0 actual=1"),
    ("test_internal_error_on_expected_revert", "Name not in scope"),
    (* calldata_dispatch, not the trace ABI, rejects a call without its argument *)
    ("test_short_calldata", "calldata_dispatch: no entry"),

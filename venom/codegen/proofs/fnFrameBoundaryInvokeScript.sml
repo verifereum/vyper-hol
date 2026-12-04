@@ -28,6 +28,7 @@
 
 Theory fnFrameBoundaryInvoke
 Ancestors
+  fcgAnalysisProps
   fnFrameBoundaryGenRet venomOperandProps fnFrameBoundaryEntryParams genFrameSim frameRel contextCodegenRel codegenRel
   regularPostfixSim preparedPrefixSim asmFrame prefixSim stackOpSim blockSimHelpers
   unitShapeDefs genBlockSim stackPlanGen stackPlanTypes planExec asmSem
@@ -193,19 +194,6 @@ Proof
       fcg_is_reachable_def] >>
   `wf_invoke_targets ctx` by metis_tac[invoke_lowered_targets_wf] >>
   gvs[ctx_wf_def, ctx_has_entry_def] >> metis_tac[]
-QED
-
-Theorem invoke_direct_call:
-  ctx_wf ctx /\ MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = INVOKE /\
-  inst.inst_operands = Label nm :: arg_ops ==>
-  fn_directly_calls ctx fn.fn_name nm
-Proof
-  strip_tac >>
-  `lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
-     gvs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  simp[fn_directly_calls_def] >> metis_tac[]
 QED
 
 Theorem invoke_generated_return_spills:

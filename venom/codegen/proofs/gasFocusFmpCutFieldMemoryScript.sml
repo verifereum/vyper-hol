@@ -201,7 +201,7 @@ Proof
   `MEM caller C3.ctx_functions` by metis_tac[frame_reachable_raw_certificate] >>
   `caller.fn_fmp_signature = NONE` by fs[fmp_free_ctx_def, EVERY_MEM] >>
   `lookup_function caller.fn_name C3.ctx_functions = SOME caller` by
-    (irule fmpLowerPropsTheory.fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `MEM ivk (fn_insts caller)` by metis_tac[active_inst_mem_fn_insts] >>
   `decode_invoke ivk = SOME (nm,args)` by simp[decode_invoke_def] >>

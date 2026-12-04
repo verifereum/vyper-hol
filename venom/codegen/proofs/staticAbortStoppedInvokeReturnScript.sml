@@ -1,5 +1,6 @@
 Theory staticAbortStoppedInvokeReturn
 Ancestors
+  fcgAnalysisProps
   staticAbortStoppedInvokeEntry symFnSimSpec fnStaticAbortInvoke
   symFrameInvoke fnFrameBoundaryInvoke fnFrameDeepInvoke
   contextStaticAbortRel fnStaticAbortBodyFacts fnBlockBodySteps

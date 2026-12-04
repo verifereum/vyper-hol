@@ -25,6 +25,7 @@ val () = holbuild_extra_deps [
   "../tests/fixtures/check_contract/constant_bound.json",
   "../tests/fixtures/check_contract/constant_shifts.json",
   "../tests/fixtures/check_contract/constant_shift_bound.json",
+  "../tests/fixtures/check_contract/constant_signed_size.json",
   "../tests/fixtures/check_contract/constant_refs/main.json",
   "../tests/fixtures/check_contract/constant_unevaluated_range.json",
   "../tests/fixtures/check_contract/constant_unevaluated_flag.json",
@@ -335,6 +336,11 @@ val shift_bound = translate "constant_shift_bound.json";
 val () = contains "bounded shift annotation" ``ArrayT ^uint256 (Fixed 3)`` shift_bound;
 Theorem constant_shift_bound_translation = shift_bound;
 Theorem constant_shift_bound_contract_checked = checked "constant_shift_bound.json";
+
+val signed_size = translate "constant_signed_size.json";
+val () = contains "signed size annotation" ``ArrayT ^uint256 (Fixed 2)`` signed_size;
+Theorem constant_signed_size_translation = signed_size;
+Theorem constant_signed_size_contract_checked = checked "constant_signed_size.json";
 
 (* M = N + 1 refers to N declared after it; lib.W bounds an annotation through
    its module alias. Both sizes and the range bound evaluate. *)
