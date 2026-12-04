@@ -11,7 +11,7 @@ Ancestors
   functionInlinerWf functionInlinerSiteShape ptrDiscipline tailMergeStep
   venomExecSemantics venomExecProofs venomState venomWf venomInst venomOperandProps
   finite_map pred_set list words arithmetic option
-  functionInlinerSiteReplayCloneMaps
+  functionInlinerSiteReplayCloneMaps functionInlinerSiteReplayCloneCode
 
 (* Fetch the exact target return suffix, including the rewritten output bindings. *)
 Triviality inl_fit_clone_suffix:
@@ -40,43 +40,6 @@ Proof
   qpat_assum `EL site.site_index _ = call` (SUBST1_TAC o SYM) >>
   irule inl_site_clone_return_suffix >> simp[] >>
   qexistsl_tac [`b`,`site.site_caller`,`ist`,`ist'`,`id`] >> fs[] >> metis_tac[]
-QED
-
-(* The jump enters a phi-free block. The continuation here is the actual
-   jump from the state that received the simultaneous return bindings. *)
-Triviality inl_fit_clone_continue:
-  inl_site_layout C C' id ist ist' site /\ inl_at_activation vs C' a /\
-  a.ia_fn = site.site_target /\
-  lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME bb /\
-  exec_block 0 C' bb a.ia_state = OK (jump_to site.site_return q) /\
-  get_instruction site.site_block (SUC site.site_index) = SOME next ==>
-  inl_at_activation vs C' (a with <|ia_inst := next; ia_state := jump_to site.site_return q|>)
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule inl_site_selected_invoke >> strip_tac >>
-  qpat_assum `inl_site_layout _ _ _ _ _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
-  `bb_well_formed site.site_block /\ ALL_DISTINCT (fn_labels a.ia_fn)` by
-    metis_tac[wf_function_def,lookup_block_MEM] >>
-  `next.inst_opcode <> PHI` by
-    (drule_all inline_invoke_suffix_nonphi >>
-     `MEM next (DROP (SUC site.site_index) site.site_block.bb_instructions)` suffices_by
-       (simp[EVERY_MEM,GSYM ADD1] >> metis_tac[]) >>
-     fs[get_instruction_def, AllCaseEqs()] >>
-     `0 < LENGTH (DROP (SUC site.site_index) site.site_block.bb_instructions)` by
-       (simp[LENGTH_DROP] >> decide_tac) >>
-     drule EL_MEM >> simp[HD_DROP]) >>
-  drule inl_site_layout_caller_inst >>
-  disch_then (qspecl_then [`site.site_block.bb_label`,`SUC site.site_index`,
-    `next`,`site.site_block`] mp_tac) >> simp[LET_THM] >> strip_tac >>
-  `active_inst a.ia_fn next (jump_to site.site_return q)` by
-    (irule lookup_instruction_active >> simp[jump_to_def] >> metis_tac[]) >>
-  `enters_block a.ia_fn (jump_to site.site_return q) (jump_to site.site_return q)` by
-    metis_tac[inl_enter_return_block] >>
-  `finite_block C' bb a.ia_state (OK (jump_to site.site_return q))` by
-    (simp[finite_block_iff] >> qexists_tac `0` >> simp[]) >>
-  gvs[inl_at_activation_def] >>
-  drule (cj 2 inl_execution_prefix_after_block) >> simp[] >> metis_tac[]
 QED
 
 (* Only the key demanded by a value needs to survive. Its lookup in the
@@ -233,7 +196,9 @@ Proof
     `outs` |-> `call.inst_outputs`, `s'` |-> `post`, `clone_ids` |-> `inl_site_clone_ids site`]
     (SPEC_ALL inl_return_step)) >>
   impl_tac >- fs[] >> disch_then (qx_choose_then `q` strip_assume_tac) >>
-  drule_all inl_fit_clone_continue >> strip_tac >>
+  `inl_at_activation vs C' (a with <|ia_inst := next; ia_state := jump_to site.site_return q|>)` by
+    (irule (Q.INST [`fuel` |-> `0`] inl_replay_clone_continuation) >>
+     simp[] >> metis_tac[]) >>
   mp_tac (Q.INST [`callee` |-> `f`, `caller` |-> `g`, `t` |-> `a.ia_state`,
     `dest` |-> `site.site_return`, `t'` |-> `q`, `s'` |-> `post`,
     `clone_ids` |-> `inl_site_clone_ids site`, `outs` |-> `call.inst_outputs`,
