@@ -3,7 +3,8 @@
 Theory bodyAppendMainSource
 Ancestors
   bodyExprPreFacts bodyAppendStorageFacts bodyInvCodeProps bodyInvMetadataProps
-  bodyPlaceWriteRootReadyMods targetPlaceSim targetPlaceLive targetPlaceSimCasesBase popTargetPre
+  bodyPlaceWriteRootReadyMods bodyFlatTargetIndexPreMods
+  targetPlaceSim targetPlaceLive targetPlaceSimCasesBase popTargetPre
   supportedStmtTraverse supportedExprTraverse supportedExprs supportedStmts
   allocLimits allocLimitsProps exprSimHypsDefs bodySim bodyCallSupport
   vyperSubscriptOverlap vyperTypeCallGraph vyperTypeCallStackSoundness
@@ -69,36 +70,16 @@ Proof
 QED
 
 Resume append_main_target_pre[indices]:
-  `alloc_limits_target cenv t` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
-  `EVERY byte_widths_expr (target_indices t)` by
-    (drule_then assume_tac alloc_limits_target_indices_not_extcode >>
-     simp[EVERY_MEM] >> qx_gen_tac `ix` >> strip_tac >>
-     `~is_extcode ix` by fs[EVERY_MEM] >> CCONTR_TAC >>
-     `supported_expr_exists (\x. ~is_extcode x /\ ~byte_widths_expr x) ix` by
-       (irule supported_expr_exists_root >> simp[]) >>
-     fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def,
-        supported_target_exists_indices, EXISTS_MEM] >> metis_tac[]) >>
-  `byte_widths_target t ==>
-   !ix st. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env st ==>
-       expr_body_pre_mods mods cenv cx env ix st` by
-    (strip_tac >>
-     qspecl_then [`t`, `Type (ArrayT elem (Dynamic cap))`]
-       match_mp_tac target_indices_pre_of_body_mods >>
-     fs[body_stmt_safe_def, int_calls_stmt_def, EVERY_APPEND, supported_stmt_expr_exists_def] >>
-     drule_then assume_tac stmt_exprs_ok_module_const_name_free >>
-     fs[supported_stmt_expr_exists_def] >>
-     metis_tac[call_evaluation_safe_append_left]) >>
-  (* Fold the index widths and readiness together.  The callback needs
-     the width check for the entire target, including the last index. *)
-  `!bt. alloc_limits_target cenv bt /\
-        EVERY byte_widths_expr (target_indices bt) /\
-        (byte_widths_target bt ==>
-         !ix st. MEM ix (target_indices bt) /\ expr_sim_inv_mods mods cenv cx env st ==>
-                 expr_body_pre_mods mods cenv cx env ix st) ==>
-        byte_widths_target bt /\ target_indices_pre_mods mods cenv cx env bt` by
-    (POP_ASSUM_LIST kall_tac >> recInduct base_assignment_target_induct >>
-     simp[byte_widths_expr_def, target_indices_pre_mods_def, target_indices_def,
-          alloc_limits_expr_def] >> rpt strip_tac >> metis_tac[]) >>
-  first_x_assum (qspec_then `t` mp_tac) >> simp[]
+  `alloc_limits_target cenv t /\
+   ~supported_target_exists (\x. ~is_extcode x /\ ~byte_widths_expr x) t` by
+    fs[stmt_exprs_ok_def, alloc_limits_stmt_def, supported_stmt_expr_exists_def] >>
+  irule target_indices_pre_mods_from_flat_checks >> simp[] >>
+  strip_tac >>
+  qspecl_then [`t`, `Type (ArrayT elem (Dynamic cap))`]
+    match_mp_tac target_indices_pre_of_body_mods >>
+  fs[body_stmt_safe_def, int_calls_stmt_def, EVERY_APPEND, supported_stmt_expr_exists_def] >>
+  drule_then assume_tac stmt_exprs_ok_module_const_name_free >>
+  fs[supported_stmt_expr_exists_def] >>
+  metis_tac[call_evaluation_safe_append_left]
 QED
 Finalise append_main_target_pre
