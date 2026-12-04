@@ -2,7 +2,7 @@
 Theory venomPipelineData
 Ancestors
   venomPipelineDriver venomPipelineRunner venomFnScheduleRunner unitLabelMap
-  fcgPruning venomCompilerTypes asmIR list finite_map
+  venomFnScheduleRunnerProps fcgPruning venomCompilerTypes asmIR list finite_map
 
 Theorem map_unit_data_section_data_bytes[simp]:
   map_unit_data_section lm
@@ -39,10 +39,8 @@ Theorem MEM_apply_unit_data_relabels_fixed_section[local]:
     MEM section unit.cu_data_segment ==>
     MEM section (apply_unit_data_relabels relabels unit).cu_data_segment
 Proof
-  Induct >> simp[apply_unit_data_relabels_def] >> rpt strip_tac >>
-  first_x_assum (irule o REWRITE_RULE [apply_unit_data_relabels_def]) >>
-  simp[] >> rename1 `apply_unit_data_relabel unit entry` >> Cases_on `entry` >>
-  simp[apply_unit_data_relabel_def, MEM_MAP] >> qexists `section` >> simp[]
+  rpt strip_tac >> simp[apply_unit_data_relabels_segment, MEM_MAP] >>
+  qexists `section` >> simp[fold_data_relabels_fixed_section]
 QED
 
 Theorem run_configured_fn_passes_data_bytes_section:
