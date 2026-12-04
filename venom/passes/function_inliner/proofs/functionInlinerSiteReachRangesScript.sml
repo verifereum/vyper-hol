@@ -197,7 +197,7 @@ Theorem inl_reach_range_opcode[local]:
   ~is_pointer_preserving_op i.inst_opcode /\
   ~MEM i.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; SSTORE; TSTORE]
 Proof
-  drule inl_reach_range_family >> simp[MEM] >> strip_tac >>
+  strip_tac >> drule inl_reach_range_family >> simp[MEM] >> strip_tac >>
   simp[is_pointer_preserving_op_def]
 QED
 
