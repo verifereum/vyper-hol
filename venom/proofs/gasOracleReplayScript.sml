@@ -810,8 +810,9 @@ Resume gas_base_control_dispatch[jnz]:
 QED
 Resume gas_base_control_dispatch[djmp]:
   namedCases_on `inst.inst_operands` ["", "a ops"] >> simp[lift_result_def] >>
-  Cases_on `eval_operand a s` >> simp[lift_result_def] >>
+  namedCases_on `eval_operand a s` ["", "addr"] >> simp[lift_result_def] >>
   Cases_on `extract_labels ops` >> simp[lift_result_def] >>
+  Cases_on `resolve_label_addr s.vs_labels addr` >> simp[lift_result_def] >>
   IF_CASES_TAC >> simp[lift_result_def]
 QED
 Resume gas_base_control_dispatch[getfmp]:
