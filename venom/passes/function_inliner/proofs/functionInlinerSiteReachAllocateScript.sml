@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachAllocate
 Ancestors
+  functionInlinerSiteFitAllocNext
   functionInlinerSiteReachOrdinaryPost functionInlinerSiteReplayAdvanceCode
   lowerDloadPtrDalloca
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
@@ -482,9 +483,9 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   fs[inl_site_boundary_def] >> conj_tac
   >- metis_tac[inl_param_values_extend_maps] >>
-  Cases_on `fs` >> fs[] >- metis_tac[inl_saved_activations_advance] >>
+  Cases_on `fs` >> fs[] >- metis_tac[inl_fit_saved_advance] >>
   rename1 `case rest of [] => _ | _ => _` >> Cases_on `rest` >> fs[] >>
-  metis_tac[inl_saved_activations_advance, inl_param_values_extend_maps]
+  metis_tac[inl_fit_saved_advance, inl_param_values_extend_maps]
 QED
 
 Theorem inl_reach_alloc_advance_saved[local]:
