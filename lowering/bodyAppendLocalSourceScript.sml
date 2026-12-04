@@ -8,7 +8,7 @@ Ancestors
   bodySim supportedStmtTraverse allocLimits bodyInvMetadataProps
   vyperTypeCallStackSoundness vyperTypeSystem exprSimSource[qualified]
   vyperTypeInvariants exprLowering exprLoweringProps supportedTypes
-  vyperTyping finite_map
+  vyperTyping finite_map bodyAppendMainSource[qualified]
 
 Theorem append_local_word_pre_mods:
   contract_inv mods exps ctx cenv cx /\
@@ -26,22 +26,12 @@ Theorem append_local_word_pre_mods:
   expr_body_pre_mods mods cenv cx env e es /\
   ?cap. FLOOKUP env.var_types id = SOME (ArrayT (expr_type e) (Dynamic cap))
 Proof
-  strip_tac >> drule_then strip_assume_tac append_typing_target >>
-  `supported_expr (main_module mods) e` by
-    fs[Once supported_stmt_def, supportedExprsTheory.supported_expr_def] >>
-  drule_all_then strip_assume_tac supported_expr_body_calls_mods >>
-  conj_tac
-  >- (drule_then assume_tac contract_inv_cenv_modules >>
-      irule stmt_expr_body_pre_mods >>
-      fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def,
-         alloc_limits_stmt_def, int_calls_stmt_def] >>
-      drule_then assume_tac (cj 1 alloc_limits_expr_exists) >>
-      drule_then assume_tac alloc_limits_expr_not_extcode >>
-      simp[contract_inv_type_env, DE_MORGAN_THM, LEFT_AND_OVER_OR,
-           supported_expr_exists_disj] >>
-      reverse conj_tac
-      >- (qexists `[]` >> metis_tac[call_evaluation_safe_append_right, APPEND_NIL]) >>
-      metis_tac[contract_inv_type_env]) >>
+  strip_tac >> conj_tac
+  >- (irule bodyAppendMainSourceTheory.append_main_rhs_pre >>
+      qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `type_stmt _ _ _ = SOME _` (irule_at Any) >>
+      qpat_assum `supported_stmt _ _ _` (irule_at Any) >> simp[]) >>
+  drule_then strip_assume_tac append_typing_target >>
   `elem = expr_type e` by metis_tac[return_source_word_widens_eq] >>
   gvs[Once well_typed_expr_def, AllCaseEqs()]
 QED
