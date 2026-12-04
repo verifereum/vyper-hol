@@ -5,6 +5,7 @@ Ancestors
   functionInlinerContract functionInlinerDefs o1PassContract
   ptrDiscipline unitShapeDefs fcgDefs venomExecSemantics venomWf venomState list
   functionInlinerRoundReach ctxLookupAgreeHelpers
+  functionInlinerCandidateTransport functionInlinerResultTransport
 
 Theorem inline_candidate_shape:
   !C walk threshold ist name callee C' ist' P W.
@@ -60,7 +61,30 @@ Theorem inline_candidate_correct:
       ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
                 t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`D`, `vs`, `callee`,
+    `\A B. ctx_sim D A B vs vs /\
+      (!fuel s. run_context fuel A vs = Abort Revert_abort s ==>
+        ?fuel' t. run_context fuel' B vs = Abort Revert_abort t /\
+                  t.vs_returndata = s.vs_returndata)`]
+    (mp_tac o BETA_RULE) inline_candidate_guarded_transport >>
+  impl_tac
+  >- (asm_rewrite_tac[] >>
+      qspecl_then [`D`, `vs`] mp_tac
+        (SIMP_RULE pure_ss [LET_THM, BETA_THM] inliner_result_transport_laws) >>
+      asm_rewrite_tac[] >> strip_tac >>
+      conj_tac
+      >- (rpt gen_tac >> disch_tac >>
+          `inliner_shape_ok A` by fs[inliner_guarded_site_inv_def] >>
+          qpat_assum `!a. inliner_shape_ok a ==> _` (drule_then ACCEPT_TAC)) >>
+      conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+      rpt gen_tac >> strip_tac >>
+      `EVERY (\nm. fcg_is_reachable (fcg_analyze A) nm)
+         (fcg_analyze A).fcg_reachable` by simp[EVERY_MEM, fcg_is_reachable_def] >>
+      drule_all inline_site_correct >> strip_tac >>
+      conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  disch_then drule_all >> strip_tac >>
+  rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
 
 Theorem remove_function_fits:
