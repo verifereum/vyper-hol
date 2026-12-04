@@ -417,8 +417,14 @@ Proof
    s.rc_inst.inst_opcode <> SUB` by fs[MEM, is_terminator_def] >>
   `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
-  `active_inst s.rc_fn ni sn` by simp[Abbr `sn`] >>
+  `active_inst s.rc_fn ni sn` by (simp_tac bool_ss [Abbr `sn`] >> metis_tac[]) >>
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
+  `s.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp` by simp[] >>
+  `(s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB) ==>
+   !o1 o2. s.rc_inst.inst_operands = [o1;o2] ==>
+    op_prov s.rc_prov o1 = NONE \/ op_prov s.rc_prov o2 = NONE` by simp[] >>
+  `s.rc_inst.inst_opcode <> INVOKE` by fs[] >>
+  `step_inst 0 C s.rc_inst s.rc_state = OK sp` by metis_tac[] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H' /\

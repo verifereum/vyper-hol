@@ -134,6 +134,8 @@ Proof
   `occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp = w.rw_births` by
     simp[occurrence_sites_step_def] >>
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
+  `s.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp` by simp[] >>
+  `active_inst s.rc_fn si sn` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn
      w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H /\

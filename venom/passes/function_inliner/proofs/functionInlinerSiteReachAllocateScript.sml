@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachAllocate
 Ancestors
-  functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteReachOrdinaryPost functionInlinerSiteReplayAdvanceCode
   lowerDloadPtrDalloca
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
   functionInlinerSiteFitStatic functionInlinerSiteFitDynamic functionInlinerSiteFitVarSupport
@@ -843,6 +843,9 @@ Proof
   `a'.ia_state = tw /\ active_inst s.rc_fn ni sn` by
     (simp[Abbr `tw`, Abbr `sn`] >> metis_tac[]) >>
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
+  `(s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB) ==>
+   !o1 o2. s.rc_inst.inst_operands = [o1;o2] ==>
+    op_prov s.rc_prov o1 = NONE \/ op_prov s.rc_prov o2 = NONE` by simp[] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
     w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H' /\
