@@ -44,7 +44,7 @@ Proof
       rename1 `FLOOKUP dyn (b,z) = SOME c` >>
       `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
       `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-        (irule (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
+        (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
          simp[]) >>
       conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
         `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\
@@ -55,7 +55,7 @@ Proof
   `b+z < dimword (:256) /\ c+z < dimword (:256)` by
     (fs[ld_joint_geometry_def] >> metis_tac[]) >>
   `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (irule (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
+    (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
      simp[]) >>
   conj_tac >- (rpt strip_tac >> fs[inl_reach_mem_taint_def] >>
     `w2n x-b+j < z /\ b+(w2n x-b+j) = w2n x+j /\

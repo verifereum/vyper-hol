@@ -290,7 +290,7 @@ Theorem inl_translate_range_endpoint:
     w2n (x + n2w c - n2w b) = c + (w2n x-b)
 Proof
   rpt strip_tac >>
-  irule (Q.SPECL [`x`, `b`, `c`, `z`] lower_dload_translate_endpoint) >>
+  MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`] lower_dload_translate_endpoint) >>
   simp[] >> decide_tac
 QED
 
@@ -319,7 +319,7 @@ Proof
       rename1 `FLOOKUP dyn (b,z) = SOME c` >>
       `b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
       `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-        (irule (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
+        (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
          simp[]) >>
       disj2_tac >> disj2_tac >>
       qexistsl_tac [`b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac) >>
@@ -328,7 +328,7 @@ Proof
   `g = SOME (b,z) /\ b+z < dimword (:256) /\ c+z < dimword (:256)` by metis_tac[] >>
   gvs[] >>
   `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
-    (irule (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
+    (MATCH_MP_TAC (Q.SPECL [`x`, `b`, `c`, `z`, `len`] inl_translate_range_endpoint) >>
      simp[]) >>
   disj2_tac >> disj1_tac >>
   qexistsl_tac [`id`, `b`, `c`, `z`, `w2n x-b`] >> simp[] >> decide_tac
