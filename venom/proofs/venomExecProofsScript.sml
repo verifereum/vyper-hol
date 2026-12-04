@@ -14,6 +14,17 @@ Theory venomExecProofs
 Ancestors
   stateEquivProofs venomFnInstsProofs venomExecSemantics venomInst venomInstProofs venomState venomWf rich_list list finite_map stateEquiv passSimulationDefs
 
+Theorem resolve_label_addr_some_unique:
+  resolve_label_addr labels addr = SOME lbl ==>
+  !label. FLOOKUP labels label = SOME addr <=> label = lbl
+Proof
+  simp[resolve_label_addr_def, AllCaseEqs(), pred_setTheory.SING_DEF] >>
+  strip_tac >> gvs[pred_setTheory.CHOICE_SING] >>
+  qpat_x_assum `{k | FLOOKUP _ k = SOME _} = {_}` mp_tac >>
+  simp[pred_setTheory.EXTENSION, pred_setTheory.GSPECIFICATION,
+       pred_setTheory.IN_SING]
+QED
+
 (* ==========================================================================
    bool_to_word Properties
    ========================================================================== *)
