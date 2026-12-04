@@ -254,7 +254,8 @@ Proof
        collect_module_vars_mods_singleton, build_func_defaults_mods_singleton,
        build_func_mutability_mods_singleton, build_var_type_map_mods_singleton,
        add_module_var_locations_mods_singleton, add_immutable_locations_unit_singleton,
-       build_flag_info_mods_singleton, lookup_custom_error_args_mods_singleton] >>
+       build_flag_info_mods_singleton, lookup_custom_error_args_mods_singleton,
+       main_module_def] >>
   eq_tac >> strip_tac >> simp[]
   >- (fs[cenv_module_pins_def] >> metis_tac[]) >>
   conj_tac >- metis_tac[bodyCallSupportTheory.supported_program_module_headers] >>

@@ -27,8 +27,9 @@ Theorem checked_linked_contract_inv:
        with ce_target := rp.rpol_target) cx
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!tops. ALOOKUP mods NONE = SOME tops ==> layouts_agree tops am cx.txn` by
-    (rpt strip_tac >>
+  `!src tops. ALOOKUP mods src = SOME tops ==>
+     (src = NONE ==> layouts_agree tops am cx.txn)` by
+    (rpt gen_tac >> disch_tac >> disch_then SUBST_ALL_TAC >>
      `MEM (NONE,tops) mods` by (irule ALOOKUP_MEM >> asm_rewrite_tac[]) >>
      qpat_assum `cx.txn.target = tx.target` (fn same_target =>
        simp_tac bool_ss [layouts_agree_def, same_target]) >>
@@ -36,45 +37,41 @@ Proof
        (mp_tac o List.last o CONJUNCTS o REWRITE_RULE [layouts_agree_mods_def]) >>
      simp_tac bool_ss [LET_THM, ELIM_UNCURRY] >>
      disch_then (qspecl_then [`NONE`, `tops`] mp_tac) >>
-     qpat_assum `MEM (NONE,tops) mods` (fn mem_main =>
-       simp_tac bool_ss [mem_main])) >>
+     asm_simp_tac bool_ss []) >>
   `check_contract F am.layouts cx.txn.target mods = SOME runtime_art` by
     (qpat_assum `cx.layouts = am.layouts` (SUBST1_TAC o SYM) >>
-     FIRST_ASSUM ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `!src tops. ALOOKUP mods src = SOME tops ==>
      supported_module_headers tops /\
      (src = NONE ==> supported_declaration_headers tops)` by
     (rpt gen_tac >> strip_tac >>
      `MEM (src,tops) mods` by (irule ALOOKUP_MEM >> asm_rewrite_tac[]) >>
+     qpat_assum `!src tops. _ ==> (src = NONE ==> layouts_agree tops am cx.txn)`
+       (drule_then assume_tac) >>
      drule_all_then assume_tac check_contract_module_selectors_distinct >>
      drule_all_then strip_assume_tac check_contract_supported_declaration_names_mods >>
      drule_all_then assume_tac check_contract_linked_supported_consts >>
-     mp_tac (Q.INST [`art` |-> `runtime_art`, `src` |-> `src`,
-        `tops` |-> `tops`, `tx` |-> `cx.txn`]
-       (SPEC_ALL check_contract_linked_supported_declaration_headers)) >>
-     impl_tac >- (asm_rewrite_tac[] >> strip_tac >> gvs[]) >>
+     drule_all_then strip_assume_tac check_contract_linked_supported_declaration_headers >>
      simp[supported_module_headers_def]) >>
+  `am.layouts = cx.layouts` by (sym_tac >> first_assum ACCEPT_TAC) >>
   `!owner tops v m lock raw fn_name formals defaults result code.
      ALOOKUP mods owner = SOME tops /\
      MEM (FunctionDecl v m lock raw fn_name formals defaults result code) tops /\
      (owner = NONE \/ context_function_live cx (owner,fn_name)) ==>
-     supported_declaration_body tops
+     supported_declaration_body (main_module mods)
        (FunctionDecl v m lock raw fn_name formals defaults result code) /\
-     (cx.in_deploy ==> supported_deploy_declaration tops
+     (cx.in_deploy ==> supported_deploy_declaration (main_module mods)
        (FunctionDecl v m lock raw fn_name formals defaults result code))` by
     (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     `owner = NONE ==> layouts_agree tops am cx.txn` by
-       (strip_tac >> gvs[]) >>
-     mp_tac (Q.INST [`runtime_art` |-> `runtime_art`, `art` |-> `art`,
-       `am` |-> `am`, `src` |-> `owner`, `vis` |-> `v`, `mut` |-> `m`,
-       `nr` |-> `lock`, `rr` |-> `raw`, `name` |-> `fn_name`,
-       `args` |-> `formals`, `dflts` |-> `defaults`, `ret` |-> `result`,
-       `ss` |-> `code`]
-       (SPEC_ALL check_contract_linked_supported_function_body)) >>
-     simp[Once EQ_SYM_EQ]) >>
-  mp_tac (Q.INST [`art` |-> `art`, `runtime_art` |-> `runtime_art`,
-      `rbc` |-> `rbc`, `am` |-> `am`, `tx` |-> `tx`]
-    (SPEC_ALL linked_checked_contract_inv)) >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then ACCEPT_TAC
+     qpat_assum `!src tops. _ ==> (src = NONE ==> layouts_agree tops am cx.txn)`
+       (drule_then assume_tac) >>
+     drule_all_then ACCEPT_TAC check_contract_linked_supported_function_body) >>
+  irule linked_checked_contract_inv >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `runtime_art` >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `art` >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `rbc` >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  map_every qexists_tac [`am`, `tx`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

@@ -6,7 +6,7 @@ Ancestors
   bodyFullPreds s1PrefixStmtFullApply[qualified,ignore_grammar]
   bodyFullForFacts bodySimDeclCases bodySim bodyExprPreFacts
   stmtSimForParts stmtSimForRange exprLoweringProps freshWrites
-  loweringStateRelDefs loweringPosts stmtLowering compileEnv
+  loweringStateRelDefs loweringPosts stmtLowering compileEnv compileUnit
   supportedStmts supportedStmtTraverse supportedExprTraverse
   vyperTypeSystem vyperTypeCallGraph vyperTypeCallStackSoundness
   vyperInterpreter vyperState vyperAST gasShadow
@@ -136,23 +136,11 @@ Theorem range_body_static_transport:
     ?body_env'. type_stmts (extend_local env id typ F) ret_ty body = SOME body_env'
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_then assume_tac contract_inv_alloca_locals >>
-  `same_frame cenv bc` by (drule_all declare_local_same_frame >> simp[]) >>
-  conj_tac >- simp[] >>
-  conj_tac >-
-    (`bc.ce_module = cenv.ce_module` by
-       (qpat_x_assum `same_frame cenv bc` mp_tac >>
-        simp[same_frame_def, compile_env_component_equality]) >>
-     simp[] >> irule body_inv_same_frame_mods >>
-     qexists `cenv` >> simp[]) >>
-  conj_tac >- (drule_all for_declare_stmts_exprs_ok >> simp[]) >>
-  reverse conj_tac >- gvs[optionTheory.IS_SOME_EXISTS] >>
-  qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _` mp_tac >>
-  simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_def] >>
-  disch_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> simp[] >>
-  conj_tac >- (irule same_frame_trans >> qexists `bc` >> simp[]) >>
-  qexists `env'` >> simp[]
+  drule_all range_body_static_transport_mods >> strip_tac >>
+  `bc.ce_module = cenv.ce_module` by
+    (qpat_x_assum `same_frame cenv bc` mp_tac >>
+     simp[same_frame_def, compile_env_component_equality]) >>
+  fs[] >> HINT_EXISTS_TAC >> simp[]
 QED
 
 Theorem range_full_body_ih:
@@ -2280,7 +2268,7 @@ Theorem range_full_body_entry:
       shadow_func cenv env env' ret_ty lctx RetQ tyv sa sb shadow_sa shadow_sb.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    supported_stmt tops bindings (For id typ (Range e1 e2) bound body) /\
+    supported_stmt (main_module mods) bindings (For id typ (Range e1 e2) bound body) /\
     (!target.
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>
@@ -2424,7 +2412,8 @@ Theorem range_full_body_entry:
       fn_has_code shadow_sb0 shadow_sb1 shadow_func /\
       type_stmts (extend_local env id typ F) ret_ty body = SOME body_env' /\
       (contract_inv mods exps ctx bc cx /\
-     module_body_inv mods bc.ce_module tops bc cx) /\ supported_stmts tops bindings body /\
+     module_body_inv mods bc.ce_module tops bc cx) /\
+      supported_stmts (main_module mods) bindings body /\
       (!target.
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
@@ -4515,7 +4504,7 @@ val range_full_round_statement = ``
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
-    supported_stmt tops bindings (For id typ (Range e1 e2) bound body) /\
+    supported_stmt (main_module mods) bindings (For id typ (Range e1 e2) bound body) /\
     (!(target :type).
        supported_stmt_expr_exists (expr_abi_decode_target_root target)
          (For id typ (Range e1 e2) bound body) ==>
@@ -4685,7 +4674,8 @@ val range_full_round_statement = ``
       fn_has_code shadow_sb0 shadow_sb1 shadow_func /\
       type_stmts (extend_local env id typ F) ret_ty body = SOME body_env' /\
       (contract_inv mods exps ctx bc cx /\
-       module_body_inv mods bc.ce_module tops bc cx) /\ supported_stmts tops bindings body /\
+       module_body_inv mods bc.ce_module tops bc cx) /\
+      supported_stmts (main_module mods) bindings body /\
       (!(target :type).
          supported_stmts_expr_exists (expr_abi_decode_target_root target) body ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\ stmts_exprs_ok bc body /\
@@ -4988,14 +4978,12 @@ Proof
          (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
     (qpat_assum `body_stmts_full_ok_mods mods exps cx body`
        (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def]) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qexistsl_tac [`bindings`, `bc.ce_module`, `tops`] >>
-        conj_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
+     rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+            qexists_tac `bindings` >> first_assum ACCEPT_TAC,
+            qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
+              rpt conj_tac >> first_assum ACCEPT_TAC,
+            qexistsl_tac [`bc.ce_module`, `tops`] >> first_assum ACCEPT_TAC]) >>
   qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`, `sb0`, `sb1`, `shadow_sb0`, `shadow_sb1`,
                   `t`, `Gentry`, `tt`, `body_cenv`] mp_tac o
@@ -5886,7 +5874,7 @@ Theorem compile_for_range_frag_full:
       (INL tyv,t) ==> body_iterator_full_ok_mods mods exps cx (Range e1 e2)) /\
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (For id typ (Range e1 e2) n body) /\
+  supported_stmt (main_module mods) bindings (For id typ (Range e1 e2) n body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
       (For id typ (Range e1 e2) n body) ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -6142,7 +6130,7 @@ Resume compile_for_range_frag_full[checked]:
   rangeForDriverLib.range_checked_shadow_edges_tac >>
   rangeForDriverLib.range_checked_code_with_tac
     (drule_then ACCEPT_TAC contract_inv_alloca_locals) >>
-  `supported_pure_expr tops e1 /\ supported_pure_expr tops e2` by
+  `supported_pure_expr (main_module mods) e1 /\ supported_pure_expr (main_module mods) e2` by
     (qpat_assum `supported_iterator _ _ _ _` mp_tac >>
      qpat_assum `~(?a1 m1 a2 m2. e1 = _ /\ e2 = _)` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -6161,16 +6149,12 @@ Resume compile_for_range_frag_full[checked]:
     (irule range_bound_body_pre_mods >>
      rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,
-            qexists `es` >> first_assum ACCEPT_TAC,
-            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC,
-            qexistsl [`cenv.ce_module`,`tops`] >> conj_tac >> first_assum ACCEPT_TAC]) >>
+            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC]) >>
   `!ee. expr_sim_inv_mods mods cenv cx env ee ==> expr_body_pre_mods mods cenv cx env e2 ee` by
     (rpt strip_tac >> irule range_bound_body_pre_mods >>
      rpt conj_tac >>
      FIRST [first_assum ACCEPT_TAC,
-            qexists `es` >> first_assum ACCEPT_TAC,
-            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC,
-            qexistsl [`cenv.ce_module`,`tops`] >> conj_tac >> first_assum ACCEPT_TAC]) >>
+            qexistsl [`ctx`,`exps`] >> first_assum ACCEPT_TAC]) >>
   qpat_assum `!tenv s'' tyv t. _ ==> body_iterator_full_ok_mods _ _ _ _`
     (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`] mp_tac) >>
   impl_tac >- simp[lift_option_type_def, return_def] >>

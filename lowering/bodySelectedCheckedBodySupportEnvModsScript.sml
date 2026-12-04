@@ -1,13 +1,17 @@
 Theory bodySelectedCheckedBodySupportEnvMods
 Ancestors
+  compileUnit
   bodyInvExecutionProps bodyInvSplit bodyCallSupport bodyExprPreFacts
   supportedProgram supportedStmtTraverse supportedDecls
   whitelistLinkedBodyTypes whitelistLinkedBodyData whitelistLinkedBodyEnv
   whitelistLinkedBodyCallSites whitelistCheckerDecls whitelistCheckerFnSigs
   vyperTypeContractContext vyperTypeContractStaticMaps vyperTypeCallGraph
   vyperInterpreter vyperState vyperTypeSystem externalBodyWidths
-  linkedBodyLoopCalls vyperTypeContract vyperContext
+  linkedBodyLoopCalls linkedMainConstructorCalls[qualified] vyperImportRefsProps
+  vyperTypeContract vyperContext
   constSubstMods finite_map pred_set alist list pair option
+  bodyIntCallCheckedBareGlobals
+  bodyIntCallSupportedSlots[qualified] whitelistLinkedBodyProps[qualified]
 
 Theorem selected_main_source_raw_edge[local]:
   supported_program tops /\
@@ -114,55 +118,33 @@ QED
 
 Theorem selected_observed_main_signature[local]:
   check_contract mode layouts addr mods = SOME art /\
-  ALOOKUP mods NONE = SOME tops /\
+  ALOOKUP mods NONE = SOME main /\
+  ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   FLOOKUP art.cta_fn_sigs (NONE,callee) = SOME sg /\
   MEM (NONE,callee) (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)) /\
-  (mode /\ vis <> Deploy ==>
+  (mode /\ src = NONE /\ vis <> Deploy ==>
     !f. MEM (NONE,f) (int_calls_stmts ss) ==>
       IS_SOME (supported_function_decl tops (NONE,f) Internal)) ==>
-  IS_SOME (supported_function_decl tops (NONE,callee) Internal)
+  IS_SOME (supported_function_decl main (NONE,callee) Internal)
 Proof
-  strip_tac >> Cases_on `mode /\ vis <> Deploy`
-  >- (drule checked_subst_consts_int_calls_mods >> strip_tac >>
-      fs[] >> metis_tac[]) >>
-  `(mode ==> vis = Deploy /\
-      (MEM (NONE,callee) (function_int_calls dflts ss) \/
-       MEM (NONE,callee) (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss))))` by
-    (Cases_on `mode` >> fs[]) >>
-  drule_all linked_checked_main_call_internal >> simp[]
-QED
-
-Theorem selected_source_slots[local]:
-  supported_program tops /\ MEM tl tops ==>
-  case tl of
-    VariableDecl _ Storage _ _ slot => IS_SOME slot
-  | VariableDecl _ Transient _ _ slot => IS_SOME slot
-  | HashMapDecl _ _ _ _ _ slot => IS_SOME slot
-  | _ => T
-Proof
-  strip_tac >> drule_all supported_program_declaration >> strip_tac >>
-  Cases_on `tl` >> fs[supported_declaration_header_def]
-  >- (rename1 `MEM (VariableDecl _ m _ _ opt) _` >>
-      Cases_on `m` >> Cases_on `opt` >> gvs[]) >>
-  rename1 `MEM (HashMapDecl _ _ _ _ _ opt) _` >> Cases_on `opt` >> gvs[]
-QED
-
-Theorem selected_checker_assignable_globals[local]:
-  check_contract mode layouts (addr:160 word) mods = SOME art ==>
-  !k ty. FLOOKUP art.cta_bare_global_assignable k = SOME ty ==>
-         FLOOKUP art.cta_bare_globals k = SOME ty
-Proof
-  strip_tac >> gen_tac >> PairCases_on `k` >> rpt strip_tac >>
-  Cases_on `mode`
-  >- (mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                      `tx` |-> `empty_call_txn with target := addr`]
-               check_contract_bare_global_assignable_consistent_deploy) >>
-      simp[] >> disch_then drule >> strip_tac >> simp[]) >>
-  mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                  `tx` |-> `empty_call_txn with target := addr`]
-               check_contract_bare_global_assignable_consistent_initial) >>
-  simp[] >> disch_then drule >> strip_tac >> simp[]
+  strip_tac >> Cases_on `src`
+  >- (gvs[] >> Cases_on `mode /\ vis <> Deploy`
+      >- (drule checked_subst_consts_int_calls_mods >> strip_tac >>
+          fs[] >> metis_tac[]) >>
+      `(mode ==> vis = Deploy /\
+          (MEM (NONE,callee) (function_int_calls dflts ss) \/
+           MEM (NONE,callee) (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss))))` by
+        (Cases_on `mode` >> fs[]) >>
+      drule_all linked_checked_main_call_internal >> simp[]) >>
+  `(mode ==> callee <> "__init__")` by
+    (strip_tac >> strip_tac >> gvs[] >>
+     rename1 `ALOOKUP mods (SOME mid) = SOME tops` >>
+     `MEM (SOME mid,tops) mods` by drule_then ACCEPT_TAC ALOOKUP_MEM >>
+     drule_all_then strip_assume_tac check_contract_subst_imported_function_refs_ok >>
+     drule_then mp_tac (cj 2 linkedMainConstructorCallsTheory.imported_stmt_main_constructor_calls) >>
+     simp[]) >>
+  drule_all checked_main_signature_internal >> simp[]
 QED
 
 Theorem selected_checked_body_support_env_mods:
@@ -174,7 +156,7 @@ Theorem selected_checked_body_support_env_mods:
   (mode /\ src = NONE /\ vis <> Deploy ==>
     !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
       IS_SOME (supported_function_decl tops (NONE,callee) Internal)) ==>
-  linked_body_env tops src (type_env_all_modules mods) ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) /\
+  linked_body_env (main_module mods) src (type_env_all_modules mods) ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) /\
   IS_SOME (type_stmts ((function_entry_env art mods src vis args) with fn_sigs := DRESTRICT (function_entry_env art mods src vis args).fn_sigs (set (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) ret (subst_consts_stmts_mods (consts_env_mods mods) ss))
 Proof
   strip_tac >>
@@ -186,7 +168,13 @@ Proof
       qpat_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
         (mp_tac o SIMP_RULE bool_ss [check_function_body_def, LET_THM]) >>
       simp[Abbr `env`, Abbr `b`]) >>
-  drule_all_then assume_tac linked_checked_body_type_facts >>
+  `ALOOKUP mods NONE = SOME (main_module mods)` by
+    (drule vyperImportRefsPropsTheory.check_contract_main_module_present >>
+     Cases_on `ALOOKUP mods NONE` >> simp[main_module_def]) >>
+  `linked_body_type_facts (main_module mods) (NONE:num option) (type_env_all_modules mods)` by
+    metis_tac[linked_checked_body_type_facts] >>
+  `linked_body_type_facts (main_module mods) src (type_env_all_modules mods)` by
+    (fs[linked_body_type_facts_def] >> metis_tac[]) >>
   `en.type_defs = type_env_all_modules mods /\
    en.toplevel_vtypes = art.cta_toplevel_vtypes /\
    en.bare_globals = art.cta_bare_globals /\
@@ -194,37 +182,34 @@ Proof
    en.event_fields = art.cta_event_fields` by
     simp[Abbr `en`, Abbr `env`, function_entry_env_def, artifact_env_def,
          FOLDL_extend_local_args_static] >>
+  `(src = NONE ==> !ty. assignable_type (type_env_all_modules mods) ty ==>
+                       supported_place_type tops ty)` by
+    (strip_tac >> gvs[linked_body_type_facts_def]) >>
   `linked_body_data_env tops src en` by
-    (drule linked_checked_data_env_from_slots >>
+    (qpat_x_assum `ALOOKUP mods NONE = SOME (main_module mods)` kall_tac >>
+     drule linked_checked_data_env_from_slots >>
      disch_then (drule_at (Pat `ALOOKUP _ _ = SOME _`)) >>
      disch_then (qspec_then `en` mp_tac) >> simp[] >>
-     impl_tac
-     >- (conj_tac
-         >- (rpt strip_tac >> `supported_program tops` by fs[] >>
-             drule_all selected_source_slots >> simp[]) >>
-         strip_tac >> fs[linked_body_type_facts_def]) >>
+     impl_tac >-
+       (rpt strip_tac >> gvs[] >>
+        drule_all bodyIntCallSupportedSlotsTheory.supported_program_decl_slots >> simp[]) >>
      simp[]) >>
+  `linked_body_data_env (main_module mods) src en` by
+    (drule_all_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main) >>
   simp[linked_body_env_def] >> rpt conj_tac
   >- (simp[Abbr `en`, Abbr `env`] >>
-      drule (SIMP_RULE bool_ss [LET_THM] selected_entry_formals_mods) >>
+      drule selected_entry_formals_mods >>
       simp[function_entry_env_def, FOLDL_extend_local_args_static, artifact_env_def] >>
       metis_tac[])
   >- (simp[linked_body_calls_env_def, Abbr `en`, Abbr `env`,
-           function_entry_env_fn_sigs, DRESTRICT_DEF, FLOOKUP_DRESTRICT_SOME] >>
-      reverse conj_tac
-      >- (rpt gen_tac >> strip_tac >> PairCases_on `k` >> gvs[] >>
-          `IS_SOME (supported_function_decl tops (NONE,k1) Internal)` by
-            (fs[Abbr `b`] >> drule_all selected_observed_main_signature >> simp[]) >>
-          drule_all selected_main_signature_return >> simp[]) >>
-      rpt strip_tac >> drule_all selected_signature_return >> simp[]) >>
-  drule selected_checker_assignable_globals >> simp[]
-QED
-
-Theorem selected_checked_vtype_well_formed[local]:
-  !tenv vt. check_value_type tenv vt ==> well_formed_vtype tenv vt
-Proof
-  Induct_on `vt` >>
-  simp[check_value_type_def, well_formed_vtype_def, assignable_type_well_formed]
+           function_entry_env_fn_sigs, FLOOKUP_DRESTRICT_SOME] >>
+      conj_tac >- (rpt strip_tac >> drule_all selected_signature_return >> simp[]) >>
+      rpt gen_tac >> strip_tac >> PairCases_on `k` >> gvs[] >>
+      rename1 `MEM (NONE,callee) (int_calls_stmts b)` >>
+      `IS_SOME (supported_function_decl (main_module mods) (NONE,callee) Internal)` by
+        (fs[Abbr `b`] >> drule_all selected_observed_main_signature >> simp[]) >>
+      drule_all selected_main_signature_return >> simp[]) >>
+  drule_then ACCEPT_TAC checked_assignable_globals
 QED
 
 (* The signature restriction does not alter any lookup used by the width check. *)
@@ -239,7 +224,12 @@ Proof
   irule type_stmts_excludes_bad_widths >>
   qexistsl_tac [`env`,`env'`,`ret`] >> simp[] >> conj_tac
   >- metis_tac[assignable_type_well_formed] >>
-  qpat_x_assum `linked_body_data_env _ _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [linked_body_data_env_def]) >>
-  metis_tac[selected_checked_vtype_well_formed]
+  rpt gen_tac >> strip_tac >>
+  `check_value_type tenv vt` by
+    (qpat_assum `linked_body_data_env _ _ _`
+       (mp_tac o cj 2 o SIMP_RULE (srw_ss()) [linked_body_data_env_def]) >>
+     disch_then drule >> simp[]) >>
+  pop_assum mp_tac >> rpt (pop_assum kall_tac) >>
+  Induct_on `vt` >>
+  simp[check_value_type_def, well_formed_vtype_def, assignable_type_well_formed]
 QED

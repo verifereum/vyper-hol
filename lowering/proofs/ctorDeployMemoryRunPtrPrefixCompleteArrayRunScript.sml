@@ -686,7 +686,8 @@ Proof
       (mp_then Any mp_tac th)) >>
   disch_then (drule_at (Pat `abi_decoder_metadata _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `FLOOKUP H child_dst = _`)) >>
-  disch_then (drule_at (Pat `bb.bb_instructions = _`)) >>
+  disch_then (qpat_assum `bb.bb_instructions = _` o
+    mp_then (Pat `bb.bb_instructions = _`) mp_tac) >>
   disch_then (drule_at (Pat `eval_operand ops1 prepared = _`)) >>
   disch_then (drule_at (Pat `op_taint qt ops1 = _`)) >>
   disch_then (mp_tac o REWRITE_RULE [GSYM CONJ_ASSOC]) >>

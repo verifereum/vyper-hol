@@ -146,7 +146,6 @@ Proof
   conj_tac >- suspend "rhs_full" >>
   suspend "place_full"
 QED
-
 Resume body_append_local_primitive_full[place_full]:
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G0`, `es`, `INL (MemoryPlace id [])`, `s0`, `tn0`] >>

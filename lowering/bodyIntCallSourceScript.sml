@@ -4,7 +4,7 @@ Ancestors
   bodySim supportedProgram supportedDecls
   vyperTypeContractStaticMaps vyperInterpreter list exprSimHypsDefs
   intCallLookup exprBodyPreProps bodyInvCodeProps bodyCallSupport
-  vyperTypeContract supportedExprs
+  vyperTypeContract supportedExprs gasContext
 
 Theorem supported_runtime_callable:
   supported_program tops /\
@@ -49,14 +49,15 @@ Theorem supported_linked_callable[local]:
     SOME (mut,nr,args,dflts,ret,ss) ==>
   ?vis rr. (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
     MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
-    supported_pure_exprs tops dflts /\
-    EVERY (supported_default_expression tops) dflts /\
-    supported_function_body tops vis args ss
+    supported_pure_exprs (cx_tops cx) dflts /\
+    EVERY (supported_default_expression (cx_tops cx)) dflts /\
+    supported_function_body (cx_tops cx) vis args ss
 Proof
   Cases_on `src` >> simp[source_body_call_supported_def] >>
   strip_tac >> gvs[]
   >- (fs[supported_linked_callee_def] >>
       drule_all_then strip_assume_tac supported_internal_callable >>
+      `cx_tops cx = tops` by simp[cx_tops_def] >>
       qexists_tac `rr` >> simp[]) >>
   rename1 `MEM (FunctionDecl vis mut nr raw name args dflts ret ss) tops` >>
   Cases_on `vis` >>
@@ -66,9 +67,10 @@ Proof
   `supported_declaration_header tops
      (FunctionDecl Deploy mut nr raw name args dflts ret ss)` by
     (fs[supported_module_headers_def, EVERY_MEM] >>
-     res_tac >> gvs[supported_module_declaration_header_def]) >>
-  fs[supported_function_header_contract, listTheory.NULL_EQ] >> gvs[] >>
-  qexists_tac `Deploy` >> simp[] >> qexists_tac `raw` >> simp[supported_pure_expr_def]
+     first_x_assum drule >> simp[supported_module_declaration_header_def]) >>
+  fs[supported_function_header_contract, NULL_EQ] >> gvs[] >>
+  qexists_tac `Deploy` >> simp[] >> qexists_tac `raw` >>
+  simp[supported_pure_expr_def]
 QED
 
 Theorem expr_body_pre_intcall_main:
@@ -137,9 +139,9 @@ Theorem body_intcall_source_selection_mods:
     type_widens_to env.type_defs ret ty /\
     (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
     (?rr. MEM (FunctionDecl vis mut nr rr name args dflts ret ss) callee_tops) /\
-    supported_pure_exprs callee_tops dflts /\
-    EVERY (supported_default_expression callee_tops) dflts /\
-    supported_function_body callee_tops vis args ss
+    supported_pure_exprs (main_module mods) dflts /\
+    EVERY (supported_default_expression (main_module mods)) dflts /\
+    supported_function_body (main_module mods) vis args ss
 Proof
   strip_tac >>
   `source_body_call_supported cx (src,name)` by
@@ -147,8 +149,13 @@ Proof
      simp[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   drule expr_body_pre_intcall_signature_mods >> strip_tac >>
   drule contract_inv_module_codes >> strip_tac >>
-  drule_all supported_linked_callable >> strip_tac >>
-  goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
+  `cx_tops cx = main_module mods` by
+    simp[cx_tops_def, compileUnitTheory.main_module_def] >>
+  drule_all_then
+    (qx_choose_then `vis` (qx_choose_then `rr`
+      (CONJUNCTS_THEN2 assume_tac strip_assume_tac)))
+    supported_linked_callable >>
+  goal_assum (drule_at Any) >> gvs[] >> qexists_tac `rr` >> simp[]
 QED
 
 Theorem body_intcall_source_selection:
@@ -173,7 +180,8 @@ Proof
   drule_all body_inv_expr_body_pre_mods >> strip_tac >>
   drule body_inv_contract >> strip_tac >>
   drule_all body_intcall_source_selection_mods >>
-  simp[alistTheory.ALOOKUP_def] >> metis_tac[]
+  simp[compileUnitTheory.main_module_def, alistTheory.ALOOKUP_def] >>
+  metis_tac[]
 QED
 
 Theorem typed_internal_call_occurrences:

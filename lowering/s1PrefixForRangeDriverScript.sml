@@ -168,7 +168,10 @@ Proof
     end) >>
   rpt gen_tac >> simp[NoAsms, stmt_frag_full_pre_def] >> strip_tac >>
   Cases_on `storage_trace_domain cx st0 es.storage_trace`
-  >- (rangeForDriverLib.range_driver_static_tac range_full_outer_env
+  >- (`supported_stmt tops bindings (For id typ (Range e1 e2) n body)` by
+        (qpat_assum `supportedStmts$supported_stmt _ _ _` mp_tac >>
+         simp[NoAsms, compileUnitTheory.main_module_def]) >>
+      rangeForDriverLib.range_driver_static_tac range_full_outer_env
         (BETA_RULE (Q.INST
           [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) [(NONE,tops)]`]
           range_full_static_pre)) >>
@@ -358,18 +361,31 @@ Resume range_frag_prefix_from_cons[literal_apply]:
       conj_tac
       >- (qpat_assum `sz = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
       conj_tac
-      >- (disj1_tac >> rpt conj_tac >>
-          FIRST [first_assum ACCEPT_TAC,
-            qpat_assum `n = Num (n2 - n1)` SUBST1_TAC >> simp[NoAsms] >> NO_TAC,
-            qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC,
-            qpat_assum `p = _` SUBST1_TAC >>
-            qpat_assum `cv = _` SUBST1_TAC >>
-            qpat_assum `ev = _` SUBST1_TAC >>
-            qpat_assum `st = sa` SUBST1_TAC >>
-            simp[NoAsms, ASCIInumbersTheory.toString_inj, not_fresh_at_def]]) >>
-      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-        qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC,
-        decide_tac]) >>
+      >- (disj1_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac
+          >- (qpat_assum `n = Num (n2 - n1)` SUBST1_TAC >>
+              simp[NoAsms, arithmeticTheory.LESS_EQ_REFL]) >>
+          reverse (rpt conj_tac)
+          >- (qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+          qpat_assum `p = _` SUBST1_TAC >>
+          qpat_assum `cv = _` SUBST1_TAC >>
+          qpat_assum `ev = _` SUBST1_TAC >>
+          qpat_assum `st = sa` SUBST1_TAC >>
+          simp[NoAsms, ASCIInumbersTheory.toString_inj, not_fresh_at_def]) >>
+      (* Layout, size bounds, and the two unchanged compiler counters. *)
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- (qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+      conj_tac >- (qpat_assum `sz = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      ntac 2 (conj_tac >- (qpat_assum `st = sa` SUBST1_TAC >>
+                           irule arithmeticTheory.LESS_EQ_REFL)) >>
+      (* Entry bound and return PC; transport the buffer and position from sa. *)
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      ntac 2 (conj_tac >- (qpat_assum `st = sa` SUBST1_TAC >> first_assum ACCEPT_TAC)) >>
+      (* Source invariant, scope, horizon, and frame at the original state. *)
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `w` assume_tac) >>
   range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
   `eval_iterator cx (Range e1 e2) =
@@ -534,7 +550,15 @@ Resume range_frag_prefix_from_cons[checked_apply]:
           asm_rewrite_tac [] >>
           simp[NoAsms,ASCIInumbersTheory.toString_inj,not_fresh_at_def,
                DISJ_IMP_THM,FORALL_AND_THM]) >>
-      rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, decide_tac]) >>
+      (* Layout, size bounds, and counter growth through the two reads. *)
+      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (qpat_assum `sz = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (qpat_assum `sb0.cs_next_var = st.cs_next_var + 9` SUBST1_TAC >>
+          first_assum ACCEPT_TAC) >>
+      (* The remaining entry and frame facts are already at mid2 and t2. *)
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `w` assume_tac) >>
   range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
   `bind (lift_sum (get_range_limits v1 v2))

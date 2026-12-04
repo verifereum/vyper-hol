@@ -1,8 +1,10 @@
 (* Snapshot continuation of an array For, at the actual expression cut. *)
 Theory forCapturedArraySnapshot
 Ancestors
+  compileUnit
   vyperSubscriptOverlap[qualified]
-  exprBodyPreProps forArraySnapshotCutMods bodyFullForArrayComposeMods
+  exprBodyPreProps forArraySnapshotCutMods forCapturedArraySnapshotAssemble
+  bodyFullForArrayComposeMods
   bodyAugGuardedPrefixMods gasOutcomeFullBindMods gasOutcomeFullCompose gasExemptCertMods
   bodyFullForExprCut bodyFullForArray bodyFullForArrayRound bodyFullIfExpReach
   bodyFullShared bodyFullTargetArrayLoad ptrDiscipline
@@ -412,7 +414,7 @@ Theorem for_array_snapshot_continue_full:
   contract_inv mods exps ctx c cx /\
   module_body_inv mods c.ce_module tops c cx /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (For id typ (Array e) n loop_body) /\
+  supported_stmt (main_module mods) bindings (For id typ (Array e) n loop_body) /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array e) n loop_body) /\
@@ -471,12 +473,9 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em` by
-    (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _` irule >> simp[return_def]) >>
+    (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _` irule >>
+     simp[return_def]) >>
   pop_assum strip_assume_tac >>
-  suspend "rounds"
-QED
-
-Resume for_array_snapshot_continue_full[rounds]:
   `declare_local c id typ sl = (bc,saD)` by
     (qhdtm_assum `for_nonslot_layout`
        (mp_tac o REWRITE_RULE [for_nonslot_layout_def]) >>
@@ -485,102 +484,33 @@ Resume for_array_snapshot_continue_full[rounds]:
     (drule_all_then strip_assume_tac declare_local_ptr >>
      qpat_assum `_ = (c:compile_env)` (SUBST1_TAC o SYM) >> simp[]) >>
   drule_all_then strip_assume_tac bodyFullForFactsTheory.for_body_allocation_guards >>
-  `?ob. !tail. eval_expr cx e (es with gas_obs := ob ++ tail) =
-                  (INL rv,em with gas_obs := tail)` suffices_by
-    (disch_tac >> suspend "round_contract") >>
-  qexists `obs` >> first_assum ACCEPT_TAC
-QED
-
-Resume for_array_snapshot_continue_full[round_contract]:
   mp_tac (Q.INST [`u` |-> `tL`, `Gu` |-> `GL`, `tu` |-> `tnL`,
      `sty` |-> `typ`, `fty` |-> `typ`, `dtv` |-> `tyv`, `stv` |-> `tyv`, `es0` |-> `es`,
      `sa` |-> `sa'`, `sa0` |-> `sa`, `sbExpr` |-> `se`, `saL` |-> `sl`,
      `shadow_sa0` |-> `sha`, `shadow_sbExpr` |-> `she0`]
     (SPEC_ALL for_nonslot_array_round_contracts_at)) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >-
+    (rpt (conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     conj_tac >- (qexists `obs` >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`s`,`G`,`tn`,`Inv`,`Done`] (map_every assume_tac o CONJUNCTS)) >>
-  suspend "induct"
-QED
-
-Resume for_array_snapshot_continue_full[induct]:
-  qabbrev_tac `Round = (\a. do v <- read_result cx a;
-      push_scope_with_var id tyv v;
-      finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od)` >>
-  qabbrev_tac `Exit = (\H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r)` >>
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    c.ce_modules cx st0 (eval_for cx tyv id loop_body vs) (em,s,G,tn)
-    (\H res ee G1 tn1 t. res = INL () /\ Done H ee G1 tn1 t)
-    (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` by
-    (irule eval_for_rounds_full_mods >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`Inv`,`stmt_res_ok lctx`,`Round`] >>
-     conj_tac >-
-       (qpat_assum `!a rs es z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ (es,z,J,tz) _ _` mp_tac >>
-        simp[NoAsms,Abbr `Round`,Abbr `Exit`,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def]) >>
-     conj_tac >- simp[Abbr `Round`] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >-
-       (gen_tac >> strip_tac >>
-        qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-            gas_origin_ptr_path _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
-          (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT2)))) >>
-     first_assum ACCEPT_TAC) >>
-  suspend "finish"
-QED
-
-Resume for_array_snapshot_continue_full[finish]:
-  `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    c.ce_modules cx st0 (eval_for cx tyv id loop_body vs) (em,tL,GL,tnL)
-    (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
-    (for_array_loop_exit ctx cx RetQ)` by
-    (irule augassign_zero_prefix_guarded_mods >>
-     conj_tac >- simp[cj 4 evaluate_storage_trace_frame] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`G`,`s`,`tn`] >>
-     conj_tac >-
-       (gen_tac >> strip_tac >>
-        qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==>
-          gas_origin_ptr_path _ (tL,GL,tnL) [] (OK s,G,tn) /\ _`
-          (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
-     irule gas_outcome_full_mods_post_mono >>
-     qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_for _ _ _ _ _) (em,s,G,tn) _ _` (irule_at Any) >>
-     BETA_TAC >> conj_tac >-
-       (rpt gen_tac >> strip_tac >>
-        qpat_assum `res = INL ()` SUBST_ALL_TAC >> simp[for_array_loop_post_def] >>
-        qpat_assum `!H ee G1 tn1 t. Done H ee G1 tn1 t ==> _` (drule_then strip_assume_tac) >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     simp[Abbr `Exit`] >> metis_tac[]) >>
-  suspend "bind"
-QED
-
-Resume for_array_snapshot_continue_full[bind]:
-  irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
+  irule for_array_snapshot_outcome_from_rounds >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`Done`,`G`,`GL`,`Inv`,`s`,`tL`,`tn`,`tnL`,`vs`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
-    simp[NoAsms,storage_trace_frame_ignore_bind,storage_trace_frame_checks,
-         cj 4 evaluate_storage_trace_frame] >>
-  conj_tac >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_results >> goal_assum (drule_at Any) >> simp[]) >>
-  conj_tac >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_results >> simp[]) >>
-  conj_tac >- simp[NoAsms,storage_trace_frame_array_iterator_results] >>
-  qexists `\H res ee G tn t. res = INL vs /\ ee = em /\ G = GL /\ tn = tnL /\ t = tL` >> BETA_TAC >>
-  reverse conj_tac >-
-    (irule gas_outcome_full_mods_pure >>
-     reverse conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`GL`,`em`,`INL vs`,`tL`,`tnL`] >>
-     BETA_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     gen_tac >> disch_tac >> simp[]) >>
-  rpt gen_tac >> strip_tac >>
-  rename1 `storage_trace_domain cx st0 mid.storage_trace` >>
-  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
-    (qpat_assum `storage_trace_domain cx st0 mid.storage_trace`
-       (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def])) >>
-  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon mid.storage_trace`
-      (drule_then (map_every SUBST_ALL_TAC o CONJUNCTS))) >>
-  disj1_tac >> qexists `vs` >> conj_tac >- REFL_TAC >>
-  qpat_assum `check _ _ = return ()`
-    (fn th => rewrite_tac[th,ignore_bind_def,bind_return]) >>
-  first_assum ACCEPT_TAC
+    (qpat_assum `!a rs ee z J tz. _ ==> gas_outcome_full_mods _ _ _ _ _ (ee,z,J,tz) _ _` mp_tac >>
+     simp[NoAsms,for_array_loop_exit_def,exprSimDefsTheory.halt_exit_def]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (simp[NoAsms,for_array_loop_post_def] >> rpt gen_tac >> strip_tac >>
+     qpat_assum `!H ee G1 tn1 t. Done H ee G1 tn1 t ==> _` (drule_then strip_assume_tac) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (gen_tac >> disch_tac >>
+     qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) _ _` (qspec_then `DF H` ACCEPT_TAC)) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-
-Finalise for_array_snapshot_continue_full

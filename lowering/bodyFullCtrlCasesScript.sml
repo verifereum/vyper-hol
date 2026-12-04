@@ -102,16 +102,11 @@ Proof
   rpt gen_tac >> strip_tac >>
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
   rpt gen_tac >> strip_tac >>
-  `EVERY (source_body_call_supported cx) (int_calls_stmt (Assert e ak))` by
-    (drule_all active_stmt_calls_resolve_mods >>
-     disch_then strip_assume_tac >>
-     qpat_assum `!bs st rt en. _ ==> EVERY _ (int_calls_stmt st)` irule >>
-     metis_tac[]) >>
   `well_typed_expr env e /\ expr_type e = BaseT BoolT` by
-    (Cases_on `ak` >> gvs[type_stmt_def]) >>
-  `~expr_has_evm_run e` by
-    (irule supported_expr_no_evm_run >> qexists_tac `tops` >>
-     fs[supported_stmt_def, supported_expr_def]) >>
+    (Cases_on `ak` >> gvs[Once type_stmt_def]) >>
+  `supported_expr (main_module mods) e` by
+    fs[Once supported_stmt_def, supported_expr_def] >>
+  drule_all_then strip_assume_tac supported_expr_body_calls_mods >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
   `expr_body_pre_mods mods cenv cx env e es` by
@@ -155,6 +150,7 @@ Theorem expr_stmt_full_ok:
 Proof
   rpt gen_tac >> strip_tac >>
   rw[body_stmt_full_ok_mods_def, gas_shadow_stmt_def] >>
+  drule_all_then assume_tac expr_stmt_source_pre_mods >>
   irule (REWRITE_RULE [gas_shadow_stmt_def] compile_expr_stmt_frag_mods) >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
@@ -162,8 +158,7 @@ Proof
     _ ==> expr_sim_full_mods _ _ _ _ _ _ /\ _`
     (qspecl_then [`DF`,`lo`,`d`,`PG`,`src`,`tops`,`ctx`,`shadow_ctx`,
                   `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >>
-  impl_tac >- metis_tac[expr_stmt_source_pre_mods] >>
-  strip_tac >> gvs[]
+  simp[]
 QED
 
 (* ===== If ===== *)
@@ -182,8 +177,7 @@ Proof
   simp[Once bodyFullPredsModsTheory.body_stmt_full_ok_mods_def, gas_shadow_stmt_def,
        bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   rpt gen_tac >> strip_tac >>
-  `expr_body_pre_mods mods cenv cx env e es` by
-    (irule if_stmt_condition_pre_mods >> metis_tac[]) >>
+  drule_all_then assume_tac if_stmt_condition_pre_mods >>
   `expr_type e = BaseT BoolT` by fs[Once type_stmt_def] >>
   `expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx (BaseT BoolT) e es` by
@@ -219,7 +213,7 @@ Proof
     simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
   `expr_sim_inv_mods mods cenv cx env (es1 with scopes := FEMPTY :: es1.scopes)` by
     (irule expr_sim_inv_mods_push_scope >>
-     (metis_tac[bodySimStmtFactsTheory.expr_body_pre_eval_mods])) >>
+     metis_tac[bodySimStmtFactsTheory.expr_body_pre_eval_mods]) >>
   `body_const_cells_agree mods cx env (es1 with scopes := FEMPTY :: es1.scopes)` by
     (irule (iffLR body_const_cells_agree_immutables) >> qexists `es1` >> simp[] >>
      irule body_const_cells_agree_expr_read >>
@@ -239,9 +233,12 @@ Proof
       supported_stmt_expr_exists_def, int_calls_stmt_def,
       allocLimitsTheory.alloc_limits_stmt_def, compileVyperTheory.stmt_valued_return_def,
       vyperSubscriptOverlapTheory.accesses_stmt_def, GSYM optionTheory.IS_SOME_EXISTS] >>
-  (conj_tac
-   >- (qexists `env` >> simp[GSYM optionTheory.IS_SOME_EXISTS] >> metis_tac[])) >>
-  qexistsl [`bindings`, `src`, `tops`] >> simp[]
+  rpt conj_tac >>
+  FIRST
+    [qmatch_goalsub_rename_tac `supported_stmts _ _ _` >> qexists `bindings` >> simp[],
+     qmatch_goalsub_rename_tac `module_body_inv _ _ _ _ _` >> qexistsl [`src`, `tops`] >> simp[],
+     qexists `env` >> simp[GSYM optionTheory.IS_SOME_EXISTS] >>
+     rpt strip_tac >> first_x_assum irule >> simp[]]
 QED
 
 (* ===== Statement lists ===== *)
@@ -304,7 +301,9 @@ Proof
     (drule_then (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def])) >>
   simp[] >> rpt conj_tac
   >- metis_tac[call_evaluation_safe_append_right]
-  >- (qexists_tac `env1` >> simp[] >> metis_tac[])
-  >- (qexistsl_tac [`bindings`, `src`, `tops`] >> simp[])
+  >- (qexists `bindings` >> simp[])
+  >- (qexistsl [`env1`, `env'`] >> simp[] >>
+      rpt strip_tac >> first_x_assum irule >> simp[])
+  >- (qexistsl [`src`, `tops`] >> simp[])
 QED
 
