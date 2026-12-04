@@ -393,6 +393,62 @@ Proof
        p23_runtime_length_eval]
 QED
 
+local
+  val payload = ``p23_runtime_bc ++ word_to_bytes (42w : bytes32) T``
+  val target_account = ``empty_account_state with code := make_delegation 0x202w``
+  val accounts = ``update_account 0x200w ^target_account
+    (update_account 0x202w (empty_account_state with code := ^payload)
+      empty_accounts)``
+  val rb = ``p23_dep_rollback with accounts := ^accounts``
+  val domain = ``Collect empty_domain``
+  val mem = ``buffer_of_list (p23_get_calldata ++ REPLICATE 28 0w)``
+  val stack = ``[1000000w; 0x200w; 0w; 0w; 4w; 0w; 32w] : bytes32 list``
+  val no_output = ``Memory <|offset := 0; size := 0|>``
+  val output = ``Memory <|offset := 0; size := 32|>``
+  val parent_base = ``p23_frame [0xf1w; 0w] [] ^no_output``
+  val params = ``(^parent_base).msgParams with <|callee := 0x201w; gasLimit := 2000000|>``
+  val parent = ``^parent_base with <|msgParams := ^params; stack := ^stack;
+    gasUsed := 3; memory := ^mem|>``
+  val caller = ``<|contexts := [(^parent, ^rb)]; txParams := p23_tx_params;
+    rollback := ^rb; originalAccounts := ^accounts; msdomain := ^domain|>``
+  val call_rb = ``vfmProg$accesses_add 0x202w (vfmProg$accesses_add 0x200w ^rb)``
+  val call_domain = ``vfmProg$msdomain_add 0x202w (vfmProg$msdomain_add 0x200w ^domain)``
+  val parent_waiting = ``^parent with <|stack := []; gasUsed := 1005203|>``
+  val waiting = ``^caller with <|rollback := ^call_rb; msdomain := ^call_domain;
+    contexts := [(^parent_waiting, ^rb)]|>``
+  val prepared = Q.INST
+    [`op` |-> `Call`, `s` |-> `^caller`, `caller` |-> `^parent`,
+     `cb` |-> `^rb`, `cs` |-> `[]`, `rb` |-> `^rb`, `d` |-> `^domain`,
+     `ss` |-> `^stack`, `p` |-> `^params`, `m` |-> `^mem`, `g` |-> `3`,
+     `vOff` |-> `1`, `gas` |-> `1000000`, `addr` |-> `0x200w`, `value` |-> `0`,
+     `argsOffset` |-> `0`, `argsSize` |-> `4`, `retOffset` |-> `0`, `retSize` |-> `32`,
+     `offset` |-> `0`, `sz` |-> `32`, `em` |-> `^mem`,
+     `toAccount` |-> `^target_account`, `vCost` |-> `0`, `cCost` |-> `0`,
+     `dCost` |-> `2600`, `newRb` |-> `^call_rb`, `newDom` |-> `^call_domain`,
+     `calleeCode` |-> `^payload`, `mCost` |-> `0`, `dynamicGas` |-> `1005200`,
+     `stipend` |-> `1000000`, `gasCost` |-> `1005200`]
+    vfmProgTheory.step_call_prepared
+in
+Triviality p23_delegated_call_prepared:
+  step_call Call ^caller =
+    proceed_call Call 0x201w 0x200w 0 0 4 ^payload 1000000 ^output ^waiting
+Proof
+  mp_tac prepared >>
+  simp[p23_frame_def, p23_dep_rollback_def, p23_get_calldata_def,
+       vfmExecutionTheory.call_has_value_def, vfmExecutionTheory.max_expansion_range_def,
+       vfmProgTheory.expanded_memory_def, vfmProgTheory.memory_expand_by_def,
+       vfmProgTheory.memory_cost_def, vfmExecutionTheory.memory_expansion_cost_def,
+       vfmConstantsTheory.word_size_def, vfmBufferTheory.buffer_length_of_list,
+       vfmProgTheory.lookup_account_update_account_same,
+       vfmProgTheory.lookup_account_update_account_other,
+       vfmProgTheory.delegate_check_def, p23_delegation_bytes,
+       vfmProgTheory.access_check_def, vfmProgTheory.msdomain_add_def,
+       vfmProgTheory.access_cost_def, vfmProgTheory.accesses_add_def,
+       vfmConstantsTheory.cold_access_cost_def, vfmExecutionTheory.call_gas_def,
+       wordsTheory.w2w_n2w, arithmeticTheory.MAX_DEF, arithmeticTheory.MIN_DEF]
+QED
+end
+
 Theorem p23_storage_ok[local]:
   storage_ok ([], []) p23_am_call p23_call_tx
 Proof
