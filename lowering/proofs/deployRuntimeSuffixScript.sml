@@ -26,8 +26,20 @@ Theorem deploy_fn_pass_runtime_suffix[local]:
   ?pre'. unit'.cu_data_segment = pre' ++
     [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>]
 Proof
+  `!relabels u suffix.
+    EVERY (\entry. MAP (map_unit_data_section [entry]) suffix = suffix)
+      relabels /\
+    (?p. u.cu_data_segment = p ++ suffix) ==>
+    ?q. (apply_unit_data_relabels relabels u).cu_data_segment = q ++ suffix` by
+    (Induct >> simp[apply_unit_data_relabels_def] >> rpt strip_tac >>
+     first_x_assum (irule o REWRITE_RULE [apply_unit_data_relabels_def]) >>
+     simp[] >>
+     rename1 `apply_unit_data_relabel u entry` >> Cases_on `entry` >>
+     simp[apply_unit_data_relabel_def, MAP_APPEND] >> metis_tac[]) >>
+  pop_assum (mk_asm "relabel_suffix") >>
   simp[run_configured_fn_passes_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
+  asm "relabel_suffix" irule >> simp[EVERY_MEM] >>
   drule deploy_label_map_runtime_suffix >> simp[]
 QED
 
