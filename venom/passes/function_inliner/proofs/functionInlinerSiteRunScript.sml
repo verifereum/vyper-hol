@@ -2696,6 +2696,15 @@ Definition inl_dynamic_geometry_def:
        (b+z <= d \/ d+w <= b) /\ (c+z <= e \/ e+w <= c))
 End
 
+Theorem inl_advance_dynamic_ranges_bound:
+  inl_dynamic_geometry fl dyn s t ==>
+  !b c z. FLOOKUP dyn (b,z) = SOME c ==> b+z < dimword (:256) /\ c+z < dimword (:256)
+Proof
+  disch_then (assume_tac o CONJUNCT1 o REWRITE_RULE [inl_dynamic_geometry_def]) >>
+  rpt gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
+  metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]
+QED
+
 Theorem inl_fit_static_floor:
   ld_joint_geometry sites FEMPTY lo owners ==>
   ld_dyn_floor_ok (MAX lo (dimword (:256))) lo sites FEMPTY
@@ -2747,11 +2756,7 @@ Theorem inl_fit_ordinary_range_demands:
       inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
 Proof
   strip_tac >> rpt strip_tac >>
-  `!b c z. FLOOKUP dyn (b,z) = SOME c ==>
-            b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> rpt strip_tac >> res_tac >>
-     mp_tac (Q.ISPEC `s.vs_fmp` w2n_lt) >>
-     mp_tac (Q.ISPEC `t.vs_fmp` w2n_lt) >> decide_tac) >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
   `~in_revert_forward (fn with fn_blocks := []) s` by
     simp[in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
   irule inl_range_demands >> (conj_tac >- first_assum ACCEPT_TAC) >>

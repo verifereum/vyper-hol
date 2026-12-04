@@ -336,9 +336,7 @@ Theorem inl_fit_compare_same_prov:
   (w2n u < w2n x <=> w2n v < w2n y)
 Proof
   strip_tac >>
-  `!b c z. FLOOKUP dyn (b,z) = SOME c ==>
-     b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, arithmeticTheory.LESS_EQ_LESS_TRANS]) >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
   `?fl. occurrence_param_ok fl B owners h1 (SOME (b,z)) /\
         occurrence_param_ok fl B owners h2 (SOME (b,z)) /\
         ld_dyn_floor_ok fl lo sites FEMPTY` by

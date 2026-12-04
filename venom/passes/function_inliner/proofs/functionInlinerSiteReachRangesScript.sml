@@ -347,9 +347,7 @@ Proof
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack)
     (op_prov w.rw_occ ops.iao_ofst) (op_prov s.rc_prov ops.iao_ofst)` by
     metis_tac[occurrence_op_erasure] >>
-  `!b z c. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-    b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
   `?f. access_ok lo s.rc_prov f s.rc_inst s.rc_state /\ ~in_revert_forward f s.rc_state` by
     metis_tac[inl_reach_range_guard] >>
   drule_all inl_reach_range_source_bounds >> strip_tac >>

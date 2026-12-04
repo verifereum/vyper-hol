@@ -380,7 +380,8 @@ Proof
     (qpat_assum `inliner_guarded_site_inv _ _ _ _` mp_tac >>
      PURE_REWRITE_TAC [inliner_guarded_site_inv_def] >> metis_tac[]) >>
   `EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY` by
-    fs[inliner_shape_ok_def, LET_THM, o1_run_state_ok_def,o1_initial_state_ok_def] >>
+    (conj_tac >- metis_tac[inliner_shape_context_functions] >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
   drule_all inl_fit_boundary_source_raw >> strip_tac >>
   drule raw_reachable_members >> strip_tac >>
   drule raw_reachable_initial_fmp >> strip_tac >>

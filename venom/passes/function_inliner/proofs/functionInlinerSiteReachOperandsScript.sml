@@ -460,9 +460,7 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) w.rw_births
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
     fs[occurrence_annotation_ok_def] >>
-  `!b c z. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-    b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
   `len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
    (?id b c sz j. FLOOKUP w.rw_sites id = SOME (b,c,sz) /\
                  j+len <= sz /\ w2n x = b+j /\ w2n y = c+j) \/
