@@ -37,9 +37,7 @@ Proof
   strip_tac >>
   `o1_ctx_shape (reachable_ctx C)` by fs[inliner_shape_ok_def] >>
   `ctx_wf C` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    metis_tac[inliner_shape_ctx_wf] >>
   simp[EVERY_MEM, build_call_walk_eq_fcg_postorder, fcg_postorder_def] >>
   `!nm. RTC (fcg_callee_edge (fcg_analyze C)) entry nm ==>
         fcg_is_reachable (fcg_analyze C) nm` by

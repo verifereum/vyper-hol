@@ -44,7 +44,7 @@ Proof
         drule_all inl_reach_prefix_fetch_other >> simp[]) >>
       `w.rw_frame.if_var = I` by
         fs[inl_reach_aligned_def,inl_site_boundary_def,inl_site_frame_position_def] >>
-      `inl_map_operand I = I` by (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+      `inl_map_operand I = I` by simp[inl_map_operand_id] >>
       simp[inl_effect_outputs_def, pred_setTheory.INJ_DEF] >> metis_tac[]) >>
   `~is_param_opcode s.rc_inst.inst_opcode` by metis_tac[] >>
   qhdtm_assum `inl_reach_aligned` (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>

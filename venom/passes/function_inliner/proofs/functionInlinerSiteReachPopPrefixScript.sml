@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachPopPrefix
 Ancestors
+  functionInlinerSiteReachRewrite[qualified,ignore_grammar]
   functionInlinerSiteReachPrefix functionInlinerSiteReachPrefixSource
   functionInlinerSiteReachCopyPrefix functionInlinerSiteReachReturnSelect
   functionInlinerSiteReachCloneRestore functionInlinerSiteReachSavedLedger
@@ -31,7 +32,7 @@ Proof
      drule_all inl_reach_return_copy_begin >> strip_tac >>
      qhdtm_x_assum `inl_reach_prefix_copies`
        (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE[inl_reach_prefix_copies_def]) >>
-     drule_all inl_reach_return_copy_opcode >>
+     drule_all functionInlinerSiteReachRewriteTheory.inl_reach_return_copy_opcode >>
      Cases_on `0 < LENGTH cf.cf_inst.inst_outputs` >> fs[]) >>
   drule inl_reach_clone_ledger_view >> disch_then (assume_tac o CONJUNCT1) >>
   `inl_reach_saved_ledger vs C C' lo D site s.rc_stack w.rw_occ_stack

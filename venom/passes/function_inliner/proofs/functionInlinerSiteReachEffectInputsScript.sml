@@ -20,28 +20,9 @@ Theorem aligned_effect_source:
   wf_function fn /\ inst_wf i /\ opaque_use_ok fn /\
   (!v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s))
 Proof
-  strip_tac >>
-  `inliner_shape_ok C /\ ?nm fn. C.ctx_entry = SOME nm /\
-     lookup_function nm C.ctx_functions = SOME fn` by
-    (fs[inliner_guarded_site_inv_def] >> metis_tac[]) >>
-  `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_distinct_fn_names_def,
-        ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >>
-     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
-  `raw_reachable vs C fn i s` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
-  `MEM fn (reachable_ctx C).ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx] >>
-  `wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\ opaque_use_ok fn` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  `inst_wf i` by
-    (drule raw_reachable_members >>
-     fs[fn_inst_wf_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  simp[] >>
-  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  metis_tac[scfg_frame_operand_defined]
+  strip_tac >> `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
+  drule_all inl_reach_source_shape >> strip_tac >>
+  metis_tac[inl_reach_source_operands]
 QED
 
 Theorem aligned_effect_outputs[local]:
@@ -121,55 +102,19 @@ Proof
    ~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
    ~MEM s.rc_inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
+  drule inl_reach_source_clean_operand >> simp[] >> strip_tac >>
   simp[] >> rpt gen_tac >> strip_tac >>
-  `op_taint s.rc_taint op = {}` by (drule_all ld_numeric_operand_untainted >> simp[]) >>
-  `!v. op = Var v ==> ~retpc_var s.rc_fn v` by metis_tac[ld_active_operand_non_retpc] >>
-  `!v. op = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v` by metis_tac[] >>
+  `op_taint s.rc_taint op = {} /\
+   (!v. op = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v) /\
+   ((FILTER ($= op) s.rc_inst.inst_operands = [op] ==>
+      !io. mem_read_ops s.rc_inst = SOME io \/ mem_write_ops s.rc_inst = SOME io ==>
+           io.iao_ofst <> op) ==> op_prov s.rc_prov op = NONE)` by
+    metis_tac[] >>
   simp[] >> disch_tac >>
-  `op_prov s.rc_prov op = NONE` by
-    (drule inl_scalar_operand_provenance >>
-     disch_then (qspec_then `op` mp_tac) >>
-     simp[] >> metis_tac[]) >>
+  `op_prov s.rc_prov op = NONE` by metis_tac[] >>
   qpat_x_assum `_ ==> t.rc_inst.inst_operands = _ /\ _` mp_tac >>
   simp[] >> (impl_tac >- fs[]) >>
   disch_then (qspec_then `op` mp_tac) >> simp[]
-QED
-
-(* Even when an extent is empty, the opcode still evaluates its offset. *)
-Theorem aligned_effect_bytes:
-  inl_reach_aligned vs C C' lo D site s t w /\
-  access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
-  ~in_revert_forward s.rc_fn s.rc_state /\
-  inl_value_agree w.rw_sites w.rw_dyn
-    (op_prov w.rw_occ a) (op_prov s.rc_prov a) {} x y /\
-  (if writing then mem_write_ops s.rc_inst else mem_read_ops s.rc_inst) = SOME io /\
-  io.iao_ofst = a /\
-  MEM (w2n x,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges)
-    s.rc_inst s.rc_state) ==>
-  !k mask. k < len /\ w2n x + k NOTIN mask ==>
-    inl_memory_demand w.rw_sites w.rw_dyn lo mask (w2n x+k) (w2n y+k)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
-  `!b c z. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-    b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
-  `len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
-   (?id b c sz j. FLOOKUP w.rw_sites id = SOME (b,c,sz) /\
-                 j+len <= sz /\ w2n x = b+j /\ w2n y = c+j) \/
-   (?b c sz j. FLOOKUP w.rw_dyn (b,sz) = SOME c /\
-              j+len <= sz /\ w2n x = b+j /\ w2n y = c+j)` suffices_by
-    (disch_tac >> rpt gen_tac >> strip_tac >> irule inl_range_demands >>
-     conj_tac >- simp[] >> qexists_tac `len` >> simp[]) >>
-  irule inl_access_range >> goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  qexistsl_tac [`s.rc_fn`, `s.rc_inst`, `io`, `s.rc_state`] >> simp[] >>
-  Cases_on `writing` >> fs[ld_joint_geometry_def] >>
-  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem aligned_effect_empty_mask_injective:
@@ -178,26 +123,10 @@ Theorem aligned_effect_empty_mask_injective:
   inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==>
   (a = a' <=> b = b')
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  strip_tac >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
-  irule (Q.INST_TYPE [`:'a` |-> `:num`, `:'b` |-> `:num`] inl_memory_demand_injective) >>
-  qexists_tac `w.rw_dyn` >>
-  Cases_on `ctx_has_dalloca C`
-  >- (qexistsl_tac [`dyn_floor C vs`, `lo`,
-        `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`, `w.rw_sites`] >>
-      simp[] >> fs[inl_dynamic_geometry_def, ld_joint_geometry_def, ld_dyn_floor_ok_def] >>
-      metis_tac[]) >>
-  qabbrev_tac `floor = MAX lo (dimword (:256))` >>
-  qexistsl_tac [`floor`, `lo`, `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`, `w.rw_sites`] >>
-  `!b z c. FLOOKUP w.rw_dyn (b,z) <> SOME c` by
-    (rpt strip_tac >> rename1 `FLOOKUP w.rw_dyn (bd,z) = SOME cd` >>
-     fs[dyn_floor_def, inl_dynamic_geometry_def] >>
-     `dimword (:256) <= bd /\ bd+z <= w2n s.rc_state.vs_fmp` by metis_tac[] >>
-     qspec_then `s.rc_state.vs_fmp` assume_tac w2n_lt >> decide_tac) >>
-  simp[ld_dyn_floor_ok_def, ld_joint_geometry_def, Abbr `floor`] >>
-  fs[ld_joint_geometry_def] >>
-  metis_tac[LESS_IMP_LESS_OR_EQ]
+  metis_tac[inl_empty_mask_injective]
 QED
 
 (* Translate the actual source range. Reads use the live-byte mask;
@@ -225,8 +154,7 @@ Proof
     (drule_all source_memory_access_ranges >> Cases_on `writing` >> fs[]) >>
   `!k mask. k < w2n z /\ w2n x+k NOTIN mask ==>
      inl_memory_demand w.rw_sites w.rw_dyn lo mask (w2n x+k) (w2n y+k)` by
-    (rpt strip_tac >> irule aligned_effect_bytes >>
-     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+    (rpt strip_tac >> irule inl_reach_aligned_range_bytes >> metis_tac[]) >>
   Cases_on `writing` >> simp[] >>
   irule (Q.INST_TYPE [`:'a` |-> `:num # num`] inl_read_memory) >>
   qexistsl_tac [`w.rw_dyn`, `lo`, `s.rc_taint.t_mem`, `w.rw_sites`] >>

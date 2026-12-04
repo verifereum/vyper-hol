@@ -1,11 +1,43 @@
 Theory functionInlinerSiteReachSync
 Ancestors
+  frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
   functionInlinerContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
   o1LowerDloadEntryFetch o1PassContract frameJointTransition frameExecutionPrefix
   frameOriginHistory
   contextCodegenRel ctxLookupAgree ctxLookupAgreeHelpers unitTransformDefs
   ptrDiscipline venomInst venomWf venomState finite_map pred_set words list arithmetic
+
+Theorem inl_reach_source_shape:
+  inliner_shape_ok C /\ frame_reachable vs C stk PG G tn fn i s ==>
+  MEM fn (reachable_ctx C).ctx_functions /\ MEM i (fn_insts fn) /\
+  o1_fn_shape (reachable_ctx C) fn /\ wf_function fn /\ fn_inst_wf fn /\
+  fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\ opaque_use_ok fn /\
+  inst_wf i /\ label_positions_ok i
+Proof
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
+  drule_all frame_reachable_raw >> strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  drule_all inliner_raw_prefix_shape >> strip_tac >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
+  metis_tac[o1_fn_shape_def, inst_shape_ok_def]
+QED
+
+Theorem inl_reach_source_operands:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\ i.inst_opcode <> PHI /\
+  frame_reachable vs C stk PG G tn fn i s ==>
+  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
+Proof
+  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
+  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
+    (irule scfg_frame_reachable_entry_root >>
+     fs[inliner_shape_ok_def, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  metis_tac[scfg_frame_operand_defined]
+QED
 
 Datatype:
   inl_reach_cursor = <| rc_stack : call_frame list;
@@ -176,12 +208,11 @@ Definition inl_reach_return_copy_def:
       inl_reach_frame_ghost w.rw_sites w.rw_dyn view t.rc_prov t.rc_taint.t_var
 End
 
-Definition inl_reach_forward_window_def:
-  inl_reach_forward_window t <=>
+Definition inliner_cut_safe_window_def:
+  inliner_cut_safe_window fn s <=>
     ?bb i j.
-      lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME bb /\
-      revert_forward_pair bb i j /\ i < t.rc_state.vs_inst_idx /\
-      t.rc_state.vs_inst_idx <= j /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      revert_forward_pair bb i j /\ i < s.vs_inst_idx /\ s.vs_inst_idx <= j /\
       revert_forward_pair
         (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
 End
@@ -190,7 +221,7 @@ Definition inl_reach_sync_def:
   inl_reach_sync vs C C' lo D site t <=>
     (?s w. inl_reach_aligned vs C C' lo D site s t w) \/
     (?s first w k. inl_reach_return_copy vs C C' lo D site t s first w k) \/
-    inl_reach_forward_window t
+    inliner_cut_safe_window t.rc_fn t.rc_state
 End
 
 Theorem inl_reach_root_source[local]:

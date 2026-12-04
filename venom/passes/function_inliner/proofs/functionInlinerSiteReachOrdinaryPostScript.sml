@@ -1,5 +1,7 @@
 Theory functionInlinerSiteReachOrdinaryPost
 Ancestors
+  ptrDiscipline runtimeProvenanceSources
+  functionInlinerSiteStep functionInlinerSiteGuard venomExecSemantics ptrTaintClean finite_map pred_set arithmetic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   o1LowerDloadOccurrence venomState list
 
@@ -69,15 +71,67 @@ Proof
   simp[inl_reach_ordinary_witness_def]
 QED
 
-Theorem inl_reach_ordinary_post_ledger_fields:
-  inl_reach_ordinary_post vs C C' lo D site s t w q u H ==>
-  DROP (LENGTH (inl_reach_ordinary_witness w q u H).rw_coframes) q.rc_stack =
-      DROP (LENGTH w.rw_coframes) s.rc_stack /\
-    DROP (LENGTH (inl_reach_ordinary_witness w q u H).rw_coframes) (inl_reach_ordinary_witness w q u H).rw_occ_stack =
-      DROP (LENGTH w.rw_coframes) w.rw_occ_stack /\
-    u.rc_stack = t.rc_stack /\ u.rc_params = t.rc_params /\
-    u.rc_state.vs_params = t.rc_state.vs_params
+Theorem scalar_ghost_write:
+  inl_reach_frame_ghost sites dyn f tG tt.t_var /\ f.if_tvar = tn.t_var /\
+  (i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]) /\
+  inl_effect_outputs f fs i j /\
+  FDOM sp.vs_vars SUBSET FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
+  inl_reach_prov sites dyn (occurrence_out f.if_owner HP f.if_occ i sp)
+    (out_prov PG f.if_prov i sp) (out_prov tPG tG j tp) /\
+  out_taint tt j t SUBSET out_taint tn i f.if_state ==>
+  inl_reach_frame_ghost sites dyn
+    (f with <| if_state := sp with vs_inst_idx := k;
+               if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
+               if_prov := step_prov PG f.if_prov i sp;
+               if_tvar := (step_taint i f.if_state sp tn).t_var |>)
+    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
 Proof
-  simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def] >>
-  strip_tac >> simp[]
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  simp[inl_reach_frame_ghost_def, occurrence_step_def, step_prov_def,
+       step_taint_def, op_taint_def] >>
+  qx_gen_tac `u` >> strip_tac >> Cases_on `MEM u i.inst_outputs`
+  >- (`i.inst_outputs = [u] /\ j.inst_outputs = [f.if_var u]` by
+       (fs[inl_effect_outputs_def] >> metis_tac[MEM]) >>
+      Cases_on `occurrence_out f.if_owner HP f.if_occ i sp` >>
+      Cases_on `out_prov PG f.if_prov i sp` >> Cases_on `out_prov tPG tG j tp` >>
+      gvs[set_prov_def, set_var_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
+  `~MEM (f.if_var u) j.inst_outputs` by
+    (gvs[inl_effect_outputs_def, INJ_DEF, MEM_MAP, MEM] >> metis_tac[]) >>
+  `u IN FDOM f.if_state.vs_vars` by
+    (qpat_x_assum `_ SUBSET _ UNION _`
+       (qspec_then `u` mp_tac o REWRITE_RULE[SUBSET_DEF, IN_UNION]) >> simp[]) >>
+  rw[set_prov_non_output, set_var_taint_lookup] >>
+  fs[inl_reach_frame_ghost_def, op_taint_def]
+QED
+
+Theorem scalar_ghost_coframes:
+  EVERY (\g. inl_reach_frame_ghost sites dyn g tG tt.t_var) fs /\
+  inl_effect_outputs f fs i j ==>
+  EVERY (\g. inl_reach_frame_ghost sites dyn g
+      (step_prov tPG tG j tp) (step_taint j t tp tt).t_var) fs
+Proof
+  simp[inl_effect_outputs_def, inl_reach_frame_ghost_def, EVERY_MEM,
+       MEM_MAP, step_prov_def, step_taint_def, op_taint_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  `~MEM (g.if_var v) (MAP f.if_var i.inst_outputs)` by
+    (simp[MEM_MAP] >> metis_tac[]) >>
+  simp[set_prov_non_output, set_var_taint_lookup]
+QED
+
+Theorem inl_reach_post_next:
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
+  active_inst fn i s /\ inliner_allocation_fits vs C i s /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C i s = OK sp /\
+  active_inst fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  guarded_frame_reachable vs C stk PG (step_prov PG G i sp)
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+  occ_frame_reachable vs C stk PG (step_prov PG G i sp)
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx)
+    n a U (occurrence_sites_step a B i sp) HP (occurrence_step a HP H i sp)
+Proof
+  strip_tac >> conj_tac
+  >- (drule_all guarded_frame_reachable_next >> simp[]) >>
+  drule_all occ_frame_reachable_next >> simp[]
 QED

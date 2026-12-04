@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitAllocGeometry
 Ancestors
+  lowerDloadFrameFloor
   functionInlinerSiteRun functionInlinerSiteInv functionInlinerSiteRel
   o1LowerDloadStackFrontier o1LowerDloadJointRelation o1LowerDloadJointGeometry
   o1LowerDloadOccurrence frameExecutionPrefix frameActivationSeparation
@@ -36,25 +37,18 @@ Proof
   irule ld_occurrence_saved_site_bound >> fs[occurrence_annotation_ok_def] >> metis_tac[]
 QED
 
-Triviality inl_fit_enters_allocas_from:
-  enters_block fn s t /\ allocas_from lo s /\ lo <= s.vs_alloca_next ==>
-  allocas_from lo t /\ lo <= t.vs_alloca_next
-Proof
-  simp[allocas_from_def] >> metis_tac[enters_block_allocation_frame]
-QED
-
 Triviality inl_fit_prefix_allocas_from:
   !C fn entry i s. execution_prefix C fn entry i s ==>
   !lo. allocas_from lo entry /\ lo <= entry.vs_alloca_next ==>
   allocas_from lo s /\ lo <= s.vs_alloca_next
 Proof
   ho_match_mp_tac execution_prefix_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- metis_tac[inl_fit_enters_allocas_from]
+  >- metis_tac[ld_enters_block_floor]
   >- (gen_tac >> strip_tac >>
       first_x_assum (drule_all_then strip_assume_tac) >>
       drule_all step_inst_allocas_from >> strip_tac >> fs[allocas_from_def] >>
       first_assum ACCEPT_TAC) >>
-  metis_tac[inl_fit_enters_allocas_from,step_inst_allocas_from]
+  metis_tac[ld_enters_block_floor,step_inst_allocas_from]
 QED
 
 Triviality inl_fit_raw_allocas_from:
@@ -69,7 +63,7 @@ Proof
       first_x_assum (drule_all_then strip_assume_tac) >>
       drule_all step_inst_allocas_from >> strip_tac >> fs[allocas_from_def] >>
       first_assum ACCEPT_TAC)
-  >- metis_tac[inl_fit_enters_allocas_from,step_inst_allocas_from] >>
+  >- metis_tac[ld_enters_block_floor,step_inst_allocas_from] >>
   gen_tac >> strip_tac >> first_x_assum (drule_all_then strip_assume_tac) >>
   drule setup_callee_allocation_frame >> strip_tac >>
   drule enters_block_allocation_frame >> simp[allocas_from_def]

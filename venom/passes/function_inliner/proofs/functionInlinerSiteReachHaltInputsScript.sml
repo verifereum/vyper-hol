@@ -19,38 +19,8 @@ Theorem halt_source_shape[local]:
   wf_function fn /\ opaque_use_ok fn /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v st)
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
-  `ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  `MEM fn (reachable_ctx C).ctx_functions` by
-    (qpat_assum `ctx_wf C` mp_tac >>
-     qpat_assum `raw_reachable _ _ _ _ _` mp_tac >>
-     POP_ASSUM_LIST kall_tac >>
-     qid_spec_tac `st` >> qid_spec_tac `i` >> qid_spec_tac `fn` >>
-     qid_spec_tac `C` >> qid_spec_tac `vs` >>
-     ho_match_mp_tac raw_reachable_strongind >> simp[] >> rpt conj_tac
-     >- (rpt strip_tac >> simp[reachable_ctx_def, MEM_FILTER] >>
-         metis_tac[lookup_function_MEM, lookup_function_selected_name,
-                   fcg_analyze_entry_reachable]) >>
-     rpt strip_tac >> rename1 `lookup_function nm C.ctx_functions = SOME callee` >>
-     `MEM callee C.ctx_functions /\ callee.fn_name = nm` by
-       metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
-     simp[reachable_ctx_def, MEM_FILTER] >>
-     irule reachable_ctx_call_target >>
-     fs[ctx_fn_names_def, MEM_MAP, decode_invoke_def, AllCaseEqs()] >>
-     metis_tac[active_inst_mem_fn_insts]) >>
-  `wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\ opaque_use_ok fn` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  `?r. fn_entry_state fn r /\ frame_reach C fn r i st` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  simp[] >> metis_tac[scfg_frame_operand_defined]
+  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
+  metis_tac[inl_reach_source_operands]
 QED
 
 Theorem halt_aligned_mapped[local]:
@@ -90,7 +60,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
-  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                     inl_reach_guarded_def, inl_reach_active_def]) >>
   `s.rc_inst.inst_opcode <> PHI` by fs[] >>
@@ -107,15 +77,11 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) w.rw_births
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
     fs[occurrence_annotation_ok_def] >>
-  simp[] >> rpt strip_tac
-  >- (`~MEM s.rc_inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by fs[] >>
-      drule_all ld_numeric_operand_untainted >> simp[])
-  >- (`!v. ~retpc_use_ok s.rc_inst v` by fs[retpc_use_ok_def] >>
-      `MEM (Var v) s.rc_inst.inst_operands` by fs[] >>
-      metis_tac[ld_active_operand_non_retpc]) >>
-  `~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
-   ~is_pointer_preserving_op s.rc_inst.inst_opcode` by fs[is_pointer_preserving_op_def] >>
-  metis_tac[inl_scalar_operand_provenance]
+  `(!v. ~retpc_use_ok s.rc_inst v) /\ ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
+   ~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+   ~MEM s.rc_inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
+  drule inl_reach_source_clean_operand >> simp[] >> metis_tac[]
 QED
 
 (* Even an empty RETURN evaluates its address, which may be a relocated pointer. *)
@@ -134,38 +100,23 @@ Theorem halt_return_bytes[local]:
   (!k. k < w2n z /\ w2n y+k IN t.rc_taint.t_mem ==> w2n x+k IN s.rc_taint.t_mem)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
-  `!b c z. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-    b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
   `?io. MEM (w2n x,w2n z) (source_memory_read_ranges s.rc_inst s.rc_state) /\
         mem_read_ops s.rc_inst = SOME io /\ io.iao_ofst = a` by
     (qexists_tac `<|iao_ofst := a; iao_size := SOME n; iao_max_size := SOME n|>` >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, mem_read_ops_def]) >>
-  `w2n z = 0 \/ (w2n x = w2n y /\ w2n x + w2n z <= lo) \/
-   (?id b c sz j. FLOOKUP w.rw_sites id = SOME (b,c,sz) /\
-                 j+w2n z <= sz /\ w2n x = b+j /\ w2n y = c+j) \/
-   (?b c sz j. FLOOKUP w.rw_dyn (b,sz) = SOME c /\
-              j+w2n z <= sz /\ w2n x = b+j /\ w2n y = c+j)` suffices_by
-    (disch_tac >> conj_tac
-     >- (rpt strip_tac >> irule inl_range_demands >> conj_tac >- simp[] >>
-        qexists_tac `w2n z` >> conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
-     rpt strip_tac >>
-     `inl_memory_demand w.rw_sites w.rw_dyn lo {} (w2n x+k) (w2n y+k)` by
-       (irule inl_range_demands >> conj_tac >- simp[] >>
-        qexists_tac `w2n z` >> conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
+  `!k mask. k < w2n z /\ w2n x+k NOTIN mask ==>
+     inl_memory_demand w.rw_sites w.rw_dyn lo mask (w2n x+k) (w2n y+k)` by
+    (rpt strip_tac >>
+     irule (SIMP_RULE bool_ss [] (Q.INST [`writing` |-> `F`] inl_reach_aligned_range_bytes)) >>
+     metis_tac[]) >>
+  conj_tac >- metis_tac[] >>
+  rpt strip_tac >>
+  `inl_memory_demand w.rw_sites w.rw_dyn lo {} (w2n x+k) (w2n y+k)` by simp[] >>
      qpat_x_assum `inl_reach_mem_taint _ _ _ _ _`
        (irule o REWRITE_RULE[inl_reach_mem_taint_demand, demand_taint_def]) >>
-     qexists_tac `w2n y+k` >> conj_tac >> first_assum ACCEPT_TAC) >>
-  irule inl_access_range >> goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  qexistsl_tac [`s.rc_fn`, `s.rc_inst`, `io`, `s.rc_state`] >> simp[] >>
-  (* With no extra sites, the geometry is independent of the empty map's value type. *)
-  fs[ld_joint_geometry_def] >> conj_tac >> first_assum ACCEPT_TAC
+     qexists_tac `w2n y+k` >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem halt_return_inputs[local]:

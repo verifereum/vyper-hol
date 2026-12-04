@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayAdvanceParams
 Ancestors
+  fmpStageFmpStepsRetSource
   callLayoutDefs functionInlinerDefs functionInlinerSiteRun functionInlinerSiteStep
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReachParamRoute lowerDloadPtrRawReachable
   unitShapeDefs functionInlinerSiteRel o1LowerDloadOccurrence ptrDiscipline codegenRel
@@ -64,30 +65,10 @@ Theorem inl_advance_retained_param_code:
   is_param_opcode i.inst_opcode ==>
   a.ia_inst = i
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `active_inst a.ia_fn a.ia_inst a.ia_state` by
-    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
-  drule_all inl_site_position_wf >> strip_tac >>
-  `ALL_DISTINCT (fn_labels f.if_fn) /\ ALL_DISTINCT (fn_labels a.ia_fn)` by fs[wf_function_def] >>
+  strip_tac >>
   `i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE` by
-    (qpat_x_assum `is_param_opcode _` mp_tac >> Cases_on `i.inst_opcode` >> simp[is_param_opcode_def]) >>
-  `?bb. lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
-        get_instruction bb f.if_state.vs_inst_idx = SOME i` by
-    metis_tac[active_inst_block_lookup] >>
-  `?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
-        get_instruction tb a.ia_state.vs_inst_idx = SOME a.ia_inst` by
-    metis_tac[active_inst_block_lookup] >>
-  Cases_on `f.if_fn = site.site_caller` >- (
-    `~(f.if_state.vs_current_bb = site.site_block.bb_label /\
-       f.if_state.vs_inst_idx = site.site_index)` by
-      (strip_tac >> fs[inl_site_layout_def, LET_THM] >> metis_tac[optionTheory.SOME_11]) >>
-    `(f.if_state.vs_current_bb = site.site_block.bb_label ==> f.if_state.vs_inst_idx <> site.site_index)` by
-      metis_tac[] >>
-    `lookup_block f.if_state.vs_current_bb site.site_caller.fn_blocks = SOME bb` by (simp[] >> (bossLib.gvs [])) >>
-    drule_all inl_site_layout_caller_inst >> simp[LET_THM] >> strip_tac >>
-    fs[inl_site_frame_position_def, inl_caller_pc_def, LET_THM] >>
-    metis_tac[optionTheory.SOME_11]) >>
-  fs[inl_site_frame_position_def] >> metis_tac[optionTheory.SOME_11]
+    (Cases_on `i.inst_opcode` >> gvs[is_param_opcode_def]) >>
+  drule_all inl_site_replay_retained_code >> simp[]
 QED
 
 Theorem inl_advance_retained_param_effect:
@@ -162,7 +143,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `?old. frame_reachable vs C cs cf.cf_params cf.cf_prov old cf.cf_fn cf.cf_inst cf.cf_state /\
          old.t_var = cf.cf_tvar` by
-    (drule inl_advance_saved_call_reachable >> disch_then (qspecl_then [`[]`, `cf`, `cs`] mp_tac) >> simp[]) >>
+    (drule fmp_stage_saved_source >> disch_then (qspecl_then [`[]`, `cf`, `cs`] mp_tac) >> simp[] >> metis_tac[]) >>
   `g.if_state.vs_labels = t.vs_labels` by
     (qpat_assum `frame_reachable vs C (cf::cs) PG G tn fn i s`
        (mp_tac o MATCH_MP inl_replay_reachable_env) >>

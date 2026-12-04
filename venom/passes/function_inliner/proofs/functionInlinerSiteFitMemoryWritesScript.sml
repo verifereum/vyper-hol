@@ -163,7 +163,7 @@ Proof
        `len`,`f.if_owner::MAP (\u. u.of_owner) U`,`f.if_state`,`t`] >> simp[]) >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
                  inl_memory_demand sites dyn lo {} a' b' ==> (a = a' <=> b = b')` by
-    metis_tac[inl_fit_memory_injective] >>
+    metis_tac[inl_empty_mask_injective] >>
   drule_all inl_fit_write_source_args >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 strip_assume_tac strip_assume_tac))

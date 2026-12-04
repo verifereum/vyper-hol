@@ -1,5 +1,7 @@
 Theory functionInlinerSiteStep
 Ancestors
+  lowerDloadSafetyStorageWriteEffects[qualified,ignore_grammar]
+  lowerDloadExternalMemory[qualified,ignore_grammar] lowerDloadExternalEffects[qualified,ignore_grammar]
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
   frameRelocationLocalSteps frameRelocationScalarSteps functionInlinerSiteLayout
   frameRelocationValues frameRelocationStoreSteps frameRelocationMemory
@@ -224,12 +226,6 @@ QED
 
 (* A repeated clone can still contain variable bindings from its last
    activation. Restrict its view to the current source activation. *)
-Definition inl_target_view_def:
-  inl_target_view f t =
-    t with vs_vars :=
-      FUN_FMAP (\v. t.vs_vars ' (f.if_var v)) (FDOM f.if_state.vs_vars)
-End
-
 Definition inl_memory_demand_def:
   inl_memory_demand sites dyn (lo:num) mask a b <=>
     a NOTIN mask /\
@@ -571,46 +567,6 @@ Proof
   simp[inl_frame_component_equality]
 QED
 
-Theorem inl_target_view_lookup:
-  lookup_var v f.if_state = SOME x /\ ~retpc_var f.if_fn v /\
-  inl_vars_agree sites dyn f t ==>
-  lookup_var v (inl_target_view f t) = lookup_var (f.if_var v) t
-Proof
-  simp[inl_vars_agree_def, lookup_var_def, FLOOKUP_DEF] >>
-  rpt strip_tac >> res_tac >>
-  gvs[inl_target_view_def, FUN_FMAP_DEF]
-QED
-
-Theorem inl_target_view_write:
-  f'.if_state = update_var v x f.if_state /\ f'.if_var = f.if_var /\
-  (!u. f.if_var u = f.if_var v ==> u = v) ==>
-  inl_target_view f' (update_var (f.if_var v) y t) =
-  update_var v y (inl_target_view f t)
-Proof
-  strip_tac >>
-  simp[inl_target_view_def, update_var_def, venom_state_component_equality] >>
-  simp[fmap_EXT, FUN_FMAP_DEF, FDOM_FUPDATE] >>
-  rpt strip_tac >>
-  rename1 `(t.vs_vars |+ (f.if_var v,y)) ' (f.if_var u) = _` >>
-  Cases_on `u = v` >> gs[FAPPLY_FUPDATE_THM, FUN_FMAP_DEF] >>
-  `f.if_var u <> f.if_var v` by metis_tac[] >> simp[]
-QED
-
-Theorem inl_eval_cloned_operand:
-  f.if_var = STRCAT prefix /\ inl_vars_agree sites dyn f t /\
-  (!v. op = Var v ==> ~retpc_var f.if_fn v /\
-                       ?x. lookup_var v f.if_state = SOME x) /\
-  (!l. op = Label l ==> ~MEM l labels) ==>
-  eval_operand (clone_operand prefix labels op) t =
-  eval_operand op (inl_target_view f t)
-Proof
-  Cases_on `op` >>
-  simp[clone_operand_def, eval_operand_def, inl_target_view_def] >>
-  rpt strip_tac >>
-  drule_all inl_target_view_lookup >>
-  simp[inl_target_view_def]
-QED
-
 Theorem inl_eval_operand:
   inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
   (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -742,40 +698,6 @@ Proof
   `v IN FDOM f.if_state.vs_vars` by gvs[FLOOKUP_DEF, AllCaseEqs()] >>
   `f.if_var v <> w` by metis_tac[] >>
   simp[] >> metis_tac[]
-QED
-
-Theorem inl_param_assign:
-  param.inst_opcode = PARAM /\ param.inst_operands = [Lit idx] /\
-  param.inst_outputs = [v] /\ w2n idx < LENGTH f.if_state.vs_params /\
-  i.inst_opcode = ASSIGN /\ i.inst_operands = [arg] /\
-  i.inst_outputs = [f.if_var v] /\ eval_operand arg t = SOME y ==>
-  step_inst_base param f.if_state =
-    OK (update_var v (EL (w2n idx) f.if_state.vs_params) f.if_state) /\
-  step_inst_base i t = OK (update_var (f.if_var v) y t)
-Proof
-  strip_tac >> simp[step_inst_base_def]
-QED
-
-Theorem inl_target_view_local_rel:
-  inl_vars_agree sites dyn f t /\
-  inl_site_memory_agree sites dyn lo mask f.if_state.vs_memory t.vs_memory ==>
-  local_rel (K F)
-    (\v x y. ~retpc_var f.if_fn v ==>
-       inl_value_agree sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
-         (op_taint (entry_taint with t_var := f.if_tvar) (Var v)) x y)
-    (\v x y. T) (inl_memory_demand sites dyn lo mask) (\s t. T)
-    f.if_state (inl_target_view f t)
-Proof
-  strip_tac >>
-  simp[local_rel_def, variables_agree_on_def] >>
-  conj_tac
-  >- simp[variable_domains_def, inl_target_view_def, lookup_var_def,
-          FLOOKUP_DEF, FUN_FMAP_DEF] >>
-  conj_tac
-  >- (simp[local_values_def] >> rpt strip_tac >>
-      drule_all inl_target_view_lookup >> strip_tac >>
-      fs[inl_vars_agree_def] >> res_tac >> gvs[]) >>
-  fs[inl_site_memory_demand, inl_target_view_def]
 QED
 
 Theorem inl_R_write:
@@ -1225,114 +1147,6 @@ Proof
   Cases_on `a` >> gvs[op_taint_def]
 QED
 
-Theorem inl_caller_arg:
-  inl_vars_agree sites dyn f t /\ f.if_var = I /\
-  f.if_state.vs_labels = t.vs_labels /\
-  inl_site_memory_agree sites dyn lo mask f.if_state.vs_memory t.vs_memory /\
-  eval_operand op f.if_state = SOME x /\
-  (!v. op = Var v ==> ~retpc_var f.if_fn v) ==>
-  ?y. eval_operand op t = SOME y
-Proof
-  strip_tac >>
-  drule_all inl_target_view_local_rel >> strip_tac >>
-  mp_tac (Q.INST [`inst` |-> `<|inst_id := 0; inst_opcode := ASSIGN;
-        inst_operands := [op]; inst_outputs := [out]|>`, `v` |-> `out`,
-      `s` |-> `f.if_state`, `t` |-> `inl_target_view f t`,
-      `P` |-> `K F`, `P'` |-> `K F`,
-      `ptr_rel` |-> `\v a b. ~retpc_var f.if_fn v ==>
-       inl_value_agree (sites:(num # num) |-> num # num # num) dyn
-         (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
-         (op_taint (entry_taint with t_var := f.if_tvar) (Var v)) a b`,
-      `ptr_rel'` |-> `\v a b. T`, `B` |-> `\v a b. T`,
-      `B'` |-> `\v a b. T`,
-      `R` |-> `inl_memory_demand (sites:(num # num) |-> num # num # num) dyn lo mask`,
-      `Obs` |-> `\s t. T`] (SPEC_ALL local_rel_assign)) >>
-  impl_tac >- (simp[] >> gvs[inl_target_view_def, combinTheory.K_DEF]) >>
-  strip_tac >>
-  Cases_on `op` >> fs[eval_operand_def]
-  >- (drule_all inl_target_view_lookup >> simp[] >>
-      disch_then (assume_tac o SYM) >> simp[]) >>
-  fs[inl_target_view_def]
-QED
-
-Theorem inl_param_assign_step:
-  inl_R lo D tn sites dyn clone_ids [f;caller] t /\
-  caller.if_var = I /\
-  caller.if_state.vs_labels = f.if_state.vs_labels /\
-  caller.if_state.vs_memory = f.if_state.vs_memory /\
-  param.inst_opcode = PARAM /\ param.inst_operands = [Lit idx] /\
-  param.inst_outputs = [v] /\ w2n idx < LENGTH f.if_state.vs_params /\
-  x = EL (w2n idx) f.if_state.vs_params /\
-  assn.inst_opcode = ASSIGN /\ assn.inst_operands = [arg] /\
-  assn.inst_outputs = [f.if_var v] /\
-  (eval_operand arg caller.if_state = SOME x \/
-   arg = Lit 0w /\ retpc_var f.if_fn v) /\
-  (!w. arg = Var w ==> ~retpc_var caller.if_fn w) /\
-  f'.if_state = update_var v x f.if_state /\
-  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
-  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
-  (!u. f.if_var u = f.if_var v ==> u = v) /\
-  (!u. u IN FDOM caller.if_state.vs_vars ==> u <> f.if_var v) /\
-  (!u. u <> v ==>
-    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
-    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
-    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) /\
-  (!y. eval_operand arg t = SOME y /\ ~retpc_var f.if_fn v ==>
-    inl_value_agree sites dyn (FLOOKUP f'.if_occ v) (FLOOKUP f'.if_prov v)
-      (op_taint (entry_taint with t_var := f'.if_tvar) (Var v)) x y) ==>
-  ?t'. step_inst_base param f.if_state = OK f'.if_state /\
-       step_inst_base assn t = OK t' /\
-       inl_R lo D tn sites dyn clone_ids [f';caller] t'
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `?y. eval_operand arg t = SOME y` by
-    (qpat_assum `inl_R _ _ _ _ _ _ _ _`
-       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
-     qpat_x_assum `eval_operand arg caller.if_state = _ \/ _`
-       (DISJ_CASES_THEN strip_assume_tac)
-     >- (mp_tac (Q.INST [`f` |-> `caller`, `op` |-> `arg`, `mask` |-> `tn.t_mem`]
-           (SPEC_ALL inl_caller_arg)) >> simp[]) >>
-     simp[eval_operand_def]) >>
-  qexists_tac `update_var (f.if_var v) y t` >>
-  `step_inst_base param f.if_state = OK f'.if_state /\
-   step_inst_base assn t = OK (update_var (f.if_var v) y t)` by
-    (drule_all inl_param_assign >> simp[]) >>
-  asm_rewrite_tac [] >> irule inl_R_write >>
-  simp[] >> conj_tac >- metis_tac[] >> qexists_tac `x` >> simp[]
-QED
-
-Theorem inl_retpc_assign_step:
-  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
-  param.inst_opcode = RETPC_PARAM /\ param.inst_operands = [Lit idx] /\
-  param.inst_outputs = [v] /\ retpc_var f.if_fn v /\
-  assn.inst_opcode = ASSIGN /\ assn.inst_operands = [Lit 0w] /\
-  assn.inst_outputs = [f.if_var v] /\
-  f'.if_state = update_var v f.if_state.vs_return_pc_token f.if_state /\
-  f'.if_fn = f.if_fn /\ f'.if_var = f.if_var /\
-  f'.if_owner = f.if_owner /\ f'.if_alloca_id = f.if_alloca_id /\
-  (!u. f.if_var u = f.if_var v ==> u = v) /\
-  (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
-  (!u. u <> v ==>
-    FLOOKUP f'.if_occ u = FLOOKUP f.if_occ u /\
-    FLOOKUP f'.if_prov u = FLOOKUP f.if_prov u /\
-    FLOOKUP f'.if_tvar u = FLOOKUP f.if_tvar u) ==>
-  ?t'. step_inst_base param f.if_state = OK f'.if_state /\
-       step_inst_base assn t = OK t' /\
-       inl_R lo D tn sites dyn clone_ids (f'::fs) t'
-Proof
-  strip_tac >> qexists_tac `update_var (f.if_var v) 0w t` >>
-  conj_tac >-
-    (qpat_assum `param.inst_opcode = RETPC_PARAM`
-       (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP (inl_step_opcode ``RETPC_PARAM``) th]) >>
-     asm_rewrite_tac [] >> POP_ASSUM_LIST (K ALL_TAC) >> simp[]) >>
-  conj_tac >-
-    (qpat_assum `assn.inst_opcode = ASSIGN`
-       (fn th => PURE_ONCE_REWRITE_TAC [MATCH_MP (inl_step_opcode ``ASSIGN``) th]) >>
-     asm_rewrite_tac [] >> POP_ASSUM_LIST (K ALL_TAC) >> simp[eval_operand_def]) >>
-  irule inl_R_write >> simp[] >>
-  qexists_tac `f.if_state.vs_return_pc_token` >> simp[]
-QED
-
 Triviality inl_site_memory_agree_mono:
   inl_site_memory_agree sites dyn lo mask sm tm /\ mask SUBSET mask' ==>
   inl_site_memory_agree sites dyn lo mask' sm tm
@@ -1581,40 +1395,6 @@ Proof
   simp_tac (srw_ss()) [Abbr`f0`, Abbr`t'`, Abbr`f'`]
 QED
 
-Theorem inl_R_restrict_maps:
-  inl_R lo D tn sites dyn clone_ids frames t /\
-  (!f id b z. MEM f frames /\ FLOOKUP f.if_state.vs_allocas id = SOME (b,z) ==>
-    (f.if_owner,id) IN live_sites) /\
-  (!f v id. MEM f frames /\ FLOOKUP f.if_occ v = SOME id ==> id IN live_sites) /\
-  (!f v b z. MEM f frames /\ FLOOKUP f.if_occ v = NONE /\
-    FLOOKUP f.if_prov v = SOME (b,z) /\ z <> 0 ==> (b,z) IN live_dyn) ==>
-  inl_R lo D tn (DRESTRICT sites live_sites) (DRESTRICT dyn live_dyn)
-    clone_ids frames t
-Proof
-  simp[inl_R_def, LET_THM, EVERY_MEM] >> rpt strip_tac
-  >- (fs[inl_vars_agree_def] >>
-      qpat_assum `!f. MEM f frames ==> _` (drule_then strip_assume_tac) >>
-      rename1 `MEM live frames` >> rpt strip_tac >>
-      qpat_assum `!v x. lookup_var v live.if_state = SOME x /\ _ ==> _`
-        (qspecl_then [`v`, `x`] mp_tac) >>
-      impl_tac >- (asm_rewrite_tac []) >> strip_tac >>
-      qexists_tac `y` >> asm_rewrite_tac [] >>
-      Cases_on `FLOOKUP live.if_occ v`
-      >- (Cases_on `FLOOKUP live.if_prov v` >> fs[inl_value_agree_def] >>
-          rename1 `FLOOKUP live.if_prov v = SOME span` >>
-          PairCases_on `span` >> fs[FLOOKUP_DRESTRICT] >> metis_tac[]) >>
-      fs[inl_value_agree_def, ld_value_agree_def, FLOOKUP_DRESTRICT] >>
-      metis_tac[])
-  >- (qpat_assum `!f. MEM f frames ==> _` (drule_then strip_assume_tac) >>
-      rename1 `MEM live frames` >>
-      qpat_assum `!id b z. FLOOKUP live.if_state.vs_allocas id = SOME (b,z) ==> _`
-        (qspecl_then [`aid`, `b`, `z`] mp_tac) >>
-      impl_tac >- (asm_rewrite_tac []) >> strip_tac >>
-      qexists_tac `c` >> simp[FLOOKUP_DRESTRICT] >> metis_tac[]) >>
-  fs[inl_site_memory_agree_def, ld_memory_agree_def, FLOOKUP_DRESTRICT] >>
-  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
-QED
-
 Theorem inl_dalloca_step:
   inst.inst_opcode = DALLOCA /\ inst.inst_operands = [op] /\
   inst.inst_outputs = [v] /\ eval_operand op s = SOME sz /\
@@ -1630,7 +1410,9 @@ Theorem inl_dalloca_step:
     s'.vs_memory = s.vs_memory /\ t'.vs_memory = t.vs_memory
 Proof
   strip_tac >> gs[dalloca_no_wrap_def] >>
-  `w2n s.vs_fmp + ceil32 (w2n sz) < dimword (:256)` by decide_tac >>
+  `venomLayout$ceil32 (w2n sz) + w2n s.vs_fmp < dimword (:256)` by
+    (irule (DECIDE ``(a:num) <= b /\ k + b < n ==> k + a < n``) >>
+     qexists_tac `w2n t.vs_fmp` >> asm_rewrite_tac[]) >>
   PURE_ONCE_REWRITE_TAC
     (map (MATCH_MP (inl_step_opcode ``DALLOCA``))
       [ASSUME ``inst.inst_opcode = DALLOCA``, ASSUME ``target.inst_opcode = DALLOCA``]) >>
@@ -1753,18 +1535,28 @@ Proof
   simp_tac (srw_ss()) [Abbr`f0`, Abbr`f'`, Abbr`t'`, Abbr`tn'`, Abbr`dyn'`, Abbr`b`, Abbr`c`, Abbr`z`]
 QED
 
-Theorem inl_eval_operands_rel:
-  !ops vals s. eval_operands ops s = SOME vals ==>
-    LIST_REL (\op v. eval_operand op s = SOME v) ops vals
+Theorem inl_eval_operands_list_rel:
+  !ops vs. eval_operands ops s = SOME vs <=>
+    LIST_REL (\op v. eval_operand op s = SOME v) ops vs
 Proof
-  Induct >> simp[eval_operands_def, AllCaseEqs()] >> metis_tac[]
+  Induct >> Cases_on `vs` >>
+  simp[eval_operands_def, AllCaseEqs()]
+QED
+
+Theorem inl_eval_operands_shape:
+  (eval_operands ops s = SOME [] <=> ops = []) /\
+  (eval_operands ops s = SOME (w::ws) <=>
+    ?op tail. ops = op::tail /\ eval_operand op s = SOME w /\
+      eval_operands tail s = SOME ws)
+Proof
+  Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
 QED
 
 Triviality inl_eval_storage_key:
   eval_operands ops s = SOME [key] ==>
   ?a. ops = [a] /\ eval_operand a s = SOME key
 Proof
-  strip_tac >> drule inl_eval_operands_rel >> simp[Once LIST_REL_cases]
+  strip_tac >> drule (iffLR inl_eval_operands_list_rel) >> simp[Once LIST_REL_cases]
 QED
 
 Triviality inl_eval_storage_pair:
@@ -1772,7 +1564,7 @@ Triviality inl_eval_storage_pair:
   ?a w. ops = [a;w] /\ eval_operand a s = SOME key /\
         eval_operand w s = SOME value
 Proof
-  strip_tac >> drule inl_eval_operands_rel >>
+  strip_tac >> drule (iffLR inl_eval_operands_list_rel) >>
   simp[Once LIST_REL_cases] >> simp[Once LIST_REL_cases] >> metis_tac[]
 QED
 
@@ -1818,24 +1610,6 @@ Proof
        occurrence_out_def, out_prov_def, out_taint_def]
 QED
 
-Triviality inl_store_step_taint:
-  i.inst_outputs = [] /\ i.inst_operands = [a;w] /\
-  eval_operand a s = SOME key ==>
-  (i.inst_opcode = SSTORE ==>
-     step_taint i s (sstore key x s) tn =
-       tn with t_stor := key_update tn.t_stor key (op_taint tn w)) /\
-  (i.inst_opcode = TSTORE ==>
-     step_taint i s (tstore key x s) tn =
-       tn with t_trans := key_update tn.t_trans key (op_taint tn w))
-Proof
-  strip_tac >> conj_tac >> strip_tac >>
-  simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
-       set_var_taint_def, DRESTRICT_UNIV, taint_component_equality,
-       mem_taint_def, step_writes_def, source_memory_write_ranges_def,
-       range_bytes_def, written_taint_def,
-       frameRelocationMemoryTheory.new_site_bytes_unchanged, sstore_def, tstore_def]
-QED
-
 Triviality inl_R_store_words:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ word_agree_except m x y ==>
   inl_R lo D (tn with t_stor := key_update tn.t_stor key m) sites dyn clone_ids
@@ -1878,7 +1652,11 @@ Proof
   Cases_on `t.vs_call_ctx.cc_static`
   >- (fs[MEM] >> simp[step_inst_base_opcode_eqs, inl_effect_result_def,
           dead_result_rel_def, halt_state_def, set_returndata_def, eval_operands_def]) >>
-  drule_all inl_store_step_taint >> disch_then (qspec_then `x` mp_tac) >>
+  mp_tac (Q.INST [`inst` |-> `i`, `a` |-> `a`, `v` |-> `w`,
+                    `s` |-> `f.if_state`, `key` |-> `key`, `x` |-> `x`, `tn` |-> `tn`]
+    (SPEC_ALL lowerDloadSafetyStorageWriteEffectsTheory.ld_storage_write_taint)) >>
+  impl_tac >- (qpat_assum `MEM i.inst_opcode _` mp_tac >>
+               REWRITE_TAC[MEM] >> metis_tac[]) >>
   drule_all inl_R_store_words >> disch_then (qspec_then `key` strip_assume_tac) >>
   `!s. f with <|if_state := s; if_occ := f.if_occ; if_prov := f.if_prov;
                  if_tvar := tn.t_var|> = f with if_state := s` by
@@ -1931,7 +1709,7 @@ Proof
    (!ops s b bs. eval_operands ops s = SOME (b::bs) <=>
       ?a as'. ops = a::as' /\ eval_operand a s = SOME b /\
               eval_operands as' s = SOME bs)` by
-    (conj_tac >> Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]) >>
+    simp[inl_eval_operands_shape] >>
   strip_tac
   >- (fs[inl_effect_outputs_def] >>
       `(?p. i.inst_operands = [p] /\ eval_operand p f.if_state = SOME off) /\
@@ -2041,9 +1819,7 @@ Theorem inl_clean_write_step:
     (step_inst_base j t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!ops s vs. eval_operands ops s = SOME vs <=>
-     LIST_REL (\op v. eval_operand op s = SOME v) ops vs` by
-    (Induct >> Cases_on `vs` >> simp[eval_operands_def, AllCaseEqs()]) >>
+  assume_tac (GEN_ALL (SPEC_ALL inl_eval_operands_list_rel)) >>
   `!m (data:word8 list) off.
      LENGTH (TAKE m (DROP off data ++ REPLICATE m 0w)) = m` by
     simp[LENGTH_TAKE] >>
@@ -2109,25 +1885,16 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Triviality inl_eval_operands_cons:
-  eval_operands ops s = SOME (x::xs) ==>
-  ?a as'. ops = a::as' /\ eval_operand a s = SOME x /\
-          eval_operands as' s = SOME xs
-Proof
-  Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
-QED
-
 Triviality inl_sha3_execution:
   i.inst_opcode = SHA3 /\ i.inst_outputs = [v] /\
   eval_operands i.inst_operands s = SOME [p;n] ==>
   step_inst_base i s = OK (update_var v
     (word_of_bytes T (0w:bytes32) (Keccak_256_w64 (read_memory (w2n p) (w2n n) s))) s)
 Proof
-  strip_tac >> drule inl_eval_operands_cons >> strip_tac >>
+  strip_tac >> drule (iffLR (CONJUNCT2 inl_eval_operands_shape)) >> strip_tac >>
   qpat_x_assum `eval_operands _ _ = SOME [_]`
-    (strip_assume_tac o MATCH_MP inl_eval_operands_cons) >>
-  rename1 `eval_operands tail s = SOME []` >>
-  Cases_on `tail` >> gvs[eval_operands_def, AllCaseEqs()] >>
+    (strip_assume_tac o MATCH_MP (iffLR (CONJUNCT2 inl_eval_operands_shape))) >>
+  gvs[CONJUNCT1 inl_eval_operands_shape] >>
   simp[step_inst_base_opcode_eqs, GSYM read_memory_def]
 QED
 
@@ -2142,11 +1909,11 @@ Triviality inl_log_execution:
 Proof
   strip_tac >>
   `LENGTH ops = LENGTH (topics ++ [n;p])` by
-    metis_tac[inl_eval_operands_rel, LIST_REL_LENGTH] >>
+    metis_tac[iffLR inl_eval_operands_list_rel, LIST_REL_LENGTH] >>
   `eval_operands (REVERSE ops) s = SOME (p::n::REVERSE topics)` by
     simp[eval_operands_reverse, REVERSE_APPEND] >>
-  drule inl_eval_operands_cons >> strip_tac >>
-  drule inl_eval_operands_cons >> strip_tac >>
+  drule (iffLR (CONJUNCT2 inl_eval_operands_shape)) >> strip_tac >>
+  drule (iffLR (CONJUNCT2 inl_eval_operands_shape)) >> strip_tac >>
   simp[step_inst_base_opcode_eqs, eval_operands_def, eval_operand_def,
        GSYM read_memory_def]
 QED
@@ -2214,14 +1981,6 @@ Proof
   simp[] >> irule inl_R_append_log >> simp[]
 QED
 
-Theorem inl_eval_operands_list_rel:
-  !ops vs. eval_operands ops s = SOME vs <=>
-    LIST_REL (\op v. eval_operand op s = SOME v) ops vs
-Proof
-  Induct >> Cases_on `vs` >>
-  simp[eval_operands_def, AllCaseEqs()]
-QED
-
 Triviality inl_create_opcode:
   ((i.inst_opcode = CREATE /\ salt_opt = NONE /\
     eval_operands i.inst_operands s = SOME [value;p;n]) \/
@@ -2233,9 +1992,9 @@ Triviality inl_create_opcode:
     else exec_create i s value p n salt_opt
 Proof
   strip_tac >>
-  imp_res_tac (iffLR inl_eval_operands_list_rel) >>
+  assume_tac (GEN_ALL (SPEC_ALL inl_eval_operands_list_rel)) >>
   fs[LIST_REL_CONS2] >>
-  simp[inl_step_opcode ``CREATE``, inl_step_opcode ``CREATE2``]
+  simp[inl_step_opcode ``CREATE``, inl_step_opcode ``CREATE2``, eval_operands_def]
 QED
 
 Triviality inl_create_abort:
@@ -2403,15 +2162,6 @@ Proof
   irule inl_create_success >> simp[Excl "consume_create_outcome_eq"] >> metis_tac[]
 QED
 
-Theorem inl_eval_operands_shape[local]:
-  (eval_operands ops s = SOME [] <=> ops = []) /\
-  (eval_operands ops s = SOME (w::ws) <=>
-    ?op tail. ops = op::tail /\ eval_operand op s = SOME w /\
-      eval_operands tail s = SOME ws)
-Proof
-  Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
-QED
-
 (* With evaluated operands, all three opcodes have the same finish. *)
 Theorem inl_external_call_normalize[local]:
   i.inst_outputs = [v] /\
@@ -2553,26 +2303,6 @@ Proof
        imm_taint_def, update_var_def, Excl "consume_call_outcome_eq"]
 QED
 
-Theorem inl_external_call_taint[local]:
-  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
-  i.inst_outputs = [v] /\ source_memory_write_ranges i s = [(d,z)] /\
-  u.vs_allocas = s.vs_allocas /\ u.vs_fmp = s.vs_fmp ==>
-  (step_taint i s (update_var v w u) tn).t_mem = tn.t_mem DIFF {a | d <= a /\ a < d + LENGTH (TAKE z
-    u.vs_returndata)} /\
-  (step_taint i s (update_var v w u) tn).t_var = tn.t_var |+ (v,{})
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `out_taint tn i s = {} /\ written_taint tn i s = {}` by
-    (qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
-     simp[out_taint_def, written_taint_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
-  fs[MEM, step_taint_def, mem_taint_def, step_writes_def,
-     frameRelocationMemoryTheory.new_site_bytes_unchanged, update_var_def,
-     range_bytes_def, set_var_taint_def, LENGTH_TAKE_EQ, MIN_DEF] >>
-  Cases_on `z < LENGTH u.vs_returndata` >> simp[] >>
-  Cases_on `z <= LENGTH u.vs_returndata` >> simp[] >>
-  `z = LENGTH u.vs_returndata` by decide_tac >> simp[]
-QED
-
 Theorem inl_external_call_rebuild[local]:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ i.inst_outputs = [v] /\
@@ -2621,8 +2351,21 @@ Proof
   `tn'.t_mem = tn.t_mem DIFF {a | w2n d <= a /\ a < w2n d + LENGTH bs} /\
    tn'.t_var = tn.t_var |+ (v,{})` by
     (simp_tac (srw_ss()) [Abbr `tn'`, Abbr `s'`, Abbr `bs`] >>
-     match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM] (GEN_ALL inl_external_call_taint)) >>
-     asm_rewrite_tac[]) >>
+     conj_tac
+     >- (`MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by
+           (REWRITE_TAC[MEM] >> metis_tac[]) >>
+         `(update_var v w u1).vs_allocas = f.if_state.vs_allocas /\
+          (update_var v w u1).vs_fmp = f.if_state.vs_fmp` by simp[update_var_def] >>
+         `(step_taint i f.if_state (update_var v w u1) tn).t_mem =
+             tn.t_mem DIFF {a | w2n d <= a /\
+                a < w2n d + LENGTH (TAKE (w2n z) (update_var v w u1).vs_returndata)}` by
+           (irule lowerDloadExternalMemoryTheory.ld_external_return_mem_taint >>
+            asm_rewrite_tac[]) >>
+         simp[update_var_def]) >>
+     mp_tac (Q.INST [`i` |-> `i`, `s` |-> `f.if_state`,
+                      `r` |-> `update_var v w u1`, `tn` |-> `tn`]
+       (SPEC_ALL lowerDloadExternalEffectsTheory.ld_external_clean_output)) >>
+     REWRITE_TAC[MEM] >> fs[set_var_taint_def]) >>
   `inl_site_memory_agree sites dyn lo tn'.t_mem u1.vs_memory u2.vs_memory` by
     (`TAKE (w2n z) u2.vs_returndata = bs` by simp[Abbr `bs`] >>
      map_every (fn q => qpat_assum q (fn th => once_rewrite_tac[th]))

@@ -291,27 +291,6 @@ Proof
   asm_rewrite_tac[] >> simp[]
 QED
 
-Theorem inl_fit_live_ordinary_next:
-  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
-  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
-  inl_fit_live vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
-  i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
-  (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  inl_fit_live vs C C' lo D site q'
-Proof
-  pure_rewrite_tac[inl_fit_live_def] >>
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
-  `inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn` by simp[inl_fit_at_def] >>
-  drule_all inl_fit_ordinary_next_at >> strip_tac >>
-  Cases_on `q'` >> fs[inl_fit_at_def,inl_fit_live_def] >>
-  qexistsl_tac [`n`,`owner`,`U`,`B`,`HP`,`occurrence_step owner HP H i post`,
-                `f'`,`fs`,`a'`,`suspended`,`sites`,`dyn`] >> simp[]
-QED
-
 Theorem inl_fit_live_history_ordinary_next:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\

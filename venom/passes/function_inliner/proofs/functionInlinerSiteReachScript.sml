@@ -11,15 +11,6 @@ Ancestors
   functionInlinerSiteReachTargetShape functionInlinerSiteReachSync
   oracleExecProps venomState venomInst venomWf list arithmetic
 
-Definition inliner_cut_safe_window_def:
-  inliner_cut_safe_window fn s <=>
-    ?bb i j.
-      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      revert_forward_pair bb i j /\ i < s.vs_inst_idx /\ s.vs_inst_idx <= j /\
-      revert_forward_pair
-        (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
-End
-
 (* Requests are observed at the executing instruction, with no premise about
    the fetch after it. Only the five external operations can grow the list. *)
 Theorem reach_aligned_request[local]:
@@ -194,7 +185,7 @@ Proof
           qexistsl_tac [`s.rc_stack`,`s.rc_params`,`s.rc_prov`,`s.rc_taint`,`s.rc_fn`,`s.rc_inst`,`s.rc_state`,
             `w.rw_sites`,`w.rw_dyn`,`inl_site_clone_ids site`,`w.rw_frame`,`[view]`,`w.rw_frame.if_var`] >>
           gvs[Abbr `q`,MEM] >> metis_tac[prim_recTheory.LESS_REFL]) >>
-      fs[inl_reach_forward_window_def,inliner_cut_safe_window_def,Abbr `q`]) >>
+      fs[inliner_cut_safe_window_def,Abbr `q`]) >>
   rpt gen_tac >>
   disch_then (strip_assume_tac o REWRITE_RULE[inliner_guarded_final_taint_def]) >>
   qabbrev_tac `q = <|rc_stack := stk; rc_params := PG; rc_prov := G; rc_taint := tn;

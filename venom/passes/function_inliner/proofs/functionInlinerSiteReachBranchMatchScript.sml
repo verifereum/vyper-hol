@@ -133,22 +133,12 @@ Proof
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    (conj_tac >- fs[inliner_shape_ok_def] >> metis_tac[inliner_shape_ctx_wf]) >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                      inl_reach_guarded_def, inl_reach_active_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  `MEM s.rc_fn (reachable_ctx C).ctx_functions /\ MEM s.rc_inst (fn_insts s.rc_fn)` by
-    metis_tac[functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx, raw_reachable_members] >>
-  `wf_function s.rc_fn /\ fn_inst_wf s.rc_fn /\ fn_defs_reach_uses s.rc_fn /\
-   opaque_use_ok s.rc_fn /\ label_positions_ok s.rc_inst` by
-    (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM, o1_ctx_shape_def, o1_fn_shape_def] >>
-     metis_tac[]) >>
-  `inst_wf s.rc_inst` by
-    metis_tac[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
+  drule_all inl_reach_source_shape >> strip_tac >>
   `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
     (irule scfg_frame_reachable_entry_root >>
      fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>

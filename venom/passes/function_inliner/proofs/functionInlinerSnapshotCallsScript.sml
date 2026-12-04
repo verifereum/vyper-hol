@@ -5,16 +5,6 @@ Ancestors
   functionInlinerPhiInvokeProjection o1PassContract o1FnScheduleDecompHelpers
   passSharedList venomWfProps venomWf unitShapeDefs venomInst list rich_list
 
-Theorem rewrite_inline_insts_keeps_invoke[local]:
-  !xs ops outs r k i.
-    MEM i xs /\ i.inst_opcode = INVOKE ==>
-    MEM i (FST (rewrite_inline_insts ops outs r xs k))
-Proof
-  Induct >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY, MEM_APPEND] >>
-  rpt strip_tac >> gvs[rewrite_inline_inst_def, is_param_opcode_def] >>
-  metis_tac[]
-QED
-
 Theorem rewrite_inline_blocks_invoke_mem[local]:
   i.inst_opcode = INVOKE ==>
   (MEM i (fn_insts_blocks (FST (rewrite_inline_blocks ops outs r bbs k))) <=>
@@ -26,7 +16,7 @@ Proof
   simp[rewrite_inline_blocks_map, MEM_MAP, PULL_EXISTS] >>
   rpt strip_tac >> first_assum (irule_at Any) >>
   simp[rewrite_inline_block_def, pairTheory.UNCURRY] >>
-  irule rewrite_inline_insts_keeps_invoke >> simp[]
+  irule rewrite_inline_insts_keeps_body >> simp[]
 QED
 
 Theorem inline_rewritten_invoke_fields[local]:

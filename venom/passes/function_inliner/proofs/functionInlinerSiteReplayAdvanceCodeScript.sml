@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayAdvanceCode
 Ancestors
+  cfgTransformProofs
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerContract
   functionInlinerSiteLayout functionInlinerSiteRel stackPlanTypes
   o1LowerDloadOccurrence ptrDiscipline unitShapeDefs unitTransformDefs memLocDefs
@@ -41,14 +42,6 @@ Proof
   fs[]
 QED
 
-Triviality inl_output_in_vars:
-  MEM i (fn_insts fn) /\ MEM v i.inst_outputs ==> MEM v (fn_all_vars fn)
-Proof
-  simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
-       fn_all_vars_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  rpt strip_tac >> qexists_tac `bb` >> simp[] >> qexists_tac `i` >> simp[]
-QED
-
 Theorem inl_eval_phis_dom:
   !instrs s t. eval_phis s instrs = OK t ==>
     FDOM t.vs_vars = FDOM s.vs_vars UNION
@@ -84,7 +77,7 @@ Proof
   >- (`inst_wf i` by (fs[active_inst_def, fn_inst_wf_def] >> metis_tac[EL_MEM]) >>
       `i.inst_opcode <> PHI` by metis_tac[simplifyCfgMergeSegmentTheory.scfg_step_OK_nonphi] >>
       drule_all step_inst_fdom >> simp[UNION_SUBSET, SUBSET_DEF] >>
-      metis_tac[active_inst_mem_fn_insts, inl_output_in_vars, SUBSET_DEF])
+      metis_tac[active_inst_mem_fn_insts, fn_insts_def, MEM_fn_insts_blocks_iff, inst_output_in_fn_all_vars, SUBSET_DEF])
   >- (drule_all inl_continue_terminator_vars >>
       metis_tac[inl_fit_enter_var_support]) >>
   irule inl_fit_enter_var_support >>

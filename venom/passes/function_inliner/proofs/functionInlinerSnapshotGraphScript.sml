@@ -1,7 +1,8 @@
 Theory functionInlinerSnapshotGraph
 Ancestors
+  functionInlinerCandidateReach
   functionInlinerSiteShape functionInlinerOrigin functionInlinerContract
-  functionInlinerCtxEntryLift concretizeAnalysisOwnership
+  concretizeAnalysisOwnership
   fcgDefs fcgAnalysisProps venomInst venomWf venomFnInstsProofs
   unitShapeDefs o1PassContract o1FnScheduleDecompHelpers o1ScheduleDecompHelpers irSupply
   fmpAnalysisProps fmpLowerProps list relation
@@ -14,80 +15,6 @@ Definition pending_invoke_def:
 End
 
 (* An edge that was removed can still be followed past the bypassed vertex. *)
-Theorem snapshot_rtc_bypass[local]:
-  (!a b. old a b /\ ~(new a b) ==> b = k /\ !c. old k c ==> new a c) /\
-  RTC old entry nm /\ nm <> k ==> RTC new entry nm
-Proof
-  strip_tac >>
-  `!e x. RTC old e x ==> RTC new e x \/ (x = k /\ !c. old k c ==> RTC new e c)`
-    by (ho_match_mp_tac RTC_INDUCT_RIGHT1 >> simp[] >>
-        rpt gen_tac >> strip_tac
-        >- (rename1 `RTC new e a` >> rename1 `old a b` >> Cases_on `new a b`
-            >- metis_tac[RTC_CASES2] >>
-            disj2_tac >> metis_tac[RTC_CASES2]) >>
-        metis_tac[]) >>
-  metis_tac[]
-QED
-
-Theorem snapshot_reachable_bypass[local]:
-  ctx_wf G /\ ctx_wf H /\ G.ctx_entry = H.ctx_entry /\
-  ctx_fn_names G = ctx_fn_names H /\
-  (!a b. fn_directly_calls G a b /\ ~(fn_directly_calls H a b) ==>
-         b = k /\ !c. fn_directly_calls G k c ==> fn_directly_calls H a c) /\
-  fcg_is_reachable (fcg_analyze G) nm /\ nm <> k ==>
-  fcg_is_reachable (fcg_analyze H) nm
-Proof
-  strip_tac >> drule_all fcg_analyze_reachable_sound >> strip_tac >>
-  imp_res_tac fcg_analyze_reachable_in_context >>
-  irule fcg_analyze_reachable_complete >>
-  fs[fcg_path_def] >> metis_tac[snapshot_rtc_bypass]
-QED
-
-Theorem snapshot_replaced_lookup[local]:
-  ALL_DISTINCT (MAP (\f. f.fn_name) (pre ++ caller::post)) /\
-  out.fn_name = caller.fn_name ==>
-  !nm. lookup_function nm (pre ++ out::post) =
-       if nm = caller.fn_name then SOME out
-       else lookup_function nm (pre ++ caller::post)
-Proof
-  strip_tac >> gen_tac >> Cases_on `nm = caller.fn_name` >> simp[]
-  >- (qpat_assum `out.fn_name = caller.fn_name` (SUBST1_TAC o SYM) >>
-      irule venomInstPropsTheory.lookup_function_self >> fs[MAP_APPEND]) >>
-  simp[lookup_function_def, callLayoutDefsTheory.FIND_APPEND_CASE, FIND_thm]
-QED
-
-Theorem snapshot_lost_edge[local]:
-  (!nm. lookup_function nm H.ctx_functions =
-        if nm = caller.fn_name then SOME out
-        else lookup_function nm G.ctx_functions) /\
-  lookup_function caller.fn_name G.ctx_functions = SOME caller /\
-  MEM selected (fn_insts caller) /\ selected.inst_id = sid /\
-  selected.inst_operands = Label k::args /\ fn_inst_ids_distinct caller /\
-  (!i. MEM i (fn_insts caller) /\ i.inst_opcode = INVOKE /\ i.inst_id <> sid ==>
-       MEM i (fn_insts out)) /\
-  fn_directly_calls G a b /\ ~(fn_directly_calls H a b) ==>
-  a = caller.fn_name /\ b = k
-Proof
-  simp[fn_directly_calls_def] >> rpt strip_tac >>
-  Cases_on `a = caller.fn_name` >> gvs[]
-  >- (rename1 `MEM i (fn_insts caller)` >> Cases_on `i.inst_id = selected.inst_id`
-      >- (`i = selected` by metis_tac[fn_insts_id_unique] >> gvs[]) >>
-      metis_tac[]) >>
-  metis_tac[]
-QED
-
-Theorem snapshot_copied_edge[local]:
-  lookup_function a H.ctx_functions = SOME out /\
-  lookup_function callee.fn_name G.ctx_functions = SOME callee /\
-  (!i target args. MEM i (fn_insts callee) /\ i.inst_opcode = INVOKE /\
-                   i.inst_operands = Label target::args ==>
-       ?j args'. MEM j (fn_insts out) /\ j.inst_opcode = INVOKE /\
-                 j.inst_operands = Label target::args') /\
-  fn_directly_calls G callee.fn_name b ==> fn_directly_calls H a b
-Proof
-  rw[fn_directly_calls_def] >> gvs[] >> first_x_assum drule >> simp[]
-QED
-
 Theorem snapshot_pending_transport[local]:
   G.ctx_functions = pre ++ caller::post /\
   H.ctx_functions = pre ++ out::post /\ out.fn_name = caller.fn_name /\
@@ -167,49 +94,19 @@ Proof
   >- (`callee <> caller` by metis_tac[] >>
       qpat_x_assum `MEM callee (reachable_ctx G).ctx_functions` mp_tac >>
       simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND] >> metis_tac[]) >>
-  `ctx_wf G` by
-    (pure_rewrite_tac[ctx_wf_def] >> conj_tac
-     >- (pure_rewrite_tac[ctx_distinct_fn_names_def, ctx_fn_names_def] >>
-         qpat_assum `inliner_shape_ok G`
-           (strip_assume_tac o SIMP_RULE bool_ss [inliner_shape_ok_def, LET_THM]) >>
-         first_assum ACCEPT_TAC) >>
-     `ctx_has_entry (reachable_ctx G)` by
-       fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def] >>
-     irule ctx_has_entry_lift >> qexists_tac `reachable_ctx G` >> simp[] >>
-     simp[reachable_ctx_def, MEM_FILTER]) >>
+  `ctx_wf G` by metis_tac[inliner_shape_ctx_wf] >>
   `ctx_inst_ids_distinct G /\ fn_inst_ids_distinct caller` by
     (qpat_x_assum `inliner_shape_ok G` mp_tac >>
      simp[inliner_shape_ok_def, EVERY_MEM, wf_function_def, MEM_APPEND] >>
      metis_tac[]) >>
-  `G.ctx_entry = H.ctx_entry /\ ctx_fn_names G = ctx_fn_names H` by
-    simp[Abbr `H`, ctx_fn_names_def, MAP_APPEND] >>
-  `ctx_wf H` by metis_tac[ctx_wf_names_entry] >>
-  `(!nm. lookup_function nm H.ctx_functions =
-         if nm = caller.fn_name then SOME out
-         else lookup_function nm G.ctx_functions) /\
-   lookup_function caller.fn_name G.ctx_functions = SOME caller /\
-   lookup_function callee.fn_name G.ctx_functions = SOME callee` by
-    (qpat_x_assum `ctx_wf G` mp_tac >>
-     simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> strip_tac >>
-     conj_tac >- (irule snapshot_replaced_lookup >> simp[]) >>
-     simp[venomInstPropsTheory.lookup_function_self, MEM_APPEND] >>
-     irule venomInstPropsTheory.lookup_function_self >>
-     qpat_x_assum `MEM callee (reachable_ctx G).ctx_functions` mp_tac >>
-     simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND]) >>
+  `!nm. nm <> callee.fn_name ==>
+       (fcg_is_reachable (fcg_analyze H) nm <=> fcg_is_reachable (fcg_analyze G) nm)` by
+    (rpt strip_tac >> simp[Abbr `H`] >> irule inline_at_site_reachable_other >>
+     metis_tac[]) >>
   `!nm. fcg_is_reachable (fcg_analyze H) nm ==>
         fcg_is_reachable (fcg_analyze G) nm` by
     (simp[Abbr `H`] >> metis_tac[inline_at_site_reachable_name]) >>
-  `!nm. nm <> callee.fn_name /\ fcg_is_reachable (fcg_analyze G) nm ==>
-        fcg_is_reachable (fcg_analyze H) nm` by
-    (rpt strip_tac >> irule snapshot_reachable_bypass >> simp[] >>
-     qexistsl_tac [`G`, `callee.fn_name`] >> simp[] >>
-     rpt strip_tac >>
-     `a = caller.fn_name /\ b = callee.fn_name` by
-       (irule snapshot_lost_edge >> simp[] >>
-        qexistsl_tac [`G`, `H`, `args`, `out`, `call`] >> simp[]) >>
-     gvs[] >> irule snapshot_copied_edge >> simp[] >>
-     qexistsl_tac [`G`, `callee`] >> simp[] >> first_assum ACCEPT_TAC) >>
-  conj_tac >- metis_tac[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   irule snapshot_pending_transport >>
   simp[] >> qexistsl_tac [`caller`, `out`, `post`, `pre`] >>
   simp[] >> rpt strip_tac >>

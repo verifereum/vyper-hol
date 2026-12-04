@@ -1,5 +1,7 @@
 Theory functionInlinerSiteReachOperands
 Ancestors
+  words
+  lowerDloadSafetyValues o1LowerDloadJointScalar
   functionInlinerSiteReachSync simplifyCfgAvailability simplifyCfgFramePrefixes
   frameRawProjection o1LowerDloadJointCompare frameRelocationGuardedValues
   contextCodegenRelProps fnFrameBoundaryEntryParams cfgNormSupplySim
@@ -14,34 +16,6 @@ Ancestors
   ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound stackPlanTypes
   functionInlinerSiteCall functionInlinerSiteShape
 
-Theorem aligned_source_shape[local]:
-  !vs C fn i s. raw_reachable vs C fn i s ==> inliner_shape_ok C ==>
-  MEM fn (reachable_ctx C).ctx_functions /\
-  o1_fn_shape (reachable_ctx C) fn /\ fn_defs_reach_uses fn
-Proof
-  ho_match_mp_tac raw_reachable_strongind >> rpt conj_tac >> rpt gen_tac >>
-  strip_tac >> strip_tac
-  >- (`fn.fn_name = name /\ MEM fn C.ctx_functions` by
-        metis_tac[lookup_function_selected_name, lookup_function_MEM] >>
-      `ctx_wf C` by
-        (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_distinct_fn_names_def,
-            ctx_has_entry_def, ctx_fn_names_def] >> metis_tac[MEM_MAP]) >>
-      `MEM fn (reachable_ctx C).ctx_functions` by
-        simp[reachable_ctx_def, MEM_FILTER, fcg_analyze_entry_reachable] >>
-      fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM])
-  >> rename [`raw_reachable vs C caller ci st`,
-             `decode_invoke ci = SOME (nm,ops)`,
-             `lookup_function nm C.ctx_functions = SOME callee`] >>
-  `MEM caller (reachable_ctx C).ctx_functions /\ MEM ci (fn_insts caller)` by
-    metis_tac[raw_reachable_members] >>
-  `ci.inst_operands = Label nm::ops` by gvs[decode_invoke_def, AllCaseEqs()] >>
-  `MEM callee (reachable_ctx C).ctx_functions` by
-    (drule_all inliner_root_invoke >> strip_tac >> gvs[] >>
-     fs[inliner_shape_ok_def, LET_THM, reachable_ctx_def, MEM_FILTER] >>
-     metis_tac[lookup_function_selected_name, lookup_function_MEM]) >>
-  fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM]
-QED
-
 Theorem aligned_source_cursor[local]:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s ==>
@@ -49,13 +23,10 @@ Theorem aligned_source_cursor[local]:
   (!v. MEM (Var v) i.inst_operands ==> v IN FDOM s.vs_vars)
 Proof
   strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all aligned_source_shape >> strip_tac >>
-  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
+  drule_all inl_reach_source_shape >> strip_tac >>
   `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
     (irule scfg_frame_reachable_entry_root >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def, inliner_shape_ok_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>
   `i.inst_opcode <> PHI` by
     (drule_all scfg_frame_reach_decompose >> strip_tac >>
@@ -64,7 +35,7 @@ Proof
      fs[get_instruction_def, AllCaseEqs()] >>
      metis_tac[cfgNormSupplySimTheory.supply_body_non_phi]) >>
   simp[] >> rpt strip_tac >>
-  `IS_SOME (lookup_var v s)` by metis_tac[scfg_frame_operand_defined] >>
+  `IS_SOME (lookup_var v s)` by metis_tac[inl_reach_source_operands] >>
   Cases_on `v IN FDOM s.vs_vars` >> gvs[lookup_var_def, FLOOKUP_DEF]
 QED
 
@@ -162,7 +133,7 @@ Theorem aligned_fields_id[local]:
   aligned_inst_fields I i i
 Proof
   irule aligned_fields_mapped >>
-  `inl_map_operand I = I` by (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+  `inl_map_operand I = I` by simp[inl_map_operand_id] >>
   simp[inl_operands_mapped_def, MAP_ID]
 QED
 
@@ -434,14 +405,13 @@ Proof
   metis_tac[aligned_prov_unique]
 QED
 
-Theorem inl_reach_aligned_address:
+Theorem inl_reach_aligned_value_pair:
   inl_reach_aligned vs C C' lo D site s t w /\
   (!v. a = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v) /\
-  op_taint s.rc_taint a = {} /\
   eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME y ==>
   ?x. eval_operand a s.rc_state = SOME x /\
       inl_value_agree w.rw_sites w.rw_dyn
-        (op_prov w.rw_occ a) (op_prov s.rc_prov a) {} x y
+        (op_prov w.rw_occ a) (op_prov s.rc_prov a) (op_taint s.rc_taint a) x y
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
@@ -458,4 +428,72 @@ Proof
     simp[taint_component_equality] >>
   drule_all inl_eval_operand >> disch_then (qspec_then `s.rc_taint` mp_tac) >>
   Cases_on `a` >> gvs[inl_map_operand_def]
+QED
+
+Theorem inl_reach_aligned_address:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  (!v. a = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v) /\
+  op_taint s.rc_taint a = {} /\
+  eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME y ==>
+  ?x. eval_operand a s.rc_state = SOME x /\
+      inl_value_agree w.rw_sites w.rw_dyn
+        (op_prov w.rw_occ a) (op_prov s.rc_prov a) {} x y
+Proof
+  strip_tac >> drule_all inl_reach_aligned_value_pair >> simp[]
+QED
+
+Theorem inl_reach_aligned_range_bytes:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  access_ok lo s.rc_prov f s.rc_inst s.rc_state /\
+  ~in_revert_forward f s.rc_state /\
+  inl_value_agree w.rw_sites w.rw_dyn
+    (op_prov w.rw_occ a) (op_prov s.rc_prov a) {} x y /\
+  (if writing then mem_write_ops s.rc_inst else mem_read_ops s.rc_inst) = SOME io /\
+  io.iao_ofst = a /\
+  MEM (w2n x,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges)
+    s.rc_inst s.rc_state) ==>
+  !k mask. k < len /\ w2n x + k NOTIN mask ==>
+    inl_memory_demand w.rw_sites w.rw_dyn lo mask (w2n x+k) (w2n y+k)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
+  `occurrence_env_ok (dyn_floor C vs) w.rw_births
+    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
+    fs[occurrence_annotation_ok_def] >>
+  `!b c z. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
+    b+z < dimword (:256) /\ c+z < dimword (:256)` by
+    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
+  `len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
+   (?id b c sz j. FLOOKUP w.rw_sites id = SOME (b,c,sz) /\
+                 j+len <= sz /\ w2n x = b+j /\ w2n y = c+j) \/
+   (?b c sz j. FLOOKUP w.rw_dyn (b,sz) = SOME c /\
+              j+len <= sz /\ w2n x = b+j /\ w2n y = c+j)` suffices_by
+    (disch_tac >> rpt gen_tac >> strip_tac >> irule inl_range_demands >>
+     conj_tac >- simp[] >> qexists_tac `len` >> simp[]) >>
+  irule inl_access_range >> goal_assum (drule_at Any) >> simp[] >>
+  goal_assum (drule_at Any) >> simp[] >>
+  qexistsl_tac [`f`, `s.rc_inst`, `io`, `s.rc_state`] >> simp[] >>
+  Cases_on `writing` >> fs[ld_joint_geometry_def] >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem inl_reach_source_clean_operand:
+  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
+  ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] /\
+  (!v. ~retpc_use_ok i v) /\ ~is_pointer_preserving_op i.inst_opcode /\
+  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] ==>
+  !op. MEM op i.inst_operands ==>
+    op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v) /\
+    ((FILTER ($= op) i.inst_operands = [op] ==>
+      !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==>
+           io.iao_ofst <> op) ==> op_prov G op = NONE)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> rpt strip_tac
+  >- (drule_all ld_numeric_operand_untainted >> simp[])
+  >- metis_tac[ld_active_operand_non_retpc] >>
+  metis_tac[inl_scalar_operand_provenance]
 QED

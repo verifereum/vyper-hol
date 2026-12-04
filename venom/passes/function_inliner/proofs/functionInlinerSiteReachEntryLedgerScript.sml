@@ -32,7 +32,7 @@ Proof
   >- metis_tac[]
   >- (fs[inl_reach_return_copy_def] >>
       Cases_on `k` >> gvs[inl_reach_copy_steps_def]) >>
-  fs[inl_reach_forward_window_def]
+  fs[inliner_cut_safe_window_def]
 QED
 
 Theorem inl_reach_entry_ledger:

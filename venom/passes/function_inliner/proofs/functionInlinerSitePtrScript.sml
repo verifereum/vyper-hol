@@ -1,5 +1,7 @@
 Theory functionInlinerSitePtr
 Ancestors
+  functionInlinerSiteFitFreshVars
+  lowerDloadPtrStatic
   functionInlinerSiteShape functionInlinerSiteInv functionInlinerContract
   functionInlinerDefs functionInlinerPtrCheck ptrDiscipline callLayoutDefs
   fnFrameBoundaryEntryParams concretizeAnalysisRoots fnPlanLineageDemand
@@ -1555,8 +1557,8 @@ Theorem inline_pruned_output_on_path[local]:
     MEM v (EL j bb.bb_instructions).inst_outputs /\ v IN fn_pv P fn ==>
     v IN fn_pv P (reachable_fn fn)
 Proof
-  strip_tac >> completeInduct_on `n` >> gen_tac >>
-  completeInduct_on `j` >> rpt strip_tac >>
+  strip_tac >> ho_match_mp_tac functionInlinerSiteShapeTheory.inline_path_writer_induct >>
+  map_every qx_gen_tac [`n`, `j`] >> strip_tac >> rpt strip_tac >>
   `MEM (EL j bb.bb_instructions) bb.bb_instructions` by simp[EL_MEM] >>
   `fn_reachable fn bb.bb_label` by metis_tac[inline_pruned_path_endpoint] >>
   drule_all inline_pruned_output_cases >> strip_tac
@@ -1689,24 +1691,6 @@ Proof
   simp[FINITE_ptr_roots, inline_pruned_root_subsets]
 QED
 
-Theorem inline_pruned_ptr_use[local]:
-  pv' SUBSET pv /\ (!v. MEM (Var v) i.inst_operands ==> (v IN pv' <=> v IN pv)) /\
-  ptr_use_ok P pv i ==> ptr_use_ok P pv' i
-Proof
-  simp[ptr_use_ok_def, SUBSET_DEF] >> strip_tac >> conj_tac
-  >- (strip_tac >> first_x_assum drule >> strip_tac >>
-      qexistsl_tac [`nm`, `args`] >> simp[] >> metis_tac[]) >>
-  `!u w. i.inst_operands = [Var u; Var w] ==>
-      ((u IN pv /\ w IN pv) <=> (u IN pv' /\ w IN pv'))` by
-    (rpt gen_tac >> strip_tac >>
-     `MEM (Var u) i.inst_operands /\ MEM (Var w) i.inst_operands` by simp[] >>
-     metis_tac[]) >>
-  gen_tac >> disch_tac >>
-  qpat_x_assum `!v. MEM (Var v) i.inst_operands /\ _ ==> _`
-    (qspec_then `v` mp_tac) >>
-  impl_tac >- metis_tac[] >> simp[]
-QED
-
 Theorem inline_pruned_inst_rows[local]:
   fn_ptr_ok P fn /\ MEM i (fn_insts (reachable_fn fn)) /\
   (!v. MEM (Var v) i.inst_operands ==>
@@ -1728,8 +1712,7 @@ Proof
   qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
   simp[] >> strip_tac >> simp[] >>
   conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-  irule inline_pruned_ptr_use >> qexists_tac `fn_pv P fn` >>
-  simp[inline_pruned_pv_subset]
+  metis_tac[ptr_use_ok_cong]
 QED
 
 Theorem inline_pruned_affine[local]:
@@ -1961,51 +1944,6 @@ Proof
   simp[inline_ptr_ok_singleton_checks] >> metis_tac[pairTheory.PAIR_EQ, optionTheory.SOME_11]
 QED
 
-Theorem inline_one_site_nonsynth_origin:
-  inline_one_site caller callee site_id ist = SOME (out,ist') /\
-  MEM i (fn_insts out) /\ i.inst_opcode <> ASSIGN /\
-  i.inst_opcode <> JMP /\ i.inst_opcode <> PHI ==>
-  MEM i (fn_insts caller) \/
-  ?j. MEM j (fn_insts callee) /\ j.inst_opcode = i.inst_opcode /\
-      i.inst_operands = MAP (clone_operand (inline_prefix ist.is_inline_count)
-                                           (fn_labels callee)) j.inst_operands
-Proof
-  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
-  simp[] >> CASE_TAC >> rpt strip_tac >> gvs[] >>
-  qabbrev_tac `mid = SND (inline_call_site (inline_prefix ist.is_inline_count)
-      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
-      ist.is_next_inst_id caller callee x0 x1)` >>
-  `MEM i (fn_insts mid)` by metis_tac[fix_inline_phis_nonphi_origin] >>
-  qpat_x_assum `MEM i (fn_insts mid)` mp_tac >> simp[Abbr `mid`] >> strip_tac >>
-  drule_all inline_call_site_fields_origin >> strip_tac >- simp[] >>
-  fs[inline_inst_fields_def, MEM_fn_insts_blocks_iff] >>
-  `?cb. MEM cb (clone_function (inline_prefix ist.is_inline_count) callee).fn_blocks /\
-        MEM ri cb.bb_instructions` by
-    metis_tac[rewrite_inline_blocks_survivor] >>
-  `MEM ri (fn_insts (clone_function (inline_prefix ist.is_inline_count) callee))` by
-    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  drule clone_function_inst_origin >> strip_tac >>
-  gvs[clone_instruction_def] >> metis_tac[]
-QED
-
-Theorem inline_clone_write_offset[local]:
-  j.inst_opcode = i.inst_opcode /\
-  i.inst_operands = MAP (clone_operand p labels) j.inst_operands /\
-  mem_write_ops i = SOME ops /\ ops.iao_ofst = Var v ==>
-  ?src u. mem_write_ops j = SOME src /\ src.iao_ofst = Var u /\
-          v = STRCAT p u /\ MEM (Var u) j.inst_operands
-Proof
-  strip_tac >>
-  `OPTREL (\a b. a.iao_ofst = clone_operand p labels b.iao_ofst /\
-                 MEM b.iao_ofst j.inst_operands)
-          (mem_write_ops i) (mem_write_ops j)` by
-    (irule mssa_write_offset_map >> simp[]) >>
-  Cases_on `mem_write_ops j` >> gvs[] >>
-  rename1 `mem_write_ops j = SOME src` >>
-  Cases_on `src.iao_ofst` >> gvs[clone_operand_def, SF boolSimps.COND_elim_ss]
-QED
-
 Theorem inline_write_offset_operand[local]:
   mem_write_ops i = SOME ops ==>
   MEM ops.iao_ofst i.inst_operands /\ i.inst_opcode <> ASSIGN /\
@@ -2046,7 +1984,17 @@ Proof
   >- (rpt gen_tac >> strip_tac >> drule inline_write_offset_operand >> strip_tac >>
       drule_all inline_one_site_nonsynth_origin >> strip_tac
       >- metis_tac[] >>
-      drule_all inline_clone_write_offset >> strip_tac >> gvs[] >> metis_tac[]) >>
+      `!op v. clone_operand (inline_prefix ist.is_inline_count) (fn_labels callee) op =
+                Var v ==> ?u. op = Var u /\ v = STRCAT (inline_prefix ist.is_inline_count) u` by
+        (Cases >> simp[clone_operand_def, SF boolSimps.COND_elim_ss]) >>
+      `i.inst_opcode = j.inst_opcode` by simp[] >>
+      drule_all inline_ptr_mapped_write >> strip_tac >>
+      qpat_assum `!i ops v. MEM i (fn_insts callee) /\ _ ==> _`
+        (drule_all_then strip_assume_tac) >>
+      qpat_assum `!i v. MEM i (fn_insts callee) /\ _ ==> _`
+        (drule_all_then strip_assume_tac) >>
+      qpat_x_assum `v = _` SUBST1_TAC >>
+      qpat_x_assum `p = _` SUBST_ALL_TAC >> metis_tac[]) >>
   rpt strip_tac >> drule inline_one_site_nonsynth_origin >>
   disch_then (qspec_then `i` mp_tac) >> simp[] >> strip_tac
   >- (qpat_x_assum `!i. MEM i (fn_insts caller) /\ _ ==> _`
@@ -2218,19 +2166,11 @@ Theorem inline_ptr_caller_var_fresh[local]:
   !s. v <> STRCAT (inline_prefix ist.is_inline_count) s
 Proof
   strip_tac >>
-  `MEM v i.inst_outputs \/ ?op. MEM op i.inst_operands /\
-        MEM v (case op of Var x => [x] | _ => [])` by
-    (simp[] >> disj2_tac >> qexists_tac `Var v` >> simp[]) >>
-  `~isPREFIX "inl" v \/ ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) v` by
-    (qpat_x_assum `inliner_site_fresh _ _` mp_tac >>
-     simp[inliner_site_fresh_def, EVERY_MEM, MEM_FLAT, MEM_MAP, PULL_EXISTS,
-          Excl "isPREFIX", Excl "isPREFIX_def"] >>
-     fs[fn_insts_def, MEM_fn_insts_blocks_iff, Excl "isPREFIX", Excl "isPREFIX_def"] >>
+  `MEM v (fn_all_vars caller)` by
+    (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
      metis_tac[cfgTransformProofsTheory.inst_output_in_fn_all_vars,
                cfgTransformProofsTheory.inst_operand_var_in_fn_all_vars]) >>
-  `~isPREFIX (inline_prefix ist.is_inline_count) v` by
-    (irule functionInlinerWfTheory.inline_label_bound_fresh >> metis_tac[]) >>
-  metis_tac[stringTheory.isPREFIX_STRCAT]
+  metis_tac[inl_fit_reachable_var_fresh]
 QED
 
 Theorem inline_ptr_roots_regions[local]:

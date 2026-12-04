@@ -168,7 +168,7 @@ Triviality inl_replay_retained_fetch:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   Cases_on `fs`
-  >- (`inl_map_operand I = I` by (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+  >- (`inl_map_operand I = I` by simp[inl_map_operand_id] >>
       `i.inst_opcode <> PHI` by simp[] >>
       fs[] >> drule_all inl_replay_plain_fetch >> strip_tac >>
       qexists_tac `i` >> fs[inl_site_frame_position_def]) >>

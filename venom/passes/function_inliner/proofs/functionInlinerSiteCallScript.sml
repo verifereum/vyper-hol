@@ -1,5 +1,6 @@
 Theory functionInlinerSiteCall
 Ancestors
+  algebraicOptCmpBlockProofs
   functionInlinerSiteRel o1LowerDloadStackFrontier allocaFrontierBound
   ptrDiscipline venomMemProofs venomExecSemantics venomInstProofs1 venomInst
   venomState dftCommutation venomExecProofs instIdxIndep finite_map pred_set
@@ -169,18 +170,6 @@ Proof
       inl_vars_agree_def, lookup_var_def, ld_shared_agree_def]
 QED
 
-Theorem inl_get_instruction_at_suffix:
-  DROP n bb.bb_instructions = i::suffix ==>
-  get_instruction bb n = SOME i
-Proof
-  strip_tac >>
-  `n < LENGTH bb.bb_instructions` by
-    (spose_not_then assume_tac >>
-     `DROP n bb.bb_instructions = []` by simp[arithmeticTheory.GREATER_EQ] >>
-     gvs[]) >>
-  drule HD_DROP >> simp[get_instruction_def]
-QED
-
 Theorem inl_exec_return_assigns:
   !copy ops outs vals t t' bb.
     LENGTH ops = LENGTH outs /\
@@ -197,7 +186,7 @@ Proof
   >- (Cases >> Cases >> simp[bind_outputs_def] >>
       rpt strip_tac >> gvs[eval_operands_def, bind_outputs_def] >>
       `get_instruction bb t.vs_inst_idx = SOME jmp` by
-        metis_tac[inl_get_instruction_at_suffix] >>
+        metis_tac[ao_cmp_get_instruction_drop] >>
       simp[Once exec_block_def, step_inst_non_invoke, step_inst_base_def,
            jump_to_def, is_terminator_def]) >>
   rpt gen_tac >> Cases_on `ops` >> Cases_on `outs` >> simp[] >>
@@ -209,7 +198,7 @@ Proof
   rename1 `exec_block _ _ _ _ = OK (jump_to _ st_final)` >>
   rename1 `DROP start.vs_inst_idx bb.bb_instructions = i::(rest ++ [jmp])` >>
   `get_instruction bb start.vs_inst_idx = SOME i` by
-    metis_tac[inl_get_instruction_at_suffix, APPEND] >>
+    metis_tac[ao_cmp_get_instruction_drop, APPEND] >>
   simp[Once exec_block_def, step_inst_non_invoke, step_inst_base_opcode_eqs,
        is_terminator_def] >>
   `!v. MEM (Var v) operands ==> dest <> v` by metis_tac[] >>
@@ -218,9 +207,7 @@ Proof
   `bind_outputs destinations values (update_var dest word start) = SOME st_final` by
     gvs[bind_outputs_def] >>
   `DROP (SUC start.vs_inst_idx) bb.bb_instructions = rest ++ [jmp]` by
-    (qpat_x_assum `DROP start.vs_inst_idx _ = _`
-       (mp_tac o AP_TERM ``DROP 1 : instruction list -> instruction list``) >>
-     simp[DROP_DROP_T, arithmeticTheory.ADD1]) >>
+    metis_tac[ao_cmp_get_instruction_drop] >>
   first_x_assum (qspecl_then [`operands`,`destinations`,`values`,
     `update_var dest word start with vs_inst_idx := SUC start.vs_inst_idx`,
     `st_final with vs_inst_idx := SUC start.vs_inst_idx`,`bb`] mp_tac) >>

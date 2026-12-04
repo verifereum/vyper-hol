@@ -128,38 +128,6 @@ Proof
   fs[]
 QED
 
-Theorem inliner_raw_prefix_shape:
-  inliner_shape_ok C /\ raw_reachable vs C fn inst s ==>
-  opaque_use_ok fn /\ inst_wf inst /\ wf_function fn
-Proof
-  strip_tac >>
-  `ctx_wf C` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
-        ctx_has_entry_def, ctx_fn_names_def, reachable_ctx_def, MEM_MAP, MEM_FILTER] >>
-     metis_tac[]) >>
-  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
-  drule_then strip_assume_tac raw_reachable_members >>
-  fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
-  `o1_fn_shape (reachable_ctx C) fn` by metis_tac[] >>
-  fs[o1_fn_shape_def, fn_shape_ok_def, fn_inst_wf_fn_insts, EVERY_MEM] >>
-  metis_tac[]
-QED
-
-Theorem entered_active_non_phi[local]:
-  wf_function fn /\ enters_block fn s t /\ active_inst fn inst t ==>
-  inst.inst_opcode <> PHI
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  drule_all active_inst_block_lookup >> strip_tac >>
-  fs[enters_block_def] >>
-  drule_then assume_tac eval_phis_preserves_current_bb >>
-  gvs[get_instruction_def, AllCaseEqs()] >>
-  irule phi_prefix_not_phi >> simp[] >>
-  `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
-  fs[bb_well_formed_def]
-QED
-
 Theorem raw_prefix_non_phi[local]:
   wf_function fn /\ raw_reachable vs C fn inst s ==> inst.inst_opcode <> PHI
 Proof

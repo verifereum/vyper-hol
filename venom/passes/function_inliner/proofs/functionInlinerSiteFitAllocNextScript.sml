@@ -132,26 +132,6 @@ Proof
   fs[] >> metis_tac[]
 QED
 
-Triviality inl_fit_value_maps:
-  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
-  inl_value_agree sites dyn h g mask x y ==>
-  inl_value_agree sites' dyn' h g mask x y
-Proof
-  Cases_on `h` >-
-    (Cases_on `g` >> simp[inl_value_agree_def] >>
-     PairCases_on `x'` >> simp[inl_value_agree_def, SUBMAP_FLOOKUP_EQN] >> metis_tac[]) >>
-  simp[inl_value_agree_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
-       SUBMAP_FLOOKUP_EQN] >> metis_tac[]
-QED
-
-Triviality inl_fit_param_maps:
-  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
-  inl_param_values sites dyn HP PG src dst ==>
-  inl_param_values sites' dyn' HP PG src dst
-Proof
-  simp[inl_param_values_def] >> metis_tac[inl_fit_value_maps]
-QED
-
 Triviality inl_fit_idx_relation:
   inl_R lo D tn sites dyn ids (f::fs) t ==>
   !si ti. inl_R lo D tn sites dyn ids
@@ -165,14 +145,6 @@ Proof
        vs_current_bb := s.vs_current_bb; vs_inst_idx := k|> =
        s with vs_inst_idx := k` by simp[venom_state_component_equality] >>
   simp[]
-QED
-
-Triviality inl_fit_param_advance:
-  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
-  inl_param_values sites dyn HP PG src dst /\ src' = src /\ dst' = dst ==>
-  inl_param_values sites' dyn' HP PG src' dst'
-Proof
-  metis_tac[inl_fit_param_maps]
 QED
 
 Triviality inl_fit_alloca_result_fields:
@@ -329,12 +301,12 @@ Resume inl_fit_allocation_reclose[post]:
   >- (qpat_assum `inl_R _ _ _ _ _ _ (_::fs) tp`
         (qspecl_then [`SUC s.vs_inst_idx`,`SUC a.ia_state.vs_inst_idx`] mp_tac o
            MATCH_MP inl_fit_idx_relation) >> simp[])
-  >- metis_tac[inl_fit_param_advance]
+  >- metis_tac[inl_param_values_extend_maps]
   >- (qpat_x_assum `inl_dynamic_geometry _ dyn' sp tp` mp_tac >>
       simp[inl_dynamic_geometry_def] >> metis_tac[])
   >> (Cases_on `fs` >> fs[] >>
       TRY (rename1 `case rest of [] => _ | _::_ => _` >> Cases_on `rest` >> fs[]) >>
-      metis_tac[inl_fit_saved_advance, inl_fit_param_maps])
+      metis_tac[inl_fit_saved_advance, inl_param_values_extend_maps])
 QED
 
 Finalise inl_fit_allocation_reclose[local]
@@ -753,53 +725,4 @@ Proof
      a.ia_inst.inst_operands = [inl_map_operand f.if_var op] /\
      eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME sz` by metis_tac[] >>
   drule_all inl_fit_dalloca_live_next >> simp[]
-QED
-
-Theorem inl_fit_live_alloc_next:
-  inl_site_layout C C' id ist ist' site /\
-  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
-  o1_run_state_ok vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
-  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
-  inl_fit_live vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
-  MEM i.inst_opcode [ALLOCA;DALLOCA] /\ inliner_allocation_fits vs C i s /\
-  (!n owner U B HP H f fs a suspended sites dyn.
-    inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-      n owner U B HP H f fs a suspended sites dyn /\
-    occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-    i.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas i.inst_id = NONE ==>
-    a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
-    (!c z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z) ==>
-       z = alloca_size i)) /\
-  (!n owner U B HP H f fs a suspended sites dyn op sz.
-    inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-      n owner U B HP H f fs a suspended sites dyn /\
-    occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-    i.inst_opcode = DALLOCA /\ i.inst_operands = [op] /\ eval_operand op s = SOME sz ==>
-    a.ia_inst.inst_operands = [inl_map_operand f.if_var op] /\
-    eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME sz) /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel sp)) q' ==>
-  inl_fit_live vs C C' lo D site q'
-Proof
-  pure_rewrite_tac[inl_fit_live_def] >>
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
-  `inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-     n owner U B HP H f fs a suspended sites dyn` by simp[inl_fit_at_def] >>
-  `i.inst_opcode = ALLOCA /\ FLOOKUP s.vs_allocas i.inst_id = NONE ==>
-    a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
-    (!c z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z) ==>
-       z = alloca_size i)` by metis_tac[] >>
-  `!op sz. i.inst_opcode = DALLOCA /\ i.inst_operands = [op] /\
-    eval_operand op s = SOME sz ==>
-    a.ia_inst.inst_operands = [inl_map_operand f.if_var op] /\
-    eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME sz` by metis_tac[] >>
-  drule_all inl_fit_alloc_next_at >> strip_tac >>
-  Cases_on `q'` >>
-  qpat_x_assum `inl_fit_at vs C C' lo D site _ n owner U _ HP _ _ fs _ suspended sites' dyn'`
-    (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
-  pure_rewrite_tac[inl_fit_live_def] >> conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`n`,`owner`,`U`,`occurrence_sites_step owner B i sp`,`HP`,
-    `occurrence_step owner HP H i sp`,`f'`,`fs`,`na`,`suspended`,`sites'`,`dyn'`] >>
-  asm_rewrite_tac[]
 QED

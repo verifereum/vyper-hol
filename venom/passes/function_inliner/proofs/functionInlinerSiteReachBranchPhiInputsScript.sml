@@ -82,16 +82,7 @@ Triviality source_branch_fn_shape:
   (!bb j. MEM bb fn.fn_blocks /\ MEM j bb.bb_instructions /\ j.inst_opcode = PHI ==>
     EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands)
 Proof
-  strip_tac >>
-  `EVERY wf_function C.ctx_functions /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)`
-    by fs[inliner_shape_ok_def, LET_THM] >>
-  `ctx_wf C` by
-    (simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def] >>
-     metis_tac[lookup_function_MEM, lookup_function_selected_name, MEM_MAP]) >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx >> strip_tac >>
-  `o1_fn_shape (reachable_ctx C) fn /\ fn_defs_reach_uses fn /\ fn_phis_cover_preds fn` by
-    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
+  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
   fs[o1_fn_shape_def] >> rpt strip_tac >>
   `MEM j (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
   fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]
@@ -202,12 +193,6 @@ Proof
   qpat_x_assum `MAP _ _ = MAP _ _` mp_tac >> simp[]
 QED
 
-Triviality map_operand_identity:
-  inl_map_operand I op = op
-Proof
-  Cases_on `op` >> simp[inl_map_operand_def]
-QED
-
 (* With a retained caller PHI, the destination-wide edit and the
    predecessor-specific relabeling need not both take effect. *)
 Triviality caller_phi_selector:
@@ -219,7 +204,7 @@ Triviality caller_phi_selector:
 Proof
   strip_tac >> Cases_on `repair` >> simp[subst_label_inst_def, LET_THM] >>
   Cases_on `resolve_phi pred i.inst_operands` >>
-  fs[map_operand_identity, scfg_resolve_phi_subst]
+  fs[inl_map_operand_id, scfg_resolve_phi_subst]
 QED
 
 Triviality branch_phi_prefix:
@@ -376,7 +361,7 @@ Proof
           drule_all caller_phi_selector >> simp[LET_THM]) >>
       fs[inl_site_frame_position_def] >>
       `tb = sb` by metis_tac[SOME_11] >>
-      `inl_map_operand I = I` by simp[FUN_EQ_THM, map_operand_identity] >>
+      `inl_map_operand I = I` by simp[inl_map_operand_id] >>
       qexists `I` >> simp[]) >>
   fs[inl_site_frame_position_def, inl_clone_pc_def] >>
   `lookup_block (STRCAT site.site_prefix l) site.site_target.fn_blocks = SOME tb` by metis_tac[] >>

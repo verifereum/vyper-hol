@@ -183,27 +183,8 @@ Theorem inl_reach_range_source[local]:
   inst_wf i /\ opaque_use_ok fn /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
 Proof
-  strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
-  `raw_reachable vs C fn i s` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
-  `ctx_wf C` by
-    (`ctx_wf (reachable_ctx C) /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)` by
-       fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def] >>
-     qpat_x_assum `inliner_shape_ok C` kall_tac >>
-     fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        MEM_MAP, reachable_ctx_def, MEM_FILTER] >> metis_tac[]) >>
-  `MEM fn (reachable_ctx C).ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx] >>
-  `wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\ opaque_use_ok fn` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-     metis_tac[o1_fn_shape_def]) >>
-  conj_tac >- (drule active_inst_mem_fn_insts >>
-      fs[fn_inst_wf_def, fn_insts_def, EVERY_MEM, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
-  simp[] >>
-  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  metis_tac[scfg_frame_operand_defined]
+  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
+  metis_tac[inl_reach_source_operands]
 QED
 
 Theorem inl_reach_range_opcode[local]:

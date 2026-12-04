@@ -1,5 +1,7 @@
 Theory functionInlinerSiteFitCloneReturnSide
 Ancestors
+  functionInlinerSiteReachFrameFmp
+  lowerDloadPtrRuntimeSupport
   functionInlinerSiteFitFreshVars
   functionInlinerSiteFitVars functionInlinerSiteGuard functionInlinerSiteRun
   functionInlinerSiteCall functionInlinerContract frameAllocationHistory
@@ -12,72 +14,6 @@ Ancestors
   finite_map pred_set words list arithmetic
 
 (* With the guarded no-wrap check, a source non-call step cannot lower FMP. *)
-Triviality inl_fit_fmp_step:
-  pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-  dalloca_no_wrap i s /\ step_inst fuel C i s = OK t ==>
-  w2n s.vs_fmp <= w2n t.vs_fmp
-Proof
-  strip_tac >>
-  `step_inst_base i s = OK t` by metis_tac[step_inst_non_invoke] >>
-  Cases_on `i.inst_opcode = DALLOCA`
-  >- (gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
-      gvs[dalloca_no_wrap_def] >>
-      simp[update_var_def, word_add_n2w, w2n_n2w, w2n_add_2]) >>
-  `t.vs_fmp = s.vs_fmp` by
-    (irule step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[pre_fmp_opcode_def]) >>
-  simp[]
-QED
-
-Definition inl_fit_fmp_stack_def:
-  (inl_fit_fmp_stack [] (s:venom_state) <=> T) /\
-  (inl_fit_fmp_stack (cf::stk) s <=>
-     w2n cf.cf_state.vs_fmp <= w2n s.vs_fmp /\
-     inl_fit_fmp_stack stk cf.cf_state)
-End
-
-Triviality inl_fit_fmp_stack_step:
-  inl_fit_fmp_stack stk s /\ w2n s.vs_fmp <= w2n t.vs_fmp ==>
-  inl_fit_fmp_stack stk t
-Proof
-  Cases_on `stk` >> simp[inl_fit_fmp_stack_def] >> decide_tac
-QED
-
-Triviality inl_fit_pre_fmp_active:
-  fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn i s ==>
-  pre_fmp_opcode i.inst_opcode
-Proof
-  simp[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-  metis_tac[active_inst_mem_fn_insts]
-QED
-
-Triviality inl_fit_guarded_fmp_stack:
-  !vs C stk PG G tn fn i s. guarded_frame_reachable vs C stk PG G tn fn i s ==>
-  fmp_free_ctx C ==> MEM fn C.ctx_functions /\
-    EVERY (\cf. MEM cf.cf_fn C.ctx_functions) stk /\ inl_fit_fmp_stack stk s
-Proof
-  ho_match_mp_tac guarded_frame_reachable_ind >> rpt conj_tac
-  >- (simp[inl_fit_fmp_stack_def] >> metis_tac[lookup_function_MEM])
-  >- (rpt strip_tac >> gvs[] >>
-      irule inl_fit_fmp_stack_step >> qexists_tac `s` >> simp[] >>
-      irule inl_fit_fmp_step >> fs[inliner_allocation_fits_def] >>
-      metis_tac[inl_fit_pre_fmp_active])
-  >- (rpt strip_tac >> gvs[] >>
-      irule inl_fit_fmp_stack_step >> qexists_tac `s` >> simp[] >>
-      drule fmp_enters_block_frontier >> simp[] >> strip_tac >>
-      irule inl_fit_fmp_step >> fs[inliner_allocation_fits_def] >>
-      metis_tac[inl_fit_pre_fmp_active,is_terminator_def])
-  >- (rpt strip_tac >> drule setup_callee_frame >>
-      drule fmp_enters_block_frontier >> gvs[inl_fit_fmp_stack_def] >>
-      metis_tac[lookup_function_MEM]) >>
-  rpt strip_tac >> gvs[inl_fit_fmp_stack_def] >>
-  `pre_fmp_opcode i.inst_opcode` by metis_tac[inl_fit_pre_fmp_active] >>
-  `ret.iret_adopt_fmp = NONE` by
-    (fs[pre_fmp_opcode_def] >> metis_tac[CONJUNCT1 run_defs_no_adopt_fmp]) >>
-  drule bind_outputs_allocation_frame >>
-  simp[adopt_return_fmp_def, merge_callee_state_def] >> strip_tac >>
-  irule inl_fit_fmp_stack_step >> qexists_tac `f.cf_state` >> simp[]
-QED
-
 Triviality inl_fit_clone_cache_names:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f [g] a /\
@@ -130,21 +66,6 @@ Proof
   simp[MEM_MAP, PULL_EXISTS] >> Cases >> simp[clone_operand_def, AllCaseEqs()]
 QED
 
-Triviality inl_fit_clone_cache_origins:
-  occ_frame_reachable vs C (cf::stk) PG G tn fn i s n owner U B HP H /\
-  vs.vs_allocas = FEMPTY ==>
-  FDOM s.vs_allocas SUBSET {j.inst_id | MEM j (fn_insts fn) /\ j.inst_opcode = ALLOCA} /\
-  FDOM cf.cf_state.vs_allocas SUBSET
-    {j.inst_id | MEM j (fn_insts cf.cf_fn) /\ j.inst_opcode = ALLOCA}
-Proof
-  strip_tac >> simp[SUBSET_DEF, FDOM_FLOOKUP, PULL_EXISTS] >> conj_tac
-  >- (rpt gen_tac >> Cases_on `y` >> strip_tac >>
-      drule_all occ_frame_reachable_current_allocation_syntax >> simp[] >> metis_tac[]) >>
-  rpt gen_tac >> Cases_on `y` >> strip_tac >>
-  `MEM cf (cf::stk)` by simp[] >>
-  drule_all occ_frame_reachable_saved_allocation_syntax >> simp[] >> metis_tac[]
-QED
-
 (* All these facts concern the same caller saved on the source stack. *)
 Theorem inl_fit_clone_return_side:
   inl_site_boundary vs C C' lo D site
@@ -168,16 +89,20 @@ Proof
     mp_tac >>
   simp_tac (srw_ss()) [inl_site_boundary_def] >> strip_tac >>
   `inl_saved_frame g cf u` by fs[] >>
-  drule_all inl_fit_guarded_fmp_stack >> simp[inl_fit_fmp_stack_def] >> strip_tac >>
+  drule_all inl_reach_guarded_stack_fmp >> simp[sortingTheory.SORTED_DEF] >> strip_tac >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule inl_reachable_stack_frontier >> simp[inl_stack_frontier_def] >> strip_tac >>
-  drule_all inl_fit_clone_cache_origins >> strip_tac >>
+  drule_all dload_frame_alloca_support >> simp[] >> strip_tac >>
+  `!fn. set (MAP (\i. i.inst_id) (FILTER (\i. i.inst_opcode = ALLOCA) (fn_insts fn))) =
+     {j.inst_id | MEM j (fn_insts fn) /\ j.inst_opcode = ALLOCA}` by
+    (simp[EXTENSION, MEM_MAP, MEM_FILTER, GSPECIFICATION] >> metis_tac[]) >>
   `f.if_fn = fn /\ f.if_state = s /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state` by
     fs[inl_saved_frame_def] >>
   `INJ f.if_alloca_id (FDOM f.if_state.vs_allocas) UNIV /\
    DISJOINT (IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas)) (inl_paid_allocas [g]) /\
    IMAGE f.if_alloca_id (FDOM f.if_state.vs_allocas) SUBSET inl_site_clone_ids site` by
-    (irule inl_fit_clone_cache_names >> simp[] >> conj_tac >- metis_tac[] >>
+    (irule inl_fit_clone_cache_names >> simp[] >> rpt conj_tac
+     >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
      qexistsl_tac [`C`,`C'`,`id`,`ist`,`ist'`] >> simp[]) >>
   `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by gvs[inl_R_def, LET_THM] >>
   gvs[] >>

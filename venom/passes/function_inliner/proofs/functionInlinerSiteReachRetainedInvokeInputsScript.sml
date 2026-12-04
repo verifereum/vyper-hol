@@ -98,22 +98,15 @@ Proof
                   fn_entry_label fn = SOME lbl)` by fs[inliner_guarded_site_inv_def] >>
   `s.rc_inst.inst_opcode = INVOKE` by
     (drule_all inl_reach_aligned_operands >> simp[LET_THM] >> metis_tac[]) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
-  `ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_distinct_fn_names_def,
-        ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >>
-     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_aligned_def, inl_reach_active_def]) >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
   drule_all inl_fit_distinct_local_names >> strip_tac >>
   qhdtm_x_assum `inl_site_boundary`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
-  drule_all functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx >> strip_tac >>
-  `wf_function s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn)` by
-    metis_tac[EVERY_MEM, raw_reachable_members] >>
+  drule_all inl_reach_source_shape >> strip_tac >>
   `ALL_DISTINCT s.rc_inst.inst_outputs` by
     (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
   `wf_function w.rw_frame.if_fn /\

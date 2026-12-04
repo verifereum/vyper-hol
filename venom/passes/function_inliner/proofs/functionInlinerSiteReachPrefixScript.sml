@@ -38,7 +38,7 @@ Definition inl_reach_prefix_def:
     (?s first w k g cf stk L A snap.
        0 < k /\ inl_reach_prefix_copies vs C C' lo D site s first w t k g cf stk /\
        inl_reach_live_clone_ledger vs C C' lo D site s first w L A snap) \/
-    inl_reach_forward_window t
+    inliner_cut_safe_window t.rc_fn t.rc_state
 End
 
 Theorem inl_reach_prefix_entry:

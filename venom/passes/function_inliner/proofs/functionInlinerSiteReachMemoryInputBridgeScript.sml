@@ -144,31 +144,6 @@ QED
 
 (* Recover the source value even on empty accesses. Keep its original mask
    until the use site decides whether it needs a scalar or an offset. *)
-Theorem memory_aligned_value_pair[local]:
-  inl_reach_aligned vs C C' lo D site s t w /\
-  (!v. a = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v) /\
-  eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME y ==>
-  ?x. eval_operand a s.rc_state = SOME x /\
-      inl_value_agree w.rw_sites w.rw_dyn
-        (op_prov w.rw_occ a) (op_prov s.rc_prov a) (op_taint s.rc_taint a) x y
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
-   w.rw_frame.if_state = s.rc_state /\ w.rw_frame.if_fn = s.rc_fn /\
-   w.rw_frame.if_occ = w.rw_occ /\ w.rw_frame.if_prov = s.rc_prov /\
-   w.rw_frame.if_tvar = s.rc_taint.t_var /\ s.rc_state.vs_labels = t.rc_state.vs_labels` by
-    gvs[inl_reach_aligned_def, inl_site_boundary_def, inl_R_def, LET_THM] >>
-  `?x. eval_operand a s.rc_state = SOME x` by
-    (Cases_on `a` >> gvs[eval_operand_def, inl_map_operand_def, IS_SOME_EXISTS]) >>
-  `eval_operand a w.rw_frame.if_state = SOME x /\
-   w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels /\
-   (!v. a = Var v ==> ~retpc_var w.rw_frame.if_fn v)` by simp[] >>
-  `(s.rc_taint with t_var := w.rw_frame.if_tvar) = s.rc_taint` by
-    simp[taint_component_equality] >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `s.rc_taint` mp_tac) >>
-  Cases_on `a` >> gvs[inl_map_operand_def]
-QED
-
 Theorem memory_scalar_range_low[local]:
   access_ok lo G f i st /\ ~in_revert_forward f st /\
   (if writing then mem_write_ops i else mem_read_ops i) = SOME io /\
@@ -209,30 +184,9 @@ Proof
       `access_ok lo s.rc_prov f s.rc_inst s.rc_state /\ ~in_revert_forward f s.rc_state` by
         fs[Abbr `f`, in_revert_forward_def, lookup_block_def, FIND_thm] >>
       conj_tac >- (strip_tac >> drule_all memory_scalar_range_low >> simp[]) >>
-      qhdtm_x_assum `inl_reach_aligned`
-        (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
-      `occurrence_env_ok (dyn_floor C vs) w.rw_births
-        (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-        fs[occurrence_annotation_ok_def] >>
-      `!b c z. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-        b+z < dimword (:256) /\ c+z < dimword (:256)` by
-        (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
-      `len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
-       (?id b c z j. FLOOKUP w.rw_sites id = SOME (b,c,z) /\
-                     j+len <= z /\ w2n x = b+j /\ w2n y = c+j) \/
-       (?b c z j. FLOOKUP w.rw_dyn (b,z) = SOME c /\
-                  j+len <= z /\ w2n x = b+j /\ w2n y = c+j)` suffices_by
-        (disch_tac >> rpt gen_tac >> strip_tac >> irule inl_range_demands >>
-         conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `len` >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
-      irule inl_access_range >> goal_assum (drule_at Any) >> simp[] >>
-      goal_assum (drule_at Any) >> simp[] >>
-      qexistsl_tac [`f`, `s.rc_inst`, `io`, `s.rc_state`] >> simp[] >>
-      Cases_on `writing` >> fs[ld_joint_geometry_def] >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt strip_tac >> irule inl_reach_aligned_range_bytes >> metis_tac[]) >>
   conj_tac >- (strip_tac >> drule_all memory_scalar_range_low >> simp[]) >>
-  rpt gen_tac >> strip_tac >> irule aligned_effect_bytes >>
-  rpt (goal_assum (drule_at Any)) >> simp[]
+  rpt gen_tac >> strip_tac >> irule inl_reach_aligned_range_bytes >> metis_tac[]
 QED
 
 Theorem inl_reach_aligned_memory_values:
@@ -285,7 +239,7 @@ Proof
     ?x. eval_operand a s.rc_state = SOME x /\
         inl_value_agree w.rw_sites w.rw_dyn
           (op_prov w.rw_occ a) (op_prov s.rc_prov a) (op_taint s.rc_taint a) x y` by
-    (rpt gen_tac >> strip_tac >> irule memory_aligned_value_pair >> conj_tac
+    (rpt gen_tac >> strip_tac >> irule inl_reach_aligned_value_pair >> conj_tac
      >- (gen_tac >> disch_then SUBST_ALL_TAC >> conj_tac
          >- (first_x_assum drule >> metis_tac[]) >>
          drule_all_then ACCEPT_TAC ld_active_operand_non_retpc) >>

@@ -43,15 +43,15 @@ Theorem inl_reach_forward_next[local]:
   step_inst fuel C t.rc_inst t.rc_state = OK post /\
   u.rc_fn = t.rc_fn /\
   u.rc_state = post with vs_inst_idx := SUC t.rc_state.vs_inst_idx ==>
-  inl_reach_forward_window u
+  inliner_cut_safe_window u.rc_fn u.rc_state
 Proof
   strip_tac >> drule_all venomInstPropsTheory.step_preserves_control_flow >>
-  strip_tac >> simp[inl_reach_forward_window_def] >>
+  strip_tac >> simp[inliner_cut_safe_window_def] >>
   qexistsl_tac [`i`, `j`] >> simp[] >> decide_tac
 QED
 
 Theorem inl_reach_forward_closed:
-  inl_reach_forward_window t /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  inliner_cut_safe_window t.rc_fn t.rc_state /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
   inl_reach_active t ==>
   (?bb i j. lookup_block t.rc_state.vs_current_bb t.rc_fn.fn_blocks = SOME bb /\
     revert_forward_pair bb i j /\ i < t.rc_state.vs_inst_idx /\
@@ -64,11 +64,11 @@ Theorem inl_reach_forward_closed:
     ~is_terminator t.rc_inst.inst_opcode /\
     !u. u.rc_fn = t.rc_fn /\
       u.rc_state = post with vs_inst_idx := SUC t.rc_state.vs_inst_idx ==>
-      inl_reach_forward_window u)
+      inliner_cut_safe_window u.rc_fn u.rc_state)
 Proof
   simp[inl_reach_active_def] >> strip_tac >>
-  qpat_x_assum `inl_reach_forward_window t`
-    (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_forward_window_def]) >>
+  qpat_x_assum `inliner_cut_safe_window t.rc_fn t.rc_state`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_cut_safe_window_def]) >>
   conj_tac >- (qexistsl_tac [`bb`, `i`, `j`] >> simp[]) >>
   drule_all forwarding_active_lookup >> strip_tac >>
   `i <= t.rc_state.vs_inst_idx` by decide_tac >>
@@ -226,7 +226,7 @@ Theorem inl_reach_forward_enter:
   t.rc_fn = a.ia_fn /\ t.rc_state = a.ia_state /\ inl_reach_active t /\
   step_inst fuel C' t.rc_inst t.rc_state = OK post /\
   u.rc_fn = t.rc_fn /\ u.rc_state = post with vs_inst_idx := SUC t.rc_state.vs_inst_idx ==>
-  inl_reach_forward_window u
+  inliner_cut_safe_window u.rc_fn u.rc_state
 Proof
   strip_tac >>
   qabbrev_tac `i = f.if_state.vs_inst_idx` >>

@@ -179,9 +179,7 @@ Theorem inl_guarded_window_taint:
 Proof
   strip_tac >>
   `EVERY wf_function C.ctx_functions /\ o1_ctx_shape (reachable_ctx C) /\ ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    (imp_res_tac inliner_shape_ctx_wf >> fs[inliner_shape_ok_def]) >>
   `EVERY wf_function (reachable_ctx C).ctx_functions /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) (reachable_ctx C).ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_fn_insts, EVERY_MEM] >>

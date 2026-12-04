@@ -7,37 +7,6 @@ Ancestors
 
 (* These witnesses use list positions, not label lookups: the reachability
    statement does not require the generated labels to be fresh. *)
-Triviality splice_retains_unselected:
-  oEL b caller.fn_blocks = SOME source /\ i < LENGTH source.bb_instructions /\
-  MEM inst (fn_insts caller) /\ inst <> EL i source.bb_instructions ==>
-  MEM inst (fn_insts (SND (inline_call_site p r n caller callee b i)))
-Proof
-  strip_tac >>
-  `b < LENGTH caller.fn_blocks /\ EL b caller.fn_blocks = source` by
-    fs[oEL_THM, AllCaseEqs()] >>
-  drule inline_call_site_blocks >>
-  disch_then (qspecl_then [`r`, `p`, `n`, `i`, `callee`] assume_tac) >>
-  fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  rename1 `MEM bb caller.fn_blocks` >>
-  simp[MEM_APPEND] >>
-  qmatch_goalsub_abbrev_tac `LUPDATE truncated b caller.fn_blocks` >>
-  Cases_on `bb = source`
-  >- (qpat_x_assum `bb = source` SUBST_ALL_TAC >>
-      `MEM inst (TAKE i source.bb_instructions) \/
-       MEM inst (DROP (SUC i) source.bb_instructions)` by
-        (`MEM inst (TAKE i source.bb_instructions ++
-                    [EL i source.bb_instructions] ++ DROP (SUC i) source.bb_instructions)` by
-           asm_simp_tac bool_ss [TAKE_DROP_SUC] >>
-         pop_assum mp_tac >>
-         simp[MEM_APPEND] >> metis_tac[]) >>
-      pop_assum strip_assume_tac
-      >- (qexists_tac `truncated` >> simp[MEM_LUPDATE, Abbr `truncated`, oEL_THM]) >>
-      qexists_tac `<|bb_label := r;
-                     bb_instructions := DROP (SUC i) source.bb_instructions|>` >> simp[]) >>
-  qexists_tac `bb` >> simp[] >> disj1_tac >> disj1_tac >>
-  fs[MEM_EL, oEL_THM, MEM_LUPDATE] >> metis_tac[]
-QED
-
 Triviality splice_contains_cloned_invoke:
   oEL b caller.fn_blocks = SOME source /\
   MEM inst (fn_insts callee) /\ inst.inst_opcode = INVOKE ==>
@@ -77,11 +46,8 @@ Triviality repaired_splice_contains_invoke:
   MEM inst (fn_insts raw) /\ inst.inst_opcode = INVOKE ==>
   MEM inst (fn_insts caller')
 Proof
-  Cases_on `lookup_block r raw.fn_blocks` >> simp[] >> strip_tac >> gvs[] >>
-  fs[fix_inline_phis_def, fn_insts_def, MEM_fn_insts_blocks_iff, MEM_MAP, PULL_EXISTS] >>
-  rename1 `MEM bb raw.fn_blocks` >> qexists_tac `bb` >>
-  Cases_on `MEM bb.bb_label (bb_succs x)` >> simp[MEM_MAP] >>
-  qexists_tac `inst` >> simp[]
+  Cases_on `lookup_block r raw.fn_blocks` >> simp[] >> strip_tac >>
+  gvs[] >> irule fix_inline_phis_retains_nonphi >> simp[]
 QED
 
 Triviality splice_invoke_edges:
@@ -177,9 +143,7 @@ Proof
   drule_all inl_site_context_lookup >> strip_tac >> simp[] >>
   qabbrev_tac `C' = C with ctx_functions := fns` >>
   `ctx_wf C` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    metis_tac[inliner_shape_ctx_wf] >>
   `ctx_fn_names C' = ctx_fn_names C /\ C'.ctx_entry = C.ctx_entry` by
     (simp[Abbr `C'`, ctx_fn_names_def] >> metis_tac[inline_at_site_fn_names]) >>
   `ctx_wf C'` by fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def] >>

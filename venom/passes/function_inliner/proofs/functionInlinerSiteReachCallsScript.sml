@@ -198,18 +198,11 @@ Proof
   strip_tac >> gen_tac >> strip_tac >>
   `s.rc_inst.inst_operands = Label nm::ops /\ MEM (Var v) s.rc_inst.inst_operands` by
     gvs[decode_invoke_def, AllCaseEqs()] >>
-  `opaque_use_ok s.rc_fn /\ fn_inst_wf s.rc_fn /\ fn_defs_reach_uses s.rc_fn` by
-    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   fs[inl_reach_guarded_def] >> drule guarded_frame_reachable_plain >> strip_tac >>
-  `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[inliner_shape_ok_def, LET_THM, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  `wf_function s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn)` by
-    (fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def,
-        EVERY_MEM, inl_reach_active_def] >> metis_tac[active_inst_mem_fn_insts]) >>
+  drule_all inl_reach_source_shape >> strip_tac >>
   conj_tac >- metis_tac[invoke_arguments_not_retpc] >>
-  irule scfg_frame_operand_defined >> qexistsl_tac [`C`,`s.rc_fn`,`s.rc_inst`,`r`] >> simp[]
+  `s.rc_inst.inst_opcode <> PHI` by simp[] >>
+  metis_tac[inl_reach_source_operands]
 QED
 
 Definition inl_reach_return_cursor_def:
@@ -458,21 +451,11 @@ Theorem inl_reach_return_operand_defined:
   IS_SOME (eval_operand op s.rc_state)
 Proof
   strip_tac >>
-  `fn_defs_reach_uses s.rc_fn /\ fn_inst_wf s.rc_fn /\ wf_function s.rc_fn` by
-    fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  fs[inl_reach_guarded_def, inl_reach_active_def] >>
-  drule guarded_frame_reachable_plain >> strip_tac >>
-  `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[inliner_shape_ok_def, LET_THM, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  `label_positions_ok s.rc_inst` by
-    (`MEM s.rc_inst (fn_insts s.rc_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, o1_fn_shape_def,
-        fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  fs[inl_reach_guarded_def] >> drule guarded_frame_reachable_plain >> strip_tac >>
+  drule_all inl_reach_source_shape >> strip_tac >>
+  `s.rc_inst.inst_opcode <> PHI` by simp[] >>
   Cases_on `op` >> simp[eval_operand_def]
-  >- (irule scfg_frame_operand_defined >>
-      qexistsl_tac [`C`,`s.rc_fn`,`s.rc_inst`,`r`] >> simp[]) >>
+  >- metis_tac[inl_reach_source_operands] >>
   qpat_x_assum `label_positions_ok _` mp_tac >>
   simp[label_positions_ok_def, EVERY_MEM] >>
   disch_then (qspec_then `Label s'` mp_tac) >> simp[stackPlanTypesTheory.is_label_operand_def]
@@ -793,19 +776,6 @@ Proof
 QED
 
 (* The legacy call interface forgets the selected owner and saved row. *)
-Theorem inl_reach_retained_call:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
-  inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
-  MEM s.rc_fn (reachable_ctx C).ctx_functions /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
-  t.rc_inst.inst_opcode = INVOKE /\ decode_invoke t.rc_inst = SOME (nm,tops) /\
-  lookup_function nm C'.ctx_functions = SOME tf /\ eval_operands tops t.rc_state = SOME targs /\
-  setup_callee tf targs t.rc_state = SOME ct /\ enters_block tf ct ts /\ active_inst tf ti ts ==>
-  ?ops fn i cs w'. inl_reach_aligned vs C C' lo D site
-    (inl_reach_call_cursor s ops fn i cs) (inl_reach_call_cursor t tops tf ti ts) w'
-Proof
-  strip_tac >> drule_all inl_reach_retained_call_select >> metis_tac[]
-QED
-
 (* Select the physical caller from the snapshot, retaining the fresh-name
    counter but rolling back both the owner-scoped sites and the dynamic map. *)
 Definition inl_reach_return_witness_def:
@@ -987,22 +957,4 @@ Proof
   qunabbrev_tac `sites` >>
   irule inl_reach_return_select_pack >> simp[inl_reach_return_cursor_def, LET_THM] >>
   reverse conj_tac >- fs[] >> qexists_tac `fuel` >> fs[]
-QED
-
-Theorem inl_reach_retained_return:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ o1_run_state_ok vs /\
-  inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  MEM s.rc_fn (reachable_ctx C).ctx_functions /\
-  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [] /\
-  wf_function t.rc_fn /\
-  inl_reach_return_snapshot vs C C' lo D site s t w tf tstk cf stk ofr U f fs a suspended dyn /\
-  t.rc_inst.inst_opcode = RET /\ step_inst fuel C' t.rc_inst t.rc_state = IntRet ret te /\
-  bind_outputs tf.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state tf.cf_state te)) = SOME tp /\
-  active_inst tf.cf_fn ti (tp with vs_inst_idx := SUC tf.cf_state.vs_inst_idx) ==>
-  ?i sp w'. inl_reach_aligned vs C C' lo D site
-    (inl_reach_return_cursor s cf stk i sp) (inl_reach_return_cursor t tf tstk ti tp) w'
-Proof
-  disch_then (mp_tac o MATCH_MP inl_reach_retained_return_exact) >>
-  metis_tac[]
 QED

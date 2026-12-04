@@ -1,5 +1,7 @@
 Theory functionInlinerSiteFitBlock
-Ancestors lowerDloadPtrPhi[qualified,ignore_grammar] venomInstProps[qualified,ignore_grammar]
+Ancestors
+  functionInlinerSiteReplayReturnFrames
+  lowerDloadPtrPhi[qualified,ignore_grammar] venomInstProps[qualified,ignore_grammar]
   functionInlinerSiteFitBoundary functionInlinerSiteFitDynamic functionInlinerSiteFitHistory
   functionInlinerSiteFitAllocNext functionInlinerSiteFitVarSupport
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteRel
@@ -165,13 +167,8 @@ Triviality inl_fit_phi_domain:
   (!i v. MEM i (TAKE (phi_prefix_length xs) xs) /\ MEM v i.inst_outputs ==>
          IS_SOME (lookup_var v t))
 Proof
-  Induct >> simp[eval_phis_def, phi_prefix_length_def] >> rpt gen_tac >>
-  Cases_on `h.inst_opcode = PHI` >> simp[AllCaseEqs()] >> strip_tac >>
-  gvs[] >>
-  rename1 `eval_one_phi s h = SOME (x,w)` >>
-  `h.inst_outputs = [x]` by fs[eval_one_phi_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-  Cases_on `v = x` >> fs[] >> metis_tac[]
+  rpt strip_tac >> fs[lookup_var_def, FLOOKUP_DEF] >>
+  metis_tac[eval_phis_vars_grow, eval_phis_outputs_in_fdom_mem, SUBSET_DEF]
 QED
 
 Triviality inl_fit_phi_output_map:
@@ -582,16 +579,6 @@ Proof
   Cases_on `fs` >> fs[inl_site_frame_position_def] >> gvs[AllCaseEqs()]
 QED
 
-Triviality inl_fit_block_fields:
-  enters_block fn (jump_to l s) t ==>
-  t.vs_params = s.vs_params /\ t.vs_fmp = s.vs_fmp
-Proof
-  simp[enters_block_def] >> strip_tac >>
-  drule_then (fn th => mp_tac (Q.AP_TERM `venom_state_vs_params` th) >>
-                         mp_tac (Q.AP_TERM `venom_state_vs_fmp` th)) eval_phis_only_updates_vs_vars >>
-  simp[jump_to_def]
-QED
-
 Triviality inl_fit_block_reclose:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -696,7 +683,9 @@ Proof
     (post with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
   `sn.vs_params = s.vs_params /\ sn.vs_fmp = s.vs_fmp /\
    a'.ia_state.vs_params = a.ia_state.vs_params /\ a'.ia_state.vs_fmp = a.ia_state.vs_fmp` by
-    metis_tac[inl_fit_block_fields] >>
+    (qpat_assum `enters_block fn sp sn` (mp_tac o MATCH_MP inl_replay_enter_fields) >>
+     qpat_assum `enters_block a.ia_fn t target` (mp_tac o MATCH_MP inl_replay_enter_fields) >>
+     simp[jump_to_def]) >>
   `lookup_block sp.vs_current_bb fn.fn_blocks = SOME bb` by (fs[jump_to_def] >> (metisTools.METIS_TAC [])) >>
   qexistsl_tac [`f'`,`a'`] >>
   conj_tac >- simp[] >>
@@ -711,28 +700,4 @@ Proof
   irule inl_fit_block_reclose >>
   gvs[] >>
   qexistsl_tac [`a`,`f`,`fuel`,`h`,`i`,`om`,`f.if_state`] >> simp[]
-QED
-
-Theorem inl_fit_live_block:
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
-  inl_fit_live vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
-  active_inst fn i s /\ is_terminator i.inst_opcode /\ step_inst fuel C i s = OK sp /\
-  ~sp.vs_halted /\ enters_block fn sp sn /\ active_inst fn j sn ==>
-  inl_fit_live vs C C' lo D site
-    (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn
-       oms (origin_entry fn sp om) hs
-       (h ++ [OriginBlock fuel sp; OriginObserve
-         (OriginSnapshot fn PG (entry_prov fn sp G) (origin_entry fn sp om) j sn)]))
-Proof
-  pure_rewrite_tac[inl_fit_live_def] >>
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
-  `inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-     n owner U B HP H f fs a suspended sites dyn` by simp[inl_fit_at_def] >>
-  drule_all inl_fit_block_at >> pure_rewrite_tac[inl_fit_at_def] >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`n`,`owner`,`U`,`B`,`HP`,`entry_prov fn sp H`,`f'`,`fs`,`a'`,`suspended`,`sites`,`dyn`] >>
-  asm_rewrite_tac[]
 QED

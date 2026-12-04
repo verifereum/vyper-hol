@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitClonedParams
 Ancestors
+  functionInlinerSiteShape
   concretizePtrDallocaRuntimeBlock
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitVars
   functionInlinerSiteReachCallOrigin functionInlinerSiteReachParamRoute
@@ -185,7 +186,7 @@ Proof
   `xs = ops` by fs[decode_invoke_def, AllCaseEqs()] >>
   `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by simp[] >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `!g j t. raw_reachable vs C g j t ==> inst_wf j` by metis_tac[inl_fit_source_shape] >>
+  `!g j t. raw_reachable vs C g j t ==> inst_wf j` by metis_tac[inliner_raw_prefix_shape] >>
   `inl_effect_outputs f [g] i a.ia_inst` by (drule_all inl_fit_boundary_outputs >> simp[]) >>
   simp[] >> Cases_on `i.inst_opcode = PARAM`
   >- suspend "parameter" >> suspend "return_pc"
@@ -200,7 +201,7 @@ Resume inl_fit_cloned_param_effect[parameter]:
   qpat_x_assum `stk = cf::stk'` SUBST_ALL_TAC >>
   qpat_x_assum `xs = ops` SUBST_ALL_TAC >>
   drule_all inl_fit_saved_operand_clean >> strip_tac >>
-  drule inl_eval_operands_rel >> simp[LIST_REL_EL_EQN] >> strip_tac >>
+  drule (iffLR inl_eval_operands_list_rel) >> simp[LIST_REL_EL_EQN] >> strip_tac >>
   `eval_operand op g.if_state = SOME (EL s.vs_inst_idx s.vs_params)` by
     (qpat_x_assum `!k. k < LENGTH ops ==> _` (qspec_then `s.vs_inst_idx` mp_tac) >>
      simp[Abbr`op`]) >>

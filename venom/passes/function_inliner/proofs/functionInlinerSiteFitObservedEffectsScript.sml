@@ -133,7 +133,7 @@ Proof
     metis_tac[inl_fit_request_scope] >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
                  inl_memory_demand sites dyn lo {} a' b' ==> (a = a' <=> b = b')` by
-    metis_tac[inl_fit_memory_injective] >>
+    metis_tac[inl_empty_mask_injective] >>
   `IS_SOME (eval_operands i.inst_operands f.if_state)` by
     metis_tac[inl_fit_observed_defined] >>
   qpat_x_assum `IS_SOME (eval_operands _ _)`

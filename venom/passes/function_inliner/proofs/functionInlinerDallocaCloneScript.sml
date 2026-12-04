@@ -1,17 +1,8 @@
 Theory functionInlinerDallocaClone
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteLayout functionInlinerDefs functionInlinerWf
   unitShapeDefs venomInst list rich_list option
-
-Theorem rewrite_inline_insts_retains_dalloca[local]:
-  MEM inst insts /\ inst.inst_opcode = DALLOCA ==>
-  MEM inst (FST (rewrite_inline_insts args outs ret insts k))
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `MEM inst insts` (strip_assume_tac o REWRITE_RULE [Once MEM_SPLIT]) >>
-  pop_assum SUBST1_TAC >> pure_once_rewrite_tac[rewrite_inline_insts_focus] >>
-  simp[MEM_APPEND, rewrite_inline_inst_def, is_param_opcode_def]
-QED
 
 Theorem rewrite_inline_clone_has_dalloca[local]:
   EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts callee) ==>
@@ -27,7 +18,7 @@ Proof
   qexistsl_tac [`clone_instruction p (fn_labels callee) inst`, `bb`] >>
   simp[clone_instruction_def] >>
   simp[rewrite_inline_block_def, pairTheory.UNCURRY] >>
-  irule rewrite_inline_insts_retains_dalloca >>
+  irule rewrite_inline_insts_keeps_body >>
   simp[clone_basic_block_def, clone_instruction_def, MEM_MAP] >> metis_tac[]
 QED
 
@@ -73,10 +64,8 @@ Proof
     (unabbrev_all_tac >> irule inline_call_site_copies_dalloca >> simp[]) >>
   qpat_x_assum `EXISTS _ (fn_insts callee)` kall_tac >>
   gvs[AllCaseEqs()] >>
-  fs[fn_insts_def, EXISTS_MEM, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  simp[fix_inline_phis_def, MEM_MAP, PULL_EXISTS] >>
-  rename1 `MEM bb spliced.fn_blocks` >>
-  rename1 `MEM inst bb.bb_instructions` >>
-  qexistsl_tac [`inst`, `bb`] >> simp[] >>
-  IF_CASES_TAC >> simp[MEM_MAP] >> qexists_tac `inst` >> simp[]
+  fs[EXISTS_MEM] >>
+  rename1 `MEM inst (fn_insts spliced)` >>
+  qexists_tac `inst` >> simp[] >>
+  irule fix_inline_phis_retains_nonphi >> simp[]
 QED

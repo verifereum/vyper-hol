@@ -147,7 +147,7 @@ Proof
        word_agree_except (op_taint tn w) x y` by metis_tac[MEM] >>
   Cases_on `i.inst_opcode = ISTORE`
   >- (irule inl_immutable_step >> simp[] >> qexistsl_tac [`off`,`x`,`y`] >>
-      simp[eval_operands_def] >> metis_tac[inl_fit_memory_injective]) >>
+      simp[eval_operands_def] >> metis_tac[inl_empty_mask_injective]) >>
   irule inl_storage_step >> simp[] >> qexistsl_tac [`off`,`x`,`y`] >>
   fs[inl_operands_mapped_def, eval_operands_def, MEM]
 QED

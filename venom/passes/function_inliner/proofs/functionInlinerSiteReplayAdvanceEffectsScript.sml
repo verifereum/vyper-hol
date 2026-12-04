@@ -133,29 +133,6 @@ Proof
   simp[inl_effect_result_def, LET_THM]
 QED
 
-Theorem inl_advance_read1_arguments:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ active_inst fn i s /\
-  opaque_use_ok fn /\ f.if_fn = fn /\ f.if_state = s /\
-  f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
-  MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] ==>
-  !op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
-    eval_operand (inl_map_operand f.if_var op) t = SOME x
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule_all inl_advance_occurrence_env >> strip_tac >>
-  rpt gen_tac >> strip_tac >>
-  `eval_operand op s = SOME x` by metis_tac[] >>
-  `~is_pointer_preserving_op i.inst_opcode /\
-   ~MEM i.inst_opcode [INVOKE; LT; GT; EQ; ASSIGN; PHI; RET; RETFMP; DRET;
-                        MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
-   (FILTER ($= op) i.inst_operands = [op] ==>
-     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op)` by
-    fs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
-  metis_tac[inl_replay_scalar_exact]
-QED
-
 (* Exact evaluation of the pure scalar operands, restricted to the code
    families which do not use a pointer base or intentionally carry taint. *)
 Theorem inl_advance_clean_arguments:
@@ -263,4 +240,22 @@ Proof
   simp[inl_effect_result_def, LET_THM] >> strip_tac >>
   qmatch_goalsub_abbrev_tac `f1::rest` >>
   `f1 = f` by simp[Abbr `f1`, inl_frame_component_equality] >> simp[]
+QED
+
+Theorem inl_advance_read1_arguments:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ active_inst fn i s /\
+  opaque_use_ok fn /\ f.if_fn = fn /\ f.if_state = s /\
+  f.if_occ = H /\ f.if_prov = G /\ f.if_tvar = tn.t_var /\
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD] ==>
+  !op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+    eval_operand (inl_map_operand f.if_var op) t = SOME x
+Proof
+  strip_tac >>
+  mp_tac (SPEC_ALL inl_advance_clean_arguments) >>
+  impl_tac
+  >- (qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o REWRITE_RULE[MEM]) >>
+      simp[MEM]) >>
+  metis_tac[]
 QED

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachBranchPrefix
 Ancestors
+  functionInlinerSiteReachRewrite[qualified,ignore_grammar]
   functionInlinerSiteReachPrefix functionInlinerSiteReachPrefixSource
   functionInlinerSiteReachBranch functionInlinerSiteReachBranchMatch
   functionInlinerSiteReachBranchPhiInputs functionInlinerSiteReachCopyPrefix
@@ -30,7 +31,7 @@ Proof
       qhdtm_assum `inl_reach_prefix_copies`
         (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE[inl_reach_prefix_copies_def]) >>
       `t.rc_inst.inst_opcode = JMP` by
-        (drule_all inl_reach_return_copy_opcode >>
+        (drule_all functionInlinerSiteReachRewriteTheory.inl_reach_return_copy_opcode >>
          Cases_on `0 < LENGTH cf.cf_inst.inst_outputs` >>
          ASM_REWRITE_TAC[] >> strip_tac >> fs[is_terminator_def]) >>
       drule_all inl_reach_prefix_copy_jump >> simp[]) >>

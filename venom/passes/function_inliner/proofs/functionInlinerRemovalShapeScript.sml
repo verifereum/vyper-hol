@@ -107,9 +107,7 @@ Theorem remove_function_shape_transport:
 Proof
   strip_tac >>
   `ctx_wf C` by
-    (fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-        reachable_ctx_def, MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+    metis_tac[inliner_shape_ctx_wf] >>
   `reachable_ctx (remove_function name C) = reachable_ctx C` by
     metis_tac[reachable_ctx_remove_function] >>
   `ALL_DISTINCT (MAP (\fn. fn.fn_name) (remove_function name C).ctx_functions)` by

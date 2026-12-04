@@ -72,15 +72,3 @@ Proof
   simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
        occurrence_env_ok_def, occurrence_saved_ok_def]
 QED
-
-Theorem inl_fit_live_initial:
-  joint_initial vs C q /\ inl_site_layout C C' id ist ist' site /\
-  o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
-  inlined_frames_fit vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') ==>
-  inl_fit_live vs C C' lo D site q /\
-  vs.vs_alloca_next < dimword (:256) /\
-  (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)
-Proof
-  strip_tac >> drule_all inl_fit_initial_at >> strip_tac >> simp[] >>
-  Cases_on `q` >> gvs[inl_fit_at_def, inl_fit_live_def] >> metis_tac[]
-QED

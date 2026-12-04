@@ -1,5 +1,7 @@
 Theory functionInlinerSiteReachEffects
 Ancestors
+  lowerDloadExternalEffects[qualified,ignore_grammar]
+  functionInlinerSiteReplayAdvanceCode
   functionInlinerSiteReachSync functionInlinerSiteStep
   venomExecSemantics venomCallOracleDefs extCallOracle
   frameRelocationMemory functionInlinerSiteRel o1LowerDloadShared list rich_list
@@ -234,27 +236,18 @@ Theorem inl_reach_effect_top_ghost[local]:
     (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `j.inst_outputs = [f.if_var v] /\ INJ f.if_var UNIV UNIV` by
-    fs[inl_effect_outputs_def] >>
   `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by
     asm_rewrite_tac[] >>
   `i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode` by
     fs[MEM, is_terminator_def] >>
   drule_all step_inst_base_fdom >> disch_then assume_tac >>
-  imp_res_tac inl_reach_effect_mask >>
   `out_prov PG f.if_prov i sp = NONE /\ out_prov tPG tG j tp = NONE /\
    occurrence_out f.if_owner HP f.if_occ i sp = NONE` by
     fs[MEM, out_prov_def, occurrence_out_def] >>
-  fs[inl_reach_frame_ghost_def, occurrence_step_def, step_prov_def,
-     set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
-  gen_tac >> strip_tac >>
-  Cases_on `v' = v` >>
-  gvs[inl_reach_prov_def, op_taint_def, FLOOKUP_UPDATE, INJ_DEF] >>
-  `f.if_var v' <> f.if_var v` by
-    (qpat_assum `!x y. f.if_var x = f.if_var y ==> _`
-       (qspecl_then [`v'`,`v`] mp_tac) >> simp[]) >>
-  qpat_x_assum `!x. x IN FDOM f.if_state.vs_vars ==> _`
-    (qspec_then `v'` mp_tac) >> simp[]
+  `out_taint tt j t = {}` by
+    metis_tac[lowerDloadExternalEffectsTheory.ld_external_clean_output] >>
+  irule (SIMP_RULE (srw_ss()) [] scalar_ghost_write) >>
+  simp[inl_reach_prov_def] >> metis_tac[SUBSET_REFL]
 QED
 
 Theorem inl_reach_effect_coframe_ghost[local]:
@@ -265,21 +258,7 @@ Theorem inl_reach_effect_coframe_ghost[local]:
   EVERY (\g. inl_reach_frame_ghost sites dyn g (step_prov tPG tG j tp)
                 (step_taint j t tp tt).t_var) fs
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
-  `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by
-    asm_rewrite_tac[] >>
-  `(step_taint j t tp tt).t_var = tt.t_var |+ (f.if_var v,{})` by
-    (qpat_x_assum `MEM i.inst_opcode _` kall_tac >>
-     drule_all inl_reach_effect_mask >> simp[]) >>
-  `out_prov tPG tG j tp = NONE` by fs[MEM, out_prov_def] >>
-  fs[EVERY_MEM, inl_reach_frame_ghost_def, inl_effect_outputs_def,
-     step_prov_def, set_prov_def] >>
-  rpt (gen_tac ORELSE disch_tac) >>
-  `g.if_var v' <> f.if_var v` by metis_tac[] >>
-  qpat_x_assum `!g. MEM g fs ==> _` (qspec_then `g` mp_tac) >>
-  simp[FLOOKUP_DRESTRICT, FLOOKUP_UPDATE, op_taint_def] >>
-  metis_tac[]
+  strip_tac >> drule_all scalar_ghost_coframes >> simp[]
 QED
 
 Theorem inl_reach_effect_opcodes[local]:
@@ -314,17 +293,8 @@ Proof
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI` by
     fs[MEM, is_terminator_def] >>
   drule_all active_inst_next_nonterminator >> strip_tac >>
-  qexists_tac `inst'` >> simp[] >> strip_tac >>
-  `sp.vs_current_bb = s.vs_current_bb` by
-    (qpat_x_assum `step_inst 0 C i s = _` mp_tac >> simp[step_inst_non_invoke] >>
-     strip_tac >> drule_all step_inst_base_preserves_all >> simp[]) >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  imp_res_tac active_inst_block_lookup >>
-  gvs[get_instruction_def, AllCaseEqs()] >>
-  `bb_well_formed bb` by (fs[wf_function_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
-  `((EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> PHI)` by simp[] >>
-  drule_all phi_before_non_phi >> simp[]
+  qexists_tac `inst'` >> simp[] >>
+  metis_tac[inl_advance_next_nonphi]
 QED
 
 (* The active request observation needs no successor-fetch hypothesis. *)
@@ -480,12 +450,11 @@ Proof
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
   `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
     (qpat_x_assum `active_inst f.if_fn ni _` mp_tac >> simp[Abbr `sn`]) >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn` by
-    (simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`] >> drule_all guarded_frame_reachable_next >> simp[]) >>
-  `occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
+  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
+   occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
-    (simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`] >>
-     drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def]) >>
+    (drule_all inl_reach_post_next >>
+     simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
   `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
     w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (simp[Abbr `G'`, Abbr `H'`, Abbr `sn`] >>
@@ -541,30 +510,3 @@ Proof
 QED
 
 (* Legacy alignment interface: pack the same ordinary post, without replay. *)
-Theorem inl_reach_next_effect:
-  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
-  inl_reach_aligned vs C C' lo D site s t w /\ inliner_guarded_taint D C vs /\
-  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
-  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
-  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
-  t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ s.rc_inst.inst_outputs = [v] /\
-  inl_reach_effect_inputs lo w.rw_sites w.rw_dyn
-    s.rc_inst s.rc_state t.rc_inst t.rc_state (step_inst_base s.rc_inst s.rc_state) /\
-  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
-  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
-  ?sp ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
-    (LENGTH t.rc_state.vs_requests < LENGTH tp.vs_requests <=>
-     LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests) /\
-    inl_reach_aligned vs C C' lo D site
-      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
-           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
-           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
-      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
-           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
-           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>) w'
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_next_effect_post >> strip_tac >>
-  qexistsl_tac [`sp`, `ni`] >> simp[] >>
-  drule_all inl_reach_ordinary_pack >> simp[] >> metis_tac[]
-QED

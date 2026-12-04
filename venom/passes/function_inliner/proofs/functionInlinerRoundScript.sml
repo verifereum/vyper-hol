@@ -9,9 +9,9 @@ Ancestors
   ptrDiscipline unitShapeDefs fcgDefs venomExecSemantics venomWf venomState list
   functionInlinerSiteShape functionInlinerSitePtr functionInlinerSnapshotScan
   functionInlinerSnapshotCalls functionInlinerSnapshotGraph
-  functionInlinerCtxEntryLift o1FnScheduleDecompHelpers
+  o1FnScheduleDecompHelpers
   fcgAnalysisProps venomInst venomFnInstsProofs fmpAnalysisProps relation
-  functionInlinerRoundReach ctxLookupAgreeHelpers
+  ctxLookupAgreeHelpers
   functionInlinerCandidateTransport functionInlinerResultTransport
 
 Theorem candidate_shape_index_facts[local]:
@@ -20,12 +20,7 @@ Theorem candidate_shape_index_facts[local]:
   (!fn. MEM fn G.ctx_functions ==> ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)))
 Proof
   strip_tac >> conj_tac
-  >- (simp[ctx_wf_def] >> conj_tac
-      >- fs[inliner_shape_ok_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
-      `ctx_has_entry (reachable_ctx G)` by
-        fs[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def] >>
-      irule ctx_has_entry_lift >> qexists_tac `reachable_ctx G` >> simp[] >>
-      simp[reachable_ctx_def, MEM_FILTER]) >>
+  >- metis_tac[inliner_shape_ctx_wf] >>
   fs[inliner_shape_ok_def] >>
   rpt strip_tac >> irule venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct >>
   metis_tac[EVERY_MEM, wf_function_def]
@@ -483,7 +478,7 @@ Proof
   rename1 `inline_candidate C (fcg_analyze C) callee ist = (A,ist')` >>
   `callee.fn_name = name` by metis_tac[lookup_function_selected_name] >>
   `fcg_is_reachable (fcg_analyze C) name` by
-    (fs[EVERY_MEM] >> metis_tac[select_inline_candidate_mem_walk]) >>
+    (fs[EVERY_MEM] >> metis_tac[select_inline_candidate_snapshot]) >>
   `MEM callee (reachable_ctx C).ctx_functions` by
     (simp[reachable_ctx_def, MEM_FILTER] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
   qpat_assum `inliner_guarded_site_inv _ _ _ _`

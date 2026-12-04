@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachGuardedPrefix
 Ancestors
+  functionInlinerSiteReachRewrite[qualified,ignore_grammar]
   functionInlinerSiteReachNextPrefix functionInlinerSiteReachBranchPrefix
   functionInlinerSiteReachCopyPrefix functionInlinerSiteReachPopPrefix
   functionInlinerSiteReachPrefix functionInlinerSiteReachSync functionInlinerSiteReachCalls
@@ -15,7 +16,7 @@ Theorem inl_reach_prefix_copy_kind:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `inl_reach_prefix_copies` (strip_assume_tac o REWRITE_RULE[inl_reach_prefix_copies_def]) >>
-  drule_all inl_reach_return_copy_opcode >>
+  drule_all functionInlinerSiteReachRewriteTheory.inl_reach_return_copy_opcode >>
   Cases_on `k < LENGTH cf.cf_inst.inst_outputs` >> simp[]
 QED
 

@@ -1,5 +1,7 @@
 Theory functionInlinerSiteGuard
 Ancestors
+  taintAgree[qualified,ignore_grammar]
+  o1PassContract venomExecProofs venomInstProofs1 allocaFrontierBound
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
   o1LowerDloadOccurrence contextRawReachable unitMemInv
   concretizePtrCoverageStaticMemReachability
@@ -363,4 +365,44 @@ Proof
         metis_tac[]) >>
      metis_tac[]) >>
   simp[inliner_site_inv_def, mem_inv_raw_reachable] >> metis_tac[]
+QED
+
+Theorem inl_noninvoke_fmp_step:
+  pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  dalloca_no_wrap i s /\ step_inst fuel C i s = OK t ==>
+  w2n s.vs_fmp <= w2n t.vs_fmp
+Proof
+  strip_tac >>
+  `step_inst_base i s = OK t` by metis_tac[step_inst_non_invoke] >>
+  Cases_on `i.inst_opcode = DALLOCA`
+  >- (gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
+      gvs[dalloca_no_wrap_def] >>
+      simp[update_var_def, word_add_n2w, w2n_n2w, w2n_add_2]) >>
+  `t.vs_fmp = s.vs_fmp` by
+    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[pre_fmp_opcode_def]) >>
+  simp[]
+QED
+
+Theorem inl_active_pre_fmp:
+  fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn i s ==>
+  pre_fmp_opcode i.inst_opcode
+Proof
+  simp[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
+  metis_tac[active_inst_mem_fn_insts]
+QED
+
+Theorem guarded_pre_fmp_step:
+  pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  inliner_allocation_fits vs C i s /\ step_inst fuel C i s = OK t ==>
+  w2n s.vs_fmp <= w2n t.vs_fmp
+Proof
+  simp[inliner_allocation_fits_def] >> metis_tac[inl_noninvoke_fmp_step]
+QED
+
+Theorem inl_guarded_active_pre_fmp:
+  guarded_frame_reachable vs C stk PG G tn fn i s /\ fmp_free_ctx C ==>
+  pre_fmp_opcode i.inst_opcode
+Proof
+  strip_tac >> drule_then strip_assume_tac guarded_frame_reachable_members >>
+  metis_tac[inl_active_pre_fmp]
 QED

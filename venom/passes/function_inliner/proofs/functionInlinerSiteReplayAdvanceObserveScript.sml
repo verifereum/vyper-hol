@@ -35,16 +35,6 @@ Proof
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >> simp[]
 QED
 
-Theorem inl_advance_observed_bytes:
-  inl_site_memory_agree sites dyn lo tn.t_mem s.vs_memory t.vs_memory /\
-  (!k. k < len ==> inl_memory_demand sites dyn lo tn.t_mem (p+k) (q+k)) ==>
-  read_memory p len s = read_memory q len t
-Proof
-  simp[inl_site_memory_demand, demand_agree_def] >> strip_tac >>
-  irule LIST_EQ >> simp[ld_read_memory_length, ld_read_memory_element] >>
-  ONCE_REWRITE_TAC[ADD_COMM] >> metis_tac[]
-QED
-
 Theorem inl_advance_observed_read_argument:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -63,8 +53,8 @@ Proof
   `op_taint tn op = {} /\ ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by
     (conj_tac >- metis_tac[] >> fs[]) >>
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`wr` |-> `F`] inl_advance_address_argument)) >> strip_tac >>
-  qexists `y` >> simp[] >> irule inl_advance_observed_bytes >>
-  map_every qexists [`dyn`, `lo`, `sites`, `tn`] >> conj_tac
+  qexists `y` >> simp[] >> irule inl_read_memory >>
+  qexistsl_tac [`dyn`, `lo`, `tn.t_mem`, `sites`] >> conj_tac
   >- (rpt strip_tac >> metis_tac[]) >>
   fs[inl_R_def, LET_THM]
 QED

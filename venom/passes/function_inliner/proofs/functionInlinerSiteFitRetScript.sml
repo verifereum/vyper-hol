@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitRet
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteFitBoundary functionInlinerSiteCall functionInlinerSiteGuard
   functionInlinerSiteReplayReturnBind functionInlinerSiteReplayAdvanceCode
   allocaFrontierBound unitTransformDefs
@@ -88,8 +89,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   conj_tac
   >- (fs[inst_shape_ok_def, label_positions_ok_def, EVERY_APPEND] >>
-      `!op. is_label_op op = is_label_operand op` by
-        (Cases >> simp[is_label_op_def,is_label_operand_def]) >> simp[]) >>
+      simp[inline_label_test_eq]) >>
   gen_tac >> strip_tac >>
   `MEM (Var v) i.inst_operands /\ MEM i (fn_insts fn)` by
     metis_tac[MEM_APPEND, active_inst_mem_fn_insts] >>

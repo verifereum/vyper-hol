@@ -1,5 +1,6 @@
 Theory functionInlinerSiteShape
 Ancestors
+  lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin
   functionInlinerContract fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
@@ -43,6 +44,37 @@ Proof
   disj2_tac >> qexistsl_tac [`[]`, `h`, `x0`, `fns`] >> simp[]
 QED
 
+Theorem splice_retains_unselected:
+  oEL b caller.fn_blocks = SOME source /\ i < LENGTH source.bb_instructions /\
+  MEM inst (fn_insts caller) /\ inst <> EL i source.bb_instructions ==>
+  MEM inst (fn_insts (SND (inline_call_site p r n caller callee b i)))
+Proof
+  strip_tac >>
+  `b < LENGTH caller.fn_blocks /\ EL b caller.fn_blocks = source` by
+    fs[oEL_THM, AllCaseEqs()] >>
+  drule inline_call_site_blocks >>
+  disch_then (qspecl_then [`r`, `p`, `n`, `i`, `callee`] assume_tac) >>
+  fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  rename1 `MEM bb caller.fn_blocks` >>
+  simp[MEM_APPEND] >>
+  qmatch_goalsub_abbrev_tac `LUPDATE truncated b caller.fn_blocks` >>
+  Cases_on `bb = source`
+  >- (qpat_x_assum `bb = source` SUBST_ALL_TAC >>
+      `MEM inst (TAKE i source.bb_instructions) \/
+       MEM inst (DROP (SUC i) source.bb_instructions)` by
+        (`MEM inst (TAKE i source.bb_instructions ++
+                    [EL i source.bb_instructions] ++ DROP (SUC i) source.bb_instructions)` by
+           asm_simp_tac bool_ss [TAKE_DROP_SUC] >>
+         pop_assum mp_tac >>
+         simp[MEM_APPEND] >> metis_tac[]) >>
+      pop_assum strip_assume_tac
+      >- (qexists_tac `truncated` >> simp[MEM_LUPDATE, Abbr `truncated`, oEL_THM]) >>
+      qexists_tac `<|bb_label := r;
+                     bb_instructions := DROP (SUC i) source.bb_instructions|>` >> simp[]) >>
+  qexists_tac `bb` >> simp[] >> disj1_tac >> disj1_tac >>
+  fs[MEM_EL, oEL_THM, MEM_LUPDATE] >> metis_tac[]
+QED
+
 Theorem inline_call_site_retains_noninvoke[local]:
   b < LENGTH caller.fn_blocks /\
   i < LENGTH (EL b caller.fn_blocks).bb_instructions /\
@@ -50,31 +82,11 @@ Theorem inline_call_site_retains_noninvoke[local]:
   MEM inst (fn_insts caller) /\ inst.inst_opcode <> INVOKE ==>
   MEM inst (fn_insts (SND (inline_call_site p ret n caller callee b i)))
 Proof
-  strip_tac >>
-  `oEL b caller.fn_blocks = SOME (EL b caller.fn_blocks)` by simp[oEL_THM] >>
-  drule inline_call_site_blocks >>
-  disch_then (qspecl_then [`ret`, `p`, `n`, `i`, `callee`] assume_tac) >>
-  fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  rename1 `MEM bb caller.fn_blocks` >>
-  simp[MEM_APPEND] >>
-  qmatch_goalsub_abbrev_tac `LUPDATE moved b caller.fn_blocks` >>
-  Cases_on `bb = EL b caller.fn_blocks` >> gvs[]
-  >- (`MEM inst (TAKE i (EL b caller.fn_blocks).bb_instructions ++
-                 [EL i (EL b caller.fn_blocks).bb_instructions] ++
-                 DROP (SUC i) (EL b caller.fn_blocks).bb_instructions)` by
-        asm_simp_tac bool_ss [TAKE_DROP_SUC] >>
-      gvs[MEM_APPEND] >>
-      TRY (qexists_tac `moved` >> simp[MEM_LUPDATE, Abbr `moved`] >> NO_TAC) >>
-      qexists_tac `<|bb_label := ret;
-        bb_instructions := DROP (SUC i) (EL b caller.fn_blocks).bb_instructions|>` >>
-      simp[]) >>
-  qexists_tac `bb` >> simp[] >>
-  disj1_tac >> disj1_tac >>
-  qpat_x_assum `MEM bb caller.fn_blocks` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
-  simp[MEM_LUPDATE] >> metis_tac[]
+  strip_tac >> irule splice_retains_unselected >>
+  simp[oEL_THM] >> metis_tac[]
 QED
 
-Theorem fix_inline_phis_retains_nonphi[local]:
+Theorem fix_inline_phis_retains_nonphi:
   MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI ==>
   MEM inst (fn_insts (fix_inline_phis old new ret fn))
 Proof
@@ -83,6 +95,16 @@ Proof
   rename1 `MEM bb fn.fn_blocks` >> qexists_tac `bb` >>
   Cases_on `MEM bb.bb_label (bb_succs ret)` >> gvs[MEM_MAP] >>
   qexists_tac `inst` >> simp[]
+QED
+
+Theorem rewrite_inline_insts_keeps_body:
+  MEM inst insts /\ MEM inst.inst_opcode [DALLOCA;INVOKE] ==>
+  MEM inst (FST (rewrite_inline_insts args outs ret insts k))
+Proof
+  rpt strip_tac >>
+  qpat_x_assum `MEM inst insts` (strip_assume_tac o REWRITE_RULE [Once MEM_SPLIT]) >>
+  pop_assum SUBST1_TAC >> pure_once_rewrite_tac[rewrite_inline_insts_focus] >>
+  fs[MEM, MEM_APPEND, rewrite_inline_inst_def, is_param_opcode_def]
 QED
 
 Theorem inline_one_site_retains_dalloca[local]:
@@ -301,15 +323,6 @@ Proof
   gvs[inliner_call_path_def] >>
   irule TC_MONOTONE >> qexists_tac `fn_directly_calls (reachable_ctx C)` >>
   simp[] >> metis_tac[inliner_reachable_ctx_edge]
-QED
-
-Theorem inliner_shape_ctx_wf[local]:
-  inliner_shape_ok C ==> ctx_wf C
-Proof
-  simp[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def,
-       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
-       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
-  metis_tac[]
 QED
 
 Theorem inline_at_site_reachable_name:
@@ -984,20 +997,32 @@ Proof
   gvs[AllCaseEqs(), inline_fix_phis_param_layout, Abbr `bb`]
 QED
 
-Theorem inline_call_site_opcode_origin[local]:
-  MEM inst (fn_insts (SND (inline_call_site p r n caller callee b i))) /\
-  inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> JMP ==>
-  (?src. MEM src (fn_insts caller) /\ src.inst_opcode = inst.inst_opcode) \/
-  (?src. MEM src (fn_insts callee) /\ src.inst_opcode = inst.inst_opcode)
+Theorem inline_one_site_nonsynth_origin:
+  inline_one_site caller callee site_id ist = SOME (out,ist') /\
+  MEM i (fn_insts out) /\ i.inst_opcode <> ASSIGN /\
+  i.inst_opcode <> JMP /\ i.inst_opcode <> PHI ==>
+  MEM i (fn_insts caller) \/
+  ?j. MEM j (fn_insts callee) /\ j.inst_opcode = i.inst_opcode /\
+      i.inst_operands = MAP (clone_operand (inline_prefix ist.is_inline_count)
+                                           (fn_labels callee)) j.inst_operands
 Proof
-  strip_tac >> drule_all inline_call_site_fields_origin >> strip_tac
-  >- metis_tac[] >>
-  fs[inline_inst_fields_def] >>
-  `ri.inst_opcode <> ASSIGN /\ ri.inst_opcode <> JMP` by simp[] >>
-  `?src. MEM src (fn_insts (clone_function p callee)) /\ src.inst_opcode = inst.inst_opcode` by
-    (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >>
-     metis_tac[rewrite_inline_blocks_survivor, MEM_fn_insts_blocks_iff]) >>
-  drule clone_function_inst_origin >> strip_tac >> gvs[clone_instruction_def] >> metis_tac[]
+  Cases_on `find_invoke_site callee.fn_name site_id caller.fn_blocks 0` >>
+  simp[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
+  simp[] >> CASE_TAC >> rpt strip_tac >> gvs[] >>
+  qabbrev_tac `mid = SND (inline_call_site (inline_prefix ist.is_inline_count)
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      ist.is_next_inst_id caller callee x0 x1)` >>
+  `MEM i (fn_insts mid)` by metis_tac[fix_inline_phis_nonphi_origin] >>
+  qpat_x_assum `MEM i (fn_insts mid)` mp_tac >> simp[Abbr `mid`] >> strip_tac >>
+  drule_all inline_call_site_fields_origin >> strip_tac >- simp[] >>
+  fs[inline_inst_fields_def, MEM_fn_insts_blocks_iff] >>
+  `?cb. MEM cb (clone_function (inline_prefix ist.is_inline_count) callee).fn_blocks /\
+        MEM ri cb.bb_instructions` by
+    metis_tac[rewrite_inline_blocks_survivor] >>
+  `MEM ri (fn_insts (clone_function (inline_prefix ist.is_inline_count) callee))` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  drule clone_function_inst_origin >> strip_tac >>
+  gvs[clone_instruction_def] >> metis_tac[]
 QED
 
 Theorem inline_one_site_opcode_origin:
@@ -1007,10 +1032,7 @@ Theorem inline_one_site_opcode_origin:
   (?src. MEM src (fn_insts caller) /\ src.inst_opcode = inst.inst_opcode) \/
   (?src. MEM src (fn_insts callee) /\ src.inst_opcode = inst.inst_opcode)
 Proof
-  Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
-  simp[] >> CASE_TAC >> strip_tac >> gvs[] >>
-  metis_tac[fix_inline_phis_nonphi_origin, inline_call_site_opcode_origin]
+  metis_tac[inline_one_site_nonsynth_origin]
 QED
 
 Theorem inline_one_site_return_signature:
@@ -1289,12 +1311,6 @@ Proof
      qpat_x_assum `~MEM a (fn_labels raw)` mp_tac >>
      pure_rewrite_tac[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
   simp[] >> metis_tac[]
-QED
-
-Theorem inline_cfg_no_pred:
-  first_block_no_preds fn <=> !a. ~fn_cfg_edge fn a (HD fn.fn_blocks).bb_label
-Proof
-  simp[first_block_no_preds_def, EVERY_MEM, fn_cfg_edge_def] >> metis_tac[]
 QED
 
 Theorem inline_cfg_find_site:
@@ -1839,9 +1855,12 @@ Proof
   `(HD out.fn_blocks).bb_label = (HD caller.fn_blocks).bb_label` by
     gvs[fn_entry_label_def, entry_block_def, NULL_EQ] >>
   `MEM (HD caller.fn_blocks).bb_label (fn_labels caller)` by simp[inline_cfg_head_label] >>
-  simp[inline_cfg_no_pred] >> gen_tac >>
-  drule_all inline_cfg_into_caller >> simp[] >>
-  fs[inline_cfg_no_pred]
+  simp[first_block_no_preds_def, EVERY_MEM] >> rpt strip_tac >>
+  `fn_cfg_edge out bb.bb_label (HD caller.fn_blocks).bb_label` by
+    (simp[fn_cfg_edge_def] >> metis_tac[]) >>
+  drule_all inline_cfg_into_caller >>
+  disch_then (qspec_then `bb.bb_label` mp_tac) >>
+  fs[first_block_no_preds_def, EVERY_MEM, fn_cfg_edge_def] >> metis_tac[]
 QED
 
 Theorem inline_cfg_caller_phi_cover:
@@ -2267,27 +2286,6 @@ Theorem inline_da_call_args[local]:
   MEM (Var v) (rotate_invoke_ops ops) ==> MEM (Var v) ops
 Proof
   Cases_on `ops` >> simp[rotate_invoke_ops_def, MEM_APPEND]
-QED
-
-Theorem inline_da_clone_phi_pairs[local]:
-  !ops. EVERY (\op. !l. op = Label l ==> MEM l labs) ops ==>
-  phi_pairs (MAP (clone_operand p labs) ops) =
-  MAP (\(l,v). (STRCAT p l, STRCAT p v)) (phi_pairs ops)
-Proof
-  ho_match_mp_tac phi_pairs_ind >>
-  simp[phi_pairs_def] >> rpt strip_tac >>
-  fs[clone_operand_def, phi_pairs_def] >>
-  rpt (CASE_TAC >> fs[phi_pairs_def, clone_operand_def])
-QED
-
-Theorem inline_da_repair_phi_pairs[local]:
-  !ops. phi_pairs (MAP (cfgTransform$subst_label_op old new) ops) =
-  MAP (\(l,v). (if l = old then new else l,v)) (phi_pairs ops)
-Proof
-  ho_match_mp_tac phi_pairs_ind >>
-  simp[phi_pairs_def] >> rpt strip_tac >>
-  fs[cfgTransformTheory.subst_label_op_def, phi_pairs_def] >>
-  rpt (CASE_TAC >> fs[phi_pairs_def, cfgTransformTheory.subst_label_op_def])
 QED
 
 Theorem inline_da_map_fields_at[local]:
@@ -2816,7 +2814,7 @@ Proof
        is_read0_opcode_def]
 QED
 
-Theorem inline_label_test_eq[local]:
+Theorem inline_label_test_eq:
   is_label_op op = is_label_operand op
 Proof
   Cases_on `op` >> simp[is_label_op_def, stackPlanTypesTheory.is_label_operand_def]
@@ -3205,55 +3203,6 @@ QED
 (* An output PHI whose operands survived unchanged or were repaired by one
    label substitution has the indicated source pair, regardless of whether
    the pair is used on a feasible path. *)
-Theorem inline_da_caller_phi_pair_origin:
-  oldops = inst.inst_operands /\
-  outops = (if repair then MAP (cfgTransform$subst_label_op old new) oldops else oldops) /\
-  MEM (lbl,v) (phi_pairs outops) ==>
-  ?pred. MEM (pred,v) (phi_pairs inst.inst_operands) /\
-    lbl = (if repair /\ pred = old then new else pred)
-Proof
-  strip_tac >> Cases_on `repair` >>
-  gvs[inline_da_repair_phi_pairs, MEM_MAP, pairTheory.UNCURRY] >>
-  TRY (qexists_tac `lbl` >> simp[] >> NO_TAC) >>
-  Cases_on `y` >> fs[pairTheory.UNCURRY] >> metis_tac[]
-QED
-
-Theorem inline_da_clone_step_phi[local]:
-  MEM inst (FST (rewrite_inline_inst args outs ret (clone_instruction p labs src) k)) /\
-  inst.inst_opcode = PHI ==> inst = clone_instruction p labs src /\ src.inst_opcode = PHI
-Proof
-  strip_tac >> Cases_on `is_param_opcode src.inst_opcode`
-  >- (Cases_on `k < LENGTH args` >>
-      gvs[rewrite_inline_inst_def, clone_instruction_def, is_param_opcode_def]) >>
-  Cases_on `src.inst_opcode = RET \/ src.inst_opcode = RETFMP` >>
-  gvs[rewrite_inline_inst_def, clone_instruction_def, MEM_APPEND, indexedListsTheory.MEM_MAPi]
-QED
-
-Theorem inline_da_clone_phi_origin:
-  inline_da_clone_layout p labs args outs ret bb tb /\
-  MEM ti tb.bb_instructions /\ ti.inst_opcode = PHI /\
-  MEM (l,v) (phi_pairs ti.inst_operands) /\
-  (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-       EVERY (\op. !l. op = Label l ==> MEM l labs) i.inst_operands) ==>
-  ?src m x. MEM src bb.bb_instructions /\ src.inst_opcode = PHI /\
-    MEM (m,x) (phi_pairs src.inst_operands) /\ l = STRCAT p m /\ v = STRCAT p x
-Proof
-  strip_tac >>
-  qpat_x_assum `MEM ti tb.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
-  gvs[] >> fs[inline_da_clone_layout_def] >>
-  drule_all inline_da_map_fields_at >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `LENGTH (FST (rewrite_inline_insts args outs ret xs 0))` >>
-  drule inline_da_rewrite_cut >> strip_tac >>
-  `?i. MEM i bb.bb_instructions /\ src = clone_instruction p labs i` by
-    (`MEM src xs` by simp[] >> fs[Abbr `xs`, MEM_MAP] >> metis_tac[]) >>
-  qpat_x_assum `src = clone_instruction _ _ _` SUBST_ALL_TAC >>
-  `((EL n (FST (rewrite_inline_insts args outs ret xs 0))).inst_opcode = PHI)` by metis_tac[] >>
-  drule_all inline_da_clone_step_phi >> strip_tac >> fs[clone_instruction_def] >>
-  `MEM (l,v) (phi_pairs (MAP (clone_operand p labs) i.inst_operands))` by metis_tac[] >>
-  fs[inline_da_clone_phi_pairs, MEM_MAP, pairTheory.UNCURRY] >>
-  Cases_on `y` >> fs[pairTheory.UNCURRY] >> metis_tac[]
-QED
-
 Theorem inline_da_clone_nonparam_route:
   inline_da_clone_layout p (fn_labels callee) args outs ret bb tb /\
   (!cb. MEM cb callee.fn_blocks ==> ?ob. MEM ob out.fn_blocks /\
@@ -3298,8 +3247,8 @@ Proof
   qexistsl_tac [`callpre`, `cont`] >> simp[]
 QED
 
-Theorem inline_wf_jnz_labels[local]:
-  wf_function f /\ inst_wf i /\ MEM i (fn_insts f) /\ i.inst_opcode = JNZ /\
+Theorem inline_wf_branch_labels[local]:
+  wf_function f /\ inst_wf i /\ MEM i (fn_insts f) /\ MEM i.inst_opcode [JMP; JNZ] /\
   MEM (Label l) i.inst_operands ==> MEM l (fn_labels f)
 Proof
   simp[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
@@ -3308,11 +3257,12 @@ Proof
   `bb.bb_instructions <> [] /\ i = LAST bb.bb_instructions` by
     (conj_tac >- metis_tac[MEM] >>
      irule simplifyCfgStructTheory.bb_well_formed_terminator_last >>
-     simp[is_terminator_def]) >>
+     fs[MEM, is_terminator_def]) >>
   `MEM l (bb_succs bb)` by
     (qpat_x_assum `i = LAST _` (assume_tac o SYM) >>
-     Cases_on `bb.bb_instructions` >> gvs[inst_wf_def, bb_succs_def, get_successors_def,
-       is_terminator_def, venomStateTheory.get_label_def] >>
+     Cases_on `bb.bb_instructions` >> gvs[MEM] >>
+     gvs[inst_wf_def, bb_succs_def, get_successors_def,
+         is_terminator_def, venomStateTheory.get_label_def] >>
      Cases_on `c` >> gvs[venomStateTheory.get_label_def]) >>
   fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]
 QED
@@ -3351,7 +3301,7 @@ Proof
   drule clone_function_inst_origin >> strip_tac >> gvs[] >>
   fs[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM, dretDesugarDefsTheory.no_dret_def, inliner_phi_labels_closed_def] >>
   reverse conj_tac >- (irule inline_clone_inst_wf >> metis_tac[]) >>
-  irule inline_clone_inst_shape >> simp[] >> metis_tac[inline_wf_jnz_labels]
+  irule inline_clone_inst_shape >> simp[] >> metis_tac[inline_wf_branch_labels, MEM]
 QED
 
 Theorem inline_subst_phi_syntax[local]:
@@ -3555,23 +3505,6 @@ Proof
   gvs[stackPlanTypesTheory.is_label_operand_def, reserved_label_def]
 QED
 
-Theorem inline_wf_jmp_label[local]:
-  wf_function f /\ inst_wf i /\ MEM i (fn_insts f) /\ i.inst_opcode = JMP /\
-  MEM (Label l) i.inst_operands ==> MEM l (fn_labels f)
-Proof
-  simp[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  rpt strip_tac >>
-  `bb_well_formed bb` by fs[wf_function_def] >>
-  `bb.bb_instructions <> [] /\ i = LAST bb.bb_instructions` by
-    (conj_tac >- metis_tac[MEM] >>
-     irule simplifyCfgStructTheory.bb_well_formed_terminator_last >> simp[is_terminator_def]) >>
-  `MEM l (bb_succs bb)` by
-    (qpat_x_assum `i = LAST _` (assume_tac o SYM) >>
-     Cases_on `bb.bb_instructions` >> gvs[inst_wf_def, bb_succs_def, get_successors_def,
-       is_terminator_def, venomStateTheory.get_label_def]) >>
-  fs[wf_function_def, fn_succs_closed_def] >> metis_tac[]
-QED
-
 Theorem inline_instruction_shapes_label_refs:
   wf_function fn /\ fn_inst_wf fn /\ EVERY inst_shape_ok (fn_insts fn) /\
   inliner_phi_labels_closed fn ==> fn_label_refs_ok fn
@@ -3580,7 +3513,7 @@ Proof
   rpt strip_tac >>
   `inst_wf inst /\ inst_shape_ok inst` by metis_tac[] >>
   drule_all inline_label_positions_partition >> strip_tac >>
-  fs[inliner_phi_labels_closed_def] >> metis_tac[inline_wf_jnz_labels, inline_wf_jmp_label]
+  fs[inliner_phi_labels_closed_def] >> metis_tac[inline_wf_branch_labels, MEM]
 QED
 
 Theorem inline_prefix_not_reserved[local]:
@@ -4271,22 +4204,6 @@ Proof
     `p`,`r`,`split`] >> asm_rewrite_tac[]
 QED
 
-Theorem inline_at_site_defs_reach_uses:
-  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
-  MEM callee (reachable_ctx C).ctx_functions /\
-  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-  inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
-    (reachable_ctx C).ctx_functions ==>
-  EVERY fn_defs_reach_uses
-    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
-Proof
-  strip_tac >> pure_once_rewrite_tac[EVERY_MEM] >> rpt strip_tac >>
-  drule_all inline_at_site_reachable_origin >> strip_tac
-  >- (fs[inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[inline_one_site_defs_reach_uses]
-QED
-
 Triviality inline_copy_phi_match:
   MEM j (fn_insts dst) /\ MEM v i.inst_outputs /\
   j.inst_opcode = i.inst_opcode /\ j.inst_outputs = i.inst_outputs /\
@@ -4655,14 +4572,6 @@ Proof
   rw[retpc_var_def, Once copy_phi_var_cases] >> metis_tac[]
 QED
 
-Theorem inline_writer_filter_unique[local]:
-  LENGTH (FILTER P xs) = 1 /\ MEM i xs /\ MEM j xs /\ P i /\ P j ==> i = j
-Proof
-  simp[LENGTH_EQ_NUM_compute] >> rpt strip_tac >>
-  `MEM i (FILTER P xs) /\ MEM j (FILTER P xs)` by simp[MEM_FILTER] >>
-  qpat_x_assum `FILTER P xs = [_]` (fs o single) >> metis_tac[]
-QED
-
 Definition inline_protected_inst_match_def:
   inline_protected_inst_match i j <=>
     i.inst_id = j.inst_id /\ i.inst_opcode = j.inst_opcode /\
@@ -4713,20 +4622,6 @@ Proof
     metis_tac[MEM_MAP] >> fs[MEM_MAP] >> metis_tac[]
 QED
 
-Theorem inline_protected_rewrite_source[local]:
-  MEM j (fn_insts_blocks (FST (rewrite_inline_blocks args outs r bbs p))) ==>
-  ?i k. MEM i (fn_insts_blocks bbs) /\ MEM j (FST (rewrite_inline_inst args outs r i k))
-Proof
-  simp[MEM_fn_insts_blocks_iff, rewrite_inline_blocks_map, MEM_MAP, PULL_EXISTS,
-       rewrite_inline_block_def, pairTheory.UNCURRY] >> rpt strip_tac >>
-  rename1 `MEM bb bbs` >>
-  qpat_x_assum `MEM j (FST _)` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
-  drule inline_da_rewrite_cut >> rpt strip_tac >>
-  qexistsl_tac [`src`, `SND (rewrite_inline_insts args outs r pre p)`, `bb`] >>
-  conj_tac >- (simp[MEM_APPEND] >> metis_tac[MEM_APPEND, MEM]) >>
-  qpat_x_assum `bb.bb_instructions = _` kall_tac >> gvs[]
-QED
-
 Theorem inline_protected_rewrite_fields[local]:
   MEM j (FST (rewrite_inline_inst args outs r (clone_instruction p labs i) k)) /\
   ((i.inst_opcode = RET \/ i.inst_opcode = RETFMP) ==>
@@ -4767,7 +4662,9 @@ Proof
   conj_tac
   >- (drule_all inline_cloned_params_consumed >>
       simp[no_param_insts_def, EVERY_MEM] >> fs[inline_inst_fields_def] >> metis_tac[]) >>
-  drule inline_protected_rewrite_source >> strip_tac >>
+  qpat_x_assum `MEM j0 (fn_insts_blocks (FST _))`
+    (strip_assume_tac o REWRITE_RULE [MEM_fn_insts_blocks_iff]) >>
+  drule_all rewrite_inline_blocks_mem >> strip_tac >>
   fs[fn_insts_blocks_def, clone_function_def, clone_basic_block_def,
      MEM_fn_insts_blocks_iff, MEM_MAP] >> gvs[MEM_MAP] >>
   drule inline_protected_rewrite_fields >>
@@ -5018,6 +4915,15 @@ Proof
   qexistsl_tac [`pre`,`pbb`] >> simp[inline_da_entry_path_def] >> metis_tac[]
 QED
 
+Theorem inline_path_writer_induct:
+  (!n j. (!m. m < n ==> !k. P m k) /\
+         (!k. k < j ==> P n k) ==> P n j) ==>
+  !n j. P n j
+Proof
+  strip_tac >> completeInduct_on `n` >> gen_tac >>
+  completeInduct_on `j` >> metis_tac[]
+QED
+
 Theorem inline_retpc_writer_on_path[local]:
   wf_function f /\ fn_inst_wf f /\ first_block_no_phi f /\
   fn_defs_reach_uses f /\ fn_phis_cover_preds f /\
@@ -5030,7 +4936,8 @@ Theorem inline_retpc_writer_on_path[local]:
     MEM x (EL j bb.bb_instructions).inst_outputs /\ retpc_var f x ==>
     retpc_var (reachable_fn f) x
 Proof
-  strip_tac >> completeInduct_on `n` >> gen_tac >> completeInduct_on `j` >>
+  strip_tac >> ho_match_mp_tac inline_path_writer_induct >>
+  map_every qx_gen_tac [`n`, `j`] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `i = EL j bb.bb_instructions` >>
   `MEM i bb.bb_instructions` by simp[Abbr `i`, EL_MEM] >>
@@ -5378,4 +5285,34 @@ Proof
       irule site_fn_dalloca_not_opaque >> simp[] >>
       conj_tac >- (qexists_tac `inst` >> simp[]) >> qexists_tac `P` >> simp[]) >>
   fs[fn_shape_ok_def]
+QED
+
+Theorem inliner_raw_prefix_shape:
+  inliner_shape_ok C /\ raw_reachable vs C fn inst s ==>
+  opaque_use_ok fn /\ inst_wf inst /\ wf_function fn /\
+  inst_shape_ok inst /\ canonical_param_prefix fn /\ retpc_shape_ok fn
+Proof
+  strip_tac >>
+  `ctx_wf C` by metis_tac[inliner_shape_ctx_wf] >>
+  drule_all raw_prefix_in_reachable_ctx >> strip_tac >>
+  drule_then strip_assume_tac raw_reachable_members >>
+  fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
+  `o1_fn_shape (reachable_ctx C) fn` by metis_tac[] >>
+  fs[o1_fn_shape_def, fn_shape_ok_def, fn_inst_wf_fn_insts, EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem entered_active_non_phi:
+  wf_function fn /\ enters_block fn s t /\ active_inst fn inst t ==>
+  inst.inst_opcode <> PHI
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  fs[enters_block_def] >>
+  drule_then assume_tac eval_phis_preserves_current_bb >>
+  gvs[get_instruction_def, AllCaseEqs()] >>
+  irule phi_prefix_not_phi >> simp[] >>
+  `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
+  fs[bb_well_formed_def]
 QED

@@ -127,7 +127,7 @@ QED
 
 Resume inl_fit_retained_invoke_inst[retained]:
   fs[inl_site_frame_position_def] >>
-  `inl_map_operand I = I` by (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+  `inl_map_operand I = I` by simp[inl_map_operand_id] >>
   Cases_on `f.if_fn = site.site_caller`
   >- (fs[] >>
       `ALL_DISTINCT (fn_labels a.ia_fn)` by
@@ -481,23 +481,3 @@ Resume inl_fit_call_at[retain]:
 QED
 
 Finalise inl_fit_call_at
-
-Theorem inl_fit_live_call:
-  inl_fit_live vs C C' lo D site q /\ joint_transition C q NONE q' /\
-  inl_site_layout C C' id ist ist' site /\
-  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
-  o1_run_state_ok vs ==>
-  inl_fit_live vs C C' lo D site q'
-Proof
-  Cases_on `q` >> PURE_REWRITE_TAC [inl_fit_live_def] >> strip_tac >>
-  rename1 `joint_transition C (JointConfig stk PG G tn fn ci s oms om hs h) NONE q'` >>
-  rename1 `inl_site_boundary _ _ _ _ _ _ _ n owner U B HP H f fs a suspended sites dyn` >>
-  `inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn ci s oms om hs h)
-     n owner U B HP H f fs a suspended sites dyn` by
-    (PURE_REWRITE_TAC [inl_fit_at_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  drule_all inl_fit_call_at >> simp[LET_THM] >> strip_tac >>
-  qpat_x_assum `q' = _` SUBST_ALL_TAC >>
-  qpat_x_assum `inl_fit_at _ _ _ _ _ _ _ (SUC _) _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
-  PURE_REWRITE_TAC [inl_fit_live_def] >> metis_tac[]
-QED

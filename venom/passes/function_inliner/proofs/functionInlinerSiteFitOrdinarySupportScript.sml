@@ -45,65 +45,6 @@ Proof
   gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, fn_pv_def] >> metis_tac[]
 QED
 
-Theorem inl_fit_ordinary_source_next:
-  inl_fit_live vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ i.inst_opcode <> ALLOCA /\
-  i.inst_opcode <> DALLOCA /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel post)) q' ==>
-  ?j n owner U B HP H f fs a suspended sites dyn.
-    inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-      n owner U B HP H f fs a suspended sites dyn /\
-    occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-    q' = JointConfig stk PG (step_prov PG G i post) (step_taint i s post tn)
-      fn j (post with vs_inst_idx := SUC s.vs_inst_idx) oms
-      (origin_step PG om i post) hs
-      (h ++ [OriginOrdinary fuel post;
-             OriginObserve (OriginSnapshot fn PG (step_prov PG G i post)
-               (origin_step PG om i post) j (post with vs_inst_idx := SUC s.vs_inst_idx))]) /\
-    active_inst fn j (post with vs_inst_idx := SUC s.vs_inst_idx) /\
-    guarded_frame_reachable vs C stk PG (step_prov PG G i post)
-      (step_taint i s post tn) fn j (post with vs_inst_idx := SUC s.vs_inst_idx) /\
-    occ_frame_reachable vs C stk PG (step_prov PG G i post)
-      (step_taint i s post tn) fn j (post with vs_inst_idx := SUC s.vs_inst_idx)
-      n owner U B HP (occurrence_step owner HP H i post) /\
-    occurrence_annotation_ok (dyn_floor C vs) n owner U B HP
-      (occurrence_step owner HP H i post) stk PG (step_prov PG G i post)
-      (post with vs_inst_idx := SUC s.vs_inst_idx)
-Proof
-  simp[inl_fit_live_def, joint_transition_ordinary] >> strip_tac >>
-  rename1 `active_inst fn j (post with vs_inst_idx := SUC s.vs_inst_idx)` >>
-  qexistsl_tac [`j`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,`sites`,`dyn`] >>
-  simp[] >> conj_tac
-  >- (irule guarded_frame_reachable_next >>
-      simp[inliner_allocation_fits_def,dalloca_no_wrap_def] >> qexists_tac `fuel` >> simp[]) >>
-  `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
-    fs[inl_site_boundary_def] >>
-  `(i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
-   !p q. i.inst_operands = [p;q] ==> op_prov G p = NONE \/ op_prov G q = NONE` by
-    (`frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
-     rpt strip_tac >>
-     `MEM i.inst_opcode [ADD; SUB]` by simp[] >>
-     drule_all inl_fit_affine_prov >> simp[DISJ_COMM]) >>
-  conj_tac
-  >- (drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def]) >>
-  drule occurrence_annotation_next >>
-  disch_then (qspecl_then [`post`,`i`,`SUC s.vs_inst_idx`,`fuel`,`C`] mp_tac) >>
-  simp[occurrence_sites_step_def] >> metis_tac[]
-QED
-
-Theorem inl_fit_source_shape:
-  inliner_shape_ok C /\ raw_reachable vs C fn i s ==>
-  wf_function fn /\ inst_wf i /\ inst_shape_ok i /\ opaque_use_ok fn /\
-  canonical_param_prefix fn /\ retpc_shape_ok fn
-Proof
-  strip_tac >> drule_all inl_fit_reachable_fn_shape >> strip_tac >>
-  `active_inst fn i s` by metis_tac[raw_reachable_active] >>
-  fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def] >>
-  conj_tac >- (fs[active_inst_def] >> metis_tac[MEM_EL]) >>
-  metis_tac[EVERY_active_inst]
-QED
-
 Theorem inl_fit_ordinary_access:
   inliner_guarded_access lo C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
@@ -146,26 +87,6 @@ Proof
   Cases_on `t` >> fs[] >> metis_tac[]
 QED
 
-Theorem inl_fit_ordinary_reassemble:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  occ_frame_reachable vs C stk PG G' tn' fn j s' n owner U B HP H' /\
-  guarded_frame_reachable vs C stk PG G' tn' fn j s' /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H' stk PG G' s' /\
-  f' = f with <| if_state := s'; if_prov := G'; if_occ := H'; if_tvar := tn'.t_var |> /\
-  inl_at_activation vs C' a' /\ inl_site_frame_position site f' fs a' /\
-  inl_R lo D tn' sites dyn (inl_site_clone_ids site) (f'::fs) a'.ia_state /\
-  EVERY (\p. inl_available p.if_var p.if_state a'.ia_state) (f'::fs) /\
-  a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-  a'.ia_state.vs_params = a.ia_state.vs_params /\ s'.vs_params = s.vs_params /\
-  a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\ s'.vs_fmp = s.vs_fmp ==>
-  inl_fit_live vs C C' lo D site (JointConfig stk PG G' tn' fn j s' oms' om' hs' h')
-Proof
-  strip_tac >> simp[inl_fit_live_def] >>
-  qexistsl_tac [`n`,`owner`,`U`,`B`,`HP`,`H'`,`f'`,`fs`,`a'`,`suspended`,`sites`,`dyn`] >>
-  simp[] >> drule inl_fit_ordinary_reassemble_at >> disch_then irule >> gvs[]
-QED
-
 Theorem inl_fit_ordinary_advance_frames:
   step_inst_base i s = OK post /\ step_inst_base j t = OK target_post /\
   ~is_terminator i.inst_opcode /\ ~is_terminator j.inst_opcode /\
@@ -200,37 +121,6 @@ Proof
   fs[SUBSET_DEF]
 QED
 
-Theorem inl_fit_static_floor:
-  ld_joint_geometry sites FEMPTY lo owners ==>
-  ld_dyn_floor_ok (MAX lo (dimword (:256))) lo sites FEMPTY
-Proof
-  simp[ld_dyn_floor_ok_def, ld_joint_geometry_def] >>
-  rpt strip_tac >> res_tac >> decide_tac
-QED
-
-Theorem inl_fit_memory_injective:
-  ld_joint_geometry sites FEMPTY lo owners /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn s t ==>
-  !a b a' b'. inl_memory_demand sites dyn lo {} a b /\
-                inl_memory_demand sites dyn lo {} a' b' ==>
-                (a = a' <=> b = b')
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  irule inl_memory_demand_injective >>
-  qexistsl_tac [`dyn`, `if ctx_has_dalloca C then dyn_floor C vs else MAX lo (dimword (:256))`,
-                `lo`, `owners`, `sites`] >> simp[] >>
-  Cases_on `ctx_has_dalloca C`
-  >- (fs[inl_dynamic_geometry_def] >> metis_tac[]) >>
-  `!b z c. FLOOKUP dyn (b,z) <> SOME c` by
-    (qpat_x_assum `inl_dynamic_geometry _ _ _ _` mp_tac >>
-     simp[inl_dynamic_geometry_def, dyn_floor_def] >> strip_tac >>
-     rpt gen_tac >> strip_tac >>
-     qpat_x_assum `!b z c. FLOOKUP dyn (b,z) = SOME c ==> _` (drule_then strip_assume_tac) >>
-     mp_tac (Q.ISPEC `s.vs_fmp` w2n_lt) >> decide_tac) >>
-  simp[] >> metis_tac[inl_fit_static_floor]
-QED
-
 Theorem inl_fit_ordinary_range_demands:
   inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
   ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\ mem_write_ops inst = SOME io) \/
@@ -253,17 +143,6 @@ Proof
   qexists_tac `len` >> (conj_tac >- first_assum ACCEPT_TAC) >>
   irule inl_access_range >> (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl_tac [`B`,`G`,`H`,`fl`,`fn with fn_blocks := []`,`inst`,`io`,`op`,`owners`,`s`] >> simp[]
-QED
-
-Theorem inl_fit_eval_clean_mapped:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
-  op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE /\ op_taint tn op = {} /\
-  eval_operand op f.if_state = SOME x ==>
-  eval_operand (inl_map_operand f.if_var op) t = SOME x
-Proof
-  strip_tac >> drule_all inl_eval_mapped_operand >>
-  simp[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 
 Theorem inl_fit_ordinary_scalar_operand:
@@ -358,42 +237,6 @@ Proof
   drule inl_fit_ordinary_reassemble_at >> disch_then irule >> gvs[]
 QED
 
-Theorem inl_fit_ordinary_finish:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  guarded_frame_reachable vs C stk PG (step_prov PG G i post)
-    (step_taint i s post tn) fn next (post with vs_inst_idx := SUC s.vs_inst_idx) /\
-  occ_frame_reachable vs C stk PG (step_prov PG G i post)
-    (step_taint i s post tn) fn next (post with vs_inst_idx := SUC s.vs_inst_idx)
-    n owner U B HP (occurrence_step owner HP H i post) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP
-    (occurrence_step owner HP H i post) stk PG (step_prov PG G i post)
-    (post with vs_inst_idx := SUC s.vs_inst_idx) /\
-  step_inst_base i s = OK post /\
-  step_inst_base a.ia_inst a.ia_state = OK target_post /\
-  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
-    (OK post) (OK target_post) /\
-  ~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
-  ~MEM i.inst_opcode [PHI;INVOKE;DALLOCA;SETFMP;DRET] /\
-  ~MEM a.ia_inst.inst_opcode [PHI;INVOKE;DALLOCA;SETFMP;DRET] /\
-  inst_wf i /\ inst_wf a.ia_inst /\
-  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
-  f' = f with <| if_state := post with vs_inst_idx := SUC s.vs_inst_idx;
-       if_occ := occurrence_step owner HP H i post;
-       if_prov := step_prov PG G i post; if_tvar := (step_taint i s post tn).t_var |> /\
-  a' = a with <| ia_inst := target_next;
-                 ia_state := target_post with vs_inst_idx := SUC a.ia_state.vs_inst_idx |> /\
-  inl_at_activation vs C' a' /\ inl_site_frame_position site f' fs a' ==>
-  inl_fit_live vs C C' lo D site
-    (JointConfig stk PG (step_prov PG G i post) (step_taint i s post tn)
-      fn next (post with vs_inst_idx := SUC s.vs_inst_idx) oms' om' hs' h')
-Proof
-  strip_tac >> drule_all inl_fit_ordinary_finish_at >> strip_tac >>
-  simp[inl_fit_live_def] >>
-  qexistsl_tac [`n`,`owner`,`U`,`B`,`HP`,`occurrence_step owner HP H i post`,
-                `f'`,`fs`,`a'`,`suspended`,`sites`,`dyn`] >> simp[]
-QED
-
 Theorem inl_fit_boundary_target_wf:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -435,7 +278,7 @@ Proof
     (simp[MEM] >> metis_tac[is_terminator_def,step_inst_base_phi_error,exec_result_distinct]) >>
   drule_all inl_fit_boundary_value_inst >> strip_tac >> simp[] >>
   drule inl_fit_boundary_outputs >> disch_then irule >>
-  simp[] >> conj_tac >- metis_tac[inl_fit_source_shape] >>
+  simp[] >> conj_tac >- metis_tac[inliner_raw_prefix_shape] >>
   conj_tac >- fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   conj_tac >- fs[inliner_shape_ok_def, LET_THM] >>
   metis_tac[]
@@ -449,7 +292,7 @@ Theorem inl_fit_clean_operand_list:
     ops (MAP (inl_map_operand f.if_var) ops)
 Proof
   simp[LIST_REL_MAP2] >> strip_tac >> irule EVERY2_refl >>
-  BETA_TAC >> rpt strip_tac >> irule inl_fit_eval_clean_mapped >> metis_tac[]
+  BETA_TAC >> rpt strip_tac >> irule inl_scalar_operand_value >> metis_tac[]
 QED
 
 Theorem inl_fit_clean_value_effect:
@@ -495,7 +338,7 @@ Proof
      `?x. eval_operand op f.if_state = SOME x /\ x <> 0w /\ post = f.if_state` by
        fs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
      `eval_operand (inl_map_operand f.if_var op) t = SOME x` by
-       (irule inl_fit_eval_clean_mapped >> fs[] >> metis_tac[]) >>
+       (irule inl_scalar_operand_value >> fs[] >> metis_tac[]) >>
      fs[inl_operands_mapped_def, step_inst_base_opcode_eqs]) >>
   drule_all o1LowerDloadJointIdentityTheory.ld_joint_identity_annotations >>
   simp[inl_effect_result_def, LET_THM] >>
@@ -533,7 +376,7 @@ Theorem inl_fit_ordinary_source_syntax:
 Proof
   simp[joint_transition_ordinary] >> strip_tac >>
   drule raw_reachable_members >> strip_tac >>
-  drule_all inl_fit_source_shape >> strip_tac >>
+  drule_all inliner_raw_prefix_shape >> strip_tac >>
   `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
   simp[] >>
   conj_tac >- (fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
@@ -722,7 +565,7 @@ Proof
      qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
      Cases_on `eval_operand a f.if_state` >> simp[step_inst_base_opcode_eqs, exec_read1_def, exec_pure1_def]) >>
   `eval_operand (inl_map_operand f.if_var a) t = SOME x` by
-    (irule inl_fit_eval_clean_mapped >> fs[] >> metis_tac[]) >>
+    (irule inl_scalar_operand_value >> fs[] >> metis_tac[]) >>
   fs[inl_effect_outputs_def, inl_operands_mapped_def] >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE (srw_ss()) [LET_THM] inl_read1_step) >> simp[]

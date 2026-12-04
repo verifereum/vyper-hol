@@ -99,15 +99,7 @@ Proof
   strip_tac >>
   `s.vs_alloca_next <= t.vs_alloca_next` by metis_tac[noninvoke_frontier_mono] >>
   `t.vs_initial_fmp = s.vs_initial_fmp` by metis_tac[step_inst_initial_fmp] >>
-  `w2n s.vs_fmp <= w2n t.vs_fmp` by
-    (Cases_on `inst.inst_opcode = DALLOCA`
-     >- (`dalloca_no_wrap inst s` by fs[inliner_allocation_fits_def] >>
-         `terminates (OK t)` by simp[passSimulationDefsTheory.terminates_def] >>
-         drule_all fmp_dalloca_source >> strip_tac >> fs[] >>
-         simp[update_var_def, w2n_n2w, LESS_MOD]) >>
-     `t.vs_fmp = s.vs_fmp` suffices_by simp[] >>
-     irule step_inst_base_OK_fmp_frame >>
-     qexists `inst` >> gvs[pre_fmp_opcode_def, step_inst_non_invoke]) >>
+  `w2n s.vs_fmp <= w2n t.vs_fmp` by metis_tac[guarded_pre_fmp_step] >>
   fs[guarded_memory_frame_def] >>
   `t.vs_alloca_next < dimword (:256)` by metis_tac[guarded_memory_alloca_frontier] >>
   `alloca_inv t` by metis_tac[alloca_inv_step_inst] >>
@@ -134,15 +126,6 @@ Theorem guarded_memory_idx[local,simp]:
   guarded_memory_frame floor PG G s
 Proof
   irule guarded_memory_same_fields >> simp[]
-QED
-
-Theorem guarded_memory_pre_fmp[local]:
-  fmp_free_ctx C /\ guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-  pre_fmp_opcode inst.inst_opcode
-Proof
-  strip_tac >> drule guarded_frame_reachable_members >> strip_tac >>
-  drule active_inst_mem_fn_insts >> strip_tac >>
-  fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem guarded_memory_return_fields[local]:
@@ -184,7 +167,7 @@ QED
 
 Resume guarded_frame_reachable_memory_bounds[next]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
-  `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_pre_fmp] >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
   drule_all guarded_memory_advance >> strip_tac >>
   fs[guarded_memory_frame_def] >> simp[GSYM prov_sites_def] >>
   Cases_on `inst.inst_opcode = ALLOCA`
@@ -196,7 +179,7 @@ QED
 
 Resume guarded_frame_reachable_memory_bounds[block]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
-  `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_pre_fmp] >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
   `inst.inst_opcode <> INVOKE` by (CCONTR_TAC >> fs[is_terminator_def]) >>
   drule_all guarded_memory_advance >> strip_tac >>
   drule enters_block_allocation_frame >> drule enters_block_initial_fmp >>
@@ -221,7 +204,7 @@ QED
 
 Resume guarded_frame_reachable_memory_bounds[ret]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
-  `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_pre_fmp] >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
   drule_all guarded_memory_return_fields >> strip_tac >> simp[] >>
   `guarded_memory_frame vs.vs_alloca_next f.cf_params f.cf_prov s'` by
     metis_tac[guarded_memory_same_fields] >>

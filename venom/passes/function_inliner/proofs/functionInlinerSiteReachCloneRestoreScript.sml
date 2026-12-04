@@ -1,7 +1,8 @@
 Theory functionInlinerSiteReachCloneRestore
 Ancestors
+  functionInlinerSiteReplayReturnFrames
   functionInlinerSiteReachSync functionInlinerSiteReachCalls
-  functionInlinerSiteReachFrameFmp functionInlinerSiteReachReturnEnv
+  functionInlinerSiteReachFrameFmp
   functionInlinerSiteReachCloneAllocas functionInlinerSiteCall
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteGuard
   o1PassContract o1LowerDloadShared o1LowerDloadJointRestore ptrDiscipline
@@ -31,7 +32,7 @@ Proof
     (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_reach_guarded_def] >> metis_tac[]) >>
   drule_all inl_reach_guarded_stack_fmp >> simp[SORTED_DEF] >> strip_tac >>
   drule guarded_frame_reachable_plain >> strip_tac >>
-  drule inl_reach_return_env_invariant >> simp[] >> strip_tac >>
+  drule inl_replay_reachable_env >> simp[] >> strip_tac >>
   `~g.if_state.vs_halted` by
     (fs[inl_saved_frame_def] >> metis_tac[inl_reach_guarded_saved_calls, APPEND,
       guarded_frame_reachable_plain, frame_reachable_not_halted, o1_run_state_ok_def,
@@ -45,7 +46,7 @@ Proof
   `inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
     [inl_reach_return_frame g cf.cf_inst.inst_outputs sp] (jump_to site.site_return tp)` by
     (simp[inl_reach_return_frame_def] >> irule inl_return_restore >>
-     fs[inl_reach_return_env_def, adopt_return_fmp_def] >>
+     fs[inl_replay_env_def, adopt_return_fmp_def] >>
      qexistsl_tac [`w.rw_frame`,`ret`,`first.rc_state`,`ret.iret_values`] >> simp[]) >>
   simp[LET_THM, inl_reach_return_cursor_def, inl_reach_return_frame_def] >>
   conj_tac >-

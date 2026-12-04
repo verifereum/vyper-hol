@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayTerminalCut
 Ancestors
+  lowerDloadPtrForward
   functionInlinerSiteReplayExit frameSelectedDecoration frameJointRevert
   functionInlinerSiteInv functionInlinerContract functionInlinerSiteRun
   frameFiniteJointDecoration frameJointTrace frameJointTransition
@@ -28,16 +29,6 @@ Triviality inl_cut_pair_ends:
                 x.inst_opcode = RETURNDATACOPY /\ y.inst_opcode = REVERT
 Proof
   simp[revert_forward_pair_def] >> metis_tac[]
-QED
-
-Triviality inl_cut_pair_not_invoke:
-  revert_forward_pair bb i j /\ i <= k /\ k < j /\
-  get_instruction bb k = SOME inst ==> inst.inst_opcode <> INVOKE
-Proof
-  simp[revert_forward_pair_def] >> strip_tac >>
-  Cases_on `k = i` >- gvs[] >>
-  `i < k` by decide_tac >>
-  `inst.inst_opcode = ASSIGN` by metis_tac[] >> simp[]
 QED
 
 Triviality inl_cut_pair_tail_order:
@@ -129,7 +120,8 @@ Proof
   drule return_binding_current_bb >> strip_tac >> gvs[] >>
   drule_all forwarding_active_lookup >> strip_tac >>
   `i <= f.cf_state.vs_inst_idx /\ f.cf_state.vs_inst_idx < j` by decide_tac >>
-  drule_all inl_cut_pair_not_invoke >> simp[]
+  `f.cf_state.vs_inst_idx <= j` by decide_tac >>
+  drule_all revert_forward_pair_interval_opcode >> simp[]
 QED
 
 Triviality inl_cut_trace_head:

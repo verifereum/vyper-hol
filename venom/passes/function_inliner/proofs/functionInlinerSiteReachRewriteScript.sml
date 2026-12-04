@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachRewrite
 Ancestors
+  lowerDloadPtrOrdinary oracleExecProps
   functionInlinerSiteReachSync functionInlinerSiteStep functionInlinerSiteCall
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteGuard functionInlinerContract
   o1LowerDloadOccurrence o1LowerDloadShared unitTransformDefs ptrDiscipline
@@ -15,16 +16,6 @@ Ancestors
   functionInlinerSiteFitVarSupport functionInlinerSiteReachCalls
   frameRelocationCleanOperands frameRelocationOpaque venomOperandProps stackPlanGen callLayoutDefs
   functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode functionInlinerSiteReachCloneRetInputs functionInlinerSiteReplayReturnSource functionInlinerSiteReachCloneResume functionInlinerSiteReachCloneLedger
-
-Theorem inl_reach_synthetic_requests[local]:
-  (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
-  step_inst fuel C i s = OK p ==> p.vs_requests = s.vs_requests
-Proof
-  strip_tac >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[update_var_def, jump_to_def]
-QED
 
 (* None of the synthetic instructions has any memory or request effect.
    In particular, return copies do not need a correspondence between their
@@ -162,7 +153,11 @@ Proof
   simp[inl_reach_active_def, inl_reach_guarded_def, inl_reach_shared_taint_def] >>
   strip_tac >> drule inl_R_alloca_next >>
   simp[mem_write_ops_def, mem_read_ops_def] >>
-  metis_tac[inl_reach_synthetic_requests]
+  rpt strip_tac >>
+  `t.rc_inst.inst_opcode <> INVOKE /\ t.rc_inst.inst_opcode <> CALL /\
+   t.rc_inst.inst_opcode <> STATICCALL /\ t.rc_inst.inst_opcode <> CREATE /\
+   t.rc_inst.inst_opcode <> CREATE2 /\ t.rc_inst.inst_opcode <> DELEGATECALL` by simp[] >>
+  drule_all step_inst_noninvoke_oracle >> simp[]
 QED
 
 Theorem rewrite_entry_layout[local]:
@@ -353,15 +348,6 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
-Theorem rewrite_assign_post[local]:
-  i.inst_opcode = ASSIGN /\ i.inst_outputs = [v] /\
-  step_inst fuel C i s = OK p ==>
-  ?op x. i.inst_operands = [op] /\ eval_operand op s = SOME x /\ p = update_var v x s
-Proof
-  strip_tac >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]
-QED
-
 Theorem rewrite_copy_view_step[local]:
   k < LENGTH outs ==>
   inl_reach_copy_view (SUC k) outs g =
@@ -459,7 +445,7 @@ Proof
     metis_tac[rewrite_copy_view_step] >>
   `view.if_var = I` by fs[inl_reach_copy_view_def, LET_THM] >>
   `?x. eval_operand a t.rc_state = SOME x /\ p = update_var (EL k outs) x t.rc_state` by
-    (drule_all rewrite_assign_post >> strip_tac >> gvs[] >> metis_tac[]) >>
+    (drule assign_step_success >> disch_then (drule_then strip_assume_tac o iffLR) >> gvs[] >> metis_tac[]) >>
   `inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
        [w.rw_frame;inl_reach_copy_view (SUC k) outs g] u.rc_state` by
     (simp[] >> qpat_assum `u = _` (SUBST1_TAC) >> simp[] >>
@@ -689,33 +675,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-(* The legacy alignment interface uses the same selected source update and
-   fetch; scalar_advance_aligned supplies the full boundary packaging. *)
-Theorem inl_reach_inline_param:
-  inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
-  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
-  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes <> [] /\
-  MEM s.rc_inst.inst_opcode [PARAM;RETPC_PARAM] /\
-  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
-  active_inst t.rc_fn ti (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
-  t.rc_inst.inst_opcode = ASSIGN /\ tp.vs_requests = t.rc_state.vs_requests /\
-  ?sp si w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
-    inl_reach_aligned vs C C' lo D site
-      (inl_reach_scalar_advance s si sp) (inl_reach_scalar_advance t ti tp) w'
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_inline_param_post >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac
-      (qx_choose_then `sp` (qx_choose_then `si`
-        (MAP_EVERY assume_tac o CONJUNCTS))))) >>
-  simp[] >> qexists_tac `si` >>
-  irule scalar_advance_aligned >> simp[] >>
-  conj_tac >- (qexists_tac `fuel` >> simp[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `w` >> simp[]
-QED
-
 Theorem inl_reach_return_copy_clean:
   !k first t.
     inl_reach_copy_steps C k first t /\
@@ -817,6 +776,37 @@ Proof
   gvs[]
 QED
 
+Theorem inl_reach_return_copy_opcode:
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
+  s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
+  inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\ inl_reach_active t ==>
+  if k < LENGTH cf.cf_inst.inst_outputs then
+    t.rc_inst.inst_opcode = ASSIGN /\ (?a. t.rc_inst.inst_operands = [a]) /\
+    t.rc_inst.inst_outputs = [EL k cf.cf_inst.inst_outputs]
+  else t.rc_inst.inst_opcode = JMP /\ t.rc_inst.inst_operands = [Label site.site_return] /\
+       t.rc_inst.inst_outputs = []
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
+  drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
+  `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME t.rc_inst` by
+    (`active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
+     `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
+     drule_all active_inst_block_lookup >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
+  qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
+  qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
+  `MEM ci.inst_opcode [RET;RETFMP] /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
+    simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
+  `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
+    (fs[EVERY_MEM, MEM_MAP, Abbr `ren`, PULL_EXISTS] >> Cases >>
+     simp[clone_operand_def, is_label_op_def] >> metis_tac[is_label_op_def]) >>
+  `k <= LENGTH (MAP ren ops)` by simp[] >>
+  drule_all inl_reach_return_suffix_fetch >> simp[] >>
+  Cases_on `k < LENGTH cf.cf_inst.inst_outputs` >> simp[]
+QED
+
 Theorem inl_reach_return_jump_prefix:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
@@ -834,12 +824,13 @@ Theorem inl_reach_return_jump_prefix:
   t.rc_stack = first.rc_stack /\ t.rc_params = first.rc_params
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `k = LENGTH cf.cf_inst.inst_outputs /\
+   t.rc_inst.inst_operands = [Label site.site_return] /\ t.rc_inst.inst_outputs = []` by
+    (drule_all inl_reach_return_copy_opcode >>
+     Cases_on `k < LENGTH cf.cf_inst.inst_outputs`
+     >- simp[] >> simp[] >> decide_tac) >>
   drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
   drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
-  `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME t.rc_inst` by
-    (`active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
-     `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
-     drule_all active_inst_block_lookup >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
   qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
   qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
   `ci.inst_opcode = RET /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
@@ -848,13 +839,9 @@ Proof
   `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
     (fs[EVERY_MEM, MEM_MAP, Abbr `ren`, PULL_EXISTS] >> Cases >>
      simp[clone_operand_def, is_label_op_def] >> metis_tac[is_label_op_def]) >>
-  `k <= LENGTH (MAP ren ops)` by simp[] >>
   `LENGTH (MAP ren ops) = LENGTH cf.cf_inst.inst_outputs` by simp[] >>
   `!v. MEM (Var v) (MAP ren ops) ==> ~MEM v cf.cf_inst.inst_outputs` by metis_tac[] >>
-  drule_all inl_reach_return_copy_clean >> strip_tac >>
-  drule_all inl_reach_return_suffix_fetch >>
-  Cases_on `k = LENGTH cf.cf_inst.inst_outputs` >> fs[] >>
-  `k < LENGTH cf.cf_inst.inst_outputs` by decide_tac >> simp[]
+  drule_all inl_reach_return_copy_clean >> simp[]
 QED
 
 Theorem inl_reach_return_jump_edge:

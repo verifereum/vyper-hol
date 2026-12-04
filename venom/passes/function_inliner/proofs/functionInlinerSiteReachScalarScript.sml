@@ -11,53 +11,6 @@ Ancestors
   functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachOrdinaryPack
 
 (* Writes change the ghost bridge only at the corresponding output. *)
-Theorem scalar_ghost_write[local]:
-  inl_reach_frame_ghost sites dyn f tG tt.t_var /\ f.if_tvar = tn.t_var /\
-  (i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]) /\
-  inl_effect_outputs f fs i j /\
-  FDOM sp.vs_vars SUBSET FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
-  inl_reach_prov sites dyn (occurrence_out f.if_owner HP f.if_occ i sp)
-    (out_prov PG f.if_prov i sp) (out_prov tPG tG j tp) /\
-  out_taint tt j t SUBSET out_taint tn i f.if_state ==>
-  inl_reach_frame_ghost sites dyn
-    (f with <| if_state := sp with vs_inst_idx := k;
-               if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
-               if_prov := step_prov PG f.if_prov i sp;
-               if_tvar := (step_taint i f.if_state sp tn).t_var |>)
-    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  simp[inl_reach_frame_ghost_def, occurrence_step_def, step_prov_def,
-       step_taint_def, op_taint_def] >>
-  qx_gen_tac `u` >> strip_tac >> Cases_on `MEM u i.inst_outputs`
-  >- (`i.inst_outputs = [u] /\ j.inst_outputs = [f.if_var u]` by
-       (fs[inl_effect_outputs_def] >> metis_tac[MEM]) >>
-      Cases_on `occurrence_out f.if_owner HP f.if_occ i sp` >>
-      Cases_on `out_prov PG f.if_prov i sp` >> Cases_on `out_prov tPG tG j tp` >>
-      gvs[set_prov_def, set_var_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
-  `~MEM (f.if_var u) j.inst_outputs` by
-    (gvs[inl_effect_outputs_def, INJ_DEF, MEM_MAP, MEM] >> metis_tac[]) >>
-  `u IN FDOM f.if_state.vs_vars` by
-    (qpat_x_assum `_ SUBSET _ UNION _`
-       (qspec_then `u` mp_tac o REWRITE_RULE[SUBSET_DEF, IN_UNION]) >> simp[]) >>
-  rw[set_prov_non_output, set_var_taint_lookup] >>
-  fs[inl_reach_frame_ghost_def, op_taint_def]
-QED
-
-Theorem scalar_ghost_coframes[local]:
-  EVERY (\g. inl_reach_frame_ghost sites dyn g tG tt.t_var) fs /\
-  inl_effect_outputs f fs i j ==>
-  EVERY (\g. inl_reach_frame_ghost sites dyn g
-      (step_prov tPG tG j tp) (step_taint j t tp tt).t_var) fs
-Proof
-  simp[inl_effect_outputs_def, inl_reach_frame_ghost_def, EVERY_MEM,
-       MEM_MAP, step_prov_def, step_taint_def, op_taint_def] >>
-  strip_tac >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  `~MEM (g.if_var v) (MAP f.if_var i.inst_outputs)` by
-    (simp[MEM_MAP] >> metis_tac[]) >>
-  simp[set_prov_non_output, set_var_taint_lookup]
-QED
-
 Definition inl_reach_scalar_advance_def:
   inl_reach_scalar_advance c i post =
     c with <|rc_inst := i;
@@ -194,16 +147,13 @@ Proof
                                      inl_reach_guarded_def, inl_reach_active_def]) >>
   `occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp = w.rw_births` by
     simp[occurrence_sites_step_def] >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn` by
-    (simp[Abbr`G`, Abbr`tn`, Abbr`sn`] >> irule guarded_frame_reachable_next >>
-     simp[] >> qexists_tac `0` >> simp[]) >>
-  `occ_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn
+  `active_inst s.rc_fn si (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
+    (qpat_assum `active_inst s.rc_fn si sn` mp_tac >> simp[Abbr `sn`]) >>
+  `guarded_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn /\
+   occ_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn
      w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H` by
-    (simp[Abbr`G`, Abbr`tn`, Abbr`sn`, Abbr`H`] >>
-     qpat_assum `occurrence_sites_step _ _ _ _ = _`
-       (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
-     irule occ_frame_reachable_next >> simp[] >>
-     qexists_tac `0` >> simp[]) >>
+    (drule_all inl_reach_post_next >>
+     simp[Abbr `G`, Abbr `tn`, Abbr `sn`, Abbr `H`, occurrence_sites_step_def]) >>
   `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
     w.rw_occ_params H s.rc_stack s.rc_params G sn` by
     (drule occurrence_annotation_next >>
@@ -244,46 +194,6 @@ QED
 
 (* The common post includes unchanged FMPs and parameters, so the ordinary
    packer can reuse the saved boundary at the canonical successor witness. *)
-Theorem scalar_advance_aligned:
-  inl_reach_aligned vs C C' lo D site s t w /\
-  step_inst 0 C s.rc_inst s.rc_state = OK sp /\
-  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
-  ~is_terminator s.rc_inst.inst_opcode /\ ~is_terminator t.rc_inst.inst_opcode /\
-  s.rc_inst.inst_opcode <> INVOKE /\ t.rc_inst.inst_opcode <> INVOKE /\
-  s.rc_inst.inst_opcode <> ALLOCA /\ s.rc_inst.inst_opcode <> DALLOCA /\
-  inliner_allocation_fits vs C s.rc_inst s.rc_state /\
-  (s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB ==>
-    !a b. s.rc_inst.inst_operands = [a;b] ==>
-           op_prov s.rc_prov a = NONE \/ op_prov s.rc_prov b = NONE) /\
-  active_inst s.rc_fn si (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
-  active_inst t.rc_fn ti (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) /\
-  (w.rw_coframes = [] /\ s.rc_fn = site.site_caller ==>
-       ~(s.rc_state.vs_current_bb = site.site_block.bb_label /\
-         s.rc_state.vs_inst_idx = site.site_index)) /\
-  sp.vs_fmp = s.rc_state.vs_fmp /\ tp.vs_fmp = t.rc_state.vs_fmp /\
-  (s.rc_inst.inst_outputs = [] \/ ?v. s.rc_inst.inst_outputs = [v]) /\
-  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
-  FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs /\
-  FDOM tp.vs_vars = FDOM t.rc_state.vs_vars UNION set t.rc_inst.inst_outputs /\
-  inl_reach_prov w.rw_sites w.rw_dyn
-    (occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp)
-    (out_prov s.rc_params s.rc_prov s.rc_inst sp)
-    (out_prov t.rc_params t.rc_prov t.rc_inst tp) /\
-  out_taint t.rc_taint t.rc_inst t.rc_state SUBSET out_taint s.rc_taint s.rc_inst s.rc_state /\
-  inl_reach_shared_taint (step_taint s.rc_inst s.rc_state sp s.rc_taint)
-    (step_taint t.rc_inst t.rc_state tp t.rc_taint) /\
-  inl_reach_mem_taint lo w.rw_sites w.rw_dyn (step_taint s.rc_inst s.rc_state sp s.rc_taint)
-    (step_taint t.rc_inst t.rc_state tp t.rc_taint) /\
-  inl_effect_result lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
-    w.rw_frame w.rw_coframes w.rw_occ_params s.rc_params s.rc_inst (OK sp) (OK tp) ==>
-  ?w'. inl_reach_aligned vs C C' lo D site
-         (inl_reach_scalar_advance s si sp) (inl_reach_scalar_advance t ti tp) w'
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule_all scalar_advance_post >> strip_tac >>
-  drule_all inl_reach_ordinary_pack >> metis_tac[]
-QED
-
 (* The shape and decoded inputs describe the current matched instructions,
    not a source or target postcondition. The only post selected by a caller
    is the one the target guarded constructor actually executed. *)
@@ -371,26 +281,3 @@ Proof
 QED
 
 (* Retain the aligned interface as a projection at the same replay cursors. *)
-Theorem inl_reach_next_scalar:
-  inl_reach_aligned vs C C' lo D site s t w /\
-  inl_scalar_opcode s.rc_inst.inst_opcode /\ t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\
-  t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands /\
-  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\ wf_function s.rc_fn /\
-  (s.rc_inst.inst_opcode = PARAM ==> w.rw_coframes = []) /\
-  (w.rw_coframes = [] /\ s.rc_fn = site.site_caller ==>
-     ~(s.rc_state.vs_current_bb = site.site_block.bb_label /\
-       s.rc_state.vs_inst_idx = site.site_index)) /\
-  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
-  inl_scalar_decoded w.rw_sites w.rw_dyn w.rw_frame w.rw_occ_params s.rc_params
-    s.rc_taint s.rc_inst t.rc_inst t.rc_state /\
-  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
-  active_inst t.rc_fn ti (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
-  tp.vs_requests = t.rc_state.vs_requests /\
-  ?sp si w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
-    inl_reach_aligned vs C C' lo D site
-      (inl_reach_scalar_advance s si sp) (inl_reach_scalar_advance t ti tp) w'
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule_all inl_reach_next_scalar_post >> strip_tac >>
-  drule_all inl_reach_ordinary_pack >> metis_tac[]
-QED

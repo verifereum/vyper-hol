@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayReturnFrames
 Ancestors
+  functionInlinerSiteGuard
   functionInlinerContract frameRawProjection frameExecutionPrefix ptrDiscipline
   contextCodegenRel contextRawReachable lowerDloadSafetyPhiEffects
   o1PassContract unitMemInv unitTransformDefs taintAgree ctxLookupAgreeHelpers
@@ -14,7 +15,8 @@ End
 
 Theorem inl_replay_enter_fields:
   enters_block fn s p ==>
-  p.vs_fmp = s.vs_fmp /\ p.vs_params = s.vs_params /\ inl_replay_env p = inl_replay_env s
+  p.vs_fmp = s.vs_fmp /\ p.vs_params = s.vs_params /\ p.vs_halted = s.vs_halted /\
+  inl_replay_env p = inl_replay_env s
 Proof
   rw[enters_block_def] >>
   drule_then (fn th => once_rewrite_tac[th]) ld_phis_only_vars >>
@@ -73,27 +75,6 @@ Proof
   drule inl_replay_return_env >> fs[]
 QED
 
-Triviality inl_replay_word_advance:
-  w2n (p:256 word) + z < dimword (:256) ==> w2n p <= w2n (p + n2w z)
-Proof
-  strip_tac >> `z < dimword (:256)` by (gvs[dimword_def] >> decide_tac) >>
-  gvs[word_add_def, w2n_n2w]
-QED
-
-Theorem inl_replay_noninvoke_fmp:
-  step_inst k C i s = OK p /\ i.inst_opcode <> INVOKE /\
-  pre_fmp_opcode i.inst_opcode /\ dalloca_no_wrap i s ==>
-  w2n s.vs_fmp <= w2n p.vs_fmp
-Proof
-  strip_tac >> fs[step_inst_non_invoke] >> Cases_on `i.inst_opcode = DALLOCA`
-  >- (qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-      simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> rpt strip_tac >>
-      gvs[dalloca_no_wrap_def, update_var_def] >>
-      irule inl_replay_word_advance >> once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC) >>
-  `i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET` by fs[pre_fmp_opcode_def] >>
-  drule_all step_inst_base_OK_fmp_frame >> simp[]
-QED
-
 Theorem inl_replay_src_opcode:
   EVERY wf_function C.ctx_functions /\ fmp_free_ctx C /\
   frame_reachable vs C stk PG G tn fn i s ==> pre_fmp_opcode i.inst_opcode
@@ -111,7 +92,7 @@ Proof
   strip_tac >> drule_all inl_replay_src_opcode >> strip_tac >>
   drule_all frame_reachable_raw >> strip_tac >>
   `dalloca_no_wrap i s` by (fs[mem_inv_raw_reachable, raw_mem_ok_def] >> metis_tac[]) >>
-  drule_all inl_replay_noninvoke_fmp >> simp[]
+  drule_all inl_noninvoke_fmp_step >> simp[]
 QED
 
 (* Adjacent inequalities suffice: a real return restores the saved FMP,

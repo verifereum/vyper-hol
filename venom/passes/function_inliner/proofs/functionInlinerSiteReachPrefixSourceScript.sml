@@ -12,22 +12,14 @@ Theorem inl_reach_prefix_source:
   wf_function s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn) /\
   label_positions_ok s.rc_inst /\ pre_fmp_opcode s.rc_inst.inst_opcode
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inliner_shape_ok C /\ fmp_free_ctx C /\ (?nm fn. C.ctx_entry = SOME nm /\
-     lookup_function nm C.ctx_functions = SOME fn)` by fs[inliner_guarded_site_inv_def] >>
-  `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
-    (fs[inliner_shape_ok_def, LET_THM, ctx_wf_def, ctx_distinct_fn_names_def,
-        ctx_has_entry_def, ctx_fn_names_def, MEM_MAP] >>
-     metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
+  strip_tac >>
+  `inliner_shape_ok C /\ fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
   `inl_reach_guarded vs C s /\ inl_reach_active s` by fs[inl_reach_aligned_def] >>
   fs[inl_reach_guarded_def, inl_reach_active_def] >>
   drule guarded_frame_reachable_plain >> strip_tac >>
-  drule_all frame_reachable_raw >> strip_tac >>
-  drule_all functionInlinerSiteShapeTheory.raw_prefix_in_reachable_ctx >> strip_tac >>
-  `MEM s.rc_fn C.ctx_functions /\ MEM s.rc_inst (fn_insts s.rc_fn)` by
-    (fs[reachable_ctx_def, MEM_FILTER] >> metis_tac[active_inst_mem_fn_insts]) >>
-  simp[] >>
-  fs[inliner_shape_ok_def, LET_THM, EVERY_MEM, fmp_free_ctx_def, pre_fmp_ops_def] >> metis_tac[]
+  drule_all inl_reach_source_shape >> strip_tac >> simp[] >>
+  fs[reachable_ctx_def, MEM_FILTER, fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem inl_reach_prefix_source_inst:

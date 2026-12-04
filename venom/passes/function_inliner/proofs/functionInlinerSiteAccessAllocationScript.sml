@@ -85,34 +85,6 @@ Proof
   metis_tac[inl_guarded_cache_fields]
 QED
 
-Theorem inl_guarded_active_pre_fmp[local]:
-  guarded_frame_reachable vs C stk PG G tn fn i s /\ fmp_free_ctx C ==>
-  pre_fmp_opcode i.inst_opcode
-Proof
-  strip_tac >> drule_then strip_assume_tac guarded_frame_reachable_members >>
-  imp_res_tac allocaFrontierBoundTheory.active_inst_mem_fn_insts >>
-  fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >> res_tac
-QED
-
-Theorem inl_guarded_step_fmp[local]:
-  step_inst fuel C i s = OK t /\ i.inst_opcode <> INVOKE /\
-  inliner_allocation_fits vs C i s /\ pre_fmp_opcode i.inst_opcode ==>
-  w2n s.vs_fmp <= w2n t.vs_fmp
-Proof
-  strip_tac >> Cases_on `i.inst_opcode = DALLOCA`
-  >- (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs(),
-          inliner_allocation_fits_def, dalloca_no_wrap_def, update_var_def] >>
-      rename1 `eval_operand _ s = SOME sz` >>
-      `venomLayout$ceil32 (w2n sz) < dimword (:256)` by decide_tac >>
-      simp[word_add_def, w2n_n2w, ADD_COMM]) >>
-  Cases_on `i.inst_opcode = ALLOCA`
-  >- (gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-      drule exec_alloca_preserves_fmp >> simp[]) >>
-  `allocation_free_opcode i.inst_opcode` by
-    fs[allocation_free_opcode_def, pre_fmp_opcode_def] >>
-  drule_all allocation_free_step_fmp_ok >> simp[]
-QED
-
 Theorem inl_guarded_prefix_fmp[local]:
   !vs C stk PG G tn fn i s.
     guarded_frame_reachable vs C stk PG G tn fn i s ==>
@@ -125,11 +97,11 @@ Proof
   rpt gen_tac >> strip_tac >> strip_tac >> res_tac >> simp[]
   >- (drule fmp_enters_block_frontier >> drule enters_block_initial_fmp >> simp[])
   >- (drule_all inl_guarded_active_pre_fmp >> strip_tac >>
-      drule_all inl_guarded_step_fmp >> strip_tac >>
+      drule_all guarded_pre_fmp_step >> strip_tac >>
       drule step_inst_initial_fmp >> simp[] >> decide_tac)
   >- (`i.inst_opcode <> INVOKE` by metis_tac[is_terminator_not_invoke] >>
       drule_all inl_guarded_active_pre_fmp >> strip_tac >>
-      drule_all inl_guarded_step_fmp >> strip_tac >>
+      drule_all guarded_pre_fmp_step >> strip_tac >>
       drule step_inst_initial_fmp >> strip_tac >>
       drule fmp_enters_block_frontier >> drule enters_block_initial_fmp >> simp[] >> decide_tac)
   >- (drule fmp_enters_block_frontier >> drule enters_block_initial_fmp >>

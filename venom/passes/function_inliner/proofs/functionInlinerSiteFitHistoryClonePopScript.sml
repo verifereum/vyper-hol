@@ -392,7 +392,7 @@ Proof
     (assume_tac o MATCH_MP occ_frame_reachable_projection) >>
   drule_all frame_reachable_saved_raw >> simp[] >> strip_tac >>
   `raw_reachable vs C fn i s` by metis_tac[frame_reachable_raw] >>
-  drule_all inl_fit_source_shape >> strip_tac >>
+  drule_all inliner_raw_prefix_shape >> strip_tac >>
   `taint_ok fn tn i s` by
     (qhdtm_assum `inliner_guarded_access` (strip_assume_tac o REWRITE_RULE[inliner_guarded_access_def]) >>
      qpat_assum `guarded_frame_reachable _ _ (cf::stk) _ _ _ _ _ _`

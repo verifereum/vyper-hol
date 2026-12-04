@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitHistoryRetainedPop
 Ancestors
+  functionInlinerSiteShape
   functionInlinerSiteFitHistory functionInlinerSiteFitHistoryMaps
   functionInlinerSiteFitRet functionInlinerSiteFitVars
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitDynamic
@@ -64,7 +65,7 @@ Proof
   `raw_reachable vs C fn i s` by
     (irule frame_reachable_raw >> fs[inliner_shape_ok_def, LET_THM] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  drule_all inl_fit_source_shape >> strip_tac >>
+  drule_all inliner_raw_prefix_shape >> strip_tac >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
      fs[occurrence_annotation_ok_def] >>
   `EVERY (\op. ~is_label_op op) ops /\
@@ -106,7 +107,7 @@ Proof
   simp[inl_fit_at_def] >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
   `!g j t. raw_reachable vs C g j t ==> inst_wf j` by
-    metis_tac[inl_fit_source_shape] >>
+    metis_tac[inliner_raw_prefix_shape] >>
   drule_all inl_fit_boundary_outputs >> strip_tac >>
   reverse conj_tac >- fs[inl_effect_outputs_def] >>
   `raw_reachable vs C fn i s` by

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayAdvance
 Ancestors
+  functionInlinerSiteReplayReturnFrames functionInlinerSiteShape
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayAdvanceBlock
   functionInlinerSiteReplayAdvanceAllocation functionInlinerSiteReplayAdvanceLayout taintAgree
@@ -413,33 +414,6 @@ Proof
   drule_all inl_replay_ordinary_pack >> metis_tac[]
 QED
 
-Triviality inl_replay_phi_entry_fields:
-  !instrs s t. eval_phis s instrs = OK t ==>
-    t.vs_fmp = s.vs_fmp /\ t.vs_params = s.vs_params
-Proof
-  Induct >> simp[eval_phis_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[update_var_def] >> metis_tac[]
-QED
-
-Triviality inl_replay_enter_fields:
-  enters_block fn (jump_to lbl s) t ==>
-  t.vs_fmp = s.vs_fmp /\ t.vs_params = s.vs_params /\ t.vs_halted = s.vs_halted
-Proof
-  simp[enters_block_def, jump_to_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  drule inl_replay_phi_entry_fields >> drule eval_phis_preserves_halted >> simp[]
-QED
-
-Triviality inl_replay_enter_nonphi:
-  ALL_DISTINCT (fn_labels fn) /\ enters_block fn s t /\ active_inst fn i t ==>
-  i.inst_opcode <> PHI
-Proof
-  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
-  gvs[enters_block_def, AllCaseEqs()] >>
-  drule eval_phis_preserves_current_bb >> strip_tac >>
-  fs[get_instruction_def, AllCaseEqs()] >>
-  metis_tac[singleUseExpansionSupplySimTheory.sue_phi_prefix_boundary_nonphi, optionTheory.SOME_11]
-QED
-
 Theorem inl_site_replay_block_pack:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   wf_function fn /\
@@ -472,7 +446,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
   `s1 = sn` by gvs[enters_block_def, AllCaseEqs()] >>
   qpat_x_assum `s1 = sn` SUBST_ALL_TAC >>
-  `inst'.inst_opcode <> PHI` by metis_tac[inl_replay_enter_nonphi, wf_function_def] >>
+  `inst'.inst_opcode <> PHI` by metis_tac[entered_active_non_phi, wf_function_def] >>
   qabbrev_tac `f1 = f with if_state := sn` >>
   qabbrev_tac `a1 = a with ia_state := t` >>
   `?j. active_inst a1.ia_fn j a1.ia_state` by
@@ -494,7 +468,11 @@ Proof
      simp[step_inst_non_invoke] >> simp[jump_to_def]) >>
   `sn.vs_fmp = s.vs_fmp /\ t.vs_fmp = a.ia_state.vs_fmp /\
    sn.vs_params = s.vs_params /\ t.vs_params = a.ia_state.vs_params` by
-    metis_tac[inl_replay_enter_fields] >>
+    (qpat_assum `enters_block fn (jump_to l s) sn`
+       (mp_tac o MATCH_MP inl_replay_enter_fields) >>
+     qpat_assum `enters_block a.ia_fn (jump_to k a.ia_state) t`
+       (mp_tac o MATCH_MP inl_replay_enter_fields) >>
+     simp[jump_to_def]) >>
   `inl_dynamic_geometry (dyn_floor C vs) dyn sn t` by
     (qpat_x_assum `inl_dynamic_geometry _ dyn s _` mp_tac >>
      asm_rewrite_tac[inl_dynamic_geometry_def]) >>

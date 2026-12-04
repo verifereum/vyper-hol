@@ -9,36 +9,6 @@ Ancestors
   venomState finite_map list arithmetic lowerDloadPtrRawReachable functionInlinerSiteRel
   functionInlinerSiteReplayReturnSource functionInlinerContract functionInlinerSiteReachScalar
 
-Theorem inl_reach_return_copy_opcode:
-  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
-  inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
-  s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
-  inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\ inl_reach_active t ==>
-  if k < LENGTH cf.cf_inst.inst_outputs then
-    t.rc_inst.inst_opcode = ASSIGN /\ (?a. t.rc_inst.inst_operands = [a]) /\
-    t.rc_inst.inst_outputs = [EL k cf.cf_inst.inst_outputs]
-  else t.rc_inst.inst_opcode = JMP /\ t.rc_inst.inst_operands = [Label site.site_return]
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
-  drule_all inl_reach_return_copy_exec >> disch_then (qspec_then `0` strip_assume_tac) >>
-  `get_instruction bb (first.rc_state.vs_inst_idx + k) = SOME t.rc_inst` by
-    (`active_inst t.rc_fn t.rc_inst t.rc_state` by fs[inl_reach_active_def] >>
-     `ALL_DISTINCT (fn_labels t.rc_fn)` by metis_tac[] >>
-     drule_all active_inst_block_lookup >> strip_tac >> metis_tac[optionTheory.SOME_11]) >>
-  qabbrev_tac `ren = clone_operand site.site_prefix (fn_labels site.site_callee)` >>
-  qabbrev_tac `ci = clone_instruction site.site_prefix (fn_labels site.site_callee) s.rc_inst` >>
-  `MEM ci.inst_opcode [RET;RETFMP] /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
-    simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
-  `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
-    (fs[EVERY_MEM, MEM_MAP, Abbr `ren`, PULL_EXISTS] >> Cases >>
-     simp[clone_operand_def, is_label_op_def] >> metis_tac[is_label_op_def]) >>
-  `k <= LENGTH (MAP ren ops)` by simp[] >>
-  drule_all inl_reach_return_suffix_fetch >> simp[] >>
-  Cases_on `k < LENGTH cf.cf_inst.inst_outputs` >> simp[]
-QED
-
 Theorem inl_reach_return_copy_begin:
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes <> [] /\
   MEM s.rc_inst.inst_opcode [RET;RETFMP] ==>
