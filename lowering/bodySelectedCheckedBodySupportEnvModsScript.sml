@@ -9,6 +9,7 @@ Ancestors
   vyperInterpreter vyperState vyperTypeSystem externalBodyWidths
   linkedBodyLoopCalls bodySelectedImportedCallKeys vyperTypeContract vyperContext
   constSubstMods finite_map pred_set alist list pair option
+  bodyIntCallCheckedBareGlobals
 
 Theorem selected_main_source_raw_edge[local]:
   supported_program tops /\
@@ -157,23 +158,6 @@ Proof
   rename1 `MEM (HashMapDecl _ _ _ _ _ opt) _` >> Cases_on `opt` >> gvs[]
 QED
 
-Theorem selected_checker_assignable_globals[local]:
-  check_contract mode layouts (addr:160 word) mods = SOME art ==>
-  !k ty. FLOOKUP art.cta_bare_global_assignable k = SOME ty ==>
-         FLOOKUP art.cta_bare_globals k = SOME ty
-Proof
-  strip_tac >> gen_tac >> PairCases_on `k` >> rpt strip_tac >>
-  Cases_on `mode`
-  >- (mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                      `tx` |-> `empty_call_txn with target := addr`]
-               check_contract_bare_global_assignable_consistent_deploy) >>
-      simp[] >> disch_then drule >> strip_tac >> simp[]) >>
-  mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                  `tx` |-> `empty_call_txn with target := addr`]
-               check_contract_bare_global_assignable_consistent_initial) >>
-  simp[] >> disch_then drule >> strip_tac >> simp[]
-QED
-
 Theorem selected_checked_body_support_env_mods:
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
@@ -236,7 +220,10 @@ Proof
       `IS_SOME (supported_function_decl (main_module mods) (NONE,callee) Internal)` by
         (fs[Abbr `b`] >> drule_all selected_observed_main_signature >> simp[]) >>
       drule_all selected_main_signature_return >> simp[]) >>
-  drule selected_checker_assignable_globals >> simp[]
+  drule_then (assume_tac o cj 1) check_contract_artifact_fields >>
+  drule_then strip_assume_tac check_contract_nonsig_maps >>
+  gen_tac >> PairCases_on `k` >> rpt strip_tac >>
+  gvs[] >> drule_all_then ACCEPT_TAC artifact_assignable_bare_global_lookup
 QED
 
 Theorem selected_checked_vtype_well_formed[local]:
