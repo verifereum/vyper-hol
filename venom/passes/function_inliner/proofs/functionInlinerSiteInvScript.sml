@@ -137,6 +137,17 @@ Proof
   simp[inliner_site_inv_def, inliner_shape_ok_def, LET_THM]
 QED
 
+Theorem reachable_active_inst_mem[local]:
+  active_inst fn inst s /\ fn_reachable fn s.vs_current_bb /\
+  inst.inst_opcode <> PHI ==>
+  MEM inst (fn_insts (reachable_fn fn))
+Proof
+  strip_tac >>
+  qpat_assum `active_inst fn inst s`
+    (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+  gvs[] >> irule reachable_fn_mem_inst >> simp[] >> qexists `bb` >> simp[EL_MEM]
+QED
+
 Theorem reachable_alloca_budget_step[local]:
   active_inst fn inst s /\ fn_reachable fn s.vs_current_bb /\
   step_inst fuel C inst s = OK t ==>
@@ -145,9 +156,7 @@ Theorem reachable_alloca_budget_step[local]:
 Proof
   strip_tac >> irule step_inst_alloca_budget_le >>
   qexistsl [`C`, `fuel`, `inst`] >> simp[] >>
-  qpat_x_assum `active_inst fn inst s` mp_tac >>
-  rw[active_inst_def] >>
-  irule reachable_fn_mem_inst >> simp[] >> qexists `bb` >> simp[EL_MEM]
+  strip_tac >> irule reachable_active_inst_mem >> simp[] >> metis_tac[]
 QED
 
 Theorem entry_after_phis[local]:
@@ -254,10 +263,7 @@ Proof
       drule_all inlined_alloca_budget_at_state >> strip_tac >>
       drule raw_reachable_active >> strip_tac >>
       `MEM inst (fn_insts (reachable_fn fn))` by
-        (qpat_assum `active_inst fn inst s`
-           (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
-         gvs[] >> irule reachable_fn_mem_inst >> simp[] >>
-         qexists `bb` >> simp[EL_MEM]) >>
+        (irule reachable_active_inst_mem >> simp[] >> metis_tac[]) >>
       `inst.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
       drule_all_then assume_tac remaining_alloca_budget_member >>
       res_tac >> decide_tac) >>

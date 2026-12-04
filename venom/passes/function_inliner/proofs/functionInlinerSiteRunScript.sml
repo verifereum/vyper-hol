@@ -4,7 +4,7 @@ Ancestors
   algebraicOptCmpBlockProofs
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
   functionInlinerSiteShape venomRetProps
-  o1LowerDloadRangeTransport
+  o1LowerDloadRangeTransport frameRelocationCleanOperands
   o1LowerDloadJointRelation o1LowerDloadRelocationKernel o1LowerDloadShared o1PassContract functionInlinerSiteInv
   o1ContractSimplifyCfgSrcFrame lowerDloadConfiguredOrigins contextCodegenRel
   functionInlinerPhiTransport functionInlinerSiteLayout
@@ -490,19 +490,6 @@ Proof
   qexistsl_tac [`tb`, `h`] >> metis_tac[ao_cmp_get_instruction_drop]
 QED
 
-Triviality inl_rewrite_param_index:
-  !pre j.
-    EVERY (\i. is_param_opcode i.inst_opcode) pre /\
-    j + LENGTH pre <= LENGTH args ==>
-    SND (rewrite_inline_insts args outs r (MAP (clone_instruction p labs) pre) j) =
-    j + LENGTH pre
-Proof
-  Induct >> simp[rewrite_inline_insts_def, pairTheory.UNCURRY] >>
-  rpt strip_tac >>
-  `j < LENGTH args /\ (j+1) + LENGTH pre <= LENGTH args` by decide_tac >>
-  simp[rewrite_inline_inst_def, clone_instruction_def]
-QED
-
 Theorem inl_site_clone_param:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -524,9 +511,13 @@ Proof
   `k < LENGTH cb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
   `SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
       (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0) = k` by
-    (irule EQ_TRANS >> qexists_tac `0 + LENGTH (TAKE k cb.bb_instructions)` >>
-     conj_tac >- (irule inl_rewrite_param_index >> simp[LENGTH_TAKE_EQ] >>
-                  metis_tac[LESS_IMP_LESS_OR_EQ]) >>
+    (mp_tac (Q.SPECL [`MAP (clone_instruction p (fn_labels callee))
+                          (TAKE k cb.bb_instructions)`, `0`]
+       (Q.INST [`outs` |-> `(EL i source.bb_instructions).inst_outputs`,
+                `ret` |-> `r`] rewrite_inline_param_prefix)) >>
+     impl_tac
+     >- (simp[EVERY_MAP, clone_instruction_def, LENGTH_TAKE_EQ] >>
+         metis_tac[LESS_IMP_LESS_OR_EQ]) >>
      simp[LENGTH_TAKE_EQ]) >>
   `is_param_opcode (clone_instruction p (fn_labels callee) inst).inst_opcode` by
     simp[clone_instruction_def] >>
@@ -1968,16 +1959,13 @@ Proof
       simp[step_inst_base_opcode_eqs, dead_result_rel_def]) >>
   `~t.vs_call_ctx.cc_static` by metis_tac[] >>
   (* Normalize only execution, keeping the original instruction for reachability. *)
-  `!ops u. eval_operands ops u = SOME [addr] ==>
-           ?p. ops = [p] /\ eval_operand p u = SOME addr` by
-    (Cases >> simp[eval_operands_def, AllCaseEqs()] >>
-     rename1 `eval_operands tail _ = SOME []` >>
-     Cases_on `tail` >> simp[eval_operands_def, AllCaseEqs()]) >>
   qabbrev_tac `k = i with inst_operands := [Lit addr]` >>
   `!inst u. inst.inst_opcode = SELFDESTRUCT /\ ~u.vs_call_ctx.cc_static /\
             eval_operands inst.inst_operands u = SOME [addr] ==>
             step_inst_base inst u = step_inst_base k u` by
-    (rpt strip_tac >> first_x_assum drule >> strip_tac >>
+    (rpt strip_tac >>
+     qpat_x_assum `eval_operands inst.inst_operands u = SOME [addr]`
+       (strip_assume_tac o MATCH_MP inl_eval_storage_key) >>
      simp[Abbr`k`, step_inst_base_opcode_eqs, eval_operand_def]) >>
   `step_inst_base i s = step_inst_base k s /\
    step_inst_base j t = step_inst_base k t` by metis_tac[] >>
@@ -3280,7 +3268,7 @@ Proof
   irule MAP_CONG >> simp[]
 QED
 
-Triviality inl_revert_forward_ops:
+Theorem inl_revert_forward_ops:
   revert_forward_pair bb i j ==>
     i < j /\ j < LENGTH bb.bb_instructions /\
     !k. i <= k /\ k <= j ==>
@@ -3393,11 +3381,8 @@ Theorem inl_scalar_operand_value:
   eval_operand op f.if_state = SOME x ==>
   eval_operand (inl_map_operand f.if_var op) t = SOME x
 Proof
-  simp[inl_R_def, LET_THM] >> rpt strip_tac >>
-  mp_tac (SPEC_ALL inl_eval_operand) >>
-  impl_tac >- simp[] >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  simp[inl_map_operand_case, inl_value_agree_def] >>
+  strip_tac >> drule_all inl_eval_mapped_operand >>
+  simp[inl_value_agree_def] >>
   metis_tac[frameRelocationGuardedValuesTheory.word_agree_except_empty]
 QED
 
@@ -3420,10 +3405,8 @@ Proof
           memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
      Cases_on `szop = Lit 0w` >> Cases_on `szop = p` >> fs[op_prov_def]) >>
   `op_taint tn szop = {}` by
-    (spose_not_then assume_tac >>
-     qpat_assum `taint_ok fn tn inst s`
-       (qspec_then `szop` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
-     simp[]) >>
+    (irule (INST_TYPE [alpha |-> ``:ir_function``] taint_ok_operand_exclusion) >>
+     qexistsl [`fn`, `inst`, `s`] >> simp[]) >>
   `!v. szop = Var v ==> ~retpc_var fn v` by
     (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
      simp[] >> qexistsl_tac [`inst`, `s`] >> simp[retpc_use_ok_def] >> metis_tac[]) >>
