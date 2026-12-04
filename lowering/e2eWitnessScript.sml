@@ -8,7 +8,7 @@ Ancestors
   compileVyper e2eProducers e2eCorrectness callTrace frameOutcome
   vyperCalldata vyperInterpreter
 Libs
-  finite_mapLib computeLib wordsLib
+  finite_mapLib computeLib wordsLib cv_transLib
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset
 val () = computeLib.upd_compset (computeLib.add_thms
@@ -420,6 +420,14 @@ local
   val child = ``^child_base with msgParams :=
     (^child_base).msgParams with <|caller := 0x201w; callee := 0x200w|>``
   val entry = ``^waiting with contexts := [(^child, ^call_rb); (^parent_waiting, ^rb)]``
+  val run = (SIMP_CONV (srw_ss()) [vfmProgTheory.accesses_add_def,
+              vfmProgTheory.msdomain_add_def, vfmContextTheory.make_delegation_def,
+              vfmContextTheory.delegation_prefix_def, p23_dep_rollback_def,
+              vfmContextTheory.empty_domain_def, combinTheory.o_THM]
+             THENC cv_eval_pat (cvSome (cvTuple [cvEval EVAL, cvRaw])))
+    ``run_call ^entry``
+  val (_, post) =
+    pairSyntax.dest_pair (optionSyntax.dest_some (rhs (concl run)))
   val prepared = Q.INST
     [`op` |-> `Call`, `s` |-> `^caller`, `caller` |-> `^parent`,
      `cb` |-> `^rb`, `cs` |-> `[]`, `rb` |-> `^rb`, `d` |-> `^domain`,
@@ -485,6 +493,12 @@ Proof
        vfmExecutionTheory.bind_def, vfmExecutionTheory.ignore_bind_def,
        vfmExecutionTheory.return_def, vfmContextTheory.initial_context_def,
        vfmContextTheory.initial_msg_params_def, p23_frame_def]
+QED
+
+Triviality p23_delegated_call_return:
+  run_call ^entry = SOME (INL (), ^post)
+Proof
+  ACCEPT_TAC run
 QED
 end
 
