@@ -5,77 +5,6 @@ Ancestors
   vyperTypeContractStaticMaps venomFnInstsProofs[qualified]
   vyperAST list alist pair words
 
-Triviality deploy_decl_name:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl Deploy mut nr raw name args ds ret ss) tops ==>
-  name = "__init__"
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all check_contract_toplevel_decl_MEM_checked >>
-  simp[check_toplevel_decl_def, function_header_ok_def]
-QED
-
-Triviality deploy_decl_unique:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl Deploy mut nr raw name args ds ret ss) tops /\
-  MEM (FunctionDecl Deploy m n r f a d t b) tops ==>
-  FunctionDecl Deploy m n r f a d t b = FunctionDecl Deploy mut nr raw name args ds ret ss
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `name = "__init__" /\ f = "__init__"` by
-    (conj_tac >> irule deploy_decl_name >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
-  irule (INST_TYPE [alpha |-> ``:toplevel``, beta |-> ``:num option # string``]
-    venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
-  qexistsl [`self_member_keys_toplevel src`,`tops`,`(src,"__init__")`] >>
-  simp[self_member_keys_toplevel_def] >>
-  irule vyperTypeContractTheory.contract_keys_module_distinct >> qexists `mods` >>
-  simp[ALOOKUP_MEM] >>
-  drule check_contract_runtime_namespaces >> simp[contract_namespaces_ok_def]
-QED
-
-Triviality ctor_fold_present:
-  !tops. MEM (FunctionDecl Deploy mut nr raw name args ds ret ss) tops /\
-    (!m n r f a d t b. MEM (FunctionDecl Deploy m n r f a d t b) tops ==>
-      FunctionDecl Deploy m n r f a d t b = FunctionDecl Deploy mut nr raw name args ds ret ss) ==>
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) =
-    SOME (mut,nr,raw,name,args,ds,ret,ss)
-Proof
-  Induct >- simp[] >>
-  gen_tac >> simp_tac std_ss [MEM] >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-  Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >> PairCases_on `r` >>
-  `MEM (FunctionDecl Deploy mut nr raw name args ds ret ss) tops ==> r2 = SOME (mut,nr,raw,name,args,ds,ret,ss)` by
-    (disch_tac >> qpat_assum `_ ==> SND (SND (SND _)) = _` mp_tac >>
-     simp_tac std_ss [pairTheory.SND] >> disch_then irule >> metis_tac[]) >>
-  qpat_assum `FOLDR classify_function ([],[],NONE,NONE) tops = _` (fn tail =>
-    Cases_on `h` >> simp_tac std_ss [FOLDR, tail, classify_function_def, SND]) >>
-  TRY (qpat_assum `FunctionDecl Deploy _ _ _ _ _ _ _ _ = _ \/ _` mp_tac >>
-       simp_tac std_ss [toplevel_distinct, DISJ_IMP_THM] >>
-       disch_then (fn th => first_assum (ACCEPT_TAC o C MATCH_MP th)) >> NO_TAC) >>
-  qmatch_asmsub_rename_tac `FunctionDecl Deploy mut nr raw name args ds ret ss = FunctionDecl vis m' n' r' fn' as' ds' rt' ss'` >>
-  Cases_on `vis` >>
-  simp_tac std_ss [TypeBase.case_def_of ``:function_visibility``, SND, COND_RAND, COND_RATOR] >>
-  qpat_assum `FunctionDecl Deploy _ _ _ _ _ _ _ _ = _ \/ _` (fn hyp =>
-    qpat_assum `!m n r f a d t b. _` mp_tac >> mp_tac hyp) >>
-  simp_tac std_ss [toplevel_11, function_visibility_distinct, optionTheory.SOME_11, PAIR_EQ] >>
-  metis_tac[]
-QED
-
-Triviality imported_ctor_member:
-  !mods src tops f.
-    ALOOKUP mods src = SOME tops /\ src <> NONE /\
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) = SOME f ==>
-    MEM (src,f) (imported_ctors mods)
-Proof
-  Induct >- simp[imported_ctors_def] >>
-  PairCases >> rpt gen_tac >>
-  simp[alistTheory.ALOOKUP_def, imported_ctors_def] >>
-  rpt (pairarg_tac >> simp[]) >>
-  IF_CASES_TAC >> simp[] >> strip_tac >>
-  Cases_on `src` >> gvs[] >> metis_tac[]
-QED
-
 Theorem checked_imported_ctor_classified:
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   ALOOKUP mods src = SOME tops /\ src <> NONE /\
@@ -84,11 +13,58 @@ Theorem checked_imported_ctor_classified:
     (SND (SND (SND (SND (classify_functions_unit mods exps)))))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!m n r f a d t b. MEM (FunctionDecl Deploy m n r f a d t b) tops ==>
-     FunctionDecl Deploy m n r f a d t b = FunctionDecl Deploy mut nr raw name args ds ret ss` by
-    (rpt gen_tac >> disch_tac >> drule_all_then ACCEPT_TAC deploy_decl_unique) >>
-  drule_all_then assume_tac ctor_fold_present >>
-  drule_all_then assume_tac imported_ctor_member >>
-  simp[classify_functions_unit_def] >> rpt (pairarg_tac >> simp[]) >>
-  simp[MEM_MAP] >> goal_assum (drule_at Any) >> simp[]
+  qabbrev_tac `ctor_of = (\d. case d of
+    FunctionDecl Deploy m n r f a ds t b => SOME (m,n,r,f,a,ds,t,b)
+  | _ => NONE)` >>
+  (* The fourth slot records the first Deploy declaration. *)
+  `!ts. SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) ts))) =
+        case FILTER (\d. IS_SOME (ctor_of d)) ts of
+          [] => NONE | d::_ => ctor_of d` by
+    (Induct >- simp[] >>
+     Cases_on `FOLDR classify_function ([],[],NONE,NONE) ts` >>
+     PairCases_on `r` >> gvs[] >>
+     Cases_on `h` >> simp[Abbr `ctor_of`, classify_function_def, optionTheory.IS_SOME_DEF] >>
+     qmatch_goalsub_rename_tac `case vis of External => _ | Internal => _ | Deploy => _` >>
+     Cases_on `vis` >> simp[optionTheory.IS_SOME_DEF, COND_RAND]) >>
+  `?d rest. FILTER (\d. IS_SOME (ctor_of d)) tops = d::rest` by
+    (Cases_on `FILTER (\d. IS_SOME (ctor_of d)) tops` >> simp[] >>
+     fs[FILTER_EQ_NIL, EVERY_MEM] >>
+     first_x_assum drule >> simp[Abbr `ctor_of`]) >>
+  `MEM d tops /\ IS_SOME (ctor_of d)` by
+    (`MEM d (FILTER (\d. IS_SOME (ctor_of d)) tops)` by simp[] >>
+     pop_assum (mp_tac o SIMP_RULE std_ss [MEM_FILTER]) >> simp[]) >>
+  `?m n r f a df t b. d = FunctionDecl Deploy m n r f a df t b` by
+    (qpat_x_assum `IS_SOME (ctor_of d)` mp_tac >>
+     Cases_on `d` >> simp[Abbr `ctor_of`, optionTheory.IS_SOME_DEF] >>
+     qmatch_goalsub_rename_tac `case vis of External => _ | Internal => _ | Deploy => _` >>
+     Cases_on `vis` >> simp[optionTheory.IS_SOME_DEF]) >>
+  `!tl. MEM tl tops ==> check_toplevel_decl mods art src tl` by
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC check_contract_toplevel_decl_MEM_checked) >>
+  qpat_x_assum `d = FunctionDecl Deploy m n r f a df t b` SUBST_ALL_TAC >>
+  `name = "__init__" /\ f = "__init__"` by
+    (qpat_x_assum `!tl. MEM tl tops ==> _` (fn checked =>
+       map_every (fn decl => qspec_then decl mp_tac checked)
+         [`FunctionDecl Deploy mut nr raw name args ds ret ss`,
+          `FunctionDecl Deploy m n r f a df t b`]) >>
+     simp[check_toplevel_decl_def, function_header_ok_def]) >>
+  `FunctionDecl Deploy m n r f a df t b = FunctionDecl Deploy mut nr raw name args ds ret ss` by
+    (irule (INST_TYPE [beta |-> ``:num option # string``]
+       venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
+     qexistsl [`self_member_keys_toplevel src`,`tops`,`(src,"__init__")`] >>
+     simp[self_member_keys_toplevel_def] >>
+     irule vyperTypeContractTheory.contract_keys_module_distinct >>
+     qexists `mods` >> simp[ALOOKUP_MEM] >>
+     drule check_contract_runtime_namespaces >> simp[contract_namespaces_ok_def]) >>
+  qpat_x_assum `!ts. SND (SND (SND (FOLDR _ _ ts))) = _`
+    (qspec_then `tops` mp_tac) >> simp[] >> disch_tac >>
+  qabbrev_tac `rows = (\(s:num option,ts). case (s,SND (SND (SND
+      (FOLDR classify_function ([],[],NONE,NONE) ts)))) of
+      (SOME _,SOME row_fn) => [(s,row_fn)] | _ => [])` >>
+  `!ms. imported_ctors ms = FLAT (MAP rows ms)` by
+    (Induct >- simp[imported_ctors_def] >> PairCases >>
+     simp[Abbr `rows`, imported_ctors_def] >> pairarg_tac >> simp[]) >>
+  simp[classify_functions_unit_def] >> pairarg_tac >> simp[MEM_MAP] >>
+  qexists `(src,mut,nr,raw,name,args,ds,ret,ss)` >> simp[MEM_FLAT, MEM_MAP] >>
+  qexists `rows (src,tops)` >> conj_tac >- (qexists `(src,tops)` >> simp[ALOOKUP_MEM]) >>
+  simp[Abbr `rows`] >> Cases_on `src` >> gvs[Abbr `ctor_of`]
 QED
