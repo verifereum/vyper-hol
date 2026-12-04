@@ -170,6 +170,14 @@ Proof
   metis_tac[checked_main_deploy_name]
 QED
 
+Theorem imported_stmts_no_main_constructor_call:
+  !ss. imported_stmts_refs_ok ss ==>
+       ~MEM (NONE,"__init__") (int_calls_stmts ss)
+Proof
+  ACCEPT_TAC (CONJUNCT2
+    linkedMainConstructorCallsTheory.imported_stmt_main_constructor_calls)
+QED
+
 Theorem linked_checked_main_call_internal:
   check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods NONE = SOME tops /\
