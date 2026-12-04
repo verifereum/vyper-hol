@@ -2195,22 +2195,42 @@ val () = List.app (fn in_deploy =>
         self_member_hashmap ``Private``, self_member_hashmap ``Public F``])
        [``Internal``, ``External``]))) [false, true]
 
-(* An imported body may call its own helper or the main module helper. *)
-fun import_call_modules source =
-  ``[(NONE,
-       [FunctionDecl Internal Pure F F "helper" [] [] NoneT [Pass];
-        FunctionDecl External Pure F F "entry" [] [] NoneT
+fun import_call_modules main_helpers import_helpers target =
+  ``[(NONE, ^main_helpers ++
+       [FunctionDecl External Pure F F "entry" [] [] NoneT
           [Expr (Call NoneT (IntCall (SOME 1,"run")) [] NONE)]]);
-      (SOME 1,
-       [FunctionDecl Internal Pure F F "helper" [] [] NoneT [Pass];
-        FunctionDecl Internal Pure F F "run" [] [] NoneT
-          [Expr (Call NoneT (IntCall (^source,"helper")) [] NONE)]])]
+      (SOME 1, ^import_helpers ++
+       [FunctionDecl Internal Pure F F "run" [] [] NoneT
+          [Expr (Call NoneT (IntCall ^target) [] NONE)]])]
     : (num option # toplevel list) list``
 
-val () = check_accepts "qualified internal call in import" false
-  empty_layouts (import_call_modules ``SOME 1``)
-val () = check_accepts "main-module internal call in import" false
-  empty_layouts (import_call_modules ``NONE : num option``)
+val no_helpers = ``[] : toplevel list``
+val helper_decls =
+  ``[FunctionDecl Internal Pure F F "helper" [] [] NoneT [Pass]]``
+val main_helper_key = ``((NONE,"helper") : num option # string)``
+
+val () = List.app (fn deploy =>
+  (check_accepts "import calls helper defined only in main" deploy
+     empty_layouts (import_call_modules helper_decls no_helpers main_helper_key);
+   check_rejects_in (if deploy then T else F) empty_layouts
+     (import_call_modules no_helpers helper_decls main_helper_key);
+   check_accepts "import calls its own qualified helper" deploy
+     empty_layouts (import_call_modules no_helpers helper_decls
+       ``((SOME 1,"helper") : num option # string)``)))
+  [false, true]
+
+Theorem imported_main_constructor_namespace_rejected:
+  ~contract_namespaces_ok T
+    ^(import_call_modules
+       ``[FunctionDecl Deploy Nonpayable F F "__init__" [] [] NoneT [Pass]]``
+       no_helpers ``((NONE,"__init__") : num option # string)``)
+Proof
+  simp[contract_namespaces_ok_def,
+       vyperImportRefsTheory.imported_toplevel_refs_ok_def,
+       vyperImportRefsTheory.imported_stmt_refs_ok_def,
+       vyperImportRefsTheory.imported_expr_refs_ok_def,
+       vyperImportRefsTheory.imported_call_refs_ok_def]
+QED
 
 (* Linked units must have a main entry, even when all storage and code
    belong to imports. *)
