@@ -226,9 +226,12 @@ Resume bool_chain_ops_outcome_full[short]:
      qpat_assum `!H. _ ==> expr_post _ _ _ _ _ root es0 sa0 sc s0 mid _ _ z /\
                            ghost_kept_at _ _ _ _ _ _ _ _ _`
        (drule_then strip_assume_tac) >> simp[]) >>
-  drule_all bool_chain_full_finish >>
-  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`]
-    (qx_choose_then `fin` (qx_choose_then `Gf` (qx_choose_then `tf` assume_tac)))) >>
+  mp_tac (Q.INST [`sd` |-> `ss`, `sy` |-> `sd`, `sz` |-> `se`,
+    `u` |-> `z`, `src` |-> `Lit (if p then 0w else 1w)`,
+    `G` |-> `G1`, `tn` |-> `tn1`, `ee` |-> `mid`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] (SPEC_ALL bool_chain_full_finish)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `fin` (qx_choose_then `Gf` (qx_choose_then `tf` assume_tac))) >>
   simp[] >> irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`Gf`, `mid`, `INL (BoolV b)`, `fin`, `tf`] >> conj_tac
   >- (gen_tac >> Cases_on `b` >>
