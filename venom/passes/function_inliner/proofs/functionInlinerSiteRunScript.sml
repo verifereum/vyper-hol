@@ -2922,6 +2922,15 @@ Definition inl_dynamic_geometry_def:
        (b+z <= d \/ d+w <= b) /\ (c+z <= e \/ e+w <= c))
 End
 
+Theorem inl_dynamic_geometry_resume:
+  dyn0 SUBMAP dyn /\ inl_dynamic_geometry fl dyn0 saved ts /\
+  inl_dynamic_geometry fl dyn s t /\
+  s'.vs_fmp = saved.vs_fmp /\ t'.vs_fmp = t.vs_fmp ==>
+  inl_dynamic_geometry fl dyn0 s' t'
+Proof
+  simp[inl_dynamic_geometry_def] >> metis_tac[FLOOKUP_SUBMAP]
+QED
+
 Definition inl_site_boundary_def:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H

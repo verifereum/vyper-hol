@@ -128,31 +128,6 @@ Proof
   fs[]
 QED
 
-(* Unlike the unguarded site invariant, a guarded prefix doesn't supply
-   a global raw-memory invariant. Its call-graph membership does not need one. *)
-Theorem raw_prefix_in_reachable_ctx[local]:
-  !vs C fn inst s. raw_reachable vs C fn inst s ==>
-    ctx_wf C ==> MEM fn (reachable_ctx C).ctx_functions
-Proof
-  ho_match_mp_tac raw_reachable_ind >>
-  rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >> fs[]
-  >- (drule_then assume_tac lookup_function_selected_name >>
-      drule_then assume_tac lookup_function_MEM >>
-      simp[reachable_ctx_def, MEM_FILTER] >>
-      irule fcg_analyze_reachable_complete >>
-      simp[fcg_path_def, ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
-  rename1 `decode_invoke inst = SOME (nm,ops)` >>
-  rename1 `lookup_function nm C.ctx_functions = SOME callee` >>
-  rename1 `active_inst caller inst s` >>
-  `inst.inst_operands = Label nm :: ops` by fs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs()] >>
-  `MEM inst (fn_insts caller)` by metis_tac[active_inst_mem_fn_insts] >>
-  `callee.fn_name = nm /\ MEM callee C.ctx_functions` by
-    metis_tac[lookup_function_selected_name, lookup_function_MEM] >>
-  simp[reachable_ctx_def, MEM_FILTER] >>
-  irule reachable_ctx_call_target >> simp[ctx_fn_names_def, MEM_MAP] >>
-  metis_tac[]
-QED
-
 Theorem inliner_raw_prefix_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn inst s ==>
   opaque_use_ok fn /\ inst_wf inst /\ wf_function fn

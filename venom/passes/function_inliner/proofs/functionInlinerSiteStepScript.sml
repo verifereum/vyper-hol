@@ -1754,7 +1754,7 @@ Proof
   simp_tac (srw_ss()) [Abbr`f0`, Abbr`f'`, Abbr`t'`, Abbr`tn'`, Abbr`dyn'`, Abbr`b`, Abbr`c`, Abbr`z`]
 QED
 
-Triviality inl_eval_operands_rel:
+Theorem inl_eval_operands_rel:
   !ops vals s. eval_operands ops s = SOME vals ==>
     LIST_REL (\op v. eval_operand op s = SOME v) ops vals
 Proof
