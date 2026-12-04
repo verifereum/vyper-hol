@@ -23,9 +23,10 @@ Theorem guarded_source_range_bounds[local]:
   ?v b sz. ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (b,sz) /\
            b <= off /\ off + len <= b + sz
 Proof
-  strip_tac >> drule_all inl_reach_range_guard >> strip_tac >>
+  strip_tac >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_range_guard >> strip_tac >>
   drule_all inl_reach_range_source_bounds >> strip_tac >>
-  Cases_on `op_prov G ops.iao_ofst` >- gvs[] >>
+  Cases_on `op_prov G ops.iao_ofst` >- gvs[NOT_LESS] >>
   rename1 `op_prov G ops.iao_ofst = SOME bounds` >> PairCases_on `bounds` >>
   Cases_on `ops.iao_ofst` >> gvs[op_prov_def] >>
   metis_tac[optionTheory.SOME_11]

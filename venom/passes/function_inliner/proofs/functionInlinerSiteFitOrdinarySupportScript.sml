@@ -639,15 +639,15 @@ QED
 Theorem inl_fit_mapped_regular_no_prov:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  MEM i (fn_insts f.if_fn) /\ MEM op i.inst_operands /\
-  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
-  eval_operand op f.if_state = SOME x /\
-  op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE ==>
-  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-      word_agree_except (op_taint tn op) x y
+  MEM i (fn_insts f.if_fn) /\ ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+  (!op. MEM op i.inst_operands ==> op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) ==>
+  !op x. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME x ==>
+    ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+        word_agree_except (op_taint tn op) x y
 Proof
-  strip_tac >> drule_all inl_fit_mapped_regular_operand >>
-  metis_tac[inl_fit_value_no_prov]
+  rpt strip_tac >>
+  `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by metis_tac[] >>
+  drule_all inl_fit_mapped_regular_operand >> metis_tac[inl_fit_value_no_prov]
 QED
 
 Theorem inl_fit_masked_binary_side:
@@ -680,12 +680,7 @@ Proof
   drule_all_then strip_assume_tac inl_binary_step_operands >>
   qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by (fs[MEM] >> metis_tac[]) >>
-  `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
-     ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-         word_agree_except (op_taint tn op) w y` by
-    (rpt strip_tac >>
-     `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by metis_tac[] >>
-     drule_all inl_fit_mapped_regular_no_prov >> simp[]) >>
+  drule_all_then assume_tac inl_fit_mapped_regular_no_prov >>
   `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
        word_agree_except (op_taint tn a) x y` by
     (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>
