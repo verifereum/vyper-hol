@@ -3,7 +3,7 @@ Ancestors
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteStep
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayAdvanceBlock
   functionInlinerSiteReplayAdvanceAllocation functionInlinerSiteReplayAdvanceLayout taintAgree
-  functionInlinerSiteReplayAdvanceEffects unitShapeDefs allocaFrontierBound
+  functionInlinerSiteReplayAdvanceEffects functionInlinerSiteReplayAdvanceOrdinary unitShapeDefs allocaFrontierBound
   lowerDloadSourceInterface ptrDiscipline functionInlinerSiteReplayAdvanceResume
   functionInlinerSiteReplayResume o1PassContract unitTransformDefs
   functionInlinerSiteInv functionInlinerContract o1LowerDloadOccurrence
@@ -364,42 +364,6 @@ Proof
   drule_all inl_replay_ordinary_pack >> simp[]
 QED
 
-Theorem inl_site_replay_read0:
-  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
-  inliner_site_inv D C vs ist /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f rest a suspended sites dyn /\
-  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-    (SOME (OriginOrdinary fuel sp)) q' /\ is_read0_opcode i.inst_opcode ==>
-  ?f' b. b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-    inl_site_boundary vs C C' lo D site q' n owner U B HP
-    (occurrence_step owner HP H i sp) f' rest b suspended sites dyn
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_assum `joint_transition _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-  `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
-  `~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
-   ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> DRET /\
-   ~MEM i.inst_opcode [PHI; ALLOCA; DALLOCA; SETFMP; DRET; INVOKE]` by
-    fs[is_read0_opcode_def, is_param_opcode_def] >>
-  drule_all inl_advance_value_code >> strip_tac >>
-  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
-  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  `MEM fn C.ctx_functions` by metis_tac[occ_frame_reachable_annotation] >>
-  `~MEM i.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM]` by
-    (irule ld_ctx_ptr_excluded_opcodes >> metis_tac[active_inst_mem_fn_insts]) >>
-  `i.inst_opcode <> MEMTOP` by fs[] >>
-  `step_inst_base i f.if_state = OK sp` by simp[] >>
-  drule_all inl_advance_read0_effect >> disch_then (qspecl_then [`PG`, `HP`] assume_tac) >>
-  `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by fs[inl_effect_outputs_def] >>
-  `~MEM i.inst_opcode [PHI; ALLOCA; DALLOCA; SETFMP; DRET] /\
-   ~MEM a.ia_inst.inst_opcode [PHI; ALLOCA; DALLOCA; SETFMP; DRET; INVOKE] /\
-   ~is_terminator a.ia_inst.inst_opcode` by fs[] >>
-  drule_all inl_site_replay_fixed_effect >> simp[]
-QED
-
 Theorem inl_site_replay_dalloca:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inliner_site_inv D C vs ist /\ o1_run_state_ok vs /\ ptr_discipline lo C vs /\
@@ -657,4 +621,44 @@ Proof
      (occurrence_sites_step owner B i sp) HP (occurrence_step owner HP H i sp)
      f' rest b ss sites dyn` by simp[] >>
   drule_all inl_advance_resume_ordinary >> strip_tac >> metis_tac[]
+QED
+
+(* The selected prefix excludes a cut-safe forwarding head.  Ordinary
+   instructions are replayed at their actual annotated boundary, while a
+   block edge enters the next target block and completes its PHI prefix. *)
+Theorem inl_site_replay_advance:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  inlined_frames_fit vs C /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f rest a ss sites dyn /\
+  inl_joint_resume vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) U a rest ss sites dyn /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev q' /\
+  ((?fuel post. ev = SOME (OriginBlock fuel post)) \/ (?fuel post. ev = SOME (OriginOrdinary fuel post))) /\
+  ~(?bb sz. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+            revert_forward_pair bb s.vs_inst_idx (s.vs_inst_idx+sz) /\ rfp_cut_safe_at fn s) ==>
+  ?B' H' f' b sites' dyn'.
+    inl_site_boundary vs C C' lo D site q' n owner U B' HP H' f' rest b ss sites' dyn' /\
+    inl_joint_resume vs C C' lo D site q' U b rest ss sites' dyn' /\
+    (case q' of JointConfig stk' PG' G' tn' fn' i' s' oms' om' hs' h' =>
+      occurrence_annotation_ok (dyn_floor C vs) n owner U B' HP H' stk' PG' G' s')
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inl_replay_resume vs C C' lo D site a rest ss stk U sites dyn` by fs[inl_joint_resume_def] >>
+  qpat_x_assum `(?fuel post. ev = SOME (OriginBlock fuel post)) \/ _` (DISJ_CASES_THEN strip_assume_tac)
+  >- (irule inl_site_replay_advance_pack >> metis_tac[]) >>
+  qpat_x_assum `ev = SOME (OriginOrdinary _ _)` SUBST_ALL_TAC >>
+  rename1 `joint_transition C _ (SOME (OriginOrdinary fuel sp)) q'` >>
+  `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA ==>
+   ~MEM i.inst_opcode [PHI;ALLOCA;DALLOCA;SETFMP;DRET] /\
+   ~MEM a.ia_inst.inst_opcode [PHI;ALLOCA;DALLOCA;SETFMP;DRET;INVOKE] /\
+   ~is_terminator a.ia_inst.inst_opcode /\ inst_wf a.ia_inst /\
+   a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+   inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f rest HP PG i
+     (OK sp) (step_inst_base a.ia_inst a.ia_state)` by
+    (strip_tac >> qpat_assum `joint_transition _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+     `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
+     drule_all inl_advance_ordinary_certificate >> simp[]) >>
+  irule inl_site_replay_advance_pack >> metis_tac[]
 QED
