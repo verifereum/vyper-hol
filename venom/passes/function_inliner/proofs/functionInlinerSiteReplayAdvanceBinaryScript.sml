@@ -74,10 +74,14 @@ Proof
   drule_all inl_fit_affine_prov >> disch_then assume_tac >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
   drule_all inl_advance_binary_clean_taint >> strip_tac >>
+  qpat_x_assum `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` kall_tac >>
   `!op. op_prov f.if_prov op = NONE ==> op_prov f.if_occ op = NONE` by
     (drule occurrence_op_erasure >> simp[occurrence_param_ok_def] >>
      strip_tac >> qx_gen_tac `op` >> disch_tac >>
      first_x_assum (qspec_then `op` mp_tac) >> simp[]) >>
+  `op_prov f.if_occ b = NONE /\ op_prov f.if_prov b = NONE \/
+   i.inst_opcode = ADD /\ op_prov f.if_occ a = NONE /\ op_prov f.if_prov a = NONE` by
+    metis_tac[] >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE bool_ss [LET_THM] inl_affine_step) >>
   fs[] >> metis_tac[]
@@ -214,6 +218,7 @@ Proof
   drule_all inl_advance_compare_provenance >> disch_then assume_tac >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
   drule_all inl_advance_binary_clean_taint >> strip_tac >>
+  qpat_x_assum `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` kall_tac >>
   `inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
    inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w` by fs[] >>
   drule_all inl_advance_compare_values >> strip_tac >>
