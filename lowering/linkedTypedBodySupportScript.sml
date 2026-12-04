@@ -5,7 +5,7 @@ Ancestors
   constSubstMods vyperTypeContract vyperImportRefs supportedProgram
   supportedStmtTraverse vyperTypeSystem vyperAST finite_map list pair
 
-Triviality linked_typed_leaf_supported:
+Theorem linked_typed_leaf_supported:
   ((src:num option) = NONE ==> ALOOKUP mods NONE = SOME tops) /\
   (src = NONE ==> !name. ~MEM (StructDecl name []) tops) /\
   linked_body_env tops src tenv env /\

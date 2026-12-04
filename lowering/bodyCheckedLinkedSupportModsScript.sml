@@ -6,7 +6,7 @@ Ancestors
   constSubstModsCorrect bodyQualifiedStmtSupport constSubst constSubstMods
   vyperAST vyperTypeContract alist finite_map vyperTypeSystem vyperImportRefs
   whitelistLinkedBodyEnv supportedProgram supportedStmts supportedExprs
-  supportedStmtTraverse
+  supportedStmtTraverse linkedTypedBodySupport[qualified]
 Libs
   legacyInduction
 
@@ -106,41 +106,6 @@ Proof
   simp[check_toplevel_decl_def]
 QED
 
-Triviality linked_checked_leaf:
-  ALOOKUP mods src = SOME tops /\
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) /\
-  linked_body_env tops src tenv env /\
-  (src = NONE \/ imported_stmt_refs_ok s) /\
-  FDOM env.var_types SUBSET set (MAP FST bindings) /\
-  custom_errors_stmt_ok mods s /\ type_stmt env ret s = SOME out /\
-  (!c yes no. s <> If c yes no) /\ (!x ty it n b. s <> For x ty it n b) ==>
-  supported_stmt tops bindings s
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==>
-           FLOOKUP env.bare_globals k = SOME ty` by
-    fs[linked_body_env_def] >>
-  drule linked_well_typed_expr_supported >>
-  disch_then (qspec_then `tenv` (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  `!e. well_typed_expr env e /\ (src = NONE \/ imported_expr_refs_ok e) ==>
-       supported_pure_expr tops e` by
-    (gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-     qpat_assum `!env e. well_typed_expr env e ==> _`
-       (qspecl_then [`env`, `e`] mp_tac) >> simp[]) >>
-  `!es. well_typed_exprs env es /\ (src = NONE \/ imported_exprs_refs_ok es) ==>
-        EVERY (supported_pure_expr tops) es` by
-    (gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-     qpat_assum `!env es. well_typed_exprs env es ==> _`
-       (qspecl_then [`env`, `es`] mp_tac) >> simp[]) >>
-  `!bt vt. type_place_target env bt = SOME vt /\
-           (src = NONE \/ imported_base_target_refs_ok bt) ==>
-           EVERY (supported_pure_expr tops) (target_indices bt)` by
-    (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-     qpat_assum `!env tgt. IS_SOME (type_place_target env tgt) ==> _`
-       (qspecl_then [`env`, `bt`] mp_tac) >> simp[]) >>
-  drule_all linked_stmt_leaf_supported >> simp[]
-QED
-
 Theorem checked_linked_substituted_body_supported_mode:
   check_contract mode layouts addr mods = SOME art /\
   check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
@@ -183,7 +148,9 @@ Proof
       drule_all linked_checked_range_literals >> simp[]) >>
   conj_tac
   >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-      drule_at (Pat `FDOM _ SUBSET _`) linked_checked_leaf >>
+      `src = NONE ==> ALOOKUP mods NONE = SOME tops` by (strip_tac >> gvs[]) >>
+      drule_at (Pat `FDOM _ SUBSET _`)
+        linkedTypedBodySupportTheory.linked_typed_leaf_supported >>
       disch_then (drule_at (Pat `type_stmt _ _ _ = SOME _`)) >>
       disch_then (drule_at (Pat `linked_body_env _ _ _ _`)) >>
       disch_then (drule_at (Pat `custom_errors_stmt_ok _ _`)) >> simp[]) >>
