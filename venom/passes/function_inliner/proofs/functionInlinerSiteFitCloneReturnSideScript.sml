@@ -63,7 +63,7 @@ Proof
      metis_tac[inst_output_in_fn_all_vars]) >>
   `!w. v <> STRCAT (inline_prefix ist.is_inline_count) w` by
     metis_tac[inl_fit_reachable_var_fresh] >>
-  simp[MEM_MAP, PULL_EXISTS] >> Cases >> simp[clone_operand_def, AllCaseEqs()]
+  simp[inline_da_clone_operand_var] >> metis_tac[]
 QED
 
 (* All these facts concern the same caller saved on the source stack. *)

@@ -71,7 +71,6 @@ Proof
     (qpat_x_assum `active_inst _ _ _` (strip_assume_tac o PURE_REWRITE_RULE [contextCodegenRelTheory.active_inst_def]) >>
      irule inst_output_in_fn_all_vars >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[EL_MEM]) >>
-  qpat_x_assum `MEM (Var _) (MAP _ _)` (strip_assume_tac o PURE_REWRITE_RULE [MEM_MAP]) >>
   `?u. v = STRCAT (inline_prefix ist.is_inline_count) u` by
     metis_tac[inline_da_clone_operand_var] >>
   metis_tac[inl_fit_caller_namespace, inl_site_layout_def, LET_THM]

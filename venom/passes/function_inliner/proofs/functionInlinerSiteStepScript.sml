@@ -2504,35 +2504,6 @@ Proof
   simp[Excl "consume_call_outcome_eq"]
 QED
 
-Theorem inl_fit_ordinary_scalar_operand:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
-  taint_ok fn tn i s /\ opaque_use_ok fn /\ active_inst fn i s /\
-  MEM op i.inst_operands /\
-  ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;ASSIGN;PHI;RET;RETFMP;DRET] /\
-  ~is_pointer_preserving_op i.inst_opcode /\
-  (FILTER ($= op) i.inst_operands = [op] ==>
-   !ops. mem_read_ops i = SOME ops \/ mem_write_ops i = SOME ops ==> ops.iao_ofst <> op) /\
-  (i.inst_opcode = MUL ==> !b. i.inst_operands = [op;b] \/ i.inst_operands = [b;op] ==>
-       op_taint tn b <> {} \/ (eval_operand b s <> SOME 0w /\ eval_operand b s <> SOME 1w)) /\
-  ~MEM i.inst_opcode [SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] ==>
-  op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
-  (!v. op = Var v ==> ~retpc_var fn v)
-Proof
-  strip_tac >>
-  `op_prov G op = NONE /\ op_prov H op = NONE` by
-    (drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
-     impl_tac >- (fs[] >> metis_tac[]) >> simp[]) >>
-  `op_taint tn op = {}` by
-    (Cases_on `op_taint tn op = {}` >> simp[] >>
-     qpat_assum `taint_ok fn tn i s`
-       (qspec_then `op` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >>
-     fs[] >> metis_tac[]) >>
-  simp[] >> gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
-  simp[] >> qexistsl_tac [`i`,`s`] >> fs[retpc_use_ok_def]
-QED
-
 Theorem inl_fit_immutable_operand_prov:
   frame_reachable vs C stk PG G tn fn i s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\

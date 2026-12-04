@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayReturnFrames
 Ancestors
+  venomExecProofs[qualified,ignore_grammar]
   functionInlinerSiteGuard
   functionInlinerContract frameRawProjection frameExecutionPrefix ptrDiscipline
   contextCodegenRel contextRawReachable lowerDloadSafetyPhiEffects
@@ -121,7 +122,7 @@ Proof
       irule inl_replay_fmp_stack_mono >> goal_assum drule >> simp[])
   >- (rpt strip_tac >>
       rename1 `is_terminator i.inst_opcode` >>
-      `i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+      `i.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
       drule_all inl_replay_src_fmp_step >> strip_tac >>
       drule inl_replay_enter_fields >> strip_tac >> simp[] >>
       irule inl_replay_fmp_stack_mono >> goal_assum drule >> simp[])

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayAdvanceCode
 Ancestors
+  frameRelocationCleanOperands[qualified,ignore_grammar]
   cfgTransformProofs
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerContract
   functionInlinerSiteLayout functionInlinerSiteRel stackPlanTypes
@@ -55,7 +56,7 @@ Triviality inl_continue_terminator_vars:
   t.vs_vars = s.vs_vars
 Proof
   strip_tac >>
-  `i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+  `i.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
   fs[step_inst_non_invoke] >> drule_all step_inst_base_ok_terminator_jump >>
   strip_tac >> gvs[step_inst_base_opcode_eqs, jump_to_def, AllCaseEqs()]
 QED
@@ -254,8 +255,7 @@ Proof
     (gen_tac >> disch_tac >> irule o1LowerDloadJointScalarTheory.ld_active_operand_non_retpc >>
      simp[] >> qexistsl_tac [`i`, `s`] >> fs[retpc_use_ok_def]) >>
   `op_taint tn op = {}` by
-    (qpat_assum `taint_ok _ _ _ _`
-       (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >> fs[]) >>
+    (drule frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> fs[MEM]) >>
   `op_prov G op = NONE /\ op_prov H op = NONE` by
     (`~MEM i.inst_opcode [INVOKE;LT;GT;EQ]` by fs[] >>
      drule_all inl_scalar_operand_provenance >> simp[]) >>

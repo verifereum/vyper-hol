@@ -33,9 +33,8 @@ Proof
     ~(s.rc_state.vs_current_bb = site.site_block.bb_label /\ s.rc_state.vs_inst_idx = site.site_index)` by
     (strip_tac >> strip_tac >>
      `active_inst s.rc_fn s.rc_inst s.rc_state` by fs[inl_reach_aligned_def,inl_reach_active_def] >>
-     `ALL_DISTINCT (fn_labels s.rc_fn)` by fs[wf_function_def] >>
-     drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
-     fs[inl_site_layout_def,LET_THM] >> metis_tac[optionTheory.SOME_11,MEM]) >>
+     `s.rc_inst.inst_opcode <> INVOKE` by fs[MEM] >>
+     metis_tac[inl_site_non_invoke_pc]) >>
   simp[] >>
   Cases_on `w.rw_coframes = []`
   >- (`t.rc_inst = s.rc_inst` by

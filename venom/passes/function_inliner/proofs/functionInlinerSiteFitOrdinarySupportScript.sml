@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitOrdinarySupport
 Ancestors
+  frameRelocationCleanOperands[qualified,ignore_grammar]
   functionInlinerSiteFitDynamic functionInlinerSiteFitBoundary
   functionInlinerSiteFitVars functionInlinerSiteFitStatic functionInlinerSiteShape
   functionInlinerSiteStep functionInlinerSiteRun functionInlinerSiteGuard
@@ -496,9 +497,7 @@ Proof
   `!op. MEM op i.inst_operands ==> op_taint tn op = {} /\
      (!v. op = Var v ==> ~retpc_var f.if_fn v)` by
     (rpt gen_tac >> disch_tac >> conj_tac
-     >- (qpat_x_assum `taint_ok _ _ _ _`
-           (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
-         fs[MEM] >> metis_tac[]) >>
+     >- (fs[MEM] >> metis_tac[frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion, MEM]) >>
      gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >> simp[] >>
      qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
   `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
@@ -583,9 +582,7 @@ Proof
     (rpt gen_tac >> strip_tac >> irule inl_fit_eval_unmasked_mapped >> simp[] >>
      conj_tac >- (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >>
                   simp[] >> qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
-     qpat_x_assum `taint_ok _ _ _ _`
-       (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >>
-     fs[MEM] >> metis_tac[]) >>
+     fs[MEM] >> metis_tac[frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion, MEM]) >>
   `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y` by
     (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>

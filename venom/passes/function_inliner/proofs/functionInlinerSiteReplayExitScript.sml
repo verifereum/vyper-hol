@@ -622,9 +622,7 @@ Proof
        `dyn_floor C vs`, `i`, `lo`, `owner::MAP (\u. u.of_owner) U`, `fs`, `sites`, `tn`] >>
      simp[] >> first_assum ACCEPT_TAC) >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-     Cases_on `fs` >> fs[inl_site_frame_position_def] >>
-     TRY (Cases_on `f.if_fn = site.site_caller`) >> gvs[wf_function_def]) >>
+    metis_tac[inl_site_position_wf, wf_function_def] >>
   qpat_x_assum `inl_exit_pair _ _ _` (strip_assume_tac o PURE_REWRITE_RULE[inl_exit_pair_def]) >>
   irule inl_replay_base_finish >> simp[] >> metis_tac[]
 QED

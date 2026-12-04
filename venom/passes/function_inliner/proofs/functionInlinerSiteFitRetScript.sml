@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitRet
 Ancestors
+  frameRelocationCleanOperands[qualified,ignore_grammar]
   functionInlinerSiteShape
   functionInlinerSiteFitBoundary functionInlinerSiteCall functionInlinerSiteGuard
   functionInlinerSiteReplayReturnBind functionInlinerSiteReplayAdvanceCode
@@ -103,8 +104,7 @@ Proof
   `op_prov H (Var v) = NONE` by
     (gs[occurrence_env_ok_def,op_prov_def] >> Cases_on `FLOOKUP H v` >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
   `op_taint tn (Var v) = {}` by
-    (qpat_assum `taint_ok fn tn i s`
-       (qspec_then `Var v` mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_ok_def]) >> simp[]) >>
+    (irule frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[] >> metis_tac[]) >>
   fs[op_prov_def,op_taint_def]
 QED
 

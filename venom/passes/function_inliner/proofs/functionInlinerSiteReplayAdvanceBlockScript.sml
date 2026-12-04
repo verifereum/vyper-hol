@@ -87,7 +87,7 @@ Triviality inl_caller_jump_source:
   MEM l (bb_succs <|bb_label := ret; bb_instructions := DROP (SUC idx) src.bb_instructions|>)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+  `i.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
   `step_inst 0 C i f.if_state = OK (jump_to l f.if_state)` by simp[step_inst_non_invoke] >>
   drule_all active_terminator_cfg_transition >> strip_tac >>
   `sp.vs_current_bb = l` by
@@ -157,9 +157,7 @@ Proof
   `cb.bb_instructions <> []` by
     (fs[inl_site_layout_def, LET_THM, wf_function_def, bb_well_formed_def] >>
      metis_tac[lookup_block_MEM]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    (fs[inl_site_layout_def, LET_THM, get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   fs[inl_site_layout_def, LET_THM] >>
   `~MEM (STRCAT site.site_prefix l) (fn_labels site.site_caller) /\
    STRCAT site.site_prefix l <> site.site_return` by metis_tac[] >>

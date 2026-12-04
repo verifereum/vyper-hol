@@ -521,22 +521,9 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (`wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-     qpat_assum `inl_site_frame_position _ _ _ _` mp_tac >>
-     simp_tac (srw_ss()) [inl_site_frame_position_def] >>
-     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
+    metis_tac[inl_site_position_wf, wf_function_def] >>
   `(f.if_fn = site.site_caller /\ f.if_state.vs_current_bb = site.site_block.bb_label ==>
-    f.if_state.vs_inst_idx <> site.site_index)` by
-    (rpt strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
-     `lookup_block site.site_block.bb_label site.site_caller.fn_blocks =
-        SOME site.site_block /\
-      ?call. get_instruction site.site_block site.site_index = SOME call /\
-             call.inst_opcode = INVOKE` by
-       (qpat_assum `inl_site_layout _ _ _ _ _ _` mp_tac >>
-        simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >> rpt strip_tac >>
-        metis_tac[]) >>
-     `bb = site.site_block` by metis_tac[optionTheory.SOME_11] >>
-     gvs[]) >>
+    f.if_state.vs_inst_idx <> site.site_index)` by metis_tac[inl_site_non_invoke_pc] >>
   `i.inst_opcode <> PHI` by simp[] >>
   drule_all inl_replay_plain_fetch >> strip_tac >>
   `active_inst a.ia_fn a.ia_inst a.ia_state` by
@@ -614,11 +601,7 @@ Proof
   imp_res_tac occ_frame_reachable_projection >>
   `wf_function fn /\ wf_function cf.cf_fn` by
     metis_tac[inl_replay_frame_function] >>
-  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
-  `wf_function a.ia_fn /\ wf_function a0.ia_fn` by
-    (Cases_on `f.if_fn = site.site_caller` >>
-     Cases_on `f0.if_fn = site.site_caller` >> Cases_on `fs0` >>
-     gvs[inl_site_frame_position_def]) >>
+  `wf_function a.ia_fn /\ wf_function a0.ia_fn` by metis_tac[inl_site_position_wf] >>
   `!fuel. step_inst fuel C' a.ia_inst a.ia_state = IntRet ret a.ia_state` by
     (`active_inst f.if_fn ri f.if_state /\ step_inst_base ri f.if_state = IntRet ret f.if_state /\
       (!v. MEM (Var v) ops ==> ~retpc_var f.if_fn v /\ FLOOKUP f.if_occ v = NONE /\

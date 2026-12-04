@@ -428,11 +428,9 @@ Resume inl_fit_block_post[clone]:
   `t.vs_current_bb = STRCAT site.site_prefix l /\
    t.vs_prev_bb = SOME (STRCAT site.site_prefix pred)` by
     fs[inl_clone_pc_def, jump_to_def, Abbr`pred`] >>
+  drule inl_site_selected_invoke >> strip_tac >>
   qpat_assum `inl_site_layout C C' id ist ist' site`
     (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    fs[get_instruction_def, AllCaseEqs()] >>
   `~MEM (STRCAT site.site_prefix l) (fn_labels site.site_caller) /\
    STRCAT site.site_prefix l <> site.site_return` by fs[] >>
   `bb.bb_instructions <> []` by metis_tac[lookup_block_MEM, wf_function_def, bb_well_formed_def] >>

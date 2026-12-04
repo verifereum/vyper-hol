@@ -91,10 +91,8 @@ Resume inl_fit_value_next_position[clone]:
     (qpat_assum `active_inst f.if_fn i _`
        (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
      simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   fs[inl_site_layout_def, LET_THM] >>
-  `(EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE /\
-    site.site_index < LENGTH site.site_block.bb_instructions` by
-    fs[get_instruction_def, AllCaseEqs()] >>
   `~MEM t.vs_current_bb (fn_labels site.site_caller) /\
     t.vs_current_bb <> site.site_return` by
     (qpat_assum `!l. MEM l (fn_labels site.site_callee) ==> _`

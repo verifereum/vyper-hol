@@ -25,6 +25,7 @@ Triviality inl_fit_clone_suffix:
          (clone_instruction site.site_prefix (fn_labels f.if_fn) i) 0))
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   gvs[inl_site_frame_position_def, inl_clone_pc_def] >>
   qpat_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
@@ -34,8 +35,7 @@ Proof
     (conj_tac
      >- metis_tac[fn_labels_def,MEM_MAP,lookup_block_MEM,lookup_block_label]
      >> metis_tac[wf_function_def,lookup_block_MEM]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   EL site.site_index site.site_block.bb_instructions = call /\ call.inst_opcode = INVOKE` by
+  `EL site.site_index site.site_block.bb_instructions = call` by
     gvs[get_instruction_def,AllCaseEqs()] >>
   qpat_assum `EL site.site_index _ = call` (SUBST1_TAC o SYM) >>
   irule inl_site_clone_return_suffix >> simp[] >>

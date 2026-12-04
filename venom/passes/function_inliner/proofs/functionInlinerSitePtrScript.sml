@@ -1998,7 +1998,7 @@ Proof
       >- metis_tac[] >>
       `!op v. clone_operand (inline_prefix ist.is_inline_count) (fn_labels callee) op =
                 Var v ==> ?u. op = Var u /\ v = STRCAT (inline_prefix ist.is_inline_count) u` by
-        (Cases >> simp[clone_operand_def, SF boolSimps.COND_elim_ss]) >>
+        simp[inline_ptr_clone_operand_var] >>
       `i.inst_opcode = j.inst_opcode` by simp[] >>
       drule_all inline_ptr_mapped_write >> strip_tac >>
       qpat_assum `!i ops v. MEM i (fn_insts callee) /\ _ ==> _`

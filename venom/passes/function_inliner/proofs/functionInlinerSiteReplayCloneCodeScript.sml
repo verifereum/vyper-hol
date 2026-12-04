@@ -15,15 +15,13 @@ Theorem inl_replay_clone_continuation:
   inl_at_activation vs C' (a with <| ia_inst := next; ia_state := jump_to site.site_return u |>)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   qpat_x_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
   `MEM site.site_block site.site_caller.fn_blocks` by
     (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
   `bb_well_formed site.site_block /\ ALL_DISTINCT (fn_labels site.site_caller) /\
     ALL_DISTINCT (fn_labels site.site_target)` by fs[wf_function_def, EVERY_MEM] >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-    (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    fs[get_instruction_def, AllCaseEqs()] >>
   `next.inst_opcode <> PHI` by
     (drule_all inline_invoke_suffix_nonphi >> simp[EVERY_MEM] >>
      disch_then irule >>
@@ -67,11 +65,10 @@ Theorem inl_replay_clone_ret_fetch:
       (clone_instruction site.site_prefix (fn_labels site.site_callee) ri) 0))
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   qpat_x_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE /\
-   call.inst_outputs = (EL site.site_index site.site_block.bb_instructions).inst_outputs` by
+  `call.inst_outputs = (EL site.site_index site.site_block.bb_instructions).inst_outputs` by
     (gvs[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels site.site_callee)` by fs[wf_function_def] >>
   drule_all active_inst_block_lookup >> strip_tac >>
@@ -107,13 +104,10 @@ Proof
   strip_tac >>
   `?tb. lookup_block site.site_return site.site_target.fn_blocks = SOME tb /\
         enters_block site.site_target (jump_to site.site_return p) (jump_to site.site_return p)` by
-    (qpat_x_assum `inl_site_layout _ _ _ _ _ _`
+    (drule inl_site_selected_invoke >> strip_tac >>qpat_x_assum `inl_site_layout _ _ _ _ _ _`
        (strip_assume_tac o SIMP_RULE bool_ss [inl_site_layout_def, LET_THM]) >>
      `bb_well_formed site.site_block` by
        (fs[wf_function_def] >> metis_tac[lookup_block_MEM]) >>
-     `site.site_index < LENGTH site.site_block.bb_instructions /\
-      (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-       fs[get_instruction_def, AllCaseEqs()] >>
      `site.site_return = return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter` by simp[] >>
      drule_all inl_enter_return_block >> disch_then (qspec_then `p` mp_tac) >> metis_tac[]) >>
   `!q. (jump_to site.site_return q).vs_current_bb = site.site_return` by simp[jump_to_def] >>

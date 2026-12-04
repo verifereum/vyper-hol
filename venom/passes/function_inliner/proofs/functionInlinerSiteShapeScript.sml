@@ -2010,6 +2010,50 @@ Proof
        EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]
 QED
 
+Triviality inline_cfg_find_site_fresh:
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  wf_function caller /\ wf_function callee /\
+  inliner_site_fresh C ist /\
+  MEM caller (reachable_ctx C).ctx_functions /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  oEL b caller.fn_blocks = SOME (EL b caller.fn_blocks) /\
+  bb_well_formed (EL b caller.fn_blocks) /\
+  i + 1 < LENGTH (EL b caller.fn_blocks).bb_instructions /\
+  (EL i (EL b caller.fn_blocks).bb_instructions).inst_opcode = INVOKE /\
+  out = fix_inline_phis (EL b caller.fn_blocks).bb_label
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    <|bb_label := return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter;
+      bb_instructions := DROP (SUC i) (EL b caller.fn_blocks).bb_instructions|>
+    (SND (inline_call_site (inline_prefix ist.is_inline_count)
+      (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+      ist.is_next_inst_id caller callee b i)) /\
+  fn_entry_label out = fn_entry_label caller /\
+  ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (fn_labels caller) /\
+  (!l. MEM l (fn_labels callee) ==>
+       (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter) <>
+       STRCAT (inline_prefix ist.is_inline_count) l /\
+       ~MEM (STRCAT (inline_prefix ist.is_inline_count) l) (fn_labels caller)) /\
+  fn_labels out = fn_labels caller ++
+    [return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter] ++
+    MAP (STRCAT (inline_prefix ist.is_inline_count)) (fn_labels callee) /\
+  ALL_DISTINCT (fn_labels out) /\
+  inline_cfg_edges caller callee out (EL b caller.fn_blocks).bb_label
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (inline_prefix ist.is_inline_count)
+    (HD callee.fn_blocks).bb_label
+    (\l. ?cb. lookup_block l callee.fn_blocks = SOME cb /\ inline_cfg_returns cb)
+Proof
+  strip_tac >>
+  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
+   EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
+    metis_tac[inl_fresh_block_labels] >>
+  drule_all inline_cfg_find_site >> simp[]
+QED
+
 Theorem inline_cfg_transport_indexed:
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -2036,13 +2080,8 @@ Proof
    fn_phis_cover_preds caller /\ fn_phis_cover_preds callee` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `inliner_phi_labels_closed callee` by metis_tac[inliner_input_phi_labels_closed] >>
-  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
-   EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    metis_tac[inl_fresh_block_labels] >>
   fs[o1_fn_shape_def, Excl "isPREFIX", Excl "isPREFIX_def"] >>
-  drule_all inline_cfg_find_site >> simp[LET_THM] >> strip_tac >>
+  drule_all inline_cfg_find_site_fresh >> simp[LET_THM] >> strip_tac >>
   qabbrev_tac `bb = EL b caller.fn_blocks` >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
   qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
@@ -4241,12 +4280,7 @@ Proof
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `inliner_phi_labels_closed caller` by metis_tac[inliner_input_phi_labels_closed] >>
   drule_all inline_one_site_cfg_transport >> simp[LET_THM] >> strip_tac >>
-  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
-   EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    metis_tac[inl_fresh_block_labels] >>
-  drule_all inline_cfg_find_site >> simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  drule_all inline_cfg_find_site_fresh >> simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   `!ri. MEM ri (fn_insts callee) /\ (ri.inst_opcode = RET \/ ri.inst_opcode = RETFMP) ==>
        raw_return_user_arity ri = SOME (LENGTH (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs) /\
        label_positions_ok ri` by
@@ -4617,12 +4651,7 @@ Proof
   `wf_function caller /\ wf_function callee /\ retpc_shape_ok caller` by
     (fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   drule_all inline_one_site_cfg_transport >> simp[LET_THM] >> strip_tac >>
-  `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
-   EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-     ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    metis_tac[inl_fresh_block_labels] >>
-  drule_all inline_cfg_find_site >> simp[LET_THM] >> strip_tac >>
+  drule_all inline_cfg_find_site_fresh >> simp[LET_THM] >> strip_tac >>
   qpat_x_assum `MEM ret (fn_insts (reachable_fn out))` mp_tac >>
   simp[MEM_reachable_fn_insts] >> disch_then (qx_choose_then `tb` strip_assume_tac) >>
   `ret.inst_opcode <> PHI` by fs[] >>
@@ -4855,12 +4884,7 @@ Proof
   conj_tac
   >- (`wf_function caller /\ wf_function callee` by
         (fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
-      `EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-          ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
-       EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
-          ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-        metis_tac[inl_fresh_block_labels] >>
-      drule_all inline_cfg_find_site >> simp[LET_THM, GSYM markerTheory.Abbrev_def]) >>
+      drule_all inline_cfg_find_site_fresh >> simp[LET_THM, GSYM markerTheory.Abbrev_def]) >>
   reverse conj_tac
   >- (rpt strip_tac >> simp[Abbr `raw`] >> irule inline_call_site_retains_noninvoke >>
       simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>

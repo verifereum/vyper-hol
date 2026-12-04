@@ -170,10 +170,8 @@ Theorem rewrite_entry_layout[local]:
   (?bb. lookup_block (STRCAT site.site_prefix lbl) site.site_target.fn_blocks = SOME bb /\
     phi_prefix_length bb.bb_instructions = 0)
 Proof
-  simp[inl_site_layout_def, LET_THM] >> strip_tac >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    gvs[get_instruction_def, AllCaseEqs()] >>
+  strip_tac >> drule inl_site_selected_invoke >> strip_tac >>
+  fs[inl_site_layout_def, LET_THM] >>
   conj_tac
   >- (irule inl_site_invoke_fetch >> simp[] >>
       fs[wf_function_def] >> metis_tac[LESS_IMP_LESS_OR_EQ]) >>

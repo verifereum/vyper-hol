@@ -26,7 +26,7 @@ Proof
       drule_all guarded_pre_fmp_step >> strip_tac >>
       irule guarded_pre_fmp_order >> qexists_tac `s` >> simp[])
   >- (rpt strip_tac >> gvs[] >>
-      `i.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
+      `i.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
       `pre_fmp_opcode i.inst_opcode` by metis_tac[inl_active_pre_fmp] >>
       drule_all guarded_pre_fmp_step >> strip_tac >>
       drule fmp_enters_block_frontier >> strip_tac >>

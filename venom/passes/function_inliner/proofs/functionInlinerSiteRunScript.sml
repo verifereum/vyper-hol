@@ -3303,10 +3303,8 @@ Theorem inl_site_forward_window:
       j.inst_outputs = MAP f.if_var i.inst_outputs
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `wf_function site.site_target` by fs[inl_site_layout_def, LET_THM] >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (Cases_on `fs` >> fs[inl_site_frame_position_def] >>
-     Cases_on `f.if_fn = site.site_caller` >> fs[wf_function_def]) >>
+    metis_tac[inl_site_position_wf, wf_function_def] >>
   `!k. k < SUC sz ==> ?inst. get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
                             MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
     (drule inl_revert_forward_ops >> strip_tac >>

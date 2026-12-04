@@ -180,7 +180,7 @@ QED
 Resume guarded_frame_reachable_memory_bounds[block]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
   `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
-  `inst.inst_opcode <> INVOKE` by (CCONTR_TAC >> fs[is_terminator_def]) >>
+  `inst.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
   drule_all guarded_memory_advance >> strip_tac >>
   drule enters_block_allocation_frame >> drule enters_block_initial_fmp >>
   drule fmp_enters_block_frontier >> rpt strip_tac >>

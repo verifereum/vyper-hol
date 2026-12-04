@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayReturnOperands
 Ancestors
+  frameRelocationCleanOperands[qualified,ignore_grammar]
   functionInlinerSiteShape
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteInv
   functionInlinerContract lowerDloadOpaqueExecution venomRetProps
@@ -66,8 +67,7 @@ Proof
   `taint_ok fn tn i s /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `op_taint tn (Var v) = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >>
-     strip_tac >> first_x_assum (qspec_then `Var v` mp_tac) >> simp[]) >>
+    (irule frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[] >> metis_tac[]) >>
   `op_prov G (Var v) = NONE /\ op_prov H (Var v) = NONE` by
     (drule (Q.INST [`op` |-> `Var v`] (SPEC_ALL inl_scalar_operand_provenance)) >>
      simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>

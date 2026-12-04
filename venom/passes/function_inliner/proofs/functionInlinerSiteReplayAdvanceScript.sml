@@ -448,7 +448,7 @@ Proof
      drule_all inl_site_position_active >> simp[]) >>
   qabbrev_tac `b = a1 with ia_inst := j` >>
   `inl_at_activation vs C' b` by
-    (`a.ia_inst.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+    (`a.ia_inst.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
      `~(jump_to k a.ia_state).vs_halted` by
        (`~s.vs_halted` by fs[jump_to_def] >>
         qpat_assum `inl_R _ _ tn _ _ _ _ _`
@@ -503,7 +503,7 @@ Proof
   qpat_assum `joint_transition _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
   `step_inst_base i s = OK post` by
-    (`i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >> fs[step_inst_non_invoke]) >>
+    (`i.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >> fs[step_inst_non_invoke]) >>
   drule_all inl_advance_block_effect >> strip_tac >>
   qpat_x_assum `post = jump_to _ _` SUBST_ALL_TAC >>
   drule_all inl_site_replay_block_pack >> simp[]

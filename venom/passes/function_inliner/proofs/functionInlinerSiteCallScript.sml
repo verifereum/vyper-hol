@@ -68,7 +68,7 @@ Proof
       drule_all inl_stack_frontier_step >> strip_tac >>
       irule inl_stack_frontier_fields >> qexists_tac `s'` >> simp[])
   >- (rpt strip_tac >> gs[] >>
-      `inst.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
+      `inst.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
       drule_all inl_stack_frontier_step >> strip_tac >>
       drule enters_block_alloca_fields >> strip_tac >>
       irule inl_stack_frontier_fields >> qexists_tac `s'` >> simp[])
