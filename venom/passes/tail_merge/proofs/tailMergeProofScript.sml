@@ -1874,10 +1874,8 @@ Proof
   Cases_on `resolve_label_addr st.vs_labels addr` >> simp[] >>
   rename1 `resolve_label_addr st.vs_labels addr = SOME lbl` >>
   `FLOOKUP st.vs_labels lbl = SOME addr` by
-    (qpat_x_assum `resolve_label_addr _ _ = _` mp_tac >>
-     simp[resolve_label_addr_def] >> strip_tac >>
-     gvs[pred_setTheory.SING_DEF] >>
-     pop_assum (mp_tac o Q.AP_TERM `$IN lbl`) >> simp[]) >>
+    (drule venomExecProofsTheory.resolve_label_addr_some_unique >>
+     disch_then (qspec_then `lbl` mp_tac) >> simp[]) >>
   `~MEM lbl (MAP FST m) /\ ~MEM lbl (MAP SND m)` by metis_tac[optionTheory.NOT_SOME_NONE] >>
   `ALOOKUP m lbl = NONE` by simp[alistTheory.ALOOKUP_NONE] >>
   `!l. (lbl = case ALOOKUP m l of NONE => l | SOME k => k) <=> lbl = l` by

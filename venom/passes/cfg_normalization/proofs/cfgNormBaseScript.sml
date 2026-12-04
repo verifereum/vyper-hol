@@ -1871,14 +1871,7 @@ Proof
   drule_then assume_tac extract_labels_subst_label >> simp[] >>
   Cases_on `resolve_label_addr s.vs_labels addr` >> simp[] >>
   rename1 `resolve_label_addr s.vs_labels addr = SOME lbl` >>
-  (* A successful resolution identifies the only label at this address. *)
-  `!k. FLOOKUP s.vs_labels k = SOME addr <=> k = lbl` by
-    (qpat_x_assum `resolve_label_addr _ _ = SOME _` mp_tac >>
-     simp[resolve_label_addr_def, AllCaseEqs(), pred_setTheory.SING_DEF] >>
-     strip_tac >> gvs[pred_setTheory.CHOICE_SING] >>
-     qpat_x_assum `{k | FLOOKUP _ k = SOME _} = {_}` mp_tac >>
-     simp[pred_setTheory.EXTENSION, pred_setTheory.GSPECIFICATION,
-          pred_setTheory.IN_SING]) >>
+  drule_then assume_tac venomExecProofsTheory.resolve_label_addr_some_unique >>
   `(old_lbl = lbl) <=> (new_lbl = lbl)` by metis_tac[] >>
   `!k. (lbl = (if k = old_lbl then new_lbl else k)) <=> lbl = k` by
     (gen_tac >> Cases_on `k = old_lbl` >> simp[] >> metis_tac[]) >>
