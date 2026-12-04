@@ -105,7 +105,8 @@ Theorem inline_one_site_invoke_mem[local]:
      (?j. MEM j (fn_insts (clone_function (inline_prefix ist.is_inline_count) callee)) /\
           inline_inst_fields j = inline_inst_fields i))
 Proof
-  strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
+  strip_tac >> drule inline_one_site_cases >> simp[] >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)) >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
   drule_all inline_call_site_invoke_mem >>
   disch_then (qspecl_then
@@ -114,7 +115,7 @@ Proof
     strip_assume_tac) >>
   qexists_tac `copies` >> gen_tac >> strip_tac >>
   first_x_assum drule >> simp[] >> strip_tac >>
-  CASE_TAC >> simp[] >>
+  qpat_x_assum `(_ /\ out = _) \/ _` strip_assume_tac >> gvs[] >>
   metis_tac[SIMP_RULE bool_ss [MEM_FILTER]
     (Q.AP_TERM `MEM j` fix_inline_phis_filter_invoke)]
 QED

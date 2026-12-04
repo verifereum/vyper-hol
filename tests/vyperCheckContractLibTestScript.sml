@@ -2214,6 +2214,11 @@ val () = List.app (fn deploy =>
      empty_layouts (import_call_modules helper_decls no_helpers main_helper_key);
    check_rejects_in (if deploy then T else F) empty_layouts
      (import_call_modules no_helpers helper_decls main_helper_key);
+   check_accepts "import calls main helper when both modules declare it" deploy
+     empty_layouts (import_call_modules helper_decls helper_decls main_helper_key);
+   check_accepts "import calls qualified helper when both modules declare it" deploy
+     empty_layouts (import_call_modules helper_decls helper_decls
+       ``((SOME 1,"helper") : num option # string)``);
    check_accepts "import calls its own qualified helper" deploy
      empty_layouts (import_call_modules no_helpers helper_decls
        ``((SOME 1,"helper") : num option # string)``)))
