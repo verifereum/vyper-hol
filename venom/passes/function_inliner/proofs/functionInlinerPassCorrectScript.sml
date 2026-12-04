@@ -89,7 +89,9 @@ Proof
                   t.vs_returndata = s.vs_returndata)`]
     mp_tac function_inliner_loop_guarded_transport >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
   (impl_tac >-
-    (simp[] >> conj_tac
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac
      >- metis_tac[inliner_guarded_site_inv_def] >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt gen_tac >> strip_tac >>
