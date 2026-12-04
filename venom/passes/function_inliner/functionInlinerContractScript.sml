@@ -132,3 +132,12 @@ Definition function_inliner_pass_correct_stmt_def:
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv D C' vs
 End
+
+Theorem inliner_shape_ctx_wf:
+  inliner_shape_ok C ==> ctx_wf C
+Proof
+  simp[inliner_shape_ok_def, o1_ctx_shape_def, ctx_wf_def,
+       ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def,
+       reachable_ctx_def, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
+  metis_tac[]
+QED
