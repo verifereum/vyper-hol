@@ -11,7 +11,7 @@ Ancestors
   bodyAssignImmutableRhsTyping bodyPlaceWriteRootReadyMods bodyAssignSavedPhysicalSource[ignore_grammar,qualified] immutableWriteSectionBounds[ignore_grammar,qualified] bodyFullAssignImmutableFrontier augAssignFullImmutableDeadMask bodySingletonCallSupport immutableBytestringPath bodyImmutableStoreMemory[ignore_grammar,qualified] assignEmptyTargetBindMods
   placeDestinationBounds[qualified,ignore_grammar]
   assignPlaceProvenance[qualified,ignore_grammar]
-  bodyActiveStmtCallsMods[qualified,ignore_grammar]
+  bodyAssignCallSupport[qualified,ignore_grammar]
   bodyStorageCases[qualified,ignore_grammar] bodyLinkedCallResolution[qualified,ignore_grammar]
   exprSimLayoutTransport[qualified,ignore_grammar]
   exprSimIfExpWidenedAggregate[qualified,ignore_grammar]
@@ -466,44 +466,15 @@ Proof
   simp[]
 QED
 
-(* The support table and the layout owner are independent in a linked unit.
-   Legacy prefix callers still obtain their support from the owner. *)
-Theorem assign_stmt_calls[local]:
-  contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods cenv.ce_module tops cenv cx /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  body_const_cells_agree mods cx env es /\
-  supported_stmt (if project then main_module mods else tops) bindings s /\
-  type_stmt env ret s = SOME env' ==>
-  EVERY (source_body_call_supported cx) (int_calls_stmt s)
-Proof
-  Cases_on `project` >> simp[] >> strip_tac
-  >- (drule_all_then (mp_tac o CONJUNCT1) supported_stmts_main_calls_mods >>
-      disch_then irule >> conj_tac >> goal_assum (drule_at Any) >> simp[]) >>
-  drule_all_then (mp_tac o CONJUNCT1)
-    bodyActiveStmtCallsModsTheory.active_stmt_calls_resolve_mods >>
-  disch_then irule >> conj_tac >> goal_assum (drule_at Any) >> simp[]
-QED
+(* Base assignment keeps its Boolean support selector at the call sites. *)
+fun at_selected_assign_support th =
+  SIMP_RULE bool_ss [bodyAssignCallSupportTheory.assign_support_choice]
+    (Q.INST [`stops` |-> `if project then main_module mods else tops`] th);
 
-Theorem assign_target_calls[local]:
-  contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods cenv.ce_module tops cenv cx /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  body_const_cells_agree mods cx env es /\
-  supported_target (if project then main_module mods else tops) bindings t /\
-  IS_SOME (type_place_target env t) ==>
-  ~supported_target_exists expr_evm_run_root t /\
-  EVERY (source_body_call_supported cx) (int_calls_target t)
-Proof
-  Cases_on `project` >> simp[] >> strip_tac
-  >- (Cases_on `t` >>
-      fs[supported_target_def, supported_expr_exists_def, int_calls_expr_def] >>
-      drule_then strip_assume_tac bodyStorageCasesTheory.supported_target_info_main_calls >>
-      drule_then assume_tac (cj 3 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) >>
-      drule_all_then assume_tac bodyLinkedCallResolutionTheory.supported_body_calls_resolve >>
-      fs[supported_expr_exists_def, int_calls_expr_def]) >>
-  drule_all_then ACCEPT_TAC bodyActiveStmtCallsModsTheory.active_target_calls_resolve_mods
-QED
+val assign_stmt_calls_selected = at_selected_assign_support
+  bodyAssignCallSupportTheory.assign_stmt_calls_at_support;
+val assign_target_calls_selected = at_selected_assign_support
+  bodyAssignCallSupportTheory.assign_target_calls_at_support;
 
 (* A word local. *)
 Theorem body_assign_local_word_full:
@@ -553,7 +524,7 @@ Proof
     (`supported_expr (if project then main_module mods else tops) e` by
        fs[Once supported_stmt_def, supported_assignment_def] >>
      drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
-     drule_all_then mp_tac assign_stmt_calls >>
+     drule_all_then mp_tac assign_stmt_calls_selected >>
      simp[int_calls_stmt_def,int_calls_atarget_def,int_calls_expr_def] >> strip_tac >>
      `call_evaluation_safe cx (int_calls_expr e)` by
        fs[int_calls_stmt_def,int_calls_atarget_def,int_calls_expr_def] >>
@@ -932,7 +903,7 @@ Proof
      rename1 `FLOOKUP env.var_assignable id = SOME asg` >> Cases_on `asg` >> gvs[]) >>
   drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
   `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (drule_all_then mp_tac assign_stmt_calls >> simp[int_calls_stmt_def, EVERY_APPEND]) >>
+    (drule_all_then mp_tac assign_stmt_calls_selected >> simp[int_calls_stmt_def, EVERY_APPEND]) >>
   `call_evaluation_safe cx (int_calls_expr e)` by
     fs[int_calls_stmt_def, int_calls_atarget_def, int_calls_expr_def] >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
@@ -2081,7 +2052,7 @@ Proof
     fs[type_stmt_def, atarget_accepts_def, AllCaseEqs()] >>
   drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
   `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (drule_all_then mp_tac assign_stmt_calls >>
+    (drule_all_then mp_tac assign_stmt_calls_selected >>
      simp[int_calls_stmt_def, int_calls_atarget_def, int_calls_expr_def]) >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
@@ -2307,7 +2278,7 @@ Proof
     fs[Once supported_stmt_def, supported_assignment_def] >>
   drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
   `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (drule_all_then mp_tac assign_stmt_calls >> simp[int_calls_stmt_def, EVERY_APPEND]) >>
+    (drule_all_then mp_tac assign_stmt_calls_selected >> simp[int_calls_stmt_def, EVERY_APPEND]) >>
   `call_evaluation_safe cx (int_calls_expr e)` by
     (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
      simp[int_calls_stmt_def] >>
@@ -7420,7 +7391,7 @@ Proof
   `IS_SOME (type_place_target env t)` by simp[] >>
   `~supported_target_exists expr_evm_run_root t /\
    EVERY (source_body_call_supported cx) (int_calls_target t)` by
-    (drule_all_then ACCEPT_TAC assign_target_calls) >>
+    (drule_all_then ACCEPT_TAC assign_target_calls_selected) >>
   `~supported_stmt_expr_exists (const_name_root_mods mods)
        (Assign (BaseTarget t) e)` by
     (`~supported_stmt_expr_exists (const_name_root_mods cenv.ce_modules)
@@ -11714,7 +11685,7 @@ Resume body_assign_other_saved_target_bind[normal]:
   `IS_SOME (type_place_target env bt)` by simp[] >>
   `supported_target (if project then main_module mods else tops) bindings bt` by
     fs[supported_stmt_def, supported_assignment_def] >>
-  drule_all_then strip_assume_tac assign_target_calls >>
+  drule_all_then strip_assume_tac assign_target_calls_selected >>
   mp_tac (Q.INST [`es` |-> `es with gas_obs := prefix ++ gs`,
                   `es1` |-> `mid with gas_obs := gs`,
                   `p` |-> `p`, `ty` |-> `ty`,
