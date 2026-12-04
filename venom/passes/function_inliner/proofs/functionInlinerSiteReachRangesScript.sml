@@ -103,6 +103,16 @@ Proof
   metis_tac[EVERY_REVERSE]
 QED
 
+Theorem inl_reach_range_family[local]:
+  (if writing then mem_write_ops i else mem_read_ops i) = SOME ops ==>
+  MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;ILOAD;ISTORE;MCOPY;CALLDATACOPY;
+    DLOADBYTES;CODECOPY;RETURNDATACOPY;EXTCODECOPY;CALL;DELEGATECALL;STATICCALL;
+    RETURN;CREATE;CREATE2;SHA3;LOG;REVERT]
+Proof
+  Cases_on `i.inst_opcode` >> simp[MEM] >>
+  simp[mem_read_ops_def, mem_write_ops_def]
+QED
+
 Theorem inl_reach_range_size[local]:
   ti.inst_opcode = i.inst_opcode /\
   ti.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
@@ -116,11 +126,10 @@ Theorem inl_reach_range_size[local]:
       !a. mem_read_ops i = SOME a \/ mem_write_ops i = SOME a ==>
           a.iao_ofst <> sz))
 Proof
-  Cases_on `writing` >> strip_tac >>
+  strip_tac >> drule inl_reach_range_family >> simp[MEM] >> strip_tac >>
+  Cases_on `writing` >>
   qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
-  Cases_on `i.inst_opcode` >>
-  ASM_REWRITE_TAC [mem_read_ops_def, mem_write_ops_def, opcode_case_def] >>
-  simp[] >>
+  simp[mem_read_ops_def, mem_write_ops_def] >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
   gvs[mem_read_ops_def, mem_write_ops_def, MAP_REVERSE, inl_map_operand_def] >>
   TRY (rpt strip_tac >> gvs[AllCaseEqs(), inl_map_operand_def] >> NO_TAC) >>
@@ -188,8 +197,8 @@ Theorem inl_reach_range_opcode[local]:
   ~is_pointer_preserving_op i.inst_opcode /\
   ~MEM i.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; SSTORE; TSTORE]
 Proof
-  Cases_on `writing` >> Cases_on `i.inst_opcode` >>
-  simp[mem_write_ops_def, mem_read_ops_def, is_pointer_preserving_op_def]
+  drule inl_reach_range_family >> simp[MEM] >> strip_tac >>
+  simp[is_pointer_preserving_op_def]
 QED
 
 Theorem inl_reach_range_untainted[local]:
@@ -199,11 +208,10 @@ Theorem inl_reach_range_untainted[local]:
   !op. MEM op i.inst_operands /\ ~MEM i.inst_opcode [MSTORE; ISTORE] ==>
     op_taint tn op = {}
 Proof
-  Cases_on `writing` >> strip_tac >>
+  strip_tac >> drule inl_reach_range_family >> simp[MEM] >> strip_tac >>
+  Cases_on `writing` >>
   qpat_x_assum `(if _ then mem_write_ops i else mem_read_ops i) = _` mp_tac >>
-  Cases_on `i.inst_opcode` >>
-  ASM_REWRITE_TAC [mem_read_ops_def, mem_write_ops_def, opcode_case_def] >>
-  simp[] >>
+  simp[mem_read_ops_def, mem_write_ops_def] >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
   gvs[] >> rpt strip_tac >>
   TRY (drule_then assume_tac

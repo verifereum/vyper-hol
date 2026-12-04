@@ -505,5 +505,5 @@ Proof
    ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
    ~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
-  drule_all inl_reach_source_clean_operand >> simp[]
+  drule inl_reach_source_clean_operand >> simp[] >> metis_tac[]
 QED
