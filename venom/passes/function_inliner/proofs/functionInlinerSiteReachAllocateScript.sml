@@ -652,7 +652,9 @@ Proof
   `MEM i.inst_opcode [ALLOCA;DALLOCA] /\ MEM j.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
   `(step_taint i s.rc_state sp s.rc_taint).t_mem = s.rc_taint.t_mem UNION new_site_bytes s.rc_state sp /\
    (step_taint j t.rc_state tp t.rc_taint).t_mem = t.rc_taint.t_mem UNION new_site_bytes t.rc_state tp` by
-    (conj_tac >> drule_all inl_alloc_step_taint >> simp[]) >>
+    (conj_tac
+     >- (qpat_assum `i.inst_operands = _` (mp_then Any drule_all inl_alloc_step_taint) >> simp[]) >>
+     qpat_assum `j.inst_operands = _` (mp_then Any drule_all inl_alloc_step_taint) >> simp[]) >>
   Cases_on `FLOOKUP s.rc_state.vs_allocas i.inst_id`
   >- (`FLOOKUP sites sk = NONE /\ j.inst_id NOTIN inl_paid_allocas (f::fs)` by fs[] >>
       `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==>

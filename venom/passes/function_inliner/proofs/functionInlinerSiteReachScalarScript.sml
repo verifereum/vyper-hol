@@ -144,7 +144,9 @@ Proof
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G`, Abbr `tn`, Abbr `sn`, Abbr `H`, occurrence_sites_step_def]) >>
   `inl_at_activation vs C' a'` by
-    (fs[inl_at_activation_def, Abbr`a'`, Abbr`tns`] >> metis_tac[execution_prefix_next]) >>
+    (qpat_assum `inl_at_activation vs C' w.rw_activation` mp_tac >>
+     simp_tac (srw_ss()) [inl_at_activation_def, Abbr `a'`, Abbr `tns`] >>
+     metis_tac[execution_prefix_next]) >>
   `inl_site_frame_position site f' w.rw_coframes a'` by
     (simp_tac (srw_ss()) [Abbr`f'`, Abbr`a'`, Abbr`sn`, Abbr`tns`] >>
      qpat_assum `w.rw_frame.if_state = _` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>

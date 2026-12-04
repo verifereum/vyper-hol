@@ -463,10 +463,10 @@ Proof
      fs[inl_available_def, EVERY_MEM] >> metis_tac[]) >>
   (* Identify the replay records with the canonical ordinary-post witness. *)
   `fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` by
-    simp[Abbr `fnw`, Abbr `fp`] >>
+    simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`] >>
   `inl_available f.if_var sn un /\ EVERY (\g. inl_available g.if_var g.if_state un) w.rw_coframes` by
     (qpat_x_assum `EVERY (\g. inl_available _ _ _) (fnw::w.rw_coframes)` mp_tac >>
-     simp[Abbr `fnw`, Abbr `fp`]) >>
+     simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`]) >>
   qpat_assum `EVERY (\g. inl_reach_frame_ghost _ _ _ _ _) (fnw::w.rw_coframes)`
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF]) >>
   simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def, LET_THM,

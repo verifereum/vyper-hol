@@ -512,8 +512,11 @@ Proof
      qpat_x_assum `step_inst_base s.rc_inst f.if_state = OK sp` mp_tac >> simp[]) >>
   drule inl_reach_memory_opcodes >> simp[MEM] >> strip_tac >>
   simp[] >>
-  drule_at (Pat `step_inst 0 C s.rc_inst s.rc_state = OK sp`) inl_advance_next_fetch >>
-  simp[] >> disch_then (qx_choose_then `ni` strip_assume_tac) >>
+  `?ni. active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
+    ni.inst_opcode <> PHI` by
+    (irule (Q.INST [`i` |-> `s.rc_inst`, `C` |-> `C`, `fuel` |-> `0`]
+       (SPEC_ALL inl_advance_next_fetch)) >> first_assum ACCEPT_TAC ORELSE simp[]) >>
+  pop_assum (qx_choose_then `ni` strip_assume_tac) >>
   qexists_tac `ni` >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
   qabbrev_tac `tnew = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
