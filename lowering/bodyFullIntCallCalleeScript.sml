@@ -7,7 +7,7 @@ Ancestors bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] lo
   exprPtrUnwrapFrames[qualified,ignore_grammar]
   bodyFullGhostFrame[qualified,ignore_grammar] augAssignFullStoreGhost[qualified,ignore_grammar]
   ghostPcTransportPtr[qualified,ignore_grammar]
-  bodyIntCallSeams bodyFullPredsMods
+  bodyIntCallSeams bodyFullPredsMods bodyIntCallImportedAllocSelection[qualified]
   bodySelectedCheckedBodySupportMods[qualified] bodyFullShadowInternalRun[qualified]
   bodySelectedVoidReturnMods bodySelectedWordReturnMods bodySelectedStackReturnMods
   bodySelectedUnlockTaintMods
@@ -1255,14 +1255,18 @@ Proof
       >- (simp[emit_op_def, emit_void_def, comp_bind_def,
                comp_ignore_bind_def, comp_return_def, fresh_id_def,
                fresh_var_def, emit_def] >>
-          strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-          TRY decide_tac
-          >- (strip_tac >>
+          strip_tac >>
+          first_x_assum (drule_then (strip_assume_tac o SRULE [])) >>
+          qmatch_asmsub_abbrev_tac `materialize_internal_params _ caps cs = _` >>
+          `st.cs_next_var <= cs.cs_next_var` by simp[Abbr `cs`] >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac
+          >- (irule arithmeticTheory.LESS_EQ_TRANS >>
+              qexists_tac `cs.cs_next_var` >> simp[Abbr `cs`]) >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac >- (strip_tac >>
               qpat_x_assum `EVERY _ caps /\ _ ==> !n p sz. _` mp_tac >>
               (impl_tac >- (
-                qmatch_asmsub_abbrev_tac `materialize_internal_params _ caps cs = _` >>
-                `st.cs_next_var <= cs.cs_next_var` by simp[Abbr `cs`] >>
                 conj_tac
                 >- (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
                     irule freshWritesTheory.not_fresh_at_mono >>
@@ -3516,73 +3520,6 @@ Proof
   simp[] >> qexistsl_tac [`pv`, `v`] >> simp[]
 QED
 
-Theorem intcall_callee_deploy_decl_fold[local]:
-  !tops.
-    MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops /\
-    (!m n raw f a d r body. MEM (FunctionDecl Deploy m n raw f a d r body) tops ==>
-       FunctionDecl Deploy m n raw f a d r body =
-       FunctionDecl Deploy mut nr rr name args dflts ret ss) ==>
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) =
-      SOME (mut,nr,rr,name,args,dflts,ret,ss)
-Proof
-  Induct >- simp[] >>
-  gen_tac >> strip_tac >>
-  Cases_on `FOLDR classify_function ([],[],NONE,NONE) tops` >>
-  PairCases_on `r` >>
-  `MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops ==>
-    r2 = SOME (mut,nr,rr,name,args,dflts,ret,ss)` by
-    (disch_tac >>
-     qpat_assum `_ ==> SND (SND (SND (_,_,_,_))) = _` mp_tac >>
-     simp[] >> disch_then irule >>
-     rpt gen_tac >> disch_tac >>
-     qpat_assum `!m n raw f a d r body. MEM _ (_::tops) ==> _`
-       (qspecl_then [`m`,`n`,`raw`,`f`,`a`,`d`,`r`,`body'`] mp_tac) >>
-     simp[]) >>
-  qpat_assum `FOLDR classify_function ([],[],NONE,NONE) tops = _` (fn tail =>
-    Cases_on `h` >>
-    simp_tac std_ss [listTheory.FOLDR, tail, classify_function_def, pairTheory.SND]) >>
-  TRY (Cases_on `f`) >>
-  simp_tac std_ss [TypeBase.case_def_of ``:function_visibility``,
-                   pairTheory.SND, COND_RAND, COND_RATOR] >>
-  TRY (qpat_assum `MEM _ (_::tops)` mp_tac >>
-       simp_tac std_ss [listTheory.MEM, vyperASTTheory.toplevel_distinct, vyperASTTheory.toplevel_11,
-                        vyperASTTheory.function_visibility_distinct, pairTheory.SND] >>
-       disch_tac >>
-       qpat_assum `MEM _ tops ==> r2 = _` (drule_then (rewrite_tac o single)) >>
-       simp_tac std_ss [] >> NO_TAC) >>
-  qpat_assum `!m n raw f a d r body. MEM _ (_::tops) ==> _`
-    (qspecl_then [`f0`,`b`,`b0`,`s`,`l`,`l0`,`t`,`l1`] mp_tac) >>
-  simp_tac std_ss [listTheory.MEM, vyperASTTheory.toplevel_11, optionTheory.SOME_11,
-                   pairTheory.SND, pairTheory.PAIR_EQ]
-QED
-
-Theorem intcall_callee_imported_ctor_member[local]:
-  !mods src tops f.
-    ALOOKUP mods src = SOME tops /\ src <> NONE /\
-    SND (SND (SND (FOLDR classify_function ([],[],NONE,NONE) tops))) = SOME f ==>
-    MEM (src,f) (imported_ctors mods)
-Proof
-  Induct >- simp[imported_ctors_def] >>
-  PairCases >> rpt gen_tac >>
-  simp[alistTheory.ALOOKUP_def, imported_ctors_def] >>
-  rpt (pairarg_tac >> simp[]) >>
-  IF_CASES_TAC >> simp[] >> strip_tac >>
-  Cases_on `src` >> gvs[] >>
-  metis_tac[]
-QED
-
-Theorem intcall_callee_deploy_decl_name[local]:
-  check_contract mode layouts (addr:160 word) mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl Deploy mut nr rr name args dflts ret ss) tops ==>
-  name = "__init__"
-Proof
-  disch_then (mp_tac o MATCH_MP
-    vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked) >>
-  simp[vyperTypeContractTheory.check_toplevel_decl_def,
-       vyperTypeContractTheory.function_header_ok_def]
-QED
-
 Theorem intcall_callee_classified_member[local]:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
@@ -3600,40 +3537,10 @@ Proof
       qpat_assum `vis = Internal` (SUBST_ALL_TAC) >>
       conj_tac >> first_assum ACCEPT_TAC) >>
   disj2_tac >>
-  `cx.in_deploy /\ src <> NONE /\ vis = Deploy` by metis_tac[] >>
-  pop_assum strip_assume_tac >>
+  qpat_x_assum `vis = Internal \/ _` mp_tac >> simp[] >> strip_tac >>
   qpat_assum `vis = Deploy` SUBST_ALL_TAC >>
-  `ALL_DISTINCT (FLAT (MAP (self_member_keys_toplevel src) tops))` by
-    (irule vyperTypeContractTheory.contract_keys_module_distinct >>
-     qexists_tac `mods` >>
-     conj_tac
-     >- (qpat_assum `check_contract _ _ _ mods = SOME art`
-           (mp_tac o MATCH_MP vyperTypeContractStaticMapsTheory.check_contract_runtime_namespaces) >>
-         simp[NoAsms, vyperTypeContractTheory.contract_namespaces_ok_def]) >>
-     metis_tac[alistTheory.ALOOKUP_MEM]) >>
-  `name = "__init__"` by
-    (irule intcall_callee_deploy_decl_name >>
-     qexistsl_tac [`cx.txn.target`,`args`,`art`,`dflts`,`cx.layouts`,
-                   `cx.in_deploy`,`mods`,`mut`,`nr`,`ret`,`rr`,`src`,`ss`,`tops`] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!m n raw f a d r body. MEM (FunctionDecl Deploy m n raw f a d r body) tops ==>
-       FunctionDecl Deploy m n raw f a d r body =
-       FunctionDecl Deploy mut nr rr name args dflts ret ss` by
-    (rpt gen_tac >> disch_tac >>
-     `f = "__init__"` by (irule intcall_callee_deploy_decl_name >>
-        qexistsl_tac [`cx.txn.target`,`a`,`art`,`d`,`cx.layouts`,
-                      `cx.in_deploy`,`mods`,`m`,`n`,`r`,`raw`,`src`,`body'`,`tops`] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     irule (INST_TYPE [alpha |-> ``:toplevel``, beta |-> ``:num option # string``]
-              venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
-     qexistsl_tac [`self_member_keys_toplevel src`,`tops`,`(src,name)`] >>
-     simp[vyperTypeContractTheory.self_member_keys_toplevel_def]) >>
-  drule_all_then assume_tac intcall_callee_deploy_decl_fold >>
-  drule_all_then assume_tac intcall_callee_imported_ctor_member >>
-  simp[classify_functions_unit_def] >>
-  rpt (pairarg_tac >> simp[]) >>
-  simp[listTheory.MEM_MAP] >>
-  qexists_tac `(src,mut,nr,rr,name,args,dflts,ret,ss)` >> simp[]
+  drule_all_then MATCH_ACCEPT_TAC
+    bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified
 QED
 
 
