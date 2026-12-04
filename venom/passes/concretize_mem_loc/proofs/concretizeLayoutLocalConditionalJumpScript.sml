@@ -18,28 +18,22 @@ Theorem conditional_jump_execution:
 Proof
   simp[MEM] >> strip_tac >>
   qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
-  pure_once_rewrite_tac[step_inst_base_def] >>
-  asm_rewrite_tac[venomInstTheory.opcode_case_def] >>
-  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-  pure_once_rewrite_tac[step_inst_base_def] >>
-  asm_rewrite_tac[venomInstTheory.opcode_case_def] >>
-  gvs[AllCaseEqs()] >> metis_tac[MEM]
-QED
-
-Theorem conditional_jump_ghosts[local]:
-  MEM inst.inst_opcode [JNZ; DJMP] /\ inst.inst_outputs = [] ==>
-  step_prov PG G inst (jump_to lbl s) = G /\
-  step_taint inst s (jump_to lbl s) tn = tn /\
-  step_writes inst s (jump_to lbl s) = []
-Proof
-  simp[MEM] >> strip_tac >>
-  `new_site_bytes s (jump_to lbl s) = {}` by
-    (irule new_site_bytes_unchanged >> simp[jump_to_def]) >>
-  simp[step_prov_def, out_prov_def, set_prov_def, step_taint_def,
-       mem_taint_def, step_writes_def, source_memory_write_ranges_def,
-       written_taint_def, range_bytes_def, store_taint_def, adopt_reset_def,
-       imm_taint_def, out_taint_def, set_var_taint_def, taint_component_equality] >>
-  rpt CASE_TAC >> simp[fmap_eq_flookup, FLOOKUP_DRESTRICT]
+  simp[step_inst_base_opcode_eqs]
+  >- (disch_then
+        (strip_assume_tac o SIMP_RULE (srw_ss ()) [AllCaseEqs()]) >>
+      gvs[] >> metis_tac[]) >>
+  strip_tac >>
+  Cases_on `inst.inst_operands` >> fs[] >>
+  rename1 `inst.inst_operands = selector::label_ops` >>
+  `eval_operand selector t = eval_operand selector s` by metis_tac[] >>
+  Cases_on `eval_operand selector s` >> fs[] >>
+  Cases_on `extract_labels label_ops` >> fs[] >>
+  rename1 `eval_operand selector s = SOME addr` >>
+  Cases_on `resolve_label_addr t.vs_labels addr` >> fs[] >>
+  rename1 `resolve_label_addr t.vs_labels addr = SOME lbl` >>
+  rename1 `extract_labels label_ops = SOME labels` >>
+  Cases_on `MEM lbl labels` >> gvs[] >>
+  qexists_tac `lbl` >> simp[]
 QED
 
 Theorem conditional_jump_operands:
@@ -60,12 +54,10 @@ Theorem conditional_jump_operands:
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
-  `taint_ok fn tn inst s` by
-    (fs[layout_cut_safe_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+     rpt strip_tac >> drule_all reachable_resolved_support >> simp[]) >>
   `!w. MEM (Var w) inst.inst_operands ==> clean_scalar (retpc_var fn) rv tn w` by
     (rpt strip_tac >>
      `~is_pointer_preserving_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
@@ -118,30 +110,10 @@ Theorem concretize_conditional_jump_local_complete:
     post.vs_prev_bb = t'.vs_prev_bb /\ post.vs_inst_idx = t'.vs_inst_idx /\
     step_taint inst s post tn = tn /\ step_taint inst t t' un = un
 Proof
+  (* JNZ and DJMP are terminators, so neither has an OriginOrdinary edge. *)
   strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
-    (drule_all layout_cut_safe_edge_frame >> simp[]) >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
-  `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    (metis_tac[conditional_jump_operands]) >>
-  `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
-        venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `inst.inst_outputs = []` by
-    (qpat_x_assum `inst_wf inst` mp_tac >> gvs[MEM] >>
-     simp[inst_wf_def, venomInstTheory.opcode_case_def] >> metis_tac[]) >>
-  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
-  drule_all conditional_jump_execution >> strip_tac >> gvs[] >>
-  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
-         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
-    (rpt strip_tac >> irule joint_relocation_demand_retained >>
-     goal_assum (drule_at Any) >>
-     simp[joint_writes_def, conditional_jump_ghosts, range_bytes_def] >> metis_tac[]) >>
-  simp[conditional_jump_ghosts] >> (conj_tac
-  >- (irule local_rel_jump_to >> fs[local_rel_def, demand_agree_def] >> metis_tac[])) >>
-  (conj_tac
-  >- (fs[relocation_taint_le_def, demand_taint_def] >> metis_tac[])) >>
-  fs[relocation_env_def, relocation_reader_context_def, jump_to_def]
+  drule_all joint_trace_edge_at >> simp[joint_transition_ordinary] >>
+  strip_tac >> fs[MEM] >> gvs[venomInstTheory.is_terminator_def]
 QED
 
 val _ = export_theory();
