@@ -151,10 +151,10 @@ Proof
     scalar_available_def, mk_inst_def, is_terminator_def] >>
   rpt strip_tac >>
   FIRST [gvs[loweringStateRelDefsTheory.not_fresh_at_def, eval_operand_def, lookup_var_def]] >>
-  simp[run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure2_def, eval_operands_def,
+  FIRST [simp[run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure2_def, eval_operands_def,
     eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE,
     is_terminator_def, GSYM word_mul_n2w, GSYM word_add_n2w,
-    loweringStateRelDefsTheory.not_fresh_at_def]
+    loweringStateRelDefsTheory.not_fresh_at_def]]
 QED
 
 Theorem rest_word_membership_runtime_prefix_checked:

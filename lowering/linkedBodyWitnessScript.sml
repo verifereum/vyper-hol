@@ -81,6 +81,10 @@ Triviality linked_witness_closed_bodies:
     (in_deploy /\ vis = Deploy ==> EVERY (supported_value_type tops o SND) args) /\
     supported_declaration_body tops (FunctionDecl vis mut nr raw name args dflts ret ss) /\
     (in_deploy ==> supported_deploy_declaration tops (FunctionDecl vis mut nr raw name args dflts ret ss)) /\
+    supported_declaration_body (main_module linked_witness_mods)
+      (FunctionDecl vis mut nr raw name args dflts ret ss) /\
+    (in_deploy ==> supported_deploy_declaration (main_module linked_witness_mods)
+      (FunctionDecl vis mut nr raw name args dflts ret ss)) /\
     (check_function_body_in_mode in_deploy vis ==>
       EVERY (\call. ?callee.
         ALOOKUP linked_witness_mods (FST call) = SOME callee /\
@@ -93,6 +97,8 @@ Proof
   simp[] >> EVAL_TAC
 QED
 
+(* The fixture's closed declarations give both support views directly: owner
+   support for entry_support, main-module support for contract_inv. *)
 Theorem linked_witness_contract_inv:
   ALOOKUP cx.sources cx.txn.target = SOME linked_witness_mods /\
   cx.nonreentrant_slot = SOME global_nonreentrant_slot /\
@@ -116,7 +122,7 @@ Proof
     (irule unit_module_locations_immutable_layout >>
      simp[Abbr `ce`, build_compile_env_unit_def, pairTheory.ELIM_UNCURRY,
           linked_witness_distinct_modules] >>
-     metis_tac[]) >>
+     qexistsl [`am`, `linked_witness_exports`, `tx`] >> first_assum ACCEPT_TAC) >>
   simp[contract_inv_def, cenv_module_pins_mods_def, Abbr `ce`,
        build_compile_env_unit_def, get_tenv_def, pairTheory.ELIM_UNCURRY, LET_THM,
        linked_witness_distinct_modules, GSYM contract_keys_def] >>
@@ -127,20 +133,21 @@ Proof
       `supported_module_headers tops` by
         (mp_tac linked_witness_headers >> simp[EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
       simp[] >> conj_tac
-      >- (strip_tac >>
-          `main_module linked_witness_mods = tops` by
-            (simp[main_module_def] >> BasicProvers.every_case_tac >> gvs[]) >>
-          metis_tac[linked_witness_main_support]) >>
+      >- (disch_then SUBST_ALL_TAC >>
+          `main_module linked_witness_mods = tops` by simp[main_module_def] >>
+          pop_assum (SUBST1_TAC o SYM) >> simp[linked_witness_main_support]) >>
       irule vyperTypeContractTheory.contract_keys_module_distinct >>
       qexists_tac `linked_witness_mods` >> simp[linked_witness_distinct_modules])
   >- (qexistsl [`p`, `unit`] >> simp[])
   >- (strip_tac >> EVAL_TAC)
   >- (simp[linked_body_calls_resolved_def] >>
-      metis_tac[linked_witness_closed_bodies])
+      disch_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      drule_all_then (qspec_then `cx.in_deploy` strip_assume_tac)
+        linked_witness_closed_bodies >> simp[])
   >- (Cases_on `cx.in_deploy` >> simp[])
-  >- (rpt strip_tac >> metis_tac[linked_witness_closed_bodies])
-  >- (rpt strip_tac >> metis_tac[linked_witness_closed_bodies])
-  >> fs[]
+  >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     drule_all_then (qspec_then `cx.in_deploy` strip_assume_tac)
+       linked_witness_closed_bodies >> simp[]
 QED
 
 (* These are the support and resolution premises at the entry boundary.

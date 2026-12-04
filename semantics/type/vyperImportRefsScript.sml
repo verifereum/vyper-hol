@@ -1,6 +1,7 @@
-(* NONE identifies the main module. Every resolved reference in an imported
-   declaration must carry its source id, including references to the import
-   itself. Local names and declaration names are not module references. *)
+(* NONE identifies the main module. An imported declaration may call a
+   main-module function other than __init__. Other resolved references carry
+   their source id, including references to the import itself. Local names
+   and declaration names are not module references. *)
 Theory vyperImportRefs
 Ancestors
   vyperAST list option pair
@@ -25,7 +26,7 @@ Definition imported_builtin_refs_ok_def:
 End
 
 Definition imported_call_refs_ok_def:
-  imported_call_refs_ok (IntCall id) = (FST id <> NONE) /\
+  imported_call_refs_ok (IntCall id) = (FST id <> NONE \/ SND id <> "__init__") /\
   imported_call_refs_ok (ExtCall _ _ (_,args,ret) _) =
     (imported_types_refs_ok args /\ imported_type_refs_ok ret) /\
   imported_call_refs_ok _ = T

@@ -1,6 +1,7 @@
 (* A literal storage name uses the same loop as a captured storage place. *)
 Theory bodyFullForStorageRoute
 Ancestors
+  compileUnit
   vyperSubscriptOverlap[qualified]
   bodyFullForArrayPreparedCut forStorageLiteralPre forStorageLiteralCapture
   forCapturedStorageContinue[qualified,ignore_grammar]
@@ -65,7 +66,7 @@ Theorem compile_for_storage_array_frag_full:
        body_iterator_full_ok_mods mods exps cx (Array (TopLevelName (ArrayT typ bd) (src,name)))) /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings
+    supported_stmt (main_module mods) bindings
       (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
        (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) ==>
@@ -136,7 +137,9 @@ Proof
      disj1_tac >> qexists_tac `n2w slot` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists_tac `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`tops`,`typ`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  conj_tac >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`typ`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
 QED

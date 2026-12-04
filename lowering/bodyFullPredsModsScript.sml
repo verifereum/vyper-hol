@@ -5,7 +5,7 @@ Ancestors
   bodySingletonAllocationGuards
   exprSimHypsDefs exprSimMapDefs supportedStmts supportedProgram
   supportedExprTraverse allocLimits allocLimitsProps[qualified] placeTypingProps
-  compileEnv exprLowering
+  compileEnv compileUnit exprLowering
   gasShadow gasContext bodySimFull vyperInterpreter vyperTypeSystem vyperTypeCallGraph
   vyperTypeCallStackSoundness vyperState vyperContext vyperAST
   vyperTypeInvariants list alist option pair finite_map
@@ -65,7 +65,7 @@ Definition body_stmt_full_ok_mods_def[nocompute]:
       contract_inv mods exps ctx cenv cx /\
       module_body_inv mods src tops cenv cx /\
       shadow_body_inv_mods mods exps ctx shadow_ctx /\
-      supported_stmt tops bindings s /\
+      supported_stmt (main_module mods) bindings s /\
       (!target. supported_stmt_expr_exists
          (expr_abi_decode_target_root target) s ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -95,7 +95,7 @@ Definition body_stmts_full_ok_mods_def[nocompute]:
       contract_inv mods exps ctx cenv cx /\
       module_body_inv mods src tops cenv cx /\
       shadow_body_inv_mods mods exps ctx shadow_ctx /\
-      supported_stmts tops bindings ss /\
+      supported_stmts (main_module mods) bindings ss /\
       (!target. supported_stmts_expr_exists
          (expr_abi_decode_target_root target) ss ==>
          EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -344,16 +344,15 @@ Theorem body_stmt_full_ok_mods_singleton:
      body_stmt_full_ok cx s)
 Proof
   strip_tac >>
-  qpat_assum `ALOOKUP cx.sources _ = SOME [(NONE,tops)]`
-    (assume_tac o MATCH_MP body_inv_singleton) >>
+  drule body_inv_singleton >> strip_tac >>
   simp[body_stmt_full_ok_mods_def, body_stmt_full_ok_def,
-       module_body_inv_def, ALOOKUP_def,
+       main_module_def, module_body_inv_def, ALOOKUP_def,
        AllCaseEqs(), SF CONJ_ss, GSYM shadow_body_inv_split_def,
        GSYM AND_IMP_INTRO] >>
   once_rewrite_tac[contract_inv_singleton_guard] >>
   simp[expr_sim_inv_mods_singleton, frame_ret_ok_full_mods_singleton,
        stmt_frag_full_mods_singleton] >>
-  eq_tac >> strip_tac >> rpt gen_tac >> rpt disch_tac
+  eq_tac >> disch_tac >> rpt gen_tac >> rpt disch_tac
   >- (`cenv.ce_modules = [(NONE,cx_tops cx)]` by simp[] >>
       drule_all legacy_stmt_allocation_guards >> strip_tac >>
       first_x_assum irule >> simp[] >> metis_tac[]) >>
@@ -368,24 +367,22 @@ Proof
   strip_tac >>
   drule body_inv_singleton >> strip_tac >>
   simp[body_stmts_full_ok_mods_def, body_stmts_full_ok_def,
-       module_body_inv_def, ALOOKUP_def,
-       FORALL_OPTION, GSYM shadow_body_inv_split_def,
+       main_module_def, module_body_inv_def, ALOOKUP_def,
+       AllCaseEqs(), SF CONJ_ss, GSYM shadow_body_inv_split_def,
        GSYM AND_IMP_INTRO] >>
   once_rewrite_tac[contract_inv_singleton_guard] >>
   simp[expr_sim_inv_mods_singleton, frame_ret_ok_full_mods_singleton,
        stmt_frag_full_mods_singleton] >>
-  ntac 2 (AP_TERM_TAC >> ABS_TAC) >> BINOP_TAC >>
-  rpt (AP_TERM_TAC >> ABS_TAC) >>
-  eq_tac >> disch_tac >> rpt disch_tac >>
-  `~supported_stmts_expr_exists (unallocated_bare_global_root cenv env) ss` by
-    (irule singleton_stmts_no_unallocated_globals >> simp[] >>
-     qexistsl [`cx`, `es`] >> simp[]) >>
-  `!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-             (vyperSubscriptOverlap$accesses_stmts ss) ==>
-         IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-         IS_SOME (FLOOKUP cenv.ce_module_vars key)` by
-    (rpt strip_tac >> drule_all expr_sim_inv_assignable_global_allocated >> simp[]) >>
-  qpat_x_assum `contract_inv _ _ _ _ _ ==> _` mp_tac >> simp[]
+  eq_tac >> disch_tac >> rpt gen_tac >> rpt disch_tac
+  >- (`cenv.ce_modules = [(NONE,cx_tops cx)]` by simp[] >>
+      drule_all singleton_stmts_no_unallocated_globals >> strip_tac >>
+      `!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
+                 (vyperSubscriptOverlap$accesses_stmts ss) ==>
+             IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
+             IS_SOME (FLOOKUP cenv.ce_module_vars key)` by
+        (rpt strip_tac >> drule_all expr_sim_inv_assignable_global_allocated >> simp[]) >>
+      first_x_assum irule >> simp[] >> metis_tac[]) >>
+  first_x_assum irule >> simp[] >> metis_tac[]
 QED
 
 Theorem body_results_full_ok_mods_singleton:

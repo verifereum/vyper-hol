@@ -6,7 +6,7 @@
  *   body_stmts_sim_full -- the statement-list judgment it gives
  *)
 Theory bodySimFullMain
-Ancestors bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaiseCustomError bodyFullAssertCustomError
+Ancestors compileUnit bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaiseCustomError bodyFullAssertCustomError
   bodyFullCases bodyFullCreateHeld bodyFullIf bodyFullPreds bodySimFull gasShadow bodySim supportedStmts
   vyperAST vyperInterpreter vyperState vyperTypeCallGraph typedCopyMetadata alist list
   vyperTypeContract[qualified,ignore_grammar] constSubst constSubstMods bodyLoopCalls
@@ -14,6 +14,7 @@ Ancestors bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv bodyFullRaise
   bodyCallLiveness s1PrefixSyntaxCalls bodyStorageCases[qualified] vyperCreate[qualified]
   vyperTypeEvalProofs[qualified] vyperContext[qualified]
   bodySimFullMainWidenedFacts
+  bodyExprPreFacts[qualified]
   gasOutcomeExprStmtSourceMods[qualified]
 
 val _ = Parse.hide "body";
@@ -192,9 +193,16 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
-  match_mp_tac (Q.SPECL [`cx`,`err`,`DF`,`lo`,`d`,`PG`,
-    `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
-    `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`] compile_raise_custom_frag_full) >>
+  `EVERY (source_body_call_supported cx)
+     (int_calls_stmt (Raise (RaiseCustomError err)))` by
+    (drule_all_then (mp_tac o CONJUNCT1)
+       bodyExprPreFactsTheory.supported_stmts_main_calls_mods >>
+     disch_then (qspecl_then [`bindings`, `Raise (RaiseCustomError err)`,
+       `ret_ty`, `env'`] mp_tac) >> simp[]) >>
+  irule (Q.SPEC `main_module (mods : (num option # toplevel list) list)`
+    bodyFullRaiseCustomErrorTheory.compile_raise_custom_frag_full_at_support) >>
+  asm_rewrite_tac[] >>
+  qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `tops`] >>
   asm_rewrite_tac[]
 QED
 
@@ -962,7 +970,7 @@ Theorem body_stmts_sim_full_mods:
     stmts_loop_calls_ok mods ss /\
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions mods exps))
       (int_calls_stmts ss) /\
-    supported_stmts tops bindings ss /\
+    supported_stmts (main_module mods) bindings ss /\
     (!target. supported_stmts_expr_exists
        (expr_abi_decode_target_root target) ss ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -987,17 +995,16 @@ Theorem body_stmts_sim_full_mods:
 Proof
   rpt gen_tac >> strip_tac >>
   `ALOOKUP cx.sources cx.txn.target = SOME mods` by
-    (qpat_assum `contract_inv _ _ _ _ _`
-       (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def])) >>
-  `IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target mods)` by
-    (drule_then ACCEPT_TAC body_const_cells_agree_runtime_check) >>
+    fs[bodyInvSplitTheory.contract_inv_def] >>
+  drule_then assume_tac body_const_cells_agree_runtime_check >>
   `body_stmts_full_ok_mods mods exps cx ss` by
     (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
      asm_rewrite_tac[]) >>
   qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
-    (mp_tac o Q.SPECL [`DF`, `lo`, `d`, `PG`, `src`, `tops`, `bindings`,
-        `ctx`, `shadow_ctx`, `func`, `shadow_func`, `cenv`, `env`, `env'`,
-        `ret_ty`, `lctx`, `RetQ`, `es`] o
-     REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
-  asm_rewrite_tac[]
+    (mp_tac o REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
+  disch_then irule >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC)
+  >- (qexistsl_tac [`env`,`env'`] >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`src`,`tops`] >> first_assum ACCEPT_TAC
 QED

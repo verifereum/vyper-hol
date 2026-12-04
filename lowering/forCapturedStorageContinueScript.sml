@@ -1,10 +1,11 @@
 (* Continuation of a storage-array For after evaluating its iterator place. *)
 Theory forCapturedStorageContinue
 Ancestors
+  compileUnit
   vyperSubscriptOverlap[qualified]
   bodyInvExecutionProps bodyInvSplit bodyFullPredsMods[qualified] bodyFullPostsMods[qualified]
   contractInvContextProps[qualified] exprBodyPreProps[qualified]
-  bodyFullForExprCut bodyFullForArrayRound bodyFullForFacts
+  bodyFullForExprCut bodyFullForArrayRound[qualified] bodyFullForFacts
   bodyFullForArrayComposeMods bodyAugGuardedPrefixMods
   gasOutcomeInitialDomainMods gasOutcomeFullBindMods
   forCapturedStorageCode forCapturedStorageEntry forCapturedStorageHead forCapturedStorageRound
@@ -35,7 +36,7 @@ Theorem for_captured_storage_continue_rounds_cut:
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
   (contract_inv mods exps ctx c cx /\ module_body_inv mods c.ce_module tops c cx) /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (For id typ (Array e) n loop_body) /\
+  supported_stmt (main_module mods) bindings (For id typ (Array e) n loop_body) /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
@@ -78,7 +79,7 @@ Theorem for_captured_storage_continue_rounds_cut:
      idx p dst lvo len inst nb bop vs.
     (contract_inv mods exps ctx bc cx /\ module_body_inv mods bc.ce_module tops bc cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmts tops bindings loop_body /\
+    supported_stmts (main_module mods) bindings loop_body /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) loop_body ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     type_stmts (extend_local env id typ F) ret_ty loop_body = SOME env_b /\
@@ -142,13 +143,15 @@ Theorem for_captured_storage_continue_rounds_cut:
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`sty` |-> `typ`, `fty` |-> `typ`] for_nonslot_array_layout_full_with_increment) >>
+  drule_all (Q.INST [`sty` |-> `typ`, `fty` |-> `typ`]
+    bodyFullForArrayRoundTheory.for_nonslot_array_layout_full_with_increment) >>
   disch_then (qx_choosel_then [`vv0`,`se0`,`she`,`loc`,`lvo`,`sd`,`bc`,`saD`,`saA`,`p`,`nb`,`aidItem`,
      `entry`,`cond`,`bod`,`incr`,`exit`,`idx`,`invalid`,`valid`,`dv`,`next_var`,`shead`,
      `stride`,`off_op`,`sMul`,`sum_op`,`sAdd`,`addr`,`saCopy`,`sbCopy`,
      `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE
+      [bodyFullForArrayRoundTheory.for_nonslot_layout_def]) >>
   `vv0 = vv /\ se0 = se` by metis_tac[pairTheory.PAIR_EQ] >>
   qpat_x_assum `vv0 = vv` SUBST_ALL_TAC >> qpat_x_assum `se0 = se` SUBST_ALL_TAC >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
@@ -294,7 +297,7 @@ Resume for_captured_storage_continue_rounds_cut[source]:
 QED
 
 Resume for_captured_storage_continue_rounds_cut[rounds]:
-  drule_all for_nonslot_increment_slice >>
+  drule_all bodyFullForArrayRoundTheory.for_nonslot_increment_slice >>
   disch_then (qx_choosel_then [`si`,`sk`,`sl`,`sm`] (map_every assume_tac o CONJUNCTS)) >>
   drule_all range_body_compiler_pair >>
   disch_then (qx_choosel_then [`bc1`,`shadow_body_end`] (map_every assume_tac o CONJUNCTS)) >>
@@ -631,7 +634,9 @@ Resume for_captured_storage_continue_rounds_cut[cons_stages]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists `len - SUC (LENGTH rs)` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`bc`,`bc1`,`bindings`,`env_b`,`exit`,`incr`,`ai`,`next_var`,`ret_ty`,
+  conj_tac >- (qexists `bindings` >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl [`bc`,`bc1`,`env_b`,`exit`,`incr`,`ai`,`next_var`,`ret_ty`,
     `sbCopy`,`sbBody`,`shadow_func`,`shadow_sbCopy`,`shadow_sbBody`,`si`,`sj`,`sk`,`sl`,`sm`,`tops`] >>
   qpat_assum `!x. lvo = Var x ==> not_fresh_at saCopy x /\ not_fresh_at sbCopy x`
     (strip_assume_tac o SIMP_RULE bool_ss [IMP_CONJ_THM,FORALL_AND_THM]) >>
@@ -877,17 +882,27 @@ Proof
         MATCH_MP bodyFullPredsModsTheory.body_for_full_ok_mods_singleton sources]
         (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
           for_captured_storage_continue_rounds_cut)))) >>
-  impl_tac >-
-    (qpat_assum `!ce. body_inv tops ctx ce cx ==> _` (fn frame_eq =>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac >- asm_simp_tac bool_ss [frame_eq] >>
-      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-      qpat_assum `!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
-        idx p dst lvo len inst nb bop vs. _ ==> Extra a rs ei s G tn` mp_tac >>
-      asm_simp_tac bool_ss [frame_eq, SF CONJ_ss])) >>
+  impl_tac >- suspend "singleton_premises" >>
   disch_then (fn result =>
     qpat_assum `cx_tops cx = tops` (rewrite_tac o single) >> ACCEPT_TAC result)
 QED
+
+Resume for_captured_storage_continue_rounds_cut_singleton[singleton_premises]:
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[main_module_def, alistTheory.ALOOKUP_def] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qpat_assum `!ce. body_inv tops ctx ce cx ==> _` (drule_then SUBST1_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `!a rs ei s G tn bc bc1 env_b exit incr sb0 sb1 shadow_sb0 shadow_sb1
+    idx p dst lvo len inst nb bop vs. _ ==> Extra a rs ei s G tn` mp_tac >>
+  qpat_assum `!ce. body_inv tops ctx ce cx ==> _` (fn frame_eq =>
+    asm_simp_tac bool_ss [main_module_def, alistTheory.ALOOKUP_def,
+      pairTheory.FST, pairTheory.SND, optionTheory.option_case_def, frame_eq, SF CONJ_ss])
+QED
+
+Finalise for_captured_storage_continue_rounds_cut_singleton
 
 Theorem for_captured_storage_continue_full_mods:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
@@ -900,7 +915,7 @@ Theorem for_captured_storage_continue_full_mods:
   MEM shadow_func shadow_ctx.ctx_functions /\ fn_inst_ids_distinct func /\
   (contract_inv mods exps ctx c cx /\ module_body_inv mods c.ce_module tops c cx) /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmt tops bindings (For id typ (Array e) n loop_body) /\
+  supported_stmt (main_module mods) bindings (For id typ (Array e) n loop_body) /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
   stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
