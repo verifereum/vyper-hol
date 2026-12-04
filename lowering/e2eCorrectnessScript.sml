@@ -955,6 +955,38 @@ Proof
   fs[raw_reachable_package_iff, codegen_reachability_package_def] >> metis_tac[]
 QED
 
+Theorem codegen_correct_fin:
+  !fuel fin rpolicy unit cplan prog prog' Inv vs es.
+    fin IN accepted_finalizers /\
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    fin rpolicy prog = SOME prog' /\
+    unit_shape_ok unit /\
+    codegen_context_obligations Inv unit.cu_context cplan /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (fin = K SOME ==> initial_ctx_rel cplan prog unit.cu_context vs es) /\
+    (fin = asm_opt_finalizer ==>
+      label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+      sym_unit_static_ok unit /\
+      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+        (entry_asm_state vs es) /\
+      asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es)
+    ==>
+    ?r es'. run_call es = SOME (r, es') /\
+            (frame_resource_starved es r es' \/
+             venom_frame_rel es r es' (run_context fuel unit.cu_context vs))
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
+  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `es`]
+        mp_tac codegen_correct >> simp[]) >>
+  qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`, `Inv`, `vs`, `es`]
+    mp_tac codegen_correct_asm_opt_own >>
+  simp[]
+QED
+
 Theorem vyper_call_correct_at_marks_own:
   !fin policy tops deploy_bc runtime_bc rpolicy unit out prog prog' cp
    am tx txp ret es vs0 fmp vs marks.
@@ -2079,6 +2111,40 @@ Proof
   metis_tac[]
 QED
 
+Theorem o1_pipeline_reverts_empty_from_raw:
+  !rpolicy unit out vs fmp fuel post.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\ o1_run_state_ok vs /\
+    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+    fixed_region_reserved 0 unit.cu_context /\
+    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
+           eom <= w2n vs.vs_initial_fmp) /\
+    w2n vs.vs_initial_fmp <= w2n fmp /\
+    (!vi. raw_variant fmp vi vs ==>
+      raw_unit_memory_ok unit.cu_context vi /\
+      ptr_discipline 0 unit.cu_context vi /\
+      mem_inv dload_offset_ok unit.cu_context vi /\
+      mem_inv dload_headroom_ok unit.cu_context vi /\
+      ?n s. run_context n unit.cu_context vi = Abort Revert_abort s /\
+            s.vs_returndata = []) /\
+    run_context fuel out.po_unit.cu_context vs = Abort Revert_abort post ==>
+    post.vs_returndata = []
+Proof
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`] mp_tac
+    run_venom_pipeline_correct_all_dead_revert_payload >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `vi` strip_assume_tac) >>
+  qpat_assum `!vi. raw_variant fmp vi vs ==> _` (drule_then strip_assume_tac) >>
+  qpat_x_assum `!D. dead_wf D ==> _`
+    (qspec_then `<|d_stor := K (K UNIV); d_trans := K (K UNIV);
+                   d_imm := K UNIV; d_ret := K UNIV|>` mp_tac) >>
+  simp[dead_wf_def, taint_within_def] >>
+  metis_tac[]
+QED
+
 (* Keep the source unit's empty revert through the pipeline, with enough
    room for the generated frame's static layout. *)
 Theorem o1_pipeline_reverts_empty:
@@ -2112,43 +2178,21 @@ Proof
      simp[fixed_region_reserved_def]) >>
   drule callDynamicMemoryTheory.call_source_raw_fmp >>
   disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
-  qabbrev_tac `D0 = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
-                      d_imm := K UNIV; d_ret := K UNIV|>` >>
-  `dead_wf D0` by simp[Abbr `D0`, dead_wf_def] >>
-  `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit = SOME out` by
-    fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
-  drule_all o1_pipeline_sim_revert_empty >> strip_tac >>
-  qpat_x_assum `!D fmp vs_out. _`
-    (qspecl_then [`D0`, `fmp`, `vs`] mp_tac) >>
-  impl_tac >- simp[] >>
-  disch_then (qx_choose_then `vi` strip_assume_tac) >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vi`, `fmp`]
-    mp_tac raw_variant_revert_facts_fmp >>
-  impl_tac >- fs[o1_run_state_ok_def] >> strip_tac >>
-  rename1 `run_context sf unit.cu_context vi = Abort Revert_abort ss` >>
-  `taint_within D0 unit.cu_context vi` by
-    simp[Abbr `D0`, taint_within_def] >>
-  `fmp_free_ctx unit.cu_context` by metis_tac[source_fmp_free] >>
-  `mem_inv raw_mem_ok unit.cu_context vi` by
-    (qpat_x_assum `raw_unit_memory_ok _ _` mp_tac >>
-     simp[raw_unit_memory_ok_def, mem_inv_def, raw_mem_ok_def]) >>
-  `o1_src_inv D0 unit.cu_context vi` by
-    (fs[o1_src_inv_def] >> metis_tac[]) >>
-  `o1_pre_walk_inv D0 unit.cu_context vi` by
-    (irule o1_source_pre_walk_inv >> simp[]) >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs` by
-    simp[fmp_variant_room_def] >>
-  `?t. run_context (cfg_norm_fuel out.po_unit.cu_context sf)
-         out.po_unit.cu_context vs = Abort Revert_abort t /\ t.vs_returndata = []` by
-    metis_tac[] >>
-  `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context sf))
-     out.po_unit.cu_context vs = run_context fuel out.po_unit.cu_context vs` by
-    (irule run_context_terminates_mono >> simp[terminates_def]) >>
-  `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context sf))
-     out.po_unit.cu_context vs =
-   run_context (cfg_norm_fuel out.po_unit.cu_context sf) out.po_unit.cu_context vs` by
-    (irule run_context_terminates_mono >> simp[terminates_def]) >>
-  gvs[]
+  qspecl_then [`rpolicy`, `unit`, `out`, `vs`, `fmp`, `fuel`, `s`]
+    mp_tac o1_pipeline_reverts_empty_from_raw >>
+  impl_tac
+  >- (ntac 11 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (gen_tac >> strip_tac >>
+          qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vi`, `fmp`]
+            mp_tac raw_variant_revert_facts_fmp >>
+          impl_tac >- fs[o1_run_state_ok_def] >>
+          strip_tac >>
+          rename1 `run_context raw_fuel unit.cu_context vi = Abort Revert_abort raw_post` >>
+          ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+          qexistsl [`raw_fuel`, `raw_post`] >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem static_shadow_initial_venom_state_rel[local]:
