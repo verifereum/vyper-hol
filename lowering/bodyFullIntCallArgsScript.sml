@@ -3259,14 +3259,15 @@ Proof
        (qpat_assum `ci_mono si ci` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
         simp[exprLoweringPropsTheory.ci_mono_def]) >>
-     (first_assum ACCEPT_TAC ORELSE
-      (irule freshWritesTheory.not_fresh_at_mono >>
-       qexists_tac `si` >> conj_tac >- first_assum ACCEPT_TAC >>
-       (qpat_assum `cenv.ce_return_buf = SOME _` mp_tac ORELSE
-        qpat_assum `cenv.ce_return_pc = SOME _` mp_tac) >>
-       qpat_assum `!x sz. cenv.ce_return_buf = _ ==> _` mp_tac >>
-       qpat_assum `!x sz. cenv.ce_return_pc = _ ==> _` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >> metis_tac[]))) >>
+     `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at ci x` by
+       (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+        qexists_tac `si` >> simp[] >>
+        qpat_assum `!x sz. cenv.ce_return_buf = _ ==> _` (drule_then ACCEPT_TAC)) >>
+     `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at ci x` by
+       (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+        qexists_tac `si` >> simp[] >>
+        qpat_assum `!x sz. cenv.ce_return_pc = _ ==> _` (drule_then ACCEPT_TAC)) >>
+     simp[]) >>
   `!x. vv_operand vv = Var x ==> not_fresh_at ci x` by
     (qpat_assum `compile_expr cenv (expr_type e) e si = (vv,ci)` mp_tac >>
      qpat_assum `local_ptrs_reserved cenv si` mp_tac >>
@@ -3387,15 +3388,18 @@ Proof
      qpat_assum `stmt_state_rel _ ctx func cenv cx mid t` mp_tac >>
      qpat_assum `read_result cx tv mid = (INL v,mid) /\ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     `!aid b sz. FLOOKUP t.vs_allocas aid = SOME (b,sz) ==> b + sz <= t.vs_alloca_next` by
+       (drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >>
+        simp[venomMemDefsTheory.alloca_inv_def, venomMemDefsTheory.alloca_next_valid_def] >>
+        disch_then (ACCEPT_TAC o cj 3)) >>
+     `!n b sz. local_region cenv mid.scopes t n b sz ==> b + sz <= t.vs_alloca_next` by
+       (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyMemoryDefsTheory.body_local_region_frontier) >>
      Cases_on `vv` >>
      gvs[loweringPostsTheory.vv_at_def, contextTheory.vv_operand_def,
          loweringPostsTheory.expr_val_at_def] >>
-     `b + sz <= t.vs_alloca_next` by
-       ((drule_all bodyMemoryDefsTheory.body_local_region_frontier >> simp[]) ORELSE
-        (drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >>
-         simp[venomMemDefsTheory.alloca_inv_def,
-              venomMemDefsTheory.alloca_next_valid_def] >> metis_tac[])) >>
-     decide_tac) >>
+     disj2_tac >> irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `b + sz` >> simp[] >>
+     first_assum (drule_then ACCEPT_TAC)) >>
   `!rt v b.
      val_wf rt v /\
      (val_footprint rt v = 0 \/ b + val_footprint rt v <= t.vs_alloca_next) /\
@@ -6519,12 +6523,21 @@ Proof
     lock_start.vs_current_bb = sb.cs_current_bb /\
     lock_start.vs_inst_idx = LENGTH sb.cs_current_insts /\
     lock_start.vs_transient = s.vs_transient /\ lock_start.vs_call_ctx = s.vs_call_ctx` by
-    (simp[Abbr `lock_start`, Abbr `alloc`, venomStateTheory.update_var_def,
-          ptrDisciplineTheory.allocas_from_def, finite_mapTheory.FLOOKUP_UPDATE, arithmeticTheory.ADD1] >>
-     rpt strip_tac >> TRY decide_tac >>
-     Cases_on `sm.cs_next_id = aid` >> gvs[ptrDisciplineTheory.allocas_from_def] >>
-     qpat_assum `!aid b sz. FLOOKUP mid.vs_allocas aid = SOME (b,sz) ==> _` drule >>
-     simp[]) >>
+    (conj_tac
+     >- simp[Abbr `lock_start`, Abbr `alloc`, venomStateTheory.update_var_def] >>
+     conj_tac
+     >- (simp[Abbr `lock_start`, Abbr `alloc`, venomStateTheory.update_var_def,
+             ptrDisciplineTheory.allocas_from_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+         rpt gen_tac >> Cases_on `sm.cs_next_id = aid`
+         >- simp[] >>
+         simp[] >> strip_tac >>
+         qpat_assum `allocas_from lo mid`
+           (drule_then ACCEPT_TAC o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def])) >>
+     conj_tac
+     >- (simp[Abbr `lock_start`, Abbr `alloc`, venomStateTheory.update_var_def] >>
+         irule arithmeticTheory.LESS_EQ_TRANS >>
+         qexists_tac `mid.vs_alloca_next` >> simp[arithmeticTheory.LESS_EQ_ADD]) >>
+     simp[Abbr `lock_start`, Abbr `alloc`, venomStateTheory.update_var_def, arithmeticTheory.ADD1]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp lock_start` by
     (strip_tac >>
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp mid /\ _`
@@ -10075,9 +10088,10 @@ Proof
                qexistsl_tac [`b`,`cap`] >>
                qpat_assum `EL ((if has_rb then 1 else 0) + i) (bws ++ wd) = EL i wd`
                  (fn th => simp[NoAsms,th,arithmeticTheory.ADD_COMM]) >>
-               rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-                 (qpat_assum `sz + w2n (EL i wd) <= _` mp_tac >>
-                  POP_ASSUM_LIST (K ALL_TAC) >> decide_tac))) >>
+               conj_tac >- first_assum ACCEPT_TAC >>
+               conj_tac >- first_assum ACCEPT_TAC >>
+               qpat_assum `sz + w2n (EL i wd) <= _` mp_tac >>
+               simp[NoAsms, arithmeticTheory.ADD_COMM]) >>
             `!i j b cap c len. i < j /\ j < LENGTH params /\
                ~SND (EL i params) /\ ~SND (EL j params) /\
                op_prov Gd (EL i (sup_ops ++ def_ops)) = SOME (b,cap) /\
@@ -10494,7 +10508,8 @@ Proof
   TRY (MATCH_ACCEPT_TAC (Q.GENL [`e`,`dty`,`esi`,`si`,`vv`,`sm`]
          intcall_args_aggregate_physical_type_mods) >> NO_TAC) >>
   TRY (qx_gen_tac `j` >> strip_tac >>
-       `j < LENGTH args` by decide_tac >>
+       `j < LENGTH args` by
+         (irule arithmeticTheory.LESS_LESS_EQ_TRANS >> qexists_tac `LENGTH es` >> simp[]) >>
        `EL j pvs` by
          (qpat_assum `EL j (TAKE (LENGTH es) pvs)` mp_tac >>
           qpat_assum `j < LENGTH es` mp_tac >> simp_tac std_ss [listTheory.EL_TAKE]) >>
@@ -10692,9 +10707,9 @@ Proof
        irule rich_listTheory.EVERY_DROP >> first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qx_gen_tac `j` >> strip_tac >>
        `j + LENGTH es < LENGTH args` by
-         (qpat_assum `j < LENGTH ds` mp_tac >>
-          qpat_assum `LENGTH ds = LENGTH args - LENGTH es` mp_tac >>
-          POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+         (irule arithmeticTheory.LESS_SUB_ADD_LESS >>
+          qpat_assum `LENGTH ds = LENGTH args - LENGTH es` (SUBST1_TAC o SYM) >>
+          first_assum ACCEPT_TAC) >>
        `j + LENGTH es < LENGTH pvs` by
          (qpat_assum `LENGTH pvs = LENGTH args` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
        `j + LENGTH es < LENGTH (MAP SND args)` by
