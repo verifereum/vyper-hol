@@ -2271,10 +2271,63 @@ Resume for_nonslot_array_head_full_either[reached_address]:
   `!x. vv_operand vv = Var x ==> not_fresh_at sa x` by simp[] >>
   `alloca_history func p` by
     (irule alloca_history_jump >> simp[] >> qexists_tac `s` >> simp[]) >>
+  (* Split instruction ownership at the end of the scaled offset. *)
+  `ci_mono sa sm` by
+    (qpat_assum `emit_op MUL _ sa = _`
+       (MATCH_ACCEPT_TAC o MATCH_MP typedMemoryCopyTheory.typed_copy_emit_op_mono)) >>
+  `ci_mono sm sn` by
+    (qpat_assum `if _ then emit_op ADD [Lit 32w;off_op] sm = _ else _` mp_tac >>
+     Cases_on `bd` >> simp[NoAsms,ci_mono_refl] >>
+     disch_then (MATCH_ACCEPT_TAC o MATCH_MP typedMemoryCopyTheory.typed_copy_emit_op_mono)) >>
+  `ci_mono sa sn` by (irule ci_mono_trans >> qexists_tac `sm` >> simp[]) >>
+  `cs_extends sa sn /\ cs_extends sn saCopy` by
+    (conj_tac
+     >- qpat_assum `ci_mono sa sn` (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def]) >>
+     qpat_assum `emit_op ADD [vv_operand vv;sum_op] sn = _`
+       (ACCEPT_TAC o cj 1 o REWRITE_RULE [ci_mono_def] o
+        MATCH_MP typedMemoryCopyTheory.typed_copy_emit_op_mono)) >>
+  `fn_has_code sa sn func /\ fn_has_code sn saCopy func` by
+    (irule fn_has_code_split >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all (Q.INST [`s` |-> `p`]
-    bodyFullForArrayAddressTheory.for_nonslot_array_address_cursor) >>
+    bodyFullForArrayAddressTheory.array_address_scaled_offset) >>
   disch_then (qspecl_then [`explicit`,`PG`,`Gp`]
+    (qx_choosel_then [`sOff`,`GOff`,`tnOff`] (map_every assume_tac o CONJUNCTS))) >>
+  (* The offset has no provenance; recover the pre-existing base operand. *)
+  `typed_copy_state_frame sa 0 0 p sOff` by simp[] >>
+  `sOff.vs_labels = p.vs_labels` by
+    (qpat_assum `typed_copy_state_frame sa 0 0 p sOff`
+       (mp_tac o REWRITE_RULE [typedMemoryCopyTheory.typed_copy_state_frame_def]) >>
+     simp[venom_state_component_equality]) >>
+  `eval_operand (vv_operand vv) sOff = SOME bw /\
+   op_prov GOff (vv_operand vv) = op_prov Gp (vv_operand vv) /\
+   op_taint tnOff (vv_operand vv) = {}` by
+    (drule_all (Q.INST [`oper` |-> `vv_operand vv`, `off` |-> `0`, `len` |-> `0`]
+        bodyFullForArrayAddressTheory.array_address_saved_operand) >> simp[]) >>
+  drule_all (bodyFullForArrayAddressTheory.array_address_binop |>
+    Q.INST [`opc` |-> `ADD`, `w` |-> `x+y`, `s` |-> `sOff`] |> SRULE []) >>
+  disch_then (qspecl_then [`explicit`,`PG`,`GOff`]
     (qx_choosel_then [`out`,`sCopy`,`GCopy`,`tnCopy`] (map_every assume_tac o CONJUNCTS))) >>
+  drule_all_then (map_every assume_tac o CONJUNCTS)
+    (Q.INST [`t` |-> `sOff`, `z` |-> `sCopy`]
+       bodyFullForArrayAddressTheory.array_address_compose) >>
+  `lookup_var out sCopy = SOME
+    (bw + n2w ((if (case bd of Fixed _ => F | Dynamic _ => T) then 32 else 0) + k * stride))` by
+    (qpat_assum `addr = Var out` (fn eq =>
+       qpat_assum `eval_operand addr sCopy = _`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [eq,eval_operand_def]))) >>
+  `op_taint tnCopy (Var out) = {}` by
+    (qpat_assum `addr = Var out` (fn eq =>
+       qpat_assum `op_taint tnCopy addr = _` (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+  `op_prov GCopy (Var out) = op_prov Gp (vv_operand vv)` by
+    (qpat_assum `addr = Var out` (fn eq =>
+       qpat_assum `op_prov GCopy addr = _` (mp_tac o PURE_REWRITE_RULE [eq])) >>
+     pure_rewrite_tac[first_prov_def] >>
+     qpat_assum `op_prov GOff (vv_operand vv) = _` (pure_rewrite_tac o single) >>
+     qpat_assum `op_prov GOff sum_op = NONE` (pure_rewrite_tac o single) >>
+     Cases_on `op_prov Gp (vv_operand vv)` >> simp[NoAsms]) >>
+  `tnCopy.t_mem = tnp.t_mem /\ tnCopy.t_imm = tnp.t_imm /\
+   tnCopy.t_stor = tnp.t_stor /\ tnCopy.t_trans = tnp.t_trans` by simp[] >>
+  `sCopy.vs_memory = p.vs_memory /\ sCopy.vs_alloca_next = p.vs_alloca_next` by simp[] >>
   suspend "reached_frame"
 QED
 
