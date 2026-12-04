@@ -555,24 +555,7 @@ Proof
   simp[AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem no_ctor_fold_rebase_accumulators[local]:
-  !passes s fn l0 r0 last lm rr final.
-    run_configured_fn_pass_fold runner rpolicy passes unit s fn l0 r0 =
-      SOME (last,lm,rr,final) ==>
-    ?dl dr. lm = l0 ++ dl /\ rr = r0 ++ dr /\
-      !l r. run_configured_fn_pass_fold runner rpolicy passes unit s fn l r =
-        SOME (last,l ++ dl,r ++ dr,final)
-Proof
-  Induct_on `passes`
-  >- (simp[run_configured_fn_pass_fold_def] >> rpt strip_tac >>
-      qexistsl [`[]`, `[]`] >> simp[]) >>
-  rpt gen_tac >> simp[Once run_configured_fn_pass_fold_def, AllCaseEqs()] >>
-  strip_tac >> first_x_assum drule >> strip_tac >>
-  qexistsl [`out.fpo_label_map ++ dl`, `out.fpo_data_relabels ++ dr`] >>
-  simp[run_configured_fn_pass_fold_def, listTheory.APPEND_ASSOC]
-QED
-
-Theorem no_ctor_early_fold:
+Theorem no_ctor_early_fold_empty_relabels[local]:
   raw = mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ALLOCA [Lit n] ["%0"];
@@ -593,7 +576,7 @@ Theorem no_ctor_early_fold:
     unit s raw [] [] = SOME (fn',labels,rels,s') ==>
   fn' = fixed with fn_fmp_signature := SOME
     <| fms_has_fmp_param := F; fms_publishes := F |> /\
-  labels = [] /\
+  labels = [] /\ rels = [] /\
   s' = (if MEM "code_end" s.irs_used_labels then s
         else s with irs_used_labels := "code_end"::s.irs_used_labels)
 Proof
@@ -1810,7 +1793,7 @@ Proof
      decide_tac) >>
   `early = fixed with fn_fmp_signature := SOME
       <| fms_has_fmp_param := F; fms_publishes := F |> /\
-   early_labels = [] /\
+   early_labels = [] /\ early_rels = [] /\
    s1 = (if MEM "code_end" (init_ir_supply dunit).irs_used_labels then
       init_ir_supply dunit else (init_ir_supply dunit) with irs_used_labels :=
       "code_end" :: (init_ir_supply dunit).irs_used_labels)` by
@@ -1822,7 +1805,7 @@ Proof
        (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      qpat_assum `Abbrev (fixed = _)`
        (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     irule no_ctor_early_fold >> qexistsl_tac [`m`, `n`] >>
+     irule no_ctor_early_fold_empty_relabels >> qexistsl_tac [`m`, `n`] >>
      goal_assum (drule_at Any) >>
      simp[IgnAsm `raw = _`, IgnAsm `fixed = _`,
           IgnAsm `Abbrev (raw = _)`, IgnAsm `Abbrev (fixed = _)`] >>
@@ -1836,19 +1819,7 @@ Proof
    s1.irs_used_vars = ["%0"; "%0"; "%0"]` by
     (Cases_on `MEM "code_end" (init_ir_supply dunit).irs_used_labels` >> simp[]) >>
   qpat_x_assum `early_labels = []` SUBST_ALL_TAC >>
-  (* Rebase the late fold for the function calculation. Keep the actual data
-     relabels for the equation describing the output unit. *)
-  `?late_rels. run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
-     CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
-     CFP_Simple VP_CFGNormalization] dunit s1 early [] [] =
-       SOME (last,labels,late_rels,final)` by
-    (qpat_x_assum `run_configured_fn_pass_fold _ _ o1_fn_passes _ _ _ _ _ = _` kall_tac >>
-     qpat_x_assum `run_configured_fn_pass_fold _ _ (_::CFP_Simple VP_LowerDload::_) _ _ _ _ _ = _` kall_tac >>
-     drule no_ctor_fold_rebase_accumulators >> simp[NoAsms] >>
-     disch_then (qx_choose_then `dr` strip_assume_tac) >>
-     first_x_assum (qspecl_then [`[]`, `[]`] mp_tac) >>
-     simp[] >> metis_tac[]) >>
+  qpat_x_assum `early_rels = []` SUBST_ALL_TAC >>
   qabbrev_tac `ordered = (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 3 ASSIGN [Lit n] ["formal_var_0"];
@@ -1864,7 +1835,8 @@ Proof
          <| fms_has_fmp_param := F; fms_publishes := F |> |>` >>
   `last = ordered /\ labels = []` by
     (irule no_ctor_fixed_late_result >>
-     goal_assum (drule_at (Pat `run_configured_fn_pass_fold _ _ _ _ _ _ [] [] = _`)) >>
+     goal_assum (drule_at (Pat `run_configured_fn_pass_fold _ _
+       (_::CFP_Simple VP_SimplifyCFG::_) _ _ _ [] [] = _`)) >>
      qexistsl_tac [`m + w2n n`, `[(Allocation 0,m,w2n n)]`, `n`, `n2w m`] >>
      simp[Abbr `ordered`, Abbr `fixed`]) >>
   qpat_x_assum `apply_unit_label_map _ _ = _` mp_tac >>
