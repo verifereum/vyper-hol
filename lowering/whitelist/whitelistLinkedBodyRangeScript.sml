@@ -142,20 +142,3 @@ Proof
   `b = Literal tb (IntL j)` by metis_tac[imported_single_int_literal] >>
   gvs[] >> drule type_stmt_for_range_literal_bounds >> simp[INT_LT_IMP_LE]
 QED
-
-Theorem linked_checked_range_literals:
-  check_contract mode layouts addr mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  (src = NONE \/ imported_expr_refs_ok a /\ imported_expr_refs_ok b) /\
-  type_stmt env ret (For x ty (Range a b) n lbody) = SOME env' /\
-  IS_SOME (type_stmt env ret
-    (For x ty (Range (subst_consts_expr_mods (consts_env_mods mods) a)
-                      (subst_consts_expr_mods (consts_env_mods mods) b)) n body')) /\
-  subst_consts_expr (module_consts_env tops []) a = Literal ta (IntL i) /\
-  subst_consts_expr (module_consts_env tops []) b = Literal tb (IntL j) ==>
-  supported_integer_type ty /\ i <= j /\ n = Num (j - i)
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `src = NONE ==> ALOOKUP mods NONE = SOME tops` by (strip_tac >> gvs[]) >>
-  drule_all linked_checked_range_literals_on_main >> simp[]
-QED

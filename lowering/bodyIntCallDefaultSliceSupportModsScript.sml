@@ -120,10 +120,7 @@ Proof
      simp[artifact_env_def]) >>
   irule slice_supported_from_data >>
   qexistsl [`addr`,`art`,`layouts`,`mode`,`mods`,`src`] >> simp[] >>
-  drule_then (assume_tac o cj 1) check_contract_artifact_fields >>
-  drule_then strip_assume_tac check_contract_nonsig_maps >>
-  gen_tac >> PairCases_on `k` >> rpt strip_tac >>
-  gvs[] >> drule_all_then ACCEPT_TAC artifact_assignable_bare_global_lookup
+  drule_then ACCEPT_TAC checked_assignable_globals
 QED
 
 Theorem intcall_default_slice_support_mods:

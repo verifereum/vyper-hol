@@ -16,28 +16,6 @@ Proof
   qpat_x_assum `_ = c` (SUBST1_TAC o SYM) >> simp[]
 QED
 
-Theorem array_copy_scope_not_local[local]:
-  cenv_top_ext c bc (FEMPTY :: es.scopes) /\
-  lookup_scopes id es.scopes = NONE /\
-  local_ptrs_reserved bc sb /\
-  FLOOKUP bc.ce_vars id = SOME (PtrVar (Var xd) cap) ==>
-  not_local_ptr c es.scopes xd /\ not_local_ptr bc (FEMPTY :: es.scopes) xd
-Proof
-  strip_tac >>
-  `not_local_ptr bc (FEMPTY :: es.scopes) xd` by
-    (irule local_ptrs_reserved_not_live >>
-     conj_tac >- (qexistsl [`id`,`cap`] >> simp[lookup_scopes_def]) >>
-     qexists_tac `sb` >> simp[]) >>
-  drule_then assume_tac array_copy_scope_imm_base >>
-  fs[not_local_ptr_def,lookup_scopes_def] >>
-  rpt strip_tac >>
-  qpat_x_assum `cenv_top_ext _ _ _` (strip_assume_tac o REWRITE_RULE [cenv_top_ext_def]) >>
-  rename1 `lookup_scopes name es.scopes = SOME ent` >>
-  `FLOOKUP bc.ce_vars name = FLOOKUP c.ce_vars name` by
-    (CCONTR_TAC >> res_tac >> gvs[]) >>
-  metis_tac[]
-QED
-
 Theorem array_copy_install_state[local]:
   stmt_state_rel H ctx func c cx es s /\
   cenv_top_ext c bc (FEMPTY :: es.scopes) /\
@@ -205,7 +183,7 @@ Theorem for_nonslot_array_install_copy_scope:
 Proof
   strip_tac >>
   drule_all_then assume_tac bodyFullForArrayItemReservedTheory.array_item_reserved_at_entry >>
-  drule_all_then strip_assume_tac array_copy_scope_not_local >>
+  drule_all_then strip_assume_tac bodyFullForArrayItemReservedTheory.array_item_not_local >>
   qexists_tac `es with scopes :=
     (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes` >>
   conj_tac >- simp[read_result_def,return_def] >>

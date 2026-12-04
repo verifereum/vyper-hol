@@ -3094,6 +3094,23 @@ Proof
 QED
 
 (* Every target a local. *)
+Theorem tuple_stmt_const_name_free:
+  contract_inv mods exps ctx cenv cx /\ stmt_exprs_ok cenv s ==>
+  ~supported_stmt_expr_exists (const_name_root cx) s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!x. const_name_root cx x ==> const_name_root_mods cenv.ce_modules x` by
+    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+     drule_then assume_tac bodyInvCodePropsTheory.contract_inv_module_codes >>
+     Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
+     rename1 `cx_const_name cx nsid` >> PairCases_on `nsid` >>
+     simp[cx_const_name_def,cx_const_name_mods_def] >>
+     Cases_on `ALOOKUP mods NONE` >> fs[cx_tops_def,constSubstTheory.module_consts_env_def]) >>
+  strip_tac >> drule stmt_exprs_ok_module_const_name_free >> disch_then irule >>
+  irule (cj 1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
+  qexists_tac `const_name_root cx` >> simp[]
+QED
+
 Theorem body_assign_tuple_locals_full:
   !cx ids e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
@@ -3134,20 +3151,9 @@ Theorem body_assign_tuple_locals_full:
       (eval_stmt cx (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule bodyInvCodePropsTheory.contract_inv_cenv_modules >> disch_tac >>
-  drule bodyInvCodePropsTheory.contract_inv_module_codes >> disch_tac >>
-  `!x. const_name_root cx x ==> const_name_root_mods cenv.ce_modules x` by
-    (Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
-     rename1 `cx_const_name cx nsid` >> PairCases_on `nsid` >>
-     simp[cx_const_name_def,cx_const_name_mods_def] >>
-     Cases_on `ALOOKUP mods NONE` >>
-     fs[cx_tops_def,constSubstTheory.module_consts_env_def]) >>
   `~supported_stmt_expr_exists (const_name_root cx)
        (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)` by
-    (strip_tac >> drule stmt_exprs_ok_module_const_name_free >>
-     disch_then irule >>
-     irule (CONJUNCT1 loweringShapeSourceTheory.supported_stmt_expr_exists_mono) >>
-     qexists_tac `const_name_root cx` >> simp[]) >>
+    (drule_all_then ACCEPT_TAC tuple_stmt_const_name_free) >>
   irule body_assign_tuple_targets_word_full >> simp[] >>
   qexistsl_tac [`bindings`, `env`, `env'`, `exps`, `mods`, `stops`, `tops`] >>
   simp[EVERY_MAP] >> first_assum ACCEPT_TAC

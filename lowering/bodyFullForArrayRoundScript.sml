@@ -3,7 +3,7 @@ Theory bodyFullForArrayRound
 Ancestors
   compileUnit gasContext[qualified,ignore_grammar] bodyFullShared[qualified,ignore_grammar] stmtSimProps[qualified,ignore_grammar]
   bodyFullShadowBodyInv
-  bodyFullForArrayElementPrepare bodyFullForArray
+  bodyFullForArray
   bodyFullForArrayAddress[qualified,ignore_grammar]
   bodyFullForArrayAddressEntry[qualified,ignore_grammar]
   bodyFullForArrayReachedCopy[qualified,ignore_grammar]
@@ -1944,7 +1944,7 @@ Proof
 QED
 
 (* Execute the nonempty test and the actual indexed copy before calling the body. *)
-Theorem for_nonslot_array_head_full_either[local]:
+Theorem for_nonslot_array_reached_head_full[local]:
   for_nonslot_layout (c, id, fty, e, sty, bd, ret_ty, loop_body)
     (func, shadow_func)
     (sa0, vv, sbExpr, shadow_sa0, shadow_sbExpr, loc, len_op, saL)
@@ -1954,8 +1954,7 @@ Theorem for_nonslot_array_head_full_either[local]:
     (sbBody, sj, sb, shadow_sbCopy, shadow_sbBody) /\
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ c.ce_alloca_locals /\ fn_inst_ids_distinct func /\
-  ((?bindings. supported_stmt tops bindings (For id fty (Array e) bound loop_body)) \/
-   (!H. dead_lo_ok H (DF H) lo c cx)) /\
+  (!H. dead_lo_ok H (DF H) lo c cx) /\
   type_stmt env ret_ty (For id fty (Array e) bound loop_body) = SOME env' /\
   stmt_exprs_ok c (For id fty (Array e) bound loop_body) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\
@@ -2114,7 +2113,6 @@ Proof
          (ACCEPT_TAC o REWRITE_RULE[alloca_frame_def]) >>
      conj_tac >> qpat_assum `alloca_frame c es0 sa0 s0 c es s`
        (ACCEPT_TAC o REWRITE_RULE[alloca_frame_def])) >>
-  (* Both routes supply the same prepared cursor and frame packet. *)
   `?v eb t Gf tnf.
     read_result cx (EL k vs) es = (INL v,es) /\
     value_has_type dtv v /\ val_wf dtv v /\
@@ -2150,15 +2148,7 @@ Proof
       (!name b len. local_region c es0.scopes s0 name b len ==>
         off + sz <= b \/ b + len <= off) /\
       off <= i /\ i < off + sz /\ i IN tnf.t_mem ==> i IN tn0.t_mem)` by
-    (qpat_x_assum `(?bindings. supported_stmt tops bindings _) \/ _` DISJ_CASES_TAC
-     >- (pop_assum (qx_choose_then `bindings` assume_tac) >>
-         mp_tac (Q.INST
-           [`s` |-> `p`, `G` |-> `Gp`, `tn` |-> `tnp`,
-            `offOp` |-> `off_op`, `sumOp` |-> `sum_op`,
-            `dyn` |-> `(case bd of Fixed _ => F | Dynamic _ => T)`]
-           bodyFullForArrayElementPrepareTheory.for_nonslot_array_element_prepare_full) >>
-         (impl_tac >- suspend "prepare_inputs") >> disch_then ACCEPT_TAC) >>
-     suspend "reached_address") >>
+    (suspend "reached_address") >>
   `body_stmts_full_ok_mods mods exps cx loop_body` by
     (qpat_assum `body_for_full_ok_mods mods exps cx dtv id loop_body vs`
        (MATCH_MP_TAC o REWRITE_RULE [bodyFullPredsModsTheory.body_for_full_ok_mods_def]) >>
@@ -2180,42 +2170,7 @@ Proof
   conj_tac >- suspend "capture_frames" >>
   suspend "push_body_scope"
 QED
-Resume for_nonslot_array_head_full_either[prepare_inputs]:
-  markerLib.RESUME_TAC >> (
-  simp[exprSimPropsTheory.immutable_holds_memory_cong] >>
-     rpt conj_tac
-     >- (qpat_assum `c.ce_modules = mods` (once_rewrite_tac o single o SYM) >>
-         first_assum ACCEPT_TAC)
-     >- (qpat_assum `loc = _` (pure_rewrite_tac o single o SYM) >>
-         strip_tac >>
-         drule exprSimPropsTheory.immutable_holds_memory_cong >>
-         disch_then (pure_rewrite_tac o single) >>
-         qpat_assum `loc = LocCode ==> immutable_holds _ _ _ _ _ _ _`
-           (drule_then ACCEPT_TAC))
-     >- (rpt strip_tac >>
-         `not_fresh_at saL root` by
-           (qpat_assum `!name root sz. FLOOKUP c.ce_vars name = _ ==> _`
-             (drule_then ACCEPT_TAC)) >>
-         qpat_assum `!name path root sz w. _ ==> lookup_var root s = SOME w`
-           (drule_all_then assume_tac) >> simp[])
-     >- first_assum ACCEPT_TAC
-     >- (qpat_assum `let hdr = _ in if 0 < hdr then emit_op ADD _ sm = _ else _`
-           (mp_tac o PURE_REWRITE_RULE [LET_THM]) >>
-         Cases_on `bd` >> simp[arithmeticTheory.GREATER_DEF])
-     >- metis_tac[]
-     >- (goal_assum (drule_at (Pat `MEM _ (fn_insts func)`)) >> metis_tac[])
-     >- first_assum ACCEPT_TAC
-     >- (irule return_buf_frame_frame >> qexistsl [`c`,`p`,`saL`] >> simp[])
-     >- (irule alloca_history_jump >> simp[] >> qexists `s` >> simp[])
-     >- (pure_rewrite_tac [allocas_from_def] >>
-         qpat_assum `p.vs_allocas = s.vs_allocas` (pure_rewrite_tac o single) >>
-         qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def]))
-     >> simp[Abbr `p`, allocas_below_fmp_def, jump_to_def, update_var_def] >>
-        fs[allocas_below_fmp_def])
-QED
-
-(* The linked arm uses the same p/Gp/tnp cursor as the legacy arm. *)
-Resume for_nonslot_array_head_full_either[reached_address]:
+Resume for_nonslot_array_reached_head_full[reached_address]:
   `vs = MAP Value (array_elements (ArrayTV stv bd) av)` by
     fs[extract_elements_def] >>
   drule bodyFullForFactsTheory.type_stmt_for_projection >> strip_tac >>
@@ -2331,7 +2286,7 @@ Resume for_nonslot_array_head_full_either[reached_address]:
   suspend "reached_frame"
 QED
 
-Resume for_nonslot_array_head_full_either[reached_frame]:
+Resume for_nonslot_array_reached_head_full[reached_frame]:
   `typed_copy_state_frame sa 0 0 p sCopy` by simp[] >>
   drule_all_then (map_every assume_tac o CONJUNCTS o SPEC_ALL)
     bodyFullForArrayAddressEntryTheory.for_nonslot_array_address_entry_frame >>
@@ -2367,7 +2322,7 @@ Resume for_nonslot_array_head_full_either[reached_frame]:
   suspend "reached_copy"
 QED
 
-Resume for_nonslot_array_head_full_either[reached_code]:
+Resume for_nonslot_array_reached_head_full[reached_code]:
   strip_tac >> conj_tac
   >- (`sCopy.vs_memory = s.vs_memory` by simp[] >>
       drule exprSimPropsTheory.immutable_holds_memory_cong >>
@@ -2385,7 +2340,7 @@ Resume for_nonslot_array_head_full_either[reached_code]:
   Cases_on `vv` >> simp[vv_location_def,vv_operand_def,ptr_vv_ok_def]
 QED
 
-Resume for_nonslot_array_head_full_either[reached_copy]:
+Resume for_nonslot_array_reached_head_full[reached_copy]:
   Q.SUBGOAL_THEN
     `?v t Gf tnf.
       EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
@@ -2418,7 +2373,7 @@ Resume for_nonslot_array_head_full_either[reached_copy]:
   suspend "reached_outer"
 QED
 
-Resume for_nonslot_array_head_full_either[reached_copy_inputs]:
+Resume for_nonslot_array_reached_head_full[reached_copy_inputs]:
   irule bodyFullForArrayReachedCopyTheory.for_nonslot_array_reached_copy_at_address >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -2436,7 +2391,7 @@ Resume for_nonslot_array_head_full_either[reached_copy_inputs]:
   suspend "reached_copy_memory"
 QED
 
-Resume for_nonslot_array_head_full_either[reached_copy_code]:
+Resume for_nonslot_array_reached_head_full[reached_copy_code]:
   disch_tac >>
   qpat_assum `!H. dead_lo_ok H (DF H) lo c cx` (qspec_then `H0` assume_tac) >>
   qpat_assum `loc = LocCode ==> immutable_holds _ _ _ _ _ _ sCopy /\ _`
@@ -2450,7 +2405,7 @@ Resume for_nonslot_array_head_full_either[reached_copy_code]:
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume for_nonslot_array_head_full_either[reached_copy_memory]:
+Resume for_nonslot_array_reached_head_full[reached_copy_memory]:
   disch_tac >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
@@ -2495,7 +2450,7 @@ Resume for_nonslot_array_head_full_either[reached_copy_memory]:
   conj_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
 
-Resume for_nonslot_array_head_full_either[reached_scope]:
+Resume for_nonslot_array_reached_head_full[reached_scope]:
   irule bodyFullForArrayScopeInstallTheory.for_nonslot_array_install_copy_scope >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists_tac `sbCopy` >> first_assum ACCEPT_TAC) >>
@@ -2505,7 +2460,7 @@ Resume for_nonslot_array_head_full_either[reached_scope]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume for_nonslot_array_head_full_either[reached_outer]:
+Resume for_nonslot_array_reached_head_full[reached_outer]:
   `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (p,Gp,tnp) [] (OK t,Gf,tnf)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl [`GCopy`,`sCopy`,`tnCopy`] >> simp[]) >>
   `typed_copy_state_frame sa (w2n dw) capacity sCopy t` by
@@ -2551,7 +2506,7 @@ Resume for_nonslot_array_head_full_either[reached_outer]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume for_nonslot_array_head_full_either[body_entry_separation]:
+Resume for_nonslot_array_reached_head_full[body_entry_separation]:
   qpat_assum `stmt_state_rel H0 ctx func c cx es s`
     (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule
        bodyFullSharedTheory.return_buf_sep_allocated_local) >>
@@ -2583,7 +2538,7 @@ Resume for_nonslot_array_head_full_either[body_entry_separation]:
   first_assum ACCEPT_TAC
 QED
 
-Resume for_nonslot_array_head_full_either[capture_frames]:
+Resume for_nonslot_array_reached_head_full[capture_frames]:
   `!x. not_fresh_at saL x ==> lookup_var x t = lookup_var x s /\
      FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)` by
     (rpt strip_tac >>
@@ -2744,7 +2699,7 @@ Resume for_nonslot_array_head_full_either[capture_frames]:
        mp_tac >> simp[]
 QED
 
-Resume for_nonslot_array_head_full_either[body_position_reachable]:
+Resume for_nonslot_array_reached_head_full[body_position_reachable]:
   `~block_is_terminated saCopy` by
     (drule exprOpenPrimitivesTheory.emit_op_nonterminator_open >> simp[is_terminator_def]) >>
   `acyclic_struct_metadata c.ce_struct_fields` by
@@ -2768,7 +2723,7 @@ Resume for_nonslot_array_head_full_either[body_position_reachable]:
   drule contextRawReachableTheory.frag_reachable_trans >> metis_tac[]
 QED
 
-Resume for_nonslot_array_head_full_either[capture_copy_frame]:
+Resume for_nonslot_array_reached_head_full[capture_copy_frame]:
   rewrite_tac[alloca_frame_def] >> rpt gen_tac >> strip_tac >>
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
     `off + sz <= w2n dw \/ w2n dw + capacity <= off`
@@ -2796,7 +2751,7 @@ Resume for_nonslot_array_head_full_either[capture_copy_frame]:
   qpat_assum `!n b sz'. local_region c es.scopes p n b sz' ==> _` (drule_then ACCEPT_TAC)
 QED
 
-Resume for_nonslot_array_head_full_either[capture_copy_taint]:
+Resume for_nonslot_array_reached_head_full[capture_copy_taint]:
   rpt gen_tac >> strip_tac >>
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
     `off + sz <= w2n dw \/ w2n dw + capacity <= off`
@@ -2814,7 +2769,7 @@ Resume for_nonslot_array_head_full_either[capture_copy_taint]:
   simp[] >> disch_then irule >> first_assum ACCEPT_TAC
 QED
 
-Resume for_nonslot_array_head_full_either[push_body_scope]:
+Resume for_nonslot_array_reached_head_full[push_body_scope]:
   drule bodyFullForFactsTheory.type_stmt_for_projection >> strip_tac >>
   `eb =
       es with scopes :=
@@ -2866,54 +2821,7 @@ Resume for_nonslot_array_head_full_either[push_body_scope]:
   qexistsl [`c`,`p`,`saL`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise for_nonslot_array_head_full_either[local]
-
-(* The owner-supported route keeps the original head interface. *)
-Theorem for_nonslot_array_head_full:
-  for_nonslot_layout (c, id, fty, e, sty, bd, ret_ty, loop_body)
-    (func, shadow_func)
-    (sa0, vv, sbExpr, shadow_sa0, shadow_sbExpr, loc, len_op, saL)
-    (bc, saD, saA, xd, capacity, aidItem)
-    (entry, cond, bod, incr, exit, idx, invalid, valid, done_var, next_var)
-    (sa, stride, off_op, sm, sum_op, sn, addr, saCopy, sbCopy)
-    (sbBody, sj, sb, shadow_sbCopy, shadow_sbBody) /\
-  (contract_inv mods exps ctx c cx /\
-     module_body_inv mods c.ce_module tops c cx) /\ c.ce_alloca_locals /\ fn_inst_ids_distinct func /\
-  supported_stmt tops bindings (For id fty (Array e) bound loop_body) /\
-  type_stmt env ret_ty (For id fty (Array e) bound loop_body) = SOME env' /\
-  stmt_exprs_ok c (For id fty (Array e) bound loop_body) /\
-  evaluate_type (get_tenv cx) fty = SOME dtv /\
-  body_for_full_ok_mods mods exps cx dtv id loop_body vs /\
-  storage_trace_domain cx st0 es.storage_trace /\
-  return_buf_sep d c es s /\
-  s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    for_nonslot_live exps (DF H, lo, d, ctx, func, cx, c, id, env, loop_body)
-      (es0, sa0, s0, G0, tn0)
-      (e, sbExpr, saL, loc, vv, bd, stv, vs, rv, av, xs, em, u, Gu, tu)
-      (len_op, idx, bw) (xd, dw, capacity, aidItem)
-      (H, k, a::rs, es, c, es, G, tn, s)) ==>
-  ?v eb t Gf tnf.
-    read_result cx a es = (INL v,es) /\
-    push_scope_with_var id dtv v es = (INL (),eb) /\
-    value_has_type dtv v /\ val_wf dtv v /\
-    !H. valid_horizon cx st0 H es.storage_trace ==>
-      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
-      return_buf_sep d bc eb t /\
-      for_nonslot_body_entry exps (DF H, lo, d, ctx, func, cx, c, id, env, loop_body)
-        (es0, sa0, s0, G0, tn0)
-        (e, sbExpr, saL, loc, vv, bd, stv, vs, rv, av, xs, em, u, Gu, tu)
-        (len_op, idx, bw) (xd, dw, capacity, aidItem)
-        (bc, extend_local env id fty F, sbCopy, dtv, v) (H, k, a::rs, es, eb, Gf, tnf, t)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
-    `(?bs. supported_stmt tops bs (For id fty (Array e) bound loop_body)) \/
-     (!H. dead_lo_ok H (DF H) lo c cx)`
-  >- (disj1_tac >> qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
-  drule_all for_nonslot_array_head_full_either >>
-  disch_then (qspecl_then [`explicit`,`PG`] ACCEPT_TAC)
-QED
+Finalise for_nonslot_array_reached_head_full[local]
 
 val _ = Parse.hide "body";
 
@@ -4602,11 +4510,7 @@ Resume for_nonslot_array_round_contracts_at_with_prefix[cons]:
     (qx_gen_tac `H` >> disch_tac >>
      qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> z.vs_current_bb = _ /\ _`
        (qspec_then `H` (drule_then mp_tac)) >> simp[NoAsms, Abbr `Live`]) >>
-  Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
-    `(?bs. supported_stmt tops bs (For id fty (Array e) n loop_body)) \/
-     (!H. dead_lo_ok H (DF H) lo c cx)`
-  >- (disj2_tac >> first_assum ACCEPT_TAC) >>
-  drule_all for_nonslot_array_head_full_either >>
+  drule_all for_nonslot_array_reached_head_full >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
     (qx_choosel_then [`v`,`eb`,`t`,`Gf`,`tnf`] strip_assume_tac)) >>
   suspend "cons_body"

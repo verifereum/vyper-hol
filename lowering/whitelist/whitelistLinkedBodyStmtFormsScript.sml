@@ -252,29 +252,3 @@ Proof
   gvs[type_stmt_def, supported_stmt_def, AllCaseEqs(), imported_stmt_refs_ok_def,
       supported_expr_def] >> metis_tac[]
 QED
-
-Theorem linked_stmt_leaf_supported:
-  linked_body_env tops src tenv env /\
-  FDOM env.var_types SUBSET set (MAP FST bindings) /\
-  (!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==>
-          FLOOKUP env.bare_globals k = SOME ty) /\
-  ALOOKUP mods src = SOME tops /\ custom_errors_stmt_ok mods s /\
-  (src = NONE \/ imported_stmt_refs_ok s) /\
-  (!e. well_typed_expr env e /\ (src = NONE \/ imported_expr_refs_ok e) ==>
-       supported_pure_expr tops e) /\
-  (!es. well_typed_exprs env es /\ (src = NONE \/ imported_exprs_refs_ok es) ==>
-        EVERY (supported_pure_expr tops) es) /\
-  (!bt vt. type_place_target env bt = SOME vt /\
-           (src = NONE \/ imported_base_target_refs_ok bt) ==>
-           EVERY (supported_pure_expr tops) (target_indices bt)) /\
-  type_stmt env ret s = SOME env' /\
-  (!c yes no. s <> If c yes no) /\ (!x ty it n b. s <> For x ty it n b) ==>
-  supported_stmt tops bindings s
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `src = NONE ==> ALOOKUP mods NONE = SOME tops` by (strip_tac >> gvs[]) >>
-  irule linked_stmt_leaf_supported_on_main >> pure_asm_rewrite_tac[] >>
-  simp[] >>
-  qexistsl_tac [`env`, `env'`, `mods`, `ret`, `src`, `tenv`] >>
-  pure_asm_rewrite_tac[] >> simp[]
-QED

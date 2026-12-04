@@ -1,7 +1,7 @@
 (* Linked source readiness for a computed range bound. *)
 Theory bodyRangeEndpointPre
 Ancestors
-  bodyLinkedCallResolution bodyInvCodeProps bodyExprPreFacts allocLimitsProps
+  bodyInvCodeProps bodyExprPreFacts allocLimitsProps
   supportedExprs supportedExprTraverse compileUnit bodyInvSplit exprSimHypsDefs
   list bodySim bodyInvMetadataProps bodyStorageCases vyperTypeCallStackSoundness
   vyperTypeSystem vyperTypeInvariants whitelistCheckerDecls
@@ -21,10 +21,7 @@ Theorem range_bound_body_pre_mods:
 Proof
   strip_tac >>
   `supported_expr (main_module mods) e` by simp[supported_expr_def] >>
-  drule_then assume_tac supported_expr_no_evm_run >>
-  drule_then assume_tac supported_expr_main_calls >>
-  drule_then assume_tac (cj 1 well_typed_int_calls_fn_sigs) >>
-  drule_all_then assume_tac supported_body_calls_resolve >>
+  drule_all_then strip_assume_tac supported_expr_body_calls_mods >>
   drule_then assume_tac contract_inv_type_env >>
   drule_then assume_tac (cj 1 alloc_limits_expr_exists) >>
   drule_then assume_tac alloc_limits_expr_not_extcode >>

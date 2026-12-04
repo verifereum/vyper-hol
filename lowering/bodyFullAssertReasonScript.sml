@@ -84,7 +84,9 @@ Proof
   rpt gen_tac >> strip_tac >>
   `expr_body_pre_mods mods cenv cx env e es` by
     (irule assert_reason_condition_source_pre_mods >>
-     rpt (CHANGED_TAC (first_assum (irule_at Any))) >> first_assum ACCEPT_TAC) >>
+     rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+     fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def] >>
+     first_assum ACCEPT_TAC) >>
   `expr_type e = BaseT BoolT` by fs[type_stmt_assert_reason] >>
   `expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx (BaseT BoolT) e es` by

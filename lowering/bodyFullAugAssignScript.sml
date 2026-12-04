@@ -1,15 +1,7 @@
-(*
- * Augmented assignment over the finite-horizon joint judgment.
- * Stated over the finite-horizon full family (bodySimFull), one sub-shape
- * per S1 dispatch arm of bodySimStmtCases/bodySimDeclCases, so the case in
- * bodyFullCases closes by the same case split.
- *
- * TOP-LEVEL: the body_*_full sub-shape theorems below.
- *)
 Theory bodyFullAugAssign
 Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_grammar]
   stateRelProj exprBodyPreProps[qualified,ignore_grammar]
-  bodyTypedTargetScope augAssignFullTargetRoutes augAssignFullToplevelRoute augAssignFullEntryPre augAssignFullCodeStages
+  bodyTypedTargetScope augAssignFullTargetRoutes augAssignFullEntryPre augAssignFullCodeStages
   augAssignFullBindStages augAssignFullSourceReplay augAssignFullRhsSaved
   augAssignFullLoad augAssignFullImmutableValidLoad augAssignFullImmutableCertificate
   augAssignFullStageFrames augAssignFullImmutableStageFrames augAssignFullWriteback
@@ -41,7 +33,7 @@ Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_gram
   vyperTypeEnv[qualified,ignore_grammar] exprLoweringProps[qualified,ignore_grammar]
   valueEncodingProps[qualified,ignore_grammar] loweringStateRelDefs[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
-  bodyAugOrdinaryPre augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignFullLinkedSource augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry augAssignLinkedRhsPre bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods bodyActiveStmtCallsMods bodyInvMetadataProps bodyExprPreFacts allocLimitsProps popTargetPre bodySimAugPlaceLoad bodyCallSupport vyperTypeCallStackSoundness vyperTypeCallGraph supportedStmtTraverse supportedExprTraverse targetPlaceLive supportedExprs targetPlaceSimCasesBase augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
+  augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods bodyActiveStmtCallsMods bodyInvMetadataProps bodyExprPreFacts allocLimitsProps popTargetPre bodySimAugPlaceLoad bodyCallSupport vyperTypeCallStackSoundness vyperTypeCallGraph supportedStmtTraverse supportedExprTraverse targetPlaceLive supportedExprs targetPlaceSimCasesBase augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
   bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   targetIndexPreProjection[qualified,ignore_grammar]
 
@@ -105,172 +97,6 @@ Proof
   qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s0`,`sa`] >> simp[]
 QED
 
-(* A local. *)
-Theorem body_augassign_local_full:
-  !cx aty bop id e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
-       eval_target_place cx (NameTarget id) s'' = (INL p,t') /\
-       read_place cx p s'3' = (INL cur,t'') /\
-       place_type_value cx p s'4' = (INL ptv,t'3') ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    body_base_target_full_ok_mods mods exps cx (NameTarget id) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty (NameTarget id) bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty (NameTarget id) bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AugAssign aty (NameTarget id) bop e) = SOME env' /\
-    stmt_exprs_ok cenv (AugAssign aty (NameTarget id) bop e) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (AugAssign aty (NameTarget id) bop e) /\
-    call_evaluation_safe cx (int_calls_stmt (AugAssign aty (NameTarget id) bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AugAssign aty (NameTarget id) bop e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty (NameTarget id) bop e)))
-      (eval_stmt cx (AugAssign aty (NameTarget id) bop e)) es
-Proof
-  suspend "use_ordinary"
-QED
-
-(* A scalar top-level variable. *)
-Theorem body_augassign_toplevel_word_full:
-  !cx aty bop nsid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
-       eval_target_place cx (TopLevelNameTarget nsid) s'' = (INL p,t') /\
-       read_place cx p s'3' = (INL cur,t'') /\
-       place_type_value cx p s'4' = (INL ptv,t'3') ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    body_base_target_full_ok_mods mods exps cx (TopLevelNameTarget nsid) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty (TopLevelNameTarget nsid) bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty (TopLevelNameTarget nsid) bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AugAssign aty (TopLevelNameTarget nsid) bop e) = SOME env' /\
-    stmt_exprs_ok cenv (AugAssign aty (TopLevelNameTarget nsid) bop e) /\
-    ~supported_stmt_expr_exists
-      (unallocated_bare_global_root cenv env) (AugAssign aty (TopLevelNameTarget nsid) bop e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty (TopLevelNameTarget nsid) bop e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (AugAssign aty (TopLevelNameTarget nsid) bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    FLOOKUP env.bare_global_assignable nsid = NONE /\
-    (?src id ts tr slot. nsid = (src,id) /\
-      get_module_code cx src = SOME ts /\
-      find_var_decl_by_name id ts = SOME (StorageVarDecl tr aty,id) /\
-      lookup_var_slot_from_layout cx tr src id = SOME slot) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AugAssign aty (TopLevelNameTarget nsid) bop e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty (TopLevelNameTarget nsid) bop e)))
-      (eval_stmt cx (AugAssign aty (TopLevelNameTarget nsid) bop e)) es
-Proof
-  suspend "use_ordinary"
-QED
-
-(* A field of a struct local. *)
-Theorem body_augassign_attr_local_full:
-  !cx aty bop id fld e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
-       eval_target_place cx (AttributeTarget (NameTarget id) fld) s'' = (INL p,t') /\
-       read_place cx p s'3' = (INL cur,t'') /\
-       place_type_value cx p s'4' = (INL ptv,t'3') ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    body_base_target_full_ok_mods mods exps cx (AttributeTarget (NameTarget id) fld) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e) = SOME env' /\
-    stmt_exprs_ok cenv (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e) /\
-    ~supported_stmt_expr_exists
-      (unallocated_bare_global_root cenv env) (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e)))
-      (eval_stmt cx (AugAssign aty (AttributeTarget (NameTarget id) fld) bop e)) es
-Proof
-  suspend "use_ordinary"
-QED
-
-(* A field of a storage struct. *)
-Theorem body_augassign_attr_storage_full:
-  !cx aty bop nsid fld e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
-       eval_target_place cx (AttributeTarget (TopLevelNameTarget nsid) fld) s'' = (INL p,t') /\
-       read_place cx p s'3' = (INL cur,t'') /\
-       place_type_value cx p s'4' = (INL ptv,t'3') ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    body_base_target_full_ok_mods mods exps cx (AttributeTarget (TopLevelNameTarget nsid) fld) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e) = SOME env' /\
-    stmt_exprs_ok cenv (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e) /\
-    ~supported_stmt_expr_exists
-      (unallocated_bare_global_root cenv env) (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    FLOOKUP env.bare_global_assignable nsid = NONE /\
-    (?src id ts tr slot sid. nsid = (src,id) /\
-      get_module_code cx src = SOME ts /\
-      find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
-      lookup_var_slot_from_layout cx tr src id = SOME slot) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)))
-      (eval_stmt cx (AugAssign aty (AttributeTarget (TopLevelNameTarget nsid) fld) bop e)) es
-Proof
-  suspend "use_ordinary"
-QED
-
 Theorem augassign_linked_sep_outcome[local]:
   return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
   local_ptrs_reserved cenv sa /\
@@ -324,8 +150,6 @@ Theorem augassign_nested_immutable_pre_full[local]:
      module_body_inv mods cenv.ce_module tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     target_indices_pre_mods mods cenv cx env t /\
-    (!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
-            expr_body_pre_mods mods cenv cx env ix s) /\
     (!s. expr_sim_inv_mods mods cenv cx env s ==>
          expr_body_pre_mods mods cenv cx env e s) /\
     body_const_cells_agree mods cx env es /\
@@ -354,6 +178,7 @@ Theorem augassign_nested_immutable_pre_full[local]:
       (eval_stmt cx (AugAssign aty t bop e)) es
 Proof
   rpt gen_tac >> strip_tac >>
+  drule_then assume_tac targetIndexPreProjectionTheory.target_indices_pre_mods_index >>
   drule (cj 1 aug_place_typing) >> strip_tac >>
   drule_all aug_place_typing_word_mods >> strip_tac >>
   `IS_SOME (type_place_target env t)` by simp[] >>
@@ -1085,8 +910,6 @@ Theorem augassign_frag_full_pre:
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
     target_indices_pre_mods mods cenv cx env t /\
-    (!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
-            expr_body_pre_mods mods cenv cx env ix s) /\
     (!s. expr_sim_inv_mods mods cenv cx env s ==>
          expr_body_pre_mods mods cenv cx env e s) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -1783,58 +1606,6 @@ Resume augassign_frag_full_pre[ordinary]:
   qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume body_augassign_local_full[use_ordinary]:
-  rpt gen_tac >> strip_tac >>
-  `~immutable_root cx (NameTarget id)` by
-    simp[immutable_root_def,target_root_def] >>
-  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
-  irule augassign_ordinary_full >>
-  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Finalise body_augassign_local_full
-
-Resume body_augassign_toplevel_word_full[use_ordinary]:
-  rpt gen_tac >> strip_tac >>
-  `~immutable_root cx (TopLevelNameTarget nsid)` by
-    fs[immutable_root_def,target_root_def] >>
-  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
-  irule augassign_ordinary_full >>
-  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Finalise body_augassign_toplevel_word_full
-
-Resume body_augassign_attr_local_full[use_ordinary]:
-  rpt gen_tac >> strip_tac >>
-  `~immutable_root cx (AttributeTarget (NameTarget id) fld)` by
-    simp[immutable_root_def,target_root_def] >>
-  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
-  irule augassign_ordinary_full >>
-  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Finalise body_augassign_attr_local_full
-
-Resume body_augassign_attr_storage_full[use_ordinary]:
-  rpt gen_tac >> strip_tac >>
-  `~immutable_root cx (AttributeTarget (TopLevelNameTarget nsid) fld)` by
-    fs[immutable_root_def,target_root_def] >>
-  drule_all_then strip_assume_tac augassign_ordinary_pre_mods >>
-  irule augassign_ordinary_full >>
-  qpat_assum `target_pre_mods _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Finalise body_augassign_attr_storage_full
-
 Resume augassign_frag_full_pre[bare_immutable]:
   `(IS_SOME (FLOOKUP env.bare_global_assignable (src,id)) ==>
     IS_SOME (FLOOKUP cenv.ce_module_vars (src,id)))` by
@@ -2283,117 +2054,4 @@ Proof
   irule (Q.INST [`calls` |-> `[]`] (SPEC_ALL stmt_expr_body_pre_mods)) >>
   simp[expr_has_evm_run_def] >>
   metis_tac[alloc_limits_expr_not_extcode]
-QED
-
-(* The owner-indexed entry points remain available for legacy callers. *)
-Theorem body_augassign_nested_immutable_full:
-  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
-       eval_target_place cx t s'' = (INL p,t') /\
-       read_place cx p s'3' = (INL cur,t'') /\
-       place_type_value cx p s'4' = (INL ptv,t'3') ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    body_base_target_full_ok_mods mods exps cx t /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty t bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty t bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
-    stmt_exprs_ok cenv (AugAssign aty t bop e) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (AugAssign aty t bop e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty t bop e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    ~(?id. t = NameTarget id) /\
-    ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
-    immutable_root cx t /\ ~(?nsid. t = TopLevelNameTarget nsid) /\
-    ~supported_stmt_expr_exists (const_name_root_mods mods) (AugAssign aty t bop e) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))
-      (eval_stmt cx (AugAssign aty t bop e)) es
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then (assume_tac o cj 1) active_stmt_calls_resolve_mods >>
-  `EVERY (source_body_call_supported cx) (int_calls_stmt (AugAssign aty t bop e))` by
-    (first_assum irule >> first_assum (irule_at Any) >> qexists_tac `bindings` >> simp[]) >>
-  drule_all_then strip_assume_tac augassign_source_pre >>
-  irule augassign_nested_immutable_pre_full >>
-  qpat_assum `target_indices_pre_mods _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-
-Theorem body_augassign_other_full:
-  !cx aty bop t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!s'' p t' s'3' cur t'' s'4' ptv t'3'.
-       eval_target_place cx t s'' = (INL p,t') /\
-       read_place cx p s'3' = (INL cur,t'') /\
-       place_type_value cx p s'4' = (INL ptv,t'3') ==>
-       body_expr_full_ok_mods mods exps cx e) /\
-    body_base_target_full_ok_mods mods exps cx t /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-    shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    supported_stmt tops bindings (AugAssign aty t bop e) /\
-    (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (AugAssign aty t bop e) ==>
-       EXISTS (occurs_abi_decode_target target o SND) mods) /\
-    body_const_cells_agree mods cx env es /\
-    expr_sim_inv_mods mods cenv cx env es /\
-    ce_locals_declared cenv env /\
-    locals_alloc_ok cenv env /\
-    type_stmt env ret_ty (AugAssign aty t bop e) = SOME env' /\
-    stmt_exprs_ok cenv (AugAssign aty t bop e) /\
-    ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (AugAssign aty t bop e) /\
-    (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (AugAssign aty t bop e)) /\
-           IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
-           IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
-    call_evaluation_safe cx (int_calls_stmt (AugAssign aty t bop e)) /\
-    frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx RetQ cenv ret_ty /\
-    ~(?id. t = NameTarget id) /\
-    ~(?nsid. t = TopLevelNameTarget nsid /\
-             FLOOKUP env.bare_global_assignable nsid = NONE /\
-             (?src id ts tr slot. nsid = (src,id) /\
-               get_module_code cx src = SOME ts /\
-               find_var_decl_by_name id ts = SOME (StorageVarDecl tr aty,id) /\
-               lookup_var_slot_from_layout cx tr src id = SOME slot)) /\
-    ~(?id fld. t = AttributeTarget (NameTarget id) fld) /\
-    ~(?nsid fld. t = AttributeTarget (TopLevelNameTarget nsid) fld /\
-                 FLOOKUP env.bare_global_assignable nsid = NONE /\
-                 (?src id ts tr slot sid. nsid = (src,id) /\
-                   get_module_code cx src = SOME ts /\
-                   find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id) /\
-                   lookup_var_slot_from_layout cx tr src id = SOME slot)) ==>
-    stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AugAssign aty t bop e))
-      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AugAssign aty t bop e)))
-      (eval_stmt cx (AugAssign aty t bop e)) es
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then (assume_tac o cj 1) active_stmt_calls_resolve_mods >>
-  `EVERY (source_body_call_supported cx) (int_calls_stmt (AugAssign aty t bop e))` by
-    (first_assum irule >> first_assum (irule_at Any) >> qexists_tac `bindings` >> simp[]) >>
-  drule_all_then strip_assume_tac augassign_source_pre >>
-  irule augassign_frag_full_pre >>
-  qpat_assum `target_indices_pre_mods _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `type_stmt _ _ _ = _` (irule_at Any) >>
-  qexistsl_tac [`tops`,`exps`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

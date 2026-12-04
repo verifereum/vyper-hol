@@ -3,6 +3,7 @@
 Theory bodyFullForArrayMemoryCopy
 Ancestors
   bodyFullForMemoryElementDispatch bodyFullForArray bodyInvCodeProps
+  bodyFullForArrayItemReserved[qualified]
   exprSimHypsDefs[qualified] exprLoweringProps exprSimProps stateRelProj
   loweringPosts loweringStateRelDefs localPtrsProps bodyPtrDefs
   stmtSimDefs localValueStoreProps typedMemoryCopy venomMemDefs
@@ -324,26 +325,6 @@ QED
 
 Finalise nonslot_live_place_memory_child[local]
 
-Theorem nonslot_item_not_in_live_scope[local]:
-  lookup_scopes id es.scopes = NONE /\
-  FLOOKUP bc.ce_vars id = SOME (PtrVar (Var xd) capacity) /\
-  (!name. name <> id ==> FLOOKUP bc.ce_vars name = FLOOKUP c.ce_vars name) /\
-  local_ptrs_reserved bc sb /\ bodySim$same_frame c bc ==>
-  not_local_ptr c es.scopes xd
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `not_local_ptr bc (FEMPTY :: es.scopes) xd` by
-    (irule local_ptrs_reserved_not_live >> conj_tac >-
-       (qexistsl [`id`,`capacity`] >> simp[lookup_scopes_def,FLOOKUP_EMPTY]) >>
-     qexists_tac `sb` >> simp[]) >>
-  `bc.ce_imm_alloca = c.ce_imm_alloca` by
-    (qpat_x_assum `bodySim$same_frame c bc` mp_tac >>
-     simp[bodySimTheory.same_frame_def] >> strip_tac >>
-     qpat_x_assum `_ = c` (SUBST1_TAC o SYM) >> simp[]) >>
-  qpat_x_assum `not_local_ptr _ _ _` mp_tac >>
-  simp[not_local_ptr_def,lookup_scopes_def,FLOOKUP_EMPTY] >> metis_tac[]
-QED
-
 (* With explicit stride and type equalities, the actual code is SameTy.
    Source certification uses one reached state's relation and ghosts;
    the execution witnesses below are independent of all dead masks. *)
@@ -455,9 +436,7 @@ Resume for_nonslot_array_memory_copy_reached[source]:
   >- suspend "owned" >>
   pop_assum (qx_choosel_then [`name`,`path`] SUBST_ALL_TAC) >>
   `not_local_ptr c es.scopes xd` by
-    (irule nonslot_item_not_in_live_scope >>
-     qexistsl [`bc`,`capacity`,`id`,`sbCopy`] >> simp[] >>
-     drule bodySimTheory.cenv_top_ext_same_frame >> simp[]) >>
+    (drule_all_then (ACCEPT_TAC o cj 1) bodyFullForArrayItemReservedTheory.array_item_not_local) >>
   suspend "placed"
 QED
 

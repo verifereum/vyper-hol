@@ -7,7 +7,8 @@ Ancestors
   whitelistLinkedBodyCallSites whitelistCheckerDecls whitelistCheckerFnSigs
   vyperTypeContractContext vyperTypeContractStaticMaps vyperTypeCallGraph
   vyperInterpreter vyperState vyperTypeSystem externalBodyWidths
-  linkedBodyLoopCalls bodySelectedImportedCallKeys vyperTypeContract vyperContext
+  linkedBodyLoopCalls linkedMainConstructorCalls[qualified] vyperImportRefsProps
+  vyperTypeContract vyperContext
   constSubstMods finite_map pred_set alist list pair option
   bodyIntCallCheckedBareGlobals
   bodyIntCallSupportedSlots[qualified] whitelistLinkedBodyProps[qualified]
@@ -138,9 +139,11 @@ Proof
       drule_all linked_checked_main_call_internal >> simp[]) >>
   `(mode ==> callee <> "__init__")` by
     (strip_tac >> strip_tac >> gvs[] >>
-     drule_all_then mp_tac checked_imported_selected_call_keys >>
-     simp[EXISTS_MEM] >> qexists `(NONE,"__init__")` >>
-     simp[vyperImportRefsTheory.imported_call_refs_ok_def]) >>
+     rename1 `ALOOKUP mods (SOME mid) = SOME tops` >>
+     `MEM (SOME mid,tops) mods` by drule_then ACCEPT_TAC ALOOKUP_MEM >>
+     drule_all_then strip_assume_tac check_contract_subst_imported_function_refs_ok >>
+     drule_then mp_tac (cj 2 linkedMainConstructorCallsTheory.imported_stmt_main_constructor_calls) >>
+     simp[]) >>
   drule_all checked_main_signature_internal >> simp[]
 QED
 
@@ -206,10 +209,7 @@ Proof
       `IS_SOME (supported_function_decl (main_module mods) (NONE,callee) Internal)` by
         (fs[Abbr `b`] >> drule_all selected_observed_main_signature >> simp[]) >>
       drule_all selected_main_signature_return >> simp[]) >>
-  drule_then (assume_tac o cj 1) check_contract_artifact_fields >>
-  drule_then strip_assume_tac check_contract_nonsig_maps >>
-  gen_tac >> PairCases_on `k` >> rpt strip_tac >>
-  gvs[] >> drule_all_then ACCEPT_TAC artifact_assignable_bare_global_lookup
+  drule_then ACCEPT_TAC checked_assignable_globals
 QED
 
 (* The signature restriction does not alter any lookup used by the width check. *)

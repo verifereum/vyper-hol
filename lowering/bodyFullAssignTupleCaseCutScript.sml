@@ -8,23 +8,6 @@ Ancestors
   constSubst constSubstMods vyperTypeSystem vyperTypeCallGraph vyperInterpreter
   vyperContext vyperAST vyperState list alist finite_map
 
-Theorem tuple_stmt_const_name_free[local]:
-  contract_inv mods exps ctx cenv cx /\ stmt_exprs_ok cenv s ==>
-  ~supported_stmt_expr_exists (const_name_root cx) s
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!x. const_name_root cx x ==> const_name_root_mods cenv.ce_modules x` by
-    (drule_then assume_tac contract_inv_cenv_modules >>
-     drule_then assume_tac contract_inv_module_codes >>
-     Cases >> simp[const_name_root_def,const_name_root_mods_def] >>
-     rename1 `cx_const_name cx nsid` >> PairCases_on `nsid` >>
-     simp[cx_const_name_def,cx_const_name_mods_def] >>
-     Cases_on `ALOOKUP mods NONE` >> fs[cx_tops_def,module_consts_env_def]) >>
-  strip_tac >> drule stmt_exprs_ok_module_const_name_free >> disch_then irule >>
-  irule (cj 1 supported_stmt_expr_exists_mono) >>
-  qexists_tac `const_name_root cx` >> simp[]
-QED
-
 Theorem assign_tuple_frag_full_main:
   (!s'' tv t s'3' v t'.
      eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>

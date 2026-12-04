@@ -90,26 +90,23 @@ Proof
 QED
 
 
-(* The checked support table is independent of the owner module.  Calls
-   have already been resolved; decode occurrences range over the unit. *)
-Theorem assert_reason_condition_source_pre_mods:
+Theorem assert_condition_source_pre_mods:
   contract_inv mods exps ctx cenv cx /\
-  supported_stmt support_tops bindings (Assert e (AssertReason r)) /\
+  supported_pure_expr support_tops e /\
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Assert e (AssertReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+      (Assert e reason) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   expr_sim_inv_mods mods cenv cx env es /\
-  type_stmt env ret_ty (Assert e (AssertReason r)) = SOME env' /\
-  stmt_exprs_ok cenv (Assert e (AssertReason r)) /\
-  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-    (Assert e (AssertReason r)) /\
+  well_typed_expr env e /\
+  stmt_exprs_ok cenv (Assert e reason) /\
+  ~supported_expr_exists (unallocated_bare_global_root cenv env) e /\
   EVERY (source_body_call_supported cx)
-    (int_calls_stmt (Assert e (AssertReason r))) /\
-  call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason r))) ==>
+    (int_calls_stmt (Assert e reason)) /\
+  call_evaluation_safe cx (int_calls_stmt (Assert e reason)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
   `supported_expr support_tops e` by
-    (fs[supported_stmt_assert_reason] >> simp[supportedExprsTheory.supported_expr_def]) >>
+    simp[supportedExprsTheory.supported_expr_def] >>
   drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
   drule_then assume_tac contract_inv_type_env >>
   `~supported_expr_exists (const_name_root_mods mods) e` by
@@ -120,8 +117,29 @@ Proof
   `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
   irule stmt_expr_body_pre_mods >>
   gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-      type_stmt_assert_reason, int_calls_stmt_def, EVERY_APPEND] >>
-  qexists_tac `int_calls_assert_reason (AssertReason r)` >> simp[]
+      int_calls_stmt_def, EVERY_APPEND] >>
+  qexists_tac `int_calls_assert_reason reason` >> simp[]
+QED
+
+Theorem assert_reason_condition_source_pre_mods:
+  contract_inv mods exps ctx cenv cx /\
+  supported_stmt support_tops bindings (Assert e (AssertReason r)) /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+      (Assert e (AssertReason r)) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  type_stmt env ret_ty (Assert e (AssertReason r)) = SOME env' /\
+  stmt_exprs_ok cenv (Assert e (AssertReason r)) /\
+  ~supported_expr_exists (unallocated_bare_global_root cenv env) e /\
+  EVERY (source_body_call_supported cx)
+    (int_calls_stmt (Assert e (AssertReason r))) /\
+  call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason r))) ==>
+  expr_body_pre_mods mods cenv cx env e es
+Proof
+  strip_tac >>
+  irule assert_condition_source_pre_mods >>
+  qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+  qexistsl [`support_tops`, `AssertReason r`] >>
+  fs[supported_stmt_assert_reason, type_stmt_assert_reason, AllCaseEqs()]
 QED
 
 (* Compatibility for the singleton request-prefix caller. *)
@@ -142,5 +160,6 @@ Theorem assert_reason_condition_source_pre:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >> irule assert_reason_condition_source_pre_mods >>
-  rpt (CHANGED_TAC (first_assum (irule_at Any))) >> first_assum ACCEPT_TAC
+  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+  fs[supported_stmt_expr_exists_def] >> first_assum ACCEPT_TAC
 QED

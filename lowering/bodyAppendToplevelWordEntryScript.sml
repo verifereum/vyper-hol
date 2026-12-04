@@ -3,12 +3,9 @@ Theory bodyAppendToplevelWordEntry
 Ancestors
   bodyAppendLocalCopySource bodyAppendStorageFacts bodyInvCodeProps
   targetPlaceSim vyperTypeEnv supportedNameRoot linkedStorageMetadataProps
-  bodyStorageMetadata bodyActiveStmtCallsMods bodyInvMetadataProps
-  vyperTypeInvariants exprSimHypsDefs supportedExprTraverse
-  supportedStmtTraverse allocLimitsProps exprBodyPreProps
+  exprSimHypsDefs exprBodyPreProps bodyStorageMetadata vyperTypeInvariants
   vyperTypeSystem option bodyInvSplit vyperValue finite_map words
-  supportedStmts supportedExprs list vyperTypeCallGraph vyperTypeCallStackSoundness
-  bodyExprPreFacts allocLimits bodySim
+  list bodySim
 
 Theorem append_toplevel_word_layout_mods:
   contract_inv mods exps ctx cenv cx /\
@@ -51,36 +48,4 @@ Proof
   simp[Once evaluate_type_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   gen_tac >> irule append_storage_target_eval >>
   goal_assum (drule_at Any) >> simp[Once evaluate_type_def]
-QED
-
-Theorem append_rhs_pre_mods:
-  contract_inv mods exps ctx cenv cx /\
-  module_body_inv mods src tops cenv cx /\
-  supported_stmt tops bindings (Append bt e) /\
-  body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  type_stmt env ret_ty (Append bt e) = SOME env' /\
-  stmt_exprs_ok cenv (Append bt e) /\
-  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env) (Append bt e) /\
-  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (Append bt e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
-  call_evaluation_safe cx (int_calls_stmt (Append bt e)) ==>
-  expr_body_pre_mods mods cenv cx env e es
-Proof
-  strip_tac >> drule_then strip_assume_tac append_typing_target >>
-  `supported_expr tops e` by fs[Once supported_stmt_def, supported_expr_def] >>
-  drule_then assume_tac supported_expr_no_evm_run >>
-  drule_all_then (assume_tac o cj 1) active_stmt_calls_resolve_mods >>
-  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (qpat_assum `!bindings s ret env'. _` drule_all >> simp[int_calls_stmt_def, EVERY_APPEND]) >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  irule stmt_expr_body_pre_mods >>
-  fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def,
-     alloc_limits_stmt_def, int_calls_stmt_def] >>
-  drule_then assume_tac (cj 1 alloc_limits_expr_exists) >>
-  drule_then assume_tac alloc_limits_expr_not_extcode >>
-  simp[contract_inv_type_env, DE_MORGAN_THM, LEFT_AND_OVER_OR, supported_expr_exists_disj] >>
-  reverse conj_tac
-  >- (qexists `[]` >> metis_tac[call_evaluation_safe_append_right, APPEND_NIL]) >>
-  metis_tac[contract_inv_type_env]
 QED

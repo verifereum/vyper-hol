@@ -5,7 +5,7 @@ Ancestors
   vyperImportRefs vyperImportRefsProps vyperTypeContractStaticMaps
   whitelistCheckerDecls whitelistLinkedBodyEnv whitelistLinkedBodyCalls
   whitelistLinkedBodyExprs whitelistLinkedBodyData whitelistLinkedBodyTypes
-  linkedTypedBodySupport bodyCheckedLinkedSupportMods[qualified]
+  linkedTypedBodySupport bodyCheckedLinkedSupportMods[qualified] bodyIntCallCheckedBareGlobals
 
 Theorem checked_main_lookup:
   check_contract mode layouts addr mods = SOME art ==>
@@ -56,23 +56,6 @@ Proof
   simp[EVERY_MEM] >>
   disch_then (qspec_then `FunctionDecl vis mut nr rr name args dflts ret ss` mp_tac) >>
   simp[imported_toplevel_refs_ok_def, EVERY_MEM]
-QED
-
-Triviality checked_assignable_globals:
-  check_contract mode layouts (addr:160 word) mods = SOME art ==>
-  !k ty. FLOOKUP art.cta_bare_global_assignable k = SOME ty ==>
-         FLOOKUP art.cta_bare_globals k = SOME ty
-Proof
-  strip_tac >> gen_tac >> PairCases_on `k` >> rpt strip_tac >>
-  Cases_on `mode`
-  >- (mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                       `tx` |-> `empty_call_txn with target := addr`]
-                check_contract_bare_global_assignable_consistent_deploy) >>
-      simp[] >> disch_then drule >> strip_tac >> simp[]) >>
-  mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                   `tx` |-> `empty_call_txn with target := addr`]
-            check_contract_bare_global_assignable_consistent_initial) >>
-  simp[] >> disch_then drule >> strip_tac >> simp[]
 QED
 
 Triviality checked_entry_var_type:

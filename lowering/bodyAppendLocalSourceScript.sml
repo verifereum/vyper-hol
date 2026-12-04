@@ -13,7 +13,6 @@ Ancestors
 Theorem append_local_word_pre_mods:
   contract_inv mods exps ctx cenv cx /\
   supported_stmt (main_module mods) bindings (Append (NameTarget id) e) /\
-  body_const_cells_agree mods cx env es /\
   expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Append (NameTarget id) e) = SOME env' /\
   stmt_exprs_ok cenv (Append (NameTarget id) e) /\

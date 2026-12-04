@@ -8,7 +8,7 @@ Ancestors
   bodyStorageCases bodyFullPreds bodySimFull reasonSourceProps stmtSimDefs
   gasContext gasOutcome vyperExprNoControl vyperState stmtSimIfProps exprSimDefs
   compileVyper vyperTypeCallStackSoundness
-  bodyQualifiedStmtSupport bodyCustomErrorLookup
+  bodyQualifiedStmtSupport bodyCustomErrorLookup bodyFullAssertReasonSource[qualified]
   bodyInvCodeProps[qualified] bodyInvMetadataProps[qualified]
   constSubstCorrect[qualified]
   bodyInvSplit[qualified] bodyFullCustomErrorRaiseSupport[qualified]
@@ -208,20 +208,11 @@ Theorem assert_custom_condition_source_pre_at_support:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
-  `supported_expr support_tops e` by
-    (fs[supported_stmt_assert_custom] >> simp[supportedExprsTheory.supported_expr_def]) >>
-  drule_then assume_tac supported_expr_no_evm_run >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-  `~supported_expr_exists (const_name_root_mods mods) e` by
-    (drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-     drule stmt_exprs_ok_module_const_name_free >>
-     simp[supported_stmt_expr_exists_def]) >>
-  `alloc_limits_expr cenv e` by fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
-  `~is_extcode e` by metis_tac[alloc_limits_expr_not_extcode] >>
-  irule stmt_expr_body_pre_mods >>
-  gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-      type_stmt_assert_custom, int_calls_stmt_def, EVERY_APPEND] >>
-  qexists_tac `int_calls_assert_reason (AssertCustomError err)` >> simp[]
+  irule bodyFullAssertReasonSourceTheory.assert_condition_source_pre_mods >>
+  qpat_assum `contract_inv _ _ _ _ _` (irule_at Any) >>
+  qexistsl [`support_tops`, `AssertCustomError err`] >>
+  fs[supported_stmt_assert_custom, type_stmt_assert_custom, AllCaseEqs(),
+     supported_stmt_expr_exists_def] >> first_assum ACCEPT_TAC
 QED
 
 Theorem assert_custom_condition_source_pre:
