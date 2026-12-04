@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachBranch
 Ancestors
-  functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachOrdinaryPack
   functionInlinerSiteReachSync functionInlinerSiteReplayAdvance functionInlinerSiteRun
   functionInlinerPhiTransport functionInlinerSiteStep functionInlinerSiteRel functionInlinerContract
   lowerDloadNormalJump o1LowerDloadEntryFetch o1LowerDloadOccurrence
@@ -601,4 +601,39 @@ Proof
   conj_tac >- (qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `fnw = _` SUBST_ALL_TAC >>
   fs[Abbr `fp`] >> metis_tac[]
+QED
+
+(* The alignment interface just packs the exact ordinary branch post. *)
+Theorem inl_reach_block:
+  inl_reach_aligned vs C C' lo D site s t w /\ wf_function s.rc_fn /\
+  is_terminator t.rc_inst.inst_opcode /\ step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  ~tp.vs_halted /\ enters_block t.rc_fn tp tn /\ active_inst t.rc_fn nj tn /\
+  (let f = w.rw_frame; fs = w.rw_coframes;
+       rename = if fs = [] then I else STRCAT site.site_prefix in
+     inl_reach_branch_match rename s.rc_inst t.rc_inst s.rc_state t.rc_state /\
+     (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+     (!l tb. tp = jump_to (rename l) t.rc_state /\
+       lookup_block (rename l) t.rc_fn.fn_blocks = SOME tb /\
+       step_inst 0 C s.rc_inst s.rc_state = OK (jump_to l s.rc_state) ==>
+       ?sb. lookup_block l s.rc_fn.fn_blocks = SOME sb /\
+         (fs = [] /\ f.if_fn = site.site_caller /\ l = site.site_block.bb_label ==>
+           phi_prefix_length sb.bb_instructions <= site.site_index) /\
+         LIST_REL (inl_reach_phi_selection (f with if_state := jump_to l s.rc_state) tp)
+           (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+           (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions))) ==>
+  ?sp sn ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    enters_block s.rc_fn sp sn /\
+    inl_reach_aligned vs C C' lo D site
+      (s with <|rc_state := sn; rc_inst := ni; rc_prov := entry_prov s.rc_fn sp s.rc_prov;
+                rc_taint := entry_taint_vars s.rc_fn sp s.rc_taint|>)
+      (t with <|rc_state := tn; rc_inst := nj; rc_prov := entry_prov t.rc_fn tp t.rc_prov;
+                rc_taint := entry_taint_vars t.rc_fn tp t.rc_taint|>) w'
+Proof
+  disch_then (fn th => assume_tac (CONJUNCT1 th) >>
+    strip_assume_tac (MATCH_MP inl_reach_next_branch_post th)) >>
+  drule_all inl_reach_ordinary_pack >> strip_tac >>
+  qexistsl_tac [`jump_to l s.rc_state`, `sn`, `ni`] >>
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ (inl_reach_ordinary_witness _ _ _ _)`
+    (fn th => exists_tac (rand (concl th))) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
