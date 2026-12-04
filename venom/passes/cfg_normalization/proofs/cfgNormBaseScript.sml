@@ -1861,17 +1861,31 @@ Theorem step_inst_base_subst_label_DJMP_full[local]:
      | Error v6 => Error v6)
 Proof
   rpt strip_tac >>
-  gvs[stepInstBaseLib.opcode_clause ``DJMP``, subst_label_inst_def,
-      eval_operand_subst_label] >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  simp[eval_operand_subst_label] >>
-  Cases_on `eval_operand h s` >> gvs[] >>
-  Cases_on `extract_labels t` >> gvs[]
-  >- (imp_res_tac extract_labels_subst_label_none >> gvs[])
-  >> imp_res_tac extract_labels_subst_label >> gvs[] >>
-  Cases_on `w2n x < LENGTH x'` >> gvs[] >>
-  simp[listTheory.EL_MAP, subst_label_op_def, jump_to_def] >>
-  rw[]
+  simp[stepInstBaseLib.opcode_clause ``DJMP``, subst_label_inst_def] >>
+  Cases_on `inst.inst_operands` >> simp[eval_operand_subst_label] >>
+  Cases_on `eval_operand h s` >> simp[] >>
+  rename1 `eval_operand h s = SOME addr` >>
+  Cases_on `extract_labels t` >> simp[]
+  >- (drule extract_labels_subst_label_none >> simp[]) >>
+  rename1 `extract_labels t = SOME labels` >>
+  drule_then assume_tac extract_labels_subst_label >> simp[] >>
+  Cases_on `resolve_label_addr s.vs_labels addr` >> simp[] >>
+  rename1 `resolve_label_addr s.vs_labels addr = SOME lbl` >>
+  (* A successful resolution identifies the only label at this address. *)
+  `!k. FLOOKUP s.vs_labels k = SOME addr <=> k = lbl` by
+    (qpat_x_assum `resolve_label_addr _ _ = SOME _` mp_tac >>
+     simp[resolve_label_addr_def, AllCaseEqs(), pred_setTheory.SING_DEF] >>
+     strip_tac >> gvs[pred_setTheory.CHOICE_SING] >>
+     qpat_x_assum `{k | FLOOKUP _ k = SOME _} = {_}` mp_tac >>
+     simp[pred_setTheory.EXTENSION, pred_setTheory.GSPECIFICATION,
+          pred_setTheory.IN_SING]) >>
+  `(old_lbl = lbl) <=> (new_lbl = lbl)` by metis_tac[] >>
+  `!k. (lbl = (if k = old_lbl then new_lbl else k)) <=> lbl = k` by
+    (gen_tac >> Cases_on `k = old_lbl` >> simp[] >> metis_tac[]) >>
+  `MEM lbl (MAP (\k. if k = old_lbl then new_lbl else k) labels) <=>
+   MEM lbl labels` by simp[listTheory.MEM_MAP] >>
+  Cases_on `MEM lbl labels` >> simp[jump_to_def] >>
+  Cases_on `lbl = old_lbl` >> gvs[]
 QED
 
 (* Full version covering all terminators except INVOKE.
