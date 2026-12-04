@@ -31,26 +31,25 @@ These exclusions must remain visible in theorem statements or in a clearly refer
 
 ### Executions outside the current theorems
 
-`vyper_call_correct` and `e2e_deploy_correctness` say nothing about an execution
-their premises do not describe. Each limit below follows from a single conjunct
-or check and is easy to miss:
+The call and deployment theorems apply to frames that satisfy their entry
+relations.
 
-- **A call frame runs the code installed at its own address.** `call_state_rel`
-  (`lowering/e2eDefsScript.sml`) requires
-  `(lookup_account tx.target es.rollback.accounts).code = ctxt.msgParams.code`,
-  and its `frame_tx_rel` conjunct requires `ctxt.msgParams.callee = tx.target`.
-  In a frame entered by DELEGATECALL or CALLCODE from a proxy, the callee is the
-  proxy but the executing bytecode is the implementation's; in a call to an
-  EIP-7702 delegated account, the executing bytecode is the delegate's, not the
-  delegation designator installed at `tx.target`. Such a frame is outside
-  `vyper_call_correct` whenever its executing bytecode differs from the code
-  installed at `tx.target`, which is the usual proxy and delegation case; the
-  conjunct compares only bytecode, so a frame whose executing bytecode equals
-  that code (a self-DELEGATECALL, say) is not excluded by it. The conjunct makes the
-  target an account with installed (nonempty) code, so a nested CREATE cannot
-  land on it, bounds the length of the executing
-  code (`call_state_rel_code_length`), and ties the account code the source reads
-  for `self.codesize` and `self.codehash` to the code the frame executes.
+- **Calls may execute code installed at another address.** In
+  `vyper_call_correct_deployed` and `vyper_call_correct_deployed_mods`,
+  the provider address holds the compiled runtime followed by the immutable
+  section for the execution address. `call_entry_rel` equates the frame code
+  with the provider's code and requires nonempty code at the execution address.
+  Storage, source typing and immutables are indexed by the execution address.
+  This covers frames entered by a call to an EIP-7702 delegated account, by
+  CALLCODE, or by DELEGATECALL with zero value, when the other entry premises
+  hold. `self.codesize` uses the executing code including its immutable
+  section. Account code reads still use the addressed account.
+- **DELEGATECALL with inherited nonzero value is outside this coverage.**
+  `frame_tx_rel` matches `msg.value` and `world_rel` models a value transfer
+  from the sender to the execution address. DELEGATECALL inherits the caller
+  and value without making that transfer. The ordinary transaction-level
+  theorems require the code installed at the target to be the executing code.
+  Root transactions to EIP-7702 delegated accounts are outside their scope.
 - **Deployment is a single creation frame.** `deploy_state_rel`
   (`lowering/e2eDeployDefsScript.sml`) requires `es.contexts = [(ctxt, rb)]`. A
   creation frame running under a caller (CREATE or CREATE2 from a factory) is not
@@ -165,16 +164,18 @@ deploy_call_result_rel ...`, and `deploy_call_result_rel` requires
 
 The single-module headline `vyper_call_correct_deployed` takes the installed
 contract as `deployed H`, which includes initial storage validity on `H`
-for well-typed transactions to the address. It gives back `deployed H`
-in `world_after_call` if the target is absent from the deletion queue and
-`frame_entered_at am es` holds. For a nested frame, `frame_entered_at` requires
+for well-typed transactions to the execution address. It gives back `deployed H`
+in `world_after_call` if the execution address and code provider are both
+absent from the deletion queue and `frame_entered_at am es` holds. For a nested
+frame, `frame_entered_at` requires
 the caller's saved snapshot to hold the entry world's accounts and transient
 storage. It holds for a root frame without a snapshot condition.
 For a nested call, that world uses the live accounts, transient storage
 and deletion queue after the frame settles. A successful root call gives the next
 transaction's world, and a failed root call gives the entry world.
 `e2e_deploy_correctness_deployed` establishes the same predicate on
-successful deployment at a surviving target.
+successful deployment at a surviving target, which serves as both the
+execution address and the code provider.
 
 The underlying theorem `vyper_call_correct` quantifies over a fixed
 set of storage regions and lock slots `H`. Its storage premises are
@@ -450,7 +451,10 @@ The final statements will need explicit assumptions concerning at least:
 
 Phase 2 must distinguish genuine environment assumptions from compiler invariants that earlier stages are responsible for proving.
 
-The executions the current theorems do not cover at all (proxy and delegated frames whose executing bytecode differs from the target's code, nested creation frames, non-canonical initcode) are listed in [Executions outside the current theorems](#executions-outside-the-current-theorems).
+The limits of the current theorems include inherited nonzero value in
+DELEGATECALL, root transactions to delegated accounts, nested creation frames
+and non-canonical initcode. See
+[Executions outside the current theorems](#executions-outside-the-current-theorems).
 
 ## Planned theorem family
 
