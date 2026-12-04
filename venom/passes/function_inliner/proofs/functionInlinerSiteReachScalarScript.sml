@@ -369,3 +369,28 @@ Proof
     (irule inl_scalar_outputs >> simp[]) >>
   irule scalar_advance_post >> simp[] >> metis_tac[]
 QED
+
+(* Retain the aligned interface as a projection at the same replay cursors. *)
+Theorem inl_reach_next_scalar:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inl_scalar_opcode s.rc_inst.inst_opcode /\ t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\
+  t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands /\
+  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\ wf_function s.rc_fn /\
+  (s.rc_inst.inst_opcode = PARAM ==> w.rw_coframes = []) /\
+  (w.rw_coframes = [] /\ s.rc_fn = site.site_caller ==>
+     ~(s.rc_state.vs_current_bb = site.site_block.bb_label /\
+       s.rc_state.vs_inst_idx = site.site_index)) /\
+  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+  inl_scalar_decoded w.rw_sites w.rw_dyn w.rw_frame w.rw_occ_params s.rc_params
+    s.rc_taint s.rc_inst t.rc_inst t.rc_state /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn ti (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  tp.vs_requests = t.rc_state.vs_requests /\
+  ?sp si w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (inl_reach_scalar_advance s si sp) (inl_reach_scalar_advance t ti tp) w'
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all inl_reach_next_scalar_post >> strip_tac >>
+  drule_all inl_reach_ordinary_pack >> metis_tac[]
+QED
