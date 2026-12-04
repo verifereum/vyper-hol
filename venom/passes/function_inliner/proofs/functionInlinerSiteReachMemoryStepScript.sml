@@ -9,6 +9,7 @@ Ancestors
   frameExecutionPrefix venomExecProofs unitTransformDefs
   functionInlinerSiteReplayAdvance frameJointTransition contextCodegenRel
   functionInlinerContract fnFrameRequestPrefix functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteReachOrdinaryPack
 
 (* Drop the mask when talking about ghost inclusion: tainted bytes must
    themselves be paired, not just bytes on which the values agree. *)
@@ -469,30 +470,6 @@ Proof
   drule_all phi_before_non_phi >> simp[]
 QED
 
-Theorem inl_reach_memory_boundary_advance[local]:
-  inl_site_boundary vs C C' lo D site
-    (JointConfig stk PG G tn fn i s [] FEMPTY [] []) n owner U B HP H f fs a susp sites dyn /\
-  occ_frame_reachable vs C stk PG G' tn' fn i' s' n owner U B HP H' /\
-  f' = f with <|if_state := s'; if_prov := G'; if_occ := H'; if_tvar := tn'.t_var|> /\
-  inl_at_activation vs C' a' /\ inl_site_frame_position site f' fs a' /\
-  inl_R lo D tn' sites dyn (inl_site_clone_ids site) (f'::fs) a'.ia_state /\
-  EVERY (\g. inl_available g.if_var g.if_state a'.ia_state) (f'::fs) /\
-  a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-  a'.ia_state.vs_params = a.ia_state.vs_params /\ s'.vs_params = s.vs_params /\
-  a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\ s'.vs_fmp = s.vs_fmp ==>
-  inl_site_boundary vs C C' lo D site
-    (JointConfig stk PG G' tn' fn i' s' [] FEMPTY [] []) n owner U B HP H' f' fs a' susp sites dyn
-Proof
-  simp[inl_site_boundary_def] >> strip_tac >>
-  `inl_dynamic_geometry (dyn_floor C vs) dyn s' a'.ia_state` by
-    (qpat_x_assum `inl_dynamic_geometry _ _ _ _` mp_tac >>
-     asm_rewrite_tac[inl_dynamic_geometry_def]) >>
-  fs[] >> Cases_on `fs` >> fs[]
-  >- (irule inl_saved_activations_advance >> simp[] >> metis_tac[SUBMAP_REFL]) >>
-  Cases_on `t` >> fs[] >>
-  irule inl_saved_activations_advance >> simp[] >> metis_tac[SUBMAP_REFL]
-QED
-
 Theorem inl_reach_memory_activation_advance[local]:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s [] FEMPTY [] []) n owner U B HP H f fs a susp sites dyn /\
@@ -570,135 +547,6 @@ Proof
   disch_then (qspecl_then [`PG`,`HP`] mp_tac) >>
   disch_then (strip_assume_tac o MATCH_MP inl_reach_memory_base_ok) >>
   simp[step_inst_non_invoke] >> metis_tac[]
-QED
-
-(* All three constructions use the same source step: the guarded rule,
-   the occurrence rule, and the relocation/annotation update. The target
-   rule's witnesses are retained verbatim, not obtained by erasure. *)
-Theorem inl_reach_next_memory:
-  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
-  inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
-  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
-  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
-  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
-  inl_reach_memory_inputs (inl_memory_demand w.rw_sites w.rw_dyn lo {})
-    s.rc_taint s.rc_inst s.rc_state t.rc_inst t.rc_state /\
-  (!a b a' b'. inl_memory_demand w.rw_sites w.rw_dyn lo {} a b /\
-    inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==> (a = a' <=> b = b')) /\
-  LIST_REL (\a b. op_taint t.rc_taint b SUBSET op_taint s.rc_taint a)
-    s.rc_inst.inst_operands t.rc_inst.inst_operands /\
-  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
-  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
-  tp.vs_requests = t.rc_state.vs_requests /\
-  ?sp ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
-    inl_reach_aligned vs C C' lo D site
-      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
-           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
-           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
-      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
-           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
-           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>) w'
-Proof
-  strip_tac >>
-  qabbrev_tac `f = w.rw_frame` >> qabbrev_tac `fs = w.rw_coframes` >>
-  qabbrev_tac `a = w.rw_activation` >> qabbrev_tac `sites = w.rw_sites` >>
-  qabbrev_tac `dyn = w.rw_dyn` >>
-  fs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def] >>
-  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
-  `inl_reach_memory_inputs (inl_memory_demand sites dyn lo {})
-     s.rc_taint s.rc_inst f.if_state t.rc_inst t.rc_state` by simp[] >>
-  `inl_R lo D s.rc_taint sites dyn (inl_site_clone_ids site) (f::fs) t.rc_state` by
-    ((qpat_assum `inl_R _ _ _ _ _ _ _ a.ia_state` mp_tac >> simp[] >> (bossLib.gvs []))) >>
-  drule_all inl_reach_memory_run >>
-  disch_then (qspecl_then [`s.rc_params`, `w.rw_occ_params`, `C`] strip_assume_tac) >>
-  `step_inst 0 C s.rc_inst s.rc_state = OK sp /\
-   step_inst_base s.rc_inst s.rc_state = OK sp` by
-    (qpat_x_assum `step_inst 0 C s.rc_inst f.if_state = OK sp` mp_tac >>
-     qpat_x_assum `step_inst_base s.rc_inst f.if_state = OK sp` mp_tac >>
-     simp[]) >>
-  simp[] >>
-  drule_all inl_reach_memory_source_fetch >> strip_tac >>
-  qexists_tac `ni` >>
-  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
-  qabbrev_tac `tnew = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
-  qabbrev_tac `tn' = step_taint s.rc_inst s.rc_state sp s.rc_taint` >>
-  qabbrev_tac `tt' = step_taint t.rc_inst t.rc_state tp t.rc_taint` >>
-  qabbrev_tac `G' = step_prov s.rc_params s.rc_prov s.rc_inst sp` >>
-  qabbrev_tac `H' = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp` >>
-  qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
-  qabbrev_tac `fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
-  qabbrev_tac `fnw = fp with if_state := sn` >>
-  drule inl_reach_memory_opcodes >> simp[MEM] >> strip_tac >>
-  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
-    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn` by
-    (simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`] >>
-     drule_all guarded_frame_reachable_next >> simp[]) >>
-  `occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
-    (simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`] >>
-     drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def]) >>
-  drule_all_then strip_assume_tac inl_reach_memory_fixed_fields >>
-  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (simp[Abbr `G'`, Abbr `H'`, Abbr `sn`] >>
-     irule inl_reach_memory_occurrence_next >>
-     qexistsl_tac [`inl_memory_demand sites dyn lo {}`, `t.rc_inst`, `s.rc_state`,
-                   `t.rc_state`, `s.rc_taint`] >> simp[]) >>
-  `inl_R lo D tn' sites dyn (inl_site_clone_ids site) (fp::fs) tp` by
-    (qpat_x_assum `inl_R _ _ _ _ _ _ (_::_) tp` mp_tac >>
-     simp[Abbr `fp`, Abbr `tn'`, Abbr `G'`, Abbr `H'`]) >>
-  `inl_R lo D tn' sites dyn (inl_site_clone_ids site) (fnw::fs) tnew` by
-    (drule inl_R_next_inst >>
-     simp[next_inst_def, GSYM ADD1, Abbr `fp`, Abbr `fnw`, Abbr `sn`, Abbr `tnew`]) >>
-  `EVERY (\g. inl_available g.if_var g.if_state t.rc_state) (f::fs)` by
-    (qpat_x_assum `EVERY _ (f::fs)` mp_tac >> simp[]) >>
-  `inl_available f.if_var sp tp /\ EVERY (\g. inl_available g.if_var g.if_state tp) fs` by
-    (drule_all inl_reach_memory_available >> simp[]) >>
-  `EVERY (\g. inl_available g.if_var g.if_state tnew) (fnw::fs)` by
-    (qpat_x_assum `inl_available f.if_var sp tp` mp_tac >>
-     qpat_x_assum `EVERY (\g. inl_available g.if_var g.if_state tp) fs` mp_tac >>
-     simp[Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `tnew`, EVERY_MEM,
-          inl_available_def, lookup_var_def]) >>
-  `~is_terminator a.ia_inst.inst_opcode /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
-   step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
-   active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by
-    simp[Abbr `tnew`] >>
-  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
-    (qpat_x_assum `active_inst s.rc_fn ni sn` mp_tac >> simp[Abbr `sn`]) >>
-  drule_all inl_reach_memory_activation_advance >> strip_tac >>
-  `a'.ia_state = tnew` by
-    (qpat_x_assum `a'.ia_state = _` mp_tac >> simp[Abbr `tnew`]) >>
-  `inl_site_frame_position site fnw fs a'` by
-    (qpat_x_assum `inl_site_frame_position site (f with if_state := _) fs a'` mp_tac >>
-     Cases_on `fs` >> simp[inl_site_frame_position_def, Abbr `fnw`, Abbr `fp`, Abbr `sn`]) >>
-  `inl_site_boundary vs C C' lo D site
-    (JointConfig s.rc_stack s.rc_params G' tn' s.rc_fn ni sn [] FEMPTY [] [])
-    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H' fnw fs a'
-    w.rw_suspended sites dyn` by
-    (irule inl_reach_memory_boundary_advance >>
-     qpat_x_assum `EVERY (\g. inl_available g.if_var g.if_state tnew) (fnw::fs)` mp_tac >>
-     simp[] >> strip_tac >>
-     qexistsl_tac [`s.rc_prov`, `w.rw_occ`, `a`, `f`, `s.rc_inst`, `s.rc_state`, `s.rc_taint`] >>
-     simp[Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `tnew`]) >>
-  `taint_var_bounded t.rc_taint.t_var` by
-    (qpat_assum `guarded_frame_reachable vs C' _ _ _ _ _ _ _`
-       (mp_tac o MATCH_MP guarded_frame_reachable_plain) >>
-     disch_then (strip_assume_tac o MATCH_MP frame_reachable_taint_var_bounded) >> simp[]) >>
-  `EVERY (\g. inl_reach_frame_ghost sites dyn g t.rc_prov t.rc_taint.t_var) (f::fs)` by simp[] >>
-  `(inl_reach_shared_taint tn' tt' /\ inl_reach_mem_taint lo sites dyn tn' tt' /\
-    inl_reach_frame_ghost sites dyn fp tG' tt'.t_var /\
-    EVERY (\g. inl_reach_frame_ghost sites dyn g tG' tt'.t_var) fs)` by
-    (drule_all inl_reach_memory_step_ghosts >>
-     disch_then (qspecl_then [`t.rc_params`, `s.rc_params`, `w.rw_occ_params`] mp_tac) >>
-     simp[LET_THM, Abbr `tn'`, Abbr `tt'`, Abbr `tG'`, Abbr `fp`, Abbr `G'`, Abbr `H'`]) >>
-  `inl_reach_frame_ghost sites dyn fnw tG' tt'.t_var` by
-    (qpat_x_assum `inl_reach_frame_ghost sites dyn fp _ _` mp_tac >>
-     simp[inl_reach_frame_ghost_def, Abbr `fp`, Abbr `fnw`, Abbr `sn`]) >>
-  qexists_tac `w with <|rw_frame := fnw; rw_occ := H'; rw_activation := a';
-                        rw_coframes := fs; rw_sites := sites; rw_dyn := dyn|>` >>
-  simp[]
 QED
 
 (* Expose the semantic successor before boundary packing so that the ordinary
@@ -824,4 +672,37 @@ Proof
     (strip_assume_tac o SIMP_RULE pure_ss [EVERY_DEF]) >>
   simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def,
        inl_reach_guarded_def, inl_reach_active_def, Abbr `sn`, Abbr `tnew`]
+QED
+
+(* Retain the aligned interface by packing the exact ordinary successor. *)
+Theorem inl_reach_next_memory:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
+  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
+  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+  inl_reach_memory_inputs (inl_memory_demand w.rw_sites w.rw_dyn lo {})
+    s.rc_taint s.rc_inst s.rc_state t.rc_inst t.rc_state /\
+  (!a b a' b'. inl_memory_demand w.rw_sites w.rw_dyn lo {} a b /\
+    inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==> (a = a' <=> b = b')) /\
+  LIST_REL (\a b. op_taint t.rc_taint b SUBSET op_taint s.rc_taint a)
+    s.rc_inst.inst_operands t.rc_inst.inst_operands /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  tp.vs_requests = t.rc_state.vs_requests /\
+  ?sp ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
+           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
+      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
+           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>) w'
+Proof
+  strip_tac >> drule_all inl_reach_next_memory_post >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`sp`, `ni`] >>
+  PURE_ASM_REWRITE_TAC [] >>
+  drule_all inl_reach_ordinary_pack >> disch_then (irule_at Any) >>
+  REFL_TAC
 QED
