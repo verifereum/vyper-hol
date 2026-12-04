@@ -52,7 +52,7 @@ Ancestors
   venomExecProps[qualified] linkedGroupedKeywordInitialize[qualified]
   entryRejectAllocationIds exprSafeOperand allocLimitsProps whitelistLinkedBodyCalls
   whitelistLinkedBodyData whitelistLinkedBodyTypes whitelistLinkedBodyEnv placeTypingProps
-  whitelistLinkedFunctionEnv[qualified]
+  whitelistLinkedBodyProps[qualified]
   whitelistCheckerFnSigs[qualified] whitelistLinkedBodyExprs[qualified] supportedExprs[qualified] supportedStmts[qualified]
   moduleVariableKeyProps linkedStructMemorySize structFieldsProps linkedGetterConstantSubstitution
   linkedConstantReplacementTyping linkedConstantReplacementValue vyperTypeSystem vyperAST
@@ -5361,20 +5361,20 @@ Theorem linked_body_data_env_on_main[local]:
   linked_body_data_env (main_module mods) src env
 Proof
   strip_tac >> Cases_on `src = NONE`
-  >- (drule_then assume_tac whitelistLinkedFunctionEnvTheory.checked_main_lookup >> gvs[]) >>
+  >- (drule_then assume_tac whitelistLinkedBodyPropsTheory.checked_main_lookup >> gvs[]) >>
   fs[linked_body_data_env_def] >> first_assum ACCEPT_TAC
 QED
 
 val linked_main_body_type_facts_tac =
   `linked_body_type_facts (main_module mods) (src:num option)
       (type_env_all_modules mods)` by
-    drule_then MATCH_ACCEPT_TAC whitelistLinkedFunctionEnvTheory.checked_main_body_type_facts;
+    drule_then MATCH_ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_body_type_facts;
 
 val linked_main_body_checks_tac =
   `src = NONE ==> ALOOKUP mods NONE = SOME (main_module mods)` by
-    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedFunctionEnvTheory.checked_main_lookup) >>
+    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_lookup) >>
   `src = NONE ==> !name. ~MEM (StructDecl name []) (main_module mods)` by
-    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedFunctionEnvTheory.checked_main_structs_nonempty);
+    (strip_tac >> drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_structs_nonempty);
 
 val linked_declared_body_env_tac =
   `!x ty. FLOOKUP entry_types.var_types x = SOME ty ==>
@@ -7718,7 +7718,7 @@ val linked_positional_getter_support_env_tac =
        qpat_assum `entry_types.type_defs = get_tenv cx` SUBST1_TAC >> first_assum ACCEPT_TAC,
        qpat_assum `entry_types.bare_global_assignable = FEMPTY` (fn empty => simp[NoAsms, empty])]) >>
   `!name. ~MEM (StructDecl name []) (main_module mods)` by
-    drule_then ACCEPT_TAC whitelistLinkedFunctionEnvTheory.checked_main_structs_nonempty;
+    drule_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.checked_main_structs_nonempty;
 
 val linked_positional_getter_support_tac =
   Q.SUBGOAL_THEN `((src:num option) = NONE \/ imported_stmts_refs_ok body_code) ==>
