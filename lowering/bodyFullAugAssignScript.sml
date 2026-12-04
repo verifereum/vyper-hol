@@ -42,6 +42,8 @@ Ancestors stateFrame[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_gram
   valueEncodingProps[qualified,ignore_grammar] loweringStateRelDefs[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified]
   bodyAugOrdinaryPre augAssignFullLinkedEntry augAssignFullOutcomeBridge augAssignLinkedLoad bodyAugMemoryStoreMods bodyCalldataSliceSource bodyFullWordNotSource augAssignStoreHorizon augAssignMemorySourceMods augAssignFullLinkedSource augAssignRootAccess augAssignFullImmutableBind gasOutcomeFullPostPathMods[qualified] gasOutcomeFullBindMods[qualified] targetLocalLive[qualified] bodyFullBopOperandEntry[qualified] augAssignLinkedLoadResources augAssignLinkedRhsBind bodyAugGuardedPrefixMods bodyFullImmutablePathStore[qualified] augAssignFullLinkedPathSource augAssignLinkedImmutableEntry augAssignLinkedRhsPre bodyAugImmRouteJoinMods gasOutcomeInitialDomainMods bodyActiveStmtCallsMods bodyInvMetadataProps bodyExprPreFacts allocLimitsProps popTargetPre bodySimAugPlaceLoad bodyCallSupport vyperTypeCallStackSoundness vyperTypeCallGraph supportedStmtTraverse supportedExprTraverse targetPlaceLive supportedExprs targetPlaceSimCasesBase augAssignFullLinkedPathLoad bodyCreateOperandReplay bodySimStmtFacts[qualified] augAssignLinkedWriteEntry
+  bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
+  targetIndexPreProjection[qualified,ignore_grammar]
 
 val _ = Parse.hide "body";
 
@@ -2267,27 +2269,16 @@ Proof
   `call_evaluation_safe cx (int_calls_target t) /\
    call_evaluation_safe cx (int_calls_expr e)` by
     metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right] >>
-  `byte_widths_target t` by
-    (qpat_assum `alloc_limits_target cenv t` mp_tac >>
-     qpat_assum `~supported_target_exists (\e. ~is_extcode e /\ _) t` mp_tac >>
-     POP_ASSUM_LIST kall_tac >>
-     qid_spec_tac `t` >> recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-     simp[byte_widths_expr_def,alloc_limits_expr_def,supported_expr_exists_def] >>
-     rpt strip_tac >> CCONTR_TAC >>
-     qpat_x_assum `~supported_expr_exists _ _` mp_tac >> simp[] >>
-     irule supported_expr_exists_root >>
-     metis_tac[alloc_limits_expr_not_extcode]) >>
-  `!ix s. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env s ==>
-          expr_body_pre_mods mods cenv cx env ix s` by
-    (rpt strip_tac >> irule target_indices_pre_of_body_mods >>
-     simp[] >> qexistsl_tac [`t`,`Type ty`] >> simp[]) >>
   `target_indices_pre_mods mods cenv cx env t` by
-    (qpat_assum `alloc_limits_target cenv t` mp_tac >>
-     qpat_assum `!ix s. MEM ix (target_indices t) /\ _ ==> _` mp_tac >>
-     POP_ASSUM_LIST kall_tac >> qid_spec_tac `t` >>
-     recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-     simp[target_indices_pre_mods_def,target_indices_def,alloc_limits_expr_def] >>
-     metis_tac[]) >>
+    (irule bodyFlatTargetIndexPreModsTheory.target_indices_pre_mods_from_flat_checks >>
+     simp[] >> conj_tac
+     >- (strip_tac >>
+         qpat_x_assum `~supported_target_exists (\e. ~is_extcode e /\ _) t` mp_tac >>
+         simp[] >> irule (cj 2 supported_expr_exists_mono) >>
+         qexists_tac `\ix. ~is_extcode ix /\ ~byte_widths_expr ix` >> simp[]) >>
+     rpt strip_tac >> irule target_indices_pre_of_body_mods >>
+     simp[] >> qexistsl_tac [`t`,`Type ty`] >> simp[]) >>
+  drule_then assume_tac targetIndexPreProjectionTheory.target_indices_pre_mods_index >>
   simp[] >> gen_tac >> strip_tac >>
   irule (Q.INST [`calls` |-> `[]`] (SPEC_ALL stmt_expr_body_pre_mods)) >>
   simp[expr_has_evm_run_def] >>
