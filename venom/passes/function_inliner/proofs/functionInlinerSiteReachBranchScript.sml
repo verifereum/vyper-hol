@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachBranch
 Ancestors
+  functionInlinerSiteReachOrdinaryPost
   functionInlinerSiteReachSync functionInlinerSiteReplayAdvance functionInlinerSiteRun
   functionInlinerPhiTransport functionInlinerSiteStep functionInlinerSiteRel functionInlinerContract
   lowerDloadNormalJump o1LowerDloadEntryFetch o1LowerDloadOccurrence
@@ -626,4 +627,236 @@ Proof
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> metis_tac[]) >>
   qexists_tac `w'` >> conj_tac >- first_assum ACCEPT_TAC >>
   pop_assum mp_tac >> simp_tac (srw_ss()) []
+QED
+
+(* Lift the checked PHI batch to entered states, without choosing a new
+   alignment witness. Both prefixes read from the raw edge states. *)
+Theorem inl_reach_selected_phi_entries[local]:
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME sb /\
+  lookup_block tp.vs_current_bb tf.fn_blocks = SOME tb /\
+  enters_block tf tp tn /\
+  LIST_REL (inl_reach_phi_selection f tp)
+    (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+    (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions) /\
+  f.if_tvar = st.t_var /\ INJ f.if_var UNIV UNIV /\
+  (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  inl_R lo D st sites dyn ids (f::fs) tp /\
+  EVERY (\g. inl_available g.if_var g.if_state tp /\
+             inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs) ==>
+  ?sn. enters_block f.if_fn f.if_state sn /\
+       sn.vs_inst_idx = phi_prefix_length sb.bb_instructions /\
+       tn.vs_inst_idx = sn.vs_inst_idx /\
+       inl_R lo D (entry_taint_vars f.if_fn f.if_state st) sites dyn ids
+         (inl_reach_phi_frame f sb.bb_instructions sn::fs) tn /\
+       EVERY (\g. inl_available g.if_var g.if_state tn /\
+         inl_reach_frame_ghost sites dyn g (entry_prov tf tp tG)
+           (entry_taint_vars tf tp tt).t_var)
+         (inl_reach_phi_frame f sb.bb_instructions sn::fs)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `?tphi. eval_phis tp tb.bb_instructions = OK tphi /\
+          tn = tphi with vs_inst_idx := phi_prefix_length tb.bb_instructions` by
+    (fs[enters_block_def] >> (bossLib.gvs [])) >>
+  `inl_available f.if_var f.if_state tp /\
+   inl_vars_agree sites dyn f tp /\ inl_reach_frame_ghost sites dyn f tG tt.t_var` by
+    fs[inl_R_def, LET_THM] >>
+  `EVERY (\i. i.inst_opcode = PHI) (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)` by
+    simp[analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
+  `LIST_REL (inl_reach_phi_input sites dyn f tp tG tt)
+    (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+    (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)` by
+    (fs[LIST_REL_EL_EQN, EVERY_EL] >> rpt strip_tac >> irule inl_reach_phi_selected >>
+     `MEM sb f.if_fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     `MEM (EL n (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions))
+          (fn_insts f.if_fn)` by
+       (simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+        qexists_tac `sb` >> metis_tac[EL_MEM, rich_listTheory.MEM_TAKE]) >>
+     simp[]) >>
+  drule_all inl_reach_phi_batch >> strip_tac >>
+  rename1 `eval_phis f.if_state sb.bb_instructions = OK sphi` >>
+  qabbrev_tac `sn = sphi with vs_inst_idx := phi_prefix_length sb.bb_instructions` >>
+  `sn = sphi with vs_inst_idx := phi_prefix_length sb.bb_instructions` by simp[Abbr `sn`] >>
+  `f.if_state = f.if_state` by simp[] >>
+  drule_all inl_reach_phi_entered >> strip_tac >>
+  `phi_prefix_length sb.bb_instructions = phi_prefix_length tb.bb_instructions` by
+    (qpat_x_assum `LIST_REL (inl_reach_phi_selection _ _) _ _` mp_tac >>
+     simp[LIST_REL_EL_EQN, LENGTH_TAKE_EQ, phi_prefix_length_le]) >>
+  qexists_tac `sn` >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  qpat_assum `sn = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+  TRY (qpat_assum `tn = _` (fn th => PURE_ONCE_REWRITE_TAC [th])) >>
+  simp_tac (srw_ss()) [] >> sym_tac >> first_assum ACCEPT_TAC
+QED
+
+(* Entry transitions advance the source occurrence annotation in place. The
+   ordinary package records these exact ghosts before any saved-frame packing. *)
+Theorem inl_reach_branch_post_facts[local]:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  step_inst 0 C s.rc_inst s.rc_state = OK (jump_to l s.rc_state) /\
+  is_terminator s.rc_inst.inst_opcode /\ ~s.rc_state.vs_halted /\
+  is_terminator t.rc_inst.inst_opcode /\ ~t.rc_state.vs_halted /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK (jump_to tl t.rc_state) /\
+  enters_block s.rc_fn (jump_to l s.rc_state) sn /\ active_inst s.rc_fn ni sn /\
+  enters_block t.rc_fn (jump_to tl t.rc_state) tn /\ active_inst t.rc_fn nj tn /\
+  (let a = w.rw_activation with <|ia_state := tn; ia_inst := nj|>;
+       f = w.rw_frame with <|if_state := sn;
+         if_occ := entry_prov s.rc_fn (jump_to l s.rc_state) w.rw_occ;
+         if_prov := entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov;
+         if_tvar := (entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint).t_var|>;
+       fs = w.rw_coframes;
+       sites = w.rw_sites; dyn = w.rw_dyn in
+     inl_site_frame_position site f fs a /\
+     inl_R lo D (entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint)
+       sites dyn (inl_site_clone_ids site) (f::fs) tn /\
+     EVERY (\g. inl_available g.if_var g.if_state tn /\
+       inl_reach_frame_ghost sites dyn g
+         (entry_prov t.rc_fn (jump_to tl t.rc_state) t.rc_prov)
+         (entry_taint_vars t.rc_fn (jump_to tl t.rc_state) t.rc_taint).t_var) (f::fs)) ==>
+  inl_reach_ordinary_post vs C C' lo D site s t w
+    (s with <|rc_state := sn; rc_inst := ni;
+      rc_prov := entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov;
+      rc_taint := entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint|>)
+    (t with <|rc_state := tn; rc_inst := nj;
+      rc_prov := entry_prov t.rc_fn (jump_to tl t.rc_state) t.rc_prov;
+      rc_taint := entry_taint_vars t.rc_fn (jump_to tl t.rc_state) t.rc_taint|>)
+    (entry_prov s.rc_fn (jump_to l s.rc_state) w.rw_occ)
+Proof
+  simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def,
+       inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def, LET_THM] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `~(jump_to l s.rc_state).vs_halted /\ ~(jump_to tl t.rc_state).vs_halted` by simp[jump_to_def] >>
+  `s.rc_inst.inst_opcode <> ALLOCA /\ s.rc_inst.inst_opcode <> DALLOCA` by
+    (conj_tac >> disch_tac >> gvs[is_terminator_def]) >>
+  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
+    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  drule_all guarded_frame_reachable_block >> strip_tac >>
+  drule_all occ_frame_reachable_block >> strip_tac >>
+  drule_all occurrence_annotation_block >> strip_tac >>
+  `sn.vs_params = s.rc_state.vs_params /\ tn.vs_params = t.rc_state.vs_params /\
+   sn.vs_fmp = s.rc_state.vs_fmp /\ tn.vs_fmp = t.rc_state.vs_fmp` by
+    (qpat_assum `enters_block s.rc_fn _ sn` (mp_tac o MATCH_MP inl_reach_entered_fields) >>
+     qpat_assum `enters_block t.rc_fn _ tn` (mp_tac o MATCH_MP inl_reach_entered_fields) >>
+     simp[Once venom_state_component_equality] >> simp[Once venom_state_component_equality]) >>
+  `inl_at_activation vs C' (w.rw_activation with <|ia_state := tn; ia_inst := nj|>)` by
+    (fs[inl_at_activation_def] >>
+     `execution_prefix C' t.rc_fn w.rw_activation.ia_entry t.rc_inst t.rc_state` by metis_tac[] >>
+     simp[] >> conj_tac >- metis_tac[] >>
+     irule execution_prefix_block >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`fuel`, `t.rc_inst`, `jump_to tl t.rc_state`, `t.rc_state`] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >> simp[jump_to_def]) >>
+  fs[EVERY_MEM, inl_reach_shared_taint_def, inl_reach_mem_taint_def,
+     entryPrefixPtrTheory.entry_taint_vars_frame] >> metis_tac[]
+QED
+
+Theorem inl_reach_next_branch_post:
+  inl_reach_aligned vs C C' lo D site s t w /\ wf_function s.rc_fn /\
+  is_terminator t.rc_inst.inst_opcode /\ step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  ~tp.vs_halted /\ enters_block t.rc_fn tp tn /\ active_inst t.rc_fn nj tn /\
+  (let f = w.rw_frame; fs = w.rw_coframes;
+       rename = if fs = [] then I else STRCAT site.site_prefix in
+     inl_reach_branch_match rename s.rc_inst t.rc_inst s.rc_state t.rc_state /\
+     (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+     (!l tb. tp = jump_to (rename l) t.rc_state /\
+       lookup_block (rename l) t.rc_fn.fn_blocks = SOME tb /\
+       step_inst 0 C s.rc_inst s.rc_state = OK (jump_to l s.rc_state) ==>
+       ?sb. lookup_block l s.rc_fn.fn_blocks = SOME sb /\
+         (fs = [] /\ f.if_fn = site.site_caller /\ l = site.site_block.bb_label ==>
+           phi_prefix_length sb.bb_instructions <= site.site_index) /\
+         LIST_REL (inl_reach_phi_selection (f with if_state := jump_to l s.rc_state) tp)
+           (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+           (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions))) ==>
+  ?l sn ni. step_inst 0 C s.rc_inst s.rc_state = OK (jump_to l s.rc_state) /\
+    enters_block s.rc_fn (jump_to l s.rc_state) sn /\ active_inst s.rc_fn ni sn /\
+    inl_reach_ordinary_post vs C C' lo D site s t w
+      (s with <|rc_state := sn; rc_inst := ni;
+         rc_prov := entry_prov s.rc_fn (jump_to l s.rc_state) s.rc_prov;
+         rc_taint := entry_taint_vars s.rc_fn (jump_to l s.rc_state) s.rc_taint|>)
+      (t with <|rc_state := tn; rc_inst := nj; rc_prov := entry_prov t.rc_fn tp t.rc_prov;
+         rc_taint := entry_taint_vars t.rc_fn tp t.rc_taint|>)
+      (entry_prov s.rc_fn (jump_to l s.rc_state) w.rw_occ)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `let f = _ in _` (strip_assume_tac o SIMP_RULE (srw_ss()) [LET_THM]) >>
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_reach_aligned_def]) >>
+  qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  qabbrev_tac `f = w.rw_frame` >> qabbrev_tac `fs = w.rw_coframes` >>
+  qabbrev_tac `sites = w.rw_sites` >> qabbrev_tac `dyn = w.rw_dyn` >>
+  qabbrev_tac `ren = if fs = [] then I else STRCAT site.site_prefix` >>
+  `f.if_var = ren /\ INJ f.if_var UNIV UNIV` by
+    (Cases_on `fs` >> fs[inl_site_frame_position_def, Abbr `ren`, INJ_DEF, stringTheory.STRCAT_11] >>
+     Cases_on `f.if_fn = site.site_caller` >> fs[]) >>
+  `inl_R lo D s.rc_taint sites dyn (inl_site_clone_ids site) (f::fs) t.rc_state` by metis_tac[] >>
+  `?l. step_inst 0 C s.rc_inst s.rc_state = OK (jump_to l s.rc_state) /\
+       tp = jump_to (ren l) t.rc_state /\
+       inl_R lo D s.rc_taint sites dyn (inl_site_clone_ids site)
+           ((f with if_state := jump_to l s.rc_state)::fs) tp` by
+    (`inl_reach_branch_match ren s.rc_inst t.rc_inst f.if_state t.rc_state` by metis_tac[] >>
+     drule_all inl_reach_matched_edge >> simp[]) >>
+  `is_terminator s.rc_inst.inst_opcode` by fs[inl_reach_branch_match_def, is_terminator_def] >>
+  `~s.rc_state.vs_halted /\ ~t.rc_state.vs_halted` by
+    (`~t.rc_state.vs_halted` by
+       (qpat_assum `~tp.vs_halted` mp_tac >>
+        qpat_assum `tp = jump_to _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+        simp[jump_to_def]) >>
+     qpat_assum `inl_R _ _ _ _ _ _ (f::fs) t.rc_state` mp_tac >>
+     simp_tac (srw_ss()) [inl_R_def, LET_THM] >> gvs[]) >>
+  `?tb. lookup_block (ren l) t.rc_fn.fn_blocks = SOME tb` by
+    (qpat_assum `enters_block t.rc_fn tp tn` mp_tac >>
+     qpat_assum `tp = jump_to _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     simp[enters_block_def, jump_to_def] >> metis_tac[]) >>
+  qpat_x_assum `!l tb. _ ==> ?sb. _` (qspecl_then [`l`, `tb`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qabbrev_tac `sp = jump_to l s.rc_state` >>
+  qabbrev_tac `fp = f with if_state := sp` >>
+  qpat_x_assum `f.if_var = ren` kall_tac >>
+  `lookup_block fp.if_state.vs_current_bb fp.if_fn.fn_blocks = SOME sb /\
+   lookup_block tp.vs_current_bb t.rc_fn.fn_blocks = SOME tb /\
+   fp.if_tvar = s.rc_taint.t_var /\ INJ fp.if_var UNIV UNIV /\
+   (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> fp.if_var v)` by
+    simp[Abbr `fp`, Abbr `sp`, jump_to_def] >>
+  `EVERY (\g. inl_available g.if_var g.if_state tp /\
+              inl_reach_frame_ghost sites dyn g t.rc_prov t.rc_taint.t_var) (fp::fs)` by
+    (fs[Abbr `fp`, Abbr `sp`, inl_available_def, inl_reach_frame_ghost_def,
+        EVERY_MEM, lookup_var_def, jump_to_def] >> metis_tac[]) >>
+  `LIST_REL (inl_reach_phi_selection fp tp)
+    (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+    (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)` by metis_tac[] >>
+  drule_all inl_reach_selected_phi_entries >> strip_tac >>
+  `enters_block s.rc_fn sp sn` by
+    (qpat_assum `enters_block fp.if_fn fp.if_state sn` mp_tac >>
+     simp_tac (srw_ss()) [Abbr `fp`] >> metis_tac[]) >>
+  drule_all ld_wf_enters_block_fetch >> strip_tac >>
+  `sn.vs_current_bb = l /\ tn.vs_current_bb = ren l` by
+    (conj_tac
+     >- (qpat_assum `enters_block s.rc_fn sp sn` mp_tac >>
+         qpat_assum `Abbrev (sp = _)` (fn th => PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+         disch_then (mp_tac o MATCH_MP inl_reach_entered_fields) >>
+         simp_tac (srw_ss()) [Once venom_state_component_equality]) >>
+     qpat_assum `enters_block t.rc_fn tp tn` mp_tac >>
+     qpat_assum `tp = jump_to _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     disch_then (mp_tac o MATCH_MP inl_reach_entered_fields) >>
+     simp_tac (srw_ss()) [Once venom_state_component_equality]) >>
+  qabbrev_tac `fnw = inl_reach_phi_frame fp sb.bb_instructions sn` >>
+  `fnw.if_state = sn /\ fnw.if_var = f.if_var /\ fnw.if_alloca_id = f.if_alloca_id /\
+   fnw.if_fn = f.if_fn` by simp[Abbr `fnw`, Abbr `fp`, inl_reach_phi_frame_def] >>
+  `inl_site_frame_position site fnw fs (w.rw_activation with <|ia_state := tn; ia_inst := nj|>)` by
+    (irule inl_reach_block_position >> conj_tac >- metis_tac[] >>
+     qexistsl_tac [`f`, `l`] >> fs[Abbr `ren`] >> metis_tac[]) >>
+  `fnw = f with <|if_state := sn; if_occ := entry_prov s.rc_fn sp w.rw_occ;
+    if_prov := entry_prov s.rc_fn sp s.rc_prov;
+    if_tvar := (entry_taint_vars s.rc_fn sp s.rc_taint).t_var|>` by
+    (`lookup_block sp.vs_current_bb s.rc_fn.fn_blocks = SOME sb` by simp[Abbr `sp`, jump_to_def] >>
+     drule_all inl_reach_phi_frame_entry >> simp[Abbr `fnw`, Abbr `fp`] >> metis_tac[]) >>
+  qexistsl_tac [`l`, `sn`, `inst`] >>
+  qpat_x_assum `Abbrev (sp = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_x_assum `tp = jump_to _ _` SUBST_ALL_TAC >>
+  conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[] >>
+  irule (SIMP_RULE (srw_ss()) [] inl_reach_branch_post_facts) >> simp[] >>
+  conj_tac >- (qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `fnw = _` SUBST_ALL_TAC >>
+  fs[Abbr `fp`] >> metis_tac[]
 QED

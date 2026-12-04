@@ -9,6 +9,7 @@ Ancestors
   contextCodegenRel venomWf functionInlinerSiteReplayAdvance
   frameJointTransition unitTransformDefs fnFrameRequestPrefix
   lowerDloadPtrRawReachable venomExecProofs arithmetic
+  functionInlinerSiteReachOrdinaryPost
 
 (* Decoded effects: only memory offsets may be different. The read and
    write obligations are conditional on success at the source. *)
@@ -567,4 +568,124 @@ Proof
   qpat_assum `EVERY _ (fnw::fs)`
     (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF]) >>
   simp[] >> simp[Abbr `sn`]
+QED
+
+(* Continue from the same effect witnesses used for the request observation. *)
+Theorem inl_reach_next_effect_post:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_reach_aligned vs C C' lo D site s t w /\ inliner_guarded_taint D C vs /\
+  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
+  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+  t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ s.rc_inst.inst_outputs = [v] /\
+  inl_reach_effect_inputs lo w.rw_sites w.rw_dyn
+    s.rc_inst s.rc_state t.rc_inst t.rc_state (step_inst_base s.rc_inst s.rc_state) /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  ?sp ni. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    (LENGTH t.rc_state.vs_requests < LENGTH tp.vs_requests <=>
+     LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests) /\
+    inl_reach_ordinary_post vs C C' lo D site s t w
+      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
+           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
+      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
+           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>)
+      (occurrence_step w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all inl_reach_effect_request >> strip_tac >> qexists_tac `sp` >> simp[] >>
+  qabbrev_tac `f = w.rw_frame` >> qabbrev_tac `a = w.rw_activation` >>
+  fs[inl_reach_aligned_def, inl_reach_active_def, inl_reach_guarded_def] >>
+  qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (REPEAT_TCL CONJUNCTS_THEN assume_tac o REWRITE_RULE [inl_site_boundary_def]) >>
+  `MEM s.rc_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by
+    (qpat_assum `inl_reach_effect_inputs _ _ _ _ _ _ _ _`
+       (irule o MATCH_MP inl_reach_effect_opcodes)) >>
+  `a.ia_inst.inst_opcode = s.rc_inst.inst_opcode /\ wf_function f.if_fn /\
+   ALL_DISTINCT (fn_labels a.ia_fn) /\ active_inst f.if_fn s.rc_inst f.if_state /\
+   step_inst 0 C s.rc_inst f.if_state = OK sp /\ step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
+   active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by simp[] >>
+  drule_all inl_reach_effect_replay >> strip_tac >> qexists_tac `ni` >>
+  (* Use the actual post states and next fetch, with no change of activation. *)
+  qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
+  qabbrev_tac `un = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
+  qabbrev_tac `tn' = step_taint s.rc_inst s.rc_state sp s.rc_taint` >>
+  qabbrev_tac `tt' = step_taint t.rc_inst t.rc_state tp t.rc_taint` >>
+  qabbrev_tac `G' = step_prov s.rc_params s.rc_prov s.rc_inst sp` >>
+  qabbrev_tac `H' = occurrence_step w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp` >>
+  qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
+  qabbrev_tac `fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
+  qabbrev_tac `fnw = fp with if_state := sn` >>
+  `a' = a with <|ia_state := un; ia_inst := nj|>` by
+    simp[inl_activation_component_equality, Abbr `un`] >>
+  `inl_site_frame_position site fnw w.rw_coframes a'` by
+    (qpat_x_assum `inl_site_frame_position site (f with if_state := _) _ a'` mp_tac >>
+     Cases_on `w.rw_coframes` >> simp[inl_site_frame_position_def, Abbr `fnw`, Abbr `fp`, Abbr `sn`]) >>
+  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> ALLOCA /\
+   s.rc_inst.inst_opcode <> DALLOCA /\ s.rc_inst.inst_opcode <> ADD /\
+   s.rc_inst.inst_opcode <> SUB` by fs[MEM, is_terminator_def] >>
+  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
+    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
+    (qpat_x_assum `active_inst f.if_fn ni _` mp_tac >> simp[Abbr `sn`]) >>
+  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn` by
+    (simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`] >> drule_all guarded_frame_reachable_next >> simp[]) >>
+  `occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
+    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
+    (simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`] >>
+     drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def]) >>
+  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
+    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
+    (simp[Abbr `G'`, Abbr `H'`, Abbr `sn`] >>
+     drule occurrence_annotation_next >>
+     disch_then (drule_at (Pos last)) >> simp[occurrence_sites_step_def]) >>
+  `sp.vs_labels = s.rc_state.vs_labels /\ sp.vs_params = s.rc_state.vs_params /\
+   sp.vs_fmp = s.rc_state.vs_fmp /\ sp.vs_inst_idx = s.rc_state.vs_inst_idx /\
+   FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs` by
+    (drule_all inl_reach_effect_fields >> simp[]) >>
+  `MEM t.rc_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by asm_rewrite_tac[] >>
+  drule_all_then strip_assume_tac inl_reach_effect_fields >>
+  `inl_R lo D tn' w.rw_sites w.rw_dyn (inl_site_clone_ids site) (fp::w.rw_coframes) tp` by
+    (qpat_assum `inl_effect_result _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o SIMP_RULE (srw_ss()) [inl_effect_result_def, LET_THM]) >>
+     simp[Abbr `fp`, Abbr `tn'`, Abbr `G'`, Abbr `H'`]) >>
+  `inl_R lo D tn' w.rw_sites w.rw_dyn (inl_site_clone_ids site) (fnw::w.rw_coframes) un` by
+    (drule inl_R_next_inst >> simp[next_inst_def, GSYM ADD1, Abbr `fp`, Abbr `fnw`, Abbr `sn`, Abbr `un`]) >>
+  `inl_reach_effect_inputs lo w.rw_sites w.rw_dyn s.rc_inst f.if_state t.rc_inst t.rc_state (OK sp) /\
+   step_inst_base s.rc_inst f.if_state = OK sp /\
+   EVERY (\g. inl_reach_frame_ghost w.rw_sites w.rw_dyn g t.rc_prov t.rc_taint.t_var) (f::w.rw_coframes) /\
+   inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site) (f::w.rw_coframes) t.rc_state` by
+    (conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[] >>
+     qpat_assum `a.ia_state = t.rc_state` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `inl_reach_shared_taint tn' tt' /\ inl_reach_mem_taint lo w.rw_sites w.rw_dyn tn' tt' /\
+   EVERY (\g. inl_reach_frame_ghost w.rw_sites w.rw_dyn g tG' tt'.t_var) (fnw::w.rw_coframes)` by
+    (drule_all inl_reach_effect_post_ghosts >>
+     disch_then (qspecl_then [`t.rc_params`,`SUC s.rc_state.vs_inst_idx`] mp_tac) >>
+     simp[LET_THM, Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `G'`, Abbr `H'`,
+          Abbr `tn'`, Abbr `tt'`, Abbr `tG'`]) >>
+  `EVERY (\g. inl_available g.if_var g.if_state un) (fnw::w.rw_coframes)` by
+    (`!m:(string, bytes32) fmap. !k. IS_SOME (FLOOKUP m k) <=> k IN FDOM m` by
+       (rpt gen_tac >> simp[FLOOKUP_DEF] >> IF_CASES_TAC >> simp[]) >>
+     `t.rc_inst.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+     qpat_x_assum `EVERY (\g. inl_available _ _ _) (f::w.rw_coframes)` mp_tac >>
+     simp[EVERY_MEM, inl_available_def, lookup_var_def,
+          Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `un`] >>
+     rpt (pop_assum kall_tac) >> metis_tac[]) >>
+  (* Identify the replay records with the canonical ordinary-post witness. *)
+  `fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` by
+    simp[Abbr `fnw`, Abbr `fp`] >>
+  `inl_available f.if_var sn un /\ EVERY (\g. inl_available g.if_var g.if_state un) w.rw_coframes` by
+    (qpat_x_assum `EVERY (\g. inl_available _ _ _) (fnw::w.rw_coframes)` mp_tac >>
+     simp[Abbr `fnw`, Abbr `fp`]) >>
+  qpat_assum `EVERY (\g. inl_reach_frame_ghost _ _ _ _ _) (fnw::w.rw_coframes)`
+    (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF]) >>
+  simp[inl_reach_ordinary_post_def, inl_reach_ordinary_witness_def, LET_THM,
+       inl_reach_guarded_def, inl_reach_active_def] >>
+  qpat_x_assum `inl_at_activation vs C' a'` mp_tac >>
+  qpat_x_assum `inl_site_frame_position site fnw _ a'` mp_tac >>
+  qpat_x_assum `inl_R _ _ _ _ _ _ (fnw::w.rw_coframes) _` mp_tac >>
+  qpat_x_assum `inl_reach_frame_ghost _ _ fnw _ _` mp_tac >>
+  simp[Abbr `sn`, Abbr `un`]
 QED
