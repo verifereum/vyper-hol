@@ -194,7 +194,19 @@ Theorem function_inliner_round_correct:
       ?fuel' t. run_context fuel' C' vs = Abort Revert_abort t /\
                 t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all inliner_round_success_boundary >> strip_tac >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  qpat_x_assum `C' = remove_function _ _` SUBST_ALL_TAC >>
+  drule_all remove_function_fits >> strip_tac >>
+  `inlined_frames_fit vs A /\ inlined_dallocas_fit vs A` by metis_tac[] >>
+  drule_all inline_candidate_correct >> strip_tac >>
+  drule_all remove_function_correct >> strip_tac >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  conj_tac >- (simp[ctx_sim_def] >> fs[ctx_sim_def]) >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  asm_rewrite_tac[] >> FIRST_ASSUM ACCEPT_TAC
 QED
 
 Theorem function_inliner_round_guarded_inv:
