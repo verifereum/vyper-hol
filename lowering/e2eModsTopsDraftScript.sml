@@ -143,8 +143,6 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (source_typing_ok_mods mods exps am tx) ⇒
   (call_state_rel_mods mods exps runtime_bc am tx es) ⇒
   (LENGTH (call_trace es) < 2 ** 64) ⇒
-  (storage_ok H am tx) ⇒
-  (call_within_mods H mods exps am tx es) ⇒
   (resolve_o1_policy policy = SOME rpolicy) ⇒
   (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
   ((λrpolicy unit.
@@ -489,20 +487,36 @@ Proof
   Cases_on `err` >> simp[NoAsms]
 QED
 
-Theorem vyper_call_correct_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+Definition call_result_rel_guarded_mods_def:
+  call_result_rel_guarded_mods mods exps am tx es r es' <=>
+    let os = MAP SND (call_trace es) in
+    gas_readings_rel (gas_readings es)
+      (\gobs. call_storage_ok am tx os gobs ==>
+              call_result_rel_at_mods gobs mods exps am tx es r es')
+End
+
+Definition calldata_result_rel_guarded_mods_def:
+  calldata_result_rel_guarded_mods mods exps am tx es r es' <=>
+    case calldata_dispatch_mods mods exps tx.calldata of
+      NONE => frame_raises es Reverted /\
+              ?lgs. frame_outcome es r es' (SOME Reverted) [] lgs
+    | SOME (f, vals) =>
+        call_result_rel_guarded_mods mods exps am
+          (tx with <| function_name := f; args := vals |>) es r es'
+End
+
+Theorem vyper_call_correct_guarded_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es.
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
     source_typing_ok_mods mods exps am tx /\
     call_state_rel_mods mods exps runtime_bc am tx es /\
-    LENGTH (call_trace es) < 2 ** 64 /\
-    e2eCorrectness$storage_ok H am tx /\
-    call_within_mods H mods exps am tx es
+    LENGTH (call_trace es) < 2 ** 64
     ==>
     ?r es'.
       run_call es = SOME (r, es') /\
       (frame_resource_starved es r es' \/
-       calldata_result_rel_mods H mods exps am tx es r es')
+       calldata_result_rel_guarded_mods mods exps am tx es r es')
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_assum `compile_vyper_mods _ _ _ _ = _`
@@ -585,7 +599,7 @@ Proof
   qexistsl [`r`, `es'`] >> simp[] >>
   Cases_on `frame_resource_starved es r es'` >> simp[] >>
   Cases_on `calldata_dispatch_mods mods exps tx.calldata` >>
-  simp[calldata_result_rel_mods_def]
+  simp[calldata_result_rel_guarded_mods_def]
   >- (
      qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es` >>
      qabbrev_tac `D = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
@@ -921,19 +935,15 @@ Proof
     simp[Abbr `selected`, call_premises_dispatch_invariant_mods] >>
   `source_deployment_rel_mods mods exps am selected` by
     fs[call_state_rel_mods_def] >>
-  irule call_result_rel_from_readings_mods >> asm_rewrite_tac[] >>
-  conj_tac
-  >- (qunabbrev_tac `selected` >> gen_tac >>
-      drule_all valid_horizon_for_dispatch_mods >>
-      disch_then (qspec_then `gobs` ACCEPT_TAC)) >>
+  PURE_REWRITE_TAC [call_result_rel_guarded_mods_def, LET_THM] >>
   suspend "linked_runtime_certificate"
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_rejection]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_rejection]:
   linked_runtime_correct_rejection_tac `raw_tx`
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_certificate]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_certificate]:
   qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es` >>
   `initial_venom_state_rel_mods mods am selected vs` by
     (qspecl_then [`mods`, `exps`, `prog`, `prog'`, `am`, `selected`, `es`, `cplan`]
@@ -982,7 +992,7 @@ Resume vyper_call_correct_mods[linked_runtime_certificate]:
   suspend "linked_runtime_focus_replay"
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_marked_family]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_marked_family]:
   gen_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := gs;
          vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
@@ -1028,7 +1038,7 @@ Resume vyper_call_correct_mods[linked_runtime_marked_family]:
   qexists_tac `marks` >> first_assum ACCEPT_TAC
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_marked_headroom]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_marked_headroom]:
   strip_tac >>
   `account_code_lengths_ok vi.vs_accounts` by
     (qpat_assum `initial_venom_state_rel_mods mods am selected vi`
@@ -1061,7 +1071,7 @@ Resume vyper_call_correct_mods[linked_runtime_marked_headroom]:
   fs[initial_venom_state_rel_mods_def]
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_focus_replay]:
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (mp_tac (Q.INST [`vs` |-> `vs`, `prefix` |-> `assemble prog'`]
        e2eCorrectnessTheory.data_section_length_bound) >>
@@ -1148,7 +1158,7 @@ Resume vyper_call_correct_mods[linked_runtime_focus_replay]:
   suspend "linked_runtime_replay_result"
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_raw_focus]:
   gen_tac >>
   qabbrev_tac `vi = vs with <|vs_gas_readings := gs;
     vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
@@ -1191,7 +1201,7 @@ Resume vyper_call_correct_mods[linked_runtime_raw_focus]:
     first_assum ACCEPT_TAC)
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_replay_result]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
   `vi.vs_outcomes = MAP SND (call_trace es) /\
     vi.vs_fmp = fmp /\ vi.vs_initial_fmp = fmp /\
     vi.vs_code = vs.vs_code /\ vi.vs_data_section = vs.vs_data_section` by
@@ -1311,7 +1321,7 @@ Resume vyper_call_correct_mods[linked_runtime_replay_result]:
   suspend "linked_runtime_result_codegen"
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_result_codegen]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_result_codegen]:
   `fin = K SOME ==> initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
     suspend "linked_runtime_identity_entry" >>
   `obs = source_storage_trace am selected (MAP SND (call_trace es)) gs` by
@@ -1339,7 +1349,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_codegen]:
   suspend "linked_runtime_result_static_abort"
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_result_normal]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_result_normal]:
   qspecl_then [`runtime_out`,`cplan`,`vs`] mp_tac o1_pipeline_memory_obligations_raw >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1374,7 +1384,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_normal]:
       first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
 QED
-Resume vyper_call_correct_mods[linked_runtime_result_static_abort]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_result_static_abort]:
   `!fn inst l. MEM fn runtime_out.po_unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)` by
@@ -1435,7 +1445,7 @@ Resume vyper_call_correct_mods[linked_runtime_result_static_abort]:
   disch_then ACCEPT_TAC
 QED
 
-Resume vyper_call_correct_mods[linked_runtime_identity_entry]:
+Resume vyper_call_correct_guarded_mods[linked_runtime_identity_entry]:
   strip_tac >>
   `prog' = prog` by fs[] >>
   qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
@@ -1517,7 +1527,47 @@ Resume vyper_call_correct_mods[linked_runtime_identity_entry]:
   first_assum ACCEPT_TAC
 QED
 
-Finalise vyper_call_correct_mods
+Finalise vyper_call_correct_guarded_mods
+
+Theorem vyper_call_correct_mods:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    source_typing_ok_mods mods exps am tx /\
+    call_state_rel_mods mods exps runtime_bc am tx es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    e2eCorrectness$storage_ok H am tx /\
+    call_within_mods H mods exps am tx es
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_resource_starved es r es' \/
+       calldata_result_rel_mods H mods exps am tx es r es')
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all vyper_call_correct_guarded_mods >>
+  disch_then (qx_choosel_then [`r`, `es'`] strip_assume_tac) >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >>
+  DISJ2_TAC >>
+  qpat_x_assum `calldata_result_rel_guarded_mods _ _ _ _ _ _ _` mp_tac >>
+  Cases_on `calldata_dispatch_mods mods exps tx.calldata` >>
+  simp[calldata_result_rel_guarded_mods_def, calldata_result_rel_mods_def] >>
+  rename1 `_ = SOME entry` >> PairCases_on `entry` >> simp[] >>
+  strip_tac >>
+  qabbrev_tac `selected = tx with <| function_name := entry0; args := entry1 |>` >>
+  `source_typing_ok_mods mods exps am selected /\
+   call_state_rel_mods mods exps runtime_bc am selected es` by
+    simp[Abbr `selected`, call_premises_dispatch_invariant_mods] >>
+  `source_deployment_rel_mods mods exps am selected` by
+    fs[call_state_rel_mods_def] >>
+  qpat_x_assum `call_result_rel_guarded_mods _ _ _ _ _ _ _`
+    (assume_tac o SIMP_RULE bool_ss [call_result_rel_guarded_mods_def, LET_THM]) >>
+  irule linkedCallStorageTheory.call_result_rel_from_readings_mods >>
+  asm_rewrite_tac[] >>
+  qunabbrev_tac `selected` >> qx_gen_tac `gobs` >>
+  drule_all valid_horizon_for_dispatch_mods >>
+  disch_then (qspec_then `gobs` ACCEPT_TAC)
+QED
 
 (* Both deployment tops start from the constructor selected by lowering. *)
 val linked_deploy_constructor_source_tac =
