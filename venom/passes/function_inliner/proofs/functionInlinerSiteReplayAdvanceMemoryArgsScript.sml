@@ -4,7 +4,8 @@ Ancestors
   functionInlinerSiteStep functionInlinerSiteRun functionInlinerSiteRel
   o1LowerDloadOccurrence o1LowerDloadJointScalar o1LowerDloadJointRelation ptrDiscipline
   unitShapeDefs contextCodegenRel venomExecSemantics venomInst venomWf venomState
-  frameRelocationGuardedValues finite_map list pred_set arithmetic
+  frameRelocationGuardedValues frameRelocationCleanOperands[qualified]
+  finite_map list pred_set arithmetic
 
 Theorem inl_advance_memory_argument:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
@@ -17,28 +18,6 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
   irule inl_eval_mapped_operand >> simp[] >> metis_tac[ld_active_operand_non_retpc]
-QED
-
-Theorem inl_advance_scalar_memory_argument:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET;INVOKE;LT;GT;EQ] /\
-  ~is_pointer_preserving_op i.inst_opcode /\ MEM op i.inst_operands /\
-  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state n owner U B HP f.if_occ /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) f.if_occ f.if_prov /\
-  (FILTER ($= op) i.inst_operands = [op] ==>
-    !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) /\
-  eval_operand op f.if_state = SOME x ==>
-  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-      word_agree_except (op_taint tn op) x y /\ (op_taint tn op = {} ==> x = y)
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by fs[] >>
-  drule_all inl_advance_memory_argument >> strip_tac >>
-  `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
-    (drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >> fs[] >> metis_tac[]) >>
-  fs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 
 Theorem inl_advance_mload_effect:
@@ -61,8 +40,7 @@ Proof
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\ MEM op i.inst_operands` by simp[] >>
   drule_all inl_advance_memory_argument >> strip_tac >>
   `op_taint tn op = {}` by
-    (qpat_assum `taint_ok _ _ _ _`
-       (qspec_then `op` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> simp[]) >>
+    (drule frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[]) >>
   `?io. mem_read_ops i = SOME io /\ io.iao_ofst = op` by simp[memLocDefsTheory.mem_read_ops_def] >>
   `MEM (w2n x,32) (source_memory_read_ranges i f.if_state)` by simp[source_memory_read_ranges_def] >>
   `inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} x y` by fs[] >>
@@ -78,59 +56,4 @@ Proof
     (ONCE_REWRITE_TAC[ADD_COMM] >> metis_tac[]) >>
   drule_all (SIMP_RULE bool_ss [LET_THM] inl_mload_step) >>
   simp[inl_effect_result_def, LET_THM]
-QED
-
-(* An address is justified by an actual source range, not by a numeric bound
-   on the target address alone. Return the mapped evaluation and a demand for
-   every observed byte, with the consumer selecting the old taint mask. *)
-Theorem inl_advance_address_argument:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\ MEM op i.inst_operands /\
-  eval_operand op f.if_state = SOME x /\ op_taint tn op = {} /\
-  MEM (w2n x,len) ((if wr then source_memory_write_ranges else source_memory_read_ranges) i f.if_state) /\
-  (if wr then mem_write_ops else mem_read_ops) i = SOME io /\ io.iao_ofst = op /\
-  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
-  occurrence_env_ok fl B owners f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
-  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn f.if_state t ==>
-  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-      !k mask. k < len /\ w2n x+k NOTIN mask ==>
-        inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule_all inl_advance_memory_argument >> strip_tac >>
-  qexists_tac `y` >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt strip_tac >> irule inl_advance_direction_demands >>
-  (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`B`, `f.if_prov`, `f.if_occ`, `fl`, `f.if_fn`, `i`, `io`,
-                `len`, `op`, `owners`, `f.if_state`, `t`, `wr`] >>
-  fs[ld_joint_geometry_def] >> metis_tac[]
-QED
-
-(* On an operand position outside the access slots, an equal address operand
-   would occur twice. Thus the syntactic singleton requirement is sufficient
-   even when the instruction names the same variable in multiple positions. *)
-Theorem inl_advance_operand_elsewhere:
-  MEM op (pre ++ post) /\ FILTER ($= op) (pre ++ [d] ++ post) = [op] ==> op <> d
-Proof
-  Cases_on `op = d` >> simp[rich_listTheory.FILTER_APPEND] >> gvs[] >>
-  Cases_on `FILTER ($= d) pre` >> Cases_on `FILTER ($= d) post` >> gvs[] >>
-  fs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem inl_advance_clean_memory_argument:
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET;INVOKE;LT;GT;EQ] /\
-  ~is_pointer_preserving_op i.inst_opcode /\ MEM op i.inst_operands /\
-  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state n owner U B HP f.if_occ /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) f.if_occ f.if_prov /\
-  (FILTER ($= op) i.inst_operands = [op] ==>
-    !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) /\
-  eval_operand op f.if_state = SOME x /\ op_taint tn op = {} ==>
-  eval_operand (inl_map_operand f.if_var op) t = SOME x
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule_all inl_advance_scalar_memory_argument >> strip_tac >> gvs[]
 QED
