@@ -420,14 +420,22 @@ local
   val child = ``^child_base with msgParams :=
     (^child_base).msgParams with <|caller := 0x201w; callee := 0x200w|>``
   val entry = ``^waiting with contexts := [(^child, ^call_rb); (^parent_waiting, ^rb)]``
-  val run = (SIMP_CONV (srw_ss()) [vfmProgTheory.accesses_add_def,
-              vfmProgTheory.msdomain_add_def, vfmContextTheory.make_delegation_def,
-              vfmContextTheory.delegation_prefix_def, p23_dep_rollback_def,
-              vfmContextTheory.empty_domain_def, combinTheory.o_THM]
-             THENC cv_eval_pat (cvSome (cvTuple [cvEval EVAL, cvRaw])))
+  val normalize_entry = SIMP_CONV (srw_ss())
+    [vfmProgTheory.accesses_add_def, vfmProgTheory.msdomain_add_def,
+     vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
+     p23_dep_rollback_def, vfmContextTheory.empty_domain_def, combinTheory.o_THM]
+  val run = (normalize_entry THENC cv_eval_pat (cvSome (cvTuple [cvEval EVAL, cvRaw])))
     ``run_call ^entry``
   val (_, post) =
     pairSyntax.dest_pair (optionSyntax.dest_some (rhs (concl run)))
+  val observations = (normalize_entry THENC cv_eval) ``
+    case run_call ^entry of
+    | SOME (_, s) =>
+        (case s.contexts of
+         | [(c, _)] => SOME (c.returnData, c.stack, c.logs, s.rollback.toDelete)
+         | _ => NONE)
+    | NONE => NONE``
+  val return_bytes = cv_eval ``word_to_bytes (42w : bytes32) T``
   val prepared = Q.INST
     [`op` |-> `Call`, `s` |-> `^caller`, `caller` |-> `^parent`,
      `cb` |-> `^rb`, `cs` |-> `[]`, `rb` |-> `^rb`, `d` |-> `^domain`,
@@ -499,6 +507,18 @@ Triviality p23_delegated_call_return:
   run_call ^entry = SOME (INL (), ^post)
 Proof
   ACCEPT_TAC run
+QED
+
+Triviality p23_delegated_call_observations:
+  (FST (HD (^post).contexts)).returnData = word_to_bytes (42w : bytes32) T /\
+  (FST (HD (^post).contexts)).stack = [1w] /\
+  (FST (HD (^post).contexts)).logs = [] /\
+  (^post).rollback.toDelete = []
+Proof
+  mp_tac observations >>
+  PURE_REWRITE_TAC [run] >>
+  Cases_on `(^post).contexts` >> simp[] >>
+  PairCases_on `h` >> Cases_on `t` >> simp[return_bytes]
 QED
 end
 
