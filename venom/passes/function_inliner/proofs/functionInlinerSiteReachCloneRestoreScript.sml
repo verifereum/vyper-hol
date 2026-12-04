@@ -7,6 +7,9 @@ Ancestors
   o1PassContract o1LowerDloadShared o1LowerDloadJointRestore ptrDiscipline
   reachableNonhalted unitTransformDefs pred_set
   functionInlinerSiteReachCallOrigin venomExecSemantics venomState finite_map sorting words list
+  functionInlinerSiteReachCloneLedger functionInlinerSiteReachSavedLedger
+  functionInlinerSiteReachSavedTransport o1LowerDloadOccurrence rich_list
+  functionInlinerSiteShape functionInlinerContract contextCodegenRel venomInst
 
 Theorem inl_reach_clone_restore:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\ fmp_free_ctx C /\
@@ -86,4 +89,234 @@ Proof
     fs[inl_available_def, next_inst_def, jump_to_def, lookup_var_def] >>
   simp[jump_to_def, inl_dynamic_geometry_def] >>
   fs[inl_dynamic_geometry_def] >> metis_tac[FLOOKUP_SUBMAP]
+QED
+
+(* A synthetic caller stores the physical tail at its exact pre-clone maps.
+   The annotations of those saved rows do not depend on the live maps. *)
+Definition inl_reach_clone_rollback_tail_def:
+  (inl_reach_clone_rollback_tail vs C C' lo D site s t w L NONE <=>
+    w.rw_coframes = []) /\
+  (inl_reach_clone_rollback_tail vs C C' lo D site s t w L (SOME (p,z,v)) <=>
+    inl_reach_clone_snapshot vs C C' lo D site s t w (p,z,v) /\
+    inl_reach_saved_ledger vs C C' lo D site p.rc_stack v.rw_occ_stack
+      v.rw_suspended z.rc_stack v.rw_sites v.rw_dyn L)
+End
+
+Definition inl_reach_clone_annotations_def:
+  (inl_reach_clone_annotations vs C C' lo D site [] A <=> A = []) /\
+  (inl_reach_clone_annotations vs C C' lo D site ((p,q,v)::L) A <=>
+    ?snap A0. A = snap::A0 /\
+      inl_reach_clone_rollback_tail vs C C' lo D site p q v L snap /\
+      inl_reach_clone_annotations vs C C' lo D site L A0)
+Termination
+  WF_REL_TAC `measure (\(vs,C,C',lo,D,site,L,A). LENGTH L)` >> simp[]
+End
+
+(* The base ledger ties the saved cursors to their physical stack entries;
+   the parallel annotations attach to those same cursors. The same suffix
+   annotations accompany each rollback tail, without reindexing any row. *)
+
+Definition inl_reach_clone_rows_def:
+  inl_reach_clone_rows vs C C' lo D site stk U susp tstk sites dyn L A <=>
+    inl_reach_saved_ledger vs C C' lo D site stk U susp tstk sites dyn L /\
+    inl_reach_clone_annotations vs C C' lo D site L A
+End
+
+Definition inl_reach_live_clone_ledger_def:
+  inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap <=>
+    inl_reach_clone_rows vs C C' lo D site
+      (DROP (LENGTH w.rw_coframes) s.rc_stack)
+      (DROP (LENGTH w.rw_coframes) w.rw_occ_stack)
+      w.rw_suspended t.rc_stack w.rw_sites w.rw_dyn L A /\
+    inl_reach_clone_rollback_tail vs C C' lo D site s t w L snap
+End
+
+Theorem inl_reach_clone_ledger_view:
+  inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap ==>
+  inl_reach_saved_ledger vs C C' lo D site
+    (DROP (LENGTH w.rw_coframes) s.rc_stack)
+    (DROP (LENGTH w.rw_coframes) w.rw_occ_stack)
+    w.rw_suspended t.rc_stack w.rw_sites w.rw_dyn L /\
+  ((snap = NONE /\ w.rw_coframes = []) \/
+   ?p z v. snap = SOME (p,z,v) /\
+     inl_reach_clone_snapshot vs C C' lo D site s t w (p,z,v) /\
+     inl_reach_clone_rows vs C C' lo D site p.rc_stack v.rw_occ_stack
+       v.rw_suspended z.rc_stack v.rw_sites v.rw_dyn L A)
+Proof
+  Cases_on `snap` >- simp[inl_reach_live_clone_ledger_def,
+    inl_reach_clone_rows_def, inl_reach_clone_rollback_tail_def] >>
+  rename1 `SOME h` >> PairCases_on `h` >>
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rows_def,
+       inl_reach_clone_rollback_tail_def]
+QED
+
+(* An entry block of the replaced function still belongs to the original
+   caller's namespace, so the entry pair cannot already be inside a clone. *)
+
+Theorem inl_reach_entry_no_coframes:
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  inl_reach_aligned vs C C' lo D site s t w /\
+  fn_entry_label t.rc_fn = SOME t.rc_state.vs_current_bb ==>
+  w.rw_coframes = []
+Proof
+  strip_tac >> Cases_on `w.rw_coframes` >> simp[] >>
+  `fn_entry_label site.site_target = fn_entry_label site.site_caller` by
+    (fs[inl_site_layout_def, inliner_guarded_site_inv_def, LET_THM] >>
+     drule_all inline_one_site_cfg_transport >> simp[]) >>
+  `t.rc_fn = site.site_target /\ s.rc_fn = site.site_callee /\
+   t.rc_state.vs_current_bb = STRCAT site.site_prefix s.rc_state.vs_current_bb /\
+   inl_reach_active s` by
+    (fs[inl_reach_aligned_def, inl_site_boundary_def,
+        inl_site_frame_position_def, inl_clone_pc_def] >> metis_tac[]) >>
+  `MEM t.rc_state.vs_current_bb (fn_labels site.site_caller)` by
+    (Cases_on `site.site_caller.fn_blocks` >>
+     fs[fn_labels_def, fn_entry_label_def, entry_block_def]) >>
+  `MEM s.rc_state.vs_current_bb (fn_labels site.site_callee)` by
+    (fs[inl_reach_active_def, active_inst_def, fn_labels_def] >> metis_tac[MEM_MAP]) >>
+  fs[inl_site_layout_def, LET_THM] >> metis_tac[]
+QED
+
+Theorem inl_reach_clone_ledger_initial:
+  inl_reach_saved_ledger vs C C' lo D site
+    (DROP (LENGTH w.rw_coframes) s.rc_stack)
+    (DROP (LENGTH w.rw_coframes) w.rw_occ_stack)
+    w.rw_suspended t.rc_stack w.rw_sites w.rw_dyn [] /\
+  w.rw_coframes = [] ==>
+  inl_reach_live_clone_ledger vs C C' lo D site s t w [] [] NONE
+Proof
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rows_def,
+       inl_reach_clone_rollback_tail_def, inl_reach_clone_annotations_def]
+QED
+
+(* Synthetic entry installs a live snapshot, not another physical row. *)
+
+Theorem inl_reach_clone_ledger_enter:
+  inl_reach_live_clone_ledger vs C C' lo D site p z v L A NONE /\
+  inl_reach_clone_snapshot vs C C' lo D site s t w (p,z,v) /\
+  w.rw_sites = v.rw_sites /\ w.rw_dyn = v.rw_dyn ==>
+  inl_reach_live_clone_ledger vs C C' lo D site s t w L A (SOME (p,z,v))
+Proof
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rollback_tail_def,
+       inl_reach_clone_rows_def] >> strip_tac >>
+  `s.rc_stack = inl_reach_call_frame p::p.rc_stack /\
+   w.rw_occ_stack = inl_reach_call_occ v::v.rw_occ_stack /\
+   w.rw_suspended = v.rw_suspended /\ t.rc_stack = z.rc_stack /\
+   w.rw_coframes = [v.rw_frame]` by fs[inl_reach_clone_snapshot_def] >>
+  gvs[]
+QED
+
+Theorem inl_reach_clone_rollback_tail_advance[local]:
+  inl_reach_clone_rollback_tail vs C C' lo D site s t w L snap /\
+  w'.rw_coframes = w.rw_coframes /\ s'.rc_stack = s.rc_stack /\
+  w'.rw_occ_stack = w.rw_occ_stack /\ w'.rw_suspended = w.rw_suspended /\
+  t'.rc_stack = t.rc_stack /\ w'.rw_activation.ia_fn = w.rw_activation.ia_fn /\
+  w'.rw_activation.ia_entry = w.rw_activation.ia_entry /\
+  t'.rc_params = t.rc_params /\ t'.rc_state.vs_params = t.rc_state.vs_params /\
+  DRESTRICT w'.rw_sites {id | FST id <> w'.rw_owner} =
+    DRESTRICT w.rw_sites {id | FST id <> w.rw_owner} /\
+  w.rw_dyn SUBMAP w'.rw_dyn ==>
+  inl_reach_clone_rollback_tail vs C C' lo D site s' t' w' L snap
+Proof
+  Cases_on `snap` >- simp[inl_reach_clone_rollback_tail_def] >>
+  rename1 `SOME h` >> PairCases_on `h` >>
+  simp[inl_reach_clone_rollback_tail_def] >> strip_tac >> simp[] >>
+  irule inl_reach_clone_snapshot_advance >> simp[] >>
+  reverse conj_tac >- (qexistsl_tac [`s`,`t`,`w`] >> simp[]) >>
+  fs[inl_reach_clone_snapshot_def] >> metis_tac[SUBMAP_TRANS]
+QED
+
+Theorem inl_reach_clone_saved_projection[local]:
+  inl_reach_aligned vs C C' lo D site s t w ==>
+  !n. DRESTRICT (DRESTRICT w.rw_sites {id | FST id <> w.rw_owner})
+    {id | MEM (FST id) (MAP (\u. u.of_owner) (DROP n w.rw_occ_stack))} =
+  DRESTRICT w.rw_sites
+    {id | MEM (FST id) (MAP (\u. u.of_owner) (DROP n w.rw_occ_stack))}
+Proof
+  strip_tac >> qx_gen_tac `n` >>
+  `~MEM w.rw_owner (MAP (\u. u.of_owner) w.rw_occ_stack)` by
+    fs[inl_reach_aligned_def, occurrence_annotation_ok_def] >>
+  `~MEM w.rw_owner (MAP (\u. u.of_owner) (DROP n w.rw_occ_stack))` by
+    (simp[MAP_DROP] >> metis_tac[MEM_DROP_IMP]) >>
+  metis_tac[inl_reach_saved_site_projection]
+QED
+
+Theorem inl_reach_clone_ledger_advance:
+  inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap /\
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inl_reach_aligned vs C C' lo D site s' t' w' /\
+  w'.rw_coframes = w.rw_coframes /\ s'.rc_stack = s.rc_stack /\
+  w'.rw_occ_stack = w.rw_occ_stack /\ w'.rw_suspended = w.rw_suspended /\
+  t'.rc_stack = t.rc_stack /\ w'.rw_activation.ia_fn = w.rw_activation.ia_fn /\
+  w'.rw_activation.ia_entry = w.rw_activation.ia_entry /\
+  t'.rc_params = t.rc_params /\ t'.rc_state.vs_params = t.rc_state.vs_params /\
+  DRESTRICT w'.rw_sites {id | FST id <> w'.rw_owner} =
+    DRESTRICT w.rw_sites {id | FST id <> w.rw_owner} /\
+  w.rw_dyn SUBMAP w'.rw_dyn ==>
+  inl_reach_live_clone_ledger vs C C' lo D site s' t' w' L A snap
+Proof
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rows_def] >> strip_tac >>
+  `DRESTRICT w'.rw_sites
+     {id | MEM (FST id) (MAP (\u. u.of_owner) (DROP (LENGTH w.rw_coframes) w.rw_occ_stack))} =
+   DRESTRICT w.rw_sites
+     {id | MEM (FST id) (MAP (\u. u.of_owner) (DROP (LENGTH w.rw_coframes) w.rw_occ_stack))}` by
+    (qpat_assum `inl_reach_aligned _ _ _ _ _ _ s t w`
+       (assume_tac o MATCH_MP inl_reach_clone_saved_projection) >>
+     qpat_assum `inl_reach_aligned _ _ _ _ _ _ s' t' w'`
+       (assume_tac o MATCH_MP inl_reach_clone_saved_projection) >>
+     metis_tac[]) >>
+  conj_tac >-
+    (irule inl_reach_saved_ledger_advance >> simp[] >>
+     reverse conj_tac >- (qexistsl_tac [`w.rw_dyn`,`w.rw_sites`] >> simp[]) >>
+     Cases_on `L` >- simp[] >> rename1 `h::L0` >> PairCases_on `h` >>
+     fs[inl_reach_saved_ledger_def] >> metis_tac[SUBMAP_TRANS]) >>
+  metis_tac[inl_reach_clone_rollback_tail_advance]
+QED
+
+(* The selector and the base saved-ledger push have already certified the
+   exact new physical row. Move the current annotation into that row. *)
+
+Theorem inl_reach_clone_ledger_push:
+  inl_reach_live_clone_ledger vs C C' lo D site p q v L A snap /\
+  w'.rw_coframes = [] /\
+  inl_reach_saved_ledger vs C C' lo D site s'.rc_stack w'.rw_occ_stack
+    w'.rw_suspended t'.rc_stack w'.rw_sites w'.rw_dyn ((p,q,v)::L) ==>
+  inl_reach_live_clone_ledger vs C C' lo D site s' t' w'
+    ((p,q,v)::L) (snap::A) NONE
+Proof
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rows_def,
+       inl_reach_clone_rollback_tail_def, inl_reach_clone_annotations_def] >>
+  metis_tac[]
+QED
+
+(* Use only the first saved row. In particular neither the popped child's
+   live annotation nor another saved caller can supply this snapshot. *)
+
+Theorem inl_reach_clone_ledger_pop:
+  inl_reach_live_clone_ledger vs C C' lo D site s t w ((p,q,v)::L) A live /\
+  s'.rc_stack = p.rc_stack /\ w'.rw_occ_stack = v.rw_occ_stack /\
+  w'.rw_coframes = v.rw_coframes /\ w'.rw_suspended = v.rw_suspended /\
+  t'.rc_stack = q.rc_stack /\ w'.rw_activation.ia_fn = v.rw_activation.ia_fn /\
+  w'.rw_activation.ia_entry = v.rw_activation.ia_entry /\
+  t'.rc_params = q.rc_params /\ t'.rc_state.vs_params = q.rc_state.vs_params /\
+  w'.rw_owner = v.rw_owner /\ w'.rw_sites = v.rw_sites /\ w'.rw_dyn = v.rw_dyn ==>
+  ?snap A0. A = snap::A0 /\
+    inl_reach_live_clone_ledger vs C C' lo D site s' t' w' L A0 snap
+Proof
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rows_def,
+       inl_reach_clone_annotations_def] >> strip_tac >>
+  qexistsl_tac [`snap`,`A0`] >> simp[] >>
+  conj_tac >- fs[inl_reach_saved_ledger_def] >>
+  irule inl_reach_clone_rollback_tail_advance >> simp[] >>
+  qexistsl_tac [`p`,`q`,`v`] >> simp[SUBMAP_REFL]
+QED
+
+Theorem inl_reach_clone_ledger_rollback:
+  inl_reach_live_clone_ledger vs C C' lo D site s t w L A (SOME (p,z,v)) /\
+  q.rc_stack = p.rc_stack /\ u.rc_stack = z.rc_stack ==>
+  inl_reach_live_clone_ledger vs C C' lo D site q u
+    (inl_reach_clone_resumed w v outs q a) L A NONE
+Proof
+  simp[inl_reach_live_clone_ledger_def, inl_reach_clone_rows_def,
+       inl_reach_clone_rollback_tail_def, inl_reach_clone_resumed_def] >>
+  strip_tac >> fs[inl_reach_clone_snapshot_def] >> metis_tac[]
 QED

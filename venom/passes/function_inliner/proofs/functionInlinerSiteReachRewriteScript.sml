@@ -688,6 +688,211 @@ Proof
   qexists_tac `w` >> simp[]
 QED
 
+(* Decode the actual clone argument independently of the post-state packing. *)
+Theorem rewrite_param_operands[local]:
+  inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
+  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes <> [] /\
+  MEM s.rc_inst.inst_opcode [PARAM;RETPC_PARAM] ==>
+  t.rc_inst.inst_opcode = ASSIGN /\ wf_function s.rc_fn /\
+  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+  ?idx v a x y.
+    s.rc_inst.inst_operands = [Lit idx] /\ s.rc_inst.inst_outputs = [v] /\
+    t.rc_inst.inst_operands = [a] /\
+    (s.rc_inst.inst_opcode = PARAM /\ w2n idx < LENGTH s.rc_state.vs_params /\
+      x = EL (w2n idx) s.rc_state.vs_params \/
+     s.rc_inst.inst_opcode = RETPC_PARAM /\ x = s.rc_state.vs_return_pc_token /\
+      retpc_var s.rc_fn v /\ a = Lit 0w) /\
+    (~retpc_var s.rc_fn v ==>
+      inl_value_agree w.rw_sites w.rw_dyn
+        (if w2n idx < LENGTH w.rw_occ_params then EL (w2n idx) w.rw_occ_params else NONE)
+        (if w2n idx < LENGTH s.rc_params then EL (w2n idx) s.rc_params else NONE) {} x y) /\
+    (!sp. inl_reach_prov w.rw_sites w.rw_dyn
+      (occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp)
+      (out_prov s.rc_params s.rc_prov s.rc_inst sp) (op_prov t.rc_prov a)) /\
+    op_taint t.rc_taint a = {} /\ eval_operand a t.rc_state = SOME y
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inliner_site_fresh C ist /\ EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY` by
+    fs[inliner_guarded_site_inv_def, inliner_shape_ok_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `INJ w.rw_frame.if_var UNIV UNIV /\
+   (!g u v. MEM g w.rw_coframes /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> w.rw_frame.if_var v)` by
+    (fs[inl_reach_aligned_def] >> drule_all inl_fit_distinct_local_names >> simp[]) >>
+  `?g. w.rw_coframes = [g]` by
+    (Cases_on `w.rw_coframes` >> fs[inl_reach_aligned_def, inl_site_boundary_def,
+                                  inl_site_frame_position_def]) >>
+  `wf_function site.site_callee /\ MEM site.site_caller (reachable_ctx C).ctx_functions` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `?cf stk ofr U. s.rc_stack = cf::stk /\ w.rw_occ_stack = ofr::U /\ inl_saved_frame g cf ofr` by
+    fs[inl_reach_aligned_def] >>
+  `inl_reach_call_origin C (cf::stk) (ofr::U) s.rc_fn s.rc_state.vs_params
+       s.rc_params w.rw_occ_params` by
+    (fs[inl_reach_aligned_def, inl_site_boundary_def] >> drule inl_reach_occ_call_origin >> simp[]) >>
+  pop_assum (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_reach_call_origin_def]) >>
+  `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+   cf.cf_state.vs_inst_idx = site.site_index /\ s.rc_fn = site.site_callee /\
+   t.rc_fn = site.site_target /\ inl_clone_pc site.site_prefix s.rc_state t.rc_state /\
+   g.if_var = I /\ w.rw_frame.if_var = STRCAT site.site_prefix /\
+   active_inst s.rc_fn s.rc_inst s.rc_state /\ active_inst t.rc_fn t.rc_inst t.rc_state /\
+   inl_vars_agree w.rw_sites w.rw_dyn g t.rc_state /\
+   inl_reach_frame_ghost w.rw_sites w.rw_dyn g t.rc_prov t.rc_taint.t_var` by
+    (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def,
+        inl_saved_frame_def, inl_R_def, LET_THM, inl_reach_active_def] >> gvs[]) >>
+  `?ops0 v. cf.cf_inst.inst_opcode = INVOKE /\
+     cf.cf_inst.inst_operands = Label site.site_callee.fn_name::ops0 /\
+     s.rc_state.vs_inst_idx < dimword (:256) /\
+     s.rc_inst.inst_operands = [Lit (n2w s.rc_state.vs_inst_idx)] /\ s.rc_inst.inst_outputs = [v] /\
+     (s.rc_inst.inst_opcode = PARAM ==> s.rc_state.vs_inst_idx < LENGTH ops0) /\
+     (s.rc_inst.inst_opcode = RETPC_PARAM ==> s.rc_state.vs_inst_idx = LENGTH ops0 /\ retpc_var site.site_callee v) /\
+     t.rc_inst.inst_opcode = ASSIGN /\
+     t.rc_inst.inst_operands = [EL s.rc_state.vs_inst_idx (ops0 ++ [Lit 0w])] /\
+     t.rc_inst.inst_outputs = [STRCAT site.site_prefix v]` by
+    (irule inl_reach_param_layout_fetch >> simp[] >>
+     rpt conj_tac >> FIRST [qexists_tac `cf.cf_state` >> fs[] >> NO_TAC,
+                            qexists_tac `t.rc_state` >> fs[] >> NO_TAC,
+                            qexistsl_tac [`C`,`C'`,`D`,`id`,`ist`,`ist'`,`vs`] >> simp[] >> NO_TAC,
+                            metis_tac[]]) >>
+  `ops0 = ops` by fs[decode_invoke_def] >>
+  `inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst` by
+    fs[inl_effect_outputs_def] >>
+  conj_tac >- simp[] >>
+  conj_tac >- simp[] >>
+  conj_tac >- simp[] >>
+  qabbrev_tac `k = s.rc_state.vs_inst_idx` >>
+  `w2n (n2w k : 256 word) = k` by simp[LESS_MOD] >>
+  qpat_x_assum `MEM s.rc_inst.inst_opcode _`
+    (strip_assume_tac o SIMP_RULE bool_ss [MEM])
+  >- (`k < LENGTH ops` by fs[] >>
+      `t.rc_inst.inst_operands = [EL k ops]` by fs[EL_APPEND1] >>
+      `k < LENGTH s.rc_state.vs_params` by
+        (drule tupleLoadPropsTheory.eval_operands_length >> simp[]) >>
+      `eval_operand (EL k ops) cf.cf_state = SOME (EL k s.rc_state.vs_params)` by
+        (irule tupleLoadPropsTheory.eval_operands_index >> simp[]) >>
+      `guarded_frame_reachable vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint
+           s.rc_fn s.rc_inst s.rc_state` by fs[inl_reach_aligned_def, inl_reach_guarded_def] >>
+      `~stackPlanTypes$is_label_operand (EL k ops) /\
+       (!u. EL k ops = Var u ==> ~retpc_var cf.cf_fn u) /\
+       op_taint (entry_taint with t_var := cf.cf_tvar) (EL k ops) = {}` by
+        (irule inl_reach_call_arg_clean >> simp[EL_MEM] >>
+         qexistsl_tac [`C`,`D`,`s.rc_prov`,`s.rc_params`,`s.rc_fn`,`s.rc_inst`,`ist`,`lo`,
+                       `s.rc_state`,`stk`,`s.rc_taint`,`vs`] >> simp[]) >>
+      `?y. eval_operand (EL k ops) t.rc_state = SOME y /\
+           inl_value_agree w.rw_sites w.rw_dyn
+             (op_prov ofr.of_prov (EL k ops)) (op_prov cf.cf_prov (EL k ops)) {} (EL k s.rc_state.vs_params) y /\
+           inl_reach_prov w.rw_sites w.rw_dyn (op_prov ofr.of_prov (EL k ops))
+             (op_prov cf.cf_prov (EL k ops)) (op_prov t.rc_prov (EL k ops)) /\
+           op_taint t.rc_taint (EL k ops) = {}` by
+        (qpat_assum `inl_saved_frame g cf ofr` (strip_assume_tac o REWRITE_RULE[inl_saved_frame_def]) >>
+         qpat_assum `g.if_occ = ofr.of_prov` (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >>
+         qpat_assum `g.if_prov = cf.cf_prov` (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >>
+         irule inl_reach_param_operand >> simp[] >>
+         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[])) >>
+      qexistsl_tac [`n2w k`, `v`, `EL k ops`, `EL k s.rc_state.vs_params`, `y`] >>
+      simp[occurrence_out_def, out_prov_def, EL_MAP]) >>
+  `k = LENGTH ops /\ retpc_var s.rc_fn v` by fs[] >>
+  `t.rc_inst.inst_operands = [Lit 0w]` by fs[EL_APPEND_EQN] >>
+  qexistsl_tac [`n2w k`, `v`, `Lit 0w`, `s.rc_state.vs_return_pc_token`, `0w`] >>
+  simp[occurrence_out_def, out_prov_def, op_prov_def,
+       op_taint_def, eval_operand_def, inl_reach_prov_def]
+QED
+
+(* Select the source update and next fetch paired with the given target
+   update and fetch. These are the semantic inputs to scalar_advance_post. *)
+Theorem inl_reach_inline_param_post:
+  inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
+  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes <> [] /\
+  MEM s.rc_inst.inst_opcode [PARAM;RETPC_PARAM] /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn ti (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  t.rc_inst.inst_opcode = ASSIGN /\ tp.vs_requests = t.rc_state.vs_requests /\
+  ?sp si. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    ~is_terminator s.rc_inst.inst_opcode /\ ~is_terminator t.rc_inst.inst_opcode /\
+    s.rc_inst.inst_opcode <> INVOKE /\ t.rc_inst.inst_opcode <> INVOKE /\
+    s.rc_inst.inst_opcode <> ALLOCA /\ s.rc_inst.inst_opcode <> DALLOCA /\
+    inliner_allocation_fits vs C s.rc_inst s.rc_state /\
+    (s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB ==>
+      !a b. s.rc_inst.inst_operands = [a;b] ==>
+             op_prov s.rc_prov a = NONE \/ op_prov s.rc_prov b = NONE) /\
+    active_inst s.rc_fn si (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
+    sp.vs_fmp = s.rc_state.vs_fmp /\ tp.vs_fmp = t.rc_state.vs_fmp /\
+    (s.rc_inst.inst_outputs = [] \/ ?v. s.rc_inst.inst_outputs = [v]) /\
+    inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+    FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs /\
+    FDOM tp.vs_vars = FDOM t.rc_state.vs_vars UNION set t.rc_inst.inst_outputs /\
+    inl_reach_prov w.rw_sites w.rw_dyn
+      (occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp)
+      (out_prov s.rc_params s.rc_prov s.rc_inst sp)
+      (out_prov t.rc_params t.rc_prov t.rc_inst tp) /\
+    out_taint t.rc_taint t.rc_inst t.rc_state SUBSET out_taint s.rc_taint s.rc_inst s.rc_state /\
+    inl_reach_shared_taint (step_taint s.rc_inst s.rc_state sp s.rc_taint)
+      (step_taint t.rc_inst t.rc_state tp t.rc_taint) /\
+    inl_reach_mem_taint lo w.rw_sites w.rw_dyn (step_taint s.rc_inst s.rc_state sp s.rc_taint)
+      (step_taint t.rc_inst t.rc_state tp t.rc_taint) /\
+    inl_effect_result lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+      w.rw_frame w.rw_coframes w.rw_occ_params s.rc_params s.rc_inst (OK sp) (OK tp)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule_all rewrite_param_operands >>
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?idx v a x y. _`
+    (qx_choose_then `idx` (qx_choose_then `v` (qx_choose_then `a`
+      (qx_choose_then `x` (qx_choose_then `y`
+        (fn th => MAP_EVERY assume_tac (CONJUNCTS th))))))) >>
+  qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
+  `?sp. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+     inl_effect_result lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+       w.rw_frame w.rw_coframes w.rw_occ_params s.rc_params s.rc_inst (OK sp) (OK tp) /\
+     out_taint s.rc_taint s.rc_inst s.rc_state = {}` by
+    (qpat_assum `w.rw_frame.if_state = s.rc_state` (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >>
+     irule rewrite_param_effect >> simp[] >>
+     qexistsl_tac [`C'`,`a`,`fuel`,`t.rc_inst`,`t.rc_state`,`x`,`y`] >>
+     gvs[]) >>
+  `sp = update_var v x s.rc_state /\ tp = update_var (w.rw_frame.if_var v) y t.rc_state` by
+    (`t.rc_inst.inst_outputs = [w.rw_frame.if_var v]` by fs[inl_effect_outputs_def] >>
+     qpat_x_assum `step_inst 0 C s.rc_inst s.rc_state = OK sp` mp_tac >>
+     qpat_x_assum `step_inst _ C' t.rc_inst t.rc_state = OK tp` mp_tac >>
+     qpat_x_assum `s.rc_inst.inst_opcode = PARAM /\ _ \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
+     gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operand_def]) >>
+  conj_tac >- simp[] >>
+  conj_tac >- simp[update_var_def] >>
+  `?si. active_inst s.rc_fn si (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
+    (irule fmpStageRunnerFactsTheory.fmp_active_next >>
+     simp[update_var_def] >> qexists_tac `s.rc_inst` >>
+     fs[inl_reach_active_def, is_terminator_def]) >>
+  `sp.vs_fmp = s.rc_state.vs_fmp /\ tp.vs_fmp = t.rc_state.vs_fmp /\
+   FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs /\
+   FDOM tp.vs_vars = FDOM t.rc_state.vs_vars UNION set t.rc_inst.inst_outputs` by
+    (`t.rc_inst.inst_outputs = [w.rw_frame.if_var v]` by fs[inl_effect_outputs_def] >>
+     simp[update_var_def, EXTENSION] >> metis_tac[]) >>
+  qpat_x_assum `sp = update_var _ _ _` kall_tac >>
+  qpat_x_assum `tp = update_var _ _ _` kall_tac >>
+  `inl_scalar_opcode s.rc_inst.inst_opcode /\ inl_scalar_opcode t.rc_inst.inst_opcode` by
+    fs[inl_scalar_opcode_def] >>
+  `step_inst_base s.rc_inst s.rc_state = OK sp /\
+   step_inst_base t.rc_inst t.rc_state = OK tp` by
+    (qpat_x_assum `MEM s.rc_inst.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+     fs[step_inst_non_invoke]) >>
+  `(step_taint s.rc_inst s.rc_state sp s.rc_taint).t_mem = s.rc_taint.t_mem /\
+   (step_taint s.rc_inst s.rc_state sp s.rc_taint).t_stor = s.rc_taint.t_stor /\
+   (step_taint s.rc_inst s.rc_state sp s.rc_taint).t_trans = s.rc_taint.t_trans /\
+   (step_taint s.rc_inst s.rc_state sp s.rc_taint).t_imm = s.rc_taint.t_imm` by
+    (irule inl_scalar_taint_fields >> simp[]) >>
+  `(step_taint t.rc_inst t.rc_state tp t.rc_taint).t_mem = t.rc_taint.t_mem /\
+   (step_taint t.rc_inst t.rc_state tp t.rc_taint).t_stor = t.rc_taint.t_stor /\
+   (step_taint t.rc_inst t.rc_state tp t.rc_taint).t_trans = t.rc_taint.t_trans /\
+   (step_taint t.rc_inst t.rc_state tp t.rc_taint).t_imm = t.rc_taint.t_imm` by
+    (irule inl_scalar_taint_fields >> simp[]) >>
+  `out_prov t.rc_params t.rc_prov t.rc_inst tp = op_prov t.rc_prov a` by
+    (simp[out_prov_def, first_prov_def] >> Cases_on `op_prov t.rc_prov a` >> simp[]) >>
+  `out_taint t.rc_taint t.rc_inst t.rc_state = {}` by fs[out_taint_def, op_taint_def, eval_operand_def] >>
+  qexistsl_tac [`sp`, `si`] >>
+  qpat_x_assum `MEM s.rc_inst.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
+  fs[inliner_allocation_fits_def, is_terminator_def, inl_reach_shared_taint_def, inl_reach_mem_taint_def] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem inl_reach_return_copy_clean:
   !k first t.
     inl_reach_copy_steps C k first t /\
