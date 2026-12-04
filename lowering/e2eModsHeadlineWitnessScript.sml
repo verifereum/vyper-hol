@@ -39,9 +39,25 @@ QED
 
 val [_, _, source_typed, call_state, call_bound, call_storage, _] =
   CONJUNCTS linked_witness_call_premises
+(* The ordinary call reads its code from the same committed accounts as the
+   fixture's entry frame. *)
+val provider_code =
+  let
+    val committed_code = SIMP_RULE (srw_ss())
+      [linked_witness_es_call_def, e2eWitnessComputeTheory.p23_es_call_of_def,
+       e2eWitnessComputeTheory.p23_frame_def, LET_THM]
+      (CONJUNCT2 linked_witness_entry_code)
+  in
+    EQT_ELIM (SIMP_CONV (srw_ss())
+      [linked_witness_am_call_def, deploy_run, next_source_machine_def,
+       linked_witness_call_tx_def, e2eWitnessComputeTheory.p23_call_tx_def,
+       committed_code]
+      ``(lookup_account linked_witness_call_tx.target
+          linked_witness_am_call.accounts).code = linked_witness_call_tx.code``)
+  end
 val call_entry = CONJUNCTS (CONJUNCT2
-  (REWRITE_RULE [call_premises_deployed_mods]
-    (LIST_CONJ [source_typed, call_state, call_storage])))
+  (MATCH_MP (iffLR (SPEC_ALL call_premises_deployed_mods))
+    (LIST_CONJ [source_typed, call_state, call_storage, provider_code])))
 val call_hypotheses =
   [accepted, compiled, linked_witness_deployed_for_call] @ call_entry
 
