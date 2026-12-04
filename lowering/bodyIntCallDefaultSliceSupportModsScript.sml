@@ -7,7 +7,7 @@ Ancestors
   whitelistLinkedBodyEnv whitelistLinkedBodyExprs whitelistCheckerFnSigs
   whitelistLinkedBodyTypes whitelistLinkedBodyData supportedProgram supportedDecls
   vyperState vyperTypeExternalDefaults bodyFullPreds bodyInvExecutionProps
-  vyperTypeSystem constSubstCorrect
+  vyperTypeSystem constSubstCorrect bodyIntCallCheckedBareGlobals
 
 Triviality slice_raw_support:
   supported_pure_exprs tops dflts ==>
@@ -119,23 +119,6 @@ Proof
   Cases_on `slot` >> gvs[]
 QED
 
-Triviality slice_bare_assignable_consistent:
-  check_contract mode layouts (addr:160 word) mods = SOME art ==>
-  !k ty. FLOOKUP art.cta_bare_global_assignable k = SOME ty ==>
-         FLOOKUP art.cta_bare_globals k = SOME ty
-Proof
-  strip_tac >> gen_tac >> PairCases_on `k` >> rpt strip_tac >>
-  Cases_on `mode`
-  >- (mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                      `tx` |-> `empty_call_txn with target := addr`]
-               check_contract_bare_global_assignable_consistent_deploy) >>
-      simp[] >> disch_then drule >> strip_tac >> simp[]) >>
-  mp_tac (Q.INST [`sources` |-> `[(addr,mods)]`,
-                  `tx` |-> `empty_call_txn with target := addr`]
-            check_contract_bare_global_assignable_consistent_initial) >>
-  simp[] >> disch_then drule >> strip_tac >> simp[]
-QED
-
 Triviality slice_checked_support:
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
@@ -155,8 +138,12 @@ Proof
          strip_tac >> drule_all linked_checked_body_type_facts >>
          simp[linked_body_type_facts_def]) >>
      simp[artifact_env_def]) >>
-  drule slice_bare_assignable_consistent >> strip_tac >>
-  irule slice_supported_from_data >> qexistsl [`addr`,`art`,`layouts`,`mode`,`mods`,`src`] >> simp[]
+  irule slice_supported_from_data >>
+  qexistsl [`addr`,`art`,`layouts`,`mode`,`mods`,`src`] >> simp[] >>
+  drule_then (assume_tac o cj 1) check_contract_artifact_fields >>
+  drule_then strip_assume_tac check_contract_nonsig_maps >>
+  gen_tac >> PairCases_on `k` >> rpt strip_tac >>
+  gvs[] >> drule_all_then ACCEPT_TAC artifact_assignable_bare_global_lookup
 QED
 
 Theorem intcall_default_slice_support_mods:
