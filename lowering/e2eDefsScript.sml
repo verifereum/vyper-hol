@@ -361,15 +361,7 @@ Theorem call_state_rel_code_length:
   call_state_rel tops runtime_bc am tx es ==>
   LENGTH (FST (HD es.contexts)).msgParams.code <= 24576
 Proof
-  strip_tac >>
-  `wf_state es /\
-   (lookup_account tx.target es.rollback.accounts).code =
-     (FST (HD es.contexts)).msgParams.code` by
-    gvs[call_state_rel_def, frame_fresh_def, frame_tx_rel_def, world_rel_def,
-        evm_state_ok_def] >>
-  `wf_accounts es.rollback.accounts` by fs[wf_state_def, all_accounts_def] >>
-  fs[wf_accounts_def, wf_account_state_def, lookup_account_def] >>
-  first_x_assum (qspec_then `tx.target` mp_tac) >> simp[]
+  strip_tac >> gvs[call_state_rel_def]
 QED
 
 (* ===== Outcome bounds of the real run ===== *)
