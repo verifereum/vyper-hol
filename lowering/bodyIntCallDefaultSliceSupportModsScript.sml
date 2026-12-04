@@ -8,6 +8,7 @@ Ancestors
   whitelistLinkedBodyTypes whitelistLinkedBodyData supportedProgram supportedDecls
   vyperState vyperTypeExternalDefaults bodyFullPreds bodyInvExecutionProps
   vyperTypeSystem constSubstCorrect bodyIntCallCheckedBareGlobals
+  bodyIntCallSupportedSlots[qualified]
 
 Triviality slice_raw_support:
   supported_pure_exprs tops dflts ==>
@@ -103,22 +104,6 @@ Proof
   disch_then (qspecl_then [`env`,`es`] mp_tac) >> simp[]
 QED
 
-Triviality slice_main_slots:
-  supported_program tops /\ MEM tl tops ==>
-  case tl of
-    VariableDecl _ Storage _ _ slot => IS_SOME slot
-  | VariableDecl _ Transient _ _ slot => IS_SOME slot
-  | HashMapDecl _ _ _ _ _ slot => IS_SOME slot
-  | _ => T
-Proof
-  strip_tac >> drule_all supported_program_declaration >> strip_tac >>
-  Cases_on `tl` >> fs[supported_declaration_header_def]
-  >- (rename1 `MEM (VariableDecl _ m _ _ opt) _` >>
-      Cases_on `m` >> Cases_on `opt` >> gvs[]) >>
-  rename1 `MEM (HashMapDecl _ _ _ _ _ slot) _` >>
-  Cases_on `slot` >> gvs[]
-QED
-
 Triviality slice_checked_support:
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
@@ -134,7 +119,9 @@ Proof
        (INST_TYPE [``:'a`` |-> ``:160 word``] linked_checked_data_env_from_slots)) >>
      simp[artifact_env_def] >> impl_tac
      >- (conj_tac
-         >- (rpt strip_tac >> irule slice_main_slots >> qexists `tops` >> simp[]) >>
+         >- (rpt strip_tac >>
+             irule bodyIntCallSupportedSlotsTheory.supported_program_decl_slots >>
+             qexists `tops` >> simp[]) >>
          strip_tac >> drule_all linked_checked_body_type_facts >>
          simp[linked_body_type_facts_def]) >>
      simp[artifact_env_def]) >>

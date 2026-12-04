@@ -10,6 +10,7 @@ Ancestors
   linkedBodyLoopCalls bodySelectedImportedCallKeys vyperTypeContract vyperContext
   constSubstMods finite_map pred_set alist list pair option
   bodyIntCallCheckedBareGlobals
+  bodyIntCallSupportedSlots[qualified]
 
 Theorem selected_main_source_raw_edge[local]:
   supported_program tops /\
@@ -143,21 +144,6 @@ Proof
   drule_all checked_main_signature_internal >> simp[]
 QED
 
-Theorem selected_source_slots[local]:
-  supported_program tops /\ MEM tl tops ==>
-  case tl of
-    VariableDecl _ Storage _ _ slot => IS_SOME slot
-  | VariableDecl _ Transient _ _ slot => IS_SOME slot
-  | HashMapDecl _ _ _ _ _ slot => IS_SOME slot
-  | _ => T
-Proof
-  strip_tac >> drule_all supported_program_declaration >> strip_tac >>
-  Cases_on `tl` >> fs[supported_declaration_header_def]
-  >- (rename1 `MEM (VariableDecl _ m _ _ opt) _` >>
-      Cases_on `m` >> Cases_on `opt` >> gvs[]) >>
-  rename1 `MEM (HashMapDecl _ _ _ _ _ opt) _` >> Cases_on `opt` >> gvs[]
-QED
-
 Theorem selected_checked_body_support_env_mods:
   check_contract mode layouts (addr:160 word) mods = SOME art /\
   check_function_body layouts addr mods art src vis mut nr args dflts ret ss /\
@@ -201,7 +187,9 @@ Proof
      drule linked_checked_data_env_from_slots >>
      disch_then (drule_at (Pat `ALOOKUP _ _ = SOME _`)) >>
      disch_then (qspec_then `en` mp_tac) >> simp[] >>
-     impl_tac >- (rpt strip_tac >> gvs[] >> drule_all selected_source_slots >> simp[]) >>
+     impl_tac >-
+       (rpt strip_tac >> gvs[] >>
+        drule_all bodyIntCallSupportedSlotsTheory.supported_program_decl_slots >> simp[]) >>
      simp[]) >>
   `linked_body_data_env (main_module mods) src en` by
     (Cases_on `src = NONE` >- gvs[] >>
