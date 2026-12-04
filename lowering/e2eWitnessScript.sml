@@ -399,6 +399,12 @@ local
   val accounts = ``update_account 0x200w ^target_account
     (update_account 0x202w (empty_account_state with code := ^payload)
       empty_accounts)``
+  val tx = ``p23_call_tx with <|target := 0x200w; sender := 0x201w|>``
+  val imms = ``account_immutables p23_am_dep_post p23_deploy_tx.target``
+  val am = ``initial_machine_state with
+    <|accounts := ^accounts; sources := [(0x200w, [(NONE, p23_tops)])];
+      immutables := [(0x200w, ^imms)]|>``
+  val delegated_check_run = EVAL ``check_contract F [] (0x200w : address) [(NONE,p23_tops)]``
   val rb = ``p23_dep_rollback with accounts := ^accounts``
   val domain = ``Collect empty_domain``
   val mem = ``buffer_of_list (p23_get_calldata ++ REPLICATE 28 0w)``
@@ -519,6 +525,89 @@ Proof
   PURE_REWRITE_TAC [run] >>
   Cases_on `(^post).contexts` >> simp[] >>
   PairCases_on `h` >> Cases_on `t` >> simp[return_bytes]
+QED
+
+Triviality p23_delegated_accounts:
+  wf_accounts ^accounts /\
+  vfmTotalBalance$total_balance ^accounts = 0 /\
+  accounts_well_typed ^accounts
+Proof
+  simp[vfmExecutionPropTheory.wf_accounts_def,
+       vfmExecutionPropTheory.wf_account_state_def,
+       vfmTotalBalanceTheory.total_balance_def, pred_setTheory.SUM_IMAGE_ZERO,
+       vyperTypeInvariantsTheory.accounts_well_typed_def,
+       vyperTypeInvariantsTheory.account_well_typed_def,
+       vfmStateTheory.lookup_account_def, vfmStateTheory.update_account_def,
+       combinTheory.APPLY_UPDATE_THM, vfmStateTheory.empty_accounts_def,
+       vfmStateTheory.empty_account_state_def, p23_delegation_bytes] >>
+  rpt strip_tac >>
+  rpt (IF_CASES_TAC >> simp[p23_delegation_bytes])
+QED
+
+Triviality p23_delegated_evm_entry:
+  call_tx_well_typed ^tx /\ call_entry_rel 0x202w ^am ^tx ^entry /\
+  LENGTH (^entry).contexts = 2 /\ frame_entered_at ^am ^entry
+Proof
+  simp[call_entry_rel_def, evm_state_ok_def, frame_fresh_def,
+       frame_tx_rel_def, world_rel_def, frame_entered_at_def,
+       p23_frame_def, p23_call_tx_def, vyperContextTheory.empty_call_txn_def,
+       p23_dep_rollback_def, vfmProgTheory.accesses_add_def,
+       vfmProgTheory.msdomain_add_def, vyperInterpreterTheory.initial_machine_state_def,
+       value_transfer_ok_def, accounts_after_transfer_def,
+       vfmStateTheory.account_empty_def, vfmStateTheory.empty_account_state_def,
+       vfmProgTheory.lookup_account_update_account_same,
+       vfmProgTheory.lookup_account_update_account_other,
+       vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
+       tx_block_fields_rel_def, p23_tx_params_def, loweringStateRelDefsTheory.tx_env_ok_def,
+       vyperTypeContractSoundnessTheory.call_tx_well_typed_def,
+       p23_get_calldata_def, p23_delegation_bytes] >>
+  simp[vfmExecutionPropTheory.wf_state_def, vfmExecutionPropTheory.wf_context_def,
+       vfmExecutionPropTheory.all_accounts_def, vfmExecutionPropTheory.stack_room_ok_def,
+       vfmExecutionPropTheory.gas_stack_ok_def, vfmExecutionPropTheory.unused_gas_def,
+       vfmExecutionPropTheory.outputTo_consistent_stack_def,
+       vfmExecutionPropTheory.outputTo_consistent_ctx_def,
+       vfmCalldataBoundTheory.calldata_bounded_def, vfmCalldataBoundTheory.memory_paid_def,
+       vfmCalldataBoundTheory.frames_paid_def, vfmCalldataBoundTheory.outputs_fit_def,
+       vfmCalldataBoundTheory.output_fits_def, vfmExecutionTheory.memory_cost_def,
+       vfmConstantsTheory.word_size_def, vfmConstantsTheory.memory_cost_per_word_def,
+       vfmReturndataBoundTheory.returndata_bounded_def,
+       vfmTotalBalanceTheory.balance_bounded_def, vfmConstantsTheory.stack_limit_def,
+       vfmConstantsTheory.context_limit_def,
+       DECIDE ``!i:num. SUC i < 2 <=> i = 0``,
+       SIMP_RULE (srw_ss()) [vfmStateTheory.empty_account_state_def,
+         vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def]
+         p23_delegated_accounts]
+QED
+
+Triviality p23_delegated_deployment:
+  deployed ([], []) p23_tops p23_runtime_bc ^am 0x202w 0x200w
+Proof
+  simp[deployed_def, account_immutables_def,
+       vfmProgTheory.lookup_account_update_account_same,
+       vfmProgTheory.lookup_account_update_account_other,
+       vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
+       immutableSectionRelTheory.installed_code_rel_def] >>
+  conj_tac >- simp[SIMP_RULE (srw_ss()) [account_immutables_def] p23_immutables_section] >>
+  rw[] >>
+  simp[storage_ok_def, horizon_ok_def, regions_consistent_def,
+       storage_locks_separated_def, storage_well_formed_on_def,
+       source_deployment_rel_def, layouts_agree_def,
+       vyperInterpreterTheory.initial_machine_state_def, p23_tops_def] >>
+  simp[source_typing_ok_def, account_immutables_def,
+       SIMP_RULE (srw_ss()) [p23_tops_def] delegated_check_run,
+       vyperTypeInitialStateTheory.machine_well_typed_def,
+       SIMP_RULE (srw_ss()) [vfmContextTheory.make_delegation_def,
+         vfmContextTheory.delegation_prefix_def] p23_delegated_accounts] >>
+  simp[p23_am_dep_post_def, account_immutables_def, p23_deploy_tx_def,
+       vyperContextTheory.empty_call_txn_def, p23_tops_def,
+       vyperTypeContractTheory.constants_fold_module_def] >>
+  conj_tac >-
+   (rw[global_cells_typed_def, vyperStateTheory.get_source_immutables_def,
+       finite_mapTheory.FLOOKUP_UPDATE] >> gvs[] >> EVAL_TAC) >>
+  simp[vyperTypeInvariantsTheory.imms_well_typed_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt gen_tac >> Cases_on `id = "X"` >> simp[] >>
+  rpt strip_tac >>
+  gvs[vyperTypingTheory.value_has_type_def, vyperTypingTheory.well_formed_type_value_def]
 QED
 end
 
