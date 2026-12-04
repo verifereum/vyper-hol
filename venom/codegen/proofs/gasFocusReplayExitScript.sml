@@ -6,16 +6,6 @@ Ancestors
   unitMemInv o1PassContract o1RequestContract venomPassSchedule
   o1DftStageSsa dftContractGas unitTransformDefs
 
-Theorem replay_exit_raw_call_ctx:
-  !v C fn inst s. raw_reachable v C fn inst s ==> s.vs_call_ctx = v.vs_call_ctx
-Proof
-  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt strip_tac
-  >- (drule inv_enters_block_call_ctx >> simp[])
-  >- (drule step_inst_ok_preserves_call_ctx >> simp[])
-  >- metis_tac[inv_enters_block_call_ctx, step_inst_ok_preserves_call_ctx] >>
-  metis_tac[inv_enters_block_call_ctx, inv_setup_callee_call_ctx]
-QED
-
 Theorem replay_exit_lowered_nonstatic[local]:
   ~vs.vs_call_ctx.cc_static /\
   (?eom. max_live_eom C = SOME eom /\
@@ -25,7 +15,7 @@ Theorem replay_exit_lowered_nonstatic[local]:
 Proof
   rw[o1_lowered_inv_def, mem_inv_raw_reachable] >>
   qexists `eom` >> simp[] >> rpt strip_tac >>
-  drule_then assume_tac replay_exit_raw_call_ctx >>
+  drule_then assume_tac raw_reachable_call_ctx >>
   first_x_assum drule >> simp[in_static_abort_prefix_def]
 QED
 
