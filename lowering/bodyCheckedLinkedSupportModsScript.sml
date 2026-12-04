@@ -97,7 +97,7 @@ Proof
   Cases_on `err` >> simp[]
 QED
 
-Triviality linked_main_structs_nonempty:
+Theorem linked_main_structs_nonempty:
   check_contract mode layouts addr mods = SOME art /\ ALOOKUP mods src = SOME tops ==>
   !name. ~MEM (StructDecl name []) tops
 Proof

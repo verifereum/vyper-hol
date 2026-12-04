@@ -5,7 +5,7 @@ Ancestors
   vyperImportRefs vyperImportRefsProps vyperTypeContractStaticMaps
   whitelistCheckerDecls whitelistLinkedBodyEnv whitelistLinkedBodyCalls
   whitelistLinkedBodyExprs whitelistLinkedBodyData whitelistLinkedBodyTypes
-  linkedTypedBodySupport
+  linkedTypedBodySupport bodyCheckedLinkedSupportMods[qualified]
 
 Theorem checked_main_lookup:
   check_contract mode layouts addr mods = SOME art ==>
@@ -15,12 +15,23 @@ Proof
   Cases_on `ALOOKUP mods NONE` >> simp[main_module_def]
 QED
 
+(* Only unqualified data facts depend on the selected module's declarations. *)
+Theorem linked_body_data_env_on_main:
+  check_contract mode layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\ linked_body_data_env tops src env ==>
+  linked_body_data_env (main_module mods) src env
+Proof
+  strip_tac >> Cases_on `src = NONE`
+  >- (drule_then assume_tac checked_main_lookup >> gvs[]) >>
+  fs[linked_body_data_env_def] >> first_assum ACCEPT_TAC
+QED
+
 Theorem checked_main_structs_nonempty:
   check_contract mode layouts addr mods = SOME art ==>
   !name. ~MEM (StructDecl name []) (main_module mods)
 Proof
-  strip_tac >> drule checked_main_lookup >> strip_tac >> rpt strip_tac >>
-  drule_all check_contract_toplevel_decl_MEM_checked >> simp[check_toplevel_decl_def]
+  strip_tac >> drule_then assume_tac checked_main_lookup >>
+  drule_all_then ACCEPT_TAC bodyCheckedLinkedSupportModsTheory.linked_main_structs_nonempty
 QED
 
 Theorem checked_main_body_type_facts:
@@ -98,11 +109,7 @@ Proof
      qexistsl_tac [`am`, `art`, `mode`, `mods`, `tx`] >> simp[] >>
      fs[linked_body_type_facts_def]) >>
   `linked_body_data_env (main_module mods) src env` by
-    (Cases_on `src` >> qpat_assum `linked_body_data_env tops _ _` mp_tac
-     >- (qpat_assum `ALOOKUP mods NONE = SOME tops`
-           (fn th => simp_tac bool_ss [main_module_def, th, optionTheory.option_case_def])) >>
-     simp_tac bool_ss [linked_body_data_env_def, optionTheory.NOT_SOME_NONE] >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
+    drule_all_then ACCEPT_TAC linked_body_data_env_on_main >>
   rewrite_tac[linked_body_env_def] >> pure_asm_rewrite_tac[] >> simp[] >>
   conj_tac
   >- (rpt strip_tac >> drule_all checked_entry_var_type >> simp[]) >>
