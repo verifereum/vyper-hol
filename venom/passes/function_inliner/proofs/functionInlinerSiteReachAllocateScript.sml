@@ -1244,3 +1244,34 @@ Resume inl_reach_next_allocate_select[dynamic]:
 QED
 
 Finalise inl_reach_next_allocate_select
+
+(* The legacy continuation forgets the selected witness's ledger fields. *)
+Theorem inl_reach_next_allocate:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
+  inliner_guarded_access lo C vs /\ lo <= vs.vs_alloca_next /\
+  inl_reach_aligned vs C C' lo D site src tgt w /\ inl_reach_guarded vs C' tgt /\
+  wf_function src.rc_fn /\ ALL_DISTINCT (fn_labels tgt.rc_fn) /\
+  MEM src.rc_inst.inst_opcode [ALLOCA;DALLOCA] /\
+  inliner_allocation_fits vs C src.rc_inst src.rc_state /\
+  inliner_allocation_fits vs C' tgt.rc_inst tgt.rc_state /\
+  src.rc_state.vs_alloca_next < dimword (:256) /\ tgt.rc_state.vs_alloca_next < dimword (:256) /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  (ctx_has_dalloca C ==> src.rc_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  (ctx_has_dalloca C' ==> tgt.rc_state.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
+  step_inst fuel C' tgt.rc_inst tgt.rc_state = OK tp /\
+  active_inst tgt.rc_fn nj (tp with vs_inst_idx := SUC tgt.rc_state.vs_inst_idx) ==>
+  tp.vs_requests = tgt.rc_state.vs_requests /\
+  ?sp ni w'. step_inst 0 C src.rc_inst src.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (src with <|rc_state := sp with vs_inst_idx := SUC src.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov src.rc_params src.rc_prov src.rc_inst sp;
+           rc_taint := step_taint src.rc_inst src.rc_state sp src.rc_taint|>)
+      (tgt with <|rc_state := tp with vs_inst_idx := SUC tgt.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov tgt.rc_params tgt.rc_prov tgt.rc_inst tp;
+           rc_taint := step_taint tgt.rc_inst tgt.rc_state tp tgt.rc_taint|>) w'
+Proof
+  disch_then (strip_assume_tac o MATCH_MP inl_reach_next_allocate_select) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`sp`, `ni`, `w'`] >> simp[]
+QED
