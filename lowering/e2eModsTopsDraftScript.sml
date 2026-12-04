@@ -2804,8 +2804,7 @@ fun linked_deploy_codegen_tac fuel frame =
   impl_tac
   >- (ntac 7 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
       conj_tac >- (FIRST_ASSUM ACCEPT_TAC ORELSE linked_deploy_identity_entry_tac frame) >>
-      strip_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  simp[];
+      strip_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC);
 
 Theorem e2e_deploy_correctness_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es.
@@ -2960,7 +2959,7 @@ Proof
     (gen_tac >> strip_tac >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-     linked_deploy_codegen_tac `fuel` ``es:execution_state``) >>
+     linked_deploy_codegen_tac `fuel` ``es:execution_state`` >> simp[]) >>
   qabbrev_tac `os = MAP SND (call_trace es)` >>
   qabbrev_tac `deploy_post = \gs res.
     case (load_contract (SOME os) gs am tx mods exps,res) of
@@ -12462,7 +12461,7 @@ val linked_rejected_gas_codegen_tac =
   `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
     (frame_resource_starved (shadow_root eg) sr ghost \/
      venom_frame_rel (shadow_root eg) sr ghost (Abort Revert_abort post))` by
-    linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state``;
+    (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]);
 
 (* Both codegen outcomes provide a nonempty exception in the singleton
    shadow root. The cap on successful output therefore holds vacuously. *)
@@ -12622,9 +12621,7 @@ val linked_accepted_gas_codegen_context_tac =
              (entry_asm_state vs (shadow_root eg)) (shadow_root eg)`,
           `Abbrev (vs = opt_entry_state_own prog prog' cplan eg with
              vs_alloca_next := imm_len_mods mods)`,
-          `Abbrev (eg = add_frame_gas g' es)`, `shadow_root eg = _`,
           `deploy_state_rel_mods mods exps (assemble prog') am tx eg`,
-          `eg.contexts = [(ctxt,rb)]`, `wf_state (shadow_root eg)`,
           `!u. terminates u /\ _ ==> _`] []
   end;
 
@@ -13033,7 +13030,7 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
         qpat_assum `!u. terminates u /\ _ ==> _` (qspec_then `u` mp_tac) >>
         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
         disch_then ACCEPT_TAC) >>
-     linked_deploy_codegen_tac `cg_fuel` ``eg:execution_state``) >>
+     linked_deploy_codegen_tac `cg_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]) >>
   (linked_accepted_gas_shadow_goal >-
     (disch_tac >> conj_tac
      >- (irule make_struct_fields_map_mods_consistent >> qexists_tac `F` >>
@@ -13296,7 +13293,7 @@ Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas_shadow]:
   `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
     (frame_resource_starved (shadow_root eg) sr ghost \/
      venom_frame_rel (shadow_root eg) sr ghost (Halt post'))` by
-    (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state``) >>
+    (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]) >>
   `?c rb'. (shadow_root eg).contexts = [(c,rb')]` by
     (qpat_assum `eg.contexts = [(ctxt,rb)]` (fn contexts =>
        simp[NoAsms, shadow_root_def, shadow_root_contexts_def, contexts])) >>
