@@ -832,7 +832,7 @@ Proof
           qexistsl_tac [`j`,`n2w k`] >>
           gvs[param_inst_at_def, arithmeticTheory.LESS_MOD,
               inst_output_def, LENGTH_EQ_NUM_compute]) >>
-      decide_tac) >>
+      fs[]) >>
   simp[inline_ptr_param_origin_def, inline_ptr_binding_edge_def] >> strip_tac >>
   qexistsl_tac [`i`,`w2n idx`] >>
   gvs[param_inst_at_def, is_param_opcode_def, inst_output_def, AllCaseEqs(), EL_APPEND_EQN]

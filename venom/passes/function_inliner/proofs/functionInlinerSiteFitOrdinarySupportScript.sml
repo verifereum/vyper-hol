@@ -496,9 +496,11 @@ Theorem inl_binary_step_operands:
     eval_operand a s = SOME x /\ eval_operand b s = SOME z
 Proof
   simp[MEM] >> strip_tac >>
-  `?f. exec_pure2 f i s = OK post` by
-    (qpat_assum `step_inst_base i s = OK post` mp_tac >>
-     simp[step_inst_base_opcode_eqs] >> metis_tac[]) >>
+  `?f. step_inst_base i s = exec_pure2 f i s` by
+    (qpat_x_assum `step_inst_base i s = OK post` kall_tac >>
+     pure_once_rewrite_tac[step_inst_base_def] >>
+     asm_rewrite_tac[venomInstTheory.opcode_case_def] >> metis_tac[]) >>
+  `?f. exec_pure2 f i s = OK post` by metis_tac[] >>
   drule exec_pure2_output >> metis_tac[]
 QED
 
