@@ -710,6 +710,33 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+(* The legacy alignment interface uses the same selected source update and
+   fetch; scalar_advance_aligned supplies the full boundary packaging. *)
+Theorem inl_reach_inline_param:
+  inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
+  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes <> [] /\
+  MEM s.rc_inst.inst_opcode [PARAM;RETPC_PARAM] /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn ti (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  t.rc_inst.inst_opcode = ASSIGN /\ tp.vs_requests = t.rc_state.vs_requests /\
+  ?sp si w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    inl_reach_aligned vs C C' lo D site
+      (inl_reach_scalar_advance s si sp) (inl_reach_scalar_advance t ti tp) w'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_reach_inline_param_post >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (CONJUNCTS_THEN2 assume_tac
+      (qx_choose_then `sp` (qx_choose_then `si`
+        (MAP_EVERY assume_tac o CONJUNCTS))))) >>
+  simp[] >> qexists_tac `si` >>
+  irule scalar_advance_aligned >> simp[] >>
+  conj_tac >- (qexists_tac `fuel` >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `w` >> simp[]
+QED
+
 Theorem inl_reach_return_copy_clean:
   !k first t.
     inl_reach_copy_steps C k first t /\
