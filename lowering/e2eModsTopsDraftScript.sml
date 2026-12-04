@@ -1527,7 +1527,9 @@ val linked_deploy_constructor_source_tac =
        (strip_assume_tac o PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
      Cases_on `ALOOKUP mods NONE` >> fs[]) >>
   drule_all linked_deploy_constructor_source >>
-  disch_then (qx_choosel_then [`mut`,`src_args`,`raw_body`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`mut`,`src_args`,`raw_body`] strip_assume_tac);
+
+val linked_deploy_constructor_input_shape_tac =
   `LENGTH tx.args = LENGTH src_args /\ tx.function_name = "__init__"` by
     (qpat_assum `deploy_state_rel_mods mods exps (assemble prog') am tx _`
        (strip_assume_tac o REWRITE_RULE [deploy_state_rel_mods_def]) >>
@@ -2280,11 +2282,6 @@ Proof
   simp[NoAsms, vfmStateTheory.update_account_def, combinTheory.UPDATE_EQ]
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 19: bypassed to count breaks
-Proof
-  suspend "registered_body"
-QED
-*)
 Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]:
   (fin ∈ accepted_finalizers) ⇒
   (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
@@ -2733,7 +2730,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
               deploy_post gs
                 (run_context fuel deploy_out.po_unit.cu_context vs)))
 Proof
-  cheat
+  suspend "registered_body"
 QED
 
 Theorem e2e_deploy_correctness_mods:
@@ -3148,6 +3145,7 @@ Resume e2e_deploy_correctness_mods[linked_deploy_certificate]:
       disch_then (qx_choosel_then [`entry_fn`, `raw_post`] strip_assume_tac) >>
       suspend "linked_empty_deploy_s4") >>
   linked_deploy_constructor_source_tac >>
+  linked_deploy_constructor_input_shape_tac >>
   linked_deploy_constructor_package_tac >>
   linked_deploy_constructor_package_flags_tac >>
   linked_deploy_constructor_code_tac >>
@@ -3375,6 +3373,7 @@ val linked_ctor_active_contract_tac =
    ALOOKUP cx.sources cx.txn.target = SOME mods /\
    cx.nonreentrant_slot = lookup_nonreentrant_slot cx.layouts cx.txn.target` by
     simp[Abbr `cx`, deploy_evaluation_context_mods_def, initial_evaluation_context_def] >>
+  `main_module mods = tops'` by simp[main_module_def] >>
   `module_body_inv mods NONE tops' ctor_ce cx` by
     (rewrite_tac[module_body_inv_def] >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
   qabbrev_tac `ce_base = build_compile_env_unit mods NONE Deploy mut "__init__"
@@ -4164,8 +4163,8 @@ val linked_ctor_return_hit_tac =
   POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
   Induct_on `ts` >- simp[] >>
   Cases_on `h` >> simp[build_func_return_type_src_def, fn_sig_keys_toplevel_def] >>
-  (FIRST_ASSUM ACCEPT_TAC ORELSE
-   (qmatch_goalsub_rename_tac `include_fn_sig T head_vis` >>
+  TRY (FIRST_ASSUM ACCEPT_TAC) >>
+  (qmatch_goalsub_rename_tac `include_fn_sig T head_vis` >>
     Cases_on `head_vis` >> simp[include_fn_sig_def] >> rpt strip_tac >>
     gvs[include_fn_sig_def] >>
     (fn g as (_, w) =>
@@ -4176,7 +4175,7 @@ val linked_ctor_return_hit_tac =
                (irule linkedNsidPropsTheory.nsid_to_string_dot_free_injective >> simp[]) >>
              gvs[] >> metis_tac[]) >>
           FIRST_ASSUM irule >> metis_tac[]
-        else FIRST_ASSUM irule >> metis_tac[]) g)));
+        else FIRST_ASSUM irule >> metis_tac[]) g));
 
 val linked_ctor_return_checked_keys_tac =
   `ALL_DISTINCT (contract_keys (fn_sig_keys_toplevel T) mods)` by
@@ -4228,30 +4227,31 @@ val linked_ctor_return_mods_tac =
   rpt strip_tac >> gvs[GSYM contract_keys_def] >>
   RULE_ASSUM_TAC (CONV_RULE (DEPTH_CONV ETA_CONV)) >>
   qpat_assum `!ts sid nm vis mu nr raw ps ds ret ss. include_fn_sig T vis /\ _ ==> _`
-    (fn key_mem => drule_all_then assume_tac key_mem) >>
-  (rename1 `build_func_return_type_src sid ts _ (nsid_to_string (sid,nm)) = ret` >>
-   `~MEM #"." nm` by
-     (qpat_assum `EVERY _ (FLAT (MAP (fn_sig_keys_toplevel T sid) ts))`
-        (qspec_then `(sid,nm)` mp_tac o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >> simp[]) >>
-   qpat_assum `!ts sid nm vis mu nr raw ps ds ret ss base. _ ==> _` irule >>
-   simp[] >> metis_tac[]
-   ORELSE
-   (rename1 `build_func_return_type_src head_sid head_ts (build_func_return_type_mods ms)
-               (nsid_to_string (sid,nm)) = ret` >>
-    `MEM (sid,nm) (contract_keys (fn_sig_keys_toplevel T) ms)` by
-      (qpat_assum `!ms sid ts nm. _ ==> MEM (sid,nm) (contract_keys _ ms)` irule >>
-       qexists_tac `ts` >> simp[]) >>
-    `~MEM #"." nm` by
-      (qpat_assum `EVERY _ (contract_keys (fn_sig_keys_toplevel T) ms)`
-         (qspec_then `(sid,nm)` mp_tac o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >> simp[]) >>
-    `~MEM (sid,nm) (FLAT (MAP (fn_sig_keys_toplevel T head_sid) head_ts))` by
-      (qpat_assum `!e. MEM e (FLAT _) ==> _` (qspec_then `(sid,nm)` mp_tac) >> simp[]) >>
-    `build_func_return_type_src head_sid head_ts (build_func_return_type_mods ms)
-         (nsid_to_string (sid,nm)) = build_func_return_type_mods ms (nsid_to_string (sid,nm))` by
-      (qpat_assum `!ts sid key base. _ ==> build_func_return_type_src _ _ _ _ = _` irule >> simp[]) >>
-    simp[] >>
-    qpat_assum `!sid ts nm vis mu nr raw ps ds ret ss. _ ==> build_func_return_type_mods ms _ = _` irule >>
-    simp[] >> metis_tac[]));
+    (fn key_mem => drule_all_then assume_tac key_mem)
+  >~ [`build_func_return_type_src sid ts (build_func_return_type_mods ms)
+          (nsid_to_string (sid,nm)) = ret`]
+  >- (rename1 `build_func_return_type_src sid ts _ (nsid_to_string (sid,nm)) = ret` >>
+      `~MEM #"." nm` by
+        (qpat_assum `EVERY _ (FLAT (MAP (fn_sig_keys_toplevel T sid) ts))`
+           (qspec_then `(sid,nm)` mp_tac o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >> simp[]) >>
+      qpat_assum `!ts sid nm vis mu nr raw ps ds ret ss base. _ ==> _` irule >>
+      simp[] >> metis_tac[]) >>
+  rename1 `build_func_return_type_src head_sid head_ts (build_func_return_type_mods ms)
+            (nsid_to_string (sid,nm)) = ret` >>
+  `MEM (sid,nm) (contract_keys (fn_sig_keys_toplevel T) ms)` by
+    (qpat_assum `!ms sid ts nm. _ ==> MEM (sid,nm) (contract_keys _ ms)` irule >>
+     qexists_tac `ts` >> simp[]) >>
+  `~MEM #"." nm` by
+    (qpat_assum `EVERY _ (contract_keys (fn_sig_keys_toplevel T) ms)`
+       (qspec_then `(sid,nm)` mp_tac o PURE_REWRITE_RULE [listTheory.EVERY_MEM]) >> simp[]) >>
+  `~MEM (sid,nm) (FLAT (MAP (fn_sig_keys_toplevel T head_sid) head_ts))` by
+    (qpat_assum `!e. MEM e (FLAT _) ==> _` (qspec_then `(sid,nm)` mp_tac) >> simp[]) >>
+  `build_func_return_type_src head_sid head_ts (build_func_return_type_mods ms)
+       (nsid_to_string (sid,nm)) = build_func_return_type_mods ms (nsid_to_string (sid,nm))` by
+    (qpat_assum `!ts sid key base. _ ==> build_func_return_type_src _ _ _ _ = _` irule >> simp[]) >>
+  simp[] >>
+  qpat_assum `!sid ts nm vis mu nr raw ps ds ret ss. _ ==> build_func_return_type_mods ms _ = _` irule >>
+  simp[] >> metis_tac[];
 
 val linked_ctor_return_types_tac =
   `!fid sg. FLOOKUP env.fn_sigs fid = SOME sg ==>
@@ -4921,6 +4921,7 @@ val linked_ctor_rewritten_checked_args_tac =
        (Q.INST [`mode` |-> `T`, `name` |-> `"__init__"`,
                 `vis` |-> `Deploy`, `src` |-> `NONE`]
           whitelistLinkedBodyCallsTheory.linked_checked_body_calls)) >>
+     qpat_assum `main_module mods = tops'` (simp_tac bool_ss o single) >>
      disch_then (qx_choose_then `fs` strip_assume_tac) >>
      qabbrev_tac `checked_env =
        (function_entry_env deploy_art mods NONE Deploy src_args) with fn_sigs := fs` >>
@@ -4996,49 +4997,13 @@ val linked_ctor_rewritten_supported_stmts_tac =
      linked_ctor_rewritten_checked_env_tac >>
      qpat_x_assum `cpkg6 = subst_consts_stmts_mods _ raw_body` kall_tac >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
-     `supported_function_body tops' Deploy src_args cpkg6` by
-       (irule (Q.INST [`src` |-> `NONE:num option`, `ret` |-> `NoneT`]
-          (INST_TYPE [``:'a`` |-> ``:num``]
-             whitelistLinkedBodyStmtsTheory.linked_typed_body_supported)) >>
-        simp[] >> qexistsl_tac [`checked_env`,`mods`,`checked_out`,`type_env_all_modules mods`] >>
-        simp[] >>
-        qpat_assum `!name. ~MEM (StructDecl name []) tops'`
-          (mp_tac o MATCH_MP (SIMP_RULE (srw_ss()) []
-            (Q.INST [`src` |-> `NONE:num option`, `tenv` |-> `type_env_all_modules mods`]
-              (INST_TYPE [``:'a`` |-> ``:num``]
-                whitelistLinkedBodyExprsTheory.linked_well_typed_expr_supported)))) >>
-        disch_then (map_every assume_tac o CONJUNCTS) >>
-        rpt conj_tac
-        >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-            qpat_assum `!env e. well_typed_expr _ _ ==> _`
-              (drule_then (drule_then (ACCEPT_TAC o cj 1))))
-        >- (rpt gen_tac >>
-            rewrite_tac[constSubstModsTheory.subst_consts_stmt_mods_def,
-                        constSubstModsTheory.subst_consts_iter_mods_def] >>
-            disch_then (map_every assume_tac o CONJUNCTS) >>
-            drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`mode` |-> `T`, `src` |-> `NONE`]
-              whitelistLinkedBodyRangeTheory.linked_checked_range_literals)) >> simp[]) >>
-        map_every qx_gen_tac [`leaf_env`,`leaf_ret`,`leaf_stmt`,`leaf_out`] >>
-        disch_then (map_every assume_tac o CONJUNCTS) >>
-        irule (Q.INST [`src` |-> `NONE:num option`]
-          (INST_TYPE [``:'a`` |-> ``:num``]
-             whitelistLinkedBodyStmtFormsTheory.linked_stmt_leaf_supported)) >>
-        simp[] >> conj_tac >- (qexists_tac `mods` >> simp[]) >>
-        qexistsl_tac [`leaf_env`,`leaf_out`,`leaf_ret`,`type_env_all_modules mods`] >>
-        simp[] >> rpt conj_tac
-        >- (map_every qx_gen_tac [`leaf_bt`,`leaf_vt`] >> strip_tac >>
-            qpat_assum `!en tgt. IS_SOME (type_place_target en tgt) ==> _`
-              (qspecl_then [`leaf_env`,`leaf_bt`] mp_tac) >> simp[])
-        >- (qx_gen_tac `leaf_expr` >> strip_tac >>
-            qpat_assum `!en e. well_typed_expr en e ==> _`
-              (qspecl_then [`leaf_env`,`leaf_expr`] mp_tac) >> simp[])
-        >- (qx_gen_tac `leaf_exprs` >> strip_tac >>
-            qpat_assum `!en es. well_typed_exprs en es ==> _`
-              (qspecl_then [`leaf_env`,`leaf_exprs`] mp_tac) >> simp[]) >>
-        qpat_assum `whitelistLinkedBodyEnv$linked_body_env tops' _ _ leaf_env`
-          (ACCEPT_TAC o cj 6 o REWRITE_RULE [whitelistLinkedBodyEnvTheory.linked_body_env_def])) >>
-     qpat_assum `supportedProgram$supported_function_body tops' Deploy src_args cpkg6`
-       (strip_assume_tac o SIMP_RULE bool_ss [supportedProgramTheory.supported_function_body_def, LET_THM]) >>
+     `IS_SOME (type_stmts checked_env NoneT
+         (subst_consts_stmts_mods (consts_env_mods mods) cpkg6))` by simp[] >>
+     drule_all_then (strip_assume_tac o SIMP_RULE bool_ss
+       [supportedProgramTheory.supported_function_body_def, LET_THM])
+       (SIMP_RULE bool_ss []
+         (Q.INST [`src` |-> `NONE:num option`, `mode` |-> `T`]
+            linkedTypedBodySupportTheory.checked_linked_typed_body_supported)) >>
      qpat_assum `supported_stmts tops' _ cpkg6` (irule_at Any));
 
 (* Distinct checker type keys give struct-field uniqueness in every module. *)
@@ -5130,11 +5095,11 @@ val linked_ctor_decode_expr_reflect_tac =
          Cases_on `ALOOKUP decode_env (decode_ns,decode_id)` >>
          gvs[supportedExprTraverseTheory.supported_expr_exists_def,
              supportedProgramTheory.expr_abi_decode_target_root_def] >> metis_tac[])
-     >> TRY (qmatch_goalsub_rename_tac `expr_abi_decode_target_root _
+     >~ [`expr_abi_decode_target_root _ (TypeBuiltin _ _ _ _)`]
+     >- (qmatch_goalsub_rename_tac `expr_abi_decode_target_root _
                (TypeBuiltin _ decode_builtin _ _)` >>
-             Cases_on `decode_builtin` >>
-             gvs[supportedProgramTheory.expr_abi_decode_target_root_def] >>
-             metis_tac[] >> NO_TAC)
+         Cases_on `decode_builtin` >>
+         gvs[supportedProgramTheory.expr_abi_decode_target_root_def] >> metis_tac[])
      >> metis_tac[]);
 
 (* Lift qualified decode-root reflection from expressions to a whole body. *)
@@ -5299,12 +5264,8 @@ val linked_ctor_subst_idempotent_tac =
      linked_ctor_stmt_subst_idempotent_tac >> simp[]);
 
 (* Instantiate the body judgement without assuming any source-side obligations. *)
-val linked_ctor_conditional_body_tac =
-  `IS_SOME (check_contract F cx.layouts cx.txn.target mods)` by
-    (qpat_assum `check_contract F am.layouts tx.target mods = SOME _`
-       (fn checked => simp[NoAsms, Abbr `cx`, deploy_evaluation_context_mods_def,
-                           initial_evaluation_context_def, checked])) >>
-  `!DF lo d PG RetQ env env' bindings src_es.
+val linked_ctor_conditional_body_goal =
+  sg `!DF lo d PG RetQ env env' bindings src_es.
     EVERY (struct_args_unique o SND) mods /\
     supported_stmts tops' bindings cpkg6 /\
     (!sid ts vis mut nr raw name args dflts ret body.
@@ -5312,7 +5273,6 @@ val linked_ctor_conditional_body_tac =
        MEM (FunctionDecl vis mut nr raw name args dflts ret body) ts ==>
        stmts_loop_calls_ok mods
          (subst_consts_stmts_mods (consts_env_mods mods) body)) /\
-    qualified_stmts_decls_ok mods cpkg6 /\
     stmts_loop_calls_ok mods cpkg6 /\
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions mods exps))
       (int_calls_stmts cpkg6) /\
@@ -5335,12 +5295,17 @@ val linked_ctor_conditional_body_tac =
       (DF,lo,d,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
       cx NoLoop RetQ ctor_ce (stmts_env ctor_ce NoLoop NoneT cpkg6)
       (stmts_env (gas_shadow_env T ctor_ce) NoLoop NoneT (MAP gas_shadow_stmt cpkg6))
-      (eval_stmts cx cpkg6) src_es` by
-    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     irule bodySimFullMainTheory.body_stmts_sim_full_mods >>
-     conj_tac >- FIRST_ASSUM ACCEPT_TAC >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
-     qexistsl_tac [`bindings`,`env`,`env'`,`exps`,`mods`,`NONE`,`tops'`] >>
-     rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE simp[]));
+      (eval_stmts cx cpkg6) src_es`;
+
+val linked_ctor_conditional_body_proof =
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule bodySimFullMainTheory.body_stmts_sim_full_mods >>
+  conj_tac >- FIRST_ASSUM ACCEPT_TAC >> conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  qexistsl_tac [`bindings`,`env`,`env'`,`exps`,`mods`,`NONE`,`tops'`] >>
+  rpt conj_tac >>
+  FIRST [FIRST_ASSUM ACCEPT_TAC,
+         qpat_assum `main_module mods = tops'` (PURE_REWRITE_TAC o single) >>
+         FIRST_ASSUM ACCEPT_TAC];
 
 (* At the checked entry, only the constructor return frame is still needed. *)
 fun linked_ctor_body_except_frame_tac frame =
@@ -5366,12 +5331,6 @@ fun linked_ctor_body_except_frame_tac frame =
         (FIRST_ASSUM ACCEPT_TAC ORELSE
          (qpat_assum `get_tenv cx = type_env_all_modules mods` SUBST1_TAC >>
           FIRST_ASSUM ACCEPT_TAC) ORELSE simp[NoAsms])) >>
-     `qualified_stmts_decls_ok mods cpkg6` by
-       (qpat_assum `qualified_stmts_decls_ok ctor_ce.ce_modules cpkg6` mp_tac >>
-        qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx`
-          (fn inv => PURE_REWRITE_TAC
-            [MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules inv]) >>
-        disch_then ACCEPT_TAC) >>
      qpat_assum `!DF lo d PG RetQ env env' bindings src_es.
          _ ==> stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ src_es` irule >>
      rpt conj_tac >>
@@ -10902,7 +10861,6 @@ val linked_correctness_installed_type_finish_tac =
     (fn cell => qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv0` (fn typ =>
        simp[NoAsms,cell,typ]));
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 19: bypassed to count breaks
 Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
   rpt disch_tac >>
   (linked_positive_epilogue_goal >-
@@ -10939,7 +10897,7 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   linked_ctor_package_fields_tac >>
   linked_ctor_transport_contract_tac >>
   linked_ctor_stmts_env_code_tac >>
-  linked_ctor_conditional_body_tac >>
+  (linked_ctor_conditional_body_goal >- linked_ctor_conditional_body_proof) >>
   (linked_ctor_return_fields_goal_tac >- linked_ctor_return_fields_tac) >>
   linked_ctor_return_fragment_tac
   >- (linked_ctor_return_open_fragment_tac >>
@@ -11529,11 +11487,8 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
          gasMaskProjectionTheory.gas_mask_projection_padded))) >>
   BETA_TAC >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 19: bypassed to count breaks
 Finalise e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[local]
-*)
 
 Resume e2e_deploy_correctness_mods[linked_present_deploy_accepted_value_body]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted)
@@ -11824,11 +11779,6 @@ Proof
   first_x_assum drule >> simp[storage_well_formed_on_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 20: bypassed to count breaks
-Proof
-  suspend "linked_accepted_value_gas_replay"
-QED
-*)
 Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[local]:
   (fin ∈ accepted_finalizers) ⇒
   (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
@@ -12267,7 +12217,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
            ret = NONE ∧ ghost.contexts = [(c,rb)] ⇒
            LENGTH c.returnData ≤ LENGTH runtime_bc + imm_len_mods mods)
 Proof
-  cheat
+  suspend "linked_accepted_value_gas_replay"
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods:
@@ -12551,6 +12501,7 @@ Resume e2e_deploy_gas_sufficient_mods[linked_deploy_gas_bound]:
   Cases_on `ctor`
   >- suspend "linked_empty_deploy_gas" >>
   linked_deploy_constructor_source_tac >>
+  linked_deploy_constructor_input_shape_tac >>
   linked_deploy_constructor_package_tac >>
   linked_deploy_constructor_package_flags_tac >>
   linked_deploy_constructor_code_tac >>
@@ -13260,7 +13211,6 @@ val linked_accepted_gas_selected_mem_tac =
     selected deploy_selected_memory_mods
   end;
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 20: bypassed to count breaks
 Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[linked_accepted_value_gas_replay]:
   rpt (disch_then assume_tac) >>
   (linked_positive_epilogue_goal >-
@@ -13299,7 +13249,7 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
   linked_ctor_package_fields_tac >>
   linked_ctor_transport_contract_tac >>
   linked_ctor_stmts_env_code_tac >>
-  linked_ctor_conditional_body_tac >>
+  (linked_ctor_conditional_body_goal >- linked_ctor_conditional_body_proof) >>
   (linked_ctor_return_fields_goal_tac >- linked_ctor_return_fields_tac) >>
   linked_ctor_return_fragment_tac
   >- (linked_ctor_return_open_fragment_tac >>
@@ -13675,11 +13625,8 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
      FIRST_ASSUM ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED - abstract-call admission, round 20: bypassed to count breaks
 Finalise e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[local]
-*)
 
 Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value_body]:
   (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted)
