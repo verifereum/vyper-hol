@@ -831,19 +831,11 @@ Proof
    s.vs_logs = t.vs_logs /\ s.vs_pending_deletions = t.vs_pending_deletions` by
     gvs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
         venom_state_component_equality] >>
-  `!j. read_byte j s.vs_memory = read_byte j t.vs_memory` by
-    metis_tac[le_padded_control_def, padded_exec_equiv_read_byte] >>
   simp[consume_call_outcome_eq] >>
-  pure_rewrite_tac[le_padded_control_def, padded_exec_equiv_def] >>
-  conj_tac
-  >- (conj_tac
-      >- gvs[le_padded_control_def, padded_exec_equiv_def, lookup_var_def] >>
-      conj_tac
-      >- (gen_tac >> irule read_memory_read_byte_ext >>
-          simp[regularCallEmitSimTheory.read_byte_write_memory_with_expansion]) >>
-      gvs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
-          venom_state_component_equality]) >>
-  gvs[le_padded_control_def]
+  qmatch_goalsub_abbrev_tac `write_memory_with_expansion ro bytes s` >>
+  drule le_padded_control_write_memory >>
+  disch_then (qspecl_then [`ro`, `bytes`] assume_tac) >>
+  fs[le_padded_control_def, padded_exec_equiv_def, lookup_var_def, read_memory_def]
 QED
 
 Theorem le_padded_exec_ext_call:
