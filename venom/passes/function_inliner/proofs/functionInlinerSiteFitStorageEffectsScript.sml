@@ -72,7 +72,9 @@ Proof
      disch_then (qspec_then `op` mp_tac) >> simp[] >> metis_tac[]) >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by (fs[MEM] >> metis_tac[]) >>
   `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  drule_all_then assume_tac inl_fit_mapped_regular_no_prov >>
+  drule inl_fit_mapped_regular_no_prov >>
+  disch_then (qspec_then `i` mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
   `!a off. MEM a i.inst_operands /\ eval_operand a f.if_state = SOME off /\
        op_taint tn a = {} ==> eval_operand (inl_map_operand f.if_var a) t = SOME off` by
     metis_tac[word_agree_except_empty] >>

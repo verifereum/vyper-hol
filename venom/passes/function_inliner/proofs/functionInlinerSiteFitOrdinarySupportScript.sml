@@ -680,7 +680,9 @@ Proof
   drule_all_then strip_assume_tac inl_binary_step_operands >>
   qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by (fs[MEM] >> metis_tac[]) >>
-  drule_all_then assume_tac inl_fit_mapped_regular_no_prov >>
+  drule inl_fit_mapped_regular_no_prov >>
+  disch_then (qspec_then `i` mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
   `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
        word_agree_except (op_taint tn a) x y` by
     (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>
