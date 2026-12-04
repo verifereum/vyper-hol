@@ -57,8 +57,7 @@ Proof
      mp_tac (Q.INST [`s` |-> `Append t e`, `bt` |-> `t`]
        place_write_immutable_root_ready_mods) >>
      simp[] >> strip_tac >>
-     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, target_in_immutables_root] >>
-     metis_tac[]) >>
+     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, target_in_immutables_root]) >>
   simp[target_pre_mods_def] >>
   drule_all_then (assume_tac o cj 1) supported_stmts_main_calls_mods >>
   `EVERY (source_body_call_supported cx) (int_calls_stmt (Append t e))` by
@@ -83,7 +82,7 @@ Resume append_main_target_pre[indices]:
    !ix st. MEM ix (target_indices t) /\ expr_sim_inv_mods mods cenv cx env st ==>
        expr_body_pre_mods mods cenv cx env ix st` by
     (strip_tac >>
-     qspecl_then [`t`,`Type (ArrayT elem (Dynamic cap))`,`mods`,`cenv`,`cx`,`env`]
+     qspecl_then [`t`, `Type (ArrayT elem (Dynamic cap))`]
        match_mp_tac target_indices_pre_of_body_mods >>
      fs[body_stmt_safe_def, int_calls_stmt_def, EVERY_APPEND, supported_stmt_expr_exists_def] >>
      drule_then assume_tac stmt_exprs_ok_module_const_name_free >>
@@ -99,7 +98,7 @@ Resume append_main_target_pre[indices]:
         byte_widths_target bt /\ target_indices_pre_mods mods cenv cx env bt` by
     (POP_ASSUM_LIST kall_tac >> recInduct base_assignment_target_induct >>
      simp[byte_widths_expr_def, target_indices_pre_mods_def, target_indices_def,
-          alloc_limits_expr_def] >> rpt strip_tac >> FAIL_TAC "inspect fold") >>
+          alloc_limits_expr_def] >> rpt strip_tac >> metis_tac[]) >>
   first_x_assum (qspec_then `t` mp_tac) >> simp[]
 QED
 Finalise append_main_target_pre
