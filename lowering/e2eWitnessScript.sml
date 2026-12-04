@@ -381,6 +381,18 @@ Proof
   simp[p23_call_tx_def, vyperContextTheory.empty_call_txn_def]
 QED
 
+Triviality p23_delegation_bytes:
+  get_delegate (make_delegation 0x202w) = SOME 0x202w /\
+  LENGTH (make_delegation 0x202w) = 23 /\
+  LENGTH p23_runtime_bc = 82 /\
+  LENGTH (p23_runtime_bc ++ word_to_bytes (42w : bytes32) T) = 114
+Proof
+  simp[vfmContextTheory.make_delegation_def, vfmContextTheory.get_delegate_def,
+       vfmContextTheory.is_delegation_def, vfmContextTheory.delegation_prefix_def,
+       byteTheory.word_of_bytes_word_to_bytes, dividesTheory.compute_divides,
+       p23_runtime_length_eval]
+QED
+
 Theorem p23_storage_ok[local]:
   storage_ok ([], []) p23_am_call p23_call_tx
 Proof
