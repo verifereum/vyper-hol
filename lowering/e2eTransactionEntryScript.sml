@@ -4,7 +4,7 @@ Ancestors
   arithmetic list rich_list pair combin words
   e2eDefs[qualified,ignore_grammar] e2eDeployEntry[qualified,ignore_grammar]
   e2eDeployModsDefs e2eTransactionHistory e2eTransactionBoundary e2eCallTraceBound
-  e2eDeployed loweringStateRelDefs callTrace
+  e2eDeployed loweringStateRelDefs callTrace guardReentryCode[qualified]
   vfmState vfmContext vfmBuffer vfmConstants vfmExecution vfmExecutionProp
   vfmTotalBalance vfmCalldataBound vfmAccountFrame vfmRunCall vfmSameFrame
   vfmDeletionQueue
@@ -277,6 +277,14 @@ Proof
     run_create_entry_into_invariants) >> simp[] >> strip_tac >>
   drule_all run_create_wf_state >> strip_tac >>
   drule_all run_create_call_entry_message >> strip_tac >>
+  `ctxt.msgParams.code <> []` by
+    (qpat_assum `(lookup_account a e.rollback.accounts).code = _`
+       (SUBST1_TAC o SYM) >>
+     irule (SIMP_RULE std_ss [NULL_EQ] guardReentryCodeTheory.guard_reaches_code_nonempty) >>
+     qexists_tac `s` >> simp[] >>
+     conj_tac >- (drule_all run_create_contract_fields >> strip_tac >> simp[]) >>
+     conj_tac >- (drule run_create_gas_budget >> simp[]) >>
+     drule entry_into_reaches >> simp[]) >>
   `ctxt.msgParams.value < 2 ** 256` by
     (mp_tac (Q.INST [`a` |-> `(rb:rollback_state).accounts`,
        `x` |-> `ctxt.msgParams.caller`]
