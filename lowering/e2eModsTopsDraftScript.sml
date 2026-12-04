@@ -11638,7 +11638,7 @@ Resume e2e_deploy_correctness_mods[linked_empty_deploy_s4]:
      disch_then (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) >>
      qpat_x_assum `code_end_offset_ok (\_ _ _ _. _) _` mp_tac >>
      simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-     metis_tac[replay_exit_raw_call_ctx]) >>
+     metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
     mp_tac o1PipelineCorrectTheory.run_venom_pipeline_correct >>
@@ -12530,7 +12530,7 @@ Proof
         disch_then (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) >>
         qpat_x_assum `code_end_offset_ok (\_ _ _ _. _) _` mp_tac >>
         simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-        metis_tac[replay_exit_raw_call_ctx]) >>
+        metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
      `o1_lowered_inv deploy_out.po_unit.cu_context vs` by
        (qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                      `deploy_out`, `vs`, `fmp`]
@@ -12960,7 +12960,7 @@ val linked_accepted_gas_shadow_code_end_nonstatic_tac =
   qpat_assum `~vs.vs_call_ctx.cc_static` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-  metis_tac[replay_exit_raw_call_ctx];
+  metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx];
 
 val linked_accepted_gas_shadow_sim_tac =
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
@@ -13800,7 +13800,7 @@ Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas_shadow]:
      disch_then (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) >>
      qpat_x_assum `code_end_offset_ok (\_ _ _ _. _) _` mp_tac >>
      simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-     metis_tac[replay_exit_raw_call_ctx]) >>
+     metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   qspecl_then [`D`, `imm_len_mods mods`, `rpolicy`, `deploy_unit`,
                 `deploy_out`, `vs`, `fmp`]
     mp_tac o1PipelineCorrectTheory.run_venom_pipeline_correct >>
@@ -14289,7 +14289,7 @@ Proof
                   (CONTR_TAC o MP (NOT_ELIM (MP h hstatic)))))) >>
         qpat_x_assum `code_end_offset_ok (\_ _ _ _. _) _` mp_tac >>
         simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-        metis_tac[replay_exit_raw_call_ctx]) >>
+        metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
      `o1_lowered_inv runtime_out.po_unit.cu_context vs` by
        (Cases_on `tx.is_static`
         >- (qspecl_then [`D`, `0`, `rpolicy`, `runtime_unit`, `runtime_out`, `vs`, `fmp`]

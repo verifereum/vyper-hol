@@ -24,7 +24,7 @@ Proof
         get_instruction bb s.vs_inst_idx = SOME inst` by
     metis_tac[contextRawReachableTheory.raw_reachable_active, active_inst_block_lookup] >>
   `~s.vs_call_ctx.cc_static` by
-    metis_tac[gasFocusReplayExitTheory.replay_exit_raw_call_ctx] >>
+    metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx] >>
   `r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by metis_tac[] >>
   qpat_x_assum `~inst_create_size_ok inst s` mp_tac >>
   simp[inst_create_size_ok_def] >> rpt strip_tac >>

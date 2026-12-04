@@ -2,6 +2,7 @@ Theory dftGasInvOracleFrame
 Ancestors
   dftGasOracleDefs dftGasInvPrefixRun dftRunRel venomInstProofs1
   venomExecSemantics venomInst venomState contextCodegenRel list
+  venomExecProofs contextRawReachable
 
 Theorem inv_fold_update_var_call_ctx[local]:
   !s. (FOLDL (\s (x,v). update_var x v s) s xs).vs_call_ctx = s.vs_call_ctx
@@ -93,4 +94,14 @@ Theorem inv_ev_reachable_nonstatic:
   ~t.vs_call_ctx.cc_static
 Proof
   metis_tac[inv_ev_reachable_call_ctx]
+QED
+
+Theorem raw_reachable_call_ctx:
+  !v C fn inst s. raw_reachable v C fn inst s ==> s.vs_call_ctx = v.vs_call_ctx
+Proof
+  ho_match_mp_tac raw_reachable_ind >> rpt conj_tac >> rpt strip_tac
+  >- (drule inv_enters_block_call_ctx >> simp[])
+  >- (drule step_inst_ok_preserves_call_ctx >> simp[])
+  >- metis_tac[inv_enters_block_call_ctx, step_inst_ok_preserves_call_ctx] >>
+  metis_tac[inv_enters_block_call_ctx, inv_setup_callee_call_ctx]
 QED
