@@ -191,6 +191,7 @@ Theorem scfg_ctrl_branch:
     (step_inst k C i s)
 Proof
   simp[] >> strip_tac >>
+  `(scfg_ctrl c p n s).vs_labels = s.vs_labels` by simp[scfg_ctrl_def] >>
   asm_simp_tac (srw_ss()) [cj 1 run_defs] >>
   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
   rpt (PURE_TOP_CASE_TAC >>
