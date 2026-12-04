@@ -1092,12 +1092,6 @@ Proof
   metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
 QED
 
-Definition inl_occurrence_at_def:
-  inl_occurrence_at vs C (JointConfig stk PG G tn fn inst s oms om hs h)
-    n a U B HP H <=>
-    occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H
-End
-
 Theorem inl_scalar_operand_provenance:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -1624,87 +1618,6 @@ Proof
      `outs` |-> `(EL i source.bb_instructions).inst_outputs`,
      `labels` |-> `fn_labels callee`] inl_rewrite_clone_phis)) >>
   simp[LET_THM, rewrite_inline_insts_def, pairTheory.UNCURRY, MAP_MAP_o]
-QED
-
-Triviality inl_block_phi_length:
-  LENGTH (TAKE (phi_prefix_length xs) xs) = phi_prefix_length xs
-Proof
-  simp[LENGTH_TAKE_EQ, phi_prefix_length_le]
-QED
-
-Triviality inl_entered_phis:
-  lookup_block t.vs_current_bb fn.fn_blocks = SOME tb /\
-  eval_phis t tb.bb_instructions = OK tp /\
-  inl_R lo D tn sites dyn clone_ids (f::rest) tp ==>
-  enters_block fn t (tp with vs_inst_idx := phi_prefix_length tb.bb_instructions) /\
-  inl_R lo D tn sites dyn clone_ids
-    ((f with if_state := f.if_state with vs_inst_idx := k)::rest)
-    (tp with vs_inst_idx := phi_prefix_length tb.bb_instructions)
-Proof
-  strip_tac >> conj_tac >- metis_tac[enters_block_def] >>
-  `f.if_state with <|vs_prev_bb := f.if_state.vs_prev_bb;
-      vs_current_bb := f.if_state.vs_current_bb; vs_inst_idx := k|> =
-    f.if_state with vs_inst_idx := k` by simp[venom_state_component_equality] >>
-  `tp with <|vs_prev_bb := tp.vs_prev_bb; vs_current_bb := tp.vs_current_bb;
-              vs_inst_idx := phi_prefix_length tb.bb_instructions|> =
-    tp with vs_inst_idx := phi_prefix_length tb.bb_instructions` by
-    simp[venom_state_component_equality] >>
-  metis_tac[inl_R_set_pc]
-QED
-
-Theorem inl_site_clone_block:
-  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
-  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
-  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\
-  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
-  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
-  (EL i source.bb_instructions).inst_opcode = INVOKE /\
-  f.if_fn = callee /\ f.if_var = STRCAT p /\
-  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
-  (!g u v. MEM g rest /\ u IN FDOM g.if_state.vs_vars ==>
-           g.if_var u <> STRCAT p v) /\
-  f.if_state.vs_current_bb = lbl /\ t.vs_current_bb = STRCAT p lbl /\
-  lookup_block lbl callee.fn_blocks = SOME cb /\
-  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
-  cb.bb_instructions <> [] /\
-  f.if_state.vs_prev_bb = SOME pred /\ t.vs_prev_bb = SOME (STRCAT p pred) /\
-  (!w x. lookup_var w f.if_state = SOME x /\ retpc_var callee w ==>
-         ?y. lookup_var (STRCAT p w) t = SOME y) /\
-  EVERY (\j. MEM j (fn_insts callee) /\
-    (j.inst_opcode = PHI ==> phi_well_formed j.inst_operands /\
-      EVERY (\op. !l. op = Label l ==> MEM l (fn_labels callee)) j.inst_operands))
-    cb.bb_instructions /\
-  eval_phis f.if_state cb.bb_instructions = OK post ==>
-  ?target.
-    enters_block fn' t target /\
-    inl_clone_pc p (post with vs_inst_idx := phi_prefix_length cb.bb_instructions) target /\
-    inl_R lo D tn sites dyn clone_ids
-      ((f with <|if_state := post with vs_inst_idx := phi_prefix_length cb.bb_instructions;
-          if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ cb.bb_instructions;
-          if_prov := phis_prov f.if_state.vs_prev_bb f.if_prov cb.bb_instructions;
-          if_tvar := phis_taint f.if_state.vs_prev_bb
-            (tn with t_var := f.if_tvar) cb.bb_instructions|>)::rest) target
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  drule_all inl_site_clone_phi_prefix >> strip_tac >>
-  mp_tac (Q.INST [`prev` |-> `pred`, `labels` |-> `fn_labels callee`,
-    `instrs` |-> `cb.bb_instructions`, `tinstrs` |-> `tb.bb_instructions`]
-    (SPEC_ALL inl_clone_phis)) >>
-  impl_tac >- simp[] >>
-  disch_then (qx_choose_then `tp` strip_assume_tac) >>
-  qexists_tac `tp with vs_inst_idx := phi_prefix_length tb.bb_instructions` >>
-  `phi_prefix_length tb.bb_instructions = phi_prefix_length cb.bb_instructions` by
-    (qpat_x_assum `MAP _ _ = MAP _ _` (mp_tac o Q.AP_TERM `LENGTH`) >>
-     simp[inl_block_phi_length]) >>
-  conj_tac >- (simp[enters_block_def] >> metis_tac[]) >>
-  conj_tac
-  >- (qpat_assum `eval_phis _ _ = OK post`
-        (assume_tac o MATCH_MP eval_phis_preserves_current_bb) >>
-      qpat_assum `eval_phis t _ = OK tp`
-        (assume_tac o MATCH_MP eval_phis_preserves_current_bb) >>
-      simp[inl_clone_pc_def]) >>
-  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME tb` by metis_tac[] >>
-  drule_all inl_entered_phis >> simp[]
 QED
 
 Theorem inl_site_invoke_entry:
