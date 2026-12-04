@@ -125,7 +125,7 @@ Triviality inl_replay_clone_invoke_operands:
   j.inst_outputs = MAP (STRCAT p) i.inst_outputs
 Proof
   simp[inline_inst_fields_def, clone_instruction_def, decode_invoke_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[clone_operand_def, label_positions_ok_def] >>
+  rpt strip_tac >> gvs[clone_operand_def, label_positions_ok_def, ETA_THM] >>
   irule inl_clone_unrenamed_label_operands >>
   fs[EVERY_MEM] >> metis_tac[stackPlanTypesTheory.is_label_operand_def]
 QED

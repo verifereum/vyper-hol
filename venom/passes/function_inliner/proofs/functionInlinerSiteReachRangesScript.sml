@@ -414,7 +414,7 @@ Proof
   `0 < len` by decide_tac >>
   `inl_map_operand w.rw_frame.if_var ops.iao_ofst =
     (case ops.iao_ofst of Var v => Var (w.rw_frame.if_var v) | op => op)` by
-    simp[inl_map_operand_case] >>
+    MATCH_ACCEPT_TAC inl_map_operand_case >>
   qexistsl_tac [`ops`, `w2n x`] >> simp[] >>
   drule_all inl_reach_range_offsets >> simp[]
 QED
