@@ -11,16 +11,6 @@ Ancestors
   memLocDefs ptrDiscipline venomExecSemantics venomExecProofs venomState
   venomWf venomInst list option
 
-Theorem scalar_source_operands[local]:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\ i.inst_opcode <> PHI /\
-  frame_reachable vs C stk PG G tn fn i st ==>
-  label_positions_ok i /\ opaque_use_ok fn /\
-  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v st)
-Proof
-  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
-  metis_tac[inl_reach_source_operands]
-QED
-
 Theorem scalar_label_defined[local]:
   inl_scalar_opcode i.inst_opcode /\ j.inst_opcode = i.inst_opcode /\
   j.inst_operands = MAP (inl_map_operand ren) i.inst_operands /\
@@ -135,7 +125,7 @@ Proof
   `s.rc_inst.inst_opcode <> PHI /\ step_inst_base t.rc_inst t.rc_state = OK tp` by
     metis_tac[inl_scalar_base] >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all scalar_source_operands >> strip_tac >>
+  drule_all inl_reach_nonphi_source >> strip_tac >>
   `inl_available w.rw_frame.if_var w.rw_frame.if_state t.rc_state` by fs[] >>
   `s.rc_state.vs_labels = t.rc_state.vs_labels` by
     (qpat_assum `w.rw_frame.if_state = _` (PURE_ONCE_REWRITE_TAC o single o SYM) >>

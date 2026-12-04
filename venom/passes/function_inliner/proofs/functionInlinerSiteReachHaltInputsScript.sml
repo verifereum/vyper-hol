@@ -13,16 +13,6 @@ Ancestors
   contextCodegenRel memSafeRun memLocDefs ptrDiscipline venomState venomWf
   venomInst words finite_map pred_set arithmetic list option
 
-Theorem halt_source_shape[local]:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\ i.inst_opcode <> PHI /\
-  frame_reachable vs C stk PG G tn fn i st ==>
-  wf_function fn /\ opaque_use_ok fn /\
-  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v st)
-Proof
-  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
-  metis_tac[inl_reach_source_operands]
-QED
-
 Theorem halt_aligned_mapped[local]:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   o1_run_state_ok vs /\ inl_reach_aligned vs C C' lo D site s t w /\
@@ -65,7 +55,7 @@ Proof
                                     inl_reach_guarded_def, inl_reach_active_def]) >>
   `s.rc_inst.inst_opcode <> PHI` by fs[] >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all halt_source_shape >> strip_tac >>
+  drule_all inl_reach_nonphi_source >> strip_tac >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>

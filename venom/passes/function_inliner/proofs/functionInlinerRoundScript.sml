@@ -303,6 +303,13 @@ Proof
   rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC
 QED
 
+Triviality remove_function_has_dalloca_source:
+  ctx_has_dalloca (remove_function name C) ==> ctx_has_dalloca C
+Proof
+  simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
+  metis_tac[]
+QED
+
 Theorem remove_function_fits:
   !C vs name.
     ctx_wf C /\ ~fcg_is_reachable (fcg_analyze C) name ==>
@@ -318,10 +325,8 @@ Proof
     metis_tac[raw_reachable_ctx_agree, ctx_agree_sym] >>
   conj_tac >- simp[inlined_dallocas_fit_def] >>
   strip_tac >>
-  `ctx_has_dalloca (remove_function name C) ==> ctx_has_dalloca C` by
-    (simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
-     metis_tac[]) >>
-  `ctx_has_dalloca (remove_function name C) <=> ctx_has_dalloca C` by metis_tac[] >>
+  `ctx_has_dalloca (remove_function name C) <=> ctx_has_dalloca C` by
+    metis_tac[remove_function_has_dalloca_source] >>
   simp[inlined_frames_fit_def]
 QED
 
@@ -353,8 +358,7 @@ Proof
   >- (qexists_tac `lo` >> conj_tac
       >- fs[fixed_region_reserved_def] >>
       `ctx_has_dalloca (remove_function name C) ==> ctx_has_dalloca C` by
-        (simp[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>
-         metis_tac[]) >>
+        metis_tac[remove_function_has_dalloca_source] >>
       fs[inliner_guarded_access_def] >> rpt gen_tac >> strip_tac >>
       first_assum (drule_then strip_assume_tac) >> metis_tac[])
   >- (qpat_x_assum `inliner_guarded_taint D C vs` mp_tac >>

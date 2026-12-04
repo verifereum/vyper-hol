@@ -177,16 +177,6 @@ Proof
   Cases_on `writing` >> fs[] >> metis_tac[]
 QED
 
-Theorem inl_reach_range_source[local]:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\
-  frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\ i.inst_opcode <> PHI ==>
-  inst_wf i /\ opaque_use_ok fn /\
-  !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
-Proof
-  strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
-  metis_tac[inl_reach_source_operands]
-QED
-
 Theorem inl_reach_range_opcode[local]:
   (if writing then mem_write_ops i else mem_read_ops i) = SOME ops ==>
   ~MEM i.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP; INVOKE; RET; RETFMP; DRET; LT; GT; EQ] /\
@@ -371,7 +361,7 @@ Proof
     (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     metis_tac[occ_frame_reachable_projection] >>
-  drule_all inl_reach_range_source >> strip_tac >>
+  drule_all inl_reach_nonphi_source >> strip_tac >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by metis_tac[inliner_guarded_access_def] >>
   `occurrence_env_ok (dyn_floor C vs) w.rw_births
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by

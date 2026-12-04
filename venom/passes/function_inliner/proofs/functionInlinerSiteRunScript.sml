@@ -1106,20 +1106,6 @@ Definition inl_occurrence_at_def:
     occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H
 End
 
-Theorem inl_occurrence_transition:
-  inl_occurrence_at vs C q n a U B HP H /\ joint_transition C q ev q' ==>
-  ?n' a' U' B' HP' H'. inl_occurrence_at vs C q' n' a' U' B' HP' H'
-Proof
-  simp[Once joint_transition_cases] >> rpt strip_tac >>
-  gvs[inl_occurrence_at_def]
-  >- metis_tac[occ_frame_reachable_next]
-  >- metis_tac[occ_frame_reachable_block]
-  >- metis_tac[occ_frame_reachable_call] >>
-  Cases_on `U`
-  >- (drule occ_frame_reachable_stack_length >> simp[]) >>
-  metis_tac[occ_frame_reachable_ret]
-QED
-
 Theorem inl_scalar_operand_provenance:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -2079,6 +2065,13 @@ Definition inl_available_def:
     s.vs_labels = t.vs_labels /\
     !v. IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var (f v) t)
 End
+
+Theorem inl_available_lookup:
+  inl_available f s t ==>
+  !w x. lookup_var w s = SOME x ==> ?y. lookup_var (f w) t = SOME y
+Proof
+  simp[inl_available_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
+QED
 
 Triviality inl_available_operand:
   inl_available f s t /\ IS_SOME (eval_operand op s) ==>

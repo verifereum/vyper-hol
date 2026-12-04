@@ -49,12 +49,6 @@ Proof
   fs[EVERY_MEM, inliner_phi_labels_closed_def] >> metis_tac[]
 QED
 
-Triviality inl_retpc_available:
-  inl_available ren s t ==> !w x. lookup_var w s = SOME x ==> ?y. lookup_var (ren w) t = SOME y
-Proof
-  simp[inl_available_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
-QED
-
 Triviality inl_enters_relation_vars:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ f.if_state = s /\
   f.if_tvar = tn.t_var /\ f.if_occ = H /\ f.if_prov = G /\
@@ -159,7 +153,7 @@ Proof
     (irule inl_enters_phis_post >> simp[Abbr`fj`] >> metis_tac[]) >>
   `fj.if_fn = f.if_fn /\ fj.if_var = f.if_var` by simp[Abbr`fj`] >>
   `!w x. lookup_var w fj.if_state = SOME x ==> ?y. lookup_var (fj.if_var w) tj = SOME y` by
-    metis_tac[inl_retpc_available] >>
+    metis_tac[inl_available_lookup] >>
   `cb.bb_instructions <> []` by
     (fs[inl_site_layout_def, LET_THM, wf_function_def, bb_well_formed_def] >>
      metis_tac[lookup_block_MEM]) >>
@@ -238,7 +232,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_replay_block_phi_source >> strip_tac >>
   drule_all inl_enters_phis_post >> strip_tac >>
-  drule inl_retpc_available >> strip_tac >>
+  drule inl_available_lookup >> strip_tac >>
   `?target. eval_phis t tb.bb_instructions = OK target /\
       inl_R lo D tn sites dyn clone_ids [f with <|if_state := post;
         if_occ := phis_prov f.if_state.vs_prev_bb f.if_occ sb.bb_instructions;

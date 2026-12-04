@@ -320,13 +320,6 @@ Proof
   irule blockPrefixEquivTheory.phi_prefix_length_non_phi >> simp[]
 QED
 
-Triviality inl_fit_available_lookup:
-  inl_available rn s t /\ lookup_var w s = SOME x ==>
-  ?y. lookup_var (rn w) t = SOME y
-Proof
-  simp[inl_available_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
-QED
-
 Triviality inl_fit_retained_phis:
   lookup_block sp.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   sp.vs_current_bb = t.vs_current_bb /\ sp.vs_prev_bb = t.vs_prev_bb /\
@@ -442,7 +435,7 @@ Resume inl_fit_block_post[caller]:
      simp[Abbr`repair`] >>
      IF_CASES_TAC >> simp[MAP_MAP_o, combinTheory.o_DEF, ETA_THM]) >>
   `!w x. lookup_var w sp = SOME x ==> ?y. lookup_var w t = SOME y` by
-    (rpt strip_tac >> drule_all inl_fit_available_lookup >> simp[]) >>
+    metis_tac[inl_available_lookup, combinTheory.I_THM] >>
   mp_tac (Q.INST [`f` |-> `f with if_state := sp`, `clone_ids` |-> `ids`,
     `labels` |-> `fn_labels f.if_fn`, `instrs` |-> `bb.bb_instructions`,
     `tinstrs` |-> `tb.bb_instructions`, `prev` |-> `pred`,
@@ -489,7 +482,7 @@ Resume inl_fit_block_post[clone]:
   drule_all inl_site_clone_phi_prefix >> strip_tac >>
   `lookup_block t.vs_current_bb a.ia_fn.fn_blocks = SOME tb` by metis_tac[] >>
   `!w x. lookup_var w sp = SOME x ==> ?y. lookup_var (STRCAT site.site_prefix w) t = SOME y` by
-    (rpt strip_tac >> drule_all inl_fit_available_lookup >> gvs[]) >>
+    metis_tac[inl_available_lookup] >>
   mp_tac (Q.INST [`f` |-> `f with if_state := sp`, `rest` |-> `h::t'`, `clone_ids` |-> `ids`,
     `p` |-> `site.site_prefix`, `labels` |-> `fn_labels site.site_callee`,
     `instrs` |-> `bb.bb_instructions`, `tinstrs` |-> `tb.bb_instructions`,

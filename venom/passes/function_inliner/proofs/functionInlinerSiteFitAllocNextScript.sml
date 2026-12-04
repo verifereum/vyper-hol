@@ -8,6 +8,7 @@ Ancestors
   frameExecutionPrefix frameJointTransition frameRawProjection contextRawReachable
   allocaCacheProps ctxLookupAgree ctxLookupAgreeHelpers o1PassContract
   lowerDloadPtrRawReachable venomExecProofs contextCodegenRelProps contextCodegenRel
+  lowerDloadPtrDalloca[qualified,ignore_grammar] lowerDloadPtrJointAlloc[qualified,ignore_grammar]
   ptrDiscipline venomInstProofs venomInstProofs1 venomWf venomExecSemantics
   venomLayout venomInst venomState string finite_map pred_set words list
 
@@ -371,15 +372,6 @@ Proof
   drule_all frameRawProjectionTheory.frame_reachable_raw >> simp[]
 QED
 
-Triviality inl_fit_dalloca_success_shape:
-  i.inst_opcode = DALLOCA /\ step_inst_base i s = OK sp ==>
-  ?op v sz. i.inst_operands = [op] /\ i.inst_outputs = [v] /\
-      eval_operand op s = SOME sz
-Proof
-  strip_tac >> qpat_x_assum `step_inst_base i s = OK sp` mp_tac >>
-  simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]
-QED
-
 Triviality inl_fit_dalloca_live_next:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -422,7 +414,12 @@ Proof
   `a.ia_inst.inst_opcode = DALLOCA` by metis_tac[] >>
   `dalloca_no_wrap a.ia_inst a.ia_state` by metis_tac[inlined_dallocas_fit_def] >>
   `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
-  drule_all inl_fit_dalloca_success_shape >> strip_tac >>
+  `?op v sz. i.inst_operands = [op] /\ i.inst_outputs = [v] /\
+     eval_operand op s = SOME sz` by
+    (qpat_assum `i.inst_opcode = DALLOCA` (fn th =>
+       drule_then strip_assume_tac
+         (iffLR (MATCH_MP lowerDloadPtrDallocaTheory.dalloca_step_success th))) >>
+     metis_tac[]) >>
   `eval_operand (inl_map_operand f.if_var op) a.ia_state = SOME sz /\
    a.ia_inst.inst_operands = [inl_map_operand f.if_var op]` by metis_tac[] >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -454,15 +451,6 @@ Proof
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`dyn`,`f`,`sites`,`0`,`tp`,`v`,`s.vs_fmp`,`a.ia_state.vs_fmp`] >>
   asm_simp_tac (srw_ss()) [SUBMAP_REFL]
-QED
-
-Triviality inl_fit_alloca_success_shape:
-  i.inst_opcode = ALLOCA /\ step_inst_base i s = OK sp ==>
-  ?v sz. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]
-Proof
-  strip_tac >> drule_all alloca_success_literal >> strip_tac >>
-  qpat_x_assum `step_inst_base i s = OK sp` mp_tac >>
-  simp[step_inst_base_opcode_eqs, exec_alloca_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 Triviality inl_fit_alloca_annotations:
@@ -594,7 +582,9 @@ Proof
   drule_all inl_fit_boundary_alloc_inst >> strip_tac >>
   drule_all inl_fit_distinct_local_names >> strip_tac >>
   `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
-  drule_all inl_fit_alloca_success_shape >> strip_tac >>
+  `?v sz. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]` by
+    (drule_all lowerDloadPtrJointAllocTheory.dload_alloca_step_shape >>
+     metis_tac[]) >>
   qpat_x_assum `MEM i.inst_opcode _` kall_tac >>
   `a.ia_inst.inst_opcode = ALLOCA /\ a.ia_inst.inst_operands = [Lit sz] /\
    a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\

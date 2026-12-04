@@ -6,7 +6,7 @@ Ancestors
   lowerDloadPtrRawReachable ptrDisciplineAgree
   functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
   functionInlinerDefs functionInlinerContract o1PassContract lowerDloadDefs
-  ptrDiscipline ctxLookupAgree fcgCorrectnessProof fcgDefs allocaFrontierBound
+  ptrDiscipline fcgDefs allocaFrontierBound
   o1LowerDloadGhost unitShapeDefs contextCodegenRel venomInst venomWf
   venomExecSemantics venomState relation list
 
@@ -21,33 +21,6 @@ Proof
   drule_all revert_forward_pair_interval_opcode >> simp[] >> metis_tac[]
 QED
 
-(* Establish source FCG membership without a memory invariant or closure of
-   all invocation targets: calls to absent functions cannot enter a frame. *)
-Theorem guarded_offset_source_reachable[local]:
-  ctx_wf C /\ guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-  MEM fn (reachable_ctx C).ctx_functions
-Proof
-  strip_tac >>
-  `?entry. C.ctx_entry = SOME entry` by
-    gvs[ctx_wf_def, ctx_has_entry_def] >>
-  `ctx_agree (fcg_path C entry) C C` by
-    (simp[ctx_agree_def, fn_calls_within_def, EVERY_MEM, inst_calls_within_def] >>
-     rpt strip_tac >>
-     `fn_directly_calls C name nm` by
-       (gvs[decode_invoke_def, AllCaseEqs(), fn_directly_calls_def] >>
-        metis_tac[]) >>
-     fs[fcg_path_def] >> metis_tac[RTC_CASES2]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[guarded_frame_reachable_plain] >>
-  `fcg_path C entry fn.fn_name /\ MEM fn C.ctx_functions` by
-    (mp_tac (Q.SPECL [`fcg_path C entry`, `C`, `C`, `vs`]
-       frame_reachable_ctx_agree) >>
-     simp[fcg_path_def] >> metis_tac[lookup_function_MEM]) >>
-  simp[reachable_ctx_def, MEM_FILTER] >>
-  irule fcg_analyze_reachable_complete_proof >>
-  simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[]
-QED
-
 Theorem guarded_dload_offset_scalar[local]:
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   guarded_frame_reachable vs C stk PG G tn fn inst s /\
@@ -57,21 +30,13 @@ Theorem guarded_dload_offset_scalar[local]:
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
   strip_tac >>
-  `ctx_wf C` by
-    (fs[inliner_guarded_site_inv_def, inliner_shape_ok_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_has_entry_def, ctx_fn_names_def] >>
-     metis_tac[lookup_function_mem]) >>
-  drule_all guarded_offset_source_reachable >> strip_tac >>
-  `active_inst fn inst s /\ MEM inst (fn_insts fn)` by
-    metis_tac[guarded_frame_reachable_members, active_inst_mem_fn_insts] >>
-  `opaque_use_ok fn` by
-    (fs[inliner_guarded_site_inv_def, inliner_shape_ok_def, EVERY_MEM] >>
-     metis_tac[]) >>
+  `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  drule_all inl_reach_source_shape >> strip_tac >>
+  `active_inst fn inst s` by metis_tac[guarded_frame_reachable_members] >>
   `taint_ok fn tn inst s` by metis_tac[inliner_guarded_access_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[guarded_frame_reachable_plain] >>
   drule frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `fn_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
