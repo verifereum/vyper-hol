@@ -55,6 +55,7 @@ Ancestors
   (* interprocedural *)
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
+  functionInlinerPassCorrect
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   (* dead function traversal *)

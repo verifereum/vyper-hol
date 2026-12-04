@@ -54,7 +54,7 @@ Proof
   simp[exec_write2_def, eval_operands_def]
 QED
 
-Theorem ld_storage_write_taint[local]:
+Theorem ld_storage_write_taint:
   (inst.inst_opcode = SSTORE \/ inst.inst_opcode = TSTORE) /\
   inst.inst_operands = [a;v] /\ inst.inst_outputs = [] /\
   eval_operand a s = SOME key ==>

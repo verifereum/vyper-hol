@@ -272,7 +272,7 @@ Proof
      Cases_on `tx.is_static` >- metis_tac[] >>
      qpat_x_assum `code_end_offset_ok (\_ _ _ _. _) _` mp_tac >>
      simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-     metis_tac[gasFocusReplayExitTheory.replay_exit_raw_call_ctx]) >>
+     metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   `o1_lowered_inv out.po_unit.cu_context vs` by
     (Cases_on `tx.is_static`
      >- (qspecl_then [`D`, `0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
@@ -482,7 +482,7 @@ Proof
      impl_tac >- simp[Abbr `Du`, taint_within_def] >>
      disch_then (mp_tac o CONJUNCT1) >>
      simp_tac bool_ss [code_end_offset_ok_def, in_static_abort_prefix_def] >>
-     metis_tac[gasFocusReplayExitTheory.replay_exit_raw_call_ctx]) >>
+     metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   qabbrev_tac `sh = shadow_root eg` >>
