@@ -10,7 +10,7 @@ Ancestors
   linkedBodyLoopCalls bodySelectedImportedCallKeys vyperTypeContract vyperContext
   constSubstMods finite_map pred_set alist list pair option
   bodyIntCallCheckedBareGlobals
-  bodyIntCallSupportedSlots[qualified]
+  bodyIntCallSupportedSlots[qualified] whitelistLinkedBodyProps[qualified]
 
 Theorem selected_main_source_raw_edge[local]:
   supported_program tops /\
@@ -192,9 +192,7 @@ Proof
         drule_all bodyIntCallSupportedSlotsTheory.supported_program_decl_slots >> simp[]) >>
      simp[]) >>
   `linked_body_data_env (main_module mods) src en` by
-    (Cases_on `src = NONE` >- gvs[] >>
-     qpat_x_assum `linked_body_data_env tops src en` mp_tac >>
-     simp[linked_body_data_env_def] >> metis_tac[]) >>
+    (drule_all_then ACCEPT_TAC whitelistLinkedBodyPropsTheory.linked_body_data_env_on_main) >>
   simp[linked_body_env_def] >> rpt conj_tac
   >- (simp[Abbr `en`, Abbr `env`] >>
       drule selected_entry_formals_mods >>
@@ -214,13 +212,6 @@ Proof
   gvs[] >> drule_all_then ACCEPT_TAC artifact_assignable_bare_global_lookup
 QED
 
-Theorem selected_checked_vtype_well_formed[local]:
-  !tenv vt. check_value_type tenv vt ==> well_formed_vtype tenv vt
-Proof
-  Induct_on `vt` >>
-  simp[check_value_type_def, well_formed_vtype_def, assignable_type_well_formed]
-QED
-
 (* The signature restriction does not alter any lookup used by the width check. *)
 Theorem selected_checked_entry_widths_mods:
   linked_body_env tops src tenv (env with fn_sigs := sigs) /\
@@ -233,7 +224,12 @@ Proof
   irule type_stmts_excludes_bad_widths >>
   qexistsl_tac [`env`,`env'`,`ret`] >> simp[] >> conj_tac
   >- metis_tac[assignable_type_well_formed] >>
-  qpat_x_assum `linked_body_data_env _ _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [linked_body_data_env_def]) >>
-  metis_tac[selected_checked_vtype_well_formed]
+  rpt gen_tac >> strip_tac >>
+  `check_value_type tenv vt` by
+    (qpat_assum `linked_body_data_env _ _ _`
+       (mp_tac o cj 2 o SIMP_RULE (srw_ss()) [linked_body_data_env_def]) >>
+     disch_then drule >> simp[]) >>
+  pop_assum mp_tac >> rpt (pop_assum kall_tac) >>
+  Induct_on `vt` >>
+  simp[check_value_type_def, well_formed_vtype_def, assignable_type_well_formed]
 QED
