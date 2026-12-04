@@ -580,11 +580,13 @@ Proof
   `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
      ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} w y` by
-    (rpt gen_tac >> strip_tac >> irule inl_fit_eval_unmasked_mapped >> simp[] >>
-     conj_tac >- (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >>
-                  simp[] >> qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
+    (rpt gen_tac >> strip_tac >>
+     `!v. op = Var v ==> ~retpc_var f.if_fn v` by
+       (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >>
+        simp[] >> qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
      `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by fs[MEM] >>
-     drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> simp[]) >>
+     drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> strip_tac >>
+     drule_all_then ACCEPT_TAC inl_fit_eval_unmasked_mapped) >>
   `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y` by
     (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>

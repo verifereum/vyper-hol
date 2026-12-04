@@ -523,7 +523,8 @@ Proof
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
     metis_tac[inl_site_position_wf, wf_function_def] >>
   `(f.if_fn = site.site_caller /\ f.if_state.vs_current_bb = site.site_block.bb_label ==>
-    f.if_state.vs_inst_idx <> site.site_index)` by metis_tac[inl_site_non_invoke_pc] >>
+    f.if_state.vs_inst_idx <> site.site_index)` by
+    (`i.inst_opcode <> INVOKE` by simp[] >> metis_tac[inl_site_non_invoke_pc]) >>
   `i.inst_opcode <> PHI` by simp[] >>
   drule_all inl_replay_plain_fetch >> strip_tac >>
   `active_inst a.ia_fn a.ia_inst a.ia_state` by
