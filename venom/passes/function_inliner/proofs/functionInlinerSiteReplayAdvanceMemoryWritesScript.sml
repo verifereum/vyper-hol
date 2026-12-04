@@ -44,7 +44,7 @@ Proof
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by simp[] >>
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`wr` |-> `T`] inl_advance_address_argument)) >> strip_tac >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
-     (a = a' <=> b = b')` by metis_tac[inl_advance_memory_injective] >>
+     (a = a' <=> b = b')` by metis_tac[inl_empty_mask_injective] >>
   fs[inl_operands_mapped_def] >>
   rename1 `eval_operand (inl_map_operand f.if_var d) t = SOME dst_t` >>
   `!k. k < 32 ==> inl_memory_demand sites dyn lo {} (w2n x+k) (w2n dst_t+k)` by
@@ -95,7 +95,7 @@ Proof
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`wr` |-> `T`] inl_advance_address_argument)) >> strip_tac >>
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`wr` |-> `F`] inl_advance_address_argument)) >> strip_tac >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
-     (a = a' <=> b = b')` by metis_tac[inl_advance_memory_injective] >>
+     (a = a' <=> b = b')` by metis_tac[inl_empty_mask_injective] >>
   fs[inl_operands_mapped_def] >>
   rename1 `eval_operand (inl_map_operand f.if_var d) t = SOME dst_t` >>
   rename1 `eval_operand (inl_map_operand f.if_var r) t = SOME src_t` >>
@@ -221,7 +221,7 @@ Theorem inl_advance_clean_write_effect:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
-     (a = a' <=> b = b')` by metis_tac[inl_advance_memory_injective] >>
+     (a = a' <=> b = b')` by metis_tac[inl_empty_mask_injective] >>
   drule_all inl_advance_clean_write_layout >> strip_tac >>
   drule_all inl_advance_clean_write_arguments >> strip_tac >>
   `eval_operands i.inst_operands f.if_state = SOME (pre_v ++ [x] ++ suf_v)` by

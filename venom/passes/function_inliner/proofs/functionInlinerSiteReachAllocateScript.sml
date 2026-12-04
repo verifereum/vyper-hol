@@ -595,13 +595,6 @@ Proof
   PairCases_on `x` >> gvs[]
 QED
 
-Theorem inl_reach_alloc_taint_mem[local]:
-  MEM i.inst_opcode [ALLOCA;DALLOCA] /\ i.inst_operands = [op] /\ i.inst_outputs = [v] ==>
-  (step_taint i s sp tn).t_mem = tn.t_mem UNION new_site_bytes s sp
-Proof
-  strip_tac >> drule_all inl_alloc_step_taint >> simp[]
-QED
-
 Theorem inl_reach_alloc_ledger[local]:
   inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
@@ -669,7 +662,7 @@ Proof
   `MEM i.inst_opcode [ALLOCA;DALLOCA] /\ MEM j.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
   `(step_taint i s.rc_state sp s.rc_taint).t_mem = s.rc_taint.t_mem UNION new_site_bytes s.rc_state sp /\
    (step_taint j t.rc_state tp t.rc_taint).t_mem = t.rc_taint.t_mem UNION new_site_bytes t.rc_state tp` by
-    (conj_tac >> irule inl_reach_alloc_taint_mem >> metis_tac[]) >>
+    (conj_tac >> drule_all inl_alloc_step_taint >> simp[]) >>
   Cases_on `FLOOKUP s.rc_state.vs_allocas i.inst_id`
   >- (`FLOOKUP sites sk = NONE /\ j.inst_id NOTIN inl_paid_allocas (f::fs)` by fs[] >>
       `!jd d e l. FLOOKUP sites jd = SOME (d,e,l) ==>
@@ -1094,11 +1087,11 @@ Resume inl_reach_next_allocate_select[dynamic]:
   `MEM tgt.rc_inst.inst_opcode [ALLOCA;DALLOCA]` by simp[] >>
   `(step_taint src.rc_inst src.rc_state sp src.rc_taint).t_mem =
    src.rc_taint.t_mem UNION {a | b <= a /\ a < b+z}` by
-    (qpat_assum `src.rc_inst.inst_operands = _` (mp_then Any drule_all inl_reach_alloc_taint_mem) >>
+    (qpat_assum `src.rc_inst.inst_operands = _` (mp_then Any drule_all inl_alloc_step_taint) >>
      qpat_assum `new_site_bytes src.rc_state sp = _` (PURE_REWRITE_TAC o single) >> simp[]) >>
   `(step_taint tgt.rc_inst tgt.rc_state tp tgt.rc_taint).t_mem =
    tgt.rc_taint.t_mem UNION {a | c <= a /\ a < c+z}` by
-    (qpat_assum `tgt.rc_inst.inst_operands = _` (mp_then Any drule_all inl_reach_alloc_taint_mem) >>
+    (qpat_assum `tgt.rc_inst.inst_operands = _` (mp_then Any drule_all inl_alloc_step_taint) >>
      qpat_assum `new_site_bytes tgt.rc_state tp = _` (PURE_REWRITE_TAC o single) >> simp[]) >>
   `src.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n src.rc_state.vs_fmp` by
     (simp[Abbr `b`]) >>

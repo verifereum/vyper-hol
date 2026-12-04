@@ -160,41 +160,6 @@ Proof
   metis_tac[eval_phis_vars_grow, eval_phis_outputs_in_fdom_mem, SUBSET_DEF]
 QED
 
-Triviality inl_fit_phi_output_map:
-  MAP inline_inst_fields ys = MAP (inline_inst_fields o rewrite) xs /\
-  (!i. (rewrite i).inst_outputs = MAP rn i.inst_outputs) /\
-  MEM i xs /\ MEM v i.inst_outputs ==>
-  ?j. MEM j ys /\ MEM (rn v) j.inst_outputs
-Proof
-  strip_tac >>
-  qpat_x_assum `MAP _ _ = MAP _ _` mp_tac >>
-  PURE_ONCE_REWRITE_TAC [LIST_EQ_REWRITE] >> simp[EL_MAP] >> strip_tac >>
-  qpat_x_assum `MEM i xs` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
-  rename1 `k < LENGTH xs` >> qexists_tac `EL k ys` >>
-  conj_tac >- simp[EL_MEM] >>
-  qpat_x_assum `!n. _ < _ ==> inline_inst_fields _ = _` (qspec_then `k` mp_tac) >>
-  simp[EL_MAP, inline_inst_fields_def, MEM_MAP] >> metis_tac[]
-QED
-
-Triviality inl_fit_phi_available:
-  inl_available rn s t /\ eval_phis s xs = OK sp /\ eval_phis t ys = OK tp /\
-  (!i v. MEM i (TAKE (phi_prefix_length xs) xs) /\ MEM v i.inst_outputs ==>
-         ?j. MEM j (TAKE (phi_prefix_length ys) ys) /\ MEM (rn v) j.inst_outputs) ==>
-  inl_available rn sp tp
-Proof
-  strip_tac >>
-  `sp.vs_labels = s.vs_labels /\ tp.vs_labels = t.vs_labels` by
-    metis_tac[eval_phis_preserves_labels] >>
-  fs[inl_available_def] >> gen_tac >> Cases_on `lookup_var v sp` >> simp[] >>
-  `eval_phis s (TAKE (phi_prefix_length xs) xs) = OK sp` by
-    metis_tac[scfg_eval_phis_take_prefix] >>
-  qpat_assum `eval_phis s (TAKE _ _) = OK sp`
-    (mp_tac o MATCH_MP eval_phis_lookup_cases) >>
-  disch_then (qspec_then `v` strip_assume_tac)
-  >- metis_tac[inl_fit_phi_domain, optionTheory.IS_SOME_DEF] >>
-  metis_tac[inl_fit_phi_domain, MEM]
-QED
-
 Triviality inl_fit_phi_prefix_len:
   MAP inline_inst_fields (TAKE (phi_prefix_length ys) ys) =
   MAP (inline_inst_fields o rewrite) (TAKE (phi_prefix_length xs) xs) ==>
@@ -218,8 +183,12 @@ Proof
   simp[] >> strip_tac >> conj_tac
   >- (`inl_available f.if_var s t` by fs[inl_available_def, lookup_var_def] >>
       `inl_available f.if_var sp tp` by
-       (irule inl_fit_phi_available >> simp[] >> qexistsl_tac [`s`,`t`,`xs`,`ys`] >>
-        simp[] >> metis_tac[inl_fit_phi_output_map]) >>
+       (`MAP (\i. i.inst_outputs) (TAKE (phi_prefix_length ys) ys) =
+         MAP (\i. MAP f.if_var i.inst_outputs) (TAKE (phi_prefix_length xs) xs)` by
+          (qpat_x_assum `MAP inline_inst_fields _ = _` mp_tac >>
+           PURE_ONCE_REWRITE_TAC [LIST_EQ_REWRITE] >>
+           simp[EL_MAP, inline_inst_fields_def] >> metis_tac[]) >>
+        metis_tac[inl_phis_available]) >>
       fs[inl_available_def, lookup_var_def]) >>
   fs[EVERY_MEM, inl_available_def, lookup_var_def] >>
   metis_tac[inl_fit_phi_domain, eval_phis_preserves_labels, lookup_var_def]

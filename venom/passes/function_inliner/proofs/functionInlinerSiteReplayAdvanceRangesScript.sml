@@ -22,19 +22,6 @@ Proof
   metis_tac[LESS_IMP_LESS_OR_EQ]
 QED
 
-Theorem inl_advance_memory_injective:
-  ld_joint_geometry sites FEMPTY lo owners /\ lo <= dimword (:256) /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn s t ==>
-  !a b a' b'. inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
-    (a = a' <=> b = b')
-Proof
-  strip_tac >> drule_all inl_advance_floor_geometry >> strip_tac >>
-  rpt gen_tac >> strip_tac >> irule inl_memory_demand_injective >>
-  qexistsl_tac [`dyn`, `dyn_floor C vs`, `lo`, `owners`, `sites`] >>
-  fs[ld_dyn_floor_ok_def, ld_joint_geometry_def, inl_dynamic_geometry_def] >> metis_tac[]
-QED
-
 (* Treat any cut-safe forwarding window before applying this adapter. The
    erased-block access assertion is precisely the uncut-RFP check. *)
 Theorem inl_advance_range_demands:

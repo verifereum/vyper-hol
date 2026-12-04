@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayAdvanceParams
 Ancestors
+  tupleLoadProps[qualified,ignore_grammar]
   fmpStageFmpStepsRetSource
   callLayoutDefs functionInlinerDefs functionInlinerSiteRun functionInlinerSiteStep
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReachParamRoute lowerDloadPtrRawReachable
@@ -162,17 +163,6 @@ Proof
   Cases_on `op` >> gvs[inl_saved_frame_def, op_taint_def]
 QED
 
-Triviality inl_advance_eval_arg_position:
-  !ops s args. eval_operands ops s = SOME args ==>
-  LENGTH args = LENGTH ops /\
-  !k. k < LENGTH ops ==> eval_operand (EL k ops) s = SOME (EL k args)
-Proof
-  Induct >> simp[eval_operands_def] >> rpt gen_tac >>
-  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-  first_x_assum drule >> strip_tac >> simp[] >>
-  gen_tac >> Cases_on `k` >> simp[]
-QED
-
 Triviality inl_advance_site_saved_call:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f (g::gs) a /\
@@ -274,7 +264,8 @@ Proof
      simp[inst_wf_def]) >>
   simp[] >>
   qpat_x_assum `(i.inst_opcode = PARAM /\ _) \/ _` (DISJ_CASES_THEN strip_assume_tac)
-  >- (drule inl_advance_eval_arg_position >> strip_tac >>
+  >- (drule tupleLoadPropsTheory.eval_operands_length >> strip_tac >>
+      drule tupleLoadPropsTheory.eval_operands_index >> strip_tac >>
       `MEM (EL f.if_state.vs_inst_idx ops) ops /\
        eval_operand (EL f.if_state.vs_inst_idx ops) cf.cf_state =
          SOME (EL f.if_state.vs_inst_idx f.if_state.vs_params)` by simp[EL_MEM] >>

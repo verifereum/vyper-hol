@@ -60,49 +60,6 @@ Proof
   strip_tac >> gvs[step_inst_base_opcode_eqs, jump_to_def, AllCaseEqs()]
 QED
 
-Theorem inl_raw_reachable_var_domain:
-  !vs C fn i s. raw_reachable vs C fn i s ==>
-    vs.vs_vars = FEMPTY /\ fn_inst_wf fn ==>
-    FDOM s.vs_vars SUBSET set (fn_all_vars fn)
-Proof
-  ho_match_mp_tac raw_reachable_strongind >> rpt conj_tac >> rpt gen_tac >>
-  strip_tac >> strip_tac
-  >- (irule inl_fit_enter_var_support >>
-      qexists_tac `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
-      simp[])
-  >- (`inst_wf i` by (fs[active_inst_def, fn_inst_wf_def] >> metis_tac[EL_MEM]) >>
-      `i.inst_opcode <> PHI` by metis_tac[simplifyCfgMergeSegmentTheory.scfg_step_OK_nonphi] >>
-      drule_all step_inst_fdom >> simp[UNION_SUBSET, SUBSET_DEF] >>
-      metis_tac[active_inst_mem_fn_insts, fn_insts_def, MEM_fn_insts_blocks_iff, inst_output_in_fn_all_vars, SUBSET_DEF])
-  >- (drule_all inl_continue_terminator_vars >>
-      metis_tac[inl_fit_enter_var_support]) >>
-  irule inl_fit_enter_var_support >>
-  metis_tac[venomExecPropsTheory.setup_callee_props, EMPTY_SUBSET]
-QED
-
-Theorem inl_site_clone_variable_fresh:
-  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
-  MEM u (fn_all_vars site.site_caller) ==>
-  u <> STRCAT site.site_prefix v
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM site.site_caller (reachable_ctx C).ctx_functions /\
-   site.site_prefix = inline_prefix ist.is_inline_count` by
-    fs[inl_site_layout_def, LET_THM] >>
-  strip_tac >>
-  `isPREFIX "inl" u` by
-    simp[inline_prefix_def, rich_listTheory.IS_PREFIX_APPEND] >>
-  qpat_x_assum `inliner_site_fresh C ist`
-    (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inliner_site_fresh_def]) >>
-  pure_rewrite_tac[EVERY_MEM] >>
-  disch_then (qspec_then `site.site_caller` mp_tac) >>
-  impl_tac >- simp[] >>
-  BETA_TAC >> disch_then (qspec_then `u` mp_tac) >>
-  pure_rewrite_tac[MEM_APPEND] >>
-  impl_tac >- metis_tac[] >>
-  strip_tac >> gvs[inline_prefix_overlap]
-QED
-
 Theorem inl_site_replay_frame_disjoint:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
@@ -113,15 +70,11 @@ Theorem inl_site_replay_frame_disjoint:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   Cases_on `fs` >> fs[inl_site_frame_position_def] >>
-  `fn_inst_wf site.site_caller` by
-    (`MEM site.site_caller (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
-     fs[inliner_shape_ok_def, LET_THM, o1PassContractTheory.o1_ctx_shape_def,
-        o1PassContractTheory.o1_fn_shape_def, EVERY_MEM]) >>
   rpt strip_tac >> gvs[] >>
-  drule_all inl_raw_reachable_var_domain >> strip_tac >>
+  drule_all inl_fit_raw_var_support >> strip_tac >>
   `MEM (STRCAT site.site_prefix v) (fn_all_vars site.site_caller)` by
     fs[SUBSET_DEF] >>
-  drule_all inl_site_clone_variable_fresh >> simp[]
+  metis_tac[inl_fit_caller_namespace]
 QED
 
 Theorem inl_site_replay_disjoint:

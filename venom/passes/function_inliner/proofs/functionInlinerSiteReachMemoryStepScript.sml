@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachMemoryStep
 Ancestors
+  lowerDloadPtrScalar[qualified,ignore_grammar]
   functionInlinerSiteReplayAdvanceCode
   functionInlinerSiteReachSync functionInlinerSiteStep
   frameRelocationCopyTaint frameRelocationTaintBounds lowerDloadMaskedStorage
@@ -11,16 +12,6 @@ Ancestors
   functionInlinerSiteReplayAdvance frameJointTransition contextCodegenRel
   functionInlinerContract fnFrameRequestPrefix functionInlinerSiteReachOrdinaryPost
   functionInlinerSiteReachOrdinaryPack
-
-(* Drop the mask when talking about ghost inclusion: tainted bytes must
-   themselves be paired, not just bytes on which the values agree. *)
-Theorem inl_reach_mem_taint_demand:
-  inl_reach_mem_taint lo sites dyn tn tt <=>
-  demand_taint (inl_memory_demand sites dyn lo {}) tn.t_mem tt.t_mem
-Proof
-  simp[inl_reach_mem_taint_def, demand_taint_def, inl_memory_demand_def] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
-QED
 
 Theorem inl_reach_write_lane[local]:
   (!a b a' b'. R a b /\ R a' b' ==> (a = a' <=> b = b')) /\
@@ -261,13 +252,6 @@ Proof
   simp[EXTENSION, IN_IMAGE] >> metis_tac[]
 QED
 
-Theorem inl_reach_written_log[local]:
-  i.inst_opcode = LOG ==> written_taint tn i s = {}
-Proof
-  strip_tac >> Cases_on `i.inst_operands` >> simp[written_taint_def] >>
-  Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[] >> Cases_on `t` >> simp[]
-QED
-
 Theorem inl_reach_memory_taint_mem[local]:
   inl_reach_memory_inputs R tn i s j t /\
   (!a b a' b'. R a b /\ R a' b' ==> (a = a' <=> b = b')) /\
@@ -280,7 +264,8 @@ Proof
   strip_tac >> drule inl_reach_memory_family >>
   simp_tac (srw_ss()) [MEM] >> strip_tac >>
   gvs[inl_reach_memory_inputs_def, inl_eval_operands_list_rel, LIST_REL_CONS2] >>
-  simp[step_taint_def, mem_taint_def, step_writes_def, inl_reach_written_log,
+  simp[step_taint_def, mem_taint_def, step_writes_def,
+       lowerDloadPtrScalarTheory.written_taint_opcode_exclusion,
        written_taint_def, source_memory_write_ranges_def, fixed_source_write_range_def,
        sized_source_write_range_def, range_bytes_def] >>
   TRY (irule inl_reach_demand_clean_write >> simp[] >> NO_TAC) >>

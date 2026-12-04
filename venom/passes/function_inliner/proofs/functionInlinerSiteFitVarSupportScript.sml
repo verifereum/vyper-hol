@@ -49,7 +49,7 @@ Proof
   irule inl_fit_enter_var_support >> qexists_tac `cs` >> simp[]
 QED
 
-Triviality inl_fit_caller_namespace:
+Theorem inl_fit_caller_namespace:
   inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist ==>
   ~MEM (STRCAT site.site_prefix v) (fn_all_vars site.site_caller)
 Proof

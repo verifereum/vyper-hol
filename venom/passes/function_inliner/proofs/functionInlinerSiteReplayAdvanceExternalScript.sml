@@ -103,7 +103,7 @@ Proof
   `!k. k < w2n z ==> inl_memory_demand sites dyn lo {} (w2n r+k) (w2n r'+k)` by
     (rpt strip_tac >> metis_tac[NOT_IN_EMPTY]) >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
-     (a = a' <=> b = b')` by metis_tac[inl_advance_memory_injective] >>
+     (a = a' <=> b = b')` by metis_tac[inl_empty_mask_injective] >>
   qpat_x_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >>
   irule inl_external_call_step >> simp[] >> ONCE_REWRITE_TAC[ADD_COMM] >> metis_tac[]
 QED

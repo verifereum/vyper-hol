@@ -161,7 +161,7 @@ Proof
   >- (`!k. k < 32 ==> inl_memory_demand sites dyn lo {} (w2n key+k) (w2n key+k)` by
         (rpt strip_tac >> irule inl_advance_immutable_demand >> metis_tac[]) >>
       `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\ inl_memory_demand sites dyn lo {} a' b' ==>
-         (a = a' <=> b = b')` by metis_tac[inl_advance_memory_injective] >>
+         (a = a' <=> b = b')` by metis_tac[inl_empty_mask_injective] >>
       irule inl_immutable_step >> metis_tac[]) >>
   irule inl_storage_step >> gvs[] >> metis_tac[]
 QED

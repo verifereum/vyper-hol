@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachSync
 Ancestors
+  frameRelocationCopyTaint
   frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
   functionInlinerContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
@@ -7,6 +8,14 @@ Ancestors
   frameOriginHistory
   contextCodegenRel ctxLookupAgree ctxLookupAgreeHelpers unitTransformDefs
   ptrDiscipline venomInst venomWf venomState finite_map pred_set words list arithmetic
+
+Theorem inl_reach_mem_taint_demand:
+  inl_reach_mem_taint lo sites dyn tn tt <=>
+  demand_taint (inl_memory_demand sites dyn lo {}) tn.t_mem tt.t_mem
+Proof
+  simp[inl_reach_mem_taint_def, demand_taint_def, inl_memory_demand_def] >>
+  metis_tac[arithmeticTheory.ADD_COMM]
+QED
 
 Theorem inl_reach_source_shape:
   inliner_shape_ok C /\ frame_reachable vs C stk PG G tn fn i s ==>

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachEffects
 Ancestors
+  frameRelocationCopyTaint
   lowerDloadExternalEffects[qualified,ignore_grammar]
   functionInlinerSiteReplayAdvanceCode
   functionInlinerSiteReachSync functionInlinerSiteStep
@@ -175,14 +176,6 @@ Proof
        Cases_on `ops` >> gvs[Once eval_operands_def, AllCaseEqs()])
 QED
 
-Theorem inl_reach_byte_demand[local]:
-  inl_reach_mem_taint lo sites dyn tn tt <=>
-  !a b. inl_memory_demand sites dyn lo {} a b /\ b IN tt.t_mem ==> a IN tn.t_mem
-Proof
-  simp[inl_reach_mem_taint_def, inl_memory_demand_def] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
-QED
-
 Theorem inl_reach_effect_write_cong[local]:
   inl_reach_effect_inputs lo sites dyn i s j t (OK sp) /\
   j.inst_opcode = i.inst_opcode /\ sp.vs_returndata = tp.vs_returndata /\
@@ -217,7 +210,7 @@ Proof
   `MEM j.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by
     asm_rewrite_tac[] >>
   imp_res_tac inl_reach_effect_mask >>
-  fs[inl_reach_byte_demand] >> rpt strip_tac >>
+  fs[inl_reach_mem_taint_demand, demand_taint_def] >> rpt strip_tac >>
   metis_tac[inl_reach_effect_write_cong]
 QED
 
@@ -247,17 +240,6 @@ Proof
     metis_tac[lowerDloadExternalEffectsTheory.ld_external_clean_output] >>
   irule (SIMP_RULE (srw_ss()) [] scalar_ghost_write) >>
   simp[inl_reach_prov_def] >> metis_tac[SUBSET_REFL]
-QED
-
-Theorem inl_reach_effect_coframe_ghost[local]:
-  EVERY (\g. inl_reach_frame_ghost sites dyn g tG tt.t_var) fs /\
-  inl_effect_outputs f fs i j /\ j.inst_opcode = i.inst_opcode /\
-  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  i.inst_outputs = [v] /\ step_inst_base j t = OK tp ==>
-  EVERY (\g. inl_reach_frame_ghost sites dyn g (step_prov tPG tG j tp)
-                (step_taint j t tp tt).t_var) fs
-Proof
-  strip_tac >> drule_all scalar_ghost_coframes >> simp[]
 QED
 
 Theorem inl_reach_effect_opcodes[local]:
@@ -361,7 +343,7 @@ Proof
   conj_tac >- (drule_all inl_reach_effect_shared >> simp[]) >>
   conj_tac >- (drule_all inl_reach_effect_mem >> simp[]) >>
   conj_tac >- (irule inl_reach_effect_top_ghost >> metis_tac[]) >>
-  irule inl_reach_effect_coframe_ghost >> metis_tac[]
+  irule scalar_ghost_coframes >> metis_tac[]
 QED
 
 Theorem inl_reach_effect_replay[local]:

@@ -40,19 +40,6 @@ Proof
   strip_tac >> first_x_assum (qspec_then `cf.cf_inst` mp_tac) >> simp[]
 QED
 
-Triviality inl_replay_caller_namespace:
-  inliner_site_fresh C ist /\ MEM fn (reachable_ctx C).ctx_functions /\
-  MEM x (fn_all_vars fn) ==> ~isPREFIX (inline_prefix ist.is_inline_count) x
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  irule inline_label_bound_fresh >>
-  qpat_x_assum `inliner_site_fresh _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss())
-      [inliner_site_fresh_def, EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"]) >>
-  qpat_x_assum `!fn. MEM fn _ ==> _ /\ _` (drule_then strip_assume_tac) >>
-  first_x_assum (qspec_then `x` mp_tac) >> asm_rewrite_tac[]
-QED
-
 Theorem inl_replay_retained_write_disjoint:
   inl_site_frame_position site f fs a /\ inl_site_layout C C' id ist ist' site /\
   inliner_site_fresh C ist /\ inliner_shape_ok C /\ vs.vs_vars = FEMPTY /\
@@ -65,15 +52,9 @@ Proof
   simp[inl_site_frame_position_def, INJ_DEF, stringTheory.STRCAT_11] >>
   disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
   gvs[] >> rpt gen_tac >> disj2_tac >> strip_tac >>
-  `site.site_prefix = inline_prefix ist.is_inline_count /\
-   MEM site.site_caller (reachable_ctx C).ctx_functions` by fs[inl_site_layout_def, LET_THM] >>
   drule_all inl_fit_raw_var_support >>
   disch_then (assume_tac o SIMP_RULE (srw_ss()) [SUBSET_DEF]) >>
-  `MEM (STRCAT (inline_prefix ist.is_inline_count) v) (fn_all_vars site.site_caller)` by
-    metis_tac[] >>
-  `isPREFIX (inline_prefix ist.is_inline_count) (STRCAT (inline_prefix ist.is_inline_count) v)` by
-    metis_tac[stringTheory.isPREFIX_STRCAT] >>
-  metis_tac[inl_replay_caller_namespace]
+  metis_tac[inl_fit_caller_namespace]
 QED
 
 Theorem inl_replay_clone_output_disjoint:
@@ -90,12 +71,10 @@ Proof
     (qpat_x_assum `active_inst _ _ _` (strip_assume_tac o PURE_REWRITE_RULE [contextCodegenRelTheory.active_inst_def]) >>
      irule inst_output_in_fn_all_vars >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[EL_MEM]) >>
-  `~isPREFIX (inline_prefix ist.is_inline_count) v` by
-    (irule inl_replay_caller_namespace >> metis_tac[]) >>
   qpat_x_assum `MEM (Var _) (MAP _ _)` (strip_assume_tac o PURE_REWRITE_RULE [MEM_MAP]) >>
-  rename1 `Var v = clone_operand _ _ op` >>
-  Cases_on `op` >> fs[clone_operand_def, AllCaseEqs()] >>
-  metis_tac[stringTheory.isPREFIX_STRCAT]
+  `?u. v = STRCAT (inline_prefix ist.is_inline_count) u` by
+    metis_tac[inline_da_clone_operand_var] >>
+  metis_tac[inl_fit_caller_namespace, inl_site_layout_def, LET_THM]
 QED
 
 Theorem inl_reach_clone_ret_static:
