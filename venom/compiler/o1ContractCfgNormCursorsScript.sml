@@ -14,12 +14,12 @@ Inductive cfg_norm_cursors:
     active_inst fn inst a /\ supply_prefix_defined fn a /\ ~a.vs_halted ==>
     cfg_norm_cursors C [(s,fn,NONE)] [((inst,a),NONE)])
 [~body:]
-  (!C s fn pred target split repls s1 next_fn meta rounds
+  (!C s fn pred target split repls s1 next_fn rels meta rounds
       inst a next v pending cursors bb.
     cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,v),pending)::cursors) /\
     supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
     active_inst fn inst a /\ supply_prefix_defined fn a /\ ~a.vs_halted /\
-    cfg_norm_round_supply s fn = (next_fn,T,s1) /\
+    cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
     MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
     build_split_block_supply s pred target = (split,repls,s1) /\
     insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -36,12 +36,12 @@ Inductive cfg_norm_cursors:
       ((s,fn,SOME(pred,target,split,repls))::(s1,next_fn,meta)::rounds)
       (((inst,a),NONE)::((next,v),pending)::cursors))
 [~split:]
-  (!C s fn pred target split repls s1 next_fn meta rounds
+  (!C s fn pred target split repls s1 next_fn rels meta rounds
       inst a next v pending cursors u k.
     cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,v),pending)::cursors) /\
     supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
     active_inst fn inst a /\ supply_prefix_defined fn a /\ ~a.vs_halted /\
-    cfg_norm_round_supply s fn = (next_fn,T,s1) /\
+    cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
     MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
     build_split_block_supply s pred target = (split,repls,s1) /\
     insert_split_supply s fn pred target = (next_fn,s1) /\
