@@ -2,6 +2,7 @@ Theory functionInlinerSiteFitPrefix
 Ancestors
   functionInlinerSiteFitHistoryEntry functionInlinerSiteFitHistoryAlloc
   functionInlinerSiteFitHistoryBlock functionInlinerSiteFitHistoryCall
+  functionInlinerSiteFitHistoryRet functionInlinerSiteFitOrdinaryNext
   functionInlinerSiteFitStatic functionInlinerSiteFitDynamic
   functionInlinerSiteFitRevert functionInlinerSiteFitHistory functionInlinerSiteFitBoundary
   functionInlinerSiteRun o1LowerDloadOccurrence ptrDiscipline contextCodegenRel
@@ -56,7 +57,7 @@ Proof
   fs[]
 QED
 
-Triviality inl_fit_live_labels:
+Theorem inl_fit_live_labels:
   inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
   inliner_shape_ok C ==> ALL_DISTINCT (fn_labels fn)
 Proof
@@ -78,6 +79,39 @@ Proof
   simp[in_revert_forward_def] >> strip_tac >>
   drule_all forwarding_active_lookup >> strip_tac >>
   drule_all revert_forward_at_opcode >> simp[]
+QED
+
+Theorem inl_fit_live_history_step:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
+  o1_run_state_ok vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h) ev q' /\
+  ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) ==>
+  inl_fit_live_history vs C C' lo D site q'
+Proof
+  strip_tac >>
+  `inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
+  `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule joint_transition_label_cases >> strip_tac
+  >- (gvs[] >> drule_all inl_fit_live_history_call >> simp[])
+  >- (gvs[] >> Cases_on `MEM i.inst_opcode [ALLOCA;DALLOCA]`
+      >- (drule_all inl_fit_prefix_alloc_edge >> simp[]) >>
+      qhdtm_assum `joint_transition`
+        (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+      `~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s` by
+        (spose_not_then strip_assume_tac >>
+         `ALL_DISTINCT (fn_labels fn)` by metis_tac[inl_fit_live_labels] >>
+         drule_all inl_fit_prefix_forward_opcode >> strip_tac >> fs[is_terminator_def]) >>
+      fs[] >> irule inl_fit_live_history_ordinary_next >> simp[] >> metis_tac[])
+  >- (gvs[] >> qhdtm_x_assum `joint_transition`
+        (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
+      qpat_x_assum `q' = _` SUBST_ALL_TAC >>
+      irule inl_fit_live_history_block >> simp[] >> metis_tac[]) >>
+  gvs[] >> drule_all inl_fit_live_history_ret >> simp[]
 QED
 
 (* Progress needs to preserve the live packet only until a safe cut. *)
@@ -116,23 +150,12 @@ Proof
   disch_then irule >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem inl_fit_raw_prefix_from_edges:
+Theorem inl_fit_raw_prefix:
   inl_site_layout C C' id ist ist' site /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
-  o1_run_state_ok vs /\ dead_wf D /\
+  o1_run_state_ok vs /\
   inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
   (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
-  (!stk PG G tn fn i s oms om hs h fuel post q'.
-    inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
-    joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
-      (SOME (OriginOrdinary fuel post)) q' /\
-    i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\ i.inst_opcode <> PHI /\
-    (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
-    inl_fit_live_history vs C C' lo D site q') /\
-  (!q fuel fn ri sr ret send post q'.
-    inl_fit_live_history vs C C' lo D site q /\
-    joint_transition C q (SOME (OriginResume fuel fn ri sr ret send post)) q' ==>
-    inl_fit_live_history vs C C' lo D site q') /\
   raw_reachable vs C ef ei es ==>
   inliner_allocation_fits vs C ei es /\ vs.vs_alloca_next < dimword (:256) /\
   (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)
@@ -141,9 +164,8 @@ Proof
   drule_all inl_fit_live_history_initial >>
   disch_then (qspec_then `D` strip_assume_tac) >> simp[] >>
   `active_inst ef ei es` by metis_tac[raw_reachable_active] >>
-  `inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
   drule inliner_guarded_shape_ptr >> strip_tac >>
-  `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY` by
+  `vs.vs_allocas = FEMPTY` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule inl_fit_chain_segment >> strip_tac >>
   drule inl_fit_segment_pending >>
@@ -151,22 +173,6 @@ Proof
   impl_tac
   >- (asm_rewrite_tac[] >>
       conj_tac >- (rpt strip_tac >> drule_all inl_fit_live_pending >> simp[]) >>
-      rpt strip_tac >> drule joint_transition_label_cases >> strip_tac
-      >- (gvs[] >> drule_all inl_fit_live_history_call >> simp[])
-      >- (gvs[] >> Cases_on `MEM i.inst_opcode [ALLOCA;DALLOCA]`
-          >- (drule_all inl_fit_prefix_alloc_edge >> simp[]) >>
-          qhdtm_assum `joint_transition`
-            (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-          `i.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
-          `~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s` by
-            (spose_not_then strip_assume_tac >>
-             `ALL_DISTINCT (fn_labels fn)` by metis_tac[inl_fit_live_labels] >>
-             drule_all inl_fit_prefix_forward_opcode >> strip_tac >> fs[is_terminator_def]) >>
-          fs[] >> metis_tac[])
-      >- (gvs[] >> qhdtm_x_assum `joint_transition`
-            (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
-          qpat_x_assum `q' = _` SUBST_ALL_TAC >>
-          irule inl_fit_live_history_block >> simp[] >> metis_tac[]) >>
-      metis_tac[]) >>
+      rpt strip_tac >> drule_all inl_fit_live_history_step >> simp[]) >>
   simp[]
 QED
