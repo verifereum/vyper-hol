@@ -519,7 +519,7 @@ Proof
   irule step_inst_jnz_equiv >> simp[]
 QED
 
-(* DJMP: dynamic jump uses selector to index into label list *)
+(* DJMP: resolve the selector as a code address and check the listed targets. *)
 Triviality step_inst_djmp_equiv:
   !vars inst s1 s2.
     state_equiv vars s1 s2 /\
@@ -527,18 +527,19 @@ Triviality step_inst_djmp_equiv:
     inst.inst_opcode = DJMP ==>
     result_equiv vars (step_inst_base inst s1) (step_inst_base inst s2)
 Proof
-  rpt gen_tac >> strip_tac >>
-  step_inst_base_opcode_tac >> simp[] >>
+  rpt gen_tac >> strip_tac >> step_inst_base_opcode_tac >>
   Cases_on `inst.inst_operands` >> simp[result_equiv_def] >>
   rename1 `(selector_op : operand) :: label_ops` >>
+  `MEM selector_op inst.inst_operands` by simp[] >>
   `eval_operand selector_op s1 = eval_operand selector_op s2` by
-    (Cases_on `selector_op` >>
-     fs[eval_operand_def, state_equiv_def, execution_equiv_def, lookup_var_def]) >>
+    metis_tac[eval_operand_mem_equiv] >>
+  `s1.vs_labels = s2.vs_labels` by fs[state_equiv_def, execution_equiv_def] >>
   asm_rewrite_tac[] >>
   Cases_on `eval_operand selector_op s2` >> simp[result_equiv_def] >>
+  rename1 `eval_operand selector_op s2 = SOME addr` >>
   Cases_on `extract_labels label_ops` >> simp[result_equiv_def] >>
-  IF_CASES_TAC >> simp[result_equiv_def] >>
-  irule jump_to_preserves >> simp[]
+  Cases_on `resolve_label_addr s2.vs_labels addr` >> simp[result_equiv_def] >>
+  IF_CASES_TAC >> simp[result_equiv_def, jump_to_preserves]
 QED
 
 (* SSA: PHI, ASSIGN, NOP *)
