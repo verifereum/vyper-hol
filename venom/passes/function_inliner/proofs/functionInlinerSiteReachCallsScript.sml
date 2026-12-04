@@ -202,7 +202,7 @@ Proof
   drule_all inl_reach_source_shape >> strip_tac >>
   conj_tac >- metis_tac[invoke_arguments_not_retpc] >>
   `s.rc_inst.inst_opcode <> PHI` by simp[] >>
-  metis_tac[inl_reach_source_operands]
+  metis_tac[inl_reach_source_cursor]
 QED
 
 Definition inl_reach_return_cursor_def:
@@ -455,7 +455,7 @@ Proof
   drule_all inl_reach_source_shape >> strip_tac >>
   `s.rc_inst.inst_opcode <> PHI` by simp[] >>
   Cases_on `op` >> simp[eval_operand_def]
-  >- metis_tac[inl_reach_source_operands] >>
+  >- metis_tac[inl_reach_source_cursor] >>
   qpat_x_assum `label_positions_ok _` mp_tac >>
   simp[label_positions_ok_def, EVERY_MEM] >>
   disch_then (qspec_then `Label s'` mp_tac) >> simp[stackPlanTypesTheory.is_label_operand_def]

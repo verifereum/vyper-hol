@@ -24,18 +24,9 @@ Theorem aligned_source_cursor[local]:
 Proof
   strip_tac >>
   drule_all inl_reach_source_shape >> strip_tac >>
-  `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, inliner_shape_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  `i.inst_opcode <> PHI` by
-    (drule_all scfg_frame_reach_decompose >> strip_tac >>
-     drule scfg_iprefix_index >> simp[] >> strip_tac >>
-     `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
-     fs[get_instruction_def, AllCaseEqs()] >>
-     metis_tac[cfgNormSupplySimTheory.supply_body_non_phi]) >>
+  drule_all inl_reach_source_cursor >> strip_tac >>
   simp[] >> rpt strip_tac >>
-  `IS_SOME (lookup_var v s)` by metis_tac[inl_reach_source_operands] >>
+  `IS_SOME (lookup_var v s)` by metis_tac[] >>
   Cases_on `v IN FDOM s.vs_vars` >> gvs[lookup_var_def, FLOOKUP_DEF]
 QED
 

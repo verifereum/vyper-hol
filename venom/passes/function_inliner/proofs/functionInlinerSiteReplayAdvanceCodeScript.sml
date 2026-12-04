@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReplayAdvanceCode
 Ancestors
+  fnFrameRequestPrefix[qualified,ignore_grammar]
   frameRelocationCleanOperands[qualified,ignore_grammar]
   cfgTransformProofs
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteInv functionInlinerContract
@@ -409,4 +410,14 @@ Proof
     (irule blockPrefixEquivTheory.phi_prefix_length_non_phi >> simp[] >> decide_tac) >>
   `phi_prefix_length bb.bb_instructions <= SUC s.vs_inst_idx` by decide_tac >>
   drule_all singleUseExpansionSupplySimTheory.sue_phi_suffix_nonphi >> simp[]
+QED
+
+Theorem inl_advance_next_fetch:
+  wf_function fn /\ active_inst fn i s /\ ~is_terminator i.inst_opcode /\
+  step_inst fuel C i s = OK sp ==>
+  ?ni. active_inst fn ni (sp with vs_inst_idx := SUC s.vs_inst_idx) /\ ni.inst_opcode <> PHI
+Proof
+  strip_tac >> drule_all fnFrameRequestPrefixTheory.active_inst_next_nonterminator >>
+  disch_then (qx_choose_then `ni` assume_tac) >> qexists_tac `ni` >> simp[] >>
+  metis_tac[inl_advance_next_nonphi]
 QED

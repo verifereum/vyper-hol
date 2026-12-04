@@ -384,10 +384,9 @@ Proof
   drule inl_reach_memory_opcodes >> strip_tac >> fs[] >>
   `j.inst_opcode <> PHI /\ ~is_terminator j.inst_opcode` by simp[] >>
   imp_res_tac step_inst_base_fdom >>
-  `!m:(string, bytes32) fmap. !k. IS_SOME (FLOOKUP m k) <=> k IN FDOM m` by
-    metis_tac[optionTheory.IS_SOME_EXISTS, venomExecProofsTheory.FDOM_FLOOKUP] >>
-  fs[inl_effect_outputs_def, inl_available_def, lookup_var_def, EVERY_MEM] >>
-  rpt strip_tac >> gvs[] >> metis_tac[MEM_MAP]
+  irule inl_reach_post_available >>
+  qexistsl_tac [`i`, `j`, `t`] >>
+  fs[inl_available_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem inl_reach_memory_occurrence_next[local]:
@@ -401,18 +400,6 @@ Proof
   simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def] >> strip_tac >>
   fs[occurrence_annotation_ok_def, occurrence_allocas_ok_def] >>
   irule occurrence_step_nonalloca_erasure >> simp[]
-QED
-
-Theorem inl_reach_memory_source_fetch[local]:
-  wf_function fn /\ active_inst fn i s /\
-  inl_reach_memory_inputs R tn i s j t /\
-  step_inst k C i s = OK sp ==>
-  ?ni. active_inst fn ni (sp with vs_inst_idx := SUC s.vs_inst_idx) /\ ni.inst_opcode <> PHI
-Proof
-  strip_tac >> drule inl_reach_memory_opcodes >> strip_tac >> fs[] >>
-  drule_all active_inst_next_nonterminator >> strip_tac >>
-  qexists_tac `inst'` >> simp[] >>
-  metis_tac[inl_advance_next_nonphi]
 QED
 
 Theorem inl_reach_memory_activation_advance[local]:
@@ -536,7 +523,8 @@ Proof
    step_inst_base s.rc_inst s.rc_state = OK sp` by
     (qpat_x_assum `step_inst 0 C s.rc_inst f.if_state = OK sp` mp_tac >>
      qpat_x_assum `step_inst_base s.rc_inst f.if_state = OK sp` mp_tac >> simp[]) >>
-  simp[] >> drule_all inl_reach_memory_source_fetch >> strip_tac >>
+  drule inl_reach_memory_opcodes >> simp[MEM] >> strip_tac >>
+  simp[] >> drule_all_then (qx_choose_then `ni` strip_assume_tac) inl_advance_next_fetch >>
   qexists_tac `ni` >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
   qabbrev_tac `tnew = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
@@ -547,15 +535,13 @@ Proof
   qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
   qabbrev_tac `fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
   qabbrev_tac `fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
-  drule inl_reach_memory_opcodes >> simp[MEM] >> strip_tac >>
   `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
-  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
-    (qpat_assum `active_inst s.rc_fn ni sn` mp_tac >> simp[Abbr `sn`]) >>
+  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
-    (drule_all inl_reach_post_next >>
+    (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
   drule_all_then strip_assume_tac inl_reach_memory_fixed_fields >>
   `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births

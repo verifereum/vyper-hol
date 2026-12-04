@@ -32,8 +32,8 @@ Proof
   drule_at (Pat `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) inl_fit_boundary_value_inst >>
   disch_then (qspecl_then [`ist'`, `ist`, `id`] mp_tac) >>
   simp[] >> strip_tac >>
-  drule_all inl_fit_distinct_local_names >>
-  simp[inl_effect_outputs_def]
+  `t.rc_inst.inst_outputs = MAP w.rw_frame.if_var s.rc_inst.inst_outputs` by metis_tac[] >>
+  drule_all inl_fit_boundary_effect_outputs >> simp[]
 QED
 
 Theorem aligned_effect_qualify[local]:

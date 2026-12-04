@@ -48,13 +48,13 @@ QED
 
 (* Spend target headroom only at the instruction certified by the active
    execution prefix. The source floor comes from the source memory invariant. *)
-Theorem inl_advance_dalloca_effect:
+Theorem inl_advance_dalloca_effect_wf:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
   o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inlined_dallocas_fit vs C' /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f rest a suspended sites dyn /\
   active_inst fn i s /\ i.inst_opcode = DALLOCA /\ step_inst_base i s = OK sp ==>
-  a.ia_inst.inst_opcode = DALLOCA /\
+  a.ia_inst.inst_opcode = DALLOCA /\ inst_wf a.ia_inst /\
   ?tp dyn'. step_inst_base a.ia_inst a.ia_state = OK tp /\
     inl_R lo D (step_taint i s sp tn) sites dyn' (inl_site_clone_ids site)
       ((f with <|if_state := sp; if_occ := occurrence_step owner HP H i sp;
@@ -88,6 +88,8 @@ Proof
   drule_all inl_site_replay_value_code >> strip_tac >>
   drule_all inl_site_position_wf >> strip_tac >>
   `inl_effect_outputs f rest i a.ia_inst` by simp[inl_effect_outputs_def] >>
+  `inst_wf a.ia_inst` by
+    (qpat_assum `inst_wf i` mp_tac >> fs[inst_wf_def, inl_operands_mapped_def]) >>
   `?op v. i.inst_operands = [op] /\ i.inst_outputs = [v]` by
     (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   `?sz. eval_operand op s = SOME sz` by
@@ -107,6 +109,7 @@ Proof
    dyn_floor C vs <= w2n f.if_state.vs_fmp` by fs[inl_operands_mapped_def] >>
   drule_all inl_advance_dalloca_local >>
   disch_then (qspecl_then [`PG`, `HP`] strip_assume_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`tp`, `dyn'`] >> simp[] >>
   qpat_x_assum `inl_R _ _ (step_taint _ _ _ _) _ _ _ _ _` mp_tac >> simp[]

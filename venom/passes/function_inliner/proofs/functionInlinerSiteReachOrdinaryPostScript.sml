@@ -118,20 +118,60 @@ Proof
   simp[set_prov_non_output, set_var_taint_lookup]
 QED
 
-Theorem inl_reach_post_next:
+Theorem inl_reach_ordinary_post_step:
   guarded_frame_reachable vs C stk PG G tn fn i s /\
   occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
   active_inst fn i s /\ inliner_allocation_fits vs C i s /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
   step_inst fuel C i s = OK sp /\
-  active_inst fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  sn = sp with vs_inst_idx := SUC s.vs_inst_idx /\ active_inst fn j sn ==>
   guarded_frame_reachable vs C stk PG (step_prov PG G i sp)
-    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) /\
+    (step_taint i s sp tn) fn j sn /\
   occ_frame_reachable vs C stk PG (step_prov PG G i sp)
-    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx)
+    (step_taint i s sp tn) fn j sn
     n a U (occurrence_sites_step a B i sp) HP (occurrence_step a HP H i sp)
 Proof
-  strip_tac >> conj_tac
+  strip_tac >> gvs[] >> conj_tac
   >- (drule_all guarded_frame_reachable_next >> simp[]) >>
   drule_all occ_frame_reachable_next >> simp[]
+QED
+
+Theorem inl_reach_occurrence_post:
+  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
+  i.inst_opcode <> INVOKE /\
+  (i.inst_opcode = DALLOCA ==> fl <= w2n s.vs_fmp) /\
+  ((i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
+   !o1 o2. i.inst_operands = [o1;o2] ==>
+     op_prov G o1 = NONE \/ op_prov G o2 = NONE) /\
+  step_inst fuel C i s = OK sp /\ sn = sp with vs_inst_idx := k ==>
+  occurrence_annotation_ok fl n owner U (occurrence_sites_step owner B i sp) HP
+    (occurrence_step owner HP H i sp) stk PG (step_prov PG G i sp) sn
+Proof
+  strip_tac >> gvs[] >> metis_tac[occurrence_annotation_next]
+QED
+
+Theorem inl_reach_post_available:
+  EVERY (\g. inl_available g.if_var g.if_state t) (f::fs) /\
+  inl_effect_outputs f fs i j /\
+  FDOM sp.vs_vars = FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
+  FDOM tp.vs_vars = FDOM t.vs_vars UNION set j.inst_outputs /\
+  sp.vs_labels = t.vs_labels /\ tp.vs_labels = t.vs_labels ==>
+  inl_available f.if_var sp tp /\ EVERY (\g. inl_available g.if_var g.if_state tp) fs
+Proof
+  simp[inl_effect_outputs_def, EVERY_MEM, inl_available_def, lookup_var_def,
+       FLOOKUP_DEF, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem inl_reach_post_available_shift:
+  EVERY (\g. inl_available g.if_var g.if_state t) (f::fs) /\
+  inl_effect_outputs f fs i j /\
+  FDOM sp.vs_vars = FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
+  FDOM tp.vs_vars = FDOM t.vs_vars UNION set j.inst_outputs /\
+  sp.vs_labels = t.vs_labels /\ tp.vs_labels = t.vs_labels ==>
+  EVERY (\g. inl_available g.if_var g.if_state (tp with vs_inst_idx := tk))
+    ((f with <|if_state := sp with vs_inst_idx := sk;
+               if_occ := H; if_prov := G; if_tvar := tv|>)::fs)
+Proof
+  strip_tac >> drule_all inl_reach_post_available >>
+  simp[EVERY_MEM, inl_available_def, lookup_var_def]
 QED

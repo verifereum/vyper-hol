@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitVarSupport
 Ancestors
+  functionInlinerSiteStep[qualified,ignore_grammar]
   contextRawReachable contextCodegenRel contextCodegenRelProps
   allocaFrontierBound cfgTransformProofs cfgTransform basePtrProofs
   venomExecProps venomExecProofs venomExecSemantics venomState venomInst
@@ -77,4 +78,16 @@ Proof
   gvs[inl_saved_frame_def] >>
   drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>
   metis_tac[inl_fit_caller_namespace]
+QED
+
+Theorem inl_fit_boundary_effect_outputs:
+  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
+  vs.vs_vars = FEMPTY /\ EVERY wf_function C.ctx_functions /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  j.inst_outputs = MAP f.if_var i.inst_outputs ==>
+  inl_effect_outputs f fs i j
+Proof
+  strip_tac >> drule_all inl_fit_distinct_local_names >>
+  simp[functionInlinerSiteStepTheory.inl_effect_outputs_def]
 QED

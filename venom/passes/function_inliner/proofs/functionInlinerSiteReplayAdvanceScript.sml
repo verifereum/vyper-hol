@@ -366,18 +366,11 @@ Theorem inl_site_replay_dalloca:
     (occurrence_step owner HP H i sp) f' rest b suspended sites dyn'
 Proof
   replay_ordinary_step_tac >>
-  drule_all inl_advance_dalloca_effect >> strip_tac >>
+  drule_all inl_advance_dalloca_effect_wf >> strip_tac >>
   `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule_all inl_advance_occurrence_source_code >> strip_tac >>
-  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
-   ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
-    (conj_tac >- simp[] >> conj_tac >- simp[] >>
-     irule inl_allocation_value_opcode >> simp[]) >>
-  drule_all inl_site_replay_value_code >> strip_tac >>
-  `inst_wf a.ia_inst` by
-    (qpat_x_assum `inst_wf i` mp_tac >> fs[inst_wf_def, inl_operands_mapped_def]) >>
+  `a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs` by fs[inl_effect_outputs_def] >>
   `i.inst_opcode <> PHI /\ a.ia_inst.inst_opcode <> PHI /\
    ~is_terminator a.ia_inst.inst_opcode /\ a.ia_inst.inst_opcode <> INVOKE /\
    sites SUBMAP sites /\ ld_joint_erasure sites (occurrence_sites_step owner B i sp)` by

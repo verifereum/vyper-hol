@@ -139,13 +139,7 @@ Proof
                                      inl_reach_guarded_def, inl_reach_active_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all inl_reach_source_shape >> strip_tac >>
-  `?r. fn_entry_state s.rc_fn r /\ frame_reach C s.rc_fn r s.rc_inst s.rc_state` by
-    (irule scfg_frame_reachable_entry_root >>
-     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
-     metis_tac[lookup_function_MEM]) >>
-  `s.rc_inst.inst_opcode <> PHI` by
-    (drule_all scfg_frame_reach_decompose >> strip_tac >>
-     metis_tac[scfg_wf_prefix_instruction_nonphi]) >>
+  drule_all inl_reach_source_cursor >> strip_tac >>
   `w.rw_frame.if_var = (if w.rw_coframes = [] then I else STRCAT site.site_prefix)` by
     (Cases_on `w.rw_coframes` >> gvs[inl_site_frame_position_def, AllCaseEqs()]) >>
   `t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\
@@ -167,7 +161,7 @@ Resume inl_reach_aligned_branch_match[selector]:
   rename1 `MEM (Var v) s.rc_inst.inst_operands` >>
   gen_tac >> strip_tac >>
   `?y. lookup_var v s.rc_state = SOME y` by
-    metis_tac[scfg_frame_operand_defined, optionTheory.IS_SOME_EXISTS] >>
+    metis_tac[optionTheory.IS_SOME_EXISTS] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
   `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA]` by simp[] >>

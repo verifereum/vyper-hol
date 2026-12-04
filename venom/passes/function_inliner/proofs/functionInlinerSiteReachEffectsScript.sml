@@ -265,19 +265,6 @@ Proof
   drule_all step_inst_base_preserves_inst_idx >> simp[]
 QED
 
-Theorem inl_reach_effect_fetch[local]:
-  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  step_inst 0 C i s = OK sp /\ wf_function fn /\ active_inst fn i s ==>
-  ?ni. active_inst fn ni (sp with vs_inst_idx := SUC s.vs_inst_idx) /\ ni.inst_opcode <> PHI
-Proof
-  strip_tac >>
-  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI` by
-    fs[MEM, is_terminator_def] >>
-  drule_all active_inst_next_nonterminator >> strip_tac >>
-  qexists_tac `inst'` >> simp[] >>
-  metis_tac[inl_advance_next_nonphi]
-QED
-
 (* The active request observation needs no successor-fetch hypothesis. *)
 Theorem inl_reach_effect_request:
   inl_reach_aligned vs C C' lo D site s t w /\ inliner_guarded_taint D C vs /\
@@ -361,9 +348,10 @@ Theorem inl_reach_effect_replay[local]:
       inl_site_frame_position site (f with if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a'
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all inl_reach_effect_fetch >> strip_tac >> qexists_tac `ni` >> simp[] >>
   `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
    i.inst_opcode <> INVOKE` by fs[MEM, is_terminator_def] >>
+  drule_all_then (qx_choose_then `ni` strip_assume_tac) inl_advance_next_fetch >>
+  qexists_tac `ni` >> simp[] >>
   drule_all inl_site_replay_next_activation >> strip_tac >>
   qexists_tac `b` >> simp[] >>
   `active_inst b.ia_fn b.ia_inst b.ia_state` by
@@ -429,18 +417,18 @@ Proof
    s.rc_inst.inst_opcode <> SUB` by fs[MEM, is_terminator_def] >>
   `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
-  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
-    (qpat_x_assum `active_inst f.if_fn ni _` mp_tac >> simp[Abbr `sn`]) >>
+  `active_inst s.rc_fn ni sn` by simp[Abbr `sn`] >>
+  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
-    (drule_all inl_reach_post_next >>
+    (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
   `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
     w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (simp[Abbr `G'`, Abbr `H'`, Abbr `sn`] >>
-     drule occurrence_annotation_next >>
-     disch_then (drule_at (Pos last)) >> simp[occurrence_sites_step_def]) >>
+    (simp[Abbr `G'`, Abbr `H'`] >>
+     drule inl_reach_occurrence_post >>
+     simp[occurrence_sites_step_def] >> metis_tac[]) >>
   `sp.vs_labels = s.rc_state.vs_labels /\ sp.vs_params = s.rc_state.vs_params /\
    sp.vs_fmp = s.rc_state.vs_fmp /\ sp.vs_inst_idx = s.rc_state.vs_inst_idx /\
    FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs` by
@@ -466,13 +454,10 @@ Proof
      simp[LET_THM, Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `G'`, Abbr `H'`,
           Abbr `tn'`, Abbr `tt'`, Abbr `tG'`]) >>
   `EVERY (\g. inl_available g.if_var g.if_state un) (fnw::w.rw_coframes)` by
-    (`!m:(string, bytes32) fmap. !k. IS_SOME (FLOOKUP m k) <=> k IN FDOM m` by
-       metis_tac[optionTheory.IS_SOME_EXISTS, venomExecProofsTheory.FDOM_FLOOKUP] >>
-     `t.rc_inst.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
-     qpat_x_assum `EVERY (\g. inl_available _ _ _) (f::w.rw_coframes)` mp_tac >>
-     simp[EVERY_MEM, inl_available_def, lookup_var_def,
-          Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `un`] >>
-     rpt (pop_assum kall_tac) >> metis_tac[]) >>
+    (simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`, Abbr `sn`, Abbr `un`, Excl "EVERY_DEF"] >>
+     irule inl_reach_post_available_shift >>
+     qexistsl_tac [`s.rc_inst`, `t.rc_inst`, `t.rc_state`] >>
+     fs[inl_available_def, EVERY_MEM] >> metis_tac[]) >>
   (* Identify the replay records with the canonical ordinary-post witness. *)
   `fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` by
     simp[Abbr `fnw`, Abbr `fp`] >>

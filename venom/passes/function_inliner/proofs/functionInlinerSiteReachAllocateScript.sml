@@ -401,17 +401,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\ i.inst_opcode <> INVOKE`
     by fs[is_terminator_def] >>
-  drule_all active_inst_next_nonterminator >> strip_tac >>
-  `inst'.inst_opcode <> PHI` by
-    (strip_tac >> `sp.vs_current_bb = f.if_state.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
-     `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
-     imp_res_tac active_inst_block_lookup >>
-     gvs[get_instruction_def, AllCaseEqs()] >>
-     `bb_well_formed bb` by (fs[wf_function_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]) >>
-     `f.if_state.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
-     ` (EL (SUC f.if_state.vs_inst_idx) bb.bb_instructions).inst_opcode = PHI /\
-       (EL f.if_state.vs_inst_idx bb.bb_instructions).inst_opcode <> PHI` by simp[] >>
-     drule_all phi_before_non_phi >> decide_tac) >>
+  drule_all_then (qx_choose_then `inst'` strip_assume_tac) inl_advance_next_fetch >>
   drule_all inl_site_replay_next_activation >> strip_tac >>
   `active_inst b.ia_fn b.ia_inst b.ia_state` by
     (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
@@ -852,18 +842,17 @@ Proof
   drule_all inl_reach_alloc_control >> strip_tac >>
   `a'.ia_state = tw /\ active_inst s.rc_fn ni sn` by
     (simp[Abbr `tw`, Abbr `sn`] >> metis_tac[]) >>
-  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
-    (qpat_assum `active_inst s.rc_fn ni sn` mp_tac >> simp[Abbr `sn`]) >>
+  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
     w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H'` by
-    (drule_all inl_reach_post_next >>
+    (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, Abbr `B'`]) >>
   `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack B'
     w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (simp[Abbr `G'`, Abbr `H'`, Abbr `B'`, Abbr `sn`] >>
-     irule occurrence_annotation_next >> simp[] >>
-     qexistsl_tac [`C`,`0`,`s.rc_state`] >> simp[]) >>
+    (simp[Abbr `G'`, Abbr `H'`, Abbr `B'`] >>
+     irule inl_reach_occurrence_post >>
+     qexistsl_tac [`C`, `0`, `s.rc_state`, `SUC s.rc_state.vs_inst_idx`] >> simp[]) >>
   `sp.vs_inst_idx = s.rc_state.vs_inst_idx /\ tp.vs_inst_idx = t.rc_state.vs_inst_idx`
     by metis_tac[step_preserves_control_flow] >>
   `inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fw::fs) tw` by
@@ -958,8 +947,7 @@ Proof
   `inl_effect_outputs w.rw_frame w.rw_coframes src.rc_inst tgt.rc_inst` by
     (qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_aligned_def]) >>
-     drule_all inl_fit_distinct_local_names >>
-     simp[inl_effect_outputs_def] >> metis_tac[]) >>
+     drule_all inl_fit_boundary_effect_outputs >> simp[]) >>
   `tgt.rc_inst.inst_opcode <> INVOKE` by fs[] >>
   conj_tac
   >- (`tgt.rc_inst.inst_opcode <> CALL /\ tgt.rc_inst.inst_opcode <> STATICCALL /\

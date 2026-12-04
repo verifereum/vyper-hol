@@ -1,5 +1,6 @@
 Theory functionInlinerSiteStep
 Ancestors
+  o1LowerDloadGhost[qualified,ignore_grammar] allocaFrontierBound[qualified,ignore_grammar]
   lowerDloadSafetyStorageWriteEffects[qualified,ignore_grammar]
   lowerDloadExternalMemory[qualified,ignore_grammar] lowerDloadExternalEffects[qualified,ignore_grammar]
   functionInlinerSiteRel frameRelocationLocal frameRelocationDemand
@@ -2511,10 +2512,10 @@ Theorem inl_fit_immutable_operand_prov:
   !op. MEM op i.inst_operands ==> op_prov G op = NONE
 Proof
   strip_tac >> gen_tac >> disch_tac >>
-  drule frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >>
+  drule o1LowerDloadGhostTheory.frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> strip_tac >>
   `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
-  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `MEM i (fn_insts fn)` by metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
   Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v = NONE` >>
   `v NOTIN fn_pv P fn` by
     (qpat_x_assum `fn_ptr_ok P fn` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>

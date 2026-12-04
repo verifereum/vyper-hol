@@ -86,7 +86,6 @@ Proof
   drule_at (Pat `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) inl_fit_boundary_value_inst >>
   disch_then (qspecl_then [`ist'`, `ist`, `id`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
-  drule_all_then strip_assume_tac inl_fit_distinct_local_names >>
   qhdtm_assum `inl_site_boundary`
     (strip_assume_tac o REWRITE_RULE[inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
@@ -113,10 +112,7 @@ Proof
      qpat_assum `w.rw_frame.if_state = s.rc_state` (PURE_ONCE_REWRITE_TAC o single) >>
      strip_tac >> first_assum ACCEPT_TAC) >>
   `inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst` by
-    (pure_rewrite_tac[inl_effect_outputs_def] >> rpt conj_tac
-     >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
-     rpt gen_tac >> strip_tac >> qpat_assum `!g u v. _ ==> g.if_var u <> _` irule >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
+    (drule_all inl_fit_boundary_effect_outputs >> simp[]) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
   >- (qpat_assum `t.rc_inst.inst_operands = MAP _ _` (PURE_ONCE_REWRITE_TAC o single) >>
       simp_tac std_ss [LIST_REL_MAP2] >> irule EVERY2_refl >>
@@ -126,21 +122,6 @@ QED
 
 (* Recover the source value even on empty accesses. Keep its original mask
    until the use site decides whether it needs a scalar or an offset. *)
-Theorem memory_scalar_range_low[local]:
-  access_ok lo G f i st /\ ~in_revert_forward f st /\
-  (if writing then mem_write_ops i else mem_read_ops i) = SOME io /\
-  MEM (off,len) ((if writing then source_memory_write_ranges else source_memory_read_ranges) i st) /\
-  len <> 0 /\ op_prov G io.iao_ofst = NONE ==>
-  off + len <= lo
-Proof
-  strip_tac >> CCONTR_TAC >> `lo < off + len` by decide_tac >>
-  Cases_on `writing` >> fs[access_ok_def] >>
-  qpat_assum `!p n. MEM (p,n) _ /\ n <> 0 /\ lo < n+p ==> _`
-    (qspecl_then [`off`, `len`] mp_tac) >>
-  (impl_tac >- simp[]) >>
-  disch_then strip_assume_tac >> gvs[op_prov_def]
-QED
-
 (* The block-cleared function enforces access discipline at an uncut
    forwarding position. The alignment and accessed range are not changed. *)
 Theorem memory_aligned_range_bytes[local]:
@@ -157,17 +138,9 @@ Theorem memory_aligned_range_bytes[local]:
     inl_memory_demand w.rw_sites w.rw_dyn lo m (w2n x+k) (w2n y+k)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
-   (~rfp_cut_safe_at s.rc_fn s.rc_state ==>
-    access_ok lo s.rc_prov (s.rc_fn with fn_blocks := []) s.rc_inst s.rc_state)` by
-    metis_tac[inl_reach_aligned_def, inl_reach_guarded_def, inliner_guarded_access_def] >>
-  Cases_on `in_revert_forward s.rc_fn s.rc_state`
-  >- (qabbrev_tac `f = s.rc_fn with fn_blocks := []` >>
-      `access_ok lo s.rc_prov f s.rc_inst s.rc_state /\ ~in_revert_forward f s.rc_state` by
-        fs[Abbr `f`, in_revert_forward_def, lookup_block_def, FIND_thm] >>
-      conj_tac >- (strip_tac >> drule_all memory_scalar_range_low >> simp[]) >>
-      rpt strip_tac >> irule inl_reach_aligned_range_bytes >> metis_tac[]) >>
-  conj_tac >- (strip_tac >> drule_all memory_scalar_range_low >> simp[]) >>
+  `?f. access_ok lo s.rc_prov f s.rc_inst s.rc_state /\ ~in_revert_forward f s.rc_state` by
+    metis_tac[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_range_guard] >>
+  conj_tac >- (strip_tac >> drule_all inl_reach_range_source_bounds >> simp[]) >>
   rpt gen_tac >> strip_tac >> irule inl_reach_aligned_range_bytes >> metis_tac[]
 QED
 

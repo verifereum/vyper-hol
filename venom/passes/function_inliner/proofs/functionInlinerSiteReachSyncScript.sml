@@ -1,5 +1,7 @@
 Theory functionInlinerSiteReachSync
 Ancestors
+  memLocDefs codegenRel
+  simplifyCfgFramePrefixes simplifyCfgMergeSemantics
   frameRelocationCopyTaint functionInlinerSiteStep
   frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
@@ -27,9 +29,10 @@ Proof
   metis_tac[o1_fn_shape_def, inst_shape_ok_def]
 QED
 
-Theorem inl_reach_source_operands:
-  inliner_shape_ok C /\ o1_run_state_ok vs /\ i.inst_opcode <> PHI /\
+Theorem inl_reach_source_cursor:
+  inliner_shape_ok C /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s ==>
+  i.inst_opcode <> PHI /\
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
 Proof
   strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
@@ -37,7 +40,11 @@ Proof
     (irule scfg_frame_reachable_entry_root >>
      fs[inliner_shape_ok_def, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>
-  metis_tac[scfg_frame_operand_defined]
+  conj_tac
+  >- (drule_all scfg_frame_reach_decompose >> strip_tac >>
+      metis_tac[scfg_wf_prefix_instruction_nonphi]) >>
+  metis_tac[scfg_frame_operand_defined, scfg_frame_reach_decompose,
+            scfg_wf_prefix_instruction_nonphi]
 QED
 
 Theorem inl_reach_nonphi_source:
@@ -47,7 +54,7 @@ Theorem inl_reach_nonphi_source:
   !v. MEM (Var v) i.inst_operands ==> IS_SOME (lookup_var v s)
 Proof
   strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
-  metis_tac[inl_reach_source_operands]
+  metis_tac[inl_reach_source_cursor]
 QED
 
 Datatype:
@@ -415,4 +422,35 @@ Proof
   qpat_x_assum `C' = C with ctx_functions := fns` kall_tac >>
   simp[inl_reach_sync_def] >> disj1_tac >>
   irule inl_reach_entry_aligned >> gvs[Abbr`e`] >> metis_tac[]
+QED
+
+Theorem inl_reach_range_source_bounds:
+  (if writing then mem_write_ops i else mem_read_ops i) = SOME ops /\
+  MEM (off,len) ((if writing then source_memory_write_ranges
+                             else source_memory_read_ranges) i s) /\
+  len <> 0 /\ access_ok lo G f i s /\ ~in_revert_forward f s ==>
+  (op_prov G ops.iao_ofst = NONE ==> off + len <= lo) /\
+  (!b z. op_prov G ops.iao_ofst = SOME (b,z) ==> b <= off /\ off+len <= b+z)
+Proof
+  strip_tac >>
+  `lo < off+len \/ op_prov G ops.iao_ofst <> NONE ==>
+   ?v b z. ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (b,z) /\
+       b <= off /\ off + len <= b+z` by
+    (Cases_on `writing` >> fs[access_ok_def] >> metis_tac[SOME_11]) >>
+  Cases_on `ops.iao_ofst` >> fs[op_prov_def] >>
+  rename1 `FLOOKUP G v = NONE ==> _` >>
+  Cases_on `FLOOKUP G v` >> gvs[NOT_LESS] >> metis_tac[]
+QED
+
+Theorem inl_reach_range_guard:
+  inliner_guarded_access lo C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
+  (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
+  ?f. access_ok lo G f i s /\ ~in_revert_forward f s
+Proof
+  strip_tac >> fs[inliner_guarded_access_def] >>
+  `access_ok lo G fn i s /\
+    (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s)` by metis_tac[]
+  >- metis_tac[] >>
+  qexists_tac `fn with fn_blocks := []` >>
+  simp[in_revert_forward_def, lookup_block_def, FIND_thm]
 QED

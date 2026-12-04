@@ -38,20 +38,6 @@ Proof
   simp[inl_caller_pc_def, next_inst_def, LET_THM, ADD1]
 QED
 
-Theorem scalar_advance_available[local]:
-  EVERY (\g. inl_available g.if_var g.if_state t) (f::fs) /\
-  inl_effect_outputs f fs i j /\
-  FDOM sp.vs_vars = FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
-  FDOM tp.vs_vars = FDOM t.vs_vars UNION set j.inst_outputs /\
-  sp.vs_labels = t.vs_labels /\ tp.vs_labels = t.vs_labels ==>
-  EVERY (\g. inl_available g.if_var g.if_state (tp with vs_inst_idx := tk))
-    ((f with <|if_state := sp with vs_inst_idx := sk;
-               if_occ := H; if_prov := G; if_tvar := tv|>)::fs)
-Proof
-  simp[inl_effect_outputs_def, EVERY_MEM, inl_available_def, lookup_var_def,
-       FLOOKUP_DEF, MEM_MAP] >> metis_tac[]
-QED
-
 Theorem scalar_aligned_operands[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
   EVERY (\a. IS_SOME (eval_operand a s.rc_state)) s.rc_inst.inst_operands ==>
@@ -147,18 +133,17 @@ Proof
                                      inl_reach_guarded_def, inl_reach_active_def]) >>
   `occurrence_sites_step w.rw_owner w.rw_births s.rc_inst sp = w.rw_births` by
     simp[occurrence_sites_step_def] >>
-  `active_inst s.rc_fn si (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
-    (qpat_assum `active_inst s.rc_fn si sn` mp_tac >> simp[Abbr `sn`]) >>
+  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn
      w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H` by
-    (drule_all inl_reach_post_next >>
+    (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G`, Abbr `tn`, Abbr `sn`, Abbr `H`, occurrence_sites_step_def]) >>
   `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
     w.rw_occ_params H s.rc_stack s.rc_params G sn` by
-    (drule occurrence_annotation_next >>
+    (drule inl_reach_occurrence_post >>
      disch_then (qspecl_then [`sp`, `s.rc_inst`, `SUC s.rc_state.vs_inst_idx`, `0`, `C`] mp_tac) >>
-     simp[Abbr`G`, Abbr`H`, Abbr`sn`] >> metis_tac[]) >>
+     simp[Abbr`G`, Abbr`H`, Abbr`sn`, occurrence_sites_step_def] >> metis_tac[]) >>
   `inl_at_activation vs C' a'` by
     (fs[inl_at_activation_def, Abbr`a'`, Abbr`tns`] >> metis_tac[execution_prefix_next]) >>
   `inl_site_frame_position site f' w.rw_coframes a'` by
@@ -175,7 +160,7 @@ Proof
      simp[Abbr`G`, Abbr`H`, Abbr`tn`, ADD1, step_inst_base_preserves_inst_idx]) >>
   `EVERY (\g. inl_available g.if_var g.if_state tns) (f'::w.rw_coframes)` by
     (simp_tac (srw_ss()) [Abbr`f'`, Abbr`sn`, Abbr`tns`, Excl "EVERY_DEF"] >>
-     irule scalar_advance_available >>
+     irule inl_reach_post_available_shift >>
      qexistsl_tac [`s.rc_inst`, `t.rc_inst`, `t.rc_state`] >>
      fs[inl_available_def, EVERY_MEM] >> metis_tac[]) >>
   `inl_reach_frame_ghost w.rw_sites w.rw_dyn f' tG tt.t_var` by
