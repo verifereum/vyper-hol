@@ -139,16 +139,12 @@ Theorem inline_ptr_rewrite_params[local]:
         <| inst_opcode := ASSIGN; inst_operands := [EL (q + k) args] |>)
         ps,q + LENGTH ps)
 Proof
-  Induct >> simp[rewrite_inline_insts_def, param_insts_from_def,
-                 indexedListsTheory.MAPi_def, pairTheory.UNCURRY] >>
   rpt strip_tac >>
-  `q < LENGTH args /\ SUC q + LENGTH ps <= LENGTH args` by decide_tac >>
-  fs[param_inst_at_def] >>
-  simp[rewrite_inline_inst_def, clone_instruction_def, GSYM arithmeticTheory.ADD1] >>
-  irule indexedListsTheory.MAPi_CONG >>
-  simp[combinTheory.o_DEF] >> rpt strip_tac >>
-  rename1 `EL (j + SUC q) args` >>
-  `j + SUC q = SUC j + q` by decide_tac >> simp[]
+  `EVERY (\inst. is_param_opcode inst.inst_opcode)
+     (MAP (clone_instruction p labs) ps)` by
+    (simp[EVERY_MAP, clone_instruction_def] >>
+     metis_tac[inline_param_prefix_opcodes]) >>
+  simp[rewrite_inline_param_prefix, LIST_EQ_REWRITE, indexedListsTheory.EL_MAPi, EL_MAP]
 QED
 
 Theorem inline_ptr_canonical_parts[local]:

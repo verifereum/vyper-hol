@@ -52,20 +52,19 @@ Theorem inline_one_site_copies_dalloca:
   EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts callee) ==>
   EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts caller')
 Proof
-  Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
-  rename1 `find_invoke_site _ _ _ 0 = SOME (b,i)` >>
-  drule find_invoke_site_indices >> simp[] >> rpt strip_tac >>
-  qabbrev_tac `spliced = SND (inline_call_site
+  strip_tac >> drule inline_one_site_cases >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (assume_tac o CONJUNCT1)) >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  qabbrev_tac `raw = SND (inline_call_site
     (inline_prefix ist.is_inline_count)
     (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
     ist.is_next_inst_id caller callee b i)` >>
-  `EXISTS (\j. j.inst_opcode = DALLOCA) (fn_insts spliced)` by
-    (unabbrev_all_tac >> irule inline_call_site_copies_dalloca >> simp[]) >>
-  qpat_x_assum `EXISTS _ (fn_insts callee)` kall_tac >>
-  gvs[AllCaseEqs()] >>
+  `EXISTS (\j. j.inst_opcode = DALLOCA) (fn_insts raw)` by
+    (simp[Abbr `raw`] >> irule inline_call_site_copies_dalloca >> simp[]) >>
   fs[EXISTS_MEM] >>
-  rename1 `MEM inst (fn_insts spliced)` >>
+  rename1 `MEM inst (fn_insts raw)` >>
   qexists_tac `inst` >> simp[] >>
-  irule fix_inline_phis_retains_nonphi >> simp[]
+  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
+  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
+  fs[Abbr `raw`]
 QED

@@ -87,13 +87,13 @@ Theorem clone_blocks_return_arity:
     (r.inst_opcode = RET \/ r.inst_opcode = RETFMP) ==>
     raw_return_user_arity r = arity
 Proof
-  simp[clone_function_def, clone_basic_block_def, MEM_MAP,
-    fn_insts_def, MEM_fn_insts_blocks_iff] >> rpt strip_tac >>
-  gvs[MEM_MAP] >>
-  `raw_return_user_arity (clone_instruction p (fn_labels fn) y') =
-   raw_return_user_arity y'` by
-    (irule clone_instruction_return_arity >> gvs[clone_instruction_def]) >>
-  gvs[clone_instruction_def] >> metis_tac[]
+  rpt strip_tac >>
+  `MEM r (fn_insts (clone_function p fn))` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  drule clone_function_inst_origin >> strip_tac >>
+  `orig.inst_opcode = RET \/ orig.inst_opcode = RETFMP` by
+    gvs[clone_instruction_def] >>
+  gvs[clone_instruction_return_arity] >> metis_tac[]
 QED
 
 Theorem inline_call_site_vars_in:
@@ -110,47 +110,32 @@ Theorem inline_call_site_vars_in:
       (fn_insts (SND (inline_call_site p ret fresh caller callee b idx)))
 Proof
   rpt gen_tac >> strip_tac >>
-  `MEM bb caller.fn_blocks` by (fs[oEL_THM] >> metis_tac[EL_MEM]) >>
   `inst_vars_in P (EL idx bb.bb_instructions)` by
-    metis_tac[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff, EL_MEM] >>
-  `!b. MEM b caller.fn_blocks ==>
-    EVERY (inst_vars_in P) b.bb_instructions` by
-    metis_tac[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  drule inline_call_site_blocks >>
-  disch_then (qspecl_then [`ret`, `p`, `fresh`, `idx`, `callee`] assume_tac) >>
-  simp[fn_insts_def] >>
-  qmatch_goalsub_abbrev_tac `FST (rewrite_inline_blocks args outs ret clone 0)` >>
-  `EVERY (inst_vars_in P) (fn_insts_blocks
-      (FST (rewrite_inline_blocks args outs ret clone 0)))` by
-    (simp[EVERY_MEM, MEM_fn_insts_blocks_iff] >>
-     Cases_on `rewrite_inline_blocks args outs ret clone 0` >>
-     `EVERY (\bb. EVERY (inst_vars_in P) bb.bb_instructions) q` by
-       (irule rewrite_inline_blocks_vars_in >>
-        qexistsl [`args`, `clone`, `outs`, `0`, `r`, `ret`] >>
-        simp[Abbr `clone`, clone_blocks_vars_in] >>
-        conj_tac >- metis_tac[clone_blocks_return_arity, markerTheory.Abbrev_def] >>
-        gvs[Abbr `args`, Abbr `outs`, inst_vars_in_operands] >>
-        irule rotate_invoke_vars_in >> simp[]) >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  `MAP (inst_vars_in P) (fn_insts_blocks
-      (SND (renumber_inline_blocks (SUC fresh)
-        (FST (rewrite_inline_blocks args outs ret clone 0))))) =
-    MAP (inst_vars_in P) (fn_insts_blocks
-      (FST (rewrite_inline_blocks args outs ret clone 0)))` by
-    (irule inline_renumber_inst_projection >> simp[inst_vars_in_operands]) >>
-  `EVERY (inst_vars_in P) (fn_insts_blocks
-      (SND (renumber_inline_blocks (SUC fresh)
-        (FST (rewrite_inline_blocks args outs ret clone 0)))))` by
-    (pop_assum (mp_tac o AP_TERM ``EVERY I``) >>
-     simp[EVERY_MAP, combinTheory.o_DEF, SF ETA_ss]) >>
-  simp[EVERY_MEM, MEM_fn_insts_blocks_iff] >>
-  rpt strip_tac >> gvs[]
-  >- (drule MEM_LUPDATE_E >> strip_tac >> gvs[] >>
-      gvs[inst_vars_in_operands] >>
-      pure_rewrite_tac[GSYM inst_vars_in_operands] >>
-      metis_tac[MEM_TAKE, EVERY_MEM])
-  >- metis_tac[MEM_DROP_IMP, EVERY_MEM]
-  >> metis_tac[EVERY_MEM, MEM_fn_insts_blocks_iff]
+    (fs[oEL_THM, EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     metis_tac[EL_MEM]) >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  drule inline_call_site_fields_origin >> strip_tac
+  >- metis_tac[EVERY_MEM]
+  >- simp[inst_vars_in_operands] >>
+  gvs[] >>
+  `EVERY (\block. EVERY (inst_vars_in P) block.bb_instructions)
+     (FST (rewrite_inline_blocks
+       (rotate_invoke_ops (EL idx bb.bb_instructions).inst_operands)
+       (EL idx bb.bb_instructions).inst_outputs ret
+       (clone_function p callee).fn_blocks 0))` by
+    (Cases_on `rewrite_inline_blocks
+       (rotate_invoke_ops (EL idx bb.bb_instructions).inst_operands)
+       (EL idx bb.bb_instructions).inst_outputs ret
+       (clone_function p callee).fn_blocks 0` >>
+     simp[] >> irule rewrite_inline_blocks_vars_in >>
+     qexistsl [`rotate_invoke_ops (EL idx bb.bb_instructions).inst_operands`,
+       `(clone_function p callee).fn_blocks`, `(EL idx bb.bb_instructions).inst_outputs`,
+       `0`, `r`, `ret`] >>
+     simp[clone_blocks_vars_in] >>
+     conj_tac >- metis_tac[clone_blocks_return_arity] >>
+     fs[inst_vars_in_operands] >> irule rotate_invoke_vars_in >> simp[]) >>
+  fs[EVERY_MEM, MEM_fn_insts_blocks_iff, inline_inst_fields_def] >>
+  metis_tac[inst_vars_in_operands]
 QED
 
 Theorem fix_inline_phis_vars_in:
