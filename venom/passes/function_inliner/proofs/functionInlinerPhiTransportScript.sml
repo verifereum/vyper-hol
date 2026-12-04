@@ -158,7 +158,7 @@ Proof
   strip_tac >>
   drule_all inline_call_site_lookup_return >>
   disch_then (qspecl_then [`p`, `ist.is_next_inst_id`, `i`, `callee`] mp_tac) >>
-  strip_tac >> drule functionInlinerWfTheory.inline_one_site_SOME >>
+  strip_tac >> drule functionInlinerWfTheory.inline_one_site_cases >>
   simp[] >> strip_tac >> fs[oEL_THM] >> gvs[] >>
   irule inline_final_lookup_fields >> simp[]
 QED

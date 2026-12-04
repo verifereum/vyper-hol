@@ -5,22 +5,6 @@ Ancestors
   o1ContractSimplifyCfgSrcFrame contextCodegenRel venomInstProps
   venomExecSemantics venomInst venomWf venomState pred_set string list rich_list arithmetic
 
-(* Fetch existence follows from the endpoints' bounds, even at an
-   intermediate position (where the pair definition only asserts a guard). *)
-Theorem inl_reach_pair_interval_fetch[local]:
-  revert_forward_pair bb i j /\ i <= k /\ k <= j ==>
-  ?inst. get_instruction bb k = SOME inst /\
-    MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]
-Proof
-  strip_tac >>
-  `k < LENGTH bb.bb_instructions` by
-    (drule lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >>
-     strip_tac >> simp[] >> decide_tac) >>
-  `get_instruction bb k = SOME (EL k bb.bb_instructions)` by
-    simp[get_instruction_def] >>
-  drule_all revert_forward_pair_interval_opcode >> simp[] >> metis_tac[]
-QED
-
 (* Only one corridor can use a given instruction as an endpoint. *)
 Theorem inl_reach_pair_endpoint_unique[local]:
   revert_forward_pair bb i j /\ revert_forward_pair bb p q /\
@@ -93,8 +77,10 @@ Theorem inl_reach_forward_no_split[local]:
   ~(i <= site.site_index /\ site.site_index <= j)
 Proof
   strip_tac >> strip_tac >>
-  drule_all inl_reach_pair_interval_fetch >> strip_tac >>
-  fs[inl_site_layout_def, LET_THM] >> gvs[]
+  drule inl_revert_forward_ops >> strip_tac >>
+  qpat_x_assum `!k. i <= k /\ k <= j ==> _`
+    (qspec_then `site.site_index` mp_tac) >> simp[] >> strip_tac >>
+  fs[inl_site_layout_def, LET_THM] >> gvs[] >> strip_tac >> gvs[]
 QED
 
 (* Rewind just the program counters. The records are not meant to be

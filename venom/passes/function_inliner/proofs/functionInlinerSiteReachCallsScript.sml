@@ -44,13 +44,6 @@ Proof
        listTheory.EL_ZIP, listTheory.EL_MAP] >> metis_tac[listTheory.EL_MEM]
 QED
 
-Theorem inl_reach_call_geometry_push[local]:
-  ld_joint_geometry sites FEMPTY lo (owner::owners) ==>
-  ld_joint_geometry sites FEMPTY lo (n::owner::owners)
-Proof
-  simp[ld_joint_geometry_def] >> metis_tac[]
-QED
-
 Theorem inl_reach_call_saved_push[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
   inl_target_call C' w.rw_activation b ==>
@@ -694,7 +687,7 @@ Proof
         drule_all occ_frame_reachable_call >> simp[]) >>
      simp[inl_reach_call_occ_def] >> Cases_on `fn = site.site_caller` >>
      gvs[inl_caller_pc_def, LET_THM, inl_dynamic_geometry_def] >>
-     metis_tac[inl_reach_call_geometry_push]) >>
+     metis_tac[inl_joint_geometry_push_owner]) >>
   conj_tac >-
     (simp[inl_reach_call_frame_def, inl_reach_call_occ_def] >>
      irule occurrence_annotation_call >> asm_rewrite_tac[] >> metis_tac[]) >>
