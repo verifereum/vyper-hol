@@ -2,6 +2,7 @@ Theory functionInlinerSiteReachPrefixSource
 Ancestors
   functionInlinerSiteShape functionInlinerSiteReachSync functionInlinerSiteGuard functionInlinerContract
   functionInlinerSiteFitDynamic functionInlinerSiteRun functionInlinerSiteReachEffectInputs
+  functionInlinerSiteReachOperands
   contextRawReachable contextCodegenRel frameRawProjection ctxLookupAgreeHelpers
   o1ContractSimplifyCfgSrcFrame simplifyCfgFramePrefixes simplifyCfgMergeSemantics
   venomExecProofs venomInst venomWf o1PassContract unitShapeDefs unitTransformDefs list allocaFrontierBound ptrDiscipline
@@ -28,18 +29,11 @@ Theorem inl_reach_prefix_source_inst:
   inst_wf s.rc_inst /\ s.rc_inst.inst_opcode <> MEMTOP /\ s.rc_inst.inst_opcode <> OFFSET
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_prefix_source >> strip_tac >>
-  `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def,EVERY_MEM] >> metis_tac[]) >>
-  `fn_inst_wf s.rc_fn /\ fn_shape_ok s.rc_fn` by
-    metis_tac[inliner_reachable_fn_shape, o1_fn_shape_def] >>
-  conj_tac
-  >- (qpat_x_assum `MEM s.rc_inst (fn_insts s.rc_fn)`
-        (strip_assume_tac o REWRITE_RULE[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
-      fs[fn_inst_wf_def] >> metis_tac[]) >>
-  conj_tac
-  >- (fs[EVERY_MEM] >> res_tac >> metis_tac[fn_ptr_ok_def]) >>
-  fs[fn_shape_ok_def,EVERY_MEM] >> metis_tac[inst_shape_ok_def,MEM]
+  drule_all inl_reach_aligned_source >> strip_tac >>
+  drule_all inl_reach_source_shape >> strip_tac >>
+  simp[] >> conj_tac
+  >- (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[fn_ptr_ok_def]) >>
+  fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[inst_shape_ok_def, MEM]
 QED
 
 Theorem inl_reach_prefix_source_nonphi:

@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachCloneRestore
 Ancestors
+  functionInlinerSiteReplayReturnBind
   functionInlinerSiteReplayReturnFrames
   functionInlinerSiteReachSync functionInlinerSiteReachCalls
   functionInlinerSiteReachFrameFmp
@@ -54,7 +55,7 @@ Proof
      simp[inl_R_def, inl_vars_agree_def, inl_frontier_def, inl_paid_allocas_def,
           inl_reach_return_frame_def, ld_shared_agree_def, lookup_var_def, jump_to_def] >>
      strip_tac >> gvs[]) >>
-  drule_all inl_reach_return_effect_fields >>
+  drule_all inl_replay_bind_fields >>
   simp[inl_site_frame_position_def, inl_caller_pc_def, jump_to_def] >> strip_tac >> gvs[]
 QED
 
@@ -78,7 +79,7 @@ Proof
      qexistsl_tac [`outs`,`caller`,`first`,`callee`,`first`,`vals`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `sp.vs_fmp = caller.vs_fmp /\ sp.vs_params = caller.vs_params` by
-    metis_tac[inl_reach_return_effect_fields] >>
+    metis_tac[inl_replay_bind_fields] >>
   `tp.vs_params = first.vs_params /\ tp.vs_fmp = first.vs_fmp` by
     (qpat_assum `bind_outputs outs vals first = SOME tp` (mp_tac o MATCH_MP ld_bind_outputs_vars_only) >>
      disch_then (fn th => PURE_ONCE_REWRITE_TAC[th]) >> simp[]) >>

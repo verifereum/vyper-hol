@@ -74,8 +74,7 @@ Proof
 QED
 
 Triviality source_branch_fn_shape:
-  inliner_shape_ok C /\ C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME entry /\
+  inliner_shape_ok C /\
   frame_reachable vs C stk PG G tn fn i s ==>
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
   fn_phis_cover_preds fn /\
@@ -282,9 +281,7 @@ Triviality aligned_branch_context:
      EVERY (\op. !l. op = Label l ==> MEM l (fn_labels s.rc_fn)) j.inst_operands))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inliner_shape_ok C /\ inliner_site_fresh C ist /\
-   ?name entry. C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME entry`
-    by fs[inliner_guarded_site_inv_def] >>
+  `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
   `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   fs[inl_reach_aligned_def, inl_reach_active_def, inl_reach_guarded_def] >>

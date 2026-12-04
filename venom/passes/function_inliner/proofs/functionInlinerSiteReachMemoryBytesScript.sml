@@ -55,6 +55,15 @@ fun byte_demand_tac wr len =
        source_memory_write_ranges_def, fixed_source_write_range_def,
        sized_source_write_range_def]
 
+val byte_copy_arguments_tac =
+  (`?p q. eval_operand d ss = SOME p /\ eval_operand (M d) ts = SOME q` by byte_values_tac `d`) >>
+  (`?r u. eval_operand a ss = SOME r /\ eval_operand (M a) ts = SOME u` by byte_values_tac `a`) >>
+  (`?n m. eval_operand b ss = SOME n /\ eval_operand (M b) ts = SOME m` by byte_values_tac `b`) >>
+  (`op_taint tn d = {}` by byte_clean_tac `d`) >>
+  (`op_taint tn a = {}` by byte_clean_tac `a`) >>
+  (`op_taint tn b = {}` by byte_clean_tac `b`) >>
+  (`n = m` by byte_scalar_tac `b`)
+
 Theorem byte_inputs_from_values[local]:
   MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
@@ -110,35 +119,17 @@ Proof
   Cases_on `i.inst_opcode = MCOPY`
   >- (`?d a b. i.inst_operands = [d;a;b] /\ i.inst_outputs = []` by
         fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
-      `?p q. eval_operand d ss = SOME p /\ eval_operand (M d) ts = SOME q` by
-        byte_values_tac `d` >>
-      `?r u. eval_operand a ss = SOME r /\ eval_operand (M a) ts = SOME u` by
-        byte_values_tac `a` >>
-      `?n m. eval_operand b ss = SOME n /\ eval_operand (M b) ts = SOME m` by
-        byte_values_tac `b` >>
-      `op_taint tn d = {}` by byte_clean_tac `d` >>
-      `op_taint tn a = {}` by byte_clean_tac `a` >>
-      `op_taint tn b = {}` by byte_clean_tac `b` >>
-      `n = m` by byte_scalar_tac `b` >>
+      byte_copy_arguments_tac >>
       `!k. k < w2n n ==> R (w2n p+k) (w2n q+k)` by byte_demand_tac `T` `w2n n` >>
       `!k. k < w2n n ==> R (w2n r+k) (w2n u+k)` by byte_demand_tac `F` `w2n n` >>
       gvs[inl_reach_memory_inputs_def,eval_operands_def]) >>
   Cases_on `i.inst_opcode = EXTCODECOPY`
   >- (`?c d a b. i.inst_operands = [c;d;a;b] /\ i.inst_outputs = []` by
         fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
-      `?p q. eval_operand d ss = SOME p /\ eval_operand (M d) ts = SOME q` by
-        byte_values_tac `d` >>
-      `?r u. eval_operand a ss = SOME r /\ eval_operand (M a) ts = SOME u` by
-        byte_values_tac `a` >>
-      `?n m. eval_operand b ss = SOME n /\ eval_operand (M b) ts = SOME m` by
-        byte_values_tac `b` >>
+      byte_copy_arguments_tac >>
       `?x y. eval_operand c ss = SOME x /\ eval_operand (M c) ts = SOME y` by
         byte_values_tac `c` >>
-      `op_taint tn d = {}` by byte_clean_tac `d` >>
-      `op_taint tn a = {}` by byte_clean_tac `a` >>
-      `op_taint tn b = {}` by byte_clean_tac `b` >>
       `op_taint tn c = {}` by byte_clean_tac `c` >>
-      `n = m` by byte_scalar_tac `b` >>
       `r = u` by byte_scalar_tac `a` >>
       `x = y` by byte_scalar_tac `c` >>
       `!k. k < w2n n ==> R (w2n p+k) (w2n q+k)` by byte_demand_tac `T` `w2n n` >>
@@ -146,16 +137,7 @@ Proof
   Cases_on `i.inst_opcode` >> gvs[MEM] >>
   `?d a b. i.inst_operands = [d;a;b] /\ i.inst_outputs = []` by
     fs[inst_wf_def,LENGTH_EQ_NUM_compute] >>
-  `?p q. eval_operand d ss = SOME p /\ eval_operand (M d) ts = SOME q` by
-    byte_values_tac `d` >>
-  `?r u. eval_operand a ss = SOME r /\ eval_operand (M a) ts = SOME u` by
-    byte_values_tac `a` >>
-  `?n m. eval_operand b ss = SOME n /\ eval_operand (M b) ts = SOME m` by
-    byte_values_tac `b` >>
-  `op_taint tn d = {}` by byte_clean_tac `d` >>
-  `op_taint tn a = {}` by byte_clean_tac `a` >>
-  `op_taint tn b = {}` by byte_clean_tac `b` >>
-  `n = m` by byte_scalar_tac `b` >>
+  byte_copy_arguments_tac >>
   `r = u` by byte_scalar_tac `a` >>
   `!k. k < w2n n ==> R (w2n p+k) (w2n q+k)` by byte_demand_tac `T` `w2n n` >>
   gvs[inl_reach_memory_inputs_def,eval_operands_def]
