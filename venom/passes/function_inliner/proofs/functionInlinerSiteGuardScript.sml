@@ -150,6 +150,15 @@ Proof
        occurrence_env_ok_def, occurrence_saved_ok_def]
 QED
 
+Theorem inliner_guarded_access_from_discipline:
+  ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs ==>
+  inliner_guarded_access lo C vs
+Proof
+  strip_tac >> fs[ptr_discipline_def, inliner_uncut_rfp_checked_def] >>
+  simp[inliner_guarded_access_def] >> rpt gen_tac >> strip_tac >>
+  drule_then assume_tac guarded_frame_reachable_plain >> metis_tac[]
+QED
+
 Theorem inliner_guarded_frame_access:
   inliner_guarded_access lo C vs /\
   guarded_frame_reachable vs C stk PG G tn fn i s ==>
@@ -346,10 +355,7 @@ Theorem inliner_site_inv_guarded:
 Proof
   rpt gen_tac >> strip_tac >> drule_then assume_tac inliner_site_inv_wf >>
   fs[inliner_site_inv_def, mem_inv_raw_reachable] >>
-  `inliner_guarded_access lo C vs` by
-    (fs[ptr_discipline_def, inliner_uncut_rfp_checked_def] >>
-     simp[inliner_guarded_access_def] >> rpt gen_tac >> strip_tac >>
-     drule_then assume_tac guarded_frame_reachable_plain >> metis_tac[]) >>
+  `inliner_guarded_access lo C vs` by metis_tac[inliner_guarded_access_from_discipline] >>
   `!stk PG G tn fn inst s.
      guarded_frame_reachable vs C stk PG G tn fn inst s ==>
      s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\

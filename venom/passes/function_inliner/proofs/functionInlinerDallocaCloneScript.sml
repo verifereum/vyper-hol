@@ -64,7 +64,5 @@ Proof
   fs[EXISTS_MEM] >>
   rename1 `MEM inst (fn_insts raw)` >>
   qexists_tac `inst` >> simp[] >>
-  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
-  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
-  fs[Abbr `raw`]
+  drule inline_one_site_retains_spliced_nonphi >> disch_then drule >> fs[Abbr `raw`]
 QED

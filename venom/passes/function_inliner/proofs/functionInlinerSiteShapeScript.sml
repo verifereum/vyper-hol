@@ -129,8 +129,7 @@ Proof
   strip_tac >> drule inline_one_site_cases >>
   disch_then (REPEAT_TCL CHOOSE_THEN (assume_tac o CONJUNCT1)) >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
-  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
-  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
+  drule inline_one_site_retains_spliced_nonphi >> disch_then drule >>
   simp[inline_call_site_retains_noninvoke]
 QED
 
