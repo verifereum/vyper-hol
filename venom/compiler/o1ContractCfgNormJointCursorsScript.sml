@@ -54,14 +54,14 @@ End
 
 Theorem cfg_norm_schedule_list[local]:
   !fs gs.
-  LIST_REL (\sf tf. ?s t.
+  LIST_REL (\sf tf. ?s t rels.
     supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-    cfg_norm_function_supply s sf = (tf,t)) fs gs ==>
+    cfg_norm_function_supply s sf = SOME (tf,rels,t)) fs gs ==>
   ?schedules.
     MAP FST schedules = fs /\ MAP (FST o SND) schedules = gs /\
-    EVERY (\(sf,tf,rs). ?s t meta.
+    EVERY (\(sf,tf,rs). ?s t rels meta.
       supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-      cfg_norm_function_supply s sf = (tf,t) /\
+      cfg_norm_function_supply s sf = SOME (tf,rels,t) /\
       sf.fn_name = tf.fn_name /\ fn_entry_label sf = fn_entry_label tf /\
       rs <> [] /\ HD rs = (s,sf,meta) /\ LAST rs = (t,tf,NONE) /\
       LENGTH rs <= SUC (2 * LENGTH sf.fn_blocks) /\

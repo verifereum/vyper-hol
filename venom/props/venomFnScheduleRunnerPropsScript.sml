@@ -132,7 +132,7 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_first_effects:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
@@ -143,7 +143,7 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_first_invoke:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
@@ -154,7 +154,7 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_first_supply:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
@@ -167,13 +167,14 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_threads_current:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
     runner rpolicy pass observed s fn = SOME out /\
     run_configured_fn_pass_fold runner rpolicy passes unit
-      out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map) =
+      out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map)
+      (data_relabels ++ out.fpo_data_relabels) =
       SOME result
 Proof
   simp[run_configured_fn_pass_fold_def, AllCaseEqs()] >> metis_tac[]

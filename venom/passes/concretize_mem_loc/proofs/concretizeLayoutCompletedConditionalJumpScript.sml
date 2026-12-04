@@ -35,6 +35,7 @@ Proof
      drule origin_frame_erasure >> simp[]) >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     metis_tac[conditional_jump_operands, MEM] >>
+  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
   `?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)` by
     metis_tac[conditional_jump_execution, MEM] >>
   qexists `jump_to lbl t` >>

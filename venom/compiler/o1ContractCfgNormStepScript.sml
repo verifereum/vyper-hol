@@ -1001,7 +1001,7 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_o1_inv:
-  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   supply_o1_inv ctx s' fn'
 Proof
   strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
@@ -1012,8 +1012,8 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_o1_inv:
-  !n s fn fn' s'. supply_o1_inv ctx s fn /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==> supply_o1_inv ctx s' fn'
+  !n s fn fn' s' rels. supply_o1_inv ctx s fn /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==> supply_o1_inv ctx s' fn'
 Proof
   Induct >- simp[cfg_norm_iter_supply_def] >>
   rpt gen_tac >> strip_tac >>
@@ -1024,7 +1024,7 @@ Proof
 QED
 
 Theorem cfg_norm_function_supply_o1_inv:
-  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = (fn',s') ==>
+  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   supply_o1_inv ctx s' fn'
 Proof
   simp[cfg_norm_function_supply_def] >> metis_tac[cfg_norm_iter_supply_o1_inv]
@@ -1058,7 +1058,7 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_fresh_names:
-  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_supply_extends s s' /\ fresh_names_ok s fn fn'
 Proof
   strip_tac >>
@@ -1072,8 +1072,8 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_fresh_names:
-  !n s fn fn' s'. supply_o1_inv ctx s fn /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels. supply_o1_inv ctx s fn /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     cfg_supply_extends s s' /\ fresh_names_ok s fn fn'
 Proof
   Induct >- simp[cfg_norm_iter_supply_def, cfg_supply_extends_refl,
@@ -1089,14 +1089,14 @@ Proof
 QED
 
 Theorem cfg_norm_function_supply_fresh_names:
-  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = (fn',s') ==>
+  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   fresh_names_ok s fn fn'
 Proof
   simp[cfg_norm_function_supply_def] >> metis_tac[cfg_norm_iter_supply_fresh_names]
 QED
 
 Theorem cfg_norm_round_supply_entry_opcodes[local]:
-  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
   MAP (\i. i.inst_opcode) (fn_entry_insts fn)
 Proof
@@ -1107,8 +1107,8 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_entry_opcodes[local]:
-  !n s fn fn' s'. supply_o1_inv ctx s fn /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels. supply_o1_inv ctx s fn /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     MAP (\i. i.inst_opcode) (fn_entry_insts fn') =
     MAP (\i. i.inst_opcode) (fn_entry_insts fn)
 Proof
@@ -1128,7 +1128,7 @@ QED
    changes only terminator labels and PHI operands, so the head block
    keeps its opcode sequence. *)
 Theorem cfg_norm_function_supply_user_param_count:
-  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = (fn',s') ==>
+  supply_o1_inv ctx s fn /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   LENGTH (fn_user_param_insts fn') = LENGTH (fn_user_param_insts fn)
 Proof
   strip_tac >>

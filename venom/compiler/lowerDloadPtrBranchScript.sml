@@ -37,6 +37,7 @@ QED
 
 Theorem branch_step_transport[local]:
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
+  s.vs_labels = t.vs_labels /\
   (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t) /\
   step_inst fuel Ct i t = OK t1 ==>
   ?lbl. t1 = jump_to lbl t /\ step_inst fuel Cs i s = OK (jump_to lbl s)

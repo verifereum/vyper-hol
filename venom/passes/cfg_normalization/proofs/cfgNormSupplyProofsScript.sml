@@ -276,9 +276,9 @@ QED
 
 
 Theorem find_and_split_supply_contract:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_fn_supply_contract s fn' s'
 Proof
   Induct_on `bbs` >> rpt strip_tac
@@ -295,7 +295,7 @@ QED
 
 Theorem cfg_norm_round_supply_contract:
   ir_supply_inst_ok s /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_fn_supply_contract s fn' s'
 Proof
   simp[cfg_norm_round_supply_def] >>
@@ -922,11 +922,11 @@ Proof
 QED
 
 Theorem find_and_split_supply_covered:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_supply_covers_fn s' fn'
 Proof
   Induct_on `bbs` >> rpt strip_tac
@@ -951,7 +951,7 @@ QED
 Theorem cfg_norm_round_supply_covered:
   ir_supply_inst_ok s /\
   cfg_supply_covers_fn s fn /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_supply_covers_fn s' fn'
 Proof
   rpt strip_tac >>
@@ -1304,14 +1304,14 @@ QED
 
 
 Theorem find_and_split_supply_distinct:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
 Proof
   Induct_on `bbs` >> rpt gen_tac >> strip_tac
@@ -1335,7 +1335,7 @@ Theorem cfg_norm_round_supply_distinct:
   cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
   ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
 Proof
   strip_tac >>
@@ -1347,12 +1347,12 @@ QED
 
 
 Theorem cfg_norm_iter_supply_invariants:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     cfg_supply_extends s s' /\
     cfg_supply_covers_fn s' fn' /\
     ALL_DISTINCT (fn_labels fn') /\
@@ -1585,13 +1585,13 @@ QED
 
 
 Theorem find_and_split_supply_declared_preserved:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
     (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
     (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
@@ -1617,7 +1617,7 @@ Theorem cfg_norm_round_supply_declared_preserved:
   ir_supply_inst_ok s /\
   cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
   (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
   (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
@@ -1630,11 +1630,11 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_declared_preserved:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
     (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
     (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
@@ -1664,11 +1664,11 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_contract:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     cfg_fn_supply_contract s fn' s'
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
@@ -1707,7 +1707,7 @@ Theorem cfg_norm_function_supply_contract:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
   ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   cfg_fn_supply_contract s fn' s'
 Proof
   simp[cfg_norm_function_supply_def] >>
@@ -1718,7 +1718,7 @@ Theorem cfg_norm_function_supply_invariants:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
   ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
   ALL_DISTINCT (fn_labels fn') /\
   ALL_DISTINCT (fn_ir_inst_ids fn')
@@ -1764,11 +1764,11 @@ Proof
 QED
 
 Theorem cfg_norm_functions_supply_contract:
-  !fns s fns' s'.
+  !fns s fns' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
     EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
     EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns /\
-    cfg_norm_functions_supply s fns = (fns',s') ==>
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
     cfg_functions_supply_contract s fns' s' /\
     EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns' /\
     EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns'
@@ -1907,7 +1907,7 @@ Theorem cfg_norm_unit_supply_contract:
     unit.cu_context.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
     unit.cu_context.ctx_functions /\
-  cfg_norm_unit_supply s unit = (unit',s') ==>
+  cfg_norm_unit_supply s unit = SOME (unit',s') ==>
   cfg_unit_supply_contract s unit' s' /\
   EVERY (\fn. ALL_DISTINCT (fn_labels fn))
     unit'.cu_context.ctx_functions /\
@@ -1949,7 +1949,7 @@ Theorem cfg_norm_context_supply_contract:
   cfg_supply_covers_functions s ctx.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx.ctx_functions /\
-  cfg_norm_context_supply s ctx = (ctx',s') ==>
+  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
   cfg_functions_supply_contract s ctx'.ctx_functions s' /\
   EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx'.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx'.ctx_functions
@@ -1963,12 +1963,12 @@ QED
 
 
 Theorem find_and_split_supply_inst_ids_delta:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     ?new_ids.
       fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
       ALL_DISTINCT new_ids /\
@@ -1993,7 +1993,7 @@ QED
 Theorem cfg_norm_round_supply_inst_ids_delta:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   ?new_ids.
     fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
     ALL_DISTINCT new_ids /\
@@ -2007,11 +2007,11 @@ QED
 
 
 Theorem cfg_norm_iter_supply_inst_ids_delta:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     ?new_ids.
       fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
       ALL_DISTINCT new_ids /\
@@ -2057,7 +2057,7 @@ Theorem cfg_norm_function_supply_inst_ids_delta:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
   ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   ?new_ids.
     fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
     ALL_DISTINCT new_ids /\
@@ -2069,11 +2069,11 @@ QED
 
 
 Theorem cfg_norm_functions_supply_inst_ids_delta:
-  !fns s fns' s'.
+  !fns s fns' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
     EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
     ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids fns)) /\
-    cfg_norm_functions_supply s fns = (fns',s') ==>
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
     ?new_ids.
       ALL_DISTINCT new_ids /\
       EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
@@ -2139,7 +2139,7 @@ Theorem cfg_norm_context_supply_inst_ids_delta:
   cfg_supply_covers_functions s ctx.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
   ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
-  cfg_norm_context_supply s ctx = (ctx',s') ==>
+  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
   ?new_ids.
     ALL_DISTINCT new_ids /\
     EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
@@ -2160,7 +2160,7 @@ Theorem cfg_norm_unit_supply_inst_ids_delta:
   EVERY (\fn. ALL_DISTINCT (fn_labels fn))
     unit.cu_context.ctx_functions /\
   ALL_DISTINCT (unit_ir_inst_ids unit) /\
-  cfg_norm_unit_supply s unit = (unit',s') ==>
+  cfg_norm_unit_supply s unit = SOME (unit',s') ==>
   ?new_ids.
     ALL_DISTINCT new_ids /\
     EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
@@ -2183,7 +2183,7 @@ Theorem cfg_norm_context_supply_inst_ids_all_distinct:
   cfg_supply_covers_functions s ctx.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
   ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
-  cfg_norm_context_supply s ctx = (ctx',s') ==>
+  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
   ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions))
 Proof
   metis_tac[cfg_norm_context_supply_inst_ids_delta]
@@ -2194,7 +2194,7 @@ Theorem cfg_norm_unit_supply_inst_ids_all_distinct:
   EVERY (\fn. ALL_DISTINCT (fn_labels fn))
     unit.cu_context.ctx_functions /\
   ALL_DISTINCT (unit_ir_inst_ids unit) /\
-  cfg_norm_unit_supply s unit = (unit',s') ==>
+  cfg_norm_unit_supply s unit = SOME (unit',s') ==>
   ALL_DISTINCT (unit_ir_inst_ids unit')
 Proof
   metis_tac[cfg_norm_unit_supply_inst_ids_delta]
@@ -2213,7 +2213,7 @@ Theorem cfg_norm_configured_with_supply_contract:
     unit.cu_context.ctx_functions /\
   EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
     unit.cu_context.ctx_functions /\
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
   ?new_ids new_vars new_labels.
     s'.irs_used_inst_ids = new_ids ++ unit_ir_inst_ids unit /\
     ALL_DISTINCT new_ids /\
@@ -2252,7 +2252,7 @@ Theorem cfg_norm_configured_inst_ids_all_distinct:
   EVERY (\fn. ALL_DISTINCT (fn_labels fn))
     unit.cu_context.ctx_functions /\
   ALL_DISTINCT (unit_ir_inst_ids unit) /\
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
   ALL_DISTINCT (unit_ir_inst_ids unit')
 Proof
   rpt strip_tac >>
@@ -2281,8 +2281,8 @@ Proof
 QED
 
 Theorem find_and_split_supply_metadata:
-  !bbs fn s fn' changed s'.
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+  !bbs fn s fn' changed s' rels.
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     fn_identity_metadata_eq fn' fn /\
     fn_static_input_eq fn' fn /\
     fn_static_layout_eq fn' fn /\
@@ -2302,7 +2302,7 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_metadata:
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   fn_identity_metadata_eq fn' fn /\
   fn_static_input_eq fn' fn /\
   fn_static_layout_eq fn' fn /\
@@ -2313,8 +2313,8 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_metadata:
-  !n s fn fn' s'.
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels.
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     fn_identity_metadata_eq fn' fn /\
     fn_static_input_eq fn' fn /\
     fn_static_layout_eq fn' fn /\
@@ -2344,7 +2344,7 @@ Proof
 QED
 
 Theorem cfg_norm_function_supply_metadata:
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   fn_identity_metadata_eq fn' fn /\
   fn_static_input_eq fn' fn /\
   fn_static_layout_eq fn' fn /\
@@ -2355,8 +2355,8 @@ Proof
 QED
 
 Theorem cfg_norm_functions_supply_metadata:
-  !s fns fns' s'.
-    cfg_norm_functions_supply s fns = (fns',s') ==>
+  !s fns fns' s' rels.
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
     LIST_REL
       (\fn' fn.
          fn_identity_metadata_eq fn' fn /\
@@ -2375,7 +2375,7 @@ Proof
 QED
 
 Theorem cfg_norm_configured_metadata:
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
   LIST_REL
     (\fn' fn.
        fn_identity_metadata_eq fn' fn /\
@@ -2604,9 +2604,9 @@ QED
 
 
 Theorem find_and_split_supply_invoke_labels_subset:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
           (MAP FST (fcg_scan_function fn'))
 Proof
@@ -2624,10 +2624,10 @@ Proof
 QED
 
 Theorem find_and_split_supply_invoke_labels:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
   Induct_on `bbs` >> rpt gen_tac >> strip_tac
@@ -2645,7 +2645,7 @@ QED
 
 
 Theorem cfg_norm_round_supply_invoke_labels_subset:
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
         (MAP FST (fcg_scan_function fn'))
 Proof
@@ -2657,7 +2657,7 @@ QED
 
 Theorem cfg_norm_round_supply_invoke_labels:
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
   rpt strip_tac >>
@@ -2688,11 +2688,11 @@ Proof
 QED
 
 Theorem find_and_split_supply_labels_distinct:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     ALL_DISTINCT (fn_labels fn')
 Proof
   Induct_on `bbs` >> rpt gen_tac >> strip_tac
@@ -2711,7 +2711,7 @@ QED
 Theorem cfg_norm_round_supply_labels_distinct:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   ALL_DISTINCT (fn_labels fn')
 Proof
   rpt strip_tac >>
@@ -2723,8 +2723,8 @@ QED
 
 
 Theorem cfg_norm_iter_supply_invoke_labels_subset:
-  !n s fn fn' s'.
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels.
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
           (MAP FST (fcg_scan_function fn'))
 Proof
@@ -2745,10 +2745,10 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_invoke_labels:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
@@ -2777,7 +2777,7 @@ QED
 
 
 Theorem cfg_norm_function_supply_invoke_labels_subset:
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
         (MAP FST (fcg_scan_function fn'))
 Proof
@@ -2788,7 +2788,7 @@ QED
 Theorem cfg_norm_function_supply_invoke_labels:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
   simp[cfg_norm_function_supply_def] >>
@@ -2797,10 +2797,10 @@ QED
 
 
 Theorem cfg_norm_iter_supply_label_invariants:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
     ALL_DISTINCT (fn_labels fn')
 Proof
@@ -2832,7 +2832,7 @@ QED
 Theorem cfg_norm_function_supply_label_invariants:
   ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
   ALL_DISTINCT (fn_labels fn')
 Proof
@@ -2842,10 +2842,10 @@ QED
 
 
 Theorem cfg_norm_functions_supply_invoke_labels:
-  !s fns fns' s'.
+  !s fns fns' s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
     EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
-    cfg_norm_functions_supply s fns = (fns',s') ==>
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
     MAP (\fn. MAP FST (fcg_scan_function fn)) fns' =
     MAP (\fn. MAP FST (fcg_scan_function fn)) fns
 Proof
@@ -2874,7 +2874,7 @@ QED
 Theorem cfg_norm_configured_invoke_labels:
   EVERY (\fn. ALL_DISTINCT (fn_labels fn))
     unit.cu_context.ctx_functions /\
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
   MAP (\fn. MAP FST (fcg_scan_function fn))
       unit'.cu_context.ctx_functions =
   MAP (\fn. MAP FST (fcg_scan_function fn))
@@ -3033,10 +3033,10 @@ Proof
 QED
 
 Theorem find_and_split_supply_no_raw[local]:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     cfg_blocks_no_raw fn.fn_blocks /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_blocks_no_raw fn'.fn_blocks
 Proof
   Induct_on `bbs` >> rpt gen_tac >> strip_tac
@@ -3059,7 +3059,7 @@ QED
 
 Theorem cfg_norm_round_supply_no_raw[local]:
   cfg_blocks_no_raw fn.fn_blocks /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_blocks_no_raw fn'.fn_blocks
 Proof
   rpt strip_tac >>
@@ -3069,9 +3069,9 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_no_raw[local]:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     cfg_blocks_no_raw fn.fn_blocks /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     cfg_blocks_no_raw fn'.fn_blocks
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
@@ -3083,8 +3083,9 @@ Proof
 QED
 
 Theorem cfg_norm_function_supply_no_raw_fmp_ops:
-  no_raw_fmp_ops fn ==>
-  no_raw_fmp_ops (FST (cfg_norm_function_supply s fn))
+  no_raw_fmp_ops fn /\
+  cfg_norm_function_supply s fn = SOME (out,rels,s') ==>
+  no_raw_fmp_ops out
 Proof
   simp[venomInstTheory.no_raw_fmp_ops_def,venomInstTheory.fn_insts_def,
        GSYM cfg_blocks_no_raw_fn_insts,cfg_norm_function_supply_def] >>

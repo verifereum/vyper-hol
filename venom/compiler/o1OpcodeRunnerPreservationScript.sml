@@ -14,13 +14,13 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_opcode_every[local]:
-  !passes s fn labels fn' labels' s'.
+  !passes s fn labels relabels fn' labels' relabels' s'.
   (!pass u supply f out.
     MEM pass passes /\ runner rpolicy pass u supply f = SOME out /\
     EVERY (\i. P i.inst_opcode) (fn_insts f) ==>
     EVERY (\i. P i.inst_opcode) (fn_insts out.fpo_function)) /\
-  run_configured_fn_pass_fold runner rpolicy passes unit s fn labels =
-    SOME (fn',labels',s') /\
+  run_configured_fn_pass_fold runner rpolicy passes unit s fn labels relabels =
+    SOME (fn',labels',relabels',s') /\
   EVERY (\i. P i.inst_opcode) (fn_insts fn) ==>
   EVERY (\i. P i.inst_opcode) (fn_insts fn')
 Proof

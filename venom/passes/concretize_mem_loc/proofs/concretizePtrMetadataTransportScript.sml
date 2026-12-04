@@ -43,7 +43,9 @@ Proof
 QED
 
 Theorem ptr_find_split_mems[local]:
-  !bbs fn s. (FST (find_and_split_supply fn s bbs)).fn_mems_used = fn.fn_mems_used
+  !bbs fn s out changed rels s'.
+    find_and_split_supply fn s bbs = SOME (out,changed,rels,s') ==>
+    out.fn_mems_used = fn.fn_mems_used
 Proof
   Induct >> simp[find_and_split_supply_def] >> rpt gen_tac >>
   IF_CASES_TAC >- simp[] >>
@@ -53,7 +55,9 @@ Proof
 QED
 
 Theorem ptr_cfg_iter_mems[local]:
-  !n s fn. (FST (cfg_norm_iter_supply n s fn)).fn_mems_used = fn.fn_mems_used
+  !n s fn out rels s'.
+    cfg_norm_iter_supply n s fn = SOME (out,rels,s') ==>
+    out.fn_mems_used = fn.fn_mems_used
 Proof
   Induct >> simp[cfg_norm_iter_supply_def] >> rpt gen_tac >>
   Cases_on `cfg_norm_round_supply s fn` >>

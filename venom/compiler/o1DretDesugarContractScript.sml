@@ -47,7 +47,8 @@ QED
 Theorem dret_desugar_step_identity[local]:
   fn_pass_step rpolicy (CFP_Simple VP_DretDesugar) observed s fn out /\
   no_dret fn ==>
-  out = <| fpo_function := fn; fpo_label_map := []; fpo_supply := s |>
+  out = <| fpo_function := fn; fpo_label_map := [];
+           fpo_data_relabels := []; fpo_supply := s |>
 Proof
   rw[fn_pass_step_def] >> gvs[dret_desugar_function_identity]
 QED

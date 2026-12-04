@@ -188,11 +188,11 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_chain:
-  !passes k s fn label_map fn' label_map' s' s0 fn0.
+  !passes k s fn label_map rels fn' label_map' rels' s' s0 fn0.
     rows_step_contracts_from R rpolicy k passes /\ R k fn /\
     EVERY (\g. ?j. R j g) unit.cu_context.ctx_functions /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy passes
-      unit s fn label_map = SOME (fn', label_map', s') /\
+      unit s fn label_map rels = SOME (fn', label_map', rels', s') /\
     o1_ctx_shape unit.cu_context /\
     MEM fn.fn_name (ctx_fn_names unit.cu_context) /\
     o1_fn_shape unit.cu_context fn /\ fn.fn_name = fn0.fn_name /\

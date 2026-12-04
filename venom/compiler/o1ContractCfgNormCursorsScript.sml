@@ -125,7 +125,7 @@ QED
 Theorem cfg_norm_cursors_ready_body:
   cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,z),pending)::cursors) /\
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (next_fn,T,s1) /\
+  cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s1) /\
   insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -153,7 +153,7 @@ QED
 Theorem cfg_norm_cursors_entry_body:
   cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,v),pending)::cursors) /\
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (next_fn,T,s1) /\
+  cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s1) /\
   insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -168,9 +168,9 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_cursors:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   ?rounds meta. rounds <> [] /\ HD rounds = (s,fn,meta) /\
     LAST rounds = (s',fn',NONE) /\ LENGTH rounds <= SUC n /\
     !C cs v inst. fn_entry_state fn cs /\ enters_block fn' cs v /\
@@ -223,7 +223,7 @@ QED
 
 Theorem cfg_norm_function_supply_cursors:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   ?rounds meta. rounds <> [] /\ HD rounds = (s,fn,meta) /\
     LAST rounds = (s',fn',NONE) /\ LENGTH rounds <= SUC (2 * LENGTH fn.fn_blocks) /\
     !C cs v inst. fn_entry_state fn cs /\ enters_block fn' cs v /\

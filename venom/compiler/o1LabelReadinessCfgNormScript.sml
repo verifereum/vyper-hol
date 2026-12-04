@@ -81,10 +81,10 @@ Proof
 QED
 
 Theorem find_split_label_absent[local]:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
   cfg_label_absent "runtime_begin" fn /\
   EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-  find_and_split_supply fn s bbs = (fn',changed,s') ==>
+  find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
   cfg_label_absent "runtime_begin" fn'
 Proof
   Induct_on `bbs` >> rpt strip_tac
@@ -101,9 +101,9 @@ Proof
 QED
 
 Theorem iter_label_absent[local]:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   cfg_label_absent "runtime_begin" fn /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   cfg_label_absent "runtime_begin" fn'
 Proof
   Induct >> rpt strip_tac

@@ -148,7 +148,7 @@ QED
 
 Theorem run_configured_fn_pass_fold_cons_step:
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    (pass::passes) unit s fn labels = SOME result /\
+    (pass::passes) unit s fn labels data_relabels = SOME result /\
   ir_supply_covers_unit s
     (unit with cu_context := unit.cu_context with ctx_functions :=
        MAP (\f. if f.fn_name = fn.fn_name then fn else f)
@@ -163,7 +163,8 @@ Theorem run_configured_fn_pass_fold_cons_step:
          MAP (\f. if f.fn_name = fn.fn_name then out.fpo_function else f)
            unit.cu_context.ctx_functions) /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy passes
-      unit out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map) =
+      unit out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map)
+      (data_relabels ++ out.fpo_data_relabels) =
       SOME result
 Proof
   simp[run_configured_fn_pass_fold_def, AllCaseEqs()] >> rpt strip_tac >>
@@ -177,14 +178,15 @@ QED
 Theorem run_configured_fn_passes_success:
   run_configured_fn_passes runner rpolicy passes name unit s = SOME (unit',s') ==>
   ir_supply_covers_unit s unit /\ unit_labels_wf unit' /\
-  ?fn fn' labels fns.
+  ?fn fn' labels data_relabels fns mapped.
     lookup_unique_function name unit.cu_context.ctx_functions = SOME fn /\
-    run_configured_fn_pass_fold runner rpolicy passes unit s fn [] =
-      SOME (fn',labels,s') /\
+    run_configured_fn_pass_fold runner rpolicy passes unit s fn [] [] =
+      SOME (fn',labels,data_relabels,s') /\
     replace_unique_function name fn' unit.cu_context.ctx_functions = SOME fns /\
     apply_unit_label_map labels
       (unit with cu_context := unit.cu_context with ctx_functions := fns) =
-      SOME unit'
+      SOME mapped /\
+    unit' = apply_unit_data_relabels data_relabels mapped
 Proof
   simp[run_configured_fn_passes_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
@@ -474,11 +476,11 @@ Proof
 QED
 
 Theorem contracted_fold_invariant:
-  !passes k s fn labels fn' labels' s' name.
+  !passes k s fn labels relabels fn' labels' relabels' s' name.
     rows_step_contracts_from R rpolicy k passes /\ R k fn /\
     EVERY (\g. ?j. R j g) unit.cu_context.ctx_functions /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy passes
-      unit s fn labels = SOME (fn',labels',s') /\
+      unit s fn labels relabels = SOME (fn',labels',relabels',s') /\
     o1_ctx_shape unit.cu_context /\ o1_fn_shape unit.cu_context fn /\
     fn.fn_name = name /\
     (!h id. MEM h unit.cu_context.ctx_functions /\ h.fn_name <> name /\

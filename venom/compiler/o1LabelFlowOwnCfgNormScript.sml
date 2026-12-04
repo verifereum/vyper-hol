@@ -116,7 +116,7 @@ Theorem cfg_norm_round_code_end_uses:
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/
     (i.inst_opcode = CODECOPY /\ ?dst sz.
       i.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x)) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   (!i x. MEM i (fn_insts fn') /\ MEM (Var x) i.inst_operands /\
     code_end_var fn' x ==>
@@ -135,14 +135,14 @@ Proof
 QED
 
 Theorem cfg_norm_iter_code_end_uses:
-  !n s fn fn' s'.
+  !n s fn fn' rels s'.
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   (!i x. MEM i (fn_insts fn) /\ MEM (Var x) i.inst_operands /\
     code_end_var fn x ==>
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/
     (i.inst_opcode = CODECOPY /\ ?dst sz.
       i.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x)) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   (!i x. MEM i (fn_insts fn') /\ MEM (Var x) i.inst_operands /\
     code_end_var fn' x ==>

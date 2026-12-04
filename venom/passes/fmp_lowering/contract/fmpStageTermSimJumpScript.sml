@@ -46,6 +46,7 @@ QED
 
 Theorem jump_success_transport[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+  s.vs_labels = t.vs_labels /\
   ~s.vs_halted /\ ~t.vs_halted /\
   (!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
           eval_operand op t = SOME x) /\
@@ -71,7 +72,8 @@ Theorem fmp_stage_jump_result:
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
   strip_tac >>
-  `~t.vs_halted` by gvs[fmp_stage_rel_def] >>
+  `~t.vs_halted /\ s.vs_labels = t.vs_labels` by
+    gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   irule jump_success_transport >> simp[] >>
   conj_tac
   >- (rpt strip_tac >> irule jump_operand_transport >> metis_tac[]) >>

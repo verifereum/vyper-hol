@@ -71,11 +71,11 @@ Proof
 QED
 
 Theorem cfg_find_split_opcode_predicate[local]:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
   P ASSIGN /\ P JMP /\
   EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn.fn_blocks /\
   EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-  find_and_split_supply fn s bbs = (fn',changed,s') ==>
+  find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
   EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn'.fn_blocks
 Proof
   rpt gen_tac >> strip_tac >>
@@ -88,7 +88,7 @@ QED
 Theorem cfg_round_opcode_predicate[local]:
   P ASSIGN /\ P JMP /\
   EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn.fn_blocks /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn'.fn_blocks
 Proof
   strip_tac >> gvs[cfg_norm_round_supply_def] >>
@@ -97,10 +97,10 @@ Proof
 QED
 
 Theorem cfg_iter_opcode_predicate[local]:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   P ASSIGN /\ P JMP /\
   EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn.fn_blocks /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn'.fn_blocks
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
@@ -113,8 +113,9 @@ QED
 
 Theorem cfg_norm_function_supply_opcode_predicate:
   P ASSIGN /\ P JMP /\
-  (!i. MEM i (fn_insts fn) ==> P i.inst_opcode) ==>
-  !i. MEM i (fn_insts (FST (cfg_norm_function_supply s fn))) ==> P i.inst_opcode
+  (!i. MEM i (fn_insts fn) ==> P i.inst_opcode) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  !i. MEM i (fn_insts fn') ==> P i.inst_opcode
 Proof
   simp[GSYM EVERY_MEM, fn_insts_def, fn_insts_EVERY_block,
        cfg_norm_function_supply_def] >>
@@ -124,8 +125,9 @@ QED
 
 Theorem cfg_norm_function_supply_opcode_absence:
   (op = RETURNDATACOPY \/ op = CREATE \/ op = CREATE2) /\
-  (!i. MEM i (fn_insts fn) ==> i.inst_opcode <> op) ==>
-  !i. MEM i (fn_insts (FST (cfg_norm_function_supply s fn))) ==>
+  (!i. MEM i (fn_insts fn) ==> i.inst_opcode <> op) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  !i. MEM i (fn_insts fn') ==>
       i.inst_opcode <> op
 Proof
   strip_tac >> ho_match_mp_tac cfg_norm_function_supply_opcode_predicate >> gvs[]

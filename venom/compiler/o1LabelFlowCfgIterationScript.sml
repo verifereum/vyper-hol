@@ -7,7 +7,7 @@ Ancestors
 Theorem cfg_norm_round_supply_label_flow_invariants:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   label_flow_ok (ctx with ctx_functions := [fn]) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   label_flow_ok (ctx with ctx_functions := [fn'])
 Proof
@@ -23,10 +23,10 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_label_flow_invariants:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   label_flow_ok (ctx with ctx_functions := [fn]) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   label_flow_ok (ctx with ctx_functions := [fn'])
 Proof
@@ -43,7 +43,7 @@ QED
 Theorem cfg_norm_function_supply_label_flow_ok:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   label_flow_ok (ctx with ctx_functions := [fn]) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   label_flow_ok (ctx with ctx_functions := [fn'])
 Proof
   simp[cfg_norm_function_supply_def] >>

@@ -11,6 +11,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalJump concretiz
 
 Theorem conditional_jump_execution:
   MEM inst.inst_opcode [JNZ; DJMP] /\
+  s.vs_labels = t.vs_labels /\
   (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
   step_inst_base inst s = OK post ==>
   ?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)
@@ -129,6 +130,7 @@ Proof
   `inst.inst_outputs = []` by
     (qpat_x_assum `inst_wf inst` mp_tac >> gvs[MEM] >>
      simp[inst_wf_def, venomInstTheory.opcode_case_def] >> metis_tac[]) >>
+  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
   drule_all conditional_jump_execution >> strip_tac >> gvs[] >>
   `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
          joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
