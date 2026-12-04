@@ -42,7 +42,7 @@ Proof
                 imported_expr_main_constructor_calls]
 QED
 
-Triviality imported_stmt_main_constructor_calls:
+Theorem imported_stmt_main_constructor_calls:
   (!s. imported_stmt_refs_ok s ==> ~MEM (NONE,"__init__") (int_calls_stmt s)) /\
   (!ss. imported_stmts_refs_ok ss ==> ~MEM (NONE,"__init__") (int_calls_stmts ss))
 Proof
