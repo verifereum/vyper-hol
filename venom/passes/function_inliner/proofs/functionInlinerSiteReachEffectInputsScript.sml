@@ -14,26 +14,26 @@ Ancestors
   venomExecSemantics venomExecProofs venomState venomWf venomInst
   finite_map list pred_set arithmetic words option pair
 
-Theorem aligned_effect_outputs[local]:
+Theorem inl_reach_aligned_effect_fields:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inl_reach_aligned vs C C' lo D site s t w /\
-  MEM s.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
+  ~MEM s.rc_inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+  ~is_param_opcode s.rc_inst.inst_opcode ==>
+  t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ wf_function t.rc_fn /\
+  inl_operands_mapped w.rw_frame.if_var s.rc_inst t.rc_inst /\
   inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
   `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `~MEM s.rc_inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
-   ~is_param_opcode s.rc_inst.inst_opcode` by
-    (qpat_x_assum `MEM _ _` mp_tac >> simp[MEM] >> strip_tac >> simp[is_param_opcode_def]) >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>
   drule_at (Pat `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) inl_fit_boundary_value_inst >>
   disch_then (qspecl_then [`ist'`, `ist`, `id`] mp_tac) >>
   simp[] >> strip_tac >>
   `t.rc_inst.inst_outputs = MAP w.rw_frame.if_var s.rc_inst.inst_outputs` by metis_tac[] >>
-  drule_all inl_fit_boundary_effect_outputs >> simp[]
+  drule_all inl_fit_boundary_effect_outputs >> simp[] >> metis_tac[]
 QED
 
 Theorem aligned_effect_qualify[local]:
@@ -282,7 +282,9 @@ Proof
   >- (qpat_x_assum `MEM s.rc_inst.inst_opcode _` mp_tac >>
       simp[MEM] >> strip_tac >> fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
   conj_tac
-  >- (drule_all aligned_effect_outputs >> simp[]) >>
+  >- (`~MEM s.rc_inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+       ~is_param_opcode s.rc_inst.inst_opcode` by fs[MEM, is_param_opcode_def] >>
+      drule_all inl_reach_aligned_effect_fields >> simp[]) >>
   `!op. MEM op s.rc_inst.inst_operands ==>
      op_taint s.rc_taint op = {} /\
      (!v. op = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v)` by

@@ -59,9 +59,6 @@ Theorem inl_reach_aligned_memory_shape:
     inl_memory_demand w.rw_sites w.rw_dyn lo {} a' b' ==> (a = a' <=> b = b'))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
-  `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule_all inl_reach_aligned_operands >>
   disch_then (strip_assume_tac o BETA_RULE o REWRITE_RULE[LET_THM]) >>
   drule memory_opcode_qualifiers >> disch_then (strip_assume_tac o REWRITE_RULE[MEM, DE_MORGAN_THM]) >>
@@ -81,18 +78,14 @@ Proof
      qpat_assum `_ ==> t.rc_inst.inst_operands = _ /\ _` mp_tac >>
      simp[MEM] >> disch_then (qspec_then `op` mp_tac) >> simp[]) >>
   qpat_x_assum `_ ==> t.rc_inst.inst_operands = _ /\ _` kall_tac >>
+  drule_all inl_reach_aligned_effect_fields >> strip_tac >>
   qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>
-  drule_at (Pat `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) inl_fit_boundary_value_inst >>
-  disch_then (qspecl_then [`ist'`, `ist`, `id`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
   qhdtm_assum `inl_site_boundary`
     (strip_assume_tac o REWRITE_RULE[inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
   `inliner_shape_ok C` by metis_tac[inliner_guarded_shape_ptr] >>
   drule_all_then strip_assume_tac inl_reach_nonphi_source >>
-  qpat_x_assum `w.rw_activation.ia_inst = t.rc_inst` SUBST_ALL_TAC >>
-  qpat_x_assum `w.rw_activation.ia_fn = t.rc_fn` SUBST_ALL_TAC >>
   qhdtm_x_assum `inl_operands_mapped`
     (assume_tac o REWRITE_RULE[inl_operands_mapped_def]) >>
   `inst_wf t.rc_inst` by
@@ -111,8 +104,6 @@ Proof
      simp_tac std_ss [inl_R_def, LET_THM, HD] >>
      qpat_assum `w.rw_frame.if_state = s.rc_state` (PURE_ONCE_REWRITE_TAC o single) >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst` by
-    (drule_all inl_fit_boundary_effect_outputs >> simp[]) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
   >- (qpat_assum `t.rc_inst.inst_operands = MAP _ _` (PURE_ONCE_REWRITE_TAC o single) >>
       simp_tac std_ss [LIST_REL_MAP2] >> irule EVERY2_refl >>

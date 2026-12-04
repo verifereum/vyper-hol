@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachScalarPrefix
 Ancestors
+  functionInlinerSiteReachEffectInputs
   functionInlinerSiteReachPrefix functionInlinerSiteReachPrefixSource
   functionInlinerSiteReachScalar functionInlinerSiteReachScalarInputs
   functionInlinerSiteReachScalarBinaryInputs functionInlinerSiteScalarStep
@@ -23,9 +24,6 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_reach_prefix_source >> strip_tac >>
   drule_all inl_reach_prefix_source_inst >> strip_tac >>
-  `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def,LET_THM] >>
-  `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def,o1_initial_state_ok_def] >>
   `~MEM s.rc_inst.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
     (Cases_on `s.rc_inst.inst_opcode` >> fs[inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def]) >>
   `s.rc_inst.inst_opcode <> PHI` by fs[MEM] >>
@@ -46,14 +44,8 @@ Proof
       `inl_map_operand I = I` by simp[inl_map_operand_id] >>
       simp[inl_effect_outputs_def, pred_setTheory.INJ_DEF] >> metis_tac[]) >>
   `~is_param_opcode s.rc_inst.inst_opcode` by metis_tac[] >>
-  qhdtm_assum `inl_reach_aligned` (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>
-  drule_all inl_fit_boundary_value_inst >> strip_tac >>
-  `t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\
-   t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands /\
-   t.rc_inst.inst_outputs = MAP w.rw_frame.if_var s.rc_inst.inst_outputs` by
-    metis_tac[inl_operands_mapped_def] >>
-  `inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst` by
-    (drule_all inl_fit_boundary_effect_outputs >> simp[]) >>
+  drule_all inl_reach_aligned_effect_fields >> strip_tac >>
+  fs[inl_operands_mapped_def] >>
   qpat_x_assum `inst_wf s.rc_inst` mp_tac >>
   qpat_x_assum `inl_scalar_opcode _` mp_tac >>
   simp[inst_wf_def] >>
