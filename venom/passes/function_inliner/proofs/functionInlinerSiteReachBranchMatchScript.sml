@@ -168,23 +168,10 @@ Resume inl_reach_aligned_branch_match[selector]:
   gen_tac >> strip_tac >>
   `?y. lookup_var v s.rc_state = SOME y` by
     metis_tac[scfg_frame_operand_defined, optionTheory.IS_SOME_EXISTS] >>
-  `!u. ~retpc_use_ok s.rc_inst u` by simp[retpc_use_ok_def] >>
-  `~retpc_var s.rc_fn v` by metis_tac[ld_active_operand_non_retpc] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
-  `op_taint s.rc_taint (Var v) = {}` by
-    (drule ld_numeric_operand_untainted >>
-     disch_then (qspec_then `Var v` mp_tac) >> simp[]) >>
-  `~MEM s.rc_inst.inst_opcode [INVOKE; LT; GT; EQ] /\
-   ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
-   (!ops. mem_read_ops s.rc_inst = SOME ops \/ mem_write_ops s.rc_inst = SOME ops ==>
-          ops.iao_ofst <> Var v)` by
-    simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
-  `op_prov s.rc_prov (Var v) = NONE /\ op_prov w.rw_occ (Var v) = NONE` by
-    metis_tac[inl_scalar_operand_provenance] >>
+  `MEM s.rc_inst.inst_opcode [JNZ;DALLOCA]` by simp[] >>
+  drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
   `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
    w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels` by fs[inl_R_def, LET_THM] >>
   `(s.rc_taint with t_var := w.rw_frame.if_tvar) = s.rc_taint` by

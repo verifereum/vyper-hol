@@ -8,46 +8,6 @@ Ancestors
   contextCodegenRel codegenRel venomExecSemantics venomState venomInst venomWf
   arithmetic words finite_map pred_set list
 
-(* Even though ILOAD and ISTORE have memory ranges, their operands
-   are excluded from the static pointer support. *)
-Triviality inl_fit_immutable_operand_prov:
-  frame_reachable vs C stk PG G tn fn i s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\
-  MEM i.inst_opcode [ILOAD;ISTORE] ==>
-  !op. MEM op i.inst_operands ==> op_prov G op = NONE
-Proof
-  strip_tac >> gen_tac >> disch_tac >>
-  drule frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >>
-  simp[] >> strip_tac >>
-  `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
-  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v = NONE` >>
-  `v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-     strip_tac >> qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-     fs[MEM] >> metis_tac[]) >>
-  fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
-QED
-
-Triviality inl_fit_storage_operand_prov:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  active_inst fn i s /\ MEM op i.inst_operands /\
-  MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE] ==>
-  op_prov G op = NONE /\ op_prov H op = NONE
-Proof
-  strip_tac >> Cases_on `MEM i.inst_opcode [ILOAD;ISTORE]`
-  >- (drule occ_frame_reachable_projection >> strip_tac >>
-      `op_prov G op = NONE` by
-       (drule_all inl_fit_immutable_operand_prov >> disch_then irule >> simp[]) >>
-      drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-      Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
-  drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
-  (impl_tac >- (fs[MEM] >> simp[is_pointer_preserving_op_def, mem_read_ops_def,
-                                mem_write_ops_def] >> metis_tac[])) >> simp[]
-QED
-
 Triviality inl_fit_storage_source_args:
   MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE] /\
   inst_wf i /\ step_inst_base i s = OK post ==>

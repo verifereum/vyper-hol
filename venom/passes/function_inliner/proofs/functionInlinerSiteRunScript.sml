@@ -2082,6 +2082,20 @@ Proof
   simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]
 QED
 
+Theorem inl_eval_mapped_operand_vars:
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
+  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  strip_tac >>
+  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
+  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
+  simp[inl_map_operand_case]
+QED
+
 Theorem inl_eval_mapped_operand:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\
   f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -2093,9 +2107,7 @@ Proof
   strip_tac >>
   `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
     (drule inl_R_vars_labels >> simp[]) >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  simp[inl_map_operand_case]
+  drule_all inl_eval_mapped_operand_vars >> simp[]
 QED
 
 Definition inl_operands_mapped_def:

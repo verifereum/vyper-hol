@@ -124,25 +124,6 @@ Proof
   rpt gen_tac >> strip_tac >> drule_all_then ACCEPT_TAC aligned_effect_empty_mask_injective
 QED
 
-Theorem memory_immutable_prov[local]:
-  frame_reachable vs C stk PG G tn fn i st /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ active_inst fn i st /\
-  MEM i.inst_opcode [ILOAD;ISTORE] /\ MEM a i.inst_operands ==>
-  op_prov G a = NONE
-Proof
-  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
-  drule frame_reachable_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  `fn_ptr_ok P fn /\ MEM i (fn_insts fn)` by
-    metis_tac[EVERY_MEM, active_inst_mem_fn_insts] >>
-  `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_assum `fn_ptr_ok P fn` mp_tac >>
-     simp_tac (srw_ss()) [fn_ptr_ok_def] >> strip_tac >>
-     first_x_assum (qspec_then `i` mp_tac) >> simp[] >> fs[MEM] >> metis_tac[]) >>
-  Cases_on `a` >> simp[op_prov_def] >>
-  fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
-QED
-
 (* Recover the source value even on empty accesses. Keep its original mask
    until the use site decides whether it needs a scalar or an offset. *)
 Theorem memory_scalar_range_low[local]:
@@ -251,7 +232,7 @@ Proof
   >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
       `op_prov s.rc_prov a = NONE` by
         (qpat_x_assum `MEM s.rc_inst.inst_opcode [ILOAD;ISTORE] \/ _` strip_assume_tac
-         >- (irule memory_immutable_prov >> rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
+         >- (drule inl_fit_immutable_operand_prov >> metis_tac[]) >>
          drule inl_scalar_operand_provenance >> disch_then (qspec_then `a` mp_tac) >>
          (impl_tac >- metis_tac[]) >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
       `op_prov w.rw_occ a = NONE` by

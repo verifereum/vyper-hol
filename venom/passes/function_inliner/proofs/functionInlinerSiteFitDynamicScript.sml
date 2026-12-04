@@ -35,18 +35,10 @@ Theorem inl_fit_branch_alloc_operand_clean:
   op_prov G op = NONE /\ op_prov H op = NONE /\ op_taint tn op = {} /\
   (!v. op = Var v ==> ~retpc_var fn v)
 Proof
-  strip_tac >>
-  `op_prov G op = NONE /\ op_prov H op = NONE` by
-    (drule inl_annotated_scalar_operand_provenance >>
-     disch_then (qspec_then `op` mp_tac) >>
-     fs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
-     metis_tac[]) >>
-  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
-    fs[MEM] >>
-  `op_taint tn op = {}` by metis_tac[taint_ok_operand_exclusion] >>
-  simp[] >> gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
-  conj_tac >- simp[] >>
-  qexistsl_tac [`i`, `s`] >> gvs[retpc_use_ok_def]
+  strip_tac >> irule inl_fit_ordinary_scalar_operand >>
+  goal_assum (drule_at (Pat `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  fs[MEM] >> simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
+  metis_tac[]
 QED
 
 Theorem inl_fit_dynamic_size:

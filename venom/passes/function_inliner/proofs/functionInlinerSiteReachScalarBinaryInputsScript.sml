@@ -1,5 +1,6 @@
 Theory functionInlinerSiteReachScalarBinaryInputs
 Ancestors
+  functionInlinerSiteFitOrdinarySupport
   functionInlinerSiteScalarStep functionInlinerSiteReachSync
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteRel
   functionInlinerSiteGuard functionInlinerContract functionInlinerSiteFitDynamic
@@ -24,18 +25,6 @@ Proof
   drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem scalar_evaluated_agreement[local]:
-  inl_R lo D tn sites dyn clones (f::fs) t /\ f.if_tvar = tn.t_var /\
-  (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
-  eval_operand op f.if_state = SOME x /\
-  eval_operand (inl_map_operand f.if_var op) t = SOME y ==>
-  inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
-    (op_taint tn op) x y
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_eval_mapped_operand >> simp[]
 QED
 
 Theorem scalar_affine_nonpointer[local]:
@@ -81,59 +70,6 @@ Proof
   disch_then (qspecl_then [`u`, `w`] mp_tac) >>
   qpat_x_assum `MEM (Var v) _` mp_tac >>
   gvs[inl_scalar_compare_def, op_prov_def] >> metis_tac[]
-QED
-
-Theorem scalar_compare_relocated[local]:
-  inl_value_agree sites dyn h1 (SOME (b,sz)) {} x y /\
-  inl_value_agree sites dyn h2 (SOME (b,sz)) {} z q /\
-  occurrence_param_ok (dyn_floor C vs) B owners h1 (SOME (b,sz)) /\
-  occurrence_param_ok (dyn_floor C vs) B owners h2 (SOME (b,sz)) /\
-  ld_joint_erasure sites B /\ ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn st tt /\
-  0 < sz /\ b <= w2n x /\ w2n x <= b + sz /\ b <= w2n z /\ w2n z <= b + sz ==>
-  (x = z <=> y = q) /\ (w2n x < w2n z <=> w2n y < w2n q) /\
-  (w2n z < w2n x <=> w2n q < w2n y)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `!base size c. FLOOKUP dyn (base,size) = SOME c ==>
-     base+size < dimword (:256) /\ c+size < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
-  `ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))` by
-    (Cases_on `ctx_has_dalloca C`
-     >- metis_tac[] >>
-     `?id. h1 = SOME id` by
-       (Cases_on `h1` >> gvs[dyn_floor_def, occurrence_param_ok_def] >> decide_tac) >>
-     `?b1 c sz1. FLOOKUP sites id = SOME (b1,c,sz1)` by
-       fs[inl_value_agree_def, ld_value_agree_pointer] >>
-     fs[dyn_floor_def, ld_dyn_floor_ok_def, ld_joint_geometry_def] >>
-     `lo <= b1 /\ b1 + sz1 < dimword (:256)` by metis_tac[] >>
-     conj_tac >- decide_tac >> rpt strip_tac >>
-     metis_tac[LESS_IMP_LESS_OR_EQ]) >>
-  irule inl_same_site_comparisons >>
-  qexistsl_tac [`B`, `b`, `dyn`, `dyn_floor C vs`, `h1`, `h2`, `lo`, `owners`, `sites`, `sz`] >>
-  fs[ld_dyn_floor_ok_def, ld_joint_geometry_def] >> metis_tac[]
-QED
-
-Theorem scalar_masked_selectors[local]:
-  taint_ok fn tn i st /\ inl_scalar_masked i.inst_opcode /\
-  i.inst_operands = [a;b] /\ eval_operand a st = SOME x /\ eval_operand b st = SOME z ==>
-  (i.inst_opcode <> MUL ==> op_taint tn a = {}) /\
-  (i.inst_opcode = MUL ==>
-    (op_taint tn a = {} \/ (op_taint tn b = {} /\ (z = 0w \/ z = 1w))) /\
-    (op_taint tn b = {} \/ (op_taint tn a = {} /\ (x = 0w \/ x = 1w))))
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `taint_ok _ _ _ _`
-    (assume_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >>
-  Cases_on `i.inst_opcode = MUL`
-  >- (simp[] >> conj_tac
-      >- (first_x_assum (qspec_then `a` mp_tac) >> simp[] >>
-          metis_tac[optionTheory.SOME_11]) >>
-      first_x_assum (qspec_then `b` mp_tac) >> simp[] >>
-      metis_tac[optionTheory.SOME_11]) >>
-  gvs[inl_scalar_masked_def] >>
-  first_x_assum (qspec_then `a` mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_reach_aligned_scalar_binary_inputs:
@@ -184,9 +120,9 @@ Proof
      inl_value_agree w.rw_sites w.rw_dyn
        (op_prov w.rw_frame.if_occ op) (op_prov w.rw_frame.if_prov op)
        (op_taint s.rc_taint op) x y` by
-    (rpt strip_tac >> irule scalar_evaluated_agreement >>
+    (rpt strip_tac >>
      `!v. op = Var v ==> ~retpc_var w.rw_frame.if_fn v` by metis_tac[] >>
-     simp[] >> metis_tac[]) >>
+     drule_all inl_eval_mapped_operand >> metis_tac[optionTheory.SOME_11]) >>
   `inl_value_agree w.rw_sites w.rw_dyn
        (op_prov w.rw_frame.if_occ a) (op_prov w.rw_frame.if_prov a)
        (op_taint s.rc_taint a) x y /\
@@ -223,7 +159,7 @@ Resume inl_reach_aligned_scalar_binary_inputs[compare]:
   drule_all scalar_compare_source >> strip_tac
   >- (gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]) >>
   qmatch_asmsub_rename_tac `SOME (pb0:num,extent0:num)` >>
-  irule scalar_compare_relocated >>
+  irule inl_fit_compare_same_prov >>
   qexistsl_tac [`w.rw_births`, `C`, `pb0`, `w.rw_dyn`,
     `op_prov w.rw_frame.if_occ a`, `op_prov w.rw_frame.if_occ b`,
     `lo`, `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`,
@@ -245,7 +181,8 @@ Resume inl_reach_aligned_scalar_binary_inputs[masked]:
        `w.rw_occ_stack`, `w.rw_owner`, `s.rc_fn`, `s.rc_inst`, `w.rw_next`,
        `s.rc_state`, `s.rc_stack`, `s.rc_taint`, `vs`] >>
      simp[] >> metis_tac[]) >>
-  drule_all scalar_masked_selectors >>
+  `MEM s.rc_inst.inst_opcode [SHL;SHR;SAR;MUL]` by simp[inl_scalar_masked_def] >>
+  drule_all inl_fit_masked_binary_side >>
   gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 

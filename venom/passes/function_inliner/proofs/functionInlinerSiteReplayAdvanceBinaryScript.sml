@@ -132,73 +132,6 @@ Proof
   simp[word_agree_except_def]
 QED
 
-Theorem inl_advance_compare_provenance[local]:
-  frame_reachable vs C stk PG G tn fn i s /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  active_inst fn i s /\ MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
-  access_ok lo G f0 i s /\ eval_operand a s = SOME x /\ eval_operand b s = SOME z ==>
-  (op_prov G a = NONE /\ op_prov G b = NONE) \/
-  ?base span. op_prov G a = SOME (base,span) /\ op_prov G b = SOME (base,span) /\
-    0 < span /\ base <= w2n x /\ w2n x <= base + span /\
-    base <= w2n z /\ w2n z <= base + span
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  Cases_on `op_prov G a = NONE /\ op_prov G b = NONE` >- metis_tac[] >>
-  `?p. MEM p i.inst_operands /\ op_prov G p <> NONE` by (simp[] >> metis_tac[]) >>
-  disj2_tac >>
-  `?v. p = Var v /\ v IN FDOM G` by (Cases_on `p` >> fs[op_prov_def, FLOOKUP_DEF]) >>
-  `mem_read_ops i = NONE /\ mem_write_ops i = NONE /\
-   ~is_pointer_preserving_op i.inst_opcode /\ i.inst_opcode <> INVOKE` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
-     simp[mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
-  `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
-    (drule_then (qspec_then `P` mp_tac) frame_reachable_prov_support >> simp[]) >>
-  `fn_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
-  `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
-  `v IN fn_pv P fn` by metis_tac[SUBSET_DEF] >>
-  `?u w. i.inst_operands = [Var u; Var w]` by
-    (qpat_x_assum `ptr_use_ok _ _ _`
-       (qspec_then `v` mp_tac o CONJUNCT2 o REWRITE_RULE [ptr_use_ok_def]) >>
-     asm_rewrite_tac[optionTheory.NOT_SOME_NONE, optionTheory.NOT_NONE_SOME] >> metis_tac[]) >>
-  `i.inst_opcode = LT \/ i.inst_opcode = GT \/ i.inst_opcode = EQ` by fs[] >>
-  qpat_x_assum `access_ok _ _ _ _ _`
-    (qspecl_then [`u`,`w`] mp_tac o CONJUNCT2 o REWRITE_RULE [access_ok_def]) >>
-  gvs[op_prov_def, FLOOKUP_DEF] >> metis_tac[]
-QED
-
-Theorem inl_advance_compare_values[local]:
-  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
-  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\ lo <= dimword (:256) /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
-  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
-  inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
-  inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w /\
-  (op_prov f.if_prov a = NONE /\ op_prov f.if_prov b = NONE \/
-   ?base span. op_prov f.if_prov a = SOME (base,span) /\ op_prov f.if_prov b = SOME (base,span) /\
-     0 < span /\ base <= w2n x /\ w2n x <= base + span /\ base <= w2n z /\ w2n z <= base + span) ==>
-  (x = z <=> y = w) /\ (w2n x < w2n z <=> w2n y < w2n w) /\ (w2n z < w2n x <=> w2n w < w2n y)
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `!op. occurrence_param_ok (dyn_floor C vs) B owners (op_prov f.if_occ op) (op_prov f.if_prov op)` by
-    metis_tac[occurrence_op_erasure] >>
-  qpat_x_assum `_ \/ ?base span. _` strip_assume_tac
-  >- (first_x_assum (fn th => MAP_EVERY mp_tac [Q.SPEC `a` th,Q.SPEC `b` th]) >>
-      simp[occurrence_param_ok_def] >> rpt strip_tac >>
-      fs[inl_value_agree_def] >> imp_res_tac word_agree_except_empty >> gvs[]) >>
-  `ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))` by
-    metis_tac[inl_advance_floor_geometry] >>
-  drule inl_advance_dynamic_ranges_bound >> strip_tac >>
-  rename1 `op_prov f.if_prov a = SOME (base_addr,span)` >>
-  `occurrence_param_ok (dyn_floor C vs) B owners (op_prov f.if_occ a) (SOME (base_addr,span)) /\
-   occurrence_param_ok (dyn_floor C vs) B owners (op_prov f.if_occ b) (SOME (base_addr,span))` by metis_tac[] >>
-  `inl_value_agree sites dyn (op_prov f.if_occ a) (SOME (base_addr,span)) {} x y /\
-   inl_value_agree sites dyn (op_prov f.if_occ b) (SOME (base_addr,span)) {} z w` by fs[] >>
-  irule inl_same_site_comparisons >>
-  map_every qexists_tac [`B`, `base_addr`, `dyn`, `dyn_floor C vs`, `op_prov f.if_occ a`,
-                         `op_prov f.if_occ b`, `lo`, `owners`, `sites`, `span`] >>
-  fs[ld_dyn_floor_ok_def] >> metis_tac[]
-QED
-
 Theorem inl_advance_compare_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
@@ -215,13 +148,19 @@ Theorem inl_advance_compare_effect:
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
   advance_binary_values_tac >>
-  drule_all inl_advance_compare_provenance >> disch_then assume_tac >>
+  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `(op_prov f.if_prov a = NONE /\ op_prov f.if_prov b = NONE) \/
+   ?base span. op_prov f.if_prov a = SOME (base,span) /\
+     op_prov f.if_prov b = SOME (base,span) /\ 0 < span /\
+     base <= w2n x /\ w2n x <= base + span /\
+     base <= w2n z /\ w2n z <= base + span` by
+    (drule_all inl_fit_comparison_provenance >> metis_tac[optionTheory.SOME_11]) >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
   drule_all inl_advance_binary_clean_taint >> strip_tac >>
   qpat_x_assum `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` kall_tac >>
   `inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
    inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w` by fs[] >>
-  drule_all inl_advance_compare_values >> strip_tac >>
+  drule_all inl_fit_comparison_values >> strip_tac >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE bool_ss [LET_THM] inl_compare_step) >> fs[]
 QED

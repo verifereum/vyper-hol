@@ -6,34 +6,6 @@ Ancestors
   contextCodegenRel codegenRel allocaFrontierBound memLocDefs venomWf venomInst venomExecSemantics
   venomState frameRelocationGuardedValues finite_map list pred_set arithmetic
 
-Theorem inl_advance_storage_no_prov[local]:
-  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  active_inst fn i s /\ MEM op i.inst_operands /\
-  MEM i.inst_opcode [SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE] ==>
-  op_prov G op = NONE /\ op_prov H op = NONE
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  Cases_on `MEM i.inst_opcode [ILOAD;ISTORE]`
-  >- (drule occ_frame_reachable_projection >> strip_tac >>
-      drule frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-      `fn_ptr_ok P fn /\ MEM i (fn_insts fn)` by metis_tac[EVERY_MEM, active_inst_mem_fn_insts] >>
-      `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P fn` by
-        (qpat_x_assum `fn_ptr_ok P fn`
-           (qspec_then `i` mp_tac o el 2 o CONJUNCTS o REWRITE_RULE [fn_ptr_ok_def]) >>
-         fs[] >> metis_tac[]) >>
-      `op_prov G op = NONE` by
-        (Cases_on `op` >> simp[op_prov_def, FLOOKUP_DEF] >> fs[SUBSET_DEF] >> metis_tac[]) >>
-      drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
-      simp[occurrence_param_ok_def]) >>
-  `mem_read_ops i = NONE /\ mem_write_ops i = NONE /\
-   ~is_pointer_preserving_op i.inst_opcode /\ ~MEM i.inst_opcode [INVOKE;LT;GT;EQ]` by
-    (qpat_x_assum `MEM i.inst_opcode [SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE]` mp_tac >>
-     simp[] >> strip_tac >> fs[mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
-  drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >> simp[] >> metis_tac[]
-QED
-
 Theorem inl_advance_storage_argument[local]:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -46,7 +18,7 @@ Theorem inl_advance_storage_argument[local]:
   ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
       word_agree_except (op_taint tn op) x y /\ (op_taint tn op = {} ==> x = y)
 Proof
-  strip_tac >> drule_all inl_advance_storage_no_prov >> strip_tac >>
+  strip_tac >> drule_all inl_fit_storage_operand_prov >> strip_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by fs[] >>
   drule_all inl_advance_memory_argument >> strip_tac >>
   qpat_x_assum `inl_value_agree _ _ _ _ _ _ _` mp_tac >>

@@ -252,23 +252,6 @@ Proof
   simp[in_revert_forward_def, lookup_block_def, FIND_thm]
 QED
 
-Theorem inl_reach_range_frame_eval[local]:
-  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
-  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
-  eval_operand op f.if_state = SOME x /\
-  eval_operand (inl_map_operand f.if_var op) t = SOME y ==>
-  inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
-    (op_taint tn op) x y
-Proof
-  strip_tac >>
-  `inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-    simp[inl_map_operand_case] >>
-  drule_all inl_eval_operand >>
-  disch_then (qspec_then `tn` strip_assume_tac) >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  gvs[]
-QED
-
 Theorem inl_reach_range_backward[local]:
   occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -319,7 +302,7 @@ Proof
   `eval_operand (inl_map_operand f.if_var ops.iao_ofst) t = SOME y` by metis_tac[] >>
   `eval_operand ops.iao_ofst f.if_state = SOME x` by simp[] >>
   `f.if_state.vs_labels = t.vs_labels` by simp[] >>
-  drule_all inl_reach_range_frame_eval >> simp[]
+  drule_all inl_eval_mapped_operand_vars >> metis_tac[optionTheory.SOME_11]
 QED
 
 (* The matched-instruction observation and forwarding implication are supplied

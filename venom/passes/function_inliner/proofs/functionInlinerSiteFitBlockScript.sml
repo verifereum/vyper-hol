@@ -185,9 +185,9 @@ Proof
       `inl_available f.if_var sp tp` by
        (`MAP (\i. i.inst_outputs) (TAKE (phi_prefix_length ys) ys) =
          MAP (\i. MAP f.if_var i.inst_outputs) (TAKE (phi_prefix_length xs) xs)` by
-          (qpat_x_assum `MAP inline_inst_fields _ = _` mp_tac >>
-           PURE_ONCE_REWRITE_TAC [LIST_EQ_REWRITE] >>
-           simp[EL_MAP, inline_inst_fields_def] >> metis_tac[]) >>
+          (qpat_assum `MAP inline_inst_fields _ = _`
+             (mp_tac o Q.AP_TERM `MAP (SND o SND)`) >>
+           simp[MAP_MAP_o, combinTheory.o_DEF, inline_inst_fields_def]) >>
         metis_tac[inl_phis_available]) >>
       fs[inl_available_def, lookup_var_def]) >>
   fs[EVERY_MEM, inl_available_def, lookup_var_def] >>
