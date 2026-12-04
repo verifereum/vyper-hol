@@ -21,6 +21,7 @@ Theorem inl_reach_aligned_effect_fields:
   ~is_param_opcode s.rc_inst.inst_opcode ==>
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ wf_function t.rc_fn /\
   inl_operands_mapped w.rw_frame.if_var s.rc_inst t.rc_inst /\
+  t.rc_inst.inst_outputs = MAP w.rw_frame.if_var s.rc_inst.inst_outputs /\
   inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>

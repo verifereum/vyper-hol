@@ -564,6 +564,8 @@ Proof
    step_inst fuel C' a.ia_inst a.ia_state = OK tp /\
    active_inst a.ia_fn nj (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by
     simp[Abbr `tnew`] >>
+  `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx)` by
+    (qpat_assum `active_inst s.rc_fn ni sn` mp_tac >> simp[Abbr `sn`]) >>
   drule_all inl_reach_memory_activation_advance >> strip_tac >>
   `a'.ia_state = tnew` by
     (qpat_x_assum `a'.ia_state = _` mp_tac >> simp[Abbr `tnew`]) >>

@@ -85,7 +85,6 @@ Proof
   qhdtm_assum `inl_site_boundary`
     (strip_assume_tac o REWRITE_RULE[inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  `inliner_shape_ok C` by metis_tac[inliner_guarded_shape_ptr] >>
   drule_all_then strip_assume_tac inl_reach_nonphi_source >>
   qhdtm_x_assum `inl_operands_mapped`
     (assume_tac o REWRITE_RULE[inl_operands_mapped_def]) >>
