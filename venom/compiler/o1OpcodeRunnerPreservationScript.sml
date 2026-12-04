@@ -27,8 +27,10 @@ Proof
   Induct_on `passes`
   >- simp[run_configured_fn_pass_fold_def] >>
   rpt gen_tac >> strip_tac >>
-  gvs[run_configured_fn_pass_fold_def, AllCaseEqs()] >>
-  first_x_assum irule >> simp[] >> metis_tac[]
+  drule run_configured_fn_pass_fold_threads_current >> strip_tac >>
+  `EVERY (\i. P i.inst_opcode) (fn_insts out.fpo_function)` by
+    (qpat_assum `!pass u supply f out. _` irule >> simp[] >> metis_tac[]) >>
+  first_x_assum irule >> simp[] >> metis_tac[MEM]
 QED
 
 Theorem apply_unit_label_map_selected_opcodes[local]:
@@ -57,16 +59,19 @@ Theorem run_configured_fn_passes_selected_opcodes[local]:
   (!f. MEM f unit'.cu_context.ctx_functions /\ selected f.fn_name ==>
        EVERY (\i. P i.inst_opcode) (fn_insts f))
 Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[run_configured_fn_passes_def, AllCaseEqs()] >>
+  strip_tac >>
+  drule o1FnScheduleDecompHelpersTheory.run_configured_fn_passes_success >>
+  strip_tac >> simp[apply_unit_data_relabels_context] >>
   drule apply_unit_label_map_selected_opcodes >>
   disch_then (qspecl_then [`selected`,`P`] assume_tac) >>
   rpt strip_tac >> first_x_assum irule >> simp[] >>
-  gvs[replace_unique_function_def, AllCaseEqs(), MEM_MAP] >>
-  rpt strip_tac >> gvs[] >>
+  drule o1FnScheduleDecompHelpersTheory.replace_unique_function_MAP >>
+  strip_tac >> simp[MEM_MAP, PULL_EXISTS] >>
+  qx_gen_tac `original` >> Cases_on `original.fn_name = name` >>
+  simp[] >> strip_tac >>
   drule lookup_unique_function_member >> strip_tac >>
-  drule run_configured_fn_pass_fold_opcode_every >>
-  metis_tac[]
+  `EVERY (\i. P i.inst_opcode) (fn_insts fn)` by metis_tac[] >>
+  drule_all run_configured_fn_pass_fold_opcode_every >> simp[]
 QED
 
 Theorem run_named_fn_schedules_selected_opcodes[local]:
@@ -145,7 +150,9 @@ Theorem run_configured_fn_passes_entry[local]:
   run_configured_fn_passes runner rpolicy passes name unit s = SOME (unit',s') ==>
   unit'.cu_context.ctx_entry = unit.cu_context.ctx_entry
 Proof
-  simp[run_configured_fn_passes_def, AllCaseEqs()] >> strip_tac >>
+  strip_tac >>
+  drule o1FnScheduleDecompHelpersTheory.run_configured_fn_passes_success >>
+  strip_tac >> simp[apply_unit_data_relabels_context] >>
   gvs[apply_unit_label_map_def, AllCaseEqs(),
       apply_resolved_unit_label_map_def]
 QED
