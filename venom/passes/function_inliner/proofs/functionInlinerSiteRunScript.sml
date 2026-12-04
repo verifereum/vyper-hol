@@ -2378,7 +2378,7 @@ Proof
   Cases_on `op` >> rw[inl_available_def, eval_operand_def] >> gvs[eval_operand_def]
 QED
 
-Triviality inl_available_update:
+Theorem inl_available_update:
   inl_available f s t /\ INJ f UNIV UNIV ==>
   inl_available f (update_var v x s) (update_var (f v) y t)
 Proof
@@ -2951,6 +2951,15 @@ Definition inl_saved_activations_def:
           inl_saved_activations vs C lo D site sites dyn a stk'' U'' rest
       | _ => F)
 End
+
+Theorem inl_saved_activations_update:
+  inl_saved_activations vs C lo D site sites dyn a stk U suspended /\
+  b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry ==>
+  inl_saved_activations vs C lo D site sites dyn b stk U suspended
+Proof
+  Cases_on `suspended` >> simp[inl_saved_activations_def] >>
+  PairCases_on `h` >> simp[inl_saved_activations_def, inl_target_call_def] >> metis_tac[]
+QED
 
 Definition inl_dynamic_geometry_def:
   inl_dynamic_geometry fl dyn s t <=>

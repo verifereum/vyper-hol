@@ -277,15 +277,6 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Triviality inl_replay_saved_child_update:
-  inl_saved_activations vs C lo D site sites dyn a stk U suspended /\
-  b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry ==>
-  inl_saved_activations vs C lo D site sites dyn b stk U suspended
-Proof
-  Cases_on `suspended` >> simp[inl_saved_activations_def] >>
-  PairCases_on `h` >> simp[inl_saved_activations_def, inl_target_call_def] >> metis_tac[]
-QED
-
 (* Eliminating the actual INVOKE doesn't create a target activation. *)
 Theorem inl_site_replay_clone_call:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ ~vs.vs_halted /\
@@ -350,7 +341,7 @@ Proof
   >- gvs[inl_available_def, lookup_var_def]
   >- (irule inl_joint_geometry_push_owner >> first_assum ACCEPT_TAC)
   >- (gvs[inl_dynamic_geometry_def] >> metis_tac[]) >>
-  simp[inl_saved_frame_def] >> irule inl_replay_saved_child_update >>
+  simp[inl_saved_frame_def] >> irule inl_saved_activations_update >>
   qexists_tac `a` >> fs[]
 QED
 
@@ -765,7 +756,7 @@ Proof
   qpat_x_assum `DRESTRICT sites {id | FST id <> owner} = _` kall_tac >>
   fs[inl_site_boundary_def, inl_dynamic_geometry_def] >>
   Cases_on `fs0` >> gvs[] >>
-  TRY (Cases_on `t` >> gvs[]) >> metis_tac[inl_replay_saved_child_update]
+  TRY (Cases_on `t` >> gvs[]) >> metis_tac[inl_saved_activations_update]
 QED
 
 Theorem inl_site_replay_retained_return:

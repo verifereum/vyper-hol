@@ -11,9 +11,12 @@ Theorem inliner_reachable_callee_lookup:
                 call.inst_operands = Label callee.fn_name::args)
 Proof
   strip_tac >> conj_tac
-  >- (irule fmp_lookup_function_self >>
+  >- (irule venomInstPropsTheory.lookup_function_self >>
       fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER]) >>
-  strip_tac >> drule_all inliner_reachable_call_edge >> strip_tac >>
+  strip_tac >>
+  `ctx_wf (reachable_ctx C)` by
+    fs[inliner_shape_ok_def, o1PassContractTheory.o1_ctx_shape_def] >>
+  drule_all fcgAnalysisPropsTheory.invoke_direct_call >> strip_tac >>
   fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]
 QED
 
@@ -50,7 +53,7 @@ Proof
   >- (irule inline_at_site_mask_cong >> rpt strip_tac >>
       Cases_on `caller.fn_name = callee.fn_name`
       >- (`lookup_function caller.fn_name C.ctx_functions = SOME caller` by
-            metis_tac[fmp_lookup_function_self] >> gvs[]) >>
+            metis_tac[venomInstPropsTheory.lookup_function_self] >> gvs[]) >>
       fs[fcg_is_reachable_def]) >>
   Cases_on `inline_at_site reach callee id C.ctx_functions ist` >> simp[] >>
   drule_all inl_site_context_lookup >> strip_tac >> gvs[] >>

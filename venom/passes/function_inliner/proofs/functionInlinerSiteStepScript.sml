@@ -2210,7 +2210,7 @@ Proof
   simp[] >> irule inl_R_append_log >> simp[]
 QED
 
-Triviality inl_eval_operands_list_rel:
+Theorem inl_eval_operands_list_rel:
   !ops vs. eval_operands ops s = SOME vs <=>
     LIST_REL (\op v. eval_operand op s = SOME v) ops vs
 Proof

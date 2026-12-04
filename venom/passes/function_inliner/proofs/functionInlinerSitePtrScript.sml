@@ -226,7 +226,7 @@ Theorem inline_ptr_cloned_block_map[local]:
   MAP (\bb. FST (rewrite_inline_block args outs ret
                   (clone_basic_block p (fn_labels fn) bb) 0)) fn.fn_blocks
 Proof
-  simp[functionInlinerSiteLayoutTheory.rewrite_inline_blocks_map,
+  simp[functionInlinerWfTheory.rewrite_inline_blocks_map,
        clone_function_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 

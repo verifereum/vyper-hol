@@ -132,7 +132,7 @@ Proof
       irule splice_invoke_edges >> simp[] >> metis_tac[]) >>
   rpt strip_tac >>
   `lookup_function callee.fn_name C.ctx_functions = SOME callee` by
-    (irule fmp_lookup_function_self >> fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER]) >>
+    (irule venomInstPropsTheory.lookup_function_self >> fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER]) >>
   gvs[] >> irule splice_invoke_edges >> simp[] >> metis_tac[]
 QED
 

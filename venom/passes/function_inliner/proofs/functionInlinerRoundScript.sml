@@ -38,7 +38,7 @@ Proof
   strip_tac >> eq_tac
   >- (simp[pending_invoke_def, reachable_ctx_def, MEM_FILTER] >> strip_tac >>
       `lookup_function fn.fn_name G.ctx_functions = SOME fn` by
-        (irule fmpLowerPropsTheory.fmp_lookup_function_self >>
+        (irule venomInstPropsTheory.lookup_function_self >>
          fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
       drule_all_then ACCEPT_TAC fcg_analyze_call_sites_complete) >>
   strip_tac >> drule_all fcg_analyze_call_sites_sound >>
@@ -443,7 +443,7 @@ Proof
   disch_then (mp_tac o CONJUNCT2) >> impl_tac
   >- (simp[] >> `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
         fs[inliner_shape_ok_def] >>
-      rpt strip_tac >> drule_all fmpLowerPropsTheory.fmp_lookup_function_self >> simp[]) >>
+      rpt strip_tac >> drule_all venomInstPropsTheory.lookup_function_self >> simp[]) >>
   strip_tac >>
   qpat_x_assum `C with ctx_functions := fns = C'` (SUBST_ALL_TAC o SYM) >>
   fs[ctx_has_dalloca_def, remove_function_def, EXISTS_MEM, MEM_FILTER] >>

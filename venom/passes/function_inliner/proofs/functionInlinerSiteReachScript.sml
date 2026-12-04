@@ -4,7 +4,12 @@ Ancestors
   functionInlinerSiteGuard functionInlinerDefs functionInlinerContract
   o1PassContract
   o1LowerDloadOccurrence ptrDiscipline contextRawReachable fcgDefs
-  venomState list
+  functionInlinerSiteReachHalt functionInlinerSiteReachHaltInputs
+  functionInlinerSiteReachEffectInputs functionInlinerSiteReachEffects
+  functionInlinerSiteReachGuardedPrefix functionInlinerSiteReachPrefix
+  functionInlinerSiteReachEndpoint functionInlinerSiteReachIdentity functionInlinerSiteReachRewrite
+  functionInlinerSiteReachTargetShape functionInlinerSiteReachSync
+  oracleExecProps venomState venomInst venomWf list arithmetic
 
 Definition inliner_cut_safe_window_def:
   inliner_cut_safe_window fn s <=>
@@ -14,6 +19,49 @@ Definition inliner_cut_safe_window_def:
       revert_forward_pair
         (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
 End
+
+(* Requests are observed at the executing instruction, with no premise about
+   the fetch after it. Only the five external operations can grow the list. *)
+Theorem reach_aligned_request[local]:
+  inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  t.rc_inst.inst_opcode <> INVOKE /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  LENGTH t.rc_state.vs_requests < LENGTH tp.vs_requests ==>
+  ?fuel0 sp. s.rc_inst.inst_opcode <> INVOKE /\
+    step_inst fuel0 C s.rc_inst s.rc_state = OK sp /\
+    LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM t.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` by
+    (CCONTR_TAC >> fs[MEM] >>
+     drule_all_then strip_assume_tac step_inst_noninvoke_oracle >> fs[]) >>
+  drule_all_then strip_assume_tac inl_reach_aligned_effect_inputs >>
+  `inliner_guarded_taint D C vs` by fs[inliner_guarded_site_inv_def] >>
+  drule_all_then strip_assume_tac inl_reach_effect_request >>
+  qexistsl_tac [`0`, `sp`] >> simp[]
+QED
+
+Theorem reach_aligned_final[local]:
+  inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  t.rc_inst.inst_opcode <> INVOKE /\
+  step_inst fuel C' t.rc_inst t.rc_state = Halt h ==>
+  ?sh tn R. inliner_guarded_final_taint vs C sh tn R /\
+    sh.vs_call_ctx.cc_address = h.vs_call_ctx.cc_address /\
+    ld_shared_agree D sh.vs_call_ctx.cc_address tn sh h /\
+    LENGTH sh.vs_returndata = LENGTH h.vs_returndata /\
+    (!k. k < LENGTH sh.vs_returndata /\ k NOTIN R ==>
+         EL k sh.vs_returndata = EL k h.vs_returndata) /\
+    inl_reach_shared_taint tn (step_taint t.rc_inst t.rc_state h t.rc_taint) /\
+    ret_taint t.rc_taint t.rc_inst t.rc_state SUBSET R
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_aligned_halt_inputs >>
+  drule_all inl_reach_halt_project >> disch_then ACCEPT_TAC
+QED
 
 Theorem inline_site_reach_back:
   !D C C' vs reach callee site_id ist fns ist' lo.
@@ -99,5 +147,66 @@ Theorem inline_site_reach_back:
         tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans /\
         tt.t_imm SUBSET tn.t_imm /\ Rt SUBSET R)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
+  drule_all inl_site_layout >> strip_tac
+  >- (`C' = C` by simp[venom_context_component_equality] >>
+      qspecl_then [`D`,`C`,`vs`,`ist`,`lo`] mp_tac inl_reach_identity >>
+      simp[] >> strip_tac >> simp[] >>
+      rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
+  `inl_site_layout C C' site_id ist ist' site` by metis_tac[] >>
+  `?lbl. fn_entry_label site.site_callee = SOME lbl` by
+    (fs[inl_site_layout_def,LET_THM,wf_function_def,fn_has_entry_def,fn_entry_label_def] >>
+     Cases_on `site.site_callee.fn_blocks` >> gvs[entry_block_def]) >>
+  pop_assum strip_assume_tac >>
+  `!xs ps P u f j x. guarded_frame_reachable vs C' xs ps P u f j x ==>
+      inl_reach_prefix vs C C' lo D site
+        <|rc_stack := xs; rc_params := ps; rc_prov := P; rc_taint := u;
+          rc_fn := f; rc_inst := j; rc_state := x|>` by
+    (rpt strip_tac >> irule inl_reach_prefix_covered >> metis_tac[]) >>
+  qpat_x_assum `C' = C with ctx_functions := fns` kall_tac >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qabbrev_tac `q = <|rc_stack := tstk; rc_params := tPG; rc_prov := tG; rc_taint := ttn;
+                         rc_fn := tfn; rc_inst := ti; rc_state := t|>` >>
+      `inl_reach_prefix vs C C' lo D site q` by simp[Abbr `q`] >>
+      qhdtm_x_assum `inl_reach_prefix` (strip_assume_tac o REWRITE_RULE[inl_reach_prefix_def])
+      >- (qhdtm_x_assum `inl_reach_prefix_aligned`
+            (strip_assume_tac o REWRITE_RULE[inl_reach_prefix_aligned_def]) >>
+          `!fuel p. q.rc_inst.inst_opcode <> INVOKE /\ step_inst fuel C' q.rc_inst q.rc_state = OK p /\
+              LENGTH q.rc_state.vs_requests < LENGTH p.vs_requests ==>
+              ?fuel0 sp. s.rc_inst.inst_opcode <> INVOKE /\ step_inst fuel0 C s.rc_inst s.rc_state = OK sp /\
+                 LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests` by metis_tac[reach_aligned_request] >>
+          drule_all inl_reach_aligned_observe >> simp[Abbr `q`])
+      >- (drule_all inl_reach_prefix_copy_kind >> disch_then assume_tac >>
+          qhdtm_x_assum `inl_reach_prefix_copies`
+            (strip_assume_tac o REWRITE_RULE[inl_reach_prefix_copies_def]) >>
+          qabbrev_tac `view = inl_reach_copy_view k cf.cf_inst.inst_outputs g` >>
+          `inl_reach_guarded vs C s /\ inl_reach_active s /\
+           w.rw_frame.if_fn = s.rc_fn /\ w.rw_frame.if_state = s.rc_state /\
+           w.rw_frame.if_prov = s.rc_prov /\ w.rw_frame.if_tvar = s.rc_taint.t_var` by
+             fs[inl_reach_aligned_def,inl_site_boundary_def] >>
+          Q.SUBGOAL_THEN `q.rc_inst.inst_opcode = ASSIGN \/
+           q.rc_inst.inst_opcode = JMP /\ ?l. q.rc_inst.inst_operands = [Label l]` assume_tac
+          >- metis_tac[] >>
+          drule_all inl_reach_synthetic_observe >>
+          disch_then (qspec_then `C'` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+          qexistsl_tac [`s.rc_stack`,`s.rc_params`,`s.rc_prov`,`s.rc_taint`,`s.rc_fn`,`s.rc_inst`,`s.rc_state`,
+            `w.rw_sites`,`w.rw_dyn`,`inl_site_clone_ids site`,`w.rw_frame`,`[view]`,`w.rw_frame.if_var`] >>
+          gvs[Abbr `q`,MEM] >> metis_tac[prim_recTheory.LESS_REFL]) >>
+      fs[inl_reach_forward_window_def,inliner_cut_safe_window_def,Abbr `q`]) >>
+  rpt gen_tac >>
+  disch_then (strip_assume_tac o REWRITE_RULE[inliner_guarded_final_taint_def]) >>
+  qabbrev_tac `q = <|rc_stack := stk; rc_params := PG; rc_prov := G; rc_taint := tn;
+                       rc_fn := fn; rc_inst := inst; rc_state := s|>` >>
+  `inl_reach_prefix vs C C' lo D site q /\ inl_reach_guarded vs C' q` by
+    simp[Abbr `q`,inl_reach_guarded_def] >>
+  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def,LET_THM] >>
+  drule_all inl_reach_guarded_target_shape >> strip_tac >>
+  `q.rc_inst.inst_opcode <> INVOKE /\ step_inst fuel C' q.rc_inst q.rc_state = Halt t` by simp[Abbr `q`] >>
+  `inl_reach_prefix_aligned vs C C' lo D site q` by
+    (irule inl_reach_prefix_control_aligned >> simp[] >> metis_tac[]) >>
+  qhdtm_x_assum `inl_reach_prefix_aligned` (strip_assume_tac o REWRITE_RULE[inl_reach_prefix_aligned_def]) >>
+  drule_all reach_aligned_final >>
+  simp[Abbr `q`,inl_reach_shared_taint_def,CONJ_ASSOC]
 QED

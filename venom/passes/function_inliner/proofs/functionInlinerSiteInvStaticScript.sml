@@ -43,7 +43,7 @@ Proof
        reachable_ctx_def, MEM_MAP, MEM_FILTER, EVERY_MEM] >> strip_tac >>
   qpat_x_assum `!a. _ ==> o1_fn_shape _ a` drule_all >>
   simp[o1_fn_shape_def, fn_shape_ok_def] >> strip_tac >>
-  metis_tac[fmp_lookup_function_self]
+  metis_tac[venomInstPropsTheory.lookup_function_self]
 QED
 
 Theorem inline_at_site_inv_static:

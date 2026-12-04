@@ -164,14 +164,17 @@ Theorem raw_prefix_non_phi[local]:
   wf_function fn /\ raw_reachable vs C fn inst s ==> inst.inst_opcode <> PHI
 Proof
   simp[Once raw_reachable_cases] >>
-  disch_then (strip_assume_tac) >> TRY (metis_tac[entered_active_non_phi] >> NO_TAC) >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  imp_res_tac active_inst_block_lookup >>
-  drule_all step_preserves_control_flow >> strip_tac >>
-  drule_then assume_tac step_inst_ok_imp_not_phi >>
-  gvs[get_instruction_def, AllCaseEqs()] >>
-  `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
-  fs[bb_well_formed_def] >> metis_tac[prim_recTheory.LESS_SUC_REFL]
+  disch_then strip_assume_tac
+  >- metis_tac[entered_active_non_phi]
+  >- (`ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+      imp_res_tac active_inst_block_lookup >>
+      drule_all step_preserves_control_flow >> strip_tac >>
+      drule_then assume_tac step_inst_ok_imp_not_phi >>
+      gvs[get_instruction_def, AllCaseEqs()] >>
+      `bb_well_formed bb` by metis_tac[lookup_block_MEM, wf_function_def] >>
+      fs[bb_well_formed_def] >> metis_tac[prim_recTheory.LESS_SUC_REFL])
+  >- metis_tac[entered_active_non_phi] >>
+  metis_tac[entered_active_non_phi]
 QED
 
 Theorem guarded_source_mul_scalar[local]:

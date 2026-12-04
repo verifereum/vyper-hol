@@ -52,7 +52,7 @@ Theorem snapshot_replaced_lookup[local]:
 Proof
   strip_tac >> gen_tac >> Cases_on `nm = caller.fn_name` >> simp[]
   >- (qpat_assum `out.fn_name = caller.fn_name` (SUBST1_TAC o SYM) >>
-      irule fmp_lookup_function_self >> fs[MAP_APPEND]) >>
+      irule venomInstPropsTheory.lookup_function_self >> fs[MAP_APPEND]) >>
   simp[lookup_function_def, callLayoutDefsTheory.FIND_APPEND_CASE, FIND_thm]
 QED
 
@@ -192,8 +192,8 @@ Proof
     (qpat_x_assum `ctx_wf G` mp_tac >>
      simp[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >> strip_tac >>
      conj_tac >- (irule snapshot_replaced_lookup >> simp[]) >>
-     simp[fmp_lookup_function_self, MEM_APPEND] >>
-     irule fmp_lookup_function_self >>
+     simp[venomInstPropsTheory.lookup_function_self, MEM_APPEND] >>
+     irule venomInstPropsTheory.lookup_function_self >>
      qpat_x_assum `MEM callee (reachable_ctx G).ctx_functions` mp_tac >>
      simp[reachable_ctx_def, MEM_FILTER, MEM_APPEND]) >>
   `!nm. fcg_is_reachable (fcg_analyze H) nm ==>

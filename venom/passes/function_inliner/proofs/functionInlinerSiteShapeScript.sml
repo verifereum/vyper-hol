@@ -212,7 +212,7 @@ Proof
   simp[reachable_ctx_def, MEM_FILTER] >> rpt strip_tac >>
   rename1 `MEM src C.ctx_functions` >>
   `lookup_function src.fn_name C.ctx_functions = SOME src` by
-    (irule fmp_lookup_function_self >> fs[inliner_shape_ok_def]) >>
+    (irule venomInstPropsTheory.lookup_function_self >> fs[inliner_shape_ok_def]) >>
   metis_tac[]
 QED
 
@@ -224,7 +224,9 @@ Theorem inliner_reachable_call_target_external:
 Proof
   rpt strip_tac >>
   drule_all inliner_root_invoke >> strip_tac >>
-  drule_all inliner_reachable_call_edge >> strip_tac >>
+  `ctx_wf (reachable_ctx ctx)` by
+    fs[inliner_shape_ok_def, o1_ctx_shape_def] >>
+  drule_all fcgAnalysisPropsTheory.invoke_direct_call >> strip_tac >>
   `target <> fn.fn_name` by
     (strip_tac >> fs[inliner_shape_ok_def] >> metis_tac[prim_recTheory.LESS_REFL]) >>
   gvs[inliner_shape_ok_def] >> metis_tac[]
@@ -291,7 +293,7 @@ Proof
   drule_all inline_at_site_function_origin >> strip_tac
   >- (irule TC_SUBSET >> rw[fn_directly_calls_def] >>
       `lookup_function out.fn_name C.ctx_functions = SOME out` by
-        (irule fmp_lookup_function_self >> fs[inliner_shape_ok_def]) >>
+        (irule venomInstPropsTheory.lookup_function_self >> fs[inliner_shape_ok_def]) >>
       metis_tac[]) >>
   `MEM src (reachable_ctx C).ctx_functions` by
     (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> res_tac) >>
@@ -490,7 +492,7 @@ Proof
     fs[reachable_ctx_def, MEM_FILTER] >>
   drule_all fcg_analyze_reachable_sound >> strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule fmp_lookup_function_self >>
+    (irule venomInstPropsTheory.lookup_function_self >>
      fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
   `fn_directly_calls C fn.fn_name target` by
     (simp[fn_directly_calls_def] >> metis_tac[]) >>
@@ -580,7 +582,7 @@ Proof
        (drule inline_at_site_fn_names >> disch_then (SUBST1_TAC o SYM) >>
         fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
      `MEM target C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
-     metis_tac[fmp_lookup_function_self, optionTheory.SOME_11]) >>
+     metis_tac[venomInstPropsTheory.lookup_function_self, optionTheory.SOME_11]) >>
   metis_tac[]
 QED
 
@@ -680,7 +682,7 @@ Proof
       `ALL_DISTINCT (MAP (\fn. fn.fn_name)
          (reachable_ctx (C with ctx_functions := fns)).ctx_functions)` by
         fs[ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
-      gvs[] >> metis_tac[fmp_lookup_function_self, optionTheory.SOME_11]) >>
+      gvs[] >> metis_tac[venomInstPropsTheory.lookup_function_self, optionTheory.SOME_11]) >>
   conj_tac >- metis_tac[inline_at_site_context_labels] >>
   conj_tac
   >- (rpt strip_tac >> drule_all inline_at_site_call_origin >> strip_tac >> gvs[] >>

@@ -30,7 +30,7 @@ Proof
   rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
-Triviality inl_fit_dalloca_scalar:
+Theorem inl_fit_dalloca_scalar:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\

@@ -85,7 +85,7 @@ Proof
      fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
   drule raw_reachable_active >> strip_tac >>
   `~s.vs_call_ctx.cc_static` by
-    (drule raw_reachable_call_ctx >> fs[o1_run_state_ok_def]) >>
+    (drule dftGasInvOracleFrameTheory.raw_reachable_call_ctx >> fs[o1_run_state_ok_def]) >>
   `~s.vs_halted /\ vs.vs_allocas = FEMPTY` by
     (fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
      metis_tac[frame_reachable_not_halted]) >>
@@ -548,11 +548,16 @@ Proof
   qpat_x_assum `(?post. r = Halt post) \/ _` strip_assume_tac
   >- (gvs[] >> drule step_inst_base_halt_opcodes >> strip_tac >> fs[] >>
       irule inl_replay_selfdestruct_exit >> metis_tac[]) >>
-  gvs[] >> drule step_inst_base_abort_opcodes >> strip_tac >> gvs[] >>
-  FIRST [irule inl_replay_assert_exit >> metis_tac[],
-         irule inl_replay_copy_exit >> metis_tac[],
-         irule inl_replay_external_exit >> fs[MEM] >> metis_tac[],
-         irule inl_replay_create_exit >> metis_tac[]]
+  gvs[] >>
+  Cases_on `i.inst_opcode = ASSERT \/ i.inst_opcode = ASSERT_UNREACHABLE`
+  >- (irule inl_replay_assert_exit >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = RETURNDATACOPY`
+  >- (irule inl_replay_copy_exit >> metis_tac[]) >>
+  Cases_on `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]`
+  >- (irule inl_replay_external_exit >> fs[MEM] >> metis_tac[]) >>
+  `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` by
+    (drule step_inst_base_abort_opcodes >> fs[] >> metis_tac[]) >>
+  irule inl_replay_create_exit >> metis_tac[]
 QED
 
 Triviality inl_replay_access_exit:

@@ -209,19 +209,6 @@ Proof
   metis_tac[inl_fit_phi_domain, MEM]
 QED
 
-Triviality inl_fit_phi_shape:
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  EVERY (\j. inst_shape_ok j /\ inst_wf j /\
-    (j.inst_opcode = PHI ==>
-     EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands)) (fn_insts fn) ==>
-  EVERY (\j. MEM j (fn_insts fn) /\
-    (j.inst_opcode = PHI ==> phi_well_formed j.inst_operands /\
-     EVERY (\op. !l. op = Label l ==> MEM l (fn_labels fn)) j.inst_operands)) bb.bb_instructions
-Proof
-  simp[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
-  metis_tac[lookup_block_MEM, inst_wf_phi_well_formed]
-QED
-
 Triviality inl_fit_phi_prefix_len:
   MAP inline_inst_fields (TAKE (phi_prefix_length ys) ys) =
   MAP (inline_inst_fields o rewrite) (TAKE (phi_prefix_length xs) xs) ==>
