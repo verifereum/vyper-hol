@@ -1,5 +1,6 @@
 Theory functionInlinerSiteRun
 Ancestors
+  pointerConfinedDefs[qualified,ignore_grammar] memLocDefs[qualified,ignore_grammar]
   algebraicOptCmpBlockProofs
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
   functionInlinerSiteShape venomRetProps
@@ -1184,8 +1185,8 @@ Proof
       drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
       Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]) >>
   drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
-  (impl_tac >- (fs[MEM] >> simp[is_pointer_preserving_op_def, mem_read_ops_def,
-                                mem_write_ops_def] >> metis_tac[])) >> simp[]
+  (impl_tac >- (fs[MEM] >> simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def, memLocDefsTheory.mem_read_ops_def,
+                                memLocDefsTheory.mem_write_ops_def] >> metis_tac[])) >> simp[]
 QED
 
 Triviality inl_clone_reserved_label:
