@@ -5129,6 +5129,9 @@ Proof
             qpat_assum `slot = (slot_base,slot_size)` (pure_rewrite_tac o single) >> simp[]) >>
          qpat_assum `!aid b sz. FLOOKUP mat_state.vs_allocas aid = _ ==> _`
            (qspecl_then [`slot_id`,`slot_base`,`slot_size`] mp_tac) >> simp[]) >>
+  `t.vs_alloca_next <= at_pro.vs_alloca_next` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `at_mat.vs_alloca_next` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `!sid ts. ALOOKUP body_ce.ce_modules sid = SOME ts ==>
        immutable_alloca_sep callee (body_ce with ce_module := sid) cx es1 at_pro` by
     (qx_gen_tac `sid` >> qx_gen_tac `ts` >> disch_tac >>
@@ -5141,12 +5144,15 @@ Proof
      irule intcall_callee_immutable_sep >>
      qexistsl_tac [`func`,`cenv with ce_module := sid`,`es1 with scopes := prev`,`t`] >>
      simp[NoAsms] >>
-     rpt conj_tac >>
-     FIRST [first_assum ACCEPT_TAC,
-            (sym_tac >> first_assum ACCEPT_TAC),
-            (qpat_assum `!nm lb lsz. local_region body_ce es1.scopes at_pro nm lb lsz ==> _` mp_tac >>
-             simp[NoAsms, loweringStateRelDefsTheory.local_region_def] >> NO_TAC),
-            decide_tac]) >>
+     conj_tac >-
+       (qpat_assum `!nm lb lsz. local_region body_ce es1.scopes at_pro nm lb lsz ==> _` mp_tac >>
+        simp[NoAsms, loweringStateRelDefsTheory.local_region_def]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+     conj_tac >- (sym_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `immutable_alloca_sep callee body_ce cx es1 at_pro` by
     (qpat_assum `!sid ts. ALOOKUP body_ce.ce_modules sid = SOME ts ==> _`
        (mp_tac o Q.SPECL [`src`,`tops`]) >>
