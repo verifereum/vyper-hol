@@ -1827,22 +1827,6 @@ Proof
   )
   >- simp[result_equiv_def]
 QED
-Triviality run_block_current_bb_in_succs:
-  !fuel ctx bb s v.
-    run_block fuel ctx bb s = OK v /\
-    bb_well_formed bb /\ EVERY inst_wf bb.bb_instructions /\
-    bb.bb_instructions <> [] /\
-    (!i. i < LENGTH bb.bb_instructions - 1 ==>
-         ~is_terminator (EL i bb.bb_instructions).inst_opcode) ==>
-    MEM v.vs_current_bb (bb_succs bb)
-Proof
-  rw[run_block_def] >>
-  qspecl_then [`s`,`bb.bb_instructions`] mp_tac eval_phis_ok_or_error_defs >>
-  strip_tac >>
-  Cases_on `eval_phis s bb.bb_instructions` >> gvs[exec_result_distinct] >>
-  irule exec_block_current_bb_in_succs >> simp[phi_prefix_length_le] >>
-  qexistsl_tac [`ctx`, `fuel`, `s' with vs_inst_idx := phi_prefix_length bb.bb_instructions`] >> simp[phi_prefix_length_le]
-QED
 
 (* ==========================================================================
    run_function Preserves Result Equivalence
