@@ -15,9 +15,8 @@ Proof
   strip_tac >>
   `MEM (SOME src,tops) mods` by drule_then ACCEPT_TAC ALOOKUP_MEM >>
   drule_all_then strip_assume_tac check_contract_subst_imported_function_refs_ok >>
-  (* The canonical guard is loaded through whitelistLinkedBodyCallSites. *)
   drule_then assume_tac
-    (cj 2 (DB.fetch "linkedMainConstructorCalls" "imported_stmt_main_constructor_calls")) >>
+    whitelistLinkedBodyCallSitesTheory.imported_stmts_no_main_constructor_call >>
   simp[EVERY_MEM, FORALL_PROD, imported_call_refs_ok_def] >>
   rpt strip_tac >> CCONTR_TAC >> gvs[]
 QED
