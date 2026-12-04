@@ -24,9 +24,9 @@ Definition cfg_norm_joint_cursors_def:
   MAP FST schedules = C8.ctx_functions /\
   MAP (FST o SND) schedules = C9.ctx_functions /\
   EVERY (\(sf,tf,rs).
-    ?s t meta.
+    ?s t rels meta.
       supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-      cfg_norm_function_supply s sf = (tf,t) /\
+      cfg_norm_function_supply s sf = SOME (tf,rels,t) /\
       sf.fn_name = tf.fn_name /\ fn_entry_label sf = fn_entry_label tf /\
       rs <> [] /\ HD rs = (s,sf,meta) /\ LAST rs = (t,tf,NONE) /\
       LENGTH rs <= SUC (2 * LENGTH sf.fn_blocks) /\
