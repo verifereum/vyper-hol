@@ -498,30 +498,23 @@ Theorem contracted_fold_invariant:
 Proof
   Induct
   >- simp[run_configured_fn_pass_fold_def, list_subset_def, EVERY_MEM] >>
+  pop_assum $ mk_asm "ih" >>
   rpt gen_tac >> pure_rewrite_tac[rows_step_contracts_from_def] >>
   strip_tac >>
   qpat_x_assum `fn.fn_name = name` (SUBST_ALL_TAC o SYM) >>
   drule_all run_configured_fn_pass_fold_cons_step >> strip_tac >>
   drule_all observed_step_contract_at >> strip_tac >>
   `out.fpo_function.fn_name = fn.fn_name` by fs[fn_pass_step_def] >>
-  `ir_supply_covers_unit out.fpo_supply
-     (unit with cu_context := unit.cu_context with ctx_functions :=
-        MAP (\f. if f.fn_name = out.fpo_function.fn_name then out.fpo_function
-                 else f) unit.cu_context.ctx_functions)`
-    by (qpat_assum `out.fpo_function.fn_name = _`
-          (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
   `!h id. MEM h unit.cu_context.ctx_functions /\
-     h.fn_name <> out.fpo_function.fn_name /\
+     h.fn_name <> fn.fn_name /\
      MEM id (fn_ir_inst_ids out.fpo_function) ==>
      ~MEM id (fn_ir_inst_ids h)`
-    by (qpat_x_assum `!k s fn labels fn' labels' s' name. _` kall_tac >>
-        drule fresh_inst_ids_separate >>
-        disch_then (qspec_then `unit` mp_tac) >> metis_tac[]) >>
-  qpat_x_assum `!k s fn labels fn' labels' s' name. _`
-    (qspecl_then [`SUC k`, `out.fpo_supply`, `out.fpo_function`,
-                  `labels ++ out.fpo_label_map`, `fn'`, `labels'`, `s'`,
-                  `out.fpo_function.fn_name`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC])) >> strip_tac >>
+    by (asm_x "ih" kall_tac >> drule fresh_inst_ids_separate >>
+        disch_then (qspec_then `unit` mp_tac) >> simp[]) >>
+  (* Match the tail equation to fix both accumulators and the final tuple. *)
+  asm_x "ih" (drule_at (Pos (el 4))) >>
+  disch_then (qspecl_then [`SUC k`, `fn.fn_name`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   fs[fn_pass_step_def, ir_supply_extends_def, fresh_names_ok_def] >>
   conj_tac >- (`k + SUC (LENGTH passes) = LENGTH passes + SUC k` by simp[] >>
                asm_rewrite_tac[]) >>
