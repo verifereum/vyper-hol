@@ -83,6 +83,7 @@ Proof
     (Cases_on `d = l` >> Cases_on `r = l` >> simp[mem_read_ops_def, mem_write_ops_def] >>
      rpt strip_tac >> gvs[]) >>
   drule_all inl_advance_scalar_memory_argument >> strip_tac >>
+  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by simp[] >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
     (rpt strip_tac >> drule_all taint_ok_operand_exclusion >> simp[]) >>
   `op_taint tn d = {} /\ op_taint tn r = {} /\ op_taint tn l = {}` by metis_tac[] >>

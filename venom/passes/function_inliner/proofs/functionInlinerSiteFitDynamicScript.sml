@@ -79,7 +79,7 @@ Proof
   `eval_operand op f.if_state = SOME x /\ f.if_state.vs_labels = t.vs_labels /\
    (!v. op = Var v ==> ~retpc_var f.if_fn v)` by simp[] >>
   drule_all inl_eval_mapped_operand_vars >> strip_tac >>
-  fs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
+  gvs[inl_value_agree_def, word_agree_except_empty]
 QED
 
 Theorem inl_fit_dynamic_size:
@@ -113,6 +113,7 @@ Proof
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (drule inl_R_vars_labels >> simp[]) >>
   `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by fs[inl_R_def, LET_THM] >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[] >>
   drule_all inl_fit_branch_alloc_operand_eval >> fs[inl_operands_mapped_def]
 QED
 

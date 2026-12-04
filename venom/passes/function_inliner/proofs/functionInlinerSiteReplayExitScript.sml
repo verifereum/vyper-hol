@@ -195,8 +195,10 @@ Triviality inl_replay_exit_args:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   simp[inl_exit_args_def] >> rpt strip_tac >>
+  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (fs[inl_exit_opcode_def, MEM] >> metis_tac[]) >>
   `op_taint tn op = {}` by
-    (drule_all taint_ok_operand_exclusion >> fs[inl_exit_opcode_def, MEM] >> metis_tac[]) >>
+    (drule_all taint_ok_operand_exclusion >> simp[]) >>
   drule_at (Pat `inl_R _ _ _ _ _ _ _ _`) inl_replay_exit_operand >>
   disch_then drule >> simp[] >>
   disch_then (qspecl_then [`x`, `op`] mp_tac) >> simp[] >> strip_tac >>
