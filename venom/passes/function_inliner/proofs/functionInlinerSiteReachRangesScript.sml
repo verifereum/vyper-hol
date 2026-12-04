@@ -413,8 +413,8 @@ Proof
   drule_all inl_reach_range_source_bounds >> strip_tac >>
   `0 < len` by decide_tac >>
   `inl_map_operand w.rw_frame.if_var ops.iao_ofst =
-    (case ops.iao_ofst of Var v => Var (w.rw_frame.if_var v) | _ => ops.iao_ofst)` by
-    REWRITE_TAC[inl_map_operand_case] >>
+    (case ops.iao_ofst of Var v => Var (w.rw_frame.if_var v) | op => op)` by
+    (REWRITE_TAC[inl_map_operand_case] >> Cases_on `ops.iao_ofst` >> simp[]) >>
   qexistsl_tac [`ops`, `w2n x`] >> simp[] >>
   drule_all inl_reach_range_offsets >> simp[]
 QED
