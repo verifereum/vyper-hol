@@ -273,9 +273,6 @@ Proof
        pure_rewrite_tac[DECIDE ``!d:num. d+1 = 1+d``] >>
        irule inl_reach_demand_clean_write >>
        simp[DECIDE ``!n:num. n < 1 <=> n = 0``] >> NO_TAC) >>
-  TRY (rename1 `i.inst_opcode = LOG` >>
-       Cases_on `ops` >> Cases_on `ops'` >>
-       gvs[written_taint_def] >> NO_TAC) >>
   pure_rewrite_tac[inl_reach_written_image, DECIDE ``!d:num. d+32 = 32+d``] >>
   irule inl_reach_demand_write >> simp[SUBSET_DEF] >>
   TRY (drule taint_var_bounded_operand >> simp[SUBSET_DEF]) >>
@@ -325,22 +322,19 @@ QED
 Theorem inl_reach_noptr_frame_ghost[local]:
   inl_effect_outputs f fs i j /\ f.if_tvar = tn.t_var /\ LENGTH i.inst_outputs <= 1 /\
   EVERY (\g. inl_reach_frame_ghost sites dyn g tG tt.t_var) (f::fs) /\
-  FDOM sp.vs_vars SUBSET FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
+  FDOM post.vs_vars SUBSET FDOM f.if_state.vs_vars UNION set i.inst_outputs /\
   out_prov PG f.if_prov i sp = NONE /\
   occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
   out_prov tPG tG j tp = NONE /\
   out_taint tt j t SUBSET out_taint tn i f.if_state ==>
   EVERY (\g. inl_reach_frame_ghost sites dyn g (step_prov tPG tG j tp)
                 (step_taint j t tp tt).t_var)
-    ((f with <|if_state := sp; if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
+    ((f with <|if_state := post; if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
        if_prov := step_prov PG f.if_prov i sp;
        if_tvar := (step_taint i f.if_state sp tn).t_var|>)::fs)
 Proof
   strip_tac >> fs[EVERY_DEF] >> conj_tac
-  >- (`sp with vs_inst_idx := sp.vs_inst_idx = sp` by simp[venom_state_component_equality] >>
-      qpat_assum `sp with vs_inst_idx := sp.vs_inst_idx = sp`
-        (fn th => irule (REWRITE_RULE [th]
-           (Q.INST [`k` |-> `sp.vs_inst_idx`] scalar_ghost_write))) >>
+  >- (irule scalar_ghost_write >>
       simp[inl_reach_prov_def] >> conj_tac
       >- (Cases_on `i.inst_outputs` >> gvs[] >>
           rename1 `i.inst_outputs = _::outs` >> Cases_on `outs` >> gvs[]) >>
@@ -420,8 +414,14 @@ Theorem inl_reach_memory_step_ghosts[local]:
   LIST_REL (\a b. op_taint tt b SUBSET op_taint tn a) i.inst_operands j.inst_operands /\
   taint_var_bounded tt.t_var /\ inl_reach_shared_taint tn tt /\
   inl_reach_mem_taint lo sites dyn tn tt ==>
-  inl_reach_shared_taint (step_taint i f.if_state sp tn) (step_taint j t tp tt) /\ inl_reach_mem_taint lo sites dyn (step_taint i f.if_state sp tn) (step_taint j t tp tt) /\
-     EVERY (\g. inl_reach_frame_ghost sites dyn g (step_prov tPG tG j tp) (step_taint j t tp tt).t_var) ((f with <|if_state := sp; if_occ := occurrence_step f.if_owner HP f.if_occ i sp; if_prov := step_prov PG f.if_prov i sp; if_tvar := (step_taint i f.if_state sp tn).t_var|>)::fs)
+  inl_reach_shared_taint (step_taint i f.if_state sp tn) (step_taint j t tp tt) /\
+  inl_reach_mem_taint lo sites dyn (step_taint i f.if_state sp tn) (step_taint j t tp tt) /\
+  EVERY (\g. inl_reach_frame_ghost sites dyn g (step_prov tPG tG j tp)
+              (step_taint j t tp tt).t_var)
+    ((f with <|if_state := sp with vs_inst_idx := SUC f.if_state.vs_inst_idx;
+               if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
+               if_prov := step_prov PG f.if_prov i sp;
+               if_tvar := (step_taint i f.if_state sp tn).t_var|>)::fs)
 Proof
   simp[inl_reach_mem_taint_demand] >> strip_tac >>
   conj_tac >- (irule inl_reach_memory_taint_shared >> metis_tac[]) >>
@@ -514,6 +514,10 @@ Proof
      qexistsl_tac [`C`, `0`, `s.rc_inst`] >> simp[]) >>
   qmatch_asmsub_rename_tac `active_inst s.rc_fn ni (sp with vs_inst_idx := _)` >>
   qexists_tac `ni` >>
+  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
+    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
+  drule_all inl_reach_ordinary_post_step_no_dalloca_add_sub >>
+  simp[occurrence_sites_step_def] >> strip_tac >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
   qabbrev_tac `tnew = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>
   qabbrev_tac `tn' = step_taint s.rc_inst s.rc_state sp s.rc_taint` >>
@@ -523,23 +527,6 @@ Proof
   qabbrev_tac `tG' = step_prov t.rc_params t.rc_prov t.rc_inst tp` >>
   qabbrev_tac `fp = f with <|if_state := sp; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
   qabbrev_tac `fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` >>
-  `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
-    simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
-  `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
-  `s.rc_inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.rc_state.vs_fmp` by simp[] >>
-  `(s.rc_inst.inst_opcode = ADD \/ s.rc_inst.inst_opcode = SUB) ==>
-   !o1 o2. s.rc_inst.inst_operands = [o1;o2] ==>
-    op_prov s.rc_prov o1 = NONE \/ op_prov s.rc_prov o2 = NONE` by simp[] >>
-  `s.rc_inst.inst_opcode <> INVOKE` by simp[] >>
-  `active_inst s.rc_fn ni sn` by simp[Abbr `sn`] >>
-  `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
-   occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H' /\
-   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (drule_all inl_reach_ordinary_post_step >>
-     simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
-  qpat_x_assum `sn = sp with vs_inst_idx := _` kall_tac >>
   drule_all_then strip_assume_tac inl_reach_memory_fixed_fields >>
   `inl_R lo D tn' sites dyn (inl_site_clone_ids site) (fp::fs) tp` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ (_::_) tp` mp_tac >>
@@ -574,14 +561,11 @@ Proof
      disch_then (strip_assume_tac o MATCH_MP frame_reachable_taint_var_bounded) >> simp[]) >>
   `EVERY (\g. inl_reach_frame_ghost sites dyn g t.rc_prov t.rc_taint.t_var) (f::fs)` by simp[] >>
   `inl_reach_shared_taint tn' tt' /\ inl_reach_mem_taint lo sites dyn tn' tt' /\
-   inl_reach_frame_ghost sites dyn fp tG' tt'.t_var /\
+   inl_reach_frame_ghost sites dyn fnw tG' tt'.t_var /\
    EVERY (\g. inl_reach_frame_ghost sites dyn g tG' tt'.t_var) fs` by
     (drule_all inl_reach_memory_step_ghosts >>
      disch_then (qspecl_then [`t.rc_params`, `s.rc_params`, `w.rw_occ_params`] mp_tac) >>
-     simp[LET_THM, Abbr `tn'`, Abbr `tt'`, Abbr `tG'`, Abbr `fp`, Abbr `G'`, Abbr `H'`]) >>
-  `inl_reach_frame_ghost sites dyn fnw tG' tt'.t_var` by
-    (qpat_x_assum `inl_reach_frame_ghost sites dyn fp _ _` mp_tac >>
-     simp[inl_reach_frame_ghost_def, Abbr `fp`, Abbr `fnw`, Abbr `sn`]) >>
+     simp[LET_THM, Abbr `tn'`, Abbr `tt'`, Abbr `tG'`, Abbr `fnw`, Abbr `sn`, Abbr `G'`, Abbr `H'`]) >>
   `a with <|ia_inst := nj; ia_state := tnew|> = a'` by
     simp[Once inl_activation_component_equality] >>
   `f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|> = fnw` by
