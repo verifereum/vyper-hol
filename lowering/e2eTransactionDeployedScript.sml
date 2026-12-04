@@ -141,7 +141,7 @@ Proof
   `call_within_mods H mods exps (entry_world am e) (entry_txn e) e` by
     metis_tac[calls_within_def] >>
   qspecl_then [`fin`, `policy`, `mods`, `exps`, `deploy_bc`, `runtime_bc`,
-    `entry_world am e`, `entry_txn e`, `e`, `H`] mp_tac
+    `entry_world am e`, `entry_txn e`, `e`, `H`, `a`] mp_tac
     vyper_call_correct_deployed_mods >>
   simp[] >> disch_then (qx_choosel_then [`r`, `es'`]
     (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
@@ -175,7 +175,7 @@ Theorem history_deployed_mods:
 Proof
   strip_tac >>
   qabbrev_tac `P = \(account, ts).
-    ?w. deployed_mods H mods exps runtime_bc w a /\
+    ?w. deployed_mods H mods exps runtime_bc w a a /\
         w.sources = am.sources /\ w.exports = am.exports /\
         w.layouts = am.layouts /\ w.immutables = am.immutables /\
         (lookup_account a w.accounts).code = account.code /\
@@ -205,7 +205,7 @@ Proof
       w.layouts = am.layouts /\ w.immutables = am.immutables /\
       w.accounts = accounts /\ w.tStorage a = ts /\
       wf_accounts accounts /\ total_balance accounts < 2 ** 256 ==>
-      deployed_mods H mods exps runtime_bc w a` by
+      deployed_mods H mods exps runtime_bc w a a` by
     (simp[Abbr `P`] >> qx_gen_tac `world` >>
      disch_then (CONJUNCTS_THEN2 (qx_choose_then `witness` strip_assume_tac)
        (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
@@ -231,7 +231,7 @@ Resume history_deployed_mods[entry_preservation]:
     `dom` |-> `dom`, `chainId` |-> `chainId`, `ph` |-> `ph`, `blk` |-> `blk`,
     `tx` |-> `tx`, `s` |-> `s`, `e` |-> `e`, `p` |-> `NONE : address option`]
     run_create_entry_into_invariants) >> simp[] >> strip_tac >>
-  `deployed_mods H mods exps runtime_bc (entry_world am e) a` by
+  `deployed_mods H mods exps runtime_bc (entry_world am e) a a` by
     (first_x_assum irule >> simp[entry_world_def]) >>
   drule_all run_create_entry_outcome_mods >> strip_tac >>
   `(lookup_account a e.rollback.accounts).code <> []` by
@@ -299,7 +299,7 @@ Proof
     (drule_all run_create_entry_bounds >> strip_tac >> decide_tac) >>
   `entry_world am s = source_world am acc` by
     simp[entry_world_def, source_world_def, initial_rollback_def] >>
-  `deployed_mods H mods exps runtime_bc (entry_world am s) a` by
+  `deployed_mods H mods exps runtime_bc (entry_world am s) a a` by
     (mp_tac (Q.INST [`am` |-> `source_world am accs`, `am'` |-> `source_world am acc`]
        deployed_mods_move) >>
      fs[source_world_def, transaction_accounts_well_typed]) >>
