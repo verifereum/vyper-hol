@@ -123,31 +123,25 @@ Theorem inl_reach_ordinary_post_step:
   occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
   active_inst fn i s /\ inliner_allocation_fits vs C i s /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
+  (i.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp) /\
+  ((i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
+   !o1 o2. i.inst_operands = [o1;o2] ==>
+     op_prov G o1 = NONE \/ op_prov G o2 = NONE) /\
   step_inst fuel C i s = OK sp /\
   sn = sp with vs_inst_idx := SUC s.vs_inst_idx /\ active_inst fn j sn ==>
   guarded_frame_reachable vs C stk PG (step_prov PG G i sp)
     (step_taint i s sp tn) fn j sn /\
   occ_frame_reachable vs C stk PG (step_prov PG G i sp)
     (step_taint i s sp tn) fn j sn
-    n a U (occurrence_sites_step a B i sp) HP (occurrence_step a HP H i sp)
+    n a U (occurrence_sites_step a B i sp) HP (occurrence_step a HP H i sp) /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U (occurrence_sites_step a B i sp) HP
+    (occurrence_step a HP H i sp) stk PG (step_prov PG G i sp) sn
 Proof
-  strip_tac >> gvs[] >> conj_tac
+  strip_tac >> gvs[] >> rpt conj_tac
   >- (drule_all guarded_frame_reachable_next >> simp[]) >>
-  drule_all occ_frame_reachable_next >> simp[]
-QED
-
-Theorem inl_reach_occurrence_post:
-  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
-  i.inst_opcode <> INVOKE /\
-  (i.inst_opcode = DALLOCA ==> fl <= w2n s.vs_fmp) /\
-  ((i.inst_opcode = ADD \/ i.inst_opcode = SUB) ==>
-   !o1 o2. i.inst_operands = [o1;o2] ==>
-     op_prov G o1 = NONE \/ op_prov G o2 = NONE) /\
-  step_inst fuel C i s = OK sp /\ sn = sp with vs_inst_idx := k ==>
-  occurrence_annotation_ok fl n owner U (occurrence_sites_step owner B i sp) HP
-    (occurrence_step owner HP H i sp) stk PG (step_prov PG G i sp) sn
-Proof
-  strip_tac >> gvs[] >> metis_tac[occurrence_annotation_next]
+  >- (drule_all occ_frame_reachable_next >> simp[]) >>
+  drule_all occurrence_annotation_next >> simp[]
 QED
 
 Theorem inl_reach_post_available:

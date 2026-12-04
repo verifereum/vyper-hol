@@ -421,14 +421,11 @@ Proof
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
+    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H' /\
+   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
+    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
-  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (simp[Abbr `G'`, Abbr `H'`] >>
-     drule inl_reach_occurrence_post >>
-     simp[occurrence_sites_step_def] >> metis_tac[]) >>
   `sp.vs_labels = s.rc_state.vs_labels /\ sp.vs_params = s.rc_state.vs_params /\
    sp.vs_fmp = s.rc_state.vs_fmp /\ sp.vs_inst_idx = s.rc_state.vs_inst_idx /\
    FDOM sp.vs_vars = FDOM s.rc_state.vs_vars UNION set s.rc_inst.inst_outputs` by

@@ -136,14 +136,11 @@ Proof
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G tn s.rc_fn si sn
-     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H` by
+     w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H /\
+   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
+    w.rw_occ_params H s.rc_stack s.rc_params G sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G`, Abbr `tn`, Abbr `sn`, Abbr `H`, occurrence_sites_step_def]) >>
-  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H s.rc_stack s.rc_params G sn` by
-    (drule inl_reach_occurrence_post >>
-     disch_then (qspecl_then [`sp`, `s.rc_inst`, `SUC s.rc_state.vs_inst_idx`, `0`, `C`] mp_tac) >>
-     simp[Abbr`G`, Abbr`H`, Abbr`sn`, occurrence_sites_step_def] >> metis_tac[]) >>
   `inl_at_activation vs C' a'` by
     (fs[inl_at_activation_def, Abbr`a'`, Abbr`tns`] >> metis_tac[execution_prefix_next]) >>
   `inl_site_frame_position site f' w.rw_coframes a'` by

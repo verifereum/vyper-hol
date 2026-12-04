@@ -845,14 +845,11 @@ Proof
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H'` by
+    w.rw_next w.rw_owner w.rw_occ_stack B' w.rw_occ_params H' /\
+   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack B'
+    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, Abbr `B'`]) >>
-  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack B'
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (simp[Abbr `G'`, Abbr `H'`, Abbr `B'`] >>
-     irule inl_reach_occurrence_post >>
-     qexistsl_tac [`C`, `0`, `s.rc_state`, `SUC s.rc_state.vs_inst_idx`] >> simp[]) >>
   `sp.vs_inst_idx = s.rc_state.vs_inst_idx /\ tp.vs_inst_idx = t.rc_state.vs_inst_idx`
     by metis_tac[step_preserves_control_flow] >>
   `inl_R lo D tn' sites' dyn' (inl_site_clone_ids site) (fw::fs) tw` by

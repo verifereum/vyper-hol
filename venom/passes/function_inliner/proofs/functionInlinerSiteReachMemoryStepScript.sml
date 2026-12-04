@@ -389,19 +389,6 @@ Proof
   fs[inl_available_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem inl_reach_memory_occurrence_next[local]:
-  inl_reach_memory_inputs R tn i s j t /\
-  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
-  sp.vs_allocas = s.vs_allocas ==>
-  occurrence_annotation_ok fl n owner U B HP (occurrence_step owner HP H i sp)
-    stk PG (step_prov PG G i sp) (sp with vs_inst_idx := k)
-Proof
-  strip_tac >> drule inl_reach_memory_opcodes >>
-  simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def] >> strip_tac >>
-  fs[occurrence_annotation_ok_def, occurrence_allocas_ok_def] >>
-  irule occurrence_step_nonalloca_erasure >> simp[]
-QED
-
 Theorem inl_reach_memory_activation_advance[local]:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s [] FEMPTY [] []) n owner U B HP H f fs a susp sites dyn /\
@@ -540,16 +527,12 @@ Proof
   `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` by simp[Abbr `sn`] >>
   `guarded_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn /\
    occ_frame_reachable vs C s.rc_stack s.rc_params G' tn' s.rc_fn ni sn
-    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H'` by
+    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H' /\
+   occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
+    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
     (drule_all inl_reach_ordinary_post_step >>
      simp[Abbr `G'`, Abbr `tn'`, Abbr `sn`, Abbr `H'`, occurrence_sites_step_def]) >>
   drule_all_then strip_assume_tac inl_reach_memory_fixed_fields >>
-  `occurrence_annotation_ok (dyn_floor C vs) w.rw_next w.rw_owner w.rw_occ_stack w.rw_births
-    w.rw_occ_params H' s.rc_stack s.rc_params G' sn` by
-    (simp[Abbr `G'`, Abbr `H'`, Abbr `sn`] >>
-     irule inl_reach_memory_occurrence_next >>
-     qexistsl_tac [`inl_memory_demand sites dyn lo {}`, `t.rc_inst`, `s.rc_state`,
-                   `t.rc_state`, `s.rc_taint`] >> simp[]) >>
   `inl_R lo D tn' sites dyn (inl_site_clone_ids site) (fp::fs) tp` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ (_::_) tp` mp_tac >>
      simp[Abbr `fp`, Abbr `tn'`, Abbr `G'`, Abbr `H'`]) >>
