@@ -733,6 +733,47 @@ Proof
   TRY (Cases_on `t` >> gvs[]) >> metis_tac[inl_saved_activations_update]
 QED
 
+val replay_return_transition_tac =
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_return]) >>
+  gvs[] >>
+  qpat_x_assum `inl_replay_resume _ _ _ _ _ _ _ _ _ (_::_) _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [inl_replay_resume_def]) >>
+  gvs[] >>
+  rename1 `active_inst cf.cf_fn next (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` >>
+  qabbrev_tac `S0 = DRESTRICT sites {id | FST id = u.of_owner \/ MEM (FST id) (MAP (\u. u.of_owner) Us)}` >>
+  `S0 = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::Us))}` by
+    simp[Abbr `S0`] >>
+  `S0 SUBMAP sites` by simp[Abbr `S0`, DRESTRICT_SUBMAP];
+
+val replay_return_frame_tac =
+  qabbrev_tac `keep = COMPL (set cf.cf_inst.inst_outputs)` >>
+  qabbrev_tac `r = p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx` >>
+  qabbrev_tac `f1 = f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
+         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>` >>
+  `keep = COMPL (set cf.cf_inst.inst_outputs) /\ r = (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) /\
+   f1 = (f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
+         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>)` by
+    simp[Abbr `keep`, Abbr `r`, Abbr `f1`];
+
+val replay_return_pop_boundary_tac =
+  asm_rewrite_tac[inl_joint_resume_def] >>
+  irule inl_replay_pop_boundary >>
+  qpat_x_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}`
+    (fn th => once_rewrite_tac[GSYM th] >> assume_tac th) >>
+  qpat_x_assum `keep = COMPL _` (pure_rewrite_tac o single o GSYM) >>
+  qpat_x_assum `r = p with vs_inst_idx := _` (pure_rewrite_tac o single o GSYM) >>
+  qpat_x_assum `f1 = f0 with <| if_state := _; if_occ := _; if_prov := _; if_tvar := _ |>`
+    (pure_rewrite_tac o single o GSYM);
+
+val replay_return_saved_boundary_tac =
+  asm_rewrite_tac[] >>
+  conj_tac
+  >- (qexistsl_tac [`B'`, `a0`, `before`, `f0`, `h'`, `hs`, `k`, `om'`, `oms`] >>
+      qpat_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}` (pure_rewrite_tac o single o GSYM) >>
+      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `f1`]));
+
 Theorem inl_site_replay_retained_return:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
@@ -750,18 +791,7 @@ Theorem inl_site_replay_retained_return:
       (DRESTRICT u.of_prov (COMPL (set (HD stk).cf_inst.inst_outputs))) f1 fs0 b ss0 sites0 dyn0 /\
     inl_joint_resume vs C C' lo D site q' Us b fs0 ss0 sites0 dyn0
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `joint_transition _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_return]) >>
-  gvs[] >>
-  qpat_x_assum `inl_replay_resume _ _ _ _ _ _ _ _ _ (_::_) _ _ _`
-    (strip_assume_tac o SIMP_RULE bool_ss [inl_replay_resume_def]) >>
-  gvs[] >>
-  rename1 `active_inst cf.cf_fn next (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` >>
-  qabbrev_tac `S0 = DRESTRICT sites {id | FST id = u.of_owner \/ MEM (FST id) (MAP (\u. u.of_owner) Us)}` >>
-  `S0 = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::Us))}` by
-    simp[Abbr `S0`] >>
-  `S0 SUBMAP sites` by simp[Abbr `S0`, DRESTRICT_SUBMAP] >>
+  replay_return_transition_tac >>
   `~(fs0 = [] /\ f0.if_fn = site.site_caller /\
     f0.if_state.vs_current_bb = site.site_block.bb_label /\
     f0.if_state.vs_inst_idx = site.site_index)` by metis_tac[] >>
@@ -780,28 +810,10 @@ Proof
      qpat_assum `f0.if_state = cf.cf_state` mp_tac >>
      qpat_assum `b.ia_state.vs_fmp = _` mp_tac >>
      simp_tac (srw_ss()) [inl_dynamic_geometry_def] >> metis_tac[]) >>
-  qabbrev_tac `keep = COMPL (set cf.cf_inst.inst_outputs)` >>
-  qabbrev_tac `r = p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx` >>
-  qabbrev_tac `f1 = f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
-         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>` >>
-  `keep = COMPL (set cf.cf_inst.inst_outputs) /\ r = (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) /\
-   f1 = (f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
-         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>)` by
-    simp[Abbr `keep`, Abbr `r`, Abbr `f1`] >>
+  replay_return_frame_tac >>
   qexistsl_tac [`f1`, `fs0`, `b`, `ss0`, `S0`, `dyn0`] >>
-  asm_rewrite_tac[inl_joint_resume_def] >>
-  irule inl_replay_pop_boundary >>
-  qpat_x_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}`
-    (fn th => once_rewrite_tac[GSYM th] >> assume_tac th) >>
-  qpat_x_assum `keep = COMPL _` (pure_rewrite_tac o single o GSYM) >>
-  qpat_x_assum `r = p with vs_inst_idx := _` (pure_rewrite_tac o single o GSYM) >>
-  qpat_x_assum `f1 = f0 with <| if_state := _; if_occ := _; if_prov := _; if_tvar := _ |>`
-    (pure_rewrite_tac o single o GSYM) >>
-  asm_rewrite_tac[] >>
-  conj_tac
-  >- (qexistsl_tac [`B'`, `a0`, `before`, `f0`, `h'`, `hs`, `k`, `om'`, `oms`] >>
-      qpat_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}` (pure_rewrite_tac o single o GSYM) >>
-      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `f1`])) >>
+  replay_return_pop_boundary_tac >>
+  replay_return_saved_boundary_tac >>
   qexistsl_tac [`G`, `H`, `HP`, `PG`, `a`, `dyn`, `f`, `fn`, `[]`, `fuel`, `h`, `caller_h::hs'`, `om`,
                 `caller_om::oms'`, `p`, `ret`, `ri`, `s`, `send`, `sites`, `(f0,fs0,a0)::ss0`] >>
   simp[Abbr `r`]
@@ -824,44 +836,15 @@ Theorem inl_site_replay_flat_return:
       (DRESTRICT u.of_prov (COMPL (set (HD stk).cf_inst.inst_outputs))) f1 [] b ss sites0 dyn0 /\
     inl_joint_resume vs C C' lo D site q' Us b [] ss sites0 dyn0
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `joint_transition _ _ _ _`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_return]) >>
-  gvs[] >>
-  qpat_x_assum `inl_replay_resume _ _ _ _ _ _ _ _ _ (_::_) _ _ _`
-    (strip_assume_tac o SIMP_RULE bool_ss [inl_replay_resume_def]) >>
-  gvs[] >>
-  rename1 `active_inst cf.cf_fn next (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` >>
-  qabbrev_tac `S0 = DRESTRICT sites {id | FST id = u.of_owner \/ MEM (FST id) (MAP (\u. u.of_owner) Us)}` >>
-  `S0 = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::Us))}` by
-    simp[Abbr `S0`] >>
-  `S0 SUBMAP sites` by simp[Abbr `S0`, DRESTRICT_SUBMAP] >>
+  replay_return_transition_tac >>
   drule_all inl_replay_clone_effect >>
   disch_then (strip_assume_tac o SIMP_RULE bool_ss [LET_THM]) >>
-  qabbrev_tac `keep = COMPL (set cf.cf_inst.inst_outputs)` >>
-  qabbrev_tac `r = p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx` >>
-  qabbrev_tac `f1 = f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
-         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>` >>
-  `keep = COMPL (set cf.cf_inst.inst_outputs) /\ r = (p with vs_inst_idx := SUC cf.cf_state.vs_inst_idx) /\
-   f1 = (f0 with <| if_state := r; if_occ := DRESTRICT f0.if_occ keep;
-         if_prov := DRESTRICT f0.if_prov keep; if_tvar := DRESTRICT f0.if_tvar keep |>)` by
-    simp[Abbr `keep`, Abbr `r`, Abbr `f1`] >>
+  replay_return_frame_tac >>
   qexistsl_tac [`f1`, `b`, `S0`, `dyn0`] >>
-  asm_rewrite_tac[inl_joint_resume_def] >>
-  irule inl_replay_pop_boundary >>
-  qpat_x_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}`
-    (fn th => once_rewrite_tac[GSYM th] >> assume_tac th) >>
-  qpat_x_assum `keep = COMPL _` (pure_rewrite_tac o single o GSYM) >>
-  qpat_x_assum `r = p with vs_inst_idx := _` (pure_rewrite_tac o single o GSYM) >>
-  qpat_x_assum `f1 = f0 with <| if_state := _; if_occ := _; if_prov := _; if_tvar := _ |>`
-    (pure_rewrite_tac o single o GSYM) >>
+  replay_return_pop_boundary_tac >>
   `EVERY (\g. inl_available g.if_var g.if_state b.ia_state) [f1]` by
     (simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
-  asm_rewrite_tac[] >>
-  conj_tac
-  >- (qexistsl_tac [`B'`, `a0`, `before`, `f0`, `h'`, `hs`, `k`, `om'`, `oms`] >>
-      qpat_assum `S0 = DRESTRICT sites {id | MEM (FST id) _}` (pure_rewrite_tac o single o GSYM) >>
-      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `f1`])) >>
+  replay_return_saved_boundary_tac >>
   qexistsl_tac [`G`, `H`, `HP`, `PG`, `a`, `dyn`, `f`, `fn`, `[f0]`, `fuel`, `h`, `caller_h::hs'`, `om`,
                 `caller_om::oms'`, `p`, `ret`, `ri`, `s`, `send`, `sites`, `ss`] >>
   simp[Abbr `r`]

@@ -20,10 +20,9 @@ Theorem inl_reach_prefix_allocate:
   inl_reach_prefix vs C C' lo D site (inl_reach_scalar_advance t ti raw)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
   `?lbl. fn_entry_label site.site_callee = SOME lbl` by
-    (Cases_on `site.site_callee.fn_blocks` >>
-     fs[inl_site_layout_def, LET_THM, wf_function_def, fn_has_entry_def,
-        fn_entry_label_def, entry_block_def]) >>
+    metis_tac[inliner_site_callee_entry_label] >>
   `lo <= vs.vs_alloca_next` by fs[inliner_guarded_access_def] >>
   drule_all inl_reach_prefix_source >> strip_tac >>
   drule_all inl_reach_aligned_allocation_guard >>

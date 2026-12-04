@@ -10,6 +10,16 @@ Ancestors
   contextRawReachable cfgTransform allocaFrontierBound finite_map list pred_set string
   functionInlinerSiteFitVarSupport
 
+Triviality inl_replay_activation_code:
+  inl_site_layout C C' id ist ist' site /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\ inl_at_activation vs C' a ==>
+  ALL_DISTINCT (fn_labels a.ia_fn) /\ active_inst a.ia_fn a.ia_inst a.ia_state
+Proof
+  strip_tac >> conj_tac
+  >- (drule_all inl_site_position_wf >> simp[wf_function_def]) >>
+  fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]
+QED
+
 Theorem inl_site_replay_value_code:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
@@ -22,10 +32,7 @@ Theorem inl_site_replay_value_code:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_site_layout_value_inst >> strip_tac >>
-  `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (drule_all inl_site_position_wf >> simp[wf_function_def]) >>
-  `active_inst a.ia_fn a.ia_inst a.ia_state` by
-    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  drule_all inl_replay_activation_code >> strip_tac >>
   `j = a.ia_inst` by
     metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11] >>
   fs[]
@@ -147,20 +154,14 @@ Theorem inl_site_replay_retained_code:
   a.ia_inst = i
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `ALL_DISTINCT (fn_labels a.ia_fn)` by
-    (drule_all inl_site_position_wf >> simp[wf_function_def]) >>
-  `active_inst a.ia_fn a.ia_inst a.ia_state` by
-    (fs[inl_at_activation_def] >> metis_tac[frameExecutionPrefixTheory.execution_prefix_active]) >>
+  drule_all inl_replay_activation_code >> strip_tac >>
   `active_inst a.ia_fn i a.ia_state` by
     (Cases_on `f.if_fn = site.site_caller` >> fs[inl_site_frame_position_def]
      >- (`ALL_DISTINCT (fn_labels site.site_caller)` by fs[wf_function_def] >>
          drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
          `(f.if_state.vs_current_bb = site.site_block.bb_label ==>
             f.if_state.vs_inst_idx <> site.site_index)` by
-           (qpat_assum `inl_site_layout _ _ _ _ _ _`
-              (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
-            rpt strip_tac >> `bb = site.site_block` by metis_tac[optionTheory.SOME_11] >>
-            `i = call` by metis_tac[optionTheory.SOME_11] >> fs[]) >>
+           metis_tac[inl_site_non_invoke_pc] >>
          drule_all inl_site_layout_caller_inst >>
          simp[inl_caller_pc_def, LET_THM] >> strip_tac >>
          irule lookup_instruction_active >>

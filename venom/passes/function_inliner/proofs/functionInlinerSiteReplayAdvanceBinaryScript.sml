@@ -6,7 +6,7 @@ Ancestors
   allocaFrontierBound venomInst venomInstProofs venomState venomExecSemantics
   finite_map list pred_set memLocDefs arithmetic o1LowerDloadJointRelation
   functionInlinerSiteReplayAdvanceRanges
-  functionInlinerSiteFitOrdinarySupport
+  functionInlinerSiteFitOrdinarySupport frameRelocationCleanOperands
 
 (* Fetch the two evaluated values only for a successful execution. Neither
    value needs to be equal yet: the transport may move its pointer site or
@@ -29,13 +29,7 @@ Theorem inl_advance_binary_values:
     inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) (op_taint tn b) z w
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `?a b v. i.inst_operands = [a;b] /\ i.inst_outputs = [v]` by
-    (qpat_x_assum `inst_wf i` mp_tac >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
-     simp[] >> strip_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute, PULL_EXISTS]) >>
-  `?x z. eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z` by
-    (qpat_x_assum `step_inst_base i _ = _` mp_tac >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
-     simp[] >> strip_tac >> simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs(), PULL_EXISTS] >>
-     rpt strip_tac >> simp[]) >>
+  drule_all inl_binary_step_operands >> strip_tac >>
   `!op v. MEM op i.inst_operands /\ op = Var v ==> ~retpc_var f.if_fn v` by
     (`!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
      metis_tac[ld_active_operand_non_retpc]) >>
@@ -46,6 +40,17 @@ Proof
        inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) (op_taint tn b) z w` by
     (irule inl_eval_mapped_operand >> simp[] >> metis_tac[MEM]) >>
   fs[inl_effect_outputs_def, inl_operands_mapped_def] >> metis_tac[]
+QED
+
+Triviality inl_advance_binary_clean_taint:
+  taint_ok fn tn i s /\ i.inst_operands = [a;b] /\
+  MEM i.inst_opcode [ADD;SUB;EQ;LT;GT] ==>
+  op_taint tn a = {} /\ op_taint tn b = {}
+Proof
+  strip_tac >>
+  `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+    (fs[MEM] >> metis_tac[]) >>
+  fs[MEM] >> metis_tac[taint_ok_operand_exclusion, MEM]
 QED
 
 Theorem inl_advance_affine_effect:
@@ -64,12 +69,8 @@ Proof
   drule_all inl_advance_binary_values >> strip_tac >>
   qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   drule_all inl_fit_affine_prov >> disch_then assume_tac >>
-  `op_taint tn a = {} /\ op_taint tn b = {}` by
-    (conj_tac
-     >- (qpat_assum `taint_ok _ _ _ _`
-           (qspec_then `a` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> fs[]) >>
-     qpat_assum `taint_ok _ _ _ _`
-       (qspec_then `b` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> fs[]) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
+  drule_all inl_advance_binary_clean_taint >> strip_tac >>
   `!op. op_prov f.if_prov op = NONE ==> op_prov f.if_occ op = NONE` by
     (drule occurrence_op_erasure >> simp[occurrence_param_ok_def] >>
      strip_tac >> qx_gen_tac `op` >> disch_tac >>
@@ -214,12 +215,8 @@ Proof
   drule_all inl_advance_binary_values >> strip_tac >>
   qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   drule_all inl_advance_compare_provenance >> disch_then assume_tac >>
-  `op_taint tn a = {} /\ op_taint tn b = {}` by
-    (conj_tac
-     >- (qpat_assum `taint_ok _ _ _ _`
-           (qspec_then `a` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> fs[]) >>
-     qpat_assum `taint_ok _ _ _ _`
-       (qspec_then `b` mp_tac o CONJUNCT1 o REWRITE_RULE [taint_ok_def]) >> fs[]) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT]` by fs[] >>
+  drule_all inl_advance_binary_clean_taint >> strip_tac >>
   `inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
    inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w` by fs[] >>
   drule_all inl_advance_compare_values >> strip_tac >>

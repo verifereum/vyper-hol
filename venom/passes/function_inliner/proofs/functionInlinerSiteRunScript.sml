@@ -2913,6 +2913,19 @@ Proof
   fs[get_instruction_def, AllCaseEqs()]
 QED
 
+Theorem inl_site_non_invoke_pc:
+  inl_site_layout C C' id ist ist' site /\
+  active_inst site.site_caller i s /\ i.inst_opcode <> INVOKE ==>
+  (s.vs_current_bb = site.site_block.bb_label ==> s.vs_inst_idx <> site.site_index)
+Proof
+  strip_tac >>
+  qpat_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_layout_def, LET_THM]) >>
+  `ALL_DISTINCT (fn_labels site.site_caller)` by fs[wf_function_def] >>
+  drule_all active_inst_block_lookup >> strip_tac >>
+  metis_tac[optionTheory.SOME_11]
+QED
+
 Theorem inliner_site_callee_entry_label:
   inliner_shape_ok C /\ inl_site_layout C C' id ist ist' site ==>
   fn_entry_label site.site_callee = SOME site.site_callee.fn_name
@@ -3121,10 +3134,7 @@ Proof
       >- (fs[] >>
           `f.if_state.vs_current_bb = site.site_block.bb_label ==>
              f.if_state.vs_inst_idx <> site.site_index` by
-             (qpat_assum `inl_site_layout C C' id ist ist' site` mp_tac >>
-              PURE_REWRITE_TAC [inl_site_layout_def, LET_THM] >>
-              strip_tac >> strip_tac >>
-              fs[] >> metis_tac[optionTheory.SOME_11]) >>
+             metis_tac[inl_site_non_invoke_pc] >>
           mp_tac (Q.INST [`l` |-> `f.if_state.vs_current_bb`, `k` |-> `f.if_state.vs_inst_idx`]
             (SPEC_ALL inl_site_layout_caller_inst)) >>
           impl_tac >- fs[] >>

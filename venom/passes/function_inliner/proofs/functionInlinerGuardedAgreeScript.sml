@@ -11,6 +11,12 @@ Proof
   simp[inliner_allocation_fits_def] >> metis_tac[]
 QED
 
+val guarded_agree_step_tac =
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  drule_all frame_reachable_ctx_agree_back >> strip_tac >>
+  drule_all inliner_allocation_fits_agree_back >> strip_tac;
+
 Theorem guarded_frame_reachable_replay[local]:
   !vs E stk PG G tn fn inst s.
     guarded_frame_reachable vs E stk PG G tn fn inst s ==>
@@ -22,15 +28,9 @@ Proof
   ho_match_mp_tac guarded_frame_reachable_strongind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       irule guarded_frame_reachable_entry >> metis_tac[ctx_agree_def])
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      drule guarded_frame_reachable_plain >> strip_tac >>
-      drule_all frame_reachable_ctx_agree_back >> strip_tac >>
-      drule_all inliner_allocation_fits_agree_back >> strip_tac >>
+  >- (guarded_agree_step_tac >>
       irule guarded_frame_reachable_next >> metis_tac[])
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      drule guarded_frame_reachable_plain >> strip_tac >>
-      drule_all frame_reachable_ctx_agree_back >> strip_tac >>
-      drule_all inliner_allocation_fits_agree_back >> strip_tac >>
+  >- (guarded_agree_step_tac >>
       irule guarded_frame_reachable_block >> metis_tac[])
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       drule guarded_frame_reachable_plain >> strip_tac >>
@@ -42,10 +42,7 @@ Proof
       drule_all fn_calls_within_active >> strip_tac >>
       drule_all inliner_allocation_fits_agree_back >> strip_tac >>
       irule guarded_frame_reachable_call >> metis_tac[ctx_agree_invoke])
-  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  drule guarded_frame_reachable_plain >> strip_tac >>
-  drule_all frame_reachable_ctx_agree_back >> strip_tac >>
-  drule_all inliner_allocation_fits_agree_back >> strip_tac >>
+  >> guarded_agree_step_tac >>
   irule guarded_frame_reachable_ret >> metis_tac[]
 QED
 

@@ -801,8 +801,7 @@ Proof
   `MEM ci.inst_opcode [RET;RETFMP] /\ ci.inst_operands = MAP ren ops ++ [ren pc]` by
     simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
   `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
-    (fs[EVERY_MEM, MEM_MAP, Abbr `ren`, PULL_EXISTS] >> Cases >>
-     simp[clone_operand_def, is_label_op_def] >> metis_tac[is_label_op_def]) >>
+    (simp[Abbr `ren`] >> metis_tac[inl_clone_operands_nonlabel]) >>
   `k <= LENGTH (MAP ren ops)` by simp[] >>
   drule_all inl_reach_return_suffix_fetch >> simp[] >>
   Cases_on `k < LENGTH cf.cf_inst.inst_outputs` >> simp[]
@@ -838,8 +837,7 @@ Proof
     simp[Abbr `ci`, Abbr `ren`, clone_instruction_def] >>
   `MEM ci.inst_opcode [RET;RETFMP]` by simp[] >>
   `EVERY (\a. ~is_label_op a) (MAP ren ops)` by
-    (fs[EVERY_MEM, MEM_MAP, Abbr `ren`, PULL_EXISTS] >> Cases >>
-     simp[clone_operand_def, is_label_op_def] >> metis_tac[is_label_op_def]) >>
+    (simp[Abbr `ren`] >> metis_tac[inl_clone_operands_nonlabel]) >>
   `LENGTH (MAP ren ops) = LENGTH cf.cf_inst.inst_outputs` by simp[] >>
   `!v. MEM (Var v) (MAP ren ops) ==> ~MEM v cf.cf_inst.inst_outputs` by metis_tac[] >>
   drule_all inl_reach_return_copy_clean >> simp[]

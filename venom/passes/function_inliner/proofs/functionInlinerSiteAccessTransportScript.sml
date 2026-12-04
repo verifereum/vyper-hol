@@ -39,6 +39,11 @@ Proof
       (qspecl_then [`off`, `len`] mp_tac) >> simp[]]
 QED
 
+val inline_site_reach_source_tac =
+  drule_all (SRULE [] (Q.INST [`C'` |-> `C with ctx_functions := fns`]
+    (SPEC_ALL inline_site_reach_back))) >>
+  disch_then (mp_tac o CONJUNCT1) >> disch_then drule_all >> strip_tac;
+
 Theorem inline_site_checked_range_back:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
   MEM callee (reachable_ctx C).ctx_functions /\
@@ -56,9 +61,7 @@ Theorem inline_site_checked_range_back:
            b <= off /\ off + len <= b + sz
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (SRULE [] (Q.INST [`C'` |-> `C with ctx_functions := fns`]
-                         (SPEC_ALL inline_site_reach_back))) >>
-  disch_then (mp_tac o CONJUNCT1) >> disch_then drule_all >> strip_tac >>
+  inline_site_reach_source_tac >>
   qpat_assum `!w a x n. _ ==> ?ops bo. _ /\ _ /\ _ /\ _ /\ _ /\ _`
     (qspecl_then [`writing`, `tops`, `off`, `len`] mp_tac) >>
   impl_tac >- simp[] >>
@@ -213,9 +216,7 @@ Theorem inline_site_taint_outside_window:
   taint_ok tfn ttn ti t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (SRULE [] (Q.INST [`C'` |-> `C with ctx_functions := fns`]
-                         (SPEC_ALL inline_site_reach_back))) >>
-  disch_then (mp_tac o CONJUNCT1) >> disch_then drule_all >> strip_tac >>
+  inline_site_reach_source_tac >>
   `taint_ok frame.if_fn tn inst frame.if_state` by
     metis_tac[inliner_guarded_frame_access] >>
   pure_rewrite_tac[taint_ok_def] >> conj_tac

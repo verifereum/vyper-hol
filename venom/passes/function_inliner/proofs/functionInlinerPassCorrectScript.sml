@@ -99,14 +99,17 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+val inliner_pass_loop_tac =
+  rpt gen_tac >> strip_tac >>
+  drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
+  qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
+  drule_all function_inliner_loop_correct >> strip_tac;
+
 Theorem function_inliner_pass_correct:
   function_inliner_pass_correct_stmt
 Proof
   simp[function_inliner_pass_correct_stmt_def, LET_THM] >>
-  rpt gen_tac >> strip_tac >>
-  drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
-  qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
-  drule_all function_inliner_loop_correct >> strip_tac >>
+  inliner_pass_loop_tac >>
   simp[] >> irule inliner_site_inv_stage_inv >> metis_tac[]
 QED
 
@@ -122,9 +125,6 @@ Theorem function_inliner_revert_payload:
         Abort Revert_abort t /\
       t.vs_returndata = s.vs_returndata
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all function_inliner_ctx_guarded_fit_entry >> strip_tac >>
-  qpat_x_assum `function_inliner_ctx _ _ = _` (assume_tac o SYM) >>
-  drule_all function_inliner_loop_correct >> strip_tac >>
+  inliner_pass_loop_tac >>
   first_x_assum drule >> simp[]
 QED

@@ -147,8 +147,7 @@ Proof
       rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
   `inl_site_layout C C' site_id ist ist' site` by metis_tac[] >>
   `?lbl. fn_entry_label site.site_callee = SOME lbl` by
-    (fs[inl_site_layout_def,LET_THM,wf_function_def,fn_has_entry_def,fn_entry_label_def] >>
-     Cases_on `site.site_callee.fn_blocks` >> gvs[entry_block_def]) >>
+    metis_tac[inliner_site_callee_entry_label] >>
   pop_assum strip_assume_tac >>
   `!xs ps P u f j x. guarded_frame_reachable vs C' xs ps P u f j x ==>
       inl_reach_prefix vs C C' lo D site

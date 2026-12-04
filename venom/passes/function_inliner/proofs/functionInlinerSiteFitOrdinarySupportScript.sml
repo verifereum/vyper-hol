@@ -490,6 +490,16 @@ Proof
   gvs[ld_dyn_floor_ok_def] >> metis_tac[]
 QED
 
+Theorem inl_binary_step_operands:
+  MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL] /\ step_inst_base i s = OK post ==>
+  ?a b v x z. i.inst_operands = [a;b] /\ i.inst_outputs = [v] /\
+    eval_operand a s = SOME x /\ eval_operand b s = SOME z
+Proof
+  simp[MEM] >> strip_tac >>
+  `?f. exec_pure2 f i s = OK post` by fs[step_inst_base_opcode_eqs] >>
+  drule exec_pure2_output >> metis_tac[]
+QED
+
 Theorem inl_fit_compare_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
@@ -507,13 +517,9 @@ Theorem inl_fit_compare_effect:
     (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `(?a b. i.inst_operands = [a;b]) /\ (?w. i.inst_outputs = [w])` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
-     fs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
-  `?x u. eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME u` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
-     qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-     simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
+  drule_all_then (qx_choosel_then [`a`, `b`, `w`, `x`, `u`] strip_assume_tac) inl_binary_step_operands >>
+  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {} /\
      (!v. op = Var v ==> ~retpc_var f.if_fn v)` by
     (rpt gen_tac >> disch_tac >> conj_tac
@@ -595,13 +601,9 @@ Theorem inl_fit_affine_effect:
     (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `(?a b. i.inst_operands = [a;b]) /\ (?v. i.inst_outputs = [v])` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
-     fs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
-  `?x z. eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
-     qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-     simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
+  drule_all_then strip_assume_tac inl_binary_step_operands >>
+  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
      ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} w y` by
@@ -686,13 +688,9 @@ Theorem inl_fit_masked_binary_effect:
     (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `(?a b. i.inst_operands = [a;b]) /\ (?v. i.inst_outputs = [v])` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
-     fs[inst_wf_def,LENGTH_EQ_NUM_compute]) >>
-  `?x z. eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z` by
-    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
-     qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
-     simp[step_inst_base_opcode_eqs, exec_pure2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
+  drule_all_then strip_assume_tac inl_binary_step_operands >>
+  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
   `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
      ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
          word_agree_except (op_taint tn op) w y` by

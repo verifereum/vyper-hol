@@ -325,6 +325,12 @@ Proof
   simp[inlined_frames_fit_def]
 QED
 
+val remove_function_shape_agree_tac =
+  drule_all remove_function_shape_transport >> strip_tac >>
+  drule_all remove_function_run_agreement >>
+  disch_then (qx_choose_then `R` strip_assume_tac) >>
+  `(remove_function name C).ctx_entry = C.ctx_entry` by simp[remove_function_def];
+
 Theorem remove_function_guarded_inv:
   !D C vs ist name.
     inliner_guarded_site_inv D C vs ist /\
@@ -333,10 +339,7 @@ Theorem remove_function_guarded_inv:
     inliner_guarded_site_inv D (remove_function name C) vs ist
 Proof
   rpt gen_tac >> strip_tac >> fs[inliner_guarded_site_inv_def] >>
-  drule_all remove_function_shape_transport >> strip_tac >>
-  drule_all remove_function_run_agreement >>
-  disch_then (qx_choose_then `R` strip_assume_tac) >>
-  `(remove_function name C).ctx_entry = C.ctx_entry` by simp[remove_function_def] >>
+  remove_function_shape_agree_tac >>
   `!stk PG G tn fn inst s.
      guarded_frame_reachable vs (remove_function name C) stk PG G tn fn inst s ==>
      guarded_frame_reachable vs C stk PG G tn fn inst s /\
@@ -377,10 +380,7 @@ Theorem remove_function_correct:
     (!fuel. run_context fuel (remove_function name C) vs = run_context fuel C vs)
 Proof
   rpt gen_tac >> strip_tac >> fs[inliner_site_inv_def] >>
-  drule_all remove_function_shape_transport >> strip_tac >>
-  drule_all remove_function_run_agreement >>
-  disch_then (qx_choose_then `R` strip_assume_tac) >>
-  `(remove_function name C).ctx_entry = C.ctx_entry` by simp[remove_function_def] >>
+  remove_function_shape_agree_tac >>
   `(remove_function name C).ctx_global_reserved = C.ctx_global_reserved` by
     simp[remove_function_def] >>
   `!fn. MEM fn (remove_function name C).ctx_functions ==> MEM fn C.ctx_functions` by

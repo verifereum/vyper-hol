@@ -442,6 +442,23 @@ Proof
       arithmeticTheory.LESS_MOD] >> decide_tac
 QED
 
+Triviality inline_ptr_retpc_binding_args:
+  canonical_param_prefix fn /\ IS_SOME (fn_retpc_param fn) /\ fn_ptr_ok P fn /\
+  LENGTH (fn_entry_insts fn) < dimword (:256) /\
+  len + 1 = LENGTH (get_params (fn_entry_insts fn)) /\
+  MEM i (fn_insts fn) /\ param_inst_at k i /\ k < len + 1 ==>
+  k < dimword (:256) /\
+  ((i.inst_opcode = PARAM /\ k < len) \/
+   (i.inst_opcode = RETPC_PARAM /\ k = len))
+Proof
+  strip_tac >>
+  `len + 1 < dimword (:256)` by
+    (drule_all inline_ptr_canonical_parts >> strip_tac >>
+     fs[fn_entry_insts_def, entry_block_def] >> decide_tac) >>
+  `k < dimword (:256)` by decide_tac >>
+  drule_all inline_ptr_retpc_binding >> simp[]
+QED
+
 Definition inline_ptr_field_edge_def:
   inline_ptr_field_edge (opc,ops,outs) u v <=>
     is_pointer_preserving_op opc /\ MEM (Var u) ops /\ MEM v outs
@@ -808,14 +825,8 @@ Proof
       `k < LENGTH args /\ EL k args = Var u` by
         (fs[EL_APPEND_EQN] >> Cases_on `k < LENGTH args` >> gvs[] >>
          `k = LENGTH args` by decide_tac >> gvs[]) >>
-      `LENGTH (args ++ [Lit 0w]) < dimword (:256)` by
-        (drule_all inline_ptr_canonical_parts >> strip_tac >>
-         `LENGTH (args ++ [Lit 0w]) = SUC (LENGTH users)` by simp[] >>
-         fs[fn_entry_insts_def, entry_block_def] >> decide_tac) >>
-      `k < dimword (:256)` by fs[] >>
-      mp_tac (Q.INST [`n` |-> `LENGTH (args:operand list) + 1`, `i` |-> `j`] inline_ptr_retpc_binding) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      simp[] >> strip_tac
+      `k < LENGTH args + 1` by decide_tac >>
+      drule_all inline_ptr_retpc_binding_args >> strip_tac
       >- (qexists_tac `k` >> simp[inline_ptr_param_origin_def] >>
           qexistsl_tac [`j`,`n2w k`] >>
           gvs[param_inst_at_def, arithmeticTheory.LESS_MOD,
@@ -2454,19 +2465,10 @@ Theorem inline_ptr_binding_step_origin[local]:
      w2n idx < LENGTH args /\ raw.inst_operands = [EL (w2n idx) args])
 Proof
   strip_tac >>
-  `LENGTH (args ++ [Lit 0w]) < dimword (:256)` by
-    (drule_all inline_ptr_canonical_parts >> strip_tac >>
-     `LENGTH (args ++ [Lit 0w]) = SUC (LENGTH users)` by simp[] >>
-     fs[fn_entry_insts_def, entry_block_def] >> decide_tac) >>
-  `k < dimword (:256)` by fs[] >>
-  mp_tac (Q.INST [`n` |-> `LENGTH (args:operand list) + 1`, `i` |-> `src`,
-                   `fn` |-> `callee`] inline_ptr_retpc_binding) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  simp[inline_inst_fields_def] >> strip_tac >>
-  fs[inline_ptr_bind_def, clone_instruction_def, inline_inst_fields_def, SF ETA_ss]
-  >- (`k < LENGTH args` by decide_tac >>
-      fs[param_inst_at_def, arithmeticTheory.LESS_MOD, EL_APPEND_EQN]) >>
-  `k = LENGTH args` by decide_tac >> fs[EL_APPEND_EQN]
+  `k < LENGTH args + 1` by fs[] >>
+  drule_all inline_ptr_retpc_binding_args >> strip_tac >>
+  fs[inline_ptr_bind_def, clone_instruction_def, inline_inst_fields_def, SF ETA_ss,
+     param_inst_at_def, arithmeticTheory.LESS_MOD, EL_APPEND_EQN]
 QED
 
 Definition inline_ptr_site_origin_def:

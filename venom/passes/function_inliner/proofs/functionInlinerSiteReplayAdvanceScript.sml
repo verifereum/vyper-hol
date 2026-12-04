@@ -71,11 +71,9 @@ Proof
     by (qpat_assum `inl_site_layout _ _ _ _ _ _`
           (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
         fs[inl_clone_pc_def] >> metis_tac[]) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   qpat_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    fs[get_instruction_def, AllCaseEqs()] >>
   drule_all inl_site_clone_active >> simp[]
 QED
 
@@ -503,10 +501,9 @@ Theorem inl_site_replay_block:
     (entry_prov fn post H) f' rest b suspended sites dyn
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
   `?lbl. fn_entry_label site.site_callee = SOME lbl` by
-    (`wf_function site.site_callee` by fs[inl_site_layout_def, LET_THM] >>
-     fs[wf_function_def, fn_has_entry_def, fn_entry_label_def] >>
-     Cases_on `site.site_callee.fn_blocks` >> fs[entry_block_def]) >>
+    metis_tac[inliner_site_callee_entry_label] >>
   qpat_assum `joint_transition _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
   `step_inst_base i s = OK post` by
@@ -543,15 +540,14 @@ Theorem inl_site_replay_advance_pack:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
   `?lbl. fn_entry_label site.site_callee = SOME lbl` by
-    (`wf_function site.site_callee` by fs[inl_site_layout_def, LET_THM] >>
-     fs[wf_function_def, fn_has_entry_def, fn_entry_label_def] >>
-     Cases_on `site.site_callee.fn_blocks` >> fs[entry_block_def]) >>
+    metis_tac[inliner_site_callee_entry_label] >>
   qpat_x_assum `(?fuel post. ev = SOME (OriginBlock fuel post)) \/ _`
     (DISJ_CASES_THEN strip_assume_tac) >> gvs[]
   >- (drule_all inl_site_replay_block >> strip_tac >>
       drule_all inl_advance_resume_block >> strip_tac >> metis_tac[]) >>
-  `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
+  `mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
   Cases_on `i.inst_opcode = ALLOCA`
   >- (`lo <= vs.vs_alloca_next /\ (ctx_has_dalloca C ==> ctx_has_dalloca C')` by
         (fs[ptr_discipline_def] >> metis_tac[inl_site_layout_dalloca]) >>

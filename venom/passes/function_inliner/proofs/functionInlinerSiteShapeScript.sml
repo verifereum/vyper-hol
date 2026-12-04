@@ -1331,6 +1331,15 @@ Definition inline_cfg_edges_def:
          else ?k. fn_cfg_edge callee l k /\ d = STRCAT p k)
 End
 
+Triviality inl_spliced_labels_disjoint:
+  ALL_DISTINCT (fn_labels caller ++ [r] ++ MAP (STRCAT p) (fn_labels callee)) ==>
+  ~MEM r (fn_labels caller) /\
+  (!l. MEM l (fn_labels callee) ==> r <> STRCAT p l /\
+     ~MEM (STRCAT p l) (fn_labels caller))
+Proof
+  simp[ALL_DISTINCT_APPEND, MEM_MAP] >> metis_tac[]
+QED
+
 Theorem inline_cfg_raw_edges:
   oEL b caller.fn_blocks = SOME bb /\ i + 1 < LENGTH bb.bb_instructions /\
   wf_function caller /\ wf_function callee /\ ALL_DISTINCT (fn_labels raw) /\
@@ -1347,8 +1356,7 @@ Proof
   `~MEM r (fn_labels caller) /\
    (!l. MEM l (fn_labels callee) ==> r <> STRCAT p l /\
         ~MEM (STRCAT p l) (fn_labels caller))` by
-    (qpat_x_assum `ALL_DISTINCT (fn_labels raw)` mp_tac >>
-     asm_rewrite_tac[] >> simp[ALL_DISTINCT_APPEND, MEM_MAP] >> metis_tac[]) >>
+    metis_tac[inl_spliced_labels_disjoint] >>
   `MEM bb.bb_label (fn_labels caller)` by
     (simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels caller) /\ callee.fn_blocks <> [] /\
@@ -1434,8 +1442,7 @@ Proof
   `~MEM r (fn_labels caller) /\
    (!l. MEM l (fn_labels callee) ==> r <> STRCAT p l /\
         ~MEM (STRCAT p l) (fn_labels caller))` by
-    (qpat_x_assum `ALL_DISTINCT (fn_labels raw)` mp_tac >>
-     asm_rewrite_tac[] >> simp[ALL_DISTINCT_APPEND, MEM_MAP] >> metis_tac[]) >>
+    metis_tac[inl_spliced_labels_disjoint] >>
   `lookup_block r raw.fn_blocks = SOME
     <|bb_label := r; bb_instructions := DROP (SUC i) bb.bb_instructions|>` by
     simp[Abbr `raw`, inline_call_site_lookup_return] >>
@@ -1994,6 +2001,15 @@ Proof
   fs[] >> metis_tac[inline_cfg_clone_phi_cover]
 QED
 
+Triviality inl_fresh_block_labels:
+  inliner_site_fresh C ist /\ MEM fn (reachable_ctx C).ctx_functions ==>
+  EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
+    ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) fn.fn_blocks
+Proof
+  simp[inliner_site_fresh_def, fn_labels_def, EVERY_MAP, combinTheory.o_DEF,
+       EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]
+QED
+
 Theorem inline_cfg_transport_indexed:
   find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -2024,8 +2040,7 @@ Proof
      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    (fs[inliner_site_fresh_def, fn_labels_def, EVERY_MAP, combinTheory.o_DEF,
-        EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
+    metis_tac[inl_fresh_block_labels] >>
   fs[o1_fn_shape_def, Excl "isPREFIX", Excl "isPREFIX_def"] >>
   drule_all inline_cfg_find_site >> simp[LET_THM] >> strip_tac >>
   qabbrev_tac `bb = EL b caller.fn_blocks` >>
@@ -2106,16 +2121,19 @@ Proof
   metis_tac[]
 QED
 
+val da_extract_path_tac =
+  strip_tac >>
+  qpat_x_assum `def_on_all_paths _ _ _ _` (mp_tac o REWRITE_RULE [def_on_all_paths_def]) >>
+  disch_then (qspec_then `path` mp_tac) >>
+  fs[inline_da_entry_path_def, inline_da_past_def_on_paths, inline_da_local_def];
+
 Theorem inline_da_at_use[local]:
   def_on_all_paths f bb (SOME (EL k bb.bb_instructions)) v /\
   ALL_DISTINCT bb.bb_instructions /\ k < LENGTH bb.bb_instructions /\
   inline_da_entry_path f path bb.bb_label ==>
   inline_da_past f path v \/ inline_da_local bb k v
 Proof
-  strip_tac >>
-  qpat_x_assum `def_on_all_paths _ _ _ _` (mp_tac o REWRITE_RULE [def_on_all_paths_def]) >>
-  disch_then (qspec_then `path` mp_tac) >>
-  fs[inline_da_entry_path_def, inline_da_past_def_on_paths, inline_da_local_def] >>
+  da_extract_path_tac >>
   metis_tac[EL_ALL_DISTINCT_EL_EQ]
 QED
 
@@ -2123,12 +2141,15 @@ Theorem inline_da_at_end[local]:
   def_on_all_paths f bb NONE v /\ inline_da_entry_path f path bb.bb_label ==>
   inline_da_past f path v \/ inline_da_local bb (LENGTH bb.bb_instructions) v
 Proof
-  strip_tac >>
-  qpat_x_assum `def_on_all_paths _ _ _ _` (mp_tac o REWRITE_RULE [def_on_all_paths_def]) >>
-  disch_then (qspec_then `path` mp_tac) >>
-  fs[inline_da_entry_path_def, inline_da_past_def_on_paths, inline_da_local_def] >>
+  da_extract_path_tac >>
   metis_tac[]
 QED
+
+val da_build_path_tac =
+  strip_tac >> rw[def_on_all_paths_def] >>
+  `inline_da_entry_path f path bb.bb_label` by simp[inline_da_entry_path_def] >>
+  first_x_assum (drule_then strip_assume_tac)
+  >- metis_tac[inline_da_past_def_on_paths];
 
 Theorem inline_da_build_use[local]:
   k < LENGTH bb.bb_instructions /\
@@ -2136,10 +2157,7 @@ Theorem inline_da_build_use[local]:
           inline_da_past f path v \/ inline_da_local bb k v) ==>
   def_on_all_paths f bb (SOME (EL k bb.bb_instructions)) v
 Proof
-  strip_tac >> rw[def_on_all_paths_def] >>
-  `inline_da_entry_path f path bb.bb_label` by simp[inline_da_entry_path_def] >>
-  first_x_assum (drule_then strip_assume_tac)
-  >- metis_tac[inline_da_past_def_on_paths] >>
+  da_build_path_tac >>
   disj2_tac >> fs[inline_da_local_def] >> metis_tac[]
 QED
 
@@ -2148,10 +2166,7 @@ Theorem inline_da_build_end[local]:
           inline_da_past f path v \/ inline_da_local bb (LENGTH bb.bb_instructions) v) ==>
   def_on_all_paths f bb NONE v
 Proof
-  strip_tac >> rw[def_on_all_paths_def] >>
-  `inline_da_entry_path f path bb.bb_label` by simp[inline_da_entry_path_def] >>
-  first_x_assum (drule_then strip_assume_tac)
-  >- metis_tac[inline_da_past_def_on_paths] >>
+  da_build_path_tac >>
   fs[inline_da_local_def] >> metis_tac[]
 QED
 
@@ -3168,6 +3183,12 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+val da_caller_past_cut_tac =
+  strip_tac >> simp[inline_da_cut_projection_def] >> conj_tac
+  >- (rpt strip_tac >> irule inline_da_caller_past_projection >>
+      qexistsl_tac [`args`, `callee`, `caller`, `callpre`, `cont`, `i`, `p`, `q`, `r`, `split`] >>
+      simp[] >> metis_tac[inline_da_past_def]);
+
 Theorem inline_da_caller_cont_projection:
   inline_da_entry_path caller q split.bb_label /\
   inline_da_caller_layout out split i callpre cont /\ i < LENGTH split.bb_instructions /\
@@ -3179,10 +3200,7 @@ Theorem inline_da_caller_cont_projection:
   k <= LENGTH cont.bb_instructions ==>
   inline_da_cut_projection caller out I split (SUC i + k) cont k q path
 Proof
-  strip_tac >> simp[inline_da_cut_projection_def] >> conj_tac
-  >- (rpt strip_tac >> irule inline_da_caller_past_projection >>
-      qexistsl_tac [`args`, `callee`, `caller`, `callpre`, `cont`, `i`, `p`, `q`, `r`, `split`] >>
-      simp[] >> metis_tac[inline_da_past_def]) >>
+  da_caller_past_cut_tac >>
   rpt strip_tac >>
   qpat_x_assum `inline_da_local split _ _` (strip_assume_tac o REWRITE_RULE [inline_da_local_def]) >>
   rename1 `MEM x (EL n split.bb_instructions).inst_outputs` >>
@@ -3209,10 +3227,7 @@ Theorem inline_da_caller_precall_projection:
     (EL i split.bb_instructions).inst_outputs r path) ==>
   inline_da_cut_projection caller out I split i tb j q path
 Proof
-  strip_tac >> simp[inline_da_cut_projection_def] >> conj_tac
-  >- (rpt strip_tac >> irule inline_da_caller_past_projection >>
-      qexistsl_tac [`args`, `callee`, `caller`, `callpre`, `cont`, `i`, `p`, `q`, `r`, `split`] >>
-      simp[] >> metis_tac[inline_da_past_def]) >>
+  da_caller_past_cut_tac >>
   rpt strip_tac >> disj1_tac >> irule inline_da_local_at_past >>
   qexistsl_tac [`callpre`, `i`] >> simp[] >> conj_tac
   >- fs[inline_da_caller_layout_def] >>
@@ -3229,10 +3244,7 @@ Theorem inline_da_caller_prefix_projection:
     (EL i split.bb_instructions).inst_outputs r path) ==>
   inline_da_cut_projection caller out I split k callpre k q path
 Proof
-  strip_tac >> simp[inline_da_cut_projection_def] >> conj_tac
-  >- (rpt strip_tac >> irule inline_da_caller_past_projection >>
-      qexistsl_tac [`args`, `callee`, `caller`, `callpre`, `cont`, `i`, `p`, `q`, `r`, `split`] >>
-      simp[] >> metis_tac[inline_da_past_def]) >>
+  da_caller_past_cut_tac >>
   rpt strip_tac >> disj2_tac >> irule inline_da_caller_prefix_writes >> simp[] >>
   qexistsl_tac [`split`, `cont`, `out`, `i`] >> simp[]
 QED
@@ -3248,10 +3260,7 @@ Theorem inline_da_caller_other_projection:
     (EL i split.bb_instructions).inst_outputs r path) ==>
   inline_da_cut_projection caller out I bb k tb k q path
 Proof
-  strip_tac >> simp[inline_da_cut_projection_def] >> conj_tac
-  >- (rpt strip_tac >> irule inline_da_caller_past_projection >>
-      qexistsl_tac [`args`, `callee`, `caller`, `callpre`, `cont`, `i`, `p`, `q`, `r`, `split`] >>
-      simp[] >> metis_tac[inline_da_past_def]) >>
+  da_caller_past_cut_tac >>
   rpt strip_tac >> disj2_tac >> irule (iffRL inline_da_local_from_outputs) >>
   qexists_tac `bb.bb_instructions` >> fs[inline_da_local_def] >> metis_tac[]
 QED
@@ -4236,8 +4245,7 @@ Proof
      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    (fs[inliner_site_fresh_def, fn_labels_def, EVERY_MAP, combinTheory.o_DEF,
-        EVERY_MEM, MEM_MAP, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
+    metis_tac[inl_fresh_block_labels] >>
   drule_all inline_cfg_find_site >> simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   `!ri. MEM ri (fn_insts callee) /\ (ri.inst_opcode = RET \/ ri.inst_opcode = RETFMP) ==>
        raw_return_user_arity ri = SOME (LENGTH (EL i (EL b caller.fn_blocks).bb_instructions).inst_outputs) /\
@@ -4614,7 +4622,7 @@ Proof
      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
    EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
      ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-    (fs[site_fresh_fields, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inl_fresh_block_labels] >>
   drule_all inline_cfg_find_site >> simp[LET_THM] >> strip_tac >>
   qpat_x_assum `MEM ret (fn_insts (reachable_fn out))` mp_tac >>
   simp[MEM_reachable_fn_insts] >> disch_then (qx_choose_then `tb` strip_assume_tac) >>
@@ -4852,7 +4860,7 @@ Proof
           ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) caller.fn_blocks /\
        EVERY (\bb. ~isPREFIX "inl" bb.bb_label \/
           ?k. k < ist.is_inline_count /\ isPREFIX (inline_prefix k) bb.bb_label) callee.fn_blocks` by
-        (fs[site_fresh_fields, EVERY_MEM, Excl "isPREFIX", Excl "isPREFIX_def"] >> metis_tac[]) >>
+        metis_tac[inl_fresh_block_labels] >>
       drule_all inline_cfg_find_site >> simp[LET_THM, GSYM markerTheory.Abbrev_def]) >>
   reverse conj_tac
   >- (rpt strip_tac >> simp[Abbr `raw`] >> irule inline_call_site_retains_noninvoke >>

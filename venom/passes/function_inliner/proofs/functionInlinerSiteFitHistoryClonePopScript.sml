@@ -53,11 +53,9 @@ Triviality inl_fit_clone_continue:
   inl_at_activation vs C' (a with <|ia_inst := next; ia_state := jump_to site.site_return q|>)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  drule inl_site_selected_invoke >> strip_tac >>
   qpat_assum `inl_site_layout _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
-  `site.site_index < LENGTH site.site_block.bb_instructions /\
-   (EL site.site_index site.site_block.bb_instructions).inst_opcode = INVOKE` by
-    fs[get_instruction_def,AllCaseEqs()] >>
   `bb_well_formed site.site_block /\ ALL_DISTINCT (fn_labels a.ia_fn)` by
     metis_tac[wf_function_def,lookup_block_MEM] >>
   `next.inst_opcode <> PHI` by

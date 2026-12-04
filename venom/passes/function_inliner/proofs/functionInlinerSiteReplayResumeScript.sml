@@ -92,6 +92,12 @@ Definition inl_joint_resume_def:
   inl_replay_resume vs C C' lo D site active fs suspended stk U sites dyn
 End
 
+val inl_replay_resume_push_tac =
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  irule inl_replay_resume_push >> simp[MEM] >>
+  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
+  metis_tac[];
+
 Theorem inl_replay_resume_push_retained:
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a ss sites dyn /\
@@ -106,10 +112,7 @@ Theorem inl_replay_resume_push_retained:
        cf_prov := G; cf_tvar := tn.t_var|> :: stk)
     (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) sites dyn
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  irule inl_replay_resume_push >> simp[MEM] >>
-  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
-  metis_tac[]
+  inl_replay_resume_push_tac
 QED
 
 Theorem inl_replay_resume_push_flat:
@@ -123,8 +126,5 @@ Theorem inl_replay_resume_push_flat:
        cf_prov := G; cf_tvar := tn.t_var|> :: stk)
     (<|of_owner := owner; of_prov := H; of_params := HP|> :: U) sites dyn
 Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  irule inl_replay_resume_push >> simp[MEM] >>
-  goal_assum (first_assum o mp_then Any mp_tac) >> simp[] >>
-  metis_tac[]
+  inl_replay_resume_push_tac
 QED

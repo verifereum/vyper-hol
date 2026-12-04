@@ -490,6 +490,14 @@ Proof
     PURE_ONCE_REWRITE_TAC [se,te])) >> simp[]
 QED
 
+Theorem inl_clone_operands_nonlabel:
+  EVERY (\op. ~is_label_op op) ops ==>
+  EVERY (\op. ~is_label_op op) (MAP (clone_operand p labs) ops)
+Proof
+  simp[EVERY_MAP, EVERY_MEM] >> strip_tac >>
+  Cases >> simp[is_label_op_def, clone_operand_def] >> metis_tac[is_label_op_def]
+QED
+
 Theorem inl_return_step:
   inl_R lo D tn sites dyn clone_ids [callee;caller] t /\
   callee.if_var = STRCAT prefix /\ caller.if_var = I /\ ~t.vs_halted /\
@@ -535,11 +543,7 @@ Proof
     (Cases_on `LENGTH outs = LENGTH result.iret_values` >>
      fs[bind_outputs_def]) >>
   `EVERY (\op. ~is_label_op op) (MAP (clone_operand prefix labels) ops)` by
-    (simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `op` >>
-     qpat_assum `EVERY (\p. ~is_label_op p) ops`
-       (mp_tac o Q.SPEC `op` o REWRITE_RULE [EVERY_MEM]) >>
-     Cases_on `op` >> simp[is_label_op_def, clone_operand_def] >>
-     rw[is_label_op_def]) >>
+    metis_tac[inl_clone_operands_nonlabel] >>
   `?t'. bind_outputs outs result.iret_values t = SOME t'` by simp[bind_outputs_def] >>
   qexists_tac `t'` >> asm_rewrite_tac [] >> conj_tac
   >- (mp_tac (Q.INST [`ret` |-> `dest`,

@@ -70,8 +70,7 @@ Resume inl_fit_value_next_position[caller]:
   `ALL_DISTINCT (fn_labels site.site_caller)` by fs[wf_function_def] >>
   `~(f.if_state.vs_current_bb = site.site_block.bb_label /\
       f.if_state.vs_inst_idx = site.site_index)` by
-    (strip_tac >> imp_res_tac active_inst_block_lookup >>
-     fs[inl_site_layout_def, LET_THM] >> metis_tac[optionTheory.SOME_11]) >>
+    metis_tac[inl_site_non_invoke_pc] >>
   fs[inl_site_layout_def, LET_THM] >>
   `?lbl. fn_entry_label site.site_callee = SOME lbl` by
     (fs[wf_function_def, fn_has_entry_def, fn_entry_label_def] >>
@@ -329,9 +328,7 @@ Proof
   Cases_on `f.if_fn = site.site_caller` >> fs[] >- (
     `f.if_state.vs_current_bb = site.site_block.bb_label ==>
        f.if_state.vs_inst_idx <> site.site_index` by
-       (qpat_assum `inl_site_layout C C' id ist ist' site` mp_tac >>
-        PURE_REWRITE_TAC [inl_site_layout_def, LET_THM] >>
-        strip_tac >> strip_tac >> strip_tac >> gvs[]) >>
+       metis_tac[inl_site_non_invoke_pc] >>
     `i.inst_opcode <> PHI` by simp[] >>
     drule_all inl_site_layout_caller_inst >>
     fs[inl_caller_pc_def, LET_THM] >> strip_tac >> gvs[]) >>
