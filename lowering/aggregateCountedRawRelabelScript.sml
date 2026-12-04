@@ -421,6 +421,8 @@ Proof
     >- (namedCases_on `inst.inst_operands` ["", "a ops"] >> gvs[exit_result_def] >>
         Cases_on `eval_operand a s` >> gvs[exit_result_def] >>
         Cases_on `extract_labels ops` >> gvs[exit_result_def] >>
+        rename1 `eval_operand a s = SOME addr` >>
+        Cases_on `resolve_label_addr s.vs_labels addr` >> gvs[exit_result_def] >>
         qpat_x_assum `exit_result _` mp_tac >>
         IF_CASES_TAC >> simp[exit_result_def])
     >~ [`inst.inst_opcode = EXTCODECOPY`]
@@ -514,17 +516,19 @@ Proof
   fs[MEM] >> gvs[] >> first_assum raw_opcode_eq >>
   simp[raw_eval_operand_control, raw_eval_operands_control, instIdxIndepTheory.exec_result_map_def,
        halt_state_def, revert_state_def, set_returndata_def] >>
-  gvs[AllCaseEqs()] >>~-
+  qpat_x_assum `_ = (_ : exec_result)`
+    (strip_assume_tac o SIMP_RULE (srw_ss())
+       [AllCaseEqs(), exec_write2_def, exec_create_abort_iff, exec_create_not_IntRet,
+        exec_ext_call_abort_iff, exec_delegatecall_abort_iff,
+        opcodeClassTheory.exec_call_helpers_not_intret]) >>
+  gvs[] >>~-
     ([`inst.inst_opcode = DRET`],
      qpat_x_assum `_ (pack_dret_dynamic _ _ _) = _` mp_tac >>
      pairarg_tac >> simp[] >> strip_tac >>
      simp[raw_pack_dret_control] >> gvs[]) >>
-  simp[halt_state_def, revert_state_def, set_returndata_def] >>
-  gvs[exec_create_abort_iff, exec_create_not_IntRet,
-      exec_ext_call_abort_iff, exec_delegatecall_abort_iff,
-      opcodeClassTheory.exec_call_helpers_not_intret] >>
-  simp[halt_state_def, set_returndata_def] >>
-  gvs[exec_write2_def, AllCaseEqs()]
+  simp[exec_create_abort_iff, exec_ext_call_abort_iff, exec_delegatecall_abort_iff,
+       halt_state_def, revert_state_def, set_returndata_def] >>
+  gvs[AllCaseEqs(), halt_state_def, revert_state_def, set_returndata_def]
 QED
 
 Theorem frag_relabel_exit_edge_raw:
