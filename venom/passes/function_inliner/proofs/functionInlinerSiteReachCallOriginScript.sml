@@ -83,9 +83,6 @@ Proof
   >- (rpt strip_tac >> gvs[] >>
       `MEM (Var u) cf.cf_inst.inst_operands` by simp[] >>
       drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  `op_taint ta op = {}` by
-    (qpat_x_assum `taint_ok _ _ _ _` (mp_tac o REWRITE_RULE[taint_ok_def]) >>
-     strip_tac >> qpat_x_assum `!a. MEM a _ /\ _ ==> _`
-       (qspec_then `op` mp_tac) >> simp[]) >>
+  drule_all taint_ok_invoke_operand >> strip_tac >>
   Cases_on `op` >> gvs[op_taint_def]
 QED
