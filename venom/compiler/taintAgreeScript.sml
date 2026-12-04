@@ -2169,10 +2169,11 @@ Proof
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> irule taint_agree_operand_clean >>
      gvs[taint_ok_def, MEM] >> metis_tac[]) >>
+  drule taint_agree_labels >> strip_tac >>
   fs[MEM] >> qpat_x_assum `step_inst_base inst s = _` mp_tac >>
   simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> strip_tac >> gvs[] >>
   simp[step_inst_base_opcode_eqs] >>
-  metis_tac[MEM, taint_agree_jump_to]
+  irule taint_agree_jump_to >> simp[]
 QED
 
 Theorem taint_agree_identity:
