@@ -516,7 +516,7 @@ Proof
     ni.inst_opcode <> PHI` by
     (irule (Q.INST [`i` |-> `s.rc_inst`, `C` |-> `C`, `fuel` |-> `0`]
        (SPEC_ALL inl_advance_next_fetch)) >> first_assum ACCEPT_TAC ORELSE simp[]) >>
-  pop_assum (qx_choose_then `ni` strip_assume_tac) >>
+  qmatch_asmsub_rename_tac `active_inst s.rc_fn ni (sp with vs_inst_idx := _)` >>
   qexists_tac `ni` >>
   qabbrev_tac `sn = sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx` >>
   qabbrev_tac `tnew = tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx` >>

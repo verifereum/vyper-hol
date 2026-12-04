@@ -363,10 +363,8 @@ Theorem inl_fit_compare_same_prov:
   inl_value_agree sites dyn h2 (SOME (b,z)) {} u v /\
   occurrence_param_ok (dyn_floor C vs) B owners h1 (SOME (b,z)) /\
   occurrence_param_ok (dyn_floor C vs) B owners h2 (SOME (b,z)) /\
-  ld_joint_erasure sites B /\
-  ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo owners /\
-  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites
-     (FEMPTY : (num # num) |-> (num # num))) /\
+  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
   inl_dynamic_geometry (dyn_floor C vs) dyn s t /\ 0 < z /\
   b <= w2n x /\ w2n x <= b+z /\ b <= w2n u /\ w2n u <= b+z ==>
   (x = u <=> y = v) /\ (w2n x < w2n u <=> w2n y < w2n v) /\

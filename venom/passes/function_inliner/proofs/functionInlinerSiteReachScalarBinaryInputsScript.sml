@@ -164,7 +164,10 @@ Resume inl_reach_aligned_scalar_binary_inputs[compare]:
     `op_prov w.rw_frame.if_occ a`, `op_prov w.rw_frame.if_occ b`,
     `lo`, `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`,
     `s.rc_state`, `w.rw_sites`, `w.rw_activation.ia_state`, `vs`, `extent0`] >>
-  gvs[] >> metis_tac[]
+  gvs[] >> rpt conj_tac
+  >- (fs[ld_dyn_floor_ok_def] >> metis_tac[])
+  >- fs[ld_joint_geometry_def] >>
+  metis_tac[]
 QED
 
 Resume inl_reach_aligned_scalar_binary_inputs[masked]:
