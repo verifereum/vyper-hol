@@ -43,8 +43,7 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\ fmp_free_ctx C /\ taint_within D C vs` by
     fs[inliner_site_inv_def] >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `MEM fn C.ctx_functions /\ MEM i (fn_insts fn)` by
     metis_tac[occ_frame_reachable_annotation, active_inst_mem_fn_insts] >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>

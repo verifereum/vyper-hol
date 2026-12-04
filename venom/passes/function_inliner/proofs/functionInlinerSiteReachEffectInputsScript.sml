@@ -78,13 +78,13 @@ Theorem aligned_effect_qualify[local]:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >>
   `s.rc_inst.inst_opcode = t.rc_inst.inst_opcode` by fs[] >>
   `MEM s.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` by fs[] >>
   `inl_map_operand w.rw_frame.if_var =
    (\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
-    (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_fn] >>
   `t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands` by fs[] >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
@@ -95,14 +95,8 @@ Proof
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all aligned_effect_source >> strip_tac >>
   `~in_revert_forward s.rc_fn s.rc_state` by (drule_all aligned_effect_not_forward >> simp[]) >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
-  `(!v. ~retpc_use_ok s.rc_inst v) /\ ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
-   ~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
-   ~MEM s.rc_inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
-    fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
-  drule inl_reach_source_clean_operand >> simp[] >> strip_tac >>
+  `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
+  drule_all inl_reach_halt_effect_clean_operand >> strip_tac >>
   simp[] >> rpt gen_tac >> strip_tac >>
   `op_taint s.rc_taint op = {} /\
    (!v. op = Var v ==> IS_SOME (lookup_var v s.rc_state) /\ ~retpc_var s.rc_fn v) /\

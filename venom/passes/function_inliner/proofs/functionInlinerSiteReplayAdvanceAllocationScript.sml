@@ -72,8 +72,7 @@ Proof
     (qpat_assum `inlined_dallocas_fit _ _` (irule o REWRITE_RULE [inlined_dallocas_fit_def]) >> metis_tac[]) >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   drule_all inl_advance_occurrence_env >> strip_tac >>
   `dyn_floor C vs <= w2n s.vs_fmp` by
     (`EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
@@ -236,8 +235,7 @@ Proof
   drule_all inl_fit_boundary_value_inst >> strip_tac >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `?sz v. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]` by
     (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   `a.ia_inst.inst_opcode = ALLOCA /\ a.ia_inst.inst_operands = [Lit sz] /\

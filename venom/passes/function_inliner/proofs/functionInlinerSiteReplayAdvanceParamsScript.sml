@@ -318,8 +318,7 @@ Proof
     (rpt gen_tac >> disch_tac >> irule inl_site_replay_disjoint >> metis_tac[]) >>
   qpat_x_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[occ_frame_reachable_annotation] >>
   `i.inst_opcode <> FMP_PARAM` by
     (drule active_inst_mem_fn_insts >> strip_tac >> drule_all ld_ctx_ptr_excluded_opcodes >> simp[]) >>

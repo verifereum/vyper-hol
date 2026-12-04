@@ -20,7 +20,7 @@ Theorem inl_reach_prefix_ret_aligned:
 Proof
   simp[inl_reach_prefix_aligned_def] >> strip_tac >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   drule_all inl_reach_prefix_source >> strip_tac >>
   drule step_inst_intret_opcodes >> strip_tac >>
   `s.rc_inst.inst_opcode = t.rc_inst.inst_opcode` by

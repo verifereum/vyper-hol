@@ -131,7 +131,7 @@ Theorem inl_reach_aligned_branch_match:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   `EVERY wf_function C.ctx_functions /\ ctx_wf C` by
     (conj_tac >- fs[inliner_shape_ok_def] >> metis_tac[inliner_shape_ctx_wf]) >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`

@@ -65,7 +65,7 @@ Proof
     (qsuff_tac `?y. eval_operand (case op of Var v => Var (f.if_var v) | _ => op) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
          (op_taint (entry_taint with t_var := f.if_tvar) op) x y`
-     >- (Cases_on `op` >> simp[inl_map_operand_def]) >>
+     >- simp[inl_map_operand_case] >>
      irule inl_eval_operand >> simp[]) >>
   qexists_tac `y::targs` >> simp[inl_param_values_def] >>
   fs[inl_param_values_def] >> Cases >> simp[]
@@ -126,9 +126,7 @@ Triviality inl_replay_clone_invoke_operands:
 Proof
   simp[inline_inst_fields_def, clone_instruction_def, decode_invoke_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[clone_operand_def, label_positions_ok_def] >>
-  irule MAP_CONG >> fs[EVERY_MEM] >> Cases >>
-  simp[clone_operand_def,inl_map_operand_def] >>
-  strip_tac >> res_tac >> fs[stackPlanTypesTheory.is_label_operand_def]
+  metis_tac[inl_clone_nonlabel_operands]
 QED
 
 Triviality inl_replay_plain_fetch:

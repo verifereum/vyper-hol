@@ -295,8 +295,7 @@ Proof
     (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `step_inst_base i s = OK sp` by metis_tac[step_inst_non_invoke] >>
   qpat_assum `EVERY _ (f::rest)` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
   `inl_available f.if_var s a.ia_state` by metis_tac[] >>
@@ -371,8 +370,7 @@ Proof
   `inliner_shape_ok C /\ mem_inv raw_mem_ok C vs` by fs[inliner_site_inv_def] >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
    ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode` by
     simp[is_param_opcode_def] >>

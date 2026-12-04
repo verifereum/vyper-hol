@@ -159,7 +159,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   disch_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ ?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                      inl_reach_guarded_def, inl_reach_active_def]) >>

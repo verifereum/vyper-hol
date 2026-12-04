@@ -247,7 +247,7 @@ Theorem inl_reach_range_frame_eval[local]:
 Proof
   strip_tac >>
   `inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-    (Cases_on `op` >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_case] >>
   drule_all inl_eval_operand >>
   disch_then (qspec_then `tn` strip_assume_tac) >>
   `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
@@ -351,14 +351,14 @@ Proof
   `t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> PHI` by fs[] >>
   `(\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op) =
     inl_map_operand w.rw_frame.if_var` by
-    (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_fn] >>
   gvs[inl_reach_aligned_def, inl_reach_guarded_def, inl_reach_active_def, inl_site_boundary_def] >>
   `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
    s.rc_state.vs_labels = t.rc_state.vs_labels` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
      simp[inl_R_def, LET_THM] >> metis_tac[]) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   `frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state` by
     metis_tac[occ_frame_reachable_projection] >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
@@ -399,7 +399,7 @@ Proof
   `0 < len` by decide_tac >>
   `inl_map_operand w.rw_frame.if_var ops.iao_ofst =
     (case ops.iao_ofst of Var v => Var (w.rw_frame.if_var v) | op => op)` by
-    (Cases_on `ops.iao_ofst` >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_case] >>
   qexistsl_tac [`ops`, `w2n x`] >> simp[] >>
   drule_all inl_reach_range_offsets >> simp[]
 QED

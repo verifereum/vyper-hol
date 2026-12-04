@@ -79,7 +79,7 @@ Proof
   drule_all inl_fit_branch_alloc_operand_clean >> strip_tac >>
   `inl_map_operand w.rw_frame.if_var op =
     (case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
-      (Cases_on `op` >> simp[inl_map_operand_def]) >>
+      simp[inl_map_operand_case] >>
   fs[] >> metis_tac[]
 QED
 
@@ -106,7 +106,7 @@ Theorem inl_reach_allocation_inputs:
 Proof
   strip_tac >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule_all inl_reach_allocate_mapped >> strip_tac >> simp[] >>
   conj_tac

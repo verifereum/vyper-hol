@@ -2023,6 +2023,35 @@ Definition inl_map_operand_def:
   inl_map_operand f (Label l) = Label l
 End
 
+Theorem inl_map_operand_case:
+  inl_map_operand f op = (case op of Var v => Var (f v) | _ => op)
+Proof
+  Cases_on `op` >> simp[inl_map_operand_def]
+QED
+
+Theorem inl_map_operand_fn:
+  inl_map_operand f = (\op. case op of Var v => Var (f v) | _ => op)
+Proof
+  simp[FUN_EQ_THM, inl_map_operand_case]
+QED
+
+Theorem inl_clone_operand_case:
+  clone_operand p labs op =
+    case op of Label l => Label (if MEM l labs then STRCAT p l else l)
+    | _ => inl_map_operand (STRCAT p) op
+Proof
+  Cases_on `op` >> simp[clone_operand_def, inl_map_operand_def] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Theorem inl_clone_nonlabel_operands:
+  EVERY (\op. ~is_label_operand op) ops ==>
+  MAP (clone_operand p labs) ops = MAP (inl_map_operand (STRCAT p)) ops
+Proof
+  strip_tac >> irule MAP_CONG >> fs[EVERY_MEM] >>
+  Cases >> simp[inl_clone_operand_case, inl_map_operand_def, is_label_operand_def]
+QED
+
 Theorem inl_map_operand_id:
   inl_map_operand I = I
 Proof
@@ -2042,13 +2071,7 @@ Proof
     fs[inl_R_def, LET_THM] >>
   drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
   `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  Cases_on `op` >> simp[inl_map_operand_def]
-QED
-
-Triviality inl_map_operand_case:
-  inl_map_operand f op = (case op of Var v => Var (f v) | _ => op)
-Proof
-  Cases_on `op` >> simp[inl_map_operand_def]
+  simp[inl_map_operand_case]
 QED
 
 Definition inl_operands_mapped_def:
@@ -3159,7 +3182,7 @@ Proof
     MAP (inl_map_operand (STRCAT site.site_prefix)) inst.inst_operands` by
     (`inl_map_operand (STRCAT site.site_prefix) =
        (\op. case op of Var v => Var (STRCAT site.site_prefix v) | _ => op)` by
-       simp[FUN_EQ_THM, inl_map_operand_case] >>
+       simp[inl_map_operand_fn] >>
      qpat_assum `inl_map_operand (STRCAT site.site_prefix) = _`
        (PURE_ONCE_REWRITE_TAC o single) >>
      irule inl_clone_value_operands >>

@@ -49,7 +49,7 @@ Proof
   `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
        inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} x y` by
     (`inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-       (Cases_on `op` >> simp[inl_map_operand_def]) >>
+       simp[inl_map_operand_case] >>
      simp[] >>
      mp_tac (Q.INST [`tn` |-> `tn`] (SPEC_ALL inl_eval_operand)) >>
      impl_tac >- metis_tac[] >> simp[]) >>
@@ -161,7 +161,7 @@ Resume inl_fit_retained_invoke_inst[cloned]:
   `a.ia_inst = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   `MAP (clone_operand site.site_prefix (fn_labels site.site_callee)) ops =
    MAP (inl_map_operand f.if_var) ops` by
-    (irule MAP_CONG >> simp[] >> Cases >> gvs[clone_operand_def, inl_map_operand_def]) >>
+    metis_tac[inl_clone_nonlabel_operands] >>
   gvs[decode_invoke_def, inline_inst_fields_def, clone_instruction_def, clone_operand_def] >>
   (metisTools.METIS_TAC [])
 QED

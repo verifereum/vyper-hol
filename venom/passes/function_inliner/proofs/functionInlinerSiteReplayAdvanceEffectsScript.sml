@@ -41,8 +41,7 @@ Proof
     (rpt gen_tac >> disch_tac >> irule inl_site_replay_disjoint >> metis_tac[]) >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\ i.inst_opcode <> PHI` by fs[] >>
   drule_all inl_site_replay_value_code >> strip_tac >>
   drule_all inl_site_position_wf >> strip_tac >>

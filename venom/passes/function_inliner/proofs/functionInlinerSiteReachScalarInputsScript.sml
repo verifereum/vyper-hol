@@ -118,7 +118,7 @@ Theorem inl_reach_aligned_scalar_decoded:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                     inl_reach_guarded_def, inl_reach_active_def, EVERY_DEF]) >>
@@ -163,7 +163,7 @@ Proof
      `~MEM t.rc_inst.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP]` by fs[] >>
      `(case a of Var v => Var (w.rw_frame.if_var v) | _ => a) =
        inl_map_operand w.rw_frame.if_var a` by
-       (Cases_on `a` >> simp[inl_map_operand_def]) >>
+       simp[inl_map_operand_case] >>
      drule_all inl_reach_aligned_operands >>
      disch_then (strip_assume_tac o BETA_RULE o REWRITE_RULE[LET_THM]) >>
      qpat_x_assum `~MEM t.rc_inst.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP] ==> _` drule >>

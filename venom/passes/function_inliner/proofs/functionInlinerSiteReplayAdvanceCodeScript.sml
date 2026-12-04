@@ -229,7 +229,7 @@ Proof
   Cases_on `rest`
   >- (drule_all inl_site_replay_retained_code >> strip_tac >>
       fs[inl_site_frame_position_def, LET_THM] >>
-      Cases_on `op` >> gvs[inl_map_operand_def]) >>
+      gvs[inl_map_operand_id]) >>
   drule_all inl_site_replay_cloned_code >> strip_tac >>
   `MEM l (fn_labels f.if_fn)` by
     (irule inl_active_jump_labels >> simp[] >> qexistsl_tac [`i`, `f.if_state`] >> simp[] >>
@@ -371,6 +371,17 @@ Proof
   rpt strip_tac >>
   qpat_assum `!fn'. MEM fn' (reachable_ctx C).ctx_functions ==> _`
     (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]
+QED
+
+Theorem inl_advance_occurrence_source_code:
+  inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\ active_inst fn i s ==>
+  frame_reachable vs C stk PG G tn fn i s /\
+  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\ opaque_use_ok fn /\
+  inliner_phi_labels_closed fn /\ inst_shape_ok i /\ inst_wf i
+Proof
+  strip_tac >> drule occ_frame_reachable_projection >> strip_tac >>
+  drule_all inl_advance_source_code >> simp[]
 QED
 
 Theorem inl_advance_branch_form:

@@ -322,6 +322,13 @@ Definition inliner_guarded_site_inv_def:
     inliner_site_fresh C ist
 End
 
+Theorem inliner_guarded_shape_ptr:
+  inliner_guarded_site_inv D C vs ist ==>
+  inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)
+Proof
+  simp[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem inliner_site_inv_guarded:
   !D C vs ist.
     inliner_site_inv D C vs ist ==> inliner_guarded_site_inv D C vs ist

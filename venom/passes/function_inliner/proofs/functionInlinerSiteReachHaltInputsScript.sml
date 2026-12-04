@@ -29,7 +29,7 @@ Proof
   simp[LET_THM] >> strip_tac >>
   `inl_map_operand w.rw_frame.if_var =
    (\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
-    (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_fn] >>
   simp[] >> metis_tac[]
 QED
 
@@ -49,7 +49,7 @@ Theorem halt_source_qualify[local]:
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
-    (fs[inliner_guarded_site_inv_def, EVERY_MEM] >> metis_tac[]) >>
+    metis_tac[inliner_guarded_shape_ptr] >>
   qpat_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def,
                                     inl_reach_guarded_def, inl_reach_active_def]) >>
@@ -64,14 +64,8 @@ Proof
      drule_all active_inst_block_lookup >> strip_tac >>
      `s.rc_inst.inst_opcode = RETURNDATACOPY \/ s.rc_inst.inst_opcode = REVERT` by
        metis_tac[revert_forward_at_opcode, SOME_11] >> fs[]) >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
-  `(!v. ~retpc_use_ok s.rc_inst v) /\ ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
-   ~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
-   ~MEM s.rc_inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
-    fs[is_pointer_preserving_op_def, retpc_use_ok_def] >>
-  drule inl_reach_source_clean_operand >> simp[] >> metis_tac[]
+  `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
+  drule_all inl_reach_halt_effect_clean_operand >> metis_tac[]
 QED
 
 (* Even an empty RETURN evaluates its address, which may be a relocated pointer. *)

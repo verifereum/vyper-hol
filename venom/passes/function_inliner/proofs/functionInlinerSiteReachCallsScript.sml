@@ -735,7 +735,7 @@ Proof
          tops = MAP (inl_map_operand w.rw_frame.if_var) ops` by
     (`(\op. case op of Var v => Var (w.rw_frame.if_var v) | _ => op) =
        inl_map_operand w.rw_frame.if_var` by
-       (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+       simp[inl_map_operand_fn] >>
      gvs[decode_invoke_def, AllCaseEqs()] >>
      Cases_on `s.rc_inst.inst_operands` >> gvs[] >>
      Cases_on `h` >> gvs[inl_map_operand_def]) >>
@@ -766,7 +766,7 @@ Proof
      `MEM op s.rc_inst.inst_operands` by gvs[decode_invoke_def, AllCaseEqs()] >>
      `inl_map_operand w.rw_frame.if_var op =
        (case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
-       (Cases_on `op` >> simp[inl_map_operand_def]) >>
+       simp[inl_map_operand_case] >>
      fs[inl_reach_prov_def] >> metis_tac[]) >>
   drule_all inl_reach_call_resolve >> strip_tac >>
   drule_all inl_reach_call_entry >>

@@ -165,11 +165,8 @@ Proof
      qpat_assum `!fn. MEM fn (reachable_ctx C).ctx_functions ==> canonical_param_prefix fn /\ _`
        (qspec_then `fn` mp_tac) >> simp[] >> metis_tac[]) >>
   qpat_x_assum `label_positions_ok i` mp_tac >>
-  simp[label_positions_ok_def, inl_map_operand_def] >> strip_tac >>
-  irule MAP_CONG >> fs[EVERY_MEM] >> Cases >> simp[clone_operand_def,
-      inl_map_operand_def] >> strip_tac >>
-  qpat_assum `!op. MEM op args ==> ~is_label_operand op` drule >>
-  simp[is_label_operand_def]
+  simp[label_positions_ok_def, inl_map_operand_def] >>
+  metis_tac[inl_clone_nonlabel_operands]
 QED
 
 Theorem aligned_caller_fields[local]:
@@ -238,12 +235,6 @@ Proof
   qexistsl_tac [`ix`, `call`] >> unabbrev_all_tac >> simp[]
 QED
 
-Theorem aligned_map_operand_fn[local]:
-  inl_map_operand ren = (\op. case op of Var v => Var (ren v) | _ => op)
-Proof
-  simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]
-QED
-
 Theorem aligned_clone_kept[local]:
   inliner_shape_ok C /\ MEM fn (reachable_ctx C).ctx_functions /\
   active_inst fn i s /\
@@ -253,7 +244,7 @@ Proof
   strip_tac >> irule aligned_fields_cloned >> qexists_tac `fn_labels fn` >>
   simp[] >> strip_tac >> Cases_on `i.inst_opcode = INVOKE`
   >- (irule aligned_fields_cloned_invoke >> metis_tac[]) >>
-  simp[aligned_map_operand_fn] >> irule inl_clone_value_operands >>
+  simp[inl_map_operand_fn] >> irule inl_clone_value_operands >>
   fs[inliner_shape_ok_def, o1_ctx_shape_def, o1_fn_shape_def, LET_THM, EVERY_MEM] >>
   metis_tac[]
 QED
@@ -370,9 +361,9 @@ Proof
       disch_then (mp_tac o CONJUNCT1) >>
       PURE_REWRITE_TAC [inl_map_operand_def] >> disch_then ACCEPT_TAC)
   >- (strip_tac >> conj_tac
-      >- (fs[inl_operands_mapped_def] >> simp[aligned_map_operand_fn]) >>
+      >- (fs[inl_operands_mapped_def] >> simp[inl_map_operand_fn]) >>
       rpt gen_tac >> strip_tac >>
-      PURE_ONCE_REWRITE_TAC [GSYM (SIMP_RULE bool_ss [FUN_EQ_THM] aligned_map_operand_fn)] >>
+      PURE_ONCE_REWRITE_TAC [GSYM inl_map_operand_case] >>
       qpat_assum `!op. MEM op s.rc_inst.inst_operands ==> _`
         (qspec_then `op` mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
@@ -486,4 +477,22 @@ Proof
   >- (drule_all ld_numeric_operand_untainted >> simp[])
   >- metis_tac[ld_active_operand_non_retpc] >>
   metis_tac[inl_scalar_operand_provenance]
+QED
+
+Theorem inl_reach_halt_effect_clean_operand:
+  occ_frame_reachable vs C stk PG G tn fn i s n a U B HP H /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s /\
+  active_inst fn i s /\ opaque_use_ok fn /\ taint_ok fn tn i s /\
+  MEM i.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
+  !op. MEM op i.inst_operands ==>
+    op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var fn v) /\
+    ((FILTER ($= op) i.inst_operands = [op] ==>
+      !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==>
+           io.iao_ofst <> op) ==> op_prov G op = NONE)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule inl_reach_source_clean_operand >> simp[] >>
+  disch_then irule >>
+  fs[occurrence_annotation_ok_def, is_pointer_preserving_op_def, retpc_use_ok_def]
 QED

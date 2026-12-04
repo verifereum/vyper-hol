@@ -91,7 +91,7 @@ Proof
   `op_taint (tn with t_var := f.if_tvar) op = {}` by
     fs[op_taint_def] >>
   `inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-    (Cases_on `op` >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_case] >>
   gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 

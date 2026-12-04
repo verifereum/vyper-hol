@@ -77,7 +77,7 @@ Proof
   drule_all inl_eval_operand >> disch_then (qspec_then `tn` strip_assume_tac) >>
   `op_taint (tn with t_var := f.if_tvar) op = {}` by fs[op_taint_def] >>
   `inl_map_operand f.if_var op = (case op of Var v => Var (f.if_var v) | _ => op)` by
-    (Cases_on `op` >> simp[inl_map_operand_def]) >>
+    simp[inl_map_operand_case] >>
   gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 
@@ -100,7 +100,7 @@ Proof
   >- (`a.ia_inst = i` by (drule_all inl_site_replay_retained_code >> simp[]) >>
       `f.if_var = I` by fs[inl_site_frame_position_def] >>
       `(\op. case op of Label l => Label l | _ => inl_map_operand I op) = I` by
-        (simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]) >>
+        (simp[FUN_EQ_THM, inl_map_operand_id] >> Cases >> simp[]) >>
       simp[]) >>
   `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
   drule_all active_inst_block_lookup >> strip_tac >>
@@ -113,8 +113,7 @@ Proof
   `a.ia_inst = j` by
     (fs[inl_clone_pc_def] >> metis_tac[active_inst_block_lookup, optionTheory.SOME_11]) >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
-  irule MAP_CONG >> simp[] >> Cases >> simp[clone_operand_def, inl_map_operand_def] >>
-  IF_CASES_TAC >> simp[]
+  simp[GSYM inl_clone_operand_case]
 QED
 
 Triviality inl_fit_branch_jump:

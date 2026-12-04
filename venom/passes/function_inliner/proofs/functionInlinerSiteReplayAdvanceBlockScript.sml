@@ -407,8 +407,7 @@ Proof
     (rpt gen_tac >> disch_tac >> irule inl_site_replay_disjoint >> metis_tac[]) >>
   qpat_assum `inl_site_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
-  drule o1LowerDloadOccurrenceTheory.occ_frame_reachable_projection >> strip_tac >>
-  drule_all inl_advance_source_code >> strip_tac >>
+  drule_all inl_advance_occurrence_source_code >> strip_tac >>
   drule_all inl_advance_occurrence_env >> strip_tac >>
   `!op l r x. i.inst_opcode = JNZ /\ i.inst_operands = [op; Label l; Label r] /\
       eval_operand op f.if_state = SOME x ==>

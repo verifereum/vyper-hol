@@ -77,7 +77,7 @@ Proof
     (rpt strip_tac >>
      `inl_map_operand w.rw_frame.if_var op =
       (case op of Var v => Var (w.rw_frame.if_var v) | _ => op)` by
-       (Cases_on `op` >> simp[inl_map_operand_def]) >>
+       simp[inl_map_operand_case] >>
      qpat_assum `_ ==> t.rc_inst.inst_operands = _ /\ _` mp_tac >>
      simp[MEM] >> disch_then (qspec_then `op` mp_tac) >> simp[]) >>
   qpat_x_assum `_ ==> t.rc_inst.inst_operands = _ /\ _` kall_tac >>
