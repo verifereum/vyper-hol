@@ -1,9 +1,10 @@
 (* Route a nested storage-root iterator by its actual evaluated result. *)
 Theory s1PrefixForStorageSubplace
 Ancestors
+  bodyFullForNonslotIteratorSource
   bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld bodyFullForFacts
-  bodyFullForArray bodyFullForArrayRound bodyFullForExprCut bodyFullForArrayBranch
+  bodyFullForArray bodyFullForArrayRound bodyFullForExprCut
   forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
   vyperTypeSystem vyperState vyperInterpreter vyperStorageFootprint vyperAST
@@ -203,13 +204,10 @@ Proof
       simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
            supportedStmtTraverseTheory.supported_iterator_exists_def] >>
       disch_then irule >> strip_tac >>
-      drule_then assume_tac body_inv_module >>
-      drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
-      irule nonslot_iterator_expr_pre >>
-      simp[] >>
-      rpt conj_tac
-      >- (qexistsl [`ctx`,`[]`] >> simp[])
-      >- (qexistsl [`id`,`loop_body`,`n`,`tops`] >> simp[])) >>
+      mp_tac (Q.INST [`c` |-> `cenv`, `mods` |-> `[(NONE,tops)]`,
+                       `exps` |-> `[]`, `support_tops` |-> `tops`,
+                       `loop_body` |-> `loop_body`] nonslot_iterator_expr_pre_with_support) >>
+      simp[]) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
     `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>

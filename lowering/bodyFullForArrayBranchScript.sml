@@ -25,23 +25,6 @@ Ancestors
   bodyFullForNonslotReachedLength forCapturedArraySnapshotAssemble
   bodyFullForExprCut
 
-Theorem nonslot_iterator_expr_pre:
-  (contract_inv mods exps ctx c cx /\
-     module_body_inv mods c.ce_module tops c cx) /\ supported_iterator tops typ (Array e) n /\
-  expr_type e = ArrayT typ bd /\ well_typed_iterator env typ (Array e) /\
-  expr_sim_inv_mods mods c cx env es /\ stmt_exprs_ok c (For id typ (Array e) n loop_body) /\
-  ~supported_stmt_expr_exists (unallocated_bare_global_root c env)
-    (For id typ (Array e) n loop_body) /\
-  EVERY (source_body_call_supported cx)
-    (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  call_evaluation_safe cx (int_calls_stmt (For id typ (Array e) n loop_body)) /\
-  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-      (For id typ (Array e) n loop_body) ==> EXISTS (occurs_abi_decode_target target o SND) mods) ==>
-  expr_body_pre_mods mods c cx env e es
-Proof
-  strip_tac >> drule_all_then ACCEPT_TAC nonslot_iterator_expr_pre_with_support
-QED
-
 Theorem nonslot_iterator_bare_immutable_mods:
   contract_inv mods exps ctx c cx /\
   expr_sim_inv_mods mods c cx env es /\
@@ -205,7 +188,8 @@ Resume compile_for_nonslot_array_frag_full[length]:
      qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   mp_tac (Q.INST [`c` |-> `cenv`, `G` |-> `Gu`, `tn` |-> `tu`,
-      `obs` |-> `gas_explicit marks s0.vs_gas_readings`] nonslot_reached_length_frame) >>
+      `obs` |-> `gas_explicit marks s0.vs_gas_readings`,
+      `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] nonslot_length_frame) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
