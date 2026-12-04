@@ -67,8 +67,7 @@ Proof
   `MEM s.rc_inst.inst_opcode
     [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;
      DLOADBYTES;EXTCODECOPY;SHA3;LOG;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE]` by metis_tac[] >>
-  `s.rc_inst.inst_opcode <> PHI /\
-   ~MEM s.rc_inst.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\
+  `~MEM s.rc_inst.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\
    ~is_param_opcode s.rc_inst.inst_opcode` by fs[MEM] >>
   `!op. MEM op s.rc_inst.inst_operands ==>
     op_taint t.rc_taint (inl_map_operand w.rw_frame.if_var op) SUBSET op_taint s.rc_taint op` by
