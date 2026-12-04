@@ -182,9 +182,10 @@ QED
 
 Theorem inline_call_site_fields_origin:
   !caller callee p ret n b idx inst.
-    MEM inst (fn_insts (SND (inline_call_site p ret n caller callee b idx))) /\
-    inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> JMP ==>
+    MEM inst (fn_insts (SND (inline_call_site p ret n caller callee b idx))) ==>
     MEM inst (fn_insts caller) \/
+    (inst.inst_opcode = JMP /\ inst.inst_outputs = [] /\
+     ?l. inst.inst_operands = [Label l]) \/
     ?bb src ri.
       oEL b caller.fn_blocks = SOME bb /\
       rewrite_inline_blocks (rotate_invoke_ops (EL idx bb.bb_instructions).inst_operands)
@@ -203,7 +204,7 @@ Proof
   >- (drule MEM_LUPDATE_E >> strip_tac >> gvs[] >>
       fs[oEL_THM] >> metis_tac[MEM_TAKE, EL_MEM])
   >- (fs[oEL_THM] >> metis_tac[MEM_DROP_IMP, EL_MEM]) >>
-  disj2_tac >>
+  disj2_tac >> disj2_tac >>
   rename1 `MEM out (SND (renumber_inline_blocks (SUC n) (FST raw)))` >>
   `MEM (inline_inst_fields inst)
        (MAP inline_inst_fields
@@ -390,7 +391,7 @@ Theorem inline_one_site_selected_call:
   ?call args. MEM call (fn_insts caller) /\ call.inst_id = site_id /\
     call.inst_opcode = INVOKE /\ call.inst_operands = Label callee.fn_name::args
 Proof
-  strip_tac >> drule inline_one_site_SOME >> strip_tac >>
+  strip_tac >> drule inline_one_site_cases >> strip_tac >>
   drule find_invoke_site_indices >>
   simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]
 QED
@@ -503,16 +504,13 @@ Theorem clone_function_phi_labels_closed:
   inliner_phi_labels_closed fn ==>
   inliner_phi_labels_closed (clone_function p fn)
 Proof
-  simp[inliner_phi_labels_closed_def, clone_function_def,
-       fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff,
-       MEM_MAP, clone_basic_block_def, clone_instruction_def] >>
-  rpt strip_tac >> gvs[MEM_MAP, clone_instruction_def] >>
+  simp[inliner_phi_labels_closed_def, clone_function_labels] >>
+  rpt strip_tac >> drule clone_function_inst_origin >> strip_tac >>
+  gvs[clone_instruction_def, MEM_MAP] >>
   rename1 `MEM op orig.inst_operands` >>
   Cases_on `op` >> gvs[clone_operand_def] >>
   `MEM s (fn_labels fn)` by metis_tac[] >> gvs[] >>
-  gvs[fn_labels_def, MEM_MAP] >>
-  qexists_tac `clone_basic_block p (fn_labels fn) bb` >>
-  simp[clone_basic_block_def] >> qexists_tac `bb` >> simp[fn_labels_def]
+  metis_tac[]
 QED
 
 Theorem fix_inline_phis_labels_closed:

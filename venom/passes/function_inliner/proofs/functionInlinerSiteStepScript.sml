@@ -1578,7 +1578,7 @@ Proof
   Cases_on `ops` >> simp[eval_operands_def, AllCaseEqs()]
 QED
 
-Triviality inl_eval_storage_key:
+Theorem inl_eval_storage_key:
   eval_operands ops s = SOME [key] ==>
   ?a. ops = [a] /\ eval_operand a s = SOME key
 Proof

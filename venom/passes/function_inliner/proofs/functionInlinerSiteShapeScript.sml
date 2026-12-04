@@ -2,7 +2,7 @@ Theory functionInlinerSiteShape
 Ancestors
   o1ScheduleDecompHelpers
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
-  contextRawReachable ctxLookupAgreeHelpers allocaFrontierBound
+  contextRawReachable ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin
   functionInlinerContract fcgDefs fcgAnalysisProps fmpLowerProps fmpAnalysisProps
   relation
@@ -17,9 +17,9 @@ Theorem inline_one_site_fmp_metadata:
   out.fn_eom = caller.fn_eom /\
   out.fn_fmp_signature = caller.fn_fmp_signature
 Proof
-  strip_tac >> drule inline_one_site_SOME >> simp[] >> strip_tac >>
-  qpat_x_assum `out = _` mp_tac >> CASE_TAC >> strip_tac >> gvs[fix_inline_phis_def] >>
-  Cases_on `oEL b caller.fn_blocks` >> simp[inline_call_site_def, pairTheory.UNCURRY]
+  strip_tac >> drule inline_one_site_cases >> strip_tac >> gvs[fix_inline_phis_def] >>
+  Cases_on `oEL b caller.fn_blocks` >>
+  fs[inline_call_site_def, pairTheory.UNCURRY] >> gvs[]
 QED
 
 Theorem inline_at_site_split:
@@ -108,23 +108,30 @@ Proof
   fs[MEM, MEM_APPEND, rewrite_inline_inst_def, is_param_opcode_def]
 QED
 
+Theorem inline_one_site_retains_spliced_nonphi:
+  inline_one_site caller callee site ist = SOME (caller',ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  MEM inst (fn_insts (SND (inline_call_site (inline_prefix ist.is_inline_count)
+    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    ist.is_next_inst_id caller callee b i))) /\
+  inst.inst_opcode <> PHI ==>
+  MEM inst (fn_insts caller')
+Proof
+  strip_tac >> drule inline_one_site_cases >> simp[] >> strip_tac >>
+  gvs[] >> metis_tac[fix_inline_phis_retains_nonphi]
+QED
+
 Theorem inline_one_site_retains_dalloca[local]:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   MEM inst (fn_insts caller) /\ inst.inst_opcode = DALLOCA ==>
   MEM inst (fn_insts caller')
 Proof
-  Cases_on `find_invoke_site callee.fn_name site caller.fn_blocks 0` >>
-  simp[inline_one_site_def, pairTheory.UNCURRY] >> PairCases_on `x` >>
-  rename1 `find_invoke_site _ _ _ 0 = SOME (b,i)` >>
-  drule find_invoke_site_indices >>
-  simp[] >> rpt strip_tac >>
-  qabbrev_tac `spliced = SND (inline_call_site
-    (inline_prefix ist.is_inline_count)
-    (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
-    ist.is_next_inst_id caller callee b i)` >>
-  `MEM inst (fn_insts spliced)` by
-    (unabbrev_all_tac >> irule inline_call_site_retains_noninvoke >> simp[]) >>
-  gvs[AllCaseEqs()] >> irule fix_inline_phis_retains_nonphi >> simp[]
+  strip_tac >> drule inline_one_site_cases >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (assume_tac o CONJUNCT1)) >>
+  drule find_invoke_site_indices >> simp[] >> strip_tac >>
+  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
+  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
+  simp[inline_call_site_retains_noninvoke]
 QED
 
 Theorem inline_at_site_has_dalloca:
@@ -625,7 +632,7 @@ Proof
   `?entry. C.ctx_entry = SOME entry /\ MEM entry (ctx_fn_names C)` by
     fs[ctx_wf_def, ctx_has_entry_def] >>
   `fcg_is_reachable (fcg_analyze C) entry` by
-    (irule fcg_analyze_reachable_complete >> metis_tac[fcg_path_def, RTC_REFL]) >>
+    metis_tac[fcg_analyze_entry_reachable] >>
   `!xs. ALL_DISTINCT (MAP (\fn. fn.fn_name) xs) ==>
     ALL_DISTINCT (MAP (\fn. fn.fn_name)
       (FILTER (\fn. fcg_is_reachable (fcg_analyze C) fn.fn_name) xs))` by
@@ -831,21 +838,41 @@ Proof
   metis_tac[inline_rewrite_instruction_no_params, no_param_insts_def]
 QED
 
+Theorem rewrite_inline_param_prefix:
+  !ps k.
+    EVERY (\inst. is_param_opcode inst.inst_opcode) ps /\
+    k + LENGTH ps <= LENGTH args ==>
+    rewrite_inline_insts args outs ret ps k =
+      (MAPi (\j inst. inst with
+        <|inst_opcode := ASSIGN; inst_operands := [EL (k + j) args]|>) ps,
+       k + LENGTH ps)
+Proof
+  Induct >> simp[rewrite_inline_insts_def, indexedListsTheory.MAPi_def,
+                 pairTheory.UNCURRY] >>
+  rpt strip_tac >>
+  `k < LENGTH args /\ k + 1 + LENGTH ps <= LENGTH args` by decide_tac >>
+  simp[rewrite_inline_inst_def] >>
+  irule indexedListsTheory.MAPi_CONG >>
+  simp[combinTheory.o_DEF, GSYM ADD1] >> rpt strip_tac >>
+  rename1 `EL (j + SUC k) args` >>
+  `j + SUC k = k + SUC j` by decide_tac >> asm_rewrite_tac[]
+QED
+
 Theorem inline_rewrite_param_prefix[local]:
   !ps body0 k.
     EVERY (\inst. is_param_opcode inst.inst_opcode) ps /\
     no_param_insts body0 /\ k + LENGTH ps <= LENGTH args ==>
     no_param_insts (FST (rewrite_inline_insts args outs r (ps ++ body0) k))
 Proof
-  Induct >- simp[inline_rewrite_nonparam_tail] >>
-  rpt gen_tac >> strip_tac >> fs[] >>
-  `k < LENGTH args /\ (k + 1) + LENGTH ps <= LENGTH args` by decide_tac >>
-  simp[Once rewrite_inline_insts_def, rewrite_inline_inst_def,
-       pairTheory.UNCURRY, no_param_insts_def, is_param_opcode_def] >>
-  metis_tac[no_param_insts_def]
+  rpt strip_tac >>
+  simp[rewrite_inline_insts_append, rewrite_inline_param_prefix,
+       no_param_insts_def, EVERY_APPEND] >>
+  conj_tac
+  >- simp[EVERY_EL, indexedListsTheory.EL_MAPi, is_param_opcode_def] >>
+  metis_tac[inline_rewrite_nonparam_tail, no_param_insts_def]
 QED
 
-Theorem inline_param_prefix_opcodes[local]:
+Theorem inline_param_prefix_opcodes:
   !ps k. param_insts_from k ps ==>
     EVERY (\inst. is_param_opcode inst.inst_opcode) ps
 Proof

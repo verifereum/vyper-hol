@@ -441,7 +441,7 @@ Resume inl_fit_block_post[clone]:
   metis_tac[inl_fit_phi_prefix_len]
 QED
 
-Finalise inl_fit_block_post
+Finalise inl_fit_block_post[local]
 
 Triviality inl_fit_match_jump:
   inl_site_layout C C' id ist ist' site /\
