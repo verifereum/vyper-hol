@@ -9,7 +9,7 @@ Ancestors
   contextCodegenRel venomWf functionInlinerSiteReplayAdvance
   frameJointTransition unitTransformDefs fnFrameRequestPrefix
   lowerDloadPtrRawReachable venomExecProofs arithmetic
-  functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachOrdinaryPack
 
 (* Decoded effects: only memory offsets may be different. The read and
    write obligations are conditional on success at the source. *)
@@ -543,4 +543,33 @@ Proof
   qpat_x_assum `inl_R _ _ _ _ _ _ (fnw::w.rw_coframes) _` mp_tac >>
   qpat_x_assum `inl_reach_frame_ghost _ _ fnw _ _` mp_tac >>
   simp[Abbr `sn`, Abbr `un`]
+QED
+
+(* Legacy alignment interface: pack the same ordinary post, without replay. *)
+Theorem inl_reach_next_effect:
+  inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
+  inl_reach_aligned vs C C' lo D site s t w /\ inliner_guarded_taint D C vs /\
+  wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
+  inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
+  t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ s.rc_inst.inst_outputs = [v] /\
+  inl_reach_effect_inputs lo w.rw_sites w.rw_dyn
+    s.rc_inst s.rc_state t.rc_inst t.rc_state (step_inst_base s.rc_inst s.rc_state) /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  active_inst t.rc_fn nj (tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
+  ?sp ni w'. step_inst 0 C s.rc_inst s.rc_state = OK sp /\
+    (LENGTH t.rc_state.vs_requests < LENGTH tp.vs_requests <=>
+     LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests) /\
+    inl_reach_aligned vs C C' lo D site
+      (s with <|rc_state := sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx;
+           rc_inst := ni; rc_prov := step_prov s.rc_params s.rc_prov s.rc_inst sp;
+           rc_taint := step_taint s.rc_inst s.rc_state sp s.rc_taint|>)
+      (t with <|rc_state := tp with vs_inst_idx := SUC t.rc_state.vs_inst_idx;
+           rc_inst := nj; rc_prov := step_prov t.rc_params t.rc_prov t.rc_inst tp;
+           rc_taint := step_taint t.rc_inst t.rc_state tp t.rc_taint|>) w'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_reach_next_effect_post >> strip_tac >>
+  qexistsl_tac [`sp`, `ni`] >> simp[] >>
+  drule_all inl_reach_ordinary_pack >> simp[] >> metis_tac[]
 QED
