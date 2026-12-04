@@ -272,7 +272,19 @@ Theorem vsr_step_inst_djmp:
     (!x. MEM (Var x) inst.inst_operands ==> lookup_var x s1 = lookup_var x s2) ==>
     lift_result R_ok R_term R_term (step_inst_base inst s1) (step_inst_base inst s2)
 Proof
-  rpt strip_tac >> vsr_envelope_tac () >>
+  rpt strip_tac >> vsr_eval_ops_tac () >> vsr_opcode_tac () >>
+  `s1.vs_labels = s2.vs_labels` by metis_tac[vsr_R_ok_fields] >>
+  Cases_on `inst.inst_operands` >> simp[lift_result_def] >>
+  rename1 `inst.inst_operands = selector_op :: label_ops` >>
+  `eval_operand selector_op s1 = eval_operand selector_op s2` by fs[] >>
+  simp[] >>
+  Cases_on `eval_operand selector_op s2` >> simp[lift_result_def] >>
+  rename1 `eval_operand selector_op s2 = SOME addr` >>
+  Cases_on `extract_labels label_ops` >> simp[lift_result_def] >>
+  rename1 `extract_labels label_ops = SOME labels` >>
+  Cases_on `resolve_label_addr s2.vs_labels addr` >> simp[lift_result_def] >>
+  rename1 `resolve_label_addr s2.vs_labels addr = SOME lbl` >>
+  Cases_on `MEM lbl labels` >> simp[lift_result_def] >>
   vsr_irule vsr_jump_to >> simp[]
 QED
 
