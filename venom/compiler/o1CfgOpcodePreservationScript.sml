@@ -105,10 +105,21 @@ Theorem cfg_iter_opcode_predicate[local]:
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
   >- gvs[cfg_norm_iter_supply_def] >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def] >>
-  metis_tac[cfg_round_opcode_predicate]
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_round_supply s fn = SOME round` >>
+  PairCases_on `round` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,round_rels,s1)` >>
+  `EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn1.fn_blocks` by
+    metis_tac[cfg_round_opcode_predicate] >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_iter_supply n s1 fn1 = SOME rest` >>
+  PairCases_on `rest` >>
+  gvs[cfg_norm_iter_supply_def] >>
+  metis_tac[]
 QED
 
 Theorem cfg_norm_function_supply_opcode_predicate:
