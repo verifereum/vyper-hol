@@ -4,7 +4,9 @@ Ancestors
   functionInlinerSiteGuard functionInlinerDefs functionInlinerContract
   o1PassContract
   o1LowerDloadOccurrence ptrDiscipline contextRawReachable fcgDefs
-  venomState list
+  functionInlinerSiteReachHalt functionInlinerSiteReachHaltInputs
+  functionInlinerSiteReachEffectInputs functionInlinerSiteReachEffects
+  oracleExecProps venomState list
 
 Definition inliner_cut_safe_window_def:
   inliner_cut_safe_window fn s <=>
@@ -14,6 +16,49 @@ Definition inliner_cut_safe_window_def:
       revert_forward_pair
         (bb with bb_instructions := DROP i bb.bb_instructions) 0 (j - i)
 End
+
+(* Requests are observed at the executing instruction, with no premise about
+   the fetch after it. Only the five external operations can grow the list. *)
+Theorem reach_aligned_request[local]:
+  inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  t.rc_inst.inst_opcode <> INVOKE /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK tp /\
+  LENGTH t.rc_state.vs_requests < LENGTH tp.vs_requests ==>
+  ?fuel0 sp. s.rc_inst.inst_opcode <> INVOKE /\
+    step_inst fuel0 C s.rc_inst s.rc_state = OK sp /\
+    LENGTH s.rc_state.vs_requests < LENGTH sp.vs_requests
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM t.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` by
+    (CCONTR_TAC >> fs[MEM] >>
+     drule_all_then strip_assume_tac step_inst_noninvoke_oracle >> fs[]) >>
+  drule_all_then strip_assume_tac inl_reach_aligned_effect_inputs >>
+  `inliner_guarded_taint D C vs` by fs[inliner_guarded_site_inv_def] >>
+  drule_all_then strip_assume_tac inl_reach_effect_request >>
+  qexistsl_tac [`0`, `sp`] >> simp[]
+QED
+
+Theorem reach_aligned_final[local]:
+  inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  t.rc_inst.inst_opcode <> INVOKE /\
+  step_inst fuel C' t.rc_inst t.rc_state = Halt h ==>
+  ?sh tn R. inliner_guarded_final_taint vs C sh tn R /\
+    sh.vs_call_ctx.cc_address = h.vs_call_ctx.cc_address /\
+    ld_shared_agree D sh.vs_call_ctx.cc_address tn sh h /\
+    LENGTH sh.vs_returndata = LENGTH h.vs_returndata /\
+    (!k. k < LENGTH sh.vs_returndata /\ k NOTIN R ==>
+         EL k sh.vs_returndata = EL k h.vs_returndata) /\
+    inl_reach_shared_taint tn (step_taint t.rc_inst t.rc_state h t.rc_taint) /\
+    ret_taint t.rc_taint t.rc_inst t.rc_state SUBSET R
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac inl_reach_aligned_halt_inputs >>
+  drule_all inl_reach_halt_project >> disch_then ACCEPT_TAC
+QED
 
 Theorem inline_site_reach_back:
   !D C C' vs reach callee site_id ist fns ist' lo.
