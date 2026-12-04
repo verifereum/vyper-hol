@@ -117,38 +117,6 @@ Proof
   drule no_ctor_lowering_data >> simp[]
 QED
 
-Theorem no_ctor_resolved_data[local]:
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  (apply_resolved_unit_label_map lm unit).cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[apply_resolved_unit_label_map_def]
-QED
-
-Theorem no_ctor_label_map_data[local]:
-  apply_unit_label_map lm unit = SOME unit' /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[apply_unit_label_map_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> irule no_ctor_resolved_data >> simp[]
-QED
-
-Theorem no_ctor_configured_data[local]:
-  run_configured_fn_passes runner rpolicy passes name unit supply =
-    SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  strip_tac >>
-  drule o1SymStaticDataTheory.run_configured_fn_passes_bytes_only >> simp[]
-QED
-
 Theorem no_ctor_singleton_schedule:
   unit.cu_context.ctx_functions = [fn] /\ fn.fn_name = name /\
   run_configured_fn_passes runner rpolicy passes name unit s = SOME (unit',s') ==>
@@ -166,66 +134,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem no_ctor_named_data[local]:
-  !names unit supply unit' supply'.
-  run_named_fn_schedules runner rpolicy passes names unit supply =
-    SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  Induct >> simp[run_named_fn_schedules_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule no_ctor_configured_data >> disch_then drule >> strip_tac >>
-  first_x_assum irule >> metis_tac[]
-QED
-
-Theorem no_ctor_mapped_data[local]:
-  run_mapped_functions rpolicy pass unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[run_mapped_functions_def] >> metis_tac[no_ctor_named_data]
-QED
-
-Theorem no_ctor_callee_data[local]:
-  run_callee_first rpolicy passes names unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[run_callee_first_def] >> metis_tac[no_ctor_named_data]
-QED
-
-Theorem no_ctor_stage_data[local]:
-  run_pipeline_stage rpolicy stage unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  Cases_on `stage` >> simp[run_pipeline_stage_def] >>
-  metis_tac[no_ctor_mapped_data]
-QED
-
-Theorem no_ctor_stages_data[local]:
-  !stages unit supply unit' supply'.
-  run_pipeline_stages rpolicy stages unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  Induct >> simp[run_pipeline_stages_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule no_ctor_stage_data >> disch_then drule >> strip_tac >>
-  first_x_assum irule >> metis_tac[]
-QED
-
 Theorem no_ctor_pipeline_data:
   run_venom_pipeline mem_ok calling_ok post_ok rpolicy spec unit = SOME out /\
   unit.cu_data_segment =
@@ -233,18 +141,7 @@ Theorem no_ctor_pipeline_data:
   out.po_unit.cu_data_segment =
     [<| ds_label := label; ds_items := [DataBytes bytes] |>]
 Proof
-  simp[run_venom_pipeline_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  `pre_unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]` by
-    metis_tac[no_ctor_stages_data] >>
-  qpat_x_assum `run_callee_first _ _ _ _ _ = _` mp_tac >>
-  qmatch_goalsub_abbrev_tac `run_callee_first _ _ _ walk_unit _` >>
-  `walk_unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]` by
-    (simp[Abbr `walk_unit`] >> Cases_on `spec.ps_prune_unreachable` >>
-     simp[prune_unit_fcg_unreachable_fields]) >>
-  strip_tac >> drule no_ctor_callee_data >> disch_then drule >> strip_tac >>
-  drule_all no_ctor_stages_data >> simp[]
+  strip_tac >> drule o1SymStaticDataTheory.run_venom_pipeline_bytes_only >> simp[]
 QED
 
 Theorem no_ctor_optimized_data:
