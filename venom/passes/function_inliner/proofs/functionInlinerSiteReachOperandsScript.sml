@@ -16,6 +16,19 @@ Ancestors
   ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound stackPlanTypes
   functionInlinerSiteCall functionInlinerSiteShape pointerConfinedDefs memSafeRun
 
+Theorem inl_reach_aligned_source:
+  inliner_guarded_site_inv D C vs ist /\
+  inl_reach_aligned vs C C' lo D site s t w ==>
+  inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state
+Proof
+  strip_tac >>
+  drule inliner_guarded_shape_ptr >> strip_tac >>
+  fs[inl_reach_aligned_def, inl_reach_guarded_def] >>
+  metis_tac[guarded_frame_reachable_plain]
+QED
+
 Theorem aligned_source_cursor[local]:
   inliner_shape_ok C /\ o1_run_state_ok vs /\
   frame_reachable vs C stk PG G tn fn i s ==>
@@ -270,6 +283,27 @@ Proof
   strip_tac >> metis_tac[aligned_clone_kept]
 QED
 
+Theorem inl_reach_position_cases:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  active_inst a.ia_fn j a.ia_state ==>
+  (fs = [] /\ f.if_fn = site.site_caller /\ f.if_var = I /\
+   fn_entry_label site.site_callee = SOME site.site_callee.fn_name /\
+   inl_caller_pc site.site_block.bb_label site.site_index site.site_return
+     f.if_state a.ia_state /\ active_inst site.site_target j a.ia_state) \/
+  (fs = [] /\ f.if_fn <> site.site_caller /\ f.if_var = I /\ i = j) \/
+  (fs <> [] /\ f.if_fn = site.site_callee /\ f.if_var = STRCAT site.site_prefix /\
+   inl_clone_pc site.site_prefix f.if_state a.ia_state /\
+   active_inst site.site_target j a.ia_state)
+Proof
+  strip_tac >> Cases_on `fs` >> gvs[inl_site_frame_position_def] >>
+  Cases_on `f.if_fn = site.site_caller` >> gvs[]
+  >- metis_tac[inliner_site_callee_entry_label] >>
+  `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
+  metis_tac[active_inst_block_lookup, optionTheory.SOME_11]
+QED
+
 Theorem aligned_position_fields[local]:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
@@ -277,15 +311,10 @@ Theorem aligned_position_fields[local]:
   active_inst a.ia_fn j a.ia_state ==>
   aligned_inst_fields f.if_var i j
 Proof
-  strip_tac >> Cases_on `fs`
-  >- (fs[inl_site_frame_position_def] >> Cases_on `f.if_fn = site.site_caller` >> fs[]
-      >- (`fn_entry_label site.site_callee = SOME site.site_callee.fn_name` by
-            metis_tac[inliner_site_callee_entry_label] >>
-          metis_tac[aligned_caller_fields]) >>
-      `ALL_DISTINCT (fn_labels f.if_fn)` by fs[wf_function_def] >>
-      `i = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-      simp[aligned_fields_id]) >>
-  fs[inl_site_frame_position_def] >> metis_tac[aligned_clone_fields]
+  strip_tac >> drule_all inl_reach_position_cases >> strip_tac >> gvs[]
+  >- metis_tac[aligned_caller_fields]
+  >- simp[aligned_fields_id]
+  >> metis_tac[aligned_clone_fields]
 QED
 
 Theorem inl_reach_aligned_operands:
@@ -385,17 +414,18 @@ Theorem inl_reach_aligned_value_pair:
         (op_prov w.rw_occ a) (op_prov s.rc_prov a) (op_taint s.rc_taint a) x y
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inl_vars_agree w.rw_sites w.rw_dyn w.rw_frame t.rc_state /\
+  `inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
+     (w.rw_frame::w.rw_coframes) t.rc_state /\
    w.rw_frame.if_state = s.rc_state /\ w.rw_frame.if_fn = s.rc_fn /\
    w.rw_frame.if_occ = w.rw_occ /\ w.rw_frame.if_prov = s.rc_prov /\
-   w.rw_frame.if_tvar = s.rc_taint.t_var /\ s.rc_state.vs_labels = t.rc_state.vs_labels` by
-    gvs[inl_reach_aligned_def, inl_site_boundary_def, inl_R_def, LET_THM] >>
+   w.rw_frame.if_tvar = s.rc_taint.t_var` by
+    gvs[inl_reach_aligned_def, inl_site_boundary_def] >>
+  `s.rc_state.vs_labels = t.rc_state.vs_labels` by metis_tac[inl_R_vars_labels] >>
   `?x. eval_operand a s.rc_state = SOME x` by
     metis_tac[inl_mapped_eval_defined_back, IS_SOME_EXISTS] >>
   `eval_operand a w.rw_frame.if_state = SOME x /\
-   w.rw_frame.if_state.vs_labels = t.rc_state.vs_labels /\
    (!v. a = Var v ==> ~retpc_var w.rw_frame.if_fn v)` by simp[] >>
-  drule_all inl_eval_mapped_operand_vars >> strip_tac >>
+  drule_all inl_eval_mapped_operand >> strip_tac >>
   qexists_tac `x` >> fs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
