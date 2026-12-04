@@ -74,7 +74,7 @@ Proof
   `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   drule inl_fit_mapped_regular_no_prov >>
   disch_then (qspec_then `i` mp_tac) >>
-  impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
+  simp[] >> disch_then assume_tac >>
   `!a off. MEM a i.inst_operands /\ eval_operand a f.if_state = SOME off /\
        op_taint tn a = {} ==> eval_operand (inl_map_operand f.if_var a) t = SOME off` by
     metis_tac[word_agree_except_empty] >>
