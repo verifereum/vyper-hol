@@ -2,7 +2,7 @@ Theory bodySelectedCheckedBodySupportMods
 Ancestors
   bodySelectedCalleeEnvMods bodySelectedMaterializedFormalsMods
   bodySelectedBodyAllocBoundsMods bodyImportedCtorArgAllocMods intCallAllocationProps
-  bodyCheckedLinkedSupportMods bodySelectedCheckedBodySupportEnvMods
+  bodySelectedCheckedSyntaxMods bodySelectedCheckedBodySupportEnvMods
   bodyIntCallDefaultSliceConstRootsMods bodyInvExecutionProps
   bodyLinkedSubstAbiTargetsMods bodyLinkedSubstConstRootsMods
   bodyLinkedConstRhsRangeMods linkedEntryImmutableGuards linkedConstAnnotations
@@ -130,7 +130,7 @@ Theorem selected_checked_body_support_alloc_mods:
   type_stmts env ret (subst_consts_stmts_mods (consts_env_mods mods) ss) = SOME env' /\
   body_const_cells_agree mods (cx with stk updated_by CONS (src,name)) env locked /\
   (mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)) ==>
-  ?bindings. supported_stmts tops bindings (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
+  ?bindings. supported_stmts (main_module mods) bindings (subst_consts_stmts_mods (consts_env_mods mods) ss) /\
     (!target. supported_stmts_expr_exists
       (expr_abi_decode_target_root target) (subst_consts_stmts_mods (consts_env_mods mods) ss) ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -145,7 +145,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `env = function_entry_env _ _ _ _ _` (fn th =>
     drule_then strip_assume_tac
-      (SIMP_RULE bool_ss [LET_THM, GSYM th] selected_entry_formals_mods)) >>
+      (SIMP_RULE bool_ss [GSYM th] selected_entry_formals_mods)) >>
   `!id ty. FLOOKUP env.var_types id = SOME ty ==> MEM (id,ty) args` by
     metis_tac[] >>
   drule_all_then strip_assume_tac selected_materialized_body_env_mods >>
@@ -167,22 +167,20 @@ Proof
      simp[subst_consts_fn_mods_def, GSYM (Abbr `b`)] >> strip_tac >>
      drule_all selected_body_alloc_bounds_mods >> simp[]) >>
   `src = NONE ==> supported_program tops` by
-    (strip_tac >> qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
-     qpat_assum `contract_inv _ _ _ caller cx` (fn inv =>
-       qpat_assum `ALOOKUP mods NONE = SOME tops` (fn lookup =>
-         ACCEPT_TAC (MATCH_MP contract_inv_supported_module (CONJ inv lookup))))) >>
+    (disch_then SUBST_ALL_TAC >>
+     drule_all contract_inv_supported_module >> simp[]) >>
   `(cx.in_deploy /\ src = NONE /\ vis <> Deploy ==>
     !callee. MEM (NONE,callee) (int_calls_stmts ss) ==>
       IS_SOME (supported_function_decl tops (NONE,callee) Internal))` by
     (strip_tac >> qpat_x_assum `src = NONE` SUBST_ALL_TAC >> rpt strip_tac >>
      drule_all selected_main_deploy_raw_edge_mods >> simp[]) >>
   qabbrev_tac `env_s = env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b))` >>
-  `linked_body_env tops src (type_env_all_modules mods) env_s /\
+  `linked_body_env (main_module mods) src (type_env_all_modules mods) env_s /\
    IS_SOME (type_stmts env_s ret b)` by
     (simp[Abbr `env_s`, Abbr `b`] >>
-     drule_all (SIMP_RULE bool_ss [LET_THM] selected_checked_body_support_env_mods) >> simp[]) >>
+     drule_all selected_checked_body_support_env_mods >> simp[]) >>
   `~supported_stmts_expr_exists (\e. ~byte_widths_expr e) b` by
-    (`linked_body_env tops src (type_env_all_modules mods)
+    (`linked_body_env (main_module mods) src (type_env_all_modules mods)
         (env with fn_sigs := DRESTRICT env.fn_sigs (set (int_calls_stmts b)))` by
        gvs[Abbr `env_s`] >>
      drule_all selected_checked_entry_widths_mods >> simp[]) >>
@@ -192,10 +190,10 @@ Proof
     (irule stmt_exprs_ok_from_traversal_bounds >> simp[]) >>
   `FDOM env_s.var_types = set (MAP FST args)` by
     simp[Abbr `env_s`, whitelistCheckerDeclsTheory.function_entry_env_var_types_fdom] >>
-  `supported_stmts tops (args ++ supported_stmts_bindings T b ++
+  `supported_stmts (main_module mods) (args ++ supported_stmts_bindings T b ++
      supported_stmts_bindings F b) b` by
     (`b = subst_consts_stmts_mods (consts_env_mods mods) ss` by simp[Abbr `b`] >>
-     drule_all checked_linked_substituted_body_supported_mode >> simp[]) >>
+     drule_all selected_checked_substituted_stmts_supported >> simp[]) >>
   `check_contract p.in_deploy p.layouts p.txn.target mods = SOME art` by
     simp[Abbr `p`] >>
   drule_all_then strip_assume_tac checked_selected_body_guards >>
@@ -205,5 +203,5 @@ Proof
      drule_all checked_selected_body_abi_targets >> simp[]) >>
   qpat_x_assum `env = function_entry_env _ _ _ _ _` kall_tac >>
   qexists_tac `args ++ supported_stmts_bindings T b ++ supported_stmts_bindings F b` >>
-  simp[Abbr `b`]
+  simp[GSYM (Abbr `b`)]
 QED

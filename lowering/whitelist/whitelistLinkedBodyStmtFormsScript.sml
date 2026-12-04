@@ -173,7 +173,8 @@ QED
 
 Theorem linked_custom_error_supported[local]:
   (src = NONE \/ imported_error_refs_ok err) /\
-  ALOOKUP mods src = SOME tops /\ custom_error_resolved mods err ==>
+  (src = NONE ==> ALOOKUP mods NONE = SOME tops) /\
+  custom_error_resolved mods err ==>
   supported_custom_error tops err
 Proof
   Cases_on `err` >> rename1 `CustomError k pos kw` >> PairCases_on `k` >>
@@ -197,12 +198,14 @@ Proof
   fs[event_arg_compatible_alias_def]
 QED
 
-Theorem linked_stmt_leaf_supported:
+(* Only unqualified error references need the main-module lookup. *)
+Theorem linked_stmt_leaf_supported_on_main:
   linked_body_env tops src tenv env /\
   FDOM env.var_types SUBSET set (MAP FST bindings) /\
   (!k ty. FLOOKUP env.bare_global_assignable k = SOME ty ==>
           FLOOKUP env.bare_globals k = SOME ty) /\
-  ALOOKUP mods src = SOME tops /\ custom_errors_stmt_ok mods s /\
+  ((src:num option) = NONE ==> ALOOKUP mods NONE = SOME tops) /\
+  custom_errors_stmt_ok mods s /\
   (src = NONE \/ imported_stmt_refs_ok s) /\
   (!e. well_typed_expr env e /\ (src = NONE \/ imported_expr_refs_ok e) ==>
        supported_pure_expr tops e) /\

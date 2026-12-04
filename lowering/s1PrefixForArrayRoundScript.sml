@@ -175,6 +175,10 @@ Proof
      qpat_assum `_ = (bc:compile_env)` (SUBST1_TAC o SYM) >> simp[]) >>
   drule_all_then strip_assume_tac bodyFullForFactsTheory.singleton_for_allocation_guards >>
   drule_all_then strip_assume_tac bodyFullForFactsTheory.for_body_allocation_guards >>
+  suspend "round_contract"
+QED
+
+Resume for_nonslot_array_round_prefix_contracts_at[round_contract]:
   mp_tac (Q.INST [`cond : string` |-> `cond_label`,
     `mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
     `B` |-> `\eb t Gf tnf.
@@ -190,6 +194,7 @@ Proof
   BETA_TAC >>
   impl_tac
   >- (rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
+      >- (simp[NoAsms, compileUnitTheory.main_module_def] >> first_assum ACCEPT_TAC)
       >- (rpt strip_tac >> simp[] >>
           qpat_assum `!target. supported_stmt_expr_exists _ _ ==> occurs_abi_decode_target _ _`
             (drule_then ACCEPT_TAC))
@@ -219,6 +224,9 @@ Resume for_nonslot_array_round_prefix_contracts_at[body_entry]:
   `frame_ret_ok_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx RetQ bc ret_ty` by
     (qpat_x_assum `frame_ret_ok_full_mods _ _ cx RetQ bc ret_ty` mp_tac >>
      simp[bodyFullPostsModsTheory.frame_ret_ok_full_mods_singleton]) >>
+  `supported_stmts tops bindings loop_body` by
+    (qpat_assum `supported_stmts (main_module [(NONE,tops)]) bindings loop_body` mp_tac >>
+     simp[NoAsms, compileUnitTheory.main_module_def]) >>
   `!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) loop_body ==>
       occurs_abi_decode_target target tops` by
     (rpt strip_tac >>

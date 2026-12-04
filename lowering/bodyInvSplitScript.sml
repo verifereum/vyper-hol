@@ -139,9 +139,9 @@ Definition contract_inv_def[nocompute]:
        ALOOKUP mods src = SOME tops /\
        MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
        (src = NONE \/ context_function_live cx (src,name)) ==>
-       supported_declaration_body tops
+       supported_declaration_body (main_module mods)
          (FunctionDecl vis mut nr rr name args dflts ret ss) /\
-       (cx.in_deploy ==> supported_deploy_declaration tops
+       (cx.in_deploy ==> supported_deploy_declaration (main_module mods)
          (FunctionDecl vis mut nr rr name args dflts ret ss))) /\
     immutable_section_layout_mods mods cenv /\
     check_linked_state_ownership cx.layouts cx.txn.target mods

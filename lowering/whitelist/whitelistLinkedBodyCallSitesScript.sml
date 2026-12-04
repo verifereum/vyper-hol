@@ -1,7 +1,7 @@
 Theory whitelistLinkedBodyCallSites
 Ancestors
   whitelistCheckerDecls constSubstStmtsPreserve constSubstCorrect constSubstMods
-  whitelistCheckerCallGraphProps
+  linkedMainConstructorCalls
   vyperTypeCallGraphSoundness vyperTypeContractStaticMaps vyperTypeContract
   vyperTypeCallGraph vyperTypeEvalProofs vyperInterpreter vyperAST alist finite_map list pair
 
@@ -133,7 +133,7 @@ Proof
   metis_tac[subst_const_mods_int_calls, cj 1 subst_const_mods_target_int_calls]
 QED
 
-Theorem checked_subst_mods_int_calls[local]:
+Theorem checked_subst_mods_int_calls:
   check_contract mode layouts addr mods = SOME art ==>
   int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss) =
   int_calls_stmts ss
@@ -153,8 +153,23 @@ Proof
   simp[check_toplevel_decl_def, function_header_ok_def]
 QED
 
-(* The only non-internal signature can be a constructor's.  For a main
-   constructor, using that main signature would require a self-edge. *)
+(* The deploy signature map has only one possible non-internal main key. *)
+Theorem checked_main_signature_internal:
+  check_contract mode layouts addr mods = SOME art /\
+  ALOOKUP mods NONE = SOME tops /\
+  FLOOKUP art.cta_fn_sigs (NONE,callee) = SOME sg /\
+  (mode ==> callee <> "__init__") ==>
+  IS_SOME (supported_function_decl tops (NONE,callee) Internal)
+Proof
+  strip_tac >> drule check_contract_artifact_fields >> strip_tac >>
+  gvs[FLOOKUP_DRESTRICT_SOME] >>
+  drule_all build_contract_type_artifact_fn_sigs_declared_sound >> strip_tac >>
+  gvs[] >> rename1 `include_fn_sig mode vi` >> Cases_on `vi` >> gvs[include_fn_sig_def]
+  >~ [`MEM (FunctionDecl Internal _ _ _ _ _ _ _ _) tops`]
+  >- metis_tac[supported_function_decl_internal_MEM] >>
+  metis_tac[checked_main_deploy_name]
+QED
+
 Theorem linked_checked_main_call_internal:
   check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods NONE = SOME tops /\
@@ -166,20 +181,12 @@ Theorem linked_checked_main_call_internal:
         (int_calls_stmts (subst_consts_stmts_mods (consts_env_mods mods) ss)))) ==>
   IS_SOME (supported_function_decl tops (NONE,callee) Internal)
 Proof
-  strip_tac >> drule check_contract_artifact_fields >> strip_tac >>
-  gvs[FLOOKUP_DRESTRICT_SOME] >>
-  drule_all build_contract_type_artifact_fn_sigs_declared_sound >> strip_tac >>
-  gvs[] >> rename1 `include_fn_sig mode vi` >> Cases_on `vi` >> gvs[include_fn_sig_def]
-  >~ [`MEM (FunctionDecl Internal _ _ _ _ _ _ _ _) tops`]
-  >- metis_tac[supported_function_decl_internal_MEM] >>
-  `name = callee` by metis_tac[checked_main_deploy_name] >> gvs[] >>
-  `MEM (NONE,callee) (function_int_calls dflts ss)` by
-    (drule checked_subst_mods_int_calls >>
+  strip_tac >>
+  `(mode ==> callee <> "__init__")` by
+    (strip_tac >> strip_tac >> gvs[] >>
+     drule_all checked_function_no_main_constructor_call >>
+     drule checked_subst_mods_int_calls >>
      disch_then (qspec_then `ss` assume_tac) >>
-     gvs[function_int_calls_def, MEM_APPEND]) >>
-  `MEM ((NONE,callee),(NONE,callee)) (contract_call_edges mods)` by
-    (irule contract_call_edges_function >> simp[] >>
-     metis_tac[ALOOKUP_MEM]) >>
-  drule checked_no_self_call >>
-  disch_then (qspec_then `(NONE,callee)` mp_tac) >> simp[]
+     fs[function_int_calls_def]) >>
+  metis_tac[checked_main_signature_internal]
 QED

@@ -9,6 +9,7 @@
  *)
 Theory bodyFullFor
 Ancestors
+  compileUnit
   bodyFullShadowBodyInv
   bodyFullForControl stateRelProj haltExitProj
   bodyFullPreds bodySimFull gasShadow bodySim exprSimHypsDefs supportedStmts
@@ -37,7 +38,7 @@ Theorem compile_for_frag_full:
        (INL tyv,t) ==>
        body_iterator_full_ok_mods mods exps cx it) /\
     (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt tops bindings (For id typ it n body) /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ supported_stmt (main_module mods) bindings (For id typ it n body) /\
     (!target. supported_stmt_expr_exists
        (expr_abi_decode_target_root target) (For id typ it n body) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -69,7 +70,7 @@ QED
 
 Resume compile_for_frag_full[range]:
   irule bodyFullForRangeTheory.compile_for_range_frag_full >>
-  conj_tac >- (simp[] >> MATCH_ACCEPT_TAC (SRULE [] for_full_exit_scopes_gas_obs)) >>
+  conj_tac >- MATCH_ACCEPT_TAC for_full_exit_scopes_gas_obs >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >>
       drule bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules >>
@@ -80,8 +81,8 @@ Resume compile_for_frag_full[range]:
       (impl_tac >- first_assum ACCEPT_TAC) >>
       rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
       disch_then (irule o MATCH_MP bodyFullTargetDefsTheory.gas_outcome_full_mods_change_modules)) >>
-  conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_full_frame_compose) >>
-  conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_full_frame_pop) >>
+  conj_tac >- MATCH_ACCEPT_TAC for_full_frame_compose >>
+  conj_tac >- MATCH_ACCEPT_TAC for_full_frame_pop >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
@@ -98,9 +99,9 @@ Resume compile_for_frag_full[array]:
   >- (pop_assum (qx_choosel_then [`bd`,`src`,`name`,`ts`,`tr`,`slot`] strip_assume_tac) >>
       qpat_assum `e = TopLevelName _ _` SUBST_ALL_TAC >>
       irule bodyFullForStorageRouteTheory.compile_for_storage_array_frag_full >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC stmtSimDefsTheory.alloca_frame_trans) >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC bodySimFullTheory.alloca_taint_kept_trans) >>
-      conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC halt_exit_scopes_gas_obs) >>
+      conj_tac >- MATCH_ACCEPT_TAC stmtSimDefsTheory.alloca_frame_trans >>
+      conj_tac >- MATCH_ACCEPT_TAC bodySimFullTheory.alloca_taint_kept_trans >>
+      conj_tac >- MATCH_ACCEPT_TAC halt_exit_scopes_gas_obs >>
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >>
       qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>

@@ -1,5 +1,6 @@
 Theory forCapturedStorageRound
 Ancestors
+  compileUnit
   vyperSubscriptOverlap[qualified]
   bodyInvSplit[qualified] bodyFullPostsMods[qualified]
   bodyFullPredsMods[qualified]
@@ -250,7 +251,7 @@ End
 Theorem for_captured_storage_round_from_head:
   (contract_inv mods exps ctx bc cx /\ module_body_inv mods bc.ce_module tops bc cx) /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
-  supported_stmts tops bindings stmts /\
+  supported_stmts (main_module mods) bindings stmts /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
   id NOTIN FDOM env.var_types /\ type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
@@ -429,7 +430,7 @@ Resume for_captured_storage_round_from_head[invoke_body]:
     qpat_assum `expr_sim_inv_mods _ bc cx _ (_ with scopes := _)`
       (fn pre => qpat_assum `c0.ce_modules = mods` (fn eq =>
         mp_then (Pat `expr_sim_inv_mods _ _ _ _ _`) mp_tac th (REWRITE_RULE [eq] pre)))) >>
-  disch_then (fn th => qpat_assum `supported_stmts tops bindings stmts`
+  disch_then (fn th => qpat_assum `supported_stmts (main_module mods) bindings stmts`
     (mp_then (Pat `supported_stmts _ _ _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `type_stmts _ ret_ty stmts = _`
     (mp_then (Pat `type_stmts _ _ _ = _`) mp_tac th)) >>
@@ -445,7 +446,7 @@ Resume for_captured_storage_round_from_head[invoke_body]:
   disch_then (drule_at (Pat `eval_operand _ _ = _`)) >>
   qpat_assum `eb = ei with scopes := _` (fn eq =>
     disch_then (mp_tac o PURE_REWRITE_RULE[GSYM eq])) >>
-  disch_then (qspecl_then [`exps`,`st0`,`GG`,`tt`] mp_tac) >>
+  disch_then (qspecl_then [`exps`,`tops`,`st0`,`GG`,`tt`] mp_tac) >>
   (impl_tac >- (conj_tac >- (qpat_assum `c0.ce_modules = mods` (SUBST1_TAC o SYM) >>
                               first_assum ACCEPT_TAC) >>
                  rpt conj_tac >> first_assum ACCEPT_TAC)) >>
