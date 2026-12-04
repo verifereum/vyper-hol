@@ -106,7 +106,7 @@
     },
     {
       "path": "bytecode/patches/5389-abi-encode-standalone-value.patch",
-      "sha256": "4aa42d5d6b739f80fe17a7637a26de4610d86bd69578f14688276cc4ce697dcc"
+      "sha256": "4cfa8675a90af4e9b888705d463c13fd1d04bc8f6624fb7db9e7b421bf11ea39"
     },
     {
       "path": "bytecode/patches/5397-bytestring-copy-size.patch",

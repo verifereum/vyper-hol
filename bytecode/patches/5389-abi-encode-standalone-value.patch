@@ -1,8 +1,12 @@
 Upstream: https://github.com/vyperlang/vyper/pull/5389
-Status: open
+Status: merged (2026-11-24)
+Commit: 1905cef7483ca54812defd105d90182ff69f1133
 
 Backport standalone-value dispatch for abi_encode(..., ensure_tuple=False).
-The standalone encoder uses the pin's abi_encode_to_buf signature.
+Keep the pin's encoder API, which predates the buffer-size checks from #5268.
+Both paths share one callback under that API.
+Omit the upstream test hunk. The vyper-hol enc_ensF_dynamic_tuple fixture
+covers the unwrapped tuple case.
 
 diff --git a/vyper/codegen_venom/abi/__init__.py b/vyper/codegen_venom/abi/__init__.py
 --- a/vyper/codegen_venom/abi/__init__.py

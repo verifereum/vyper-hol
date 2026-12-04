@@ -271,10 +271,12 @@ frame, it does not run out of gas.
 - **Reason strings and exact gas.** The revert data of an `assert` or a
   `raise` without a custom error, such as a reason string, isn't compared.
   Gas sufficiency says some amount of gas is enough; it gives no bound.
-- **Calls into the contract's code from elsewhere.** Frames running the
-  contract's code under another address (`DELEGATECALL` from a proxy, an
-  EIP-7702 delegation) and creation frames started by another contract's
-  `CREATE` are outside the theorems' entry hypotheses.
+- **The contract's code under another address, and deployment by another
+  contract.** Frames running the contract's code under another address
+  (`DELEGATECALL` from a proxy, an EIP-7702 delegation) and creation
+  frames started by another contract's `CREATE` are outside the theorems'
+  entry hypotheses. Calls from other contracts to the deployed contract
+  are covered.
 
 ## Checking it yourself
 

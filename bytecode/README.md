@@ -122,7 +122,7 @@ current series contains:
 - `5386-complex-compare-reject.patch`, vyperlang/vyper#5386: `==` and `!=` on
   structs, arrays and tuples are rejected with `TypeMismatch`, as in legacy
   codegen, instead of comparing the operands' memory pointers.
-- `5389-abi-encode-standalone-value.patch`, vyperlang/vyper#5389 (open):
+- `5389-abi-encode-standalone-value.patch`, vyperlang/vyper#5389:
   `abi_encode(t, ensure_tuple=False)` encodes a tuple as one value.
 - `5397-bytestring-copy-size.patch`, vyperlang/vyper#5397: a bytestring
   copied into memory for hashing uses the value's own type for its size.

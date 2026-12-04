@@ -156,14 +156,18 @@ Triviality optimized_getters_source_typing:
     source_typing_ok ^tops ^am_call (^call_tx name data)
 Proof
   rpt strip_tac >>
-  rewrite_tac[source_typing_ok_def, am_call_eval, p23_call_tx_def, empty_tx] >>
-  simp[SIMP_RULE (srw_ss()) [init_am, contextTheory.global_nonreentrant_slot_def] check_run,
-       tx_wt] >>
+  `call_tx_well_typed (^call_tx name data)` by
+    fs[p23_call_tx_def, empty_tx, tx_wt] >>
+  `machine_well_typed ^am_call` by
+    (rewrite_tac[am_call_eval] >>
+     gvs machine_wt >>
+     rpt gen_tac >> Cases_on `addr = 2w` >>
+     simp (vfmExecutionTheory.process_deletions_def :: account_simps)) >>
+  asm_rewrite_tac[source_typing_ok_def] >>
+  rewrite_tac[am_call_eval, p23_call_tx_def, empty_tx] >>
+  simp[SIMP_RULE (srw_ss()) [init_am, contextTheory.global_nonreentrant_slot_def] check_run] >>
   simp[global_cells_typed_def, account_immutables_def,
-       vyperTypeContractTheory.constants_fold_module_def] >>
-  gvs machine_wt >>
-  rpt gen_tac >> Cases_on `addr = 2w` >>
-  simp (vfmExecutionTheory.process_deletions_def :: account_simps)
+       vyperTypeContractTheory.constants_fold_module_def]
 QED
 
 Triviality optimized_getters_accounts:
