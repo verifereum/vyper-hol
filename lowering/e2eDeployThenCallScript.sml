@@ -78,7 +78,7 @@ Proof
     (drule run_transaction_total_balance >> strip_tac >> decide_tac) >>
   `source_world (next_source_machine am' after) accs1 = source_world am' accs1` by
     simp[source_world_def, e2eDefsTheory.next_source_machine_def] >>
-  `deployed_mods H mods exps runtime_bc (source_world am' accs1) a` by
+  `deployed_mods H mods exps runtime_bc (source_world am' accs1) a a` by
     (qpat_assum `source_world (next_source_machine _ _) _ = _`
        (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
      irule deployed_mods_source_world >>
