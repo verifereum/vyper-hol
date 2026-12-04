@@ -38,6 +38,25 @@ Proof
   gvs[] >> irule apply_resolved_unit_label_map_bytes_only >> simp[]
 QED
 
+Theorem apply_unit_data_relabels_bytes_only[local]:
+  !relabels unit.
+    EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+      ds.ds_items) unit.cu_data_segment ==>
+    (apply_unit_data_relabels relabels unit).cu_data_segment = unit.cu_data_segment
+Proof
+  Induct >> simp[apply_unit_data_relabels_def] >>
+  Cases >> rpt strip_tac >>
+  rename1 `apply_unit_data_relabel unit (old,new)` >>
+  `(apply_unit_data_relabel unit (old,new)).cu_data_segment =
+   unit.cu_data_segment` by
+    (`(apply_resolved_unit_label_map [(old,new)] unit).cu_data_segment =
+      unit.cu_data_segment` suffices_by
+       simp[apply_resolved_unit_label_map_def, apply_unit_data_relabel_def] >>
+     irule apply_resolved_unit_label_map_bytes_only >> simp[]) >>
+  first_x_assum (qspec_then `apply_unit_data_relabel unit (old,new)` mp_tac) >>
+  simp[apply_unit_data_relabels_def]
+QED
+
 Theorem run_configured_fn_passes_bytes_only:
   run_configured_fn_passes runner rpolicy passes name unit supply =
     SOME (unit',supply') /\
@@ -46,7 +65,8 @@ Theorem run_configured_fn_passes_bytes_only:
   unit'.cu_data_segment = unit.cu_data_segment
 Proof
   simp[run_configured_fn_passes_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> drule apply_unit_label_map_bytes_only >> simp[]
+  gvs[] >> drule apply_unit_label_map_bytes_only >> simp[] >>
+  strip_tac >> simp[apply_unit_data_relabels_bytes_only]
 QED
 
 Theorem run_named_fn_schedules_bytes_only:
