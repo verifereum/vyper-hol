@@ -55,3 +55,12 @@ Theorem inl_reach_clone_snapshot_advance:
 Proof
   simp[inl_reach_clone_snapshot_def] >> metis_tac[]
 QED
+
+Definition inl_reach_clone_resumed_def:
+  inl_reach_clone_resumed w v outs q a =
+    v with <|rw_next := w.rw_next;
+             rw_births := DRESTRICT w.rw_births {id | FST id <> w.rw_owner};
+             rw_occ := DRESTRICT v.rw_occ (COMPL (set outs));
+             rw_frame := inl_reach_return_frame v.rw_frame outs q.rc_state;
+             rw_activation := a|>
+End

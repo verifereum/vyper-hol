@@ -14,7 +14,7 @@ Ancestors
   functionInlinerSiteReachParamRoute functionInlinerSiteReachReturnRoute
   functionInlinerSiteFitVarSupport functionInlinerSiteReachCalls
   frameRelocationCleanOperands frameRelocationOpaque venomOperandProps stackPlanGen callLayoutDefs
-  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode functionInlinerSiteReachCloneRetInputs functionInlinerSiteReplayReturnSource
+  functionInlinerSiteReachParamOperands tupleLoadProps[qualified,ignore_grammar] functionInlinerSiteReplayCloneCode functionInlinerSiteReachCloneRetInputs functionInlinerSiteReplayReturnSource functionInlinerSiteReachCloneResume functionInlinerSiteReachCloneLedger
 
 Theorem inl_reach_synthetic_requests[local]:
   (i.inst_opcode = ASSIGN \/ i.inst_opcode = JMP) /\
@@ -881,4 +881,83 @@ Proof
   `active_inst cf.cf_fn next (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` by
     fs[inl_reach_active_def, inl_reach_return_cursor_def, LET_THM] >>
   drule_all inl_reach_return_occurrence >> simp[LET_THM]
+QED
+
+Theorem inl_reach_inline_return_jump:
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
+  inl_reach_aligned vs C C' lo D site s first w /\
+  inl_reach_clone_snapshot vs C C' lo D site s first w (p,z,v) /\
+  s.rc_stack = cf::stk /\ inl_reach_copy_steps C' k first t /\
+  k <= LENGTH cf.cf_inst.inst_outputs /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
+  inl_reach_active t /\ t.rc_inst.inst_opcode = JMP /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK raw /\
+  enters_block t.rc_fn raw post /\ active_inst t.rc_fn ti post ==>
+  ?sp.
+    let q = inl_reach_return_cursor s cf stk ti sp;
+        a = w.rw_activation with <|ia_inst := ti; ia_state := post|>;
+        u = t with <|rc_state := post; rc_inst := ti;
+                     rc_prov := entry_prov t.rc_fn raw t.rc_prov;
+                     rc_taint := entry_taint_vars t.rc_fn raw t.rc_taint|>
+    in
+    inl_reach_aligned vs C C' lo D site q u
+      (inl_reach_clone_resumed w v cf.cf_inst.inst_outputs q a)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `w.rw_coframes = [v.rw_frame] /\ w.rw_occ_stack = inl_reach_call_occ v::v.rw_occ_stack` by
+    fs[inl_reach_clone_snapshot_def] >>
+  `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
+  `ALL_DISTINCT cf.cf_inst.inst_outputs /\ ~first.rc_state.vs_halted` by
+    (drule_all inl_reach_clone_ret_exec >> disch_then (qspec_then `fuel` strip_assume_tac) >> simp[]) >>
+  drule_all inl_reach_return_jump_edge >> simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
+  `t.rc_fn = first.rc_fn` by
+    (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def] >> metis_tac[]) >>
+  qabbrev_tac `G = entry_prov t.rc_fn raw t.rc_prov` >>
+  qabbrev_tac `tt = entry_taint_vars t.rc_fn raw t.rc_taint` >>
+  `G = DRESTRICT first.rc_prov (COMPL (set cf.cf_inst.inst_outputs)) /\
+   (!u. op_taint tt (Var u) = if MEM u cf.cf_inst.inst_outputs then {} else op_taint first.rc_taint (Var u)) /\
+   tt.t_mem = first.rc_taint.t_mem /\ tt.t_stor = first.rc_taint.t_stor /\
+   tt.t_trans = first.rc_taint.t_trans /\ tt.t_imm = first.rc_taint.t_imm` by
+    simp[Abbr `G`, Abbr `tt`] >>
+  `active_inst first.rc_fn ti post` by metis_tac[] >>
+  drule_all inl_reach_clone_resume >> simp_tac (srw_ss()) [LET_THM] >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (fn th => assume_tac th) >>
+  qexists_tac `sp` >> simp_tac (srw_ss()) [LET_THM] >>
+  `(t with <|rc_state := post; rc_inst := ti; rc_prov := G; rc_taint := tt|>) =
+   (first with <|rc_state := post; rc_inst := ti; rc_prov := G; rc_taint := tt|>)` by
+    simp[inl_reach_cursor_component_equality] >>
+  unabbrev_all_tac >>
+  pop_assum (fn th => PURE_ONCE_REWRITE_TAC[SIMP_RULE (srw_ss()) [] th]) >>
+  first_assum ACCEPT_TAC
+QED
+
+(* Capture the caller at the actual entry edge; the target does not push a
+   frame, so its physical stack and parameter ghosts are still the caller's. *)
+Theorem inl_reach_inline_entry_snapshot:
+  inl_site_layout C C' id ist ist' site /\
+  inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [] /\
+  s.rc_fn = site.site_caller /\ s.rc_state.vs_current_bb = site.site_block.bb_label /\
+  s.rc_state.vs_inst_idx = site.site_index /\
+  first_block_no_phi site.site_callee /\ fn_entry_label site.site_callee = SOME lbl /\
+  step_inst fuel C' t.rc_inst t.rc_state = OK raw /\ enters_block t.rc_fn raw post ==>
+  let s' = inl_reach_clone_entry site s ops si cs;
+      t' = t with <|rc_inst := ti; rc_state := post;
+                    rc_prov := entry_prov t.rc_fn raw t.rc_prov;
+                    rc_taint := entry_taint_vars t.rc_fn raw t.rc_taint|> in
+  inl_reach_clone_snapshot vs C C' lo D site s' t'
+    (inl_reach_clone_entry_witness site w ops s' t') (s,t,w)
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `active_inst site.site_target t.rc_inst t.rc_state /\ t.rc_fn = site.site_target /\
+   t.rc_state.vs_current_bb = site.site_block.bb_label /\ t.rc_state.vs_inst_idx = site.site_index` by
+    gvs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def,
+        inl_caller_pc_def, inl_reach_active_def, LET_THM] >>
+  `post.vs_params = t.rc_state.vs_params` by
+    (qpat_assum `t.rc_fn = site.site_target`
+       (fn th => rule_assum_tac (ONCE_REWRITE_RULE[th])) >>
+     drule_all rewrite_entry_target >> strip_tac >> simp[jump_to_def]) >>
+  simp[LET_THM] >> irule inl_reach_clone_snapshot_push >>
+  simp[inl_reach_clone_entry_def, inl_reach_clone_entry_witness_def,
+       inl_reach_call_frame_def, inl_reach_call_occ_def]
 QED
