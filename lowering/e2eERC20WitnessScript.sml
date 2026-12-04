@@ -501,12 +501,17 @@ Proof
   EVAL_TAC
 QED
 
+Theorem erc20_deployed_code[local]:
+  (lookup_account 2w erc20_deployed_accounts).code = erc20_runtime_bc
+Proof
+  simp[erc20_deployed_accounts_def, vfmProgTheory.lookup_account_update_account_same]
+QED
+
 Theorem erc20_call_state:
   call_state_rel erc20_tops erc20_runtime_bc erc20_am_call
     erc20_transfer_tx erc20_es_transfer
 Proof
-  `(lookup_account 2w erc20_deployed_accounts).code = erc20_runtime_bc` by
-    simp[erc20_deployed_accounts_def, vfmProgTheory.lookup_account_update_account_same] >>
+  assume_tac erc20_deployed_code >>
   `wf_accounts erc20_deployed_accounts` by
     (rw[erc20_deployed_accounts_def] >>
      irule vfmExecutionPropTheory.wf_accounts_update_account >>
@@ -542,6 +547,7 @@ Proof
        erc20_transfer_tx_def, p23_frame_def] >>
   simp[source_deployment_rel_def, layouts_agree_def,
        erc20_call_machine, erc20_am_dep_post_def, erc20_tops_def]
+  >> simp[GSYM listTheory.NULL_EQ, erc20_runtime_code_length]
 QED
 
 val erc20_dep_target = EVAL ``erc20_deploy_tx.target``;
@@ -629,10 +635,16 @@ local
     simp[erc20_dep_trace])
   val call_bound = prove (``LENGTH (call_trace erc20_es_transfer) < 2 ** 64``,
     simp[erc20_transfer_trace])
+  (* This ordinary call takes its code from the execution target itself. *)
+  val provider_code = EQT_ELIM (SIMP_CONV (srw_ss())
+    [erc20_call_machine, erc20_transfer_target, erc20_deployed_code,
+     erc20_transfer_tx_def, vyperContextTheory.empty_call_txn_def]
+    ``(lookup_account erc20_transfer_tx.target erc20_am_call.accounts).code =
+      erc20_transfer_tx.code``)
   val call_entry_premises = CONJUNCTS (CONJUNCT2
     (REWRITE_RULE [call_premises_deployed]
       (LIST_CONJ [erc20_source_typing, erc20_call_state,
-                  SPEC ``erc20_am_call`` erc20_storage_ok])))
+                  SPEC ``erc20_am_call`` erc20_storage_ok, provider_code])))
   val dep_horizon = prove
     (``horizon_ok ^erc20_horizon``,
      mp_tac (SPEC ``erc20_am_call`` erc20_storage_ok) >>
@@ -674,7 +686,7 @@ in
                 dep_bound, dep_horizon, erc20_deploy_within])
   val handoff = prove
     (``deployed ^erc20_horizon erc20_tops erc20_runtime_bc erc20_am_call
-         erc20_transfer_tx.target``,
+         erc20_transfer_tx.target erc20_transfer_tx.target``,
      mp_tac dep_result >>
      simp[erc20_dep_run, erc20_dep_trace, dep_not_starved, dep_survives,
           pairTheory.PAIR_EQ] >>
@@ -691,7 +703,8 @@ in
   val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `erc20_tops`,
       `erc20_deploy_bc`, `erc20_runtime_bc`, `erc20_am_call`,
-      `erc20_transfer_tx`, `erc20_es_transfer`, `^erc20_horizon`] vyper_call_correct_deployed)
+      `erc20_transfer_tx`, `erc20_es_transfer`, `^erc20_horizon`,
+      `erc20_transfer_tx.target`] vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, erc20_compile, handoff] @ call_entry_premises @
                 [call_bound, erc20_call_within]))
   val call_guard = prove
@@ -705,7 +718,7 @@ in
   val _ = Lib.assert (aconv
     ``deployed ^erc20_horizon erc20_tops erc20_runtime_bc
         (next_source_machine erc20_am_call erc20_es_transfer_post)
-        erc20_transfer_tx.target``) (concl call_handoff)
+        erc20_transfer_tx.target erc20_transfer_tx.target``) (concl call_handoff)
 end
 
 Theorem erc20_deploy_transfer_lifecycle:
